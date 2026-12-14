@@ -1,0 +1,459 @@
+/* The back office API: /api/admin/... for the platform's team (src/apps/admin/). A server of its own (server/admin/index.js,
+   npm run admin), on its own database role chounngang_admin (0013_back_office.sql): it reads every shop's bookings,
+   reviews and questions, and changes only the status columns that role was given. It has no access to payments.
+   Every change goes into sys.audit_log in the same transaction, with the reason the team member gave. */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { ApiError, fail, fromDb } from '../lib/errors.js';
+import { body, parse, ref, uuid } from '../lib/http.js';
+import { bookingDetail } from '../routes/customer.js';
+import { staffOnly, SESSION_HOURS } from './session.js';
+import { mountMaster } from './master.js';
+import { mountGuides } from './guides.js';
+import { mountTours } from './tours.js';
+import { mountStaff } from './staff.js';
+import { settingsOf } from '../lib/settings.js';
+import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
+import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
+import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
+import { originOf, ownOrigins, sameOrigin, securityHeaders } from '../lib/guard.js';
+import { requestInfo, currentRequest } from '../lib/request-info.js';
+
+const reason = z.string().trim().min(5, 'reason').max(300);
+const page = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), offset: z.coerce.number().int().min(0).default(0) });
+
+/* one transaction as this team member: app.user_id fills updated_by (sys.touch_row) and created_by in the audit log */
+const as = (db, c, fn) => db.begin(async (tx) => {
+  const { ip, ua } = currentRequest();   // the audit log's ip and user_agent (0035)
+  await tx`select set_config('app.user_id', ${c.get('userId')}, true), set_config('app.ip', ${ip}, true),
+                  set_config('app.user_agent', ${ua}, true), set_config('timezone', 'Asia/Bangkok', true)`;
+  return fn(tx);
+});
+const audit = (tx, c, { shopId = null, action, entityType, entityId, before, after, why = null, risky = false }) => tx`
+  insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
+  values (${shopId}, ${c.get('userId')}, ${action}, ${entityType}, ${String(entityId)}, ${risky ? 'risky' : 'normal'},
+          ${before ? tx.json(before) : null}, ${after ? tx.json(after) : null}, ${why}, 'api:admin')`;
+/* the shop's owner hears about it: an email (when the account has one) and the bell on the site */
+const tell = async (tx, userId, event, payload, bell) => {
+  const [u] = await tx`select email, archived_at from core.users where id = ${userId}`;
+  if (!u || u.archivedAt) return;
+  if (u.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${event}, 'core.users', ${userId}, ${tx.json({ to: u.email, ...payload })})`;
+  if (bell) await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link) values (${userId}, ${bell.shopId ?? null}, 'system', ${bell.title}, ${bell.body}, ${bell.link ?? null})`;   // shopId: the shop's bell on /partner/ (0037)
+};
+/* a shop's emails are in the language it chose (shop.shops.language, 0023): its English name too, when it has one */
+const shopLang = (shop) => (shop.language === 'en' ? { lang: 'en', shopName: shop.nameEn || shop.nameTh } : { shopName: shop.nameTh });
+const ownersOf = (tx, shopId) => tx`select user_id from shop.shop_members where shop_id = ${shopId} and role = 'owner' and archived_at is null`;
+
+/* approving an application: a shop for it (not open yet), its owner, and the plan most shops use */
+const createShop = async (tx, c, a) => {
+  const [city] = await tx`select code, centre_point from catalog.cities where id = ${a.cityId}`;
+  const rate = (await settingsOf(tx))['commission.rate'];   // the platform's rate now (sys.settings); the shop keeps it until changed
+  const [shop] = await tx`insert into shop.shops (slug, name_th, name_en, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, status)
+    values (${await freeSlug(tx, `new shop ${city.code}`)}, ${a.shopName}, '', ${a.cityId}, '', ${city.centrePoint}, ${a.phone}, '08:00', '20:00', 100000, ${rate}, 'pending')
+    returning id, slug`;
+  await tx`insert into shop.shop_members (shop_id, user_id, role) values (${shop.id}, ${a.userId}, 'owner')`;
+  await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days)
+           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', 24, 1)`;
+  await tx`update shop.applications set shop_id = ${shop.id} where id = ${a.id}`;
+  await audit(tx, c, { shopId: shop.id, action: 'shop.create', entityType: 'shop.shops', entityId: shop.id, after: { slug: shop.slug, status: 'pending', from: a.id } });
+  return shop;
+};
+
+const adminOnly = (c) => { if (c.get('staffRole') !== 'admin') fail(403, 'admin_only'); };
+
+/* adminUrl (ADMIN_URL): the back office's own address, e.g. https://admin.example.com. Then only its pages may change
+   things here, and only sessions signed in on it get in (session.js). Without it /admin/ is a page of the main site. */
+/* sessionHours (ADMIN_SESSION_HOURS, default 12): how long after signing in a back office session still opens it */
+export function createAdminApp({ db, secret, devLogin = false, log = console, storage = storageFromEnv(), adminUrl = process.env.ADMIN_URL,
+  sessionHours = Number(process.env.ADMIN_SESSION_HOURS) || SESSION_HOURS }) {
+  const app = new Hono().basePath('/api/admin');
+  const production = process.env.NODE_ENV === 'production';
+  const adminOrigin = originOf(adminUrl);
+  app.use('*', securityHeaders({ hsts: production }));
+  app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
+  app.use('*', sameOrigin({ origins: adminOrigin ? [adminOrigin] : ownOrigins({ env: process.env }), dev: !production }));
+  app.use('*', staffOnly(db, { secret, devLogin, adminOrigin, maxHours: sessionHours }));
+  const r = app;
+
+  /* who is signed in to the back office */
+  r.get('/me', (c) => as(db, c, async (tx) => {
+    const [u] = await tx`select id, email, display_name from core.users where id = ${c.get('userId')}`;
+    return c.json({ user: u, role: c.get('staffRole'), signInMethod: c.get('signInMethod'), sessionEndsAt: c.get('sessionEndsAt') });
+  }));
+
+  /* what needs the team today */
+  r.get('/overview', (c) => as(db, c, async (tx) => {
+    const [n] = await tx`select
+      (select count(*) from shop.applications where status = 'new' and archived_at is null)::int as applications_new,
+      (select count(*) from shop.shops where status = 'pending' and open_requested_at is not null and archived_at is null)::int as shops_to_open,
+      (select count(*) from shop.change_requests where status = 'pending' and archived_at is null)::int as changes_to_review,
+      (select count(*) from shop.shops where status = 'active' and archived_at is null)::int as shops_active,
+      (select count(*) from shop.shops where status = 'suspended' and archived_at is null)::int as shops_suspended,
+      (select count(*) from booking.bookings where created_at > now() - interval '7 days')::int as bookings_week,
+      (select count(*) from booking.bookings where status = 'cancelled' and cancelled_at > now() - interval '7 days')::int as cancelled_week,
+      (select count(*) from booking.bookings where status = 'confirmed' and pick_at::date = current_date)::int as pickups_today,
+      (select count(*) from booking.bookings where status = 'confirmed' and pick_at < now() - interval '3 hours')::int as pickups_overdue,
+      (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict')::int as overbooked,
+      (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict' and overbooking_escalated_at is not null)::int as overbooked_late,
+      (select count(*) from booking.reviews where status = 'published' and score < 5 and created_at > now() - interval '30 days')::int as low_reviews,
+      (select count(*) from shop.questions where status = 'open' and created_at < now() - interval '2 days')::int as questions_waiting`;
+    const recent = await tx`
+      select a.id, a.action, a.entity_type, a.entity_id, a.reason, a.created_at, u.display_name as actor, s.name_th as shop
+      from sys.audit_log a left join core.users u on u.id = a.actor_user_id left join shop.shops s on s.id = a.shop_id
+      where a.program_name = 'api:admin' and a.action <> 'application.document.view' order by a.created_at desc limit 8`;   // views are in the history, not changes
+    return c.json({ counts: n, recent });
+  }));
+
+  /* ---------- shops that applied (the "ลงทะเบียนร้านเช่า" form) ---------- */
+  r.get('/applications', (c) => as(db, c, async (tx) => {
+    const q = parse(page.extend({ status: z.enum(['new', 'contacted', 'approved', 'rejected', 'open', 'all']).default('open') }), c.req.query());
+    const where = q.status === 'all' ? tx`true` : q.status === 'open' ? tx`a.status in ('new', 'contacted')` : tx`a.status = ${q.status}`;
+    const rows = await tx`
+      select a.id, a.shop_name, a.bike_count, a.phone, a.status, a.remark as staff_note, a.verified_at as handled_at, a.created_at,   -- the API keeps its names (0036)
+            
+             ci.name_th as city, u.display_name as applicant, u.email as applicant_email, h.display_name as handled_by,
+             (select coalesce(json_agg(json_build_object('id', d.id, 'kind', d.kind, 'fileName', d.file_name, 'mime', d.mime, 'byteSize', d.byte_size, 'createdAt', d.created_at)
+                                       order by array_position(array['id', 'business', 'insurance'], d.kind)), '[]'::json)
+              from shop.application_documents d where d.application_id = a.id and d.archived_at is null) as documents
+      from shop.applications a join catalog.cities ci on ci.id = a.city_id join core.users u on u.id = a.user_id
+      left join core.users h on h.id = a.verified_by
+      where a.archived_at is null and ${where} order by a.created_at ${q.status === 'open' ? tx`asc` : tx`desc`} limit ${q.limit} offset ${q.offset}`;
+    const [{ total }] = await tx`select count(*)::int as total from shop.applications a where a.archived_at is null and ${where}`;
+    return c.json({ applications: rows.map((a) => ({ ...a, documentsComplete: completeness(a.documents).complete, documentsMissing: completeness(a.documents).missing })), total });
+  }));
+  r.put('/applications/:id', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ status: z.enum(['new', 'contacted', 'approved', 'rejected']), note: z.string().trim().max(1000).optional() }), await body(c));
+    return as(db, c, async (tx) => {
+      const [a] = await tx`select id, user_id, shop_name, city_id, phone, status, remark as staff_note, shop_id from shop.applications where id = ${id} and archived_at is null for update`;
+      if (!a) fail(404, 'not_found');
+      if (a.status === 'approved' && input.status !== 'approved') fail(409, 'already_approved');   // its shop exists: close the shop instead
+      /* approving without the papers is allowed (the team may have seen them at the shop; the page asks first): the history says so */
+      const papers = input.status === 'approved' && a.status !== 'approved' ? completeness(await documentsOf(tx, id)) : null;
+      const [after] = await tx`update shop.applications set status = ${input.status}, remark = ${input.note ?? a.staffNote},
+                                 verified_by = ${c.get('userId')}, verified_at = now() where id = ${id} returning id, status, remark as staff_note, verified_at as handled_at`;
+      await audit(tx, c, { action: `application.${input.status}`, entityType: 'shop.applications', entityId: id,
+        before: { status: a.status, staffNote: a.staffNote }, after: { status: after.status, staffNote: after.staffNote, ...(papers && { documents: papers }) },
+        why: papers && !papers.complete ? `อนุมัติโดยเอกสารยังไม่ครบ ขาด: ${papers.missing.map((k) => KIND_NAMES[k]).join(', ')}` : null });
+      let shop = null;
+      if (input.status === 'approved' && !a.shopId) {
+        shop = await createShop(tx, c, a);
+        await tell(tx, a.userId, 'email.shop_application_approved', { shopName: a.shopName },
+          { title: `อนุมัติ ${a.shopName} แล้ว`, body: 'ตั้งค่าร้านในเว็บสำหรับร้านเช่า แล้วส่งให้ทีมตรวจเพื่อเปิดร้าน', link: '/partner/', shopId: shop.id });
+      }
+      if (input.status === 'rejected' && a.status !== 'rejected') await tell(tx, a.userId, 'email.shop_application_rejected', { shopName: a.shopName });
+      return c.json({ application: { ...after, shopId: shop?.id ?? a.shopId } });
+    });
+  });
+
+  /* ---------- the papers an application came with (0021, lib/documents.js): listed, and opened one at a time ---------- */
+  r.get('/applications/:id/documents', (c) => as(db, c, async (tx) => {
+    const id = parse(uuid, c.req.param('id'));
+    const [a] = await tx`select id, status from shop.applications where id = ${id} and archived_at is null`;
+    if (!a) fail(404, 'not_found');
+    const documents = await documentsOf(tx, id);
+    return c.json({ documents, ...completeness(documents), status: a.status });
+  }));
+  /* the file itself, for the page to show in place (an image in the lightbox, a PDF in a dialog). Every view goes into
+     the change history: who opened which paper of which application. Never cached, never run as a page. */
+  r.get('/applications/:id/documents/:doc/file', (c) => as(db, c, async (tx) => {
+    const id = parse(uuid, c.req.param('id')), docId = parse(uuid, c.req.param('doc'));
+    const [d] = await tx`select d.id, d.kind, d.storage_key, d.mime, d.byte_size from shop.application_documents d join shop.applications a on a.id = d.application_id
+                         where d.id = ${docId} and d.application_id = ${id} and d.archived_at is null and d.purged_at is null and a.archived_at is null`;
+    if (!d || !PRIVATE_KEY.test(d.storageKey)) fail(404, 'not_found');
+    const bytes = await storage.get(d.storageKey);
+    if (!bytes) fail(404, 'file_missing');
+    await audit(tx, c, { action: 'application.document.view', entityType: 'shop.application_documents', entityId: d.id,
+      after: { applicationId: id, kind: d.kind, mime: d.mime } });
+    const ext = d.storageKey.slice(d.storageKey.lastIndexOf('.') + 1);
+    return c.body(bytes, 200, {
+      'content-type': d.mime, 'content-length': String(bytes.length),
+      'content-disposition': `inline; filename="${d.kind}.${ext}"`,
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'", 'cross-origin-resource-policy': 'same-origin', 'referrer-policy': 'no-referrer',
+    });
+  }));
+
+  /* spam or a duplicate: out of every list (kept, archived, with the reason) */
+  r.delete('/applications/:id', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [a] = await tx`update shop.applications set archived_at = now() where id = ${id} and archived_at is null returning id, status`;
+      if (!a) fail(404, 'not_found');
+      await audit(tx, c, { action: 'application.archive', entityType: 'shop.applications', entityId: id, before: { archived: false }, after: { archived: true }, why: input.reason });
+      return c.json({ ok: true });
+    });
+  });
+
+  /* ---------- shops: every shop, and suspending one (admins only) ---------- */
+  r.get('/shops', (c) => as(db, c, async (tx) => {
+    const q = parse(page.extend({ status: z.enum(['active', 'suspended', 'pending', 'closed', 'all']).default('all'), q: z.string().trim().max(80).optional() }), c.req.query());
+    const like = q.q ? `%${q.q.replace(/[%_\\]/g, '\\$&')}%` : null;
+    const where = tx`s.archived_at is null ${q.status === 'all' ? tx`` : tx`and s.status = ${q.status}`}
+      ${like ? tx`and (s.name_th ilike ${like} or s.name_en ilike ${like} or s.slug ilike ${like} or s.phone ilike ${like})` : tx``}`;
+    const rows = await tx`
+      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.review_score, s.review_count, s.is_preferred, ci.name_th as city,
+        (select u.email from shop.shop_members m join core.users u on u.id = m.user_id where m.shop_id = s.id and m.role = 'owner' and m.archived_at is null limit 1) as owner_email,
+        (select count(*) from booking.bookings b where b.shop_id = s.id and b.created_at > now() - interval '30 days')::int as bookings_30d,
+        (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels_30d,
+        (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
+        s.open_requested_at, s.review_note, s.created_at
+      from shop.shops s join catalog.cities ci on ci.id = s.city_id
+      where ${where} order by s.open_requested_at is null, s.status <> 'suspended', s.status <> 'pending', s.name_th limit ${q.limit} offset ${q.offset}`;
+    const [{ total }] = await tx`select count(*)::int as total from shop.shops s where ${where}`;
+    return c.json({ shops: rows, total });
+  }));
+  /* a new shop the owner has set up: everything it will show, and what is still missing */
+  r.get('/shops/:id/setup', (c) => as(db, c, async (tx) => {
+    const st = await setupOf(tx, parse(uuid, c.req.param('id')));
+    if (!st) fail(404, 'not_found');
+    const lines = await tx`select m.name as model_name, f.units, f.base_price_per_day from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id
+                           where f.shop_id = ${st.shop.id} and f.archived_at is null order by f.base_price_per_day`;
+    const owners = await tx`select u.display_name, u.email, u.phone from shop.shop_members m join core.users u on u.id = m.user_id
+                            where m.shop_id = ${st.shop.id} and m.archived_at is null`;
+    return c.json({ ...st, lines, owners, photos: await photosOf(tx, st.shop.id, storage) });
+  }));
+  /* open it: in search from now on, and the owner hears about it */
+  r.put('/shops/:id/open', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ reason }), await body(c));   // what the team checked, e.g. called the owner, papers seen
+    return as(db, c, async (tx) => {
+      const st = await setupOf(tx, id);
+      if (!st) fail(404, 'not_found');
+      if (st.shop.status !== 'pending') fail(409, 'not_pending', { status: st.shop.status });
+      if (!st.ready) fail(409, 'not_ready', { missing: st.steps.filter((x) => !x.done).map((x) => x.key) });
+      await tx`update shop.shops set status = 'active', listed_at = now(), verified_by = ${c.get('userId')}, verified_at = now(),
+               open_requested_at = null, review_note = null where id = ${id}`;
+      await audit(tx, c, { shopId: id, action: 'shop.open', entityType: 'shop.shops', entityId: id, before: { status: 'pending' }, after: { status: 'active' }, why: input.reason, risky: true });
+      for (const o of await ownersOf(tx, id)) {
+        await tell(tx, o.userId, 'email.shop_opened', { ...shopLang(st.shop), slug: st.shop.slug },
+          { title: `${st.shop.nameTh} เปิดรับจองแล้ว`, body: 'ร้านของคุณขึ้นในผลค้นหาแล้ว', link: '/partner/', shopId: id });
+      }
+      return c.json({ shop: { id, status: 'active' } });
+    });
+  });
+  /* not yet: back to the owner with what to fix */
+  r.put('/shops/:id/return', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ note: z.string().trim().min(5, 'note').max(1000) }), await body(c));
+    return as(db, c, async (tx) => {
+      const [s] = await tx`select status, name_th, name_en, language from shop.shops where id = ${id}`;
+      if (!s) fail(404, 'not_found');
+      if (s.status !== 'pending') fail(409, 'not_pending', { status: s.status });
+      await tx`update shop.shops set open_requested_at = null, review_note = ${input.note} where id = ${id}`;
+      await audit(tx, c, { shopId: id, action: 'shop.return', entityType: 'shop.shops', entityId: id, after: { reviewNote: input.note }, why: input.note });
+      for (const o of await ownersOf(tx, id)) {
+        await tell(tx, o.userId, 'email.shop_returned', { ...shopLang(s), note: input.note },
+          { title: `ทีมงานขอให้แก้ไข ${s.nameTh}`, body: input.note.slice(0, 300), link: '/partner/', shopId: id });
+      }
+      return c.json({ shop: { id, status: 'pending' } });
+    });
+  });
+
+  /* an approved shop that never took a booking and will not open (the owner changed their mind): out of every list */
+  r.delete('/shops/:id', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [s] = await tx`select status, (select count(*) from booking.bookings b where b.shop_id = shops.id)::int as bookings from shop.shops where id = ${id} and archived_at is null`;
+      if (!s) fail(404, 'not_found');
+      if (s.bookings > 0) fail(409, 'has_bookings', { bookings: s.bookings });   // suspend it instead
+      await tx`update shop.shop_members set archived_at = now() where shop_id = ${id} and archived_at is null`;
+      await tx`update shop.shops set archived_at = now() where id = ${id}`;
+      await audit(tx, c, { shopId: id, action: 'shop.archive', entityType: 'shop.shops', entityId: id, before: { status: s.status }, after: { archived: true }, why: input.reason, risky: true });
+      return c.json({ ok: true });
+    });
+  });
+
+  r.put('/shops/:id/status', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ status: z.enum(['active', 'suspended']), reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [s] = await tx`select status, name_th, name_en, language from shop.shops where id = ${id} and archived_at is null`;
+      if (!s) fail(404, 'not_found');
+      if (!['active', 'suspended'].includes(s.status)) fail(409, 'not_changeable', { status: s.status });
+      const before = { status: s.status }, off = input.status === 'suspended';
+      const [after] = await tx`update shop.shops set status = ${input.status} where id = ${id} returning id, status`;
+      await audit(tx, c, { shopId: id, action: off ? 'shop.suspend' : 'shop.reinstate', entityType: 'shop.shops', entityId: id,
+        before, after: { status: after.status }, why: input.reason, risky: true });
+      /* the shop hears about it: the whole team in the shop's bell, the owners by email too. The reason of a suspension
+         is shown to the shop as the team typed it (also in the red bar on its site, 0039 app.my_shops) */
+      if (s.status !== after.status) {
+        await tx`select shop.notify_team(${id}, 'system', ${off ? `${s.nameTh} ถูกระงับชั่วคราว` : `${s.nameTh} เปิดรับจองอีกครั้งแล้ว`},
+                 ${off ? input.reason.slice(0, 300) : 'ร้านกลับมาอยู่ในผลค้นหาและรับจองได้ตามปกติ'}, '/partner/#/overview', false)`;
+        for (const o of await ownersOf(tx, id)) {
+          await tell(tx, o.userId, off ? 'email.shop_suspended' : 'email.shop_reinstated', { ...shopLang(s), ...(off && { note: input.reason }) });
+        }
+      }
+      return c.json({ shop: after });
+    });
+  });
+
+  /* a photo that should not be on the site (a person's face, someone else's shop, an advert): hidden, with the reason */
+  r.delete('/shops/:id/photos/:photo', async (c) => {
+    const id = parse(uuid, c.req.param('id')), photo = parse(uuid, c.req.param('photo'));
+    const input = parse(z.object({ reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [p] = await tx`update shop.shop_photos set archived_at = now() where id = ${photo} and shop_id = ${id} and archived_at is null returning id, media_id`;
+      if (!p) fail(404, 'not_found');
+      await audit(tx, c, { shopId: id, action: 'photo.hide', entityType: 'shop.shop_photos', entityId: photo, after: { hidden: true }, why: input.reason });
+      return c.json({ ok: true });
+    });
+  });
+
+  /* ---------- an open shop asks to change its name, area, address or place (0015) ---------- */
+  const FIELD = { nameTh: 'ชื่อไทย', nameEn: 'ชื่ออังกฤษ', areaName: 'ย่าน', address: 'ที่อยู่', lat: 'ตำแหน่งบนแผนที่' };
+  const FIELD_EN = { nameTh: 'Thai name', nameEn: 'English name', areaName: 'area', address: 'address', lat: 'map location' };
+  const fieldsOf = (ch, en = false) => Object.keys(ch).filter((k) => k !== 'lng').map((k) => (en ? FIELD_EN : FIELD)[k] || k).join(', ');
+  r.get('/changes', (c) => as(db, c, async (tx) => {
+    const rows = await tx`
+      select cr.id, cr.changes, cr.created_at, s.id as shop_id, s.slug, s.name_th, s.name_en, s.area_name, s.address,
+             st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng, ci.name_th as city, u.display_name as asked_by
+      from shop.change_requests cr join shop.shops s on s.id = cr.shop_id join catalog.cities ci on ci.id = s.city_id
+      left join core.users u on u.id = cr.created_by
+      where cr.status = 'pending' and cr.archived_at is null order by cr.created_at`;
+    return c.json({ changes: rows });
+  }));
+  r.put('/changes/:id', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().trim().max(1000).optional() }), await body(c));
+    if (input.decision === 'rejected' && (input.note?.length ?? 0) < 5) fail(422, 'note_required');
+    return as(db, c, async (tx) => {
+      const [cr] = await tx`select cr.id, cr.shop_id, cr.changes, cr.status, s.name_th, s.name_en, s.area_name, s.address, s.language
+                            from shop.change_requests cr join shop.shops s on s.id = cr.shop_id where cr.id = ${id} for update of cr`;
+      if (!cr) fail(404, 'not_found');
+      if (cr.status !== 'pending') fail(409, 'not_pending', { status: cr.status });
+      const ch = cr.changes;
+      if (input.decision === 'approved') {
+        // the shop's link (slug) stays: links people saved and search engines know keep working
+        await tx`update shop.shops set name_th = ${ch.nameTh ?? cr.nameTh}, name_en = ${ch.nameEn ?? cr.nameEn}, area_name = ${ch.areaName ?? cr.areaName},
+                 address = ${ch.address ?? cr.address} where id = ${cr.shopId}`;
+        if (ch.lat != null) await tx`update shop.shops set location = ${`POINT(${ch.lng} ${ch.lat})`}::geography where id = ${cr.shopId}`;
+      }
+      await tx`update shop.change_requests set status = ${input.decision}, remark = ${input.note || null}, verified_by = ${c.get('userId')}, verified_at = now() where id = ${id}`;
+      await audit(tx, c, { shopId: cr.shopId, action: `shop.change_${input.decision === 'approved' ? 'approve' : 'reject'}`, entityType: 'shop.change_requests', entityId: id,
+        before: { nameTh: cr.nameTh, nameEn: cr.nameEn, areaName: cr.areaName, address: cr.address }, after: ch, why: input.note || null });
+      const shopName = ch.nameTh && input.decision === 'approved' ? ch.nameTh : cr.nameTh, fields = fieldsOf(ch);
+      for (const o of await ownersOf(tx, cr.shopId)) {
+        const en = cr.language === 'en', name = en ? ((input.decision === 'approved' && ch.nameEn) || cr.nameEn || shopName) : shopName;
+        await tell(tx, o.userId, `email.shop_change_${input.decision}`, { ...(en ? { lang: 'en' } : {}), shopName: name, fields: fieldsOf(ch, en), note: input.note || null },
+          input.decision === 'approved'
+            ? { title: `แก้ข้อมูล ${shopName} แล้ว`, body: `ทีมงานอนุมัติ: ${fields}`, link: '/partner/#/details', shopId: cr.shopId }
+            : { title: `ยังแก้ข้อมูล ${shopName} ไม่ได้`, body: input.note.slice(0, 300), link: '/partner/#/details', shopId: cr.shopId });
+      }
+      return c.json({ change: { id, status: input.decision } });
+    });
+  });
+
+  /* ---------- bookings of every shop: search, and one in full with its history ---------- */
+  r.get('/bookings', (c) => as(db, c, async (tx) => {
+    const q = parse(page.extend({ q: z.string().trim().max(80).optional(), shop: z.string().regex(/^[a-z0-9-]{1,80}$/).optional(),
+      status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show', 'overdue', 'overbooked', 'all']).default('all') }), c.req.query());
+    const text = q.q || '', digits = text.replace(/\D/g, '');
+    const like = `%${text.replace(/[%_\\]/g, '\\$&')}%`;
+    const match = !text ? tx`true` : tx`(b.ref_no like ${`${text}%`}
+      or g.email ilike ${like} or (g.first_name || ' ' || g.last_name) ilike ${like} or (g.rider_first_name || ' ' || g.rider_last_name) ilike ${like}
+      ${digits.length >= 4 ? tx`or regexp_replace(g.phone, '\\D', '', 'g') like ${`%${digits}%`}` : tx``})`;
+    const where = tx`${match} ${q.shop ? tx`and s.slug = ${q.shop}` : tx``}
+      ${q.status === 'all' ? tx`` : q.status === 'overdue' ? tx`and b.status = 'confirmed' and b.pick_at < now() - interval '3 hours'`
+        : q.status === 'overbooked' ? tx`and b.status = 'confirmed' and b.pms_status = 'conflict'` : tx`and b.status = ${q.status}`}`;
+    const rows = await tx`
+      select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.created_at, s.slug as shop_slug, s.name_th as shop,
+             b.pms_status, b.overbooking_deadline, b.overbooking_escalated_at, s.phone as shop_phone,
+             g.first_name || ' ' || g.last_name as guest, g.email, g.phone, g.rider_first_name || ' ' || g.rider_last_name as rider
+      from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_guests g on g.booking_id = b.id
+      where ${where} order by ${q.status === 'overbooked' ? tx`b.overbooking_deadline` : tx`b.created_at desc`} limit ${q.limit} offset ${q.offset}`;
+    const [{ total }] = await tx`select count(*)::int as total from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_guests g on g.booking_id = b.id where ${where}`;
+    return c.json({ bookings: rows, total });
+  }));
+  r.get('/bookings/:ref', (c) => as(db, c, async (tx) => {
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))}`);
+    if (!b) fail(404, 'not_found');
+    const events = await tx`select kind, actor_type, before, after, created_at from booking.booking_events where booking_id = ${b.id} order by created_at, id`;
+    const [account] = await tx`select email, phone, display_name, archived_at is not null as closed from core.users where id = ${b.customerId}`;
+    return c.json({ booking: b, events, account: account ?? null });
+  }));
+
+  /* ---------- reviews and questions: hiding what breaks the rules, showing again ---------- */
+  r.get('/reviews', (c) => as(db, c, async (tx) => {
+    const q = parse(page.extend({ filter: z.enum(['low', 'hidden', 'all']).default('low') }), c.req.query());
+    const where = q.filter === 'hidden' ? tx`r.status = 'hidden'` : q.filter === 'low' ? tx`r.status = 'published' and r.score < 5` : tx`true`;
+    const rows = await tx`
+      select r.id, r.score, r.body, r.language, r.status, r.created_at, r.shop_reply, s.slug as shop_slug, s.name_th as shop,
+             u.display_name as reviewer, b.ref_no
+      from booking.reviews r join shop.shops s on s.id = r.shop_id join core.users u on u.id = r.customer_id join booking.bookings b on b.id = r.booking_id
+      where ${where} order by r.created_at desc limit ${q.limit} offset ${q.offset}`;
+    const [{ total }] = await tx`select count(*)::int as total from booking.reviews r where ${where}`;
+    return c.json({ reviews: rows, total });
+  }));
+  r.put('/reviews/:id/status', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ status: z.enum(['published', 'hidden']), reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [before] = await tx`select status, shop_id from booking.reviews where id = ${id}`;
+      if (!before) fail(404, 'not_found');
+      const [after] = await tx`update booking.reviews set status = ${input.status} where id = ${id} returning id, status`;   // the shop's score follows (0008)
+      await audit(tx, c, { shopId: before.shopId, action: input.status === 'hidden' ? 'review.hide' : 'review.show', entityType: 'booking.reviews', entityId: id,
+        before: { status: before.status }, after: { status: after.status }, why: input.reason });
+      return c.json({ review: after });
+    });
+  });
+  r.get('/questions', (c) => as(db, c, async (tx) => {
+    const q = parse(page.extend({ filter: z.enum(['open', 'hidden', 'all']).default('all') }), c.req.query());
+    const where = q.filter === 'all' ? tx`true` : tx`q.status = ${q.filter}`;
+    const rows = await tx`
+      select q.id, q.body, q.language, q.status, q.answer, q.created_at, q.answered_at, s.slug as shop_slug, s.name_th as shop, u.display_name as asker
+      from shop.questions q join shop.shops s on s.id = q.shop_id join core.users u on u.id = q.customer_id
+      where ${where} order by q.created_at desc limit ${q.limit} offset ${q.offset}`;
+    const [{ total }] = await tx`select count(*)::int as total from shop.questions q where ${where}`;
+    return c.json({ questions: rows, total });
+  }));
+  r.put('/questions/:id/status', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ hidden: z.boolean(), reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [before] = await tx`select status, shop_id, answer is not null as answered from shop.questions where id = ${id}`;
+      if (!before) fail(404, 'not_found');
+      const status = input.hidden ? 'hidden' : before.answered ? 'answered' : 'open';   // shown again: as it was before hiding
+      const [after] = await tx`update shop.questions set status = ${status} where id = ${id} returning id, status`;
+      await audit(tx, c, { shopId: before.shopId, action: input.hidden ? 'question.hide' : 'question.show', entityType: 'shop.questions', entityId: id,
+        before: { status: before.status }, after: { status }, why: input.reason });
+      return c.json({ question: after });
+    });
+  });
+
+  /* ---------- the change history: every shop's and the team's ---------- */
+  r.get('/audit', (c) => as(db, c, async (tx) => {
+    const q = parse(page.extend({ who: z.enum(['team', 'shops', 'all']).default('all'), limit: z.coerce.number().int().min(1).max(100).default(50) }), c.req.query());
+    /* the team's: what it did here, and its own passkeys (added on the site, server/better-auth.js noteStaffPasskey) */
+    const team = tx`coalesce(a.program_name = 'api:admin' or a.entity_type = 'core.platform_staff', false)`;
+    const where = q.who === 'team' ? team : q.who === 'shops' ? tx`not ${team}` : tx`true`;
+    const rows = await tx`
+      select a.id, a.action, a.entity_type, a.entity_id, a.risk, a.before, a.after, a.reason, a.program_name, a.created_at,
+             u.display_name as actor, s.name_th as shop
+      from sys.audit_log a left join core.users u on u.id = a.actor_user_id left join shop.shops s on s.id = a.shop_id
+      where ${where} order by a.created_at desc, a.id desc limit ${q.limit} offset ${q.offset}`;
+    return c.json({ entries: rows });
+  }));
+
+  /* settings and the catalog (server/admin/master.js) */
+  mountMaster(r, { db, as, audit, adminOnly });
+  /* tips shops write for the guide pages (server/admin/guides.js) */
+  mountGuides(r, { db, as, audit });
+  /* trips and activities shops sell, checked before they show (server/admin/tours.js) */
+  mountTours(r, { db, as, audit, storage });
+  /* the back office's own team: who may come in, and as what (server/admin/staff.js) */
+  mountStaff(r, { db, as, audit, adminOnly, tell, adminLink: adminOrigin ? `${adminOrigin}/admin/` : null });
+
+  app.notFound((c) => c.json({ error: 'not_found' }, 404));
+  app.onError((e, c) => {
+    const err = e instanceof ApiError ? e : fromDb(e);
+    if (err) return c.json({ error: err.code, ...err.extra }, err.status);
+    log.error?.(e);
+    return c.json({ error: 'server_error' }, 500);
+  });
+  return app;
+}

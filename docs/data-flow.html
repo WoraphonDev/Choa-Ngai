@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data flow diagram เช่าง่าย</title>
+<meta name="claude:search" content="Data flow diagram ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย (Easy Rent) ระดับ 0 (context) และระดับ 1 สองแผ่น: ลูกค้า พนักงานร้าน ทีมงานหลังบ้าน PMS ของร้าน ผู้ส่งอีเมล Google LINE กับ process ล็อกอิน ค้นหา จอง เปลี่ยนวันยกเลิก รับคืนรถ รีวิว แชต จัดการราคา ซิงก์ PMS ส่งข้อความ สมัครเปิดร้าน ตั้งค่าร้าน ทริป ตรวจและเปิดหรือระงับร้าน ตรวจเนื้อหา ทีมงานและค่าตั้ง พร้อมแหล่งเก็บข้อมูลและตารางที่อยู่ข้างใน เป็น DFD แบบ Gane–Sarson">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: what data goes in, where it is kept and what comes out, for privacy reviews and new developers
+   IDEA a Gane–Sarson data flow diagram drawn like a plumbing schematic: entities are taps, processes are valves, stores are tanks, every pipe named by what flows in it
+   PICTURE level 0 (the system as one process with everyone around it) and level 1 on two sheets (booking: ten processes and eight stores; new shops, trips and the back office: six processes and six stores), every arrow labelled with the data it carries
+   COLOUR white ground, ink, blue for stores, the app's orange for the picked part, orange dashes for demo-only flows (none left), grey dashes for flows still a plan
+   TYPE Plus Jakarta Sans + Anuphan
+   LAYOUT title and tabs, the diagram beside a detail panel (under it below 1300px), then the stores-to-tables table and the personal data notes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--gr:light-dark(#8a8f99,#7d8391);--edge:light-dark(#7c8391,#6b7280);--st:light-dark(#2b5fd9,#7aa0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1380px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px}
+.tabs button{font:600 15px "Anuphan",sans-serif;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:0 0 12px}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;margin:0}
+.fig svg{display:block;width:100%;min-width:920px;height:auto}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.panel h2{font-size:19px}
+.panel ul{margin:4px 0 8px;padding-left:18px;font-size:14.5px}
+.panel li{margin:3px 0}
+.panel .lbl{font-size:13px;color:var(--mute);font-weight:600;margin-top:8px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .pn{font-size:11px;font-weight:700;fill:var(--mute)}
+svg .pt{font-size:13px;font-weight:700}
+svg .ps{font-size:10.5px;fill:var(--mute)}
+svg .ll{font-size:10.5px;font-weight:600;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg .it{cursor:pointer}
+svg .fl{fill:none;stroke:var(--edge);stroke-width:1.4}
+svg .fl.demo{stroke:var(--or);stroke-dasharray:6 4}
+svg .fl.plan{stroke:var(--gr);stroke-dasharray:4 4}
+svg.pick .it{opacity:.25}svg.pick .fl,svg.pick .ll{opacity:.08}
+svg.pick .it.on{opacity:1}svg.pick .fl.on{opacity:1;stroke:var(--or);stroke-width:2.2}svg.pick .ll.on{opacity:1;fill:var(--or)}
+svg .it.sel .bx{stroke:var(--or);stroke-width:3}
+svg .it:focus-visible .bx{stroke-width:3.5}
+section{margin-top:30px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:13.5px;background:var(--card)}
+td:first-child{white-space:nowrap;font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.note li{margin:6px 0}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.list thead{display:none}.list tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.list td{border:0;padding:2px 12px;white-space:normal}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>ข้อมูลเข้ามาจากไหน เก็บที่ไหน และออกไปหาใคร</h1>
+<p class="lead">ข้อมูลส่วนตัวเข้ามาสามทาง: ตอนล็อกอิน (อีเมล ส่วน SMS ยังไม่เปิด), ตอนจองรถหรือทริป (ชื่อตามบัตร อีเมล เบอร์ ประเทศ ใบขับขี่) และตอนสมัครเปิดร้าน (บัตรประชาชน ทะเบียนพาณิชย์) ออกไปข้างนอกสองทาง: อีเมลผ่าน outbox (Resend) และการจองไป PMS ของร้านจากเซิร์ฟเวอร์ ข้างในระบบ พนักงานร้านเห็นชื่อผู้ขับขี่เฉพาะการจองของร้านตัวเอง ทีมงานหลังบ้านเห็นทุกร้านผ่านเซิร์ฟเวอร์แยกที่เข้าด้วย passkey ร้านอื่นและลูกค้าคนอื่นมองไม่เห็นเพราะ Row Level Security</p>
+<div class="tabs" role="tablist" aria-label="ระดับ" id="tabs"></div>
+<div class="key">
+<span><svg width="30" height="22"><rect x="4" y="4" width="24" height="16" fill="var(--card)" stroke="var(--ink)" stroke-width="1.4"/><rect x="1" y="1" width="24" height="16" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/></svg>ภายนอก (คนหรือระบบ)</span>
+<span><svg width="34" height="24"><rect x="1" y="1" width="32" height="22" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"/><path d="M1 9h32" stroke="var(--ink)"/></svg>process</span>
+<span><svg width="40" height="20"><path d="M38 2H2v16h36" fill="var(--bg)" stroke="var(--st)" stroke-width="1.6"/><path d="M12 2v16" stroke="var(--st)"/></svg>แหล่งเก็บข้อมูล</span>
+<span><svg width="40" height="10"><line x1="2" y1="5" x2="38" y2="5" stroke="var(--gr)" stroke-width="2" stroke-dasharray="4 4"/></svg>ยังเป็นแผน (เรื่องเงิน)</span>
+</div>
+<div class="top">
+<div><figure class="fig" id="fig"></figure><p class="hint">ชื่อบนลูกศรคือข้อมูลที่ไหล ไม่ใช่การกระทำ · กดกล่องเพื่อดูข้อมูลเข้าออก · จอแคบเลื่อนแผนภาพไปด้านข้างได้</p></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap">
+<section aria-labelledby="t1">
+<h2 id="t1">แหล่งเก็บข้อมูลกับตารางในฐานข้อมูล</h2>
+<div class="scroll"><table class="list"><thead><tr><th>แหล่งเก็บ</th><th>ตาราง</th><th>ข้อมูลส่วนตัว</th><th>ใครเห็น</th></tr></thead><tbody id="stores"></tbody></table></div>
+</section>
+<section aria-labelledby="t2" class="grid2">
+<div><h2 id="t2">สิ่งที่ไม่ได้วาด</h2><ul class="note">
+<li><b>sys.audit_log</b> และ <b>booking_events</b>: ทุกการเปลี่ยนการจอง การแก้ของร้าน และการแก้ของทีมงานหลังบ้าน (พร้อมเหตุผล) เขียนประวัติเพิ่มพร้อม IP และ user agent (0035) แก้ย้อนหลังไม่ได้ (process 4, 5, 8, 12–16)</li>
+<li><b>กระดิ่ง</b> (core.notifications): ลูกค้าและร้านแยกกัน (0037) · <b>คำเชิญเข้าทีมร้าน</b> (shop.shop_invites) ที่ลูกค้ารับด้วยอีเมลที่ได้รับเชิญ</li>
+<li><b>อีเมลตามเวลา</b> (server/reminders.js ทุก 5 นาที): เตือนก่อนรับรถ คืนรถ ไปทริป และเชิญรีวิว เขียนลง D7 outbox</li>
+<li><b>ร้านที่บันทึก</b> (core.saved_shops) <b>หาการจองด้วยเลข + PIN</b> (นับครั้งที่ลองใน sys.rate_counters) และ <b>ภาพรวมรายได้ของร้าน</b> ซึ่งอ่านจากการจอง</li>
+<li><b>โฆษณา</b>: การค้นหาอ่านร้านที่ซื้อตำแหน่ง (ads.shop_promotions) การแสดงผลและการคลิกส่งไป <code>POST /api/ads/events</code> เก็บใน ads.ad_events โดยไม่เก็บข้อมูลส่วนตัว (session ของแท็บเก็บแค่ hash) · ยังไม่มีการเรียกเก็บเงิน</li>
+</ul></div>
+<div><h2>ข้อมูลส่วนตัวที่ควรระวัง</h2><ul class="note">
+<li>รหัสล็อกอินถูกลบออกจาก outbox หลังส่งแล้ว ตารางจึงไม่เก็บรหัสที่ยังใช้ได้</li>
+<li>PIN ของการจองเก็บเป็น hash แสดงให้ลูกค้าครั้งเดียว</li>
+<li>API key ของ PMS เข้ารหัส AES-256-GCM (<code>PMS_SECRET_KEY</code>) เก็บในฐานข้อมูล เบราว์เซอร์เห็นแค่ 4 ตัวท้าย · URL ของ PMS ต้องเป็น https และไม่ชี้ที่อยู่ภายใน · webhook ตรวจลายเซ็น HMAC</li>
+<li>เอกสารใบสมัครร้านอยู่ในพื้นที่ส่วนตัวของ storage ไม่มีที่อยู่สาธารณะ รูปถูกเขียนใหม่โดยไม่มีข้อมูลเดิม (GPS กล้อง) ทุกการเปิดดูของทีมงานบันทึกลง audit log และไฟล์ลบเมื่อพ้น 90 วันหลังตัดสิน · รูปที่ร้านอัปโหลดก็เขียนใหม่แบบเดียวกัน</li>
+<li>หลังบ้านเข้าได้ด้วย passkey เท่านั้น role <code>chounngang_admin</code> ไม่มีสิทธิ์ schema pay msg pms ads จึงไม่เห็นแชตและ key ของ PMS</li>
+<li>ลูกค้าดาวน์โหลดข้อมูลของตัวเองได้ (<code>GET /api/me/export</code>) และปิดบัญชีได้ การจองเดิมยังอยู่กับร้านแต่ไม่ผูกกับบัญชี</li>
+<li>ยังไม่มีการเก็บรูปใบขับขี่หรือพาสปอร์ต ถ้าจะเพิ่มต้องเข้ารหัสระดับคอลัมน์และกำหนดอายุการเก็บ (PDPA)</li>
+</ul></div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>server/routes/*.js</code> · <code>server/admin/*.js</code> · <code>server/pms/</code> · <code>server/better-auth.js</code> · <code>server/outbox.js</code> · <code>server/reminders.js</code> · <code>server/messages.js</code> · <code>db/migrations</code> (0000–0041) · README.md · docs/API.md · ดูประกอบกับหน้า Component diagram และ ER diagram</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* items: [id, kind, x, y, w, h, title, sub]   kind: ext · proc · store
+     flows: [from, to, data, status ('' | demo | plan), side hints { a: 'l'|'r'|'t'|'b', b: ... }] */
+  const L = {
+    l0: {
+      name: 'ระดับ 0 (context)', W: 1200, H: 640,
+      intro: `<h2>ระดับ 0</h2><p>ระบบทั้งหมดเป็น process เดียว ดูว่ามีใครส่งข้อมูลอะไรเข้ามา และระบบส่งอะไรออกไปหาใคร</p><div class="lbl">ภายนอก</div><ul><li>ลูกค้า · พนักงานร้าน · ทีมงานหลังบ้าน (support · admin)</li><li>Google / LINE · Resend (SMS ยังไม่ส่ง)</li><li>PMS ของร้าน (จากเซิร์ฟเวอร์)</li><li>รับชำระเงิน (แผน ยังไม่เลือก)</li></ul>`,
+      items: [
+        ['p0', 'proc', 470, 240, 260, 140, 'ระบบเช่าง่าย', '0'],
+        ['c', 'ext', 40, 260, 180, 70, 'ลูกค้า', 'เว็บ /'],
+        ['s', 'ext', 980, 260, 180, 70, 'พนักงานร้าน', 'เว็บร้าน /partner/'],
+        ['oa', 'ext', 250, 40, 180, 64, 'Google / LINE', 'OAuth'],
+        ['msg', 'ext', 250, 540, 180, 64, 'Resend / SMS', 'อีเมล · SMS ยังไม่ส่ง'],
+        ['adm', 'ext', 510, 540, 180, 64, 'ทีมงานหลังบ้าน', '/admin/ · passkey'],
+        ['pms', 'ext', 770, 540, 180, 64, 'PMS ของร้าน', 'ระบบหลังร้าน'],
+        ['pay', 'ext', 770, 40, 180, 64, 'รับชำระเงิน', 'แผน · ยังไม่เลือก'],
+      ],
+      flows: [
+        ['c', 'p0', 'อีเมล · การจอง · ทริป · รีวิว · ใบสมัครร้าน', '', { a: 'r', b: 'l', dy: -18 }],
+        ['p0', 'c', 'ร้านและราคา · ใบยืนยัน + PIN · กระดิ่ง', '', { a: 'l', b: 'r', dy: 18 }],
+        ['s', 'p0', 'รุ่น ราคา ปฏิทิน · รับ–คืนรถ · ทริป', '', { a: 'l', b: 'r', dy: -18 }],
+        ['p0', 's', 'การจอง · ชื่อผู้ขับขี่ · ข้อความ · ผลตรวจ', '', { a: 'r', b: 'l', dy: 18 }],
+        ['oa', 'p0', 'ข้อมูลบัญชี (อีเมล ชื่อ)', ''],
+        ['p0', 'msg', 'รหัสล็อกอิน · อีเมลการจอง เตือน ผลตรวจ', '', { a: 'b', b: 't', ax: -100 }],
+        ['adm', 'p0', 'ผลตรวจ · เปิด / ระงับร้าน · ค่าตั้ง', '', { a: 't', b: 'b', ax: -30, bx: -50 }],
+        ['p0', 'adm', 'ใบสมัคร + เอกสาร · เนื้อหารอตรวจ · การจอง', '', { a: 'b', b: 't', ax: 10, bx: 30 }],
+        ['p0', 'pms', 'reservation ทีละคัน · ยกเลิก · เปลี่ยนวัน', '', { a: 'b', b: 't', ax: 80, bx: -30 }],
+        ['pms', 'p0', 'รถรายคัน · วันไม่ว่าง', '', { a: 't', b: 'b', ax: 30, bx: 110 }],
+        ['p0', 'pay', 'ยอดที่ต้องจ่าย', 'plan', { dx: -30 }],
+        ['pay', 'p0', 'ผลการจ่าย', 'plan', { dx: 30 }],
+      ],
+    },
+    l1: {
+      name: 'ระดับ 1: การจองรถ', W: 1320, H: 900,
+      intro: `<h2>ระดับ 1: การจองรถ</h2><p>10 process และ 8 แหล่งเก็บ กดกล่องเพื่อดูข้อมูลที่เข้าและออก</p><div class="lbl">อ่านง่ายขึ้น</div><ul><li>ฝั่งซ้ายคือสิ่งที่ลูกค้าทำ ฝั่งขวาคือสิ่งที่ร้านทำ</li><li>แหล่งเก็บอยู่ตรงกลาง ทุก process อ่านเขียนผ่านมัน ไม่คุยกันตรงๆ</li><li>ร้านใหม่ ทริป และหลังบ้านอยู่ในแผ่นถัดไป</li></ul>`,
+      items: [
+        ['c', 'ext', 20, 400, 150, 70, 'ลูกค้า', 'เว็บ /'],
+        ['s', 'ext', 1150, 400, 150, 70, 'พนักงานร้าน', 'เว็บร้าน /partner/'],
+        ['oa', 'ext', 20, 60, 150, 64, 'Google / LINE', 'OAuth'],
+        ['msg', 'ext', 20, 790, 150, 64, 'Resend / SMS', 'อีเมล · SMS ยังไม่ส่ง'],
+        ['pms', 'ext', 1150, 790, 150, 64, 'PMS ของร้าน', 'ระบบหลังร้าน'],
+        ['pay', 'ext', 1150, 60, 150, 64, 'รับชำระเงิน', 'แผน · ยังไม่เลือก'],
+        ['p1', 'proc', 230, 50, 180, 74, 'ล็อกอิน', '1 · Better Auth'],
+        ['p2', 'proc', 230, 210, 180, 74, 'ค้นหาและดูร้าน', '2 · /search /shops'],
+        ['p3', 'proc', 230, 390, 180, 74, 'จอง', '3 · POST /bookings'],
+        ['p4', 'proc', 230, 570, 180, 74, 'เปลี่ยนวัน / ยกเลิก', '4 · change-dates · cancel · move'],
+        ['p10', 'proc', 230, 780, 180, 74, 'ส่งข้อความออก', '10 · outbox sender'],
+        ['p6', 'proc', 640, 630, 180, 74, 'รีวิว', '6 · POST …/review'],
+        ['p7', 'proc', 640, 50, 180, 74, 'แชต', '7 · threads'],
+        ['p8', 'proc', 920, 210, 180, 74, 'จัดการรุ่น ราคา ปฏิทิน', '8 · fleet · inventory'],
+        ['p5', 'proc', 920, 470, 180, 74, 'รับ–คืนรถ / ไม่มารับ', '5 · pickup · return · no-show'],
+        ['p9', 'proc', 920, 780, 180, 74, 'ซิงก์ PMS', '9 · server/pms · webhook'],
+        ['d1', 'store', 470, 70, 150, 40, 'D1', 'ผู้ใช้ · session'],
+        ['d6', 'store', 840, 70, 150, 40, 'D6', 'แชต'],
+        ['d2', 'store', 530, 230, 190, 40, 'D2', 'ร้าน · รุ่น · แพ็กเกจ'],
+        ['d3', 'store', 530, 330, 190, 40, 'D3', 'รถว่างรายวัน'],
+        ['d4', 'store', 530, 480, 190, 40, 'D4', 'การจอง'],
+        ['d5', 'store', 530, 560, 190, 40, 'D5', 'รีวิว'],
+        ['d7', 'store', 470, 800, 150, 40, 'D7', 'outbox'],
+        ['d8', 'store', 700, 800, 150, 40, 'D8', 'PMS (pms.*)'],
+      ],
+      flows: [
+        ['c', 'p1', 'อีเมล · รหัส 6 หลัก · passkey', '', { a: 't', b: 'l' }],
+        ['oa', 'p1', 'ข้อมูลบัญชี', ''],
+        ['p1', 'd1', 'ผู้ใช้ · session', ''],
+        ['p1', 'd7', 'รหัสล็อกอิน', '', { a: 'b', b: 't', bx: -40, ax: 50 }],
+        ['c', 'p2', 'จุดหมาย วัน เวลา ตัวกรอง', ''],
+        ['d2', 'p2', 'ร้าน รุ่น ราคา', ''],
+        ['d3', 'p2', 'รถว่าง', ''],
+        ['d5', 'p2', 'รีวิวที่เผยแพร่', '', { a: 't', b: 'r', ay: 0 }],
+        ['p2', 'c', 'ร้านที่มีรถว่าง + ราคา', '', { a: 'l', b: 't', bx: 20 }],
+        ['c', 'p3', 'รถที่เลือก · ผู้ขับขี่ · บริการเสริม', '', { dy: -14 }],
+        ['p3', 'c', 'หมายเลขการจอง + PIN', '', { dy: 14 }],
+        ['d2', 'p3', 'ราคา · แพ็กเกจ', '', { a: 'l', b: 'r', ay: 10, by: -20 }],
+        ['p3', 'd3', 'ตัดรถทุกวัน', '', { a: 'r', b: 'l', ay: -10, by: 10 }],
+        ['p3', 'd4', 'การจอง · รายการ · ผู้ขับขี่', ''],
+        ['p3', 'd7', 'อีเมลยืนยันถึงลูกค้าและร้าน · งานส่งเข้า PMS', '', { a: 'b', b: 't', ax: 40, bx: -10 }],
+        ['p3', 'pay', 'ยอดที่ต้องจ่าย (ปิดไว้)', 'plan', { a: 't', b: 'l', ax: 60 }],
+        ['c', 'p4', 'วันใหม่ · เหตุผลยกเลิก · ร้านใหม่', '', { a: 'b', b: 'l' }],
+        ['d4', 'p4', 'การจองเดิม', '', { a: 'l', b: 'r', ay: 10, by: -12 }],
+        ['p4', 'd3', 'ย้าย / คืนรถ', '', { a: 'r', b: 'b', ay: -24, bx: -40 }],
+        ['p4', 'd4', 'วันใหม่ ราคาใหม่ · ยกเลิก ค่ายกเลิก', '', { a: 'r', b: 'b', ay: 20, bx: -50 }],
+        ['s', 'p5', 'PIN · ส่งมอบ · รับคืน · ไม่มา', ''],
+        ['d4', 'p5', 'การจองของร้าน · ชื่อผู้ขับขี่', '', { a: 'r', b: 'l', by: -12 }],
+        ['p5', 'd4', 'สถานะ · เวลา', '', { a: 'l', b: 'r', ay: 14, by: 14 }],
+        ['p5', 'd3', 'คืนรถ (ไม่มารับ)', '', { a: 't', b: 'r', ax: -40 }],
+        ['c', 'p6', 'คะแนน 5 ด้าน + ข้อความ', '', { a: 'b', b: 'l', ax: 40 }],
+        ['d4', 'p6', 'คืนรถแล้ว?', '', { a: 'b', b: 't', ax: 60, bx: -40 }],
+        ['p6', 'd5', 'รีวิว', '', { a: 'l', b: 'r', ay: -16 }],
+        ['c', 'p7', 'ข้อความถึงร้าน', '', { a: 't', b: 'l', ax: 30, ay: 0 }],
+        ['p7', 'd6', 'ข้อความ', ''],
+        ['p7', 's', 'ข้อความ · คำตอบ', '', { a: 'r', b: 't', bx: -30 }],
+        ['s', 'p8', 'จำนวนคัน · ราคา · ปิดขาย', '', { a: 't', b: 'r' }],
+        ['p8', 'd2', 'รุ่นและราคาพื้นฐาน', '', { a: 'l', b: 'r' }],
+        ['p8', 'd3', 'ราคารายวัน · ปิดขาย', '', { a: 'b', b: 'r', ax: -40 }],
+        ['d7', 'p10', 'งานรอส่ง', '', { a: 'l', b: 'r', by: -12 }],
+        ['p10', 'd7', 'ส่งแล้ว · ลบรหัส', '', { a: 'r', b: 'l', ay: 14, by: 12 }],
+        ['p10', 'msg', 'อีเมล (SMS ยังไม่ส่ง)', ''],
+        ['d4', 'p9', 'การจองที่ต้องส่ง (คิว outbox)', '', { a: 'b', b: 'l', ax: 80, by: -14 }],
+        ['p9', 'pms', 'reservation ทีละคัน', '', { dy: -12 }],
+        ['pms', 'p9', 'รถรายคัน · วันไม่ว่าง', '', { dy: 12 }],
+        ['p9', 'd8', 'รถรายคัน · การจับคู่', '', { a: 'l', b: 'r' }],
+      ],
+    },
+    l2: {
+      name: 'ระดับ 1: ร้านใหม่ ทริป หลังบ้าน', W: 1320, H: 900,
+      intro: `<h2>ระดับ 1: ร้านใหม่ ทริป หลังบ้าน</h2><p>6 process และ 6 แหล่งเก็บ กดกล่องเพื่อดูข้อมูลที่เข้าและออก</p><div class="lbl">อ่านง่ายขึ้น</div><ul><li>ซ้ายคือลูกค้า ขวาบนคือร้าน ขวาล่างคือทีมงานหลังบ้าน (support · admin)</li><li>process 14–16 อยู่บนเซิร์ฟเวอร์หลังบ้านที่แยกจาก API หลัก ทุกการแก้ลง audit log พร้อมเหตุผล</li><li>อีเมลและกระดิ่งที่วาดเป็นลูกศรถึงคน ส่งจริงผ่าน D7 outbox และ process 10 เหมือนแผ่นการจองรถ</li></ul>`,
+      items: [
+        ['c', 'ext', 20, 300, 150, 70, 'ลูกค้า', 'เว็บ / · ผู้สมัครเปิดร้าน'],
+        ['s', 'ext', 1150, 230, 150, 70, 'พนักงานร้าน', 'เว็บร้าน /partner/'],
+        ['adm', 'ext', 1150, 680, 150, 70, 'ทีมงานหลังบ้าน', 'support · admin · passkey'],
+        ['p11', 'proc', 230, 60, 180, 74, 'สมัครเปิดร้าน', '11 · shop-applications · documents'],
+        ['p12', 'proc', 880, 40, 180, 74, 'ตั้งค่าร้าน ทีม รูป', '12 · setup · details · team'],
+        ['p13', 'proc', 560, 330, 200, 74, 'ทริป แพ็กเกจ เคล็ดลับ', '13 · tours · packages · guides'],
+        ['p14', 'proc', 880, 380, 180, 74, 'ตรวจ เปิด ระงับร้าน', '14 · applications · shops · changes'],
+        ['p15', 'proc', 880, 580, 180, 74, 'ตรวจเนื้อหา', '15 · reviews · questions · tips · tours'],
+        ['p16', 'proc', 880, 780, 180, 74, 'ทีมงานและค่าตั้ง', '16 · staff · settings · catalog'],
+        ['d9', 'store', 520, 70, 200, 40, 'D9', 'ใบสมัคร · เอกสาร'],
+        ['d2', 'store', 520, 200, 240, 40, 'D2', 'ร้าน · รุ่น · ทีม · รูป'],
+        ['d10', 'store', 540, 500, 240, 40, 'D10', 'ทริป · แพ็กเกจ · เคล็ดลับ'],
+        ['d5', 'store', 540, 620, 220, 40, 'D5', 'รีวิว · คำถาม'],
+        ['d11', 'store', 480, 800, 230, 40, 'D11', 'ทีมงาน · ค่าตั้งกลาง'],
+      ],
+      flows: [
+        ['c', 'p11', 'ใบสมัคร · บัตรประชาชน · ทะเบียนพาณิชย์', '', { a: 't', b: 'l' }],
+        ['p11', 'c', 'สถานะใบสมัคร · เอกสารครบไหม', '', { a: 'b', b: 'r', by: -18 }],
+        ['p11', 'd9', 'ใบสมัคร · ไฟล์ส่วนตัว', ''],
+        ['d9', 'p14', 'ใบสมัคร + เอกสาร', '', { a: 'r', b: 'l', by: -12 }],
+        ['adm', 'p14', 'อนุมัติ · เปิดร้าน / ส่งกลับ · คำขอแก้ · ระงับ (admin)', '', { a: 't', b: 'r', by: 12 }],
+        ['p14', 'd2', 'ร้านใหม่ + เจ้าของ · เปิดร้าน · สถานะ · ข้อมูลที่อนุมัติ', '', { a: 'l', b: 'r', ay: 12, by: 10 }],
+        ['p14', 's', 'ผลตรวจ · ระงับพร้อมเหตุผล (อีเมล · กระดิ่ง)', '', { a: 'r', b: 'b', ay: -12 }],
+        ['s', 'p12', 'ข้อมูลร้าน รุ่นรถ รูป · เชิญทีม · คำขอแก้', '', { a: 't', b: 'r' }],
+        ['p12', 'd2', 'ร้าน · รุ่น · รูป · สมาชิก · คำขอแก้', '', { a: 'l', b: 'r', by: -10 }],
+        ['s', 'p13', 'ทริป รอบ แพ็กเกจ · เคล็ดลับ · ปิดรอบ', '', { a: 'l', b: 'r', ay: -10, by: -10 }],
+        ['p13', 's', 'ลูกค้าแต่ละรอบ · สถานะรอตรวจ', '', { a: 'r', b: 'l', ay: 12, by: 12 }],
+        ['c', 'p13', 'ทริป รอบ จำนวนคน · ยกเลิก', '', { a: 'r', b: 'l', ay: 10 }],
+        ['p13', 'c', 'ใบยืนยันทริป + PIN', '', { a: 'l', b: 'r', ay: 24, by: 24 }],
+        ['p13', 'd10', 'ทริปใหม่ / แก้ (รอตรวจ) · การจองทริป', '', { a: 'b', b: 't', ax: -40, bx: -60 }],
+        ['d10', 'p13', 'ที่เผยแพร่แล้ว · ที่ว่าง', '', { a: 't', b: 'b', ax: 40, bx: 60 }],
+        ['d10', 'p15', 'ทริป แพ็กเกจ เคล็ดลับ รอตรวจ', '', { a: 'r', b: 'l', by: -18 }],
+        ['p15', 'd10', 'เผยแพร่ / ไม่ผ่าน + ข้อความ', '', { a: 'l', b: 'b', ay: 2, bx: 70 }],
+        ['p15', 'd5', 'ซ่อน / แสดงคืน + เหตุผล', '', { a: 'l', b: 'r', ay: 16 }],
+        ['adm', 'p15', 'ตัดสินพร้อมเหตุผล', '', { a: 'l', b: 'r', ay: -12 }],
+        ['p15', 's', 'ผลตรวจ + ข้อความ (กระดิ่ง)', '', { a: 'r', b: 'b', bx: 40 }],
+        ['adm', 'p16', 'เพิ่ม / เปลี่ยน / เอาออก + เหตุผล · ค่าตั้ง (admin)', '', { a: 'b', b: 'r', ax: -30, by: -12 }],
+        ['p16', 'd11', 'ทีมงาน · ค่าตั้ง · รายการหลัก', '', { a: 'l', b: 'r' }],
+        ['p16', 'adm', 'อีเมลถึงคนที่ถูกเพิ่ม เปลี่ยน หรือเอาออก', '', { a: 'r', b: 'b', ay: 12, bx: 40 }],
+      ],
+    },
+  };
+  const STORES = [
+    ['D1 ผู้ใช้ · session', 'core.users · core.notifications · auth.user · auth.session · auth.account · auth.passkey · auth.verification', 'อีเมล เบอร์ ชื่อ ประเทศ ใบขับขี่ · กระดิ่ง', 'ผู้ใช้เห็นของตัวเอง · ตาราง auth ใช้ได้เฉพาะ role worker'],
+    ['D2 ร้าน · รุ่น · แพ็กเกจ · ทีม', 'catalog.* · shop.shops · fleet_lines · rate_plans · addons · long_stay_discounts · shop_members · shop_invites · shop_photos · change_requests · content.media', 'เบอร์และอีเมลของร้าน · อีเมลผู้ได้รับเชิญ', 'ทุกคนอ่านส่วนที่เปิดขาย · พนักงานแก้ร้านตัวเองตามบทบาท · หลังบ้านอ่านทุกร้าน แก้สถานะ · admin แก้รายการหลัก (catalog)'],
+    ['D3 รถว่างรายวัน', 'shop.inventory_days', '—', 'ทุกคนอ่าน · เขียนผ่านฟังก์ชัน take / release / change_dates และพนักงานร้าน'],
+    ['D4 การจอง', 'booking.bookings · booking_items · booking_addons · booking_guests · booking_events', 'ชื่อตามบัตร ชื่อผู้ขับขี่ อีเมล เบอร์ ประเทศ ใบขับขี่ ที่พัก เที่ยวบิน คำขอพิเศษ · PIN เป็น hash', 'ลูกค้าเจ้าของ พนักงานร้านที่รับจอง และทีมงานหลังบ้าน (ค้นหาการจอง)'],
+    ['D5 รีวิว · คำถาม', 'booking.reviews · review_scores · shop.questions', 'ชื่อที่แสดงและประเทศของผู้รีวิว · คำถามไม่แสดงชื่อคนถาม', 'ทุกคนอ่านรีวิวที่เผยแพร่และคำถามที่ร้านตอบแล้ว · ทีมงานซ่อนหรือแสดงคืน'],
+    ['D6 แชต', 'msg.threads · messages', 'ข้อความ', 'ลูกค้าและพนักงานร้านในบทสนทนานั้น (หลังบ้านไม่มีสิทธิ์ schema msg)'],
+    ['D7 outbox', 'sys.outbox', 'อีเมลหรือเบอร์ปลายทาง · รหัสและ PIN (ลบหลังส่ง)', 'role worker เท่านั้น'],
+    ['D8 PMS', 'pms.connections · units · unit_blocks · reservations · inbound_events · sync_logs', 'API key ของ PMS (เข้ารหัส AES-256-GCM)', 'พนักงานร้านเห็นแค่ 4 ตัวท้ายของ key · งานเบื้องหลังส่งและรับ'],
+    ['D9 ใบสมัคร · เอกสาร', 'shop.applications · shop.application_documents · ไฟล์ใน storage ส่วนตัว', 'ชื่อร้าน เบอร์ · บัตรประชาชน ทะเบียนพาณิชย์ ประกันภัยรถ (ไฟล์)', 'ผู้สมัครเห็นของตัวเอง · ทีมงานเปิดดู (บันทึก audit ทุกครั้ง) · ไฟล์ลบเมื่อพ้น 90 วันหลังตัดสิน'],
+    ['D10 ทริป · แพ็กเกจ · เคล็ดลับ', 'tour.trips · departures · departure_days · bookings · packages · content.area_tips', 'ชื่อ อีเมล เบอร์ ประเทศของผู้จองทริป · PIN เป็น hash', 'ทุกคนอ่านที่เผยแพร่แล้ว · ลูกค้าเห็นการจองทริปของตัวเอง · ร้านเห็นของร้าน · ทีมงานตรวจ'],
+    ['D11 ทีมงาน · ค่าตั้งกลาง', 'core.platform_staff · sys.settings', 'บัญชีทีมงาน (จาก core.users) · หมายเหตุ', 'ทีมงานอ่านได้ทุกคน · admin แก้ · ค่าตั้งกลางทุกคนอ่านได้ทาง /api/settings'],
+  ];
+  const fig = document.getElementById('fig'), panel = document.getElementById('panel');
+  const draw = (key) => {
+    const lv = L[key];
+    const I = Object.fromEntries(lv.items.map(([id, kind, x, y, w, h, t, s]) => [id, { id, kind, x, y, w, h, t, s }]));
+    const pt = (n, side, o = 0, oy = 0) => side === 'l' ? [n.x, n.y + n.h / 2 + oy] : side === 'r' ? [n.x + n.w, n.y + n.h / 2 + oy] : side === 't' ? [n.x + n.w / 2 + o, n.y] : [n.x + n.w / 2 + o, n.y + n.h];
+    const auto = (A, B) => { const dx = (B.x + B.w / 2) - (A.x + A.w / 2), dy = (B.y + B.h / 2) - (A.y + A.h / 2); return Math.abs(dx) > Math.abs(dy) * 1.2 ? (dx > 0 ? ['r', 'l'] : ['l', 'r']) : (dy > 0 ? ['b', 't'] : ['t', 'b']); };
+    let s = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--edge)"/></marker>
+      <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--or)"/></marker></defs>`;
+    const flows = lv.flows.map(([a, b, data, st, o = {}], i) => {
+      const A = I[a], B = I[b]; const [sa, sb] = o.a ? [o.a, o.b] : auto(A, B);
+      const [x1, y1] = pt(A, sa, (o.ax ?? 0) + (o.dx ?? 0), (o.ay ?? 0) + (o.dy ?? 0)), [x2, y2] = pt(B, sb, (o.bx ?? 0) + (o.dx ?? 0), (o.by ?? 0) + (o.dy ?? 0));
+      const hA = sa === 'l' || sa === 'r', hB = sb === 'l' || sb === 'r';
+      const c1 = hA ? [(x1 + x2) / 2, y1] : [x1, (y1 + y2) / 2], c2 = hB ? [(x1 + x2) / 2, y2] : [x2, (y1 + y2) / 2];
+      const d = `M${x1} ${y1}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${x2} ${y2}`;
+      return { i, a, b, data, st, svg: `<path class="fl ${st}" data-f="${i}" d="${d}" marker-end="url(#${st === 'demo' ? 'ao' : 'ar'})"/><text class="ll" data-f="${i}" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 4}" text-anchor="middle">${esc(data)}</text>` };
+    });
+    s += flows.map((f) => f.svg).join('');
+    for (const n of Object.values(I)) {
+      let g = '';
+      if (n.kind === 'ext') g = `<rect x="${n.x + 5}" y="${n.y + 5}" width="${n.w}" height="${n.h}" fill="var(--card)" stroke="var(--ink)" stroke-width="1.2"/><rect class="bx" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><text class="pt" x="${n.x + n.w / 2}" y="${n.y + n.h / 2 - 2}" text-anchor="middle">${esc(n.t)}</text><text class="ps" x="${n.x + n.w / 2}" y="${n.y + n.h / 2 + 15}" text-anchor="middle">${esc(n.s)}</text>`;
+      else if (n.kind === 'proc') g = `<rect class="bx" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/><path d="M${n.x} ${n.y + 24}h${n.w}" stroke="var(--line)"/><text class="pn" x="${n.x + 10}" y="${n.y + 16}">${esc(n.s.split(' · ')[0])}</text><text class="pt" x="${n.x + n.w / 2}" y="${n.y + 46}" text-anchor="middle" style="${n.id === 'p0' ? 'font-size:18px' : ''}">${esc(n.t)}</text><text class="ps" x="${n.x + n.w / 2}" y="${n.y + 63}" text-anchor="middle">${esc(n.s.split(' · ').slice(1).join(' · '))}</text>`;
+      else g = `<path class="bx" d="M${n.x + n.w} ${n.y}H${n.x}v${n.h}h${n.w}" fill="color-mix(in srgb,var(--st) 8%,var(--bg))" stroke="var(--st)" stroke-width="1.6"/><path d="M${n.x + 36} ${n.y}v${n.h}" stroke="var(--st)"/><text class="pt" x="${n.x + 10}" y="${n.y + 25}" style="fill:var(--st)">${esc(n.t)}</text><text class="pt" x="${n.x + 46}" y="${n.y + 25}" style="font-size:12.5px">${esc(n.s)}</text>`;
+      s += `<g class="it" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)} ${esc(n.s)}">${g}</g>`;
+    }
+    fig.innerHTML = `<svg viewBox="0 0 ${lv.W} ${lv.H}" role="img" aria-label="Data flow diagram ${esc(lv.name)}">${s}</svg>`;
+    const svg = fig.querySelector('svg');
+    /* put each flow's label at the first point along its line where it covers no box and no other label */
+    const solid = lv.items.map(([, , x, y, w, h]) => ({ x: x - 3, y: y - 3, w: w + 10, h: h + 10 })), placed = [];
+    const over = (r, b) => r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y;
+    const cost = (r) => solid.filter((b) => over(r, b)).length * 3 + placed.filter((b) => over(r, b)).length;
+    svg.querySelectorAll('path.fl').forEach((p) => {
+      const t = svg.querySelector(`text.ll[data-f="${p.dataset.f}"]`), len = p.getTotalLength(), bb = t.getBBox(), w = bb.width + 8, h = bb.height + 2;
+      let best = null;
+      for (const f of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82]) {
+        const q = p.getPointAtLength(len * f), r = { x: q.x - w / 2, y: q.y - h / 2, w, h }, c = cost(r);
+        if (!best || c < best.c) best = { q, r, c };
+        if (!c) break;
+      }
+      t.setAttribute('x', best.q.x); t.setAttribute('y', best.q.y + 4); placed.push(best.r);
+    });
+    const name = (id) => (I[id].kind === 'store' ? `${I[id].t} ${I[id].s}` : I[id].t);
+    const intro = () => { panel.innerHTML = lv.intro; };
+    const pick = (id) => {
+      svg.classList.remove('pick'); svg.querySelectorAll('.on,.sel').forEach((e) => e.classList.remove('on', 'sel'));
+      if (!id) { intro(); return; }
+      svg.classList.add('pick');
+      const mine = flows.filter((f) => f.a === id || f.b === id);
+      [id, ...mine.flatMap((f) => [f.a, f.b])].forEach((n) => svg.querySelector(`.it[data-n="${n}"]`).classList.add('on'));
+      svg.querySelector(`.it[data-n="${id}"]`).classList.add('sel');
+      mine.forEach((f) => svg.querySelectorAll(`[data-f="${f.i}"]`).forEach((e) => e.classList.add('on')));
+      const tag = (f) => (f.st === 'demo' ? ' <span style="color:var(--or)">(หน้าเว็บเดโม)</span>' : f.st === 'plan' ? ' <span style="color:var(--mute)">(ยังไม่สร้าง)</span>' : '');
+      const ins = mine.filter((f) => f.b === id), outs = mine.filter((f) => f.a === id);
+      panel.innerHTML = `<h2>${esc(name(id))}</h2><p style="margin:0;color:var(--mute)">${esc(I[id].kind === 'ext' ? 'ภายนอก' : I[id].kind === 'proc' ? `process ${I[id].s}` : 'แหล่งเก็บข้อมูล')}</p>
+        ${ins.length ? `<div class="lbl">ข้อมูลเข้า</div><ul>${ins.map((f) => `<li>${esc(f.data)} <span style="color:var(--mute)">จาก ${esc(name(f.a))}</span>${tag(f)}</li>`).join('')}</ul>` : ''}
+        ${outs.length ? `<div class="lbl">ข้อมูลออก</div><ul>${outs.map((f) => `<li>${esc(f.data)} <span style="color:var(--mute)">ไป ${esc(name(f.b))}</span>${tag(f)}</li>`).join('')}</ul>` : ''}`;
+    };
+    svg.addEventListener('click', (e) => { const g = e.target.closest('.it'); pick(g ? g.dataset.n : null); });
+    svg.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.it')) { e.preventDefault(); pick(e.target.closest('.it').dataset.n); } });
+    intro();
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === key)));
+  };
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = Object.entries(L).map(([k, v]) => `<button role="tab" data-k="${k}" id="tab-${k}">${esc(v.name)}</button>`).join('');
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.k); draw(b.dataset.k); });
+  document.getElementById('stores').innerHTML = STORES.map(([n, t, p, who]) => `<tr><td>${esc(n)}</td><td data-l="ตาราง"><code>${esc(t)}</code></td><td data-l="ข้อมูลส่วนตัว">${esc(p)}</td><td data-l="ใครเห็น">${esc(who)}</td></tr>`).join('');
+  const fromHash = () => draw(L[location.hash.slice(1)] ? location.hash.slice(1) : 'l1');
+  addEventListener('hashchange', fromHash);
+  fromHash();
+  document.fonts.ready.then(fromHash);
+}
+</script>
+</body>
+</html>

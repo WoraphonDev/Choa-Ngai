@@ -1,0 +1,95 @@
+/* หลังบ้าน › ค่าตั้งค่ากลาง — the platform's settings (sys.settings, 0016_settings.sql): commission, insurance prices,
+   how long a rental can be reviewed... Every team member sees them; admins change a value with a reason (it goes into
+   the change history). The customer and shop API picks a change up within a minute (server/lib/settings.js). */
+import * as C from '@gecko-ui-kit/components';
+import { modal, toast } from '@gecko-ui-kit/overlays';
+import { adm, when, problem, who } from '../lib.js';
+import { esc, icon } from '../../../ui.js';
+import { thb } from '../../../currency.js';
+
+const GROUPS = { commission: 'ค่าคอมมิชชัน', pricing: 'ราคา', review: 'รีวิว', seo: 'การค้นหา (SEO)', legal: 'ข้อกฎหมาย', booking: 'การจองและ PMS' };
+
+/* a value as people read it, and as the edit box takes it: percent as 12 (%), money in baht */
+const shown = (s, v) => s.valueType === 'percent' ? `${+(v * 100).toFixed(2)}%`
+  : s.valueType === 'money' ? thb(v / 100)
+  : s.valueType === 'boolean' ? (v ? 'เปิด' : 'ปิด')
+  : `${typeof v === 'number' ? v.toLocaleString('th-TH') : esc(v)}${s.unitTh ? ` ${esc(s.unitTh)}` : ''}`;
+const toBox = (s, v) => s.valueType === 'percent' ? +(v * 100).toFixed(4) : s.valueType === 'money' ? v / 100 : v;
+const fromBox = (s, x) => s.valueType === 'percent' ? Math.round(Number(x) * 100) / 10000
+  : s.valueType === 'money' ? Math.round(Number(x) * 100)
+  : s.valueType === 'integer' ? Number(x) : s.valueType === 'number' ? Number(x) : x;
+const unitOf = (s) => (s.valueType === 'percent' ? '%' : s.valueType === 'money' ? 'บาท' : s.unitTh || '');
+const rangeOf = (s) => {
+  if (s.minValue == null && s.maxValue == null) return '';
+  const f = (v) => (s.valueType === 'percent' ? `${+(v * 100).toFixed(2)}%` : s.valueType === 'money' ? thb(v / 100) : v.toLocaleString('th-TH'));
+  return `รับค่า ${s.minValue != null ? f(s.minValue) : '…'} ถึง ${s.maxValue != null ? f(s.maxValue) : '…'}`;
+};
+
+const say = (e) => ({ changed: 'มีคนแก้ค่านี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', out_of_range: 'ค่าอยู่นอกช่วงที่รับ', unchanged: 'ค่าเดิม ไม่มีอะไรเปลี่ยน' }[e?.code] || problem(e));
+
+const itemHTML = (s, admin) => `<li class="gk-card cn-adm__item" data-key="${esc(s.key)}">
+  <div class="cn-adm__row"><span><b>${esc(s.nameTh)}</b><br><small class="cn-muted">${esc(s.descriptionTh || '')}</small></span>
+    <span class="cn-set__val">${shown(s, s.value)}</span></div>
+  <div class="cn-prev__acts"><small class="cn-muted"><code>${esc(s.key)}</code>
+    ${JSON.stringify(s.value) !== JSON.stringify(s.defaultValue) ? ` · ค่าเริ่มต้น ${shown(s, s.defaultValue)}` : ''}
+    ${s.updatedBy ? ` · แก้ล่าสุดโดย ${esc(s.updatedBy)} ${when(s.updatedAt)}` : ''}</small>
+    ${admin ? C.btn('แก้ไข', { size: 'sm', icon: 'edit', attrs: 'data-edit' }) : ''}</div>
+</li>`;
+
+const edit = (s) => new Promise((resolve) => {
+  let saved = null;
+  const box = s.valueType === 'boolean' ? C.select([['true', 'เปิด'], ['false', 'ปิด']], String(s.value), 'name="v"')
+    : s.valueType === 'text' ? `<input class="gk-input" name="v" maxlength="500" value="${esc(s.value)}">`
+    : `<span class="cn-set__box"><input class="gk-input" name="v" type="number" inputmode="decimal" required step="${['integer'].includes(s.valueType) ? 1 : 'any'}" value="${toBox(s, s.value)}">${unitOf(s) ? `<span>${esc(unitOf(s))}</span>` : ''}</span>`;
+  modal({
+    title: s.nameTh,
+    body: C.raw(`<form class="cn-set__form" novalidate>
+      <p class="cn-muted">${esc(s.descriptionTh || '')}</p>
+      ${C.field('ค่าใหม่', box, [rangeOf(s), `ตอนนี้ ${shown(s, s.value)} · ค่าเริ่มต้น ${shown(s, s.defaultValue)}`].filter(Boolean).join(' · '))}
+      <label class="gk-field"><span>เหตุผล (บันทึกในประวัติการแก้ไข)</span><textarea class="gk-input" name="why" rows="2" maxlength="300" placeholder="เช่น ปรับตามสัญญาใหม่กับร้าน ตามที่ประชุมเมื่อ…"></textarea></label>
+      <p class="cn-busy cn-busy--info">${icon('info')}<span>มีผลกับเว็บลูกค้าและเว็บร้านภายใน 1 นาที</span></p>
+    </form>`),
+    foot: C.raw(`${C.btn('คืนค่าเริ่มต้น', { variant: 'ghost', attrs: 'data-reset' })}${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('บันทึก', { variant: 'primary', attrs: 'data-ok' })}`),
+    onMount: (el, close) => {
+      const v = el.querySelector('[name="v"]'), why = el.querySelector('[name="why"]');
+      el.querySelector('[data-reset]').addEventListener('click', () => { v.value = s.valueType === 'boolean' || s.valueType === 'text' ? String(s.defaultValue) : toBox(s, s.defaultValue); v.focus(); });
+      el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+        const btn = e.currentTarget, raw = v.value.trim();
+        if (!['text', 'boolean'].includes(s.valueType) && (raw === '' || !Number.isFinite(Number(raw)))) { v.setCustomValidity('ใส่ตัวเลข'); v.reportValidity(); return; }
+        if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
+        const value = s.valueType === 'boolean' ? raw === 'true' : fromBox(s, raw);
+        btn.disabled = true;
+        try {
+          saved = (await adm(`/settings/${s.key}`, { method: 'PUT', body: { value, reason: why.value.trim(), rowVersion: s.rowVersion } })).setting;
+          close();
+        } catch (err) { btn.disabled = false; toast(say(err), { warn: true }); }
+      });
+      [v, why].forEach((x) => x.addEventListener('input', () => x.setCustomValidity('')));
+      v.focus();
+    },
+    onClose: () => resolve(saved),
+  });
+});
+
+export default {
+  head: () => ({ eyebrow: 'ข้อมูลกลาง', title: 'ค่าตั้งค่ากลาง', sub: 'ค่าที่ใช้ทั้งระบบ แก้แล้วมีผลภายใน 1 นาทีโดยไม่ต้อง deploy · ทุกการแก้ต้องมีเหตุผลและอยู่ในประวัติการแก้ไข' }),
+  body: () => `${who.role === 'admin' ? '' : `<p class="cn-busy cn-busy--info">${icon('lock')}<span>ดูได้อย่างเดียว เฉพาะทีมงานระดับ admin แก้ค่าได้</span></p>`}
+    <div data-groups><p class="cn-loading">กำลังโหลด…</p></div>`,
+  async mount(el) {
+    const wrap = el.querySelector('[data-groups]'), admin = who.role === 'admin';
+    let rows = [];
+    const draw = () => {
+      const groups = [...new Set(rows.map((s) => s.groupCode))].sort((a, b) => (Object.keys(GROUPS).indexOf(a) + 1 || 99) - (Object.keys(GROUPS).indexOf(b) + 1 || 99));
+      wrap.innerHTML = groups.map((g) => `<section class="cn-set__group"><h2 class="cn-h3">${esc(GROUPS[g] || g)}</h2>
+        <ul class="cn-adm__list">${rows.filter((s) => s.groupCode === g).map((s) => itemHTML(s, admin)).join('')}</ul></section>`).join('')
+        || C.empty('info', 'ยังไม่มีค่าตั้งค่า', 'รัน migration 0016_settings ก่อน');
+    };
+    const load = async () => { rows = (await adm('/settings')).settings; draw(); };
+    try { await load(); } catch (e) { wrap.innerHTML = C.empty('info', 'โหลดไม่ได้', problem(e)); return; }
+    wrap.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-edit]'); if (!b) return;
+      const s = rows.find((x) => x.key === b.closest('[data-key]').dataset.key);
+      if (await edit(s)) { toast('บันทึกแล้ว', { icon: 'check' }); await load(); }
+    });
+  },
+};

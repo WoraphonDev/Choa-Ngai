@@ -1,0 +1,94 @@
+/* ข้อความ (#/messages/<shop>) — talk to a rental shop before and during a rental. Ported from KheePai's messages.js;
+   here the other side is a shop, and the demo replies are worked out from that shop's own facts. */
+import * as C from '@gecko-ui-kit/components';
+import { cityOf } from '../../../data/catalog.js';
+import { store, MY_SHOP } from '../../../store.js';
+import { loginGate, needsLogin } from '../../../login.js';
+import { baht, icon, esc, dShort } from '../../../ui.js';
+import { T } from '../../../i18n.js';
+import { autoAnswer, AUTO_ACK } from '../../../data/auto-reply.js';
+
+const TONES = ['teal', 'amber', 'sky', 'rose', 'green', 'violet', 'indigo', 'slate'];
+/** a shop as a person in the chat */
+export const shopPerson = (shop) => ({ name: shop.name, tone: TONES[[...shop.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length] });
+
+/* what the shop answers in this demo: its own hours, deposit, delivery and cancellation terms (the same list the API answers with) */
+const replyFor = (shop, text) => autoAnswer(shop, text, T, baht) ?? T(AUTO_ACK);
+
+function threadsList() {
+  const t = store.threads();
+  return Object.keys(t).map((id) => ({ shop: store.shop(id), last: t[id][t[id].length - 1] })).filter((x) => x.shop)
+    .sort((a, b) => new Date(b.last?.time || 0) - new Date(a.last?.time || 0));
+}
+const openId = (route) => route?.params?.shop || '';
+
+export default {
+  head: () => ({ title: T('ข้อความ'), sub: T('คุยกับร้านเช่าเรื่องจุดรับรถ เวลา เอกสาร และรายละเอียดอื่นๆ') }),
+  body: (sub, app, route) => {
+    if (needsLogin()) return loginGate(T('ข้อความของคุณ'));
+    let id = openId(route);
+    if (id && store.shop(id)) store.thread(id);   // a first message to a new shop: the thread exists from now on
+    const list = threadsList();
+    if (!id && list.length && innerWidth > 760) id = list[0].shop.id;
+    const shop = id && store.shop(id);
+    const trip = shop && store.bookings().find((b) => b.shopId === shop.id && ['confirmed', 'riding'].includes(b.status));
+    return `<div class="cn-inbox ${shop ? 'has-open' : ''}">
+      <nav class="gk-card cn-inbox__list" aria-label="${T('บทสนทนา')}">
+        ${list.length ? list.map(({ shop: s, last }) => `<a href="#/messages/${s.id}" class="cn-thread ${s.id === id ? 'is-on' : ''}" data-shop="${s.id}" ${s.id === id ? 'aria-current="true"' : ''}>
+          ${C.av(shopPerson(s), '', true)}<span><b>${esc(s.name)}</b><small>${last ? (last.from === 'me' ? T('คุณ: ') : '') + esc(last.text) : T('เริ่มบทสนทนา')}</small></span>
+          <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${store.unread(s.id) ? C.badge(store.unread(s.id)) : ''}</span></a>`).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('ทักร้านได้จากหน้าร้านหรือหน้าการจอง'))}
+      </nav>
+      <section class="gk-card cn-inbox__chat">
+        ${shop ? `<header class="cn-chat__head"><a class="gk-iconbtn cn-chat__back" href="#/messages" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</a>
+            ${C.cell(shopPerson(shop), `${shop.area}, ${cityOf(shop.city).name} · ${T('เปิด {open}–{close} น.', { open: shop.open, close: shop.close })}`)}
+            <span class="cn-chat__links">${trip ? `<a class="gk-btn gk-btn--sm" href="#/trips/${trip.id}">${icon('calendar')}<span>${T('การจอง {ref}', { ref: trip.id })}</span></a>` : ''}<a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/search/${shop.id}">${icon('store')}<span>${T('หน้าร้าน')}</span></a></span></header>
+          <p class="cn-chat__demo">${icon('info')}${store.remote ? (store.canManage(shop.id) ? `${T('คุณเป็นพนักงานร้านนี้: ตอบข้อความนี้ได้ที่')} <a href="/partner/#/inbox">${T('เว็บสำหรับร้าน › ข้อความ')}</a>` : T('ข้อความส่งถึงพนักงานของร้าน ร้านจะตอบกลับในเวลาทำการ'))
+            : shop.id === MY_SHOP ? `${T('ร้านนี้คือร้านตัวอย่างฝั่งพาร์ตเนอร์: ตอบข้อความนี้ได้ที่')} <a href="/partner/#/inbox">${T('เว็บสำหรับร้าน › ข้อความ')}</a>${store.autoReply() ? T(' (เปิดตอบอัตโนมัติอยู่)') : ''}` : T('เดโม: ร้านอื่นตอบอัตโนมัติจากข้อมูลของร้าน ลองถามเรื่องส่งรถ มัดจำ เวลาเปิด หรือการยกเลิก')}</p>
+          <div id="cn-chat"></div>`
+          : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกร้านทางซ้ายเพื่อเริ่มคุย'))}
+      </section>
+    </div>`;
+  },
+  mount(el, sub, app) {
+    const id = el.querySelector('.cn-thread.is-on')?.dataset.shop; if (!id) return;
+    const shop = store.shop(id); store.markRead(id);
+    let timer;
+    const preview = (m) => { const sm = el.querySelector('.cn-thread.is-on > span small'); if (sm) sm.textContent = (m.from === 'me' ? T('คุณ: ') : '') + m.text; };
+    const room = C.chat(el.querySelector('#cn-chat'), {
+      me: 'me', people: { me: { name: T('คุณ'), tone: 'indigo' }, [id]: shopPerson(shop) },
+      messages: store.thread(id).map((m) => ({ ...m, time: new Date(m.time) })),
+      time: (d) => new Date(d).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      onSend: async (text) => {
+        await new Promise((r) => setTimeout(r, 300));
+        const m = { id: 'u' + Date.now(), from: 'me', text, time: new Date().toISOString(), status: 'sent' };
+        if (store.remote) {   // on the API the shop's own staff answer; nothing is made up here (only the shop's own automatic replies)
+          let reply;
+          try { reply = await store.addMessage(id, m); } catch { store.sync('threads'); throw new Error('send failed'); }
+          preview(m);
+          if (reply) {   // the shop turned on automatic replies: the answer came back with the message
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              room.typing(shop.name);
+              timer = setTimeout(() => { room.typing(false); preview(reply); room.add({ ...reply, time: new Date(reply.time) }); room.status(m.id, 'read'); store.markRead(id); }, 900);
+            }, 400);
+          }
+          return { id: m.id, time: new Date(m.time) };
+        }
+        store.addMessage(id, m); preview(m);
+        clearTimeout(timer);
+        /* the partner's own shop: the message waits in its inbox; a person answers (unless it turned on automatic replies) */
+        if (id === MY_SHOP) { store.bumpPartnerInbox('me'); if (!store.autoReply()) return { id: m.id, time: new Date(m.time) }; }
+        timer = setTimeout(() => {
+          room.typing(shop.name);
+          timer = setTimeout(() => {
+            room.typing(false);
+            const reply = { id: 'r' + Date.now(), from: id, text: replyFor(shop, text), time: new Date().toISOString() };
+            store.addMessage(id, reply); preview(reply); room.add({ ...reply, time: new Date(reply.time) }); room.status(m.id, 'read');
+          }, 1500);
+        }, 600);
+        return { id: m.id, time: new Date(m.time) };
+      },
+    });
+    return () => { clearTimeout(timer); room?.destroy(); };
+  },
+};

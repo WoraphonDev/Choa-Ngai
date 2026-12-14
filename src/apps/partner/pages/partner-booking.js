@@ -1,0 +1,181 @@
+/* การจองหนึ่งรายการ ฝั่งร้าน (/partner/#/bookings/<ref>) — what the shop needs on the day: who is coming and how to reach them,
+   when and which bikes, the money to collect, and the hand-over itself (the traveller's PIN checked, the bike out, back, or a no-show).
+   The shop emails link here. */
+import * as C from '@gecko-ui-kit/components';
+import * as M from '@gecko-ui-kit/motion';
+import { confirm, toast } from '@gecko-ui-kit/overlays';
+import { PLANS, MODELS, specLine, modelPhoto } from '../../../data/catalog.js';
+import { store, riderName } from '../../../store.js';
+import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
+import { STATUS, when } from '../../../booking-status.js';
+import { T } from '../../../i18n.js';
+
+const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
+const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
+
+/* a PIN that did not pass: wrong (and how many tries are left), or locked after 5 wrong in a row (server/lib/pin.js) */
+const pinWrong = (e) => {
+  if (e.code === 'pin_locked') {
+    const at = e.body?.retryAt ? new Date(e.body.retryAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '';
+    return at ? T('กรอก PIN ผิดครบ 5 ครั้ง ลองใหม่ได้เวลา {time} น. หรือตรวจบัตรประชาชน/พาสปอร์ตแทน', { time: at }) : T('กรอก PIN ผิดครบ 5 ครั้ง รอ 15 นาที หรือตรวจบัตรประชาชน/พาสปอร์ตแทน');
+  }
+  const left = e.body?.triesLeft;
+  return left == null ? T('PIN ไม่ตรงกับการจองนี้') : left === 0 ? T('PIN ไม่ตรงกับการจองนี้ · ล็อก 15 นาที') : T('PIN ไม่ตรงกับการจองนี้ · เหลืออีก {n} ครั้ง', { n: left });
+};
+const current = (route) => { const b = store.booking(route?.params?.id || ''); return b && store.canManage(b.shopId) ? b : null; };
+const pickTime = (b) => new Date(`${b.from}T${b.pick || '10:00'}:00+07:00`);
+/* who comes for the bike: the rider when the booking was made for someone else, else the person who booked */
+const bookerName = (b) => `${b.guest?.first ?? ''} ${b.guest?.last ?? ''}`.trim() || T('ลูกค้า');
+const guestName = (b) => riderName(b) || T('ลูกค้า');
+
+/** rate: the shop's commission rate, for bookings on sample data (the API keeps the amount itself) */
+export default function bookingPage({ rate }) {
+  const commission = (b) => b.commission ?? Math.round(b.total * rate());
+
+  return {
+    head: (s, app, route) => {
+      const b = current(route);
+      return { eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: b ? T('การจอง {id}', { id: b.id }) : T('การจอง'),
+        sub: b ? `${esc(guestName(b))} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}` : '',
+        actions: `<a class="gk-btn" href="#/bookings">${icon('chevL')}<span>${T('การจองทั้งหมด')}</span></a>` };
+    },
+
+    body: (s, app, route) => {
+      const b = current(route), id = route?.params?.id || '';
+      if (!b) {
+        return store.remote && !tried.has(id)
+          ? `<p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลดการจอง {id}', { id: esc(id) })}</span></p>`
+          : C.empty('search', T('ไม่พบการจองนี้ในร้านของคุณ'), T('หมายเลขการจองอาจพิมพ์ผิด หรือเป็นการจองของร้านอื่น'), `<a class="gk-btn gk-btn--primary" href="#/overview">${T('กลับภาพรวมร้าน')}</a>`);
+      }
+      const shop = store.shop(b.shopId), g = b.guest || {};
+      const [label, tone] = STATUS[b.status] || [b.status, 'plain'];
+      const late = b.status === 'confirmed' && pickTime(b) <= new Date();
+      const cut = commission(b);
+      return `
+      <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? T('ลูกค้ายกเลิกเมื่อ {time}', { time: dTime(b.cancelledAt) }) : ''))}</span>
+        ${b.createdAt ? `<small class="cn-muted">${T('จองเมื่อ {time}', { time: dTime(b.createdAt) })}</small>` : ''}</div>
+      <div class="cn-book cn-book--trip">
+        <div class="cn-book__main">
+          ${b.status === 'confirmed' || b.status === 'riding' ? `<section class="gk-card cn-pbk__hand">
+            <h2 class="cn-h3">${b.status === 'confirmed' ? T('ส่งมอบรถ') : T('รับรถคืน')}</h2>
+            ${b.status === 'confirmed' ? `
+            <ul class="cn-checks">
+              <li>${icon('card')}<span>${T('ดูบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริง ชื่อตรงกับ <b>{name}</b>', { name: esc(guestName(b)) })}${g.rider ? ` ${T('({name} จองให้)', { name: esc(bookerName(b)) })}` : ''}</span></li>
+              ${g.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ลูกค้าแจ้งตอนจองว่าไม่มีใบขับขี่ ตรวจให้แน่ใจก่อนส่งมอบรถ')}</span></li>` : ''}
+              <li>${icon('wallet')}<span>${b.payAtShop ? T('เก็บค่าเช่า <b>{rent}</b> และมัดจำ <b>{deposit}</b>', { rent: baht(b.payAtShop), deposit: baht(b.deposit) }) : T('เก็บมัดจำ <b>{deposit}</b>', { deposit: baht(b.deposit) })}</span></li>
+              <li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับลูกค้าก่อนออกจากร้าน')}</span></li>
+            </ul>
+            <form class="cn-pbk__pin" novalidate>
+              ${C.field(T('PIN ที่ลูกค้าแจ้ง'), C.input({ a: 'name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" maxlength="8" placeholder="0000" aria-describedby="cn-pinhint"' }))}
+              ${C.btn(T('ตรวจ PIN'), { icon: 'key', type: 'submit' })}
+              <small id="cn-pinhint" class="cn-muted">${T('PIN 4 หลักอยู่ในอีเมลยืนยันการจองของลูกค้า ถ้าลูกค้าไม่มี PIN ให้ตรวจบัตรแทน')}</small>
+              <p class="cn-pbk__pinsay" role="status" aria-live="polite"></p>
+            </form>
+            <div class="cn-pbk__acts">
+              ${C.btn(T('ส่งมอบรถแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="pickup"' })}
+              ${late ? C.btn(T('ลูกค้าไม่มารับรถ'), { variant: 'ghost', attrs: 'data-step="no-show"' }) : ''}
+            </div>` : `
+            <ul class="cn-checks">
+              <li>${icon('image')}<span>${T('ตรวจสภาพรถเทียบกับรูปตอนส่งมอบ น้ำมัน และอุปกรณ์ที่ให้ไป')}</span></li>
+              <li>${icon('wallet')}<span>${T('คืนมัดจำ <b>{deposit}</b> ถ้ารถไม่มีความเสียหาย', { deposit: baht(b.deposit) })}</span></li>
+            </ul>
+            <div class="cn-pbk__acts">${C.btn(T('รับรถคืนแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="return"' })}</div>`}
+          </section>` : ''}
+
+          <section class="gk-card">
+            <h2 class="cn-h3">${T('ลูกค้า')}</h2>
+            <dl class="cn-kv">
+              ${g.rider ? `<div><dt>${T('ผู้ขับขี่ (มารับรถ)')}</dt><dd><b>${esc(guestName(b))}</b></dd></div><div><dt>${T('จองโดย')}</dt><dd>${esc(bookerName(b))}</dd></div>`
+                : `<div><dt>${T('ชื่อ·full')}</dt><dd><b>${esc(guestName(b))}</b></dd></div>`}
+              ${g.hidden ? `<div><dt>${T('ติดต่อ')}</dt><dd class="cn-muted">${T('ซ่อนแล้ว การจองจบเกิน 7 วัน')}</dd></div>` : `<div><dt>${T('โทรศัพท์')}</dt><dd>${g.phone ? `<a href="tel:${esc(g.phone)}">${esc(g.phone)}</a>` : '—'}</dd></div>
+              <div><dt>${T('อีเมล')}</dt><dd>${g.email ? `<a href="mailto:${esc(g.email)}">${esc(g.email)}</a>` : '—'}</dd></div>`}
+              <div><dt>${T('ใบขับขี่')}</dt><dd>${g.licence === 'none' ? `<b class="cn-pbk__warn">${LICENCE.none}</b>` : esc(LICENCE[g.licence] || g.licence || '—')}${g.country ? ` · ${esc(g.country)}` : ''}</dd></div>
+            </dl>
+            <div class="cn-pbk__acts">
+              ${g.phone ? `<a class="gk-btn" href="tel:${esc(g.phone)}">${icon('phone')}<span>${T('โทรหาลูกค้า')}</span></a>` : ''}
+              <a class="gk-btn" href="#/inbox">${icon('chat')}<span>${T('ข้อความ')}</span></a>
+            </div>
+          </section>
+
+          <section class="gk-card">
+            <h2 class="cn-h3">${T('วันและรถ')}</h2>
+            <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div>
+              <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span></div></div>
+            ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
+            <h3 class="cn-h4">${T('รถ')}</h3>
+            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? specLine(m) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+            ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(a.label)}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
+            ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}
+          </section>
+        </div>
+
+        <aside class="cn-book__side">
+          <div class="gk-card cn-money">
+            <b class="cn-bsum__title">${b.status === 'cancelled' ? T('เงิน') : T('เงินที่ต้องเก็บ')}</b>
+            ${b.status === 'cancelled' ? `<dl class="cn-money__when"><div><dt>${T('ยอดการจองเดิม')}</dt><dd>${baht(b.total)}</dd></div><div><dt>${T('ค่ายกเลิก')}</dt><dd>${b.fee ? baht(b.fee) : T('ไม่มี (ยกเลิกฟรี)')}</dd></div></dl>`
+              : `<div class="cn-money__total"><span><b>${T('ยอดการจอง')}</b><small>${daysText(b.days)} · ${bikesText(b.bikes || b.lines.reduce((n, l) => n + l.qty, 0))}</small></span><b>${baht(b.total)}</b></div>
+            <dl class="cn-money__when">
+              ${b.payNow ? `<div><dt>${T('ลูกค้าชำระแล้วตอนจอง')}</dt><dd>${baht(b.payNow)}</dd></div>` : ''}
+              <div class="is-total"><dt>${T('เก็บที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>
+              <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
+              <div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>
+              <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total - cut)}</b></dd></div>
+            </dl>
+            <p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>`}
+          </div>
+        </aside>
+      </div>`;
+    },
+
+    mount(el, s, app, route) {
+      const b = current(route), id = route?.params?.id || '';
+      if (!b) {
+        if (store.remote && !tried.has(id)) {
+          tried.add(id);
+          store.shopBooking(id).catch(() => null).finally(() => app.refresh({ swap: true }));
+        }
+        return;
+      }
+      /* opened straight from an email, the breadcrumb is drawn before the shop's bookings have loaded */
+      const crumb = document.querySelector('.gk-crumbs > b:last-child');
+      if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });
+      const redraw = () => app.refresh({ swap: true });
+      const form = el.querySelector('.cn-pbk__pin'), say = el.querySelector('.cn-pbk__pinsay');
+      const pinOf = () => form?.elements.pin.value.trim() || '';
+      const bad = () => { M.shake(form.elements.pin); form.elements.pin.focus(); };
+
+      form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pin = pinOf();
+        if (!/^\d{4,8}$/.test(pin)) { say.className = 'cn-pbk__pinsay is-bad'; say.textContent = T('PIN เป็นตัวเลข 4–8 หลัก'); bad(); return; }
+        let v;
+        try { v = await store.checkPin(b.id, pin); } catch (err) {
+          if (err.code !== 'pin_locked') { toast(T('ตรวจ PIN ไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return; }
+          v = { ok: false, locked: err.body?.retryAt };
+        }
+        say.className = `cn-pbk__pinsay ${v.ok ? 'is-good' : 'is-bad'}`;
+        say.innerHTML = v.ok ? `${icon('check')} ${T('PIN ถูกต้อง ส่งมอบรถได้')}` : `${icon('alert')} ${pinWrong(v.locked ? { code: 'pin_locked', body: { retryAt: v.locked } } : { body: v })}`;
+        if (!v.ok) bad();
+      });
+
+      el.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', async () => {
+        const step = btn.dataset.step, pin = step === 'pickup' ? pinOf() : '';
+        if (step === 'pickup' && pin && !/^\d{4,8}$/.test(pin)) { bad(); return; }
+        if (step === 'pickup' && !pin && !(await confirm({ title: T('ส่งมอบรถโดยไม่ตรวจ PIN?'), anchor: btn, ok: T('ตรวจบัตรแล้ว ส่งมอบรถ'), cancel: T('กลับไปใส่ PIN'),
+          body: T('ตรวจบัตรประชาชนหรือพาสปอร์ตแล้วว่าเป็น {name} ตัวจริง', { name: guestName(b) }) }))) return;
+        if (step === 'no-show' && !(await confirm({ title: T('ลูกค้าไม่มารับรถ?'), anchor: btn, danger: true, ok: T('บันทึกว่าไม่มารับรถ'), cancel: T('ยังก่อน'),
+          body: T('รถของการจองนี้จะกลับมาว่างในปฏิทินทันที ควรโทรหาลูกค้าก่อน') }))) return;
+        if (step === 'pickup' && pin && !store.remote && !(await store.checkPin(b.id, pin)).ok) { toast(T('PIN ไม่ตรงกับการจองนี้'), { warn: true }); bad(); return; }
+        btn.disabled = true;
+        try { await store.shopStep(b.id, step, pin || undefined); } catch (e) {
+          btn.disabled = false;
+          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'wrong_status' ? T('สถานะการจองเปลี่ยนไปแล้ว') : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : T('บันทึกไม่สำเร็จ'), { warn: true });
+          if (e.code === 'wrong_pin' || e.code === 'pin_locked') bad(); else redraw();
+          return;
+        }
+        toast({ pickup: T('บันทึกการส่งมอบรถแล้ว'), return: T('บันทึกการคืนรถแล้ว'), 'no-show': T('บันทึกว่าลูกค้าไม่มารับรถ รถกลับมาว่างแล้ว') }[step], { icon: 'check' });
+        redraw(); app.refreshCounts?.();
+      }));
+    },
+  };
+}

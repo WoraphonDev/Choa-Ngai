@@ -1,0 +1,107 @@
+/* สิทธิพิเศษจากผู้สนับสนุน — every sponsor's offer and coupon on one page: the main sponsors as banners in their
+   brand colour, everyone else as coupons, chips to show one kind of offer. #/sponsors/<id> opens on that sponsor.
+   Below: a strip for brands that want to advertise, with how the ads are doing folded inside it.
+   Ported from KheePai. All brands are made up. */
+import * as C from '@gecko-ui-kit/components';
+import * as M from '@gecko-ui-kit/motion';
+import { toast } from '@gecko-ui-kit/overlays';
+import { SPONSORS, CATS, ADS, logo, sponsorOf } from '../../../data/sponsors.js';
+import { cityOf } from '../../../data/catalog.js';
+import { store } from '../../../store.js';
+import { icon, BRAND } from '../../../ui.js';
+import { T } from '../../../i18n.js';
+
+const PLACE = { feed: T('ผลการค้นหา'), detail: T('หน้าร้าน'), saved: T('ร้านที่บันทึก') };
+
+/** One sponsor's offer as a coupon: the brand and offer on the left, the code on a torn-off stub on the right
+    (under it when narrow). This page, and the pop-up a sponsor link opens anywhere (main.js). */
+export const offerCard = (s) => `
+  <article class="cn-tix" id="sp-${s.id}" data-sp="${s.id}" data-cat="${s.cat}" style="--c:${s.color}"><div class="cn-tix__in">
+    <div class="cn-tix__main">
+      <div class="cn-tix__top">${logo(s)}${s.tier === 'main' ? C.tag(T('แนะนำ'), 'accent') : ''}${s.city ? `<span class="cn-tix__city">${icon('pin')}${cityOf(s.city)?.name}</span>` : ''}</div>
+      <small class="cn-muted">${s.sub}</small>
+      <p class="cn-tix__offer">${s.offer}</p>
+    </div>
+    <div class="cn-tix__stub">${C.copyField(s.code, { label: T('คัดลอกโค้ด {code}', { code: s.code }), mono: true })}</div>
+  </div></article>`;
+
+/** A main sponsor: a banner in the brand's colour on top of the page */
+const banner = (s) => `
+  <article class="cn-spban" id="sp-${s.id}" data-sp="${s.id}" data-cat="${s.cat}" style="--c:${s.color}">
+    <div class="cn-spban__top">${logo(s, 'cn-logo--on')}<small>${T('ผู้สนับสนุนหลัก')}</small></div>
+    <small class="cn-spban__sub">${s.sub}</small>
+    <p class="cn-spban__offer">${s.offer}</p>
+    <div class="cn-spban__code">${C.copyField(s.code, { label: T('คัดลอกโค้ด {code}', { code: s.code }), mono: true })}</div>
+  </article>`;
+
+const stats = () => {
+  const st = store.adStats();
+  const rows = ADS.map((a) => ({ a, s: sponsorOf(a.sponsor), v: st[a.id]?.views || 0, c: st[a.id]?.clicks || 0 }));
+  const tv = rows.reduce((n, r) => n + r.v, 0), tc = rows.reduce((n, r) => n + r.c, 0);
+  const pct = (c, v) => (v ? `${((c / v) * 100).toFixed(1)}%` : '–');
+  return `<div class="cn-kpis cn-kpis--3">${C.kpi(T('การแสดงผล (ที่มองเห็นจริง)'), tv.toLocaleString('en-US'))}${C.kpi(T('คลิก'), tc.toLocaleString('en-US'))}${C.kpi('CTR', pct(tc, tv))}</div>
+    <div class="gk-table-wrap"><table class="gk-table"><thead><tr><th>${T('โฆษณา')}</th><th>${T('ตำแหน่ง')}</th><th>${T('กลุ่มเป้าหมาย')}</th><th class="cn-num">${T('แสดงผล')}</th><th class="cn-num">${T('คลิก')}</th><th class="cn-num">CTR</th></tr></thead><tbody>
+    ${rows.map(({ a, s, v, c }) => `<tr><td>${logo(s, 'cn-logo--sm')}<div class="cn-small">${a.title}</div></td><td class="cn-small">${a.places.map((p) => PLACE[p]).join(', ')}</td>
+      <td class="cn-small">${a.cities ? a.cities.map((x) => cityOf(x)?.name).join(', ') : T('ทุกจุดหมาย')}</td><td class="cn-num">${v}</td><td class="cn-num">${c}</td><td class="cn-num">${pct(c, v)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="cn-small cn-muted">${T('นับเมื่อโฆษณาเห็นบนจอครึ่งหนึ่งนานอย่างน้อย 1 วินาที · ข้อมูลเดโมเก็บในเบราว์เซอร์นี้')}</p>`;
+};
+
+export default {
+  head: () => ({
+    eyebrow: T('ผู้สนับสนุน'),
+    title: T('สิทธิพิเศษจากผู้สนับสนุน'),
+    sub: T('ส่วนลดจากแบรนด์ที่ช่วยให้ทริปของคุณราบรื่นขึ้น คัดลอกโค้ดไปใช้ได้เลย'),
+  }),
+  body: () => {
+    const main = SPONSORS.filter((s) => s.tier === 'main'), rest = SPONSORS.filter((s) => s.tier !== 'main');
+    const count = (cat) => SPONSORS.filter((s) => s.cat === cat).length;
+    return `<div class="cn-spp">
+    <div class="cn-spp__filter" data-rise>${C.chips([['all', T('ทั้งหมด'), 'sparkle', SPONSORS.length], ...CATS.map(([id, label, ic]) => [id, T(label), ic, count(id)])], 'all', { name: 'spcat' })}</div>
+    <section class="cn-spp__main" data-rise aria-label="${T('ผู้สนับสนุนหลัก')}">${main.map(banner).join('')}</section>
+    <section class="cn-spp__list" data-rise aria-label="${T('ผู้สนับสนุน')}">${rest.map(offerCard).join('')}</section>
+    <div class="cn-spp__none" hidden>${C.empty('tag', T('ยังไม่มีสิทธิพิเศษในหมวดนี้'), T('ลองเลือกหมวดอื่น'))}</div>
+
+    <section class="cn-spad" data-rise>
+      <div class="cn-spad__head">
+        <div><h2 class="cn-h2">${T('ลงโฆษณากับ{brand}', { brand: BRAND })}</h2><p class="cn-muted">${T('ให้นักเดินทางที่กำลังจะออกทริปเห็นแบรนด์คุณ')}</p></div>
+        ${C.btn(T('ขอเรทการ์ดโฆษณา'), { variant: 'primary', icon: 'mail', attrs: 'data-ratecard' })}
+      </div>
+      <ul class="cn-packs cn-packs--row">
+        <li>${icon('star')}<div><b>${T('แถบผู้สนับสนุนบนหน้าแรก')}</b><small>${T('โลโก้ของคุณวิ่งอยู่ใต้ช่องค้นหาบนหน้าแรก')}</small></div></li>
+        <li>${icon('layers')}<div><b>${T('Native ads ในผลการค้นหา')}</b><small>${T('การ์ดหน้าตาเหมือนการ์ดร้าน เลือกจุดหมายที่ต้องการได้')}</small></div></li>
+        <li>${icon('tag')}<div><b>${T('โค้ดส่วนลดในหน้านี้')}</b><small>${T('วัดผลได้จากจำนวนคนใช้โค้ด')}</small></div></li>
+      </ul>
+      <div class="cn-spad__stats"></div>
+    </section></div>`;
+  },
+
+  mount(el, sub, app, route) {
+    /* how the ads are doing: folded away in the advertise strip (opens in place), drawn again when the numbers move */
+    const acc = C.accordion(el.querySelector('.cn-spad__stats'), { items: [{ id: 'stats', title: T('ผลงานโฆษณา'), sub: T('ภาพรวมทุกแคมเปญ'), icon: 'zap', body: '<div id="cn-adstats"></div>' }], look: 'cards', marker: 'chevron' });
+    const statsEl = el.querySelector('#cn-adstats');
+    const draw = () => { if (statsEl?.isConnected) statsEl.innerHTML = stats(); };
+    draw();
+    const unsub = store.on(draw);
+
+    /* the chips show one kind of offer; a group with nothing left hides, and so does the whole list */
+    const show = (cat) => {
+      el.querySelectorAll('[data-sp]').forEach((c) => { c.hidden = cat !== 'all' && c.dataset.cat !== cat; });
+      let any = false;
+      el.querySelectorAll('.cn-spp__main, .cn-spp__list').forEach((g) => { const on = !!g.querySelector('[data-sp]:not([hidden])'); g.hidden = !on; any ||= on; });
+      el.querySelector('.cn-spp__none').hidden = any;
+    };
+    C.bindAll(el, { chips: (name, v) => name === 'spcat' && show(v) });
+    el.querySelector('[data-ratecard]')?.addEventListener('click', () => toast(T('ส่งคำขอแล้ว ทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ'), { icon: 'check' }));
+
+    // opened at #/sponsors/<id> (a link from outside): bring that sponsor into view and light it up
+    const id = route?.params?.id, card = id && el.querySelector(`[data-sp="${CSS.escape(id)}"]`);
+    if (card) {
+      setTimeout(() => {
+        card.scrollIntoView({ behavior: M.RM?.() ? 'auto' : 'smooth', block: 'center' });
+        card.classList.add('is-focus'); setTimeout(() => card.classList.remove('is-focus'), 2400);
+      }, 250);
+    }
+    return () => { if (typeof unsub === 'function') unsub(); acc?.destroy?.(); };
+  },
+};

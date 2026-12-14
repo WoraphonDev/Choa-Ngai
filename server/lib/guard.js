@@ -1,0 +1,57 @@
+/* Two guards every API copy puts in front of its routes (app.js, admin/app.js).
+
+   sameOrigin: a request that changes something (POST/PUT/PATCH/DELETE) and is signed in by the session cookie
+   must come from one of our own pages. Another site could otherwise make a signed-in owner's browser send it
+   (CSRF): the cookie goes along by itself. The browser's Origin header says where the request was made; when it
+   is missing, Sec-Fetch-Site does. A request with neither is not from a browser page, so it carries no stolen
+   cookie and passes. "Authorization: Bearer" needs no check: no other site can make a browser add it.
+   Better Auth checks its own endpoints (trustedOrigins) and the PMS webhook is signed, so both are left out.
+
+   securityHeaders: what every answer says to the browser. HSTS only over https in production. The CSP here only
+   stops other sites framing our pages and plugins / <base> tricks; a CSP for scripts waits until the map's
+   workers and tile hosts are listed (docs/partner-security). */
+
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+/** the origin of an address ('https://admin.example.com/x' → 'https://admin.example.com'), or null */
+export const originOf = (u) => { try { return u ? new URL(u).origin : null; } catch { return null; } };
+
+/** the origins our own pages are served from: the site, the auth base URL, the back office (ADMIN_URL), TRUSTED_ORIGINS */
+export function ownOrigins({ siteUrl, env = process.env } = {}) {
+  return [siteUrl, env.PUBLIC_URL, env.BETTER_AUTH_URL, env.ADMIN_URL, ...(env.TRUSTED_ORIGINS || '').split(',')]   // ADMIN_URL: the back office's pages also call /api/me and /api/auth
+    .map((u) => (u || '').trim()).filter(Boolean).map(originOf).filter(Boolean);
+}
+
+export function sameOrigin({ origins = [], dev = false, skip = [] } = {}) {
+  const ok = new Set(origins);
+  const allowed = (o) => ok.has(o) || (dev && LOCAL.test(o));
+  return async (c, next) => {
+    if (!UNSAFE.has(c.req.method) || skip.some((p) => c.req.path.startsWith(p))) return next();
+    const auth = c.req.header('authorization') || '';
+    if (auth.startsWith('Bearer ') || !(c.req.header('cookie') || '')) return next();   // no cookie: nothing to forge with
+    const origin = c.req.header('origin');
+    if (origin) {
+      if (origin === 'null' || !allowed(origin)) return c.json({ error: 'bad_origin' }, 403);
+      return next();
+    }
+    const site = c.req.header('sec-fetch-site');
+    if (site === 'cross-site') return c.json({ error: 'bad_origin' }, 403);
+    return next();
+  };
+}
+
+export function securityHeaders({ hsts = false } = {}) {
+  return async (c, next) => {
+    await next();
+    const h = c.res.headers;
+    const set = (k, v) => { if (!h.has(k)) h.set(k, v); };   // a route that set its own (photos, files) keeps it
+    set('x-content-type-options', 'nosniff');
+    set('referrer-policy', 'strict-origin-when-cross-origin');
+    set('x-frame-options', 'DENY');
+    set('content-security-policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+    set('permissions-policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
+    if (hsts) set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    if (c.req.path.startsWith('/api/')) set('cache-control', 'no-store');   // signed-in answers stay out of shared caches
+  };
+}

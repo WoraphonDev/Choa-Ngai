@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Use case diagram เช่าง่าย</title>
+<meta name="claude:search" content="Use case diagram ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย (Easy Rent): ผู้เยี่ยมชม ลูกค้า พนักงานร้าน PMS ของร้าน ทีมงานหลังบ้าน support และ admin และผู้ให้บริการรับชำระเงิน กับสิ่งที่แต่ละคนทำได้ในเว็บลูกค้า เว็บร้าน และหลังบ้าน: จองรถ ทริปและแพ็กเกจ สมัครและเปิดร้าน ระงับร้าน จัดการทีมงาน ตรวจเนื้อหา แยกว่ามี API แล้ว มีเฉพาะในเดโม หรือยังเป็นแผน (เรื่องเงิน) กดผู้ใช้หรือ use case เพื่อดูรายละเอียด เป็น UML use case diagram">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: who can do what in the system, the map product and engineering agree on before building the next piece
+   IDEA a UML use case diagram drawn like a floor plan: the system is the building, groups are rooms, actors stand at the doors
+   PICTURE every actor (visitor, customer, shop staff, back office support and admin, the shop's PMS, the payment provider) and every use case at once, the solid ones already on the API, the dashed ones still to build; picking an actor lights its paths
+   COLOUR white ground, ink, one colour per actor for its lines, orange dashes for demo-only, grey dashes for not built
+   TYPE Plus Jakarta Sans + Anuphan
+   LAYOUT title and tallies, the diagram beside a detail panel (panel under it below 1300px), then the full list as a table */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--gr:light-dark(#8a8f99,#7d8391);--ok:light-dark(#1f7a4d,#4fd08c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 22px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:78ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tally{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
+.tally span{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);font-size:14.5px}
+.tally b{font:700 20px "Plus Jakarta Sans",sans-serif}
+.sw{width:30px;height:16px;border-radius:99px;border:2px solid var(--ink);flex:none}
+.sw.demo{border:2px dashed var(--or)}.sw.plan{border:2px dashed var(--gr)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start;margin-top:16px}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;margin:0}
+.fig svg{display:block;width:100%;min-width:900px;height:auto}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.panel h2{font-size:19px}
+.panel dl{margin:8px 0 0;display:grid;gap:7px}
+.panel dt{font-size:13px;color:var(--mute);font-weight:600}
+.panel dd{margin:0;font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .uc{cursor:pointer}
+svg .uc text{font-size:12.5px;font-weight:600}
+svg .uc.plan text{fill:var(--mute);font-weight:500}
+svg .gt{font-size:13.5px;font-weight:700;fill:var(--mute)}
+svg .an{font-size:14px;font-weight:700}
+svg .as{font-size:11.5px;fill:var(--mute)}
+svg .actor{cursor:pointer}
+svg .lk{fill:none;stroke-width:1.2;opacity:.28}
+svg.pick .lk{opacity:.05}
+svg.pick .lk.on{opacity:1;stroke-width:2}
+svg.pick .uc,svg.pick .actor{opacity:.3}
+svg.pick .uc.on,svg.pick .actor.on{opacity:1}
+svg .uc.sel ellipse{stroke-width:3.5}
+svg .uc:focus-visible ellipse,svg .actor:focus-visible circle{stroke-width:4}
+section{margin-top:34px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:13.5px;background:var(--card)}
+td small{display:block;color:var(--mute);font-size:13px}
+.st{font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:99px;white-space:nowrap;border:1.5px solid var(--ink)}
+.st.demo{border:1.5px dashed var(--or);color:var(--or)}.st.plan{border:1.5px dashed var(--gr);color:var(--mute)}.st.temp{border:1.5px dashed var(--ok);color:var(--ok)}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.list thead{display:none}.list tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.list td{border:0;padding:2px 12px}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}.list td:empty{display:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>ใครทำอะไรได้ในเช่าง่าย</h1>
+<p class="lead">ผู้ใช้ 5 กลุ่มกับระบบภายนอก 2 ระบบ ในเว็บ 3 ตัว: ลูกค้า <code>/</code> ร้าน <code>/partner/</code> และหลังบ้าน <code>/admin/</code> งานของลูกค้า ร้าน PMS และทีมงานหลังบ้าน (support และ admin เข้าด้วย passkey ทุกการแก้ลง <code>sys.audit_log</code>) มี API แล้ว เส้นประสีส้มเหลือแค่ผู้สนับสนุนแบบเดโม ส่วนเรื่องเงิน (รับชำระตอนจอง คืนเงิน จ่ายเงินร้าน เก็บค่าคอมมิชชัน) ยังเป็นแผนตาม <code>docs/FINANCE-PLAN.md</code> ตอนนี้ทุกการจองจ่ายที่ร้าน กดผู้ใช้เพื่อดูว่าเข้าถึงอะไรได้ หรือกด use case เพื่อดูรายละเอียด</p>
+<div class="tally" id="tally"></div>
+<div class="top">
+<div><figure class="fig" id="fig"></figure><p class="hint">ลูกค้าคือผู้เยี่ยมชมที่ล็อกอินแล้ว จึงทำทุกอย่างที่ผู้เยี่ยมชมทำได้ และ admin ทำทุกอย่างที่ support ทำได้ (ลูกศรหัวโปร่ง) · พนักงานร้านทุกคนเป็นลูกค้าด้วย (สมัครร้านหรือรับคำเชิญจากบัญชีลูกค้า) · จอแคบเลื่อนแผนภาพไปด้านข้างได้</p></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap">
+<section aria-labelledby="t1">
+<h2 id="t1">use case ทั้งหมด</h2>
+<div class="scroll"><table class="list"><thead><tr><th>use case</th><th>ผู้ใช้</th><th>สถานะ</th><th>ทำที่ไหน</th><th>ความสัมพันธ์</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>README.md</code>, <code>docs/API.md</code>, <code>docs/FINANCE-PLAN.md</code>, <code>server/routes/*.js</code>, <code>server/admin/*.js</code>, <code>server/pms/</code>, <code>server/better-auth.js</code> และหน้าเว็บใน <code>src/apps/customer|partner|admin/pages</code> · "มี API" = มี endpoint ใน server/ (หลังบ้านอยู่ที่ <code>/api/admin</code> เซิร์ฟเวอร์แยก) และหน้าเว็บเรียกใช้เมื่อ API ทำงานอยู่ · ดูประกอบกับหน้า API spec, Sequence diagram และ State diagram การจอง</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ACT = {
+    v: { name: 'ผู้เยี่ยมชม', sub: 'ยังไม่ล็อกอิน', x: 64, y: 200, c: '#2b5fd9', side: 'L' },
+    c: { name: 'ลูกค้า', sub: 'ล็อกอินแล้ว', x: 64, y: 760, c: '#d9431e', side: 'L', is: 'v' },
+    g: { name: 'ผู้ให้บริการรับเงิน', sub: '«ระบบภายนอก» ยังไม่เลือก', x: 72, y: 1340, c: '#8a8f99', side: 'L', sys: true },
+    s: { name: 'พนักงานร้าน', sub: 'owner · manager · staff', x: 1216, y: 420, c: '#0b7a75', side: 'R' },
+    p: { name: 'PMS ของร้าน', sub: '«ระบบภายนอก»', x: 1216, y: 836, c: '#3949ab', side: 'R', sys: true },
+    t: { name: 'ทีมงาน support', sub: 'หลังบ้าน · passkey', x: 1216, y: 1110, c: '#7a3fc1', side: 'R' },
+    a: { name: 'ทีมงาน admin', sub: 'หลังบ้าน · passkey', x: 1216, y: 1400, c: '#b0367c', side: 'R', is: 't' },
+  };
+  const ST = { api: 'มี API', temp: 'ชั่วคราว', demo: 'เฉพาะเดโม', plan: 'ยังไม่สร้าง' };
+  /* group, use case, actors, status, where it happens, relationships */
+  const G = [
+    ['find', 'ค้นหาและดูร้าน', 'L'], ['trip', 'การจองรถของลูกค้า', 'L'], ['tour', 'ทริปและกิจกรรม', 'L'], ['acct', 'บัญชีและสมัครเปิดร้าน', 'L'], ['money', 'เงิน (ยังเป็นแผน · docs/FINANCE-PLAN.md)', 'L'],
+    ['shop', 'งานประจำวันของร้าน (/partner/)', 'R'], ['shopset', 'ตั้งค่าร้าน ทีม และขายเพิ่ม', 'R'], ['pms', 'เชื่อมต่อ PMS', 'R'], ['office', 'หลังบ้าน (/admin/): ตรวจและดูแล', 'R'], ['adm', 'หลังบ้าน: เฉพาะ admin', 'R'],
+  ];
+  const U = [
+    ['find', 'ดูจุดหมาย', 'v', 'api', 'GET /api/cities · หน้าแรก', ''],
+    ['find', 'ค้นหาร้านตามวัน', 'v', 'api', 'GET /api/search · หน้าค้นหา', 'include: ดูรถว่างและราคา · ร้านที่ถูกระงับไม่ขึ้นในผลค้นหา'],
+    ['find', 'ค้นหาบนแผนที่', 'v', 'api', 'GET /api/search (พิกัดร้าน) · มุมมองแผนที่', 'extend: ค้นหาร้านตามวัน'],
+    ['find', 'ดูหน้าร้านและรถว่าง', 'v', 'api', 'GET /api/shops/{slug}', ''],
+    ['find', 'อ่านรีวิวและคำถาม', 'v', 'api', 'GET /api/shops/{slug}/reviews · /questions', 'รีวิวมีคำตอบของร้าน · คำถามแสดงเฉพาะที่ร้านตอบแล้ว'],
+    ['find', 'อ่านคู่มือจุดหมาย', 'v', 'api', 'GET /api/guides/{city} · หน้า /th|en|zh/rent/… จาก server/seo.js', 'เซิร์ฟเวอร์สร้าง HTML ให้ Google อ่านได้ · ย่าน สนามบิน ท่าเรือ สถานี (0020) · เคล็ดลับจากร้านที่ทีมเผยแพร่แล้ว'],
+    ['find', 'หาการจองด้วยเลข + PIN', 'v', 'api', 'POST /api/bookings/find · หน้า หาการจองของฉัน', 'ไม่ต้องล็อกอิน · จำกัดจำนวนครั้งที่ลองผิด (sys.rate_counters, 0034)'],
+    ['find', 'ดูสิทธิพิเศษผู้สนับสนุน', 'v', 'demo', 'หน้า #/sponsors · ข้อมูลใน src/data/sponsors.js', 'แบรนด์สมมติ ยังไม่มี API · ปิดได้ด้วย THIRD_PARTY_SPONSORS ใน src/config.js'],
+    ['trip', 'ล็อกอิน', 'c', 'api', 'Better Auth /api/auth/* · หน้า #/signin', 'รหัส 6 หลักทางอีเมล · passkey · ปุ่ม Google/LINE ขึ้นเมื่อใส่กุญแจใน .env · SMS เลื่อนไป phase หลัง (ยังไม่เลือกผู้ให้บริการ)'],
+    ['trip', 'จองรถ', 'c', 'api', 'POST /api/bookings · จอง 3 ขั้น', 'include: ล็อกอิน · extend: ส่งการจองเข้า PMS, จองแพ็กเกจรถ + ทริป · ตอนนี้ทุกการจองจ่ายที่ร้าน'],
+    ['trip', 'ดูการจองของฉัน', 'c', 'api', 'GET /api/me/bookings · /bookings/{ref}', ''],
+    ['trip', 'เปลี่ยนวัน', 'c', 'api', 'GET/POST /api/bookings/{ref}/change-dates', 'ไม่ได้กับแพ็กเกจไม่คืนเงิน และแพ็กเกจรถ + ทริป'],
+    ['trip', 'ยกเลิกการจอง', 'c', 'api', 'POST /api/bookings/{ref}/cancel', 'include: คิดค่ายกเลิกตามเงื่อนไขของร้านตอนจอง (0022) · ทริปของแพ็กเกจถูกยกเลิกด้วย (0027)'],
+    ['trip', 'เพิ่มบริการเสริมหลังจอง', 'c', 'api', 'POST /api/bookings/{ref}/addons', 'ถึง 2 ชม. ก่อนรับรถ · จ่ายที่ร้าน (0025)'],
+    ['trip', 'ย้ายร้านเมื่อจองซ้อน', 'c', 'api', 'GET …/alternatives · POST /api/bookings/{ref}/move', 'เมื่อร้านจัดการจองซ้อนไม่ทันกำหนด · ร้านอื่นในเมืองเดียวกัน การจองเดิมยกเลิกฟรี'],
+    ['trip', 'รีวิวหลังคืนรถ', 'c', 'api', 'POST /api/bookings/{ref}/review', 'ภายใน review.days วันหลังคืนรถ (ค่าตั้งค่ากลาง)'],
+    ['trip', 'แชตกับร้าน', 'cs', 'api', '/api/me/threads · /api/partner/threads', 'ร้านตอบจากกล่องข้อความของร้าน'],
+    ['trip', 'ถามร้าน', 'c', 'api', 'POST /api/shops/{slug}/questions', 'ร้านตอบแล้วขึ้นหน้าร้าน (0011)'],
+    ['trip', 'บันทึกร้าน', 'c', 'api', 'GET/PUT/DELETE /api/me/saved', ''],
+    ['tour', 'ดูทริปและแพ็กเกจ', 'v', 'api', 'GET /api/tours · /api/packages · หน้า #/activities', 'เฉพาะที่ทีมเผยแพร่แล้ว (0024, 0026)'],
+    ['tour', 'จองทริป', 'c', 'api', 'POST /api/tour-bookings', 'จ่ายที่ผู้จัดในวันเดินทาง เว็บไม่เก็บเงิน · เพิ่มพร้อมรถในขั้นตอนจองรถได้'],
+    ['tour', 'จองแพ็กเกจรถ + ทริป', 'c', 'api', 'POST /api/bookings { package }', 'extend: จองรถ · รถและทริปจองพร้อมกัน ทริปเต็ม = ไม่มีการจองใดเกิดขึ้น'],
+    ['tour', 'ยกเลิกทริป', 'c', 'api', 'POST /api/tour-bookings/{ref}/cancel', 'ฟรีจนถึงเวลาที่ผู้จัดกำหนด'],
+    ['acct', 'ความปลอดภัยของบัญชี', 'c', 'api', 'บัญชีของฉัน › ความปลอดภัย · /api/auth/list-sessions · passkey', 'เพิ่มหรือลบ passkey · ออกจากระบบอุปกรณ์อื่น'],
+    ['acct', 'ความเป็นส่วนตัวของบัญชี', 'c', 'api', 'บัญชีของฉัน › ความเป็นส่วนตัว · GET /api/me/export · POST /api/me/delete', 'ขอสำเนาข้อมูล (PDPA) · ปิดบัญชีได้เมื่อไม่มีการจองค้างและไม่ได้เป็นพนักงานร้าน'],
+    ['acct', 'ตั้งค่าอีเมลและกระดิ่ง', 'c', 'api', 'GET/PATCH /api/me/profile · /api/me/notifications', 'อีเมลเตือน เชิญรีวิว ทริปแนะนำ · ภาษาและสกุลเงินที่แสดง'],
+    ['acct', 'สมัครเปิดร้าน + เอกสาร', 'c', 'api', '/partner/#/join · POST /api/shop-applications · …/documents', 'บัตรประชาชนและทะเบียนพาณิชย์ (จำเป็น) ประกันภัยรถ (ถ้ามี) · ไฟล์ลบเมื่อพ้น 90 วันหลังทีมตัดสิน (0021)'],
+    ['acct', 'รับคำเชิญเข้าทีมร้าน', 'c', 'api', 'POST /api/me/invites/{id}/accept · /decline', 'เข้าสู่ระบบด้วยอีเมลที่ได้รับเชิญ (0030)'],
+    ['money', 'จ่ายเงินตอนจอง', 'cg', 'plan', 'ปิดไว้: GET /api/config ตอบ payments: false', 'แพ็กเกจที่ต้องจ่ายตอนจองไม่แสดงจนกว่าตั้ง PAYMENTS=on · แผน: ใช้หน้าชำระเงินของผู้ให้บริการ ข้อมูลบัตรไม่ผ่านเซิร์ฟเวอร์เรา'],
+    ['money', 'คืนเงินให้ลูกค้า', 'tg', 'plan', '—', 'ตาราง pay.refunds มีโครงแล้ว ยังไม่มีโค้ดใช้'],
+    ['money', 'จ่ายเงินร้านรายสัปดาห์', 'tsg', 'plan', '—', 'pay.payouts รอบวันจันทร์ · แผน: อนุมัติ 2 คน กุญแจโอนเงินอยู่ที่เซิร์ฟเวอร์หลังบ้านที่เดียว'],
+    ['money', 'เก็บค่าคอมมิชชันและโฆษณา', 'ts', 'plan', '—', 'จ่ายที่ร้าน = ร้านเก็บเงินเต็มจำนวน ยังไม่มีการออกบิล · ค่าคลิกโฆษณาบันทึกใน ads.ad_events แล้ว'],
+    ['shop', 'ดูภาพรวมและกระดิ่งร้าน', 's', 'api', 'GET /api/partner/overview · กระดิ่งของร้าน (0037)', 'ร้านที่ถูกระงับเห็นแถบแดงพร้อมเหตุผลที่ทีมงานพิมพ์ (0039)'],
+    ['shop', 'ดูรายการการจอง', 's', 'api', 'GET /api/partner/bookings', ''],
+    ['shop', 'ส่งมอบและรับรถคืน', 's', 'api', 'POST …/check-pin · …/pickup · …/return', 'ตรวจ PIN ที่เซิร์ฟเวอร์ (เก็บแค่ hash)'],
+    ['shop', 'แจ้งไม่มารับรถ', 's', 'api', 'POST …/no-show', 'หลังเวลารับรถเท่านั้น · คืนรถเข้าระบบ'],
+    ['shop', 'ตั้งรุ่น จำนวน ราคา', 's', 'api', 'GET/PATCH /api/partner/fleet', 'รุ่นที่มาจาก PMS แก้จำนวนรถไม่ได้'],
+    ['shop', 'ปฏิทินราคาและรถว่าง', 's', 'api', 'GET/PUT /api/partner/inventory', 'ราคารายวัน ปิดขาย เช่าขั้นต่ำ'],
+    ['shop', 'ตอบอัตโนมัติ', 's', 'api', 'สวิตช์ในกล่องข้อความของร้าน · PUT /api/partner/auto-reply', 'เจ้าของหรือผู้จัดการเปลี่ยนได้ · ตอบจากข้อมูลร้าน (src/data/auto-reply.js) (0029)'],
+    ['shop', 'ตอบรีวิว', 's', 'api', 'GET /api/partner/reviews · PUT …/reviews/{id}/reply', 'ตอบครั้งแรกแจ้งลูกค้าในกระดิ่ง · บันทึกใน sys.audit_log'],
+    ['shop', 'ตอบคำถามนักเดินทาง', 's', 'api', 'GET /api/partner/questions · PUT …/questions/{id}/answer', 'ตอบแล้วขึ้นหน้าร้าน หรือซ่อน'],
+    ['shop', 'ดูแลลูกค้าทริปแต่ละรอบ', 's', 'api', 'GET /api/partner/tour-bookings · …/attended · tour-departures/{id}/close', 'ตรวจ PIN · ปิดรอบ = ยกเลิกการจองของรอบนั้น ลูกค้าได้อีเมลและกระดิ่ง'],
+    ['shopset', 'ตั้งค่าร้านใหม่ส่งตรวจ', 's', 'api', 'GET /api/partner/setup · PUT /api/partner/profile · POST …/setup/submit', 'หลังทีมอนุมัติใบสมัคร (0014) · ข้อมูลร้าน ที่ตั้ง รุ่นรถ แล้วส่งให้ทีมเปิดร้าน'],
+    ['shopset', 'ข้อมูลร้านและรูป', 's', 'api', '/api/partner/details · /api/partner/photos', 'เบอร์ เวลา มัดจำ แก้ได้ทันที · ชื่อและที่ตั้งส่งคำขอให้ทีมตรวจ (0015)'],
+    ['shopset', 'เงื่อนไขการยกเลิก', 's', 'api', 'GET/PUT /api/partner/policy', '4 แบบสำเร็จรูปหรือกำหนดเอง · ใช้กับการจองใหม่ (0022)'],
+    ['shopset', 'โปรโมตร้าน', 's', 'api', 'หน้า โปรโมตร้าน · /api/partner/promote, /api/ads/events', 'ร้านแนะนำ · โฆษณาต่อคลิก (0029) · ยังไม่มีการเรียกเก็บเงินจริง'],
+    ['shopset', 'จัดการพนักงานร้าน', 's', 'api', 'หน้า พนักงาน · /api/partner/team, /api/me/invites', 'เชิญด้วยอีเมล · owner › manager › staff · ฟังก์ชัน shop.* ตรวจสิทธิ์ซ้ำ (0030)'],
+    ['shopset', 'ทริปและแพ็กเกจของร้าน', 's', 'api', '/api/partner/tours · /api/partner/packages', 'ใหม่หรือแก้เนื้อหา = รอทีมตรวจ (0024, 0026)'],
+    ['shopset', 'เขียนเคล็ดลับคู่มือ', 's', 'api', '/partner/#/guides · POST /api/partner/guides/tips', 'เจ้าของหรือผู้จัดการ · ส่งให้ทีมตรวจ ถอนได้ (0020)'],
+    ['pms', 'เชื่อม PMS', 's', 'api', 'หน้า เชื่อมต่อ PMS · PUT /api/partner/pms', 'API key เข้ารหัส AES-256-GCM เก็บที่เซิร์ฟเวอร์ เบราว์เซอร์เห็นแค่ 4 ตัวท้าย (0018) · ยังทดสอบกับ Demo PMS เท่านั้น'],
+    ['pms', 'ซิงก์รถว่างจาก PMS', 'p', 'api', 'POST /api/webhooks/pms/{id} · ดึง /events ตามรอบ', 'ตรวจลายเซ็น HMAC · ซิงก์ทั้งร้านทุก 6 ชม. (server/pms/)'],
+    ['pms', 'ส่งการจองเข้า PMS', 'p', 'api', 'คิว outbox (pms.) หลังยืนยันการจอง', 'extend: จองรถ · 1 reservation ต่อคัน · 409 = ลองคันอื่น ไม่มี = จองซ้อน · เปลี่ยนวันและยกเลิกก็ส่งไป'],
+    ['pms', 'จัดการจองซ้อน', 's', 'api', 'แถบแดงในภาพรวมร้าน · POST …/overbooking', 'จัดรถทดแทน หรือยกเลิกและแจ้งลูกค้า · เลยกำหนด ลูกค้ายกเลิกฟรีหรือย้ายร้านได้'],
+    ['office', 'ตรวจใบสมัครและเอกสาร', 't', 'api', '/api/admin/applications', 'อนุมัติ = สร้างร้าน pending + ผู้สมัครเป็นเจ้าของ · ทุกการเปิดเอกสารบันทึก audit'],
+    ['office', 'ตรวจและเปิดร้านใหม่', 't', 'api', '/api/admin/shops/{id}/setup · …/open · …/return', 'ครบทุกข้อจึงเปิดได้ · ส่งกลับให้ร้านแก้พร้อมข้อความ · เจ้าของได้อีเมล'],
+    ['office', 'ตรวจคำขอแก้ข้อมูลร้าน', 't', 'api', '/api/admin/changes', 'อนุมัติ = แก้ร้านทันที · ไม่อนุมัติต้องมีข้อความ'],
+    ['office', 'ซ่อนรูปร้าน', 't', 'api', 'DELETE /api/admin/shops/{id}/photos/{photo}', 'ต้องใส่เหตุผล · ไฟล์ยังเก็บไว้'],
+    ['office', 'ตรวจรีวิวและคำถาม', 't', 'api', '/api/admin/reviews · /api/admin/questions', 'ซ่อนหรือแสดงคืนพร้อมเหตุผล · คะแนนร้านคำนวณใหม่เอง'],
+    ['office', 'ตรวจเคล็ดลับคู่มือ', 't', 'api', '/admin/#/guides · /api/admin/tips', 'เผยแพร่ ไม่ผ่าน หรือเอาออก พร้อมข้อความถึงร้าน · แจ้งร้านทางกระดิ่ง'],
+    ['office', 'ตรวจทริปและแพ็กเกจ', 't', 'api', '/admin/#/tours · /api/admin/tours · /packages', 'ปิดการตรวจแพ็กเกจได้ที่ค่าตั้ง review.packages'],
+    ['office', 'ค้นหาการจอง', 't', 'api', '/api/admin/bookings', 'ค้นด้วยหมายเลข อีเมล เบอร์ ชื่อ · เห็นจองซ้อนที่เลยกำหนดพร้อมเบอร์ร้าน'],
+    ['office', 'ดูประวัติการแก้ไข', 't', 'api', '/api/admin/audit · /api/admin/overview', 'ทุกการแก้ของทีมลง sys.audit_log พร้อมเหตุผล ใน transaction เดียวกัน'],
+    ['adm', 'ระงับและเปิดร้านคืน', 'a', 'api', 'PUT /api/admin/shops/{id}/status', 'ต้องมีเหตุผล · ร้านหายจากค้นหา รับจองใหม่ไม่ได้ · ทีมร้านได้กระดิ่ง เจ้าของได้อีเมล และเห็นแถบแดงพร้อมเหตุผล'],
+    ['adm', 'จัดการทีมงาน', 'a', 'api', '/admin/#/staff · /api/admin/staff', 'เพิ่ม เปลี่ยนบทบาท เอาออก พร้อมเหตุผล คนนั้นได้อีเมล · แก้ตัวเองไม่ได้ ต้องเหลือ admin อย่างน้อย 1 คน (0041)'],
+    ['adm', 'ตั้งค่ากลางและรายการหลัก', 'a', 'api', '/api/admin/settings · /api/admin/catalog/{kind}', 'sys.settings เช่น ค่าคอมมิชชัน · จุดหมาย ประเภทรถ รุ่น บริการ · API ใช้ค่าใหม่ภายใน 1 นาที'],
+    ['adm', 'ยกเลิกร้านที่ไม่มีการจอง', 'a', 'api', 'DELETE /api/admin/shops/{id}', 'เก็บไว้ ตั้ง archived_at · มีการจองแล้วให้ระงับแทน'],
+  ].map(([g, name, who, st, where, rel], i) => ({ id: `u${i}`, g, name, who: [...who], st, where, rel }));
+
+  /* layout: groups as rooms inside the system boundary, two columns, use cases two per row */
+  const W = 1280, BX0 = 190, BX1 = 1090, COL = [[BX0 + 20, 640], [660, BX1 - 20]], OW = 182, OH = 44, RH = 62;
+  let yL = 64, yR = 64; const rooms = [];
+  for (const [gid, gname, side] of G) {
+    const [x0, x1] = COL[side === 'L' ? 0 : 1]; let y = side === 'L' ? yL : yR;
+    const items = U.filter((u) => u.g === gid), rows = Math.ceil(items.length / 2);
+    rooms.push({ gname, x0, x1, y, h: 40 + rows * RH });
+    items.forEach((u, i) => { u.cx = x0 + (x1 - x0) * (i % 2 ? 0.76 : 0.25); u.cy = y + 48 + Math.floor(i / 2) * RH + (i % 2 ? 14 : 0); });
+    if (side === 'L') yL = y + 40 + rows * RH + 26; else yR = y + 40 + rows * RH + 26;
+  }
+  const H = Math.max(yL, yR, 940) + 10;
+  const sty = { api: 'stroke="var(--ink)"', temp: 'stroke="var(--ok)" stroke-dasharray="6 4"', demo: 'stroke="var(--or)" stroke-dasharray="6 4"', plan: 'stroke="var(--gr)" stroke-dasharray="4 4"' };
+  let s = `<defs><marker id="gen" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0L12 6L0 12z" fill="var(--bg)" stroke="var(--ink)"/></marker>
+    <marker id="inc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="var(--mute)" stroke-width="1.5"/></marker></defs>`;
+  s += `<rect x="${BX0}" y="20" width="${BX1 - BX0}" height="${H - 34}" rx="18" fill="none" stroke="var(--ink)" stroke-width="1.5"/><text x="${BX0 + 16}" y="44" style="font-size:15px;font-weight:700">ระบบเช่าง่าย</text>`;
+  for (const r of rooms) s += `<rect x="${r.x0 - 6}" y="${r.y}" width="${r.x1 - r.x0 + 12}" height="${r.h}" rx="14" fill="var(--card)" stroke="var(--line)"/><text class="gt" x="${r.x0 + 6}" y="${r.y + 20}">${esc(r.gname)}</text>`;
+  /* links from actors to their use cases */
+  const edge = (a, u) => { const A = ACT[a], ax = A.side === 'L' ? A.x + 28 : A.x - 28, ux = A.side === 'L' ? u.cx - OW / 2 : u.cx + OW / 2;
+    const mid = (ax + ux) / 2; return `M${ax} ${A.y}C${mid} ${A.y} ${mid} ${u.cy} ${ux} ${u.cy}`; };
+  for (const u of U) for (const a of u.who) {
+    const A = ACT[a];
+    const target = A.side === 'L' && u.cx > 640 ? { ...u, cx: u.cx } : u;
+    s += `<path class="lk" data-a="${a}" data-u="${u.id}" d="${edge(a, target)}" stroke="${A.c}"/>`;
+  }
+  /* include: book a bike includes signing in */
+  const book = U.find((u) => u.name === 'จองรถ'), login = U.find((u) => u.name === 'ล็อกอิน');
+  s += `<path d="M${book.cx - 40} ${book.cy - OH / 2}L${login.cx + 20} ${login.cy + OH / 2}" stroke="var(--mute)" stroke-dasharray="5 4" fill="none" marker-end="url(#inc)"/><text x="${book.cx - 30}" y="${book.cy - OH / 2 - 8}" text-anchor="middle" style="font-size:11.5px;fill:var(--mute)">«include»</text>`;
+  for (const u of U) s += `<g class="uc ${u.st}" data-u="${u.id}" tabindex="0" role="button" aria-label="${esc(u.name)} · ${ST[u.st]}"><ellipse cx="${u.cx}" cy="${u.cy}" rx="${OW / 2}" ry="${OH / 2}" fill="var(--bg)" ${sty[u.st]} stroke-width="1.8"/><text x="${u.cx}" y="${u.cy + 4}" text-anchor="middle">${esc(u.name)}</text></g>`;
+  /* actors: stick figures for people, boxes for systems */
+  for (const [k, A] of Object.entries(ACT)) {
+    const fig = A.sys
+      ? `<rect x="${A.x - 30}" y="${A.y - 24}" width="60" height="44" rx="6" fill="var(--bg)" stroke="${A.c}" stroke-width="2"/><path d="M${A.x - 16} ${A.y - 8}h32M${A.x - 16} ${A.y + 2}h32M${A.x - 16} ${A.y + 12}h20" stroke="${A.c}" stroke-width="2"/>`
+      : `<circle cx="${A.x}" cy="${A.y - 28}" r="11" fill="var(--bg)" stroke="${A.c}" stroke-width="2.2"/><path d="M${A.x} ${A.y - 17}v26M${A.x - 18} ${A.y - 6}h36M${A.x} ${A.y + 9}l-14 20M${A.x} ${A.y + 9}l14 20" stroke="${A.c}" stroke-width="2.2" fill="none"/>`;
+    s += `<g class="actor" data-a="${k}" tabindex="0" role="button" aria-label="${esc(A.name)}">${fig}<text class="an" x="${A.x}" y="${A.y + 50}" text-anchor="middle" style="fill:${A.c}">${esc(A.name)}</text><text class="as" x="${A.x}" y="${A.y + 66}" text-anchor="middle">${esc(A.sub)}</text></g>`;
+  }
+  /* generalisation: a customer is a visitor who signed in, an admin is support with more rights (child under its parent) */
+  for (const A of Object.values(ACT)) if (A.is) s += `<path d="M${A.x} ${A.y - 44}V${ACT[A.is].y + 76}" stroke="var(--ink)" stroke-width="1.5" fill="none" marker-end="url(#gen)"/>`;
+  const fig = document.getElementById('fig');
+  fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Use case diagram: ผู้เยี่ยมชม ลูกค้า พนักงานร้าน PMS ของร้าน ทีมงาน support และ admin และผู้ให้บริการรับเงิน กับ ${U.length} use case ในระบบเช่าง่าย">${s}</svg>`;
+  const svg = fig.querySelector('svg');
+
+  const counts = Object.keys(ST).map((k) => [k, U.filter((u) => u.st === k).length]).filter(([, n]) => n);
+  document.getElementById('tally').innerHTML = counts.map(([k, n]) => `<span><i class="sw ${k === 'api' ? '' : k === 'temp' ? 'plan' : k}" style="${k === 'temp' ? 'border-color:var(--ok)' : ''}"></i><b>${n}</b>${ST[k]}</span>`).join('') + `<span><b>${U.length}</b>use case ทั้งหมด</span>`;
+
+  const panel = document.getElementById('panel');
+  const names = (who) => who.map((a) => ACT[a].name).join(' · ');
+  const intro = () => { panel.innerHTML = `<h2>กดผู้ใช้หรือ use case</h2><p>เส้นสีตามผู้ใช้เชื่อมไปยังสิ่งที่ทำได้</p><dl>
+    <dt>กรอบทึบ</dt><dd>มี API แล้ว หน้าเว็บเรียกใช้เมื่อ API ทำงาน</dd><dt>เส้นประสีเขียว</dt><dd>ใช้ชั่วคราวระหว่างพัฒนา</dd><dt>เส้นประสีส้ม</dt><dd>ทำงานเฉพาะในหน้าเว็บเดโม ยังไม่มี API</dd><dt>เส้นประสีเทา</dt><dd>ยังไม่ได้สร้าง เป็นแผน (เรื่องเงิน) มีตารางรองรับแล้วบางส่วน</dd></dl>`; };
+  const clear = () => { svg.classList.remove('pick'); svg.querySelectorAll('.on,.sel').forEach((e) => e.classList.remove('on', 'sel')); };
+  const pickActor = (a) => {
+    clear(); svg.classList.add('pick');
+    svg.querySelector(`.actor[data-a="${a}"]`).classList.add('on');
+    const up = ACT[a].is;   // the parent actor: everything it can do, this one can too
+    const mine = U.filter((u) => u.who.includes(a) || (up && u.who.includes(up)));
+    mine.forEach((u) => svg.querySelector(`.uc[data-u="${u.id}"]`).classList.add('on'));
+    svg.querySelectorAll(`.lk[data-a="${a}"]${up ? `,.lk[data-a="${up}"]` : ''}`).forEach((e) => e.classList.add('on'));
+    if (up) svg.querySelector(`.actor[data-a="${up}"]`).classList.add('on');
+    const by = Object.keys(ST).map((k) => [ST[k], mine.filter((u) => u.st === k).map((u) => u.name)]).filter(([, l]) => l.length);
+    panel.innerHTML = `<h2>${esc(ACT[a].name)}</h2><p style="margin:0;color:var(--mute)">${esc(ACT[a].sub)}${up ? ` · ทำทุกอย่างที่${esc(ACT[up].name)}ทำได้` : ''}</p><dl>${by.map(([k, l]) => `<dt>${k} (${l.length})</dt><dd>${l.map(esc).join(' · ')}</dd>`).join('')}</dl>`;
+  };
+  const pickUse = (id) => {
+    const u = U.find((x) => x.id === id); clear(); svg.classList.add('pick');
+    svg.querySelector(`.uc[data-u="${id}"]`).classList.add('on', 'sel');
+    u.who.forEach((a) => svg.querySelector(`.actor[data-a="${a}"]`).classList.add('on'));
+    svg.querySelectorAll(`.lk[data-u="${id}"]`).forEach((e) => e.classList.add('on'));
+    panel.innerHTML = `<h2>${esc(u.name)}</h2><p style="margin:0"><span class="st ${u.st}">${ST[u.st]}</span></p><dl><dt>ผู้ใช้</dt><dd>${esc(names(u.who))}</dd><dt>ทำที่ไหน</dt><dd><code>${esc(u.where)}</code></dd>${u.rel ? `<dt>ความสัมพันธ์ / หมายเหตุ</dt><dd>${esc(u.rel)}</dd>` : ''}<dt>กลุ่ม</dt><dd>${esc(G.find((g) => g[0] === u.g)[1])}</dd></dl>`;
+  };
+  const act = (t) => { const a = t.closest('.actor'), u = t.closest('.uc'); if (a) pickActor(a.dataset.a); else if (u) pickUse(u.dataset.u); else { clear(); intro(); } };
+  svg.addEventListener('click', (e) => act(e.target));
+  svg.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.actor,.uc')) { e.preventDefault(); act(e.target); } });
+  intro();
+
+  document.getElementById('rows').innerHTML = G.map(([gid, gname]) => `<tr><td colspan="5" style="background:var(--card);font-weight:700">${esc(gname)}</td></tr>` + U.filter((u) => u.g === gid).map((u) => `<tr><td><b>${esc(u.name)}</b></td><td data-l="ผู้ใช้">${esc(names(u.who))}</td><td><span class="st ${u.st}">${ST[u.st]}</span></td><td data-l="ทำที่ไหน"><code>${esc(u.where)}</code></td>${u.rel ? `<td data-l="ความสัมพันธ์">${esc(u.rel)}</td>` : '<td></td>'}</tr>`).join('')).join('');
+}
+</script>
+</body>
+</html>

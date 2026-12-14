@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequence diagram การจอง</title>
+<meta name="claude:search" content="Sequence diagram ของการจองมอเตอร์ไซค์เช่าในระบบเช่าง่าย: ลำดับการทำงานระหว่างลูกค้า หน้าเว็บ API ฐานข้อมูล PostgreSQL PMS ของร้าน และพนักงานร้าน แยกเป็นจอง เปลี่ยนวัน ยกเลิก และรับคืนรถ พร้อมคำอธิบายทีละขั้นและกรณีรถไม่พอ เป็น UML sequence diagram">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a precise reference of who calls whom, in what order, inside which transaction
+   IDEA a UML sequence diagram printed like a railway working timetable: one column per party, time running down
+   PICTURE the chosen scenario drawn large: lifelines, numbered calls, the database transaction as a shaded band, the failure path in an alt frame
+   COLOUR white ground, ink, blue for the database, the app's orange for the transaction and what is still to build, red for the failure path
+   TYPE Plus Jakarta Sans for names and calls, Anuphan for Thai
+   LAYOUT title, scenario tabs, then the diagram beside the numbered steps; under 900px the steps go under the diagram, which scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--db:light-dark(#2b5fd9,#7aa0ff);--red:light-dark(#c62828,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1280px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:76ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 16px}
+.tabs button{font:600 15px "Anuphan",sans-serif;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;background:var(--bg)}
+.fig svg{display:block;width:100%;min-width:820px;height:auto}
+.hint{display:none;font-size:13px;color:var(--mute);margin:6px 0 0}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+.steps li b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--card);border:1px solid var(--line);font:700 12px "Plus Jakarta Sans",sans-serif}
+.steps li.db b{border-color:var(--db);color:var(--db)}
+.steps li.fail b{border-color:var(--red);color:var(--red)}
+.steps li.plan b{border-style:dashed;border-color:var(--or);color:var(--or)}
+.steps small{display:block;color:var(--mute);font-size:13.5px}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin-top:12px}
+.key span{display:inline-flex;align-items:center;gap:8px}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .lbl{font-size:13px;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+svg .num{font-size:11px;font-weight:700;fill:var(--bg)}
+svg .pn{font-size:14px;font-weight:700}
+svg .ps{font-size:11.5px;fill:var(--mute)}
+svg .fr{font-size:12px;font-weight:700}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1400px){.grid{grid-template-columns:minmax(0,1fr)}.steps{columns:2;column-gap:28px}.steps li{break-inside:avoid}}
+@media(max-width:760px){.steps{columns:1}}
+@media(max-width:1000px){.hint{display:block}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>การจองหนึ่งครั้ง ผ่านใครบ้าง และเกิดอะไรในฐานข้อมูล</h1>
+<p class="lead">ทุกคำสั่งที่แก้ข้อมูลทำใน transaction เดียว ฐานข้อมูลตัดรถว่างทุกวันของการเช่า ถ้าวันไหนไม่พอ ทั้งการจองถูกยกเลิกกลับ (rollback) จึงไม่มีการจองที่มีรถไม่ครบ แผนภาพนี้อ่านจากโค้ดใน <code>server/routes</code>, <code>db/migrations</code> และ <code>src/remote.js</code></p>
+<div class="tabs" role="tablist" aria-label="สถานการณ์" id="tabs"></div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap grid">
+<div>
+<figure class="fig" style="margin:0" id="fig"></figure>
+<p class="hint">เลื่อนแผนภาพไปด้านข้างเพื่อดูส่วนที่เหลือ</p>
+<div class="key">
+<span><svg width="40" height="10"><line x1="2" y1="5" x2="38" y2="5" stroke="currentColor" stroke-width="2"/></svg>เรียก</span>
+<span><svg width="40" height="10"><line x1="2" y1="5" x2="38" y2="5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4"/></svg>ตอบกลับ</span>
+<span><svg width="22" height="14"><rect x="1" y="1" width="20" height="12" rx="3" fill="color-mix(in srgb,var(--or) 12%,transparent)" stroke="var(--or)"/></svg>transaction เดียว</span>
+<span><svg width="22" height="14"><rect x="1" y="1" width="20" height="12" rx="3" fill="none" stroke="var(--red)" stroke-dasharray="4 3"/></svg>กรณีล้มเหลว</span>
+<span><svg width="40" height="10"><line x1="2" y1="5" x2="38" y2="5" stroke="var(--or)" stroke-width="2" stroke-dasharray="7 5"/></svg>ยังไม่ได้ย้ายมาที่เซิร์ฟเวอร์</span>
+</div>
+</div>
+<aside><h2 id="title"></h2><p id="sub" style="color:var(--mute);font-size:15px"></p><ol class="steps" id="steps"></ol></aside>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>server/routes/customer.js</code> · <code>server/routes/partner.js</code> · <code>server/auth.js</code> · <code>db/migrations/0002_api.sql</code> (take_inventory, release_inventory) · <code>0003_change_dates.sql</code> · <code>src/remote.js</code> · <code>src/api/pms.js</code> · ดูประกอบกับหน้า API spec และ ER diagram</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const P = { c: ['ลูกค้า', 'มือถือ / คอม'], w: ['หน้าเว็บ', 'src/remote.js'], a: ['API', 'Hono · server/'], d: ['PostgreSQL', 'RLS · ฟังก์ชัน'], p: ['PMS ของร้าน', 'ระบบหลังร้าน'], s: ['พนักงานร้าน', 'Extranet'] };
+
+  /* a step: [from, to, label (short, on the drawing), explanation, kind]
+     kind: '' call · 'r' reply · 'self' work inside one party · 'db' call into the database · 'fail' failure path · 'plan' not yet on the server
+     frames: [first step, last step, label, kind: 'tx' (one transaction) | 'alt' (failure path) | 'opt'] (1-based step numbers) */
+  const S = {
+    book: {
+      name: 'จอง', title: 'จองรถ (POST /api/bookings)', sub: 'ลูกค้ากด "จองให้เสร็จสมบูรณ์" ในหน้าจองขั้นที่ 3 ต้องล็อกอินแล้ว',
+      parts: ['c', 'w', 'a', 'd', 'p'],
+      steps: [
+        ['c', 'w', 'กดยืนยันการจอง', 'ข้อมูลผู้ขับขี่ รถที่เลือก บริการเสริม วิธีจ่าย ตรวจในฟอร์มแล้ว', ''],
+        ['w', 'a', 'POST /api/bookings', 'ส่งพร้อม cookie cn_session · เงินแปลงเป็นสตางค์ที่ bookingIn()', ''],
+        ['a', 'd', 'auth.session_user(hash)', 'หา user จาก sha256 ของ token ไม่ได้ = 401 unauthenticated', 'db'],
+        ['a', 'a', 'Zod + checkPeriod', 'ตรวจ input วันไม่ย้อนหลัง เช่าไม่เกิน 90 วัน ไม่ผ่าน = 422', 'self'],
+        ['a', 'd', 'BEGIN · set app.user_id', 'เปิด transaction ในนามผู้ใช้ RLS เห็นเฉพาะแถวที่ผู้ใช้มีสิทธิ์', 'db'],
+        ['a', 'd', 'loadOffers()', 'รุ่นรถ × รถว่างรายวัน × แพ็กเกจ × ส่วนลดเช่ายาว ชุดเดียวกับหน้าค้นหาและหน้าร้าน', 'db'],
+        ['a', 'a', 'คิดราคา ตรวจรถพอ', 'ราคาคิดที่เซิร์ฟเวอร์เสมอ ไม่เชื่อราคาจากหน้าเว็บ · ไม่พอ = 409 sold_out', 'self'],
+        ['a', 'd', 'INSERT bookings', 'ref_no สุ่ม 1234.567.890 ซ้ำได้ลองใหม่ 5 ครั้ง · เก็บ PIN เป็น hash · ยกเลิกฟรีถึง = รับรถ − ชม.ของแพ็กเกจ', 'db'],
+        ['a', 'd', 'INSERT items · addons · guest · event', 'รถแต่ละรายการ บริการเสริม ผู้ขับขี่หลัก และประวัติ created', 'db'],
+        ['a', 'd', 'booking.take_inventory()', 'units_sold + จำนวนคัน ทุกวันของการเช่า เฉพาะวันที่ยังว่างพอและไม่ปิดขาย', 'db'],
+        ['d', 'a', 'ทุกวันครบ', 'ได้ครบทุกวันจึงไปต่อ', 'r'],
+        ['d', 'a', 'sold_out → ROLLBACK', 'มีวันไหนไม่พอ ฟังก์ชันโยน sold_out ทุกอย่างในขั้น 5–10 หายไปพร้อมกัน', 'fail'],
+        ['a', 'w', '409 sold_out', 'หน้าเว็บบอกว่ารถรุ่นนี้ไม่พอแล้ว ให้เลือกใหม่', 'fail'],
+        ['a', 'd', 'COMMIT', 'การจองยืนยันแล้ว', 'db'],
+        ['a', 'w', '201 booking + PIN', 'PIN แสดงครั้งเดียว ฐานข้อมูลเก็บแค่ hash', 'r'],
+        ['w', 'w', 'จำ PIN ในเครื่อง', 'rememberPin() เก็บใน localStorage ของเบราว์เซอร์นี้', 'self'],
+        ['w', 'c', 'หน้ายืนยันการจอง', 'หมายเลขการจอง PIN สิ่งที่ต้องเตรียม', 'r'],
+        ['w', 'p', 'ส่งการจองเข้า PMS', 'ถ้าร้านเชื่อม PMS: 1 reservation ต่อคัน ตอนนี้ยังส่งจากหน้าเว็บ (src/api/pms.js) ระบบจริงต้องย้ายไป worker ผ่าน sys.outbox', 'plan'],
+        ['p', 'w', '201 หรือ 409', '409 = คันนี้ไม่ว่าง ลองคันอื่นของรุ่นเดียวกัน ไม่มีเลย = จองซ้อน ร้านต้องจัดการ ลูกค้ายังได้การจองเสมอ', 'plan'],
+      ],
+      frames: [[5, 14, 'transaction เดียว', 'tx'], [12, 13, 'alt  รถไม่พอบางวัน', 'alt'], [18, 19, 'opt  ร้านเชื่อม PMS', 'opt']],
+    },
+    change: {
+      name: 'เปลี่ยนวัน', title: 'เปลี่ยนวัน (GET แล้ว POST /api/bookings/{ref}/change-dates)', sub: 'ลูกค้าเลือกวันใหม่ในหน้าการจอง เห็นราคาที่ต่างก่อนกดยืนยัน',
+      parts: ['c', 'w', 'a', 'd'],
+      steps: [
+        ['c', 'w', 'เลือกวันใหม่', 'ในหน้าต่างเปลี่ยนวันของหน้าการจอง', ''],
+        ['w', 'a', 'GET …/change-dates?from&to', 'ถามก่อนว่าวันใหม่ว่างไหม ราคาเท่าไร ยังไม่แก้อะไร', ''],
+        ['a', 'd', 'planChange()', 'โหลดการจองของผู้ใช้ รถว่างของวันใหม่ (นับรถของการจองนี้คืนให้ก่อน) และคิดราคาใหม่ · มีแพ็กเกจไม่คืนเงิน หรือรับรถแล้ว = 409 not_changeable', 'db'],
+        ['a', 'w', 'available · difference', 'ว่างไหม ยอดใหม่ ส่วนต่าง รุ่นที่ไม่พอ', 'r'],
+        ['w', 'c', 'แสดงราคาใหม่', 'เช่น เพิ่ม ฿220 หรือ วันนี้รถไม่พอ', 'r'],
+        ['c', 'w', 'กดยืนยัน', '', ''],
+        ['w', 'a', 'POST …/change-dates', 'ส่งวันใหม่', ''],
+        ['a', 'd', 'BEGIN · planChange()', 'ตรวจซ้ำใน transaction เดียวกับการแก้ วันเดิม = 422 same_dates', 'db'],
+        ['a', 'd', 'booking.change_dates()', 'คืนรถวันเดิม แล้วตัดรถวันใหม่ทุกวัน ไม่พอ = sold_out แล้ว rollback ทั้งหมด', 'db'],
+        ['a', 'd', 'UPDATE items · addons · bookings', 'ราคาต่อวันใหม่ ยอดรวม ยกเลิกฟรีถึง ค่าคอมมิชชัน', 'db'],
+        ['a', 'd', 'INSERT event · audit_log', 'dates_changed พร้อมค่าก่อนและหลัง', 'db'],
+        ['a', 'd', 'COMMIT', '', 'db'],
+        ['a', 'w', '200 booking', 'การจองฉบับใหม่', 'r'],
+        ['w', 'c', 'ใบยืนยันวันใหม่', '', 'r'],
+      ],
+      frames: [[8, 12, 'transaction เดียว', 'tx']],
+    },
+    cancel: {
+      name: 'ยกเลิก', title: 'ยกเลิก (POST /api/bookings/{ref}/cancel)', sub: 'ยกเลิกได้เฉพาะการจองที่ยังไม่รับรถ ค่ายกเลิกคิดตามแพ็กเกจของแต่ละรายการ',
+      parts: ['c', 'w', 'a', 'd', 'p'],
+      steps: [
+        ['c', 'w', 'กดยกเลิกการจอง', 'หน้าต่างยืนยันบอกค่ายกเลิกจาก cancelFeeNow ก่อน', ''],
+        ['w', 'a', 'POST …/cancel', 'ส่งเหตุผล (ไม่บังคับ)', ''],
+        ['a', 'd', 'BEGIN · โหลดการจอง', 'ต้องเป็นของผู้ใช้ และสถานะ confirmed ไม่ใช่ = 409 not_cancellable', 'db'],
+        ['a', 'a', 'cancelFee()', 'ไม่คืนเงิน = เต็มจำนวน · ยืดหยุ่นหลังหมดเวลายกเลิกฟรี = ค่าเช่าตามจำนวนวันที่แพ็กเกจกำหนด', 'self'],
+        ['a', 'd', 'UPDATE status = cancelled', 'cancelled_at, cancelled_by = guest, cancel_fee', 'db'],
+        ['a', 'd', 'INSERT event · audit_log', 'ประวัติ cancelled และ booking.cancel', 'db'],
+        ['a', 'd', 'booking.release_inventory()', 'คืนรถทุกวันกลับเข้าระบบให้คนอื่นจองได้', 'db'],
+        ['a', 'd', 'COMMIT', '', 'db'],
+        ['a', 'w', '200 booking', 'สถานะยกเลิกแล้ว พร้อมค่ายกเลิก', 'r'],
+        ['w', 'p', 'ยกเลิก reservation ใน PMS', 'ยังทำจากหน้าเว็บ (cancelInPms) API ยังไม่ส่งยกเลิกเข้า PMS', 'plan'],
+      ],
+      frames: [[3, 8, 'transaction เดียว', 'tx'], [10, 10, 'opt  ร้านเชื่อม PMS', 'opt']],
+    },
+    shop: {
+      name: 'รับ–คืนรถ', title: 'ร้านส่งมอบและรับรถคืน (POST /api/partner/bookings/{ref}/pickup | return | no-show)', sub: 'พนักงานร้านใช้หน้า จัดการร้าน ทุกคำสั่งส่ง X-Shop-Id',
+      parts: ['c', 's', 'a', 'd'],
+      steps: [
+        ['c', 's', 'มาถึงร้าน แจ้ง PIN', 'พนักงานเปิดการจองจากหมายเลขการจอง', ''],
+        ['s', 'a', 'POST …/pickup', 'พร้อม X-Shop-Id', ''],
+        ['a', 'd', 'BEGIN · app.is_member()', 'ตั้ง app.user_id และ app.shop_id ไม่ใช่พนักงานร้านนี้ = 403 not_a_member', 'db'],
+        ['a', 'd', 'UPDATE → picked_up', 'ต้องเป็น confirmed ไม่ใช่ = 409 wrong_status · บันทึก picked_up_at', 'db'],
+        ['a', 'd', 'INSERT event · audit_log', 'picked_up โดย shop', 'db'],
+        ['a', 's', '200 booking', '', 'r'],
+        ['c', 's', 'คืนรถ', 'ตรวจสภาพรถ คืนมัดจำที่ร้าน (ไม่ผ่านแพลตฟอร์ม)', ''],
+        ['s', 'a', 'POST …/return', 'picked_up → returned · returned_at', ''],
+        ['a', 'd', 'UPDATE · event · audit', 'ใน transaction เดียว', 'db'],
+        ['a', 's', '200 booking', 'ลูกค้ารีวิวได้หลังจากนี้ (POST …/review)', 'r'],
+        ['s', 'a', 'POST …/no-show', 'ลูกค้าไม่มาหลังเวลารับรถ: confirmed → no_show ก่อนเวลา = 409 pickup_time_not_reached', 'fail'],
+        ['a', 'd', 'release_inventory()', 'คืนรถเข้าระบบให้คนอื่นจองได้', 'fail'],
+      ],
+      frames: [[3, 5, 'transaction เดียว', 'tx'], [11, 12, 'alt  ลูกค้าไม่มารับรถ', 'alt']],
+    },
+  };
+
+  const fig = document.getElementById('fig'), stepsEl = document.getElementById('steps');
+  const draw = (key) => {
+    const sc = S[key];
+    const COLW = 180, L = 30, TOPH = 70, ROW = 46, W = L * 2 + COLW * sc.parts.length - (COLW - 150), H = TOPH + sc.steps.length * ROW + 40;
+    const X = Object.fromEntries(sc.parts.map((p, i) => [p, L + 75 + i * COLW]));
+    const y = (i) => TOPH + 28 + i * ROW;
+    const col = { '': 'var(--ink)', r: 'var(--mute)', self: 'var(--ink)', db: 'var(--db)', fail: 'var(--red)', plan: 'var(--or)' };
+    let s = `<defs>${Object.entries(col).map(([k, c], i) => `<marker id="m${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')}</defs>`;
+    const mk = (k) => `url(#m${Object.keys(col).indexOf(k)})`;
+    /* frames behind everything */
+    for (const [a, b, label, kind] of sc.frames) {
+      const x0 = kind === 'tx' ? X.a - 30 : L, x1 = kind === 'tx' ? X.d + 30 : W - L, y0 = y(a - 1) - 30, y1 = y(b - 1) + 27;
+      const stroke = kind === 'alt' ? 'var(--red)' : kind === 'opt' ? 'var(--or)' : 'var(--or)';
+      s += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="8" fill="${kind === 'tx' ? 'color-mix(in srgb,var(--or) 8%,transparent)' : 'none'}" stroke="${stroke}" ${kind === 'tx' ? '' : 'stroke-dasharray="5 4"'}/>
+        <text class="fr lbl" x="${x1 - 8}" y="${y1 - 6}" text-anchor="end" style="fill:${stroke}">${esc(label)}</text>`;
+    }
+    /* lifelines */
+    sc.parts.forEach((p) => {
+      s += `<line x1="${X[p]}" y1="${TOPH - 8}" x2="${X[p]}" y2="${H - 14}" stroke="var(--line)" stroke-width="2" stroke-dasharray="2 5"/>
+        <rect x="${X[p] - 72}" y="10" width="144" height="${TOPH - 18}" rx="10" fill="${p === 'd' ? 'color-mix(in srgb,var(--db) 12%,var(--bg))' : 'var(--card)'}" stroke="${p === 'd' ? 'var(--db)' : 'var(--line)'}"/>
+        <text class="pn" x="${X[p]}" y="34" text-anchor="middle">${esc(P[p][0])}</text><text class="ps" x="${X[p]}" y="51" text-anchor="middle">${esc(P[p][1])}</text>`;
+    });
+    /* calls */
+    sc.steps.forEach(([f, t, label, , kind], i) => {
+      const yy = y(i), c = col[kind] || col[''], dash = kind === 'r' || (kind === 'fail' && f !== 'a' && f !== 's') ? 'stroke-dasharray="6 5"' : kind === 'plan' ? 'stroke-dasharray="8 5"' : '';
+      if (f === t) {
+        s += `<path d="M${X[f]} ${yy - 8}h34v16h-30" fill="none" stroke="${c}" stroke-width="1.8" marker-end="${mk(kind)}"/>
+          <text class="lbl" x="${X[f] + 42}" y="${yy + 4}">${esc(label)}</text>`;
+      } else {
+        const dir = X[t] > X[f] ? 1 : -1, x1 = X[f] + dir * 6, x2 = X[t] - dir * 8;
+        s += `<line x1="${x1}" y1="${yy}" x2="${x2}" y2="${yy}" stroke="${c}" stroke-width="${kind === 'r' ? 1.6 : 2}" ${dash} marker-end="${mk(kind)}"/>
+          <text class="lbl" x="${(X[f] + X[t]) / 2}" y="${yy - 8}" text-anchor="middle" style="fill:${kind === 'r' ? 'var(--ink)' : c}">${esc(label)}</text>`;
+      }
+      s += `<circle cx="${X[f]}" cy="${yy}" r="9" fill="${c}"/><text class="num" x="${X[f]}" y="${yy + 4}" text-anchor="middle">${i + 1}</text>`;
+    });
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sc.title)}: ${sc.steps.length} ขั้นระหว่าง ${sc.parts.map((p) => P[p][0]).join(', ')}">${s}</svg>`;
+    fig.querySelector('svg').style.minWidth = `${Math.min(W, 920)}px`;
+    document.getElementById('title').textContent = sc.title;
+    document.getElementById('sub').textContent = sc.sub;
+    stepsEl.innerHTML = sc.steps.map(([f, t, label, why, kind], i) => `<li class="${kind === 'db' ? 'db' : kind === 'fail' ? 'fail' : kind === 'plan' ? 'plan' : ''}"><b>${i + 1}</b><div>${esc(P[f][0])}${f === t ? '' : ' → ' + esc(P[t][0])}: <strong>${esc(label)}</strong>${why ? `<small>${esc(why)}</small>` : ''}</div></li>`).join('');
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === key)));
+  };
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = Object.entries(S).map(([k, v]) => `<button role="tab" data-k="${k}" id="tab-${k}">${esc(v.name)}</button>`).join('');
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.k); draw(b.dataset.k); });
+  tabs.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const ks = Object.keys(S), cur = ks.indexOf(document.querySelector('#tabs [aria-selected=true]').dataset.k), next = ks[(cur + (e.key === 'ArrowRight' ? 1 : ks.length - 1)) % ks.length];
+    draw(next); document.getElementById('tab-' + next).focus();
+  });
+  const fromHash = () => draw(S[location.hash.slice(1)] ? location.hash.slice(1) : 'book');
+  addEventListener('hashchange', fromHash);
+  fromHash();
+}
+</script>
+</body>
+</html>

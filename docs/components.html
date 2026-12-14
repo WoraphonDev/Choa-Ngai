@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Component diagram เช่าง่าย</title>
+<meta name="claude:search" content="Component diagram ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย: ส่วนประกอบในเบราว์เซอร์ (เว็บลูกค้า ร้าน หลังบ้าน) API หลัก API หลังบ้านที่แยก process และ role ฐานข้อมูล PostgreSQL เครื่องนักพัฒนา และบริการภายนอก พร้อม interface ที่คุยกัน ไฟล์ที่อยู่ และสถานะว่าสร้างแล้วหรือยัง กด component เพื่อดูรายละเอียด เป็น UML component diagram / system architecture">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: what the system is made of today and how the parts talk, for whoever builds the next part
+   IDEA a UML component diagram drawn like a wiring diagram: nodes are cabinets, components are modules in them, interfaces are labelled cables
+   PICTURE the browser, the server, the database and the outside services side by side, every cable named; picking a module lights its cables
+   COLOUR white ground, ink, one tint per node, the app's orange for the picked module, orange dashes for demo-only parts, grey dashes for parts not built
+   TYPE Plus Jakarta Sans + Anuphan
+   LAYOUT title and key, the diagram beside a detail panel (panel under it below 1300px), then the interfaces table */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--gr:light-dark(#8a8f99,#7d8391);--edge:light-dark(#7c8391,#6b7280)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1360px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:12px 0}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;margin:0}
+.fig svg{display:block;width:100%;min-width:920px;height:auto}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.panel h2{font-size:19px}
+.panel dl{margin:8px 0 0;display:grid;gap:7px}
+.panel dt{font-size:13px;color:var(--mute);font-weight:600}
+.panel dd{margin:0;font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .nl{font-size:14px;font-weight:700}
+svg .ns{font-size:11.5px;fill:var(--mute)}
+svg .cn{font-size:13px;font-weight:700}
+svg .cs{font-size:11px;fill:var(--mute)}
+svg .cp{cursor:pointer}
+svg .cp .bx{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+svg .cp.demo .bx{stroke:var(--or);stroke-dasharray:6 4}
+svg .cp.plan .bx{stroke:var(--gr);stroke-dasharray:4 4}
+svg .cp.lib .bx{fill:var(--card)}
+svg .lk{fill:none;stroke:var(--edge);stroke-width:1.4}
+svg .lk.demo{stroke:var(--or);stroke-dasharray:6 4}
+svg .lk.plan{stroke:var(--gr);stroke-dasharray:4 4}
+svg .ll{font-size:11px;font-weight:600;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg.pick .cp{opacity:.28}svg.pick .lk,svg.pick .ll{opacity:.1}
+svg.pick .cp.on{opacity:1}svg.pick .lk.on{opacity:1;stroke:var(--or);stroke-width:2.4}svg.pick .ll.on{opacity:1;fill:var(--or)}
+svg .cp.sel .bx{stroke:var(--or);stroke-width:3;stroke-dasharray:none}
+svg .cp:focus-visible .bx{stroke-width:3.5}
+section{margin-top:32px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:13.5px;background:var(--card)}
+td small{display:block;color:var(--mute);font-size:13px}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.list thead{display:none}.list tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.list td{border:0;padding:2px 12px}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>เช่าง่ายประกอบด้วยอะไร และแต่ละส่วนคุยกันทางไหน</h1>
+<p class="lead">เว็บสามตัว (ลูกค้า <code>/</code> ร้าน <code>/partner/</code> หลังบ้าน <code>/admin/</code>) คุยกับเซิร์ฟเวอร์สองตัว: API หลักทาง <code>/api</code> และ API หลังบ้านที่แยก process ทาง <code>/api/admin</code> API หลักเข้าฐานข้อมูลในนามผู้ใช้ใต้ Row Level Security ส่วนการเข้าสู่ระบบ outbox งานตามเวลา และ PMS ใช้ role worker API หลังบ้านใช้ role ของตัวเองซึ่งไม่มีสิทธิ์ตารางเงิน และตรวจ session ของ Better Auth เอง อีเมลส่งออกจาก <code>sys.outbox</code> ผ่าน Resend PMS ของร้านคุยจากเซิร์ฟเวอร์ ถ้า API ไม่ตอบ เว็บลูกค้าและเว็บร้านใช้ข้อมูลตัวอย่างในเบราว์เซอร์แทน SMS และการรับเงินออนไลน์ยังเลื่อนไว้ กด component เพื่อดูไฟล์และสิ่งที่มันใช้</p>
+<div class="key">
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/></svg>สร้างแล้ว</span>
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="3" fill="var(--bg)" stroke="var(--or)" stroke-width="1.5" stroke-dasharray="5 3"/></svg>ใช้เฉพาะโหมดข้อมูลตัวอย่างในเบราว์เซอร์ (ของจริงอยู่บนเซิร์ฟเวอร์แล้ว)</span>
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="3" fill="var(--bg)" stroke="var(--gr)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>ยังไม่สร้าง ยังไม่ตั้ง หรือยังไม่เลือกผู้ให้บริการ</span>
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="3" fill="var(--card)" stroke="var(--ink)" stroke-width="1.5"/></svg>ไลบรารีหรือบริการภายนอก</span>
+</div>
+<div class="top">
+<div><figure class="fig" id="fig"></figure><p class="hint">จอแคบเลื่อนแผนภาพไปด้านข้างได้</p></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap">
+<section aria-labelledby="t1">
+<h2 id="t1">Interface ที่ส่วนต่างๆ ใช้คุยกัน</h2>
+<div class="scroll"><table class="list"><thead><tr><th>จาก → ไป</th><th>ผ่านอะไร</th><th>รายละเอียด</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจากโครงสร้างไฟล์ใน <code>src/</code>, <code>server/</code> (รวม <code>server/admin/</code>), <code>mock-pms/</code>, <code>db/</code>, <code>scripts/</code>, <code>package.json</code>, <code>.env.example</code> และ <code>README.md</code> ณ 13 ธ.ค. 2026 · ดูประกอบกับหน้า Tech stack, API spec และ Sequence diagram การจอง</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* nodes (UML nodes, drawn as boxes with depth) */
+  const NODES = [
+    { x: 20, y: 46, w: 400, h: 600, t: 'เบราว์เซอร์', s: 'เว็บสามตัว (build ด้วย Vite) · JavaScript ล้วน', tint: 'color-mix(in srgb,var(--or) 5%,var(--bg))' },
+    { x: 470, y: 46, w: 380, h: 624, t: 'API หลัก · Node.js 22', s: 'npm run api · พอร์ต 8787 · server/', tint: 'color-mix(in srgb,#2b5fd9 6%,var(--bg))' },
+    { x: 900, y: 46, w: 400, h: 366, t: 'PostgreSQL 18 + PostGIS', s: 'db/migrations 0000–0041 · seed', tint: 'color-mix(in srgb,#0b7a75 7%,var(--bg))' },
+    { x: 900, y: 462, w: 400, h: 194, t: 'API หลังบ้าน · Node.js 22', s: 'npm run admin · พอร์ต 8789 · server/admin/', tint: 'color-mix(in srgb,#7a3fd9 6%,var(--bg))' },
+    { x: 470, y: 720, w: 380, h: 150, t: 'เครื่องนักพัฒนา', s: 'เฉพาะตอนพัฒนา (npm run dev)', tint: 'var(--card)' },
+  ];
+  /* components: id, x, y, w, name, sub, status (ok | demo | plan | lib | ext), files, what it does */
+  const H = 56;
+  const CP = [
+    ['shell', 40, 86, 360, 'โครงสามเว็บ', 'src/apps/shell.js · customer · partner · admin', 'ok', 'src/apps/shell.js · src/apps/*/main.js', 'สิ่งที่สามเว็บใช้ร่วมกัน: style และภาษาของ kit ตัวห่อหน้า เมนูบัญชี ลิงก์ข้ามเว็บ (linkTo, VITE_SITE_URL) · แต่ละเว็บมีแถบข้าง แถบบน router แบบ hash และค้นหา ⌘K ของตัวเอง'],
+    ['pages', 40, 164, 360, 'หน้าของสามเว็บ', 'src/apps/*/pages · ลูกค้า ร้าน หลังบ้าน', 'ok', 'src/apps/customer/pages (23 ไฟล์) · partner/pages (16) · admin/pages (12)', 'ทุกหน้าที่ลูกค้า ร้าน และทีมหลังบ้านเห็น · เว็บลูกค้าและเว็บร้านอ่านเขียนผ่าน store · หลังบ้านเรียก /api/admin ผ่าน adm() ใน src/apps/admin/lib.js และต้องมี API'],
+    ['store', 40, 250, 170, 'Store', 'src/store.js', 'ok', 'src/store.js', 'state ของเว็บลูกค้าและเว็บร้าน เลือกเองว่าจะใช้ API หรือข้อมูลตัวอย่าง หน้าเว็บไม่ต้องรู้'],
+    ['remote', 230, 250, 170, 'API client', 'src/remote.js', 'ok', 'src/remote.js', 'เช็ก /api/health ตอนเปิด (1.5 วินาที) · api() เรียก /api/* พร้อม session cookie แปลงข้อผิดพลาดเป็น ApiError · เงินจาก API เป็นสตางค์ หน้าเว็บใช้บาท · ขอยืนยันตัวตนซ้ำเมื่องานเสี่ยงต้องการ'],
+    ['data', 40, 330, 170, 'ข้อมูลตัวอย่าง', 'src/data · localStorage', 'ok', 'src/data/*.js · photos.json', 'ร้าน รุ่นรถ รถว่าง รีวิว ทริป คู่มือ ตัวอย่าง ใช้เมื่อ API ไม่ทำงาน (?data=local บังคับได้) · ชุดเดียวกับ seed'],
+    ['login', 230, 330, 170, 'หน้าต่างเข้าสู่ระบบ', 'src/login.js', 'ok', 'src/login.js', 'passkey · รหัส 6 หลักทางอีเมล · ปุ่ม Google และ LINE เมื่อเซิร์ฟเวอร์มี key · ทางเบอร์โทรเฉพาะเมื่อมีตัวส่ง SMS หรือเครื่องทดลอง · บัญชีตัวอย่างเมื่อ DEV_LOGIN=1'],
+    ['pmsc', 40, 410, 170, 'PMS client', 'src/api/pms.js · โหมดตัวอย่าง', 'demo', 'src/api/pms.js · src/api/http.js', 'ใช้เฉพาะเมื่อไม่มี API: ซิงก์รถว่าง ส่งการจองเข้า PMS จำลอง ลองคันอื่นเมื่อ 409 · เมื่อมี API งานนี้ทำที่ PMS engine บนเซิร์ฟเวอร์ และ API key ไม่กลับมาที่เบราว์เซอร์'],
+    ['map', 230, 410, 170, 'แผนที่', 'src/map.js · MapLibre GL', 'ok', 'src/map.js', 'หมุดร้าน การ์ดร้านเมื่อกดหมุด ค้นหาเมื่อเลื่อนแผนที่ โหลดไลบรารีเฉพาะตอนเปิดแผนที่'],
+    ['gecko', 40, 506, 360, 'Gecko UI Kit', '«library» components · overlays · shell · motion · tokens · icons', 'lib', 'node_modules/@gecko-ui-kit/*', 'ปุ่ม ฟอร์ม dropdown ตาราง ปฏิทิน แชต modal toast ธีม · ข้อสังเกตเรื่อง kit อยู่ท้าย README.md'],
+    ['ofm', 40, 680, 180, 'OpenFreeMap', '«external» vector tiles', 'ext', 'tiles.openfreemap.org', 'แผนที่ฐาน ไม่ต้องมี key · ระบบจริงควร host ไฟล์ Protomaps เอง'],
+    ['fonts', 240, 680, 180, 'Google Fonts', '«external» Plus Jakarta Sans · Anuphan', 'ext', 'fonts.googleapis.com', 'ฟอนต์ของหน้าเว็บ'],
+    ['wiki', 40, 760, 380, 'Wikimedia Commons', '«external» ดาวน์โหลดครั้งเดียว: npm run photos → public/photos', 'ext', 'scripts/fetch-photos.mjs', 'รูปรุ่นรถและจุดหมาย 59 รูป ต้องแสดงเครดิตที่ #/help/credits'],
+    ['hono', 490, 86, 340, 'Hono app', 'server/app.js · index.js', 'ok', 'server/app.js · server/index.js · lib/guard.js', 'รับทุก request ที่ /api (ยกเว้น /api/admin) /uploads และหน้าที่ Google อ่าน · คำสั่งแก้ข้อมูลที่มากับ cookie ต้องมาจากหน้าของเราเอง · แปลงข้อผิดพลาดเป็น { error: code } · index.js เริ่ม outbox งานตามเวลา และ PMS'],
+    ['bauth', 490, 164, 160, 'Better Auth', 'server/better-auth.js · auth.js', 'ok', 'server/better-auth.js · server/auth.js', 'เข้าสู่ระบบไม่มีรหัสผ่าน: passkey รหัสทางอีเมล Google LINE (ทางเบอร์โทรรอ SMS) · session cookie chounngang.session_token หรือ Bearer · session จำวิธีเข้า (signInMethod) และเว็บที่เข้า (signInApp) ให้หลังบ้านตรวจ · id เดียวกับ core.users'],
+    ['routes', 670, 164, 160, 'Routes', 'server/routes/*.js', 'ok', 'public · customer · account · partner · partner-pms · applications · guides · tours · packages', 'endpoint สาธารณะ ลูกค้า ร้าน ใบสมัครร้าน คู่มือ ทริป แพ็กเกจ · ทุก request ทำใน transaction เดียวในนามผู้ใช้ (withCtx)'],
+    ['valid', 490, 250, 160, 'ตรวจ input', 'lib/http.js · errors.js · Zod', 'ok', 'server/lib/http.js · errors.js', 'ตรวจ query และ body ไม่ผ่านตอบ 422 · แปลงข้อผิดพลาดของฐานข้อมูลเป็นรหัสที่หน้าเว็บเข้าใจ'],
+    ['domain', 670, 250, 160, 'กติกาธุรกิจ', 'lib/pricing.js · offers.js', 'ok', 'server/lib/pricing.js · offers.js · pin.js · settings.js', 'วันเช่า ราคา ส่วนลด ประกัน ค่ายกเลิก รถว่าง · PIN ส่งมอบรถ (PIN_HASH_KEY) · ค่าตั้งค่ากลาง (sys.settings) · ไม่เสนอแพ็กเกจจ่ายตอนจองเมื่อ PAYMENTS ไม่เปิด'],
+    ['dbjs', 490, 336, 340, 'DB access', 'server/db.js · postgres.js · pg (Better Auth)', 'ok', 'server/db.js', 'สอง pool: chounngang_app ใต้ RLS สำหรับ API · chounngang_worker สำหรับการเข้าสู่ระบบ outbox งานตามเวลา และ PMS · withCtx ตั้ง app.user_id app.shop_id และ IP ของผู้ใช้สำหรับ audit log'],
+    ['outs', 490, 422, 160, 'Outbox sender', 'server/outbox.js · senders.js', 'ok', 'server/outbox.js · senders.js · messages.js', 'ทุก 2 วินาทีจองแถวใน sys.outbox แล้วส่ง: อีเมลผ่าน Resend งาน pms.* ให้ PMS engine · ล้มเหลวลองใหม่โดยรอนานขึ้นเรื่อยๆ · ลบรหัสและ PIN ออกจากแถวเมื่อส่งแล้ว · OUTBOX=off ปิด'],
+    ['remind', 670, 422, 160, 'งานตามเวลา', 'server/reminders.js', 'ok', 'server/reminders.js · lib/documents.js', 'ทุก 5 นาที: อีเมลเตือนก่อนวันรับรถ วันคืนรถ ขอรีวิว ก่อนวันทริป (ใส่คิว sys.outbox) · ลบเอกสารใบสมัครที่พ้น 90 วันหลังทีมตัดสิน'],
+    ['pmse', 490, 508, 160, 'PMS engine', 'server/pms/* · partner-pms.js', 'ok', 'server/pms/engine.js · client.js · secrets.js · safe-fetch.js · routes/partner-pms.js', 'ซิงก์รถรายคันและวันไม่ว่าง ส่งการจอง ยกเลิก เปลี่ยนวัน จัดการจองซ้อน · รับ webhook ตรวจ HMAC · API key เข้ารหัส AES-256-GCM (PMS_SECRET_KEY) · URL ของ PMS ต้องเป็น https และไม่ชี้ที่อยู่ภายใน'],
+    ['storage', 670, 508, 160, 'ที่เก็บไฟล์', 'server/lib/storage.js', 'ok', 'server/lib/storage.js · images.js · documents.js', 'รูปร้านและรูปทริป (สาธารณะ /uploads/*) และเอกสารส่วนตัวของใบสมัคร (ไม่มีที่อยู่สาธารณะ) · ดิสก์ (UPLOAD_DIR) หรือ bucket (STORAGE=s3) · รูปเขียนใหม่ด้วย sharp'],
+    ['seo', 490, 594, 160, 'หน้าที่ Google อ่าน', 'server/seo.js', 'ok', 'server/seo.js', '/th|en|zh หน้าเมือง ย่าน สถานที่ และร้าน sitemap robots · สร้างจากฐานข้อมูลใส่ในแม่แบบ index.html (production: dist/index.html หรือ SITE_TEMPLATE)'],
+    ['tests', 670, 594, 160, 'เทสต์', 'server/test · npm run test:api', 'ok', 'server/test/*.test.js (18 ไฟล์)', 'API หลัก API หลังบ้าน PMS outbox storage บนฐานข้อมูลจริง · รันด้วย PAYMENTS=off'],
+    ['schemas', 920, 86, 360, 'ตารางของระบบ', '14 schema · คำอธิบายทุกคอลัมน์', 'ok', 'db/migrations/0000_init.sql และ migration ถัดมาถึง 0041', 'catalog shop booking tour pay msg pms ads core content search sys auth app · ตารางใหม่และที่แก้ตามมาตรฐาน data dictionary (scripts/data-dictionary/tables.py)'],
+    ['rls', 920, 164, 170, 'RLS และ role', 'app · worker · admin', 'ok', 'db/migrations/0001_security.sql · 0013_back_office.sql', 'chounngang_app ใต้ RLS: ร้านเห็นเฉพาะข้อมูลร้านตัวเอง ลูกค้าเห็นของตัวเอง · chounngang_worker ข้าม RLS · chounngang_admin ข้าม RLS แต่แก้ได้เฉพาะคอลัมน์ที่ให้ และไม่มีสิทธิ์ schema pay msg pms ads'],
+    ['funcs', 1110, 164, 170, 'ฟังก์ชันในฐานข้อมูล', 'take / release / change_dates', 'ok', 'db/migrations/0002–0003 และถัดมา', 'ตัดและคืนรถว่างทุกวันในครั้งเดียว · รีวิวที่เผยแพร่ · ร้านที่ซื้อโฆษณา'],
+    ['authdb', 920, 250, 170, 'schema auth', 'ตารางของ Better Auth', 'ok', 'db/migrations/0004–0005 · 0013 · 0040', 'user session account verification passkey · id เดียวกับ core.users · session จำ signInMethod (0013) และ signInApp (0040)'],
+    ['outbox', 1110, 250, 170, 'sys.outbox', 'งานที่รอส่งออก', 'ok', 'db/migrations/0000_init.sql', 'เขียนในธุรกรรมเดียวกับการเปลี่ยนแปลง: รหัสเข้าสู่ระบบ อีเมลการจอง อีเมลเตือน อีเมลจากหลังบ้าน งาน PMS · รหัส SMS รอจนกว่าจะมีตัวส่ง'],
+    ['audit', 920, 336, 170, 'sys.audit_log', 'ประวัติการแก้', 'ok', 'db/migrations/0013 · 0035', 'ทุกการแก้จากหลังบ้านพร้อมเหตุผล และการแก้บางอย่างของร้าน · IP และ user agent มาจาก app.ip / app.user_agent (0035)'],
+    ['seed', 1110, 336, 170, 'migration และ seed', 'scripts/data-dictionary · seed', 'ok', 'db/seed/demo.sql · scripts/*', 'tables.py เป็นต้นทางของ Data Dictionary, migration, ER และ Class diagram'],
+    ['adminapp', 920, 502, 360, 'Hono app หลังบ้าน', 'server/admin/app.js · master · guides · tours · staff', 'ok', 'server/admin/*.js', '/api/admin/* ของทีมแพลตฟอร์ม: ใบสมัครร้าน เปิด/ระงับร้าน คำขอแก้ข้อมูล รีวิว คำถาม ทริป เคล็ดลับ ข้อมูลหลัก ตั้งค่า ทีมงาน · ทุกการแก้ลง sys.audit_log พร้อมเหตุผลใน transaction เดียวกัน · ไม่มีการเข้าสู่ระบบ การจอง หรือการเงินของตัวเอง'],
+    ['asess', 920, 580, 170, 'ตรวจ session', 'server/admin/session.js', 'ok', 'server/admin/session.js', 'ตรวจลายเซ็น cookie ของ Better Auth ด้วย BETTER_AUTH_SECRET แล้วหาใน auth.session · ต้องอยู่ใน core.platform_staff และเข้าด้วย passkey (DEV_LOGIN=1 ข้าม) · ตั้ง ADMIN_URL แล้วรับเฉพาะ session ที่เข้าสู่ระบบที่หลังบ้าน (0040)'],
+    ['aguard', 1110, 580, 170, 'origin และ IP', 'lib/guard.js · request-info.js', 'ok', 'server/lib/guard.js · server/lib/request-info.js', 'คำสั่งแก้ข้อมูลรับเฉพาะจากหน้าหลังบ้าน (ADMIN_URL ถ้าตั้ง) · เก็บ IP (TRUST_PROXY) และ user agent ให้ audit log'],
+    ['vite', 490, 760, 160, 'Vite dev server', 'proxy /api/admin · /api', 'ok', 'vite.config.js', 'เสิร์ฟเว็บสามตัวตอนพัฒนา ส่ง /api/admin ไป :8789 และ /api ที่เหลือ /uploads หน้า SEO ไป :8787'],
+    ['mock', 670, 760, 160, 'PMS จำลอง', 'mock-pms/plugin.js · core.js', 'ok', 'mock-pms/plugin.js · mock-pms/core.js', 'PMS API v1 ที่ /mock-pms/v1 (key demo-key) สำหรับโหมดไม่มี API · API หลักใช้ core.js ตัวเดียวกันในโปรเซสของตัวเองนอก production'],
+    ['pms', 920, 706, 180, 'PMS ของร้าน', '«external» PMS API v1', 'ext', 'docs/PMS-API.md', 'ระบบหลังร้าน: รถรายคัน วันไม่ว่าง reservation และ webhook ลายเซ็น HMAC · ยังไม่ได้ทดสอบกับระบบจริงของร้าน'],
+    ['oauth', 1120, 706, 180, 'Google / LINE', '«external» OAuth', 'ext', '.env: GOOGLE_*, LINE_*', 'ปุ่มเข้าสู่ระบบขึ้นเมื่อใส่ key แล้ว · ยังไม่ได้ใส่ key'],
+    ['resend', 920, 786, 180, 'Resend', '«external» อีเมล', 'ext', 'server/senders.js · .env: RESEND_API_KEY, MAIL_FROM', 'ส่งอีเมลจาก sys.outbox เมื่อใส่ key · MAIL_FROM ต้องเป็นโดเมนที่ยืนยันกับ Resend แล้ว'],
+    ['msgsvc', 1120, 786, 180, 'SMS', '«external» เลื่อนไป phase หลัง', 'plan', '—', 'ยังไม่เลือกผู้ให้บริการ · เพิ่มตัวส่ง sms. ใน server/senders.js แล้วการเข้าสู่ระบบทางเบอร์โทรเปิดเอง'],
+    ['paysvc', 920, 866, 180, 'รับชำระเงิน', '«external» เลื่อนไว้ ยังไม่เลือก', 'plan', 'docs/FINANCE-PLAN.md', 'PromptPay บัตร คืนเงิน · PAYMENTS ปิด ทุกการจองจ่ายที่ร้าน · ตาราง pay.* รออยู่'],
+    ['ecb', 1120, 866, 180, 'ECB', '«external» อัตราแลกเปลี่ยน', 'ext', 'server/rates.js · RATES_URL', 'อัตราอ้างอิงรายวัน ฟรีไม่ต้องมี key เก็บไว้ 6 ชม. · ใช้แสดงราคาสกุลอื่นเท่านั้น ร้านคิดเงินเป็นบาท'],
+    ['bucket', 920, 946, 380, 'Bucket S3 (R2 · S3 · MinIO)', '«external» ไม่บังคับ · STORAGE=s3 · โค้ดพร้อม ยังไม่ได้ตั้ง', 'plan', '.env: STORAGE, S3_*, UPLOAD_PUBLIC_URL', 'รูปร้านใน S3_BUCKET (สาธารณะ) เอกสารส่วนตัวใน S3_PRIVATE_BUCKET (ปิด คนละ bucket) · ใช้เมื่อรัน API มากกว่าหนึ่งตัว'],
+  ].map(([id, x, y, w, name, sub, st, files, what]) => ({ id, x, y, w, h: H, name, sub, st, files, what }));
+  const ID = Object.fromEntries(CP.map((c) => [c.id, c]));
+  /* links: from, to, label, status, detail */
+  const LK = [
+    ['shell', 'pages', 'route', 'ok', 'เปลี่ยนหน้าตาม #/path ของแต่ละเว็บ · ข้ามเว็บ = โหลดหน้าใหม่'],
+    ['pages', 'store', 'อ่าน / เขียน', 'ok', 'เว็บลูกค้าและเว็บร้านใช้ store ไม่เรียก API เอง'],
+    ['store', 'remote', 'เมื่อ API ตอบ', 'ok', 'store.remote = true เมื่อ /api/health ตอบภายใน 1.5 วินาที'],
+    ['store', 'data', 'ไม่มี API', 'ok', 'ใช้ข้อมูลตัวอย่างใน localStorage (choungang:v1)'],
+    ['login', 'remote', 'api()', 'ok', 'เรียก /api/auth/* ผ่านตัวช่วยเดียวกัน'],
+    ['pages', 'map', 'แผนที่', 'ok', 'หน้าค้นหา หน้าร้าน คู่มือจุดหมาย'],
+    ['pages', 'gecko', 'UI', 'lib', 'ทุกหน้าสร้างจาก component ของ kit'],
+    ['map', 'ofm', 'vector tiles', 'lib', 'HTTPS · style positron / dark'],
+    ['shell', 'fonts', 'ฟอนต์', 'lib', 'โหลดใน index.html'],
+    ['remote', 'hono', 'HTTPS /api · cookie', 'ok', 'JSON camelCase · session cookie chounngang.session_token หรือ Bearer · ตอนพัฒนาผ่าน Vite proxy'],
+    ['remote', 'adminapp', 'HTTPS /api/admin · cookie', 'ok', 'หน้าหลังบ้านเรียกผ่าน adm() · ใช้ cookie เดียวกันเมื่อหลังบ้านอยู่ที่ /admin/ ของเว็บหลัก · ตั้ง ADMIN_URL แล้วต้องเข้าสู่ระบบที่โดเมนหลังบ้าน'],
+    ['vite', 'hono', 'proxy /api', 'ok', 'เฉพาะตอนพัฒนา'],
+    ['vite', 'adminapp', 'proxy /api/admin', 'ok', 'เฉพาะตอนพัฒนา · ตั้งไว้ก่อน /api จึงได้ก่อน'],
+    ['pmsc', 'mock', 'PMS API v1', 'demo', 'โหมดไม่มี API ชี้ไปที่ /mock-pms/v1'],
+    ['hono', 'bauth', '/api/auth/*', 'ok', 'endpoint ของ Better Auth: OTP passkey OAuth session · หลังบ้านก็เข้าสู่ระบบที่นี่'],
+    ['hono', 'routes', '/api/*', 'ok', 'public · me · customer · partner · tours · packages · guides'],
+    ['hono', 'seo', '/th|en|zh · sitemap', 'ok', 'หน้า HTML ที่ใส่ title canonical JSON-LD และเนื้อหาไว้แล้ว'],
+    ['hono', 'ecb', 'GET /api/rates', 'lib', 'server/rates.js · RATES_URL=off ปิด'],
+    ['routes', 'valid', 'parse()', 'ok', 'Zod schema ทุก input'],
+    ['routes', 'domain', 'quote() · loadOffers()', 'ok', 'ราคาคิดที่เซิร์ฟเวอร์เสมอ'],
+    ['routes', 'dbjs', 'withCtx()', 'ok', 'transaction เดียวต่อ request'],
+    ['routes', 'storage', 'put() · get()', 'ok', 'รูปร้าน รูปทริป และเอกสารใบสมัคร'],
+    ['routes', 'pmse', 'คิวงาน PMS', 'ok', 'ร้านตั้งค่าการเชื่อมต่อ (key ถูกเข้ารหัสก่อนเก็บ) · การจองใหม่ ยกเลิก เปลี่ยนวัน ใส่คิว pms.* ในธุรกรรมเดียวกัน'],
+    ['routes', 'paysvc', 'รับเงิน', 'plan', 'เลื่อนไว้ PAYMENTS ปิด'],
+    ['dbjs', 'schemas', 'SQL · chounngang_app', 'ok', 'ทุกแถวผ่าน RLS'],
+    ['dbjs', 'funcs', 'take_inventory() ฯลฯ', 'ok', 'SECURITY DEFINER ตรวจสิทธิ์เองข้างใน'],
+    ['bauth', 'authdb', 'SQL · worker', 'ok', 'pg pool ของ Better Auth · ข้าม RLS เพราะยังไม่รู้ว่าใคร'],
+    ['bauth', 'outbox', 'รหัส OTP', 'ok', 'คิวส่งรหัสทางอีเมลและ SMS (1 SMS ต่อเบอร์ต่อนาที)'],
+    ['bauth', 'oauth', 'OAuth', 'lib', 'เมื่อตั้ง key ใน .env'],
+    ['outs', 'outbox', 'จองแถว · worker', 'ok', 'FOR UPDATE SKIP LOCKED เช่าไว้ 2 นาที · หลายสำเนาของ API รันพร้อมกันได้'],
+    ['outs', 'resend', 'HTTPS · idempotency key', 'lib', 'ส่งเมื่อมี RESEND_API_KEY'],
+    ['outs', 'msgsvc', 'ส่งรหัส SMS', 'plan', 'รอเลือกผู้ให้บริการ'],
+    ['outs', 'pmse', 'งาน pms.*', 'ok', 'ตัวส่งของงาน pms. คือ PMS engine'],
+    ['remind', 'outbox', 'อีเมลเตือน', 'ok', 'ใส่คิวในธุรกรรมเดียวกับการทำเครื่องหมายว่าส่งแล้ว'],
+    ['remind', 'storage', 'ลบเอกสารพ้นกำหนด', 'ok', '90 วันหลังทีมตัดสินใบสมัคร'],
+    ['pmse', 'pms', 'PMS API v1 · HTTPS', 'lib', 'https เท่านั้น ไม่ชี้ที่อยู่ภายใน (safe-fetch.js)'],
+    ['pms', 'hono', 'webhook HMAC', 'lib', '/api/webhooks/pms/<connection id> ไม่ต้องมี session'],
+    ['pmse', 'mock', 'นอก production', 'ok', 'PMS จำลองในโปรเซส API (mock-pms/core.js)'],
+    ['storage', 'bucket', 'S3 API', 'plan', 'เมื่อ STORAGE=s3'],
+    ['adminapp', 'asess', 'staffOnly()', 'ok', 'ทุก request ของ /api/admin · ไม่ผ่านตอบ 401 / 403'],
+    ['adminapp', 'aguard', 'sameOrigin()', 'ok', 'และ requestInfo() สำหรับ audit log'],
+    ['asess', 'authdb', 'SQL · chounngang_admin', 'ok', 'อ่าน token, userId, expiresAt, signInMethod, signInApp ของ auth.session'],
+    ['adminapp', 'schemas', 'SQL · chounngang_admin', 'ok', 'อ่านได้ทุกร้าน แก้ได้เฉพาะคอลัมน์ที่ให้'],
+    ['adminapp', 'audit', 'บันทึกทุกการแก้', 'ok', 'พร้อมเหตุผล 5–300 ตัวอักษร · program_name api:admin'],
+    ['adminapp', 'outbox', 'อีเมลถึงร้านและทีม', 'ok', 'ใส่คิวไว้ API หลักเป็นคนส่ง'],
+    ['adminapp', 'storage', 'อ่านเอกสารส่วนตัว', 'ok', 'storage เดียวกับ API หลัก · ทุกการเปิดดูลง audit log'],
+    ['tests', 'hono', 'createApp()', 'ok', 'สร้างแอปบนฐานข้อมูลทดสอบ'],
+    ['tests', 'adminapp', 'createAdminApp()', 'ok', 'สร้าง API หลังบ้านบนฐานข้อมูลทดสอบ'],
+  ].map(([from, to, label, st, detail], i) => ({ i, from, to, label, st, detail }));
+
+  const W = 1320, HH = 1030;
+  const side = (a, b) => {
+    const ax = a.x + a.w / 2, bx = b.x + b.w / 2;
+    if (b.x >= a.x + a.w - 4) return [[a.x + a.w, a.y + H / 2], [b.x, b.y + H / 2], 'h'];
+    if (b.x + b.w <= a.x + 4) return [[a.x, a.y + H / 2], [b.x + b.w, b.y + H / 2], 'h'];
+    return b.y > a.y ? [[ax, a.y + H], [bx, b.y], 'v'] : [[ax, a.y], [bx, b.y + H], 'v'];
+  };
+  let s = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="var(--edge)" stroke-width="1.6"/></marker></defs>`;
+  for (const n of NODES) s += `<path d="M${n.x} ${n.y}l10 -10h${n.w}v${n.h}l-10 10" fill="var(--card)" stroke="var(--line)"/><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="4" fill="${n.tint}" stroke="var(--line)"/><text class="nl" x="${n.x + 14}" y="${n.y + 22}">${esc(n.t)}</text><text class="ns" x="${n.x + 14}" y="${n.y + 36}">${esc(n.s)}</text>`;
+  s += `<text class="nl" x="912" y="${696}" style="fill:var(--mute)">บริการภายนอก</text><text class="nl" x="32" y="670" style="fill:var(--mute)">บริการภายนอก</text>`;
+  for (const l of LK) {
+    const [[x1, y1], [x2, y2], dir] = side(ID[l.from], ID[l.to]);
+    const d = dir === 'h' ? `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}` : `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
+    const cls = l.st === 'demo' ? 'demo' : l.st === 'plan' ? 'plan' : '';
+    s += `<path class="lk ${cls}" data-l="${l.i}" data-a="${l.from}" data-b="${l.to}" d="${d}" marker-end="url(#ar)"/><text class="ll" data-l="${l.i}" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 4}" text-anchor="middle">${esc(l.label)}</text>`;
+  }
+  for (const c of CP) {
+    const st = c.st === 'demo' ? 'demo' : c.st === 'plan' ? 'plan' : c.st === 'lib' || c.st === 'ext' ? 'lib' : '';
+    s += `<g class="cp ${st}" data-c="${c.id}" tabindex="0" role="button" aria-label="${esc(c.name)}"><rect class="bx" x="${c.x}" y="${c.y}" width="${c.w}" height="${H}" rx="6"/>
+      <g transform="translate(${c.x + c.w - 24} ${c.y + 8})"><rect width="14" height="16" rx="1.5" fill="none" stroke="var(--mute)"/><rect x="-4" y="3" width="8" height="3.5" fill="var(--bg)" stroke="var(--mute)"/><rect x="-4" y="9.5" width="8" height="3.5" fill="var(--bg)" stroke="var(--mute)"/></g>
+      <text class="cn" x="${c.x + 12}" y="${c.y + 24}">${esc(c.name)}</text><text class="cs" x="${c.x + 12}" y="${c.y + 42}">${esc(c.sub)}</text></g>`;
+  }
+  const fig = document.getElementById('fig');
+  fig.innerHTML = `<svg viewBox="0 0 ${W} ${HH}" role="img" aria-label="Component diagram: เบราว์เซอร์ API หลัก API หลังบ้าน ฐานข้อมูล เครื่องนักพัฒนา และบริการภายนอก ${CP.length} component ${LK.length} เส้นเชื่อม">${s}</svg>`;
+  const svg = fig.querySelector('svg');
+
+  const ST = { ok: 'สร้างแล้ว', demo: 'ใช้เฉพาะโหมดข้อมูลตัวอย่างในเบราว์เซอร์', plan: 'ยังไม่สร้าง / ยังไม่ตั้ง / ยังไม่เลือก', lib: 'ไลบรารีที่ใช้', ext: 'บริการภายนอก' };
+  const panel = document.getElementById('panel');
+  const intro = () => { panel.innerHTML = `<h2>กด component</h2><p>ดูไฟล์ที่อยู่ หน้าที่ และเส้นที่มันใช้คุยกับส่วนอื่น</p><dl>
+    <dt>เส้นทางหลัก</dt><dd>หน้าของสามเว็บ → Store → API client → Hono → Routes → DB access → PostgreSQL (chounngang_app ใต้ RLS)</dd>
+    <dt>หลังบ้าน</dt><dd>หน้าหลังบ้าน → API client → /api/admin → API หลังบ้าน (process แยก) → ตรวจ session → PostgreSQL (chounngang_admin) · ทุกการแก้ลง sys.audit_log</dd>
+    <dt>เข้าสู่ระบบ</dt><dd>หน้าต่างเข้าสู่ระบบ → Better Auth ใน API หลัก → schema auth · หลังบ้านตรวจ session นั้นเอง</dd>
+    <dt>ส่งออก</dt><dd>รหัส อีเมล และงาน PMS เขียนลง sys.outbox → Outbox sender ใน API หลัก → Resend / PMS ของร้าน</dd>
+    <dt>ยังไม่มี</dt><dd>ตัวส่ง SMS และการรับชำระเงินออนไลน์ (เลื่อนไว้ทั้งคู่)</dd></dl>`; };
+  const pick = (id) => {
+    svg.classList.remove('pick'); svg.querySelectorAll('.on,.sel').forEach((e) => e.classList.remove('on', 'sel'));
+    if (!id) { intro(); return; }
+    const c = ID[id]; svg.classList.add('pick');
+    svg.querySelector(`.cp[data-c="${id}"]`).classList.add('on', 'sel');
+    const mine = LK.filter((l) => l.from === id || l.to === id);
+    mine.forEach((l) => { svg.querySelectorAll(`[data-l="${l.i}"]`).forEach((e) => e.classList.add('on')); svg.querySelector(`.cp[data-c="${l.from === id ? l.to : l.from}"]`).classList.add('on'); });
+    const out = mine.filter((l) => l.from === id).map((l) => `${ID[l.to].name} (${l.label})`), inc = mine.filter((l) => l.to === id).map((l) => `${ID[l.from].name} (${l.label})`);
+    panel.innerHTML = `<h2>${esc(c.name)}</h2><p style="margin:0;color:var(--mute)">${esc(ST[c.st])}</p><dl><dt>ไฟล์</dt><dd><code>${esc(c.files)}</code></dd><dt>ทำอะไร</dt><dd>${esc(c.what)}</dd>
+      ${out.length ? `<dt>ใช้</dt><dd>${esc(out.join(' · '))}</dd>` : ''}${inc.length ? `<dt>ถูกใช้โดย</dt><dd>${esc(inc.join(' · '))}</dd>` : ''}</dl>`;
+  };
+  svg.addEventListener('click', (e) => { const g = e.target.closest('.cp'); pick(g ? g.dataset.c : null); });
+  svg.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.cp')) { e.preventDefault(); pick(e.target.closest('.cp').dataset.c); } });
+  intro();
+
+  document.getElementById('rows').innerHTML = LK.map((l) => `<tr><td>${esc(ID[l.from].name)} → ${esc(ID[l.to].name)}${l.st === 'demo' ? '<small style="color:var(--or)">เฉพาะโหมดข้อมูลตัวอย่าง</small>' : l.st === 'plan' ? '<small>ยังไม่สร้าง / ยังไม่ตั้ง</small>' : ''}</td><td data-l="ผ่านอะไร"><code>${esc(l.label)}</code></td><td data-l="รายละเอียด">${esc(l.detail)}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sitemap เช่าง่าย</title>
+<meta name="claude:search" content="Sitemap ของเช่าง่าย (Easy Rent) สามเว็บในโปรเจกต์เดียว: เว็บลูกค้าที่ / (หน้าแรก ค้นหา ร้าน จอง กิจกรรมและทริป คู่มือจุดหมาย สิทธิพิเศษ หาการจอง เข้าสู่ระบบ การจองของฉัน รีวิวของฉัน ข้อความ บัญชี) เว็บร้านที่ /partner/ (สมัคร ตั้งค่าร้านใหม่ ภาพรวม การจอง ข้อความ รีวิว คำถาม ทริป คู่มือ ปฏิทินรถ รุ่นรถ ข้อมูลร้าน เงื่อนไขการยกเลิก พนักงาน โปรโมต PMS) และหลังบ้านที่ /admin/ (ร้านที่สมัคร ร้านเช่า คำขอแก้ข้อมูล การจอง รีวิว คำถาม เคล็ดลับ ทริป ข้อมูลกลาง ค่าตั้งค่า ทีมงาน ประวัติ) หน้าที่ต้องล็อกอิน หน้าต่างป๊อปอัป และ API ที่แต่ละหน้าเรียก">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a map of every screen, for whoever plans content, tests or builds the next page
+   IDEA a site tree read like a subway line map: each section is a line in its own colour, each page a station with its address
+   PICTURE the home page on top, five lines under it (travellers, my things behind login, the shop site, the back office, help), every page a card with its URL, a lock if it needs sign-in, and the pop-ups it opens
+   COLOUR white ground, ink, one hue per line (teal, blue, the app's orange, violet, grey), lock marks in ink
+   TYPE Plus Jakarta Sans for URLs and labels, Anuphan for Thai
+   LAYOUT title, legend and filter, the tree (columns that stack on a phone), a click opens the page's detail, then the URL table and the notes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);
+  --c1:light-dark(#0e7c74,#4fd1c2);--c2:light-dark(#2b5fd9,#7aa0ff);--c3:light-dark(#d9431e,#ff7a52);--c4:light-dark(#6b7280,#a4aab6);--c5:light-dark(#6d4bc4,#b39cff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1380px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{font-size:17px;color:var(--mute)}
+code,.url{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+code{background:var(--card);padding:1px 5px;border-radius:5px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:18px 0 14px;font-size:14px;color:var(--mute)}
+.bar span{display:inline-flex;align-items:center;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{font:600 14px "Anuphan",sans-serif;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,.pg:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.root{display:flex;justify-content:center;margin-bottom:0}
+.trunk{height:22px;width:2px;background:var(--line);margin:0 auto}
+.lines{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;border-top:2px solid var(--line);padding-top:18px;position:relative}
+.ln{--c:var(--c1)}
+.ln[data-l=my]{--c:var(--c2)}.ln[data-l=partner]{--c:var(--c3)}.ln[data-l=help]{--c:var(--c4)}.ln[data-l=admin]{--c:var(--c5)}
+.ln>h2{font-size:17px;display:flex;align-items:center;gap:8px;margin:0 0 4px}
+.ln>h2::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--c)}
+.ln>p{font-size:13.5px;color:var(--mute);margin:0 0 10px}
+.stack{display:flex;flex-direction:column;gap:8px;border-left:3px solid var(--c);padding-left:12px;margin-left:5px}
+.pg{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;position:relative}
+.pg::before{content:"";position:absolute;left:-20px;top:16px;width:11px;height:11px;border-radius:50%;background:var(--bg);border:3px solid var(--c)}
+.pg.kid{margin-left:18px;width:calc(100% - 18px)}
+.pg.kid::before{left:-38px;width:7px;height:7px;top:18px;border-width:2px}
+.pg b{display:flex;gap:6px;align-items:center;font-size:15px;line-height:1.35}
+.pg .url{display:block;color:var(--mute);font-size:12px}
+.pg small{display:block;font-size:12.5px;color:var(--mute);margin-top:3px;line-height:1.4}
+.pg.pop{border-style:dashed}
+.pg.sel{border-color:var(--c);box-shadow:0 0 0 2px var(--c)}
+.pg[hidden]{display:none}
+.lock{width:14px;height:14px;flex:none}
+.tag{font:600 11px "Anuphan",sans-serif;padding:0 6px;border-radius:6px;background:var(--card);color:var(--mute);white-space:nowrap}
+.hub{border:2px solid var(--ink);border-radius:14px;padding:10px 18px;text-align:center;background:var(--card);cursor:pointer;font:inherit;color:inherit}
+.hub b{font-size:18px;display:block}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card);position:sticky;top:12px}
+.panel h2{font-size:19px}
+.panel ul{margin:4px 0 8px;padding-left:18px;font-size:14.5px}
+.panel li{margin:3px 0}
+.panel .lbl{font-size:13px;color:var(--mute);font-weight:600;margin-top:10px}
+section{margin-top:32px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:13.5px;background:var(--card)}
+td:first-child{white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.note li{margin:6px 0}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top{grid-template-columns:minmax(0,1fr)}.panel{position:static}}
+@media(max-width:1000px){.lines{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.lines{grid-template-columns:minmax(0,1fr);border-top:0;padding-top:0}.grid2{grid-template-columns:minmax(0,1fr)}
+  .list thead{display:none}.list tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.list td{border:0;padding:2px 12px;white-space:normal}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>ทุกหน้าของเช่าง่าย อยู่ตรงไหนและไปต่อที่ไหน</h1>
+<p class="lead">โปรเจกต์เดียวมีสามเว็บ: เว็บลูกค้าที่ <code>/</code> (<code>#/…</code>), เว็บร้านที่ <code>/partner/</code> (<code>/partner/#/…</code>) และหลังบ้านของทีมงานที่ <code>/admin/</code> (<code>/admin/#/…</code>) แบ่งเป็นห้าสาย: นักเดินทางที่ไม่ต้องล็อกอิน, ของฉันที่ต้องล็อกอิน, ร้านเช่า, หลังบ้าน และช่วยเหลือ ทุก URL เป็น hash route ส่วนหน้าที่ Google อ่าน เซิร์ฟเวอร์สร้างให้ที่ <code>/th|en|zh/…</code> แล้วแอปเปิด route เดียวกันต่อ</p>
+<div class="bar">
+<div class="chips" id="chips" role="group" aria-label="แสดง"></div>
+<span><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>ต้องล็อกอิน</span>
+<span><svg width="26" height="14" aria-hidden="true"><rect x="1" y="1" width="24" height="12" rx="4" fill="none" stroke="currentColor" stroke-dasharray="4 3"/></svg>หน้าต่างป๊อปอัป ไม่มี URL</span>
+</div>
+<div class="top">
+<div>
+<div class="root"><button class="hub" id="hub" data-id="home"><span class="url">#/home</span><b>หน้าแรก</b></button></div>
+<div class="trunk"></div>
+<div class="lines" id="lines"></div>
+</div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band">
+<div class="wrap">
+<section aria-labelledby="t1" style="margin-top:8px">
+<h2 id="t1">ทุก URL</h2>
+<div class="scroll"><table class="list"><thead><tr><th>URL</th><th>หน้า</th><th>สาย</th><th>ล็อกอิน</th><th>API ที่เรียก</th></tr></thead><tbody id="urls"></tbody></table></div>
+</section>
+<section class="grid2">
+<div><h2>ทางเข้าที่ไม่ได้อยู่ในเมนู</h2><ul class="note">
+<li><b>ช่องค้นหาบนแถบบน</b>: เว็บลูกค้าพิมพ์ชื่อเมืองหรือร้าน ไปที่ผลค้นหาหรือหน้าร้าน · เว็บร้านค้นการจองด้วยชื่อลูกค้า หมายเลขการจอง หรือเบอร์โทร</li>
+<li><b>กระดิ่ง</b>: ทั้งเว็บลูกค้าและเว็บร้าน กดแล้วไปหน้าที่เกี่ยวข้อง เช่น การจองหรือทริป</li>
+<li><b>ลงทะเบียนร้านเช่า</b>: ปุ่มบนแถบบน เมนู ☰ บนมือถือ และท้ายหน้า พาไป <code>/partner/#/join</code></li>
+<li><b>แถบล่างบนมือถือ</b>: ล็อกอินแล้ว หน้าแรก ค้นหา การจองของฉัน ข้อความ · ยังไม่ล็อกอิน หน้าแรก ค้นหา คู่มือจุดหมาย เข้าสู่ระบบ · เว็บร้าน ภาพรวม การจอง ข้อความ ปฏิทินรถ</li>
+<li><b>ข้ามเว็บ</b>: เมนู "จัดการร้าน" บนเว็บลูกค้า (พนักงานร้าน) ไปเว็บร้าน · "เว็บสำหรับลูกค้า" บนเว็บร้านเปิดหน้าร้านของตัวเอง · ลิงก์เก่า <code>#/partner/…</code> พาไป <code>/partner/#/…</code> ให้เอง</li>
+<li><b>ท้ายทุกหน้า</b>: เครดิตรูปภาพ (ต้องมีตราบใดที่ใช้รูปจาก Wikimedia Commons) ข้อกำหนด นโยบาย ภาษาและสกุลเงิน</li>
+<li><b>ที่อยู่สำหรับ Google</b>: <code>/th|en|zh</code>, <code>/th|en|zh/rent/&lt;เมือง&gt;</code>, <code>…/rent/&lt;เมือง&gt;/&lt;ย่านหรือสถานที่&gt;</code>, <code>/th|en|zh/shop/&lt;ร้าน&gt;</code> เซิร์ฟเวอร์สร้างหน้า แล้วแอปเปิดหน้าแรก คู่มือ หรือหน้าร้านเดียวกันต่อ</li>
+</ul></div>
+<div><h2>ซ่อนไว้หรือยังไม่มี</h2><ul class="note">
+<li><b>จ่ายเงินออนไลน์</b>: ปิดอยู่ ทุกการจองจ่ายที่ร้าน ทริปจ่ายที่ผู้จัดในวันเดินทาง (<code>docs/FINANCE-PLAN.md</code>)</li>
+<li><b>รายได้และการจ่ายเงินให้ร้าน</b>: ยังไม่มีหน้า ทั้งในเว็บร้านและหลังบ้าน รอส่วนการเงิน · ค่าโฆษณาบันทึกค่าคลิกไว้แต่ยังไม่เรียกเก็บ</li>
+<li><b>เข้าสู่ระบบด้วยเบอร์โทร (SMS)</b>: ยังไม่มีผู้ให้บริการ จึงซ่อนไว้ ยกเว้นเครื่องทดลอง · ปุ่ม Google และ LINE ยังไม่ขึ้นเพราะยังไม่ใส่คีย์</li>
+<li><b>สิทธิพิเศษ</b> <code>#/sponsors</code>: เปิดอยู่ แบรนด์ทั้งหมดเป็นชื่อสมมติ ปิดได้ด้วย <code>THIRD_PARTY_SPONSORS = false</code></li>
+<li><b>ข้อกำหนดการใช้งานและนโยบายความเป็นส่วนตัว</b>: มีหน้าแล้วแต่ยังเป็นร่าง ต้องเติมข้อมูลบริษัทและให้ทนายตรวจก่อนเปิดจริง</li>
+<li><b>หลังบ้านแก้การจองแทนลูกค้า</b>: ยังไม่มี หน้าการจองอ่านได้อย่างเดียว ลูกค้าหรือร้านยกเลิกและเปลี่ยนเอง</li>
+</ul></div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>src/apps/customer/main.js</code> · <code>src/apps/partner/main.js</code> · <code>src/apps/admin/main.js</code> (nav และ pages) · <code>src/apps/*/pages/*.js</code> · <code>src/login.js</code> · <code>README.md</code> · <code>docs/API.md</code> · ดูประกอบกับหน้า API spec และ Use case diagram</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LOCK = '<svg class="lock" viewBox="0 0 16 16" aria-label="ต้องล็อกอิน"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  const LINES = {
+    trav: ['นักเดินทาง', 'เว็บลูกค้าที่ / ดูได้โดยไม่ต้องล็อกอิน'],
+    my: ['ของฉัน', 'ต้องล็อกอิน (รหัส 6 หลักทางอีเมล หรือ passkey · Google LINE ขึ้นเมื่อใส่คีย์ · SMS ยังไม่เปิด)'],
+    partner: ['ร้านเช่า', 'เว็บร้านที่ /partner/ ล็อกอินด้วยบัญชีเดียวกับเว็บลูกค้า และต้องเป็นพนักงานของร้าน · ยังไม่มีร้านเห็นแค่หน้าสมัคร'],
+    admin: ['หลังบ้าน', 'เว็บที่ /admin/ ทีมงานเท่านั้น ต้องเข้าด้วย passkey · บทบาท support หรือ admin'],
+    help: ['ช่วยเหลือ', 'ดูได้ทุกคน'],
+  };
+  /* [id, line, url, title, sub, {lock, kid, pop, api, from, to, tabs}] */
+  const P = [
+    ['home', '', '#/home', 'หน้าแรก', 'กล่องค้นหา (จุดหมาย วันรับ–คืน เวลา) · ค้นหาต่อจากครั้งก่อน · จุดหมายยอดนิยม ประเภทรถ ร้านคะแนนสูงสุด · แถบผู้สนับสนุน', { api: 'GET /cities', to: ['search', 'area', 'activities', 'shop', 'sponsor'] }],
+    ['search', 'trav', '#/search?city&from&to&pick&drop', 'ผลการค้นหา', 'การ์ดร้านพร้อมข้อเสนอที่ถูกที่สุด ตัวกรองพร้อมจำนวน เรียงลำดับ · ร้านโฆษณามีป้ายเสมอ · รถเต็มอยู่ท้ายสุด', { api: 'GET /search · POST /ads/events', from: ['home', 'areaOne'], to: ['shop', 'map', 'filters', 'shopmap', 'reviews', 'sponsor'] }],
+    ['map', 'trav', '', 'แผนที่ผลการค้นหา', 'สลับเป็นแผนที่ในหน้าเดิม กดหมุดเห็นการ์ดร้าน · ค้นหาใหม่เมื่อเลื่อนแผนที่', { pop: 1, kid: 1, from: ['search'], to: ['shop'] }],
+    ['filters', 'trav', '', 'ตัวกรอง (มือถือ)', 'แผงทับหน้าเดิม ปุ่มดูผลลัพธ์', { pop: 1, kid: 1, from: ['search'] }],
+    ['shop', 'trav', '#/search/:shop', 'หน้าร้าน', 'ตารางรถว่าง (รุ่น × แพ็กเกจ × จำนวน) · รีวิวเต็ม 10 · คำถามจากนักเดินทาง · ทริปและแพ็กเกจรถ + ทริปของร้าน · กฎของร้าน ที่ตั้ง', { api: 'GET /shops/:slug · …/reviews · …/questions · /tours · /packages', from: ['search', 'home', 'areaOne', 'areaSub', 'saved', 'map'], to: ['book', 'model', 'reviews', 'questions', 'shopmap', 'tour', 'package', 'thread'] }],
+    ['model', 'trav', '', 'รายละเอียดรุ่นรถ', 'รูป สเปก ราคาตามแพ็กเกจ', { pop: 1, kid: 1, from: ['shop'] }],
+    ['shopmap', 'trav', '', 'แผนที่ร้าน', 'ที่ตั้งร้านในหน้าต่างทับหน้าเดิม เปิดจากหน้าร้านหรือผลการค้นหา', { pop: 1, kid: 1, from: ['shop', 'search'] }],
+    ['reviews', 'trav', '', 'รีวิวทั้งหมด', 'แผงด้านข้าง กรองตามคะแนน หัวข้อ และภาษา', { pop: 1, kid: 1, api: 'GET /shops/:slug/reviews', from: ['shop', 'search'] }],
+    ['questions', 'trav', '', 'คำถามจากนักเดินทาง', 'ดูทั้งหมดในแผงด้านข้าง · ถามร้านในหน้าต่าง (คำถามขึ้นหน้าร้านเมื่อร้านตอบ)', { pop: 1, kid: 1, lock: 'ตอนกดถามร้าน', api: 'GET · POST /shops/:slug/questions', from: ['shop'], to: ['login'] }],
+    ['book', 'trav', '#/search/:shop/book', 'จอง', 'ขั้นที่ 2 ข้อมูลของคุณ บริการเสริม ทริปในวันที่เช่า · ขั้นที่ 3 ตรวจ ยอมรับเงื่อนไข ยืนยัน (ขั้นที่ 1 คือเลือกรถในหน้าร้าน) · จ่ายที่ร้าน', { lock: 'ตอนกดยืนยัน', api: 'POST /bookings · POST /tour-bookings (ทริปที่เพิ่ม)', from: ['shop', 'package'], to: ['tour', 'login', 'trip'] }],
+    ['activities', 'trav', '#/activities', 'กิจกรรม', 'ทริปทุกจุดหมายในหน้าเดียว: ค้นหา (ไปที่ไหน วันไหน) ประเภท ยอดนิยมช่วงนี้ แถวรายจุดหมาย แพ็กเกจรถ + ทริป · ไม่เปลี่ยนหน้า ทริปเปิดในแผงด้านขวา', { api: 'GET /tours · /packages', from: ['home'], to: ['tour', 'package'] }],
+    ['tours', 'trav', '#/tours/:city', 'ทริปของจุดหมาย', 'ทริปทั้งหมดของจุดหมาย ลิงก์จากอีเมลและกระดิ่ง · #/tours/:city/:trip เปิดพร้อมแผงทริปนั้น · ในเว็บไม่มีลิงก์มาที่นี่', { kid: 1, api: 'GET /tours · /tours/:city/:slug', tabs: ['#/tours/:city', '#/tours/:city/:trip'], to: ['tour'] }],
+    ['tour', 'trav', '', 'แผงทริป', 'รูป กำหนดการ เลือกวันและรอบ จำนวนคน ข้อมูลผู้จอง · จองแล้วได้หมายเลขและ PIN · จ่ายที่ผู้จัดในวันเดินทาง', { pop: 1, kid: 1, lock: 'ตอนกดจองทริป', api: 'GET /tours/:city/:slug/days · POST /tour-bookings', from: ['activities', 'tours', 'areaOne', 'shop', 'book'], to: ['login', 'trips'] }],
+    ['package', 'trav', '', 'แผงแพ็กเกจรถ + ทริป', 'วันรับ–คืนรถ แพ็กเกจราคารถ วันและรอบทริป จำนวนคน สรุปราคา → จองแพ็กเกจในขั้นตอนจองรถ', { pop: 1, kid: 1, api: 'GET /packages', from: ['activities', 'shop'], to: ['book'] }],
+    ['area', 'trav', '#/area', 'คู่มือจุดหมาย', 'รายการจุดหมายทั้งหมด', { from: ['home'], to: ['areaOne'] }],
+    ['areaOne', 'trav', '#/area/:slug', 'จุดหมายหนึ่งแห่ง', '8 แห่ง: เชียงใหม่ ปาย ภูเก็ต กระบี่ เกาะสมุย เกาะเต่า กรุงเทพฯ พัทยา · ราคา จุดรับรถ ร้านแนะนำ แผนที่ ทริปในพื้นที่ · ลิงก์ไปย่านและสถานที่', { kid: 1, api: 'GET /cities · /search · /guides/:city · /tours', from: ['area'], to: ['areaSub', 'search', 'shop', 'tour'] }],
+    ['areaSub', 'trav', '#/area/:slug/:sub', 'ย่านหรือสถานที่', 'ย่าน: ร้านในรัศมี 3 กม. · สนามบิน ท่าเรือ สถานีรถ: 6 ร้านที่ใกล้ที่สุดและจำนวนร้านที่ส่งรถถึง · เคล็ดลับจากร้านในพื้นที่', { kid: 1, api: 'GET /guides/:city', from: ['areaOne'], to: ['shop'] }],
+    ['sponsors', 'trav', '#/sponsors', 'สิทธิพิเศษ', 'โค้ดส่วนลดจากผู้สนับสนุน (แบรนด์สมมติ) · #/sponsors/:id เปิดที่ผู้สนับสนุนนั้น', { tabs: ['#/sponsors', '#/sponsors/:id'], to: ['sponsor'] }],
+    ['sponsor', 'trav', '', 'ข้อเสนอของผู้สนับสนุน', 'กดแบรนด์ในแถบหน้าแรกหรือโฆษณาในผลค้นหา เปิดทับหน้าเดิม · ปุ่มดูสิทธิพิเศษทั้งหมด', { pop: 1, kid: 1, from: ['home', 'search'], to: ['sponsors'] }],
+    ['find', 'trav', '#/find', 'หาการจองของฉัน', 'หมายเลขการจอง + PIN จากอีเมล เปิดสรุปแบบอ่านอย่างเดียว และบอกว่าเป็นของบัญชีไหน · อยู่ในเมนูเฉพาะตอนยังไม่ล็อกอิน', { api: 'POST /bookings/find', to: ['signin'] }],
+    ['signin', 'my', '#/signin?next=', 'เข้าสู่ระบบ', 'ฟอร์มเดียว: รหัส 6 หลักทางอีเมล · passkey · Google LINE เมื่อใส่คีย์ · เสร็จแล้วกลับไปหน้าเดิม (next)', { api: 'POST /auth/…', from: ['find'], to: ['signup'] }],
+    ['signup', 'my', '#/signup?next=', 'สมัครสมาชิก', 'วิธีเดียวกับเข้าสู่ระบบแต่ไม่มี passkey ไม่ต้องตั้งรหัสผ่าน · ขั้นที่ 2 ชื่อที่แสดงต่อร้าน (#/signup?step=name)', { kid: 1, api: 'POST /auth/… · PATCH /me/profile', from: ['signin'] }],
+    ['login', 'my', '', 'ป๊อปอัปเข้าสู่ระบบ', 'ขึ้นตรงปุ่มเมื่อทำบางอย่างในหน้า (ยืนยันการจอง จองทริป บันทึกร้าน ถามร้าน) ไม่เสียหน้าที่อยู่', { pop: 1, api: 'POST /auth/…', from: ['book', 'tour', 'questions', 'p-join'] }],
+    ['trips', 'my', '#/trips/upcoming', 'การจองของฉัน', 'แท็บ: กำลังจะถึง · ที่ผ่านมา (รวมไม่มารับรถ) · ยกเลิกแล้ว · การจองทริปอยู่ในรายการเดียวกัน', { lock: 1, api: 'GET /me/bookings · /me/tour-bookings', to: ['trip', 'tourbk'], tabs: ['#/trips/upcoming', '#/trips/past', '#/trips/cancelled'] }],
+    ['trip', 'my', '#/trips/:id', 'รายละเอียดการจอง', 'หมายเลขการจอง PIN ขั้นตอน ที่อยู่ร้าน · เปลี่ยนวัน ยกเลิก เพิ่มบริการเสริม ส่งข้อความ รีวิว พิมพ์ · ทริปในวันที่เช่า', { lock: 1, kid: 1, api: 'GET /bookings/:ref', from: ['trips', 'book'], to: ['change', 'cancel', 'addons', 'move', 'review', 'thread', 'tourbk'] }],
+    ['change', 'my', '', 'เปลี่ยนวันที่', 'เห็นราคาใหม่ก่อนยืนยัน · แพ็กเกจไม่คืนเงินและแพ็กเกจรถ + ทริปเปลี่ยนไม่ได้', { pop: 1, kid: 1, api: 'GET · POST …/change-dates', from: ['trip'] }],
+    ['cancel', 'my', '', 'ยกเลิกการจอง', 'บอกค่าธรรมเนียมตามเงื่อนไขของร้านก่อนกด', { pop: 1, kid: 1, api: 'POST …/cancel', from: ['trip'] }],
+    ['addons', 'my', '', 'เพิ่มบริการเสริม', 'แผงด้านขวา ได้ถึง 2 ชม. ก่อนรับรถ จ่ายที่ร้าน · ลิงก์จากอีเมลเตือน (?add=1)', { pop: 1, kid: 1, api: 'POST …/addons', from: ['trip'] }],
+    ['move', 'my', '', 'ย้ายไปร้านอื่น', 'เมื่อร้านจัดการจองซ้อนไม่ทันกำหนด: ร้านในเมืองเดียวกันที่มีรถว่างวันเดียวกัน การจองเดิมยกเลิกฟรี', { pop: 1, kid: 1, api: 'GET …/alternatives · POST …/move', from: ['trip'] }],
+    ['review', 'my', '', 'ให้คะแนนการเช่า', 'คะแนนเต็ม 10 + 5 ด้าน + ข้อความ หลังคืนรถ', { pop: 1, kid: 1, api: 'POST …/review', from: ['trip', 'myreviews'] }],
+    ['tourbk', 'my', '#/tours/booking/:ref', 'การจองทริป', 'แผงทับรายการการจอง: หมายเลข PIN วันและรอบ · ยกเลิกฟรีถึงเวลาที่ผู้จัดตั้ง', { lock: 1, kid: 1, api: 'GET /tour-bookings/:ref · POST …/cancel', from: ['trips', 'trip'] }],
+    ['saved', 'my', '#/saved', 'ร้านที่บันทึก', 'กดหัวใจในหน้าร้านหรือผลค้นหา · ราคาเริ่มต้นวันนี้', { lock: 1, api: 'GET · PUT · DELETE /me/saved', to: ['shop'] }],
+    ['myreviews', 'my', '#/reviews', 'รีวิวของฉัน', 'การเช่าที่รอรีวิวก่อน แล้วรีวิวที่เขียนแล้วพร้อมคำตอบของร้าน', { lock: 1, api: '— (มาจาก GET /me/bookings)', to: ['review'] }],
+    ['messages', 'my', '#/messages', 'ข้อความ', 'บทสนทนากับทุกร้าน', { lock: 1, api: 'GET /me/threads', to: ['thread'] }],
+    ['thread', 'my', '#/messages/:shop', 'คุยกับร้าน', 'เริ่มจากหน้าร้านหรือหน้าการจองได้ · ร้านที่เปิดตอบอัตโนมัติตอบคำถามทั่วไปทันที', { lock: 1, kid: 1, api: 'GET · POST /me/threads…', from: ['messages', 'shop', 'trip'] }],
+    ['account', 'my', '#/account/profile', 'บัญชีของฉัน', 'ข้อมูลส่วนตัว ภาษา สกุลเงิน · ความปลอดภัย (passkey อุปกรณ์ที่เข้าสู่ระบบ) · อีเมลแจ้งเตือน · ความเป็นส่วนตัว (ขอสำเนาข้อมูล ปิดบัญชี)', { lock: 1, api: 'GET · PATCH /me/profile · /auth/list-sessions · /me/export · /me/delete', tabs: ['#/account/profile', '#/account/security', '#/account/emails', '#/account/privacy'] }],
+    ['p-join', 'partner', '/partner/#/join', 'ลงทะเบียนร้านเช่า', 'ค่าคอมมิชชัน ร้านได้อะไร ขั้นตอน ใบสมัคร · ส่งแล้วเห็นสถานะใบสมัครและส่งเอกสาร (บัตรประชาชน ทะเบียนพาณิชย์ ประกันถ้ามี) · รับคำเชิญร่วมทีมของร้าน', { lock: 'ตอนกดส่งใบสมัคร', api: 'POST /shop-applications · GET /me/shop-applications · …/documents · POST /me/invites/:id/accept', from: ['home', 'p-team'], to: ['login', 'a-apps'] }],
+    ['p-setup', 'partner', '/partner/#/overview', 'ตั้งค่าร้าน (ร้านใหม่)', 'ร้านที่ทีมอนุมัติแต่ยังไม่เปิด: ชื่อ ที่ตั้ง แผนที่ เวลาเปิด มัดจำ รูปร้าน รุ่นรถและราคา → ส่งให้ทีมตรวจ · ระหว่างนี้เว็บร้านมีหน้านี้หน้าเดียว', { lock: 1, api: 'GET /partner/setup · PUT /partner/profile · POST /partner/fleet · /partner/photos · POST /partner/setup/submit', from: ['a-apps'], to: ['a-shops'] }],
+    ['p-overview', 'partner', '/partner/#/overview', 'ภาพรวม', 'รับรถ คืนรถวันนี้ · การจองล่าสุด · รายได้ · จองซ้อนที่ต้องจัดการ', { lock: 1, api: 'GET /partner/overview · POST …/overbooking', to: ['p-booking', 'p-bookings'] }],
+    ['p-bookings', 'partner', '/partner/#/bookings', 'การจอง', 'ทุกการจองแยกตามสิ่งที่ต้องทำ: กำลังจะมา วันนี้ กำลังเช่า จบแล้ว ยกเลิก · ค้นด้วยชื่อ หมายเลข เบอร์', { lock: 1, api: 'GET /partner/bookings', to: ['p-booking'] }],
+    ['p-booking', 'partner', '/partner/#/bookings/:ref', 'การจองหนึ่งรายการ', 'ลูกค้า รถ เงินที่ต้องเก็บ · ตรวจ PIN (ผิด 5 ครั้งติดล็อก) · ส่งมอบ · รับคืน · ไม่มารับ · ลิงก์จากอีเมลแจ้งร้าน', { kid: 1, lock: 1, api: 'GET /partner/bookings/:ref · POST …/check-pin · …/pickup|return|no-show', from: ['p-overview', 'p-bookings', 'p-calendar'] }],
+    ['p-inbox', 'partner', '/partner/#/inbox', 'ข้อความ', 'ตอบลูกค้าก่อนจองและระหว่างเช่า · คำตอบสำเร็จรูป · สวิตช์ตอบอัตโนมัติ', { lock: 1, api: 'GET · POST /partner/threads… · GET · PUT /partner/auto-reply' }],
+    ['p-reviews', 'partner', '/partner/#/reviews', 'รีวิว', 'อ่านและตอบรีวิว รีวิวละหนึ่งคำตอบ ขึ้นใต้รีวิวในหน้าร้าน', { lock: 1, api: 'GET /partner/reviews · PUT …/reply' }],
+    ['p-questions', 'partner', '/partner/#/questions', 'คำถาม', 'ตอบคำถามจากหน้าร้าน (ขึ้นหน้าร้านโดยไม่มีชื่อลูกค้า) หรือซ่อนคำถามที่ไม่เกี่ยวกับร้าน', { lock: 1, api: 'GET /partner/questions · PUT …/answer' }],
+    ['p-tours', 'partner', '/partner/#/tours/day', 'ทริปและกิจกรรม', 'ลูกค้าแต่ละรอบ: ตรวจ PIN มาแล้ว/ไม่มา ปิดรอบเมื่อคลื่นลมแรง · ทริปของร้าน: เพิ่ม แก้ (รอทีมตรวจ) พักขาย ถอน · แพ็กเกจรถ + ทริป', { lock: 1, api: 'GET /partner/tour-bookings · /partner/tours · /partner/packages', tabs: ['/partner/#/tours/day', '/partner/#/tours/list', '/partner/#/tours/packages'], to: ['a-tours'] }],
+    ['p-guides', 'partner', '/partner/#/guides', 'คู่มือจุดหมาย', 'เขียนเคล็ดลับเรื่องเมือง ย่าน หรือสถานที่ของร้าน ส่งให้ทีมตรวจ ดูสถานะ ถอนออก', { lock: 1, api: 'GET /partner/guides · POST · DELETE …/tips', to: ['a-guides'] }],
+    ['p-calendar', 'partner', '/partner/#/calendar', 'ปฏิทินรถ', 'รถทุกคันกับการจองแต่ละวัน ปิดขาย ราคารายวัน · ร้านที่ต่อ PMS เห็นรถทีละคันจาก PMS', { lock: 1, api: 'GET · PUT /partner/inventory · GET /partner/pms/calendar', to: ['p-booking'] }],
+    ['p-fleet', 'partner', '/partner/#/fleet', 'รุ่นรถและราคา', 'จำนวนคัน ราคาพื้นฐาน เปิด–ปิดขาย', { lock: 1, api: 'GET /partner/fleet · PATCH /partner/fleet/:model' }],
+    ['p-details', 'partner', '/partner/#/details', 'ข้อมูลร้าน', 'เบอร์ อีเมล เวลาเปิด มัดจำ คำอธิบาย แก้ได้ทันที · ชื่อ ย่าน ที่อยู่ แผนที่ ส่งให้ทีมตรวจ · รูปร้าน · ภาษาของอีเมลถึงร้าน', { lock: 1, api: 'GET · PUT /partner/details · POST /partner/details/change · /partner/photos', to: ['a-changes'] }],
+    ['p-policy', 'partner', '/partner/#/policy', 'เงื่อนไขการยกเลิก', '4 แบบสำเร็จรูป หรือกำหนดเอง พร้อมตัวอย่างข้อความที่ลูกค้าเห็น · ใช้กับการจองใหม่', { lock: 1, api: 'GET · PUT /partner/policy' }],
+    ['p-team', 'partner', '/partner/#/team', 'พนักงาน', 'รายชื่อและบทบาท เชิญด้วยอีเมล (คำเชิญเปิด 7 วัน) เปลี่ยนบทบาท เอาออก · พนักงานดูได้อย่างเดียว', { lock: 1, api: 'GET /partner/team · POST · DELETE /partner/team/invites… · PUT · DELETE /partner/team/members/:id', to: ['p-join'] }],
+    ['p-promote', 'partner', '/partner/#/promote', 'โปรโมตร้าน', 'โปรแกรมร้านแนะนำ · ตำแหน่งโฆษณาในผลค้นหา (มีป้ายเสมอ) · สถิติ 30 วัน · ยังไม่เรียกเก็บค่าโฆษณาจริง', { lock: 1, api: 'GET · PUT /partner/promote' }],
+    ['p-pms', 'partner', '/partner/#/pms', 'เชื่อมต่อ PMS', 'ทดสอบ เชื่อมต่อ จับคู่รถกับรุ่น ซิงก์ ประวัติ · API key เห็นแค่ 4 ตัวท้าย · ยังทดสอบกับ Demo PMS เท่านั้น', { lock: 1, api: 'GET · PUT · DELETE /partner/pms · POST …/test · …/sync' }],
+    ['p-suspended', 'partner', '', 'ร้านถูกระงับชั่วคราว', 'แถบแดงทุกหน้า ปุ่มดูรายละเอียดเปิดหน้าต่าง: ตั้งแต่เมื่อไร เหตุผลจากทีมงาน สิ่งที่ยังทำได้และสิ่งที่หยุด', { pop: 1, from: ['a-shops'] }],
+    ['a-gate', 'admin', '/admin/#/overview', 'เข้าสู่ระบบหลังบ้าน', 'ฟอร์ม passkey (วิธีอื่นใช้ได้เฉพาะเครื่องทดลอง) · บัญชีที่ไม่อยู่ในทีม หรือเข้าด้วยรหัสทางอีเมล เห็นหน้าบอกเหตุผล', { api: 'GET /admin/me', to: ['a-overview'] }],
+    ['a-overview', 'admin', '/admin/#/overview', 'ภาพรวม', 'ตัวเลขที่รอทีมวันนี้ แต่ละตัวกดไปรายการ · การแก้ไขล่าสุดของทีม', { lock: 1, api: 'GET /admin/overview', from: ['a-gate'], to: ['a-apps', 'a-bookings', 'a-reviews', 'a-questions'] }],
+    ['a-apps', 'admin', '/admin/#/applications', 'ร้านที่สมัคร', 'โทรหา ตรวจเอกสาร อนุมัติหรือไม่อนุมัติ · อนุมัติ = สร้างร้านรอเปิด ผู้สมัครเป็นเจ้าของ และส่งอีเมล', { lock: 1, api: 'GET · PUT · DELETE /admin/applications…', from: ['p-join', 'a-overview'], to: ['a-doc', 'p-setup'] }],
+    ['a-doc', 'admin', '', 'เอกสารใบสมัคร', 'รูปเปิดใน lightbox PDF เปิดในหน้าต่าง · ทุกครั้งที่เปิดบันทึกลงประวัติ', { pop: 1, kid: 1, api: 'GET /admin/applications/:id/documents/:doc/file', from: ['a-apps'] }],
+    ['a-shops', 'admin', '/admin/#/shops', 'ร้านเช่า', 'ทุกร้าน การจองและการยกเลิก 30 วัน คะแนน · ร้านรอเปิด: ตรวจแล้วเปิดหรือส่งกลับพร้อมข้อความ · ระงับร้าน (admin)', { lock: 1, api: 'GET /admin/shops · PUT …/open · …/return · …/status', from: ['p-setup'], to: ['p-suspended'] }],
+    ['a-changes', 'admin', '/admin/#/changes', 'คำขอแก้ข้อมูลร้าน', 'ชื่อ ย่าน ที่อยู่ แผนที่ ที่ร้านขอเปลี่ยน · อนุมัติหรือบอกเหตุผล เจ้าของร้านได้รับแจ้งทั้งสองทาง', { lock: 1, api: 'GET · PUT /admin/changes…', from: ['p-details'] }],
+    ['a-bookings', 'admin', '/admin/#/bookings', 'การจองทุกร้าน', 'ค้นด้วยหมายเลข อีเมล เบอร์ ชื่อผู้จองหรือผู้ขับขี่ · อ่านอย่างเดียว', { lock: 1, api: 'GET /admin/bookings', to: ['a-booking'] }],
+    ['a-booking', 'admin', '/admin/#/bookings/:ref', 'การจองหนึ่งรายการ', 'ข้อมูลเต็ม ประวัติ และบัญชีที่จอง ใช้ช่วยลูกค้าหรือร้านทางโทรศัพท์', { lock: 1, kid: 1, api: 'GET /admin/bookings/:ref', from: ['a-bookings'] }],
+    ['a-reviews', 'admin', '/admin/#/reviews', 'รีวิว', 'ซ่อนรีวิวที่ผิดกติกา (คะแนนร้านคิดใหม่) หรือแสดงคืน ทุกครั้งต้องบอกเหตุผล', { lock: 1, api: 'GET /admin/reviews · PUT …/status' }],
+    ['a-questions', 'admin', '/admin/#/questions', 'คำถาม', 'ซ่อนคำถามที่ผิดกติกาออกจากหน้าร้าน หรือแสดงคืน พร้อมเหตุผล', { lock: 1, api: 'GET /admin/questions · PUT …/status' }],
+    ['a-guides', 'admin', '/admin/#/guides', 'เคล็ดลับในคู่มือ', 'เผยแพร่ ไม่ผ่าน (พร้อมข้อความถึงร้าน) หรือเอาออก · เรื่องกฎหมายต้องมีลิงก์ทางการ', { lock: 1, api: 'GET /admin/tips · PUT /admin/tips/:id', from: ['p-guides'] }],
+    ['a-tours', 'admin', '/admin/#/tours', 'ทริปและกิจกรรม', 'เผยแพร่ ไม่ผ่าน หรือเอาออกจากเว็บ พร้อมข้อความถึงร้าน · สวิตช์ดูแพ็กเกจรถ + ทริป', { lock: 1, api: 'GET · PUT /admin/tours… · /admin/packages…', from: ['p-tours'] }],
+    ['a-catalog', 'admin', '/admin/#/catalog', 'จุดหมาย รุ่นรถ บริการ', 'ข้อมูลกลางที่ทุกร้านเลือกใช้ · admin เพิ่ม แก้ ปิดใช้งาน พร้อมเหตุผล', { lock: 1, api: 'GET · POST · PUT /admin/catalog/:kind…' }],
+    ['a-settings', 'admin', '/admin/#/settings', 'ค่าตั้งค่ากลาง', 'ค่าคอมมิชชัน ราคาประกัน ระยะเวลารีวิว และอื่นๆ · ทุกคนในทีมเห็น admin แก้พร้อมเหตุผล', { lock: 1, api: 'GET /admin/settings · PUT /admin/settings/:key' }],
+    ['a-staff', 'admin', '/admin/#/staff', 'ทีมงาน', 'การ์ดต่อคน passkey เข้าสู่ระบบล่าสุด · admin เพิ่ม เปลี่ยนบทบาท เอาออกพร้อมเหตุผล แก้ตัวเองไม่ได้', { lock: 1, api: 'GET · POST /admin/staff · PUT · DELETE /admin/staff/:userId', to: ['a-person'] }],
+    ['a-person', 'admin', '', 'รายละเอียดและประวัติ', 'หน้าต่างทับหน้าเดิม (มือถือเป็นแผ่นเลื่อนขึ้น): บทบาท หมายเหตุ ประวัติของคนนั้น', { pop: 1, kid: 1, from: ['a-staff'] }],
+    ['a-audit', 'admin', '/admin/#/audit', 'ประวัติการแก้ไข', 'ใครแก้อะไรเมื่อไร ทั้งทีมงาน (พร้อมเหตุผล) และร้าน ใหม่สุดก่อน', { lock: 1, api: 'GET /admin/audit' }],
+    ['help', 'help', '#/help', 'ช่วยเหลือ', 'คำถามที่พบบ่อยของนักเดินทางและร้าน · ลิงก์ ?q= เปิดคำถามนั้น', { to: ['credits', 'legal'] }],
+    ['credits', 'help', '#/help/credits', 'เครดิตรูปภาพ', 'ผู้ถ่ายและสัญญาอนุญาตของทุกรูป · ลิงก์จากท้ายทุกหน้าและหน้าช่วยเหลือ', { kid: 1 }],
+    ['legal', 'help', '#/legal/terms', 'ข้อกำหนดและนโยบาย', 'ข้อกำหนดการใช้งาน · นโยบายความเป็นส่วนตัว · ยังเป็นร่าง รอทนายตรวจ · ลิงก์จากท้ายทุกหน้า และเปิดทับฟอร์มในขั้นยืนยันการจอง', { tabs: ['#/legal/terms', '#/legal/privacy'], from: ['help', 'book'] }],
+    ['404', 'help', '#/อะไรก็ได้', 'ไม่พบหน้านี้', 'ลิงก์ผิดหรือเก่า ทั้งสามเว็บมีของตัวเอง ปุ่มพากลับหน้าแรก ภาพรวมร้าน หรือภาพรวมหลังบ้าน', {}],
+  ];
+  const BY = Object.fromEntries(P.map((p) => [p[0], p]));
+  const card = ([id, , url, t, sub, o]) => `<button class="pg${o.kid ? ' kid' : ''}${o.pop ? ' pop' : ''}" data-id="${id}" data-pop="${o.pop ? 1 : 0}">
+      <span class="url">${esc(url || 'ป๊อปอัป')}</span><b>${esc(t)}${o.lock ? LOCK : ''}</b><small>${esc(sub)}</small></button>`;
+  document.getElementById('lines').innerHTML = Object.entries(LINES).map(([k, [n, d]]) => `<div class="ln" data-l="${k}"><h2>${esc(n)}</h2><p>${esc(d)}</p><div class="stack">${P.filter((p) => p[1] === k).map(card).join('')}</div></div>`).join('');
+  const panel = document.getElementById('panel');
+  const nm = (id) => `<a href="#${id}" data-go="${id}">${esc(BY[id][3])}</a>`;
+  const intro = () => { panel.innerHTML = `<h2>กดการ์ดเพื่อดูรายละเอียด</h2><p>แต่ละการ์ดบอก URL ว่าต้องล็อกอินไหม เรียก API อะไร มาจากหน้าไหน และไปหน้าไหนต่อ</p><div class="lbl">นับแล้ว</div><ul><li>${document.querySelectorAll('#urls tr').length} route (ที่อยู่ย่อยและแท็บนับแยก รวมหน้าไม่พบ)</li><li>${P.filter((p) => p[5].pop).length} หน้าต่างป๊อปอัป</li><li>${P.filter((p) => p[5].lock === 1).length} หน้าที่ต้องล็อกอินก่อนเปิด</li></ul>`; };
+  const pick = (id) => {
+    document.querySelectorAll('.pg.sel,.hub.sel').forEach((e) => e.classList.remove('sel'));
+    const p = BY[id]; if (!p) { intro(); return; }
+    document.querySelector(`[data-id="${id}"]`)?.classList.add('sel');
+    const [, line, url, t, sub, o] = p;
+    const to = o.to || [], from = o.from || P.filter((q) => (q[5].to || []).includes(id)).map((q) => q[0]);
+    panel.innerHTML = `<h2>${esc(t)}</h2><p style="margin:0"><code>${esc(url || 'ป๊อปอัป ไม่มี URL')}</code></p>
+      <p style="color:var(--mute);margin:6px 0 0">${esc(sub)}</p>
+      <div class="lbl">ล็อกอิน</div><p style="margin:0">${o.lock === 1 ? 'ต้องล็อกอินก่อนเปิด ถ้ายังไม่ล็อกอินจะเห็นหน้าขอให้ล็อกอิน' : o.lock ? `ต้องล็อกอิน${esc(o.lock)}` : 'ไม่ต้อง'}</p>
+      ${o.tabs ? `<div class="lbl">ทุกที่อยู่</div><ul>${o.tabs.map((x) => `<li><code>${esc(x)}</code></li>`).join('')}</ul>` : ''}
+      ${o.api ? `<div class="lbl">API</div><p style="margin:0"><code>${esc(o.api)}</code></p>` : ''}
+      ${from.length ? `<div class="lbl">มาจาก</div><ul>${from.map((x) => `<li>${nm(x)}</li>`).join('')}</ul>` : ''}
+      ${to.length ? `<div class="lbl">ไปต่อ</div><ul>${to.map((x) => `<li>${nm(x)}</li>`).join('')}</ul>` : ''}`;
+  };
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); pick(go.dataset.go); document.querySelector(`[data-id="${go.dataset.go}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    const c = e.target.closest('.pg,.hub'); if (c) pick(c.dataset.id);
+  });
+  /* filter: all, pages with an address only, or what a signed-out visitor can open */
+  const F = [['all', 'ทั้งหมด'], ['url', 'เฉพาะหน้าที่มี URL'], ['guest', 'ที่เปิดได้โดยไม่ล็อกอิน']];
+  const chips = document.getElementById('chips');
+  chips.innerHTML = F.map(([k, n], i) => `<button data-f="${k}" aria-pressed="${!i}">${esc(n)}</button>`).join('');
+  chips.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    chips.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    document.querySelectorAll('.pg').forEach((el) => { const o = BY[el.dataset.id][5]; el.hidden = b.dataset.f === 'url' ? !!o.pop : b.dataset.f === 'guest' ? o.lock === 1 : false; });
+  });
+  document.getElementById('urls').innerHTML = P.filter((p) => p[2]).flatMap((p) => (p[5].tabs || [p[2]]).map((u) => [u, p])).map(([u, [, line, , t, , o]]) => `<tr><td><code>${esc(u)}</code></td><td data-l="หน้า">${esc(t)}</td><td data-l="สาย">${esc(line ? LINES[line][0] : 'หน้าแรก')}</td><td data-l="ล็อกอิน">${o.lock === 1 ? 'ต้อง' : o.lock ? `ต้อง${esc(o.lock)}` : 'ไม่ต้อง'}</td><td data-l="API"><code>${esc(o.api || '—')}</code></td></tr>`).join('');
+  intro();
+  const h = location.hash.slice(1); if (BY[h]) pick(h);
+}
+</script>
+</body>
+</html>

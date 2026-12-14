@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow ระบบเช่าง่าย</title>
+<meta name="claude:search" content="แผนภาพการทำงานของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย (Easy Rent) แบบแผนที่รถไฟฟ้า: เส้นทางการจองตั้งแต่ค้นหา ยืนยัน ส่งเข้า PMS รับรถ คืนรถ รีวิว จองซ้อนและการย้ายร้าน แบ่งเลนตามผู้เกี่ยวข้อง พร้อมสถานะการจอง ส่วนประกอบของระบบ (API หลัก API หลังบ้าน งานเบื้องหลัง PostgreSQL) ร้านตั้งแต่สมัคร เปิดร้าน จนถูกระงับ และเรื่องเงินที่ยังเป็นแผน (ทุกการจองจ่ายที่ร้าน) เป็น swimlane diagram และ system architecture ของ OTA แบบ Booking.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical map colleagues read to see how one booking moves through the system
+   IDEA a metro map: each flow is a coloured line, each step a station, each party a zone the line passes through
+   PICTURE one wide swimlane map of a booking's whole life, solid where it runs today, dashed where it is still a plan (money)
+   COLOUR white ground, ink, the app's orange for the booking line, blue for PMS data, teal for money, grey for side trips
+   TYPE Plus Jakarta Sans + Anuphan (the app's own faces)
+   LAYOUT title and legend across the top, the map full width (scrolls sideways on a phone), then four sections in two columns that stack below 760px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#e3e5ea,#2b2f38);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#e8491f,#ff7a52);--bl:light-dark(#2b5fd9,#6f96ff);--te:light-dark(#0b7a75,#3cc3b9);--gr:light-dark(#8a8f99,#7d8391);--red:light-dark(#c62828,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,4.4vw,46px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h2{font:700 clamp(22px,2.6vw,28px)/1.2 "Anuphan",sans-serif;margin:0 0 6px}
+h3{font:600 17px/1.35 "Anuphan",sans-serif;margin:0 0 4px}
+p{margin:0 0 10px;max-width:70ch}
+.lead{font-size:17px;color:var(--mute);max-width:78ch}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:end}
+.key{display:grid;gap:8px;font-size:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.key div{display:flex;align-items:center;gap:10px}
+.key svg{flex:none}
+.map{margin-top:22px;border:1px solid var(--line);border-radius:18px;overflow-x:auto;background:var(--bg)}
+.map svg{display:block;width:100%;min-width:880px;height:auto}
+.hint{display:none;font-size:13px;color:var(--mute);margin:8px 0 0}
+svg text{font-family:"Anuphan","Plus Jakarta Sans",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg .lane{font-weight:700;font-size:15px}
+svg .sub{font-size:12.5px;fill:var(--mute)}
+svg .st{font-size:13.5px;font-weight:600}
+.zone-c{fill:color-mix(in srgb,var(--or) 7%,var(--bg))}
+.zone-p{fill:var(--card)}
+.zone-s{fill:color-mix(in srgb,var(--te) 6%,var(--bg))}
+.zone-m{fill:color-mix(in srgb,var(--bl) 7%,var(--bg))}
+.zone-w{fill:color-mix(in srgb,var(--te) 11%,var(--bg))}
+.rule{stroke:var(--line)}
+.L{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.or{stroke:var(--or)}.bl{stroke:var(--bl)}.te{stroke:var(--te)}.gr{stroke:var(--gr)}.rd{stroke:var(--red)}
+.dash{stroke-dasharray:9 8}
+.add{stroke:var(--gr);stroke-dasharray:4 4;stroke-width:3}
+.adds{fill:var(--mute);font-style:italic}
+.stn{fill:var(--bg);stroke-width:4}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+.panel{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--bg)}
+.panel svg{display:block;width:100%;height:auto;margin:10px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);white-space:nowrap}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.steps b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:3px solid var(--te);font:700 13px "Plus Jakarta Sans",sans-serif;color:var(--te);background:var(--bg)}
+.steps li.todo b{border-style:dashed;border-color:var(--gr);color:var(--gr)}
+.steps small{display:block;color:var(--mute);font-size:14px}
+.money{display:grid;gap:10px;margin-top:12px}
+.row{display:grid;grid-template-columns:11em minmax(0,1fr) 7.5em;gap:12px;align-items:center;font-size:15px}
+.bar{height:22px;border-radius:6px;background:var(--te)}
+.bar.neg{background:var(--red);opacity:.8}
+.bar.net{background:var(--or)}
+.row span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td:first-child{white-space:nowrap;font-weight:600}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+.add-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:16px}
+.lanecard{border-radius:16px;border:1px solid var(--line);overflow:hidden;background:var(--bg)}
+.lanecard h3{margin:0;padding:12px 16px;font-size:16px;border-bottom:1px solid var(--line)}
+.lanecard ul{list-style:none;margin:0;padding:4px 16px 12px}
+.lanecard li{padding:9px 0;border-bottom:1px dashed var(--line);font-size:15px;line-height:1.45}
+.lanecard li:last-child{border-bottom:0}
+.lanecard small{display:block;color:var(--mute);font-size:13.5px}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:99px;margin-right:6px;white-space:nowrap;vertical-align:1px}
+.t1{background:color-mix(in srgb,var(--or) 16%,var(--bg));color:var(--or)}
+.t2{background:color-mix(in srgb,var(--bl) 14%,var(--bg));color:var(--bl)}
+.t3{background:var(--card);color:var(--mute);border:1px solid var(--line)}
+@media(max-width:1100px){.add-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.add-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){.hint{display:block}}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.row{grid-template-columns:8.5em minmax(0,1fr) 6.5em;font-size:14px}table{font-size:14px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>หนึ่งการจองเดินทางผ่านระบบเช่าง่ายอย่างไร</h1>
+<p class="lead">ลูกค้าเห็นแค่ "ค้นหา → จอง → รับรถ" แต่ระหว่างทางมีร้าน ระบบหลังร้าน (PMS) งานเบื้องหลัง (อีเมล คิวส่งเข้า PMS อีเมลเตือน) และทีมงานหลังบ้านทำงานต่อกันเป็นทอดๆ แผนภาพนี้แบ่งเลนตามผู้ที่ทำแต่ละขั้น เส้นทึบคือสิ่งที่ทำงานบนเซิร์ฟเวอร์แล้ว เส้นประคือเรื่องเงินที่ยังเป็นแผน (ตอนนี้ทุกการจองจ่ายที่ร้าน ดู <code>docs/FINANCE-PLAN.md</code>) และจุดที่ควรเพิ่มถ้าเทียบกับ Booking.com</p>
+</div>
+<div class="key" aria-label="คำอธิบายสัญลักษณ์">
+<div><svg width="46" height="12"><line x1="4" y1="6" x2="42" y2="6" class="L or" stroke-width="7"/></svg>เส้นทางการจอง</div>
+<div><svg width="46" height="12"><line x1="4" y1="6" x2="42" y2="6" class="L bl" stroke-width="5"/></svg>ข้อมูลรถว่างกับ PMS ของร้าน</div>
+<div><svg width="46" height="12"><line x1="4" y1="6" x2="42" y2="6" class="L te" stroke-width="5"/></svg>ร้าน แจ้งเตือน และเงิน</div>
+<div><svg width="46" height="12"><line x1="4" y1="6" x2="42" y2="6" class="L gr dash" stroke-width="4"/></svg>เส้นประ = ยังเป็นแผน (เรื่องเงิน) ยังไม่ได้สร้าง</div>
+<div><svg width="46" height="22"><circle cx="23" cy="11" r="8" class="stn add"/></svg>ควรมีเพิ่มตาม Booking.com (รายการเต็มอยู่ท้ายหน้า)</div>
+</div>
+</div>
+
+<figure class="map" style="margin-inline:0">
+<svg viewBox="0 0 1240 580" role="img" aria-label="แผนภาพ swimlane ของการจองหนึ่งครั้ง ตั้งแต่ร้านเปิดขาย ค้นหา จอง รับคืนรถ รีวิว จนถึงเรื่องเงินที่ยังเป็นแผน แบ่งเป็นห้าเลน: ลูกค้า แพลตฟอร์มเช่าง่ายกับหลังบ้าน ร้านเช่า PMS ของร้าน และงานเบื้องหลัง">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+</defs>
+<!-- zones -->
+<rect class="zone-c" x="0" y="0" width="1240" height="120"/>
+<rect class="zone-p" x="0" y="120" width="1240" height="120"/>
+<rect class="zone-s" x="0" y="240" width="1240" height="110"/>
+<rect class="zone-m" x="0" y="350" width="1240" height="100"/>
+<rect class="zone-w" x="0" y="450" width="1240" height="130"/>
+<g class="rule" stroke-width="1"><line x1="0" y1="120" x2="1240" y2="120"/><line x1="0" y1="240" x2="1240" y2="240"/><line x1="0" y1="350" x2="1240" y2="350"/><line x1="0" y1="450" x2="1240" y2="450"/></g>
+<text class="lane" x="18" y="34">ลูกค้า</text><text class="sub" x="18" y="54">เว็บ / แอป</text>
+<text class="lane" x="18" y="154">เช่าง่าย</text><text class="sub" x="18" y="174">API · ฐานข้อมูล · หลังบ้าน</text>
+<text class="lane" x="18" y="274">ร้านเช่า</text><text class="sub" x="18" y="294">เว็บร้าน /partner/</text>
+<text class="lane" x="18" y="384">PMS ของร้าน</text><text class="sub" x="18" y="404">ระบบหลังร้าน</text>
+<text class="lane" x="18" y="484">งานเบื้องหลัง</text><text class="sub" x="18" y="504">แจ้งเตือน · เงิน (แผน)</text>
+
+<!-- feeders: what the shop sells -->
+<polyline class="L te" stroke-width="5" points="215,295 330,180"/>
+<polyline class="L bl" stroke-width="5" points="215,400 330,400 330,180"/>
+<line class="L gr" stroke-width="3" x1="330" y1="166" x2="330" y2="122" stroke-dasharray="2 6" style="color:var(--gr)" marker-end="url(#ah)"/>
+<line class="L gr" stroke-width="3" x1="215" y1="283" x2="215" y2="196" stroke-dasharray="2 6" style="color:var(--gr)" marker-end="url(#ah)"/>
+
+<!-- side trips -->
+<polyline class="L gr" stroke-width="4" points="610,180 720,70"/>
+<line class="L gr" stroke-width="3" x1="850" y1="84" x2="850" y2="281" stroke-dasharray="2 6" style="color:var(--gr)" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<polyline class="L bl" stroke-width="5" points="610,180 610,400 720,400"/>
+<line class="L rd" stroke-width="3" x1="720" y1="386" x2="720" y2="330" stroke-dasharray="5 6" style="color:var(--red)" marker-end="url(#ah)"/>
+
+<!-- money -->
+<polyline class="L te dash" stroke-width="5" points="450,70 450,505"/>
+<polyline class="L te" stroke-width="5" points="1010,295 1010,505"/>
+<polyline class="L te dash" stroke-width="5" points="1010,505 1170,505"/>
+<polyline class="L te" stroke-width="5" points="610,400 610,430 660,505 760,505"/>
+<!-- overbooking past its deadline: the customer moves to another shop or cancels free -->
+<polyline class="L rd" stroke-width="3" points="744,342 945,342 945,196" stroke-dasharray="5 6" style="color:var(--red)" marker-end="url(#ah)"/>
+
+<!-- the booking line -->
+<polyline class="L or" stroke-width="9" points="210,70 480,70 590,180 650,180 765,295 1060,295 1170,185 1170,70"/>
+
+<!-- stations: booking -->
+<g class="or"><circle class="stn" cx="210" cy="70" r="11"/><circle class="stn" cx="330" cy="70" r="11"/><circle class="stn" cx="450" cy="70" r="11"/><circle class="stn" cx="610" cy="180" r="13"/><circle class="stn" cx="790" cy="295" r="11"/><circle class="stn" cx="900" cy="295" r="11"/><circle class="stn" cx="1010" cy="295" r="11"/><circle class="stn" cx="1170" cy="70" r="11"/></g>
+<text class="st" x="210" y="104" text-anchor="middle">ค้นหา</text><text class="sub" x="210" y="22" text-anchor="middle">จุดหมาย · วัน · เวลา</text>
+<text class="st" x="330" y="104" text-anchor="middle">หน้าร้าน</text><text class="sub" x="330" y="22" text-anchor="middle">ตารางรถว่าง</text>
+<text class="st" x="450" y="104" text-anchor="middle">จอง 3 ขั้น</text><text class="sub" x="450" y="22" text-anchor="middle">ต้องล็อกอิน · เพิ่มทริปได้</text>
+<text class="st" x="594" y="214" text-anchor="end">ยืนยันทันที</text><text class="sub" x="676" y="164">ตัดรถว่างทุกวันใน transaction</text><text class="sub" x="676" y="146">ได้หมายเลขการจอง + PIN · จ่ายที่ร้าน</text>
+<text class="st" x="790" y="330" text-anchor="middle">รับรถ</text><text class="sub" x="790" y="266" text-anchor="middle">แจ้ง PIN</text>
+<text class="st" x="900" y="330" text-anchor="middle">กำลังเช่า</text>
+<text class="st" x="1010" y="330" text-anchor="middle">คืนรถ</text><text class="sub" x="1010" y="266" text-anchor="middle">ไม่มา = no_show</text>
+<text class="st" x="1170" y="104" text-anchor="middle">รีวิว</text><text class="sub" x="1170" y="22" text-anchor="middle">คะแนนเต็ม 10</text>
+
+<!-- stations: shop and PMS -->
+<circle class="stn gr" cx="215" cy="180" r="10"/><text class="st" x="215" y="150" text-anchor="middle">ทีมงานตรวจและเปิดร้าน</text>
+<circle class="stn te" cx="215" cy="295" r="10"/><text class="st" x="235" y="300">ร้านตั้งรุ่น ราคา ปฏิทิน</text>
+<circle class="stn bl" cx="215" cy="400" r="10"/><text class="st" x="235" y="430">PMS ส่งรถรายคัน + วันไม่ว่าง</text>
+<circle class="stn bl" cx="330" cy="180" r="12"/><text class="st" x="350" y="210">รถว่าง + ราคารายวัน</text><text class="sub" x="350" y="228">inventory_days</text>
+<circle class="stn gr" cx="720" cy="70" r="10"/><text class="st" x="720" y="104" text-anchor="middle">เปลี่ยนวัน / ยกเลิก</text><text class="sub" x="720" y="22" text-anchor="middle">คิดราคาใหม่ · ค่ายกเลิกตามแพ็กเกจ</text>
+<text class="st" x="866" y="60">แชตกับร้าน</text>
+<circle class="stn bl" cx="610" cy="400" r="10"/><text class="st" x="596" y="436" text-anchor="end">ส่งการจองเข้า PMS</text><text class="sub" x="624" y="388">ทีละคัน ผ่าน outbox</text>
+<circle class="stn rd" cx="720" cy="400" r="10"/><text class="st" x="740" y="406">PMS ตอบ 409 → ลองคันอื่น</text><text class="sub" x="740" y="424">ไม่มีคันว่าง = จองซ้อน ร้านต้องจัดการ</text>
+<text class="sub" x="734" y="318" style="fill:var(--red)">แจ้งร้าน</text>
+<circle class="stn rd" cx="945" cy="180" r="10"/><text class="st" x="962" y="185">ย้ายร้าน / ยกเลิกฟรี</text><text class="sub" x="962" y="203">จองซ้อนเลยกำหนด</text>
+<circle class="stn te" cx="1120" cy="295" r="10"/><text class="st" x="1120" y="330" text-anchor="middle">ร้านตอบรีวิว</text>
+
+<!-- what Booking.com has that we should add -->
+<circle class="stn add" cx="585" cy="70" r="9"/><text class="st adds" x="585" y="104" text-anchor="middle">เช็กอินออนไลน์</text>
+<text class="sub adds" x="900" y="266" text-anchor="middle">รูปสภาพรถ</text>
+
+<!-- stations: money -->
+<circle class="stn te" cx="450" cy="505" r="10" stroke-dasharray="5 4"/><text class="st" x="430" y="540" text-anchor="end">รับชำระเงินตอนจอง (แผน)</text><text class="sub" x="430" y="558" text-anchor="end">ปิดไว้ ทุกการจองจ่ายที่ร้าน · ผู้ให้บริการยังไม่เลือก</text>
+<circle class="stn te" cx="760" cy="505" r="10"/><text class="st" x="780" y="500">อีเมลยืนยัน + กระดิ่ง</text><text class="sub" x="780" y="518">ผ่าน sys.outbox · LINE ยังไม่ทำ</text>
+<circle class="stn te" cx="1010" cy="505" r="10"/><text class="st" x="990" y="545" text-anchor="end">ค่าคอมมิชชันในการจอง</text><text class="sub" x="990" y="563" text-anchor="end">12% / ร้านแนะนำ 15% · บัญชีคู่ยังเป็นแผน</text>
+<circle class="stn te" cx="1170" cy="505" r="12" stroke-dasharray="5 4"/><text class="st" x="1226" y="545" text-anchor="end">จ่ายเงินร้าน (แผน)</text><text class="sub" x="1226" y="563" text-anchor="end">รอบวันจันทร์ · ยังไม่โอนจริง</text>
+</svg>
+</figure>
+<p class="hint">เลื่อนแผนภาพไปด้านข้างเพื่อดูส่วนที่เหลือ</p>
+</div>
+</header>
+
+<main class="band">
+<div class="wrap grid2">
+
+<section class="panel" aria-labelledby="s1">
+<h2 id="s1">สถานะของการจอง</h2>
+<p>สถานะหลักอยู่ที่ <code>booking.bookings.status</code> ทุกครั้งที่เปลี่ยนจะเขียนแถวใหม่ลง <code>booking_events</code> แก้ย้อนหลังไม่ได้</p>
+<svg viewBox="0 0 560 230" role="img" aria-label="สถานะการจอง: ยืนยันแล้ว ไปเป็น รับรถแล้ว แล้วเป็น คืนรถแล้ว หรือจากยืนยันแล้วไปเป็น ยกเลิก หรือ ไม่มารับรถ">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g style="color:var(--ink)" class="L" stroke="currentColor" stroke-width="2.5">
+<line x1="128" y1="60" x2="212" y2="60" marker-end="url(#a2)"/><line x1="338" y1="60" x2="412" y2="60" marker-end="url(#a2)"/>
+<polyline points="70,84 70,170 212,170" marker-end="url(#a2)" fill="none"/><polyline points="70,84 70,120 412,120 412,150" marker-end="url(#a2)" fill="none"/>
+</g>
+<g class="L" stroke-width="3"><rect x="12" y="38" width="116" height="44" rx="22" class="or" fill="var(--bg)"/><rect x="214" y="38" width="124" height="44" rx="22" class="or" fill="var(--bg)"/><rect x="414" y="38" width="130" height="44" rx="22" class="te" fill="var(--bg)"/><rect x="214" y="148" width="124" height="44" rx="22" class="gr" fill="var(--bg)"/><rect x="414" y="150" width="130" height="44" rx="22" class="rd" fill="var(--bg)"/></g>
+<g class="st"><text x="70" y="65" text-anchor="middle">ยืนยันแล้ว</text><text x="276" y="65" text-anchor="middle">รับรถแล้ว</text><text x="479" y="65" text-anchor="middle">คืนรถแล้ว</text><text x="276" y="175" text-anchor="middle">ยกเลิก</text><text x="479" y="177" text-anchor="middle">ไม่มารับรถ</text></g>
+<g class="sub"><text x="170" y="50" text-anchor="middle">PIN</text><text x="375" y="50" text-anchor="middle">คืนรถ</text><text x="140" y="162" text-anchor="middle">ลูกค้า/ร้าน</text><text x="300" y="112" text-anchor="middle">ร้านแจ้ง</text><text x="479" y="218" text-anchor="middle">หลังเวลารับรถ · คืนรถเข้าระบบ</text></g>
+</svg>
+<h3>สถานะการส่งเข้า PMS</h3>
+<div class="chips"><span class="chip">not_required ร้านไม่ได้เชื่อม</span><span class="chip">pending รอส่ง</span><span class="chip">synced PMS รับแล้ว</span><span class="chip" style="border-color:var(--red)">conflict จองซ้อน</span></div>
+<p class="note">ลูกค้าได้รับการยืนยันก่อนส่งเข้า PMS เสมอ (แบบเดียวกับ Booking.com) ถ้าเกิดจองซ้อน การจองยังเป็นของลูกค้า ร้านต้องจัดรถทดแทนหรือยกเลิกโดยไม่คิดค่าธรรมเนียม ภายใน 2 ชม. หลังพบ หรือ 3 ชม. ก่อนรับรถ แล้วแต่อย่างไหนถึงก่อน (ค่าตั้ง <code>pms.overbooking_*</code>) เลยกำหนดแล้วลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นในเมืองเดียวกันได้ (การจองเดิมเก็บ <code>moved_to_booking_id</code>) และทีมงานเห็นในหลังบ้าน › การจอง</p>
+</section>
+
+<section class="panel" aria-labelledby="s2">
+<h2 id="s2">ส่วนประกอบของระบบ</h2>
+<p>หน้าเว็บ 3 ตัวในโปรเจกต์เดียว (ลูกค้า <code>/</code> ร้าน <code>/partner/</code> หลังบ้าน <code>/admin/</code>) คุยกับเซิร์ฟเวอร์ 2 ตัวที่ใช้ฐานข้อมูลเดียวกันแต่คนละ role · ถ้าไม่มี API หน้าเว็บกลับไปใช้ข้อมูลตัวอย่างใน localStorage</p>
+<svg viewBox="0 0 560 340" role="img" aria-label="หน้าเว็บลูกค้าและร้านเรียก API หลัก หน้าเว็บหลังบ้านเรียก API หลังบ้าน ทั้งสองอ่านเขียน PostgreSQL คนละ role, API หลักเขียน outbox ใน transaction เดียวกัน งานเบื้องหลังอ่าน outbox แล้วคุยกับ PMS ของร้านและอีเมล ส่วน SMS และรับชำระเงินยังเป็นแผน">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g class="L" stroke-width="2.5" style="color:var(--ink)" stroke="currentColor">
+<line x1="108" y1="70" x2="196" y2="58" marker-end="url(#a3)" marker-start="url(#a3)"/>
+<line x1="108" y1="140" x2="196" y2="150" marker-end="url(#a3)" marker-start="url(#a3)"/>
+<line x1="330" y1="58" x2="428" y2="58" marker-end="url(#a3)"/>
+<line x1="330" y1="150" x2="428" y2="150" marker-end="url(#a3)"/>
+<line x1="490" y1="178" x2="490" y2="206" marker-end="url(#a3)" marker-start="url(#a3)"/>
+<line x1="428" y1="236" x2="332" y2="236" marker-end="url(#a3)"/>
+<line x1="264" y1="262" x2="264" y2="286" marker-end="url(#a3)"/>
+</g>
+<g class="L" stroke-width="3" fill="var(--bg)">
+<rect x="10" y="44" width="98" height="122" rx="12" class="or"/>
+<rect x="198" y="30" width="132" height="58" rx="12" class="or"/><rect x="198" y="122" width="132" height="58" rx="12" class="gr"/>
+<rect x="430" y="30" width="120" height="148" rx="12" class="bl"/><rect x="430" y="208" width="120" height="56" rx="12" class="te"/>
+<rect x="198" y="210" width="132" height="52" rx="12" class="te"/>
+<rect x="40" y="288" width="480" height="44" rx="10" class="gr" stroke-dasharray="6 5"/>
+</g>
+<g class="st"><text x="59" y="96" text-anchor="middle">หน้าเว็บ</text><text x="264" y="56" text-anchor="middle">API หลัก</text><text x="264" y="148" text-anchor="middle">API หลังบ้าน</text><text x="490" y="98" text-anchor="middle">PostgreSQL</text><text x="490" y="234" text-anchor="middle">sys.outbox</text><text x="264" y="234" text-anchor="middle">งานเบื้องหลัง</text><text x="280" y="308" text-anchor="middle">PMS ของร้าน · อีเมล (Resend)</text></g>
+<g class="sub"><text x="59" y="116" text-anchor="middle">ลูกค้า · ร้าน</text><text x="59" y="134" text-anchor="middle">หลังบ้าน</text><text x="264" y="76" text-anchor="middle">chounngang_app</text><text x="264" y="168" text-anchor="middle">chounngang_admin</text><text x="490" y="118" text-anchor="middle">14 schema · RLS</text><text x="490" y="252" text-anchor="middle">ใน transaction</text><text x="264" y="252" text-anchor="middle">chounngang_worker</text><text x="280" y="325" text-anchor="middle">แผน: SMS · รับชำระเงิน · LINE</text><text x="152" y="54" text-anchor="middle">HTTPS</text><text x="152" y="166" text-anchor="middle">passkey</text><text x="379" y="50" text-anchor="middle">SQL</text><text x="379" y="142" text-anchor="middle">ไม่มีสิทธิ์ pay</text><text x="379" y="228" text-anchor="middle">อ่านคิว</text></g>
+</svg>
+<p class="note">API หลัก (<code>npm run api</code>) ทำทุกคำขอใต้ Row Level Security และเขียนข้อมูลกับงานที่ต้องส่งออก (อีเมล การจองถึง PMS) ใน transaction เดียวกัน งานเบื้องหลังรันใน process เดียวกันด้วย role <code>chounngang_worker</code>: ส่งอีเมลจาก outbox ส่งการจอง ยกเลิก และเปลี่ยนวันเข้า PMS รับ webhook ซิงก์ทั้งร้านทุก 6 ชม. และเขียนอีเมลเตือนทุก 5 นาที จึงไม่มีกรณีจองสำเร็จแต่ไม่ได้แจ้ง PMS หรือแจ้งแล้วแต่การจองไม่ถูกบันทึก · API หลังบ้าน (<code>npm run admin</code>) เป็นเซิร์ฟเวอร์แยก เข้าได้เฉพาะ <code>core.platform_staff</code> ที่เข้าระบบด้วย passkey role <code>chounngang_admin</code> อ่านได้ทุกร้านแต่ไม่มีสิทธิ์ schema <code>pay</code> <code>msg</code> <code>pms</code> <code>ads</code> และทุกการแก้ลง <code>sys.audit_log</code> พร้อมเหตุผล</p>
+</section>
+
+<section class="panel" aria-labelledby="s3">
+<h2 id="s3">ร้านเช่า ตั้งแต่สมัครจนขายได้</h2>
+<ol class="steps">
+<li><b>1</b><div><h3>สมัครเปิดร้านและส่งเอกสาร</h3><small>จากบัญชีลูกค้าที่ <code>/partner/#/join</code> · บัตรประชาชนและทะเบียนพาณิชย์ (จำเป็น) ประกันภัยรถ (ถ้ามี) · <code>shop.applications</code>, <code>application_documents</code> (0021)</small></div></li>
+<li><b>2</b><div><h3>ทีมงานตรวจเอกสารและอนุมัติ</h3><small>หลังบ้าน › ร้านที่สมัคร · ทุกการเปิดเอกสารลง audit log · อนุมัติ = สร้างร้าน <code>pending</code> ผู้สมัครเป็นเจ้าของ (0014)</small></div></li>
+<li><b>3</b><div><h3>ร้านตั้งค่าเองแล้วส่งให้ตรวจ</h3><small>ข้อมูลร้าน ที่ตั้ง รุ่นรถ จำนวนคัน ราคา รูป</small></div></li>
+<li><b>4</b><div><h3>ทีมงานตรวจและเปิดร้าน</h3><small>ครบทุกข้อจึงเปิดได้ หรือส่งกลับให้แก้พร้อมข้อความ · เจ้าของได้อีเมล</small></div></li>
+<li><b>5</b><div><h3>ปฏิทินราคา เชื่อม PMS ชวนทีมร้าน</h3><small>ราคารายวัน ปิดขาย เช่าขั้นต่ำ · PMS ส่งรถรายคันมาเอง · owner › manager › staff</small></div></li>
+<li><b>6</b><div><h3>รับจอง ตอบแชต รับ–คืนรถ ตอบรีวิวและคำถาม</h3><small>ภาพรวมและกระดิ่งร้าน · ข้อความ · ปฏิทินรถ · จัดการจองซ้อน · ชื่อและที่ตั้งที่แก้ส่งให้ทีมตรวจ</small></div></li>
+<li><b>7</b><div><h3>ขายเพิ่ม</h3><small>ร้านแนะนำ (คอมมิชชัน 15%) โฆษณาต่อคลิก · ทริปและแพ็กเกจรถ + ทริป (ทีมตรวจก่อนขึ้นเว็บ) · เคล็ดลับในคู่มือจุดหมาย</small></div></li>
+<li><b>8</b><div><h3>ถ้าถูกระงับ</h3><small>เฉพาะ admin พร้อมเหตุผล · ร้านหายจากค้นหา รับจองใหม่ไม่ได้ ลูกค้าเดิมยังเปิดการจองได้ · ร้านเห็นแถบแดงพร้อมเหตุผล ทีมร้านได้กระดิ่ง เจ้าของได้อีเมล · เปิดคืนก็แจ้งแบบเดียวกัน (0039)</small></div></li>
+<li class="todo"><b>9</b><div><h3>รับเงินและจ่ายค่าคอมมิชชัน</h3><small>แผน: รอบจ่ายเงินร้านวันจันทร์ (<code>pay.payouts</code>) และใบแจ้งหนี้ค่าคอมมิชชัน · ยังไม่มีการโอนหรือออกบิล ดู <code>docs/FINANCE-PLAN.md</code></small></div></li>
+</ol>
+</section>
+
+<section class="panel" aria-labelledby="s4">
+<h2 id="s4">เงิน: ตัวอย่างการคำนวณ (ยังไม่มีการโอนจริง)</h2>
+<p>การ์ด "ยอดที่จะได้รับ" ในหน้าภาพรวมร้านคิดแบบนี้ ตัวอย่างเป็นร้านแนะนำ (คอมมิชชัน 15%) ค่าคอมมิชชันของแต่ละการจองบันทึกใน <code>booking.bookings.commission_rate</code> / <code>commission_amount</code> ตอนจอง</p>
+<div class="money" id="money"></div>
+<p class="note">ลูกค้าไม่เสียค่าธรรมเนียม แพลตฟอร์มได้รายได้จากคอมมิชชันและค่าโฆษณาของร้าน ตอนนี้ทุกการจองจ่ายที่ร้าน ร้านเก็บเงินเต็มจำนวน แล้วเราเรียกเก็บค่าคอมมิชชัน (เว็บร้านบอกว่าปลายเดือน) แต่ยังไม่มีการออกบิล วันครบกำหนด หรือการโอนเงิน · ค่าคลิกโฆษณาบันทึกใน <code>ads.ad_events</code> แล้วแต่ยังไม่เรียกเก็บ · รอบจ่ายวันจันทร์ การหักกลบ และร้านค้างชำระเป็นแผนใน <code>docs/FINANCE-PLAN.md</code></p>
+<table>
+<thead><tr><th>ชำระเมื่อ</th><th>เงินไปที่</th></tr></thead>
+<tbody>
+<tr><td>ที่ร้าน</td><td>ทุกการจองตอนนี้: ร้านรับเงินจากลูกค้าโดยตรง รวมบริการเสริมที่เพิ่มหลังจอง</td></tr>
+<tr><td>ตอนจอง (แผน)</td><td>ปิดไว้ (<code>/api/config</code> ตอบ <code>payments: false</code>) · เมื่อเปิด: แพ็กเกจไม่คืนเงินจ่ายผ่านหน้าชำระเงินของผู้ให้บริการ แล้วจ่ายต่อให้ร้านในรอบวันจันทร์</td></tr>
+<tr><td>มัดจำ</td><td>ร้านเก็บตอนรับรถและคืนตอนคืนรถ ไม่ผ่านแพลตฟอร์ม</td></tr>
+<tr><td>ทริป</td><td>จ่ายที่ผู้จัดในวันเดินทาง เว็บไม่เก็บเงิน</td></tr>
+</tbody>
+</table>
+</section>
+
+</div>
+</main>
+<section class="band" aria-labelledby="s5" style="padding-top:0">
+<div class="wrap">
+<h2 id="s5">ที่ควรมีเพิ่ม ถ้าดูจาก Booking.com</h2>
+<p class="lead">จัดตามผู้ใช้ เหมือนเลนในแผนภาพ ป้ายบอกลำดับที่แนะนำ: <span class="tag t1">ก่อนขึ้นระบบจริง</span> <span class="tag t2">ทำถัดไป</span> <span class="tag t3">ภายหลัง</span></p>
+<div class="add-grid" id="adds"></div>
+<p class="note">ลำดับที่แนะนำ: กลุ่ม "ก่อนขึ้นระบบจริง" ก่อน (ส่วนการเงินตาม <code>docs/FINANCE-PLAN.md</code> ทดสอบ PMS จริง ข้อกำหนดที่ทนายตรวจ) · ที่เคยอยู่ในรายการนี้และทำแล้ว: บัญชีและล็อกอิน backend ที่ตัดรถว่างใน transaction อีเมลยืนยันและเตือน ปฏิทินราคารายวัน รายการการจองและแจ้งไม่มารับรถ แก้หน้าร้านและรูปเอง ตอบรีวิว เงื่อนไขการยกเลิกของร้าน กรองรีวิว อนุมัติร้าน และย้ายร้านเมื่อจองซ้อน</p>
+</div>
+</section>
+<footer class="band foot"><div class="wrap">อ้างอิง README.md, docs/API.md, docs/FINANCE-PLAN.md, โค้ดใน server/ (API หลัก หลังบ้าน PMS outbox) และ migration PostgreSQL 18 ใน db/migrations/ (0000–0041) · ส่วนที่เป็นเส้นประยังเป็นแผน</div></footer>
+<script>
+{
+  const rows = [
+    ['ยอดจองผ่านเช่าง่าย', 25060, ''],
+    ['คอมมิชชัน 15%', -3759, 'neg'],
+    ['ค่าโฆษณา', 0, 'neg'],
+    ['ร้านได้รับ', 21301, 'net'],
+  ];
+  const max = Math.max(...rows.map((r) => Math.abs(r[1])));
+  const baht = (n) => (n < 0 ? '−' : '') + '฿' + Math.abs(n).toLocaleString('th-TH');
+  const T = { 1: '<span class="tag t1">ก่อนขึ้นระบบจริง</span>', 2: '<span class="tag t2">ทำถัดไป</span>', 3: '<span class="tag t3">ภายหลัง</span>' };
+  const lanes = [
+    ['ลูกค้า', 'var(--or)', [
+      [2, 'ข้อความ LINE ยืนยันการจอง', 'อีเมลยืนยัน เตือนก่อนรับรถ และเชิญรีวิวมีแล้ว (server/reminders.js)'],
+      [2, 'แก้การจองเองได้มากขึ้น', 'เปลี่ยนรุ่นหรือจำนวนคัน · เปลี่ยนวันเวลาและเพิ่มบริการเสริมหลังจองมีแล้ว'],
+      [2, 'รูปจากผู้เช่าในรีวิว', 'กรองและเรียงรีวิวตามคะแนน ภาษา หัวข้อมีแล้ว (0009)'],
+      [3, 'วันที่ยืดหยุ่น ±3 วัน และปฏิทินราคา', 'ให้ลูกค้าเห็นวันที่ถูกกว่า'],
+      [3, 'ค้นหาจากสนามบิน ท่าเรือ ย่าน หรือที่พัก', 'หน้าคู่มือย่านและสถานที่แสดงร้านใกล้ที่สุดแล้ว (0020)'],
+      [3, 'สมาชิกแบบ Genius และดีลจองล่วงหน้า / นาทีสุดท้าย', 'ส่วนลดตามจำนวนครั้งที่จอง'],
+    ]],
+    ['ร้านเช่า (Extranet)', 'var(--te)', [
+      [3, 'ร้านสร้างโปรโมชันเอง', 'มีแล้ว: เงื่อนไขการยกเลิกของร้าน (0022) และส่วนลดแพ็กเกจรถ + ทริป (0026)'],
+      [3, 'รายงานการเงิน', 'ใบแจ้งคอมมิชชัน รอบจ่ายเงิน ใบกำกับภาษี · รอส่วนการเงิน'],
+      [3, 'สถิติการเข้าชมและอัตราการจอง', 'ตอนนี้มีสถิติโฆษณา 30 วันในหน้าโปรโมตร้าน'],
+    ]],
+    ['เฉพาะธุรกิจเช่ารถ', 'var(--bl)', [
+      [1, 'ส่งรูปใบขับขี่และพาสปอร์ตล่วงหน้า', 'ร้านตรวจได้ก่อนวันรับรถ · ต้องเก็บแบบเข้ารหัส (PDPA)'],
+      [2, 'สัญญาเช่าออนไลน์', 'ลงชื่อก่อนรับรถ ลดเวลาที่หน้าร้าน'],
+      [2, 'รูปสภาพรถตอนรับและคืน', 'ลดข้อโต้แย้งเรื่องรอยเดิม'],
+      [3, 'คืนรถคนละจุดกับที่รับ', 'ร้านกำหนดจุดและค่าบริการเอง'],
+    ]],
+    ['แพลตฟอร์มและหลังบ้าน', 'var(--gr)', [
+      [1, 'รับชำระเงิน คืนเงิน และจ่ายเงินร้านรายสัปดาห์', 'pay.* · ผู้ให้บริการยังไม่เลือก · อนุมัติ 2 คน (docs/FINANCE-PLAN.md)'],
+      [1, 'ทดสอบ PMS กับระบบจริงของร้านแรก', 'ตอนนี้มีแค่ Demo PMS'],
+      [1, 'ข้อกำหนดและนโยบายความเป็นส่วนตัวฉบับจริง', 'ยังเป็นร่าง ต้องเติม COMPANY และให้ทนายตรวจ'],
+      [2, 'ส่ง SMS จริง', 'เลื่อนไป phase หลัง ยังไม่เลือกผู้ให้บริการ · ตอนนี้ซ่อนทางเบอร์โทร'],
+      [2, 'ศูนย์ช่วยเหลือและรับเรื่องร้องเรียน', 'ติดตามเรื่องจนปิด'],
+    ]],
+  ];
+  document.getElementById('adds').innerHTML = lanes.map(([name, color, items]) =>
+    `<div class="lanecard"><h3 style="border-top:5px solid ${color}">${name}</h3><ul>${items.map(([p, t, d]) => `<li>${T[p]}${t}<small>${d}</small></li>`).join('')}</ul></div>`).join('');
+  document.getElementById('money').innerHTML = rows.map(([label, v, cls]) =>
+    `<div class="row"><span>${label}</span><div class="bar ${cls}" style="width:${Math.max(1.5, (Math.abs(v) / max) * 100)}%"></div><span>${baht(v)}</span></div>`).join('');
+}
+</script>
+</body>
+</html>

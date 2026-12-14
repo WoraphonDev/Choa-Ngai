@@ -1,0 +1,66 @@
+/* The API: /api/... on Hono. createApp() takes its database pools and the Better Auth instance, so tests can build
+   one on a test database. */
+import { Hono } from 'hono';
+import { meRoutes, session } from './auth.js';
+import { ApiError, fromDb } from './lib/errors.js';
+import { accountRoutes } from './routes/account.js';
+import { applicationRoutes } from './routes/applications.js';
+import { customerRoutes } from './routes/customer.js';
+import { partnerRoutes } from './routes/partner.js';
+import { pmsWebhook } from './routes/partner-pms.js';
+import { guideRoutes } from './routes/guides.js';
+import { tourRoutes } from './routes/tours.js';
+import { packageRoutes } from './routes/packages.js';
+import { publicRoutes } from './routes/public.js';
+import { pageTemplate, seoRoutes } from './seo.js';
+import { ratesRoutes } from './rates.js';
+import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
+import { ownOrigins, sameOrigin, securityHeaders } from './lib/guard.js';
+import { requestInfo } from './lib/request-info.js';
+
+export function createApp({ sql, worker = null, pms = null, auth, devLogin = false, siteUrl, onQueued = () => {}, log = console, template = pageTemplate(), rates = {}, storage = storageFromEnv(),
+  env = process.env, origins = ownOrigins({ siteUrl, env }) }) {
+  const app = new Hono();
+  const production = env.NODE_ENV === 'production';
+  /* headers on every answer, and changes signed in by cookie only from our own pages (lib/guard.js) */
+  app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || '') }));
+  app.use('/api/*', sameOrigin({ origins, dev: !production, skip: ['/api/auth/', '/api/webhooks/'] }));
+  /* signing in, out, codes, Google, LINE, passkeys: Better Auth's own endpoints */
+  app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
+  app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
+  app.use('/api/*', session(auth));
+  app.route('/api', publicRoutes(sql, { storage }));
+  app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
+  app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl }));
+  app.route('/api', customerRoutes(sql, { onQueued, storage }));
+  app.route('/api', accountRoutes(sql, worker));
+  app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
+  app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, onQueued }));
+  if (worker) pmsWebhook(app, { worker, pms });   // a shop's PMS tells us of changes (signed; no session)
+  app.route('/api', guideRoutes(sql));   // the guide's districts, places and shops' tips (0020): /guides/:city, /partner/guides
+  app.route('/api', tourRoutes(sql, { storage, onQueued }));   // trips and activities shops sell (0024): /tours, /tour-bookings, /partner/tours
+  app.route('/api', packageRoutes(sql, { storage }));   // a bike + a trip of the same shop at a discount (0026): /packages, /partner/packages
+  /* photos shops upload (lib/storage.js): a file never changes under its name, so it may be kept a year.
+     With a bucket (STORAGE=s3) pages load photos from the bucket's own address; an old /uploads/ link (a page or
+     image cached from before the move) is sent there instead of 404, without the API carrying the bytes. */
+  app.get('/uploads/*', async (c) => {
+    const key = c.req.path.slice(1);
+    if (!SAFE_KEY.test(key)) return c.json({ error: 'not_found' }, 404);   // private/... and anything odd never match
+    if (storage.kind !== 'disk') return c.redirect(storage.url(key), 302);
+    const bytes = await storage.get(key).catch(() => null);
+    if (!bytes) return c.json({ error: 'not_found' }, 404);
+    return c.body(bytes, 200, { 'content-type': contentType(key), 'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" });
+  });
+  /* the pages search engines read: /th|en, /th|en/rent/<city>, /th|en/shop/<shop>, /sitemap.xml, /robots.txt (seo.js) */
+  app.route('/', seoRoutes(sql, { siteUrl, template, storage }));
+
+  app.notFound((c) => c.json({ error: 'not_found' }, 404));
+  app.onError((e, c) => {
+    const err = e instanceof ApiError ? e : fromDb(e);
+    if (err) return c.json({ error: err.code, ...err.extra }, err.status);
+    log.error?.(e);
+    return c.json({ error: 'server_error' }, 500);
+  });
+  return app;
+}

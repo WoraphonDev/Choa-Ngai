@@ -1,0 +1,648 @@
+{
+ "models": {
+  "scoopy": [
+   {
+    "src": "photos/models/scoopy-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2022 Honda Scoopy 110",
+    "author": "MoCars",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Honda_Scoopy_110.jpg"
+   },
+   {
+    "src": "photos/models/scoopy-2.jpg",
+    "w": 960,
+    "h": 945,
+    "title": "2021 Honda Scoopy Prestige 110 (20220216)",
+    "author": "オーバードライブ83",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2021_Honda_Scoopy_Prestige_110_(20220216).jpg"
+   }
+  ],
+  "click125": [
+   {
+    "src": "photos/models/click125-1.jpg",
+    "w": 960,
+    "h": 901,
+    "title": "2018 Honda Vario 125 CBS (20211017)",
+    "author": "オーバードライブ83",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2018_Honda_Vario_125_CBS_(20211017).jpg"
+   },
+   {
+    "src": "photos/models/click125-2.jpg",
+    "w": 960,
+    "h": 966,
+    "title": "2022 Honda Vario 125 CBS-ISS (20221105)",
+    "author": "オーバードライブ83",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Honda_Vario_125_CBS-ISS_(20221105).jpg"
+   }
+  ],
+  "click160": [
+   {
+    "src": "photos/models/click160-1.jpg",
+    "w": 960,
+    "h": 837,
+    "title": "2022 Honda Click 160 ABS",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Honda_Click_160_ABS.jpg"
+   },
+   {
+    "src": "photos/models/click160-2.jpg",
+    "w": 960,
+    "h": 949,
+    "title": "2022 Honda Click 160 Standard",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Honda_Click_160_Standard.jpg"
+   }
+  ],
+  "filano": [
+   {
+    "src": "photos/models/filano-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2022 Yamaha Grand Filano Hybrid Connected",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Yamaha_Grand_Filano_Hybrid_Connected.jpg"
+   },
+   {
+    "src": "photos/models/filano-2.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2022 Yamaha Grand Filano Hybrid Connected ABS",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Yamaha_Grand_Filano_Hybrid_Connected_ABS.jpg"
+   }
+  ],
+  "zoomerx": [
+   {
+    "src": "photos/models/zoomerx-1.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "Honda ZoomerX",
+    "author": "CNS Images",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Honda_ZoomerX.jpg"
+   },
+   {
+    "src": "photos/models/zoomerx-2.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "Honda Zoomer X",
+    "author": "Supportasiaster",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Honda_Zoomer_X.JPG"
+   }
+  ],
+  "pcx160": [
+   {
+    "src": "photos/models/pcx160-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2023 Honda PCX 160 ABS",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2023_Honda_PCX_160_ABS.jpg"
+   },
+   {
+    "src": "photos/models/pcx160-2.jpg",
+    "w": 960,
+    "h": 724,
+    "title": "HONDA PCX 160 China",
+    "author": "Dinkun Chen",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:HONDA_PCX_160_China.jpg"
+   }
+  ],
+  "nmax155": [
+   {
+    "src": "photos/models/nmax155-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2025 Yamaha NMAX 155 Standard",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2025_Yamaha_NMAX_155_Standard.jpg"
+   },
+   {
+    "src": "photos/models/nmax155-2.jpg",
+    "w": 960,
+    "h": 948,
+    "title": "2020 Yamaha NMAX 155 ABS (20200810) 01",
+    "author": "オーバードライブ83",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2020_Yamaha_NMAX_155_ABS_(20200810)_01.jpg"
+   }
+  ],
+  "adv160": [
+   {
+    "src": "photos/models/adv160-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2026 Honda ADV160 Roadsync Type",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2026_Honda_ADV160_Roadsync_Type.jpg"
+   },
+   {
+    "src": "photos/models/adv160-2.jpg",
+    "w": 960,
+    "h": 540,
+    "title": "Honda ADV160 parked in Kopitiam Ancol - Jambi City, JA",
+    "author": "Firzafp",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Honda_ADV160_parked_in_Kopitiam_Ancol_-_Jambi_City,_JA.jpg"
+   }
+  ],
+  "xmax300": [
+   {
+    "src": "photos/models/xmax300-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2024 Yamaha XMAX 300 Tech MAX",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2024_Yamaha_XMAX_300_Tech_MAX.jpg"
+   },
+   {
+    "src": "photos/models/xmax300-2.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2022 Yamaha XMAX 300 Connected",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Yamaha_XMAX_300_Connected.jpg"
+   }
+  ],
+  "forza350": [
+   {
+    "src": "photos/models/forza350-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2024 Honda Forza 350 Roadsync Type",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2024_Honda_Forza_350_Roadsync_Type.jpg"
+   },
+   {
+    "src": "photos/models/forza350-2.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2022 Honda Forza 350 Standard",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Honda_Forza_350_Standard.jpg"
+   }
+  ],
+  "wave110": [
+   {
+    "src": "photos/models/wave110-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2026 Honda Wave 110 Special Edition (Alloy Type)",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2026_Honda_Wave_110_Special_Edition_(Alloy_Type).jpg"
+   },
+   {
+    "src": "photos/models/wave110-2.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "Honda Wave",
+    "author": "BlackFly",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Honda_Wave.jpg"
+   }
+  ],
+  "supercub": [
+   {
+    "src": "photos/models/supercub-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2023 Honda Super Cub 110",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2023_Honda_Super_Cub_110.jpg"
+   },
+   {
+    "src": "photos/models/supercub-2.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2025 Honda Super Cub 110",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2025_Honda_Super_Cub_110.jpg"
+   }
+  ],
+  "vespa": [
+   {
+    "src": "photos/models/vespa-1.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "Piaggio Vespa Sprint",
+    "author": "https://pixnio.com/author/redfox",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Piaggio_Vespa_Sprint.jpg"
+   },
+   {
+    "src": "photos/models/vespa-2.jpg",
+    "w": 960,
+    "h": 731,
+    "title": "Vespa Sprint S 125 i-get 2026",
+    "author": "MotorideSA",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Vespa_Sprint_S_125_i-get_2026.jpg"
+   }
+  ],
+  "xsr155": [
+   {
+    "src": "photos/models/xsr155-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2019 Yamaha XSR155 Premium",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2019_Yamaha_XSR155_Premium.jpg"
+   },
+   {
+    "src": "photos/models/xsr155-2.jpg",
+    "w": 960,
+    "h": 540,
+    "title": "Yamaha XSR155 parked near Masjid Sultan - Singapore",
+    "author": "Firzafp",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Yamaha_XSR155_parked_near_Masjid_Sultan_-_Singapore.jpg"
+   }
+  ],
+  "mt03": [
+   {
+    "src": "photos/models/mt03-1.jpg",
+    "w": 960,
+    "h": 640,
+    "title": "YAMAHA MT-03 at the Tokyo Motor Show 2015",
+    "author": "PekePON",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:YAMAHA_MT-03_at_the_Tokyo_Motor_Show_2015.jpg"
+   }
+  ],
+  "ninja400": [
+   {
+    "src": "photos/models/ninja400-1.jpg",
+    "w": 960,
+    "h": 674,
+    "title": "Kawasaki Ninja 400",
+    "author": "Rikita",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kawasaki_Ninja_400.jpg"
+   },
+   {
+    "src": "photos/models/ninja400-2.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "Kawasaki Ninja 400 June 2022",
+    "author": "Kidfly182",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kawasaki_Ninja_400_June_2022.jpg"
+   }
+  ],
+  "crf300l": [
+   {
+    "src": "photos/models/crf300l-1.jpg",
+    "w": 960,
+    "h": 960,
+    "title": "2022 Honda CRF300L",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2022_Honda_CRF300L.jpg"
+   },
+   {
+    "src": "photos/models/crf300l-2.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "2024 Honda CRF300L",
+    "author": "Chanokchon",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2024_Honda_CRF300L.jpg"
+   }
+  ],
+  "cb500x": [
+   {
+    "src": "photos/models/cb500x-1.jpg",
+    "w": 960,
+    "h": 680,
+    "title": "Honda CB500X 2024-05-23",
+    "author": "Wikisympathisant",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Honda_CB500X_2024-05-23.jpg"
+   },
+   {
+    "src": "photos/models/cb500x-2.jpg",
+    "w": 960,
+    "h": 720,
+    "title": "2016-Honda-CB500X-right",
+    "author": "Blacktav",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:2016-Honda-CB500X-right.jpg"
+   }
+  ]
+ },
+ "places": {
+  "cnx": [
+   {
+    "src": "photos/places/cnx-1.jpg",
+    "w": 1280,
+    "h": 678,
+    "title": "20171105 Tha Phae Gate Chiang Mai 9784 DxO",
+    "author": "Jakub Hałun",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:20171105_Tha_Phae_Gate_Chiang_Mai_9784_DxO.jpg"
+   },
+   {
+    "src": "photos/places/cnx-2.jpg",
+    "w": 1280,
+    "h": 853,
+    "title": "Wat Phra That Doi Suthep, Golden Buddha, Doi Suthep, Thailand",
+    "author": "Vyacheslav Argenberg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Wat_Phra_That_Doi_Suthep,_Golden_Buddha,_Doi_Suthep,_Thailand.jpg"
+   },
+   {
+    "src": "photos/places/cnx-3.jpg",
+    "w": 1280,
+    "h": 775,
+    "title": "Chiang Mai - East gate of the city wall - 0001",
+    "author": "Stefan Fussan",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Chiang_Mai_-_East_gate_of_the_city_wall_-_0001.jpg"
+   }
+  ],
+  "pai": [
+   {
+    "src": "photos/places/pai-1.jpg",
+    "w": 1280,
+    "h": 720,
+    "title": "Pai canyon 2",
+    "author": "Sgroey",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pai_canyon_2.jpg"
+   },
+   {
+    "src": "photos/places/pai-2.jpg",
+    "w": 1280,
+    "h": 960,
+    "title": "Pai Walking Street 2",
+    "author": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pai_Walking_Street_2.jpg"
+   },
+   {
+    "src": "photos/places/pai-3.jpg",
+    "w": 1280,
+    "h": 960,
+    "title": "Pai Canyon 3",
+    "author": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pai_Canyon_3.jpg"
+   }
+  ],
+  "hkt": [
+   {
+    "src": "photos/places/hkt-1.jpg",
+    "w": 1280,
+    "h": 960,
+    "title": "Patong Beach Phuket November 2012",
+    "author": "Arnaud-Victor Monteux",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Patong_Beach_Phuket_November_2012.jpg"
+   },
+   {
+    "src": "photos/places/hkt-2.jpg",
+    "w": 1280,
+    "h": 720,
+    "title": "Kata Beach1",
+    "author": "Radek Kucharski",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Kata_Beach1.jpg"
+   },
+   {
+    "src": "photos/places/hkt-3.jpg",
+    "w": 1280,
+    "h": 960,
+    "title": "Long-tail boats on Patong Beach Phuket",
+    "author": "Arnaud-Victor Monteux",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Long-tail_boats_on_Patong_Beach_Phuket.jpg"
+   }
+  ],
+  "kbi": [
+   {
+    "src": "photos/places/kbi-1.jpg",
+    "w": 1280,
+    "h": 747,
+    "title": "West Rai Leh (3)",
+    "author": "Krzysztof Golik",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:West_Rai_Leh_(3).jpg"
+   },
+   {
+    "src": "photos/places/kbi-2.jpg",
+    "w": 1280,
+    "h": 853,
+    "title": "Railay, Krabi, Thailand",
+    "author": "Vyacheslav Argenberg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Railay,_Krabi,_Thailand.jpg"
+   },
+   {
+    "src": "photos/places/kbi-3.jpg",
+    "w": 1280,
+    "h": 960,
+    "title": "Rai Leh Bay",
+    "author": "Christophe95",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Rai_Leh_Bay.jpg"
+   }
+  ],
+  "usm": [
+   {
+    "src": "photos/places/usm-1.jpg",
+    "w": 1280,
+    "h": 809,
+    "title": "Chaweng Beach, Koh Samui (27953535942)",
+    "author": "Damian Moore",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Chaweng_Beach,_Koh_Samui_(27953535942).jpg"
+   },
+   {
+    "src": "photos/places/usm-2.jpg",
+    "w": 1280,
+    "h": 720,
+    "title": "Lamai Beach, Koh Samui (48107374183)",
+    "author": "Fabio Achilli from Milano, Italy",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Lamai_Beach,_Koh_Samui_(48107374183).jpg"
+   },
+   {
+    "src": "photos/places/usm-3.jpg",
+    "w": 1280,
+    "h": 854,
+    "title": "Chaweng Beach",
+    "author": "Maksim Sundukov",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Chaweng_Beach.jpg"
+   }
+  ],
+  "kto": [
+   {
+    "src": "photos/places/kto-1.jpg",
+    "w": 1280,
+    "h": 853,
+    "title": "Koh Tao Sairee Beach",
+    "author": "User: (WT-shared) Whatsinaname at wts wikivoyage",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "page": "https://commons.wikimedia.org/wiki/File:Koh_Tao_Sairee_Beach.jpg"
+   },
+   {
+    "src": "photos/places/kto-2.jpg",
+    "w": 1280,
+    "h": 720,
+    "title": "Sairee Beach, Koh Tao (48114213303)",
+    "author": "Fabio Achilli from Milano, Italy",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Sairee_Beach,_Koh_Tao_(48114213303).jpg"
+   },
+   {
+    "src": "photos/places/kto-3.jpg",
+    "w": 1280,
+    "h": 720,
+    "title": "Mae Haad Bay, Koh Tao (48109233033)",
+    "author": "Fabio Achilli from Milano, Italy",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Mae_Haad_Bay,_Koh_Tao_(48109233033).jpg"
+   }
+  ],
+  "bkk": [
+   {
+    "src": "photos/places/bkk-1.jpg",
+    "w": 1280,
+    "h": 666,
+    "title": "Chao Phraya River and Bangkok riverside skyline (070)",
+    "author": "Gkm563",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Chao_Phraya_River_and_Bangkok_riverside_skyline_(070).jpg"
+   },
+   {
+    "src": "photos/places/bkk-2.jpg",
+    "w": 1280,
+    "h": 720,
+    "title": "Baiyoke Sky Hotel, Ratchaprarop Road, Ratchathewi, Bangkok (6906983176)",
+    "author": "David McKelvey from Brisbane, Australia",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Baiyoke_Sky_Hotel,_Ratchaprarop_Road,_Ratchathewi,_Bangkok_(6906983176).jpg"
+   },
+   {
+    "src": "photos/places/bkk-3.jpg",
+    "w": 1280,
+    "h": 666,
+    "title": "Bangkok Busses At Victory Monument",
+    "author": "Khxwklong",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Bangkok_Busses_At_Victory_Monument.jpg"
+   }
+  ],
+  "pty": [
+   {
+    "src": "photos/places/pty-1.jpg",
+    "w": 1280,
+    "h": 879,
+    "title": "Pattaya Beach, Pattaya Bay, Thailand",
+    "author": "Vyacheslav Argenberg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pattaya_Beach,_Pattaya_Bay,_Thailand.jpg"
+   },
+   {
+    "src": "photos/places/pty-2.jpg",
+    "w": 1280,
+    "h": 960,
+    "title": "Jomtien beach 03",
+    "author": "Slyronit",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Jomtien_beach_03.jpg"
+   },
+   {
+    "src": "photos/places/pty-3.jpg",
+    "w": 1280,
+    "h": 853,
+    "title": "Pattaya Beach, Thailand",
+    "author": "Vyacheslav Argenberg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Pattaya_Beach,_Thailand.jpg"
+   }
+  ]
+ }
+}

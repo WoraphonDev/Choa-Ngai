@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ฝั่งร้าน เช่าง่าย · ความปลอดภัย</title>
+<meta name="claude:search" content="เอกสารความปลอดภัยฝั่งร้าน (partner) ของเช่าง่าย Easy Rent: ชั้นป้องกันตั้งแต่ยืนยันตัวตน Better Auth เลือกร้าน Row Level Security สิทธิ์คอลัมน์ ไปจนถึง audit log ตารางสิทธิ์เจ้าของ ผู้จัดการ พนักงาน แผนภาพลำดับคำขอและ webhook ของ PMS การส่งไฟล์ และจุดอ่อน 13 ข้อพร้อมวิธีแก้ เหมือน security review หรือ threat model">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#e2e5ea,#323742);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--or-bg:light-dark(#fff1ec,#3a2018);--ok:light-dark(#0b7a43,#5dd39e);--ok-bg:light-dark(#e7f6ee,#173226);--warn:light-dark(#9a5b00,#f5c26b);--warn-bg:light-dark(#fff6e0,#352a14);--bad:light-dark(#c02626,#ff8a8a);--bad-bg:light-dark(#fdecec,#3a1c1c);--note:light-dark(#eef3ff,#1a2236);--blue:light-dark(#1d4ed8,#8fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--or);text-underline-offset:3px}
+b{font-weight:600}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.hero{padding:clamp(28px,5vw,56px) 0 28px;border-bottom:1px solid var(--line);background:var(--or-bg)}
+.eyebrow{font:700 14px/1 "Plus Jakarta Sans","Anuphan",sans-serif;color:var(--or);margin:0 0 12px}
+h1{font:700 clamp(30px,4.6vw,48px)/1.15 "Anuphan",sans-serif;margin:0 0 14px;text-wrap:balance;max-width:24ch}
+.lead{color:var(--mute);margin:0;font-size:clamp(17px,1.6vw,19px);max-width:68ch}
+.meta{font-size:14px;color:var(--mute);margin:14px 0 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px 6px;list-style:none;padding:0;margin:24px 0 0;counter-reset:f}
+.flow li{counter-increment:f;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 6px}
+.flow li::before{content:counter(f);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--or);color:#fff;font:700 13px "Plus Jakarta Sans",sans-serif}
+.flow li.adm::before{background:var(--blue)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:14px 0 0}
+.layout{display:grid;gap:40px;padding:32px 0 80px}
+@media (min-width:1080px){.layout{grid-template-columns:260px 1fr}}
+.toc{font-size:15px}
+@media (min-width:1080px){.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding-right:8px}}
+.toc ol{list-style:none;margin:0;padding:0}
+.toc a{display:flex;gap:10px;align-items:baseline;padding:6px 8px;border-radius:8px;color:var(--ink);text-decoration:none}
+.toc a span{font:700 12px "Plus Jakarta Sans",sans-serif;color:var(--or);min-width:20px}
+.toc a:hover,.toc a.is-on{background:var(--or-bg)}
+.toc a.is-on{color:var(--or)}
+details.toc-m{border:1px solid var(--line);border-radius:14px;padding:4px 14px;background:var(--card)}
+details.toc-m summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px;display:flex;align-items:center}
+@media (min-width:1080px){details.toc-m{border:0;padding:0;background:none}details.toc-m summary{display:none}}
+main>section{margin:0 0 8px;padding-top:28px;border-top:2px solid var(--ink)}
+main>section+section{margin-top:56px}
+h2{font:700 clamp(23px,2.6vw,30px)/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+h2 small{display:block;font:700 14px "Plus Jakarta Sans","Anuphan",sans-serif;color:var(--or);margin-bottom:4px}
+h3{font:700 20px/1.35 "Anuphan",sans-serif;margin:36px 0 10px}
+h4{font:700 17px/1.4 "Anuphan",sans-serif;margin:0}
+p{margin:0 0 12px;max-width:75ch}
+.intro{color:var(--mute);margin-bottom:18px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.case{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--bg)}
+.case header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:8px}
+.case .id{font:700 13px "Plus Jakarta Sans",sans-serif;color:var(--or)}
+.case ol,.case ul{margin:6px 0 8px;padding-left:22px;font-size:15.5px;line-height:1.6}
+.case li{margin:2px 0}
+.case .who{font-size:14px;color:var(--mute);margin:0 0 4px}
+.case .gap{font-size:14.5px;background:var(--bad-bg);color:var(--ink);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.case .ref{font-size:14.5px;background:var(--note);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.tag{display:inline-block;font:600 12.5px/1 "Anuphan",sans-serif;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.t-ok{background:var(--ok-bg);color:var(--ok)}.t-part{background:var(--warn-bg);color:var(--warn)}.t-no{background:var(--bad-bg);color:var(--bad)}.t-adm{background:var(--note);color:var(--blue)}
+.callout{border-left:4px solid var(--or);border-radius:0;background:var(--or-bg);padding:14px 18px;margin:16px 0;max-width:none}
+.callout p:last-child{margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:14px;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+thead th{font-size:13.5px;color:var(--mute);font-weight:600;background:var(--card)}
+tbody tr:last-child td{border-bottom:0}
+.states{display:grid;gap:12px;margin:14px 0}
+.sm{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
+.sm h4{margin-bottom:10px}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14.5px}
+.st{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:600}
+.st.end{border-color:var(--ok);color:var(--ok)}.st.x{border-color:var(--bad);color:var(--bad)}
+.arw{color:var(--mute)}
+.chain small{color:var(--mute);font-size:13.5px}
+.er{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));margin:16px 0}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.box h4{font-size:15px;color:var(--or);margin-bottom:6px}
+.box ul{list-style:none;margin:0;padding:0;font-size:14.5px;line-height:1.55}
+.box li{padding:5px 0;border-top:1px dashed var(--line)}
+.box li:first-child{border-top:0}
+.box li code{font-size:13px}
+.box li span{display:block;color:var(--mute);font-size:13.5px}
+.layers{display:grid;gap:8px;margin:16px 0;counter-reset:l}
+.layer{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.layer::before{counter-increment:l;content:counter(l);display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);font:700 15px "Plus Jakarta Sans",sans-serif}
+.layer p{margin:0;font-size:15.5px}
+.prio{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px;counter-reset:p}
+.prio li{counter-increment:p;display:grid;grid-template-columns:38px 1fr;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15.5px}
+.prio li::before{content:counter(p);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--or);color:#fff;font:700 14px "Plus Jakarta Sans",sans-serif}
+.prio li p{margin:2px 0 0;color:var(--mute);font-size:14.5px}
+.kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));margin:22px 0 0}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.kpi b{display:block;font:700 32px/1.1 "Plus Jakarta Sans",sans-serif;color:var(--or)}
+.kpi span{font-size:14.5px;color:var(--mute)}
+.src{font-size:14.5px;line-height:1.6;padding-left:20px}
+footer{border-top:1px solid var(--line);padding:24px 0 48px;color:var(--mute);font-size:14px}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:12.5px}.stack td:empty{display:none}}
+
+.dia{border:1px solid var(--line);border-radius:14px;padding:14px 16px 10px;margin:18px 0;background:var(--bg)}
+.dia figcaption{font-weight:600;font-size:15px;margin:0 0 8px}
+.dia .scroll{overflow-x:auto}
+.dia pre.mermaid{margin:0;font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre;background:none;display:flex;justify-content:center}
+.dia pre.mermaid svg{max-width:100%;height:auto}
+.dia.wide pre.mermaid svg{min-width:640px}
+.dia .hint{margin:-4px 0 8px;font-size:14px;color:var(--mute)}
+.dia.erd pre.mermaid{justify-content:flex-start}
+.erd-svg{display:block;max-width:none;font-family:Anuphan,system-ui,sans-serif}
+.erd-svg .erh{font-size:13.5px}
+.erd-svg .ern{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+.erd-svg .erk{font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.erd-svg .ert2{font-size:11.5px}
+.dia.erd .scroll{padding-bottom:4px}
+.wf-svg{display:block;margin:0 auto;font-family:Anuphan,system-ui,sans-serif}
+.wf-svg .wft{font-size:14px;font-weight:600}
+.wf-svg .wfs{font-size:12.5px}
+.wf-svg .wfl{font-size:12px;font-weight:600}
+.wf-svg .wfh{font-size:13px;font-weight:600}
+.docs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.docs a{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.docs a[aria-current]{background:var(--or);border-color:var(--or);color:#fff}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<nav class="docs" aria-label="ชุดเอกสารฝั่งร้าน"><a href="https://claude.ai/artifact/4fZSmaBfFJoWPF55WVnUVK">Workflow ทุกเคส</a><a href="https://claude.ai/artifact/JCiCHyodLgFenCEZRMZF9U">ฐานข้อมูล และ ER diagram</a><a href="https://claude.ai/artifact/Dfp9YXTy25M1jQaHKfNZE8" aria-current="page">ความปลอดภัย</a></nav>
+<p class="eyebrow">ชุดเอกสารฝั่งร้าน (Partner) · หน้า 3 จาก 3</p>
+<h1>ฝั่งร้าน เช่าง่าย: ความปลอดภัย</h1>
+<p class="lead">ข้อมูลแต่ละร้านแยกกันด้วย Row Level Security ในฐานข้อมูล จึงยังกันข้ามร้านได้แม้ API มีบั๊ก แต่ภายในร้านเดียวกันยังมีช่องโหว่ <b>3 ข้อระดับสูง</b>: PIN 4 หลักถอดกลับได้ ตรวจ PIN ได้ไม่จำกัดครั้ง และพนักงานแก้ราคาหรือยกเลิกการจองได้เกินสิทธิ์</p>
+
+<div class="kpis"><div class="kpi"><b>7</b><span>ชั้นป้องกัน</span></div><div class="kpi"><b>3</b><span>จุดอ่อนระดับสูง</span></div><div class="kpi"><b>13</b><span>จุดอ่อนทั้งหมด</span></div><div class="kpi"><b>3</b><span>role ฐานข้อมูล</span></div></div>
+<p class="meta">อ้างอิงจากโค้ดในโปรเจกต์ (db/migrations 0000–0030, server/, src/apps/partner/) ณ 13 ธ.ค. 2026 · สิ่งที่ยังไม่ได้สร้างเขียนกำกับว่า "ข้อเสนอ"</p>
+</div></header>
+<div class="wrap layout">
+<nav class="toc" aria-label="สารบัญ"><details class="toc-m" open><summary>สารบัญ</summary><ol><li><a href="#security"><span>1</span>ชั้นป้องกันของคำขอ</a></li><li><a href="#perm"><span>2</span>สิทธิ์ตามบทบาท</a></li><li><a href="#files"><span>3</span>ไฟล์และการเชื่อมต่อภายนอก</a></li><li><a href="#weak"><span>4</span>จุดอ่อนที่พบ เรียงตามความเสี่ยง</a></li></ol></details></nav>
+<main>
+<section id="security">
+<h2><small>ส่วนที่ 1</small>ชั้นป้องกันของคำขอ</h2>
+<p class="intro">ทุกคำขอฝั่งร้านผ่าน 7 ชั้น ชั้นที่ 3–4 อยู่ในฐานข้อมูล จึงยังกันได้แม้โค้ด API มีบั๊ก</p>
+<div class="layers">
+<div class="layer"><p><b>ยืนยันตัวตน</b> · Better Auth ไม่มีรหัสผ่าน · รหัสอีเมลเก็บแบบ hash · cookie httpOnly SameSite=Lax · session 30 วัน · หลังบ้านต้อง passkey · งานเสี่ยงฝั่งร้านต้องเข้าสู่ระบบมาไม่เกิน 10 นาที (ยืนยันซ้ำ) · DEV_LOGIN ปิดอัตโนมัติใน production (เซิร์ฟเวอร์ไม่ยอมเริ่ม)</p></div>
+<div class="layer"><p><b>เลือกร้าน</b> · header <code>X-Shop-Id</code> → <code>set_config('app.user_id' / 'app.shop_id')</code> เฉพาะทรานแซกชัน → ไม่ใช่สมาชิก = 403 <code>not_a_member</code></p></div>
+<div class="layer"><p><b>Row Level Security</b> · ทุกตารางร้าน <code>shop_id = app.shop_id() and app.is_member()</code> · บางตารางเช็กบทบาทในฐานข้อมูล (ทริป แพ็กเกจ เคล็ดลับ) · ลูกค้าเห็นเฉพาะของตัวเอง</p></div>
+<div class="layer"><p><b>สิทธิ์ระดับคอลัมน์</b> · ร้านแก้ <code>shops</code> ได้เฉพาะคอลัมน์โปรไฟล์ (status คอมมิชชัน คะแนน แก้ไม่ได้) · ทีมเขียนผ่านฟังก์ชัน SECURITY DEFINER เท่านั้น · role แอปไม่มีสิทธิ์ DELETE</p></div>
+<div class="layer"><p><b>เช็กบทบาทใน API</b> · <code>manager()</code> สำหรับงานของเจ้าของ/ผู้จัดการ · <code>notStaff()</code> สำหรับทีม · ตรวจข้อมูลด้วย Zod ทุก endpoint (422 <code>invalid</code>)</p></div>
+<div class="layer"><p><b>ไฟล์และ PMS</b> · ตรวจไบต์แรก เขียนรูปใหม่ไม่มี GPS · เอกสารเก็บพื้นที่ส่วนตัว ลบ 90 วัน · API key PMS เข้ารหัส AES-256-GCM · URL https ไม่ชี้ภายใน · webhook HMAC + กันซ้ำ</p></div>
+<div class="layer"><p><b>บันทึกย้อนหลัง</b> · <code>sys.audit_log</code> ทุกการกระทำสำคัญ (ราคา รูป ทีม PMS ส่งมอบรถ) · การกระทำของทีมงานที่กระทบร้านเป็น risky ต้องมีเหตุผล · แอปเขียนได้อย่างเดียว อ่านไม่ได้</p></div>
+</div><figure class="dia wf"><figcaption>เส้นทางคำขอจากเว็บร้านถึงฐานข้อมูล</figcaption><div class="scroll"><svg class="wf-svg" viewBox="0 0 799 641" width="799" height="641" style="width:100%;max-width:799px;min-width:623px;height:auto" role="img"><defs><marker id="wf-reqflow-n" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-reqflow-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--ok)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-reqflow-bad" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-reqflow-back" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><rect x="34" y="270" width="710" height="316" rx="8" fill="none" stroke="var(--mute)" stroke-dasharray="5 4"/><line x1="94" y1="60" x2="94" y2="616" stroke="var(--line)" stroke-width="1.2"/><rect x="34.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="94" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">เว็บร้าน</text><line x1="324" y1="60" x2="324" y2="616" stroke="var(--line)" stroke-width="1.2"/><rect x="264.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="324" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">API (Hono)</text><line x1="554" y1="60" x2="554" y2="616" stroke="var(--line)" stroke-width="1.2"/><rect x="494.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="554" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">PostgreSQL</text><path d="M94 100 H322" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="209.0" y="89" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">คำขอ + cookie session + X-Shop-Id</text><path d="M324 138 H350 V154 H327" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="358" y="146" dominant-baseline="central" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">ตรวจ session (Better Auth) · ตรวจข้อมูล (Zod)</text><path d="M324 192 H552" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="439.0" y="181" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">BEGIN · set_config(app.user_id, app.shop_id)</text><path d="M324 238 H552" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="439.0" y="227" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">app.is_member()</text><rect x="34" y="270" width="79.19999999999999" height="20" rx="0" fill="var(--note)"/><text x="43" y="280" dominant-baseline="central" class="wfl" fill="var(--blue)">ไม่ใช่สมาชิก</text><path d="M324 306 H96" fill="none" stroke="var(--mute)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#wf-reqflow-n)"/><text x="209.0" y="295" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">403 not_a_member</text><line x1="34" y1="338" x2="744" y2="338" stroke="var(--mute)" stroke-dasharray="5 4"/><rect x="34" y="338" width="72.4" height="20" rx="0" fill="var(--note)"/><text x="43" y="348" dominant-baseline="central" class="wfl" fill="var(--blue)">เป็นสมาชิก</text><path d="M324 366 H350 V382 H327" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="358" y="374" dominant-baseline="central" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">เช็กบทบาท manager() ถ้าเป็นงานเจ้าของหรือผู้จัดการ</text><path d="M324 420 H552" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="439.0" y="409" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">SQL (RLS กรอง shop_id + สิทธิ์คอลัมน์)</text><path d="M324 466 H552" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-reqflow-n)"/><text x="439.0" y="455" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">insert sys.audit_log</text><path d="M554 512 H326" fill="none" stroke="var(--mute)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#wf-reqflow-n)"/><text x="439.0" y="501" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">ผล · COMMIT</text><path d="M324 558 H96" fill="none" stroke="var(--mute)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#wf-reqflow-n)"/><text x="209.0" y="547" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">JSON</text></svg></div></figure>
+<p>Role ฐานข้อมูล: <code>chounngang_app</code> (อยู่ใต้ RLS เสมอ) · <code>chounngang_worker</code> (ข้าม RLS สำหรับเข้าสู่ระบบ outbox PMS) · <code>chounngang_admin</code> (หลังบ้าน สิทธิ์จำกัดคอลัมน์ ไม่มีสิทธิ์ pay/msg/pms/ads)</p>
+
+</section>
+<section id="perm"><h2><small>ส่วนที่ 2</small>สิทธิ์ตามบทบาท</h2><p class="intro">ตารางนี้คือสิทธิ์ที่ควรเป็น คอลัมน์สุดท้ายบอกว่าโค้ดตอนนี้ต่างจากนี้ตรงไหน</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>งาน</th><th>เจ้าของ</th><th>ผู้จัดการ</th><th>พนักงาน</th><th>หมายเหตุจากโค้ด</th></tr></thead>
+<tbody>
+<tr><td>ดูการจอง ส่งมอบ รับคืน ไม่มารับ</td><td>✓</td><td>✓</td><td>✓</td><td>ตรงกัน</td></tr>
+<tr><td>ตอบข้อความ</td><td>✓</td><td>✓</td><td>✓</td><td>ตรงกัน</td></tr>
+<tr><td>ตอบรีวิว ตอบคำถาม</td><td>✓</td><td>✓</td><td>เลือกได้</td><td>ตอนนี้พนักงานทำได้เสมอ</td></tr>
+<tr><td>แก้ราคา จำนวนรถ ปฏิทิน</td><td>✓</td><td>✓</td><td>—</td><td><b>API ยังให้พนักงานทำได้</b></td></tr>
+<tr><td>แก้จองซ้อน (ยกเลิก)</td><td>✓</td><td>✓</td><td>จัดรถทดแทนเท่านั้น</td><td><b>API ยังให้พนักงานยกเลิกได้</b></td></tr>
+<tr><td>ข้อมูลร้าน รูป เงื่อนไขยกเลิก โปรโมต PMS</td><td>✓</td><td>✓</td><td>—</td><td>ตรงกัน</td></tr>
+<tr><td>ทริป แพ็กเกจ คู่มือ</td><td>✓</td><td>✓</td><td>ดูลูกค้ารอบ ปิดรอบ</td><td>ตรงกัน</td></tr>
+<tr><td>เชิญ/เอาพนักงานออก</td><td>✓</td><td>✓</td><td>—</td><td>ตรงกัน</td></tr>
+<tr><td>แต่งตั้งผู้จัดการ เปลี่ยนบทบาท</td><td>✓</td><td>—</td><td>—</td><td>ตรงกัน</td></tr>
+</tbody></table></div></section>
+<section id="files"><h2><small>ส่วนที่ 3</small>ไฟล์และการเชื่อมต่อภายนอก</h2><p class="intro">เอกสารของผู้สมัครเก็บแยกในพื้นที่ส่วนตัว ส่วน PMS ของร้านต้องผ่านการตรวจ URL และลายเซ็นทุกครั้ง</p><figure class="dia wf"><figcaption>ส่งเอกสารใบสมัคร</figcaption><div class="scroll"><svg class="wf-svg" viewBox="0 0 817 614" width="817" height="614" style="width:100%;max-width:817px;min-width:637px;height:auto" role="img"><defs><marker id="wf-upload-n" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-upload-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--ok)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-upload-bad" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-upload-back" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g><path d="M408.0 64.0 V118.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M519.0 140.0 H551.0" fill="none" stroke="var(--bad)" stroke-width="1.3" marker-end="url(#wf-upload-bad)"/><path d="M408.0 160.0 V214.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M519.0 236.0 H551.0" fill="none" stroke="var(--bad)" stroke-width="1.3" marker-end="url(#wf-upload-bad)"/><path d="M408.0 256.0 V284.0 H152.0 V310.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M408.0 256.0 V310.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M152.0 367.0 V395.0 H408.0 V421.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M408.0 367.0 V421.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M408.0 478.0 V506.0 H152.0 V532.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><path d="M408.0 478.0 V506.0 H664.0 V532.0" fill="none" stroke="var(--mute)" stroke-width="1.3" marker-end="url(#wf-upload-n)"/><rect x="297.0" y="24.0" width="222" height="40" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="408.0" y="42.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">ผู้สมัครเลือกไฟล์</text><rect x="297.0" y="120.0" width="222" height="40" rx="10" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="5 4"/><text x="408.0" y="138.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--ink)">ไม่เกิน 10 MB?</text><rect x="553.0" y="120.0" width="222" height="40" rx="10" fill="var(--bad-bg)" stroke="var(--bad)" stroke-width="1.2"/><text x="664.0" y="138.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--bad)">file_too_large</text><rect x="297.0" y="216.0" width="222" height="40" rx="10" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="5 4"/><text x="408.0" y="234.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--ink)">ไบต์แรกเป็น PDF / JPEG / PNG?</text><rect x="553.0" y="216.0" width="222" height="40" rx="10" fill="var(--bad-bg)" stroke="var(--bad)" stroke-width="1.2"/><text x="664.0" y="234.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--bad)">not_a_document</text><rect x="41.0" y="312.0" width="222" height="55" rx="10" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/><text x="152.0" y="330.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--ink)">sharp เขียนรูปใหม่</text><text x="152.0" y="350.0" text-anchor="middle" dominant-baseline="central" class="wfs" fill="var(--mute)">ไม่เกิน 3000 px · ลบ GPS</text><rect x="297.0" y="312.0" width="222" height="55" rx="10" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/><text x="408.0" y="330.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--ink)">ต้องมี %%EOF</text><text x="408.0" y="350.0" text-anchor="middle" dominant-baseline="central" class="wfs" fill="var(--mute)">เก็บตามที่ส่ง</text><rect x="297.0" y="423.0" width="222" height="55" rx="10" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/><text x="408.0" y="441.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--ink)">private/applications/…</text><text x="408.0" y="461.0" text-anchor="middle" dominant-baseline="central" class="wfs" fill="var(--mute)">ไม่มีลิงก์สาธารณะ</text><rect x="41.0" y="534.0" width="222" height="55" rx="10" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/><text x="152.0" y="552.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--ink)">ทีมงานเปิดดู</text><text x="152.0" y="572.0" text-anchor="middle" dominant-baseline="central" class="wfs" fill="var(--mute)">บันทึก audit ทุกครั้ง</text><rect x="553.0" y="534.0" width="222" height="55" rx="10" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="1.2"/><text x="664.0" y="552.0" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--warn)">ลบไฟล์</text><text x="664.0" y="572.0" text-anchor="middle" dominant-baseline="central" class="wfs" fill="var(--ink)">ครบ 90 วันหลังตัดสิน</text><rect x="521.4" y="130.0" width="29.2" height="20" rx="6" fill="var(--bg)" stroke="var(--bad)" stroke-opacity=".35"/><text x="536.0" y="140.0" text-anchor="middle" dominant-baseline="central" class="wfl" fill="var(--bad)">ไม่</text><rect x="393.4" y="177.0" width="29.2" height="20" rx="6" fill="var(--bg)" stroke="var(--mute)" stroke-opacity=".35"/><text x="408.0" y="187.0" text-anchor="middle" dominant-baseline="central" class="wfl" fill="var(--mute)">ใช่</text><rect x="521.4" y="226.0" width="29.2" height="20" rx="6" fill="var(--bg)" stroke="var(--bad)" stroke-opacity=".35"/><text x="536.0" y="236.0" text-anchor="middle" dominant-baseline="central" class="wfl" fill="var(--bad)">ไม่</text><rect x="265.4" y="274.0" width="29.2" height="20" rx="6" fill="var(--bg)" stroke="var(--mute)" stroke-opacity=".35"/><text x="280.0" y="284.0" text-anchor="middle" dominant-baseline="central" class="wfl" fill="var(--mute)">รูป</text><rect x="390.1" y="273.0" width="35.8" height="20" rx="6" fill="var(--bg)" stroke="var(--mute)" stroke-opacity=".35"/><text x="408.0" y="283.0" text-anchor="middle" dominant-baseline="central" class="wfl" fill="var(--mute)">PDF</text></g></svg></div></figure><figure class="dia wf"><figcaption>PMS ส่งเหตุการณ์เข้ามา (webhook)</figcaption><div class="scroll"><svg class="wf-svg" viewBox="0 0 1029 503" width="1029" height="503" style="width:100%;max-width:1029px;min-width:802px;height:auto" role="img"><defs><marker id="wf-webhook-n" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-webhook-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--ok)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-webhook-bad" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--bad)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="wf-webhook-back" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1.5 1L8.5 5L1.5 9" fill="none" stroke="var(--mute)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><rect x="34" y="224" width="940" height="224" rx="8" fill="none" stroke="var(--mute)" stroke-dasharray="5 4"/><line x1="94" y1="60" x2="94" y2="478" stroke="var(--line)" stroke-width="1.2"/><rect x="34.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="94" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">PMS ของร้าน</text><line x1="324" y1="60" x2="324" y2="478" stroke="var(--line)" stroke-width="1.2"/><rect x="264.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="324" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">API</text><line x1="554" y1="60" x2="554" y2="478" stroke="var(--line)" stroke-width="1.2"/><rect x="494.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="554" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">PostgreSQL</text><line x1="784" y1="60" x2="784" y2="478" stroke="var(--line)" stroke-width="1.2"/><rect x="724.0" y="24" width="120" height="36" rx="10" fill="var(--or-bg)" stroke="var(--or)" stroke-width="1.2"/><text x="784" y="42" text-anchor="middle" dominant-baseline="central" class="wft" fill="var(--or)">worker</text><path d="M94 100 H322" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-webhook-n)"/><text x="209.0" y="89" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">POST /api/webhooks/pms/:id + ลายเซ็น</text><path d="M324 146 H552" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-webhook-n)"/><text x="439.0" y="135" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">อ่าน webhook secret (enc:v1)</text><path d="M324 184 H350 V200 H327" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-webhook-n)"/><text x="358" y="192" dominant-baseline="central" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">ถอด AES-256-GCM · HMAC-SHA256 · timingSafeEqual</text><rect x="34" y="224" width="92.8" height="20" rx="0" fill="var(--note)"/><text x="43" y="234" dominant-baseline="central" class="wfl" fill="var(--blue)">ลายเซ็นไม่ตรง</text><path d="M324 260 H96" fill="none" stroke="var(--mute)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#wf-webhook-n)"/><text x="209.0" y="249" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">bad_signature</text><line x1="34" y1="292" x2="974" y2="292" stroke="var(--mute)" stroke-dasharray="5 4"/><rect x="34" y="292" width="79.19999999999999" height="20" rx="0" fill="var(--note)"/><text x="43" y="302" dominant-baseline="central" class="wfl" fill="var(--blue)">ลายเซ็นตรง</text><path d="M324 328 H552" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-webhook-n)"/><text x="439.0" y="317" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">insert inbound_events (ซ้ำ = ข้าม)</text><path d="M324 374 H96" fill="none" stroke="var(--mute)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#wf-webhook-n)"/><text x="209.0" y="363" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">200</text><path d="M784 420 H556" fill="none" stroke="var(--ink)" stroke-width="1.3" marker-end="url(#wf-webhook-n)"/><text x="669.0" y="409" text-anchor="middle" class="wfs" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round">ประมวลผล · ลองใหม่ 1/5/15/60 นาที สูงสุด 5 ครั้ง</text></svg></div></figure></section>
+<section id="weak"><h2><small>ส่วนที่ 4</small>จุดอ่อนที่พบ เรียงตามความเสี่ยง</h2>
+<div class="tbl"><table class="stack">
+<thead><tr><th>ระดับ</th><th>ปัญหา</th><th>วิธีแก้ที่เสนอ</th></tr></thead>
+<tbody>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>PIN 4 หลักเก็บเป็น SHA-256 ไม่มี salt ถอดกลับได้ทันที</s></td><td>0031: HMAC-SHA256 ด้วยกุญแจบนเซิร์ฟเวอร์ (<code>PIN_HASH_KEY</code>, ไม่ใส่บน production เซิร์ฟเวอร์ไม่เริ่ม) คนที่อ่าน pin_hash ได้ก็ถอดไม่ได้ถ้าไม่มีกุญแจ · แถวเก่าเปลี่ยนเป็นแบบใหม่เมื่อกรอกถูก</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ตรวจ PIN ไม่จำกัดครั้ง (ทั้งรถและทริป)</s></td><td>ผิดติดกัน 5 ครั้ง ล็อก 15 นาที (429 <code>pin_locked</code>) นับในทรานแซกชันแยก จึงไม่หายเมื่อคำขอล้มเหลว · ถูกหนึ่งครั้งนับใหม่ · หน้าเว็บบอกว่าเหลือกี่ครั้ง</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>พนักงานแก้ราคา จำนวนรถ ปฏิทิน และยกเลิกผ่านจองซ้อนได้</s></td><td>API ตอบ 403 <code>owner_only</code> บน PATCH /fleet, PUT /inventory และยกเลิกจองซ้อน (พนักงานยังกด "จัดรถทดแทนแล้ว" ได้) · หน้ารุ่นรถและราคาเป็นแบบดูอย่างเดียวสำหรับพนักงาน</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>RLS ของตารางราคา/ปฏิทินเช็กแค่ "เป็นสมาชิก"</s></td><td>0032: shop.fleet_lines, inventory_days, addons แยก policy อ่าน = สมาชิกทุกคน · เพิ่ม/แก้/ลบ = <code>app.shop_role() in ('owner','manager')</code> · การจองผ่านฟังก์ชัน SECURITY DEFINER และ PMS sync ใช้ worker จึงไม่กระทบ</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s><code>bookings</code> และ <code>reviews</code> ให้ UPDATE ทุกคอลัมน์</s></td><td>0033: แก้ได้เฉพาะคอลัมน์ที่ API ใช้ (รีวิว = คำตอบของร้านเท่านั้น) · trigger <code>booking.guard_booking_money</code>: ค่าคอมมิชชัน = round(ยอดรวม × อัตรา) เสมอ และร้านเปลี่ยนเงินในการจองไม่ได้ ยกเลิกได้โดยค่าธรรมเนียม 0</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>จำกัดความถี่เก็บในหน่วยความจำต่อเครื่อง และเชื่อ x-forwarded-for ตัวแรก</s></td><td>0034: การค้นหาการจองนับใน <code>sys.rate_counters</code> (key เป็น hash) ใช้ร่วมทุกเครื่อง · IP: <code>TRUST_PROXY</code>=จำนวน proxy อ่านจากขวา ไม่ตั้ง = IP ของการเชื่อมต่อ (ตัวนับโฆษณายังอยู่ในหน่วยความจำ)</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ไม่ตรวจ Origin และไม่มี security headers</s></td><td><code>server/lib/guard.js</code>: POST/PUT/PATCH/DELETE ที่ใช้ cookie ต้องมาจากเว็บเรา (Origin หรือ Sec-Fetch-Site) ไม่งั้น 403 <code>bad_origin</code> ทั้ง API หลักและหลังบ้าน · nosniff, X-Frame-Options, frame-ancestors, Referrer-Policy, Permissions-Policy, HSTS บน https, no-store สำหรับ /api</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ยังไม่มี CSP คุม script</s></td><td>CSP แบบ &lt;meta&gt; ใส่ตอน build ทั้ง 3 เว็บ (vite.config.js): script จากเว็บเราเท่านั้น โค้ดก่อนวาดหน้าย้ายไป public/boot.js และ ssr-boot.js · แผนที่ใช้ tiles.openfreemap.org และ worker ของเรา · ตรวจแล้วไม่มี violation ในหน้าค้นหา แผนที่ ร้าน และหลังบ้าน</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ไม่มี 2FA สำหรับเจ้าของร้าน</s></td><td>ยืนยันก่อนงานเสี่ยง (<code>server/lib/reauth.js</code>): แต่งตั้งหรือถอดผู้จัดการ เชื่อมหรือตัด PMS แก้เงื่อนไขการยกเลิก ลบรุ่นรถ และยกเลิกการจองซ้อน ต้องเข้าสู่ระบบมาไม่เกิน 10 นาที ไม่อย่างนั้นตอบ 403 <code>reauth_required</code> (ตรวจที่เซิร์ฟเวอร์ ข้ามด้วยการเรียก API ตรงไม่ได้) · เว็บร้านเปิดกล่องข้างปุ่มให้ยืนยันด้วย passkey หรือรหัส 6 หลัก แล้วส่งคำขอเดิมต่อให้เอง (บนมือถือเป็นแผ่นล่าง) · ต้องเป็นบัญชีเดิม</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>SSRF guard ของ PMS ยังโดน DNS rebinding ได้</s></td><td><code>server/pms/safe-fetch.js</code>: ตรวจที่อยู่อีกครั้งตอนเชื่อมต่อจริง (lookup ของ socket) ปฏิเสธถ้ามีที่อยู่ภายในแม้แต่ตัวเดียว ไม่ตามคำสั่ง redirect จำกัดขนาดคำตอบ 2 MB · egress proxy ยังเป็นชั้นเสริมที่ดีบน production</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>audit_log ไม่เก็บ IP และ user agent</s></td><td>0035: API ตั้ง app.ip และ app.user_agent ทุก transaction (<code>server/lib/request-info.js</code>, IP ตาม TRUST_PROXY) แล้วคอลัมน์ ip และ user_agent ของ audit_log เติมเองเป็นค่าเริ่มต้น ทุกจุดที่บันทึกไม่ต้องแก้</td></tr>
+<tr><td><span class="tag t-ok">ต่ำ</span></td><td>PDF เก็บตามที่ส่ง (มี CSP ตอนเปิดแล้ว)</td><td>สแกนไวรัส หรือแปลงเป็นรูป</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>/pms/sync และ /pms/simulate ส่งข้อความ error ดิบกลับไป</s></td><td>ส่งแค่รหัส (pms_unauthorized, pms_timeout, pms_unreachable, pms_failed) ข้อความของ PMS อยู่ในเซิร์ฟเวอร์เท่านั้น (<code>pmsProblem()</code>)</td></tr>
+<tr><td><span class="tag t-ok">ต่ำ</span></td><td>นอก production ใช้กุญแจ PMS ตายตัว · เปลี่ยนกุญแจ = ทุกร้านต้องเชื่อมใหม่</td><td>รองรับหลายเวอร์ชันกุญแจ (enc:v2)</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ร้านเห็นอีเมลและเบอร์เต็มของลูกค้าตลอดไป</s></td><td>ร้านเห็นอีเมลและเบอร์ระหว่างการจองยังไม่จบ จนถึง 7 วันหลังคืนรถ (ทริป: 7 วันหลังวันเดินทาง) หลังจากนั้น API ส่งแค่ชื่อ (<code>server/lib/contact.js</code>) · ข้อตกลงพาร์ตเนอร์เรื่องการใช้ข้อมูลยังต้องเขียน</td></tr>
+</tbody></table></div>
+</section>
+</main>
+</div>
+<footer><div class="wrap">ฝั่งร้าน (Partner) · เช่าง่าย / Easy Rent · ชุดเอกสาร 3 หน้า: Workflow · ฐานข้อมูล · ความปลอดภัย · ไฟล์ต้นฉบับ docs/partner-security.html</div></footer>
+<script>
+{
+const links=[...document.querySelectorAll('.toc a')];
+const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){links.forEach(a=>a.classList.remove('is-on'));map.get(e.target.id)?.classList.add('is-on')}}},{rootMargin:'-20% 0px -70% 0px'});
+document.querySelectorAll('main>section').forEach(s=>io.observe(s));
+const mq=window.matchMedia('(max-width:1079px)');
+const d=document.querySelector('details.toc-m');
+if(mq.matches)d.open=false;
+links.forEach(a=>a.addEventListener('click',()=>{if(mq.matches)d.open=false}));
+if(window.mermaid){
+const t=document.documentElement.dataset.theme;
+const dark=t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:dark?'dark':'base',fontFamily:'Anuphan, system-ui, sans-serif',
+themeVariables:dark?{fontSize:'15px'}:{fontSize:'15px',primaryColor:'#fff1ec',primaryBorderColor:'#d9431e',primaryTextColor:'#1d2129',lineColor:'#5d6370',secondaryColor:'#eef3ff',tertiaryColor:'#f6f7f9',clusterBkg:'#f6f7f9',clusterBorder:'#e2e5ea'},
+flowchart:{curve:'basis',htmlLabels:true,padding:12},sequence:{mirrorActors:false},er:{layoutDirection:'TB'}});
+mermaid.run({querySelector:'pre.mermaid'}).then(()=>{for(const g of document.querySelectorAll('.dia pre.mermaid svg')){const w=g.viewBox.baseVal.width;if(!w)continue;const er=g.closest('.erd');const k=er?0.9:0.75;const box=g.closest('.scroll').clientWidth;if(er||box<w*k){g.style.maxWidth='none';g.style.flexShrink='0';g.style.width=Math.round(w*k)+'px';g.style.height='auto';g.closest('pre').style.justifyContent='flex-start'}else{g.style.maxWidth=Math.round(w)+'px';g.style.width='100%';g.style.height='auto'}}}).catch(e=>console.warn(e));
+}
+}
+</script>
+</body>
+</html>

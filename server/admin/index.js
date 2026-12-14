@@ -1,0 +1,19 @@
+/* Start the back office API:  npm run admin   (reads .env: DATABASE_ADMIN_URL, BETTER_AUTH_SECRET; ADMIN_PORT, default 8789)
+   A process of its own, as docs/FINANCE-PLAN.md asks: the customer and shop API (server/index.js) has no /api/admin, and
+   this one has no sign-in, bookings or payments of its own. Signing in happens on the main API (/api/auth), with a passkey. */
+import { serve } from '@hono/node-server';
+import { connect } from '../db.js';
+import { createAdminApp } from './app.js';
+
+const env = process.env;
+const devLogin = env.DEV_LOGIN === '1';
+if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
+if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
+const db = connect(env.DATABASE_ADMIN_URL, { max: 4 });
+const app = createAdminApp({ db, secret: env.BETTER_AUTH_SECRET, devLogin });
+const port = Number(env.ADMIN_PORT || 8789);
+const server = serve({ fetch: app.fetch, port }, (info) => console.log(`หลังบ้าน API ที่ http://localhost:${info.port}/api/admin${devLogin ? ' · DEV_LOGIN: ไม่บังคับ passkey' : ''}`));
+
+const stop = async () => { server.close(); await db.end(); process.exit(0); };
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

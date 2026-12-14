@@ -1,0 +1,339 @@
+/* Signing in, with Better Auth (https://better-auth.com), as planned in KheePai's ARCHITECTURE.md: no passwords.
+   - email: a 6-digit code (email OTP) · phone: a 6-digit code by SMS · Google and LINE: when their keys are set
+     (GOOGLE_*, LINE_*) · passkeys
+   - two-step sign-in (two-factor, chosen by each person on their security page): someone who turned it on types a
+     6-digit number from an authenticator app (or a backup code) after the email or SMS code. Passkeys, Google and LINE
+     are not asked again. 0043_two_factor.sql
+   - its tables live in the database schema "auth" (db/migrations/0004_better_auth.sql) and it reaches them as the
+     worker role, since signing in happens before anyone is known; the API itself stays under RLS
+   - a Better Auth user IS a core.users row: same id. Someone already in core.users (the sample data, or added by
+     staff) who signs in for the first time gets that id; anyone else gets a new core.users row
+   - the session is Better Auth's cookie (chounngang.session_token), or "Authorization: Bearer <token>"
+   - a phone-only user has no email in core.users; Better Auth needs one, so its row carries <digits>@phone.invalid
+   - the codes are queued in sys.outbox (events email.sign_in_code, sms.sign_in_code) and server/outbox.js sends them:
+     email through Resend when RESEND_API_KEY is set; SMS waits until an SMS provider is chosen. One SMS per number a
+     minute, since each costs money.
+     With DEV_LOGIN=1 they are also printed here, GET /api/dev/last-code shows them, and the sample accounts can sign
+     in at once (POST /api/auth/dev/sign-in) */
+import { randomUUID } from 'node:crypto';
+import { passkey } from '@better-auth/passkey';
+import { betterAuth } from 'better-auth';
+import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
+import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
+import pg from 'pg';
+import { originOf } from './lib/guard.js';
+import { STRONG, tokenOf } from './admin/session.js';
+import { z } from 'zod';
+
+/** Dev only: sign in as an existing user by email, no code. Returns the session token for Bearer use too. */
+const devSignIn = (worker) => ({
+  id: 'chounngang-dev-sign-in',
+  endpoints: {
+    devSignIn: createAuthEndpoint('/dev/sign-in', { method: 'POST', body: z.object({ email: z.string().email() }) }, async (ctx) => {
+      const [u] = await worker`select id, email, display_name from core.users where email = ${ctx.body.email} and archived_at is null`;
+      if (!u) throw new APIError('NOT_FOUND', { message: 'unknown_user' });
+      let user = await ctx.context.internalAdapter.findUserById(u.id);
+      if (!user) user = await ctx.context.internalAdapter.createUser({ id: u.id, email: u.email, name: u.displayName, emailVerified: true });
+      const session = await ctx.context.internalAdapter.createSession(user.id);
+      await setSessionCookie(ctx, { session, user });
+      return ctx.json({ token: session.token, user: { id: user.id, email: user.email, name: user.name } });
+    }),
+  },
+});
+
+export const PHONE = /^\+[1-9]\d{7,14}$/;   // E.164, as core.users.phone keeps it
+const PHONE_MAIL = '@phone.invalid';         // .invalid never resolves (RFC 2606), so no mail can go there
+const phoneMail = (phone) => `${phone.slice(1)}${PHONE_MAIL}`;
+const realEmail = (email) => (email && !email.endsWith(PHONE_MAIL) ? email : null);
+
+/** The visitor's language for a code or a new account: the site's choice (the cn-lang cookie the web app sets),
+    else the browser's (Thai → th, anything else → en, as the site picks it). */
+export function langFrom(headers) {
+  const h = headers?.get ? headers : new Headers(headers || {});
+  const cookie = /(?:^|;\s*)cn-lang=(th|en)\b/.exec(h.get('cookie') || '')?.[1];
+  if (cookie) return cookie;
+  const accept = (h.get('accept-language') || '').trim().toLowerCase();
+  return !accept || accept.startsWith('th') ? 'th' : 'en';
+}
+
+/* Someone in core.users whose Better Auth row was made the other way (by phone, then by email, or the reverse)
+   gets the missing half added to that row first, so Better Auth finds them instead of making a second user. */
+async function linkKnown(worker, { email, phone }) {
+  if (email) await worker`update auth."user" u set email = ${email}, "updatedAt" = now()
+                          from core.users c where c.email = ${email} and u.id = c.id::text and u.email like ${'%' + PHONE_MAIL}`;
+  if (phone) await worker`update auth."user" u set "phoneNumber" = ${phone}, "updatedAt" = now()
+                          from core.users c where c.phone = ${phone} and u.id = c.id::text and u."phoneNumber" is null`;
+}
+
+/** the way a new session was signed in, from the endpoint that made it (and for Google or LINE, which of the two):
+    passkey, email, phone, totp (a code, then the authenticator app or a backup code), google, line, dev, other */
+export const signInMethodOf = (path = '', ctx = null) => {
+  if (path.startsWith('/callback/') || path.startsWith('/sign-in/social')) {
+    const p = ctx?.params?.id || ctx?.params?.providerId || ctx?.body?.provider || path.split('/')[2];
+    return ['google', 'line'].includes(p) ? p : 'other';
+  }
+  return path.startsWith('/passkey/') ? 'passkey' : path === '/sign-in/email-otp' ? 'email' : path.startsWith('/phone-number/') ? 'phone'
+    : path === '/two-factor/verify-totp' || path === '/two-factor/verify-backup-code' ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
+};
+/* the ways the back office takes: a passkey, Google, or a code plus the authenticator app (STRONG, server/admin/session.js) */
+
+/* Better Auth's two-factor plugin asks for the second step only after a password sign-in. Here nobody has a password:
+   the same step follows a sign-in by email code or SMS code instead, so whoever gets into someone's email still needs
+   their phone's app. The plugin's own step does the rest: it drops the new session, answers { twoFactorRedirect: true }
+   and keeps a signed cookie for 10 minutes until /two-factor/verify-totp (or verify-backup-code) makes the session. */
+const CODE_SIGN_IN = new Set(['/sign-in/email-otp', '/phone-number/verify']);
+/* "remember this device for 30 days" skips the app's number on the next code sign-in, which would leave a team member
+   with a session the back office does not take. So for the team that cookie is ignored: their app is always asked.
+   Runs just before the plugin's own step (same request headers, which every hook shares) */
+const TRUST = /^(?:__Secure-)?chounngang\.trust_device=/;
+const staffAlwaysAsked = (worker) => ({
+  id: 'chounngang-staff-two-step',
+  hooks: {
+    after: [{
+      matcher: (ctx) => CODE_SIGN_IN.has(ctx.path ?? ''),
+      handler: createAuthMiddleware(async (ctx) => {
+        const id = ctx.context.newSession?.user?.id, cookie = ctx.headers?.get('cookie');
+        if (!id || !cookie || !cookie.split(/;\s*/).some((c) => TRUST.test(c))) return;
+        const [staff] = await worker`select 1 from core.platform_staff where user_id = ${id}::uuid and archived_at is null`;
+        if (staff) ctx.headers.set('cookie', cookie.split(/;\s*/).filter((c) => !TRUST.test(c)).join('; '));
+      }),
+    }],
+  },
+});
+const twoStep = () => {
+  const p = twoFactor({ issuer: 'เช่าง่าย', allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 } });
+  p.hooks.after = p.hooks.after.map((h) => ({ ...h, matcher: (ctx) => CODE_SIGN_IN.has(ctx.path ?? '') }));
+  return p;
+};
+
+/* A team member's passkeys (the back office opens with a passkey only, server/admin/session.js). Without this, whoever
+   gets into a team member's email could sign in on the site with a code, add a passkey of their own and open the back
+   office with it. So a team member who already has a passkey adds or removes one only from a session signed in with a
+   passkey. Their first one still comes from a code sign-in (how a new member starts, email.staff_added). Every passkey
+   added to or removed from a team member's account goes into the team's history and is emailed to them. */
+const PASSKEY_CHANGE = new Set(['/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
+/* the same for the authenticator app: turning it on (enable, then the first number), off, or new backup codes */
+const TWO_STEP_CHANGE = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri']);
+const GUARDED = new Set([...PASSKEY_CHANGE, ...TWO_STEP_CHANGE]);
+const staffOf = async (worker, userId) => (await worker`
+  select (select count(*) from auth.passkey k where k."userId" = ${userId})::int as passkeys,
+         coalesce((select a."twoFactorEnabled" from auth."user" a where a.id = ${userId}), false) as two_factor,
+         u.email, u.language, u.display_name
+  from core.platform_staff p join core.users u on u.id = p.user_id
+  where p.user_id = ${userId}::uuid and p.archived_at is null and u.archived_at is null`)[0] ?? null;
+
+/* the session a request carries, read here (signed cookie or Bearer, as server/admin/session.js reads it): a hook runs
+   before Better Auth has turned a Bearer token into a session, and getSessionFromCtx would not see it yet */
+const sessionOf = async (worker, ctx, secret) => {
+  const token = ctx.headers ? tokenOf(ctx.headers, secret) : null;
+  if (!token) return null;
+  const [s] = await worker`select "userId" as user_id, "signInMethod" as method from auth.session where token = ${token} and "expiresAt" > now()`;
+  return s ? { user: { id: s.userId }, session: { signInMethod: s.method } } : null;
+};
+
+/** before a passkey or the authenticator app is added or removed: a team member who already has either must be signed
+    in a way the back office takes (passkey, Google, code + app: STRONG), else 403 passkey_session_required */
+export const guardStaffPasskeys = async (worker, ctx, secret) => {
+  if (!GUARDED.has(ctx.path)) return;
+  const s = await sessionOf(worker, ctx, secret);
+  if (!s) return;   // the endpoint itself answers 401
+  const staff = await staffOf(worker, s.user.id);
+  if ((staff?.passkeys > 0 || staff?.twoFactor) && !STRONG.has(s.session.signInMethod)) {
+    throw new APIError('FORBIDDEN', { message: 'passkey_session_required', code: 'PASSKEY_SESSION_REQUIRED' });
+  }
+};
+
+/** after a passkey was added or removed: a team member's goes into the team's history (as their own change) and their email */
+export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = console } = {}) => {
+  if (!ctx.context.returned || isAPIError(ctx.context.returned)) return;
+  if (ctx.path === '/two-factor/verify-totp' || ctx.path === '/two-factor/disable') return noteStaffTwoStep(worker, ctx, { siteUrl, log });
+  const added = ctx.path === '/passkey/verify-registration';
+  if (!added && ctx.path !== '/passkey/delete-passkey') return;
+  const s = ctx.context.session ?? await sessionOf(worker, ctx, secret);
+  if (!s) return;
+  try {
+    const staff = await staffOf(worker, s.user.id);
+    if (!staff) return;
+    await worker.begin(async (tx) => {
+      await tx`select set_config('app.user_id', ${s.user.id}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
+      const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
+      await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
+               values (${s.user.id}, ${added ? 'staff.passkey_add' : 'staff.passkey_remove'}, 'core.platform_staff', ${s.user.id}, 'risky',
+                       ${tx.json({ passkeys: staff.passkeys, signInMethod: s.session.signInMethod ?? null })}, ${why}, 'api:auth')`;
+      if (staff.email) {
+        await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                 values ('email.staff_passkey', 'core.users', ${s.user.id},
+                         ${tx.json({ to: staff.email, lang: staff.language === 'en' ? 'en' : 'th', added, passkeys: staff.passkeys, securityUrl: siteUrl ? `${siteUrl}/#/account/security` : null })})`;
+      }
+    });
+  } catch (e) { log.error?.(`staff passkey note: ${e.message}`); }   // the passkey itself is already saved
+};
+
+/* the authenticator app turned on or off by a team member: the same history entry and email as a passkey. It is on once
+   the first number from the app is right (verify-totp from a signed-in session, which then gets a new session), so a
+   sign-in (verify-totp with no session) or a number checked again while it is on writes nothing */
+const noteStaffTwoStep = async (worker, ctx, { siteUrl, log = console }) => {
+  const on = ctx.path === '/two-factor/verify-totp';
+  const userId = on ? ctx.context.newSession?.user?.id : ctx.context.session?.user?.id;
+  if (!userId || (on && !(ctx.headers && /chounngang\.session_token=|^Bearer /i.test(`${ctx.headers.get('cookie') ?? ''} ${ctx.headers.get('authorization') ?? ''}`.trim())))) return;
+  const method = on ? ctx.context.newSession.session.signInMethod : ctx.context.session.session.signInMethod;
+  try {
+    const staff = await staffOf(worker, userId);
+    if (!staff) return;
+    await worker.begin(async (tx) => {
+      await tx`select set_config('app.user_id', ${userId}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
+      const why = `${on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอน (แอป Authenticator) ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${method ?? 'ไม่ทราบ'})`;
+      await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
+               values (${userId}, ${on ? 'staff.two_factor_on' : 'staff.two_factor_off'}, 'core.platform_staff', ${userId}, 'risky',
+                       ${tx.json({ twoFactor: on, signInMethod: method ?? null })}, ${why}, 'api:auth')`;
+      if (staff.email) {
+        await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                 values ('email.staff_two_factor', 'core.users', ${userId},
+                         ${tx.json({ to: staff.email, lang: staff.language === 'en' ? 'en' : 'th', on, securityUrl: siteUrl ? `${siteUrl}/#/account/security` : null })})`;
+      }
+    });
+  } catch (e) { log.error?.(`staff two-factor note: ${e.message}`); }
+};
+
+/* the rules above as a plugin of their own: Better Auth runs a plugin's hooks only on the paths it matches */
+const NOTED = new Set([...PASSKEY_CHANGE, '/two-factor/verify-totp', '/two-factor/disable']);
+const staffPasskeys = (worker, opts) => ({
+  id: 'chounngang-staff-passkeys',
+  hooks: {
+    before: [{ matcher: (ctx) => GUARDED.has(ctx.path), handler: createAuthMiddleware((ctx) => guardStaffPasskeys(worker, ctx, opts.secret)) }],
+    after: [{ matcher: (ctx) => NOTED.has(ctx.path), handler: createAuthMiddleware((ctx) => noteStaffPasskey(worker, ctx, opts)) }],
+  },
+});
+
+/** which web app a new session was signed in from: 'admin' when the page that asked is the back office's own address
+    (ADMIN_URL, 0040_admin_sessions.sql), else 'site' (the customer and shop sites) */
+export const signInAppOf = (headers, adminOrigin) => {
+  const h = headers?.get ? headers : new Headers(headers || {});
+  return adminOrigin && h.get('origin') === adminOrigin ? 'admin' : 'site';
+};
+
+/**
+ * createAuth({ workerUrl, worker (postgres.js, BYPASSRLS), baseURL, secret, devLogin, sms (an SMS sender exists),
+ *              onQueued (a code was queued: send now) })
+ * → the Better Auth instance (auth.handler for /api/auth/*, auth.api.getSession for the session middleware)
+ */
+export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = false, sms = false, onQueued = () => {}, log = console, env = process.env }) {
+  if (!secret || secret.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
+  /* signing in by phone only where the code can reach someone: an SMS sender, or a test machine that shows the code.
+     SMS is left for a later phase, so in production the phone way is hidden and its send endpoint refuses */
+  const phone = sms || devLogin;
+  const pool = new pg.Pool({ connectionString: workerUrl, max: 4, options: '-c search_path=auth' });
+  const url = new URL(baseURL);
+  /* the back office on its own address (ADMIN_URL, e.g. https://admin.example.com, docs/FINANCE-PLAN.md): its pages sign
+     in through this same /api/auth (the admin site passes /api/auth on to this server), so it is a trusted origin, its
+     sessions are marked 'admin', and passkeys work on both addresses: PASSKEY_RP_ID is the domain they share
+     (example.com). Without ADMIN_URL nothing changes: one site, passkeys tied to its own host name */
+  const adminOrigin = originOf(env.ADMIN_URL);
+  const rpID = env.PASSKEY_RP_ID || url.hostname;
+  for (const o of [url.origin, adminOrigin].filter(Boolean)) {
+    const host = new URL(o).hostname;
+    if (host !== rpID && !host.endsWith(`.${rpID}`)) throw new Error(`PASSKEY_RP_ID (${rpID}) must be ${host} or a domain it ends with`);
+  }
+  const social = {};
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) social.google = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET };
+  if (env.LINE_CHANNEL_ID && env.LINE_CHANNEL_SECRET) social.line = { clientId: env.LINE_CHANNEL_ID, clientSecret: env.LINE_CHANNEL_SECRET };
+
+  const auth = betterAuth({
+    appName: 'เช่าง่าย',
+    baseURL,
+    basePath: '/api/auth',
+    secret,
+    database: pool,
+    trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').filter(Boolean)],
+    emailAndPassword: { enabled: false },   // no passwords, by design
+    socialProviders: social,
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24,
+      /* how this session was signed in: the back office (server/admin/) takes passkey sessions only (0013_back_office.sql) */
+      additionalFields: { signInMethod: { type: 'string', required: false, input: false },
+        signInApp: { type: 'string', required: false, input: false } } },   // 'site' or 'admin' (0040_admin_sessions.sql)
+    advanced: { cookiePrefix: 'chounngang', database: { generateId: () => randomUUID() } },
+    hooks: {
+      /* before a code is checked: tie an existing Better Auth row to the core.users row the email or phone belongs to */
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/email-otp') await linkKnown(worker, { email: ctx.body?.email });
+        if (ctx.path === '/phone-number/verify') await linkKnown(worker, { phone: ctx.body?.phoneNumber });
+        /* one SMS a minute per number. Checked here, before Better Auth replaces the stored code with a new one,
+           so the code already sent keeps working */
+        if (ctx.path === '/phone-number/send-otp' && !phone) throw new APIError('NOT_FOUND', { message: 'phone_sign_in_off', code: 'PHONE_SIGN_IN_OFF' });
+        if (ctx.path === '/phone-number/send-otp' && ctx.body?.phoneNumber) {
+          const [recent] = await worker`select 1 from sys.outbox where event_type = 'sms.sign_in_code' and payload->>'to' = ${ctx.body.phoneNumber}
+                                        and created_at > now() - interval '60 seconds' limit 1`;
+          if (recent) throw new APIError('TOO_MANY_REQUESTS', { message: 'wait_before_resend', code: 'WAIT_BEFORE_RESEND' });
+        }
+      }),
+    },
+    rateLimit: { customRules: { '/phone-number/send-otp': { window: 60, max: 3 }, '/email-otp/send-verification-otp': { window: 60, max: 5 } } },
+    databaseHooks: {
+      /* a session made to replace another (turning the authenticator app on swaps the session) keeps how that one was
+         signed in and where: turning the app on is not a sign-in with it */
+      session: { create: { before: async (session, ctx) => ({ data: { ...session,
+        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } }) } },
+      user: {
+        create: {
+          /* someone already in core.users keeps their id (and so their bookings) */
+          before: async (user) => {
+            const email = realEmail(user.email), phone = user.phoneNumber || null;
+            const [known] = await worker`select u.id, exists (select 1 from auth."user" a where a.id = u.id::text) as taken
+                                         from core.users u where (${email}::citext is not null and u.email = ${email})
+                                                              or (${phone}::text is not null and u.phone = ${phone})
+                                         order by (u.email = ${email}) desc nulls last limit 1`;
+            if (known?.taken) return false;   // already a Better Auth user, reached another way (see linkKnown)
+            if (known) return { data: { ...user, id: known.id } };
+          },
+          after: async (user, ctx) => {
+            const email = realEmail(user.email), phone = user.phoneNumber || null;
+            await worker`insert into core.users (id, email, phone, display_name, language)
+                         values (${user.id}, ${email}, ${phone}, ${user.name || (email ? email.split('@')[0] : `ผู้ใช้ ${phone.slice(-4)}`)}, ${langFrom(ctx?.headers)})
+                         on conflict (id) do update set phone = coalesce(core.users.phone, excluded.phone)`;
+          },
+        },
+      },
+    },
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 600,
+        allowedAttempts: 5,
+        storeOTP: 'hashed',
+        async sendVerificationOTP({ email, otp, type }, ctx) {
+          await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                       values ('email.sign_in_code', 'email', ${randomUUID()},
+                               ${worker.json({ to: email, type, code: otp, lang: langFrom(ctx?.headers), expiresAt: new Date(Date.now() + 600e3).toISOString() })})`;
+          onQueued();
+          if (devLogin) log.info?.(`[dev] รหัสเข้าสู่ระบบของ ${email}: ${otp}`);
+        },
+      }),
+      phoneNumber({
+        otpLength: 6,
+        expiresIn: 300,
+        allowedAttempts: 5,
+        phoneNumberValidator: (phone) => PHONE.test(phone),
+        signUpOnVerification: { getTempEmail: phoneMail, getTempName: (phone) => `ผู้ใช้ ${phone.slice(-4)}` },
+        async sendOTP({ phoneNumber: to, code }, ctx) {
+          await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                       values ('sms.sign_in_code', 'phone', ${randomUUID()},
+                               ${worker.json({ to, code, lang: langFrom(ctx?.headers), expiresAt: new Date(Date.now() + 300e3).toISOString() })})`;
+          onQueued();
+          if (devLogin) log.info?.(`[dev] รหัส SMS ของ ${to}: ${code}`);
+        },
+      }),
+      passkey({ rpID, rpName: 'เช่าง่าย', origin: adminOrigin ? [url.origin, adminOrigin] : url.origin }),
+      staffAlwaysAsked(worker),
+      twoStep(),
+      bearer(),
+      staffPasskeys(worker, { siteUrl: url.origin, secret, log }),
+      ...(devLogin ? [devSignIn(worker)] : []),
+    ],
+  });
+  /* adminGoogle: Google opens the back office only on one address. With ADMIN_URL Google comes back to the main site,
+     whose session is not the back office's (signInApp, 0040) */
+  auth.methods = { email: true, phone, passkey: true, google: !!social.google, line: !!social.line, dev: devLogin, twoFactor: true, adminGoogle: !!social.google && !adminOrigin };
+  auth.close = () => pool.end();
+  return auth;
+}

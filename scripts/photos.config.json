@@ -1,0 +1,33 @@
+{
+  "_": "Photos from Wikimedia Commons, by file title. `npm run photos` downloads them to public/photos/ and writes src/data/photos.json with the credits. All are CC BY, CC BY-SA, CC0 or public domain: keep the credits page.",
+  "models": {
+    "scoopy": ["2022 Honda Scoopy 110.jpg", "2021 Honda Scoopy Prestige 110 (20220216).jpg"],
+    "click125": ["2018 Honda Vario 125 CBS (20211017).jpg", "2022 Honda Vario 125 CBS-ISS (20221105).jpg"],
+    "click160": ["2022 Honda Click 160 ABS.jpg", "2022 Honda Click 160 Standard.jpg"],
+    "filano": ["2022 Yamaha Grand Filano Hybrid Connected.jpg", "2022 Yamaha Grand Filano Hybrid Connected ABS.jpg"],
+    "zoomerx": ["Honda ZoomerX.jpg", "Honda Zoomer X.JPG"],
+    "pcx160": ["2023 Honda PCX 160 ABS.jpg", "HONDA PCX 160 China.jpg"],
+    "nmax155": ["2025 Yamaha NMAX 155 Standard.jpg", "2020 Yamaha NMAX 155 ABS (20200810) 01.jpg"],
+    "adv160": ["2026 Honda ADV160 Roadsync Type.jpg", "Honda ADV160 parked in Kopitiam Ancol - Jambi City, JA.jpg"],
+    "xmax300": ["2024 Yamaha XMAX 300 Tech MAX.jpg", "2022 Yamaha XMAX 300 Connected.jpg"],
+    "forza350": ["2024 Honda Forza 350 Roadsync Type.jpg", "2022 Honda Forza 350 Standard.jpg"],
+    "wave110": ["2026 Honda Wave 110 Special Edition (Alloy Type).jpg", "Honda Wave.jpg"],
+    "supercub": ["2023 Honda Super Cub 110.jpg", "2025 Honda Super Cub 110.jpg"],
+    "vespa": ["Piaggio Vespa Sprint.jpg", "Vespa Sprint S 125 i-get 2026.jpg"],
+    "xsr155": ["2019 Yamaha XSR155 Premium.jpg", "Yamaha XSR155 parked near Masjid Sultan - Singapore.jpg"],
+    "mt03": ["YAMAHA MT-03 at the Tokyo Motor Show 2015.jpg"],
+    "ninja400": ["Kawasaki Ninja 400.jpg", "Kawasaki Ninja 400 June 2022.jpg"],
+    "crf300l": ["2022 Honda CRF300L.jpg", "2024 Honda CRF300L.jpg"],
+    "cb500x": ["Honda CB500X 2024-05-23.jpg", "2016-Honda-CB500X-right.jpg"]
+  },
+  "places": {
+    "cnx": ["20171105 Tha Phae Gate Chiang Mai 9784 DxO.jpg", "Wat Phra That Doi Suthep, Golden Buddha, Doi Suthep, Thailand.jpg", "Chiang Mai - East gate of the city wall - 0001.jpg"],
+    "pai": ["Pai canyon 2.jpg", "Pai Walking Street 2.jpg", "Pai Canyon 3.jpg"],
+    "hkt": ["Patong Beach Phuket November 2012.jpg", "Kata Beach1.jpg", "Long-tail boats on Patong Beach Phuket.jpg"],
+    "kbi": ["West Rai Leh (3).jpg", "Railay, Krabi, Thailand.jpg", "Rai Leh Bay.jpg"],
+    "usm": ["Chaweng Beach, Koh Samui (27953535942).jpg", "Lamai Beach, Koh Samui (48107374183).jpg", "Chaweng Beach.jpg"],
+    "kto": ["Koh Tao Sairee Beach.jpg", "Sairee Beach, Koh Tao (48114213303).jpg", "Mae Haad Bay, Koh Tao (48109233033).jpg"],
+    "bkk": ["Chao Phraya River and Bangkok riverside skyline (070).jpg", "Baiyoke Sky Hotel, Ratchaprarop Road, Ratchathewi, Bangkok (6906983176).jpg", "Bangkok Busses At Victory Monument.jpg"],
+    "pty": ["Pattaya Beach, Pattaya Bay, Thailand.jpg", "Jomtien beach 03.jpg", "Pattaya Beach, Thailand.jpg"]
+  }
+}

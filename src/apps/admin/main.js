@@ -1,0 +1,109 @@
+/* เช่าง่าย หลังบ้าน (/admin/) — the platform's own team: shops that applied, every shop and booking, reviews and questions,
+   the change history. Its API is a server of its own (server/admin/, npm run admin) on its own database role, with no
+   access to payments (docs/FINANCE-PLAN.md). Only people on the team list (core.platform_staff) get in, and only after
+   signing in with a passkey (a test machine with DEV_LOGIN lets the sample accounts in too). Payouts are not here yet. */
+import { linkTo, page, goElsewhere, account, finish } from '../shell.js';
+import { createShell } from '@gecko-ui-kit/shell';
+import * as C from '@gecko-ui-kit/components';
+import { store } from '../../store.js';
+import { mountSignIn, addPasskey, turnOnTwoFactor } from '../../login.js';
+import { BRAND } from '../../ui.js';
+import { adm, who } from './lib.js';
+import overview from './pages/overview.js';
+import applications from './pages/applications.js';
+import shops from './pages/shops.js';
+import changes from './pages/changes.js';
+import { bookingsPage, bookingPage } from './pages/bookings.js';
+import { reviewsPage, questionsPage } from './pages/moderation.js';
+import guides from './pages/guides.js';
+import tours from './pages/tours.js';
+import audit from './pages/audit.js';
+import settings from './pages/settings.js';
+import catalog from './pages/catalog.js';
+import staff from './pages/staff.js';
+
+/* who may come in: the back office's own server answers /me, or says why not */
+let gate = null, gateHours = 12;
+if (!store.remote) gate = 'offline';
+else {
+  try { Object.assign(who, await adm('/me')); } catch (e) { gate = e.code || 'error'; gateHours = e.body?.hours || 12; }
+}
+
+const GATES = {
+  offline: ['lock', 'หลังบ้านใช้ได้เมื่อต่อเซิร์ฟเวอร์', 'เครื่องนี้เปิดแบบข้อมูลตัวอย่าง ไม่มีหลังบ้าน ให้รัน npm run api และ npm run admin แล้วเปิดใหม่'],
+  not_staff: ['lock', 'บัญชีนี้ไม่ได้อยู่ในทีมงานเช่าง่าย', 'หลังบ้านเปิดให้เฉพาะทีมงานที่อยู่ในรายชื่อ ถ้าคุณเป็นทีมงาน ให้ผู้ดูแลเพิ่มบัญชีนี้ก่อน'],
+  strong_sign_in_required: ['key', 'รหัสทางอีเมลอย่างเดียวเข้าหลังบ้านไม่ได้', 'หลังบ้านต้องเข้าด้วย passkey, Google หรือรหัสทางอีเมลคู่กับเลขจากแอป Authenticator ถ้ายังไม่มีวิธีเหล่านี้ เพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย แล้วออกจากระบบและเข้าใหม่'],
+  error: ['info', 'ติดต่อเซิร์ฟเวอร์หลังบ้านไม่ได้', 'ลองใหม่อีกครั้ง ถ้ายังไม่ได้ ให้ตรวจว่า npm run admin ทำงานอยู่'],
+};
+const signOut = async () => { await store.logout(); location.hash = ''; location.reload(); };
+/* the sign-in form: nobody signed in, or signed in on the customer or shop site, whose session the back office on its
+   own address does not take (ADMIN_URL, server/admin/session.js): signing in here makes one for the back office */
+const SIGN_IN = ['not_signed_in', 'admin_sign_in_required', 'admin_session_expired'];
+const gatePage = {
+  head: () => ({ eyebrow: 'หลังบ้าน', title: SIGN_IN.includes(gate) ? 'เข้าสู่ระบบหลังบ้าน' : 'ยังเข้าหลังบ้านไม่ได้' }),
+  body: () => {
+    if (SIGN_IN.includes(gate)) return `<div class="cn-signpage"><section class="gk-card cn-signpage__form">
+      <h2 class="cn-h3">เข้าสู่ระบบด้วยบัญชีทีมงาน</h2><p class="cn-muted">${gate === 'admin_session_expired'
+        ? `เข้าหลังบ้านครบ ${gateHours} ชั่วโมงแล้ว เพื่อความปลอดภัย เข้าสู่ระบบอีกครั้ง`
+        : gate === 'admin_sign_in_required'
+        ? 'บัญชีนี้เข้าสู่ระบบไว้ที่เว็บลูกค้าหรือเว็บร้าน ซึ่งใช้กับหลังบ้านไม่ได้ เข้าสู่ระบบที่หน้านี้อีกครั้ง'
+        : 'เฉพาะทีมงานเช่าง่ายที่อยู่ในรายชื่อทีม'}</p>
+      <div data-form><p class="cn-loading">กำลังโหลด…</p></div></section></div>`;
+    const [ic, title, text] = GATES[gate] || GATES.error;
+    return C.empty(ic, title, text, gate === 'strong_sign_in_required'
+      ? `${C.btn('เพิ่ม passkey ให้บัญชีนี้', { icon: 'key', attrs: 'data-addkey' })}${C.btn('เปิดยืนยัน 2 ขั้นตอน', { icon: 'lock', attrs: 'data-2fa' })}${C.btn('ออกจากระบบแล้วเข้าใหม่', { variant: 'primary', attrs: 'data-out' })}`
+      : gate === 'not_staff' ? C.btn('ออกจากระบบ', { attrs: 'data-out' }) : gate === 'offline' ? '' : C.btn('ลองใหม่', { variant: 'primary', attrs: 'data-retry' }));
+  },
+  mount(el) {
+    const form = el.querySelector('[data-form]');
+    if (form) mountSignIn(form, { next: '#/overview', admin: true });
+    el.querySelector('[data-addkey]')?.addEventListener('click', () => addPasskey());
+    el.querySelector('[data-2fa]')?.addEventListener('click', () => turnOnTwoFactor());
+    el.querySelector('[data-out]')?.addEventListener('click', signOut);
+    el.querySelector('[data-retry]')?.addEventListener('click', () => location.reload());
+  },
+};
+
+const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
+  { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
+    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }] },
+  { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
+  { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'จุดหมาย รุ่นรถ บริการ', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
+  { label: 'ทีมและการตรวจสอบ', items: [{ id: 'staff', label: 'ทีมงาน', icon: 'people' }, { id: 'audit', label: 'ประวัติการแก้ไข', icon: 'book' }] },
+];
+
+const app = createShell({
+  mount: '#app',
+  storageKey: 'choungang',
+  home: 'overview',
+  brand: { name: BRAND, sub: 'หลังบ้าน', icon: 'lock', href: '#/overview' },
+  nav: NAV,
+  end: [{ id: 'customer-site', label: 'เว็บสำหรับลูกค้า', icon: 'eye' }],
+  user: account({ role: () => (who.role === 'admin' ? 'ทีมงาน · admin' : who.role ? 'ทีมงาน · support' : 'ยังไม่ใช่ทีมงาน') }),
+  crumbsRoot: `${BRAND} หลังบ้าน`,
+  titleSuffix: ` · ${BRAND} หลังบ้าน`,
+  pages: gate ? {
+    overview: page(gatePage),
+    'customer-site': goElsewhere(linkTo('customer', 'home')),
+    404: page(gatePage),
+  } : {
+    overview: page(overview),
+    applications: page(applications),
+    shops: page(shops),
+    changes: page(changes),
+    bookings: page(bookingsPage),
+    'bookings/:ref': page(bookingPage),
+    reviews: page(reviewsPage),
+    questions: page(questionsPage),
+    guides: page(guides),
+    tours: page(tours),
+    audit: page(audit),
+    catalog: page(catalog),
+    settings: page(settings),
+    staff: page(staff),
+    'customer-site': goElsewhere(linkTo('customer', 'home')),
+    404: { head: () => ({ title: 'ไม่พบหน้านี้' }), body: () => C.empty('search', 'ไม่พบหน้าที่คุณเปิด', '', `<a class="gk-btn gk-btn--primary" href="#/overview">กลับภาพรวม</a>`) },
+  },
+});
+
+finish(app, { self: 'admin' });

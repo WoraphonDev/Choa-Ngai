@@ -1,0 +1,114 @@
+/* บัญชีของฉัน: the traveller's own details and preferences, a copy of everything we keep about them, and closing the account
+   (PDPA: the right to access and to erasure). Sign-in methods, devices and passkeys are Better Auth's own endpoints
+   (/api/auth/list-sessions, /revoke-other-sessions, /passkey/list-user-passkeys, /passkey/delete-passkey). */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { withCtx } from '../db.js';
+import { fail } from '../lib/errors.js';
+import { body, parse, userId } from '../lib/http.js';
+import { CURRENCIES } from '../../src/currency-list.js';
+import { bookingDetail } from './customer.js';
+
+const PROFILE = (tx) => tx`id, email, phone, display_name, first_name, last_name, country_code, language, licence_type,
+  marketing_opt_in, email_reminders, email_review_requests, email_trip_ideas, created_at`;
+
+const ProfileIn = z.object({
+  firstName: z.string().trim().max(100).nullable().optional(),
+  lastName: z.string().trim().max(100).nullable().optional(),
+  displayName: z.string().trim().min(1).max(100).optional(),
+  countryCode: z.string().regex(/^[A-Z]{2}$/).nullable().optional(),
+  language: z.enum(['th', 'en']).optional(),
+  currency: z.enum(CURRENCIES.map(([c]) => c)).optional(),   // the currency prices are shown in (bookings are in baht)
+  licenceType: z.enum(['th', 'idp', 'none']).nullable().optional(),
+  marketingOptIn: z.boolean().optional(),
+  emailReminders: z.boolean().optional(),
+  emailReviewRequests: z.boolean().optional(),
+  emailTripIdeas: z.boolean().optional(),   // trip ideas in the pickup reminder (0024)
+}).strict();
+const COLUMN = { firstName: 'first_name', lastName: 'last_name', displayName: 'display_name', countryCode: 'country_code', language: 'language', currency: 'currency',
+  licenceType: 'licence_type', marketingOptIn: 'marketing_opt_in', emailReminders: 'email_reminders', emailReviewRequests: 'email_review_requests', emailTripIdeas: 'email_trip_ideas' };
+
+export function accountRoutes(sql, worker) {
+  const r = new Hono();
+  const as = (c, fn) => withCtx(sql, { userId: userId(c) }, fn);
+
+  r.get('/me/profile', (c) => as(c, async (tx) => {
+    const [me] = await tx`select ${PROFILE(tx)} from core.users where id = ${c.get('userId')}`;
+    return c.json({ profile: me });
+  }));
+
+  r.patch('/me/profile', async (c) => {
+    const input = parse(ProfileIn, await body(c));
+    const set = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined).map(([k, v]) => [COLUMN[k], v === '' ? null : v]));
+    if (!Object.keys(set).length) fail(422, 'nothing_to_change');
+    return as(c, async (tx) => {
+      const [me] = await tx`update core.users set ${tx(set)} where id = ${c.get('userId')} returning ${PROFILE(tx)}`;
+      /* the name on the sign-in record follows, so the account menu and emails agree */
+      if (set.display_name) await worker`update auth."user" set name = ${set.display_name}, "updatedAt" = now() where id = ${c.get('userId')}`;
+      return c.json({ profile: me });
+    });
+  });
+
+  /* the bell: newest first, and how many are unread · the person's own (shop_id is null): a shop's are in its bell on /partner/ (0037) */
+  r.get('/me/notifications', (c) => as(c, async (tx) => {
+    const limit = Math.min(Number(c.req.query('limit')) || 30, 100);
+    const items = await tx`select id, kind, title, body, link, read_at, created_at from core.notifications
+                           where user_id = ${c.get('userId')} and shop_id is null order by created_at desc, id desc limit ${limit}`;
+    const [{ n }] = await tx`select count(*)::int as n from core.notifications where user_id = ${c.get('userId')} and shop_id is null and read_at is null`;
+    return c.json({ items: items.map((x) => ({ ...x, id: String(x.id) })), unread: n });
+  }));
+  /* { ids: [...] } marks those read; no ids marks every one */
+  r.post('/me/notifications/read', async (c) => {
+    const { ids } = parse(z.object({ ids: z.array(z.string().regex(/^\d{1,18}$/)).max(200).optional() }), await c.req.json().catch(() => ({})));
+    return as(c, async (tx) => {
+      const done = ids
+        ? await tx`update core.notifications set read_at = now() where user_id = ${c.get('userId')} and shop_id is null and read_at is null and id = any(${ids}::bigint[])`
+        : await tx`update core.notifications set read_at = now() where user_id = ${c.get('userId')} and shop_id is null and read_at is null`;
+      return c.json({ marked: done.count });
+    });
+  });
+
+  /* everything we keep about you, as one JSON file */
+  r.get('/me/export', (c) => as(c, async (tx) => {
+    const uid = c.get('userId');
+    const [profile] = await tx`select ${PROFILE(tx)} from core.users where id = ${uid}`;
+    const ids = await tx`select id from booking.bookings where customer_id = ${uid} order by created_at`;
+    const bookings = await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)));
+    const saved = await tx`select s.slug, s.name_th, ss.created_at from core.saved_shops ss join shop.shops s on s.id = ss.shop_id where ss.user_id = ${uid} and ss.archived_at is null`;
+    const messages = await tx`select t.id as thread_id, s.slug as shop, m.sender_type, m.body, m.created_at
+      from msg.threads t join msg.messages m on m.thread_id = t.id join shop.shops s on s.id = t.shop_id
+      where t.customer_id = ${uid} order by m.created_at`;
+    const signIn = await worker`select "providerId" as provider, "createdAt" as linked_at from auth.account where "userId" = ${uid}`;
+    c.header('content-disposition', `attachment; filename="chounngang-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, bookings, savedShops: saved, messages });
+  }));
+
+  /* close the account: what can go goes now; the bookings stay with the shop (they must keep them by law), without your account */
+  r.post('/me/delete', async (c) => {
+    parse(z.object({ confirm: z.literal('DELETE') }), await body(c));
+    const uid = userId(c);
+    await as(c, async (tx) => {
+      const [busy] = await tx`select count(*)::int as n from booking.bookings where customer_id = ${uid} and status in ('confirmed', 'picked_up')`;
+      if (busy.n) fail(409, 'active_bookings', { count: busy.n });
+      const shops = await tx`select * from app.my_shops()`;
+      if (shops.length) fail(409, 'shop_member', { shops: shops.map((s) => s.slug) });
+      await tx`update core.saved_shops set archived_at = now() where user_id = ${uid} and archived_at is null`;
+    });
+    await worker.begin(async (tx) => {
+      await tx`update core.users set email = ${`deleted-${uid}@deleted.invalid`}, phone = null, first_name = null, last_name = null,
+                 display_name = 'บัญชีที่ปิดแล้ว', country_code = null, licence_type = null, marketing_opt_in = false,
+                 email_reminders = false, email_review_requests = false, email_trip_ideas = false, archived_at = now() where id = ${uid}`;
+      const [u] = await tx`select email, "phoneNumber" as phone from auth."user" where id = ${uid}`;
+      if (u) await tx`delete from auth.verification where identifier = any(${[u.email, u.phone, `sign-in-otp-${u.email}`].filter(Boolean)})`;
+      await tx`delete from auth.passkey where "userId" = ${uid}`;
+      await tx`delete from auth.account where "userId" = ${uid}`;
+      await tx`delete from auth.session where "userId" = ${uid}`;
+      await tx`delete from auth."user" where id = ${uid}`;
+      await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, reason, program_name)
+               values (${uid}, 'user.closed', 'core.users', ${uid}, 'risky', 'ผู้ใช้ปิดบัญชีเอง', 'api:account')`;
+    });
+    return c.json({ closed: true });
+  });
+
+  return r;
+}

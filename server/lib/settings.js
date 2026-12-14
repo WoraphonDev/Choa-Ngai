@@ -1,0 +1,20 @@
+/* The platform's settings (sys.settings, db/migrations/0016_settings.sql): commission, insurance prices, how long a
+   rental can be reviewed... The back office changes them; every server reads them through a cache of one minute, so a
+   change reaches the customer and shop API (another process) within a minute without a restart. A key the table lacks
+   takes its default from src/config.js. */
+import { SETTINGS } from '../../src/config.js';
+
+const TTL = 60_000;
+let cache = null, at = 0;
+
+/** { key: value } of every setting. `db` may be a transaction: a failed read fails it, as any other query would. */
+export async function settingsOf(db) {
+  if (cache && Date.now() - at < TTL) return cache;
+  const rows = await db`select key, value from sys.settings where archived_at is null`;
+  cache = { ...SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
+  at = Date.now();
+  return cache;
+}
+
+/** after the back office changed a value (the same process only, as in the tests): read the table again next time */
+export const forgetSettings = () => { cache = null; };

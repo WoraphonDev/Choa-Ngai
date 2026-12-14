@@ -1,0 +1,87 @@
+/* Sends what is waiting in sys.outbox: rows are written in the same transaction as the change they report (a
+   sign-in code, later a booking), and this sends them afterwards, so a slow or failing provider never blocks a
+   request and nothing is lost if it is down.
+   - senders: { 'email.': fn, 'sms.': fn, 'pms.': fn }: an event is sent by the sender its type starts with; types with no
+     sender stay waiting (an SMS provider is not chosen yet, so SMS codes wait). A sender marked raw (fn.raw = true) gets
+     the payload instead of a rendered message: the PMS work of server/pms/engine.js
+   - each round claims a few rows with FOR UPDATE SKIP LOCKED and leases them for 2 minutes, so any number of API
+     copies can run this and a row is sent once (Resend also gets an idempotency key per row)
+   - a failure waits longer each time (BACKOFF); a refusal that will not change (bad address, 4xx) or a code that
+     has expired is given up at once; given up = attempts at MAX_ATTEMPTS with last_error, published_at null
+   - once sent, sign-in codes and booking PINs are removed from the row (scrub), so the table keeps none */
+import { render } from './messages.js';
+
+export const MAX_ATTEMPTS = 8;
+const BACKOFF = [10, 30, 60, 300, 900, 3600, 3 * 3600, 12 * 3600];   // seconds, after the 1st, 2nd... failure
+const LEASE = '2 minutes';
+
+const SECRETS = ['code', 'pin'];   // removed from a row once it is sent or given up
+
+export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost:5192', log = console, batch = 10, every = 2000, scrub = true }) {
+  const prefixes = Object.keys(senders);
+  const senderOf = (type) => senders[prefixes.find((p) => type.startsWith(p))];
+  let timer = null, running = null, again = false, stopped = true;
+
+  const done = (id, { payload, ...fields }) => worker`update sys.outbox set ${worker({ ...fields, ...(payload ? { payload: worker.json(payload) } : {}) })} where id = ${id}`;
+  const clean = (payload) => (scrub ? Object.fromEntries(Object.entries(payload).filter(([k]) => !SECRETS.includes(k))) : payload);
+
+  async function deliver(row) {
+    const { id, eventType, payload, attempts } = row;
+    if (payload.expiresAt && new Date(payload.expiresAt) < new Date()) {
+      await done(id, { attempts: MAX_ATTEMPTS, lastError: 'expired before it could be sent', payload: clean(payload) });
+      return 'expired';
+    }
+    try {
+      const send = senderOf(eventType);   // a raw sender (work, not a message: 'pms.') gets the payload as it is
+      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl }), { key: `chounngang-outbox-${id}`, type: eventType });
+      await done(id, { publishedAt: new Date(), lastError: null, payload: { ...clean(payload), ...(sentId ? { sentId } : {}) } });
+      return 'sent';
+    } catch (e) {
+      const giveUp = e.permanent || attempts >= MAX_ATTEMPTS;
+      const wait = BACKOFF[Math.min(attempts, BACKOFF.length) - 1];
+      await done(id, {
+        lastError: String(e.message || e).slice(0, 1000),
+        ...(giveUp ? { attempts: MAX_ATTEMPTS, payload: clean(payload) } : { nextAttemptAt: new Date(Date.now() + wait * 1000) }),
+      });
+      (giveUp ? log.error : log.warn)?.(`[outbox] ${eventType} #${id} ${giveUp ? 'ส่งไม่สำเร็จ เลิกส่ง' : `ส่งไม่สำเร็จ ลองใหม่ใน ${wait} วินาที`}: ${e.message}`);
+      return giveUp ? 'failed' : 'retry';
+    }
+  }
+
+  /** one round: claim what is due, send it. Returns what happened to each row, for tests and logs. */
+  async function once() {
+    if (!prefixes.length) return [];
+    const rows = await worker`
+      with due as (
+        select id from sys.outbox
+        where published_at is null and next_attempt_at <= now() and attempts < ${MAX_ATTEMPTS}
+          and event_type like any(${prefixes.map((p) => `${p}%`)}::text[])
+        order by id limit ${batch}
+        for update skip locked)
+      update sys.outbox o set attempts = o.attempts + 1, next_attempt_at = now() + ${LEASE}::interval
+      from due where o.id = due.id
+      returning o.id, o.event_type, o.payload, o.attempts`;
+    const results = await Promise.all(rows.map((r) => deliver(r).then((result) => ({ id: r.id, result }))));
+    return results;
+  }
+
+  /* keep going while there is work; otherwise look again every `every` ms, or sooner when nudged */
+  async function loop() {
+    timer = null;
+    if (stopped) return;
+    running = (async () => {
+      do { again = false; try { if ((await once()).length === batch) again = true; } catch (e) { log.error?.('[outbox]', e); } } while (again && !stopped);
+    })();
+    await running; running = null;
+    if (!stopped) timer = setTimeout(loop, every);
+  }
+
+  return {
+    once,
+    senders: prefixes,
+    start() { if (stopped && prefixes.length) { stopped = false; loop(); } return this; },
+    /** something was just queued: send it now rather than at the next look */
+    nudge() { if (stopped) return; if (running) { again = true; return; } clearTimeout(timer); loop(); },
+    async stop() { stopped = true; clearTimeout(timer); await running; },
+  };
+}

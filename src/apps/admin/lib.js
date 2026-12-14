@@ -1,0 +1,82 @@
+/* What the back office pages share: its API (/api/admin, a server of its own: server/admin/), money in satang, the
+   "why" every change asks for (it goes into the change history), and a list that loads a page at a time. */
+import * as C from '@gecko-ui-kit/components';
+import { modal } from '@gecko-ui-kit/overlays';
+import { api } from '../../remote.js';
+import { thb } from '../../currency.js';
+import { esc, icon } from '../../ui.js';
+import { mountSignIn } from '../../login.js';
+
+export const adm = async (path, opts) => {
+  try { return await api(`/admin${path}`, opts); } catch (e) { if (e?.code === 'admin_session_expired' && who.role) signInAgain(e.body?.hours); throw e; }
+};
+/* the back office session ran out while the page was open (server/admin/session.js, ADMIN_SESSION_HOURS): ask for a
+   sign-in again over the page, where the team member is; signing in reloads the same page */
+let asking = false;
+const signInAgain = (hours = 12) => {
+  if (asking) return;
+  asking = true;
+  modal({
+    title: 'เข้าสู่ระบบอีกครั้ง',
+    sub: `เข้าหลังบ้านครบ ${hours} ชั่วโมงแล้ว ยืนยันตัวตนอีกครั้งเพื่อทำงานต่อ`,
+    body: C.raw('<div data-form><p class="cn-loading">กำลังโหลด…</p></div>'),
+    onMount: (box) => mountSignIn(box.querySelector('[data-form]'), { next: location.hash || '#/overview', admin: true }),
+    onClose: () => { asking = false; },
+  });
+};
+/** satang → "฿1,234" */
+export const satang = (n) => thb((Number(n) || 0) / 100);
+export const when = (d) => (d ? new Date(d).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
+
+export const BOOKING = { confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
+export const SHOP = { active: ['เปิดอยู่', 'good'], suspended: ['ระงับ', 'warn'], pending: ['รอเปิด', ''], closed: ['ปิดแล้ว', ''] };
+export const APPLICATION = { new: ['ใหม่', 'accent'], contacted: ['ติดต่อแล้ว', 'indigo'], approved: ['อนุมัติ', 'good'], rejected: ['ไม่อนุมัติ', ''] };
+export const tagOf = (map, k) => { const [label, tone] = map[k] || [k, '']; return C.tag(label, tone); };
+
+/** Ask why (5–300 characters, kept in the change history). Resolves the text, or null when cancelled. */
+export const askReason = ({ title, body = '', ok = 'ยืนยัน', danger = false, placeholder = 'เช่น ข้อความหยาบคาย มีเบอร์โทรส่วนตัว ร้านขอให้ตรวจ', label = 'เหตุผล (บันทึกในประวัติการแก้ไข)', max = 300 }) => new Promise((resolve) => {
+  let done = false;
+  modal({
+    title,
+    body: C.html`${body}<label class="gk-field cn-adm__why"><span>${label}</span>
+      <textarea class="gk-input" rows="3" maxlength="${max}" placeholder="${placeholder}"></textarea></label>`,
+    foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn(ok, { variant: danger ? 'danger' : 'primary', attrs: 'data-ok' })}`),
+    onMount: (box, close) => {
+      const ta = box.querySelector('textarea'); ta.focus();
+      box.querySelector('[data-ok]').addEventListener('click', () => {
+        const v = ta.value.trim();
+        if (v.length < 5) { ta.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); ta.reportValidity(); return; }
+        done = true; close(); resolve(v);
+      });
+      ta.addEventListener('input', () => ta.setCustomValidity(''));
+    },
+    onClose: () => { if (!done) resolve(null); },
+  });
+});
+
+/** What a failed call says to the team member */
+export const problem = (e) => ({ admin_only: 'เฉพาะผู้ดูแลระดับ admin', not_found: 'ไม่พบรายการนี้แล้ว', not_changeable: 'สถานะนี้เปลี่ยนจากหลังบ้านไม่ได้',
+  invalid: 'ข้อมูลไม่ครบหรือไม่ถูกต้อง', strong_sign_in_required: 'ต้องเข้าสู่ระบบด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอป', admin_sign_in_required: 'เข้าสู่ระบบที่หน้าหลังบ้านอีกครั้ง', not_staff: 'บัญชีนี้ไม่ใช่ทีมงาน',
+  not_ready: 'ร้านยังกรอกข้อมูลไม่ครบ', not_pending: 'ร้านนี้เปิดไปแล้ว', has_bookings: 'ร้านนี้มีการจองแล้ว ใช้การระงับร้านแทน', already_approved: 'อนุมัติแล้ว ร้านถูกสร้างไปแล้ว',
+  note_required: 'ใส่เหตุผลให้ร้านอย่างน้อย 5 ตัวอักษร' }[e?.code] || 'ทำไม่สำเร็จ ลองอีกครั้ง');
+
+/** A list that loads `limit` at a time: { load(fresh), rows } — fetch(offset) → { rows, total }; draw(rows, total) */
+export const pager = ({ fetch, draw, onError, more }) => {
+  let rows = [], total = 0, busy = false;
+  const load = async (fresh = true) => {
+    if (busy) return; busy = true; if (more) more.disabled = true;
+    try {
+      const r = await fetch(fresh ? 0 : rows.length);
+      rows = fresh ? r.rows : [...rows, ...r.rows]; total = r.total ?? rows.length;
+      draw(rows, total);
+      if (more) more.hidden = rows.length >= total;
+    } catch (e) { onError?.(e); } finally { busy = false; if (more) more.disabled = false; }
+  };
+  return { load, get rows() { return rows; } };
+};
+
+export const note = (text, tone = 'info') => `<p class="cn-busy ${tone === 'info' ? 'cn-busy--info' : ''}">${icon('info')}<span>${text}</span></p>`;
+
+/** the signed-in team member (main.js fills it from /api/admin/me): { user, role: support | admin } */
+export const who = { user: null, role: null };

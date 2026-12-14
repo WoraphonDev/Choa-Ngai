@@ -1,0 +1,49 @@
+/* Sponsors and the native ads they (and others) run. All brands here are made up for the demo.
+   In production this comes from your ad server / CMS; ads.js is the only place that reads it. */
+import { PATHS } from '@gecko-ui-kit/icons';
+
+export const TIERS = [['main', 'ผู้สนับสนุนหลัก'], ['gold', 'ผู้สนับสนุน'], ['partner', 'พาร์ทเนอร์']];
+/* what an offer is for: the filter chips on the offers page */
+export const CATS = [['safety', 'ความปลอดภัย', 'lock'], ['net', 'เน็ตและแผนที่', 'globe'], ['fuel', 'น้ำมัน', 'droplet'], ['stop', 'ที่พักและจุดแวะ', 'home']];
+
+export const SPONSORS = [
+  { id: 'saferide', cat: 'safety', name: 'SafeRide', sub: 'ประกันขับขี่รายวัน', tier: 'main', icon: 'lock', color: '#2563eb',
+    offer: 'ประกันอุบัติเหตุผู้ขับขี่ เริ่ม ฿39/วัน คุ้มครองค่ารักษา ฿100,000', code: 'SAFE39', cta: 'ดูความคุ้มครอง' },
+  { id: 'ploen', cat: 'safety', name: 'Ploen Helmets', sub: 'หมวกกันน็อกมาตรฐาน มอก.', tier: 'main', icon: 'moto', color: '#f2542d',
+    offer: 'เช่าหมวกเต็มใบสะอาด ส่งถึงที่พัก ลด 20% สำหรับผู้เช่า เช่าง่าย', code: 'PLOEN20', cta: 'เลือกไซซ์หมวก' },
+  { id: 'tuktik', cat: 'net', name: 'Tuktik eSIM', sub: 'เน็ตเที่ยวไทย', tier: 'gold', icon: 'globe', color: '#0f9f9a',
+    offer: 'eSIM 15GB 8 วัน ฿199 สแกนแล้วใช้ได้ทันที', code: 'RIDE15', cta: 'รับ eSIM' },
+  { id: 'fuelgo', cat: 'fuel', name: 'FuelGo', sub: 'บัตรเติมน้ำมัน', tier: 'gold', icon: 'droplet', color: '#e0a100',
+    offer: 'เติมน้ำมันครบ ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการทั่วประเทศ', code: 'FUEL30', cta: 'สมัครบัตร' },
+  { id: 'riverlight', cat: 'stop', name: 'Riverlight', sub: 'เกสต์เฮาส์ริมน้ำ เชียงใหม่', tier: 'gold', icon: 'home', color: '#7c4dff', city: 'cnx',
+    offer: 'พักริมแม่น้ำปิง มีที่จอดมอเตอร์ไซค์ในร่ม ลด 15%', code: 'RIVER15', cta: 'เช็กห้องว่าง' },
+  { id: 'mapmate', cat: 'net', name: 'MapMate', sub: 'แผนที่ออฟไลน์', tier: 'partner', icon: 'pin', color: '#16a34a', offer: 'เส้นทางขี่เที่ยว 120 เส้นทาง ใช้ได้แม้ไม่มีสัญญาณ', code: 'MAPFREE', cta: 'ดาวน์โหลด' },
+  { id: 'doi', cat: 'stop', name: 'Doi Roasters', sub: 'คาเฟ่บนดอย', tier: 'partner', icon: 'coffee', color: '#8a5a3b', offer: 'โชว์หน้าการจองรับกาแฟแก้วที่สองฟรี', code: 'DOI2', cta: 'ดูสาขา' },
+  { id: 'katasurf', cat: 'stop', name: 'Kata Surf Club', sub: 'คลาสโต้คลื่น ภูเก็ต', tier: 'partner', icon: 'droplet', color: '#0ea5e9', city: 'hkt', offer: 'คลาสเริ่มต้น 2 ชม. ลด ฿200', code: 'WAVE200', cta: 'จองคลาส' },
+];
+export const sponsorOf = (id) => SPONSORS.find((s) => s.id === id);
+
+/** a wordmark logo: the sponsor's icon in a coloured tile + its name */
+export const logo = (s, cls = '') => `<span class="cn-logo ${cls}" style="--c:${s.color}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[s.icon] || ''}</svg><b>${s.name}</b></span>`;
+
+/** ad artwork: a soft gradient with the brand's icon, drawn as SVG so the demo needs no image files */
+export const adArt = (s, v = 0) => {
+  const c = s.color, paths = PATHS[s.icon] || '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".18"/><stop offset="1" stop-color="${c}" stop-opacity=".55"/></linearGradient></defs>`
+    + `<rect width="400" height="300" fill="#fff"/><rect width="400" height="300" fill="url(#g)"/><circle cx="${[320, 80][v % 2]}" cy="70" r="70" fill="${c}" fill-opacity=".14"/>`
+    + `<path d="M0 230 Q120 200 220 226 T400 214 V300 H0z" fill="${c}" fill-opacity=".16"/>`
+    + `<g transform="translate(150 70) scale(4.2)" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
+/* native ads: [id, sponsor, title, text, where it may show (feed = search results, detail = a shop page, saved), cities] */
+export const ADS = [
+  ['ad-ins', 'saferide', 'ขี่เที่ยวอุ่นใจ คุ้มครองรายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ ซื้อออนไลน์ 1 นาที เริ่ม ฿39/วัน', ['feed', 'detail', 'saved']],
+  ['ad-helmet', 'ploen', 'หมวกเต็มใบ ส่งถึงที่พัก', 'สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า เช่าง่าย ลด 20%', ['feed', 'detail', 'saved']],
+  ['ad-esim', 'tuktik', 'เปิดแผนที่ได้ทุกโค้ง', 'eSIM 15GB 8 วัน ฿199 ไม่ต้องเปลี่ยนซิม', ['feed', 'saved']],
+  ['ad-fuel', 'fuelgo', 'เติมน้ำมันได้เงินคืน', 'ทุก ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการ', ['feed', 'detail']],
+  ['ad-river', 'riverlight', 'ที่พักมีที่จอดรถในร่ม', 'ริมแม่น้ำปิง 10 นาทีถึงเมืองเก่า ลด 15%', ['feed', 'detail'], ['cnx']],
+  ['ad-surf', 'katasurf', 'ขี่ไปเล่นเซิร์ฟที่กะตะ', 'คลาสเริ่มต้น 2 ชม. พร้อมครูและบอร์ด', ['feed', 'detail'], ['hkt']],
+  ['ad-map', 'mapmate', 'เส้นทางลูป 1864 โค้ง', 'แผนที่ออฟไลน์ จุดแวะพัก ปั๊ม และจุดชมวิว', ['feed', 'detail'], ['cnx', 'pai']],
+  ['ad-doi', 'doi', 'แวะพักที่คาเฟ่บนดอย', 'โชว์หน้าการจอง รับกาแฟแก้วที่สองฟรี', ['feed', 'saved'], ['cnx', 'pai']],
+].map(([id, sponsor, title, text, places, cities]) => ({ id, sponsor, title, text, places, cities }));

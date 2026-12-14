@@ -1,0 +1,240 @@
+/* หน้าย่านและสถานที่ — #/area/<city>/<district or place>, the guide one level below a destination (area.js):
+     a district (นิมมานเหมินท์): the shops within DISTRICT_KM of its centre, nearest first
+     a place people arrive at (สนามบิน ท่าเรือ สถานีขนส่ง สถานีรถไฟ): the NEAREST_SHOPS nearest shops, in a straight line,
+       and how many of them bring the bike there
+   On the real site the server draws the same page at /th|en|zh/rent/<city>/<slug> for search engines (server/seo.js);
+   src/seo-path.js opens it here. The districts, places and tips come from src/guides.js (the API or the sample data);
+   every number is worked out from the shops, never typed. */
+import * as C from '@gecko-ui-kit/components';
+import { baht, icon, esc, shopMini, scoreBox, facList, BRAND_TH, BRAND_EN } from '../../../ui.js';
+import { cityOf, shopCover } from '../../../data/catalog.js';
+import { placeOf, SECTIONS, INDEX_MIN, SITE, spotName } from '../../../data/places.js';
+import { DISTRICT_KM, PLACE_KINDS } from '../../../data/guides.js';
+import { guideOf, subOf, subFacts } from '../../../guides.js';
+import { shopMap, mapFailed } from '../../../map.js';
+import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
+
+const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };
+const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const km1 = (km) => (Math.round(km * 10) / 10).toFixed(1);
+
+/* the page's own words, in the page's language (zh: drafts, as in server/seo.js) */
+const W = {
+  th: {
+    districtH: 'เช่ามอเตอร์ไซค์ย่าน{name} {city}', placeH: 'เช่ามอเตอร์ไซค์ใกล้{name}',
+    districtLead: 'ร้านเช่าในรัศมี {km} กม. จาก{name} {shops} ร้าน รถ {bikes} คัน ราคา {min}–{max} ต่อวัน ส่งรถถึงที่พักฟรี {delivery} ร้าน ทุกการจองยืนยันทันที',
+    placeLead: 'ร้านที่ใกล้{name}ที่สุด {shops} ร้าน ร้านที่ใกล้สุดห่าง {nearest} กม. ราคาเริ่มต้น {min} ต่อวัน',
+    straight: 'ระยะทั้งหมดเป็นเส้นตรงจาก{name} ระยะทางบนถนนไกลกว่านี้',
+    kDistrict: ['คันในรัศมี {km} กม.', 'ร้านเช่า', 'ราคาเริ่มต่อวัน', 'คะแนนรีวิวเฉลี่ย'],
+    kPort: ['ร้านใกล้{kind}', 'ร้านรับ-ส่งรถที่{kind}', 'ร้านที่ใกล้สุด', 'ราคาเริ่มต่อวัน'],
+    kStay: ['ร้านใกล้{kind}', 'ร้านส่งรถถึงที่พักฟรี', 'ร้านที่ใกล้สุด', 'ราคาเริ่มต่อวัน'],
+    shopsNear: 'ร้านเช่าในรัศมี {km} กม. เรียงตามระยะ', shopsPlace: 'ร้านเช่าใกล้{name} เรียงตามระยะ',
+    away: '{km} กม.', from: 'เริ่มต้น', perDay: '/วัน', map: 'แผนที่ร้านเช่า', kmUnit: '{km} กม.',
+    tips: 'เคล็ดลับจากร้านในพื้นที่', tipsSub: 'เขียนโดยร้านในพื้นที่ ทีมงาน{brand}ตรวจแล้ว', tipBy: '{shop} · ตรวจแล้ว {date}', source: 'แหล่งข้อมูล',
+    faq: 'คำถามที่พบบ่อย', more: 'ย่านและสถานที่อื่นใน{city}', none: 'ยังไม่มีร้านในรัศมี {km} กม.', noneSub: 'ดูร้านทั้งหมดใน{city} หรือย่านอื่นด้านล่าง',
+    port: 'รับ-ส่งที่{kind}', delivery: 'ส่งถึงที่พักฟรี',
+    q: {
+      price: ['เช่ามอเตอร์ไซค์ใกล้{name}ราคาเท่าไร', 'ราคาเริ่มต้น {min} ต่อวัน จากรถ {bikes} คันใน {shops} ร้าน ราคาที่เห็นตอนจองคือราคาที่จ่าย'],
+      delivery: ['ส่งรถถึงที่พักได้ไหม', '{delivery} จาก {shops} ร้านในรัศมี {km} กม. ส่งรถถึงที่พักฟรี ดูบริการของแต่ละร้านได้ในหน้าร้าน'],
+      deposit: ['มัดจำเท่าไร', 'มัดจำ {dmin}–{dmax} ต่อคัน แล้วแต่ร้าน จ่ายที่ร้านตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม'],
+      nearest: ['ร้านเช่ามอเตอร์ไซค์ร้านไหนใกล้{name}ที่สุด', '{shop} ห่างประมาณ {nearest} กม. (เส้นตรง) ราคาเริ่มต้น {from}/วัน'],
+      portYes: ['มีร้านที่รับ-ส่งรถที่{name}ไหม', 'มี {deliver} ร้านที่มีบริการรับ-ส่งรถที่สนามบินหรือท่าเรือ: {names}'],
+      portNo: ['มีร้านที่รับ-ส่งรถที่{name}ไหม', 'ยังไม่มีร้านใกล้นี้ที่มีบริการรับ-ส่งรถที่สนามบินหรือท่าเรือ ร้านที่ใกล้ที่สุดห่าง {nearest} กม.'],
+      cancel: ['ยกเลิกได้ไหม', 'แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถอย่างน้อย {cancel} ชั่วโมง และไม่ต้องชำระล่วงหน้า'],
+    },
+  },
+  en: {
+    districtH: 'Motorbike rental in {name}, {city}', placeH: 'Motorbike rental near {name}',
+    districtLead: '{shops} rental shops within {km} km of {name} have {bikes} bikes between them, from {min} to {max} a day. {delivery} deliver to where you stay for free. Every booking is confirmed at once.',
+    placeLead: 'The {shops} shops nearest to {name}: the nearest is {nearest} km away. Prices from {min} a day.',
+    straight: 'All distances are in a straight line from {name}; by road they are longer.',
+    kDistrict: ['bikes within {km} km', 'rental shops', 'per day from', 'average review score'],
+    kPort: ['shops near the {kind}', 'pick up at the {kind}', 'nearest shop', 'per day from'],
+    kStay: ['shops near the {kind}', 'deliver to your stay free', 'nearest shop', 'per day from'],
+    shopsNear: 'Rental shops within {km} km, nearest first', shopsPlace: 'Rental shops near {name}, nearest first',
+    away: '{km} km', from: 'from', perDay: ' a day', map: 'Map of rental shops', kmUnit: '{km} km',
+    tips: 'Tips from local shops', tipsSub: 'Written by shops in the area and checked by the {brand} team', tipBy: '{shop} · checked {date}', source: 'Source',
+    faq: 'FAQ', more: 'Other districts and places in {city}', none: 'No shops within {km} km yet', noneSub: 'See every shop in {city}, or another district below',
+    port: '{kind} pick-up', delivery: 'free delivery to your stay',
+    q: {
+      price: ['How much does it cost to rent a motorbike near {name}?', 'From {min} a day, from {bikes} bikes in {shops} shops. The price you see when you book is the price you pay.'],
+      delivery: ['Can the bike be delivered to where I stay?', '{delivery} of {shops} shops within {km} km deliver to where you stay for free. Each shop page lists what it offers.'],
+      deposit: ['How much is the deposit?', 'The deposit is {dmin}–{dmax} per bike, depending on the shop. You pay it at the shop and get it back in full when you return the bike as you got it.'],
+      nearest: ['Which rental shop is nearest to {name}?', '{shop}, about {nearest} km away in a straight line, from {from} a day.'],
+      portYes: ['Can I pick up the bike at {name}?', '{deliver} shops offer airport and pier pick-up: {names}.'],
+      portNo: ['Can I pick up the bike at {name}?', 'None of the shops nearby offer airport or pier pick-up yet. The nearest shop is {nearest} km away.'],
+      cancel: ['Can I cancel?', 'Flexible rates can be cancelled for free up to {cancel} hours before pick-up, with nothing to pay in advance.'],
+    },
+  },
+  zh: {
+    districtH: '{city}{name}摩托车租赁', placeH: '{name}附近摩托车租赁',
+    districtLead: '{name} {km} 公里内有 {shops} 家车行、{bikes} 辆摩托车，每天 {min}–{max}，其中 {delivery} 家免费送车到住处。预订即时确认。',
+    placeLead: '距{name}最近的 {shops} 家车行，最近的约 {nearest} 公里，每天 {min} 起。',
+    straight: '所有距离均为距{name}的直线距离，实际路程更远。',
+    kDistrict: ['{km} 公里内车辆', '家车行', '每天起价', '平均评分'],
+    kPort: ['{kind}附近车行', '{kind}取还车', '最近车行', '每天起价'],
+    kStay: ['{kind}附近车行', '免费送车到住处', '最近车行', '每天起价'],
+    shopsNear: '{km} 公里内的车行（由近到远）', shopsPlace: '{name}附近的车行（由近到远）',
+    away: '{km} 公里', from: '起价', perDay: '/天', map: '车行地图', kmUnit: '{km} 公里',
+    tips: '当地车行的建议', tipsSub: '由当地车行撰写，{brand} 团队已审核', tipBy: '{shop} · 审核于 {date}', source: '来源',
+    faq: '常见问题', more: '{city}的其他区域与车站', none: '{km} 公里内暂无车行', noneSub: '查看{city}的所有车行，或下方其他区域',
+    port: '{kind}取还车', delivery: '免费送车',
+    q: {
+      price: ['在{name}附近租摩托车多少钱？', '每天 {min} 起，{shops} 家车行共 {bikes} 辆车。预订时看到的价格就是实付价格。'],
+      delivery: ['可以送车到住处吗？', '{km} 公里内的 {shops} 家车行中有 {delivery} 家免费送车到住处。'],
+      deposit: ['押金多少？', '押金每辆 {dmin}–{dmax}，视车行而定；到店支付，按原样还车后全额退还。'],
+      nearest: ['哪家车行离{name}最近？', '{shop}，直线距离约 {nearest} 公里，每天 {from} 起。'],
+      portYes: ['可以在{name}取车吗？', '有 {deliver} 家车行提供机场和码头取还车：{names}。'],
+      portNo: ['可以在{name}取车吗？', '附近车行暂不提供机场或码头取还车，最近的车行约 {nearest} 公里。'],
+      cancel: ['可以取消吗？', '灵活价格可在取车前 {cancel} 小时免费取消，无需预付。'],
+    },
+  },
+};
+
+const nameIn = (x, l) => (l === 'th' ? x.th : (l === 'zh' && x.zh) || x.en || x.th);
+const shopName = (s, l) => (l === 'th' ? (s.nameTh ?? s.name) : s.en);
+const fromOf = (s) => { const p = s.fleet.filter((x) => !x.closed && x.units > 0).map((x) => x.price); return p.length ? Math.min(...p) : null; };
+const isPort = (sub) => sub.kind === 'airport' || sub.kind === 'pier';
+
+function vars(place, sub, f, l) {
+  const city = cityOf(place.city), kind = PLACE_KINDS[sub.kind];
+  const deliver = f.shops.filter((s) => (isPort(sub) ? s.facilities.includes('port') : s.facilities.includes('delivery')));
+  return {
+    name: nameIn(sub.name, l), city: l === 'th' ? city.th : l === 'zh' ? place.name.zh || city.en : city.en, kind: kind ? kind[l] : '',
+    km: DISTRICT_KM, shops: f.shops.length, bikes: f.bikes, min: baht(f.min), max: baht(f.max), from: f.near[0] ? baht(fromOf(f.near[0].shop) ?? f.min) : '',
+    delivery: f.delivery, deliver: f.deliver, nearest: f.nearest != null ? km1(f.nearest) : '–', shop: f.near[0] ? shopName(f.near[0].shop, l) : '',
+    names: deliver.map((s) => shopName(s, l)).join(l === 'zh' ? '、' : ', '), dmin: baht(f.dmin), dmax: baht(f.dmax), cancel: f.cancel, brand: NAME[l],
+  };
+}
+const headline = (sub, v, l) => fill(sub.kind === 'district' ? W[l].districtH : W[l].placeH, v);
+const faqOf = (sub, f, l) => {
+  const q = W[l].q;
+  const ids = sub.kind === 'district' ? ['price', 'delivery', 'deposit', 'cancel'] : ['nearest', ...(isPort(sub) ? [f.deliver ? 'portYes' : 'portNo'] : []), 'price', 'deposit'];
+  return f.shops.length ? ids.map((id) => q[id]) : [];
+};
+
+/* schema.org: the same facts the server gives crawlers (server/seo.js) */
+function jsonLd(place, sub, f, l) {
+  const v = vars(place, sub, f, l), url = `${SITE}/${l}/rent/${place.id}/${sub.slug}`;
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: NAME[l], item: `${SITE}/${l}` },
+        { '@type': 'ListItem', position: 2, name: v.city, item: `${SITE}/${l}/rent/${place.id}` },
+        { '@type': 'ListItem', position: 3, name: v.name, item: url },
+      ] },
+      { '@type': PLACE_KINDS[sub.kind]?.schema || 'Place', name: v.name, url, ...(sub.code && { iataCode: sub.code }),
+        geo: { '@type': 'GeoCoordinates', latitude: sub.at[0], longitude: sub.at[1] }, containedInPlace: { '@type': 'City', name: v.city } },
+      { '@type': 'ItemList', name: fill(sub.kind === 'district' ? W[l].shopsNear : W[l].shopsPlace, v),
+        itemListElement: f.shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/${l}/shop/${s.id}`, name: shopName(s, l) })) },
+      ...(f.shops.length ? [{ '@type': 'FAQPage', mainEntity: faqOf(sub, f, l).map(([qq, a]) => ({ '@type': 'Question', name: fill(qq, v), acceptedAnswer: { '@type': 'Answer', text: fill(a, v) } })) }] : []),
+    ],
+  };
+}
+
+const tipsCard = (tips, l) => (!tips.length ? '' : C.card({ title: W[l].tips, sub: fill(W[l].tipsSub, { brand: NAME[l] }), body: `<ul class="cn-tips">${tips.map((t) => `
+  <li><small class="cn-tips__sec">${esc(SECTIONS.find((x) => x.id === t.section)?.title[l] || t.section)}</small>
+    <p>${esc(t.body)}${t.url ? ` <a href="${esc(t.url)}" target="_blank" rel="noopener nofollow">${esc(W[l].source)} ${icon('external')}</a>` : ''}</p>
+    <small class="cn-muted">${esc(fill(W[l].tipBy, { shop: nameIn(t.shop.name, l), date: t.reviewedAt ? new Date(t.reviewedAt).toLocaleDateString(LOCALES[l], { day: 'numeric', month: 'short', year: 'numeric' }) : '' }))}</small></li>`).join('')}</ul>` }));
+export { tipsCard };
+
+function page(place, g, sub, f, l) {
+  const w = W[l], v = vars(place, sub, f, l), hl = l === 'zh' ? 'zh-Hans' : l, district = sub.kind === 'district';
+  const keys = district ? w.kDistrict : isPort(sub) ? w.kPort : w.kStay;
+  const values = district ? [f.bikes, f.shops.length, f.shops.length ? baht(f.min) : '–', f.reviews ? `${f.score.toFixed(1)} / 10` : '–']
+    : [f.shops.length, f.deliver, fill(w.kmUnit, { km: v.nearest }), f.shops.length ? baht(f.min) : '–'];
+  const tips = g.tips.filter((t) => t.scope !== 'city' && t.area === sub.slug && t.lang === l);
+  const others = [...g.districts, ...g.places].filter((x) => x.slug !== sub.slug);
+  const faq = faqOf(sub, f, l);
+  return `
+    ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
+    <section class="cn-arealead" lang="${hl}">
+      <h2>${esc(headline(sub, v, l))}</h2>
+      ${f.shops.length ? `<p class="cn-arealead__answer">${esc(fill(district ? w.districtLead : w.placeLead, v))}</p>` : ''}
+      ${!district ? `<small class="cn-muted">${icon('info')} ${esc(fill(w.straight, v))}</small>` : ''}
+      <div class="cn-areakpis">${keys.map((k, i) => `<div><b>${values[i]}</b><small>${esc(fill(k, v))}</small></div>`).join('')}</div>
+    </section>
+
+    <section class="cn-areasec" lang="${hl}">
+      <h2 class="cn-h2">${esc(fill(district ? w.shopsNear : w.shopsPlace, v))}</h2>
+      ${f.shops.length ? `<div class="cn-tops">${f.near.map(({ shop: s, km }) => { const p = fromOf(s); return `
+        <a class="gk-card cn-top" href="#/search/${s.id}"><img src="${shopCover(s)}" alt="" loading="lazy">
+          <div class="cn-top__body"><b>${esc(shopName(s, l))}</b>
+            <small>${icon('pin')}${esc(spotName(s.areaTh ?? s.area, l))} · ${esc(fill(w.away, { km: km1(km) }))}</small>
+            ${l === 'th' ? `<div class="cn-facs">${facList(s.facilities, 2)}</div>` : ''}
+            ${!district && (isPort(sub) ? s.facilities.includes('port') : s.facilities.includes('delivery')) ? `<span>${C.tag(fill(isPort(sub) ? w.port : w.delivery, v), 'good')}</span>` : ''}
+            <div class="cn-top__foot">${l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' }) : `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`}
+              ${p != null ? `<span class="cn-top__price"><small>${w.from}</small><b>${baht(p)}</b><small>${w.perDay}</small></span>` : ''}</div></div></a>`; }).join('')}</div>`
+      : C.empty('pin', esc(fill(w.none, v)), esc(fill(w.noneSub, v)), `<a class="gk-btn gk-btn--primary" href="#/area/${place.id}">${esc(pickName(place.name.th, place.name.en))}</a>`)}
+    </section>
+
+    <section class="cn-areasec"><h2 class="cn-h2">${w.map}</h2><div class="cn-mapbox cn-mapbox--area" id="cn-area-map"></div></section>
+
+    <div class="cn-pgrid cn-pgrid--even" lang="${hl}">
+      <div class="cn-areaside">
+        ${tipsCard(tips, l)}
+        ${faq.length ? C.card({ title: w.faq, body: `<div class="cn-faq">${faq.map(([q, a], i) => `<details ${i ? '' : 'open'}><summary>${esc(fill(q, v))}</summary><p>${esc(fill(a, v))}</p></details>`).join('')}</div>` }) : ''}
+      </div>
+      <div class="cn-areaside">
+        ${others.length ? C.card({ title: fill(w.more, v), body: subList(place, others, l) }) : ''}
+      </div>
+    </div>`;
+}
+
+/** the districts and places of a destination as links (this page's "others", and the city page's section) */
+export const subList = (place, subs, l) => `<ul class="cn-spots">${subs.map((x) => `
+  <li>${icon(x.kind === 'district' ? 'pin' : x.kind === 'airport' ? 'plane' : 'globe')}<div><b>${esc(nameIn(x.name, l))}</b><small>${esc(x.kind === 'district' ? subLine(x) : PLACE_KINDS[x.kind]?.[l] || '')}</small></div>
+    <a class="cn-areanear" href="#/area/${place.id}/${x.slug}" aria-label="${esc(nameIn(x.name, l))}">${icon('arrowR')}</a></li>`).join('')}</ul>`;
+const subLine = (x) => { const f = subFacts(x); return f.shops.length ? tr('{shops} ร้าน · เริ่ม {min}/วัน', { shops: f.shops.length, min: baht(f.min) }) : tr('ยังไม่มีร้านในรัศมี 3 กม.'); };
+
+const params = (route) => ({ place: placeOf(route?.params?.slug), slug: route?.params?.sub });
+
+export default {
+  /* the destination's districts, places and tips (the API or the sample data) before the page draws: route.data */
+  load: (route) => { const { place } = params(route); return place ? guideOf(place.id) : null; },
+  head: (s, app, route) => {
+    const { place, slug } = params(route), sub = subOf(route.data, slug), l = pageLang();
+    if (!place || !sub) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('ไม่พบหน้านี้') };
+    const city = cityOf(place.city);
+    return {
+      eyebrow: tr('คู่มือจุดหมาย'),
+      title: esc(nameIn(sub.name, LANG)),
+      sub: esc(sub.kind === 'district' ? tr('ย่านใน{city} · ร้านในรัศมี {km} กม.', { city: pickName(city.th, city.en), km: DISTRICT_KM })
+        : tr('{kind} · {city} · ร้านที่ใกล้ที่สุด', { kind: PLACE_KINDS[sub.kind][LANG], city: pickName(city.th, city.en) })),
+    };
+  },
+  body: (s, app, route) => {
+    const { place, slug } = params(route), sub = subOf(route.data, slug);
+    if (!place || !sub) return C.empty('pin', tr('ไม่พบย่านหรือสถานที่นี้'), tr('อาจเปลี่ยนชื่อไปแล้ว ดูย่านและสถานที่ทั้งหมดในหน้าจุดหมาย'),
+      `<a class="gk-btn gk-btn--primary" href="#/area${place ? `/${place.id}` : ''}">${place ? esc(pickName(place.name.th, place.name.en)) : tr('จุดหมายทั้งหมด')}</a>`);
+    return `<div class="cn-areacrumbs" id="cn-area-crumbs"></div><div id="cn-area">${page(place, route.data, sub, subFacts(sub), pageLang())}</div>`;
+  },
+
+  mount(el, s, app, route) {
+    const host = el.querySelector('#cn-area'); if (!host) return;
+    const { place, slug } = params(route), sub = subOf(route.data, slug), city = cityOf(place.city), l = pageLang(), f = subFacts(sub);
+    const crumbs = C.breadcrumbs(el.querySelector('#cn-area-crumbs'), { size: 'sm', items: [
+      { label: tr('คู่มือจุดหมาย'), href: '#/area' },
+      { label: pickName(place.name.th, place.name.en), href: `#/area/${place.id}` },
+      { label: nameIn(sub.name, LANG) },
+    ] });
+    const ld = document.createElement('script'); ld.type = 'application/ld+json'; ld.id = 'cn-ldjson'; ld.textContent = JSON.stringify(jsonLd(place, sub, f, l));
+    const robots = document.createElement('meta'); robots.name = 'robots'; robots.content = f.bikes >= INDEX_MIN ? 'index,follow' : 'noindex,follow';
+    document.head.append(ld, robots);
+    let map = null, alive = true;
+    const box = host.querySelector('#cn-area-map');
+    shopMap(box, {
+      centre: { at: sub.at, name: nameIn(sub.name, l) },
+      points: f.near.map(({ shop: x }) => {
+        const p = fromOf(x);
+        return { id: x.id, at: x.at, label: p != null ? baht(p) : '–', title: shopName(x, l),
+          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.score, lines: [l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l)],
+            price: p != null ? `<small>${W[l].from}</small><b>${baht(p)}</b><small>${W[l].perDay}</small>` : '' }) };
+      }),
+    }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box));
+    const accs = [host.querySelector('.cn-faq')].filter(Boolean).map((x) => C.accordion(x, { look: 'lines', marker: 'chevron', multiple: true }));
+    return () => { alive = false; map?.destroy(); ld.remove(); robots.remove(); accs.forEach((a) => a?.destroy?.()); crumbs?.destroy?.(); };
+  },
+};

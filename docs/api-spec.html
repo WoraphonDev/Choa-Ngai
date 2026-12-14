@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API spec เช่าง่าย</title>
+<meta name="claude:search" content="เอกสาร API ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย: endpoint ของ API สาธารณะ เข้าสู่ระบบ บัญชี ลูกค้า ทริปและแพ็กเกจ ใบสมัครร้าน ฝั่งร้าน PMS และหลังบ้านทีมงาน /api/admin พร้อม method path พารามิเตอร์ ตัวอย่าง request และ response รหัสข้อผิดพลาด และตารางฐานข้อมูลที่แต่ละ endpoint ใช้ รวมถึงสิ่งที่ยังไม่มี API เป็น API reference แบบ REST / OpenAPI">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the reference the web and app developers keep open while calling the API
+   IDEA a printed API reference: a route board of every door into the database, grouped by who may knock
+   PICTURE the request's path from caller to database, then the four groups of endpoints as a board you can jump into
+   COLOUR white ground, ink, method colours (GET blue, POST green, PUT/PATCH amber, DELETE red), the app's orange for links
+   TYPE Plus Jakarta Sans for paths, Anuphan for Thai text, a monospace for JSON
+   LAYOUT header with the pipeline and the board; below, a sticky list of endpoints beside the cards (one column on a phone) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#e3e5ea,#2b2f38);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--get:light-dark(#2b5fd9,#7aa0ff);--post:light-dark(#1f7a4d,#4fd08c);--put:light-dark(#a8650a,#f0b14a);--del:light-dark(#c62828,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,4.2vw,44px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 10px;text-wrap:balance}
+h2{font:700 24px/1.25 "Anuphan",sans-serif;margin:0 0 8px}
+h3{font:700 17px/1.3 "Plus Jakarta Sans","Anuphan",sans-serif;margin:0;overflow-wrap:anywhere}
+p{margin:0 0 10px;max-width:74ch}
+.lead{font-size:17px;color:var(--mute)}
+a{color:var(--or)}
+code,pre{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+code{background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.pipe{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin:22px 0 8px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pipe div{padding:14px 14px 14px 18px;position:relative;border-right:1px solid var(--line);background:var(--bg)}
+.pipe div:last-child{border-right:0}
+.pipe div:nth-child(odd){background:var(--card)}
+.pipe b{display:block;font-size:15px}
+.pipe small{display:block;color:var(--mute);font-size:13px;line-height:1.45}
+.pipe div::after{content:"";position:absolute;right:-8px;top:50%;width:14px;height:14px;border-top:1px solid var(--line);border-right:1px solid var(--line);background:inherit;transform:translateY(-50%) rotate(45deg);z-index:1}
+.pipe div:last-child::after{display:none}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}
+.grp{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.grp h2{font-size:18px;margin:0}
+.grp p{font-size:13.5px;color:var(--mute);margin:2px 0 8px}
+.grp a{display:flex;gap:8px;align-items:baseline;text-decoration:none;color:var(--ink);padding:3px 0;font-size:13.5px}
+.grp a:hover .p{text-decoration:underline}
+.m{font:700 11px "Plus Jakarta Sans",sans-serif;padding:2px 6px;border-radius:5px;color:#fff;flex:none;min-width:50px;text-align:center}
+.m.GET{background:var(--get)}.m.POST{background:var(--post)}.m.PUT,.m.PATCH{background:var(--put)}.m.DELETE{background:var(--del)}
+:root[data-theme=dark] .m,.m{color:var(--bg)}
+.p{font:600 13.5px "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:32px;align-items:start}
+nav{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;font-size:13.5px;border-right:1px solid var(--line);padding-right:12px}
+nav b{display:block;margin:12px 0 4px;font-size:13px;color:var(--mute)}
+nav a{display:flex;gap:6px;align-items:baseline;text-decoration:none;color:var(--ink);padding:3px 0}
+nav a:hover span:last-child{text-decoration:underline}
+nav .m{min-width:44px;font-size:10px}
+.ep{border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:0 0 18px;background:var(--bg)}
+.ep-h{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.ep-h .m{font-size:12px;padding:3px 8px}
+.who{font-size:12.5px;padding:1px 9px;border-radius:99px;border:1px solid var(--line);background:var(--card);white-space:nowrap}
+.ep .sum{margin:8px 0 6px}
+.ep .t{font-size:13px;color:var(--mute);margin-bottom:8px}
+.lbl{font-weight:600;font-size:14px;margin:12px 0 4px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td:first-child{font:600 13.5px "Plus Jakarta Sans",sans-serif;white-space:nowrap}
+.scroll{overflow-x:auto}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;margin:0}
+.ex{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.errs{display:flex;flex-wrap:wrap;gap:6px}
+.err{font:12.5px ui-monospace,Menlo,monospace;padding:1px 7px;border-radius:6px;border:1px solid var(--line)}
+.copy{float:right;font:600 12.5px "Anuphan",sans-serif;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--or)}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px;margin:10px 0 0;padding:0;list-style:none}
+.rules li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.rules b{display:block;font-size:14px}
+.todo td:first-child{font-family:ui-monospace,Menlo,monospace;font-weight:500}
+.tag{font-size:12px;padding:1px 7px;border-radius:99px;border:1px dashed var(--mute);color:var(--mute);white-space:nowrap}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1180px){.pipe{grid-template-columns:repeat(3,minmax(0,1fr))}.pipe div:nth-child(3)::after{display:none}.pipe div:nth-child(-n+3){border-bottom:1px solid var(--line)}}
+@media(max-width:1000px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.pipe{grid-template-columns:repeat(3,minmax(0,1fr))}.pipe div:nth-child(3)::after{display:none}.pipe div:nth-child(-n+3){border-bottom:1px solid var(--line)}}
+@media(max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}nav{display:none}.ex,.rules{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.board{grid-template-columns:minmax(0,1fr)}.pipe{grid-template-columns:minmax(0,1fr)}.pipe div{border-right:0;border-bottom:1px solid var(--line)}.pipe div::after{display:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:12px">
+<div class="wrap">
+<h1>API ของ<span style="white-space:nowrap">เช่าง่าย</span>: 128 endpoint บนฐานข้อมูลเดียว</h1>
+<p class="lead">API อยู่ใน <code>server/</code> (Node.js + Hono + Zod + postgres.js) ทุก request ทำงานใน transaction เดียว ในนามของผู้ใช้และร้านที่เรียก ฐานข้อมูลจึงกรองแถวด้วย Row Level Security เอง ไม่ต้องพึ่งการกรองในโค้ดอย่างเดียว หลังบ้านของทีมงานเป็นเซิร์ฟเวอร์แยก (<code>server/admin/</code>) ที่ใช้ role ฐานข้อมูลของตัวเอง เอกสารนี้อ่านจากโค้ดใน <code>server/routes</code>, <code>server/admin</code> และ migration ใน <code>db/migrations</code> · หน้านี้เลือกมาให้ครบทุกส่วน endpoint ย่อยบางตัวอยู่ในหมายเหตุ รายการเต็มและรายละเอียดทุกข้ออยู่ใน <code>docs/API.md</code></p>
+<div class="pipe" role="img" aria-label="เส้นทางของหนึ่ง request: ผู้เรียก ส่ง cookie หรือ Bearer token ผ่าน Hono ตรวจ input ด้วย Zod แล้วเปิด transaction ตั้งค่า app.user_id และ app.shop_id ให้ PostgreSQL ใช้ RLS กรองแถว แล้วตอบเป็น JSON">
+<div><b>ผู้เรียก</b><small>เว็บ (cookie <code>chounngang.session_token</code>) หรือแอป (<code>Authorization: Bearer</code>)</small></div>
+<div><b>session</b><small>Better Auth อ่าน cookie หรือ token → user id (id เดียวกับ <code>core.users</code>) หรือ null</small></div>
+<div><b>Zod</b><small>ตรวจ query และ body ไม่ผ่านตอบ 422 พร้อม issues</small></div>
+<div><b>withCtx</b><small>เปิด transaction ตั้ง <code>app.user_id</code>, <code>app.shop_id</code>, เวลาไทย</small></div>
+<div><b>PostgreSQL 18</b><small>role <code>chounngang_app</code> ใต้ RLS ทุกแถว</small></div>
+<div><b>JSON</b><small>ชื่อ field แบบ camelCase เงินเป็นสตางค์</small></div>
+</div>
+<div class="board" id="board"></div>
+</div>
+</header>
+
+<main class="band" style="padding-top:12px">
+<div class="wrap">
+<section aria-labelledby="rules" style="margin-bottom:28px">
+<h2 id="rules">กติกาที่ใช้กับทุก endpoint</h2>
+<ul class="rules">
+<li><b>Base URL</b><code>http://localhost:8787/api</code> ตอนพัฒนา (<code>npm run api</code>) · หลังบ้าน <code>http://localhost:8789/api/admin</code> (<code>npm run admin</code>)</li>
+<li><b>เงิน</b>จำนวนเต็มหน่วยสตางค์ ฿405 = <code>40500</code> · ราคาต่อวันปัดเป็น ฿5</li>
+<li><b>วันและเวลา</b>วัน <code>YYYY-MM-DD</code> เวลา <code>HH:MM</code> ตามเวลาไทย · timestamp ตอบเป็น ISO 8601</li>
+<li><b>ชื่อ field</b>ตอบเป็น camelCase (<code>pick_at</code> ในฐานข้อมูล → <code>pickAt</code>)</li>
+<li><b>ข้อผิดพลาด</b><code>{ "error": "code", ...รายละเอียด }</code> เป็นภาษาอังกฤษ หน้าเว็บแปลเป็นไทยเอง</li>
+<li><b>ฝั่งร้าน</b>ส่ง header <code>X-Shop-Id</code> ทุกครั้ง ไม่ใช่พนักงานร้านนั้นได้ 403 <code>not_a_member</code></li>
+<li><b>แก้ข้อมูลพร้อมกัน</b>ส่ง <code>rowVersion</code> ที่อ่านมา ถ้ามีคนแก้ก่อนได้ 409 <code>changed_by_someone_else</code></li>
+<li><b>ไม่มีการลบจริง</b>DELETE คือปิดใช้งาน (<code>archived_at</code>) · ระบบบันทึกการแก้ของร้านและทีมงานลง <code>sys.audit_log</code></li>
+<li><b>งานเสี่ยงต้องยืนยันตัวตน</b>เช่น ตั้งผู้จัดการ เปลี่ยนเงื่อนไขยกเลิก เชื่อม PMS จริง ต้องเข้าสู่ระบบมาไม่เกิน 10 นาที ไม่งั้นได้ 403 <code>reauth_required</code></li>
+<li><b>หลังบ้าน</b>เฉพาะ <code>core.platform_staff</code> ที่เข้าด้วย passkey · role <code>support</code> หรือ <code>admin</code> · ทุกการแก้ต้องมี <code>reason</code> 5–300 ตัวอักษร (ใบสมัครร้านใช้ <code>note</code>)</li>
+</ul>
+<div class="lbl">รหัสข้อผิดพลาดกลาง (แปลงจากฐานข้อมูลใน <code>server/lib/errors.js</code>)</div>
+<div class="scroll"><table><thead><tr><th>HTTP</th><th>error</th><th>เกิดเมื่อ</th></tr></thead><tbody id="errors"></tbody></table></div>
+</section>
+
+<div class="layout">
+<nav id="nav" aria-label="รายการ endpoint"></nav>
+<div id="eps"></div>
+</div>
+
+<section aria-labelledby="todo" style="margin-top:30px">
+<h2 id="todo">ตารางและงานที่ยังไม่มี API</h2>
+<p>ฐานข้อมูลมี 61 ตารางของระบบ (ไม่นับ 5 ตารางของ Better Auth ใน schema <code>auth</code>) มี 7 ตารางที่ยังไม่มีโค้ดใดใช้เลย คือ <code>pay.*</code> 4 ตาราง <code>msg.quick_replies</code> <code>search.search_queries</code> และ <code>content.area_contents</code> ส่วนที่เหลือในรายการนี้คือตารางที่ API อ่านได้แต่ยังแก้ไม่ได้ และงานส่งข้อความที่ยังไม่ได้ต่อ ชื่อ endpoint เป็นข้อเสนอ ยังไม่ได้สร้าง</p>
+<div class="scroll"><table class="todo"><thead><tr><th>ตาราง</th><th>endpoint ที่ควรมี</th><th>รอเรื่อง</th></tr></thead><tbody id="todo-rows"></tbody></table></div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>server/app.js</code>, <code>server/auth.js</code>, <code>server/better-auth.js</code>, <code>server/routes/*.js</code>, <code>server/admin/*.js</code>, <code>db/migrations/0000–0041</code> และ <code>docs/API.md</code> (ปรับปรุง 13 ธ.ค. 2026) · ตัวอย่าง response ย่อให้เห็นรูปแบบ ค่าเป็นข้อมูลตัวอย่างของเดโม · เทสต์อยู่ที่ <code>npm run test:api</code></div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const J = (o) => JSON.stringify(o, null, 2);
+  const PERIOD = [['from', 'query', 'YYYY-MM-DD', 'ใช่', 'วันรับรถ ไม่ก่อนวันนี้'], ['to', 'query', 'YYYY-MM-DD', 'ใช่', 'วันคืนรถ เช่าได้ไม่เกิน 90 วัน'], ['pick', 'query', 'HH:MM', '', 'เวลารับรถ ค่าเริ่มต้น 10:00'], ['drop', 'query', 'HH:MM', '', 'เวลาคืนรถ ค่าเริ่มต้น 10:00 · คืนช้ากว่าเวลารับเกิน 1 ชม. นับเพิ่ม 1 วัน']];
+  const SHOP_H = [['X-Shop-Id', 'header', 'uuid', 'ใช่', 'ร้านที่จัดการ ต้องเป็นพนักงานของร้านนี้']];
+
+  const REF = ['ref', 'path', '1234.567.890', 'ใช่', 'หมายเลขการจอง'];
+  const PAGE = [['limit', 'query', 'integer', '', 'จำนวนต่อหน้า'], ['offset', 'query', 'integer', '', 'ค่าเริ่มต้น 0']];
+  const ID = (what) => ['id', 'path', 'uuid', 'ใช่', what];
+  const FILE = (what) => [['file', 'form', 'ไฟล์', 'ใช่', what]];
+
+  const GROUPS = [
+    ['public', 'สาธารณะ', 'ไม่ต้องล็อกอิน อ่านผ่าน policy public_read'],
+    ['auth', 'เข้าสู่ระบบ', 'Better Auth ที่ /api/auth/* ไม่มีรหัสผ่าน: รหัสทางอีเมลหรือ SMS, Google, LINE, passkey (/api/auth/passkey/*)'],
+    ['account', 'บัญชีและความปลอดภัย', 'ต้องล็อกอิน: ข้อมูลของฉัน กระดิ่ง คำเชิญร่วมทีม สำเนาข้อมูล ปิดบัญชี อุปกรณ์'],
+    ['customer', 'ลูกค้า: การจองรถ', 'ต้องล็อกอิน เห็นเฉพาะการจอง ร้านที่บันทึก แชต และคำถามของตัวเอง'],
+    ['trips', 'ทริปและแพ็กเกจ', 'ทริปและกิจกรรมที่ร้านขาย (0024) และแพ็กเกจรถ + ทริป (0026) · ดูได้ทุกคน จองต้องล็อกอิน'],
+    ['apply', 'สมัครเป็นร้าน', 'ผู้ใช้ที่ล็อกอินส่งใบสมัครและเอกสาร ทีมงานตรวจในหลังบ้าน'],
+    ['partner', 'ร้าน: การจองและรถ', 'ต้องล็อกอินและเป็นพนักงานร้าน · /api/partner พร้อม X-Shop-Id'],
+    ['shop', 'ร้าน: ข้อมูลร้าน ทีม รีวิว', 'ตั้งค่าร้าน รูป เงื่อนไขยกเลิก โปรโมต ทีม รีวิว คำถาม กระดิ่ง · งานแก้ส่วนใหญ่ของเจ้าของหรือผู้จัดการ'],
+    ['shoptrips', 'ร้าน: ทริป แพ็กเกจ คู่มือ', 'ทริปและรอบ แพ็กเกจ เคล็ดลับในคู่มือจุดหมาย · ทีมงานตรวจก่อนขึ้นเว็บ'],
+    ['pms', 'ร้าน: เชื่อมต่อ PMS', 'ต่อระบบจัดการรถของร้าน key เข้ารหัสเก็บที่เซิร์ฟเวอร์ worker ส่งการจองเข้า PMS · webhook ใช้ลายเซ็นแทน session'],
+    ['admin', 'หลังบ้าน (/api/admin)', 'เซิร์ฟเวอร์แยก npm run admin (พอร์ต 8789) role chounngang_admin · ทีมงานเท่านั้น เข้าด้วย passkey ทุกการแก้ลง sys.audit_log พร้อมเหตุผล'],
+  ];
+  /* [group, method, path, summary, tables, params, body, response, errors, note] */
+  const E = [
+    ['public', 'GET', '/health', 'ตรวจว่า API ต่อฐานข้อมูลได้', [], [], null, { ok: true }, []],
+    ['public', 'GET', '/settings', 'ค่าตั้งค่ากลางของแพลตฟอร์มที่หน้าเว็บใช้ (ค่าคอมมิชชัน ค่าประกัน รีวิวได้กี่วัน…) ทีมงานแก้ในหลังบ้าน', ['sys.settings'], [], null,
+      { settings: { 'commission.rate': 0.12, 'commission.preferred_rate': 0.15, 'insurance.small_per_day': 8000, 'review.days': 30 } }, [], 'เงินเป็นสตางค์ percent เป็น 0–1 · เก็บในแคช 1 นาที ทั้งเบราว์เซอร์และเซิร์ฟเวอร์'],
+    ['public', 'GET', '/config', 'สิ่งที่หน้าเว็บควรเปิดให้ใช้ ตอนนี้มีเรื่องเดียวคือจ่ายเงินออนไลน์', [], [], null, { payments: false }, [],
+      'payments เป็น false จนกว่าจะตั้ง PAYMENTS=on เมื่อต่อระบบชำระเงินแล้ว ระหว่างนี้แพ็กเกจที่จ่ายตอนจองไม่แสดง และ paymentMode: pay_now ได้ 422 payments_not_ready'],
+    ['public', 'GET', '/sign-in-methods', 'วิธีเข้าสู่ระบบที่เปิดอยู่ (Google และ LINE ขึ้นเมื่อใส่ key ใน .env)', [], [], null, { email: true, phone: true, passkey: true, google: false, line: false, dev: false }, []],
+    ['public', 'GET', '/rates', 'อัตราแลกเปลี่ยนสำหรับแสดงราคาในสกุลอื่น (แสดงเท่านั้น ร้านคิดเงินเป็นบาท)', [], [], null, { base: 'THB', date: '2026-12-11', source: 'ECB', rates: { USD: 0.0295 } },
+      ['rates_unavailable'], 'อัตราอ้างอิงรายวันของธนาคารกลางยุโรปต่อ 1 บาท เก็บในหน่วยความจำ 6 ชั่วโมง · ยังดึงไม่ได้สักครั้งตอบ 503'],
+    ['public', 'GET', '/cities', 'จุดหมายทั้งหมด พร้อมจำนวนร้านที่เปิดขาย ราคาเริ่มต้น และรูปปก', ['catalog.cities', 'catalog.city_photos', 'shop.shops', 'shop.fleet_lines'], [], null,
+      { cities: [{ code: 'cnx', slug: 'chiang-mai', nameTh: 'เชียงใหม่', nameEn: 'Chiang Mai', nameZh: '清迈', centreNameTh: 'ประตูท่าแพ', isIsland: false, shops: 3, fromPricePerDay: 15000, photo: '/photos/places/cnx-1.jpg' }] }, []],
+    ['public', 'GET', '/models', 'ประเภทรถ รุ่นรถ และบริการ ใช้ทำตัวกรอง', ['catalog.bike_types', 'catalog.bike_models', 'catalog.facilities'], [], null,
+      { types: [{ code: 'scooter', nameTh: 'สกู๊ตเตอร์' }], models: [{ code: 'click125', name: 'Honda Click 125i', type: 'scooter', engineCc: 125, gear: 'auto', needsBigBikeLicence: false }], facilities: [{ code: 'delivery', nameTh: 'ส่งรถถึงที่พักฟรี' }] }, []],
+    ['public', 'GET', '/search', 'ค้นหาร้านพร้อมรถว่างและราคาของวันที่เลือก ร้านที่รถเต็มอยู่ท้ายรายการ', ['shop.shops', 'shop.fleet_lines', 'shop.inventory_days', 'shop.rate_plans', 'shop.long_stay_discounts', 'ads.shop_promotions'],
+      [['city', 'query', 'text', '', 'รหัสเมือง เช่น cnx · ไม่ส่ง = ทุกจุดหมาย'], ...PERIOD, ['sort', 'query', 'rec | price | score | near', '', 'การเรียง ค่าเริ่มต้น rec (แนะนำ)'], ['type', 'query', 'text', '', 'ประเภทรถ คั่นด้วย comma'], ['facilities', 'query', 'text', '', 'บริการที่ต้องมีทุกอย่าง คั่นด้วย comma'], ['maxPerDay', 'query', 'integer', '', 'ราคาต่อวันสูงสุด (สตางค์)'], ['all', 'query', '0 | 1', '', '1 = ส่งทุกรุ่นของทุกร้านใน lines ด้วย ว่างหรือไม่ก็ตาม']], null,
+      { city: { code: 'cnx', nameTh: 'เชียงใหม่' }, search: { from: '2026-12-18', to: '2026-12-21', pick: '10:00', drop: '10:00', sort: 'rec', days: 3 }, count: 3,
+        results: [{ slug: 'oldcity-riders', nameTh: 'โอลด์ซิตี้ ไรเดอร์ส', reviewScore: 8.7, reviewCount: 312, km: 0.4, soldOut: false, cheapest: { model: 'wave110', modelName: 'Honda Wave 110i', code: 'nonref', quote: { perDay: 13500, total: 40500, was: 45000 } }, offers: ['…'] }], sponsored: ['oldcity-riders'] },
+      ['unknown_city', 'past_date', 'bad_period', 'period_too_long'], 'sponsored คือร้านที่ซื้อตำแหน่งโฆษณา เรียงตามราคาประมูล หน้าเว็บแทรกเองตามกติกา'],
+    ['public', 'GET', '/shops/{slug}', 'หน้าร้าน: ข้อมูลร้าน รูป บริการ บริการเสริม คะแนนย่อย รีวิวล่าสุด และตารางรถว่างเมื่อส่งวันมา', ['shop.*', 'content.media', 'booking.reviews', 'booking.review_scores'],
+      [['slug', 'path', 'slug', 'ใช่', 'เช่น nimman-wheels'], ...PERIOD.map((p) => [p[0], p[1], p[2], '', p[4]])], null,
+      { bookedLast24h: 4, reviewTopics: { bike: 120, helmet: 31 }, shop: { slug: 'nimman-wheels', nameTh: 'นิมมาน วีลส์', isPreferred: true, depositPerBike: 200000 }, photos: [{ src: '/photos/places/cnx-1.jpg', author: 'Jakub Hałun', licence: 'CC BY-SA 4.0' }], addons: [{ code: 'box', price: 5000, chargePer: 'day' }], reviewAspects: [{ aspect: 'bike', score: 9.4 }], reviews: ['…'],
+        lines: [{ model: 'scoopy', units: 6, left: 4, available: true, best: 'nonref', plans: [{ code: 'flex', paymentTiming: 'at_shop', freeCancelHours: 24, quote: { perDay: 22000, total: 66000 } }] }] },
+      ['unknown_shop', 'past_date', 'bad_period'], 'ไม่ส่งวัน: ได้ราคาพื้นฐานและแพ็กเกจ แต่ left, available และ quote เป็น null · bookedLast24h = จำนวนการจองใน 24 ชม. ที่ผ่านมา'],
+    ['public', 'GET', '/shops/{slug}/reviews', 'รีวิวที่เผยแพร่ของร้าน ทีละหน้า เรียงและกรองได้ พร้อมคำตอบของร้าน', ['booking.reviews', 'booking.review_scores'],
+      [['slug', 'path', 'slug', 'ใช่', ''], ['limit', 'query', '1–50', '', 'ค่าเริ่มต้น 10'], ['offset', 'query', 'integer', '', 'ค่าเริ่มต้น 0'], ['sort', 'query', 'new | high | low', '', 'ค่าเริ่มต้น new'], ['band', 'query', 'great | good | okay | poor', '', '9+, 7–8.9, 5–6.9, ต่ำกว่า 5'], ['lang', 'query', 'th | en | zh', '', ''], ['topic', 'query', 'text', '', 'คีย์ของ REVIEW_TOPICS เช่น bike, helmet']], null,
+      { reviews: [{ id: '…', score: 9, body: 'รถใหม่มาก เบรกดี…', language: 'th', publishedAt: '2026-12-05T10:00:00+07:00', shopReply: 'ขอบคุณครับ', reviewer: 'Anna K.', countryCode: 'DE', model: 'Honda Scoopy i', rentalDays: 3 }], total: 312, counts: { band: { great: 201, good: 88, okay: 17, poor: 6 }, lang: { th: 180, en: 132 } } }, ['unknown_shop'],
+      'total = จำนวนที่ตรงตัวกรอง · counts = จำนวนในแต่ละช่วงคะแนนและภาษา ใช้แสดงบนปุ่มกรอง'],
+    ['public', 'GET', '/shops/{slug}/questions', 'คำถามจากนักเดินทางที่ร้านตอบแล้ว ใหม่สุดก่อน ไม่มีชื่อคนถาม', ['shop.questions'],
+      [['slug', 'path', 'slug', 'ใช่', ''], ['limit', 'query', '1–50', '', 'ค่าเริ่มต้น 5'], ['offset', 'query', 'integer', '', '']], null,
+      { questions: [{ id: '…', body: 'มีหมวกเด็กไหมคะ', language: 'th', answer: 'มีครับ ฟรี', askedAt: '…', answeredAt: '…' }], total: 7 }, ['unknown_shop']],
+    ['public', 'GET', '/guides/{city}', 'คู่มือจุดหมาย: ย่าน สนามบิน ท่าเรือ สถานีรถ และเคล็ดลับที่เผยแพร่ของร้านที่เปิดอยู่', ['catalog.cities', 'catalog.districts', 'catalog.places', 'content.area_tips'],
+      [['city', 'path', 'slug', 'ใช่', 'slug ของจุดหมาย เช่น chiang-mai']], null,
+      { city: { code: 'cnx', slug: 'chiang-mai', nameTh: 'เชียงใหม่', nameEn: 'Chiang Mai', nameZh: '清迈' }, districts: [{ slug: 'nimmanhaemin', nameTh: 'นิมมานเหมินท์', nameEn: 'Nimmanhaemin', lat: 18.799, lng: 98.968 }],
+        places: [{ slug: 'chiang-mai-airport', kind: 'airport', code: 'CNX', nameTh: 'ท่าอากาศยานเชียงใหม่', nameEn: 'Chiang Mai Airport (CNX)' }], tips: [{ section: 'roads', scope: 'district', area: 'nimmanhaemin', language: 'th', body: '…', shopSlug: 'nimman-wheels' }] },
+      ['not_found'], 'cache 60 วินาที · หัวข้อเคล็ดลับ: intro, roads, documents, fuel, seasons, tips'],
+    ['public', 'POST', '/bookings/find', 'หาการจองโดยไม่ต้องเข้าสู่ระบบ: หมายเลขการจองกับ PIN ตรงกัน ได้สรุปสำหรับอ่าน และบัญชีที่ใช้จองแบบปิดบางส่วน', ['booking.bookings', 'shop.shops', 'sys.rate_counters'], [],
+      { ref: '5310.448.027', pin: '7489' },
+      { booking: { refNo: '5310.448.027', status: 'confirmed', rentalDays: 3, totalAmount: 168000, payAtShopAmount: 168000, shop: { slug: 'kata-surf-bikes', nameTh: 'กะตะ เซิร์ฟ ไบค์' }, items: [{ model: 'Honda PCX 160', quantity: 1 }], account: 'd•••@example.com', accountKind: 'email' } },
+      ['not_found', 'too_many_tries'], 'หมายเลขผิดกับ PIN ผิดตอบเหมือนกัน · ผิดได้ 5 ครั้งใน 15 นาทีและ 10 ครั้งต่อวันต่อหมายเลข 30 ครั้งใน 15 นาทีต่อ IP (นับใน PostgreSQL)'],
+    ['public', 'POST', '/ads/events', 'การ์ดโฆษณาของร้านในผลค้นหาถูกเห็นหรือถูกกด ไม่เก็บข้อมูลส่วนตัว', ['ads.ad_events', 'ads.shop_promotions'], [],
+      { shop: 'oldcity-riders', kind: 'click', placement: 'search_top', session: 'k3J9xQ2mP7vL0aZ5' }, { ok: true }, ['too_many_tries'],
+      'session เป็นค่าสุ่มของแท็บ เก็บแค่ hash · นับการเห็น 1 ครั้งต่อชั่วโมง คลิกที่คิดเงิน 1 ครั้งต่อวัน ต่อแท็บต่อร้าน ราคาคลิกคือราคาประมูลตอนนั้น · 120 ครั้งต่อนาทีต่อ IP'],
+
+    ['auth', 'GET', '/me', 'ใครล็อกอินอยู่ ร้านที่เป็นพนักงาน และคำเชิญร่วมทีมที่ส่งถึงอีเมลนี้', ['core.users', 'shop.shop_members', 'shop.shop_invites'], [], null,
+      { user: { id: '…', email: 'demo@example.com', phone: null, displayName: 'ผู้ใช้ทดลอง', language: 'th', currency: 'THB', licenceType: 'th' }, shops: [{ shopId: '…', slug: 'nimman-wheels', nameTh: 'นิมมาน วีลส์', status: 'active', role: 'owner', suspendedAt: null, suspendedReason: null }], invites: [] },
+      [], 'ยังไม่ได้เข้าสู่ระบบตอบ { user: null, shops: [] } ไม่ใช่ข้อผิดพลาด (ทุกหน้าถามตอนเปิด)'],
+    ['auth', 'POST', '/auth/email-otp/send-verification-otp', 'ส่งรหัส 6 หลักทางอีเมล ใช้ได้ 10 นาที ผิดได้ 5 ครั้ง', ['sys.outbox'], [], { email: 'demo@example.com', type: 'sign-in' }, 'คำตอบของ Better Auth', [],
+      'อีเมลเขียนลง sys.outbox (email.sign_in_code) แล้วส่งผ่าน Resend · ภาษาตามเว็บตอนขอรหัส'],
+    ['auth', 'POST', '/auth/sign-in/email-otp', 'เข้าสู่ระบบด้วยรหัสทางอีเมล ครั้งแรกสร้างผู้ใช้ให้ อีเมลที่มีใน core.users อยู่แล้วได้ id เดิม', ['core.users'], [], { email: 'demo@example.com', otp: '123456' },
+      'คำตอบของ Better Auth · token อยู่ใน header set-auth-token', [], 'ตั้ง cookie chounngang.session_token (httpOnly, SameSite=Lax, 30 วัน) · แอปส่ง token เป็น Authorization: Bearer'],
+    ['auth', 'POST', '/auth/phone-number/send-otp', 'ส่งรหัส 6 หลักทาง SMS ใช้ได้ 5 นาที ขอได้นาทีละครั้งต่อเบอร์', ['sys.outbox'], [], { phoneNumber: '+66812345678' }, 'คำตอบของ Better Auth', ['WAIT_BEFORE_RESEND'],
+      'ยังไม่ได้เลือกผู้ให้บริการ SMS รหัสจึงรออยู่ใน sys.outbox (เครื่องทดลองแสดงในหน้าเข้าสู่ระบบ) · ขอซ้ำเร็วไปได้ 429 และรหัสเดิมยังใช้ได้'],
+    ['auth', 'POST', '/auth/phone-number/verify', 'เข้าสู่ระบบด้วยรหัส SMS ครั้งแรกสร้างผู้ใช้ให้', ['core.users'], [], { phoneNumber: '+66812345678', code: '123456' }, 'คำตอบของ Better Auth · token อยู่ใน header set-auth-token', []],
+    ['auth', 'POST', '/auth/sign-in/social', 'เข้าด้วย Google หรือ LINE: ได้ url ไปหน้าของผู้ให้บริการ', [], [], { provider: 'google', callbackURL: '/' }, { url: '…' }, [],
+      'redirect URL ที่ตั้งที่ Google หรือ LINE คือ <BETTER_AUTH_URL>/api/auth/callback/google หรือ /line'],
+    ['auth', 'POST', '/auth/sign-out', 'ออกจากระบบ: ยกเลิก session นี้และลบ cookie', [], [], {}, 'คำตอบของ Better Auth', []],
+    ['auth', 'POST', '/auth/dev/sign-in', 'เข้าเป็นผู้ใช้ที่มีอยู่ทันทีด้วยอีเมล เฉพาะเครื่องทดลอง (DEV_LOGIN=1 · เซิร์ฟเวอร์ไม่ยอมเปิดถ้า NODE_ENV=production)', ['core.users'], [], { email: 'demo@example.com' },
+      { token: '…', user: { id: '…', email: 'demo@example.com', name: 'ผู้ใช้ทดลอง' } }, ['unknown_user'], 'ตั้ง cookie ให้ด้วย · ของทดลองอื่น: GET /api/dev/last-code?email= และ /api/dev/emails'],
+
+    ['account', 'GET', '/me/profile', 'บัญชีของฉัน: ชื่อ ประเทศ ใบขับขี่ ภาษา และการรับอีเมล', ['core.users'], [], null,
+      { profile: { id: '…', email: 'demo@example.com', phone: null, displayName: 'ผู้ใช้ทดลอง', firstName: 'ผู้ใช้', lastName: 'ทดลอง', countryCode: 'TH', language: 'th', licenceType: 'th', marketingOptIn: false, emailReminders: true, emailReviewRequests: true, emailTripIdeas: true } }, ['unauthenticated']],
+    ['account', 'PATCH', '/me/profile', 'แก้บัญชีของฉัน ส่งเฉพาะช่องที่เปลี่ยน', ['core.users'], [], { displayName: 'สมชาย', language: 'en', currency: 'USD', emailTripIdeas: false },
+      { profile: { displayName: 'สมชาย', language: 'en', emailTripIdeas: false } }, ['nothing_to_change', 'invalid'], 'แก้อีเมลหรือเบอร์ที่นี่ไม่ได้ (422) · currency คือสกุลเงินที่แสดงราคา การจองยังเป็นบาท · language เป็นภาษาของอีเมลถึงลูกค้า'],
+    ['account', 'GET', '/me/notifications', 'กระดิ่งของฉัน ใหม่สุดก่อน และจำนวนที่ยังไม่อ่าน', ['core.notifications'], [['limit', 'query', '1–100', '', 'ค่าเริ่มต้น 30']], null,
+      { items: [{ id: '42', kind: 'booking', title: 'นิมมาน วีลส์ ยืนยันการจองของคุณแล้ว', body: '…', link: '…', readAt: null, createdAt: '…' }], unread: 1 }, [],
+      'เขียนเมื่อจอง เปลี่ยนวัน ยกเลิก และเมื่อร้านส่งมอบรถ รับคืน ตอบข้อความ ตอบรีวิว · kind: booking, message, review, question, pms, system'],
+    ['account', 'POST', '/me/notifications/read', 'ทำเครื่องหมายว่าอ่านแล้ว ไม่ส่ง ids = ทั้งหมด', ['core.notifications'], [], { ids: ['42'] }, { marked: 1 }, []],
+    ['account', 'POST', '/me/invites/{id}/accept', 'รับคำเชิญร่วมทีมของร้าน (ต้องเข้าสู่ระบบด้วยอีเมลที่ได้รับเชิญ) · /decline คือไม่รับ', ['shop.shop_invites', 'shop.shop_members', 'sys.audit_log'], [ID('คำเชิญ')], null,
+      { shops: [{ shopId: '…', slug: 'nimman-wheels', role: 'staff' }], invites: [] }, ['not_signed_in', 'unknown_invite', 'invite_expired']],
+    ['account', 'GET', '/me/export', 'ดาวน์โหลดข้อมูลทั้งหมดของฉันเป็นไฟล์ JSON (PDPA สิทธิขอสำเนา)', ['core.users', 'booking.*', 'core.saved_shops', 'msg.messages'], [], null,
+      { exportedAt: '…', profile: { email: 'demo@example.com' }, signInMethods: ['…'], bookings: ['…'], savedShops: ['…'], messages: ['…'] }, ['unauthenticated']],
+    ['account', 'POST', '/me/delete', 'ปิดบัญชี: ลบข้อมูลส่วนตัว passkey และ session ทั้งหมด การจองเดิมยังอยู่กับร้านแต่ไม่ผูกกับบัญชี', ['core.users', 'core.saved_shops', 'sys.audit_log'], [], { confirm: 'DELETE' },
+      { closed: true }, ['active_bookings', 'shop_member'], 'ยังมีการจองที่ยังไม่จบ หรือยังเป็นพนักงานร้าน ได้ 409'],
+    ['account', 'GET', '/auth/list-sessions', 'อุปกรณ์ที่เข้าสู่ระบบอยู่ (Better Auth) ใช้ในหน้า บัญชีของฉัน › ความปลอดภัย', [], [], null, 'รายการ session ตามรูปแบบของ Better Auth', [],
+      'คู่กัน: POST /api/auth/revoke-session, /api/auth/revoke-other-sessions, GET /api/auth/passkey/list-user-passkeys, POST /api/auth/passkey/delete-passkey'],
+
+    ['customer', 'POST', '/bookings', 'จอง: คิดราคาที่เซิร์ฟเวอร์ ตัดรถว่างทุกวันในการจองเดียว ถ้าไม่พอทั้งหมด การจองไม่เกิด', ['booking.bookings', 'booking.booking_items', 'booking.booking_addons', 'booking.booking_guests', 'booking.booking_events', 'shop.inventory_days', 'sys.outbox'], [],
+      { shop: 'nimman-wheels', from: '2026-12-18', to: '2026-12-21', pick: '10:00', drop: '10:00', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], addons: ['helmet2'], paymentMode: 'at_shop',
+        guest: { firstName: 'สมชาย', lastName: 'ใจดี', email: 'somchai@example.com', phone: '+66812345678', countryCode: 'TH', licenceType: 'th' }, rider: { firstName: 'Anna', lastName: 'Schmidt' }, deliveryAddress: 'Kata Palm Resort', arrivalNote: 'TG 225', specialRequest: 'หมวกไซซ์ L' },
+      { booking: { refNo: '5538.622.088', status: 'confirmed', rentalDays: 3, totalAmount: 66000, payAtShopAmount: 66000, freeCancelUntil: '2026-12-17T10:00:00+07:00', items: ['…'], guest: { firstName: 'สมชาย', riderFirstName: 'Anna' }, cancelFeeNow: 0, pin: '7489' }, emailedTo: 'somchai@example.com', note: 'pin is shown once here, and in the confirmation email; only its hash is kept' },
+      ['unauthenticated', 'unknown_shop', 'unknown_model', 'unknown_plan', 'unknown_addon', 'sold_out', 'past_date', 'bad_period', 'period_too_long', 'payments_not_ready', 'try_again'],
+      'ตอบ 201 · PIN แสดงครั้งเดียว (และในอีเมลยืนยัน) · rider ใส่เมื่อจองให้คนอื่น · แพ็กเกจรถ + ทริป: ใส่ package { id, departureId, day, adults, children } ได้ tourBooking { ref, pin } เพิ่ม (unknown_package, package_too_short, package_bike_missing, package_day_outside, package_trip_gone, departure_closed)'],
+    ['customer', 'GET', '/me/bookings', 'การจองของฉัน แยกแท็บ', ['booking.bookings', 'booking.booking_items', 'booking.reviews'], [['tab', 'query', 'upcoming | past | cancelled | all', '', 'ค่าเริ่มต้น upcoming'], ['detail', 'query', '1', '', 'ทุกการจองแบบเต็มเหมือน GET /bookings/{ref}']], null,
+      { bookings: [{ refNo: '5310.448.027', status: 'confirmed', pickAt: '…', shopSlug: 'kata-surf-bikes', bikes: '1 × Honda PCX 160', totalAmount: 168000, reviewed: false }] }, ['unauthenticated']],
+    ['customer', 'GET', '/bookings/{ref}', 'รายละเอียดการจองของฉัน รวมรถ บริการเสริม ผู้ขับขี่ รีวิว และค่ายกเลิกถ้ายกเลิกตอนนี้', ['booking.*', 'shop.shops', 'shop.rate_plans'], [REF], null,
+      { booking: { refNo: '5310.448.027', status: 'confirmed', shopNameEn: 'Kata Surf Bikes', items: [{ model: 'pcx160', ratePlanCode: 'flex', freeCancelHours: 24, lateCancelFeeDays: 1, quantity: 1, lineAmount: 168000 }], addons: ['…'], guest: { firstName: 'ผู้ใช้', riderFirstName: null }, review: null, cancelFeeNow: 0, overbooking: null } }, ['unknown_booking'],
+      'เงื่อนไขยกเลิกเก็บไว้ในแต่ละรายการตอนจอง ร้านเปลี่ยนภายหลังไม่กระทบ'],
+    ['customer', 'POST', '/bookings/{ref}/cancel', 'ยกเลิก: คิดค่ายกเลิกตามแพ็กเกจของแต่ละรายการ แล้วคืนรถเข้าระบบ', ['booking.bookings', 'booking.booking_events', 'sys.audit_log', 'shop.inventory_days', 'sys.outbox'], [REF], { reason: 'เปลี่ยนแผนเดินทาง' },
+      { booking: { refNo: '5310.448.027', status: 'cancelled', cancelledBy: 'guest', cancelFee: 0 } }, ['unknown_booking', 'not_cancellable'], 'ยกเลิกได้เฉพาะสถานะ confirmed · ทริปของแพ็กเกจถูกยกเลิกด้วย · ถ้ารถอยู่ใน PMS ระบบแจ้ง PMS ให้'],
+    ['customer', 'POST', '/bookings/{ref}/addons', 'เพิ่มบริการเสริมหลังจอง ถึง 2 ชม. ก่อนรับรถ จ่ายที่ร้าน', ['booking.booking_addons', 'booking.bookings', 'booking.booking_events', 'sys.outbox'], [REF], { addons: ['delivery'], deliveryAddress: 'Kata Palm Resort', arrivalNote: 'TG 225' },
+      { booking: { totalAmount: 178000, payAtShopAmount: 178000 }, added: 1, amount: 10000 }, ['not_changeable', 'too_late', 'addon_already_booked', 'unknown_addon', 'delivery_address_required'], 'ร้านได้อีเมล email.shop_booking_addons_added'],
+    ['customer', 'GET', '/bookings/{ref}/change-dates', 'ถ้าเปลี่ยนเป็นวันนี้ ว่างไหมและยอดใหม่เท่าไร ไม่เปลี่ยนอะไร', ['booking.bookings', 'shop.inventory_days'], [REF, ...PERIOD], null,
+      { available: true, short: [], same: false, days: 4, totalAmount: 224000, difference: 56000 }, ['unknown_booking', 'not_changeable', 'past_date', 'bad_period'], 'รถของการจองนี้เองนับเป็นว่างให้ตัวเอง · short = รุ่นที่ไม่พอ'],
+    ['customer', 'POST', '/bookings/{ref}/change-dates', 'เปลี่ยนวัน: รถรุ่นเดิม แพ็กเกจเดิม ราคาของวันใหม่ คืนรถวันเดิมและตัดรถวันใหม่ในธุรกรรมเดียว', ['booking.bookings', 'booking.booking_items', 'booking.booking_events', 'shop.inventory_days', 'sys.audit_log', 'sys.outbox'], [REF],
+      { from: '2026-12-19', to: '2026-12-23', pick: '10:00', drop: '10:00' }, { booking: { refNo: '5310.448.027', rentalDays: 4, totalAmount: 224000 } }, ['sold_out', 'same_dates', 'not_changeable', 'unknown_booking'],
+      'เฉพาะการจองที่ยืนยันแล้ว ไม่มีแพ็กเกจไม่คืนเงิน และไม่ใช่การจองแพ็กเกจ (not_changeable มี reason) · ไม่พอได้ sold_out และการจองยังเป็นวันเดิม'],
+    ['customer', 'GET', '/bookings/{ref}/alternatives', 'จองซ้อนที่ร้านจัดการไม่ทันกำหนด: ร้านอื่นในเมืองเดียวกันที่มีรถว่างวันเดียวกัน', ['shop.shops', 'shop.inventory_days'], [REF], null,
+      { period: { from: '2026-12-18', to: '2026-12-21', pick: '10:00', drop: '10:00' }, shops: [{ slug: 'oldcity-riders', awayKm: 2.1, sameBikes: true, lines: [{ model: 'pcx160', left: 2, wanted: 1, plans: [{ code: 'flex', total: 171000, perDay: 57000 }] }] }] }, ['unknown_booking', 'not_overbooked']],
+    ['customer', 'POST', '/bookings/{ref}/move', 'ย้ายการจองที่จองซ้อนไปร้านนั้น: สร้างการจองใหม่ การจองเดิมยกเลิกโดยไม่มีค่าธรรมเนียม', ['booking.*', 'shop.inventory_days', 'sys.audit_log', 'sys.outbox'], [REF],
+      { shop: 'oldcity-riders', lines: [{ model: 'pcx160', plan: 'flex', qty: 1 }] }, { booking: { refNo: '…', status: 'confirmed', pin: '…' }, from: '5310.448.027' }, ['not_overbooked', 'same_shop', 'sold_out'],
+      'ตอบ 201 · ใช้ได้เมื่อเลยกำหนดที่ร้านต้องจัดการแล้วเท่านั้น · ทั้งสองร้านและลูกค้าได้อีเมล'],
+    ['customer', 'POST', '/bookings/{ref}/review', 'รีวิวหลังคืนรถ: คะแนนรวม หรือคะแนน 5 ด้านแล้วระบบเฉลี่ยให้', ['booking.reviews', 'booking.review_scores', 'core.notifications'], [REF],
+      { aspects: { bike: 9, clean: 10, staff: 9, value: 8, handover: 10 }, body: 'รถใหม่ บริการดี', language: 'th' }, { review: { id: '…', score: 9.2 } }, ['not_returned_yet', 'review_closed', 'already_reviewed', 'score_required'],
+      'ตอบ 201 · รีวิวได้ภายใน review.days วันหลังคืนรถ (ค่าเริ่มต้น 30)'],
+    ['customer', 'GET', '/me/saved', 'ร้านที่บันทึก', ['core.saved_shops', 'shop.shops'], [], null, { shops: [{ slug: 'kata-surf-bikes', nameTh: 'กะตะ เซิร์ฟ ไบค์', reviewScore: 9.1 }] }, []],
+    ['customer', 'PUT', '/me/saved/{slug}', 'บันทึกร้าน (บันทึกซ้ำได้ ไม่เกิดแถวซ้ำ)', ['core.saved_shops'], [['slug', 'path', 'slug', 'ใช่', '']], null, { saved: true }, ['unknown_shop']],
+    ['customer', 'DELETE', '/me/saved/{slug}', 'เลิกบันทึก (ปิดใช้งานแถว ไม่ลบจริง)', ['core.saved_shops'], [['slug', 'path', 'slug', 'ใช่', '']], null, { saved: false }, []],
+    ['customer', 'GET', '/me/threads', 'บทสนทนาของฉันกับร้านต่างๆ พร้อมข้อความล่าสุดและจำนวนที่ยังไม่อ่าน', ['msg.threads', 'msg.messages'], [['messages', 'query', '1', '', 'ส่งทุกข้อความมาด้วย ไม่ทำว่าอ่านแล้ว']], null,
+      { threads: [{ id: '…', shopSlug: 'kata-surf-bikes', shopName: 'กะตะ เซิร์ฟ ไบค์', unread: 0, lastMessage: 'ได้เลยค่ะ…', bookingRef: null }] }, []],
+    ['customer', 'GET', '/me/threads/{id}', 'ข้อความในบทสนทนา และทำเครื่องหมายว่าอ่านแล้ว', ['msg.threads', 'msg.messages'], [ID('บทสนทนา')], null, { messages: [{ id: 12, senderType: 'shop', body: '…', createdAt: '…' }] }, ['unknown_thread'],
+      'POST /me/threads/{id}/read ทำว่าอ่านแล้วอย่างเดียว'],
+    ['customer', 'POST', '/me/threads', 'ส่งข้อความถึงร้าน บทสนทนาเกิดขึ้นเมื่อส่งข้อความแรก (แยกตามการจองถ้าระบุ)', ['msg.threads', 'msg.messages', 'core.notifications'], [], { shop: 'kata-surf-bikes', booking: '5310.448.027', body: 'ส่งรถที่ล็อบบี้ 10 โมงได้ไหมครับ' },
+      { threadId: '…', message: { id: 13, createdAt: '…' }, autoReply: null }, ['unknown_shop', 'unknown_booking'], 'ตอบ 201 · autoReply คือคำตอบอัตโนมัติจากข้อมูลร้าน (sender_type auto_reply) เมื่อร้านเปิดไว้ ไม่มีคำตอบ = null'],
+    ['customer', 'GET', '/me/questions', 'คำถามที่ฉันถามร้าน ทุกสถานะ (open, answered, hidden)', ['shop.questions'], [['shop', 'query', 'slug', '', 'ร้านเดียว ไม่ส่ง = ทุกร้าน']], null,
+      { questions: [{ id: '…', body: 'มีหมวกเด็กไหมคะ', language: 'th', status: 'open', answer: null, askedAt: '…', answeredAt: null, shop: 'nimman-wheels' }] }, []],
+    ['customer', 'POST', '/shops/{slug}/questions', 'ถามร้าน 5–500 ตัวอักษร ขึ้นหน้าร้านเมื่อร้านตอบแล้ว', ['shop.questions', 'core.notifications'], [['slug', 'path', 'slug', 'ใช่', '']], { body: 'มีหมวกเด็กไหมคะ', language: 'th' },
+      { question: { id: '…', body: 'มีหมวกเด็กไหมคะ', status: 'open', answer: null } }, ['unknown_shop', 'too_many_questions'], 'ตอบ 201 · มีคำถามรอตอบที่ร้านนี้ 3 ข้อ หรือถามเกิน 10 ข้อใน 24 ชม. ได้ 429'],
+
+    ['trips', 'GET', '/tours', 'ทริปที่ขายอยู่ของจุดหมายหรือของร้าน', ['tour.trips', 'tour.departures', 'tour.bookings'],
+      [['city', 'query', 'รหัสหรือ slug', '', 'ต้องมี city หรือ shop'], ['shop', 'query', 'slug', '', ''], ['category', 'query', 'snorkel | dive | island | fishing | land', '', '']], null,
+      { tours: [{ id: 'koh-tao-snorkel-5-spots', city: 'kto', citySlug: 'koh-tao', category: 'snorkel', shopId: 'maehaad-bikes', title: { th: 'ดำน้ำตื้นรอบเกาะเต่า 5 จุด รวมเกาะนางยวน', en: 'Koh Tao snorkelling, 5 spots with Koh Nang Yuan' }, pricing: 'person', adultPrice: 85000, childPrice: 60000, childAges: [4, 11], seats: 20, minutes: 420, pickup: true, cancelHours: 24, departures: ['…'], bookedWeek: 4 }] },
+      ['city_or_shop'], 'ราคาเป็นสตางค์ · bookedWeek = การจองที่ไม่ยกเลิกใน 7 วันที่ผ่านมา · cache 60 วินาที'],
+    ['trips', 'GET', '/tours/{city}/{slug}', 'ทริปเดียว พร้อมรอบ', ['tour.trips', 'tour.departures'], [['city', 'path', 'รหัสหรือ slug', 'ใช่', 'เช่น kto'], ['slug', 'path', 'slug', 'ใช่', 'เช่น koh-tao-snorkel-5-spots']], null,
+      { tour: { id: 'koh-tao-snorkel-5-spots', departures: [{ id: '…', start: '09:00', end: '16:00', days: [0, 1, 2, 3, 4, 5, 6], label: { th: '', en: '' }, seats: null }] } }, ['not_found'], 'days: 0 = อาทิตย์'],
+    ['trips', 'GET', '/tours/{city}/{slug}/days', 'ที่ว่างแต่ละวันของแต่ละรอบ (ไม่เกิน 62 วัน) รอบที่ใกล้ออกเกินไปไม่แสดง', ['tour.departures', 'tour.departure_days'],
+      [['city', 'path', 'รหัสหรือ slug', 'ใช่', ''], ['slug', 'path', 'slug', 'ใช่', ''], ['from', 'query', 'YYYY-MM-DD', '', 'ค่าเริ่มต้นวันนี้'], ['to', 'query', 'YYYY-MM-DD', '', 'ค่าเริ่มต้น 14 วัน']], null,
+      { from: '2026-12-18', to: '2026-12-31', days: { '2026-12-18': [{ departureId: '…', start: '09:00', left: 12, closed: false }] } }, ['not_found']],
+    ['trips', 'GET', '/packages', 'แพ็กเกจรถ + ทริปที่ขายอยู่ ของร้านที่เปิดและทริปที่ขึ้นเว็บแล้ว', ['tour.packages', 'tour.trips', 'shop.fleet_lines'], [['city', 'query', 'รหัสหรือ slug', '', ''], ['shop', 'query', 'slug', '', '']], null,
+      { packages: [{ id: 'click125-snorkel-5-spots', uuid: '…', shopId: 'maehaad-bikes', city: 'kto', model: 'click125', modelName: 'Honda Click 125i', perDay: 25000, minDays: 3, off: { type: 'baht', value: 15000 }, title: null, trip: { id: 'koh-tao-snorkel-5-spots' } }] }, [],
+      'perDay = ราคาฐานต่ำสุดของรุ่นในร้าน (สตางค์) · off.value เป็นสตางค์เมื่อ type = baht หรือ % เมื่อ percent · จองด้วย POST /bookings พร้อม package'],
+    ['trips', 'POST', '/tour-bookings', 'จองทริป: คิดราคาที่เซิร์ฟเวอร์ ตัดที่นั่งทั้งกลุ่มหรือไม่จองเลย ไม่เก็บเงิน (จ่ายผู้จัดในวันนั้น)', ['tour.bookings', 'tour.departure_days', 'sys.outbox', 'core.notifications'], [],
+      { city: 'kto', trip: 'koh-tao-snorkel-5-spots', departureId: '…', day: '2026-12-19', adults: 2, children: 1, guest: { firstName: 'สมชาย', lastName: 'ใจดี', email: 'somchai@example.com', phone: '+66812345678', countryCode: 'TH' }, pickupAddress: 'Sairee Cottage', bikeRef: '5538.622.088' },
+      { booking: { ref: '…', status: 'confirmed', day: '2026-12-19', start: '09:00', adults: 2, children: 1, total: 230000, freeCancelUntil: '2026-12-18T09:00:00+07:00', bikeRef: '5538.622.088', inPackage: false, pin: '…' }, note: 'pin is shown once here, and in the confirmation email; only its hash is kept' },
+      ['sold_out', 'departure_closed', 'bad_day', 'no_departure', 'too_late', 'adult_needed', 'no_child_price', 'group_size', 'no_pickup', 'not_found', 'unknown_booking'],
+      'ตอบ 201 · bikeRef ผูกกับการจองรถของตัวเอง · ลูกค้าได้ email.tour_booked ร้านได้ email.shop_tour_booked'],
+    ['trips', 'GET', '/me/tour-bookings', 'การจองทริปของฉัน', ['tour.bookings'], [], null, { bookings: [{ ref: '…', status: 'confirmed', day: '2026-12-19', trip: { id: 'koh-tao-snorkel-5-spots', city: 'kto' }, total: 230000 }] }, ['unauthenticated'],
+      'GET /tour-bookings/{ref} ได้การจองเดียวรูปแบบเดียวกัน (unknown_booking)'],
+    ['trips', 'POST', '/tour-bookings/{ref}/cancel', 'ยกเลิกทริป ฟรีจนถึง freeCancelUntil หลังจากนั้นยกเลิกเองไม่ได้', ['tour.bookings', 'tour.departure_days', 'sys.audit_log', 'sys.outbox'], [REF], { reason: 'ฝนตก' },
+      { booking: { ref: '…', status: 'cancelled', cancelledBy: 'guest' } }, ['unknown_booking', 'not_cancellable', 'too_late_to_cancel'], 'ทริปของแพ็กเกจ: ส่วนลดหาย ค่าเช่ารถกลับเป็นราคาปกติ'],
+
+    ['apply', 'POST', '/shop-applications', 'ลงทะเบียนร้านเช่า: ส่งใบสมัคร ทีมงานติดต่อกลับ', ['shop.applications'], [], { shopName: 'เชียงใหม่ สกู๊ตเตอร์', city: 'cnx', bikes: 12, phone: '0812345678' },
+      { application: { id: '…', status: 'new', createdAt: '…' } }, ['unknown_city', 'already_applied'], 'ตอบ 201 · มีใบที่ยังเปิดอยู่ (new, contacted) ได้ 409'],
+    ['apply', 'GET', '/me/shop-applications', 'ใบสมัครของฉัน', ['shop.applications'], [], null, { applications: [{ id: '…', shopName: 'เชียงใหม่ สกู๊ตเตอร์', city: 'cnx', bikeCount: 12, status: 'contacted', createdAt: '…' }] }, []],
+    ['apply', 'GET', '/me/shop-applications/{id}/documents', 'เอกสารของใบสมัคร และยังขาดอะไร', ['shop.application_documents'], [ID('ใบสมัคร')], null,
+      { documents: [{ id: '…', kind: 'id', fileName: 'id-card.pdf', mime: 'application/pdf', byteSize: 284311, createdAt: '…' }], complete: false, missing: ['business'], open: true }, ['unknown_application'],
+      'kind: id บัตรประชาชน (จำเป็น) · business ทะเบียนพาณิชย์หรือหนังสือรับรองบริษัท (จำเป็น) · insurance ประกันภัยรถ (ถ้ามี)'],
+    ['apply', 'POST', '/me/shop-applications/{id}/documents', 'ส่งเอกสาร (multipart) ชนิดที่ส่งแล้วถูกแทนที่และไฟล์เก่าลบทันที', ['shop.application_documents', 'sys.audit_log'],
+      [ID('ใบสมัคร'), ['kind', 'form', 'id | business | insurance', 'ใช่', ''], ...FILE('JPEG, PNG หรือ PDF ไม่เกิน 10 MB ตรวจจากไบต์แรก')], null,
+      { document: { id: '…', kind: 'business' }, documents: ['…'], complete: true, missing: [], open: true }, ['not_a_document', 'empty_file', 'file_too_large', 'application_closed', 'too_many_uploads', 'unknown_application'],
+      'ตอบ 201 · ไฟล์ไม่มีที่อยู่สาธารณะ และลบเมื่อพ้น 90 วันหลังทีมตัดสิน · ใบละไม่เกิน 30 ครั้ง · DELETE /me/shop-applications/{id}/documents/{doc} เอาออก'],
+
+    ['partner', 'GET', '/partner/shops', 'ร้านที่ฉันเป็นพนักงาน ใช้เลือก X-Shop-Id (ไม่ต้องส่ง header)', ['shop.shop_members', 'shop.shops'], [], null,
+      { shops: [{ shopId: '…', slug: 'nimman-wheels', nameTh: 'นิมมาน วีลส์', status: 'active', role: 'owner', suspendedAt: null, suspendedReason: null }] }, ['unauthenticated'], 'ร้านที่ถูกระงับมีเวลาและเหตุผลของการระงับครั้งล่าสุด'],
+    ['partner', 'GET', '/partner/overview', 'ภาพรวม: ยอด 30 วัน รับรถวันนี้ รถที่ต้องคืน รถที่ออกวันนี้ และการจองซ้อน', ['booking.bookings', 'booking.booking_guests', 'shop.inventory_days'], SHOP_H, null,
+      { bookings30d: 18, revenue30d: 2799000, commission30d: 375900, pickupsToday: [{ refNo: '…', guest: 'Anna K.' }], returnsDue: [], fleetToday: { units: 31, out: 8 }, overbookings: [] }, ['not_a_member']],
+    ['partner', 'GET', '/partner/bookings', 'รายการการจองของร้าน กรองตามสถานะและช่วงวัน', ['booking.bookings', 'booking.booking_guests', 'booking.booking_items'],
+      [...SHOP_H, ['status', 'query', 'confirmed | picked_up | returned | cancelled | no_show', '', ''], ['from', 'query', 'YYYY-MM-DD', '', 'คืนรถตั้งแต่วันนี้'], ['to', 'query', 'YYYY-MM-DD', '', 'รับรถถึงวันนี้'], ['limit', 'query', '1–200', '', 'ค่าเริ่มต้น 50'], ['offset', 'query', 'integer', '', ''], ['detail', 'query', '1', '', 'แบบเต็มเหมือน GET /partner/bookings/{ref}']], null,
+      { bookings: [{ refNo: '4827.193.551', status: 'picked_up', guest: 'ผู้ใช้ ทดลอง', countryCode: 'TH', bikes: '2 × Honda Click 125i', totalAmount: 198000, commissionAmount: 29700, pmsStatus: 'not_required' }] }, ['not_a_member'], 'guest เป็นชื่อผู้ขับขี่เมื่อจองให้คนอื่น'],
+    ['partner', 'GET', '/partner/bookings/{ref}', 'รายละเอียดการจองของร้าน (รูปแบบเดียวกับฝั่งลูกค้า)', ['booking.*'], [...SHOP_H, REF], null, { booking: { refNo: '…', status: 'confirmed', items: ['…'], guest: { firstName: '…', email: '…', phone: '…' } } }, ['unknown_booking', 'not_a_member'],
+      'อีเมลและเบอร์ของลูกค้าเห็นได้ถึง 7 วันหลังกำหนดคืนรถ หลังจากนั้นเป็น null พร้อม contactHidden (lib/contact.js)'],
+    ['partner', 'POST', '/partner/bookings/{ref}/check-pin', 'ตรวจ PIN ที่ลูกค้าแจ้งตอนรับรถ (เก็บแค่ hash จึงตรวจที่เซิร์ฟเวอร์)', ['booking.bookings'], [...SHOP_H, REF], { pin: '7489' }, { ok: false, triesLeft: 3 }, ['pin_locked', 'unknown_booking'],
+      'ผิด 5 ครั้งติดกันล็อก PIN ของการจองนั้น 15 นาที (429 มี retryAt)'],
+    ['partner', 'POST', '/partner/bookings/{ref}/pickup', 'ส่งมอบรถ: confirmed → picked_up', ['booking.bookings', 'booking.booking_events', 'sys.audit_log', 'core.notifications'], [...SHOP_H, REF], { pin: '7489' }, { booking: { status: 'picked_up', pickedUpAt: '…' } }, ['wrong_status', 'wrong_pin', 'pin_locked', 'unknown_booking'],
+      'ไม่ส่ง pin = ร้านตรวจบัตรแทน บันทึก pinChecked ใน booking_events'],
+    ['partner', 'POST', '/partner/bookings/{ref}/return', 'รับรถคืน: picked_up → returned', ['booking.bookings', 'booking.booking_events', 'sys.audit_log', 'core.notifications'], [...SHOP_H, REF], null, { booking: { status: 'returned', returnedAt: '…' } }, ['wrong_status']],
+    ['partner', 'POST', '/partner/bookings/{ref}/no-show', 'ลูกค้าไม่มารับรถ: confirmed → no_show แล้วคืนรถเข้าระบบ', ['booking.bookings', 'booking.booking_events', 'sys.audit_log', 'shop.inventory_days'], [...SHOP_H, REF], null, { booking: { status: 'no_show', noShowAt: '…' } }, ['wrong_status', 'pickup_time_not_reached']],
+    ['partner', 'POST', '/partner/bookings/{ref}/overbooking', 'จัดการจองซ้อน: จัดรถทดแทนแล้ว หรือยกเลิกและแจ้งลูกค้า (ไม่มีค่าธรรมเนียม)', ['booking.bookings', 'booking.booking_events', 'shop.inventory_days', 'sys.audit_log', 'sys.outbox'], [...SHOP_H, REF],
+      { how: 'replaced', note: 'ใช้รถคันสำรอง' }, { booking: { refNo: '…', pmsStatus: 'resolved' } }, ['not_overbooked', 'owner_only', 'reauth_required'], 'how: cancel ต้องเป็นเจ้าของหรือผู้จัดการ และยืนยันตัวตนภายใน 10 นาที'],
+    ['partner', 'GET', '/partner/fleet', 'รุ่นรถของร้าน จำนวนคัน ราคาพื้นฐาน และ rowVersion', ['shop.fleet_lines', 'catalog.bike_models'], SHOP_H, null,
+      { lines: [{ model: 'scoopy', modelName: 'Honda Scoopy i', units: 6, basePricePerDay: 22000, isOnSale: true, source: 'manual', priceFromPms: false, rowVersion: 1 }] }, ['not_a_member']],
+    ['partner', 'PATCH', '/partner/fleet/{model}', 'แก้จำนวนคัน ราคาพื้นฐาน หรือเปิดปิดการขาย (เจ้าของหรือผู้จัดการ)', ['shop.fleet_lines', 'shop.inventory_days', 'sys.audit_log'], [...SHOP_H, ['model', 'path', 'text', 'ใช่', 'รหัสรุ่น เช่น scoopy']], { units: 7, basePricePerDay: 23000, isOnSale: true, rowVersion: 1 },
+      { line: { units: 7, basePricePerDay: 23000, isOnSale: true, rowVersion: 2 } }, ['unknown_model', 'changed_by_someone_else', 'units_below_sold', 'units_from_pms', 'owner_only'], 'ลดจำนวนคันต่ำกว่าที่ขายไปแล้วในวันข้างหน้าไม่ได้ · รุ่นที่มาจาก PMS แก้จำนวนคันไม่ได้ ราคาส่งต่อไป PMS'],
+    ['partner', 'POST', '/partner/fleet', 'เพิ่มรุ่นรถให้ร้าน สร้างวันในปฏิทิน 1 ปี', ['shop.fleet_lines', 'shop.inventory_days', 'sys.audit_log'], SHOP_H, { model: 'click125', units: 5, basePricePerDay: 20000 },
+      { line: { id: '…', model: 'click125', units: 5, basePricePerDay: 20000 } }, ['unknown_model', 'model_exists', 'owner_only'], 'ตอบ 201 · DELETE /partner/fleet/{model} เอารุ่นออกได้เฉพาะร้านที่ยังไม่เปิด (shop_open, reauth_required)'],
+    ['partner', 'GET', '/partner/inventory', 'ปฏิทินรถว่างและราคารายวัน ช่วงไม่เกิน 92 วัน', ['shop.inventory_days'], [...SHOP_H, ['from', 'query', 'YYYY-MM-DD', 'ใช่', ''], ['to', 'query', 'YYYY-MM-DD', 'ใช่', '']], null,
+      { days: [{ model: 'scoopy', day: '2026-12-18', unitsTotal: 6, unitsSold: 2, unitsBlocked: 1, pricePerDay: null, stopSell: false, minRentalDays: null }] }, ['bad_range']],
+    ['partner', 'PUT', '/partner/inventory', 'ตั้งราคา ปิดขาย หรือเช่าขั้นต่ำของรุ่นหนึ่งเป็นช่วงวัน (ไม่เกิน 366 วัน · เจ้าของหรือผู้จัดการ)', ['shop.inventory_days', 'sys.audit_log'], SHOP_H,
+      { model: 'scoopy', from: '2026-12-24', to: '2027-01-02', pricePerDay: 28000, stopSell: false, minRentalDays: 3 }, { updated: 10 }, ['unknown_model', 'bad_range', 'nothing_to_change', 'owner_only'], 'pricePerDay: null = กลับไปใช้ราคาพื้นฐาน · วันที่ยังไม่มีแถวจะถูกสร้างก่อน'],
+    ['partner', 'GET', '/partner/threads', 'กล่องข้อความของร้าน พร้อมชื่อและประเทศของลูกค้า', ['msg.threads', 'msg.messages'], [...SHOP_H, ['messages', 'query', '1', '', 'ส่งทุกข้อความมาด้วย']], null,
+      { threads: [{ id: '…', customer: 'Anna K.', country: 'DE', unread: 1, lastMessage: 'Hi! Can I return…', bookingRef: null }] }, ['not_a_member']],
+    ['partner', 'GET', '/partner/threads/{id}', 'ข้อความในบทสนทนา และทำเครื่องหมายว่าร้านอ่านแล้ว', ['msg.threads', 'msg.messages'], [...SHOP_H, ID('บทสนทนา')], null, { messages: [{ id: 3, senderType: 'guest', body: '…' }] }, ['unknown_thread']],
+    ['partner', 'POST', '/partner/threads/{id}/messages', 'ตอบลูกค้า ลูกค้าได้แจ้งเตือนในกระดิ่ง', ['msg.threads', 'msg.messages', 'core.notifications'], [...SHOP_H, ID('บทสนทนา')], { body: 'ได้ครับ เตรียมไว้ให้แล้วครับ' }, { message: { id: 14, createdAt: '…' } }, ['unknown_thread'], 'ตอบ 201'],
+
+    ['shop', 'GET', '/partner/setup', 'ร้านใหม่ (ยังไม่เปิด): ข้อมูลร้าน รุ่นรถ และขั้นที่ยังขาด', ['shop.shops', 'shop.fleet_lines'], SHOP_H, null,
+      { shop: { slug: 'new-shop-cnx', status: 'pending' }, steps: [{ key: 'profile', done: true }, { key: 'location', done: true }, { key: 'bikes', done: false }], ready: false, lines: [] }, ['unknown_shop']],
+    ['shop', 'PUT', '/partner/profile', 'กรอกข้อมูลร้านใหม่ ลิงก์ร้านตามชื่ออังกฤษจนกว่าจะเปิด', ['shop.shops', 'sys.audit_log'], SHOP_H,
+      { nameTh: 'เชียงใหม่ สกู๊ตเตอร์', nameEn: 'Chiang Mai Scooter', areaName: 'นิมมานเหมินท์', address: '12 ถ.นิมมานเหมินท์', lat: 18.799, lng: 98.968, phone: '0812345678', openTime: '08:00', closeTime: '20:00', depositPerBike: 100000 },
+      { shop: { slug: 'chiang-mai-scooter' }, steps: ['…'], ready: false }, ['close_before_open', 'shop_open', 'owner_only'], 'แล้ว POST /partner/setup/submit ส่งให้ทีมตรวจ (not_ready, already_sent)'],
+    ['shop', 'GET', '/partner/details', 'ข้อมูลร้านที่เปิดแล้ว คำขอแก้ที่รอทีม และผลครั้งล่าสุด', ['shop.shops', 'shop.change_requests'], SHOP_H, null, { shop: { slug: 'nimman-wheels' }, change: null, lastChange: { status: 'approved', staffNote: null, handledAt: '…' } }, []],
+    ['shop', 'PUT', '/partner/details', 'แก้เบอร์ อีเมล เวลาเปิดปิด มัดจำ คำอธิบาย และภาษาของอีเมลถึงร้าน มีผลทันที', ['shop.shops', 'sys.audit_log'], SHOP_H,
+      { phone: '+6620000001', openTime: '08:00', closeTime: '20:00', depositPerBike: 200000, language: 'en' }, { shop: { slug: 'nimman-wheels', language: 'en' } }, ['close_before_open', 'owner_only'], 'PUT /partner/language { language } เปลี่ยนเฉพาะภาษาอีเมล'],
+    ['shop', 'POST', '/partner/details/change', 'ขอแก้ชื่อ ย่าน ที่อยู่ หรือพิกัด ส่งเฉพาะที่เปลี่ยนให้ทีมตรวจ', ['shop.change_requests', 'sys.audit_log'], SHOP_H, { areaName: 'ช้างคลาน' },
+      { change: { id: '…', changes: { areaName: 'ช้างคลาน' }, createdAt: '…' } }, ['no_change', 'change_pending', 'shop_pending', 'lat_lng_together'], 'ตอบ 201 · ร้านละ 1 คำขอ · DELETE /partner/details/change ยกเลิกคำขอ'],
+    ['shop', 'POST', '/partner/photos', 'อัปโหลดรูปร้าน (multipart) ระบบล้างข้อมูลในไฟล์ก่อนเก็บ', ['shop.shop_photos', 'content.media', 'sys.audit_log'], [...SHOP_H, ...FILE('JPEG, PNG หรือ WebP ไม่เกิน 15 MB ด้านสั้นอย่างน้อย 400 px'), ['caption', 'form', 'text', '', '']], null,
+      { photo: { id: '…', src: '/uploads/shops/…/….jpg', width: 1600, height: 1200 } }, ['not_an_image', 'image_too_small', 'file_too_large', 'duplicate_photo', 'too_many_photos', 'owner_only'],
+      'ตอบ 201 · ร้านละไม่เกิน 30 รูป · GET /partner/photos, PATCH /partner/photos/{id}, PUT /partner/photos/order { ids } (รูปแรก = รูปปก), DELETE /partner/photos/{id}'],
+    ['shop', 'PUT', '/partner/policy', 'เปลี่ยนเงื่อนไขการยกเลิก ใช้กับแพ็กเกจที่จ่ายที่ร้าน และกับการจองใหม่เท่านั้น', ['shop.shops', 'shop.rate_plans', 'sys.audit_log'], SHOP_H, { policy: 'custom', hours: 72, feeDays: 2 },
+      { policy: 'custom', hours: 72, feeDays: 2 }, ['custom_needs_terms', 'owner_only', 'reauth_required'], 'policy: free | flex24 | mod48 | strict7 | custom · feeDays null = ค่าเช่าทั้งหมด · GET /partner/policy อ่านค่าปัจจุบัน'],
+    ['shop', 'GET', '/partner/promote', 'โปรโมตร้าน: โปรแกรมร้านแนะนำ โฆษณาในผลค้นหา และสถิติ 30 วัน', ['shop.shops', 'ads.shop_promotions', 'ads.ad_events'], SHOP_H, null,
+      { preferred: true, ads: true, bid: 400, commissionRate: 0.15, minScore: 8, score: 9.2, overbookingOpen: false, stats: { days: 30, views: 1240, clicks: 37, cost: 14800 } }, ['not_a_member'], 'bid และ cost เป็นสตางค์ · ค่าคลิกบันทึกไว้ ยังไม่เรียกเก็บ'],
+    ['shop', 'PUT', '/partner/promote', 'เข้าหรือออกโปรแกรมร้านแนะนำ เปิดปิดโฆษณา และตั้งราคาต่อคลิก', ['ads.shop_promotions', 'shop.shops', 'sys.audit_log'], SHOP_H, { preferred: true, ads: true, bid: 500 },
+      { preferred: true, ads: true, bid: 500, commissionRate: 0.15 }, ['score_too_low', 'overbooking_open', 'owner_only'], 'bid 100–2000 สตางค์ต่อคลิก · ค่าคอมมิชชันเปลี่ยนเป็น commission.preferred_rate หรือ commission.rate ผ่าน ads.set_preferred ร้านตั้งอัตราเองไม่ได้'],
+    ['shop', 'PUT', '/partner/auto-reply', 'เปิดปิดการตอบอัตโนมัติในแชตจากข้อมูลร้าน', ['shop.shops', 'sys.audit_log'], SHOP_H, { on: true }, { on: true }, ['owner_only'], 'GET /partner/auto-reply อ่านค่าปัจจุบัน'],
+    ['shop', 'GET', '/partner/team', 'พนักงานของร้านและคำเชิญที่ค้างอยู่', ['shop.shop_members', 'shop.shop_invites'], SHOP_H, null,
+      { role: 'owner', members: [{ id: '…', name: 'ผู้ใช้ทดลอง', email: 'demo@example.com', role: 'owner', since: '…', me: true }], invites: [{ id: '…', email: 'staff@example.com', role: 'staff', expiresAt: '…', sentAt: '…', expired: false }] }, ['not_a_member'], 'พนักงาน (staff) ได้ invites: []'],
+    ['shop', 'POST', '/partner/team/invites', 'เชิญเข้าทีมทางอีเมล หรือส่งอีกครั้ง (ต่ออายุ 7 วัน)', ['shop.shop_invites', 'sys.outbox', 'sys.audit_log'], SHOP_H, { email: 'staff@example.com', role: 'staff' },
+      { role: 'owner', members: ['…'], invites: ['…'] }, ['owner_only', 'owner_only_role', 'already_member', 'invite_just_sent', 'team_full'], 'ตอบ 201 · ผู้จัดการเชิญได้เฉพาะ staff · 30 คนรวมคำเชิญ · DELETE /partner/team/invites/{id} ยกเลิกคำเชิญ'],
+    ['shop', 'PUT', '/partner/team/members/{id}', 'เปลี่ยนบทบาทระหว่าง manager กับ staff (เจ้าของเท่านั้น)', ['shop.shop_members', 'sys.audit_log'], [...SHOP_H, ID('สมาชิก')], { role: 'manager' },
+      { role: 'owner', members: ['…'], invites: ['…'] }, ['owner_only_role', 'reauth_required', 'not_yourself'], 'DELETE /partner/team/members/{id} เอาออกจากทีม (เอาผู้จัดการออกต้องยืนยันตัวตน)'],
+    ['shop', 'GET', '/partner/reviews', 'รีวิวของร้าน ใหม่สุดก่อน พร้อมชื่อผู้รีวิว คะแนนแต่ละด้าน และคำตอบของร้าน', ['booking.reviews', 'booking.review_scores'], [...SHOP_H, ['filter', 'query', 'all | unanswered', '', 'ค่าเริ่มต้น all'], ...PAGE], null,
+      { reviews: [{ id: '…', score: 9, body: '…', status: 'published', shopReply: null, bookingRef: '…', aspects: { bike: 9, staff: 10 }, reviewer: 'Anna K.', countryCode: 'DE' }], total: 486, unanswered: 12, average: 9.1, shop: { slug: 'nimman-wheels', reviewScore: 9.2, reviewCount: 486 } }, ['not_a_member']],
+    ['shop', 'PUT', '/partner/reviews/{id}/reply', 'ตอบรีวิว แก้คำตอบ หรือส่งข้อความว่างเพื่อลบ (ไม่เกิน 1,000 ตัวอักษร)', ['booking.reviews', 'sys.audit_log', 'core.notifications'], [...SHOP_H, ID('รีวิว')], { body: 'ขอบคุณมากครับ ยินดีต้อนรับอีกครั้ง' },
+      { review: { id: '…', shopReply: 'ขอบคุณมากครับ ยินดีต้อนรับอีกครั้ง', shopRepliedAt: '…' } }, ['unknown_review', 'review_hidden'], 'ตอบครั้งแรกแจ้งลูกค้าในกระดิ่ง แก้ไขไม่แจ้งซ้ำ'],
+    ['shop', 'GET', '/partner/questions', 'คำถามถึงร้าน รอตอบเก่าสุดก่อน ไม่มีชื่อหรืออีเมลคนถาม', ['shop.questions'], [...SHOP_H, ['filter', 'query', 'open | all', '', 'ค่าเริ่มต้น open'], ...PAGE], null,
+      { questions: [{ id: '…', body: 'มีหมวกเด็กไหมคะ', status: 'open', answer: null, askedAt: '…' }], total: 2, open: 2 }, ['not_a_member']],
+    ['shop', 'PUT', '/partner/questions/{id}/answer', 'ตอบ แก้คำตอบ ลบคำตอบ (ข้อความว่าง) หรือซ่อนคำถาม', ['shop.questions', 'sys.audit_log', 'core.notifications'], [...SHOP_H, ID('คำถาม')], { body: 'มีครับ ฟรี', hide: false },
+      { question: { id: '…', status: 'answered', answer: 'มีครับ ฟรี' } }, ['unknown_question'], 'คำถามกับคำตอบขึ้นหน้าร้าน · ตอบครั้งแรกแจ้งคนถามในกระดิ่ง'],
+    ['shop', 'GET', '/partner/notifications', 'กระดิ่งของร้าน: แถวของฉันสำหรับร้านที่เปิดอยู่', ['core.notifications'], [...SHOP_H, ['limit', 'query', '1–100', '', 'ค่าเริ่มต้น 30']], null,
+      { items: [{ id: '57', kind: 'review', title: 'รีวิวใหม่ 9.2/10 · …', body: '…', link: '/partner/#/reviews', readAt: null, createdAt: '…' }], unread: 3 }, ['not_a_member'], 'POST /partner/notifications/read { ids? } ทำว่าอ่านแล้ว'],
+
+    ['shoptrips', 'GET', '/partner/tours', 'ทริปของร้าน ทุกสถานะยกเว้นถอนแล้ว', ['tour.trips', 'tour.departures', 'tour.bookings'], SHOP_H, null,
+      { city: '…', tours: [{ id: 'koh-tao-snorkel-5-spots', uuid: '…', status: 'published', reviewNote: null, upcoming: 6, rowVersion: 3 }] }, ['not_a_member']],
+    ['shoptrips', 'POST', '/partner/tours', 'เพิ่มทริป (เจ้าของหรือผู้จัดการ) ราคาส่งเป็นบาท เก็บเป็นสตางค์ ทริปใหม่รอทีมตรวจ', ['tour.trips', 'tour.departures', 'sys.audit_log'], SHOP_H,
+      { category: 'snorkel', titleTh: 'ดำน้ำตื้นรอบเกาะเต่า 5 จุด', pricing: 'person', adultPrice: 850, childPrice: 600, childMinAge: 4, childMaxAge: 11, seats: 20, minutes: 420, meetingTh: 'ท่าเรือแม่หาด', cancelHours: 24, departures: [{ start: '09:00', end: '16:00', days: [0, 1, 2, 3, 4, 5, 6] }] },
+      { tour: { id: 'koh-tao-snorkel-5-spots', status: 'pending', adultPrice: 85000 } }, ['too_many_pending', 'owner_only', 'invalid'],
+      'ตอบ 201 · รอตรวจได้ไม่เกิน 10 ทริป · PUT /partner/tours/{id} แก้ (changed_elsewhere, withdrawn) แก้เนื้อหาทริปที่ขายอยู่ = กลับไปรอตรวจ · POST /partner/tours/{id}/status { status: paused | published | withdrawn } (bad_status)'],
+    ['shoptrips', 'POST', '/partner/tours/{id}/photos', 'เพิ่มรูปทริป (multipart) ไม่เกิน 6 รูป', ['tour.trips'], [...SHOP_H, ID('ทริป'), ...FILE('รูปภาพ ล้างข้อมูลในไฟล์ก่อนเก็บ')], null, { tour: { photos: ['…'] } }, ['too_many_photos', 'not_an_image', 'file_too_large'],
+      'ตอบ 201 · DELETE /partner/tours/{id}/photos/{n} เอาออก'],
+    ['shoptrips', 'GET', '/partner/tour-bookings', 'รอบของวันนั้นพร้อมการจอง', ['tour.departures', 'tour.departure_days', 'tour.bookings'], [...SHOP_H, ['day', 'query', 'YYYY-MM-DD', '', 'ค่าเริ่มต้นวันนี้']], null,
+      { day: '2026-12-19', departures: [{ id: '…', trip: 'koh-tao-snorkel-5-spots', start: '09:00', seats: 20, sold: 8, closed: false, closeReason: null, bookings: ['…'] }] }, ['not_a_member']],
+    ['shoptrips', 'POST', '/partner/tour-bookings/{ref}/attended', 'ลูกค้ามาตามนัด ตรวจ PIN ได้', ['tour.bookings', 'sys.audit_log'], [...SHOP_H, REF], { pin: '4821' }, { booking: { ref: '…', status: 'attended' } }, ['not_confirmed', 'wrong_pin', 'pin_locked', 'unknown_booking'],
+      'คู่กัน: POST …/check-pin { pin } → { ok } และ POST …/no-show (ก่อนเวลาออกได้ not_started)'],
+    ['shoptrips', 'POST', '/partner/tour-departures/{id}/close', 'ปิดรอบของวันหนึ่ง (เช่น อากาศไม่ดี) การจองของรอบนั้นถูกยกเลิก ลูกค้าได้อีเมลและกระดิ่ง', ['tour.departure_days', 'tour.bookings', 'sys.outbox', 'core.notifications'], [...SHOP_H, ID('รอบ')],
+      { day: '2026-12-19', reason: 'คลื่นลมแรง' }, { closed: true, cancelled: 3 }, ['already_closed', 'bad_day', 'not_found'], 'POST /partner/tour-departures/{id}/open { day } เปิดกลับ (not_closed) การจองที่ยกเลิกไปแล้วยังยกเลิกอยู่'],
+    ['shoptrips', 'GET', '/partner/packages', 'แพ็กเกจของร้าน พร้อมรถและทริปที่จับคู่ได้ และจำนวนที่ถูกจอง', ['tour.packages', 'tour.trips', 'shop.fleet_lines', 'booking.bookings'], SHOP_H, null,
+      { packages: [{ id: 'click125-snorkel-5-spots', status: 'published', booked: 5, given: 75000, rowVersion: 1 }], bikes: [{ model: 'click125', name: 'Honda Click 125i', perDay: 25000, units: 8 }], trips: ['…'], needsReview: true, maxDiscount: 0.5 }, ['not_a_member']],
+    ['shoptrips', 'POST', '/partner/packages', 'เพิ่มแพ็กเกจรถ + ทริป ส่วนลดส่งเป็นบาทเต็มหรือ % เต็ม', ['tour.packages', 'sys.audit_log'], SHOP_H, { trip: '…', model: 'click125', minDays: 3, offType: 'baht', offValue: 150 },
+      { package: { id: 'click125-snorkel-5-spots', status: 'pending', off: { type: 'baht', value: 15000 } } }, ['unknown_trip', 'unknown_model', 'discount_too_big', 'package_exists', 'too_many_pending', 'too_many_packages', 'owner_only'],
+      'ตอบ 201 · รอตรวจเมื่อเปิด review.packages ในตั้งค่า (ค่าเริ่มต้น) · ส่วนลดไม่เกิน pricing.package_max_discount ของราคาเต็มที่จำนวนวันขั้นต่ำ · PUT /partner/packages/{id} และ POST /partner/packages/{id}/status'],
+    ['shoptrips', 'GET', '/partner/guides', 'คู่มือจุดหมายของเมืองร้าน และเคล็ดลับของร้านนี้พร้อมสถานะการตรวจ', ['content.area_tips', 'catalog.districts', 'catalog.places'], SHOP_H, null,
+      { city: { code: 'cnx', slug: 'chiang-mai' }, districts: ['…'], places: ['…'], tips: [{ id: '…', section: 'roads', status: 'pending', reviewNote: null }], counts: { pending: 1, published: 4, rejected: 0 } }, ['not_a_member']],
+    ['shoptrips', 'POST', '/partner/guides/tips', 'ส่งเคล็ดลับให้ทีมตรวจ (เจ้าของหรือผู้จัดการ เมืองของร้านเท่านั้น 20–1,000 ตัวอักษร)', ['content.area_tips', 'sys.audit_log'], SHOP_H,
+      { section: 'documents', scope: 'city', language: 'th', body: 'ขับมอเตอร์ไซค์ต้องมีใบขับขี่ประเภทรถจักรยานยนต์ และสวมหมวกนิรภัยทุกครั้ง', sourceUrl: 'https://www.dlt.go.th/' },
+      { tip: { id: '…', section: 'documents', status: 'pending' } }, ['source_required', 'source_not_official', 'unknown_area', 'too_many_pending', 'owner_only'],
+      'ตอบ 201 · หัวข้อ documents ต้องมีลิงก์ https ของหน่วยงานราชการ · รอตรวจได้ไม่เกิน 5 ข้อ · DELETE /partner/guides/tips/{id} ถอน (สถานะ withdrawn)'],
+
+    ['pms', 'GET', '/partner/pms', 'การเชื่อม PMS ของร้าน (ไม่มี API key มีแค่ 4 ตัวท้าย) รถใน PMS กับรุ่นที่จับคู่ และ log ล่าสุด', ['pms.connections', 'pms.units', 'pms.sync_logs', 'shop.fleet_lines'], SHOP_H, null,
+      { connection: { id: '…', kind: 'rest', baseUrl: 'https://pms.example.com/api', apiKeyHint: '9f3c', status: 'connected', pullIntervalMinutes: 5, priceSource: 'pms', webhookUrl: '…/api/webhooks/pms/…', webhookSecret: '…' }, units: [{ id: '…', externalId: '…', modelName: 'Honda Click 125i', mappingMode: 'auto', model: 'click125' }], logs: ['…'], lines: ['…'], models: ['…'], canManage: true },
+      ['not_a_member'], 'ยังไม่เชื่อม: connection เป็น null · webhookSecret เห็นเฉพาะเจ้าของและผู้จัดการ'],
+    ['pms', 'POST', '/partner/pms/test', 'ลองที่อยู่และ key โดยไม่บันทึก', [], SHOP_H, { kind: 'rest', baseUrl: 'https://pms.example.com/api', apiKey: '…' }, { ok: true, property: '…' },
+      ['https_only', 'private_address', 'base_url_required', 'api_key_required', 'pms_unreachable', 'pms_unauthorized', 'pms_timeout', 'mock_off', 'owner_only', 'pms_off']],
+    ['pms', 'PUT', '/partner/pms', 'เชื่อมต่อหรือเปลี่ยนการเชื่อม: ตรวจก่อน เข้ารหัส key แล้วซิงก์ทันที', ['pms.connections', 'sys.audit_log'], SHOP_H,
+      { kind: 'rest', baseUrl: 'https://pms.example.com/api', apiKey: '…', pullIntervalMinutes: 5, priceSource: 'pms' }, { id: '…', property: '…', sync: { units: 8, linked: 8, models: ['…'] } },
+      ['https_only', 'private_address', 'pms_unreachable', 'pms_unauthorized', 'owner_only', 'reauth_required'], 'kind: mock | rest · pullIntervalMinutes: 0 | 1 | 5 | 15 · priceSource: pms | chounngang · PMS จริงต้องยืนยันตัวตนภายใน 10 นาที · DELETE /partner/pms ยกเลิกการเชื่อม (not_connected)'],
+    ['pms', 'POST', '/partner/pms/sync', 'ซิงก์รถและที่ว่างทั้งร้านจาก PMS', ['pms.units', 'pms.unit_blocks', 'shop.fleet_lines', 'shop.inventory_days'], SHOP_H, null, { units: 8, linked: 8, models: ['…'] }, ['not_connected', 'pms_failed', 'pms_off']],
+    ['pms', 'PUT', '/partner/pms/units/{id}', 'จับคู่รถใน PMS กับรุ่น ขายเป็นรุ่นอื่น หรือไม่ขาย', ['pms.units', 'shop.fleet_lines', 'shop.inventory_days', 'sys.audit_log'], [...SHOP_H, ID('รถใน PMS')], { mode: 'manual', model: 'click125' },
+      { ok: true }, ['unknown_unit', 'model_required', 'unknown_model', 'owner_only'], 'mode: auto (ตามชื่อรุ่นอีกครั้ง) | manual | ignore'],
+    ['pms', 'GET', '/partner/pms/calendar', 'ปฏิทินรถทีละคันจาก PMS: วันที่ PMS ปิด และการจองผ่านเช่าง่ายบนคันนั้น (ไม่เกิน 62 วัน)', ['pms.units', 'pms.unit_blocks', 'pms.reservations'], [...SHOP_H, ['from', 'query', 'YYYY-MM-DD', 'ใช่', ''], ['to', 'query', 'YYYY-MM-DD', 'ใช่', '']], null,
+      { units: ['…'], blocks: [{ unitId: '…', day: '2026-12-20' }], reservations: [{ unitId: '…', refNo: '…', status: 'confirmed', fromDay: '2026-12-18', toDay: '2026-12-21', guest: 'Anna K.' }] }, ['bad_range']],
+    ['pms', 'POST', '/webhooks/pms/{connectionId}', 'PMS ของร้านแจ้งการเปลี่ยนแปลง ทีละเหตุการณ์ ไม่ใช้ session ใช้ลายเซ็นแทน', ['pms.inbound_events'],
+      [['connectionId', 'path', 'uuid', 'ใช่', 'id ของการเชื่อม (webhookUrl)'], ['X-ChouNgang-Signature', 'header', 'hex', 'ใช่', 'HMAC-SHA256 ของ raw body ด้วย secret ของร้าน']], null,
+      { ok: true, duplicate: false }, ['bad_signature', 'not_found', 'too_large', 'bad_json'], 'รูปแบบเหตุการณ์อยู่ใน docs/PMS-API.md · ทางกลับ (ส่งการจองเข้า PMS) worker ทำจาก sys.outbox'],
+
+    ['admin', 'GET', '/admin/me', 'ใครเข้าหลังบ้านอยู่ บทบาท และวิธีที่เข้าสู่ระบบ', ['core.users', 'core.platform_staff'], [], null, { user: { id: '…', email: 'staff@example.com', displayName: '…' }, role: 'support', signInMethod: 'passkey' },
+      ['not_signed_in', 'not_staff', 'passkey_required', 'admin_sign_in_required'], 'role: support | admin · ทุก endpoint ของหลังบ้านตรวจ 4 ข้อนี้ก่อน'],
+    ['admin', 'GET', '/admin/overview', 'ตัวเลขที่รอทีมวันนี้ และการแก้ล่าสุดของทีม', ['shop.applications', 'shop.shops', 'shop.change_requests', 'booking.bookings', 'booking.reviews', 'shop.questions', 'sys.audit_log'], [], null,
+      { counts: { applicationsNew: 2, shopsToOpen: 1, changesToReview: 0, shopsActive: 18, shopsSuspended: 0, bookingsWeek: 64, pickupsOverdue: 1, overbooked: 0, lowReviews: 2, questionsWaiting: 3 }, recent: [{ action: 'shop.open', reason: '…', actor: '…', shop: '…', createdAt: '…' }] }, []],
+    ['admin', 'GET', '/admin/applications', 'ใบสมัครร้าน พร้อมเอกสารและสิ่งที่ยังขาด', ['shop.applications', 'shop.application_documents'], [['status', 'query', 'open | new | contacted | approved | rejected | all', '', 'ค่าเริ่มต้น open'], ...PAGE], null,
+      { applications: [{ id: '…', shopName: 'เชียงใหม่ สกู๊ตเตอร์', city: 'เชียงใหม่', status: 'new', applicant: '…', documents: ['…'], documentsComplete: false, documentsMissing: ['business'] }], total: 2 }, []],
+    ['admin', 'PUT', '/admin/applications/{id}', 'เปลี่ยนสถานะใบสมัคร อนุมัติ = สร้างร้าน pending + ผู้สมัครเป็นเจ้าของ + แผนยืดหยุ่น และส่งอีเมล', ['shop.applications', 'shop.shops', 'shop.shop_members', 'shop.rate_plans', 'sys.audit_log', 'sys.outbox'], [ID('ใบสมัคร')],
+      { status: 'approved', note: 'โทรคุยแล้ว เอกสารครบ' }, { application: { id: '…', status: 'approved', shopId: '…' } }, ['already_approved', 'not_found'], 'อนุมัติโดยเอกสารยังไม่ครบได้ (บันทึกเหตุผลไว้) · ไม่อนุมัติ = ส่งอีเมลแจ้ง · DELETE /admin/applications/{id} { reason } เอาใบสแปมออก'],
+    ['admin', 'GET', '/admin/applications/{id}/documents/{doc}/file', 'เปิดไฟล์เอกสารของใบสมัคร ทุกครั้งบันทึกลง sys.audit_log', ['shop.application_documents', 'sys.audit_log'], [ID('ใบสมัคร'), ['doc', 'path', 'uuid', 'ใช่', 'เอกสาร']], null, 'ไบต์ของไฟล์ (content-disposition: inline, cache-control: no-store)',
+      ['not_found', 'file_missing'], 'บันทึก application.document.view: ใคร เอกสารไหน ใบสมัครไหน'],
+    ['admin', 'GET', '/admin/shops', 'ทุกร้าน พร้อมคะแนน การจอง 30 วัน ร้านยกเลิก 30 วัน และการจองที่รอรับรถ', ['shop.shops', 'booking.bookings'], [['status', 'query', 'active | suspended | pending | closed | all', '', ''], ['q', 'query', 'text', '', 'ชื่อ slug หรือเบอร์'], ...PAGE], null,
+      { shops: [{ id: '…', slug: 'nimman-wheels', nameTh: 'นิมมาน วีลส์', status: 'active', reviewScore: 9.2, bookings30d: 18, shopCancels30d: 0, upcoming: 6 }], total: 18 }, []],
+    ['admin', 'PUT', '/admin/shops/{id}/open', 'เปิดร้านใหม่ (ต้องครบทุกข้อ) เจ้าของได้อีเมล', ['shop.shops', 'sys.audit_log', 'sys.outbox'], [ID('ร้าน')], { reason: 'โทรยืนยันกับเจ้าของแล้ว' }, { shop: { id: '…', status: 'active' } }, ['not_pending', 'not_ready'],
+      'GET /admin/shops/{id}/setup ดูข้อมูลและขั้นที่ขาด · PUT /admin/shops/{id}/return { note } ส่งกลับให้ร้านแก้'],
+    ['admin', 'PUT', '/admin/shops/{id}/status', 'ระงับหรือเปิดร้านกลับ (เฉพาะ role admin) ร้านที่ระงับหายจากค้นหาและรับจองใหม่ไม่ได้', ['shop.shops', 'sys.audit_log', 'core.notifications', 'sys.outbox'], [ID('ร้าน')], { status: 'suspended', reason: 'ลูกค้าร้องเรียนเรื่องมัดจำหลายราย' },
+      { shop: { id: '…', status: 'suspended' } }, ['admin_only', 'not_changeable'], 'ทีมของร้านเห็นเหตุผลในกระดิ่งและแถบแดงบนเว็บร้าน · DELETE /admin/shops/{id} { reason } ยกเลิกร้านที่ไม่มีการจองเลย (admin, has_bookings) · DELETE /admin/shops/{id}/photos/{photo} ซ่อนรูป'],
+    ['admin', 'PUT', '/admin/changes/{id}', 'ตรวจคำขอแก้ข้อมูลร้าน อนุมัติ = แก้ร้านทันที (ลิงก์ร้านไม่เปลี่ยน)', ['shop.change_requests', 'shop.shops', 'sys.audit_log', 'sys.outbox'], [ID('คำขอ')], { decision: 'rejected', note: 'พิกัดไม่ตรงกับที่อยู่' },
+      { change: { id: '…', status: 'rejected' } }, ['note_required', 'not_pending', 'not_found'], 'GET /admin/changes รายการที่รอพร้อมค่าเดิม · เจ้าของได้อีเมลทั้งสองแบบ'],
+    ['admin', 'GET', '/admin/bookings', 'ค้นการจองด้วยหมายเลข อีเมล เบอร์ (4 หลักขึ้นไป) ชื่อผู้จองหรือผู้ขับขี่', ['booking.bookings', 'booking.booking_guests', 'shop.shops'],
+      [['q', 'query', 'text', '', ''], ['status', 'query', 'confirmed | picked_up | returned | cancelled | no_show | overdue | overbooked | all', '', ''], ['shop', 'query', 'slug', '', ''], ...PAGE], null,
+      { bookings: [{ refNo: '5310.448.027', status: 'confirmed', shopSlug: 'kata-surf-bikes', guest: 'ผู้ใช้ ทดลอง', totalAmount: 168000 }], total: 1 }, [], 'GET /admin/bookings/{ref} ได้การจองเต็ม + events + บัญชีที่จอง'],
+    ['admin', 'PUT', '/admin/reviews/{id}/status', 'ซ่อนหรือแสดงรีวิว คะแนนร้านคำนวณใหม่เอง', ['booking.reviews', 'sys.audit_log'], [ID('รีวิว')], { status: 'hidden', reason: 'มีเบอร์โทรส่วนตัวในข้อความ' }, { review: { id: '…', status: 'hidden' } }, ['not_found'],
+      'GET /admin/reviews?filter=low|hidden|all · คำถาม: GET /admin/questions, PUT /admin/questions/{id}/status { hidden, reason }'],
+    ['admin', 'PUT', '/admin/tours/{id}', 'ตรวจทริป: เผยแพร่ ไม่ผ่าน หรือเอาออกจากเว็บ แจ้งเจ้าของและผู้จัดการทางกระดิ่ง', ['tour.trips', 'sys.audit_log', 'core.notifications'], [ID('ทริป')], { decision: 'published' }, { tour: { id: '…', status: 'published', reviewedAt: '…' } }, ['note_required', 'not_pending', 'not_found'],
+      'GET /admin/tours?status= · แพ็กเกจ: GET /admin/packages, PUT /admin/packages/{id} (trip_not_published) · เคล็ดลับ: GET /admin/tips, PUT /admin/tips/{id} (source_not_official) · ไม่ผ่านต้องมี note 5 ตัวอักษรขึ้นไป'],
+    ['admin', 'GET', '/admin/audit', 'ประวัติการแก้ไข ใหม่สุดก่อน', ['sys.audit_log'], [['who', 'query', 'team | shops | all', '', 'ค่าเริ่มต้น all'], ...PAGE], null, { entries: [{ action: 'shop.suspend', reason: '…', createdAt: '…' }] }, []],
+    ['admin', 'GET', '/admin/staff', 'ทีมงานทุกคนและประวัติการเปลี่ยน (200 รายการล่าสุด)', ['core.platform_staff', 'sys.audit_log'], [], null,
+      { staff: [{ userId: '…', email: 'staff@example.com', role: 'support', passkeys: 1, lastSignIn: '…', rowVersion: 2 }], history: ['…'], me: '…' }, []],
+    ['admin', 'POST', '/admin/staff', 'เพิ่มบัญชีที่มีอยู่แล้วเข้าทีม (admin)', ['core.platform_staff', 'sys.audit_log', 'sys.outbox'], [], { email: 'reviewer3@example.com', role: 'support', reason: 'เพิ่มคนดูแลรีวิวช่วงปีใหม่' },
+      { member: { userId: '…', role: 'support' } }, ['admin_only', 'no_account', 'already_staff'], 'ตอบ 201 · PUT /admin/staff/{userId} { role, note, reason, rowVersion } (self, changed, last_admin, unchanged) · DELETE /admin/staff/{userId} { reason, rowVersion } · คนนั้นได้อีเมลพร้อมเหตุผล'],
+    ['admin', 'PUT', '/admin/settings/{key}', 'แก้ค่าตั้งค่ากลาง (admin) API ของลูกค้าและร้านใช้ค่าใหม่ภายใน 1 นาที', ['sys.settings', 'sys.audit_log'], [['key', 'path', 'text', 'ใช่', 'เช่น review.days']], { value: 45, reason: 'ให้เวลารีวิวนานขึ้นช่วงไฮซีซัน', rowVersion: 3 },
+      { setting: { key: 'review.days', value: 45, rowVersion: 4 } }, ['admin_only', 'out_of_range', 'changed', 'unchanged', 'invalid'], 'percent เป็น 0–1 money เป็นสตางค์จำนวนเต็ม · GET /admin/settings ได้ทุกค่าพร้อมชนิด ช่วง ค่าเริ่มต้น และ rowVersion'],
+    ['admin', 'GET', '/admin/catalog/{kind}', 'ข้อมูลหลัก: จุดหมาย ประเภทรถ รุ่นรถ บริการ ทุกแถวรวมที่ปิดใช้งาน พร้อมจำนวนที่ใช้อยู่', ['catalog.cities', 'catalog.bike_types', 'catalog.bike_models', 'catalog.facilities'], [['kind', 'path', 'cities | bike-types | bike-models | facilities', 'ใช่', '']], null,
+      { rows: [{ id: '…', code: 'cnx', slug: 'chiang-mai', nameTh: 'เชียงใหม่', isIsland: false, archivedAt: null, rowVersion: 1, used: 3 }] }, ['not_found'],
+      'admin เท่านั้น: POST /admin/catalog/{kind} (conflict), PUT /admin/catalog/{kind}/{id} (code และ slug เปลี่ยนไม่ได้), PUT /admin/catalog/{kind}/{id}/archived { archived, reason } (in_use)'],
+  ];
+
+  const ERR = [[400, 'bad_json / bad_form', 'body ไม่ใช่ JSON หรืออ่าน multipart ไม่ได้'], [401, 'unauthenticated', 'ไม่ได้ล็อกอิน หรือ session หมดอายุ (คำเชิญร่วมทีมและหลังบ้านตอบ not_signed_in)'],
+    [403, 'forbidden', 'ไม่มีสิทธิ์ หรือ RLS ไม่ให้แก้แถวนี้'], [403, 'not_a_member', 'ไม่ใช่พนักงานของร้านใน X-Shop-Id'], [403, 'owner_only / owner_only_role', 'งานของเจ้าของหรือผู้จัดการ พนักงาน (staff) ทำไม่ได้ · บางงานเป็นของเจ้าของเท่านั้น'],
+    [403, 'reauth_required', 'งานเสี่ยง (ตั้งหรือเอาผู้จัดการออก เงื่อนไขยกเลิก เชื่อม PMS จริง ยกเลิกการจองของลูกค้า) ต้องเข้าสู่ระบบมาไม่เกิน 10 นาที ตอบ { minutes: 10 }'],
+    [403, 'not_staff', 'หลังบ้าน: ไม่อยู่ใน core.platform_staff'], [403, 'passkey_required', 'หลังบ้าน: session นี้ไม่ได้เข้าด้วย passkey (ข้ามได้เฉพาะ DEV_LOGIN=1)'],
+    [403, 'admin_sign_in_required', 'หลังบ้าน: ตั้ง ADMIN_URL แล้ว แต่ session มาจากเว็บลูกค้าหรือเว็บร้าน'], [403, 'admin_only', 'หลังบ้าน: งานของ role admin เท่านั้น role support ทำไม่ได้'],
+    [404, 'not_found / unknown_*', 'ไม่มีสิ่งที่ขอ หรือไม่ใช่ของผู้เรียก (ไม่บอกว่ามีอยู่)'], [409, 'sold_out', 'รถหรือที่นั่งไม่พอสำหรับบางวัน (มี model หรือ left)'], [409, 'conflict', 'ข้อมูลซ้ำกับ unique constraint'],
+    [409, 'changed_by_someone_else / changed / changed_elsewhere', 'rowVersion ที่ส่งมาไม่ตรง มีคนแก้ไปก่อน'], [409, 'HINT ของฟังก์ชัน', 'ฟังก์ชันในฐานข้อมูลปฏิเสธพร้อมรหัสใน HINT เช่น bad_status, team_full, invite_expired'],
+    [413, 'file_too_large', 'ไฟล์ใหญ่เกินกำหนด'], [422, 'invalid', 'input ไม่ผ่าน Zod (issues) หรือ CHECK ของฐานข้อมูล (constraint)'], [422, 'unknown_reference', 'อ้างถึงแถวที่ไม่มี'],
+    [429, 'too_many_* / pin_locked', 'ลองหรือส่งถี่เกินไป เช่น too_many_tries, too_many_questions, pin_locked (มี retryAt)'], [500, 'server_error', 'ผิดพลาดอื่น ไม่เปิดเผย SQL'],
+    [503, 'try_again / no_storage / pms_off', 'สร้างหมายเลขการจองไม่ซ้ำไม่ได้ 5 ครั้ง · ไม่มีที่เก็บไฟล์ · ไม่ได้เปิดส่วน PMS']];
+  document.getElementById('errors').innerHTML = ERR.map(([s, c, w]) => `<tr><td>${s}</td><td><code>${esc(c)}</code></td><td>${esc(w)}</td></tr>`).join('');
+
+  const id = (e) => (e[1] + e[2]).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
+  const link = (e) => `<a href="#${id(e)}"><span class="m ${e[1]}">${e[1]}</span><span class="p">${esc(e[2])}</span></a>`;
+  document.getElementById('board').innerHTML = GROUPS.map(([g, name, sub]) => { const list = E.filter((e) => e[0] === g); return `<div class="grp"><h2>${name} <small style="color:var(--mute);font-size:14px">${list.length}</small></h2><p>${sub}</p>${list.map(link).join('')}</div>`; }).join('');
+  document.getElementById('nav').innerHTML = GROUPS.map(([g, name]) => `<b>${name}</b>${E.filter((e) => e[0] === g).map(link).join('')}`).join('');
+
+  const WHO = { public: 'ไม่ต้องล็อกอิน', auth: 'Better Auth · session', account: 'ล็อกอิน', customer: 'ล็อกอิน', trips: 'ดูได้ทุกคน · จองต้องล็อกอิน', apply: 'ล็อกอิน (ผู้สมัคร)',
+    partner: 'ล็อกอิน + X-Shop-Id', shop: 'ล็อกอิน + X-Shop-Id', shoptrips: 'ล็อกอิน + X-Shop-Id', pms: 'ล็อกอิน + X-Shop-Id · webhook ใช้ลายเซ็น', admin: 'ทีมงาน + passkey' };
+  document.getElementById('eps').innerHTML = GROUPS.map(([g, name]) => `<h2 style="margin:4px 0 12px">${name}</h2>` + E.filter((e) => e[0] === g).map((e) => {
+    const [, method, path, sum, tables, params, bodyEx, res, errs, note] = e;
+    return `<article class="ep" id="${id(e)}">
+      <div class="ep-h"><span class="m ${method}">${method}</span><h3>/api${esc(path)}</h3><span class="who">${WHO[g]}</span></div>
+      <p class="sum">${esc(sum)}</p>
+      ${tables.length ? `<div class="t">ตาราง: ${tables.map((t) => `<code>${esc(t)}</code>`).join(' ')}</div>` : ''}
+      ${params.length ? `<div class="lbl">พารามิเตอร์</div><div class="scroll"><table><thead><tr><th>ชื่อ</th><th>ที่</th><th>ชนิด</th><th>จำเป็น</th><th>คำอธิบาย</th></tr></thead><tbody>${params.map((p) => `<tr>${p.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="ex">${bodyEx ? `<div><div class="lbl">Body <button class="copy" data-copy="${esc(J(bodyEx))}">Copy</button></div><pre>${esc(J(bodyEx))}</pre></div>` : ''}<div${bodyEx ? '' : ' style="grid-column:1/-1"'}><div class="lbl">Response</div><pre>${esc(J(res))}</pre></div></div>
+      ${errs.length ? `<div class="lbl">ข้อผิดพลาดเฉพาะ</div><div class="errs">${errs.map((x) => `<span class="err">${esc(x)}</span>`).join('')}</div>` : ''}
+      ${note ? `<p class="t" style="margin:10px 0 0">${esc(note)}</p>` : ''}</article>`;
+  }).join('')).join('');
+  document.getElementById('eps').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('.copy'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'คัดลอกแล้ว'; } catch { b.textContent = 'คัดลอกไม่ได้'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  });
+
+  const TODO = [
+    ['pay.payments · pay.refunds', 'POST /bookings/{ref}/payments · webhook จากผู้ให้บริการ · คืนเงินที่ต้องมีคนอนุมัติ', 'ส่วนการเงิน (docs/FINANCE-PLAN.md): เลือกผู้ให้บริการรับชำระเงินแบบหน้าชำระเงินของผู้ให้บริการ · ตอนนี้ /api/config ตอบ payments: false และ pay_now ได้ 422 payments_not_ready'],
+    ['pay.payouts · pay.ledger_entries', 'GET /partner/payouts · GET /partner/payouts/{id} · รอบจ่ายในหลังบ้าน (อนุมัติ 2 คน)', 'ส่วนการเงิน: จ่ายเงินร้านรายสัปดาห์ทุกวันจันทร์ จากเซิร์ฟเวอร์หลังบ้านที่เดียว · role chounngang_admin ยังไม่มีสิทธิ์ schema pay'],
+    ['ads.shop_promotions (daily_budget) · ads.ad_events (cost)', 'ตั้งงบต่อวันใน PUT /partner/promote · ใส่ค่าโฆษณาในรอบจ่ายเงิน', 'เรียกเก็บค่าโฆษณา: ค่าคลิกบันทึกไว้แล้วแต่ยังไม่เก็บเงิน และยังไม่มีที่ตั้งงบต่อวัน (รอส่วนการเงิน)'],
+    ['sys.outbox (sms.sign_in_code)', 'ตัวส่ง sms. ใน server/senders.js', 'ส่ง SMS จริง: ยังไม่ได้เลือกผู้ให้บริการ รหัสเข้าสู่ระบบทาง SMS จึงรออยู่ใน outbox'],
+    ['sys.outbox', 'ตัวส่ง LINE ใน server/senders.js', 'ข้อความ LINE ยืนยันการจอง: ตอนนี้ส่งเฉพาะอีเมล (LINE ใช้แค่เข้าสู่ระบบ)'],
+    ['shop.addons · shop.rate_plans · shop.long_stay_discounts · shop.shop_facilities', 'PUT /partner/addons · PUT /partner/rate-plans · PUT /partner/long-stay · PUT /partner/facilities', 'ให้ร้านแก้บริการเสริม แพ็กเกจราคา ส่วนลดเช่ายาว และบริการของร้านเอง · API อ่านได้แล้ว แต่แก้ได้แค่เงื่อนไขยกเลิก (PUT /partner/policy)'],
+    ['msg.quick_replies', 'GET/PUT /partner/quick-replies', 'คำตอบสำเร็จรูปของร้าน · ตอบอัตโนมัติทำแล้วจากข้อมูลร้าน (PUT /partner/auto-reply) ไม่ได้ใช้ตารางนี้'],
+    ['search.search_queries', 'บันทึกการค้นหาใน GET /search', 'สถิติความต้องการที่ยังไม่มีรถรองรับ (ไม่เก็บข้อมูลส่วนตัว)'],
+    ['content.area_contents', 'ส่งและตรวจเนื้อหาคู่มือที่คนในพื้นที่เขียน · แสดงใน GET /guides/{city}', 'คู่มือจุดหมายตอนนี้ใช้ย่าน สถานที่ และเคล็ดลับของร้าน (content.area_tips) ตารางนี้ยังไม่มีใครเขียนหรืออ่าน'],
+  ];
+  document.getElementById('todo-rows').innerHTML = TODO.map(([t, e, w]) => `<tr><td>${esc(t)}</td><td>${esc(e)} <span class="tag">ข้อเสนอ</span></td><td>${esc(w)}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

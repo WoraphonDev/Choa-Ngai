@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tech stack เช่าง่าย</title>
+<meta name="claude:search" content="Tech stack ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย: ภาพชั้นของระบบเทียบสิ่งที่ใช้อยู่ในโค้ดวันนี้ (เว็บสามตัว API หลัก API หลังบ้าน PostgreSQL 18) กับแผนสำหรับระบบจริง ตามด้วยตารางเครื่องมือแยกหน้าบ้าน หลังบ้าน ข้อมูล โครงสร้างพื้นฐาน และเครื่องมือในโปรเจกต์ พร้อมเวอร์ชัน สัญญาอนุญาต ค่าใช้จ่าย และสิ่งที่ยังต้องตัดสินใจ เป็นเอกสาร architecture / technology stack">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reference sheet the team checks before choosing or adding a tool
+   IDEA a cross-section of a building: the system's layers stacked floor by floor, today's demo floor beside the planned one
+   PICTURE the layer stack, each floor showing what the demo uses now and what production will use
+   COLOUR white ground, ink, the app's orange for what runs today, blue for the plan, grey for still undecided
+   TYPE Plus Jakarta Sans + Anuphan (the app's own faces), same as the workflow page
+   LAYOUT title and key across the top, the stack full width, then tables by area; on a phone each floor stacks demo over plan */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#e3e5ea,#2b2f38);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#e8491f,#ff7a52);--bl:light-dark(#2b5fd9,#6f96ff);--gr:light-dark(#8a8f99,#7d8391)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,4.4vw,46px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;letter-spacing:-.01em;margin:0 0 10px;text-wrap:balance}
+h2{font:700 clamp(22px,2.6vw,28px)/1.2 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:72ch}
+.lead{font-size:17px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:end}
+.key{display:grid;gap:8px;font-size:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.key div{display:flex;align-items:center;gap:10px}
+.sw{width:30px;height:14px;border-radius:4px;flex:none}
+.stack{margin-top:24px;display:grid;gap:8px}
+.floor{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.5fr);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.floor>div{padding:12px 14px}
+.fl{background:var(--card);border-right:1px solid var(--line)}
+.fl b{display:block;font-size:15px}
+.fl small{color:var(--mute);font-size:13px}
+.now{background:color-mix(in srgb,var(--or) 9%,var(--bg));border-left:5px solid var(--or)}
+.plan{background:color-mix(in srgb,var(--bl) 8%,var(--bg));border-left:5px solid var(--bl)}
+.now.none{background:var(--bg);border-left:5px dashed var(--gr);color:var(--mute)}
+.cell-h{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{font-size:14px;padding:2px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.pill.tbd{border-style:dashed;color:var(--mute)}
+.heads{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.5fr);font-size:14px;font-weight:600;color:var(--mute);padding:0 2px}
+.heads span:nth-child(2){padding-left:19px}.heads span:nth-child(3){padding-left:19px}
+section{margin-top:30px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:14px;background:var(--card)}
+td:first-child{font-weight:600;white-space:nowrap}
+td small{display:block;color:var(--mute);font-size:13.5px}
+.st{font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:99px;white-space:nowrap}
+.s-now{background:color-mix(in srgb,var(--or) 15%,var(--bg));color:var(--or)}
+.s-plan{background:color-mix(in srgb,var(--bl) 14%,var(--bg));color:var(--bl)}
+.s-tbd{border:1px dashed var(--gr);color:var(--mute)}
+.ver{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nb{white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.panel{border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.panel ul{margin:8px 0 0;padding-left:20px}
+.panel li{margin:6px 0}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+.cell-h.m{display:none}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.floor{grid-template-columns:minmax(0,1fr)}.fl{border-right:0;border-bottom:1px solid var(--line)}.heads{display:none}.grid2{grid-template-columns:minmax(0,1fr)}.cell-h.m{display:block}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:7px 8px}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>Tech stack ของ<span class="nb">เช่าง่าย</span>: ที่ใช้อยู่วันนี้ และระบบจริงที่วางแผนไว้</h1>
+<p class="lead">วันนี้เป็นโปรเจกต์เดียว: เว็บสามตัว (ลูกค้า ร้าน หลังบ้าน) บน Vite + JavaScript + Gecko UI Kit แบบเดียวกับ KheePai คุยกับ API สองตัวบน Node.js + Hono (API หลัก และ API หลังบ้านที่แยก process และ role ฐานข้อมูล) ซึ่งต่อ PostgreSQL 18 ทั้งหมดรันบนเครื่องพัฒนา ยังไม่ได้ขึ้นระบบจริง ส่วนระบบจริงยึดแผนใน ARCHITECTURE.md ของ KheePai (ร่าง v0.4) ปรับตามที่เช่าง่ายตัดสินใจแล้ว เช่น PostgreSQL 18 และจ่ายเงินร้านรายสัปดาห์ (ส่วนการเงินยังเลื่อนไว้)</p>
+</div>
+<div class="key" aria-label="คำอธิบายสี">
+<div><span class="sw" style="background:var(--or)"></span>ใช้อยู่ในโค้ดวันนี้ (รันบนเครื่องพัฒนา)</div>
+<div><span class="sw" style="background:var(--bl)"></span>แผนสำหรับระบบจริง</div>
+<div><span class="sw" style="border:2px dashed var(--gr)"></span>ยังไม่มี หรือยังไม่ได้ตัดสินใจ</div>
+</div>
+</div>
+
+<div class="stack" id="stack" role="img" aria-label="ชั้นของระบบจากผู้ใช้ลงไปถึงข้อมูลและการดูแลระบบ เทียบสิ่งที่ใช้อยู่ในโค้ดวันนี้กับแผนระบบจริงในแต่ละชั้น">
+<div class="heads"><span>ชั้น</span><span>ใช้อยู่วันนี้</span><span>ระบบจริง (แผน)</span></div>
+</div>
+</div>
+</header>
+
+<main class="band" style="padding-top:8px">
+<div class="wrap" id="tables"></div>
+
+<div class="wrap">
+<section aria-labelledby="d1">
+<div class="grid2">
+<div class="panel">
+<h2 id="d1">ต่างจากแผนของ KheePai</h2>
+<ul>
+<li><b>PostgreSQL 18</b> แทน 17 เพราะใช้ <code>uuidv7()</code> ในตัวเป็นค่าเริ่มต้นของทุก id</li>
+<li><b>Migration เขียนเป็น SQL</b> สร้างจาก <code>scripts/data-dictionary/tables.py</code> ชุดเดียวกับ Data Dictionary (KheePai/Motocycle ใช้ Drizzle สร้าง) ถ้าจะใช้ Drizzle ภายหลัง ต้องเขียน schema ให้ตรงกับไฟล์นี้</li>
+<li><b>ผู้ให้บริการรับชำระเงินยังไม่เลือก</b> (KheePai เลือก Omise) · ส่วนการเงินทั้งหมดเลื่อนไว้ตาม <code>docs/FINANCE-PLAN.md</code> ระหว่างนี้ทุกการจองจ่ายที่ร้าน</li>
+<li><b>จ่ายเงินให้ร้านรายสัปดาห์</b> ทุกวันจันทร์ และต้องล็อกอินก่อนจอง</li>
+<li><b>หน้าบ้านยังเป็น Vite + JavaScript</b> ไม่ได้ย้ายไป Astro SSR: หน้าที่ Google อ่าน (<code>/th|en|zh/rent/…</code>, <code>/shop/…</code>, sitemap) API หลักสร้างให้ใน <code>server/seo.js</code></li>
+<li><b>อีเมลใช้ Resend</b> ส่งจากตาราง <code>sys.outbox</code> ในฐานข้อมูล ยังไม่มี Valkey/BullMQ</li>
+</ul>
+</div>
+<div class="panel">
+<h2>ยังต้องตัดสินใจ</h2>
+<ul>
+<li>ผู้ให้บริการรับชำระเงิน (PromptPay บัตร การคืนเงิน การโอนให้ร้าน) · เลื่อนไว้จนกว่าจะเริ่มส่วนการเงิน</li>
+<li>ผู้ให้บริการ SMS (เลื่อนไป phase หลัง) และบัญชี LINE Official Account</li>
+<li>โดเมนจริง (ตอนนี้ใช้ <code>choungang.example</code>) และโดเมนย่อยของหลังบ้าน (<code>admin.</code>) ซึ่งต้องตั้ง <code>PASSKEY_RP_ID</code> ก่อนมีผู้ใช้จริง</li>
+<li>เซิร์ฟเวอร์ production: VPS 3 เครื่องตามแผน หรือเริ่มจาก Postgres แบบ managed</li>
+</ul>
+</div>
+</div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">เวอร์ชันในตารางมาจาก <code>node_modules</code> ของโปรเจกต์ ณ 13 ธ.ค. 2026 · อ่านจาก <code>package.json</code> · <code>.env.example</code> · <code>server/</code> · <code>db/migrations</code> · <code>README.md</code> · <code>docs/FINANCE-PLAN.md</code> · แผนระบบจริงมาจาก <code>MP - Khee Pai/moto-market/docs/ARCHITECTURE.md</code> (ร่าง v0.4) · เทียบกับหน้า Workflow ระบบเช่าง่าย</div></footer>
+<script>
+{
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pills = (a) => `<div class="pills">${a.map((x) => x.startsWith('?') ? `<span class="pill tbd">${esc(x.slice(1))}</span>` : `<span class="pill">${esc(x)}</span>`).join('')}</div>`;
+
+  /* the floors: [layer, what it does, today (empty = none yet), production] */
+  const floors = [
+    ['ผู้ใช้', 'ลูกค้า · ร้าน · ทีมหลังบ้าน', ['เว็บลูกค้า /', 'เว็บร้าน /partner/', 'หลังบ้าน /admin/', 'มือถือ (responsive)'], ['เว็บ', 'PWA', 'หลังบ้านบนโดเมน admin.', 'API ของร้านที่มี PMS']],
+    ['Edge', 'ด่านแรกจากอินเทอร์เน็ต', [], ['Cloudflare DNS · CDN · WAF', 'Bot / Turnstile', 'Cloudflare Tunnel']],
+    ['Gateway', 'routing · rate limit · ตรวจ token', ['Vite proxy (ตอนพัฒนา)', '/api/admin → 8789', '/api → 8787'], ['Apache APISIX', 'CrowdSec', 'แยกโดเมน admin. ไป API หลังบ้าน']],
+    ['หน้าบ้าน', 'หน้าเว็บที่ผู้ใช้เห็น', ['Vite 8 (3 หน้า HTML)', 'JavaScript ล้วน', 'Gecko UI Kit', 'GSAP', 'MapLibre GL', 'หน้าที่ Google อ่าน: server/seo.js'], ['Vite + server/seo.js', 'Gecko UI Kit', 'TypeScript', 'MapLibre + Protomaps', 'Umami']],
+    ['API', 'กติกาการจอง ราคา สิทธิ์', ['Node.js 22', 'Hono 5', 'Better Auth 1.7', 'Zod 4', 'API หลังบ้านแยก process'], ['core-api หลายตัว', 'admin-api แยก deploy', 'Zod → OpenAPI']],
+    ['ข้อมูล', 'ฐานข้อมูล ไฟล์ ค้นหา', ['PostgreSQL 18 + PostGIS', 'RLS', 'role app · worker · admin', 'ไฟล์บนดิสก์ (uploads/)', 'localStorage เมื่อไม่มี API'], ['CloudNativePG + PgBouncer', 'Meilisearch', 'Cloudflare R2 (STORAGE=s3)']],
+    ['งานเบื้องหลัง', 'อีเมล PMS งานตามเวลา เงิน', ['sys.outbox → Resend', 'อีเมลเตือนตามเวลา', 'PMS บนเซิร์ฟเวอร์ + Demo PMS'], ['Valkey + BullMQ', 'worker แยก', '?SMS', '?ผู้ให้บริการรับชำระเงิน', 'LINE Messaging API']],
+    ['ดูแลระบบ', 'deploy เฝ้าระวัง สำรองข้อมูล', ['npm run db · api · admin · dev', 'npm run test:api', 'npm run build'], ['k3s + Helm', 'Argo CD', 'GitHub Actions', 'Prometheus · Grafana · Loki', 'CloudNativePG backup', 'OpenBao']],
+  ];
+  document.getElementById('stack').insertAdjacentHTML('beforeend', floors.map(([name, what, now, plan]) => `<div class="floor">
+    <div class="fl"><b>${esc(name)}</b><small>${esc(what)}</small></div>
+    <div class="now ${now.length ? '' : 'none'}"><span class="cell-h m">ใช้อยู่วันนี้</span>${now.length ? pills(now) : 'ยังไม่มี'}</div>
+    <div class="plan"><span class="cell-h m">ระบบจริง (แผน)</span>${pills(plan)}</div></div>`).join(''));
+
+  /* the tables: [area, rows: [tool, what for, version / licence, status (now | plan | tbd), note]] */
+  const S = { now: '<span class="st s-now">ใช้อยู่</span>', plan: '<span class="st s-plan">แผน</span>', tbd: '<span class="st s-tbd">ยังไม่ตัดสินใจ</span>' };
+  const areas = [
+    ['หน้าเว็บ (ใช้อยู่ตอนนี้)', [
+      ['Vite', 'dev server และ build เว็บสามตัว', '8.4.2 · MIT', 'now', 'ไม่มี framework: JavaScript ล้วนแบบ ES modules · multi-page: index.html · partner/index.html · admin/index.html'],
+      ['@gecko-ui-kit/components', 'ปุ่ม ฟอร์ม การ์ด ตาราง ปฏิทิน แชต', '0.39.0 · ของเราเอง', 'now', 'ข้อสังเกตเรื่อง kit อยู่ท้าย README.md'],
+      ['@gecko-ui-kit/shell', 'โครงแอป แถบข้าง router', '0.11.3', 'now', ''],
+      ['@gecko-ui-kit/overlays', 'popover dropdown modal drawer toast lightbox reader', '0.17.1', 'now', 'select ทุกตัวเป็น dropdown ของ kit'],
+      ['@gecko-ui-kit/motion · tokens · icons', 'แอนิเมชัน สี ไอคอน', '0.16.1 · 0.8.0 · 0.6.1', 'now', 'ธีมสีส้มชุดเดียวกับ KheePai'],
+      ['GSAP', 'แอนิเมชัน (kit ใช้)', '3.15.1 · Standard License', 'now', ''],
+      ['MapLibre GL JS', 'แผนที่ร้านและหมุด', '6.22.0 · BSD-3', 'now', 'โหลดเฉพาะตอนเปิดแผนที่ · tiles จาก OpenFreeMap'],
+      ['OpenFreeMap', 'vector tiles ของแผนที่', 'ฟรี ไม่ต้องมี key', 'now', 'production ควร host ไฟล์ Protomaps เอง'],
+      ['Wikimedia Commons', 'รูปรุ่นรถและรูปจุดหมาย 59 รูป', 'CC BY / CC BY-SA / CC0', 'now', 'ต้องแสดงเครดิตที่ #/help/credits'],
+      ['Google Fonts', 'Plus Jakarta Sans + Anuphan', 'OFL', 'now', ''],
+      ['localStorage', 'ข้อมูลตัวอย่างเมื่อไม่มี API', 'key choungang:v1', 'now', 'เมื่อ /api/health ตอบ หน้าเว็บใช้ API (src/remote.js) · ?data=local บังคับใช้ข้อมูลตัวอย่าง · หลังบ้านต้องมี API'],
+      ['Mock PMS', 'ระบบหลังร้านจำลอง', 'Vite plugin · ในโปรเซส API', 'now', 'Vite เสิร์ฟที่ /mock-pms/v1 สำหรับโหมดไม่มี API · API หลักมีของตัวเองนอก production (mock-pms/core.js) · สัญญา API อยู่ที่ docs/PMS-API.md'],
+    ]],
+    ['ข้อมูลและฐานข้อมูล', [
+      ['PostgreSQL', 'ฐานข้อมูลหลัก 14 schema', '18 · PostgreSQL License', 'now', 'migration 0000–0041 ใน db/migrations · ใช้ uuidv7() ในตัว · เครื่องพัฒนารันด้วย npm run db start (พอร์ต 55440)'],
+      ['PostGIS', 'พิกัดร้านและเมือง (geography)', 'GPL-2', 'now', 'เครื่องที่ไม่มี PostGIS ใช้ตัวแทน db/dev/postgis-shim.sql พอสำหรับพัฒนา · production ต้องใช้ของจริง'],
+      ['citext', 'อีเมลไม่สนตัวพิมพ์เล็กใหญ่', 'มากับ Postgres', 'now', ''],
+      ['Row Level Security', 'แยกข้อมูลตามร้านและตามลูกค้า', 'policy ใน migration', 'now', 'chounngang_app ใต้ RLS (API หลัก) · chounngang_worker ข้าม RLS (เข้าสู่ระบบ outbox งานตามเวลา PMS) · chounngang_admin ข้าม RLS แก้ได้เฉพาะคอลัมน์ที่ให้ ไม่มีสิทธิ์ schema pay msg pms ads (API หลังบ้าน)'],
+      ['postgres.js · pg', 'ต่อฐานข้อมูลจาก Node', '4.3.0 · 8.23.1', 'now', 'postgres.js สำหรับ API · pg สำหรับ Better Auth'],
+      ['ที่เก็บไฟล์ (server/lib/storage.js)', 'รูปร้าน และเอกสารส่วนตัวที่ร้านส่งตอนสมัคร', 'ดิสก์ หรือ S3 API', 'now', 'ค่าเริ่มต้นเก็บบนดิสก์ (UPLOAD_DIR) · STORAGE=s3 เก็บใน bucket · เอกสารส่วนตัวอยู่คนละ bucket ที่ปิดไว้'],
+      ['sharp', 'เขียนรูปที่อัปโหลดใหม่ ไม่มีข้อมูลในไฟล์เดิม', '0.35.6 · Apache-2.0', 'now', ''],
+      ['PgBouncer', 'connection pool', 'ISC', 'plan', ''],
+      ['CloudNativePG', 'Postgres บน k3s: replica failover backup', 'Apache-2.0', 'plan', ''],
+      ['Meilisearch', 'ค้นหาร้านและรถ ตัวกรอง geo', 'MIT', 'plan', 'ต้องทดสอบการตัดคำภาษาไทย'],
+      ['Cloudflare R2', 'bucket ของรูปร้าน เอกสารส่วนตัว backup', 'free tier', 'plan', 'โค้ดพร้อมแล้ว (STORAGE=s3 ใช้ได้กับ R2 / S3 / MinIO) ยังไม่ได้ตั้ง · ย้ายไฟล์เดิมด้วย scripts/storage/copy-to-bucket.mjs'],
+    ]],
+    ['หลังบ้านและงานเบื้องหลัง', [
+      ['Node.js + Hono', 'API หลัก (npm run api, 8787) และ API หลังบ้าน (npm run admin, 8789)', 'Node 22 · Hono 5.0.1 · MIT', 'now', 'สอง process แยกกัน: API ของลูกค้าและร้านไม่มี /api/admin · API หลังบ้านไม่มีการเข้าสู่ระบบ การจอง หรือการเงินของตัวเอง'],
+      ['Better Auth', 'เข้าสู่ระบบ: passkey รหัสทางอีเมล Google LINE', '1.7.30 · MIT', 'now', 'ไม่มีรหัสผ่าน · Google และ LINE เมื่อใส่ key · หลังบ้านรับเฉพาะ session ที่เข้าด้วย passkey · ทางเบอร์โทรรอตัวส่ง SMS'],
+      ['Zod', 'ตรวจ input ของ API', '4.6.7 · MIT', 'now', 'สร้างสัญญา OpenAPI จาก Zod ยังเป็นแผน'],
+      ['Resend', 'อีเมลรหัสเข้าสู่ระบบ การจอง อีเมลเตือน อีเมลจากหลังบ้าน', 'free tier', 'now', 'ส่งจาก sys.outbox (server/outbox.js) เมื่อใส่ RESEND_API_KEY · ต้องยืนยันโดเมนจริง'],
+      ['ECB reference rates', 'อัตราแลกเปลี่ยนสำหรับแสดงราคาสกุลอื่น', 'ฟรี ไม่ต้องมี key', 'now', 'server/rates.js · RATES_URL=off แสดงเป็นบาทอย่างเดียว'],
+      ['Valkey + BullMQ', 'คิวงาน cache event', 'BSD / MIT', 'plan', 'ตอนนี้ใช้ sys.outbox ในฐานข้อมูล ส่งจากในโปรเซส API'],
+      ['ผู้ให้บริการรับชำระเงิน', 'PromptPay บัตร คืนเงิน โอนให้ร้าน', 'คิดเป็น % ต่อรายการ', 'tbd', 'เลื่อนไว้ PAYMENTS ปิด ทุกการจองจ่ายที่ร้าน · แผนใน docs/FINANCE-PLAN.md · KheePai เลือก Omise'],
+      ['ผู้ให้บริการ SMS', 'รหัสเข้าสู่ระบบทางเบอร์โทร', 'คิดต่อข้อความ', 'tbd', 'เลื่อนไป phase หลัง · ระหว่างนี้ซ่อนทางเบอร์โทร ยกเว้นเครื่องทดลองที่เปิด DEV_LOGIN=1'],
+      ['LINE Messaging API', 'แจ้งยืนยันและเตือนลูกค้า', 'มีโควตาฟรี', 'plan', ''],
+      ['OpenBao', 'เก็บ key ของผู้ให้บริการและ secret อื่น', 'MPL-2.0', 'plan', 'ตอนนี้ API key ของ PMS เข้ารหัส AES-256-GCM ด้วย PMS_SECRET_KEY เก็บใน pms.connections (api_key_ref)'],
+    ]],
+    ['หน้าบ้านของระบบจริง', [
+      ['server/seo.js', 'หน้าที่ Google และ AI อ่าน สร้างฝั่งเซิร์ฟเวอร์', 'ในโค้ด API หลัก', 'now', '/th|en|zh, /th|en|zh/rent/<เมือง>[/<ย่านหรือสถานที่>], /th|en|zh/shop/<ร้าน>, sitemap, robots · แม่แบบจาก dist/index.html'],
+      ['TypeScript', 'ภาษาเดียวกับหลังบ้าน', 'Apache-2.0', 'plan', 'แผนจาก KheePai · โค้ดตอนนี้เป็น JavaScript ทั้งหมด'],
+      ['Protomaps', 'ไฟล์แผนที่ host เอง แทน OpenFreeMap', 'BSD · ODbL', 'plan', ''],
+      ['Umami', 'วัดผลการใช้งานแบบไม่ใช้ cookie ติดตาม', 'MIT', 'plan', ''],
+      ['Cloudflare Turnstile', 'กันบอทหน้าสมัคร ล็อกอิน จอง', 'ฟรี', 'plan', ''],
+    ]],
+    ['โครงสร้างพื้นฐาน', [
+      ['Cloudflare', 'DNS CDN WAF DDoS Tunnel', 'ฟรี', 'plan', 'ไม่มี port ของเซิร์ฟเวอร์เปิดสู่อินเทอร์เน็ต · โดเมนหลักและโดเมน admin.'],
+      ['Apache APISIX + CrowdSec', 'gateway และบล็อก IP อันตราย', 'Apache-2.0 · MIT', 'plan', 'ส่ง /api/admin ของโดเมน admin. ไป API หลังบ้าน /api ที่เหลือไป API หลัก'],
+      ['k3s + Helm + Argo CD', 'รันและ deploy แบบ GitOps', 'ฟรี', 'plan', 'VPS 3 เครื่องตามแผน'],
+      ['GitHub Actions', 'CI และ container registry', 'ฟรีตามโควตา', 'plan', ''],
+      ['Prometheus · Grafana · Loki · Tempo', 'metrics log trace', 'ฟรี (self-host)', 'plan', ''],
+      ['GlitchTip · Uptime Kuma', 'error tracking และ status page', 'ฟรี', 'plan', ''],
+    ]],
+    ['เครื่องมือในโปรเจกต์', [
+      ['scripts/db/local-db.sh', 'PostgreSQL ในเครื่อง พร้อม migration ข้อมูลตัวอย่าง และ login role ทั้งสามตัว', 'Bash · PostgreSQL 18', 'now', 'npm run db start | stop | reset | env'],
+      ['server/test', 'เทสต์ API หลักและ API หลังบ้านบนฐานข้อมูลจริง 18 ไฟล์', 'node --test', 'now', 'npm run test:api (PAYMENTS=off)'],
+      ['scripts/fetch-photos.mjs', 'ดาวน์โหลดรูปจาก Commons พร้อมเครดิต', 'Node 22', 'now', 'npm run photos'],
+      ['scripts/data-dictionary/*.py', 'สร้าง Data Dictionary (Excel) migration SQL, ER และ Class diagram จากนิยามเดียว', 'Python 3 + openpyxl', 'now', 'แก้ที่ tables.py แล้วสร้างใหม่'],
+      ['scripts/seed/build-seed.mjs', 'สร้าง db/seed/demo.sql จากข้อมูลตัวอย่างของเดโม', 'Node 22 + Vite', 'now', 'โหลดข้อมูลผ่าน Vite จึงตรงกับเดโมเสมอ'],
+      ['scripts/db/better-auth-sql.mjs', 'SQL ที่ Better Auth ต้องใช้ในฐานข้อมูล', 'Node 22', 'now', 'node --env-file=.env scripts/db/better-auth-sql.mjs'],
+      ['scripts/storage/copy-to-bucket.mjs', 'ย้ายไฟล์จากดิสก์ขึ้น bucket', 'Node 22', 'now', 'รันซ้ำได้ ข้ามไฟล์ที่มีแล้ว'],
+      ['scripts/customer-guide · partner-docs', 'สร้างคู่มือลูกค้า (public/guide) และเอกสารฝั่งร้าน', 'Node 22 · Python 3', 'now', ''],
+      ['db/migrations · db/seed', '0000_init ถึง 0041_staff_admin · demo.sql', 'SQL', 'now', 'รันด้วย owner/superuser · login role สร้างนอก migration'],
+    ]],
+  ];
+  document.getElementById('tables').innerHTML = areas.map(([title, rows], i) => `<section aria-labelledby="t${i}">
+    <h2 id="t${i}">${esc(title)}</h2>
+    <div class="scroll"><table><thead><tr><th>เครื่องมือ</th><th>ใช้ทำอะไร</th><th>เวอร์ชัน / สัญญาอนุญาต</th><th>สถานะ</th></tr></thead><tbody>
+    ${rows.map(([tool, what, ver, st, note]) => `<tr><td>${esc(tool)}</td><td>${esc(what)}${note ? `<small>${esc(note)}</small>` : ''}</td><td class="ver">${esc(ver)}</td><td>${S[st]}</td></tr>`).join('')}
+    </tbody></table></div></section>`).join('');
+}
+</script>
+</body>
+</html>

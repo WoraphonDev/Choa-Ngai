@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ฝั่งร้าน เช่าง่าย: workflow ทุกเคส ฐานข้อมูล และความปลอดภัย</title>
+<meta name="claude:search" content="เอกสารออกแบบระบบฝั่งร้านเช่า (partner) ของเช่าง่าย Easy Rent ตั้งแต่สมัครร้าน ตรวจเอกสาร ตั้งค่า เปิดร้าน รับจอง ส่งมอบรถ คืนรถ ยกเลิก จองซ้อน ทีมงาน ทริป และ PMS แยกเป็นเคส พร้อมการตั้งค่าที่มีผลกับการจองของลูกค้า ออกแบบฐานข้อมูล ความปลอดภัย และเทียบกับ Booking.com Extranet และ Agoda YCS เหมือน system design spec หรือ partner extranet handbook">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#e2e5ea,#323742);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--or-bg:light-dark(#fff1ec,#3a2018);--ok:light-dark(#0b7a43,#5dd39e);--ok-bg:light-dark(#e7f6ee,#173226);--warn:light-dark(#9a5b00,#f5c26b);--warn-bg:light-dark(#fff6e0,#352a14);--bad:light-dark(#c02626,#ff8a8a);--bad-bg:light-dark(#fdecec,#3a1c1c);--note:light-dark(#eef3ff,#1a2236);--blue:light-dark(#1d4ed8,#8fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--or);text-underline-offset:3px}
+b{font-weight:600}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.hero{padding:clamp(28px,5vw,56px) 0 28px;border-bottom:1px solid var(--line);background:var(--or-bg)}
+.eyebrow{font:700 14px/1 "Plus Jakarta Sans","Anuphan",sans-serif;color:var(--or);margin:0 0 12px}
+h1{font:700 clamp(30px,4.6vw,48px)/1.15 "Anuphan",sans-serif;margin:0 0 14px;text-wrap:balance;max-width:24ch}
+.lead{color:var(--mute);margin:0;font-size:clamp(17px,1.6vw,19px);max-width:68ch}
+.meta{font-size:14px;color:var(--mute);margin:14px 0 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px 6px;list-style:none;padding:0;margin:24px 0 0;counter-reset:f}
+.flow li{counter-increment:f;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 6px}
+.flow li::before{content:counter(f);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--or);color:#fff;font:700 13px "Plus Jakarta Sans",sans-serif}
+.flow li.adm::before{background:var(--blue)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:14px 0 0}
+.layout{display:grid;gap:40px;padding:32px 0 80px}
+@media (min-width:1080px){.layout{grid-template-columns:260px 1fr}}
+.toc{font-size:15px}
+@media (min-width:1080px){.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding-right:8px}}
+.toc ol{list-style:none;margin:0;padding:0}
+.toc a{display:flex;gap:10px;align-items:baseline;padding:6px 8px;border-radius:8px;color:var(--ink);text-decoration:none}
+.toc a span{font:700 12px "Plus Jakarta Sans",sans-serif;color:var(--or);min-width:20px}
+.toc a:hover,.toc a.is-on{background:var(--or-bg)}
+.toc a.is-on{color:var(--or)}
+details.toc-m{border:1px solid var(--line);border-radius:14px;padding:4px 14px;background:var(--card)}
+details.toc-m summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px;display:flex;align-items:center}
+@media (min-width:1080px){details.toc-m{border:0;padding:0;background:none}details.toc-m summary{display:none}}
+main>section{margin:0 0 8px;padding-top:28px;border-top:2px solid var(--ink)}
+main>section+section{margin-top:56px}
+h2{font:700 clamp(23px,2.6vw,30px)/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+h2 small{display:block;font:700 14px "Plus Jakarta Sans","Anuphan",sans-serif;color:var(--or);margin-bottom:4px}
+h3{font:700 20px/1.35 "Anuphan",sans-serif;margin:36px 0 10px}
+h4{font:700 17px/1.4 "Anuphan",sans-serif;margin:0}
+p{margin:0 0 12px;max-width:75ch}
+.intro{color:var(--mute);margin-bottom:18px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.case{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--bg)}
+.case header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:8px}
+.case .id{font:700 13px "Plus Jakarta Sans",sans-serif;color:var(--or)}
+.case ol,.case ul{margin:6px 0 8px;padding-left:22px;font-size:15.5px;line-height:1.6}
+.case li{margin:2px 0}
+.case .who{font-size:14px;color:var(--mute);margin:0 0 4px}
+.case .gap{font-size:14.5px;background:var(--bad-bg);color:var(--ink);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.case .ref{font-size:14.5px;background:var(--note);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.tag{display:inline-block;font:600 12.5px/1 "Anuphan",sans-serif;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.t-ok{background:var(--ok-bg);color:var(--ok)}.t-part{background:var(--warn-bg);color:var(--warn)}.t-no{background:var(--bad-bg);color:var(--bad)}.t-adm{background:var(--note);color:var(--blue)}
+.callout{border-left:4px solid var(--or);border-radius:0;background:var(--or-bg);padding:14px 18px;margin:16px 0;max-width:none}
+.callout p:last-child{margin:0}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:14px;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+thead th{font-size:13.5px;color:var(--mute);font-weight:600;background:var(--card)}
+tbody tr:last-child td{border-bottom:0}
+.states{display:grid;gap:12px;margin:14px 0}
+.sm{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card)}
+.sm h4{margin-bottom:10px}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14.5px}
+.st{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:600}
+.st.end{border-color:var(--ok);color:var(--ok)}.st.x{border-color:var(--bad);color:var(--bad)}
+.arw{color:var(--mute)}
+.chain small{color:var(--mute);font-size:13.5px}
+.er{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));margin:16px 0}
+.box{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.box h4{font-size:15px;color:var(--or);margin-bottom:6px}
+.box ul{list-style:none;margin:0;padding:0;font-size:14.5px;line-height:1.55}
+.box li{padding:5px 0;border-top:1px dashed var(--line)}
+.box li:first-child{border-top:0}
+.box li code{font-size:13px}
+.box li span{display:block;color:var(--mute);font-size:13.5px}
+.layers{display:grid;gap:8px;margin:16px 0;counter-reset:l}
+.layer{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.layer::before{counter-increment:l;content:counter(l);display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--bg);font:700 15px "Plus Jakarta Sans",sans-serif}
+.layer p{margin:0;font-size:15.5px}
+.prio{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px;counter-reset:p}
+.prio li{counter-increment:p;display:grid;grid-template-columns:38px 1fr;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15.5px}
+.prio li::before{content:counter(p);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--or);color:#fff;font:700 14px "Plus Jakarta Sans",sans-serif}
+.prio li p{margin:2px 0 0;color:var(--mute);font-size:14.5px}
+.kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));margin:22px 0 0}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.kpi b{display:block;font:700 32px/1.1 "Plus Jakarta Sans",sans-serif;color:var(--or)}
+.kpi span{font-size:14.5px;color:var(--mute)}
+.src{font-size:14.5px;line-height:1.6;padding-left:20px}
+footer{border-top:1px solid var(--line);padding:24px 0 48px;color:var(--mute);font-size:14px}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:12.5px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="hero">
+<div class="wrap">
+<p class="eyebrow">เอกสารออกแบบระบบ · ฝั่งร้าน (Partner) · /partner/</p>
+<h1>ฝั่งร้าน เช่าง่าย: workflow ทุกเคส ฐานข้อมูล และความปลอดภัย</h1>
+<p class="lead">ระบบฝั่งร้านทำงานครบตั้งแต่สมัครร้านจนรับรถคืนแล้ว แต่ยังมีช่องว่างสำคัญ 3 เรื่องที่ควรปิดก่อนขึ้นระบบจริง: <b>ความปลอดภัยของ PIN และสิทธิ์พนักงาน</b>, <b>ร้านยกเลิกหรือแจ้งปัญหาการจองเองไม่ได้</b> และ <b>หน้าตั้งค่าการจองที่มีในฐานข้อมูลแต่ร้านยังตั้งไม่ได้</b> เอกสารนี้แยกทุกเคสพร้อมสถานะ เทียบกับ Booking.com Extranet และ Agoda YCS</p>
+<ol class="flow">
+<li>เข้าสู่ระบบ</li><li>สมัคร + ส่งเอกสาร</li><li class="adm">ทีมงานอนุมัติ</li><li>ตั้งค่าร้าน</li><li class="adm">ทีมงานเปิดร้าน</li><li>รับจอง</li><li>ส่งมอบรถ (PIN)</li><li>รับรถคืน</li><li>รีวิว</li>
+</ol>
+<div class="legend"><span><span class="tag t-ok">มีแล้ว</span> ทำงานได้ในโค้ด</span><span><span class="tag t-part">บางส่วน</span> มีแต่ยังไม่ครบ</span><span><span class="tag t-no">ยังไม่มี</span> ช่องว่างที่ต้องออกแบบ</span><span><span class="tag t-adm">ทีมงาน</span> ทำในหลังบ้าน /admin/</span></div>
+<div class="kpis">
+<div class="kpi"><b>48</b><span>เคสฝั่งร้านในเอกสารนี้</span></div>
+<div class="kpi"><b>8</b><span>กลุ่มตารางฐานข้อมูลฝั่งร้าน</span></div>
+<div class="kpi"><b>13</b><span>จุดอ่อนด้านความปลอดภัย</span></div>
+<div class="kpi"><b>14</b><span>อีเมลที่ส่งถึงร้าน</span></div>
+</div>
+<p class="meta">อ้างอิงจากโค้ดในโปรเจกต์ (db/migrations 0000–0030, server/, src/apps/partner/) ณ 13 ธ.ค. 2026 · ข้อเสนอที่ยังไม่ได้สร้างเขียนกำกับว่า "ข้อเสนอ"</p>
+</div>
+</header>
+
+<div class="wrap layout">
+<nav class="toc" aria-label="สารบัญ">
+<details class="toc-m" open><summary>สารบัญ</summary>
+<ol>
+<li><a href="#actors"><span>1</span>ใครทำอะไร และสถานะหลัก</a></li>
+<li><a href="#signin"><span>2</span>เข้าสู่ระบบและบัญชี</a></li>
+<li><a href="#apply"><span>3</span>สมัครร้านและตรวจเอกสาร</a></li>
+<li><a href="#open"><span>4</span>ตั้งค่าร้านและเปิดร้าน</a></li>
+<li><a href="#settings"><span>5</span>การตั้งค่าที่มีผลกับการจองของลูกค้า</a></li>
+<li><a href="#bookings"><span>6</span>การจอง: รับ ส่งมอบ คืน ยกเลิก</a></li>
+<li><a href="#overbook"><span>7</span>จองซ้อนและ PMS</a></li>
+<li><a href="#talk"><span>8</span>ข้อความ รีวิว คำถาม</a></li>
+<li><a href="#team"><span>9</span>ทีมและสิทธิ์</a></li>
+<li><a href="#extra"><span>10</span>ทริป แพ็กเกจ คู่มือ โปรโมต</a></li>
+<li><a href="#notify"><span>11</span>การแจ้งเตือนถึงร้าน</a></li>
+<li><a href="#db"><span>12</span>ออกแบบฐานข้อมูล</a></li>
+<li><a href="#security"><span>13</span>ความปลอดภัย</a></li>
+<li><a href="#compare"><span>14</span>เทียบ Booking.com และ Agoda</a></li>
+<li><a href="#roadmap"><span>15</span>สิ่งที่ควรทำต่อ</a></li>
+</ol>
+</details>
+</nav>
+
+<main>
+
+<section id="actors">
+<h2><small>ส่วนที่ 1</small>ใครทำอะไร และสถานะหลักของระบบ</h2>
+<p class="intro">บัญชีเดียวใช้ได้ทั้งเว็บลูกค้าและเว็บร้าน สิทธิ์ในร้านมาจากตาราง <code>shop.shop_members</code> ส่วนทีมงานแพลตฟอร์มอยู่ใน <code>core.platform_staff</code> และเข้าหลังบ้านด้วย passkey เท่านั้น</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>ผู้เกี่ยวข้อง</th><th>อยู่ที่ไหน</th><th>ทำอะไรได้</th></tr></thead>
+<tbody>
+<tr><td><b>เจ้าของร้าน</b> (owner)</td><td>/partner/</td><td>ทุกอย่างในร้าน แต่งตั้งและเปลี่ยนบทบาทผู้จัดการ มีได้คนเดียวต่อร้าน ไม่มีใครเปลี่ยนหรือเอาออกได้</td></tr>
+<tr><td><b>ผู้จัดการ</b> (manager)</td><td>/partner/</td><td>ราคา รถ ข้อมูลร้าน รูป เงื่อนไขการยกเลิก โปรโมต ตอบอัตโนมัติ PMS ทริป แพ็กเกจ คู่มือ เชิญและเอาพนักงานออก</td></tr>
+<tr><td><b>พนักงาน</b> (staff)</td><td>/partner/</td><td>ดูการจอง ส่งมอบรถ ตรวจ PIN รับรถคืน บันทึกไม่มารับ ตอบข้อความ ตอบรีวิวและคำถาม ดูลูกค้าทริปและปิดรอบ</td></tr>
+<tr><td><b>ทีมงาน support</b></td><td>/admin/</td><td>ตรวจใบสมัคร เปิดร้าน ขอให้แก้ ตรวจคำขอแก้ข้อมูล ทริป แพ็กเกจ เคล็ดลับ ซ่อนรีวิวและรูป</td></tr>
+<tr><td><b>ทีมงาน admin</b></td><td>/admin/</td><td>ทุกอย่างของ support และระงับร้าน เปิดร้านที่ระงับ เก็บร้านเข้าคลัง</td></tr>
+<tr><td><b>ลูกค้า</b></td><td>/</td><td>จอง เปลี่ยนวัน ยกเลิก เพิ่มบริการเสริม แชต ถามคำถาม รีวิว</td></tr>
+<tr><td><b>ระบบ</b> (worker)</td><td>server</td><td>ส่งอีเมลจากคิว outbox, เตือนลูกค้า, ซิงก์ PMS, จัดการกำหนดเวลาจองซ้อน, ลบเอกสารเก่า</td></tr>
+</tbody></table></div>
+
+<h3>สถานะหลัก (state machine)</h3>
+<div class="states">
+<div class="sm"><h4>ใบสมัคร · shop.applications.status</h4>
+<div class="chain"><span class="st">new</span><span class="arw">→</span><span class="st">contacted</span><span class="arw">→</span><span class="st end">approved</span><small>หรือ</small><span class="st x">rejected</span><small>· สแปม = archived_at (ไม่ใช่สถานะ) · ไม่อนุมัติแล้วสมัครใหม่ได้</small></div></div>
+<div class="sm"><h4>ร้าน · shop.shops.status</h4>
+<div class="chain"><span class="st">pending</span><small>ตั้งค่า</small><span class="arw">→</span><small>open_requested_at</small><span class="arw">→</span><span class="st end">active</span><span class="arw">⇄</span><span class="st x">suspended</span><small>· closed มีในฐานข้อมูลแต่ยังไม่มีทางตั้ง</small></div></div>
+<div class="sm"><h4>การจอง · booking.bookings.status</h4>
+<div class="chain"><span class="st">confirmed</span><span class="arw">→</span><span class="st">picked_up</span><span class="arw">→</span><span class="st end">returned</span><small>· confirmed →</small><span class="st x">cancelled</span><small>หรือ</small><span class="st x">no_show</span></div></div>
+<div class="sm"><h4>การส่งเข้า PMS · bookings.pms_status</h4>
+<div class="chain"><span class="st">not_required</span><small>หรือ</small><span class="st">pending</span><span class="arw">→</span><span class="st end">synced</span><small>· PMS ตอบ 409 →</small><span class="st x">conflict</span><span class="arw">→</span><span class="st end">resolved</span></div></div>
+<div class="sm"><h4>คำขอแก้ข้อมูลร้าน · shop.change_requests.status</h4>
+<div class="chain"><span class="st">pending</span><span class="arw">→</span><span class="st end">approved</span><small>/</small><span class="st x">rejected</span><small>/</small><span class="st">withdrawn</span><small>· ค้างได้ทีละ 1 คำขอ</small></div></div>
+<div class="sm"><h4>ทริป แพ็กเกจ และเคล็ดลับ · status</h4>
+<div class="chain"><span class="st">pending</span><span class="arw">→</span><span class="st end">published</span><span class="arw">⇄</span><span class="st">paused</span><small>· หรือ</small><span class="st x">rejected</span><small>· ร้านถอนได้ทุกเมื่อ →</small><span class="st">withdrawn</span><small>· แก้เนื้อหาที่ขายอยู่ = กลับไป pending</small></div></div>
+</div>
+</section>
+
+<section id="signin">
+<h2><small>ส่วนที่ 2</small>เข้าสู่ระบบและบัญชี</h2>
+<p class="intro">ใช้ Better Auth ไม่มีรหัสผ่าน เว็บร้านดูจาก <code>GET /api/me</code> ว่าบัญชีมีร้านไหม และร้านอยู่สถานะอะไร แล้วเปิดเมนูให้ตามนั้น</p>
+<div class="grid">
+<article class="case"><header><span class="id">S-01</span><h4>เข้าสู่ระบบ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ผู้ใช้ทุกคน · /#/signin หรือจากปุ่มในเว็บร้าน</p>
+<ul><li>รหัส 6 หลักทางอีเมล อายุ 10 นาที ลองได้ 5 ครั้ง ส่งได้ 5 ครั้ง/นาที</li><li>Google และ LINE เมื่อใส่กุญแจใน .env</li><li>Passkey (ลายนิ้วมือ/Face ID)</li><li>SMS ซ่อนไว้จนกว่าจะเลือกผู้ให้บริการ</li><li>session อยู่ 30 วัน ต่ออายุทุกวัน</li></ul>
+<p class="ref">Booking.com บังคับ 2FA ทุกบัญชีร้าน · เช่าง่าย: ยืนยันซ้ำด้วย passkey หรือรหัส 6 หลักก่อนงานเสี่ยง (เปลี่ยนผู้จัดการ เชื่อมหรือตัด PMS เงื่อนไขการยกเลิก ยกเลิกการจองซ้อน) ใช้ได้ 10 นาที</p></article>
+<article class="case"><header><span class="id">S-02</span><h4>เว็บร้านเลือกโหมด</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">อัตโนมัติ · src/apps/partner/main.js</p>
+<ol><li>ไม่มีร้าน → เห็นแค่ <b>ลงทะเบียนร้าน</b> (/partner/#/join) และคำเชิญเข้าทีม</li><li>ร้าน <code>pending</code> → เห็นแค่ <b>ตั้งค่าร้าน</b></li><li><code>active</code> หรือ <code>suspended</code> → เมนูเต็ม</li></ol>
+<p class="gap">ร้านที่ถูกระงับยังเห็นเมนูเต็มโดยไม่มีแถบบอกว่าถูกระงับ</p></article>
+<article class="case"><header><span class="id">S-03</span><h4>หนึ่งคนอยู่หลายร้าน</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">เจ้าของหลายสาขา หรือพนักงานที่ทำ 2 ร้าน</p>
+<p>ฐานข้อมูลรองรับแล้ว (<code>app.my_shops()</code> คืนหลายร้าน) แต่เว็บใช้ <code>shops[0]</code> เสมอ สลับร้านไม่ได้</p>
+<p class="ref">Booking.com และ Agoda มีตัวเลือกที่พักบนแถบบนสำหรับบัญชีหลายที่พัก · ข้อเสนอ: ตัวเลือกร้านบนแถบบน จำร้านล่าสุด ส่ง X-Shop-Id ตามร้านที่เลือก</p></article>
+<article class="case"><header><span class="id">S-04</span><h4>ภาษาเว็บร้านและอีเมล</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนสลับ TH/EN ได้ · เปลี่ยนภาษาอีเมลได้เฉพาะเจ้าของ/ผู้จัดการ</p>
+<p>ครั้งแรกที่เปลี่ยนเว็บเป็นอังกฤษ ระบบถามว่าจะให้อีเมลถึงร้านเป็นอังกฤษด้วยไหม (<code>shop.shops.language</code>)</p>
+<p class="gap">อีเมลอนุมัติ/ไม่อนุมัติใบสมัครเป็นภาษาไทยเสมอ</p></article>
+</div>
+</section>
+
+<section id="apply">
+<h2><small>ส่วนที่ 3</small>สมัครร้านและตรวจเอกสาร</h2>
+<p class="intro">สมัครฟรี ใช้เวลาไม่ถึง 1 นาที แล้วส่งเอกสารในหน้าเดียวกัน ทีมงานโทรกลับภายใน 1 วันทำการ อนุมัติแล้วระบบสร้างร้านสถานะ pending ให้ทันที</p>
+<div class="grid">
+<article class="case"><header><span class="id">A-01</span><h4>ส่งใบสมัคร</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ผู้ใช้ที่ยังไม่มีร้าน · POST /api/shop-applications</p>
+<ol><li>กรอกชื่อร้าน (2–120 ตัว) เมือง จำนวนรถ (1–500) เบอร์โทร</li><li>ยังไม่เข้าสู่ระบบ → ให้เข้าสู่ระบบก่อน บัญชีนี้เป็นเจ้าของร้าน</li><li>ส่งแล้วหน้าเปลี่ยนเป็นการ์ดสถานะ "ส่งใบสมัครแล้ว รอทีมโทรกลับ"</li></ol>
+<p>ข้อผิดพลาด: <code>already_applied</code> (มีใบที่ new/contacted อยู่) · <code>unknown_city</code></p>
+<p class="gap">ส่งแล้วไม่มีอีเมลยืนยันถึงผู้สมัคร และไม่มีแจ้งเตือนทีมงาน</p></article>
+<article class="case"><header><span class="id">A-02</span><h4>ส่ง เปลี่ยน เอาเอกสารออก</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ผู้สมัคร · /api/me/shop-applications/:id/documents</p>
+<ul><li>บัตรประชาชนเจ้าของร้าน (จำเป็น) · ทะเบียนพาณิชย์หรือหนังสือรับรองบริษัท (จำเป็น) · ประกันภัยรถ (ถ้ามี)</li><li>JPG PNG PDF ไม่เกิน 10 MB ตรวจไบต์แรกของไฟล์จริง รูปเขียนใหม่ไม่มี GPS</li><li>ส่งซ้ำ = แทนไฟล์เดิม (ไฟล์เก่าลบทันที) · ส่งได้รวม 30 ครั้งต่อใบ</li><li>แก้ได้เฉพาะตอน new/contacted ไม่งั้น <code>application_closed</code></li></ul></article>
+<article class="case"><header><span class="id">A-03</span><h4>ทีมงานตรวจใบสมัคร</h4><span class="tag t-adm">ทีมงาน</span></header>
+<p class="who">support/admin · /admin/#/applications</p>
+<ol><li>เปิดดูเอกสาร (ทุกการเปิดบันทึก audit log)</li><li>เปลี่ยนเป็น <b>contacted</b> เมื่อโทรแล้ว</li><li><b>อนุมัติ</b> → สร้างร้าน pending ผู้สมัครเป็นเจ้าของ ค่าเริ่มต้น: เวลา 08:00–20:00 มัดจำ ฿1,000 คอมมิชชัน 12% แพ็กเกจราคา "ยืดหยุ่น" · อีเมล + กระดิ่ง</li><li><b>ไม่อนุมัติ</b> → อีเมลอย่างเดียว ผู้สมัครส่งใบใหม่ได้</li><li><b>สแปม</b> → เก็บเข้าคลังพร้อมเหตุผล ≥5 ตัว</li></ol>
+<p>อนุมัติตอนเอกสารยังไม่ครบได้ แต่ต้องยืนยัน และ audit บันทึกว่าขาดอะไร</p></article>
+<article class="case"><header><span class="id">A-04</span><h4>ลบเอกสารอัตโนมัติ 90 วัน</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ระบบ · ทุก 5 นาที · server/reminders.js</p>
+<p>ไฟล์ของใบที่ตัดสินแล้ว (หรือสแปม) เกิน 90 วันถูกลบจาก storage แถวยังอยู่ ตั้ง <code>purged_at</code> · ทำงานเมื่อ OUTBOX ไม่ได้ปิด</p></article>
+</div>
+<div class="callout"><p><b>เทียบ Booking.com และ Agoda:</b> Booking ยืนยันที่อยู่ด้วยรหัสทางไปรษณีย์หรือโทรศัพท์ และให้เซ็นสัญญาพาร์ตเนอร์ก่อนขึ้นเว็บ · Agoda ตรวจ fraud ไม่เกิน 72 ชั่วโมง มีฟอร์ม Account Verification ที่มีกำหนดส่ง และเซ็นสัญญาเป็นขั้นสุดท้ายก่อน Publish · <b>ข้อเสนอสำหรับเช่าง่าย:</b> เพิ่มขั้น "ยอมรับข้อตกลงพาร์ตเนอร์" ก่อนส่งเปิดร้าน (เก็บเวอร์ชันและเวลาที่ยอมรับ) และอีเมลยืนยันเมื่อส่งใบสมัคร</p></div>
+</section>
+
+<section id="open">
+<h2><small>ส่วนที่ 4</small>ตั้งค่าร้านและเปิดร้าน</h2>
+<div class="grid">
+<article class="case"><header><span class="id">O-01</span><h4>ตั้งค่าร้าน 3 ส่วน</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · ร้าน pending · /partner/#/overview</p>
+<ol><li><b>ข้อมูลร้าน:</b> ชื่อไทย ชื่ออังกฤษ (ตัวอักษรอังกฤษ) ย่าน เบอร์ เวลาเปิดปิด มัดจำ</li><li><b>ที่อยู่:</b> ที่อยู่ + พิกัด (ต้องย้ายหมุดจากกลางเมือง)</li><li><b>รุ่นรถและราคา:</b> อย่างน้อย 1 รุ่น จำนวน ≥1 ราคา ≥฿10/วัน (สร้างปฏิทิน 366 วัน)</li></ol>
+<p>รูปร้านแนะนำแต่ไม่บังคับ · slug ตามชื่ออังกฤษจนกว่าร้านเปิด</p></article>
+<article class="case"><header><span class="id">O-02</span><h4>ส่งให้ทีมตรวจ</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · POST /partner/setup/submit</p>
+<p>ครบแล้วกดส่ง ระบบตั้ง <code>open_requested_at</code> · ยังไม่ครบ <code>not_ready</code> พร้อมรายการที่ขาด · ส่งซ้ำ <code>already_sent</code></p>
+<p class="gap">หลังส่งแล้วร้านยังแก้ข้อมูลและรถได้ ทีมงานอาจตรวจข้อมูลที่กำลังเปลี่ยน · ข้อเสนอ: ล็อกการแก้ระหว่างรอตรวจ หรือให้ถอนคำขอก่อนแก้</p></article>
+<article class="case"><header><span class="id">O-03</span><h4>ทีมงานเปิดร้าน หรือขอให้แก้</h4><span class="tag t-adm">ทีมงาน</span></header>
+<p class="who">support/admin · /admin/#/shops</p>
+<ul><li><b>เปิดร้าน:</b> ต้อง pending และครบ → <code>active</code> ตั้ง listed_at และ verified_by · อีเมล <code>shop_opened</code> + กระดิ่ง · audit ระดับ risky</li><li><b>ขอให้แก้:</b> เขียนเหตุผล ≥5 ตัว → ร้านเห็นแถบ "ทีมงานขอให้แก้ไข" · อีเมล <code>shop_returned</code> แก้แล้วส่งใหม่ได้</li></ul></article>
+<article class="case"><header><span class="id">O-04</span><h4>ระงับร้าน และเปิดอีกครั้ง</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">admin เท่านั้น · PUT /admin/shops/:id/status</p>
+<p>active ⇄ suspended พร้อมเหตุผล ร้านหายจากผลค้นหาทันที การจองเดิมไม่ถูกแตะ</p>
+<p class="gap">ร้านไม่ได้รับอีเมลหรือกระดิ่ง ไม่รู้เหตุผล และยังจัดการทุกอย่างได้ · ข้อเสนอ: แจ้งร้านพร้อมเหตุผล แถบสีแดงในเว็บร้าน ปิดการแก้ราคา/รถ แต่ยังให้ดูแลการจองที่ค้างอยู่</p></article>
+<article class="case"><header><span class="id">O-05</span><h4>ปิดร้านถาวร / ปิดชั่วคราว</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">เจ้าของร้าน</p>
+<p>สถานะ <code>closed</code> มีในฐานข้อมูลแต่ไม่มีทางตั้ง หลังบ้านเก็บเข้าคลังได้เฉพาะร้านที่ไม่เคยมีการจอง</p>
+<p class="ref">Agoda ให้ร้านปิดชั่วคราว (ปรับปรุง ปิดฤดู) โดยปิดการขายช่วงวัน · ข้อเสนอ: "ปิดร้านชั่วคราว" = ปิดขายทุกรุ่นตามช่วงวัน ส่วน "ปิดถาวร" = ร้านขอ ทีมงานยืนยัน หลังการจองสุดท้ายจบ</p></article>
+</div>
+</section>
+
+<section id="settings">
+<h2><small>ส่วนที่ 5</small>การตั้งค่าของร้านที่มีผลกับการจองของลูกค้า</h2>
+<p class="intro">ทุกค่าที่ร้านตั้งจะเปลี่ยนสิ่งที่ลูกค้าเห็นในผลค้นหา หน้าร้าน ขั้นตอนจอง และใบยืนยัน ตารางนี้บอกว่าแต่ละค่าเก็บที่ไหน มีผลเมื่อไร และร้านตั้งได้แล้วหรือยัง</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>การตั้งค่า</th><th>ลูกค้าเห็นตรงไหน</th><th>เก็บที่</th><th>มีผล</th><th>สถานะ</th></tr></thead>
+<tbody>
+<tr><td><b>ราคาต่อวันของรุ่น</b></td><td>การ์ดค้นหา ตารางรถ สรุปราคา</td><td><code>fleet_lines.base_price_per_day</code></td><td>ทันที (การจองเดิมไม่เปลี่ยน)</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>จำนวนรถ</b></td><td>รถว่าง / "เหลือ N คัน"</td><td><code>fleet_lines.units</code> → <code>inventory_days.units_total</code></td><td>ทันที · ต่ำกว่าที่ขายไปแล้วไม่ได้ · รุ่นจาก PMS แก้ไม่ได้</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>เปิด/ปิดการขายทั้งรุ่น</b></td><td>รุ่นหายจากหน้าร้าน</td><td><code>fleet_lines.is_on_sale</code></td><td>ทันที</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>ราคาพิเศษรายวัน</b> (ช่วงเทศกาล)</td><td>ราคาตามวันที่เลือก</td><td><code>inventory_days.price_per_day</code></td><td>API พร้อม ไม่มีหน้าจอ</td><td><span class="tag t-part">บางส่วน</span></td></tr>
+<tr><td><b>ปิดขายรายวัน</b></td><td>รุ่นเต็มในวันนั้น</td><td><code>inventory_days.stop_sell</code></td><td>API พร้อม ไม่มีหน้าจอ</td><td><span class="tag t-part">บางส่วน</span></td></tr>
+<tr><td><b>เช่าขั้นต่ำกี่วัน</b></td><td>จองสั้นกว่านี้ไม่ได้</td><td><code>inventory_days.min_rental_days</code> (1–60)</td><td>API พร้อม ไม่มีหน้าจอ</td><td><span class="tag t-part">บางส่วน</span></td></tr>
+<tr><td><b>เงื่อนไขการยกเลิก</b></td><td>หน้าร้าน ขั้นตอนจอง ใบยืนยัน ค่ายกเลิก</td><td><code>shops.cancel_policy</code> + <code>rate_plans</code> → สำเนาใน <code>booking_items</code></td><td>เฉพาะการจองใหม่</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>มัดจำต่อคัน</b></td><td>หน้าร้าน สรุปการจอง "เก็บที่ร้าน"</td><td><code>shops.deposit_per_bike</code></td><td>ทันที</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>เวลาเปิดปิด</b></td><td>หน้าร้าน เวลารับ-คืนที่เลือกได้</td><td><code>shops.open_time / close_time</code></td><td>ทันที</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>เบอร์ อีเมล เกี่ยวกับร้าน</b></td><td>หน้าร้าน ใบยืนยัน</td><td><code>shops.*</code></td><td>ทันที</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>ชื่อร้าน ย่าน ที่อยู่ หมุด</b></td><td>ทุกหน้า แผนที่ ระยะทาง</td><td><code>change_requests</code> → <code>shops</code></td><td>หลังทีมงานอนุมัติ</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>รูปร้าน</b> (≤30 รูปแรกเป็นปก)</td><td>ผลค้นหา หน้าร้าน</td><td><code>shop_photos</code> → <code>content.media</code></td><td>ทันที ทีมงานซ่อนภายหลังได้</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>แพ็กเกจราคา</b> (ยืดหยุ่น / รวมประกัน / ไม่คืนเงิน)</td><td>ตัวเลือกราคาในตารางรถ</td><td><code>shop.rate_plans</code></td><td>มีแค่ข้อมูลตัวอย่าง · "ไม่คืนเงิน" ต้องรอระบบจ่ายเงิน</td><td><span class="tag t-no">ยังไม่มี</span></td></tr>
+<tr><td><b>ส่วนลดเช่ายาว</b></td><td>"7 วันขึ้นไปลด 10%"</td><td><code>shop.long_stay_discounts</code></td><td>มีแค่ข้อมูลตัวอย่าง</td><td><span class="tag t-no">ยังไม่มี</span></td></tr>
+<tr><td><b>บริการเสริม</b> (หมวก ประกัน ส่งรถ)</td><td>ขั้นที่ 2 ของการจอง และหลังจอง</td><td><code>shop.addons</code> (ต่อวัน/ต่อการเช่า)</td><td>มีแค่ข้อมูลตัวอย่าง</td><td><span class="tag t-no">ยังไม่มี</span></td></tr>
+<tr><td><b>บริการของร้าน</b> (ส่งรถ รับที่ท่าเรือ)</td><td>ตัวกรองค้นหา คู่มือจุดหมาย ตอบอัตโนมัติ</td><td><code>shop.shop_facilities</code></td><td>มีแค่ข้อมูลตัวอย่าง</td><td><span class="tag t-no">ยังไม่มี</span></td></tr>
+<tr><td><b>ตอบอัตโนมัติ</b></td><td>คำตอบทันทีในแชต</td><td><code>shops.auto_reply_enabled</code></td><td>ทันที</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+<tr><td><b>ร้านแนะนำ / โฆษณา</b></td><td>ป้ายและอันดับในผลค้นหา</td><td><code>ads.shop_promotions</code>, <code>shops.is_preferred</code></td><td>ทันที</td><td><span class="tag t-ok">มีแล้ว</span></td></tr>
+</tbody></table></div>
+
+<h3>เคสการตั้งค่า</h3>
+<div class="grid">
+<article class="case"><header><span class="id">C-01</span><h4>แก้ราคาและจำนวนรถ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">PATCH /partner/fleet/:model · ส่ง rowVersion กันแก้ทับกัน</p>
+<ul><li>คนอื่นแก้ก่อน → <code>changed_by_someone_else</code></li><li>จำนวนต่ำกว่าที่ขายไป → <code>units_below_sold</code></li><li>รุ่นจาก PMS → <code>units_from_pms</code> · ราคาส่งไป PMS ถ้าเลือกให้เช่าง่ายเป็นต้นทาง</li></ul>
+<p class="gap">API ยังให้พนักงานแก้ราคาได้ (ไม่มีเช็กบทบาท) ขัดกับตารางสิทธิ์ในหน้า "พนักงาน"</p></article>
+<article class="case"><header><span class="id">C-02</span><h4>ปฏิทินรายวัน</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">PUT /partner/inventory · ช่วงสูงสุด 366 วัน</p>
+<p>ร้านไม่เชื่อม PMS: หน้าปฏิทินเป็นข้อมูลตัวอย่าง ลากแล้วไม่บันทึก · ร้านเชื่อม PMS: แสดงรถรายคันจาก PMS</p>
+<p class="ref">Booking.com และ Agoda ใช้ปฏิทินเป็นหน้าหลัก: เลือกช่วงวัน → ราคา / ปิดขาย / ขั้นต่ำ (min stay) / ปิดรับเช็กอิน · ข้อเสนอ: ปฏิทินรุ่น × วัน แก้เป็นช่วง ใช้ API ที่มีอยู่</p></article>
+<article class="case"><header><span class="id">C-03</span><h4>เงื่อนไขการยกเลิก</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · /partner/#/policy</p>
+<ul><li>ฟรีจนถึงเวลารับรถ · ฟรีก่อน 24 ชม. (แนะนำ) · ฟรีก่อน 48 ชม. · ฟรีก่อน 7 วันแล้วคิดเต็ม</li><li>กำหนดเอง: 0 ชม.–14 วัน ค่าธรรมเนียม 1–3 วันต่อคัน หรือทั้งหมด</li><li>ใช้กับแพ็กเกจที่จ่ายที่ร้าน · การจองเดิมคงเงื่อนไขตอนจอง</li></ul></article>
+<article class="case"><header><span class="id">C-04</span><h4>แก้ชื่อ ย่าน ที่อยู่ หมุด</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ส่งคำขอ → ทีมงานตรวจ</p>
+<p>กันไม่ให้ร้านกลายเป็นอีกร้านหนึ่งโดยเอารีวิวเดิมไปด้วย · ค้างได้ทีละคำขอ ถอนได้ · ไม่ผ่านต้องมีเหตุผล · อีเมลผลตามภาษาร้าน</p></article>
+<article class="case"><header><span class="id">C-05</span><h4>แพ็กเกจราคา บริการเสริม ส่วนลดเช่ายาว</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">ข้อเสนอ: หน้า "การจองและราคา" สำหรับเจ้าของ/ผู้จัดการ</p>
+<ul><li>บริการเสริม: ชื่อไทย/อังกฤษ ราคา ต่อวันหรือต่อการเช่า เปิด/ปิด</li><li>ส่วนลดเช่ายาว: ขั้นต่ำกี่วัน ลดกี่ %</li><li>แพ็กเกจ "รวมประกัน" ส่วนลด/บวกราคา · "ไม่คืนเงิน" เปิดหลังมีระบบจ่ายเงิน</li><li>บริการของร้าน: ส่งรถ รับที่ท่า เวลารับนอกเวลา</li></ul>
+<p class="ref">เทียบ Booking.com: rate plans (Non-refundable, Breakfast included) และ Length-of-stay discount</p></article>
+<article class="case"><header><span class="id">C-06</span><h4>ระยะเวลาจองล่วงหน้า (cut-off)</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">ข้อเสนอ</p>
+<p>ตอนนี้ลูกค้าจองรับรถวันนี้ได้ถ้ามีรถ ร้านเล็กอาจต้องการ "จองล่วงหน้าอย่างน้อย N ชั่วโมง" และ "รับจองล่วงหน้าไม่เกิน N วัน" (ตอนนี้ระบบตั้ง 365 วัน)</p>
+<p class="ref">เทียบ Booking.com: booking cut-off time และ Agoda: close to arrival</p></article>
+</div>
+</section>
+
+<section id="bookings">
+<h2><small>ส่วนที่ 6</small>การจอง: รับ ส่งมอบ คืน ยกเลิก</h2>
+<p class="intro">ทุกการจองยืนยันทันทีและจ่ายที่ร้าน (ระบบจ่ายเงินออนไลน์เลื่อนไปตามแผน FINANCE-PLAN) ลูกค้าได้หมายเลขการจองและ PIN 4 หลัก ร้านใช้ PIN ยืนยันตัวตนตอนส่งมอบรถ</p>
+<div class="grid">
+<article class="case"><header><span class="id">B-01</span><h4>มีการจองใหม่</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ลูกค้าจอง → ระบบ</p>
+<ol><li>ตัดรถว่างทุกวันในทรานแซกชันเดียว ไม่พอ = <code>sold_out</code></li><li>เก็บ PIN แบบ hash · ตรึงอัตราคอมมิชชันไว้ในการจอง</li><li>อีเมล <code>shop_booking_new</code> ถึงอีเมลร้าน + เจ้าของ + ผู้จัดการ</li><li>มีหมายเหตุเที่ยวบิน/เรือได้ถ้าส่งรถถึงที่พัก</li></ol>
+<p class="gap">พนักงานไม่ได้อีเมล</p>
+<p class="who">ปิดแล้ว (0037): เว็บร้านมีกระดิ่งของร้าน ทุกคนในทีมได้แถวของตัวเอง (ไม่รวมคนที่ทำเรื่องนั้นเอง) · ด้านบน "ต้องจัดการ" มีปุ่มทำได้ในกล่องเลย: หารถได้แล้ว ตอบข้อความ ตอบคำถาม · ด้านล่าง "ล่าสุด"</p></article>
+<article class="case"><header><span class="id">B-02</span><h4>ส่งมอบรถ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน · /partner/#/bookings/:id</p>
+<ol><li>ลูกค้าบอก PIN → ตรวจ (<code>check-pin</code>)</li><li>ถูก → <code>picked_up</code> · ผิด → <code>wrong_pin</code> + เหลือกี่ครั้ง · ผิดติดกัน 5 ครั้ง → <code>pin_locked</code> 15 นาที (ใช้ตรวจบัตรแทนได้)</li><li>ไม่มี PIN → ยืนยันว่าตรวจบัตรแล้ว (บันทึก pinChecked=false)</li><li>ลูกค้าได้กระดิ่ง · บันทึก booking_events + audit</li></ol>
+<p class="who">ปิดแล้ว (0031): PIN เก็บเป็น HMAC-SHA256 ด้วยกุญแจบนเซิร์ฟเวอร์ <code>PIN_HASH_KEY</code> · นับครั้งผิดใน <code>pin_failed_count</code> / <code>pin_last_failed_at</code> ทั้งรถและทริป</p></article>
+<article class="case"><header><span class="id">B-03</span><h4>รับรถคืน</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน</p>
+<p><code>picked_up → returned</code> · ลูกค้าได้กระดิ่ง และอีเมลชวนรีวิว 20 ชม.–7 วันหลังคืน</p>
+<p class="ref">ข้อเสนอ: บันทึกสภาพรถ เลขไมล์ รูปความเสียหาย และหักมัดจำ (เมื่อมีระบบเงิน)</p></article>
+<article class="case"><header><span class="id">B-04</span><h4>คืนรถเลยกำหนด</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">ระบบ / ร้าน</p>
+<p>ภาพรวมแสดง "เลยกำหนดคืนรถ" ลูกค้าได้เตือนก่อนคืน 1–14 ชม. แต่ไม่มีสถานะหรือค่าปรับ</p>
+<p class="gap">ข้อเสนอ: ปุ่ม "ขยายเวลา" (คิดราคาเพิ่มรายวัน เช็กรถว่าง) และบันทึกค่าปรับคืนช้าที่ร้านเก็บเอง</p></article>
+<article class="case"><header><span class="id">B-05</span><h4>ลูกค้าไม่มารับรถ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน · หลังเวลารับรถเท่านั้น</p>
+<p><code>confirmed → no_show</code> คืนรถเข้าสต็อก ก่อนเวลา = <code>pickup_time_not_reached</code></p>
+<p class="ref">Booking.com: แจ้ง no-show ได้ตั้งแต่เที่ยงคืนของวันเช็กอิน เลือกยกเว้นค่าธรรมเนียมได้ และไม่คิดคอมมิชชันถ้ายกเว้น · ข้อเสนอ: เมื่อมีระบบเงิน ให้ร้านเลือกเก็บ/ยกเว้น และกำหนดว่าคอมมิชชันคิดอย่างไร</p></article>
+<article class="case"><header><span class="id">B-06</span><h4>ลูกค้าเปลี่ยนวัน</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">ลูกค้า · เฉพาะ confirmed</p>
+<p>คิดราคาใหม่ตามราคาวันนี้ เงื่อนไขยกเลิกคงเดิม · ร้านได้อีเมล <code>shop_booking_dates_changed</code> · แพ็กเกจ/ไม่คืนเงินเปลี่ยนไม่ได้</p>
+<p class="gap">เปลี่ยนวันได้แม้เลยเวลายกเลิกฟรีแล้ว ลูกค้าอาจเลื่อนเพื่อเลี่ยงค่ายกเลิก · ข้อเสนอ: ใช้กฎเวลาเดียวกับการยกเลิก</p></article>
+<article class="case"><header><span class="id">B-07</span><h4>ลูกค้ายกเลิก</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ลูกค้า · เฉพาะ confirmed</p>
+<p>ค่ายกเลิก = ฟรีถึง <i>free_cancel_hours</i> ก่อนรับรถ หลังจากนั้น <i>late_cancel_fee_days × ราคาต่อวัน × จำนวนคัน</i> (null = ทั้งหมด) · ไม่คืนเงิน = เต็มจำนวน · ร้านได้อีเมล · ทริปของแพ็กเกจยกเลิกตาม</p>
+<p class="gap">ค่ายกเลิกถูกบันทึกแต่ยังเก็บเงินไม่ได้ (รอระบบจ่ายเงิน)</p></article>
+<article class="case"><header><span class="id">B-08</span><h4>ร้านยกเลิกการจอง</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">ร้าน (รถเสีย ลูกค้าขอทางแชต อุบัติเหตุ)</p>
+<p>ตอนนี้ร้านยกเลิกได้ทางเดียวคือผ่าน "จองซ้อน" หรือ PMS ส่งเหตุการณ์ยกเลิกมา</p>
+<p class="ref">Booking.com: ร้าน "Request to cancel" ให้ลูกค้ายืนยัน และถือว่ายกเว้นค่ายกเลิก · Agoda: การปฏิเสธการจองมีค่าใช้จ่ายตามข้อตกลง · <b>ข้อเสนอ:</b> (1) ร้านขอยกเลิก → ลูกค้ากดยอมรับ ไม่มีค่าธรรมเนียม (2) ร้านยกเลิกเอง ต้องเลือกเหตุผล นับเป็นสถิติร้าน และเสนอร้านอื่นให้ลูกค้าแบบจองซ้อน</p></article>
+<article class="case"><header><span class="id">B-09</span><h4>ลูกค้าเพิ่มบริการเสริมหลังจอง</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ลูกค้า · ก่อนรับรถอย่างน้อย 2 ชม.</p>
+<p>บริการละ 1 ครั้ง ส่งรถต้องมีที่อยู่ จ่ายที่ร้าน คอมมิชชันคิดใหม่ · ร้านได้อีเมล <code>shop_booking_addons_added</code></p></article>
+<article class="case"><header><span class="id">B-10</span><h4>ร้านแก้การจองให้ลูกค้า</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">ข้อเสนอ</p>
+<p>ลูกค้าโทรมาขอเปลี่ยนรุ่น เพิ่มคัน ขยายวัน ร้านต้องให้ลูกค้าทำเองหรือยกเลิกแล้วจองใหม่ · ข้อเสนอ: ร้านเสนอการแก้ไข → ลูกค้ากดยอมรับในหน้าการจอง (ราคาใหม่ชัดเจน)</p></article>
+</div>
+</section>
+
+<section id="overbook">
+<h2><small>ส่วนที่ 7</small>จองซ้อนและการเชื่อมต่อ PMS</h2>
+<p class="intro">เช่าง่ายยืนยันกับลูกค้าก่อน แล้วส่งเข้า PMS ของร้านตามหลัง ถ้า PMS บอกว่ารถไม่ว่าง ระบบลองคันอื่นของรุ่นเดียวกันก่อน ไม่ได้จึงเป็น "จองซ้อน"</p>
+<div class="grid">
+<article class="case"><header><span class="id">P-01</span><h4>เชื่อมต่อ PMS</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · /partner/#/pms</p>
+<ol><li>ใส่ URL (https เท่านั้น ไม่ชี้ที่อยู่ภายใน) + API key</li><li>ทดสอบ → เชื่อมต่อ → ซิงก์ครั้งแรก</li><li>จับคู่รถรายคันกับรุ่น (auto / manual / ignore)</li><li>เลือกต้นทางราคา: PMS หรือเช่าง่าย · ดึงเหตุการณ์ทุก 0/1/5/15 นาที</li></ol>
+<p>ซิงก์ทั้งร้านทุก 6 ชม. · webhook ตรวจลายเซ็น HMAC ข้ามเหตุการณ์ซ้ำ · ล้มเหลวลองใหม่ 5 ครั้ง</p></article>
+<article class="case"><header><span class="id">P-02</span><h4>เกิดจองซ้อน</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ระบบ → ร้าน</p>
+<p><code>pms_status = conflict</code> · กำหนดเวลา = 2 ชม. หลังพบ หรือ 3 ชม. ก่อนรับรถ แล้วแต่อะไรถึงก่อน (ตั้งในหลังบ้าน) · ร้านได้อีเมล + แถบแดงในภาพรวม · ลูกค้ายังไม่ถูกแจ้ง</p></article>
+<article class="case"><header><span class="id">P-03</span><h4>ร้านแก้จองซ้อน</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">ทุกคนในร้าน</p>
+<ul><li><b>จัดรถทดแทนแล้ว</b> → resolved</li><li><b>ยกเลิกและแจ้งลูกค้า</b> → cancelled โดยร้าน ไม่มีค่าธรรมเนียม อีเมลทั้งสองฝั่ง</li></ul>
+<p class="gap">พนักงานยกเลิกการจองผ่านทางนี้ได้ (ไม่มีเช็กบทบาท) และหน้าการจองเขียนว่า "ลูกค้ายกเลิก" แม้ร้านเป็นคนยกเลิก</p></article>
+<article class="case"><header><span class="id">P-04</span><h4>เลยกำหนดเวลา</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ระบบ → ลูกค้า + ทีมงาน</p>
+<p>ลูกค้าได้อีเมล + กระดิ่ง เลือก <b>ยกเลิกฟรี</b> หรือ <b>ย้ายไปร้านอื่น</b> ในเมืองเดียวกัน (สูงสุด 8 ร้าน รุ่นเดียวกันก่อน แล้วตามระยะ) · หลังบ้านเห็นเบอร์ร้านเพื่อโทรตาม · ร้านที่มีจองซ้อนค้างเข้าโปรแกรมร้านแนะนำไม่ได้</p>
+<p class="ref">Agoda แยกจองซ้อนจากการเชื่อมต่อ (connectivity) กับการปิดรถเอง (manual override) เพื่อหาสาเหตุ · ข้อเสนอ: เก็บสาเหตุจองซ้อนไว้ในสถิติร้าน</p></article>
+<article class="case"><header><span class="id">P-05</span><h4>PMS ยกเลิกการจอง</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">PMS → ระบบ</p>
+<p>เหตุการณ์ <code>reservation.cancelled</code> → การจองยกเลิกโดยร้าน ไม่มีค่าธรรมเนียม ลูกค้าได้แจ้ง</p></article>
+<article class="case"><header><span class="id">P-06</span><h4>ตัดการเชื่อมต่อ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ</p>
+<p>รุ่นจาก PMS กลับเป็นแก้เองได้ จำนวนรถค้างตามซิงก์ล่าสุด วันที่ PMS ปิดไว้ถูกล้าง</p></article>
+</div>
+</section>
+
+<section id="talk">
+<h2><small>ส่วนที่ 8</small>ข้อความ รีวิว และคำถาม</h2>
+<div class="grid">
+<article class="case"><header><span class="id">M-01</span><h4>ตอบข้อความลูกค้า</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน · /partner/#/inbox</p>
+<p>ตอบได้ 4,000 ตัว ลูกค้าได้กระดิ่ง (รวมต่อบทสนทนา) ไม่มีอีเมล · มีคำตอบสำเร็จรูปจากข้อมูลร้าน</p>
+<p class="gap">ลูกค้าส่งข้อความแล้วร้านยังไม่ได้อีเมล</p>
+<p class="who">ปิดแล้ว (0037): ข้อความ คำถาม รีวิว การจองใหม่ ยกเลิก เปลี่ยนวัน เพิ่มบริการ จองทริป และจองซ้อน เข้ากระดิ่งของร้าน · ข้อความรวมเป็นแถวเดียวต่อบทสนทนาจนกว่าจะอ่าน และลิงก์เปิดบทสนทนานั้นตรง ๆ · กระดิ่งในเว็บลูกค้าไม่แสดงเรื่องของร้านอีก</p></article>
+<article class="case"><header><span class="id">M-02</span><h4>ตอบอัตโนมัติ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการเปิด/ปิด</p>
+<p>ตอบเวลาเปิด มัดจำ ส่งรถ ใบขับขี่ การยกเลิก หมวก รถว่าง ทันทีตามภาษาที่ลูกค้าพิมพ์ เรื่องอื่นตอบ "ได้รับแล้ว" ไม่เกิน 1 ครั้งใน 6 ชม.</p></article>
+<article class="case"><header><span class="id">M-03</span><h4>ตอบรีวิว</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน</p>
+<p>รีวิวได้เฉพาะการจองที่คืนรถแล้ว ภายใน 30 วัน · ร้านตอบได้ 1,000 ตัว ลบคำตอบได้ · ตอบครั้งแรกลูกค้าได้กระดิ่ง · รีวิวที่ทีมงานซ่อนตอบไม่ได้</p>
+<p class="gap">พนักงานตอบรีวิวสาธารณะได้ ควรเป็นสิทธิ์ที่เจ้าของเลือกให้</p></article>
+<article class="case"><header><span class="id">M-04</span><h4>ตอบคำถามในหน้าร้าน</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน</p>
+<p>ลูกค้าถามได้ 3 คำถามค้างต่อร้าน 10 ต่อวัน · ร้านตอบหรือซ่อน · คนถามได้กระดิ่ง · หลังบ้านเห็นคำถามที่ค้างเกิน 2 วัน</p></article>
+</div>
+</section>
+
+<section id="team">
+<h2><small>ส่วนที่ 9</small>ทีมและสิทธิ์</h2>
+<div class="grid">
+<article class="case"><header><span class="id">T-01</span><h4>เชิญเข้าทีม</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของเชิญผู้จัดการ/พนักงาน · ผู้จัดการเชิญพนักงาน</p>
+<ol><li>ใส่อีเมล + บทบาท → อีเมลคำเชิญ (ภาษาร้าน)</li><li>คำเชิญอยู่ 7 วัน ส่งซ้ำได้หลัง 2 นาที (ต่ออายุ)</li><li>ทีมรวมคำเชิญไม่เกิน 30 คน</li></ol></article>
+<article class="case"><header><span class="id">T-02</span><h4>รับคำเชิญ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ผู้ได้รับเชิญ · /partner/#/join</p>
+<p>เข้าสู่ระบบด้วยอีเมลที่ถูกเชิญ → รับ/ไม่รับ · หมดอายุ <code>invite_expired</code> · คนที่เคยถูกเอาออกกลับมาได้</p>
+<p class="gap">คนเชิญไม่ได้แจ้งเมื่อมีคนรับคำเชิญ</p></article>
+<article class="case"><header><span class="id">T-03</span><h4>เปลี่ยนบทบาท เอาออก</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของเปลี่ยนบทบาท · ผู้จัดการเอาพนักงานออกได้</p>
+<p>เปลี่ยนหรือเอาตัวเองออกไม่ได้ · ไม่มีใครแตะเจ้าของได้</p></article>
+<article class="case"><header><span class="id">T-04</span><h4>โอนความเป็นเจ้าของ</h4><span class="tag t-no">ยังไม่มี</span></header>
+<p class="who">ข้อเสนอ · ขายร้าน เปลี่ยนนิติบุคคล</p>
+<p class="ref">Agoda มีขั้นตอนเมื่อเปลี่ยนเจ้าของที่พัก · ข้อเสนอ: เจ้าของขอโอน → ทีมงานตรวจเอกสารใหม่ → สลับบทบาท บันทึก audit risky</p></article>
+</div>
+<h3>ตารางสิทธิ์ (ตามที่ควรเป็น)</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>งาน</th><th>เจ้าของ</th><th>ผู้จัดการ</th><th>พนักงาน</th><th>หมายเหตุจากโค้ด</th></tr></thead>
+<tbody>
+<tr><td>ดูการจอง ส่งมอบ รับคืน ไม่มารับ</td><td>✓</td><td>✓</td><td>✓</td><td>ตรงกัน</td></tr>
+<tr><td>ตอบข้อความ</td><td>✓</td><td>✓</td><td>✓</td><td>ตรงกัน</td></tr>
+<tr><td>ตอบรีวิว ตอบคำถาม</td><td>✓</td><td>✓</td><td>เลือกได้</td><td>ตอนนี้พนักงานทำได้เสมอ</td></tr>
+<tr><td>แก้ราคา จำนวนรถ ปฏิทิน</td><td>✓</td><td>✓</td><td>—</td><td><b>API ยังให้พนักงานทำได้</b></td></tr>
+<tr><td>แก้จองซ้อน (ยกเลิก)</td><td>✓</td><td>✓</td><td>จัดรถทดแทนเท่านั้น</td><td><b>API ยังให้พนักงานยกเลิกได้</b></td></tr>
+<tr><td>ข้อมูลร้าน รูป เงื่อนไขยกเลิก โปรโมต PMS</td><td>✓</td><td>✓</td><td>—</td><td>ตรงกัน</td></tr>
+<tr><td>ทริป แพ็กเกจ คู่มือ</td><td>✓</td><td>✓</td><td>ดูลูกค้ารอบ ปิดรอบ</td><td>ตรงกัน</td></tr>
+<tr><td>เชิญ/เอาพนักงานออก</td><td>✓</td><td>✓</td><td>—</td><td>ตรงกัน</td></tr>
+<tr><td>แต่งตั้งผู้จัดการ เปลี่ยนบทบาท</td><td>✓</td><td>—</td><td>—</td><td>ตรงกัน</td></tr>
+</tbody></table></div>
+<p class="ref" style="background:var(--note);border-radius:10px;padding:10px 14px">Booking.com ให้แอดมินเลือกสิทธิ์เป็นรายหมวด (เช่น Genius, Preferred, จัดการผู้ใช้) และผู้ใช้ที่เข้าหน้าที่ไม่มีสิทธิ์จะเห็นว่าต้องขอสิทธิ์อะไร · ข้อเสนอ: เริ่มจาก 3 บทบาทเดิม แล้วเพิ่ม "สิทธิ์เสริม" ทีละข้อ (ตอบรีวิว ดูรายได้)</p>
+</section>
+
+<section id="extra">
+<h2><small>ส่วนที่ 10</small>ทริป แพ็กเกจ คู่มือ และโปรโมต</h2>
+<div class="grid">
+<article class="case"><header><span class="id">X-01</span><h4>เพิ่มและแก้ทริป</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · /partner/#/tours/list</p>
+<p>ส่ง → รอตรวจ (ค้างได้ 10) → ทีมงานเผยแพร่หรือไม่ผ่าน (กระดิ่ง) · แก้เนื้อหาที่ขายอยู่ = กลับไปรอตรวจ (trigger) · พักขาย/ถอนได้ · จองล่วงหน้าได้ 120 วัน</p></article>
+<article class="case"><header><span class="id">X-02</span><h4>ลูกค้าแต่ละรอบ และปิดรอบ</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">ทุกคนในร้าน · /partner/#/tours/day</p>
+<p>ตรวจ PIN บันทึกมาแล้ว/ไม่มา · ปิดรอบเพราะคลื่นลมพร้อมเหตุผล → การจองรอบนั้นยกเลิก ลูกค้าได้อีเมล + กระดิ่ง ไม่มีค่าใช้จ่าย · เปิดรอบกลับได้แต่การจองที่ยกเลิกไม่กลับมา</p></article>
+<article class="case"><header><span class="id">X-03</span><h4>แพ็กเกจรถ + ทริป</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · /partner/#/tours/packages</p>
+<p>จับคู่รุ่นกับทริปของร้าน ขั้นต่ำ 1–30 วัน ลดบาทหรือ % ไม่เกิน 50% ของราคาเต็ม · รอตรวจถ้าเปิด <code>review.packages</code> · ยกเลิกรถ = ทริปของแพ็กเกจยกเลิกด้วย</p></article>
+<article class="case"><header><span class="id">X-04</span><h4>เคล็ดลับคู่มือจุดหมาย</h4><span class="tag t-ok">มีแล้ว</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · /partner/#/guides</p>
+<p>เมืองของร้านเท่านั้น 20–1,000 ตัว ค้างได้ 5 · หัวข้อเอกสารและกฎหมายต้องมีลิงก์ราชการ (.go.th / .or.th) · ทีมงานตรวจ</p></article>
+<article class="case"><header><span class="id">X-05</span><h4>ร้านแนะนำ และโฆษณา</h4><span class="tag t-part">บางส่วน</span></header>
+<p class="who">เจ้าของ/ผู้จัดการ · /partner/#/promote</p>
+<p>ร้านแนะนำ: คะแนน ≥8.0 ไม่มีจองซ้อนค้าง คอมมิชชัน 15% แทน 12% (การจองเดิมคงอัตรา) · โฆษณา: ประมูลต่อคลิก ฿1–20 สถิติ 30 วัน</p>
+<p class="gap">คะแนนตกต่ำกว่า 8.0 ภายหลังแล้วไม่ถูกถอดอัตโนมัติ · โฆษณายังไม่เก็บเงิน ไม่มีงบรายวัน</p></article>
+</div>
+</section>
+
+<section id="notify">
+<h2><small>ส่วนที่ 11</small>การแจ้งเตือนถึงร้าน</h2>
+<p class="intro">อีเมลส่งจากคิว <code>sys.outbox</code> ผ่าน Resend ตามภาษาร้าน ไปที่อีเมลร้าน + เจ้าของ + ผู้จัดการ (ไม่เปิดเผยอีเมลให้คนเรียก) ส่วนกระดิ่งเก็บใน <code>core.notifications</code></p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>เหตุการณ์</th><th>อีเมลถึงร้าน</th><th>กระดิ่ง</th><th>ช่องว่าง</th></tr></thead>
+<tbody>
+<tr><td>อนุมัติ/ไม่อนุมัติใบสมัคร</td><td><code>shop_application_approved / rejected</code></td><td>อนุมัติเท่านั้น</td><td>ภาษาไทยเสมอ</td></tr>
+<tr><td>เปิดร้าน / ขอให้แก้</td><td><code>shop_opened / shop_returned</code></td><td>✓</td><td></td></tr>
+<tr><td>ระงับร้าน</td><td>—</td><td>—</td><td>ไม่แจ้งเลย</td></tr>
+<tr><td>คำขอแก้ข้อมูลผ่าน/ไม่ผ่าน</td><td><code>shop_change_approved / rejected</code></td><td>✓</td><td></td></tr>
+<tr><td>การจองใหม่ เปลี่ยนวัน ยกเลิก เพิ่มบริการ</td><td><code>shop_booking_*</code></td><td>—</td><td>พนักงานไม่ได้</td></tr>
+<tr><td>จองซ้อน</td><td><code>shop_overbooking</code></td><td>—</td><td></td></tr>
+<tr><td>จองทริป / ยกเลิกทริป</td><td><code>shop_tour_booked / cancelled</code></td><td>—</td><td></td></tr>
+<tr><td>ทริป แพ็กเกจ เคล็ดลับ ผ่าน/ไม่ผ่าน</td><td>—</td><td>✓</td><td>ไม่มีอีเมล</td></tr>
+<tr><td>คำเชิญเข้าทีม</td><td><code>shop_invite</code></td><td>—</td><td>คนเชิญไม่รู้เมื่อมีคนรับ</td></tr>
+<tr><td>ข้อความใหม่ คำถามใหม่ รีวิวใหม่</td><td>—</td><td>—</td><td>ร้านไม่ได้แจ้งเลย</td></tr>
+<tr><td>พรุ่งนี้มีรถต้องส่งมอบ</td><td>—</td><td>—</td><td>ไม่มีเตือนร้าน</td></tr>
+</tbody></table></div>
+<div class="callout"><p><b>ช่องว่างใหญ่:</b> กระดิ่งของร้านถูกบันทึกแล้ว แต่เว็บร้านไม่มีปุ่มกระดิ่ง แถวเหล่านี้ไปโผล่ในเว็บลูกค้าแทน · ข้อเสนอ: กระดิ่งในแถบบนของเว็บร้าน กรองตาม shop_id และสรุปรายวันทางอีเมล (รถที่ต้องส่งมอบพรุ่งนี้ ข้อความที่ยังไม่ตอบ)</p></div>
+</section>
+
+<section id="db">
+<h2><small>ส่วนที่ 12</small>ออกแบบฐานข้อมูล</h2>
+<p class="intro">PostgreSQL 18 แยก schema ตามโดเมน ทุกตารางฝั่งร้านมี <code>shop_id</code> และใช้ Row Level Security เป็นด่านสุดท้าย เงินเก็บเป็น <b>สตางค์</b> (bigint) วันที่คิดตามเวลา Asia/Bangkok</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>กฎกลาง</th><th>รายละเอียด</th></tr></thead>
+<tbody>
+<tr><td>Primary key</td><td><code>uuid DEFAULT uuidv7()</code> เรียงตามเวลา · ตาราง log ใช้ bigint identity</td></tr>
+<tr><td>คอลัมน์ท้ายตาราง</td><td><code>created_by/at, updated_by/at, row_version</code> · trigger <code>sys.touch_row()</code> เพิ่ม row_version ใช้กันแก้ทับกัน</td></tr>
+<tr><td>ไม่ลบจริง</td><td>ใช้ <code>archived_at</code> · ไม่มี role ไหนมีสิทธิ์ DELETE (ยกเว้น pms.unit_blocks โดย worker)</td></tr>
+<tr><td>Foreign key</td><td><code>ON DELETE restrict</code> · คอลัมน์ "ใครทำ" เป็น set null</td></tr>
+<tr><td>เงิน</td><td>bigint สตางค์ · อัตรา numeric(5,4) เช่น 0.1200 · เปอร์เซ็นต์ numeric(5,2)</td></tr>
+<tr><td>วันที่</td><td>timestamptz ทุกที่ · ปฏิทินใช้ date · เช่าได้ไม่เกิน 90 วัน จองล่วงหน้าไม่เกิน 365 วัน</td></tr>
+<tr><td>รถว่าง</td><td>ตัด <code>units_sold</code> แบบมีเงื่อนไขในทรานแซกชันเดียว ไม่ใส่ CHECK เพราะ PMS ปิดรถหลังขายได้ (= จองซ้อน)</td></tr>
+</tbody></table></div>
+
+<h3>ตารางตามกลุ่ม</h3>
+<div class="er">
+<div class="box"><h4>ร้านและทีม · shop</h4><ul>
+<li><code>shops</code><span>tenant หลัก · status pending/active/suspended/closed · commission_rate · cancel_policy · language · open_requested_at · review_note</span></li>
+<li><code>shop_members</code><span>shop_id + user_id ไม่ซ้ำ · role owner/manager/staff</span></li>
+<li><code>shop_invites</code><span>email · role · expires_at (+7 วัน) · accepted/revoked</span></li>
+<li><code>shop_photos</code> → <code>content.media</code><span>≤30 รูป · ไฟล์ชื่อตาม sha256</span></li>
+<li><code>shop_facilities</code> → <code>catalog.facilities</code></li>
+</ul></div>
+<div class="box"><h4>สมัครและตรวจ · shop</h4><ul>
+<li><code>applications</code><span>shop_name · city · bike_count · phone · status new/contacted/approved/rejected · shop_id เมื่ออนุมัติ</span></li>
+<li><code>application_documents</code><span>kind id/business/insurance · mime · ≤10 MB · sha256 · storage_key private/… · purged_at</span></li>
+<li><code>change_requests</code><span>changes jsonb · pending/approved/rejected/withdrawn · ค้างได้ 1</span></li>
+</ul></div>
+<div class="box"><h4>รถ ราคา การตั้งค่าการจอง · shop</h4><ul>
+<li><code>fleet_lines</code> → <code>catalog.bike_models</code><span>units · base_price_per_day · is_on_sale · source manual/pms</span></li>
+<li><code>inventory_days</code><span>(fleet_line, day) ไม่ซ้ำ · units_total/sold/blocked · price_per_day · stop_sell · min_rental_days</span></li>
+<li><code>rate_plans</code><span>payment_timing at_shop/at_booking · free_cancel_hours · late_cancel_fee_days · discount_pct · includes_insurance</span></li>
+<li><code>long_stay_discounts</code> · <code>addons</code><span>addons.charge_per day/rental</span></li>
+</ul></div>
+<div class="box"><h4>การจอง · booking</h4><ul>
+<li><code>bookings</code><span>ref_no · pin_hash · status · ยอดเงินทั้งหมด (สตางค์) · commission · pms_status · overbooking_* · moved_to_booking_id · cancelled_by</span></li>
+<li><code>booking_items</code> → fleet_lines, rate_plans<span>สำเนาเงื่อนไขยกเลิกตอนจอง</span></li>
+<li><code>booking_addons</code> · <code>booking_guests</code> · <code>booking_events</code><span>events เขียนต่อท้ายอย่างเดียว</span></li>
+<li><code>reviews</code> · <code>review_scores</code><span>1 รีวิวต่อการจอง · shop_reply · status published/hidden</span></li>
+</ul></div>
+<div class="box"><h4>สื่อสาร · msg / shop</h4><ul>
+<li><code>msg.threads</code><span>shop + customer (+ booking) · unread ทั้งสองฝั่ง</span></li>
+<li><code>msg.messages</code><span>sender guest/shop/auto_reply/system</span></li>
+<li><code>msg.quick_replies</code> · <code>shop.questions</code><span>questions open/answered/hidden</span></li>
+</ul></div>
+<div class="box"><h4>PMS · pms</h4><ul>
+<li><code>connections</code><span>1 ต่อร้าน · base_url · api_key_ref เข้ารหัส enc:v1 · hint 4 ตัว · price_source</span></li>
+<li><code>units</code> · <code>unit_blocks</code> · <code>reservations</code><span>reservation 1 ต่อคัน</span></li>
+<li><code>inbound_events</code><span>(connection, external_event_id) ไม่ซ้ำ = กันซ้ำ · attempts · retry_at</span></li>
+<li><code>sync_logs</code> · งานขาออกอยู่ใน <code>sys.outbox</code></li>
+</ul></div>
+<div class="box"><h4>ทริปและโปรโมต · tour / ads / content</h4><ul>
+<li><code>tour.trips</code> · <code>departures</code> · <code>departure_days</code> · <code>tour.bookings</code></li>
+<li><code>tour.packages</code><span>FK (trip_id, shop_id) = ทริปของร้านเดียวกันเท่านั้น</span></li>
+<li><code>ads.shop_promotions</code> · <code>ads.ad_events</code></li>
+<li><code>content.area_tips</code><span>FK (district, city) กันข้ามเมือง</span></li>
+</ul></div>
+<div class="box"><h4>ระบบ · sys / core</h4><ul>
+<li><code>sys.audit_log</code><span>shop_id · actor · action · before/after · risk normal/risky (risky ต้องมีเหตุผล)</span></li>
+<li><code>sys.settings</code><span>commission.rate · preferred_rate · preferred.min_score · pms.overbooking_* · review.packages</span></li>
+<li><code>sys.outbox</code> · <code>core.notifications</code> · <code>core.platform_staff</code></li>
+<li><code>pay.*</code><span>มีโครงแล้ว ยังไม่ใช้ (FINANCE-PLAN)</span></li>
+</ul></div>
+</div>
+
+<h3>ข้อเสนอเปลี่ยนแปลงฐานข้อมูล (ยังไม่ได้สร้าง)</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>เพื่อเคส</th><th>การเปลี่ยนแปลง</th></tr></thead>
+<tbody>
+<tr><td>B-08 ร้านยกเลิก</td><td><code>bookings.cancel_reason</code> (รายการเหตุผล) + <code>cancel_note</code> · ตารางใหม่ <code>booking.change_offers</code> (ร้านเสนอ → ลูกค้ายอมรับ, status, expires_at)</td></tr>
+<tr><td>B-04 คืนช้า / ขยายเวลา</td><td><code>booking_events.kind</code> เพิ่ม extended / late_return · <code>bookings.late_fee</code> (บันทึก ยังไม่เก็บเงิน)</td></tr>
+<tr><td>B-03 สภาพรถ</td><td>ตารางใหม่ <code>booking.handover_checks</code> (ส่งมอบ/คืน, เลขไมล์, น้ำมัน, รูป, ผู้ตรวจ)</td></tr>
+<tr><td>B-02 PIN <span class="tag t-ok">ทำแล้ว</span></td><td>0031: <code>pin_hash</code> = "h1:" + HMAC-SHA256 (กุญแจ <code>PIN_HASH_KEY</code> อยู่แค่บนเซิร์ฟเวอร์ แถวเก่าเป็น SHA-256 จนกรอกถูกครั้งแรก) · <code>pin_failed_count</code> smallint, <code>pin_last_failed_at</code> timestamptz ใน booking.bookings และ tour.bookings · ทริปบันทึกผ่าน <code>tour.pin_tried()</code></td></tr>
+<tr><td>11 กระดิ่งร้าน</td><td><code>core.notifications.shop_id</code> + audience (customer/shop) · index (shop_id, read_at)</td></tr>
+<tr><td>O-05 ปิดชั่วคราว</td><td>ตารางใหม่ <code>shop.closures</code> (from, to, reason) ใช้ตอนค้นหาเหมือน stop_sell ทั้งร้าน</td></tr>
+<tr><td>C-06 cut-off</td><td><code>shops.min_lead_hours</code>, <code>max_advance_days</code></td></tr>
+<tr><td>A-01 ข้อตกลง</td><td><code>shops.terms_version</code>, <code>terms_accepted_at</code>, <code>terms_accepted_by</code></td></tr>
+<tr><td>T-04 โอนเจ้าของ</td><td>ตารางใหม่ <code>shop.ownership_transfers</code> + เอกสาร ใช้ application_documents ร่วม</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="security">
+<h2><small>ส่วนที่ 13</small>ความปลอดภัย</h2>
+<p class="intro">ทุกคำขอฝั่งร้านผ่าน 7 ชั้น ชั้นที่ 3–4 อยู่ในฐานข้อมูล จึงยังกันได้แม้โค้ด API มีบั๊ก</p>
+<div class="layers">
+<div class="layer"><p><b>ยืนยันตัวตน</b> · Better Auth ไม่มีรหัสผ่าน · รหัสอีเมลเก็บแบบ hash · cookie httpOnly SameSite=Lax · session 30 วัน · หลังบ้านต้อง passkey · งานเสี่ยงฝั่งร้านต้องเข้าสู่ระบบมาไม่เกิน 10 นาที (ยืนยันซ้ำ) · DEV_LOGIN ปิดอัตโนมัติใน production (เซิร์ฟเวอร์ไม่ยอมเริ่ม)</p></div>
+<div class="layer"><p><b>เลือกร้าน</b> · header <code>X-Shop-Id</code> → <code>set_config('app.user_id' / 'app.shop_id')</code> เฉพาะทรานแซกชัน → ไม่ใช่สมาชิก = 403 <code>not_a_member</code></p></div>
+<div class="layer"><p><b>Row Level Security</b> · ทุกตารางร้าน <code>shop_id = app.shop_id() and app.is_member()</code> · บางตารางเช็กบทบาทในฐานข้อมูล (ทริป แพ็กเกจ เคล็ดลับ) · ลูกค้าเห็นเฉพาะของตัวเอง</p></div>
+<div class="layer"><p><b>สิทธิ์ระดับคอลัมน์</b> · ร้านแก้ <code>shops</code> ได้เฉพาะคอลัมน์โปรไฟล์ (status คอมมิชชัน คะแนน แก้ไม่ได้) · ทีมเขียนผ่านฟังก์ชัน SECURITY DEFINER เท่านั้น · role แอปไม่มีสิทธิ์ DELETE</p></div>
+<div class="layer"><p><b>เช็กบทบาทใน API</b> · <code>manager()</code> สำหรับงานของเจ้าของ/ผู้จัดการ · <code>notStaff()</code> สำหรับทีม · ตรวจข้อมูลด้วย Zod ทุก endpoint (422 <code>invalid</code>)</p></div>
+<div class="layer"><p><b>ไฟล์และ PMS</b> · ตรวจไบต์แรก เขียนรูปใหม่ไม่มี GPS · เอกสารเก็บพื้นที่ส่วนตัว ลบ 90 วัน · API key PMS เข้ารหัส AES-256-GCM · URL https ไม่ชี้ภายใน · webhook HMAC + กันซ้ำ</p></div>
+<div class="layer"><p><b>บันทึกย้อนหลัง</b> · <code>sys.audit_log</code> ทุกการกระทำสำคัญ (ราคา รูป ทีม PMS ส่งมอบรถ) · การกระทำของทีมงานที่กระทบร้านเป็น risky ต้องมีเหตุผล · แอปเขียนได้อย่างเดียว อ่านไม่ได้</p></div>
+</div>
+<p>Role ฐานข้อมูล: <code>chounngang_app</code> (อยู่ใต้ RLS เสมอ) · <code>chounngang_worker</code> (ข้าม RLS สำหรับเข้าสู่ระบบ outbox PMS) · <code>chounngang_admin</code> (หลังบ้าน สิทธิ์จำกัดคอลัมน์ ไม่มีสิทธิ์ pay/msg/pms/ads)</p>
+
+<h3>จุดอ่อนที่พบ เรียงตามความเสี่ยง</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>ระดับ</th><th>ปัญหา</th><th>วิธีแก้ที่เสนอ</th></tr></thead>
+<tbody>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>PIN 4 หลักเก็บเป็น SHA-256 ไม่มี salt ถอดกลับได้ทันที</s></td><td>0031: HMAC-SHA256 ด้วยกุญแจบนเซิร์ฟเวอร์ (<code>PIN_HASH_KEY</code>, ไม่ใส่บน production เซิร์ฟเวอร์ไม่เริ่ม) คนที่อ่าน pin_hash ได้ก็ถอดไม่ได้ถ้าไม่มีกุญแจ · แถวเก่าเปลี่ยนเป็นแบบใหม่เมื่อกรอกถูก</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ตรวจ PIN ไม่จำกัดครั้ง (ทั้งรถและทริป)</s></td><td>ผิดติดกัน 5 ครั้ง ล็อก 15 นาที (429 <code>pin_locked</code>) นับในทรานแซกชันแยก จึงไม่หายเมื่อคำขอล้มเหลว · ถูกหนึ่งครั้งนับใหม่ · หน้าเว็บบอกว่าเหลือกี่ครั้ง</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>พนักงานแก้ราคา จำนวนรถ ปฏิทิน และยกเลิกผ่านจองซ้อนได้</s></td><td>API ตอบ 403 <code>owner_only</code> บน PATCH /fleet, PUT /inventory และยกเลิกจองซ้อน (พนักงานยังกด "จัดรถทดแทนแล้ว" ได้) · หน้ารุ่นรถและราคาเป็นแบบดูอย่างเดียวสำหรับพนักงาน</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>RLS ของตารางราคา/ปฏิทินเช็กแค่ "เป็นสมาชิก"</s></td><td>0032: shop.fleet_lines, inventory_days, addons แยก policy อ่าน = สมาชิกทุกคน · เพิ่ม/แก้/ลบ = <code>app.shop_role() in ('owner','manager')</code> · การจองผ่านฟังก์ชัน SECURITY DEFINER และ PMS sync ใช้ worker จึงไม่กระทบ</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s><code>bookings</code> และ <code>reviews</code> ให้ UPDATE ทุกคอลัมน์</s></td><td>0033: แก้ได้เฉพาะคอลัมน์ที่ API ใช้ (รีวิว = คำตอบของร้านเท่านั้น) · trigger <code>booking.guard_booking_money</code>: ค่าคอมมิชชัน = round(ยอดรวม × อัตรา) เสมอ และร้านเปลี่ยนเงินในการจองไม่ได้ ยกเลิกได้โดยค่าธรรมเนียม 0</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>จำกัดความถี่เก็บในหน่วยความจำต่อเครื่อง และเชื่อ x-forwarded-for ตัวแรก</s></td><td>0034: การค้นหาการจองนับใน <code>sys.rate_counters</code> (key เป็น hash) ใช้ร่วมทุกเครื่อง · IP: <code>TRUST_PROXY</code>=จำนวน proxy อ่านจากขวา ไม่ตั้ง = IP ของการเชื่อมต่อ (ตัวนับโฆษณายังอยู่ในหน่วยความจำ)</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ไม่ตรวจ Origin และไม่มี security headers</s></td><td><code>server/lib/guard.js</code>: POST/PUT/PATCH/DELETE ที่ใช้ cookie ต้องมาจากเว็บเรา (Origin หรือ Sec-Fetch-Site) ไม่งั้น 403 <code>bad_origin</code> ทั้ง API หลักและหลังบ้าน · nosniff, X-Frame-Options, frame-ancestors, Referrer-Policy, Permissions-Policy, HSTS บน https, no-store สำหรับ /api</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ยังไม่มี CSP คุม script</s></td><td>CSP แบบ &lt;meta&gt; ใส่ตอน build ทั้ง 3 เว็บ (vite.config.js): script จากเว็บเราเท่านั้น โค้ดก่อนวาดหน้าย้ายไป public/boot.js และ ssr-boot.js · แผนที่ใช้ tiles.openfreemap.org และ worker ของเรา · ตรวจแล้วไม่มี violation ในหน้าค้นหา แผนที่ ร้าน และหลังบ้าน</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ไม่มี 2FA สำหรับเจ้าของร้าน</s></td><td>ยืนยันก่อนงานเสี่ยง (<code>server/lib/reauth.js</code>): แต่งตั้งหรือถอดผู้จัดการ เชื่อมหรือตัด PMS แก้เงื่อนไขการยกเลิก ลบรุ่นรถ และยกเลิกการจองซ้อน ต้องเข้าสู่ระบบมาไม่เกิน 10 นาที ไม่อย่างนั้นตอบ 403 <code>reauth_required</code> (ตรวจที่เซิร์ฟเวอร์ ข้ามด้วยการเรียก API ตรงไม่ได้) · เว็บร้านเปิดกล่องข้างปุ่มให้ยืนยันด้วย passkey หรือรหัส 6 หลัก แล้วส่งคำขอเดิมต่อให้เอง (บนมือถือเป็นแผ่นล่าง) · ต้องเป็นบัญชีเดิม</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>SSRF guard ของ PMS ยังโดน DNS rebinding ได้</s></td><td><code>server/pms/safe-fetch.js</code>: ตรวจที่อยู่อีกครั้งตอนเชื่อมต่อจริง (lookup ของ socket) ปฏิเสธถ้ามีที่อยู่ภายในแม้แต่ตัวเดียว ไม่ตามคำสั่ง redirect จำกัดขนาดคำตอบ 2 MB · egress proxy ยังเป็นชั้นเสริมที่ดีบน production</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>audit_log ไม่เก็บ IP และ user agent</s></td><td>0035: API ตั้ง app.ip และ app.user_agent ทุก transaction (<code>server/lib/request-info.js</code>, IP ตาม TRUST_PROXY) แล้วคอลัมน์ ip และ user_agent ของ audit_log เติมเองเป็นค่าเริ่มต้น ทุกจุดที่บันทึกไม่ต้องแก้</td></tr>
+<tr><td><span class="tag t-ok">ต่ำ</span></td><td>PDF เก็บตามที่ส่ง (มี CSP ตอนเปิดแล้ว)</td><td>สแกนไวรัส หรือแปลงเป็นรูป</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>/pms/sync และ /pms/simulate ส่งข้อความ error ดิบกลับไป</s></td><td>ส่งแค่รหัส (pms_unauthorized, pms_timeout, pms_unreachable, pms_failed) ข้อความของ PMS อยู่ในเซิร์ฟเวอร์เท่านั้น (<code>pmsProblem()</code>)</td></tr>
+<tr><td><span class="tag t-ok">ต่ำ</span></td><td>นอก production ใช้กุญแจ PMS ตายตัว · เปลี่ยนกุญแจ = ทุกร้านต้องเชื่อมใหม่</td><td>รองรับหลายเวอร์ชันกุญแจ (enc:v2)</td></tr>
+<tr><td><span class="tag t-ok">ปิดแล้ว</span></td><td><s>ร้านเห็นอีเมลและเบอร์เต็มของลูกค้าตลอดไป</s></td><td>ร้านเห็นอีเมลและเบอร์ระหว่างการจองยังไม่จบ จนถึง 7 วันหลังคืนรถ (ทริป: 7 วันหลังวันเดินทาง) หลังจากนั้น API ส่งแค่ชื่อ (<code>server/lib/contact.js</code>) · ข้อตกลงพาร์ตเนอร์เรื่องการใช้ข้อมูลยังต้องเขียน</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="compare">
+<h2><small>ส่วนที่ 14</small>เทียบกับ Booking.com Extranet และ Agoda YCS</h2>
+<p class="intro">ข้อมูล Booking.com และ Agoda มาจากหน้าช่วยเหลือพาร์ตเนอร์และคู่มือของบริษัทที่เชื่อมต่อกับเขา บางหน้าไม่ระบุวันที่ เมนูจริงอาจเปลี่ยนแล้ว</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>เรื่อง</th><th>Booking.com</th><th>Agoda</th><th>เช่าง่ายตอนนี้</th></tr></thead>
+<tbody>
+<tr><td>สมัคร</td><td>ฟรี สร้างบัญชีพาร์ตเนอร์ ใส่ข้อมูลที่พัก</td><td>ฟรี กรอก 6 ขั้นใน YCS</td><td>ฟรี ใบสมัคร 4 ช่อง + เอกสาร</td></tr>
+<tr><td>ยืนยันตัวตน/ที่อยู่</td><td>รหัสทางไปรษณีย์หรือโทรศัพท์ อาจวิดีโอคอล</td><td>ตรวจ fraud ≤72 ชม. + ฟอร์ม Account Verification มีกำหนดส่ง</td><td>ทีมงานโทร + ตรวจเอกสาร</td></tr>
+<tr><td>สัญญา</td><td>เซ็นข้อตกลง + ข้อมูลการเงินก่อนขึ้นเว็บ</td><td>เซ็นสัญญาเป็นขั้นสุดท้ายก่อน Publish</td><td>ยอมรับข้อกำหนดตอนสมัครเท่านั้น</td></tr>
+<tr><td>ดูตัวอย่างก่อนขึ้นเว็บ</td><td>Preview หน้าที่พัก</td><td>—</td><td>ลิงก์ "เว็บสำหรับลูกค้า" หลังเปิดร้าน</td></tr>
+<tr><td>บัญชีผู้ใช้และสิทธิ์</td><td>admin/primary สร้างผู้ใช้ เลือกสิทธิ์รายหมวด</td><td>—</td><td>3 บทบาทตายตัว</td></tr>
+<tr><td>2FA</td><td>บังคับทุกบัญชี</td><td>—</td><td>ยืนยันซ้ำก่อนงานเสี่ยง (passkey หรือรหัส 6 หลัก)</td></tr>
+<tr><td>ปฏิทินราคา/รถว่าง</td><td>ราคา ปิดขาย min stay รายวัน</td><td>allotment ปิดขาย (close out) auto top-up</td><td>รายรุ่นเท่านั้น รายวันมีแค่ API</td></tr>
+<tr><td>ปิดชั่วคราว</td><td>ปิดขายช่วงวัน</td><td>ปิดขายช่วงปรับปรุง (ที่มีสัญญาต้องขอทีม)</td><td>ไม่มี</td></tr>
+<tr><td>No-show</td><td>แจ้งตั้งแต่เที่ยงคืนวันเช็กอิน เลือกยกเว้นค่าธรรมเนียม</td><td>—</td><td>แจ้งได้หลังเวลารับรถ ไม่มีเรื่องเงิน</td></tr>
+<tr><td>ร้านยกเลิก</td><td>ขอยกเลิก ลูกค้ายืนยัน ยกเว้นค่ายกเลิก</td><td>ปฏิเสธการจองมีค่าใช้จ่ายตามข้อตกลง</td><td>ไม่มี (ยกเว้นจองซ้อน)</td></tr>
+<tr><td>จองซ้อน</td><td>—</td><td>แยกสาเหตุ connectivity / manual</td><td>มีกำหนดเวลา ลูกค้าย้ายร้านได้</td></tr>
+<tr><td>เชื่อมระบบหลังร้าน</td><td>channel manager ผ่านคำขอเชื่อมต่อ</td><td>YCS / channel manager</td><td>PMS REST + webhook</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="roadmap">
+<h2><small>ส่วนที่ 15</small>สิ่งที่ควรทำต่อ เรียงลำดับ</h2>
+<ol class="prio">
+<li><div><b>ปิดจุดอ่อน PIN และสิทธิ์พนักงาน <span class="tag t-ok">ทำแล้ว</span></b><p>HMAC + กุญแจบนเซิร์ฟเวอร์ ล็อกหลังผิด 5 ครั้ง · เช็ก manager บนราคา ปฏิทิน และยกเลิกผ่านจองซ้อนใน API (0031) และใน RLS (0032)</p></div></li>
+<li><div><b>กระดิ่งในเว็บร้าน + แจ้งข้อความ/คำถาม/รีวิวใหม่</b><p>ร้านพลาดข้อความลูกค้าเพราะไม่มีการแจ้งเตือนเลย</p></div></li>
+<li><div><b>ร้านขอยกเลิก / เสนอแก้การจอง (B-08, B-10)</b><p>ใช้แบบ Booking.com: ร้านเสนอ ลูกค้ายืนยัน พร้อมเหตุผลและสถิติ</p></div></li>
+<li><div><b>หน้า "การจองและราคา" (C-02, C-05, C-06)</b><p>ปฏิทินรายวันที่บันทึกจริง บริการเสริม ส่วนลดเช่ายาว บริการของร้าน cut-off</p></div></li>
+<li><div><b>ระงับร้านแบบแจ้งให้รู้ และปิดชั่วคราว (O-04, O-05)</b><p>อีเมล + แถบในเว็บร้าน ล็อกการแก้ไขที่เหมาะสม</p></div></li>
+<li><div><b>ขยายเวลา คืนช้า บันทึกสภาพรถ (B-03, B-04)</b><p>เตรียมไว้สำหรับหักมัดจำเมื่อระบบเงินเริ่ม</p></div></li>
+<li><div><b>ข้อตกลงพาร์ตเนอร์</b><p>เก็บเวอร์ชันข้อตกลงที่ยอมรับ (ยืนยันซ้ำก่อนงานเสี่ยงทำแล้ว)</p></div></li>
+<li><div><b>สลับหลายร้าน และโอนเจ้าของ (S-03, T-04)</b><p>ฐานข้อมูลรองรับแล้ว เหลือหน้าจอและขั้นตอนทีมงาน</p></div></li>
+</ol>
+<div class="callout"><p><b>เรื่องที่เลื่อนไว้ตามแผน:</b> จ่ายเงินออนไลน์ เก็บค่ายกเลิก โอนเงินให้ร้าน ใบแจ้งคอมมิชชัน และเก็บเงินโฆษณา อยู่ใน <code>docs/FINANCE-PLAN.md</code> · SMS จริงรอเลือกผู้ให้บริการ</p></div>
+
+<h3>แหล่งอ้างอิงภายนอก</h3>
+<ul class="src">
+<li><a href="https://join.booking.com/faq.html">Booking.com: คำถามที่พบบ่อยการสมัครที่พัก</a></li>
+<li><a href="https://www.hostfully.com/blog/how-to-list-on-booking-com/">Hostfully: ขั้นตอนลงประกาศ Booking.com (รหัสยืนยันทางไปรษณีย์)</a></li>
+<li><a href="https://partnerhelp.booking.com/hc/en-gb/articles/213301525-How-do-I-log-on-to-my-Extranet-?">Booking.com Partner Help: ประเภทบัญชีและสิทธิ์ใน Extranet</a></li>
+<li><a href="https://partner.booking.com/en-us/help/legal-security/how-can-i-make-pulse-even-more-secure-use">Booking.com: การรักษาความปลอดภัยบัญชี (2FA)</a></li>
+<li><a href="https://help.hostify.com/en/articles/10383157-how-to-mark-reservation-as-no-show-to-booking-com">Hostify: แจ้ง no-show ใน Booking.com</a></li>
+<li><a href="https://developers.booking.com/connectivity/docs/reporting-api/b_xml-reporting/">Booking.com Connectivity: Reporting API (no-show และคอมมิชชัน)</a></li>
+<li><a href="https://partner.booking.com/en-us/community/get-regional-support/what-do-when-guest-calls-you-cancel-their-reservation">Booking.com Partner Community: ขอยกเลิกการจอง</a></li>
+<li><a href="https://partnerhub.agoda.com/how-can-i-register-my-property-on-agoda">Agoda Partner Hub: ลงทะเบียนที่พัก</a></li>
+<li><a href="https://partnerhub.agoda.com/how-do-i-sign-my-contract">Agoda Partner Hub: เซ็นสัญญา</a></li>
+<li><a href="https://partnerhub.agoda.com/how-can-i-temporarily-close-my-property/">Agoda Partner Hub: ปิดที่พักชั่วคราว</a></li>
+<li><a href="https://developer.agoda.com/supply/docs/overbookings">Agoda Supply API: สาเหตุจองซ้อน</a></li>
+</ul>
+</section>
+</main>
+</div>
+<footer><div class="wrap">ฝั่งร้าน (Partner) · เช่าง่าย / Easy Rent · เอกสารคู่กับ "คู่มือลูกค้า เช่าง่าย" · ไฟล์ต้นฉบับ docs/partner-workflow.html</div></footer>
+<script>
+{
+const links=[...document.querySelectorAll('.toc a')];
+const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){links.forEach(a=>a.classList.remove('is-on'));map.get(e.target.id)?.classList.add('is-on')}}},{rootMargin:'-20% 0px -70% 0px'});
+document.querySelectorAll('main>section').forEach(s=>io.observe(s));
+const m=window.matchMedia('(max-width:1079px)');
+const d=document.querySelector('details.toc-m');
+if(m.matches)d.open=false;
+links.forEach(a=>a.addEventListener('click',()=>{if(m.matches)d.open=false}));
+}
+</script>
+</body>
+</html>

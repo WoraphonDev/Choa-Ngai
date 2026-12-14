@@ -1,0 +1,39 @@
+{
+  "name": "chou-ngang",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "photos": "node scripts/fetch-photos.mjs",
+    "api": "node --env-file-if-exists=.env --watch server/index.js",
+    "api:start": "node --env-file-if-exists=.env server/index.js",
+    "admin": "node --env-file-if-exists=.env --watch server/admin/index.js",
+    "test:api": "PAYMENTS=off node --env-file-if-exists=.env --test --test-concurrency=1 'server/test/*.test.js'",
+    "db": "scripts/db/local-db.sh"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "^1.7.30",
+    "@gecko-ui-kit/components": "^0.39.0",
+    "@gecko-ui-kit/icons": "^0.6.1",
+    "@gecko-ui-kit/motion": "^0.16.1",
+    "@gecko-ui-kit/overlays": "file:vendor/gecko-ui-kit-overlays-0.17.2.tgz",
+    "@gecko-ui-kit/shell": "^0.11.3",
+    "@gecko-ui-kit/tokens": "^0.8.0",
+    "@hono/node-server": "^2.1.11",
+    "better-auth": "^1.7.30",
+    "gsap": "^3.15.1",
+    "hono": "^5.0.1",
+    "maplibre-gl": "^6.22.0",
+    "pg": "^8.23.1",
+    "postgres": "^4.3.0",
+    "sharp": "^0.35.6",
+    "uqr": "0.1.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

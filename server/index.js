@@ -1,0 +1,45 @@
+/* Start the API:  npm run api   (reads .env: see .env.example) */
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { createAuth } from './better-auth.js';
+import { connect } from './db.js';
+import { createOutbox } from './outbox.js';
+import { createReminders } from './reminders.js';
+import { sendersFromEnv } from './senders.js';
+import { storageFromEnv } from './lib/storage.js';
+import { createPmsEngine } from './pms/engine.js';
+import { secretKey } from './pms/secrets.js';
+import { pinKey } from './lib/pin.js';
+import { createMockPms } from '../mock-pms/core.js';
+
+const env = process.env;
+const devLogin = env.DEV_LOGIN === '1';
+if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
+/* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
+const storage = storageFromEnv(env);
+const sql = connect(env.DATABASE_URL);
+const worker = connect(env.DATABASE_WORKER_URL, { max: 6 });
+/* email and SMS go out from sys.outbox; every API copy may run the sender (rows are claimed with SKIP LOCKED). OUTBOX=off: not this one */
+const siteUrl = env.PUBLIC_URL || env.BETTER_AUTH_URL || 'http://localhost:5192';   // for links in emails
+const senders = sendersFromEnv(env);
+/* shops' PMS (server/pms/): the worker talks to them; work queued with a booking goes through the same outbox ('pms.').
+   Outside production a pretend PMS runs in this process, so a shop can try "ระบบทดลอง" end to end */
+let outbox;
+secretKey(env);   // no PMS_SECRET_KEY in production: stop here rather than at the first shop that connects
+pinKey(env);      // no PIN_HASH_KEY in production: stop here rather than hash booking PINs with the dev key
+const pms = createPmsEngine({ worker, mock: env.NODE_ENV === 'production' ? null : createMockPms(), onQueued: () => outbox?.nudge() });
+senders['pms.'] = pms.sender;
+outbox = createOutbox({ worker, senders, scrub: !devLogin, siteUrl });
+const auth = createAuth({ workerUrl: env.DATABASE_WORKER_URL, worker, baseURL: env.BETTER_AUTH_URL || 'http://localhost:5192', secret: env.BETTER_AUTH_SECRET, devLogin,
+  sms: !!senders['sms.'], onQueued: () => outbox.nudge() });
+/* the day-before and return-day reminders and review requests: queued into the same outbox, so the same switch */
+const reminders = createReminders({ worker, storage, onQueued: () => outbox.nudge() });   // storage: it also clears old application papers (0021)
+if (env.OUTBOX !== 'off') { outbox.start(); reminders.start(); pms.start(); }
+const port = Number(env.PORT || 8787);
+
+const app = createApp({ sql, worker, pms, auth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
+const server = serve({ fetch: app.fetch, port }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
+
+const stop = async () => { server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close()]); process.exit(0); };
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

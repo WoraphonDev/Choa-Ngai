@@ -1,0 +1,129 @@
+/* Timed emails: the day before pick-up (with trip ideas at the destination, 0024, and add-ons still to add, 0025), the day of return, a review request a
+   day after the bikes came back, and the day before a trip (tour.bookings).
+   Every few minutes each rule claims the bookings that are due and not yet done (a column on the booking marks it done,
+   in the same transaction as the email, so each goes once even with several API copies running: rows are claimed with
+   SKIP LOCKED). A traveller who turned these emails off (บัญชีของฉัน › อีเมลแจ้งเตือน) is marked done without an email.
+   Runs on the worker connection: it reads every shop's bookings, which no single user may.
+   The same pass also clears the papers shops sent with their applications once they are not needed (given storage):
+   files the applicant took out, and every file 90 days after the team decided (lib/documents.js purgeDocuments). */
+import { bookingDetail, mailOf } from './routes/customer.js';
+import { purgeDocuments } from './lib/documents.js';
+
+const WHEN = new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+
+export const RULES = [
+  { key: 'pickup', done: 'reminded_pickup_at', event: 'email.booking_reminder_pickup', pref: 'email_reminders',
+    due: (tx) => tx`b.status = 'confirmed' and b.pick_at > now() + interval '2 hours' and b.pick_at <= now() + interval '26 hours'
+                    and b.created_at < now() - interval '2 hours'`,   // just booked: the confirmation says it all
+    bell: (b) => ({ title: `พรุ่งนี้รับรถที่ ${b.shopName}`, body: `${WHEN.format(new Date(b.pickAt))} น. · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` }) },
+  { key: 'return', done: 'reminded_return_at', event: 'email.booking_reminder_return', pref: 'email_reminders',
+    due: (tx) => tx`b.status = 'picked_up' and b.return_at > now() + interval '1 hour' and b.return_at <= now() + interval '14 hours'` },
+  { key: 'review', done: 'review_asked_at', event: 'email.review_request', pref: 'email_review_requests',
+    due: (tx) => tx`b.status = 'returned' and b.returned_at <= now() - interval '20 hours' and b.returned_at > now() - interval '7 days'
+                    and not exists (select 1 from booking.reviews r where r.booking_id = b.id)` },
+];
+
+/** up to 3 trips at the destination of a bike booking for its pickup reminder (0024): the shop's own first, none the
+    traveller already booked, none at all when they turned trip ideas off (บัญชีของฉัน › อีเมลแจ้งเตือน) */
+async function tripIdeas(tx, b) {
+  const [u] = await tx`select email_trip_ideas from core.users where id = ${b.customerId}`;
+  if (!u?.emailTripIdeas) return [];
+  const en = b.customerLanguage === 'en';
+  const rows = await tx`
+    select t.slug, ci.code as city, t.title_th, t.title_en, t.adult_price, t.pricing, s.name_th, s.name_en
+    from tour.trips t join shop.shops s on s.id = t.shop_id join catalog.cities ci on ci.id = t.city_id
+    where t.city_id = (select city_id from shop.shops where id = ${b.shopId}) and t.status = 'published' and t.archived_at is null and s.status = 'active'
+      and not exists (select 1 from tour.bookings x where x.trip_id = t.id and x.customer_id = ${b.customerId} and x.status = 'confirmed')
+    order by (t.shop_id = ${b.shopId}) desc, t.verified_at, t.slug limit 3`;
+  return rows.map((t) => ({ title: (en && t.titleEn) || t.titleTh, shop: (en && t.nameEn) || t.nameTh, price: Number(t.adultPrice), pricing: t.pricing, url: `/#/tours/${t.city}/${t.slug}` }));
+}
+
+/** add-ons the traveller could still add, for the pickup reminder (0025): the shop's active ones not in the booking, the
+    paid ones first, up to 3. Same switch as the trip ideas (บัญชีของฉัน › อีเมลแจ้งเตือน › แนะนำทริปและบริการเสริม). */
+async function addonIdeas(tx, b) {
+  const [u] = await tx`select email_trip_ideas from core.users where id = ${b.customerId}`;
+  if (!u?.emailTripIdeas) return [];
+  const en = b.customerLanguage === 'en', have = b.addons.map((a) => a.code).filter(Boolean);
+  const rows = await tx`select code, name_th, name_en, price, charge_per from shop.addons
+    where shop_id = ${b.shopId} and is_active and archived_at is null and not (code = any(${have}::text[]))
+    order by (price > 0) desc, code limit 3`;
+  return rows.map((a) => ({ name: (en && a.nameEn) || a.nameTh, price: Number(a.price), per: a.chargePer === 'day' ? 'day' : 'once' }));
+}
+
+/** the day before a trip: a bell and (email_reminders) an email, once per booking (reminded_at) */
+async function tourReminders(tx, batch) {
+  const due = await tx`
+    select b.id from tour.bookings b where b.status = 'confirmed' and b.reminded_at is null
+      and b.start_at > now() + interval '2 hours' and b.start_at <= now() + interval '26 hours' and b.created_at < now() - interval '2 hours'
+    order by b.id limit ${batch} for update of b skip locked`;
+  let n = 0;
+  for (const { id } of due) {
+    await tx`update tour.bookings set reminded_at = now() where id = ${id}`;
+    const [b] = await tx`
+      select b.*, t.title_th, t.title_en, t.pricing, t.meeting_point_th, t.meeting_point_en, s.name_th as shop_th, s.name_en as shop_en, s.phone as shop_phone,
+             to_char(d.start_time, 'HH24:MI') as start, to_char(d.end_time, 'HH24:MI') as end_time, d.label_th, d.label_en, u.language, u.email_reminders, u.archived_at as gone
+      from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
+      join shop.shops s on s.id = b.shop_id join core.users u on u.id = b.customer_id where b.id = ${id}`;
+    if (b.gone) continue;
+    await tx`insert into core.notifications (user_id, kind, title, body, link)
+             values (${b.customerId}, 'booking', ${`พรุ่งนี้ไปทริป: ${b.titleTh}`}, ${`${WHEN.format(new Date(b.startAt))} น. · ${b.meetingPointTh}`}, ${`#/tours/booking/${b.refNo}`})`;
+    if (!b.emailReminders) continue;
+    const en = b.language === 'en';
+    await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_reminder', 'tour.bookings', ${id}, ${tx.json({
+      lang: en ? 'en' : 'th', to: b.email, ref: b.refNo, name: b.firstName, title: (en && b.titleEn) || b.titleTh, shop: { name: (en && b.shopEn) || b.shopTh, phone: b.shopPhone },
+      startAt: b.startAt, start: b.start, end: b.endTime, label: (en ? b.labelEn : b.labelTh) || null, meeting: (en && b.meetingPointEn) || b.meetingPointTh,
+      pickupAddress: b.pickupAddress, note: b.note, adults: b.adults, children: b.children, pricing: b.pricing, total: Number(b.totalAmount), freeCancelUntil: b.freeCancelUntil })})`;
+    n++;
+  }
+  return n;
+}
+
+export function createReminders({ worker, storage = null, log = console, every = 5 * 60_000, batch = 50, onQueued = () => {} }) {
+  let timer = null, stopped = false, running = null;
+
+  /** one pass over every rule → how many emails were queued */
+  async function runOnce() {
+    let queued = 0;
+    for (const rule of RULES) {
+      queued += await worker.begin(async (tx) => {
+        const due = await tx`
+          select b.id from booking.bookings b where ${rule.due(tx)} and ${tx(rule.done)} is null
+          order by b.id limit ${batch} for update of b skip locked`;
+        let n = 0;
+        for (const { id } of due) {
+          await tx`update booking.bookings set ${tx(rule.done)} = now() where id = ${id}`;
+          const b = await bookingDetail(tx, tx`b.id = ${id}`);
+          const [u] = await tx`select ${tx(rule.pref)} as wants, archived_at from core.users where id = ${b.customerId}`;
+          if (!u || u.archivedAt) continue;
+          if (rule.bell) {   // the bell says it either way: it is not an email
+            const n2 = rule.bell(b);
+            await tx`insert into core.notifications (user_id, kind, title, body, link) values (${b.customerId}, 'booking', ${n2.title}, ${n2.body}, ${`#/trips/${b.refNo}`})`;
+          }
+          if (!u.wants || !b.guest?.email) continue;
+          const [place] = await tx`select address, st_y(location::geometry) as lat, st_x(location::geometry) as lng from shop.shops where id = ${b.shopId}`;
+          const trips = rule.key === 'pickup' ? await tripIdeas(tx, b) : [];
+          const extras = rule.key === 'pickup' && new Date(b.pickAt) - Date.now() > 2 * 36e5 ? await addonIdeas(tx, b) : [];   // still in time to add (until 2 h before)
+          await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras } : {}) })})`;
+          n++;
+        }
+        return n;
+      });
+    }
+    queued += await worker.begin((tx) => tourReminders(tx, batch));
+    if (queued) onQueued();
+    if (storage) await purgeDocuments({ worker, storage, log, batch }).catch((e) => log.error?.('documents:', e.message));
+    return queued;
+  }
+
+  const loop = async () => {
+    running = runOnce().catch((e) => log.error?.('reminders:', e.message)).finally(() => { running = null; });
+    await running;
+    if (!stopped) timer = setTimeout(loop, every);
+  };
+  return {
+    runOnce,
+    start() { stopped = false; timer = setTimeout(loop, 5000); },
+    async stop() { stopped = true; clearTimeout(timer); await running; },
+  };
+}

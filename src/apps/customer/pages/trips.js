@@ -1,0 +1,75 @@
+/* การจองของฉัน — every booking, grouped as upcoming, past and cancelled. One booking opens at #/trips/<id>. */
+import * as C from '@gecko-ui-kit/components';
+import { MODELS, cityOf, modelPhoto, diffDays, today } from '../../../data/catalog.js';
+import { store, reviewOpen } from '../../../store.js';
+import { loginGate, needsLogin } from '../../../login.js';
+import { baht, icon, esc, dShort, daysText, bikesText } from '../../../ui.js';
+import { STATUS, when } from '../../../booking-status.js';
+import { T } from '../../../i18n.js';
+import { myTourBookings, onTours } from '../../../tours.js';
+import { tourBookingCard, openTourBooking } from '../tours-ui.js';
+
+export { STATUS, when };
+
+const GROUP = { upcoming: ['confirmed', 'riding'], past: ['done', 'noshow'], cancelled: ['cancelled'] };
+const mine = (sub) => store.bookings().filter((b) => GROUP[sub].includes(b.status)).sort((a, b) => (sub === 'upcoming' ? a.from.localeCompare(b.from) : b.from.localeCompare(a.from)));
+
+
+const tripCard = (b) => {
+  const shop = store.shop(b.shopId); if (!shop) return '';
+  const [label, tone] = STATUS[b.status], first = MODELS[b.lines[0].model];
+  const href = `#/trips/${b.id}`;
+  return `<article class="gk-card cn-trip">
+    <a class="cn-trip__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${modelPhoto(first, shop)}" alt="" loading="lazy"></a>
+    <div class="cn-trip__main">
+      <p class="cn-trip__top">${C.tag(label, tone)}${when(b) ? `<span>${icon('clock')}${when(b)}</span>` : ''}</p>
+      <h3><a href="${href}">${esc(shop.name)}</a></h3>
+      <p class="cn-trip__meta">${icon('pin')}${esc(shop.area)}, ${cityOf(shop.city).name}</p>
+      <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
+      <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
+    </div>
+    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
+      <a class="gk-btn gk-btn--sm ${reviewOpen(b) ? 'gk-btn--primary' : ''}" href="${href}"><span>${reviewOpen(b) ? T('ให้คะแนนร้าน') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
+  </article>`;
+};
+
+const EMPTY = {
+  upcoming: ['calendar', T('ยังไม่มีการจองที่กำลังจะถึง'), T('ค้นหารถตามจุดหมายและวันที่ แล้วจองได้ในไม่กี่นาที')],
+  past: ['clock', T('ยังไม่มีการเช่าที่ผ่านมา'), T('การเช่าที่คืนรถแล้วจะมาอยู่ที่นี่ และให้คะแนนร้านได้')],
+  cancelled: ['check', T('ไม่มีการจองที่ยกเลิก'), ''],
+};
+
+export default {
+  head: (sub) => ({ title: T('การจองของฉัน'), sub: { upcoming: T('ดูหมายเลขการจอง เปลี่ยนวัน ยกเลิก หรือติดต่อร้าน'), past: T('การเช่าที่คืนรถแล้ว ให้คะแนนร้านเพื่อช่วยนักเดินทางคนอื่น'), cancelled: T('การจองที่ยกเลิกไปแล้ว') }[sub] }),
+  counts: () => ({ upcoming: mine('upcoming').length, past: mine('past').filter((b) => !b.review).length }),
+  body: (sub) => {
+    if (needsLogin()) return loginGate(T('การจองของคุณ'));
+    const list = mine(sub);
+    return `<div class="cn-trips" id="cn-trips">${list.map(tripCard).join('')}</div>
+      <div id="cn-tripsempty">${list.length ? '' : C.empty(...EMPTY[sub], T('<a class="gk-btn gk-btn--primary" href="#/home">ค้นหารถเช่า</a>'))}</div>`;
+  },
+  /* trip and activity bookings (src/tours.js) join the bike bookings of the same group, each opening in place */
+  mount(el, sub, app, route) {
+    const box = el.querySelector('#cn-trips'); if (!box) return;
+    let tours = [];
+    const TOUR_GROUP = { upcoming: ['confirmed'], past: ['attended', 'no_show'], cancelled: ['cancelled'] };
+    const paint = () => myTourBookings().then((all) => {
+      if (!box.isConnected) return;
+      tours = all.filter((x) => TOUR_GROUP[sub].includes(x.status)).sort((a, x) => (sub === 'upcoming' ? a.startAt.localeCompare(x.startAt) : x.startAt.localeCompare(a.startAt)));
+      box.querySelectorAll('.cn-trip--tour').forEach((n) => n.remove());
+      box.insertAdjacentHTML('beforeend', tours.map(tourBookingCard).join(''));
+      const empty = el.querySelector('#cn-tripsempty'); if (empty && tours.length) empty.innerHTML = '';
+      const open = route?.params?.ref && all.find((x) => x.ref === route.params.ref);   // #/tours/booking/<ref> (the emails and the bell)
+      if (open && !box.dataset.opened) { box.dataset.opened = '1'; openTourBooking(open, { onChange: paint }); }
+    }).catch(() => {});
+    const onClick = (e) => {
+      const a = e.target.closest('[data-tourbooking]'); if (!a || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      const b = tours.find((x) => x.ref === a.dataset.tourbooking); if (b) openTourBooking(b, { anchor: a, onChange: paint });
+    };
+    box.addEventListener('click', onClick);
+    paint();
+    const off = onTours(paint);
+    return () => { off(); box.removeEventListener('click', onClick); };
+  },
+};

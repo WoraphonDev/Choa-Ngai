@@ -1,0 +1,83 @@
+/* Who is asking. Better Auth (server/better-auth.js) answers from its session cookie or a Bearer token; the user's id
+   is a core.users id, which every query then hands to the database (withCtx) for Row Level Security.
+   Signing in and out are Better Auth's own endpoints under /api/auth/* (see docs/API.md). */
+import { Hono } from 'hono';
+import { PAYMENTS } from './lib/offers.js';
+import { z } from 'zod';
+import { PHONE } from './better-auth.js';
+import { withCtx } from './db.js';
+import { fail } from './lib/errors.js';
+import { parse } from './lib/http.js';
+import { teamBell } from './lib/shop-bell.js';
+import { render } from './messages.js';
+
+/** Middleware: sets c.get('userId') to the signed-in user, or null. */
+export const session = (auth) => async (c, next) => {
+  const s = await auth.api.getSession({ headers: c.req.raw.headers }).catch(() => null);
+  c.set('userId', s?.user?.id ?? null);
+  c.set('authAt', s?.session?.createdAt ?? null);   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
+  await next();
+};
+
+export function meRoutes(sql, worker, auth, { devLogin = false, siteUrl = 'http://localhost:5192' } = {}) {
+  const r = new Hono();
+
+  /* who is signed in: { user: null } when nobody is (not an error: every page load asks) */
+  r.get('/me', (c) => (!c.get('userId') ? c.json({ user: null, shops: [] }) : withCtx(sql, { userId: c.get('userId') }, async (tx) => {
+    const [me] = await tx`select id, email, phone, display_name, first_name, last_name, country_code, language, currency, licence_type from core.users where id = ${c.get('userId')}`;
+    const shops = await tx`select * from app.my_shops()`;
+    const invites = await tx`select * from app.my_invites()`;   // shops that invited this email to their team (0030)
+    return c.json({ user: me ?? null, shops, invites });
+  })));
+
+  /* an invitation to a shop's team, sent to the signed-in user's email: join it, or say no (0030 app.answer_invite) */
+  r.post('/me/invites/:id/:answer{accept|decline}', (c) => {
+    if (!c.get('userId')) fail(401, 'not_signed_in');
+    const id = parse(z.string().uuid(), c.req.param('id')), accept = c.req.param('answer') === 'accept';
+    return withCtx(sql, { userId: c.get('userId') }, async (tx) => {
+      const [{ shopId }] = await tx`select app.answer_invite(${id}, ${accept}) as shop_id`;
+      await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, program_name)
+               values (${shopId}, ${c.get('userId')}, ${accept ? 'shop.team_join' : 'shop.team_decline'}, 'shop.shop_invites', ${id}, 'normal', 'api:me')`;
+      const shops = await tx`select * from app.my_shops()`;
+      if (accept) {   // the owner and managers hear who joined (the shop's bell, 0037)
+        const [u] = await tx`select display_name from core.users where id = ${c.get('userId')}`, role = shops.find((s) => s.shopId === shopId)?.role;
+        await teamBell(tx, shopId, 'system', `${u?.displayName || 'สมาชิกใหม่'} เข้าร่วมทีมแล้ว`, role === 'manager' ? 'บทบาท ผู้จัดการ' : 'บทบาท พนักงาน', '/partner/#/team', { managers: true });
+      }
+      return c.json({ shops, invites: await tx`select * from app.my_invites()` });
+    });
+  });
+
+  /* the ways to sign in this server offers (Google and LINE only when their keys are set) */
+  r.get('/sign-in-methods', (c) => c.json(auth.methods));
+  /* what the web app should offer: paying online when booking (off until a payment provider is connected) */
+  r.get('/config', (c) => c.json({ payments: PAYMENTS }));
+
+  /* dev only: the last sign-in code for an email (?email=) or a phone (?phone=+66...), since nothing is sent yet */
+  r.get('/dev/last-code', async (c) => {
+    if (!devLogin) fail(404, 'not_found');
+    const phone = c.req.query('phone');
+    const to = phone ? parse(z.string().regex(PHONE), phone) : parse(z.string().email(), c.req.query('email'));
+    const [row] = await worker`select payload->>'code' as code, created_at from sys.outbox
+                               where event_type = ${phone ? 'sms.sign_in_code' : 'email.sign_in_code'} and payload->>'to' = ${to} order by id desc limit 1`;
+    return row ? c.json(row) : fail(404, 'no_code');
+  });
+
+  /* dev only: the emails waiting in or sent from the outbox, as the reader would see them (nothing is sent) */
+  r.get('/dev/emails', async (c) => {
+    if (!devLogin) fail(404, 'not_found');
+    const rows = await worker`select id, event_type, payload->>'to' as to, created_at, published_at, attempts, last_error
+                              from sys.outbox where event_type like 'email.%' order by id desc limit 30`;
+    return c.html(`<!doctype html><meta charset="utf-8"><title>อีเมลในเครื่องทดลอง</title><body style="font-family:sans-serif;padding:20px">
+      <h1>อีเมลล่าสุด (เครื่องทดลอง)</h1><table cellpadding="6">${rows.map((x) => `<tr><td><a href="/api/dev/emails/${x.id}">#${x.id}</a></td><td>${x.eventType}</td><td>${String(x.to).replace(/</g, '&lt;')}</td>
+      <td>${x.publishedAt ? 'ส่งแล้ว' : x.lastError ? `พลาด: ${x.lastError.replace(/</g, '&lt;')}` : 'รอส่ง'}</td><td>${x.createdAt.toISOString()}</td></tr>`).join('')}</table>`);
+  });
+  r.get('/dev/emails/:id', async (c) => {
+    if (!devLogin) fail(404, 'not_found');
+    const [row] = await worker`select event_type, payload from sys.outbox where id = ${parse(z.coerce.number().int(), c.req.param('id'))} and event_type like 'email.%'`;
+    if (!row) fail(404, 'not_found');
+    const m = render(row.eventType, row.payload, { siteUrl });
+    return c.req.query('text') ? c.text(`${m.subject}\n\n${m.text}`) : c.html(m.html);
+  });
+
+  return r;
+}

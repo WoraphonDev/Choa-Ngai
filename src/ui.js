@@ -1,0 +1,163 @@
+/* Shared helpers: money and date formats, the review score box, rate-plan terms and the search box. */
+import * as C from '@gecko-ui-kit/components';
+import { popover } from '@gecko-ui-kit/overlays';
+import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays } from './data/catalog.js';
+import { store, freeUntil } from './store.js';
+import { t, LOCALE as LANG_LOCALE } from './i18n.js';
+import { money, thb } from './currency.js';
+
+export const LOCALE = LANG_LOCALE;
+export const BRAND_TH = 'เช่าง่าย';     // the Thai name
+export const BRAND_EN = 'Easy Rent';   // the English name (technical ids such as the database and X-ChouNgang-Signature keep ChouNgang)
+export const BRAND = t(BRAND_TH);      // the name people see, in this visit's language
+export const esc = C.esc;
+export const icon = C.icon;
+
+/* The kit's field (<label class="gk-field">) holds the hidden native <select> and then the kit's dropdown button, so
+   a click on the label's words goes to the native select, and on a Mac that opens the system's grey menu at the
+   field's corner. Open the kit's own list instead. (Better fixed in @gecko-ui-kit/overlays: the label should point
+   at the button.) Capture phase, so the label's default is stopped before the browser hands the click on. */
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const sel = e.target.closest?.('label')?.control;
+    if (!sel?.__dd || e.target.closest('.gk-dd, select')) return;
+    e.preventDefault();
+    sel.__dd.button.focus();
+    sel.__dd.open();
+  }, true);
+}
+/* prices: in the currency the traveller picked (a conversion for reading, see currency.js); bahtExact is what is paid */
+export const baht = money;
+export const bahtExact = thb;
+
+const fmt = (opt) => new Intl.DateTimeFormat(LOCALE, opt);
+const F = {
+  short: fmt({ weekday: 'short', day: 'numeric', month: 'short' }),
+  long: fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+  dm: fmt({ day: 'numeric', month: 'short' }),
+  dmy: fmt({ day: 'numeric', month: 'short', year: '2-digit' }),
+};
+const asDate = (d) => (typeof d === 'string' && d.length === 10 ? day(d) : new Date(d));
+/** "จ. 14 ธ.ค." */
+export const dShort = (d) => F.short.format(asDate(d));
+/** "วันจันทร์ที่ 14 ธันวาคม 2569" */
+export const dLong = (d) => F.long.format(asDate(d));
+export const dDM = (d) => F.dm.format(asDate(d));
+export const dDMY = (d) => F.dmy.format(asDate(d));
+/** "14 ธ.ค. 10:00" for a moment */
+export const dTime = (d) => `${F.dm.format(new Date(d))} ${String(new Date(d).getHours()).padStart(2, '0')}:${String(new Date(d).getMinutes()).padStart(2, '0')}`;
+export const daysText = (n) => t(n === 1 ? '{n} วัน·1' : '{n} วัน', { n });
+export const shopsText = (n) => t(n === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n });
+export const bikesText = (n) => t(n === 1 ? '{n} คัน·1' : '{n} คัน', { n });
+export const rangeText = (s) => `${dShort(s.from)} – ${dShort(s.to)}`;
+
+/* ---------- small HTML pieces ---------- */
+/** The review score the way booking sites show it: a word, the number of reviews, and the score in a box. */
+/** A shop as a small card: picture, name, score, a line or two, a price. It is what a pin on a map opens
+    (as on a booking site's map) and what the map view lists. lines and price are HTML; without href it is not a link. */
+export const shopMini = ({ href = '', img, name, score = 0, lines = [], price = '', attrs = '', cls = '' }) => {
+  const tag = href ? 'a' : 'div';
+  return `<${tag} class="cn-mini ${cls}" ${href ? `href="${href}"` : ''} ${attrs}><img src="${img}" alt="" loading="lazy">
+    <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(name)}</b>${score ? `<span class="cn-score__n">${score.toFixed(1)}</span>` : ''}</span>
+    ${lines.filter(Boolean).map((l) => `<small>${l}</small>`).join('')}${price ? `<span class="cn-mini__price">${price}</span>` : ''}</span></${tag}>`;
+};
+export const scoreBox = (score, reviews, { side = 'right', size = '' } = {}) => `<span class="cn-score cn-score--${side} ${size ? 'cn-score--' + size : ''}" aria-label="${t('คะแนน {s} จาก 10 จาก {n} รีวิว', { s: score.toFixed(1), n: reviews })}">
+  <span class="cn-score__text"><b>${scoreWord(score)}</b><small>${t('{n} รีวิว', { n: reviews.toLocaleString('en-US') })}</small></span><span class="cn-score__n">${score.toFixed(1)}</span></span>`;
+
+export const facList = (keys, max = 99) => keys.slice(0, max).map((k) => `<span class="cn-fac">${icon(facIcon(k))}${esc(facLabel(k))}</span>`).join('');
+
+/** The terms of a rate plan for a pickup day, as lines to show under a price. */
+export function planTerms(planId, shop, s) {
+  const until = freeUntil({ from: s.from, pick: s.pick || '10:00' }, shop);
+  const out = [];
+  if (planId === 'nonref') {
+    out.push({ icon: 'close', tone: 'muted', text: t('ไม่สามารถคืนเงินได้') }, { icon: 'card', tone: 'muted', text: t('ชำระเงินตอนจอง') });
+  } else {
+    out.push(until > new Date()
+      ? { icon: 'check', tone: 'good', text: t('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) }) }
+      : { icon: 'info', tone: 'muted', text: t('ยกเลิกได้ มีค่าธรรมเนียม 1 วัน') });
+    out.push({ icon: 'check', tone: 'good', text: t('<b>ไม่ต้องชำระล่วงหน้า</b> จ่ายที่ร้านตอนรับรถ') });
+  }
+  out.push(planId === 'full'
+    ? { icon: 'lock', tone: 'good', text: t('<b>ประกันเต็มรูปแบบ</b> ไม่มีค่าเสียหายส่วนแรก') }
+    : { icon: 'info', tone: 'muted', text: t('ประกัน พ.ร.บ. · ค่าเสียหายส่วนแรกตามจริง') });
+  return out;
+}
+export const termsHTML = (terms) => `<ul class="cn-terms">${terms.map((t) => `<li class="is-${t.tone}">${icon(t.icon)}<span>${t.text}</span></li>`).join('')}</ul>`;
+
+/* ---------- the search box: where · dates · times · Search ---------- */
+const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
+
+/**
+ * searchBox(el, { value, city: false hides the place field, compact, cta, onSearch(search) })
+ * Keeps its own copy of the search until Search is pressed; returns { value, set(v), open(field, anchor?), destroy() }.
+ */
+export function searchBox(el, { value = store.search(), city = true, compact = false, cta = t('ค้นหา'), onSearch } = {}) {
+  let v = { ...value };
+  let layer = null;
+  el.classList.add('cn-sboxhost');   // the box lays itself out by its own width (styles.css)
+  el.innerHTML = `<form class="cn-sbox ${compact ? 'cn-sbox--compact' : ''}" role="search" aria-label="${t('ค้นหารถเช่า')}">
+    ${city ? `<button type="button" class="cn-sbox__f" data-f="city" aria-haspopup="dialog">${icon('pin')}<span><small>${t('จุดหมาย')}</small><b data-out="city"></b></span></button>` : ''}
+    <button type="button" class="cn-sbox__f" data-f="dates" aria-haspopup="dialog">${icon('calendar')}<span><small>${t('วันรับรถ – วันคืนรถ')}</small><b data-out="dates"></b></span></button>
+    <button type="button" class="cn-sbox__f cn-sbox__f--time" data-f="time" aria-haspopup="dialog">${icon('clock')}<span><small>${t('เวลารับ – คืน')}</small><b data-out="time"></b></span></button>
+    <button type="submit" class="gk-btn gk-btn--primary cn-sbox__go">${icon('search')}<span>${esc(cta)}</span></button>
+  </form>`;
+  const form = el.firstElementChild;
+  const out = (k) => form.querySelector(`[data-out="${k}"]`);
+  const paint = () => {
+    if (city) out('city').textContent = v.city ? cityOf(v.city)?.name : t('ทุกจุดหมายในไทย');
+    out('dates').textContent = `${rangeText(v)} · ${daysText(rentalDays(v.from, v.to, v.pick, v.drop))}`;
+    out('time').textContent = `${v.pick} – ${v.drop}`;
+  };
+  paint();
+
+  const openers = {
+    city: (btn) => popover(btn, C.raw(`<div class="cn-pop cn-pop--city" role="listbox" aria-label="${t('จุดหมาย')}">
+        <button type="button" class="cn-opt ${!v.city ? 'is-on' : ''}" data-city="">${icon('globe')}<span><b>${t('ทุกจุดหมายในไทย')}</b><small>${t('{n} ร้าน', { n: store.shops().length })}</small></span></button>
+        ${CITIES.map((c) => `<button type="button" class="cn-opt ${v.city === c.id ? 'is-on' : ''}" data-city="${c.id}">${icon('pin')}<span><b>${c.name}</b><small>${c.name === c.en ? '' : `${c.en} · `}${shopsText(store.shops().filter((s) => s.city === c.id).length)}</small></span></button>`).join('')}
+      </div>`), {
+      label: t('จุดหมาย'), align: 'start',
+      onMount: (box, close) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-city]'); if (!b) return; v.city = b.dataset.city || ''; paint(); close(); }),
+    }),
+    dates: (btn, now) => popover(btn, C.raw(`<div class="cn-pop cn-pop--dates ${innerWidth >= 1100 ? '' : 'cn-pop--dates1'}"><div data-cal></div><p class="cn-pop__hint">${t('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</p></div>`), {
+      label: t('วันรับรถและวันคืนรถ'), align: 'start',
+      onMount: (box, close) => {
+        let ready = false;
+        const dp = C.dateRange(box.querySelector('[data-cal]'), {
+          months: innerWidth >= 1100 ? 2 : 1, min: today(), max: iso(addDays(today(), 240)), count: 'nights', locale: LOCALE,
+          presets: [{ label: t('สุดสัปดาห์นี้'), days: 3 }, { label: t('1 สัปดาห์'), days: 8 }, { label: t('1 เดือน'), days: 31 }],
+          onChange: (r) => { if (!ready || !r?.start || !r?.end) return; v.from = r.start; v.to = r.end; paint(); setTimeout(() => { close(); if (now) onSearch?.({ ...v }); }, 260); },
+        });
+        dp?.set?.({ start: v.from, end: v.to });
+        ready = true;
+      },
+    }),
+    time: (btn) => popover(btn, C.raw(`<div class="cn-pop cn-pop--time">
+        <div class="cn-times">${[['pick', t('เวลารับรถ')], ['drop', t('เวลาคืนรถ')]].map(([k, l]) => `<label class="gk-field cn-times__col"><span>${l}</span><select class="gk-input" data-t="${k}">${TIMES.map((x) => `<option${x === v[k] ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>
+        <p class="cn-pop__hint">${icon('info')} ${t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับเกิน 1 ชม. นับเพิ่ม 1 วัน')}</p>
+        ${C.btn(t('ตกลง'), { variant: 'primary', block: true, attrs: 'data-ok' })}
+      </div>`), {
+      label: t('เวลารับและคืนรถ'), align: 'end',
+      onMount: (box, close) => {
+        /* two of the kit's dropdowns: each opens on top of this pop-over and leaves it open */
+        box.addEventListener('change', (e) => { const sl = e.target.closest?.('select[data-t]'); if (sl) { v[sl.dataset.t] = sl.value; paint(); } });
+        box.querySelector('[data-ok]').addEventListener('click', close);
+      },
+    }),
+  };
+  /* open(field, anchor): from somewhere else on the page (the booking bar), the pop-over opens there, by what was
+     pressed, and the change applies at once (no scrolling to the box) */
+  const open = (f, at) => { const btn = at || form.querySelector(`[data-f="${f}"]`); if (btn) layer = openers[f](btn, !!at); };
+  form.addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) open(b.dataset.f); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); onSearch?.({ ...v }); });
+
+  return {
+    get value() { return { ...v }; },
+    set: (nv) => { v = { ...v, ...nv }; paint(); },
+    open,
+    destroy: () => { layer?.close?.(); el.innerHTML = ''; },
+  };
+}
+
+/** The query string of a search, for links to the results page. */
+export const searchQuery = (s = store.search()) => new URLSearchParams({ ...(s.city ? { city: s.city } : {}), from: s.from, to: s.to, pick: s.pick, drop: s.drop }).toString();

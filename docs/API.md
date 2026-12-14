@@ -1,0 +1,301 @@
+# API ของเช่าง่าย (Easy Rent)
+
+Backend ที่ต่อกับฐานข้อมูล PostgreSQL ใน `db/` · Node.js + [Hono](https://hono.dev) + [postgres.js](https://github.com/porsager/postgres) + Zod · โค้ดอยู่ใน `server/`
+
+```bash
+npm run db start        # PostgreSQL ในเครื่อง: migration + ข้อมูลตัวอย่าง (ครั้งแรก) · stop / reset / env
+cp .env.example .env    # ครั้งแรก
+npm run api             # http://localhost:8787/api (รีสตาร์ตเองเมื่อแก้โค้ด)
+npm run test:api        # เทสต์ราคา + เทสต์ API กับฐานข้อมูลจริง (ข้ามถ้าไม่มี DATABASE_URL)
+```
+
+`npm run dev` (Vite) ส่งต่อ `/api` ไปที่ `:8787` ให้ หน้าเว็บจึงเรียก `/api/...` ได้จาก origin เดียวกัน และ cookie ของ session ใช้ได้ทันที
+
+## กติกา
+
+- **เงินเป็นสตางค์ (จำนวนเต็ม) ทุกช่อง** เช่น `totalAmount: 198000` = ฿1,980 · วันที่ `YYYY-MM-DD` · เวลา `HH:MM` (เวลาไทย)
+- ชื่อ field ใน JSON เป็น camelCase (คอลัมน์ในฐานข้อมูลเป็น snake_case)
+- error เป็น `{ "error": "code" }` ภาษาอังกฤษ หน้าเว็บแปลเอง เช่น `sold_out`, `not_cancellable`, `invalid` (มี `issues`), `unauthenticated`, `not_a_member`
+- ราคาคำนวณที่ server เสมอ (`server/lib/pricing.js` กฎเดียวกับเดโม) หน้าเว็บส่งแค่รุ่น แพ็กเกจ และจำนวน
+- ทุกคำขอทำงานในธุรกรรมที่บอกฐานข้อมูลว่าใครถาม (`app.user_id`) และร้านไหน (`app.shop_id`) Row Level Security จึงกันข้อมูลให้เองแม้โค้ดจะพลาด
+- ฝั่งร้านส่ง header `X-Shop-Id: <uuid ของร้าน>` (ได้จาก `GET /api/me` หรือ `/api/partner/shops`) ผู้ที่ไม่ใช่พนักงานร้านนั้นได้ 403
+
+## การล็อกอิน
+
+ใช้ [Better Auth](https://better-auth.com) (`server/better-auth.js`) ไม่มีรหัสผ่าน เข้าสู่ระบบได้ 5 ทาง:
+
+- **รหัส 6 หลักทาง SMS** (เบอร์โทร E.164 เช่น `+66812345678` หน้าเว็บแปลง `081-234-5678` ให้เอง) ใช้ได้ 5 นาที ผิดได้ 5 ครั้ง ขอรหัสได้นาทีละครั้งต่อเบอร์ (ขอซ้ำเร็วไปได้ `429 WAIT_BEFORE_RESEND` และรหัสเดิมยังใช้ได้) ผู้ใช้ที่มีแต่เบอร์ไม่มีอีเมลใน `core.users` (ตารางของ Better Auth เก็บ `<ตัวเลข>@phone.invalid` แทน เพราะต้องมีอีเมล)
+- **รหัส 6 หลักทางอีเมล** (email OTP) ใช้ได้ 10 นาที ผิดได้ 5 ครั้ง เก็บแบบ hash
+- **Google** และ **LINE** ปุ่มขึ้นเองเมื่อใส่ `GOOGLE_CLIENT_ID/SECRET` หรือ `LINE_CHANNEL_ID/SECRET` ใน `.env` (ตั้ง redirect URL ที่ Google/LINE เป็น `<BETTER_AUTH_URL>/api/auth/callback/google` หรือ `/line`)
+- **passkey** (ลายนิ้วมือ ใบหน้า รหัสเครื่อง) เพิ่มได้หลังเข้าสู่ระบบ จากเมนูบัญชี › เพิ่ม passkey ผูกกับโดเมนใน `BETTER_AUTH_URL`
+- **ยืนยัน 2 ขั้นตอน** (แอป Authenticator, 0043) แต่ละคนเปิดเองที่บัญชีของฉัน › ความปลอดภัย: `POST /api/auth/two-factor/enable {}` → `{ totpURI, backupCodes[10] }` แล้ว `POST /api/auth/two-factor/verify-totp { code }` (เลขแรกจากแอป) จึงเปิดจริง · เปิดแล้ว `POST /api/auth/sign-in/email-otp` และ `/api/auth/phone-number/verify` ตอบ `{ twoFactorRedirect: true, twoFactorMethods: ['totp'] }` แทน session (เก็บ cookie ที่ลงชื่อไว้ 10 นาที) แล้วต่อด้วย `POST /api/auth/two-factor/verify-totp { code, trustDevice? }` หรือ `/verify-backup-code { code, trustDevice? }` ได้ session ที่ `signInMethod = 'totp'` · `trustDevice` จำเครื่องนี้ 30 วัน (ไม่ใช้กับทีมงานหลังบ้าน: ถามเลขจากแอปทุกครั้ง) · ปิด `POST /api/auth/two-factor/disable {}` · รหัสสำรองชุดใหม่ `POST /api/auth/two-factor/generate-backup-codes {}` · passkey, Google และ LINE ไม่ถามเลขจากแอป · `auth.session."signInMethod"`: passkey, email, phone, totp, google, line, dev
+
+session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite=Lax, 30 วัน) หรือส่ง `Authorization: Bearer <token>` (token มาใน header `set-auth-token` ของคำตอบตอนเข้าสู่ระบบ)
+
+ผู้ใช้ของ Better Auth คือแถวเดียวกับ `core.users` (id เดียวกัน): อีเมลหรือเบอร์ที่มีใน `core.users` อยู่แล้วเข้าสู่ระบบครั้งแรกได้ id เดิม การจองเดิมจึงยังเป็นของคนนั้น และเข้าทางอีเมลหรือเบอร์ของคนเดียวกันก็ได้บัญชีเดียวกัน อีเมลหรือเบอร์ใหม่ได้ผู้ใช้ใหม่ ตารางของ Better Auth อยู่ใน schema `auth` (`db/migrations/0004_better_auth.sql` และคอลัมน์เบอร์โทรใน `0005_phone_sign_in.sql`) และเข้าถึงด้วย role worker เท่านั้น
+
+**อีเมลและ SMS** ทุกข้อความถูกเขียนลง `sys.outbox` ก่อน แล้ว `server/outbox.js` ที่รันอยู่ใน API ส่งออกทันที:
+
+| event | ส่งเมื่อ | ถึงใคร |
+|---|---|---|
+| `email.sign_in_code` | ขอรหัสเข้าสู่ระบบทางอีเมล | อีเมลนั้น |
+| `sms.sign_in_code` | ขอรหัสทาง SMS | เบอร์นั้น (ยังไม่ส่ง รอเลือกผู้ให้บริการ) |
+| `email.booking_confirmed` | จองสำเร็จ: เขียนใน transaction เดียวกับการจอง จองไม่สำเร็จจึงไม่มีอีเมล | อีเมลผู้ติดต่อที่กรอกตอนจอง · มีหมายเลขการจอง PIN วันเวลา ร้าน (โทร แผนที่) ราคา ยกเลิกฟรีถึงเมื่อไร และลิงก์กลับหน้าการจอง (`PUBLIC_URL`) |
+| `email.booking_dates_changed` | เปลี่ยนวันสำเร็จ | อีเมลผู้ติดต่อ · วันเดิมกับวันใหม่ ราคาเดิมกับราคาใหม่ และรายละเอียดเหมือนอีเมลยืนยัน (ไม่มี PIN เพราะระบบเก็บแค่ hash จึงบอกว่าใช้ชุดเดิม) |
+| `email.booking_cancelled` | ยกเลิกสำเร็จ | อีเมลผู้ติดต่อ · ค่ายกเลิก (หรือฟรี) การจองที่ยกเลิก และปุ่มจองใหม่ |
+| `email.shop_booking_new` | จองสำเร็จ | ร้าน: อีเมลของร้าน (`shop.shops.email`) และอีเมลของเจ้าของและผู้จัดการ ไม่ซ้ำกัน หนึ่งแถวต่อคน · ชื่อ เบอร์ อีเมล ใบขับขี่ของลูกค้า วันเวลา รถ บริการเสริม ที่ส่งรถ คำขอพิเศษ เงินที่ต้องเก็บ มัดจำ ค่าคอมมิชชัน และปุ่มไปหน้าการจองนั้นในเว็บสำหรับร้าน `/partner/#/bookings/<ref>` (ไม่มี PIN) |
+| `email.shop_booking_dates_changed` | เปลี่ยนวันสำเร็จ | ร้าน · วันเดิมกับวันใหม่ ยอดเดิมกับยอดใหม่ |
+| `email.shop_booking_addons_added` | ลูกค้าเพิ่มบริการเสริมหลังจอง (0025) | ร้าน · รายการที่เพิ่ม ยอดที่เก็บเพิ่มที่ร้าน ที่ส่งรถและเที่ยวบิน/เรือ |
+| `email.shop_booking_cancelled` | ยกเลิกสำเร็จ | ร้าน · เหตุผลที่ลูกค้าให้ ค่ายกเลิก และบอกว่ารถกลับมาว่างในปฏิทินแล้ว |
+| `email.shop_invite` | ร้านเชิญเข้าทีม (0030) | อีเมลที่ได้รับเชิญ · ชื่อร้าน บทบาท ผู้เชิญ วันหมดอายุ และปุ่มไปเว็บสำหรับร้าน · ภาษาตามภาษาอีเมลของร้าน |
+
+**ภาษาของอีเมล** อีเมลถึงลูกค้าเป็นภาษาไทยหรืออังกฤษตาม `core.users.language` ซึ่งตั้งตอนสมัครจากภาษาที่เว็บใช้อยู่ (cookie `cn-lang` ที่เว็บตั้ง ถ้าไม่มีใช้ `Accept-Language`: ไทยหรือไม่ระบุ = ไทย อย่างอื่น = อังกฤษ) และเปลี่ยนได้ที่บัญชีของฉันหรือปุ่มภาษาบนเว็บ · รหัสเข้าสู่ระบบใช้ภาษาของเว็บตอนขอรหัส (`langFrom()` ใน `server/better-auth.js`) · อีเมลการจองภาษาอังกฤษใช้ชื่อร้าน แพ็กเกจ และบริการเสริมภาษาอังกฤษ · อีเมลถึงร้านเป็นภาษาที่ร้านเลือก (`shop.shops.language` th/en ตั้งใน `PUT /api/partner/details { language }` หรือ `PUT /api/partner/language { language }` ทั้งคู่บันทึก audit) · ข้อความทั้งหมดอยู่ใน `server/messages.js`
+
+การจองทำในชื่อลูกค้าใต้ Row Level Security ซึ่งไม่เห็นอีเมลของเจ้าของร้าน อีเมลของร้านจึงเขียนผ่าน `booking.queue_shop_mail()` (`0006_shop_mail.sql`, SECURITY DEFINER) ที่ตอบแค่จำนวนผู้รับ ไม่ส่งที่อยู่กลับ และรับเฉพาะลูกค้าของการจองนั้นหรือพนักงานร้าน
+
+
+- **อีเมล** ส่งผ่าน [Resend](https://resend.com) เมื่อใส่ `RESEND_API_KEY` และ `MAIL_FROM` ใน `.env` (ต้องยืนยันโดเมนใน Resend ก่อน) แพ็กเกจฟรีส่งได้วันละ 100 ฉบับ เดือนละ 3,000 ฉบับ ข้อความและหน้าตาอีเมลอยู่ใน `server/messages.js`
+- **SMS** ยังไม่ได้เลือกผู้ให้บริการ รหัส SMS จึงรออยู่ใน outbox (เครื่องทดลองแสดงให้ในหน้าเข้าสู่ระบบ)
+- ส่งไม่สำเร็จจะลองใหม่ ห่างขึ้นเรื่อย ๆ (10 วินาที ถึง 12 ชั่วโมง สูงสุด 8 ครั้ง) ถ้าผู้ให้บริการปฏิเสธ (เช่น อีเมลผิด) หรือรหัสหมดอายุแล้ว จะเลิกส่งทันที ดูได้จาก `published_at is null and attempts >= 8` และ `last_error`
+- รัน API หลายตัวพร้อมกันได้ แต่ละแถวถูกจองด้วย `FOR UPDATE SKIP LOCKED` และส่ง idempotency key ไปที่ Resend อีเมลจึงไม่ซ้ำ · `OUTBOX=off` ให้ API ตัวนั้นไม่ส่ง
+- ส่งแล้วลบรหัสเข้าสู่ระบบและ PIN ออกจากแถว (ยกเว้นเครื่องทดลอง) ตารางจึงไม่เก็บรหัสที่ยังใช้ได้
+- **ดูอีเมลในเครื่องทดลอง** (`DEV_LOGIN=1`) โดยไม่ต้องส่งจริง: เปิด `/api/dev/emails` แล้วกดดูแต่ละฉบับ (`?text=1` ดูแบบข้อความล้วน)
+
+**ของทดลอง** (`DEV_LOGIN=1` เท่านั้น server ไม่ยอมเปิดถ้า `NODE_ENV=production`): รหัสพิมพ์ใน log ของ API และหน้าเข้าสู่ระบบแสดงให้ · `GET /api/dev/last-code?email=` หรือ `?phone=+66...` · `POST /api/auth/dev/sign-in { email }` เข้าเป็นผู้ใช้ที่มีอยู่ทันที (ตอบ `token`)
+
+ผู้ใช้ในข้อมูลตัวอย่าง: `demo@example.com` (ผู้ใช้ทดลอง และเจ้าของร้านนิมมาน วีลส์) · `reviewer1@example.com` ถึง `reviewer10@example.com`
+
+## Endpoint
+
+### ทุกคน
+
+| Method | Path | ทำอะไร |
+|---|---|---|
+| GET | `/api/health` | ตรวจว่า API และฐานข้อมูลทำงาน |
+| GET | `/api/settings` | ค่าตั้งค่ากลางของแพลตฟอร์ม `{ settings: { 'commission.rate': 0.12, 'insurance.small_per_day': 8000, 'review.days': 30, ... } }` (ตาราง `sys.settings`, ทีมงานแก้ในหลังบ้าน) · เงินเป็นสตางค์ percent เป็น 0–1 · เก็บในแคช 1 นาที ทั้งเบราว์เซอร์และเซิร์ฟเวอร์ (`server/lib/settings.js`) · เว็บโหลดตอนเปิด แล้วส่งให้ `applySettings` ใน `src/config.js` (ค่าในไฟล์นั้นเป็นค่าเริ่มต้นสำหรับเดโมที่ไม่ต่อเซิร์ฟเวอร์) |
+| GET | `/api/cities` | จุดหมาย จำนวนร้าน ราคาเริ่มต้น รูป |
+| GET | `/api/models` | ประเภทรถ รุ่น บริการ |
+| GET | `/api/search?city=cnx&from=&to=&pick=10:00&drop=10:00&sort=rec\|price\|score\|near&type=scooter,maxi&facilities=delivery&maxPerDay=30000` | ร้านในจุดหมายพร้อมรุ่นที่ว่างทุกวันและราคาทุกแพ็กเกจ ร้านที่รถเต็มอยู่ท้าย · `sponsored` = ร้านที่ซื้อโฆษณา เรียงตามราคาประมูล |
+| GET | `/api/shops/:slug?from=&to=&pick=&drop=` | หน้าร้าน: รูปพร้อมเครดิต บริการ บริการเสริม คะแนนย่อย รีวิวล่าสุด และตารางรถว่าง (เมื่อใส่วันที่) · `bookedLast24h` จำนวนการจองของร้านใน 24 ชม. ที่ผ่านมา (`booking.shop_recent_bookings`, 0017) · `reviewTopics` จำนวนรีวิวของแต่ละหัวข้อ `{ bike: n, … }` (`REVIEW_TOPICS` ใน `src/config.js`) |
+| GET | `/api/rates` | อัตราแลกเปลี่ยนสำหรับแสดงราคาในสกุลอื่น (แสดงเท่านั้น ร้านคิดเงินเป็นบาท): `{ base: 'THB', date, source: 'ECB', rates: { USD: 0.0295, … } }` ต่อ 1 บาท จากอัตราอ้างอิงรายวันของธนาคารกลางยุโรป เก็บในหน่วยความจำ 6 ชั่วโมง ถ้ายังดึงไม่ได้สักครั้งตอบ 503 `rates_unavailable` (หน้าเว็บจะแสดงเป็นบาท) · `RATES_URL=off` ปิดการดึง (`server/rates.js`) |
+| POST | `/api/ads/events` `{ shop, kind: view\|click, placement: search_top\|search_inline, session }` | การ์ดโฆษณาของร้านในผลการค้นหาถูกเห็น (ครึ่งการ์ดบนจอ 1 วินาที) หรือถูกกด ไม่ต้องเข้าสู่ระบบ ไม่เก็บข้อมูลส่วนตัว: `session` เป็นค่าสุ่มของแท็บ (16–64 ตัว) เก็บแค่ hash · นับการแสดงผล 1 ครั้งต่อชั่วโมง และคลิกที่คิดเงิน 1 ครั้งต่อวัน ต่อแท็บต่อร้าน (คลิกซ้ำบันทึก 0 บาท) ราคาคลิกคือราคาของร้านตอนนั้น ร้านที่ปิดโฆษณาไม่นับ → `{ ok }` · 120 ครั้งต่อนาทีต่อ IP (0029) |
+| POST | `/api/bookings/find` `{ ref, pin }` | หาการจองโดยไม่ต้องเข้าสู่ระบบ (หน้า "หาการจองของฉัน"): หมายเลขการจอง (มีหรือไม่มีจุดก็ได้) และ PIN ตรงกัน → สรุปการจองสำหรับอ่าน และบัญชีที่ใช้จองแบบปิดบางส่วน (`r•••@example.com`) ไม่มีชื่อ เบอร์ หรืออีเมลเต็ม · หมายเลขผิดและ PIN ผิดตอบเหมือนกัน (404 `not_found`) · ลองผิดได้ 5 ครั้งใน 15 นาที และ 10 ครั้งต่อวันต่อหมายเลข 30 ครั้งใน 15 นาทีต่อ IP แล้วตอบ 429 `too_many_tries` (นับในฐานข้อมูล ทุกเครื่อง API ใช้ตัวนับเดียวกัน: 0034_rate_counters) |
+| GET | `/api/shops/:slug/reviews?limit=&offset=&sort=new\|high\|low&band=great\|good\|okay\|poor&lang=th\|en&topic=` | รีวิวทั้งหมด (หน้าละไม่เกิน 50) เรียงใหม่สุด คะแนนสูงไปต่ำ หรือต่ำไปสูง กรองช่วงคะแนน (`REVIEW_BANDS` ใน `src/config.js`: 9+, 7–8.9, 5–6.9, ต่ำกว่า 5) ภาษา และหัวข้อ (`topic` = คีย์ของ `REVIEW_TOPICS`: รีวิวที่ข้อความมีคำของหัวข้อนั้น) · ตอบ `{ reviews, total, counts: { band, lang } }` (`total` = จำนวนที่ตรงตัวกรอง, `counts` = จำนวนในแต่ละช่วงและภาษา ใช้แสดงบนปุ่มกรอง) · แต่ละรีวิวมี `shopReply` |
+| GET | `/api/shops/:slug/questions?limit=&offset=` | คำถามจากนักเดินทางที่ร้านตอบแล้ว ใหม่สุดก่อน (หน้าละไม่เกิน 50) `{ questions: [{ id, body, language, answer, askedAt, answeredAt }], total }` ไม่มีชื่อคนถาม |
+| GET | `/api/tours?city=&shop=&category=` | ทริปที่ขายอยู่ของร้านที่เปิด (0024) ต้องมี `city` (รหัสหรือ slug) หรือ `shop` (slug) (`422 city_or_shop`) · `category`: `snorkel\|dive\|island\|fishing\|land` · ราคา `adultPrice`, `childPrice` เป็นสตางค์ `pricing: person\|group` · `bookedWeek`: จำนวนการจองที่ไม่ยกเลิกใน 7 วันที่ผ่านมา (หน้ากิจกรรม "ยอดนิยมช่วงนี้") |
+| GET | `/api/tours/:city/:slug` | ทริปเดียว พร้อมรอบ (`departures: [{ id, start, end, days (0 = อาทิตย์), label, seats }]`) |
+| GET | `/api/tours/:city/:slug/days?from=&to=` | ที่ว่างแต่ละวัน (ไม่เกิน 62 วัน) `{ from, to, days: { 'YYYY-MM-DD': [{ departureId, start, left, closed }] } }` · รอบที่ใกล้ออกเกินไปไม่แสดง |
+| GET | `/api/packages?city=&shop=` | แพ็กเกจรถ + ทริปที่ขายอยู่ (0026) ของร้านที่เปิด และทริปที่ขึ้นเว็บแล้ว `{ packages: [{ id, uuid, shopId, shop, city, model, modelName, perDay, minDays, off: { type: baht\|percent, value (สตางค์ หรือ %) }, title, trip }] }` · `perDay` เป็นสตางค์ (ราคาฐานต่ำสุดของรุ่นในร้าน) |
+| GET | `/api/guides/:city` | คู่มือของจุดหมาย (`catalog.cities.slug`, 0020): `{ city, districts: [{ slug, nameTh, nameEn, nameZh, lat, lng }], places: [{ slug, kind: airport\|pier\|bus\|train, code, ... }], tips }` · `tips` เฉพาะที่เผยแพร่ของร้านที่เปิดอยู่ (`section, scope: city\|district\|place, area, language, body, sourceUrl, reviewedAt, shopSlug, shopNameTh, shopNameEn`) · cache 60 วินาที |
+
+### ผู้ใช้ที่ล็อกอิน
+
+| Method | Path | ทำอะไร |
+|---|---|---|
+| GET | `/api/sign-in-methods` | วิธีเข้าสู่ระบบที่เปิดอยู่ `{ email, phone, passkey, google, line, dev, twoFactor, adminGoogle }` (adminGoogle: ปุ่ม Google ในหน้าเข้าหลังบ้าน มีเมื่อมี Google และไม่ได้ตั้ง `ADMIN_URL`) (ไม่ต้องล็อกอิน) |
+| GET | `/api/config` | สิ่งที่เว็บควรเปิดให้ใช้ `{ payments }` (ไม่ต้องล็อกอิน) · `payments` เป็น false จนกว่าจะตั้ง `PAYMENTS=on` เมื่อต่อระบบชำระเงินแล้ว: ระหว่างนั้นไม่มีแพ็กเกจที่ต้องจ่ายตอนจองในผลค้นหาและหน้าร้าน และ `POST /api/bookings` ที่ส่ง `paymentMode: 'pay_now'` ได้ 422 `payments_not_ready` |
+| POST | `/api/auth/phone-number/send-otp` `{ phoneNumber }` | ส่งรหัสทาง SMS (Better Auth) |
+| POST | `/api/auth/phone-number/verify` `{ phoneNumber, code }` | เข้าสู่ระบบด้วยรหัส SMS ครั้งแรกสร้างผู้ใช้ให้ (Better Auth) |
+| POST | `/api/auth/email-otp/send-verification-otp` `{ email, type: "sign-in" }` | ส่งรหัสทางอีเมล (Better Auth) |
+| POST | `/api/auth/sign-in/email-otp` `{ email, otp }` | เข้าสู่ระบบด้วยรหัส (Better Auth) |
+| POST | `/api/auth/sign-in/social` `{ provider: "google"\|"line", callbackURL }` | ได้ `url` ไปหน้า Google/LINE (Better Auth) |
+| POST | `/api/auth/passkey/*` | ลงทะเบียนและใช้ passkey (Better Auth ผ่าน `@better-auth/passkey/client`) |
+| POST | `/api/auth/sign-out` `{}` | ออกจากระบบ |
+| GET | `/api/me` | ข้อมูลผู้ใช้ ร้านที่เป็นพนักงาน และคำเชิญร่วมทีมที่ส่งถึงอีเมลนี้ `invites: [{ id, shopId, slug, nameTh, role, invitedBy, expiresAt }]` (`{ user: null }` เมื่อยังไม่ได้เข้าสู่ระบบ) |
+| POST | `/api/me/invites/{id}/accept` · `/decline` | รับหรือไม่รับคำเชิญร่วมทีมของร้าน (ต้องเข้าสู่ระบบด้วยอีเมลที่ได้รับเชิญ) · ตอบ `{ shops, invites }` · `unknown_invite`, `invite_expired` (0030) |
+| POST | `/api/bookings` | จอง (ดูตัวอย่างด้านล่าง) · ตัดรถว่างทุกวันในธุรกรรมเดียว ถ้าไม่พอได้ `409 sold_out` · ตอบ PIN ครั้งเดียว |
+| GET | `/api/me/bookings?tab=upcoming\|past\|cancelled` | การจองของฉัน |
+| GET | `/api/bookings/:ref` | รายละเอียดการจอง พร้อม `cancelFeeNow` (ถ้ายกเลิกตอนนี้เสียเท่าไร) · ชื่อภาษาอังกฤษ `shopNameEn`, `planNameEn`, `addons[].nameEn` และ `customerLanguage` (ภาษาของอีเมลถึงลูกค้า) |
+| POST | `/api/bookings/:ref/cancel` `{ reason? }` | ยกเลิก คิดค่าธรรมเนียมตามแพ็กเกจ แล้วคืนรถเข้าระบบ |
+| POST | `/api/bookings/:ref/addons` `{ addons: [code], deliveryAddress?, arrivalNote? }` | เพิ่มบริการเสริมในการจองที่ยืนยันแล้ว ถึง 2 ชม. ก่อนรับรถ (0025) จ่ายที่ร้าน: ยอดเข้า `totalAmount` และ `payAtShopAmount` · `200 { booking, added, amount }` · `409 too_late \| not_changeable \| addon_already_booked` · `422 unknown_addon \| delivery_address_required` |
+| GET | `/api/bookings/:ref/change-dates?from=&to=&pick=&drop=` | ถ้าเปลี่ยนเป็นวันนี้: ว่างไหม (`available`, `short` = รุ่นที่ไม่พอ) ยอดใหม่ (`totalAmount`, `difference`) · รถของการจองนี้เองนับเป็นว่างให้ตัวเอง · ไม่เปลี่ยนอะไร |
+| POST | `/api/bookings/:ref/change-dates` `{ from, to, pick?, drop? }` | เปลี่ยนวัน: รถรุ่นเดิม แพ็กเกจเดิม ราคาของวันใหม่ (รวมส่วนลดเช่ายาว) คืนรถวันเดิมและตัดรถวันใหม่ในธุรกรรมเดียว ไม่พอได้ `409 sold_out` และการจองยังเป็นวันเดิม · เฉพาะการจองที่ยืนยันแล้วและไม่มีแพ็กเกจไม่คืนเงิน (`409 not_changeable`) |
+| GET | `/api/bookings/:ref/alternatives` | จองซ้อนที่ร้านจัดการไม่ทันกำหนด: ร้านอื่นในเมืองเดียวกันที่มีรถว่างวันเดียวกัน เรียงตามระยะทาง (`awayKm`, `sameBikes`, รุ่นพร้อมแพ็กเกจและราคา) |
+| POST | `/api/bookings/:ref/move` `{ shop, lines: [{ model, plan, qty }] }` | ย้ายไปร้านนั้น: สร้างการจองใหม่ การจองเดิมยกเลิกโดยไม่มีค่าธรรมเนียม (`moved_to_booking_id`) ได้อีเมลทั้งสองร้านและลูกค้า · ใช้ได้เมื่อเลยกำหนดแล้วเท่านั้น |
+| POST | `/api/bookings/:ref/review` `{ score?, aspects?: { bike, clean, staff, value, handover }, body?, language? }` | รีวิวการจองที่คืนรถแล้ว (ครั้งเดียว) · รีวิวได้ภายใน `review.days` วันหลังคืนรถ (ค่าตั้งค่ากลาง ค่าเริ่มต้น 30 นับจากเวลาที่ร้านรับรถคืนจริง) หลังจากนั้นตอบ 409 `review_closed` · การจองของฉัน (`/api/me/bookings?detail=1`) มี `review.status`, `review.shopReply`, `review.shopRepliedAt` ให้หน้า "รีวิวของฉัน" |
+| GET | `/api/me/questions?shop=slug` | คำถามที่ฉันถาม (ทุกสถานะ open/answered/hidden) ร้านเดียวหรือทุกร้าน |
+| POST | `/api/shops/:slug/questions` `{ body, language? }` | ถามร้าน 5–500 ตัวอักษร ขึ้นเป็น open ยังไม่แสดงในหน้าร้าน · 429 `too_many_questions` เมื่อมีคำถามรอตอบที่ร้านนี้ 3 ข้อ หรือถามเกิน 10 ข้อใน 24 ชม. |
+| GET / PUT / DELETE | `/api/me/saved`, `/api/me/saved/:slug` | ร้านที่บันทึก |
+| GET | `/api/me/notifications?limit=30` | กระดิ่ง: `{ items: [{ id, kind, title, body, link, readAt, createdAt }], unread }` ใหม่สุดก่อน · เขียนเมื่อจอง เปลี่ยนวัน ยกเลิก (ตัวเอง) และเมื่อร้านส่งมอบรถ รับคืน บันทึกว่าไม่มารับ หรือตอบข้อความ (ร้านแจ้งผ่าน `core.notify_customer` ใน `0007_notifications.sql` ได้เฉพาะลูกค้าของร้านตัวเอง ข้อความจากร้านเดียวกันที่ยังไม่อ่านรวมเป็นแถวเดียว) |
+| POST | `/api/me/notifications/read` | `{ ids: [...] }` ทำว่าอ่านแล้ว ไม่ส่ง ids = ทั้งหมด → `{ marked }` |
+| GET / PATCH | `/api/me/profile` | บัญชีของฉัน: ชื่อ ชื่อที่แสดง ประเทศ ใบขับขี่ ภาษา สกุลเงินที่แสดง (`currency` หนึ่งใน `src/currency-list.js`) และการรับอีเมล (`emailReminders`, `emailReviewRequests`, `emailTripIdeas` ทริปแนะนำในอีเมลเตือนวันรับรถ, `marketingOptIn`) · แก้อีเมลหรือเบอร์ที่นี่ไม่ได้ (422) |
+| GET | `/api/me/export` | ดาวน์โหลดข้อมูลทั้งหมดของฉันเป็น JSON (PDPA สิทธิขอสำเนา) |
+| POST | `/api/me/delete` | ปิดบัญชี `{ confirm: 'DELETE' }` · 409 `active_bookings` ถ้ายังมีการจองที่ยังไม่จบ, 409 `shop_member` ถ้ายังเป็นพนักงานร้าน · ลบข้อมูลส่วนตัว passkey และ session ทั้งหมด การจองเดิมยังอยู่กับร้านแต่ไม่ผูกกับบัญชี |
+| GET / POST | `/api/auth/list-sessions`, `/api/auth/revoke-session`, `/api/auth/revoke-other-sessions`, `/api/auth/passkey/list-user-passkeys`, `/api/auth/passkey/delete-passkey` | อุปกรณ์ที่เข้าสู่ระบบอยู่และ passkey (endpoint ของ Better Auth ใช้ในหน้า บัญชีของฉัน › ความปลอดภัย) |
+| GET | `/api/me/threads`, `/api/me/threads/:id` | แชตกับร้าน (เปิดอ่านแล้วล้างจำนวนที่ยังไม่อ่าน) |
+| POST | `/api/me/threads` `{ shop, booking?, body }` | ส่งข้อความถึงร้าน (สร้างบทสนทนาให้ในข้อความแรก) → `{ threadId, message, autoReply }` · `autoReply` คือคำตอบอัตโนมัติของร้าน (`sender_type: auto_reply`) เมื่อร้านเปิดไว้ จากข้อมูลร้าน (`src/data/auto-reply.js`) ในภาษาที่ลูกค้าพิมพ์ เรื่องอื่นตอบว่าได้รับแล้วไม่เกิน 1 ครั้งใน 6 ชม. ต่อบทสนทนา ไม่มีคำตอบ = `null` |
+
+```json
+POST /api/bookings
+{
+  "shop": "nimman-wheels", "from": "2027-01-10", "to": "2027-01-13", "pick": "10:00", "drop": "10:00",
+  "lines": [{ "model": "click125", "plan": "full", "qty": 2 }],
+  "addons": ["helmet2"],
+  "guest": { "firstName": "ผู้ใช้", "lastName": "ทดลอง", "email": "demo@example.com", "phone": "+66812345678", "countryCode": "TH", "licenceType": "th" },
+  "rider": { "firstName": "Anna", "lastName": "Schmidt" },
+  "paymentMode": "at_shop", "deliveryAddress": "Kata Palm Resort", "arrivalNote": "TG 225", "specialRequest": "หมวกไซซ์ L"
+}
+```
+
+`rider` ใส่เมื่อจองให้คนอื่น (เหมือน "I'm booking for someone else" ของ Booking.com) ไม่ใส่ = ผู้จองขับเอง · `guest` คือผู้จอง ได้อีเมลยืนยันและ PIN และเป็นคนที่ร้านติดต่อ ส่วนผู้ขับขี่ต้องแสดงบัตรและใบขับขี่ของตัวเองที่ร้าน · รายละเอียดการจองตอบ `guest.riderFirstName`, `guest.riderLastName` (null เมื่อผู้จองขับเอง) และรายการการจองของร้านใช้ชื่อผู้ขับขี่เป็น `guest` (`0012_booking_rider.sql`)
+
+**แพ็กเกจรถ + ทริป (0026):** ใส่ `"package": { "id": "<uuid ของแพ็กเกจ>", "departureId", "day", "adults", "children", "pickupAddress"? }` ใน `POST /api/bookings` → จองรถและทริปใน transaction เดียว (ทริปเต็มหรือปิดรอบ = ไม่มีการจองใดเกิดขึ้น) · ตอบ `tourBooking: { ref, pin }` เพิ่ม · ส่วนลด `baht` = จำนวนบาท, `percent` = % ของ (ค่าเช่ารถหนึ่งคันตามวันที่จอง + ค่าทริป) ปัดเป็นบาท · ไม่เกินค่าเช่ารถหนึ่งคันของรุ่นนั้น · หักจากยอดจ่ายที่ร้านก่อน ค่าคอมมิชชันคิดจากยอดหลังหัก · เก็บใน `booking.bookings.package_id`, `package_discount` (`total_amount = rent + addons − package_discount`) · `422 package_too_short { min } | package_bike_missing | package_day_outside` · `404 unknown_package` · `409 package_trip_gone | sold_out | departure_closed` · การจองแพ็กเกจเปลี่ยนวันไม่ได้ (`409 not_changeable { reason: package }`) · ลูกค้ายกเลิกทริปของแพ็กเกจ = ส่วนลดหาย ค่าเช่ารถกลับเป็นราคาปกติ (event `package_dropped`) · ร้านปิดรอบ = ส่วนลดยังอยู่ · การจองทริปมี `inPackage` (เฉพาะทริปของแพ็กเกจ ไม่ใช่ทริปอื่นที่จองพร้อมรถ) · **ยกเลิกการจองรถ** (`POST /api/bookings/:ref/cancel`, ย้ายร้าน, ร้านหรือระบบหลังร้านยกเลิก) ยกเลิกทริปของแพ็กเกจที่ยังยืนยันอยู่ด้วยใน transaction เดียว (0027) ไม่สนเวลายกเลิกฟรีของทริป อีเมล `email.tour_cancelled` มี `withBike: true` · payload อีเมลยกเลิกรถมี `tripsGone`
+
+**ทริปและกิจกรรม (ผู้ใช้ที่ล็อกอิน, 0024):** `POST /api/tour-bookings { city, trip, departureId, day, adults, children, guest: { firstName, lastName, email, phone, countryCode }, pickupAddress?, note?, bikeRef? }` → `201 { booking }` พร้อม `pin` (ครั้งเดียว) · ราคาคิดที่เซิร์ฟเวอร์ ไม่เก็บเงิน · `409 sold_out | departure_closed` · `422 bad_day | no_departure | too_late | adult_needed | no_child_price | group_size { max } | no_pickup` · `bikeRef` ผูกกับการจองรถของตัวเอง · อีเมล `email.tour_booked` (ลูกค้า) และ `email.shop_tour_booked` (ร้าน) · `GET /api/me/tour-bookings` · `GET /api/tour-bookings/:ref` · `POST /api/tour-bookings/:ref/cancel { reason? }` ฟรีจนถึง `freeCancelUntil` (เลยแล้ว `409 too_late_to_cancel`, ไม่ใช่สถานะยืนยัน `409 not_cancellable`)
+
+### ฝั่งร้าน (header `X-Shop-Id`)
+
+| Method | Path | ทำอะไร |
+|---|---|---|
+| GET | `/api/partner/shops` | ร้านที่ผู้ใช้เป็นพนักงาน (ไม่ต้องส่ง X-Shop-Id) |
+| GET | `/api/partner/overview` | ยอดจองและรายได้ 30 วัน รับรถวันนี้ คืนรถที่ถึงกำหนด รถที่ออกวันนี้ การจองซ้อน |
+| GET | `/api/partner/bookings?status=&from=&to=&limit=&offset=` | รายการการจอง |
+| GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง |
+| POST | `/api/partner/bookings/:ref/check-pin` | `{ pin }` → `{ ok }` ตรวจ PIN ที่ลูกค้าแจ้งตอนรับรถ (เก็บแค่ hash จึงตรวจที่เซิร์ฟเวอร์) |
+| POST | `/api/partner/bookings/:ref/pickup` · `/return` · `/no-show` | ลูกค้ารับรถ คืนรถ ไม่มารับ (ไม่มารับ = คืนรถเข้าระบบ) · pickup รับ `{ pin }` ได้: PIN ผิดตอบ 422 `wrong_pin` ไม่มี PIN = ร้านตรวจบัตรแทน บันทึก `pinChecked` ใน booking_events |
+| GET | `/api/partner/fleet` | รุ่นที่ขาย จำนวนคัน ราคาพื้นฐาน |
+| PATCH | `/api/partner/fleet/:model` `{ units?, basePricePerDay?, isOnSale?, rowVersion? }` | แก้รุ่น · ส่ง `rowVersion` ที่อ่านมา ถ้ามีคนแก้ไปก่อนได้ `409 changed_by_someone_else` |
+| GET | `/api/partner/inventory?from=&to=` | ปฏิทินรถว่างและราคารายวัน (ไม่เกิน 92 วัน) |
+| PUT | `/api/partner/inventory` `{ model, from, to, pricePerDay?, stopSell?, minRentalDays? }` | ตั้งราคาหรือปิดขายเป็นช่วง (`pricePerDay: null` = กลับไปใช้ราคาพื้นฐาน) |
+| GET | `/api/partner/threads`, `/api/partner/threads/:id` | กล่องข้อความของร้าน พร้อมชื่อลูกค้า |
+| POST | `/api/partner/threads/:id/messages` `{ body }` | ตอบลูกค้า |
+| GET | `/api/partner/reviews?filter=all\|unanswered&limit=&offset=` | รีวิวของร้าน ใหม่สุดก่อน พร้อมชื่อผู้รีวิว คะแนนแต่ละด้าน หมายเลขการจอง และคำตอบของร้าน · `{ reviews, total, unanswered, average, shop: { reviewScore, reviewCount } }` |
+| PUT | `/api/partner/reviews/:id/reply` `{ body }` | ตอบรีวิว (ไม่เกิน 1,000 ตัวอักษร) แก้คำตอบ หรือส่งข้อความว่างเพื่อลบ · ตอบครั้งแรกแจ้งลูกค้าในกระดิ่ง แก้ไขไม่แจ้งซ้ำ · บันทึกใน `sys.audit_log` · รีวิวที่ถูกซ่อน 409 `review_hidden` |
+| GET | `/api/partner/questions?filter=open\|all&limit=&offset=` | คำถามถึงร้าน รอตอบเก่าสุดก่อน (ทั้งหมด: ใหม่สุดก่อน) `{ questions, total, open }` ไม่มีชื่อหรืออีเมลคนถาม |
+| PUT | `/api/partner/questions/:id/answer` `{ body?, hide? }` | ตอบ (ไม่เกิน 1,000 ตัวอักษร คำถามกับคำตอบขึ้นหน้าร้าน) แก้คำตอบ ส่งข้อความว่างเพื่อลบคำตอบ (กลับเป็นรอตอบ) หรือ `hide: true` ซ่อน · ผ่าน `shop.answer_question()` (`0011_shop_questions.sql`) ตอบครั้งแรกแจ้งคนถามในกระดิ่งครั้งเดียว ทุกครั้งเก็บ audit log |
+| GET | `/api/partner/guides` | คู่มือจุดหมายของเมืองร้าน: `{ city, districts, places, tips, counts }` · `tips` ของร้านนี้ (ยกเว้นที่ถอนแล้ว) พร้อม `status: pending\|published\|rejected` และ `reviewNote` จากทีม |
+| POST | `/api/partner/guides/tips` `{ section, scope: city\|district\|place, area?, language: th\|en, body, sourceUrl? }` | ส่งเคล็ดลับให้ทีมตรวจ (**เจ้าของหรือผู้จัดการ**, เมืองของร้านเท่านั้น, `body` 20–1,000 ตัวอักษร) → `201` สถานะ `pending` · `section: documents` ต้องมี `sourceUrl` (`422 source_required`) ที่เป็น https ของหน่วยงานราชการ .go.th / .or.th / gov (`422 source_not_official`) · ย่านหรือสถานที่ไม่อยู่ในเมือง `422 unknown_area` · รอตรวจเกิน 5 ข้อ `409 too_many_pending` · บันทึก `tip.create` ลง audit log |
+| DELETE | `/api/partner/guides/tips/:id` | ถอนเคล็ดลับที่รอตรวจหรือเผยแพร่แล้ว (สถานะ `withdrawn`, ไม่ลบจริง) · ไม่ใช่ของร้าน `404` · บันทึก `tip.withdraw` |
+| GET | `/api/partner/promote` | โปรโมตร้าน `{ preferred, ads, bid (สตางค์), commissionRate, minScore, score, overbookingOpen, stats: { days: 30, views, clicks, cost } }` |
+| PUT | `/api/partner/promote` `{ preferred?, ads?, bid? }` | เปลี่ยน (เจ้าของ/ผู้จัดการ) · bid 100–2000 สตางค์ต่อคลิก · เข้าโปรแกรมร้านแนะนำ: คะแนนต่ำกว่าเกณฑ์ `409 score_too_low` มีการจองซ้อนค้าง `409 overbooking_open` · ค่าคอมมิชชันของร้านเปลี่ยนเป็น `commission.preferred_rate` / `commission.rate` (ผ่าน `ads.set_preferred` ร้านตั้งอัตราเองไม่ได้) · บันทึก audit `shop.promote` |
+| GET · PUT | `/api/partner/auto-reply` `{ on }` | ตอบอัตโนมัติในแชต เปิด/ปิด (เปลี่ยนได้เฉพาะเจ้าของ/ผู้จัดการ) · บันทึก audit `shop.auto_reply` |
+| GET | `/api/partner/team` | พนักงาน `{ role, members: [{ id, name, email, role, since, me }], invites: [{ id, email, role, expiresAt, sentAt, expired }] }` · พนักงาน (staff) ได้ `invites: []` (0030) |
+| POST | `/api/partner/team/invites` `{ email, role: manager\|staff }` | เชิญ หรือส่งอีกครั้งถ้ามีคำเชิญค้างอยู่ (ต่ออายุ 7 วัน) · ส่ง `email.shop_invite` · เจ้าของเชิญได้ทั้งสองบทบาท ผู้จัดการเชิญได้เฉพาะ staff (`owner_only_role`) · `already_member`, `invite_just_sent` (ภายใน 2 นาที), `team_full` (30 คนรวมคำเชิญ) |
+| DELETE | `/api/partner/team/invites/{id}` | ยกเลิกคำเชิญ · `unknown_invite` |
+| PUT | `/api/partner/team/members/{id}` `{ role }` | เปลี่ยนบทบาทระหว่าง manager กับ staff (เจ้าของเท่านั้น) · `not_yourself` |
+| DELETE | `/api/partner/team/members/{id}` | เอาออกจากทีม (ตั้ง `archived_at`) · เจ้าของเอาใครออกก็ได้ยกเว้นเจ้าของ ผู้จัดการเอาออกได้เฉพาะ staff · ทุกการเปลี่ยนเขียน `sys.audit_log` และฐานข้อมูลตรวจกติกาซ้ำในฟังก์ชัน `shop.*` (แอปเขียน `shop.shop_members` ตรงไม่ได้แล้ว) |
+| GET | `/api/partner/policy` | เงื่อนไขการยกเลิกของร้าน `{ policy: free\|flex24\|mod48\|strict7\|custom, hours, feeDays }` (feeDays `null` = ค่าเช่าทั้งหมด) |
+| PUT | `/api/partner/policy` `{ policy, hours?, feeDays? }` | เปลี่ยนเงื่อนไข (เจ้าของ/ผู้จัดการ) แบบสำเร็จรูปไม่ต้องส่ง hours · `custom` ต้องมี hours 0–720 และ feeDays 1–3 หรือ null (`422 custom_needs_terms`) · ใช้กับแพ็กเกจที่จ่ายที่ร้าน และกับการจองใหม่เท่านั้น · บันทึก audit `shop.cancel_policy` |
+| GET | `/api/partner/pms` | การเชื่อม PMS ของร้าน (ไม่มี API key มีแค่ 4 ตัวท้าย) รถใน PMS กับรุ่นที่จับคู่ log ล่าสุด · ผู้จัดการเห็น `webhookSecret` |
+| POST | `/api/partner/pms/test` · PUT `/api/partner/pms` `{ kind: mock\|rest, baseUrl?, apiKey?, pullIntervalMinutes: 0\|1\|5\|15, priceSource: pms\|chounngang }` · DELETE `/api/partner/pms` | ทดสอบ / เชื่อมต่อ (เข้ารหัส key แล้วซิงก์ทันที) / ยกเลิกการเชื่อม · URL ต้องเป็น https ไม่ชี้ที่อยู่ภายใน (`422 https_only`, `private_address`) |
+| POST | `/api/partner/pms/sync` · PUT `/api/partner/pms/units/:id` `{ mode: auto\|manual\|ignore, model? }` | ซิงก์ทั้งร้าน · จับคู่รถใน PMS กับรุ่น |
+| GET | `/api/partner/pms/calendar?from=&to=` | ปฏิทินรถทีละคันจาก PMS: `units`, `blocks` (วันที่ PMS ปิด), `reservations` (การจองผ่านเช่าง่ายบนคันนั้น) |
+| POST | `/api/partner/bookings/:ref/overbooking` `{ how: replaced\|cancel, note? }` | จัดการจองซ้อน: จัดรถทดแทนแล้ว หรือยกเลิกและแจ้งลูกค้า (ไม่มีค่าธรรมเนียม) |
+
+**คะแนนรวมของร้าน** `shops.review_score` และ `review_count` อัปเดตเองเมื่อมีรีวิวใหม่ ซ่อน แก้คะแนน หรือลบรีวิว (trigger ใน `0008_review_totals.sql`) = รีวิวที่มีมาก่อน (`review_base_count`, `review_base_sum`: ย้ายมาจากระบบเดิม หรือตัวเลขของเดโม) รวมกับรีวิวที่เผยแพร่ใน `booking.reviews` ปัดทศนิยม 1 ตำแหน่ง · ร้านใหม่ base เป็น 0 คะแนนจึงมาจากรีวิวจริงล้วน ๆ · หน้าเว็บ ผลค้นหา และหน้าที่ Google อ่าน ใช้ตัวเลขนี้
+
+การเปลี่ยนแปลงสำคัญ (ยกเลิก รับ/คืนรถ แก้ราคา แก้จำนวนรถ) บันทึกใน `sys.audit_log` ในธุรกรรมเดียวกัน
+
+**ทริปของร้าน (0024, `server/routes/tours.js`):** `GET /api/partner/tours` (ทุกสถานะยกเว้นถอนแล้ว พร้อม `status`, `reviewNote`, `upcoming`, `rowVersion`) · `POST /api/partner/tours` และ `PUT /api/partner/tours/:id` (เจ้าของหรือผู้จัดการ ราคาส่งเป็น**บาท** เก็บเป็นสตางค์ · ทริปใหม่และการแก้เนื้อหาทริปที่ขายอยู่ = `pending` รอทีมตรวจ · รอตรวจได้ไม่เกิน 10 ทริป `429 too_many_pending` · `rowVersion` ไม่ตรง `409 changed_elsewhere` · ทริปที่ถอนแล้ว `409 withdrawn`) · `POST /api/partner/tours/:id/status { status: paused\|published\|withdrawn }` (`409 bad_status`) · `POST /api/partner/tours/:id/photos` (multipart `file`, ไม่เกิน 6 รูป `422 too_many_photos`) · `DELETE /api/partner/tours/:id/photos/:n` · `GET /api/partner/tour-bookings?day=` รอบของวันพร้อมการจอง · `POST /api/partner/tour-bookings/:ref/check-pin { pin }` → `{ ok }` · `POST …/:ref/attended { pin? }` (`422 wrong_pin`) · `POST …/:ref/no-show` (หลังเวลาออก `409 not_started`) · สถานะไม่ใช่ยืนยัน `409 not_confirmed` · `POST /api/partner/tour-departures/:id/close { day, reason }` ยกเลิกการจองของรอบนั้น ลูกค้าได้อีเมล `email.tour_cancelled` และกระดิ่ง → `{ cancelled }` (`409 already_closed`) · `POST /api/partner/tour-departures/:id/open { day }`
+
+**แพ็กเกจรถ + ทริปของร้าน (0026, `server/routes/packages.js`):** `GET /api/partner/packages` → `{ packages (พร้อม status, reviewNote, booked, given, rowVersion), bikes: [{ model, name, perDay }], trips, needsReview, maxDiscount }` · `POST /api/partner/packages` และ `PUT /api/partner/packages/:id` `{ trip (uuid), model, minDays 1–30, offType: baht\|percent, offValue (บาท 1–100,000 หรือ 1–90 %), titleTh?, titleEn?, rowVersion? }` (เจ้าของหรือผู้จัดการ · `422 unknown_trip | unknown_model | discount_too_big { max, full }` เมื่อเกิน `pricing.package_max_discount` ของราคาเต็มที่จำนวนวันขั้นต่ำ · `409 package_exists | changed_elsewhere`) · สถานะเริ่ม `pending` ถ้า ตั้งค่า › `review.packages` เปิด (ค่าเริ่มต้น) ไม่งั้น `published` · แก้เนื้อหาแพ็กเกจที่ขายอยู่ = กลับไปรอตรวจ (trigger `tour.guard_package`) · `POST /api/partner/packages/:id/status { status: paused\|published\|withdrawn }`
+
+**PMS webhook** (นอก session): `POST /api/webhooks/pms/:connectionId` body เป็นเหตุการณ์หนึ่งรายการ หัว `X-ChouNgang-Signature` = HMAC-SHA256 hex ของ raw body ด้วย secret ของร้าน → `200 { ok, duplicate }` · ลายเซ็นผิด `401` · ไม่รู้จัก `404` · รายละเอียดใน [PMS-API.md](PMS-API.md)
+
+**การจองแต่ละรายการเก็บเงื่อนไขการยกเลิกตอนจอง** (`items[].freeCancelHours`, `lateCancelFeeDays` null = ค่าเช่าทั้งหมด) ร้านเปลี่ยนเงื่อนไขภายหลังไม่กระทบ · `cancelFeeNow` เป็น 0 เมื่อจองซ้อนเลยกำหนด และรายละเอียดการจองมี `overbooking { since, deadline, late, short }`
+
+## อีเมลตามเวลา
+
+`server/reminders.js` ทำงานคู่กับตัวส่งอีเมล (ปิดด้วย `OUTBOX=off` เหมือนกัน) ทุก 5 นาที เขียนอีเมลลง `sys.outbox` ครั้งเดียวต่อการจอง (คอลัมน์ `reminded_pickup_at`, `reminded_return_at`, `review_asked_at` บน `booking.bookings` บอกว่าส่งแล้ว) ·
+
+| อีเมล | ส่งเมื่อ | ปิดได้ด้วย |
+|---|---|---|
+| `email.booking_reminder_pickup` | การจองยืนยันแล้ว อีก 2–26 ชั่วโมงถึงเวลารับรถ (ไม่ส่งถ้าเพิ่งจองไม่ถึง 2 ชั่วโมง) · ขึ้นในกระดิ่งด้วยเสมอ | `emailReminders` |
+| `email.booking_reminder_return` | กำลังเช่า อีก 1–14 ชั่วโมงถึงเวลาคืนรถ | `emailReminders` |
+| `email.review_request` | คืนรถแล้ว 20 ชั่วโมงถึง 7 วัน และยังไม่ได้รีวิว | `emailReviewRequests` |
+| `email.tour_reminder` | การจองทริปยืนยันแล้ว อีก 2–26 ชั่วโมงถึงเวลาออก (`tour.bookings.reminded_at`) · ขึ้นในกระดิ่งด้วยเสมอ | `emailReminders` |
+| ทริปแนะนำท้าย `email.booking_reminder_pickup` | ไม่เกิน 3 ทริปในเมืองของร้าน ทริปของร้านเองก่อน ไม่ซ้ำกับที่จองแล้ว | `emailTripIdeas` |
+| "ยังเพิ่มได้ก่อนรับรถ" ใน `email.booking_reminder_pickup` (0025) | บริการเสริมของร้านที่ยังไม่อยู่ในการจอง ไม่เกิน 3 รายการ (ที่มีราคาก่อน) ลิงก์ `#/trips/<ref>?add=1` เปิดแผงเพิ่มบริการเสริม | `emailTripIdeas` |
+
+## หน้าที่ Google และ AI อ่าน (นอก `/api`)
+
+API สร้างหน้าเหล่านี้จากฐานข้อมูล (`server/seo.js`): HTML ของเว็บ (`index.html` ตอนพัฒนา, `dist/index.html` เมื่อ `NODE_ENV=production` หรือไฟล์ใน `SITE_TEMPLATE`) ที่ใส่ title, description, canonical, hreflang, Open Graph, JSON-LD และเนื้อหาของหน้าไว้แล้ว แอปในเบราว์เซอร์เปิดหน้าเดียวกันต่อ (`src/seo-path.js`) · ลิงก์ใน canonical และ sitemap ใช้ `PUBLIC_URL`
+
+| GET | ที่อยู่ | หน้า |
+|---|---|---|
+| GET | `/th`, `/en`, `/zh` | หน้าแรกของแต่ละภาษา: ทุกจุดหมายพร้อมจำนวนร้านและราคาเริ่มต้น |
+| GET | `/th\|en\|zh/rent/:city` | จุดหมาย (`catalog.cities.slug`): ร้านทั้งหมด ราคาตามประเภทรถ คำถามที่พบบ่อย · รถน้อยกว่า `INDEX_MIN` คัน = `noindex, follow` |
+| GET | `/th\|en\|zh/rent/:city/:sub` | ย่าน (`catalog.districts`: ร้านในรัศมี 3 กม.) หรือสนามบิน ท่าเรือ สถานีรถ (`catalog.places`: ร้านที่ใกล้ที่สุด 6 ร้านตามระยะเส้นตรง และจำนวนร้านที่ส่งรถถึง) พร้อมเคล็ดลับที่เผยแพร่ คำถามที่พบบ่อย ย่านและสถานที่อื่นในเมือง · JSON-LD `BreadcrumbList`, `Place` / `Airport` (`iataCode`) / `BoatTerminal` / `BusStation` / `TrainStation`, `ItemList`, `FAQPage` · รถน้อยกว่า `INDEX_MIN` คัน = `noindex, follow` |
+| GET | `/th\|en\|zh/shop/:slug` | ร้าน: รุ่นรถและราคา บริการ สิ่งที่ควรรู้ คะแนนแต่ละด้าน และรีวิวล่าสุด 4 รายการ · JSON-LD `AutoRental` |
+| GET | `/sitemap.xml` | หน้าแรก จุดหมาย ย่าน และสถานที่ที่ index ได้ และทุกร้าน ในภาษาไทยและอังกฤษ พร้อม `xhtml:link` hreflang (จีนเพิ่มเมื่อ `seo.zh_reviewed` เป็นจริง) |
+| GET | `/robots.txt` | ห้าม `/api/`, `/partner/`, `/admin/` และบอกที่อยู่ sitemap |
+
+**ภาษาจีน:** หน้า `/zh/...` (`<html lang="zh-Hans">`) เป็นร่างจาก AI ได้ `noindex, follow` ไม่อยู่ใน hreflang ของหน้าภาษาอื่น และไม่อยู่ใน sitemap จนกว่าตั้งค่า `seo.zh_reviewed` (sys.settings) เป็น `true` จากนั้น hreflang ใช้ `zh-Hans`
+
+ร้านหรือจุดหมายที่ไม่มีหรือปิดไปแล้วตอบ 404 พร้อม `noindex` · host ของหน้าเว็บต้องส่งที่อยู่เหล่านี้มาที่ API (ตอนพัฒนา Vite ทำให้: `vite.config.js`)
+
+## หน้าเว็บกับ API
+
+หน้าเว็บ (`npm run dev`) ตรวจ `/api/health` ตอนเปิด ถ้า API ตอบ จะใช้ข้อมูลจากระบบ ถ้าไม่ตอบ (เช่น เปิดไฟล์ build บนโฮสต์ที่ไม่มี API) จะใช้ข้อมูลตัวอย่างใน localStorage แบบเดิม ท้ายหน้าบอกว่ากำลังใช้แบบไหน · ใส่ `?data=local` ในที่อยู่เพื่อบังคับใช้ข้อมูลตัวอย่าง
+
+- โค้ด: `src/remote.js` (เรียก API และแปลงข้อมูล: สตางค์ → บาท, การจองของ API → รูปแบบที่หน้าเว็บใช้) · `src/store.js` (store ตัวเดิม ฟังก์ชันชื่อเดิม เมื่อใช้ API จะอ่านจากข้อมูลที่โหลดไว้และเขียนผ่าน API) · `src/login.js` (หน้าต่างเข้าสู่ระบบ)
+- ใช้ API แล้ว: ค้นหาและรถว่าง (โหลดทุกร้านของวันที่นั้นในครั้งเดียว) · หน้าร้าน (ราคา รถว่าง รีวิว) · จอง (ต้องเข้าสู่ระบบ) · การจองของฉัน เปลี่ยนวัน ยกเลิก รีวิว · ร้านที่บันทึก · แชตฝั่งลูกค้า · ฝั่งร้าน: ภาพรวม ปฏิทินรถ (การจองจริง) รับ/คืนรถ ราคาและจำนวนรถ กล่องข้อความ · การตั้งค่าโปรโมต (`/partner/promote`) · การเชื่อมต่อ PMS (`/partner/pms*`, ส่งการจองเข้า PMS จากเซิร์ฟเวอร์ผ่าน outbox) · ตอบอัตโนมัติในแชต (`/partner/auto-reply`)
+- ยังเป็นข้อมูลในเบราว์เซอร์: รายชื่อร้าน รุ่นรถ รูป และข้อมูลหน้าร้านที่ไม่เปลี่ยนตามวัน (`src/data/catalog.js` ชุดเดียวกับ seed)
+- ข้อมูลที่คนอื่นเปลี่ยน (ร้านตอบแชต การจองใหม่ของร้าน) โหลดใหม่เมื่อเปลี่ยนหน้า (ไม่เกินทุก 15 วินาที) หรือเมื่อรีโหลด
+
+## หลังบ้าน (`/api/admin`, เซิร์ฟเวอร์แยก `server/admin/`)
+
+เซิร์ฟเวอร์อีกตัว (`npm run admin`, พอร์ต 8789) ใช้ role `chounngang_admin` ซึ่งอ่านได้ทุกร้าน แต่แก้ได้แค่คอลัมน์สถานะ และไม่มีสิทธิ์ schema `pay` `msg` `pms` `ads` เลย · API ของลูกค้าและร้านไม่มี `/api/admin`
+
+- เข้าได้เมื่อ: มี session ของ Better Auth (cookie หรือ `Authorization: Bearer`) + อยู่ใน `core.platform_staff` + เข้าระบบด้วย passkey, Google (อีเมลเดียวกับบัญชีในทีม) หรือรหัสทางอีเมลคู่กับเลขจากแอป (`auth.session.signInMethod` เป็น `passkey`, `google` หรือ `totp`) · + เข้าสู่ระบบมาไม่เกิน `ADMIN_SESSION_HOURS` ชั่วโมง (ค่าเริ่มต้น 12 นับจาก `auth.session."createdAt"`) · ไม่ผ่าน → `401 not_signed_in` / `401 admin_session_expired { hours }` / `403 not_staff` / `403 strong_sign_in_required { method }` (ข้ามข้อวิธีเข้าระบบเฉพาะเมื่อ `DEV_LOGIN=1`) · ทีมงานที่มี passkey หรือเปิดยืนยัน 2 ขั้นตอนแล้ว เพิ่มหรือลบ passkey (`/api/auth/passkey/generate-register-options`, `/verify-registration`, `/delete-passkey`) หรือเปิด ปิด ขอรหัสสำรองใหม่ (`/api/auth/two-factor/enable`, `/disable`, `/generate-backup-codes`, `/get-totp-uri`) ได้เฉพาะจาก session ที่เข้าด้วย passkey, Google หรือรหัส + แอป ไม่งั้น `403 PASSKEY_SESSION_REQUIRED` · ทุกครั้งที่ passkey หรือยืนยัน 2 ขั้นตอนของทีมงานเปลี่ยน ระบบบันทึกลง `sys.audit_log` (`staff.passkey_add` / `staff.passkey_remove` / `staff.two_factor_on` / `staff.two_factor_off`) และส่งอีเมล `email.staff_passkey` / `email.staff_two_factor` ถึงเจ้าของบัญชี (0042, 0043) · Google ใช้เข้าหลังบ้านได้เฉพาะตอนไม่ได้ตั้ง `ADMIN_URL` (Google ส่งกลับมาที่เว็บหลัก ซึ่ง session ไม่นับเป็นของหลังบ้าน)
+- ทุกการแก้บันทึกลง `sys.audit_log` (program_name `api:admin`) ใน transaction เดียวกัน และต้องมี `reason` 5–300 ตัวอักษร (ยกเว้นใบสมัครร้าน ใช้ `note`)
+
+| Method | Path | |
+|---|---|---|
+| GET | `/me` | `{ user, role: support\|admin, signInMethod, sessionEndsAt }` · sessionEndsAt = เวลาที่ต้องเข้าสู่ระบบใหม่ |
+| GET | `/overview` | ตัวเลขที่รอทีม (ร้านสมัครใหม่ รับรถเลยเวลา 3 ชม. รีวิวต่ำกว่า 5 คำถามรอเกิน 2 วัน การจอง 7 วัน) + การแก้ล่าสุดของทีม |
+| GET | `/applications?status=open\|new\|contacted\|approved\|rejected\|all` | ใบสมัครร้าน แต่ละใบมี `documents` (เอกสารที่ใช้อยู่: `id, kind, fileName, mime, byteSize, createdAt`), `documentsComplete`, `documentsMissing` |
+| GET | `/applications/:id/documents` | `{ documents, complete, missing: [kind], status }` · `kind`: `id` บัตรประชาชน (จำเป็น) · `business` ทะเบียนพาณิชย์/หนังสือรับรองบริษัท (จำเป็น) · `insurance` ประกันภัยรถ (ถ้ามี) |
+| GET | `/applications/:id/documents/:doc/file` | ไบต์ของไฟล์: `content-type` ตามชนิด, `content-disposition: inline`, `cache-control: no-store`, `x-content-type-options: nosniff`, `content-security-policy: default-src 'none'` · **ทุกครั้งบันทึกลง `sys.audit_log`** (`application.document.view`: ใคร เอกสารไหน ใบสมัครไหน) · ไฟล์ที่เอาออกหรือพ้นกำหนดเก็บ `404` |
+| PUT | `/applications/:id` | `{ status, note? }` บันทึกผู้ดูแลและเวลา · อนุมัติโดยเอกสารที่จำเป็นยังไม่ครบได้ (หน้าเว็บถามยืนยันก่อน) ประวัติการแก้มี `reason` "อนุมัติโดยเอกสารยังไม่ครบ ขาด: …" และ `after.documents` |
+| DELETE | `/applications/:id` | `{ reason }` เอาใบสมัครสแปมออก (เก็บไว้ ตั้ง archived_at) |
+| | | อนุมัติ (`status: approved`) = สร้างร้าน `pending` + ผู้สมัครเป็นเจ้าของ + แผน "ยืดหยุ่น" และส่งอีเมล · อนุมัติแล้วเปลี่ยนสถานะไม่ได้ (`409 already_approved`) · ไม่อนุมัติ = ส่งอีเมลแจ้ง |
+| GET | `/shops?status&q` | ทุกร้าน พร้อมคะแนน การจอง 30 วัน ร้านยกเลิก 30 วัน การจองที่รอรับรถ |
+| GET | `/shops/:id/setup` | ร้านใหม่: ข้อมูลทั้งหมด รุ่นรถ เจ้าของ และ `steps` ที่ยังขาด |
+| PUT | `/shops/:id/open` | `{ reason }` เปิดร้านใหม่ (ต้องครบทุกข้อ, `409 not_ready`) เจ้าของได้อีเมล |
+| PUT | `/shops/:id/return` | `{ note }` ส่งกลับให้ร้านแก้ ร้านเห็นข้อความในเว็บร้านและอีเมล |
+| DELETE | `/shops/:id` | `{ reason }` **admin** ยกเลิกร้านที่ไม่มีการจองเลย (เก็บไว้ ตั้ง archived_at) |
+| DELETE | `/shops/:id/photos/:photo` | `{ reason }` ซ่อนรูปร้านที่ไม่เหมาะสม (ไฟล์ยังเก็บไว้) · `/shops/:id/setup` ส่ง `photos` ด้วย |
+| GET | `/changes` | คำขอแก้ข้อมูลร้านที่รอตรวจ พร้อมค่าเดิมของร้าน |
+| PUT | `/changes/:id` | `{ decision: approved\|rejected, note }` อนุมัติ = แก้ร้านทันที (ลิงก์ร้านไม่เปลี่ยน) · ไม่อนุมัติต้องมี `note` (อย่างน้อย 5 ตัวอักษร, `422 note_required`) · เจ้าของได้อีเมลทั้งสองแบบ |
+| PUT | `/shops/:id/status` | `{ status: active\|suspended, reason }` **เฉพาะ role admin** · ร้านที่ระงับหายจากค้นหาและหน้าร้าน รับจองใหม่ไม่ได้ ลูกค้าที่จองไว้ยังเปิดการจองของตัวเองได้ |
+| GET | `/bookings?q&status&shop` | ค้นด้วยหมายเลขการจอง อีเมล เบอร์ (4 หลักขึ้นไป) ชื่อผู้จองหรือผู้ขับขี่ · status เพิ่ม `overdue` |
+| GET | `/bookings/:ref` | การจองเต็ม + `events` + บัญชีที่จอง |
+| GET / PUT | `/reviews?filter=low\|hidden\|all` · `/reviews/:id/status` | `{ status: published\|hidden, reason }` คะแนนร้านคำนวณใหม่เอง |
+| GET / PUT | `/questions?filter=open\|hidden\|all` · `/questions/:id/status` | `{ hidden, reason }` แสดงคืนกลับเป็น answered/open ตามที่มีคำตอบ |
+| GET | `/tips?status=pending\|published\|rejected\|all&limit=&offset=` | เคล็ดลับในคู่มือจุดหมายจากร้าน (0020) รอตรวจเก่าสุดก่อน: `{ tips, total, pending }` แต่ละข้อมีเมือง ย่านหรือสถานที่ ร้าน ผู้เขียน ผู้ตรวจ |
+| PUT | `/tips/:id` | `{ decision: published\|rejected, note? }` เผยแพร่ (เฉพาะที่รอตรวจ) · ไม่ผ่านหรือเอาออกจากคู่มือ (รอตรวจหรือเผยแพร่แล้ว) ต้องมี `note` 5 ตัวอักษรขึ้นไป ร้านเห็นข้อความนี้ (`422 note_required`) · สถานะอื่น `409 not_pending` · หัวข้อ `documents` ที่ลิงก์ไม่ใช่หน่วยงานราชการเผยแพร่ไม่ได้ (`422 source_not_official`) · บันทึก `tip.publish` / `tip.reject` / `tip.unpublish` และแจ้งเจ้าของและผู้จัดการทางกระดิ่ง |
+| GET | `/tours?status=pending\|published\|rejected\|paused\|all&limit=&offset=` | ทริปที่ร้านขาย (0024) รอตรวจเก่าสุดก่อน `{ tours, total, pending }` พร้อมราคา รอบ จุดนัดพบ สิ่งที่รวม/ไม่รวม รูป |
+| GET | `/packages?status=pending\|published\|rejected\|paused\|all&limit=&offset=` | แพ็กเกจรถ + ทริป (0026) พร้อม `perDay`, `full`, `off` (สตางค์), `booked`, `tripStatus` → `{ packages, total, pending }` |
+| PUT | `/packages/:id` | `{ decision: published\|rejected, note? }` ตรวจแพ็กเกจ (ไม่ผ่านต้องมี `note` 5 ตัวอักษรขึ้นไป `422 note_required`) · เผยแพร่ก่อนทริปไม่ได้ `409 trip_not_published` · `409 not_pending` · บันทึก `audit_log` และแจ้งกระดิ่งร้าน |
+| PUT | `/tours/:id` | `{ decision: published\|rejected, note? }` เผยแพร่ (เฉพาะที่รอตรวจ) · ไม่ผ่านหรือเอาออกจากเว็บต้องมี `note` 5 ตัวอักษรขึ้นไป (`422 note_required`) · สถานะอื่น `409 not_pending` · บันทึก `tour.publish` / `tour.reject` / `tour.unpublish` และแจ้งเจ้าของและผู้จัดการทางกระดิ่ง |
+| GET | `/audit?who=team\|shops\|all` | ประวัติการแก้ไข ใหม่สุดก่อน |
+| GET | `/staff` | ทีมงานทุกคนอ่านได้: `{ staff: [{ userId, email, displayName, role, note, archivedAt, createdAt, addedBy, passkeys, twoFactor, lastSignIn, rowVersion }], history: [{ action, userId, before, after, reason, actor, target, createdAt }] (200 รายการล่าสุด), me }` (0041) |
+| POST | `/staff` | admin: `{ email, role: support\|admin, note?, reason }` เพิ่มบัญชีที่มีอยู่แล้ว หรือเพิ่มคนที่เคยเอาออกกลับเข้าทีม · `404 no_account` / `409 already_staff` |
+| PUT | `/staff/:userId` | admin: `{ role, note, reason, rowVersion }` · `409 self` (ตัวเอง) / `409 changed` (มีคนแก้ก่อน) / `409 last_admin` / `422 unchanged` |
+| DELETE | `/staff/:userId` | admin: `{ reason, rowVersion }` เอาออก = ตั้ง archived_at (เก็บไว้เป็นประวัติ) หลุดจากหลังบ้านทันที · `409 self` / `409 last_admin` · เพิ่ม เปลี่ยนบทบาท และเอาออก ส่งอีเมลถึงคนนั้นพร้อมเหตุผล (`email.staff_added` / `email.staff_role_changed` / `email.staff_removed`, ลิงก์หลังบ้านจาก `ADMIN_URL`) แก้เฉพาะหมายเหตุไม่ส่ง |
+| GET | `/settings` | ค่าตั้งค่ากลางทั้งหมด (`sys.settings`) พร้อมชนิด ช่วงค่า ค่าเริ่มต้น ผู้แก้ล่าสุด และ `rowVersion` |
+| PUT | `/settings/:key` | `{ value, reason, rowVersion }` **admin** · ค่าต้องตรงชนิด (`percent` 0–1, `money` สตางค์จำนวนเต็ม) และอยู่ในช่วง (`422 out_of_range`) · มีคนแก้ก่อน `409 changed` · บันทึกเป็นรายการเสี่ยง · API ของลูกค้าและร้านใช้ค่าใหม่ภายใน 1 นาที |
+| GET | `/catalog/:kind` | `kind`: `cities` `bike-types` `bike-models` `facilities` ทุกแถวรวมที่ปิดใช้งาน พร้อม `used` (จำนวนร้าน รุ่น หรือรายการรถที่ใช้อยู่) |
+| POST | `/catalog/:kind` | `{ ...ฟิลด์, reason }` **admin** เพิ่มแถว (จุดหมายใส่ `lat`, `lng`) · รหัสซ้ำ `409 conflict` |
+| PUT | `/catalog/:kind/:id` | `{ ...ฟิลด์, reason, rowVersion }` **admin** แก้ไข · `code` และ `slug` ของจุดหมายเปลี่ยนไม่ได้ (โค้ดและ URL อ้างอยู่) |
+| PUT | `/catalog/:kind/:id/archived` | `{ archived, reason }` **admin** ปิดใช้งานหรือเปิดกลับ (ไม่ลบจริง) · ยังมีร้านใช้อยู่ `409 in_use { used }` |
+
+ร้านใหม่ (ฝั่งร้าน `X-Shop-Id`, เจ้าของหรือผู้จัดการ, ร้านสถานะ `pending`):
+`GET /api/partner/setup` (ข้อมูลร้าน รุ่นรถ และ `steps`: profile, location, bikes) · `PUT /api/partner/profile { nameTh, nameEn (อักษรอังกฤษ), areaName, address, lat, lng, phone, email?, openTime, closeTime, depositPerBike (สตางค์), descriptionTh?, descriptionEn?, establishedYear? }` ลิงก์ร้านตามชื่ออังกฤษจนกว่าจะเปิด · `POST /api/partner/fleet { model, units, basePricePerDay }` (ร้านไหนก็ได้ สร้างวันในปฏิทิน 1 ปี) · `DELETE /api/partner/fleet/:model` (ร้านที่ยังไม่เปิด) · `POST /api/partner/setup/submit` ส่งให้ทีมตรวจ
+
+รูปร้าน (ฝั่งร้าน `X-Shop-Id`, เจ้าของหรือผู้จัดการ, ร้านใหม่หรือเปิดแล้ว):
+`GET /api/partner/photos` · `POST /api/partner/photos` (multipart: `file`, `caption?`; JPEG/PNG/WebP ไม่เกิน 15 MB ด้านสั้นอย่างน้อย 400 px → `201 { photo: { id, src, width, height } }`; `422 not_an_image | image_too_small`, `413 file_too_large`, `409 duplicate_photo | too_many_photos` (30)) · `PATCH /api/partner/photos/:id { caption }` · `PUT /api/partner/photos/order { ids }` (ทุกรูปตามลำดับใหม่ รูปแรก = รูปปก; `422 photos_changed`) · `DELETE /api/partner/photos/:id` · ไฟล์อยู่ที่ `GET /uploads/shops/<shop>/<uuid>.jpg` (cache 1 ปี)
+
+ข้อมูลร้านที่เปิดแล้ว: `GET /api/partner/details` (`shop`, `change` คำขอที่รอ, `lastChange`) · `PUT /api/partner/details { phone, email?, openTime, closeTime, depositPerBike, descriptionTh?, descriptionEn?, establishedYear? }` แก้ทันที · `POST /api/partner/details/change { nameTh?, nameEn?, areaName?, address?, lat?, lng? }` ส่งเฉพาะที่เปลี่ยนให้ทีมตรวจ (`422 no_change`, `409 change_pending` ร้านละ 1 คำขอ, `409 shop_pending`) · `DELETE /api/partner/details/change` ยกเลิกคำขอ
+
+ฝั่งลูกค้า: `POST /api/shop-applications { shopName, city, bikes, phone }` (ต้องล็อกอิน, มีใบที่ยังเปิดอยู่ → `409 already_applied`) · `GET /api/me/shop-applications`
+
+เอกสารของใบสมัคร (ผู้สมัครเท่านั้น `server/routes/applications.js`, 0021 · ใบของคนอื่นได้ `404 unknown_application`): `GET /api/me/shop-applications/:id/documents` → `{ documents: [{ id, kind, fileName, mime, byteSize, createdAt }], complete, missing: [kind], open }` · `POST /api/me/shop-applications/:id/documents` (multipart: `kind` = `id | business | insurance`, `file`; JPEG/PNG/PDF ตรวจจากไบต์แรก ไม่เกิน 10 MB; ชนิดที่ส่งแล้วถูกแทนที่และไฟล์เก่าลบทันที → `201 { document, documents, complete, missing, open }`; `422 not_a_document | empty_file | invalid`, `413 file_too_large`, `409 application_closed` (อนุมัติหรือไม่อนุมัติแล้ว), `429 too_many_uploads` (ใบละ 30 ครั้ง)) · `DELETE /api/me/shop-applications/:id/documents/:doc` (`409 application_closed`, `404 unknown_document`) · ไฟล์ไม่มีที่อยู่สาธารณะ (`private/applications/<id>/<uuid>.pdf|jpg|png`) และลบเมื่อพ้น 90 วันหลังทีมตัดสิน
+
+## ยังไม่มี
+
+- ส่ง SMS จริง (เลือกผู้ให้บริการก่อน รหัส SMS ตอนนี้รออยู่ใน `sys.outbox`) · การรับชำระเงิน (`paymentMode: pay_now` บันทึกยอดที่ต้องจ่าย แต่ยังไม่มีการเรียกเก็บ ตอนนี้ปิดไว้: `/api/config` ตอบ `payments: false`) · ข้อความ LINE ยืนยันการจอง
+- การเรียกเก็บค่าโฆษณาและงบต่อวัน (ค่าคลิกบันทึกไว้แล้วใน `ads.ad_events`)
+- PIN ของการจองแสดงได้ครั้งเดียวตอนจอง เพราะเก็บแค่ hash
+- ราคาสรุปในหน้าจองคิดในเบราว์เซอร์จากราคาพื้นฐาน ยอดจริงมาจาก server หลังกดยืนยัน (ต่างกันได้ถ้าร้านตั้งราคารายวันไว้)

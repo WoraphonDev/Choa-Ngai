@@ -1,0 +1,100 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "chou-ngang",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5192",
+        "--strictPort"
+      ],
+      "port": 5192
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "api"],
+      "port": 8787
+    },
+    {
+      "name": "chou-ngang-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5193",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5193
+    },
+    {
+      "name": "chou-ngang-build",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "5194",
+        "--strictPort"
+      ],
+      "port": 5194
+    },
+    {
+      "name": "chou-ngang-api8790",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "API_URL=http://localhost:8790",
+        "npm",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5195",
+        "--strictPort"
+      ],
+      "port": 5195
+    },
+    {
+      "name": "chou-ngang-admin",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "admin"
+      ],
+      "port": 8789
+    },
+    {
+      "name": "api-admin-domain",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PORT=8790",
+        "ADMIN_URL=http://admin.localhost:5195",
+        "PASSKEY_RP_ID=localhost",
+        "BETTER_AUTH_URL=http://localhost:5195",
+        "npm",
+        "run",
+        "api:start"
+      ],
+      "port": 8790
+    },
+    {
+      "name": "admin-admin-domain",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ADMIN_URL=http://admin.localhost:5195",
+        "npm",
+        "run",
+        "admin"
+      ],
+      "port": 8789
+    }
+  ]
+}

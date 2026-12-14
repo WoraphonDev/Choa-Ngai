@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deployment diagram เช่าง่าย</title>
+<meta name="claude:search" content="Deployment diagram ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย: สิ่งที่รันอยู่บนเครื่องพัฒนาตอนนี้ (Vite เว็บสามตัว, API หลัก, API หลังบ้านที่แยก process และ role ฐานข้อมูล, PostgreSQL, outbox) และแผนระบบจริงบน Cloudflare กับ k3s สามเครื่อง พร้อมพอร์ต โปรโตคอล บริการภายนอก โดเมนย่อยของหลังบ้าน ขั้นตอนก่อนขึ้นระบบจริง และค่าที่ต้องตั้งใน .env เป็น UML deployment diagram / infrastructure diagram">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: where each piece runs and over what wire, today and in production, for whoever sets the servers up
+   IDEA a UML deployment diagram drawn like a rack elevation: machines are cabinets, runtimes are shelves, artifacts are the cards in them
+   PICTURE two scenes in tabs: the developer's Mac as it runs now, and the planned Cloudflare + k3s production, every path labelled with its protocol
+   COLOUR white ground, ink, a tint per machine, the app's orange for the picked part, grey dashes for what is not chosen or comes later
+   TYPE Plus Jakarta Sans + Anuphan
+   LAYOUT title and tabs, the scene beside a detail panel (panel under it below 1300px), then the settings or the steps to production */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--gr:light-dark(#8a8f99,#7d8391);--edge:light-dark(#7c8391,#6b7280)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1360px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 14px}
+.tabs button{font:600 15px "Anuphan",sans-serif;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;margin:0}
+.fig svg{display:block;width:100%;min-width:920px;height:auto}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.panel h2{font-size:19px}
+.panel dl{margin:8px 0 0;display:grid;gap:7px}
+.panel dt{font-size:13px;color:var(--mute);font-weight:600}
+.panel dd{margin:0;font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .nt{font-size:14px;font-weight:700}
+svg .ns{font-size:11.5px;fill:var(--mute)}
+svg .an{font-size:12px;font-weight:600}
+svg .as{font-size:10.5px;fill:var(--mute)}
+svg .pt{cursor:pointer}
+svg .pt.later>rect.bx,svg .pt.later>path.bx{stroke-dasharray:5 4}
+svg .lk{fill:none;stroke:var(--edge);stroke-width:1.5}
+svg .lk.later{stroke-dasharray:5 4}
+svg .ll{font-size:11px;font-weight:600;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg.pick .pt{opacity:.3}svg.pick .lk,svg.pick .ll{opacity:.1}
+svg.pick .pt.on{opacity:1}svg.pick .lk.on{opacity:1;stroke:var(--or);stroke-width:2.4}svg.pick .ll.on{opacity:1;fill:var(--or)}
+svg .pt.sel>.bx{stroke:var(--or);stroke-width:3}
+section{margin-top:30px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:13.5px;background:var(--card)}
+td:first-child{white-space:nowrap}
+.steps{margin:8px 0 0;padding-left:22px}
+.steps li{margin:6px 0}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.list thead{display:none}.list tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.list td{border:0;padding:2px 12px;white-space:normal}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>เช่าง่ายรันที่ไหน: วันนี้บนเครื่องเดียว ระบบจริงบน Cloudflare กับ k3s</h1>
+<p class="lead">ตอนนี้ทุกส่วนรันบน Mac เครื่องเดียว: Vite เสิร์ฟเว็บสามตัว (ลูกค้า <code>/</code> ร้าน <code>/partner/</code> หลังบ้าน <code>/admin/</code>) ส่ง <code>/api/admin</code> ต่อให้ API หลังบ้าน (:8789) และ <code>/api</code> ที่เหลือให้ API หลัก (:8787) ทั้งสองต่อ PostgreSQL ในเครื่องด้วย role คนละตัว API หลักส่งอีเมลออกทาง Resend เมื่อใส่ key ส่วนรับเงินออนไลน์และ SMS เลื่อนไว้ แผนระบบจริงยึด ARCHITECTURE.md ของ KheePai: ไม่มี port ไหนเปิดสู่อินเทอร์เน็ต ทุก request เข้าทาง Cloudflare Tunnel ไปที่ k3s สามเครื่อง</p>
+<div class="tabs" role="tablist" aria-label="สภาพแวดล้อม" id="tabs"></div>
+<div class="top">
+<div><figure class="fig" id="fig"></figure><p class="hint">เส้นประ = ยังไม่เลือกผู้ให้บริการ ยังไม่ได้ตั้ง หรือทำในระยะถัดไป · กดกล่องเพื่อดูรายละเอียด · จอแคบเลื่อนแผนภาพไปด้านข้างได้</p></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap" id="below"></div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>package.json</code> · <code>vite.config.js</code> · <code>server/index.js</code> · <code>server/admin/index.js</code> · <code>server/admin/session.js</code> · <code>server/outbox.js</code> · <code>server/lib/storage.js</code> · <code>scripts/db/local-db.sh</code> · <code>.env.example</code> · <code>README.md</code> · <code>docs/FINANCE-PLAN.md</code> (ข้อ 3) และแผนใน <code>MP - Khee Pai/moto-market/docs/ARCHITECTURE.md</code> (ร่าง v0.4) · ดูประกอบกับหน้า Component diagram และ Tech stack</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* parts: [id, kind, x, y, w, h, title, sub, detail, later]  kind: node (machine) · env (runtime inside) · art (artifact) · dev (person's device) · ext (outside service) · cloud */
+  const S = {
+    now: {
+      name: 'ตอนนี้: เครื่องพัฒนา', W: 1240, H: 900,
+      parts: [
+        ['mac', 'node', 20, 40, 900, 830, 'Mac ของนักพัฒนา', '«device» macOS · ทุกอย่างรันในเครื่องนี้', 'เครื่องเดียวรันครบ: เว็บสามตัว API หลัก API หลังบ้าน ฐานข้อมูล และสคริปต์'],
+        ['browser', 'env', 50, 100, 250, 240, 'เบราว์เซอร์', '«execution environment»', 'เปิด http://localhost:5192 (ลูกค้า) · /partner/ (ร้าน) · /admin/ (หลังบ้าน) · ถ้า /api/health ไม่ตอบใน 1.5 วินาที เว็บลูกค้าและเว็บร้านใช้ข้อมูลตัวอย่างใน localStorage แทน ส่วนหลังบ้านต้องมี API'],
+        ['spa', 'art', 66, 150, 218, 44, 'เว็บสามตัว (SPA)', '/ · /partner/ · /admin/', 'Vite multi-page: index.html · partner/index.html · admin/index.html ใช้ store, UI และ API client ชุดเดียวกัน (src/apps/shell.js)'],
+        ['ls', 'art', 66, 210, 218, 44, 'localStorage', 'ข้อมูลตัวอย่างเมื่อไม่มี API', 'choungang:v1 · ?data=local บังคับใช้ข้อมูลตัวอย่างได้'],
+        ['cookie', 'art', 66, 270, 218, 44, 'session cookie', 'chounngang.session_token', 'Better Auth ตั้งให้ตอนเข้าสู่ระบบ · ไปกับ /api และ /api/admin เพราะทุกอย่างผ่าน origin เดียวกัน (:5192)'],
+        ['vite', 'env', 340, 100, 270, 240, 'Vite dev server', '«execution environment» :5192 · npm run dev', 'รันด้วย npm run dev -- --port 5192 (.claude/launch.json) · เสิร์ฟเว็บสามตัว · proxy /api/admin → :8789 และ /api, /uploads, หน้า /th /en /zh, /sitemap.xml, /robots.txt → :8787 (vite.config.js) · API_URL ชี้ไป API ตัวอื่นได้'],
+        ['src', 'art', 356, 150, 238, 44, 'src/ + public/', 'hot reload · public/photos 59 รูป', 'รูปจาก Wikimedia Commons อยู่ใน public/photos · คู่มือลูกค้าอยู่ใน public/guide'],
+        ['mock', 'art', 356, 210, 238, 44, 'PMS จำลอง (Vite)', 'mock-pms/plugin.js → /mock-pms/v1', 'สำหรับโหมดไม่มี API: ตัวเชื่อม PMS ในเบราว์เซอร์ (src/api/pms.js) เรียกที่นี่ key demo-key · มีเฉพาะ npm run dev และ preview'],
+        ['build', 'art', 356, 270, 238, 44, 'npm run build', 'dist/ · dist/partner/ · dist/admin/', 'ไฟล์พร้อม deploy · build สำหรับหลังบ้านบนโดเมนของตัวเองต้องตั้ง VITE_SITE_URL=<เว็บหลัก>'],
+        ['admin', 'env', 650, 100, 250, 240, 'Node.js 22 · หลังบ้าน', '«execution environment» :8789', 'npm run admin · API หลังบ้านเป็น process แยก (server/admin/index.js) ไม่มีการเข้าสู่ระบบ การจอง หรือการเงินของตัวเอง · ADMIN_PORT เปลี่ยนพอร์ตได้ · อ่านเอกสารส่วนตัวของร้านจาก storage เดียวกับ API หลัก (UPLOAD_DIR หรือ bucket เดียวกัน)'],
+        ['adminapi', 'art', 666, 150, 218, 44, 'API หลังบ้าน (Hono)', 'server/admin/* → /api/admin', 'ใบสมัครร้าน เปิด/ระงับร้าน ตรวจรีวิว คำถาม ทริป เคล็ดลับ ตั้งค่ากลาง ทีมงาน · ทุกการแก้ลง sys.audit_log พร้อมเหตุผล · อีเมลถึงร้านและทีมใส่คิว sys.outbox ให้ API หลักส่ง'],
+        ['adminsess', 'art', 666, 210, 218, 44, 'ตรวจ session เอง', 'server/admin/session.js', 'ตรวจลายเซ็น cookie ของ Better Auth ด้วย BETTER_AUTH_SECRET ตัวเดียวกัน แล้วหาใน auth.session · ต้องอยู่ใน core.platform_staff และเข้าสู่ระบบด้วย passkey (DEV_LOGIN=1 ข้ามข้อ passkey) · ตั้ง ADMIN_URL แล้วรับเฉพาะ session ที่เข้าสู่ระบบที่หลังบ้าน'],
+        ['adminenv', 'art', 666, 270, 218, 44, '.env ไฟล์เดียวกัน', 'DATABASE_ADMIN_URL · BETTER_AUTH_*', 'อ่าน .env ไฟล์เดียวกับ API หลัก แต่ต่อฐานข้อมูลด้วย DATABASE_ADMIN_URL'],
+        ['node', 'env', 340, 380, 270, 470, 'Node.js 22 · API หลัก', '«execution environment» :8787 · npm run api', 'อ่านค่าจาก .env · หยุดด้วย Ctrl+C แล้วปิดงาน PMS งานตามเวลา outbox และ pool ฐานข้อมูลก่อน'],
+        ['api', 'art', 356, 430, 238, 44, 'API (Hono)', 'server/index.js · app.js · routes', 'รับ /api/* (ยกเว้น /api/admin) · รูปที่ /uploads/* · หน้าที่ Google อ่าน /th /en /zh, /sitemap.xml, /robots.txt (server/seo.js)'],
+        ['auth', 'art', 356, 490, 238, 44, 'Better Auth', 'server/better-auth.js → /api/auth/*', 'passkey · รหัสทางอีเมล · Google และ LINE เมื่อใส่ key · ทางเบอร์โทรเปิดเฉพาะเมื่อมีตัวส่ง SMS หรือ DEV_LOGIN=1 · DEV_LOGIN=1 เข้าบัญชีตัวอย่างได้ทันที · หลังบ้านก็เข้าสู่ระบบที่นี่'],
+        ['outbox', 'art', 356, 550, 238, 44, 'Outbox sender', 'server/outbox.js · ทุก 2 วินาที', 'ส่งงานใน sys.outbox: อีเมลผ่าน Resend และงาน PMS (pms.*) · หลายสำเนาของ API รันพร้อมกันได้ (SKIP LOCKED) · OUTBOX=off ปิดในสำเนานี้ (ปิดงานตามเวลาและงาน PMS ด้วย)'],
+        ['remind', 'art', 356, 610, 238, 44, 'งานตามเวลา', 'server/reminders.js · ทุก 5 นาที', 'อีเมลเตือนก่อนวันรับรถ วันคืนรถ ขอรีวิว ก่อนวันทริป · ลบเอกสารใบสมัครที่พ้น 90 วันหลังตัดสิน'],
+        ['pmse', 'art', 356, 670, 238, 44, 'PMS ของร้าน', 'server/pms/* · Demo PMS ในตัว', 'ซิงก์รถรายคัน รับ webhook ส่งการจองเข้า PMS ของร้าน ทำบน worker · API key เข้ารหัสด้วย PMS_SECRET_KEY · นอก production มี PMS จำลองในโปรเซสนี้ (mock-pms/core.js)'],
+        ['store', 'art', 356, 730, 238, 44, 'ที่เก็บไฟล์', 'server/lib/storage.js · uploads/', 'ค่าเริ่มต้นเก็บบนดิสก์ (UPLOAD_DIR, ./uploads) รูปร้านเปิดที่ /uploads/* เอกสารส่วนตัวอยู่ใน .private/ ไม่มีที่อยู่สาธารณะ · STORAGE=s3 ย้ายไป bucket'],
+        ['env', 'art', 356, 790, 238, 44, '.env', 'DATABASE_URL · BETTER_AUTH_* · RESEND_*', 'ไม่ commit · ดูรายการเต็มในตารางด้านล่าง'],
+        ['pg', 'env', 650, 380, 250, 300, 'PostgreSQL 18', '«execution environment» :55440 · npm run db', 'scripts/db/local-db.sh start | stop | reset | env'],
+        ['data', 'art', 666, 430, 218, 44, '.local-db/', 'ข้อมูลของฐานข้อมูลในเครื่อง', 'reset ลบทิ้งแล้วสร้างใหม่ครั้งถัดไป'],
+        ['mig', 'art', 666, 490, 218, 44, 'migrations + seed', 'db/migrations 0000–0041 · demo.sql', 'รันให้อัตโนมัติตอนสร้างครั้งแรก พร้อมสร้าง login role ทั้งสามตัว'],
+        ['shim', 'art', 666, 550, 218, 44, 'PostGIS shim', 'db/dev/postgis-shim.sql', 'ใช้แทนเมื่อเครื่องไม่มี PostGIS: พิกัดและระยะคำนวณเอง พอสำหรับพัฒนา production ต้องใช้ PostGIS จริง'],
+        ['roles', 'art', 666, 610, 218, 44, 'role api · worker · admin', 'chounngang_api · _worker · _admin', 'API หลักใช้ chounngang_api (สมาชิกของ chounngang_app ใต้ RLS) · การเข้าสู่ระบบ outbox งานตามเวลา และ PMS ใช้ chounngang_worker (ข้าม RLS) · หลังบ้านใช้ chounngang_admin (ข้าม RLS อ่านได้ทุกร้าน แก้ได้เฉพาะคอลัมน์ที่ให้ ไม่มีสิทธิ์ schema pay msg pms ads)'],
+        ['scripts', 'env', 50, 380, 250, 350, 'สคริปต์', '«execution environment» Python 3 · Node 22', 'รันเองเมื่อแก้โครงสร้างหรือข้อมูลตัวอย่าง · local-db.sh รัน migration และ seed ให้ตอนสร้างฐานข้อมูลครั้งแรก · fetch-photos ดาวน์โหลดจาก Wikimedia Commons ครั้งเดียว'],
+        ['dd', 'art', 66, 430, 218, 44, 'scripts/data-dictionary', 'Excel · SQL · ER · Class diagram', 'tables.py เป็นต้นทาง'],
+        ['seed', 'art', 66, 490, 218, 44, 'scripts/seed', 'build-seed.mjs → demo.sql', 'โหลดข้อมูลเดโมผ่าน Vite'],
+        ['photos', 'art', 66, 550, 218, 44, 'scripts/fetch-photos.mjs', 'npm run photos', 'ดาวน์โหลดรูปจาก Wikimedia Commons พร้อมเครดิต'],
+        ['copy', 'art', 66, 610, 218, 44, 'scripts/storage', 'copy-to-bucket.mjs', 'ย้ายไฟล์จากดิสก์ขึ้น bucket ก่อนเปลี่ยนเป็น STORAGE=s3 · รันซ้ำได้ ข้ามไฟล์ที่มีแล้ว'],
+        ['tests', 'art', 66, 670, 218, 44, 'server/test', 'npm run test:api · 18 ไฟล์', 'สร้างแอปบนฐานข้อมูลทดสอบ ทั้ง API หลักและ API หลังบ้าน · รันด้วย PAYMENTS=off'],
+        ['resend', 'ext', 960, 60, 260, 64, 'Resend', '«external» ส่งอีเมล · HTTPS', 'รหัสเข้าสู่ระบบ การจอง อีเมลเตือน และอีเมลจากหลังบ้าน · ต้องใส่ RESEND_API_KEY และ MAIL_FROM ที่ยืนยันโดเมนแล้ว · ไม่ใส่ = ยังไม่ส่ง (เครื่องทดลองแสดงรหัสในหน้าเข้าสู่ระบบ)'],
+        ['sms', 'ext', 960, 150, 260, 64, 'ผู้ให้บริการ SMS', '«external» เลื่อนไป phase หลัง', 'ยังไม่เลือกผู้ให้บริการ · production ซ่อนการเข้าสู่ระบบทางเบอร์โทรจนกว่าจะเพิ่มตัวส่ง sms. ใน server/senders.js', true],
+        ['oauth', 'ext', 960, 240, 260, 64, 'Google / LINE', '«external» OAuth', 'ปุ่มขึ้นเมื่อใส่ GOOGLE_* หรือ LINE_* · ยังไม่ได้ใส่ key'],
+        ['ecb', 'ext', 960, 330, 260, 64, 'ECB', '«external» อัตราแลกเปลี่ยนรายวัน', 'GET /api/rates สำหรับแสดงราคาสกุลอื่น ฟรีไม่ต้องมี key เก็บในหน่วยความจำ 6 ชม. · RATES_URL=off ปิด'],
+        ['ofm', 'ext', 960, 420, 260, 64, 'OpenFreeMap', '«external» vector tiles', 'แผนที่ฐาน ไม่ต้องมี key'],
+        ['fonts', 'ext', 960, 510, 260, 64, 'Google Fonts', '«external»', 'ฟอนต์ของหน้าเว็บ'],
+        ['wiki', 'ext', 960, 600, 260, 64, 'Wikimedia Commons', '«external» ใช้ตอน npm run photos', 'ดาวน์โหลดครั้งเดียว ไม่ได้ใช้ตอนรัน'],
+        ['bucket', 'ext', 960, 690, 260, 64, 'Bucket S3 (R2 · S3 · MinIO)', '«external» ไม่บังคับ · STORAGE=s3', 'โค้ดพร้อมแล้ว ยังไม่ได้ตั้ง · รูปร้านใน S3_BUCKET (เปิดสาธารณะ) เอกสารส่วนตัวใน S3_PRIVATE_BUCKET (ปิดไว้ คนละ bucket)', true],
+        ['pay', 'ext', 960, 780, 260, 64, 'รับชำระเงินออนไลน์', '«external» ปิดไว้ ยังไม่เลือก', 'PAYMENTS ไม่เปิด: ทุกการจองจ่ายที่ร้าน · แผนอยู่ใน docs/FINANCE-PLAN.md', true],
+      ],
+      links: [
+        ['browser', 'vite', 'HTTP :5192', 'หน้าเว็บ /api และ /api/admin ผ่านที่เดียว cookie จึงเป็น same-origin'],
+        ['vite', 'node', 'proxy /api → :8787', 'vite.config.js · รวม /uploads และหน้าที่ Google อ่าน'],
+        ['vite', 'admin', 'proxy /api/admin', '→ :8789 · ตั้งไว้ก่อน /api จึงได้ก่อน'],
+        ['node', 'pg', 'TCP :55440 · 2 role', 'DATABASE_URL (chounngang_api ใต้ RLS) · DATABASE_WORKER_URL (chounngang_worker)'],
+        ['admin', 'pg', 'TCP · role admin', 'DATABASE_ADMIN_URL (chounngang_admin)'],
+        ['outbox', 'resend', 'HTTPS · idempotency key', 'ส่งเมื่อมี RESEND_API_KEY'],
+        ['outbox', 'sms', 'ยังไม่มีตัวส่ง', '', true],
+        ['auth', 'oauth', 'OAuth redirect', 'เมื่อใส่ key'],
+        ['api', 'ecb', 'HTTPS · ทุก 6 ชม.', 'server/rates.js'],
+        ['store', 'bucket', 'S3 API', 'เมื่อ STORAGE=s3', true],
+        ['browser', 'ofm', 'HTTPS tiles', ''],
+      ],
+    },
+    prod: {
+      name: 'ระบบจริง: แผน', W: 1240, H: 760,
+      parts: [
+        ['user', 'dev', 20, 250, 170, 90, 'ลูกค้า ร้าน ทีมหลังบ้าน', '«device» มือถือ · คอม · PWA', 'เข้าผ่านโดเมนจริงเท่านั้น · ทีมหลังบ้านเข้าที่โดเมน admin. ด้วย passkey'],
+        ['team', 'dev', 20, 630, 170, 90, 'ทีมดูแลระบบ', '«device» ผ่าน WireGuard / Tailscale', 'เข้า Argo CD, Grafana และ SSH ผ่าน VPN เท่านั้น ไม่มี SSH เปิดสู่เน็ต'],
+        ['cf', 'cloud', 220, 40, 220, 690, 'Cloudflare', '«cloud» edge', 'ด่านแรกจากอินเทอร์เน็ต ไม่มี IP ของเซิร์ฟเวอร์ให้เห็น · โดเมนหลักและโดเมน admin.'],
+        ['waf', 'art', 236, 90, 188, 52, 'DNS · CDN · WAF', 'DDoS · Bot · Turnstile', 'กันบอทหน้าสมัคร ล็อกอิน จอง · บอทค้นหาที่ยืนยันแล้วผ่านได้'],
+        ['tunnel', 'art', 236, 300, 188, 52, 'Tunnel', 'cloudflared → APISIX', 'ทางเดียวที่ traffic เข้าคลัสเตอร์ได้'],
+        ['r2', 'art', 236, 560, 188, 52, 'R2', 'รูปร้าน · เอกสารส่วนตัว · backup', 'รูปร้านใน bucket สาธารณะ เอกสารส่วนตัวของร้านใน bucket ที่ปิดไว้ (โค้ดพร้อมแล้ว: STORAGE=s3) · backup อยู่คนละบัญชี · ไฟล์แผนที่ Protomaps · ไม่คิดค่า egress'],
+        ['k3s', 'node', 470, 40, 530, 690, 'k3s · VPS 3 เครื่อง', '«node» ทุกเครื่องเป็น server ทนเครื่องดับได้ 1 เครื่อง', 'ดูแลเองทั้งหมด · ถึงเงื่อนไขแล้วย้าย Postgres ไปแบบ managed (ARCHITECTURE.md ข้อ 7.2)'],
+        ['gw', 'env', 490, 90, 490, 56, 'Apache APISIX + CrowdSec', '«pod» routing · rate limit · ตรวจ token · บล็อก IP', 'แยกตามโดเมน: เว็บหลัก / → web และ /api → core-api · admin. → dist/admin/ ส่ง /api/admin ไป admin-api และ /api ที่เหลือไป core-api'],
+        ['web', 'env', 490, 170, 155, 70, 'web', '«pod» dist/ เว็บสามตัว', 'ไฟล์จาก npm run build (build ด้วย VITE_SITE_URL) · หน้าที่ Google อ่าน (/th /en /zh, sitemap) core-api สร้างให้จาก server/seo.js'],
+        ['api', 'env', 658, 170, 155, 70, 'core-api × 2', '«pod» API หลัก · Hono', 'Hono + Better Auth · npm run api:start · stateless ขยายแนวนอนได้เมื่อไฟล์อยู่ใน bucket (STORAGE=s3) · ใต้ RLS · ตอนนี้ outbox งานตามเวลา และ PMS รันอยู่ในตัวนี้'],
+        ['adm', 'env', 826, 170, 154, 70, 'admin-api', '«pod» npm run admin', 'API หลังบ้านแยก deploy role chounngang_admin · โค้ดพร้อมแล้ว · เมื่อเริ่มส่วนการเงิน กุญแจโอนเงินออกอยู่ที่นี่ที่เดียว (FINANCE-PLAN ข้อ 1)'],
+        ['worker', 'env', 490, 260, 235, 70, 'worker', '«pod» outbox: อีเมล SMS · งานตามเวลา', 'แผน: แยกตัวส่งออกจาก core-api เมื่อมีงานมากขึ้น (core-api ตั้ง OUTBOX=off) · จ่ายเงินร้านรอส่วนการเงิน'],
+        ['integ', 'env', 745, 260, 235, 70, 'workers-integration', '«pod» PMS ของร้าน · namespace แยก', 'แผน: ตอนนี้ PMS ทำใน core-api แล้ว (server/pms/ ยอมเฉพาะ https และไม่ชี้ที่อยู่ภายใน) · แยกออกมาเพื่อจำกัดทางออกเครือข่าย'],
+        ['db', 'env', 490, 350, 490, 100, 'CloudNativePG', '«pod» PostgreSQL 18 + PostGIS · primary + replica คนละเครื่อง · PgBouncer', 'migration 0000–0041 · role app · worker · admin · backup WAL ต่อเนื่องไป R2 · ทดสอบกู้คืนตามรอบ'],
+        ['valkey', 'env', 490, 470, 155, 70, 'Valkey', '«pod» คิว · cache', 'ระยะถัดไป: ตอนนี้ใช้ sys.outbox ในฐานข้อมูล', true],
+        ['meili', 'env', 658, 470, 155, 70, 'Meilisearch', '«pod» ค้นหา', 'ระยะถัดไป: ต้องทดสอบตัดคำภาษาไทย', true],
+        ['bao', 'env', 826, 470, 154, 70, 'OpenBao', '«pod» secrets', 'แผน: key ของผู้ให้บริการ · ตอนนี้ API key ของ PMS เข้ารหัสในฐานข้อมูลด้วย PMS_SECRET_KEY'],
+        ['mon', 'env', 490, 560, 490, 60, 'Monitoring', '«pod» Prometheus · Grafana · Loki · Uptime Kuma · GlitchTip', ''],
+        ['argo', 'env', 490, 640, 490, 60, 'Argo CD', '«pod» deploy จาก git (GitOps) · rollback ได้', 'image สร้างด้วย GitHub Actions'],
+        ['resend', 'ext', 1030, 60, 190, 60, 'Resend', '«external» อีเมล', 'ใช้อยู่แล้วในโค้ด ต้องยืนยันโดเมนจริง'],
+        ['sms', 'ext', 1030, 140, 190, 60, 'SMS', '«external» เลื่อนไป phase หลัง', '', true],
+        ['pay', 'ext', 1030, 220, 190, 60, 'รับชำระเงิน', '«external» เลื่อนไว้ ยังไม่เลือก', 'PAYMENTS ปิด · docs/FINANCE-PLAN.md', true],
+        ['pms', 'ext', 1030, 300, 190, 60, 'PMS ของร้าน', '«external» PMS API v1', 'webhook เข้ามาที่ /api/webhooks/pms/<connection id> ทาง Cloudflare พร้อมลายเซ็น HMAC'],
+        ['oauth', 'ext', 1030, 380, 190, 60, 'Google / LINE', '«external» OAuth', ''],
+        ['gh', 'ext', 1030, 640, 190, 60, 'GitHub', '«external» Actions · Registry', 'build image แล้ว Argo CD ดึงไป deploy'],
+      ],
+      links: [
+        ['user', 'waf', 'HTTPS', ''],
+        ['waf', 'tunnel', 'ผ่านด่านแล้ว', ''],
+        ['tunnel', 'gw', 'Tunnel · ไม่มี port เปิด', 'cloudflared รันในคลัสเตอร์ ต่อออกไปหา Cloudflare'],
+        ['gw', 'web', '/', ''], ['gw', 'api', '/api', ''], ['gw', 'adm', 'admin.', '/api/admin ของโดเมน admin. · คุกกี้แยกตามโดเมน (ไม่ตั้ง domain ของคุกกี้)'],
+        ['api', 'db', 'SQL · PgBouncer · RLS', ''],
+        ['adm', 'db', 'chounngang_admin', 'ไม่มีสิทธิ์ schema pay msg pms ads'],
+        ['worker', 'db', 'sys.outbox', ''],
+        ['integ', 'db', 'ตาราง pms.*', ''],
+        ['worker', 'resend', 'HTTPS', ''],
+        ['worker', 'sms', 'HTTPS', '', true],
+        ['api', 'pay', 'HTTPS', '', true],
+        ['integ', 'pms', 'HTTPS เท่านั้น', ''],
+        ['pms', 'waf', 'webhook HMAC', ''],
+        ['api', 'oauth', 'OAuth', ''],
+        ['api', 'r2', 'S3 API', 'STORAGE=s3 · admin-api อ่าน bucket เดียวกัน'],
+        ['db', 'r2', 'backup WAL', ''],
+        ['api', 'bao', 'อ่าน secret', ''],
+        ['team', 'argo', 'WireGuard', ''],
+        ['gh', 'argo', 'image', ''],
+      ],
+      steps: [
+        'ฐานข้อมูล: รัน db/migrations 0000–0041 ตามลำดับด้วย role เจ้าของตาราง แล้วสร้าง login role นอก migration: chounngang_api (IN ROLE chounngang_app) และตั้ง LOGIN กับรหัสผ่านให้ chounngang_worker และ chounngang_admin (BYPASSRLS ไม่สืบทอด จึงต้อง login เอง)',
+        'ทีมหลังบ้านคนแรก: เพิ่มใน core.platform_staff ด้วย SQL (คนต่อไป admin เพิ่มเองที่ /admin/#/staff) · ทุกคนต้องเพิ่ม passkey ไว้ เพราะระบบจริงเข้าหลังบ้านได้ด้วย passkey เท่านั้น',
+        'ค่าลับ: BETTER_AUTH_SECRET ค่าจริง (ค่าเดียวกันทั้ง API หลักและ API หลังบ้าน) · PMS_SECRET_KEY และ PIN_HASH_KEY สร้างด้วย openssl rand -base64 32 (PIN_HASH_KEY ห้ามเปลี่ยนหลังเปิดใช้) · ตั้ง NODE_ENV=production และปิด DEV_LOGIN (ทั้งสองเซิร์ฟเวอร์ไม่ยอมเริ่มถ้าเปิดไว้)',
+        'หลังบ้านบนโดเมนย่อย admin. (docs/FINANCE-PLAN.md ข้อ 3): ตั้ง ADMIN_URL ให้ทั้ง API หลัก (npm run api) และ API หลังบ้าน (npm run admin) · ตั้ง PASSKEY_RP_ID เป็นโดเมนที่ทั้งสองที่ใช้ร่วมกัน (เช่น example.com) ก่อนมีผู้ใช้จริง เพราะเปลี่ยนทีหลังแล้ว passkey เดิมใช้ไม่ได้',
+        'build หน้าเว็บด้วย VITE_SITE_URL=<ที่อยู่เว็บหลัก> · โดเมน admin. เสิร์ฟ dist/admin/ ส่ง /api/admin ไปที่ API หลังบ้าน และ /api ที่เหลือไปที่ API หลัก · เว็บหลักไม่ต้องส่ง /api/admin แล้ว และควรส่ง /admin/ ไปที่โดเมน admin. · ไม่ต้องตั้ง domain ของคุกกี้ คุกกี้แยกตามโดเมนเอง',
+        'เว็บหลัก: ตั้ง PUBLIC_URL เป็นโดเมนจริง · ส่ง /th /en /zh (และหน้าย่อย) /sitemap.xml /robots.txt และ /uploads (เมื่อเก็บไฟล์บนดิสก์) ไปที่ API หลัก · ให้ API อ่าน dist/index.html ได้ (NODE_ENV=production หรือ SITE_TEMPLATE)',
+        'TRUST_PROXY: ใส่จำนวน proxy ที่อยู่หน้า API จริง ให้ทั้งสองเซิร์ฟเวอร์ เพื่อจำกัดความถี่และบันทึก IP ใน audit log ถูกคน · ห้ามใส่ถ้าไม่มี proxy',
+        'ที่เก็บไฟล์: รัน API มากกว่าหนึ่งตัวให้ตั้ง STORAGE=s3 พร้อม S3_* และ UPLOAD_PUBLIC_URL · S3_PRIVATE_BUCKET ต้องเป็นอีก bucket ที่ปิดไว้ · ย้ายไฟล์เดิมด้วย scripts/storage/copy-to-bucket.mjs · API หลังบ้านต้องเห็น storage เดียวกับ API หลัก',
+        'อีเมลและปุ่มเข้าสู่ระบบ: ยืนยันโดเมนกับ Resend แล้วใส่ RESEND_API_KEY และ MAIL_FROM · ใส่ key ของ Google และ LINE ถ้าจะเปิดปุ่ม',
+        'ทดสอบ PostGIS จริง (เครื่องพัฒนาที่ไม่มี PostGIS ใช้ตัวแทน) ทดสอบกู้คืน backup และทดสอบ PMS กับระบบจริงของร้าน (ตอนนี้มีแค่ Demo PMS)',
+        'ข้อกำหนดการใช้งานและนโยบายความเป็นส่วนตัวยังเป็นร่าง: เติม COMPANY ใน src/config.js ให้ทนายตรวจ แล้วตั้ง LEGAL_REVIEWED',
+        'เลื่อนไว้ ไม่ต้องทำก่อนขึ้นระบบ: รับชำระเงินออนไลน์ (PAYMENTS ปิด ทุกการจองจ่ายที่ร้าน ตาม docs/FINANCE-PLAN.md) และ SMS จริง (ยังไม่เลือกผู้ให้บริการ)',
+      ],
+    },
+  };
+  const ENV = [
+    ['DATABASE_URL', 'ต้องมี', 'API หลัก · login role ของ API (chounngang_api สมาชิกของ chounngang_app ใต้ RLS) · npm run db env พิมพ์ค่าให้'],
+    ['DATABASE_WORKER_URL', 'ต้องมี', 'API หลัก · chounngang_worker (ข้าม RLS) ใช้ตอนเข้าสู่ระบบ ส่ง outbox งานตามเวลา และงาน PMS'],
+    ['DATABASE_ADMIN_URL', 'ต้องมี (หลังบ้าน)', 'API หลังบ้าน · chounngang_admin (ข้าม RLS อ่านได้ทุกร้าน แก้ได้เฉพาะคอลัมน์ที่ให้ ไม่มีสิทธิ์ตารางเงิน)'],
+    ['PORT · ADMIN_PORT', 'ไม่บังคับ', 'พอร์ตของ API หลัก (ค่าเริ่มต้น 8787) และ API หลังบ้าน (ค่าเริ่มต้น 8789) · ADMIN_PORT อ่านในโค้ด ไม่มีใน .env.example'],
+    ['NODE_ENV', 'production', 'ทั้งสองเซิร์ฟเวอร์ · production = เปิด HSTS ใช้ dist/index.html ปิด PMS จำลอง บังคับ PMS_SECRET_KEY และ PIN_HASH_KEY และไม่ยอมเริ่มถ้า DEV_LOGIN=1 · ไม่มีใน .env.example'],
+    ['DEV_LOGIN', 'เฉพาะพัฒนา', 'ทั้งสองเซิร์ฟเวอร์ · 1 = เข้าบัญชีตัวอย่างได้ทันที ดูรหัสล่าสุดได้ และหลังบ้านไม่บังคับ passkey · production ห้ามเปิด (เซิร์ฟเวอร์ไม่ยอมเริ่ม)'],
+    ['BETTER_AUTH_SECRET', 'ต้องมี', 'ทั้งสองเซิร์ฟเวอร์ ค่าเดียวกัน · กุญแจเซ็น session อย่างน้อย 32 ตัวอักษร · หลังบ้านใช้ตรวจลายเซ็น cookie เอง'],
+    ['BETTER_AUTH_URL', 'ต้องมี', 'API หลัก · ที่อยู่หน้าเว็บที่ผู้ใช้เปิด ค่าเริ่มต้น http://localhost:5192 · Google และ LINE ส่งกลับมาที่ <ที่อยู่นี้>/api/auth/callback/…'],
+    ['PUBLIC_URL · SITE_TEMPLATE', 'ไม่บังคับ', 'API หลัก · ที่อยู่เว็บในลิงก์อีเมล canonical และ sitemap (ไม่ใส่ = BETTER_AUTH_URL) · แม่แบบของหน้าที่ Google อ่าน (ไม่ใส่ = dist/index.html เมื่อ production ไม่งั้น index.html)'],
+    ['TRUSTED_ORIGINS', 'ไม่บังคับ', 'หน้าเว็บอื่นที่เรียก API ได้ (คั่นด้วย ,)'],
+    ['ADMIN_SESSION_HOURS', 'ไม่บังคับ', 'API หลังบ้าน · เข้าสู่ระบบแล้วใช้หลังบ้านได้กี่ชั่วโมง (ค่าเริ่มต้น 12) ครบแล้วต้องเข้าด้วย passkey ใหม่ (401 admin_session_expired) session เดิมยังใช้กับเว็บลูกค้าและเว็บร้านได้'],
+    ['ADMIN_URL', 'ตอนแยกโดเมน', 'ทั้งสองเซิร์ฟเวอร์ · ที่อยู่หลังบ้านบนโดเมนย่อย เช่น https://admin.example.com · หลังบ้านรับเฉพาะ session ที่เข้าสู่ระบบที่นี่ · ไม่ใส่ = หลังบ้านอยู่ที่ /admin/ ของเว็บหลัก'],
+    ['PASSKEY_RP_ID', 'ตอนแยกโดเมน', 'API หลัก · โดเมนที่เว็บหลักและ ADMIN_URL ลงท้ายร่วมกัน (เช่น example.com) · ไม่ใส่ = ชื่อโฮสต์ของ BETTER_AUTH_URL · เปลี่ยนแล้ว passkey เดิมใช้ไม่ได้ ตั้งก่อนเปิดใช้จริง'],
+    ['VITE_SITE_URL', 'ตอนแยกโดเมน', 'ตั้งตอน npm run build ไม่ใช่ใน .env ของ API · ที่อยู่เว็บหลัก ให้ลิงก์จากหลังบ้านไปเว็บลูกค้าและเว็บร้านถูกโดเมน'],
+    ['TRUST_PROXY', 'ไม่บังคับ', 'ทั้งสองเซิร์ฟเวอร์ · จำนวน proxy หน้า API (เช่น 1) เพื่อใช้ IP จริงในการจำกัดความถี่และ audit log · ห้ามใส่ถ้าไม่มี proxy จริง'],
+    ['STORAGE · UPLOAD_DIR', 'ไม่บังคับ', 'ทั้งสองเซิร์ฟเวอร์ · ไม่ใส่ = เก็บบนดิสก์ (UPLOAD_DIR ค่าเริ่มต้น ./uploads) · s3 = เก็บใน bucket ที่ใช้ S3 API ได้ (R2, S3, MinIO)'],
+    ['S3_ENDPOINT · S3_REGION · S3_BUCKET', 'เมื่อ STORAGE=s3', 'ที่อยู่ S3 API · region (ไม่ใส่ = auto) · bucket ของรูปร้าน (เปิดสาธารณะ) · ขาดค่าที่ต้องใช้ API ไม่ยอมเริ่ม'],
+    ['S3_PRIVATE_BUCKET', 'เมื่อ STORAGE=s3', 'bucket ของเอกสารส่วนตัวที่ร้านส่งตอนสมัคร ต้องปิดไว้และห้ามชื่อเดียวกับ S3_BUCKET · ไม่ใส่ = ยังเก็บเอกสารส่วนตัวไม่ได้'],
+    ['S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY', 'เมื่อ STORAGE=s3', 'คีย์ที่อ่านเขียนเฉพาะ bucket ข้างบน'],
+    ['UPLOAD_PUBLIC_URL', 'เมื่อ STORAGE=s3', 'ที่อยู่สาธารณะที่หน้าเว็บโหลดรูปจาก bucket'],
+    ['GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET', 'ไม่บังคับ', 'มีแล้วปุ่ม Google ขึ้น · ทีมงานใช้เข้าหลังบ้านได้ด้วย (อีเมลตรงกับรายชื่อทีม) เฉพาะเมื่อไม่ได้ตั้ง ADMIN_URL'],
+    ['LINE_CHANNEL_ID · LINE_CHANNEL_SECRET', 'ไม่บังคับ', 'มีแล้วปุ่ม LINE ขึ้น'],
+    ['RESEND_API_KEY · MAIL_FROM · MAIL_REPLY_TO', 'ไม่บังคับ', 'มีแล้วส่งอีเมลจริง · ใส่ RESEND_API_KEY ต้องมี MAIL_FROM ที่เป็นโดเมนที่ยืนยันกับ Resend แล้ว'],
+    ['OUTBOX', 'ไม่บังคับ', 'off = API ตัวนี้ไม่ส่ง outbox และไม่รันงานตามเวลาและงาน PMS (เมื่อแยกตัวส่งไปรันที่อื่น)'],
+    ['PAYMENTS', 'ปิดไว้', 'จ่ายเงินออนไลน์ตอนจอง เว้นว่างจนกว่าจะต่อผู้ให้บริการ (docs/FINANCE-PLAN.md) · ปิดอยู่ API ไม่รับ paymentMode pay_now'],
+    ['RATES_URL', 'ไม่บังคับ', 'แหล่งอัตราแลกเปลี่ยน ค่าเริ่มต้นอัตราอ้างอิงรายวันของ ECB · off = แสดงเป็นบาทอย่างเดียว'],
+    ['PMS_SECRET_KEY', 'production', 'API หลัก · กุญแจเข้ารหัส API key ของ PMS ร้าน (32 ไบต์ base64) · production ไม่ใส่ เซิร์ฟเวอร์ไม่เริ่ม · เครื่องทดลองใช้คีย์ทดลองให้เอง'],
+    ['PIN_HASH_KEY', 'production', 'API หลัก · กุญแจ HMAC ของ PIN ส่งมอบรถและทริป (32 ไบต์ base64) · production ไม่ใส่ เซิร์ฟเวอร์ไม่เริ่ม · ห้ามเปลี่ยนหลังเปิดใช้'],
+    ['PMS_ALLOW_PRIVATE', 'เฉพาะพัฒนา', '1 = ยอมให้ URL ของ PMS เป็น http หรือที่อยู่ในเครื่อง/วงภายใน'],
+  ];
+
+  const fig = document.getElementById('fig'), panel = document.getElementById('panel'), below = document.getElementById('below');
+  let cur = null;
+  const draw = (key) => {
+    const sc = S[key]; cur = sc;
+    const P = Object.fromEntries(sc.parts.map(([id, kind, x, y, w, h, t, s2, d, later]) => [id, { id, kind, x, y, w, h, t, s: s2, d, later }]));
+    const tint = { node: 'color-mix(in srgb,#2b5fd9 5%,var(--bg))', env: 'var(--bg)', art: 'var(--card)', dev: 'var(--bg)', ext: 'var(--card)', cloud: 'color-mix(in srgb,#f38020 8%,var(--bg))' };
+    let s = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="var(--edge)" stroke-width="1.6"/></marker></defs>`;
+    const box = (p) => {
+      const stroke = p.later ? 'var(--gr)' : p.kind === 'art' ? 'var(--line)' : 'var(--ink)';
+      const depth = p.kind === 'node' || p.kind === 'dev' || p.kind === 'cloud' || p.kind === 'env';
+      const off = p.kind === 'env' ? 6 : 10;
+      let g = depth ? `<path d="M${p.x} ${p.y}l${off} -${off}h${p.w}v${p.h}l-${off} ${off}" fill="var(--card)" stroke="${stroke}" stroke-width="1.2" ${p.later ? 'stroke-dasharray="5 4"' : ''}/>` : '';
+      g += `<rect class="bx" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.kind === 'art' ? 6 : 4}" fill="${tint[p.kind]}" stroke="${stroke}" stroke-width="1.4" ${p.later ? 'stroke-dasharray="5 4"' : ''}/>`;
+      if (p.kind === 'art') g += `<path d="M${p.x + p.w - 22} ${p.y + 8}h9l4 4v12h-13z" fill="none" stroke="var(--mute)"/><text class="an" x="${p.x + 10}" y="${p.y + 19}">${esc(p.t)}</text><text class="as" x="${p.x + 10}" y="${p.y + 35}">${esc(p.s)}</text>`;
+      else g += `<text class="nt" x="${p.x + 12}" y="${p.y + 22}">${esc(p.t)}</text><text class="ns" x="${p.x + 12}" y="${p.y + 38}">${esc(p.s)}</text>`;
+      return `<g class="pt ${p.later ? 'later' : ''}" data-p="${p.id}" tabindex="0" role="button" aria-label="${esc(p.t)}">${g}</g>`;
+    };
+    const order = ['node', 'cloud', 'env', 'dev', 'ext', 'art'];
+    const parts = [...Object.values(P)].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    const links = sc.links.map(([a, b, label, d, later], i) => {
+      const A = P[a], B = P[b];
+      let x1, y1, x2, y2;
+      if (B.x >= A.x + A.w - 2) { x1 = A.x + A.w; x2 = B.x; y1 = A.y + Math.min(A.h / 2, 40); y2 = B.y + Math.min(B.h / 2, 40); }
+      else if (B.x + B.w <= A.x + 2) { x1 = A.x; x2 = B.x + B.w; y1 = A.y + Math.min(A.h / 2, 40); y2 = B.y + Math.min(B.h / 2, 40); }
+      else { x1 = A.x + A.w / 2; x2 = B.x + B.w / 2; if (B.y > A.y) { y1 = A.y + A.h; y2 = B.y; } else { y1 = A.y; y2 = B.y + B.h; } }
+      const horiz = Math.abs(x2 - x1) > Math.abs(y2 - y1);
+      const dpath = horiz ? `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}` : `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
+      return { i, a, b, label, d, later, path: `<path class="lk ${later ? 'later' : ''}" data-l="${i}" d="${dpath}" marker-end="url(#ar)"/><text class="ll" data-l="${i}" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 5}" text-anchor="middle">${esc(label)}</text>` };
+    });
+    s += parts.filter((p) => p.kind !== 'art').map(box).join('') + parts.filter((p) => p.kind === 'art').map(box).join('') + links.map((l) => l.path).join('');
+    fig.innerHTML = `<svg viewBox="0 0 ${sc.W} ${sc.H}" role="img" aria-label="Deployment diagram: ${esc(sc.name)}">${s}</svg>`;
+    const svg = fig.querySelector('svg');
+    const intro = () => { panel.innerHTML = key === 'now'
+      ? `<h2>เครื่องพัฒนา</h2><p>สี่คำสั่งก็รันครบ (คัดลอก <code>.env.example</code> เป็น <code>.env</code> ก่อน)</p><dl><dt>1. ฐานข้อมูล</dt><dd><code>npm run db start</code> (ครั้งแรกสร้าง รัน migration และใส่ข้อมูลตัวอย่างให้)</dd><dt>2. API หลัก</dt><dd><code>npm run api</code> ที่ :8787</dd><dt>3. API หลังบ้าน</dt><dd><code>npm run admin</code> ที่ :8789 (เฉพาะเมื่อใช้หลังบ้าน)</dd><dt>4. หน้าเว็บ</dt><dd><code>npm run dev -- --port 5192</code> แล้วเปิด http://localhost:5192 · /partner/ · /admin/</dd><dt>ไม่มี API</dt><dd>เว็บลูกค้าและเว็บร้านยังใช้ได้ด้วยข้อมูลเดโม (<code>?data=local</code> บังคับได้) · หลังบ้านต้องมี API</dd></dl>`
+      : `<h2>ระบบจริง (แผน)</h2><p>ยังไม่ได้ตั้ง ยึด ARCHITECTURE.md ของ KheePai ร่าง v0.4</p><dl><dt>เข้าระบบ</dt><dd>ทุก request ผ่าน Cloudflare แล้วเข้า Tunnel ไม่มี port ไหนเปิดสู่เน็ต</dd><dt>หลังบ้าน</dt><dd>อยู่โดเมน admin. ของตัวเอง API หลังบ้านแยก deploy ใช้ role ฐานข้อมูลของตัวเอง (โค้ดพร้อมแล้ว รอตั้งตอน deploy)</dd><dt>ทนเครื่องดับ</dt><dd>k3s 3 เครื่อง · API อย่างน้อย 2 ตัว · Postgres primary กับ replica คนละเครื่อง</dd><dt>ทีมดูแลระบบ</dt><dd>เข้าผ่าน VPN เท่านั้น</dd></dl>`; };
+    const pick = (id) => {
+      svg.classList.remove('pick'); svg.querySelectorAll('.on,.sel').forEach((e) => e.classList.remove('on', 'sel'));
+      if (!id) { intro(); return; }
+      const p = P[id]; svg.classList.add('pick');
+      const inside = Object.values(P).filter((q) => q !== p && q.x >= p.x && q.y >= p.y && q.x + q.w <= p.x + p.w && q.y + q.h <= p.y + p.h);
+      const outer = Object.values(P).filter((q) => q !== p && p.x >= q.x && p.y >= q.y && p.x + p.w <= q.x + q.w && p.y + p.h <= q.y + q.h);
+      [p, ...inside, ...outer].forEach((q) => svg.querySelector(`.pt[data-p="${q.id}"]`).classList.add('on'));
+      svg.querySelector(`.pt[data-p="${id}"]`).classList.add('sel');
+      const ids = new Set([id, ...inside.map((q) => q.id)]);
+      const mine = links.filter((l) => ids.has(l.a) || ids.has(l.b));
+      mine.forEach((l) => { svg.querySelectorAll(`[data-l="${l.i}"]`).forEach((e) => e.classList.add('on')); [l.a, l.b].forEach((q) => svg.querySelector(`.pt[data-p="${q}"]`).classList.add('on')); });
+      panel.innerHTML = `<h2>${esc(p.t)}</h2><p style="margin:0;color:var(--mute)">${esc(p.s)}${p.later ? ' · ระยะถัดไป หรือยังไม่เลือก' : ''}</p><dl>${p.d ? `<dt>รายละเอียด</dt><dd>${esc(p.d)}</dd>` : ''}${inside.length ? `<dt>รันอยู่ข้างใน</dt><dd>${esc(inside.map((q) => q.t).join(' · '))}</dd>` : ''}${mine.length ? `<dt>เชื่อมต่อ</dt><dd>${mine.map((l) => `${esc(P[l.a].t)} → ${esc(P[l.b].t)}: ${esc(l.label)}${l.d ? ` <span style="color:var(--mute)">(${esc(l.d)})</span>` : ''}`).join('<br>')}</dd>` : ''}</dl>`;
+    };
+    svg.addEventListener('click', (e) => { const g = e.target.closest('.pt'); pick(g ? g.dataset.p : null); });
+    svg.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.pt')) { e.preventDefault(); pick(e.target.closest('.pt').dataset.p); } });
+    intro();
+    below.innerHTML = key === 'now'
+      ? `<section aria-labelledby="envt"><h2 id="envt">ค่าใน .env ของ API หลักและ API หลังบ้าน</h2><p>ทั้งสองเซิร์ฟเวอร์อ่าน .env ไฟล์เดียวกัน ดูตัวอย่างและคำอธิบายที่ <code>.env.example</code> · ไฟล์ .env ไม่ควร commit</p><div class="scroll"><table class="list"><thead><tr><th>ชื่อ</th><th>จำเป็น</th><th>ใช้ทำอะไร</th></tr></thead><tbody>${ENV.map(([n, r, d]) => `<tr><td><code>${esc(n)}</code></td><td data-l="จำเป็น">${esc(r)}</td><td data-l="ใช้ทำอะไร">${esc(d)}</td></tr>`).join('')}</tbody></table></div></section>`
+      : `<section aria-labelledby="stp"><h2 id="stp">ต้องทำอะไรก่อนขึ้นระบบจริง</h2><ol class="steps">${sc.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></section>`;
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === key)));
+  };
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = Object.entries(S).map(([k, v]) => `<button role="tab" data-k="${k}" id="tab-${k}">${esc(v.name)}</button>`).join('');
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.k); draw(b.dataset.k); });
+  const fromHash = () => draw(S[location.hash.slice(1)] ? location.hash.slice(1) : 'now');
+  addEventListener('hashchange', fromHash);
+  fromHash();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User flow เช่าง่าย</title>
+<meta name="claude:search" content="User flow diagram ของเช่าง่าย (Easy Rent) หกเส้นทาง: ลูกค้าจองรถตั้งแต่หน้าแรกถึงได้ PIN, การเข้าสู่ระบบด้วยรหัสทางอีเมล passkey Google LINE (SMS ยังไม่เปิด) และหน้าสมัครสมาชิก, หลังจอง เปลี่ยนวัน ยกเลิก เพิ่มบริการเสริม รับรถ คืนรถ รีวิว, จองทริปและกิจกรรม, ร้านรับ–คืนรถและไม่มารับรถบนเว็บร้าน /partner/, และร้านสมัครจนทีมงานเปิดร้านผ่านหลังบ้าน /admin/ พร้อมหน้าจอ ป๊อปอัป ทางแยก และจุดที่ผู้ใช้อาจติด">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the paths a traveller and a shop actually walk, for design and test planning
+   IDEA a trail map: screens are stations, decisions are forks, every dead end and way back is drawn
+   PICTURE six flows on tabs, each a left-to-right path that turns back on itself, with loops for "try again"
+   COLOUR white ground, ink, teal for the finish, the app's orange for the picked step, grey dashes for steps not in the web pages yet
+   TYPE Plus Jakarta Sans + Anuphan
+   LAYOUT title and tabs, the flow beside a step panel (under it below 1300px), then where people get stuck and what is missing */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--ok:light-dark(#0e7c74,#4fd1c2);--gr:light-dark(#8a8f99,#7d8391);--edge:light-dark(#7c8391,#6b7280)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1380px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px}
+.tabs button{font:600 15px "Anuphan",sans-serif;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:0 0 12px}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.sum{font-size:15px;color:var(--mute);margin:0 0 10px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;margin:0}
+.fig svg{display:block;width:100%;height:auto}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.panel h2{font-size:19px}
+.panel ul{margin:4px 0 8px;padding-left:18px;font-size:14.5px}
+.panel li{margin:3px 0}
+.panel .lbl{font-size:13px;color:var(--mute);font-weight:600;margin-top:8px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+svg .it{cursor:pointer}
+svg .it:focus{outline:none}
+svg .it:focus-visible .bx{stroke:var(--or);stroke-width:3}
+svg .tx{font:600 13px/1.3 "Anuphan","Plus Jakarta Sans",sans-serif;color:var(--ink);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;height:100%;padding:4px 8px;overflow:hidden}
+svg .tx small{display:block;font-weight:400;font-size:11px;color:var(--mute);line-height:1.3;margin-top:2px}
+svg .tx .u{font:500 10px ui-monospace,Menlo,monospace;color:var(--mute);margin-bottom:2px}
+svg .tx.inv{color:var(--bg)}svg .tx.inv small{color:color-mix(in srgb,var(--bg) 75%,transparent)}
+svg .fl{fill:none;stroke:var(--edge);stroke-width:1.5}
+svg .fl.plan{stroke-dasharray:5 4}
+svg .ll{font:600 11px "Anuphan",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+svg.pick .it{opacity:.3}svg.pick .fl,svg.pick .ll{opacity:.12}
+svg.pick .it.on{opacity:1}svg.pick .fl.on{opacity:1;stroke:var(--or);stroke-width:2.2}svg.pick .ll.on{opacity:1;fill:var(--or)}
+svg .it.sel .bx{stroke:var(--or);stroke-width:3}
+section{margin-top:30px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.note li{margin:6px 0}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>ผู้ใช้เดินทางไหน แยกตรงไหน และย้อนกลับตรงไหน</h1>
+<p class="lead">หกเส้นทางหลักของเช่าง่าย ข้ามสามเว็บ (ลูกค้า <code>/</code> · ร้าน <code>/partner/</code> · หลังบ้าน <code>/admin/</code>) วาดจากโค้ดหน้าเว็บและ API ที่มีอยู่จริง ทุกทางแยกมีทางไปต่อทั้งสองฝั่ง รวมทั้งกรณีที่ผิดพลาด เช่น รถถูกจองตัดหน้า รอบทริปเต็ม หรือรหัสผิด</p>
+<div class="tabs" role="tablist" aria-label="เส้นทาง" id="tabs"></div>
+<p class="sum" id="sum"></p>
+<div class="key">
+<span><svg width="36" height="18"><rect x="1" y="1" width="34" height="16" rx="8" fill="var(--ink)"/></svg>เริ่ม</span>
+<span><svg width="36" height="20"><rect x="1" y="1" width="34" height="18" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/></svg>หน้าจอ</span>
+<span><svg width="36" height="20"><rect x="1" y="1" width="34" height="18" rx="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>ป๊อปอัป</span>
+<span><svg width="26" height="22"><path d="M13 1L25 11L13 21L1 11Z" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/></svg>ทางแยก</span>
+<span><svg width="36" height="20"><rect x="1" y="1" width="34" height="18" rx="4" fill="var(--card)" stroke="var(--gr)" stroke-width="1.2"/></svg>ระบบทำให้</span>
+<span><svg width="36" height="18"><rect x="1" y="1" width="34" height="16" rx="8" fill="var(--bg)" stroke="var(--ok)" stroke-width="2.5"/></svg>จบ</span>
+<span><svg width="36" height="20"><rect x="1" y="1" width="34" height="18" rx="4" fill="none" stroke="var(--gr)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>ยังไม่มีในหน้าเว็บ</span>
+</div>
+<div class="top">
+<div><figure class="fig" id="fig"></figure><p class="hint">กดขั้นใดก็ได้เพื่อดูรายละเอียดและทางเข้าออก · จอแคบเลื่อนแผนภาพไปด้านข้างได้</p></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap">
+<section class="grid2">
+<div><h2>จุดที่ผู้ใช้อาจติด</h2><ul class="note">
+<li><b>รถถูกจองตัดหน้าตอนกดยืนยัน</b>: ข้อมูลที่กรอกยังอยู่ แต่ต้องกลับไปเลือกรถใหม่ที่หน้าร้าน ควรเสนอรุ่นใกล้เคียงหรือร้านใกล้ๆ ให้ทันที</li>
+<li><b>ล็อกอินตอนท้ายสุด</b>: ไม่ขวางการดูราคา แต่คนที่ไม่เคยล็อกอินต้องไปรอรหัสทางอีเมลตอนกดยืนยัน ถ้ารหัสมาช้าอาจทิ้งการจอง</li>
+<li><b>เปลี่ยนวันไม่ได้</b>: แพ็กเกจไม่คืนเงินและการจองแพ็กเกจรถ + ทริป ปุ่มเปลี่ยนวันถูกปิดไว้ ควรบอกตั้งแต่ตอนเลือกแพ็กเกจ</li>
+<li><b>จองซ้อนกับ PMS ของร้าน</b>: การจองยังเป็นของลูกค้า ลูกค้าเห็นว่าร้านกำลังจัดรถให้ ถ้าร้านจัดการไม่ทันกำหนด ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นในเมืองเดียวกันได้</li>
+<li><b>ร้านใหม่รอทีมสองรอบ</b>: ใบสมัคร แล้วตรวจข้อมูลก่อนเปิด ระหว่างนั้นเว็บร้านมีหน้าเดียว ร้านที่ถูกส่งกลับเห็นข้อความในหน้าตั้งค่าร้าน</li>
+<li><b>SMS ยังไม่มีผู้ให้บริการ</b>: ทางเบอร์โทรซ่อนไว้ ใช้ได้เฉพาะเครื่องทดลอง · ปุ่ม Google และ LINE ยังไม่ขึ้นจนกว่าจะใส่คีย์</li>
+</ul></div>
+<div><h2>ยังไม่มีในหน้าเว็บ</h2><ul class="note">
+<li><b>รูปถ่ายสภาพรถตอนส่งมอบและรับคืน</b>: หน้าการจองของร้านบอกให้ถ่ายและตรวจเทียบรูป แต่ยังไม่มีที่อัปโหลดรูป</li>
+<li><b>การจ่ายเงินออนไลน์</b>: ปิดไว้ ทุกการจองจ่ายที่ร้าน ทริปจ่ายที่ผู้จัดในวันเดินทาง (<code>docs/FINANCE-PLAN.md</code>)</li>
+<li><b>รายได้และการจ่ายเงินให้ร้าน</b>: ยังไม่มีหน้า ทั้งในเว็บร้านและหลังบ้าน</li>
+<li><b>หักมัดจำเมื่อรถเสียหาย</b>: ตอนนี้กดรับคืนได้อย่างเดียว ยังบันทึกค่าเสียหายไม่ได้</li>
+<li><b>ทีมงานแก้การจองแทนลูกค้า</b>: หน้าการจองในหลังบ้านอ่านได้อย่างเดียว ลูกค้าหรือร้านต้องยกเลิกและเปลี่ยนเอง</li>
+<li><b>ลืมของ แจ้งปัญหา หรือขอความช่วยเหลือระหว่างเช่า</b>: ตอนนี้ใช้ข้อความถึงร้านแทน</li>
+</ul></div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>src/apps/customer/pages/</code> (<code>home.js</code> · <code>search.js</code> · <code>shop.js</code> · <code>book.js</code> · <code>trip.js</code> · <code>activities.js</code> · <code>signup.js</code>) · <code>src/apps/customer/tours-ui.js</code> · <code>src/apps/partner/pages/</code> (<code>partner.js</code> · <code>partner-bookings.js</code> · <code>partner-booking.js</code> · <code>partner-join.js</code> · <code>partner-setup.js</code>) · <code>src/apps/admin/pages/</code> (<code>applications.js</code> · <code>shops.js</code>) · <code>src/login.js</code> · <code>docs/API.md</code> · ดูประกอบกับหน้า Sitemap และ Activity diagram</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* nodes: [id, kind, col, row, title, sub, { url, plan, d }]   kind: start · end · screen · pop · dec · sys
+     edges: [from, to, label, { a, b (sides l r t b), via [[col,row]…], plan }] */
+  const F = {
+    book: {
+      name: 'จองรถ', sum: 'ลูกค้าใหม่ตั้งแต่เปิดเว็บจนได้หมายเลขการจองและ PIN ไม่ต้องล็อกอินจนถึงปุ่มยืนยัน ข้อมูลที่กรอกถูกเก็บไว้ถ้าต้องย้อนกลับ และจ่ายที่ร้าน (ยังไม่มีการจ่ายออนไลน์)',
+      nodes: [
+        ['s', 'start', 0, 0, 'เปิดเว็บ', 'จากค้นหา โฆษณา หรือลิงก์'],
+        ['home', 'screen', 1, 0, 'หน้าแรก', 'จุดหมาย วันและเวลารับ–คืน', { url: '#/home', d: 'ฟอร์มค้นหาเดียวกับผลค้นหา จำค่าล่าสุดไว้ (ค้นหาต่อจากครั้งก่อน) · มีจุดหมายยอดนิยมและคู่มือจุดหมายเป็นทางเข้าอีกทาง' }],
+        ['res', 'screen', 2, 0, 'ผลการค้นหา', 'ร้านที่มีรถว่าง ราคารวม', { url: '#/search', d: 'เรียง ตัวกรอง และแผนที่ในหน้าเดิม · เปลี่ยนวันหรือจุดหมายได้ในหน้าเดียว · ร้านโฆษณามีป้ายเสมอ' }],
+        ['d1', 'dec', 3, 0, 'เจอร้านที่ใช่?'],
+        ['flt', 'pop', 2, 1, 'ตัวกรอง / แผนที่', 'ราคา ประเภทรถ คะแนน บริการ', { d: 'บนมือถือตัวกรองเป็นแผงทับหน้าเดิม · แผนที่สลับในหน้าเดิม กดหมุดเห็นการ์ดร้าน และค้นหาใหม่เมื่อเลื่อนแผนที่' }],
+        ['shop', 'screen', 4, 0, 'หน้าร้าน', 'เลือกรุ่น จำนวน แพ็กเกจ', { url: '#/search/:shop', d: 'แพ็กเกจ: ยืดหยุ่น · ยืดหยุ่น + ประกันเต็ม · ราคาพิเศษไม่คืนเงิน · ราคารวมขึ้นทันทีที่เลือก · มีทริปและแพ็กเกจรถ + ทริปของร้านด้วย' }],
+        ['d2', 'dec', 5, 0, 'รถว่างพอ?'],
+        ['st2', 'screen', 5, 2, 'จอง ขั้นที่ 2', 'ผู้ขับขี่ ใบขับขี่ บริการเสริม ทริป', { url: '#/search/:shop/book', d: 'ชื่อตามบัตร อีเมล เบอร์ ประเทศ ชนิดใบขับขี่ ที่พัก คำขอพิเศษ · จองให้คนอื่นได้ · การ์ดแนะนำ (แพ็กเกจขึ้นหนึ่งขั้น เช่าต่อ 1 วัน) · ทริปที่ออกในวันที่เช่าเพิ่มได้ในหน้าเดิม · เก็บร่างไว้ถ้าออกจากหน้าแล้วกลับมา' }],
+        ['st3', 'screen', 4, 2, 'จอง ขั้นที่ 3', 'ตรวจ จ่ายที่ร้าน ยอมรับเงื่อนไข', { url: '#/search/:shop/book', d: 'ต้องติ๊กยอมรับกฎของร้าน ข้อกำหนด และนโยบายก่อน ไม่งั้นช่องจะสั่นและบอกให้ติ๊ก · กดชื่อเอกสารเปิดอ่านทับฟอร์มได้' }],
+        ['d3', 'dec', 3, 2, 'ล็อกอินแล้ว?'],
+        ['login', 'pop', 3, 3, 'เข้าสู่ระบบ', 'ดูเส้นทางล็อกอิน', { d: 'ป๊อปอัปขึ้นตรงปุ่มยืนยัน ล็อกอินเสร็จแล้วจองต่อโดยไม่โหลดหน้าใหม่ · ปิดป๊อปอัปก็ยังอยู่หน้าเดิม' }],
+        ['go', 'sys', 2, 2, 'สร้างการจอง', 'ตัดรถว่างทุกวัน', { d: 'POST /bookings · ทำในธุรกรรมเดียว: ตรวจราคา ตัดรถว่าง เขียนการจอง ใส่อีเมลยืนยันลง outbox · ทริปที่เพิ่มไว้จองต่อด้วย POST /tour-bookings (ถ้าเต็มแล้ว การจองรถยังอยู่และบอกให้เลือกวันอื่น)' }],
+        ['d4', 'dec', 1, 2, 'ผลการจอง'],
+        ['trip', 'end', 0, 2, 'หน้าการจอง + PIN', 'ขอบคุณ · ใบยืนยัน', { url: '#/trips/:id?new=1', d: 'แสดงหมายเลขการจอง PIN รับรถ ที่อยู่ร้าน และขั้นตอนถัดไป' }],
+        ['mail', 'sys', 0, 3, 'อีเมลยืนยัน', 'ถึงลูกค้าและร้าน', { d: 'outbox sender ส่งผ่าน Resend · ร้านได้อีเมลไปที่อีเมลร้าน เจ้าของ และผู้จัดการ · ร้านที่ต่อ PMS: เซิร์ฟเวอร์ส่งการจองเข้าระบบหลังร้านผ่านคิว outbox (ยังทดสอบกับ Demo PMS เท่านั้น)' }],
+      ],
+      edges: [
+        ['s', 'home', ''], ['home', 'res', 'ค้นหา'], ['res', 'd1', ''],
+        ['d1', 'flt', 'ไม่', { a: 'b', b: 'r', via: [[3, 1]] }], ['flt', 'res', 'ดูใหม่', { a: 't', b: 'b' }],
+        ['d1', 'shop', 'ใช่'], ['shop', 'd2', 'เลือกรถ'],
+        ['d2', 'res', 'ไม่ · เปลี่ยนวันหรือร้าน', { a: 't', b: 't', via: [[5, -0.62], [2, -0.62]] }],
+        ['d2', 'st2', 'พอ · จองเลย', { a: 'b', b: 't' }], ['st2', 'st3', 'ถัดไป'], ['st3', 'd3', 'ยืนยัน'],
+        ['d3', 'login', 'ยัง', { a: 'b', b: 't' }], ['login', 'go', 'ล็อกอินแล้ว', { a: 'l', b: 'b', via: [[2, 3]] }],
+        ['d3', 'go', 'แล้ว'], ['go', 'd4', ''],
+        ['d4', 'trip', 'สำเร็จ'],
+        ['d4', 'shop', 'รถเพิ่งถูกจองไป', { a: 't', b: 'b', via: [[1, 1.5], [4, 1.5]] }],
+        ['d4', 'st2', 'ข้อมูลไม่ครบ', { a: 'b', b: 'b', via: [[1, 3.62], [5, 3.62]] }],
+        ['trip', 'mail', '', { a: 'b', b: 't' }],
+      ],
+    },
+    login: {
+      name: 'เข้าสู่ระบบ', sum: 'ไม่มีรหัสผ่าน ใช้รหัส 6 หลักทางอีเมล หรือ passkey ปุ่ม Google / LINE ขึ้นเมื่อใส่คีย์ของผู้ให้บริการ ส่วน SMS ยังไม่มีผู้ให้บริการ ครั้งแรกที่ใช้อีเมลใดก็เป็นการสร้างบัญชีไปในตัว',
+      nodes: [
+        ['s', 'start', 0, 1, 'ต้องล็อกอิน', 'กดเข้าสู่ระบบ หรือทำสิ่งที่ต้องมีบัญชี'],
+        ['pop', 'pop', 1, 1, 'หน้าเข้าสู่ระบบหรือป๊อปอัป', '#/signin · #/signup · หรือตรงปุ่ม', { d: 'ปุ่มเข้าสู่ระบบและสมัครสมาชิกบนแถบบนเปิดหน้า #/signin?next= หรือ #/signup?next= แล้วกลับหน้าเดิม · ถ้าทำบางอย่างในหน้า (ยืนยันการจอง จองทริป บันทึกร้าน ถามร้าน) ขึ้นเป็นป๊อปอัปแทน จะได้ไม่เสียหน้าที่อยู่' }],
+        ['dm', 'dec', 2, 1, 'ใช้วิธีไหน'],
+        ['id', 'screen', 3, 0, 'กรอกอีเมล', 'หรือเบอร์โทร เมื่อมี SMS', { d: 'ทางเบอร์โทรซ่อนไว้จนกว่าจะเลือกผู้ให้บริการ SMS (ขึ้นเฉพาะเครื่องทดลอง) · เมื่อเปิดแล้วสลับอีเมล / เบอร์โทรได้ เบอร์แปลงเป็น +66 ให้' }],
+        ['send', 'sys', 4, 0, 'ส่งรหัส 6 หลัก', 'ผ่าน outbox', { d: 'ถ้าเพิ่งขอไปไม่ถึงนาที ไม่ส่งซ้ำ บอกให้ใช้รหัสเดิม · รหัสถูกลบออกจาก outbox หลังส่ง' }],
+        ['code', 'screen', 5, 0, 'กรอกรหัส', 'มือถือเสนอรหัสให้ได้', { d: 'autocomplete="one-time-code" · เปลี่ยนอีเมลได้จากลิงก์ในขั้นนี้ · เครื่องทดลองแสดงรหัสให้เลย' }],
+        ['dc', 'dec', 6, 0, 'รหัสถูก?'],
+        ['nm', 'screen', 7, 0, 'ตั้งชื่อที่แสดง', 'ร้านเห็น และขึ้นในรีวิว', { url: '#/signup?step=name', d: 'ขั้นที่ 2 ของหน้าสมัครสมาชิก แล้วไปต่อที่หน้าเดิม (next) · คนที่มีบัญชีอยู่แล้วเก็บชื่อเดิมหรือเปลี่ยนก็ได้' }],
+        ['pk', 'screen', 3, 1, 'Passkey', 'ลายนิ้วมือ ใบหน้า หรือรหัสเครื่อง', { d: 'ปุ่มขึ้นเมื่อเบราว์เซอร์รองรับ · ต้องเคยเพิ่ม passkey ในบัญชีก่อน (บัญชีของฉัน › ความปลอดภัย) หน้าสมัครสมาชิกจึงไม่มีปุ่มนี้' }],
+        ['oa', 'screen', 3, 2, 'Google / LINE', 'ไปหน้าผู้ให้บริการแล้วกลับมา', { d: 'ปุ่มขึ้นเมื่อใส่คีย์ของผู้ให้บริการใน .env (ตอนนี้ยังไม่ใส่) · ได้อีเมลและชื่อจากบัญชีนั้น' }],
+        ['done', 'end', 8, 1, 'ล็อกอินแล้ว', 'กลับไปทำต่อจากเดิม', { d: 'ถ้ามาจากปุ่มยืนยันการจอง จะจองต่อทันที · ถ้ามาจากหน้าเข้าสู่ระบบ กลับไปหน้าที่อยู่ใน next · หลังบ้านต้องเป็น passkey เท่านั้น' }],
+      ],
+      edges: [
+        ['s', 'pop', ''], ['pop', 'dm', ''],
+        ['dm', 'id', 'รหัสทางอีเมล', { a: 't', b: 'l', via: [[2, 0]] }],
+        ['id', 'send', 'ขอรหัส'], ['send', 'code', ''], ['code', 'dc', 'ยืนยัน'],
+        ['dc', 'code', 'ผิดหรือหมดอายุ', { a: 't', b: 't', via: [[6, -0.6], [5, -0.6]] }],
+        ['dc', 'nm', 'สมัครใหม่'], ['nm', 'done', 'บันทึกชื่อ'],
+        ['dc', 'done', 'ถูก', { a: 'b', b: 't', via: [[6, 0.55], [8, 0.55]] }],
+        ['dm', 'pk', 'passkey'], ['pk', 'done', 'สแกนผ่าน'],
+        ['dm', 'oa', 'Google / LINE', { a: 'b', b: 'l', via: [[2, 2]] }], ['oa', 'done', 'อนุญาตแล้ว', { a: 'r', b: 'b', via: [[8, 2]] }],
+      ],
+    },
+    after: {
+      name: 'หลังจอง (ลูกค้า)', sum: 'จัดการการจองเองได้จนถึงวันรับรถ เปลี่ยนวันเห็นราคาใหม่ก่อนยืนยัน ยกเลิกเห็นค่ายกเลิกก่อนกด เพิ่มบริการเสริมได้ถึง 2 ชม. ก่อนรับรถ ทุกการเปลี่ยนแปลงมีอีเมลถึงลูกค้าและร้าน',
+      nodes: [
+        ['s', 'start', 0, 1, 'อีเมลยืนยัน', 'หรือแท็บการจอง', { d: 'ยังไม่ล็อกอิน เปิดดูได้ที่ หาการจองของฉัน (#/find) ด้วยหมายเลขการจองและ PIN แบบอ่านอย่างเดียว เปลี่ยนหรือยกเลิกต้องเข้าสู่ระบบบัญชีที่จอง' }],
+        ['trips', 'screen', 1, 1, 'การจองของฉัน', 'กำลังจะถึง · ที่ผ่านมา · ยกเลิก', { url: '#/trips/upcoming' }],
+        ['trip', 'screen', 2, 1, 'รายละเอียดการจอง', 'PIN ขั้นตอน ที่อยู่ร้าน', { url: '#/trips/:id' }],
+        ['chat', 'end', 2, 0, 'คุยกับร้าน', 'ข้อความ', { url: '#/messages/:shop' }],
+        ['add', 'pop', 1, 2, 'เพิ่มบริการเสริม', 'แผงด้านขวา จ่ายที่ร้าน', { d: 'POST …/addons · ได้ถึง 2 ชม. ก่อนรับรถ · อีเมลเตือนวันก่อนรับรถมีลิงก์มาเปิดแผงนี้ (?add=1)' }],
+        ['added', 'end', 1, 3, 'เพิ่มแล้ว', 'ร้านได้อีเมล'],
+        ['dw', 'dec', 3, 1, 'ต้องการอะไร'],
+        ['dnr', 'dec', 4, 0, 'เปลี่ยนได้?'],
+        ['lock', 'end', 4, -1, 'เปลี่ยนวันไม่ได้', 'ปุ่มปิดพร้อมคำอธิบาย', { d: 'แพ็กเกจราคาพิเศษไม่คืนเงิน และการจองแพ็กเกจรถ + ทริป เปลี่ยนวันไม่ได้ ต้องยกเลิกแล้วจองใหม่' }],
+        ['pick', 'pop', 5, 0, 'เลือกวันใหม่', 'เห็นราคาใหม่และส่วนต่าง', { d: 'ราคาคิดใหม่จากราคาวันนั้น · GET …/change-dates ถามเซิร์ฟเวอร์ก่อนยืนยัน' }],
+        ['dav', 'dec', 6, 0, 'รถว่าง?'],
+        ['moved', 'end', 7, 0, 'วันใหม่แล้ว', 'อีเมลถึงลูกค้าและร้าน', { d: 'POST …/change-dates · ย้ายรถว่างในธุรกรรมเดียว' }],
+        ['cxl', 'pop', 5, 1, 'ยืนยันการยกเลิก', 'เห็นค่ายกเลิกก่อนกด', { d: 'ค่าธรรมเนียมตามเงื่อนไขการยกเลิกของร้านที่เก็บไว้ตอนจอง และเวลาที่ยกเลิก หน้าการจองบอกไว้ก่อนกด · POST …/cancel · ทริปในแพ็กเกจถูกยกเลิกด้วย' }],
+        ['gone', 'end', 7, 1, 'ยกเลิกแล้ว', 'รถกลับไปว่าง · อีเมลแจ้ง'],
+        ['dshow', 'dec', 3, 2, 'ไปรับรถทัน?'],
+        ['pin', 'screen', 4, 2, 'แสดง PIN', 'ร้านส่งมอบรถ'],
+        ['ride', 'sys', 5, 2, 'กำลังเช่า', 'ร้านตรวจ PIN แล้วส่งมอบ', { d: 'สถานะเปลี่ยนเมื่อร้านกดส่งมอบในหน้าการจองของร้าน' }],
+        ['ret', 'sys', 6, 2, 'คืนรถ', 'ร้านตรวจสภาพ กดรับคืน'],
+        ['rev', 'end', 7, 2, 'ให้คะแนน', 'คะแนนเต็ม 10 + 5 ด้าน', { d: 'POST …/review · รีวิวได้ครั้งเดียวหลังคืนรถ ภายในจำนวนวันในค่าตั้งค่ากลาง · เขียนจากหน้าการจองหรือ รีวิวของฉัน (#/reviews) ก็ได้ · ขึ้นหน้าร้าน ร้านตอบได้' }],
+        ['ns', 'end', 3, 3, 'ไม่มารับรถ', 'ร้านกดแจ้ง รถกลับไปขาย', { d: 'ร้านกดได้หลังเวลารับรถเท่านั้น · ลูกค้าเห็นป้ายแดงและปุ่มจองร้านนี้อีกครั้ง' }],
+      ],
+      edges: [
+        ['s', 'trips', ''], ['trips', 'trip', ''], ['trip', 'chat', 'มีคำถาม', { a: 't', b: 'b' }], ['trip', 'dw', ''],
+        ['trip', 'add', 'เพิ่มบริการ', { a: 'b', b: 'r', via: [[2, 2]] }], ['add', 'added', '', { a: 'b', b: 't' }],
+        ['dw', 'dnr', 'เปลี่ยนวัน', { a: 't', b: 'l', via: [[3, 0]] }],
+        ['dnr', 'lock', 'ไม่', { a: 't', b: 'b' }], ['dnr', 'pick', 'ได้'], ['pick', 'dav', 'ยืนยัน'],
+        ['dav', 'pick', 'ไม่ · เลือกใหม่', { a: 't', b: 't', via: [[6, -0.6], [5, -0.6]] }], ['dav', 'moved', 'ว่าง'],
+        ['dw', 'cxl', 'ยกเลิก'], ['cxl', 'gone', 'ยกเลิกการจอง'],
+        ['trip', 'dshow', 'ถึงวันรับรถ', { a: 'b', b: 'l', via: [[2, 2]] }],
+        ['dshow', 'pin', 'ทัน'], ['pin', 'ride', ''], ['ride', 'ret', ''], ['ret', 'rev', ''],
+        ['dshow', 'ns', 'ไม่ไป', { a: 'b', b: 't' }],
+      ],
+    },
+    tour: {
+      name: 'จองทริป', sum: 'ทริปและกิจกรรมจากร้านเช่า เปิดในแผงด้านขวาโดยไม่เปลี่ยนหน้า เลือกวัน รอบ และจำนวนคน แล้วจองได้หมายเลขและ PIN เว็บไม่เก็บเงิน จ่ายที่ผู้จัดในวันเดินทาง (เพิ่มทริประหว่างจองรถก็ได้ จองพร้อมรถตอนยืนยัน)',
+      nodes: [
+        ['s', 'start', 0, 1, 'อยากไปทริป', 'เมนูกิจกรรม คู่มือ หน้าร้าน อีเมล'],
+        ['act', 'screen', 1, 1, 'กิจกรรม', 'ค้นหา ประเภท ยอดนิยม รายจุดหมาย', { url: '#/activities', d: 'ผลค้นหาขึ้นใต้กล่อง ประเภทหรือจุดหมายเปิดทริปใต้แถวนั้น ไม่เลื่อนหน้า · ทริปเดียวกันเปิดจากคู่มือจุดหมาย หน้าร้าน หรือลิงก์ #/tours/:city/:trip ในอีเมลก็ได้' }],
+        ['panel', 'pop', 2, 1, 'แผงทริป', 'กำหนดการ เลือกวัน รอบ จำนวนคน', { d: 'GET /tours/:city/:slug/days ดูที่ว่าง 21 วันข้างหน้า · วันหรือรอบที่เต็มหรือปิดกดไม่ได้' }],
+        ['dseat', 'dec', 3, 1, 'รอบว่าง?'],
+        ['form', 'pop', 4, 1, 'ข้อมูลผู้จอง', 'ชื่อ อีเมล เบอร์ ที่พักให้ไปรับ', { d: 'อยู่ในแผงเดียวกัน · ยังไม่ตัดเงิน จ่ายเงินสดหรือโอนให้ผู้จัดในวันเดินทาง · บอกเวลายกเลิกฟรีก่อนกด' }],
+        ['dlog', 'dec', 5, 1, 'ล็อกอินแล้ว?'],
+        ['login', 'pop', 6, 1, 'เข้าสู่ระบบ', 'ป๊อปอัป แผงยังอยู่'],
+        ['go', 'sys', 5, 2, 'จองทริป', 'ตรวจที่ว่างตอนกด', { d: 'POST /tour-bookings · ที่นั่งเพิ่งเต็มหรือผู้จัดปิดรอบ บอกให้เลือกรอบใหม่และโหลดที่ว่างใหม่' }],
+        ['dres', 'dec', 4, 2, 'ผลการจอง'],
+        ['done', 'end', 3, 2, 'หมายเลข + PIN', 'อีเมลยืนยันถึงลูกค้าและผู้จัด', { d: 'PIN แสดงในแผงตอนจองเสร็จ เบราว์เซอร์นี้จำไว้ · ปุ่มดูในการจองของฉัน' }],
+        ['mine', 'screen', 2, 2, 'การจองของฉัน', 'การ์ดทริปอยู่รวมกับการจองรถ', { url: '#/trips/upcoming', d: 'กดการ์ดเปิดแผงการจองทริปทับรายการ · ลิงก์ #/tours/booking/:ref ในอีเมลเปิดแผงเดียวกัน' }],
+        ['dday', 'dec', 1, 2, 'ต่อจากนั้น'],
+        ['cx', 'end', 0, 2, 'ยกเลิกแล้ว', 'ฟรีถึงเวลาที่ผู้จัดตั้ง', { d: 'POST /tour-bookings/:ref/cancel · เลยกำหนดต้องติดต่อผู้จัด · ทริปในแพ็กเกจรถ + ทริป: ยกเลิกแล้วส่วนลดค่าเช่ารถหายไป (ถามยืนยันก่อน)' }],
+        ['closed', 'end', 0, 3, 'ผู้จัดปิดรอบ', 'คลื่นลมแรง ยกเลิกให้ ไม่มีค่าใช้จ่าย', { d: 'ร้านปิดรอบที่ /partner/#/tours/day · ลูกค้าได้อีเมลและกระดิ่ง · ทริปในแพ็กเกจ ส่วนลดค่าเช่ารถยังอยู่' }],
+        ['went', 'end', 1, 3, 'ไปทริป', 'แจ้ง PIN ผู้จัด', { d: 'ผู้จัดตรวจ PIN และบันทึกว่ามาแล้วหรือไม่มา ที่ /partner/#/tours/day' }],
+      ],
+      edges: [
+        ['s', 'act', ''], ['act', 'panel', 'เปิด'], ['panel', 'dseat', ''],
+        ['dseat', 'panel', 'ไม่ · วันอื่น', { a: 't', b: 't', via: [[3, 0.4], [2, 0.4]] }],
+        ['dseat', 'form', 'ว่าง'], ['form', 'dlog', 'จองทริปนี้'],
+        ['dlog', 'login', 'ยัง'], ['login', 'go', 'ล็อกอินแล้ว', { a: 'b', b: 'r', via: [[6, 2]] }],
+        ['dlog', 'go', 'แล้ว', { a: 'b', b: 't' }], ['go', 'dres', ''],
+        ['dres', 'done', 'สำเร็จ'],
+        ['dres', 'panel', 'เต็มหรือปิดรอบ', { a: 't', b: 'b', via: [[4, 1.5], [2, 1.5]] }],
+        ['done', 'mine', ''], ['mine', 'dday', ''],
+        ['dday', 'cx', 'ยกเลิก'],
+        ['dday', 'went', 'ถึงวันเดินทาง', { a: 'b', b: 't' }],
+        ['dday', 'closed', 'ผู้จัดปิดรอบ', { a: 'b', b: 't', via: [[1, 2.55], [0, 2.55]] }],
+      ],
+    },
+    shop: {
+      name: 'ร้าน: รับ–คืนรถ', sum: 'งานประจำวันของพนักงานร้านบนเว็บร้าน ทุกการจองมีหน้าของตัวเองที่ /partner/#/bookings/:ref เปิดได้จากภาพรวม รายการการจอง ปฏิทิน และอีเมลแจ้งร้าน',
+      nodes: [
+        ['s', 'start', 0, 1, 'เปิดเว็บร้าน', 'หรือกดลิงก์ในอีเมลแจ้งร้าน'],
+        ['ov', 'screen', 1, 1, 'ภาพรวม', 'รับรถวันนี้ · คืนรถวันนี้', { url: '/partner/#/overview', d: 'รายการรับและคืนวันนี้ การจองล่าสุด รายได้ และจองซ้อนที่ต้องจัดการ (จัดรถทดแทนแล้ว หรือยกเลิกและแจ้งลูกค้า) · ชื่อลูกค้ากดไปหน้าการจองได้' }],
+        ['bks', 'screen', 1, 0, 'การจอง', 'ทุกการจอง แยกตามสิ่งที่ต้องทำ', { url: '/partner/#/bookings', d: 'กำลังจะมา วันนี้ กำลังเช่า จบแล้ว ยกเลิก · ค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร · มุมมองและคำค้นอยู่ในที่อยู่ กดย้อนกลับไม่หาย' }],
+        ['cal', 'screen', 1, 2, 'ปฏิทินรถ', 'ปิดขาย ปรับราคา · กดแถบเปิดการจอง', { url: '/partner/#/calendar' }],
+        ['open', 'screen', 2, 1, 'หน้าการจอง', 'ลูกค้า รถ เงินที่ต้องเก็บ', { url: '/partner/#/bookings/:ref', d: 'ชื่อ เบอร์ อีเมล ใบขับขี่ (เตือนถ้าลูกค้าแจ้งว่าไม่มี) · ผู้ขับขี่ถ้าจองให้คนอื่น · วันและรุ่นรถ · ยอดที่ร้านต้องเก็บ มัดจำ และค่าคอมมิชชัน · GET /partner/bookings/:ref' }],
+        ['dc', 'dec', 3, 1, 'ลูกค้ามา?'],
+        ['ns', 'end', 3, 2, 'ลูกค้าไม่มารับรถ', 'รถกลับไปขายได้', { d: 'ปุ่มขึ้นเมื่อเลยเวลารับรถแล้วเท่านั้น และถามยืนยันก่อน · POST …/no-show คืนรถว่างทุกวันของการจอง' }],
+        ['ck', 'screen', 4, 1, 'กรอก PIN ของลูกค้า', 'เซิร์ฟเวอร์ตรวจกับ hash', { d: 'POST …/check-pin ตอบทันทีว่าถูกหรือไม่ · ผิด 5 ครั้งติดกันล็อกชั่วคราว · ส่งมอบโดยไม่กรอก PIN ได้ แต่ต้องยืนยันว่าตรวจบัตรแล้ว' }],
+        ['dp', 'dec', 5, 1, 'PIN ตรง?'],
+        ['stop', 'end', 5, 0, 'ไม่ส่งมอบ', 'ถามลูกค้า ตรวจบัตร'],
+        ['hand', 'sys', 6, 1, 'ส่งมอบรถแล้ว', 'สถานะ: กำลังเช่า', { d: 'POST …/pickup พร้อม PIN · PIN ผิดเซิร์ฟเวอร์ไม่ยอม (wrong_pin) · บันทึกเวลาและประวัติ · หน้าการจองเตือนให้ถ่ายรูปสภาพรถร่วมกับลูกค้า' }],
+        ['back', 'sys', 6, 2, 'รับรถคืนแล้ว', 'ตรวจสภาพ คืนมัดจำ', { d: 'POST …/return · หน้าเดียวกันเปลี่ยนเป็นรายการตรวจรถ (เทียบรูปตอนส่งมอบ น้ำมัน อุปกรณ์) และมัดจำที่ต้องคืน' }],
+        ['done', 'end', 5, 2, 'คืนรถแล้ว', 'ลูกค้าให้คะแนนได้'],
+      ],
+      edges: [
+        ['s', 'ov', ''], ['ov', 'cal', 'ปรับรถว่าง', { a: 'b', b: 't' }], ['ov', 'bks', 'ดูทั้งหมด', { a: 't', b: 'b' }],
+        ['ov', 'open', 'กดชื่อ'], ['bks', 'open', 'กดการจอง', { a: 'r', b: 't', via: [[2, 0]] }], ['cal', 'open', 'กดแถบการจอง', { a: 'r', b: 'b', via: [[2, 2]] }], ['open', 'dc', ''],
+        ['dc', 'ns', 'เลยเวลา ไม่มา', { a: 'b', b: 't' }], ['dc', 'ck', 'มา'], ['ck', 'dp', 'ตรวจ'],
+        ['dp', 'stop', 'ไม่', { a: 't', b: 'b' }], ['dp', 'hand', 'ตรง'],
+        ['hand', 'back', 'ถึงวันคืน', { a: 'b', b: 't' }], ['back', 'done', ''],
+      ],
+    },
+    apply: {
+      name: 'ร้าน: สมัครจนเปิดร้าน', sum: 'ร้านเช่าสมัครที่เว็บร้าน ส่งเอกสาร ทีมงานตรวจในหลังบ้านแล้วอนุมัติ ร้านตั้งค่าข้อมูลและรถ ส่งให้ทีมตรวจอีกรอบ แล้วทีมเปิดร้าน ใบสมัครผูกกับบัญชีที่ล็อกอิน บัญชีนั้นเป็นเจ้าของร้าน',
+      nodes: [
+        ['s', 'start', 0, 1, 'อยากขายบนเช่าง่าย', 'ปุ่มลงทะเบียนร้านเช่าบนเว็บลูกค้า'],
+        ['join', 'screen', 1, 1, 'ลงทะเบียนร้านเช่า', 'ค่าคอมมิชชัน ขั้นตอน ใบสมัคร', { url: '/partner/#/join', d: 'ชื่อร้าน เมือง จำนวนรถ เบอร์โทร · ไม่มีค่าแรกเข้า · คนที่ยังไม่ล็อกอินหรือยังไม่มีร้านเห็นแค่หน้านี้บนเว็บร้าน · POST /shop-applications (มีใบที่ยังเปิดอยู่ส่งซ้ำไม่ได้)' }],
+        ['dl', 'dec', 2, 1, 'ล็อกอินแล้ว?'],
+        ['login', 'pop', 2, 0, 'เข้าสู่ระบบ', 'บัญชีเดียวกับเว็บลูกค้า'],
+        ['docs', 'screen', 3, 1, 'สถานะ + ส่งเอกสาร', 'บัตรประชาชน ทะเบียนพาณิชย์ ประกัน', { url: '/partner/#/join', d: 'บัตรประชาชนเจ้าของร้าน และทะเบียนพาณิชย์หรือหนังสือรับรองบริษัท (จำเป็น) ตัวอย่างประกันภัยรถถ้ามี อย่างละ 1 ไฟล์ JPG PNG หรือ PDF ไม่เกิน 10 MB เปลี่ยนหรือเอาออกได้จนกว่าทีมจะตัดสิน · สถานะ: ใหม่ → ติดต่อแล้ว → อนุมัติ / ไม่อนุมัติ' }],
+        ['rev', 'screen', 4, 1, 'หลังบ้าน › ร้านที่สมัคร', 'ทีมโทรหา ตรวจเอกสารและรถ', { url: '/admin/#/applications', d: 'เอกสารเปิดดูในหน้าเดิม ทุกครั้งที่เปิดบันทึกลงประวัติ · อนุมัติโดยเอกสารที่จำเป็นยังไม่ครบได้ แต่หน้าเว็บถามยืนยันก่อน · ใบสมัครสแปมเอาออกได้' }],
+        ['da', 'dec', 5, 1, 'อนุมัติ?'],
+        ['no', 'end', 5, 0, 'ไม่อนุมัติ', 'ผู้สมัครได้อีเมล'],
+        ['mk', 'sys', 5, 2, 'สร้างร้านรอเปิด', 'ผู้สมัครเป็นเจ้าของ · อีเมลแจ้ง', { d: 'PUT /admin/applications/:id (approved): สร้างร้านสถานะ pending แผน "ยืดหยุ่น" และส่งอีเมล · อนุมัติแล้วเปลี่ยนสถานะไม่ได้' }],
+        ['setup', 'screen', 4, 2, 'ตั้งค่าร้าน', 'ข้อมูลร้าน แผนที่ รูป รุ่นรถและราคา', { url: '/partner/#/overview', d: 'จนกว่าจะเปิด เว็บร้านมีหน้านี้หน้าเดียว · GET /partner/setup · PUT /partner/profile · POST /partner/fleet · /partner/photos · ส่งด้วย POST /partner/setup/submit' }],
+        ['chk', 'screen', 3, 2, 'หลังบ้าน › ร้านเช่า', 'ร้านรอเปิด: ทีมตรวจ', { url: '/admin/#/shops', d: 'ตรวจข้อมูลร้าน ตำแหน่งบนแผนที่ รุ่นรถและราคา และเจ้าของ · GET /admin/shops/:id/setup' }],
+        ['dk', 'dec', 2, 2, 'พร้อมเปิด?'],
+        ['open', 'end', 1, 2, 'เปิดร้านแล้ว', 'ขึ้นในผลค้นหา · เจ้าของได้อีเมล', { d: 'PUT /admin/shops/:id/open (ต้องครบทุกข้อ) · เว็บร้านเปิดเมนูครบ · เชิญพนักงานได้ที่ /partner/#/team' }],
+      ],
+      edges: [
+        ['s', 'join', ''], ['join', 'dl', 'ส่ง'],
+        ['dl', 'login', 'ยัง', { a: 't', b: 'b' }], ['login', 'docs', 'ล็อกอินแล้ว', { a: 'r', b: 't', via: [[3, 0]] }],
+        ['dl', 'docs', 'แล้ว'], ['docs', 'rev', ''], ['rev', 'da', ''],
+        ['da', 'no', 'ไม่', { a: 't', b: 'b' }], ['da', 'mk', 'อนุมัติ', { a: 'b', b: 't' }],
+        ['mk', 'setup', 'อีเมล'], ['setup', 'chk', 'ส่ง'], ['chk', 'dk', ''],
+        ['dk', 'open', 'ครบ'],
+        ['dk', 'setup', 'ส่งกลับพร้อมข้อความ', { a: 'b', b: 'b', via: [[2, 2.62], [4, 2.62]] }],
+      ],
+    },
+  };
+  const CW = 200, RH = 130, NW = 168, NH = 74, DW = 132, DH = 82;
+  const fig = document.getElementById('fig'), panel = document.getElementById('panel');
+  const draw = (key) => {
+    const f = F[key];
+    const rows = [...f.nodes.map((n) => n[3]), ...f.edges.flatMap((e) => (e[3]?.via || []).map((v) => v[1]))];
+    const r0 = Math.min(...rows), r1 = Math.max(...rows), c1 = Math.max(...f.nodes.map((n) => n[2]));
+    const X = (c) => 30 + CW / 2 + c * CW, Y = (r) => 30 + NH / 2 + (r - r0) * RH;
+    const W = X(c1) + CW / 2 + 30, H = Y(r1) + NH / 2 + 34;
+    const N = Object.fromEntries(f.nodes.map(([id, kind, c, r, t, sub, o = {}]) => {
+      const w = kind === 'dec' ? DW : kind === 'start' || kind === 'end' ? NW - 8 : NW, h = kind === 'dec' ? DH : kind === 'start' || kind === 'end' ? 62 : NH;
+      return [id, { id, kind, x: X(c), y: Y(r), w, h, t, sub, o }];
+    }));
+    const port = (n, s) => (s === 'l' ? [n.x - n.w / 2, n.y] : s === 'r' ? [n.x + n.w / 2, n.y] : s === 't' ? [n.x, n.y - n.h / 2] : [n.x, n.y + n.h / 2]);
+    const auto = (A, B) => { const dx = B.x - A.x, dy = B.y - A.y; if (Math.abs(dy) < 2) return dx > 0 ? ['r', 'l'] : ['l', 'r']; if (Math.abs(dx) < 2) return dy > 0 ? ['b', 't'] : ['t', 'b']; return [dx > 0 ? 'r' : 'l', dy > 0 ? 't' : 'b']; };
+    let s = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--edge)"/></marker></defs>`;
+    const edges = f.edges.map(([a, b, lab, o = {}], i) => {
+      const A = N[a], B = N[b]; const [sa, sb] = o.a ? [o.a, o.b] : auto(A, B);
+      const pts = [port(A, sa), ...(o.via || []).map(([c, r]) => [X(c), Y(r)]), port(B, sb)];
+      const path = [pts[0]];
+      for (let k = 1; k < pts.length; k++) {
+        const p = path[path.length - 1], q = pts[k];
+        if (Math.abs(p[0] - q[0]) > 1 && Math.abs(p[1] - q[1]) > 1) {
+          const last = k === pts.length - 1, endV = sb === 't' || sb === 'b';
+          path.push(last ? (endV ? [q[0], p[1]] : [p[0], q[1]]) : (sa === 'l' || sa === 'r') && k === 1 ? [q[0], p[1]] : [p[0], q[1]]);
+        }
+        path.push(q);
+      }
+      let best = 0, bi = 0;
+      for (let k = 1; k < path.length; k++) { const L = Math.abs(path[k][0] - path[k - 1][0]) + Math.abs(path[k][1] - path[k - 1][1]); if (L > best) { best = L; bi = k; } }
+      const [p, q] = [path[bi - 1], path[bi]], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, horiz = Math.abs(p[1] - q[1]) < 1;
+      const plan = o.plan ? ' plan' : '';
+      return { i, a, b, lab, plan: !!o.plan, svg: `<path class="fl${plan}" data-e="${i}" d="M${path.map((pt) => pt.join(' ')).join('L')}" marker-end="url(#ar)"/>${lab ? `<text class="ll" data-e="${i}" x="${mx + (horiz ? 0 : 6)}" y="${my + (horiz ? -6 : 4)}" text-anchor="${horiz ? 'middle' : 'start'}">${esc(lab)}</text>` : ''}` };
+    });
+    s += edges.map((e) => e.svg).join('');
+    for (const n of Object.values(N)) {
+      const { x, y, w, h, kind, o } = n, L = x - w / 2, T = y - h / 2;
+      const planS = o.plan ? 'stroke:var(--gr);stroke-dasharray:4 4' : '';
+      let g;
+      if (kind === 'dec') g = `<path class="bx" d="M${x} ${T}L${x + w / 2} ${y}L${x} ${T + h}L${L} ${y}Z" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>`;
+      else if (kind === 'start') g = `<rect class="bx" x="${L}" y="${T}" width="${w}" height="${h}" rx="${h / 2}" fill="var(--ink)" stroke="var(--ink)"/>`;
+      else if (kind === 'end') g = `<rect class="bx" x="${L}" y="${T}" width="${w}" height="${h}" rx="${h / 2}" fill="var(--bg)" stroke="var(--ok)" stroke-width="2.6" style="${planS}"/>`;
+      else g = `<rect class="bx" x="${L}" y="${T}" width="${w}" height="${h}" rx="${kind === 'sys' ? 6 : 10}" fill="${kind === 'sys' ? 'var(--card)' : 'var(--bg)'}" stroke="${kind === 'sys' ? 'var(--gr)' : 'var(--ink)'}" stroke-width="1.5" ${kind === 'pop' ? 'stroke-dasharray="5 4"' : ''} style="${planS}"/>`;
+      const pad = kind === 'dec' ? [w * 0.18, h * 0.2] : [2, 2];
+      const body = `${o.url ? `<span class="u">${esc(o.url)}</span>` : ''}<span>${esc(n.t)}</span>${n.sub && kind !== 'dec' ? `<small>${esc(n.sub)}</small>` : ''}`;
+      g += `<foreignObject x="${L + pad[0]}" y="${T + pad[1]}" width="${w - pad[0] * 2}" height="${h - pad[1] * 2}"><div xmlns="http://www.w3.org/1999/xhtml" class="tx${kind === 'start' ? ' inv' : ''}">${body}</div></foreignObject>`;
+      s += `<g class="it" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}" style="${o.plan ? 'opacity:.85' : ''}">${g}</g>`;
+    }
+    fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="min-width:${Math.round(W * 0.72)}px" role="img" aria-label="User flow ${esc(f.name)}">${s}</svg>`;
+    document.getElementById('sum').textContent = f.sum;
+    const svg = fig.querySelector('svg');
+    const KIND = { start: 'จุดเริ่ม', end: 'จุดจบ', screen: 'หน้าจอ', pop: 'ป๊อปอัป', dec: 'ทางแยก', sys: 'ระบบทำให้' };
+    const intro = () => { panel.innerHTML = `<h2>${esc(f.name)}</h2><p>${esc(f.sum)}</p><div class="lbl">นับแล้ว</div><ul><li>${f.nodes.filter((n) => n[1] === 'screen' || n[1] === 'pop').length} หน้าจอและป๊อปอัป</li><li>${f.nodes.filter((n) => n[1] === 'dec').length} ทางแยก</li><li>${f.nodes.filter((n) => n[1] === 'end').length} จุดจบ</li></ul>`; };
+    const pick = (id) => {
+      svg.classList.remove('pick'); svg.querySelectorAll('.on,.sel').forEach((e) => e.classList.remove('on', 'sel'));
+      if (!id) { intro(); return; }
+      svg.classList.add('pick');
+      const mine = edges.filter((e) => e.a === id || e.b === id);
+      [id, ...mine.flatMap((e) => [e.a, e.b])].forEach((n) => svg.querySelector(`.it[data-n="${n}"]`).classList.add('on'));
+      svg.querySelector(`.it[data-n="${id}"]`).classList.add('sel');
+      mine.forEach((e) => svg.querySelectorAll(`[data-e="${e.i}"]`).forEach((x) => x.classList.add('on')));
+      const n = N[id], li = (e, other) => `<li>${e.lab ? `<b>${esc(e.lab)}</b> · ` : ''}${esc(N[other].t)}${e.plan ? ' <span style="color:var(--mute)">(ยังไม่มีในหน้าเว็บ)</span>' : ''}</li>`;
+      const ins = mine.filter((e) => e.b === id), outs = mine.filter((e) => e.a === id);
+      panel.innerHTML = `<h2>${esc(n.t)}</h2><p style="margin:0;color:var(--mute)">${esc(KIND[n.kind])}${n.o.plan ? ' · ยังไม่มีในหน้าเว็บ' : ''}</p>
+        ${n.o.url ? `<p style="margin:6px 0 0"><code>${esc(n.o.url)}</code></p>` : ''}
+        ${n.sub ? `<p style="margin:6px 0 0">${esc(n.sub)}</p>` : ''}
+        ${n.o.d ? `<div class="lbl">รายละเอียด</div><p style="margin:0;font-size:14.5px">${esc(n.o.d)}</p>` : ''}
+        ${ins.length ? `<div class="lbl">มาจาก</div><ul>${ins.map((e) => li(e, e.a)).join('')}</ul>` : ''}
+        ${outs.length ? `<div class="lbl">ไปต่อ</div><ul>${outs.map((e) => li(e, e.b)).join('')}</ul>` : ''}`;
+    };
+    svg.addEventListener('click', (e) => { const g = e.target.closest('.it'); pick(g ? g.dataset.n : null); });
+    svg.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.it')) { e.preventDefault(); pick(e.target.closest('.it').dataset.n); } });
+    intro();
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === key)));
+  };
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = Object.entries(F).map(([k, v]) => `<button role="tab" data-k="${k}" id="tab-${k}">${esc(v.name)}</button>`).join('');
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.k); draw(b.dataset.k); });
+  const fromHash = () => draw(F[location.hash.slice(1)] ? location.hash.slice(1) : 'book');
+  addEventListener('hashchange', fromHash);
+  fromHash();
+}
+</script>
+</body>
+</html>

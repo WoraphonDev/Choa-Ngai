@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State diagram การจอง</title>
+<meta name="claude:search" content="State diagram ของสถานะการจองในระบบเช่าง่าย: ยืนยันแล้ว รับรถแล้ว คืนรถแล้ว ยกเลิก และไม่มารับรถ พร้อมใครเป็นคนเปลี่ยน endpoint เงื่อนไข สิ่งที่เกิดกับรถว่าง และสถานะการส่งเข้า PMS กดสถานะหรือเส้นเพื่อดูรายละเอียด เป็น UML state machine / booking lifecycle">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the rules of a booking's life that the API, the database and the pages must all agree on
+   IDEA a UML state machine drawn like a signal box diagram: states are stations, transitions are tracks, guards are signals
+   PICTURE the booking's five states and every move between them, large; the PMS status as a second smaller machine
+   COLOUR white ground, ink, green for the happy path, red for the endings that release bikes, orange for what the API does not do yet
+   TYPE Plus Jakarta Sans for state names, Anuphan for Thai
+   LAYOUT title, the main machine beside a detail panel; below, the transition table, the PMS machine and the label mapping */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--ok:light-dark(#1f7a4d,#4fd08c);--bad:light-dark(#c62828,#ff6b6b);--or:light-dark(#d9431e,#ff7a52);--blue:light-dark(#2b5fd9,#7aa0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 22px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:76ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start;margin-top:18px}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:760px;height:auto}
+.panel{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:var(--card)}
+.panel h2{font-size:19px}
+.panel dl{margin:8px 0 0;display:grid;gap:8px}
+.panel dt{font-size:13px;color:var(--mute);font-weight:600}
+.panel dd{margin:0;font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .sn{font-size:16px;font-weight:700}
+svg .st{font-size:12.5px;fill:var(--mute)}
+svg .tl{font-size:12.5px;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+svg .state,svg .tr{cursor:pointer}
+svg .state:focus-visible rect,svg .tr:focus-visible path{outline:none;stroke-width:4}
+svg .state.on rect{stroke-width:4}
+svg .tr.on path{stroke-width:4}
+svg .dim{opacity:.25}
+section{margin-top:34px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--mute);font-size:13.5px;background:var(--card)}
+td small{display:block;color:var(--mute);font-size:13px}
+tr.todo td{color:var(--mute)}
+.pill{font:700 12px "Plus Jakarta Sans",sans-serif;padding:2px 8px;border-radius:99px;white-space:nowrap;border:1.5px solid}
+.grid2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+.note{border-left:4px solid var(--or);padding:10px 14px;background:color-mix(in srgb,var(--or) 7%,var(--bg));border-radius:0 12px 12px 0;font-size:15px;margin:12px 0}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:1300px){.top,.grid2{grid-template-columns:minmax(0,1fr)}}
+td code{white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>การจองมี 5 สถานะ จบได้ 3 ทาง</h1>
+<p class="lead">ทุกการจองเริ่มที่ "ยืนยันแล้ว" ทันทีที่จอง แล้วจบที่คืนรถ ยกเลิก หรือไม่มารับรถ สองทางหลังคืนรถเข้าระบบให้คนอื่นจองได้ สถานะเก็บใน <code>booking.bookings.status</code> ทุกการเปลี่ยนเขียนแถวลง <code>booking_events</code> และ <code>sys.audit_log</code> กดสถานะหรือเส้นเพื่อดูรายละเอียด</p>
+<div class="top">
+<div><figure class="fig" style="margin:0" id="fig"></figure><p class="hint">เส้นทึบ = API ทำได้แล้ว · เส้นประสีส้ม = มีในเดโม ยังไม่มีใน API · จอแคบเลื่อนแผนภาพไปด้านข้างได้</p></div>
+<aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+</div>
+</header>
+<main class="band" style="padding-top:0">
+<div class="wrap">
+<section aria-labelledby="t1">
+<h2 id="t1">ทุกการเปลี่ยนสถานะ</h2>
+<div class="scroll"><table><thead><tr><th>จาก → ไป</th><th>ใครทำ / endpoint</th><th>เงื่อนไข</th><th>ผลที่เกิด</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<section aria-labelledby="t2">
+<div class="grid2">
+<div>
+<h2 id="t2">สถานะการส่งเข้า PMS ของร้าน</h2>
+<p>เก็บแยกใน <code>pms_status</code> เดินไปพร้อมกับสถานะการจองโดยไม่บล็อกกัน ลูกค้าได้การยืนยันก่อนเสมอ แล้วจึงส่งเข้า PMS</p>
+<figure class="fig" style="margin:0" id="pms"></figure>
+<div class="note">ตอนนี้ทั้งเครื่องนี้ยังทำจากหน้าเว็บ (<code>src/api/pms.js</code>) API สร้างการจองเป็น <code>not_required</code> เสมอ และเดโมใช้ค่า <code>resolved</code> เมื่อร้านจัดการจองซ้อนแล้ว แต่ CHECK ในฐานข้อมูลยังไม่มีค่านี้ ต้องเพิ่มเมื่อย้ายมาทำที่เซิร์ฟเวอร์</div>
+</div>
+<div>
+<h2 id="t3">สถานะเดียวกันในแต่ละที่</h2>
+<div class="scroll"><table><thead><tr><th>ฐานข้อมูล / API</th><th>หน้าเว็บ</th><th>ข้อความที่ลูกค้าเห็น</th><th>แท็บ</th></tr></thead><tbody>
+<tr><td><code>confirmed</code></td><td><code>confirmed</code></td><td>ยืนยันแล้ว</td><td>กำลังจะถึง</td></tr>
+<tr><td><code>picked_up</code></td><td><code>riding</code></td><td>กำลังเช่า</td><td>กำลังจะถึง</td></tr>
+<tr><td><code>returned</code></td><td><code>done</code></td><td>คืนรถแล้ว</td><td>ที่ผ่านมา</td></tr>
+<tr><td><code>no_show</code></td><td><code>noshow</code></td><td>ไม่มารับรถ</td><td>ที่ผ่านมา</td></tr>
+<tr><td><code>cancelled</code></td><td><code>cancelled</code></td><td>ยกเลิกแล้ว</td><td>ยกเลิกแล้ว</td></tr>
+</tbody></table></div>
+<p style="font-size:14px;color:var(--mute);margin-top:10px">ไม่มารับรถมีป้ายของตัวเอง ไม่มีปุ่มรีวิว และหน้าการจองบอกว่ารถกลับไปให้คนอื่นจองแล้ว พร้อมปุ่มส่งข้อความถึงร้าน</p>
+</div>
+</div>
+</section>
+</div>
+</main>
+<footer class="band foot"><div class="wrap">อ่านจาก <code>server/routes/customer.js</code> · <code>server/routes/partner.js</code> · <code>db/migrations/0000–0003</code> (CHECK ของ status และ cancelled_at, take/release_inventory, change_dates) · <code>src/remote.js</code> · <code>src/pages/trips.js</code> · <code>src/api/pms.js</code> · ดูประกอบกับหน้า Sequence diagram การจอง</div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* states: id, Thai, where on the drawing, colour, what it means, what is stamped */
+  const ST = {
+    confirmed: { th: 'ยืนยันแล้ว', x: 250, y: 170, c: 'var(--blue)', what: 'จองสำเร็จ รถถูกกันไว้ทุกวันของการเช่าแล้ว รอวันรับรถ', stamp: 'created_at · free_cancel_until', can: 'เปลี่ยนวัน (ถ้าทุกรายการคืนเงินได้) · ยกเลิก · ส่งมอบรถ · แจ้งไม่มารับรถ · แชตกับร้าน' },
+    picked_up: { th: 'รับรถแล้ว', x: 560, y: 170, c: 'var(--ok)', what: 'ลูกค้ารับรถไปแล้ว อยู่ระหว่างเช่า', stamp: 'picked_up_at', can: 'คืนรถ · แชตกับร้าน · ยกเลิกหรือเปลี่ยนวันไม่ได้แล้ว' },
+    returned: { th: 'คืนรถแล้ว', x: 860, y: 170, c: 'var(--ok)', what: 'จบตามปกติ', stamp: 'returned_at', can: 'ลูกค้าเขียนรีวิวได้ครั้งเดียว (POST …/review)', end: true },
+    cancelled: { th: 'ยกเลิก', x: 250, y: 380, c: 'var(--bad)', what: 'จบก่อนรับรถ รถคืนเข้าระบบแล้ว', stamp: 'cancelled_at · cancelled_by · cancel_reason · cancel_fee', can: 'ไม่มี (สถานะสุดท้าย) · CHECK บังคับว่ามี cancelled_at', end: true },
+    no_show: { th: 'ไม่มารับรถ', x: 560, y: 380, c: 'var(--bad)', what: 'ลูกค้าไม่มาหลังเวลารับรถ ร้านเป็นคนแจ้ง รถคืนเข้าระบบแล้ว', stamp: 'no_show_at', can: 'ไม่มี (สถานะสุดท้าย) · รีวิวไม่ได้', end: true },
+  };
+  /* transitions: from, to, label on the drawing, who, endpoint, guard, effect, errors, api (false = demo only), path */
+  const TR = [
+    { id: 'create', from: null, to: 'confirmed', label: 'จอง', who: 'ลูกค้า', ep: 'POST /api/bookings', guard: 'ล็อกอินแล้ว · รถว่างพอทุกวัน · วันไม่ย้อนหลัง เช่าไม่เกิน 90 วัน', effect: 'สร้างการจองพร้อมรายการรถ ผู้ขับขี่ บริการเสริม · take_inventory() ตัดรถทุกวัน · event created', err: 'sold_out · past_date · bad_period', api: true, d: 'M70 170H156' },
+    { id: 'change', from: 'confirmed', to: 'confirmed', label: 'เปลี่ยนวัน', who: 'ลูกค้า', ep: 'POST /api/bookings/{ref}/change-dates', guard: 'สถานะ confirmed · ไม่มีรายการแบบไม่คืนเงิน · วันใหม่ว่างพอ · ไม่ใช่วันเดิม', effect: 'change_dates() คืนรถวันเดิมแล้วตัดรถวันใหม่ · คิดราคาใหม่ · event dates_changed · audit', err: 'not_changeable · sold_out · same_dates', api: true, d: 'M210 126C190 60 310 60 290 126', lx: 250, ly: 60 },
+    { id: 'pickup', from: 'confirmed', to: 'picked_up', label: 'ส่งมอบรถ', who: 'พนักงานร้าน', ep: 'POST /api/partner/bookings/{ref}/pickup', guard: 'เป็นพนักงานร้านนี้ · สถานะ confirmed · ลูกค้าแจ้ง PIN ที่ร้าน', effect: 'picked_up_at · event picked_up · audit', err: 'wrong_status · not_a_member', api: true, d: 'M344 170H466' },
+    { id: 'return', from: 'picked_up', to: 'returned', label: 'รับรถคืน', who: 'พนักงานร้าน', ep: 'POST /api/partner/bookings/{ref}/return', guard: 'เป็นพนักงานร้านนี้ · สถานะ picked_up', effect: 'returned_at · event returned · audit · ลูกค้ารีวิวได้', err: 'wrong_status', api: true, d: 'M654 170H766' },
+    { id: 'cancel', from: 'confirmed', to: 'cancelled', label: 'ลูกค้ายกเลิก', who: 'ลูกค้า', ep: 'POST /api/bookings/{ref}/cancel', guard: 'สถานะ confirmed', effect: 'cancel_fee ตามแพ็กเกจ (ไม่คืนเงิน = เต็ม · ยืดหยุ่นหลังหมดเวลา = ค่าเช่าตามวันที่กำหนด) · release_inventory() · event · audit', err: 'not_cancellable', api: true, d: 'M230 214V336', lx: 222, ly: 280, anchor: 'end' },
+    { id: 'shopcancel', from: 'confirmed', to: 'cancelled', label: 'ร้านยกเลิก', who: 'ร้าน (เดโม)', ep: 'ยังไม่มีใน API', guard: 'จองซ้อนแล้วร้านเลือก "ยกเลิกและแจ้งลูกค้า" หรือร้านยกเลิก reservation ใน PMS', effect: 'cancelled_by = shop · ไม่คิดค่าธรรมเนียม · ยกเลิกใน PMS', err: '', api: false, d: 'M270 214V336', lx: 278, ly: 280, anchor: 'start' },
+    { id: 'noshow', from: 'confirmed', to: 'no_show', label: 'ไม่มารับรถ', who: 'พนักงานร้าน', ep: 'POST /api/partner/bookings/{ref}/no-show', guard: 'สถานะ confirmed · เลยเวลารับรถแล้ว', effect: 'no_show_at · release_inventory() · event · audit', err: 'wrong_status · pickup_time_not_reached', api: true, d: 'M330 214L480 336', lx: 420, ly: 262, anchor: 'start' },
+  ];
+
+  const svg = (w, h, label, body) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
+  const marker = (id, c) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
+  let body = `<defs>${marker('ak', 'var(--ink)')}${marker('ao', 'var(--or)')}</defs>`;
+  body += `<circle cx="56" cy="170" r="12" fill="var(--ink)"/>`;
+  for (const t of TR) {
+    const c = t.api ? 'var(--ink)' : 'var(--or)';
+    const lx = t.lx ?? (Number(t.d.split(/[MH ]/)[1]) + Number(t.d.split('H')[1] || 0)) / 2, ly = t.ly ?? 158;
+    body += `<g class="tr" data-t="${t.id}" tabindex="0" role="button" aria-label="${esc(t.label)}"><path d="${t.d}" fill="none" stroke="${c}" stroke-width="2.2" ${t.api ? '' : 'stroke-dasharray="7 5"'} marker-end="url(#${t.api ? 'ak' : 'ao'})"/>
+      <path d="${t.d}" fill="none" stroke="transparent" stroke-width="18"/>
+      <text class="tl" x="${lx}" y="${ly}" text-anchor="${t.anchor || 'middle'}" style="fill:${c}">${esc(t.label)}</text></g>`;
+  }
+  for (const [id, s] of Object.entries(ST)) {
+    body += `<g class="state" data-s="${id}" tabindex="0" role="button" aria-label="สถานะ ${esc(s.th)}">
+      <rect x="${s.x - 94}" y="${s.y - 44}" width="188" height="88" rx="22" fill="color-mix(in srgb,${s.c} 10%,var(--bg))" stroke="${s.c}" stroke-width="2.5"/>
+      ${s.end ? `<rect x="${s.x - 88}" y="${s.y - 38}" width="176" height="76" rx="17" fill="none" stroke="${s.c}" stroke-width="1"/>` : ''}
+      <text class="sn" x="${s.x}" y="${s.y - 4}" text-anchor="middle">${esc(s.th)}</text><text class="st" x="${s.x}" y="${s.y + 18}" text-anchor="middle">${id}</text></g>`;
+  }
+  body += `<text class="st" x="860" y="250" text-anchor="middle">กรอบซ้อน = สถานะสุดท้าย</text><text class="st" x="860" y="270" text-anchor="middle">คืนรถแล้ว → รีวิวได้ครั้งเดียว</text>`;
+  body += `<text class="st" x="760" y="384">รถคืนเข้าระบบ</text><text class="st" x="760" y="402">(release_inventory)</text><line x1="654" y1="380" x2="750" y2="380" stroke="var(--line)" stroke-dasharray="3 4"/>`;
+  document.getElementById('fig').innerHTML = svg(980, 450, 'สถานะการจอง: เริ่มที่ยืนยันแล้ว เปลี่ยนวันได้ แล้วไปรับรถแล้วและคืนรถแล้ว หรือจบที่ยกเลิกหรือไม่มารับรถ', body);
+
+  /* the PMS status machine (demo only for now) */
+  const PS = [['not_required', 'ร้านไม่ได้เชื่อม', 70, 60], ['pending', 'รอส่ง', 70, 160], ['synced', 'PMS รับแล้ว', 330, 110], ['conflict', 'จองซ้อน', 330, 220], ['resolved', 'ร้านจัดการแล้ว', 590, 220]];
+  let pb = `<defs>${marker('ap', 'var(--or)')}</defs>`;
+  const arrows = [['M120 160H262', 'ส่งไม่ได้ ลองใหม่', 0, 0, ''], ['M140 150L262 118', 'ส่งสำเร็จ', 190, 120, ''], ['M140 172L262 212', '409 ไม่มีคันว่าง', 190, 212, ''], ['M400 220H520', 'หาคันแทน / ยกเลิก', 460, 208, 'dash'], ['M400 110C470 110 470 196 520 210', 'ร้านยกเลิกใน PMS', 486, 136, '']];
+  for (const [d, l, x, y, k] of arrows.slice(1)) pb += `<path d="${d}" fill="none" stroke="var(--or)" stroke-width="2" ${k ? 'stroke-dasharray="6 5"' : ''} marker-end="url(#ap)"/><text class="tl" x="${x}" y="${y}" text-anchor="middle" style="fill:var(--or)">${esc(l)}</text>`;
+  pb += `<path d="M30 148C0 120 0 200 30 172" fill="none" stroke="var(--or)" stroke-width="2" marker-end="url(#ap)"/><text class="tl" x="10" y="214" style="fill:var(--or)">ลองใหม่</text>`;
+  for (const [id, th, x, y] of PS) pb += `<rect x="${x - 60}" y="${y - 26}" width="${id === 'resolved' ? 140 : 120}" height="52" rx="14" fill="var(--bg)" stroke="${id === 'conflict' ? 'var(--bad)' : id === 'resolved' ? 'var(--or)' : 'var(--line)'}" stroke-width="2" ${id === 'resolved' ? 'stroke-dasharray="6 4"' : ''}/><text class="sn" style="font-size:13.5px" x="${x + (id === 'resolved' ? 10 : 0)}" y="${y - 2}" text-anchor="middle">${esc(th)}</text><text class="st" x="${x + (id === 'resolved' ? 10 : 0)}" y="${y + 15}" text-anchor="middle">${id}</text>`;
+  document.getElementById('pms').innerHTML = svg(680, 260, 'สถานะการส่งเข้า PMS: รอส่ง ไปเป็น PMS รับแล้ว หรือจองซ้อน แล้วร้านจัดการ', pb);
+  document.querySelector('#pms svg').style.minWidth = '600px';
+
+  /* the panel and the table */
+  const panel = document.getElementById('panel');
+  const showState = (id) => { const s = ST[id]; const into = TR.filter((t) => t.to === id).map((t) => t.label), out = TR.filter((t) => t.from === id && t.to !== id).map((t) => t.label);
+    panel.innerHTML = `<h2>${esc(s.th)} <code>${id}</code></h2><dl><dt>หมายถึง</dt><dd>${esc(s.what)}</dd><dt>บันทึกเวลา</dt><dd>${esc(s.stamp)}</dd><dt>ทำอะไรต่อได้</dt><dd>${esc(s.can)}</dd>
+      <dt>เข้ามาจาก</dt><dd>${esc(into.join(' · ') || '-')}</dd><dt>ออกไปได้</dt><dd>${esc(out.join(' · ') || 'ไม่มี (สถานะสุดท้าย)')}</dd></dl>`; };
+  const showTr = (id) => { const t = TR.find((x) => x.id === id);
+    panel.innerHTML = `<h2>${esc(t.label)}</h2><p style="color:var(--mute);margin:0">${t.from ? esc(ST[t.from].th) : 'เริ่ม'} → ${esc(ST[t.to].th)}${t.api ? '' : ' · <b style="color:var(--or)">ยังไม่มีใน API</b>'}</p>
+      <dl><dt>ใครทำ</dt><dd>${esc(t.who)}</dd><dt>endpoint</dt><dd><code>${esc(t.ep)}</code></dd><dt>เงื่อนไข</dt><dd>${esc(t.guard)}</dd><dt>ผลที่เกิด</dt><dd>${esc(t.effect)}</dd>${t.err ? `<dt>ข้อผิดพลาด</dt><dd><code>${esc(t.err)}</code></dd>` : ''}</dl>`; };
+  const intro = () => { panel.innerHTML = `<h2>กดสถานะหรือเส้น</h2><p>ดูว่าใครเปลี่ยนสถานะ ผ่าน endpoint ไหน เงื่อนไขอะไร และเกิดอะไรกับรถว่าง</p>
+    <dl><dt>เส้นทางปกติ</dt><dd>ยืนยันแล้ว → รับรถแล้ว → คืนรถแล้ว</dd><dt>จบก่อนกำหนด</dt><dd>ยกเลิก หรือ ไม่มารับรถ: รถคืนเข้าระบบ</dd><dt>อยู่ที่เดิม</dt><dd>เปลี่ยนวัน: ย้ายรถไปวันใหม่ สถานะยังเป็นยืนยันแล้ว</dd></dl>`; };
+  const fig = document.getElementById('fig');
+  const select = (el) => {
+    fig.querySelectorAll('.on').forEach((x) => x.classList.remove('on'));
+    if (!el) { intro(); return; }
+    el.classList.add('on');
+    el.dataset.s ? showState(el.dataset.s) : showTr(el.dataset.t);
+  };
+  fig.addEventListener('click', (e) => select(e.target.closest('.state,.tr')));
+  fig.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.state,.tr')) { e.preventDefault(); select(e.target.closest('.state,.tr')); } });
+  intro();
+
+  document.getElementById('rows').innerHTML = TR.map((t) => `<tr class="${t.api ? '' : 'todo'}"><td style="white-space:nowrap">${t.from ? `<span class="pill" style="border-color:${ST[t.from].c};color:${ST[t.from].c}">${t.from}</span>` : 'เริ่ม'} → <span class="pill" style="border-color:${ST[t.to].c};color:${ST[t.to].c}">${t.to}</span><small>${esc(t.label)}</small></td>
+    <td>${esc(t.who)}<small><code>${esc(t.ep)}</code></small></td><td>${esc(t.guard)}</td><td>${esc(t.effect)}${t.err ? `<small>ข้อผิดพลาด: ${esc(t.err)}</small>` : ''}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>

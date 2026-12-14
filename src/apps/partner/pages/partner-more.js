@@ -1,0 +1,128 @@
+/* จัดการร้าน › ข้อความ and › โปรโมตร้าน — the two things a shop does on a booking site besides bikes and prices:
+   answer guests (the extranet inbox), and decide how much visibility to buy (Preferred programme, sponsored places). */
+import * as C from '@gecko-ui-kit/components';
+import { toast } from '@gecko-ui-kit/overlays';
+import { store, MY_SHOP } from '../../../store.js';
+import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
+import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE } from '../../../config.js';
+import { T } from '../../../i18n.js';
+import { LOCALE } from '../../../ui.js';
+
+const shop = () => store.shop(MY_SHOP);
+const pct = (x) => `${Math.round(x * 100)}%`;
+/* what the API says when it will not save (0029) */
+const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), score_too_low: T('คะแนนรีวิวยังไม่ถึงเกณฑ์ของโปรแกรมร้านแนะนำ'),
+  overbooking_open: T('มีการจองซ้อนที่ค้างอยู่ จัดการให้เรียบร้อยก่อนเข้าร่วมโปรแกรม') };
+const failed = (err) => toast(SAY[err?.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+
+/* ---------- inbox ---------- */
+let openGuest = '';   // the conversation on screen; kept while moving around the partner pages
+let linked = '';      // ?t=<thread> from the shop's bell: opens that conversation once
+const templates = (s) => [
+  T('รับทราบครับ เตรียมรถไว้ให้ตามที่แจ้งครับ'),
+  T('ร้านเปิดทุกวัน {open}–{close} น. ครับ', { open: s.open, close: s.close }),
+  T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถครับ', { amount: baht(s.deposit) }),
+  s.facilities.includes('delivery') ? T('ส่งรถถึงที่พักได้ฟรีครับ แจ้งชื่อที่พักและเวลาที่สะดวกได้เลย') : T('ส่งรถถึงที่พักได้ครับ มีค่าบริการ 200 บาท'),
+  'Sure, no problem. See you at the shop!',
+];
+
+const inbox = {
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ข้อความจากลูกค้า'), sub: T('ตอบคำถามก่อนจองและระหว่างเช่า ลูกค้าเห็นคำตอบในหน้าข้อความของตัวเอง ร้านที่ตอบเร็วได้รีวิวด้านการบริการดีกว่า') }),
+  counts: () => ({ inbox: store.partnerUnread() }),
+  body: (sub, app, route) => {
+    const want = route?.query?.get('t') || '';
+    if (want !== linked) { linked = want; if (want) openGuest = want; }
+    const list = store.guestThreads(), s = shop();
+    if (!list.some((t) => t.id === openGuest)) openGuest = innerWidth > 760 ? list[0]?.id || '' : '';
+    const cur = list.find((t) => t.id === openGuest);
+    return `
+    <div class="cn-inboxbar" data-rise>${C.sw(store.autoReply(), T('ตอบอัตโนมัติ'), 'data-auto')}<span><b>${T('ตอบอัตโนมัติสำหรับคำถามที่พบบ่อย')}</b><small>${T('เวลาเปิด มัดจำ ส่งรถ การยกเลิก ระบบตอบจากข้อมูลร้านทันที คุณตอบเพิ่มเองได้เสมอ')}</small></span></div>
+    <div class="cn-inbox ${cur ? 'has-open' : ''}">
+      <nav class="gk-card cn-inbox__list" aria-label="${T('บทสนทนากับลูกค้า')}">
+        ${list.length ? list.map((t) => { const last = t.messages.at(-1); return `<button type="button" class="cn-thread ${t.id === openGuest ? 'is-on' : ''}" data-guest="${t.id}" ${t.id === openGuest ? 'aria-current="true"' : ''}>
+          ${C.av({ name: t.name, tone: t.tone })}<span><b>${esc(t.name)}</b><small>${last ? (last.from === 'shop' ? `${T('ร้าน:')} ` : '') + esc(last.text) : ''}</small></span>
+          <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${store.partnerUnread(t.id) ? C.badge(store.partnerUnread(t.id)) : ''}</span></button>`; }).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('เมื่อลูกค้าทักมา ข้อความจะอยู่ที่นี่'))}
+      </nav>
+      <section class="gk-card cn-inbox__chat">
+        ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
+          <div id="cn-chat"></div>
+          <div class="cn-quick" aria-label="${T('คำตอบสำเร็จรูป')}">${templates(s).map((t, i) => `<button type="button" class="cn-quick__b" data-tpl="${i}">${esc(t)}</button>`).join('')}</div>`
+          : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกลูกค้าทางซ้ายเพื่อตอบ'))}
+      </section>
+    </div>`;
+  },
+  mount(el, sub, app) {
+    const s = shop();
+    el.querySelectorAll('[data-guest]').forEach((b) => b.addEventListener('click', () => { openGuest = b.dataset.guest; app.refresh(); }));
+    C.bindSwitches(el.querySelector('.cn-inboxbar'), async (btn, on) => {
+      try { await store.setAutoReply(on); toast(on ? T('เปิดตอบอัตโนมัติแล้ว') : T('ปิดตอบอัตโนมัติแล้ว'), { icon: on ? 'check' : 'pause' }); }
+      catch (err) { failed(err); app.refresh(); }   // the switch goes back to what is saved
+    });
+    const cur = store.guestThreads().find((t) => t.id === openGuest); if (!cur) return;
+    if (store.partnerUnread(cur.id)) { store.markPartnerRead(cur.id); app.refreshCounts(); el.querySelector('.cn-thread.is-on .gk-badge')?.remove(); }
+    const room = C.chat(el.querySelector('#cn-chat'), {
+      me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
+      messages: cur.messages.map((m) => ({ ...m, time: new Date(m.time), status: m.from === 'shop' ? 'read' : undefined })),
+      time: (d) => new Date(d).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }),
+      onSend: async (text) => {
+        const m = { id: 's' + Date.now(), text, time: new Date().toISOString() };
+        store.shopReply(cur.id, m);
+        const sm = el.querySelector('.cn-thread.is-on > span small'); if (sm) sm.textContent = `${T('ร้าน:')} ${text}`;
+        return { id: m.id, time: new Date(m.time) };
+      },
+    });
+    el.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => room.send(templates(s)[+b.dataset.tpl])));
+    return () => room?.destroy();
+  },
+};
+
+/* ---------- visibility ---------- */
+
+const promote = {
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('สองวิธีให้ร้านของคุณถูกเห็นมากขึ้นบน{brand} ทั้งสองแบบลูกค้าเห็นป้ายกำกับเสมอ', { brand: BRAND }) }),
+  body: () => {
+    const s = shop(), p = store.promo(), a = store.promoStats(), ok = s.score >= PREFERRED_MIN_SCORE, clear = !store.overbookings().length;
+    const rateNow = p.commissionRate ?? (p.preferred ? PREFERRED_COMMISSION : COMMISSION);
+    return `
+    <div class="cn-pgrid cn-pgrid--even">
+      <section class="gk-card cn-promo ${p.preferred ? 'is-on' : ''}" data-rise>
+        <div class="cn-promo__head"><span class="cn-pref">${icon('sparkle')}${T('ร้านแนะนำ')}</span>${C.sw(p.preferred, T('เข้าร่วมโปรแกรมร้านแนะนำ'), `data-promo="preferred" ${p.preferred || (ok && clear) ? '' : 'disabled'}`)}</div>
+        <h2 class="cn-h3">${T('โปรแกรมร้านแนะนำ')}</h2>
+        <p class="cn-p">${T('จ่ายค่าคอมมิชชันสูงขึ้น แลกกับตำแหน่งที่ดีขึ้นเมื่อลูกค้าเรียงแบบ "แนะนำ" และป้าย "ร้านแนะนำ" บนการ์ดร้าน')}</p>
+        <dl class="cn-kv cn-kv--money"><div><dt>${T('ค่าคอมมิชชันปกติ')}</dt><dd>${pct(COMMISSION)}</dd></div><div><dt>${T('ค่าคอมมิชชันร้านแนะนำ')}</dt><dd>${pct(PREFERRED_COMMISSION)}</dd></div>
+          <div class="is-total"><dt>${T('ค่าคอมมิชชันของคุณตอนนี้')}</dt><dd id="cn-rate">${pct(rateNow)}</dd></div></dl>
+        <ul class="cn-terms"><li class="${ok ? 'is-good' : 'is-muted'}">${icon(ok ? 'check' : 'close')}<span>${T('คะแนนรีวิว {min} ขึ้นไป (ร้านคุณ {score})', { min: PREFERRED_MIN_SCORE.toFixed(1), score: s.score.toFixed(1) })}</span></li>
+          <li class="${clear ? 'is-good' : 'is-muted'}">${icon(clear ? 'check' : 'close')}<span>${T('ไม่มีการจองซ้อนที่ค้างอยู่')}</span></li><li class="is-muted">${icon('info')}<span>${T('ลูกค้าเห็นคำอธิบายว่าร้านแนะนำจ่ายค่าคอมมิชชันสูงกว่า')}</span></li></ul>
+      </section>
+      <section class="gk-card cn-promo ${p.ads ? 'is-on' : ''}" data-rise>
+        <div class="cn-promo__head"><span class="cn-adtag">${T('โฆษณา')}</span>${C.sw(p.ads, T('เปิดโฆษณาในผลการค้นหา'), 'data-promo="ads"')}</div>
+        <h2 class="cn-h3">${T('ตำแหน่งโฆษณาในผลการค้นหา')}</h2>
+        <p class="cn-p">${T('การ์ดร้านของคุณแสดงซ้ำในตำแหน่งโฆษณา (หลังร้านที่ 2 แล้วทุก 4 ร้าน) เมื่อร้านมีรถว่างตรงกับที่ลูกค้าค้นหา จ่ายเฉพาะเมื่อมีคนกด')}</p>
+        <div class="cn-promo__bid"><span><b>${T('ราคาต่อคลิก')}</b><small>${T('ราคาสูงกว่าได้แสดงบ่อยกว่า')}</small></span><div data-bid></div></div>
+        <div class="cn-kpis cn-kpis--3">${C.kpi(T('แสดงผล'), a.views.toLocaleString('en-US'))}${C.kpi(T('คลิก'), a.clicks.toLocaleString('en-US'))}${C.kpi(T('ค่าโฆษณา'), baht(a.cost), a.views ? `CTR ${((a.clicks / a.views) * 100).toFixed(1)}%` : '')}</div>
+        <p class="cn-small cn-muted">${T('นับการแสดงผลเมื่อการ์ดอยู่บนจอครึ่งหนึ่งนาน 1 วินาที · การ์ดโฆษณาไม่แสดงติดกับการ์ดปกติของร้านเดียวกัน ลองเปิดแล้วค้นหาแบบ "ทุกจุดหมาย" เรียงแบบ "แนะนำ"')}${a.days ? ` · ${T('ตัวเลข {n} วันล่าสุด ยังไม่มีการเรียกเก็บเงินจริง', { n: a.days })}` : ''}</p>
+      </section>
+    </div>
+    ${C.card({ title: T('ลูกค้าเห็นอะไร'), body: `<ul class="cn-checks">
+      <li>${icon('sparkle')}<span>${T('<b>ร้านแนะนำ</b>: ป้ายบนรูปร้าน ชี้แล้วมีคำอธิบายว่า "ร้านนี้จ่ายค่าคอมมิชชันสูงกว่าเพื่อให้แสดงในอันดับที่ดีขึ้น และมีคะแนนรีวิว {min} ขึ้นไป"', { min: PREFERRED_MIN_SCORE.toFixed(1) })}</span></li>
+      <li>${icon('tag')}<span>${T('<b>โฆษณา</b>: ป้าย "โฆษณา" ข้างชื่อร้าน และลิงก์มี <code>rel="sponsored"</code>')}</span></li>
+      <li>${icon('info')}<span>${T('ใต้แถบเรียงลำดับมีข้อความบอกว่าอันดับ "แนะนำ" คิดจากอะไร การเรียงตามราคา คะแนน และระยะทางไม่ได้รับผลจากเงินที่ร้านจ่าย')}</span></li></ul>` })}`;
+  },
+  mount(el, sub, app) {
+    /* the bid is saved once the stepper rests for a moment (one save for several taps) */
+    let wait, pending = null;
+    const saveBid = () => { clearTimeout(wait); if (pending == null) return; const bid = pending; pending = null; store.setPromo({ bid }).catch((err) => { failed(err); app.refresh(); }); };
+    const st = C.stepper(el.querySelector('[data-bid]'), { value: store.promo().bid, min: 1, max: 20, prefix: '฿', size: 'sm',
+      onChange: (n) => { pending = n; clearTimeout(wait); wait = setTimeout(saveBid, 600); } });
+    C.bindSwitches(el, async (btn, on) => {
+      const k = btn.dataset.promo; if (!k) return;
+      try { await store.setPromo({ [k]: on }); } catch (err) { failed(err); app.refresh(); return; }
+      toast(k === 'preferred' ? (on ? T('เข้าร่วมโปรแกรมร้านแนะนำแล้ว ค่าคอมมิชชัน {pct}', { pct: pct(PREFERRED_COMMISSION) }) : T('ออกจากโปรแกรมร้านแนะนำแล้ว ค่าคอมมิชชัน {pct}', { pct: pct(COMMISSION) })) : on ? T('เปิดโฆษณาในผลการค้นหาแล้ว') : T('ปิดโฆษณาแล้ว'), { icon: on ? 'check' : 'pause' });
+      btn.closest('.cn-promo')?.classList.toggle('is-on', on);
+      if (k === 'preferred') el.querySelector('#cn-rate').textContent = pct(store.promo().commissionRate ?? (on ? PREFERRED_COMMISSION : COMMISSION));
+    });
+    return () => { saveBid(); st?.destroy?.(); };   // leaving the page right after a tap still saves it
+  },
+};
+
+export { inbox, promote };

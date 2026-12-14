@@ -1,0 +1,225 @@
+/* จัดการร้าน — the shop's side of the marketplace (the "extranet"): today's handovers and income, the bike calendar,
+   and prices / units / stop-sell per model. Changes made here show at once in what travellers can book. */
+import * as C from '@gecko-ui-kit/components';
+import { toast } from '@gecko-ui-kit/overlays';
+import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays, quote } from '../../../data/catalog.js';
+import { store, MY_SHOP, riderName } from '../../../store.js';
+import { loginGate } from '../../../login.js';
+import { baht, icon, esc, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
+import { T } from '../../../i18n.js';
+import { pushRate, CHANNEL } from '../../../api/pms.js';
+import { api, quiet } from '../../../remote.js';
+import pms from './partner-pms.js';
+import { inbox, promote } from './partner-more.js';
+import reviews from './partner-reviews.js';
+import questions from './partner-questions.js';
+import bookingPage from './partner-booking.js';
+import bookingsPage from './partner-bookings.js';
+import { settleOverbooking } from '../../../api/pms.js';
+import { confirm } from '@gecko-ui-kit/overlays';
+/* prices, bike counts and cancelling an overbooking are the owner's or a manager's (the API says owner_only to staff) */
+const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
+import { COMMISSION, PREFERRED_COMMISSION } from '../../../config.js';
+
+const rate = () => store.promo().commissionRate ?? (store.promo().preferred ? PREFERRED_COMMISSION : COMMISSION);   // Preferred shops pay more (on the API: the shop's own rate)
+const shop = () => store.shop(MY_SHOP);
+
+/* sample reservations of this shop: [guest, model, unit (1-based), first day from today, days, where it came from] */
+const SAMPLE = [
+  ['Anna K.', 'scoopy', 1, -3, 5, 'ota'], ['ภูมิ ส.', 'scoopy', 2, 0, 2, 'walkin'], ['Leon M.', 'click125', 1, -1, 4, 'ota'], ['แพรวา ท.', 'click125', 2, 1, 3, 'ota'],
+  ['Kenji T.', 'click125', 3, 4, 6, 'ota'], ['Sophie L.', 'click160', 1, -2, 3, 'walkin'], ['Mateo R.', 'click160', 2, 2, 7, 'ota'], ['หลิน ว.', 'pcx160', 1, 0, 3, 'ota'],
+  ['ต้น อ.', 'pcx160', 2, 3, 2, 'walkin'], ['Emma W.', 'pcx160', 3, -5, 4, 'ota'], ['Noah B.', 'adv160', 1, 1, 5, 'ota'], ['มายด์ ช.', 'adv160', 2, 6, 3, 'ota'],
+  ['Lucas P.', 'xmax300', 1, -1, 8, 'ota'], ['Olivia S.', 'scoopy', 3, 5, 4, 'ota'], ['ธีร์ ก.', 'click125', 4, -6, 3, 'walkin'], ['Mia F.', 'xmax300', 2, 7, 3, 'ota'],
+];
+const PLATE = ['1กท', '2ขจ', '3คน', '4งย', '5จม', '6ฉพ'];
+const rowId = (model, unit) => `${model}#${unit}`;
+
+/** Every reservation of the shop as calendar bars: the samples, plus bookings made in this app (on the last units). */
+function reservations() {
+  const s = shop(), t = today();
+  const out = (store.remote ? [] : SAMPLE).filter(([, model, unit]) => s.fleet.find((l) => l.model === model)?.units >= unit).map(([guest, model, unit, from, n, src], i) => {
+    const start = iso(addDays(t, from)), end = iso(addDays(t, from + n));
+    const line = s.fleet.find((l) => l.model === model);
+    return { id: `S${i}`, row: rowId(model, unit), model, guest, start, end, days: n, src, total: quote(line, 'flex', n).total, status: end < t ? 'done' : start <= t ? 'out' : 'booked', own: false };
+  });
+  store.shopBookings().filter((b) => b.status !== 'cancelled' && b.status !== 'noshow').forEach((b) => b.lines.forEach((l) => {
+    const units = s.fleet.find((f) => f.model === l.model)?.units || 0;
+    for (let k = 0; k < l.qty; k++) out.push({ id: `${b.id}-${l.model}-${k}`, row: rowId(l.model, Math.max(1, units - k)), model: l.model, guest: riderName(b), start: b.from, end: b.to, days: b.days, src: 'ota', total: l.total / l.qty, status: b.status === 'done' ? 'done' : b.status === 'riding' ? 'out' : 'booked', own: true, booking: b.id });
+  }));
+  return out;
+}
+const SRC = { ota: [BRAND, 'accent'], walkin: [T('หน้าร้าน·walkin'), 'plain'] };
+/** time left until a deadline: "1 ชม. 20 นาที" */
+const leftText = (t) => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60e3)); return m >= 60 ? (m % 60 ? T('{h} ชม. {m} นาที', { h: Math.floor(m / 60), m: m % 60 }) : T('{h} ชม.', { h: Math.floor(m / 60) })) : T('{m} นาที', { m }); };
+const resRow = (r, what) => `<li class="cn-pres"><img src="${modelPhoto(MODELS[r.model], shop())}" alt=""><span>${r.booking ? `<a href="#/bookings/${r.booking}"><b>${esc(r.guest)}</b></a>` : `<b>${esc(r.guest)}</b>`}<small>${esc(MODELS[r.model].name)} · ${daysText(r.days)} · ${dShort(r.start)} – ${dShort(r.end)}</small></span>${C.tag(...SRC[r.src])}<b>${what}</b></li>`;
+
+const overview = {
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="/#/search/${MY_SHOP}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
+  body: () => {
+    const s = shop(), t = today(), res = reservations();
+    const units = s.fleet.reduce((n, l) => n + l.units, 0);
+    const out = res.filter((r) => r.start <= t && r.end > t).length;
+    const month = res.filter((r) => diffDays(r.start, t) <= 30);
+    const ota = month.filter((r) => r.src === 'ota').reduce((n, r) => n + r.total, 0), walk = month.filter((r) => r.src === 'walkin').reduce((n, r) => n + r.total, 0);
+    const picks = res.filter((r) => r.start === t), drops = res.filter((r) => r.end === t), soon = res.filter((r) => r.start > t).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
+    const over = store.overbookings();
+    return `
+    ${over.length ? `<section class="cn-over" data-rise role="alert">
+      <div class="cn-over__head">${icon('alert')}<span><b>${T('จองซ้อน {n} รายการ ต้องจัดการ', { n: over.length })}</b><small>${T('การจองเหล่านี้ยืนยันกับลูกค้าแล้ว แต่ระบบหลังร้าน (PMS) ไม่มีรถว่างให้ หารถให้ลูกค้าแล้วกด "จัดรถทดแทนแล้ว" หรือยกเลิกและแจ้งลูกค้า ภายในเวลาที่กำหนด ถ้าเกินเวลา ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นได้ และทีมงานจะโทรหาร้าน')}</small></span></div>
+      ${over.map((b) => `<div class="cn-over__row"><span><a href="#/bookings/${b.id}"><b>${esc(riderName(b))}</b></a><small>${T('การจอง {id}', { id: b.id })} · ${dShort(b.from)} – ${dShort(b.to)} · ${T('โทร {phone}', { phone: esc(b.guest.phone) })}</small>
+          <small class="cn-over__miss">${T('ขาด: {list}', { list: (b.pmsShort || []).map((x) => `${esc(MODELS[x.model]?.name ?? x.model)} ${bikesText(x.qty)}`).join(', ') })}</small>
+          ${b.overbooking ? `<span class="cn-over__due">${b.overbooking.late ? C.tag(T('เกินเวลาแล้ว ลูกค้ายกเลิกฟรีได้'), 'bad') : `${C.tag(T('เหลือ {time}', { time: leftText(b.overbooking.deadline) }), 'warn')}<small>${T('จัดการก่อน {day} {time} น.', { day: dShort(b.overbooking.deadline), time: new Date(b.overbooking.deadline).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) })}</small>`}</span>` : ''}</span>
+        <span class="cn-over__acts">${C.btn(T('จัดรถทดแทนแล้ว'), { size: 'sm', variant: 'primary', icon: 'check', attrs: `data-over="replaced" data-id="${b.id}"` })}${mayEdit() ? C.btn(T('ยกเลิกและแจ้งลูกค้า'), { size: 'sm', attrs: `data-over="cancel" data-id="${b.id}"` }) : ''}</span></div>`).join('')}
+      ${mayEdit() ? '' : `<p class="cn-muted">${icon('info')} ${T('ถ้าหารถไม่ได้ แจ้งเจ้าของหรือผู้จัดการร้านให้ยกเลิกการจอง')}</p>`}
+    </section>` : ''}
+    <div class="cn-kpis" data-rise>
+      ${C.kpi(T('รายได้ 30 วัน'), C.num(ota + walk, '฿'), T('ผ่าน {brand} {amount}', { brand: BRAND, amount: baht(ota) }))}
+      ${C.kpi(T('การจอง 30 วัน'), C.num(month.length), T('{n} รายการผ่าน {brand}', { n: month.filter((r) => r.src === 'ota').length, brand: BRAND }))}
+      ${C.kpi(T('รถที่ออกวันนี้'), `${C.num(out)} <small>/ ${bikesText(units)}</small>`, T('อัตราการใช้รถ {pct}%', { pct: Math.round((out / units) * 100) }))}
+      ${C.kpi(T('คะแนนรีวิว'), C.num(s.score, '', '', 1), T('{n} รีวิว', { n: s.reviews }))}
+    </div>
+    <div class="cn-pgrid">
+      ${C.card({ title: T('รายได้ 14 วันล่าสุด'), sub: T('ตามวันที่รับรถ'), body: '<div id="cn-chart" class="cn-chart"></div>' })}
+      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('รอบจ่ายถัดไป: ทุกวันจันทร์'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${baht(ota)}</dd></div><div><dt>${T('ค่าคอมมิชชัน {pct}%', { pct: Math.round(rate() * 100) })}</dt><dd>−${baht(ota * rate())}</dd></div><div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${baht(ota * (1 - rate()))}</dd></div></dl>
+        <p class="cn-muted">${T('การจองที่ลูกค้าเลือกจ่ายที่ร้าน ร้านเก็บเงินเต็มจำนวน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>` })}
+    </div>
+    <div class="cn-pgrid cn-pgrid--3">
+      ${C.card({ title: T('รับรถวันนี้'), right: C.badge(picks.length), body: picks.length ? `<ul class="cn-preslist">${picks.map((r) => resRow(r, T('ส่งมอบ'))).join('')}</ul>` : `<p class="cn-muted">${T('ไม่มีรายการรับรถวันนี้')}</p>` })}
+      ${C.card({ title: T('คืนรถวันนี้'), right: C.badge(drops.length), body: drops.length ? `<ul class="cn-preslist">${drops.map((r) => resRow(r, T('รับคืน'))).join('')}</ul>` : `<p class="cn-muted">${T('ไม่มีรายการคืนรถวันนี้')}</p>` })}
+      ${C.card({ title: T('การจองที่กำลังจะถึง'), right: `<a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/bookings">${T('ดูทั้งหมด')}</a>`, body: `<ul class="cn-preslist">${soon.map((r) => resRow(r, baht(r.total))).join('')}</ul>` })}
+    </div>`;
+  },
+  mount(el, sub, app) {
+    el.querySelectorAll('[data-over]').forEach((btn) => btn.addEventListener('click', async () => {
+      const how = btn.dataset.over, id = btn.dataset.id;
+      const tripDay = store.overbookings().find((x) => x.id === id)?.packageTripDay;   // a package's trip goes with its bike (0027)
+      if (how === 'cancel' && !(await confirm({ title: T('ยกเลิกการจองนี้?'), body: C.raw(T('ลูกค้าจะเห็นว่าร้านยกเลิก ไม่มีค่าธรรมเนียม และร้านอาจได้รีวิวไม่ดี ควรโทรแจ้งลูกค้าก่อน')
+        + (tripDay ? `<br><b>${T('ทริปในแพ็กเกจของลูกค้า วันที่ {day} จะถูกยกเลิกด้วย', { day: dShort(tripDay) })}</b>` : '')), ok: T('ยกเลิกและแจ้งลูกค้า'), cancel: T('ยังก่อน'), danger: true, anchor: btn }))) return;
+      btn.disabled = true;
+      try { await settleOverbooking(id, how); } catch (e) { btn.disabled = false; if (!quiet(e)) toast(e.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : e.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้านยกเลิกการจองได้') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); app.refresh(); return; }
+      toast(how === 'replaced' ? T('บันทึกแล้ว การจองยังเป็นของลูกค้าตามเดิม') : T('ยกเลิกการจองและแจ้งลูกค้าแล้ว'), { icon: 'check' });
+      app.refresh(); app.refreshCounts();
+    }));
+    const t = today(), res = reservations();
+    const days = Array.from({ length: 14 }, (_, i) => iso(addDays(t, i - 13)));
+    const sum = (src) => days.map((d) => res.filter((r) => r.src === src && r.start === d).reduce((n, r) => n + r.total, 0));
+    const chart = C.lineChart(el.querySelector('#cn-chart'), {
+      labels: days.map((d) => dShort(d)), area: true, smooth: true, format: baht, label: T('รายได้ต่อวัน'),
+      series: [{ name: T('ผ่าน {brand}', { brand: BRAND }), data: sum('ota'), tone: 'accent' }, { name: T('หน้าร้าน·walkin'), data: sum('walkin'), tone: 'amber' }],
+    });
+    return () => chart?.destroy?.();
+  },
+};
+
+const calendar = {
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ปฏิทินรถ'), sub: T('รถทุกคันกับการจองของแต่ละวัน ลากแถบเพื่อย้ายคันหรือเลื่อนวัน การจองจากแอปนี้ (ขอบเข้ม) แก้ที่หน้านี้ไม่ได้') }),
+  body: () => `<div class="gk-card cn-cal" data-rise><div id="cn-timeline"></div></div>
+    <p class="cn-muted cn-cal__note">${icon('info')} ${T('วันที่มีแถบคือวันที่รถไม่ว่าง ระบบจะไม่ขายรถคันนั้นซ้ำ · ข้อมูลตัวอย่าง การลากยังไม่ถูกบันทึกถาวร')}</p>`,
+  mount(el, sub, app) {
+    if (store.remote) {   // on the API: each bike of the shop's PMS with its closed days and our bookings on it (when it is connected)
+      let tl = null, gone = false;
+      const from = iso(addDays(today(), -3)), to = iso(addDays(today(), 40));
+      api(`/partner/pms/calendar?from=${from}&to=${to}`, { shop: store.me()?.shops?.[0]?.shopId }).then((r) => {
+        if (gone) return;
+        if (!r.units.length) { tl = sampleTimeline(el, app); return; }
+        el.querySelector('.cn-cal__note').innerHTML = `${icon('refresh')} ${T('รถแต่ละคันมาจาก PMS ของร้าน · แถบเข้ม: การจองผ่าน{brand} · แถบจาง: วันที่ PMS ปิดไว้ (หน้าร้าน ซ่อม หรือช่องทางอื่น) แก้ที่ระบบของร้าน', { brand: BRAND })}`;
+        const ours = new Set(r.reservations.flatMap((x) => { const out = []; for (let d = x.fromDay; d <= x.toDay; d = iso(addDays(d, 1))) out.push(`${x.unitId}|${d}`); return out; }));
+        const runs = [];
+        const byUnit = new Map(); r.blocks.forEach((b) => { if (!ours.has(`${b.unitId}|${b.day}`)) (byUnit.get(b.unitId) || byUnit.set(b.unitId, []).get(b.unitId)).push(b.day); });
+        for (const [unit, days] of byUnit) {
+          days.sort(); let start = days[0], prev = days[0];
+          for (const d of [...days.slice(1), null]) {
+            if (d && d === iso(addDays(prev, 1))) { prev = d; continue; }
+            runs.push({ id: `blk-${unit}-${start}`, row: unit, start, end: iso(addDays(prev, 1)), label: T('ไม่ว่างใน PMS'), status: 'done', edit: false });
+            start = prev = d;
+          }
+        }
+        tl = C.timeline(el.querySelector('#cn-timeline'), {
+          rows: r.units.map((u) => ({ id: u.id, label: u.name, sub: u.modelName || T('ไม่ได้ขาย') })), days: 14, title: T('ปฏิทินรถ'), locale: LOCALE,
+          items: [...r.reservations.map((x) => ({ id: `res-${x.unitId}-${x.refNo}`, row: x.unitId, start: x.fromDay, end: x.toDay, label: `★ ${x.guest}`, status: x.status === 'returned' ? 'done' : x.status === 'picked_up' ? 'out' : 'booked', edit: false, ref: x.refNo })), ...runs],
+          onOpen: (item) => { const x = r.reservations.find((y) => `res-${y.unitId}-${y.refNo}` === item.id); if (x) app.go(`bookings/${x.refNo}`); else toast(T('วันที่ PMS ปิดไว้ แก้ที่ระบบของร้าน'), { icon: 'info' }); },
+        });
+      }).catch(() => { if (!gone) tl = sampleTimeline(el, app); });
+      return () => { gone = true; tl?.destroy?.(); };
+    }
+    const tl = sampleTimeline(el, app);
+    return () => tl?.destroy?.();
+  },
+};
+
+/** the shop's bikes by model, with its bookings (and, in the demo, sample reservations) */
+function sampleTimeline(el, app) {
+    const s = shop(), res = reservations();
+    const rows = s.fleet.flatMap((l, i) => Array.from({ length: l.units }, (_, u) => ({ id: rowId(l.model, u + 1), label: `${PLATE[i % PLATE.length]} ${1200 + i * 137 + u * 11}`, sub: MODELS[l.model].name })));
+    const tl = C.timeline(el.querySelector('#cn-timeline'), {
+      rows, days: 14, title: T('ปฏิทินรถ'), locale: LOCALE,
+      items: res.map((r) => ({ id: r.id, row: r.row, start: r.start, end: r.end, label: r.own ? `★ ${r.guest}` : r.guest, status: r.status, edit: r.own || r.status === 'done' ? false : r.status === 'out' ? 'end' : true })),
+      onChange: (item) => toast(T('ย้ายการจองของ {name} แล้ว', { name: item.label }), { icon: 'calendar' }),
+      onOpen: (item) => { const r = res.find((x) => x.id === item.id); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model].name} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
+    });
+    return tl;
+}
+
+const fleet = {
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('รุ่นรถและราคา'), sub: T('ตั้งราคาต่อวัน จำนวนรถที่เปิดขาย หรือปิดการขายชั่วคราว มีผลกับผลการค้นหาของลูกค้าทันที') }),
+  body: () => {
+    const s = shop(), linked = store.remote ? s.fleet.some((l) => l.pms) : store.pms().connected;
+    const pmsPrice = store.remote ? s.fleet.some((l) => l.pmsPrice) : store.pms().connected && store.pms().priceSource === 'pms';
+    return `${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}<div class="gk-card cn-fleet" data-rise>
+      <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ลูกค้าเห็น')}</span></div>
+      ${s.fleet.map((l) => { const m = MODELS[l.model], w = quote(l, 'flex', 7); return `
+      <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
+        <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${specLine(m)}</small></span></div>
+        <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span>'}</div>
+        <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div>'}</div>
+        <div data-th="${T('เปิดขาย')}">${mayEdit() ? C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale') : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>
+        <div data-th="${T('ลูกค้าเห็น')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) })}</b><small data-week>${l.closed ? '' : T('รายสัปดาห์ {price}/วัน', { price: baht(w.perDay) })}</small></div>
+      </div>`; }).join('')}
+    </div>
+    <p class="cn-muted cn-cal__note">${icon('info')} ${T('เช่า 7 วันขึ้นไปลด 10% และ 28 วันขึ้นไปลด 25% โดยอัตโนมัติ · แพ็กเกจไม่คืนเงินถูกกว่าอีก 10% · ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>`;
+  },
+  mount(el) {
+    const off = [];
+    el.querySelectorAll('.cn-fleet__row').forEach((row) => {
+      const model = row.dataset.model, m = MODELS[model];
+      const line = () => shop().fleet.find((l) => l.model === model);
+      const see = () => { const l = line(); row.classList.toggle('is-closed', !!l.closed); row.querySelector('[data-see]').textContent = l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) }); row.querySelector('[data-week]').textContent = l.closed ? '' : T('รายสัปดาห์ {price}/วัน', { price: baht(quote(l, 'flex', 7).perDay) }); };
+      const ed = row.querySelector('[data-price]') && C.inlineEdit(row.querySelector('[data-price]'), {
+        value: String(line().price), label: T('ราคาต่อวันของ {model}', { model: m.name }), maxLength: 5,
+        validate: (v) => (/^\d{2,5}$/.test(v.trim()) && +v >= 50 ? '' : T('ใส่ราคาเป็นตัวเลข 50 บาทขึ้นไป')),
+        onChange: (v) => {
+          store.patchLine(model, { price: +v }); see(); toast(T('ตั้งราคา {model} เป็น {price}/วัน แล้ว', { model: m.name, price: baht(+v) }), { icon: 'tag' });
+          if (line().pms && store.pms().priceSource === CHANNEL) pushRate(model, +v).then((sent) => sent && toast(T('ส่งราคาใหม่ไป PMS แล้ว'), { icon: 'refresh' })).catch((e) => toast(T('ส่งราคาไป PMS ไม่สำเร็จ: {err}', { err: e.message }), { warn: true }));
+        },
+      });
+      const st = row.querySelector('[data-units]') && C.stepper(row.querySelector('[data-units]'), { value: line().units, min: 1, max: 30, unit: T('คัน'), size: 'sm', onChange: (n) => { store.patchLine(model, { units: n }); } });
+      off.push(() => ed?.destroy?.(), () => st?.destroy?.());
+    });
+    C.bindSwitches(el, (btn, on) => {
+      const row = btn?.closest?.('.cn-fleet__row'); if (!row) return;
+      const model = row.dataset.model;
+      store.patchLine(model, { closed: !on });
+      const l = shop().fleet.find((x) => x.model === model);
+      row.classList.toggle('is-closed', !on); row.querySelector('[data-see]').textContent = !on ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) }); row.querySelector('[data-week]').textContent = !on ? '' : T('รายสัปดาห์ {price}/วัน', { price: baht(quote(l, 'flex', 7).perDay) });
+      toast(on ? T('เปิดขาย {model} แล้ว', { model: MODELS[model].name }) : T('ปิดการขาย {model} ชั่วคราว', { model: MODELS[model].name }), { icon: on ? 'check' : 'pause' });
+    });
+    return () => off.forEach((f) => f());
+  },
+};
+
+/* on the API the partner pages need a signed-in member of a shop */
+const blocked = () => store.remote && !store.me()?.shops?.length;
+const blockedHTML = () => (store.me() ? C.empty('store', T('บัญชีนี้ยังไม่ได้เป็นพนักงานร้านใด'), T('เข้าสู่ระบบด้วยบัญชีของร้าน (บัญชีตัวอย่าง demo@example.com เป็นเจ้าของนิมมาน วีลส์)'), C.btn(T('เปลี่ยนบัญชี'), { variant: 'primary', attrs: 'data-login' }))
+  : loginGate(T('หน้าจัดการร้าน')));
+/* what is still sample data kept in this browser, even on the API (nothing now: โปรโมตร้าน moved to the server in 0029) */
+const LOCAL_NOTE = {};
+const gated = (name, def) => ({
+  ...def,
+  head: (...a) => (blocked() ? { eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('จัดการร้าน') } : def.head(...a)),
+  counts: def.counts && ((...a) => (blocked() ? {} : def.counts(...a))),
+  body: (...a) => (blocked() ? blockedHTML()
+    : (store.remote && LOCAL_NOTE[name] ? `<p class="cn-busy cn-busy--info">${icon('info')}<span>${LOCAL_NOTE[name]}</span></p>` : '') + def.body(...a)),
+  mount: (...a) => (blocked() ? undefined : def.mount?.(...a)),
+});
+const booking = bookingPage({ rate }), bookings = bookingsPage();
+export default Object.fromEntries(Object.entries({ overview, calendar, fleet, pms, inbox, reviews, questions, promote, booking, bookings }).map(([k, v]) => [k, gated(k, v)]));

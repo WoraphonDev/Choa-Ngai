@@ -1,0 +1,127 @@
+/* เช่าง่าย สำหรับร้านเช่า (/partner/) — the shop's own app: today's hand-overs and returns, every booking, the traveller's
+   messages, the bike calendar, prices and units, promotion and the PMS link. Staff of a shop sign in with the same account
+   as on the customer site; the API lets them see only their own shop (RLS). Shop emails link here: /partner/#/bookings/<ref>. */
+import { linkTo, page, goElsewhere, account, finish, langSwitch } from '../shell.js';
+import { createShell } from '@gecko-ui-kit/shell';
+import * as C from '@gecko-ui-kit/components';
+import { confirm, toast } from '@gecko-ui-kit/overlays';
+import { store, MY_SHOP, riderName } from '../../store.js';
+import { startAutoSync } from '../../api/pms.js';
+import { BRAND, dShort } from '../../ui.js';
+import pages from './pages/partner.js';
+import setup from './pages/partner-setup.js';
+import details from './pages/partner-details.js';
+import policy from './pages/partner-policy.js';
+import guides from './pages/partner-guides.js';
+import tours from './pages/partner-tours.js';
+import join from './pages/partner-join.js';
+import team from './pages/partner-team.js';
+import { T } from '../../i18n.js';
+import { translate } from '../../i18n/translate.js';
+import { api } from '../../remote.js';
+import { openShopBell } from './shop-bell.js';
+import { suspendedBar } from './suspended-bar.js';
+import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
+
+const shopSlug = () => (store.remote ? store.me()?.shops?.[0]?.slug : MY_SHOP) || MY_SHOP;
+const shopName = () => (store.remote ? store.me()?.shops?.[0]?.nameTh : store.shop(MY_SHOP)?.name) || T('ร้านของคุณ');
+/* a shop the team approved but has not opened yet: only its setup page (pages/partner-setup.js) */
+const pending = store.remote && store.me()?.shops?.[0]?.status === 'pending';
+/* signed out, or an account with no shop: only the page to apply (pages/partner-join.js) */
+const joining = store.remote && !store.me()?.shops?.length;
+const waiting = () => store.shopBookings().filter((b) => b.status === 'confirmed').length;
+
+/* the language of this site (Thai unless chosen): the flag in the top bar. The first time an owner or a manager switches
+   to English, they are asked whether the shop's emails should come in English too (the setting itself is in ข้อมูลร้าน
+   and stays the one that counts: shop.shops.language). Asked in English, the language they just chose. */
+const ASKED = 'cn-lang-partner-asked';
+const askMail = async (lang, anchor) => {
+  const s = store.remote && store.me()?.shops?.[0];
+  if (lang !== 'en' || !s || !['owner', 'manager'].includes(s.role)) return true;
+  try { if (localStorage.getItem(ASKED)) return true; localStorage.setItem(ASKED, '1'); } catch { return true; }
+  const now = await api('/partner/details', { shop: s.shopId }).then((r) => r.shop.language).catch(() => null);
+  if (!now || now === 'en') return true;
+  const en = (th) => translate('en', th);
+  if (await confirm({ title: en('ส่งอีเมลถึงร้านเป็นภาษาอังกฤษด้วยไหม?'), body: en('อีเมลแจ้งการจองใหม่ การเปลี่ยนวัน การยกเลิก และจองซ้อน จะส่งถึงร้านเป็นภาษาอังกฤษ เปลี่ยนกลับได้ที่ ข้อมูลร้าน › ภาษาของอีเมลถึงร้าน'),
+    ok: en('ส่งเป็นภาษาอังกฤษ'), cancel: en('ยังเป็นภาษาไทย'), anchor })) {
+    await api('/partner/language', { method: 'PUT', body: { language: 'en' }, shop: s.shopId }).catch(() => toast(en('บันทึกภาษาของอีเมลไม่สำเร็จ เปลี่ยนได้ที่ ข้อมูลร้าน'), { warn: true }));
+  }
+  return true;
+};
+const langButton = langSwitch({ before: askMail });
+
+const app = createShell({
+  mount: '#app',
+  storageKey: 'choungang',
+  home: joining ? 'join' : 'overview',
+  brand: { name: BRAND, sub: T('สำหรับร้านเช่า'), icon: 'store', href: joining ? '#/join' : '#/overview' },
+  nav: joining ? [{ label: T('ร้านเช่ารถ'), items: [{ id: 'join', label: T('ลงทะเบียนร้านเช่า'), icon: 'store', blurb: T('สมัครเป็นพาร์ตเนอร์ ไม่มีค่าแรกเข้า') }] }] : pending ? [{ label: shopName(), items: [{ id: 'overview', label: T('ตั้งค่าร้าน'), icon: 'store', blurb: T('ข้อมูลร้าน รถและราคา แล้วส่งให้ทีมตรวจ') }] }] : [
+    { label: shopName(), items: [
+      { id: 'overview', label: T('ภาพรวม'), icon: 'home', blurb: T('รับรถ คืนรถวันนี้ รายได้ และยอดที่จะได้รับ'), count: () => store.overbookings().length },
+      { id: 'bookings', label: T('การจอง·nav'), icon: 'book', blurb: T('การจองทั้งหมด ค้นหา ส่งมอบรถ'), count: waiting },
+      { id: 'inbox', label: T('ข้อความ'), icon: 'chat', blurb: T('ตอบลูกค้า'), count: () => store.partnerUnread() },
+      { id: 'reviews', label: T('รีวิว'), icon: 'star', blurb: T('อ่านและตอบรีวิวจากลูกค้า'), count: () => store.reviewsUnanswered() },
+      { id: 'questions', label: T('คำถาม'), icon: 'help', blurb: T('ตอบคำถามที่ลูกค้าถามในหน้าร้าน'), count: () => store.questionsOpen() },
+      { id: 'tours', label: T('ทริปและกิจกรรม'), icon: 'sparkle', blurb: T('ขายทริปดำน้ำ เที่ยวเกาะ ตกปลา ลูกค้าแต่ละรอบ และปิดรอบเมื่อคลื่นลมแรง'), subs: [['day', T('ลูกค้าแต่ละรอบ')], ['list', T('ทริปของร้าน')], ['packages', T('แพ็กเกจรถ + ทริป')]] },
+      { id: 'guides', label: T('คู่มือจุดหมาย'), icon: 'pin', blurb: T('เขียนเคล็ดลับเกี่ยวกับจุดหมายของร้าน ขึ้นในคู่มือหลังทีมงานตรวจ') },
+      { id: 'calendar', label: T('ปฏิทินรถ'), icon: 'calendar', blurb: T('รถทุกคันกับการจองของแต่ละวัน') },
+      { id: 'fleet', label: T('รุ่นรถและราคา'), icon: 'moto', blurb: T('ราคาต่อวัน จำนวนรถ ปิดการขาย') },
+      { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร เวลาเปิดปิด ที่ตั้งร้าน') },
+      { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
+      { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
+      { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
+      { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
+    ] },
+  ],
+  end: joining || pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }],
+  user: account({ role: (me) => (!me ? `${T('พาร์ตเนอร์')} · นิมมาน วีลส์` : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
+  crumbsRoot: T('{brand} สำหรับร้าน', { brand: BRAND }),
+  titleSuffix: ` · ${T('{brand} สำหรับร้าน', { brand: BRAND })}`,
+  tabbar: joining || pending ? [] : ['overview', 'bookings', 'inbox', 'calendar'],
+  top: { ...(joining ? {} : { search: { placeholder: T('ค้นหาการจอง ชื่อลูกค้า เบอร์โทร…') } }), html: langButton,
+    ...(!joining && !pending && { bell: { count: store.shopBellUnread(), onClick: (btn) => openShopBell(btn, app) } }) },   // the shop's bell (shop-bell.js)
+  /* the palette finds the shop's bookings by name, booking number or phone */
+  search: (q) => {
+    const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, '');
+    if (!s) return [];
+    const hits = store.shopBookings().filter((b) => `${b.guest?.first} ${b.guest?.last} ${riderName(b)} ${b.id}`.toLowerCase().includes(s)
+      || (digits.length >= 3 && `${b.guest?.phone ?? ''}`.replace(/\D/g, '').includes(digits))).slice(0, 8);
+    return hits.length ? [{ label: T('การจอง·nav'), items: hits.map((b) => ({ title: riderName(b) || b.id,
+      sub: `${b.id} · ${dShort(b.from)} – ${dShort(b.to)}`, icon: 'calendar', run: () => app.go(`bookings/${b.id}`) })) }] : [];
+  },
+  pages: joining ? {
+    join: page(join),
+    404: page(join),
+  } : pending ? {
+    overview: page(setup),
+    404: page(setup),
+  } : {
+    overview: page(pages.overview),
+    bookings: page(pages.bookings),
+    'bookings/:id': page(pages.booking),
+    inbox: page(pages.inbox),
+    reviews: page(pages.reviews),
+    questions: page(pages.questions),
+    guides: page(guides),
+    tours: page(tours, 'day'),
+    'tours/day': page(tours, 'day'),
+    'tours/list': page(tours, 'list'),
+    'tours/packages': page(tours, 'packages'),
+    calendar: page(pages.calendar),
+    fleet: page(pages.fleet),
+    details: page(details),
+    policy: page(policy),
+    team: page(team),
+    promote: page(pages.promote),
+    pms: page(pages.pms),
+    join: page(join),   // the sample data (always a shop): to see the page; an account with a shop is told it has one
+    'customer-site': goElsewhere(() => linkTo('customer', `search/${shopSlug()}`)),
+    404: { head: () => ({ title: T('ไม่พบหน้านี้') }), body: () => C.empty('search', T('ไม่พบหน้าที่คุณเปิด'), T('ลิงก์อาจเก่าหรือพิมพ์ผิด'), `<a class="gk-btn gk-btn--primary" href="#/overview">${T('กลับภาพรวมร้าน')}</a>`) },
+  },
+});
+
+finish(app, { self: 'partner', sync: ['partner', 'bookings', 'shopBell'] });
+/* the team suspended this shop: a red bar on every page, with the reason one tap away (suspended-bar.js) */
+if (store.remote && store.me()?.shops?.[0]?.status === 'suspended') suspendedBar(store.me().shops[0]);
+if (!joining && !pending) store.on(() => app.setBell(store.shopBellUnread()));
+startAutoSync();   // keeps pulling the shop's PMS events while the app is open (when one is connected)

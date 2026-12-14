@@ -1,0 +1,629 @@
+/* The signed-in traveller: book, see and cancel bookings, review, saved shops, chats with shops.
+   Every query runs as the user (withCtx); RLS lets them touch only their own rows. */
+import { hashPin } from '../lib/pin.js';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { withCtx } from '../db.js';
+import { fail } from '../lib/errors.js';
+import { body, checkPeriod, day, parse, period, ref, slug, userId, uuid } from '../lib/http.js';
+import { loadOffers, PAYMENTS } from '../lib/offers.js';
+import { notifySelf } from '../lib/notify.js';
+import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
+import { cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
+import { settingsOf } from '../lib/settings.js';
+import { SHOP_FIELDS, shopCard } from './public.js';
+import { mediaUrl } from '../lib/storage.js';
+import { queueDeliver, queueAfterChange } from '../pms/queue.js';
+import { insertTourBooking, cancelPackageTrip } from './tours.js';
+import { packageForBooking } from './packages.js';
+import { packageOff } from '../../src/data/tours.js';
+import { autoAnswer, AUTO_ACK } from '../../src/data/auto-reply.js';
+import { translate } from '../../src/i18n/translate.js';
+
+
+/** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */
+export async function bookingDetail(tx, where) {
+  const [b] = await tx`
+    select b.*, s.slug as shop_slug, s.name_th as shop_name, s.name_en as shop_name_en, s.area_name, s.phone as shop_phone,
+           (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
+           to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time
+    from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
+  if (!b) return null;
+  const [items, addons, guest, review] = await Promise.all([
+    tx`select i.id, m.code as model, m.name as model_name, i.rate_plan_code, p.name_th as plan_name, p.name_en as plan_name_en, i.free_cancel_hours, i.late_cancel_fee_days,   -- the terms when booked (0022)
+              i.quantity, i.price_per_day, i.was_amount, i.line_amount, i.deal_code, i.insurance_per_day
+       from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id join shop.rate_plans p on p.id = i.rate_plan_id
+       where i.booking_id = ${b.id} order by i.id`,
+    tx`select ad.code, a.name_snapshot as name, ad.name_en, a.unit_price, a.charge_per, a.quantity, a.line_amount
+       from booking.booking_addons a left join shop.addons ad on ad.id = a.addon_id where a.booking_id = ${b.id} order by a.id`,
+    tx`select first_name, last_name, email, phone, country_code, licence_type, rider_first_name, rider_last_name from booking.booking_guests where booking_id = ${b.id}`,
+    tx`select id, score, body, status, published_at, shop_reply, shop_replied_at from booking.reviews where booking_id = ${b.id}`,
+  ]);
+  const { pinHash, rowVersion, archivedAt, lockedBy, lockedAt, ...rest } = b;
+  return {
+    ...rest, items, addons, guest: guest[0] ?? null, review: review[0] ?? null,
+    /* what cancelling right now would cost: nothing once the shop missed its time to settle an overbooking */
+    cancelFeeNow: b.status === 'confirmed' ? (b.overbookingEscalatedAt ? 0 : cancelFee(items, b.pickAt)) : null,
+    overbooking: b.pmsStatus === 'conflict' && b.status === 'confirmed'
+      ? { since: b.overbookedAt, deadline: b.overbookingDeadline, late: !!b.overbookingEscalatedAt, short: b.overbookingShort || [] } : null,
+  };
+}
+
+const LineIn = z.object({ model: z.string().max(30), plan: z.string().max(20), qty: z.number().int().min(1).max(20) });
+const GuestIn = z.object({
+  firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100), email: z.string().email().max(254),
+  phone: z.string().trim().min(6).max(30), countryCode: z.string().regex(/^[A-Z]{2}$/), licenceType: z.enum(['th', 'idp', 'none']),
+});
+/* booking for someone else: the person who comes for the bike (shows their own ID and licence); left out when the booker rides */
+const RiderIn = z.object({ firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100) });
+const BookingIn = period.extend({
+  shop: slug,
+  lines: z.array(LineIn).min(1).max(10),
+  addons: z.array(z.string().max(30)).max(10).default([]),
+  guest: GuestIn,
+  rider: RiderIn.optional(),
+  paymentMode: z.enum(['at_shop', 'pay_now']).default('at_shop'),
+  deliveryAddress: z.string().trim().max(300).optional(),
+  arrivalNote: z.string().trim().max(120).optional(),   // the flight or boat they arrive on, with a delivery (0025)
+  specialRequest: z.string().trim().max(1000).optional(),
+  /* a package (0026): its trip is booked with the bikes in the same transaction, and its discount comes off the rent */
+  package: z.object({ id: uuid, departureId: uuid, day, adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
+    pickupAddress: z.string().trim().max(300).optional() }).optional(),
+});
+
+/** What a booking email needs, kept as it was when the email was queued (server/messages.js writes the email).
+    pin only in the confirmation: it is never stored, only its hash. */
+export const mailOf = (b, place, pin) => {
+  const en = b.customerLanguage === 'en';   // the traveller's emails follow their account's language
+  return {
+    lang: en ? 'en' : 'th',
+    to: b.guest.email, name: b.guest.firstName, ref: b.refNo, ...(pin ? { pin } : {}),
+    shop: { name: (en && b.shopNameEn) || b.shopName, area: b.areaName, address: place.address, phone: b.shopPhone, open: b.openTime, close: b.closeTime, lat: place.lat, lng: place.lng },
+    pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays,
+    items: b.items.map((i) => ({ qty: i.quantity, model: i.modelName, plan: (en && i.planNameEn) || i.planName, amount: i.lineAmount })),
+    addons: b.addons.map((a) => ({ name: (en && a.nameEn) || a.name, amount: a.lineAmount })),
+    total: b.totalAmount, discount: b.discountAmount, payNow: b.payNowAmount, payAtShop: b.payAtShopAmount, deposit: b.depositAmount,
+    freeCancelUntil: b.freeCancelUntil, delivery: b.deliveryAddress, arrival: b.arrivalNote || null, request: b.specialRequest,
+    rider: b.guest?.riderFirstName ? `${b.guest.riderFirstName} ${b.guest.riderLastName}` : null,   // booked for someone else
+  };
+};
+
+/** What the shop needs on top: who is coming and how to reach them, and what the platform takes.
+    In the language the shop chose for its emails (shop.shops.language, 0023): place.language. */
+const shopMailOf = (b, place) => {
+  const { to, name, pin, ...rest } = mailOf({ ...b, customerLanguage: place.language === 'en' ? 'en' : 'th' }, place);
+  const g = b.guest || {};
+  return { ...rest, guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
+    commission: b.commissionAmount, cancelReason: b.cancelReason ?? null, cancelledBy: b.cancelledBy ?? null };
+};
+
+/* each change to a booking: the traveller's email, and the shop's */
+const MAIL = {
+  confirmed: ['email.booking_confirmed', 'email.shop_booking_new'],
+  dates_changed: ['email.booking_dates_changed', 'email.shop_booking_dates_changed'],
+  cancelled: ['email.booking_cancelled', 'email.shop_booking_cancelled'],
+  overbooking: [null, 'email.shop_overbooking'],                    // the shop has to act; the traveller is not worried yet
+  overbooked: ['email.booking_overbooked', null],                   // past the shop's time: the traveller may cancel free or move
+  addons_added: [null, 'email.shop_booking_addons_added'],          // the traveller added add-ons after booking (0025): the shop prepares them
+};
+
+/** Queue a booking's emails in the caller's transaction, so they go out only if the change is made.
+    The traveller's goes to the booking's contact email; the shop's to the shop and its owners and managers, through
+    booking.queue_shop_mail (0006), which keeps their addresses from the traveller's session.
+    extra: what that change adds (the old dates, the cancellation fee); pin: only when booking, never stored. */
+export async function queueBookingMail(tx, kind, bookingId, { pin, bell = true, ...extra } = {}) {
+  const [guestEvent, shopEvent] = MAIL[kind];
+  const b = await bookingDetail(tx, tx`b.id = ${bookingId}`);
+  const [place] = await tx`select address, st_y(location::geometry) as lat, st_x(location::geometry) as lng, language from shop.shops where id = ${b.shopId}`;
+  if (guestEvent && b.guest?.email) {
+    await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+             values (${guestEvent}, 'booking.bookings', ${bookingId}, ${tx.json({ ...mailOf(b, place, pin), ...extra })})`;
+  }
+  if (shopEvent) {
+    await tx`select booking.queue_shop_mail(${bookingId}, ${shopEvent}, ${tx.json({ ...shopMailOf(b, place), ...extra })})`;
+    await bookingBell(tx, kind, b, extra);   // and the team's bell on /partner/ (lib/shop-bell.js)
+  }
+  if (bell) await notifySelf(tx, kind, b, extra);   // and a row in the traveller's bell (bell: false when someone else acts)
+}
+
+/** onQueued: an email was queued (server/outbox.js sends it now rather than at its next look) */
+/** Make a booking in the caller's transaction: price it on the server, take the bikes for every day or fail (sold_out).
+    Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }
+    pack: a package (packageForBooking): its bike must be in the lines for at least its days; its discount, worked out
+    with the rule the pages show (packageOff), comes off what is paid at the shop first, and the commission is on what is left. */
+async function createBooking(tx, uid, input, { pack = null } = {}) {
+    const [shop] = await tx`select id, slug, deposit_per_bike, commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;
+    if (!shop) fail(404, 'unknown_shop');
+    const days = daysOf(input.from, input.to, input.pick, input.drop);
+    const lines = (await loadOffers(tx, [shop.id], days)).get(shop.id);
+    const wanted = new Map();
+    const items = input.lines.map((l) => {
+      const line = lines.find((x) => x.model === l.model) || fail(422, 'unknown_model', { model: l.model });
+      const plan = line.plans.find((p) => p.code === l.plan) || fail(422, 'unknown_plan', { plan: l.plan });
+      if (!line.available) fail(409, 'sold_out', { model: l.model });
+      wanted.set(l.model, (wanted.get(l.model) || 0) + l.qty);
+      if (wanted.get(l.model) > line.left) fail(409, 'sold_out', { model: l.model, left: line.left });
+      return { line, plan, qty: l.qty, q: plan.quote };
+    });
+    const shopAddons = await tx`select id, code, name_th, price, charge_per from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null`;
+    const addons = [...new Set(input.addons)].map((code) => {
+      const a = shopAddons.find((x) => x.code === code) || fail(422, 'unknown_addon', { addon: code });
+      return { ...a, lineAmount: a.chargePer === 'day' ? a.price * days.length : a.price };
+    });
+    const rent = items.reduce((n, i) => n + i.q.total * i.qty, 0);
+    const addonsAmount = addons.reduce((n, a) => n + a.lineAmount, 0);
+    let off = 0;
+    if (pack) {
+      if (days.length < pack.pkg.minDays) fail(422, 'package_too_short', { minDays: pack.pkg.minDays });
+      const it = items.find((i) => i.line.model === pack.pkg.model) || fail(422, 'package_bike_missing', { model: pack.pkg.model });
+      off = packageOff({ type: pack.pkg.discountType, value: Number(pack.pkg.discountValue) }, it.q.total, pack.tripTotal, 100);   // one bike's rent
+    }
+    const gross = rent + addonsAmount;
+    const mustPayNow = items.filter((i) => i.plan.paymentTiming === 'at_booking').reduce((n, i) => n + i.q.total * i.qty, 0);
+    const payAtShop = Math.max(0, gross - (input.paymentMode === 'pay_now' ? gross : mustPayNow) - off);
+    const total = gross - off;
+    const payNow = total - payAtShop;
+    const refundable = items.filter((i) => i.plan.freeCancelHours != null).map((i) => i.plan.freeCancelHours);
+    const bikes = items.reduce((n, i) => n + i.qty, 0);
+    const pin = newPin();
+    const pickAt = `${input.from} ${input.pick}:00+07`, returnAt = `${input.to} ${input.drop}:00+07`;
+
+    let booking;
+    for (let attempt = 0; !booking && attempt < 5; attempt++) {
+      [booking] = await tx`
+        insert into booking.bookings (shop_id, customer_id, ref_no, pin_hash, pick_at, return_at, rental_days, bike_count, rent_amount, addons_amount,
+          discount_amount, total_amount, pay_now_amount, pay_at_shop_amount, deposit_amount, payment_mode, free_cancel_until, delivery_address,
+          arrival_note, special_request, commission_rate, commission_amount, package_id, package_discount)
+        values (${shop.id}, ${uid}, ${newRef()}, ${hashPin(pin)}, ${pickAt}, ${returnAt}, ${days.length}, ${bikes}, ${rent}, ${addonsAmount},
+          ${items.reduce((n, i) => n + i.q.save * i.qty, 0) + off}, ${total}, ${payNow}, ${payAtShop}, ${shop.depositPerBike * bikes},
+          ${payNow > 0 ? 'pay_now' : 'at_shop'},
+          ${refundable.length ? tx`${pickAt}::timestamptz - make_interval(hours => ${Math.min(...refundable)})` : null},
+          ${input.deliveryAddress || null}, ${(input.deliveryAddress && input.arrivalNote) || null}, ${input.specialRequest || null}, ${shop.commissionRate}, ${Math.round(total * shop.commissionRate)},
+          ${pack?.pkg.id ?? null}, ${off})
+        on conflict (ref_no) do nothing
+        returning id, ref_no, shop_id`;
+    }
+    if (!booking) fail(503, 'try_again');
+    for (const i of items) {
+      await tx`insert into booking.booking_items (shop_id, booking_id, fleet_line_id, bike_model_id, rate_plan_id, rate_plan_code, quantity,
+                 price_per_day, was_amount, line_amount, deal_code, insurance_per_day)
+               values (${shop.id}, ${booking.id}, ${i.line.id}, (select id from catalog.bike_models where code = ${i.line.model}), ${i.plan.id}, ${i.plan.code},
+                 ${i.qty}, ${i.q.perDay}, ${i.q.was ? i.q.was * i.qty : null}, ${i.q.total * i.qty},
+                 ${i.q.deal ? (i.q.deal.minDays >= 28 ? 'monthly' : 'weekly') : null}, ${i.q.insurancePerDay})`;
+    }
+    for (const a of addons) {
+      await tx`insert into booking.booking_addons (shop_id, booking_id, addon_id, name_snapshot, unit_price, charge_per, quantity, line_amount)
+               values (${shop.id}, ${booking.id}, ${a.id}, ${a.nameTh}, ${a.price}, ${a.chargePer}, 1, ${a.lineAmount})`;
+    }
+    const g = input.guest;
+    const rider = input.rider;
+    await tx`insert into booking.booking_guests (shop_id, booking_id, first_name, last_name, email, phone, country_code, licence_type, rider_first_name, rider_last_name)
+             values (${shop.id}, ${booking.id}, ${g.firstName}, ${g.lastName}, ${g.email}, ${g.phone}, ${g.countryCode}, ${g.licenceType},
+                     ${rider?.firstName ?? null}, ${rider?.lastName ?? null})`;
+    await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after)
+             values (${shop.id}, ${booking.id}, 'created', 'guest', ${tx.json({ refNo: booking.refNo, total, ...(pack ? { package: pack.pkg.slug, packageDiscount: off } : {}) })})`;
+    await tx`select booking.take_inventory(${booking.id})`;   // every day for every bike, or the whole booking fails: sold_out
+  await queueDeliver(tx, booking.id);   // the shop's PMS hears of it after, from the worker
+  return { ...booking, pin };
+}
+
+export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}) {
+  const photoUrl = (key) => mediaUrl(storage, key);
+  const r = new Hono();
+  const as = (c, fn) => withCtx(sql, { userId: userId(c) }, fn);
+
+  /* ---------- book: price on the server, take the bikes for every day or fail, all in one transaction ---------- */
+  r.post('/bookings', async (c) => {
+    const uid = userId(c);
+    const input = parse(BookingIn, await body(c));
+    if (input.paymentMode === 'pay_now' && !PAYMENTS) fail(422, 'payments_not_ready');
+    checkPeriod(input);
+    const res = await as(c, async (tx) => {
+      const pack = input.package ? await packageForBooking(tx, input) : null;
+      const booking = await createBooking(tx, uid, input, { pack });
+      const pin = booking.pin;
+      /* a package's trip, in the same transaction: no seats (sold_out, departure_closed) and nothing is booked */
+      const g = input.guest, trip = pack && await insertTourBooking(tx, uid, pack.trip, { ...input.package,
+        guest: { firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, countryCode: g.countryCode === 'ZZ' ? null : g.countryCode } }, { bikeId: booking.id });
+      const detail = await bookingDetail(tx, tx`b.id = ${booking.id}`);
+      await queueBookingMail(tx, 'confirmed', booking.id, { pin });
+      return c.json({ booking: { ...detail, pin }, ...(trip ? { tourBooking: { ref: trip.b.refNo, pin: trip.pin } } : {}),
+        emailedTo: input.guest.email, note: 'pin is shown once here, and in the confirmation email; only its hash is kept' }, 201);
+    });
+    onQueued();
+    return res;
+  });
+
+  r.get('/me/bookings', (c) => as(c, async (tx) => {
+    const tab = parse(z.enum(['upcoming', 'past', 'cancelled', 'all']).default('upcoming'), c.req.query('tab'));
+    const cond = { upcoming: tx`b.status in ('confirmed', 'picked_up')`, past: tx`b.status in ('returned', 'no_show')`, cancelled: tx`b.status = 'cancelled'`, all: tx`true` }[tab];
+    if (c.req.query('detail') === '1') {   // every booking in full (the web app keeps them all at hand)
+      const refs = await tx`select b.id from booking.bookings b where b.customer_id = ${c.get('userId')} and ${cond} order by b.pick_at desc limit 200`;
+      return c.json({ bookings: await Promise.all(refs.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`))) });
+    }
+    return c.json({ bookings: await tx`
+      select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.pms_status,
+             s.slug as shop_slug, s.name_th as shop_name, s.area_name,
+             (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
+               join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes,
+             exists (select 1 from booking.reviews r where r.booking_id = b.id) as reviewed
+      from booking.bookings b join shop.shops s on s.id = b.shop_id
+      where b.customer_id = ${c.get('userId')} and ${cond}
+      order by b.pick_at ${tab === 'upcoming' ? tx`asc` : tx`desc`}` });
+  }));
+
+  r.get('/bookings/:ref', (c) => as(c, async (tx) => {
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
+    return b ? c.json({ booking: b }) : fail(404, 'unknown_booking');
+  }));
+
+  /* cancel: the fee by each plan's terms, then the bikes go back on sale */
+  r.post('/bookings/:ref/cancel', async (c) => { const res = await as(c, async (tx) => {
+    const reason = parse(z.object({ reason: z.string().trim().max(500).optional() }), await c.req.json().catch(() => ({}))).reason;
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
+    if (!b) fail(404, 'unknown_booking');
+    if (b.status !== 'confirmed') fail(409, 'not_cancellable', { status: b.status });
+    const fee = b.cancelFeeNow;   // 0 once an overbooking ran past the shop's time
+    await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'guest', cancel_reason = ${reason || null}, cancel_fee = ${fee}
+             where id = ${b.id}`;
+    await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
+             values (${b.shopId}, ${b.id}, 'cancelled', 'guest', ${tx.json({ status: b.status })}, ${tx.json({ status: 'cancelled', cancelFee: fee })}, ${-(b.totalAmount - fee)})`;
+    await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
+             values (${b.shopId}, ${c.get('userId')}, 'booking.cancel', 'booking.bookings', ${b.id}, 'normal', ${tx.json({ status: b.status })},
+                     ${tx.json({ status: 'cancelled', cancelFee: fee })}, ${reason || null}, 'api:customer')`;
+    await tx`select booking.release_inventory(${b.id})`;
+    const tripsGone = await cancelPackageTrip(tx, b.id, { by: 'guest' });   // the package's trip goes with its bike (0027)
+    await queueAfterChange(tx, b.id, 'cancel');
+    await queueBookingMail(tx, 'cancelled', b.id, { cancelFee: fee, tripsGone });
+    return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+  }); onQueued(); return res; });
+
+  /* ---------- add-ons after booking (0025): until 2 hours before pick-up, paid at the shop ----------
+     Each add-on once per booking, at the shop's price today. The amount goes on what is paid at the shop (pay_now_amount
+     stays as paid); the shop gets an email (and its booking list shows them). Delivery needs where to (deliveryAddress). */
+  const AddonsIn = z.object({ addons: z.array(z.string().max(30)).min(1).max(10), deliveryAddress: z.string().trim().max(300).optional(),
+    arrivalNote: z.string().trim().max(120).optional() });
+  r.post('/bookings/:ref/addons', async (c) => { const res = await as(c, async (tx) => {
+    const input = parse(AddonsIn, await body(c));
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
+    if (!b) fail(404, 'unknown_booking');
+    if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
+    if (new Date(b.pickAt) - Date.now() < 2 * 36e5) fail(409, 'too_late');
+    const shopAddons = await tx`select id, code, name_th, name_en, price, charge_per from shop.addons where shop_id = ${b.shopId} and is_active and archived_at is null`;
+    const have = new Set(b.addons.map((a) => a.code));
+    const added = [...new Set(input.addons)].map((code) => {
+      if (have.has(code)) fail(409, 'addon_already_booked', { addon: code });
+      const a = shopAddons.find((x) => x.code === code) || fail(422, 'unknown_addon', { addon: code });
+      return { ...a, lineAmount: a.chargePer === 'day' ? a.price * b.rentalDays : a.price };
+    });
+    const delivery = added.some((a) => a.code === 'delivery');
+    if (delivery && !(input.deliveryAddress || b.deliveryAddress)) fail(422, 'delivery_address_required');
+    for (const a of added) {
+      await tx`insert into booking.booking_addons (shop_id, booking_id, addon_id, name_snapshot, unit_price, charge_per, quantity, line_amount)
+               values (${b.shopId}, ${b.id}, ${a.id}, ${a.nameTh}, ${a.price}, ${a.chargePer}, 1, ${a.lineAmount})`;
+    }
+    const more = added.reduce((n, a) => n + a.lineAmount, 0);
+    const total = Number(b.totalAmount) + more;
+    await tx`update booking.bookings set addons_amount = addons_amount + ${more}, total_amount = ${total}, pay_at_shop_amount = pay_at_shop_amount + ${more},
+               commission_amount = ${Math.round(total * Number(b.commissionRate))},
+               ${delivery ? tx`delivery_address = ${input.deliveryAddress || b.deliveryAddress}, arrival_note = ${input.arrivalNote || b.arrivalNote || null},` : tx``}
+               updated_by = app.user_id() where id = ${b.id}`;
+    await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after, amount_change)
+             values (${b.shopId}, ${b.id}, 'addons_added', 'guest', ${tx.json({ addons: added.map((a) => a.code), total })}, ${more})`;
+    await queueBookingMail(tx, 'addons_added', b.id, { added: added.map((a) => ({ name: a.nameTh, nameEn: a.nameEn || null, amount: a.lineAmount })), addedAmount: more });
+    return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`), added: added.length, amount: more });
+  }); onQueued(); return res; });
+
+  /* ---------- an overbooking the shop did not settle in time: shops with the same bikes free on the same days, and moving there ---------- */
+  const lateOverbooking = async (tx, c) => {
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
+    if (!b) fail(404, 'unknown_booking');
+    if (!b.overbooking?.late) fail(409, 'not_overbooked');
+    return b;
+  };
+  const periodOf = (b) => {
+    const th = (t) => new Date(new Date(t).getTime() + 7 * 36e5).toISOString();
+    return { from: th(b.pickAt).slice(0, 10), to: th(b.returnAt).slice(0, 10), pick: th(b.pickAt).slice(11, 16), drop: th(b.returnAt).slice(11, 16) };
+  };
+  r.get('/bookings/:ref/alternatives', (c) => as(c, async (tx) => {
+    const b = await lateOverbooking(tx, c);
+    const p = periodOf(b);
+    const days = daysOf(p.from, p.to, p.pick, p.drop);
+    const shops = await tx`
+      select ${SHOP_FIELDS(tx)}, round((st_distance(s.location, o.location) / 1000)::numeric, 1)::float as away_km
+      from shop.shops s join catalog.cities c on c.id = s.city_id join shop.shops o on o.id = ${b.shopId}
+      where s.status = 'active' and s.archived_at is null and s.id <> o.id and s.city_id = o.city_id
+      order by st_distance(s.location, o.location) limit 40`;
+    const offers = await loadOffers(tx, shops.map((s) => s.id), days);
+    const want = new Map(b.items.map((i) => [i.model, i.quantity]));
+    const types = new Set((await tx`select t.code from catalog.bike_models m join catalog.bike_types t on t.id = m.bike_type_id where m.code = any(${[...want.keys()]}::text[])`).map((x) => x.code));
+    const out = [];
+    for (const s of shops) {
+      const lines = (offers.get(s.id) || []).filter((l) => l.available && (want.has(l.model) || types.has(l.type)));
+      if (!lines.length) continue;
+      const same = [...want].every(([m, q]) => lines.some((l) => l.model === m && l.left >= q));
+      out.push({ ...shopCard(s, photoUrl), awayKm: s.awayKm, sameBikes: same,
+        lines: lines.map((l) => ({ model: l.model, modelName: l.modelName, type: l.type, left: l.left, photo: photoUrl(l.photo), wanted: want.get(l.model) || 0,
+          plans: l.plans.map((pl) => ({ code: pl.code, nameTh: pl.nameTh, nameEn: pl.nameEn, freeCancelHours: pl.freeCancelHours, total: pl.quote.total, perDay: pl.quote.perDay })) })) });
+      if (out.length >= 8) break;
+    }
+    out.sort((a, z) => (z.sameBikes - a.sameBikes) || (a.awayKm - z.awayKm));
+    return c.json({ period: p, shops: out });
+  }));
+
+  const MoveIn = z.object({ shop: slug, lines: z.array(LineIn).min(1).max(10) });
+  r.post('/bookings/:ref/move', async (c) => {
+    const input = parse(MoveIn, await body(c));
+    const res = await as(c, async (tx) => {
+      const old = await lateOverbooking(tx, c);
+      const g = old.guest;
+      const made = await createBooking(tx, c.get('userId'), {
+        ...periodOf(old), shop: input.shop, lines: input.lines, addons: [], paymentMode: 'at_shop',
+        guest: { firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, countryCode: g.countryCode, licenceType: g.licenceType },
+        rider: g.riderFirstName ? { firstName: g.riderFirstName, lastName: g.riderLastName } : undefined,
+        deliveryAddress: old.deliveryAddress || undefined, specialRequest: old.specialRequest || undefined,
+      });
+      if (made.shopId === old.shopId) fail(422, 'same_shop');
+      const [to] = await tx`select name_th from shop.shops s join booking.bookings b on b.shop_id = s.id where b.id = ${made.id}`;
+      const reason = `ย้ายไปจองร้าน ${to.nameTh} (การจอง ${made.refNo}) เพราะร้านจัดรถให้ไม่ได้`;
+      await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'guest', cancel_reason = ${reason}, cancel_fee = 0,
+                 moved_to_booking_id = ${made.id} where id = ${old.id}`;
+      await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
+               values (${old.shopId}, ${old.id}, 'moved', 'guest', ${tx.json({ status: old.status })}, ${tx.json({ status: 'cancelled', movedTo: made.refNo })}, ${-old.totalAmount})`;
+      await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
+               values (${old.shopId}, ${c.get('userId')}, 'booking.move', 'booking.bookings', ${old.id}, 'normal', ${tx.json({ status: old.status })},
+                       ${tx.json({ status: 'cancelled', movedTo: made.refNo })}, ${reason}, 'api:customer')`;
+      await tx`select booking.release_inventory(${old.id})`;
+      const tripsGone = await cancelPackageTrip(tx, old.id, { by: 'guest', reason });   // the package was with the first shop: its trip goes too
+      await queueAfterChange(tx, old.id, 'cancel');
+      await queueBookingMail(tx, 'cancelled', old.id, { cancelFee: 0, bell: false, tripsGone });
+      await queueBookingMail(tx, 'confirmed', made.id, { pin: made.pin });
+      return c.json({ booking: { ...(await bookingDetail(tx, tx`b.id = ${made.id}`)), pin: made.pin }, from: old.refNo }, 201);
+    });
+    onQueued();
+    return res;
+  });
+
+  /* ---------- change the dates: the same bikes and plans, at today's prices for the new days ----------
+     GET answers what it would be (free? the new total?) without changing anything; POST does it. The bikes this
+     booking already holds count as free for it, so moving a day or two along does not compete with itself. */
+  const changeQ = (c) => checkPeriod(parse(period, c.req.query()));
+  async function planChange(tx, c, p) {
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
+    if (!b) fail(404, 'unknown_booking');
+    if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
+    if (b.items.some((i) => i.freeCancelHours == null)) fail(409, 'not_changeable', { reason: 'non_refundable' });
+    if (b.packageId && Number(b.packageDiscount) > 0) fail(409, 'not_changeable', { reason: 'package' });   // its trip is on a day of these dates: cancel and book again
+    const days = daysOf(p.from, p.to, p.pick, p.drop);
+    const pickAt = `${p.from} ${p.pick}:00+07`, returnAt = `${p.to} ${p.drop}:00+07`;
+    const [offers, free, addons] = await Promise.all([
+      loadOffers(tx, [b.shopId], days),
+      tx`select i.fleet_line_id, count(*)::int as n, coalesce(bool_or(i.stop_sell), false) as closed,
+                min(i.units_total - i.units_sold - i.units_blocked
+                    + case when i.day in (select booking.rental_dates(${b.pickAt}, ${b.rentalDays})) then own.qty else 0 end)::int as left
+         from shop.inventory_days i
+         join (select fleet_line_id, sum(quantity)::int as qty from booking.booking_items where booking_id = ${b.id} group by fleet_line_id) own
+           on own.fleet_line_id = i.fleet_line_id
+         where i.day = any(${days}::date[]) and i.archived_at is null
+         group by i.fleet_line_id`,
+      tx`select a.id, a.unit_price, a.charge_per from booking.booking_addons a where a.booking_id = ${b.id}`,
+    ]);
+    const lines = offers.get(b.shopId);
+    const items = await tx`select id, fleet_line_id, rate_plan_code, quantity from booking.booking_items where booking_id = ${b.id} order by id`;
+    const priced = items.map((i) => {
+      const line = lines.find((l) => l.id === i.fleetLineId), plan = line?.plans.find((x) => x.code === i.ratePlanCode);
+      if (!plan) fail(409, 'not_changeable', { reason: 'line_or_plan_gone' });
+      return { ...i, line, plan, q: plan.quote };
+    });
+    const need = new Map();
+    priced.forEach((i) => need.set(i.fleetLineId, (need.get(i.fleetLineId) || 0) + i.quantity));
+    const short = [...need].filter(([id, qty]) => { const f = free.find((x) => x.fleetLineId === id); return !f || f.n !== days.length || f.closed || f.left < qty; })
+      .map(([id]) => priced.find((i) => i.fleetLineId === id).line.model);
+    const addonLines = addons.map((a) => ({ ...a, lineAmount: a.chargePer === 'day' ? a.unitPrice * days.length : a.unitPrice }));
+    const rent = priced.reduce((n, i) => n + i.q.total * i.quantity, 0);
+    const addonsAmount = addonLines.reduce((n, a) => n + a.lineAmount, 0);
+    const total = rent + addonsAmount;
+    const hours = Math.min(...b.items.map((i) => i.freeCancelHours));   // the terms the traveller booked on, not the shop's current ones
+    return { b, days, pickAt, returnAt, priced, addonLines, short, rent, addonsAmount, total, hours,
+      discount: priced.reduce((n, i) => n + i.q.save * i.quantity, 0),
+      same: new Date(b.pickAt).getTime() === Date.parse(`${p.from}T${p.pick}:00+07:00`) && new Date(b.returnAt).getTime() === Date.parse(`${p.to}T${p.drop}:00+07:00`) };
+  }
+
+  r.get('/bookings/:ref/change-dates', (c) => as(c, async (tx) => {
+    const x = await planChange(tx, c, changeQ(c));
+    return c.json({ available: !x.short.length, short: x.short, same: x.same, days: x.days.length, totalAmount: x.total, difference: x.total - x.b.totalAmount });
+  }));
+
+  r.post('/bookings/:ref/change-dates', async (c) => {
+    const p = checkPeriod(parse(period, await body(c)));
+    const res = await as(c, async (tx) => {
+      const x = await planChange(tx, c, p);
+      if (x.same) fail(422, 'same_dates');
+      if (x.short.length) fail(409, 'sold_out', { model: x.short[0] });
+      const before = { pickAt: x.b.pickAt, returnAt: x.b.returnAt, rentalDays: x.b.rentalDays, totalAmount: x.b.totalAmount };
+      await tx`select booking.change_dates(${x.b.id}, ${x.pickAt}::timestamptz, ${x.returnAt}::timestamptz, ${x.days.length})`;   // all days or sold_out
+      for (const i of x.priced) {
+        await tx`update booking.booking_items set price_per_day = ${i.q.perDay}, was_amount = ${i.q.was ? i.q.was * i.quantity : null},
+                   line_amount = ${i.q.total * i.quantity}, deal_code = ${i.q.deal ? (i.q.deal.minDays >= 28 ? 'monthly' : 'weekly') : null},
+                   insurance_per_day = ${i.q.insurancePerDay} where id = ${i.id}`;
+      }
+      for (const a of x.addonLines) await tx`update booking.booking_addons set line_amount = ${a.lineAmount} where id = ${a.id}`;
+      const payNow = x.b.paymentMode === 'pay_now' ? x.total : 0;
+      await tx`update booking.bookings set rent_amount = ${x.rent}, addons_amount = ${x.addonsAmount}, discount_amount = ${x.discount}, total_amount = ${x.total},
+                 pay_now_amount = ${payNow}, pay_at_shop_amount = ${x.total - payNow},
+                 free_cancel_until = ${x.pickAt}::timestamptz - make_interval(hours => ${x.hours}),
+                 commission_amount = round(${x.total} * commission_rate)
+               where id = ${x.b.id}`;
+      const after = { pickAt: x.pickAt, returnAt: x.returnAt, rentalDays: x.days.length, totalAmount: x.total };
+      await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
+               values (${x.b.shopId}, ${x.b.id}, 'dates_changed', 'guest', ${tx.json(before)}, ${tx.json(after)}, ${x.total - x.b.totalAmount})`;
+      await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, program_name)
+               values (${x.b.shopId}, ${c.get('userId')}, 'booking.change_dates', 'booking.bookings', ${x.b.id}, 'normal', ${tx.json(before)}, ${tx.json(after)}, 'api:customer')`;
+      await queueAfterChange(tx, x.b.id, 'redeliver');
+      await queueBookingMail(tx, 'dates_changed', x.b.id, { before: { pickAt: x.b.pickAt, returnAt: x.b.returnAt, days: x.b.rentalDays, total: x.b.totalAmount } });
+      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${x.b.id}`) });
+    });
+    onQueued();
+    return res;
+  });
+
+  /* review a booking that was returned, within review.days (sys.settings) of the return: an overall score and, if given, the five aspects */
+  const ReviewIn = z.object({
+    score: z.number().min(1).max(10).optional(),
+    aspects: z.object({ bike: z.number().int().min(1).max(10), clean: z.number().int().min(1).max(10), staff: z.number().int().min(1).max(10),
+      value: z.number().int().min(1).max(10), handover: z.number().int().min(1).max(10) }).partial().optional(),
+    body: z.string().trim().max(2000).optional(),
+    language: z.enum(['th', 'en', 'zh']).default('th'),
+  });
+  r.post('/bookings/:ref/review', async (c) => {
+    const input = parse(ReviewIn, await body(c));
+    return as(c, async (tx) => {
+      const days = (await settingsOf(tx))['review.days'];
+      const [b] = await tx`select id, shop_id, status, coalesce(returned_at, return_at) < now() - make_interval(days => ${days}) as too_late
+                           from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and customer_id = ${c.get('userId')}`;
+      if (!b) fail(404, 'unknown_booking');
+      if (b.status !== 'returned') fail(409, 'not_returned_yet');
+      if (b.tooLate) fail(409, 'review_closed');   // reviews are for recent rentals, as on the big booking sites
+      const aspects = Object.entries(input.aspects || {});
+      const score = input.score ?? (aspects.length ? Math.round((aspects.reduce((n, [, v]) => n + v, 0) / aspects.length) * 10) / 10 : fail(422, 'score_required'));
+      const [rev] = await tx`insert into booking.reviews (shop_id, booking_id, customer_id, score, body, language, published_at)
+                             values (${b.shopId}, ${b.id}, ${c.get('userId')}, ${score}, ${input.body || null}, ${input.language}, now())
+                             on conflict (booking_id) do nothing returning id`;
+      if (!rev) fail(409, 'already_reviewed');
+      for (const [aspect, v] of aspects) await tx`insert into booking.review_scores (shop_id, review_id, aspect, score) values (${b.shopId}, ${rev.id}, ${aspect}, ${v})`;
+      await teamBell(tx, b.shopId, 'review', `รีวิวใหม่ ${score}/10 · ${await myShortName(tx)}`, clip(input.body) || 'ให้คะแนนโดยไม่เขียนข้อความ', '/partner/#/reviews');
+      return c.json({ review: { id: rev.id, score } }, 201);
+    });
+  });
+
+  /* ---------- saved shops (unsaving archives the row; saving again brings it back) ---------- */
+  r.get('/me/saved', (c) => as(c, async (tx) => c.json({ shops: (await tx`
+    select ${SHOP_FIELDS(tx)} from core.saved_shops v join shop.shops s on s.id = v.shop_id join catalog.cities c on c.id = s.city_id
+    where v.user_id = ${c.get('userId')} and v.archived_at is null order by v.created_at desc`).map((s) => shopCard(s, photoUrl)) })));
+  r.put('/me/saved/:slug', (c) => as(c, async (tx) => {
+    const [s] = await tx`select id from shop.shops where slug = ${parse(slug, c.req.param('slug'))} and status = 'active'`;
+    if (!s) fail(404, 'unknown_shop');
+    await tx`insert into core.saved_shops (user_id, shop_id) values (${c.get('userId')}, ${s.id})
+             on conflict (user_id, shop_id) do update set archived_at = null`;
+    return c.json({ saved: true });
+  }));
+  r.delete('/me/saved/:slug', (c) => as(c, async (tx) => {
+    await tx`update core.saved_shops v set archived_at = now() from shop.shops s
+             where s.id = v.shop_id and s.slug = ${parse(slug, c.req.param('slug'))} and v.user_id = ${c.get('userId')} and v.archived_at is null`;
+    return c.json({ saved: false });
+  }));
+
+  /* ---------- chats with shops ---------- */
+  r.get('/me/threads', (c) => as(c, async (tx) => {
+    const threads = await tx`
+      select t.id, t.status, t.last_message_at, t.guest_unread_count as unread, s.slug as shop_slug, s.name_th as shop_name, b.ref_no as booking_ref,
+             (select m.body from msg.messages m where m.thread_id = t.id order by m.id desc limit 1) as last_message
+      from msg.threads t join shop.shops s on s.id = t.shop_id left join booking.bookings b on b.id = t.booking_id
+      where t.customer_id = ${c.get('userId')} and t.archived_at is null order by t.last_message_at desc nulls last`;
+    if (c.req.query('messages') === '1') {   // every message too, without marking anything read
+      const msgs = threads.length ? await tx`select id, thread_id, sender_type, body, created_at from msg.messages where thread_id = any(${threads.map((t) => t.id)}::uuid[]) order by id` : [];
+      threads.forEach((t) => { t.messages = msgs.filter((m) => m.threadId === t.id).map(({ threadId, ...m }) => m); });
+    }
+    return c.json({ threads });
+  }));
+
+  r.post('/me/threads/:id/read', (c) => as(c, async (tx) => {
+    const [t] = await tx`update msg.threads set guest_unread_count = 0 where id = ${parse(uuid, c.req.param('id'))} and customer_id = ${c.get('userId')} returning id`;
+    return t ? c.json({ ok: true }) : fail(404, 'unknown_thread');
+  }));
+
+  r.get('/me/threads/:id', (c) => as(c, async (tx) => {
+    const id = parse(uuid, c.req.param('id'));
+    const [t] = await tx`update msg.threads set guest_unread_count = 0 where id = ${id} and customer_id = ${c.get('userId')} returning id, shop_id, booking_id`;
+    if (!t) fail(404, 'unknown_thread');
+    return c.json({ messages: await tx`select id, sender_type, body, created_at from msg.messages where thread_id = ${id} order by id` });
+  }));
+
+  /* write to a shop: the thread for this shop (and booking) is made on the first message */
+  /* ตอบอัตโนมัติ (the shop turned it on): an answer from the shop's own facts, in the language the traveller wrote in
+     (Chinese gets the English), sent as the shop's 'auto_reply' and returned to the page that sent the message, so the
+     traveller sees it at once (it is not counted unread). Anything else gets "a person answers soon", at most once in
+     ACK_HOURS a conversation. The shop still has the traveller's message unread and answers on top. */
+  const ACK_HOURS = 6;
+  const answerFor = async (tx, shopId, threadId, text) => {
+    const [f] = await tx`select deposit_per_bike, cancel_notice_hours, to_char(open_time, 'HH24:MI') as open, to_char(close_time, 'HH24:MI') as close,
+                                array(select fa.code from shop.shop_facilities sf join catalog.facilities fa on fa.id = sf.facility_id
+                                      where sf.shop_id = s.id and sf.archived_at is null) as facilities
+                         from shop.shops s where s.id = ${shopId}`;
+    const lang = /[\u0E00-\u0E7F]/.test(text) ? 'th' : 'en', T = (th, vars) => translate(lang, th, vars);
+    const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours }, text, T, money);
+    if (!reply) {
+      const [recent] = await tx`select 1 from msg.messages where thread_id = ${threadId} and sender_type = 'auto_reply' and created_at > now() - make_interval(hours => ${ACK_HOURS})`;
+      if (recent) return null;
+      reply = T(AUTO_ACK);
+    }
+    const [a] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, body) values (${shopId}, ${threadId}, 'auto_reply', ${reply}) returning id, sender_type, body, created_at`;
+    await tx`update msg.threads set last_message_at = now() where id = ${threadId}`;
+    return a;
+  };
+  /* ask a shop a public question (shown on its page once the shop answers); a few open ones per shop, a few a day */
+  const QUESTION = (tx) => tx`q.id, q.body, q.language, q.status, q.answer, q.created_at as asked_at, q.answered_at`;
+  r.get('/me/questions', (c) => as(c, async (tx) => {
+    const shopSlug = c.req.query('shop') ? parse(slug, c.req.query('shop')) : null;
+    return c.json({ questions: await tx`select ${QUESTION(tx)}, s.slug as shop from shop.questions q join shop.shops s on s.id = q.shop_id
+      where q.customer_id = ${c.get('userId')} and q.archived_at is null and (${shopSlug}::text is null or s.slug = ${shopSlug})
+      order by q.created_at desc limit 50` });
+  }));
+  r.post('/shops/:slug/questions', async (c) => {
+    const input = parse(z.object({ body: z.string().trim().min(5).max(500), language: z.enum(['th', 'en', 'zh']).default('th') }), await body(c));
+    return as(c, async (tx) => {
+      const [shop] = await tx`select id from shop.shops where slug = ${parse(slug, c.req.param('slug'))} and archived_at is null`;
+      if (!shop) fail(404, 'unknown_shop');
+      const [n] = await tx`select count(*) filter (where shop_id = ${shop.id} and status = 'open')::int as open,
+                                  count(*) filter (where created_at > now() - interval '1 day')::int as today
+                           from shop.questions where customer_id = ${c.get('userId')}`;
+      if (n.open >= 3 || n.today >= 10) fail(429, 'too_many_questions');
+      const [q] = await tx`insert into shop.questions as q (shop_id, customer_id, body, language)
+                           values (${shop.id}, ${c.get('userId')}, ${input.body}, ${input.language}) returning ${QUESTION(tx)}`;
+      await teamBell(tx, shop.id, 'question', 'คำถามใหม่ในหน้าร้าน', clip(input.body), '/partner/#/questions');
+      return c.json({ question: q }, 201);
+    });
+  });
+
+  /* ---------- "ลงทะเบียนร้านเช่า": a shop applying to join; the team takes it from the back office (0013) ---------- */
+  r.get('/me/shop-applications', (c) => as(c, async (tx) => c.json({ applications: await tx`
+    select a.id, a.shop_name, ci.code as city, a.bike_count, a.status, a.created_at
+    from shop.applications a join catalog.cities ci on ci.id = a.city_id where a.archived_at is null order by a.created_at desc` })));
+  r.post('/shop-applications', async (c) => {
+    const input = parse(z.object({ shopName: z.string().trim().min(2).max(120), city: z.string().regex(/^[a-z]{3}$/),
+      bikes: z.number().int().min(1).max(500), phone: z.string().trim().min(6).max(30) }), await body(c));
+    return as(c, async (tx) => {
+      const [city] = await tx`select id from catalog.cities where code = ${input.city}`;
+      if (!city) fail(422, 'unknown_city');
+      const [open] = await tx`select id from shop.applications where status in ('new', 'contacted') and archived_at is null limit 1`;   // RLS: this user's only
+      if (open) fail(409, 'already_applied', { id: open.id });
+      const [a] = await tx`insert into shop.applications (user_id, shop_name, city_id, bike_count, phone)
+                           values (${c.get('userId')}, ${input.shopName}, ${city.id}, ${input.bikes}, ${input.phone}) returning id, status, created_at`;
+      return c.json({ application: a }, 201);
+    });
+  });
+
+  r.post('/me/threads', async (c) => {
+    const input = parse(z.object({ shop: slug, booking: ref.optional(), body: z.string().trim().min(1).max(4000) }), await body(c));
+    return as(c, async (tx) => {
+      const [s] = await tx`select id, auto_reply_enabled from shop.shops where slug = ${input.shop} and status = 'active'`;
+      if (!s) fail(404, 'unknown_shop');
+      let bookingId = null;
+      if (input.booking) {
+        [{ id: bookingId } = {}] = await tx`select id from booking.bookings where ref_no = ${input.booking} and customer_id = ${c.get('userId')} and shop_id = ${s.id}`;
+        if (!bookingId) fail(404, 'unknown_booking');
+      }
+      const [t] = await tx`insert into msg.threads (shop_id, customer_id, booking_id, last_message_at, shop_unread_count)
+                           values (${s.id}, ${c.get('userId')}, ${bookingId}, now(), 1)
+                           on conflict (shop_id, customer_id, booking_id) do update set last_message_at = now(), shop_unread_count = msg.threads.shop_unread_count + 1, status = 'open'
+                           returning id`;
+      const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body) values (${s.id}, ${t.id}, 'guest', ${c.get('userId')}, ${input.body}) returning id, created_at`;
+      await teamBell(tx, s.id, 'message', `ข้อความจาก ${await myShortName(tx)}`, clip(input.body), `/partner/#/inbox?t=${t.id}`);   // one row per conversation until read
+      const autoReply = s.autoReplyEnabled ? await answerFor(tx, s.id, t.id, input.body) : null;
+      return c.json({ threadId: t.id, message: m, autoReply }, 201);
+    });
+  });
+
+  return r;
+}

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ER diagram เช่าง่าย</title>
+<meta name="claude:search" content="ER diagram ของฐานข้อมูล PostgreSQL ของระบบจองมอเตอร์ไซค์เช่าเช่าง่าย: ตารางทั้งหมดจัดกลุ่มตาม schema พร้อมเส้นความสัมพันธ์ foreign key กดตารางเพื่อดูทุกคอลัมน์ ชนิดข้อมูล และคำอธิบาย ค้นหาชื่อตาราง ซูม และเปิดปิดเส้น shop_id ได้ เป็น entity relationship diagram / database schema map">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a schema map the developers keep open while writing queries and migrations
+   IDEA a city map of the database: schemas are districts, tables are buildings, foreign keys are the roads between them
+   PICTURE the whole schema drawn at once, one column of districts per area of the business, roads lighting up for the picked table
+   COLOUR white ground, ink, one hue per schema on the table headers, the app's orange for the picked table and its roads
+   TYPE Plus Jakarta Sans for names, Anuphan for Thai descriptions
+   LAYOUT a slim toolbar, the map filling the screen with the table details beside it; on a phone the details go under the map */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#e3e5ea,#2b2f38);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#e8491f,#ff7a52);--edge:light-dark(#9aa1ad,#5f6672)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{padding:14px max(2vw,16px) 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+h1{font:700 22px/1.2 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0}
+.meta{color:var(--mute);font-size:14px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+input[type=search]{font:inherit;font-size:16px;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:210px}
+button,.tog{font:600 14px "Anuphan",sans-serif;height:38px;min-width:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover,.tog:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible,.tog:focus-within{outline:2px solid var(--or);outline-offset:2px}
+.tog input{width:16px;height:16px;accent-color:var(--or)}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:0}
+#view{overflow:auto;background:var(--bg);position:relative}
+#svg{display:block}
+aside{border-left:1px solid var(--line);overflow:auto;padding:16px 18px;background:var(--bg)}
+aside h2{font:700 19px/1.25 "Plus Jakarta Sans","Anuphan",sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
+aside p{margin:0 0 10px;color:var(--mute);font-size:14px}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.badge{font-size:12.5px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);background:var(--card);white-space:nowrap}
+.cols{list-style:none;margin:0;padding:0}
+.cols li{padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.cols li.ft{opacity:.7}
+.cn{font:600 14px "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.ct{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mute);margin-left:6px}
+.ck{font:700 11.5px "Plus Jakarta Sans",sans-serif;margin-left:6px}
+.cd{display:block;color:var(--mute);font-size:13.5px;line-height:1.45}
+.rel{margin:12px 0 4px;font-weight:600;font-size:14px}
+.rel-list{display:flex;flex-wrap:wrap;gap:6px}
+.rel-list button{height:30px;font-size:13px;font-weight:500;padding:0 9px}
+.empty{color:var(--mute);font-size:14px}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif}
+.zone{fill:var(--card);stroke:var(--line)}
+.zlabel{font-size:15px;font-weight:700;fill:var(--mute)}
+.tb{cursor:pointer}
+.tb rect.box{fill:var(--bg);stroke:var(--line);stroke-width:1.2}
+.tb .tn{font-size:13.5px;font-weight:700;fill:#fff}
+.tb .tsub{font-size:11px;fill:#fff;opacity:.85}
+.tb .rn{font-size:12.5px;fill:var(--ink)}
+.tb .rt{font-size:11.5px;fill:var(--mute);font-family:ui-monospace,Menlo,monospace}
+.tb .more{font-size:11.5px;fill:var(--mute)}
+.tb .kpk{fill:#c62828;font-size:10.5px;font-weight:700}
+.tb .kfk{fill:#2b5fd9;font-size:10.5px;font-weight:700}
+.tb .kuk{fill:#7a3fc1;font-size:10.5px;font-weight:700}
+.e{fill:none;stroke:var(--edge);stroke-width:1.3;opacity:.55}
+.e.tenant{stroke-dasharray:3 4;opacity:.35}
+.dim .tb{opacity:.25}.dim .e{opacity:.06}
+.dim .tb.on,.dim .tb.near{opacity:1}
+.dim .e.on{opacity:1;stroke:var(--or);stroke-width:2.2}
+.tb.on rect.box{stroke:var(--or);stroke-width:2.5}
+@media(max-width:820px){body{overflow:auto;display:block}.body{grid-template-columns:minmax(0,1fr)}#view{height:70vh;border-bottom:1px solid var(--line)}aside{border-left:0}.tools{margin-left:0}input[type=search]{width:100%}}
+@media(prefers-reduced-motion:no-preference){.e,.tb{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<header>
+<div><h1>ER diagram ของเช่าง่าย</h1><div class="meta" id="meta"></div></div>
+<div class="tools">
+<input type="search" id="q" placeholder="ค้นหาตาราง" aria-label="ค้นหาตาราง" list="names">
+<datalist id="names"></datalist>
+<label class="tog"><input type="checkbox" id="tenant">เส้น shop_id</label>
+<button id="zout" aria-label="ย่อ">−</button><button id="zin" aria-label="ขยาย">+</button><button id="zfit">พอดีจอ</button>
+</div>
+</header>
+<div class="body">
+<div id="view"><svg id="svg" role="img" aria-label="แผนภาพตารางทั้งหมดของฐานข้อมูลเช่าง่าย จัดกลุ่มตาม schema พร้อมเส้น foreign key"></svg></div>
+<aside id="side" aria-live="polite"></aside>
+</div>
+<script>
+{
+  const DATA = /*DATA*/null;
+  const HUE = { catalog: '#0b7a75', content: '#5b6577', core: '#7a3fc1', shop: '#e8491f', booking: '#2b5fd9', pay: '#2f8f4e', msg: '#b7791f', pms: '#3949ab', ads: '#c2185b', search: '#6b7280', sys: '#4b5563' };
+  const COLS = [['catalog', 'content'], ['shop'], ['core', 'booking'], ['pay', 'msg'], ['pms', 'ads'], ['search', 'sys']];
+  const W = 250, HEAD = 40, ROW = 21, GAP = 22, CGAP = 130, PAD = 18, ZHEAD = 34, TOP = 24, LEFT = 24;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const byId = new Map(DATA.tables.map((t) => [t.id, t]));
+  const shown = (t) => t.cols.filter((c) => !c.footer && (c.key || t.cols.indexOf(c) === 0));
+
+  /* layout: districts (schemas) stacked in columns, tables stacked inside them */
+  const zones = [];
+  let maxH = 0;
+  COLS.forEach((schemas, ci) => {
+    let y = TOP;
+    const x = LEFT + ci * (W + CGAP);
+    for (const s of schemas) {
+      const z = { s, x: x - PAD, y, w: W + PAD * 2 };
+      y += ZHEAD;
+      for (const t of DATA.tables.filter((t) => t.schema === s)) {
+        t.x = x; t.y = y; t.rows = shown(t); t.h = HEAD + t.rows.length * ROW + 24;
+        y += t.h + GAP;
+      }
+      z.h = y - z.y - GAP + PAD;
+      zones.push(z);
+      y += PAD + 26;
+    }
+    maxH = Math.max(maxH, y);
+  });
+  const SW = LEFT + COLS.length * (W + CGAP) - CGAP + LEFT, SH = maxH;
+
+  /* roads: one per foreign key, from the column's row to the referenced table's header */
+  const edges = [];
+  for (const t of DATA.tables) t.rows.forEach((c, i) => {
+    if (!c.ref || !byId.has(c.ref)) return;
+    edges.push({ from: t.id, to: c.ref, row: i, tenant: c.name === 'shop_id' && c.ref === 'shop.shops' });
+  });
+  for (const t of DATA.tables) for (const c of t.cols) if (c.ref && !c.footer && !t.rows.includes(c)) edges.push({ from: t.id, to: c.ref, row: -1, tenant: c.name === 'shop_id' });
+  const path = (e) => {
+    const a = byId.get(e.from), b = byId.get(e.to);
+    const sy = e.row < 0 ? a.y + 20 : a.y + HEAD + e.row * ROW + ROW / 2, ey = b.y + 20;
+    if (a.x === b.x) { const x = a.x + W, cx = x + 46 + Math.min(60, Math.abs(ey - sy) / 8); return `M${x} ${sy}C${cx} ${sy} ${cx} ${ey} ${x} ${ey}`; }
+    const right = b.x > a.x, sx = right ? a.x + W : a.x, ex = right ? b.x : b.x + W, d = Math.max(50, Math.abs(ex - sx) / 2.4) * (right ? 1 : -1);
+    return `M${sx} ${sy}C${sx + d} ${sy} ${ex - d} ${ey} ${ex} ${ey}`;
+  };
+
+  const svg = document.getElementById('svg');
+  const keyTag = (k) => (k.includes('PK') ? '<tspan class="kpk">PK</tspan>' : k.includes('FK') ? '<tspan class="kfk">FK</tspan>' : k.includes('UK') ? '<tspan class="kuk">UK</tspan>' : '');
+  svg.setAttribute('viewBox', `0 0 ${SW} ${SH}`);
+  svg.innerHTML = zones.map((z) => `<rect class="zone" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="14"/><text class="zlabel" x="${z.x + 14}" y="${z.y + 23}" style="fill:${HUE[z.s]}">${esc(z.s)}</text>`).join('')
+    + `<g id="edges">${edges.map((e, i) => `<path class="e${e.tenant ? ' tenant' : ''}" data-i="${i}" d="${path(e)}"/>`).join('')}</g>`
+    + DATA.tables.map((t) => `<g class="tb" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="ตาราง ${esc(t.id)}">
+      <rect class="box" x="${t.x}" y="${t.y}" width="${W}" height="${t.h}" rx="10"/>
+      <path d="M${t.x} ${t.y + 10}a10 10 0 0 1 10 -10h${W - 20}a10 10 0 0 1 10 10v${HEAD - 10}h-${W}z" fill="${HUE[t.schema]}"/>
+      <text class="tn" x="${t.x + 12}" y="${t.y + 18}">${esc(t.name)}</text>
+      <text class="tsub" x="${t.x + 12}" y="${t.y + 33}">${t.rls ? 'RLS · ' : ''}${t.footer === 'log' ? 'เขียนเพิ่มอย่างเดียว' : t.cols.length + ' คอลัมน์'}</text>
+      ${t.rows.map((c, i) => { const y = t.y + HEAD + i * ROW + 15; return `<text class="rn" x="${t.x + 12}" y="${y}">${keyTag(c.key)} ${esc(c.name)}</text><text class="rt" x="${t.x + W - 10}" y="${y}" text-anchor="end">${esc(c.type.replace('geography(Point,4326)', 'geography'))}</text>`; }).join('')}
+      <text class="more" x="${t.x + 12}" y="${t.y + t.h - 8}">+ อีก ${t.cols.length - t.rows.length} คอลัมน์</text></g>`).join('');
+
+  /* zoom: scale the drawing inside the scrolling view */
+  const view = document.getElementById('view');
+  let z = 1;
+  const setZoom = (nz, keep = true) => {
+    const cx = (view.scrollLeft + view.clientWidth / 2) / z, cy = (view.scrollTop + view.clientHeight / 2) / z;
+    z = Math.min(2, Math.max(0.25, nz));
+    svg.setAttribute('width', SW * z); svg.setAttribute('height', SH * z);
+    if (keep) { view.scrollLeft = cx * z - view.clientWidth / 2; view.scrollTop = cy * z - view.clientHeight / 2; }
+  };
+  const fit = () => setZoom(Math.min(view.clientWidth / SW, 1.2), false);
+  document.getElementById('zin').onclick = () => setZoom(z * 1.25);
+  document.getElementById('zout').onclick = () => setZoom(z / 1.25);
+  document.getElementById('zfit').onclick = fit;
+
+  /* tenant roads: 33 tables point at shop.shops through shop_id, hidden unless asked for */
+  const tenant = document.getElementById('tenant');
+  const showTenant = () => svg.querySelectorAll('.e.tenant').forEach((p) => (p.style.display = tenant.checked ? '' : 'none'));
+  tenant.onchange = showTenant;
+
+  /* picking a table: light its roads and neighbours, list every column beside the map */
+  const side = document.getElementById('side');
+  const intro = () => {
+    side.innerHTML = `<h2>กดตารางเพื่อดูรายละเอียด</h2><p>กล่องแสดงเฉพาะ primary key, foreign key และ unique คอลัมน์ทั้งหมดอยู่ที่นี่เมื่อกดตาราง</p>
+      <p>เส้นคือ foreign key ลากจากคอลัมน์ไปยังตารางที่อ้างถึง เส้น <b>shop_id</b> ที่ทุกตารางของร้านชี้ไป shop.shops ซ่อนไว้ เปิดได้ที่ปุ่มด้านบน · คอลัมน์ footer (created_by, updated_by, verified_by, locked_by → core.users) ไม่ได้วาดเส้น</p>
+      <div class="badges">${Object.entries(HUE).map(([s, h]) => `<span class="badge" style="border-color:${h};color:${h}">${s}</span>`).join('')}</div>`;
+  };
+  const pick = (id, scroll = false) => {
+    const t = byId.get(id);
+    svg.classList.toggle('dim', !!t);
+    svg.querySelectorAll('.tb').forEach((g) => g.classList.remove('on', 'near'));
+    svg.querySelectorAll('.e').forEach((p) => p.classList.remove('on'));
+    if (!t) { intro(); return; }
+    const near = new Set();
+    edges.forEach((e, i) => {
+      if (e.from !== id && e.to !== id) return;
+      if (e.tenant && !tenant.checked && e.to === id) return;
+      svg.querySelector(`.e[data-i="${i}"]`).classList.add('on');
+      near.add(e.from === id ? e.to : e.from);
+    });
+    svg.querySelector(`.tb[data-id="${CSS.escape(id)}"]`).classList.add('on');
+    near.forEach((n) => svg.querySelector(`.tb[data-id="${CSS.escape(n)}"]`)?.classList.add('near'));
+    const out = [...new Set(edges.filter((e) => e.from === id).map((e) => e.to))];
+    const inc = [...new Set(edges.filter((e) => e.to === id).map((e) => e.from))];
+    const link = (n) => `<button data-go="${esc(n)}">${esc(n)}</button>`;
+    side.innerHTML = `<h2>${esc(t.id)}</h2><p>${esc(t.desc)}</p>
+      <div class="badges"><span class="badge">${t.cols.length} คอลัมน์</span>${t.rls ? '<span class="badge">Row Level Security</span>' : ''}<span class="badge">${t.footer === 'log' ? 'เขียนเพิ่มอย่างเดียว' : 'Footer มาตรฐาน'}</span><span class="badge">${esc(t.status)}</span></div>
+      ${out.length ? `<div class="rel">อ้างถึง</div><div class="rel-list">${out.map(link).join('')}</div>` : ''}
+      ${inc.length ? `<div class="rel">ถูกอ้างถึงโดย (${inc.length})</div><div class="rel-list">${inc.map(link).join('')}</div>` : ''}
+      <div class="rel">คอลัมน์</div>
+      <ul class="cols">${t.cols.map((c) => `<li class="${c.footer ? 'ft' : ''}"><span class="cn">${esc(c.name)}</span><span class="ct">${esc(c.type)}${c.size ? '(' + esc(c.size) + ')' : ''}${c.null ? '' : ' not null'}</span>${c.key ? `<span class="ck" style="color:${c.key.includes('PK') ? '#c62828' : c.key.includes('FK') ? '#2b5fd9' : '#7a3fc1'}">${esc(c.key)}</span>` : ''}<span class="cd">${esc(c.desc)}</span></li>`).join('')}</ul>`;
+    if (scroll) {
+      view.scrollTo({ left: t.x * z - view.clientWidth / 2 + (W * z) / 2, top: t.y * z - 60, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  };
+  svg.addEventListener('click', (ev) => { const g = ev.target.closest('.tb'); pick(g ? g.dataset.id : null); });
+  svg.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { const g = ev.target.closest('.tb'); if (g) { ev.preventDefault(); pick(g.dataset.id); } } });
+  side.addEventListener('click', (ev) => { const b = ev.target.closest('[data-go]'); if (b) pick(b.dataset.go, true); });
+
+  const q = document.getElementById('q');
+  document.getElementById('names').innerHTML = DATA.tables.map((t) => `<option value="${esc(t.id)}">`).join('');
+  q.addEventListener('change', () => {
+    const v = q.value.trim().toLowerCase(); if (!v) return;
+    const t = DATA.tables.find((x) => x.id === v) || DATA.tables.find((x) => x.name === v) || DATA.tables.find((x) => x.id.includes(v));
+    if (t) pick(t.id, true);
+  });
+
+  const fks = edges.length;
+  document.getElementById('meta').textContent = `PostgreSQL 18 · ${DATA.tables.length} ตาราง · ${new Set(DATA.tables.map((t) => t.schema)).size} schema · ${fks} foreign key ที่วาด · สร้างจาก Data Dictionary`;
+  intro(); showTenant(); setZoom(Math.max(Math.min(view.clientWidth / SW, 1.2), 0.45), false);
+  const pickFromHash = () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && byId.has(h.replace('-', '.'))) pick(h.replace('-', '.'), true); };
+  pickFromHash();
+}
+</script>
+</body>
+</html>

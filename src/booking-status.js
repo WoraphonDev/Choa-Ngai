@@ -1,0 +1,13 @@
+/* A booking's status in words, and what is next for it ("อีก 6 วันถึงวันรับรถ"): the same for the traveller and the shop. */
+import { diffDays, today } from './data/catalog.js';
+import { T } from './i18n.js';
+
+export const STATUS = { confirmed: [T('ยืนยันแล้ว'), 'good'], riding: [T('กำลังเช่า'), 'accent'], done: [T('คืนรถแล้ว'), 'plain'], noshow: [T('ไม่มารับรถ'), 'bad'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] };
+
+/** "อีก 6 วันถึงวันรับรถ" and the like */
+export function when(b) {
+  const t = today();
+  if (b.status === 'riding') { const n = diffDays(t, b.to); return n > 0 ? T(n === 1 ? 'คืนรถในอีก {n} วัน·1' : 'คืนรถในอีก {n} วัน', { n }) : n === 0 ? T('คืนรถวันนี้') : T('เลยกำหนดคืนรถ'); }
+  if (b.status === 'confirmed') { const n = diffDays(t, b.from); return n > 1 ? T('อีก {n} วันถึงวันรับรถ', { n }) : n === 1 ? T('รับรถพรุ่งนี้') : n === 0 ? T('รับรถวันนี้') : T('ถึงกำหนดรับรถแล้ว'); }
+  return '';
+}

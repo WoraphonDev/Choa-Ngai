@@ -1,0 +1,129 @@
+/* "Confirm it's you" before risky shop work (server/lib/reauth.js): when the API answers 403 reauth_required, a small
+   box opens by the button that was just used (a popover; on phones the kit's sheet), the person confirms with a
+   passkey or a 6-digit code, and the same request is sent again. Nothing scrolls or changes page.
+   A confirmation is a fresh sign-in of the same account; it holds for 10 minutes. */
+import * as C from '@gecko-ui-kit/components';
+import * as M from '@gecko-ui-kit/motion';
+import { popover, modal, toast, config } from '@gecko-ui-kit/overlays';
+import { api, onReauth } from './remote.js';
+import { authClient } from './login.js';
+import { store } from './store.js';
+import { T } from './i18n.js';
+
+/* the control the person used last: the box opens from it */
+let last = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => { last = e.target.closest?.('button, select, a, [role="button"], input') || last; }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') last = document.activeElement || last; }, true);
+}
+
+/** what is being confirmed, in the shop's words */
+const WHAT = [
+  [/^\/partner\/team\/members\//, 'PUT', () => T('เปลี่ยนบทบาทในทีม')],
+  [/^\/partner\/team\/members\//, 'DELETE', () => T('นำผู้จัดการออกจากทีม')],
+  [/^\/partner\/policy$/, 'PUT', () => T('เปลี่ยนเงื่อนไขการยกเลิกที่ลูกค้าทุกคนเห็น')],
+  [/^\/partner\/pms$/, 'PUT', () => T('เชื่อมต่อ PMS ที่จะได้รับข้อมูลการจองทุกรายการ')],
+  [/^\/partner\/pms$/, 'DELETE', () => T('ตัดการเชื่อมต่อ PMS การจองจะไม่ซิงก์กับระบบหลังร้านอีก')],
+  [/^\/partner\/fleet\/[^/]+$/, 'DELETE', () => T('ลบรุ่นรถนี้ออกจากร้าน')],
+  [/\/overbooking$/, 'POST', () => T('ยกเลิกการจองนี้และแจ้งลูกค้า')],
+];
+const whatOf = (path, method) => WHAT.find(([re, m]) => m === method && re.test(path))?.[2]() || T('งานนี้');
+
+const mask = (email) => email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2');
+const maskPhone = (p) => `${p.slice(0, 4)}•••${p.slice(-3)}`;
+const busy = (btn, on) => { if (!btn) return; btn.disabled = on; btn.classList.toggle('gk-is-busy', on); };
+
+let methods = null;
+const methodsOf = async () => (methods ??= await api('/sign-in-methods').catch(() => ({})));
+
+/** opens the box; resolves true once the same account has signed in again, false if closed */
+export async function confirmIdentity({ what, anchor = last } = {}) {
+  const me = store.me?.()?.user || (await api('/me').catch(() => ({}))).user;
+  if (!me) return false;
+  const m = await methodsOf();
+  const passkey = !!(m.passkey && window.PublicKeyCredential);
+  const via = me.email ? { kind: 'email', to: me.email, shown: mask(me.email) } : me.phone ? { kind: 'phone', to: me.phone, shown: maskPhone(me.phone) } : null;
+
+  return new Promise((resolve) => {
+    let settled = false, layer = null;
+    const done = (ok) => { if (settled) return; settled = true; resolve(ok); layer?.close?.(); };
+    const phone = typeof innerWidth !== 'undefined' && innerWidth < (config.mobile || 760);
+    const pop = !phone && anchor?.isConnected;
+    const title = `${C.icon('lock')} ${T('ยืนยันว่าเป็นคุณ')}`;
+    const html = `<div class="cn-reauth">
+      ${pop ? `<p class="cn-reauth__title">${title}</p>` : ''}
+      <p class="cn-reauth__sub">${T('{what} ต้องยืนยันตัวอีกครั้ง', { what })}</p>
+      <div data-step="pick">
+        ${passkey ? C.btn(T('ยืนยันด้วย passkey'), { variant: 'primary', icon: 'key', block: true, attrs: 'data-passkey' }) : ''}
+        ${via ? (passkey
+          ? `<p class="cn-reauth__alt">${T('ไม่มี passkey?')} ${C.btn(via.kind === 'email' ? T('รับรหัสทางอีเมล') : T('รับรหัสทาง SMS'), { variant: 'ghost', size: 'sm', attrs: 'data-send' })}</p>`
+          : C.btn(T('ส่งรหัสไปที่ {to}', { to: C.esc(via.shown) }), { variant: 'primary', icon: via.kind === 'email' ? 'mail' : 'phone', block: true, attrs: 'data-send' })) : ''}
+      </div>
+      <form data-step="code" hidden novalidate>
+        <p class="cn-reauth__sub" data-sent></p>
+        ${C.input({ a: 'name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" required aria-label="' + T('รหัส 6 หลัก') + '"', placeholder: '••••••' })}
+        <p class="cn-reauth__dev" data-dev hidden></p>
+        ${C.btn(T('ยืนยัน'), { variant: 'primary', type: 'submit', block: true })}
+        <p class="cn-reauth__alt">${C.btn(T('ส่งรหัสอีกครั้ง'), { variant: 'ghost', size: 'sm', attrs: 'data-resend' })}</p>
+      </form>
+      <p class="cn-reauth__note">${T('ยืนยันครั้งเดียว ทำงานเสี่ยงอื่นต่อได้อีก 10 นาที')}</p>
+    </div>`;
+
+    const mount = (el) => {
+      const pick = el.querySelector('[data-step="pick"]'), form = el.querySelector('[data-step="code"]');
+      /* the new session must be the same person: another account's passkey on this device would act as them */
+      const same = async () => {
+        const now = (await api('/me').catch(() => ({}))).user;
+        if (now?.id === me.id) { toast(T('ยืนยันแล้ว'), { icon: 'check' }); done(true); return; }
+        toast(T('ยืนยันด้วยบัญชีอื่น หน้านี้จะโหลดใหม่ในบัญชีนั้น'), { warn: true });
+        done(false); setTimeout(() => location.reload(), 1200);
+      };
+      el.querySelector('[data-passkey]')?.addEventListener('click', async (e) => {
+        const b = e.currentTarget; busy(b, true);
+        const r = await (await authClient()).signIn.passkey().catch((err) => ({ error: err }));
+        busy(b, false);
+        if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(T('ใช้ passkey ไม่สำเร็จ ลองรับรหัสแทน'), { warn: true }); return; }
+        await same();
+      });
+      const send = async (b) => {
+        busy(b, true);
+        try {
+          try {
+            if (via.kind === 'phone') await api('/auth/phone-number/send-otp', { method: 'POST', body: { phoneNumber: via.to } });
+            else await api('/auth/email-otp/send-verification-otp', { method: 'POST', body: { email: via.to, type: 'sign-in' } });
+          } catch (err) { if (err.code !== 'WAIT_BEFORE_RESEND') throw err; }   // a code from a minute ago still works
+          pick.hidden = true; form.hidden = false;
+          form.querySelector('[data-sent]').textContent = T('ใส่รหัส 6 หลักที่ส่งไปที่ {to}', { to: via.shown });
+          form.elements.code.value = ''; form.elements.code.focus();
+          if (m.dev) {   // a test machine sends nothing: show the code that would have gone
+            const d = await api(`/dev/last-code?${via.kind === 'phone' ? `phone=${encodeURIComponent(via.to)}` : `email=${encodeURIComponent(via.to)}`}`).catch(() => null);
+            const dev = form.querySelector('[data-dev]'); dev.hidden = !d?.code; if (d?.code) dev.textContent = T('เครื่องทดลอง: รหัสคือ {code}', { code: d.code });
+          }
+        } catch { toast(T('ส่งรหัสไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+        busy(b, false);
+      };
+      el.querySelector('[data-send]')?.addEventListener('click', (e) => send(e.currentTarget));
+      el.querySelector('[data-resend]')?.addEventListener('click', (e) => send(e.currentTarget));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const code = form.elements.code.value.trim();
+        if (!/^\d{6}$/.test(code)) { M.shake(form.elements.code); form.elements.code.focus(); return; }
+        const b = form.querySelector('[type=submit]'); busy(b, true);
+        try {
+          if (via.kind === 'phone') await api('/auth/phone-number/verify', { method: 'POST', body: { phoneNumber: via.to, code } });
+          else await api('/auth/sign-in/email-otp', { method: 'POST', body: { email: via.to, otp: code } });
+          await same();
+        } catch { busy(b, false); M.shake(form.elements.code); toast(T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true }); }
+      });
+    };
+
+    if (pop) {
+      layer = popover(anchor, C.raw(html), { align: 'end', className: 'cn-reauth-pop', label: T('ยืนยันว่าเป็นคุณ'), onMount: (el) => mount(el), onClose: () => done(false) });
+    } else {
+      layer = modal({ title: T('ยืนยันว่าเป็นคุณ'), body: C.raw(html), size: 'sm', anchor: anchor?.isConnected ? anchor : undefined, onMount: (el) => mount(el), onClose: () => done(false) });
+    }
+  });
+}
+
+/* every API call: a 403 reauth_required opens the box, then the same request goes again (src/remote.js) */
+onReauth(({ path, method }) => confirmIdentity({ what: whatOf(path, method) }));

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity diagram การจอง</title>
+<meta name="claude:search" content="Activity diagram ของการจองมอเตอร์ไซค์เช่าในระบบเช่าง่าย แบ่งเลนลูกค้า หน้าเว็บ API กับฐานข้อมูล PMS ของร้าน และพนักงานร้าน ตั้งแต่ค้นหา เลือกรถ กรอกข้อมูล ล็อกอิน ยืนยัน ตัดรถว่าง ส่งเข้า PMS จนถึงเปลี่ยนวัน ยกเลิก รับรถ คืนรถ และรีวิว พร้อมจุดตัดสินใจทุกจุด เป็น UML activity diagram / flowchart แบบ swimlane">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: every step and every decision of a booking, the flow testers and new developers walk through
+   IDEA a UML activity diagram laid out like a factory floor plan: lanes are work stations, the token moves down through them
+   PICTURE the chosen part of the flow drawn tall: rounded actions, diamond decisions with guards, the fork after confirming, final nodes
+   COLOUR white ground, ink, a tint per lane, the app's orange for what is still demo-only, grey dashes for what is not built, red for failure paths
+   TYPE Plus Jakarta Sans + Anuphan
+   LAYOUT title and tabs, the diagram full width (scrolls sideways under 900px), notes under it */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161b);--ink:light-dark(#1d2129,#eceef2);--mute:light-dark(#5d6370,#a4aab6);--line:light-dark(#d9dce2,#353a45);--card:light-dark(#f6f7f9,#1c1f26);--or:light-dark(#d9431e,#ff7a52);--gr:light-dark(#8a8f99,#7d8391);--bad:light-dark(#c62828,#ff6b6b);--ok:light-dark(#1f7a4d,#4fd08c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Anuphan","Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,44px) max(4vw,16px)}
+.wrap{max-width:1200px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.12 "Anuphan","Plus Jakarta Sans",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 21px/1.25 "Anuphan",sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:78ch}
+.lead{font-size:17px;color:var(--mute)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 14px}
+.tabs button{font:600 15px "Anuphan",sans-serif;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--mute);margin:0 0 12px}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.fig{border:1px solid var(--line);border-radius:16px;overflow-x:auto;margin:0}
+.fig svg{display:block;width:100%;min-width:900px;height:auto}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 28px;margin:18px 0 0;padding:0;list-style:none}
+.notes li{border-top:1px solid var(--line);padding:9px 0;font-size:15px}
+.notes b{display:block}
+svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif;fill:var(--ink)}
+svg .lane{font-size:14.5px;font-weight:700}
+svg .lsub{font-size:11.5px;fill:var(--mute)}
+svg .at{font-size:12.5px;font-weight:600}
+svg .as{font-size:11px;fill:var(--mute)}
+svg .gd{font-size:11.5px;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.foot{font-size:14px;color:var(--mute);border-top:1px solid var(--line)}
+@media(max-width:900px){.notes{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap">
+<h1>จากค้นหาจนคืนรถ: ทุกขั้นและทุกจุดตัดสินใจของการจอง</h1>
+<p class="lead">ราคาและรถว่างคิดซ้ำที่เซิร์ฟเวอร์เสมอ ไม่เชื่อตัวเลขจากหน้าเว็บ และการตัดรถว่างทำทุกวันพร้อมกันในครั้งเดียว ได้ครบหรือไม่ได้เลย ลูกค้าได้การยืนยันก่อน แล้วจึงส่งเข้า PMS ของร้านแยกออกไป อ่านจาก <code>src/pages/shop.js</code>, <code>src/pages/book.js</code>, <code>server/routes</code> และ <code>db/migrations</code></p>
+<div class="tabs" role="tablist" aria-label="ช่วงของการจอง" id="tabs"></div>
+<div class="key">
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="8" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/></svg>ขั้นที่ทำได้แล้ว</span>
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="8" fill="var(--bg)" stroke="var(--or)" stroke-width="1.6" stroke-dasharray="5 3"/></svg>ทำในหน้าเว็บเดโม ยังไม่ย้ายมาเซิร์ฟเวอร์</span>
+<span><svg width="34" height="20"><rect x="1" y="2" width="32" height="16" rx="8" fill="var(--bg)" stroke="var(--gr)" stroke-width="1.6" stroke-dasharray="3 3"/></svg>ยังไม่สร้าง</span>
+<span><svg width="24" height="20"><path d="M12 2L22 10L12 18L2 10z" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/></svg>จุดตัดสินใจ [เงื่อนไข]</span>
+<span><svg width="22" height="22"><circle cx="11" cy="11" r="9" fill="none" stroke="var(--ink)" stroke-width="1.6"/><circle cx="11" cy="11" r="5" fill="var(--ink)"/></svg>จบ</span>
+</div>
+<figure class="fig" id="fig"></figure>
+<ul class="notes" id="notes"></ul>
+</div>
+</header>
+<footer class="band foot"><div class="wrap">ดูประกอบกับหน้า Sequence diagram (ใครเรียกใคร) และ State diagram (สถานะของการจอง) · อ่านจาก <code>src/pages/shop.js</code> · <code>src/pages/book.js</code> · <code>src/pages/trip.js</code> · <code>src/api/pms.js</code> · <code>server/routes/*.js</code> · <code>db/migrations/0002–0003</code></div></footer>
+<script>
+{
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* node: [id, lane, row, kind, label, sub, status]  kind: start | end | flow-end | act | dec | fork | join
+     edge: [from, to, guard, opts]  opts: { exit: 'l'|'r'|'b', enter: 't'|'l'|'r', via: [[x,y]...] in lane/row units, bad: true } */
+  const F = {
+    book: {
+      name: 'จอง', lanes: [['ลูกค้า', 'หน้าค้นหา · หน้าร้าน · หน้าจอง'], ['หน้าเว็บ', 'src/pages'], ['API + ฐานข้อมูล', 'server/ · PostgreSQL'], ['PMS ของร้าน', 'ถ้าร้านเชื่อมไว้']],
+      nodes: [
+        ['s', 0, 0, 'start'],
+        ['search', 0, 1, 'act', 'ค้นหา', 'จุดหมาย · วันรับ–คืน · เวลา'],
+        ['find', 2, 1, 'act', 'หาร้านที่มีรถว่างทุกวัน', 'GET /api/search'],
+        ['like', 0, 2, 'dec', 'เจอร้านที่ถูกใจ?'],
+        ['shop', 0, 3, 'act', 'เปิดหน้าร้าน ดูตารางรถว่าง', 'GET /api/shops/{slug}'],
+        ['pick', 0, 4, 'act', 'เลือกรุ่น × แพ็กเกจ × จำนวน'],
+        ['cap', 1, 4, 'act', 'จำกัดไม่ให้เกินรถว่าง', 'นับรวมทุกแพ็กเกจของรุ่นเดียวกัน'],
+        ['form', 0, 5, 'act', 'กรอกข้อมูลผู้ขับขี่', 'ชื่อ อีเมล เบอร์ ประเทศ ใบขับขี่'],
+        ['addons', 0, 6, 'act', 'เลือกบริการเสริม'],
+        ['deliv', 0, 7, 'dec', 'ให้ส่งรถถึงที่พัก?'],
+        ['stay', 1, 7, 'act', 'บังคับกรอกชื่อที่พัก'],
+        ['pay', 0, 8, 'act', 'เลือกวิธีชำระ', 'จ่ายที่ร้าน · พร้อมเพย์ · บัตร'],
+        ['nonref', 1, 9, 'dec', 'มีแพ็กเกจไม่คืนเงิน?'],
+        ['mustpay', 1, 10, 'act', 'ต้องจ่ายส่วนนั้นตอนจอง', 'ยังไม่มีระบบรับเงิน', 'plan'],
+        ['agree', 0, 11, 'dec', 'ยอมรับเงื่อนไขแล้ว?'],
+        ['login', 1, 11, 'dec', 'ล็อกอินแล้ว?'],
+        ['signin', 1, 12, 'act', 'ล็อกอิน', 'ตอนนี้ dev-login · จริงใช้ Better Auth'],
+        ['post', 2, 12, 'act', 'ตรวจ input · คิดราคาใหม่', 'POST /api/bookings'],
+        ['enough', 2, 13, 'dec', 'รถพอทุกรุ่น?'],
+        ['save', 2, 14, 'act', 'บันทึกการจอง + ตัดรถทุกวัน', 'transaction เดียว · take_inventory()'],
+        ['all', 2, 15, 'dec', 'ตัดได้ครบทุกวัน?'],
+        ['sold', 1, 15, 'act', 'แจ้งรถไม่พอ ให้เลือกใหม่', '409 sold_out · rollback', 'bad'],
+        ['commit', 2, 16, 'act', 'COMMIT · ออกหมายเลข + PIN', 'สถานะ confirmed'],
+        ['fork', 1, 17, 'fork'],
+        ['done', 1, 18, 'act', 'แสดงใบยืนยัน + PIN', 'PIN แสดงครั้งเดียว เบราว์เซอร์จำไว้'],
+        ['e1', 1, 19, 'end'],
+        ['hasPms', 3, 18, 'dec', 'ร้านเชื่อม PMS?', '', 'demo'],
+        ['send', 3, 19, 'act', 'ส่ง reservation ทีละคัน', 'deliver() จากหน้าเว็บ', 'demo'],
+        ['busy', 3, 20, 'dec', 'PMS ตอบ 409?', '', 'demo'],
+        ['other', 3, 21, 'act', 'ลองคันอื่นของรุ่นเดียวกัน', '', 'demo'],
+        ['found', 3, 22, 'dec', 'มีคันว่าง?', '', 'demo'],
+        ['over', 2, 22, 'act', 'ตั้งเป็นจองซ้อน', 'ร้านหาคันแทน หรือยกเลิกไม่คิดเงิน', 'demo'],
+        ['e2', 3, 23, 'flow'], ['e3', 2, 23, 'flow'],
+      ],
+      edges: [
+        ['s', 'search'], ['search', 'find', '', { exit: 'r', enter: 'l' }], ['find', 'like', '', { exit: 'b', enter: 'r' }],
+        ['like', 'search', '[ไม่] เปลี่ยนวันหรือจุดหมาย', { exit: 'l', enter: 'l', via: [[-0.42, 2], [-0.42, 1]], lp: [-0.38, 1.55, 'start'] }],
+        ['like', 'shop', '[ใช่]'], ['shop', 'pick'], ['pick', 'cap', '', { exit: 'r', enter: 'l' }], ['cap', 'form', '', { exit: 'b', enter: 'r' }],
+        ['form', 'addons'], ['addons', 'deliv'], ['deliv', 'stay', '[ใช่]', { exit: 'r', enter: 'l' }], ['deliv', 'pay', '[ไม่]'], ['stay', 'pay', '', { exit: 'b', enter: 'r' }],
+        ['pay', 'nonref', '', { exit: 'r', enter: 't', via: [[1, 8]] }], ['nonref', 'mustpay', '[ใช่]'], ['nonref', 'agree', '[ไม่]', { exit: 'l', enter: 't', via: [[0, 9]] }],
+        ['mustpay', 'agree', '', { exit: 'l', enter: 't', via: [[0, 10]] }],
+        ['agree', 'agree', '[ไม่] เขย่าช่องติ๊ก', { self: true }],
+        ['agree', 'login', '[ใช่] กดจอง', { exit: 'r', enter: 'l' }], ['login', 'signin', '[ไม่]'], ['login', 'post', '[ใช่]', { exit: 'r', enter: 't' }],
+        ['signin', 'post', '', { exit: 'r', enter: 'l' }],
+        ['post', 'enough'], ['enough', 'save', '[ใช่]'], ['enough', 'sold', '[ไม่]', { exit: 'l', enter: 't', via: [[1, 13]] }],
+        ['save', 'all'], ['all', 'commit', '[ใช่]'], ['all', 'sold', '[ไม่]', { exit: 'l', enter: 'r', bad: true }],
+        ['sold', 'pick', 'กลับไปเลือกรถ', { exit: 'l', enter: 'l', via: [[0.55, 15], [0.55, 15.5], [-0.42, 15.5], [-0.42, 4]], bad: true, lp: [0.62, 14.8, 'start'] }],
+        ['commit', 'fork', '', { exit: 'b', enter: 't', via: [[2, 16.6], [1, 16.6]] }],
+        ['fork', 'done'], ['done', 'e1'], ['fork', 'hasPms', '', { exit: 'r', enter: 't', via: [[3, 17]] }],
+        ['hasPms', 'e2', '[ไม่]', { exit: 'r', enter: 'r', via: [[3.42, 18], [3.42, 23]] }],
+        ['hasPms', 'send', '[ใช่]'], ['send', 'busy'], ['busy', 'other', '[ใช่]'], ['busy', 'e2', '[ไม่] synced', { exit: 'r', enter: 'r', via: [[3.42, 20], [3.42, 23]] }],
+        ['other', 'found'], ['found', 'e2', '[ใช่] synced'], ['found', 'over', '[ไม่]', { exit: 'l', enter: 'r' }], ['over', 'e3'],
+      ],
+      notes: [
+        ['ราคาไม่เชื่อหน้าเว็บ', 'หน้าเว็บส่งแค่รุ่น แพ็กเกจ และจำนวน API คิดราคาใหม่จากปฏิทินร้านทุกครั้ง'],
+        ['ล็อกอินตอนกดจอง', 'ค้นหาและกรอกข้อมูลได้โดยไม่ล็อกอิน ระบบถามตอนกด "จองให้เสร็จสมบูรณ์" แล้วไปต่อทันที'],
+        ['รถไม่พอตอนบันทึก', 'คนอื่นอาจจองตัดหน้าระหว่างที่กรอกข้อมูล ฐานข้อมูลตัดรถทุกวันพร้อมกัน ไม่ครบก็ rollback ทั้งการจอง'],
+        ['PMS ไม่ทำให้ลูกค้ารอ', 'ส่งเข้า PMS หลังยืนยันแล้ว ถ้าเกิดจองซ้อน การจองยังเป็นของลูกค้า ร้านต้องจัดการ · ตอนนี้ยังส่งจากหน้าเว็บ ควรย้ายไปที่ worker'],
+      ],
+    },
+    after: {
+      name: 'หลังจอง', lanes: [['ลูกค้า', 'หน้าการจองของฉัน'], ['API + ฐานข้อมูล', 'server/ · PostgreSQL'], ['พนักงานร้าน', 'หน้า จัดการร้าน']],
+      nodes: [
+        ['s', 0, 0, 'start', '', 'การจองยืนยันแล้ว'],
+        ['plan', 0, 1, 'dec', 'จะเปลี่ยนแผน?'],
+        ['newdates', 0, 2, 'act', 'เลือกวันใหม่ ดูราคาใหม่', 'GET …/change-dates'],
+        ['canmove', 1, 2, 'dec', 'คืนเงินได้และวันใหม่ว่าง?'],
+        ['move', 1, 3, 'act', 'ย้ายรถไปวันใหม่ คิดราคาใหม่', 'change_dates() · dates_changed'],
+        ['cancel', 1, 4, 'act', 'คิดค่ายกเลิก คืนรถเข้าระบบ', 'POST …/cancel · release_inventory()'],
+        ['e1', 1, 5, 'end', '', 'ยกเลิก'],
+        ['day', 2, 4, 'dec', 'ลูกค้ามาตามนัด?'],
+        ['noshow', 2, 5, 'act', 'แจ้งไม่มารับรถ', 'หลังเวลารับรถ · คืนรถเข้าระบบ'],
+        ['e2', 2, 6, 'end', '', 'ไม่มารับรถ'],
+        ['pickup', 2, 7, 'act', 'ตรวจ PIN ส่งมอบรถ', 'POST …/pickup'],
+        ['ride', 0, 8, 'act', 'ขับเที่ยว', 'แชตกับร้านได้ตลอด'],
+        ['ret', 2, 9, 'act', 'รับรถคืน คืนมัดจำ', 'POST …/return'],
+        ['rev', 0, 10, 'dec', 'อยากรีวิว?'],
+        ['write', 0, 11, 'act', 'ให้คะแนน 5 ด้าน + ข้อความ', 'POST …/review'],
+        ['reply', 2, 12, 'act', 'ร้านตอบรีวิว', 'ยังไม่สร้าง', 'plan'],
+        ['e3', 0, 13, 'end', '', 'คืนรถแล้ว'],
+      ],
+      edges: [
+        ['s', 'plan'], ['plan', 'newdates', '[เปลี่ยนวัน]'], ['newdates', 'canmove', '', { exit: 'r', enter: 'l' }],
+        ['canmove', 'move', '[ใช่]'], ['canmove', 'newdates', '[ไม่] เลือกวันอื่น', { exit: 'r', enter: 'b', via: [[1.46, 2], [1.46, 2.6], [0, 2.6]] }],
+        ['move', 'day', 'รอวันรับรถ', { exit: 'r', enter: 't', via: [[2, 3]] }],
+        ['plan', 'cancel', '[ยกเลิก]', { exit: 'l', enter: 'l', via: [[-0.46, 1], [-0.46, 4]] }], ['cancel', 'e1'],
+        ['plan', 'day', '[ไม่เปลี่ยน] ถึงวันรับรถ', { exit: 'r', enter: 't', via: [[2, 1]] }],
+        ['day', 'noshow', '[ไม่]'], ['noshow', 'e2'], ['day', 'pickup', '[ใช่]', { exit: 'r', enter: 'r', via: [[2.46, 4], [2.46, 7]] }],
+        ['pickup', 'ride', '', { exit: 'l', enter: 't', via: [[0, 7]] }], ['ride', 'ret', 'ถึงวันคืน', { exit: 'b', enter: 't', via: [[0, 8.6], [2, 8.6]] }],
+        ['ret', 'rev', '', { exit: 'b', enter: 'r', via: [[2, 10]] }], ['rev', 'write', '[ใช่]'], ['rev', 'e3', '[ไม่]', { exit: 'l', enter: 'l', via: [[-0.42, 10], [-0.42, 13]] }],
+        ['write', 'e3'], ['write', 'reply', '', { exit: 'r', enter: 'l', via: [[1.5, 11], [1.5, 12]] }],
+      ],
+      notes: [
+        ['เปลี่ยนวันได้เมื่อไร', 'สถานะยังเป็นยืนยันแล้ว ทุกรายการเป็นแพ็กเกจที่คืนเงินได้ และวันใหม่มีรถพอ (นับรถของการจองนี้คืนให้ก่อน)'],
+        ['ค่ายกเลิก', 'ไม่คืนเงิน = เต็มจำนวน · ยืดหยุ่นก่อนหมดเวลา = ฟรี · หลังหมดเวลา = ค่าเช่าตามจำนวนวันที่แพ็กเกจกำหนด'],
+        ['ไม่มารับรถ', 'ร้านแจ้งได้หลังเวลารับรถเท่านั้น รถกลับไปให้คนอื่นจอง ลูกค้าเห็นป้าย "ไม่มารับรถ" และรีวิวไม่ได้'],
+        ['มัดจำ', 'ร้านเก็บตอนรับรถและคืนตอนคืนรถ ไม่ผ่านแพลตฟอร์ม'],
+      ],
+    },
+  };
+
+  const LW = 250, LH = 64, RH = 74, TOP = 74, W = LH + 0, AW = 196, AH = 48, DW = 150, DH = 56;
+  const fig = document.getElementById('fig');
+  const draw = (key) => {
+    const f = F[key], nL = f.lanes.length, maxRow = Math.max(...f.nodes.map((n) => n[2]));
+    const LEFT = 40, WID = LEFT * 2 + nL * LW, HEI = TOP + (maxRow + 1) * RH + 10;
+    const cx = (lane) => LEFT + lane * LW + LW / 2, cy = (row) => TOP + row * RH + RH / 2;
+    const N = Object.fromEntries(f.nodes.map(([id, lane, row, kind, label, sub, st]) => [id, { id, lane, row, kind, label, sub, st, x: cx(lane), y: cy(row) }]));
+    const half = (n) => (n.kind === 'act' ? [AW / 2, AH / 2] : n.kind === 'dec' ? [DW / 2, DH / 2] : n.kind === 'fork' ? [LW * 0.9, 4] : [13, 13]);
+    const port = (n, side) => { const [hw, hh] = half(n); return side === 'l' ? [n.x - hw, n.y] : side === 'r' ? [n.x + hw, n.y] : side === 't' ? [n.x, n.y - hh] : [n.x, n.y + hh]; };
+    const P = (lane, row) => [LEFT + lane * LW + LW / 2, cy(row)];
+    let s = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker>
+      <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--bad)"/></marker></defs>`;
+    f.lanes.forEach(([name, sub], i) => {
+      s += `<rect x="${LEFT + i * LW}" y="10" width="${LW}" height="${HEI - 20}" fill="${i % 2 ? 'var(--card)' : 'var(--bg)'}" stroke="var(--line)"/>
+        <text class="lane" x="${LEFT + i * LW + LW / 2}" y="36" text-anchor="middle">${esc(name)}</text><text class="lsub" x="${LEFT + i * LW + LW / 2}" y="54" text-anchor="middle">${esc(sub)}</text>`;
+    });
+    s += `<line x1="${LEFT}" y1="64" x2="${LEFT + nL * LW}" y2="64" stroke="var(--line)"/>`;
+    /* edges first, under the nodes */
+    for (const [a, b, guard, o = {}] of f.edges) {
+      const A = N[a], B = N[b], c = o.bad ? 'var(--bad)' : 'var(--ink)', mk = o.bad ? 'url(#ab)' : 'url(#ah)';
+      if (o.self) {
+        const [x, y] = port(A, 'l');
+        s += `<path d="M${x} ${y}h-24v-26h${DW / 2 - 6}v8" fill="none" stroke="${c}" stroke-width="1.6" marker-end="${mk}"/><text class="gd" x="${x - 26}" y="${y - 32}">${esc(guard)}</text>`;
+        continue;
+      }
+      const exit = o.exit || 'b', enter = o.enter || 't';
+      const [sx, sy] = port(A, exit), [ex, ey] = port(B, enter);
+      let pts = [[sx, sy]];
+      if (o.via) pts = pts.concat(o.via.map(([l, r]) => P(l, r)));
+      else if (exit === 'b' && enter === 't' && sx !== ex) pts.push([sx, (sy + ey) / 2], [ex, (sy + ey) / 2]);
+      else if ((exit === 'l' || exit === 'r') && enter === 't') pts.push([ex, sy]);
+      else if (exit === 'b' && (enter === 'l' || enter === 'r')) pts.push([sx, ey]);
+      pts.push([ex, ey]);
+      /* keep the last leg straight into the port */
+      const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('');
+      s += `<path d="${d}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" marker-end="${mk}"/>`;
+      if (guard && o.lp) {
+        const [lx, ly] = P(o.lp[0], o.lp[1]);
+        s += `<text class="gd" x="${lx}" y="${ly}" text-anchor="${o.lp[2]}" style="fill:${o.bad ? 'var(--bad)' : 'var(--ink)'}">${esc(guard)}</text>`;
+      } else if (guard) {
+        const [p0, p1] = [pts[0], pts[1]];
+        const lx = exit === 'b' ? p0[0] + 8 : exit === 'l' ? p0[0] - 6 : p0[0] + 6, ly = exit === 'b' ? p0[1] + 16 : p0[1] - 8;
+        s += `<text class="gd" x="${lx}" y="${ly}" text-anchor="${exit === 'l' ? 'end' : 'start'}" style="fill:${o.bad ? 'var(--bad)' : 'var(--ink)'}">${esc(guard)}</text>`;
+      }
+    }
+    for (const n of Object.values(N)) {
+      const st = n.st === 'demo' ? 'stroke="var(--or)" stroke-dasharray="6 4"' : n.st === 'plan' ? 'stroke="var(--gr)" stroke-dasharray="4 4"' : n.st === 'bad' ? 'stroke="var(--bad)"' : 'stroke="var(--ink)"';
+      if (n.kind === 'start') s += `<circle cx="${n.x}" cy="${n.y}" r="12" fill="var(--ink)"/>${n.sub ? `<text class="as" x="${n.x + 20}" y="${n.y + 4}">${esc(n.sub)}</text>` : ''}`;
+      else if (n.kind === 'end') s += `<circle cx="${n.x}" cy="${n.y}" r="13" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><circle cx="${n.x}" cy="${n.y}" r="7.5" fill="var(--ink)"/>${n.sub ? `<text class="as" x="${n.x + 22}" y="${n.y + 4}">${esc(n.sub)}</text>` : ''}`;
+      else if (n.kind === 'flow') s += `<circle cx="${n.x}" cy="${n.y}" r="12" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><path d="M${n.x - 8} ${n.y - 8}L${n.x + 8} ${n.y + 8}M${n.x + 8} ${n.y - 8}L${n.x - 8} ${n.y + 8}" stroke="var(--ink)" stroke-width="2"/>`;
+      else if (n.kind === 'fork') s += `<rect x="${cx(1) - 8}" y="${n.y - 4}" width="${cx(3) - cx(1) + 16}" height="8" rx="2" fill="var(--ink)"/>`;
+      else if (n.kind === 'dec') s += `<path d="M${n.x} ${n.y - DH / 2}L${n.x + DW / 2} ${n.y}L${n.x} ${n.y + DH / 2}L${n.x - DW / 2} ${n.y}z" fill="var(--bg)" ${st} stroke-width="1.8"/><text class="at" x="${n.x}" y="${n.y + 4}" text-anchor="middle" style="font-size:11.5px">${esc(n.label)}</text>`;
+      else s += `<rect x="${n.x - AW / 2}" y="${n.y - AH / 2}" width="${AW}" height="${AH}" rx="16" fill="var(--bg)" ${st} stroke-width="1.8"/>
+        <text class="at" x="${n.x}" y="${n.y + (n.sub ? -3 : 4)}" text-anchor="middle" ${n.st === 'plan' ? 'style="fill:var(--mute)"' : n.st === 'bad' ? 'style="fill:var(--bad)"' : ''}>${esc(n.label)}</text>${n.sub ? `<text class="as" x="${n.x}" y="${n.y + 13}" text-anchor="middle">${esc(n.sub)}</text>` : ''}`;
+    }
+    fig.innerHTML = `<svg viewBox="0 0 ${WID} ${HEI}" role="img" aria-label="Activity diagram: ${esc(f.name)} มี ${f.nodes.filter((n) => n[3] === 'act').length} ขั้นและ ${f.nodes.filter((n) => n[3] === 'dec').length} จุดตัดสินใจ ใน ${nL} เลน">${s}</svg>`;
+    fig.querySelector('svg').style.minWidth = `${Math.min(WID, 1000)}px`;
+    document.getElementById('notes').innerHTML = f.notes.map(([t, d]) => `<li><b>${esc(t)}</b>${esc(d)}</li>`).join('');
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === key)));
+  };
+  const tabs = document.getElementById('tabs');
+  tabs.innerHTML = Object.entries(F).map(([k, v]) => `<button role="tab" data-k="${k}" id="tab-${k}">${esc(v.name)}</button>`).join('');
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; history.replaceState(null, '', '#' + b.dataset.k); draw(b.dataset.k); });
+  tabs.addEventListener('keydown', (e) => { if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return; const ks = Object.keys(F); const cur = ks.indexOf(document.querySelector('#tabs [aria-selected=true]').dataset.k); const next = ks[(cur + 1) % ks.length]; draw(next); document.getElementById('tab-' + next).focus(); });
+  const fromHash = () => draw(F[location.hash.slice(1)] ? location.hash.slice(1) : 'book');
+  addEventListener('hashchange', fromHash);
+  fromHash();
+}
+</script>
+</body>
+</html>
