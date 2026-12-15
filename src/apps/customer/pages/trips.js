@@ -11,14 +11,14 @@ import { tourBookingCard, openTourBooking } from '../tours-ui.js';
 
 export { STATUS, when };
 
-const GROUP = { upcoming: ['confirmed', 'riding'], past: ['done', 'noshow'], cancelled: ['cancelled'] };
+const GROUP = { upcoming: ['awaiting_payment', 'confirmed', 'riding'], past: ['done', 'noshow'], cancelled: ['cancelled'] };
 const mine = (sub) => store.bookings().filter((b) => GROUP[sub].includes(b.status)).sort((a, b) => (sub === 'upcoming' ? a.from.localeCompare(b.from) : b.from.localeCompare(a.from)));
 
 
 const tripCard = (b) => {
   const shop = store.shop(b.shopId); if (!shop) return '';
   const [label, tone] = STATUS[b.status], first = MODELS[b.lines[0].model];
-  const href = `#/trips/${b.id}`;
+  const href = b.status === 'awaiting_payment' ? `#/booking-payment/${b.id}` : `#/trips/${b.id}`;
   return `<article class="gk-card cn-trip">
     <a class="cn-trip__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${modelPhoto(first, shop)}" alt="" loading="lazy"></a>
     <div class="cn-trip__main">
@@ -28,7 +28,7 @@ const tripCard = (b) => {
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
       <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
     </div>
-    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
+    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${b.status === 'awaiting_payment' ? T('รอยืนยันการชำระเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
       <a class="gk-btn gk-btn--sm ${reviewOpen(b) ? 'gk-btn--primary' : ''}" href="${href}"><span>${reviewOpen(b) ? T('ให้คะแนนร้าน') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
   </article>`;
 };

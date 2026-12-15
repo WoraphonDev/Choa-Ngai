@@ -99,6 +99,13 @@ const promote = {
         <h2 class="cn-h3">${T('ตำแหน่งโฆษณาในผลการค้นหา')}</h2>
         <p class="cn-p">${T('การ์ดร้านของคุณแสดงซ้ำในตำแหน่งโฆษณา (หลังร้านที่ 2 แล้วทุก 4 ร้าน) เมื่อร้านมีรถว่างตรงกับที่ลูกค้าค้นหา จ่ายเฉพาะเมื่อมีคนกด')}</p>
         <div class="cn-promo__bid"><span><b>${T('ราคาต่อคลิก')}</b><small>${T('ราคาสูงกว่าได้แสดงบ่อยกว่า')}</small></span><div data-bid></div></div>
+        <form data-budget-form class="cn-form">
+          <label class="gk-field"><span>${T('งบโฆษณาต่อวัน (บาท)')}</span>
+            <input class="gk-input" type="number" name="budget" min="0" max="1000000" step="0.01" value="${p.dailyBudget ?? ''}" placeholder="${T('ไม่จำกัด')}"></label>
+          <small class="cn-muted">${T('ใช้ไปวันนี้')}: ${baht(p.spentToday || 0)}</small>
+          <small class="cn-muted">${T('เว้นว่างเพื่อไม่จำกัด ใส่ 0 เพื่อหยุดแสดงโฆษณา งบเริ่มใหม่ทุกเที่ยงคืนเวลาไทย')}</small>
+          <button class="gk-btn" type="submit">${T('บันทึกงบ')}</button>
+        </form>
         <div class="cn-kpis cn-kpis--3">${C.kpi(T('แสดงผล'), a.views.toLocaleString('en-US'))}${C.kpi(T('คลิก'), a.clicks.toLocaleString('en-US'))}${C.kpi(T('ค่าโฆษณา'), baht(a.cost), a.views ? `CTR ${((a.clicks / a.views) * 100).toFixed(1)}%` : '')}</div>
         <p class="cn-small cn-muted">${T('นับการแสดงผลเมื่อการ์ดอยู่บนจอครึ่งหนึ่งนาน 1 วินาที · การ์ดโฆษณาไม่แสดงติดกับการ์ดปกติของร้านเดียวกัน ลองเปิดแล้วค้นหาแบบ "ทุกจุดหมาย" เรียงแบบ "แนะนำ"')}${a.days ? ` · ${T('ตัวเลข {n} วันล่าสุด ยังไม่มีการเรียกเก็บเงินจริง', { n: a.days })}` : ''}</p>
       </section>
@@ -114,6 +121,13 @@ const promote = {
     const saveBid = () => { clearTimeout(wait); if (pending == null) return; const bid = pending; pending = null; store.setPromo({ bid }).catch((err) => { failed(err); app.refresh(); }); };
     const st = C.stepper(el.querySelector('[data-bid]'), { value: store.promo().bid, min: 1, max: 20, prefix: '฿', size: 'sm',
       onChange: (n) => { pending = n; clearTimeout(wait); wait = setTimeout(saveBid, 600); } });
+    const budgetForm = el.querySelector('[data-budget-form]');
+    budgetForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const value = budgetForm.elements.budget.value;
+      try { await store.setPromo({ dailyBudget: value === '' ? null : Number(value) }); toast(T('บันทึกงบแล้ว'), { icon: 'check' }); }
+      catch (err) { failed(err); app.refresh(); }
+    });
     C.bindSwitches(el, async (btn, on) => {
       const k = btn.dataset.promo; if (!k) return;
       try { await store.setPromo({ [k]: on }); } catch (err) { failed(err); app.refresh(); return; }

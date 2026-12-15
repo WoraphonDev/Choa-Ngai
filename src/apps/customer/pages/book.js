@@ -4,6 +4,7 @@ import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast, modal, reader } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, bigBike, longStay, rainyOn } from '../../../data/catalog.js';
+import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
@@ -71,6 +72,14 @@ export default {
     const s = store.search();
     const stepEl = el.querySelector('#cn-step'), moneyEl = el.querySelector('#cn-money');
     const addons = addonsOf(shop);
+    let online = false;
+    const onlineAvailable = () => online && !pack() && !draft.tours.length && new Date(`${s.from}T${s.pick}:00+07:00`).getTime() > Date.now() + 7200000;
+    let mounted = true;
+    if (store.remote) api(`/booking-online/${encodeURIComponent(shop.id)}`).then(({enabled}) => {
+      if (!mounted) return;
+      online = enabled;
+      if (draft.step === 3) show(3);
+    }).catch(() => {});
     /* a package (0026): the panel left its pick. It holds while its bike is in the cart for long enough and the trip's day
        is within the rental; else the page says why, and books the bikes alone (the discount comes with the trip only) */
     let pick0 = packagePick();
@@ -200,7 +209,7 @@ export default {
         <section class="gk-card"><h2 class="cn-h3">${T('คุณต้องการชำระเงินอย่างไร')}</h2>
           ${mustPay ? `<p class="cn-muted">${T('แพ็กเกจราคาพิเศษต้องชำระ {amount} ตอนจอง', { amount: baht(mustPay) })}</p>` : ''}
           <div id="cn-pay"></div>
-          <p class="cn-demo">${icon('info')}${store.payments() ? T('เดโม: ยังไม่เชื่อมต่อระบบชำระเงิน จะไม่มีการตัดเงินจริง') : T('ตอนนี้ชำระที่ร้านตอนรับรถเท่านั้น การชำระเงินออนไลน์จะเปิดเร็วๆ นี้')}</p>
+          <p class="cn-demo">${icon('info')}${onlineAvailable() ? T('ระบบจะแจ้งยืนยันเมื่อได้รับเงิน') : !store.remote && store.payments() ? T('เดโม: ยังไม่เชื่อมต่อระบบชำระเงิน จะไม่มีการตัดเงินจริง') : T('ชำระที่ร้านตอนรับรถ')}</p>
         </section>
         <section class="gk-card"><h2 class="cn-h3">${T('ตรวจสอบก่อนยืนยัน')}</h2>
           <ul class="cn-checks"><li>${icon('card')}<span>${g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงมาในวันรับรถ')}</span></li>
@@ -375,11 +384,13 @@ export default {
       const sayPay = () => { const m = money(); note.innerHTML = m.payNow ? `${T('ชำระตอนนี้ {amount}', { amount: baht(m.payNow) })}${m.payAtShop ? ` · ${T('ที่ร้าน {amount}', { amount: baht(m.payAtShop) })}` : ''}` : T('ไม่ต้องชำระตอนนี้ · จ่ายที่ร้าน {amount}', { amount: baht(m.payAtShop) }); };
       const options = [
         ...(mustPay ? [] : [{ value: 'shop', title: T('จ่ายที่ร้านตอนรับรถ'), desc: T('เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง'), icon: 'wallet', badge: T('ยอดนิยม') }]),
-        ...(store.payments() ? [
+        ...(!store.remote && store.payments() ? [
           { value: 'promptpay', title: T('พร้อมเพย์ ตอนนี้'), desc: T('สแกน QR หลังกดยืนยัน'), icon: 'qr' },
           { value: 'card', title: T('บัตรเครดิต / เดบิต ตอนนี้'), desc: T('กรอกข้อมูลบัตรในหน้าของผู้ให้บริการชำระเงิน'), icon: 'card' },
         ] : []),
+        ...(onlineAvailable() ? [{ value: 'card', title: T('ชำระออนไลน์ด้วยบัตร'), desc: T('กรอกข้อมูลบัตรในหน้าของผู้ให้บริการชำระเงิน'), icon: 'card' }] : []),
       ];
+      if (!options.some((option) => option.value === draft.pay)) draft.pay = 'shop';
       pay = C.radioCards(stepEl.querySelector('#cn-pay'), { label: T('วิธีชำระเงิน'), hideLabel: true, name: 'pay', value: draft.pay, options, onChange: (v) => { draft.pay = v; paintMoney(); sayPay(); } });
       sayPay();
       const agree = stepEl.querySelector('#cn-agree');
@@ -414,6 +425,11 @@ export default {
             if (!slot || slot.closed || slot.left < (k.trip.pricing === 'group' ? 1 : k.adults + k.children)) throw Object.assign(new Error('trip full'), { code: 'trip_full' });
           }
           const b = await store.book({ package: usePack, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', stay: draft.stay, arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
+          if (b.status === 'awaiting_payment') {
+            draft = null;
+            app.go(`booking-payment/${b.id}`);
+            return;
+          }
           if (toPms) deliver(b).catch(() => {});
           if (usePack && !store.remote) await bookTour({ trip: k.trip, departureId: k.departureId, day: k.day, adults: k.adults, children: k.children, bikeRef: b.id, guest: tripGuest, pickupAddress: usePack.pickupAddress });
           setPackagePick(null);
@@ -428,6 +444,7 @@ export default {
           app.go(`trips/${b.id}?new=1`);
         } catch (err) {
           done.disabled = false; done.classList.remove('gk-is-busy');
+          if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
             M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });
@@ -438,6 +455,6 @@ export default {
     };
 
     show(draft.step);
-    return () => { form?.destroy?.(); pay?.destroy?.(); };
+    return () => { mounted = false; form?.destroy?.(); pay?.destroy?.(); };
   },
 };

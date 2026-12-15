@@ -16,12 +16,22 @@ import guides from './pages/partner-guides.js';
 import tours from './pages/partner-tours.js';
 import join from './pages/partner-join.js';
 import team from './pages/partner-team.js';
+import invoices from './pages/partner-invoices.js';
+import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
+import { commissionPage } from '../commission-report.js';
 import { T } from '../../i18n.js';
 import { translate } from '../../i18n/translate.js';
 import { api } from '../../remote.js';
 import { openShopBell } from './shop-bell.js';
 import { suspendedBar } from './suspended-bar.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
+
+const canViewInvoices = store.remote && ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
+const weeklyTransfers = weeklyBookingTransfersPage({
+  loadReport: (q) => api('/partner/weekly-booking-transfers?' + weeklyTransfersQuery(q), {shop: store.me()?.shops?.[0]?.shopId}),
+  t: T,
+});
+const commission = commissionPage({ t: T, fetchReport: (month, offset) => api(`/partner/commission-report?month=${month}&offset=${offset}`, { shop: store.me()?.shops?.[0]?.shopId }) });
 
 const shopSlug = () => (store.remote ? store.me()?.shops?.[0]?.slug : MY_SHOP) || MY_SHOP;
 const shopName = () => (store.remote ? store.me()?.shops?.[0]?.nameTh : store.shop(MY_SHOP)?.name) || T('ร้านของคุณ');
@@ -69,6 +79,8 @@ const app = createShell({
       { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร เวลาเปิดปิด ที่ตั้งร้าน') },
       { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
+      ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
+      { id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' },
       { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
       { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
     ] },
@@ -112,6 +124,8 @@ const app = createShell({
     details: page(details),
     policy: page(policy),
     team: page(team),
+    ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),
+    commission: page(commission),
     promote: page(pages.promote),
     pms: page(pages.pms),
     join: page(join),   // the sample data (always a shop): to see the page; an account with a shop is told it has one

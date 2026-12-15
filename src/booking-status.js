@@ -2,7 +2,8 @@
 import { diffDays, today } from './data/catalog.js';
 import { T } from './i18n.js';
 
-export const STATUS = { confirmed: [T('ยืนยันแล้ว'), 'good'], riding: [T('กำลังเช่า'), 'accent'], done: [T('คืนรถแล้ว'), 'plain'], noshow: [T('ไม่มารับรถ'), 'bad'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] };
+export const STATUS = { awaiting_payment: [T('รอยืนยันการชำระเงิน'), 'warn'],
+  confirmed: [T('ยืนยันแล้ว'), 'good'], riding: [T('กำลังเช่า'), 'accent'], done: [T('คืนรถแล้ว'), 'plain'], noshow: [T('ไม่มารับรถ'), 'bad'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] };
 
 /** "อีก 6 วันถึงวันรับรถ" and the like */
 export function when(b) {

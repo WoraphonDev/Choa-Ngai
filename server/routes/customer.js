@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, checkPeriod, day, parse, period, ref, slug, userId, uuid } from '../lib/http.js';
-import { loadOffers, PAYMENTS } from '../lib/offers.js';
+import { bookingStripe, shopDestination } from '../lib/booking-online.js';
+import { checkoutUrl, createCheckout } from '../lib/stripe-checkout.js';
+import { loadOffers } from '../lib/offers.js';
 import { notifySelf } from '../lib/notify.js';
 import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
 import { cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
@@ -131,7 +133,7 @@ export async function queueBookingMail(tx, kind, bookingId, { pin, bell = true, 
     Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }
     pack: a package (packageForBooking): its bike must be in the lines for at least its days; its discount, worked out
     with the rule the pages show (packageOff), comes off what is paid at the shop first, and the commission is on what is left. */
-async function createBooking(tx, uid, input, { pack = null } = {}) {
+async function createBooking(tx, uid, input, { pack = null, waiting = false } = {}) {
     const [shop] = await tx`select id, slug, deposit_per_bike, commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;
     if (!shop) fail(404, 'unknown_shop');
     const days = daysOf(input.from, input.to, input.pick, input.drop);
@@ -164,6 +166,8 @@ async function createBooking(tx, uid, input, { pack = null } = {}) {
     const total = gross - off;
     const payNow = total - payAtShop;
     const refundable = items.filter((i) => i.plan.freeCancelHours != null).map((i) => i.plan.freeCancelHours);
+    if (payNow > 0 && !waiting) fail(422, 'payments_not_ready');
+    if (waiting && total <= 0) fail(422, 'payments_not_ready');
     const bikes = items.reduce((n, i) => n + i.qty, 0);
     const pin = newPin();
     const pickAt = `${input.from} ${input.pick}:00+07`, returnAt = `${input.to} ${input.drop}:00+07`;
@@ -203,11 +207,12 @@ async function createBooking(tx, uid, input, { pack = null } = {}) {
     await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after)
              values (${shop.id}, ${booking.id}, 'created', 'guest', ${tx.json({ refNo: booking.refNo, total, ...(pack ? { package: pack.pkg.slug, packageDiscount: off } : {}) })})`;
     await tx`select booking.take_inventory(${booking.id})`;   // every day for every bike, or the whole booking fails: sold_out
-  await queueDeliver(tx, booking.id);   // the shop's PMS hears of it after, from the worker
-  return { ...booking, pin };
+  if (waiting) await tx`update booking.bookings set status='awaiting_payment' where id=${booking.id}`;
+  else await queueDeliver(tx, booking.id);
+  return { ...booking, pin, total };
 }
 
-export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}) {
+export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteUrl, env = process.env, stripeFetch } = {}) {
   const photoUrl = (key) => mediaUrl(storage, key);
   const r = new Hono();
   const as = (c, fn) => withCtx(sql, { userId: userId(c) }, fn);
@@ -216,11 +221,27 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}
   r.post('/bookings', async (c) => {
     const uid = userId(c);
     const input = parse(BookingIn, await body(c));
-    if (input.paymentMode === 'pay_now' && !PAYMENTS) fail(422, 'payments_not_ready');
+    const waiting = input.paymentMode === 'pay_now';
+    const destination = waiting && shopDestination(input.shop, env);
+    if (waiting && (!bookingStripe(env) || !destination || input.package)) fail(422, 'payments_not_ready');
     checkPeriod(input);
+    if (waiting && new Date(`${input.from}T${input.pick}:00+07:00`).getTime() <= Date.now() + 7200000) {
+      fail(422, 'online_booking_too_soon');
+    }
     const res = await as(c, async (tx) => {
+      if (waiting) {
+        await tx`select pg_advisory_xact_lock(hashtextextended('booking-online:' || ${uid}, 0))`;
+        const [pending] = await tx`select ref_no from booking.bookings where customer_id=${uid} and status='awaiting_payment'`;
+        if (pending) fail(409, 'booking_payment_pending', { ref: pending.refNo });
+      }
       const pack = input.package ? await packageForBooking(tx, input) : null;
-      const booking = await createBooking(tx, uid, input, { pack });
+      const booking = await createBooking(tx, uid, input, { pack, waiting });
+      if (waiting) {
+        const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+        await tx`insert into pay.booking_checkouts (booking_id, amount, destination, expires_at)
+          values (${booking.id},${booking.total},${destination},${expiresAt})`;
+        return c.json({ booking: await bookingDetail(tx, tx`b.id = ${booking.id}`) }, 201);
+      }
       const pin = booking.pin;
       /* a package's trip, in the same transaction: no seats (sold_out, departure_closed) and nothing is booked */
       const g = input.guest, trip = pack && await insertTourBooking(tx, uid, pack.trip, { ...input.package,
@@ -234,9 +255,46 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}
     return res;
   });
 
+  // Codex: a checkout can be resumed from the pending booking after a network failure.
+  r.get('/booking-online/:shop', (c) => c.json({ enabled: !!bookingStripe(env) && !!shopDestination(c.req.param('shop'), env) }));
+  r.get('/bookings/:ref/payment', (c) => as(c, async (tx) => {
+    const [row] = await tx`
+      select b.ref_no,b.status,p.amount,p.expires_at,p.paid_at,
+        (select o.provider_status from pay.booking_money_operations o where o.booking_id=b.id and o.kind='refund') as refund_status,
+        case when b.status='cancelled' and p.paid_at is not null then greatest(0,p.amount-coalesce(b.cancel_fee,0)) else 0 end as refund_amount
+      from booking.bookings b join pay.booking_checkouts p on p.booking_id=b.id
+      where b.ref_no=${parse(ref,c.req.param('ref'))} and b.customer_id=${c.get('userId')}`;
+    if (!row) fail(404, 'unknown_booking');
+    return c.json(row);
+  }));
+  r.post('/bookings/:ref/checkout', async (c) => {
+    const config = bookingStripe(env);
+    if (!config || !siteUrl) fail(503, 'payments_not_ready');
+    const refNo = parse(ref, c.req.param('ref'));
+    const attempt = await as(c, async (tx) => {
+      const [row] = await tx`select p.*, b.status from pay.booking_checkouts p join booking.bookings b on b.id=p.booking_id
+        where b.ref_no=${refNo} and b.customer_id=${c.get('userId')}`;
+      if (!row || row.status !== 'awaiting_payment') fail(409, 'checkout_unavailable');
+      return row;
+    });
+    if (attempt.expiresAt <= Date.now() / 1000) fail(409, 'checkout_pending');
+    if (checkoutUrl(attempt.checkoutUrl)) return c.json({ url: attempt.checkoutUrl });
+    let session;
+    try { session = await createCheckout({ ...attempt, id: attempt.bookingId }, { number: refNo }, siteUrl, config, stripeFetch, true); }
+    catch { fail(502, 'checkout_unavailable'); }
+    return as(c, async (tx) => {
+      const [hold] = await tx`select status from booking.bookings where id=${attempt.bookingId} for update`;
+      if (hold?.status !== 'awaiting_payment' || attempt.expiresAt <= Date.now() / 1000) fail(409, 'checkout_pending');
+      const [bound] = await tx`update pay.booking_checkouts set session_id=${session.id}, checkout_url=${session.url}
+        where booking_id=${attempt.bookingId} and (session_id is null or session_id=${session.id}) returning booking_id`;
+      if (!bound) fail(409, 'checkout_pending');
+      return c.json({ url: session.url });
+    });
+  });
+
   r.get('/me/bookings', (c) => as(c, async (tx) => {
     const tab = parse(z.enum(['upcoming', 'past', 'cancelled', 'all']).default('upcoming'), c.req.query('tab'));
-    const cond = { upcoming: tx`b.status in ('confirmed', 'picked_up')`, past: tx`b.status in ('returned', 'no_show')`, cancelled: tx`b.status = 'cancelled'`, all: tx`true` }[tab];
+    const cond = { upcoming: tx`b.status in ('awaiting_payment', 'confirmed', 'picked_up')`, past: tx`b.status in ('returned', 'no_show')`, cancelled: tx`b.status = 'cancelled'`, all: tx`true` }[tab];
     if (c.req.query('detail') === '1') {   // every booking in full (the web app keeps them all at hand)
       const refs = await tx`select b.id from booking.bookings b where b.customer_id = ${c.get('userId')} and ${cond} order by b.pick_at desc limit 200`;
       return c.json({ bookings: await Promise.all(refs.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`))) });
@@ -260,6 +318,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}
   /* cancel: the fee by each plan's terms, then the bikes go back on sale */
   r.post('/bookings/:ref/cancel', async (c) => { const res = await as(c, async (tx) => {
     const reason = parse(z.object({ reason: z.string().trim().max(500).optional() }), await c.req.json().catch(() => ({}))).reason;
+    await tx`select id from booking.bookings where ref_no=${parse(ref,c.req.param('ref'))} and customer_id=${c.get('userId')} for update`;
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_cancellable', { status: b.status });
@@ -288,6 +347,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
+    if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
     if (new Date(b.pickAt) - Date.now() < 2 * 36e5) fail(409, 'too_late');
     const shopAddons = await tx`select id, code, name_th, name_en, price, charge_per from shop.addons where shop_id = ${b.shopId} and is_active and archived_at is null`;
     const have = new Set(b.addons.map((a) => a.code));
@@ -318,6 +378,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}
   const lateOverbooking = async (tx, c) => {
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
+    if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
     if (!b.overbooking?.late) fail(409, 'not_overbooked');
     return b;
   };
@@ -392,6 +453,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null } = {}
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
+    if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
     if (b.items.some((i) => i.freeCancelHours == null)) fail(409, 'not_changeable', { reason: 'non_refundable' });
     if (b.packageId && Number(b.packageDiscount) > 0) fail(409, 'not_changeable', { reason: 'package' });   // its trip is on a day of these dates: cancel and book again
     const days = daysOf(p.from, p.to, p.pick, p.drop);
