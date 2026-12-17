@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · ส่วนลดเช่านาน</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { max-width: 1180px; margin: 0 auto; padding: 28px 28px 48px; display: grid; gap: 16px; }
+    .mk__tag { display: inline-flex; gap: 8px; align-items: center; font: 600 13px/1 var(--gk-font, inherit); color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 34px; font-weight: 800; margin: 4px 0 4px; letter-spacing: -.5px; }
+    .mk__sub { color: var(--gk-muted); margin: 0; }
+    .mk h3 { margin: 0; font-size: var(--gk-fs-md); }
+    .mk p { margin: 0; }
+    .tiers { display: grid; gap: 10px; }
+    .tier { display: grid; grid-template-columns: auto auto 1fr auto; gap: 10px 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: 14px; }
+    .tier__g { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .tier .gk-input { text-align: center; width: 76px; }
+    .tier__ex { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .prev { width: 100%; border-collapse: collapse; }
+    .prev th, .prev td { padding: 11px 14px; text-align: right; border-top: 1px solid var(--gk-line); white-space: nowrap; }
+    .prev th:first-child, .prev td:first-child { text-align: left; }
+    .prev thead th { background: var(--gk-card-2); color: var(--gk-muted); font-size: var(--gk-fs-xs); font-weight: 600; border-top: 0; }
+    .prev td small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .prev .off { color: var(--gk-good-text); font-weight: 700; }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .note { display: flex; gap: 8px; color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .strip { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px; }
+    .strip b { font-size: var(--gk-fs-md); }
+    .pill { display: inline-flex; gap: 6px; align-items: baseline; padding: 6px 12px; border-radius: 99px; background: var(--gk-card-2); font-weight: 600; }
+    .pill em { font-style: normal; color: var(--gk-good-text); }
+    .rows .r { display: grid; grid-template-columns: minmax(200px, 2fr) 110px 1fr 1fr 1fr; gap: 14px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--gk-line); }
+    .rows .r.h { background: var(--gk-card-2); color: var(--gk-muted); font-size: var(--gk-fs-xs); font-weight: 600; border-top: 0; }
+    .rows .r small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .model { display: flex; gap: 12px; align-items: center; }
+    .model img { width: 56px; height: 42px; border-radius: 9px; object-fit: cover; background: var(--gk-card-2); }
+    .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .preset { text-align: left; padding: 16px; border: 1.5px solid var(--gk-line); border-radius: 16px; background: var(--gk-card); display: grid; gap: 6px; cursor: pointer; font: inherit; color: inherit; }
+    .preset.on { border-color: var(--gk-accent); background: var(--gk-accent-soft); }
+    .preset b { font-size: var(--gk-fs-md); }
+    .preset small { color: var(--gk-muted); }
+    .phone { width: 375px; margin: 0 auto; }
+    .phone .mk { padding: 18px 14px 32px; }
+    .phone .mk__title { font-size: 26px; }
+    .phone .tier { grid-template-columns: 1fr auto; }
+    .phone .tier .tier__g:nth-child(2) { grid-row: 2; }
+    .phone .tier .tier__ex { grid-column: 1 / -1; }
+    .phone .tier > button { grid-row: 1; grid-column: 2; }
+    .phone .tier .gk-input { width: 64px; }
+    .phone .prev th:nth-child(2), .phone .prev td:nth-child(2) { display: none; }
+    .phone .prev td small { display: none; }
+    .phone .prev td:first-child b { font-size: var(--gk-fs-sm); }
+    .phone .presets { grid-template-columns: 1fr 1fr; }
+    .phone .prev th, .phone .prev td { padding: 9px 8px; }
+    @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '@gecko-ui-kit/overlays/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    /* the demo shop's real lines (นิมมาน วีลส์) and its discounts today */
+    const LINES = [['Honda Scoopy i', 'สกู๊ตเตอร์ · 110 cc', 220, 'scoopy'], ['Honda Click 125i', 'สกู๊ตเตอร์ · 125 cc', 250, 'click125'], ['Honda Click 160', 'สกู๊ตเตอร์ · 160 cc', 300, 'click160'],
+      ['Honda PCX 160', 'บิ๊กสกู๊ตเตอร์ · 160 cc', 420, 'pcx'], ['Honda ADV 160', 'บิ๊กสกู๊ตเตอร์ · 160 cc', 480, 'adv'], ['Yamaha XMAX 300', 'บิ๊กสกู๊ตเตอร์ · 300 cc', 900, 'xmax']];
+    const TIERS = [[7, 10], [28, 25]];
+    const baht = (n) => `฿${Math.round(n).toLocaleString('th-TH')}`;
+    const per = (p, pct) => Math.round((p * (1 - pct / 100)) / 5) * 5;
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'A', phone = q.has('phone');
+    const PH = { scoopy: 'scoopy-1', click125: 'click125-1', click160: 'click160-1', pcx: 'pcx160-1', adv: 'adv160-1', xmax: 'xmax300-1' };
+    const photo = (code) => `/photos/models/${PH[code]}.jpg`;
+
+    const head = (sub = 'ตั้งราคาต่อวัน จำนวนรถที่เปิดขาย หรือปิดการขายชั่วคราว มีผลกับผลการค้นหาของลูกค้าทันที') => `
+      <div><div class="mk__eyebrow">พาร์ตเนอร์ร้านเช่า</div><div class="mk__title">รุ่นรถและราคา</div><p class="mk__sub">${sub}</p></div>`;
+    const tabs = (on) => `<div>${C.seg('t', [['models', 'รุ่นและราคา'], ['bikes', 'รถแต่ละคัน', '', '5'], ['long', 'ส่วนลดเช่านาน']], on, { size: 'sm' })}</div>`;
+
+    const tierRow = ([d, pct], ex) => `<div class="tier">
+        <span class="tier__g">เช่า <input class="gk-input" type="number" value="${d}"> วันขึ้นไป</span>
+        <span class="tier__g">ลด <input class="gk-input" type="number" value="${pct}"> %</span>
+        <span class="tier__ex">${ex}</span>${C.iconBtn('trash', 'ลบขั้นนี้', { size: 'sm' })}</div>`;
+    const editor = (compact = false) => `<div class="tiers">
+        ${tierRow(TIERS[0], 'Click 125i ฿250 → ฿225/วัน')}
+        ${tierRow(TIERS[1], 'Click 125i ฿250 → ฿190/วัน')}
+        <div>${C.btn('เพิ่มขั้น', { icon: 'plus', size: 'sm' })} <small class="cn-muted">&nbsp;ได้สูงสุด 3 ขั้น · ลดได้ 1–50%</small></div>
+      </div>`;
+    const preview = () => `<table class="prev">
+        <thead><tr><th>รุ่น</th><th>1–6 วัน</th><th>7–27 วัน</th><th>28 วันขึ้นไป</th></tr></thead>
+        <tbody>${LINES.map(([n, , p]) => `<tr><td><b>${n}</b></td><td>${baht(p)}</td><td><span class="off">${baht(per(p, 10))}</span><small>7 วัน ${baht(per(p, 10) * 7)}</small></td><td><span class="off">${baht(per(p, 25))}</span><small>28 วัน ${baht(per(p, 25) * 28)}</small></td></tr>`).join('')}</tbody></table>`;
+    const note = (t) => `<p class="note">${C.icon('info')}<span>${t}</span></p>`;
+
+    const A = () => `${head()}${tabs('long')}
+      <div class="grid2">
+        <section class="gk-card" style="display:grid;gap:14px">
+          <div><h3>ส่วนลดเช่านาน</h3><p class="cn-muted">ลดราคาต่อวันให้ลูกค้าที่เช่าหลายวัน ใช้กับทุกรุ่นของร้าน</p></div>
+          ${editor()}
+          ${note('มีผลกับการจองใหม่ทันที การจองเดิมไม่เปลี่ยนราคา · ลดเพิ่มจากราคาตามวัน (ถ้ามี) และแพ็กเกจไม่คืนเงินลดต่ออีก 10%')}
+          <div>${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>
+        </section>
+        <section class="gk-card" style="padding:0;overflow:hidden">
+          <div style="padding:16px 18px 10px"><h3>ลูกค้าเห็นราคาต่อวัน</h3><p class="cn-muted">${phone ? 'ราคาปกติดูที่แท็บรุ่นและราคา · ปัดเป็น 5 บาท' : 'คำนวณจากส่วนลดด้านซ้าย ปัดเป็น 5 บาท'}</p></div>
+          ${preview()}
+        </section>
+      </div>`;
+
+    const B = () => `${head()}${tabs('models')}
+      <div class="gk-card strip">
+        <b>ส่วนลดเช่านาน</b>
+        <span class="pill">7 วันขึ้นไป <em>−10%</em></span><span class="pill">28 วันขึ้นไป <em>−25%</em></span>
+        <span class="cn-muted" style="flex:1">ใช้กับทุกรุ่น ลูกค้าเห็นในราคาค้นหา</span>
+        ${C.btn('แก้ส่วนลด', { icon: 'edit', size: 'sm' })}
+      </div>
+      <div class="gk-card rows" style="padding:0;overflow:hidden">
+        <div class="r h"><span>รุ่นรถ</span><span>ราคาต่อวัน</span><span>1–6 วัน</span><span>7 วันขึ้นไป</span><span>28 วันขึ้นไป</span></div>
+        ${LINES.map(([n, s, p, c]) => `<div class="r"><div class="model"><img src="${photo(c)}" alt=""><span><b>${n}</b><small>${s}</small></span></div>
+          <b>${baht(p)}</b><span>${baht(p)}/วัน</span><span><b class="off" style="color:var(--gk-good-text)">${baht(per(p, 10))}</b>/วัน</span><span><b style="color:var(--gk-good-text)">${baht(per(p, 25))}</b>/วัน</span></div>`).join('')}
+      </div>
+      <p class="mk__tag">${C.icon('info')} กด "แก้ส่วนลด" → เปิดกล่องแก้ในหน้าเดิม (แบบด้านล่าง)</p>
+      <div class="gk-card" style="max-width:620px;display:grid;gap:14px;box-shadow:var(--gk-shadow-lg, 0 20px 50px rgb(0 0 0 / .15))">
+        <div style="display:flex;justify-content:space-between"><div><h3>แก้ส่วนลดเช่านาน</h3><p class="cn-muted">ใช้กับทุกรุ่นของร้าน</p></div>${C.iconBtn('close', 'ปิด', { size: 'sm' })}</div>
+        ${editor()}
+        <div style="display:flex;justify-content:flex-end;gap:8px">${C.btn('ยกเลิก')}${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>
+      </div>`;
+
+    const C3 = () => `${head()}${tabs('long')}
+      <section class="gk-card" style="display:grid;gap:16px">
+        <div><h3>ส่วนลดเช่านาน</h3><p class="cn-muted">เลือกแบบที่ร้านใช้ ลูกค้าเช่าหลายวันได้ราคาต่อวันถูกลง ใช้กับทุกรุ่น</p></div>
+        <div class="presets">
+          <button class="preset"><b>ไม่ลด</b><small>ราคาเท่ากันทุกจำนวนวัน</small></button>
+          <button class="preset on"><b>มาตรฐาน</b><small>7 วันขึ้นไป −10%<br>28 วันขึ้นไป −25%</small>${C.tag('ร้านส่วนใหญ่ใช้', 'good')}</button>
+          <button class="preset"><b>เน้นเช่ายาว</b><small>7 วันขึ้นไป −15%<br>28 วันขึ้นไป −35%</small></button>
+          <button class="preset"><b>กำหนดเอง</b><small>ตั้งจำนวนวันและ % เอง</small></button>
+        </div>
+        ${note('ตัวอย่าง: Honda Click 125i ฿250/วัน · เช่า 7 วัน ฿225/วัน (รวม ฿1,575) · เช่า 28 วัน ฿190/วัน (รวม ฿5,320)')}
+        <div>${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>
+      </section>
+      <section class="gk-card" style="padding:0;overflow:hidden"><div style="padding:16px 18px 10px"><h3>ลูกค้าเห็นราคาต่อวัน</h3></div>${preview()}</section>`;
+
+    const label = { A: 'A · แท็บ "ส่วนลดเช่านาน" ตั้งเอง + ตัวอย่างราคาทุกรุ่น', B: 'B · แถบสรุปบนแท็บรุ่นและราคา แก้ในกล่อง', C: 'C · เลือกแบบสำเร็จรูป (หรือกำหนดเอง)' }[o];
+    document.getElementById('root').innerHTML = `<div class="${phone ? 'phone' : ''}"><div class="mk"><span class="mk__tag">Mockup ${label}</span>${({ A, B, C: C3 })[o]()}</div></div>`;
+  </script>
+</body>
+</html>

@@ -306,7 +306,7 @@ export default {
           undo: () => { cart.lines[i].plan = from; delete draft.up[i]; store.setCart(cart); } });
       });
       /* one more day, when it reaches a longer-rental deal: only if every bike is still free that day */
-      const baseTo = draft.extendFrom || s.to, base = { ...s, to: baseTo }, n0 = store.days(base), d0 = longStay(n0), d1 = longStay(n0 + 1);
+      const baseTo = draft.extendFrom || s.to, base = { ...s, to: baseTo }, n0 = store.days(base), d0 = longStay(n0, shop.deals), d1 = longStay(n0 + 1, shop.deals);
       const ext = { ...s, to: nextDay(baseTo) };
       const extRec = d1 && (!d0 || d1.pct > d0.pct) && {
         id: 'day', icon: 'calendar', title: T('เช่าต่ออีก 1 วัน ถึง {date}', { date: dShort(ext.to) }),

@@ -313,6 +313,7 @@ export default {
   "ดีมาก: 8 ขึ้นไป": "Very good: 8+",
   "ดีลรายสัปดาห์": "Weekly deal",
   "ดีลรายเดือน": "Monthly deal",
+  "ดีลเช่าหลายวัน": "Multi-day deal",
   "ดีเลิศ": "Excellent",
   "ดูการจองของฉัน": "View my bookings",
   "ดูทั้งหมดใน{place}": "See all in {place}",

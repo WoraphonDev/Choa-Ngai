@@ -108,16 +108,24 @@ export const PLANS = {
 };
 /** full insurance per bike per day in baht, by engine size: the back office sets it (sys.settings insurance.*) */
 export const insurancePerDay = (m) => SETTINGS[insuranceKey(m.cc)] / 100;
-/** Longer rentals cost less per day, as most shops price it. */
-export const longStay = (days) => (days >= 28 ? { pct: 25, label: t('ดีลรายเดือน') } : days >= 7 ? { pct: 10, label: t('ดีลรายสัปดาห์') } : null);
+/** Longer rentals cost less per day. Each shop sets its own tiers (shop.long_stay_discounts, รุ่นรถและราคา on /partner/);
+    a shop that set none here uses these, as most shops price it. */
+export const DEALS = [{ minDays: 7, pct: 10 }, { minDays: 28, pct: 25 }];
+/** the name a tier goes by, the same as the server's (server/routes/partner.js dealLabel) */
+export const dealLabel = (n) => (n >= 28 ? t('ดีลรายเดือน') : n >= 7 ? t('ดีลรายสัปดาห์') : t('ดีลเช่าหลายวัน'));
+/** the best tier for a number of days → { pct, label, minDays } or null */
+export const longStay = (days, deals = DEALS) => {
+  const d = [...deals].filter((x) => days >= x.minDays).sort((a, b) => b.minDays - a.minDays)[0];
+  return d ? { pct: d.pct, label: dealLabel(d.minDays), minDays: d.minDays } : null;
+};
 
 /**
- * The price of one bike of a fleet line on a plan for a number of days.
+ * The price of one bike of a fleet line on a plan for a number of days, with the shop's long-rental tiers (deals).
  * → { perDay, total, was (the price without any discount, or 0), save, deal }
  */
-export function quote(line, planId, days) {
+export function quote(line, planId, days, deals = DEALS) {
   const m = MODELS[line.model];
-  const deal = longStay(days);
+  const deal = longStay(days, deals);
   let perDay = line.price * (1 - (deal?.pct || 0) / 100);
   if (planId === 'nonref') perDay *= 0.9;
   if (planId === 'full') perDay += insurancePerDay(m);

@@ -18,7 +18,7 @@ export function price(shop, search, lines, addonIds = [], payAll = false) {
   const days = rentalDays(search.from, search.to, search.pick, search.drop);
   const priced = lines.filter((l) => l.qty > 0).map((l) => {
     const line = shop.fleet.find((f) => f.model === l.model);
-    const q = quote(line, l.plan, days);
+    const q = quote(line, l.plan, days, shop.deals);
     return { model: l.model, plan: l.plan, qty: l.qty, perDay: q.perDay, total: q.total * l.qty, was: q.was * l.qty };
   });
   const bikes = priced.reduce((n, l) => n + l.qty, 0);
@@ -157,9 +157,11 @@ export const store = {
         fleet.push(fromPms({ model, units: 0, price: us[0].rate, ...(p[model] || {}) }, us));
       }
     }
-    return { ...shop, fleet, preferred: !!promo.preferred, ads: !!promo.ads };
+    return { ...shop, fleet, preferred: !!promo.preferred, ads: !!promo.ads, ...(state.partner.deals ? { deals: state.partner.deals } : {}) };
   },
   patchLine: (model, patch) => { state.partner.patches[model] = { ...(state.partner.patches[model] || {}), ...patch }; save(); },
+  /* the shop's long-rental discounts [{ minDays, pct }]: kept in this browser in the demo */
+  saveLongStay: async (deals) => { state.partner.deals = deals.map(({ minDays, pct }) => ({ minDays, pct })); save(); emit(); return state.partner.deals; },
 
   /**
    * What a shop can rent for a search: one entry per fleet line that is on sale.
@@ -173,7 +175,7 @@ export const store = {
       const booked = state.bookings.filter((b) => b.id !== ignore && b.shopId === shop.id && ACTIVE.includes(b.status) && !(line.pms && b.pmsStatus === 'synced') && overlaps(b, days))
         .reduce((n, b) => n + b.lines.filter((x) => x.model === line.model).reduce((a, x) => a + x.qty, 0), 0);
       const left = Math.max(0, free - booked);
-      return { line, model: MODELS[line.model], left, plans: shop.plans.map((id) => ({ id, ...quote(line, id, days.length) })) };
+      return { line, model: MODELS[line.model], left, plans: shop.plans.map((id) => ({ id, ...quote(line, id, days.length, shop.deals) })) };
     });
   },
 
@@ -588,6 +590,7 @@ if (REMOTE) {
       R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : t('ยังไม่ได้จอง'), unread: x.unread,
         messages: x.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'guest' : 'shop', text: m.body, time: m.createdAt })) }));
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
+      R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
     },
   };
@@ -625,7 +628,7 @@ if (REMOTE) {
     avail: (shop, s = state.search) => R.avail.get(key(s))?.get(shop.id) || [],
     patched: (shop) => {
       if (shop.id !== MY_SHOP) return shop;
-      const own = { ...shop, fleet: shop.fleet.map((l) => ({ ...l, ...(R.patches[l.model] || {}) })) };
+      const own = { ...shop, fleet: shop.fleet.map((l) => ({ ...l, ...(R.patches[l.model] || {}) })), ...(R.deals ? { deals: R.deals } : {}) };
       return R.promo ? { ...own, preferred: !!R.promo.preferred, ads: !!R.promo.ads && shop.ads } : own;   // ads: also in the search's sponsored list
     },
 
@@ -666,6 +669,11 @@ if (REMOTE) {
       const r = await asShop('/partner/policy', { method: 'PUT', body: v });
       const s = shopOf(MY_SHOP); if (s) { s.cancelHours = r.hours; s.cancelFeeDays = r.feeDays; }
       emit(); return r;
+    },
+    saveLongStay: async (deals) => {
+      const r = await asShop('/partner/long-stay', { method: 'PUT', body: { discounts: deals.map((d) => ({ minDays: d.minDays, discountPct: d.pct })) } });
+      R.deals = r.discounts.map((d) => ({ minDays: d.minDays, pct: d.discountPct })); R.avail.clear(); emit();
+      return R.deals;
     },
     patchLine: (model, patch) => {
       R.patches[model] = { ...(R.patches[model] || {}), ...patch }; R.avail.clear(); emit();

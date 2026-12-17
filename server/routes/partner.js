@@ -253,6 +253,37 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     });
   });
 
+  /* ---------- long-stay discounts: rent N days or more, the price per day drops X% (shop.long_stay_discounts) ----------
+     The shop keeps up to 3 tiers; a longer tier must take off more. Saving sends the whole list: tiers left out are archived
+     (the app role may not delete), a tier brought back is un-archived. Bookings already made keep their price. */
+  const dealsOf = (tx, shopId) => tx`select min_days, discount_pct::float8 as discount_pct, label_th, row_version from shop.long_stay_discounts
+                                     where shop_id = ${shopId} and archived_at is null order by min_days`;
+  r.get('/long-stay', (c) => asShop(c, async (tx) => c.json({ discounts: await dealsOf(tx, c.get('shopId')) })));
+
+  const dealLabel = (n) => (n >= 28 ? 'ดีลรายเดือน' : n >= 7 ? 'ดีลรายสัปดาห์' : 'ดีลเช่าหลายวัน');
+  const LongStayIn = z.object({ discounts: z.array(z.object({ minDays: z.number().int().min(2).max(90), discountPct: z.number().int().min(1).max(50) })).max(3) });
+  r.put('/long-stay', async (c) => {
+    const input = parse(LongStayIn, await body(c));
+    const tiers = [...input.discounts].sort((a, b) => a.minDays - b.minDays);
+    if (new Set(tiers.map((d) => d.minDays)).size !== tiers.length) fail(422, 'same_days_twice');
+    if (tiers.some((d, i) => i && d.discountPct <= tiers[i - 1].discountPct)) fail(422, 'longer_must_save_more');
+    return asShop(c, async (tx) => {
+      await manager(tx);   // prices: owner or manager
+      const shopId = c.get('shopId');
+      const before = await dealsOf(tx, shopId);
+      const keep = tiers.map((d) => d.minDays);
+      await tx`update shop.long_stay_discounts set archived_at = now() where shop_id = ${shopId} and archived_at is null and not (min_days = any(${keep}::smallint[]))`;
+      for (const d of tiers) {
+        await tx`insert into shop.long_stay_discounts (shop_id, min_days, discount_pct, label_th) values (${shopId}, ${d.minDays}, ${d.discountPct}, ${dealLabel(d.minDays)})
+                 on conflict (shop_id, min_days) do update set discount_pct = excluded.discount_pct, label_th = excluded.label_th, archived_at = null`;
+      }
+      const after = await dealsOf(tx, shopId);
+      await audit(tx, c, 'long_stay.update', 'shop.shops', shopId,
+        { discounts: before.map(({ minDays, discountPct }) => ({ minDays, discountPct })) }, { discounts: tiers });
+      return c.json({ discounts: after });
+    });
+  });
+
   /* ---------- calendar: bikes and price per day ---------- */
   const RangeQ = z.object({ from: day, to: day });
   r.get('/inventory', (c) => asShop(c, async (tx) => {
