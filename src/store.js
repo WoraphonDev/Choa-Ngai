@@ -1,6 +1,6 @@
 /* All app state in one place, kept in localStorage. Replace these functions with API calls for a real backend:
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
-import { SHOPS, MODELS, shopOf, quote, daysOf, rentalDays, freeUnits, addonsOf, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
+import { SHOPS, MODELS, shopOf, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
 import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
@@ -22,7 +22,7 @@ export function price(shop, search, lines, addonIds = [], payAll = false) {
     return { model: l.model, plan: l.plan, qty: l.qty, perDay: q.perDay, total: q.total * l.qty, was: q.was * l.qty };
   });
   const bikes = priced.reduce((n, l) => n + l.qty, 0);
-  const addons = addonsOf(shop).filter((a) => addonIds.includes(a.id)).map((a) => ({ ...a, total: a.per === 'day' ? a.price * days : a.price }));
+  const addons = addonsOf(shop).filter((a) => addonIds.includes(a.id)).map((a) => ({ ...a, total: addonTotal(a, days) }));
   const rent = priced.reduce((n, l) => n + l.total, 0);
   const extra = addons.reduce((n, a) => n + a.total, 0);
   const total = rent + extra;
@@ -524,6 +524,13 @@ if (REMOTE) {
     if (!s) return;
     if (x.cancelNoticeHours != null) { s.cancelHours = x.cancelNoticeHours; s.cancelFeeDays = x.cancelFeeDays; }   // the shop's own cancellation terms (0022)
     if (x.isPreferred != null) s.preferred = !!x.isPreferred;   // the Preferred programme, as the shop chose it (0029)
+    if (x.hours) { s.week = x.hours; s.closures = x.closures || []; }   // its hours day by day and its closures (0056)
+    if (x.addons) {                                                     // its own add-ons and prices (0056)
+      s.addonList = x.addons;
+      /* "free delivery", "free second helmet"…: true only while the shop gives that add-on away */
+      const free = new Set(x.addons.filter((a) => !Number(a.price)).map((a) => a.code));
+      s.facilities = s.facilities.filter((k) => !['delivery', 'helmet2', 'rain', 'holder'].includes(k) || free.has(k));
+    }
     if (x.reviewCount == null) return;
     s.reviews = x.reviewCount;
     if (x.reviewScore != null) s.score = Number(x.reviewScore);
@@ -874,7 +881,7 @@ if (REMOTE) {
     loadReviews: async (shop) => {
       if (R.reviews.has(shop.id)) return;
       const r = await api(`/shops/${shop.id}`);
-      scoreFrom(r.shop);
+      scoreFrom({ ...r.shop, hours: r.hours, closures: r.closures, addons: r.addons });
       const local = aspectsOf(shop);
       R.reviews.set(shop.id, {
         list: r.reviews.map(reviewOf), bookedLast24h: r.bookedLast24h || 0, topics: r.reviewTopics || {},

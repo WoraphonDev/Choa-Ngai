@@ -9,6 +9,7 @@ import { icon, esc, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { placeOf, field, inp } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
+import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -22,15 +23,13 @@ const LABEL = { nameTh: T('ชื่อร้าน (ไทย)'), nameEn: T('�
 const MAIL_LANGS = [['th', T('ภาษาไทย')], ['en', 'English']];
 
 const nowHTML = (s) => `<form class="gk-card cn-setup__card" data-now novalidate>
-  <h2 class="cn-h3">${T('ติดต่อ เวลา และมัดจำ')}</h2>
+  <h2 class="cn-h3">${T('ติดต่อและมัดจำ')}</h2>
   <p class="cn-muted">${T('แก้แล้วขึ้นที่หน้าร้านทันที')}</p>
   <div class="cn-form__2">
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
     ${field(T('อีเมลร้าน (ไม่บังคับ)'), inp('email', s.email, 'type="email" maxlength="254"'), T('การจองใหม่ส่งไปที่อีเมลนี้ด้วย'))}
   </div>
-  <div class="cn-form__4">
-    ${field(T('เปิด·time'), inp('openTime', s.openTime?.slice(0, 5), 'type="time" required'))}
-    ${field(T('ปิด·time'), inp('closeTime', s.closeTime?.slice(0, 5), 'type="time" required'))}
+  <div class="cn-form__2">
     ${field(T('มัดจำต่อคัน (บาท)'), inp('deposit', baht(s.depositPerBike), 'type="number" min="0" max="50000" step="100" required inputmode="numeric"'), T('ใช้กับการจองใหม่ การจองเดิมไม่เปลี่ยน'))}
     ${field(T('ภาษาของอีเมลถึงร้าน'), C.select(MAIL_LANGS, s.language === 'en' ? 'en' : 'th', 'name="language"'), T('อีเมลแจ้งการจองใหม่ การเปลี่ยนวัน การยกเลิก และจองซ้อน ถึงร้าน เจ้าของ และผู้จัดการ'))}
   </div>
@@ -85,10 +84,10 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
   </section>` : ''}`;
 
 export default {
-  head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ข้อมูลร้าน'), sub: T('รูป ข้อมูลติดต่อ เวลาเปิดปิด และที่ตั้งร้านที่ลูกค้าเห็นในหน้าร้าน') }),
+  head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ข้อมูลร้าน'), sub: T('รูป ข้อมูลติดต่อ เวลาเปิดปิดรายวัน ส่วนเสริม และที่ตั้งร้านที่ลูกค้าเห็นในหน้าร้าน') }),
   body: () => (store.remote
     ? `<div class="cn-details" data-details><div class="cn-details__grid">
-        <div class="cn-setup cn-details__main">${photosHTML()}<div class="cn-details__forms" data-rest><p class="cn-loading">${T('กำลังโหลด…')}</p></div></div>
+        <div class="cn-setup cn-details__main">${photosHTML()}<div class="cn-details__forms" data-rest><p class="cn-loading">${T('กำลังโหลด…')}</p></div>${hoursHTML()}</div>
         <aside class="cn-details__side" data-side></aside>
       </div></div>`
     : C.empty('store', T('ใช้ได้เมื่อต่อกับเซิร์ฟเวอร์'), T('หน้านี้แก้ข้อมูลร้านจริงในฐานข้อมูล'))),
@@ -107,15 +106,18 @@ export default {
     const preview = () => {
       const now = rest.querySelector('[data-now]'); if (!now) return;
       const v = (n) => now.elements[n]?.value?.trim() || '—';
-      side.querySelector('[data-pv=hours]').textContent = `${v('openTime')} – ${v('closeTime')}`;
       side.querySelector('[data-pv=phone]').textContent = v('phone');
       side.querySelector('[data-pv=deposit]').textContent = T('฿{n} ต่อคัน', { n: (Number(now.elements.deposit?.value) || 0).toLocaleString(LOCALE) });
     };
+    let hoursText = '';
+    const paintHours = () => { const dd = side.querySelector('[data-pv=hours]'); if (dd) dd.textContent = hoursText; };
+    box.addEventListener('cn-hours', (e) => { hoursText = weekLine(e.detail.week); paintHours(); });
+    mountHours(box, call);
     const load = async () => {
       const d = await call('/details');
       rest.innerHTML = nowHTML(d.shop) + (d.change ? askedHTML(d.shop, d.change) : askHTML(d.shop, d.lastChange));
       side.innerHTML = sideHTML(d.shop, d.change);
-      cover(); preview();
+      cover(); preview(); paintHours();
       rest.querySelector('[data-now]').addEventListener('input', preview);
       bind(d);
     };
@@ -125,7 +127,7 @@ export default {
         e.preventDefault(); if (!now.reportValidity()) return;
         const v = Object.fromEntries(new FormData(now)), b = now.querySelector('[type=submit]'); b.disabled = true;
         try {
-          await call('/details', { method: 'PUT', body: { phone: v.phone.trim(), email: v.email.trim(), openTime: v.openTime, closeTime: v.closeTime,
+          await call('/details', { method: 'PUT', body: { phone: v.phone.trim(), email: v.email.trim(),
             depositPerBike: Math.round(Number(v.deposit) * 100), descriptionTh: v.descriptionTh.trim(), descriptionEn: v.descriptionEn.trim(), establishedYear: d.shop.establishedYear ?? null, language: v.language === 'en' ? 'en' : 'th' } });
           d.shop.language = v.language;
           toast(T('บันทึกแล้ว ขึ้นที่หน้าร้านแล้ว'), { icon: 'check' });

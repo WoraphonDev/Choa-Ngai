@@ -21,6 +21,9 @@ export const daysOf = (from, to, pick, drop) => Array.from({ length: rentalDays(
     (sys.settings insurance.*, server/lib/settings.js); without them, the defaults in src/config.js. */
 export const insurancePerDay = (cc, settings = SETTINGS) => settings[insuranceKey(cc)];
 
+/** One add-on on a booking of n days: per day or once, free from free_from_days days on (0056, e.g. delivery free from 7 days) */
+export const addonAmount = (a, n) => (a.freeFromDays && n >= a.freeFromDays ? 0 : a.chargePer === 'day' ? a.price * n : a.price);
+
 /** The best long-stay discount for a number of days: discounts [{ minDays, discountPct, labelTh }] → one of them or null. */
 export const longStay = (days, discounts = []) =>
   discounts.filter((d) => days >= d.minDays).sort((a, b) => b.minDays - a.minDays)[0] || null;

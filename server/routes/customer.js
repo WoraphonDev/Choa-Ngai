@@ -11,7 +11,8 @@ import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-check
 import { loadOffers } from '../lib/offers.js';
 import { notifySelf } from '../lib/notify.js';
 import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
-import { cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
+import { addonAmount, cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
+import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
 import { mediaUrl } from '../lib/storage.js';
@@ -149,10 +150,11 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false } = 
       if (wanted.get(l.model) > line.left) fail(409, 'sold_out', { model: l.model, left: line.left });
       return { line, plan, qty: l.qty, q: plan.quote };
     });
-    const shopAddons = await tx`select id, code, name_th, price, charge_per from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null`;
+    await checkOpen(tx, shop.id, input, fail);   // not a pick-up or return on a day the shop is closed or out of its hours (0056)
+    const shopAddons = await tx`select id, code, name_th, price, charge_per, free_from_days from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null`;
     const addons = [...new Set(input.addons)].map((code) => {
       const a = shopAddons.find((x) => x.code === code) || fail(422, 'unknown_addon', { addon: code });
-      return { ...a, lineAmount: a.chargePer === 'day' ? a.price * days.length : a.price };
+      return { ...a, lineAmount: addonAmount(a, days.length) };
     });
     const rent = items.reduce((n, i) => n + i.q.total * i.qty, 0);
     const addonsAmount = addons.reduce((n, a) => n + a.lineAmount, 0);
@@ -384,12 +386,12 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
     if (new Date(b.pickAt) - Date.now() < 2 * 36e5) fail(409, 'too_late');
-    const shopAddons = await tx`select id, code, name_th, name_en, price, charge_per from shop.addons where shop_id = ${b.shopId} and is_active and archived_at is null`;
+    const shopAddons = await tx`select id, code, name_th, name_en, price, charge_per, free_from_days from shop.addons where shop_id = ${b.shopId} and is_active and archived_at is null`;
     const have = new Set(b.addons.map((a) => a.code));
     const added = [...new Set(input.addons)].map((code) => {
       if (have.has(code)) fail(409, 'addon_already_booked', { addon: code });
       const a = shopAddons.find((x) => x.code === code) || fail(422, 'unknown_addon', { addon: code });
-      return { ...a, lineAmount: a.chargePer === 'day' ? a.price * b.rentalDays : a.price };
+      return { ...a, lineAmount: addonAmount(a, b.rentalDays) };
     });
     const delivery = added.some((a) => a.code === 'delivery');
     if (delivery && !(input.deliveryAddress || b.deliveryAddress)) fail(422, 'delivery_address_required');
@@ -503,7 +505,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
            on own.fleet_line_id = i.fleet_line_id
          where i.day = any(${days}::date[]) and i.archived_at is null
          group by i.fleet_line_id`,
-      tx`select a.id, a.unit_price, a.charge_per from booking.booking_addons a where a.booking_id = ${b.id}`,
+      tx`select a.id, a.unit_price as price, a.charge_per, ad.free_from_days from booking.booking_addons a left join shop.addons ad on ad.id = a.addon_id where a.booking_id = ${b.id}`,
     ]);
     const lines = offers.get(b.shopId);
     const items = await tx`select id, fleet_line_id, rate_plan_code, quantity from booking.booking_items where booking_id = ${b.id} order by id`;
@@ -516,19 +518,20 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     priced.forEach((i) => need.set(i.fleetLineId, (need.get(i.fleetLineId) || 0) + i.quantity));
     const short = [...need].filter(([id, qty]) => { const f = free.find((x) => x.fleetLineId === id); return !f || f.n !== days.length || f.closed || f.left < qty; })
       .map(([id]) => priced.find((i) => i.fleetLineId === id).line.model);
-    const addonLines = addons.map((a) => ({ ...a, lineAmount: a.chargePer === 'day' ? a.unitPrice * days.length : a.unitPrice }));
+    const addonLines = addons.map((a) => ({ ...a, lineAmount: addonAmount(a, days.length) }));
+    const closed = closedFor((await hoursOf(tx, [b.shopId])).get(b.shopId), p);   // the shop closed on the new pick-up or return day (0056)
     const rent = priced.reduce((n, i) => n + i.q.total * i.quantity, 0);
     const addonsAmount = addonLines.reduce((n, a) => n + a.lineAmount, 0);
     const total = rent + addonsAmount;
     const hours = Math.min(...b.items.map((i) => i.freeCancelHours));   // the terms the traveller booked on, not the shop's current ones
-    return { b, days, pickAt, returnAt, priced, addonLines, short, rent, addonsAmount, total, hours,
+    return { b, days, pickAt, returnAt, priced, addonLines, short, closed, rent, addonsAmount, total, hours,
       discount: priced.reduce((n, i) => n + i.q.save * i.quantity, 0),
       same: new Date(b.pickAt).getTime() === Date.parse(`${p.from}T${p.pick}:00+07:00`) && new Date(b.returnAt).getTime() === Date.parse(`${p.to}T${p.drop}:00+07:00`) };
   }
 
   r.get('/bookings/:ref/change-dates', (c) => as(c, async (tx) => {
     const x = await planChange(tx, c, changeQ(c));
-    return c.json({ available: !x.short.length, short: x.short, same: x.same, days: x.days.length, totalAmount: x.total, difference: x.total - x.b.totalAmount });
+    return c.json({ available: !x.short.length && !x.closed, short: x.short, closed: x.closed, same: x.same, days: x.days.length, totalAmount: x.total, difference: x.total - x.b.totalAmount });
   }));
 
   r.post('/bookings/:ref/change-dates', async (c) => {
@@ -536,6 +539,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const res = await as(c, async (tx) => {
       const x = await planChange(tx, c, p);
       if (x.same) fail(422, 'same_dates');
+      if (x.closed) fail(422, x.closed.code, x.closed);
       if (x.short.length) fail(409, 'sold_out', { model: x.short[0] });
       const before = { pickAt: x.b.pickAt, returnAt: x.b.returnAt, rentalDays: x.b.rentalDays, totalAmount: x.b.totalAmount };
       await tx`select booking.change_dates(${x.b.id}, ${x.pickAt}::timestamptz, ${x.returnAt}::timestamptz, ${x.days.length})`;   // all days or sold_out

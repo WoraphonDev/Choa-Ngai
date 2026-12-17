@@ -1,7 +1,7 @@
 /* ข้อความ (#/messages/<shop>) — talk to a rental shop before and during a rental. Ported from KheePai's messages.js;
    here the other side is a shop, and the demo replies are worked out from that shop's own facts. */
 import * as C from '@gecko-ui-kit/components';
-import { cityOf } from '../../../data/catalog.js';
+import { cityOf, hoursLine } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, dShort } from '../../../ui.js';
@@ -40,7 +40,7 @@ export default {
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${shop ? `<header class="cn-chat__head"><a class="gk-iconbtn cn-chat__back" href="#/messages" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</a>
-            ${C.cell(shopPerson(shop), `${shop.area}, ${cityOf(shop.city).name} · ${T('เปิด {open}–{close} น.', { open: shop.open, close: shop.close })}`)}
+            ${C.cell(shopPerson(shop), `${shop.area}, ${cityOf(shop.city).name} · ${hoursLine(shop)}`)}
             <span class="cn-chat__links">${trip ? `<a class="gk-btn gk-btn--sm" href="#/trips/${trip.id}">${icon('calendar')}<span>${T('การจอง {ref}', { ref: trip.id })}</span></a>` : ''}<a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/search/${shop.id}">${icon('store')}<span>${T('หน้าร้าน')}</span></a></span></header>
           <p class="cn-chat__demo">${icon('info')}${store.remote ? (store.canManage(shop.id) ? `${T('คุณเป็นพนักงานร้านนี้: ตอบข้อความนี้ได้ที่')} <a href="/partner/#/inbox">${T('เว็บสำหรับร้าน › ข้อความ')}</a>` : T('ข้อความส่งถึงพนักงานของร้าน ร้านจะตอบกลับในเวลาทำการ'))
             : shop.id === MY_SHOP ? `${T('ร้านนี้คือร้านตัวอย่างฝั่งพาร์ตเนอร์: ตอบข้อความนี้ได้ที่')} <a href="/partner/#/inbox">${T('เว็บสำหรับร้าน › ข้อความ')}</a>${store.autoReply() ? T(' (เปิดตอบอัตโนมัติอยู่)') : ''}` : T('เดโม: ร้านอื่นตอบอัตโนมัติจากข้อมูลของร้าน ลองถามเรื่องส่งรถ มัดจำ เวลาเปิด หรือการยกเลิก')}</p>

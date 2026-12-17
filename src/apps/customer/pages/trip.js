@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, iso, addDays, today, rentalDays, shopOf, addonsOf, rainyOn } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, iso, addDays, today, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
 import { store, price, freeUntil, cancelFee, reviewOpen, overbookingOf } from '../../../store.js';
 import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox, LOCALE } from '../../../ui.js';
 import { STATUS, when } from './trips.js';
@@ -122,7 +122,7 @@ export default {
       </div>
 
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${city.name}</small><small>${icon('clock')}${T('เปิด {open}–{close} น.', { open: shop.open, close: shop.close })}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${city.name}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
           ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div></div>
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
@@ -310,14 +310,14 @@ function moveTo(b, alt, anchor, app) {
 function addAddons(b, shop, anchor, done) {
   const list = moreAddons(b, shop), days = b.days || rentalDays(b.from, b.to, b.pick, b.drop);
   const rain = rainyOn(shop.city, b.from) || rainyOn(shop.city, b.to);
-  const lineOf = (a) => (a.per === 'day' ? a.price * days : a.price);
+  const lineOf = (a) => addonTotal(a, days);
   const tip = (a) => (a.id === 'rain' && rain ? T('ช่วงนี้เป็นหน้าฝนของ{city} ฝนตกบ่อย', { city: cityOf(shop.city).name })
     : a.id === 'helmet2' ? T('สำหรับคนซ้อน กฎหมายบังคับใส่หมวกทั้งสองคน') : '');
   drawer({
     title: T('เพิ่มบริการเสริม'), sub: `${T('การจอง {id}', { id: b.id })} · ${shop.name}`, anchor,
     body: C.raw(`<div class="cn-addmore"><p class="cn-muted">${T('เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ จ่ายที่ร้านตอนรับรถ ร้านได้รับแจ้งทันที')}</p>
-      <div class="cn-addons">${list.map((a) => `<label class="cn-addon"><input type="checkbox" name="more" value="${a.id}"><span>${esc(a.label)}${tip(a) ? `<small class="cn-addon__tip">${tip(a)}</small>` : ''}</span>
-        <b class="${a.price ? '' : 'is-free'}">${a.price ? `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}` : T('ฟรี')}${a.price && a.per === 'day' ? `<small>${baht(lineOf(a))}</small>` : ''}</b></label>`).join('')}</div>
+      <div class="cn-addons">${list.map((a) => { const n = lineOf(a); return `<label class="cn-addon"><input type="checkbox" name="more" value="${a.id}"><span>${esc(a.label)}${tip(a) ? `<small class="cn-addon__tip">${tip(a)}</small>` : ''}${addonSub(a) ? `<small class="cn-addon__note">${esc(addonSub(a))}</small>` : ''}</span>
+        <b class="${n ? '' : 'is-free'}">${n ? `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}` : T('ฟรี')}${n && a.per === 'day' ? `<small>${baht(n)}</small>` : ''}</b></label>`; }).join('')}</div>
       <div data-where hidden><div class="cn-form">
         ${C.field(T('ชื่อที่พักที่ให้ส่งรถ'), C.input({ value: b.stay || '', placeholder: T('เช่น ชื่อโรงแรม หรือที่อยู่'), a: 'name="stay" maxlength="300" autocomplete="off"' }), T('ร้านส่งรถเวลา {pick} น. และมารับคืนเวลา {drop} น.', { pick: b.pick, drop: b.drop }))}
         ${C.field(T('เที่ยวบินหรือเที่ยวเรือที่มาถึง (ไม่บังคับ)'), C.input({ value: b.arrival || '', placeholder: T('เช่น TG 225 หรือเรือ 08:00 จากชุมพร'), a: 'name="arrival" maxlength="120" autocomplete="off"' }), T('ร้านดูเวลามาถึงจริงถ้าเครื่องบินหรือเรือล่าช้า'))}

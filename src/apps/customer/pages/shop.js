@@ -3,11 +3,11 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, drawer, toast, lightbox, shareBtn, shareButton } from '@gecko-ui-kit/overlays';
-import { PLANS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, modelPhoto, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel } from '../../../data/catalog.js';
+import { PLANS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, modelPhoto, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
 import { store, price } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed } from '../../../map.js';
-import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, bikesText, rangeText, dDM, dDMY, BRAND } from '../../../ui.js';
+import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, bikesText, rangeText, dDM, dDMY, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { LANG } from '../../../i18n.js';
 import { publicPath } from '../../../seo-path.js';
@@ -43,7 +43,7 @@ const kmText = (km) => (km < 1 ? T('{m} ม.', { m: Math.max(10, Math.round(km *
 function facGroups(shop) {
   const has = (k) => shop.facilities.includes(k), fac = (...ks) => ks.filter(has).map((k) => facLabel(k));
   return [
-    ['key', T('การรับ-คืนรถ'), [T('เปิด {open}–{close} น.', { open: shop.open, close: shop.close }), ...fac('delivery', 'port', 'late', 'luggage')]],
+    ['key', T('การรับ-คืนรถ'), [hoursLine(shop), ...(shop.closures || []).slice(0, 3).map((k) => T('ปิด {when} · {why}', { when: k.from === k.to ? dDMY(k.from) : `${dDM(k.from)} – ${dDMY(k.to)}`, why: k.reason })), ...fac('delivery', 'port', 'late', 'luggage')]],
     ['sparkle', T('ของที่ให้ใช้ฟรี'), fac('helmet2', 'rain', 'holder')],
     ['moto', T('รถและความช่วยเหลือ'), [T('รถ {bikes} คัน {models} รุ่น', { bikes: shop.fleet.reduce((n, l) => n + l.units, 0), models: shop.fleet.length }), ...fac('newbikes', 'roadside')]],
     ['wallet', T('การชำระเงินและเอกสาร'), [T('เงินสด โอนเงิน/พร้อมเพย์'), ...fac('card', 'nopassport')]],
@@ -193,7 +193,7 @@ function tableHTML(shop, s, avail, sel, days) {
         <ul class="cn-bk__spec">${specLine(m).split(' · ').map((x) => `<li>${x}</li>`).join('')}<li>${T('ถัง {n} ลิตร', { n: m.tank })}</li><li>${T('นั่งได้ 2 คน')}</li></ul>
         ${bigBike(m) ? `<ul class="cn-bits"><li class="is-warn">${icon('alert')}${T('ต้องมีใบขับขี่บิ๊กไบค์')}</li></ul>` : ''}
       </div>`;
-    if (!a.left) return `<article class="cn-bk is-sold"><div class="cn-bk__body">${side}<p class="cn-bk__sold">${icon('info')}${T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p></div></article>`;
+    if (!a.left) return `<article class="cn-bk is-sold"><div class="cn-bk__body">${side}<p class="cn-bk__sold">${icon('info')}${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p></div></article>`;
     /* every plan's row says all of its own terms, so every card looks the same (no shared strip above the plans) */
     const plans = a.plans.map((p, i) => {
       const key = `${m.id}|${p.id}`, q = sel.get(key) || 0, own = planTerms(p.id, shop, s);
@@ -224,7 +224,7 @@ export default {
     return {
       eyebrow: `${T('ร้านเช่ามอเตอร์ไซค์')} · ${city.name}${shop.preferred ? T(' · ร้านแนะนำ') : ''}`,
       title: shop.name,
-      sub: `${esc(shop.area)}, ${city.name} · ${T('ห่างจาก{place} {km} กม.', { place: city.centre, km: shop.km })} · ${T('เปิด {open}–{close} น.', { open: shop.open, close: shop.close })} · <button type="button" class="cn-maplink" data-tomap>${T('ดูแผนที่')}</button>`,
+      sub: `${esc(shop.area)}, ${city.name} · ${T('ห่างจาก{place} {km} กม.', { place: city.centre, km: shop.km })} · <span data-hoursline>${esc(hoursLine(shop))}</span> · <button type="button" class="cn-maplink" data-tomap>${T('ดูแผนที่')}</button>`,
       actions: `${C.btn(T('ทักแชตร้าน'), { icon: 'chat', attrs: 'data-chat' })}${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), label: T('บันทึก'), onLabel: T('บันทึกแล้ว') })}${shareBtn()}`,
     };
   },
@@ -360,6 +360,8 @@ export default {
       return () => { alive = false; };
     }
     const avail = store.avail(shop, s).sort((a, b) => !a.left - !b.left);   // sold-out models go last
+    /* the head is drawn before the shop's hours arrive (refresh draws only the body): its hours line catches up here */
+    const hl = document.querySelector('[data-hoursline]'); if (hl) hl.textContent = hoursLine(shop);
     const photos = shopPhotos(shop);
     const goTo = (id) => el.querySelector(`#cn-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -409,7 +411,8 @@ export default {
     const lines = () => [...sel].filter(([, q]) => q > 0).map(([k, qty]) => { const [model, plan] = k.split('|'); return { model, plan, qty }; });
 
     const open = avail.filter((a) => a.left > 0);
-    el.querySelector('#cn-avail-lead').innerHTML = open.length
+    const shut = closedFor(shop, s);   // the shop is closed on the pick-up or return day, or out of its hours (0056)
+    el.querySelector('#cn-avail-lead').innerHTML = shut ? `${rangeText(s)} · <b class="cn-bad">${esc(closedText(shut))}</b>` : open.length
       ? `${rangeText(s)} · ${daysText(days)} · ${T('มี <b>{open} รุ่น</b>ว่างจาก {all} รุ่น ราคาด้านล่างเป็นราคาต่อคันตลอดการเช่า', { open: open.length, all: avail.length })}`
       : `${rangeText(s)} · ${T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันด้านล่าง')}`;
     el.querySelector('#cn-table').innerHTML = tableHTML(shop, s, avail, sel, days);
@@ -502,7 +505,7 @@ export default {
     });
 
     /* other dates for this shop */
-    const box = searchBox(el.querySelector('#cn-search'), { city: false, compact: true, cta: T('เปลี่ยนวันที่'), onSearch: (v) => { store.setSearch(v); app.refresh(); setTimeout(() => goTo('avail'), 60); } });
+    const box = searchBox(el.querySelector('#cn-search'), { city: false, compact: true, shop, cta: T('เปลี่ยนวันที่'), onSearch: (v) => { store.setSearch(v); app.refresh(); setTimeout(() => goTo('avail'), 60); } });
     off.push(() => box.destroy());
 
     /* phone: price and Book stay in reach while the summary is out of sight */

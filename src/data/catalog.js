@@ -324,7 +324,11 @@ export function reviewsOf(shop, n = 8) {
 }
 
 /* ---------- add-ons offered at checkout ---------- */
+/** The shop's own add-ons from the API (shop.addons, 0056: names, price, per day or per rental, free from n days, a note)
+    once the search or the shop page has loaded them; before that, the sample list below. Prices in baht. */
 export function addonsOf(shop) {
+  if (shop.addonList) return shop.addonList.map((a) => ({ id: a.code, label: pickName(a.nameTh, a.nameEn), price: Math.round(Number(a.price) / 100),
+    per: a.chargePer === 'day' ? 'day' : 'once', freeFrom: a.freeFromDays || null, note: pickName(a.noteTh, a.noteEn) || '' }));
   const free = (k) => shop.facilities.includes(k);
   return [
     { id: 'helmet2', label: t('หมวกกันน็อกใบที่ 2'), price: free('helmet2') ? 0 : 20, per: 'day' },
@@ -333,4 +337,35 @@ export function addonsOf(shop) {
     { id: 'box', label: t('กล่องท้าย 30 ลิตร'), price: 50, per: 'day' },
     { id: 'delivery', label: t('ส่งรถถึงที่พักและรับคืน'), price: free('delivery') ? 0 : 200, per: 'once' },
   ];
+}
+/** One add-on over n days: per day or once, nothing from its free-from day count on (the server's addonAmount) */
+export const addonTotal = (a, n) => (a.freeFrom && n >= a.freeFrom ? 0 : a.per === 'day' ? a.price * n : a.price);
+/** The small line under an add-on: its note (where delivery goes) and when it is free */
+export const addonSub = (a) => [a.note, a.freeFrom && a.price ? t('ฟรีเมื่อเช่า {n} วันขึ้นไป', { n: a.freeFrom }) : ''].filter(Boolean).join(' · ');
+
+/* ---------- when a shop hands bikes over (0056: shop.opening_hours, shop.closures, server/lib/hours.js) ---------- */
+const isoDay = (d) => { const n = new Date(`${d}T00:00:00Z`).getUTCDay(); return n === 0 ? 7 : n; };
+export const WEEKDAYS = () => [t('จันทร์'), t('อังคาร'), t('พุธ'), t('พฤหัสบดี'), t('ศุกร์'), t('เสาร์'), t('อาทิตย์')];
+/** Why the shop cannot hand over or take back a bike on day d at time t: null when it can (server: closedAt) */
+export function closedAt(shop, d, time) {
+  if (!shop.week) return null;
+  const c = (shop.closures || []).find((x) => d >= x.from && d <= x.to);
+  if (c) return { code: 'shop_closed', day: d, reason: c.reason };
+  const w = shop.week[isoDay(d) - 1];
+  if (!w?.open) return { code: 'shop_closed', day: d, reason: null };
+  if (time && (time < w.from || time > w.to)) return { code: 'outside_hours', day: d, open: w.from, close: w.to };
+  return null;
+}
+/** The pick-up or the return of a search the shop cannot do (at: 'pick' | 'drop'), or null */
+export function closedFor(shop, s) {
+  const a = closedAt(shop, s.from, s.pick); if (a) return { ...a, at: 'pick' };
+  const b = closedAt(shop, s.to, s.drop); return b ? { ...b, at: 'drop' } : null;
+}
+/** "08:00–20:00 · ปิดพุธ": the shop's hours in a line (the shop's open/close before the API has answered) */
+export function hoursLine(shop) {
+  if (!shop.week) return t('เปิด {open}–{close} น.', { open: shop.open, close: shop.close });
+  const open = shop.week.filter((d) => d.open), shut = shop.week.filter((d) => !d.open).map((d) => WEEKDAYS()[d.weekday - 1]);
+  const from = open.map((d) => d.from).sort()[0], to = open.map((d) => d.to).sort().at(-1);
+  const same = open.every((d) => d.from === from && d.to === to);
+  return [t('เปิด {open}–{close} น.', { open: from, close: to }) + (same ? '' : ` ${t('(บางวันต่างกัน)')}`), shut.length ? t('ปิดทุก{days}', { days: shut.join(' ') }) : ''].filter(Boolean).join(' · ');
 }
