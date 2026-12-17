@@ -796,6 +796,57 @@ table('booking', 'handover_photos', 'รูปสภาพรถตอนส่�
       footer='std', checks=[('key', "((file_key ~ (('^private/handovers/'::text || (shop_id)::text) || '/[0-9a-f-]{36}\\.(jpg|png)$'::text)))", '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
+table('core', 'customer_blocks', 'การบล็อกลูกค้าแต่ละครั้ง (0055) · บล็อกอยู่ = จองใหม่ไม่ได้ทั้งเว็บ (POST /api/bookings ตอบ customer_blocked) การจองเดิมยังอยู่ · ปลดแล้วแถวยังอยู่เป็นประวัติ · ทีมงานบล็อกและปลดที่หน้า ลูกค้า ในหลังบ้าน',
+      [ID(), F('user_id', 'uuid', '', 'FK', False, 'บัญชีลูกค้าที่ถูกบล็อก · บล็อกที่ยังไม่ปลดมีได้ครั้งละหนึ่งแถวต่อคน', ref='core.users')],
+      [F('reason', 'text', 300, '', False, 'เหตุผลที่บล็อก 5–300 ตัวอักษร (ทีมงานเห็น ลูกค้าไม่เห็น) เช่น ไม่มารับรถ 3 ครั้งใน 60 วัน'),
+       F('blocked_by', 'uuid', '', 'FK', True, 'ทีมงานที่บล็อก', ref='core.users', default='app.user_id()'),
+       F('blocked_at', 'timestamptz', '', '', False, 'บล็อกเมื่อ', default='now()'),
+       F('lifted_at', 'timestamptz', '', '', True, 'ปลดบล็อกเมื่อ · Null = ยังบล็อกอยู่'),
+       F('lifted_by', 'uuid', '', 'FK', True, 'ทีมงานที่ปลดบล็อก', ref='core.users'),
+       F('lift_reason', 'text', 300, '', True, 'เหตุผลที่ปลดบล็อก 5–300 ตัวอักษร')],
+      footer='std', checks=[('lifted', '((((lifted_at IS NULL) = (lift_reason IS NULL)) AND ((lifted_at IS NULL) OR (lifted_at >= blocked_at))))', '')],
+      status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
+
+table('core', 'customer_notes', 'บันทึกของทีมงานเกี่ยวกับลูกค้า (0055) · ลูกค้าและร้านไม่เห็น · เขียนที่หน้า ลูกค้า ในหลังบ้าน',
+      [ID(), F('user_id', 'uuid', '', 'FK', False, 'ลูกค้าที่บันทึกถึง', ref='core.users')],
+      [F('body', 'text', 1000, '', False, 'ข้อความ เช่น โทรคุยแล้ว ลูกค้าแจ้งว่าเที่ยวบินเลื่อน')],
+      footer='std', status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
+
+table('booking', 'complaints', 'เรื่องร้องเรียน (0055) · หนึ่งเรื่องผูกกับการจองหนึ่งรายการ · ลูกค้าหรือร้านแจ้ง ทีมงานเปิดเรื่องแทน รับเรื่อง ขอข้อมูล ตัดสิน ปิดพร้อมผล · หลักฐาน = บันทึกส่งมอบ/รับคืน (0054) · ผลบันทึกอย่างเดียว เงินคืนทำที่หน้า คืนเงินและโอนให้ร้าน',
+      [ID(), F('ref_no', 'text', 12, 'UK', False, 'เลขเรื่องที่คนอ่าน เช่น C-1042 (sequence booking.complaint_no)', default="('C-' || nextval('booking.complaint_no'))"),
+       F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ร้องเรียน', ref='booking.bookings'), SHOP(desc='ร้านของการจอง (ซ้ำกับ bookings.shop_id ไว้กรอง)'),
+       F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าของการจอง (ซ้ำกับ bookings.customer_id ไว้กรอง)', ref='core.users')],
+      [F('raised_by', 'text', '', '', False, 'ใครแจ้ง: customer ลูกค้า · shop ร้าน', values=['customer', 'shop']),
+       F('kind', 'text', '', '', False, 'เรื่อง: deposit มัดจำ · damage ความเสียหาย · no_bike ร้านไม่มีรถ · extra_charge ค่าใช้จ่ายเพิ่ม · service บริการ · refund การคืนเงิน · other อื่นๆ',
+         values=['deposit', 'damage', 'no_bike', 'extra_charge', 'service', 'refund', 'other']),
+       F('title', 'text', 120, '', False, 'หัวเรื่องสั้นๆ 3–120 ตัวอักษร'),
+       F('detail', 'text', 2000, '', False, 'สิ่งที่ผู้แจ้งเล่า 5–2000 ตัวอักษร'),
+       F('amount', 'bigint', '', '', True, 'ยอดที่โต้แย้ง (สตางค์) · Null = ไม่เกี่ยวกับเงิน', money=True, nonneg=True),
+       F('status', 'text', '', '', False, 'new เปิดใหม่ · in_review กำลังดู · waiting_shop รอร้านตอบ · waiting_customer รอลูกค้าตอบ · closed ปิดแล้ว',
+         values=['new', 'in_review', 'waiting_shop', 'waiting_customer', 'closed'], default="'new'"),
+       F('assignee_id', 'uuid', '', 'FK', True, 'ทีมงานที่รับผิดชอบ · Null = ยังไม่มีคนรับ', ref='core.users'),
+       F('due_at', 'timestamptz', '', '', False, 'ต้องตอบหรือปิดภายใน (เริ่มต้น 2 วันหลังเปิด)', default="(now() + '2 days'::interval)"),
+       F('outcome', 'text', '', '', True, 'ผล: shop_right ร้านถูก · partial_refund คืนบางส่วน · full_refund คืนเต็ม · customer_pays ลูกค้าจ่ายร้าน · withdrawn ถอนเรื่อง',
+         values=['shop_right', 'partial_refund', 'full_refund', 'customer_pays', 'withdrawn']),
+       F('outcome_amount', 'bigint', '', '', True, 'ยอดตามผล (สตางค์) · มีเมื่อคืนเงินหรือลูกค้าต้องจ่าย', money=True, nonneg=True),
+       F('outcome_note', 'text', 500, '', True, 'เหตุผลของผล (ส่งถึงลูกค้าและร้านในอีเมลปิดเรื่อง)'),
+       F('closed_at', 'timestamptz', '', '', True, 'ปิดเรื่องเมื่อ'),
+       F('closed_by', 'uuid', '', 'FK', True, 'ทีมงานที่ปิดเรื่อง', ref='core.users')],
+      footer='std', checks=[('closed', "((((status = 'closed') = (closed_at IS NOT NULL)) AND ((status <> 'closed') OR ((outcome IS NOT NULL) AND (outcome_note IS NOT NULL)))))", ''),
+                            ('outcome_amount', "(((outcome IN ('partial_refund', 'full_refund', 'customer_pays')) = (outcome_amount IS NOT NULL)) OR (outcome IS NULL))", '')],
+      status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
+
+table('booking', 'complaint_events', 'ความเคลื่อนไหวของเรื่องร้องเรียน (0055) · บันทึกภายใน ข้อความถึงลูกค้าหรือร้าน (ส่งอีเมล email.complaint_update) การเปลี่ยนสถานะ ผู้รับผิดชอบ และผล',
+      [ID(), F('complaint_id', 'uuid', '', 'FK', False, 'เรื่องร้องเรียน', ref='booking.complaints')],
+      [F('kind', 'text', '', '', False, 'opened เปิดเรื่อง · note บันทึกภายใน · message ข้อความถึงลูกค้าหรือร้าน · status เปลี่ยนสถานะ · assign เปลี่ยนผู้รับผิดชอบ · closed ปิดพร้อมผล · reopened เปิดใหม่',
+         values=['opened', 'note', 'message', 'status', 'assign', 'closed', 'reopened']),
+       F('audience', 'text', '', '', False, 'ใครเห็น: team ทีมงานเท่านั้น · customer ส่งถึงลูกค้า · shop ส่งถึงร้าน', values=['team', 'customer', 'shop'], default="'team'"),
+       F('body', 'text', 2000, '', True, 'ข้อความ (บันทึกหรือข้อความที่ส่ง)'),
+       F('before', 'jsonb', '', '', True, 'ค่าก่อนเปลี่ยน เช่น {"status":"new"}'),
+       F('after', 'jsonb', '', '', True, 'ค่าหลังเปลี่ยน เช่น {"status":"in_review"}')],
+      footer='std', checks=[('message', "(((kind <> 'message') OR ((audience <> 'team') AND (body IS NOT NULL))))", '')],
+      status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
+
 table('shop', 'change_requests', 'ร้านที่เปิดแล้วขอแก้ชื่อ ย่าน ที่อยู่ หรือตำแหน่ง · changes = ค่าใหม่ {nameTh, nameEn, areaName, address, lat, lng} · ทีมงานอนุมัติในหลังบ้าน',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'),
        F('shop_id', 'uuid', '', 'FK', False, 'ร้านเจ้าของข้อมูล ใช้กับ Row Level Security', ref='shop.shops')],

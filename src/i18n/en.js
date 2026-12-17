@@ -265,6 +265,7 @@ export default {
   "จองแล้วได้รถแน่นอนไหม": "Is my bike guaranteed once I book?",
   "จองให้เสร็จสมบูรณ์": "Complete booking",
   "จองไม่สำเร็จ ลองอีกครั้ง": "Booking failed. Please try again.",
+  "บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม": "This account can't make new bookings right now. Please reply to any email from the Easy Rent team to ask why.",
   "จอมเทียน": "Jomtien",
   "จอมเทียน บางเสร่ เขาชีจรรย์": "Jomtien, Bang Saray and Khao Chi Chan",
   "จัดการการจอง": "Manage booking",

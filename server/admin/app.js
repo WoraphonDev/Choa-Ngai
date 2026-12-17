@@ -16,6 +16,7 @@ import { mountStaff } from './staff.js';
 import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-invoice-webhook.js';
 import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
+import { mountCustomers } from './customers.js';
 import { settingsOf } from '../lib/settings.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
@@ -513,6 +514,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountBookingMoney(r, { db, as, audit, adminOnly, stripeFetch });
   mountInvoiceReceipts(r, { db, as, audit, adminOnly });
   mountStripeInvoiceWebhook(r, { db, as, audit });
+  /* customers and complaints (server/admin/customers.js, 0055) */
+  mountCustomers(r, { db, as, audit, storage });
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });
   /* trips and activities shops sell, checked before they show (server/admin/tours.js) */

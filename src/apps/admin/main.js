@@ -15,6 +15,8 @@ import applications from './pages/applications.js';
 import shops from './pages/shops.js';
 import changes from './pages/changes.js';
 import { bookingsPage, bookingPage } from './pages/bookings.js';
+import customers from './pages/customers.js';
+import cases from './pages/cases.js';
 import { reviewsPage, questionsPage } from './pages/moderation.js';
 import guides from './pages/guides.js';
 import tours from './pages/tours.js';
@@ -77,7 +79,7 @@ const weeklyTransfers = weeklyBookingTransfersPage({
 
 const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
   { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
-    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }] },
+    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }] },
   { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
   ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }, { id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] }] : []),
   { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'จุดหมาย รุ่นรถ บริการ', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
@@ -107,6 +109,8 @@ const app = createShell({
     commission: page(commission),
     bookings: page(bookingsPage),
     'bookings/:ref': page(bookingPage),
+    customers: page(customers),
+    cases: page(cases),
     reviews: page(reviewsPage),
     questions: page(questionsPage),
     guides: page(guides),

@@ -231,6 +231,9 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       fail(422, 'online_booking_too_soon');
     }
     const res = await as(c, async (tx) => {
+      /* blocked by the team (core.customer_blocks, 0055): no new bookings anywhere; the ones made stay */
+      const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
+      if (blocked) fail(403, 'customer_blocked');
       if (waiting) {
         await tx`select pg_advisory_xact_lock(hashtextextended('booking-online:' || ${uid}, 0))`;
         const [pending] = await tx`select ref_no from booking.bookings where customer_id=${uid} and status='awaiting_payment'`;
