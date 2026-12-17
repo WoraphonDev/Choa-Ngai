@@ -11,7 +11,7 @@ import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, userId, uuid } from '../lib/http.js';
 import { diffDays } from '../lib/pricing.js';
-import { bookingDetail } from './customer.js';
+import { bookingDetail, queueBookingMail } from './customer.js';
 import { notifyReply, notifyStep } from '../lib/notify.js';
 import { setupOf, freeSlug, photosOf, pendingChangeOf } from '../lib/onboarding.js';
 import { bodyLimit } from 'hono/body-limit';
@@ -19,6 +19,8 @@ import { randomUUID } from 'node:crypto';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { pmsRoutes } from './partner-pms.js';
 import { businessRoutes } from './partner-business.js';
+import { bikesRoutes } from './partner-bikes.js';
+import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../lib/handover.js';
 import { needFresh } from '../lib/reauth.js';
 import { guestForShop } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
@@ -188,24 +190,30 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     return c.json({ ok: v.ok, ...(v.ok ? {} : { triesLeft: v.triesLeft }) });
   });
 
+  /* pickup and return may carry the hand-over record (0054, lib/handover.js): { handover: PickupIn | ReturnIn }.
+     The web app always sends it; without it (an older client, a shop's own system) the step is saved as before. */
+  const StepIn = PinIn.extend({ handover: z.unknown().optional() });
   r.post('/bookings/:ref/:step{pickup|return|no-show}', async (c) => {
-    const { pin } = parse(PinIn, await c.req.json().catch(() => ({})));
+    const { pin, handover: raw } = parse(StepIn, await c.req.json().catch(() => ({})));
     const step = STEPS[c.req.param('step')];
+    const record = raw == null || step.to === 'no_show' ? null : parse(step.to === 'picked_up' ? PickupIn : ReturnIn, raw);
     if (pin && step.to === 'picked_up') { const v = await checkPin(c, pin); if (!v.ok) pinError(v, fail); }
     return asShop(c, async (tx) => {
-    const [b] = await tx`select id, status, pick_at from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
+    const [b] = await tx`select id, shop_id, status, pick_at, bike_count, deposit_amount from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== step.from) fail(409, 'wrong_status', { status: b.status });
     if (step.to === 'no_show' && new Date(b.pickAt) > new Date()) fail(409, 'pickup_time_not_reached');
-    const after = { status: step.to, ...(step.to === 'picked_up' ? { pinChecked: !!pin } : {}) };
     await tx`update booking.bookings set status = ${step.to}, ${step.set(tx)} where id = ${b.id}`;
+    const handover = record ? await (step.to === 'picked_up' ? recordPickup : recordReturn)(tx, b, record) : null;
+    const after = { status: step.to, ...(step.to === 'picked_up' ? { pinChecked: !!pin } : {}), ...(handover ? { handover: handoverLog(handover, step.to) } : {}) };
     await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
              values (${c.get('shopId')}, ${b.id}, ${step.kind}, 'shop', ${tx.json({ status: b.status })}, ${tx.json(after)})`;
     await audit(tx, c, `booking.${step.kind}`, 'booking.bookings', b.id, { status: b.status }, after);
     if (step.to === 'no_show') await tx`select booking.release_inventory(${b.id})`;
     const done = await bookingDetail(tx, tx`b.id = ${b.id}`);
     await notifyStep(tx, done);
-    return c.json({ booking: done });
+    if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy
+    return c.json({ booking: done, handover });
     });
   });
 
@@ -242,6 +250,37 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       await audit(tx, c, 'fleet.update', 'shop.fleet_lines', line.id,
         { units: line.units, basePricePerDay: line.basePricePerDay, isOnSale: line.isOnSale }, next);
       return c.json({ line: after });
+    });
+  });
+
+  /* ---------- long-stay discounts: rent N days or more, the price per day drops X% (shop.long_stay_discounts) ----------
+     The shop keeps up to 3 tiers; a longer tier must take off more. Saving sends the whole list: tiers left out are archived
+     (the app role may not delete), a tier brought back is un-archived. Bookings already made keep their price. */
+  const dealsOf = (tx, shopId) => tx`select min_days, discount_pct::float8 as discount_pct, label_th, row_version from shop.long_stay_discounts
+                                     where shop_id = ${shopId} and archived_at is null order by min_days`;
+  r.get('/long-stay', (c) => asShop(c, async (tx) => c.json({ discounts: await dealsOf(tx, c.get('shopId')) })));
+
+  const dealLabel = (n) => (n >= 28 ? 'ดีลรายเดือน' : n >= 7 ? 'ดีลรายสัปดาห์' : 'ดีลเช่าหลายวัน');
+  const LongStayIn = z.object({ discounts: z.array(z.object({ minDays: z.number().int().min(2).max(90), discountPct: z.number().int().min(1).max(50) })).max(3) });
+  r.put('/long-stay', async (c) => {
+    const input = parse(LongStayIn, await body(c));
+    const tiers = [...input.discounts].sort((a, b) => a.minDays - b.minDays);
+    if (new Set(tiers.map((d) => d.minDays)).size !== tiers.length) fail(422, 'same_days_twice');
+    if (tiers.some((d, i) => i && d.discountPct <= tiers[i - 1].discountPct)) fail(422, 'longer_must_save_more');
+    return asShop(c, async (tx) => {
+      await manager(tx);   // prices: owner or manager
+      const shopId = c.get('shopId');
+      const before = await dealsOf(tx, shopId);
+      const keep = tiers.map((d) => d.minDays);
+      await tx`update shop.long_stay_discounts set archived_at = now() where shop_id = ${shopId} and archived_at is null and not (min_days = any(${keep}::smallint[]))`;
+      for (const d of tiers) {
+        await tx`insert into shop.long_stay_discounts (shop_id, min_days, discount_pct, label_th) values (${shopId}, ${d.minDays}, ${d.discountPct}, ${dealLabel(d.minDays)})
+                 on conflict (shop_id, min_days) do update set discount_pct = excluded.discount_pct, label_th = excluded.label_th, archived_at = null`;
+      }
+      const after = await dealsOf(tx, shopId);
+      await audit(tx, c, 'long_stay.update', 'shop.shops', shopId,
+        { discounts: before.map(({ minDays, discountPct }) => ({ minDays, discountPct })) }, { discounts: tiers });
+      return c.json({ discounts: after });
     });
   });
 
@@ -290,6 +329,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     if (!['owner', 'manager'].includes(role)) fail(403, 'owner_only');
   };
   mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch });
+  bikesRoutes(r, { asShop, audit, storage, manager });   // รถแต่ละคัน and the hand-over photos (0054)
   const pendingShop = async (tx, c) => {
     const st = await setupOf(tx, c.get('shopId'));
     if (!st) fail(404, 'unknown_shop');

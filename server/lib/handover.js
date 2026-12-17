@@ -1,0 +1,144 @@
+/* รถแต่ละคัน (shop.bikes) และบันทึกส่งมอบ/รับคืน (booking.booking_handovers, handover_bikes, handover_photos), 0054.
+   Travellers still book "model × count"; the shop picks the actual bikes at hand-over. A bike is out while a hand-over of
+   it has not come back (in_fuel is null): the database lets a bike be out on one booking at a time. A bike in repair, or
+   whose insurance (พ.ร.บ.) or road tax has run out, cannot be handed over. */
+import { z } from 'zod';
+import { fail } from './errors.js';
+import { todayTh } from './http.js';
+
+export const FUEL = 4;   // 0 empty … 4 full
+export const SIDES = ['front', 'back', 'left', 'right'];
+export const DOCS = ['id_card', 'passport', 'licence_th', 'licence_intl', 'licence_home'];
+
+const text = (min, max) => z.string().trim().min(min).max(max);
+const opt = (max) => z.string().trim().max(max).nullish().transform((v) => v || null);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v || null);
+const km = z.number().int().min(0).max(2_000_000);
+const satang = z.number().int().min(0).max(100_000_000);
+
+export const BikeIn = z.object({
+  fleetLineId: z.string().uuid(),
+  plateNo: text(2, 20).transform((v) => v.replace(/\s+/g, ' ')),
+  plateProvince: text(2, 40),
+  modelYear: z.number().int().min(1990).max(2100).nullish().transform((v) => v ?? null),
+  color: opt(30),
+  odometerKm: km.default(0),
+  insuranceExpiresOn: date,
+  taxExpiresOn: date,
+  status: z.enum(['ready', 'repair']).default('ready'),
+  statusNote: opt(200),
+  rowVersion: z.number().int().optional(),
+});
+
+/** the shop's bikes, in use first by model then plate · out: the booking a bike is out on · km: its latest odometer */
+export const bikesOf = (tx, shopId, where = tx`true`) => tx`
+  select k.id, k.fleet_line_id, m.code as model, m.name as model_name, k.plate_no, k.plate_province, k.model_year, k.color,
+         greatest(k.odometer_km, coalesce((select max(greatest(hb.out_odometer_km, coalesce(hb.in_odometer_km, 0))) from booking.handover_bikes hb
+                                           where hb.bike_id = k.id and hb.archived_at is null), 0)) as km,
+         k.odometer_km, k.insurance_expires_on::text, k.tax_expires_on::text, k.status, k.status_note, k.row_version,
+         (select b.ref_no from booking.handover_bikes hb join booking.booking_handovers h on h.id = hb.handover_id join booking.bookings b on b.id = h.booking_id
+           where hb.bike_id = k.id and hb.in_fuel is null and hb.archived_at is null limit 1) as out_ref
+  from shop.bikes k join shop.fleet_lines f on f.id = k.fleet_line_id join catalog.bike_models m on m.id = f.bike_model_id
+  where k.shop_id = ${shopId} and k.archived_at is null and ${where}
+  order by m.name, k.plate_no`;
+
+/** why a bike cannot go out today, or null */
+export const notReady = (k, today = todayTh()) => {
+  if (k.outRef) return 'bike_out';
+  if (k.status !== 'ready') return 'bike_in_repair';
+  if (k.insuranceExpiresOn && k.insuranceExpiresOn < today) return 'insurance_expired';
+  if (k.taxExpiresOn && k.taxExpiresOn < today) return 'tax_expired';
+  return null;
+};
+
+/* ---------- hand-over: the shop gives the bikes ---------- */
+const BikeOut = z.object({ slot: z.number().int().min(0).max(49), bikeId: z.string().uuid().nullish(), odometerKm: km,
+  fuel: z.number().int().min(0).max(FUEL), marks: opt(300) });
+export const PickupIn = z.object({
+  docs: z.array(z.enum(DOCS)).min(1).max(5).transform((a) => [...new Set(a)]),
+  depositMethod: z.enum(['cash', 'transfer', 'passport', 'none']),
+  depositAmount: satang,
+  bikes: z.array(BikeOut).min(1).max(50),
+});
+const BikeIn2 = z.object({ slot: z.number().int().min(0).max(49), odometerKm: km, fuel: z.number().int().min(0).max(FUEL), damage: opt(300) });
+export const ReturnIn = z.object({
+  bikes: z.array(BikeIn2).min(1).max(50),
+  fuelCharge: satang.default(0), lateCharge: satang.default(0), damageCharge: satang.default(0),
+  depositReturned: satang, note: opt(500),
+});
+
+const slotsOk = (list, n) => list.length === n && new Set(list.map((x) => x.slot)).size === n && list.every((x) => x.slot < n);
+
+/** the photos taken so far for a booking (in use): [{ id, stage, slot, side }] */
+export const photosOf = (tx, bookingId) => tx`
+  select id, stage, slot, side from booking.handover_photos where booking_id = ${bookingId} and archived_at is null order by stage desc, slot, side`;
+
+/** record the hand-over of booking b ({ id, shopId, bikeCount, depositAmount }) in the caller's transaction → plates handed over */
+export async function recordPickup(tx, b, h) {
+  if (!slotsOk(h.bikes, b.bikeCount)) fail(422, 'bike_count', { bikes: b.bikeCount });
+  if (h.depositAmount > 0 && ['passport', 'none'].includes(h.depositMethod)) fail(422, 'deposit_method');
+  /* the four sides of every bike, taken before saving */
+  const shots = await photosOf(tx, b.id);
+  const missing = h.bikes.flatMap(({ slot }) => SIDES.filter((s) => !shots.some((p) => p.stage === 'out' && p.slot === slot && p.side === s)).map((side) => ({ slot, side })));
+  if (missing.length) fail(422, 'photos_missing', { missing });
+  const ids = h.bikes.map((x) => x.bikeId).filter(Boolean);
+  if (new Set(ids).size !== ids.length) fail(422, 'same_bike_twice');
+  const known = ids.length ? await bikesOf(tx, b.shopId, tx`k.id = any(${ids}::uuid[])`) : [];
+  for (const id of ids) {
+    const k = known.find((x) => x.id === id);
+    if (!k) fail(422, 'unknown_bike', { bikeId: id });
+    const why = notReady(k);
+    if (why) fail(409, why, { bikeId: id, plate: `${k.plateNo} ${k.plateProvince}`, ref: k.outRef ?? undefined });
+  }
+  const [row] = await tx`insert into booking.booking_handovers (shop_id, booking_id, docs_checked, deposit_method, deposit_amount)
+    values (${b.shopId}, ${b.id}, ${h.docs}, ${h.depositMethod}, ${h.depositAmount}) returning id`;
+  for (const x of h.bikes) {
+    const k = known.find((y) => y.id === x.bikeId);
+    await tx`insert into booking.handover_bikes (shop_id, handover_id, slot, bike_id, plate, out_odometer_km, out_fuel, out_marks)
+      values (${b.shopId}, ${row.id}, ${x.slot}, ${x.bikeId ?? null}, ${k ? `${k.plateNo} ${k.plateProvince}` : null}, ${x.odometerKm}, ${x.fuel}, ${x.marks})`;
+  }
+  return handoverOf(tx, b.id);
+}
+
+/** record the return of booking b in the caller's transaction (its hand-over must be on record) */
+export async function recordReturn(tx, b, r) {
+  const [h] = await tx`select id, deposit_amount from booking.booking_handovers where booking_id = ${b.id} and archived_at is null for update`;
+  if (!h) fail(409, 'no_handover');
+  const rows = await tx`select id, slot, out_odometer_km from booking.handover_bikes where handover_id = ${h.id} and archived_at is null`;
+  if (!slotsOk(r.bikes, rows.length)) fail(422, 'bike_count', { bikes: rows.length });
+  if (r.depositReturned > Number(h.depositAmount)) fail(422, 'deposit_back_too_much', { deposit: Number(h.depositAmount) });
+  for (const x of r.bikes) {
+    const row = rows.find((y) => y.slot === x.slot);
+    if (x.odometerKm < row.outOdometerKm) fail(422, 'odometer_back', { slot: x.slot, out: row.outOdometerKm });
+    await tx`update booking.handover_bikes set in_odometer_km = ${x.odometerKm}, in_fuel = ${x.fuel}, in_damage = ${x.damage} where id = ${row.id}`;
+  }
+  await tx`update booking.booking_handovers set in_at = now(), in_by = app.user_id(), fuel_charge = ${r.fuelCharge}, late_charge = ${r.lateCharge},
+           damage_charge = ${r.damageCharge}, deposit_returned = ${r.depositReturned}, return_note = ${r.note} where id = ${h.id}`;
+  return handoverOf(tx, b.id);
+}
+
+/** a booking's hand-over as the pages and emails show it, or null */
+export async function handoverOf(tx, bookingId) {
+  const [h] = await tx`
+    select h.id, h.docs_checked, h.deposit_method, h.deposit_amount, h.out_at, h.in_at, h.fuel_charge, h.late_charge, h.damage_charge,
+           h.deposit_returned, h.return_note, ou.display_name as out_by_name, iu.display_name as in_by_name
+    from booking.booking_handovers h left join core.users ou on ou.id = h.out_by left join core.users iu on iu.id = h.in_by
+    where h.booking_id = ${bookingId} and h.archived_at is null`;
+  if (!h) return null;
+  const bikes = await tx`
+    select hb.slot, hb.bike_id, hb.plate, m.name as model_name, hb.out_odometer_km, hb.out_fuel, hb.out_marks, hb.in_odometer_km, hb.in_fuel, hb.in_damage
+    from booking.handover_bikes hb left join shop.bikes k on k.id = hb.bike_id left join shop.fleet_lines f on f.id = k.fleet_line_id
+      left join catalog.bike_models m on m.id = f.bike_model_id
+    where hb.handover_id = ${h.id} and hb.archived_at is null order by hb.slot`;
+  const num = (v) => (v == null ? null : Number(v));
+  return { docsChecked: h.docsChecked, depositMethod: h.depositMethod, depositAmount: num(h.depositAmount), outAt: h.outAt, outBy: h.outByName ?? null,
+    inAt: h.inAt, inBy: h.inByName ?? null, fuelCharge: num(h.fuelCharge), lateCharge: num(h.lateCharge), damageCharge: num(h.damageCharge),
+    depositReturned: num(h.depositReturned), returnNote: h.returnNote,
+    bikes: bikes.map((x) => ({ slot: x.slot, bikeId: x.bikeId, plate: x.plate, model: x.modelName ?? null, outKm: x.outOdometerKm, outFuel: x.outFuel,
+      outMarks: x.outMarks, inKm: x.inOdometerKm, inFuel: x.inFuel, inDamage: x.inDamage })) };
+}
+
+/** what the booking's history and the audit log keep of a hand-over step: the numbers, not the photos */
+export const handoverLog = (h, to) => (to === 'picked_up'
+  ? { docs: h.docsChecked, deposit: [h.depositMethod, h.depositAmount], bikes: h.bikes.map((x) => [x.plate, x.outKm, x.outFuel]) }
+  : { charges: [h.fuelCharge, h.lateCharge, h.damageCharge], depositReturned: h.depositReturned, bikes: h.bikes.map((x) => [x.plate, x.inKm, x.inFuel, x.inDamage]) });

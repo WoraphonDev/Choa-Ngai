@@ -755,6 +755,17 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
   .cn-fleet__model { grid-column: 1 / -1; }
   .cn-fleet__row > [data-th]::before { content: attr(data-th); display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); margin-bottom: 4px; }
 }
+/* tablet (and a phone turned sideways): the four settings in one line under the model, not two by two; phones upright keep two by two */
+@container (440px <= width < 822px) {
+  .cn-fleet__row { grid-template-columns: minmax(64px, auto) auto auto minmax(100px, 1fr); column-gap: clamp(12px, 3cqw, 22px); row-gap: 10px; align-items: start; padding-block: 12px; }
+  .cn-fleet__model img { width: 60px; height: 45px; }
+}
+/* wide tablet: the model and its settings in one line */
+@container (680px <= width < 822px) {
+  .cn-fleet__row { grid-template-columns: minmax(150px, 1fr) auto auto auto minmax(110px, auto); column-gap: 16px; }
+  .cn-fleet__model { grid-column: auto; align-self: center; }
+  .cn-fleet__model img { width: 48px; height: 36px; }
+}
 
 @media print {
   .gk-side, .gk-top, .gk-tabbar, .cn-lqwrap, .cn-back, .cn-manage, .gk-phead__actions, .cn-done { display: none !important; }
@@ -2444,3 +2455,129 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-draft__next { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--gk-line); }
 .cn-draft__check { display: flex; align-items: center; gap: 8px; }
 .cn-draft__wide { width: 100%; justify-content: center; }
+
+/* ---------- รถแต่ละคัน (0054, partner-bikes.js): the second tab of รุ่นรถและราคา ---------- */
+.cn-fleettabs { margin-bottom: 16px; }
+.cn-form__3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 560px) { .cn-form__3 { grid-template-columns: 1fr 1fr; } }
+.cn-grow { flex: 1; }
+.cn-kpi--warn > b { color: var(--gk-warn-text); }
+.cn-kpi--bad > b { color: var(--gk-bad-text); }
+.cn-bikes.gk-card { padding: 0; overflow: hidden; container-type: inline-size; }
+.cn-bikes__head, .cn-bikes__row { display: grid; grid-template-columns: minmax(104px, 1.1fr) minmax(120px, 1.4fr) 96px 74px 108px 108px minmax(120px, 1.2fr) 34px; gap: 12px; align-items: center; padding: 12px 18px; }
+.cn-bikes__head { background: var(--gk-card-2); color: var(--gk-muted); font-size: var(--gk-fs-xs); font-weight: var(--gk-w-semibold); }
+.cn-bikes__row { border-top: 1px solid var(--gk-line); }
+.cn-bikes__plate { display: grid; }
+.cn-bikes__plate small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-bikes__late { color: var(--gk-bad-text); font-weight: var(--gk-w-semibold); }
+.cn-bikes__status .gk-tag { white-space: normal; }
+.cn-bikes__act { justify-self: end; }
+.cn-bikes__foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
+.cn-bikes__foot p { margin: 0; }
+@container (max-width: 940px) {
+  .cn-bikes__head { display: none; }
+  .cn-bikes__row { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-inline: clamp(10px, 4cqw, 18px); }
+  .cn-bikes__plate { grid-column: 1 / 3; }
+  .cn-bikes__act { grid-column: 3; grid-row: 1; }
+  .cn-bikes__status { grid-column: 1 / -1; }
+  .cn-bikes__row > [data-th]::before { content: attr(data-th); display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); margin-bottom: 2px; }
+}
+@container (max-width: 440px) { .cn-bikes__row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cn-bikes__plate { grid-column: 1; } .cn-bikes__act { grid-column: 2; } }
+/* tablet: two short lines a bike, not three by three. Children: 1 plate, 2 model, 3 year·colour, 4 odometer, 5 insurance, 6 tax, 7 status, 8 edit */
+@container (620px <= width <= 940px) {
+  .cn-bikes__row { grid-template-columns: minmax(90px, .8fr) minmax(0, 1fr) minmax(0, 1.25fr) 150px 34px; row-gap: 6px; padding-block: 10px; }
+  .cn-bikes__row > :nth-child(1) { grid-column: 1; grid-row: 1 / 3; align-self: start; }
+  .cn-bikes__row > :nth-child(2) { grid-column: 2; grid-row: 1; }
+  .cn-bikes__row > :nth-child(3) { grid-column: 3; grid-row: 1; }
+  .cn-bikes__row > :nth-child(7) { grid-column: 4; grid-row: 1; }
+  .cn-bikes__row > :nth-child(8) { grid-column: 5; grid-row: 1; }
+  .cn-bikes__row > :nth-child(4) { grid-column: 2; grid-row: 2; }
+  .cn-bikes__row > :nth-child(5) { grid-column: 3; grid-row: 2; }
+  .cn-bikes__row > :nth-child(6) { grid-column: 4 / 6; grid-row: 2; }
+  .cn-bikes__row > :is(:nth-child(2), :nth-child(3), :nth-child(7))::before { display: none; }
+  .cn-bikes__row > :nth-child(7) { justify-self: end; }
+  .cn-bikes__row > :is(:nth-child(4), :nth-child(5), :nth-child(6)) { font-size: var(--gk-fs-sm); white-space: nowrap; }
+  .cn-bikes__row > :is(:nth-child(4), :nth-child(5), :nth-child(6))::before { display: inline; margin: 0 6px 0 0; }
+}
+@container (440px < width < 620px) {
+  .cn-bikes__row { grid-template-columns: repeat(3, minmax(0, 1fr)) 34px; row-gap: 6px; padding-block: 10px; }
+  .cn-bikes__row > :nth-child(1) { grid-column: 1 / 3; grid-row: 1; }
+  .cn-bikes__row > :nth-child(7) { grid-column: 3; grid-row: 1; justify-self: end; }
+  .cn-bikes__row > :nth-child(8) { grid-column: 4; grid-row: 1; }
+  .cn-bikes__row > :nth-child(2) { grid-column: 1 / 3; grid-row: 2; }
+  .cn-bikes__row > :nth-child(3) { grid-column: 3 / 5; grid-row: 2; }
+  .cn-bikes__row > :nth-child(4) { grid-column: 1; grid-row: 3; }
+  .cn-bikes__row > :nth-child(5) { grid-column: 2; grid-row: 3; }
+  .cn-bikes__row > :nth-child(6) { grid-column: 3 / 5; grid-row: 3; }
+  .cn-bikes__row > :is(:nth-child(2), :nth-child(3), :nth-child(7))::before { display: none; }
+}
+.gk-field[hidden] { display: none; }
+.cn-bikes__form { display: grid; gap: 14px; }
+.cn-bikes__form .cn-form__2, .cn-bikes__form .cn-form__3 { margin: 0; }
+.cn-bikes__form > p { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.cn-bikes__form > p svg { flex: none; margin-top: 2px; }
+.cn-bikes__foot p { display: flex; gap: 8px; align-items: flex-start; }
+.cn-bikes__foot p svg { flex: none; margin-top: 2px; }
+
+/* ---------- ส่งมอบรถ / รับรถคืน (0054, partner-handover.js) ---------- */
+.cn-hand { display: grid; gap: 16px; margin-block: 14px; }
+.cn-hand__bike { border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg, 14px); padding: 14px; margin: 0; display: grid; gap: 12px; min-width: 0; }
+.cn-hand__bike legend { padding-inline: 6px; margin: 0; }
+.cn-hand__bike > p { margin: 0; }
+.cn-hand__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.cn-hand__money { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.cn-hand .gk-seg { max-width: 100%; overflow-x: auto; }
+.cn-hand__tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cn-hand__tile { position: relative; aspect-ratio: 4 / 3; }
+.cn-hand__shot { display: block; height: 100%; cursor: pointer; }
+.cn-hand__ph { height: 100%; display: grid; place-content: center; justify-items: center; gap: 4px; border: 1.5px dashed var(--gk-line-2, var(--gk-line)); border-radius: 12px;
+  background: var(--gk-card-2) center / cover no-repeat; color: var(--gk-muted); transition: border-color .15s; }
+.cn-hand__shot:hover .cn-hand__ph, .cn-hand__shot:focus-within .cn-hand__ph { border-color: var(--gk-accent); color: var(--gk-accent); }
+.cn-hand__tile.is-done .cn-hand__ph { border-style: solid; border-color: transparent; }
+.cn-hand__tile.is-done .cn-hand__ph svg { display: none; }
+.cn-hand__tile.is-done .cn-hand__ph small { position: absolute; left: 6px; bottom: 6px; background: rgb(0 0 0 / .6); color: #fff; padding: 1px 8px; border-radius: 99px; }
+.cn-hand__tile.is-missing .cn-hand__ph { border-color: var(--gk-bad); color: var(--gk-bad-text); background-color: var(--gk-bad-soft); }
+.cn-hand__tile.is-busy { opacity: .55; pointer-events: none; }
+.cn-hand__see { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 99px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
+.cn-hand__see[hidden] { display: none; }
+.cn-hand__thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+.cn-hand__thumb { width: 64px; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--gk-line); border-radius: 8px; overflow: hidden; background: var(--gk-card-2); cursor: zoom-in; }
+.cn-hand__thumb span { display: block; width: 100%; height: 100%; background: center / cover no-repeat; }
+.cn-hand__sum { display: grid; gap: 4px; padding-block: 10px; border-top: 1px solid var(--gk-line); }
+.cn-hand__sum small { color: var(--gk-muted); }
+.cn-hand [data-diff] { font-weight: var(--gk-w-semibold); }
+@media (max-width: 900px) { .cn-hand__money { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .cn-hand__row { grid-template-columns: 1fr; } .cn-hand__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cn-hand__tiles { max-width: 560px; }
+.cn-hand .gk-seg { width: fit-content; }
+.cn-pbk__hand > .cn-h3 + .cn-small { margin: -6px 0 12px; }
+.cn-hand .gk-chip { --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-2); }   /* orange, never black */
+.cn-hand .gk-chip[aria-pressed="true"] { border-color: var(--gk-accent); }
+.cn-hand__charges { padding-top: 10px; border-top: 1px solid var(--gk-line); }
+.cn-hand > .cn-kv, .cn-hand > p { margin: 0; }
+
+/* ---------- ส่วนลดเช่านาน (partner-longstay.js): the strip over รุ่นรถและราคา and its dialog ---------- */
+.cn-deals { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px; margin-bottom: 14px; }
+.cn-deals__title { font-size: var(--gk-fs-md); }
+.cn-deals__pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cn-deals__pill { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 12px; border-radius: 99px; background: var(--gk-card-2); font-weight: var(--gk-w-semibold); white-space: nowrap; }
+.cn-deals__pill em { font-style: normal; color: var(--gk-good-text); }
+.cn-deals__note { flex: 1; min-width: 160px; font-size: var(--gk-fs-sm); }
+.cn-deals [data-deals-edit] { margin-left: auto; }
+.cn-fleet__see small { line-height: 1.45; }
+.cn-tiers { display: grid; gap: 10px; }
+.cn-tier { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 10px 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: 14px; }
+.cn-tier__g { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cn-tier .gk-input { width: 72px; text-align: center; }
+.cn-tier__ex { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+.cn-tiers__add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.cn-tiers__note { display: flex; gap: 8px; margin: 14px 0 0; font-size: var(--gk-fs-sm); }
+.cn-tiers__none { margin: 0; padding: 14px; border: 1px dashed var(--gk-line); border-radius: 14px; text-align: center; }
+.cn-tiers + .cn-tiers__add + [data-err] { margin-top: 12px; }
+@media (max-width: 560px) {
+  .cn-tier { grid-template-columns: minmax(0, 1fr) auto; }
+  .cn-tier__g:nth-child(2) { grid-row: 2; }
+  .cn-tier__ex { grid-column: 1 / -1; }
+  .cn-tier > :last-child { grid-row: 1; grid-column: 2; }
+  .cn-tier .gk-input { width: 64px; }
+}

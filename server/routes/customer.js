@@ -107,6 +107,8 @@ const MAIL = {
   overbooking: [null, 'email.shop_overbooking'],                    // the shop has to act; the traveller is not worried yet
   overbooked: ['email.booking_overbooked', null],                   // past the shop's time: the traveller may cancel free or move
   addons_added: [null, 'email.shop_booking_addons_added'],          // the traveller added add-ons after booking (0025): the shop prepares them
+  handover: ['email.booking_handover', null],                       // the hand-over record (0054): what the bike was like when it went out
+  return_summary: ['email.booking_return_summary', null],           // and when it came back, with any charges and the deposit returned
 };
 
 /** Queue a booking's emails in the caller's transaction, so they go out only if the change is made.
