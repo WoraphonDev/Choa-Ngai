@@ -445,6 +445,7 @@ export default {
         } catch (err) {
           done.disabled = false; done.classList.remove('gk-is-busy');
           if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
+          if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
             M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });

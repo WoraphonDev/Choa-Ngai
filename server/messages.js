@@ -908,6 +908,31 @@ const TEMPLATES = {
       link: `${ctx.siteUrl}/partner/#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
     });
   },
+  /* เรื่องร้องเรียน (0055, server/admin/customers.js): a message from the team, or the outcome, to the traveller or the shop */
+  'email.complaint_update': (p, ctx) => {
+    const en = langOf(p) === 'en', shop = p.audience === 'shop';
+    const baht = (n) => `฿${Math.round(n / 100).toLocaleString('en-US')}`;
+    const OUT = en
+      ? { shop_right: 'The shop was right: no refund', partial_refund: `Partial refund of ${baht(p.amount || 0)} to the traveller`, full_refund: `Full refund of ${baht(p.amount || 0)} to the traveller`,
+          customer_pays: `The traveller pays the shop ${baht(p.amount || 0)}`, withdrawn: 'The case was withdrawn' }
+      : { shop_right: 'ร้านถูกต้อง ไม่คืนเงิน', partial_refund: `คืนเงินลูกค้าบางส่วน ${baht(p.amount || 0)}`, full_refund: `คืนเงินลูกค้าเต็มจำนวน ${baht(p.amount || 0)}`,
+          customer_pays: `ลูกค้าจ่ายให้ร้าน ${baht(p.amount || 0)}`, withdrawn: 'ผู้แจ้งถอนเรื่อง' };
+    const closed = p.kind === 'closed';
+    const link = shop ? `${ctx.siteUrl}/partner/#/bookings/${encodeURIComponent(p.bookingRef)}` : `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.bookingRef)}`;
+    return onboardMail(p, ctx, en ? {
+      subject: closed ? `Case ${p.ref} closed: ${p.title}` : `About case ${p.ref}: ${p.title}`,
+      headline: closed ? `Case ${p.ref} is closed` : `A message about case ${p.ref}`,
+      lines: [`${p.title} · booking ${p.bookingRef} · ${p.shop}`, ...(closed ? [`Outcome: ${OUT[p.outcome]}`] : []),
+        'Reply to this email if you have more to add.'],
+      note: p.message, noteLabel: closed ? 'Why' : 'From the Easy Rent team', link, cta: shop ? 'Open the booking' : 'Open your trip', team: 'The Easy Rent team',
+    } : {
+      subject: closed ? `ปิดเรื่อง ${p.ref}: ${p.title}` : `เรื่อง ${p.ref}: ${p.title}`,
+      headline: closed ? `ปิดเรื่อง ${p.ref} แล้ว` : `ข้อความเรื่อง ${p.ref}`,
+      lines: [`${p.title} · การจอง ${p.bookingRef} · ${p.shop}`, ...(closed ? [`ผล: ${OUT[p.outcome]}`] : []),
+        'มีข้อมูลเพิ่ม ตอบกลับอีเมลนี้ได้เลย'],
+      note: p.message, noteLabel: closed ? 'เหตุผล' : 'จากทีมงานเช่าง่าย', link, cta: shop ? 'เปิดการจอง' : 'เปิดทริปของคุณ', team: 'ทีมงานเช่าง่าย',
+    });
+  },
   'email.shop_opened': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName} is open for bookings`,
     headline: 'Your shop is open for bookings',
