@@ -21,6 +21,8 @@ import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
+import { BANKS, pick, profileOf, shown } from '../lib/business.js';
+import { bookHeaders } from '../routes/partner-business.js';
 import { originOf, ownOrigins, sameOrigin, securityHeaders } from '../lib/guard.js';
 import { requestInfo, currentRequest } from '../lib/request-info.js';
 
@@ -198,21 +200,26 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* ---------- shops: every shop, and suspending one (admins only) ---------- */
   r.get('/shops', (c) => as(db, c, async (tx) => {
-    const q = parse(page.extend({ status: z.enum(['active', 'suspended', 'pending', 'closed', 'all']).default('all'), q: z.string().trim().max(80).optional() }), c.req.query());
+    const q = parse(page.extend({ status: z.enum(['active', 'suspended', 'pending', 'closed', 'all']).default('all'), q: z.string().trim().max(80).optional(),
+      business: z.enum(['submitted']).optional() }), c.req.query());
     const like = q.q ? `%${q.q.replace(/[%_\\]/g, '\\$&')}%` : null;
     const where = tx`s.archived_at is null ${q.status === 'all' ? tx`` : tx`and s.status = ${q.status}`}
-      ${like ? tx`and (s.name_th ilike ${like} or s.name_en ilike ${like} or s.slug ilike ${like} or s.phone ilike ${like})` : tx``}`;
+      ${like ? tx`and (s.name_th ilike ${like} or s.name_en ilike ${like} or s.slug ilike ${like} or s.phone ilike ${like})` : tx``}
+      ${q.business ? tx`and exists (select from shop.business_profiles bp where bp.shop_id = s.id and bp.status = ${q.business} and bp.archived_at is null)` : tx``}`;
     const rows = await tx`
       select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.review_score, s.review_count, s.is_preferred, ci.name_th as city,
         (select u.email from shop.shop_members m join core.users u on u.id = m.user_id where m.shop_id = s.id and m.role = 'owner' and m.archived_at is null limit 1) as owner_email,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.created_at > now() - interval '30 days')::int as bookings_30d,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels_30d,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
-        s.open_requested_at, s.review_note, s.created_at
+        s.open_requested_at, s.review_note, s.created_at,
+        (select bp.status from shop.business_profiles bp where bp.shop_id = s.id and bp.archived_at is null) as business_status
       from shop.shops s join catalog.cities ci on ci.id = s.city_id
       where ${where} order by s.open_requested_at is null, s.status <> 'suspended', s.status <> 'pending', s.name_th limit ${q.limit} offset ${q.offset}`;
     const [{ total }] = await tx`select count(*)::int as total from shop.shops s where ${where}`;
-    return c.json({ shops: rows, total });
+    const [{ businessWaiting }] = await tx`select count(*)::int as business_waiting from shop.business_profiles bp join shop.shops s on s.id = bp.shop_id
+                                           where bp.status = 'submitted' and bp.archived_at is null and s.archived_at is null`;
+    return c.json({ shops: rows, total, businessWaiting });
   }));
   /* a new shop the owner has set up: everything it will show, and what is still missing */
   r.get('/shops/:id/setup', (c) => as(db, c, async (tx) => {
@@ -299,6 +306,57 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
         }
       }
       return c.json({ shop: after });
+    });
+  });
+
+  /* ---------- ธุรกิจและบัญชีรับเงิน (0053, lib/business.js): the team checks what the owner sent against the page of the
+     bank book, then approves it (money may be paid to it) or sends it back with what to fix. Every look at the file
+     and every decision goes into the change history. ---------- */
+  r.get('/shops/:id/business', (c) => as(db, c, async (tx) => {
+    const id = parse(uuid, c.req.param('id'));
+    const [s] = await tx`select id, name_th, status from shop.shops where id = ${id} and archived_at is null`;
+    if (!s) fail(404, 'not_found');
+    const p = await profileOf(tx, id);
+    const owners = await tx`select u.display_name, u.email, u.phone from shop.shop_members m join core.users u on u.id = m.user_id
+                            where m.shop_id = ${id} and m.role = 'owner' and m.archived_at is null`;
+    const history = p ? await tx`select a.action, a.reason, a.created_at, coalesce(u.display_name, u.email) as actor
+                                 from sys.audit_log a left join core.users u on u.id = a.actor_user_id
+                                 where a.entity_type = 'shop.business_profiles' and a.entity_id = ${p.id}
+                                   and a.action in ('business.save', 'business.submit', 'business.book', 'business.approve', 'business.reject')
+                                 order by a.created_at desc limit 12` : [];
+    return c.json({ ...shown(p), bankName: p?.bankCode ? BANKS[p.bankCode] : null, shop: s, owners, history });
+  }));
+  r.get('/shops/:id/business/book', (c) => as(db, c, async (tx) => {
+    const id = parse(uuid, c.req.param('id'));
+    const p = await profileOf(tx, id);
+    if (!p?.bookKey || !PRIVATE_KEY.test(p.bookKey)) fail(404, 'not_found');
+    const bytes = await storage.get(p.bookKey);
+    if (!bytes) fail(404, 'file_missing');
+    await audit(tx, c, { shopId: id, action: 'business.book.view', entityType: 'shop.business_profiles', entityId: p.id, after: { mime: p.bookMime, sha256: p.bookSha256 } });
+    return c.body(bytes, 200, bookHeaders(p.bookMime, bytes.length, p.bookKey));
+  }));
+  r.put('/shops/:id/business/review', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    /* note: what was checked when approving (the change history wants it for risky work), what to fix when sending back */
+    const input = parse(z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().min(5, 'note').max(1000), version: z.number().int() }), await body(c));
+    return as(db, c, async (tx) => {
+      const before = await profileOf(tx, id);
+      if (!before) fail(404, 'not_found');
+      if (before.status !== 'submitted') fail(409, 'not_submitted', { status: before.status });
+      if (before.rowVersion !== input.version) fail(409, 'changed');   // the owner changed it while it was open here
+      const ok = input.decision === 'approve';
+      await tx`update shop.business_profiles set status = ${ok ? 'approved' : 'rejected'}, review_note = ${ok ? null : input.note},
+               verified_by = ${c.get('userId')}, verified_at = now() where id = ${before.id}`;
+      const after = await profileOf(tx, id);
+      await audit(tx, c, { shopId: id, action: ok ? 'business.approve' : 'business.reject', entityType: 'shop.business_profiles', entityId: before.id,
+        before: pick(before), after: pick(after), why: input.note, risky: ok });
+      const [s] = await tx`select name_th, name_en, language from shop.shops where id = ${id}`;
+      for (const o of await ownersOf(tx, id)) {
+        await tell(tx, o.userId, ok ? 'email.business_approved' : 'email.business_returned', { ...shopLang(s), ...(!ok && { note: input.note }) },
+          { title: ok ? 'บัญชีรับเงินผ่านการตรวจแล้ว' : 'ขอให้แก้ข้อมูลบัญชีรับเงิน', body: ok ? 'ใช้รับเงินค่าเช่าในรอบโอนถัดไป' : input.note.slice(0, 300),
+            link: '/partner/#/business', shopId: id });
+      }
+      return c.json(shown(after));
     });
   });
 

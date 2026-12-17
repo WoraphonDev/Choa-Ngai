@@ -1743,6 +1743,9 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__stats > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .cn-adm__stats svg { width: 14px; height: 14px; flex: none; color: var(--gk-accent); }
 .cn-adm__item .cn-prev__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cn-adm__hist { margin-top: 12px; font-size: var(--gk-fs-sm); }
+.cn-adm__hist summary { cursor: pointer; color: var(--gk-muted); }
+.cn-adm__hist ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 .cn-adm__item .cn-prev__acts > small { margin-right: auto; }
 .cn-adm__note { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--gk-bg-2); font-size: .9rem; }
 .cn-adm__note svg { width: 15px; height: 15px; flex: none; margin-top: 3px; color: var(--gk-muted); }
@@ -2039,6 +2042,36 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-policy__preview b { display: flex; gap: 6px; align-items: center; }
 .cn-policy__preview b svg { color: var(--gk-ok, #16a34a); }
 .cn-policy .cn-prev__acts { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+/* ธุรกิจและบัญชีรับเงิน (partner-business.js): two cards of fields, the review status beside them once there is room, a bar to save */
+.cn-biz { display: grid; gap: 14px; container-type: inline-size; }
+.cn-biz__cols { display: grid; gap: 14px; align-items: start; }
+.cn-biz__forms { display: grid; gap: 14px; min-width: 0; container-type: inline-size; }
+.cn-biz__card { display: grid; gap: 14px; padding: 18px 20px; }
+.cn-biz__card > .cn-muted { margin-top: -10px; }
+.cn-biz__card [hidden] { display: none; }
+.cn-biz__bank { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 620px) { .cn-biz__bank { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cn-biz__file { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg); border: 1px solid var(--gk-line); }
+.cn-biz__fileicon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--gk-card); color: var(--gk-muted); }
+.cn-biz__filename { display: grid; flex: 1 1 160px; min-width: 0; }
+.cn-biz__filename b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-biz__side { display: grid; gap: 14px; order: -1; }   /* one column: the review status first */
+.cn-biz__status { display: grid; gap: 10px; padding: 16px 18px; }
+.cn-biz__statushead { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.cn-biz__status p { margin: 0; }
+.cn-biz__note { padding: 12px 14px; border-radius: var(--gk-r-lg); background: color-mix(in srgb, var(--gk-bad, #dc2626) 8%, transparent); }
+.cn-biz__note small { color: var(--gk-muted); }
+.cn-biz__note p { margin: 2px 0 0; white-space: pre-line; }
+.cn-biz__need { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+.cn-biz__need li { display: flex; gap: 8px; align-items: center; color: var(--gk-muted); }
+.cn-biz__need li.is-done { color: var(--gk-text, inherit); }
+.cn-biz__need li.is-done svg { color: var(--gk-ok, #16a34a); }
+.cn-biz__why { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--gk-r-card); background: color-mix(in srgb, var(--gk-accent) 8%, transparent); font-size: var(--gk-fs-sm); }
+.cn-biz__why b { display: flex; gap: 6px; align-items: center; color: var(--gk-accent); }
+.cn-biz__why ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.cn-biz__bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 18px; }
+.cn-biz__btns { display: flex; gap: 10px; flex-wrap: wrap; }
+@container (min-width: 900px) { .cn-biz__cols { grid-template-columns: minmax(0, 1fr) 340px; } .cn-biz__side { order: 0; position: sticky; top: calc(var(--gk-top-h, 64px) + 16px); } }
 
 /* ---------- trips and activities (src/apps/customer/tours-ui.js, 0024) ---------- */
 .cn-tours { display: grid; gap: 14px; min-width: 0; }

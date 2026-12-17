@@ -4,13 +4,21 @@
    back with a note the shop sees. A suspended shop leaves the search and its page and takes no new bookings; the
    bookings it already has stay, so the team calls the travellers. */
 import * as C from '@gecko-ui-kit/components';
-import { toast, modal } from '@gecko-ui-kit/overlays';
+import { toast, modal, lightbox } from '@gecko-ui-kit/overlays';
 import { adm, tagOf, SHOP, pager, problem, askReason, who, when, satang } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
 
 let status = 'all', q = '';
 const STEP = { profile: 'ข้อมูลร้าน', location: 'ที่อยู่และแผนที่', bikes: 'รุ่นรถและราคา' };
+/* ธุรกิจและบัญชีรับเงิน (0053): what the shop's owner sent, for the team to check before any money goes to it */
+const BUSINESS = { none: ['บัญชีรับเงิน: ยังไม่กรอก', 'plain'], draft: ['บัญชีรับเงิน: ร้านกำลังกรอก', 'plain'], submitted: ['บัญชีรับเงิน: รอตรวจ', 'warn'],
+  approved: ['บัญชีรับเงิน: ผ่านแล้ว', 'good'], rejected: ['บัญชีรับเงิน: ส่งกลับแล้ว', 'bad'] };
+const STATUS_TH = { draft: 'ร่าง', submitted: 'รอตรวจ', approved: 'ผ่านแล้ว', rejected: 'ส่งกลับแล้ว' };
+const ACTION_TH = { 'business.save': 'ร้านบันทึก', 'business.submit': 'ร้านส่งให้ตรวจ', 'business.book': 'ร้านแนบหน้าสมุดบัญชี', 'business.approve': 'ทีมงานอนุมัติ', 'business.reject': 'ทีมงานส่งกลับ' };
+const NEED_TH = { legalName: 'ชื่อตามทะเบียน', taxId: 'เลขผู้เสียภาษี', registeredAddress: 'ที่อยู่ตามทะเบียน', promptpayId: 'พร้อมเพย์', bankAccountNo: 'เลขบัญชี', accountName: 'ชื่อบัญชี', book: 'หน้าสมุดบัญชี' };
+const group = (s, sizes) => { let i = 0; return sizes.map((n) => s.slice(i, (i += n))).filter(Boolean).join('-'); };
+const taxShown = (t) => (t ? group(t, [1, 4, 5, 2, 1]) : '—');
 
 const pendingLine = (s) => s.openRequestedAt
   ? `<span class="is-warn">${icon('send')} ส่งให้ทีมตรวจ <b>${when(s.openRequestedAt)}</b></span>`
@@ -24,6 +32,7 @@ const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'i
     <span class="${s.shopCancels30d ? 'is-warn' : ''}">ร้านยกเลิก 30 วัน <b>${s.shopCancels30d}</b></span>
     <span>จองที่รอรับรถ <b>${s.upcoming}</b></span>
     ${s.isPreferred ? `<span>${icon('star')} ร้านแนะนำ</span>` : ''}`}
+    <span>${tagOf(BUSINESS, s.businessStatus || 'none')}</span>
   </div>
   <div class="cn-prev__acts">
     <small class="cn-muted">${esc(s.phone || '')}${s.ownerEmail ? ` · เจ้าของ ${esc(s.ownerEmail)}` : ''}</small>
@@ -31,6 +40,7 @@ const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'i
     <a class="gk-btn gk-btn--sm gk-btn--ghost" href="${linkTo('customer', `search/${s.slug}`)}" target="_blank" rel="noopener">${icon('eye')}<span>หน้าร้าน</span></a>
     <a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/bookings?shop=${esc(s.slug)}">${icon('book')}<span>การจอง</span></a>
     ${C.btn('ข้อมูลและรูป', { size: 'sm', variant: 'ghost', icon: 'image', attrs: 'data-review' })}`}
+    ${C.btn(s.businessStatus === 'submitted' ? 'ตรวจบัญชีรับเงิน' : 'บัญชีรับเงิน', { size: 'sm', variant: s.businessStatus === 'submitted' ? 'primary' : 'ghost', icon: 'wallet', attrs: 'data-business' })}
     ${who.role === 'admin' && s.status === 'active' ? C.btn('ระงับร้าน', { size: 'sm', variant: 'danger', attrs: 'data-suspend' }) : ''}
     ${who.role === 'admin' && s.status === 'suspended' ? C.btn('เปิดร้านอีกครั้ง', { size: 'sm', variant: 'primary', attrs: 'data-reinstate' }) : ''}
   </div>
@@ -61,16 +71,17 @@ export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'ร้านเช่า', sub: who.role === 'admin' ? 'ตรวจและเปิดร้านใหม่ ระงับร้านเมื่อมีเหตุจำเป็น ทุกครั้งต้องใส่เหตุผล' : 'ตรวจและเปิดร้านใหม่ได้ การระงับร้านทำได้เฉพาะทีมงานระดับ admin' }),
   body: (sub, app, route) => { status = route?.query?.get('status') || status; return `<div class="cn-prevbar cn-adm__bar">
       <form class="cn-adm__search" role="search"><input class="gk-input" type="search" name="q" value="${esc(q)}" placeholder="ชื่อร้าน ชื่ออังกฤษ หรือเบอร์โทร" aria-label="ค้นหาร้าน"></form>
-      ${C.seg('status', [['all', 'ทั้งหมด'], ['pending', 'รอเปิด'], ['active', 'เปิดอยู่'], ['suspended', 'ระงับ']], status, { size: 'sm' })}</div>
+      ${C.seg('status', [['all', 'ทั้งหมด'], ['pending', 'รอเปิด'], ['active', 'เปิดอยู่'], ['suspended', 'ระงับ'], ['business', 'รอตรวจบัญชี']], status, { size: 'sm' })}</div>
     <p class="cn-busy cn-busy--info" data-state hidden></p><ul class="cn-adm__list" data-list></ul>
     <button type="button" class="gk-btn cn-prevmore" data-more hidden>ดูเพิ่ม</button>`; },
   mount(el) {
     const list = el.querySelector('[data-list]'), state = el.querySelector('[data-state]');
+    let waiting = 0;
     const say = (t) => { state.hidden = !t; state.innerHTML = t ? `${icon('info')}<span>${t}</span>` : ''; };
     const p = pager({
       more: el.querySelector('[data-more]'),
-      fetch: async (offset) => { const r = await adm(`/shops?status=${status}&q=${encodeURIComponent(q)}&offset=${offset}&limit=30`); return { rows: r.shops, total: r.total }; },
-      draw: (rows) => { list.innerHTML = rows.map(rowHTML).join(''); say(rows.length ? '' : status === 'pending' ? 'ไม่มีร้านที่รอเปิด' : 'ไม่พบร้าน'); },
+      fetch: async (offset) => { const r = await adm(`/shops?${status === 'business' ? 'status=all&business=submitted' : `status=${status}`}&q=${encodeURIComponent(q)}&offset=${offset}&limit=30`); waiting = r.businessWaiting; return { rows: r.shops, total: r.total }; },
+      draw: (rows) => { list.innerHTML = rows.map(rowHTML).join(''); say(rows.length ? (status !== 'business' && waiting ? `บัญชีรับเงินรอตรวจ ${waiting} ร้าน · เลือก "รอตรวจบัญชี" เพื่อดูเฉพาะร้านเหล่านี้` : '') : status === 'pending' ? 'ไม่มีร้านที่รอเปิด' : status === 'business' ? 'ไม่มีบัญชีรับเงินที่รอตรวจ' : 'ไม่พบร้าน'); },
       onError: () => say('โหลดรายชื่อร้านไม่ได้ ลองใหม่อีกครั้ง'),
     });
     C.bindSeg(el.querySelector('.cn-adm__bar'), (k, v) => { status = v; p.load(true); });
@@ -122,7 +133,70 @@ export default {
       });
     };
 
+    /* the shop's business and payout details: every field, the bank book opened in place (each look is logged), the
+       last changes, and when it waits for the team, approve (what was checked) or send back (what to fix, the shop sees it) */
+    const business = async (s) => {
+      let d;
+      try { d = await adm(`/shops/${s.id}/business`); } catch (err) { toast(problem(err), { warn: true }); return; }
+      const b = d.profile, waits = b?.status === 'submitted';
+      const run = async (fn) => { try { await fn(); p.load(true); } catch (err) { toast(err.code === 'changed' ? 'ร้านเพิ่งแก้ข้อมูล เปิดดูใหม่อีกครั้ง' : err.code === 'not_submitted' ? 'รายการนี้ไม่ได้รอตรวจแล้ว' : problem(err), { warn: true }); } };
+      modal({
+        title: `บัญชีรับเงิน · ${s.nameTh}`, size: 'lg',
+        sub: !b ? 'ร้านยังไม่ได้กรอก' : b.status === 'submitted' ? `ร้านส่งให้ตรวจเมื่อ ${when(b.submittedAt)}` : `สถานะ: ${STATUS_TH[b.status]}${b.verifiedAt ? ` · ตรวจเมื่อ ${when(b.verifiedAt)}` : ''}`,
+        body: C.raw(!b ? '<p class="cn-muted">เจ้าของร้านยังไม่ได้กรอกข้อมูลผู้ประกอบการและบัญชีรับเงิน ระหว่างนี้ยังโอนเงินให้ร้านไม่ได้</p>' : `
+          ${b.status === 'rejected' && b.reviewNote ? `<p class="cn-adm__note">${icon('edit')}<span><b>ส่งกลับครั้งก่อน</b> ${esc(b.reviewNote)}</span></p>` : ''}
+          ${d.missing.length ? `<p class="cn-adm__note">${icon('info')}<span><b>ยังขาด</b> ${d.missing.map((k) => NEED_TH[k] || k).join(', ')}</span></p>` : ''}
+          ${kv([
+            ['ประเภท', b.entityType === 'company' ? 'นิติบุคคล' : 'บุคคลธรรมดา'],
+            ['ชื่อตามทะเบียน', `<b>${esc(b.legalName || '—')}</b>`],
+            ['เลขผู้เสียภาษี', `${taxShown(b.taxId)} · สาขา ${esc(b.branchCode)}${b.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}`],
+            ['VAT', b.vatRegistered ? 'จดแล้ว' : 'ยังไม่ได้จด'],
+            ['ที่อยู่ตามทะเบียน', esc(b.registeredAddress || '—')],
+            ['ช่องทางหลัก', b.payoutMethod === 'bank' ? 'บัญชีธนาคาร' : `พร้อมเพย์ <b>${esc(b.promptpayId || '—')}</b>`],
+            ['บัญชีธนาคาร', b.bankAccountNo ? `${esc(d.bankName || b.bankCode)} · <b>${esc(group(b.bankAccountNo, [3, 1, 5, 6]))}</b>${b.payoutMethod === 'bank' ? '' : ' (สำรอง)'}` : '—'],
+            ['ชื่อบัญชี', `<b>${esc(b.accountName || '—')}</b>`],
+            ['หน้าสมุดบัญชี', b.book ? `${esc(b.book.name)} · ${C.formatBytes(b.book.size)} ${C.btn('เปิดดู', { size: 'sm', icon: 'eye', attrs: 'data-book' })}` : '<b>ยังไม่ได้แนบ</b>'],
+            ['เจ้าของร้าน', d.owners.map((o) => `${esc(o.displayName)} · ${esc(o.email || o.phone || '')}`).join('<br>') || '—'],
+          ])}
+          ${waits ? '<p class="cn-muted">ตรวจ: ชื่อบัญชีในหน้าสมุดตรงกับชื่อตามทะเบียน · เลขบัญชีตรงกัน · เลขผู้เสียภาษีตรงกับทะเบียนพาณิชย์ที่แนบตอนสมัคร</p>' : ''}
+          ${d.history.length ? `<details class="cn-adm__hist"><summary>ประวัติล่าสุด</summary><ul>${d.history.map((h) => `<li><b>${ACTION_TH[h.action] || h.action}</b> · ${esc(h.actor || 'ระบบ')} · ${when(h.createdAt)}${h.reason ? `<br><small class="cn-muted">${esc(h.reason)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}`),
+        foot: C.raw(waits ? `${C.btn('ส่งกลับให้แก้', { attrs: 'data-reject' })}${C.btn('อนุมัติบัญชี', { variant: 'primary', icon: 'check', attrs: 'data-approve' })}` : C.btn('ปิด', { attrs: 'data-close' })),
+        onMount: (box, close) => {
+          box.querySelector('[data-book]')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget; btn.disabled = true;
+            let url;
+            try {
+              const r = await fetch(`/api/admin/shops/${s.id}/business/book`, { credentials: 'same-origin' });
+              if (!r.ok) throw Object.assign(new Error('fetch'), { code: (await r.json().catch(() => ({}))).error });
+              url = URL.createObjectURL(await r.blob());
+            } catch (err) { toast(err.code === 'file_missing' ? 'ไม่พบไฟล์ใน storage ขอให้ร้านแนบใหม่' : problem(err), { warn: true }); return; } finally { btn.disabled = false; }
+            const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
+            if (b.book.mime !== 'application/pdf') { lightbox([{ src: url, alt: `หน้าสมุดบัญชี ${s.nameTh}`, caption: `หน้าสมุดบัญชี · ${s.nameTh}`, from: btn }], { onClose: free }); return; }
+            modal({ title: 'หน้าสมุดบัญชี', sub: `${esc(s.nameTh)} · ${C.formatBytes(b.book.size)}`, size: 'lg', anchor: btn,
+              body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="หน้าสมุดบัญชี"><div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้</p></div></object>`),
+              foot: C.raw(C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })), onClose: free });
+          });
+          if (!waits) return;
+          box.querySelector('[data-approve]').addEventListener('click', async () => {
+            close();
+            const why = await askReason({ title: `อนุมัติบัญชีรับเงินของ ${s.nameTh}?`, ok: 'อนุมัติ', label: 'ตรวจอะไรแล้วบ้าง (บันทึกในประวัติการแก้ไข)',
+              placeholder: 'เช่น ชื่อบัญชีในหน้าสมุดตรงกับชื่อบริษัท เลขผู้เสียภาษีตรงกับหนังสือรับรอง',
+              body: C.raw('<p>เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนถัดไป เจ้าของร้านได้อีเมลแจ้ง</p>') });
+            if (why) run(async () => { await adm(`/shops/${s.id}/business/review`, { method: 'PUT', body: { decision: 'approve', note: why, version: b.rowVersion } }); toast('อนุมัติบัญชีรับเงินแล้ว', { icon: 'check' }); });
+          });
+          box.querySelector('[data-reject]').addEventListener('click', async () => {
+            close();
+            const note = await askReason({ title: `ส่งบัญชีรับเงินของ ${s.nameTh} กลับให้แก้`, ok: 'ส่งกลับ', label: 'ข้อความถึงร้าน (ร้านเห็นในเว็บร้านและในอีเมล)', max: 1000,
+              placeholder: 'เช่น ชื่อบัญชีไม่ตรงกับชื่อบริษัท หน้าสมุดบัญชีไม่ชัด อ่านเลขบัญชีไม่ได้' });
+            if (note) run(async () => { await adm(`/shops/${s.id}/business/review`, { method: 'PUT', body: { decision: 'reject', note, version: b.rowVersion } }); toast('ส่งกลับแล้ว ร้านได้อีเมลแจ้ง', { icon: 'check' }); });
+          });
+        },
+      });
+    };
+
     list.addEventListener('click', async (e) => {
+      const bz = e.target.closest('[data-business]');
+      if (bz) return business(p.rows.find((x) => x.id === bz.closest('[data-id]').dataset.id));
       const r = e.target.closest('[data-review]');
       if (r) return review(p.rows.find((x) => x.id === r.closest('[data-id]').dataset.id));
       const b = e.target.closest('[data-suspend], [data-reinstate]'); if (!b) return;
