@@ -18,6 +18,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { pmsRoutes } from './partner-pms.js';
+import { businessRoutes } from './partner-business.js';
 import { needFresh } from '../lib/reauth.js';
 import { guestForShop } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
@@ -45,6 +46,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   });
 
   pmsRoutes(r, { asShop, audit, pms, siteUrl, onQueued });   // จัดการร้าน › เชื่อมต่อ PMS, and settling an overbooking
+  businessRoutes(r, { asShop, audit, storage });   // ธุรกิจและบัญชีรับเงิน (0053), the owner only
 
   r.get('/shops', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => c.json({ shops: await tx`select * from app.my_shops()` })));
 

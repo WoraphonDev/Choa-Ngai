@@ -17,6 +17,7 @@ import tours from './pages/partner-tours.js';
 import join from './pages/partner-join.js';
 import team from './pages/partner-team.js';
 import invoices from './pages/partner-invoices.js';
+import business from './pages/partner-business.js';
 import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
 import { commissionPage } from '../commission-report.js';
 import { T } from '../../i18n.js';
@@ -27,6 +28,8 @@ import { suspendedBar } from './suspended-bar.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
 
 const canViewInvoices = store.remote && ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
+/* tax and payout details (0053) are the owner's alone; the demo without a server shows the page's empty state */
+const canViewBusiness = !store.remote || store.me()?.shops?.[0]?.role === 'owner';
 const weeklyTransfers = weeklyBookingTransfersPage({
   loadReport: (q) => api('/partner/weekly-booking-transfers?' + weeklyTransfersQuery(q), {shop: store.me()?.shops?.[0]?.shopId}),
   t: T,
@@ -77,6 +80,7 @@ const app = createShell({
       { id: 'calendar', label: T('ปฏิทินรถ'), icon: 'calendar', blurb: T('รถทุกคันกับการจองของแต่ละวัน') },
       { id: 'fleet', label: T('รุ่นรถและราคา'), icon: 'moto', blurb: T('ราคาต่อวัน จำนวนรถ ปิดการขาย') },
       { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร เวลาเปิดปิด ที่ตั้งร้าน') },
+      ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและบัญชีรับเงิน'), icon: 'wallet', blurb: T('เลขผู้เสียภาษีและบัญชีที่รับเงินค่าเช่า ทีมงานตรวจก่อนใช้') }] : []),
       { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
       ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
@@ -122,6 +126,7 @@ const app = createShell({
     calendar: page(pages.calendar),
     fleet: page(pages.fleet),
     details: page(details),
+    ...(canViewBusiness ? { business: page(business) } : {}),
     policy: page(policy),
     team: page(team),
     ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),

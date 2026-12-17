@@ -654,6 +654,31 @@ const TEMPLATES = {
     note: p.note,
     cta: 'แก้ไขร้าน',
   }),
+  /* the team checked the shop's business and payout details (server/admin/app.js PUT /shops/:id/business/review, 0053) */
+  'email.business_approved': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shopName}: payout account approved`,
+    headline: 'Your payout account is approved',
+    lines: [`We checked the business details and payout account of ${p.shopName}. Money travellers pay online will go to this account in the weekly payout.`,
+      'If you change any of these details, they go back to our team to check before the next payout.'],
+    cta: 'See the details', link: `${ctx.siteUrl}/partner/#/business`,
+  } : {
+    subject: `${p.shopName}: บัญชีรับเงินผ่านการตรวจแล้ว`,
+    headline: 'บัญชีรับเงินผ่านการตรวจแล้ว',
+    lines: [`ทีมงานตรวจข้อมูลผู้ประกอบการและบัญชีรับเงินของ ${p.shopName} แล้ว เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนรายสัปดาห์`,
+      'ถ้าแก้ข้อมูลเหล่านี้ ทีมงานจะตรวจอีกครั้งก่อนรอบโอนถัดไป'],
+    cta: 'ดูข้อมูล', link: `${ctx.siteUrl}/partner/#/business`,
+  }),
+  'email.business_returned': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shopName}: please check your payout details`,
+    headline: 'Please check your payout details',
+    lines: [`We could not approve the business details or payout account of ${p.shopName} yet. Please fix what is below, then press "Send for review" again.`],
+    note: p.note, cta: 'Fix the details', link: `${ctx.siteUrl}/partner/#/business`,
+  } : {
+    subject: `${p.shopName}: ขอให้แก้ข้อมูลบัญชีรับเงิน`,
+    headline: 'ขอให้แก้ข้อมูลบัญชีรับเงิน',
+    lines: [`ทีมงานยังอนุมัติข้อมูลผู้ประกอบการหรือบัญชีรับเงินของ ${p.shopName} ไม่ได้ ขอให้แก้ตามข้อความด้านล่าง แล้วกด "ส่งให้ทีมตรวจ" อีกครั้ง`],
+    note: p.note, cta: 'แก้ข้อมูล', link: `${ctx.siteUrl}/partner/#/business`,
+  }),
   /* the team suspended the shop, or opened it again (server/admin/app.js PUT /shops/:id/status): the reason is the one
      the team typed, which the shop also sees in the red bar on its site (0039 app.my_shops) */
   'email.shop_suspended': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
