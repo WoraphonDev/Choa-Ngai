@@ -16,6 +16,7 @@ import questions from './partner-questions.js';
 import bookingPage from './partner-booking.js';
 import bookingsPage from './partner-bookings.js';
 import { bikesPane } from './partner-bikes.js';
+import { ratesPane } from './partner-rates.js';
 import { dealsStrip, mountDeals, tiersText } from './partner-longstay.js';
 import { settleOverbooking } from '../../../api/pms.js';
 import { confirm } from '@gecko-ui-kit/overlays';
@@ -168,7 +169,8 @@ const fleet = {
   body: () => {
     const s = shop(), linked = store.remote ? s.fleet.some((l) => l.pms) : store.pms().connected;
     const pmsPrice = store.remote ? s.fleet.some((l) => l.pmsPrice) : store.pms().connected && store.pms().priceSource === 'pms';
-    return `${store.remote ? `<div class="cn-fleettabs">${C.seg('fleettab', [['models', T('รุ่นและราคา')], ['bikes', T('รถแต่ละคัน'), '', '']], fleetTab, { size: 'sm' })}</div>` : ''}
+    return `${store.remote ? `<div class="cn-fleettabs">${C.seg('fleettab', [['models', T('รุ่นและราคา')], ['rates', T('ราคาตามวัน')], ['bikes', T('รถแต่ละคัน'), '', '']], fleetTab, { size: 'sm' })}</div>` : ''}
+    <div class="cn-fleetpane" data-pane="rates" ${fleetTab === 'rates' ? '' : 'hidden'}></div>
     <div class="cn-fleetpane" data-pane="bikes" ${fleetTab === 'bikes' ? '' : 'hidden'}></div>
     <div class="cn-fleetpane" data-pane="models" ${fleetTab === 'models' ? '' : 'hidden'}>
     ${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}${dealsStrip(s, mayEdit())}<div class="gk-card cn-fleet" data-rise>
@@ -188,18 +190,19 @@ const fleet = {
   mount(el) {
     const off = [];
     /* รุ่นและราคา | รถแต่ละคัน: switched in place, the bikes loaded the first time their tab opens (partner-bikes.js, 0054) */
-    let stopBikes = null;
+    let stopBikes = null, stopRates = null;
     const show = (tab) => {
       fleetTab = tab;
       el.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
       if (tab === 'bikes' && !stopBikes) stopBikes = bikesPane(el.querySelector('[data-pane="bikes"]'));
+      if (tab === 'rates' && !stopRates) stopRates = ratesPane(el.querySelector('[data-pane="rates"]'));   // ราคาตามวัน (S6)
     };
     const tabs = el.querySelector('.cn-fleettabs');
     if (tabs) {
       C.bindSeg(tabs, (_, v) => show(v));
-      if (fleetTab === 'bikes') show('bikes');
+      if (fleetTab !== 'models') show(fleetTab);
     }
-    off.push(() => stopBikes?.());
+    off.push(() => stopBikes?.(), () => stopRates?.());
     /* ส่วนลดเช่านาน: the strip and every row's prices redrawn in place after a save */
     const sees = [];
     const models = el.querySelector('[data-pane="models"]');

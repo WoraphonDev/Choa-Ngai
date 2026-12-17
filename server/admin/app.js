@@ -17,6 +17,7 @@ import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-in
 import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
 import { mountCustomers } from './customers.js';
+import { mountBookingActions, staffNotesOf, CANCEL_REASONS } from './booking-actions.js';
 import { settingsOf } from '../lib/settings.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
@@ -441,9 +442,17 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   r.get('/bookings/:ref', (c) => as(db, c, async (tx) => {
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))}`);
     if (!b) fail(404, 'not_found');
-    const events = await tx`select kind, actor_type, before, after, created_at from booking.booking_events where booking_id = ${b.id} order by created_at, id`;
+    const events = await tx`select e.kind, e.actor_type, e.before, e.after, e.created_at,
+        case when e.actor_type = 'platform' then (select coalesce(u.display_name, u.email) from core.users u where u.id = e.created_by) end as staff
+      from booking.booking_events e where e.booking_id = ${b.id} order by e.created_at, e.id`;
     const [account] = await tx`select email, phone, display_name, archived_at is not null as closed from core.users where id = ${b.customerId}`;
-    return c.json({ booking: b, events, account: account ?? null });
+    /* the team's notes and looks at the chat (0057), and what the side column needs to cancel or set a no-show */
+    const [chat] = await tx`select count(*)::int as messages from msg.messages m join msg.threads t on t.id = m.thread_id
+                            where t.shop_id = ${b.shopId} and t.customer_id = ${b.customerId}`;
+    const [history] = await tx`select count(*)::int as bookings, count(*) filter (where status = 'no_show')::int as no_shows
+                               from booking.bookings where customer_id = ${b.customerId}`;
+    return c.json({ booking: b, events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
+      customer: history, reasons: CANCEL_REASONS, now: new Date().toISOString() });
   }));
 
   /* ---------- reviews and questions: hiding what breaks the rules, showing again ---------- */
@@ -516,6 +525,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountStripeInvoiceWebhook(r, { db, as, audit });
   /* customers and complaints (server/admin/customers.js, 0055) */
   mountCustomers(r, { db, as, audit, storage });
+  mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });
   /* trips and activities shops sell, checked before they show (server/admin/tours.js) */

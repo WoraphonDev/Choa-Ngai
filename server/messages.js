@@ -432,21 +432,25 @@ const TEMPLATES = {
       news,
     });
   },
+  /* byTeam: the platform's team cancelled it (server/admin/booking-actions.js), with the reason they gave */
   'email.booking_cancelled': (p, ctx) => {
     const en = langOf(p) === 'en', fee = p.cancelFee > 0 ? baht(p.cancelFee) : null;
+    const why = p.byTeam && p.cancelReason ? [[en ? 'Reason' : 'เหตุผล', esc(p.cancelReason), p.cancelReason]] : [];
     return bookingMail(p, ctx, en ? {
       subject: `Booking ${p.ref} cancelled · ${p.shop.name}`,
       preheader: fee ? `Cancellation fee ${fee}` : 'Free cancellation, no fee',
       headline: 'Your booking has been cancelled',
-      intro: `We've told ${p.shop.name}. You don't need to pick up the bike for this booking.`,
-      news: [['Cancellation fee', `<b>${fee || 'Free'}</b>`, fee || 'Free']],
+      intro: p.byTeam ? `Our team cancelled this booking and told ${p.shop.name}. You don't need to pick up the bike.`
+        : `We've told ${p.shop.name}. You don't need to pick up the bike for this booking.`,
+      news: [['Cancellation fee', `<b>${fee || 'Free'}</b>`, fee || 'Free'], ...why],
       cancelled: true,
     } : {
       subject: `ยกเลิกการจอง ${p.ref} แล้ว · ${p.shop.name}`,
       preheader: fee ? `ค่ายกเลิก ${fee}` : 'ยกเลิกฟรี ไม่มีค่าธรรมเนียม',
       headline: 'ยกเลิกการจองเรียบร้อยแล้ว',
-      intro: `เราแจ้งร้าน${p.shop.name}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
-      news: [['ค่ายกเลิก', `<b>${fee || 'ฟรี'}</b>`, fee || 'ฟรี']],
+      intro: p.byTeam ? `ทีมงานยกเลิกการจองนี้ให้และแจ้งร้าน${p.shop.name}แล้ว คุณไม่ต้องไปรับรถ`
+        : `เราแจ้งร้าน${p.shop.name}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
+      news: [['ค่ายกเลิก', `<b>${fee || 'ฟรี'}</b>`, fee || 'ฟรี'], ...why],
       cancelled: true,
     });
   },
@@ -622,7 +626,21 @@ const TEMPLATES = {
       p.total !== p.before.total && ['ยอด', `${baht(p.before.total)} → <b>${baht(p.total)}</b>`, `${baht(p.before.total)} → ${baht(p.total)}`],
     ],
   }),
-  'email.shop_booking_cancelled': (p, ctx) => shopMail(p, ctx, langOf(p) === 'en' ? (p.cancelledBy === 'shop' ? {
+  'email.shop_booking_cancelled': (p, ctx) => shopMail(p, ctx, p.byTeam ? (langOf(p) === 'en' ? {
+    subject: `Our team cancelled ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
+    preheader: p.cancelledBy === 'shop' ? 'As your shop asked' : p.cancelledBy === 'guest' ? 'As the customer asked' : 'Decided by our team',
+    headline: 'Our team cancelled this booking',
+    intro: `${p.cancelledBy === 'shop' ? 'As your shop asked, ' : p.cancelledBy === 'guest' ? `As ${p.guest?.name} asked, ` : ''}our team cancelled this booking. The bikes are free again in your calendar.`,
+    news: [p.cancelReason && ['Reason', esc(p.cancelReason), p.cancelReason], ['Cancellation fee', `<b>${p.cancelFee > 0 ? baht(p.cancelFee) : 'None'}</b>`, p.cancelFee > 0 ? baht(p.cancelFee) : 'None']],
+    cancelled: true,
+  } : {
+    subject: `ทีมงานยกเลิก ${p.ref} · ${p.guest?.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
+    preheader: p.cancelledBy === 'shop' ? 'ตามที่ร้านขอ' : p.cancelledBy === 'guest' ? 'ตามที่ลูกค้าขอ' : 'ทีมงานตัดสิน',
+    headline: 'ทีมงานยกเลิกการจองนี้แล้ว',
+    intro: `${p.cancelledBy === 'shop' ? 'ตามที่ร้านขอ ' : p.cancelledBy === 'guest' ? `ตามที่ ${p.guest?.name} ขอ ` : ''}ทีมงานยกเลิกการจองนี้แล้ว รถกลับมาว่างในปฏิทินแล้ว`,
+    news: [p.cancelReason && ['เหตุผล', esc(p.cancelReason), p.cancelReason], ['ค่ายกเลิก', `<b>${p.cancelFee > 0 ? baht(p.cancelFee) : 'ไม่มี'}</b>`, p.cancelFee > 0 ? baht(p.cancelFee) : 'ไม่มี']],
+    cancelled: true,
+  }) : langOf(p) === 'en' ? (p.cancelledBy === 'shop' ? {
     subject: `You cancelled ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
     preheader: 'The customer has been told. No fee.',
     headline: 'You cancelled this booking',
