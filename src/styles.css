@@ -1770,6 +1770,54 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__cols .cn-h3 { margin: 0; }
 .cn-adm__events { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 8px; }
 .cn-adm__events li small { display: block; }
+/* หลังบ้าน › การจอง (bookings.js, mockup A4 B): two columns of cards and the side column จัดการการจอง that stays.
+   Narrower: the side column next to the first cards; a phone: one column, the actions right after วันและรถ */
+[data-booking] { container-type: inline-size; }
+.cn-bk3 { display: grid; gap: 16px; margin-top: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
+.cn-bk3__main { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "trip guest" "money hist"; }
+.cn-bk3 .gk-card { padding: 16px 18px; }
+.cn-bk3 .cn-h3 { margin: 0; }
+.cn-bk3__trip { grid-area: trip; } .cn-bk3__guest { grid-area: guest; } .cn-bk3__money { grid-area: money; } .cn-bk3__hist { grid-area: hist; }
+.cn-bk3__side { display: grid; gap: 16px; align-content: start; }
+@container (max-width: 1060px) {
+  .cn-bk3 { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+  .cn-bk3__main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "trip" "guest" "money" "hist"; }
+}
+@container (max-width: 680px) {
+  .cn-bk3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "trip" "side" "guest" "money" "hist"; }
+  .cn-bk3__main { display: contents; }
+  .cn-bk3__side { grid-area: side; }
+}
+.cn-bkact { display: grid; gap: 12px; padding: 16px 18px; }
+.cn-bkact > small { margin-top: -8px; }
+.cn-bkact__btns { display: grid; gap: 8px; }
+.cn-bkact__btns .gk-btn { width: 100%; justify-content: center; }
+.cn-bkact__btns small { margin-top: -4px; text-align: center; }
+.cn-bkact__box { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--gk-card-2); }
+.cn-bkact__box > b { display: flex; align-items: center; gap: 6px; }
+.cn-bkact__box > b svg { width: 16px; height: 16px; }
+.cn-bkact__box > small { margin-top: -6px; }
+.cn-bkact__box .gk-seg { width: 100%; }
+.cn-bkact__box .gk-input { width: 100%; }
+.cn-bkact__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.cn-bkact__checks { display: grid; gap: 8px; }
+.cn-bkact__checks label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--gk-fs-sm); }
+.cn-bkact__sum { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-radius: 10px; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+.cn-bkact__sum b { text-align: right; }
+.cn-bkact__note { display: grid; gap: 10px; }
+.cn-bkact__note textarea { width: 100%; resize: vertical; }
+.cn-bkhist { list-style: none; margin: 12px 0 0; padding: 0; display: grid; }
+.cn-bkhist li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--gk-line); }
+.cn-bkhist li:first-child { border-top: 0; }
+.cn-bkhist i { width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--gk-line); }
+.cn-bkhist small { display: block; color: var(--gk-muted); font-size: .8rem; }
+.cn-bkhist li.is-team i { background: var(--gk-accent); }
+.cn-bkhist li.is-team > div { padding: 8px 12px; border-radius: 10px; background: var(--gk-accent-soft); }
+.cn-bkhist li.is-team small { color: var(--gk-accent-2); }
+.cn-bkchat { display: grid; gap: 8px; margin-top: 12px; }
+.cn-bkchat__m { max-width: 85%; padding: 8px 12px; border-radius: 14px; background: var(--gk-card-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-bkchat__m.is-shop { justify-self: end; background: var(--gk-accent-soft); }
+.cn-bkchat__m small { display: block; margin-top: 2px; color: var(--gk-muted); font-size: .75rem; white-space: normal; }
 .cn-adm__why { display: grid; gap: 6px; margin-top: 12px; }
 .cn-adm__why textarea { width: 100%; resize: vertical; }
 .cn-adm__table { margin-top: 12px; overflow-x: auto; padding: 0; }
@@ -2459,6 +2507,62 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 
 /* ---------- รถแต่ละคัน (0054, partner-bikes.js): the second tab of รุ่นรถและราคา ---------- */
 .cn-fleettabs { margin-bottom: 16px; }
+/* รุ่นรถและราคา › ราคาตามวัน (partner-rates.js, S6 B): every model × 14 or 30 days, cells picked by dragging */
+.cn-rates { display: grid; gap: 14px; padding: 18px; }
+.cn-rates__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.cn-rates__nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cn-rates__nav > b { font-size: var(--gk-fs-sm); white-space: nowrap; }
+.cn-rates__legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+.cn-rates__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cn-rates__legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--gk-line); }
+.cn-rates__legend i.is-hi { background: var(--gk-accent-soft); border-color: var(--gk-accent); }
+.cn-rates__legend i.is-stop { background: repeating-linear-gradient(135deg, var(--gk-card-2) 0 3px, var(--gk-card) 3px 6px); }
+.cn-rates__legend i.is-shut { background: var(--gk-card-2); }
+.cn-rates__legend b { color: var(--gk-accent-2); }
+.cn-rates__wrap { overflow-x: auto; border: 1px solid var(--gk-line); border-radius: 14px; overscroll-behavior-x: contain; }
+.cn-rates__grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--gk-fs-xs); }
+.cn-rates__grid th, .cn-rates__grid td { padding: 8px 4px; text-align: center; border-left: 1px solid var(--gk-line); border-top: 1px solid var(--gk-line); min-width: 56px; }
+.cn-rates__grid thead th { border-top: 0; background: var(--gk-card-2); font-weight: 600; color: var(--gk-muted); line-height: 1.35; }
+.cn-rates__grid thead th b { display: block; color: var(--gk-ink); font-size: var(--gk-fs-sm); }
+.cn-rates__grid th:first-child { border-left: 0; text-align: left; min-width: 128px; padding-left: 12px; position: sticky; left: 0; z-index: 1; background: var(--gk-card); }
+.cn-rates__grid thead th:first-child { background: var(--gk-card-2); }
+.cn-rates__grid tbody th b { display: block; font-size: var(--gk-fs-sm); color: var(--gk-ink); }
+.cn-rates__grid tbody th small { color: var(--gk-muted); font-weight: 400; white-space: nowrap; }
+.cn-rates__grid tr.is-off td { opacity: .55; }
+.cn-rates__p { display: block; font-weight: 700; font-size: var(--gk-fs-sm); white-space: nowrap; }
+.cn-rates__l { color: var(--gk-muted); white-space: nowrap; }
+.cn-rates__grid td.is-hi .cn-rates__p { color: var(--gk-accent-2); }
+.cn-rates__grid td.is-shut, .cn-rates__grid th.is-shut { background: var(--gk-card-2); color: var(--gk-muted); }
+.cn-rates__grid td.is-stop { background: repeating-linear-gradient(135deg, var(--gk-card-2) 0 6px, var(--gk-card) 6px 12px); }
+.cn-rates__grid td.is-stop .cn-rates__p { color: var(--gk-bad-text); }
+.cn-rates__grid td.is-min::after { content: attr(data-min); display: block; font-size: 10px; font-weight: 700; color: var(--gk-accent-2); white-space: nowrap; }
+.cn-rates__grid td.is-sel { background: var(--gk-accent-soft); box-shadow: inset 0 0 0 1.5px var(--gk-accent); }
+.cn-rates__grid.is-edit td, .cn-rates__grid.is-edit tbody th, .cn-rates__grid.is-edit thead th:not(:first-child) { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.cn-rates__grid.is-edit td:not(.is-sel):hover { box-shadow: inset 0 0 0 1px var(--gk-accent); }
+.cn-rates__hint { display: flex; align-items: flex-start; gap: 6px; font-size: var(--gk-fs-sm); margin: 0; }
+.cn-rates__bar { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 16px;
+  border-radius: 16px; background: var(--gk-card); border: 1px solid var(--gk-line); box-shadow: 0 12px 36px rgb(0 0 0 / .14); }
+.cn-rates__bar > b { margin-right: auto; font-size: var(--gk-fs-sm); }
+.cn-rates__more { display: contents; }
+.cn-rates__less { display: none; }
+.cn-rates__pop { width: min(360px, calc(100vw - 24px)); padding: 16px; display: grid; gap: 12px; }
+.cn-rates__pop .cn-h3 { margin: 0; }
+.cn-rates__pop p { margin: 0; }
+.cn-rates__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.cn-rates__num { width: 92px; }
+.cn-rates__baht { font-weight: 700; }
+.cn-rates__preview { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 12px; font-size: var(--gk-fs-sm); }
+.cn-rates__preview s { color: var(--gk-muted); }
+.cn-rates__preview .cn-bad { grid-column: 1 / -1; }
+.cn-rates__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.cn-rates__acts > span:empty { flex: 1; }
+@media (max-width: 760px) { .cn-rates__bar { bottom: calc(80px + var(--gk-safe-b, 0px)); } }   /* above the phone's tab bar */
+@media (max-width: 640px) {
+  .cn-rates { padding: 14px; }
+  .cn-rates__more { display: none; }
+  .cn-rates__less { display: contents; }
+  .cn-rates__grid th:first-child { min-width: 112px; }
+}
 .cn-form__3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 560px) { .cn-form__3 { grid-template-columns: 1fr 1fr; } }
 .cn-grow { flex: 1; }

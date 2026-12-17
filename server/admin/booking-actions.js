@@ -1,0 +1,128 @@
+/* หลังบ้าน › การจอง › จัดการการจอง (0057, docs/CONTENT-AUDIT.md A4, mockup B in output/design/daily-prices-admin-bookings).
+     POST /bookings/:ref/cancel    { who, reason, detail?, fee: terms|waive, waiveReason?, notifyGuest, notifyShop }
+                                   cancel for the traveller or the shop, or as the team decided. The fee is the plan's terms
+                                   (none when the shop asked) or waived with a reason. Nothing is refunded here: what was paid
+                                   online goes back on คืนเงินและโอนให้ร้าน (booking-money.js), as before.
+     POST /bookings/:ref/no-show   { who, reason } — only once the pick-up time has passed, as for the shop
+     POST /bookings/:ref/notes     { body } — the team's own note on the booking; the traveller and the shop never see it
+     POST /bookings/:ref/chat      { reason } — the conversation between the traveller and the shop, read only; each look is
+                                   kept with who looked and why (booking.staff_notes kind chat_view, and sys.audit_log)
+   Each change: booking.booking_events (actor_type platform) and sys.audit_log, in one transaction with the change. */
+import { z } from 'zod';
+import { fail } from '../lib/errors.js';
+import { body, parse, ref } from '../lib/http.js';
+import { bookingDetail, queueTeamMail } from '../routes/customer.js';
+import { queueAfterChange } from '../pms/queue.js';
+
+const Who = z.enum(['guest', 'shop', 'team']);
+const BY = { guest: 'guest', shop: 'shop', team: 'platform' };
+/* the reasons the team picks from: the words go in the emails, so they read as a sentence */
+export const CANCEL_REASONS = {
+  flight: 'เที่ยวบินหรือการเดินทางเปลี่ยน', sick: 'เจ็บป่วยหรือเหตุฉุกเฉิน', double: 'จองซ้ำ', no_bike: 'ร้านไม่มีรถให้',
+  shop_closed: 'ร้านปิดหรือเปิดให้บริการไม่ได้', weather: 'สภาพอากาศหรือเหตุสุดวิสัย', other: 'เหตุผลอื่น',
+};
+const text = (min, max) => z.string().trim().min(min).max(max);
+const CancelIn = z.object({
+  who: Who, reason: z.enum(Object.keys(CANCEL_REASONS)), detail: text(0, 300).optional(),
+  fee: z.enum(['terms', 'waive']), waiveReason: text(5, 300).optional(),
+  notifyGuest: z.boolean().default(true), notifyShop: z.boolean().default(true),
+}).refine((x) => x.fee !== 'waive' || x.waiveReason, { message: 'waive_reason', path: ['waiveReason'] })
+  .refine((x) => x.reason !== 'other' || (x.detail && x.detail.length >= 5), { message: 'detail', path: ['detail'] });
+const NoShowIn = z.object({ who: Who, reason: text(5, 300) });
+
+/** the team's notes and looks at the chat on a booking, with who wrote them (the history on the booking page) */
+export const staffNotesOf = (tx, bookingId) => tx`
+  select n.id, n.kind, n.body, n.created_at, coalesce(u.display_name, u.email, 'ทีมงาน') as staff
+  from booking.staff_notes n left join core.users u on u.id = n.created_by
+  where n.booking_id = ${bookingId} and n.archived_at is null order by n.created_at, n.id`;
+
+/* the traveller's bell, written by the team's role (core.notify_customer is for the shop's own staff) */
+const guestBell = (tx, b, title, bodyText) => tx`insert into core.notifications (user_id, shop_id, kind, title, body, link)
+  values (${b.customerId}, ${b.shopId}, 'booking', ${title}, ${bodyText}, ${`#/trips/${b.refNo}`})`;
+const shopBell = (tx, b, title, bodyText) => tx`select shop.notify_team(${b.shopId}, 'booking', ${title}, ${bodyText}, ${`/partner/#/bookings/${b.refNo}`}, false)`;
+const baht = (satang) => `฿${(Number(satang) / 100).toLocaleString('th-TH')}`;
+
+export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
+  /* the booking, locked for the change */
+  const locked = async (tx, c) => {
+    const refNo = parse(ref, c.req.param('ref'));
+    const [row] = await tx`select id from booking.bookings where ref_no = ${refNo} for update`;
+    if (!row) fail(404, 'not_found');
+    return bookingDetail(tx, tx`b.id = ${row.id}`);
+  };
+
+  r.post('/bookings/:ref/cancel', async (c) => {
+    const input = parse(CancelIn, await body(c));
+    const res = await as(db, c, async (tx) => {
+      const b = await locked(tx, c);
+      if (b.status !== 'confirmed') fail(409, 'not_cancellable', { status: b.status });
+      const terms = input.who === 'shop' ? 0 : Number(b.cancelFeeNow) || 0;   // the shop asked: the traveller pays nothing
+      const fee = input.fee === 'waive' ? 0 : terms;
+      const reason = `${CANCEL_REASONS[input.reason]}${input.detail ? ` · ${input.detail}` : ''}`;
+      const by = BY[input.who];
+      await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = ${by}, cancel_reason = ${reason}, cancel_fee = ${fee}
+               where id = ${b.id}`;
+      const after = { status: 'cancelled', cancelFee: fee, who: input.who, reason, ...(input.fee === 'waive' && terms ? { waived: terms, waiveReason: input.waiveReason } : {}),
+        notified: { guest: input.notifyGuest, shop: input.notifyShop } };
+      await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
+               values (${b.shopId}, ${b.id}, 'cancelled', 'platform', ${tx.json({ status: b.status })}, ${tx.json(after)}, ${-(Number(b.totalAmount) - fee)})`;
+      await audit(tx, c, { shopId: b.shopId, action: 'booking.cancel', entityType: 'booking.bookings', entityId: b.id, before: { status: b.status, cancelFee: null },
+        after, why: input.fee === 'waive' && terms ? `${reason} · ยกเว้นค่ายกเลิก: ${input.waiveReason}` : reason, risky: input.fee === 'waive' && terms > 0 });
+      await tx`select booking.release_inventory(${b.id})`;
+      const [{ trips }] = await tx`select count(*)::int as trips from tour.cancel_package_trip(${b.id}, 'platform', ${reason})`;   // the package's trip goes with its bike (0027)
+      await queueAfterChange(tx, b.id, 'cancel');
+      await queueTeamMail(tx, 'cancelled', b.id, { guest: input.notifyGuest, shop: input.notifyShop,
+        cancelFee: fee, cancelReason: reason, cancelledBy: by, byTeam: true, tripsGone: trips });
+      if (input.notifyGuest) await guestBell(tx, b, `ยกเลิกการจองที่ ${b.shopName} แล้ว`, `${b.refNo} · ${reason}${fee ? ` · ค่ายกเลิก ${baht(fee)}` : ' · ไม่มีค่ายกเลิก'}`);
+      if (input.notifyShop) await shopBell(tx, b, `ทีมงานยกเลิกการจอง ${b.refNo}`, reason);
+      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`), cancelFee: fee, tripsGone: trips });
+    });
+    onQueued();
+    return res;
+  });
+
+  r.post('/bookings/:ref/no-show', async (c) => {
+    const input = parse(NoShowIn, await body(c));
+    return as(db, c, async (tx) => {
+      const b = await locked(tx, c);
+      if (b.status !== 'confirmed') fail(409, 'wrong_status', { status: b.status });
+      if (new Date(b.pickAt) > new Date()) fail(409, 'pickup_time_not_reached');
+      await tx`update booking.bookings set status = 'no_show', no_show_at = now() where id = ${b.id}`;
+      const after = { status: 'no_show', who: input.who, reason: input.reason };
+      await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
+               values (${b.shopId}, ${b.id}, 'no_show', 'platform', ${tx.json({ status: b.status })}, ${tx.json(after)})`;
+      await audit(tx, c, { shopId: b.shopId, action: 'booking.no_show', entityType: 'booking.bookings', entityId: b.id, before: { status: b.status }, after, why: input.reason });
+      await tx`select booking.release_inventory(${b.id})`;
+      await guestBell(tx, b, `บันทึกว่าคุณไม่ได้มารับรถที่ ${b.shopName}`, 'ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจองนี้');
+      await shopBell(tx, b, `ทีมงานตั้ง ${b.refNo} เป็นไม่มารับรถ`, input.reason);
+      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+    });
+  });
+
+  r.post('/bookings/:ref/notes', async (c) => {
+    const input = parse(z.object({ body: text(1, 1000) }), await body(c));
+    return as(db, c, async (tx) => {
+      const [b] = await tx`select id, shop_id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))}`;
+      if (!b) fail(404, 'not_found');
+      const [n] = await tx`insert into booking.staff_notes (booking_id, kind, body) values (${b.id}, 'note', ${input.body}) returning id`;
+      await audit(tx, c, { shopId: b.shopId, action: 'booking.note', entityType: 'booking.staff_notes', entityId: n.id, after: { bookingId: b.id } });
+      return c.json({ notes: await staffNotesOf(tx, b.id) });
+    });
+  });
+
+  r.post('/bookings/:ref/chat', async (c) => {
+    const input = parse(z.object({ reason: text(5, 300) }), await body(c));
+    return as(db, c, async (tx) => {
+      const [b] = await tx`select id, shop_id, customer_id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))}`;
+      if (!b) fail(404, 'not_found');
+      const [n] = await tx`insert into booking.staff_notes (booking_id, kind, body) values (${b.id}, 'chat_view', ${input.reason}) returning id`;
+      await audit(tx, c, { shopId: b.shopId, action: 'booking.chat_view', entityType: 'booking.staff_notes', entityId: n.id, after: { bookingId: b.id }, why: input.reason, risky: true });
+      /* the traveller's conversation with this shop (one per pair, 0000), the latest 200 messages */
+      const messages = await tx`select * from (
+          select m.id, m.sender_type, m.body, m.created_at from msg.messages m join msg.threads t on t.id = m.thread_id
+          where t.shop_id = ${b.shopId} and t.customer_id = ${b.customerId} order by m.created_at desc, m.id desc limit 200) x
+        order by created_at, id`;
+      return c.json({ messages, notes: await staffNotesOf(tx, b.id) });
+    });
+  });
+}

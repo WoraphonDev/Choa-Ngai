@@ -131,6 +131,34 @@ export async function queueBookingMail(tx, kind, bookingId, { pin, bell = true, 
   if (bell) await notifySelf(tx, kind, b, extra);   // and a row in the traveller's bell (bell: false when someone else acts)
 }
 
+/** The same emails when the platform's team changes a booking (server/admin/booking-actions.js). The back office's role
+    writes sys.outbox itself: booking.queue_shop_mail lets only the traveller or the shop's own staff call it.
+    guest / shop: who gets one (the team chooses). The shop's go to the shop and its owners and managers, as there. */
+export async function queueTeamMail(tx, kind, bookingId, { guest = true, shop = true, ...extra } = {}) {
+  const [guestEvent, shopEvent] = MAIL[kind];
+  const b = await bookingDetail(tx, tx`b.id = ${bookingId}`);
+  const [place] = await tx`select address, st_y(location::geometry) as lat, st_x(location::geometry) as lng, language from shop.shops where id = ${b.shopId}`;
+  let sent = 0;
+  if (guest && guestEvent && b.guest?.email) {
+    await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+             values (${guestEvent}, 'booking.bookings', ${bookingId}, ${tx.json({ ...mailOf(b, place), ...extra })})`;
+    sent += 1;
+  }
+  if (shop && shopEvent) {
+    const to = await tx`
+      select lower(s.email::text) as email from shop.shops s where s.id = ${b.shopId} and s.email is not null
+      union
+      select lower(u.email::text) from shop.shop_members m join core.users u on u.id = m.user_id
+      where m.shop_id = ${b.shopId} and m.archived_at is null and m.role in ('owner', 'manager') and u.email is not null and u.archived_at is null`;
+    for (const { email } of to) {
+      await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+               values (${shopEvent}, 'booking.bookings', ${bookingId}, ${tx.json({ ...shopMailOf(b, place), ...extra, to: email })})`;
+    }
+    sent += to.length;
+  }
+  return sent;
+}
+
 /** onQueued: an email was queued (server/outbox.js sends it now rather than at its next look) */
 /** Make a booking in the caller's transaction: price it on the server, take the bikes for every day or fail (sold_out).
     Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }

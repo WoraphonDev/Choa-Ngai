@@ -812,6 +812,12 @@ table('core', 'customer_notes', 'บันทึกของทีมงาน�
       [F('body', 'text', 1000, '', False, 'ข้อความ เช่น โทรคุยแล้ว ลูกค้าแจ้งว่าเที่ยวบินเลื่อน')],
       footer='std', status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
 
+table('booking', 'staff_notes', 'บันทึกของทีมงานในการจอง (0057) · ลูกค้าและร้านไม่เห็น · ทุกครั้งที่ทีมงานเปิดดูแชตก็บันทึกที่นี่พร้อมเหตุผล · เขียนที่หน้า การจอง ในหลังบ้าน',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่บันทึกถึง', ref='booking.bookings')],
+      [F('kind', 'text', '', '', False, 'note บันทึกทีมงาน · chat_view เปิดดูแชต (body = เหตุผล)', values=['note', 'chat_view']),
+       F('body', 'text', 1000, '', False, 'ข้อความหรือเหตุผลที่เปิดดูแชต 1–1000 ตัวอักษร')],
+      footer='std', status='มีแล้ว (migration 0057)', rls=True, since='0057_admin_booking_actions', manual=True)
+
 table('booking', 'complaints', 'เรื่องร้องเรียน (0055) · หนึ่งเรื่องผูกกับการจองหนึ่งรายการ · ลูกค้าหรือร้านแจ้ง ทีมงานเปิดเรื่องแทน รับเรื่อง ขอข้อมูล ตัดสิน ปิดพร้อมผล · หลักฐาน = บันทึกส่งมอบ/รับคืน (0054) · ผลบันทึกอย่างเดียว เงินคืนทำที่หน้า คืนเงินและโอนให้ร้าน',
       [ID(), F('ref_no', 'text', 12, 'UK', False, 'เลขเรื่องที่คนอ่าน เช่น C-1042 (sequence booking.complaint_no)', default="('C-' || nextval('booking.complaint_no'))"),
        F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ร้องเรียน', ref='booking.bookings'), SHOP(desc='ร้านของการจอง (ซ้ำกับ bookings.shop_id ไว้กรอง)'),

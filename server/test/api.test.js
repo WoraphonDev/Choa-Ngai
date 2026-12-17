@@ -885,10 +885,12 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       assert.equal((await call('/admin/overview', { token: staff })).status, 404);
     });
 
-    it('cannot touch money, or change bookings', async () => {
+    it('cannot touch money, or a booking\'s price, dates or bikes (it may only cancel or mark a no-show, 0057)', async () => {
       await assert.rejects(adminDb`select 1 from pay.payments limit 1`, { code: '42501' });
       await assert.rejects(adminDb`select 1 from pay.payouts limit 1`, { code: '42501' });
-      await assert.rejects(adminDb`update booking.bookings set status = 'cancelled' where false`, { code: '42501' });
+      await assert.rejects(adminDb`update booking.bookings set total_amount = total_amount where false`, { code: '42501' });
+      await assert.rejects(adminDb`update booking.bookings set pick_at = pick_at where false`, { code: '42501' });
+      await assert.rejects(adminDb`update booking.booking_items set quantity = quantity where false`, { code: '42501' });
       await assert.rejects(adminDb`update core.users set email = email where false`, { code: '42501' });
     });
 
