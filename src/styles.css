@@ -755,6 +755,17 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
   .cn-fleet__model { grid-column: 1 / -1; }
   .cn-fleet__row > [data-th]::before { content: attr(data-th); display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); margin-bottom: 4px; }
 }
+/* tablet (and a phone turned sideways): the four settings in one line under the model, not two by two; phones upright keep two by two */
+@container (440px <= width < 822px) {
+  .cn-fleet__row { grid-template-columns: minmax(64px, auto) auto auto minmax(100px, 1fr); column-gap: clamp(12px, 3cqw, 22px); row-gap: 10px; align-items: start; padding-block: 12px; }
+  .cn-fleet__model img { width: 60px; height: 45px; }
+}
+/* wide tablet: the model and its settings in one line */
+@container (680px <= width < 822px) {
+  .cn-fleet__row { grid-template-columns: minmax(150px, 1fr) auto auto auto minmax(110px, auto); column-gap: 16px; }
+  .cn-fleet__model { grid-column: auto; align-self: center; }
+  .cn-fleet__model img { width: 48px; height: 36px; }
+}
 
 @media print {
   .gk-side, .gk-top, .gk-tabbar, .cn-lqwrap, .cn-back, .cn-manage, .gk-phead__actions, .cn-done { display: none !important; }
