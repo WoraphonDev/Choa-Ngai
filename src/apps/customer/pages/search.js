@@ -1,13 +1,13 @@
 /* ผลการค้นหา — shops with a bike free for the dates: filters down the side, one card per shop with its best offer. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { CITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays } from '../../../data/catalog.js';
+import { CITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
 import { PREFERRED_MIN_SCORE } from '../../../config.js';
 import { PLACES } from '../../../data/places.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, facList, planTerms, termsHTML, daysText, rangeText, BRAND } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, facList, planTerms, termsHTML, daysText, rangeText, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
@@ -112,7 +112,7 @@ function card({ shop, offers, soldOut }, s, days, { ad = false } = {}) {
           <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => facLabel(k)).join(' · ')}</p>
           ${o.left <= 2 ? `<p class="cn-left">${icon('zap')}${T(o.left === 1 ? 'เหลือเพียง {n} คันในราคานี้·1' : 'เหลือเพียง {n} คันในราคานี้', { n: o.left })}</p>` : ''}
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: more })}</p>` : ''}</div>`
-        : `<p class="cn-res__soldout">${icon('info')}${T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
+        : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
         <div class="cn-res__buy">
           ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b></span><small>${baht(o.best.perDay)}${T('/วัน · รวมภาษีและค่าธรรมเนียม')}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`

@@ -3,7 +3,8 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast, modal, reader } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, bigBike, longStay, rainyOn } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, addonTotal, addonSub, bigBike, longStay, rainyOn } from '../../../data/catalog.js';
+import { closedText } from '../../../ui.js';
 import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
@@ -182,8 +183,8 @@ export default {
             </div>
           </section>
           <section class="gk-card"><h2 class="cn-h3">${T('บริการเสริม')}</h2><p class="cn-muted">${T('เพิ่มได้ตอนนี้ หรือเพิ่มทีหลังในหน้าการจองของคุณ จนถึง 2 ชั่วโมงก่อนรับรถ')}</p>
-            <div class="cn-addons">${addons.map((a) => `<label class="cn-addon"><input type="checkbox" name="addons" value="${a.id}" ${draft.addons.includes(a.id) ? 'checked' : ''}><span>${esc(a.label)}</span>
-              <b class="${a.price ? '' : 'is-free'}">${a.price ? `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}` : T('ฟรี')}</b></label>`).join('')}</div>
+            <div class="cn-addons">${addons.map((a) => { const free = !addonTotal(a, store.days()); return `<label class="cn-addon"><input type="checkbox" name="addons" value="${a.id}" ${draft.addons.includes(a.id) ? 'checked' : ''}><span>${esc(a.label)}${addonSub(a) ? `<small class="cn-addon__note">${esc(addonSub(a))}</small>` : ''}</span>
+              <b class="${free ? 'is-free' : ''}">${free ? T('ฟรี') : `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}`}</b></label>`; }).join('')}</div>
             <div id="cn-stay" ${draft.addons.includes('delivery') ? '' : 'hidden'}>${C.field(T('ชื่อที่พักที่ให้ส่งรถ'), C.input({ value: draft.stay, placeholder: T('เช่น ชื่อโรงแรม หรือที่อยู่'), a: 'name="stay" autocomplete="off"' }), T('ร้านส่งรถเวลา {pick} น. และมารับคืนเวลา {drop} น.', { pick: s.pick, drop: s.drop }))}
               ${C.field(T('เที่ยวบินหรือเที่ยวเรือที่มาถึง (ไม่บังคับ)'), C.input({ value: draft.arrival || '', placeholder: T('เช่น TG 225 หรือเรือ 08:00 จากชุมพร'), a: 'name="arrival" maxlength="120" autocomplete="off"' }), T('ร้านดูเวลามาถึงจริงถ้าเครื่องบินหรือเรือล่าช้า'))}</div>
           </section>
@@ -323,7 +324,7 @@ export default {
       const addonRec = (id, icon, why) => {
         const a = addonsOf(shop).find((x) => x.id === id); if (!a) return;
         recs.push({ id, icon, title: a.label, why, cta: T('เพิ่ม'), sub: a.price && a.per === 'day' ? `${baht(a.price)}${T('/วัน')}` : '',
-          get price() { return a.price ? `+${baht(a.per === 'day' ? a.price * store.days() : a.price)}` : T('ฟรี'); },
+          get price() { const n = addonTotal(a, store.days()); return n ? `+${baht(n)}` : T('ฟรี'); },
           free: !a.price, on: () => draft.addons.includes(id), apply: () => tick(id, true), undo: () => tick(id, false) });
       };
       const tick = (id, on) => { const c = stepEl.querySelector(`[name="addons"][value="${id}"]`); if (c) { c.checked = on; c.dispatchEvent(new Event('change', { bubbles: true })); } };
@@ -445,6 +446,7 @@ export default {
         } catch (err) {
           done.disabled = false; done.classList.remove('gk-is-busy');
           if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
+          if (err.code === 'shop_closed' || err.code === 'outside_hours') { M.shake(done); toast(closedText(err.body || err), { warn: true, duration: 8000 }); return; }
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {

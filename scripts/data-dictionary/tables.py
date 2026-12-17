@@ -847,6 +847,25 @@ table('booking', 'complaint_events', 'ความเคลื่อนไหว
       footer='std', checks=[('message', "(((kind <> 'message') OR ((audience <> 'team') AND (body IS NOT NULL))))", '')],
       status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
 
+table('shop', 'opening_hours', 'เวลาเปิดปิดของร้านแต่ละวันในสัปดาห์ (0056) · ไม่มีแถว = เปิดทุกวันตาม shops.open_time/close_time · ลูกค้ารับหรือคืนรถได้เฉพาะในเวลาเปิด วันที่ปิดรับหรือคืนไม่ได้ แต่เช่าคร่อมได้ · แก้ที่หน้า ข้อมูลร้าน › เวลาเปิดปิดรายวัน',
+      [ID(), SHOP()],
+      [F('weekday', 'smallint', '', '', False, 'วันในสัปดาห์แบบ ISO: 1 จันทร์ … 7 อาทิตย์', check='weekday between 1 and 7'),
+       F('is_open', 'boolean', '', '', False, 'เปิดวันนี้ไหม', default='true'),
+       F('open_time', 'time', '', '', True, 'เวลาเปิด (เวลาไทย) · Null เมื่อปิด'),
+       F('close_time', 'time', '', '', True, 'เวลาปิด (เวลาไทย) ต้องหลังเวลาเปิด · Null เมื่อปิด')],
+      footer='std', uniques=[('shop_id', 'weekday')],
+      checks=[('times', '(CASE WHEN is_open THEN ((open_time IS NOT NULL) AND (close_time IS NOT NULL) AND (close_time > open_time)) ELSE ((open_time IS NULL) AND (close_time IS NULL)) END)', '')],
+      status='มีแล้ว (migration 0056)', rls=True, since='0056_shop_hours_and_addons', manual=True)
+
+table('shop', 'closures', 'วันหยุดพิเศษของร้าน (0056) เช่น หยุดปีใหม่ สงกรานต์ · ช่วงวันที่ปิดทั้งวัน ลูกค้าเห็นเหตุผล · ปิดวันที่มีการจองอยู่ไม่ยกเลิกการจอง ร้านเห็นรายการให้ติดต่อลูกค้า · ลบ = archived_at',
+      [ID(), SHOP()],
+      [F('starts_on', 'date', '', '', False, 'วันแรกที่ปิด'),
+       F('ends_on', 'date', '', '', False, 'วันสุดท้ายที่ปิด (รวมวันนั้น) · ไม่เกิน 60 วันหลังวันแรก'),
+       F('reason', 'text', 120, '', False, 'เหตุผลที่ลูกค้าเห็น 2–120 ตัวอักษร เช่น หยุดปีใหม่')],
+      footer='std', indexes=[('shop_id', 'ends_on')],
+      checks=[('span', '((ends_on >= starts_on) AND ((ends_on - starts_on) <= 60))', '')],
+      status='มีแล้ว (migration 0056)', rls=True, since='0056_shop_hours_and_addons', manual=True)
+
 table('shop', 'change_requests', 'ร้านที่เปิดแล้วขอแก้ชื่อ ย่าน ที่อยู่ หรือตำแหน่ง · changes = ค่าใหม่ {nameTh, nameEn, areaName, address, lat, lng} · ทีมงานอนุมัติในหลังบ้าน',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'),
        F('shop_id', 'uuid', '', 'FK', False, 'ร้านเจ้าของข้อมูล ใช้กับ Row Level Security', ref='shop.shops')],
@@ -1040,6 +1059,11 @@ for _t in T:
 # ---------------------------------------------------------------- columns added later, by hand-written migrations (F since=…)
 # in the dictionary with the migration that added them; sql.py leaves them out of the CREATE TABLE (sql.py as_created)
 LATER = {
+    ('shop', 'addons'): [
+        F('is_custom', 'boolean', '', '', False, 'ร้านเพิ่มเอง (ลบได้) · false = ส่วนเสริมมาตรฐาน ปิดได้แต่ลบไม่ได้', default='false', since='0056_shop_hours_and_addons'),
+        F('free_from_days', 'smallint', '', '', True, 'ฟรีเมื่อเช่าตั้งแต่กี่วัน 1–60 · Null = ไม่มี', check='free_from_days between 1 and 60', since='0056_shop_hours_and_addons'),
+        F('note_th', 'text', 200, '', True, 'หมายเหตุที่ลูกค้าเห็น (ไทย) เช่น พื้นที่ที่ส่งรถ', since='0056_shop_hours_and_addons'),
+        F('note_en', 'text', 200, '', True, 'หมายเหตุที่ลูกค้าเห็น (อังกฤษ)', since='0056_shop_hours_and_addons')],
     ('booking', 'booking_guests'): [
         F('rider_first_name', 'text', '', '', True, 'ชื่อผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider'),
         F('rider_last_name', 'text', '', '', True, 'นามสกุลผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider')],

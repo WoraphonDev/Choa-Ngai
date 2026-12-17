@@ -20,6 +20,7 @@ import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { pmsRoutes } from './partner-pms.js';
 import { businessRoutes } from './partner-business.js';
 import { bikesRoutes } from './partner-bikes.js';
+import { hoursRoutes } from './partner-hours.js';
 import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../lib/handover.js';
 import { needFresh } from '../lib/reauth.js';
 import { guestForShop } from '../lib/contact.js';
@@ -329,6 +330,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     if (!['owner', 'manager'].includes(role)) fail(403, 'owner_only');
   };
   mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch });
+  hoursRoutes(r, { asShop, audit, manager });   // เวลาเปิดปิดรายวัน วันหยุด ส่วนเสริม (0056)
   bikesRoutes(r, { asShop, audit, storage, manager });   // รถแต่ละคัน and the hand-over photos (0054)
   const pendingShop = async (tx, c) => {
     const st = await setupOf(tx, c.get('shopId'));
@@ -491,14 +493,17 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   }));
 
   const DetailsIn = ProfileIn.pick({ phone: true, email: true, openTime: true, closeTime: true, depositPerBike: true, descriptionTh: true, descriptionEn: true, establishedYear: true })
-    .extend({ language: z.enum(['th', 'en']).optional() });   // the language of the emails to the shop (0023)
+    .extend({ language: z.enum(['th', 'en']).optional(),   // the language of the emails to the shop (0023)
+      openTime: ProfileIn.shape.openTime.optional(), closeTime: ProfileIn.shape.closeTime.optional() });   // the hours now live in PUT /partner/hours (0056)
   r.put('/details', async (c) => {
     const v = parse(DetailsIn, await body(c));
-    if (v.closeTime <= v.openTime) fail(422, 'close_before_open');
+    if (v.openTime && v.closeTime && v.closeTime <= v.openTime) fail(422, 'close_before_open');
     return asShop(c, async (tx) => {
       await manager(tx);
-      const [before] = await tx`select phone, email, open_time::text as open_time, close_time::text as close_time, deposit_per_bike, language
+      const [before] = await tx`select phone, email, to_char(open_time, 'HH24:MI') as open_time, to_char(close_time, 'HH24:MI') as close_time, deposit_per_bike, language
                                 from shop.shops where id = ${c.get('shopId')}`;
+      v.openTime ??= before.openTime; v.closeTime ??= before.closeTime;
+      if (v.closeTime <= v.openTime) fail(422, 'close_before_open');
       await tx`update shop.shops set phone = ${v.phone}, email = ${v.email || null}, open_time = ${v.openTime}, close_time = ${v.closeTime},
                deposit_per_bike = ${v.depositPerBike}, description_th = ${v.descriptionTh || null}, description_en = ${v.descriptionEn || null},
                established_year = ${v.establishedYear ?? null}, language = coalesce(${v.language ?? null}, language) where id = ${c.get('shopId')}`;

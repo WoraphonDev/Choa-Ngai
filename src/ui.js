@@ -1,7 +1,7 @@
 /* Shared helpers: money and date formats, the review score box, rate-plan terms and the search box. */
 import * as C from '@gecko-ui-kit/components';
 import { popover } from '@gecko-ui-kit/overlays';
-import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays } from './data/catalog.js';
+import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays, closedAt } from './data/catalog.js';
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
 import { money, thb } from './currency.js';
@@ -85,14 +85,22 @@ export function planTerms(planId, shop, s) {
 }
 export const termsHTML = (terms) => `<ul class="cn-terms">${terms.map((t) => `<li class="is-${t.tone}">${icon(t.icon)}<span>${t.text}</span></li>`).join('')}</ul>`;
 
+/** Why a shop cannot do this pick-up or return (closedFor / the API's shop_closed | outside_hours), in words */
+export const closedText = (c) => {
+  const when = `${c.at === 'drop' ? t('คืนรถ') : t('รับรถ')} ${dShort(c.day)}`;
+  return c.code === 'outside_hours'
+    ? t('ร้านเปิด {open}–{close} น. ในวันนั้น เลือกเวลา{when}ในช่วงนี้', { open: c.open, close: c.close, when })
+    : t('ร้านปิดวันที่ {day}{why} เลือกวันรับและคืนรถวันอื่น เช่าคร่อมวันปิดได้', { day: dShort(c.day), why: c.reason ? ` (${c.reason})` : '' });
+};
+
 /* ---------- the search box: where · dates · times · Search ---------- */
 const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
 
 /**
- * searchBox(el, { value, city: false hides the place field, compact, cta, onSearch(search) })
+ * searchBox(el, { value, city: false hides the place field, compact, cta, onSearch(search), shop: its closed days cannot be picked })
  * Keeps its own copy of the search until Search is pressed; returns { value, set(v), open(field, anchor?), destroy() }.
  */
-export function searchBox(el, { value = store.search(), city = true, compact = false, cta = t('ค้นหา'), onSearch } = {}) {
+export function searchBox(el, { value = store.search(), city = true, compact = false, cta = t('ค้นหา'), onSearch, shop = null } = {}) {
   let v = { ...value };
   let layer = null;
   el.classList.add('cn-sboxhost');   // the box lays itself out by its own width (styles.css)
@@ -125,6 +133,8 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
         let ready = false;
         const dp = C.dateRange(box.querySelector('[data-cal]'), {
           months: innerWidth >= 1100 ? 2 : 1, min: today(), max: iso(addDays(today(), 240)), count: 'nights', locale: LOCALE,
+          /* on a shop's page: its closed days cannot be a pick-up or return day, but a rental may run across them (0056) */
+          ...(shop?.week && { disabled: (d) => closedAt(shop, d)?.code === 'shop_closed', blockSpan: false }),
           presets: [{ label: t('สุดสัปดาห์นี้'), days: 3 }, { label: t('1 สัปดาห์'), days: 8 }, { label: t('1 เดือน'), days: 31 }],
           onChange: (r) => { if (!ready || !r?.start || !r?.end) return; v.from = r.start; v.to = r.end; paint(); setTimeout(() => { close(); if (now) onSearch?.({ ...v }); }, 260); },
         });
@@ -135,12 +145,16 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
     time: (btn) => popover(btn, C.raw(`<div class="cn-pop cn-pop--time">
         <div class="cn-times">${[['pick', t('เวลารับรถ')], ['drop', t('เวลาคืนรถ')]].map(([k, l]) => `<label class="gk-field cn-times__col"><span>${l}</span><select class="gk-input" data-t="${k}">${TIMES.map((x) => `<option${x === v[k] ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>
         <p class="cn-pop__hint">${icon('info')} ${t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับเกิน 1 ชม. นับเพิ่ม 1 วัน')}</p>
+        ${shop?.week ? `<p class="cn-pop__hint" data-hourshint></p>` : ''}
         ${C.btn(t('ตกลง'), { variant: 'primary', block: true, attrs: 'data-ok' })}
       </div>`), {
       label: t('เวลารับและคืนรถ'), align: 'end',
       onMount: (box, close) => {
         /* two of the kit's dropdowns: each opens on top of this pop-over and leaves it open */
-        box.addEventListener('change', (e) => { const sl = e.target.closest?.('select[data-t]'); if (sl) { v[sl.dataset.t] = sl.value; paint(); } });
+        const hint = () => { const h = box.querySelector('[data-hourshint]'); if (!h) return; const c = [closedAt(shop, v.from, v.pick), closedAt(shop, v.to, v.drop)].find((x) => x?.code === 'outside_hours');
+          h.innerHTML = c ? `${icon('alert')} ${esc(t('ร้านเปิด {open}–{close} น. วันที่ {day}', { open: c.open, close: c.close, day: dShort(c.day) }))}` : ''; };
+        hint();
+        box.addEventListener('change', (e) => { const sl = e.target.closest?.('select[data-t]'); if (sl) { v[sl.dataset.t] = sl.value; paint(); hint(); } });
         box.querySelector('[data-ok]').addEventListener('click', close);
       },
     }),

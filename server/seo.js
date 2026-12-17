@@ -20,6 +20,7 @@ import { translate } from '../src/i18n/translate.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
 import { SHOP_FIELDS } from './routes/public.js';
+import { hoursOf } from './lib/hours.js';
 import { tipsWhere } from './routes/guides.js';
 import { mediaUrl } from './lib/storage.js';
 import { DISTRICT_KM, NEAREST_SHOPS, PLACE_KINDS } from '../src/data/guides.js';
@@ -441,6 +442,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       where s.slug = ${c.req.param('slug')} and s.status = 'active' and s.archived_at is null`;
     if (!shop) return missing(c, L);
     const cover = mediaUrl(storage, shop.cover);   // an uploaded photo may live in a bucket (lib/storage.js)
+    const week = (await hoursOf(tx, [shop.id])).get(shop.id).week;   // its hours day by day (0056)
     const [fleet, facilities, aspects, reviews, settings] = await Promise.all([
       tx`select m.name, m.engine_cc, t.code, t.name_th as type_th, t.name_en as type_en, f.units, f.base_price_per_day as price
          from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id join catalog.bike_types t on t.id = m.bike_type_id
@@ -486,7 +488,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       image: cover ? [abs(cover)] : undefined,
       address: { '@type': 'PostalAddress', ...(shop.address && { streetAddress: shop.address }), addressLocality: area, addressRegion: city, addressCountry: 'TH' },
       geo: { '@type': 'GeoCoordinates', latitude: Number(shop.lat), longitude: Number(shop.lng) },
-      openingHoursSpecification: { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], opens: shop.openTime, closes: shop.closeTime },
+      openingHoursSpecification: week.filter((d) => d.open).map((d) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][d.weekday - 1], opens: d.from, closes: d.to })),
       ...(prices.length && { priceRange: `${baht(Math.min(...prices))}–${baht(Math.max(...prices))}`, currenciesAccepted: 'THB' }),
       /* only real numbers: the score and count kept from published reviews */
       ...(shop.reviewCount > 0 && { aggregateRating: { '@type': 'AggregateRating', ratingValue: score.toFixed(1), bestRating: 10, worstRating: 1, reviewCount: shop.reviewCount } }),

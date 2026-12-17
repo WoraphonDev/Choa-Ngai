@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · ส่วนเสริมและวันหยุดร้าน</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-2); }
+    .ih { display: inline-flex; gap: 8px; align-items: center; }
+    .ih svg { flex: none; }
+    .mk { max-width: 1180px; margin: 0 auto; padding: 26px 28px 40px; display: grid; gap: 16px; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 32px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk h2, .mk h3, .mk h4, .mk p { margin: 0; }
+    .mk h2 { font-size: var(--gk-fs-lg, 20px); }
+    .mk h3 { font-size: var(--gk-fs-md); }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .card { display: grid; gap: 14px; }
+    .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .card > header > div { display: grid; gap: 4px; }
+    .tbl { width: 100%; border-collapse: collapse; }
+    .tbl th, .tbl td { padding: 10px 12px; text-align: left; border-top: 1px solid var(--gk-line); vertical-align: middle; font-size: var(--gk-fs-sm); }
+    .tbl thead th { color: var(--gk-muted); font-size: var(--gk-fs-xs); font-weight: 600; border-top: 0; padding-top: 0; }
+    .tbl tr.off td:not(:first-child) { opacity: .5; }
+    .money { position: relative; width: 120px; }
+    .money::before { content: '฿'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .money input { padding-left: 26px; }
+    .w140 { width: 150px; }
+    .sub { background: var(--gk-card-2); border-radius: 14px; padding: 14px; display: grid; gap: 12px; }
+    .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+    .fld { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+    .fld > span { font-weight: 600; }
+    .fld small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .grow { flex: 1; min-width: 200px; }
+    .info { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .warn { display: grid; gap: 6px; padding: 10px 14px; border-radius: 12px; background: var(--gk-warn-soft, #fff4dc); color: var(--gk-warn-text, #8a5a00); font-size: var(--gk-fs-sm); }
+    .warn ul { margin: 0; padding-left: 18px; }
+    .closures { display: grid; }
+    .closures > div { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--gk-line); align-items: center; }
+    .closures b { font-size: var(--gk-fs-sm); }
+    .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    /* B: tiles and a month calendar */
+    .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .tile { border: 1.5px solid var(--gk-line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+    .tile.off { background: var(--gk-card-2); }
+    .tile.off .tile__price { color: var(--gk-muted); }
+    .tile header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .tile__ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+    .tile__price { font-size: 22px; font-weight: 800; }
+    .tile__price small { font-size: var(--gk-fs-xs); font-weight: 500; color: var(--gk-muted); }
+    .tile.add { border-style: dashed; place-content: center; text-align: center; color: var(--gk-muted); min-height: 150px; }
+    .months { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .month h4 { text-align: center; margin-bottom: 8px; }
+    .grid7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: var(--gk-fs-sm); }
+    .grid7 .dn { color: var(--gk-muted); font-size: var(--gk-fs-xs); padding-bottom: 4px; }
+    .grid7 .d { aspect-ratio: 1.25; display: grid; place-items: center; border-radius: 10px; position: relative; }
+    .grid7 .d.past { color: var(--gk-muted); opacity: .45; }
+    .grid7 .d.wk { background: var(--gk-card-2); color: var(--gk-muted); text-decoration: line-through; }
+    .grid7 .d.closed { background: var(--gk-bad-soft, #fdecec); color: var(--gk-bad-text); font-weight: 700; }
+    .grid7 .d.today { outline: 2px solid var(--gk-accent); }
+    .grid7 .d.busy::after { content: ''; position: absolute; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--gk-accent); }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+    .side { display: grid; gap: 12px; align-content: start; }
+    .withside { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+    /* C: hours per day and a settings list */
+    .hours td:first-child { width: 110px; font-weight: 600; }
+    .hours .t { width: 120px; }
+    .hours tr.off .t input { opacity: .4; }
+    .setlist > div { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; padding: 12px 4px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .setlist > div.on { background: var(--gk-accent-soft); border-radius: 12px; }
+    .withdrawer { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+    .drawer { box-shadow: 0 20px 50px rgb(0 0 0 / .14); border-radius: 20px; }
+    /* customer */
+    .cust { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .addrow { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .addrow small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .phone { width: 375px; margin: 0 auto; }
+    .phone .mk { padding: 16px 12px 28px; }
+    .phone .mk__title { font-size: 24px; }
+    .phone .two, .phone .withside, .phone .withdrawer, .phone .cust, .phone .months { grid-template-columns: 1fr; }
+    .phone .tiles { grid-template-columns: 1fr 1fr; }
+    .pitem { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding: 12px 0; border-top: 1px solid var(--gk-line); align-items: center; font-size: var(--gk-fs-sm); }
+    .pitem .row { gap: 8px; }
+    .sheet { border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgb(0 0 0 / .18); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '@gecko-ui-kit/overlays/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'A', tab = q.get('t') || 'addons', phone = q.has('phone');
+    const ic = (n) => C.icon(n);
+    /* add-ons: code, Thai, English, price (฿), per, on, icon, made by the shop */
+    const ADD = [
+      ['helmet2', 'หมวกกันน็อกใบที่ 2', 'Second helmet', 0, 'day', true, 'moto'],
+      ['holder', 'ที่จับมือถือ + ช่องชาร์จ USB', 'Phone holder + USB charger', 0, 'day', true, 'mobile'],
+      ['rain', 'เสื้อกันฝน 2 ชุด', 'Rain suits (2 sets)', 40, 'rental', true, 'droplet'],
+      ['box', 'กล่องท้าย 30 ลิตร', 'Top box 30 L', 50, 'day', true, 'box'],
+      ['gopro', 'กล้อง GoPro + ขายึดหมวก', 'GoPro camera + helmet mount', 250, 'day', false, 'image', true],
+    ];
+    const PER = [['day', 'ต่อวัน'], ['rental', 'ต่อการเช่า']];
+    const price = (a) => a[3] ? `฿${a[3]}` : 'ฟรี';
+    const per = (a) => a[4] === 'day' ? 'ต่อวัน' : 'ต่อการเช่า';
+    const money = (v) => `<div class="money"><input class="gk-input" value="${v}" inputmode="numeric"></div>`;
+    const DAYS = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
+    const DAYS_FULL = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
+    /* special closures: when, why, bookings picking up or returning then */
+    const CLOSE = [
+      ['31 ธ.ค. 2026 – 1 ม.ค. 2027', 'หยุดปีใหม่', 2],
+      ['9 ก.พ. 2027', 'ทำบุญร้าน', 0],
+    ];
+    const head = (title, sub) => `<div><div class="mk__eyebrow">ร้านของคุณ</div><h1 class="mk__title">${title}</h1><p class="mut">${sub}</p></div>`;
+    const conflict = `<div class="warn"><b class="ih">${ic('alert')} มี 2 การจองที่รับหรือคืนรถในวันที่ปิด</b><ul><li>Leon M. · คืนรถ 1 ม.ค. 10:00 · <a href="#">1903.757.952</a></li><li>หลิน ว. · รับรถ 31 ธ.ค. 09:00 · <a href="#">2125.512.581</a></li></ul><span>การจองเดิมไม่ถูกยกเลิก ส่งข้อความนัดเวลาใหม่กับลูกค้า หรือเปิดรับเฉพาะคันนั้น</span></div>`;
+    const rule = `<div class="info">${ic('info')}<span>ลูกค้า<b>รับหรือคืนรถ</b>ในวันที่ร้านปิดไม่ได้ แต่เช่าคร่อมวันปิดได้ เช่น รับ 30 ธ.ค. คืน 2 ม.ค.</span></div>`;
+    const delivery = (compact) => `<div class="sub"><div class="row" style="justify-content:space-between;align-items:center"><div><h3 class="ih">${ic('pin')} ส่งรถถึงที่พักและรับคืน</h3><p class="xs">ลูกค้าเลือกได้ตอนจอง ส่งได้เฉพาะเวลาที่ร้านเปิด</p></div>${C.sw(true)}</div>
+      <div class="row">
+        <label class="fld"><span>ค่าส่ง (ไป-กลับ)</span>${money(200)}</label>
+        <label class="fld"><span>ฟรีเมื่อเช่าตั้งแต่</span><div class="row" style="gap:8px;align-items:center"><input class="gk-input" style="width:80px" value="7"><span class="mut">วัน</span></div></label>
+        ${compact ? '' : `<label class="fld grow"><span>พื้นที่ที่ส่ง (ลูกค้าเห็น)</span><input class="gk-input" value="ในตัวเมืองเชียงใหม่และนิมมาน ไม่เกิน 10 กม."><small>ส่งนอกพื้นที่ ร้านตอบลูกค้าทางข้อความ</small></label>`}
+      </div>${compact ? `<label class="fld"><span>พื้นที่ที่ส่ง (ลูกค้าเห็น)</span><input class="gk-input" value="ในตัวเมืองเชียงใหม่และนิมมาน ไม่เกิน 10 กม."></label>` : ''}</div>`;
+    const addForm = `<div class="row"><label class="fld"><span>ตั้งแต่</span><input class="gk-input" type="date" value="2027-04-13"></label><label class="fld"><span>ถึง</span><input class="gk-input" type="date" value="2027-04-15"></label><label class="fld grow"><span>เหตุผล (ลูกค้าเห็น)</span><input class="gk-input" placeholder="เช่น หยุดสงกรานต์"></label>${C.btn('เพิ่มวันปิด', { icon: 'plus' })}</div>`;
+    const closureList = `<div class="closures">${CLOSE.map((c) => `<div><span><b>${c[0]}</b> · ${c[1]}<br><span class="xs">${c[2] ? `<span style="color:var(--gk-warn-text,#8a5a00)">${c[2]} การจองรับหรือคืนวันนี้</span>` : 'ไม่มีการจองรับหรือคืน'}</span></span>${C.btn('ลบ', { size: 'sm', icon: 'trash' })}</div>`).join('')}</div>`;
+
+    /* ===== A · two more cards on ข้อมูลร้าน ===== */
+    const A = () => `${head('ข้อมูลร้าน', 'รูป ข้อมูลติดต่อ เวลาเปิดปิด ส่วนเสริม และวันหยุดที่ลูกค้าเห็นในหน้าร้าน')}
+      <div class="gk-card card" style="opacity:.55"><h2>ติดต่อ เวลา และมัดจำ</h2><p class="mut">การ์ดเดิม: เบอร์ อีเมล เปิด 08:00 ปิด 19:00 มัดจำ ภาษาอีเมล</p></div>
+      <form class="gk-card card"><header><div><h2>ส่วนเสริมที่ลูกค้าเลือกได้</h2><p class="mut">ขึ้นในขั้นตอนจองและหน้าร้าน ราคาใหม่ใช้กับการจองใหม่ การจองเดิมไม่เปลี่ยน</p></div>${C.btn('เพิ่มส่วนเสริม', { icon: 'plus' })}</header>
+        <table class="tbl"><thead><tr><th>เปิด</th><th>ชื่อ (ไทย)</th><th>ชื่อ (อังกฤษ)</th><th>ราคา</th><th>คิด</th><th></th></tr></thead><tbody>
+          ${ADD.map((a) => `<tr class="${a[5] ? '' : 'off'}"><td>${C.sw(a[5])}</td><td>${a[7] ? `<input class="gk-input" value="${a[1]}">` : a[1]}</td><td>${a[7] ? `<input class="gk-input" value="${a[2]}">` : `<span class="mut">${a[2]}</span>`}</td><td>${money(a[3])}</td><td class="w140">${C.select(PER, a[4])}</td><td>${a[7] ? C.btn('', { icon: 'trash', size: 'sm', attrs: 'aria-label="ลบ"' }) : '<span class="xs">มาตรฐาน</span>'}</td></tr>`).join('')}
+        </tbody></table>
+        <p class="xs">ราคา 0 = ฟรี (ลูกค้าเห็น "ฟรี") · ส่วนเสริมมาตรฐานลบไม่ได้ ปิดได้</p>
+        ${delivery(false)}
+        <div class="acts">${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>
+      </form>
+      <form class="gk-card card"><header><div><h2>วันหยุดร้าน</h2><p class="mut">วันที่ปิด ลูกค้าเลือกเป็นวันรับหรือคืนรถไม่ได้</p></div></header>
+        <div class="fld"><span>ปิดทุกสัปดาห์</span>${C.chips(DAYS.map((d, i) => [String(i), d]), [], { name: 'weekly', multi: true })}<small>ไม่เลือก = เปิดทุกวัน</small></div>
+        <div class="fld"><span>วันหยุดพิเศษ</span>${closureList}</div>
+        ${addForm}
+        ${conflict}
+        ${rule}
+      </form>`;
+
+    /* ===== B · a page of its own with two tabs ===== */
+    const month = (title, first, n, mark) => `<div class="month"><h4>${title}</h4><div class="grid7">${DAYS.map((d) => `<span class="dn">${d}</span>`).join('')}${'<span></span>'.repeat(first)}${Array.from({ length: n }, (_, i) => { const d = i + 1, m = mark(d, (first + i) % 7); return `<span class="d ${m}">${d}</span>`; }).join('')}</div></div>`;
+    const B = () => `${head('ส่วนเสริมและวันหยุด', 'ราคาส่วนเสริม ค่าส่งรถ และวันที่ร้านปิด')}
+      ${C.tabs([['addons', 'ส่วนเสริมและส่งรถ'], ['holidays', 'วันหยุดร้าน']], tab)}
+      ${tab === 'addons' ? `<div class="tiles">${ADD.map((a) => `<div class="tile ${a[5] ? '' : 'off'}"><header><span class="tile__ic">${ic(a[6])}</span>${C.sw(a[5])}</header><div><b>${a[1]}</b><p class="xs">${a[2]}</p></div><div class="row" style="justify-content:space-between;align-items:center"><span class="tile__price">${price(a)} <small>${per(a)}</small></span>${C.btn('แก้', { size: 'sm', icon: 'edit' })}</div></div>`).join('')}<div class="tile add">${ic('plus')}<b>เพิ่มส่วนเสริมของร้าน</b><span class="xs">เช่น กล้อง ประกันเพิ่ม เบาะเด็ก</span></div></div>
+        ${delivery(false)}`
+      : `<div class="withside"><div class="gk-card card"><div class="row" style="justify-content:space-between;align-items:center"><div class="fld"><span>ปิดทุกสัปดาห์</span>${C.chips(DAYS.map((d, i) => [String(i), d]), ['2'], { name: 'weekly', multi: true })}</div><div class="legend"><span><i style="background:var(--gk-bad-soft,#fdecec)"></i>วันหยุดพิเศษ</span><span><i style="background:var(--gk-card-2)"></i>ปิดประจำสัปดาห์</span><span><i style="background:var(--gk-accent);border-radius:50%;width:6px;height:6px"></i>มีรับหรือคืนรถ</span></div></div>
+          <div class="months">${month('ธันวาคม 2026', 1, 31, (d, w) => [d < 17 ? 'past' : '', d === 17 ? 'today' : '', w === 2 && d >= 17 ? 'wk' : '', d === 31 ? 'closed busy' : '', [18, 20, 22, 26].includes(d) ? 'busy' : ''].join(' '))}${month('มกราคม 2027', 4, 31, (d, w) => [w === 2 ? 'wk' : '', d === 1 ? 'closed busy' : '', [3, 5, 9, 15].includes(d) ? 'busy' : ''].join(' '))}</div>
+          <p class="xs">แตะวันเพื่อปิดหรือเปิด · ลากหลายวันได้</p></div>
+        <aside class="side"><div class="gk-card card"><h3>วันหยุดพิเศษ</h3>${closureList}</div>${conflict}${rule}</aside></div>`}`;
+
+    /* ===== C · hours per day + a settings list with a drawer ===== */
+    const H = [[1, '08:00', '19:00'], [1, '08:00', '19:00'], [0, '', ''], [1, '08:00', '19:00'], [1, '08:00', '20:00'], [1, '08:00', '20:00'], [1, '09:00', '17:00']];
+    const C3 = () => `${head('ข้อมูลร้าน', 'เวลาเปิดปิดแยกรายวัน ส่วนเสริม และวันหยุด')}
+      <div class="two"><form class="gk-card card"><header><div><h2>เวลาเปิดปิดรายวัน</h2><p class="mut">แทนเวลาเปิดปิดชุดเดียว ลูกค้าเลือกเวลารับคืนได้ในช่วงนี้</p></div></header>
+        <table class="tbl hours"><tbody>${H.map((h, i) => `<tr class="${h[0] ? '' : 'off'}"><td>${DAYS_FULL[i]}</td><td>${C.sw(!!h[0], h[0] ? 'เปิด' : 'ปิด')}</td><td class="t"><input class="gk-input" type="time" value="${h[1]}"></td><td class="t"><input class="gk-input" type="time" value="${h[2]}"></td></tr>`).join('')}</tbody></table>
+        <div class="fld"><span>วันหยุดพิเศษ</span>${closureList}</div>${C.btn('เพิ่มวันปิด', { icon: 'plus' })}${conflict}
+        <div class="acts">${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div></form>
+      <div class="withdrawer" style="grid-template-columns:1fr"><div class="gk-card card"><header><div><h2>ส่วนเสริมและส่งรถ</h2><p class="mut">แตะรายการเพื่อแก้</p></div>${C.btn('เพิ่ม', { icon: 'plus', size: 'sm' })}</header>
+        <div class="setlist">${ADD.map((a, i) => `<div class="${i === 2 ? 'on' : ''}"><span class="tile__ic">${ic(a[6])}</span><span><b>${a[1]}</b><br><span class="xs">${a[5] ? 'เปิดอยู่' : 'ปิดอยู่'}</span></span><b>${price(a)}</b><span class="xs">${per(a)} ›</span></div>`).join('')}<div><span class="tile__ic">${ic('pin')}</span><span><b>ส่งรถถึงที่พักและรับคืน</b><br><span class="xs">ฟรีเมื่อเช่า 7 วันขึ้นไป</span></span><b>฿200</b><span class="xs">ไป-กลับ ›</span></div></div></div>
+        <aside class="gk-card card drawer"><header><div><h3>เสื้อกันฝน 2 ชุด</h3><p class="xs">ส่วนเสริมมาตรฐาน · ลิ้นชักด้านขวา</p></div>${C.sw(true)}</header>
+          <label class="fld"><span>ชื่อ (ไทย)</span><input class="gk-input" value="เสื้อกันฝน 2 ชุด"></label><label class="fld"><span>ชื่อ (อังกฤษ)</span><input class="gk-input" value="Rain suits (2 sets)"></label>
+          <div class="row"><label class="fld"><span>ราคา</span>${money(40)}</label><label class="fld grow"><span>คิด</span>${C.seg('per', PER, 'rental', { size: 'sm' })}</label></div>
+          <div class="acts">${C.btn('ยกเลิก')}${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div></aside></div></div>`;
+
+    /* ===== what the traveller sees (the same for every option) ===== */
+    const CUST = () => `<div><div class="mk__eyebrow">ฝั่งลูกค้า · เหมือนกันทุกแบบ</div><h1 class="mk__title">นิมมาน วีลส์ · จอง</h1></div>
+      <div class="cust"><div class="gk-card card"><h3>วันรับและคืนรถ</h3><div class="months" style="grid-template-columns:1fr">${month('ธันวาคม 2026', 1, 31, (d, w) => [d < 17 ? 'past' : '', d === 31 ? 'wk' : '', w === 2 && d >= 17 ? 'wk' : ''].join(' '))}</div>
+        <p class="xs">วันที่ขีดฆ่า = ร้านปิด รับหรือคืนรถไม่ได้ · 31 ธ.ค. – 1 ม.ค. หยุดปีใหม่</p></div>
+      <div class="gk-card card"><h3>ส่วนเสริม</h3>${ADD.filter((a) => a[5]).map((a, i) => `<div class="addrow">${C.chk(i === 2)}<span>${a[1]}</span><b>${a[3] ? `฿${a[3]} <small>${per(a)}</small>` : 'ฟรี'}</b></div>`).join('')}
+        <div class="addrow">${C.chk(true)}<span>ส่งรถถึงที่พักและรับคืน<small>ในตัวเมืองเชียงใหม่และนิมมาน ไม่เกิน 10 กม.</small></span><b>฿200<small>ฟรีเมื่อเช่า 7 วัน+</small></b></div></div></div>`;
+
+    /* ===== phone ===== */
+    const P = () => o === 'B'
+      ? `${head('วันหยุดร้าน', 'แตะวันเพื่อปิดหรือเปิด')}${C.tabs([['addons', 'ส่วนเสริม'], ['holidays', 'วันหยุด']], 'holidays')}<div class="gk-card card"><div class="fld"><span>ปิดทุกสัปดาห์</span>${C.chips(DAYS.map((d, i) => [String(i), d]), ['2'], { name: 'w', multi: true })}</div>${month('ธันวาคม 2026', 1, 31, (d, w) => [d < 17 ? 'past' : '', d === 17 ? 'today' : '', w === 2 && d >= 17 ? 'wk' : '', d === 31 ? 'closed busy' : '', [18, 20, 22, 26].includes(d) ? 'busy' : ''].join(' '))}</div>${conflict}`
+      : o === 'C'
+        ? `${head('ข้อมูลร้าน', 'เวลาเปิดปิดรายวัน')}<div class="gk-card card"><h2>เวลาเปิดปิดรายวัน</h2>${H.map((h, i) => `<div class="pitem"><b>${DAYS_FULL[i]}</b>${C.sw(!!h[0])}${h[0] ? `<div class="row" style="grid-column:1/-1"><input class="gk-input" type="time" value="${h[1]}" style="flex:1"><input class="gk-input" type="time" value="${h[2]}" style="flex:1"></div>` : ''}</div>`).join('')}</div>
+           <p class="mk__tag">แตะส่วนเสริม → แผ่นจากด้านล่าง</p><div class="gk-card card sheet"><h3>เสื้อกันฝน 2 ชุด</h3><div class="row"><label class="fld"><span>ราคา</span>${money(40)}</label><label class="fld grow"><span>คิด</span>${C.seg('per', PER, 'rental', { size: 'sm' })}</label></div>${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>`
+        : `${head('ข้อมูลร้าน', 'ส่วนเสริมและวันหยุด')}<div class="gk-card card"><h2>ส่วนเสริม</h2>${ADD.map((a) => `<div class="pitem"><span><b>${a[1]}</b><br><span class="xs">${a[2]}</span></span>${C.sw(a[5])}<div class="row" style="grid-column:1/-1">${money(a[3])}<div style="flex:1">${C.select(PER, a[4])}</div></div></div>`).join('')}${delivery(true)}</div>
+           <div class="gk-card card"><h2>วันหยุดร้าน</h2><div class="fld"><span>ปิดทุกสัปดาห์</span>${C.chips(DAYS.map((d, i) => [String(i), d]), [], { name: 'w', multi: true })}</div>${closureList}${C.btn('เพิ่มวันปิด', { icon: 'plus' })}</div>`;
+
+    const name = { A: 'A · การ์ดเพิ่มในหน้าข้อมูลร้าน', B: 'B · หน้าใหม่ 2 แท็บ: การ์ดส่วนเสริม + ปฏิทินวันหยุด', C: 'C · เวลาเปิดปิดรายวัน + รายการส่วนเสริมเปิดลิ้นชัก', cust: 'ลูกค้าเห็นแบบนี้' }[o];
+    document.getElementById('root').innerHTML = `<div class="${phone ? 'phone' : ''}"><div class="mk"><span class="mk__tag">Mockup ${name}${phone ? ' · มือถือ' : ''}</span>${phone ? P() : ({ A, B, C: C3, cust: CUST })[o]()}</div></div>`;
+    C.bindAll?.(document);
+  </script>
+</body>
+</html>

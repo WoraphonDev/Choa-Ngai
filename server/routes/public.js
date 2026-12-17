@@ -13,6 +13,10 @@ import { daysOf } from '../lib/pricing.js';
 import { REVIEW_BANDS as BANDS, REVIEW_TOPICS as TOPICS } from '../../src/config.js';
 import { settingsOf } from '../lib/settings.js';
 import { mediaUrl } from '../lib/storage.js';
+import { closedFor, hoursOf } from '../lib/hours.js';
+
+/** A shop closed on the pick-up or return day of a search: every line shown as not free, with why (0056) */
+const shut = (l) => ({ ...l, available: false, left: 0 });
 
 /** A shop as cards show it (search, saved, shop page header). */
 export const SHOP_FIELDS = (tx) => tx`
@@ -88,16 +92,21 @@ export function publicRoutes(sql, { storage = null } = {}) {
     }
     const shops = await tx`select ${SHOP_FIELDS(tx)} from shop.shops s join catalog.cities c on c.id = s.city_id
                            where ${city ? tx`s.city_id = ${city.id}` : tx`true`} and s.status = 'active' and s.archived_at is null`;
-    const offers = await loadOffers(tx, shops.map((s) => s.id), days);
+    const ids = shops.map((s) => s.id);
+    const [offers, hours, allAddons] = await Promise.all([loadOffers(tx, ids, days), hoursOf(tx, ids),
+      tx`select shop_id, code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = any(${ids}::uuid[]) and is_active and archived_at is null order by price, code`]);
     const types = q.type ? q.type.split(',') : null;
     const facs = q.facilities ? q.facilities.split(',') : [];
     const results = shops.filter((s) => facs.every((f) => s.facilities.includes(f))).map((s) => {
+      const h = hours.get(s.id), closed = closedFor(h, q);
+      if (closed) offers.set(s.id, offers.get(s.id).map(shut));
+      const extra = { hours: h.week, closures: h.closures, closed, addons: allAddons.filter((a) => a.shopId === s.id).map(({ shopId, ...a }) => a) };
       const lines = offers.get(s.id)
         .filter((l) => l.available && (!types || types.includes(l.type)))
         .filter((l) => !q.maxPerDay || bestPlan(l).quote.perDay <= q.maxPerDay)
         .sort((a, b) => bestPlan(a).quote.total - bestPlan(b).quote.total);
       const cheapest = lines[0] ? { model: lines[0].model, modelName: lines[0].modelName, ...bestPlan(lines[0]) } : null;
-      return { ...shopCard(s, photoUrl), soldOut: !lines.length, cheapest, offers: lines.map(offerOut), ...(q.all === '1' && { lines: offers.get(s.id).map(offerOut) }) };
+      return { ...shopCard(s, photoUrl), ...extra, soldOut: !lines.length, cheapest, offers: lines.map(offerOut), ...(q.all === '1' && { lines: offers.get(s.id).map(offerOut) }) };
     });
     const open = results.filter((s) => !s.soldOut).sort(RANK[q.sort]);
     const sponsored = new Set((await tx`select s as id from ads.sponsored_shops(${city?.id ?? null}::uuid) s`).map((x) => x.id));   // no city: every destination (0029)
@@ -117,13 +126,13 @@ export function publicRoutes(sql, { storage = null } = {}) {
     if (!shop) fail(404, 'unknown_shop');
     const q = c.req.query('from') ? checkPeriod(parse(period, c.req.query())) : null;
     const days = q ? daysOf(q.from, q.to, q.pick, q.drop) : [todayTh()];   // no dates: base prices and plans only, no availability
-    const [offers, photos, facilities, addons, aspects, reviews, [recent], topics] = await Promise.all([
+    const [offers, photos, facilities, addons, aspects, reviews, [recent], topics, hours] = await Promise.all([
       loadOffers(tx, [shop.id], days),
       tx`select md.storage_key, md.author, md.licence, md.source_url, sp.caption from shop.shop_photos sp join content.media md on md.id = sp.media_id
          where sp.shop_id = ${shop.id} and sp.archived_at is null order by sp.sort_order`,
       tx`select f.code, f.name_th, f.name_en, f.icon from shop.shop_facilities sf join catalog.facilities f on f.id = sf.facility_id
          where sf.shop_id = ${shop.id} and sf.archived_at is null order by f.code`,
-      tx`select code, name_th, name_en, price, charge_per from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null order by price, code`,
+      tx`select code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null order by price, code`,
       tx`select rs.aspect, round(avg(rs.score)::numeric, 1) as score from booking.review_scores rs join booking.reviews r on r.id = rs.review_id
          where r.shop_id = ${shop.id} and r.status = 'published' group by rs.aspect order by rs.aspect`,
       tx`select * from booking.public_reviews(${shop.id}, 8, 0)`,
@@ -134,13 +143,16 @@ export function publicRoutes(sql, { storage = null } = {}) {
          left join booking.reviews r on r.shop_id = ${shop.id} and r.status = 'published' and r.archived_at is null
            and exists (select 1 from unnest(string_to_array(t.words, '|')) w where strpos(lower(r.body), lower(w)) > 0)
          group by t.topic`,
+      hoursOf(tx, [shop.id]).then((m) => m.get(shop.id)),
     ]);
+    const closed = q ? closedFor(hours, q) : null;
+    if (closed) offers.set(shop.id, offers.get(shop.id).map(shut));
     return c.json({
       bookedLast24h: recent.n,
       reviewTopics: Object.fromEntries(topics.map((x) => [x.topic, x.n])),   // "booked N times in the last 24 hours" on the shop page (0017_shop_page.sql)
       shop: shopCard(shop, photoUrl),
       photos: photos.map((p) => ({ src: photoUrl(p.storageKey), caption: p.caption, author: p.author, licence: p.licence, sourceUrl: p.sourceUrl })),
-      facilities, addons, reviewAspects: aspects, reviews,
+      facilities, addons, reviewAspects: aspects, reviews, hours: hours.week, closures: hours.closures, closed,
       search: q ? { ...q, days: days.length } : null,
       lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, plans: l.plans.map(({ quote, ...p }) => p) })),
     });
