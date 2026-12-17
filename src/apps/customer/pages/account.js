@@ -42,19 +42,21 @@ const SECTIONS = {
           ${C.field(T('ชื่อ (ตามบัตร)'), C.input({ value: p.firstName || '', a: 'name="firstName" autocomplete="given-name" maxlength="100"' }))}
           ${C.field(T('นามสกุล (ตามบัตร)'), C.input({ value: p.lastName || '', a: 'name="lastName" autocomplete="family-name" maxlength="100"' }))}
         </div>
-        ${C.field(T('ชื่อที่แสดง'), C.input({ value: p.displayName || '', a: 'name="displayName" required maxlength="100" autocomplete="nickname"' }), T('แสดงในรีวิวและข้อความถึงร้าน'))}
         <div class="cn-form__2">
+          ${C.field(T('ชื่อที่แสดง'), C.input({ value: p.displayName || '', a: 'name="displayName" required maxlength="100" autocomplete="nickname"' }), T('แสดงในรีวิวและข้อความถึงร้าน'))}
           <div class="gk-field"><span>${T('อีเมล')}</span>
             <div class="gk-input cn-acc__value">${p.email && !p.email.endsWith('.invalid') ? esc(p.email) : '—'}</div>
             <small class="gk-field__hint">${T('อีเมลที่ใช้เข้าสู่ระบบ เปลี่ยนไม่ได้ในหน้านี้')}</small>
           </div>
-          ${C.field(T('เบอร์โทรศัพท์'), C.input({ value: p.phone || '', a: 'disabled' }), T('เบอร์ที่ยืนยันด้วย SMS แล้ว'))}
         </div>
         <div class="cn-form__2">
+          ${C.field(T('เบอร์โทรศัพท์'), C.input({ value: p.phone || '', a: 'disabled' }), T('เบอร์ที่ยืนยันด้วย SMS แล้ว'))}
           ${C.field(T('ประเทศ/ภูมิภาค'), C.select(COUNTRIES, p.countryCode || 'TH', 'name="countryCode"'))}
-          ${C.field(T('ใบขับขี่ที่ใช้'), C.select(LICENCES, p.licenceType || 'th', 'name="licenceType"'))}
         </div>
-        ${C.field(T('ภาษาของเว็บและอีเมล'), C.select(LANGS, p.language || LANG, 'name="language"'))}
+        <div class="cn-form__2">
+          ${C.field(T('ใบขับขี่ที่ใช้'), C.select(LICENCES, p.licenceType || 'th', 'name="licenceType"'))}
+          ${C.field(T('ภาษาของเว็บและอีเมล'), C.select(LANGS, p.language || LANG, 'name="language"'))}
+        </div>
         <div class="cn-acc__foot">${C.btn(T('บันทึก'), { variant: 'primary', icon: 'check', type: 'submit' })}</div>
       </form>`,
     mount(el, app) {

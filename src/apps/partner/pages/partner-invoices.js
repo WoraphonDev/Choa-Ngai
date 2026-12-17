@@ -1,51 +1,115 @@
-/* Codex: owners and managers can download the original PDF for their shop. */
+/* The shop's invoices from Easy Rent (owners and managers). "To pay" shows each unpaid invoice as a card with how it adds
+   up and the pay button first, "history" lists the paid ones with their PDFs and receipts. A wide page shows the two side
+   by side; a narrow one shows them as two tabs (styles.css switches on the width of .cn-invs). */
 import { api } from '../../../remote.js';
 import { store } from '../../../store.js';
 import { esc } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LOCALE } from '../../../i18n.js';
+import * as C from '@gecko-ui-kit/components';
 
-const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
+const baht = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'THB' });
+const money = (satang) => baht.format(satang / 100);
+const day = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const monthName = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const date = (iso) => day.format(new Date(iso.slice(0, 10) + 'T00:00:00Z'));
+const period = (iso) => monthName.format(new Date(iso.slice(0, 7) + '-01T00:00:00Z'));
+
+const total = (inv) => inv.subtotal + inv.vat;
+const paid = (inv) => total(inv) - inv.balance;
+
+/** the tag on an unpaid invoice: overdue, due today, due in n days */
+const dueTag = (inv) => {
+  if (inv.pastDue) return `<span class="gk-tag gk-tag--bad">${T('เกินกำหนด {n} วัน', { n: -inv.daysToDue })}</span>`;
+  if (inv.daysToDue === 0) return `<span class="gk-tag gk-tag--warn">${T('ครบกำหนดวันนี้')}</span>`;
+  return `<span class="gk-tag">${T('ครบกำหนดในอีก {n} วัน', { n: inv.daysToDue })}</span>`;
+};
+
+const receipts = (inv) => `<details class="cn-inv__receipts" data-receipts="${esc(inv.id)}"><summary>${T('ใบเสร็จรับเงิน')}</summary>
+  <ul data-receipt-list></ul><p class="cn-muted" data-receipt-status role="status"></p>
+  <button type="button" class="gk-btn gk-btn--sm" data-more-receipts hidden>${T('ดูเพิ่ม')}</button></details>`;
+
+const pdfButton = (inv, cls = '') => `<button type="button" class="gk-btn ${cls}" data-pdf="${esc(inv.id)}" data-number="${esc(inv.number)}">
+  ${C.icon('download')}<span>${T('ดาวน์โหลดใบแจ้งหนี้ PDF')}</span></button>`;
+
+const dueCard = (inv, checkout) => `<article class="gk-card cn-inv${inv.pastDue ? ' cn-inv--late' : ''}">
+  <header class="cn-inv__head"><h2 class="cn-inv__month">${T('รอบบริการ {month}', { month: period(inv.periodMonth) })}</h2>${dueTag(inv)}</header>
+  <p class="cn-inv__amount">${money(inv.balance)}</p>
+  <dl class="cn-inv__lines">
+    <div><dt>${T('ค่าคอมมิชชัน {n} การจอง', { n: inv.bookingCount })}</dt><dd>${money(inv.commission)}</dd></div>
+    <div><dt>${T('ค่าโฆษณา')}</dt><dd>${money(inv.advertising)}</dd></div>
+    <div><dt>${T('ภาษีมูลค่าเพิ่ม')}</dt><dd>${money(inv.vat)}</dd></div>
+    ${paid(inv) > 0 ? `<div><dt>${T('ชำระแล้ว')}</dt><dd>−${money(paid(inv))}</dd></div>` : ''}
+  </dl>
+  <p class="cn-inv__meta">${esc(inv.number)} · ${T('ออก {date}', { date: date(inv.issuedOn) })} · ${T('ครบกำหนด {date}', { date: date(inv.dueOn) })}</p>
+  <div class="cn-inv__actions">
+    ${checkout ? `<button type="button" class="gk-btn gk-btn--primary" data-checkout="${esc(inv.id)}">${C.icon('qr')}<span>${T('ชำระด้วยพร้อมเพย์ / บัตร')}</span></button>` : ''}
+    ${pdfButton(inv)}
+  </div>
+  ${paid(inv) > 0 ? receipts(inv) : ''}
+</article>`;
+
+const historyRow = (inv) => `<li class="cn-inv__row">
+  <div class="cn-inv__row-main">
+    <div class="cn-inv__head"><b>${esc(period(inv.periodMonth))}</b><span class="gk-tag gk-tag--good">${T('ชำระครบ')}</span></div>
+    <p class="cn-inv__meta">${esc(inv.number)} · ${money(total(inv))}</p>
+  </div>
+  <div class="cn-inv__row-actions">
+    <button type="button" class="gk-btn gk-btn--sm" data-pdf="${esc(inv.id)}" data-number="${esc(inv.number)}">${C.icon('download')}<span>PDF</span></button>
+  </div>
+  ${receipts(inv)}
+</li>`;
 
 export default {
   head: () => ({ title: T('ใบแจ้งหนี้') }),
-  body: () => `<section class="gk-card cn-setup__card">
-    <div data-invoices aria-live="polite"></div>
-    <p data-download-status role="status"></p>
-    <button class="gk-btn" type="button" data-prev hidden>${T('ก่อนหน้า')}</button>
-    <button class="gk-btn" type="button" data-next hidden>${T('ถัดไป')}</button>
-  </section>`,
+  body: () => `<div class="cn-invs" data-tab="due">
+    <div data-tabs></div>
+    <div data-invoices aria-live="polite"><p class="cn-muted">${T('กำลังโหลด…')}</p></div>
+    <p data-download-status role="status" class="cn-muted"></p>
+  </div>`,
   mount(el) {
     const shop = store.me()?.shops?.[0]?.shopId;
-    const out = el.querySelector('[data-invoices]'), status = el.querySelector('[data-download-status]');
-    const prev = el.querySelector('[data-prev]'), next = el.querySelector('[data-next]');
-    let offset = 0;
-    let active = true;
-    const load = async () => {
-      out.textContent = T('กำลังโหลด…');
-      prev.hidden = next.hidden = true;
-      try {
-        const { invoices, hasMore, checkoutEnabled } = await api(`/partner/invoices?offset=${offset}`, { shop });
-        if (!active) return;
-        out.innerHTML = invoices.length ? `<div class="gk-table-wrap"><table class="gk-table"><thead><tr>
-          <th>${T('เลขที่ใบแจ้งหนี้')}</th><th>${T('เดือน')}</th><th>${T('วันครบกำหนด')}</th><th>${T('ยอดตามใบแจ้งหนี้')}</th><th>${T('ยอดคงเหลือ')}</th><th>${T('เอกสาร')}</th>
-          </tr></thead><tbody>${invoices.map((invoice) => `<tr><td>${esc(invoice.number)}</td><td>${esc(invoice.periodMonth.slice(0, 7))}</td>
-          <td>${esc(invoice.dueOn)}</td><td>${money.format((invoice.subtotal + invoice.vat) / 100)}</td>
-          <td>${money.format(invoice.balance / 100)}
-          <small>${T(invoice.balance === 0 ? 'ชำระครบ' : invoice.pastDue ? 'เกินกำหนด' : 'รอชำระ')}</small></td>
-          <td>${checkoutEnabled && invoice.balance > 0 ? `<button type="button" class="gk-btn gk-btn--primary" data-checkout="${esc(invoice.id)}">${T('ชำระออนไลน์')}</button>` : ''}
-          <button type="button" class="gk-btn" data-pdf="${esc(invoice.id)}" data-number="${esc(invoice.number)}">${T('ดาวน์โหลด PDF')}</button>
-          <details data-receipts="${esc(invoice.id)}"><summary>${T('ใบเสร็จรับเงิน')}</summary>
-            <ul data-receipt-list></ul><p data-receipt-status role="status"></p>
-            <button type="button" class="gk-btn gk-btn--sm" data-more-receipts hidden>${T('ดูเพิ่ม')}</button>
-          </details></td></tr>`).join('')}</tbody></table></div>`
-          : T('ยังไม่มีใบแจ้งหนี้');
-        next.hidden = !hasMore;
-      } catch {
-        if (active) out.textContent = T('โหลดใบแจ้งหนี้ไม่สำเร็จ');
-      }
-      if (active) prev.hidden = offset === 0;
+    const out = el.querySelector('[data-invoices]'), tabs = el.querySelector('[data-tabs]');
+    const status = el.querySelector('[data-download-status]');
+    let invoices = [], hasMore = false, checkout = false, tab = null, active = true;
+
+    const root = el.querySelector('.cn-invs');
+    const draw = () => {
+      const due = invoices.filter((inv) => inv.balance > 0);
+      const done = invoices.filter((inv) => inv.balance === 0);
+      tab ??= due.length ? 'due' : 'history';
+      root.dataset.tab = tab;
+      tabs.innerHTML = C.seg('tab', [['due', T('ต้องชำระ'), '', due.length || ''], ['history', T('ประวัติ')]], tab);
+      C.bindSeg(tabs, (name, value) => { tab = value; root.dataset.tab = value; status.textContent = ''; });
+      out.innerHTML = `<section class="cn-invs__pane cn-invs__pane--due">
+          <h2 class="cn-invs__label">${due.length ? T('ต้องชำระ · {n} ใบ', { n: due.length }) : T('ต้องชำระ')}</h2>
+          ${due.length
+            ? `<div class="cn-invs__due">${due.map((inv) => dueCard(inv, checkout)).join('')}</div>
+              <p class="cn-muted cn-invs__note">${T('โอนเงินเองแล้ว? ส่งหลักฐานและเลขอ้างอิงให้ทีมงานเช่าง่าย ทีมงานจะบันทึกยอดและส่งใบเสร็จให้')}</p>`
+            : `<div class="gk-card">${C.empty('check', T('ไม่มียอดค้างชำระ'), T('ใบแจ้งหนี้ที่ชำระแล้วอยู่ในประวัติ'))}</div>`}
+        </section>
+        <section class="cn-invs__pane cn-invs__pane--history">
+          <h2 class="cn-invs__label">${T('ประวัติ')}</h2>
+          ${done.length || hasMore
+            ? `<ul class="gk-card cn-invs__history">${done.map(historyRow).join('')}</ul>
+              ${hasMore ? `<button type="button" class="gk-btn" data-more-invoices>${T('ดูเพิ่ม')}</button>` : ''}`
+            : `<div class="gk-card">${C.empty('file', T('ยังไม่มีใบแจ้งหนี้ที่ชำระแล้ว'))}</div>`}
+        </section>`;
     };
-    // Codex: load receipt pages only after opening the invoice's receipt list.
+
+    const load = async () => {
+      try {
+        const page = await api(`/partner/invoices?offset=${invoices.length}`, { shop });
+        if (!active) return;
+        invoices = invoices.concat(page.invoices);
+        hasMore = page.hasMore;
+        checkout = page.checkoutEnabled;
+        draw();
+      } catch {
+        if (active) out.innerHTML = `<p class="cn-muted">${T('โหลดใบแจ้งหนี้ไม่สำเร็จ')}</p>`;
+      }
+    };
+
+    // receipts load only when their list is opened
     const loadReceipts = async (details) => {
       const list = details.querySelector('[data-receipt-list]');
       const note = details.querySelector('[data-receipt-status]');
@@ -56,14 +120,14 @@ export default {
       note.textContent = T('กำลังโหลด…');
       try {
         const invoice = details.dataset.receipts;
-        const { receipts, hasMore } = await api(`/partner/invoices/${invoice}/receipts?offset=${offset}`, { shop });
-        list.insertAdjacentHTML('beforeend', receipts.map((receipt) => `<li>
-          ${esc(receipt.paidOn)} · ${money.format(receipt.amount / 100)}
+        const page = await api(`/partner/invoices/${invoice}/receipts?offset=${offset}`, { shop });
+        list.insertAdjacentHTML('beforeend', page.receipts.map((receipt) => `<li>
+          <span>${esc(date(receipt.paidOn))} · ${money(receipt.amount)}</span>
           <button type="button" class="gk-btn gk-btn--sm" data-pdf="${esc(invoice)}" data-receipt="${esc(receipt.id)}"
-            data-number="${esc(receipt.number)}">${esc(receipt.number)} · PDF</button></li>`).join(''));
-        note.textContent = offset === 0 && receipts.length === 0 ? T('ยังไม่มีใบเสร็จรับเงิน') : '';
+            data-number="${esc(receipt.number)}">${C.icon('download')}<span>${esc(receipt.number)}</span></button></li>`).join(''));
+        note.textContent = offset === 0 && page.receipts.length === 0 ? T('ยังไม่มีใบเสร็จรับเงิน') : '';
         details.dataset.loaded = 'true';
-        more.hidden = !hasMore;
+        more.hidden = !page.hasMore;
       } catch {
         note.textContent = T('โหลดใบเสร็จรับเงินไม่สำเร็จ');
         more.hidden = false;
@@ -73,22 +137,25 @@ export default {
       const details = event.target;
       if (details.matches('[data-receipts]') && details.open && !details.dataset.loaded) loadReceipts(details);
     }, true);
+
     out.addEventListener('click', async (event) => {
-      const checkout = event.target.closest('[data-checkout]');
-      if (checkout) {
-        checkout.disabled = true;
+      const more = event.target.closest('[data-more-invoices]');
+      if (more) { more.disabled = true; await load(); return; }
+      const pay = event.target.closest('[data-checkout]');
+      if (pay) {
+        pay.disabled = true;
         status.textContent = '';
         try {
-          const { url } = await api(`/partner/invoices/${checkout.dataset.checkout}/checkout`, { method: 'POST', shop });
+          const { url } = await api(`/partner/invoices/${pay.dataset.checkout}/checkout`, { method: 'POST', shop });
           location.assign(url);
         } catch (err) {
           status.textContent = T(err.code === 'checkout_pending' ? 'รอยืนยันสถานะการชำระก่อนเริ่มรายการใหม่' : 'เริ่มชำระออนไลน์ไม่สำเร็จ');
-          checkout.disabled = false;
+          pay.disabled = false;
         }
         return;
       }
-      const more = event.target.closest('[data-more-receipts]');
-      if (more) { loadReceipts(more.closest('[data-receipts]')); return; }
+      const moreReceipts = event.target.closest('[data-more-receipts]');
+      if (moreReceipts) { loadReceipts(moreReceipts.closest('[data-receipts]')); return; }
       const button = event.target.closest('[data-pdf]');
       if (!button) return;
       button.disabled = true;
@@ -112,8 +179,6 @@ export default {
         button.disabled = false;
       }
     });
-    prev.addEventListener('click', () => { offset -= 50; load(); });
-    next.addEventListener('click', () => { offset += 50; load(); });
     load();
     return () => { active = false; };
   },

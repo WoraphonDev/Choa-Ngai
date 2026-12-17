@@ -23,7 +23,8 @@ export function mountInvoiceReceipts(r, { db, as, audit, adminOnly }) {
       const rows = await tx`
         select i.id, i.number, s.name_th, i.due_on::text, i.due_on < current_date as overdue,
           i.subtotal + i.vat - p.paid as balance,
-          exists(select from pay.invoice_checkouts a where a.invoice_id=i.id and a.state='active') as checkout_pending
+          exists(select from pay.invoice_checkouts a where a.invoice_id=i.id and a.state='active'
+            and (a.session_id is not null or a.expires_at > extract(epoch from now())::bigint)) as checkout_pending
         from pay.shop_invoices i join shop.shops s on s.id=i.shop_id
         cross join lateral (select coalesce(sum(amount),0)::bigint as paid
           from pay.shop_invoice_receipts where invoice_id=i.id) p
@@ -60,6 +61,9 @@ export function mountInvoiceReceipts(r, { db, as, audit, adminOnly }) {
       };
       const existing = await findReference();
       if (existing) return c.json(existing);
+      // An online attempt that never got a Stripe session and has expired cannot be paid any more (invoice-checkout.js).
+      await tx`update pay.invoice_checkouts set state = 'closed' where invoice_id = ${invoiceId} and state = 'active'
+        and session_id is null and expires_at <= extract(epoch from now())::bigint`;
       if ((await tx`select id from pay.invoice_checkouts where invoice_id = ${invoiceId} and state = 'active'`).length) {
         fail(409, 'checkout_pending');
       }

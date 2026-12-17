@@ -1,7 +1,7 @@
 /* Codex: reserve the balance before creating a Stripe-hosted checkout. */
 import { parse, uuid } from '../lib/http.js';
 import { fail } from '../lib/errors.js';
-import { checkoutUrl, createCheckout, stripeClientConfig } from '../lib/stripe-checkout.js';
+import { checkoutUrl, createCheckout, MIN_CHECKOUT_SECONDS, stripeClientConfig } from '../lib/stripe-checkout.js';
 
 export function mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch }) {
   r.post('/invoices/:id/checkout', async (c) => {
@@ -18,6 +18,10 @@ export function mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeF
         from pay.shop_invoices i where id = ${id} and shop_id = ${c.get('shopId')}`;
       if (!invoice) fail(404, 'not_found');
       if (invoice.balance <= 0) fail(409, 'invoice_paid');
+      /* an attempt that never got a Stripe session (Stripe failed or timed out) and is past, or too near, its expiry can never
+         be paid: close it, or it blocks paying online and recording payments for good (0052) */
+      await tx`update pay.invoice_checkouts set state = 'closed' where invoice_id = ${id} and state = 'active'
+        and session_id is null and expires_at < extract(epoch from now())::bigint + ${MIN_CHECKOUT_SECONDS}`;
       const [active] = await tx`select * from pay.invoice_checkouts where invoice_id = ${id} and state = 'active'`;
       if (active) return { invoice, attempt: active };
       const expiresAt = Math.floor(Date.now() / 1000) + 3600;

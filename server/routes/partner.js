@@ -88,8 +88,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     const offset = parse(z.coerce.number().int().min(0).max(1000000).default(0), c.req.query('offset'));
     const invoices = await tx`
       select i.id, i.number, i.period_month::text, i.issued_on::text, i.due_on::text, i.subtotal, i.vat, i.due_on < current_date as past_due,
+        (i.due_on - current_date)::int as days_to_due, d.commission, d.advertising, d.booking_count,
         i.subtotal + i.vat - coalesce((select sum(r.amount) from pay.shop_invoice_receipts r where r.invoice_id = i.id), 0)::bigint as balance
-      from pay.shop_invoices i where i.shop_id = ${c.get('shopId')}
+      from pay.shop_invoices i join pay.shop_charge_drafts d on d.id = i.draft_id where i.shop_id = ${c.get('shopId')}
       order by issued_on desc, id desc limit 51 offset ${offset}`;
     return c.json({ invoices: invoices.slice(0, 50), hasMore: invoices.length > 50, checkoutEnabled: !!stripeClientConfig(env) });
   }));

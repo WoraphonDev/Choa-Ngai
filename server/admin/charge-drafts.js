@@ -13,12 +13,15 @@ export function mountChargeDrafts(r, { db, as, audit, adminOnly }) {
   r.get('/charge-drafts', (c) => {
     adminOnly(c);
     const offset = parse(z.coerce.number().int().min(0).max(1000000).default(0), c.req.query('offset'));
-    return as(db, c, async (tx) => c.json({ drafts: await tx`
-      select d.*, s.name_th, i.number as invoice_number, i.id as invoice_id,
+    const month = parse(z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/).optional(), c.req.query('month'));
+    return as(db, c, async (tx) => c.json({ vatBps: invoiceConfig(process.env)?.vatBps ?? null, drafts: await tx`
+      select d.*, s.name_th, i.number as invoice_number, i.id as invoice_id, i.due_on::text as due_on,
+        i.due_on < current_date as past_due, i.vat as invoice_vat, i.subtotal + i.vat as invoice_total,
         i.issued_on::text as invoice_date, i.subtotal + i.vat - coalesce((
           select sum(r.amount) from pay.shop_invoice_receipts r where r.invoice_id = i.id
         ), 0)::bigint as balance from pay.shop_charge_drafts d join shop.shops s on s.id = d.shop_id
       left join pay.shop_invoices i on i.draft_id = d.id
+      where (${month ?? null}::text is null or d.period_month = (${month ?? null} || '-01')::date)
       order by d.created_at desc, d.id desc limit 101 offset ${offset}` }));
   });
   // Codex: inspect the recorded booking amounts behind a draft.

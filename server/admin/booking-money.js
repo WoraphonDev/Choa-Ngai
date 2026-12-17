@@ -1,4 +1,5 @@
-/* Codex: two distinct admins approve the exact refund or Connect transfer before sending. */
+/* Codex: two distinct admins approve the exact refund or Connect transfer before sending.
+   Cancelled → refund to the customer less the cancel fee; returned or no-show → transfer to the shop less the commission. */
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
@@ -101,7 +102,8 @@ export function mountBookingMoney(r, { db, as, audit, adminOnly, env = process.e
       const [booking] = await tx`select b.status,b.shop_id,b.commission_amount,b.cancel_fee,p.amount
         from booking.bookings b join pay.booking_checkouts p on p.booking_id=b.id
         where b.id=${bookingId} and p.payment_intent is not null`;
-      if (!booking || !['cancelled','returned'].includes(booking.status)) fail(409,'booking_money_not_ready');
+      // A no-show is settled like a return: the shop keeps what was paid, less the commission.
+      if (!booking || !['cancelled','returned','no_show'].includes(booking.status)) fail(409,'booking_money_not_ready');
       const kind = booking.status === 'cancelled' ? 'refund' : 'transfer';
       const amount = booking.amount - (kind === 'refund' ? (booking.cancelFee || 0) : booking.commissionAmount);
       if (amount <= 0) fail(409,'booking_money_empty');
@@ -138,7 +140,7 @@ export function mountBookingMoney(r, { db, as, audit, adminOnly, env = process.e
       if (!row || row.approvedBy !== c.get('userId') || row.approvedBy === row.createdBy) fail(409,'independent_approval_required');
       if (row.providerId) return row;
       const refund = row.kind === 'refund';
-      if (row.status !== (refund ? 'cancelled' : 'returned')
+      if (!(refund ? ['cancelled'] : ['returned','no_show']).includes(row.status)
           || row.amount !== row.collected - (refund ? (row.cancelFee || 0) : row.commissionAmount)) fail(409,'booking_money_changed');
       if (row.firstSentAt && Date.now() - new Date(row.firstSentAt).getTime() > retryMs) fail(409,'booking_money_reconcile');
       if (!row.firstSentAt) {

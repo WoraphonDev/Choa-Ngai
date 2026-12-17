@@ -27,13 +27,17 @@ const nowHTML = (s) => `<form class="gk-card cn-setup__card" data-now novalidate
   <div class="cn-form__2">
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
     ${field(T('อีเมลร้าน (ไม่บังคับ)'), inp('email', s.email, 'type="email" maxlength="254"'), T('การจองใหม่ส่งไปที่อีเมลนี้ด้วย'))}
+  </div>
+  <div class="cn-form__4">
     ${field(T('เปิด·time'), inp('openTime', s.openTime?.slice(0, 5), 'type="time" required'))}
     ${field(T('ปิด·time'), inp('closeTime', s.closeTime?.slice(0, 5), 'type="time" required'))}
     ${field(T('มัดจำต่อคัน (บาท)'), inp('deposit', baht(s.depositPerBike), 'type="number" min="0" max="50000" step="100" required inputmode="numeric"'), T('ใช้กับการจองใหม่ การจองเดิมไม่เปลี่ยน'))}
     ${field(T('ภาษาของอีเมลถึงร้าน'), C.select(MAIL_LANGS, s.language === 'en' ? 'en' : 'th', 'name="language"'), T('อีเมลแจ้งการจองใหม่ การเปลี่ยนวัน การยกเลิก และจองซ้อน ถึงร้าน เจ้าของ และผู้จัดการ'))}
   </div>
-  ${field(T('เกี่ยวกับร้าน (ไทย, ไม่บังคับ)'), `<textarea class="gk-input" name="descriptionTh" rows="3" maxlength="2000">${esc(s.descriptionTh || '')}</textarea>`)}
-  ${field('About the shop (English, optional)', `<textarea class="gk-input" name="descriptionEn" rows="3" maxlength="2000">${esc(s.descriptionEn || '')}</textarea>`)}
+  <div class="cn-form__2">
+    ${field(T('เกี่ยวกับร้าน (ไทย, ไม่บังคับ)'), `<textarea class="gk-input" name="descriptionTh" rows="3" maxlength="2000">${esc(s.descriptionTh || '')}</textarea>`)}
+    ${field('About the shop (English, optional)', `<textarea class="gk-input" name="descriptionEn" rows="3" maxlength="2000">${esc(s.descriptionEn || '')}</textarea>`)}
+  </div>
   <div class="cn-prev__acts">${C.btn(T('บันทึก'), { variant: 'primary', icon: 'check', type: 'submit' })}</div>
 </form>`;
 
@@ -61,18 +65,58 @@ const askHTML = (s, last) => `<form class="gk-card cn-setup__card" data-ask nova
   <div class="cn-prev__acts">${C.btn(T('ส่งให้ทีมตรวจ'), { variant: 'primary', icon: 'send', type: 'submit' })}</div>
 </form>`;
 
+const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
+    <figure class="cn-details__cover" data-cover></figure>
+    <div class="cn-details__pv">
+      <small class="cn-muted">${T('ลูกค้าเห็นแบบนี้')}</small>
+      <b class="cn-details__name">${esc(s.nameTh || '')}</b>
+      <span class="cn-muted">${esc([s.areaName, s.cityName].filter(Boolean).join(' · '))}</span>
+      <dl class="cn-details__facts">
+        <dt>${T('เปิด·time')}</dt><dd data-pv="hours"></dd>
+        <dt>${T('โทร')}</dt><dd data-pv="phone"></dd>
+        <dt>${T('มัดจำ')}</dt><dd data-pv="deposit"></dd>
+      </dl>
+      <a class="gk-btn" href="/#/search/${encodeURIComponent(s.slug || '')}" target="_blank" rel="noopener">${icon('external')}<span>${T('เปิดหน้าร้าน')}</span></a>
+    </div>
+  </section>
+  ${ch ? `<section class="gk-card cn-details__ask">
+    <div class="cn-details__askhead"><b>${T('คำขอแก้ชื่อและที่อยู่')}</b>${C.tag(T('รอทีมงานตรวจ'), 'warn')}</div>
+    <p class="cn-muted">${T('ส่งเมื่อ {time} · ระหว่างนี้หน้าร้านยังแสดงข้อมูลเดิม', { time: when(ch.createdAt) })}</p>
+  </section>` : ''}`;
+
 export default {
   head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ข้อมูลร้าน'), sub: T('รูป ข้อมูลติดต่อ เวลาเปิดปิด และที่ตั้งร้านที่ลูกค้าเห็นในหน้าร้าน') }),
   body: () => (store.remote
-    ? `<div class="cn-setup" data-details>${photosHTML()}<div data-rest><p class="cn-loading">${T('กำลังโหลด…')}</p></div></div>`
+    ? `<div class="cn-details" data-details><div class="cn-details__grid">
+        <div class="cn-setup cn-details__main">${photosHTML()}<div class="cn-details__forms" data-rest><p class="cn-loading">${T('กำลังโหลด…')}</p></div></div>
+        <aside class="cn-details__side" data-side></aside>
+      </div></div>`
     : C.empty('store', T('ใช้ได้เมื่อต่อกับเซิร์ฟเวอร์'), T('หน้านี้แก้ข้อมูลร้านจริงในฐานข้อมูล'))),
   mount(el) {
     const box = el.querySelector('[data-details]'); if (!box) return;
     photos(box, call);
-    const rest = box.querySelector('[data-rest]');
+    const rest = box.querySelector('[data-rest]'), side = box.querySelector('[data-side]');
+    /* the preview's cover is the first photo in the photo list, and follows it when photos are added, moved or removed */
+    const cover = () => {
+      const fig = side.querySelector('[data-cover]'); if (!fig) return;
+      const img = box.querySelector('[data-photos] [data-photo] img');
+      fig.innerHTML = img ? `<img src="${esc(img.getAttribute('src'))}" alt="">` : `<span>${icon('image')}${T('ยังไม่มีรูปปก')}</span>`;
+    };
+    const seen = new MutationObserver(cover);
+    seen.observe(box.querySelector('[data-photos] [data-grid]'), { childList: true, subtree: true });
+    const preview = () => {
+      const now = rest.querySelector('[data-now]'); if (!now) return;
+      const v = (n) => now.elements[n]?.value?.trim() || '—';
+      side.querySelector('[data-pv=hours]').textContent = `${v('openTime')} – ${v('closeTime')}`;
+      side.querySelector('[data-pv=phone]').textContent = v('phone');
+      side.querySelector('[data-pv=deposit]').textContent = T('฿{n} ต่อคัน', { n: (Number(now.elements.deposit?.value) || 0).toLocaleString(LOCALE) });
+    };
     const load = async () => {
       const d = await call('/details');
       rest.innerHTML = nowHTML(d.shop) + (d.change ? askedHTML(d.shop, d.change) : askHTML(d.shop, d.lastChange));
+      side.innerHTML = sideHTML(d.shop, d.change);
+      cover(); preview();
+      rest.querySelector('[data-now]').addEventListener('input', preview);
       bind(d);
     };
     const bind = (d) => {
@@ -111,5 +155,6 @@ export default {
       });
     };
     load().catch(() => { rest.innerHTML = `<p class="cn-busy">${T('โหลดไม่ได้ ลองใหม่อีกครั้ง')}</p>`; });
+    return () => seen.disconnect();
   },
 };

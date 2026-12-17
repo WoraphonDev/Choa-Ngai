@@ -7,7 +7,7 @@ import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, checkPeriod, day, parse, period, ref, slug, userId, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
-import { checkoutUrl, createCheckout } from '../lib/stripe-checkout.js';
+import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
 import { notifySelf } from '../lib/notify.js';
 import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
@@ -315,9 +315,39 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return b ? c.json({ booking: b }) : fail(404, 'unknown_booking');
   }));
 
+  /* cancel a booking still waiting for its online payment: nothing was paid, so no fee and no email. An open Stripe
+     session is closed first, so it can no longer be paid after the bikes go back on sale; one Stripe will not close
+     (paid, or still being paid) leaves the booking as it is: 409 payment_in_progress. */
+  const cancelUnpaid = async (c, refNo, reason) => {
+    const [hold] = await as(c, (tx) => tx`select b.id, p.session_id from booking.bookings b join pay.booking_checkouts p on p.booking_id = b.id
+      where b.ref_no = ${refNo} and b.customer_id = ${c.get('userId')} and b.status = 'awaiting_payment'`);
+    if (!hold) return null;
+    if (hold.sessionId) {
+      const config = bookingStripe(env);
+      if (!config || !(await expireCheckout(hold.sessionId, config, stripeFetch))) fail(409, 'payment_in_progress');
+    }
+    return as(c, async (tx) => {
+      const [b] = await tx`select b.id, b.shop_id, b.status, p.session_id, p.paid_at from booking.bookings b
+        join pay.booking_checkouts p on p.booking_id = b.id where b.id = ${hold.id} for update of b`;
+      if (b.status !== 'awaiting_payment' || b.paidAt || b.sessionId !== hold.sessionId) fail(409, 'payment_in_progress');
+      await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'guest', cancel_reason = ${reason || null}, cancel_fee = 0
+               where id = ${b.id}`;
+      await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
+               values (${b.shopId}, ${b.id}, 'cancelled', 'guest', ${tx.json({ status: b.status })}, ${tx.json({ status: 'cancelled', cancelFee: 0 })})`;
+      await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
+               values (${b.shopId}, ${c.get('userId')}, 'booking.cancel', 'booking.bookings', ${b.id}, 'normal', ${tx.json({ status: b.status })},
+                       ${tx.json({ status: 'cancelled', cancelFee: 0 })}, ${reason || null}, 'api:customer')`;
+      await tx`select booking.release_inventory(${b.id})`;
+      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+    });
+  };
+
   /* cancel: the fee by each plan's terms, then the bikes go back on sale */
-  r.post('/bookings/:ref/cancel', async (c) => { const res = await as(c, async (tx) => {
+  r.post('/bookings/:ref/cancel', async (c) => {
     const reason = parse(z.object({ reason: z.string().trim().max(500).optional() }), await c.req.json().catch(() => ({}))).reason;
+    const unpaid = await cancelUnpaid(c, parse(ref, c.req.param('ref')), reason);
+    if (unpaid) return unpaid;
+    const res = await as(c, async (tx) => {
     await tx`select id from booking.bookings where ref_no=${parse(ref,c.req.param('ref'))} and customer_id=${c.get('userId')} for update`;
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');

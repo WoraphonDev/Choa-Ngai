@@ -16,7 +16,6 @@ const errors = {
 };
 const button = (action, id, label, providerId) => `<button type="button" class="gk-btn" data-money="${action}" data-id="${esc(id)}" ${providerId ? `data-provider="${esc(providerId)}"` : ''}>${label}</button>`;
 function rowAction(row, actor) {
-  if (row.status === 'no_show') return 'รอตรวจนโยบายไม่มารับรถ';
   if (!row.id) return button('create',row.bookingId,'สร้างรายการ');
   if (!row.approvedBy) return row.createdBy === actor ? 'รอ admin อีกคนอนุมัติ' : button('approve',row.id,'อนุมัติ');
   if (row.providerStatus && row.providerStatus !== 'pending') return state[row.providerStatus];
@@ -29,7 +28,7 @@ function rowAction(row, actor) {
 export default {
   head: () => ({title:'คืนเงินและโอนให้ร้าน'}),
   body: () => `<section class="gk-card cn-setup__card">
-    <p>รายการจองที่จ่ายออนไลน์และยกเลิกหรือคืนรถแล้ว</p>
+    <p>รายการจองที่จ่ายออนไลน์และยกเลิก คืนรถ หรือไม่มารับรถแล้ว · ไม่มารับรถโอนให้ร้านหักค่าคอมมิชชันเหมือนคืนรถ</p>
     <label class="gk-field">กรองรายการ <select class="gk-input" data-money-filter>
       <option value="all">ทั้งหมด</option><option value="reconcile">รอกระทบยอดหรือพบยอดกลับรายการ</option><option value="no_show">ไม่มารับรถ</option>
     </select></label>
@@ -52,7 +51,7 @@ export default {
         list.innerHTML = rows.length ? `<div class="gk-table-wrap"><table class="gk-table">
           <thead><tr><th>เลขจอง</th><th>ร้าน</th><th>รายการ</th><th>ยอดรับ</th><th>ยอดที่อนุมัติ</th><th>ดำเนินการ</th><th>กระทบยอด</th></tr></thead>
           <tbody>${rows.map(row => `<tr><td>${esc(row.refNo)}</td><td>${esc(row.nameTh)}</td>
-          <td> ${row.status === 'no_show' ? 'ตรวจกรณีไม่มารับรถ' : labels[row.kind || (row.status === 'cancelled' ? 'refund' : 'transfer')]}</td><td>${baht.format(row.amount/100)}</td>
+          <td> ${labels[row.kind || (row.status === 'cancelled' ? 'refund' : 'transfer')]}${row.status === 'no_show' ? ' · ไม่มารับรถ' : ''}</td><td>${baht.format(row.amount/100)}</td>
           <td>${row.id ? baht.format(row.operationAmount/100) : '—'}</td><td>${rowAction(row,actor)}</td>
           <td>${row.providerId ? `<div>${esc(row.providerId)}</div>` : ''}
           ${row.reversedAmount > 0 ? `<div>กลับรายการ ${baht.format(row.reversedAmount/100)}</div>` : ''}
