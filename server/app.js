@@ -5,6 +5,7 @@ import { meRoutes, session } from './auth.js';
 import { ApiError, fromDb } from './lib/errors.js';
 import { accountRoutes } from './routes/account.js';
 import { applicationRoutes } from './routes/applications.js';
+import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js';
 import { customerRoutes } from './routes/customer.js';
 import { partnerRoutes } from './routes/partner.js';
 import { pmsWebhook } from './routes/partner-pms.js';
@@ -19,7 +20,7 @@ import { ownOrigins, sameOrigin, securityHeaders } from './lib/guard.js';
 import { requestInfo } from './lib/request-info.js';
 
 export function createApp({ sql, worker = null, pms = null, auth, devLogin = false, siteUrl, onQueued = () => {}, log = console, template = pageTemplate(), rates = {}, storage = storageFromEnv(),
-  env = process.env, origins = ownOrigins({ siteUrl, env }) }) {
+  env = process.env, stripeFetch, origins = ownOrigins({ siteUrl, env }) }) {
   const app = new Hono();
   const production = env.NODE_ENV === 'production';
   /* headers on every answer, and changes signed in by cookie only from our own pages (lib/guard.js) */
@@ -28,14 +29,15 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   /* signing in, out, codes, Google, LINE, passkeys: Better Auth's own endpoints */
   app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
+  if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
   app.use('/api/*', session(auth));
   app.route('/api', publicRoutes(sql, { storage }));
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl }));
-  app.route('/api', customerRoutes(sql, { onQueued, storage }));
+  app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch }));
   app.route('/api', accountRoutes(sql, worker));
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
-  app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, onQueued }));
+  app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, onQueued, env, stripeFetch }));
   if (worker) pmsWebhook(app, { worker, pms });   // a shop's PMS tells us of changes (signed; no session)
   app.route('/api', guideRoutes(sql));   // the guide's districts, places and shops' tips (0020): /guides/:city, /partner/guides
   app.route('/api', tourRoutes(sql, { storage, onQueued }));   // trips and activities shops sell (0024): /tours, /tour-bookings, /partner/tours

@@ -148,6 +148,13 @@ POST /api/bookings
 | Method | Path | ทำอะไร |
 |---|---|---|
 | GET | `/api/partner/shops` | ร้านที่ผู้ใช้เป็นพนักงาน (ไม่ต้องส่ง X-Shop-Id) |
+| POST | `/api/partner/invoices/:id/checkout` | สร้างหรือเปิด Stripe Checkout สำหรับยอดคงเหลือ · เจ้าของหรือผู้จัดการร้าน · คืน `{ url }` |
+| GET | `/api/partner/weekly-booking-transfers?week=YYYY-MM-DD&offset=0` | เจ้าของหรือผู้จัดการ · สรุปยอดรายสัปดาห์และรายการจองของร้านตาม X-Shop-Id |
+| GET | `/api/partner/invoices?offset=0` | เจ้าของหรือผู้จัดการของร้านตาม X-Shop-Id · รายการใบแจ้งหนี้ครั้งละ 50 รายการ |
+| GET | `/api/partner/invoices/:id/receipts?offset=0` | รายการใบเสร็จของใบแจ้งหนี้ครั้งละ 50 รายการ · เจ้าของหรือผู้จัดการร้าน |
+| GET | `/api/partner/invoices/:id/receipts/:receiptId/pdf` | ดาวน์โหลด PDF ใบเสร็จฉบับที่ออกไว้ของร้าน |
+| GET | `/api/partner/invoices/:id/pdf` | ดาวน์โหลด PDF ฉบับที่ออกไว้ของร้านตาม X-Shop-Id |
+| GET | `/api/partner/commission-report?month=YYYY-MM&offset=0` | รายงานค่าคอมมิชชันจากการจองคืนรถแล้วของร้าน ใช้เดือนที่คืนจริงเวลาไทย ผล `{ month, rows, total }` ไม่ใช่ใบแจ้งหนี้ |
 | GET | `/api/partner/overview` | ยอดจองและรายได้ 30 วัน รับรถวันนี้ คืนรถที่ถึงกำหนด รถที่ออกวันนี้ การจองซ้อน |
 | GET | `/api/partner/bookings?status=&from=&to=&limit=&offset=` | รายการการจอง |
 | GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง |
@@ -166,8 +173,8 @@ POST /api/bookings
 | GET | `/api/partner/guides` | คู่มือจุดหมายของเมืองร้าน: `{ city, districts, places, tips, counts }` · `tips` ของร้านนี้ (ยกเว้นที่ถอนแล้ว) พร้อม `status: pending\|published\|rejected` และ `reviewNote` จากทีม |
 | POST | `/api/partner/guides/tips` `{ section, scope: city\|district\|place, area?, language: th\|en, body, sourceUrl? }` | ส่งเคล็ดลับให้ทีมตรวจ (**เจ้าของหรือผู้จัดการ**, เมืองของร้านเท่านั้น, `body` 20–1,000 ตัวอักษร) → `201` สถานะ `pending` · `section: documents` ต้องมี `sourceUrl` (`422 source_required`) ที่เป็น https ของหน่วยงานราชการ .go.th / .or.th / gov (`422 source_not_official`) · ย่านหรือสถานที่ไม่อยู่ในเมือง `422 unknown_area` · รอตรวจเกิน 5 ข้อ `409 too_many_pending` · บันทึก `tip.create` ลง audit log |
 | DELETE | `/api/partner/guides/tips/:id` | ถอนเคล็ดลับที่รอตรวจหรือเผยแพร่แล้ว (สถานะ `withdrawn`, ไม่ลบจริง) · ไม่ใช่ของร้าน `404` · บันทึก `tip.withdraw` |
-| GET | `/api/partner/promote` | โปรโมตร้าน `{ preferred, ads, bid (สตางค์), commissionRate, minScore, score, overbookingOpen, stats: { days: 30, views, clicks, cost } }` |
-| PUT | `/api/partner/promote` `{ preferred?, ads?, bid? }` | เปลี่ยน (เจ้าของ/ผู้จัดการ) · bid 100–2000 สตางค์ต่อคลิก · เข้าโปรแกรมร้านแนะนำ: คะแนนต่ำกว่าเกณฑ์ `409 score_too_low` มีการจองซ้อนค้าง `409 overbooking_open` · ค่าคอมมิชชันของร้านเปลี่ยนเป็น `commission.preferred_rate` / `commission.rate` (ผ่าน `ads.set_preferred` ร้านตั้งอัตราเองไม่ได้) · บันทึก audit `shop.promote` |
+| GET | `/api/partner/promote` | โปรโมตร้าน `{ preferred, ads, bid (สตางค์), dailyBudget (สตางค์หรือ null), spentToday (สตางค์), commissionRate, minScore, score, overbookingOpen, stats: { days: 30, views, clicks, cost } }` |
+| PUT | `/api/partner/promote` `{ preferred?, ads?, bid?, dailyBudget? } · งบต่อวัน 0–100,000,000 สตางค์ หรือ null ไม่จำกัด` | เปลี่ยน (เจ้าของ/ผู้จัดการ) · bid 100–2000 สตางค์ต่อคลิก · เข้าโปรแกรมร้านแนะนำ: คะแนนต่ำกว่าเกณฑ์ `409 score_too_low` มีการจองซ้อนค้าง `409 overbooking_open` · ค่าคอมมิชชันของร้านเปลี่ยนเป็น `commission.preferred_rate` / `commission.rate` (ผ่าน `ads.set_preferred` ร้านตั้งอัตราเองไม่ได้) · บันทึก audit `shop.promote` |
 | GET · PUT | `/api/partner/auto-reply` `{ on }` | ตอบอัตโนมัติในแชต เปิด/ปิด (เปลี่ยนได้เฉพาะเจ้าของ/ผู้จัดการ) · บันทึก audit `shop.auto_reply` |
 | GET | `/api/partner/team` | พนักงาน `{ role, members: [{ id, name, email, role, since, me }], invites: [{ id, email, role, expiresAt, sentAt, expired }] }` · พนักงาน (staff) ได้ `invites: []` (0030) |
 | POST | `/api/partner/team/invites` `{ email, role: manager\|staff }` | เชิญ หรือส่งอีกครั้งถ้ามีคำเชิญค้างอยู่ (ต่ออายุ 7 วัน) · ส่ง `email.shop_invite` · เจ้าของเชิญได้ทั้งสองบทบาท ผู้จัดการเชิญได้เฉพาะ staff (`owner_only_role`) · `already_member`, `invite_just_sent` (ภายใน 2 นาที), `team_full` (30 คนรวมคำเชิญ) |
@@ -243,6 +250,17 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | Method | Path | |
 |---|---|---|
 | GET | `/me` | `{ user, role: support\|admin, signInMethod, sessionEndsAt }` · sessionEndsAt = เวลาที่ต้องเข้าสู่ระบบใหม่ |
+| GET | `/weekly-booking-transfers?week=YYYY-MM-DD&offset=0` | admin · ยอดรายร้านและรายจองตามวันที่คืนรถ เริ่มวันจันทร์เวลาไทย |
+| POST | `/booking-money/:id/reconcile` | admin · รับ `{ providerId }` ตรวจรายการเดิมผ่าน Stripe GET และบันทึกผลที่ตรวจสอบได้ |
+| GET | `/booking-money?offset=0` | admin · รายการจองที่ชำระแล้วและยกเลิก คืนรถ หรือไม่มารับรถ รองรับตัวกรอง `reconcile` และ `no_show` |
+| POST | `/booking-money/:bookingId` | admin · สร้างรายการจากยอดที่ระบบคำนวณ `{ reason }` |
+| POST | `/booking-money/:id/approve` · `/booking-money/:id/send` | admin อีกบัญชีอนุมัติและส่งรายการเดิมไป Stripe |
+| GET | `/invoices/outstanding?filter=all&offset=0` | เฉพาะ admin · ใบแจ้งหนี้ยอดคงเหลือมากกว่า 0 รองรับ `overdue` และแสดงสถานะรอผลออนไลน์ |
+| POST | `/webhooks/stripe-invoices` | ตรวจลายเซ็น Stripe จาก raw body และโหมด ก่อนบันทึกรับชำระและออกใบเสร็จ |
+| POST | `/invoices/:id/receipts` | เฉพาะ admin · `{ amount: "20.01", channel: "transfer" หรือ "cash", reference, paidOn }` · บันทึกรับชำระและออกใบเสร็จพร้อมกัน · เลขอ้างอิงในช่องทางเดิมและข้อมูลตรงกันคืนใบเสร็จเดิม |
+| POST | `/charge-drafts/:id/invoice` | เฉพาะ admin · รับ `{ dueOn, reviewed: true }` ตรวจสถานะร่าง ออกเลข เก็บ PDF และลงประวัติ · ร่างที่ออกใบแจ้งหนี้แล้วออกซ้ำหรือยกเลิกผ่านหน้าร่างไม่ได้ |
+| GET | `/charge-drafts/:id/bookings?offset=0` | เฉพาะ admin · รายการจองในร่าง ครั้งละ 100 แถว พร้อมฐานคำนวณและยอดเป็นสตางค์ อัตราค่าคอมมิชชันเป็นสัดส่วน เช่น 0.12 · `hasBookingSnapshot=false` หมายถึงร่างเก่าที่ไม่มีรายละเอียดรายจอง |
+| GET | `/commission-report?month=YYYY-MM&offset=0` | รายงานค่าคอมมิชชันแยกร้านจากการจองคืนรถแล้ว ผล `{ month, rows, total }` ครั้งละ 100 แถว |
 | GET | `/overview` | ตัวเลขที่รอทีม (ร้านสมัครใหม่ รับรถเลยเวลา 3 ชม. รีวิวต่ำกว่า 5 คำถามรอเกิน 2 วัน การจอง 7 วัน) + การแก้ล่าสุดของทีม |
 | GET | `/applications?status=open\|new\|contacted\|approved\|rejected\|all` | ใบสมัครร้าน แต่ละใบมี `documents` (เอกสารที่ใช้อยู่: `id, kind, fileName, mime, byteSize, createdAt`), `documentsComplete`, `documentsMissing` |
 | GET | `/applications/:id/documents` | `{ documents, complete, missing: [kind], status }` · `kind`: `id` บัตรประชาชน (จำเป็น) · `business` ทะเบียนพาณิชย์/หนังสือรับรองบริษัท (จำเป็น) · `insurance` ประกันภัยรถ (ถ้ามี) |
@@ -299,3 +317,10 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 - การเรียกเก็บค่าโฆษณาและงบต่อวัน (ค่าคลิกบันทึกไว้แล้วใน `ads.ad_events`)
 - PIN ของการจองแสดงได้ครั้งเดียวตอนจอง เพราะเก็บแค่ hash
 - ราคาสรุปในหน้าจองคิดในเบราว์เซอร์จากราคาพื้นฐาน ยอดจริงมาจาก server หลังกดยืนยัน (ต่างกันได้ถ้าร้านตั้งราคารายวันไว้)
+
+### การชำระค่าจองออนไลน์โดยลูกค้า
+
+- `GET /api/booking-online/:shop` แสดงความพร้อมชำระของร้าน
+- `POST /api/bookings` ด้วย `paymentMode: "pay_now"` สร้างการจองสถานะ `awaiting_payment` และกันรถ
+- `POST /api/bookings/:ref/checkout` เปิด Checkout ของเจ้าของการจอง และ `GET /api/bookings/:ref/payment` ตรวจสถานะการรับและคืนเงิน
+- `POST /api/webhooks/stripe-bookings` รับเหตุการณ์ Checkout ของการจอง ตรวจลายเซ็นจากเนื้อหาเดิม

@@ -1,3 +1,6 @@
+import { weeklyBookingTransfers } from '../lib/weekly-booking-transfers.js';
+import { mountInvoiceCheckout } from './invoice-checkout.js';
+import { stripeClientConfig } from '../lib/stripe-checkout.js';
 /* The shop side (Extranet): staff of a shop pick it with the X-Shop-Id header. Every query runs with app.shop_id set,
    and RLS shows only that shop's rows, and only to its members; a request for a shop the user does not work for
    gets 403 before anything is read. */
@@ -18,13 +21,14 @@ import { pmsRoutes } from './partner-pms.js';
 import { needFresh } from '../lib/reauth.js';
 import { guestForShop } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
+import { commissionReport, reportQuery } from '../lib/commission-report.js';
 
 const audit = (tx, c, action, entityType, entityId, before, after, reason = null) => tx`
   insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
   values (${c.get('shopId')}, ${c.get('userId')}, ${action}, ${entityType}, ${String(entityId)}, 'normal',
           ${before ? tx.json(before) : null}, ${after ? tx.json(after) : null}, ${reason}, 'api:partner')`;
 
-export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued = () => {} } = {}) {
+export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued = () => {}, env = process.env, stripeFetch } = {}) {
   const r = new Hono();
 
   /* the shop being managed, checked once per request inside the same transaction as the work */
@@ -49,8 +53,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     const sid = c.get('shopId');
     const [[money], pickups, returns, [fleet], overbooked] = await Promise.all([
       tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
-                coalesce(sum(total_amount) filter (where status <> 'cancelled' and pick_at > now() - interval '30 days'), 0) as revenue_30d,
-                coalesce(sum(commission_amount) filter (where status <> 'cancelled' and pick_at > now() - interval '30 days'), 0) as commission_30d
+                coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days'), 0) as revenue_30d,
+                coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days'), 0) as commission_30d
          from booking.bookings where shop_id = ${sid}`,
       tx`select b.ref_no, b.pick_at, b.bike_count, coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, b.delivery_address
          from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
@@ -70,6 +74,65 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked });
   }));
 
+  // Codex: read-only monthly commission summary, scoped to the selected shop.
+  r.get('/commission-report', (c) => asShop(c, async (tx) =>
+    c.json(await commissionReport(tx, reportQuery(c.req.query()), c.get('shopId')))));
+
+  // Codex: invoice documents are visible to owners and managers of the issuing shop.
+  r.get('/weekly-booking-transfers', (c) => asShop(c, async (tx) => {
+    await manager(tx);
+    return c.json(await weeklyBookingTransfers(tx, c.req.query()));
+  }));
+  r.get('/invoices', (c) => asShop(c, async (tx) => {
+    await manager(tx);
+    const offset = parse(z.coerce.number().int().min(0).max(1000000).default(0), c.req.query('offset'));
+    const invoices = await tx`
+      select i.id, i.number, i.period_month::text, i.issued_on::text, i.due_on::text, i.subtotal, i.vat, i.due_on < current_date as past_due,
+        (i.due_on - current_date)::int as days_to_due, d.commission, d.advertising, d.booking_count,
+        i.subtotal + i.vat - coalesce((select sum(r.amount) from pay.shop_invoice_receipts r where r.invoice_id = i.id), 0)::bigint as balance
+      from pay.shop_invoices i join pay.shop_charge_drafts d on d.id = i.draft_id where i.shop_id = ${c.get('shopId')}
+      order by issued_on desc, id desc limit 51 offset ${offset}`;
+    return c.json({ invoices: invoices.slice(0, 50), hasMore: invoices.length > 50, checkoutEnabled: !!stripeClientConfig(env) });
+  }));
+  r.get('/invoices/:id/pdf', (c) => asShop(c, async (tx) => {
+    await manager(tx);
+    const id = parse(uuid, c.req.param('id'));
+    const [invoice] = await tx`select number, pdf from pay.shop_invoices where id = ${id} and shop_id = ${c.get('shopId')}`;
+    if (!invoice) fail(404, 'not_found');
+    return c.body(new Uint8Array(invoice.pdf), 200, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${invoice.number}.pdf"`,
+      'Cache-Control': 'private, no-store',
+    });
+  }));
+
+  // Codex: list receipt metadata and download the stored PDF through the invoice's shop scope.
+  r.get('/invoices/:id/receipts', (c) => asShop(c, async (tx) => {
+    await manager(tx);
+    const id = parse(uuid, c.req.param('id'));
+    const offset = parse(z.coerce.number().int().min(0).max(1000000).default(0), c.req.query('offset'));
+    const [invoice] = await tx`select id from pay.shop_invoices where id = ${id} and shop_id = ${c.get('shopId')}`;
+    if (!invoice) fail(404, 'not_found');
+    const receipts = await tx`
+      select id, number, amount, paid_on::text from pay.shop_invoice_receipts
+      where invoice_id = ${id} order by id desc limit 51 offset ${offset}`;
+    return c.json({ receipts: receipts.slice(0, 50), hasMore: receipts.length > 50 });
+  }));
+  r.get('/invoices/:id/receipts/:receiptId/pdf', (c) => asShop(c, async (tx) => {
+    await manager(tx);
+    const id = parse(uuid, c.req.param('id'));
+    const receiptId = parse(uuid, c.req.param('receiptId'));
+    const [receipt] = await tx`
+      select r.number, r.pdf from pay.shop_invoice_receipts r join pay.shop_invoices i on i.id = r.invoice_id
+      where r.id = ${receiptId} and i.id = ${id} and i.shop_id = ${c.get('shopId')}`;
+    if (!receipt) fail(404, 'not_found');
+    return c.body(new Uint8Array(receipt.pdf), 200, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${receipt.number}.pdf"`,
+      'Cache-Control': 'private, no-store',
+    });
+  }));
+
   /* ---------- bookings ---------- */
   /* the traveller's email and phone only while the booking is going on (lib/contact.js) */
   const forShop = (b) => (b ? { ...b, guest: guestForShop(b.guest, b.returnAt) } : b);
@@ -78,7 +141,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   r.get('/bookings', (c) => asShop(c, async (tx) => {
     const q = parse(ListQ, c.req.query());
     if (c.req.query('detail') === '1') {   // in full, the way the web app's partner pages use them
-      const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')}
+      const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``} ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``} ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
         order by b.pick_at desc limit ${q.limit} offset ${q.offset}`;
       return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forShop) });
@@ -89,7 +152,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes
       from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-      where b.shop_id = ${c.get('shopId')}
+      where b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``}
         ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``}
         ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
@@ -97,7 +160,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   }));
 
   r.get('/bookings/:ref', (c) => asShop(c, async (tx) => {
-    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')}`);
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'`);
     return b ? c.json({ booking: forShop(b) }) : fail(404, 'unknown_booking');
   }));
 
@@ -128,7 +191,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     const step = STEPS[c.req.param('step')];
     if (pin && step.to === 'picked_up') { const v = await checkPin(c, pin); if (!v.ok) pinError(v, fail); }
     return asShop(c, async (tx) => {
-    const [b] = await tx`select id, status, pick_at from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')}`;
+    const [b] = await tx`select id, status, pick_at from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== step.from) fail(409, 'wrong_status', { status: b.status });
     if (step.to === 'no_show' && new Date(b.pickAt) > new Date()) fail(409, 'pickup_time_not_reached');
@@ -224,6 +287,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     const [{ role }] = await tx`select app.shop_role() as role`;
     if (!['owner', 'manager'].includes(role)) fail(403, 'owner_only');
   };
+  mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch });
   const pendingShop = async (tx, c) => {
     const st = await setupOf(tx, c.get('shopId'));
     if (!st) fail(404, 'unknown_shop');
@@ -449,19 +513,22 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
      nothing is charged yet (docs/FINANCE-PLAN.md). ---------- */
   const promoOf = async (tx, sid) => {
     const [x] = await tx`
-      select s.is_preferred, s.commission_rate, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click,
+      select s.is_preferred, s.commission_rate, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
+             (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id
+               and e.created_at >= (date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok'))::bigint as spent_today,
              exists (select 1 from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pms_status = 'conflict') as overbooking_open,
              (select count(*) filter (where kind = 'view') from ads.ad_events e where e.shop_id = s.id and e.created_at > now() - interval '30 days')::int as views,
              (select count(*) filter (where kind = 'click') from ads.ad_events e where e.shop_id = s.id and e.created_at > now() - interval '30 days')::int as clicks,
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id and e.created_at > now() - interval '30 days')::bigint as cost
       from shop.shops s left join ads.shop_promotions p on p.shop_id = s.id and p.archived_at is null where s.id = ${sid}`;
     const st = await settingsOf(tx);
-    return { preferred: x.isPreferred, ads: x.adsEnabled, bid: Number(x.bidPerClick), commissionRate: Number(x.commissionRate),
+    return { preferred: x.isPreferred, ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday), commissionRate: Number(x.commissionRate),
       minScore: Number(st['preferred.min_score']), score: x.reviewScore == null ? null : Number(x.reviewScore), overbookingOpen: x.overbookingOpen,
       stats: { days: 30, views: x.views, clicks: x.clicks, cost: Number(x.cost) } };
   };
   r.get('/promote', (c) => asShop(c, async (tx) => c.json(await promoOf(tx, c.get('shopId')))));
   const PromoIn = z.object({ preferred: z.boolean().optional(), ads: z.boolean().optional(),
+    dailyBudget: z.number().int().min(0).max(100000000).nullable().optional(),
     bid: z.number().int().min(100).max(2000).optional() });   // satang: ฿1–20 a click, as the page's stepper
   r.put('/promote', async (c) => {
     const v = parse(PromoIn, await body(c));
@@ -473,13 +540,17 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
         if (before.overbookingOpen) fail(409, 'overbooking_open');
       }
       if (v.preferred !== undefined && v.preferred !== before.preferred) await tx`select ads.set_preferred(${v.preferred})`;
-      if (v.ads !== undefined || v.bid !== undefined) {
+      if (v.ads !== undefined || v.bid !== undefined || v.dailyBudget !== undefined) {
         const ads = v.ads ?? before.ads, bid = v.bid ?? (before.bid || 400);
-        await tx`insert into ads.shop_promotions (shop_id, ads_enabled, bid_per_click) values (${sid}, ${ads}, ${bid})
-                 on conflict (shop_id) do update set ads_enabled = excluded.ads_enabled, bid_per_click = excluded.bid_per_click, updated_by = app.user_id()`;
+        const dailyBudget = v.dailyBudget === undefined ? before.dailyBudget : v.dailyBudget;
+        await tx`insert into ads.shop_promotions (shop_id, ads_enabled, bid_per_click, daily_budget) values (${sid}, ${ads}, ${bid}, ${dailyBudget})
+                 on conflict (shop_id) do update set ads_enabled = coalesce(${v.ads ?? null}::boolean, ads.shop_promotions.ads_enabled),
+                   bid_per_click = coalesce(${v.bid ?? null}::bigint, ads.shop_promotions.bid_per_click),
+                   daily_budget = case when ${v.dailyBudget !== undefined} then excluded.daily_budget else ads.shop_promotions.daily_budget end,
+                   updated_by = app.user_id()`;
       }
       const after = await promoOf(tx, sid);
-      const keep = ({ preferred, ads, bid, commissionRate }) => ({ preferred, ads, bid, commissionRate });
+      const keep = ({ preferred, ads, bid, dailyBudget, commissionRate }) => ({ preferred, ads, bid, dailyBudget, commissionRate });
       await audit(tx, c, 'shop.promote', 'ads.shop_promotions', sid, keep(before), keep(after));
       return c.json(after);
     });

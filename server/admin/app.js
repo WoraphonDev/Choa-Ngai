@@ -1,3 +1,4 @@
+import { mountBookingMoney } from './booking-money.js';
 /* The back office API: /api/admin/... for the platform's team (src/apps/admin/). A server of its own (server/admin/index.js,
    npm run admin), on its own database role chounngang_admin (0013_back_office.sql): it reads every shop's bookings,
    reviews and questions, and changes only the status columns that role was given. It has no access to payments.
@@ -12,7 +13,11 @@ import { mountMaster } from './master.js';
 import { mountGuides } from './guides.js';
 import { mountTours } from './tours.js';
 import { mountStaff } from './staff.js';
+import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-invoice-webhook.js';
+import { mountInvoiceReceipts } from './invoice-receipts.js';
+import { mountChargeDrafts } from './charge-drafts.js';
 import { settingsOf } from '../lib/settings.js';
+import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
@@ -65,15 +70,20 @@ const adminOnly = (c) => { if (c.get('staffRole') !== 'admin') fail(403, 'admin_
    things here, and only sessions signed in on it get in (session.js). Without it /admin/ is a page of the main site. */
 /* sessionHours (ADMIN_SESSION_HOURS, default 12): how long after signing in a back office session still opens it */
 export function createAdminApp({ db, secret, devLogin = false, log = console, storage = storageFromEnv(), adminUrl = process.env.ADMIN_URL,
-  sessionHours = Number(process.env.ADMIN_SESSION_HOURS) || SESSION_HOURS }) {
+  stripeFetch, sessionHours = Number(process.env.ADMIN_SESSION_HOURS) || SESSION_HOURS }) {
   const app = new Hono().basePath('/api/admin');
   const production = process.env.NODE_ENV === 'production';
   const adminOrigin = originOf(adminUrl);
   app.use('*', securityHeaders({ hsts: production }));
   app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
   app.use('*', sameOrigin({ origins: adminOrigin ? [adminOrigin] : ownOrigins({ env: process.env }), dev: !production }));
-  app.use('*', staffOnly(db, { secret, devLogin, adminOrigin, maxHours: sessionHours }));
+  const requireStaff = staffOnly(db, { secret, devLogin, adminOrigin, maxHours: sessionHours });
+  app.use('*', (c, next) => c.req.method === 'POST' && c.req.path === stripeInvoiceWebhookPath ? next() : requireStaff(c, next));
   const r = app;
+
+  // Codex: staff can read the cross-shop commission summary.
+  r.get('/commission-report', (c) => as(db, c, async (tx) =>
+    c.json(await commissionReport(tx, reportQuery(c.req.query())))));
 
   /* who is signed in to the back office */
   r.get('/me', (c) => as(db, c, async (tx) => {
@@ -441,6 +451,10 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* settings and the catalog (server/admin/master.js) */
   mountMaster(r, { db, as, audit, adminOnly });
+  mountChargeDrafts(r, { db, as, audit, adminOnly });
+  mountBookingMoney(r, { db, as, audit, adminOnly, stripeFetch });
+  mountInvoiceReceipts(r, { db, as, audit, adminOnly });
+  mountStripeInvoiceWebhook(r, { db, as, audit });
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });
   /* trips and activities shops sell, checked before they show (server/admin/tours.js) */

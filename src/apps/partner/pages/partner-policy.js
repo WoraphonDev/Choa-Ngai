@@ -16,6 +16,9 @@ const FEES = [['1', T('ค่าเช่า 1 วันต่อคัน')], [
 /* what the traveller sees, as two short sentences: "ยกเลิกฟรีก่อนรับรถ 24 ชม." and "หลังจากนั้นคิดค่าเช่า 1 วันต่อคัน" */
 const freeWords = (h) => (h === 0 ? T('ยกเลิกฟรีจนถึงเวลารับรถ') : h >= 72 && h % 24 === 0 ? T('ยกเลิกฟรีก่อนรับรถ {n} วัน', { n: h / 24 }) : T('ยกเลิกฟรีก่อนรับรถ {h} ชม.', { h }));
 const afterWords = (fd) => (fd === null ? T('หลังจากนั้นคิดค่าเช่าทั้งหมด') : fd === 1 ? T('หลังจากนั้นคิดค่าเช่า 1 วันต่อคัน') : T('หลังจากนั้นคิดค่าเช่า {n} วันต่อคัน', { n: fd }));
+/* the worked example beside the choice: a made-up 3-day rental at 250 baht a day, to show what each fee comes to */
+const EG = { days: 3, perDay: 250 };
+const egFee = (fd) => `฿${((fd === null ? EG.days : Math.min(fd, EG.days)) * EG.perDay).toLocaleString('en-US')}`;
 const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้านเปลี่ยนเงื่อนไขได้'), custom_needs_terms: T('เลือกชั่วโมงและค่าธรรมเนียมก่อน') };
 
 const PRESETS = [
@@ -43,19 +46,28 @@ export default {
       box.querySelector('[data-custom]').hidden = t.policy !== 'custom';
       box.querySelector('[data-preview]').innerHTML = `<small>${T('ลูกค้าเห็นในหน้าร้านและหน้าจองว่า')}</small>
         <b>${icon('check')} ${freeWords(t.hours)}</b><span>${afterWords(t.feeDays)}${t.hours === 0 ? ` ${T('(ไม่มารับรถ)')}` : ''}</span>`;
+      const rows = [[freeWords(t.hours), T('ฟรี')], [t.hours === 0 ? T('ไม่มารับรถ') : T('ยกเลิกหลังจากนั้น หรือไม่มารับรถ'), egFee(t.feeDays)]];
+      box.querySelector('[data-example]').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     };
     const draw = (cur) => {
       const custom = cur.policy === 'custom';
-      box.innerHTML = `
+      box.innerHTML = `<div class="cn-policy__cols">
         ${C.card({ title: T('เลือกเงื่อนไข'), sub: T('มีผลกับการจองใหม่เท่านั้น การจองเดิมใช้เงื่อนไขตอนที่ลูกค้าจอง'), body: `
           <div data-presets></div>
           <div class="cn-policy__custom" data-custom ${custom ? '' : 'hidden'}>
             <div data-hours></div>
             ${C.field(T('ยกเลิกหลังหมดเวลา คิดค่าธรรมเนียม'), C.select(FEES, cur.feeDays === null ? 'all' : String(cur.feeDays ?? 1), 'name="fee"'))}
-          </div>
-          <div class="cn-policy__preview" data-preview aria-live="polite"></div>` })}
-        <p class="cn-busy cn-busy--info">${icon('info')}<span>${T('แพ็กเกจราคาพิเศษไม่คืนเงิน (จ่ายตอนจอง) ยังเปิดไม่ได้จนกว่าระบบรับชำระเงินออนไลน์จะพร้อม')}</span></p>
-        <div class="cn-prev__acts"><span class="cn-muted">${T('บันทึกแล้วมีผลกับการจองใหม่ทันที · ทุกการเปลี่ยนเก็บประวัติไว้')}</span>${C.btn(T('บันทึกเงื่อนไข'), { variant: 'primary', icon: 'check', attrs: 'data-save' })}</div>`;
+          </div>` })}
+        <aside class="cn-policy__side">
+          <section class="gk-card cn-policy__seen"><div class="cn-policy__preview" data-preview aria-live="polite"></div></section>
+          <section class="gk-card cn-policy__eg">
+            <b>${T('ตัวอย่าง: เช่า {d} วัน วันละ ฿{p}', { d: EG.days, p: EG.perDay })}</b>
+            <dl data-example></dl>
+          </section>
+          <p class="cn-busy cn-busy--info">${icon('info')}<span>${T('แพ็กเกจราคาพิเศษไม่คืนเงิน (จ่ายตอนจอง) ยังเปิดไม่ได้จนกว่าระบบรับชำระเงินออนไลน์จะพร้อม')}</span></p>
+        </aside>
+        </div>
+        <div class="gk-card cn-prev__acts cn-policy__bar"><span class="cn-muted">${T('บันทึกแล้วมีผลกับการจองใหม่ทันที · ทุกการเปลี่ยนเก็บประวัติไว้')}</span>${C.btn(T('บันทึกเงื่อนไข'), { variant: 'primary', icon: 'check', attrs: 'data-save' })}</div>`;
       preset = C.radioCards(box.querySelector('[data-presets]'), { label: T('เงื่อนไข'), hideLabel: true, value: cur.policy, options: PRESETS, onChange: show });
       const h = String(cur.hours ?? 24);
       hours = C.radioCards(box.querySelector('[data-hours]'), { label: T('ยกเลิกฟรีก่อนรับรถ'), layout: 'grid', min: 120,

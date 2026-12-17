@@ -1,3 +1,4 @@
+import { expireUnboundBookingHolds } from './routes/booking-payment-webhook.js';
 /* Start the API:  npm run api   (reads .env: see .env.example) */
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
@@ -40,6 +41,11 @@ const port = Number(env.PORT || 8787);
 const app = createApp({ sql, worker, pms, auth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
-const stop = async () => { server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close()]); process.exit(0); };
+const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
+  expireUnboundBookingHolds(worker).catch((error) => console.error('Booking hold sweep failed', error.code || error.name));
+}, 60000) : null;
+holdSweep?.unref();
+
+const stop = async () => { clearInterval(holdSweep); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close()]); process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

@@ -1,0 +1,75 @@
+/* Codex: finalize the reserved booking after verification, or release it on provider expiry. */
+import { bodyLimit } from 'hono/body-limit';
+import { withCtx } from '../db.js';
+import { fail } from '../lib/errors.js';
+import { uuid } from '../lib/http.js';
+import { hashPin } from '../lib/pin.js';
+import { newPin } from '../lib/pricing.js';
+import { signedStripeEvent } from '../lib/stripe-checkout.js';
+import { queueDeliver } from '../pms/queue.js';
+import { queueBookingMail } from './customer.js';
+
+async function releasePending(tx, id, reason) {
+  await tx`update booking.bookings set status='cancelled',cancelled_at=now(),cancelled_by='platform',
+    cancel_reason=${reason},cancel_fee=0 where id=${id}`;
+  await tx`select booking.release_inventory(${id})`;
+}
+
+/* A checkout link is never shown before its session is stored. Unbound holds can expire locally. */
+export async function expireUnboundBookingHolds(worker) {
+  const rows = await worker`select b.id,b.customer_id from pay.booking_checkouts p join booking.bookings b on b.id=p.booking_id
+    where b.status='awaiting_payment' and p.session_id is null and p.expires_at <= extract(epoch from now()) limit 100`;
+  for (const row of rows) await withCtx(worker, {userId:row.customerId}, async (tx) => {
+    const [booking] = await tx`select status from booking.bookings where id=${row.id} for update`;
+    const [payment] = await tx`select session_id from pay.booking_checkouts where booking_id=${row.id}`;
+    if (booking?.status === 'awaiting_payment' && !payment?.sessionId) await releasePending(tx,row.id,'checkout_expired');
+  });
+}
+
+export function mountBookingPaymentWebhook(app, { worker, env, onQueued }) {
+  app.post('/api/webhooks/stripe-bookings', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+    const mode = env.STRIPE_BOOKING_MODE, secret = env.STRIPE_BOOKING_WEBHOOK_SECRET;
+    if (!secret || !['test','live'].includes(mode)) fail(503, 'payments_not_ready');
+    const event = signedStripeEvent(Buffer.from(await c.req.arrayBuffer()), c.req.header('stripe-signature'), secret);
+    if (!event || event.livemode !== (mode === 'live')) fail(400, 'stripe_event_invalid');
+    const session = event.data?.object;
+    const parsed = uuid.safeParse(session?.metadata?.easy_rent_booking_checkout);
+    if (!parsed.success || session.object !== 'checkout.session') return c.json({ ok: true });
+    const expired = event.type === 'checkout.session.expired' && session.status === 'expired';
+    const paid = event.type === 'checkout.session.completed' && session.mode === 'payment' && session.payment_status === 'paid';
+    if (!expired && !paid) return c.json({ ok: true });
+    const [target] = await worker`select customer_id from booking.bookings where id=${parsed.data}`;
+    if (!target) fail(409, 'checkout_pending');
+    await withCtx(worker, { userId: target.customerId }, async (tx) => {
+      const [booking] = await tx`
+        select b.id,b.status,b.shop_id,b.pick_at,p.amount,p.session_id,p.payment_intent
+        from booking.bookings b join pay.booking_checkouts p on p.booking_id=b.id
+        where b.id=${parsed.data} for update of b`;
+      if (!booking || booking.sessionId !== session.id) fail(409, 'checkout_pending');
+      if (booking.paymentIntent) return;
+      if (booking.status !== 'awaiting_payment') {
+        if (expired && booking.status === 'cancelled') return;
+        fail(409, 'booking_payment_state');
+      }
+      if (expired) {
+        await releasePending(tx,booking.id,'checkout_expired');
+        return;
+      }
+      if (session.currency !== 'thb' || session.amount_total !== booking.amount
+          || !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || '')) fail(409, 'checkout_amount_mismatch');
+      await tx`update pay.booking_checkouts set payment_intent=${session.payment_intent}, paid_at=now() where booking_id=${booking.id}`;
+      if (new Date(booking.pickAt).getTime() <= Date.now()) {
+        await releasePending(tx,booking.id,'payment_received_after_pickup');
+        return;
+      }
+      const pin = newPin();
+      await tx`update booking.bookings set status='confirmed', pin_hash=${hashPin(pin)} where id=${booking.id}`;
+      await tx`insert into booking.booking_events(shop_id,booking_id,kind,actor_type,after)
+        values (${booking.shopId},${booking.id},'payment_confirmed','system',${tx.json({ amount: booking.amount })})`;
+      await queueDeliver(tx, booking.id);
+      await queueBookingMail(tx, 'confirmed', booking.id, { pin });
+    });
+    onQueued();
+    return c.json({ ok: true });
+  });
+}

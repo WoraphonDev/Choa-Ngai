@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เช่าง่าย — ตัวอย่างเอกสารการเงิน</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9eeec;color:#18332f;font-family:"Sukhumvit Set","Thonburi","Noto Sans Thai",Tahoma,sans-serif;font-size:14px;line-height:1.55}
+nav{position:sticky;top:0;z-index:2;display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#123e37;color:white;padding:13px 24px;box-shadow:0 2px 10px #0002}
+nav a{color:#fff;text-decoration:none;font-size:13px}nav button{margin-left:auto;background:#fff;color:#123e37;border:0;border-radius:7px;padding:8px 16px;font:inherit;cursor:pointer}
+main{padding:24px 12px}.sheet{position:relative;background:white;width:210mm;min-height:297mm;margin:0 auto 24px;padding:17mm 17mm 16mm;box-shadow:0 4px 22px #173c3218;display:flex;flex-direction:column;overflow:hidden;scroll-margin-top:74px}
+.sheet:before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:#187868}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:1px solid #cbdad5;padding-bottom:17px;margin-bottom:20px}
+.brand{display:flex;gap:10px;align-items:center}.mark{width:42px;height:42px;background:#176c5d;border-radius:12px;display:grid;place-items:center;color:white}
+.mark svg{width:27px;height:27px}.brand b{font-size:24px;letter-spacing:-1px;line-height:1.1}.brand small{display:block;color:#527169;font-size:11px;letter-spacing:2px}
+h1,h2,p{margin:0}h1{font-size:27px;line-height:1.4;color:#12483e}h2{font-size:16px;color:#164d42}
+.doc{text-align:right}.en{font-size:11px;color:#53756c;letter-spacing:1.2px;text-transform:uppercase}.badge{display:inline-block;border:1px solid #b8d6cb;background:#eaf5ef;color:#175949;padding:2px 10px;border-radius:20px;font-size:11px;margin-top:5px}
+.parties{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:0 0 19px}.box{border:1px solid #d7e4df;border-radius:9px;padding:12px 14px;min-height:110px}.box .label,.label{font-size:11px;color:#53736a;letter-spacing:.5px}.box strong{display:block;margin:3px 0;font-size:15px}.muted{color:#526a63;font-size:12px}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#f1f6f3;border-radius:8px;padding:11px 14px;margin-bottom:20px}.meta b{display:block;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}th{background:#174f44;color:white;text-align:left;font-weight:600;padding:9px 10px}td{padding:11px 10px;border-bottom:1px solid #dce6e1;vertical-align:top}th:last-child,td:last-child{text-align:right}td small{display:block;color:#526a63;font-size:11px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.summary{width:55%;margin:14px 0 0 auto}.line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13px}.grand{background:#e9f3ee;color:#123f36;border-radius:8px;padding:10px 12px;margin-top:5px;font-weight:700;font-size:17px}
+.note{margin-top:14px;font-size:12px;color:#4c655d}.payment{border-left:3px solid #248370;background:#f4f8f5;padding:12px 14px;border-radius:0 7px 7px 0;margin-top:18px}.payment h2{font-size:14px}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:34px;text-align:center;font-size:12px;color:#526a63}.sigline{border-bottom:1px solid #8ba49a;height:22px;margin-bottom:5px}
+footer{margin-top:auto;padding-top:16px;border-top:1px solid #d7e4df;display:flex;justify-content:space-between;gap:12px;color:#587268;font-size:10px}.sample{color:#a05232;font-weight:600}.space{height:24px}
+@page{size:A4;margin:0}@media print{body{background:white}nav{display:none}main{padding:0}.sheet{margin:0;box-shadow:none;min-height:297mm;break-after:page}.sheet:last-child{break-after:auto}}
+@media screen and (max-width:820px){.sheet{width:100%;min-height:0;padding:24px 18px}.parties{grid-template-columns:1fr}.summary{width:75%}}
+</style></head><body>
+<nav><b>เช่าง่าย</b><a href="#invoice">ใบแจ้งหนี้</a><a href="#ack">ใบรับเงิน</a><a href="#receipt">ใบเสร็จ</a><a href="#tax">ใบกำกับภาษี</a><button onclick="window.print()">พิมพ์ / PDF</button></nav>
+<main id="pages"></main>
+<script>
+const brand=`<div class="brand"><div class="mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="23" r="4.5"/><circle cx="25" cy="23" r="4.5"/><path d="M8 23l6-10h6l5 10M12 17h8l-3 6H8M19 8h5l2 4M12 10h5"/></svg></div><div><b>เช่าง่าย</b><small>EASY RENT</small></div></div>`;
+const issuer=`<div class="box"><div class="label">ผู้ออกเอกสาร / ผู้ให้บริการ</div><strong>บริษัท เช่าง่าย ตัวอย่าง จำกัด</strong><div class="muted">99 ถนนตัวอย่าง แขวงตัวอย่าง เขตตัวอย่าง กรุงเทพฯ 10110<br>เลขผู้เสียภาษี 0000000000000 · สำนักงานใหญ่<br>billing@example.com</div></div>`;
+const recipient=`<div class="box"><div class="label">ผู้รับบริการ / ร้านค้า</div><strong>ร้านตัวอย่างมอเตอร์เรนท์</strong><div class="muted">12 ถนนตัวอย่าง อำเภอเมือง เชียงใหม่ 50000<br>เลขผู้เสียภาษี 0000000000000 · สำนักงานใหญ่<br>shop@example.com</div></div>`;
+const rows=`<table><thead><tr><th style="width:8%">#</th><th style="width:40%">รายละเอียดบริการ</th><th style="width:13%">ฐาน/จำนวน</th><th style="width:19%">อัตรา</th><th style="width:20%">รวม (บาท)</th></tr></thead><tbody>
+<tr><td>01</td><td>ค่าคอมมิชชันการจอง<small>ยอดจอง 3 รายการ · รอบ 1–30 พ.ย. 2569</small></td><td class="num">10,000 ฿</td><td class="num">12%</td><td class="num">1,200.00</td></tr>
+<tr><td>02</td><td>ค่าโฆษณาในผลการค้นหา<small>75 คลิก · รอบ 1–30 พ.ย. 2569</small></td><td>75 คลิก</td><td class="num">4 ฿/คลิก</td><td class="num">300.00</td></tr></tbody></table>`;
+const summary=`<div class="summary"><div class="line"><span>มูลค่าบริการ</span><b class="num">1,500.00</b></div><div class="line"><span>ภาษีมูลค่าเพิ่ม 7%*</span><b class="num">105.00</b></div><div class="line grand"><span>รวมทั้งสิ้น</span><span class="num">1,605.00</span></div></div>
+<div class="note">จำนวนเงินตัวอักษร · หนึ่งพันหกร้อยห้าบาทถ้วน<br><span class="muted">* อัตราภาษีเป็นตัวอย่าง ต้องตรวจสถานะจดทะเบียนและอัตราที่ใช้จริงก่อนออกเอกสาร</span></div>`;
+const docs=[
+{id:'invoice',title:'ใบแจ้งหนี้',en:'Invoice',no:'INV-2612-001',date:'1 ธ.ค. 2569',third:['ครบกำหนด','15 ธ.ค. 2569'],badge:'รอชำระเงิน',payment:'รายละเอียดการชำระเงิน',detail:'โอนเข้าบัญชีบริษัทตามช่องทางที่ตกลงกับร้านค้า กรุณาระบุเลขที่ INV-2612-001 เมื่อชำระเงิน',extra:['ยอดค้างชำระ','1,605.00 บาท'],sign:['ผู้จัดทำ','ผู้ตรวจสอบ']},
+{id:'ack',title:'ใบรับเงิน',en:'Payment Acknowledgement',no:'ACK-2612-001',date:'9 ธ.ค. 2569',third:['อ้างอิงใบแจ้งหนี้','INV-2612-001'],badge:'ชำระบางส่วน',payment:'ข้อมูลการรับเงิน',detail:'โอนผ่านธนาคาร · เลขอ้างอิง DEMO-001',extra:['ยอดรับครั้งนี้','1,000.00 บาท'],balance:'605.00 บาท',sign:['ผู้รับเงิน','ผู้รับทราบ']},
+{id:'receipt',title:'ใบเสร็จรับเงิน',en:'Receipt',no:'RC-2612-001',date:'10 ธ.ค. 2569',third:['อ้างอิงใบแจ้งหนี้','INV-2612-001'],badge:'ชำระครบแล้ว',payment:'รายละเอียดการรับชำระ',detail:'รับชำระครบ 1,605.00 บาท · 1,000.00 บาท (DEMO-001) และ 605.00 บาท (DEMO-002)',extra:['ยอดคงเหลือ','0.00 บาท'],sign:['ผู้รับเงิน','ผู้มีอำนาจลงนาม']},
+{id:'tax',title:'ใบกำกับภาษี',en:'Tax Invoice',no:'TAX-2612-001',date:'10 ธ.ค. 2569',third:['ประเภท','แบบเต็มรูป'],badge:'ต้นฉบับ · ตัวอย่าง',payment:'ข้อมูลประกอบ',detail:'ให้บริการแพลตฟอร์มและโฆษณา · อ้างอิง INV-2612-001 · จำนวนภาษีมูลค่าเพิ่มแสดงแยกจากมูลค่าบริการ',extra:['สถานะผู้ประกอบการ','สมมติว่าจดทะเบียน VAT'],sign:['ผู้ออกเอกสาร','ผู้มีอำนาจลงนาม']}
+];
+document.querySelector('#pages').innerHTML=docs.map((d,i)=>`<article class="sheet" id="${d.id}">
+<header class="top">${brand}<div class="doc"><div class="en">${d.en}</div><h1>${d.title}</h1><span class="badge">${d.badge}</span></div></header>
+<div class="parties">${issuer}${recipient}</div>
+<div class="meta"><div><span class="label">เลขที่เอกสาร</span><b>${d.no}</b></div><div><span class="label">วันที่</span><b>${d.date}</b></div><div><span class="label">${d.third[0]}</span><b>${d.third[1]}</b></div></div>
+${rows}${summary}
+<section class="payment"><h2>${d.payment}</h2><p class="muted">${d.detail}</p><div class="line"><span>${d.extra[0]}</span><b>${d.extra[1]}</b></div>${d.balance ? `<div class="line"><span>ยอดคงเหลือ</span><b>${d.balance}</b></div>` : ''}</section>
+<div class="sign">${d.sign.map(x=>`<div><div class="sigline"></div>${x}</div>`).join('')}</div>
+<div class="space"></div><footer><span class="sample">เอกสารตัวอย่าง · ไม่มีผลทางบัญชีหรือภาษี</span><span>Codex · ${i+1} / 4</span></footer>
+</article>`).join('');
+</script></body></html>

@@ -1,3 +1,4 @@
+import bookingPayment from './pages/booking-payment.js';
 /* เช่าง่าย สำหรับลูกค้า (/) — search → shop → pick bikes → your details → confirm, then the traveller's bookings and messages.
    The shop's side is its own app at /partner/, the platform's back office at /admin/ (see ../shell.js). */
 import '../../seo-path.js';   // first: a public address (/en/shop/x) becomes the app's #/route before the shell reads it
@@ -154,6 +155,7 @@ const app = createShell({
     'trips/upcoming': page(trips, 'upcoming'),
     'trips/past': page(trips, 'past'),
     'trips/cancelled': page(trips, 'cancelled'),
+    'booking-payment/:id': page(bookingPayment),
     'trips/:id': page(trip),
     saved: page(saved),
     find: page(find),

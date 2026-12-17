@@ -35,7 +35,7 @@ export const APPLICATION = { new: ['ใหม่', 'accent'], contacted: ['ต�
 export const tagOf = (map, k) => { const [label, tone] = map[k] || [k, '']; return C.tag(label, tone); };
 
 /** Ask why (5–300 characters, kept in the change history). Resolves the text, or null when cancelled. */
-export const askReason = ({ title, body = '', ok = 'ยืนยัน', danger = false, placeholder = 'เช่น ข้อความหยาบคาย มีเบอร์โทรส่วนตัว ร้านขอให้ตรวจ', label = 'เหตุผล (บันทึกในประวัติการแก้ไข)', max = 300 }) => new Promise((resolve) => {
+export const askReason = ({ title, body = '', ok = 'ยืนยัน', danger = false, placeholder = 'เช่น ข้อความหยาบคาย มีเบอร์โทรส่วนตัว ร้านขอให้ตรวจ', label = 'เหตุผล (บันทึกในประวัติการแก้ไข)', min = 5, max = 300 }) => new Promise((resolve) => {
   let done = false;
   modal({
     title,
@@ -46,7 +46,7 @@ export const askReason = ({ title, body = '', ok = 'ยืนยัน', danger 
       const ta = box.querySelector('textarea'); ta.focus();
       box.querySelector('[data-ok]').addEventListener('click', () => {
         const v = ta.value.trim();
-        if (v.length < 5) { ta.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); ta.reportValidity(); return; }
+        if (v.length < min) { ta.setCustomValidity(`อย่างน้อย ${min} ตัวอักษร`); ta.reportValidity(); return; }
         done = true; close(); resolve(v);
       });
       ta.addEventListener('input', () => ta.setCustomValidity(''));

@@ -10,6 +10,7 @@ import { mountSignIn, addPasskey, turnOnTwoFactor } from '../../login.js';
 import { BRAND } from '../../ui.js';
 import { adm, who } from './lib.js';
 import overview from './pages/overview.js';
+import { commissionPage } from '../commission-report.js';
 import applications from './pages/applications.js';
 import shops from './pages/shops.js';
 import changes from './pages/changes.js';
@@ -21,6 +22,10 @@ import audit from './pages/audit.js';
 import settings from './pages/settings.js';
 import catalog from './pages/catalog.js';
 import staff from './pages/staff.js';
+import chargeDrafts from './pages/charge-drafts.js';
+import outstandingInvoices from './pages/outstanding-invoices.js';
+import bookingMoney from './pages/booking-money.js';
+import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
 
 /* who may come in: the back office's own server answers /me, or says why not */
 let gate = null, gateHours = 12;
@@ -64,10 +69,17 @@ const gatePage = {
   },
 };
 
+const commission = commissionPage({ allShops: true, fetchReport: (month, offset) => adm(`/commission-report?month=${month}&offset=${offset}`) });
+
+const weeklyTransfers = weeklyBookingTransfersPage({
+  loadReport: (q) => adm('/weekly-booking-transfers?' + weeklyTransfersQuery(q)), showShop: true,
+});
+
 const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
   { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
-    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }] },
+    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }] },
   { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
+  ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }, { id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] }] : []),
   { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'จุดหมาย รุ่นรถ บริการ', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
   { label: 'ทีมและการตรวจสอบ', items: [{ id: 'staff', label: 'ทีมงาน', icon: 'people' }, { id: 'audit', label: 'ประวัติการแก้ไข', icon: 'book' }] },
 ];
@@ -91,6 +103,8 @@ const app = createShell({
     applications: page(applications),
     shops: page(shops),
     changes: page(changes),
+    ...(who.role === 'admin' ? { 'charge-drafts': page(chargeDrafts), 'outstanding-invoices': page(outstandingInvoices), 'booking-money': page(bookingMoney), 'weekly-transfers': page(weeklyTransfers) } : {}),
+    commission: page(commission),
     bookings: page(bookingsPage),
     'bookings/:ref': page(bookingPage),
     reviews: page(reviewsPage),

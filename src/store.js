@@ -530,7 +530,7 @@ if (REMOTE) {
   const R = { reviews: new Map(), avail: new Map(), pending: new Map(), bookings: [], shopBookings: [], saved: [], threads: {}, threadIds: {}, unread: {}, guests: [], patches: {}, bell: [], bellUnread: 0,
     sponsored: [], promo: null, autoReply: false };
   /* the shop's promotion as the pages use it (bid in baht) from GET/PUT /partner/promote */
-  const promoOf = (x) => ({ preferred: x.preferred, ads: x.ads, bid: Math.max(1, Math.round(x.bid / 100) || 4), commissionRate: x.commissionRate,
+  const promoOf = (x) => ({ preferred: x.preferred, ads: x.ads, bid: Math.max(1, Math.round(x.bid / 100) || 4), dailyBudget: x.dailyBudget == null ? null : x.dailyBudget / 100, spentToday: (x.spentToday || 0) / 100, commissionRate: x.commissionRate,
     stats: { views: x.stats.views, clicks: x.stats.clicks, cost: x.stats.cost / 100, days: x.stats.days } });
   /* a random id of this browser tab: the API counts a sponsored place seen once an hour per tab (nothing personal) */
   const adSession = () => { try { let v = sessionStorage.getItem('choungang:ad'); if (!v) sessionStorage.setItem('choungang:ad', v = crypto.randomUUID().replace(/-/g, '')); return v; } catch { return 'nostorage-' + LANG.padEnd(14, '0'); } };
@@ -632,7 +632,7 @@ if (REMOTE) {
     /* โปรโมตร้าน on the server (0029): the page shows what the API answered; a refusal comes back as its code */
     promo: () => R.promo || { preferred: false, ads: false, bid: 4, commissionRate: null, stats: { views: 0, clicks: 0, cost: 0, days: 30 } },
     setPromo: async (patch) => {
-      const body = { ...('preferred' in patch && { preferred: patch.preferred }), ...('ads' in patch && { ads: patch.ads }), ...('bid' in patch && { bid: Math.round(patch.bid * 100) }) };
+      const body = { ...('preferred' in patch && { preferred: patch.preferred }), ...('ads' in patch && { ads: patch.ads }), ...('bid' in patch && { bid: Math.round(patch.bid * 100) }), ...('dailyBudget' in patch && { dailyBudget: patch.dailyBudget == null ? null : Math.round(patch.dailyBudget * 100) }) };
       try { R.promo = promoOf(await asShop('/partner/promote', { method: 'PUT', body })); }
       finally { R.avail.clear(); emit(); }
       return R.promo;

@@ -2,11 +2,14 @@
    (shop.inventory_days). Shared by the search, the shop page and booking, so all three always agree. */
 import { quote } from './pricing.js';
 import { settingsOf } from './settings.js';
+import { bookingStripe, shopDestination } from './booking-online.js';
 
 const num = (x) => (x == null ? null : Number(x));
 
-/** Paying online when booking. Off until a payment provider is connected (docs/FINANCE-PLAN.md): plans paid at booking
-    are then not offered at all, so nobody books a "paid" booking that was never paid. PAYMENTS=on turns them back on. */
+/** Paying online when booking. Off until a payment provider is connected (docs/FINANCE-PLAN.md). Plans paid at booking
+    are offered only where a booking can really be paid online (BOOKING_ONLINE=on and the shop has a Stripe account,
+    lib/booking-online.js), so nobody is shown a plan that cannot be booked, and nobody books a "paid" booking that was
+    never paid. PAYMENTS is what /api/config tells the pages; it no longer turns those plans on by itself. */
 export const PAYMENTS = process.env.PAYMENTS === 'on';
 
 /**
@@ -34,13 +37,17 @@ export async function loadOffers(tx, shopIds, days, { models = null } = {}) {
         ${models ? tx`and m.code = any(${models}::text[])` : tx``}
       group by f.id, m.id, t.code
       order by f.base_price_per_day, m.name`,
-    tx`select id, shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days, discount_pct, includes_insurance
-       from shop.rate_plans where shop_id = any(${shopIds}::uuid[]) and is_active and archived_at is null order by discount_pct, code`,
+    tx`select p.id, p.shop_id, s.slug as shop_slug, p.code, p.name_th, p.name_en, p.payment_timing, p.free_cancel_hours, p.late_cancel_fee_days,
+              p.discount_pct, p.includes_insurance
+       from shop.rate_plans p join shop.shops s on s.id = p.shop_id
+       where p.shop_id = any(${shopIds}::uuid[]) and p.is_active and p.archived_at is null order by p.discount_pct, p.code`,
     tx`select shop_id, min_days, discount_pct, label_th from shop.long_stay_discounts
        where shop_id = any(${shopIds}::uuid[]) and archived_at is null`,
     settingsOf(tx),
   ]);
   const out = new Map(shopIds.map((id) => [id, []]));
+  const online = !!bookingStripe();
+  const payable = (p) => p.paymentTiming !== 'at_booking' || (online && !!shopDestination(p.shopSlug));
   for (const l of lines) {
     const shopPlans = plans.filter((p) => p.shopId === l.shopId);
     const shopDeals = discounts.filter((d) => d.shopId === l.shopId);
@@ -50,7 +57,7 @@ export async function loadOffers(tx, shopIds, days, { models = null } = {}) {
       id: l.id, model: l.model, modelName: l.modelName, type: l.type, engineCc: l.engineCc, gear: l.gear,
       needsBigBikeLicence: l.needsBigBikeLicence, photo: l.photo, units: l.units, basePricePerDay: l.basePricePerDay,
       left: available ? l.left : 0, available, minRentalDays: l.minDays ?? null,
-      plans: shopPlans.filter((p) => PAYMENTS || p.paymentTiming !== 'at_booking').map((p) => ({
+      plans: shopPlans.filter(payable).map((p) => ({
         id: p.id, code: p.code, nameTh: p.nameTh, nameEn: p.nameEn, paymentTiming: p.paymentTiming,
         freeCancelHours: p.freeCancelHours, lateCancelFeeDays: p.lateCancelFeeDays, discountPct: p.discountPct, includesInsurance: p.includesInsurance,
         quote: quote({ basePricePerDay: l.basePricePerDay, engineCc: l.engineCc }, p, dayPrices, shopDeals, settings),

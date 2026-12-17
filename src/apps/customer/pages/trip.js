@@ -65,7 +65,7 @@ export default {
   headMount: (head, sub, app, route) => {
     head.querySelector('[data-print]')?.addEventListener('click', () => window.print());
     head.querySelector('[data-cal]')?.addEventListener('click', (e) => {
-      const b = current(route); if (!b) return;
+      const b = current(route); if (b?.status === 'awaiting_payment' || !b) return;
       const ev = calendarEvent(b, store.shop(b.shopId));
       menu(e.currentTarget, [
         { icon: 'external', label: T('Google ปฏิทิน'), run: () => window.open(googleUrl(ev), '_blank', 'noopener') },
@@ -78,11 +78,13 @@ export default {
     const b = current(route);
     if (needsLogin()) return loginGate(T('การจองนี้'));
     if (!b) return C.empty('search', T('ไม่พบการจองนี้'), T('ตรวจหมายเลขการจองอีกครั้ง หรือดูรายการทั้งหมด'), T('<a class="gk-btn gk-btn--primary" href="#/trips">การจองของฉัน</a>'));
+    if (b.status === 'awaiting_payment') return `<a class="gk-btn gk-btn--primary" href="#/booking-payment/${esc(b.id)}">${T('ชำระเงินค่าจองรถ')}</a>`;
     const shop = store.shop(b.shopId), city = cityOf(shop.city), [label, tone] = STATUS[b.status];
     const fresh = route.query.get('new'), active = ['confirmed', 'riding'].includes(b.status);
     const until = freeUntil(b, shop), fee = cancelFee(b), locked = b.lines.some((l) => l.plan === 'nonref'), packLocked = b.packageOff > 0;   // a package's trip is on one of these days (0026)
     return `
     <a class="cn-back" href="#/trips">${icon('chevL')}${T('การจองทั้งหมด')}</a>
+    ${store.remote && b.pay === 'now' ? `<a class="gk-btn" href="#/booking-payment/${esc(b.id)}">${T('ดูสถานะการชำระและคืนเงิน')}</a>` : ''}
     ${fresh ? `<div class="cn-done" data-rise><span class="cn-done__tick">${icon('check')}</span><div><b>${T('ขอบคุณ คุณ{name}! การจองของคุณได้รับการยืนยันแล้ว', { name: esc(b.guest.first) })}</b>
       <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: baht(b.payNow) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
     ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}</span></div>` : ''}
@@ -131,8 +133,8 @@ export default {
         ${active ? `<div class="gk-card cn-manage">
           <b class="cn-bsum__title">${T('จัดการการจอง')}</b>
           ${b.status === 'confirmed' ? `<ul class="cn-terms">${overbookingOf(b)?.late ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b> เพราะร้านจัดรถให้ไม่ได้')}</span></li>` : fee ? `<li class="is-muted">${icon('info')}<span>${T('ยกเลิกตอนนี้มีค่าธรรมเนียม {fee}', { fee: baht(fee) })}</span></li>` : `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li>`}</ul>
-            ${C.btn(T('เปลี่ยนวันที่'), { icon: 'calendar', block: true, attrs: `data-act="dates" ${locked ? T('disabled data-tip="แพ็กเกจราคาพิเศษเปลี่ยนวันไม่ได้"') : packLocked ? T('disabled data-tip="การจองแบบแพ็กเกจรถ + ทริปเปลี่ยนวันไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : !store.canRebook() ? T('disabled data-tip="ยังเปลี่ยนวันผ่านระบบไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : ''}` })}` : ''}
-          ${b.status === 'confirmed' && moreAddons(b, shop).length ? C.btn(T('เพิ่มบริการเสริม'), { icon: 'plus', block: true, variant: canAdd(b) ? 'primary' : '', attrs: `data-act="addons" ${canAdd(b) ? '' : `disabled data-tip="${T('เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ ตอนนี้แจ้งร้านโดยตรงแทน')}"`}` }) : ''}
+            ${C.btn(T('เปลี่ยนวันที่'), { icon: 'calendar', block: true, attrs: `data-act="dates" ${store.remote && b.pay === 'now' ? 'disabled' : locked ? T('disabled data-tip="แพ็กเกจราคาพิเศษเปลี่ยนวันไม่ได้"') : packLocked ? T('disabled data-tip="การจองแบบแพ็กเกจรถ + ทริปเปลี่ยนวันไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : !store.canRebook() ? T('disabled data-tip="ยังเปลี่ยนวันผ่านระบบไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : ''}` })}` : ''}
+          ${b.status === 'confirmed' && (!store.remote || b.pay !== 'now') && moreAddons(b, shop).length ? C.btn(T('เพิ่มบริการเสริม'), { icon: 'plus', block: true, variant: canAdd(b) ? 'primary' : '', attrs: `data-act="addons" ${canAdd(b) ? '' : `disabled data-tip="${T('เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ ตอนนี้แจ้งร้านโดยตรงแทน')}"`}` }) : ''}
           ${C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' })}
           ${b.status === 'confirmed' ? C.btn(T('ยกเลิกการจอง'), { variant: 'ghost', block: true, attrs: 'data-act="cancel"' }) : ''}
           ${store.canManage(b.shopId) ? (store.remote
@@ -150,7 +152,7 @@ export default {
   },
 
   mount(el, sub, app, route) {
-    const b = current(route); if (!b) return;
+    const b = current(route); if (b?.status === 'awaiting_payment' || !b) return;
     const shop = store.shop(b.shopId);
     const tr = C.tracker(el.querySelector('#cn-tracker'), { stages: stages(b), value: STAGE[b.status], finish: true });
     C.bindAll(el.querySelector('.cn-codes'));
@@ -211,7 +213,7 @@ export default {
         const fee = cancelFee(b), pt = await packageTripOf(b);   // a package's trip is cancelled with its bike (0027)
         const ok = await confirm({
           title: T('ยกเลิกการจองนี้?'), anchor: btn, danger: true, ok: T('ยกเลิกการจอง'), cancel: T('เก็บการจองไว้'),
-          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${fee ? `<b>${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: baht(fee) })}</b>${b.payNow > fee ? ` · ${T('คืนเงิน {amount} ภายใน 7 วันทำการ', { amount: baht(b.payNow - fee) })}` : ''}` : T('<b>ยกเลิกฟรี</b> ไม่มีค่าใช้จ่าย')}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
+          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${fee ? `<b>${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: baht(fee) })}</b>${b.payNow > fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: baht(b.payNow - fee) })}` : ''}` : T('<b>ยกเลิกฟรี</b> ไม่มีค่าใช้จ่าย')}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
         });
         if (!ok) return;
         if (store.remote) {   // on the API: the server works out the fee and puts the bikes back
