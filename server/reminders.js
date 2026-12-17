@@ -5,7 +5,8 @@
    SKIP LOCKED). A traveller who turned these emails off (บัญชีของฉัน › อีเมลแจ้งเตือน) is marked done without an email.
    Runs on the worker connection: it reads every shop's bookings, which no single user may.
    The same pass also clears the papers shops sent with their applications once they are not needed (given storage):
-   files the applicant took out, and every file 90 days after the team decided (lib/documents.js purgeDocuments). */
+   files the applicant took out, and every file 90 days after the team decided (lib/documents.js purgeDocuments).
+   And it tells shops 30 days ahead when a bike's insurance or road tax runs out (bikePaperReminders, 0054). */
 import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
 
@@ -78,6 +79,41 @@ async function tourReminders(tx, batch) {
   return n;
 }
 
+/* รถแต่ละคัน (0054): the shop's owner, managers and the shop's own address hear once, 30 days ahead, that a bike's
+   compulsory insurance (พ.ร.บ.) or road tax runs out: one email a shop listing its bikes. expiry_reminded_on marks the
+   bike told for the date due; when the shop enters a new date the bike can be told again 30 days before that one. Bikes
+   already past the date are in it too (once), since they can no longer be handed over. */
+export async function bikePaperReminders(tx, batch = 200) {
+  const due = await tx`
+    select k.id, k.shop_id, k.plate_no, k.plate_province, k.insurance_expires_on::text as insurance, k.tax_expires_on::text as tax, m.name as model
+    from shop.bikes k join shop.fleet_lines f on f.id = k.fleet_line_id join catalog.bike_models m on m.id = f.bike_model_id
+    join shop.shops s on s.id = k.shop_id
+    where k.archived_at is null and s.archived_at is null
+      and least(coalesce(k.insurance_expires_on, 'infinity'), coalesce(k.tax_expires_on, 'infinity')) <= (now() at time zone 'Asia/Bangkok')::date + 30
+      and (k.expiry_reminded_on is null
+           or k.expiry_reminded_on < least(coalesce(k.insurance_expires_on, 'infinity'), coalesce(k.tax_expires_on, 'infinity')) - 30)
+    order by k.shop_id, k.plate_no limit ${batch} for update of k skip locked`;
+  if (!due.length) return 0;
+  await tx`update shop.bikes set expiry_reminded_on = (now() at time zone 'Asia/Bangkok')::date where id = any(${due.map((k) => k.id)}::uuid[])`;
+  let n = 0;
+  for (const shopId of [...new Set(due.map((k) => k.shopId))]) {
+    const [shop] = await tx`select name_th, name_en, language from shop.shops where id = ${shopId}`;
+    const to = await tx`
+      select lower(s.email::text) as email from shop.shops s where s.id = ${shopId} and s.email is not null
+      union
+      select lower(u.email::text) from shop.shop_members m join core.users u on u.id = m.user_id
+      where m.shop_id = ${shopId} and m.archived_at is null and m.role in ('owner', 'manager') and u.email is not null and u.archived_at is null`;
+    const en = shop.language === 'en';
+    const bikes = due.filter((k) => k.shopId === shopId).map((k) => ({ plate: `${k.plateNo} ${k.plateProvince}`, model: k.model, insurance: k.insurance, tax: k.tax }));
+    for (const { email } of to) {
+      await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.shop_bike_papers', 'shop.shops', ${shopId}, ${tx.json({
+        lang: en ? 'en' : 'th', to: email, shop: (en && shop.nameEn) || shop.nameTh, bikes })})`;
+      n++;
+    }
+  }
+  return n;
+}
+
 export function createReminders({ worker, storage = null, log = console, every = 5 * 60_000, batch = 50, onQueued = () => {} }) {
   let timer = null, stopped = false, running = null;
 
@@ -111,6 +147,7 @@ export function createReminders({ worker, storage = null, log = console, every =
       });
     }
     queued += await worker.begin((tx) => tourReminders(tx, batch));
+    queued += await worker.begin((tx) => bikePaperReminders(tx));
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch }).catch((e) => log.error?.('documents:', e.message));
     return queued;

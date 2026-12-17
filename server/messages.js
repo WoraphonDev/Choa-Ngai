@@ -350,6 +350,23 @@ function addonIdeas(p, { siteUrl }) {
 /** several blocks under one email */
 const joinMore = (...parts) => { const x = parts.filter(Boolean); return x.length ? { html: x.map((m) => m.html).join(''), text: x.map((m) => m.text).join('\n\n') } : null; };
 
+/* the hand-over emails (0054): fuel as a quarter, the documents checked, the deposit, one line per bike */
+const FUEL_WORD = { th: ['หมด', '1/4', '1/2', '3/4', 'เต็ม'], en: ['empty', '1/4', '1/2', '3/4', 'full'] };
+const DOC_WORD = { th: { id_card: 'บัตรประชาชน', passport: 'พาสปอร์ต', licence_th: 'ใบขับขี่ไทย', licence_intl: 'ใบขับขี่สากล (IDP)', licence_home: 'ใบขับขี่ประเทศของลูกค้า' },
+  en: { id_card: 'ID card', passport: 'passport', licence_th: 'Thai driving licence', licence_intl: 'international driving permit', licence_home: 'home driving licence' } };
+const DEPOSIT_WORD = { th: { cash: 'เงินสด', transfer: 'โอน', passport: 'ฝากพาสปอร์ตไว้ที่ร้าน', none: 'ไม่เก็บมัดจำ' },
+  en: { cash: 'cash', transfer: 'bank transfer', passport: 'passport left with the shop', none: 'no deposit' } };
+const docsText = (list, L) => list.map((d) => DOC_WORD[L][d] || d).join(' + ');
+const depositText = (h, L) => (h.depositAmount > 0 ? `${baht(h.depositAmount)} · ${DEPOSIT_WORD[L][h.depositMethod]}` : DEPOSIT_WORD[L][h.depositMethod]);
+const handBike = (x, stage, L) => {
+  const en = L === 'en', km = (v) => `${Number(v).toLocaleString(en ? 'en-GB' : 'th-TH')} ${en ? 'km' : 'กม.'}`;
+  const label = `${en ? 'Bike' : 'รถคันที่'} ${x.slot + 1}${x.plate ? ` · ${x.plate}` : ''}`;
+  const plain = stage === 'out'
+    ? `${km(x.outKm)} · ${en ? 'fuel' : 'น้ำมัน'} ${FUEL_WORD[L][x.outFuel]}${x.outMarks ? ` · ${en ? 'marks already there' : 'รอยเดิม'}: ${x.outMarks}` : ''}`
+    : `${km(x.inKm)} (+${Number(x.inKm - x.outKm).toLocaleString(en ? 'en-GB' : 'th-TH')}) · ${en ? 'fuel' : 'น้ำมัน'} ${FUEL_WORD[L][x.inFuel]}${x.inDamage ? ` · ${en ? 'damage' : 'ความเสียหาย'}: ${x.inDamage}` : ''}`;
+  return [label, esc(plain), plain];
+};
+
 const TEMPLATES = {
   'email.sign_in_code': (p) => {
     const mins = minutesLeft(p, 10);
@@ -472,6 +489,46 @@ const TEMPLATES = {
       intro: `คืนรถที่ร้าน${p.shop.name}ภายใน ${by} เติมน้ำมันตามที่รับมา ถ้าอยากเช่าต่อหรือจะคืนช้า ส่งข้อความถึงร้านก่อน`,
       news: [['คืนรถภายใน', `<b>${by}</b>`, by]],
       optional: true,
+    });
+  },
+  /* the hand-over record (0054): what each bike was like when it went out, and what came back · payload.handover (lib/handover.js handoverOf) */
+  'email.booking_handover': (p, ctx) => {
+    const L = langOf(p), h = p.handover, en = L === 'en';
+    const rows = [...h.bikes.map((x) => handBike(x, 'out', L)), [en ? 'Documents checked' : 'เอกสารที่ตรวจ', esc(docsText(h.docsChecked, L)), docsText(h.docsChecked, L)],
+      [en ? 'Deposit' : 'มัดจำ', esc(depositText(h, L)), depositText(h, L)]];
+    return bookingMail(p, ctx, en ? {
+      subject: `Bike handed over · ${p.shop.name} · ${p.ref}`,
+      preheader: 'Keep this email: it is the record of the bike when you picked it up.',
+      headline: 'You have the bike',
+      intro: `${p.shop.name} recorded the bike as below. If anything is wrong, message the shop now, before you ride off.`,
+      news: rows,
+    } : {
+      subject: `รับรถแล้ว · ${p.shop.name} · ${p.ref}`,
+      preheader: 'เก็บอีเมลนี้ไว้ เป็นบันทึกสภาพรถตอนรับ',
+      headline: 'รับรถเรียบร้อย',
+      intro: `${p.shop.name}บันทึกสภาพรถตามนี้ ถ้ามีอะไรไม่ตรง ส่งข้อความถึงร้านตอนนี้ก่อนออกเดินทาง`,
+      news: rows,
+    });
+  },
+  'email.booking_return_summary': (p, ctx) => {
+    const L = langOf(p), h = p.handover, en = L === 'en';
+    const charges = [[en ? 'Fuel' : 'ค่าน้ำมัน', h.fuelCharge], [en ? 'Late return' : 'ค่าคืนช้า', h.lateCharge], [en ? 'Damage' : 'ค่าความเสียหาย', h.damageCharge]].filter(([, v]) => v > 0);
+    const rows = [...h.bikes.map((x) => handBike(x, 'in', L)),
+      ...charges.map(([k, v]) => [k, baht(v), baht(v)]),
+      [en ? 'Deposit returned' : 'คืนมัดจำ', `<b>${baht(h.depositReturned)}</b>${h.depositAmount ? ` / ${baht(h.depositAmount)}` : ''}`, `${baht(h.depositReturned)}${h.depositAmount ? ` / ${baht(h.depositAmount)}` : ''}`],
+      h.returnNote && [en ? 'Note from the shop' : 'หมายเหตุจากร้าน', esc(h.returnNote), h.returnNote]];
+    return bookingMail(p, ctx, en ? {
+      subject: `Bike returned · ${p.shop.name} · ${p.ref}`,
+      preheader: charges.length ? 'The shop recorded charges. The details are inside.' : 'No extra charges. Thanks for riding safely.',
+      headline: 'Thanks for bringing the bike back',
+      intro: charges.length ? `${p.shop.name} recorded the return and the charges below. If you disagree, message the shop from your booking.` : `${p.shop.name} recorded the return with no extra charges.`,
+      news: rows,
+    } : {
+      subject: `คืนรถแล้ว · ${p.shop.name} · ${p.ref}`,
+      preheader: charges.length ? 'ร้านบันทึกค่าใช้จ่ายเพิ่ม ดูรายละเอียดในอีเมล' : 'ไม่มีค่าใช้จ่ายเพิ่ม ขอบคุณที่ขับขี่ปลอดภัย',
+      headline: 'คืนรถเรียบร้อย',
+      intro: charges.length ? `${p.shop.name}บันทึกการคืนรถและค่าใช้จ่ายตามนี้ ถ้าไม่ตรงกับที่ตกลง ส่งข้อความถึงร้านจากหน้าการจอง` : `${p.shop.name}บันทึกการคืนรถแล้ว ไม่มีค่าใช้จ่ายเพิ่ม`,
+      news: rows,
     });
   },
   'email.tour_booked': (p, ctx) => tourMail(p, ctx, langOf(p) === 'en'
@@ -830,6 +887,27 @@ const TEMPLATES = {
     cta: 'ดูข้อมูลร้าน',
     link: `${ctx.siteUrl}/partner/#/details`,
   }),
+  /* รถแต่ละคัน (0054, server/reminders.js bikePaperReminders): insurance or road tax runs out within 30 days */
+  'email.shop_bike_papers': (p, ctx) => {
+    const en = langOf(p) === 'en';
+    const day = (d) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString(en ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
+    const soon = (d) => d && new Date(`${d}T12:00:00+07:00`) - Date.now() <= 31 * 864e5;
+    const line = (k) => `${k.plate} · ${k.model} — ${[soon(k.insurance) && `${en ? 'insurance' : 'พ.ร.บ.'} ${day(k.insurance)}`, soon(k.tax) && `${en ? 'road tax' : 'ภาษี'} ${day(k.tax)}`].filter(Boolean).join(', ')}`;
+    const n = p.bikes.length;
+    return onboardMail(p, ctx, en ? {
+      subject: `${n} bike${n > 1 ? 's' : ''} at ${p.shop}: insurance or road tax runs out soon`,
+      headline: 'Insurance or road tax runs out soon',
+      lines: ['These bikes need their compulsory insurance (พ.ร.บ.) or road tax renewed within 30 days:', ...p.bikes.map(line),
+        'Once a date has passed, the bike cannot be picked at hand-over. Enter the new date on the Bikes tab after renewing.'],
+      link: `${ctx.siteUrl}/partner/#/fleet`, cta: 'Open Bikes',
+    } : {
+      subject: `${p.shop}: พ.ร.บ./ภาษีรถใกล้หมด ${n} คัน`,
+      headline: 'พ.ร.บ. หรือภาษีรถใกล้หมดอายุ',
+      lines: ['รถเหล่านี้ต้องต่อ พ.ร.บ. หรือภาษีภายใน 30 วัน:', ...p.bikes.map(line),
+        'รถที่เลยวันหมดอายุแล้วจะเลือกตอนส่งมอบไม่ได้ ต่อแล้วใส่วันหมดอายุใหม่ที่แท็บรถแต่ละคัน'],
+      link: `${ctx.siteUrl}/partner/#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
+    });
+  },
   'email.shop_opened': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName} is open for bookings`,
     headline: 'Your shop is open for bookings',

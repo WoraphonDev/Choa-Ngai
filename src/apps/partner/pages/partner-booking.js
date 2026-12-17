@@ -9,6 +9,7 @@ import { store, riderName } from '../../../store.js';
 import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
 import { STATUS, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
+import { mountHandover, handSay } from './partner-handover.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
 const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
@@ -58,12 +59,13 @@ export default function bookingPage({ rate }) {
         <div class="cn-book__main">
           ${b.status === 'confirmed' || b.status === 'riding' ? `<section class="gk-card cn-pbk__hand">
             <h2 class="cn-h3">${b.status === 'confirmed' ? T('ส่งมอบรถ') : T('รับรถคืน')}</h2>
+            ${store.remote ? `<p class="cn-muted cn-small">${b.status === 'confirmed' ? T('กรอกตอนลูกค้ามารับ ลูกค้าเห็นสรุปในอีเมล') : T('กรอกตอนลูกค้านำรถมาคืน ลูกค้าได้สรุปค่าใช้จ่ายและมัดจำที่คืนทางอีเมล')}</p>` : ''}
             ${b.status === 'confirmed' ? `
             <ul class="cn-checks">
               <li>${icon('card')}<span>${T('ดูบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริง ชื่อตรงกับ <b>{name}</b>', { name: esc(guestName(b)) })}${g.rider ? ` ${T('({name} จองให้)', { name: esc(bookerName(b)) })}` : ''}</span></li>
               ${g.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ลูกค้าแจ้งตอนจองว่าไม่มีใบขับขี่ ตรวจให้แน่ใจก่อนส่งมอบรถ')}</span></li>` : ''}
               <li>${icon('wallet')}<span>${b.payAtShop ? T('เก็บค่าเช่า <b>{rent}</b> และมัดจำ <b>{deposit}</b>', { rent: baht(b.payAtShop), deposit: baht(b.deposit) }) : T('เก็บมัดจำ <b>{deposit}</b>', { deposit: baht(b.deposit) })}</span></li>
-              <li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับลูกค้าก่อนออกจากร้าน')}</span></li>
+              ${store.remote ? '' : `<li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับลูกค้าก่อนออกจากร้าน')}</span></li>`}
             </ul>
             <form class="cn-pbk__pin" novalidate>
               ${C.field(T('PIN ที่ลูกค้าแจ้ง'), C.input({ a: 'name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" maxlength="8" placeholder="0000" aria-describedby="cn-pinhint"' }))}
@@ -71,16 +73,20 @@ export default function bookingPage({ rate }) {
               <small id="cn-pinhint" class="cn-muted">${T('PIN 4 หลักอยู่ในอีเมลยืนยันการจองของลูกค้า ถ้าลูกค้าไม่มี PIN ให้ตรวจบัตรแทน')}</small>
               <p class="cn-pbk__pinsay" role="status" aria-live="polite"></p>
             </form>
+            ${store.remote ? `<div class="cn-hand" data-hand><p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p></div>` : ''}
             <div class="cn-pbk__acts">
-              ${C.btn(T('ส่งมอบรถแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="pickup"' })}
+              ${C.btn(store.remote ? T('บันทึกและส่งมอบรถ') : T('ส่งมอบรถแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="pickup"' })}
               ${late ? C.btn(T('ลูกค้าไม่มารับรถ'), { variant: 'ghost', attrs: 'data-step="no-show"' }) : ''}
             </div>` : `
             <ul class="cn-checks">
               <li>${icon('image')}<span>${T('ตรวจสภาพรถเทียบกับรูปตอนส่งมอบ น้ำมัน และอุปกรณ์ที่ให้ไป')}</span></li>
               <li>${icon('wallet')}<span>${T('คืนมัดจำ <b>{deposit}</b> ถ้ารถไม่มีความเสียหาย', { deposit: baht(b.deposit) })}</span></li>
             </ul>
-            <div class="cn-pbk__acts">${C.btn(T('รับรถคืนแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="return"' })}</div>`}
+            ${store.remote ? `<div class="cn-hand" data-hand><p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p></div>` : ''}
+            <div class="cn-pbk__acts">${C.btn(store.remote ? T('บันทึกรับรถคืน') : T('รับรถคืนแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="return"' })}</div>`}
           </section>` : ''}
+
+          ${store.remote && b.status === 'done' ? `<section class="gk-card cn-pbk__record" hidden><h2 class="cn-h3">${T('บันทึกส่งมอบและรับคืน')}</h2><div class="cn-hand" data-hand></div></section>` : ''}
 
           <section class="gk-card">
             <h2 class="cn-h3">${T('ลูกค้า')}</h2>
@@ -140,6 +146,9 @@ export default function bookingPage({ rate }) {
       const crumb = document.querySelector('.gk-crumbs > b:last-child');
       if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });
       const redraw = () => app.refresh({ swap: true });
+      const handBox = el.querySelector('[data-hand]');
+      const hand = handBox ? mountHandover(handBox, b) : null;
+      if (hand && b.status === 'done') hand.ready.then((d) => { if (d?.handover) handBox.closest('section').hidden = false; });
       const form = el.querySelector('.cn-pbk__pin'), say = el.querySelector('.cn-pbk__pinsay');
       const pinOf = () => form?.elements.pin.value.trim() || '';
       const bad = () => { M.shake(form.elements.pin); form.elements.pin.focus(); };
@@ -161,19 +170,24 @@ export default function bookingPage({ rate }) {
       el.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', async () => {
         const step = btn.dataset.step, pin = step === 'pickup' ? pinOf() : '';
         if (step === 'pickup' && pin && !/^\d{4,8}$/.test(pin)) { bad(); return; }
+        /* the hand-over or return record goes with the step; false = something is missing (already shown) */
+        const record = step !== 'no-show' && hand ? hand.collect() : null;
+        if (record === false) return;
         if (step === 'pickup' && !pin && !(await confirm({ title: T('ส่งมอบรถโดยไม่ตรวจ PIN?'), anchor: btn, ok: T('ตรวจบัตรแล้ว ส่งมอบรถ'), cancel: T('กลับไปใส่ PIN'),
           body: T('ตรวจบัตรประชาชนหรือพาสปอร์ตแล้วว่าเป็น {name} ตัวจริง', { name: guestName(b) }) }))) return;
         if (step === 'no-show' && !(await confirm({ title: T('ลูกค้าไม่มารับรถ?'), anchor: btn, danger: true, ok: T('บันทึกว่าไม่มารับรถ'), cancel: T('ยังก่อน'),
           body: T('รถของการจองนี้จะกลับมาว่างในปฏิทินทันที ควรโทรหาลูกค้าก่อน') }))) return;
         if (step === 'pickup' && pin && !store.remote && !(await store.checkPin(b.id, pin)).ok) { toast(T('PIN ไม่ตรงกับการจองนี้'), { warn: true }); bad(); return; }
         btn.disabled = true;
-        try { await store.shopStep(b.id, step, pin || undefined); } catch (e) {
+        try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (e) {
           btn.disabled = false;
-          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'wrong_status' ? T('สถานะการจองเปลี่ยนไปแล้ว') : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : T('บันทึกไม่สำเร็จ'), { warn: true });
-          if (e.code === 'wrong_pin' || e.code === 'pin_locked') bad(); else redraw();
+          const handErr = handSay(e);
+          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : handErr || T('บันทึกไม่สำเร็จ'), { warn: true });
+          if (e.code === 'photos_missing') hand?.missing(e.body?.missing);
+          if (e.code === 'wrong_pin' || e.code === 'pin_locked') bad(); else if (e.code === 'wrong_status') redraw();
           return;
         }
-        toast({ pickup: T('บันทึกการส่งมอบรถแล้ว'), return: T('บันทึกการคืนรถแล้ว'), 'no-show': T('บันทึกว่าลูกค้าไม่มารับรถ รถกลับมาว่างแล้ว') }[step], { icon: 'check' });
+        toast({ pickup: record ? T('บันทึกการส่งมอบรถแล้ว ส่งสรุปให้ลูกค้าทางอีเมลแล้ว') : T('บันทึกการส่งมอบรถแล้ว'), return: record ? T('บันทึกการคืนรถแล้ว ส่งสรุปให้ลูกค้าทางอีเมลแล้ว') : T('บันทึกการคืนรถแล้ว'), 'no-show': T('บันทึกว่าลูกค้าไม่มารับรถ รถกลับมาว่างแล้ว') }[step], { icon: 'check' });
         redraw(); app.refreshCounts?.();
       }));
     },

@@ -718,7 +718,10 @@ if (REMOTE) {
       emit(); return b;
     },
     /** the shop hands the bike over / takes it back (staff of that shop only) */
-    shopStep: async (id, step, pin) => { const r = await asShop(`/partner/bookings/${id}/${step}`, { method: 'POST', ...(pin && { body: { pin } }) }); const b = put(r.booking); await sync('bookings', 'partner'); return b; },
+    shopStep: async (id, step, pin, handover) => { const body = { ...(pin && { pin }), ...(handover && { handover }) }; const r = await asShop(`/partner/bookings/${id}/${step}`, { method: 'POST', ...(Object.keys(body).length && { body }) }); const b = put(r.booking); await sync('bookings', 'partner');
+      /* a booking past the 200 the list loads (opened from an email) stays on its page */
+      if (!R.shopBookings.some((x) => x.id === b.id)) { R.shopBookings.push(b); emit(); }
+      return b; },
     checkPin: async (id, pin) => asShop(`/partner/bookings/${id}/check-pin`, { method: 'POST', body: { pin } }),   // { ok, triesLeft } · 429 pin_locked { retryAt }
     findBooking: async (refNo, pin) => {
       const { booking: b } = await api('/bookings/find', { method: 'POST', body: { ref: refNo, pin } });

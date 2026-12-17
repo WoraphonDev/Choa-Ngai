@@ -15,6 +15,7 @@ import reviews from './partner-reviews.js';
 import questions from './partner-questions.js';
 import bookingPage from './partner-booking.js';
 import bookingsPage from './partner-bookings.js';
+import { bikesPane } from './partner-bikes.js';
 import { settleOverbooking } from '../../../api/pms.js';
 import { confirm } from '@gecko-ui-kit/overlays';
 /* prices, bike counts and cancelling an overbooking are the owner's or a manager's (the API says owner_only to staff) */
@@ -160,12 +161,16 @@ function sampleTimeline(el, app) {
     return tl;
 }
 
+let fleetTab = 'models';   // stays while the page is redrawn
 const fleet = {
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('รุ่นรถและราคา'), sub: T('ตั้งราคาต่อวัน จำนวนรถที่เปิดขาย หรือปิดการขายชั่วคราว มีผลกับผลการค้นหาของลูกค้าทันที') }),
   body: () => {
     const s = shop(), linked = store.remote ? s.fleet.some((l) => l.pms) : store.pms().connected;
     const pmsPrice = store.remote ? s.fleet.some((l) => l.pmsPrice) : store.pms().connected && store.pms().priceSource === 'pms';
-    return `${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}<div class="gk-card cn-fleet" data-rise>
+    return `${store.remote ? `<div class="cn-fleettabs">${C.seg('fleettab', [['models', T('รุ่นและราคา')], ['bikes', T('รถแต่ละคัน'), '', '']], fleetTab, { size: 'sm' })}</div>` : ''}
+    <div class="cn-fleetpane" data-pane="bikes" ${fleetTab === 'bikes' ? '' : 'hidden'}></div>
+    <div class="cn-fleetpane" data-pane="models" ${fleetTab === 'models' ? '' : 'hidden'}>
+    ${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}<div class="gk-card cn-fleet" data-rise>
       <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ลูกค้าเห็น')}</span></div>
       ${s.fleet.map((l) => { const m = MODELS[l.model], w = quote(l, 'flex', 7); return `
       <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
@@ -176,10 +181,24 @@ const fleet = {
         <div data-th="${T('ลูกค้าเห็น')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) })}</b><small data-week>${l.closed ? '' : T('รายสัปดาห์ {price}/วัน', { price: baht(w.perDay) })}</small></div>
       </div>`; }).join('')}
     </div>
-    <p class="cn-muted cn-cal__note">${icon('info')} ${T('เช่า 7 วันขึ้นไปลด 10% และ 28 วันขึ้นไปลด 25% โดยอัตโนมัติ · แพ็กเกจไม่คืนเงินถูกกว่าอีก 10% · ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>`;
+    <p class="cn-muted cn-cal__note">${icon('info')} ${T('เช่า 7 วันขึ้นไปลด 10% และ 28 วันขึ้นไปลด 25% โดยอัตโนมัติ · แพ็กเกจไม่คืนเงินถูกกว่าอีก 10% · ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>
+    </div>`;
   },
   mount(el) {
     const off = [];
+    /* รุ่นและราคา | รถแต่ละคัน: switched in place, the bikes loaded the first time their tab opens (partner-bikes.js, 0054) */
+    let stopBikes = null;
+    const show = (tab) => {
+      fleetTab = tab;
+      el.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== tab; });
+      if (tab === 'bikes' && !stopBikes) stopBikes = bikesPane(el.querySelector('[data-pane="bikes"]'));
+    };
+    const tabs = el.querySelector('.cn-fleettabs');
+    if (tabs) {
+      C.bindSeg(tabs, (_, v) => show(v));
+      if (fleetTab === 'bikes') show('bikes');
+    }
+    off.push(() => stopBikes?.());
     el.querySelectorAll('.cn-fleet__row').forEach((row) => {
       const model = row.dataset.model, m = MODELS[model];
       const line = () => shop().fleet.find((l) => l.model === model);
