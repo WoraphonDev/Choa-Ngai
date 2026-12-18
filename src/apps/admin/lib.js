@@ -30,7 +30,7 @@ export const when = (d) => (d ? new Date(d).toLocaleString('th-TH', { day: 'nume
 export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
 
 export const BOOKING = { confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
-export const SHOP = { active: ['เปิดอยู่', 'good'], suspended: ['ระงับ', 'warn'], pending: ['รอเปิด', ''], closed: ['ปิดแล้ว', ''] };
+export const SHOP = { active: ['เปิดอยู่', 'good'], suspended: ['ระงับ', 'warn'], pending: ['รอเปิด', ''], closing: ['กำลังปิด', 'warn'], closed: ['ปิดแล้ว', ''] };
 export const APPLICATION = { new: ['ใหม่', 'accent'], contacted: ['ติดต่อแล้ว', 'indigo'], needs_fix: ['รอผู้สมัครแก้', 'warn'], approved: ['อนุมัติ', 'good'], rejected: ['ไม่อนุมัติ', ''] };
 export const tagOf = (map, k) => { const [label, tone] = map[k] || [k, '']; return C.tag(label, tone); };
 

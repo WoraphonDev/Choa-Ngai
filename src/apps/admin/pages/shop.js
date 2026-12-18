@@ -5,7 +5,7 @@
    On a phone the card comes first, then the tabs. Buttons open in place: a drawer, a complaint's drawer, or the tab;
    only real links (a booking, the shop's public page) go somewhere else. Server: server/admin/shop-page.js. */
 import * as C from '@gecko-ui-kit/components';
-import { toast, drawer } from '@gecko-ui-kit/overlays';
+import { toast, drawer, modal } from '@gecko-ui-kit/overlays';
 import { adm, satang, when, day, tagOf, SHOP, BOOKING, problem, askReason, who, note } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
@@ -25,7 +25,13 @@ const ACTION = {
   'shop.commission_deal_cancel': [(h) => `ยกเลิกค่าคอมโปร ${h.before?.rate}%`, 'ค่าคอม'],
   'business.approve': ['อนุมัติบัญชีรับเงิน', 'บัญชีรับเงิน', 'good'], 'business.reject': ['ส่งบัญชีรับเงินกลับให้แก้', 'บัญชีรับเงิน'],
   'photo.hide': ['ซ่อนรูปร้าน', 'รูป'],
+  'shop.closing': [(h) => `หยุดรับจองใหม่ ปิดร้าน ${onDay(h.after?.closesOn)}`, 'สถานะ', 'bad'], 'shop.closing_cancel': ['ยกเลิกการปิดร้าน', 'สถานะ', 'good'],
+  'shop.close': [(h) => `ปิดร้านถาวร${h.after?.cancelled ? ` ยกเลิก ${h.after.cancelled} การจอง` : ''}${h.after?.by === 'last_booking_over' ? ' (การจองสุดท้ายจบแล้ว)' : ''}`, 'สถานะ', 'bad'],
+  'shop.reopen': ['เปิดร้านที่ปิดแล้วอีกครั้ง', 'สถานะ', 'good'],
 };
+/* ปิดร้านถาวร (0059): the reasons, and what the errors mean */
+const CLOSE_SAY = { bikes_out: (e) => `มีรถออกอยู่ ${e.body?.count || ''} คัน ปิดทันทีไม่ได้ ใช้ "หยุดรับจองใหม่ แล้วปิดเอง"`,
+  paying: (e) => `มีลูกค้ากำลังจ่ายเงิน ${e.body?.count || ''} รายการ รอสักครู่แล้วลองใหม่`, not_closable: () => 'ร้านนี้ปิดไม่ได้ในสถานะนี้ โหลดหน้าใหม่' };
 const lineOf = (h) => {
   if (h.type === 'note') return `<li class="is-team"><i aria-hidden="true"></i><div>${esc(h.text)}<small>บันทึกการติดต่อ · ${CH[h.action] || ''} · ${esc(h.staff || 'ทีมงาน')} · ${when(h.createdAt)}</small></div></li>`;
   const [t, cat, tone = ''] = ACTION[h.action] || [h.action, 'สถานะ'];
@@ -74,20 +80,34 @@ export default {
       return `<aside class="gk-card cn-shp__card">
         <div class="cn-shp__who">${sh.photo ? `<img class="cn-shp__logo" src="${esc(sh.photo)}" alt="">` : `<span class="cn-shp__logo">${initials(sh)}</span>`}
           <div><b>${esc(sh.nameTh)}</b><small class="cn-muted">${esc(sh.nameEn || '')}${sh.nameEn ? ' · ' : ''}${esc(sh.city)}</small></div></div>
-        <div class="cn-shp__tags">${tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${sh.businessStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : sh.businessStatus === 'submitted' ? C.tag('บัญชีรอตรวจ', 'warn') : ''}</div>
+        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${sh.businessStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : sh.businessStatus === 'submitted' ? C.tag('บัญชีรอตรวจ', 'warn') : ''}</div>
         <div class="cn-shp__lines">
           ${owner ? `<span>${icon('user')}<span>${esc(owner.displayName || '—')} (${owner.role === 'owner' ? 'เจ้าของ' : 'ทีมร้าน'})</span></span>` : ''}
           ${sh.phone ? `<span>${icon('phone')}<a href="tel:${esc(sh.phone)}">${esc(sh.phone)}</a></span>` : ''}
           ${(sh.email || owner?.email) ? `<span>${icon('mail')}<a href="mailto:${esc(sh.email || owner.email)}">${esc(sh.email || owner.email)}</a></span>` : ''}
           <span>${icon('pin')}<span>${esc([sh.areaName, sh.city].filter(Boolean).join(' '))}</span></span>
           <span>${icon('wallet')}<span>${rate}</span></span></div>
+        ${closeBox(sh)}
         <div class="cn-shp__btns">
           ${C.btn('บันทึกการติดต่อ', { icon: 'edit', variant: 'primary', attrs: 'data-act="note"' })}
           ${sh.status === 'active' ? `<a class="gk-btn" href="${linkTo('customer', `search/${sh.slug}`)}" target="_blank" rel="noopener">${icon('external')}<span>หน้าร้าน</span></a>` : ''}
           ${isAdmin() ? C.btn('เปลี่ยนค่าคอม', { icon: 'wallet', attrs: 'data-act="rate"' }) : ''}
           ${isAdmin() && sh.status === 'active' ? C.btn('ระงับร้าน', { variant: 'danger', attrs: 'data-act="suspend"' }) : ''}
-          ${isAdmin() && sh.status === 'suspended' ? C.btn('เปิดร้านอีกครั้ง', { variant: 'primary', attrs: 'data-act="reinstate"' }) : ''}</div>
+          ${isAdmin() && sh.status === 'suspended' ? C.btn('เปิดร้านอีกครั้ง', { variant: 'primary', attrs: 'data-act="reinstate"' }) : ''}
+          ${isAdmin() && ['active', 'suspended'].includes(sh.status) ? C.btn('ปิดร้านถาวร', { variant: 'ghost', icon: 'lock', attrs: 'data-act="close"' }) : ''}</div>
         <small class="cn-muted">${sh.listedAt ? `เปิดเมื่อ ${day(sh.listedAt)}` : `สร้างเมื่อ ${day(sh.createdAt)} · ยังไม่เปิด`}</small></aside>`;
+    };
+
+    /* a closing or closed shop: when, why, and the way back (admins) */
+    const closeBox = (sh) => {
+      if (sh.status === 'closing') return `<div class="cn-shp__closing"><b>${icon('lock')}หยุดรับจองใหม่แล้ว ปิด ${onDay(sh.closesOn)}</b>
+        <small>เหลือการจอง ${s.live.live} รายการ${s.live.out ? ` · รถออกอยู่ ${s.live.out} คัน` : ''} · ร้านปิดเองเมื่อการจองสุดท้ายจบ</small>
+        ${sh.closeReason ? `<small>เหตุผล: ${esc(sh.closeReason)}</small>` : ''}
+        ${isAdmin() ? C.btn('ยกเลิกการปิด', { size: 'sm', attrs: 'data-act="unclose"' }) : ''}</div>`;
+      if (sh.status === 'closed') return `<div class="cn-shp__closing is-closed"><b>${icon('lock')}ปิดถาวรแล้ว${sh.closedAt ? ` · ${day(sh.closedAt)}` : ''}</b>
+        ${sh.closeReason ? `<small>เหตุผล: ${esc(sh.closeReason)}</small>` : ''}
+        ${isAdmin() ? C.btn('เปิดร้านอีกครั้ง', { size: 'sm', attrs: 'data-act="reopen"' }) : ''}</div>`;
+      return '';
     };
 
     /* ---------- the tabs ---------- */
@@ -101,6 +121,7 @@ export default {
       }
       const deal = running || next;
       if (deal) items.push(`<button type="button" data-go="money">${icon('calendar')}<span><b>ค่าคอมโปร ${pct(deal.rate)} ${onDay(deal.startsOn)} – ${onDay(deal.endsOn)}</b><small>${running ? 'ใช้อยู่ตอนนี้ · ' : ''}แล้วกลับเป็น ${pct(sh.commissionRate)} เอง</small></span>${icon('chevR')}</button>`);
+      if (sh.status === 'closing') items.push(`<button type="button" data-go="book">${icon('lock')}<span><b>ร้านกำลังปิด · ${onDay(sh.closesOn)}</b><small>เหลือการจอง ${s.live.live} รายการ ดูแลให้จบก่อนร้านปิด</small></span>${icon('chevR')}</button>`);
       if (sh.businessStatus === 'submitted') items.push(`<button type="button" data-go="biz">${icon('wallet')}<span><b>บัญชีรับเงินรอตรวจ</b><small>เงินออนไลน์โอนให้ร้านได้หลังอนุมัติ</small></span>${icon('chevR')}</button>`);
       if (sh.status === 'pending' && sh.openRequestedAt) items.push(`<button type="button" data-go="info">${icon('send')}<span><b>ร้านส่งให้ตรวจเพื่อเปิด</b><small>ส่งเมื่อ ${when(sh.openRequestedAt)} · ตรวจและเปิดได้ที่หน้ารายชื่อร้าน</small></span>${icon('chevR')}</button>`);
       return { n: items.length, html: items.length ? `<div class="cn-shp__todo">${items.join('')}</div>` : '<p class="cn-muted">ไม่มีงานค้าง</p>' };
@@ -177,7 +198,8 @@ export default {
           <section class="gk-card cn-shp__sec"><header><div><h2 class="cn-h3">ความเคลื่อนไหวล่าสุด</h2><small class="cn-muted">บันทึกการติดต่อ สถานะ และค่าคอม ร้านไม่เห็นส่วนนี้</small></div></header>
             ${timeline(s.history.slice(0, 5))}${s.history.length > 5 ? C.btn(`ดูทั้งหมด ${s.history.length} รายการ`, { size: 'sm', variant: 'ghost', attrs: 'data-go="notes"' }) : ''}</section>`;
       }
-      if (tab === 'notes') return `<section class="gk-card cn-shp__sec"><header><div><h2 class="cn-h3">บันทึกและประวัติ</h2><small class="cn-muted">ร้านไม่เห็นบันทึกของทีมงาน</small></div></header>${noteForm('tab')}${timeline(s.history)}</section>`;
+      if (tab === 'notes') return `<section class="gk-card cn-shp__sec"><header><div><h2 class="cn-h3">บันทึกและประวัติ</h2><small class="cn-muted">ร้านไม่เห็นบันทึกของทีมงาน</small></div></header>${noteForm('tab')}${timeline(s.history)}
+        <a class="cn-adm__more" href="#/audit?shop=${esc(s.shop.id)}">ประวัติทั้งหมดของร้านนี้ (ร้าน ลูกค้า และทีมงาน) ${icon('arrowR')}</a></section>`;
       if (tab === 'money') return moneyHTML();
       if (tab === 'info') return cache.setup ? `<section class="gk-card cn-shp__sec">${reviewHTML(cache.setup)}</section>` : '<p class="cn-loading">กำลังโหลด…</p>';
       if (tab === 'bikes') {
@@ -252,6 +274,15 @@ export default {
             <p class="cn-bad" data-err hidden></p>
             <div class="cn-shp__acts">${C.btn('ไม่เปลี่ยน', { attrs: 'data-close' })}${C.btn('เปลี่ยนตั้งแต่ตอนนี้', { variant: 'primary', icon: 'check', attrs: 'data-submit' })}</div></form>`),
           onMount: (el2, close) => bindRate(el2.querySelector('[data-form="rate"]'), close) });
+      } else if (what === 'close') {
+        closeShop();
+      } else if (what === 'unclose' || what === 'reopen') {
+        const back = what === 'unclose';
+        const why = await askReason({ title: back ? `ยกเลิกการปิด ${sh.nameTh}?` : `เปิด ${sh.nameTh} อีกครั้ง?`, ok: 'เปิดรับจองอีกครั้ง',
+          placeholder: back ? 'เช่น เจ้าของเปลี่ยนใจ จะให้เช่าต่อ' : 'เช่น เจ้าของกลับมาเปิดร้าน ตรวจข้อมูลร้านใหม่แล้ว',
+          body: C.raw('<p>ร้านกลับมาอยู่ในผลค้นหาและรับจองได้ทันที เจ้าของร้านได้อีเมล และทีมร้านได้แจ้งเตือนในกระดิ่ง</p>') });
+        if (!why) return;
+        try { await adm(`/shops/${id}/${back ? 'close' : 'reopen'}`, { method: back ? 'DELETE' : 'POST', body: { reason: why } }); toast('ร้านกลับมารับจองแล้ว', { icon: 'check' }); await reload(); } catch (x) { toast(problem(x), { warn: true }); }
       } else if (what === 'suspend' || what === 'reinstate') {
         const off = what === 'suspend';
         const why = await askReason(off ? {
@@ -263,6 +294,86 @@ export default {
         if (!why) return;
         try { await adm(`/shops/${id}/status`, { method: 'PUT', body: { status: off ? 'suspended' : 'active', reason: why } }); toast(off ? 'ระงับร้านแล้ว' : 'เปิดร้านแล้ว', { icon: 'check' }); await reload(); } catch (x) { toast(problem(x), { warn: true }); }
       }
+    }
+
+    /* ปิดร้านถาวร (A10 B): stop new bookings and close after the last one, or close now and cancel what is waiting */
+    function closeShop() {
+      const sh = s.shop, l = s.live, reasons = s.closeReasons;
+      let mode = l.live ? 'wind_down' : 'now', reason = 'owner';
+      const today = s.commission.today, last = l.lastReturn && l.lastReturn > today ? l.lastReturn : today;
+      const months = () => {   // the month starts between today and the closing day, for the bar under it
+        const a = new Date(`${today}T00:00:00Z`), b = new Date(`${last}T00:00:00Z`), span = (b - a) / 864e5 || 1, out = [];
+        for (let m = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)); m < b; m.setUTCMonth(m.getUTCMonth() + 1)) {
+          const at = (m - a) / 864e5 / span;
+          if (at > 0.14 && at < 0.82) out.push(`<span style="left:${at * 100}%">${m.toLocaleDateString('th-TH', { month: 'short' })}</span>`);
+        }
+        return out.join('');
+      };
+      const opt = (k, title, sub, off) => `<button type="button" class="cn-rv__opt ${mode === k ? 'is-on' : ''}" data-mode="${k}" aria-pressed="${mode === k}"${off ? ' disabled' : ''}><span class="cn-rv__radio"></span><span><b>${title}</b><small>${sub}</small></span></button>`;
+      const complaints = s.complaints.length ? `<p class="cn-busy">${icon('info')}<span>เรื่องร้องเรียนที่เปิดอยู่ ${s.complaints.map((x) => esc(x.refNo)).join(', ')} ดูแลต่อได้หลังปิดร้าน</span></p>` : '';
+      const sideHTML = () => (mode === 'wind_down'
+        ? `<div class="cn-cls__side"><small class="cn-muted">ระหว่างกำลังปิด</small><ul>
+            <li>ร้านหายจากผลค้นหาและรับจองใหม่ไม่ได้ ลูกค้าเดิมยังเปิดดูการจองของตัวเองได้</li>
+            <li>ร้านยังส่งมอบ รับคืน และตอบแชตกับลูกค้าที่จองไว้ได้ตามปกติ</li>
+            <li>เจ้าของร้านได้อีเมลอีกครั้ง 7 วันก่อนปิด</li>
+            <li>ถ้าลูกค้ายกเลิกจนไม่เหลือการจอง ร้านปิดเร็วขึ้นเอง</li></ul>${complaints}</div>`
+        : `<div class="cn-cls__side"><small class="cn-muted">ปิดทันที</small><ul>
+            <li>ร้านหายจากผลค้นหาและรับจองไม่ได้ ทันที</li>
+            ${l.upcoming ? `<li><b>การจองที่รอรับรถ ${l.upcoming} รายการถูกยกเลิก</b> ไม่มีค่ายกเลิก ลูกค้าได้อีเมลและแจ้งเตือน เงินที่จ่ายออนไลน์คืนที่หน้า คืนเงินและโอนให้ร้าน</li>` : '<li>ไม่มีการจองที่รอรับรถ</li>'}
+            <li>เจ้าของและทีมร้านยังเข้าเว็บร้านดูการจองเก่าและรายงานได้</li></ul>${complaints}</div>`);
+      const bodyHTML = () => `<div class="cn-rv cn-cls">
+        ${l.live ? `<div class="cn-rv__opts">${opt('now', 'ปิดทันที', l.out ? `มีรถออกอยู่ ${l.out} คัน ต้องรอคืนก่อน` : `ยกเลิกการจองที่รอรับรถ ${l.upcoming} รายการ ลูกค้าไม่เสียค่ายกเลิก`, l.out || l.paying)}
+          ${opt('wind_down', 'หยุดรับจองใหม่ แล้วปิดเอง', `การจอง ${l.live} รายการเดินต่อจนคืนรถคันสุดท้าย ${onDay(last)} แล้วร้านปิดเอง`)}</div>`
+        : `<p class="cn-busy cn-busy--info">${icon('info')}<span>ไม่มีการจองที่ยังไม่จบ ร้านปิดทันทีเมื่อกดยืนยัน</span></p>`}
+        ${mode === 'wind_down' ? `<div class="gk-field"><span>ช่วงปิดร้าน</span><div class="cn-cls__bar"><i>กำลังปิด · ไม่รับจองใหม่ · ดูแล ${l.live} การจอง</i><i>ปิดแล้ว</i></div>
+          <div class="cn-cls__ticks"><span style="left:0">วันนี้ ${onDay(today)}</span>${months()}<span style="right:0">${onDay(last)}</span></div></div>` : ''}
+        <div class="cn-rv__split"><form class="cn-rv__form" novalidate>
+          <div class="gk-field"><span>เหตุผล (บันทึกในประวัติ ส่งให้เจ้าของร้านในอีเมล และแสดงในเว็บร้าน)</span>${C.seg('reason', Object.entries(reasons), reason, { size: 'sm' })}
+            <textarea class="gk-input" name="detail" rows="2" maxlength="400" placeholder="เช่น เจ้าของแจ้งทาง LINE ว่าจะเลิกให้เช่ารถหลังสงกรานต์"></textarea></div>
+          <label class="cn-shp__tell">${C.chk(true, 'แจ้งเจ้าของร้าน', 'data-notify')}<span>ส่งอีเมลแจ้งเจ้าของร้าน${mode === 'wind_down' ? ' และเตือนอีกครั้ง 7 วันก่อนปิด' : ''}</span></label>
+          <label class="gk-field"><span>พิมพ์ชื่อร้าน <b>${esc(sh.nameTh)}</b> เพื่อยืนยัน</span><input class="gk-input" name="confirm" autocomplete="off"></label>
+          <p class="cn-bad" data-err hidden></p></form>${sideHTML()}</div></div>`;
+      const okLabel = () => (mode === 'wind_down' ? `หยุดรับจองและปิด ${onDay(last)}` : l.upcoming ? `ปิดร้านและยกเลิก ${l.upcoming} การจอง` : 'ปิดร้าน');
+      const footHTML = () => `${C.btn('ไม่ปิด', { attrs: 'data-close' })}${C.btn(okLabel(), { variant: 'danger', icon: 'lock', attrs: 'data-send disabled' })}`;
+      modal({
+        title: `ปิด${esc(sh.nameTh)} ถาวร`, sub: mode === 'wind_down' ? 'เลือกว่าจะปิดทันที หรือให้การจองที่มีอยู่จบก่อน' : 'ต่างจากระงับร้าน: ใช้เมื่อร้านจะไม่กลับมาให้เช่า เปิดคืนได้โดย admin', size: 'lg',
+        body: C.raw(bodyHTML()), foot: C.raw(footHTML()),
+        onMount: (mbox, close) => {
+          const root = mbox.querySelector('.cn-cls').parentElement, foot = mbox.querySelector('[data-send]').parentElement;
+          const err = (m) => { const p = root.querySelector('[data-err]'); p.textContent = m || ''; p.hidden = !m; };
+          const ready = () => {
+            const ok = root.querySelector('[name="confirm"]').value.trim() === sh.nameTh.trim() && (reason !== 'other' || root.querySelector('[name="detail"]').value.trim().length >= 5);
+            foot.querySelector('[data-send]').disabled = !ok;
+          };
+          const bind = () => {
+            root.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+              if (b.disabled || mode === b.dataset.mode) return;
+              const keep = { detail: root.querySelector('[name="detail"]').value, confirm: root.querySelector('[name="confirm"]').value };
+              mode = b.dataset.mode; root.innerHTML = bodyHTML(); foot.innerHTML = footHTML();
+              root.querySelector('[name="detail"]').value = keep.detail; root.querySelector('[name="confirm"]').value = keep.confirm;
+              bind(); bindFoot(); ready();
+            }));
+            C.bindSeg(root, (n, v) => { reason = v; ready(); });
+            C.bindChecks(root);
+            root.querySelectorAll('input, textarea').forEach((x) => x.addEventListener('input', ready));
+            root.querySelector('form').addEventListener('submit', (e) => e.preventDefault());
+          };
+          const bindFoot = () => {
+            foot.querySelector('[data-send]').addEventListener('click', async (e) => {
+              const btn = e.currentTarget, detail = root.querySelector('[name="detail"]').value.trim();
+              btn.disabled = true; err('');
+              try {
+                const r = await adm(`/shops/${id}/close`, { method: 'POST', body: { mode, reason, ...(detail && { detail }),
+                  notify: root.querySelector('[data-notify]').getAttribute('aria-checked') === 'true' } });
+                close();
+                toast(r.shop.status === 'closing' ? `หยุดรับจองแล้ว ร้านปิดเอง ${onDay(r.shop.closesOn)}` : `ปิดร้านแล้ว${r.cancelled ? ` ยกเลิก ${r.cancelled} การจอง` : ''}`, { icon: 'check' });
+                await reload();
+              } catch (x) { btn.disabled = false; err(CLOSE_SAY[x.code]?.(x) || problem(x)); }
+            });
+          };
+          bind(); bindFoot();
+        },
+      });
     }
 
     const err = (f, m) => { const p = f.querySelector('[data-err]'); if (p) { p.textContent = m || ''; p.hidden = !m; } };

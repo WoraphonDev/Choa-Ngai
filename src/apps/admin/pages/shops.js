@@ -121,7 +121,7 @@ export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'ร้านเช่า', sub: who.role === 'admin' ? 'ตรวจและเปิดร้านใหม่ ระงับร้านเมื่อมีเหตุจำเป็น ทุกครั้งต้องใส่เหตุผล' : 'ตรวจและเปิดร้านใหม่ได้ การระงับร้านทำได้เฉพาะทีมงานระดับ admin' }),
   body: (sub, app, route) => { status = route?.query?.get('status') || status; return `<div class="cn-prevbar cn-adm__bar">
       <form class="cn-adm__search" role="search"><input class="gk-input" type="search" name="q" value="${esc(q)}" placeholder="ชื่อร้าน ชื่ออังกฤษ หรือเบอร์โทร" aria-label="ค้นหาร้าน"></form>
-      ${C.seg('status', [['all', 'ทั้งหมด'], ['pending', 'รอเปิด'], ['active', 'เปิดอยู่'], ['suspended', 'ระงับ'], ['business', 'รอตรวจบัญชี']], status, { size: 'sm' })}</div>
+      ${C.seg('status', [['all', 'ทั้งหมด'], ['pending', 'รอเปิด'], ['active', 'เปิดอยู่'], ['suspended', 'ระงับ'], ['closing', 'กำลังปิด'], ['business', 'รอตรวจบัญชี']], status, { size: 'sm' })}</div>
     <p class="cn-busy cn-busy--info" data-state hidden></p><ul class="cn-adm__list" data-list></ul>
     <button type="button" class="gk-btn cn-prevmore" data-more hidden>ดูเพิ่ม</button>`; },
   mount(el) {

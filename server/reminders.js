@@ -6,9 +6,11 @@
    Runs on the worker connection: it reads every shop's bookings, which no single user may.
    The same pass also clears the papers shops sent with their applications once they are not needed (given storage):
    files the applicant took out, and every file 90 days after the team decided (lib/documents.js purgeDocuments).
-   And it tells shops 30 days ahead when a bike's insurance or road tax runs out (bikePaperReminders, 0054). */
+   And it tells shops 30 days ahead when a bike's insurance or road tax runs out (bikePaperReminders, 0054), and closes a
+   closing shop once its last booking is over (lib/shop-closing.js closeShops, 0059). */
 import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
+import { closeShops } from './lib/shop-closing.js';
 
 const WHEN = new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
@@ -148,6 +150,7 @@ export function createReminders({ worker, storage = null, log = console, every =
     }
     queued += await worker.begin((tx) => tourReminders(tx, batch));
     queued += await worker.begin((tx) => bikePaperReminders(tx));
+    queued += await worker.begin((tx) => closeShops(tx));   // closing shops: the day moves with the last booking, then closed (0059)
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch }).catch((e) => log.error?.('documents:', e.message));
     return queued;

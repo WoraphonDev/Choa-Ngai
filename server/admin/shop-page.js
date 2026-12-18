@@ -17,6 +17,7 @@ import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { REJECT_REASONS, reasonTexts, FIX_DAYS } from '../lib/application-review.js';
 import { photosOf } from '../lib/onboarding.js';
+import { liveOf, CLOSE_REASONS } from '../lib/shop-closing.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
 const percent = z.number().min(0).max(50).refine((n) => Math.round(n * 100) === n * 100, 'two_decimals');
@@ -24,7 +25,7 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const CHANNELS = ['call', 'line', 'email', 'visit', 'note'];
 /* what the history of a shop shows, besides the team's own notes */
 const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.commission',
-  'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'photo.hide'];
+  'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
 const pct = (rate) => Math.round(Number(rate) * 10000) / 100;   // 0.1200 → 12
 
 export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly }) {
@@ -63,6 +64,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     const [shop] = await tx`
       select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.review_score, s.review_count,
              s.open_time, s.close_time, s.deposit_per_bike, s.created_at, s.listed_at, s.open_requested_at, s.review_note, s.commission_rate, s.language,
+             s.closing_since, s.closes_on::text, s.closed_at, s.close_reason,
              ci.name_th as city,
              (select bp.status from shop.business_profiles bp where bp.shop_id = s.id and bp.archived_at is null) as business_status,
              (select bp.verified_at from shop.business_profiles bp where bp.shop_id = s.id and bp.archived_at is null) as business_verified_at
@@ -88,7 +90,8 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     const [{ notes }] = await tx`select count(*)::int as notes from shop.contact_notes where shop_id = ${id} and archived_at is null`;
     const [photo] = await photosOf(tx, id, storage);
     return c.json({ shop: { ...shop, photo: photo?.src ?? null }, owners, kpi: k, fleet, complaints, expiring, notesCount: notes,
-      commission: await commissionOf(tx, id), history: await notesOf(tx, id), channels: CHANNELS });
+      commission: await commissionOf(tx, id), history: await notesOf(tx, id), channels: CHANNELS,
+      live: await liveOf(tx, id), closeReasons: CLOSE_REASONS });
   }));
 
   r.post('/shops/:id/notes', async (c) => {

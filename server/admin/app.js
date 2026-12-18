@@ -18,6 +18,8 @@ import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
 import { mountCustomers } from './customers.js';
 import { mountBookingActions, staffNotesOf, CANCEL_REASONS } from './booking-actions.js';
+import { mountShopClose } from './shop-close.js';
+import { mountAuditSearch } from './audit-search.js';
 import { mountShopPage } from './shop-page.js';
 import { REJECT_REASONS, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
@@ -206,7 +208,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* ---------- shops: every shop, and suspending one (admins only) ---------- */
   r.get('/shops', (c) => as(db, c, async (tx) => {
-    const q = parse(page.extend({ status: z.enum(['active', 'suspended', 'pending', 'closed', 'all']).default('all'), q: z.string().trim().max(80).optional(),
+    const q = parse(page.extend({ status: z.enum(['active', 'suspended', 'pending', 'closing', 'closed', 'all']).default('all'), q: z.string().trim().max(80).optional(),
       business: z.enum(['submitted']).optional() }), c.req.query());
     const like = q.q ? `%${q.q.replace(/[%_\\]/g, '\\$&')}%` : null;
     const where = tx`s.archived_at is null ${q.status === 'all' ? tx`` : tx`and s.status = ${q.status}`}
@@ -508,18 +510,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   });
 
   /* ---------- the change history: every shop's and the team's ---------- */
-  r.get('/audit', (c) => as(db, c, async (tx) => {
-    const q = parse(page.extend({ who: z.enum(['team', 'shops', 'all']).default('all'), limit: z.coerce.number().int().min(1).max(100).default(50) }), c.req.query());
-    /* the team's: what it did here, and its own passkeys (added on the site, server/better-auth.js noteStaffPasskey) */
-    const team = tx`coalesce(a.program_name = 'api:admin' or a.entity_type = 'core.platform_staff', false)`;
-    const where = q.who === 'team' ? team : q.who === 'shops' ? tx`not ${team}` : tx`true`;
-    const rows = await tx`
-      select a.id, a.action, a.entity_type, a.entity_id, a.risk, a.before, a.after, a.reason, a.program_name, a.created_at,
-             u.display_name as actor, s.name_th as shop
-      from sys.audit_log a left join core.users u on u.id = a.actor_user_id left join shop.shops s on s.id = a.shop_id
-      where ${where} order by a.created_at desc, a.id desc limit ${q.limit} offset ${q.offset}`;
-    return c.json({ entries: rows });
-  }));
+  mountAuditSearch(r, { db, as });   // ประวัติการแก้ไข: filters with counts and a search (audit-search.js, 0059)
 
   /* settings and the catalog (server/admin/master.js) */
   mountMaster(r, { db, as, audit, adminOnly });
@@ -530,6 +521,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   /* customers and complaints (server/admin/customers.js, 0055) */
   mountCustomers(r, { db, as, audit, storage });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
+  mountShopClose(r, { db, as, audit, adminOnly });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });

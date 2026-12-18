@@ -1442,4 +1442,18 @@ export default {
   "ส่งใบสมัครอีกครั้งแล้ว ทีมงานจะตรวจภายใน 2 วันทำการ": "Sent again. Our team checks it within 2 working days",
   "เลยกำหนดแก้แล้ว ส่งใบสมัครใหม่แทน": "The time to fix has passed. Send a new application instead",
   "ใบสมัครนี้ส่งไปแล้ว": "This application was already sent",
+  /* ปิดร้านถาวร (0059): the orange bar of a closing or closed shop (suspended-bar.js closingBar) */
+  "ร้านกำลังปิด": "Your shop is closing",
+  "ร้านปิดแล้ว": "Your shop is closed",
+  "ปิดวันที่ {day} หลังคืนรถคันสุดท้าย": "Closes on {day}, after the last bike comes back",
+  "ยังทำได้": "You can still",
+  "ตอบข้อความของลูกค้าที่จองไว้": "Reply to travellers who have bookings",
+  "ดูการจองเก่าและรายงาน": "See past bookings and reports",
+  "ระหว่างกำลังปิด": "While closing",
+  "หลังปิดร้าน": "Now that it is closed",
+  "ถ้าการจองที่เหลือถูกยกเลิกหมด ร้านปิดเร็วขึ้น": "If the bookings left are all cancelled, the shop closes sooner",
+  "อยากให้ร้านเปิดต่อ ติดต่อทีมงานได้ ทีมงานยกเลิกการปิดหรือเปิดร้านให้อีกครั้งได้": "Want to keep the shop open? Contact our team: they can stop the closing or open the shop again",
+  "ร้านกำลังปิด · {day}": "Your shop is closing · {day}",
+  "ไม่รับจองใหม่แล้ว การจองที่มีอยู่ดูแลได้ตามปกติจนคืนรถคันสุดท้าย": "No new bookings. Look after the bookings you have as usual until the last bike is back",
+  "ร้านไม่อยู่ในผลค้นหาและรับจองไม่ได้ ยังดูการจองเก่าและรายงานได้": "The shop is out of search and takes no bookings. You can still see past bookings and reports",
 };
