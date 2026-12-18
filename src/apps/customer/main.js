@@ -194,6 +194,7 @@ if (THIRD_PARTY_SPONSORS) document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#/sponsors/"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   const s = SPONSORS.find((x) => x.id === decodeURIComponent(a.getAttribute('href').slice('#/sponsors/'.length))); if (!s) return;
   e.preventDefault();
+  if (a.closest('.cn-spbar')) store.sponsorSeen(s.id, 'click', 'bar');   // the ads count their own clicks (src/ads.js)
   modal({ title: s.name, body: C.raw(offerCard(s)), anchor: a, foot: C.raw(`<a class="gk-btn gk-btn--ghost" href="#/sponsors">${T('ดูสิทธิพิเศษทั้งหมด')}</a>`), onMount: (el) => C.bindAll(el) });
 }, true);
 

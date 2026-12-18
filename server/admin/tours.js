@@ -13,7 +13,8 @@ import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { mediaUrl } from '../lib/storage.js';
-import { CATEGORY_TH, packageOff } from '../../src/data/tours.js';
+import { packageOff } from '../../src/data/tours.js';
+import { choicesOf, nameNow } from '../lib/choices.js';
 
 const page = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), offset: z.coerce.number().int().min(0).default(0) });
 
@@ -53,7 +54,7 @@ export function mountTours(r, { db, as, audit, storage = null }) {
       await audit(tx, c, { shopId: t.shopId, action: input.decision === 'published' ? 'tour.publish' : t.status === 'pending' ? 'tour.reject' : 'tour.unpublish',
         entityType: 'tour.trips', entityId: id, before: { status: t.status }, after: { status: after.status }, why: input.note ? input.note.slice(0, 300) : null });
       const bell = input.decision === 'published'
-        ? { title: `ทริป "${t.titleTh}" ขึ้นเว็บแล้ว`, body: `${CATEGORY_TH[t.category] || ''} · ลูกค้าจองได้ในคู่มือจุดหมาย หน้าร้าน และตอนจองรถ` }
+        ? { title: `ทริป "${t.titleTh}" ขึ้นเว็บแล้ว`, body: `${(await choicesOf(tx)) && nameNow('tour_category', t.category)} · ลูกค้าจองได้ในคู่มือจุดหมาย หน้าร้าน และตอนจองรถ` }
         : { title: t.status === 'pending' ? `ทริป "${t.titleTh}" ยังไม่ผ่านการตรวจ` : `ทีมงานเอาทริป "${t.titleTh}" ออกจากเว็บ`, body: input.note.slice(0, 300) };
       await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link)
                select m.user_id, m.shop_id, 'system', ${bell.title}, ${bell.body}, '/partner/#/tours' from shop.shop_members m join core.users u on u.id = m.user_id

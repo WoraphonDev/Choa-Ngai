@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>การเงิน · เรื่องที่ต้องตัดสินใจ</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .fd { max-width: 1240px; margin: 0 auto; padding: 26px 28px 48px; display: grid; gap: 18px; }
+    .fd h1, .fd h2, .fd h3, .fd p, .fd ul { margin: 0; }
+    .eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .title { font-size: 32px; font-weight: 800; letter-spacing: -.5px; margin: 4px 0; }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .pad { padding: 18px 20px; display: grid; gap: 12px; align-content: start; }
+
+    /* what exists now */
+    .now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .now ul { padding-left: 18px; display: grid; gap: 4px; font-size: var(--gk-fs-sm); }
+    .now h3 { font-size: 15px; display: flex; gap: 8px; align-items: center; }
+    .now h3 svg { width: 18px; height: 18px; }
+
+    /* summary */
+    .sum { width: 100%; border-collapse: collapse; font-size: var(--gk-fs-sm); }
+    .sum th { text-align: left; font-size: var(--gk-fs-xs); color: var(--gk-muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--gk-line); }
+    .sum td { padding: 10px; border-bottom: 1px solid var(--gk-line); vertical-align: top; }
+    .sum tr:last-child td { border-bottom: 0; }
+    .sum td:first-child { width: 34px; font-weight: 800; color: var(--gk-accent-2); }
+    .sum b { font-weight: 700; }
+    .who { display: flex; gap: 4px; flex-wrap: wrap; }
+
+    /* group heading */
+    .grp { display: grid; gap: 4px; margin-top: 10px; }
+    .grp h2 { font-size: 22px; font-weight: 800; }
+
+    /* one decision */
+    .dec { display: grid; gap: 14px; padding: 20px; }
+    .dec__head { display: flex; gap: 14px; align-items: flex-start; }
+    .dec__no { flex: none; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-weight: 800; }
+    .dec__head h3 { font-size: 19px; font-weight: 800; }
+    .dec__head > div { display: grid; gap: 6px; min-width: 0; }
+    .opts { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 12px; }
+    .opt { position: relative; display: grid; gap: 10px; align-content: start; padding: 16px; border: 1px solid var(--gk-line); border-radius: 16px; background: var(--gk-surface); }
+    .opt.is-pick { border: 2px solid var(--gk-accent); padding: 15px; }
+    .opt__top { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+    .opt__key { font-weight: 800; font-size: 13px; color: var(--gk-muted); }
+    .opt h4 { margin: 0; font-size: 16px; font-weight: 700; }
+    .pc { display: grid; gap: 4px; font-size: var(--gk-fs-sm); padding: 0; margin: 0; list-style: none; }
+    .pc li { display: grid; grid-template-columns: 16px 1fr; gap: 6px; align-items: start; }
+    .pc li::before { content: '+'; font-weight: 800; color: var(--gk-good-text); text-align: center; }
+    .pc li.m::before { content: '−'; color: var(--gk-bad-text); }
+
+    /* what people would see, inside an option */
+    .see { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--gk-bg); font-size: var(--gk-fs-sm); }
+    .see__lb { font-size: 11px; font-weight: 700; color: var(--gk-muted); display: flex; gap: 5px; align-items: center; }
+    .see__lb svg { width: 12px; height: 12px; }
+    .ln { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+    .ln.t { font-weight: 800; border-top: 1px solid var(--gk-line); padding-top: 6px; }
+    .ln .neg { color: var(--gk-bad-text); }
+    .ln small { color: var(--gk-muted); }
+
+    /* recommendation */
+    .rec { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-text); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .rec svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--gk-accent-2); }
+    .rec b { color: var(--gk-accent-2); }
+    .ask { display: flex; gap: 8px; align-items: flex-start; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .ask svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+
+    /* payment screen (D1, D4) */
+    .pay { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+    .pay__m { display: grid; gap: 8px; }
+    .pm { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: 12px; background: var(--gk-surface); font-size: var(--gk-fs-sm); }
+    .pm.on { border: 2px solid var(--gk-accent); padding: 11px 13px; }
+    .pm svg { width: 20px; height: 20px; flex: none; }
+    .pm > div { flex: 1; display: grid; gap: 2px; }
+    .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--gk-line); flex: none; }
+    .on .dot { border: 5px solid var(--gk-accent); }
+    .qr { display: grid; gap: 8px; justify-items: center; padding: 14px; border-radius: 14px; background: var(--gk-surface); border: 1px solid var(--gk-line); text-align: center; }
+    .qr__img { width: 132px; height: 132px; border-radius: 8px; color: #1d1d1f; }
+    .timer { font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--gk-accent-2); }
+
+    /* timelines (D6) */
+    .tl { display: grid; gap: 0; }
+    .tl__s { display: grid; grid-template-columns: 54px 1fr; gap: 8px; font-size: var(--gk-fs-sm); padding: 5px 0; position: relative; }
+    .tl__s b { font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; color: var(--gk-muted); padding-top: 1px; }
+    .tl__s.hot b { color: var(--gk-bad-text); }
+
+    /* shop banner (D6) */
+    .bar { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--gk-warn-soft); color: var(--gk-warn-text); font-size: var(--gk-fs-sm); }
+    .bar svg { width: 18px; height: 18px; flex: none; }
+    .bar > div { flex: 1; display: grid; gap: 2px; }
+    .wide { display: grid; gap: 10px; }
+
+    .phone .fd { padding: 18px 14px 32px; }
+    .phone .now, .phone .opts, .phone .pay { grid-template-columns: 1fr; }
+    .phone .title { font-size: 26px; }
+    .phone .sum .hp { display: none; }
+    .phone .dec { padding: 16px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), only = q.get('d');
+    if (q.has('phone')) document.documentElement.classList.add('phone');
+    const ic = (n) => C.icon(n);
+    const WHO = { you: ['คุณ', 'accent'], vendor: ['ผู้ให้บริการ', 'plain'], acct: ['นักบัญชี', 'warn'], law: ['ผู้รู้กฎหมาย', 'warn'] };
+    const who = (list) => `<span class="who">${list.map((k) => C.tag(WHO[k][0], WHO[k][1])).join('')}</span>`;
+    const pc = (pros, cons) => `<ul class="pc">${pros.map((t) => `<li>${t}</li>`).join('')}${cons.map((t) => `<li class="m">${t}</li>`).join('')}</ul>`;
+    const see = (label, body, icon = 'eye') => `<div class="see"><span class="see__lb">${ic(icon)}${label}</span>${body}</div>`;
+    const ln = (a, b, cls = '') => `<div class="ln ${cls}"><span>${a}</span><span>${b}</span></div>`;
+    const opt = (key, title, body, pick = false) => `<div class="opt ${pick ? 'is-pick' : ''}"><div class="opt__top"><span class="opt__key">ทางเลือก ${key}</span>${pick ? C.tag('แนะนำ', 'accent', true) : ''}</div><h4>${title}</h4>${body}</div>`;
+    const rec = (html) => `<div class="rec">${ic('sparkle')}<span>${html}</span></div>`;
+    const ask = (html) => `<p class="ask">${ic('info')}<span>${html}</span></p>`;
+
+    /* example numbers: one booking of ฿1,000. Fees as in docs/FINANCE-PLAN.md, before VAT; VAT 7% added on the fee */
+    const r2 = (n) => Math.round(n * 100) / 100, QRFEE = r2(16.5 * 1.07), CARDFEE = r2((36.5 + 10) * 1.07), COMM = 120;
+    /* a made-up QR: 21×21 cells from a fixed seed, with the three corner squares */
+    const qrSvg = (() => { let seed = 7, out = ''; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+      const fin = (x, y) => `<rect x="${x}" y="${y}" width="7" height="7" fill="currentColor"/><rect x="${x + 1}" y="${y + 1}" width="5" height="5" fill="#fff"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" fill="currentColor"/>`;
+      for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { const corner = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12); if (!corner && rnd() > .52) out += `<rect x="${x}" y="${y}" width="1" height="1" fill="currentColor"/>`; }
+      return `<svg class="qr__img" viewBox="-1 -1 23 23" shape-rendering="crispEdges"><rect x="-1" y="-1" width="23" height="23" fill="#fff"/>${out}${fin(0, 0)}${fin(14, 0)}${fin(0, 14)}</svg>`; })();
+    const b = (n) => `฿${n.toLocaleString('th-TH', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+    const D = [];
+    const dec = (no, group, title, sub, whoList, unlocks, body, n = 3) => D.push({ no, group, title, sub, whoList, unlocks, html: `
+      <section class="gk-card dec" id="d${no}">
+        <div class="dec__head"><span class="dec__no">${no}</span><div><h3>${title}</h3><p class="mut">${sub}</p>
+          <div class="row">${who(whoList)}<span class="xs">· ปลดล็อก: ${unlocks}</span></div></div></div>
+        ${body.replace('<div class="opts">', `<div class="opts" style="--n:${n}">`)}
+      </section>` });
+
+    /* ---------- ก. รับเงินจากลูกค้า ---------- */
+    dec(1, 'a', 'ใช้ผู้ให้บริการรับเงินเจ้าไหน', 'ลูกค้าจ่ายค่าเช่าออนไลน์ (QR พร้อมเพย์เป็นช่องทางแรก บัตรเป็นทางเลือก) และเราโอนส่วนของร้านต่อทุกวันจันทร์',
+      ['you', 'vendor'], 'จ่ายออนไลน์จริง, ข้อ 3, 4, 7, 8', `
+      <div class="opts">
+        ${opt('A', 'Stripe ต่อ (ที่ทำโค้ดไว้แล้ว)', pc(
+          ['หน้าจ่าย คืนเงิน โอนให้ร้าน อนุมัติ 2 คน และกระทบยอด เขียนเสร็จและมีเทสต์แล้ว', 'มี QR พร้อมเพย์และบัตรในที่เดียว'],
+          ['บัตรแพงสุด 3.65% + ฿10', 'โอนเข้าบัญชีร้านไทยผ่าน Stripe Connect ยังไม่ยืนยันว่าทำได้ครบ', 'ร้านต้องสมัครบัญชี Connect']), true)}
+        ${opt('B', 'Omise', pc(
+          ['บริษัทไทย สมัครง่ายกว่าสำหรับร้านไทย', 'มี Transfers API โอนเข้าบัญชีร้านได้ (฿30 ต่อครั้ง)', 'QR 1.65% บัตร 3.65% (ไม่มี +฿10)'],
+          ['ต้องเขียนส่วนจ่าย คืน และโอนใหม่ราว 1–2 สัปดาห์', 'เงินถูกพักก่อนถอนได้ราว 7 วัน']))}
+        ${opt('C', 'QR ต่อธนาคารตรง + gateway สำหรับบัตร', pc(
+          ['QR ถูกที่สุด (KBank นิติบุคคล 0.35% หรือ ฿5)', 'เงินเข้าบัญชีบริษัทตรง'],
+          ['ต้องต่อ 2 ระบบ และทำรอบโอนให้ร้านเอง', 'เงินทุกร้านพักที่บัญชีเรา อาจเข้าข่ายกฎ ธปท.', 'SCB มีค่าพัฒนา ฿50,000']))}
+      </div>
+      ${rec('<b>ใช้ A ไปก่อน</b> เพราะเขียนเสร็จแล้ว แต่ก่อนเปิดจริงให้ขอใบเสนอราคา Stripe และ Omise และถามสองคำถามนี้ให้ชัด: <b>โอนเข้าบัญชีร้านไทยได้ไหม</b> และ <b>ค่าธรรมเนียมรายการที่คืนเงินได้คืนไหม</b> · ถ้า Stripe โอนให้ร้านไทยไม่ได้ ให้เปลี่ยนเป็น B · เมื่อยอดโตค่อยย้าย QR ไป C')}
+      ${ask('ตัวเลขค่าธรรมเนียมมาจากการค้นเมื่อ 13 ธ.ค. 2026 ต้องยืนยันกับผู้ให้บริการก่อนเซ็น')}`);
+
+    dec(2, 'a', 'เก็บเงินมัดจำรถอย่างไร', 'ตอนนี้ร้านตั้งมัดจำเอง (เฉลี่ยราว ฿2,250 ในข้อมูลทดสอบ) และลูกค้าจ่ายที่ร้านตอนรับรถ',
+      ['you', 'law'], 'หน้าจองและข้อตกลงพาร์ตเนอร์', `
+      <div class="opts">
+        ${opt('1', 'ร้านเก็บเองตอนรับรถ (แบบตอนนี้)', pc(
+          ['ไม่ต้องคืนเงินผ่านระบบ ไม่เสียค่าธรรมเนียมซ้ำ', 'เราไม่ถือเงินคนอื่น ลดภาระกฎหมาย', 'ใช้ได้ทันที'],
+          ['ถ้าร้านไม่คืนมัดจำ เราช่วยลูกค้าได้น้อย', 'ลูกค้าต้องเตรียมเงินอีกก้อน']) +
+          see('ลูกค้าเห็นตอนจอง', ln('ค่าเช่า 3 วัน', '฿1,000') + ln('จ่ายตอนนี้', '฿1,000', 't') + ln('<small>มัดจำ จ่ายที่ร้านตอนรับรถ คืนเมื่อคืนรถ</small>', '<small>฿2,000</small>')), true)}
+        ${opt('2', 'เราเก็บไว้ แล้วคืนหลังคืนรถ', pc(
+          ['ลูกค้ามั่นใจ เพราะคนกลางถือเงิน', 'กติกาเหมือนกันทุกร้าน'],
+          ['เสียค่าธรรมเนียมขาเข้าและอาจไม่ได้คืน', 'ต้องมีขั้นตอนตัดสินข้อพิพาทเรื่องหักมัดจำ', 'ถือเงินแทนผู้อื่น อาจเข้าข่ายกฎ ธปท.']) +
+          see('ลูกค้าเห็นตอนจอง', ln('ค่าเช่า 3 วัน', '฿1,000') + ln('มัดจำ (คืนภายใน 7 วันหลังคืนรถ)', '฿2,000') + ln('จ่ายตอนนี้', '฿3,000', 't')))}
+        ${opt('3', 'กันวงเงินบนบัตร', pc(
+          ['ไม่ตัดเงินจริง ปล่อยวงเงินเมื่อคืนรถ'],
+          ['ใช้กับ QR ไม่ได้ ซึ่งเป็นช่องทางหลัก', 'กันได้ราว 7 วัน เช่านานกว่านั้นใช้ไม่ได้', 'บังคับลูกค้าจ่ายบัตร ค่าธรรมเนียมแพงกว่า']) +
+          see('ลูกค้าเห็นตอนจอง', ln('ค่าเช่า 3 วัน', '฿1,000') + ln('จ่ายตอนนี้ (บัตรเท่านั้น)', '฿1,000', 't') + ln('<small>กันวงเงินบนบัตร ไม่ตัดเงิน</small>', '<small>฿2,000</small>')))}
+      </div>
+      ${rec('<b>ใช้ 1 ต่อ</b> ไม่ต้องเขียนอะไรเพิ่ม และเลี่ยงเรื่องถือเงินแทนผู้อื่น · ให้หน้าร้านแสดงยอดและเงื่อนไขคืนมัดจำชัดๆ และเพิ่มหัวข้อ "ร้านไม่คืนมัดจำ" ในเรื่องร้องเรียน')}`);
+
+    dec(3, 'a', 'ใครจ่ายค่าธรรมเนียมรับชำระ', 'ตัวอย่าง: จองค่าเช่า ฿1,000 ลูกค้าจ่าย QR (1.65% + VAT = ฿17.66) ค่าคอม 12% = ฿120',
+      ['you', 'law'], 'ใบสรุปรอบโอนของร้าน และข้อตกลงพาร์ตเนอร์', `
+      <div class="opts">
+        ${opt('A', 'เราจ่าย (อยู่ในค่าคอม 12%)', pc(
+          ['ร้านเข้าใจง่าย: "ค่าคอม 12% ไม่มีค่าอื่น"', 'ยอดโอนร้านไม่เปลี่ยนตามวิธีจ่ายของลูกค้า'],
+          [`ลูกค้าจ่ายบัตร เราเหลือ ${b(COMM - CARDFEE)} จาก ${b(COMM)} (QR เหลือ ${b(COMM - QRFEE)})`]) +
+          see('ร้านเห็นในใบสรุปรอบโอน', ln('ลูกค้าจ่าย', '฿1,000') + ln('ค่าคอมมิชชัน 12%', '<span class="neg">−฿120</span>') + ln('ร้านได้รับ', '฿880', 't')), true)}
+        ${opt('B', 'หักจากยอดร้านแยก', pc(
+          ['กำไรเราคงที่ ไม่ขึ้นกับวิธีจ่าย'],
+          ['ร้านได้ไม่เท่ากันทุกครั้ง อธิบายยาก', 'ร้านไม่ได้เลือกวิธีจ่ายเอง แต่ต้องรับค่าบัตร']) +
+          see('ร้านเห็นในใบสรุปรอบโอน', ln('ลูกค้าจ่าย', '฿1,000') + ln('ค่าคอมมิชชัน 12%', '<span class="neg">−฿120</span>') + ln('ค่าธรรมเนียม QR', `<span class="neg">−${b(QRFEE)}</span>`) + ln('ร้านได้รับ', b(880 - QRFEE), 't')))}
+        ${opt('C', 'บวกให้ลูกค้าจ่าย', pc(
+          ['เราและร้านได้เต็ม'],
+          ['กฎเครือข่ายบัตรอาจห้ามบวกค่าธรรมเนียมให้ลูกค้า', 'ราคาที่ลูกค้าเห็นตอนท้ายสูงกว่าตอนค้น ทำให้ทิ้งตะกร้า']) +
+          see('ลูกค้าเห็นตอนจ่าย', ln('ค่าเช่า 3 วัน', '฿1,000') + ln('ค่าธรรมเนียมชำระเงิน', b(QRFEE)) + ln('จ่ายตอนนี้', b(1000 + QRFEE), 't')))}
+      </div>
+      ${rec('<b>ใช้ A</b> และให้ QR เป็นตัวเลือกแรก จะเสียค่าธรรมเนียมราว 15% ของค่าคอม ถ้าลูกค้าจ่ายบัตรมาก ค่อยทบทวนอัตราค่าคอมทีหลัง (ไม่ใช่บวกให้ลูกค้า)')}
+      ${ask('ยังไม่รวม VAT ของค่าคอมมิชชัน · อัตราค่าธรรมเนียมจริงขึ้นกับข้อ 1')}`);
+
+    dec(4, 'a', 'ลูกค้ามีเวลาจ่ายนานเท่าไร', 'ระหว่างรอจ่าย ระบบกันรถคันนั้นไว้ ตอนนี้ตั้งไว้ 60 นาที · Stripe ให้หน้าจ่ายหมดอายุเร็วสุด 30 นาที',
+      ['you'], 'หน้าจ่ายเงินและการกันรถ', `
+      <div class="pay">
+        <div class="pay__m">
+          <div class="opts" style="--n:3">
+            ${opt('A', '15 นาที', pc(['รถว่างกลับมาเร็ว'], ['Stripe ไม่รองรับ ต้องปิดหน้าจ่ายเอง', 'จ่ายบัตรที่ต้องยืนยัน OTP อาจไม่ทัน']))}
+            ${opt('B', '30 นาที', pc(['สั้นสุดที่ Stripe รองรับ', 'พอสำหรับสแกน QR และยืนยันบัตร'], []), true)}
+            ${opt('C', '60 นาที (ตอนนี้)', pc(['ลูกค้าไม่รีบ'], ['รถถูกกันนาน ช่วงคนจองเยอะลูกค้าคนอื่นจองไม่ได้']))}
+          </div>
+          ${rec('<b>ใช้ 30 นาที</b> ทั้ง QR และบัตร ให้ QR หมดอายุพร้อมการกันรถ และแสดงเวลานับถอยหลัง')}
+        </div>
+        ${see('ลูกค้าเห็นหลังกดจอง', `
+          <div class="pm on"><span class="dot"></span>${ic('qr')}<div><b>QR พร้อมเพย์</b><span class="xs">สแกนจากแอปธนาคารไหนก็ได้</span></div></div>
+          <div class="pm"><span class="dot"></span>${ic('card')}<div><b>บัตรเครดิต / เดบิต</b><span class="xs">Visa, Mastercard, JCB</span></div></div>
+          <div class="qr">${qrSvg}<span class="xs">จ่ายภายใน</span><span class="timer">29:41</span><span class="xs">ระบบกันรถไว้ให้จนถึง 14:32 น.</span></div>`, 'mobile')}
+      </div>`);
+
+    /* ---------- ข. เก็บค่าคอมจากร้าน ---------- */
+    dec(5, 'b', 'ออกบิลค่าคอมเมื่อไร และให้จ่ายภายในกี่วัน', 'สำหรับการจองที่ลูกค้าจ่ายที่ร้าน ร้านเก็บเงินเต็ม แล้วเราเรียกเก็บค่าคอมทีหลัง · รวมรายการตามเดือนที่คืนรถ (ออกใบแจ้งหนี้ได้แล้ว)',
+      ['you', 'acct'], 'วันครบกำหนดในใบแจ้งหนี้ และขั้นตอนค้างชำระข้อ 6', `
+      <div class="opts">
+        ${opt('A', 'ออกวันที่ 1 จ่ายภายใน 7 วัน', pc(['เงินเข้าเร็ว'], ['ร้านเล็กหมุนเงินไม่ทัน ค้างชำระบ่อย']))}
+        ${opt('B', 'ออกวันที่ 1 จ่ายภายในวันที่ 15', pc(['ร้านมีเวลาครึ่งเดือน', 'ตรงกับที่แพลตฟอร์มจองส่วนใหญ่ทำ'], []) +
+          see('ร้านเห็นในเมนูใบแจ้งหนี้', ln('ใบแจ้งหนี้ พ.ย. 2569', '฿1,605') + ln('<small>ออก 1 ธ.ค.</small>', '<small>ครบกำหนด 15 ธ.ค.</small>')), true)}
+        ${opt('C', 'ออกวันที่ 1 จ่ายภายใน 30 วัน', pc(['ร้านสบายที่สุด'], ['ยอดสองเดือนซ้อนกัน ตามเก็บยาก']))}
+      </div>
+      ${rec('<b>ใช้ B</b> และถ้ายอดเดือนนั้นต่ำกว่า ฿100 ยกไปรวมเดือนถัดไป ไม่ต้องออกบิล · ไม่มีค่าปรับในปีแรก')}`);
+
+    dec(6, 'b', 'ร้านเลยกำหนดจ่าย ระบบทำอะไรเมื่อไร', 'D = วันครบกำหนด · ถ้าร้านมียอดรอโอน (ลูกค้าจ่ายออนไลน์) ระบบหักยอดค้างก่อนโอนทุกขั้นอยู่แล้ว · การจองที่มีอยู่ยังดูแลต่อได้ ลูกค้าไม่เดือดร้อน',
+      ['you', 'law'], 'งานเตือนรายวัน หน้ารายชื่อร้านค้างชำระ และข้อตกลงพาร์ตเนอร์', `
+      <div class="opts">
+        ${opt('เบา', 'ให้เวลานาน', `<div class="tl">
+          <div class="tl__s"><b>D−3</b><span>อีเมล + กระดิ่งเตือนยอด</span></div>
+          <div class="tl__s"><b>D+7</b><span>แถบส้มในเว็บร้าน</span></div>
+          <div class="tl__s hot"><b>D+30</b><span>หยุดโฆษณา และซ่อนจากผลค้นหา</span></div>
+          <div class="tl__s hot"><b>D+60</b><span>ทีมงานพักร้าน (ใส่เหตุผล)</span></div></div>` + pc([], ['ยอดค้างสะสมได้ 3 เดือน']))}
+        ${opt('กลาง', 'เตือนทันที บังคับช้า', `<div class="tl">
+          <div class="tl__s"><b>D−3</b><span>อีเมล + กระดิ่งเตือนยอด</span></div>
+          <div class="tl__s"><b>D+1</b><span>แถบส้มในเว็บร้าน + เตือนซ้ำทุก 3 วัน</span></div>
+          <div class="tl__s hot"><b>D+14</b><span>หยุดโฆษณา และซ่อนจากผลค้นหา</span></div>
+          <div class="tl__s hot"><b>D+30</b><span>ทีมงานพักร้าน (ใส่เหตุผล)</span></div></div>` + pc(['ร้านรู้ตัวตั้งแต่วันแรก แต่ยังมีเวลาสองสัปดาห์'], []), true)}
+        ${opt('เข้ม', 'บังคับเร็ว', `<div class="tl">
+          <div class="tl__s"><b>D−3</b><span>อีเมล + กระดิ่งเตือนยอด</span></div>
+          <div class="tl__s"><b>D+1</b><span>แถบส้มในเว็บร้าน</span></div>
+          <div class="tl__s hot"><b>D+7</b><span>หยุดโฆษณา และซ่อนจากผลค้นหา</span></div>
+          <div class="tl__s hot"><b>D+14</b><span>ทีมงานพักร้าน (ใส่เหตุผล)</span></div></div>` + pc([], ['ร้านที่เพิ่งเริ่มอาจรู้สึกถูกบีบ']))}
+      </div>
+      <div class="wide">${see('ร้านเห็นในเว็บร้าน (แบบกลาง วันที่ D+3)', `<div class="bar">${ic('alert')}<div><b>ค้างชำระค่าคอมมิชชัน ฿1,605 · เลยกำหนด 3 วัน</b><span>ถ้ายังไม่จ่าย โฆษณาจะหยุดและร้านจะไม่ขึ้นในผลค้นหาวันที่ 29 ธ.ค.</span></div>${C.btn('จ่ายเลย', { variant: 'primary', size: 'sm' })}</div>`, 'store')}</div>
+      ${rec('<b>ใช้แบบกลาง</b> · ขั้นเตือน แถบส้ม และหยุดโฆษณาให้ระบบทำเอง · ขั้นพักร้านให้ทีมงานกดพร้อมเหตุผล · จ่ายครบแล้วกลับเป็นปกติทันที (ยกเว้นพักร้าน ทีมงานเปิดคืน)')}`);
+
+    dec(7, 'b', 'ร้านจ่ายบิลค่าคอมช่องทางไหน', 'ตอนนี้มีหน้าจ่ายใบแจ้งหนี้ออนไลน์ (ผ่าน Stripe) และให้ทีมงานบันทึกรับชำระพร้อมออกใบเสร็จแล้ว',
+      ['you', 'vendor'], 'หน้าใบแจ้งหนี้ของร้าน', `
+      <div class="opts">
+        ${opt('A', 'สแกน QR ในใบแจ้งหนี้', pc(['ยืนยันอัตโนมัติ ออกใบเสร็จเอง', 'ร้านจ่ายจากมือถือได้ทันที'], ['เราเสียค่าธรรมเนียม 1.65% ของยอดบิล']))}
+        ${opt('B', 'โอนเข้าบัญชีบริษัท + แนบสลิป', pc(['ไม่มีค่าธรรมเนียม'], ['ทีมงานต้องตรวจสลิปและกดยืนยันเอง', 'เสี่ยงสลิปปลอม']))}
+        ${opt('C', 'หักจากยอดโอนก่อน ที่เหลือจ่าย QR', pc(['ร้านที่มีลูกค้าจ่ายออนไลน์แทบไม่ต้องจ่ายเอง', 'ใช้ QR เฉพาะส่วนที่เหลือ'], ['ใบสรุปรอบโอนยาวขึ้นหนึ่งบรรทัด']) +
+          see('ร้านเห็นในใบสรุปรอบโอน', ln('ยอดโอนสัปดาห์นี้', '฿4,400') + ln('หักค่าคอม พ.ย. (บิลเลขที่ INV-2569-0112)', '<span class="neg">−฿1,605</span>') + ln('ร้านได้รับ', '฿2,795', 't')), true)}
+      </div>
+      ${rec('<b>ใช้ C</b> (หักกลบก่อน แล้วจ่ายส่วนที่เหลือด้วย QR) และเก็บ B ไว้เป็นทางสำรองที่ทีมงานบันทึกเอง')}`);
+
+    /* ---------- ค. บัญชีและภาษี ---------- */
+    dec(8, 'c', 'ยึดข้อมูลรอบโอนจากที่ไหน (S11)', 'ตอนนี้รายงานรอบโอนอ่านรายการโอนจาก Stripe ส่วนตาราง pay.payouts มีโครงไว้แต่ยังไม่ใช้',
+      ['you'], 'รายงานจ่ายเงินของร้าน และการเปลี่ยนผู้ให้บริการในอนาคต', `
+      <div class="opts">
+        ${opt('A', 'ใช้ pay.payouts เป็นหลัก', pc(['เปลี่ยนผู้ให้บริการได้โดยรายงานไม่เปลี่ยน', 'รองรับการหักกลบค่าคอม (ข้อ 7) และการปรับยอดในบัญชีเงิน', 'แต่ละรอบเก็บเลขอ้างอิงของผู้ให้บริการไว้ตรวจ'], ['ต้องเขียนงานสร้างรอบรายสัปดาห์']), true)}
+        ${opt('B', 'อ่านจาก Stripe อย่างเดียว แล้วลบ pay.payouts', pc(['ไม่ต้องเขียนเพิ่ม'], ['ผูกกับ Stripe ถ้าเปลี่ยนเจ้าต้องเขียนรายงานใหม่', 'หักกลบค่าคอมไม่ได้']))}
+      </div>
+      ${rec('<b>ใช้ A</b> และให้ข้อมูลจาก Stripe เป็นตัวตรวจ (ใช้ปุ่มกระทบยอดที่มีอยู่)')}`, 2);
+
+    dec(9, 'c', 'ภาษีหัก ณ ที่จ่าย (A8)', 'ร้านที่เป็นนิติบุคคลจ่ายค่าคอมให้เรา อาจต้องหักภาษีไว้และออกหนังสือรับรอง (50 ทวิ) ให้เรา · ตัวอย่างบิล: ค่าคอม ฿1,200 + ค่าโฆษณา ฿300 + VAT ฿105 = ฿1,605',
+      ['acct'], 'ยอดที่ร้านต้องจ่ายจริง และการปิดบิล', `
+      <div class="opts">
+        ${opt('A', 'ระบบรู้เรื่องการหัก', pc(['ร้านนิติบุคคลเห็นยอดที่ต้องจ่ายจริงในบิล', 'ระบบรอหนังสือรับรอง แล้วจึงปิดบิลครบ', 'ทีมงานเห็นร้านที่ยังไม่ส่งหนังสือ'], ['ต้องเพิ่มช่องอัปโหลดหนังสือรับรองและสถานะ']) +
+          see('ร้านนิติบุคคลเห็นในใบแจ้งหนี้', ln('ยอดรวม', '฿1,605') + ln('หัก ณ ที่จ่าย ค่าคอม 3%', '<span class="neg">−฿36</span>') + ln('หัก ณ ที่จ่าย ค่าโฆษณา 2%', '<span class="neg">−฿6</span>') + ln('ยอดที่ต้องจ่าย', '฿1,563', 't') + ln('<small>แนบหนังสือรับรองการหักภาษี</small>', '<small>ยังไม่แนบ</small>')), true)}
+        ${opt('B', 'ทำนอกระบบ', pc(['ไม่ต้องเขียนอะไร'], ['บิลค้าง ฿42 ทุกครั้ง ทีมงานต้องบันทึกปรับยอดเอง', 'ระบบค้างชำระ (ข้อ 6) จะเตือนผิด']))}
+      </div>
+      ${rec('<b>ใช้ A</b> แต่ต้องให้นักบัญชียืนยันก่อน 3 เรื่อง: <b>อัตราที่ใช้</b> (ค่าบริการ 3% ค่าโฆษณา 2% ตามที่เข้าใจ) · <b>หักกลบจากยอดโอน (ข้อ 7) ยังต้องมีหนังสือรับรองไหม</b> · <b>ร้านบุคคลธรรมดาไม่ต้องหัก</b>')}
+      ${ask('ข้อมูลประเภทผู้ประกอบการ (บุคคล/นิติบุคคล) และเลขผู้เสียภาษีของร้านมีในระบบแล้ว (S1)')}`, 2);
+
+    const GROUPS = { a: ['ก. รับเงินจากลูกค้า', 'สี่ข้อนี้ต้องตัดสินก่อนเปิดจ่ายออนไลน์จริง ข้อ 1 สำคัญที่สุด'], b: ['ข. เก็บค่าคอมจากร้าน', 'สำหรับการจองที่ลูกค้าจ่ายที่ร้าน ซึ่งเป็นการจองทั้งหมดตอนนี้'], c: ['ค. บัญชีและภาษี', 'ปิดงานค้างใน content audit (S11 และ A8)'] };
+    const PICK = { 1: 'A · Stripe ต่อ แล้วขอใบเสนอราคาเทียบ Omise', 2: '1 · ร้านเก็บเอง (แบบตอนนี้)', 3: 'A · เราจ่าย อยู่ใน 12%', 4: 'B · 30 นาที', 5: 'B · ออกวันที่ 1 ครบกำหนดวันที่ 15', 6: 'กลาง · D+14 หยุดโฆษณา D+30 พักร้าน', 7: 'C · หักจากยอดโอน แล้วจ่าย QR', 8: 'A · pay.payouts เป็นหลัก', 9: 'A · ระบบรู้เรื่องการหัก (รอนักบัญชี)' };
+
+    const summary = `<section class="gk-card pad">
+      <div><h2 style="font-size:20px">สรุป 9 เรื่อง</h2><p class="mut">ตอบแค่ "ตามที่แนะนำ" หรือบอกข้อที่จะเปลี่ยน เช่น "ข้อ 6 ใช้แบบเข้ม"</p></div>
+      <table class="sum"><thead><tr><th></th><th>เรื่อง</th><th>แนะนำ</th><th class="hp">ต้องยืนยันกับ</th></tr></thead>
+      <tbody>${D.map((d) => `<tr><td>${d.no}</td><td><b>${d.title}</b></td><td>${PICK[d.no]}</td><td class="hp">${who(d.whoList)}</td></tr>`).join('')}</tbody></table></section>`;
+
+    const now = `<div class="now">
+      <section class="gk-card pad"><h3>${ic('check')}มีแล้ว (เขียนโดย Codex และงานก่อนหน้า)</h3><ul>
+        <li>ลูกค้าจ่ายค่าเช่าด้วยบัตรผ่าน Stripe (ปิดอยู่ เปิดด้วย BOOKING_ONLINE)</li>
+        <li>คืนเงินและโอนเข้าบัญชีร้าน อนุมัติ 2 คน และกระทบยอดกับ Stripe</li>
+        <li>ร่างยอดเรียกเก็บ ใบแจ้งหนี้ PDF บันทึกรับชำระ และใบเสร็จ</li>
+        <li>รายงานรอบโอนรายสัปดาห์ (จันทร์–อาทิตย์)</li>
+        <li>ข้อมูลภาษีและบัญชีรับเงินของร้าน พร้อมการตรวจจากหลังบ้าน</li></ul></section>
+      <section class="gk-card pad"><h3>${ic('clock')}ยังไม่มี (รอการตัดสินใจในหน้านี้)</h3><ul>
+        <li>QR พร้อมเพย์ (ตอนนี้มีแต่บัตร)</li>
+        <li>วันครบกำหนดตามรอบ งานเตือน และขั้นตอนร้านค้างชำระ</li>
+        <li>หักค่าคอมค้างจากยอดโอน</li>
+        <li>รอบโอนใน pay.payouts (S11)</li>
+        <li>ภาษีหัก ณ ที่จ่าย (A8)</li></ul></section></div>`;
+
+    const body = only
+      ? D.filter((d) => String(d.no) === only).map((d) => d.html).join('')
+      : `<header><p class="eyebrow">เช่าง่าย · การเงิน</p><h1 class="title">เรื่องที่ต้องตัดสินใจ</h1>
+          <p class="mut">9 เรื่องที่ต้องตัดสินก่อนเริ่มส่วนการเงิน แต่ละข้อมีทางเลือก ตัวอย่างหน้าจอที่ร้านหรือลูกค้าจะเห็น และข้อที่แนะนำ (กรอบสีส้ม)</p></header>
+        ${now}${summary}
+        ${Object.entries(GROUPS).map(([g, [t, s]]) => `<div class="grp"><h2>${t}</h2><p class="mut">${s}</p></div>${D.filter((d) => d.group === g).map((d) => d.html).join('')}`).join('')}`;
+    document.getElementById('root').innerHTML = `<main class="fd">${body}</main>`;
+  </script>
+</body>
+</html>

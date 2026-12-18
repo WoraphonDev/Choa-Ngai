@@ -5,6 +5,7 @@ import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today,
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
 import { money, thb } from './currency.js';
+import { COMPANY } from './config.js';
 
 export const LOCALE = LANG_LOCALE;
 export const BRAND_TH = 'เช่าง่าย';     // the Thai name
@@ -61,8 +62,17 @@ export const shopMini = ({ href = '', img, name, score = 0, lines = [], price = 
     <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(name)}</b>${score ? `<span class="cn-score__n">${score.toFixed(1)}</span>` : ''}</span>
     ${lines.filter(Boolean).map((l) => `<small>${l}</small>`).join('')}${price ? `<span class="cn-mini__price">${price}</span>` : ''}</span></${tag}>`;
 };
-export const scoreBox = (score, reviews, { side = 'right', size = '' } = {}) => `<span class="cn-score cn-score--${side} ${size ? 'cn-score--' + size : ''}" aria-label="${t('คะแนน {s} จาก 10 จาก {n} รีวิว', { s: score.toFixed(1), n: reviews })}">
-  <span class="cn-score__text"><b>${scoreWord(score)}</b><small>${t('{n} รีวิว', { n: reviews.toLocaleString('en-US') })}</small></span><span class="cn-score__n">${score.toFixed(1)}</span></span>`;
+/** how to reach the team: chat, then the e-mail and phone the company set (COMPANY in src/config.js; back office settings
+    in phase 2 of docs/DATA-SOURCE-AUDIT.md). Nothing made up: an address that is not set is not shown. */
+/** when the team answers, from the same settings (support.open_time–support.close_time), or '' when not set */
+export const supportHours = () => (COMPANY.supportOpen && COMPANY.supportClose ? t('ทีมงานตอบทุกวัน {from}–{to} น.', { from: COMPANY.supportOpen, to: COMPANY.supportClose }) : '');
+export const contactItems = ({ links = true } = {}) => [
+  `<li>${icon('chat')}<span>${t('แชตในแอป')}</span></li>`,
+  COMPANY.email ? `<li>${icon('mail')}${links ? `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>` : `<span>${esc(COMPANY.email)}</span>`}</li>` : '',
+  COMPANY.phone ? `<li>${icon('phone')}${links ? `<a href="tel:${esc(COMPANY.phone.replace(/[^\d+]/g, ''))}">${esc(COMPANY.phone)}</a>` : `<span>${esc(COMPANY.phone)}</span>`}</li>` : '',
+].join('');
+export const scoreBox = (score, reviews, { side = 'right', size = '' } = {}) => (!reviews ? `<span class="cn-score cn-score--${side} cn-score--none ${size ? 'cn-score--' + size : ''}"><span class="cn-score__text"><b>${t('ยังไม่มีรีวิว')}</b><small>${t('ร้านใหม่')}</small></span></span>` : `<span class="cn-score cn-score--${side} ${size ? 'cn-score--' + size : ''}" aria-label="${t('คะแนน {s} จาก 10 จาก {n} รีวิว', { s: score.toFixed(1), n: reviews })}">
+  <span class="cn-score__text"><b>${scoreWord(score)}</b><small>${t('{n} รีวิว', { n: reviews.toLocaleString('en-US') })}</small></span><span class="cn-score__n">${score.toFixed(1)}</span></span>`);   // a shop nobody has reviewed yet: no score rather than 0.0
 
 export const facList = (keys, max = 99) => keys.slice(0, max).map((k) => `<span class="cn-fac">${icon(facIcon(k))}${esc(facLabel(k))}</span>`).join('');
 

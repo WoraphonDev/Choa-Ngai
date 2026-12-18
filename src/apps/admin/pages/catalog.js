@@ -1,7 +1,11 @@
-/* หลังบ้าน › ข้อมูลกลาง — what every shop picks from: destinations, bike types, bike models, shop facilities
-   (catalog.*). Admins add, edit and archive rows, with a reason (the change history); the code (and a city's slug,
-   which URLs carry) stays as created. A row shops still use cannot be archived. Photos of cities and models are not
-   edited here yet. */
+/* หลังบ้าน › รายการตัวเลือก (mockup B in output/design/master-lists): every list shops, travellers and the team pick
+   from, in two panes — the lists on the left, the chosen one on the right, edited in its row (nothing opens over it).
+   Two kinds of list:
+   - the catalog tables (cities, bike types, bike models, shop facilities): a row shops still use cannot be archived;
+   - the choices (catalog.choices, 0062): reasons, banks, complaint kinds… dragged into order; a row the code reads
+     (isSystem) cannot be archived, and a row in use can (old records keep its name).
+   Admins change them with a reason (the change history); a code (and a city's slug, which URLs carry) stays as created.
+   Photos of cities and models are not edited here yet. */
 import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
 import { adm, problem, who } from '../lib.js';
@@ -48,57 +52,61 @@ const KINDS = {
 };
 const DEFAULTS = { sortOrder: 0, seats: 2, gear: 'auto', isIsland: false, isPopularFilter: false };
 const say = (e) => ({ changed: 'มีคนแก้รายการนี้ไปก่อนแล้ว โหลดใหม่แล้วลองอีกครั้ง', in_use: `ยังมี${e?.body?.used ?? ''} รายการที่ใช้อยู่ ปิดใช้งานไม่ได้`,
-  conflict: 'รหัสหรือ URL นี้มีแล้ว' }[e?.code] || problem(e));
+  conflict: 'รหัสหรือ URL นี้มีแล้ว', code_taken: 'รหัสนี้มีในรายการแล้ว', system: 'ระบบใช้ตัวเลือกนี้ ปิดใช้งานไม่ได้',
+  last_one: 'ต้องเหลือตัวเลือกที่ใช้งานอย่างน้อย 1 ตัว', fixed_list: 'รายการนี้เพิ่มตัวเลือกไม่ได้ แก้ได้แค่ชื่อ', unchanged: 'ค่าเดิม ไม่มีอะไรเปลี่ยน' }[e?.code] || problem(e));
+
+/* the choice lists (catalog.choices, 0062): where each shows, and what its rows carry beyond their names.
+   preview: how the name reads where people meet it (an email line), as the admin types */
+const AUD = { guest: 'ลูกค้า', shop: 'ร้าน', team: 'ทีมงาน' };
+const LISTS = {
+  cancel_reason: { label: 'เหตุผลยกเลิกการจอง', one: 'เหตุผล', group: 'booking', where: 'หน้ายกเลิกการจองในหลังบ้าน · อยู่ในอีเมลยกเลิกถึงลูกค้าและร้าน',
+    audiences: 'ฝ่ายที่ขอยกเลิกด้วยเหตุผลนี้ได้', preview: (n) => `การจอง 1903.757.952 ถูกยกเลิก · ${n}` },
+  handover_doc: { label: 'เอกสารที่ตรวจตอนส่งมอบรถ', one: 'เอกสาร', group: 'booking', where: 'หน้าส่งมอบรถของร้าน · สรุปการส่งมอบในอีเมลลูกค้า' },
+  tour_category: { label: 'หมวดทริป', one: 'หมวด', group: 'booking', where: 'ทริปและกิจกรรมของร้าน · ตัวกรองในหน้ากิจกรรม' },
+  reject_reason: { label: 'เหตุผลไม่อนุมัติใบสมัคร', one: 'เหตุผล', group: 'shop', where: 'ผลตรวจใบสมัคร · อีเมลผู้สมัคร และหน้าสมัครร้าน',
+    detail: 'สิ่งที่ผู้สมัครต้องทำ', preview: (n, d) => (d ? `${n}: ${d}` : n) },
+  close_reason: { label: 'เหตุผลปิดร้าน', one: 'เหตุผล', group: 'shop', where: 'ปิดร้านถาวรในหน้าร้าน · อีเมลถึงเจ้าของร้าน', preview: (n) => `ร้านของคุณปิดแล้ว · ${n}` },
+  contact_channel: { label: 'ช่องทางติดต่อร้าน', one: 'ช่องทาง', group: 'shop', where: 'บันทึกการติดต่อในหน้าร้าน' },
+  bank: { label: 'ธนาคาร', one: 'ธนาคาร', group: 'shop', where: 'ข้อมูลธุรกิจและบัญชีรับเงินของร้าน' },
+  faq_group: { label: 'หมวดคำถามที่พบบ่อย', one: 'หมวด', group: 'content', where: 'หน้าช่วยเหลือ · หลังบ้าน › คำถามที่พบบ่อย' },
+  sponsor_category: { label: 'หมวดข้อเสนอของผู้สนับสนุน', one: 'หมวด', group: 'content', where: 'หน้าสิทธิพิเศษ (ปุ่มกรอง) · หลังบ้าน › ผู้สนับสนุน' },
+  case_kind: { label: 'ประเภทเรื่องร้องเรียน', one: 'ประเภท', group: 'customer', where: 'เปิดเรื่องร้องเรียน · รายการเรื่องร้องเรียน' },
+  case_outcome: { label: 'ผลสรุปเรื่องร้องเรียน', one: 'ผลสรุป', group: 'customer', where: 'ปิดเรื่องร้องเรียน · อีเมลถึงลูกค้าและร้าน', detail: 'ผลกับเงิน' },
+};
+const WHERE = { cities: 'ค้นหา หน้าเมือง และหน้าสมัครร้าน', 'bike-types': 'ตัวกรองค้นหา', 'bike-models': 'รายการรถของร้าน และหน้าร้าน', facilities: 'หน้าร้าน และตัวกรองค้นหา' };
+const GROUPS = [['place', 'สถานที่และรถ', Object.keys(KINDS)], ['booking', 'การจองและทริป'], ['shop', 'ร้านและใบสมัคร'], ['customer', 'ลูกค้าและเรื่องร้องเรียน'], ['content', 'เนื้อหาและโฆษณา']]
+  .map(([g, t, ids]) => [g, t, ids || Object.keys(LISTS).filter((k) => LISTS[k].group === g)]);
+const labelOf = (id) => KINDS[id]?.label || LISTS[id]?.label || id;
+const ALL = GROUPS.flatMap(([, , ids]) => ids);
+const when = (d) => (d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
 
 const control = ([name, , kind, o = {}], v, types) => {
   const req = o.optional ? '' : ' required', ro = o.fixed && v != null ? ' readonly' : '';
   if (kind === 'bool') return C.select([['true', 'ใช่'], ['false', 'ไม่ใช่']], String(!!v), `name="${name}"`);
   if (kind === 'select') return C.select(o.options || types.map((t) => [t.id, t.nameTh]), v ?? '', `name="${name}"${req}`);
-  if (kind === 'area') return `<textarea class="gk-input" name="${name}" rows="2" maxlength="500">${esc(v ?? '')}</textarea>`;
+  if (kind === 'area') return `<textarea class="gk-input" name="${name}" rows="2" maxlength="${o.max ?? 500}"${req}>${esc(v ?? '')}</textarea>`;
   if (kind === 'num') return `<input class="gk-input" name="${name}" type="number" inputmode="decimal" step="${o.step ?? 'any'}" value="${v ?? ''}"${req}>`;
-  return `<input class="gk-input" name="${name}" value="${esc(v ?? '')}"${o.pattern ? ` pattern="${o.pattern}"` : ''}${req}${ro}>`;
+  return `<input class="gk-input" name="${name}" value="${esc(v ?? '')}"${o.pattern ? ` pattern="${o.pattern}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}${req}${ro}>`;
 };
+/* the fields of a choice row: names always, the second line and who-may-pick where the list has them */
+const choiceForm = (l, row) => [
+  ...(row ? [] : [['code', 'รหัส (a–z 0–9 _ ตั้งแล้วเปลี่ยนไม่ได้) เช่น visa', 'text', { fixed: true, pattern: '[a-z][a-z0-9_]{1,29}' }]]),
+  ['nameTh', 'ชื่อภาษาไทย', 'text', { max: 120 }], ['nameEn', 'ชื่อภาษาอังกฤษ', 'text', { max: 120 }],
+  ['nameZh', 'ชื่อภาษาจีน (ไม่บังคับ ว่าง = ใช้ภาษาอังกฤษ)', 'text', { optional: true, max: 120 }],
+  ...(l.detail ? [['detailTh', `${l.detail} (ไทย)`, 'area', { optional: true, max: 300 }], ['detailEn', `${l.detail} (อังกฤษ)`, 'area', { optional: true, max: 300 }]] : []),
+];
 
-/* the add / edit form: resolves true when saved */
-const openForm = (kind, k, row, types) => new Promise((resolve) => {
-  let saved = false;
-  const fields = k.form;
-  modal({
-    title: row ? `แก้${k.one}` : `เพิ่ม${k.one}`,
-    body: C.raw(`<form class="cn-cat__form" novalidate>
-      ${fields.map((f) => C.field(f[1], control(f, row ? row[f[0]] : DEFAULTS[f[0]], types), f[3]?.fixed && row ? 'ตั้งตอนสร้าง เปลี่ยนไม่ได้ (โค้ดหรือ URL อ้างอยู่)' : '')).join('')}
-      <label class="gk-field cn-cat__why"><span>เหตุผล (บันทึกในประวัติการแก้ไข)</span><textarea class="gk-input" name="why" rows="2" maxlength="300" required placeholder="เช่น เปิดจุดหมายใหม่ ร้านขอเพิ่มรุ่นนี้"></textarea></label>
-    </form>`),
-    foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn(row ? 'บันทึก' : 'เพิ่ม', { variant: 'primary', attrs: 'data-ok' })}`),
-    onMount: (box, close) => {
-      const form = box.querySelector('form');
-      form.addEventListener('input', (e) => e.target.setCustomValidity?.(''));
-      box.querySelector('[data-ok]').addEventListener('click', async (e) => {
-        const btn = e.currentTarget, why = form.elements.why;
-        if (why.value.trim().length < 5) why.setCustomValidity('อย่างน้อย 5 ตัวอักษร');
-        if (!form.reportValidity()) return;
-        const out = { reason: why.value.trim() };
-        for (const [name, , kindOf, o = {}] of fields) {
-          if (row && o.fixed) continue;
-          const v = form.elements[name].value.trim();
-          out[name] = kindOf === 'bool' ? v === 'true' : kindOf === 'num' ? (v === '' ? null : Number(v)) : (v === '' && o.optional ? null : v);
-        }
-        btn.disabled = true;
-        try {
-          if (row) await adm(`/catalog/${kind}/${row.id}`, { method: 'PUT', body: { ...out, rowVersion: row.rowVersion } });
-          else await adm(`/catalog/${kind}`, { method: 'POST', body: out });
-          saved = true; close();
-        } catch (err) {
-          btn.disabled = false;
-          const bad = err?.body?.issues?.[0]?.path;   // the field the API refused
-          if (bad && form.elements[bad]) { form.elements[bad].setCustomValidity('ค่านี้ไม่ถูกต้อง'); form.elements[bad].reportValidity(); }
-          else toast(say(err), { warn: true });
-        }
-      });
-    },
-    onClose: () => resolve(saved),
-  });
-});
+/* one edit row under the row it edits (or on top for a new one): nothing opens over the page */
+const editRow = (span, id, l, k, row, types) => {
+  const fields = l ? choiceForm(l, row) : k.form;
+  const aud = l?.audiences ? `<div class="gk-field cn-cat__wide"><span>${esc(l.audiences)}</span>${C.chips(Object.entries(AUD), row?.audiences || Object.keys(AUD), { name: 'audiences', multi: true })}</div>` : '';
+  return `<tr class="cn-lists__edit" data-edit-row="${esc(row?.id || '')}"><td colspan="${span}"><form class="cn-cat__form" novalidate>
+    ${fields.map((f) => C.field(f[1], control(f, row ? row[f[0]] : DEFAULTS[f[0]], types), f[3]?.fixed && row ? 'ตั้งตอนสร้าง เปลี่ยนไม่ได้ (โค้ดหรือ URL อ้างอยู่)' : '')).join('')}
+    ${aud}${l?.preview ? `<div class="cn-lists__preview cn-cat__wide"><small>ตัวอย่างที่คนเห็น</small><span data-preview></span></div>` : ''}
+    <label class="gk-field cn-cat__why"><span>เหตุผลที่${row ? 'แก้' : 'เพิ่ม'} (บันทึกในประวัติการแก้ไข)</span><input class="gk-input" name="why" maxlength="300" required placeholder="เช่น ลูกค้าถามบ่อย ปรับคำให้เข้าใจง่าย"></label>
+    <div class="cn-cat__wide cn-cat__acts">${C.btn('ยกเลิก', { size: 'sm', attrs: 'data-cancel' })}${C.btn(row ? 'บันทึก' : `เพิ่ม${l?.one || k.one}`, { size: 'sm', variant: 'primary', attrs: 'data-save' })}</div>
+  </form></td></tr>`;
+};
 
 const askWhy = (title, body) => new Promise((resolve) => {
   let v = null;
@@ -118,50 +126,175 @@ const askWhy = (title, body) => new Promise((resolve) => {
 });
 
 export default {
-  head: () => ({ eyebrow: 'ข้อมูลกลาง', title: 'ข้อมูลกลาง', sub: 'จุดหมาย ประเภทรถ รุ่นรถ และบริการที่ทุกร้านเลือกใช้ · เพิ่ม แก้ และปิดใช้งานได้ ไม่ลบจริง' }),
+  head: () => ({ eyebrow: 'ข้อมูลกลาง', title: 'รายการตัวเลือก', sub: 'ทุกรายการที่ร้าน ลูกค้า และทีมงานเลือกจาก แก้ได้ที่นี่โดยไม่ต้องรอแก้โค้ด · ทุกการแก้ใส่เหตุผลและเก็บในประวัติ ไม่ลบจริง' }),
   body: (s, app, route) => {
-    const kind = KINDS[route?.query?.get('kind')] ? route.query.get('kind') : 'cities';
-    return `<div class="cn-prevbar">${C.seg('kind', Object.entries(KINDS).map(([id, k]) => [id, k.label]), kind, { size: 'sm' })}
-        ${who.role === 'admin' ? C.btn('เพิ่ม', { variant: 'primary', size: 'sm', icon: 'plus', attrs: 'data-add' }) : ''}</div>
-      ${who.role === 'admin' ? '' : `<p class="cn-busy cn-busy--info">${icon('lock')}<span>ดูได้อย่างเดียว เฉพาะทีมงานระดับ admin แก้ได้</span></p>`}
-      <div data-table data-kind="${kind}"><p class="cn-loading">กำลังโหลด…</p></div>
+    const cur = ALL.includes(route?.query?.get('kind')) ? route.query.get('kind') : 'cities';
+    return `${who.role === 'admin' ? '' : `<p class="cn-busy cn-busy--info">${icon('lock')}<span>ดูได้อย่างเดียว เฉพาะทีมงานระดับ admin แก้ได้</span></p>`}
+      <div class="cn-lists-wrap"><div class="gk-card cn-lists" data-lists data-cur="${cur}">
+        <aside class="cn-lists__side"><div class="cn-lists__find"><input class="gk-input" type="search" placeholder="ค้นรายการหรือตัวเลือก เช่น กสิกร" data-find aria-label="ค้นรายการ"></div><nav data-nav></nav></aside>
+        <div class="cn-lists__pick">${C.select(GROUPS.flatMap(([, , ids]) => ids.map((id) => [id, labelOf(id)])), cur, 'data-pick aria-label="รายการ"')}</div>
+        <section class="cn-lists__main" data-main><p class="cn-loading">กำลังโหลด…</p></section>
+      </div></div>
       <p class="cn-muted cn-cat__foot">${icon('info')} รูปของจุดหมายและรุ่นรถยังแก้ในหน้านี้ไม่ได้ (ใช้รูปจาก Wikimedia Commons ตามเดิม)</p>`;
   },
   async mount(el) {
-    const wrap = el.querySelector('[data-table]'), admin = who.role === 'admin';
-    let kind = wrap.dataset.kind, rows = [], types = [];
-    const load = async () => {
-      wrap.innerHTML = '<p class="cn-loading">กำลังโหลด…</p>';
-      try {
-        [rows, types] = await Promise.all([adm(`/catalog/${kind}`).then((r) => r.rows), kind === 'bike-models' ? adm('/catalog/bike-types').then((r) => r.rows.filter((t) => !t.archivedAt)) : []]);
-      } catch (e) { wrap.innerHTML = C.empty('info', 'โหลดไม่ได้', esc(problem(e))); return; }
-      const k = KINDS[kind];
-      wrap.innerHTML = rows.length ? `<div class="gk-table-wrap"><table class="gk-table cn-cat__table"><thead><tr>${k.cols.map(([h]) => `<th>${h}</th>`).join('')}
-          <th class="cn-num">${esc(k.usedBy)}ที่ใช้</th><th>สถานะ</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>
-        ${rows.map((r) => `<tr data-id="${esc(r.id)}" class="${r.archivedAt ? 'is-off' : ''}">${k.cols.map(([, f]) => `<td>${f(r)}</td>`).join('')}
-          <td class="cn-num">${r.used.toLocaleString('th-TH')}</td><td>${r.archivedAt ? C.tag('ปิดใช้งาน', '') : C.tag('ใช้งาน', 'good')}</td>
-          ${admin ? `<td class="cn-cat__acts">${r.archivedAt ? C.btn('เปิดใช้อีกครั้ง', { size: 'sm', attrs: 'data-restore' })
-            : `${C.btn('แก้ไข', { size: 'sm', icon: 'edit', attrs: 'data-edit' })}${C.btn('ปิดใช้งาน', { size: 'sm', variant: 'ghost', attrs: `data-archive${r.used ? ` disabled title="ยังมี${esc(k.usedBy)}ใช้อยู่ ${r.used} รายการ"` : ''}` })}`}</td>` : ''}</tr>`).join('')}
-        </tbody></table></div>` : C.empty('info', `ยังไม่มี${k.label}`, '');
+    const box = el.querySelector('[data-lists]'), main = el.querySelector('[data-main]'), nav = el.querySelector('[data-nav]'), admin = who.role === 'admin';
+    let cur = box.dataset.cur, rows = [], types = [], lists = {}, fixed = [], counts = {}, find = '';
+    const isList = () => !!LISTS[cur];
+
+    const drawNav = () => {
+      const q = find.trim().toLowerCase();
+      const hit = (id) => !q || labelOf(id).toLowerCase().includes(q) || (lists[id] || []).some((r) => `${r.nameTh} ${r.nameEn} ${r.code}`.toLowerCase().includes(q));
+      nav.innerHTML = GROUPS.map(([, t, ids]) => { const shown = ids.filter(hit); return shown.length ? `<h3 class="cn-lists__group">${t}</h3>
+        ${shown.map((id) => `<button type="button" class="cn-lists__item" data-go="${id}"${id === cur ? ' aria-current="true"' : ''}><span>${esc(labelOf(id))}</span><small>${counts[id] ?? ''}</small></button>`).join('')}` : ''; }).join('')
+        || '<p class="cn-muted cn-lists__none">ไม่พบรายการ</p>';
     };
-    C.bindSeg(el.querySelector('.cn-prevbar'), (_, v) => { kind = v; history.replaceState(null, '', `#/catalog?kind=${v}`); load(); });
-    el.querySelector('[data-add]')?.addEventListener('click', async () => {
-      if (kind === 'bike-models' && !types.length) types = (await adm('/catalog/bike-types')).rows.filter((t) => !t.archivedAt);
-      if (await openForm(kind, KINDS[kind], null, types)) { toast('เพิ่มแล้ว', { icon: 'check' }); load(); }
-    });
-    wrap.addEventListener('click', async (e) => {
-      const b = e.target.closest('button'); if (!b || b.disabled) return;
-      const row = rows.find((r) => r.id === b.closest('[data-id]')?.dataset.id); if (!row) return;
-      const name = row.nameTh || row.name;
+    const loadCounts = async () => {
+      const [ch, ...kinds] = await Promise.all([adm('/choices'), ...Object.keys(KINDS).map((k) => adm(`/catalog/${k}`).then((r) => r.rows))]);
+      lists = ch.lists; fixed = ch.fixed || [];
+      for (const [k, l] of Object.entries(lists)) counts[k] = l.filter((r) => !r.archivedAt).length;
+      Object.keys(KINDS).forEach((k, i) => { counts[k] = kinds[i].filter((r) => !r.archivedAt).length; });
+    };
+
+    const drawList = () => {
+      const l = LISTS[cur], rs = lists[cur] || [], last = rs.filter((r) => r.updatedAt).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
+      const can = admin && !fixed.includes(cur), span = l.audiences ? 6 : 5;
+      main.innerHTML = `<header class="cn-lists__head"><div><h2 class="cn-h3">${esc(l.label)}</h2><p class="cn-muted">ใช้ที่ ${esc(l.where)}${last ? ` · แก้ล่าสุด ${esc(last.updatedBy || '')} ${when(last.updatedAt)}` : ''}</p></div>
+          ${can ? C.btn(`เพิ่ม${l.one}`, { variant: 'primary', size: 'sm', icon: 'plus', attrs: 'data-add' }) : ''}</header>
+        ${fixed.includes(cur) ? `<p class="cn-busy cn-busy--info">${icon('info')}<span>ผลสรุปแต่ละแบบผูกกับการคืนเงินในระบบ จึงเพิ่มหรือปิดไม่ได้ แก้ได้แค่ชื่อและคำอธิบาย</span></p>` : ''}
+        <div class="gk-table-wrap"><table class="gk-table cn-cat__table"><thead><tr><th class="cn-lists__gripcol"></th><th>ชื่อที่แสดง</th>${l.audiences ? '<th>ใครเลือกได้</th>' : ''}
+          <th class="cn-num">ใช้แล้ว</th><th>สถานะ</th><th></th></tr></thead><tbody data-rows data-span="${span}">
+          ${rs.map((r) => { const live = !r.archivedAt, drag = admin && live && r.code !== 'other' && !fixed.includes(cur);
+            return `<tr data-id="${esc(r.id)}" class="${live ? '' : 'is-off'}"${drag ? ' draggable="true"' : ''}><td class="cn-lists__grip">${drag ? '⋮⋮' : ''}</td>
+            <td class="cn-lists__name"><b>${esc(r.nameTh)}</b><small class="cn-lists__sub">${esc(r.nameEn)} · <code>${esc(r.code)}</code></small>${r.detailTh ? `<small class="cn-lists__sub">${esc(r.detailTh)}</small>` : ''}</td>
+            ${l.audiences ? `<td><span class="cn-lists__aud">${(r.audiences || Object.keys(AUD)).map((a) => C.tag(AUD[a], '', false)).join('')}</span></td>` : ''}
+            <td class="cn-num" data-l="ใช้แล้ว">${r.used.toLocaleString('th-TH')}</td><td>${live ? C.tag('ใช้งาน', 'good') : C.tag('ปิดใช้งาน', '')}</td>
+            <td><div class="cn-cat__acts">${r.isSystem ? `<span class="cn-lists__lock" title="ระบบอ่านรหัสนี้ ปิดใช้งานไม่ได้">${icon('lock')} ระบบใช้</span>` : ''}
+              ${admin ? `${live ? C.btn('แก้ไข', { size: 'sm', icon: 'edit', attrs: 'data-edit' }) : ''}${r.isSystem || fixed.includes(cur) ? ''
+                : live ? C.btn('ปิดใช้งาน', { size: 'sm', variant: 'ghost', attrs: 'data-archive' }) : C.btn('เปิดใช้อีกครั้ง', { size: 'sm', attrs: 'data-restore' })}` : ''}</div></td></tr>`; }).join('')}
+        </tbody></table></div>
+        ${admin && !fixed.includes(cur) ? '<p class="cn-muted cn-lists__hint">ลากแถวเพื่อเรียงลำดับที่คนเห็น · “เหตุผลอื่น” อยู่ท้ายเสมอ · ตัวเลือกที่ใช้แล้วปิดได้ ข้อมูลเก่ายังแสดงชื่อเดิม</p>' : ''}`;
+    };
+    const drawKind = () => {
+      const k = KINDS[cur];
+      main.innerHTML = `<header class="cn-lists__head"><div><h2 class="cn-h3">${esc(k.label)}</h2><p class="cn-muted">ใช้ที่ ${esc(WHERE[cur])}</p></div>
+          ${admin ? C.btn(`เพิ่ม${k.one}`, { variant: 'primary', size: 'sm', icon: 'plus', attrs: 'data-add' }) : ''}</header>
+        ${rows.length ? `<div class="gk-table-wrap"><table class="gk-table cn-cat__table"><thead><tr>${k.cols.map(([h]) => `<th>${h}</th>`).join('')}
+          <th class="cn-num">${esc(k.usedBy)}ที่ใช้</th><th>สถานะ</th>${admin ? '<th></th>' : ''}</tr></thead><tbody data-rows data-span="${k.cols.length + 2 + (admin ? 1 : 0)}">
+        ${rows.map((r) => `<tr data-id="${esc(r.id)}" class="${r.archivedAt ? 'is-off' : ''}">${k.cols.map(([h, f], i) => `<td${i ? ` data-l="${h}"` : ' class="cn-lists__name"'}>${f(r)}</td>`).join('')}
+          <td class="cn-num" data-l="${esc(k.usedBy)}ที่ใช้">${r.used.toLocaleString('th-TH')}</td><td>${r.archivedAt ? C.tag('ปิดใช้งาน', '') : C.tag('ใช้งาน', 'good')}</td>
+          ${admin ? `<td><div class="cn-cat__acts">${r.archivedAt ? C.btn('เปิดใช้อีกครั้ง', { size: 'sm', attrs: 'data-restore' })
+            : `${C.btn('แก้ไข', { size: 'sm', icon: 'edit', attrs: 'data-edit' })}${C.btn('ปิดใช้งาน', { size: 'sm', variant: 'ghost', attrs: `data-archive${r.used ? ` disabled title="ยังมี${esc(k.usedBy)}ใช้อยู่ ${r.used} รายการ"` : ''}` })}`}</div></td>` : ''}</tr>`).join('')}
+        </tbody></table></div>` : C.empty('info', `ยังไม่มี${k.label}`, '')}`;
+    };
+    const load = async ({ counts: again = false } = {}) => {
+      main.innerHTML = '<p class="cn-loading">กำลังโหลด…</p>';
       try {
-        if (b.matches('[data-edit]')) { if (await openForm(kind, KINDS[kind], row, types)) { toast('บันทึกแล้ว', { icon: 'check' }); load(); } return; }
-        const off = b.matches('[data-archive]');
+        if (again || !Object.keys(lists).length) await loadCounts();
+        if (!isList()) [rows, types] = await Promise.all([adm(`/catalog/${cur}`).then((r) => r.rows), cur === 'bike-models' ? adm('/catalog/bike-types').then((r) => r.rows.filter((t) => !t.archivedAt)) : []]);
+      } catch (e) { main.innerHTML = C.empty('info', 'โหลดไม่ได้', esc(problem(e))); return; }
+      drawNav();
+      (isList() ? drawList : drawKind)();
+    };
+    const go = (id) => {
+      if (!ALL.includes(id) || id === cur) return;
+      cur = id; history.replaceState(null, '', `#/catalog?kind=${id}`);
+      const pick = el.querySelector('[data-pick]'); if (pick) pick.value = id;
+      load();
+    };
+    nav.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+    el.querySelector('[data-pick]')?.addEventListener('change', (e) => go(e.target.value));
+    el.querySelector('[data-find]')?.addEventListener('input', (e) => { find = e.target.value; drawNav(); });
+
+    /* ---------- edit in place: one edit row at a time ---------- */
+    const closeEdit = () => main.querySelector('.cn-lists__edit')?.remove();
+    const openEdit = (row) => {
+      closeEdit();
+      const body = main.querySelector('[data-rows]');
+      const l = LISTS[cur], k = KINDS[cur];
+      if (!body) {   // an empty catalog list: draw the table first
+        main.insertAdjacentHTML('beforeend', `<div class="gk-table-wrap"><table class="gk-table cn-cat__table"><tbody data-rows data-span="4"></tbody></table></div>`);
+      }
+      const tb = main.querySelector('[data-rows]'), html = editRow(tb.dataset.span, cur, l, k, row, types);
+      const at = row ? tb.querySelector(`tr[data-id="${row.id}"]`) : null;
+      if (at) at.insertAdjacentHTML('afterend', html); else tb.insertAdjacentHTML('afterbegin', html);
+      const tr = tb.querySelector('.cn-lists__edit'), form = tr.querySelector('form');
+      C.bindChips(tr);
+      const pv = tr.querySelector('[data-preview]');
+      const paint = () => { if (pv) pv.textContent = l.preview(form.elements.nameTh.value.trim() || '…', form.elements.detailTh?.value.trim()); };
+      paint();
+      form.addEventListener('input', (e) => { e.target.setCustomValidity?.(''); paint(); });
+      (form.querySelector('input:not([readonly])') || form.elements.why).focus({ preventScroll: true });
+      tr.querySelector('[data-cancel]').addEventListener('click', closeEdit);
+      tr.querySelector('[data-save]').addEventListener('click', async (e) => {
+        const btn = e.currentTarget, why = form.elements.why;
+        if (why.value.trim().length < 5) why.setCustomValidity('อย่างน้อย 5 ตัวอักษร');
+        if (!form.reportValidity()) return;
+        const fields = l ? choiceForm(l, row) : k.form, out = { reason: why.value.trim() };
+        for (const [name, , kindOf, o = {}] of fields) {
+          if (row && o.fixed) continue;
+          const v = form.elements[name].value.trim();
+          out[name] = kindOf === 'bool' ? v === 'true' : kindOf === 'num' ? (v === '' ? null : Number(v)) : (v === '' && o.optional ? null : v);
+        }
+        if (l?.audiences) {
+          out.audiences = [...tr.querySelectorAll('[data-chips="audiences"] [aria-pressed="true"]')].map((x) => x.dataset.v);
+          if (!out.audiences.length) { toast('เลือกอย่างน้อย 1 ฝ่าย', { warn: true }); return; }
+        }
+        btn.disabled = true;
+        try {
+          const base = l ? `/choices/${cur}` : `/catalog/${cur}`;
+          if (row) await adm(`${base}/${row.id}`, { method: 'PUT', body: { ...out, rowVersion: row.rowVersion } });
+          else await adm(base, { method: 'POST', body: out });
+          toast(row ? 'บันทึกแล้ว' : 'เพิ่มแล้ว', { icon: 'check' });
+          load({ counts: true });
+        } catch (err) {
+          btn.disabled = false;
+          const bad = err?.body?.issues?.[0]?.path;   // the field the API refused
+          if (bad && form.elements[bad]) { form.elements[bad].setCustomValidity('ค่านี้ไม่ถูกต้อง'); form.elements[bad].reportValidity(); }
+          else toast(say(err), { warn: true });
+        }
+      });
+    };
+    main.addEventListener('click', async (e) => {
+      const b = e.target.closest('button'); if (!b || b.disabled || b.closest('.cn-lists__edit')) return;
+      if (b.matches('[data-add]')) {
+        if (cur === 'bike-models' && !types.length) types = (await adm('/catalog/bike-types')).rows.filter((t) => !t.archivedAt);
+        openEdit(null); return;
+      }
+      const all = isList() ? lists[cur] : rows;
+      const row = all.find((r) => r.id === b.closest('[data-id]')?.dataset.id); if (!row) return;
+      if (b.matches('[data-edit]')) { openEdit(row); return; }
+      const name = row.nameTh || row.name, off = b.matches('[data-archive]');
+      try {
         const why = await askWhy(off ? `ปิดใช้งาน ${name}?` : `เปิดใช้ ${name} อีกครั้ง?`,
-          C.raw(`<p>${off ? 'ร้านและลูกค้าจะไม่เห็นรายการนี้อีก ข้อมูลยังเก็บไว้ เปิดกลับได้' : 'ร้านจะเลือกใช้รายการนี้ได้อีกครั้ง'}</p>`));
+          C.raw(`<p>${isList() ? (off ? 'เลือกใหม่ไม่ได้อีก ข้อมูลเก่าที่ใช้ตัวเลือกนี้ยังแสดงชื่อเดิม เปิดกลับได้' : 'กลับมาให้เลือกได้ ต่อท้ายรายการ')
+            : (off ? 'ร้านและลูกค้าจะไม่เห็นรายการนี้อีก ข้อมูลยังเก็บไว้ เปิดกลับได้' : 'ร้านจะเลือกใช้รายการนี้ได้อีกครั้ง')}</p>`));
         if (!why) return;
-        await adm(`/catalog/${kind}/${row.id}/archived`, { method: 'PUT', body: { archived: off, reason: why } });
-        toast(off ? 'ปิดใช้งานแล้ว' : 'เปิดใช้อีกครั้งแล้ว', { icon: 'check' }); load();
+        await adm(`${isList() ? `/choices/${cur}` : `/catalog/${cur}`}/${row.id}/archived`, { method: 'PUT', body: { archived: off, reason: why } });
+        toast(off ? 'ปิดใช้งานแล้ว' : 'เปิดใช้อีกครั้งแล้ว', { icon: 'check' }); load({ counts: true });
       } catch (err) { toast(say(err), { warn: true }); }
+    });
+
+    /* ---------- drag a choice into its place (mouse and pen; the order saves on drop) ---------- */
+    let dragged = null;
+    main.addEventListener('dragstart', (e) => {
+      const tr = e.target.closest?.('tr[draggable]'); if (!tr) return;
+      closeEdit(); dragged = tr; tr.classList.add('is-dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', tr.dataset.id);
+    });
+    main.addEventListener('dragover', (e) => {
+      const over = e.target.closest?.('tr[draggable]'); if (!dragged || !over || over === dragged) return;
+      e.preventDefault();
+      const r = over.getBoundingClientRect();
+      over.parentNode.insertBefore(dragged, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+    });
+    main.addEventListener('dragend', async () => {
+      if (!dragged) return;
+      dragged.classList.remove('is-dragging'); dragged = null;
+      const ids = [...main.querySelectorAll('tr[draggable]')].map((tr) => tr.dataset.id);
+      const was = (lists[cur] || []).filter((r) => !r.archivedAt && r.code !== 'other').map((r) => r.id);
+      if (ids.join() === was.join()) return;
+      try { await adm(`/choices/${cur}/order`, { method: 'PUT', body: { ids } }); toast('เรียงลำดับแล้ว', { icon: 'check' }); load({ counts: true }); }
+      catch (err) { toast(say(err), { warn: true }); load({ counts: true }); }
     });
     load();
   },

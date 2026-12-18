@@ -1,7 +1,7 @@
 /* ผลการค้นหา — shops with a bike free for the dates: filters down the side, one card per shop with its best offer. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { CITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
+import { CITIES, SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
@@ -20,10 +20,13 @@ const AD_EVERY = 4;   // a sponsored place on top of the list, after the second 
 /** n = how many shops are above the place */
 const isAdSpot = (n) => n === 2 || (n > 2 && (n - 2) % AD_EVERY === 0);
 const SORTS = [['rec', T('แนะนำ')], ['price', T('ราคาต่ำสุด')], ['score', T('คะแนนสูงสุด')], ['near', T('ใกล้ใจกลาง')]];
-const PRICE = { min: 100, max: 1700, step: 50 };
+/* the budget slider runs to the dearest bike any shop rents (base price per day), so no bike falls outside it */
+const PRICE = { min: 100, max: Math.max(500, Math.ceil(Math.max(0, ...SHOPS.flatMap((x) => x.fleet.map((l) => l.price))) / 100) * 100), step: 50 };
 const PLAN_F = [['free', T('ยกเลิกฟรี · จ่ายที่ร้าน')], ['full', T('รวมประกันเต็มรูปแบบ')]];
 const SCORE_F = [['9', T('ยอดเยี่ยม: 9 ขึ้นไป')], ['8', T('ดีมาก: 8 ขึ้นไป')], ['7', T('ดี: 7 ขึ้นไป')]];
-const FAC_F = ['delivery', 'nopassport', 'helmet2', 'roadside', 'card', 'port', 'late', 'newbikes'];
+/* the services travellers filter by most first, then any other the back office added (catalog.facilities) */
+const TOP_FAC = ['delivery', 'nopassport', 'helmet2', 'roadside', 'card', 'port', 'late', 'newbikes'];
+const FAC_F = [...TOP_FAC.filter((k) => FACILITIES[k]), ...Object.keys(FACILITIES).filter((k) => !TOP_FAC.includes(k))];
 const GROUPS = [
   ['plan', T('ตัวกรองยอดนิยม'), PLAN_F],
   ['types', T('ประเภทรถ'), TYPES.map(([id, l]) => [id, l])],
@@ -47,6 +50,17 @@ function sync(route) {
 }
 
 /** Shops for a search and a set of filters → [{ shop, offers: [{ line, model, left, best }], soldOut }] */
+/** how many bikes cost what per day for these dates (the cheapest plan of every free line), in 11 bars along the slider */
+function priceBars(s) {
+  const bars = Array(11).fill(0), w = (PRICE.max - PRICE.min) / bars.length;
+  for (const shop of store.shops().filter((x) => !s.city || x.city === s.city)) for (const a of store.avail(shop, s)) {
+    if (!a.left || !a.plans.length) continue;
+    const per = Math.min(...a.plans.map((p) => p.perDay));
+    bars[Math.min(bars.length - 1, Math.max(0, Math.floor((per - PRICE.min) / w)))] += a.left;
+  }
+  return bars;
+}
+
 function compute(s, f) {
   const out = [];
   for (const shop of store.shops()) {
@@ -324,7 +338,7 @@ export default {
     /* filters: the same panel in the side column and, on a phone, in a bottom sheet */
     const wire = (root) => {
       const slider = C.rangeSlider(root.querySelector('[data-price]'), {
-        ...PRICE, value: view.f.price || [PRICE.min, PRICE.max], minGap: 100, format: baht, label: T('งบประมาณต่อวัน'), histogram: [4, 9, 12, 8, 6, 3, 2, 2, 1, 1, 1],
+        ...PRICE, value: view.f.price || [PRICE.min, PRICE.max], minGap: 100, format: baht, label: T('งบประมาณต่อวัน'), histogram: priceBars(s),
         onChange: ([lo, hi]) => { view.f.price = lo <= PRICE.min && hi >= PRICE.max ? null : [lo, hi]; view.page = 1; draw(); },
       });
       sliders.add(slider);
@@ -378,10 +392,15 @@ export default {
     document.body.append(mapWrap); off.push(() => mapWrap.remove());
     /* on the API the free bikes and prices for these dates come first (one call for every shop) */
     let alive = true; off.push(() => { alive = false; });
+    /* the price bars count the free bikes, known only once availability is in: redrawn then, as the kit draws them */
+    const paintBars = () => {
+      const bars = priceBars(s), top = Math.max(...bars) || 1;
+      el.querySelectorAll('.gk-rs__hist').forEach((h) => [...h.children].forEach((b, i) => { b.style.height = `${Math.max(4, ((bars[i] || 0) / top) * 100)}%`; }));
+    };
     if (store.availReady(s)) draw();
     else {
       listEl.innerHTML = T('<p class="cn-loading">กำลังหารถว่าง…</p>');
-      store.loadAvail(s).then(() => alive && draw(), () => { if (alive) listEl.innerHTML = C.empty('alert', T('โหลดรถว่างไม่สำเร็จ'), T('ตรวจการเชื่อมต่อแล้วลองอีกครั้ง'), `<a class="gk-btn gk-btn--primary" href="${esc(location.hash)}">${T('ลองอีกครั้ง')}</a>`); });
+      store.loadAvail(s).then(() => { if (alive) { draw(); paintBars(); } }, () => { if (alive) listEl.innerHTML = C.empty('alert', T('โหลดรถว่างไม่สำเร็จ'), T('ตรวจการเชื่อมต่อแล้วลองอีกครั้ง'), `<a class="gk-btn gk-btn--primary" href="${esc(location.hash)}">${T('ลองอีกครั้ง')}</a>`); });
     }
     return () => { off.forEach((f) => f()); pager?.destroy?.(); };
   },

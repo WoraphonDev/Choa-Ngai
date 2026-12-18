@@ -16,7 +16,8 @@ const { sampleQuestions } = await vite.ssrLoadModule('/src/data/questions.js');
 const { SAMPLE_BID, COMMISSION, PREFERRED_COMMISSION } = await vite.ssrLoadModule('/src/config.js');
 const guides = await vite.ssrLoadModule('/src/guides.js');   // districts and places of each destination (0020)
 const { SAMPLE_TIPS } = await vite.ssrLoadModule('/src/data/guides.js');
-const { SAMPLE_TOURS, SAMPLE_PACKAGES } = await vite.ssrLoadModule('/src/data/tours.js');   // trips and activities shops sell (0024), packages of a bike + a trip (0026)
+const { SAMPLE_TOURS, SAMPLE_PACKAGES } = await vite.ssrLoadModule('/src/data/tours.js');
+const { DEMO_SPONSORS, DEMO_ADS } = await vite.ssrLoadModule('/src/data/sponsors.js');   // made-up brands for the demo only (ads.sponsors, 0063)   // trips and activities shops sell (0024), packages of a bike + a trip (0026)
 await vite.close();
 const photos = JSON.parse(readFileSync('src/data/photos.json', 'utf8'));
 
@@ -53,6 +54,15 @@ const insert = (table, cols, rows) => {
   out.push(`-- ${table}: ${rows.length} แถว`);
   out.push(`INSERT INTO ${table} (${cols.join(', ')}) VALUES\n${rows.map((r) => `  (${r.map(lit).join(', ')})`).join(',\n')};`, '');
 };
+
+/* ---------- sponsors (0063): the demo's made-up brands, never in a real database (the migration adds none) ---------- */
+const sponsorAd = (id) => DEMO_ADS.find((a) => a.sponsor === id);
+insert('ads.sponsors', ['id', 'code', 'name', 'tier', 'category_code', 'icon', 'color', 'tagline_th', 'offer_th', 'promo_code', 'cta_th',
+  'ad_title_th', 'ad_text_th', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
+  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id);
+    return [uid('sponsor', sp.id), sp.id, sp.name, sp.tier, sp.cat, sp.icon, sp.color, sp.sub, sp.offer, sp.code, sp.cta, ad?.title ?? null, ad?.text ?? null,
+      raw(`'{${(ad?.places || []).join(',')}}'`), sp.city ? uid('city', sp.city) : null, raw('current_date - 14'),
+      raw(sp.tier === 'main' ? 'current_date + 120' : sp.tier === 'gold' ? 'current_date + 60' : 'NULL'), i + 1]; }));
 
 /* ---------- names the demo only has in Thai ---------- */
 const CENTRE_EN = { 'ประตูท่าแพ': 'Tha Phae Gate', 'ถนนคนเดินปาย': 'Pai Walking Street', 'หาดป่าตอง': 'Patong Beach', 'หาดอ่าวนาง': 'Ao Nang Beach',

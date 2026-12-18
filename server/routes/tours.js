@@ -28,8 +28,10 @@ import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { guestForShop } from '../lib/contact.js';
+import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
-import { TOUR_CATEGORIES, TOUR_LIMITS as L, CATEGORY_TH } from '../../src/data/tours.js';
+import { TOUR_LIMITS as L } from '../../src/data/tours.js';
+import { mustChoose } from '../lib/choices.js';   // trip categories: catalog.choices 'tour_category' (0062)
 
 const CITY = '[a-z0-9-]{1,60}';
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
@@ -114,7 +116,7 @@ const DepartureIn = z.object({
 });
 const TripIn = z.object({
   slug: slug.optional(),
-  category: z.enum(TOUR_CATEGORIES),
+  category: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/),
   titleTh: z.string().trim().min(L.title[0], 'too_short').max(L.title[1]), titleEn: text(L.title[1]),
   summaryTh: text(L.summary), summaryEn: text(L.summary),
   itinerary: z.array(z.object({ time: time.or(z.literal('')).default(''), th: z.string().trim().min(1).max(200), en: z.string().trim().max(200).default('') })).max(L.itinerary).default([]),
@@ -246,7 +248,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
 
   /* ---------- anyone ---------- */
   r.get('/tours', (c) => anyone(c, async (tx) => {
-    const q = parse(z.object({ city: z.string().regex(new RegExp(`^${CITY}$`)).optional(), shop: slug.optional(), category: z.enum(TOUR_CATEGORIES).optional() }), c.req.query());
+    const q = parse(z.object({ city: z.string().regex(new RegExp(`^${CITY}$`)).optional(), shop: slug.optional(), category: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/).optional() }), c.req.query());
     if (!q.city && !q.shop) fail(422, 'city_or_shop');
     const rows = await tx`${TRIP_SQL(tx)} where t.status = 'published' and t.archived_at is null
       ${q.city ? tx`and (ci.code = ${q.city} or ci.slug = ${q.city})` : tx``} ${q.shop ? tx`and s.slug = ${q.shop}` : tx``} ${q.category ? tx`and t.category = ${q.category}` : tx``}
@@ -343,6 +345,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       const [{ role }] = await tx`select app.shop_role() as role`;
       if (!role) fail(403, 'not_a_member');
       if (write && !['owner', 'manager'].includes(role)) fail(403, 'owner_only');
+      await settingsOf(tx);   // a minute's cache: lib/contact.js reads how long the shop sees the traveller's contact
       return fn(tx);
     });
   };
@@ -378,6 +381,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
     return asShop(c, async (tx) => {
       const [{ n }] = await tx`select count(*)::int as n from tour.trips where shop_id = ${c.get('shopId')} and status = 'pending'`;
       if (n >= L.pendingMax) fail(429, 'too_many_pending');
+      await mustChoose(tx, 'tour_category', input.category);
       const [shop] = await tx`select city_id from shop.shops where id = ${c.get('shopId')}`;
       let s = input.slug || slugify(input.titleEn) || `trip-${randomUUID().slice(0, 8)}`;
       if ((await tx`select 1 from tour.trips where city_id = ${shop.cityId} and slug = ${s}`).length) s = `${s.slice(0, 70)}-${randomUUID().slice(0, 4)}`;
@@ -395,6 +399,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       const before = await mineBy(tx, c, id);
       if (before.status === 'withdrawn') fail(409, 'withdrawn');
       if (input.rowVersion != null && input.rowVersion !== before.rowVersion) fail(409, 'changed_elsewhere');
+      if (input.category !== before.category) await mustChoose(tx, 'tour_category', input.category);   // one archived since may stay
       await tx`update tour.trips set ${tx(cols(tx, input))} where id = ${id}`;   // a change to what it says sends it back to the team (tour.guard_trip)
       await setDepartures(tx, c, id, input.departures);
       const after = await mineBy(tx, c, id);
@@ -541,4 +546,3 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
   return r;
 }
 
-export { CATEGORY_TH };

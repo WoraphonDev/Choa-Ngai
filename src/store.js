@@ -1,6 +1,6 @@
 /* All app state in one place, kept in localStorage. Replace these functions with API calls for a real backend:
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
-import { SHOPS, MODELS, shopOf, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
+import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
 import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
@@ -13,12 +13,14 @@ export let MY_SHOP = 'nimman-wheels';   // the shop the "partner" pages manage (
 export const newId = () => { const n = String(Math.floor(1e9 + Math.random() * 9e9)); return `${n.slice(0, 4)}.${n.slice(4, 7)}.${n.slice(7)}`; };
 const newPin = () => String(Math.floor(1000 + Math.random() * 9000));
 
+/* on the API: the server's price of a line for a search (store.planQuote), set below */
+let liveQuote = null;
 /** Price a selection: lines [{ model, plan, qty }] at a shop for a search → the money of a booking. */
 export function price(shop, search, lines, addonIds = [], payAll = false) {
   const days = rentalDays(search.from, search.to, search.pick, search.drop);
   const priced = lines.filter((l) => l.qty > 0).map((l) => {
     const line = shop.fleet.find((f) => f.model === l.model);
-    const q = quote(line, l.plan, days, shop.deals);
+    const q = liveQuote?.(shop, search, l.model, l.plan) || quote(line, l.plan, days, shop.deals);   // on the API: the server's own price for these days
     return { model: l.model, plan: l.plan, qty: l.qty, perDay: q.perDay, total: q.total * l.qty, was: q.was * l.qty };
   });
   const bikes = priced.reduce((n, l) => n + l.qty, 0);
@@ -35,7 +37,8 @@ export function price(shop, search, lines, addonIds = [], payAll = false) {
 function seed() {
   const t = today();
   const mk = (id, pin, shopId, from, to, lines, addons, status, extra = {}) => {
-    const shop = shopOf(shopId), search = { from: iso(addDays(t, from)), to: iso(addDays(t, to)), pick: '10:00', drop: '10:00' };
+    const shop = shopOf(shopId); if (!shop) return null;   // on the API the sample shops are not there (nor these sample bookings)
+    const search = { from: iso(addDays(t, from)), to: iso(addDays(t, to)), pick: '10:00', drop: '10:00' };
     return { id, pin, shopId, ...search, ...price(shop, search, lines, addons), status, pay: 'shop', createdAt: addDays(t, from - 5).toISOString(),
       guest: { first: 'ผู้ใช้', last: 'ทดลอง', email: 'demo@example.com', phone: '081 234 5678', country: 'TH', licence: 'th' }, ...extra };
   };
@@ -50,7 +53,7 @@ function seed() {
       mk('5310.448.027', '1187', 'kata-surf-bikes', 6, 10, [{ model: 'pcx160', plan: 'flex', qty: 1 }], ['helmet2', 'delivery'], 'confirmed', { stay: 'Kata Palm Resort' }),
       mk('3995.720.164', '4410', 'lamai-two-wheels', -40, -36, [{ model: 'adv160', plan: 'flex', qty: 1 }], [], 'done'),
       mk('3771.062.938', '9052', 'aonang-scooter', -22, -20, [{ model: 'scoopy', plan: 'flex', qty: 2 }], [], 'cancelled', { cancelledAt: addDays(t, -25).toISOString(), fee: 0 }),
-    ],
+    ].filter(Boolean),
     partner: {
       patches: {},
       promo: { preferred: true, ads: false, bid: 4, budget: 300 },   // how the partner's shop buys visibility
@@ -400,6 +403,7 @@ Object.assign(store, {
 
   /* ads: impressions and clicks per creative (send these to your ad server) */
   adSeen: (id, kind, placement) => { const a = ((state.ads ||= {})[id] ||= { views: 0, clicks: 0 }); a[kind]++; save(); },
+  sponsorSeen: () => {},   // the demo counts its brands' ads in adSeen only
   adStats: () => state.ads || {},
 });
 /* models that came from the PMS and are not in the catalog: known again after a reload */
@@ -459,7 +463,7 @@ Object.assign(store, {
       Throws { code: 'too_late' } once that time has passed. */
   addAddons: async (id, { addons, stay, arrival }) => {
     const b = store.booking(id), shop = store.shop(b.shopId);
-    if (b.status !== 'confirmed' || new Date(`${b.from}T${b.pick}:00+07:00`) - Date.now() < 2 * 36e5) throw Object.assign(new Error('too late'), { code: 'too_late' });
+    if (b.status !== 'confirmed' || new Date(`${b.from}T${b.pick}:00+07:00`) - Date.now() < SETTINGS['booking.addons_cutoff_hours'] * 36e5) throw Object.assign(new Error('too late'), { code: 'too_late' });
     const ids = [...new Set([...b.addons.map((a) => a.id), ...addons])];
     const m = price(shop, { from: b.from, to: b.to, pick: b.pick, drop: b.drop }, b.lines, ids);
     return store.updateBooking(id, { addons: m.addons, extra: m.extra, total: b.rent + m.extra, payAtShop: b.rent + m.extra - b.payNow,
@@ -523,31 +527,15 @@ if (REMOTE) {
   /* a review from the API in the shape the pages use */
   const reviewOf = (x) => ({ id: x.id, name: x.reviewer, from: COUNTRY_TH[x.countryCode] ? t(COUNTRY_TH[x.countryCode]) : x.countryCode || '', tone: tone(x.reviewer),
     score: Number(x.score), date: String(x.publishedAt).slice(0, 10), model: x.model || '', days: x.rentalDays, text: x.body || '', lang: x.language, reply: x.shopReply || '' });
-  const scoreFrom = (x) => {
-    const s = x && shopOf(x.slug);
-    if (!s) return;
-    if (x.cancelNoticeHours != null) { s.cancelHours = x.cancelNoticeHours; s.cancelFeeDays = x.cancelFeeDays; }   // the shop's own cancellation terms (0022)
-    if (x.isPreferred != null) s.preferred = !!x.isPreferred;   // the Preferred programme, as the shop chose it (0029)
-    if (x.hours) { s.week = x.hours; s.closures = x.closures || []; }   // its hours day by day and its closures (0056)
-    if (Array.isArray(x.facilities)) {                                  // the services the shop ticked itself (S9, 0060), with its notes on the shop page
-      s.facilities = x.facilities.map((f) => (typeof f === 'string' ? f : f.code));
-      if (x.facilities.some((f) => typeof f === 'object')) s.facNotes = Object.fromEntries(x.facilities.filter((f) => f.note).map((f) => [f.code, f.note]));
-    }
-    if (x.addons) {                                                     // its own add-ons and prices (0056)
-      s.addonList = x.addons;
-      /* "free delivery", "free second helmet"…: true only while the shop gives that add-on away */
-      const free = new Set(x.addons.filter((a) => !Number(a.price)).map((a) => a.code));
-      s.facilities = s.facilities.filter((k) => !['delivery', 'helmet2', 'rain', 'holder'].includes(k) || free.has(k));
-    }
-    if (x.reviewCount == null) return;
-    s.reviews = x.reviewCount;
-    if (x.reviewScore != null) s.score = Number(x.reviewScore);
-  };
+  /* a shop as the API answered it (search, shop page, reviews): the one shop object every page holds is updated (catalog.js liveShop) */
+  const scoreFrom = (x) => putShop(x);
+  /* a booking at a shop that is no longer listed (closed, suspended): the shop as the booking knows it, so its pages still open */
+  const knowShops = (list) => list.forEach((b) => { if (b.shopCard && !shopOf(b.shopId)) putShop(b.shopCard); });
   const dayOf = (t) => new Date(new Date(t).getTime() + 7 * 36e5).toISOString().slice(0, 10);   // a moment → its day in Thailand
   const R = { reviews: new Map(), avail: new Map(), pending: new Map(), bookings: [], shopBookings: [], saved: [], threads: {}, threadIds: {}, unread: {}, guests: [], patches: {}, bell: [], bellUnread: 0,
     sponsored: [], promo: null, autoReply: false };
   /* the shop's promotion as the pages use it (bid in baht) from GET/PUT /partner/promote */
-  const promoOf = (x) => ({ preferred: x.preferred, ads: x.ads, bid: Math.max(1, Math.round(x.bid / 100) || 4), dailyBudget: x.dailyBudget == null ? null : x.dailyBudget / 100, spentToday: (x.spentToday || 0) / 100, commissionRate: x.commissionRate,
+  const promoOf = (x) => ({ preferred: x.preferred, ads: x.ads, score: x.score ?? null, minScore: x.minScore ?? null, bid: Math.max(1, Math.round(x.bid / 100) || Math.round(SETTINGS['ads.bid_default'] / 100)), dailyBudget: x.dailyBudget == null ? null : x.dailyBudget / 100, spentToday: (x.spentToday || 0) / 100, commissionRate: x.commissionRate,
     stats: { views: x.stats.views, clicks: x.stats.clicks, cost: x.stats.cost / 100, days: x.stats.days } });
   /* a random id of this browser tab: the API counts a sponsored place seen once an hour per tab (nothing personal) */
   const adSession = () => { try { let v = sessionStorage.getItem('choungang:ad'); if (!v) sessionStorage.setItem('choungang:ad', v = crypto.randomUUID().replace(/-/g, '')); return v; } catch { return 'nostorage-' + LANG.padEnd(14, '0'); } };
@@ -561,7 +549,7 @@ if (REMOTE) {
   if (myShop()) MY_SHOP = myShop().slug;
 
   const load = {
-    bookings: async () => { R.bookings = me ? (await api('/me/bookings?tab=all&detail=1')).bookings.map(bookingOf) : []; },
+    bookings: async () => { R.bookings = me ? (await api('/me/bookings?tab=all&detail=1')).bookings.map(bookingOf) : []; knowShops(R.bookings); },
     saved: async () => { R.saved = me ? (await api('/me/saved')).shops.map((x) => x.slug) : []; },
     bell: async () => {
       if (!me) { R.bell = []; R.bellUnread = 0; return; }
@@ -588,15 +576,19 @@ if (REMOTE) {
       Object.values(R.threads).forEach((l) => l.sort((a, b) => new Date(a.time) - new Date(b.time)));
     },
     partner: async () => {
-      if (!myShop()) { R.shopBookings = []; R.guests = []; R.patches = {}; R.over = []; R.promo = null; R.autoReply = false; return; }
+      if (!myShop()) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; return; }
+      /* the shop itself from the database: one that is not listed yet (still being set up, suspended) is not in /api/shops */
+      if (!shopOf(MY_SHOP)) { const d = await asShop('/partner/details').catch(() => null); if (d) putShop(d.shop); }
       const [pr, ar] = await Promise.all([asShop('/partner/promote').catch(() => null), asShop('/partner/auto-reply').catch(() => null)]);
       if (pr) R.promo = promoOf(pr);
+      if (pr?.score != null && shopOf(MY_SHOP)) shopOf(MY_SHOP).score = pr.score;   // the score the customers see, not a sample
       if (ar) R.autoReply = ar.on;
       const [bk, th, fl, rv] = await Promise.all([asShop('/partner/bookings?detail=1&limit=200'), asShop('/partner/threads?messages=1'), asShop('/partner/fleet'),
         asShop('/partner/reviews?filter=unanswered&limit=1')]);
       R.reviewsOpen = rv.unanswered;
       /* overbookings the shop has to settle (its PMS had no bike), from the overview: any date, not only the bookings loaded above */
-      R.over = ((await asShop('/partner/overview').catch(() => null))?.overbookings || []).map((o) => ({
+      R.overview = await asShop('/partner/overview').catch(() => null);   // the numbers of the overview, counted by the server over every booking
+      R.over = (R.overview?.overbookings || []).map((o) => ({
         id: o.refNo, from: dayOf(o.pickAt), to: dayOf(o.returnAt), status: 'confirmed', pmsStatus: 'conflict',
         guest: { first: o.firstName, last: o.lastName, phone: o.phone, rider: o.riderFirstName ? { first: o.riderFirstName, last: o.riderLastName } : null },
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt }, packageTripDay: o.packageTripDay || null }));
@@ -607,6 +599,8 @@ if (REMOTE) {
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
+      R.fleetOrder = fl.lines.map((l) => l.model);   // the shop's lines as the database has them: every one, on sale or not
+      for (const l of fl.lines) if (!MODELS[l.model]) registerModel({ id: l.model, name: l.modelName, type: l.type, cc: l.engineCc });
     },
   };
   const sync = async (...parts) => {
@@ -641,14 +635,22 @@ if (REMOTE) {
       return R.pending.get(k);
     },
     avail: (shop, s = state.search) => R.avail.get(key(s))?.get(shop.id) || [],
+    /** the server's price of one bike of a model on a plan for a search (calendar prices, the shop's own discounts), or null before it answered */
+    planQuote: (shop, s, model, plan) => {
+      const p = store.avail(shop, s).find((a) => a.line.model === model)?.plans.find((x) => x.id === plan);
+      return p ? { perDay: p.perDay, total: p.total, was: p.was || 0, save: p.save || 0, deal: p.deal } : null;
+    },
+    /** the overview's numbers as the server counts them (GET /partner/overview), or null */
+    partnerOverview: () => R.overview || null,
     patched: (shop) => {
       if (shop.id !== MY_SHOP) return shop;
-      const own = { ...shop, fleet: shop.fleet.map((l) => ({ ...l, ...(R.patches[l.model] || {}) })), ...(R.deals ? { deals: R.deals } : {}) };
+      const fleet = R.fleetOrder ? R.fleetOrder.map((m) => ({ ...(shop.fleet.find((l) => l.model === m) || { model: m }), ...R.patches[m] })) : shop.fleet;
+      const own = { ...shop, fleet, ...(R.deals ? { deals: R.deals } : {}) };
       return R.promo ? { ...own, preferred: !!R.promo.preferred, ads: !!R.promo.ads && shop.ads } : own;   // ads: also in the search's sponsored list
     },
 
     /* โปรโมตร้าน on the server (0029): the page shows what the API answered; a refusal comes back as its code */
-    promo: () => R.promo || { preferred: false, ads: false, bid: 4, commissionRate: null, stats: { views: 0, clicks: 0, cost: 0, days: 30 } },
+    promo: () => R.promo || { preferred: false, ads: false, bid: Math.round(SETTINGS['ads.bid_default'] / 100), commissionRate: null, stats: { views: 0, clicks: 0, cost: 0, days: 30 } },
     setPromo: async (patch) => {
       const body = { ...('preferred' in patch && { preferred: patch.preferred }), ...('ads' in patch && { ads: patch.ads }), ...('bid' in patch && { bid: Math.round(patch.bid * 100) }), ...('dailyBudget' in patch && { dailyBudget: patch.dailyBudget == null ? null : Math.round(patch.dailyBudget * 100) }) };
       try { R.promo = promoOf(await asShop('/partner/promote', { method: 'PUT', body })); }
@@ -657,6 +659,8 @@ if (REMOTE) {
     },
     promoStats: () => store.promo().stats,
     adBid: (shopId) => { const i = R.sponsored.indexOf(shopId); return i < 0 ? 0 : R.sponsored.length - i; },
+    /* a sponsor (ads.sponsors) seen or clicked: bar, page, feed, detail or saved (POST /api/sponsors/events, 0063) */
+    sponsorSeen: (code, kind, placement, city) => { if (code) api('/sponsors/events', { method: 'POST', body: { sponsor: code, kind, placement, city: city || null, session: adSession() } }).catch(() => {}); },
     adSeen: (id, kind, placement = 'search_inline') => {
       if (!String(id).startsWith('shop:')) { const a = ((state.ads ||= {})[id] ||= { views: 0, clicks: 0 }); a[kind]++; save(); return; }   // brand sponsors: sample data
       api('/ads/events', { method: 'POST', body: { shop: id.slice(5), kind: kind === 'clicks' ? 'click' : 'view', placement, session: adSession() } }).catch(() => {});
@@ -890,15 +894,16 @@ if (REMOTE) {
     loadReviews: async (shop) => {
       if (R.reviews.has(shop.id)) return;
       const r = await api(`/shops/${shop.id}`);
-      scoreFrom({ ...r.shop, hours: r.hours, closures: r.closures, addons: r.addons, facilities: r.facilities });
-      const local = aspectsOf(shop);
+      scoreFrom({ ...r.shop, hours: r.hours, closures: r.closures, addons: r.addons, facilities: r.facilities, lines: r.lines });
+      shop.photos = r.photos || []; shop.phone = r.shop.phone || '';
       R.reviews.set(shop.id, {
         list: r.reviews.map(reviewOf), bookedLast24h: r.bookedLast24h || 0, topics: r.reviewTopics || {},
-        aspects: local.map((a) => ({ ...a, score: Number(r.reviewAspects.find((x) => x.aspect === a.id)?.score ?? a.score) })),
+        /* only the aspects travellers really scored (booking.review_scores): none shown rather than made-up numbers */
+        aspects: aspectsOf(shop).filter((a) => r.reviewAspects.some((x) => x.aspect === a.id)).map((a) => ({ ...a, score: Number(r.reviewAspects.find((x) => x.aspect === a.id).score) })),
       });
     },
     reviews: (shop) => R.reviews.get(shop.id)?.list || [],
-    aspects: (shop) => R.reviews.get(shop.id)?.aspects || aspectsOf(shop),
+    aspects: (shop) => R.reviews.get(shop.id)?.aspects || [],
     bookedLast24h: (shop) => R.reviews.get(shop.id)?.bookedLast24h || 0,
     reviewTopics: (shop) => R.reviews.get(shop.id)?.topics || {},
     reviewPage: async (shop, { sort = 'new', band, lang, topic, offset = 0, limit = 10 } = {}) => {
@@ -916,6 +921,7 @@ if (REMOTE) {
     login: async (email) => { await api('/auth/dev/sign-in', { method: 'POST', body: { email } }); return store.signedIn(); },   // sample accounts, DEV_LOGIN only
     logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => {}); me = null; await sync(); },
   });
+  liveQuote = store.planQuote;
   await sync();
 }
 

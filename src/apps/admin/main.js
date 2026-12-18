@@ -25,6 +25,8 @@ import audit from './pages/audit.js';
 import reports from './pages/reports.js';
 import settings from './pages/settings.js';
 import catalog from './pages/catalog.js';
+import { faqsPage, areaGuidesPage } from './pages/content.js';
+import { sponsorsPage, shopAdsPage } from './pages/ads.js';
 import staff from './pages/staff.js';
 import chargeDrafts from './pages/charge-drafts.js';
 import outstandingInvoices from './pages/outstanding-invoices.js';
@@ -82,9 +84,11 @@ const weeklyTransfers = weeklyBookingTransfersPage({
 const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
   { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
     { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }, { id: 'reports', label: 'รายงาน', icon: 'layers' }] },
-  { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
+  { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'area-guides', label: 'คู่มือจุดหมาย', icon: 'book' },
+    { id: 'faqs', label: 'คำถามที่พบบ่อย', icon: 'list' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
+  { label: 'โฆษณา', items: [{ id: 'sponsors', label: 'ผู้สนับสนุน', icon: 'tag' }, { id: 'shop-ads', label: 'โฆษณาของร้าน', icon: 'zap' }] },
   ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }, { id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] }] : []),
-  { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'จุดหมาย รุ่นรถ บริการ', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
+  { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'รายการตัวเลือก', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
   { label: 'ทีมและการตรวจสอบ', items: [{ id: 'staff', label: 'ทีมงาน', icon: 'people' }, { id: 'audit', label: 'ประวัติการแก้ไข', icon: 'book' }] },
 ];
 
@@ -117,6 +121,10 @@ const app = createShell({
     reviews: page(reviewsPage),
     questions: page(questionsPage),
     guides: page(guides),
+    'area-guides': page(areaGuidesPage),
+    faqs: page(faqsPage),
+    sponsors: page(sponsorsPage),
+    'shop-ads': page(shopAdsPage),
     tours: page(tours),
     audit: page(audit),
     reports: page(reports),

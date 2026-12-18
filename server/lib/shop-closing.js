@@ -1,15 +1,14 @@
 /* ปิดร้านถาวร (0059, docs/CONTENT-AUDIT.md A10 B): what the back office and the timed jobs share.
    A closing shop (status 'closing') takes no new bookings and is in no search (everything travellers see needs
    status 'active'); the bookings it has go ahead. closeShops, run by server/reminders.js every few minutes, moves the
-   shop on: closes_on follows the last booking still to finish, the owners hear 7 days before, and once no booking is
+   shop on: closes_on follows the last booking still to finish, the owners hear shop_closing.notice_days (7) days before, and once no booking is
    left the shop is 'closed'. */
+import { settingsOf } from './settings.js';
 
 /** bookings that keep a shop open while it is closing: being paid for, waiting for pick-up, or out on the road */
 export const LIVE = ['awaiting_payment', 'confirmed', 'picked_up'];
 
-export const CLOSE_REASONS = {
-  owner: 'เจ้าของขอปิด', quit: 'เลิกกิจการ', breach: 'ผิดข้อตกลงซ้ำ', idle: 'ไม่มีความเคลื่อนไหวนาน', other: 'เหตุผลอื่น',
-};
+/* why a shop closes: catalog.choices 'close_reason' (0062, หลังบ้าน › รายการตัวเลือก) */
 
 /** the bookings of a shop that are not over yet: how many, how many bikes are out, and the day the last comes back */
 export const liveOf = async (tx, shopId) => (await tx`
@@ -35,7 +34,8 @@ export async function tellShop(tx, shopId, payload, bell) {
 }
 
 /** one pass over the closing shops (worker connection) → how many emails were queued */
-export async function closeShops(tx) {
+export async function closeShops(tx, st = null) {
+  const notice = (st || await settingsOf(tx))['shop_closing.notice_days'];   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0061)
   const shops = await tx`select id, name_th, closes_on::text, close_reason, close_reminded_on from shop.shops
                          where status = 'closing' and archived_at is null order by id for update skip locked`;
   let n = 0;
@@ -53,7 +53,7 @@ export async function closeShops(tx) {
     const closesOn = l.lastReturn && l.lastReturn > today ? l.lastReturn : today;
     if (closesOn !== s.closesOn) await tx`update shop.shops set closes_on = ${closesOn} where id = ${s.id}`;
     const days = (Date.parse(closesOn) - Date.parse(today)) / 864e5;
-    if (days <= 7 && !s.closeRemindedOn) {
+    if (days <= notice && !s.closeRemindedOn) {
       await tx`update shop.shops set close_reminded_on = ${today} where id = ${s.id}`;
       n += await tellShop(tx, s.id, { kind: 'reminder', closesOn }, null);
     }

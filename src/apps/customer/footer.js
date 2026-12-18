@@ -7,7 +7,7 @@ import { CITIES, cityOf } from '../../data/catalog.js';
 import { PLACES } from '../../data/places.js';
 import { THIRD_PARTY_SPONSORS } from '../../config.js';
 import { store } from '../../store.js';
-import { icon, BRAND } from '../../ui.js';
+import { icon, BRAND, contactItems, supportHours } from '../../ui.js';
 import { T } from '../../i18n.js';
 import { linkTo, footLegal } from '../shell.js';
 
@@ -19,8 +19,8 @@ const groups = (signedIn) => [
   [T('นักเดินทาง'), [['search', T('ค้นหารถเช่า')], signedIn ? ['trips/upcoming', T('การจองของฉัน')] : ['find', T('หาการจองของฉัน')], ['area', T('คู่มือจุดหมาย')],
     ...(THIRD_PARTY_SPONSORS ? [['sponsors', T('สิทธิพิเศษ')]] : []), ...(signedIn ? [] : [['signup', T('สมัครสมาชิก')]])]],
   [T('จุดหมายยอดนิยม'), PLACES.map((p) => [`area/${p.id}`, T('เช่ามอเตอร์ไซค์{city}', { city: cityOf(p.city).name })])],
-  [T('ช่วยเหลือ'), [['help', T('คำถามที่พบบ่อย')], ['help?q=1-1', T('ยกเลิกและเปลี่ยนวัน')], ['help?q=2-0', T('เอกสารที่ใช้รับรถ')], ['help?q=2-1', T('ร้านที่ไม่ยึดพาสปอร์ต')], ['help?q=2-2', T('รถมีปัญหาระหว่างทาง')]]],
-  [T('สำหรับร้านเช่า'), [[linkTo('partner', 'join'), T('ลงทะเบียนร้านเช่า')], [linkTo('partner'), T('จัดการร้าน')], ['help?q=3-1', T('คำถามของร้านเช่า')]]],
+  [T('ช่วยเหลือ'), [['help', T('คำถามที่พบบ่อย')], ['help?q=cancel_free', T('ยกเลิกและเปลี่ยนวัน')], ['help?q=documents', T('เอกสารที่ใช้รับรถ')], ['help?q=passport', T('ร้านที่ไม่ยึดพาสปอร์ต')], ['help?q=breakdown', T('รถมีปัญหาระหว่างทาง')]]],
+  [T('สำหรับร้านเช่า'), [[linkTo('partner', 'join'), T('ลงทะเบียนร้านเช่า')], [linkTo('partner'), T('จัดการร้าน')], ['help?q=shop_fee', T('คำถามของร้านเช่า')]]],
 ];
 
 const html = (signedIn, picks) => {
@@ -29,9 +29,9 @@ const html = (signedIn, picks) => {
     <div class="cn-foot__top">
       <div class="cn-foot__about">
         <a class="gk-brand cn-foot__brand" href="#/home" aria-label="${BRAND}"><span class="gk-mark">${icon('moto')}</span><span class="gk-brand__text"><b>${BRAND}</b><small>${T('จองรถเช่า')}</small></span></a>
-        <p>${T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: store.shops().length, cities: CITIES.length })}</p>
-        <div class="cn-foot__contact"><b>${T('ทีมงานตอบทุกวัน 08:00–22:00 น.')}</b><small>${T('ภาษาไทยและอังกฤษ')}</small>
-          <ul><li>${icon('chat')}<span>${T('แชตในแอป')}</span></li><li>${icon('mail')}<a href="mailto:help@choungang.example">help@choungang.example</a></li><li>${icon('phone')}<a href="tel:020000000">02 000 0000</a></li></ul></div>
+        <p>${T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size })}</p>
+        <div class="cn-foot__contact"><b>${supportHours() || T('ติดต่อทีมงาน')}</b><small>${T('ภาษาไทยและอังกฤษ')}</small>
+          <ul>${contactItems()}</ul></div>
       </div>
       <div class="cn-foot__cols">${g.map(([title, items]) => `<nav class="cn-foot__col" aria-label="${title}"><h2>${title}</h2>${list(items)}</nav>`).join('')}</div>
       <div class="cn-foot__acc" data-foot-acc></div>

@@ -9,7 +9,7 @@ import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { adm, when, day, pager, problem, askReason, who } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
-import { CATEGORY_TH } from '../../../data/tours.js';
+import { choiceName } from '../../../data/choices.js';
 
 const STATUS = { pending: ['รอตรวจ', 'accent'], published: ['ขายอยู่', 'good'], rejected: ['ไม่ผ่าน', ''], paused: ['ร้านพักขาย', 'warn'] };
 const RULES = 'ผ่านเมื่อเป็นทริปจริงที่ถูกกฎหมาย (เรือและดำน้ำต้องเป็นผู้ประกอบการที่มีใบอนุญาต) ราคาเป็นราคาจริงทั้งหมด ค่าใช้จ่ายวันเดินทางระบุใน "ไม่รวม" และข้อความกับรูปตรงกับทริป';
@@ -21,7 +21,7 @@ let filter = 'pending', kind = 'trips';
 
 const itemHTML = (t) => `<li class="gk-card cn-adm__item cn-tourcheck" data-id="${esc(t.id)}">
   <div class="cn-adm__row"><span><b>${esc(t.titleTh)}</b>
-      <small class="cn-muted">· ${esc(CATEGORY_TH[t.category] || t.category)} · ${esc(t.city)} · <a href="${linkTo('customer', `search/${t.shopSlug}`)}" target="_blank" rel="noopener">${esc(t.shop)}</a>${t.author ? ` (${esc(t.author)})` : ''} · ส่ง ${when(t.updatedAt || t.createdAt)}</small></span>
+      <small class="cn-muted">· ${esc(choiceName('tour_category', t.category))} · ${esc(t.city)} · <a href="${linkTo('customer', `search/${t.shopSlug}`)}" target="_blank" rel="noopener">${esc(t.shop)}</a>${t.author ? ` (${esc(t.author)})` : ''} · ส่ง ${when(t.updatedAt || t.createdAt)}</small></span>
     ${C.tag(...(STATUS[t.status] || [t.status, '']))}</div>
   ${t.photos?.length ? `<div class="cn-tourcheck__photos">${t.photos.map((p) => `<img src="${esc(p)}" alt="" loading="lazy">`).join('')}</div>` : '<p class="cn-muted cn-small">ไม่มีรูป (ลูกค้าเห็นภาพวาดตามประเภท)</p>'}
   ${t.summaryTh ? `<p class="cn-prev__text">${esc(t.summaryTh)}</p>` : ''}

@@ -24,15 +24,15 @@ export default {
     <section class="gk-card cn-adm__recent"><h2 class="cn-h3">ทีมงานทำอะไรล่าสุด</h2><ul class="cn-adm__log" data-recent></ul>
       <a class="cn-adm__more" href="#/audit">ดูประวัติการแก้ไขทั้งหมด ${icon('arrowR')}</a></section>`,
   mount(el) {
-    adm('/overview').then(({ counts: n, recent }) => {
+    adm('/overview').then(({ counts: n, recent, lines: L = { overdueHours: 3, lowScore: 5, waitingDays: 2 } }) => {   // the lines from ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน
       el.querySelector('[data-tiles]').innerHTML = [
         tile('#/applications', 'ร้านที่สมัครใหม่', n.applicationsNew, 'รอทีมโทรกลับ', true),
         tile('#/shops?status=pending', 'ร้านใหม่รอเปิด', n.shopsToOpen, 'ร้านตั้งค่าเสร็จ ส่งให้ทีมตรวจแล้ว', true),
         tile('#/changes', 'คำขอแก้ข้อมูลร้าน', n.changesToReview, 'ร้านขอเปลี่ยนชื่อ ที่อยู่ หรือตำแหน่ง', true),
         tile('#/bookings?status=overbooked', 'จองซ้อนที่ร้านยังไม่จัดการ', n.overbooked, n.overbookedLate ? `<b>เกินเวลาแล้ว ${n.overbookedLate} รายการ</b> โทรหาร้าน` : 'PMS ของร้านไม่มีรถว่างให้', true),
-        tile('#/bookings?status=overdue', 'รับรถเลยเวลา 3 ชม.', n.pickupsOverdue, 'ร้านยังไม่กดส่งมอบรถ หรือลูกค้าไม่มา', true),
-        tile('#/reviews', 'รีวิวคะแนนต่ำกว่า 5', n.lowReviews, 'ใน 30 วัน ดูว่ามีปัญหาที่ร้านไหม', true),
-        tile('#/questions?filter=open', 'คำถามรอร้านตอบเกิน 2 วัน', n.questionsWaiting, 'ร้านอาจไม่ได้ดูหน้า "คำถาม"', true),
+        tile('#/bookings?status=overdue', `รับรถเลยเวลา ${L.overdueHours} ชม.`, n.pickupsOverdue, 'ร้านยังไม่กดส่งมอบรถ หรือลูกค้าไม่มา', true),
+        tile('#/reviews', `รีวิวคะแนนต่ำกว่า ${L.lowScore}`, n.lowReviews, 'ใน 30 วัน ดูว่ามีปัญหาที่ร้านไหม', true),
+        tile('#/questions?filter=open', `คำถามรอร้านตอบเกิน ${L.waitingDays} วัน`, n.questionsWaiting, 'ร้านอาจไม่ได้ดูหน้า "คำถาม"', true),
         tile('#/bookings', 'การจองใน 7 วัน', n.bookingsWeek, `ยกเลิก ${n.cancelledWeek.toLocaleString('th-TH')} · รับรถวันนี้ ${n.pickupsToday}`),
         tile('#/shops', 'ร้านที่เปิดอยู่', n.shopsActive, n.shopsSuspended ? `ระงับอยู่ ${n.shopsSuspended} ร้าน` : 'ไม่มีร้านที่ถูกระงับ'),
       ].join('');

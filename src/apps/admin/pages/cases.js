@@ -9,12 +9,13 @@ import * as M from '@gecko-ui-kit/motion';
 import { adm, satang, when, day, problem, pager, who, askReason } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 import { flag, avatar, openCustomer } from './customers.js';
+import { choicesOf, choiceOf, choiceName, choiceDetail } from '../../../data/choices.js';
 
 const FILTERS = [['open', 'เปิดอยู่'], ['mine', 'ของฉัน'], ['unassigned', 'ยังไม่มีคนรับ'], ['closed', 'ปิดแล้ว']];
 export const STATUS = { new: ['เปิดใหม่', 'accent'], in_review: ['กำลังดู', 'warn'], waiting_shop: ['รอร้านตอบ', ''], waiting_customer: ['รอลูกค้าตอบ', ''], closed: ['ปิดแล้ว', 'good'] };
-const KIND = { deposit: 'มัดจำ', damage: 'ความเสียหาย', no_bike: 'ร้านไม่มีรถ', extra_charge: 'ค่าใช้จ่ายเพิ่ม', service: 'บริการ เช่น ส่งรถช้า', refund: 'การคืนเงิน', other: 'อื่นๆ' };
-const OUTCOME = { shop_right: ['ร้านถูก', 'ไม่คืนเงิน'], partial_refund: ['คืนบางส่วน', 'คืนลูกค้าบางส่วน'], full_refund: ['คืนเต็ม', 'คืนลูกค้าเต็มยอด'],
-  customer_pays: ['ลูกค้าจ่ายร้าน', 'ลูกค้าต้องจ่ายเพิ่ม'], withdrawn: ['ถอนเรื่อง', 'ผู้แจ้งไม่ติดใจแล้ว'] };
+/* kinds and outcomes: catalog.choices 'case_kind' / 'case_outcome' (0062, หลังบ้าน › รายการตัวเลือก) */
+const KIND = new Proxy({}, { get: (_, k) => choiceName('case_kind', k) });
+const OUTCOME = new Proxy({}, { get: (_, k) => (choiceOf('case_outcome', k) ? [choiceName('case_outcome', k), choiceDetail('case_outcome', k)] : undefined) });
 const WITH_AMOUNT = ['partial_refund', 'full_refund', 'customer_pays'];
 const RAISED = { customer: 'ลูกค้า', shop: 'ร้าน' };
 const FUEL = ['หมด', '1/4', '1/2', '3/4', 'เต็ม'];
@@ -153,7 +154,7 @@ const caseHTML = ({ complaint: x, handover: h, photos, events, staff }, inline) 
         ${C.btn('ส่ง', { size: 'sm', icon: 'send', type: 'submit' })}</div></form>
       <ul class="cn-tl">${events.map((e) => eventHTML(e, staff)).join('')}</ul></section>
     ${open ? `<form class="cn-case__decide" data-decide><b>ผลสรุป</b>
-      <div class="cn-opts" role="radiogroup" aria-label="ผลสรุป">${Object.entries(OUTCOME).map(([k, [t, s]]) => `<label class="cn-opt"><input type="radio" name="outcome" value="${k}" required><b>${t}</b><small>${s}</small></label>`).join('')}</div>
+      <div class="cn-opts" role="radiogroup" aria-label="ผลสรุป">${choicesOf('case_outcome').map(({ code: k, nameTh: t, detailTh: s }) => `<label class="cn-opt"><input type="radio" name="outcome" value="${k}" required><b>${t}</b><small>${s}</small></label>`).join('')}</div>
       <label class="gk-field" data-amount hidden><span>ยอด (บาท)</span><input class="gk-input" type="number" name="amount" min="0" max="1000000" step="1" inputmode="numeric"></label>
       <label class="gk-field"><span>เหตุผล (ส่งถึงลูกค้าและร้านในอีเมลปิดเรื่อง)</span><textarea class="gk-input" name="note" rows="2" minlength="5" maxlength="500" required placeholder="เช่น รูปแยกรอยเดิมกับรอยใหม่ไม่ชัด แบ่งกันคนละครึ่ง"></textarea></label>
       <p class="cn-muted cn-case__hint">${icon('info')}<span>บันทึกผลอย่างเดียว เงินคืนทำที่หน้า “คืนเงินและโอนให้ร้าน” ตามขั้นตอนการเงินเดิม</span></p>
@@ -254,7 +255,7 @@ function openNew(anchor) {
     body: C.raw(`<form class="cn-newcase" data-form novalidate>
       <label class="gk-field"><span>เลขการจอง</span><input class="gk-input" name="bookingRef" required pattern="\\d{4}\\.\\d{3}\\.\\d{3}" placeholder="เช่น 1903.757.952" inputmode="decimal" autocomplete="off"></label>
       <div class="gk-field"><span>ใครแจ้ง</span>${C.seg('raisedBy', [['customer', 'ลูกค้า'], ['shop', 'ร้าน']], 'customer', { size: 'sm' })}</div>
-      <label class="gk-field"><span>เรื่อง</span><select class="gk-input" name="kind">${Object.entries(KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="gk-field"><span>เรื่อง</span><select class="gk-input" name="kind">${choicesOf('case_kind').map(({ code: k, nameTh: v }) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></label>
       <label class="gk-field"><span>หัวเรื่อง</span><input class="gk-input" name="title" required minlength="3" maxlength="120" placeholder="เช่น หักมัดจำค่ารอยขีดข่วน"></label>
       <label class="gk-field"><span>สิ่งที่ผู้แจ้งเล่า</span><textarea class="gk-input" name="detail" rows="4" required minlength="5" maxlength="2000"></textarea></label>
       <label class="gk-field"><span>ยอดที่โต้แย้ง (บาท ไม่บังคับ)</span><input class="gk-input" type="number" name="amount" min="0" max="1000000" step="1" inputmode="numeric"></label>

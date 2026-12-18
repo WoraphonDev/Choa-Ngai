@@ -11,8 +11,11 @@ import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
 import { reviewHTML, businessBody, openBook, decideBusiness, kv } from './shops.js';
 import { openCase, STATUS as CASE } from './cases.js';
+import { choiceName, choicePairs } from '../../../data/choices.js';
 
-const CH = { call: 'โทร', line: 'LINE', email: 'อีเมล', visit: 'เข้าพบ', note: 'บันทึก' };
+/* contact channels: catalog.choices 'contact_channel' (0062, หลังบ้าน › รายการตัวเลือก); an old note keeps its channel's name */
+const CH = new Proxy({}, { get: (_, k) => choiceName('contact_channel', k) });
+const firstChannel = () => choicePairs('contact_channel')[0]?.[0] || 'note';
 const pct = (r) => `${+(Number(r) * 100).toFixed(2)}%`;
 const onDay = (iso) => day(`${iso}T12:00:00+07:00`);
 const isAdmin = () => who.role === 'admin';
@@ -135,7 +138,7 @@ export default {
         <div class="cn-shp__kpi"><span>คะแนนรีวิว</span><b>${s.shop.reviewScore == null ? '–' : Number(s.shop.reviewScore).toFixed(1)}</b><small>${s.shop.reviewCount} รีวิว</small></div></div>`;
     };
     const noteForm = (where) => `<form class="cn-shp__note" data-form="note" data-where="${where}" novalidate>
-      ${C.seg('channel', Object.entries(CH), 'call', { size: 'sm' })}
+      ${C.seg('channel', choicePairs('contact_channel'), firstChannel(), { size: 'sm' })}
       <textarea class="gk-input" name="body" rows="2" maxlength="1000" required placeholder="คุยเรื่องอะไร ตกลงอะไรไว้ เช่น แจ้งเรื่อง C-1042 ให้ส่งรูปตอนรับคืนภายใน 19 ธ.ค." aria-label="บันทึกการติดต่อ"></textarea>
       <p class="cn-bad" data-err hidden></p><div class="cn-shp__acts">${C.btn('บันทึก', { size: 'sm', variant: 'primary', attrs: 'data-submit' })}</div></form>`;
 
@@ -299,7 +302,7 @@ export default {
     /* ปิดร้านถาวร (A10 B): stop new bookings and close after the last one, or close now and cancel what is waiting */
     function closeShop() {
       const sh = s.shop, l = s.live, reasons = s.closeReasons;
-      let mode = l.live ? 'wind_down' : 'now', reason = 'owner';
+      let mode = l.live ? 'wind_down' : 'now', reason = reasons.owner ? 'owner' : Object.keys(reasons)[0];
       const today = s.commission.today, last = l.lastReturn && l.lastReturn > today ? l.lastReturn : today;
       const months = () => {   // the month starts between today and the closing day, for the bar under it
         const a = new Date(`${today}T00:00:00Z`), b = new Date(`${last}T00:00:00Z`), span = (b - a) / 864e5 || 1, out = [];
@@ -385,7 +388,7 @@ export default {
       f.querySelector('[data-close]')?.addEventListener('click', () => f.closest('.gk-drawer, .gk-sheet')?.querySelector('[data-close], .gk-drawer__close')?.click());
     };
     function bindNote(f, close) {
-      let channel = 'call';
+      let channel = firstChannel();
       C.bindSeg(f, (n, v) => { channel = v; });
       onSend(f, async (btn) => {
         const text = f.body.value.trim();

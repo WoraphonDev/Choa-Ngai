@@ -12,6 +12,7 @@ import { bestPlan, loadOffers } from '../lib/offers.js';
 import { daysOf } from '../lib/pricing.js';
 import { REVIEW_BANDS as BANDS, REVIEW_TOPICS as TOPICS } from '../../src/config.js';
 import { settingsOf } from '../lib/settings.js';
+import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
 
@@ -28,7 +29,10 @@ export const SHOP_FIELDS = (tx) => tx`
   (select md.storage_key from shop.shop_photos sp join content.media md on md.id = sp.media_id
     where sp.shop_id = s.id and sp.archived_at is null order by sp.sort_order limit 1) as cover,
   array(select f.code from shop.shop_facilities sf join catalog.facilities f on f.id = sf.facility_id
-         where sf.shop_id = s.id and sf.archived_at is null order by f.code) as facilities`;
+         where sf.shop_id = s.id and sf.archived_at is null order by f.code) as facilities,
+  s.listed_at,
+  (select coalesce(json_agg(json_build_object('minDays', d.min_days, 'pct', d.discount_pct::float) order by d.min_days), '[]'::json)
+     from shop.long_stay_discounts d where d.shop_id = s.id and d.archived_at is null) as deals`;
 /** photoUrl: key → address (mediaUrl with the app's storage: an uploaded cover may live in a bucket) */
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
@@ -54,9 +58,64 @@ export function publicRoutes(sql, { storage = null } = {}) {
     return c.json({ settings: await settingsOf(tx) });
   }));
 
+  /* the lists people pick from (catalog.choices, 0062): src/data/choices.js applyChoices. Archived rows come too, marked,
+     so an old record still reads its name; the pages offer only the live ones */
+  r.get('/choices', (c) => withCtx(sql, {}, async (tx) => {
+    c.header('cache-control', 'public, max-age=60');
+    return c.json({ choices: await choicesOf(tx) });
+  }));
+
+  /* the help page's questions (content.faqs, 0063): published ones, in their groups' order; the page picks the language */
+  r.get('/faqs', (c) => withCtx(sql, {}, async (tx) => {
+    c.header('cache-control', 'public, max-age=60');
+    return c.json({ faqs: await tx`
+      select f.code, f.group_code, f.question_th, f.question_en, f.question_zh, f.answer_th, f.answer_en, f.answer_zh, f.shows_when
+      from content.faqs f join catalog.choices g on g.list_code = 'faq_group' and g.code = f.group_code
+      where f.status = 'published' and f.archived_at is null and g.archived_at is null
+      order by g.sort_order, f.sort_order, f.created_at` });
+  }));
+
+  /* the sponsors showing today (ads.sponsors, 0063): src/data/sponsors.js applySponsors; the site shows them only while
+     the back office's switch (site.sponsors) is on */
+  r.get('/sponsors', (c) => withCtx(sql, {}, async (tx) => {
+    c.header('cache-control', 'public, max-age=60');
+    return c.json({ sponsors: await tx`
+      select s.code, s.name, s.tier, s.category_code, s.icon, s.color, s.tagline_th, s.tagline_en, s.offer_th, s.offer_en, s.promo_code,
+             s.cta_th, s.cta_en, s.url, s.ad_title_th, s.ad_title_en, s.ad_text_th, s.ad_text_en, s.placements, ci.code as city
+      from ads.sponsors s left join catalog.cities ci on ci.id = s.city_id
+      where s.archived_at is null and s.paused_at is null and s.starts_on <= (now() at time zone 'Asia/Bangkok')::date
+        and (s.ends_on is null or s.ends_on >= (now() at time zone 'Asia/Bangkok')::date)
+      order by s.sort_order, s.name` });
+  }));
+
+  /* a sponsor seen or clicked: like /ads/events, nothing personal, the tab's random id kept only as a hash */
+  const perIpSponsor = limiter({ max: 120, windowMs: 60_000 });
+  r.post('/sponsors/events', async (c) => {
+    const input = parse(z.object({ sponsor: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), kind: z.enum(['view', 'click']),
+      placement: z.enum(['bar', 'page', 'feed', 'detail', 'saved']), city: z.string().regex(/^[a-z]{2,10}$/).nullish(),
+      session: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }), await body(c));
+    const ip = ipOf(c);
+    if (!perIpSponsor.ok(ip)) fail(429, 'too_many_tries');
+    perIpSponsor.hit(ip);
+    const hash = createHash('sha256').update(`sponsor:${input.session}`).digest('hex');
+    const [row] = await withCtx(sql, {}, (tx) => tx`select ads.record_sponsor_event(${input.sponsor}, ${input.kind}, ${input.placement}, ${input.city ?? null}, ${hash}) as ok`);
+    return c.json({ ok: !!row?.ok });
+  });
+
+  /* a destination's written topics (content.area_contents): the published ones, every language */
+  r.get('/area-texts/:city', (c) => withCtx(sql, {}, async (tx) => {
+    const city = parse(z.string().regex(/^[a-z0-9-]{2,60}$/), c.req.param('city'));
+    c.header('cache-control', 'public, max-age=60');
+    return c.json({ texts: await tx`
+      select a.language, a.section_code, a.title, a.body, a.published_at
+      from content.area_contents a join catalog.cities ci on ci.id = a.city_id
+      where (ci.code = ${city} or ci.slug = ${city}) and a.status = 'published' and a.archived_at is null` });
+  }));
+
   r.get('/cities', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => c.json({
     cities: await tx`
-      select c.code, c.slug, c.name_th, c.name_en, c.name_zh, c.centre_name_th, c.is_island,
+      select c.code, c.slug, c.name_th, c.name_en, c.name_zh, c.centre_name_th, c.centre_name_en, c.is_island,
+             st_y(c.centre_point::geometry) as lat, st_x(c.centre_point::geometry) as lng,
              count(distinct s.id)::int as shops, min(f.base_price_per_day) as from_price_per_day,
              (select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id
                where cp.city_id = c.id order by cp.sort_order limit 1) as photo
@@ -72,6 +131,25 @@ export function publicRoutes(sql, { storage = null } = {}) {
                      from catalog.bike_models m join catalog.bike_types t on t.id = m.bike_type_id where m.archived_at is null order by m.engine_cc, m.name`,
     facilities: await tx`select code, name_th, name_en, icon from catalog.facilities where archived_at is null order by code`,
   })));
+
+  /* every shop on the site, without dates: what the pages show of a shop before any search (cards, home, guides,
+     the map): its card, base prices per line and the plans it sells with their discount, add-ons and hours.
+     The web app builds its shop list from this (src/data/catalog.js loadLive), never from sample data. */
+  r.get('/shops', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => {
+    const shops = await tx`select ${SHOP_FIELDS(tx)} from shop.shops s join catalog.cities c on c.id = s.city_id
+                           where s.status = 'active' and s.archived_at is null order by s.review_score desc nulls last, s.slug`;
+    const ids = shops.map((s) => s.id);
+    const [offers, hours, allAddons] = await Promise.all([loadOffers(tx, ids, [todayTh()]), hoursOf(tx, ids),
+      tx`select shop_id, code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = any(${ids}::uuid[]) and is_active and archived_at is null order by price, code`]);
+    c.header('cache-control', 'private, max-age=30');
+    return c.json({ shops: shops.map((s) => ({
+      ...shopCard(s, photoUrl), hours: hours.get(s.id).week, closures: hours.get(s.id).closures,
+      addons: allAddons.filter((a) => a.shopId === s.id).map(({ shopId, ...a }) => a),
+      lines: offers.get(s.id).map((l) => ({ model: l.model, modelName: l.modelName, type: l.type, engineCc: l.engineCc, gear: l.gear, units: l.units,
+        basePricePerDay: l.basePricePerDay, photo: photoUrl(l.photo),
+        plans: l.plans.map((p) => ({ code: p.code, nameTh: p.nameTh, nameEn: p.nameEn, paymentTiming: p.paymentTiming, discountPct: Number(p.discountPct), includesInsurance: p.includesInsurance })) })),
+    })) });
+  }));
 
   /* search: every active shop in the city, with what it can rent for these days; shops with nothing free go last */
   const SearchQ = period.extend({

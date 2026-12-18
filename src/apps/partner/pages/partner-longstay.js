@@ -56,7 +56,7 @@ export function mountDeals(el, shop, onSaved) {
       body: C.raw(`<div class="cn-tiers" data-tiers>${dealsOf(s).map(row).join('')}</div>
         <div class="cn-tiers__add">${C.btn(T('เพิ่มขั้น'), { icon: 'plus', size: 'sm', attrs: 'data-add' })}<small class="cn-muted">${T('ได้สูงสุด {n} ขั้น · ลดได้ 1–50%', { n: MAX })}</small></div>
         <p class="cn-busy cn-busy--warn" data-err role="alert" hidden></p>
-        <p class="cn-muted cn-tiers__note">${icon('info')} <span>${T('มีผลกับการจองใหม่ทันที การจองเดิมไม่เปลี่ยนราคา · แพ็กเกจไม่คืนเงินลดต่ออีก 10%')}</span></p>`),
+        <p class="cn-muted cn-tiers__note">${icon('info')} <span>${T('มีผลกับการจองใหม่ทันที การจองเดิมไม่เปลี่ยนราคา')}${s.plans?.includes('nonref') ? ` · ${T('แพ็กเกจไม่คืนเงินลดต่ออีก {pct}%', { pct: Math.round(s.fleet.find((l) => l.planPct)?.planPct?.nonref ?? s.nonrefPct ?? 10) })}` : ''}</span></p>`),
       foot: C.raw(`<span class="cn-grow"></span>${C.btn(T('ยกเลิก'), { attrs: 'data-close' })}${C.btn(T('บันทึก'), { variant: 'primary', icon: 'check', attrs: 'data-save' })}`),
       onMount: (m, close) => {
         const box = m.querySelector('[data-tiers]'), err = m.querySelector('[data-err]'), add = m.querySelector('[data-add]');

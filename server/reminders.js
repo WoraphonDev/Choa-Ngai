@@ -11,18 +11,20 @@
 import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
 import { closeShops } from './lib/shop-closing.js';
+import { settingsOf } from './lib/settings.js';
 
 const WHEN = new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
 export const RULES = [
   { key: 'pickup', done: 'reminded_pickup_at', event: 'email.booking_reminder_pickup', pref: 'email_reminders',
-    due: (tx) => tx`b.status = 'confirmed' and b.pick_at > now() + interval '2 hours' and b.pick_at <= now() + interval '26 hours'
+    /* how far ahead and after: หลังบ้าน › ค่าตั้งค่ากลาง › อีเมลเตือน (sys.settings reminder.*, 0061) */
+    due: (tx, st) => tx`b.status = 'confirmed' and b.pick_at > now() + interval '2 hours' and b.pick_at <= now() + make_interval(hours => ${st['reminder.pickup_hours']})
                     and b.created_at < now() - interval '2 hours'`,   // just booked: the confirmation says it all
     bell: (b) => ({ title: `พรุ่งนี้รับรถที่ ${b.shopName}`, body: `${WHEN.format(new Date(b.pickAt))} น. · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` }) },
   { key: 'return', done: 'reminded_return_at', event: 'email.booking_reminder_return', pref: 'email_reminders',
-    due: (tx) => tx`b.status = 'picked_up' and b.return_at > now() + interval '1 hour' and b.return_at <= now() + interval '14 hours'` },
+    due: (tx, st) => tx`b.status = 'picked_up' and b.return_at > now() + interval '1 hour' and b.return_at <= now() + make_interval(hours => ${st['reminder.return_hours']})` },
   { key: 'review', done: 'review_asked_at', event: 'email.review_request', pref: 'email_review_requests',
-    due: (tx) => tx`b.status = 'returned' and b.returned_at <= now() - interval '20 hours' and b.returned_at > now() - interval '7 days'
+    due: (tx, st) => tx`b.status = 'returned' and b.returned_at <= now() - make_interval(hours => ${st['reminder.review_after_hours']}) and b.returned_at > now() - interval '7 days'
                     and not exists (select 1 from booking.reviews r where r.booking_id = b.id)` },
 ];
 
@@ -54,10 +56,10 @@ async function addonIdeas(tx, b) {
 }
 
 /** the day before a trip: a bell and (email_reminders) an email, once per booking (reminded_at) */
-async function tourReminders(tx, batch) {
+async function tourReminders(tx, batch, st) {
   const due = await tx`
     select b.id from tour.bookings b where b.status = 'confirmed' and b.reminded_at is null
-      and b.start_at > now() + interval '2 hours' and b.start_at <= now() + interval '26 hours' and b.created_at < now() - interval '2 hours'
+      and b.start_at > now() + interval '2 hours' and b.start_at <= now() + make_interval(hours => ${st['reminder.pickup_hours']}) and b.created_at < now() - interval '2 hours'
     order by b.id limit ${batch} for update of b skip locked`;
   let n = 0;
   for (const { id } of due) {
@@ -118,10 +120,11 @@ export function createReminders({ worker, storage = null, log = console, every =
   /** one pass over every rule → how many emails were queued */
   async function runOnce() {
     let queued = 0;
+    const st = await worker.begin((tx) => settingsOf(tx)), cutoff = st['booking.addons_cutoff_hours'];
     for (const rule of RULES) {
       queued += await worker.begin(async (tx) => {
         const due = await tx`
-          select b.id from booking.bookings b where ${rule.due(tx)} and ${tx(rule.done)} is null
+          select b.id from booking.bookings b where ${rule.due(tx, st)} and ${tx(rule.done)} is null
           order by b.id limit ${batch} for update of b skip locked`;
         let n = 0;
         for (const { id } of due) {
@@ -136,19 +139,19 @@ export function createReminders({ worker, storage = null, log = console, every =
           if (!u.wants || !b.guest?.email) continue;
           const [place] = await tx`select address, st_y(location::geometry) as lat, st_x(location::geometry) as lng from shop.shops where id = ${b.shopId}`;
           const trips = rule.key === 'pickup' ? await tripIdeas(tx, b) : [];
-          const extras = rule.key === 'pickup' && new Date(b.pickAt) - Date.now() > 2 * 36e5 ? await addonIdeas(tx, b) : [];   // still in time to add (until 2 h before)
+          const extras = rule.key === 'pickup' && new Date(b.pickAt) - Date.now() > cutoff * 36e5 ? await addonIdeas(tx, b) : [];   // still in time to add (booking.addons_cutoff_hours)
           await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
-                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras } : {}) })})`;
+                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras, addonsCutoffHours: cutoff } : {}) })})`;
           n++;
         }
         return n;
       });
     }
-    queued += await worker.begin((tx) => tourReminders(tx, batch));
+    queued += await worker.begin((tx) => tourReminders(tx, batch, st));
     queued += await worker.begin((tx) => bikePaperReminders(tx));
-    queued += await worker.begin((tx) => closeShops(tx));   // closing shops: the day moves with the last booking, then closed (0059)
+    queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
     if (queued) onQueued();
-    if (storage) await purgeDocuments({ worker, storage, log, batch }).catch((e) => log.error?.('documents:', e.message));
+    if (storage) await purgeDocuments({ worker, storage, log, batch, keepDays: st['legal.document_keep_days'] }).catch((e) => log.error?.('documents:', e.message));
     return queued;
   }
 

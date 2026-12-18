@@ -6,7 +6,9 @@
 import { CITIES, cityOf, kmBetween } from './catalog.js';
 
 export { INDEX_MIN } from '../config.js';   // below this many bikes a destination page is noindex (the server's pages too)
-export const SITE = 'https://choungang.example';   // the real domain is not decided yet
+/* the site's address in canonical links and JSON-LD: the same VITE_SITE_URL as the links between the apps (src/apps/shell.js)
+   and the server's SITE_URL, set when the site is built for its real domain; this page's own address until then */
+export const SITE = ((import.meta.env?.VITE_SITE_URL || '') || (typeof location !== 'undefined' ? location.origin : '')).replace(/\/$/, '');
 
 /* one page per destination, made from the catalog: like the big booking sites, a page needs no hand-written text to exist */
 const META = {
@@ -27,10 +29,12 @@ export const SPOT_EN = {
 };
 export const spotName = (th, l) => (l === 'th' ? th : SPOT_EN[th] || th);
 
+/* on the real backend a destination's slug, Chinese name and island flag come from the back office (catalog.cities);
+   META stays for the demo and for the search aliases, which the catalog does not have yet */
 export const PLACES = CITIES.map((c) => ({
-  id: META[c.id].id, city: c.id, island: !!META[c.id].island,
-  name: { th: c.th, en: c.en, zh: META[c.id].zh },
-  aliases: META[c.id].aliases || [],
+  id: c.slug || META[c.id]?.id || c.id, city: c.id, island: c.island ?? !!META[c.id]?.island,
+  name: { th: c.th, en: c.en, zh: c.zh || META[c.id]?.zh || c.en },
+  aliases: META[c.id]?.aliases || [],
   factSheet: { collected: null, by: null },
   /* optional extra text from people who know the place (checked by the team); null = not written yet */
   text: { th: {}, en: {} },

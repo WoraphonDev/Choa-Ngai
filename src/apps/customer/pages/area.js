@@ -11,6 +11,7 @@ import { scenePhoto } from '../../../data/art.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
 import { guideOf } from '../../../guides.js';
+import { REMOTE, api } from '../../../remote.js';
 import { subList, tipsCard } from './area-sub.js';
 import { mountTourList } from '../tours-ui.js';
 
@@ -152,7 +153,7 @@ function teamPanel(place, f) {
       <div class="cn-gate is-wait"><small>${tr('เนื้อหาเสริมจากคนในพื้นที่ (ไม่บังคับ)')}</small><b>${tr('ยังเพิ่มได้ {n} หัวข้อ', { n: left.th })}</b><span>${tr('ไทย {th} · อังกฤษ {en} · จีนแปลจากอังกฤษที่ตรวจแล้ว', { th: left.th, en: left.en })}</span></div>
     </div>
     <div class="cn-areateam__mores"><details class="cn-areateam__more">
-      <summary>${tr('หัวข้อเสริมที่ยังไม่มี (เขียนจาก docs/content/fact-sheet-template.md แล้วใส่ใน src/data/places.js)')}</summary>
+      <summary>${tr('หัวข้อเสริมที่ยังไม่มี (เขียนจาก docs/content/fact-sheet-template.md แล้วใส่ในหลังบ้าน › คู่มือจุดหมาย)')}</summary>
       <div class="cn-areawritten">${SECTIONS.filter((x) => !place.text.th[x.id]).map((x) => todo(x.title.th, x.ref, x.ask)).join('')}</div>
     </details>
     <details class="cn-areateam__more">
@@ -163,6 +164,16 @@ function teamPanel(place, f) {
     </details></div>`;
 }
 
+/* a written topic: plain text from หลังบ้าน › คู่มือจุดหมาย (content.area_contents), a paragraph per blank line */
+const paras = (s) => String(s).split(/\n{2,}/).map((x) => `<p class="cn-p">${esc(x).replace(/\n/g, '<br>')}</p>`).join('');
+
+/** the destination's published topics on top of the sample ones (src/data/places.js), as page() reads them */
+const withTexts = (place, rows) => {
+  const text = Object.fromEntries(['th', 'en', 'zh'].map((l) => [l, { ...(place.text[l] || {}) }]));
+  for (const r of rows) Object.assign(text[r.language] ||= {}, { [r.sectionCode]: r.body, [`${r.sectionCode}:title`]: r.title });
+  return { ...place, text };
+};
+
 function page(place, f, l) {
   const w = T[l], v = vars(place, f, l), text = place.text[l] || {};
   const date = new Date().toLocaleDateString(LOCALES[l], { day: 'numeric', month: 'short', year: 'numeric' });
@@ -170,7 +181,7 @@ function page(place, f, l) {
   const hl = l === 'zh' ? 'zh-Hans' : l;
 
   /* extra text from people who know the place shows only once it is written; nothing is asked of the visitor */
-  const written = l === 'zh' ? '' : SECTIONS.filter((x) => text[x.id]).map((x) => C.card({ title: x.title[l], body: `<p class="cn-p">${text[x.id]}</p>` })).join('');
+  const written = SECTIONS.filter((x) => text[x.id]).map((x) => C.card({ title: esc(text[`${x.id}:title`] || x.title[l]), body: paras(text[x.id]) })).join('');
   const faq = FAQ.filter((q) => q.auto || (l !== 'zh' && text[`faq_${q.id}`]));
 
   return `
@@ -245,7 +256,8 @@ export default {
   mount(el, sub, app, route) {
     const host = el.querySelector('#cn-area'); if (!host) return;
     if (!team(route)) lang = pageLang();   // a preview in another language from the team's switch does not stay for travellers (/zh/… opens in Chinese)
-    const place = current(route), city = cityOf(place.city);
+    let place = current(route);
+    const city = cityOf(place.city);
     const ld = document.createElement('script'); ld.type = 'application/ld+json'; ld.id = 'cn-ldjson';
     const robots = document.createElement('meta'); robots.name = 'robots';
     document.head.append(ld, robots);
@@ -288,6 +300,8 @@ export default {
       box.hidden = false;
     }).catch(() => {});   // the rest of the page stands without them
     draw();
+    /* the topics written in the back office: drawn again once they come (none: the page stays as it is) */
+    if (REMOTE) api(`/area-texts/${encodeURIComponent(place.city)}`).then((r) => { if (alive && r.texts?.length) { place = withTexts(place, r.texts); draw(); } }, () => {});
     const bar = el.querySelector('.cn-areabar');
     bar && C.bindSeg(bar, (name, v) => { if (name === 'lang') { lang = v; draw(); } });
 

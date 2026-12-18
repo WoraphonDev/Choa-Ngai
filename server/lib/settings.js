@@ -18,3 +18,7 @@ export async function settingsOf(db) {
 
 /** after the back office changed a value (the same process only, as in the tests): read the table again next time */
 export const forgetSettings = () => { cache = null; };
+
+/** a setting where the code cannot wait for the database (a plain function deep in a response): the copy the last
+    settingsOf read, or src/config.js's default before any read. A route that needs it fresh calls settingsOf first. */
+export const settingNow = (key) => (cache || SETTINGS)[key];

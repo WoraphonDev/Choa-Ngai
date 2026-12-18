@@ -11,12 +11,14 @@ import { MODELS } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, baht, dTime, LOCALE } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
+import { choiceName, choicePairs } from '../../../data/choices.js';
 
 const SIDES = [['front', T('หน้า')], ['back', T('หลัง')], ['left', T('ซ้าย')], ['right', T('ขวา')]];
 const FUEL = [['0', T('หมด')], ['1', '1/4'], ['2', '1/2'], ['3', '3/4'], ['4', T('เต็ม')]];
 const fuelWord = (n) => FUEL[n]?.[1] ?? '—';
-const DOCS = [['id_card', T('บัตรประชาชน')], ['passport', T('พาสปอร์ต')], ['licence_th', T('ใบขับขี่ไทย')], ['licence_intl', T('ใบขับขี่สากล (IDP)')], ['licence_home', T('ใบขับขี่ประเทศลูกค้า')]];
+/* the papers to check: catalog.choices 'handover_doc' (0062, หลังบ้าน › รายการตัวเลือก) */
+const docName = (d) => choiceName('handover_doc', d, LANG);
 const DEPOSIT = [['cash', T('เงินสด')], ['transfer', T('โอนเข้าบัญชีร้าน')], ['passport', T('ฝากพาสปอร์ต (ไม่มีเงินมัดจำ)')], ['none', T('ไม่เก็บมัดจำ')]];
 const word = (list, k) => list.find(([id]) => id === k)?.[1] ?? k;
 const km = (n) => Number(n || 0).toLocaleString(LOCALE);
@@ -89,7 +91,7 @@ const outForm = (b, bikes) => {
   const slots = slotsOf(b);
   return `${slots.map((m, i) => outSlot(b, m, i, bikes, slots.length > 1)).join('')}
   ${bikes.length ? '' : `<p class="cn-muted cn-small">${icon('info')} ${T('เพิ่มทะเบียนรถที่')} <a href="#/fleet">${T('รุ่นรถและราคา › รถแต่ละคัน')}</a> ${T('เพื่อเลือกคันและเตือน พ.ร.บ./ภาษี')}</p>`}
-  <div class="gk-field"><span>${T('ตรวจเอกสาร')}</span>${C.chips(DOCS, docsFor(b.guest || {}), { name: 'docs', multi: true })}</div>
+  <div class="gk-field"><span>${T('ตรวจเอกสาร')}</span>${C.chips(choicePairs('handover_doc', LANG), docsFor(b.guest || {}), { name: 'docs', multi: true })}</div>
   <div class="cn-hand__row">
     ${C.field(T('มัดจำ'), C.select(DEPOSIT, b.deposit > 0 ? 'cash' : 'none', 'name="depositMethod"'), T('ไม่แนะนำให้ยึดพาสปอร์ต'))}
     ${C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="1000000" value="${b.deposit || 0}">`)}
@@ -133,7 +135,7 @@ export const handoverSummary = (h, photos) => {
   return `<dl class="cn-kv">
     <div><dt>${T('ส่งมอบ')}</dt><dd>${dTime(h.outAt)}${h.outBy ? ` · ${esc(h.outBy)}` : ''}</dd></div>
     ${h.inAt ? `<div><dt>${T('รับคืน')}</dt><dd>${dTime(h.inAt)}${h.inBy ? ` · ${esc(h.inBy)}` : ''}</dd></div>` : ''}
-    <div><dt>${T('เอกสาร')}</dt><dd>${h.docsChecked.map((d) => esc(word(DOCS, d))).join(', ')}</dd></div>
+    <div><dt>${T('เอกสาร')}</dt><dd>${h.docsChecked.map((d) => esc(docName(d))).join(', ')}</dd></div>
     <div><dt>${T('มัดจำ')}</dt><dd>${esc(word(DEPOSIT, h.depositMethod))}${h.depositAmount ? ` ${baht(h.depositAmount / 100)}` : ''}</dd></div>
   </dl>
   ${h.bikes.map((x) => `<div class="cn-hand__sum">

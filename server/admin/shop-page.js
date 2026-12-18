@@ -15,14 +15,16 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
-import { REJECT_REASONS, reasonTexts, FIX_DAYS } from '../lib/application-review.js';
+import { reasonTexts, FIX_DAYS } from '../lib/application-review.js';
+import { choicesOf, mustChoose, namesOf } from '../lib/choices.js';
 import { photosOf } from '../lib/onboarding.js';
-import { liveOf, CLOSE_REASONS } from '../lib/shop-closing.js';
+import { liveOf } from '../lib/shop-closing.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
 const percent = z.number().min(0).max(50).refine((n) => Math.round(n * 100) === n * 100, 'two_decimals');
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const CHANNELS = ['call', 'line', 'email', 'visit', 'note'];
+/* contact channels and close reasons: catalog.choices 'contact_channel', 'close_reason' (0062) */
+const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);
 /* what the history of a shop shows, besides the team's own notes */
 const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.commission',
   'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
@@ -89,15 +91,17 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
                                 and least(insurance_expires_on, tax_expires_on) <= current_date + 30 order by 3 limit 10`;
     const [{ notes }] = await tx`select count(*)::int as notes from shop.contact_notes where shop_id = ${id} and archived_at is null`;
     const [photo] = await photosOf(tx, id, storage);
+    const all = await choicesOf(tx);
     return c.json({ shop: { ...shop, photo: photo?.src ?? null }, owners, kpi: k, fleet, complaints, expiring, notesCount: notes,
-      commission: await commissionOf(tx, id), history: await notesOf(tx, id), channels: CHANNELS,
-      live: await liveOf(tx, id), closeReasons: CLOSE_REASONS });
+      commission: await commissionOf(tx, id), history: await notesOf(tx, id), channels: Object.keys(live(all, 'contact_channel')), channelNames: namesOf(all, 'contact_channel'),
+      live: await liveOf(tx, id), closeReasons: live(all, 'close_reason') });
   }));
 
   r.post('/shops/:id/notes', async (c) => {
-    const input = parse(z.object({ channel: z.enum(CHANNELS), body: z.string().trim().min(1).max(1000) }), await body(c));
+    const input = parse(z.object({ channel: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/), body: z.string().trim().min(1).max(1000) }), await body(c));
     return as(db, c, async (tx) => {
       const s = await shopOf(tx, c);
+      await mustChoose(tx, 'contact_channel', input.channel);
       const [n] = await tx`insert into shop.contact_notes (shop_id, channel, body) values (${s.id}, ${input.channel}, ${input.body}) returning id`;
       await audit(tx, c, { shopId: s.id, action: 'shop.note', entityType: 'shop.contact_notes', entityId: n.id, after: { channel: input.channel } });
       return c.json({ history: await notesOf(tx, s.id) }, 201);
@@ -168,11 +172,12 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     const input = parse(z.discriminatedUnion('outcome', [
       z.object({ outcome: z.literal('fix'), items: z.array(z.string().trim().min(3).max(200)).min(1).max(10),
         message: z.string().trim().max(1000).optional(), dueDays: z.union(FIX_DAYS.map((n) => z.literal(n))), note: z.string().trim().max(1000).optional() }),
-      z.object({ outcome: z.literal('reject'), reasons: z.array(z.enum(Object.keys(REJECT_REASONS))).min(1).max(7),
+      z.object({ outcome: z.literal('reject'), reasons: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,29}$/)).min(1).max(7),
         message: z.string().trim().max(1000).optional(), note: z.string().trim().max(1000).optional() }),
     ]), await body(c));
     if (input.outcome === 'reject' && input.reasons.includes('other') && !input.message) fail(422, 'message_required');
     return as(db, c, async (tx) => {
+      if (input.outcome === 'reject') await mustChoose(tx, 'reject_reason', input.reasons);   // also warms the names reasonTexts reads
       const [a] = await tx`select id, user_id, shop_name, status, remark from shop.applications where id = ${id} and archived_at is null for update`;
       if (!a) fail(404, 'not_found');
       if (!['new', 'contacted'].includes(a.status)) fail(409, 'not_open', { status: a.status });
