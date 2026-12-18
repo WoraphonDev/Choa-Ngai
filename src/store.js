@@ -290,8 +290,12 @@ Object.assign(store, {
     if ((state.applications || []).some((a) => a.status === 'new')) throw Object.assign(new Error('already_applied'), { code: 'already_applied' });
     state.applications = [...(state.applications || []), { ...input, id: newId(), status: 'new', createdAt: new Date().toISOString() }]; save();
   },
-  /** this account's applications, newest first: { id, shopName, city, bikes, status (new contacted approved rejected), createdAt } */
+  /** this account's applications, newest first: { id, shopName, city, bikes, status (new contacted needs_fix approved rejected), createdAt } */
   myShopApplications: async () => [...(state.applications || [])].reverse(),
+  /** an application the team sent back (needs_fix, 0058), fixed and sent again */
+  resendShopApplication: async (id, { bikes, phone }) => {
+    state.applications = (state.applications || []).map((a) => (a.id === id ? { ...a, bikes, phone, status: 'new', resentAt: new Date().toISOString() } : a)); save();
+  },
   /* the papers sent with an application (0021): in the sample data only their names, sizes and dates are kept in this
      browser (nothing is sent anywhere); on the API they go to its private storage. Each answers
      { documents: [{ id, kind, fileName, mime, byteSize, createdAt }], complete, missing: [kind], open } */
@@ -844,6 +848,7 @@ if (REMOTE) {
     myQuestions: async (shop) => (me ? (await api(`/me/questions?${qs({ shop: shop.id })}`)).questions.map((x) => ({ ...questionOf(x, shop.id), mine: true })) : []),
     applyAsShop: async (input) => (await api('/shop-applications', { method: 'POST', body: input })).application,
     myShopApplications: async () => (me ? (await api('/me/shop-applications')).applications.map((a) => ({ ...a, bikes: a.bikeCount })) : []),
+    resendShopApplication: (id, input) => api(`/me/shop-applications/${id}/resend`, { method: 'POST', body: input }),
     shopDocuments: (appId) => api(`/me/shop-applications/${appId}/documents`),
     sendShopDocument: (appId, kind, file, opts) => {
       const fd = new FormData(); fd.append('kind', kind); fd.append('file', file);

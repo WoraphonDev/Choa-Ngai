@@ -163,6 +163,9 @@ const caseHTML = ({ complaint: x, handover: h, photos, events, staff }, inline) 
   </div>`;
 };
 
+/* one complaint in a drawer (a sheet on phones), from elsewhere in the back office, e.g. the shop page */
+export const openCase = (ref, refresh) => drawer({ title: esc(ref), body: C.raw('<p class="cn-muted">กำลังโหลด…</p>'),
+  onMount: (box) => renderCase(box.querySelector('.gk-drawer__body'), ref, { refresh, titleEl: box.querySelector('.gk-drawer__title h3') }) });
 async function renderCase(box, ref, { refresh, inline = false, titleEl } = {}) {
   if (!box) return;
   let r;

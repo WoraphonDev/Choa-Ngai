@@ -690,7 +690,7 @@ table('core', 'platform_staff', 'ทีมงานแพลตฟอร์ม�
        F('note', 'text', 200, '', True, 'หมายเหตุ')],
       footer='std', status='มีแล้ว (migration 0013)', rls=True, since='0013_back_office', manual=True)
 
-table('shop', 'applications', 'ร้านที่สมัครเข้าร่วม · new → contacted → approved / rejected (ทีมงานเปลี่ยนในหลังบ้าน) · อนุมัติแล้วยังต้องสร้างร้านเอง',
+table('shop', 'applications', 'ร้านที่สมัครเข้าร่วม · new → contacted → approved / rejected (ทีมงานเปลี่ยนในหลังบ้าน) · ส่งกลับให้แก้ได้ (needs_fix, 0058) ผู้สมัครแก้แล้วส่งใหม่ (shop.resend_application) กลับเป็น new · อนุมัติแล้วยังต้องสร้างร้านเอง',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'),
        F('shop_id', 'uuid', '', 'FK', True, 'ร้านที่สร้างให้ตอนอนุมัติ', ref='shop.shops')],
       [F('user_id', 'uuid', '', 'FK', False, 'ผู้ใช้', ref='core.users', default='app.user_id()'),
@@ -698,7 +698,12 @@ table('shop', 'applications', 'ร้านที่สมัครเข้า�
        F('city_id', 'uuid', '', 'FK', False, 'เมือง / จุดหมาย', ref='catalog.cities'),
        F('bike_count', 'integer', '', '', False, 'จำนวนรถโดยประมาณที่ผู้สมัครบอก'),
        F('phone', 'text', '', '', False, 'เบอร์โทร'),
-       F('status', 'text', '', '', False, 'สถานะ', values=['new', 'contacted', 'approved', 'rejected'], default="'new'::text")],
+       F('status', 'text', '', '', False, 'สถานะ: new ใหม่หรือส่งกลับมาหลังแก้ · contacted ติดต่อแล้ว · needs_fix ส่งกลับให้แก้ · approved อนุมัติ · rejected ไม่อนุมัติ', values=['new', 'contacted', 'needs_fix', 'approved', 'rejected'], default="'new'::text"),
+       F('fix_items', 'text[]', '', '', True, 'สิ่งที่ต้องแก้ที่ส่งให้ผู้สมัคร 1–10 ข้อ (0058)', check='cardinality(fix_items) between 1 and 10', since='0058_shop_page_commission_review'),
+       F('review_message', 'text', 1000, '', True, 'ข้อความถึงผู้สมัคร ส่งในอีเมลตามนี้ทุกคำ (0058) · ต่างจาก remark ที่เป็นบันทึกภายใน', since='0058_shop_page_commission_review'),
+       F('reject_reasons', 'text[]', '', '', True, 'รหัสเหตุผลที่ไม่อนุมัติ 1–7 ข้อ เช่น {docs,fleet} (server/lib/application-review.js, 0058)', check='cardinality(reject_reasons) between 1 and 7', since='0058_shop_page_commission_review'),
+       F('fix_due_at', 'timestamptz', '', '', True, 'ต้องแก้แล้วส่งใหม่ภายใน (14 หรือ 30 วัน) เกินแล้วใบสมัครปิดเอง (0058)', since='0058_shop_page_commission_review'),
+       F('resent_at', 'timestamptz', '', '', True, 'เวลาที่ผู้สมัครแก้แล้วส่งกลับมาครั้งล่าสุด (0058)', since='0058_shop_page_commission_review')],
       footer='std', opt=['remark', 'verify'], checks=[('bike_count', '(((bike_count >= 1) AND (bike_count <= 500)))', ''), ('phone', '(((length(phone) >= 6) AND (length(phone) <= 30)))', ''), ('shop_name', '(((length(btrim(shop_name)) >= 2) AND (length(btrim(shop_name)) <= 120)))', '')], status='มีแล้ว (migration 0013)', rls=True, since='0013_back_office', manual=True)
 
 table('shop', 'application_documents', 'เอกสารที่ร้านที่สมัครแนบในหน้าสถานะใบสมัคร (0021) · ชนิดละ 1 ไฟล์ที่ใช้อยู่ (archived_at ว่าง) · ไฟล์อยู่ใน storage ส่วนตัว ไม่มีที่อยู่สาธารณะ',
@@ -817,6 +822,20 @@ table('booking', 'staff_notes', 'บันทึกของทีมงาน�
       [F('kind', 'text', '', '', False, 'note บันทึกทีมงาน · chat_view เปิดดูแชต (body = เหตุผล)', values=['note', 'chat_view']),
        F('body', 'text', 1000, '', False, 'ข้อความหรือเหตุผลที่เปิดดูแชต 1–1000 ตัวอักษร')],
       footer='std', status='มีแล้ว (migration 0057)', rls=True, since='0057_admin_booking_actions', manual=True)
+
+table('shop', 'contact_notes', 'บันทึกการติดต่อของทีมงานกับร้าน (0058) · ร้านไม่เห็น · เขียนที่หน้าร้านในหลังบ้าน (การ์ดด้านซ้าย และแท็บ บันทึก)',
+      [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้านที่ติดต่อ', ref='shop.shops')],
+      [F('channel', 'text', '', '', False, 'ช่องทาง: call โทร · line LINE · email อีเมล · visit เข้าพบ · note บันทึกเฉยๆ', values=['call', 'line', 'email', 'visit', 'note'], default="'note'::text"),
+       F('body', 'text', 1000, '', False, 'คุยเรื่องอะไร ตกลงอะไรไว้ 1–1000 ตัวอักษร')],
+      footer='std', status='มีแล้ว (migration 0058)', rls=True, since='0058_shop_page_commission_review', manual=True)
+
+table('shop', 'commission_deals', 'โปรค่าคอมชั่วคราวของร้าน (0058) · ใช้แทนอัตราปกติ (shops.commission_rate) กับการจองที่สร้างระหว่าง starts_on–ends_on (เวลาไทย) แล้วกลับเป็นอัตราปกติเอง · shop.commission_now(shop) ให้อัตราที่ใช้ตอนจอง · ช่วงของร้านเดียวกันไม่ทับกัน (ตรวจที่ API) · ยกเลิกก่อนเริ่ม = archived_at · ยกเลิกระหว่างโปร = ends_on เป็นเมื่อวาน',
+      [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้านที่ได้โปร', ref='shop.shops')],
+      [F('rate', 'numeric', '5,4', '', False, 'อัตราค่าคอมช่วงโปร 0.1000 = 10%', check='rate between 0 and 1'),
+       F('starts_on', 'date', '', '', False, 'วันแรกที่ใช้อัตราโปร (เวลาไทย)'),
+       F('ends_on', 'date', '', '', False, 'วันสุดท้ายที่ใช้อัตราโปร วันถัดไปกลับเป็นอัตราปกติ', check='ends_on >= starts_on'),
+       F('reason', 'text', 300, '', False, 'เหตุผล 5–300 ตัวอักษร ส่งให้ร้านในอีเมลด้วย')],
+      footer='std', status='มีแล้ว (migration 0058)', rls=True, since='0058_shop_page_commission_review', manual=True)
 
 table('booking', 'complaints', 'เรื่องร้องเรียน (0055) · หนึ่งเรื่องผูกกับการจองหนึ่งรายการ · ลูกค้าหรือร้านแจ้ง ทีมงานเปิดเรื่องแทน รับเรื่อง ขอข้อมูล ตัดสิน ปิดพร้อมผล · หลักฐาน = บันทึกส่งมอบ/รับคืน (0054) · ผลบันทึกอย่างเดียว เงินคืนทำที่หน้า คืนเงินและโอนให้ร้าน',
       [ID(), F('ref_no', 'text', 12, 'UK', False, 'เลขเรื่องที่คนอ่าน เช่น C-1042 (sequence booking.complaint_no)', default="('C-' || nextval('booking.complaint_no'))"),

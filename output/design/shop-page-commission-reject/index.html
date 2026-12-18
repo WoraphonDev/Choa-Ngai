@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · หน้าร้านเต็ม (A5) ค่าคอมรายร้าน (A6) เหตุผลไม่อนุมัติ (A7)</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { max-width: 1240px; margin: 0 auto; padding: 26px 28px 40px; display: grid; gap: 16px; }
+    .mk h1, .mk h2, .mk h3, .mk h4, .mk p { margin: 0; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 32px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .mk h2 { font-size: var(--gk-fs-lg, 20px); }
+    .mk h3 { font-size: var(--gk-fs-md); }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .card { display: grid; gap: 14px; align-content: start; }
+    .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .card > header > div { display: grid; gap: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .sb { justify-content: space-between; }
+    .grow { flex: 1; min-width: 160px; }
+    .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .fld { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+    .fld > span { font-weight: 600; }
+    .fld small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .info { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .info svg, .warn svg { flex: none; margin-top: 2px; }
+    .warn { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-warn-soft, #fff4dc); color: var(--gk-warn-text, #8a5a00); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .pct { position: relative; width: 110px; }
+    .pct::after { content: '%'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .kv { display: grid; margin: 0; }
+    .kv > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+    .kv > div:first-child { border-top: 0; }
+    .kv dt { color: var(--gk-muted); }
+    .kv dd { margin: 0; }
+    .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .kpi { padding: 14px 16px; border-radius: 16px; background: var(--gk-card); border: 1px solid var(--gk-line); display: grid; gap: 4px; }
+    .kpi b { font-size: 24px; letter-spacing: -.3px; }
+    .kpi span { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .kpi small { font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .kpi small.up { color: var(--gk-good-text, #1d7a46); }
+    .kpi small.bad { color: var(--gk-bad-text); }
+    .ev { list-style: none; margin: 0; padding: 0; display: grid; }
+    .ev li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .ev li:first-child { border-top: 0; }
+    .ev li > i { width: 9px; height: 9px; border-radius: 50%; background: var(--gk-line); margin-top: 6px; }
+    .ev li.team > i { background: var(--gk-accent); }
+    .ev li.team > div { background: var(--gk-accent-soft); border-radius: 10px; padding: 8px 10px; }
+    .ev li.bad > i { background: var(--gk-bad-text); }
+    .ev li.good > i { background: var(--gk-good-text, #1d7a46); }
+    .ev small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .todo { display: grid; gap: 8px; }
+    .todo a { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--gk-card-2); font-size: var(--gk-fs-sm); color: inherit; text-decoration: none; }
+    .todo a .grow { min-width: 0; }
+    .todo a small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .logo { width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(135deg, #ff9a5a, #e8613a); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 20px; flex: none; }
+    .side { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .side > .gk-card { position: sticky; top: 16px; }
+    .prof { display: grid; gap: 14px; }
+    .prof .who { display: flex; gap: 12px; align-items: center; }
+    .prof .who b { font-size: var(--gk-fs-md); display: block; }
+    .stack { display: grid; gap: 8px; }
+    .stack .gk-btn { width: 100%; justify-content: center; }
+    .line { display: flex; gap: 8px; align-items: center; font-size: var(--gk-fs-sm); }
+    .line svg { color: var(--gk-muted); flex: none; }
+    .acc { display: grid; gap: 10px; }
+    .acc details { border: 1px solid var(--gk-line); border-radius: 16px; background: var(--gk-card); }
+    .acc summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; }
+    .acc summary::-webkit-details-marker { display: none; }
+    .acc summary b { font-size: var(--gk-fs-md); }
+    .acc summary span.xs { margin-left: 8px; }
+    .acc details[open] summary { border-bottom: 1px solid var(--gk-line); }
+    .acc details > div { padding: 14px 18px; }
+    .main2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+    .opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 12px 14px; border: 1.5px solid var(--gk-line); border-radius: 14px; font-size: var(--gk-fs-sm); align-items: start; background: var(--gk-card); }
+    .opt.on { border-color: var(--gk-accent); background: var(--gk-accent-soft); }
+    .opt b { display: block; }
+    .opt small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--gk-line); margin-top: 2px; background: var(--gk-card); }
+    .opt.on .radio { border: 5px solid var(--gk-accent); }
+    .box { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--gk-line); margin-top: 2px; background: var(--gk-card); }
+    .opt.on .box { background: var(--gk-accent); border-color: var(--gk-accent); }
+    .sum { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; font-size: var(--gk-fs-sm); padding: 12px 14px; border-radius: 12px; background: var(--gk-card-2); align-items: center; }
+    .sum s { color: var(--gk-muted); }
+    .sum b { text-align: right; }
+    .rates { list-style: none; margin: 0; padding: 0; display: grid; }
+    .rates li { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); align-items: start; }
+    .rates li:first-child { border-top: 0; }
+    .rates li > b { font-size: var(--gk-fs-md); }
+    .rates li small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .rates li.next { background: var(--gk-accent-soft); border-radius: 12px; padding: 10px 12px; border-top: 0; margin-bottom: 4px; }
+    .bar { position: relative; height: 34px; border-radius: 10px; background: var(--gk-card-2); overflow: hidden; }
+    .bar i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 10px; font-size: var(--gk-fs-xs); font-weight: 700; white-space: nowrap; font-style: normal; }
+    .bar i.base { background: var(--gk-card-2); color: var(--gk-muted); }
+    .bar i.deal { background: var(--gk-accent); color: #fff; border-radius: 10px; }
+    .bar .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--gk-ink); }
+    .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--gk-muted); margin-top: 4px; }
+    .dlg { box-shadow: 0 24px 60px rgb(0 0 0 / .16); border-radius: 22px; max-width: 920px; width: 100%; justify-self: center; }
+    .dlg.narrow { max-width: 560px; }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+    .mail { border: 1px solid var(--gk-line); border-radius: 16px; overflow: hidden; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+    .mail > header { padding: 10px 14px; background: var(--gk-card-2); display: grid; gap: 2px; }
+    .mail > div { padding: 14px; display: grid; gap: 10px; line-height: 1.55; }
+    .mail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+    .mail .brand { display: flex; gap: 8px; align-items: center; font-weight: 800; color: var(--gk-accent-2); }
+    .list { display: grid; gap: 8px; }
+    .dim { opacity: .45; }
+    .applic { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--gk-card-2); font-size: var(--gk-fs-sm); }
+    .applic b { display: block; }
+    .fix { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--gk-line); font-size: var(--gk-fs-sm); }
+    .fix label { display: flex; gap: 8px; align-items: center; }
+    .gk-tabs { overflow-x: auto; }
+
+    .dlg, .split > *, .cols > *, .card > * { min-width: 0; }
+    .dlg { box-sizing: border-box; }
+    .phone .applic { flex-wrap: wrap; }
+    .phone { width: 375px; margin: 0 auto; }
+    .phone .mk { padding: 16px 12px 28px; gap: 12px; }
+    .phone .mk__title { font-size: 24px; }
+    .phone .cols, .phone .side, .phone .main2, .phone .split { grid-template-columns: 1fr; }
+    .phone .side > .gk-card { position: static; }
+    .phone .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .phone .kpis .kpi:nth-child(odd):last-child { grid-column: span 2; }
+    .phone .kv > div { grid-template-columns: 110px minmax(0, 1fr); }
+    .phone .dlg { border-radius: 22px 22px 0 0; }
+    .phone .hideph { display: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '@gecko-ui-kit/overlays/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'A5A', phone = q.has('phone');
+    const ic = (n) => C.icon(n);
+    const kv = (rows) => `<dl class="kv">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+    const opt = (on, title, sub, box) => `<div class="opt ${on ? 'on' : ''}"><span class="${box ? 'box' : 'radio'}"></span><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+
+    /* ===== the demo shop ===== */
+    const SHOP = { th: 'นิมมาน วีลส์', en: 'Nimman Wheels', city: 'เชียงใหม่', slug: 'nimman-wheels' };
+    const TABS = [['over', 'ภาพรวม'], ['info', 'ข้อมูลร้าน'], ['bikes', 'รถ', 16], ['biz', 'ธุรกิจและบัญชี'], ['book', 'การจอง', 11], ['money', 'การเงิน'], ['notes', 'บันทึก', 4]];
+    const crumbs = (last) => `<div class="mk__eyebrow">หลังบ้าน › ร้านเช่า${last ? ` › ${last}` : ''}</div>`;
+    const title = `<h1 class="mk__title">${SHOP.th} ${C.tag('เปิดอยู่', 'good')} ${C.tag('ร้านแนะนำ', 'warn')}</h1>`;
+    const subline = `<p class="mut">${SHOP.en} · ${SHOP.city} · /shop/${SHOP.slug} · เปิดเมื่อ 3 ส.ค. 2026</p>`;
+    const headActs = `<div class="row">${C.btn('หน้าร้าน', { icon: 'external', size: 'sm' })}${C.btn('ระงับร้าน', { variant: 'danger', size: 'sm' })}</div>`;
+    const kpis = `<div class="kpis">
+      <div class="kpi"><span>จอง 30 วัน</span><b>42</b><small class="up">+8 จากเดือนก่อน</small></div>
+      <div class="kpi"><span>ยอดจอง 30 วัน</span><b>฿61,480</b><small>ค่าคอม ฿7,378</small></div>
+      <div class="kpi"><span>ร้านยกเลิก 30 วัน</span><b>1</b><small class="bad">2.4% · เกณฑ์ไม่เกิน 3%</small></div>
+      <div class="kpi"><span>คะแนนรีวิว</span><b>9.1</b><small>148 รีวิว</small></div>
+      <div class="kpi"><span>ค่าคอม</span><b>12%</b><small>ตั้งแต่เปิดร้าน</small></div></div>`;
+    const ownerKV = kv([['เจ้าของ', 'สมชาย ใจดี · demo@example.com'], ['โทรร้าน', '+66 81 234 5678'], ['LINE', '@nimmanwheels'], ['ที่ตั้ง', 'ถ.นิมมานเหมินท์ ซอย 7 ต.สุเทพ อ.เมือง เชียงใหม่'], ['เวลาเปิด', 'ทุกวัน 08:00–20:00 · ปิดวันพุธ'], ['รถ', '6 รุ่น · 16 คัน · ว่างวันนี้ 9 คัน'], ['บัญชีรับเงิน', `${C.tag('ผ่านแล้ว', 'good')} <span class="xs">พร้อมเพย์ 0-8123-45678 · ตรวจ 5 ส.ค.</span>`]]);
+    const todo = `<div class="todo">
+      <a>${ic('flag')}<span class="grow"><b>เรื่องร้องเรียน C-1042 รอร้านตอบ</b><small>มัดจำ ฿2,000 · ครบกำหนด 19 ธ.ค.</small></span>${ic('chevR')}</a>
+      <a>${ic('alert')}<span class="grow"><b>ภาษีรถ 2 คันหมดใน 30 วัน</b><small>กข 1234 เชียงใหม่ · กค 5678 เชียงใหม่</small></span>${ic('chevR')}</a>
+      <a>${ic('calendar')}<span class="grow"><b>ค่าคอมเปลี่ยนเป็น 10% ตั้งแต่ 1 ม.ค. 2027</b><small>ตั้งโดย ทีมงานเช่าง่าย · ร้านได้รับอีเมลแล้ว</small></span>${ic('chevR')}</a></div>`;
+    const NOTES = [
+      ['team', 'โทรหาเจ้าของ: แจ้งเรื่อง C-1042 ให้ส่งรูปตอนรับคืนภายใน 19 ธ.ค.', 'บันทึกการติดต่อ · โทร · ทีมงานเช่าง่าย · 17 ธ.ค. 14:20'],
+      ['', 'ค่าคอม 12% → 10% ตั้งแต่ 1 ม.ค. 2027 · ร้านทำยอดเกิน 40 การจองต่อเดือน 3 เดือนติด', 'ค่าคอม · admin · 15 ธ.ค. 10:05'],
+      ['team', 'LINE: เจ้าของขอเพิ่มรุ่น Yamaha XMAX ช่วงปีใหม่ แนะนำให้ตั้งราคาตามวัน', 'บันทึกการติดต่อ · LINE · ทีมงานเช่าง่าย · 2 ธ.ค. 16:40'],
+      ['good', 'ตั้งเป็นร้านแนะนำ', 'สถานะ · admin · 1 พ.ย. 09:12'],
+      ['bad', 'ระงับ 2 วัน: ยกเลิกการจองซ้ำ 3 ครั้งในสัปดาห์เดียว', 'สถานะ · admin · 12 ต.ค. 18:30 · เปิดคืน 14 ต.ค.'],
+      ['good', 'เปิดร้าน · ตรวจรูปร้าน แผนที่ รถ 6 รุ่น และเอกสารแล้ว', 'สถานะ · ทีมงานเช่าง่าย · 3 ส.ค. 11:00'],
+    ];
+    const timeline = (n = NOTES.length) => `<ul class="ev">${NOTES.slice(0, n).map(([c, t, s]) => `<li class="${c}"><i></i><div>${t}<small>${s}</small></div></li>`).join('')}</ul>`;
+    const noteForm = `<div class="fld"><div class="row">${C.seg('ch', [['call', 'โทร'], ['line', 'LINE'], ['mail', 'อีเมล'], ['visit', 'เข้าพบ'], ['note', 'บันทึก']], 'call', { size: 'sm' })}</div>
+      <textarea class="gk-input" rows="2" placeholder="คุยเรื่องอะไร ตกลงอะไรไว้"></textarea><div class="acts">${C.btn('บันทึก', { size: 'sm', variant: 'primary' })}</div></div>`;
+
+    /* ===== A5-A · a full page, tabs along the top ===== */
+    const A5A = () => `<div class="row sb" style="align-items:flex-end"><div>${crumbs()}${title}${subline}</div>${headActs}</div>
+      ${C.tabs(TABS, 'over', { name: 'shoptab' })}
+      ${kpis}
+      <div class="cols">
+        <section class="gk-card card"><header><h3>ร้านและเจ้าของ</h3>${C.btn('แก้', { size: 'sm', icon: 'edit', variant: 'ghost' })}</header>${ownerKV}</section>
+        <div class="card" style="gap:16px">
+          <section class="gk-card card"><header><h3>งานที่ค้างของร้านนี้</h3><span class="xs">3 เรื่อง</span></header>${todo}</section>
+          <section class="gk-card card"><header><div><h3>บันทึกและประวัติสถานะ</h3><p class="xs">ร้านไม่เห็นบันทึกของทีมงาน</p></div></header>${noteForm}${timeline(4)}${C.btn('ดูทั้งหมดในแท็บ บันทึก', { size: 'sm', variant: 'ghost' })}</section>
+        </div></div>`;
+
+    /* ===== A5-B · the shop on the left, the tabs on the right ===== */
+    const profile = `<aside class="gk-card card prof">
+        <div class="who"><span class="logo">NW</span><div><b>${SHOP.th}</b><span class="xs">${SHOP.en} · ${SHOP.city}</span></div></div>
+        <div class="row">${C.tag('เปิดอยู่', 'good')}${C.tag('ร้านแนะนำ', 'warn')}${C.tag('บัญชีรับเงินผ่าน', 'good')}</div>
+        <div class="stack">
+          <span class="line">${ic('user')} สมชาย ใจดี (เจ้าของ)</span>
+          <span class="line">${ic('phone')} +66 81 234 5678</span>
+          <span class="line">${ic('chat')} LINE @nimmanwheels</span>
+          <span class="line">${ic('mail')} demo@example.com</span>
+          <span class="line">${ic('pin')} นิมมานซอย 7 เชียงใหม่</span>
+          <span class="line">${ic('wallet')} ค่าคอม <b>12%</b> → 10% ตั้งแต่ 1 ม.ค.</span></div>
+        <div class="stack">${C.btn('บันทึกการติดต่อ', { icon: 'edit', variant: 'primary' })}${C.btn('หน้าร้าน', { icon: 'external' })}${C.btn('เปลี่ยนค่าคอม', { icon: 'wallet' })}${C.btn('ระงับร้าน', { variant: 'danger' })}</div>
+        <p class="xs">เปิดเมื่อ 3 ส.ค. 2026 · ร้านแนะนำตั้งแต่ 1 พ.ย.</p></aside>`;
+    const A5B = () => `${crumbs(SHOP.th)}
+      <div class="side">${profile}
+        <div class="card" style="gap:16px">
+          ${C.tabs(TABS, 'over', { name: 'shoptab' })}
+          ${kpis.replace('class="kpis"', 'class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))"').replace(/<div class="kpi"><span>ค่าคอม<\/span>[\s\S]*?<\/div>(?=<\/div>)/, '')}
+          <section class="gk-card card"><header><h3>งานที่ค้างของร้านนี้</h3><span class="xs">3 เรื่อง</span></header>${todo}</section>
+          <section class="gk-card card"><header><div><h3>ความเคลื่อนไหวล่าสุด</h3><p class="xs">บันทึกการติดต่อ สถานะ และค่าคอม ร้านไม่เห็นส่วนนี้</p></div></header>${timeline(5)}</section>
+        </div></div>`;
+
+    /* ===== A5-C · one page: a timeline in the middle, the details fold open in place ===== */
+    const fold = (open, name, sub, body) => `<details ${open ? 'open' : ''}><summary><span><b>${name}</b><span class="xs">${sub}</span></span>${ic('down')}</summary><div>${body}</div></details>`;
+    const A5C = () => `<div class="row sb" style="align-items:flex-end"><div>${crumbs()}${title}${subline}</div>${headActs}</div>
+      ${kpis}
+      <div class="main2">
+        <div class="acc">
+          ${fold(true, 'ร้านและเจ้าของ', 'สมชาย ใจดี · +66 81 234 5678', ownerKV)}
+          ${fold(false, 'รถ', '6 รุ่น · 16 คัน · ส่งซ่อม 1', '')}
+          ${fold(false, 'ธุรกิจและบัญชีรับเงิน', 'ผ่านแล้ว 5 ส.ค.', '')}
+          ${fold(false, 'การจอง', '11 รอรับรถ · 42 ใน 30 วัน', '')}
+          ${fold(false, 'การเงินและค่าคอม', '12% → 10% ตั้งแต่ 1 ม.ค.', '')}
+          ${fold(false, 'รูปและเอกสาร', '14 รูป · 2 เอกสาร', '')}
+        </div>
+        <section class="gk-card card"><header><div><h3>ความเคลื่อนไหว</h3><p class="xs">ร้านไม่เห็นส่วนนี้</p></div></header>${noteForm}${todo.replace('class="todo"', 'class="todo" style="display:none"')}${timeline()}</section>
+      </div>`;
+
+    /* ===== A6 · the shop's commission ===== */
+    const example = (from, to) => `<div class="sum"><span>การจอง ฿1,000 · ค่าคอม</span><s>฿${from}</s><b>฿${to}</b><span>ร้านได้</span><s>฿${1000 - from}</s><b>฿${1000 - to}</b></div>`;
+    const keepOld = `<div class="info">${ic('info')}<span>การจองที่มีอยู่แล้วใช้อัตราตอนจองเหมือนเดิม อัตราใหม่ใช้กับการจองที่สร้างตั้งแต่วันมีผล</span></div>`;
+    const tell = `<label class="row" style="gap:8px">${C.chk(true, 'ส่งอีเมลแจ้งร้าน')}<span class="mut">ส่งอีเมลแจ้งเจ้าของร้าน (อัตราใหม่และวันมีผล)</span></label>`;
+    const history = (next) => `<ul class="rates">${next ? `<li class="next"><b>10%</b><span>ตั้งแต่ 1 ม.ค. 2027<small>ยอดเกิน 40 การจองต่อเดือน 3 เดือนติด · admin · 15 ธ.ค.</small></span>${C.btn('ยกเลิก', { size: 'sm', variant: 'ghost' })}</li>` : ''}
+        <li><b>12%</b><span>3 ส.ค. 2026 – ตอนนี้<small>อัตราตั้งต้นตอนเปิดร้าน</small></span>${C.tag('ใช้อยู่', 'good')}</li></ul>`;
+    const moneyTabs = (h) => `${crumbs(SHOP.th)}<h1 class="mk__title">${SHOP.th} ${C.tag('เปิดอยู่', 'good')}</h1>${C.tabs(TABS, 'money', { name: 'shoptab' })}${h}`;
+    const A6A = () => moneyTabs(`<div class="cols">
+        <section class="gk-card card"><header><div><h3>ค่าคอมของร้าน</h3><p class="xs">เปลี่ยนแล้วมีผลทันทีกับการจองใหม่</p></div></header>
+          <div class="row"><label class="fld"><span>อัตราใหม่</span><div class="pct"><input class="gk-input" value="10"></div></label><span class="mut" style="margin-top:22px">ตอนนี้ 12% · ค่ากลาง 12%</span></div>
+          <label class="fld"><span>เหตุผล (บันทึกในประวัติการแก้ไข)</span><textarea class="gk-input" rows="2">ยอดเกิน 40 การจองต่อเดือน 3 เดือนติด ตามข้อตกลงร้านคู่ค้า</textarea></label>
+          ${example(120, 100)}${tell}${keepOld}
+          <div class="acts">${C.btn('เปลี่ยนเป็น 10% ตั้งแต่ตอนนี้', { variant: 'primary', icon: 'check' })}</div></section>
+        <section class="gk-card card"><header><h3>ประวัติค่าคอม</h3></header>${history(false)}</section></div>`);
+    const A6B = () => moneyTabs(`<div class="cols">
+        <section class="gk-card card"><header><div><h3>ค่าคอมของร้าน</h3><p class="xs">ตั้งล่วงหน้าได้ ร้านมีเวลาเตรียมตัว</p></div><b style="font-size:28px">12%</b></header>
+          <div class="row"><label class="fld"><span>อัตราใหม่</span><div class="pct"><input class="gk-input" value="10"></div></label>
+            <label class="fld grow"><span>มีผลตั้งแต่</span><input class="gk-input" type="date" value="2027-01-01"></label></div>
+          <div class="row">${C.seg('when', [['now', 'ตอนนี้'], ['next', '1 ม.ค. (เดือนหน้า)'], ['pick', 'เลือกวัน']], 'next', { size: 'sm' })}</div>
+          <label class="fld"><span>เหตุผล (บันทึกในประวัติการแก้ไข และส่งให้ร้านในอีเมล)</span><textarea class="gk-input" rows="2">ยอดเกิน 40 การจองต่อเดือน 3 เดือนติด ตามข้อตกลงร้านคู่ค้า</textarea></label>
+          ${example(120, 100)}${tell}${keepOld}
+          <div class="acts">${C.btn('ตั้ง 10% ตั้งแต่ 1 ม.ค. 2027', { variant: 'primary', icon: 'calendar' })}</div></section>
+        <section class="gk-card card"><header><div><h3>อัตราที่ตั้งไว้และประวัติ</h3><p class="xs">อัตราที่รอมีผลยกเลิกได้ก่อนถึงวัน</p></div></header>${history(true)}</section></div>`);
+    const A6C = () => moneyTabs(`<div class="cols">
+        <section class="gk-card card"><header><div><h3>ค่าคอมของร้าน</h3><p class="xs">อัตราปกติ และโปรโมชันชั่วคราวที่กลับเป็นอัตราปกติเอง</p></div></header>
+          <div class="row sb"><span class="mut">อัตราปกติ</span><span class="row"><b style="font-size:22px">12%</b>${C.btn('เปลี่ยน', { size: 'sm', variant: 'ghost', icon: 'edit' })}</span></div>
+          <div class="fld"><span>ช่วงโปรโมชัน</span>
+            <div class="bar"><i class="base" style="left:0;width:100%"></i><i class="deal" style="left:30%;width:45%">10% · 1 ม.ค. – 31 มี.ค.</i><span class="now" style="left:16%"></span></div>
+            <div class="ticks"><span>ธ.ค.</span><span>ม.ค.</span><span>ก.พ.</span><span>มี.ค.</span><span>เม.ย.</span><span>พ.ค.</span></div></div>
+          <div class="row"><label class="fld"><span>อัตราโปร</span><div class="pct"><input class="gk-input" value="10"></div></label>
+            <label class="fld grow"><span>ตั้งแต่</span><input class="gk-input" type="date" value="2027-01-01"></label>
+            <label class="fld grow"><span>ถึง</span><input class="gk-input" type="date" value="2027-03-31"></label></div>
+          <label class="fld"><span>เหตุผล</span><input class="gk-input" value="โปรร้านคู่ค้า ไตรมาสแรก ยอดเกิน 40 การจองต่อเดือน"></label>
+          ${example(120, 100)}${tell}
+          <div class="acts">${C.btn('ตั้งโปรโมชัน', { variant: 'primary', icon: 'check' })}</div></section>
+        <section class="gk-card card"><header><h3>ประวัติค่าคอม</h3></header><ul class="rates">
+          <li class="next"><b>10%</b><span>1 ม.ค. – 31 มี.ค. 2027 · โปร<small>แล้วกลับเป็น 12% เอง · admin · 15 ธ.ค.</small></span>${C.btn('ยกเลิก', { size: 'sm', variant: 'ghost' })}</li>
+          <li><b>12%</b><span>อัตราปกติ ตั้งแต่ 3 ส.ค. 2026<small>อัตราตั้งต้นตอนเปิดร้าน</small></span>${C.tag('ใช้อยู่', 'good')}</li></ul>${keepOld}</section></div>`);
+
+    /* ===== A7 · turning an application down, with reasons the applicant reads ===== */
+    const REASONS = [
+      ['docs', 'เอกสารไม่ครบหรืออ่านไม่ออก', 'ส่งบัตรประชาชนและทะเบียนพาณิชย์ที่ชัดเจน'],
+      ['licence', 'ไม่มีใบอนุญาตหรือทะเบียนธุรกิจ', 'ร้านเช่าต้องจดทะเบียนพาณิชย์หรือบริษัท'],
+      ['area', 'ยังไม่เปิดรับในพื้นที่นี้', 'ตอนนี้รับร้านใน เชียงใหม่ ภูเก็ต กระบี่ พัทยา'],
+      ['fleet', 'รถน้อยกว่าเกณฑ์', 'ต้องมีรถพร้อมให้เช่าอย่างน้อย 5 คัน'],
+      ['insurance', 'ไม่มีประกันภัยรถ', 'รถทุกคันต้องมี พ.ร.บ. และประกันภาคสมัครใจ'],
+      ['contact', 'ติดต่อไม่ได้', 'โทร 3 ครั้งและส่งอีเมลแล้วไม่มีคนตอบ'],
+      ['other', 'อื่นๆ', 'เขียนเหตุผลเอง'],
+    ];
+    const applicant = `<div class="applic"><span class="logo" style="width:44px;height:44px;font-size:16px;border-radius:12px">PS</span><span class="grow"><b>ภูเก็ต สกู๊ตเตอร์</b><span class="xs">คุณวิภา ทองดี · ภูเก็ต · สมัคร 12 ธ.ค. · 3 คัน</span></span>${C.tag('เอกสารยังไม่ครบ', 'warn')}</div>`;
+    const mail = (items, extra, again) => `<div class="mail"><header><b>เรื่อง: ผลการสมัครร้านเช่ากับ เช่าง่าย</b><span class="xs">ถึง wipa@example.com</span></header><div>
+      <span class="brand">${ic('bike')} เช่าง่าย</span>
+      <span>เรียน คุณวิภา</span>
+      <span>ขอบคุณที่สมัครร้าน ภูเก็ต สกู๊ตเตอร์ กับเช่าง่าย ทีมงานตรวจแล้วยังอนุมัติไม่ได้ เพราะ</span>
+      <ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>
+      ${extra ? `<span>${extra}</span>` : ''}
+      ${again ? `<span><b>${again}</b></span>` : ''}
+      <span class="xs">ตอบกลับอีเมลนี้ได้ถ้ามีคำถาม</span></div></div>`;
+    const dlgHead = (t, s) => `<header><div><h2>${t}</h2><p class="xs">${s}</p></div>${C.btn('', { icon: 'close', size: 'sm', variant: 'ghost', attrs: 'aria-label="ปิด"' })}</header>`;
+    const appsBg = `<div class="mk__eyebrow">หลังบ้าน › ร้านที่สมัคร</div><h1 class="mk__title">ร้านที่สมัคร</h1>`;
+    const A7A = () => `${appsBg}<section class="gk-card card dlg">${dlgHead('ไม่อนุมัติ ภูเก็ต สกู๊ตเตอร์', 'เลือกเหตุผลได้หลายข้อ ผู้สมัครเห็นทุกข้อในอีเมล')}
+      ${applicant}
+      <div class="split"><div class="card">
+        <div class="list">${REASONS.map(([k, t, s]) => opt(['docs', 'fleet'].includes(k), t, s, true)).join('')}</div>
+        <label class="fld"><span>ข้อความเพิ่มถึงผู้สมัคร (ไม่บังคับ)</span><textarea class="gk-input" rows="2">ถ้ามีรถครบ 5 คันแล้ว สมัครใหม่ได้เลยค่ะ</textarea></label>
+        <label class="fld"><span>บันทึกภายใน (ผู้สมัครไม่เห็น)</span><input class="gk-input" value="โทรคุยแล้ว ตอนนี้มี 3 คัน ตั้งใจซื้อเพิ่มต้นปี"></label></div>
+        <div class="card"><span class="xs">ตัวอย่างอีเมลที่ผู้สมัครได้รับ</span>${mail([REASONS[0][1] + ': ' + REASONS[0][2], REASONS[3][1] + ': ' + REASONS[3][2]], 'ถ้ามีรถครบ 5 คันแล้ว สมัครใหม่ได้เลยค่ะ')}</div></div>
+      <div class="acts">${C.btn('ยกเลิก')}${C.btn('ไม่อนุมัติและส่งอีเมล', { variant: 'danger', icon: 'send' })}</div></section>`;
+    const A7B = () => `${appsBg}<section class="gk-card card dlg narrow">${dlgHead('ไม่อนุมัติ ภูเก็ต สกู๊ตเตอร์', 'เลือกเหตุผลหลัก แล้วแก้ข้อความได้')}
+      ${applicant}
+      <div class="fld"><span>เหตุผลหลัก</span>${C.select(REASONS.map(([k, t]) => [k, t]), 'fleet', 'name="reason"')}</div>
+      <label class="fld"><span>ข้อความถึงผู้สมัคร (เติมให้จากเหตุผล แก้ได้)</span><textarea class="gk-input" rows="4">ตอนนี้ร้านมีรถ 3 คัน แต่เช่าง่ายรับร้านที่มีรถพร้อมให้เช่าอย่างน้อย 5 คัน เพื่อให้ลูกค้าจองได้แน่นอนในช่วงเทศกาล ถ้ามีรถครบแล้ว สมัครใหม่ได้เลยค่ะ</textarea><small>ส่งในอีเมลตามนี้ทุกคำ</small></label>
+      <div class="row sb"><span class="fld"><span>สมัครใหม่ได้</span><small>เปิดปุ่มสมัครอีกครั้งให้ผู้สมัคร</small></span>${C.sw(true)}</div>
+      <div class="fld"><span>สมัครใหม่ได้ตั้งแต่</span>${C.seg('again', [['now', 'ทันที'], ['30', 'อีก 30 วัน'], ['90', 'อีก 90 วัน']], 'now', { size: 'sm' })}</div>
+      <div class="acts">${C.btn('ดูอีเมล', { icon: 'eye', variant: 'ghost' })}${C.btn('ยกเลิก')}${C.btn('ไม่อนุมัติและส่งอีเมล', { variant: 'danger', icon: 'send' })}</div></section>`;
+    const A7C = () => `${appsBg}<section class="gk-card card dlg">${dlgHead('ผลการตรวจ ภูเก็ต สกู๊ตเตอร์', 'เลือกว่าให้แก้แล้วส่งใหม่ หรือไม่อนุมัติ')}
+      ${applicant}
+      <div class="cols">${opt(true, 'ส่งกลับให้แก้', 'ใบสมัครยังเปิดอยู่ ผู้สมัครแก้ตามรายการแล้วส่งใหม่จากลิงก์ในอีเมล')}${opt(false, 'ไม่อนุมัติ', 'ปิดใบสมัคร ส่งเหตุผลให้ผู้สมัคร')}</div>
+      <div class="split"><div class="card">
+        <div class="fix"><b>สิ่งที่ต้องแก้</b>
+          <label>${C.chk(true, 'ส่งบัตรประชาชน')}<span>ส่งบัตรประชาชนเจ้าของร้านใหม่ (รูปเดิมเบลอ)</span></label>
+          <label>${C.chk(true, 'ส่งทะเบียนพาณิชย์')}<span>แนบทะเบียนพาณิชย์ (ยังไม่ได้ส่ง)</span></label>
+          <label>${C.chk(true, 'รถครบ 5 คัน')}<span>เพิ่มรถให้ครบ 5 คัน</span></label>
+          <label>${C.chk(false, 'ประกัน')}<span>แนบตัวอย่างประกันภัยรถ</span></label>
+          <input class="gk-input" placeholder="เพิ่มรายการอื่น"></div>
+        <label class="fld"><span>ข้อความเพิ่ม (ไม่บังคับ)</span><textarea class="gk-input" rows="2">แก้ครบแล้วกดลิงก์ในอีเมลเพื่อส่งใหม่ ทีมงานจะตรวจภายใน 2 วันทำการค่ะ</textarea></label>
+        <div class="fld"><span>ตอบภายใน</span>${C.seg('due', [['14', '14 วัน'], ['30', '30 วัน']], '30', { size: 'sm' })}<small>เกินกำหนดแล้วใบสมัครปิดเอง</small></div></div>
+        <div class="card"><span class="xs">ตัวอย่างอีเมลที่ผู้สมัครได้รับ</span>${mail(['ส่งบัตรประชาชนเจ้าของร้านใหม่ (รูปเดิมเบลอ)', 'แนบทะเบียนพาณิชย์', 'เพิ่มรถให้ครบ 5 คัน'], 'แก้ครบแล้วกดลิงก์ในอีเมลเพื่อส่งใหม่ ทีมงานจะตรวจภายใน 2 วันทำการค่ะ', 'แก้แล้วส่งใหม่ได้ภายใน 17 ม.ค. 2027').replace('ยังอนุมัติไม่ได้ เพราะ', 'ขอให้แก้อีกนิดก่อนอนุมัติ')}</div></div>
+      <div class="acts">${C.btn('ยกเลิก')}${C.btn('ส่งกลับให้แก้', { variant: 'primary', icon: 'send' })}</div></section>`;
+
+    const LABEL = { A5A: 'A5 · A แท็บด้านบน', A5B: 'A5 · B ข้อมูลร้านซ้าย + แท็บขวา', A5C: 'A5 · C หน้าเดียว พับเปิดในที่ + ความเคลื่อนไหว',
+      A6A: 'A6 · A เปลี่ยนทันที', A6B: 'A6 · B ตั้งล่วงหน้า', A6C: 'A6 · C อัตราปกติ + โปรชั่วคราว',
+      A7A: 'A7 · A เลือกได้หลายเหตุผล + ตัวอย่างอีเมล', A7B: 'A7 · B เหตุผลหลัก + ข้อความแก้ได้', A7C: 'A7 · C ส่งกลับให้แก้ หรือไม่อนุมัติ' };
+    const V = { A5A, A5B, A5C, A6A, A6B, A6C, A7A, A7B, A7C };
+    document.getElementById('root').innerHTML = `<div class="${phone ? 'phone' : ''}"><main class="mk"><span class="mk__tag">${LABEL[o]}</span>${V[o]()}</main></div>`;
+  </script>
+</body>
+</html>

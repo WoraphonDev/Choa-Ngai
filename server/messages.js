@@ -709,13 +709,44 @@ const TEMPLATES = {
       'ขั้นต่อไป: เข้าสู่ระบบด้วยบัญชีเดียวกับที่ใช้สมัคร ใส่ข้อมูลร้าน ตำแหน่งร้าน รุ่นรถและราคา แล้วกด "ส่งให้ทีมตรวจ"',
       'ทีมงานตรวจภายใน 1 วันทำการ แล้วร้านจะขึ้นในผลค้นหาให้นักเดินทางจองได้ทันที'],
   }),
+  /* reasons (0058, lib/application-review.js): what the team picked, as the applicant reads it; message: the team's own words */
   'email.shop_application_rejected': (p, ctx) => onboardMail(p, ctx, {
     subject: `ผลการสมัครของ ${p.shopName}`,
     headline: 'ยังรับร้านของคุณเข้าร่วมไม่ได้ในตอนนี้',
-    lines: [`ขอบคุณที่สนใจร่วมกับเช่าง่าย ทีมงานพิจารณาใบสมัครของ ${p.shopName} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้`,
+    lines: [`ขอบคุณที่สนใจร่วมกับเช่าง่าย ทีมงานพิจารณาใบสมัครของ ${p.shopName} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้${p.reasons?.length ? ' เพราะ' : ''}`,
+      ...(p.reasons || []).map((x) => `• ${x}`),
       'ถ้ามีคำถามหรืออยากสมัครใหม่เมื่อพร้อม ตอบกลับอีเมลนี้ได้เลย'],
+    note: p.message || null, noteLabel: 'ข้อความจากทีมงาน',
     link: null,
   }),
+  /* the team sent the application back (0058, server/admin/shop-page.js): what to fix, by when, and where to send it again */
+  'email.shop_application_needs_fix': (p, ctx) => onboardMail(p, ctx, {
+    subject: `${p.shopName}: ขอให้แก้ใบสมัครอีกนิด`,
+    headline: 'ขอให้แก้ใบสมัครอีกนิดก่อนอนุมัติ',
+    lines: [`ขอบคุณที่สมัคร ${p.shopName} กับเช่าง่าย ทีมงานตรวจแล้ว ขอให้แก้ตามรายการนี้`,
+      ...(p.items || []).map((x) => `• ${x}`),
+      `แก้แล้วกดส่งใบสมัครอีกครั้งได้ภายใน ${when(p.dueAt)} ถ้าเกินวันนี้ใบสมัครจะปิดเอง`],
+    note: p.message || null, noteLabel: 'ข้อความจากทีมงาน',
+    cta: 'แก้ใบสมัคร', link: `${ctx.siteUrl}/partner/#/join`,
+  }),
+  /* the team changed the shop's commission (0058, server/admin/shop-page.js): the base rate, a promo for some days, or
+     a promo taken back. Bookings made before keep the rate they were made with. */
+  'email.shop_commission_changed': (p, ctx) => {
+    const en = langOf(p) === 'en', d = (x) => (x ? fmt(en ? 'en' : 'th', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${x}T12:00:00+07:00`)).replace(/ ค\.ศ\./, '') : '');
+    const T = en ? {
+      base: [`${p.shopName}: your commission is now ${p.rate}%`, `Your commission is now ${p.rate}%`, `From now on, new bookings at ${p.shopName} use ${p.rate}% (was ${p.from}%).`],
+      deal: [`${p.shopName}: ${p.rate}% commission from ${d(p.startsOn)}`, `A lower commission for a while`, `New bookings at ${p.shopName} made from ${d(p.startsOn)} to ${d(p.endsOn)} use ${p.rate}%. After that, it goes back to ${p.from}% by itself.`],
+      deal_cancelled: [`${p.shopName}: the ${p.from}% commission promo has ended`, 'The commission promo has ended', `New bookings at ${p.shopName} use ${p.rate}% again.`],
+      keep: 'Bookings made before keep the rate they were made with.', label: 'Reason', cta: 'Open your shop',
+    } : {
+      base: [`${p.shopName}: ค่าคอมเปลี่ยนเป็น ${p.rate}%`, `ค่าคอมของร้านเปลี่ยนเป็น ${p.rate}%`, `ตั้งแต่ตอนนี้ การจองใหม่ของ ${p.shopName} ใช้ค่าคอม ${p.rate}% (เดิม ${p.from}%)`],
+      deal: [`${p.shopName}: ค่าคอม ${p.rate}% ตั้งแต่ ${d(p.startsOn)}`, 'ค่าคอมโปรช่วงหนึ่ง', `การจองใหม่ของ ${p.shopName} ที่สร้างระหว่าง ${d(p.startsOn)} ถึง ${d(p.endsOn)} ใช้ค่าคอม ${p.rate}% หลังจากนั้นกลับเป็น ${p.from}% เอง`],
+      deal_cancelled: [`${p.shopName}: สิ้นสุดค่าคอมโปร ${p.from}%`, 'สิ้นสุดค่าคอมโปรแล้ว', `การจองใหม่ของ ${p.shopName} กลับมาใช้ค่าคอม ${p.rate}%`],
+      keep: 'การจองที่มีอยู่แล้วใช้อัตราตอนจองเหมือนเดิม', label: 'เหตุผล', cta: 'เปิดเว็บร้าน',
+    };
+    const [subject, headline, line] = T[p.kind] || T.base;
+    return onboardMail(p, ctx, { subject, headline, lines: [line, T.keep], note: p.reason || null, noteLabel: T.label, cta: T.cta, link: `${ctx.siteUrl}/partner/#/overview` });
+  },
   'email.shop_returned': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: a few changes before opening`,
     headline: 'A few changes before we open your shop',

@@ -12,7 +12,7 @@ import { esc, icon } from '../../../ui.js';
 let status = 'all', q = '';
 const STEP = { profile: 'ข้อมูลร้าน', location: 'ที่อยู่และแผนที่', bikes: 'รุ่นรถและราคา' };
 /* ธุรกิจและบัญชีรับเงิน (0053): what the shop's owner sent, for the team to check before any money goes to it */
-const BUSINESS = { none: ['บัญชีรับเงิน: ยังไม่กรอก', 'plain'], draft: ['บัญชีรับเงิน: ร้านกำลังกรอก', 'plain'], submitted: ['บัญชีรับเงิน: รอตรวจ', 'warn'],
+export const BUSINESS = { none: ['บัญชีรับเงิน: ยังไม่กรอก', 'plain'], draft: ['บัญชีรับเงิน: ร้านกำลังกรอก', 'plain'], submitted: ['บัญชีรับเงิน: รอตรวจ', 'warn'],
   approved: ['บัญชีรับเงิน: ผ่านแล้ว', 'good'], rejected: ['บัญชีรับเงิน: ส่งกลับแล้ว', 'bad'] };
 const STATUS_TH = { draft: 'ร่าง', submitted: 'รอตรวจ', approved: 'ผ่านแล้ว', rejected: 'ส่งกลับแล้ว' };
 const ACTION_TH = { 'business.save': 'ร้านบันทึก', 'business.submit': 'ร้านส่งให้ตรวจ', 'business.book': 'ร้านแนบหน้าสมุดบัญชี', 'business.approve': 'ทีมงานอนุมัติ', 'business.reject': 'ทีมงานส่งกลับ' };
@@ -25,7 +25,7 @@ const pendingLine = (s) => s.openRequestedAt
   : `<span>${s.reviewNote ? 'ส่งกลับให้แก้แล้ว รอร้านแก้' : 'ร้านกำลังตั้งค่า'} · สร้างเมื่อ ${when(s.createdAt)}</span>`;
 
 const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'is-ask' : ''}" data-id="${esc(s.id)}">
-  <div class="cn-adm__row"><span><b>${esc(s.nameTh)}</b> <small class="cn-muted">${esc(s.nameEn || '')} · ${esc(s.city)}</small></span>${tagOf(SHOP, s.status)}</div>
+  <div class="cn-adm__row"><span><a class="cn-adm__name" href="#/shops/${esc(s.id)}"><b>${esc(s.nameTh)}</b></a> <small class="cn-muted">${esc(s.nameEn || '')} · ${esc(s.city)}</small></span>${tagOf(SHOP, s.status)}</div>
   <div class="cn-adm__stats">${s.status === 'pending' ? pendingLine(s) : `
     <span>คะแนน <b>${s.reviewScore == null ? '–' : Number(s.reviewScore).toFixed(1)}</b> (${s.reviewCount})</span>
     <span>จอง 30 วัน <b>${s.bookings30d}</b></span>
@@ -37,6 +37,7 @@ const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'i
   <div class="cn-prev__acts">
     <small class="cn-muted">${esc(s.phone || '')}${s.ownerEmail ? ` · เจ้าของ ${esc(s.ownerEmail)}` : ''}</small>
     ${s.status === 'pending' ? C.btn(s.openRequestedAt ? 'ตรวจและเปิดร้าน' : 'ดูข้อมูลร้าน', { size: 'sm', variant: s.openRequestedAt ? 'primary' : '', icon: 'eye', attrs: 'data-review' }) : `
+    <a class="gk-btn gk-btn--sm" href="#/shops/${esc(s.id)}">${icon('store')}<span>เปิดหน้าร้านในหลังบ้าน</span></a>
     <a class="gk-btn gk-btn--sm gk-btn--ghost" href="${linkTo('customer', `search/${s.slug}`)}" target="_blank" rel="noopener">${icon('eye')}<span>หน้าร้าน</span></a>
     <a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/bookings?shop=${esc(s.slug)}">${icon('book')}<span>การจอง</span></a>
     ${C.btn('ข้อมูลและรูป', { size: 'sm', variant: 'ghost', icon: 'image', attrs: 'data-review' })}`}
@@ -46,12 +47,12 @@ const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'i
   </div>
 </li>`;
 
-const kv = (rows) => `<dl class="cn-kv">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+export const kv = (rows) => `<dl class="cn-kv">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const photosHTML = (photos) => photos.length
   ? `<ul class="cn-adm__photos">${photos.map((p) => `<li><a href="${esc(p.src)}" target="_blank" rel="noopener"><img src="${esc(p.src)}" alt="${esc(p.caption || '')}" loading="lazy"></a>
       <button type="button" class="gk-btn gk-btn--sm" data-hide="${esc(p.id)}" title="ซ่อนรูปนี้" aria-label="ซ่อนรูปนี้">${icon('close')}</button></li>`).join('')}</ul>`
   : '<b>ยังไม่มีรูป</b>';
-const reviewHTML = ({ shop: s, steps, ready, lines, owners, photos }) => `
+export const reviewHTML = ({ shop: s, steps, ready, lines, owners, photos }) => `
   ${s.status === 'pending' ? `<ul class="cn-adm__checks">${steps.map((x) => `<li class="${x.done ? 'is-done' : ''}">${icon(x.done ? 'check' : 'close')} ${STEP[x.key]}</li>`).join('')}</ul>` : ''}
   ${s.reviewNote ? `<p class="cn-adm__note">${icon('edit')}<span><b>ส่งกลับครั้งก่อน</b> ${esc(s.reviewNote)}</span></p>` : ''}
   ${kv([
@@ -66,6 +67,55 @@ const reviewHTML = ({ shop: s, steps, ready, lines, owners, photos }) => `
     ['รูป', photosHTML(photos || [])],
   ])}
   ${s.status !== 'pending' ? '' : `<p class="cn-muted">${ready ? 'ก่อนเปิด: โทรหาเจ้าของ ดูเอกสาร (ทะเบียนพาณิชย์ ทะเบียนรถ ประกัน) และดูว่าราคาสมเหตุสมผล' : 'ยังเปิดไม่ได้จนกว่าร้านจะกรอกครบ'}</p>`}`;
+
+/* the shop's business and payout details as the team checks them (the shops list's modal and the shop page's tab) */
+export const businessBody = (d) => { const b = d.profile, waits = b?.status === 'submitted'; return !b ? '<p class="cn-muted">เจ้าของร้านยังไม่ได้กรอกข้อมูลผู้ประกอบการและบัญชีรับเงิน ระหว่างนี้ยังโอนเงินให้ร้านไม่ได้</p>' : `
+          ${b.status === 'rejected' && b.reviewNote ? `<p class="cn-adm__note">${icon('edit')}<span><b>ส่งกลับครั้งก่อน</b> ${esc(b.reviewNote)}</span></p>` : ''}
+          ${d.missing.length ? `<p class="cn-adm__note">${icon('info')}<span><b>ยังขาด</b> ${d.missing.map((k) => NEED_TH[k] || k).join(', ')}</span></p>` : ''}
+          ${kv([
+            ['ประเภท', b.entityType === 'company' ? 'นิติบุคคล' : 'บุคคลธรรมดา'],
+            ['ชื่อตามทะเบียน', `<b>${esc(b.legalName || '—')}</b>`],
+            ['เลขผู้เสียภาษี', `${taxShown(b.taxId)} · สาขา ${esc(b.branchCode)}${b.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}`],
+            ['VAT', b.vatRegistered ? 'จดแล้ว' : 'ยังไม่ได้จด'],
+            ['ที่อยู่ตามทะเบียน', esc(b.registeredAddress || '—')],
+            ['ช่องทางหลัก', b.payoutMethod === 'bank' ? 'บัญชีธนาคาร' : `พร้อมเพย์ <b>${esc(b.promptpayId || '—')}</b>`],
+            ['บัญชีธนาคาร', b.bankAccountNo ? `${esc(d.bankName || b.bankCode)} · <b>${esc(group(b.bankAccountNo, [3, 1, 5, 6]))}</b>${b.payoutMethod === 'bank' ? '' : ' (สำรอง)'}` : '—'],
+            ['ชื่อบัญชี', `<b>${esc(b.accountName || '—')}</b>`],
+            ['หน้าสมุดบัญชี', b.book ? `${esc(b.book.name)} · ${C.formatBytes(b.book.size)} ${C.btn('เปิดดู', { size: 'sm', icon: 'eye', attrs: 'data-book' })}` : '<b>ยังไม่ได้แนบ</b>'],
+            ['เจ้าของร้าน', d.owners.map((o) => `${esc(o.displayName)} · ${esc(o.email || o.phone || '')}`).join('<br>') || '—'],
+          ])}
+          ${waits ? '<p class="cn-muted">ตรวจ: ชื่อบัญชีในหน้าสมุดตรงกับชื่อตามทะเบียน · เลขบัญชีตรงกัน · เลขผู้เสียภาษีตรงกับทะเบียนพาณิชย์ที่แนบตอนสมัคร</p>' : ''}
+          ${d.history.length ? `<details class="cn-adm__hist"><summary>ประวัติล่าสุด</summary><ul>${d.history.map((h) => `<li><b>${ACTION_TH[h.action] || h.action}</b> · ${esc(h.actor || 'ระบบ')} · ${when(h.createdAt)}${h.reason ? `<br><small class="cn-muted">${esc(h.reason)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}`; };
+/* the page of the bank book, opened in place (each look is logged by the server) */
+export const openBook = async (s, b, btn) => {
+  btn.disabled = true;
+  let url;
+  try {
+    const r = await fetch(`/api/admin/shops/${s.id}/business/book`, { credentials: 'same-origin' });
+    if (!r.ok) throw Object.assign(new Error('fetch'), { code: (await r.json().catch(() => ({}))).error });
+    url = URL.createObjectURL(await r.blob());
+  } catch (err) { toast(err.code === 'file_missing' ? 'ไม่พบไฟล์ใน storage ขอให้ร้านแนบใหม่' : problem(err), { warn: true }); return; } finally { btn.disabled = false; }
+  const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (b.book.mime !== 'application/pdf') { lightbox([{ src: url, alt: `หน้าสมุดบัญชี ${s.nameTh}`, caption: `หน้าสมุดบัญชี · ${s.nameTh}`, from: btn }], { onClose: free }); return; }
+  modal({ title: 'หน้าสมุดบัญชี', sub: `${esc(s.nameTh)} · ${C.formatBytes(b.book.size)}`, size: 'lg', anchor: btn,
+    body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="หน้าสมุดบัญชี"><div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้</p></div></object>`),
+    foot: C.raw(C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })), onClose: free });
+};
+/* approve the payout details (what was checked) or send them back (what to fix, the shop sees it) */
+export const decideBusiness = async (s, b, approve, after) => {
+  const text = approve
+    ? await askReason({ title: `อนุมัติบัญชีรับเงินของ ${s.nameTh}?`, ok: 'อนุมัติ', label: 'ตรวจอะไรแล้วบ้าง (บันทึกในประวัติการแก้ไข)',
+      placeholder: 'เช่น ชื่อบัญชีในหน้าสมุดตรงกับชื่อบริษัท เลขผู้เสียภาษีตรงกับหนังสือรับรอง',
+      body: C.raw('<p>เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนถัดไป เจ้าของร้านได้อีเมลแจ้ง</p>') })
+    : await askReason({ title: `ส่งบัญชีรับเงินของ ${s.nameTh} กลับให้แก้`, ok: 'ส่งกลับ', label: 'ข้อความถึงร้าน (ร้านเห็นในเว็บร้านและในอีเมล)', max: 1000,
+      placeholder: 'เช่น ชื่อบัญชีไม่ตรงกับชื่อบริษัท หน้าสมุดบัญชีไม่ชัด อ่านเลขบัญชีไม่ได้' });
+  if (!text) return;
+  try {
+    await adm(`/shops/${s.id}/business/review`, { method: 'PUT', body: { decision: approve ? 'approve' : 'reject', note: text, version: b.rowVersion } });
+    toast(approve ? 'อนุมัติบัญชีรับเงินแล้ว' : 'ส่งกลับแล้ว ร้านได้อีเมลแจ้ง', { icon: 'check' });
+    after?.();
+  } catch (err) { toast(err.code === 'changed' ? 'ร้านเพิ่งแก้ข้อมูล เปิดดูใหม่อีกครั้ง' : err.code === 'not_submitted' ? 'รายการนี้ไม่ได้รอตรวจแล้ว' : problem(err), { warn: true }); }
+};
 
 export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'ร้านเช่า', sub: who.role === 'admin' ? 'ตรวจและเปิดร้านใหม่ ระงับร้านเมื่อมีเหตุจำเป็น ทุกครั้งต้องใส่เหตุผล' : 'ตรวจและเปิดร้านใหม่ได้ การระงับร้านทำได้เฉพาะทีมงานระดับ admin' }),
@@ -139,57 +189,16 @@ export default {
       let d;
       try { d = await adm(`/shops/${s.id}/business`); } catch (err) { toast(problem(err), { warn: true }); return; }
       const b = d.profile, waits = b?.status === 'submitted';
-      const run = async (fn) => { try { await fn(); p.load(true); } catch (err) { toast(err.code === 'changed' ? 'ร้านเพิ่งแก้ข้อมูล เปิดดูใหม่อีกครั้ง' : err.code === 'not_submitted' ? 'รายการนี้ไม่ได้รอตรวจแล้ว' : problem(err), { warn: true }); } };
       modal({
         title: `บัญชีรับเงิน · ${s.nameTh}`, size: 'lg',
         sub: !b ? 'ร้านยังไม่ได้กรอก' : b.status === 'submitted' ? `ร้านส่งให้ตรวจเมื่อ ${when(b.submittedAt)}` : `สถานะ: ${STATUS_TH[b.status]}${b.verifiedAt ? ` · ตรวจเมื่อ ${when(b.verifiedAt)}` : ''}`,
-        body: C.raw(!b ? '<p class="cn-muted">เจ้าของร้านยังไม่ได้กรอกข้อมูลผู้ประกอบการและบัญชีรับเงิน ระหว่างนี้ยังโอนเงินให้ร้านไม่ได้</p>' : `
-          ${b.status === 'rejected' && b.reviewNote ? `<p class="cn-adm__note">${icon('edit')}<span><b>ส่งกลับครั้งก่อน</b> ${esc(b.reviewNote)}</span></p>` : ''}
-          ${d.missing.length ? `<p class="cn-adm__note">${icon('info')}<span><b>ยังขาด</b> ${d.missing.map((k) => NEED_TH[k] || k).join(', ')}</span></p>` : ''}
-          ${kv([
-            ['ประเภท', b.entityType === 'company' ? 'นิติบุคคล' : 'บุคคลธรรมดา'],
-            ['ชื่อตามทะเบียน', `<b>${esc(b.legalName || '—')}</b>`],
-            ['เลขผู้เสียภาษี', `${taxShown(b.taxId)} · สาขา ${esc(b.branchCode)}${b.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}`],
-            ['VAT', b.vatRegistered ? 'จดแล้ว' : 'ยังไม่ได้จด'],
-            ['ที่อยู่ตามทะเบียน', esc(b.registeredAddress || '—')],
-            ['ช่องทางหลัก', b.payoutMethod === 'bank' ? 'บัญชีธนาคาร' : `พร้อมเพย์ <b>${esc(b.promptpayId || '—')}</b>`],
-            ['บัญชีธนาคาร', b.bankAccountNo ? `${esc(d.bankName || b.bankCode)} · <b>${esc(group(b.bankAccountNo, [3, 1, 5, 6]))}</b>${b.payoutMethod === 'bank' ? '' : ' (สำรอง)'}` : '—'],
-            ['ชื่อบัญชี', `<b>${esc(b.accountName || '—')}</b>`],
-            ['หน้าสมุดบัญชี', b.book ? `${esc(b.book.name)} · ${C.formatBytes(b.book.size)} ${C.btn('เปิดดู', { size: 'sm', icon: 'eye', attrs: 'data-book' })}` : '<b>ยังไม่ได้แนบ</b>'],
-            ['เจ้าของร้าน', d.owners.map((o) => `${esc(o.displayName)} · ${esc(o.email || o.phone || '')}`).join('<br>') || '—'],
-          ])}
-          ${waits ? '<p class="cn-muted">ตรวจ: ชื่อบัญชีในหน้าสมุดตรงกับชื่อตามทะเบียน · เลขบัญชีตรงกัน · เลขผู้เสียภาษีตรงกับทะเบียนพาณิชย์ที่แนบตอนสมัคร</p>' : ''}
-          ${d.history.length ? `<details class="cn-adm__hist"><summary>ประวัติล่าสุด</summary><ul>${d.history.map((h) => `<li><b>${ACTION_TH[h.action] || h.action}</b> · ${esc(h.actor || 'ระบบ')} · ${when(h.createdAt)}${h.reason ? `<br><small class="cn-muted">${esc(h.reason)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}`),
+        body: C.raw(businessBody(d)),
         foot: C.raw(waits ? `${C.btn('ส่งกลับให้แก้', { attrs: 'data-reject' })}${C.btn('อนุมัติบัญชี', { variant: 'primary', icon: 'check', attrs: 'data-approve' })}` : C.btn('ปิด', { attrs: 'data-close' })),
         onMount: (box, close) => {
-          box.querySelector('[data-book]')?.addEventListener('click', async (e) => {
-            const btn = e.currentTarget; btn.disabled = true;
-            let url;
-            try {
-              const r = await fetch(`/api/admin/shops/${s.id}/business/book`, { credentials: 'same-origin' });
-              if (!r.ok) throw Object.assign(new Error('fetch'), { code: (await r.json().catch(() => ({}))).error });
-              url = URL.createObjectURL(await r.blob());
-            } catch (err) { toast(err.code === 'file_missing' ? 'ไม่พบไฟล์ใน storage ขอให้ร้านแนบใหม่' : problem(err), { warn: true }); return; } finally { btn.disabled = false; }
-            const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
-            if (b.book.mime !== 'application/pdf') { lightbox([{ src: url, alt: `หน้าสมุดบัญชี ${s.nameTh}`, caption: `หน้าสมุดบัญชี · ${s.nameTh}`, from: btn }], { onClose: free }); return; }
-            modal({ title: 'หน้าสมุดบัญชี', sub: `${esc(s.nameTh)} · ${C.formatBytes(b.book.size)}`, size: 'lg', anchor: btn,
-              body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="หน้าสมุดบัญชี"><div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้</p></div></object>`),
-              foot: C.raw(C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })), onClose: free });
-          });
+          box.querySelector('[data-book]')?.addEventListener('click', (e) => openBook(s, b, e.currentTarget));
           if (!waits) return;
-          box.querySelector('[data-approve]').addEventListener('click', async () => {
-            close();
-            const why = await askReason({ title: `อนุมัติบัญชีรับเงินของ ${s.nameTh}?`, ok: 'อนุมัติ', label: 'ตรวจอะไรแล้วบ้าง (บันทึกในประวัติการแก้ไข)',
-              placeholder: 'เช่น ชื่อบัญชีในหน้าสมุดตรงกับชื่อบริษัท เลขผู้เสียภาษีตรงกับหนังสือรับรอง',
-              body: C.raw('<p>เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนถัดไป เจ้าของร้านได้อีเมลแจ้ง</p>') });
-            if (why) run(async () => { await adm(`/shops/${s.id}/business/review`, { method: 'PUT', body: { decision: 'approve', note: why, version: b.rowVersion } }); toast('อนุมัติบัญชีรับเงินแล้ว', { icon: 'check' }); });
-          });
-          box.querySelector('[data-reject]').addEventListener('click', async () => {
-            close();
-            const note = await askReason({ title: `ส่งบัญชีรับเงินของ ${s.nameTh} กลับให้แก้`, ok: 'ส่งกลับ', label: 'ข้อความถึงร้าน (ร้านเห็นในเว็บร้านและในอีเมล)', max: 1000,
-              placeholder: 'เช่น ชื่อบัญชีไม่ตรงกับชื่อบริษัท หน้าสมุดบัญชีไม่ชัด อ่านเลขบัญชีไม่ได้' });
-            if (note) run(async () => { await adm(`/shops/${s.id}/business/review`, { method: 'PUT', body: { decision: 'reject', note, version: b.rowVersion } }); toast('ส่งกลับแล้ว ร้านได้อีเมลแจ้ง', { icon: 'check' }); });
-          });
+          box.querySelector('[data-approve]').addEventListener('click', () => { close(); decideBusiness(s, b, true, p.load.bind(p, true)); });
+          box.querySelector('[data-reject]').addEventListener('click', () => { close(); decideBusiness(s, b, false, p.load.bind(p, true)); });
         },
       });
     };

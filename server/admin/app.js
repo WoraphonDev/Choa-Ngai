@@ -18,6 +18,8 @@ import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
 import { mountCustomers } from './customers.js';
 import { mountBookingActions, staffNotesOf, CANCEL_REASONS } from './booking-actions.js';
+import { mountShopPage } from './shop-page.js';
+import { REJECT_REASONS, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
@@ -120,10 +122,11 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* ---------- shops that applied (the "ลงทะเบียนร้านเช่า" form) ---------- */
   r.get('/applications', (c) => as(db, c, async (tx) => {
-    const q = parse(page.extend({ status: z.enum(['new', 'contacted', 'approved', 'rejected', 'open', 'all']).default('open') }), c.req.query());
+    const q = parse(page.extend({ status: z.enum(['new', 'contacted', 'needs_fix', 'approved', 'rejected', 'open', 'all']).default('open') }), c.req.query());
     const where = q.status === 'all' ? tx`true` : q.status === 'open' ? tx`a.status in ('new', 'contacted')` : tx`a.status = ${q.status}`;
     const rows = await tx`
       select a.id, a.shop_name, a.bike_count, a.phone, a.status, a.remark as staff_note, a.verified_at as handled_at, a.created_at,   -- the API keeps its names (0036)
+             a.fix_items, a.review_message, a.reject_reasons, a.fix_due_at, a.resent_at,   -- the review sent to the applicant (0058)
             
              ci.name_th as city, u.display_name as applicant, u.email as applicant_email, h.display_name as handled_by,
              (select coalesce(json_agg(json_build_object('id', d.id, 'kind', d.kind, 'fileName', d.file_name, 'mime', d.mime, 'byteSize', d.byte_size, 'createdAt', d.created_at)
@@ -133,7 +136,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       left join core.users h on h.id = a.verified_by
       where a.archived_at is null and ${where} order by a.created_at ${q.status === 'open' ? tx`asc` : tx`desc`} limit ${q.limit} offset ${q.offset}`;
     const [{ total }] = await tx`select count(*)::int as total from shop.applications a where a.archived_at is null and ${where}`;
-    return c.json({ applications: rows.map((a) => ({ ...a, documentsComplete: completeness(a.documents).complete, documentsMissing: completeness(a.documents).missing })), total });
+    return c.json({ applications: rows.map((a) => ({ ...a, rejectReasonTexts: reasonTexts(a.rejectReasons), documentsComplete: completeness(a.documents).complete, documentsMissing: completeness(a.documents).missing })),
+      total, rejectReasons: REJECT_REASONS });
   }));
   r.put('/applications/:id', async (c) => {
     const id = parse(uuid, c.req.param('id'));
@@ -525,6 +529,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountStripeInvoiceWebhook(r, { db, as, audit });
   /* customers and complaints (server/admin/customers.js, 0055) */
   mountCustomers(r, { db, as, audit, storage });
+  mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });
