@@ -749,6 +749,31 @@ const TEMPLATES = {
   },
   /* a shop closing for good (0059, server/admin/shop-close.js and reminders.js closeShops): kind closing (no new
      bookings, closes after the last one on closesOn), reminder (7 days before), closed */
+  /* what the shop's bell says, by email to the people who turned email on for it (shop.notify_team, 0060): a message, a review,
+     a question · test: the "send a test email" button on the shop's notification settings */
+  'email.shop_bell': (p, ctx) => {
+    const en = langOf(p) === 'en';
+    const WHAT = en ? { message: 'New message', review: 'New review', question: 'New question' } : { message: 'ข้อความใหม่', review: 'รีวิวใหม่', question: 'คำถามใหม่' };
+    const link = p.link && String(p.link).startsWith('/partner/') ? `${ctx.siteUrl}${p.link}` : `${ctx.siteUrl}/partner/`;
+    if (p.test) {
+      return onboardMail(p, ctx, en ? {
+        subject: `Test email from Easy Rent · ${p.shop}`, headline: 'Your emails reach you',
+        lines: [`This is a test from ${p.shop}'s notification settings. Emails about the things you ticked will come to this address.`],
+        link: `${ctx.siteUrl}/partner/#/notify`, cta: 'Open notification settings',
+      } : {
+        subject: `อีเมลทดสอบจากเช่าง่าย · ${p.shop}`, headline: 'อีเมลถึงคุณแล้ว',
+        lines: [`อีเมลนี้ส่งจากหน้าการแจ้งเตือนของ ${p.shop} เรื่องที่คุณเลือกไว้จะส่งมาที่อีเมลนี้`],
+        link: `${ctx.siteUrl}/partner/#/notify`, cta: 'เปิดหน้าการแจ้งเตือน',
+      });
+    }
+    const what = WHAT[p.event] || (en ? 'News' : 'เรื่องใหม่');
+    return onboardMail(p, ctx, {
+      subject: `${what} · ${p.shop}`, headline: p.title || what, lines: [p.body].filter(Boolean),
+      link, cta: en ? 'Open your shop site' : 'เปิดเว็บร้าน',
+      ...(en && { team: 'The Easy Rent team · Change what you get by email in Notifications on your shop site' }),
+      ...(!en && { team: 'ทีมงานเช่าง่าย · เลือกเรื่องที่จะได้อีเมลที่หน้า การแจ้งเตือน ในเว็บร้าน' }),
+    });
+  },
   'email.shop_closing': (p, ctx) => {
     const en = langOf(p) === 'en', d = (x) => (x ? fmt(en ? 'en' : 'th', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${x}T12:00:00+07:00`)).replace(/ ค\.ศ\./, '') : '');
     const T = en ? {

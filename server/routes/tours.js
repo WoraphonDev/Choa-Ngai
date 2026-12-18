@@ -202,7 +202,7 @@ export async function insertTourBooking(tx, uid, t, input, { bikeId = null } = {
   const [shop] = await tx`select language from shop.shops where id = ${t.shopId}`;
   await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_booked', ${tx.json({ ...mailOf(b, shop?.language), ...shopMailExtra(b) })})`;
   await teamBell(tx, t.shopId, 'booking', `จองทริปใหม่ · ${shortName(b.firstName, b.lastName)}`,
-    `${b.titleTh} · ${when(b.startAt)} · ${b.adults + (b.children || 0)} คน`, '/partner/#/tours/day');
+    `${b.titleTh} · ${when(b.startAt)} · ${b.adults + (b.children || 0)} คน`, '/partner/#/tours/day', { event: 'tour_booked' });
   await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
            values (${uid}, 'booking', ${`จองทริปแล้ว: ${b.titleTh}`}, ${`${when(b.startAt)} · ${b.shopNameTh} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${uid})`;
   return { id, pin, b };
@@ -328,7 +328,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_cancelled', 'tour.bookings', ${b.id}, ${tx.json({ ...mailOf(after, me?.language), to: after.email })})`;
       const [shop] = await tx`select language from shop.shops where id = ${b.shopId}`;
       await tx`select tour.queue_shop_mail(${b.id}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(after, shop?.language), ...shopMailExtra(after) })})`;
-      await teamBell(tx, b.shopId, 'booking', `${shortName(after.firstName, after.lastName)} ยกเลิกทริป`, `${after.titleTh} · ${when(after.startAt)}`, '/partner/#/tours/day');
+      await teamBell(tx, b.shopId, 'booking', `${shortName(after.firstName, after.lastName)} ยกเลิกทริป`, `${after.titleTh} · ${when(after.startAt)}`, '/partner/#/tours/day', { event: 'tour_cancelled' });
       return c.json({ booking: bookingOut(after, storage) });
     });
     onQueued();

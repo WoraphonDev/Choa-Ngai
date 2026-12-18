@@ -100,11 +100,7 @@ export async function bikePaperReminders(tx, batch = 200) {
   let n = 0;
   for (const shopId of [...new Set(due.map((k) => k.shopId))]) {
     const [shop] = await tx`select name_th, name_en, language from shop.shops where id = ${shopId}`;
-    const to = await tx`
-      select lower(s.email::text) as email from shop.shops s where s.id = ${shopId} and s.email is not null
-      union
-      select lower(u.email::text) from shop.shop_members m join core.users u on u.id = m.user_id
-      where m.shop_id = ${shopId} and m.archived_at is null and m.role in ('owner', 'manager') and u.email is not null and u.archived_at is null`;
+    const to = await tx`select email from shop.mail_to(${shopId}, 'bike_papers')`;   // the shop's address and who wants it (0060)
     const en = shop.language === 'en';
     const bikes = due.filter((k) => k.shopId === shopId).map((k) => ({ plate: `${k.plateNo} ${k.plateProvince}`, model: k.model, insurance: k.insurance, tax: k.tax }));
     for (const { email } of to) {

@@ -3108,3 +3108,89 @@ p.cn-case__title:empty { display: none; }
   .cn-aud__ba { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); }
   .cn-aud__bar [data-total] { margin-left: 0; width: 100%; }
 }
+
+/* ---------- บริการของร้าน (S9, 0060): a card in ข้อมูลร้าน, partner-services.js ---------- */
+.cn-svc { display: grid; gap: 4px; }
+.cn-svc__head { display: grid; gap: 4px; margin-bottom: 4px; }
+.cn-svc__grp { display: grid; }
+.cn-svc__gt { font-size: var(--gk-fs-xs); color: var(--gk-muted); font-weight: 700; padding: 12px 0 2px; }
+.cn-svc__row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--gk-line); }
+.cn-svc__gt + .cn-svc__row { border-top: 0; }
+.cn-svc__ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--gk-card-2); color: var(--gk-muted); }
+.cn-svc__ico svg { width: 18px; height: 18px; }
+.cn-svc__row.is-on .cn-svc__ico { background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+.cn-svc__txt { display: grid; gap: 6px; min-width: 0; align-self: center; font-size: var(--gk-fs-sm); }
+.cn-svc__txt b { font-weight: 600; }
+.cn-svc__txt .gk-input { width: 100%; }
+.cn-svc__row > .gk-switch { margin-top: 7px; }
+.cn-svc__new { justify-self: start; padding: 2px 8px; border-radius: 99px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 600; }
+.cn-svc__warn { display: flex; gap: 6px; align-items: flex-start; color: var(--gk-warn-text); font-size: var(--gk-fs-xs); }
+.cn-svc__warn svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.cn-svc__bar { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; padding: 10px 12px 10px 16px;
+  border-radius: 16px; background: var(--gk-card); border: 1px solid var(--gk-line); box-shadow: 0 12px 30px rgb(0 0 0 / .08); }
+.cn-svc__bar[hidden] { display: none; }
+.cn-svc__what { display: flex; gap: 8px; align-items: flex-start; min-width: 0; flex: 1 1 220px; font-size: var(--gk-fs-sm); }
+.cn-svc__what svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.cn-svc__what [data-what] span { color: var(--gk-muted); }
+.cn-svc__acts { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 760px) { .cn-svc__bar { bottom: calc(80px + var(--gk-safe-b, 0px)); } }   /* above the phone's tab bar */
+.cn-details__svc { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--gk-line); }
+.cn-svc__pv { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.cn-svc__pv li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--gk-fs-xs); }
+.cn-svc__pv li > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--gk-accent-2); }
+.cn-svc__pv li > span { display: grid; min-width: 0; }
+.cn-svc__pv b { font-weight: 600; }
+.cn-svc__pv b small { font-weight: 700; }
+.cn-svc__pv span > small { color: var(--gk-muted); overflow-wrap: anywhere; }
+.cn-svc__pv li.is-new b { color: var(--gk-accent-2); }
+.cn-svc__pv li.is-off { color: var(--gk-muted); }
+.cn-svc__pv li.is-off b { text-decoration: line-through; font-weight: 400; }
+.cn-svc__pv li.is-hidden { opacity: .6; }
+.cn-details__mailnote { display: flex; gap: 6px; align-items: flex-start; align-self: end; margin: 0; font-size: var(--gk-fs-xs); }
+.cn-details__mailnote svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+
+/* ---------- การแจ้งเตือน (S10 A, 0060): partner-notify.js · a table of events × channels, cards on a narrow page ---------- */
+.cn-ntf { display: grid; gap: 16px; container: ntf / inline-size; }
+.cn-ntf__who { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 12px 16px; border-radius: 16px; background: var(--gk-card-2); }
+.cn-ntf__av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: linear-gradient(135deg, #ff9a5a, #e8613a); color: #fff; font-weight: 800; }
+.cn-ntf__me { display: grid; gap: 2px; flex: 1 1 200px; min-width: 0; font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.cn-ntf__me small, .cn-ntf__lang small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-ntf__lang { display: grid; gap: 4px; justify-items: start; }
+.cn-ntf__shopmail { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.cn-ntf__shopmail svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.cn-ntf__card { padding: 8px 20px 16px; display: grid; }
+.cn-ntf__table { display: grid; }
+.cn-ntf__row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 84px); gap: 8px; align-items: center; padding: 11px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+.cn-ntf__row > :not(:first-child) { justify-self: center; }
+.cn-ntf__headrow { border-top: 0; font-size: var(--gk-fs-xs); color: var(--gk-muted); font-weight: 600; }
+.cn-ntf__headrow > span { display: grid; justify-items: center; gap: 3px; text-align: center; }
+.cn-ntf__headrow > span:first-child { justify-items: start; }
+.cn-ntf__headrow svg { width: 16px; height: 16px; }
+.cn-ntf__headrow small { font-size: 11px; font-weight: 400; }
+.cn-ntf__sec { padding: 16px 0 4px; font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); }
+.cn-ntf__sec + .cn-ntf__row { border-top: 0; }
+.cn-ntf__name { min-width: 0; }
+.cn-ntf__name b { font-weight: 600; }
+.cn-ntf__name small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-ntf__lock { display: inline-flex; gap: 3px; align-items: center; margin-left: 8px; color: var(--gk-muted); font-size: var(--gk-fs-xs); white-space: nowrap; }
+.cn-ntf__lock svg { width: 13px; height: 13px; }
+.cn-ntf__cell { display: inline-flex; gap: 6px; align-items: center; }
+.cn-ntf__lbl { display: none; font-style: normal; font-size: var(--gk-fs-xs); }
+.cn-ntf__na { color: var(--gk-muted); }
+.cn-ntf__soon { opacity: .45; }
+.cn-ntf__n { color: var(--gk-muted); font-size: var(--gk-fs-xs); white-space: nowrap; }
+.cn-ntf__note { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-ntf__note svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.cn-ntf__acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+.cn-ntf__acts [data-dirty] { margin-right: auto; }
+@container ntf (max-width: 600px) {
+  .cn-ntf__card { padding: 4px 16px 14px; }
+  .cn-ntf__row.cn-ntf__headrow { display: none; }
+  .cn-ntf__row { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; }
+  .cn-ntf__row > :not(:first-child) { justify-self: auto; }
+  .cn-ntf__name { flex: 1 0 100%; }
+  .cn-ntf__cell { flex-direction: row-reverse; }
+  .cn-ntf__lbl { display: inline; }
+  .cn-ntf__n { margin-left: auto; }
+}
+.cn-facnote { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }   /* the shop's own note under a service (0060) */

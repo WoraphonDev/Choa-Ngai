@@ -529,6 +529,10 @@ if (REMOTE) {
     if (x.cancelNoticeHours != null) { s.cancelHours = x.cancelNoticeHours; s.cancelFeeDays = x.cancelFeeDays; }   // the shop's own cancellation terms (0022)
     if (x.isPreferred != null) s.preferred = !!x.isPreferred;   // the Preferred programme, as the shop chose it (0029)
     if (x.hours) { s.week = x.hours; s.closures = x.closures || []; }   // its hours day by day and its closures (0056)
+    if (Array.isArray(x.facilities)) {                                  // the services the shop ticked itself (S9, 0060), with its notes on the shop page
+      s.facilities = x.facilities.map((f) => (typeof f === 'string' ? f : f.code));
+      if (x.facilities.some((f) => typeof f === 'object')) s.facNotes = Object.fromEntries(x.facilities.filter((f) => f.note).map((f) => [f.code, f.note]));
+    }
     if (x.addons) {                                                     // its own add-ons and prices (0056)
       s.addonList = x.addons;
       /* "free delivery", "free second helmet"…: true only while the shop gives that add-on away */
@@ -886,7 +890,7 @@ if (REMOTE) {
     loadReviews: async (shop) => {
       if (R.reviews.has(shop.id)) return;
       const r = await api(`/shops/${shop.id}`);
-      scoreFrom({ ...r.shop, hours: r.hours, closures: r.closures, addons: r.addons });
+      scoreFrom({ ...r.shop, hours: r.hours, closures: r.closures, addons: r.addons, facilities: r.facilities });
       const local = aspectsOf(shop);
       R.reviews.set(shop.id, {
         list: r.reviews.map(reviewOf), bookedLast24h: r.bookedLast24h || 0, topics: r.reviewTopics || {},

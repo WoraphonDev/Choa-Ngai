@@ -47,11 +47,11 @@ const audit = (tx, c, { shopId = null, action, entityType, entityId, before, aft
   values (${shopId}, ${c.get('userId')}, ${action}, ${entityType}, ${String(entityId)}, ${risky ? 'risky' : 'normal'},
           ${before ? tx.json(before) : null}, ${after ? tx.json(after) : null}, ${why}, 'api:admin')`;
 /* the shop's owner hears about it: an email (when the account has one) and the bell on the site */
-const tell = async (tx, userId, event, payload, bell) => {
+const tell = async (tx, userId, event, payload, bell, { mail = true } = {}) => {
   const [u] = await tx`select email, archived_at from core.users where id = ${userId}`;
   if (!u || u.archivedAt) return;
-  if (u.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${event}, 'core.users', ${userId}, ${tx.json({ to: u.email, ...payload })})`;
-  if (bell) await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link) values (${userId}, ${bell.shopId ?? null}, 'system', ${bell.title}, ${bell.body}, ${bell.link ?? null})`;   // shopId: the shop's bell on /partner/ (0037)
+  if (u.email && mail) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${event}, 'core.users', ${userId}, ${tx.json({ to: u.email, ...payload })})`;
+  if (bell) await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link, event) values (${userId}, ${bell.shopId ?? null}, 'system', ${bell.title}, ${bell.body}, ${bell.link ?? null}, ${bell.event ?? null})`;   // shopId: the shop's bell on /partner/ (0037)
 };
 /* a shop's emails are in the language it chose (shop.shops.language, 0023): its English name too, when it has one */
 const shopLang = (shop) => (shop.language === 'en' ? { lang: 'en', shopName: shop.nameEn || shop.nameTh } : { shopName: shop.nameTh });
@@ -414,11 +414,12 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
         before: { nameTh: cr.nameTh, nameEn: cr.nameEn, areaName: cr.areaName, address: cr.address }, after: ch, why: input.note || null });
       const shopName = ch.nameTh && input.decision === 'approved' ? ch.nameTh : cr.nameTh, fields = fieldsOf(ch);
       for (const o of await ownersOf(tx, cr.shopId)) {
+        const [w] = await tx`select shop.notify_wants(${cr.shopId}, ${o.userId}, 'owner', 'change_result', 'email') as mail, shop.notify_wants(${cr.shopId}, ${o.userId}, 'owner', 'change_result', 'bell') as bell`;   // their settings (0060)
         const en = cr.language === 'en', name = en ? ((input.decision === 'approved' && ch.nameEn) || cr.nameEn || shopName) : shopName;
         await tell(tx, o.userId, `email.shop_change_${input.decision}`, { ...(en ? { lang: 'en' } : {}), shopName: name, fields: fieldsOf(ch, en), note: input.note || null },
           input.decision === 'approved'
-            ? { title: `แก้ข้อมูล ${shopName} แล้ว`, body: `ทีมงานอนุมัติ: ${fields}`, link: '/partner/#/details', shopId: cr.shopId }
-            : { title: `ยังแก้ข้อมูล ${shopName} ไม่ได้`, body: input.note.slice(0, 300), link: '/partner/#/details', shopId: cr.shopId });
+            ? w.bell && { title: `แก้ข้อมูล ${shopName} แล้ว`, body: `ทีมงานอนุมัติ: ${fields}`, link: '/partner/#/details', shopId: cr.shopId, event: 'change_result' }
+            : w.bell && { title: `ยังแก้ข้อมูล ${shopName} ไม่ได้`, body: input.note.slice(0, 300), link: '/partner/#/details', shopId: cr.shopId, event: 'change_result' }, { mail: w.mail });
       }
       return c.json({ change: { id, status: input.decision } });
     });

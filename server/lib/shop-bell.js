@@ -3,9 +3,10 @@
    each row to its owner. The links stay inside the shop's site (the function refuses others). */
 import { baht, bikes, when } from './notify.js';
 
-/** one row per member of the shop (managers: the owner and managers only) */
-export const teamBell = (tx, shopId, kind, title, body, link, { managers = false } = {}) =>
-  tx`select shop.notify_team(${shopId}, ${kind}, ${title}, ${body ?? null}, ${link ?? null}, ${managers})`;
+/** one row per member of the shop (managers: the owner and managers only) · event: what it is in each person's settings
+    (shop.notify_prefs, 0060): who turned it off gets no row, and a message, review or question also emails who turned email on */
+export const teamBell = (tx, shopId, kind, title, body, link, { managers = false, event = null } = {}) =>
+  tx`select shop.notify_team(${shopId}, ${kind}, ${title}, ${body ?? null}, ${link ?? null}, ${managers}, ${event})`;
 
 /** "Lin W." from a full name: enough for the team to know who, without the whole name in every row */
 export const shortName = (first, last) => {
@@ -32,7 +33,8 @@ const BOOKING = {
   overbooking: (b, x = {}) => ['pms', `จองซ้อน ${b.refNo} ต้องจัดการ`,
     `PMS ไม่มีรถว่างให้ ${(x.short || []).map((s) => `${s.model} ${s.qty} คัน`).join(', ')}${x.deadline ? ` · จัดการก่อน ${when(x.deadline)}` : ''}`],
 };
+const EVENT = { confirmed: 'booking_new', dates_changed: 'booking_dates', cancelled: 'booking_cancelled', addons_added: 'booking_addons', overbooking: 'overbooking' };
 export async function bookingBell(tx, kind, b, extra) {
   const n = BOOKING[kind]?.(b, extra);
-  if (n) await teamBell(tx, b.shopId, n[0], n[1], n[2], `/partner/#/bookings/${b.refNo}`);
+  if (n) await teamBell(tx, b.shopId, n[0], n[1], n[2], `/partner/#/bookings/${b.refNo}`, { event: EVENT[kind] });
 }
