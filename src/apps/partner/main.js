@@ -24,7 +24,7 @@ import { T } from '../../i18n.js';
 import { translate } from '../../i18n/translate.js';
 import { api } from '../../remote.js';
 import { openShopBell } from './shop-bell.js';
-import { suspendedBar } from './suspended-bar.js';
+import { suspendedBar, closingBar } from './suspended-bar.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
 
 const canViewInvoices = store.remote && ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
@@ -142,5 +142,7 @@ const app = createShell({
 finish(app, { self: 'partner', sync: ['partner', 'bookings', 'shopBell'] });
 /* the team suspended this shop: a red bar on every page, with the reason one tap away (suspended-bar.js) */
 if (store.remote && store.me()?.shops?.[0]?.status === 'suspended') suspendedBar(store.me().shops[0]);
+/* the team is closing this shop for good, or has closed it (0059): an orange bar, the same way */
+if (store.remote && ['closing', 'closed'].includes(store.me()?.shops?.[0]?.status)) closingBar(store.me().shops[0]);
 if (!joining && !pending) store.on(() => app.setBell(store.shopBellUnread()));
 startAutoSync();   // keeps pulling the shop's PMS events while the app is open (when one is connected)

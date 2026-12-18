@@ -747,6 +747,34 @@ const TEMPLATES = {
     const [subject, headline, line] = T[p.kind] || T.base;
     return onboardMail(p, ctx, { subject, headline, lines: [line, T.keep], note: p.reason || null, noteLabel: T.label, cta: T.cta, link: `${ctx.siteUrl}/partner/#/overview` });
   },
+  /* a shop closing for good (0059, server/admin/shop-close.js and reminders.js closeShops): kind closing (no new
+     bookings, closes after the last one on closesOn), reminder (7 days before), closed */
+  'email.shop_closing': (p, ctx) => {
+    const en = langOf(p) === 'en', d = (x) => (x ? fmt(en ? 'en' : 'th', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${x}T12:00:00+07:00`)).replace(/ ค\.ศ\./, '') : '');
+    const T = en ? {
+      closing: [`${p.shopName} takes no new bookings and closes on ${d(p.closesOn)}`, 'Your shop is closing', [
+        `Our team has stopped new bookings at ${p.shopName}. Travellers no longer find it in search.`,
+        `The ${p.bookings} booking(s) you already have go ahead as usual: hand over and take back the bikes, and reply to messages. Once the last bike is back (${d(p.closesOn)}), the shop closes by itself.`]],
+      reminder: [`${p.shopName} closes on ${d(p.closesOn)}`, 'Your shop closes in a week', [
+        `${p.shopName} closes once the last booking is over, on ${d(p.closesOn)}. Please make sure every bike comes back on time.`]],
+      closed: [`${p.shopName} is closed`, 'Your shop is closed', [
+        `${p.shopName} is now closed. It is no longer in search and takes no bookings.`,
+        'You can still open your shop site to see past bookings and reports. Reply to this email if you have questions.']],
+      label: 'Reason', cta: 'Open your shop site',
+    } : {
+      closing: [`${p.shopName} หยุดรับจองใหม่ และจะปิดวันที่ ${d(p.closesOn)}`, 'ร้านของคุณกำลังปิด', [
+        `ทีมงานหยุดรับจองใหม่ของ ${p.shopName} แล้ว ลูกค้าจะค้นหาร้านไม่เจออีก`,
+        `การจองที่มีอยู่ ${p.bookings} รายการเดินต่อตามปกติ ส่งมอบรถ รับคืน และตอบข้อความได้เหมือนเดิม เมื่อคืนรถคันสุดท้ายแล้ว (${d(p.closesOn)}) ร้านจะปิดเอง`]],
+      reminder: [`${p.shopName} จะปิดวันที่ ${d(p.closesOn)}`, 'อีก 7 วันร้านของคุณจะปิด', [
+        `${p.shopName} จะปิดเมื่อการจองสุดท้ายจบ วันที่ ${d(p.closesOn)} ช่วยดูให้รถทุกคันคืนตรงเวลา`]],
+      closed: [`${p.shopName} ปิดแล้ว`, 'ร้านของคุณปิดแล้ว', [
+        `${p.shopName} ปิดแล้ว ไม่อยู่ในผลค้นหาและรับจองไม่ได้อีก`,
+        'ยังเข้าเว็บร้านเพื่อดูการจองเก่าและรายงานได้ มีคำถามตอบกลับอีเมลนี้ได้เลย']],
+      label: 'เหตุผล', cta: 'เปิดเว็บร้าน',
+    };
+    const [subject, headline, lines] = T[p.kind] || T.closed;
+    return onboardMail(p, ctx, { subject, headline, lines, note: p.kind === 'reminder' ? null : p.note || null, noteLabel: T.label, cta: T.cta, link: `${ctx.siteUrl}/partner/#/overview` });
+  },
   'email.shop_returned': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: a few changes before opening`,
     headline: 'A few changes before we open your shop',

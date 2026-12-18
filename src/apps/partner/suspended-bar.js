@@ -44,3 +44,44 @@ export function suspendedBar(shop) {
     body: `${T('ลูกค้าค้นหาและจองร้านใหม่ไม่ได้ การจองที่มีอยู่ยังดูแลได้ตามปกติ')} ${C.btn(T('ดูรายละเอียด'), { size: 'sm', variant: 'primary', attrs: 'data-susp-more' })}` });
   box.addEventListener('click', (e) => { const b = e.target.closest('[data-susp-more]'); if (b) details(shop, b); });
 }
+
+/* ปิดร้านถาวร (0059): a shop the team is closing (status 'closing': no new bookings, it closes by itself after the
+   last one on closesOn) or has closed sees an orange bar the same way, with the reason and what it can still do */
+const onDay = (iso) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
+
+function closingDetails(shop, anchor) {
+  const closing = shop.status === 'closing';
+  const contact = [COMPANY.email && `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>`, COMPANY.phone && `<a href="tel:${esc(COMPANY.phone.replace(/\s/g, ''))}">${esc(COMPANY.phone)}</a>`].filter(Boolean);
+  modal({
+    anchor,
+    title: closing ? T('ร้านกำลังปิด') : T('ร้านปิดแล้ว'),
+    sub: closing ? T('ปิดวันที่ {day} หลังคืนรถคันสุดท้าย', { day: onDay(shop.closesOn) }) : shop.closedAt ? T('ตั้งแต่ {when}', { when: when(shop.closedAt) }) : '',
+    body: C.raw(`<div class="cn-susp">
+      ${shop.closeReason ? `<p class="cn-susp__why"><small>${T('เหตุผลจากทีมงาน')}</small>${esc(shop.closeReason)}</p>` : ''}
+      <div class="cn-susp__lists">
+        <div class="is-ok"><b>${C.icon('check')} ${T('ยังทำได้')}</b><ul>
+          ${closing ? `<li>${T('ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน ยกเลิก')}</li><li>${T('ตอบข้อความของลูกค้าที่จองไว้')}</li>` : ''}
+          <li>${T('ดูการจองเก่าและรายงาน')}</li></ul></div>
+        <div class="is-no"><b>${C.icon('close')} ${closing ? T('ระหว่างกำลังปิด') : T('หลังปิดร้าน')}</b><ul>
+          <li>${T('ร้านไม่ขึ้นในผลค้นหา และเปิดหน้าร้านไม่ได้')}</li>
+          <li>${T('ลูกค้าจองใหม่ไม่ได้')}</li>
+          ${closing ? `<li>${T('ถ้าการจองที่เหลือถูกยกเลิกหมด ร้านปิดเร็วขึ้น')}</li>` : ''}</ul></div>
+      </div>
+      <p class="cn-muted">${contact.length ? T('ติดต่อทีมงาน: {contact}', { contact: contact.join(' · ') }) + ' · ' : ''}${T('อยากให้ร้านเปิดต่อ ติดต่อทีมงานได้ ทีมงานยกเลิกการปิดหรือเปิดร้านให้อีกครั้งได้')}</p>
+    </div>`),
+  });
+}
+
+/** shop: one of app.my_shops() whose status is 'closing' or 'closed'. Put once, after the shell is drawn. */
+export function closingBar(shop) {
+  const top = document.querySelector('.gk-t-main > .gk-top');
+  if (!top || document.querySelector('.cn-suspended')) return;
+  const box = document.createElement('div');
+  box.className = 'cn-suspended';
+  top.after(box);
+  const closing = shop.status === 'closing';
+  C.alert(box, { tone: closing ? 'warn' : 'bad', icon: 'lock', look: 'banner',
+    title: closing ? T('ร้านกำลังปิด · {day}', { day: onDay(shop.closesOn) }) : T('ร้านปิดแล้ว'),
+    body: `${closing ? T('ไม่รับจองใหม่แล้ว การจองที่มีอยู่ดูแลได้ตามปกติจนคืนรถคันสุดท้าย') : T('ร้านไม่อยู่ในผลค้นหาและรับจองไม่ได้ ยังดูการจองเก่าและรายงานได้')} ${C.btn(T('ดูรายละเอียด'), { size: 'sm', variant: 'primary', attrs: 'data-susp-more' })}` });
+  box.addEventListener('click', (e) => { const b = e.target.closest('[data-susp-more]'); if (b) closingDetails(shop, b); });
+}

@@ -753,7 +753,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   r.post('/me/threads', async (c) => {
     const input = parse(z.object({ shop: slug, booking: ref.optional(), body: z.string().trim().min(1).max(4000) }), await body(c));
     return as(c, async (tx) => {
-      const [s] = await tx`select id, auto_reply_enabled from shop.shops where slug = ${input.shop} and status = 'active'`;
+      /* a shop that is closing (0059) still talks with the travellers it has bookings with */
+      const [s] = await tx`select id, auto_reply_enabled from shop.shops where slug = ${input.shop} and (status = 'active' or (status = 'closing' and ${!!input.booking}))`;
       if (!s) fail(404, 'unknown_shop');
       let bookingId = null;
       if (input.booking) {

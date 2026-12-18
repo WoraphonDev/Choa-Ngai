@@ -186,7 +186,7 @@ table('shop', 'shops', 'ร้านเช่า (เทียบได้กั
        F('auto_reply_enabled', 'boolean', '', '', False, 'เปิดตอบอัตโนมัติสำหรับคำถามที่พบบ่อย', default='false'),
        F('review_score', 'numeric', '3,1', '', True, 'คะแนนรีวิวเฉลี่ยเต็ม 10 (คำนวณจาก booking.reviews)', check='review_score between 0 and 10'),
        F('review_count', 'integer', '', '', False, 'จำนวนรีวิว', default='0', nonneg=True),
-       F('status', 'text', 12, '', False, 'สถานะร้าน', values=['pending', 'active', 'suspended', 'closed'], default="'pending'"),
+       F('status', 'text', 12, '', False, 'สถานะร้าน · closing = หยุดรับจองใหม่ ปิดเองเมื่อการจองสุดท้ายจบ (0059)', values=['pending', 'active', 'suspended', 'closing', 'closed'], default="'pending'"),
        F('listed_at', 'timestamptz', '', '', True, 'เปิดขายบนแพลตฟอร์มเมื่อ')],
       opt=['remark', 'verify'],
       indexes=[('city_id', 'status')],
@@ -1124,7 +1124,12 @@ LATER = {
         F('review_note', 'text', 1000, '', True, 'ข้อความจากทีมงานถึงร้าน เมื่อส่งกลับให้แก้ก่อนเปิดร้าน (ร้านเห็น)', since='0014_shop_onboarding'),
         F('cancel_policy', 'text', 10, '', False, 'เงื่อนไขการยกเลิกที่ร้านเลือก (ชั่วโมงอยู่ที่ cancel_notice_hours)', values=['free', 'flex24', 'mod48', 'strict7', 'custom'], default="'flex24'", since='0022_cancel_policy'),
         F('cancel_fee_days', 'smallint', '', '', True, 'ยกเลิกหลังหมดเวลา คิดค่าเช่ากี่วันต่อคัน · Null = ค่าเช่าทั้งหมด', default='1', check='cancel_fee_days between 1 and 30', since='0022_cancel_policy'),
-        F('language', 'text', 2, '', False, 'ภาษาของอีเมลที่ส่งถึงร้าน เจ้าของ และผู้จัดการ · ร้านเปลี่ยนเองที่ ข้อมูลร้าน', values=['th', 'en'], default="'th'", since='0023_shop_language')],
+        F('language', 'text', 2, '', False, 'ภาษาของอีเมลที่ส่งถึงร้าน เจ้าของ และผู้จัดการ · ร้านเปลี่ยนเองที่ ข้อมูลร้าน', values=['th', 'en'], default="'th'", since='0023_shop_language'),
+        F('closing_since', 'timestamptz', '', '', True, 'เวลาที่ทีมงานสั่งหยุดรับจองเพื่อปิดร้าน (status closing) · Null = ไม่ได้กำลังปิด', since='0059_shop_closing_audit_search'),
+        F('closes_on', 'date', '', '', True, 'วันที่คาดว่าร้านจะปิด = วันคืนรถของการจองสุดท้ายที่ยังไม่จบ (เวลาไทย) · งานเบื้องหลังปรับตามการจองที่เหลือ', since='0059_shop_closing_audit_search'),
+        F('closed_at', 'timestamptz', '', '', True, 'เวลาที่ร้านปิดถาวร (status closed) · Null เมื่อเปิดคืน', since='0059_shop_closing_audit_search'),
+        F('close_reason', 'text', 500, '', True, 'เหตุผลที่ปิดร้าน ส่งให้เจ้าของร้านในอีเมลและแสดงในแถบบนเว็บร้าน', check='length(close_reason) between 5 and 500', since='0059_shop_closing_audit_search'),
+        F('close_reminded_on', 'date', '', '', True, 'วันที่ส่งอีเมลเตือน 7 วันก่อนร้านปิด · กันส่งซ้ำ', since='0059_shop_closing_audit_search')],
 }
 for _t in T:
     _t['body'] += LATER.pop((_t['schema'], _t['name']), [])

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · ปิดร้านถาวร (A10) ค้นประวัติการแก้ไข (A9)</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { max-width: 1240px; margin: 0 auto; padding: 26px 28px 40px; display: grid; gap: 16px; }
+    .mk h1, .mk h2, .mk h3, .mk h4, .mk p { margin: 0; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 32px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .mk h2 { font-size: var(--gk-fs-lg, 20px); }
+    .mk h3 { font-size: var(--gk-fs-md); }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .card { display: grid; gap: 14px; align-content: start; }
+    .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .card > header > div { display: grid; gap: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .sb { justify-content: space-between; }
+    .grow { flex: 1; min-width: 160px; }
+    .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .fld { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+    .fld > span { font-weight: 600; }
+    .fld small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .info { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .info svg, .warn svg { flex: none; margin-top: 2px; }
+    .warn { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-warn-soft, #fff4dc); color: var(--gk-warn-text, #8a5a00); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .pct { position: relative; width: 110px; }
+    .pct::after { content: '%'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .kv { display: grid; margin: 0; }
+    .kv > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+    .kv > div:first-child { border-top: 0; }
+    .kv dt { color: var(--gk-muted); }
+    .kv dd { margin: 0; }
+    .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .kpi { padding: 14px 16px; border-radius: 16px; background: var(--gk-card); border: 1px solid var(--gk-line); display: grid; gap: 4px; }
+    .kpi b { font-size: 24px; letter-spacing: -.3px; }
+    .kpi span { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .kpi small { font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .kpi small.up { color: var(--gk-good-text, #1d7a46); }
+    .kpi small.bad { color: var(--gk-bad-text); }
+    .ev { list-style: none; margin: 0; padding: 0; display: grid; }
+    .ev li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .ev li:first-child { border-top: 0; }
+    .ev li > i { width: 9px; height: 9px; border-radius: 50%; background: var(--gk-line); margin-top: 6px; }
+    .ev li.team > i { background: var(--gk-accent); }
+    .ev li.team > div { background: var(--gk-accent-soft); border-radius: 10px; padding: 8px 10px; }
+    .ev li.bad > i { background: var(--gk-bad-text); }
+    .ev li.good > i { background: var(--gk-good-text, #1d7a46); }
+    .ev small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .todo { display: grid; gap: 8px; }
+    .todo a { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--gk-card-2); font-size: var(--gk-fs-sm); color: inherit; text-decoration: none; }
+    .todo a .grow { min-width: 0; }
+    .todo a small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .logo { width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(135deg, #ff9a5a, #e8613a); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 20px; flex: none; }
+    .side { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .side > .gk-card { position: sticky; top: 16px; }
+    .prof { display: grid; gap: 14px; }
+    .prof .who { display: flex; gap: 12px; align-items: center; }
+    .prof .who b { font-size: var(--gk-fs-md); display: block; }
+    .stack { display: grid; gap: 8px; }
+    .stack .gk-btn { width: 100%; justify-content: center; }
+    .line { display: flex; gap: 8px; align-items: center; font-size: var(--gk-fs-sm); }
+    .line svg { color: var(--gk-muted); flex: none; }
+    .acc { display: grid; gap: 10px; }
+    .acc details { border: 1px solid var(--gk-line); border-radius: 16px; background: var(--gk-card); }
+    .acc summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; }
+    .acc summary::-webkit-details-marker { display: none; }
+    .acc summary b { font-size: var(--gk-fs-md); }
+    .acc summary span.xs { margin-left: 8px; }
+    .acc details[open] summary { border-bottom: 1px solid var(--gk-line); }
+    .acc details > div { padding: 14px 18px; }
+    .main2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+    .opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 12px 14px; border: 1.5px solid var(--gk-line); border-radius: 14px; font-size: var(--gk-fs-sm); align-items: start; background: var(--gk-card); }
+    .opt.on { border-color: var(--gk-accent); background: var(--gk-accent-soft); }
+    .opt b { display: block; }
+    .opt small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--gk-line); margin-top: 2px; background: var(--gk-card); }
+    .opt.on .radio { border: 5px solid var(--gk-accent); }
+    .box { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--gk-line); margin-top: 2px; background: var(--gk-card); }
+    .opt.on .box { background: var(--gk-accent); border-color: var(--gk-accent); }
+    .sum { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; font-size: var(--gk-fs-sm); padding: 12px 14px; border-radius: 12px; background: var(--gk-card-2); align-items: center; }
+    .sum s { color: var(--gk-muted); }
+    .sum b { text-align: right; }
+    .rates { list-style: none; margin: 0; padding: 0; display: grid; }
+    .rates li { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); align-items: start; }
+    .rates li:first-child { border-top: 0; }
+    .rates li > b { font-size: var(--gk-fs-md); }
+    .rates li small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .rates li.next { background: var(--gk-accent-soft); border-radius: 12px; padding: 10px 12px; border-top: 0; margin-bottom: 4px; }
+    .bar { position: relative; height: 34px; border-radius: 10px; background: var(--gk-card-2); overflow: hidden; }
+    .bar i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 10px; font-size: var(--gk-fs-xs); font-weight: 700; white-space: nowrap; font-style: normal; }
+    .bar i.base { background: var(--gk-card-2); color: var(--gk-muted); }
+    .bar i.deal { background: var(--gk-accent); color: #fff; border-radius: 10px; }
+    .bar .now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--gk-ink); }
+    .ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--gk-muted); margin-top: 4px; }
+    .dlg { box-shadow: 0 24px 60px rgb(0 0 0 / .16); border-radius: 22px; max-width: 920px; width: 100%; justify-self: center; }
+    .dlg.narrow { max-width: 560px; }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+    .mail { border: 1px solid var(--gk-line); border-radius: 16px; overflow: hidden; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+    .mail > header { padding: 10px 14px; background: var(--gk-card-2); display: grid; gap: 2px; }
+    .mail > div { padding: 14px; display: grid; gap: 10px; line-height: 1.55; }
+    .mail ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+    .mail .brand { display: flex; gap: 8px; align-items: center; font-weight: 800; color: var(--gk-accent-2); }
+    .list { display: grid; gap: 8px; }
+    .dim { opacity: .45; }
+    .applic { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--gk-card-2); font-size: var(--gk-fs-sm); }
+    .applic b { display: block; }
+    .fix { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--gk-line); font-size: var(--gk-fs-sm); }
+    .fix label { display: flex; gap: 8px; align-items: center; }
+    .gk-tabs { overflow-x: auto; }
+
+    .dlg, .split > *, .cols > *, .card > * { min-width: 0; }
+    .dlg { box-sizing: border-box; }
+    .phone .applic { flex-wrap: wrap; }
+    .phone { width: 375px; margin: 0 auto; }
+    .phone .mk { padding: 16px 12px 28px; gap: 12px; }
+    .phone .mk__title { font-size: 24px; }
+    .phone .cols, .phone .side, .phone .main2, .phone .split { grid-template-columns: 1fr; }
+    .phone .side > .gk-card { position: static; }
+    .phone .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .phone .kpis .kpi:nth-child(odd):last-child { grid-column: span 2; }
+    .phone .kv > div { grid-template-columns: 110px minmax(0, 1fr); }
+    .phone .dlg { border-radius: 22px 22px 0 0; }
+    .phone .hideph { display: none; }
+    /* A10 · A9 */
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .steps > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+    .steps > li > i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; background: var(--gk-card-2); color: var(--gk-muted); }
+    .steps > li.done > i { background: var(--gk-good-soft, #e3f5ea); color: var(--gk-good-text, #1d7a46); }
+    .steps > li.now { border-color: var(--gk-accent); background: var(--gk-accent-soft); }
+    .steps > li.now > i { background: var(--gk-accent); color: #fff; }
+    .steps > li > div { display: grid; gap: 8px; }
+    .steps small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .what { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+    .bad { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-bad-soft, #fdecea); color: var(--gk-bad-text); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .bad svg { flex: none; margin-top: 2px; }
+    .shopbg { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; opacity: .35; pointer-events: none; }
+    .shopbg .gk-card { min-height: 220px; }
+    .over { display: grid; margin-top: -170px; position: relative; }
+    .wind { position: relative; height: 38px; border-radius: 10px; background: var(--gk-card-2); overflow: hidden; }
+    .wind i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 10px; font-size: var(--gk-fs-xs); font-weight: 700; white-space: nowrap; font-style: normal; }
+    .wind i.a { left: 0; width: 78%; background: var(--gk-warn-soft, #fff4dc); color: var(--gk-warn-text, #8a5a00); }
+    .wind i.b { left: 78%; right: 0; background: var(--gk-ink); color: #fff; }
+    .tag { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 99px; font-size: var(--gk-fs-xs); font-weight: 600; background: var(--gk-card-2); }
+    .tag.warn { background: var(--gk-warn-soft, #fff4dc); color: var(--gk-warn-text, #8a5a00); }
+    .tag.acc { background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+    .tag button { all: unset; cursor: pointer; opacity: .6; }
+
+    .tbl { width: 100%; border-collapse: collapse; font-size: var(--gk-fs-sm); }
+    .tbl th { text-align: left; font-weight: 600; color: var(--gk-muted); font-size: var(--gk-fs-xs); padding: 10px 12px; border-bottom: 1px solid var(--gk-line); }
+    .tbl td { padding: 10px 12px; border-top: 1px solid var(--gk-line); vertical-align: top; }
+    .tbl td small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .tbl tr.risky td:first-child { box-shadow: inset 3px 0 0 var(--gk-warn-text, #c98a00); }
+    mark { background: #ffe1c7; color: inherit; border-radius: 4px; padding: 0 2px; }
+    .diff { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--gk-ink-2); overflow-wrap: anywhere; }
+    .search { position: relative; }
+    .search input { padding-left: 40px; height: 46px; font-size: var(--gk-fs-md); }
+    .search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--gk-muted); }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .filters select { width: auto; }
+    .facets { display: grid; gap: 16px; position: sticky; top: 16px; }
+    .facet { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+    .facet > b { font-size: var(--gk-fs-xs); color: var(--gk-muted); font-weight: 700; }
+    .facet label { display: flex; gap: 8px; align-items: center; }
+    .facet label span.n { margin-left: auto; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .day { font-weight: 700; font-size: var(--gk-fs-xs); color: var(--gk-muted); padding: 6px 2px 2px; }
+    .hit { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--gk-card); border: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); align-items: start; }
+    .hit.team { border-left: 3px solid var(--gk-accent); }
+    .hit time { color: var(--gk-muted); font-size: var(--gk-fs-xs); padding-top: 2px; }
+    .hit small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .hit .open { grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--gk-card-2); }
+    .ba { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; font-size: var(--gk-fs-xs); }
+    .ba b { color: var(--gk-muted); font-weight: 600; }
+    .ba s { color: var(--gk-bad-text); text-decoration: none; }
+    .ba ins { color: var(--gk-good-text, #1d7a46); text-decoration: none; }
+    .tokens { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-height: 46px; padding: 6px 10px 6px 40px; border: 1.5px solid var(--gk-accent); border-radius: 14px; background: var(--gk-card); position: relative; }
+    .tokens > svg { position: absolute; left: 14px; top: 15px; color: var(--gk-muted); }
+    .tokens .tag { background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+    .tokens .typing { font-size: var(--gk-fs-md); }
+    .tokens .typing::after { content: ''; display: inline-block; width: 1.5px; height: 18px; background: var(--gk-ink); vertical-align: middle; margin-left: 1px; }
+    .sugg { border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-card); box-shadow: 0 14px 40px rgb(0 0 0 / .10); padding: 6px; display: grid; gap: 2px; font-size: var(--gk-fs-sm); }
+    .sugg > b { font-size: var(--gk-fs-xs); color: var(--gk-muted); padding: 6px 10px 2px; }
+    .sugg > div { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; }
+    .sugg > div.on { background: var(--gk-accent-soft); }
+    .sugg small { color: var(--gk-muted); font-size: var(--gk-fs-xs); margin-left: auto; }
+    .from { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .phone .shopbg, .phone .from, .phone .aud { grid-template-columns: 1fr; }
+    .phone .facets { position: static; }
+    .phone .hit { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px; }
+    .phone .ba { grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); }
+    .fbtn { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .fld { min-width: 0; }
+    .fld .gk-seg { max-width: 100%; overflow-x: auto; flex-wrap: wrap; }
+    .phone .wind i.a { font-size: 10px; }
+    .aud { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '@gecko-ui-kit/overlays/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'A10A', phone = q.has('phone');
+    const ic = (n) => C.icon(n);
+    const opt = (on, title, sub, box) => `<div class="opt ${on ? 'on' : ''}"><span class="${box ? 'box' : 'radio'}"></span><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+    const dlgHead = (t, s) => `<header><div><h2>${t}</h2><p class="xs">${s}</p></div>${C.btn('', { icon: 'close', size: 'sm', variant: 'ghost', attrs: 'aria-label="ปิด"' })}</header>`;
+
+    /* ---------------- A10 ปิดร้านถาวร ---------------- */
+    const shopBg = `<div class="shopbg hideph"><section class="gk-card"></section><section class="gk-card"></section></div>`;
+    const REASONS = [['owner', 'เจ้าของขอปิด'], ['quit', 'เลิกกิจการ'], ['breach', 'ผิดข้อตกลงซ้ำ'], ['idle', 'ไม่มีความเคลื่อนไหวนาน'], ['other', 'อื่นๆ']];
+    const reasonFld = (v = 'owner') => `<div class="fld"><span>เหตุผล (บันทึกในประวัติ และส่งให้เจ้าของร้านในอีเมล)</span>
+      ${C.seg('why', REASONS, v, { size: 'sm' })}
+      <textarea class="gk-input" rows="2">เจ้าของแจ้งทาง LINE 18 ธ.ค. ว่าจะเลิกให้เช่ารถหลังสงกรานต์ ย้ายไปทำร้านอาหาร</textarea></div>`;
+    const typeName = `<label class="fld"><span>พิมพ์ชื่อร้าน <b>นิมมาน วีลส์</b> เพื่อยืนยัน</span><input class="gk-input" value="นิมมาน วีลส์"></label>`;
+    const mailChk = (t = 'ส่งอีเมลแจ้งเจ้าของร้านและทีมของร้าน (2 คน)') => `<label class="row">${C.chk(true, 'อีเมล')}<span class="mut">${t}</span></label>`;
+    const effects = `<ul class="what">
+        <li>ร้านหายจากผลค้นหาและหน้าเมืองทันที ลิงก์ /shop/nimman-wheels ขึ้นว่า "ร้านนี้ปิดแล้ว"</li>
+        <li>เจ้าของและทีมของร้านยังเข้าเว็บร้านได้ แต่ดูได้อย่างเดียว (การจองเก่า รายงาน ใบแจ้งหนี้)</li>
+        <li>รีวิว 623 รายการยังอยู่ แต่ไม่แสดงบนเว็บลูกค้า</li>
+        <li>ประวัติทั้งหมดเก็บไว้ ตามกฎหมายต้องเก็บเอกสารภาษี 5 ปี</li></ul>`;
+
+    const A10A = () => `${shopBg}<div class="${phone ? '' : 'over'}"><section class="gk-card card dlg narrow">${dlgHead('ปิดนิมมาน วีลส์ ถาวร', 'ต่างจากระงับร้าน: ร้านเปิดกลับเองไม่ได้ ต้องให้ admin เปิดคืน')}
+      <div class="bad">${ic('alert')}<span><b>ยังมีการจองที่ยังไม่ถึงวันรับรถ 10 รายการ</b> (17 เม.ย. – 21 พ.ค. 70) ปิดร้านแล้วการจองเหล่านี้ถูกยกเลิก ลูกค้าได้เงินคืนเต็มและได้อีเมลแจ้ง</span></div>
+      <div class="warn">${ic('info')}<span>มีเรื่องร้องเรียนเปิดอยู่ 1 เรื่อง (C-1003 ร้านไม่มีรถ) เรื่องยังเปิดต่อได้หลังปิดร้าน</span></div>
+      <div class="fld"><span>ปิดแล้วจะเกิดอะไร</span>${effects}</div>
+      ${reasonFld()}${typeName}${mailChk()}
+      <div class="acts">${C.btn('ไม่ปิด')}${C.btn('ปิดร้านและยกเลิก 10 การจอง', { variant: 'danger', icon: 'lock' })}</div></section></div>`;
+
+    const A10B = () => `${shopBg}<div class="${phone ? '' : 'over'}"><section class="gk-card card dlg">${dlgHead('ปิดนิมมาน วีลส์ ถาวร', 'เลือกว่าจะปิดทันที หรือให้การจองที่มีอยู่จบก่อน')}
+      <div class="cols">${opt(false, 'ปิดทันที', 'ยกเลิกการจองที่ยังไม่ถึง 10 รายการ ลูกค้าได้เงินคืนเต็ม')}${opt(true, 'หยุดรับจองใหม่ แล้วปิดเอง', 'การจอง 10 รายการเดินต่อจนคืนรถคันสุดท้าย 21 พ.ค. 70 แล้วร้านปิดเอง')}</div>
+      <div class="fld"><span>ช่วงปิดร้าน</span>
+        <div class="wind"><i class="a">กำลังปิด · ไม่รับจองใหม่ · ดูแล 10 การจอง</i><i class="b">ปิดแล้ว</i></div>
+        <div class="ticks"><span>วันนี้ 18 ธ.ค.</span><span>ก.พ.</span><span>มี.ค.</span><span>เม.ย.</span><span>21 พ.ค. 70</span></div></div>
+      <div class="split"><div class="card">
+        ${reasonFld('owner')}
+        ${mailChk('ส่งอีเมลแจ้งเจ้าของร้าน และเตือนอีกครั้ง 7 วันก่อนปิด')}
+        ${typeName}</div>
+        <div class="card"><span class="xs">ระหว่างกำลังปิด</span><ul class="what">
+          <li>ร้านหายจากผลค้นหา ลูกค้าเดิมยังเปิดดูการจองของตัวเองได้</li>
+          <li>ร้านยังส่งมอบ รับคืน และตอบแชตได้ตามปกติ</li>
+          <li>การ์ดร้านในหลังบ้านขึ้น ${'<span class="tag warn">กำลังปิด · 21 พ.ค. 70</span>'} พร้อมปุ่ม "ยกเลิกการปิด"</li>
+          <li>ถ้าลูกค้ายกเลิกจนไม่เหลือการจอง ร้านปิดเร็วขึ้นเอง</li></ul>
+          <div class="warn">${ic('info')}<span>เรื่องร้องเรียน C-1003 ยังเปิดอยู่ ปิดร้านแล้วยังดูแลต่อได้</span></div></div></div>
+      <div class="acts">${C.btn('ไม่ปิด')}${C.btn('หยุดรับจองและปิด 21 พ.ค. 70', { variant: 'danger', icon: 'lock' })}</div></section></div>`;
+
+    const A10C = () => `${shopBg}<div class="${phone ? '' : 'over'}"><section class="gk-card card dlg">${dlgHead('ปิดนิมมาน วีลส์ ถาวร', 'ทำทีละข้อ ปุ่มปิดร้านกดได้เมื่อครบ')}
+      <ol class="steps">
+        <li class="done"><i>${ic('check')}</i><div><b>การจองที่ยังไม่ถึงวันรับรถ · 10 รายการ</b>
+          <span class="mut">เลือกแล้ว: ให้เดินต่อจนจบ ร้านปิดหลังคืนรถคันสุดท้าย 21 พ.ค. 70</span></div></li>
+        <li class="now"><i>2</i><div><b>เรื่องร้องเรียนที่เปิดอยู่ · 1 เรื่อง</b>
+          <div class="applic">${ic('flag')}<span class="grow"><b>C-1003 ร้านไม่มีรถ</b><small>การจอง 2125.512.581 · ครบกำหนด 19 ธ.ค. 69</small></span>${C.btn('เปิดเรื่อง', { size: 'sm' })}</div>
+          <label class="row">${C.chk(false, 'ข้าม')}<span class="mut">ปิดร้านได้เลย เรื่องนี้ยังเปิดต่อ</span></label></div></li>
+        <li><i>3</i><div><b>เงินที่ค้างกับร้าน</b>
+          <span class="mut">ยอดค่าคอมที่ยังไม่เรียกเก็บ ฿23,709 · ใบแจ้งหนี้ค้างชำระ 0 ใบ</span>
+          <small>ทำตามแผนการเงินภายหลัง ตอนนี้บันทึกยอดไว้ในประวัติ</small></div></li>
+        <li><i>4</i><div><b>เหตุผลและแจ้งร้าน</b>${reasonFld()}${mailChk()}</div></li>
+      </ol>
+      ${typeName}
+      <div class="acts">${C.btn('บันทึกไว้ทำต่อ', { variant: 'ghost' })}${C.btn('ไม่ปิด')}${C.btn('ปิดร้าน', { variant: 'danger', icon: 'lock', attrs: 'disabled' })}</div></section></div>`;
+
+    /* ---------------- A9 ค้นประวัติการแก้ไข ---------------- */
+    const ROWS = [
+      ['18 ธ.ค. 11:44', 'ทีมงานเช่าง่าย', 'หลังบ้าน', 'ตั้งค่าคอมโปร', 'นิมมาน วีลส์', 'rate: 15% → 13% · 19 ธ.ค. 69 – 31 มี.ค. 70', 'โปรร้านคู่ค้า ไตรมาสแรก ยอดเกิน 40 การจองต่อเดือน', true],
+      ['18 ธ.ค. 11:43', 'ทีมงานเช่าง่าย', 'หลังบ้าน', 'บันทึกการติดต่อ', 'นิมมาน วีลส์', 'channel: line', '', false],
+      ['17 ธ.ค. 18:57', 'ผู้ใช้ทดลอง', 'เว็บร้าน', 'ปิดขายหลายวัน', 'นิมมาน วีลส์', '24–26 ธ.ค. · scoopy, pcx160', '', false],
+      ['17 ธ.ค. 18:57', 'ผู้ใช้ทดลอง', 'เว็บร้าน', 'ปรับราคาหลายวัน', 'นิมมาน วีลส์', '22–26 ธ.ค. · ราคา +30%', '', false],
+      ['17 ธ.ค. 18:31', 'ผู้ใช้ทดลอง', 'เว็บร้าน', 'เพิ่มส่วนเสริม', 'นิมมาน วีลส์', 'ส่งรถถึงที่พักและรับคืน · ฿200', '', false],
+      ['17 ธ.ค. 18:31', 'ผู้ใช้ทดลอง', 'เว็บร้าน', 'เพิ่มวันหยุดร้าน', 'นิมมาน วีลส์', '31 ธ.ค. – 1 ม.ค. · หยุดปีใหม่', '', false],
+      ['17 ธ.ค. 17:51', 'ทีมงานเช่าง่าย', 'หลังบ้าน', 'ปิดเรื่องร้องเรียน', 'นิมมาน วีลส์', 'C-1001 · คืนบางส่วน ฿750', 'รูปแยกรอยเดิมกับรอยใหม่ไม่ชัด แบ่งกันคนละครึ่ง', true],
+      ['17 ธ.ค. 17:49', 'ทีมงานเช่าง่าย', 'หลังบ้าน', 'เปิดเรื่องร้องเรียน', 'นิมมาน วีลส์', 'C-1003 · ร้านไม่มีรถ · 2125.512.581', '', false],
+    ];
+    const mk = (s, w) => (w ? s.replace(w, `<mark>${w}</mark>`) : s);
+    const table = (rows, w) => phone ? `<div class="list">${rows.map((r) => `<div class="hit ${r[2] === 'หลังบ้าน' ? 'team' : ''}"><time>${r[0].split(' ').pop()}</time>
+      <div><b>${r[3]}</b> · ${mk(r[4], w)}<small>${mk(r[5], w)}</small><small>${r[1]} · ${r[2]} · ${r[0].split(' ').slice(0, 2).join(' ')}${r[6] ? ` · "${r[6]}"` : ''}</small></div>${C.btn('', { icon: 'chevR', size: 'sm', variant: 'ghost', attrs: 'aria-label="ดูรายละเอียด"' })}</div>`).join('')}</div>`
+      : `<div class="gk-card" style="padding:0;overflow:auto"><table class="tbl"><thead><tr><th>เมื่อ</th><th>ใคร</th><th>ทำอะไร</th><th>ร้าน</th><th>เปลี่ยน</th><th>เหตุผล</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr class="${r[7] ? 'risky' : ''}"><td style="white-space:nowrap">${r[0]}</td><td>${r[1]}<small>${r[2]}</small></td><td>${r[3]}</td><td>${mk(r[4], w)}</td><td class="diff">${mk(r[5], w)}</td><td>${r[6]}</td></tr>`).join('')}</tbody></table></div>`;
+    const searchBox = (v, ph = 'ค้นชื่อร้าน ชื่อคน เลขการจอง เลขเรื่อง หรือเหตุผล') => `<div class="search">${ic('search')}<input class="gk-input" value="${v}" placeholder="${ph}"></div>`;
+
+    const A9A = () => `<div><p class="mk__eyebrow">หลังบ้าน</p><h1 class="mk__title">ประวัติการแก้ไข</h1><p class="mut">ทุกการแก้จากหลังบ้านบันทึกพร้อมเหตุผล แก้หรือลบประวัติไม่ได้</p></div>
+      ${searchBox('นิมมาน')}
+      <div class="filters">${C.seg('who', [['team', 'ทีมงาน'], ['shops', 'ร้านและลูกค้า'], ['all', 'ทั้งหมด']], 'all', { size: 'sm' })}
+        <select class="gk-input"><option>30 วันล่าสุด</option></select>
+        <select class="gk-input"><option>ทุกเรื่อง</option></select>
+        <label class="row">${C.chk(false, 'เสี่ยง')}<span class="mut">เฉพาะรายการเสี่ยง</span></label></div>
+      <div class="row sb"><div class="row"><span class="tag acc">ร้าน: นิมมาน วีลส์ <button>×</button></span><span class="tag">30 วันล่าสุด <button>×</button></span></div><span class="xs">พบ 1,204 รายการ · เรียงใหม่สุดก่อน</span></div>
+      ${table(ROWS, 'นิมมาน')}
+      ${C.btn('ดูเพิ่ม')}`;
+
+    const facet = (t, items) => `<div class="facet"><b>${t}</b>${items.map(([l, n, on]) => `<label>${C.chk(!!on, l)}<span>${l}</span><span class="n">${n}</span></label>`).join('')}</div>`;
+    const hit = (r, open) => `<div class="hit ${r[2] === 'หลังบ้าน' ? 'team' : ''}"><time>${r[0].split(' ').pop()}</time>
+      <div><b>${r[3]}</b> · ${r[5]}<small>${r[1]} · ${r[2]}${r[6] ? ` · "${r[6]}"` : ''}</small></div>${C.btn('', { icon: open ? 'down' : 'chevR', size: 'sm', variant: 'ghost', attrs: 'aria-label="ดูรายละเอียด"' })}
+      ${open ? `<div class="open"><div class="ba"><b>ช่อง</b><b>ก่อน</b><b>หลัง</b><span>อัตรา</span><s>15% (อัตราปกติ)</s><ins>13%</ins><span>ตั้งแต่</span><s>—</s><ins>19 ธ.ค. 69</ins><span>ถึง</span><s>—</s><ins>31 มี.ค. 70</ins></div>
+        <div class="row">${C.btn('เปิดหน้าร้าน', { size: 'sm', icon: 'store' })}${C.btn('ประวัติของร้านนี้เท่านั้น', { size: 'sm', variant: 'ghost' })}</div></div>` : ''}</div>`;
+    const A9B = () => `<div><p class="mk__eyebrow">หลังบ้าน</p><h1 class="mk__title">ประวัติการแก้ไข</h1><p class="mut">ทุกการแก้จากหลังบ้านบันทึกพร้อมเหตุผล แก้หรือลบประวัติไม่ได้</p></div>
+      ${searchBox('', 'ค้นในผลด้านล่าง: เลขการจอง เลขเรื่อง เหตุผล')}
+      ${phone ? `<div class="fbtn">${C.btn('ตัวกรอง · 2', { icon: 'filter', size: 'sm' })}<span class="tag acc">นิมมาน วีลส์ <button>×</button></span><span class="tag">30 วัน <button>×</button></span></div>
+        <p class="xs">กดตัวกรองแล้วเปิดเป็นแผ่นจากด้านล่าง เลือกได้แบบเดียวกับแถบซ้ายบนจอใหญ่</p>` : ''}
+      <div class="aud"><aside class="gk-card facets ${phone ? 'hideph' : ''}">
+        ${facet('ร้าน', [['นิมมาน วีลส์', '1,204', 1], ['กะตะ เซิร์ฟ ไบค์', '980'], ['โอลด์ซิตี้ ไรเดอร์ส', '765'], ['+ ร้านอื่น', '']])}
+        ${facet('ใคร', [['ทีมงาน', '612'], ['ร้าน', '540'], ['ลูกค้า', '52']])}
+        ${facet('เรื่อง', [['การจอง', '420'], ['ราคาและวันว่าง', '318'], ['ข้อมูลร้าน', '210'], ['ค่าคอม', '4'], ['ร้องเรียน', '6']])}
+        ${facet('ช่วงเวลา', [['วันนี้', '2'], ['7 วัน', '88'], ['30 วัน', '1,204', 1]])}
+        ${facet('อื่นๆ', [['เฉพาะรายการเสี่ยง', '41']])}
+        ${C.btn('ล้างตัวกรอง', { size: 'sm', variant: 'ghost' })}</aside>
+      <div class="list"><div class="row sb">${phone ? '<span></span>' : '<span class="tag acc">ร้าน: นิมมาน วีลส์ <button>×</button></span>'}<span class="xs">1,204 รายการ</span></div>
+        <div class="day">วันนี้ · 18 ธ.ค. 69</div>${hit(ROWS[0], true)}${hit(ROWS[1])}
+        <div class="day">เมื่อวาน · 17 ธ.ค. 69</div>${ROWS.slice(2).map((r) => hit(r)).join('')}
+        ${C.btn('ดูเพิ่ม')}</div></div>`;
+
+    const A9C = () => `<div><p class="mk__eyebrow">หลังบ้าน</p><h1 class="mk__title">ประวัติการแก้ไข</h1><p class="mut">พิมพ์อะไรก็ได้ ระบบแนะนำว่าเป็นร้าน คน หรือการจอง</p></div>
+      <div class="tokens">${ic('search')}<span class="tag">ร้าน: นิมมาน วีลส์ <button>×</button></span><span class="tag">ทีมงาน <button>×</button></span><span class="typing">2125</span></div>
+      <div class="sugg"><b>การจอง</b><div class="on">${ic('calendar')}<span>2125.512.581</span><small>นิมมาน วีลส์ · 14 รายการ</small></div>
+        <b>เรื่องร้องเรียน</b><div>${ic('flag')}<span>C-1003 ร้านไม่มีรถ</span><small>การจอง 2125.512.581</small></div>
+        <b>ค้นข้อความ</b><div>${ic('search')}<span>"2125" ในเหตุผลและรายละเอียด</span><small>3 รายการ</small></div></div>
+      <div class="from">
+        <section class="gk-card card"><header><div><h3>เปิดจากหน้าร้าน</h3><p class="xs">แท็บ บันทึก มีลิงก์ "ประวัติทั้งหมดของร้านนี้" เปิดหน้านี้พร้อมตัวกรองร้าน</p></div></header>
+          <div class="applic">${ic('store')}<span class="grow"><b>นิมมาน วีลส์ · บันทึก</b><small>ประวัติทั้งหมดของร้านนี้ (1,204) →</small></span></div></section>
+        <section class="gk-card card"><header><div><h3>เปิดจากการจอง</h3><p class="xs">คอลัมน์ข้างการจองมีลิงก์ "ประวัติการจองนี้" เปิดพร้อมเลขการจอง</p></div></header>
+          <div class="applic">${ic('calendar')}<span class="grow"><b>2125.512.581</b><small>ประวัติการจองนี้ (14) →</small></span></div></section></div>
+      ${table(ROWS.filter((r) => r[2] === 'หลังบ้าน'), '')}`;
+
+    const LABEL = { A10A: 'A10 · A ยืนยันในหน้าต่างเดียว', A10B: 'A10 · B หยุดรับจอง แล้วปิดเอง', A10C: 'A10 · C เช็กลิสต์ก่อนปิด',
+      A9A: 'A9 · A ช่องค้นหา + ตัวกรองด้านบน', A9B: 'A9 · B ตัวกรองซ้าย + ผลเรียงตามวัน', A9C: 'A9 · C ช่องเดียวแนะนำคำค้น + เปิดจากหน้าอื่น' };
+    const V = { A10A, A10B, A10C, A9A, A9B, A9C };
+    document.getElementById('root').innerHTML = `<div class="${phone ? 'phone' : ''}"><main class="mk"><span class="mk__tag">${LABEL[o]}</span>${V[o]()}</main></div>`;
+  </script>
+</body>
+</html>
