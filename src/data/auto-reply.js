@@ -3,18 +3,43 @@
    the API answers with it when a traveller writes (server/routes/customer.js POST /me/threads), and the sample-data
    chat (src/apps/customer/pages/messages.js) answers the same way.
      shop  { facilities: [codes], deposit (baht), open 'HH:MM', close 'HH:MM', cancelHours,
-             addons: [{ code, price (baht), per: 'day'|'once' }] the shop's own add-ons (shop.addons), for what delivery and a second helmet cost }
+             addons: [{ code, price (baht), per: 'day'|'once' }] the shop's own add-ons (shop.addons), for what delivery and a second helmet cost,
+             rules: the shop's rules (shop.shop_rules, src/data/rules.js; money in satang), for fuel, distance, age, late returns,
+                    ways to pay and languages; null = the defaults,
+             replies: the shop's ready answers that send themselves [{ body, keywords }] (msg.quick_replies is_auto_reply, 0065):
+                      the first whose keyword is in the message wins, before any answer from the facts; at: [lat, lng] for {แผนที่} }
      T     (thai, vars) → the text in the traveller's language (the Thai is the key, as everywhere: src/i18n/translate.js)
      money (baht) → the amount as text
    → the answer, or null when the message asks none of these (the caller then sends AUTO_ACK, or nothing) */
+import { rulesOf, lateLine, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, replyFacts, fillReply } from './rules.js';
+
 export function autoAnswer(shop, text, T, money) {
   const t = String(text).toLowerCase(), has = (k) => (shop.facilities || []).includes(k);
   const addon = (code) => (shop.addons || []).find((a) => a.code === code);   // what the shop charges for it, as it set it (never a typed-in price)
+  /* the shop's own answers first, in its order, with its facts in place of the tokens ({มัดจำ}, {ค่าส่งรถ}, …) */
+  const own = (shop.replies || []).find((q) => (q.keywords || []).some((k) => k && t.includes(String(k).toLowerCase())));
+  if (own) return fillReply(own.body, replyFacts(shop, addon('delivery'), { T, money }));
   const per = (a) => (a.per === 'day' ? T('{price} ต่อวัน', { price: money(a.price) }) : money(a.price));
   if (/ส่ง|ที่พัก|โรงแรม|รีสอร์ต|deliver|hotel/.test(t)) {
     const d = addon('delivery');
     if (has('delivery') || (d && !d.price)) return T('ส่งถึงที่พักในพื้นที่ให้บริการฟรีค่ะ เลือก "ส่งรถถึงที่พักและรับคืน" ตอนจอง แล้วใส่ชื่อที่พักได้เลย');
     return d ? T('ส่งได้ค่ะ ค่าบริการ {price} เลือกได้ตอนจอง หรือมารับเองที่ร้านก็ได้ค่ะ', { price: per(d) }) : T('ร้านยังไม่มีบริการส่งรถค่ะ รับรถได้ที่ร้านตามเวลาเปิด');
+  }
+  const r = rulesOf(shop), list = (words, keys) => keys.map((k) => words.find(([id]) => id === k)?.[1] || k).join(', ');
+  if (/คืนช้า|คืนสาย|คืนเลท|เกินเวลา|late/.test(t)) return T('ถ้าคืนช้า: {rule} ค่ะ', { rule: lateLine(r, { T, money }) });
+  if (/น้ำมัน|เติม|ถัง|fuel|petrol|gas/.test(t)) {
+    const how = { full: T('รับรถน้ำมันเต็มถัง คืนเต็มถังค่ะ'), same: T('คืนรถด้วยระดับน้ำมันเท่าตอนรับค่ะ'), none: T('ไม่ต้องเติมน้ำมันคืนค่ะ') }[r.fuelPolicy];
+    return `${how}${r.fuelPolicy !== 'none' && r.fuelPricePerQuarter ? T(' ถ้าขาดคิด {price} ต่อ 1/4 ถัง', { price: money(r.fuelPricePerQuarter / 100) }) : ''}`;
+  }
+  if (/ระยะทาง|กิโล|กม\.|ต่างจังหวัด|จังหวัดอื่น|km|mileage|distance|province/.test(t)) {
+    return `${r.kmPerDay ? T('ขับได้ไม่เกิน {km} กม. ต่อวันค่ะ', { km: r.kmPerDay }) : T('ไม่จำกัดระยะทางค่ะ')} ${r.mayLeaveProvince ? T('ออกต่างจังหวัดได้ แจ้งร้านก่อนนะคะ') : T('ใช้ได้ภายในจังหวัดเท่านั้นค่ะ')}`;
+  }
+  if (/อายุ|\bage\b|how old|old enough/.test(t)) {
+    return `${T('ผู้เช่าต้องอายุ {n} ปีขึ้นไปค่ะ', { n: r.minAge })}${r.minAgeBigBike > r.minAge ? T(' รถ {cc} cc ขึ้นไปต้องอายุ {n} ปีขึ้นไป', { cc: BIG_BIKE_CC, n: r.minAgeBigBike }) : ''}`;
+  }
+  if (/ภาษา|อังกฤษ|ภาษาจีน|english|chinese|speak/.test(t)) return T('พนักงานพูด {langs} ค่ะ', { langs: list(LANGUAGES.map(([k, n]) => [k, k === 'th' ? T('ไทย') : n]), r.languages) });
+  if (/จ่าย|ชำระ|บัตร|เครดิต|เงินสด|โอน|พร้อมเพย์|card|cash|transfer|alipay|wechat|\bpay/.test(t) && !/มัดจำ|deposit/.test(t)) {
+    return T('ที่ร้านรับ {ways} ค่ะ', { ways: list(PAY_METHODS(T), r.payMethods) });
   }
   if (/มัดจำ|พาสปอร์ต|passport|deposit/.test(t)) return `${T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถค่ะ', { amount: money(shop.deposit) })}${has('nopassport') ? T(' ร้านไม่เก็บพาสปอร์ตตัวจริง ใช้สำเนาได้') : ''}`;
   if (/เปิด|ปิด|กี่โมง|เวลา|open|close/.test(t)) return `${T('ร้านเปิด {open}–{close} น. ค่ะ ดูวันหยุดของร้านได้ในหน้าร้าน', { open: shop.open, close: shop.close })}${has('late') ? T(' นัดรับหรือคืนนอกเวลาได้ แจ้งล่วงหน้านะคะ') : ''}`;

@@ -29,7 +29,8 @@ import { translate } from '../../src/i18n/translate.js';
 /** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */
 export async function bookingDetail(tx, where) {
   const [b] = await tx`
-    select b.*, s.slug as shop_slug, s.name_th as shop_name, s.name_en as shop_name_en, s.area_name, s.phone as shop_phone,
+    select b.*, coalesce(b.shop_rules, shop.rules_json(b.shop_id)) as rules,   -- the shop's rules as booked (0065); older bookings: as they are now
+           s.slug as shop_slug, s.name_th as shop_name, s.name_en as shop_name_en, s.area_name, s.phone as shop_phone,
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
            to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
@@ -46,9 +47,10 @@ export async function bookingDetail(tx, where) {
     tx`select first_name, last_name, email, phone, country_code, licence_type, rider_first_name, rider_last_name from booking.booking_guests where booking_id = ${b.id}`,
     tx`select id, score, body, status, published_at, shop_reply, shop_replied_at from booking.reviews where booking_id = ${b.id}`,
   ]);
-  const { pinHash, rowVersion, archivedAt, lockedBy, lockedAt, ...rest } = b;
+  const { pinHash, rowVersion, archivedAt, lockedBy, lockedAt, shopRules, ...rest } = b;
   return {
     ...rest, items, addons, guest: guest[0] ?? null, review: review[0] ?? null,
+    rulesAsBooked: shopRules != null,   // rules: the copy kept at booking (0065), or the shop's rules today for an older booking
     /* what cancelling right now would cost: nothing once the shop missed its time to settle an overbooking */
     cancelFeeNow: b.status === 'confirmed' ? (b.overbookingEscalatedAt ? 0 : cancelFee(items, b.pickAt)) : null,
     overbooking: b.pmsStatus === 'conflict' && b.status === 'confirmed'
@@ -92,6 +94,7 @@ export const mailOf = (b, place, pin) => {
     total: b.totalAmount, discount: b.discountAmount, payNow: b.payNowAmount, payAtShop: b.payAtShopAmount, deposit: b.depositAmount,
     freeCancelUntil: b.freeCancelUntil, delivery: b.deliveryAddress, arrival: b.arrivalNote || null, request: b.specialRequest,
     rider: b.guest?.riderFirstName ? `${b.guest.riderFirstName} ${b.guest.riderLastName}` : null,   // booked for someone else
+    rules: b.rules, rulesAsBooked: b.rulesAsBooked,   // the shop's rules (0065): the email lists them
   };
 };
 
@@ -209,13 +212,13 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false } = 
       [booking] = await tx`
         insert into booking.bookings (shop_id, customer_id, ref_no, pin_hash, pick_at, return_at, rental_days, bike_count, rent_amount, addons_amount,
           discount_amount, total_amount, pay_now_amount, pay_at_shop_amount, deposit_amount, payment_mode, free_cancel_until, delivery_address,
-          arrival_note, special_request, commission_rate, commission_amount, package_id, package_discount)
+          arrival_note, special_request, commission_rate, commission_amount, package_id, package_discount, shop_rules)
         values (${shop.id}, ${uid}, ${newRef()}, ${hashPin(pin)}, ${pickAt}, ${returnAt}, ${days.length}, ${bikes}, ${rent}, ${addonsAmount},
           ${items.reduce((n, i) => n + i.q.save * i.qty, 0) + off}, ${total}, ${payNow}, ${payAtShop}, ${shop.depositPerBike * bikes},
           ${payNow > 0 ? 'pay_now' : 'at_shop'},
           ${refundable.length ? tx`${pickAt}::timestamptz - make_interval(hours => ${Math.min(...refundable)})` : null},
           ${input.deliveryAddress || null}, ${(input.deliveryAddress && input.arrivalNote) || null}, ${input.specialRequest || null}, ${shop.commissionRate}, ${Math.round(total * shop.commissionRate)},
-          ${pack?.pkg.id ?? null}, ${off})
+          ${pack?.pkg.id ?? null}, ${off}, shop.rules_json(${shop.id}))   /* the shop's rules as they are today: later changes leave this booking as it is (0065) */
         on conflict (ref_no) do nothing
         returning id, ref_no, shop_id`;
     }
@@ -676,15 +679,17 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
      ACK_HOURS a conversation. The shop still has the traveller's message unread and answers on top. */
   const ACK_HOURS = 6;
   const answerFor = async (tx, shopId, threadId, text) => {
-    const [f] = await tx`select deposit_per_bike, cancel_notice_hours, to_char(open_time, 'HH24:MI') as open, to_char(close_time, 'HH24:MI') as close,
+    const [f] = await tx`select deposit_per_bike, cancel_notice_hours, st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng, to_char(open_time, 'HH24:MI') as open, to_char(close_time, 'HH24:MI') as close,
                                 array(select fa.code from shop.shop_facilities sf join catalog.facilities fa on fa.id = sf.facility_id
                                       where sf.shop_id = s.id and sf.archived_at is null) as facilities,
                                 (select coalesce(json_agg(json_build_object('code', a.code, 'price', a.price::float / 100, 'per', case when a.charge_per = 'day' then 'day' else 'once' end)), '[]'::json)
                                    from shop.addons a where a.shop_id = s.id and a.is_active and a.archived_at is null) as addons
                          from shop.shops s where s.id = ${shopId}`;
+    const [{ rules }] = await tx`select shop.rules_json(${shopId}) as rules`;   /* กฎของร้าน (0064, 0065): the defaults when the shop set none */
+    const replies = await tx`select body, keywords from msg.quick_replies where shop_id = ${shopId} and is_auto_reply and archived_at is null order by sort_order, created_at`;   /* ready answers that send themselves (0065) */
     const lang = /[\u0E00-\u0E7F]/.test(text) ? 'th' : 'en', T = (th, vars) => translate(lang, th, vars);
     const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-    let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, addons: f.addons }, text, T, money);
+    let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, addons: f.addons, rules, replies, at: f.lat != null ? [f.lat, f.lng] : null }, text, T, money);
     if (!reply) {
       const [recent] = await tx`select 1 from msg.messages where thread_id = ${threadId} and sender_type = 'auto_reply' and created_at > now() - make_interval(hours => ${ACK_HOURS})`;
       if (recent) return null;

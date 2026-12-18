@@ -7,7 +7,7 @@ import { money } from '../currency.js';
 export const RULE_DEFAULTS = { fuelPolicy: 'full', fuelPricePerQuarter: null, kmPerDay: null, mayLeaveProvince: true, minAge: 18, minAgeBigBike: 21,
   lateGraceMinutes: 60, lateFeePerHour: null, lateFullDayHours: null, payMethods: ['cash', 'transfer'], languages: ['th'] };
 export const FUEL_POLICIES = () => [['full', T('รับเต็ม คืนเต็ม')], ['same', T('รับเท่าไร คืนเท่านั้น')], ['none', T('ไม่ต้องเติมคืน')]];
-export const PAY_METHODS = () => [['cash', T('เงินสด')], ['transfer', T('โอน / พร้อมเพย์')], ['card', T('บัตรเครดิต/เดบิต')], ['wallet', 'Alipay / WeChat Pay']];
+export const PAY_METHODS = (t = T) => [['cash', t('เงินสด')], ['transfer', t('โอน / พร้อมเพย์')], ['card', t('บัตรเครดิต/เดบิต')], ['wallet', 'Alipay / WeChat Pay']];
 export const LANGUAGES = [['th', 'ไทย'], ['en', 'English'], ['zh', '中文'], ['ja', '日本語'], ['ko', '한국어'], ['ru', 'Русский'], ['fr', 'Français'], ['de', 'Deutsch']];
 export const BIG_BIKE_CC = 300;
 
@@ -19,33 +19,35 @@ export const rulesOf = (shop) => shop?.rules ? { ...RULE_DEFAULTS, ...shop.rules
 };
 
 const word = (list, k) => list.find(([id]) => id === k)?.[1] || k;
-const hours = (min) => (min % 60 ? T('{n} นาที', { n: min }) : T('{n} ชม.', { n: min / 60 }));
+const hours = (min, t = T) => (min % 60 ? t('{n} นาที', { n: min }) : t('{n} ชม.', { n: min / 60 }));
 /** a length of time as people say it: 1 ชม. 30 นาที */
 const span = (min) => [Math.floor(min / 60) ? T('{n} ชม.', { n: Math.floor(min / 60) }) : '', min % 60 ? T('{n} นาที', { n: min % 60 }) : ''].filter(Boolean).join(' ');
 
 /** the late-return rule in a line ("ผ่อนผัน 1 ชม. จากนั้น ฿50/ชม. เกิน 4 ชม. คิด 1 วัน") */
-export function lateLine(r) {
-  if (r.lateFeePerHour == null) return r.lateGraceMinutes ? T('คืนช้ากว่าเวลาที่จองเกิน {grace} คิดเพิ่ม 1 วัน', { grace: hours(r.lateGraceMinutes) }) : T('คืนช้ากว่าเวลาที่จองคิดเพิ่ม 1 วัน');
-  const fee = T('{fee}/ชม.', { fee: money(r.lateFeePerHour / 100) });
-  return [r.lateGraceMinutes ? T('ผ่อนผัน {grace} จากนั้น {fee}', { grace: hours(r.lateGraceMinutes), fee }) : fee,
-    r.lateFullDayHours ? T('เกิน {n} ชม. คิด 1 วัน', { n: r.lateFullDayHours }) : ''].filter(Boolean).join(' · ');
+export function lateLine(r, { T: t = T, money: m = money } = {}) {   // T and money given: the API's auto-reply, in the traveller's language
+  if (r.lateFeePerHour == null) return r.lateGraceMinutes ? t('คืนช้ากว่าเวลาที่จองเกิน {grace} คิดเพิ่ม 1 วัน', { grace: hours(r.lateGraceMinutes, t) }) : t('คืนช้ากว่าเวลาที่จองคิดเพิ่ม 1 วัน');
+  const fee = t('{fee}/ชม.', { fee: m(r.lateFeePerHour / 100) });
+  return [r.lateGraceMinutes ? t('ผ่อนผัน {grace} จากนั้น {fee}', { grace: hours(r.lateGraceMinutes, t), fee }) : fee,
+    r.lateFullDayHours ? t('เกิน {n} ชม. คิด 1 วัน', { n: r.lateFullDayHours }) : ''].filter(Boolean).join(' · ');
 }
 
-/** what the shop page lists under "ก่อนเช่า", from the rules ([icon, title, text]) · bigBikes: the shop rents 300 cc and up */
-export function ruleLines(shop, { city = '', bigBikes = false } = {}) {
+/** what the shop page lists under "ก่อนเช่า", from the rules ([icon, title, text]) · bigBikes: the shop rents 300 cc and up
+    T, money given: the booking emails (server/messages.js), in the traveller's language */
+export function ruleLines(shop, { city = '', bigBikes = false, T: t = T, money: m = money } = {}) {
   const r = rulesOf(shop);
-  const fuel = { full: T('รับรถน้ำมันเต็มถัง คืนเต็มถัง'), same: T('คืนรถด้วยระดับน้ำมันเท่าตอนรับ'), none: T('ไม่ต้องเติมน้ำมันคืน') }[r.fuelPolicy];
-  const short = r.fuelPolicy !== 'none' && r.fuelPricePerQuarter ? T(' · ขาดคิด {price} ต่อ 1/4 ถัง', { price: money(r.fuelPricePerQuarter / 100) }) : '';
-  const area = [r.kmPerDay ? T('ไม่เกิน {km} กม. ต่อวัน', { km: r.kmPerDay }) : T('ไม่จำกัดระยะทาง'),
-    r.mayLeaveProvince ? T('ออกต่างจังหวัดได้ แจ้งร้านก่อน') : T('ใช้ได้ภายใน{city}เท่านั้น', { city })].join(' · ');
-  const age = `${T('{n} ปีขึ้นไป', { n: r.minAge })}${bigBikes && r.minAgeBigBike > r.minAge ? T(' · รถ {cc} cc ขึ้นไป {n} ปีขึ้นไป', { cc: BIG_BIKE_CC, n: r.minAgeBigBike }) : ''}`;
+  const fuel = { full: t('รับรถน้ำมันเต็มถัง คืนเต็มถัง'), same: t('คืนรถด้วยระดับน้ำมันเท่าตอนรับ'), none: t('ไม่ต้องเติมน้ำมันคืน') }[r.fuelPolicy];
+  const short = r.fuelPolicy !== 'none' && r.fuelPricePerQuarter ? t(' · ขาดคิด {price} ต่อ 1/4 ถัง', { price: m(r.fuelPricePerQuarter / 100) }) : '';
+  const area = [r.kmPerDay ? t('ไม่เกิน {km} กม. ต่อวัน', { km: r.kmPerDay }) : t('ไม่จำกัดระยะทาง'),
+    r.mayLeaveProvince ? t('ออกต่างจังหวัดได้ แจ้งร้านก่อน') : city ? t('ใช้ได้ภายใน{city}เท่านั้น', { city }) : t('ใช้ได้ภายในจังหวัดเท่านั้น')].join(' · ');
+  const age = `${t('{n} ปีขึ้นไป', { n: r.minAge })}${bigBikes && r.minAgeBigBike > r.minAge ? t(' · รถ {cc} cc ขึ้นไป {n} ปีขึ้นไป', { cc: BIG_BIKE_CC, n: r.minAgeBigBike }) : ''}`;
+  const langs = LANGUAGES.map(([k, n]) => [k, k === 'th' ? t('ไทย') : n]);
   return [
-    ['droplet', T('น้ำมัน'), fuel + short],
-    ['pin', T('พื้นที่ใช้รถ'), area],
-    ['user', T('อายุผู้ขับขี่'), age],
-    ['clock', T('คืนรถช้า'), lateLine(r)],
-    ['tag', T('ชำระเงินที่ร้าน'), r.payMethods.map((k) => word(PAY_METHODS(), k)).join(' ')],
-    ['chat', T('พนักงานพูด'), r.languages.map((k) => word(LANGUAGES, k)).join(' ')],
+    ['droplet', t('น้ำมัน'), fuel + short],
+    ['pin', t('พื้นที่ใช้รถ'), area],
+    ['user', t('อายุผู้ขับขี่'), age],
+    ['clock', t('คืนรถช้า'), lateLine(r, { T: t, money: m })],
+    ['tag', t('ชำระเงินที่ร้าน'), r.payMethods.map((k) => word(PAY_METHODS(t), k)).join(' · ')],
+    ['chat', t('พนักงานพูด'), r.languages.map((k) => word(langs, k)).join(' · ')],
   ];
 }
 
@@ -77,9 +79,9 @@ export const DEFAULT_REPLIES = [
   ['ที่ตั้งร้าน', 'ร้านอยู่ตามแผนที่นี้ครับ {แผนที่}'], ['See you', 'Sure, no problem. See you at the shop!'],
 ];
 /** facts → the values the tokens become · delivery: the shop's delivery add-on ({ price, per }) or null */
-export const replyFacts = (shop, delivery) => ({
-  open: shop.open || '', close: shop.close || '', deposit: money(shop.deposit || 0),
-  delivery: !delivery ? T('ตามที่ตกลง') : !Number(delivery.price) ? T('ฟรี') : delivery.per === 'day' ? T('{price} ต่อวัน', { price: money(delivery.price) }) : money(delivery.price),
+export const replyFacts = (shop, delivery, { T: t = T, money: m = money } = {}) => ({   // T, money given: the API's auto-reply
+  open: shop.open || '', close: shop.close || '', deposit: m(shop.deposit || 0),
+  delivery: !delivery ? t('ตามที่ตกลง') : !Number(delivery.price) ? t('ฟรี') : delivery.per === 'day' ? t('{price} ต่อวัน', { price: m(delivery.price) }) : m(delivery.price),
   map: shop.at ? `https://maps.google.com/?q=${shop.at[0]},${shop.at[1]}` : '',
 });
 /** a ready answer with the facts in place of its tokens */

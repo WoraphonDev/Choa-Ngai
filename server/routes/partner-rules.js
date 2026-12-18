@@ -4,9 +4,10 @@
      PUT  /partner/rules                rules and packages in one save { ...rules, plans: { full, nonref, nonrefPct }, rowVersion }
                                         (owner or manager). card / English also tick the matching services (search filters).
      GET  /partner/quick-replies        the inbox's ready answers (msg.quick_replies), in order
-     POST /partner/quick-replies        { title, body }                anyone on the team
+     POST /partner/quick-replies        { title, body, auto, keywords } anyone on the team · auto: sent by itself when a traveller's
+                                        message has one of the keywords and the shop turned ตอบอัตโนมัติ on (0065)
      PUT  /partner/quick-replies/order  { ids }                        the whole order
-     PUT  /partner/quick-replies/:id    { title, body, rowVersion }
+     PUT  /partner/quick-replies/:id    { title, body, auto, keywords, rowVersion }
      DELETE /partner/quick-replies/:id  archive
    Every change goes to sys.audit_log. */
 import { z } from 'zod';
@@ -39,7 +40,12 @@ const RulesIn = z.object({
   plans: z.object({ full: z.boolean(), nonref: z.boolean(), nonrefPct: z.number().min(PCT[0]).max(PCT[1]) }),
   rowVersion: z.number().int().nullable(),
 });
-const ReplyIn = z.object({ title: z.string().trim().min(1).max(40), body: z.string().trim().min(1).max(1000) });
+/* keywords: lower case, trimmed, no repeats; at least one when it sends itself (422 keywords_needed) */
+const ReplyIn = z.object({
+  title: z.string().trim().min(1).max(40), body: z.string().trim().min(1).max(1000),
+  auto: z.boolean().default(false),
+  keywords: z.array(z.string().trim().min(1).max(40)).max(20).default([]).transform((k) => [...new Set(k.map((w) => w.toLowerCase()))]),
+});
 const ReplyEdit = ReplyIn.extend({ rowVersion: z.number().int() });
 
 const rulesOf = async (tx, sid) => {
@@ -102,22 +108,26 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
   });
 
   /* ---------- quick replies ---------- */
-  const repliesOf = async (tx, sid) => (await tx`select id, title, body, row_version from msg.quick_replies
-    where shop_id = ${sid} and archived_at is null order by sort_order, created_at`).map((x) => ({ id: x.id, title: x.title, body: x.body, rowVersion: x.rowVersion }));
+  const repliesOf = async (tx, sid) => (await tx`select id, title, body, is_auto_reply, keywords, row_version from msg.quick_replies
+    where shop_id = ${sid} and archived_at is null order by sort_order, created_at`)
+    .map((x) => ({ id: x.id, title: x.title, body: x.body, auto: x.isAutoReply, keywords: x.keywords || [], rowVersion: x.rowVersion }));
+  const checked = (v) => { if (v.auto && !v.keywords.length) fail(422, 'keywords_needed'); return v; };
+  const said = (x) => ({ title: x.title, body: x.body, auto: x.auto ?? x.isAutoReply, keywords: x.keywords || [] });
   const one = async (tx, sid, id) => {
-    const [x] = await tx`select id, title, body, row_version from msg.quick_replies where id = ${id} and shop_id = ${sid} and archived_at is null`;
+    const [x] = await tx`select id, title, body, is_auto_reply, keywords, row_version from msg.quick_replies where id = ${id} and shop_id = ${sid} and archived_at is null`;
     if (!x) fail(404, 'unknown_reply');
     return x;
   };
   r.get('/quick-replies', (c) => asShop(c, async (tx) => c.json({ replies: await repliesOf(tx, c.get('shopId')) })));
   r.post('/quick-replies', async (c) => {
-    const v = parse(ReplyIn, await body(c));
+    const v = checked(parse(ReplyIn, await body(c)));
     return asShop(c, async (tx) => {
       const sid = c.get('shopId');
       const [{ n, top }] = await tx`select count(*)::int as n, coalesce(max(sort_order), 0)::int as top from msg.quick_replies where shop_id = ${sid} and archived_at is null`;
       if (n >= 30) fail(409, 'too_many_replies');
-      const [x] = await tx`insert into msg.quick_replies (shop_id, title, body, sort_order) values (${sid}, ${v.title}, ${v.body}, ${top + 1}) returning id`;
-      await audit(tx, c, 'reply.create', 'msg.quick_replies', x.id, null, v);
+      const [x] = await tx`insert into msg.quick_replies (shop_id, title, body, is_auto_reply, keywords, sort_order)
+                             values (${sid}, ${v.title}, ${v.body}, ${v.auto}, ${v.keywords.length ? v.keywords : null}, ${top + 1}) returning id`;
+      await audit(tx, c, 'reply.create', 'msg.quick_replies', x.id, null, said(v));
       return c.json({ replies: await repliesOf(tx, sid) }, 201);
     });
   });
@@ -132,12 +142,12 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
     });
   });
   r.put('/quick-replies/:id', async (c) => {
-    const id = parse(uuid, c.req.param('id')), v = parse(ReplyEdit, await body(c));
+    const id = parse(uuid, c.req.param('id')), v = checked(parse(ReplyEdit, await body(c)));
     return asShop(c, async (tx) => {
       const sid = c.get('shopId'), x = await one(tx, sid, id);
       if (x.rowVersion !== v.rowVersion) fail(409, 'changed');
-      await tx`update msg.quick_replies set title = ${v.title}, body = ${v.body} where id = ${id}`;
-      await audit(tx, c, 'reply.update', 'msg.quick_replies', id, { title: x.title, body: x.body }, { title: v.title, body: v.body });
+      await tx`update msg.quick_replies set title = ${v.title}, body = ${v.body}, is_auto_reply = ${v.auto}, keywords = ${v.keywords.length ? v.keywords : null} where id = ${id}`;
+      await audit(tx, c, 'reply.update', 'msg.quick_replies', id, said(x), said(v));
       return c.json({ replies: await repliesOf(tx, sid) });
     });
   });
@@ -146,7 +156,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
     return asShop(c, async (tx) => {
       const sid = c.get('shopId'), x = await one(tx, sid, id);
       await tx`update msg.quick_replies set archived_at = now() where id = ${id}`;
-      await audit(tx, c, 'reply.archive', 'msg.quick_replies', id, { title: x.title, body: x.body }, null);
+      await audit(tx, c, 'reply.archive', 'msg.quick_replies', id, said(x), null);
       return c.json({ replies: await repliesOf(tx, sid) });
     });
   });

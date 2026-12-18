@@ -580,6 +580,12 @@
 .cn-rules dt { display: flex; align-items: center; gap: 8px; font-weight: var(--gk-w-semibold); align-self: start; }
 .cn-rules dt svg { width: 18px; height: 18px; color: var(--gk-muted); flex: none; }
 .cn-rules dd { margin: 0; color: var(--gk-ink-2); line-height: 1.6; }
+/* the booking page's card (trip.js rulesCard): the card already pads */
+.cn-trules { display: grid; gap: 6px; }
+.cn-trules .cn-h3, .cn-trules p { margin: 0; }
+.cn-trules .cn-rules { margin-top: 6px; }
+.cn-trules .cn-rules > div { padding: 11px 0; }
+.cn-trules .cn-rules > div:first-child { border-top: 1px solid var(--gk-line); }
 @media (max-width: 640px) { .cn-rules { grid-template-columns: minmax(0, 1fr); } .cn-rules > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 
 /* minmax(0, …): the carousel sizes its slides from its own width, so its column must not grow to fit them (it ran away to millions of px) */
@@ -1202,6 +1208,22 @@ button.cn-qr__tok { cursor: pointer; font: inherit; font-size: 12px; padding: 3p
 .cn-qr__tokens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--gk-fs-sm); }
 .cn-qr__pv { display: grid; gap: 4px; padding: 10px 12px; border: 1px dashed var(--gk-line); border-radius: var(--gk-r-lg); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
 .cn-qr__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* an answer that sends itself (0065): the switch, the keywords as labels, suggestions; and its tag in the list */
+.cn-qr__auto { display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); }
+.cn-qr__sw { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.cn-qr__sw > span { display: grid; gap: 2px; font-size: var(--gk-fs-sm); }
+.cn-qr__kwbox { display: grid; gap: 8px; }
+.cn-qr__lbl { font-size: var(--gk-fs-sm); font-weight: var(--gk-w-semibold); }
+.cn-qr__kwrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.cn-qr__kw, .cn-qr__sug { display: inline-flex; gap: 4px; align-items: center; font: inherit; font-size: var(--gk-fs-sm); padding: 4px 10px; border-radius: 99px; cursor: pointer; }
+.cn-qr__kw { background: var(--gk-accent-soft); color: var(--gk-accent-2); border: 1px solid var(--gk-accent-line); }
+.cn-qr__kw svg { width: 12px; height: 12px; }
+.cn-qr__sug { background: transparent; color: var(--gk-ink-2); border: 1px dashed var(--gk-line); }
+.cn-qr__sug:hover, .cn-qr__kw:hover { border-color: var(--gk-accent); }
+.cn-qr__kwin { flex: 1 1 160px; min-width: 0; max-width: 240px; }
+.cn-qr__self { display: inline-flex; gap: 3px; align-items: center; font-size: 11px; font-weight: var(--gk-w-semibold); padding: 1px 7px; border-radius: 99px; background: var(--gk-accent-soft); color: var(--gk-accent-2); vertical-align: 1px; }
+.cn-qr__self svg { width: 11px; height: 11px; }
+.cn-qr__kws { color: var(--gk-muted); }
 .cn-prev__form .cn-quick__b { max-width: min(260px, 100%); white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .cn-chat__demo a { color: var(--gk-accent-2); text-decoration: underline; }
 
