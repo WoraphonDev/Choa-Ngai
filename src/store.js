@@ -1,5 +1,6 @@
 /* All app state in one place, kept in localStorage. Replace these functions with API calls for a real backend:
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
+import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
 import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin } from './remote.js';
 import { t, LANG } from './i18n.js';
@@ -140,6 +141,23 @@ export const store = {
   /* the shop's cancellation terms (partner › เงื่อนไขการยกเลิก): one of CANCEL_PRESETS or its own */
   cancelPolicy: async () => state.partner.policy || policyFrom(shopOf(MY_SHOP)),
   saveCancelPolicy: async (v) => { const t = termsOf(v); state.partner.policy = t; save(); return t; },
+  /* กฎและแพ็กเกจของร้าน (shop.shop_rules, shop.rate_plans, 0064): kept in this browser in the demo */
+  shopRules: async () => {
+    const sh = store.shop(MY_SHOP);
+    return { rules: { ...rulesOf(sh), rowVersion: null }, pctRange: [5, 30], online: store.payments(), canEdit: true,
+      plans: { flex: true, full: sh.plans.includes('full'), nonref: sh.plans.includes('nonref'), nonrefPct: sh.nonrefPct ?? 10 } };
+  },
+  saveShopRules: async ({ plans, rowVersion, ...rules }) => { state.partner.rules = rules; state.partner.plans = plans; save(); emit(); return store.shopRules(); },
+  /* คำตอบสำเร็จรูป (msg.quick_replies): the starting set, then the shop's own, in this browser */
+  quickReplies: async () => (state.partner.replies ||= DEFAULT_REPLIES.map(([title, body], i) => ({ id: `qr${i + 1}`, title, body, rowVersion: 1 }))),
+  addQuickReply: async (v) => { const list = await store.quickReplies(); list.push({ id: `qr${Date.now().toString(36)}`, title: v.title, body: v.body, rowVersion: 1 }); save(); return list; },
+  editQuickReply: async (id, v) => {
+    const x = (await store.quickReplies()).find((r) => r.id === id);
+    if (x) Object.assign(x, { title: v.title, body: v.body, rowVersion: x.rowVersion + 1 });
+    save(); return state.partner.replies;
+  },
+  removeQuickReply: async (id) => { state.partner.replies = (await store.quickReplies()).filter((r) => r.id !== id); save(); return state.partner.replies; },
+  orderQuickReplies: async (ids) => { const list = await store.quickReplies(); state.partner.replies = ids.map((id) => list.find((r) => r.id === id)).filter(Boolean); save(); return state.partner.replies; },
   patched: (shop) => {
     if (shop.id !== MY_SHOP) return shop;
     const pol = state.partner.policy;
@@ -160,7 +178,11 @@ export const store = {
         fleet.push(fromPms({ model, units: 0, price: us[0].rate, ...(p[model] || {}) }, us));
       }
     }
-    return { ...shop, fleet, preferred: !!promo.preferred, ads: !!promo.ads, ...(state.partner.deals ? { deals: state.partner.deals } : {}) };
+    const pl = state.partner.plans;   // the shop's packages as it set them (กฎและแพ็กเกจของร้าน)
+    if (pl) fleet = fleet.map((l) => ({ ...l, planPct: { ...(l.planPct || {}), nonref: pl.nonrefPct } }));
+    return { ...shop, fleet, preferred: !!promo.preferred, ads: !!promo.ads, ...(state.partner.deals ? { deals: state.partner.deals } : {}),
+      ...(state.partner.rules ? { rules: state.partner.rules } : {}),
+      ...(pl ? { plans: ['flex', ...(pl.full ? ['full'] : []), ...(pl.nonref ? ['nonref'] : [])], nonrefPct: pl.nonrefPct } : {}) };
   },
   patchLine: (model, patch) => { state.partner.patches[model] = { ...(state.partner.patches[model] || {}), ...patch }; save(); },
   /* the shop's long-rental discounts [{ minDays, pct }]: kept in this browser in the demo */
@@ -684,6 +706,22 @@ if (REMOTE) {
       return r;
     },
     cancelPolicy: () => asShop('/partner/policy'),
+    shopRules: () => asShop('/partner/rules'),
+    saveShopRules: async (v) => {
+      const r = await asShop('/partner/rules', { method: 'PUT', body: v });
+      const sh = shopOf(MY_SHOP);
+      if (sh) {
+        const { rowVersion, ...rules } = r.rules; sh.rules = rules;
+        sh.plans = ['flex', ...(r.plans.full ? ['full'] : []), ...(r.plans.nonref ? ['nonref'] : [])]; sh.nonrefPct = r.plans.nonrefPct;
+        sh.fleet = sh.fleet.map((l) => ({ ...l, planPct: { ...(l.planPct || {}), nonref: r.plans.nonrefPct } }));
+      }
+      R.avail.clear(); emit(); return r;
+    },
+    quickReplies: async () => (await asShop('/partner/quick-replies')).replies,
+    addQuickReply: async (v) => (await asShop('/partner/quick-replies', { method: 'POST', body: v })).replies,
+    editQuickReply: async (id, v) => (await asShop(`/partner/quick-replies/${id}`, { method: 'PUT', body: v })).replies,
+    removeQuickReply: async (id) => (await asShop(`/partner/quick-replies/${id}`, { method: 'DELETE' })).replies,
+    orderQuickReplies: async (ids) => (await asShop('/partner/quick-replies/order', { method: 'PUT', body: { ids } })).replies,
     saveCancelPolicy: async (v) => {
       const r = await asShop('/partner/policy', { method: 'PUT', body: v });
       const s = shopOf(MY_SHOP); if (s) { s.cancelHours = r.hours; s.cancelFeeDays = r.feeDays; }

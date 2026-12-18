@@ -71,6 +71,7 @@ const createShop = async (tx, c, a) => {
   await tx`insert into shop.shop_members (shop_id, user_id, role) values (${shop.id}, ${a.userId}, 'owner')`;
   await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days)
            values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', ${st['new_shop.free_cancel_hours']}, 1)`;
+  await tx`select shop.seed_quick_replies(${shop.id})`;   // the inbox's ready answers (0064)
   await tx`update shop.applications set shop_id = ${shop.id} where id = ${a.id}`;
   await audit(tx, c, { shopId: shop.id, action: 'shop.create', entityType: 'shop.shops', entityId: shop.id, after: { slug: shop.slug, status: 'pending', from: a.id } });
   return shop;

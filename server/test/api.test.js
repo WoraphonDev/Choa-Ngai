@@ -859,7 +859,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
           const ids = (await tx`select id from shop.shops where id = any(${madeShops}::uuid[]) and archived_at is not null
             and not exists (select 1 from booking.bookings b where b.shop_id = shops.id)`).map((r) => r.id);
           if (!ids.length) return;
-          for (const t of ['shop.inventory_days', 'shop.rate_plans', 'shop.fleet_lines', 'shop.shop_members', 'shop.applications', 'sys.audit_log', 'core.notifications']) {
+          for (const t of ['shop.inventory_days', 'shop.rate_plans', 'shop.fleet_lines', 'shop.shop_members', 'shop.applications', 'msg.quick_replies', 'shop.shop_rules', 'sys.audit_log', 'core.notifications']) {
             await tx`delete from ${tx(t)} where shop_id = any(${ids}::uuid[])`;
           }
           await tx`delete from shop.shops where id = any(${ids}::uuid[])`;

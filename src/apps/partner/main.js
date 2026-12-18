@@ -13,6 +13,7 @@ import setup from './pages/partner-setup.js';
 import details from './pages/partner-details.js';
 import notify from './pages/partner-notify.js';
 import policy from './pages/partner-policy.js';
+import rules from './pages/partner-rules.js';
 import guides from './pages/partner-guides.js';
 import tours from './pages/partner-tours.js';
 import join from './pages/partner-join.js';
@@ -82,6 +83,7 @@ const app = createShell({
       { id: 'fleet', label: T('รุ่นรถและราคา'), icon: 'moto', blurb: T('ราคาต่อวัน จำนวนรถ ปิดการขาย') },
       { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร บริการ เวลาเปิดปิด วันหยุด ส่วนเสริม') },
       ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและบัญชีรับเงิน'), icon: 'wallet', blurb: T('เลขผู้เสียภาษีและบัญชีที่รับเงินค่าเช่า ทีมงานตรวจก่อนใช้') }] : []),
+      { id: 'rules', label: T('กฎและแพ็กเกจของร้าน'), icon: 'list', blurb: T('แพ็กเกจ น้ำมัน ระยะทาง อายุ ค่าคืนช้า วิธีรับเงิน ภาษา') },
       { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
       { id: 'notify', label: T('การแจ้งเตือน'), icon: 'bell', blurb: T('เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล') },
@@ -130,6 +132,7 @@ const app = createShell({
     details: page(details),
     ...(canViewBusiness ? { business: page(business) } : {}),
     policy: page(policy),
+    rules: page(rules),
     team: page(team),
     notify: page(notify),
     ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),
