@@ -5,7 +5,11 @@ import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today,
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
 import { money, thb } from './currency.js';
-import { COMPANY } from './config.js';
+import { COMPANY, SETTINGS } from './config.js';
+/* how a return later than the pickup time is counted (ค่าตั้งค่ากลาง booking.late_day_minutes, 0066) */
+const lateDayHint = (m = SETTINGS['booking.late_day_minutes']) => (m
+  ? t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับเกิน {late} นับเพิ่ม 1 วัน', { late: m % 60 ? t('{n} นาที', { n: m }) : t('{n} ชม.', { n: m / 60 }) })
+  : t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับ นับเพิ่ม 1 วัน'));
 
 export const LOCALE = LANG_LOCALE;
 export const BRAND_TH = 'เช่าง่าย';     // the Thai name
@@ -154,7 +158,7 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
     }),
     time: (btn) => popover(btn, C.raw(`<div class="cn-pop cn-pop--time">
         <div class="cn-times">${[['pick', t('เวลารับรถ')], ['drop', t('เวลาคืนรถ')]].map(([k, l]) => `<label class="gk-field cn-times__col"><span>${l}</span><select class="gk-input" data-t="${k}">${TIMES.map((x) => `<option${x === v[k] ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>
-        <p class="cn-pop__hint">${icon('info')} ${t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับเกิน 1 ชม. นับเพิ่ม 1 วัน')}</p>
+        <p class="cn-pop__hint">${icon('info')} ${lateDayHint()}</p>
         ${shop?.week ? `<p class="cn-pop__hint" data-hourshint></p>` : ''}
         ${C.btn(t('ตกลง'), { variant: 'primary', block: true, attrs: 'data-ok' })}
       </div>`), {

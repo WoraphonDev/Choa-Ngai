@@ -44,7 +44,7 @@ const shopName = () => (store.remote ? store.me()?.shops?.[0]?.nameTh : store.sh
 const pending = store.remote && store.me()?.shops?.[0]?.status === 'pending';
 /* signed out, or an account with no shop: only the page to apply (pages/partner-join.js) */
 const joining = store.remote && !store.me()?.shops?.length;
-const waiting = () => store.shopBookings().filter((b) => b.status === 'confirmed').length;
+const waiting = () => store.shopBookingCounts()?.upcoming ?? store.shopBookings().filter((b) => b.status === 'confirmed').length;   // counted by the server while not all are loaded (D23)
 
 /* the language of this site (Thai unless chosen): the flag in the top bar. The first time an owner or a manager switches
    to English, they are asked whether the shop's emails should come in English too (the setting itself is in ข้อมูลร้าน

@@ -1635,6 +1635,11 @@ export default {
   "คิดให้จากกฎร้าน แก้ได้": "worked out from your rules, you can change it",
   "แพ็กเกจ น้ำมัน ระยะทาง อายุ ค่าคืนช้า วิธีรับเงิน ภาษา": "Packages, fuel, distance, age, late fees, payment, languages",
   "คิดให้จากกฎร้านตอนจอง แก้ได้": "worked out from your rules when this was booked, you can change it",
+  "ค้นในการจองที่เก่ากว่า": "Search older bookings",
+  "โหลดการจองที่เก่ากว่า": "Load older bookings",
+  "ไม่พบในการจองล่าสุด": "Not in the latest bookings",
+  "ค้นในการจองที่เก่ากว่าได้": "You can search older bookings too",
+  "โหลดไม่สำเร็จ ลองอีกครั้ง": "Could not load. Try again",
   /* ready answers that send themselves (0065) */
   "ใส่คำค้นอย่างน้อย 1 คำ หรือปิดการส่งเอง": "Add at least one keyword, or stop it sending itself",
   "ตอบเอง": "Sends itself",

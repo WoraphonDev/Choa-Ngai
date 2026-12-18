@@ -13,7 +13,7 @@
    Work on one booking is serialised with an advisory lock, so a cancel never races its own delivery. */
 import { createPmsClient, ApiError, CHANNEL, MOCK_KEY } from './client.js';
 import { open } from './secrets.js';
-import { daysOf, addDays } from '../lib/pricing.js';
+import { addDays } from '../lib/pricing.js';
 import { todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
@@ -332,7 +332,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
       const conn = await connOf(worker, b.shopId);
       if (!conn) { await worker`update booking.bookings set pms_status = 'not_required' where id = ${b.id}`; return null; }
       const pms = clientOf(conn);
-      const days = daysOf(b.fromDay, b.toDay, b.pick, b.drop);
+      const days = Array.from({ length: b.rentalDays }, (_, i) => addDays(b.fromDay, i));   // the days as booked, whatever the late-day setting is now
       const items = await pmsItems(worker, b.id);
       const short = [];
       for (const it of items) {

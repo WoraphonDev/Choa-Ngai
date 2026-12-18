@@ -154,7 +154,18 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``} ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``} ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
         order by b.pick_at desc limit ${q.limit} offset ${q.offset}`;
-      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forShop) });
+      /* how many each tab of การจอง holds, over every booking of the shop (the page loads them 200 at a time) · Thai days */
+      const [counts] = await tx`with b as (select status, (pick_at at time zone 'Asia/Bangkok')::date as d_from, (return_at at time zone 'Asia/Bangkok')::date as d_to,
+                                                (now() at time zone 'Asia/Bangkok')::date as t
+                                         from booking.bookings where shop_id = ${c.get('shopId')} and status <> 'awaiting_payment')
+        select count(*) filter (where status = 'confirmed')::int as upcoming,
+               count(*) filter (where (status = 'confirmed' and d_from <= t) or (status = 'picked_up' and d_to <= t))::int as today,
+               count(*) filter (where status = 'picked_up')::int as riding,
+               count(*) filter (where status in ('returned', 'no_show'))::int as past,
+               count(*) filter (where status = 'cancelled')::int as cancelled,
+               count(*)::int as all
+        from b`;
+      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forShop), counts });
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.commission_amount,

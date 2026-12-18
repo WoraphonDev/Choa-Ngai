@@ -5,11 +5,15 @@
      โฆษณาของร้าน    GET /shop-ads?period=7|30|month   read only: the shops set their bids and budgets             (ads.*)
    Anyone on the team edits the help and guide texts (the content work); sponsors are contracts, so only admins change
    them. Every change carries a reason into sys.audit_log, in the same transaction. Mounted by server/admin/app.js. */
+import { randomUUID } from 'node:crypto';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { choicesOf, mustChoose } from '../lib/choices.js';
 import { settingsOf } from '../lib/settings.js';
+import { cleanLogo, cleanPhoto } from '../lib/images.js';
+import { mediaUrl } from '../lib/storage.js';
 import { TIP_SECTIONS } from '../../src/data/guides.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
@@ -70,7 +74,7 @@ const AreaIn = z.object({
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k] ?? null]));
 
-export function mountContent(r, { db, as, audit, adminOnly }) {
+export function mountContent(r, { db, as, audit, adminOnly, storage = null }) {
   /* ================= คำถามที่พบบ่อย ================= */
   r.get('/faqs', (c) => as(db, c, async (tx) => {
     const [faqs, all] = await Promise.all([tx`
@@ -204,13 +208,14 @@ export function mountContent(r, { db, as, audit, adminOnly }) {
              s.cta_th, s.cta_en, s.url, s.ad_title_th, s.ad_title_en, s.ad_text_th, s.ad_text_en, s.placements, s.city_id, ci.name_th as city,
              to_char(s.starts_on, 'YYYY-MM-DD') as starts_on, to_char(s.ends_on, 'YYYY-MM-DD') as ends_on, s.paused_at, s.archived_at, s.sort_order,
              coalesce(s.updated_at, s.created_at) as updated_at, s.row_version, ${stateSql(tx)} as state,
-             coalesce(e.views, 0)::int as views, coalesce(e.clicks, 0)::int as clicks
+             coalesce(e.views, 0)::int as views, coalesce(e.clicks, 0)::int as clicks, s.logo_key, s.image_key
       from ads.sponsors s left join catalog.cities ci on ci.id = s.city_id
       left join (select sponsor_id, count(*) filter (where kind = 'view') as views, count(*) filter (where kind = 'click') as clicks
                  from ads.sponsor_events where created_at > now() - make_interval(days => ${q.days}) group by sponsor_id) e on e.sponsor_id = s.id
       order by s.archived_at nulls first, s.sort_order, s.name`, choicesOf(tx), settingsOf(tx),
       tx`select id, name_th from catalog.cities where archived_at is null order by sort_order, name_th`]);
-    return c.json({ sponsors, days: q.days, switchOn: settings['site.sponsors'] !== false,
+    return c.json({ sponsors: sponsors.map(({ logoKey, imageKey, ...s }) => ({ ...s, logo: logoKey ? mediaUrl(storage, logoKey) : null, image: imageKey ? mediaUrl(storage, imageKey) : null })),
+      days: q.days, switchOn: settings['site.sponsors'] !== false,
       categories: all.sponsor_category.map(({ code, nameTh, archived }) => ({ code, name: nameTh, archived })), cities });
   }));
 
@@ -245,6 +250,60 @@ export function mountContent(r, { db, as, audit, adminOnly }) {
       await audit(tx, c, { action: 'sponsor.update', entityType: 'ads.sponsors', entityId: id, before: was, after: now, why: input.reason });
       return after;
     });
+    return c.json({ sponsor: out });
+  });
+
+  /* the logo and the ad picture (0068, แบบ B in output/design/sponsor-images): a file goes up on its own, before the
+     drawer's บันทึก, and takes the place of the one before (removed from the storage once the row no longer names it).
+     logo: PNG JPG WebP, made a 512 px transparent square (WebP) · image: a photo, at least 800 × 600 px, made a JPEG of
+     at most 1600 px with nothing of the original file kept. A reason may come with it; without one the log says what changed. */
+  const PICS = { logo: { col: 'logo_key', ext: 'webp', max: 2 * 1024 * 1024, clean: (b) => cleanLogo(b) },
+    image: { col: 'image_key', ext: 'jpg', max: 5 * 1024 * 1024, clean: async (b) => {
+      const img = await cleanPhoto(b, { max: 1600, min: 600 });
+      if (img.width < 800 || img.width < img.height) throw Object.assign(new Error('image_too_small'), { code: img.width < img.height ? 'not_landscape' : 'image_too_small' });
+      return img;
+    } } };
+  const picWhy = (form, words) => (typeof form?.reason === 'string' && form.reason.trim().length >= 5 ? form.reason.trim().slice(0, 300) : words);
+  r.post('/sponsors/:id/pictures/:kind{logo|image}', bodyLimit({ maxSize: 5 * 1024 * 1024 + 64 * 1024, onError: (c) => c.json({ error: 'file_too_large' }, 413) }), async (c) => {
+    adminOnly(c);
+    if (!storage) fail(503, 'no_storage');
+    const id = parse(uuid, c.req.param('id')), pic = PICS[c.req.param('kind')];
+    const form = await c.req.parseBody().catch(() => fail(400, 'bad_form'));
+    if (!form.file || typeof form.file === 'string') fail(422, 'no_file');
+    if (form.file.size > pic.max) fail(413, 'file_too_large');
+    const img = await pic.clean(Buffer.from(await form.file.arrayBuffer())).catch((e) => fail(422, e.code || 'not_an_image'));
+    const key = `uploads/sponsors/${id}/${randomUUID()}.${pic.ext}`;
+    await storage.put(key, img.bytes);
+    let old = null;
+    try {
+      const out = await as(db, c, async (tx) => {
+        const [s] = await tx`select ${tx(pic.col)} as key from ads.sponsors where id = ${id} and archived_at is null for update`;
+        if (!s) fail(404, 'not_found');
+        old = s.key;
+        const [row] = await tx`update ads.sponsors set ${tx(pic.col)} = ${key} where id = ${id} returning id, row_version`;
+        await audit(tx, c, { action: `sponsor.${c.req.param('kind')}`, entityType: 'ads.sponsors', entityId: id, before: { [pic.col]: old }, after: { [pic.col]: key, width: img.width, height: img.height },
+          why: picWhy(form, c.req.param('kind') === 'logo' ? 'อัปโหลดโลโก้' : 'อัปโหลดภาพโฆษณา') });
+        return row;
+      });
+      if (old) await storage.remove(old).catch(() => {});
+      return c.json({ sponsor: out, url: mediaUrl(storage, key), width: img.width, height: img.height }, 201);
+    } catch (e) { await storage.remove(key).catch(() => {}); throw e; }
+  });
+  r.delete('/sponsors/:id/pictures/:kind{logo|image}', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('id')), pic = PICS[c.req.param('kind')];
+    let old = null;
+    const out = await as(db, c, async (tx) => {
+      const [s] = await tx`select ${tx(pic.col)} as key from ads.sponsors where id = ${id} and archived_at is null for update`;
+      if (!s) fail(404, 'not_found');
+      if (!s.key) fail(422, 'unchanged');
+      old = s.key;
+      const [row] = await tx`update ads.sponsors set ${tx(pic.col)} = null where id = ${id} returning id, row_version`;
+      await audit(tx, c, { action: `sponsor.${c.req.param('kind')}_remove`, entityType: 'ads.sponsors', entityId: id, before: { [pic.col]: old }, after: { [pic.col]: null },
+        why: picWhy(c.req.query(), c.req.param('kind') === 'logo' ? 'ลบโลโก้' : 'ลบภาพโฆษณา') });
+      return row;
+    });
+    if (old && storage) await storage.remove(old).catch(() => {});
     return c.json({ sponsor: out });
   });
 

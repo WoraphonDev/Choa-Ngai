@@ -23,11 +23,22 @@ export function pick(place, { city, exclude = [] } = {}) {
   return ad;
 }
 
-/** an adSlot creative for a placement, or null (the slot folds away) */
-export function creative(place, ctx = {}) {
+/* a logo as a data: address, once per page view: an SVG shown as a picture loads nothing from outside itself */
+const logoData = new Map();
+const dataOf = (src) => {
+  if (!logoData.has(src)) logoData.set(src, fetch(src).then((r) => (r.ok ? r.blob() : null)).then((b) => b && new Promise((ok) => {
+    const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(null); fr.readAsDataURL(b);
+  })).catch(() => null));
+  return logoData.get(src);
+};
+
+/** an adSlot creative for a placement, or null (the slot folds away): the sponsor's ad picture (0068), else one drawn
+    from its colour and logo (or icon) */
+export async function creative(place, ctx = {}) {
   const ad = pick(place, ctx); if (!ad) return null;
   const s = sponsorOf(ad.sponsor);
-  return { id: ad.id, image: adArt(s, ctx.n || 0), alt: '', brand: s.name, title: ad.title, text: ad.text, cta: s.cta, href: `#/sponsors/${s.id}`,
+  const image = s.image || adArt(s, ctx.n || 0, s.logo ? await dataOf(s.logo) : null);
+  return { id: ad.id, image, alt: '', brand: s.name, title: ad.title, text: ad.text, cta: s.cta, href: `#/sponsors/${s.id}`,
     sponsor: s.id, place, city: ctx.city };
 }
 

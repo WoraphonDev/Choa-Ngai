@@ -147,7 +147,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const [{ total }] = await tx`select count(*)::int as total from shop.applications a where a.archived_at is null and ${where}`;
     await choicesOf(tx);   // the reasons' words (catalog.choices 'reject_reason')
     return c.json({ applications: rows.map((a) => ({ ...a, rejectReasonTexts: reasonTexts(a.rejectReasons), documentsComplete: completeness(a.documents).complete, documentsMissing: completeness(a.documents).missing })),
-      total, rejectReasons: rejectReasonsNow() });
+      total, rejectReasons: rejectReasonsNow(), minBikes: (await settingsOf(tx))['new_shop.min_bikes'] });   // ค่าตั้งค่ากลาง › ค่าเริ่มต้นร้านใหม่ (0066)
   }));
   r.put('/applications/:id', async (c) => {
     const id = parse(uuid, c.req.param('id'));
@@ -527,7 +527,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* settings and the catalog (server/admin/master.js) */
   mountMaster(r, { db, as, audit, adminOnly });
-  mountContent(r, { db, as, audit, adminOnly });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
+  mountContent(r, { db, as, audit, adminOnly, storage });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
   mountChargeDrafts(r, { db, as, audit, adminOnly });
   mountBookingMoney(r, { db, as, audit, adminOnly, stripeFetch });
   mountInvoiceReceipts(r, { db, as, audit, adminOnly });

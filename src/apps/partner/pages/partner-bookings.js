@@ -3,6 +3,7 @@
    booking number or phone. Each row opens the booking (partner-booking.js). The view and the search stay in the address,
    so a reload or the back button keeps them. */
 import * as C from '@gecko-ui-kit/components';
+import { toast } from '@gecko-ui-kit/overlays';
 import { MODELS, today } from '../../../data/catalog.js';
 import { store, riderName } from '../../../store.js';
 import { baht, icon, esc, dShort, dLong, daysText, bikesText } from '../../../ui.js';
@@ -75,12 +76,18 @@ export default function bookingsPage() {
       return ka.localeCompare(kb) * v.order || a.id.localeCompare(b.id);
     });
   };
+  /* each tab's number: the server's count over every booking while only the latest are loaded (D23), else counted here */
+  const countsNow = (t = today()) => store.shopBookingCounts() || Object.fromEntries(Object.entries(VIEWS).map(([k, v]) => [k, store.shopBookings().filter((b) => v.has(b, t)).length]));
   const listHTML = (s) => {
     const t = today(), all = pick(s.view, s.q, t), list = all.slice(0, s.shown), v = VIEWS[s.view];
-    if (!all.length) {
-      return s.q ? C.empty('search', T('ไม่พบการจองที่ตรงกับ “{q}”', { q: esc(s.q) }), T('ใน{view} ลองค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร หรือดูแท็บ “ทั้งหมด”', { view: v.label }))
+    /* the latest 200 are loaded: the server counts the rest (D23), and older ones load on request */
+    const server = store.shopBookingCounts(), older = server && !s.q ? Math.max(0, (server[s.view] ?? 0) - all.length) : 0;
+    const loadMore = server ? C.btn(s.q ? T('ค้นในการจองที่เก่ากว่า') : T('โหลดการจองที่เก่ากว่า'), { attrs: 'data-older' }) : '';
+    if (!all.length && !older) {
+      return s.q ? (server ? `${C.empty('search', T('ไม่พบในการจองล่าสุด'), T('ค้นในการจองที่เก่ากว่าได้'))}<p class="cn-blist__more">${loadMore}</p>` : '') || C.empty('search', T('ไม่พบการจองที่ตรงกับ “{q}”', { q: esc(s.q) }), T('ใน{view} ลองค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร หรือดูแท็บ “ทั้งหมด”', { view: v.label }))
         : C.empty('book', v.empty, s.view === 'all' ? T('เมื่อมีลูกค้าจองผ่านเว็บ การจองจะขึ้นที่นี่ และร้านจะได้อีเมลแจ้งทุกครั้ง') : '');
     }
+    if (!all.length) return `<p class="cn-blist__more">${loadMore}</p>`;   // only older ones are in this tab, or a search found nothing yet
     let body;
     if (v.byDay) {
       const days = [];
@@ -88,7 +95,7 @@ export default function bookingsPage() {
       body = days.map((d) => `<section class="cn-blist__day"><h3 class="cn-h4">${d.day === t ? `${T('วันนี้')} · ` : ''}${dLong(d.day)}<small>${T(d.items.length === 1 ? '{n} การจอง·1' : '{n} การจอง', { n: d.items.length })} · ${bikesText(d.items.reduce((n, b) => n + b.lines.reduce((m, l) => m + l.qty, 0), 0))}</small></h3>
         <ul class="cn-blist">${d.items.map((b) => row(b, t)).join('')}</ul></section>`).join('');
     } else body = `<ul class="cn-blist">${list.map((b) => row(b, t)).join('')}</ul>`;
-    return `${body}<p class="cn-blist__more"><small class="cn-muted">${T('แสดง {n} จาก {total} การจอง', { n: list.length, total: all.length })}</small>${all.length > list.length ? C.btn(T('แสดงเพิ่มอีก {n}', { n: Math.min(PAGE, all.length - list.length) }), { attrs: 'data-more' }) : ''}</p>`;
+    return `${body}<p class="cn-blist__more"><small class="cn-muted">${T('แสดง {n} จาก {total} การจอง', { n: list.length, total: all.length + older })}</small>${all.length > list.length ? C.btn(T('แสดงเพิ่มอีก {n}', { n: Math.min(PAGE, all.length - list.length) }), { attrs: 'data-more' }) : loadMore}</p>`;
   };
 
   return {
@@ -97,7 +104,7 @@ export default function bookingsPage() {
 
     body: (sub, app, route) => {
       const s = state(route), t = today();
-      const counts = Object.fromEntries(Object.entries(VIEWS).map(([k, v]) => [k, store.shopBookings().filter((b) => v.has(b, t)).length]));
+      const counts = countsNow(t);
       return `<div class="cn-blist__bar" data-rise>
           <div class="cn-blist__views">${C.seg('view', Object.entries(VIEWS).map(([k, v]) => [k, v.label, '', counts[k] || '']), s.view, { size: 'sm' })}</div>
           <label class="cn-blist__search">${icon('search')}<input type="search" name="q" value="${esc(s.q)}" placeholder="${T('ค้นหาชื่อ หมายเลขการจอง เบอร์โทร')}" aria-label="${T('ค้นหาการจอง')}" autocomplete="off"></label>
@@ -107,7 +114,16 @@ export default function bookingsPage() {
 
     mount(el, sub, app, route) {
       const s = state(route), out = el.querySelector('.cn-blist__out');
-      const draw = () => { out.innerHTML = listHTML(s); };
+      const draw = () => {
+        out.innerHTML = listHTML(s);
+        const n = countsNow();   // the tabs keep up with bookings that came in or changed while the page is open
+        el.querySelectorAll('.cn-blist__views [data-v]').forEach((b) => {
+          let c = b.querySelector('.gk-seg__count');
+          if (!n[b.dataset.v]) { c?.remove(); return; }
+          if (!c) { c = document.createElement('span'); c.className = 'gk-seg__count'; b.append(c); }
+          c.textContent = n[b.dataset.v];
+        });
+      };
       /* the address keeps the view and the search, without a new history entry per keystroke */
       const keep = () => {
         const q = new URLSearchParams(); if (s.view !== 'upcoming') q.set('view', s.view); if (s.q) q.set('q', s.q);
@@ -119,7 +135,14 @@ export default function bookingsPage() {
         clearTimeout(timer);
         timer = setTimeout(() => { s.q = e.target.value.trim(); s.shown = PAGE; keep(); draw(); }, 150);
       });
-      out.addEventListener('click', (e) => { if (e.target.closest('[data-more]')) { s.shown += PAGE; draw(); } });
+      out.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-more]')) { s.shown += PAGE; draw(); }
+        const b = e.target.closest('[data-older]');
+        if (b) {   // the next 200 from the server; the list draws again when the store has them
+          b.disabled = true; b.setAttribute('aria-busy', 'true');
+          try { await store.moreShopBookings(); s.shown += PAGE; draw(); } catch { b.disabled = false; b.removeAttribute('aria-busy'); toast(T('โหลดไม่สำเร็จ ลองอีกครั้ง')); }
+        }
+      });
       /* new bookings picked up while the page is open */
       const off = store.on(() => draw());
       return () => { clearTimeout(timer); off?.(); };

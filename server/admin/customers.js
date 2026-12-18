@@ -178,7 +178,8 @@ export function mountCustomers(r, { db, as, audit, storage }) {
              coalesce(avg(extract(epoch from closed_at - created_at) / 86400) filter (where status = 'closed' and closed_at > now() - interval '30 days'), 0)::float8 as days_30,
              coalesce(sum(outcome_amount) filter (where outcome in ('partial_refund', 'full_refund') and closed_at > now() - interval '30 days'), 0)::bigint as refunded_30
       from booking.complaints where archived_at is null`;
-    return c.json({ complaints: rows, total, kpi: kpi && { ...kpi, refunded30: Number(kpi.refunded30) } });
+    const dueDays = (await settingsOf(tx))['admin.complaint_due_days'];   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0066)
+    return c.json({ complaints: rows, total, kpi: kpi && { ...kpi, refunded30: Number(kpi.refunded30), dueDays } });
   }));
 
   const OpenIn = z.object({ bookingRef: ref, raisedBy: z.enum(['customer', 'shop']), kind: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/), title: z.string().trim().min(3).max(120),
@@ -189,8 +190,10 @@ export function mountCustomers(r, { db, as, audit, storage }) {
       await mustChoose(tx, 'case_kind', input.kind);
       const [b] = await tx`select id, shop_id, customer_id from booking.bookings where ref_no = ${input.bookingRef}`;
       if (!b) fail(404, 'booking_not_found');
-      const [x] = await tx`insert into booking.complaints (booking_id, shop_id, customer_id, raised_by, kind, title, detail, amount, assignee_id, status)
-        values (${b.id}, ${b.shopId}, ${b.customerId}, ${input.raisedBy}, ${input.kind}, ${input.title}, ${input.detail}, ${input.amount ?? null}, app.user_id(), 'in_review')
+      const due = (await settingsOf(tx))['admin.complaint_due_days'];   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0066)
+      const [x] = await tx`insert into booking.complaints (booking_id, shop_id, customer_id, raised_by, kind, title, detail, amount, assignee_id, status, due_at)
+        values (${b.id}, ${b.shopId}, ${b.customerId}, ${input.raisedBy}, ${input.kind}, ${input.title}, ${input.detail}, ${input.amount ?? null}, app.user_id(), 'in_review',
+                now() + make_interval(days => ${due}))
         returning id, ref_no`;
       await event(tx, x.id, { kind: 'opened', body: input.detail, after: { raisedBy: input.raisedBy, kind: input.kind } });
       await audit(tx, c, { shopId: b.shopId, action: 'complaint.open', entityType: 'booking.complaints', entityId: x.id, after: { ref: x.refNo, booking: input.bookingRef, kind: input.kind } });
@@ -278,7 +281,7 @@ export function mountCustomers(r, { db, as, audit, storage }) {
       const x = await caseOf(tx, c.req.param('ref'));
       if (x.status !== 'closed') fail(409, 'not_closed');
       await tx`update booking.complaints set status = 'in_review', outcome = null, outcome_amount = null, outcome_note = null, closed_at = null, closed_by = null,
-                 due_at = now() + interval '2 days' where id = ${x.id}`;
+                 due_at = now() + make_interval(days => ${(await settingsOf(tx))['admin.complaint_due_days']}) where id = ${x.id}`;
       await event(tx, x.id, { kind: 'reopened', body: why, before: { outcome: x.outcome } });
       await audit(tx, c, { shopId: x.shopId, action: 'complaint.reopen', entityType: 'booking.complaints', entityId: x.id, before: { outcome: x.outcome }, why });
       return c.json({ ok: true });

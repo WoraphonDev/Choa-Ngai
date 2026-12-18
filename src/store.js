@@ -442,6 +442,7 @@ Object.assign(store, {
   availReady: () => true,
   loadAvail: async () => {},
   shopBookings: () => state.bookings.filter((b) => b.shopId === MY_SHOP),
+  shopBookingCounts: () => null, moreShopBookings: async () => {},   // the demo has them all
   canManage: (shopId) => shopId === MY_SHOP,
   canRebook: () => true,
   /** Moving a booking to other dates: are its bikes free then, and what would it cost? → { short: model id | null, total, same } */
@@ -616,6 +617,7 @@ if (REMOTE) {
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt }, packageTripDay: o.packageTripDay || null }));
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
       R.shopBookings = bk.bookings.map(bookingOf);
+      R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
       R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : t('ยังไม่ได้จอง'), unread: x.unread,
         messages: x.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'guest' : 'shop', text: m.body, time: m.createdAt })) }));
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
@@ -754,6 +756,14 @@ if (REMOTE) {
     bookings: () => R.bookings,
     booking: (id) => R.bookings.find((b) => b.id === id) || R.shopBookings.find((b) => b.id === id),
     shopBookings: () => R.shopBookings,
+    /* how many each tab of การจอง holds, counted by the server over every booking; null once they are all loaded (count them here) */
+    shopBookingCounts: () => (R.bkLoaded >= (R.bookingCounts?.all ?? 0) ? null : R.bookingCounts),
+    /* the next 200, older by pick-up */
+    async moreShopBookings() {
+      const bk = await asShop(`/partner/bookings?detail=1&limit=200&offset=${R.bkLoaded || 0}`);
+      for (const b of bk.bookings.map(bookingOf)) if (!R.shopBookings.some((x) => x.id === b.id)) R.shopBookings.push(b);
+      R.bkLoaded = (R.bkLoaded || 0) + bk.bookings.length; R.bookingCounts = bk.counts || R.bookingCounts; emit();
+    },
     canManage: (shopId) => !!myShop() && myShop().slug === shopId,
     book: async (args) => {
       try {

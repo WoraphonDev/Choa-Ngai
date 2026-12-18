@@ -63,7 +63,7 @@ export default {
         if (r.kpi) {
           const k = r.kpi;
           kpis.innerHTML = C.kpi('เรื่องเปิดอยู่', n(k.open), k.unassigned ? `${n(k.unassigned)} เรื่องยังไม่มีคนรับ` : `ของฉัน ${n(k.mine)} เรื่อง`, k.unassigned ? 'cn-kpi--warn' : '')
-            + C.kpi('เกินกำหนดตอบ', n(k.overdue), 'ตอบภายใน 2 วัน', k.overdue ? 'cn-kpi--bad' : '')
+            + C.kpi('เกินกำหนดตอบ', n(k.overdue), `ตอบภายใน ${k.dueDays ?? 2} วัน`, k.overdue ? 'cn-kpi--bad' : '')
             + C.kpi('ปิดใน 30 วัน', n(k.closed30), k.closed30 ? (k.days30 < 1 ? 'เฉลี่ยไม่ถึงวัน' : `เฉลี่ย ${k.days30.toFixed(1)} วัน`) : '')
             + C.kpi('ตัดสินคืนลูกค้า', satang(k.refunded30), '30 วันล่าสุด');
         }
