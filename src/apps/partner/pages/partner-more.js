@@ -2,29 +2,35 @@
    answer guests (the extranet inbox), and decide how much visibility to buy (Preferred programme, sponsored places). */
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
+import { addonsOf } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
-import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE } from '../../../config.js';
+import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE, SETTINGS } from '../../../config.js';
 import { T } from '../../../i18n.js';
 import { LOCALE } from '../../../ui.js';
 
 const shop = () => store.shop(MY_SHOP);
 const pct = (x) => `${Math.round(x * 100)}%`;
 /* what the API says when it will not save (0029) */
-const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), score_too_low: T('คะแนนรีวิวยังไม่ถึงเกณฑ์ของโปรแกรมร้านแนะนำ'),
+const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), bid_out_of_range: T('ราคาต่อคลิกอยู่นอกช่วงที่ระบบรับ ลองโหลดหน้าใหม่'), score_too_low: T('คะแนนรีวิวยังไม่ถึงเกณฑ์ของโปรแกรมร้านแนะนำ'),
   overbooking_open: T('มีการจองซ้อนที่ค้างอยู่ จัดการให้เรียบร้อยก่อนเข้าร่วมโปรแกรม') };
 const failed = (err) => toast(SAY[err?.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
 
 /* ---------- inbox ---------- */
 let openGuest = '';   // the conversation on screen; kept while moving around the partner pages
 let linked = '';      // ?t=<thread> from the shop's bell: opens that conversation once
-const templates = (s) => [
-  T('รับทราบครับ เตรียมรถไว้ให้ตามที่แจ้งครับ'),
-  T('ร้านเปิดทุกวัน {open}–{close} น. ครับ', { open: s.open, close: s.close }),
-  T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถครับ', { amount: baht(s.deposit) }),
-  s.facilities.includes('delivery') ? T('ส่งรถถึงที่พักได้ฟรีครับ แจ้งชื่อที่พักและเวลาที่สะดวกได้เลย') : T('ส่งรถถึงที่พักได้ครับ มีค่าบริการ 200 บาท'),
-  'Sure, no problem. See you at the shop!',
-];
+/* ready answers from the shop's own facts (its hours, deposit and add-on prices as it set them), never typed-in prices */
+const templates = (s) => {
+  const d = addonsOf(s).find((a) => a.id === 'delivery');
+  return [
+    T('รับทราบครับ เตรียมรถไว้ให้ตามที่แจ้งครับ'),
+    T('ร้านเปิด {open}–{close} น. ครับ', { open: s.open, close: s.close }),
+    T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถครับ', { amount: baht(s.deposit) }),
+    s.facilities.includes('delivery') || (d && !d.price) ? T('ส่งรถถึงที่พักได้ฟรีครับ แจ้งชื่อที่พักและเวลาที่สะดวกได้เลย')
+      : d ? T('ส่งรถถึงที่พักได้ครับ ค่าบริการ {price}', { price: d.per === 'day' ? T('{price} ต่อวัน', { price: baht(d.price) }) : baht(d.price) }) : null,
+    'Sure, no problem. See you at the shop!',
+  ].filter(Boolean);
+};
 
 const inbox = {
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ข้อความจากลูกค้า'), sub: T('ตอบคำถามก่อนจองและระหว่างเช่า ลูกค้าเห็นคำตอบในหน้าข้อความของตัวเอง ร้านที่ตอบเร็วได้รีวิวด้านการบริการดีกว่า') }),
@@ -119,7 +125,8 @@ const promote = {
     /* the bid is saved once the stepper rests for a moment (one save for several taps) */
     let wait, pending = null;
     const saveBid = () => { clearTimeout(wait); if (pending == null) return; const bid = pending; pending = null; store.setPromo({ bid }).catch((err) => { failed(err); app.refresh(); }); };
-    const st = C.stepper(el.querySelector('[data-bid]'), { value: store.promo().bid, min: 1, max: 20, prefix: '฿', size: 'sm',
+    /* the range the platform allows (ค่าตั้งค่ากลาง › โฆษณา: ads.bid_min–ads.bid_max, satang → whole baht) */
+    const st = C.stepper(el.querySelector('[data-bid]'), { value: store.promo().bid, min: Math.max(1, Math.ceil(SETTINGS['ads.bid_min'] / 100)), max: Math.floor(SETTINGS['ads.bid_max'] / 100), prefix: '฿', size: 'sm',
       onChange: (n) => { pending = n; clearTimeout(wait); wait = setTimeout(saveBid, 600); } });
     const budgetForm = el.querySelector('[data-budget-form]');
     budgetForm.addEventListener('submit', async (e) => {

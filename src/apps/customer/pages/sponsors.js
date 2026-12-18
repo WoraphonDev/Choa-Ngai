@@ -1,37 +1,42 @@
 /* สิทธิพิเศษจากผู้สนับสนุน — every sponsor's offer and coupon on one page: the main sponsors as banners in their
    brand colour, everyone else as coupons, chips to show one kind of offer. #/sponsors/<id> opens on that sponsor.
-   Below: a strip for brands that want to advertise, with how the ads are doing folded inside it.
-   Ported from KheePai. All brands are made up. */
+   Below: a strip for brands that want to advertise; the demo (no server) folds its made-up ads' numbers inside it, the
+   real ones are in หลังบ้าน › ผู้สนับสนุน. The brands come from the back office (ads.sponsors, 0063), so every text is escaped. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast } from '@gecko-ui-kit/overlays';
-import { SPONSORS, CATS, ADS, logo, sponsorOf } from '../../../data/sponsors.js';
+import { SPONSORS, ADS, logo, sponsorOf, sponsorCats } from '../../../data/sponsors.js';
+import { REMOTE } from '../../../remote.js';
 import { cityOf } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { icon, BRAND } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
+
+const esc = C.esc;
+/* the code to copy, and the brand's own page when it has one (rel=sponsored) */
+const take = (s) => `${s.code ? C.copyField(s.code, { label: T('คัดลอกโค้ด {code}', { code: s.code }), mono: true }) : ''}${s.url ? `<a class="gk-btn gk-btn--sm" href="${esc(s.url)}" target="_blank" rel="noopener sponsored" data-sp-go>${esc(s.cta)}${icon('arrowR')}</a>` : ''}`;
 
 const PLACE = { feed: T('ผลการค้นหา'), detail: T('หน้าร้าน'), saved: T('ร้านที่บันทึก') };
 
 /** One sponsor's offer as a coupon: the brand and offer on the left, the code on a torn-off stub on the right
     (under it when narrow). This page, and the pop-up a sponsor link opens anywhere (main.js). */
 export const offerCard = (s) => `
-  <article class="cn-tix" id="sp-${s.id}" data-sp="${s.id}" data-cat="${s.cat}" style="--c:${s.color}"><div class="cn-tix__in">
+  <article class="cn-tix" id="sp-${esc(s.id)}" data-sp="${esc(s.id)}" data-cat="${esc(s.cat)}" style="--c:${esc(s.color)}"><div class="cn-tix__in">
     <div class="cn-tix__main">
-      <div class="cn-tix__top">${logo(s)}${s.tier === 'main' ? C.tag(T('แนะนำ'), 'accent') : ''}${s.city ? `<span class="cn-tix__city">${icon('pin')}${cityOf(s.city)?.name}</span>` : ''}</div>
-      <small class="cn-muted">${s.sub}</small>
-      <p class="cn-tix__offer">${s.offer}</p>
+      <div class="cn-tix__top">${logo(s)}${s.tier === 'main' ? C.tag(T('แนะนำ'), 'accent') : ''}${s.city ? `<span class="cn-tix__city">${icon('pin')}${esc(cityOf(s.city)?.name || '')}</span>` : ''}</div>
+      <small class="cn-muted">${esc(s.sub)}</small>
+      <p class="cn-tix__offer">${esc(s.offer)}</p>
     </div>
-    <div class="cn-tix__stub">${C.copyField(s.code, { label: T('คัดลอกโค้ด {code}', { code: s.code }), mono: true })}</div>
+    <div class="cn-tix__stub">${take(s)}</div>
   </div></article>`;
 
 /** A main sponsor: a banner in the brand's colour on top of the page */
 const banner = (s) => `
-  <article class="cn-spban" id="sp-${s.id}" data-sp="${s.id}" data-cat="${s.cat}" style="--c:${s.color}">
+  <article class="cn-spban" id="sp-${esc(s.id)}" data-sp="${esc(s.id)}" data-cat="${esc(s.cat)}" style="--c:${esc(s.color)}">
     <div class="cn-spban__top">${logo(s, 'cn-logo--on')}<small>${T('ผู้สนับสนุนหลัก')}</small></div>
-    <small class="cn-spban__sub">${s.sub}</small>
-    <p class="cn-spban__offer">${s.offer}</p>
-    <div class="cn-spban__code">${C.copyField(s.code, { label: T('คัดลอกโค้ด {code}', { code: s.code }), mono: true })}</div>
+    <small class="cn-spban__sub">${esc(s.sub)}</small>
+    <p class="cn-spban__offer">${esc(s.offer)}</p>
+    <div class="cn-spban__code">${take(s)}</div>
   </article>`;
 
 const stats = () => {
@@ -57,7 +62,7 @@ export default {
     const main = SPONSORS.filter((s) => s.tier === 'main'), rest = SPONSORS.filter((s) => s.tier !== 'main');
     const count = (cat) => SPONSORS.filter((s) => s.cat === cat).length;
     return `<div class="cn-spp">
-    <div class="cn-spp__filter" data-rise>${C.chips([['all', T('ทั้งหมด'), 'sparkle', SPONSORS.length], ...CATS.map(([id, label, ic]) => [id, T(label), ic, count(id)])], 'all', { name: 'spcat' })}</div>
+    <div class="cn-spp__filter" data-rise>${C.chips([['all', T('ทั้งหมด'), 'sparkle', SPONSORS.length], ...sponsorCats(LANG).filter(([id]) => count(id)).map(([id, label, ic]) => [id, label, ic, count(id)])], 'all', { name: 'spcat' })}</div>
     <section class="cn-spp__main" data-rise aria-label="${T('ผู้สนับสนุนหลัก')}">${main.map(banner).join('')}</section>
     <section class="cn-spp__list" data-rise aria-label="${T('ผู้สนับสนุน')}">${rest.map(offerCard).join('')}</section>
     <div class="cn-spp__none" hidden>${C.empty('tag', T('ยังไม่มีสิทธิพิเศษในหมวดนี้'), T('ลองเลือกหมวดอื่น'))}</div>
@@ -72,13 +77,14 @@ export default {
         <li>${icon('layers')}<div><b>${T('Native ads ในผลการค้นหา')}</b><small>${T('การ์ดหน้าตาเหมือนการ์ดร้าน เลือกจุดหมายที่ต้องการได้')}</small></div></li>
         <li>${icon('tag')}<div><b>${T('โค้ดส่วนลดในหน้านี้')}</b><small>${T('วัดผลได้จากจำนวนคนใช้โค้ด')}</small></div></li>
       </ul>
-      <div class="cn-spad__stats"></div>
+      ${REMOTE ? '' : '<div class="cn-spad__stats"></div>'}
     </section></div>`;
   },
 
   mount(el, sub, app, route) {
     /* how the ads are doing: folded away in the advertise strip (opens in place), drawn again when the numbers move */
-    const acc = C.accordion(el.querySelector('.cn-spad__stats'), { items: [{ id: 'stats', title: T('ผลงานโฆษณา'), sub: T('ภาพรวมทุกแคมเปญ'), icon: 'zap', body: '<div id="cn-adstats"></div>' }], look: 'cards', marker: 'chevron' });
+    const box = el.querySelector('.cn-spad__stats');
+    const acc = box && C.accordion(box, { items: [{ id: 'stats', title: T('ผลงานโฆษณา'), sub: T('ภาพรวมทุกแคมเปญ'), icon: 'zap', body: '<div id="cn-adstats"></div>' }], look: 'cards', marker: 'chevron' });
     const statsEl = el.querySelector('#cn-adstats');
     const draw = () => { if (statsEl?.isConnected) statsEl.innerHTML = stats(); };
     draw();
@@ -92,6 +98,9 @@ export default {
       el.querySelector('.cn-spp__none').hidden = any;
     };
     C.bindAll(el, { chips: (name, v) => name === 'spcat' && show(v) });
+    /* seen on this page (counted once an hour per tab), and taken: the code copied or the brand's page opened */
+    SPONSORS.forEach((s) => store.sponsorSeen(s.id, 'view', 'page'));
+    el.addEventListener('click', (e) => { const sp = e.target.closest('[data-sp]'); if (sp && e.target.closest('[data-sp-go], .gk-copy, button')) store.sponsorSeen(sp.dataset.sp, 'click', 'page'); });
     el.querySelector('[data-ratecard]')?.addEventListener('click', () => toast(T('ส่งคำขอแล้ว ทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ'), { icon: 'check' }));
 
     // opened at #/sponsors/<id> (a link from outside): bring that sponsor into view and light it up

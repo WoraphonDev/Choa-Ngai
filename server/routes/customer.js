@@ -15,6 +15,7 @@ import { addonAmount, cancelFee, daysOf, newPin, newRef } from '../lib/pricing.j
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { reasonTexts } from '../lib/application-review.js';
+import { choicesOf } from '../lib/choices.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
 import { mediaUrl } from '../lib/storage.js';
 import { queueDeliver, queueAfterChange } from '../pms/queue.js';
@@ -30,7 +31,9 @@ export async function bookingDetail(tx, where) {
   const [b] = await tx`
     select b.*, s.slug as shop_slug, s.name_th as shop_name, s.name_en as shop_name_en, s.area_name, s.phone as shop_phone,
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
-           to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time
+           to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
+           (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
+           st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
   const [items, addons, guest, review] = await Promise.all([
@@ -410,7 +413,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
-    if (new Date(b.pickAt) - Date.now() < 2 * 36e5) fail(409, 'too_late');
+    const cutoff = (await settingsOf(tx))['booking.addons_cutoff_hours'];   // หลังบ้าน › ค่าตั้งค่ากลาง › การจอง (0061)
+    if (new Date(b.pickAt) - Date.now() < cutoff * 36e5) fail(409, 'too_late', { hours: cutoff });
     const shopAddons = await tx`select id, code, name_th, name_en, price, charge_per, free_from_days from shop.addons where shop_id = ${b.shopId} and is_active and archived_at is null`;
     const have = new Set(b.addons.map((a) => a.code));
     const added = [...new Set(input.addons)].map((code) => {
@@ -674,11 +678,13 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   const answerFor = async (tx, shopId, threadId, text) => {
     const [f] = await tx`select deposit_per_bike, cancel_notice_hours, to_char(open_time, 'HH24:MI') as open, to_char(close_time, 'HH24:MI') as close,
                                 array(select fa.code from shop.shop_facilities sf join catalog.facilities fa on fa.id = sf.facility_id
-                                      where sf.shop_id = s.id and sf.archived_at is null) as facilities
+                                      where sf.shop_id = s.id and sf.archived_at is null) as facilities,
+                                (select coalesce(json_agg(json_build_object('code', a.code, 'price', a.price::float / 100, 'per', case when a.charge_per = 'day' then 'day' else 'once' end)), '[]'::json)
+                                   from shop.addons a where a.shop_id = s.id and a.is_active and a.archived_at is null) as addons
                          from shop.shops s where s.id = ${shopId}`;
     const lang = /[\u0E00-\u0E7F]/.test(text) ? 'th' : 'en', T = (th, vars) => translate(lang, th, vars);
     const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-    let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours }, text, T, money);
+    let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, addons: f.addons }, text, T, money);
     if (!reply) {
       const [recent] = await tx`select 1 from msg.messages where thread_id = ${threadId} and sender_type = 'auto_reply' and created_at > now() - make_interval(hours => ${ACK_HOURS})`;
       if (recent) return null;
@@ -714,7 +720,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
 
   /* ---------- "ลงทะเบียนร้านเช่า": a shop applying to join; the team takes it from the back office (0013) ---------- */
   /* needs_fix (0058): the team sent it back with what to fix by fix_due_at; past that date it reads as turned down (expired) */
-  r.get('/me/shop-applications', (c) => as(c, async (tx) => c.json({ applications: (await tx`
+  r.get('/me/shop-applications', (c) => as(c, async (tx) => (await choicesOf(tx)) && c.json({ applications: (await tx`
     select a.id, a.shop_name, ci.code as city, a.bike_count, a.phone, a.status, a.created_at,
            a.fix_items, a.review_message, a.reject_reasons, a.fix_due_at, a.resent_at,
            (a.status = 'needs_fix' and a.fix_due_at < now()) as expired

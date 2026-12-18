@@ -2,10 +2,14 @@
    The sample trips are the same rows scripts/seed/build-seed.mjs writes into the database, so the demo (no server) and
    the API show the same trips. Shops on the sample data are made up (the footer says so); trips have no reviews yet,
    so no scores are shown for them anywhere. Prices here are in baht (the database keeps satang). */
+import { CHOICES, choicesOf, choiceName } from './choices.js';
 
-export const TOUR_CATEGORIES = ['snorkel', 'dive', 'island', 'fishing', 'land'];
-export const CATEGORY_TH = { snorkel: 'ดำน้ำตื้น', dive: 'ดำน้ำลึก', island: 'เที่ยวเกาะ ล่องเรือ', fishing: 'ตกปลา ตกหมึก', land: 'เที่ยวบนบก' };
-export const CATEGORY_ICON = { snorkel: 'droplet', dive: 'droplet', island: 'sun', fishing: 'moon', land: 'pin' };
+/* categories: catalog.choices 'tour_category' (0062, หลังบ้าน › รายการตัวเลือก) — the live ones to pick, every one (an old
+   trip may keep one since archived) to name and to filter by */
+export const tourCategories = ({ all = false } = {}) => (all ? CHOICES.tour_category || [] : choicesOf('tour_category')).map((c) => c.code);
+export const categoryName = (code, lang = 'th') => choiceName('tour_category', code, lang);
+export const CATEGORY_ICON = {   // a category added later draws the pin
+  snorkel: 'droplet', dive: 'droplet', island: 'sun', fishing: 'moon', land: 'pin' };
 export const TOUR_LIMITS = { title: [5, 120], summary: 600, list: 500, meeting: [3, 300], pickupNote: 200, itinerary: 15, photos: 6, seats: [1, 200], group: [1, 60],
   minutes: [30, 1440], cancelHours: [0, 168], price: [1, 100000], pendingMax: 10, ahead: 120 };   // ahead: how many days ahead a trip can be booked
 export const CANCEL_CHOICES = [0, 12, 24, 48, 72];

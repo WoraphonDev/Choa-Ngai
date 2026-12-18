@@ -4,7 +4,7 @@
 import { BRAND_EN } from '../../../ui.js';
 
 /** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking */
-export const englishDocs = ({ co, who, payments, commission, recordsYears }) => ({
+export const englishDocs = ({ co, who, payments, commission, recordsYears, keepDays }) => ({
   terms: {
     title: 'Terms of use',
     sub: `The agreement between you and ${BRAND_EN} when you search for and book a rental`,
@@ -105,7 +105,7 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears }) => 
           'Account data: until you close your account.',
           `Bookings: ${recordsYears} years after the rental, as accounting and tax records, even after you close your account (no longer linked to it).`,
           'Sign-in codes: deleted once used or expired · Sign-ins on each device: expire on their own or when you sign out.',
-          'Documents a shop sends when applying: deleted within 90 days after our team approves or turns down the application.',
+          `Documents a shop sends when applying: deleted within ${keepDays} days after our team approves or turns down the application.`,
         ]],
       ]],
       ['Your rights', [

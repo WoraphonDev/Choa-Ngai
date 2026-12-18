@@ -6,14 +6,41 @@ import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { forgetSettings } from '../lib/settings.js';
+import { forgetChoices } from '../lib/choices.js';
+import { LISTS } from '../../src/data/choices.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
 const version = z.number().int().min(1);
 
 /* ---------- settings: the value must fit its type and range ---------- */
+/* text settings the code reads in a set shape (0061): '' always passes (not set yet, so the pages show nothing) */
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TEXT_RULES = {
+  'company.email': [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'email'], 'company.dpo_email': [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'email'],
+  'company.phone': [/^[+\d][\d\s-]{5,19}$/, 'phone'],
+  'support.open_time': [HHMM, 'time'], 'support.close_time': [HHMM, 'time'],
+  'new_shop.open_time': [HHMM, 'time', true], 'new_shop.close_time': [HHMM, 'time', true],   // true: may not be empty
+  'legal.updated_on': [/^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'date', true],
+};
+/* settings that go in pairs: the new value against its partner's (key → [partner, the new one must be ≤ or ≥ it]) */
+const PAIRS = {
+  'ads.bid_min': ['ads.bid_max', '<='], 'ads.bid_max': ['ads.bid_min', '>='],
+  'new_shop.open_time': ['new_shop.close_time', '<'], 'new_shop.close_time': ['new_shop.open_time', '>'],
+  'support.open_time': ['support.close_time', '<'], 'support.close_time': ['support.open_time', '>'],
+};
+const inPair = (key, v, other) => {
+  const [, op] = PAIRS[key];
+  if (v === '' || other === '' || other == null) return true;
+  return op === '<=' ? v <= other : op === '>=' ? v >= other : op === '<' ? v < other : v > other;
+};
 const valueOf = (s, v) => {
   if (s.valueType === 'boolean') return typeof v === 'boolean' ? v : fail(422, 'invalid', { issues: [{ path: 'value', message: 'boolean' }] });
-  if (s.valueType === 'text') return typeof v === 'string' && v.length <= 500 ? v.trim() : fail(422, 'invalid', { issues: [{ path: 'value', message: 'text' }] });
+  if (s.valueType === 'text') {
+    if (typeof v !== 'string' || v.length > 500) fail(422, 'invalid', { issues: [{ path: 'value', message: 'text' }] });
+    const x = v.trim(), rule = TEXT_RULES[s.key];
+    if (rule && (x !== '' || rule[2]) && !rule[0].test(x)) fail(422, 'invalid', { issues: [{ path: 'value', message: rule[1] }] });
+    return x;
+  }
   if (typeof v !== 'number' || !Number.isFinite(v)) fail(422, 'invalid', { issues: [{ path: 'value', message: 'number' }] });
   if (['integer', 'money'].includes(s.valueType) && !Number.isInteger(v)) fail(422, 'invalid', { issues: [{ path: 'value', message: 'integer' }] });
   if ((s.minValue != null && v < s.minValue) || (s.maxValue != null && v > s.maxValue)) fail(422, 'out_of_range', { min: s.minValue, max: s.maxValue });
@@ -84,7 +111,118 @@ const columns = (row) => {
   return lat != null && lng != null ? { ...rest, centrePoint: `POINT(${lng} ${lat})` } : rest;
 };
 
+/* ---------- the lists people pick from (catalog.choices, 0062) ---------- */
+/* what uses a code: the count next to each row, and why a row in use still may be archived (old records keep its name) */
+const USED = {
+  cancel_reason: (tx) => tx`select after->>'reasonCode' as code, count(*)::int as n from sys.audit_log where action = 'booking.cancel' and after ? 'reasonCode' group by 1`,
+  close_reason: (tx) => tx`select after->>'reasonCode' as code, count(*)::int as n from sys.audit_log where action in ('shop.close', 'shop.closing') and after ? 'reasonCode' group by 1`,
+  reject_reason: (tx) => tx`select x as code, count(*)::int as n from shop.applications, unnest(reject_reasons) x group by 1`,
+  case_kind: (tx) => tx`select kind as code, count(*)::int as n from booking.complaints group by 1`,
+  case_outcome: (tx) => tx`select outcome as code, count(*)::int as n from booking.complaints where outcome is not null group by 1`,
+  contact_channel: (tx) => tx`select channel as code, count(*)::int as n from shop.contact_notes group by 1`,
+  bank: (tx) => tx`select bank_code as code, count(*)::int as n from shop.business_profiles where bank_code is not null and archived_at is null group by 1`,
+  handover_doc: (tx) => tx`select x as code, count(*)::int as n from booking.booking_handovers, unnest(docs_checked) x group by 1`,
+  tour_category: (tx) => tx`select category as code, count(*)::int as n from tour.trips where archived_at is null group by 1`,
+  faq_group: (tx) => tx`select group_code as code, count(*)::int as n from content.faqs where archived_at is null group by 1`,
+  sponsor_category: (tx) => tx`select category_code as code, count(*)::int as n from ads.sponsors where archived_at is null group by 1`,
+};
+const FIXED_LISTS = ['case_outcome'];   // what each outcome means for the money is in the code: names change, rows do not
+const listOf = (c) => (LISTS.includes(c.req.param('list')) ? c.req.param('list') : fail(404, 'not_found'));
+const ChoiceText = {
+  nameTh: text(120), nameEn: text(120), nameZh: opt(120), detailTh: opt(300), detailEn: opt(300),
+  audiences: z.array(z.enum(['guest', 'shop', 'team'])).min(1).max(3).nullable().optional()
+    .transform((a) => (a && a.length < 3 ? [...new Set(a)] : null)),   // all three = everyone
+};
+
 export function mountMaster(r, { db, as, audit, adminOnly }) {
+  r.get('/choices', (c) => as(db, c, async (tx) => {
+    const rows = await tx`select k.id, k.list_code, k.code, k.name_th, k.name_en, k.name_zh, k.detail_th, k.detail_en, k.audiences, k.is_system,
+        k.sort_order, k.archived_at, k.updated_at, k.row_version, u.display_name as updated_by
+      from catalog.choices k left join core.users u on u.id = k.updated_by order by k.list_code, k.archived_at is not null, k.sort_order, k.name_th`;
+    const used = Object.fromEntries(await Promise.all(LISTS.map(async (l) => [l, Object.fromEntries((await USED[l](tx)).map((x) => [x.code, x.n]))])));
+    return c.json({ lists: Object.fromEntries(LISTS.map((l) => [l, rows.filter((x) => x.listCode === l).map((x) => ({ ...x, used: used[l][x.code] || 0 }))])),
+      fixed: FIXED_LISTS });
+  }));
+
+  r.post('/choices/:list', async (c) => {
+    adminOnly(c);
+    const list = listOf(c);
+    if (FIXED_LISTS.includes(list)) fail(409, 'fixed_list');
+    const input = parse(z.object({ code: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/, 'code'), ...ChoiceText, reason }), await body(c));
+    const { reason: why, ...row } = input;
+    const out = await as(db, c, async (tx) => {
+      const [dup] = await tx`select 1 from catalog.choices where list_code = ${list} and code = ${row.code}`;
+      if (dup) fail(409, 'code_taken');
+      const [{ next }] = await tx`select coalesce(max(sort_order) filter (where code <> 'other'), 0) + 1 as next from catalog.choices where list_code = ${list}`;
+      const [made] = await tx`insert into catalog.choices ${tx({ listCode: list, ...row, sortOrder: Math.min(next, 9998) })} returning id, code, row_version`;
+      await audit(tx, c, { action: 'choice.create', entityType: 'catalog.choices', entityId: made.id, after: { list, ...row }, why });
+      return made;
+    });
+    forgetChoices();
+    return c.json({ row: out }, 201);
+  });
+
+  r.put('/choices/:list/order', async (c) => {
+    adminOnly(c);
+    const list = listOf(c);
+    const input = parse(z.object({ ids: z.array(uuid).min(1).max(200) }), await body(c));
+    await as(db, c, async (tx) => {
+      const have = await tx`select id from catalog.choices where list_code = ${list} and archived_at is null and code <> 'other'`;
+      if (have.length !== input.ids.length || have.some((h) => !input.ids.includes(h.id))) fail(409, 'changed');
+      for (const [i, id] of input.ids.entries()) await tx`update catalog.choices set sort_order = ${i + 1} where id = ${id} and sort_order <> ${i + 1}`;
+      await audit(tx, c, { action: 'choice.order', entityType: 'catalog.choices', entityId: list, after: { ids: input.ids }, why: 'เรียงลำดับใหม่' });
+    });
+    forgetChoices();
+    return c.json({ ok: true });
+  });
+
+  r.put('/choices/:list/:id', async (c) => {
+    adminOnly(c);
+    const list = listOf(c);
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ ...ChoiceText, reason, rowVersion: version }), await body(c));
+    const { reason: why, rowVersion, ...row } = input;
+    const out = await as(db, c, async (tx) => {
+      const [before] = await tx`select name_th, name_en, name_zh, detail_th, detail_en, audiences, row_version from catalog.choices where id = ${id} and list_code = ${list} for update`;
+      if (!before) fail(404, 'not_found');
+      if (before.rowVersion !== rowVersion) fail(409, 'changed', { rowVersion: before.rowVersion });
+      const was = Object.fromEntries(Object.keys(row).map((f) => [f, before[f] ?? null]));
+      if (JSON.stringify(was) === JSON.stringify(Object.fromEntries(Object.keys(row).map((f) => [f, row[f] ?? null])))) fail(422, 'unchanged');
+      const [after] = await tx`update catalog.choices set ${tx(row, Object.keys(row))} where id = ${id} returning id, row_version`;
+      await audit(tx, c, { action: 'choice.update', entityType: 'catalog.choices', entityId: id, before: was, after: row, why });
+      return after;
+    });
+    forgetChoices();
+    return c.json({ row: out });
+  });
+
+  /* out of the list for new picks (old records keep reading its name), or back; never a row the code reads, nor the last live one */
+  r.put('/choices/:list/:id/archived', async (c) => {
+    adminOnly(c);
+    const list = listOf(c);
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ archived: z.boolean(), reason }), await body(c));
+    const out = await as(db, c, async (tx) => {
+      const [k] = await tx`select is_system, archived_at from catalog.choices where id = ${id} and list_code = ${list} for update`;
+      if (!k) fail(404, 'not_found');
+      if (input.archived && k.isSystem) fail(409, 'system');
+      if ((k.archivedAt != null) === input.archived) fail(422, 'unchanged');
+      if (input.archived) {
+        const [{ n }] = await tx`select count(*)::int as n from catalog.choices where list_code = ${list} and archived_at is null`;
+        if (n <= 1) fail(409, 'last_one');   // a list nobody can pick from would stop the pages that use it
+      }
+      const [row] = input.archived
+        ? await tx`update catalog.choices set archived_at = now() where id = ${id} returning id, archived_at, row_version`
+        : await tx`update catalog.choices set archived_at = null, sort_order = (select coalesce(max(sort_order) filter (where code <> 'other'), 0) + 1
+            from catalog.choices where list_code = ${list} and archived_at is null) where id = ${id} returning id, archived_at, row_version`;
+      await audit(tx, c, { action: input.archived ? 'choice.archive' : 'choice.restore', entityType: 'catalog.choices', entityId: id,
+        before: { archived: !input.archived }, after: { archived: input.archived }, why: input.reason });
+      return row;
+    });
+    forgetChoices();
+    return c.json({ row: out });
+  });
+
   /* ---------- settings ---------- */
   r.get('/settings', (c) => as(db, c, async (tx) => c.json({ settings: await tx`
     select s.key, s.group_code, s.name_th, s.description_th, s.value_type, s.value, s.default_value, s.min_value, s.max_value,
@@ -102,6 +240,10 @@ export function mountMaster(r, { db, as, audit, adminOnly }) {
       if (s.rowVersion !== input.rowVersion) fail(409, 'changed', { rowVersion: s.rowVersion });   // someone else saved first
       const value = valueOf(s, input.value);
       if (JSON.stringify(value) === JSON.stringify(s.value)) fail(422, 'unchanged');
+      if (PAIRS[key]) {
+        const [p] = await tx`select value, name_th from sys.settings where key = ${PAIRS[key][0]} and archived_at is null`;
+        if (p && !inPair(key, value, p.value)) fail(422, 'pair', { other: PAIRS[key][0], otherName: p.nameTh, op: PAIRS[key][1] });
+      }
       const [after] = await tx`update sys.settings set value = ${tx.json(value)} where key = ${key} returning key, value, row_version, updated_at`;
       await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: key, before: { value: s.value }, after: { value }, why: input.reason, risky: true });
       return after;

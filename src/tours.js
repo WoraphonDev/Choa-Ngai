@@ -12,7 +12,7 @@ import { REMOTE, api, rememberPin } from './remote.js';
 import { store, MY_SHOP } from './store.js';
 import { SETTINGS } from './config.js';
 
-export { TOUR_CATEGORIES, CATEGORY_TH, CANCEL_CHOICES, WEEKDAYS_TH, ALL_DAYS, TOUR_LIMITS, PACKAGE_LIMITS, packageOff, tourPhotos } from './data/tours.js';
+export { tourCategories, categoryName, CANCEL_CHOICES, WEEKDAYS_TH, ALL_DAYS, TOUR_LIMITS, PACKAGE_LIMITS, packageOff, tourPhotos } from './data/tours.js';
 
 const KEY = 'choungang:tours';
 const EMPTY = () => ({ trips: [], status: {}, bookings: [], closed: {}, packages: [], packageStatus: {} });

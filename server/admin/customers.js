@@ -18,12 +18,14 @@ import { fail } from '../lib/errors.js';
 import { body, parse, ref, uuid } from '../lib/http.js';
 import { handoverOf, photosOf } from '../lib/handover.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
+import { mustChoose } from '../lib/choices.js';
 import { bookHeaders } from '../routes/partner-business.js';
+import { settingsOf } from '../lib/settings.js';
 
 const page = z.object({ limit: z.coerce.number().int().min(1).max(100).default(25), offset: z.coerce.number().int().min(0).default(0) });
 const reason = z.string().trim().min(5).max(300);
 const caseRef = z.string().regex(/^C-\d{4,9}$/);
-const KINDS = ['deposit', 'damage', 'no_bike', 'extra_charge', 'service', 'refund', 'other'];
+/* complaint kinds: catalog.choices 'case_kind' (0062) · outcomes stay fixed: what each means for the money is below */
 const OUTCOMES = ['shop_right', 'partial_refund', 'full_refund', 'customer_pays', 'withdrawn'];
 const WITH_AMOUNT = ['partial_refund', 'full_refund', 'customer_pays'];
 const like = (s) => `%${s.replace(/[%_\\]/g, '\\$&')}%`;
@@ -55,15 +57,16 @@ export function mountCustomers(r, { db, as, audit, storage }) {
              (select count(*)::int from booking.complaints x where x.customer_id = u.id and x.status <> 'closed' and x.archived_at is null) as open_cases
       ${from} order by s.last_pick_at desc nulls last, u.created_at desc limit ${q.limit} offset ${q.offset}`;
     const [{ total }] = await tx`select count(*)::int as total ${from}`;
+    const noShowDays = (await settingsOf(tx))['admin.no_show_days'];   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0061)
     const [kpi] = q.offset ? [null] : await tx`
-      with s as (select u.id, u.created_at, count(b.*) as n, count(b.*) filter (where b.status = 'no_show' and b.pick_at > now() - interval '90 days') as ns
+      with s as (select u.id, u.created_at, count(b.*) as n, count(b.*) filter (where b.status = 'no_show' and b.pick_at > now() - make_interval(days => ${noShowDays})) as ns
                  from core.users u left join booking.bookings b on b.customer_id = u.id
                  where u.archived_at is null and not exists (select 1 from core.platform_staff p where p.user_id = u.id and p.archived_at is null) group by u.id, u.created_at)
       select count(*)::int as customers, count(*) filter (where n >= 2)::int as repeat, count(*) filter (where ns > 0)::int as no_show_90,
              count(*) filter (where ns >= 2)::int as no_show_twice,
              (select count(*)::int from core.customer_blocks where lifted_at is null and archived_at is null) as blocked,
              count(*) filter (where created_at > now() - interval '30 days')::int as new_30 from s`;
-    return c.json({ customers: rows.map((x) => ({ ...x, spent: Number(x.spent) })), total, kpi });
+    return c.json({ customers: rows.map((x) => ({ ...x, spent: Number(x.spent) })), total, kpi: kpi && { ...kpi, noShowDays } });
   }));
 
   const customerOf = async (tx, id) => {
@@ -178,11 +181,12 @@ export function mountCustomers(r, { db, as, audit, storage }) {
     return c.json({ complaints: rows, total, kpi: kpi && { ...kpi, refunded30: Number(kpi.refunded30) } });
   }));
 
-  const OpenIn = z.object({ bookingRef: ref, raisedBy: z.enum(['customer', 'shop']), kind: z.enum(KINDS), title: z.string().trim().min(3).max(120),
+  const OpenIn = z.object({ bookingRef: ref, raisedBy: z.enum(['customer', 'shop']), kind: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/), title: z.string().trim().min(3).max(120),
     detail: z.string().trim().min(5).max(2000), amount: z.number().int().min(0).max(100_000_000).nullable().optional() });
   r.post('/complaints', async (c) => {
     const input = parse(OpenIn, await body(c));
     return as(db, c, async (tx) => {
+      await mustChoose(tx, 'case_kind', input.kind);
       const [b] = await tx`select id, shop_id, customer_id from booking.bookings where ref_no = ${input.bookingRef}`;
       if (!b) fail(404, 'booking_not_found');
       const [x] = await tx`insert into booking.complaints (booking_id, shop_id, customer_id, raised_by, kind, title, detail, amount, assignee_id, status)

@@ -74,6 +74,30 @@ describe('settings and catalog', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     forgetSettings();
   });
 
+  it('text settings in a set shape, and settings that go in pairs, refuse what does not fit (0061)', async () => {
+    const put = async (key, value, why = 'ทดสอบรูปแบบค่า') => {
+      const s = await setting(key);
+      return adm(`/settings/${key}`, { token: staff, method: 'PUT', body: { value, reason: why, rowVersion: s.rowVersion } });
+    };
+    const bad = await put('company.email', 'not-an-email');
+    assert.deepEqual([bad.status, bad.json.error, bad.json.issues[0].message], [422, 'invalid', 'email']);
+    assert.equal((await put('support.open_time', '8 โมง')).json.issues[0].message, 'time');
+    assert.equal((await put('legal.updated_on', '')).json.issues[0].message, 'date');   // a date the legal pages print may not be empty
+    assert.equal((await put('new_shop.open_time', '')).json.issues[0].message, 'time');
+    const max = (await setting('ads.bid_max')).value;
+    const pair = await put('ads.bid_min', max + 100);
+    assert.deepEqual([pair.status, pair.json.error, pair.json.other, pair.json.op], [422, 'pair', 'ads.bid_max', '<=']);
+    assert.equal((await put('new_shop.close_time', '07:00')).json.error, 'pair');   // before the default opening time
+    // set, read by the API, and cleared again: '' means not set (the pages show nothing)
+    const was = (await setting('company.email')).value, mail = `help+${Date.now()}@easyrent.example`;
+    const ok = await put('company.email', ` ${mail} `);
+    assert.deepEqual([ok.status, ok.json.setting.value], [200, mail]);
+    forgetSettings();
+    assert.equal((await call(app, '/api/settings')).json.settings['company.email'], mail);
+    assert.equal((await put('company.email', was, 'คืนค่าหลังทดสอบ')).status, 200);
+    forgetSettings();
+  });
+
   it('support staff read but do not change', async (t) => {
     if (!support) return t.skip('no support account in the seed');   // decided here: the option above would be read before before() signs in
     assert.equal((await adm('/settings', { token: support })).status, 200);
@@ -107,5 +131,44 @@ describe('settings and catalog', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     const model = (await adm('/catalog/bike-models', { token: staff })).json.rows.find((m) => m.used > 0);
     assert.equal((await adm(`/catalog/bike-models/${model.id}/archived`, { token: staff, method: 'PUT', body: { archived: true, reason: 'ไม่ควรทำได้' } })).json.error, 'in_use');
     assert.equal((await adm('/catalog/nothing', { token: staff })).status, 404);
+  });
+
+  it('choice lists (0062): an admin adds, renames, orders and archives a choice; the code reads only live ones', async () => {
+    const code = `t_${Date.now().toString(36)}`;
+    const list = async () => (await adm('/choices', { token: staff })).json;
+    const made = await adm('/choices/tour_category', { token: staff, method: 'POST', body: { code, nameTh: 'ทดสอบหมวด', nameEn: 'Test category', reason: 'ทดสอบเพิ่มหมวด' } });
+    assert.equal(made.status, 201);
+    const id = made.json.row.id;
+    assert.equal((await adm('/choices/tour_category', { token: staff, method: 'POST', body: { code, nameTh: 'ซ้ำ', nameEn: 'Dup', reason: 'ทดสอบรหัสซ้ำ' } })).json.error, 'code_taken');
+    assert.equal((await adm('/choices/case_outcome', { token: staff, method: 'POST', body: { code: 'maybe', nameTh: 'ไม่ควรได้', nameEn: 'No', reason: 'ผลสรุปเพิ่มไม่ได้' } })).json.error, 'fixed_list');
+    let row = (await list()).lists.tour_category.find((x) => x.id === id);
+    const ed = await adm(`/choices/tour_category/${id}`, { token: staff, method: 'PUT', body: { nameTh: 'ทดสอบแก้', nameEn: 'Test 2', nameZh: '测试', reason: 'ทดสอบแก้ชื่อ', rowVersion: row.rowVersion } });
+    assert.equal(ed.status, 200);
+    assert.equal((await adm(`/choices/tour_category/${id}`, { token: staff, method: 'PUT', body: { nameTh: 'เก่า', nameEn: 'Old', reason: 'เวอร์ชันเก่า', rowVersion: row.rowVersion } })).json.error, 'changed');
+    /* the public list carries it, renamed, to every page */
+    const pub = (await call(app, '/api/choices')).json.choices.tour_category.find((x) => x.code === code);
+    assert.deepEqual([pub.nameTh, pub.nameZh, pub.archived], ['ทดสอบแก้', '测试', false]);
+    /* order: the new one first, then back */
+    const live = (await list()).lists.tour_category.filter((x) => !x.archivedAt && x.code !== 'other').map((x) => x.id);
+    assert.equal((await adm('/choices/tour_category/order', { token: staff, method: 'PUT', body: { ids: [id, ...live.filter((x) => x !== id)] } })).status, 200);
+    assert.equal((await list()).lists.tour_category.find((x) => !x.archivedAt).id, id);
+    assert.equal((await adm('/choices/tour_category/order', { token: staff, method: 'PUT', body: { ids: [id] } })).json.error, 'changed');   // not the whole list
+    assert.equal((await adm('/choices/tour_category/order', { token: staff, method: 'PUT', body: { ids: live } })).status, 200);
+    /* a row the code reads stays; the test row goes */
+    const sys = (await list()).lists.cancel_reason.find((x) => x.isSystem);
+    assert.equal((await adm(`/choices/cancel_reason/${sys.id}/archived`, { token: staff, method: 'PUT', body: { archived: true, reason: 'ไม่ควรทำได้' } })).json.error, 'system');
+    assert.equal((await adm(`/choices/tour_category/${id}/archived`, { token: staff, method: 'PUT', body: { archived: true, reason: 'เก็บหลังทดสอบ' } })).status, 200);
+    assert.equal((await call(app, '/api/choices')).json.choices.tour_category.find((x) => x.code === code).archived, true);
+    const logs = await adminDb`select action from sys.audit_log where entity_type = 'catalog.choices' and entity_id = ${id} order by id`;
+    assert.deepEqual(logs.map((l) => l.action), ['choice.create', 'choice.update', 'choice.archive']);
+  });
+
+  it('a code outside its list is refused, by the API and by the database (0062)', async () => {
+    const [b] = await adminDb`select ref_no from booking.bookings order by created_at desc limit 1`;
+    const r = await adm('/complaints', { token: staff, method: 'POST', body: { bookingRef: b.refNo, raisedBy: 'customer', kind: 'zz_nothing', title: 'ทดสอบประเภท', detail: 'ไม่ควรเปิดได้' } });
+    assert.deepEqual([r.status, r.json.error, r.json.list], [422, 'invalid_choice', 'case_kind']);
+    /* the trigger: even a direct write with a code no list has is refused (and rolled back) */
+    await assert.rejects(adminDb.begin(async (tx) => { await tx`insert into shop.contact_notes (shop_id, channel, body) values ((select id from shop.shops limit 1), 'zz_nothing', 'ทดสอบ')`; }),
+      (e) => e.code === '23514');
   });
 });

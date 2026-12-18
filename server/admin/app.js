@@ -10,6 +10,7 @@ import { body, parse, ref, uuid } from '../lib/http.js';
 import { bookingDetail } from '../routes/customer.js';
 import { staffOnly, SESSION_HOURS } from './session.js';
 import { mountMaster } from './master.js';
+import { mountContent } from './content.js';
 import { mountGuides } from './guides.js';
 import { mountTours } from './tours.js';
 import { mountStaff } from './staff.js';
@@ -17,18 +18,19 @@ import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-in
 import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
 import { mountCustomers } from './customers.js';
-import { mountBookingActions, staffNotesOf, CANCEL_REASONS } from './booking-actions.js';
+import { mountBookingActions, staffNotesOf } from './booking-actions.js';
+import { choicesOf, nameNow } from '../lib/choices.js';
 import { mountShopClose } from './shop-close.js';
 import { mountAuditSearch } from './audit-search.js';
 import { mountReports } from './reports.js';
 import { mountShopPage } from './shop-page.js';
-import { REJECT_REASONS, reasonTexts } from '../lib/application-review.js';
+import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
-import { BANKS, pick, profileOf, shown } from '../lib/business.js';
+import { pick, profileOf, shown } from '../lib/business.js';
 import { bookHeaders } from '../routes/partner-business.js';
 import { originOf, ownOrigins, sameOrigin, securityHeaders } from '../lib/guard.js';
 import { requestInfo, currentRequest } from '../lib/request-info.js';
@@ -61,13 +63,14 @@ const ownersOf = (tx, shopId) => tx`select user_id from shop.shop_members where 
 /* approving an application: a shop for it (not open yet), its owner, and the plan most shops use */
 const createShop = async (tx, c, a) => {
   const [city] = await tx`select code, centre_point from catalog.cities where id = ${a.cityId}`;
-  const rate = (await settingsOf(tx))['commission.rate'];   // the platform's rate now (sys.settings); the shop keeps it until changed
+  const st = await settingsOf(tx), rate = st['commission.rate'];   // the platform's rate now (sys.settings); the shop keeps it until changed
+  /* hours, deposit and free-cancel notice the shop starts with (หลังบ้าน › ค่าตั้งค่ากลาง › ค่าเริ่มต้นร้านใหม่, 0061); the shop changes them later */
   const [shop] = await tx`insert into shop.shops (slug, name_th, name_en, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, status)
-    values (${await freeSlug(tx, `new shop ${city.code}`)}, ${a.shopName}, '', ${a.cityId}, '', ${city.centrePoint}, ${a.phone}, '08:00', '20:00', 100000, ${rate}, 'pending')
+    values (${await freeSlug(tx, `new shop ${city.code}`)}, ${a.shopName}, '', ${a.cityId}, '', ${city.centrePoint}, ${a.phone}, ${st['new_shop.open_time']}, ${st['new_shop.close_time']}, ${st['new_shop.deposit']}, ${rate}, 'pending')
     returning id, slug`;
   await tx`insert into shop.shop_members (shop_id, user_id, role) values (${shop.id}, ${a.userId}, 'owner')`;
   await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days)
-           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', 24, 1)`;
+           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', ${st['new_shop.free_cancel_hours']}, 1)`;
   await tx`update shop.applications set shop_id = ${shop.id} where id = ${a.id}`;
   await audit(tx, c, { shopId: shop.id, action: 'shop.create', entityType: 'shop.shops', entityId: shop.id, after: { slug: shop.slug, status: 'pending', from: a.id } });
   return shop;
@@ -102,6 +105,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* what needs the team today */
   r.get('/overview', (c) => as(db, c, async (tx) => {
+    /* the lines the team set (หลังบ้าน › ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน, 0061): sent back so the tiles say the same numbers */
+    const st = await settingsOf(tx), late = st['admin.pickup_overdue_hours'], low = st['admin.low_review_score'], waiting = st['admin.question_waiting_days'];
     const [n] = await tx`select
       (select count(*) from shop.applications where status = 'new' and archived_at is null)::int as applications_new,
       (select count(*) from shop.shops where status = 'pending' and open_requested_at is not null and archived_at is null)::int as shops_to_open,
@@ -111,16 +116,16 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       (select count(*) from booking.bookings where created_at > now() - interval '7 days')::int as bookings_week,
       (select count(*) from booking.bookings where status = 'cancelled' and cancelled_at > now() - interval '7 days')::int as cancelled_week,
       (select count(*) from booking.bookings where status = 'confirmed' and pick_at::date = current_date)::int as pickups_today,
-      (select count(*) from booking.bookings where status = 'confirmed' and pick_at < now() - interval '3 hours')::int as pickups_overdue,
+      (select count(*) from booking.bookings where status = 'confirmed' and pick_at < now() - make_interval(hours => ${late}))::int as pickups_overdue,
       (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict')::int as overbooked,
       (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict' and overbooking_escalated_at is not null)::int as overbooked_late,
-      (select count(*) from booking.reviews where status = 'published' and score < 5 and created_at > now() - interval '30 days')::int as low_reviews,
-      (select count(*) from shop.questions where status = 'open' and created_at < now() - interval '2 days')::int as questions_waiting`;
+      (select count(*) from booking.reviews where status = 'published' and score < ${low} and created_at > now() - interval '30 days')::int as low_reviews,
+      (select count(*) from shop.questions where status = 'open' and created_at < now() - make_interval(days => ${waiting}))::int as questions_waiting`;
     const recent = await tx`
       select a.id, a.action, a.entity_type, a.entity_id, a.reason, a.created_at, u.display_name as actor, s.name_th as shop
       from sys.audit_log a left join core.users u on u.id = a.actor_user_id left join shop.shops s on s.id = a.shop_id
       where a.program_name = 'api:admin' and a.action <> 'application.document.view' order by a.created_at desc limit 8`;   // views are in the history, not changes
-    return c.json({ counts: n, recent });
+    return c.json({ counts: n, recent, lines: { overdueHours: late, lowScore: low, waitingDays: waiting } });
   }));
 
   /* ---------- shops that applied (the "ลงทะเบียนร้านเช่า" form) ---------- */
@@ -139,8 +144,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       left join core.users h on h.id = a.verified_by
       where a.archived_at is null and ${where} order by a.created_at ${q.status === 'open' ? tx`asc` : tx`desc`} limit ${q.limit} offset ${q.offset}`;
     const [{ total }] = await tx`select count(*)::int as total from shop.applications a where a.archived_at is null and ${where}`;
+    await choicesOf(tx);   // the reasons' words (catalog.choices 'reject_reason')
     return c.json({ applications: rows.map((a) => ({ ...a, rejectReasonTexts: reasonTexts(a.rejectReasons), documentsComplete: completeness(a.documents).complete, documentsMissing: completeness(a.documents).missing })),
-      total, rejectReasons: REJECT_REASONS });
+      total, rejectReasons: rejectReasonsNow() });
   }));
   r.put('/applications/:id', async (c) => {
     const id = parse(uuid, c.req.param('id'));
@@ -333,7 +339,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
                                  where a.entity_type = 'shop.business_profiles' and a.entity_id = ${p.id}
                                    and a.action in ('business.save', 'business.submit', 'business.book', 'business.approve', 'business.reject')
                                  order by a.created_at desc limit 12` : [];
-    return c.json({ ...shown(p), bankName: p?.bankCode ? BANKS[p.bankCode] : null, shop: s, owners, history });
+    await choicesOf(tx);
+    return c.json({ ...shown(p), bankName: p?.bankCode ? nameNow('bank', p.bankCode) : null, shop: s, owners, history });
   }));
   r.get('/shops/:id/business/book', (c) => as(db, c, async (tx) => {
     const id = parse(uuid, c.req.param('id'));
@@ -436,7 +443,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       or g.email ilike ${like} or (g.first_name || ' ' || g.last_name) ilike ${like} or (g.rider_first_name || ' ' || g.rider_last_name) ilike ${like}
       ${digits.length >= 4 ? tx`or regexp_replace(g.phone, '\\D', '', 'g') like ${`%${digits}%`}` : tx``})`;
     const where = tx`${match} ${q.shop ? tx`and s.slug = ${q.shop}` : tx``}
-      ${q.status === 'all' ? tx`` : q.status === 'overdue' ? tx`and b.status = 'confirmed' and b.pick_at < now() - interval '3 hours'`
+      ${q.status === 'all' ? tx`` : q.status === 'overdue' ? tx`and b.status = 'confirmed' and b.pick_at < now() - make_interval(hours => ${(await settingsOf(tx))['admin.pickup_overdue_hours']})`
         : q.status === 'overbooked' ? tx`and b.status = 'confirmed' and b.pms_status = 'conflict'` : tx`and b.status = ${q.status}`}`;
     const rows = await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.created_at, s.slug as shop_slug, s.name_th as shop,
@@ -460,13 +467,15 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const [history] = await tx`select count(*)::int as bookings, count(*) filter (where status = 'no_show')::int as no_shows
                                from booking.bookings where customer_id = ${b.customerId}`;
     return c.json({ booking: b, events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
-      customer: history, reasons: CANCEL_REASONS, now: new Date().toISOString() });
+      customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
+      now: new Date().toISOString() });
   }));
 
   /* ---------- reviews and questions: hiding what breaks the rules, showing again ---------- */
   r.get('/reviews', (c) => as(db, c, async (tx) => {
     const q = parse(page.extend({ filter: z.enum(['low', 'hidden', 'all']).default('low') }), c.req.query());
-    const where = q.filter === 'hidden' ? tx`r.status = 'hidden'` : q.filter === 'low' ? tx`r.status = 'published' and r.score < 5` : tx`true`;
+    const low = (await settingsOf(tx))['admin.low_review_score'];
+    const where = q.filter === 'hidden' ? tx`r.status = 'hidden'` : q.filter === 'low' ? tx`r.status = 'published' and r.score < ${low}` : tx`true`;
     const rows = await tx`
       select r.id, r.score, r.body, r.language, r.status, r.created_at, r.shop_reply, s.slug as shop_slug, s.name_th as shop,
              u.display_name as reviewer, b.ref_no
@@ -517,6 +526,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* settings and the catalog (server/admin/master.js) */
   mountMaster(r, { db, as, audit, adminOnly });
+  mountContent(r, { db, as, audit, adminOnly });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
   mountChargeDrafts(r, { db, as, audit, adminOnly });
   mountBookingMoney(r, { db, as, audit, adminOnly, stripeFetch });
   mountInvoiceReceipts(r, { db, as, audit, adminOnly });

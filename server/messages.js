@@ -339,7 +339,8 @@ function addonIdeas(p, { siteUrl }) {
   if (!p.extras?.length) return null;
   const en = langOf(p) === 'en', url = `${siteUrl}/#/trips/${encodeURIComponent(p.ref)}?add=1`;
   const head = en ? 'You can still add' : 'ยังเพิ่มได้ก่อนรับรถ', cta = en ? 'Add extras' : 'เพิ่มบริการเสริม';
-  const note = en ? 'Pay at the shop at pick-up. You can add them until 2 hours before.' : 'จ่ายที่ร้านตอนรับรถ เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ';
+  const h = p.addonsCutoffHours ?? 2;   // ค่าตั้งค่ากลาง › การจอง (0061), put in the payload by server/reminders.js
+  const note = en ? `Pay at the shop at pick-up. You can add them until ${h} hours before.` : `จ่ายที่ร้านตอนรับรถ เพิ่มได้ถึง ${h} ชั่วโมงก่อนรับรถ`;
   const price = (a) => (a.price ? `${baht(a.price)}${a.per === 'day' ? (en ? '/day' : '/วัน') : ''}` : (en ? 'free' : 'ฟรี'));
   return {
     html: heading(head) + row(p.extras.map((a) => `<div style="padding:4px 0">${esc(a.name)} <span style="color:${MUTED}">· ${price(a)}</span></div>`).join('')

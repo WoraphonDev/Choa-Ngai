@@ -7,19 +7,17 @@ import { toast, confirm, modal, lightbox } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
 import { field, inp } from './partner-setup.js';
+import { choiceName, choicePairs } from '../../../data/choices.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const MAX_DOC = 10 * 1024 * 1024;
 
-/* the same codes as server/lib/business.js BANKS */
-const BANKS = [['bbl', T('ธนาคารกรุงเทพ')], ['kbank', T('ธนาคารกสิกรไทย')], ['ktb', T('ธนาคารกรุงไทย')], ['scb', T('ธนาคารไทยพาณิชย์')],
-  ['bay', T('ธนาคารกรุงศรีอยุธยา')], ['ttb', T('ธนาคารทหารไทยธนชาต')], ['gsb', T('ธนาคารออมสิน')], ['baac', T('ธ.ก.ส.')],
-  ['ghb', T('ธนาคารอาคารสงเคราะห์')], ['kkp', T('ธนาคารเกียรตินาคินภัทร')], ['cimb', T('ธนาคารซีไอเอ็มบี ไทย')], ['uob', T('ธนาคารยูโอบี')],
-  ['lhb', T('ธนาคารแลนด์ แอนด์ เฮ้าส์')], ['tisco', T('ธนาคารทิสโก้')], ['icbc', T('ธนาคารไอซีบีซี (ไทย)')]];
+/* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · a bank since archived stays on the profile that has it */
+const banksWith = (code) => { const live = choicePairs('bank', LANG); return code && !live.some(([c]) => c === code) ? [...live, [code, choiceName('bank', code, LANG)]] : live; };
 const NEED = { legalName: T('ชื่อตามทะเบียน'), taxId: T('เลขประจำตัวผู้เสียภาษี'), registeredAddress: T('ที่อยู่ตามทะเบียน'),
   promptpayId: T('เลขพร้อมเพย์'), bankAccountNo: T('เลขบัญชี'), accountName: T('ชื่อบัญชี'), book: T('หน้าสมุดบัญชี') };
 const SAY = { owner_only: T('เฉพาะเจ้าของร้านดูและแก้บัญชีรับเงินได้'), bad_tax_id: T('เลขประจำตัวผู้เสียภาษีไม่ถูกต้อง ตรวจอีกครั้ง'),
@@ -89,7 +87,7 @@ const formHTML = (p) => {
       <div data-pp>${field(T('พร้อมเพย์'), inp('promptpayId', v.promptpayId, 'inputmode="numeric" maxlength="17" autocomplete="off"'), T('เบอร์มือถือ 10 หลัก หรือเลข 13 หลัก'))}</div>
     </div>
     <div class="cn-biz__bank">
-      ${field(`<span data-bank-label></span>`, C.select([['', T('เลือกธนาคาร')], ...BANKS], v.bankCode || '', 'name="bankCode"'))}
+      ${field(`<span data-bank-label></span>`, C.select([['', T('เลือกธนาคาร')], ...banksWith(v.bankCode)], v.bankCode || '', 'name="bankCode"'))}
       ${field(T('เลขบัญชี'), inp('bankAccountNo', v.bankAccountNo, 'inputmode="numeric" maxlength="20" autocomplete="off"'))}
       ${field(T('ชื่อบัญชี'), inp('accountName', v.accountName, 'maxlength="200"'))}
     </div>

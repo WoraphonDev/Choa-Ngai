@@ -1,12 +1,16 @@
-/* Sponsors and the native ads they (and others) run. All brands here are made up for the demo.
-   In production this comes from your ad server / CMS; ads.js is the only place that reads it. */
+/* Sponsors and the native ads they run. On the real backend they come from หลังบ้าน › ผู้สนับสนุน (ads.sponsors, 0063):
+   src/remote.js loads /api/sponsors and applySponsors() puts them in SPONSORS and ADS below. The brands in DEMO_* are
+   made up: only the demo without a server shows them (and db/seed/demo.sql seeds them for a dev database). */
 import { PATHS } from '@gecko-ui-kit/icons';
+import { choicesOf, nameOf } from './choices.js';
 
 export const TIERS = [['main', 'ผู้สนับสนุนหลัก'], ['gold', 'ผู้สนับสนุน'], ['partner', 'พาร์ทเนอร์']];
-/* what an offer is for: the filter chips on the offers page */
-export const CATS = [['safety', 'ความปลอดภัย', 'lock'], ['net', 'เน็ตและแผนที่', 'globe'], ['fuel', 'น้ำมัน', 'droplet'], ['stop', 'ที่พักและจุดแวะ', 'home']];
+/* what an offer is for: the filter chips on the offers page (catalog.choices 'sponsor_category'); a kind added later
+   in the back office draws the star */
+const CAT_ICON = { safety: 'lock', net: 'globe', fuel: 'droplet', stop: 'home' };
+export const sponsorCats = (lang = 'th') => choicesOf('sponsor_category').map((c) => [c.code, nameOf(c, lang), CAT_ICON[c.code] || 'star']);
 
-export const SPONSORS = [
+export const DEMO_SPONSORS = [
   { id: 'saferide', cat: 'safety', name: 'SafeRide', sub: 'ประกันขับขี่รายวัน', tier: 'main', icon: 'lock', color: '#2563eb',
     offer: 'ประกันอุบัติเหตุผู้ขับขี่ เริ่ม ฿39/วัน คุ้มครองค่ารักษา ฿100,000', code: 'SAFE39', cta: 'ดูความคุ้มครอง' },
   { id: 'ploen', cat: 'safety', name: 'Ploen Helmets', sub: 'หมวกกันน็อกมาตรฐาน มอก.', tier: 'main', icon: 'moto', color: '#f2542d',
@@ -21,10 +25,14 @@ export const SPONSORS = [
   { id: 'doi', cat: 'stop', name: 'Doi Roasters', sub: 'คาเฟ่บนดอย', tier: 'partner', icon: 'coffee', color: '#8a5a3b', offer: 'โชว์หน้าการจองรับกาแฟแก้วที่สองฟรี', code: 'DOI2', cta: 'ดูสาขา' },
   { id: 'katasurf', cat: 'stop', name: 'Kata Surf Club', sub: 'คลาสโต้คลื่น ภูเก็ต', tier: 'partner', icon: 'droplet', color: '#0ea5e9', city: 'hkt', offer: 'คลาสเริ่มต้น 2 ชม. ลด ฿200', code: 'WAVE200', cta: 'จองคลาส' },
 ];
+/* the sponsors and ads the site shows: the demo's until applySponsors() */
+export const SPONSORS = [];
+export const ADS = [];
 export const sponsorOf = (id) => SPONSORS.find((s) => s.id === id);
 
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);   // names come from the back office
 /** a wordmark logo: the sponsor's icon in a coloured tile + its name */
-export const logo = (s, cls = '') => `<span class="cn-logo ${cls}" style="--c:${s.color}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[s.icon] || ''}</svg><b>${s.name}</b></span>`;
+export const logo = (s, cls = '') => `<span class="cn-logo ${cls}" style="--c:${s.color}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[s.icon] || ''}</svg><b>${esc(s.name)}</b></span>`;
 
 /** ad artwork: a soft gradient with the brand's icon, drawn as SVG so the demo needs no image files */
 export const adArt = (s, v = 0) => {
@@ -37,7 +45,7 @@ export const adArt = (s, v = 0) => {
 };
 
 /* native ads: [id, sponsor, title, text, where it may show (feed = search results, detail = a shop page, saved), cities] */
-export const ADS = [
+export const DEMO_ADS = [
   ['ad-ins', 'saferide', 'ขี่เที่ยวอุ่นใจ คุ้มครองรายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ ซื้อออนไลน์ 1 นาที เริ่ม ฿39/วัน', ['feed', 'detail', 'saved']],
   ['ad-helmet', 'ploen', 'หมวกเต็มใบ ส่งถึงที่พัก', 'สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า เช่าง่าย ลด 20%', ['feed', 'detail', 'saved']],
   ['ad-esim', 'tuktik', 'เปิดแผนที่ได้ทุกโค้ง', 'eSIM 15GB 8 วัน ฿199 ไม่ต้องเปลี่ยนซิม', ['feed', 'saved']],
@@ -47,3 +55,18 @@ export const ADS = [
   ['ad-map', 'mapmate', 'เส้นทางลูป 1864 โค้ง', 'แผนที่ออฟไลน์ จุดแวะพัก ปั๊ม และจุดชมวิว', ['feed', 'detail'], ['cnx', 'pai']],
   ['ad-doi', 'doi', 'แวะพักที่คาเฟ่บนดอย', 'โชว์หน้าการจอง รับกาแฟแก้วที่สองฟรี', ['feed', 'saved'], ['cnx', 'pai']],
 ].map(([id, sponsor, title, text, places, cities]) => ({ id, sponsor, title, text, places, cities }));
+
+SPONSORS.push(...DEMO_SPONSORS);
+ADS.push(...DEMO_ADS);
+
+/** the rows of /api/sponsors (live ones only), in the page's language: English falls back to Thai, Chinese to English */
+export function applySponsors(rows = [], lang = 'th') {
+  const pick = (r, k) => (lang === 'th' ? r[`${k}Th`] : r[`${k}En`] || r[`${k}Th`]);
+  SPONSORS.length = 0; ADS.length = 0;
+  for (const r of rows) {
+    SPONSORS.push({ id: r.code, cat: r.categoryCode, name: r.name, sub: pick(r, 'tagline'), tier: r.tier, icon: r.icon, color: r.color,
+      city: r.city || undefined, offer: pick(r, 'offer'), code: r.promoCode || '', cta: pick(r, 'cta'), url: r.url || '' });
+    if (r.adTitleTh && r.placements?.length) ADS.push({ id: `ad-${r.code}`, sponsor: r.code, title: pick(r, 'adTitle'), text: pick(r, 'adText'),
+      places: r.placements, cities: r.city ? [r.city] : undefined });
+  }
+}

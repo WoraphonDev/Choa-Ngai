@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · ข้อมูลกลาง (เฟส 3)</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { max-width: 1320px; margin: 0 auto; padding: 26px 28px 40px; display: grid; gap: 16px; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 32px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk h3, .mk h4, .mk p { margin: 0; }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+    .search { flex: 1; min-width: 220px; max-width: 360px; }
+    .card0 { padding: 0; overflow: hidden; }
+    .tbl { width: 100%; border-collapse: collapse; }
+    .tbl th, .tbl td { padding: 11px 14px; text-align: left; border-top: 1px solid var(--gk-line); vertical-align: middle; font-size: var(--gk-fs-sm); }
+    .tbl thead th { background: var(--gk-card-2); color: var(--gk-muted); font-size: var(--gk-fs-xs); font-weight: 600; border-top: 0; white-space: nowrap; }
+    .tbl .r { text-align: right; }
+    .tbl small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .tbl tr.off td { opacity: .55; }
+    .tbl tr.on td { background: var(--gk-accent-soft); }
+    .grip { color: var(--gk-muted); cursor: grab; width: 18px; }
+    .acts { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+    code { font-size: 12px; background: var(--gk-card-2); padding: 2px 6px; border-radius: 6px; }
+    .lock { display: inline-flex; gap: 4px; align-items: center; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .infobox { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    /* shell: the back office's side menu, to show where the new pages sit */
+    .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; }
+    .shell .mk { max-width: none; margin: 0; padding: 26px 32px 40px; }
+    .who { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tbl td.nm { min-width: 200px; }
+    .side { background: var(--gk-card); border-right: 1px solid var(--gk-line); padding: 18px 12px; display: grid; align-content: start; gap: 2px; font-size: var(--gk-fs-sm); }
+    .side h6 { margin: 14px 10px 4px; font-size: 11px; color: var(--gk-muted); font-weight: 700; }
+    .side a { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; }
+    .side a.on { background: var(--gk-accent-soft); color: var(--gk-accent-2); font-weight: 600; }
+    .side a .new { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 2px 6px; border-radius: 99px; }
+    .side a.on .new { background: var(--gk-card); }
+    .brand { font-weight: 800; padding: 4px 10px 8px; }
+    /* A: index of cards + drawer */
+    .groups { display: grid; gap: 22px; }
+    .grp h3 { font-size: var(--gk-fs-md); margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .lc { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; background: var(--gk-card); border: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .lc.on { outline: 2px solid var(--gk-accent); }
+    .lc .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .lc b { font-size: var(--gk-fs-md); }
+    .lc .n { font-size: 22px; font-weight: 800; }
+    .withdrawer { display: grid; grid-template-columns: minmax(0, 1fr) 640px; gap: 16px; align-items: start; }
+    .drawer { display: grid; gap: 14px; box-shadow: 0 20px 50px rgb(0 0 0 / .16); border-radius: 20px; }
+    .drawer__head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+    .dim .groups { opacity: .45; }
+    /* B: two panes */
+    .split { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 720px; }
+    .split > aside { border-right: 1px solid var(--gk-line); padding: 12px 0; display: grid; align-content: start; }
+    .split > aside .pad { padding: 4px 14px 12px; }
+    .split > aside h6 { margin: 12px 16px 4px; font-size: 11px; color: var(--gk-muted); }
+    .li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 16px; font-size: var(--gk-fs-sm); }
+    .li.on { background: var(--gk-accent-soft); box-shadow: inset 3px 0 var(--gk-accent); font-weight: 600; }
+    .li span:last-child { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .split > main { padding: 20px 22px; display: grid; gap: 14px; align-content: start; }
+    .edrow td { background: var(--gk-card-2); }
+    .edrow .in { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .edrow .in .wide { grid-column: span 3; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { border: 1.5px solid var(--gk-line); border-radius: 99px; padding: 5px 10px; font-size: var(--gk-fs-xs); }
+    .chip.on { border-color: var(--gk-accent); background: var(--gk-accent-soft); color: var(--gk-accent-2); font-weight: 600; }
+    /* C: group tabs, every list of the group on one page */
+    .stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    .box { display: grid; gap: 0; }
+    .box > header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding: 14px 16px; }
+    .box > header p { margin-top: 2px; }
+    .row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .row small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .row .u { color: var(--gk-muted); font-size: var(--gk-fs-xs); white-space: nowrap; }
+    .row.off { opacity: .55; }
+    .addrow { padding: 10px 16px; border-top: 1px solid var(--gk-line); }
+    .moreline { padding: 10px 16px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); color: var(--gk-accent-2); font-weight: 600; }
+    .form { display: grid; gap: 12px; }
+    .form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .preview { border: 1px dashed var(--gk-line); border-radius: 12px; padding: 10px 12px; font-size: var(--gk-fs-sm); display: grid; gap: 4px; }
+    /* phone */
+    .phone { width: 375px; margin: 0 auto; }
+    .phone .mk { padding: 16px 12px 28px; }
+    .phone .mk__title { font-size: 24px; }
+    .phone .cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .phone .lc { padding: 12px; }
+    .phone .lc b { font-size: var(--gk-fs-sm); }
+    .phone .stack { grid-template-columns: 1fr; }
+    .sheet { border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgb(0 0 0 / .18); }
+    .pitem { display: grid; gap: 4px; padding: 12px 14px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .pitem .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '@gecko-ui-kit/overlays/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'A', phone = q.has('phone');
+    const ic = (n) => C.icon(n);
+
+    /* every list the back office will keep: [id, name, items, where it shows, group] — the counts are what the code holds today */
+    const LISTS = [
+      ['cities', 'จุดหมาย', 8, 'ค้นหา หน้าเมือง สมัครร้าน', 'place'],
+      ['areas', 'ย่านและจุดเดินทางมาถึง', 46, 'หน้าเมือง ระยะทางจากสนามบิน ท่าเรือ', 'place'],
+      ['types', 'ประเภทรถ', 5, 'ตัวกรองค้นหา', 'place'],
+      ['models', 'รุ่นรถ', 24, 'รายการรถของร้าน หน้าร้าน', 'place'],
+      ['facilities', 'บริการของร้าน', 12, 'หน้าร้าน ตัวกรอง', 'place'],
+      ['cancel', 'เหตุผลยกเลิกการจอง', 7, 'หน้ายกเลิก อีเมลลูกค้าและร้าน', 'booking'],
+      ['policy', 'แบบเงื่อนไขการยกเลิก', 4, 'หน้าตั้งเงื่อนไขของร้าน หน้าร้าน', 'booking'],
+      ['handover', 'เอกสารที่ตรวจตอนส่งมอบรถ', 5, 'หน้าส่งมอบรถของร้าน', 'booking'],
+      ['aspects', 'หัวข้อรีวิว', 6, 'แบบฟอร์มรีวิว คะแนนรายด้าน', 'booking'],
+      ['tourcat', 'หมวดทริป', 5, 'ทริปและกิจกรรม ตัวกรอง', 'booking'],
+      ['reject', 'เหตุผลไม่อนุมัติใบสมัคร', 7, 'อีเมลผู้สมัคร หน้าสมัครร้าน', 'shop'],
+      ['docs', 'เอกสารสมัครร้าน', 3, 'หน้าสมัครร้าน ตรวจใบสมัคร', 'shop'],
+      ['close', 'เหตุผลปิดร้าน', 5, 'ปิดร้าน อีเมลเจ้าของร้าน', 'shop'],
+      ['channels', 'ช่องทางติดต่อร้าน', 5, 'บันทึกการติดต่อในหน้าร้าน', 'shop'],
+      ['banks', 'ธนาคาร', 15, 'ข้อมูลธุรกิจของร้าน', 'shop'],
+      ['casekind', 'ประเภทเรื่องร้องเรียน', 7, 'เปิดเรื่อง รายงาน', 'customer'],
+      ['outcome', 'ผลสรุปเรื่องร้องเรียน', 5, 'ปิดเรื่อง อีเมลลูกค้า', 'customer'],
+      ['autoreply', 'คำตอบอัตโนมัติ', 9, 'กล่องข้อความลูกค้า', 'customer'],
+    ];
+    const GROUPS = { place: ['สถานที่และรถ', 'pin'], booking: ['การจองและรีวิว', 'calendar'], shop: ['ร้านและใบสมัคร', 'store'], customer: ['ลูกค้าและข้อความ', 'people'] };
+    const EDITED = { cancel: 'นก · 2 วันก่อน', reject: 'ฝน · 12 ธ.ค.', cities: 'ฝน · 9 ธ.ค.', models: 'นก · 5 ธ.ค.', banks: 'ตั้งต้น', casekind: 'ตั้งต้น' };
+
+    /* the example list in every option: why a booking is cancelled (server/admin/booking-actions.js today). who: guest, shop, team */
+    const REASONS = [
+      ['flight', 'เที่ยวบินหรือการเดินทางเปลี่ยน', 'Flight or travel plans changed', 'gst', 42, true],
+      ['sick', 'เจ็บป่วยหรือเหตุฉุกเฉิน', 'Illness or an emergency', 'gst', 18, true],
+      ['double', 'จองซ้ำ', 'Booked twice', 'gst team', 31, true],
+      ['no_bike', 'ร้านไม่มีรถให้', 'The shop had no bike for you', 'shop team', 6, true],
+      ['shop_closed', 'ร้านปิดหรือเปิดให้บริการไม่ได้', 'The shop was closed', 'shop team', 3, true],
+      ['weather', 'สภาพอากาศหรือเหตุสุดวิสัย', 'Weather or events out of anyone\'s control', 'gst shop team', 9, true],
+      ['visa', 'วีซ่าหรือเอกสารเดินทางไม่ผ่าน', 'Visa or travel papers refused', 'gst', 0, false],
+      ['other', 'เหตุผลอื่น', 'Another reason', 'gst shop team', 14, true],
+    ];
+    const WHO = { gst: 'ลูกค้า', shop: 'ร้าน', team: 'ทีมงาน' };
+    const whoTags = (w) => w.split(' ').map((k) => C.tag(WHO[k], 'plain', false)).join(' ');
+    const locked = (code) => code === 'other';
+
+    const head = (title, sub) => `<div><div class="mk__eyebrow">ข้อมูลกลาง</div><div class="mk__title">${title}</div><p class="mut">${sub}</p></div>`;
+    const side = () => `<nav class="side"><div class="brand">เช่าง่าย หลังบ้าน</div>
+      <h6>หลังบ้าน</h6><a>${ic('home')} ภาพรวม</a><a>${ic('store')} ร้านเช่า</a><a>${ic('calendar')} การจองทุกร้าน</a><a>${ic('flag')} เรื่องร้องเรียน</a>
+      <h6>ดูแลเนื้อหา</h6><a>${ic('star')} รีวิว</a><a>${ic('pin')} เคล็ดลับในคู่มือ</a><a>${ic('book')} คู่มือจุดหมาย <span class="new">ใหม่</span></a><a>${ic('help')} คำถามที่พบบ่อย <span class="new">ใหม่</span></a><a>${ic('sun')} ทริปและกิจกรรม</a>
+      <h6>โฆษณา</h6><a>${ic('eye')} ผู้สนับสนุน <span class="new">ใหม่</span></a><a>${ic('layers')} โฆษณาของร้าน <span class="new">ใหม่</span></a>
+      <h6>ข้อมูลกลาง</h6><a class="on">${ic('layers')} รายการตัวเลือก</a><a>${ic('sliders')} ค่าตั้งค่ากลาง</a>
+      <h6>ทีมและการตรวจสอบ</h6><a>${ic('people')} ทีมงาน</a><a>${ic('book')} ประวัติการแก้ไข</a></nav>`;
+    const shell = (body) => `<div class="shell">${side()}<div class="mk">${body}</div></div>`;
+
+    const reasonTable = (opts = {}) => `<table class="tbl"><thead><tr><th></th><th>ชื่อที่แสดง</th><th>ใครเลือกได้</th><th class="r">ใช้แล้ว</th><th>สถานะ</th><th></th></tr></thead><tbody>
+      ${REASONS.map(([code, th, en, w, used, on]) => `<tr class="${on ? '' : 'off'}${opts.sel === code ? ' on' : ''}"><td class="grip">⋮⋮</td><td class="nm"><b>${th}</b><small>${en} · <code>${code}</code></small></td>
+        <td><div class="who">${whoTags(w)}</div></td><td class="r">${used.toLocaleString('th-TH')}</td><td>${on ? C.tag('ใช้งาน', 'good') : C.tag('ปิดใช้งาน', '')}</td>
+        <td><div class="acts">${locked(code) ? `<span class="lock">${ic('lock')}${opts.compact ? '' : ' ระบบใช้'}</span>` : ''}${opts.compact ? C.btn('', { size: 'sm', icon: 'edit', variant: 'ghost' }) : C.btn('แก้ไข', { size: 'sm', icon: 'edit' })}</div></td></tr>
+        ${opts.edit === code ? opts.editRow() : ''}`).join('')}</tbody></table>`;
+
+    const editForm = (code) => {
+      const [, th, en, w] = REASONS.find((r) => r[0] === code);
+      return `<div class="form">
+        <div class="two">${C.field('ชื่อภาษาไทย', `<input class="gk-input" value="${th}">`)}${C.field('ชื่อภาษาอังกฤษ', `<input class="gk-input" value="${en}">`)}</div>
+        ${C.field('ชื่อภาษาจีน (ไม่บังคับ)', '<input class="gk-input" placeholder="ว่าง = ใช้ภาษาอังกฤษ">')}
+        ${C.field('ใครเลือกได้', `<div class="chips">${Object.entries(WHO).map(([k, v]) => `<span class="chip${w.includes(k) ? ' on' : ''}">${v}</span>`).join('')}</div>`)}
+        <div class="preview"><span class="xs">ในอีเมลยกเลิกถึงลูกค้า</span><span>การจอง 1903.757.952 ถูกยกเลิก เหตุผล: <b>${th}</b></span></div>
+        ${C.field('เหตุผลที่แก้ (เก็บในประวัติการแก้ไข)', '<input class="gk-input" value="ปรับคำให้ลูกค้าเข้าใจง่ายขึ้น">')}
+      </div>`;
+    };
+
+    /* ===== A: one page of cards by group; a card opens its list in a drawer on the right ===== */
+    const cardsOf = (g, on) => `<div class="cards">${LISTS.filter((l) => l[4] === g).map(([id, name, n, where]) => `<div class="lc${on === id ? ' on' : ''}">
+        <div class="top"><b>${name}</b><span class="n">${n}</span></div><span class="xs">ใช้ที่ ${where}</span><span class="xs">แก้ล่าสุด ${EDITED[id] || 'ตั้งต้น'}</span></div>`).join('')}</div>`;
+    const A = () => shell(`${head('รายการตัวเลือก', 'ทุกรายการที่ร้าน ลูกค้า และทีมงานเลือกจาก แก้ได้ที่นี่โดยไม่ต้องรอแก้โค้ด ทุกการแก้ต้องใส่เหตุผลและเก็บในประวัติ')}
+      <div class="bar"><div class="search"><input class="gk-input" placeholder="ค้นชื่อรายการหรือตัวเลือก เช่น วีซ่า กสิกร"></div><span class="xs">18 รายการ · 4 หมวด</span></div>
+      <div class="withdrawer dim"><div class="groups">${Object.entries(GROUPS).map(([g, [t, i]]) => `<section class="grp"><h3>${ic(i)} ${t}</h3>${cardsOf(g, 'cancel')}</section>`).join('')}</div>
+        <aside class="gk-card drawer"><div class="drawer__head"><div><h3>เหตุผลยกเลิกการจอง</h3><p class="xs">ใช้ที่หน้ายกเลิกของลูกค้า ร้าน และทีมงาน · คำนี้อยู่ในอีเมลยกเลิกทั้งสองฝั่ง</p></div>${C.btn('', { icon: 'close', variant: 'ghost', size: 'sm' })}</div>
+          <div class="bar">${C.btn('เพิ่มเหตุผล', { variant: 'primary', size: 'sm', icon: 'plus' })}<span class="xs">ลากเพื่อเรียงลำดับ</span></div>
+          <div class="gk-card card0">${reasonTable({ sel: 'flight', compact: true })}</div>
+          <div class="infobox">${ic('info')}<span>ตัวเลือกที่ถูกใช้แล้วลบไม่ได้ ปิดใช้งานแทน การจองเก่ายังแสดงคำเดิม · “เหตุผลอื่น” ระบบใช้ ปิดไม่ได้</span></div></aside></div>`);
+
+    /* ===== B: two panes — every list on the left, the chosen one on the right, edited in its row ===== */
+    const B = () => shell(`${head('รายการตัวเลือก', 'เลือกรายการทางซ้าย แก้ทางขวา แก้ในแถวได้เลย ไม่ต้องเปิดหน้าใหม่')}
+      <div class="gk-card card0"><div class="split"><aside><div class="pad"><input class="gk-input" placeholder="ค้นรายการ"></div>
+        ${Object.entries(GROUPS).map(([g, [t]]) => `<h6>${t}</h6>${LISTS.filter((l) => l[4] === g).map(([id, name, n]) => `<div class="li${id === 'cancel' ? ' on' : ''}"><span>${name}</span><span>${n}</span></div>`).join('')}`).join('')}</aside>
+        <main><div class="bar"><div><h3>เหตุผลยกเลิกการจอง</h3><p class="xs">ใช้ที่หน้ายกเลิก · อยู่ในอีเมลยกเลิกถึงลูกค้าและร้าน · แก้ล่าสุด นก 2 วันก่อน</p></div>${C.btn('เพิ่มเหตุผล', { variant: 'primary', size: 'sm', icon: 'plus' })}</div>
+          <div class="gk-card card0">${reasonTable({ sel: 'visa', edit: 'visa', editRow: () => `<tr class="edrow"><td></td><td colspan="5">${editForm('visa')}<div class="acts" style="margin-top:12px">${C.btn('ยกเลิก', { size: 'sm' })}${C.btn('เปิดใช้งานและบันทึก', { size: 'sm', variant: 'primary' })}</div></td></tr>` })}</div>
+        </main></div></div>`);
+
+    /* ===== C: tabs by group; every short list of the group on one page, edited in a box ===== */
+    const short = (id, title, sub, rows, more) => `<section class="gk-card box"><header><div><h3>${title}</h3><p class="xs">${sub}</p></div>${C.btn('เพิ่ม', { size: 'sm', icon: 'plus' })}</header>
+      ${rows.map(([th, en, u, on = true, lock]) => `<div class="row${on ? '' : ' off'}"><span class="grip">⋮⋮</span><span><b>${th}</b><small>${en}</small></span><span class="u">${lock ? `${ic('lock')} ` : ''}${u}</span>${C.btn('', { size: 'sm', icon: 'edit', variant: 'ghost' })}</div>`).join('')}
+      ${more ? `<div class="moreline">ดูทั้งหมด ${more} รายการ</div>` : ''}</section>`;
+    const C3 = () => shell(`${head('รายการตัวเลือก', 'แยกแท็บตามหมวด รายการสั้นอยู่ในหน้าเดียวกันให้เห็นครบ รายการยาวกด “ดูทั้งหมด”')}
+      <div class="bar">${C.seg('g', Object.entries(GROUPS).map(([g, [t]]) => [g, t]), 'booking', { size: 'sm' })}<div class="search"><input class="gk-input" placeholder="ค้นตัวเลือก"></div></div>
+      <div class="stack">
+        ${short('cancel', 'เหตุผลยกเลิกการจอง', 'หน้ายกเลิก · อีเมลยกเลิก', REASONS.map(([c, th, en, , u, on]) => [th, en, on ? `ใช้ ${u}` : 'ปิดใช้งาน', on, locked(c)]))}
+        ${short('policy', 'แบบเงื่อนไขการยกเลิก', 'ร้านเลือกในหน้าเงื่อนไข · แสดงใต้แพ็กเกจ', [['ยกเลิกฟรีทุกเมื่อ', 'ไม่มีค่าธรรมเนียม', '38 ร้าน'], ['ยืดหยุ่น 24 ชม.', 'หลังจากนั้นคิด 1 วัน', '96 ร้าน'], ['ปานกลาง 48 ชม.', 'หลังจากนั้นคิด 1 วัน', '41 ร้าน'], ['เข้มงวด 7 วัน', 'หลังจากนั้นไม่คืนเงิน', '12 ร้าน']])}
+        ${short('handover', 'เอกสารที่ตรวจตอนส่งมอบรถ', 'หน้าส่งมอบรถของร้าน', [['บัตรประชาชน', 'ID card', 'ใช้ 2,140'], ['พาสปอร์ต', 'Passport', 'ใช้ 5,812'], ['ใบขับขี่ไทย', 'Thai licence', 'ใช้ 1,906'], ['ใบขับขี่สากล', 'International permit', 'ใช้ 3,377'], ['ใบขับขี่ประเทศตัวเอง', 'Home licence', 'ใช้ 2,048']])}
+        ${short('aspects', 'หัวข้อรีวิว', 'แบบฟอร์มรีวิว · คะแนนรายด้านในหน้าร้าน', [['สภาพรถ', 'Bike condition', 'ใช้ 3,402'], ['ความคุ้มค่า', 'Value', 'ใช้ 3,398'], ['การบริการ', 'Service', 'ใช้ 3,401'], ['ความสะอาด', 'Cleanliness', 'ใช้ 2,977'], ['ความตรงเวลา', 'On time', 'ใช้ 2,860'], ['ทำเลร้าน', 'Location', 'ใช้ 2,511']])}
+        ${short('tourcat', 'หมวดทริป', 'ทริปและกิจกรรม · ตัวกรอง', [['ดำน้ำตื้น', 'Snorkelling', '14 ทริป'], ['ดำน้ำลึก', 'Diving', '6 ทริป'], ['เที่ยวเกาะ ล่องเรือ', 'Island hopping', '19 ทริป'], ['ตกปลา ตกหมึก', 'Fishing', '4 ทริป'], ['เที่ยวบนบก', 'Land tours', '11 ทริป']])}
+      </div>`);
+
+    /* ===== phone: A's cards in two columns, the list opens as a sheet ===== */
+    const P = () => `<div class="mk">${head('รายการตัวเลือก', 'แตะการ์ดเพื่อเปิดรายการ')}
+      <input class="gk-input" placeholder="ค้นรายการหรือตัวเลือก">
+      <section class="grp"><h3>${ic('calendar')} การจองและรีวิว</h3>${cardsOf('booking', 'cancel')}</section>
+      <p class="mk__tag">แตะการ์ด → เปิดรายการเป็นแผ่นจากด้านล่าง</p>
+      <div class="gk-card drawer sheet"><div class="drawer__head"><div><h3>เหตุผลยกเลิกการจอง</h3><p class="xs">8 ตัวเลือก · อยู่ในอีเมลยกเลิก</p></div>${C.btn('', { icon: 'close', variant: 'ghost', size: 'sm' })}</div>
+        ${C.btn('เพิ่มเหตุผล', { variant: 'primary', size: 'sm', icon: 'plus' })}
+        <div>${REASONS.slice(0, 5).map(([c, th, en, w, u, on]) => `<div class="pitem"><div class="top"><b>${th}</b>${on ? C.tag(`ใช้ ${u}`, 'plain', false) : C.tag('ปิดใช้งาน', '')}</div><span class="xs">${en}</span><div class="chips">${whoTags(w)}</div></div>`).join('')}</div></div></div>`;
+
+    const name = { A: 'A · หน้ารวมการ์ด + ลิ้นชักขวา', B: 'B · สองช่อง รายการซ้าย ตารางขวา (แก้ในแถว)', C: 'C · แท็บตามหมวด ทุกรายการในหน้าเดียว' }[o];
+    document.getElementById('root').innerHTML = phone ? `<div class="phone"><div style="padding:16px 12px 0"><span class="mk__tag">Mockup A · มือถือ</span></div>${P()}</div>`
+      : `<div><div style="position:absolute;top:14px;right:24px"><span class="mk__tag">Mockup ${name}</span></div>${({ A, B, C: C3 })[o]()}</div>`;
+  </script>
+</body>
+</html>

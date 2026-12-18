@@ -160,7 +160,7 @@ describe('daily prices and the team\'s booking actions', { skip: !ok && 'set DAT
       assert.ok(log, 'the look is in the audit log');
       const page = await adm(`/bookings/${b.refNo}`);
       assert.equal(page.json.notes.length, 2);
-      assert.ok(page.json.reasons.flight);
+      assert.ok(page.json.reasons.some((r) => r.code === 'flight' && r.name && r.audiences?.includes('guest')));   // catalog.choices 'cancel_reason' (0062), in order
       /* the traveller and the shop never see them */
       assert.equal((await api(`/bookings/${b.refNo}`, { token: traveller })).json.notes, undefined);
       assert.equal((await adm(`/bookings/${b.refNo}/notes`, { token: traveller, method: 'POST', body: { body: 'x' } })).status, 403);

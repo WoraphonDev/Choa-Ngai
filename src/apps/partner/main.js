@@ -92,7 +92,7 @@ const app = createShell({
     ] },
   ],
   end: joining || pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }],
-  user: account({ role: (me) => (!me ? `${T('พาร์ตเนอร์')} · นิมมาน วีลส์` : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
+  user: account({ role: (me) => (!me ? T('พาร์ตเนอร์') : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
   crumbsRoot: T('{brand} สำหรับร้าน', { brand: BRAND }),
   titleSuffix: ` · ${T('{brand} สำหรับร้าน', { brand: BRAND })}`,
   tabbar: joining || pending ? [] : ['overview', 'bookings', 'inbox', 'calendar'],
@@ -148,4 +148,4 @@ if (store.remote && store.me()?.shops?.[0]?.status === 'suspended') suspendedBar
 /* the team is closing this shop for good, or has closed it (0059): an orange bar, the same way */
 if (store.remote && ['closing', 'closed'].includes(store.me()?.shops?.[0]?.status)) closingBar(store.me().shops[0]);
 if (!joining && !pending) store.on(() => app.setBell(store.shopBellUnread()));
-startAutoSync();   // keeps pulling the shop's PMS events while the app is open (when one is connected)
+if (!store.remote) startAutoSync();   // the sample PMS in this browser: on the API the server pulls each shop's PMS itself. Keeps pulling the shop's PMS events while the app is open (when one is connected)

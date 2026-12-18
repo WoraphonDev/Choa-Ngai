@@ -1,48 +1,40 @@
-/* ช่วยเหลือ — the questions travellers and shops ask most. */
+/* ช่วยเหลือ — the questions travellers and shops ask most: content.faqs (0063), edited in หลังบ้าน › คำถามที่พบบ่อย,
+   through /api/faqs; the demo without a server shows DEMO_FAQS (src/data/faqs.js). #/help?q=<code> opens one. */
 import * as C from '@gecko-ui-kit/components';
-import { icon, BRAND } from '../../../ui.js';
+import { icon, BRAND, contactItems, supportHours } from '../../../ui.js';
 import { store } from '../../../store.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
+import { REMOTE, api } from '../../../remote.js';
+import { DEMO_FAQS, faqGroups, faqText, answerHtml } from '../../../data/faqs.js';
+import { nameOf } from '../../../data/choices.js';
 import { linkTo } from '../../shell.js';
-
-const FAQ = [
-  [T('การจอง'), [
-    [T('จองแล้วได้รถแน่นอนไหม'), T('ได้ ทุกการจองยืนยันทันทีจากจำนวนรถว่างของร้าน คุณจะได้หมายเลขการจองและรหัส PIN ไว้แจ้งร้านตอนรับรถ')],
-    [T('ราคาที่เห็นรวมอะไรบ้าง'), T('รวมค่าเช่า หมวกกันน็อก 1 ใบ ประกัน พ.ร.บ. ภาษี และค่าธรรมเนียมทั้งหมด ไม่มีค่าธรรมเนียมการจอง เงินมัดจำจ่ายที่ร้านและได้คืนเมื่อคืนรถ')],
-    [T('วันเช่านับอย่างไร'), T('นับเป็นรอบ 24 ชั่วโมงจากเวลารับรถ เช่น รับ 10:00 น. คืน 10:00 น. อีก 3 วันถัดไป = 3 วัน หากคืนช้ากว่าเวลารับเกิน 1 ชั่วโมง นับเพิ่ม 1 วัน')],
-    [T('เช่าหลายคันในการจองเดียวได้ไหม'), T('ได้ เลือกจำนวนของแต่ละรุ่นและแพ็กเกจในรายการรถที่ว่างของร้าน แล้วจองรวมกันครั้งเดียว')],
-  ]],
-  [T('การชำระเงินและการยกเลิก'), [
-    [T('ต้องจ่ายเงินตอนจองไหม'), store.payments() ? T('แพ็กเกจยืดหยุ่นไม่ต้องจ่ายล่วงหน้า จ่ายที่ร้านตอนรับรถ ส่วนแพ็กเกจราคาพิเศษ (ถูกกว่า 10%) ต้องชำระตอนจองและไม่คืนเงิน') : T('ไม่ต้อง ตอนนี้ทุกการจองจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง) การชำระเงินออนไลน์จะเปิดเร็วๆ นี้')],
-    [T('ยกเลิกฟรีถึงเมื่อไร'), T('แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ 24 หรือ 48 ชั่วโมงแล้วแต่ร้าน เวลาที่แน่นอนแสดงใต้แพ็กเกจในหน้าร้านและในใบยืนยัน หลังจากนั้นคิดค่าเช่า 1 วันต่อคัน')],
-    [T('เปลี่ยนวันได้ไหม'), T('ได้ ในหน้าการจองของฉัน เลือก "เปลี่ยนวันที่" ระบบจะตรวจรถว่างและคำนวณราคาใหม่ให้ก่อนยืนยัน')],
-  ]],
-  [T('วันรับรถ'), [
-    [T('ต้องใช้เอกสารอะไร'), T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ประเภท A รถเกิน 400 cc ต้องมีใบขับขี่ที่ตรงกับขนาดรถ')],
-    [T('ร้านยึดพาสปอร์ตไหม'), T('ร้านที่มีป้าย "ไม่ยึดพาสปอร์ต" ใช้สำเนาและเงินมัดจำแทน กรองร้านแบบนี้ได้ในหน้าผลการค้นหา')],
-    [T('ถ้ารถมีปัญหาระหว่างทาง'), T('โทรหาร้านจากเบอร์ในใบยืนยัน ร้านที่มีบริการช่วยเหลือฉุกเฉิน 24 ชม. จะส่งช่างหรือเปลี่ยนรถให้ หากติดต่อร้านไม่ได้ ทีมงานของเราช่วยประสานให้')],
-  ]],
-  [T('สำหรับร้านเช่า'), [
-    [T('ลงทะเบียนร้านมีค่าใช้จ่ายไหม'), `${T('ไม่มีค่าแรกเข้าและค่ารายเดือน ค่าธรรมเนียมและเงื่อนไขทั้งหมดอยู่ในหน้าลงทะเบียนร้านเช่า')} <a href="${linkTo('partner', 'join')}">${T('ไปหน้าลงทะเบียนร้านเช่า')}</a>`],   // the rate itself is for shops only (partner-join.js), not on the public site
-    [T('กันรถซ้อนกับลูกค้าหน้าร้านอย่างไร'), T('ใช้ปฏิทินรถในเมนูจัดการร้าน ปรับจำนวนรถที่เปิดขายหรือปิดการขายรุ่นใดก็ได้ ผลการค้นหาของลูกค้าเปลี่ยนตามทันที')],
-  ]],
-];
 
 export default {
   head: () => ({ title: T('ช่วยเหลือ'), sub: T('คำถามที่พบบ่อยเกี่ยวกับการจองรถเช่ากับ {brand}', { brand: BRAND }) }),
   body: () => `<div class="cn-help">
-    <div class="cn-help__main">${FAQ.map(([title], i) => `<section><h2 class="cn-h3">${title}</h2><div data-faq="${i}"></div></section>`).join('')}</div>
-    <aside class="gk-card cn-help__side"><b>${T('ยังหาคำตอบไม่เจอ?')}</b><p class="cn-muted">${T('ทีมงานตอบทุกวัน 08:00–22:00 น. ภาษาไทยและอังกฤษ')}</p>
-      <ul class="cn-plain"><li>${icon('chat')}<span>${T('แชตในแอป')}</span></li><li>${icon('mail')}<span>help@choungang.example</span></li><li>${icon('phone')}<span>02 000 0000</span></li></ul>
+    <div class="cn-help__main" data-faqs><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
+    <aside class="gk-card cn-help__side"><b>${T('ยังหาคำตอบไม่เจอ?')}</b><p class="cn-muted">${supportHours() ? `${supportHours()} · ${T('ภาษาไทยและอังกฤษ')}` : T('ทีมงานตอบภาษาไทยและอังกฤษ')}</p>
+      <ul class="cn-plain">${contactItems({ links: false })}</ul>
       <a class="gk-btn gk-btn--primary gk-btn--block" href="#/trips">${T('ดูการจองของฉัน')}</a>
       <a class="gk-btn gk-btn--ghost gk-btn--block" href="/guide/index.html" target="_blank" rel="noopener">${icon('book')}${T('คู่มือการเช่าทีละขั้น (ภาษาไทย)')}</a>
       <a class="gk-btn gk-btn--ghost gk-btn--block" href="#/help/credits">${T('เครดิตรูปภาพ')}</a></aside>
   </div>`,
   mount(el, s, app, route) {
-    const all = FAQ.map(([, items], i) => C.accordion(el.querySelector(`[data-faq="${i}"]`), { items: items.map(([q, a], k) => ({ id: `q${i}-${k}`, title: q, body: `<p>${a}</p>` })), look: 'cards' }));
-    /* #/help?q=1-1 (the footer's links): that question arrives open, in view */
-    const [i, k] = (route?.query?.get('q') || '').split('-').map(Number);
-    if (all[i]?.open(`q${i}-${k}`)) setTimeout(() => el.querySelector(`[data-faq="${i}"]`)?.children[k]?.scrollIntoView({ block: 'center' }), 60);
-    return () => all.forEach((a) => a?.destroy?.());
+    let all = [], gone = false;
+    (async () => {
+      const rows = REMOTE ? await api('/faqs').then((r) => r.faqs, () => DEMO_FAQS) : DEMO_FAQS;
+      const host = el.querySelector('[data-faqs]');
+      if (gone || !host) return;
+      const groups = faqGroups(rows, { payments: store.payments() });
+      if (!groups.length) { host.innerHTML = C.empty('help', T('ยังไม่มีคำถามที่พบบ่อย'), T('ติดต่อทีมงานได้ตามช่องทางด้านข้าง')); return; }
+      host.innerHTML = groups.map(({ group }, i) => `<section><h2 class="cn-h3">${C.esc(nameOf(group, LANG))}</h2><div data-faq="${i}"></div></section>`).join('');
+      all = groups.map(({ items }, i) => C.accordion(host.querySelector(`[data-faq="${i}"]`), {
+        items: items.map((f) => ({ id: `q-${f.code}`, title: C.esc(faqText(f, LANG, 'question')), body: answerHtml(faqText(f, LANG, 'answer'), linkTo) })), look: 'cards' }));
+      /* #/help?q=<code> (the footer's links): that question arrives open, in view */
+      const q = route?.query?.get('q');
+      const at = q && groups.findIndex(({ items }) => items.some((f) => f.code === q));
+      if (at >= 0 && all[at]?.open(`q-${q}`)) setTimeout(() => host.querySelector(`[data-faq="${at}"]`)?.children[groups[at].items.findIndex((f) => f.code === q)]?.scrollIntoView({ block: 'center' }), 60);
+    })();
+    return () => { gone = true; all.forEach((a) => a?.destroy?.()); };
   },
 };

@@ -1535,4 +1535,16 @@ export default {
   "รูป ข้อมูลติดต่อ บริการ เวลาเปิดปิดรายวัน ส่วนเสริม และที่ตั้งร้านที่ลูกค้าเห็นในหน้าร้าน": "Photos, contact, services, daily hours, add-ons and the location customers see on your shop page",
   "รูปร้าน เบอร์โทร บริการ เวลาเปิดปิด วันหยุด ส่วนเสริม": "Photos, phone, services, hours, closures, add-ons",
   "เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล": "Choose what comes by email or in the bell, and the email language",
+  /* real data everywhere (docs/DATA-SOURCE-AUDIT.md, phase 1) */
+  "มีผลกับการจองใหม่ทันที การจองเดิมไม่เปลี่ยนราคา": "Applies to new bookings at once; existing bookings keep their price",
+  "แพ็กเกจไม่คืนเงินลดต่ออีก {pct}%": "the non-refundable package takes another {pct}% off",
+  "ร้านเปิด {open}–{close} น. ครับ": "We're open {open}–{close}",
+  "ส่งรถถึงที่พักได้ครับ ค่าบริการ {price}": "We can deliver to your hotel for {price}",
+  "30 วันล่าสุด ตามวันที่รับรถ": "Last 30 days, by pick-up date",
+  "กำลังโหลด": "Loading",
+  "แถบคือการจองผ่าน{brand} ทะเบียนรถมาจากแท็บ รถแต่ละคัน · ย้ายการจองไปคันอื่นได้ตอนส่งมอบรถ": "Bars are {brand} bookings; plates come from the Bikes tab · move a booking to another bike at hand-over",
+  "แพ็กเกจไม่คืนเงินถูกกว่าอีก {pct}%": "The non-refundable package is another {pct}% cheaper",
+  "ลองเปลี่ยนราคาแล้วเปิด": "Change a price, then open",
+  "เข้าสู่ระบบด้วยบัญชีที่ร้านเพิ่มเป็นพนักงาน": "Sign in with an account your shop added as staff",
+  "ราคาต่อคลิกอยู่นอกช่วงที่ระบบรับ ลองโหลดหน้าใหม่": "That bid is outside the allowed range. Reload the page and try again",
 };

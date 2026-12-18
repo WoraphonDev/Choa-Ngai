@@ -58,6 +58,8 @@ export const bookingsPage = {
 
 const kv = (rows) => `<dl class="cn-kv">${rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const WHO = [['guest', 'ลูกค้าขอ'], ['shop', 'ร้านขอ'], ['team', 'ทีมงานตัดสิน']];
+/* the cancel reasons the server sent ({ code, name, audiences } in order): those the side asking may give */
+const reasonsFor = (reasons = [], who) => reasons.filter((r) => !r.audiences || r.audiences.includes(who)).map((r) => [r.code, r.name]);
 const WHO_TEXT = { guest: 'ตามที่ลูกค้าขอ', shop: 'ตามที่ร้านขอ', team: 'ทีมงานตัดสิน' };
 const SAY = { not_cancellable: 'การจองนี้ยกเลิกไม่ได้แล้ว (สถานะเปลี่ยนไป) โหลดหน้าใหม่', wrong_status: 'สถานะของการจองเปลี่ยนไปแล้ว โหลดหน้าใหม่',
   pickup_time_not_reached: 'ยังไม่ถึงเวลารับรถ', not_found: 'ไม่พบการจองนี้' };
@@ -98,7 +100,7 @@ export const bookingPage = {
         : panel === 'cancel' ? `<form class="cn-bkact__box" data-form="cancel" novalidate>
           <b>ยกเลิกการจองแทน</b><small class="cn-muted">${esc(b.refNo)} · ${esc(`${b.guest?.firstName || ''} ${b.guest?.lastName || ''}`.trim())}</small>
           <div class="gk-field"><span>ใครขอยกเลิก</span>${C.seg('who', WHO, 'guest', { size: 'sm' })}</div>
-          <label class="gk-field"><span>เหตุผล (ลูกค้าและร้านเห็นในอีเมล)</span>${C.select(Object.entries(s.reasons), 'flight', 'name="reason"')}</label>
+          <label class="gk-field"><span>เหตุผล (ลูกค้าและร้านเห็นในอีเมล)</span>${C.select(reasonsFor(s.reasons, 'guest'), '', 'name="reason"')}</label>
           <input class="gk-input" name="detail" maxlength="300" placeholder="รายละเอียดเพิ่ม เช่น เที่ยวบิน TG 102 ถูกยกเลิก" aria-label="รายละเอียดเหตุผล">
           <div class="gk-field" data-feebox><span>ค่ายกเลิก</span>${C.seg('fee', [['terms', 'ตามเงื่อนไข'], ['waive', 'ยกเว้น']], 'terms', { size: 'sm' })}
             <small class="cn-muted" data-fee-hint></small>
@@ -191,7 +193,15 @@ export const bookingPage = {
       const form = side.querySelector('[data-form]:not([data-form="note"])');
       let who = form?.dataset.form === 'noshow' ? 'shop' : 'guest', fee = 'terms';
       if (form) {
-        C.bindSeg(form, (name, v) => { if (name === 'who') who = v; else fee = v; sum(); });
+        C.bindSeg(form, (name, v) => {
+          if (name === 'who') {
+            who = v;
+            /* the reasons that side may give (audiences in หลังบ้าน › รายการตัวเลือก): keep the one picked if it still fits */
+            const sel = form.querySelector('select[name="reason"]');
+            if (sel) { const was = sel.value; sel.innerHTML = reasonsFor(s.reasons, v).map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join(''); if ([...sel.options].some((o) => o.value === was)) sel.value = was; }
+          } else fee = v;
+          sum();
+        });
         C.bindChecks(form);
         form.querySelectorAll('select').forEach((x) => x.addEventListener('change', sum));
       }

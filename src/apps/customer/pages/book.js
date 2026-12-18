@@ -12,6 +12,7 @@ import { askLogin, needsLogin } from '../../../login.js';
 import { baht, bahtExact, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
 import { T } from '../../../i18n.js';
+import { SETTINGS } from '../../../config.js';
 import { rulesHTML, cancelWords } from './shop.js';
 import { legalHTML, legalHead, mountLegal } from './legal.js';
 import { toursOf, bookTour, runsOn, daysOfTour, packagePick, setPackagePick, packageOff } from '../../../tours.js';
@@ -182,7 +183,7 @@ export default {
               <div id="cn-licwarn"></div>
             </div>
           </section>
-          <section class="gk-card"><h2 class="cn-h3">${T('บริการเสริม')}</h2><p class="cn-muted">${T('เพิ่มได้ตอนนี้ หรือเพิ่มทีหลังในหน้าการจองของคุณ จนถึง 2 ชั่วโมงก่อนรับรถ')}</p>
+          <section class="gk-card"><h2 class="cn-h3">${T('บริการเสริม')}</h2><p class="cn-muted">${T('เพิ่มได้ตอนนี้ หรือเพิ่มทีหลังในหน้าการจองของคุณ จนถึง {h} ชั่วโมงก่อนรับรถ', { h: SETTINGS['booking.addons_cutoff_hours'] })}</p>
             <div class="cn-addons">${addons.map((a) => { const free = !addonTotal(a, store.days()); return `<label class="cn-addon"><input type="checkbox" name="addons" value="${a.id}" ${draft.addons.includes(a.id) ? 'checked' : ''}><span>${esc(a.label)}${addonSub(a) ? `<small class="cn-addon__note">${esc(addonSub(a))}</small>` : ''}</span>
               <b class="${free ? 'is-free' : ''}">${free ? T('ฟรี') : `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}`}</b></label>`; }).join('')}</div>
             <div id="cn-stay" ${draft.addons.includes('delivery') ? '' : 'hidden'}>${C.field(T('ชื่อที่พักที่ให้ส่งรถ'), C.input({ value: draft.stay, placeholder: T('เช่น ชื่อโรงแรม หรือที่อยู่'), a: 'name="stay" autocomplete="off"' }), T('ร้านส่งรถเวลา {pick} น. และมารับคืนเวลา {drop} น.', { pick: s.pick, drop: s.drop }))}

@@ -47,6 +47,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   const asShop = (c, fn) => withCtx(sql, { userId: c.get('userId'), shopId: c.get('shopId') }, async (tx) => {
     const [{ ok }] = await tx`select app.is_member() as ok`;
     if (!ok) fail(403, 'not_a_member');
+    await settingsOf(tx);   // a minute's cache: the plain functions below read it (lib/contact.js, settingNow)
     return fn(tx);
   });
 
@@ -60,8 +61,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     const sid = c.get('shopId');
     const [[money], pickups, returns, [fleet], overbooked] = await Promise.all([
       tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
-                coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days'), 0) as revenue_30d,
-                coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days'), 0) as commission_30d
+                coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
+                coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
+                coalesce(sum(total_amount - commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now()), 0) as upcoming_payout
          from booking.bookings where shop_id = ${sid}`,
       tx`select b.ref_no, b.pick_at, b.bike_count, coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, b.delivery_address
          from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
@@ -580,19 +582,21 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   r.get('/promote', (c) => asShop(c, async (tx) => c.json(await promoOf(tx, c.get('shopId')))));
   const PromoIn = z.object({ preferred: z.boolean().optional(), ads: z.boolean().optional(),
     dailyBudget: z.number().int().min(0).max(100000000).nullable().optional(),
-    bid: z.number().int().min(100).max(2000).optional() });   // satang: ฿1–20 a click, as the page's stepper
+    bid: z.number().int().min(1).max(10000000).optional() });   // satang; the range is the platform's (ads.bid_min–ads.bid_max, 0061), checked below
   r.put('/promote', async (c) => {
     const v = parse(PromoIn, await body(c));
     return asShop(c, async (tx) => {
       await manager(tx);
-      const sid = c.get('shopId'), before = await promoOf(tx, sid);
+      const sid = c.get('shopId'), before = await promoOf(tx, sid), st = await settingsOf(tx);
+      if (v.bid !== undefined && (v.bid < st['ads.bid_min'] || v.bid > st['ads.bid_max'])) fail(422, 'bid_out_of_range', { min: st['ads.bid_min'], max: st['ads.bid_max'] });
       if (v.preferred === true && !before.preferred) {
         if ((before.score ?? 0) < before.minScore) fail(409, 'score_too_low');
         if (before.overbookingOpen) fail(409, 'overbooking_open');
       }
       if (v.preferred !== undefined && v.preferred !== before.preferred) await tx`select ads.set_preferred(${v.preferred})`;
       if (v.ads !== undefined || v.bid !== undefined || v.dailyBudget !== undefined) {
-        const ads = v.ads ?? before.ads, bid = v.bid ?? (before.bid || 400);
+        const clamp = (x) => Math.min(st['ads.bid_max'], Math.max(st['ads.bid_min'], x));
+        const ads = v.ads ?? before.ads, bid = v.bid ?? (before.bid || clamp(st['ads.bid_default']));
         const dailyBudget = v.dailyBudget === undefined ? before.dailyBudget : v.dailyBudget;
         await tx`insert into ads.shop_promotions (shop_id, ads_enabled, bid_per_click, daily_budget) values (${sid}, ${ads}, ${bid}, ${dailyBudget})
                  on conflict (shop_id) do update set ads_enabled = coalesce(${v.ads ?? null}::boolean, ads.shop_promotions.ads_enabled),

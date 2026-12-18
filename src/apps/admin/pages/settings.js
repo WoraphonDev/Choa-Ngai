@@ -7,12 +7,15 @@ import { adm, when, problem, who } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 import { thb } from '../../../currency.js';
 
-const GROUPS = { commission: 'ค่าคอมมิชชัน', pricing: 'ราคา', review: 'รีวิว', seo: 'การค้นหา (SEO)', legal: 'ข้อกฎหมาย', booking: 'การจองและ PMS' };
+/* in this order on the page; a text left empty means "not set": the sites show nothing for it (0061) */
+const GROUPS = { company: 'บริษัทและติดต่อ', site: 'เว็บไซต์และข้อกำหนด', commission: 'ค่าคอมมิชชัน', pricing: 'ราคา', ads: 'โฆษณาของร้าน',
+  booking: 'การจองและ PMS', new_shop: 'ค่าเริ่มต้นร้านใหม่', notify: 'อีเมลเตือน', review: 'รีวิว', backoffice: 'เกณฑ์หลังบ้าน', seo: 'การค้นหา (SEO)', legal: 'ข้อกฎหมาย' };
 
 /* a value as people read it, and as the edit box takes it: percent as 12 (%), money in baht */
 const shown = (s, v) => s.valueType === 'percent' ? `${+(v * 100).toFixed(2)}%`
   : s.valueType === 'money' ? thb(v / 100)
   : s.valueType === 'boolean' ? (v ? 'เปิด' : 'ปิด')
+  : s.valueType === 'text' && v === '' ? '<small class="cn-muted">ยังไม่ได้ตั้ง</small>'
   : `${typeof v === 'number' ? v.toLocaleString('th-TH') : esc(v)}${s.unitTh ? ` ${esc(s.unitTh)}` : ''}`;
 const toBox = (s, v) => s.valueType === 'percent' ? +(v * 100).toFixed(4) : s.valueType === 'money' ? v / 100 : v;
 const fromBox = (s, x) => s.valueType === 'percent' ? Math.round(Number(x) * 100) / 10000
@@ -25,7 +28,10 @@ const rangeOf = (s) => {
   return `รับค่า ${s.minValue != null ? f(s.minValue) : '…'} ถึง ${s.maxValue != null ? f(s.maxValue) : '…'}`;
 };
 
-const say = (e) => ({ changed: 'มีคนแก้ค่านี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', out_of_range: 'ค่าอยู่นอกช่วงที่รับ', unchanged: 'ค่าเดิม ไม่มีอะไรเปลี่ยน' }[e?.code] || problem(e));
+const FORMAT = { email: 'ใส่อีเมลให้ถูกรูปแบบ เช่น help@example.com', phone: 'ใส่เบอร์โทรเป็นตัวเลข เช่น 02 123 4567', time: 'ใส่เวลาแบบ 08:00', date: 'ใส่วันที่แบบ 2026-12-31' };
+const PAIR = { '<': 'ต้องก่อน', '>': 'ต้องหลัง', '<=': 'ต้องไม่มากกว่า', '>=': 'ต้องไม่น้อยกว่า' };
+const say = (e) => (e?.code === 'invalid' && FORMAT[e.body?.issues?.[0]?.message]) || (e?.code === 'pair' && `${PAIR[e.body?.op] || 'ต้องสอดคล้องกับ'} "${e.body?.otherName}"`)
+  || ({ changed: 'มีคนแก้ค่านี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', out_of_range: 'ค่าอยู่นอกช่วงที่รับ', unchanged: 'ค่าเดิม ไม่มีอะไรเปลี่ยน' }[e?.code] || problem(e));
 
 const itemHTML = (s, admin) => `<li class="gk-card cn-adm__item" data-key="${esc(s.key)}">
   <div class="cn-adm__row"><span><b>${esc(s.nameTh)}</b><br><small class="cn-muted">${esc(s.descriptionTh || '')}</small></span>
@@ -39,7 +45,7 @@ const itemHTML = (s, admin) => `<li class="gk-card cn-adm__item" data-key="${esc
 const edit = (s) => new Promise((resolve) => {
   let saved = null;
   const box = s.valueType === 'boolean' ? C.select([['true', 'เปิด'], ['false', 'ปิด']], String(s.value), 'name="v"')
-    : s.valueType === 'text' ? `<input class="gk-input" name="v" maxlength="500" value="${esc(s.value)}">`
+    : s.valueType === 'text' ? `<input class="gk-input" name="v" maxlength="500" value="${esc(s.value)}" placeholder="ว่าง = ยังไม่ได้ตั้ง (เว็บไม่แสดง)">`
     : `<span class="cn-set__box"><input class="gk-input" name="v" type="number" inputmode="decimal" required step="${['integer'].includes(s.valueType) ? 1 : 'any'}" value="${toBox(s, s.value)}">${unitOf(s) ? `<span>${esc(unitOf(s))}</span>` : ''}</span>`;
   modal({
     title: s.nameTh,

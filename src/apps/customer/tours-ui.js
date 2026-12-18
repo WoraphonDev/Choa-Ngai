@@ -10,12 +10,12 @@ import { store } from '../../store.js';
 import { askLogin, needsLogin } from '../../login.js';
 import { baht, icon, esc, dShort, dLong, dTime } from '../../ui.js';
 import { T, LANG, pickName } from '../../i18n.js';
-import { toursOf, daysOfTour, bookTour, cancelTourBooking, cancellable, dropsPackage, priceOf, runsOn, nextDays, today, CATEGORY_TH } from '../../tours.js';
+import { toursOf, daysOfTour, bookTour, cancelTourBooking, cancellable, dropsPackage, priceOf, runsOn, nextDays, today, categoryName } from '../../tours.js';
 import { COUNTRIES } from './pages/book.js';
 
 export const tx = (o) => (o ? pickName(o.th, o.en) : '');
 const CATS = () => [['all', T('ทั้งหมด')], ['snorkel', T('ดำน้ำตื้น')], ['dive', T('ดำน้ำลึก')], ['island', T('เที่ยวเกาะ ล่องเรือ')], ['fishing', T('ตกปลา ตกหมึก')], ['land', T('เที่ยวบนบก')]];
-export const catName = (c) => T(CATEGORY_TH[c] || c);
+export const catName = (c) => categoryName(c, LANG);
 const hours = (m) => (m % 60 ? T('{h} ชม. {m} นาที', { h: Math.floor(m / 60), m: m % 60 }) : T('{h} ชม.', { h: m / 60 }));
 const perWord = (t) => (t.pricing === 'group' ? T('กลุ่ม') : T('คน'));
 const startTimes = (t) => [...new Set(t.departures.map((d) => d.start))].join(', ');

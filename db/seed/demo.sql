@@ -8,6 +8,17 @@
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Bangkok';
 
+-- ads.sponsors: 8 แถว
+INSERT INTO ads.sponsors (id, code, name, tier, category_code, icon, color, tagline_th, offer_th, promo_code, cta_th, ad_title_th, ad_text_th, placements, city_id, starts_on, ends_on, sort_order) VALUES
+  ('85a33087-a60a-5c9a-9299-675042dac390', 'saferide', 'SafeRide', 'main', 'safety', 'lock', '#2563eb', 'ประกันขับขี่รายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ เริ่ม ฿39/วัน คุ้มครองค่ารักษา ฿100,000', 'SAFE39', 'ดูความคุ้มครอง', 'ขี่เที่ยวอุ่นใจ คุ้มครองรายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ ซื้อออนไลน์ 1 นาที เริ่ม ฿39/วัน', '{feed,detail,saved}', NULL, current_date - 14, current_date + 120, 1),
+  ('5520b8c2-2392-517c-adae-678127a6e850', 'ploen', 'Ploen Helmets', 'main', 'safety', 'moto', '#f2542d', 'หมวกกันน็อกมาตรฐาน มอก.', 'เช่าหมวกเต็มใบสะอาด ส่งถึงที่พัก ลด 20% สำหรับผู้เช่า เช่าง่าย', 'PLOEN20', 'เลือกไซซ์หมวก', 'หมวกเต็มใบ ส่งถึงที่พัก', 'สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า เช่าง่าย ลด 20%', '{feed,detail,saved}', NULL, current_date - 14, current_date + 120, 2),
+  ('3ba776c9-1124-5a53-a98e-c855524bb24b', 'tuktik', 'Tuktik eSIM', 'gold', 'net', 'globe', '#0f9f9a', 'เน็ตเที่ยวไทย', 'eSIM 15GB 8 วัน ฿199 สแกนแล้วใช้ได้ทันที', 'RIDE15', 'รับ eSIM', 'เปิดแผนที่ได้ทุกโค้ง', 'eSIM 15GB 8 วัน ฿199 ไม่ต้องเปลี่ยนซิม', '{feed,saved}', NULL, current_date - 14, current_date + 60, 3),
+  ('a170785e-abc7-501a-b7b9-942d1b2257a9', 'fuelgo', 'FuelGo', 'gold', 'fuel', 'droplet', '#e0a100', 'บัตรเติมน้ำมัน', 'เติมน้ำมันครบ ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการทั่วประเทศ', 'FUEL30', 'สมัครบัตร', 'เติมน้ำมันได้เงินคืน', 'ทุก ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการ', '{feed,detail}', NULL, current_date - 14, current_date + 60, 4),
+  ('4fbe3f30-4bcd-5977-bea6-bc0131295288', 'riverlight', 'Riverlight', 'gold', 'stop', 'home', '#7c4dff', 'เกสต์เฮาส์ริมน้ำ เชียงใหม่', 'พักริมแม่น้ำปิง มีที่จอดมอเตอร์ไซค์ในร่ม ลด 15%', 'RIVER15', 'เช็กห้องว่าง', 'ที่พักมีที่จอดรถในร่ม', 'ริมแม่น้ำปิง 10 นาทีถึงเมืองเก่า ลด 15%', '{feed,detail}', '8ce654ec-312e-5c9e-aa31-a7dc510c39ad', current_date - 14, current_date + 60, 5),
+  ('6873cee3-d769-5200-b53f-6926abe23e87', 'mapmate', 'MapMate', 'partner', 'net', 'pin', '#16a34a', 'แผนที่ออฟไลน์', 'เส้นทางขี่เที่ยว 120 เส้นทาง ใช้ได้แม้ไม่มีสัญญาณ', 'MAPFREE', 'ดาวน์โหลด', 'เส้นทางลูป 1864 โค้ง', 'แผนที่ออฟไลน์ จุดแวะพัก ปั๊ม และจุดชมวิว', '{feed,detail}', NULL, current_date - 14, NULL, 6),
+  ('83c1eeed-2b13-553f-87b9-bb4975972ebc', 'doi', 'Doi Roasters', 'partner', 'stop', 'coffee', '#8a5a3b', 'คาเฟ่บนดอย', 'โชว์หน้าการจองรับกาแฟแก้วที่สองฟรี', 'DOI2', 'ดูสาขา', 'แวะพักที่คาเฟ่บนดอย', 'โชว์หน้าการจอง รับกาแฟแก้วที่สองฟรี', '{feed,saved}', NULL, current_date - 14, NULL, 7),
+  ('5d54b04b-5ab9-5b81-a087-58581ee35fab', 'katasurf', 'Kata Surf Club', 'partner', 'stop', 'droplet', '#0ea5e9', 'คลาสโต้คลื่น ภูเก็ต', 'คลาสเริ่มต้น 2 ชม. ลด ฿200', 'WAVE200', 'จองคลาส', 'ขี่ไปเล่นเซิร์ฟที่กะตะ', 'คลาสเริ่มต้น 2 ชม. พร้อมครูและบอร์ด', '{feed,detail}', '597e3c52-123e-56a7-b885-078612f9a95b', current_date - 14, NULL, 8);
+
 -- catalog.cities: 8 แถว
 INSERT INTO catalog.cities (id, code, slug, name_th, name_en, name_zh, centre_name_th, centre_name_en, centre_point, is_island, sort_order) VALUES
   ('8ce654ec-312e-5c9e-aa31-a7dc510c39ad', 'cnx', 'chiang-mai', 'เชียงใหม่', 'Chiang Mai', '清迈', 'ประตูท่าแพ', 'Tha Phae Gate', 'POINT(98.9933 18.7877)', false, 0),

@@ -13,11 +13,12 @@ import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { bookingDetail } from '../routes/customer.js';
 import { cancelAsTeam } from './booking-actions.js';
-import { CLOSE_REASONS, liveOf, tellShop } from '../lib/shop-closing.js';
+import { liveOf, tellShop } from '../lib/shop-closing.js';
+import { mustChoose, nameNow } from '../lib/choices.js';
 
 const why = z.string().trim().min(5).max(300);
 const CloseIn = z.object({
-  mode: z.enum(['now', 'wind_down']), reason: z.enum(Object.keys(CLOSE_REASONS)), detail: z.string().trim().max(400).optional(),
+  mode: z.enum(['now', 'wind_down']), reason: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/), detail: z.string().trim().max(400).optional(),
   notify: z.boolean().default(true),
 }).refine((x) => x.reason !== 'other' || (x.detail && x.detail.length >= 5), { message: 'detail', path: ['detail'] });
 
@@ -36,7 +37,8 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
     const res = await as(db, c, async (tx) => {
       const s = await lockedShop(tx, c);
       if (!['active', 'suspended'].includes(s.status)) fail(409, 'not_closable', { status: s.status });
-      const reason = `${CLOSE_REASONS[input.reason]}${input.detail ? ` · ${input.detail}` : ''}`;
+      await mustChoose(tx, 'close_reason', input.reason);   // catalog.choices 'close_reason' (0062)
+      const reason = `${nameNow('close_reason', input.reason)}${input.detail ? ` · ${input.detail}` : ''}`;
       const l = await liveOf(tx, s.id);
       let cancelled = 0;
       if (input.mode === 'now' || !l.live) {
@@ -45,14 +47,14 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
         const ids = await tx`select id from booking.bookings where shop_id = ${s.id} and status = 'confirmed' order by pick_at for update`;
         for (const { id } of ids) {
           const b = await bookingDetail(tx, tx`b.id = ${id}`);
-          await cancelAsTeam(tx, c, audit, b, { who: 'team', reason: 'shop_closed', detail: CLOSE_REASONS[input.reason], fee: 'waive',
+          await cancelAsTeam(tx, c, audit, b, { who: 'team', reason: 'shop_closed', detail: nameNow('close_reason', input.reason), fee: 'waive',
             waiveReason: 'ร้านปิดถาวร ลูกค้าไม่ต้องจ่ายค่ายกเลิก', notifyGuest: true, notifyShop: false });
           cancelled++;
         }
         await tx`update shop.shops set status = 'closed', closed_at = now(), closing_since = null, closes_on = null, close_reason = ${reason}, close_reminded_on = null
                  where id = ${s.id}`;
         await audit(tx, c, { shopId: s.id, action: 'shop.close', entityType: 'shop.shops', entityId: s.id, before: { status: s.status },
-          after: { status: 'closed', cancelled, notified: input.notify }, why: reason, risky: true });
+          after: { status: 'closed', cancelled, notified: input.notify, reasonCode: input.reason }, why: reason, risky: true });
         if (input.notify) await tellShop(tx, s.id, { kind: 'closed', note: reason }, { title: `${s.nameTh} ปิดแล้ว`, body: reason });
       } else {
         const today = (await tx`select (now() at time zone 'Asia/Bangkok')::date::text as d`)[0].d;
@@ -60,7 +62,7 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
         await tx`update shop.shops set status = 'closing', closing_since = now(), closes_on = ${closesOn}, close_reason = ${reason}, close_reminded_on = null
                  where id = ${s.id}`;
         await audit(tx, c, { shopId: s.id, action: 'shop.closing', entityType: 'shop.shops', entityId: s.id, before: { status: s.status },
-          after: { status: 'closing', closesOn, bookings: l.live, notified: input.notify }, why: reason, risky: true });
+          after: { status: 'closing', closesOn, bookings: l.live, notified: input.notify, reasonCode: input.reason }, why: reason, risky: true });
         if (input.notify) await tellShop(tx, s.id, { kind: 'closing', closesOn, bookings: l.live, note: reason },
           { title: `${s.nameTh} หยุดรับจองใหม่แล้ว`, body: `การจองที่มีอยู่ ${l.live} รายการเดินต่อ ร้านปิดหลังคืนรถคันสุดท้าย · ${reason}` });
       }

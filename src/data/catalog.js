@@ -5,6 +5,7 @@ import { bikePhoto } from './art.js';
 import { modelShots, placeShots, photoSrc, photoCredit } from './photos.js';
 import { SETTINGS, insuranceKey } from '../config.js';
 import { t, pickName } from '../i18n.js';   // labels in this visit's language (Thai when the seed script loads this file)
+import { REMOTE, api } from '../remote.js';   // on the real backend the lists below come from the API (loadLive at the end)
 
 /* ---------- dates ('YYYY-MM-DD' is a local day, never shifted by the time zone) ---------- */
 export const iso = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -127,7 +128,7 @@ export function quote(line, planId, days, deals = DEALS) {
   const m = MODELS[line.model];
   const deal = longStay(days, deals);
   let perDay = line.price * (1 - (deal?.pct || 0) / 100);
-  if (planId === 'nonref') perDay *= 0.9;
+  perDay *= 1 - (line.planPct?.[planId] ?? (planId === 'nonref' ? 10 : 0)) / 100;   // the shop's own plan discount (shop.rate_plans); 10% in the demo
   if (planId === 'full') perDay += insurancePerDay(m);
   perDay = Math.round(perDay / 5) * 5;
   const full = (line.price + (planId === 'full' ? insurancePerDay(m) : 0)) * days;
@@ -253,12 +254,13 @@ export const modelPhoto = (m, shop, v = 0) => { const s = modelShot(m, shop, v);
 export const modelPhotos = (m, shop, n = 3) => { const k = modelShots(m.id).length; return Array.from({ length: k || n }, (_, v) => modelPhoto(m, shop, v)); };
 /** A photo of a destination (i picks among them). null when there is none. */
 export const placeShot = (cityId, i = 0) => { const s = placeShots(cityId); return s.length ? s[i % s.length] : null; };
-export const placePhoto = (cityId, i = 0) => { const s = placeShot(cityId, i); return s ? photoSrc(s) : null; };
+export const placePhoto = (cityId, i = 0) => { const c = cityOf(cityId); if (c?.photo && !i) return c.photo; const s = placeShot(cityId, i); return s ? photoSrc(s) : c?.photo || null; };   // the back office's photo first (catalog.city_photos)
 const coverShot = (shop) => placeShot(shop.city, SHOPS.filter((x) => x.city === shop.city).findIndex((x) => x.id === shop.id));
 /** A shop's cover picture: the place it is in (each shop of a town gets a different view). */
-export const shopCover = (shop) => { const s = coverShot(shop); return s ? photoSrc(s) : shopFront(shop); };
+export const shopCover = (shop) => { if (shop.cover) return shop.cover; const s = coverShot(shop); return s ? photoSrc(s) : shopFront(shop); };   // the shop's own first photo (partner › รูปร้าน) when it has one
 /** A shop's gallery: the place, then every photo of each model it rents. [{ src, caption }] with the photographer in the caption. */
 export function shopPhotos(shop) {
+  if (shop.photos?.length) return shop.photos.map((p) => ({ src: p.src, caption: [p.caption, p.author].filter(Boolean).join(' · ') || shop.name }));   // what the shop uploaded
   const cover = coverShot(shop), city = cityOf(shop.city);
   const out = [cover ? { src: photoSrc(cover), caption: `${shop.area}, ${city.name} · ${photoCredit(cover)}` } : { src: shopFront(shop), caption: `หน้าร้าน ${shop.name}` }];
   const lines = shop.fleet.map((l) => MODELS[l.model]);
@@ -369,3 +371,90 @@ export function hoursLine(shop) {
   const same = open.every((d) => d.from === from && d.to === to);
   return [t('เปิด {open}–{close} น.', { open: from, close: to }) + (same ? '' : ` ${t('(บางวันต่างกัน)')}`), shut.length ? t('ปิดทุก{days}', { days: shut.join(' ') }) : ''].filter(Boolean).join(' · ');
 }
+
+/* ---------- on the real backend: the catalog and the shops from the API, not the samples above ----------
+   With the API (src/remote.js REMOTE) every list the pages read is rebuilt here, in place, before any page draws:
+   destinations (/api/cities, back office › ข้อมูลกลาง), bike types, models and services (/api/models), and the shops
+   (/api/shops: what each shop set on its own pages). The samples above stay for the demo without a server and the seed. */
+const num = (x) => (x == null ? null : Number(x));
+const SCENE_OF = (c) => (c.isIsland ? 'beach' : 'city');
+/** a destination from GET /api/cities (keeps the drawing scene, rainy months and blurb of a sample city of the same code
+    until the catalog has them: docs/DATA-SOURCE-AUDIT.md, phase 3) */
+const liveCity = (c, prev) => ({
+  id: c.code, slug: c.slug, th: c.nameTh, en: c.nameEn, zh: c.nameZh || '', name: pickName(c.nameTh, c.nameEn),
+  at: [num(c.lat), num(c.lng)], centre: pickName(c.centreNameTh, c.centreNameEn), island: !!c.isIsland,
+  scene: prev?.scene || SCENE_OF(c), rainy: prev?.rainy || [], blurb: prev?.blurb || '',
+  shops: c.shops ?? 0, fromPrice: c.fromPricePerDay == null ? null : Number(c.fromPricePerDay) / 100, photo: c.photo || null,
+});
+const COLORS = ['#e23b3b', '#3d6fd9', '#2c2f3a', '#8fb7a8', '#f2b84b', '#b3502c', '#6fae8a', '#7a8794'];
+/** a bike model from GET /api/models (or from a shop's line when the catalog no longer lists it) */
+const liveModel = (m, prev) => ({
+  id: m.code ?? m.model, name: m.name ?? m.modelName, type: m.type, cc: m.engineCc, gear: m.gear,
+  tank: m.tankLitres == null ? null : Number(m.tankLitres), seats: m.seats ?? null, note: m.descriptionTh ? t(m.descriptionTh) : '',
+  color: prev?.color || COLORS[hash(m.code ?? m.model) % COLORS.length],   // only for the drawn picture when there is no photo
+});
+const FREE_ADDON = ['delivery', 'helmet2', 'rain', 'holder'];   // services that read "free …": true only while the shop gives that add-on away
+const PLAN_ORDER = ['flex', 'full', 'nonref'];
+/**
+ * A shop as the pages use it, from what the API says of it (GET /api/shops, /api/search, /api/shops/:slug, /partner/...).
+ * Only the fields the answer has are set, so a later, smaller answer (a score after a review) updates without wiping.
+ */
+export function liveShop(x, shop = {}) {
+  const set = (k, v) => { if (v !== undefined) shop[k] = v; };
+  set('id', x.slug); set('uuid', x.id && x.slug ? x.id : undefined);
+  if (x.nameTh !== undefined) { shop.nameTh = x.nameTh; shop.en = x.nameEn || x.nameTh; shop.name = pickName(x.nameTh, x.nameEn); }
+  set('city', x.city);
+  if (x.areaName !== undefined) { shop.areaTh = x.areaName; shop.area = t(x.areaName); }
+  if (x.km !== undefined) shop.km = num(x.km);
+  if (x.lat != null) shop.at = [num(x.lat), num(x.lng)];
+  if (x.reviewCount !== undefined) { shop.reviews = x.reviewCount ?? 0; shop.score = x.reviewScore == null ? 0 : Number(x.reviewScore); }
+  if (x.openTime !== undefined) { shop.open = String(x.openTime).slice(0, 5); shop.close = String(x.closeTime).slice(0, 5); }
+  if (x.isPreferred !== undefined) shop.preferred = !!x.isPreferred;
+  if (x.depositPerBike !== undefined) shop.deposit = Number(x.depositPerBike) / 100;
+  if (x.cancelNoticeHours != null) { shop.cancelHours = x.cancelNoticeHours; shop.cancelFeeDays = x.cancelFeeDays; }
+  if (x.cover !== undefined) shop.cover = x.cover || null;
+  if (x.listedAt !== undefined) { shop.since = x.listedAt ? new Date(x.listedAt).getFullYear() : null; shop.isNew = !!x.listedAt && Date.now() - Date.parse(x.listedAt) < 90 * 864e5; }
+  if (x.establishedYear !== undefined) shop.founded = x.establishedYear || null;
+  if (x.descriptionTh !== undefined) shop.desc = pickName(x.descriptionTh || '', x.descriptionEn || '');
+  if (x.deals !== undefined) shop.deals = (x.deals || []).map((d) => ({ minDays: d.minDays, pct: Number(d.pct) }));
+  if (x.hours) { shop.week = x.hours; shop.closures = x.closures || []; }
+  if (Array.isArray(x.facilities)) {
+    shop.facilities = x.facilities.map((f) => (typeof f === 'string' ? f : f.code));
+    if (x.facilities.some((f) => typeof f === 'object')) shop.facNotes = Object.fromEntries(x.facilities.filter((f) => f.note).map((f) => [f.code, f.note]));
+  }
+  if (x.addons) shop.addonList = x.addons;
+  if (shop.addonList && shop.facilities) {
+    const free = new Set(shop.addonList.filter((a) => !Number(a.price)).map((a) => a.code));
+    shop.facilities = shop.facilities.filter((k) => !FREE_ADDON.includes(k) || free.has(k));
+  }
+  if (Array.isArray(x.lines)) {
+    for (const l of x.lines) if (!MODELS[l.model]) MODELS[l.model] = liveModel(l);
+    shop.fleet = x.lines.map((l) => ({ model: l.model, units: l.units, price: Number(l.basePricePerDay) / 100,
+      ...(l.plans && { planPct: Object.fromEntries(l.plans.map((p) => [p.code, Number(p.discountPct) || 0])) }) }));
+    const codes = new Set(x.lines.flatMap((l) => (l.plans || []).map((p) => p.code)));
+    if (codes.size) shop.plans = PLAN_ORDER.filter((c) => codes.has(c)).concat([...codes].filter((c) => !PLAN_ORDER.includes(c)));
+    const off = x.lines.flatMap((l) => l.plans || []).find((p) => p.code === 'nonref');
+    shop.nonrefPct = off ? Number(off.discountPct) : null;
+  }
+  shop.fleet ||= []; shop.facilities ||= []; shop.plans ||= ['flex']; shop.deals ||= []; shop.desc ??= '';
+  shop.score ??= 0; shop.reviews ??= 0;
+  return shop;
+}
+/** add or update a shop from the API (the list keeps one object per shop, so pages holding it see the change) */
+export const putShop = (x) => { if (!x?.slug) return null; const s = shopOf(x.slug); if (s) return liveShop(x, s); const n = liveShop(x); SHOPS.push(n); return n; };
+
+async function loadLive() {
+  const get = (path) => api(path).catch((e) => { console.warn(`catalog ${path}:`, e.code || e); return null; });
+  const [cities, models, shops] = await Promise.all([get('/cities'), get('/models'), get('/shops')]);
+  if (cities) { const old = new Map(CITIES.map((c) => [c.id, c])); CITIES.splice(0, CITIES.length, ...cities.cities.map((c) => liveCity(c, old.get(c.code)))); }
+  if (models) {
+    TYPES.splice(0, TYPES.length, ...models.types.map((x) => [x.code, pickName(x.nameTh, x.nameEn), x.icon || 'moto']));
+    const old = { ...MODELS }; for (const k of Object.keys(MODELS)) delete MODELS[k];
+    for (const m of models.models) MODELS[m.code] = liveModel(m, old[m.code]);
+    for (const k of Object.keys(FACILITIES)) delete FACILITIES[k];
+    for (const f of models.facilities) FACILITIES[f.code] = [pickName(f.nameTh, f.nameEn), f.icon || 'check'];
+  }
+  SHOPS.splice(0, SHOPS.length);   // never the sample shops on the real backend: an empty site rather than made-up shops
+  if (shops) shops.shops.forEach(putShop);
+}
+if (REMOTE) await loadLive();

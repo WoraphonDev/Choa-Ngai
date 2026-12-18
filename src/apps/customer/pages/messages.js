@@ -1,7 +1,7 @@
 /* ข้อความ (#/messages/<shop>) — talk to a rental shop before and during a rental. Ported from KheePai's messages.js;
    here the other side is a shop, and the demo replies are worked out from that shop's own facts. */
 import * as C from '@gecko-ui-kit/components';
-import { cityOf, hoursLine } from '../../../data/catalog.js';
+import { cityOf, hoursLine, addonsOf } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, dShort } from '../../../ui.js';
@@ -13,7 +13,7 @@ const TONES = ['teal', 'amber', 'sky', 'rose', 'green', 'violet', 'indigo', 'sla
 export const shopPerson = (shop) => ({ name: shop.name, tone: TONES[[...shop.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length] });
 
 /* what the shop answers in this demo: its own hours, deposit, delivery and cancellation terms (the same list the API answers with) */
-const replyFor = (shop, text) => autoAnswer(shop, text, T, baht) ?? T(AUTO_ACK);
+const replyFor = (shop, text) => autoAnswer({ ...shop, addons: addonsOf(shop) }, text, T, baht) ?? T(AUTO_ACK);   // the shop's own add-on prices
 
 function threadsList() {
   const t = store.threads();

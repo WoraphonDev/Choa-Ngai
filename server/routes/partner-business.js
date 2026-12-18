@@ -12,6 +12,7 @@ import { needFresh } from '../lib/reauth.js';
 import { MAX_DOC, cleanDocument, cleanName } from '../lib/documents.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
 import { ProfileIn, missingOf, pick, profileOf, shown } from '../lib/business.js';
+import { mustChoose } from '../lib/choices.js';
 
 const owner = async (tx) => {
   const [{ role }] = await tx`select app.shop_role() as role`;
@@ -33,6 +34,7 @@ export function businessRoutes(r, { asShop, audit, storage }) {
     needFresh(c);
     return asShop(c, async (tx) => {
       await owner(tx);
+      if (v.bankCode) await mustChoose(tx, 'bank', v.bankCode);
       const sid = c.get('shopId'), before = await profileOf(tx, sid);
       const next = { ...pick(before), ...v, bookSha256: before?.bookSha256 ?? null };
       const changed = !same({ ...pick(before), status: null }, { ...next, status: null });

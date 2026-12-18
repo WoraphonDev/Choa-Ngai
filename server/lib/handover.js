@@ -5,10 +5,11 @@
 import { z } from 'zod';
 import { fail } from './errors.js';
 import { todayTh } from './http.js';
+import { mustChoose } from './choices.js';
 
 export const FUEL = 4;   // 0 empty … 4 full
 export const SIDES = ['front', 'back', 'left', 'right'];
-export const DOCS = ['id_card', 'passport', 'licence_th', 'licence_intl', 'licence_home'];
+/* the papers a shop checks: catalog.choices 'handover_doc' (0062, หลังบ้าน › รายการตัวเลือก) */
 
 const text = (min, max) => z.string().trim().min(min).max(max);
 const opt = (max) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -55,7 +56,7 @@ export const notReady = (k, today = todayTh()) => {
 const BikeOut = z.object({ slot: z.number().int().min(0).max(49), bikeId: z.string().uuid().nullish(), odometerKm: km,
   fuel: z.number().int().min(0).max(FUEL), marks: opt(300) });
 export const PickupIn = z.object({
-  docs: z.array(z.enum(DOCS)).min(1).max(5).transform((a) => [...new Set(a)]),
+  docs: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,29}$/)).min(1).max(10).transform((a) => [...new Set(a)]),
   depositMethod: z.enum(['cash', 'transfer', 'passport', 'none']),
   depositAmount: satang,
   bikes: z.array(BikeOut).min(1).max(50),
@@ -77,6 +78,7 @@ export const photosOf = (tx, bookingId) => tx`
 export async function recordPickup(tx, b, h) {
   if (!slotsOk(h.bikes, b.bikeCount)) fail(422, 'bike_count', { bikes: b.bikeCount });
   if (h.depositAmount > 0 && ['passport', 'none'].includes(h.depositMethod)) fail(422, 'deposit_method');
+  await mustChoose(tx, 'handover_doc', h.docs);
   /* the four sides of every bike, taken before saving */
   const shots = await photosOf(tx, b.id);
   const missing = h.bikes.flatMap(({ slot }) => SIDES.filter((s) => !shots.some((p) => p.stage === 'out' && p.slot === slot && p.side === s)).map((side) => ({ slot, side })));

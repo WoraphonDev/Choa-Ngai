@@ -27,15 +27,16 @@ export function pick(place, { city, exclude = [] } = {}) {
 export function creative(place, ctx = {}) {
   const ad = pick(place, ctx); if (!ad) return null;
   const s = sponsorOf(ad.sponsor);
-  return { id: ad.id, image: adArt(s, ctx.n || 0), alt: '', brand: s.name, title: ad.title, text: ad.text, cta: s.cta, href: `#/sponsors/${s.id}` };
+  return { id: ad.id, image: adArt(s, ctx.n || 0), alt: '', brand: s.name, title: ad.title, text: ad.text, cta: s.cta, href: `#/sponsors/${s.id}`,
+    sponsor: s.id, place, city: ctx.city };
 }
 
 /** options every native slot shares: the label and tracking */
 export const adOpts = {
   label: 'ได้รับการสนับสนุน', fallback: null,
   words: { ad: 'โฆษณา', sponsored: 'ได้รับการสนับสนุน', loading: 'กำลังโหลด', advertise: `ลงโฆษณากับ${BRAND}`, advertiseSub: 'ให้นักเดินทางที่กำลังจะออกทริปเห็นแบรนด์คุณ' },
-  onImpression: (info) => info.creative?.id && store.adSeen(info.creative.id, 'views'),
-  onClick: (info) => info.creative?.id && store.adSeen(info.creative.id, 'clicks'),
+  onImpression: (info) => { const k = info.creative; if (!k?.id) return; store.adSeen(k.id, 'views'); store.sponsorSeen(k.sponsor, 'view', k.place, k.city); },
+  onClick: (info) => { const k = info.creative; if (!k?.id) return; store.adSeen(k.id, 'clicks'); store.sponsorSeen(k.sponsor, 'click', k.place, k.city); },
 };
 
 /** a native card-sized ad in el; returns the slot so the page can destroy() it */

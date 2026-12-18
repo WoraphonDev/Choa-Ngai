@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, drawer, toast, lightbox, shareBtn, shareButton } from '@gecko-ui-kit/overlays';
-import { PLANS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, modelPhoto, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, modelPhoto, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
 import { store, price } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed } from '../../../map.js';
@@ -27,6 +27,8 @@ export function cancelWords(shop) {
 
 
 const current = (route) => store.shop(route?.params?.shop || '');
+/** how much cheaper the non-refundable plan is at this shop for a model: the shop's own discount (shop.rate_plans) */
+const nonrefPct = (shop, model) => Math.round(shop.fleet.find((l) => l.model === model)?.planPct?.nonref ?? shop.nonrefPct ?? 10);
 const MAX_QTY = 6;
 /* the bar of the page's parts that stays under the top bar, as on a hotel's page: [section id (#cn-<id>), label] */
 const SECTIONS = () => [['overview', T('ภาพรวม')], ['avail', T('รถและราคา')], ['reviews', T('รีวิว')], ['facilities', T('บริการของร้าน')], ['rules', T('กฎของร้าน')], ['where', T('ที่ตั้ง')], ['qa', T('ถาม–ตอบ')], ['faqs', T('คำถามที่พบบ่อย')]];
@@ -158,7 +160,7 @@ function rules(shop) {
     ['wallet', T('เงินมัดจำ'), T('{amount} ต่อคัน เงินสดหรือโอน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(shop.deposit) })],
     ['droplet', T('น้ำมัน'), T('รับรถน้ำมันเต็มถัง คืนเต็มถัง')],
     ['pin', T('พื้นที่ใช้รถ'), T('ไม่จำกัดระยะทาง ใช้ได้ภายใน{city}และพื้นที่ใกล้เคียง แจ้งร้านก่อนหากจะเดินทางข้ามจังหวัด', { city: city.name })],
-    ['user', T('อายุผู้ขับขี่'), `${T('18 ปีขึ้นไป')}${shop.fleet.some((l) => l.price >= 900) ? T(' · รถ 300 cc ขึ้นไป 21 ปีขึ้นไป') : ''}`],
+    ['user', T('อายุผู้ขับขี่'), `${T('18 ปีขึ้นไป')}${shop.fleet.some((l) => (MODELS[l.model]?.cc || 0) >= 300) ? T(' · รถ 300 cc ขึ้นไป 21 ปีขึ้นไป') : ''}`],   // from the engine sizes the shop rents
     ['tag', T('ชำระเงินที่ร้าน'), `${T('เงินสด โอนเงิน/พร้อมเพย์')}${shop.facilities.includes('card') ? T(' บัตรเครดิต/เดบิต') : ''}`],
   ];
 }
@@ -193,7 +195,7 @@ function tableHTML(shop, s, avail, sel, days) {
     const side = `<div class="cn-bk__side">${gallery}
         <button type="button" class="cn-bk__more" data-model="${m.id}">${T('ดูรูปและรายละเอียดเพิ่มเติม')}</button>
         <h3 class="cn-bk__title"><button type="button" class="cn-bk__name" data-model="${m.id}">${esc(m.name)}</button></h3>
-        <ul class="cn-bk__spec">${specLine(m).split(' · ').map((x) => `<li>${x}</li>`).join('')}<li>${T('ถัง {n} ลิตร', { n: m.tank })}</li><li>${T('นั่งได้ 2 คน')}</li></ul>
+        <ul class="cn-bk__spec">${specLine(m).split(' · ').map((x) => `<li>${x}</li>`).join('')}${m.tank ? `<li>${T('ถัง {n} ลิตร', { n: m.tank })}</li>` : ''}<li>${T('นั่งได้ {n} คน', { n: m.seats || 2 })}</li></ul>
         ${bigBike(m) ? `<ul class="cn-bits"><li class="is-warn">${icon('alert')}${T('ต้องมีใบขับขี่บิ๊กไบค์')}</li></ul>` : ''}
       </div>`;
     if (!a.left) return `<article class="cn-bk is-sold"><div class="cn-bk__body">${side}<p class="cn-bk__sold">${icon('info')}${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p></div></article>`;
@@ -204,7 +206,7 @@ function tableHTML(shop, s, avail, sel, days) {
       return `<div class="cn-bk__plan${q ? ' is-on' : ''}">
         <div class="cn-bk__terms"><b>${PLANS[p.id].name}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-bk__price">
-          ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า 10%'), 'accent') : ''}</span>` : ''}
+          ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
           ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${T('รวมภาษีและค่าธรรมเนียม')}</small></div>
         <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(MAX_QTY, a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(name) })}</div>
       </div>`;
@@ -270,7 +272,7 @@ export default {
       <aside class="cn-shophead__side">
         <div class="gk-card cn-scorecard">
           ${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'lg' })}
-          <p>${icon('star')}<span>${T('นักเดินทางชอบ<b>{what}</b>มากที่สุด ({score})', { what: best.label, score: best.score.toFixed(1) })}</span></p>
+          ${best ? `<p>${icon('star')}<span>${T('นักเดินทางชอบ<b>{what}</b>มากที่สุด ({score})', { what: best.label, score: best.score.toFixed(1) })}</span></p>` : ''}
           ${quote ? `<blockquote>“${esc(quote)}”</blockquote>` : ''}
           <button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button>
         </div>
@@ -281,7 +283,7 @@ export default {
 
     <div class="cn-shop" data-rise>
       <div class="cn-shop__main">
-        ${C.card({ title: T('เกี่ยวกับร้าน'), body: `<p class="cn-p">${esc(shop.desc)}</p><p class="cn-p cn-muted">${T('ให้บริการบน {brand} ตั้งแต่ปี {year} · รถ {bikes} คัน {models} รุ่น', { brand: BRAND, year: LANG === 'th' ? shop.since + 543 : shop.since, bikes: shop.fleet.reduce((n, l) => n + l.units, 0), models: shop.fleet.length })}</p>
+        ${C.card({ title: T('เกี่ยวกับร้าน'), body: `<p class="cn-p">${esc(shop.desc)}</p><p class="cn-p cn-muted">${[shop.since ? T('ให้บริการบน {brand} ตั้งแต่ปี {year}', { brand: BRAND, year: LANG === 'th' ? shop.since + 543 : shop.since }) : '', T('รถ {bikes} คัน {models} รุ่น', { bikes: shop.fleet.reduce((n, l) => n + l.units, 0), models: shop.fleet.length })].filter(Boolean).join(' · ')}</p>
           ${popular.length ? `<h3 class="cn-h3">${T('บริการยอดนิยมของร้าน')}</h3><ul class="cn-popfac">${popular.map((k) => `<li>${icon(facIcon(k))}${esc(facLabel(k))}</li>`).join('')}</ul>
           <button type="button" class="cn-maplink" data-allfac>${T('ดูบริการทั้งหมด')}</button>` : ''}` })}
       </div>
@@ -310,7 +312,7 @@ export default {
         <button type="button" class="gk-btn" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button></div>
       <div class="gk-card cn-revsum">
         ${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'lg' })}
-        <div class="cn-asps cn-asps--wide">${aspects.map((a) => `<div class="cn-asp"><span>${a.label}</span>${C.meter(a.score / 10, a.score >= 7 ? 'good' : '')}<b>${a.score.toFixed(1)}</b></div>`).join('')}</div>
+        ${aspects.length ? '' : `<p class="cn-muted">${T('ยังไม่มีคะแนนรายด้าน')}</p>`}<div class="cn-asps cn-asps--wide">${aspects.map((a) => `<div class="cn-asp"><span>${a.label}</span>${C.meter(a.score / 10, a.score >= 7 ? 'good' : '')}<b>${a.score.toFixed(1)}</b></div>`).join('')}</div>
       </div>
       ${loved.length ? `<div class="cn-revs__bar"><h3 class="cn-h3">${T('ผู้เช่าชอบอะไรที่ร้านนี้')}</h3>
         <div class="cn-revs__nav"><button type="button" class="cn-revs__all" data-allrev>${T('ดูทั้งหมด')}${icon('chevR')}</button>
@@ -345,7 +347,7 @@ export default {
 
     ${others.length ? `<section class="cn-sec"><h2 class="cn-h2">${T('ร้านอื่นใน{city}', { city: city.name })}</h2><div class="cn-tops">${others.map((x) => `
       <a class="gk-card cn-top" href="#/search/${x.id}"><img src="${shopCover(x)}" alt="" loading="lazy"><div class="cn-top__body"><b>${esc(x.name)}</b><small>${icon('pin')}${esc(x.area)} · ${x.km} ${T('กม.')}</small>
-        <div class="cn-top__foot">${scoreBox(x.score, x.reviews, { side: 'left', size: 'sm' })}<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...x.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small></span></div></div></a>`).join('')}${adCell('detail')}</div></section>` : adCell('detail') && `<section class="cn-sec"><div class="cn-tops">${adCell('detail')}</div></section>`}
+        <div class="cn-top__foot">${scoreBox(x.score, x.reviews, { side: 'left', size: 'sm' })}${x.fleet.length ? `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...x.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small></span>` : ''}</div></div></a>`).join('')}${adCell('detail')}</div></section>` : adCell('detail') && `<section class="cn-sec"><div class="cn-tops">${adCell('detail')}</div></section>`}
     <div id="cn-bookbar"></div>`;
   },
 
@@ -501,7 +503,7 @@ export default {
       modal({
         title: m.name, sub: specLine(m), anchor: b, size: 'lg',
         body: C.raw(`<div class="cn-mmodal"><div data-car></div>
-          <dl class="cn-specs"><div><dt>${T('เครื่องยนต์')}</dt><dd>${m.cc} cc</dd></div><div><dt>${T('เกียร์')}</dt><dd>${gearLabel(m.gear)}</dd></div><div><dt>${T('ถังน้ำมัน')}</dt><dd>${m.tank} ${T('ลิตร')}</dd></div><div><dt>${T('ที่ร้านมี')}</dt><dd>${a.line.units} ${T('คัน')}</dd></div></dl>
+          <dl class="cn-specs"><div><dt>${T('เครื่องยนต์')}</dt><dd>${m.cc} cc</dd></div><div><dt>${T('เกียร์')}</dt><dd>${gearLabel(m.gear)}</dd></div>${m.tank ? `<div><dt>${T('ถังน้ำมัน')}</dt><dd>${m.tank} ${T('ลิตร')}</dd></div>` : ''}<div><dt>${T('ที่ร้านมี')}</dt><dd>${a.line.units} ${T('คัน')}</dd></div></dl>
           <p class="cn-p">${esc(m.note)}</p>${bigBike(m) ? `<p class="cn-warnline">${icon('alert')}${T('รุ่นนี้ต้องใช้ใบขับขี่รถจักรยานยนต์ขนาดใหญ่ (บิ๊กไบค์)')}</p>` : ''}</div>`),
         onMount: (box) => { C.carousel(box.querySelector('[data-car]'), { slides: modelPhotos(m, shop, 4).map((src, i) => `<img src="${src}" alt="${i ? '' : esc(m.name)}">`), perView: { 0: 1 }, rewind: true }); },
       });

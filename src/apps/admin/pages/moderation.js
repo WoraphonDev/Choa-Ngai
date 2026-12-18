@@ -47,7 +47,7 @@ const shopLink = (x) => `<a href="${linkTo('customer', `search/${x.shopSlug}`)}"
 
 export const reviewsPage = listPage({
   title: 'รีวิว', sub: 'รีวิวคะแนนต่ำใช้ดูว่าร้านไหนมีปัญหา ไม่ใช่เพื่อซ่อน', start: 'low', path: '/reviews', key: 'reviews',
-  filters: [['low', 'คะแนนต่ำกว่า 5'], ['hidden', 'ซ่อนอยู่'], ['all', 'ทั้งหมด']],
+  filters: [['low', 'คะแนนต่ำ'], ['hidden', 'ซ่อนอยู่'], ['all', 'ทั้งหมด']],
   isHidden: (r) => r.status === 'hidden',
   send: async (r, hide, reason) => (await adm(`/reviews/${r.id}/status`, { method: 'PUT', body: { status: hide ? 'hidden' : 'published', reason } })).review,
   itemHTML: (r) => `<li class="gk-card cn-adm__item ${r.status === 'hidden' ? 'is-hidden' : ''}" data-id="${esc(r.id)}">

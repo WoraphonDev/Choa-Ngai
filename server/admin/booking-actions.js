@@ -13,17 +13,15 @@ import { fail } from '../lib/errors.js';
 import { body, parse, ref } from '../lib/http.js';
 import { bookingDetail, queueTeamMail } from '../routes/customer.js';
 import { queueAfterChange } from '../pms/queue.js';
+import { mustChoose, nameNow } from '../lib/choices.js';
 
 const Who = z.enum(['guest', 'shop', 'team']);
 const BY = { guest: 'guest', shop: 'shop', team: 'platform' };
-/* the reasons the team picks from: the words go in the emails, so they read as a sentence */
-export const CANCEL_REASONS = {
-  flight: 'เที่ยวบินหรือการเดินทางเปลี่ยน', sick: 'เจ็บป่วยหรือเหตุฉุกเฉิน', double: 'จองซ้ำ', no_bike: 'ร้านไม่มีรถให้',
-  shop_closed: 'ร้านปิดหรือเปิดให้บริการไม่ได้', weather: 'สภาพอากาศหรือเหตุสุดวิสัย', other: 'เหตุผลอื่น',
-};
+/* the reasons the team picks from are catalog.choices 'cancel_reason' (0062, หลังบ้าน › รายการตัวเลือก): the words go in
+   the emails, so they read as a sentence; each says which side may ask with it (audiences) */
 const text = (min, max) => z.string().trim().min(min).max(max);
 const CancelIn = z.object({
-  who: Who, reason: z.enum(Object.keys(CANCEL_REASONS)), detail: text(0, 300).optional(),
+  who: Who, reason: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/), detail: text(0, 300).optional(),
   fee: z.enum(['terms', 'waive']), waiveReason: text(5, 300).optional(),
   notifyGuest: z.boolean().default(true), notifyShop: z.boolean().default(true),
 }).refine((x) => x.fee !== 'waive' || x.waiveReason, { message: 'waive_reason', path: ['waiveReason'] })
@@ -47,11 +45,12 @@ const baht = (satang) => `฿${(Number(satang) / 100).toLocaleString('th-TH')}`;
 export async function cancelAsTeam(tx, c, audit, b, input) {
   const terms = input.who === 'shop' ? 0 : Number(b.cancelFeeNow) || 0;   // the shop asked: the traveller pays nothing
   const fee = input.fee === 'waive' ? 0 : terms;
-  const reason = `${CANCEL_REASONS[input.reason]}${input.detail ? ` · ${input.detail}` : ''}`;
+  await mustChoose(tx, 'cancel_reason', input.reason, input.reason === 'shop_closed' ? undefined : input.who);   // shop_closed: the code's own
+  const reason = `${nameNow('cancel_reason', input.reason)}${input.detail ? ` · ${input.detail}` : ''}`;
   const by = BY[input.who];
   await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = ${by}, cancel_reason = ${reason}, cancel_fee = ${fee}
            where id = ${b.id}`;
-  const after = { status: 'cancelled', cancelFee: fee, who: input.who, reason, ...(input.fee === 'waive' && terms ? { waived: terms, waiveReason: input.waiveReason } : {}),
+  const after = { status: 'cancelled', cancelFee: fee, who: input.who, reason, reasonCode: input.reason, ...(input.fee === 'waive' && terms ? { waived: terms, waiveReason: input.waiveReason } : {}),
     notified: { guest: input.notifyGuest, shop: input.notifyShop } };
   await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
            values (${b.shopId}, ${b.id}, 'cancelled', 'platform', ${tx.json({ status: b.status })}, ${tx.json(after)}, ${-(Number(b.totalAmount) - fee)})`;

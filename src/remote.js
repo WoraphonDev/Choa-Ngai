@@ -4,7 +4,9 @@
    ?data=local in the address forces the sample data. Money from the API is in satang; the pages work in baht. */
 
 import { applySettings } from './config.js';
-import { t } from './i18n.js';
+import { applyChoices } from './data/choices.js';
+import { applySponsors } from './data/sponsors.js';
+import { t, LANG } from './i18n.js';
 
 const T = 1500;
 async function detect() {
@@ -65,7 +67,11 @@ export const REMOTE = await detect();
 export const config = REMOTE ? await api('/config').catch(() => ({ payments: false })) : { payments: true };
 /* the platform's settings from the back office (commission, insurance prices, review days...): src/config.js keeps the
    defaults for the demo without a server and for when this call fails */
-if (REMOTE) await api('/settings').then((r) => applySettings(r.settings), () => {});
+if (REMOTE) await Promise.all([api('/settings').then((r) => applySettings(r.settings), () => {}),
+  /* and the lists people pick from (src/data/choices.js keeps the starting rows for the same cases) */
+  api('/choices').then((r) => applyChoices(r.choices), () => {}),
+  /* the sponsors showing today (หลังบ้าน › ผู้สนับสนุน): only the customer site shows them; none when the call fails */
+  ...(/^\/(partner|admin)(\/|$)/.test(location.pathname) ? [] : [api('/sponsors').then((r) => applySponsors(r.sponsors, LANG), () => applySponsors([]))])]);
 export let me = REMOTE ? await api('/me').then((r) => (r.user ? r : null), () => null) : null;
 
 export const baht = (satang) => (satang == null ? null : satang / 100);
@@ -92,8 +98,11 @@ export const availOf = (l, MODELS) => ({
 /** a booking from the API → the store's booking */
 export const bookingOf = (b) => ({
   id: b.refNo, uuid: b.id, pin: b.pin || pins()[b.refNo] || null, shopId: b.shopSlug,
+  /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
+  shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
+    openTime: b.openTime, closeTime: b.closeTime } : null,
   from: dayTh(b.pickAt), to: dayTh(b.returnAt), pick: timeTh(b.pickAt), drop: timeTh(b.returnAt), days: b.rentalDays,
-  lines: b.items.map((i) => ({ model: i.model, plan: i.ratePlanCode, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
+  lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
   addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)
   bikes: b.bikeCount, rent: baht(b.rentAmount), extra: baht(b.addonsAmount), total: baht(b.totalAmount), save: baht(b.discountAmount),

@@ -3,8 +3,9 @@
 /* KheePai-style sponsors: the bar of outside brands on top of every page, the coupons page and brand ads among the
    results (src/data/sponsors.js, src/ads.js, src/apps/customer/pages/sponsors.js). Turned off once to be like
    Booking.com; on again since 2026-12-12 at the owner's request ("เพิ่มผู้สนับสนุนแบบ kheepai").
-   In the search results the shops' own sponsored places come first; brand ads fill the places no shop takes. */
-export const THIRD_PARTY_SPONSORS = true;
+   In the search results the shops' own sponsored places come first; brand ads fill the places no shop takes.
+   The back office switches it (sys.settings site.sponsors, 0061); applySettings below keeps this binding up to date. */
+export let THIRD_PARTY_SPONSORS = true;
 
 export const SAMPLE_BID = 3;                // what the sample shops bid per click for a sponsored place (the partner's own bid is set on its page)
 
@@ -27,6 +28,20 @@ export const SETTINGS = {
   'pms.overbooking_before_pickup_hours': 3,   // ...and no later than this long before pick-up
   'review.packages': true,               // a new or changed package (bike + trip) waits for the team before it shows; off: it shows at once (0026)
   'pricing.package_max_discount': 0.5,   // the most a package may take off its full price (bike for the minimum days + the trip for one)
+  /* 0061: what used to be written into the code. Text '' = not set yet: the pages show nothing rather than a made-up value */
+  'company.name': '', 'company.reg_no': '', 'company.address': '', 'company.email': '', 'company.dpo_email': '', 'company.phone': '',
+  'support.open_time': '', 'support.close_time': '',   // when the team answers, 'HH:MM' (both or neither)
+  'site.sponsors': true,                 // THIRD_PARTY_SPONSORS
+  'legal.updated_on': '2026-12-13',      // LEGAL_UPDATED
+  'legal.reviewed': false,               // LEGAL_REVIEWED
+  'ads.bid_min': 100, 'ads.bid_max': 2000, 'ads.bid_default': 400,   // a shop's bid per click, satang
+  'new_shop.open_time': '08:00', 'new_shop.close_time': '20:00', 'new_shop.deposit': 100000, 'new_shop.free_cancel_hours': 24,
+  'booking.addons_cutoff_hours': 2,      // add-ons can be added to a confirmed booking until this long before pick-up
+  'booking.contact_days': 7,             // the shop sees the traveller's email and phone until this many days after the return
+  'reminder.pickup_hours': 26, 'reminder.return_hours': 14, 'reminder.review_after_hours': 20,
+  'admin.pickup_overdue_hours': 3, 'admin.low_review_score': 5, 'admin.question_waiting_days': 2, 'admin.no_show_days': 90,
+  'shop_closing.notice_days': 7,
+  'legal.document_keep_days': 90,        // an application's papers are deleted this long after the team decided
 };
 /** the setting that prices full insurance for a bike of this engine size */
 export const insuranceKey = (cc) => (cc <= 160 ? 'insurance.small_per_day' : cc <= 400 ? 'insurance.mid_per_day' : 'insurance.big_per_day');
@@ -38,6 +53,7 @@ export let PREFERRED_MIN_SCORE = SETTINGS['preferred.min_score'];
 export let REVIEW_DAYS = SETTINGS['review.days'];
 export let INDEX_MIN = SETTINGS['seo.index_min'];
 export let BOOKING_RECORDS_YEARS = SETTINGS['legal.booking_records_years'];
+export let DOCUMENT_KEEP_DAYS = SETTINGS['legal.document_keep_days'];
 
 /** take the server's settings ({ key: value }, keys this code does not know are ignored) */
 export function applySettings(values = {}) {
@@ -48,14 +64,24 @@ export function applySettings(values = {}) {
   REVIEW_DAYS = SETTINGS['review.days'];
   INDEX_MIN = SETTINGS['seo.index_min'];
   BOOKING_RECORDS_YEARS = SETTINGS['legal.booking_records_years'];
+  DOCUMENT_KEEP_DAYS = SETTINGS['legal.document_keep_days'];
+  THIRD_PARTY_SPONSORS = SETTINGS['site.sponsors'];
+  LEGAL_UPDATED = SETTINGS['legal.updated_on'];
+  LEGAL_REVIEWED = SETTINGS['legal.reviewed'];
+  Object.assign(COMPANY, companyOf(SETTINGS));
 }
 
-/** Who runs the site, for ข้อกำหนดการใช้งาน and นโยบายความเป็นส่วนตัว (src/apps/customer/pages/legal.js).
-    Fill in before launch: an empty value shows as a highlighted blank, and the pages say they are a draft until
-    LEGAL_REVIEWED is true (after a lawyer has read them). */
-export const COMPANY = { name: '', regNo: '', address: '', email: '', dpoEmail: '', phone: '' };
-export const LEGAL_UPDATED = '2026-12-13';
-export const LEGAL_REVIEWED = false;
+/** Who runs the site, for ข้อกำหนดการใช้งาน and นโยบายความเป็นส่วนตัว (src/apps/customer/pages/legal.js), the footer,
+    the help page and the suspended shop's bar. Set in หลังบ้าน › ค่าตั้งค่ากลาง › บริษัทและติดต่อ (sys.settings company.*,
+    0061): an empty value shows as a highlighted blank on the legal pages and not at all elsewhere, and those pages say
+    they are a draft until legal.reviewed is on (after a lawyer has read them). One object, filled in place. */
+function companyOf(v) {
+  return { name: v['company.name'], regNo: v['company.reg_no'], address: v['company.address'], email: v['company.email'],
+    dpoEmail: v['company.dpo_email'], phone: v['company.phone'], supportOpen: v['support.open_time'], supportClose: v['support.close_time'] };
+}
+export const COMPANY = companyOf(SETTINGS);
+export let LEGAL_UPDATED = SETTINGS['legal.updated_on'];
+export let LEGAL_REVIEWED = SETTINGS['legal.reviewed'];
 
 /* the score bands of the shop's "all reviews" filter, out of 10 as on the big booking sites: [from, below].
    Used by the reviews API (server/routes/public.js) and by the shop page when it runs on its sample data. */

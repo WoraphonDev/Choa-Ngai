@@ -12,7 +12,7 @@ import { cityOf, placePhoto, iso, addDays, today } from '../../../data/catalog.j
 import { CATEGORY_ICON } from '../../../data/tours.js';
 import { icon, esc, dShort, LOCALE } from '../../../ui.js';
 import { T, pickName } from '../../../i18n.js';
-import { allTours, packagesOf, runsOn, TOUR_CATEGORIES, TOUR_LIMITS } from '../../../tours.js';
+import { allTours, packagesOf, runsOn, tourCategories, TOUR_LIMITS } from '../../../tours.js';
 import { packageCard, openPackage } from '../packages-ui.js';
 import { tourCard, openTour, catName } from '../tours-ui.js';
 
@@ -27,7 +27,7 @@ const shelf = (key, list, cardOf = card) => (list.length > ROW
   ? `<div class="cn-ap__shelf" data-shelf="${key}">${list.map((t) => `<div class="cn-ap__slide">${cardOf(t)}</div>`).join('')}</div>`
   : `<div class="cn-tgrid cn-ap__row">${list.map(cardOf).join('')}</div>`);
 const kindChips = (list, value, name) => {
-  const kinds = [['all', T('ทั้งหมด')], ...TOUR_CATEGORIES.filter((c) => list.some((t) => t.category === c)).map((c) => [c, catName(c)])];
+  const kinds = [['all', T('ทั้งหมด')], ...tourCategories({ all: true }).filter((c) => list.some((t) => t.category === c)).map((c) => [c, catName(c)])];
   return kinds.length > 2 ? `<div class="cn-tours__chips">${C.chips(kinds, value, { name })}</div>` : '';
 };
 const byCount = (a, b) => b.n - a.n;
@@ -56,7 +56,7 @@ export default {
     const r0 = route?.query || {};
     if (PLACES.some((p) => p.city === r0.city || p.id === r0.city)) q.city = PLACES.find((p) => p.city === r0.city || p.id === r0.city).city;
     if (/^\d{4}-\d{2}-\d{2}$/.test(r0.day || '') && r0.day >= today()) q.day = r0.day;
-    if (TOUR_CATEGORIES.includes(r0.cat)) q.cat = r0.cat;
+    if (tourCategories({ all: true }).includes(r0.cat)) q.cat = r0.cat;
 
     /* ---------- the search box: where · which day · search ---------- */
     const sbox = el.querySelector('.cn-ap__search');
@@ -111,7 +111,7 @@ export default {
     /* ---------- browsing ---------- */
     function drawBrowse() {
       cars.forEach((c) => c?.destroy?.()); cars.clear();
-      const kinds = TOUR_CATEGORIES.map((c) => ({ c, n: list.filter((t) => t.category === c).length })).filter((x) => x.n);
+      const kinds = tourCategories({ all: true }).map((c) => ({ c, n: list.filter((t) => t.category === c).length })).filter((x) => x.n);
       const places = PLACES.map((p) => ({ city: p.city, n: countIn(p.city) })).filter((x) => x.n).sort(byCount);
       const popular = list.filter((t) => t.bookedWeek >= POPULAR_MIN).sort((a, b) => b.bookedWeek - a.bookedWeek).slice(0, 10);
       const sec = (key, title, sub, body, more = '') => `<section class="cn-ap__sec" data-sec="${key}"><div class="cn-ap__shead"><div><h2 class="cn-h2">${title}</h2>${sub ? `<p class="cn-muted">${sub}</p>` : ''}</div>${more}</div>${body}</section>`;

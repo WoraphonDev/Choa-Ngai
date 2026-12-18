@@ -18,7 +18,7 @@ import { T, LANG } from '../../../i18n.js';
 import { MODELS } from '../../../data/catalog.js';
 import { myPackages, savePackage, setPackageStatus, packageOff, PACKAGE_LIMITS } from '../../../tours.js';
 import { myTours, saveTour, setTourStatus, addTourPhoto, removeTourPhoto, dayBookings, checkTourPin, markTourBooking, closeDeparture, openDeparture,
-  TOUR_CATEGORIES, CATEGORY_TH, CANCEL_CHOICES, TOUR_LIMITS, today } from '../../../tours.js';
+  tourCategories, categoryName, CANCEL_CHOICES, TOUR_LIMITS, today } from '../../../tours.js';
 
 const nm = (o) => (o ? (LANG === 'en' && o.en) || o.th : '');
 const STATUS = () => ({ pending: [T('รอทีมงานตรวจ'), 'warn'], published: [T('ขายอยู่'), 'good'], rejected: [T('ไม่ผ่านการตรวจ'), 'bad'], paused: [T('พักขาย'), ''] });
@@ -64,7 +64,7 @@ const tripRow = (t) => {
   const [label, tone] = STATUS()[t.status] || [t.status, ''];
   return `<li class="gk-card cn-pttrip" data-trip="${esc(t.uuid)}">
     <img src="${esc(t.photos[0])}" alt="" loading="lazy">
-    <div class="cn-pttrip__main"><p class="cn-pttrip__top">${C.tag(label, tone)}<small>${T(CATEGORY_TH[t.category])}</small></p>
+    <div class="cn-pttrip__main"><p class="cn-pttrip__top">${C.tag(label, tone)}<small>${esc(categoryName(t.category, LANG))}</small></p>
       <b>${esc(nm(t.title))}</b>
       <small>${baht(t.adult)}/${t.pricing === 'group' ? T('กลุ่ม') : T('คน')} · ${t.departures.map((d) => `${d.start} ${d.days.length === 7 ? T('ทุกวัน') : d.days.map((x) => DOW()[x]).join(' ')}`).join(', ')}</small>
       ${t.upcoming ? `<small>${icon('calendar')}${T('การจองที่กำลังจะถึง {n}', { n: t.upcoming })}</small>` : ''}
@@ -86,7 +86,7 @@ const formOf = (t) => (t ? {
   pricing: t.pricing, adult: t.adult, child: t.child ?? '', childMin: t.childAges?.[0] ?? 4, childMax: t.childAges?.[1] ?? 11, minAge: t.minAge ?? '', groupMax: t.groupMax ?? 6,
   seats: t.seats, hours: t.minutes / 60, meetingTh: t.meeting?.th || '', meetingEn: t.meeting?.en || '', pickup: t.pickup, pickupNoteTh: t.pickupNote?.th || '', cancelHours: t.cancelHours,
   departures: t.departures.map((d) => ({ id: d.id, start: d.start, end: d.end || '', days: d.days, labelTh: d.label.th, seats: d.seats || '' })), rowVersion: t.rowVersion,
-} : { category: 'snorkel', titleTh: '', titleEn: '', summaryTh: '', summaryEn: '', itinerary: '', includesTh: '', excludesTh: '', pricing: 'person', adult: '', child: '', childMin: 4, childMax: 11,
+} : { category: tourCategories()[0] || 'snorkel', titleTh: '', titleEn: '', summaryTh: '', summaryEn: '', itinerary: '', includesTh: '', excludesTh: '', pricing: 'person', adult: '', child: '', childMin: 4, childMax: 11,
   minAge: '', groupMax: 6, seats: 20, hours: 4, meetingTh: '', meetingEn: '', pickup: false, pickupNoteTh: '', cancelHours: 24, departures: [blankDep()] });
 
 const depRow = (d, i) => `<div class="cn-ptform__dep" data-i="${i}">
@@ -96,7 +96,7 @@ const depRow = (d, i) => `<div class="cn-ptform__dep" data-i="${i}">
     ${i ? C.btn(T('ลบรอบ'), { size: 'sm', variant: 'ghost', icon: 'trash', attrs: 'data-deldep' }) : ''}</div></div>`;
 
 const formHTML = (f) => `<form class="cn-ptform" novalidate>
-  <div class="cn-form__2">${C.field(T('ประเภท'), C.select(TOUR_CATEGORIES.map((c) => [c, T(CATEGORY_TH[c])]), f.category, 'name="category"'))}
+  <div class="cn-form__2">${C.field(T('ประเภท'), C.select([...new Set([...tourCategories(), ...(f.category ? [f.category] : [])])].map((c) => [c, categoryName(c, LANG)]), f.category, 'name="category"'))}
     ${C.field(T('ยกเลิกฟรีก่อนออกเดินทาง'), C.select(CANCEL_CHOICES.map((h) => [String(h), h ? T('{n} ชม.', { n: h }) : T('ถึงเวลาออก')]), String(f.cancelHours), 'name="cancelHours"'))}</div>
   ${C.field(T('ชื่อทริป'), C.input({ value: f.titleTh, placeholder: T('เช่น ดำน้ำตื้นรอบเกาะ 5 จุด รวมเกาะนางยวน'), a: `name="titleTh" required minlength="${TOUR_LIMITS.title[0]}" maxlength="${TOUR_LIMITS.title[1]}"` }))}
   ${C.field(T('รายละเอียดสั้นๆ'), `<textarea class="gk-input" name="summaryTh" rows="3" maxlength="${TOUR_LIMITS.summary}" placeholder="${T('ไปไหน ทำอะไร เหมาะกับใคร')}">${esc(f.summaryTh)}</textarea>`)}

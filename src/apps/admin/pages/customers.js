@@ -45,7 +45,7 @@ export default {
           const k = r.kpi;
           kpis.innerHTML = C.kpi('ลูกค้าทั้งหมด', n(k.customers), `+${n(k.new30)} ใน 30 วัน`)
             + C.kpi('จองซ้ำ 2 ครั้งขึ้นไป', n(k.repeat), k.customers ? `${Math.round((k.repeat / k.customers) * 100)}% ของลูกค้า` : '')
-            + C.kpi('ไม่มารับรถใน 90 วัน', n(k.noShow90), `${n(k.noShowTwice)} คนไม่มา 2 ครั้งขึ้นไป`, k.noShow90 ? 'cn-kpi--warn' : '')
+            + C.kpi(`ไม่มารับรถใน ${k.noShowDays ?? 90} วัน`, n(k.noShow90), `${n(k.noShowTwice)} คนไม่มา 2 ครั้งขึ้นไป`, k.noShow90 ? 'cn-kpi--warn' : '')
             + C.kpi('ถูกบล็อก', n(k.blocked), 'จองใหม่ไม่ได้', k.blocked ? 'cn-kpi--bad' : '');
         }
         return { rows: r.customers, total: r.total };

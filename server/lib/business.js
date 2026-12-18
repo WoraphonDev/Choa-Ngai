@@ -5,12 +5,7 @@
    Any change after sending or after approval makes it a draft again, to be sent and checked again. */
 import { z } from 'zod';
 
-/** bank code → name, the order a Thai person expects them in (the web words them the same: partner-business.js) */
-export const BANKS = {
-  bbl: 'ธนาคารกรุงเทพ', kbank: 'ธนาคารกสิกรไทย', ktb: 'ธนาคารกรุงไทย', scb: 'ธนาคารไทยพาณิชย์', bay: 'ธนาคารกรุงศรีอยุธยา',
-  ttb: 'ธนาคารทหารไทยธนชาต', gsb: 'ธนาคารออมสิน', baac: 'ธ.ก.ส.', ghb: 'ธนาคารอาคารสงเคราะห์', kkp: 'ธนาคารเกียรตินาคินภัทร',
-  cimb: 'ธนาคารซีไอเอ็มบี ไทย', uob: 'ธนาคารยูโอบี', lhb: 'ธนาคารแลนด์ แอนด์ เฮ้าส์', tisco: 'ธนาคารทิสโก้', icbc: 'ธนาคารไอซีบีซี (ไทย)',
-};
+/* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · the route checks the code is live (mustChoose) */
 
 /** a Thai ID card number or tax ID: 13 digits, the last one a check digit of the first 12 */
 export function validTaxId(s) {
@@ -34,7 +29,7 @@ export const ProfileIn = z.object({
   payoutMethod: z.enum(['promptpay', 'bank']),
   promptpayId: z.string().transform(digits).transform((s) => s || null)
     .refine((s) => s === null || /^0\d{9}$/.test(s) || validTaxId(s), { message: 'bad_promptpay' }),
-  bankCode: z.enum(Object.keys(BANKS)).nullable(),
+  bankCode: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/).nullable(),
   bankAccountNo: z.string().transform(digits).transform((s) => s || null).refine((s) => s === null || /^\d{10,15}$/.test(s), { message: 'bad_account' }),
   accountName: text(2, 200),
 }).refine((v) => (v.bankCode === null) === (v.bankAccountNo === null), { message: 'bank_pair', path: ['bankAccountNo'] });

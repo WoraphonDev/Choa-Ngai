@@ -10,7 +10,7 @@ import { STATUS, when } from './trips.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { T } from '../../../i18n.js';
-import { REVIEW_DAYS } from '../../../config.js';
+import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
 import { googleUrl, downloadIcs, directionsUrl } from '../../../calendar.js';
 import { myTourBookings, onTours, dropsPackage, packageTripOf, cancelPackageTripHere } from '../../../tours.js';
 import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui.js';
@@ -18,7 +18,7 @@ import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui
 const current = (route) => store.booking(route?.params?.id || '');
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */
 const pickTime = (b) => new Date(`${b.from}T${b.pick}:00+07:00`);
-const canAdd = (b) => b.status === 'confirmed' && pickTime(b) - Date.now() > 2 * 36e5;
+const canAdd = (b) => b.status === 'confirmed' && pickTime(b) - Date.now() > SETTINGS['booking.addons_cutoff_hours'] * 36e5;
 const moreAddons = (b, shop) => addonsOf(shop).filter((a) => !b.addons.some((x) => x.id === a.id));
 const PAY = { shop: T('จ่ายที่ร้านตอนรับรถ'), promptpay: T('พร้อมเพย์'), card: T('บัตรเครดิต/เดบิต') };
 const STAGE = { confirmed: 'pickup', riding: 'riding', done: 'returned', noshow: 'pickup', cancelled: 'booked' };
@@ -134,7 +134,7 @@ export default {
           <b class="cn-bsum__title">${T('จัดการการจอง')}</b>
           ${b.status === 'confirmed' ? `<ul class="cn-terms">${overbookingOf(b)?.late ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b> เพราะร้านจัดรถให้ไม่ได้')}</span></li>` : fee ? `<li class="is-muted">${icon('info')}<span>${T('ยกเลิกตอนนี้มีค่าธรรมเนียม {fee}', { fee: baht(fee) })}</span></li>` : `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li>`}</ul>
             ${C.btn(T('เปลี่ยนวันที่'), { icon: 'calendar', block: true, attrs: `data-act="dates" ${store.remote && b.pay === 'now' ? 'disabled' : locked ? T('disabled data-tip="แพ็กเกจราคาพิเศษเปลี่ยนวันไม่ได้"') : packLocked ? T('disabled data-tip="การจองแบบแพ็กเกจรถ + ทริปเปลี่ยนวันไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : !store.canRebook() ? T('disabled data-tip="ยังเปลี่ยนวันผ่านระบบไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : ''}` })}` : ''}
-          ${b.status === 'confirmed' && (!store.remote || b.pay !== 'now') && moreAddons(b, shop).length ? C.btn(T('เพิ่มบริการเสริม'), { icon: 'plus', block: true, variant: canAdd(b) ? 'primary' : '', attrs: `data-act="addons" ${canAdd(b) ? '' : `disabled data-tip="${T('เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ ตอนนี้แจ้งร้านโดยตรงแทน')}"`}` }) : ''}
+          ${b.status === 'confirmed' && (!store.remote || b.pay !== 'now') && moreAddons(b, shop).length ? C.btn(T('เพิ่มบริการเสริม'), { icon: 'plus', block: true, variant: canAdd(b) ? 'primary' : '', attrs: `data-act="addons" ${canAdd(b) ? '' : `disabled data-tip="${T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้แจ้งร้านโดยตรงแทน', { h: SETTINGS['booking.addons_cutoff_hours'] })}"`}` }) : ''}
           ${C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' })}
           ${b.status === 'confirmed' ? C.btn(T('ยกเลิกการจอง'), { variant: 'ghost', block: true, attrs: 'data-act="cancel"' }) : ''}
           ${store.canManage(b.shopId) ? (store.remote
@@ -247,7 +247,7 @@ export default {
       history.replaceState(null, '', `#/trips/${b.id}`);
       const btn = el.querySelector('[data-act="addons"]');
       if (btn && !btn.disabled) setTimeout(() => acts.addons(btn), 200);
-      else if (b.status === 'confirmed') toast(canAdd(b) ? T('การจองนี้มีบริการเสริมครบแล้ว') : T('เพิ่มบริการเสริมได้ถึง 2 ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน'), { icon: 'info' });
+      else if (b.status === 'confirmed') toast(canAdd(b) ? T('การจองนี้มีบริการเสริมครบแล้ว') : T('เพิ่มบริการเสริมได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน', { h: SETTINGS['booking.addons_cutoff_hours'] }), { icon: 'info' });
     }
     return () => { offTours(); offIdeas?.(); unsub(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); obAlert?.destroy?.(); };
   },
@@ -315,7 +315,7 @@ function addAddons(b, shop, anchor, done) {
     : a.id === 'helmet2' ? T('สำหรับคนซ้อน กฎหมายบังคับใส่หมวกทั้งสองคน') : '');
   drawer({
     title: T('เพิ่มบริการเสริม'), sub: `${T('การจอง {id}', { id: b.id })} · ${shop.name}`, anchor,
-    body: C.raw(`<div class="cn-addmore"><p class="cn-muted">${T('เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ จ่ายที่ร้านตอนรับรถ ร้านได้รับแจ้งทันที')}</p>
+    body: C.raw(`<div class="cn-addmore"><p class="cn-muted">${T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ จ่ายที่ร้านตอนรับรถ ร้านได้รับแจ้งทันที', { h: SETTINGS['booking.addons_cutoff_hours'] })}</p>
       <div class="cn-addons">${list.map((a) => { const n = lineOf(a); return `<label class="cn-addon"><input type="checkbox" name="more" value="${a.id}"><span>${esc(a.label)}${tip(a) ? `<small class="cn-addon__tip">${tip(a)}</small>` : ''}${addonSub(a) ? `<small class="cn-addon__note">${esc(addonSub(a))}</small>` : ''}</span>
         <b class="${n ? '' : 'is-free'}">${n ? `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}` : T('ฟรี')}${n && a.per === 'day' ? `<small>${baht(n)}</small>` : ''}</b></label>`; }).join('')}</div>
       <div data-where hidden><div class="cn-form">
@@ -347,7 +347,7 @@ function addAddons(b, shop, anchor, done) {
           done();
         } catch (err) {
           go.disabled = false; go.classList.remove('gk-is-busy');
-          toast(err.code === 'too_late' ? T('เพิ่มได้ถึง 2 ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน') : err.code === 'addon_already_booked' ? T('มีบริการนี้ในการจองแล้ว') : T('เพิ่มไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(err.code === 'too_late' ? T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน', { h: SETTINGS['booking.addons_cutoff_hours'] }) : err.code === 'addon_already_booked' ? T('มีบริการนี้ในการจองแล้ว') : T('เพิ่มไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     },
