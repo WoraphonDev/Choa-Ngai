@@ -1,0 +1,83 @@
+/* หลังบ้าน › รายงาน (docs/CONTENT-AUDIT.md A11; mockup output/design/reports: A, with B's cancellations as a second tab).
+     GET /reports ? range=3|6|12|year  city=<uuid>
+   → { range: { from, to, prevFrom, prevTo }, cities, totals, previous, months, byCity, cancel: { who, noShow, noticeDays, shops } }
+   What counts:
+   - a booking is one that was paid for: holds the payment never came for (cancelled by the platform with no team event)
+     are left out, and so are bookings still awaiting payment;
+   - each booking counts in the month it was made (Thai time), cancelled or not; the value and the commission are of the
+     bookings that were not cancelled, in baht;
+   - the previous period is as long and ends as many months before (the same days a year ago for "year").
+   Who cancelled: guest (by themselves), moved (the shop had no bike, the traveller moved to another shop), shop, team.
+   A no-show is not a cancellation and is counted on its own. */
+import { z } from 'zod';
+import { parse } from '../lib/http.js';
+
+const ReportQ = z.object({
+  range: z.enum(['3', '6', '12', 'year']).default('12'),
+  city: z.string().uuid().optional(),
+});
+
+export function mountReports(r, { db, as }) {
+  r.get('/reports', (c) => as(db, c, async (tx) => {
+    const q = parse(ReportQ, c.req.query());
+    const back = q.range === 'year' ? 12 : Number(q.range);
+    const start = q.range === 'year' ? tx`date_trunc('year', now() at time zone 'Asia/Bangkok')` : tx`date_trunc('month', now() at time zone 'Asia/Bangkok') - ${`${back - 1} months`}::interval`;
+    const [range] = await tx`select (${start}) at time zone 'Asia/Bangkok' as from, now() as to,
+                                    ((${start}) - ${`${back} months`}::interval) at time zone 'Asia/Bangkok' as prev_from, now() - ${`${back} months`}::interval as prev_to`;
+    const city = q.city ? tx`and s.city_id = ${q.city}` : tx``;
+    /* the bookings of the report, with what the report needs of each */
+    const rows = (from, to) => tx`
+      select b.id, b.shop_id, s.city_id, b.status, b.cancelled_by, b.moved_to_booking_id, b.created_at, b.cancelled_at, b.pick_at,
+             b.total_amount, b.commission_amount
+      from booking.bookings b join shop.shops s on s.id = b.shop_id
+      where b.archived_at is null and b.status <> 'awaiting_payment' and b.created_at >= ${from} and b.created_at < ${to} ${city}
+        and not (b.status = 'cancelled' and b.cancelled_by = 'platform'
+                 and not exists (select 1 from booking.booking_events e where e.booking_id = b.id and e.kind = 'cancelled' and e.actor_type = 'platform'))`;
+    const sum = (from, to) => tx`
+      select count(*)::int as bookings, count(*) filter (where status = 'cancelled')::int as cancelled,
+             count(*) filter (where status = 'no_show')::int as no_show,
+             coalesce(sum(total_amount) filter (where status <> 'cancelled'), 0) / 100 as value,
+             coalesce(sum(commission_amount) filter (where status <> 'cancelled'), 0) / 100 as commission
+      from (${rows(from, to)}) x`;
+    const [[totals], [previous]] = await Promise.all([sum(range.from, range.to), sum(range.prevFrom, range.prevTo)]);
+    const months = await tx`
+      select to_char(m, 'YYYY-MM') as month, count(x.id)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
+             coalesce(sum(x.total_amount) filter (where x.status <> 'cancelled'), 0) / 100 as value
+      from generate_series((${start})::date, (now() at time zone 'Asia/Bangkok')::date, interval '1 month') m
+      left join (${rows(range.from, range.to)}) x on date_trunc('month', x.created_at at time zone 'Asia/Bangkok') = m
+      group by m order by m`;
+    const byCity = await tx`
+      select ci.id, ci.name_th, ci.name_en,
+             (select count(*) from shop.shops s2 where s2.city_id = ci.id and s2.status = 'active' and s2.archived_at is null)::int as shops,
+             count(x.id)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
+             coalesce(sum(x.total_amount) filter (where x.status <> 'cancelled'), 0) / 100 as value
+      from (${rows(range.from, range.to)}) x join catalog.cities ci on ci.id = x.city_id
+      group by ci.id order by count(x.id) desc, ci.name_th`;
+    const [cancel] = await tx`
+      select count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and cancelled_by = 'guest')::int as guest,
+             count(*) filter (where status = 'cancelled' and moved_to_booking_id is not null)::int as moved,
+             count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and cancelled_by = 'shop')::int as shop,
+             count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and (cancelled_by = 'platform' or cancelled_by is null))::int as team,
+             count(*) filter (where status = 'no_show')::int as no_show,
+             round((avg(extract(epoch from pick_at - cancelled_at)) filter (where status = 'cancelled' and cancelled_by = 'guest' and moved_to_booking_id is null
+                                                                             and cancelled_at < pick_at) / 86400)::numeric, 1) as notice_days
+      from (${rows(range.from, range.to)}) x`;
+    /* the shops that cancelled most themselves, with how much of their bookings that is */
+    const shops = await tx`
+      select s.id, s.name_th, ci.name_th as city, count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop' and x.moved_to_booking_id is null)::int as cancelled,
+             count(*)::int as bookings
+      from (${rows(range.from, range.to)}) x join shop.shops s on s.id = x.shop_id left join catalog.cities ci on ci.id = s.city_id
+      group by s.id, ci.name_th having count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop' and x.moved_to_booking_id is null) > 0
+      order by 4 desc, 5 desc limit 5`;
+    const cities = await tx`select ci.id, ci.name_th from catalog.cities ci where ci.archived_at is null
+                              and exists (select 1 from shop.shops s where s.city_id = ci.id and s.archived_at is null) order by ci.name_th`;
+    const num = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Number(v)]));
+    return c.json({
+      range, cities, totals: num(totals), previous: num(previous),
+      months: months.map((m) => ({ month: m.month, bookings: m.bookings, cancelled: m.cancelled, value: Number(m.value) })),
+      byCity: byCity.map((x) => ({ ...x, value: Number(x.value) })),
+      cancel: { who: { guest: cancel.guest, moved: cancel.moved, shop: cancel.shop, team: cancel.team }, noShow: cancel.noShow,
+        noticeDays: cancel.noticeDays == null ? null : Number(cancel.noticeDays), shops },
+    });
+  }));
+}
