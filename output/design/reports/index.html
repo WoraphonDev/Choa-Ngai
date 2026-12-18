@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · รายงานหลังบ้าน (A11)</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { max-width: 1240px; margin: 0 auto; padding: 26px 28px 40px; display: grid; gap: 16px; }
+    .mk h1, .mk h2, .mk h3, .mk p { margin: 0; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 32px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk h2 { font-size: var(--gk-fs-lg, 20px); }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .card { display: grid; gap: 14px; align-content: start; }
+    .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .card > header > div { display: grid; gap: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .grow { flex: 1; min-width: 0; }
+    .sample { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 99px; background: var(--gk-warn-soft); color: var(--gk-warn-text); font-size: var(--gk-fs-xs); font-weight: 600; }
+    .sample svg { width: 13px; height: 13px; }
+    .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .filters > * { flex: none; }
+    .filters .gk-select, .filters select { width: auto; min-width: 170px; }
+    .filters .push { margin-left: auto; }
+    .up { color: var(--gk-good-text); } .down { color: var(--gk-bad-text); }
+    .info { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .xs svg { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; }
+    .phone .tip { display: none; }
+    .info svg { flex: none; margin-top: 2px; width: 16px; height: 16px; }
+
+    /* stat tiles */
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .kpi { display: grid; gap: 4px; padding: 16px 18px; }
+    .kpi small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .kpi b { font-size: 28px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+    .kpi span { font-size: var(--gk-fs-xs); }
+
+    /* bar chart: one series, the brand accent; gridlines recessive; values on hover, the latest and the peak labelled */
+    .bars { --h: 220px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
+    .bars__y { position: relative; height: var(--h); font-size: 11px; color: var(--gk-muted); text-align: right; }
+    .bars__y span { position: absolute; right: 0; transform: translateY(50%); font-variant-numeric: tabular-nums; }
+    .bars__plot { position: relative; height: var(--h); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; align-items: end;
+      border-bottom: 1px solid var(--gk-line); }
+    .bars__grid { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--gk-line) 80%, transparent); pointer-events: none; }
+    .bar { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+    .bar i { display: block; width: min(28px, 70%); border-radius: 4px 4px 0 0; background: var(--gk-accent); }
+    .bar.part i { background: repeating-linear-gradient(135deg, var(--gk-accent) 0 4px, color-mix(in srgb, var(--gk-accent) 45%, var(--gk-card)) 4px 8px); }
+    .bar b { position: absolute; font-size: 11px; font-weight: 700; transform: translateY(-4px); white-space: nowrap; }
+    .bars__x { grid-column: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; font-size: 11px; color: var(--gk-muted); text-align: center; }
+    .bar:hover i { filter: brightness(.92); }
+    .tip { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--y) + 10px); transform: translateX(-50%); padding: 8px 10px; border-radius: 10px; background: var(--gk-card); border: 1px solid var(--gk-line);
+      box-shadow: 0 10px 24px rgb(0 0 0 / .12); font-size: var(--gk-fs-xs); white-space: nowrap; display: grid; gap: 2px; text-align: left; }
+    .tip b { position: static; transform: none; font-size: var(--gk-fs-sm); }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .legend span { display: inline-flex; gap: 6px; align-items: center; }
+    .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--gk-accent); }
+    .sw.part { background: repeating-linear-gradient(135deg, var(--gk-accent) 0 2px, color-mix(in srgb, var(--gk-accent) 45%, var(--gk-card)) 2px 4px); }
+
+    /* tables */
+    .tbl { width: 100%; border-collapse: collapse; font-size: var(--gk-fs-sm); font-variant-numeric: tabular-nums; }
+    .tbl th { text-align: right; font-size: var(--gk-fs-xs); color: var(--gk-muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--gk-line); white-space: nowrap; }
+    .tbl td { text-align: right; padding: 11px 10px; border-bottom: 1px solid var(--gk-line); white-space: nowrap; }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; padding-left: 0; }
+    .tbl tfoot td { font-weight: 700; border-bottom: 0; }
+    .tbl td small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .share { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+    .share i { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--gk-accent); }
+    .share span { min-width: 36px; }
+    .flag { display: inline-flex; gap: 4px; align-items: center; color: var(--gk-bad-text); font-weight: 700; }
+    .flag svg { width: 14px; height: 14px; }
+
+    /* B: tabs + cancellations */
+    .two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .line { width: 100%; height: 220px; display: block; overflow: visible; }
+    .line text { font-size: 11px; fill: var(--gk-muted); }
+    .stack { display: flex; height: 28px; gap: 2px; border-radius: 6px; overflow: hidden; }
+    .stack i { display: block; height: 100%; }
+    .who { display: grid; gap: 10px; }
+    .who > div { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: var(--gk-fs-sm); }
+    .who .sw { width: 12px; height: 12px; }
+    .who b { font-variant-numeric: tabular-nums; }
+
+    /* C: heatmap month × city */
+    .hm { overflow-x: auto; }
+    .hm table { border-collapse: separate; border-spacing: 2px; font-size: var(--gk-fs-xs); font-variant-numeric: tabular-nums; min-width: 100%; }
+    .hm th { font-weight: 600; color: var(--gk-muted); padding: 6px 4px; white-space: nowrap; }
+    .hm th:first-child, .hm td:first-child { position: sticky; left: 0; background: var(--gk-card); text-align: left; padding-left: 0; z-index: 1; }
+    .hm td { text-align: center; padding: 9px 4px; border-radius: 6px; min-width: 52px; white-space: nowrap; }
+    .hm td:first-child { font-size: var(--gk-fs-sm); font-weight: 600; color: var(--gk-text); }
+    .hm td.sum { background: var(--gk-card-2); font-weight: 700; }
+    .hm tr.tot td { font-weight: 700; background: var(--gk-card-2); }
+    .card > header > .ramp, .ramp { display: flex; gap: 2px; align-items: center; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .ramp i { width: 22px; height: 10px; border-radius: 3px; }
+
+    /* phone */
+    .phone .mk { padding: 18px 16px 30px; }
+    .phone .mk__title { font-size: 26px; }
+    .phone .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .phone .kpi { padding: 12px 14px; }
+    .phone .kpi b { font-size: 22px; }
+    .phone .two { grid-template-columns: minmax(0, 1fr); }
+    .phone .bars { --h: 170px; grid-template-columns: 34px minmax(0, 1fr); }
+    .phone .bars__x span:nth-child(even) { visibility: hidden; }
+    .phone .filters .push { margin-left: 0; }
+    .phone .filters > * { flex: 1 1 auto; }
+    .phone .hideph { display: none; }
+    .hidepc { display: none; }
+    .phone .hidepc { display: grid; }
+    .cityc { display: grid; gap: 0; }
+    .cityc.hidepc { display: none; }
+    .phone .cityc.hidepc { display: grid; }
+    .cityc > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .cityc > div:first-child { border-top: 0; }
+    .cityc small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .cityc .share { justify-content: flex-start; grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'A', phone = q.has('phone');
+    const ic = (n) => C.icon(n);
+    const N = (n) => Math.round(n).toLocaleString('th-TH');
+    const B = (n) => `฿${N(n)}`;
+    const head = (sub) => `<div><p class="mk__eyebrow">หลังบ้าน</p><h1 class="mk__title">รายงาน</h1><p class="mut">${sub}</p></div>`;
+    const sample = `<span class="sample">${ic('info')}ตัวเลขตัวอย่าง: ข้อมูลใน DB ตอนนี้มีแต่ข้อมูลทดสอบ</span>`;
+
+    /* ---------- sample data: ม.ค.–ธ.ค. 2026 (ธ.ค. ถึงวันที่ 18), 8 cities, 21 open shops ---------- */
+    const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const BK = [412, 398, 455, 520, 380, 290, 340, 365, 310, 468, 612, 451];       // bookings made in the month
+    const CX = [38, 33, 42, 52, 38, 35, 37, 36, 34, 43, 50, 33];                     // of them cancelled
+    const AVG = 1907;                                                                // average booking value
+    /* [city, bookings in 12 months, cancelled, value, open shops] */
+    const CITY = [['เชียงใหม่', 1885, 166, 3302000, 6], ['ภูเก็ต', 893, 80, 2009000, 4], ['กรุงเทพฯ', 596, 48, 1311000, 3], ['เกาะสมุย', 447, 49, 939000, 2],
+      ['กระบี่', 397, 36, 714000, 2], ['ปาย', 348, 31, 452000, 2], ['พัทยา', 248, 22, 471000, 1], ['เกาะเต่า', 187, 39, 337000, 1]];
+    const TOT = CITY.reduce((a, c) => [a[0] + c[1], a[1] + c[2], a[2] + c[3], a[3] + c[4]], [0, 0, 0, 0]);
+    const RATE = TOT[1] / TOT[0];
+    const pct = (a, b) => `${(100 * a / b).toFixed(1)}%`;
+
+    const filters = (extra = '') => `<div class="filters">${C.seg('range', [['3', '3 เดือน'], ['6', '6 เดือน'], ['12', '12 เดือน'], ['y', 'ปีนี้']], '12', { size: 'sm' })}
+      ${C.select(['ทุกเมือง', ...CITY.map((c) => c[0])], 'ทุกเมือง')}${extra}<span class="push">${C.btn('ส่งออก CSV', { icon: 'download', size: 'sm' })}</span></div>`;
+
+    const kpis = () => `<div class="kpis">
+      <div class="gk-card kpi"><small>การจอง 12 เดือน</small><b>${N(TOT[0])}</b><span class="up">▲ 18% จาก 12 เดือนก่อน</span></div>
+      <div class="gk-card kpi"><small>มูลค่าการจอง</small><b>฿${(TOT[2] / 1e6).toFixed(1)} ล้าน</b><span class="up">▲ 22%</span></div>
+      <div class="gk-card kpi"><small>อัตรายกเลิก</small><b>${pct(TOT[1], TOT[0])}</b><span class="down">▲ 0.6 จุด</span></div>
+      <div class="gk-card kpi"><small>ค่าคอมมิชชันที่ได้</small><b>฿${(TOT[2] * .12 / 1e6).toFixed(2)} ล้าน</b><span class="xs">เฉลี่ย 12% ของมูลค่า</span></div></div>`;
+
+    /* bookings by month: bars, the peak and this month labelled, a tooltip as on hover over พ.ย. */
+    const bars = (vals, { tipAt = 9, fmt = N } = {}) => {
+      const top = 700, ticks = [0, 175, 350, 525, 700];
+      const peak = vals.indexOf(Math.max(...vals));
+      return `<div class="bars"><div class="bars__y">${ticks.map((t) => `<span style="bottom:${100 * t / top}%">${N(t)}</span>`).join('')}</div>
+        <div class="bars__plot">${ticks.slice(1).map((t) => `<span class="bars__grid" style="bottom:${100 * t / top}%"></span>`).join('')}
+          ${vals.map((v, i) => `<div class="bar ${i === 11 ? 'part' : ''}" style="--y:${100 * v / top}%"><i style="height:${100 * v / top}%"></i>
+            ${i === peak || i === 11 ? `<b style="bottom:${100 * v / top}%">${fmt(v)}</b>` : ''}
+            ${i === tipAt ? `<span class="tip"><b>${MONTHS[i]} 2026 · ${N(v)} การจอง</b><span>มูลค่า ${B(v * AVG)}</span><span>ยกเลิก ${CX[i]} (${pct(CX[i], v)})</span></span>` : ''}</div>`).join('')}</div>
+        <div class="bars__x">${MONTHS.map((m) => `<span>${m}</span>`).join('')}</div></div>`;
+    };
+
+    const cityTable = () => `<table class="tbl hideph"><thead><tr><th>เมือง</th><th>ร้านที่เปิด</th><th>การจอง</th><th>สัดส่วน</th><th>มูลค่า</th><th>ยกเลิก</th></tr></thead>
+      <tbody>${CITY.map((c) => { const hi = c[2] / c[1] > RATE * 1.5; return `<tr><td><b>${c[0]}</b></td><td>${c[4]}</td><td>${N(c[1])}</td>
+        <td><div class="share"><i style="width:${160 * c[1] / CITY[0][1]}px"></i><span>${pct(c[1], TOT[0])}</span></div></td><td>${B(c[3])}</td>
+        <td>${hi ? `<span class="flag">${ic('flag')}${pct(c[2], c[1])}</span>` : pct(c[2], c[1])}</td></tr>`; }).join('')}</tbody>
+      <tfoot><tr><td>รวม 8 เมือง</td><td>${TOT[3]}</td><td>${N(TOT[0])}</td><td></td><td>${B(TOT[2])}</td><td>${pct(TOT[1], TOT[0])}</td></tr></tfoot></table>
+      <div class="cityc hidepc">${CITY.map((c) => { const hi = c[2] / c[1] > RATE * 1.5; return `<div><b>${c[0]}</b><b>${N(c[1])} การจอง</b>
+        <small>${c[4]} ร้าน · ${B(c[3])}</small><small>${hi ? `<span class="flag">${ic('flag')}ยกเลิก ${pct(c[2], c[1])}</span>` : `ยกเลิก ${pct(c[2], c[1])}`}</small>
+        <div class="share"><i style="width:${200 * c[1] / CITY[0][1]}px"></i><span class="xs">${pct(c[1], TOT[0])}</span></div></div>`; }).join('')}</div>`;
+
+    /* ---------- A: one page, everything ---------- */
+    const A = () => `${head('ยอดจองรายเดือน รายเมือง และอัตรายกเลิกของทุกร้าน ในหน้าเดียว')}${sample}
+      ${filters()}${kpis()}
+      <section class="gk-card card"><header><div><h2>การจองรายเดือน</h2><p class="xs">นับตามวันที่จอง รวมที่ยกเลิกภายหลัง</p></div>
+        <div class="legend"><span><i class="sw"></i>ทั้งเดือน</span><span><i class="sw part"></i>ธ.ค. ถึงวันที่ 18</span></div></header>${bars(BK)}</section>
+      <section class="gk-card card"><header><div><h2>รายเมือง</h2><p class="xs">เรียงตามจำนวนการจอง · ${ic('flag')} ยกเลิกมากกว่าค่าเฉลี่ยครึ่งเท่าขึ้นไป</p></div></header>${cityTable()}</section>`;
+
+    /* ---------- B: tabs, the cancellations tab open ---------- */
+    const WHO = [['ลูกค้ายกเลิกเอง', 339, '#257de0', 'ส่วนใหญ่ยกเลิกฟรีก่อนกำหนด'], ['ร้านยกเลิก', 71, '#f47230', 'รถเสีย หรือรถไม่ว่าง'], ['ไม่มารับรถ', 38, '#00b894', 'คิดค่าเช่า 1 วัน'], ['จองซ้อนเกินเวลา', 23, '#f2a600', 'ระบบยกเลิกและคืนเงินลูกค้า']];
+    const WT = WHO.reduce((a, w) => a + w[1], 0);
+    const rateLine = () => {
+      const r = BK.map((b, i) => 100 * CX[i] / b), W = 560, H = 200, lo = 0, hi = 16;
+      const x = (i) => 30 + i * (W - 40) / 11, y = (v) => 10 + (H - 30) * (1 - (v - lo) / (hi - lo));
+      const pts = r.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+      return `<svg class="line" viewBox="0 0 ${W} ${H + 10}" preserveAspectRatio="none" role="img" aria-label="อัตรายกเลิกรายเดือน">
+        ${[0, 4, 8, 12, 16].map((t) => `<line x1="30" x2="${W - 10}" y1="${y(t)}" y2="${y(t)}" stroke="var(--gk-line)" stroke-dasharray="3 3"/><text x="0" y="${y(t) + 4}">${t}%</text>`).join('')}
+        <line x1="30" x2="${W - 10}" y1="${y(100 * RATE)}" y2="${y(100 * RATE)}" stroke="var(--gk-muted)" stroke-width="1"/>
+        <text x="${W - 10}" y="${y(100 * RATE) - 6}" text-anchor="end">เฉลี่ย ${(100 * RATE).toFixed(1)}%</text>
+        <polyline points="${pts}" fill="none" stroke="var(--gk-accent)" stroke-width="2" stroke-linejoin="round"/>
+        ${r.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${i === 5 ? 5 : 3.5}" fill="var(--gk-accent)" stroke="var(--gk-card)" stroke-width="2"/>`).join('')}
+        <text x="${x(5)}" y="${y(r[5]) - 12}" text-anchor="middle" style="fill:var(--gk-text);font-weight:700">มิ.ย. ${r[5].toFixed(1)}%</text>
+        ${MONTHS.map((m, i) => `<text x="${x(i)}" y="${H + 8}" text-anchor="middle" ${phone && i % 2 ? 'visibility="hidden"' : ''}>${m}</text>`).join('')}</svg>`;
+    };
+    const SHOPS = [['เต่า ไบค์ แอนด์ ไดฟ์', 'เกาะเต่า', 14, 9.1], ['ลมทะเล บายค์', 'เกาะสมุย', 11, 6.0], ['นิมมาน วีลส์', 'เชียงใหม่', 9, 2.8], ['ป่าตอง ไรด์', 'ภูเก็ต', 8, 3.1], ['ปาย ไลฟ์ ไบค์', 'ปาย', 6, 4.2]];
+    const Bv = () => `${head('ยอดจองรายเดือน รายเมือง และอัตรายกเลิก แยกเป็นแท็บ เปิดแต่ละแท็บดูลึกได้')}${sample}
+      ${C.tabs([['bookings', 'ยอดจอง'], ['cities', 'รายเมือง'], ['cancel', 'การยกเลิก']], 'cancel')}
+      ${filters()}
+      <div class="kpis"><div class="gk-card kpi"><small>อัตรายกเลิก 12 เดือน</small><b>${pct(TOT[1], TOT[0])}</b><span class="down">▲ 0.6 จุด จาก 12 เดือนก่อน</span></div>
+        <div class="gk-card kpi"><small>ยกเลิกทั้งหมด</small><b>${N(WT)}</b><span class="xs">จาก ${N(TOT[0])} การจอง</span></div>
+        <div class="gk-card kpi"><small>ร้านเป็นคนยกเลิก</small><b>${pct(WHO[1][1], WT)}</b><span class="xs">${WHO[1][1]} ครั้ง · ลูกค้าเจอปัญหาจริง</span></div>
+        <div class="gk-card kpi"><small>ยกเลิกล่วงหน้าเฉลี่ย</small><b>4.2 วัน</b><span class="xs">ก่อนวันรับรถ</span></div></div>
+      <div class="two">
+        <section class="gk-card card"><header><div><h2>อัตรายกเลิกรายเดือน</h2><p class="xs">ยกเลิก ÷ การจองที่ทำในเดือนนั้น · มิ.ย. สูงสุดเพราะหน้าฝน</p></div></header>${rateLine()}</section>
+        <section class="gk-card card"><header><div><h2>ใครยกเลิก</h2><p class="xs">${N(WT)} ครั้งใน 12 เดือน</p></div></header>
+          <div class="stack">${WHO.map((w) => `<i style="width:${100 * w[1] / WT}%;background:${w[2]}" title="${w[0]} ${w[1]}"></i>`).join('')}</div>
+          <div class="who">${WHO.map((w) => `<div><i class="sw" style="background:${w[2]}"></i><span>${w[0]}<small class="xs" style="display:block">${w[3]}</small></span><b>${N(w[1])}</b><span class="xs">${pct(w[1], WT)}</span></div>`).join('')}</div></section>
+      </div>
+      <section class="gk-card card"><header><div><h2>ร้านที่ยกเลิกเองบ่อย</h2><p class="xs">ร้านเป็นคนยกเลิก ใน 12 เดือน · กดชื่อร้านเพื่อเปิดหน้าร้านในหลังบ้าน</p></div></header>
+        <table class="tbl"><thead><tr><th>ร้าน</th><th>ยกเลิกเอง</th><th class="hideph">ของการจองร้าน</th></tr></thead>
+        <tbody>${SHOPS.map((s) => `<tr><td><b style="color:var(--gk-accent-2)">${s[0]}</b><small>${s[1]}</small></td><td>${s[2]} ครั้ง</td><td class="hideph">${s[3] >= 6 ? `<span class="flag">${ic('flag')}${s[3].toFixed(1)}%</span>` : `${s[3].toFixed(1)}%`}</td></tr>`).join('')}</tbody></table></section>`;
+
+    /* ---------- C: month × city table, cells shaded by the chosen measure (one hue, light → dark) ---------- */
+    const SHARE = CITY.map((c) => c[1] / TOT[0]);
+    let grid = CITY.map((c, ci) => BK.map((b, mi) => {
+      const season = ['เกาะสมุย', 'เกาะเต่า'].includes(c[0]) ? [1.2, 1.2, 1.1, 1.3, .9, .6, 1.1, 1.2, .9, .8, .7, .9][mi] : ['ปาย', 'เชียงใหม่'].includes(c[0]) ? [1.1, 1.1, .9, .8, .8, .8, .9, .9, .9, 1.1, 1.3, 1.4][mi] : 1;
+      return b * SHARE[ci] * season;
+    }));
+    /* each month adds up to that month's bookings */
+    MONTHS.forEach((_, mi) => { const f = BK[mi] / grid.reduce((a, r) => a + r[mi], 0); grid.forEach((r) => { r[mi] = Math.round(r[mi] * f); }); });
+    const max = Math.max(...grid.flat());
+    const shade = (v) => { const t = v / max; return `background:color-mix(in srgb, var(--gk-accent) ${Math.round(8 + 72 * t)}%, var(--gk-card));color:${t > .75 ? '#fff' : 'var(--gk-text)'}`; };
+    const Cv = () => `${head('ตารางเดือน × เมือง ดูทีเดียวว่าเมืองไหนช่วงไหนจองมาก เลือกได้ว่าจะดูจำนวน มูลค่า หรืออัตรายกเลิก')}${sample}
+      ${filters(C.seg('measure', [['n', 'จำนวนจอง'], ['v', 'มูลค่า'], ['x', 'อัตรายกเลิก']], 'n', { size: 'sm' }))}
+      ${kpis()}
+      <section class="gk-card card"><header><div><h2>การจองรายเดือน แยกเมือง</h2><p class="xs">สีเข้ม = จองมาก · ธ.ค. ถึงวันที่ 18 · กดช่องเพื่อเปิดรายการจองของเมืองและเดือนนั้น</p></div>
+        <div class="ramp">น้อย${[10, 30, 50, 70, 85].map((p) => `<i style="background:color-mix(in srgb, var(--gk-accent) ${p}%, var(--gk-card))"></i>`).join('')}มาก</div></header>
+        <div class="hm"><table><thead><tr><th>เมือง</th>${MONTHS.map((m) => `<th>${m}</th>`).join('')}<th>รวม</th></tr></thead>
+          <tbody>${CITY.map((c, ci) => `<tr><td>${c[0]}</td>${grid[ci].map((v) => `<td style="${shade(v)}">${N(v)}</td>`).join('')}<td class="sum">${N(grid[ci].reduce((a, b) => a + b, 0))}</td></tr>`).join('')}
+          <tr class="tot"><td>รวม</td>${MONTHS.map((_, mi) => `<td>${N(grid.reduce((a, r) => a + r[mi], 0))}</td>`).join('')}<td>${N(grid.flat().reduce((a, b) => a + b, 0))}</td></tr></tbody></table></div></section>
+      <div class="info">${ic('info')}<span>เกาะสมุยและเกาะเต่าเงียบช่วง มิ.ย. และ ต.ค.–พ.ย. (มรสุมฝั่งอ่าวไทย) ส่วนเชียงใหม่และปายจองมากช่วง พ.ย.–ก.พ. ใช้วางแผนโปรโมตร้านตามฤดู</span></div>`;
+
+    const LABEL = { A: 'A11 · A หน้าเดียวครบ (ตัวเลข + กราฟรายเดือน + ตารางรายเมือง)', B: 'A11 · B แยกแท็บ เปิดแท็บการยกเลิก', C: 'A11 · C ตารางเดือน × เมือง (สีตามจำนวน)' };
+    const V = { A, B: Bv, C: Cv };
+    document.getElementById('root').innerHTML = `<div class="${phone ? 'phone' : ''}"><main class="mk"><span class="mk__tag">${LABEL[o]}</span>${V[o]()}</main></div>`;
+  </script>
+</body>
+</html>

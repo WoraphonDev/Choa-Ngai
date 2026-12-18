@@ -20,6 +20,7 @@ import { mountCustomers } from './customers.js';
 import { mountBookingActions, staffNotesOf, CANCEL_REASONS } from './booking-actions.js';
 import { mountShopClose } from './shop-close.js';
 import { mountAuditSearch } from './audit-search.js';
+import { mountReports } from './reports.js';
 import { mountShopPage } from './shop-page.js';
 import { REJECT_REASONS, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
@@ -511,6 +512,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   });
 
   /* ---------- the change history: every shop's and the team's ---------- */
+  mountReports(r, { db, as });   // รายงาน: bookings by month and city, and the cancellations (reports.js, A11)
   mountAuditSearch(r, { db, as });   // ประวัติการแก้ไข: filters with counts and a search (audit-search.js, 0059)
 
   /* settings and the catalog (server/admin/master.js) */
