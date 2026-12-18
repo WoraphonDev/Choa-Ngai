@@ -1,0 +1,86 @@
+/* กฎของร้าน (shop.shop_rules, 0064) as the pages use them: the defaults a shop has until it sets its own, the lines
+   travellers read on the shop page, what the shop charges at the return (fuel short, late), and the inbox's ready
+   answers with the shop's own facts filled in. Money in the rules is in satang, as the API keeps it. */
+import { T } from '../i18n.js';
+import { money } from '../currency.js';
+
+export const RULE_DEFAULTS = { fuelPolicy: 'full', fuelPricePerQuarter: null, kmPerDay: null, mayLeaveProvince: true, minAge: 18, minAgeBigBike: 21,
+  lateGraceMinutes: 60, lateFeePerHour: null, lateFullDayHours: null, payMethods: ['cash', 'transfer'], languages: ['th'] };
+export const FUEL_POLICIES = () => [['full', T('รับเต็ม คืนเต็ม')], ['same', T('รับเท่าไร คืนเท่านั้น')], ['none', T('ไม่ต้องเติมคืน')]];
+export const PAY_METHODS = () => [['cash', T('เงินสด')], ['transfer', T('โอน / พร้อมเพย์')], ['card', T('บัตรเครดิต/เดบิต')], ['wallet', 'Alipay / WeChat Pay']];
+export const LANGUAGES = [['th', 'ไทย'], ['en', 'English'], ['zh', '中文'], ['ja', '日本語'], ['ko', '한국어'], ['ru', 'Русский'], ['fr', 'Français'], ['de', 'Deutsch']];
+export const BIG_BIKE_CC = 300;
+
+/** a shop's rules: its own, or the defaults (the demo's shops: card and English from their services, as the migration did) */
+export const rulesOf = (shop) => shop?.rules ? { ...RULE_DEFAULTS, ...shop.rules } : {
+  ...RULE_DEFAULTS,
+  payMethods: ['cash', 'transfer', ...(shop?.facilities?.includes('card') ? ['card'] : [])],
+  languages: ['th', ...(shop?.facilities?.includes('english') ? ['en'] : [])],
+};
+
+const word = (list, k) => list.find(([id]) => id === k)?.[1] || k;
+const hours = (min) => (min % 60 ? T('{n} นาที', { n: min }) : T('{n} ชม.', { n: min / 60 }));
+/** a length of time as people say it: 1 ชม. 30 นาที */
+const span = (min) => [Math.floor(min / 60) ? T('{n} ชม.', { n: Math.floor(min / 60) }) : '', min % 60 ? T('{n} นาที', { n: min % 60 }) : ''].filter(Boolean).join(' ');
+
+/** the late-return rule in a line ("ผ่อนผัน 1 ชม. จากนั้น ฿50/ชม. เกิน 4 ชม. คิด 1 วัน") */
+export function lateLine(r) {
+  if (r.lateFeePerHour == null) return r.lateGraceMinutes ? T('คืนช้ากว่าเวลาที่จองเกิน {grace} คิดเพิ่ม 1 วัน', { grace: hours(r.lateGraceMinutes) }) : T('คืนช้ากว่าเวลาที่จองคิดเพิ่ม 1 วัน');
+  const fee = T('{fee}/ชม.', { fee: money(r.lateFeePerHour / 100) });
+  return [r.lateGraceMinutes ? T('ผ่อนผัน {grace} จากนั้น {fee}', { grace: hours(r.lateGraceMinutes), fee }) : fee,
+    r.lateFullDayHours ? T('เกิน {n} ชม. คิด 1 วัน', { n: r.lateFullDayHours }) : ''].filter(Boolean).join(' · ');
+}
+
+/** what the shop page lists under "ก่อนเช่า", from the rules ([icon, title, text]) · bigBikes: the shop rents 300 cc and up */
+export function ruleLines(shop, { city = '', bigBikes = false } = {}) {
+  const r = rulesOf(shop);
+  const fuel = { full: T('รับรถน้ำมันเต็มถัง คืนเต็มถัง'), same: T('คืนรถด้วยระดับน้ำมันเท่าตอนรับ'), none: T('ไม่ต้องเติมน้ำมันคืน') }[r.fuelPolicy];
+  const short = r.fuelPolicy !== 'none' && r.fuelPricePerQuarter ? T(' · ขาดคิด {price} ต่อ 1/4 ถัง', { price: money(r.fuelPricePerQuarter / 100) }) : '';
+  const area = [r.kmPerDay ? T('ไม่เกิน {km} กม. ต่อวัน', { km: r.kmPerDay }) : T('ไม่จำกัดระยะทาง'),
+    r.mayLeaveProvince ? T('ออกต่างจังหวัดได้ แจ้งร้านก่อน') : T('ใช้ได้ภายใน{city}เท่านั้น', { city })].join(' · ');
+  const age = `${T('{n} ปีขึ้นไป', { n: r.minAge })}${bigBikes && r.minAgeBigBike > r.minAge ? T(' · รถ {cc} cc ขึ้นไป {n} ปีขึ้นไป', { cc: BIG_BIKE_CC, n: r.minAgeBigBike }) : ''}`;
+  return [
+    ['droplet', T('น้ำมัน'), fuel + short],
+    ['pin', T('พื้นที่ใช้รถ'), area],
+    ['user', T('อายุผู้ขับขี่'), age],
+    ['clock', T('คืนรถช้า'), lateLine(r)],
+    ['tag', T('ชำระเงินที่ร้าน'), r.payMethods.map((k) => word(PAY_METHODS(), k)).join(' ')],
+    ['chat', T('พนักงานพูด'), r.languages.map((k) => word(LANGUAGES, k)).join(' ')],
+  ];
+}
+
+/** the late charge at the return: { amount (baht), why } · late: minutes after the booked time · dayPrice: one day of the bikes (baht) */
+export function lateCharge(r, late, dayPrice) {
+  const over = late - r.lateGraceMinutes;
+  if (over <= 0) return { amount: 0, why: '' };
+  const day = { amount: dayPrice, why: T('ช้า {late} เกินผ่อนผัน คิด 1 วัน', { late: span(late) }) };
+  if (r.lateFeePerHour == null) return dayPrice ? day : { amount: 0, why: '' };
+  const h = Math.ceil(over / 60), fee = r.lateFeePerHour / 100;
+  if (r.lateFullDayHours && Math.ceil(late / 60) > r.lateFullDayHours && dayPrice) return { ...day, why: T('ช้าเกิน {n} ชม. คิด 1 วัน', { n: r.lateFullDayHours }) };
+  return { amount: h * fee, why: T('{h} ชม. × {fee}', { h, fee: money(fee) }) };
+}
+
+/** the fuel charge at the return: { amount (baht), why } · short: quarters of a tank missing, all bikes together */
+export function fuelCharge(r, short) {
+  if (r.fuelPolicy === 'none' || !r.fuelPricePerQuarter || short <= 0) return { amount: 0, why: '' };
+  const p = r.fuelPricePerQuarter / 100;
+  return { amount: short * p, why: T('ขาด {n}/4 ถัง × {price}', { n: short, price: money(p) }) };
+}
+
+/* ---------- คำตอบสำเร็จรูป (msg.quick_replies) ---------- */
+/** the shop's facts a ready answer may hold, by token (the Thai one is what the editor inserts; the English one works too) */
+export const REPLY_TOKENS = [['เวลาเปิด', 'open'], ['เวลาปิด', 'close'], ['มัดจำ', 'deposit'], ['ค่าส่งรถ', 'delivery'], ['แผนที่', 'map']];
+/** the set a shop starts with (as shop.seed_quick_replies, 0064): the demo uses it too */
+export const DEFAULT_REPLIES = [
+  ['รับทราบ', 'รับทราบครับ เตรียมรถไว้ให้ตามที่แจ้งครับ'], ['เวลาเปิด', 'ร้านเปิด {เวลาเปิด}–{เวลาปิด} น. ครับ'],
+  ['มัดจำ', 'มัดจำ {มัดจำ} ต่อคัน คืนเต็มจำนวนตอนคืนรถครับ'], ['ส่งรถถึงที่พัก', 'ส่งรถถึงที่พักได้ครับ ค่าบริการ {ค่าส่งรถ} แจ้งชื่อที่พักและเวลาที่สะดวกได้เลยครับ'],
+  ['ที่ตั้งร้าน', 'ร้านอยู่ตามแผนที่นี้ครับ {แผนที่}'], ['See you', 'Sure, no problem. See you at the shop!'],
+];
+/** facts → the values the tokens become · delivery: the shop's delivery add-on ({ price, per }) or null */
+export const replyFacts = (shop, delivery) => ({
+  open: shop.open || '', close: shop.close || '', deposit: money(shop.deposit || 0),
+  delivery: !delivery ? T('ตามที่ตกลง') : !Number(delivery.price) ? T('ฟรี') : delivery.per === 'day' ? T('{price} ต่อวัน', { price: money(delivery.price) }) : money(delivery.price),
+  map: shop.at ? `https://maps.google.com/?q=${shop.at[0]},${shop.at[1]}` : '',
+});
+/** a ready answer with the facts in place of its tokens */
+export const fillReply = (text, facts) => REPLY_TOKENS.reduce((s, [th, en]) => s.replaceAll(`{${th}}`, facts[en]).replaceAll(`{${en}}`, facts[en]), String(text));

@@ -32,7 +32,11 @@ export const SHOP_FIELDS = (tx) => tx`
          where sf.shop_id = s.id and sf.archived_at is null order by f.code) as facilities,
   s.listed_at,
   (select coalesce(json_agg(json_build_object('minDays', d.min_days, 'pct', d.discount_pct::float) order by d.min_days), '[]'::json)
-     from shop.long_stay_discounts d where d.shop_id = s.id and d.archived_at is null) as deals`;
+     from shop.long_stay_discounts d where d.shop_id = s.id and d.archived_at is null) as deals,
+  (select json_build_object('fuelPolicy', r.fuel_policy, 'fuelPricePerQuarter', r.fuel_price_per_quarter, 'kmPerDay', r.km_per_day,
+          'mayLeaveProvince', r.may_leave_province, 'minAge', r.min_age, 'minAgeBigBike', r.min_age_big_bike, 'lateGraceMinutes', r.late_grace_minutes,
+          'lateFeePerHour', r.late_fee_per_hour, 'lateFullDayHours', r.late_full_day_hours, 'payMethods', r.pay_methods, 'languages', r.languages)
+     from shop.shop_rules r where r.shop_id = s.id and r.archived_at is null) as rules`;   /* กฎของร้าน (0064) · null = the defaults */
 /** photoUrl: key → address (mediaUrl with the app's storage: an uploaded cover may live in a bucket) */
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 

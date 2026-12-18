@@ -416,6 +416,7 @@ export function liveShop(x, shop = {}) {
   if (x.listedAt !== undefined) { shop.since = x.listedAt ? new Date(x.listedAt).getFullYear() : null; shop.isNew = !!x.listedAt && Date.now() - Date.parse(x.listedAt) < 90 * 864e5; }
   if (x.establishedYear !== undefined) shop.founded = x.establishedYear || null;
   if (x.descriptionTh !== undefined) shop.desc = pickName(x.descriptionTh || '', x.descriptionEn || '');
+  if (x.rules !== undefined) shop.rules = x.rules || null;   // กฎของร้าน (0064) · null: the defaults (rules.js)
   if (x.deals !== undefined) shop.deals = (x.deals || []).map((d) => ({ minDays: d.minDays, pct: Number(d.pct) }));
   if (x.hours) { shop.week = x.hours; shop.closures = x.closures || []; }
   if (Array.isArray(x.facilities)) {

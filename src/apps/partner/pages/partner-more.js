@@ -2,7 +2,7 @@
    answer guests (the extranet inbox), and decide how much visibility to buy (Preferred programme, sponsored places). */
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
-import { addonsOf } from '../../../data/catalog.js';
+import { mountQuickReplies } from '../quick-replies.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
 import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE, SETTINGS } from '../../../config.js';
@@ -19,18 +19,6 @@ const failed = (err) => toast(SAY[err?.code] || T('บันทึกไม่�
 /* ---------- inbox ---------- */
 let openGuest = '';   // the conversation on screen; kept while moving around the partner pages
 let linked = '';      // ?t=<thread> from the shop's bell: opens that conversation once
-/* ready answers from the shop's own facts (its hours, deposit and add-on prices as it set them), never typed-in prices */
-const templates = (s) => {
-  const d = addonsOf(s).find((a) => a.id === 'delivery');
-  return [
-    T('รับทราบครับ เตรียมรถไว้ให้ตามที่แจ้งครับ'),
-    T('ร้านเปิด {open}–{close} น. ครับ', { open: s.open, close: s.close }),
-    T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถครับ', { amount: baht(s.deposit) }),
-    s.facilities.includes('delivery') || (d && !d.price) ? T('ส่งรถถึงที่พักได้ฟรีครับ แจ้งชื่อที่พักและเวลาที่สะดวกได้เลย')
-      : d ? T('ส่งรถถึงที่พักได้ครับ ค่าบริการ {price}', { price: d.per === 'day' ? T('{price} ต่อวัน', { price: baht(d.price) }) : baht(d.price) }) : null,
-    'Sure, no problem. See you at the shop!',
-  ].filter(Boolean);
-};
 
 const inbox = {
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ข้อความจากลูกค้า'), sub: T('ตอบคำถามก่อนจองและระหว่างเช่า ลูกค้าเห็นคำตอบในหน้าข้อความของตัวเอง ร้านที่ตอบเร็วได้รีวิวด้านการบริการดีกว่า') }),
@@ -52,7 +40,7 @@ const inbox = {
       <section class="gk-card cn-inbox__chat">
         ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
           <div id="cn-chat"></div>
-          <div class="cn-quick" aria-label="${T('คำตอบสำเร็จรูป')}">${templates(s).map((t, i) => `<button type="button" class="cn-quick__b" data-tpl="${i}">${esc(t)}</button>`).join('')}</div>`
+          <div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`
           : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกลูกค้าทางซ้ายเพื่อตอบ'))}
       </section>
     </div>`;
@@ -77,8 +65,9 @@ const inbox = {
         return { id: m.id, time: new Date(m.time) };
       },
     });
-    el.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => room.send(templates(s)[+b.dataset.tpl])));
-    return () => room?.destroy();
+    /* ready answers (msg.quick_replies, 0064) with the shop's facts filled in; "จัดการ" edits them in a drawer */
+    const stopQuick = mountQuickReplies(el.querySelector('[data-quick]'), { shop: s, send: (text) => room.send(text) });
+    return () => { stopQuick(); room?.destroy(); };
   },
 };
 

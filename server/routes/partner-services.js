@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse } from '../lib/http.js';
+import { mirrorToRules } from './partner-rules.js';
 
 /* the events in the order the page lists them (shop.notify_prefs.event) */
 export const EVENTS = ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tour_booked', 'tour_cancelled',
@@ -73,6 +74,7 @@ export function servicesRoutes(r, { asShop, audit, manager }) {
                  where shop_facilities.archived_at is not null or shop_facilities.note is distinct from excluded.note`;
       }
       const after = v.items.map((i) => ({ code: i.code, note: i.note })).sort((a, b) => a.code.localeCompare(b.code));
+      await mirrorToRules(tx, sid, codes);   // card and English are also in the shop's rules (0064)
       await audit(tx, c, 'shop.services', 'shop.shops', sid, { services: before }, { services: after });
       return c.json(await servicesOf(tx, sid));
     });

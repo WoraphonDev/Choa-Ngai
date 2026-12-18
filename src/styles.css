@@ -1181,6 +1181,27 @@ button.cn-thread { width: 100%; text-align: left; }
 .cn-quick { display: flex; gap: 6px; padding: 8px 12px 10px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid var(--gk-line); }
 .cn-quick__b { flex: none; max-width: 260px; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--gk-accent-line); color: var(--gk-accent-2); background: var(--gk-accent-soft); font-size: var(--gk-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cn-quick__b:hover { background: var(--gk-accent-line); }
+.cn-hand__auto { color: var(--gk-accent-2); }
+.cn-quick__b--manage { display: inline-flex; gap: 5px; align-items: center; background: transparent; border-style: dashed; }
+.cn-quick__b--manage svg { width: 14px; height: 14px; }
+/* คำตอบสำเร็จรูป drawer (quick-replies.js) */
+.cn-qr { display: grid; gap: 14px; }
+.cn-qr__lead { margin: 0; font-size: var(--gk-fs-sm); }
+.cn-qr__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); overflow: hidden; }
+.cn-qr__list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 10px 12px; align-items: start; font-size: var(--gk-fs-sm); }
+.cn-qr__list li + li { border-top: 1px solid var(--gk-line); }
+.cn-qr__list li.is-on { background: var(--gk-accent-soft); box-shadow: inset 3px 0 var(--gk-accent); }
+.cn-qr__list small { display: block; color: var(--gk-muted); margin-top: 2px; line-height: 1.6; overflow-wrap: anywhere; }
+.cn-qr__acts { display: flex; gap: 2px; }
+.cn-qr__up svg { transform: rotate(-90deg); }
+.cn-qr__tok { display: inline-block; font-size: 11px; font-weight: var(--gk-w-semibold); padding: 1px 7px; border-radius: 6px; background: var(--gk-accent-soft); color: var(--gk-accent-2); border: 0; line-height: 1.6; }
+button.cn-qr__tok { cursor: pointer; font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--gk-accent-line); }
+.cn-qr__form { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--gk-line); }
+.cn-qr__form h3 { margin: 8px 0 0; font-size: var(--gk-fs-md); }
+.cn-qr__form textarea { resize: vertical; min-height: 96px; font: inherit; }
+.cn-qr__tokens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--gk-fs-sm); }
+.cn-qr__pv { display: grid; gap: 4px; padding: 10px 12px; border: 1px dashed var(--gk-line); border-radius: var(--gk-r-lg); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.cn-qr__foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cn-prev__form .cn-quick__b { max-width: min(260px, 100%); white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .cn-chat__demo a { color: var(--gk-accent-2); text-decoration: underline; }
 
@@ -2154,6 +2175,57 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-policy__preview b { display: flex; gap: 6px; align-items: center; }
 .cn-policy__preview b svg { color: var(--gk-ok, #16a34a); }
 .cn-policy .cn-prev__acts { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+/* กฎและแพ็กเกจของร้าน (partner-rules.js, เฟส 4 แบบ B): the form, and what travellers see beside it (below it when narrow) */
+.cn-rl { display: grid; gap: 14px; container-type: inline-size; --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-2); }
+.cn-rl__cols { display: grid; gap: 18px; align-items: start; }
+.cn-rl__cols > * { min-width: 0; }
+.cn-rl__form { display: grid; gap: 12px; min-width: 0; }
+.cn-rl__h { margin: 6px 0 0; font-size: var(--gk-fs-md); }
+.cn-rl__card { padding: 0; overflow: hidden; }
+.cn-rl__ic { width: 34px; height: 34px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+.cn-rl__ic svg { width: 18px; height: 18px; }
+.cn-rl__plan { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; padding: 16px 18px; align-items: start; }
+.cn-rl__plan + .cn-rl__plan { border-top: 1px solid var(--gk-line); }
+.cn-rl__plan p { margin: 2px 0 0; font-size: var(--gk-fs-xs); }
+.cn-rl__plan > .gk-switch, .cn-rl__plan > .gk-tag { margin-top: 4px; }
+.cn-rl__ex { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: var(--gk-fs-sm); }
+.cn-rl__ex[hidden] { display: none; }
+.cn-rl__ex .cn-busy { flex-basis: 100%; margin: 0; }
+.cn-rl__now { color: var(--gk-accent-2); }
+.cn-rl__sec { display: grid; gap: 14px; padding: 18px 20px; }
+.cn-rl__sec + .cn-rl__sec { border-top: 1px solid var(--gk-line); }
+.cn-rl__sec > header { display: flex; gap: 10px; align-items: center; }
+.cn-rl__sec h3 { margin: 0; font-size: var(--gk-fs-md); }
+.cn-rl__sec header p { margin: 2px 0 0; font-size: var(--gk-fs-xs); }
+.cn-rl__row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 6px 14px; align-items: start; }
+.cn-rl__label { font-size: var(--gk-fs-sm); font-weight: var(--gk-w-semibold); padding-top: 8px; }
+.cn-rl__ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; min-width: 0; }
+.cn-rl__ctl > small { flex-basis: 100%; font-size: var(--gk-fs-xs); }
+.cn-rl__ctl .gk-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.cn-rl [hidden] { display: none !important; }
+.cn-rl__num { display: inline-flex; gap: 8px; align-items: center; font-size: var(--gk-fs-sm); }
+.cn-rl__num .gk-input { width: 92px; }
+.cn-rl__inline { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--gk-fs-sm); }
+.cn-rl__bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 18px; }
+.cn-rl__acts { display: flex; gap: 8px; margin-left: auto; }
+.cn-rl__side { display: grid; gap: 14px; min-width: 0; }
+.cn-rl__pv { display: grid; gap: 10px; padding: 16px 18px; }
+.cn-rl__pv > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cn-rl__pv h3 { margin: 0; font-size: var(--gk-fs-md); }
+.cn-rl__pv > p { margin: 0; font-size: var(--gk-fs-xs); }
+.cn-rl__pv .cn-rules { grid-template-columns: minmax(0, 1fr); }
+.cn-rl__pv .cn-rules > div { grid-template-columns: minmax(0, 1fr); padding: 9px 0; row-gap: 2px; }
+.cn-rl__pv .cn-rules dd { padding-left: 26px; font-size: var(--gk-fs-sm); }
+.cn-rl__plans { display: grid; gap: 6px; }
+.cn-rl__pp { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--gk-r-lg); border: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+.cn-rl__pp small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-rl__pp.is-off { opacity: .55; border-style: dashed; }
+@container (min-width: 960px) { .cn-rl__cols { grid-template-columns: minmax(0, 1fr) 340px; } .cn-rl__side { position: sticky; top: calc(var(--gk-top-h, 64px) + 16px); } }
+@container (max-width: 560px) {
+  .cn-rl__row { grid-template-columns: minmax(0, 1fr); } .cn-rl__label { padding-top: 0; }
+  .cn-rl__plan { grid-template-columns: auto minmax(0, 1fr); } .cn-rl__plan > .gk-switch, .cn-rl__plan > .gk-tag { grid-column: 2; justify-self: start; margin-top: 0; }
+  .cn-rl__ex { grid-column: 1 / -1; } .cn-rl__sec { padding: 16px; } .cn-rl__acts { margin-left: 0; width: 100%; } .cn-rl__acts > * { flex: 1; }
+}
 /* ธุรกิจและบัญชีรับเงิน (partner-business.js): two cards of fields, the review status beside them once there is room, a bar to save */
 .cn-biz { display: grid; gap: 14px; container-type: inline-size; }
 .cn-biz__cols { display: grid; gap: 14px; align-items: start; }

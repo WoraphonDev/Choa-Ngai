@@ -13,6 +13,7 @@ import { api } from '../../../remote.js';
 import { icon, esc, baht, dTime, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
+import { lateCharge, fuelCharge } from '../../../data/rules.js';
 
 const SIDES = [['front', T('หน้า')], ['back', T('หลัง')], ['left', T('ซ้าย')], ['right', T('ขวา')]];
 const FUEL = [['0', T('หมด')], ['1', '1/4'], ['2', '1/2'], ['3', '3/4'], ['4', T('เต็ม')]];
@@ -120,8 +121,9 @@ const inForm = (b, h, photos) => {
     ${C.field(T('ความเสียหายใหม่'), `<input class="gk-input" name="damage" maxlength="300" placeholder="${T('ถ้ามี เช่น กระจกข้างแตก')}">`)}
   </fieldset>`).join('')}
   <div class="cn-hand__money">
-    ${C.field(T('ค่าน้ำมัน (บาท)'), `<input class="gk-input" name="fuelCharge" type="number" inputmode="numeric" min="0" value="0">`)}
-    ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`, late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: late }) : '')}
+    ${C.field(T('ค่าน้ำมัน (บาท)'), `<input class="gk-input" name="fuelCharge" type="number" inputmode="numeric" min="0" value="0">`, '<span class="cn-hand__auto" data-why="fuel"></span>')}
+    ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`,
+      `${late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: late }) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
     ${C.field(T('ค่าเสียหาย (บาท)'), `<input class="gk-input" name="damageCharge" type="number" inputmode="numeric" min="0" value="0">`)}
     ${C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${h.depositAmount / 100}" value="${h.depositAmount / 100}">`,
       `${T('มัดจำที่เก็บไว้')} ${baht(h.depositAmount / 100)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}
@@ -228,6 +230,23 @@ export function mountHandover(box, b) {
     };
     ['fuelCharge', 'lateCharge', 'damageCharge'].forEach((n) => f(n).addEventListener('input', settle));
     f('depositReturned').addEventListener('input', () => { touched = true; });
+    /* the shop's rules (กฎและแพ็กเกจของร้าน, 0064) price the fuel short and the late return; staff can change either */
+    const typed = new Set();
+    ['fuelCharge', 'lateCharge'].forEach((n) => f(n).addEventListener('input', () => typed.add(n)));
+    let rules = null;
+    const lateMin = Math.max(0, Math.floor((Date.now() - new Date(`${b.to}T${b.drop || '10:00'}:00+07:00`)) / 6e4));
+    const dayPrice = (b.lines || []).reduce((t, l) => t + (Number(l.perDay) || 0) * (l.qty || 1), 0);
+    const price = () => {
+      if (!rules) return;
+      const short = h.bikes.reduce((t, x) => t + Math.max(0, Number(x.outFuel) - Number(box.querySelector(`[data-seg="fuel-${x.slot}"] [aria-pressed="true"]`)?.dataset.v ?? x.outFuel)), 0);
+      for (const [n, c] of [['fuelCharge', fuelCharge(rules, short)], ['lateCharge', lateCharge(rules, lateMin, dayPrice)]]) {
+        box.querySelector(`[data-why="${n === 'fuelCharge' ? 'fuel' : 'late'}"]`).textContent = c.why ? `${c.why}${typed.has(n) ? '' : ` · ${T('คิดให้จากกฎร้าน แก้ได้')}`}` : '';
+        if (!typed.has(n)) f(n).value = c.amount;
+      }
+      settle();
+    };
+    box.addEventListener('click', (e) => { if (e.target.closest('[data-seg^="fuel-"]')) queueMicrotask(price); });
+    store.shopRules().then((p) => { rules = p.rules; price(); }).catch(() => {});
     box.querySelectorAll('fieldset[data-out-km]').forEach((fs) => {
       const odo = fs.querySelector('[name="odometer"]'), diff = fs.querySelector('[data-diff]');
       odo.addEventListener('input', () => { const d = Number(odo.value || 0) - Number(fs.dataset.outKm); diff.textContent = `${d >= 0 ? '+' : ''}${km(d)} ${T('กม.')}`; diff.classList.toggle('cn-bikes__late', d < 0); });

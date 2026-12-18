@@ -260,6 +260,23 @@ table('shop', 'long_stay_discounts', 'ส่วนลดเช่ายาว �
       uniques=[('shop_id', 'min_days')],
       source='longStay() ใน src/data/catalog.js (เดโมใช้ค่าเดียวทุกร้าน)')
 
+table('shop', 'shop_rules', 'กฎของร้านที่ลูกค้าเห็นในหน้าร้าน (ก่อนเช่า) ร้านละ 1 แถว · ร้านแก้ใน กฎและแพ็กเกจของร้าน · ไม่มีแถว = ใช้ค่าเริ่มต้น',
+      [ID(), F('shop_id', 'uuid', '', 'FK,UK', False, 'ร้านเจ้าของข้อมูล ใช้กับ Row Level Security (ร้านละ 1 แถว)', ref='shop.shops')],
+      [F('fuel_policy', 'text', '', '', False, 'น้ำมัน · full รับเต็ม คืนเต็ม, same รับเท่าไรคืนเท่านั้น, none ไม่ต้องเติมคืน', values=['full', 'same', 'none'], default="'full'"),
+       F('fuel_price_per_quarter', 'bigint', '', '', True, 'ค่าน้ำมันที่ขาดต่อ 1/4 ถัง (สตางค์) คิดให้อัตโนมัติตอนรับรถคืน · Null = ไม่ตั้ง', money=True, check='fuel_price_per_quarter between 0 and 100000'),
+       F('km_per_day', 'smallint', '', '', True, 'ระยะทางสูงสุดต่อวัน (กม.) · Null = ไม่จำกัด', check='km_per_day between 50 and 2000'),
+       F('may_leave_province', 'boolean', '', '', False, 'ขับออกนอกจังหวัดได้ (แจ้งร้านก่อน)', default='true'),
+       F('min_age', 'smallint', '', '', False, 'อายุผู้ขับขี่ขั้นต่ำ รถต่ำกว่า 300 cc', default='18', check='min_age between 15 and 30'),
+       F('min_age_big_bike', 'smallint', '', '', False, 'อายุผู้ขับขี่ขั้นต่ำ รถ 300 cc ขึ้นไป', default='21', check='min_age_big_bike between 15 and 30'),
+       F('late_grace_minutes', 'smallint', '', '', False, 'คืนรถช้าได้กี่นาทีโดยไม่คิดเงิน', default='60', check='late_grace_minutes between 0 and 240'),
+       F('late_fee_per_hour', 'bigint', '', '', True, 'ค่าคืนช้าต่อชั่วโมงหลังหมดเวลาผ่อนผัน (สตางค์) · Null = คิดเพิ่ม 1 วันทันที', money=True, check='late_fee_per_hour between 0 and 1000000'),
+       F('late_full_day_hours', 'smallint', '', '', True, 'ช้าเกินกี่ชั่วโมงคิดเป็น 1 วัน (ใช้เมื่อมีค่าต่อชั่วโมง) · Null = คิดรายชั่วโมงตลอด', check='late_full_day_hours between 1 and 24'),
+       F('pay_methods', 'text[]', '', '', False, 'วิธีรับเงินที่ร้าน (อย่างน้อย 1) · card ตรงกับบริการ card ใน shop.shop_facilities', values=['cash', 'transfer', 'card', 'wallet'], default="'{cash,transfer}'"),
+       F('languages', 'text[]', '', '', False, 'ภาษาที่พนักงานพูดได้ (อย่างน้อย 1) · en ตรงกับบริการ english ใน shop.shop_facilities', values=['th', 'en', 'zh', 'ja', 'ko', 'ru', 'fr', 'de'], default="'{th}'")],
+      checks=[('age_order', '(min_age_big_bike >= min_age)', 'อายุรถใหญ่ไม่น้อยกว่าอายุรถเล็ก'),
+              ('late_day', '((late_full_day_hours IS NULL) OR (late_fee_per_hour IS NOT NULL))', 'คิดเป็นวันได้เมื่อมีค่าต่อชั่วโมง')],
+      source='rules() ใน src/apps/customer/pages/shop.js (เดิมเขียนตายทุกร้าน)', status='มีแล้ว (migration 0064)', since='0064_shop_rules', manual=True)
+
 table('shop', 'addons', 'บริการเสริมที่เลือกได้ตอนจอง',
       [ID(), SHOP()],
       [F('code', 'text', 30, '', False, 'รหัส เช่น helmet2, delivery'),
@@ -474,11 +491,12 @@ table('msg', 'messages', 'ข้อความในบทสนทนา เ�
 table('msg', 'quick_replies', 'คำตอบสำเร็จรูปของร้าน และคำตอบอัตโนมัติ',
       [ID(), SHOP()],
       [F('title', 'text', 100, '', False, 'ชื่อที่แสดงบนปุ่ม'),
-       F('body', 'text', 1000, '', False, 'ข้อความที่ส่ง'),
+       F('body', 'text', 1000, '', False, 'ข้อความที่ส่ง · ใส่ค่าจากข้อมูลร้านได้: {เวลาเปิด} {เวลาปิด} {มัดจำ} {ค่าส่งรถ} {แผนที่}'),
        F('is_auto_reply', 'boolean', '', '', False, 'ใช้ตอบอัตโนมัติเมื่อตรงคำค้น', default='false'),
        F('keywords', 'text[]', '', '', True, 'คำที่ทำให้ตอบอัตโนมัติ เช่น {มัดจำ,deposit}'),
        F('sort_order', 'integer', '', '', False, 'ลำดับ', default='0')],
-      source='partner inbox ใน src/apps/partner/pages/partner-more.js')
+      checks=[('title', '(length(btrim(title)) >= 1)', 'หัวข้อไม่ว่าง (0064)'), ('body', '(length(btrim(body)) >= 1)', 'ข้อความไม่ว่าง (0064)')],
+      source='partner inbox ใน src/apps/partner/pages/partner-more.js · ชุดเริ่มต้นจาก shop.seed_quick_replies() (0064)', status='มีแล้ว (ใช้จริงตั้งแต่ migration 0064)')
 
 # ---------------------------------------------------------------- pms: channel manager link
 table('pms', 'connections', 'การเชื่อมต่อ PMS ของร้าน (ร้านละ 1 การเชื่อมต่อ) · ไม่เก็บ API key จริงในฐานข้อมูล',

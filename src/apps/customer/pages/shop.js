@@ -13,6 +13,7 @@ import { LANG } from '../../../i18n.js';
 import { publicPath } from '../../../seo-path.js';
 import { REVIEW_BANDS, REVIEW_TOPICS } from '../../../config.js';
 import { nearbyOf } from '../../../data/nearby.js';
+import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
 import { mountTourList } from '../tours-ui.js';
 import { mountPackageList } from '../packages-ui.js';
@@ -154,14 +155,12 @@ function rules(shop) {
   const city = cityOf(shop.city);
   return [
     ['key', T('รับรถ'), `${T('ตั้งแต่ {time} น. แสดงหมายเลขการจองและเอกสารตัวจริง', { time: shop.open })}${shop.facilities.includes('late') ? T(' · นัดรับนอกเวลาได้') : ''}`],
-    ['clock', T('คืนรถ'), T('ภายใน {time} น. คืนช้ากว่าเวลารับเกิน 1 ชม. คิดเพิ่ม 1 วัน', { time: shop.close })],
+    ['clock', T('คืนรถ'), T('ภายใน {time} น.', { time: shop.close })],
     ['refresh', T('การยกเลิก'), `${T('แพ็กเกจยืดหยุ่น: {terms}', { terms: `${cancelWords(shop).free} ${cancelWords(shop).after}` })}${shop.plans.includes('nonref') ? T(' · แพ็กเกจราคาพิเศษ: ไม่คืนเงิน') : ''}`],
     ['card', T('เอกสารที่ต้องใช้'), `${T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ (ชาวต่างชาติใช้ใบขับขี่สากล)')}${shop.facilities.includes('nopassport') ? T(' · ร้านไม่เก็บพาสปอร์ตตัวจริง ใช้สำเนา') : ''}`],
     ['wallet', T('เงินมัดจำ'), T('{amount} ต่อคัน เงินสดหรือโอน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(shop.deposit) })],
-    ['droplet', T('น้ำมัน'), T('รับรถน้ำมันเต็มถัง คืนเต็มถัง')],
-    ['pin', T('พื้นที่ใช้รถ'), T('ไม่จำกัดระยะทาง ใช้ได้ภายใน{city}และพื้นที่ใกล้เคียง แจ้งร้านก่อนหากจะเดินทางข้ามจังหวัด', { city: city.name })],
-    ['user', T('อายุผู้ขับขี่'), `${T('18 ปีขึ้นไป')}${shop.fleet.some((l) => (MODELS[l.model]?.cc || 0) >= 300) ? T(' · รถ 300 cc ขึ้นไป 21 ปีขึ้นไป') : ''}`],   // from the engine sizes the shop rents
-    ['tag', T('ชำระเงินที่ร้าน'), `${T('เงินสด โอนเงิน/พร้อมเพย์')}${shop.facilities.includes('card') ? T(' บัตรเครดิต/เดบิต') : ''}`],
+    /* the shop's own rules (shop.shop_rules, 0064): fuel, area, age, late return, paying at the shop, languages */
+    ...ruleLines(shop, { city: city.name, bigBikes: shop.fleet.some((l) => (MODELS[l.model]?.cc || 0) >= BIG_BIKE_CC) }).map(([ic, t, d]) => [ic, t, esc(d)]),
   ];
 }
 /** the shop's rules as a list (the shop page, and a pop-up over the booking form) */
