@@ -11,6 +11,7 @@ import { BRAND, dShort } from '../../ui.js';
 import pages from './pages/partner.js';
 import setup from './pages/partner-setup.js';
 import details from './pages/partner-details.js';
+import notify from './pages/partner-notify.js';
 import policy from './pages/partner-policy.js';
 import guides from './pages/partner-guides.js';
 import tours from './pages/partner-tours.js';
@@ -57,7 +58,7 @@ const askMail = async (lang, anchor) => {
   const en = (th) => translate('en', th);
   if (await confirm({ title: en('ส่งอีเมลถึงร้านเป็นภาษาอังกฤษด้วยไหม?'), body: en('อีเมลแจ้งการจองใหม่ การเปลี่ยนวัน การยกเลิก และจองซ้อน จะส่งถึงร้านเป็นภาษาอังกฤษ เปลี่ยนกลับได้ที่ ข้อมูลร้าน › ภาษาของอีเมลถึงร้าน'),
     ok: en('ส่งเป็นภาษาอังกฤษ'), cancel: en('ยังเป็นภาษาไทย'), anchor })) {
-    await api('/partner/language', { method: 'PUT', body: { language: 'en' }, shop: s.shopId }).catch(() => toast(en('บันทึกภาษาของอีเมลไม่สำเร็จ เปลี่ยนได้ที่ ข้อมูลร้าน'), { warn: true }));
+    await api('/partner/language', { method: 'PUT', body: { language: 'en' }, shop: s.shopId }).catch(() => toast(en('บันทึกภาษาของอีเมลไม่สำเร็จ เปลี่ยนได้ที่ การแจ้งเตือน'), { warn: true }));
   }
   return true;
 };
@@ -79,10 +80,11 @@ const app = createShell({
       { id: 'guides', label: T('คู่มือจุดหมาย'), icon: 'pin', blurb: T('เขียนเคล็ดลับเกี่ยวกับจุดหมายของร้าน ขึ้นในคู่มือหลังทีมงานตรวจ') },
       { id: 'calendar', label: T('ปฏิทินรถ'), icon: 'calendar', blurb: T('รถทุกคันกับการจองของแต่ละวัน') },
       { id: 'fleet', label: T('รุ่นรถและราคา'), icon: 'moto', blurb: T('ราคาต่อวัน จำนวนรถ ปิดการขาย') },
-      { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร เวลาเปิดปิด วันหยุด ส่วนเสริม') },
+      { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร บริการ เวลาเปิดปิด วันหยุด ส่วนเสริม') },
       ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและบัญชีรับเงิน'), icon: 'wallet', blurb: T('เลขผู้เสียภาษีและบัญชีที่รับเงินค่าเช่า ทีมงานตรวจก่อนใช้') }] : []),
       { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
+      { id: 'notify', label: T('การแจ้งเตือน'), icon: 'bell', blurb: T('เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล') },
       ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
       { id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' },
       { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
@@ -129,6 +131,7 @@ const app = createShell({
     ...(canViewBusiness ? { business: page(business) } : {}),
     policy: page(policy),
     team: page(team),
+    notify: page(notify),
     ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),
     commission: page(commission),
     promote: page(pages.promote),

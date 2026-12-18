@@ -130,7 +130,7 @@ export function publicRoutes(sql, { storage = null } = {}) {
       loadOffers(tx, [shop.id], days),
       tx`select md.storage_key, md.author, md.licence, md.source_url, sp.caption from shop.shop_photos sp join content.media md on md.id = sp.media_id
          where sp.shop_id = ${shop.id} and sp.archived_at is null order by sp.sort_order`,
-      tx`select f.code, f.name_th, f.name_en, f.icon from shop.shop_facilities sf join catalog.facilities f on f.id = sf.facility_id
+      tx`select f.code, f.name_th, f.name_en, f.icon, sf.note from shop.shop_facilities sf join catalog.facilities f on f.id = sf.facility_id
          where sf.shop_id = ${shop.id} and sf.archived_at is null order by f.code`,
       tx`select code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null order by price, code`,
       tx`select rs.aspect, round(avg(rs.score)::numeric, 1) as score from booking.review_scores rs join booking.reviews r on r.id = rs.review_id

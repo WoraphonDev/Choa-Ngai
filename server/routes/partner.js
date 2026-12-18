@@ -22,6 +22,7 @@ import { businessRoutes } from './partner-business.js';
 import { bikesRoutes } from './partner-bikes.js';
 import { hoursRoutes } from './partner-hours.js';
 import { ratesRoutes } from './partner-rates.js';
+import { servicesRoutes } from './partner-services.js';
 import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../lib/handover.js';
 import { needFresh } from '../lib/reauth.js';
 import { guestForShop } from '../lib/contact.js';
@@ -333,6 +334,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch });
   hoursRoutes(r, { asShop, audit, manager });   // เวลาเปิดปิดรายวัน วันหยุด ส่วนเสริม (0056)
   ratesRoutes(r, { asShop, audit, manager });   // ราคาตามวัน: ทุกรุ่น × หลายวัน (S6)
+  servicesRoutes(r, { asShop, audit, manager });   // บริการของร้าน (S9) and each person's notifications (S10), 0060
   bikesRoutes(r, { asShop, audit, storage, manager });   // รถแต่ละคัน and the hand-over photos (0054)
   const pendingShop = async (tx, c) => {
     const st = await setupOf(tx, c.get('shopId'));

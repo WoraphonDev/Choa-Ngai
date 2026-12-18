@@ -146,11 +146,7 @@ export async function queueTeamMail(tx, kind, bookingId, { guest = true, shop = 
     sent += 1;
   }
   if (shop && shopEvent) {
-    const to = await tx`
-      select lower(s.email::text) as email from shop.shops s where s.id = ${b.shopId} and s.email is not null
-      union
-      select lower(u.email::text) from shop.shop_members m join core.users u on u.id = m.user_id
-      where m.shop_id = ${b.shopId} and m.archived_at is null and m.role in ('owner', 'manager') and u.email is not null and u.archived_at is null`;
+    const to = await tx`select email from shop.mail_to(${b.shopId}, shop.notify_event(${shopEvent}))`;   // each person's settings (0060)
     for (const { email } of to) {
       await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
                values (${shopEvent}, 'booking.bookings', ${bookingId}, ${tx.json({ ...shopMailOf(b, place), ...extra, to: email })})`;
@@ -621,7 +617,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                              on conflict (booking_id) do nothing returning id`;
       if (!rev) fail(409, 'already_reviewed');
       for (const [aspect, v] of aspects) await tx`insert into booking.review_scores (shop_id, review_id, aspect, score) values (${b.shopId}, ${rev.id}, ${aspect}, ${v})`;
-      await teamBell(tx, b.shopId, 'review', `รีวิวใหม่ ${score}/10 · ${await myShortName(tx)}`, clip(input.body) || 'ให้คะแนนโดยไม่เขียนข้อความ', '/partner/#/reviews');
+      await teamBell(tx, b.shopId, 'review', `รีวิวใหม่ ${score}/10 · ${await myShortName(tx)}`, clip(input.body) || 'ให้คะแนนโดยไม่เขียนข้อความ', '/partner/#/reviews', { event: 'review' });
       return c.json({ review: { id: rev.id, score } }, 201);
     });
   });
@@ -711,7 +707,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (n.open >= 3 || n.today >= 10) fail(429, 'too_many_questions');
       const [q] = await tx`insert into shop.questions as q (shop_id, customer_id, body, language)
                            values (${shop.id}, ${c.get('userId')}, ${input.body}, ${input.language}) returning ${QUESTION(tx)}`;
-      await teamBell(tx, shop.id, 'question', 'คำถามใหม่ในหน้าร้าน', clip(input.body), '/partner/#/questions');
+      await teamBell(tx, shop.id, 'question', 'คำถามใหม่ในหน้าร้าน', clip(input.body), '/partner/#/questions', { event: 'question' });
       return c.json({ question: q }, 201);
     });
   });
@@ -766,7 +762,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                            on conflict (shop_id, customer_id, booking_id) do update set last_message_at = now(), shop_unread_count = msg.threads.shop_unread_count + 1, status = 'open'
                            returning id`;
       const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body) values (${s.id}, ${t.id}, 'guest', ${c.get('userId')}, ${input.body}) returning id, created_at`;
-      await teamBell(tx, s.id, 'message', `ข้อความจาก ${await myShortName(tx)}`, clip(input.body), `/partner/#/inbox?t=${t.id}`);   // one row per conversation until read
+      await teamBell(tx, s.id, 'message', `ข้อความจาก ${await myShortName(tx)}`, clip(input.body), `/partner/#/inbox?t=${t.id}`, { event: 'message' });   // one row per conversation until read
       const autoReply = s.autoReplyEnabled ? await answerFor(tx, s.id, t.id, input.body) : null;
       return c.json({ threadId: t.id, message: m, autoReply }, 201);
     });

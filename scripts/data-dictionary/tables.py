@@ -829,6 +829,14 @@ table('shop', 'contact_notes', 'บันทึกการติดต่อข
        F('body', 'text', 1000, '', False, 'คุยเรื่องอะไร ตกลงอะไรไว้ 1–1000 ตัวอักษร')],
       footer='std', status='มีแล้ว (migration 0058)', rls=True, since='0058_shop_page_commission_review', manual=True)
 
+table('shop', 'notify_prefs', 'การแจ้งเตือนที่แต่ละคนในทีมร้านเลือก (0060) · หนึ่งแถวต่อคน ต่อร้าน ต่อเรื่อง · ไม่มีแถว = ค่าเริ่มต้น: กระดิ่งทุกเรื่อง อีเมลเฉพาะเจ้าของและผู้จัดการ (ยกเว้นข้อความ รีวิว คำถาม) · จองซ้อนและเรื่องจากทีมงานปิดไม่ได้ (shop.notify_wants) · แต่ละคนแก้ของตัวเองที่หน้า การแจ้งเตือน ในเว็บร้าน',
+      [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้าน', ref='shop.shops'), F('user_id', 'uuid', '', 'FK', False, 'คนในทีมร้านเจ้าของการตั้งค่า', ref='core.users')],
+      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · overbooking จองซ้อน · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
+         values=['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tour_booked', 'tour_cancelled', 'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice']),
+       F('email', 'boolean', '', '', False, 'ส่งอีเมลเรื่องนี้ถึงคนนี้'),
+       F('bell', 'boolean', '', '', False, 'แจ้งในกระดิ่งของเว็บร้าน')],
+      footer='std', uniques=[('shop_id', 'user_id', 'event')], status='มีแล้ว (migration 0060)', rls=True, since='0060_shop_services_notify', manual=True)
+
 table('shop', 'commission_deals', 'โปรค่าคอมชั่วคราวของร้าน (0058) · ใช้แทนอัตราปกติ (shops.commission_rate) กับการจองที่สร้างระหว่าง starts_on–ends_on (เวลาไทย) แล้วกลับเป็นอัตราปกติเอง · shop.commission_now(shop) ให้อัตราที่ใช้ตอนจอง · ช่วงของร้านเดียวกันไม่ทับกัน (ตรวจที่ API) · ยกเลิกก่อนเริ่ม = archived_at · ยกเลิกระหว่างโปร = ends_on เป็นเมื่อวาน',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้านที่ได้โปร', ref='shop.shops')],
       [F('rate', 'numeric', '5,4', '', False, 'อัตราค่าคอมช่วงโปร 0.1000 = 10%', check='rate between 0 and 1'),
@@ -1084,6 +1092,10 @@ for _t in T:
 # ---------------------------------------------------------------- columns added later, by hand-written migrations (F since=…)
 # in the dictionary with the migration that added them; sql.py leaves them out of the CREATE TABLE (sql.py as_created)
 LATER = {
+    ('shop', 'shop_facilities'): [
+        F('note', 'text', 80, '', True, 'เงื่อนไขสั้นๆ ที่ลูกค้าเห็นใต้ชื่อบริการ 1–80 ตัวอักษร เช่น ฟรีในรัศมี 5 กม. · Null = ไม่มี', check='length(btrim(note)) between 1 and 80', since='0060_shop_services_notify')],
+    ('core', 'notifications'): [
+        F('event', 'text', '', '', True, 'เรื่องตาม shop.notify_prefs.event เช่น booking_new · ใช้นับเรื่องใน 30 วันและกรองตามการตั้งค่า · Null = แถวก่อน 0060 หรือเรื่องที่ไม่มีให้เลือก', since='0060_shop_services_notify')],
     ('shop', 'addons'): [
         F('is_custom', 'boolean', '', '', False, 'ร้านเพิ่มเอง (ลบได้) · false = ส่วนเสริมมาตรฐาน ปิดได้แต่ลบไม่ได้', default='false', since='0056_shop_hours_and_addons'),
         F('free_from_days', 'smallint', '', '', True, 'ฟรีเมื่อเช่าตั้งแต่กี่วัน 1–60 · Null = ไม่มี', check='free_from_days between 1 and 60', since='0056_shop_hours_and_addons'),

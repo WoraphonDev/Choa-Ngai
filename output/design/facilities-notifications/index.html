@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · บริการของร้าน (S9) ตั้งค่าการแจ้งเตือน (S10)</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { max-width: 1240px; margin: 0 auto; padding: 26px 28px 40px; display: grid; gap: 16px; }
+    .mk h1, .mk h2, .mk h3, .mk h4, .mk p { margin: 0; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk__title { font-size: 32px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk h2 { font-size: var(--gk-fs-lg, 20px); }
+    .mk h3 { font-size: var(--gk-fs-md); }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .xs { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .card { display: grid; gap: 14px; align-content: start; }
+    .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .card > header > div { display: grid; gap: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .sb { justify-content: space-between; }
+    .grow { flex: 1; min-width: 0; }
+    .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+    .info { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .info svg, .warn svg { flex: none; margin-top: 2px; width: 16px; height: 16px; }
+    .warn { display: flex; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--gk-warn-soft, #fff4dc); color: var(--gk-warn-text, #8a5a00); font-size: var(--gk-fs-sm); align-items: flex-start; }
+    .tag { display: inline-flex; gap: 4px; align-items: center; padding: 3px 9px; border-radius: 99px; background: var(--gk-card-2); font-size: var(--gk-fs-xs); font-weight: 600; white-space: nowrap; }
+    .tag.acc { background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+    .tag.good { background: var(--gk-good-soft, #e3f5ea); color: var(--gk-good-text, #1d7a46); }
+    .tag svg { width: 12px; height: 12px; }
+    .ico { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--gk-card-2); color: var(--gk-muted); }
+    .ico svg { width: 18px; height: 18px; }
+    .on .ico, .ico.on { background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+    .savebar { position: relative; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--gk-card); border: 1px solid var(--gk-line); box-shadow: 0 12px 30px rgb(0 0 0 / .08); font-size: var(--gk-fs-sm); flex-wrap: wrap; }
+
+    /* S9 A: tiles */
+    .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .tile { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1.5px solid var(--gk-line); border-radius: 14px; background: var(--gk-card); font-size: var(--gk-fs-sm); position: relative; }
+    .tile.on { border-color: var(--gk-accent); background: color-mix(in srgb, var(--gk-accent-soft) 55%, var(--gk-card)); }
+    .tile b { display: block; }
+    .tile small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .tile .gk-check { margin-left: auto; flex: none; }
+    .facs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .fac { display: inline-flex; gap: 5px; align-items: center; padding: 4px 10px; border-radius: 99px; background: var(--gk-card-2); font-size: var(--gk-fs-xs); }
+    .fac svg { width: 13px; height: 13px; color: var(--gk-accent-2); }
+    .fac.new { background: var(--gk-accent-soft); color: var(--gk-accent-2); font-weight: 600; }
+
+    /* S9 B: groups + preview */
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+    .split > aside { position: sticky; top: 16px; display: grid; gap: 12px; }
+    .grp { display: grid; gap: 2px; }
+    .grp > b { font-size: var(--gk-fs-xs); color: var(--gk-muted); padding: 4px 0 6px; }
+    .sw { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+    .grp > .sw:nth-of-type(1) { border-top: 0; }
+    .sw b { display: block; font-weight: 600; }
+    .sw small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .sw .gk-switch { margin-left: auto; flex: none; }
+    .pv { border: 1px solid var(--gk-line); border-radius: 16px; overflow: hidden; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+    .pv__img { height: 120px; background: linear-gradient(135deg, #f6c39b, #e8813a 55%, #b9502a); position: relative; }
+    .pv__img .tag { position: absolute; left: 10px; top: 10px; background: rgb(255 255 255 / .92); }
+    .pv__body { display: grid; gap: 6px; padding: 12px 14px; }
+    .pv__body .row { gap: 6px; }
+    .score { background: var(--gk-accent); color: #fff; font-weight: 800; border-radius: 8px; padding: 2px 7px; font-size: var(--gk-fs-xs); }
+    .pvlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+    .pvlist span { display: flex; gap: 6px; align-items: center; font-size: var(--gk-fs-xs); }
+    .pvlist svg { width: 14px; height: 14px; color: var(--gk-accent-2); flex: none; }
+    .pvlist .new { color: var(--gk-accent-2); font-weight: 700; }
+    .pvlist .off { color: var(--gk-muted); text-decoration: line-through; }
+
+    /* S9 C: rows with details */
+    .svc { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 0; border-top: 1px solid var(--gk-line); }
+    .svc:first-of-type { border-top: 0; }
+    .svc > div { display: grid; gap: 6px; min-width: 0; }
+    .svc b { font-size: var(--gk-fs-sm); }
+    .svc .gk-input { width: 100%; }
+    .bench { display: flex; gap: 6px; align-items: center; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+    .bar { width: 60px; height: 6px; border-radius: 99px; background: var(--gk-card-2); overflow: hidden; display: inline-block; }
+    .bar i { display: block; height: 100%; background: var(--gk-accent); border-radius: 99px; }
+
+    /* S10 A: matrix */
+    .mx { width: 100%; border-collapse: collapse; font-size: var(--gk-fs-sm); }
+    .mx th { text-align: center; font-size: var(--gk-fs-xs); color: var(--gk-muted); font-weight: 600; padding: 6px 8px; width: 84px; }
+    .mx th:first-child { text-align: left; width: auto; }
+    .mx td { padding: 11px 8px; border-top: 1px solid var(--gk-line); text-align: center; vertical-align: middle; }
+    .mx td:first-child { text-align: left; }
+    .mx td:first-child b { font-weight: 600; display: block; }
+    .mx td:first-child small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .mx tr.sec td { border-top: 0; padding: 16px 8px 4px; font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); }
+    .mx .gk-check, .mx .gk-switch { margin: 0 auto; }
+    .mx th > svg { display: block; margin: 0 auto 4px; width: 16px; height: 16px; }
+    .note { display: flex; gap: 6px; align-items: center; }
+    .note svg { width: 13px; height: 13px; flex: none; }
+    .lockd { display: inline-flex; gap: 4px; align-items: center; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .lockd svg { width: 13px; height: 13px; }
+    .soon { opacity: .45; }
+    .who { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--gk-card-2); font-size: var(--gk-fs-sm); flex-wrap: wrap; }
+    .who > .grow { min-width: 180px; }
+    .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #ff9a5a, #e8613a); color: #fff; font-weight: 800; flex: none; }
+    .av.b { background: linear-gradient(135deg, #7aa6ff, #4b63d8); }
+    .av.c { background: linear-gradient(135deg, #6fd3a5, #2a9a6a); }
+    .av.s { width: 28px; height: 28px; font-size: 12px; }
+    .ev { display: grid; gap: 8px; }
+    .evc { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+    .evc .row { gap: 14px; }
+    .evc label { display: inline-flex; gap: 6px; align-items: center; font-size: var(--gk-fs-xs); }
+
+    /* S10 B: presets */
+    .presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .preset { display: grid; gap: 8px; padding: 14px 16px; border: 1.5px solid var(--gk-line); border-radius: 16px; background: var(--gk-card); font-size: var(--gk-fs-sm); align-content: start; }
+    .preset.on { border-color: var(--gk-accent); background: color-mix(in srgb, var(--gk-accent-soft) 55%, var(--gk-card)); }
+    .preset > .row { gap: 10px; flex-wrap: nowrap; }
+    .preset b { font-size: var(--gk-fs-md); }
+    .preset ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; color: var(--gk-ink-2, inherit); font-size: var(--gk-fs-xs); }
+    .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--gk-line); flex: none; box-sizing: border-box; }
+    .on .radio { border: 5px solid var(--gk-accent); }
+    .mail { border: 1px solid var(--gk-line); border-radius: 16px; overflow: hidden; background: var(--gk-card); font-size: var(--gk-fs-sm); }
+    .mail > header { display: grid; gap: 2px; padding: 10px 14px; background: var(--gk-card-2); }
+    .mail > div { display: grid; gap: 10px; padding: 14px; }
+    .mail h4 { font-size: var(--gk-fs-sm); }
+    .mline { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-xs); }
+    .mline:first-of-type { border-top: 0; }
+    .mline b { font-weight: 600; }
+    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 16px; align-items: start; }
+    .quiet { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: var(--gk-fs-sm); }
+    .quiet .gk-input { width: 96px; }
+
+    /* S10 C: team matrix */
+    .tm th { width: 108px; }
+    .tm th .av { margin: 0 auto 4px; }
+    .tm th b { display: block; color: var(--gk-ink); font-size: var(--gk-fs-xs); }
+
+    .gk-switch[aria-checked="true"] i { inset-inline-start: 21px; }   /* the kit slides it with JS; a still mockup needs it placed */
+    /* phone */
+    .phone .mk { padding: 18px 16px 30px; }
+    .phone .mk__title { font-size: 26px; }
+    .phone .tiles, .phone .split, .phone .presets, .phone .cols { grid-template-columns: minmax(0, 1fr); }
+    .phone .split > aside { position: static; }
+    .phone .svc { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; }
+    .phone .svc .ico { width: 32px; height: 32px; }
+    .phone .savebar { bottom: 8px; }
+    .hidepc { display: none; }
+    .phone .hidepc { display: grid; }
+    .phone .hideph { display: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import '@gecko-ui-kit/tokens/style.css';
+    import '@gecko-ui-kit/tokens/page.css';
+    import '@gecko-ui-kit/components/style.css';
+    import '@gecko-ui-kit/overlays/style.css';
+    import '/src/styles.css';
+    import * as C from '@gecko-ui-kit/components';
+
+    const q = new URLSearchParams(location.search), o = q.get('o') || 'S9A', phone = q.has('phone');
+    const ic = (n) => C.icon(n);
+    const head = (eyebrow, title, sub) => `<div><p class="mk__eyebrow">${eyebrow}</p><h1 class="mk__title">${title}</h1><p class="mut">${sub}</p></div>`;
+
+    /* ---------------- S9 บริการของร้าน: the 12 in catalog.facilities, นิมมาน วีลส์ has 8 (dev data) ---------------- */
+    /* [code, name, icon (newbikes: 'star', the app's 'sparkle' is not in the kit), shops in เชียงใหม่ with it (of 6), group] */
+    const F = [
+      ['delivery', 'ส่งรถถึงที่พักฟรี', 'pin', 1, 'ride'], ['port', 'รับ-ส่งที่สนามบิน/ท่าเรือ', 'plane', 0, 'ride'], ['late', 'รับ-คืนรถนอกเวลาได้', 'clock', 0, 'ride'],
+      ['helmet2', 'หมวกกันน็อก 2 ใบฟรี', 'check', 2, 'free'], ['rain', 'เสื้อกันฝนฟรี', 'droplet', 1, 'free'], ['holder', 'ที่จับมือถือฟรี', 'mobile', 1, 'free'],
+      ['nopassport', 'ไม่ยึดพาสปอร์ต', 'lock', 1, 'safe'], ['roadside', 'ช่วยเหลือฉุกเฉิน 24 ชม.', 'phone', 2, 'safe'], ['newbikes', 'รถอายุไม่เกิน 2 ปี', 'star', 2, 'safe'],
+      ['english', 'พนักงานพูดภาษาอังกฤษ', 'globe', 3, 'more'], ['card', 'รับบัตรเครดิต', 'card', 2, 'more'], ['luggage', 'รับฝากกระเป๋า', 'box', 2, 'more'],
+    ];
+    const HAS = new Set(['delivery', 'helmet2', 'nopassport', 'roadside', 'english', 'card', 'holder', 'newbikes']);
+    const ADD = 'rain';   // the change not saved yet, in B and C
+    const GROUPS = { ride: ['รับและส่งรถ', 'ลูกค้าเลือกร้านจากเรื่องนี้มากที่สุด'], free: ['ของที่ให้ฟรี', ''], safe: ['ความสบายใจ', ''], more: ['บริการอื่น', ''] };
+    const SUB = { delivery: 'ลูกค้ากรองค้นหาด้วยบริการนี้ได้', nopassport: 'ลูกค้ากรองค้นหาด้วยบริการนี้ได้', port: 'ลูกค้ากรองค้นหาด้วยบริการนี้ได้', late: 'ลูกค้ากรองค้นหาด้วยบริการนี้ได้' };
+    const fac = (f, cls = '') => `<span class="fac ${cls}">${ic(f[2])}${f[1]}</span>`;
+
+    const S9A = () => `${head('ร้านของคุณ › ข้อมูลร้าน', 'บริการของร้าน', 'เลือกสิ่งที่ร้านทำให้ลูกค้าจริงทุกครั้ง แสดงในหน้าร้าน และลูกค้าใช้กรองตอนค้นหา')}
+      <section class="gk-card card"><header><div><h2>บริการของร้าน</h2><p class="xs">เลือกแล้ว ${HAS.size} จาก ${F.length} · ร้านที่บอกบริการครบ ลูกค้าตัดสินใจได้เร็วขึ้น</p></div>
+        ${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</header>
+        <div class="tiles">${F.map((f) => `<label class="tile ${HAS.has(f[0]) ? 'on' : ''}"><span class="ico ${HAS.has(f[0]) ? 'on' : ''}">${ic(f[2])}</span>
+          <span class="grow"><b>${f[1]}</b>${SUB[f[0]] ? `<small>${SUB[f[0]]}</small>` : ''}</span>${C.chk(HAS.has(f[0]), f[1])}</label>`).join('')}</div>
+        <div class="info">${ic('eye')}<span>ลูกค้าเห็นบริการทั้งหมดในหน้าร้าน และ 2 อย่างแรกในผลค้นหา: <b>ส่งรถถึงที่พักฟรี</b> · <b>หมวกกันน็อก 2 ใบฟรี</b></span></div></section>
+      <section class="gk-card card"><h3>ลูกค้าเห็นในหน้าร้านแบบนี้</h3><div class="facs">${F.filter((f) => HAS.has(f[0])).map((f) => fac(f)).join('')}</div></section>`;
+
+    const preview = () => `<aside><section class="gk-card card"><header><div><h3>ลูกค้าเห็นแบบนี้</h3><p class="xs">เปลี่ยนตามที่เลือก ก่อนกดบันทึก</p></div></header>
+        <div class="pv"><div class="pv__img"><span class="tag">${ic('pin')} นิมมานเหมินท์ · 1.2 กม.</span></div>
+          <div class="pv__body"><div class="row sb"><b>นิมมาน วีลส์</b><span class="row"><span class="score">9.2</span><span class="xs">486 รีวิว</span></span></div>
+            <div class="facs">${F.filter((f) => ['delivery', 'helmet2'].includes(f[0])).map((f) => fac(f)).join('')}<span class="fac">+7</span></div>
+            <div class="row sb"><span class="xs">ผลค้นหา · เชียงใหม่</span><span><b>฿250</b> <span class="xs">/ วัน</span></span></div></div></div>
+        <div class="grp"><b>หน้าร้าน · บริการของร้าน</b><div class="pvlist">${F.filter((f) => HAS.has(f[0]) || f[0] === ADD).map((f) => `<span class="${f[0] === ADD ? 'new' : ''}">${ic(f[2])}${f[1]}${f[0] === ADD ? ' (ใหม่)' : ''}</span>`).join('')}</div></div></section>
+        <div class="info">${ic('search')}<span>ลูกค้าในเชียงใหม่ใช้ตัวกรอง <b>ส่งรถถึงที่พัก</b> และ <b>ไม่ยึดพาสปอร์ต</b> บ่อยที่สุด ร้านที่ไม่ได้เลือกจะไม่ขึ้นเมื่อลูกค้ากรอง</span></div></aside>`;
+    const S9B = () => `${head('ร้านของคุณ › ข้อมูลร้าน', 'บริการของร้าน', 'เปิดสิ่งที่ร้านทำให้ลูกค้าจริงทุกครั้ง พร้อมตัวอย่างที่ลูกค้าเห็น')}
+      <div class="split"><section class="gk-card card">${Object.entries(GROUPS).map(([g, [t, s]]) => `<div class="grp"><b>${t}${s ? ` · ${s}` : ''}</b>
+          ${F.filter((f) => f[4] === g).map((f) => { const on = HAS.has(f[0]) || f[0] === ADD; return `<div class="sw ${on ? 'on' : ''}"><span class="ico ${on ? 'on' : ''}">${ic(f[2])}</span><span class="grow"><b>${f[1]}</b>${SUB[f[0]] ? `<small>${SUB[f[0]]}</small>` : ''}${f[0] === ADD ? '<small class="tag acc" style="margin-top:4px">ยังไม่บันทึก</small>' : ''}</span>${C.sw(on, f[1])}</div>`; }).join('')}</div>`).join('')}
+        </section>${preview()}</div>
+      <div class="savebar"><span class="row" style="gap:8px">${ic("edit")}<span>เปลี่ยน 1 อย่าง: <b>+ เสื้อกันฝนฟรี</b></span></span><span class="acts">${C.btn('ยกเลิก', { variant: 'ghost' })}${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</span></div>`;
+
+    const DETAIL = { delivery: 'ฟรีในรัศมี 5 กม. จากร้าน เกินนั้น ฿100 ต่อเที่ยว', late: '', port: '', nopassport: 'ใช้บัตรประชาชนหรือมัดจำเงินสดแทน', roadside: 'โทร 062-000-0001 ตลอด 24 ชม.',
+      card: 'Visa, Mastercard · ค่าธรรมเนียม 3%', english: '', helmet2: '', holder: '', newbikes: 'รุ่นปี 2025–2026', rain: 'มีไซซ์ S–XL', luggage: '' };
+    const PH = { delivery: 'เช่น ฟรีในรัศมี 5 กม.', port: 'เช่น สนามบินเชียงใหม่ ฿200 ต่อเที่ยว', late: 'เช่น 06:00–22:00 แจ้งล่วงหน้า 1 วัน', luggage: 'เช่น ฝากได้ฟรีระหว่างเช่า' };
+    const S9C = () => `${head('ร้านของคุณ › ข้อมูลร้าน', 'บริการของร้าน', 'เปิดบริการ แล้วเขียนเงื่อนไขสั้นๆ ให้ลูกค้าเห็นตรงกับที่ร้านทำจริง')}
+      <div class="warn">${ic('alert')}<span>บริการที่เลือกเป็นคำสัญญากับลูกค้า ถ้าลูกค้ามาแล้วร้านทำไม่ได้ ลูกค้าร้องเรียนได้ และทีมงานอาจเอาบริการนั้นออก</span></div>
+      <section class="gk-card card"><header><div><h2>บริการ ${HAS.size + 1} จาก ${F.length}</h2><p class="xs">ตัวเลขด้านล่างชื่อ: ร้านในเชียงใหม่ที่มีบริการนี้ (จาก 6 ร้าน)</p></div></header>
+        <div>${F.map((f) => { const on = HAS.has(f[0]) || f[0] === ADD; return `<div class="svc ${on ? 'on' : ''}"><span class="ico ${on ? 'on' : ''}">${ic(f[2])}</span>
+          <div><b>${f[1]}</b><span class="bench"><span class="bar"><i style="width:${(f[3] / 6) * 100}%"></i></span>${f[3]} จาก 6 ร้าน${f[3] === 0 ? ' · ยังไม่มีร้านไหนในเชียงใหม่ทำ' : ''}</span>
+            ${on ? `<input class="gk-input" value="${DETAIL[f[0]] || ''}" placeholder="${PH[f[0]] || 'เงื่อนไขสั้นๆ (ไม่บังคับ)'}" maxlength="80">` : ''}</div>${C.sw(on, f[1])}</div>`; }).join('')}</div></section>
+      <section class="gk-card card"><h3>ลูกค้าเห็นในหน้าร้าน</h3><div class="pvlist">${F.filter((f) => HAS.has(f[0]) || f[0] === ADD).slice(0, 6).map((f) => `<span>${ic(f[2])}<span><b>${f[1]}</b>${DETAIL[f[0]] ? `<br><span class="xs">${DETAIL[f[0]]}</span>` : ''}</span></span>`).join('')}</div></section>
+      <div class="savebar"><span class="row" style="gap:8px">${ic("edit")}<span>เปลี่ยน 1 อย่าง: <b>+ เสื้อกันฝนฟรี</b></span></span><span class="acts">${C.btn('ยกเลิก', { variant: 'ghost' })}${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</span></div>`;
+
+    /* ---------------- S10 การแจ้งเตือน: what a shop gets today (sys.outbox email.shop_*, core.notifications kinds) ---------------- */
+    /* [label, what, email on, bell on, required, count in 30 days] */
+    const EV = [
+      ['การจอง'],
+      ['การจองใหม่', 'ลูกค้าจองและจ่ายแล้ว', 1, 1, 0, 86], ['ลูกค้ายกเลิก', 'พร้อมค่ายกเลิกที่ร้านได้', 1, 1, 0, 11], ['เปลี่ยนวันเช่า', 'วันรับหรือคืนรถเปลี่ยน', 1, 1, 0, 9],
+      ['ลูกค้าเพิ่มส่วนเสริม', 'หมวก กล่อง ประกัน', 0, 1, 0, 6], ['จองซ้อน', 'PMS ไม่มีรถว่าง ต้องจัดการใน 2 ชม.', 1, 1, 1, 2],
+      ['ทริปและกิจกรรม'],
+      ['จองทริปใหม่', '', 1, 1, 0, 14], ['ยกเลิกทริป', '', 1, 1, 0, 3],
+      ['ลูกค้า'],
+      ['ข้อความใหม่', 'ลูกค้าส่งข้อความถึงร้าน', 0, 1, 0, 34], ['รีวิวใหม่', '', 0, 1, 0, 30], ['คำถามในหน้าร้าน', '', 0, 1, 0, 12],
+      ['รถและร้าน'],
+      ['ภาษีหรือประกันรถใกล้หมด', '30 วันก่อนหมด', 1, 1, 0, 1], ['ผลตรวจการแก้ข้อมูลร้าน', 'ชื่อ ที่อยู่ ตำแหน่ง', 1, 1, 0, 1],
+      ['ค่าคอม ระงับ หรือปิดร้าน', 'จากทีมงานเช่าง่าย', 1, 1, 1, 0],
+    ];
+    const lockd = `<span class="lockd">${ic('lock')}ต้องรับ</span>`;
+    const S10A = () => `${head('ร้านของคุณ', 'การแจ้งเตือน', 'เลือกเองว่าจะรับเรื่องไหน ทางไหน การตั้งค่านี้เป็นของคุณคนเดียว คนอื่นในทีมตั้งของตัวเอง')}
+      <div class="who"><span class="av">ผ</span><span class="grow"><b>ผู้ใช้ทดลอง · เจ้าของ</b><br><span class="xs">อีเมลไปที่ demo@example.com</span></span>
+        <label class="row"><span class="xs">ภาษาของอีเมล</span>${C.seg('lang', [['th', 'ไทย'], ['en', 'English']], 'th', { size: 'sm' })}</label></div>
+      <section class="gk-card card">${phone ? `<div class="ev">${EV.map((e) => e.length === 1 ? `<b class="xs">${e[0]}</b>` : `<div class="evc"><div class="row sb"><span><b>${e[0]}</b>${e[1] ? `<br><span class="xs">${e[1]}</span>` : ''}</span>${e[4] ? lockd : ''}</div>
+          <div class="row"><label>${C.chk(!!e[2], 'อีเมล')}อีเมล</label><label>${C.chk(!!e[3], 'กระดิ่ง')}กระดิ่ง</label><label class="soon">${C.chk(false, 'LINE')}LINE</label><span class="xs">${e[5]} ครั้งใน 30 วัน</span></div></div>`).join('')}</div>`
+        : `<table class="mx"><thead><tr><th>เรื่อง</th><th>${ic('mail')}อีเมล</th><th>${ic('bell')}กระดิ่ง</th><th class="soon">${ic('chat')}LINE<br><span class="xs">เร็วๆ นี้</span></th><th>30 วัน</th></tr></thead>
+        <tbody>${EV.map((e) => e.length === 1 ? `<tr class="sec"><td colspan="5">${e[0]}</td></tr>` : `<tr><td><b>${e[0]} ${e[4] ? lockd : ''}</b>${e[1] ? `<small>${e[1]}</small>` : ''}</td>
+          <td>${C.chk(!!e[2], 'อีเมล')}</td><td>${C.chk(!!e[3], 'กระดิ่ง')}</td><td class="soon">${C.chk(false, 'LINE')}</td><td class="xs">${e[5]} ครั้ง</td></tr>`).join('')}</tbody></table>`}
+        <p class="xs note">${ic("lock")} จองซ้อน และเรื่องจากทีมงานปิดไม่ได้ เพราะร้านต้องทำอะไรบางอย่างภายในเวลาที่กำหนด</p></section>
+      <div class="acts">${C.btn('ส่งอีเมลทดสอบ', { icon: 'send' })}${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>`;
+
+    const S10B = () => `${head('ร้านของคุณ', 'การแจ้งเตือน', 'เลือกแบบที่เข้ากับการทำงาน แล้วปรับทีละเรื่องได้ถ้าต้องการ')}
+      <div class="presets">
+        <div class="preset"><div class="row"><span class="radio"></span><b>ทุกเรื่องทันที</b></div><span class="xs">อีเมลทุกครั้งที่มีอะไรเกิดขึ้น ประมาณ 190 ฉบับต่อเดือน</span>
+          <ul><li>การจอง ยกเลิก เปลี่ยนวัน</li><li>ข้อความ รีวิว คำถาม</li></ul></div>
+        <div class="preset on"><div class="row"><span class="radio"></span><b>สรุปวันละครั้ง</b>${C.tag('แนะนำ', 'warn')}</div><span class="xs">อีเมลเดียวทุกเช้า 08:00 เรื่องด่วนยังส่งทันที ประมาณ 32 ฉบับต่อเดือน</span>
+          <ul><li>สรุปการจองใหม่ ยกเลิก และรถที่รับ-คืนวันนี้</li><li>ทันที: จองซ้อน ลูกค้ายกเลิกภายใน 24 ชม.ก่อนรับรถ</li></ul></div>
+        <div class="preset"><div class="row"><span class="radio"></span><b>เฉพาะเรื่องด่วน</b></div><span class="xs">ดูที่เหลือในกระดิ่งเว็บร้าน ประมาณ 4 ฉบับต่อเดือน</span>
+          <ul><li>จองซ้อน</li><li>เรื่องจากทีมงาน</li></ul></div></div>
+      <div class="cols"><section class="gk-card card"><header><div><h3>ปรับทีละเรื่อง</h3><p class="xs">กระดิ่งในเว็บร้านแจ้งทุกเรื่องเสมอ</p></div>${C.btn('ปรับเอง', { size: 'sm', variant: 'ghost', icon: 'edit' })}</header>
+          ${EV.filter((e) => e.length > 1).slice(0, 8).map((e, i) => `<div class="sw"><span class="grow"><b>${e[0]}</b><small>${e[4] ? 'ส่งทันที · ปิดไม่ได้' : i < 3 ? 'อยู่ในสรุปตอนเช้า' : i === 5 || i === 6 ? 'อยู่ในสรุปตอนเช้า' : 'ไม่ส่งอีเมล'}</small></span>${e[4] ? lockd : C.seg(`m${i}`, [['now', 'ทันที'], ['day', 'สรุป'], ['off', 'ไม่ส่ง']], i < 3 || i === 5 || i === 6 ? 'day' : 'off', { size: 'sm' })}</div>`).join('')}
+          <div class="quiet"><b>เวลาสรุป</b><input class="gk-input" value="08:00"><span class="xs">เวลาไทย</span></div></section>
+        <aside class="mail"><header><b>เช่าง่าย: สรุปวันพฤหัสที่ 18 ธ.ค.</b><span class="xs">ถึง demo@example.com · 08:00</span></header>
+          <div><h4>นิมมาน วีลส์ · เมื่อวาน</h4>
+            <div class="mline"><span>จองใหม่</span><b>3 การจอง · ฿4,850</b><span class="xs">2125.512.581 …</span></div>
+            <div class="mline"><span>ยกเลิก</span><b>1 การจอง · ค่ายกเลิก ฿250</b><span class="xs">6584.308.005</span></div>
+            <div class="mline"><span>เปลี่ยนวัน</span><b>1 การจอง</b><span class="xs">4495.577.808</span></div>
+            <h4>วันนี้</h4>
+            <div class="mline"><span>รับรถ</span><b>4 คัน · 09:00–17:00</b><span class="xs">Scoopy 2 · PCX 2</span></div>
+            <div class="mline"><span>คืนรถ</span><b>2 คัน</b><span class="xs">Click 160 · ADV</span></div>
+            <div class="mline"><span>รอตอบ</span><b>ข้อความ 2 · คำถาม 1</b><span class="xs"></span></div>
+            <span class="tag acc" style="justify-self:start">เปิดเว็บร้าน</span></div></aside></div>
+      <div class="acts">${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>`;
+
+    const TEAM = [['ผ', 'ผู้ใช้ทดลอง', 'เจ้าของ', ''], ['จ', 'ผู้จัดการทดลอง', 'ผู้จัดการ', 'b'], ['พ', 'พนักงานทดลอง', 'พนักงาน', 'c']];
+    /* who gets each email: [owner, manager, staff, shop email] */
+    const GETS = { 'การจองใหม่': [1, 1, 0, 1], 'ลูกค้ายกเลิก': [1, 1, 0, 1], 'เปลี่ยนวันเช่า': [0, 1, 1, 0], 'ลูกค้าเพิ่มส่วนเสริม': [0, 1, 1, 0], 'จองซ้อน': [1, 1, 1, 1],
+      'จองทริปใหม่': [1, 1, 0, 0], 'ยกเลิกทริป': [1, 1, 0, 0], 'ข้อความใหม่': [0, 0, 1, 0], 'รีวิวใหม่': [1, 0, 0, 0], 'คำถามในหน้าร้าน': [0, 1, 0, 0],
+      'ภาษีหรือประกันรถใกล้หมด': [1, 1, 0, 0], 'ผลตรวจการแก้ข้อมูลร้าน': [1, 0, 0, 0], 'ค่าคอม ระงับ หรือปิดร้าน': [1, 0, 0, 0] };
+    const S10C = () => `${head('ร้านของคุณ › พนักงาน', 'ใครได้อีเมลเรื่องไหน', 'เจ้าของเลือกให้ทั้งทีมในที่เดียว ทุกคนเห็นทุกเรื่องในกระดิ่งของเว็บร้านเหมือนเดิม')}
+      <div class="row"><span class="tag">พนักงาน 3 คน</span><span class="tag">อีเมลร้าน demo@example.com</span><span class="tag acc">${ic('edit')} เจ้าของและผู้จัดการแก้ได้</span></div>
+      <section class="gk-card card">${phone ? `<div class="row xs">${TEAM.map((t) => `<span class="row" style="gap:6px"><span class="av s ${t[3]}">${t[0]}</span>${t[1]} · ${t[2]}</span>`).join('')}<span class="row" style="gap:6px">${ic('store')}อีเมลร้าน</span></div><div class="ev">${EV.filter((e) => e.length > 1).map((e) => `<div class="evc"><div class="row sb"><b>${e[0]}</b>${e[4] ? lockd : ''}</div>
+          <div class="row">${TEAM.map((t, i) => `<label>${C.chk(!!GETS[e[0]][i], t[1])}<span class="av s ${t[3]}">${t[0]}</span></label>`).join('')}<label>${C.chk(!!GETS[e[0]][3], 'อีเมลร้าน')}${ic('store')}</label></div></div>`).join('')}</div>`
+        : `<table class="mx tm"><thead><tr><th>เรื่อง</th>${TEAM.map((t) => `<th><span class="av s ${t[3]}">${t[0]}</span><b>${t[1]}</b>${t[2]}</th>`).join('')}<th><span class="ico" style="margin:0 auto 4px">${ic('store')}</span><b>อีเมลร้าน</b>demo@example.com</th></tr></thead>
+        <tbody>${EV.map((e) => e.length === 1 ? `<tr class="sec"><td colspan="5">${e[0]}</td></tr>` : `<tr><td><b>${e[0]} ${e[4] ? lockd : ''}</b>${e[1] ? `<small>${e[1]}</small>` : ''}</td>
+          ${GETS[e[0]].map((g, i) => `<td>${C.chk(!!g, '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`}</section>
+      <section class="gk-card card"><h3>ช่วงเงียบ</h3><div class="quiet">${C.sw(true, 'ช่วงเงียบ')}<span>ไม่ส่งอีเมลระหว่าง</span><input class="gk-input" value="22:00"><span>ถึง</span><input class="gk-input" value="07:00"><span class="xs">เรื่องที่เกิดช่วงนั้นส่งรวมกันตอน 07:00 ยกเว้นจองซ้อน</span></div></section>
+      <div class="info">${ic('info')}<span>ตอนนี้เจ้าของ ผู้จัดการ และอีเมลร้านได้อีเมลทุกเรื่อง พนักงานไม่ได้เลย ตารางนี้เป็นตัวอย่างหลังเจ้าของปรับให้แต่ละคนได้เฉพาะเรื่องที่ต้องทำ</span></div>
+      <div class="acts">${C.btn('บันทึก', { variant: 'primary', icon: 'check' })}</div>`;
+
+    const LABEL = { S9A: 'S9 · A เลือกเป็นช่องในหน้าข้อมูลร้าน', S9B: 'S9 · B แบ่งกลุ่ม + ตัวอย่างที่ลูกค้าเห็น', S9C: 'S9 · C บริการพร้อมเงื่อนไขและเทียบกับร้านอื่น',
+      S10A: 'S10 · A ตารางเรื่อง × ช่องทาง (ของแต่ละคน)', S10B: 'S10 · B แบบสำเร็จรูป + สรุปวันละครั้ง', S10C: 'S10 · C เจ้าของเลือกให้ทั้งทีม' };
+    const V = { S9A, S9B, S9C, S10A, S10B, S10C };
+    document.getElementById('root').innerHTML = `<div class="${phone ? 'phone' : ''}"><main class="mk"><span class="mk__tag">${LABEL[o]}</span>${V[o]()}</main></div>`;
+  </script>
+</body>
+</html>

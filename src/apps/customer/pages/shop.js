@@ -41,15 +41,18 @@ const kmText = (km) => (km < 1 ? T('{m} ม.', { m: Math.max(10, Math.round(km *
 /* everything the shop offers in groups, as a hotel's facilities are: what the catalog knows of every shop (hours,
    fleet, payment) and the services this shop ticked */
 function facGroups(shop) {
-  const has = (k) => shop.facilities.includes(k), fac = (...ks) => ks.filter(has).map((k) => facLabel(k));
+  const has = (k) => shop.facilities.includes(k), fac = (...ks) => ks.filter(has).map((k) => (shop.facNotes?.[k] ? [facLabel(k), shop.facNotes[k]] : facLabel(k)));   // [label, the shop's note] (0060)
   return [
     ['key', T('การรับ-คืนรถ'), [hoursLine(shop), ...(shop.closures || []).slice(0, 3).map((k) => T('ปิด {when} · {why}', { when: k.from === k.to ? dDMY(k.from) : `${dDM(k.from)} – ${dDMY(k.to)}`, why: k.reason })), ...fac('delivery', 'port', 'late', 'luggage')]],
     ['sparkle', T('ของที่ให้ใช้ฟรี'), fac('helmet2', 'rain', 'holder')],
     ['moto', T('รถและความช่วยเหลือ'), [T('รถ {bikes} คัน {models} รุ่น', { bikes: shop.fleet.reduce((n, l) => n + l.units, 0), models: shop.fleet.length }), ...fac('newbikes', 'roadside')]],
     ['wallet', T('การชำระเงินและเอกสาร'), [T('เงินสด โอนเงิน/พร้อมเพย์'), ...fac('card', 'nopassport')]],
-    ['globe', T('ภาษาที่พนักงานพูด'), [T('ภาษาไทย'), ...(has('english') ? ['English'] : [])]],
+    ['globe', T('ภาษาที่พนักงานพูด'), [T('ภาษาไทย'), ...(has('english') ? [shop.facNotes?.english ? ['English', shop.facNotes.english] : 'English'] : [])]],
   ].filter(([, , items]) => items.length);
 }
+
+/* one line of a group: a label, or [label, the shop's own note] (0060) */
+const facItem = (x) => (Array.isArray(x) ? `<li>${icon('check')}<span>${esc(x[0])}<small class="cn-facnote">${esc(x[1])}</small></span></li>` : `<li>${icon('check')}${esc(x)}</li>`);
 
 /* a review in the "what renters liked" strip: short, the rest is in the panel of all reviews */
 const reviewCard = (r) => `<article class="cn-revcard"><div class="cn-rev__who">${C.av({ name: r.name, tone: r.tone })}<span><b>${esc(r.name)}</b><small>${r.from}</small></span><span class="cn-score__n">${r.score.toFixed(1)}</span></div>
@@ -319,7 +322,7 @@ export default {
 
     <section class="cn-sec" id="cn-facilities">
       <h2 class="cn-h2">${T('บริการของร้าน')}</h2><p class="cn-lead">${T('สิ่งที่ {shop} มีให้ทุกการเช่า', { shop: esc(shop.name) })}</p>
-      <div class="cn-facgroups">${facGroups(shop).map(([ic, title, items]) => `<div class="gk-card cn-facgroup"><b>${icon(ic)}${title}</b><ul>${items.map((x) => `<li>${icon('check')}${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>
+      <div class="cn-facgroups">${facGroups(shop).map(([ic, title, items]) => `<div class="gk-card cn-facgroup"><b>${icon(ic)}${title}</b><ul>${items.map(facItem).join('')}</ul></div>`).join('')}</div>
     </section>
 
     <section class="cn-sec" id="cn-rules">
@@ -375,7 +378,7 @@ export default {
     el.querySelector('.cn-scorecard [data-allrev]')?.addEventListener('click', () => allReviews(shop));
     el.querySelector('[data-openmap]')?.addEventListener('click', (e) => openShopMap(shop, e.currentTarget));
     el.querySelector('[data-allfac]')?.addEventListener('click', () => drawer({ title: T('บริการของร้าน'), sub: T('สิ่งที่ {shop} มีให้ทุกการเช่า', { shop: shop.name }),
-      body: C.raw(`<div class="cn-facgroups cn-facgroups--one">${facGroups(shop).map(([ic, title, items]) => `<div class="gk-card cn-facgroup"><b>${icon(ic)}${title}</b><ul>${items.map((x) => `<li>${icon('check')}${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`) }));
+      body: C.raw(`<div class="cn-facgroups cn-facgroups--one">${facGroups(shop).map(([ic, title, items]) => `<div class="gk-card cn-facgroup"><b>${icon(ic)}${title}</b><ul>${items.map(facItem).join('')}</ul></div>`).join('')}</div>`) }));
 
     /* the bar of sections: it sits under the top bar, and the part of the page you are reading is lit */
     const nav = el.querySelector('.cn-subnav'), navList = nav.firstElementChild;

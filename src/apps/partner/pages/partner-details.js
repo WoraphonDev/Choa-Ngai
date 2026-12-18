@@ -10,6 +10,7 @@ import { T } from '../../../i18n.js';
 import { placeOf, field, inp } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
+import { servicesHTML, mountServices } from './partner-services.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -19,19 +20,17 @@ const SAY = { latin: T('ชื่อภาษาอังกฤษใช้ต�
   change_pending: T('มีคำขอที่รอทีมงานอยู่แล้ว'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), shop_pending: T('ร้านยังไม่เปิด แก้ได้ที่หน้าตั้งค่าร้าน') };
 const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
 const LABEL = { nameTh: T('ชื่อร้าน (ไทย)'), nameEn: T('ชื่อร้าน (อังกฤษ)'), areaName: T('ย่าน'), address: T('ที่อยู่'), lat: T('ตำแหน่งบนแผนที่') };
-/* the language of the emails the shop gets (shop.shops.language, 0023): new bookings, changes, cancellations, overbooking */
-const MAIL_LANGS = [['th', T('ภาษาไทย')], ['en', 'English']];
 
 const nowHTML = (s) => `<form class="gk-card cn-setup__card" data-now novalidate>
   <h2 class="cn-h3">${T('ติดต่อและมัดจำ')}</h2>
   <p class="cn-muted">${T('แก้แล้วขึ้นที่หน้าร้านทันที')}</p>
   <div class="cn-form__2">
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
-    ${field(T('อีเมลร้าน (ไม่บังคับ)'), inp('email', s.email, 'type="email" maxlength="254"'), T('การจองใหม่ส่งไปที่อีเมลนี้ด้วย'))}
+    ${field(T('อีเมลร้าน (ไม่บังคับ)'), inp('email', s.email, 'type="email" maxlength="254"'), T('อีเมลการจอง ทริป และภาษีรถส่งไปที่อีเมลนี้ด้วย'))}
   </div>
   <div class="cn-form__2">
     ${field(T('มัดจำต่อคัน (บาท)'), inp('deposit', baht(s.depositPerBike), 'type="number" min="0" max="50000" step="100" required inputmode="numeric"'), T('ใช้กับการจองใหม่ การจองเดิมไม่เปลี่ยน'))}
-    ${field(T('ภาษาของอีเมลถึงร้าน'), C.select(MAIL_LANGS, s.language === 'en' ? 'en' : 'th', 'name="language"'), T('อีเมลแจ้งการจองใหม่ การเปลี่ยนวัน การยกเลิก และจองซ้อน ถึงร้าน เจ้าของ และผู้จัดการ'))}
+    <p class="cn-muted cn-details__mailnote">${icon('bell')}<span>${T('ภาษาของอีเมล และเรื่องที่แต่ละคนจะได้อีเมล ตั้งได้ที่')} <a href="#/notify">${T('การแจ้งเตือน')}</a></span></p>
   </div>
   <div class="cn-form__2">
     ${field(T('เกี่ยวกับร้าน (ไทย, ไม่บังคับ)'), `<textarea class="gk-input" name="descriptionTh" rows="3" maxlength="2000">${esc(s.descriptionTh || '')}</textarea>`)}
@@ -75,6 +74,7 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
         <dt>${T('โทร')}</dt><dd data-pv="phone"></dd>
         <dt>${T('มัดจำ')}</dt><dd data-pv="deposit"></dd>
       </dl>
+      <div class="cn-details__svc"><small class="cn-muted">${T('บริการของร้าน')}</small><div data-pv="services"></div></div>
       <a class="gk-btn" href="/#/search/${encodeURIComponent(s.slug || '')}" target="_blank" rel="noopener">${icon('external')}<span>${T('เปิดหน้าร้าน')}</span></a>
     </div>
   </section>
@@ -84,10 +84,10 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
   </section>` : ''}`;
 
 export default {
-  head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ข้อมูลร้าน'), sub: T('รูป ข้อมูลติดต่อ เวลาเปิดปิดรายวัน ส่วนเสริม และที่ตั้งร้านที่ลูกค้าเห็นในหน้าร้าน') }),
+  head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ข้อมูลร้าน'), sub: T('รูป ข้อมูลติดต่อ บริการ เวลาเปิดปิดรายวัน ส่วนเสริม และที่ตั้งร้านที่ลูกค้าเห็นในหน้าร้าน') }),
   body: () => (store.remote
     ? `<div class="cn-details" data-details><div class="cn-details__grid">
-        <div class="cn-setup cn-details__main">${photosHTML()}<div class="cn-details__forms" data-rest><p class="cn-loading">${T('กำลังโหลด…')}</p></div>${hoursHTML()}</div>
+        <div class="cn-setup cn-details__main">${photosHTML()}<div class="cn-details__forms" data-rest><p class="cn-loading">${T('กำลังโหลด…')}</p></div>${servicesHTML()}${hoursHTML()}</div>
         <aside class="cn-details__side" data-side></aside>
       </div></div>`
     : C.empty('store', T('ใช้ได้เมื่อต่อกับเซิร์ฟเวอร์'), T('หน้านี้แก้ข้อมูลร้านจริงในฐานข้อมูล'))),
@@ -113,11 +113,14 @@ export default {
     const paintHours = () => { const dd = side.querySelector('[data-pv=hours]'); if (dd) dd.textContent = hoursText; };
     box.addEventListener('cn-hours', (e) => { hoursText = weekLine(e.detail.week); paintHours(); });
     mountHours(box, call);
+    let svcHTML = '';
+    const paintSvc = () => { const el = side.querySelector('[data-pv=services]'); if (el) el.innerHTML = svcHTML; };
+    mountServices(box, call, (html) => { svcHTML = html; paintSvc(); });
     const load = async () => {
       const d = await call('/details');
       rest.innerHTML = nowHTML(d.shop) + (d.change ? askedHTML(d.shop, d.change) : askHTML(d.shop, d.lastChange));
       side.innerHTML = sideHTML(d.shop, d.change);
-      cover(); preview(); paintHours();
+      cover(); preview(); paintHours(); paintSvc();
       rest.querySelector('[data-now]').addEventListener('input', preview);
       bind(d);
     };
@@ -128,8 +131,7 @@ export default {
         const v = Object.fromEntries(new FormData(now)), b = now.querySelector('[type=submit]'); b.disabled = true;
         try {
           await call('/details', { method: 'PUT', body: { phone: v.phone.trim(), email: v.email.trim(),
-            depositPerBike: Math.round(Number(v.deposit) * 100), descriptionTh: v.descriptionTh.trim(), descriptionEn: v.descriptionEn.trim(), establishedYear: d.shop.establishedYear ?? null, language: v.language === 'en' ? 'en' : 'th' } });
-          d.shop.language = v.language;
+            depositPerBike: Math.round(Number(v.deposit) * 100), descriptionTh: v.descriptionTh.trim(), descriptionEn: v.descriptionEn.trim(), establishedYear: d.shop.establishedYear ?? null } });
           toast(T('บันทึกแล้ว ขึ้นที่หน้าร้านแล้ว'), { icon: 'check' });
         } catch (err) { toast(problem(err), { warn: true }); }
         b.disabled = false;
