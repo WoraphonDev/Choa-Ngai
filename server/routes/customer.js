@@ -170,6 +170,7 @@ export async function queueTeamMail(tx, kind, bookingId, { guest = true, shop = 
 async function createBooking(tx, uid, input, { pack = null, waiting = false } = {}) {
     const [shop] = await tx`select id, slug, deposit_per_bike, shop.commission_now(id) as commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;   // a promo rate (0058) while one runs
     if (!shop) fail(404, 'unknown_shop');
+    await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const days = daysOf(input.from, input.to, input.pick, input.drop);
     const lines = (await loadOffers(tx, [shop.id], days)).get(shop.id);
     const wanted = new Map();

@@ -102,7 +102,7 @@ export default {
     const say = (t) => { state.hidden = !t; state.innerHTML = t ? `${icon('info')}<span>${t}</span>` : ''; };
     const p = pager({
       more: el.querySelector('[data-more]'),
-      fetch: async (offset) => { const r = await adm(`/applications?status=${filter}&offset=${offset}&limit=20`); reasons = r.rejectReasons || reasons; return { rows: r.applications, total: r.total }; },
+      fetch: async (offset) => { const r = await adm(`/applications?status=${filter}&offset=${offset}&limit=20`); reasons = r.rejectReasons || reasons; minBikes = r.minBikes ?? minBikes; return { rows: r.applications, total: r.total }; },
       draw: (rows) => { list.innerHTML = rows.map(cardHTML).join(''); say(rows.length ? '' : filter === 'open' ? 'ไม่มีใบสมัครที่รอดำเนินการ' : 'ไม่มีใบสมัครในกลุ่มนี้'); },
       onError: () => say('โหลดใบสมัครไม่ได้ ลองใหม่อีกครั้ง'),
     });
@@ -154,6 +154,7 @@ export default {
 
 /* ---------- ผลการตรวจ (A7 C): send back to fix, or turn down; the email beside the form ---------- */
 const DUE = [['14', '14 วัน'], ['30', '30 วัน']];
+let minBikes = 5;   // ค่าตั้งค่ากลาง › ค่าเริ่มต้นร้านใหม่ new_shop.min_bikes (0066), from the list's response
 const initials = (name) => esc([...(name || '?').replace(/\s+/g, '')].slice(0, 2).join(''));
 function review(a, reasons, after) {
   const missing = new Set(a.documentsMissing || []);
@@ -162,10 +163,10 @@ function review(a, reasons, after) {
   const items = [
     { text: docs.some((d) => d.kind === 'id') ? 'ส่งบัตรประชาชนเจ้าของร้านใหม่ (รูปเดิมไม่ชัด)' : 'ส่งบัตรประชาชนเจ้าของร้าน', on: missing.has('id') },
     { text: 'แนบทะเบียนพาณิชย์หรือหนังสือรับรองบริษัท', on: missing.has('business') },
-    { text: 'เพิ่มรถพร้อมให้เช่าให้ครบ 5 คัน', on: a.bikeCount < 5 },
+    { text: `เพิ่มรถพร้อมให้เช่าให้ครบ ${minBikes} คัน`, on: a.bikeCount < minBikes },
     { text: 'แนบตัวอย่างประกันภัยรถ', on: false },
   ];
-  const picked = new Set(Object.keys(reasons).filter((k) => (k === 'docs' && missing.size) || (k === 'fleet' && a.bikeCount < 5)));
+  const picked = new Set(Object.keys(reasons).filter((k) => (k === 'docs' && missing.size) || (k === 'fleet' && a.bikeCount < minBikes)));
   const name = (a.applicant || '').trim().split(/\s+/)[0] || 'ผู้สมัคร';
   const mailHTML = (msg) => {
     const fix = mode === 'fix';

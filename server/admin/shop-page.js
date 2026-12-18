@@ -19,6 +19,7 @@ import { reasonTexts, FIX_DAYS } from '../lib/application-review.js';
 import { choicesOf, mustChoose, namesOf } from '../lib/choices.js';
 import { photosOf } from '../lib/onboarding.js';
 import { liveOf } from '../lib/shop-closing.js';
+import { settingsOf } from '../lib/settings.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
 const percent = z.number().min(0).max(50).refine((n) => Math.round(n * 100) === n * 100, 'two_decimals');
@@ -92,6 +93,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     const [{ notes }] = await tx`select count(*)::int as notes from shop.contact_notes where shop_id = ${id} and archived_at is null`;
     const [photo] = await photosOf(tx, id, storage);
     const all = await choicesOf(tx);
+    k.cancelMax = (await settingsOf(tx))['admin.shop_cancel_max'];   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0066)
     return c.json({ shop: { ...shop, photo: photo?.src ?? null }, owners, kpi: k, fleet, complaints, expiring, notesCount: notes,
       commission: await commissionOf(tx, id), history: await notesOf(tx, id), channels: Object.keys(live(all, 'contact_channel')), channelNames: namesOf(all, 'contact_channel'),
       live: await liveOf(tx, id), closeReasons: live(all, 'close_reason') });

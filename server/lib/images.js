@@ -22,3 +22,20 @@ export async function cleanPhoto(input, { max = 1600, min = 400 } = {}) {
     .toBuffer({ resolveWithObject: true });
   return { bytes: data, width: info.width, height: info.height, mime: 'image/jpeg', sha256: createHash('sha256').update(data).digest('hex') };
 }
+
+/** a brand's logo (ads.sponsors.logo_key, 0068): decoded as cleanPhoto does, its long side at least `min` px, then
+    centred on a transparent square of `size` px and written as WebP (a logo keeps its transparency, which JPEG loses).
+    SVG is not taken: it can carry script. → { bytes, width, height, mime, sha256 } */
+export async function cleanLogo(input, { size = 512, min = 256 } = {}) {
+  let meta;
+  try { meta = await sharp(input, { failOn: 'error', limitInputPixels: 60_000_000 }).metadata(); } catch { meta = null; }
+  if (!meta || !FORMATS.has(meta.format)) throw Object.assign(new Error('not_an_image'), { code: 'not_an_image' });
+  if (Math.max(meta.width, meta.height) < min) throw Object.assign(new Error('image_too_small'), { code: 'image_too_small' });
+  const { data, info } = await sharp(input, { failOn: 'error', limitInputPixels: 60_000_000 })
+    .rotate()
+    .resize({ width: size, height: size, fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .toColourspace('srgb')
+    .webp({ quality: 90, alphaQuality: 100 })
+    .toBuffer({ resolveWithObject: true });
+  return { bytes: data, width: info.width, height: info.height, mime: 'image/webp', sha256: createHash('sha256').update(data).digest('hex') };
+}

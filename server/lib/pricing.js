@@ -3,6 +3,7 @@
    database adds: a price per day from the shop's calendar, and each shop's own rate plans and long-stay discounts. */
 
 import { SETTINGS, insuranceKey } from '../../src/config.js';
+import { settingNow } from './settings.js';
 
 const DAY = 864e5;
 const parseDay = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -11,9 +12,11 @@ export const addDays = (s, n) => isoDay(parseDay(s) + n * DAY);
 export const diffDays = (a, b) => Math.round((parseDay(b) - parseDay(a)) / DAY);
 const minutes = (t) => { const [h, m] = String(t || '10:00').split(':').map(Number); return h * 60 + m; };
 
-/** Rental days are 24-hour blocks from the pickup time; returning more than an hour later in the day adds one. */
+/** Rental days are 24-hour blocks from the pickup time; returning later in the day than the pickup by more than
+    booking.late_day_minutes (sys.settings 0066, 60 by default) adds one. The same rule as src/data/catalog.js, which
+    reads the same setting: a route that prices a new period reads the settings first (settingsOf), so this is fresh. */
 export const rentalDays = (from, to, pick = '10:00', drop = '10:00') =>
-  Math.max(1, diffDays(from, to) + (minutes(drop) - minutes(pick) > 60 ? 1 : 0));
+  Math.max(1, diffDays(from, to) + (minutes(drop) - minutes(pick) > settingNow('booking.late_day_minutes') ? 1 : 0));
 /** The calendar days a rental keeps a bike off the shelf. */
 export const daysOf = (from, to, pick, drop) => Array.from({ length: rentalDays(from, to, pick, drop) }, (_, i) => addDays(from, i));
 
@@ -28,7 +31,8 @@ export const addonAmount = (a, n) => (a.freeFromDays && n >= a.freeFromDays ? 0 
 export const longStay = (days, discounts = []) =>
   discounts.filter((d) => days >= d.minDays).sort((a, b) => b.minDays - a.minDays)[0] || null;
 
-const round5baht = (satang) => Math.round(satang / 500) * 500;
+/** a price per day rounds to whole steps of pricing.round_to (sys.settings 0066, ฿5 by default) */
+const roundTo = (satang, step) => Math.round(satang / step) * step;
 
 /**
  * The price of one bike of a fleet line on a rate plan.
@@ -45,7 +49,7 @@ export function quote(line, plan, dayPrices, discounts = [], settings = SETTINGS
   let total = 0, full = 0;
   for (const p of dayPrices) {
     const base = p ?? line.basePricePerDay;
-    total += round5baht(base * off + ins);
+    total += roundTo(base * off + ins, settings['pricing.round_to'] || 500);
     full += base + ins;
   }
   return { perDay: Math.round(total / days), total, was: full > total ? full : 0, save: Math.max(0, full - total), deal, insurancePerDay: ins };

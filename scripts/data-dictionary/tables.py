@@ -659,7 +659,7 @@ table('sys', 'settings', 'ค่าตั้งค่ากลางของแ
               ('in_range', "case when jsonb_typeof(value) <> 'number' then true else (min_value is null or (value)::numeric >= min_value) and (max_value is null or (value)::numeric <= max_value) end",
                'ค่าต้องอยู่ในช่วง min_value–max_value')],
       indexes=[('group_code', 'sort_order')],
-      source='src/config.js (COMMISSION, PREFERRED_*, REVIEW_DAYS, INDEX_MIN, BOOKING_RECORDS_YEARS, COMPANY, LEGAL_*, THIRD_PARTY_SPONSORS) ค่าประกันใน server/lib/pricing.js และค่าที่เคยเขียนตายในเซิร์ฟเวอร์ (0061)',
+      source='src/config.js (COMMISSION, PREFERRED_*, REVIEW_DAYS, INDEX_MIN, BOOKING_RECORDS_YEARS, COMPANY, LEGAL_*, THIRD_PARTY_SPONSORS) ค่าประกันใน server/lib/pricing.js และค่าที่เคยเขียนตายในเซิร์ฟเวอร์ (0061) · ปัดราคา คืนช้ากี่นาทีนับเพิ่มวัน รถขั้นต่ำตอนสมัคร กำหนดตอบเรื่องร้องเรียน เกณฑ์ร้านยกเลิก (0066)',
       status='มีแล้ว (migration 0016)', rls=False, since='0016_settings')
 
 
@@ -712,7 +712,7 @@ table('content', 'faqs', 'คำถามที่พบบ่อยในหน
                             ('zh_pair', '((question_zh IS NULL) = (answer_zh IS NULL))', 'คำถามและคำตอบภาษาจีนมีคู่กัน'),
                             ('published_at', "((status <> 'published') OR (published_at IS NOT NULL))", 'เผยแพร่แล้วต้องมีเวลาเผยแพร่')],
       indexes=[('group_code', 'sort_order')],
-      source='FAQ ใน src/apps/customer/pages/help.js', status='มีแล้ว (migration 0063)', rls=False, since='0063_content_pages', manual=True)
+      source='FAQ ใน src/apps/customer/pages/help.js', status='มีแล้ว (migration 0063) · ภาษาจีน 13 ข้อเริ่มต้น 0067', rls=False, since='0063_content_pages', manual=True)
 
 table('ads', 'sponsors', 'แบรนด์ที่จ่ายเพื่อแสดงในเว็บลูกค้า (แถบผู้สนับสนุน หน้าสิทธิพิเศษ การ์ดโฆษณาในผลค้นหา) · แสดงเมื่อเปิดสวิตช์ site.sponsors อยู่ในช่วงสัญญา และไม่ได้พัก',
       [ID()],
@@ -1191,6 +1191,12 @@ for _t in T:
 # ---------------------------------------------------------------- columns added later, by hand-written migrations (F since=…)
 # in the dictionary with the migration that added them; sql.py leaves them out of the CREATE TABLE (sql.py as_created)
 LATER = {
+    ('ads', 'sponsors'): [
+        F('logo_key', 'text', '', '', True, 'โลโก้ ที่อยู่ไฟล์ในที่เก็บไฟล์ (uploads/sponsors/<id>/<uuid>.webp สี่เหลี่ยมจัตุรัส 512 px พื้นโปร่งใส) · Null = ใช้ไอคอนกับสีแบรนด์',
+          check="logo_key ~ '^uploads/sponsors/[0-9a-f-]{36}/[0-9a-f-]{36}\\.webp$'", since='0068_sponsor_images'),
+        F('image_key', 'text', '', '', True, 'ภาพโฆษณาแนวนอน (uploads/sponsors/<id>/<uuid>.jpg ไม่เกิน 1600 px) ใช้ในโฆษณาแทรกผลค้นหา หน้าร้าน ร้านที่บันทึก · Null = วาดจากสีแบรนด์และโลโก้',
+          check="image_key ~ '^uploads/sponsors/[0-9a-f-]{36}/[0-9a-f-]{36}\\.jpg$'", since='0068_sponsor_images'),
+    ],
     ('shop', 'shop_facilities'): [
         F('note', 'text', 80, '', True, 'เงื่อนไขสั้นๆ ที่ลูกค้าเห็นใต้ชื่อบริการ 1–80 ตัวอักษร เช่น ฟรีในรัศมี 5 กม. · Null = ไม่มี', check='length(btrim(note)) between 1 and 80', since='0060_shop_services_notify')],
     ('core', 'notifications'): [

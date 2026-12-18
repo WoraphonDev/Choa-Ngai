@@ -36,6 +36,10 @@ export const SETTINGS = {
   'legal.reviewed': false,               // LEGAL_REVIEWED
   'ads.bid_min': 100, 'ads.bid_max': 2000, 'ads.bid_default': 400,   // a shop's bid per click, satang
   'new_shop.open_time': '08:00', 'new_shop.close_time': '20:00', 'new_shop.deposit': 100000, 'new_shop.free_cancel_hours': 24,
+  /* 0066 */
+  'pricing.round_to': 500,               // a price per day rounds to whole steps of this (satang)
+  'booking.late_day_minutes': 60,        // returning later than the pickup time by more than this adds a day
+  'new_shop.min_bikes': 5, 'admin.complaint_due_days': 2, 'admin.shop_cancel_max': 0.03,
   'booking.addons_cutoff_hours': 2,      // add-ons can be added to a confirmed booking until this long before pick-up
   'booking.contact_days': 7,             // the shop sees the traveller's email and phone until this many days after the return
   'reminder.pickup_hours': 26, 'reminder.return_hours': 14, 'reminder.review_after_hours': 20,

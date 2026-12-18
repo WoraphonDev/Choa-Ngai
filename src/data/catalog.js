@@ -15,8 +15,9 @@ export const today = () => iso(new Date());
 export const diffDays = (a, b) => Math.round((day(b) - day(a)) / 864e5);
 const mins = (t) => { const [h, m] = String(t || '10:00').split(':').map(Number); return h * 60 + m; };
 
-/** Rental days are 24-hour blocks from the pickup time; returning more than an hour later in the day adds one. */
-export const rentalDays = (from, to, tPick = '10:00', tDrop = '10:00') => Math.max(1, diffDays(from, to) + (mins(tDrop) - mins(tPick) > 60 ? 1 : 0));
+/** Rental days are 24-hour blocks from the pickup time; returning later than it by more than booking.late_day_minutes
+    (ค่าตั้งค่ากลาง 0066, 60 by default) adds one. The server counts the same way (server/lib/pricing.js). */
+export const rentalDays = (from, to, tPick = '10:00', tDrop = '10:00') => Math.max(1, diffDays(from, to) + (mins(tDrop) - mins(tPick) > SETTINGS['booking.late_day_minutes'] ? 1 : 0));
 /** The calendar days a rental keeps a bike off the shelf. */
 export function daysOf(from, to, tPick, tDrop) {
   const n = rentalDays(from, to, tPick, tDrop);
@@ -130,7 +131,8 @@ export function quote(line, planId, days, deals = DEALS) {
   let perDay = line.price * (1 - (deal?.pct || 0) / 100);
   perDay *= 1 - (line.planPct?.[planId] ?? (planId === 'nonref' ? 10 : 0)) / 100;   // the shop's own plan discount (shop.rate_plans); 10% in the demo
   if (planId === 'full') perDay += insurancePerDay(m);
-  perDay = Math.round(perDay / 5) * 5;
+  const step = SETTINGS['pricing.round_to'] / 100;   // ฿5 by default (ค่าตั้งค่ากลาง 0066), as the server rounds
+  perDay = Math.round(perDay / step) * step;
   const full = (line.price + (planId === 'full' ? insurancePerDay(m) : 0)) * days;
   const total = perDay * days;
   return { perDay, total, was: full > total ? full : 0, save: Math.max(0, full - total), deal };

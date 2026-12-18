@@ -83,13 +83,14 @@ export function publicRoutes(sql, { storage = null } = {}) {
      the back office's switch (site.sponsors) is on */
   r.get('/sponsors', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ sponsors: await tx`
+    return c.json({ sponsors: (await tx`
       select s.code, s.name, s.tier, s.category_code, s.icon, s.color, s.tagline_th, s.tagline_en, s.offer_th, s.offer_en, s.promo_code,
-             s.cta_th, s.cta_en, s.url, s.ad_title_th, s.ad_title_en, s.ad_text_th, s.ad_text_en, s.placements, ci.code as city
+             s.cta_th, s.cta_en, s.url, s.ad_title_th, s.ad_title_en, s.ad_text_th, s.ad_text_en, s.placements, ci.code as city,
+             s.logo_key, s.image_key
       from ads.sponsors s left join catalog.cities ci on ci.id = s.city_id
       where s.archived_at is null and s.paused_at is null and s.starts_on <= (now() at time zone 'Asia/Bangkok')::date
         and (s.ends_on is null or s.ends_on >= (now() at time zone 'Asia/Bangkok')::date)
-      order by s.sort_order, s.name` });
+      order by s.sort_order, s.name`).map(({ logoKey, imageKey, ...s }) => ({ ...s, logo: logoKey ? photoUrl(logoKey) : null, image: imageKey ? photoUrl(imageKey) : null })) });   // 0068
   }));
 
   /* a sponsor seen or clicked: like /ads/events, nothing personal, the tab's random id kept only as a hash */
@@ -165,6 +166,7 @@ export function publicRoutes(sql, { storage = null } = {}) {
     all: z.enum(['0', '1']).default('0'),                         // 1 = also every line of every shop, free or not (the web app's availability)
   });
   r.get('/search', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => {
+    await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const q = checkPeriod(parse(SearchQ, c.req.query()));
     const days = daysOf(q.from, q.to, q.pick, q.drop);
     let city = null;
@@ -206,6 +208,7 @@ export function publicRoutes(sql, { storage = null } = {}) {
     const [shop] = await tx`select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.phone, s.established_year, s.address
                             from shop.shops s join catalog.cities c on c.id = s.city_id where s.slug = ${s} and s.archived_at is null`;
     if (!shop) fail(404, 'unknown_shop');
+    await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const q = c.req.query('from') ? checkPeriod(parse(period, c.req.query())) : null;
     const days = q ? daysOf(q.from, q.to, q.pick, q.drop) : [todayTh()];   // no dates: base prices and plans only, no availability
     const [offers, photos, facilities, addons, aspects, reviews, [recent], topics, hours] = await Promise.all([

@@ -31,16 +31,20 @@ export const ADS = [];
 export const sponsorOf = (id) => SPONSORS.find((s) => s.id === id);
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);   // names come from the back office
-/** a wordmark logo: the sponsor's icon in a coloured tile + its name */
-export const logo = (s, cls = '') => `<span class="cn-logo ${cls}" style="--c:${s.color}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[s.icon] || ''}</svg><b>${esc(s.name)}</b></span>`;
+/** a wordmark logo: the logo the team uploaded (0068), or the sponsor's icon in a coloured tile, + its name */
+export const logo = (s, cls = '') => (s.logo
+  ? `<span class="cn-logo cn-logo--img ${cls}" style="--c:${s.color}"><img src="${esc(s.logo)}" alt="" width="22" height="22" loading="lazy" decoding="async"><b>${esc(s.name)}</b></span>`
+  : `<span class="cn-logo ${cls}" style="--c:${s.color}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PATHS[s.icon] || ''}</svg><b>${esc(s.name)}</b></span>`);
 
-/** ad artwork: a soft gradient with the brand's icon, drawn as SVG so the demo needs no image files */
-export const adArt = (s, v = 0) => {
+/** ad artwork when the sponsor has no ad picture: a soft gradient with the brand's logo (as a data: address, which a
+    picture inside an SVG <img> needs), or its icon, drawn as SVG */
+export const adArt = (s, v = 0, logoData = null) => {
   const c = s.color, paths = PATHS[s.icon] || '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".18"/><stop offset="1" stop-color="${c}" stop-opacity=".55"/></linearGradient></defs>`
     + `<rect width="400" height="300" fill="#fff"/><rect width="400" height="300" fill="url(#g)"/><circle cx="${[320, 80][v % 2]}" cy="70" r="70" fill="${c}" fill-opacity=".14"/>`
     + `<path d="M0 230 Q120 200 220 226 T400 214 V300 H0z" fill="${c}" fill-opacity=".16"/>`
-    + `<g transform="translate(150 70) scale(4.2)" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`;
+    + (logoData ? `<image href="${logoData}" x="140" y="60" width="120" height="120" preserveAspectRatio="xMidYMid meet"/></svg>`
+      : `<g transform="translate(150 70) scale(4.2)" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`);
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 };
 
@@ -65,7 +69,8 @@ export function applySponsors(rows = [], lang = 'th') {
   SPONSORS.length = 0; ADS.length = 0;
   for (const r of rows) {
     SPONSORS.push({ id: r.code, cat: r.categoryCode, name: r.name, sub: pick(r, 'tagline'), tier: r.tier, icon: r.icon, color: r.color,
-      city: r.city || undefined, offer: pick(r, 'offer'), code: r.promoCode || '', cta: pick(r, 'cta'), url: r.url || '' });
+      city: r.city || undefined, offer: pick(r, 'offer'), code: r.promoCode || '', cta: pick(r, 'cta'), url: r.url || '',
+      logo: r.logo || null, image: r.image || null });   // the uploaded logo and ad picture (0068), or null
     if (r.adTitleTh && r.placements?.length) ADS.push({ id: `ad-${r.code}`, sponsor: r.code, title: pick(r, 'adTitle'), text: pick(r, 'adText'),
       places: r.placements, cities: r.city ? [r.city] : undefined });
   }

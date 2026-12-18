@@ -13,6 +13,8 @@ export const DEMO_FAQS = [
   "questionEn": "Is my bike guaranteed once I book?",
   "answerTh": "ได้ ทุกการจองยืนยันทันทีจากจำนวนรถว่างของร้าน คุณจะได้หมายเลขการจองและรหัส PIN ไว้แจ้งร้านตอนรับรถ",
   "answerEn": "Yes. Every booking is confirmed instantly from the shop's live availability. You get a booking number and a PIN to give the shop at pick-up.",
+  "questionZh": "预订后一定有车吗？",
+  "answerZh": "是的。每笔预订都按商家的实时库存即时确认。您会收到预订编号和一个 PIN 码，取车时交给商家。",
   "showsWhen": null,
   "sortOrder": 1
  },
@@ -23,6 +25,8 @@ export const DEMO_FAQS = [
   "questionEn": "What's included in the price?",
   "answerTh": "รวมค่าเช่า หมวกกันน็อก 1 ใบ ประกัน พ.ร.บ. ภาษี และค่าธรรมเนียมทั้งหมด ไม่มีค่าธรรมเนียมการจอง เงินมัดจำจ่ายที่ร้านและได้คืนเมื่อคืนรถ",
   "answerEn": "Includes the rental, one helmet, compulsory insurance, taxes and all fees. No booking fee. The deposit is paid at the shop and refunded when you return the bike.",
+  "questionZh": "价格包含哪些？",
+  "answerZh": "包含租金、一顶头盔、强制保险、税费及所有费用。无预订手续费。押金在店里支付，还车时退还。",
   "showsWhen": null,
   "sortOrder": 2
  },
@@ -31,8 +35,10 @@ export const DEMO_FAQS = [
   "groupCode": "booking",
   "questionTh": "วันเช่านับอย่างไร",
   "questionEn": "How are rental days counted?",
-  "answerTh": "นับเป็นรอบ 24 ชั่วโมงจากเวลารับรถ เช่น รับ 10:00 น. คืน 10:00 น. อีก 3 วันถัดไป = 3 วัน หากคืนช้ากว่าเวลารับเกิน 1 ชั่วโมง นับเพิ่ม 1 วัน",
-  "answerEn": "Days are counted in 24-hour blocks from pick-up. For example, pick up at 10:00 and return at 10:00 three days later = 3 days. Returning more than 1 hour after the pick-up time adds one day.",
+  "answerTh": "นับเป็นรอบ 24 ชั่วโมงจากเวลารับรถ เช่น รับ 10:00 น. คืน 10:00 น. อีก 3 วันถัดไป = 3 วัน หากคืนช้ากว่าเวลารับเกิน {booking.late_day_minutes} นาที นับเพิ่ม 1 วัน",
+  "answerEn": "Days are counted in 24-hour blocks from pick-up. For example, pick up at 10:00 and return at 10:00 three days later = 3 days. Returning more than {booking.late_day_minutes} minutes after the pick-up time adds one day.",
+  "questionZh": "租期天数怎么计算？",
+  "answerZh": "从取车时间起每 24 小时算一天。例如 10:00 取车，三天后 10:00 还车 = 3 天。还车比取车时间晚超过 {booking.late_day_minutes} 分钟，加算 1 天。",
   "showsWhen": null,
   "sortOrder": 3
  },
@@ -43,6 +49,8 @@ export const DEMO_FAQS = [
   "questionEn": "Can I rent several bikes in one booking?",
   "answerTh": "ได้ เลือกจำนวนของแต่ละรุ่นและแพ็กเกจในรายการรถที่ว่างของร้าน แล้วจองรวมกันครั้งเดียว",
   "answerEn": "Yes. Choose the number of each model and plan in the shop's list of available bikes, then book them together.",
+  "questionZh": "一笔预订可以租多辆车吗？",
+  "answerZh": "可以。在商家的可租车辆列表中选择每个车型和套餐的数量，然后一起预订。",
   "showsWhen": null,
   "sortOrder": 4
  },
@@ -53,6 +61,8 @@ export const DEMO_FAQS = [
   "questionEn": "Do I have to pay when I book?",
   "answerTh": "แพ็กเกจยืดหยุ่นไม่ต้องจ่ายล่วงหน้า จ่ายที่ร้านตอนรับรถ ส่วนแพ็กเกจราคาพิเศษ (ถูกกว่าตามที่ร้านตั้ง เห็นในหน้าร้าน) ต้องชำระตอนจองและไม่คืนเงิน",
   "answerEn": "The flexible package needs nothing up front: pay at the shop when you pick up. The special-price package (cheaper by what the shop sets, shown on its page) is paid when you book and is non-refundable",
+  "questionZh": "预订时需要付款吗？",
+  "answerZh": "灵活套餐无需预付，取车时在店里付款。特价套餐（优惠幅度由商家设定，显示在商家页面）在预订时付款，且不可退款。",
   "showsWhen": "payments_on",
   "sortOrder": 1
  },
@@ -63,6 +73,8 @@ export const DEMO_FAQS = [
   "questionEn": "Do I have to pay when I book?",
   "answerTh": "ไม่ต้อง ตอนนี้ทุกการจองจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง) การชำระเงินออนไลน์จะเปิดเร็วๆ นี้",
   "answerEn": "No. For now every booking is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). Online payment is coming soon.",
+  "questionZh": "预订时需要付款吗？",
+  "answerZh": "不需要。目前所有预订都在取车时到店付款（现金、银行转账或 PromptPay，直接付给商家）。在线支付即将推出。",
   "showsWhen": "payments_off",
   "sortOrder": 2
  },
@@ -73,6 +85,8 @@ export const DEMO_FAQS = [
   "questionEn": "Until when can I cancel for free?",
   "answerTh": "แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถตามที่แต่ละร้านตั้ง เวลาที่แน่นอนและค่าธรรมเนียมหลังจากนั้นแสดงใต้แพ็กเกจในหน้าร้านและในใบยืนยัน",
   "answerEn": "The flexible package cancels free up to a time each shop sets before pick-up. The exact time, and the fee after it, show under the package on the shop page and in your confirmation",
+  "questionZh": "最晚什么时候可以免费取消？",
+  "answerZh": "灵活套餐可在取车前商家设定的时间之前免费取消。具体时间及之后的费用，显示在商家页面的套餐下方和您的确认单中。",
   "showsWhen": null,
   "sortOrder": 3
  },
@@ -83,6 +97,8 @@ export const DEMO_FAQS = [
   "questionEn": "Can I change dates?",
   "answerTh": "ได้ ในหน้าการจองของฉัน เลือก \"เปลี่ยนวันที่\" ระบบจะตรวจรถว่างและคำนวณราคาใหม่ให้ก่อนยืนยัน",
   "answerEn": "Yes. In My bookings, choose \"Change dates\". We check availability and work out the new price before you confirm.",
+  "questionZh": "可以改日期吗？",
+  "answerZh": "可以。在“我的预订”中选择“更改日期”。我们会先确认是否有车并算出新价格，再由您确认。",
   "showsWhen": null,
   "sortOrder": 4
  },
@@ -93,6 +109,8 @@ export const DEMO_FAQS = [
   "questionEn": "What documents do I need?",
   "answerTh": "บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ประเภท A รถเกิน 400 cc ต้องมีใบขับขี่ที่ตรงกับขนาดรถ",
   "answerEn": "ID card or passport and an original motorcycle licence. Visitors from abroad need an International Driving Permit (IDP) with category A. Bikes over 400 cc need a licence class that covers them.",
+  "questionZh": "需要带哪些证件？",
+  "answerZh": "身份证或护照，以及摩托车驾照原件。外国游客需要持有含 A 类的国际驾照（IDP）。400cc 以上的车需要相应等级的驾照。",
   "showsWhen": null,
   "sortOrder": 1
  },
@@ -103,6 +121,8 @@ export const DEMO_FAQS = [
   "questionEn": "Do shops keep my passport?",
   "answerTh": "ร้านที่มีป้าย \"ไม่ยึดพาสปอร์ต\" ใช้สำเนาและเงินมัดจำแทน กรองร้านแบบนี้ได้ในหน้าผลการค้นหา",
   "answerEn": "Shops marked \"No passport held\" take a copy and a deposit instead. You can filter for them in the search results.",
+  "questionZh": "商家会扣押我的护照吗？",
+  "answerZh": "标有“不扣押护照”的商家会改为复印证件并收取押金。您可以在搜索结果中筛选这些商家。",
   "showsWhen": null,
   "sortOrder": 2
  },
@@ -113,6 +133,8 @@ export const DEMO_FAQS = [
   "questionEn": "If the bike has a problem on the road",
   "answerTh": "โทรหาร้านจากเบอร์ในใบยืนยัน ร้านที่มีบริการช่วยเหลือฉุกเฉิน 24 ชม. จะส่งช่างหรือเปลี่ยนรถให้ หากติดต่อร้านไม่ได้ ทีมงานของเราช่วยประสานให้",
   "answerEn": "Call the shop on the number in your confirmation. Shops with 24-hour roadside assistance will send a mechanic or swap the bike. If you can't reach the shop, our team will help.",
+  "questionZh": "路上车子出问题怎么办？",
+  "answerZh": "请拨打确认单上的商家电话。提供 24 小时道路救援的商家会派技师前来或为您换车。如果联系不上商家，我们的团队会协助您。",
   "showsWhen": null,
   "sortOrder": 3
  },
@@ -123,6 +145,8 @@ export const DEMO_FAQS = [
   "questionEn": "Does it cost anything to list a shop?",
   "answerTh": "ไม่มีค่าแรกเข้าและค่ารายเดือน ค่าธรรมเนียมและเงื่อนไขทั้งหมดอยู่ในหน้าลงทะเบียนร้านเช่า [ไปหน้าลงทะเบียนร้านเช่า](partner:join)",
   "answerEn": "No sign-up or monthly fees. All fees and terms are on the shop sign-up page. [Go to shop sign-up](partner:join)",
+  "questionZh": "商家入驻需要付费吗？",
+  "answerZh": "没有注册费或月费。所有费用和条款都在商家注册页面上。[前往商家注册](partner:join)",
   "showsWhen": null,
   "sortOrder": 1
  },
@@ -133,6 +157,8 @@ export const DEMO_FAQS = [
   "questionEn": "How do you avoid double-booking with walk-in customers?",
   "answerTh": "ใช้ปฏิทินรถในเมนูจัดการร้าน ปรับจำนวนรถที่เปิดขายหรือปิดการขายรุ่นใดก็ได้ ผลการค้นหาของลูกค้าเปลี่ยนตามทันที",
   "answerEn": "Use the bike calendar in the shop menu to change how many bikes are on sale or close any model. Customers' search results update immediately.",
+  "questionZh": "如何避免与到店客人重复订车？",
+  "answerZh": "在商家菜单的车辆日历中，可以调整在售车辆数量或关闭某个车型。客人的搜索结果会立即更新。",
   "showsWhen": null,
   "sortOrder": 2
  }
