@@ -10,7 +10,7 @@ import { fail } from '../lib/errors.js';
 import { parse, userId, uuid } from '../lib/http.js';
 import { KINDS, MAX_DOC, MAX_UPLOADS, cleanDocument, cleanName, completeness, documentsOf } from '../lib/documents.js';
 
-const OPEN = new Set(['new', 'contacted']);
+const OPEN = new Set(['new', 'contacted']);   // and needs_fix until its date (0058): the applicant may still change papers
 const kind = z.enum(Object.keys(KINDS));
 
 const audit = (tx, c, action, entityId, after) => tx`
@@ -22,11 +22,11 @@ export function applicationRoutes(sql, { storage = null } = {}) {
   const as = (c, fn) => withCtx(sql, { userId: userId(c) }, fn);
   /** the user's own application (RLS hides everyone else's: 404 for them too) */
   const mine = async (tx, c) => {
-    const [a] = await tx`select id, status, archived_at from shop.applications where id = ${parse(uuid, c.req.param('id'))}`;
+    const [a] = await tx`select id, status, fix_due_at, archived_at from shop.applications where id = ${parse(uuid, c.req.param('id'))}`;
     if (!a || a.archivedAt) fail(404, 'unknown_application');
     return a;
   };
-  const isOpen = (a) => OPEN.has(a.status);
+  const isOpen = (a) => OPEN.has(a.status) || (a.status === 'needs_fix' && new Date(a.fixDueAt) > new Date());
   const answer = async (tx, a) => {
     const documents = await documentsOf(tx, a.id);
     return { documents, ...completeness(documents), open: isOpen(a) };

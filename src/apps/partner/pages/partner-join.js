@@ -2,7 +2,8 @@
    the form on the other. The application is tied to the signed-in account, which becomes the shop's owner once the team
    approves (back office › ร้านที่สมัคร), so sending asks for a sign-in first (the same account as on the customer site).
    Someone signed in with no shop sees only this page on the partner site; the customer site's "ลงทะเบียนร้านเช่า" leads here.
-   After sending: what happens next, and where the application is (new → contacted → approved / rejected), and the
+   After sending: what happens next, and where the application is (new → contacted → approved / rejected, or sent back
+   to fix (needs_fix, 0058): what to fix and sending it again before the date), and the
    papers the team checks ("แบบ B" of item 11): the form stays short, the ID card, the business registration and a
    sample insurance are sent here afterwards, each in a kit fileDrop, while the application is open (0021). */
 import * as C from '@gecko-ui-kit/components';
@@ -20,6 +21,7 @@ const rate = () => `${Math.round(COMMISSION * 100)}%`;   // a new shop's rate, f
 const STATUS = {
   new: [T('ส่งใบสมัครแล้ว รอทีมโทรกลับ'), T('ทีมพาร์ตเนอร์จะโทรหาเบอร์ที่ให้ไว้ภายใน 1 วันทำการ เพื่อนัดตรวจร้าน')],
   contacted: [T('ทีมติดต่อแล้ว กำลังตรวจร้านและเอกสาร'), T('เมื่ออนุมัติแล้ว เราจะส่งอีเมลให้เข้ามาตั้งค่าร้านที่หน้านี้')],
+  needs_fix: [T('ทีมงานขอให้แก้ใบสมัครอีกนิด'), T('แก้ตามรายการด้านล่าง แล้วกดส่งใบสมัครอีกครั้ง')],
   rejected: [T('ใบสมัครครั้งก่อนยังไม่ผ่าน'), T('ทีมงานจะโทรแจ้งเหตุผล แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง')],
 };
 const when = (d) => new Date(d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -75,8 +77,9 @@ const at = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 's
 
 /** the line on top: where the application is, and whether the required papers are in */
 const statusLine = (a, d) => {
-  const [title, next] = STATUS[a.status];
-  const papers = !d ? '' : d.complete ? T('เอกสารที่จำเป็นครบแล้ว') : T('ส่งเอกสารด้านล่างไว้ก่อนได้ ทีมจะตรวจได้เร็วขึ้น · ยังขาด{list}', { list: d.missing.map((k) => SHORT[k]).join(T(' และ ')) });
+  const [title, next0] = STATUS[a.status];
+  const next = a.status === 'needs_fix' && a.fixDueAt ? `${next0} ${T('ภายใน {date} ถ้าเกินวันนี้ใบสมัครจะปิดเอง', { date: when(a.fixDueAt) })}` : next0;
+  const papers = !d || a.status === 'needs_fix' ? '' : d.complete ? T('เอกสารที่จำเป็นครบแล้ว') : T('ส่งเอกสารด้านล่างไว้ก่อนได้ ทีมจะตรวจได้เร็วขึ้น · ยังขาด{list}', { list: d.missing.map((k) => SHORT[k]).join(T(' และ ')) });
   return `${icon(d && !d.complete ? 'info' : 'check')}<span><b>${title}</b><br>${papers ? `${papers} · ` : ''}${next}</span>`;
 };
 const fileHTML = (x, open) => `<div class="cn-doc__file">
@@ -98,8 +101,26 @@ const docsHTML = (d) => `<div class="cn-docs" data-docs>
     <p class="cn-docs__lock">${icon('lock')}<span>${T('เอกสารเก็บแยก ไม่เปิดเผยต่อสาธารณะ เฉพาะทีมตรวจร้านเปิดดูได้')}${store.remote ? '' : ` · ${T('เดโม: ไฟล์ไม่ถูกส่งไปไหน เก็บแค่ชื่อไฟล์ในเบราว์เซอร์นี้')}`}</span></p>
   </div>`;
 
+/* sent back (0058): what the team asked for, its message, and sending it again before the date */
+const fixHTML = (a) => `<div class="cn-join__fix">
+    <b>${T('สิ่งที่ต้องแก้')}</b><ul>${(a.fixItems || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${a.reviewMessage ? `<p><small>${T('ข้อความจากทีมงาน')}</small>${esc(a.reviewMessage)}</p>` : ''}
+    <form class="cn-join__resend" data-resend novalidate>
+      <div class="cn-join__row">${C.field(T('จำนวนรถ'), C.input({ type: 'number', value: String(a.bikes ?? ''), a: 'name="bikes" min="1" max="500" required inputmode="numeric"' }))}
+        ${C.field(T('เบอร์โทรร้าน'), C.input({ type: 'tel', value: a.phone || '', a: 'name="phone" required minlength="6" maxlength="30" autocomplete="tel"' }))}</div>
+      <small class="cn-muted">${T('เอกสารเปลี่ยนหรือเพิ่มได้ในส่วนเอกสารด้านล่าง แก้ครบแล้วกดส่ง ทีมงานจะตรวจอีกครั้ง')}</small>
+      ${C.btn(T('ส่งใบสมัครอีกครั้ง'), { variant: 'primary', block: true, type: 'submit', icon: 'send' })}
+    </form></div>`;
+/* turned down (0058): the reasons the team picked, and its message */
+const rejectedHTML = (a) => (a?.rejectReasons?.length || a?.reviewMessage
+  ? `<div class="cn-busy">${icon('info')}<span><b>${STATUS.rejected[0]}</b>${a.rejectReasons?.length ? `<br>${T('เหตุผลจากทีมงาน')}<ul class="cn-join__why">${a.rejectReasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${a.reviewMessage ? `<small>${esc(a.reviewMessage)}</small><br>` : ''}${T('แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง')}</span></div>`
+  : a?.expired ? `<p class="cn-busy">${icon('info')}<span><b>${T('ใบสมัครครั้งก่อนเลยกำหนดแก้แล้ว')}</b> ${T('ส่งใบสมัครใหม่ได้ด้านล่าง')}</span></p>`
+  : `<p class="cn-busy">${icon('info')}<span><b>${STATUS.rejected[0]}</b> ${STATUS.rejected[1]}</span></p>`);
+
 const statusHTML = (a, d) => `<section class="gk-card cn-join__form">
     <p class="cn-busy cn-busy--info" data-status>${statusLine(a, d)}</p>
+    ${a.status === 'needs_fix' ? fixHTML(a) : ''}
     <dl class="cn-join__app">
       <div><dt>${T('ร้าน')}</dt><dd>${esc(a.shopName)}</dd></div>
       <div><dt>${T('เมือง')}</dt><dd>${esc(cityName(a.city))}</dd></div>
@@ -224,14 +245,29 @@ export default {
     const draw = async () => {
       const open = needsLogin() ? null : (await store.myShopApplications().catch(() => []))[0];
       if (!main.isConnected) return;
-      if (open && STATUS[open.status] && open.status !== 'rejected') {
+      if (open && STATUS[open.status] && open.status !== 'rejected' && !open.expired) {
         const d = await store.shopDocuments(open.id).catch(() => null);
         if (!main.isConnected) return;
         main.innerHTML = statusHTML(open, d);
         if (d) papers(main, open, d);
+        const rf = main.querySelector('[data-resend]');
+        rf?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!rf.reportValidity()) return;
+          const b = rf.querySelector('[type="submit"]'); b.disabled = true;
+          try {
+            await store.resendShopApplication(open.id, { bikes: Number(rf.bikes.value), phone: rf.phone.value.trim() });
+            toast(T('ส่งใบสมัครอีกครั้งแล้ว ทีมงานจะตรวจภายใน 2 วันทำการ'), { icon: 'check' });
+            draw();
+          } catch (err) {
+            b.disabled = false;
+            toast(err.code === 'fix_expired' ? T('เลยกำหนดแก้แล้ว ส่งใบสมัครใหม่แทน') : err.code === 'not_needs_fix' ? T('ใบสมัครนี้ส่งไปแล้ว') : T('ส่งไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+            if (err.code) draw();
+          }
+        });
         return;
       }
-      main.innerHTML = (open?.status === 'rejected' ? `<p class="cn-busy">${icon('info')}<span><b>${STATUS.rejected[0]}</b> ${STATUS.rejected[1]}</span></p>` : '') + formHTML(store.me()?.user);
+      main.innerHTML = (open?.status === 'rejected' || open?.expired ? rejectedHTML(open) : '') + formHTML(store.me()?.user);
       const form = main.querySelector('[data-join]');
       form.addEventListener('submit', async (e) => {
         e.preventDefault();

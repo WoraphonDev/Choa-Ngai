@@ -14,6 +14,7 @@ import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
 import { addonAmount, cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
+import { reasonTexts } from '../lib/application-review.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
 import { mediaUrl } from '../lib/storage.js';
 import { queueDeliver, queueAfterChange } from '../pms/queue.js';
@@ -165,7 +166,7 @@ export async function queueTeamMail(tx, kind, bookingId, { guest = true, shop = 
     pack: a package (packageForBooking): its bike must be in the lines for at least its days; its discount, worked out
     with the rule the pages show (packageOff), comes off what is paid at the shop first, and the commission is on what is left. */
 async function createBooking(tx, uid, input, { pack = null, waiting = false } = {}) {
-    const [shop] = await tx`select id, slug, deposit_per_bike, commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;
+    const [shop] = await tx`select id, slug, deposit_per_bike, shop.commission_now(id) as commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;   // a promo rate (0058) while one runs
     if (!shop) fail(404, 'unknown_shop');
     const days = daysOf(input.from, input.to, input.pick, input.drop);
     const lines = (await loadOffers(tx, [shop.id], days)).get(shop.id);
@@ -716,16 +717,32 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   });
 
   /* ---------- "ลงทะเบียนร้านเช่า": a shop applying to join; the team takes it from the back office (0013) ---------- */
-  r.get('/me/shop-applications', (c) => as(c, async (tx) => c.json({ applications: await tx`
-    select a.id, a.shop_name, ci.code as city, a.bike_count, a.status, a.created_at
-    from shop.applications a join catalog.cities ci on ci.id = a.city_id where a.archived_at is null order by a.created_at desc` })));
+  /* needs_fix (0058): the team sent it back with what to fix by fix_due_at; past that date it reads as turned down (expired) */
+  r.get('/me/shop-applications', (c) => as(c, async (tx) => c.json({ applications: (await tx`
+    select a.id, a.shop_name, ci.code as city, a.bike_count, a.phone, a.status, a.created_at,
+           a.fix_items, a.review_message, a.reject_reasons, a.fix_due_at, a.resent_at,
+           (a.status = 'needs_fix' and a.fix_due_at < now()) as expired
+    from shop.applications a join catalog.cities ci on ci.id = a.city_id where a.archived_at is null order by a.created_at desc`)
+    .map(({ rejectReasons, ...a }) => ({ ...a, rejectReasons: reasonTexts(rejectReasons) })) })));
+  r.post('/me/shop-applications/:id/resend', async (c) => {
+    const id = parse(uuid, c.req.param('id'));
+    const input = parse(z.object({ bikes: z.number().int().min(1).max(500), phone: z.string().trim().min(6).max(30) }), await body(c));
+    return as(c, async (tx) => {
+      try { await tx`select shop.resend_application(${id}, ${input.bikes}, ${input.phone})`; } catch (e) {
+        if (e.code === 'P0002') fail(404, 'unknown_application');
+        if (e.code === '55000') fail(409, e.message);
+        throw e;
+      }
+      return c.json({ application: { id, status: 'new' } });
+    });
+  });
   r.post('/shop-applications', async (c) => {
     const input = parse(z.object({ shopName: z.string().trim().min(2).max(120), city: z.string().regex(/^[a-z]{3}$/),
       bikes: z.number().int().min(1).max(500), phone: z.string().trim().min(6).max(30) }), await body(c));
     return as(c, async (tx) => {
       const [city] = await tx`select id from catalog.cities where code = ${input.city}`;
       if (!city) fail(422, 'unknown_city');
-      const [open] = await tx`select id from shop.applications where status in ('new', 'contacted') and archived_at is null limit 1`;   // RLS: this user's only
+      const [open] = await tx`select id from shop.applications where (status in ('new', 'contacted') or (status = 'needs_fix' and fix_due_at > now())) and archived_at is null limit 1`;   // RLS: this user's only
       if (open) fail(409, 'already_applied', { id: open.id });
       const [a] = await tx`insert into shop.applications (user_id, shop_name, city_id, bike_count, phone)
                            values (${c.get('userId')}, ${input.shopName}, ${city.id}, ${input.bikes}, ${input.phone}) returning id, status, created_at`;

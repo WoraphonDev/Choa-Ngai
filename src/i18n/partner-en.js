@@ -1429,4 +1429,17 @@ export default {
   "ปิดขายแล้ว การจองที่มีอยู่ยังอยู่ครบ": "Off sale. Existing bookings stay",
   "เปิดขายแล้ว": "On sale again",
   "ล้างที่เลือก": "Clear the selection",
+  /* join page: an application sent back to fix, or turned down with reasons (0058) */
+  "ทีมงานขอให้แก้ใบสมัครอีกนิด": "Our team asked for a few changes",
+  "แก้ตามรายการด้านล่าง แล้วกดส่งใบสมัครอีกครั้ง": "Make the changes below, then send your application again",
+  "ภายใน {date} ถ้าเกินวันนี้ใบสมัครจะปิดเอง": "by {date}. After that, the application closes",
+  "สิ่งที่ต้องแก้": "What to change",
+  "เอกสารเปลี่ยนหรือเพิ่มได้ในส่วนเอกสารด้านล่าง แก้ครบแล้วกดส่ง ทีมงานจะตรวจอีกครั้ง": "Change or add papers in the Documents section below. When everything is done, send it and our team checks it again",
+  "ส่งใบสมัครอีกครั้ง": "Send the application again",
+  "แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง": "Once it is fixed, you can apply again below",
+  "ใบสมัครครั้งก่อนเลยกำหนดแก้แล้ว": "The time to fix your last application has passed",
+  "ส่งใบสมัครใหม่ได้ด้านล่าง": "You can apply again below",
+  "ส่งใบสมัครอีกครั้งแล้ว ทีมงานจะตรวจภายใน 2 วันทำการ": "Sent again. Our team checks it within 2 working days",
+  "เลยกำหนดแก้แล้ว ส่งใบสมัครใหม่แทน": "The time to fix has passed. Send a new application instead",
+  "ใบสมัครนี้ส่งไปแล้ว": "This application was already sent",
 };

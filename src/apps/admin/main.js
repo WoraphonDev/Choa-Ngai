@@ -13,6 +13,7 @@ import overview from './pages/overview.js';
 import { commissionPage } from '../commission-report.js';
 import applications from './pages/applications.js';
 import shops from './pages/shops.js';
+import shopPage from './pages/shop.js';
 import changes from './pages/changes.js';
 import { bookingsPage, bookingPage } from './pages/bookings.js';
 import customers from './pages/customers.js';
@@ -104,6 +105,7 @@ const app = createShell({
     overview: page(overview),
     applications: page(applications),
     shops: page(shops),
+    'shops/:id': page(shopPage),
     changes: page(changes),
     ...(who.role === 'admin' ? { 'charge-drafts': page(chargeDrafts), 'outstanding-invoices': page(outstandingInvoices), 'booking-money': page(bookingMoney), 'weekly-transfers': page(weeklyTransfers) } : {}),
     commission: page(commission),
