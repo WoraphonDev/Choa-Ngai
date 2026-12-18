@@ -492,11 +492,14 @@ table('msg', 'quick_replies', 'คำตอบสำเร็จรูปขอ�
       [ID(), SHOP()],
       [F('title', 'text', 100, '', False, 'ชื่อที่แสดงบนปุ่ม'),
        F('body', 'text', 1000, '', False, 'ข้อความที่ส่ง · ใส่ค่าจากข้อมูลร้านได้: {เวลาเปิด} {เวลาปิด} {มัดจำ} {ค่าส่งรถ} {แผนที่}'),
-       F('is_auto_reply', 'boolean', '', '', False, 'ใช้ตอบอัตโนมัติเมื่อตรงคำค้น', default='false'),
-       F('keywords', 'text[]', '', '', True, 'คำที่ทำให้ตอบอัตโนมัติ เช่น {มัดจำ,deposit}'),
+       F('is_auto_reply', 'boolean', '', '', False, 'ส่งให้ลูกค้าเองเมื่อร้านเปิดตอบอัตโนมัติและข้อความมีคำค้น (มาก่อนคำตอบจากข้อมูลร้าน ตรงหลายข้อส่งข้อบนสุด)', default='false'),
+       F('keywords', 'text[]', '', '', True, 'คำค้นที่ทำให้ส่งเอง ไม่สนตัวพิมพ์เล็กใหญ่ เช่น {ส่งรถ,deliver} · 1–20 คำเมื่อ is_auto_reply'),
        F('sort_order', 'integer', '', '', False, 'ลำดับ', default='0')],
-      checks=[('title', '(length(btrim(title)) >= 1)', 'หัวข้อไม่ว่าง (0064)'), ('body', '(length(btrim(body)) >= 1)', 'ข้อความไม่ว่าง (0064)')],
-      source='partner inbox ใน src/apps/partner/pages/partner-more.js · ชุดเริ่มต้นจาก shop.seed_quick_replies() (0064)', status='มีแล้ว (ใช้จริงตั้งแต่ migration 0064)')
+      checks=[('title', '(length(btrim(title)) >= 1)', 'หัวข้อไม่ว่าง (0064)'), ('body', '(length(btrim(body)) >= 1)', 'ข้อความไม่ว่าง (0064)'),
+              ('keywords_count', '(keywords IS NULL OR cardinality(keywords) <= 20)', 'คำค้นไม่เกิน 20 คำ (0065)'),
+              ('auto_has_keywords', '(NOT is_auto_reply OR cardinality(keywords) >= 1)', 'ส่งเองต้องมีคำค้น (0065)')],
+      source='partner inbox ใน src/apps/partner/pages/partner-more.js · ชุดเริ่มต้นจาก shop.seed_quick_replies() (0064)', status='มีแล้ว (ใช้จริงตั้งแต่ migration 0064 · ส่งเองตามคำค้น 0065)',
+      note='RLS: สมาชิกร้านจัดการของร้านตัวเอง · ลูกค้าอ่านได้เฉพาะคำตอบที่ส่งเอง (quick_replies_auto_public_read, 0065)')
 
 # ---------------------------------------------------------------- pms: channel manager link
 table('pms', 'connections', 'การเชื่อมต่อ PMS ของร้าน (ร้านละ 1 การเชื่อมต่อ) · ไม่เก็บ API key จริงในฐานข้อมูล',
@@ -1215,6 +1218,7 @@ LATER = {
         F('pin_failed_count', 'smallint', '', '', False, 'PIN ผิดติดกันกี่ครั้ง ถึง 5 = ล็อก 15 นาทีนับจาก pin_last_failed_at · ถูกหนึ่งครั้งกลับเป็น 0', default='0',
           check='pin_failed_count between 0 and 100', since='0031_pin_tries'),
         F('pin_last_failed_at', 'timestamptz', '', '', True, 'เวลาที่กรอก PIN ผิดครั้งล่าสุด', since='0031_pin_tries'),
+        F('shop_rules', 'jsonb', '', '', True, 'สำเนากฎของร้าน ณ วันจอง (shop.rules_json) ใช้ในอีเมล หน้าการจอง และค่าน้ำมัน/ค่าคืนช้าตอนรับคืน · Null = จองก่อนมีสำเนา ใช้กฎปัจจุบันของร้าน', since='0065_booking_rules'),
         F('arrival_note', 'text', 120, '', True, 'เที่ยวบินหรือเที่ยวเรือที่มาถึง (ไม่บังคับ) ใช้กับการส่งรถถึงที่พัก', since='0025_booking_addons_after')],
     ('core', 'users'): [
         F('email_trip_ideas', 'boolean', '', '', False, 'แนะนำทริปในจุดหมายที่เช่ารถ ในอีเมลเตือนก่อนวันรับรถ · ปิดได้ในบัญชี', default='true', since='0024_tours')],

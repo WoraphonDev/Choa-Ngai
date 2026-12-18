@@ -5,6 +5,9 @@
    asked for a sign-in code in); a shop's are in the shop's own choice (shop.shops.language, 0023: Thai unless the shop
    picked English in its details), passed in payload.lang too. */
 
+import { ruleLines } from '../src/data/rules.js';
+import { translate } from '../src/i18n/translate.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
 const baht = (satang) => `฿${(Number(satang || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`;
@@ -36,6 +39,7 @@ const W = {
     discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
     payAtShopShort: 'ชำระที่ร้าน', depositShort: 'มัดจำที่ร้าน',
     freeUntil: (w) => `ยกเลิกฟรีได้ถึง ${w}`, feeApplies: 'ถ้ายกเลิกการจองนี้ จะมีค่าธรรมเนียม ดูรายละเอียดในหน้าการจอง',
+    headRules: 'กฎของร้าน', rulesAsBooked: 'กฎตามวันที่จอง ร้านแก้กฎภายหลังไม่มีผลกับการจองนี้',
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headShop: 'ร้าน', headPrice: 'ราคา', headPickup: 'วันรับรถ',
     pickupTip: 'แสดงหมายเลขการจองและ PIN ที่ร้าน นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ไปด้วย',
     pickupTipText: 'วันรับรถ: แสดงหมายเลขการจองและ PIN นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ไปด้วย',
@@ -52,6 +56,7 @@ const W = {
     discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
     payAtShopShort: 'pay at the shop', depositShort: 'deposit at the shop',
     freeUntil: (w) => `Free cancellation until ${w}`, feeApplies: 'Cancelling this booking now has a fee. See the details on your booking page.',
+    headRules: 'Shop rules', rulesAsBooked: 'These are the shop\'s rules on the day you booked. Later changes don\'t apply to this booking.',
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headShop: 'Shop', headPrice: 'Price', headPickup: 'On pick-up day',
     pickupTip: 'Show your booking number and PIN at the shop, and bring your ID card or passport and your licence.',
     pickupTipText: 'On pick-up day: show your booking number and PIN, and bring your ID card or passport and your licence.',
@@ -83,8 +88,10 @@ const button = (href, label) => row(`<a href="${esc(href)}" style="display:inlin
 
 /** A booking email to the traveller: the news box (what changed), then when, the shop, the money, and a way back to the booking.
     cancelled: the booking is gone, so no PIN, no pick-up advice; a way to book again instead. */
-function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null }) {
+function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null, rules = false }) {
   const L = langOf(p), w = W[L], s = p.shop;
+  /* the shop's rules (0065): the copy kept with the booking, in the traveller's language (the same lines as the shop page) */
+  const said = rules && !cancelled && p.rules ? ruleLines({ rules: p.rules }, { T: (th, vars) => translate(L, th, vars), money: (n) => baht(n * 100) }) : [];
   const link = `${siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
   const map = s.lat != null ? `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}` : null;
   const bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
@@ -121,6 +128,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     `${w.total} ${baht(p.total)}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
     freeCancel,
     '',
+    ...(said.length ? [`${w.headRules}:`, ...said.map(([, k, v]) => `${k}: ${v}`), p.rulesAsBooked ? w.rulesAsBooked : null, ''] : []),
     cancelled ? `${w.viewCancelled}: ${link}` : w.pickupTipText,
     cancelled ? `${w.bookAgain}: ${siteUrl}/#/search` : `${w.manageText}: ${link}`,
     more && '',
@@ -148,6 +156,9 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
       + pairs(money)
       + (freeCancel ? row(esc(freeCancel), `font-size:14px;color:${MUTED};padding-top:8px`) : '')
       + (cancelled ? '' : heading(w.headPickup) + row(esc(w.pickupTip), 'font-size:14px'))
+      + (said.length ? heading(w.headRules) + row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${said.map(([, k, v]) =>
+          `<tr><td style="padding:4px 12px 4px 0;color:${MUTED};font-size:14px;vertical-align:top;width:34%">${esc(k)}</td><td style="padding:4px 0;font-size:14px">${esc(v)}</td></tr>`).join('')}</table>`)
+        + (p.rulesAsBooked ? row(esc(w.rulesAsBooked), `font-size:12px;color:${MUTED};padding-top:6px`) : '') : '')
       + (cancelled ? button(`${siteUrl}/#/search`, w.bookAgain) + row(`<a href="${esc(link)}" style="color:${BRAND}">${esc(w.viewCancelled)}</a>`, 'font-size:13px')
         : button(link, w.viewBooking) + row(esc(w.manage), `font-size:13px;color:${MUTED}`))
       + (more ? more.html : '')
@@ -404,11 +415,13 @@ const TEMPLATES = {
     preheader: `${p.shop.name} · pick-up ${when(p.pickAt, 'en')}`,
     headline: 'Your booking is confirmed',
     intro: `${p.shop.name} has your bike ready.`,
+    rules: true,
   } : {
     subject: `ยืนยันการจอง ${p.ref} · ${p.shop.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
     preheader: `${p.shop.name} · รับรถ ${when(p.pickAt)}`,
     headline: 'การจองของคุณได้รับการยืนยันแล้ว',
     intro: `ร้าน${p.shop.name} เตรียมรถไว้ให้คุณแล้ว`,
+    rules: true,
   }),
   'email.booking_dates_changed': (p, ctx) => {
     const L = langOf(p), en = L === 'en';
@@ -468,14 +481,14 @@ const TEMPLATES = {
       headline: dw ? `Pick-up is ${dw}` : 'Time to pick up your bike',
       intro: `${p.shop.name} is expecting you ${at}. Don't forget your ID card or passport, your licence and the PIN from your confirmation email.`,
       news: [['Be there by', `<b>${at}</b>`, at], pay],
-      optional: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
+      optional: true, rules: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
     } : {
       subject: `${dw}รับรถที่ ${p.shop.name} · ${time(p.pickAt)} น. · ${p.ref}`,
       preheader: `${p.shop.address || p.shop.area} · เปิด ${p.shop.open}–${p.shop.close} น.`,
       headline: `${dw}ได้เวลารับรถแล้ว`,
       intro: `ร้าน${p.shop.name}รอคุณ ${at} อย่าลืมบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ในอีเมลยืนยันการจอง`,
       news: [['ไปให้ทันเวลา', `<b>${at}</b>`, at], pay],
-      optional: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
+      optional: true, rules: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
     });
   },
   'email.booking_reminder_return': (p, ctx) => {

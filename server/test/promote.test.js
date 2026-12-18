@@ -21,6 +21,21 @@ describe('the automatic answers', () => {
     assert.equal(autoAnswer(shop, 'สวัสดีครับ', T, money), null);
     assert.ok(AUTO_ACK.length > 10);
   });
+  it('answers fuel, distance, age, late returns, payment and languages from the shop\'s rules (defaults when it set none)', () => {
+    const rules = { fuelPolicy: 'same', fuelPricePerQuarter: 4000, kmPerDay: 200, mayLeaveProvince: false, minAge: 20, minAgeBigBike: 23,
+      lateGraceMinutes: 30, lateFeePerHour: 5000, lateFullDayHours: 4, payMethods: ['cash', 'wallet'], languages: ['th', 'zh'] };
+    const own = { ...shop, rules };
+    assert.match(autoAnswer(own, 'ต้องเติมน้ำมันคืนไหม', T, money), /ระดับน้ำมันเท่าตอนรับ.*฿40 ต่อ 1\/4 ถัง/);
+    assert.match(autoAnswer(own, 'Is there a km limit?', T, money), /200 กม.*ภายในจังหวัด/);
+    assert.match(autoAnswer(own, 'อายุ 19 เช่าได้ไหม', T, money), /20 ปี.*300 cc.*23 ปี/);
+    assert.match(autoAnswer(own, 'what if I return late?', T, money), /30 นาที.*฿50\/ชม.*4 ชม/);
+    assert.match(autoAnswer(own, 'จ่ายด้วยบัตรได้ไหม', T, money), /เงินสด, Alipay/);
+    assert.match(autoAnswer(own, 'Do you speak Chinese?', T, money), /ไทย, 中文/);
+    assert.match(autoAnswer(own, 'ต้องจ่ายมัดจำไหม', T, money), /มัดจำ ฿2000/);   // the deposit, not the ways to pay
+    assert.match(autoAnswer(shop, 'fuel?', T, money), /เต็มถัง/);
+    assert.match(autoAnswer({ ...shop, facilities: ['card', 'english'] }, 'can I pay by card', T, money), /บัตรเครดิต/);
+    assert.match(autoAnswer(shop, 'อายุเท่าไหร่ถึงเช่าได้', T, money), /18 ปี.*21 ปี/);
+  });
 });
 
 describe('โปรโมตร้าน and ตอบอัตโนมัติ', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (scripts/db/local-db.sh start)' }, () => {
@@ -120,6 +135,8 @@ describe('โปรโมตร้าน and ตอบอัตโนมัต�
     assert.match(r.json.autoReply.body, /มัดจำ ฿2,000 ต่อคัน/);
     r = await call('/me/threads', { token: guest, method: 'POST', body: { shop: 'nimman-wheels', body: 'What time do you open?' } });
     assert.match(r.json.autoReply.body, /open/i);
+    r = await call('/me/threads', { token: guest, method: 'POST', body: { shop: 'nimman-wheels', body: 'Do you speak English?' } });
+    assert.match(r.json.autoReply.body, /Our staff speak Thai, English/);   // the shop's own rules (shop.shop_rules), in English
     /* anything else: "a person answers soon", once in a while only */
     const first = (await call('/me/threads', { token: guest, method: 'POST', body: { shop: 'nimman-wheels', body: 'สวัสดีครับ' } })).json.autoReply;
     const again = (await call('/me/threads', { token: guest, method: 'POST', body: { shop: 'nimman-wheels', body: 'อยู่ไหมครับ' } })).json.autoReply;

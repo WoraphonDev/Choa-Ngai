@@ -1634,4 +1634,18 @@ export default {
   "เพิ่มคำตอบแล้ว": "Answer added",
   "คิดให้จากกฎร้าน แก้ได้": "worked out from your rules, you can change it",
   "แพ็กเกจ น้ำมัน ระยะทาง อายุ ค่าคืนช้า วิธีรับเงิน ภาษา": "Packages, fuel, distance, age, late fees, payment, languages",
+  "คิดให้จากกฎร้านตอนจอง แก้ได้": "worked out from your rules when this was booked, you can change it",
+  /* ready answers that send themselves (0065) */
+  "ใส่คำค้นอย่างน้อย 1 คำ หรือปิดการส่งเอง": "Add at least one keyword, or stop it sending itself",
+  "ตอบเอง": "Sends itself",
+  "คำค้น: {words}": "Keywords: {words}",
+  "ส่งให้ลูกค้าเอง": "Send it by itself",
+  "ส่งให้ลูกค้าเองเมื่อร้านเปิดตอบอัตโนมัติ": "Send it to travellers by itself when auto-reply is on",
+  "ตอนนี้ตอบอัตโนมัติปิดอยู่ เปิดได้ที่แถบบนสุดของหน้าข้อความ": "Auto-reply is off. Turn it on in the bar at the top of Messages.",
+  "เมื่อข้อความลูกค้ามีคำว่า": "When a traveller's message has",
+  "เอาคำว่า {word} ออก": "Remove {word}",
+  "พิมพ์คำแล้วกด Enter": "Type a word, then Enter",
+  "เพิ่มคำค้น": "Add a keyword",
+  "คำแนะนำ:": "Suggestions:",
+  "ไม่สนตัวพิมพ์เล็กใหญ่ · คำตอบที่ร้านตั้งเองมาก่อนคำตอบจากข้อมูลร้าน · ถ้าตรงหลายข้อ ส่งข้อที่อยู่บนสุด": "Capitals don't matter · your own answers come before the ones from your shop details · if several match, the top one is sent",
 };

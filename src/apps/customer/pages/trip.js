@@ -10,6 +10,7 @@ import { STATUS, when } from './trips.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { T } from '../../../i18n.js';
+import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
 import { googleUrl, downloadIcs, directionsUrl } from '../../../calendar.js';
 import { myTourBookings, onTours, dropsPackage, packageTripOf, cancelPackageTripHere } from '../../../tours.js';
@@ -21,6 +22,15 @@ const pickTime = (b) => new Date(`${b.from}T${b.pick}:00+07:00`);
 const canAdd = (b) => b.status === 'confirmed' && pickTime(b) - Date.now() > SETTINGS['booking.addons_cutoff_hours'] * 36e5;
 const moreAddons = (b, shop) => addonsOf(shop).filter((a) => !b.addons.some((x) => x.id === a.id));
 const PAY = { shop: T('จ่ายที่ร้านตอนรับรถ'), promptpay: T('พร้อมเพย์'), card: T('บัตรเครดิต/เดบิต') };
+/* กฎของร้าน (0065): the copy kept when this booking was made (a change the shop makes later leaves it as it is), or the
+   shop's rules today for a booking made before the copies were kept, or in the demo */
+const rulesCard = (b, shop, city) => `<section class="gk-card cn-trules">
+  <h2 class="cn-h3">${T('กฎของร้าน')}</h2>
+  ${b.rulesAsBooked ? `<p class="cn-muted cn-small">${T('กฎตามวันที่จอง {date} · ร้านแก้กฎภายหลังไม่มีผลกับการจองนี้', { date: dShort(b.createdAt) })}</p>` : ''}
+  <dl class="cn-rules">${ruleLines(b.rules ? { rules: b.rules } : shop, { city: city.name, bigBikes: (b.lines || []).some((l) => (MODELS[l.model]?.cc || 0) >= BIG_BIKE_CC) })
+    .map(([ic, t, d]) => `<div><dt>${icon(ic)}${t}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>
+</section>`;
+
 const STAGE = { confirmed: 'pickup', riding: 'riding', done: 'returned', noshow: 'pickup', cancelled: 'booked' };
 
 /* what the shop's own system says about the booking. An overbooking is the shop's to settle: the traveller's booking stays confirmed. */
@@ -117,6 +127,7 @@ export default {
             <li>${icon('wallet')}<span>${T('เงินมัดจำ {amount} (ได้คืนเมื่อคืนรถ)', { amount: baht(b.deposit) })}${b.payAtShop ? ` ${T('และค่าเช่า {amount}', { amount: baht(b.payAtShop) })}` : ''}</span></li>
             <li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับพนักงานก่อนออกจากร้าน')}</span></li></ul>
         </section>
+        ${b.status === 'cancelled' ? '' : rulesCard(b, shop, city)}
         <section class="cn-tafter" id="cn-tbooked" hidden></section>
         ${active ? `<section class="gk-card cn-tours cn-tafter" id="cn-tideas" hidden></section>` : ''}
       </div>

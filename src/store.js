@@ -150,10 +150,10 @@ export const store = {
   saveShopRules: async ({ plans, rowVersion, ...rules }) => { state.partner.rules = rules; state.partner.plans = plans; save(); emit(); return store.shopRules(); },
   /* คำตอบสำเร็จรูป (msg.quick_replies): the starting set, then the shop's own, in this browser */
   quickReplies: async () => (state.partner.replies ||= DEFAULT_REPLIES.map(([title, body], i) => ({ id: `qr${i + 1}`, title, body, rowVersion: 1 }))),
-  addQuickReply: async (v) => { const list = await store.quickReplies(); list.push({ id: `qr${Date.now().toString(36)}`, title: v.title, body: v.body, rowVersion: 1 }); save(); return list; },
+  addQuickReply: async (v) => { const list = await store.quickReplies(); list.push({ id: `qr${Date.now().toString(36)}`, title: v.title, body: v.body, auto: !!v.auto, keywords: v.keywords || [], rowVersion: 1 }); save(); return list; },
   editQuickReply: async (id, v) => {
     const x = (await store.quickReplies()).find((r) => r.id === id);
-    if (x) Object.assign(x, { title: v.title, body: v.body, rowVersion: x.rowVersion + 1 });
+    if (x) Object.assign(x, { title: v.title, body: v.body, auto: !!v.auto, keywords: v.keywords || [], rowVersion: x.rowVersion + 1 });
     save(); return state.partner.replies;
   },
   removeQuickReply: async (id) => { state.partner.replies = (await store.quickReplies()).filter((r) => r.id !== id); save(); return state.partner.replies; },

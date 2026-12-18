@@ -13,7 +13,7 @@ import { api } from '../../../remote.js';
 import { icon, esc, baht, dTime, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
-import { lateCharge, fuelCharge } from '../../../data/rules.js';
+import { lateCharge, fuelCharge, RULE_DEFAULTS } from '../../../data/rules.js';
 
 const SIDES = [['front', T('หน้า')], ['back', T('หลัง')], ['left', T('ซ้าย')], ['right', T('ขวา')]];
 const FUEL = [['0', T('หมด')], ['1', '1/4'], ['2', '1/2'], ['3', '3/4'], ['4', T('เต็ม')]];
@@ -240,13 +240,15 @@ export function mountHandover(box, b) {
       if (!rules) return;
       const short = h.bikes.reduce((t, x) => t + Math.max(0, Number(x.outFuel) - Number(box.querySelector(`[data-seg="fuel-${x.slot}"] [aria-pressed="true"]`)?.dataset.v ?? x.outFuel)), 0);
       for (const [n, c] of [['fuelCharge', fuelCharge(rules, short)], ['lateCharge', lateCharge(rules, lateMin, dayPrice)]]) {
-        box.querySelector(`[data-why="${n === 'fuelCharge' ? 'fuel' : 'late'}"]`).textContent = c.why ? `${c.why}${typed.has(n) ? '' : ` · ${T('คิดให้จากกฎร้าน แก้ได้')}`}` : '';
+        box.querySelector(`[data-why="${n === 'fuelCharge' ? 'fuel' : 'late'}"]`).textContent = c.why ? `${c.why}${typed.has(n) ? '' : ` · ${T(b.rulesAsBooked ? 'คิดให้จากกฎร้านตอนจอง แก้ได้' : 'คิดให้จากกฎร้าน แก้ได้')}`}` : '';
         if (!typed.has(n)) f(n).value = c.amount;
       }
       settle();
     };
     box.addEventListener('click', (e) => { if (e.target.closest('[data-seg^="fuel-"]')) queueMicrotask(price); });
-    store.shopRules().then((p) => { rules = p.rules; price(); }).catch(() => {});
+    /* the rules this booking was made under (0065: later changes by the shop leave it as it is); older bookings and the demo: the shop's rules today */
+    if (b.rules) { rules = { ...RULE_DEFAULTS, ...b.rules }; price(); }
+    else store.shopRules().then((p) => { rules = p.rules; price(); }).catch(() => {});
     box.querySelectorAll('fieldset[data-out-km]').forEach((fs) => {
       const odo = fs.querySelector('[name="odometer"]'), diff = fs.querySelector('[data-diff]');
       odo.addEventListener('input', () => { const d = Number(odo.value || 0) - Number(fs.dataset.outKm); diff.textContent = `${d >= 0 ? '+' : ''}${km(d)} ${T('กม.')}`; diff.classList.toggle('cn-bikes__late', d < 0); });
