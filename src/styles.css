@@ -3627,3 +3627,31 @@ p.cn-case__title:empty { display: none; }
 .cn-gl__people li:last-child { border-bottom: 0; }
 .cn-gl__people small { color: var(--gk-muted); font-size: var(--gk-fs-xs); overflow-wrap: anywhere; }
 .cn-gl__people .cn-gl__city { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* partner › ปฏิทินรถ: the days share the card's width (the kit's fixed 56px left ~180px empty at 1440; never narrower
+   than the kit's own, so a small screen still scrolls sideways), and the "today" line passes under the booking bars
+   instead of through the rider's name */
+.cn-cal #cn-timeline { container-type: inline-size; }
+.cn-cal .gk-tl { --gk-tl-day: max(56px, calc((100cqw - var(--gk-tl-label) - 1px) / var(--gk-tl-days, 14))); }
+@media (max-width: 640px) { .cn-cal .gk-tl { --gk-tl-day: max(46px, calc((100cqw - var(--gk-tl-label) - 1px) / var(--gk-tl-days, 14))); } }
+.cn-cal .gk-tl__now { z-index: 0; }
+
+/* small text: a bare <small> inside 12.5px text came out 10.4px (the browser's own "smaller"), and the phone tab bar's
+   labels 8.75px. Never below 11px; a <small> with its own size (a class) keeps it */
+small { font-size: max(11px, .8333em); }
+.gk-ad__tag { font-size: 11px; }
+
+/* small tap targets: links and buttons that stand on their own were 17–23px high (footer, breadcrumbs, "ดูแผนที่",
+   "อ่านต่อ", the back link...). A taller hit area of at least 24px (WCAG 2.5.8), padding taken back from the margin so
+   nothing on the page moves; links inside running text are left as they are */
+:is(.cn-foot__links, .cn-foot__line, .cn-trail) a, .cn-res__title h3 a, .cn-res__where button, .cn-alsonear__head a,
+.cn-maplink, .cn-arealink, .cn-revs__all, .cn-revcard__more, .gk-lst__link, .cn-pres a { padding-block: 4px; margin-block: -4px; }
+.cn-back { padding-block: 4px; margin-top: -4px; margin-bottom: 10px; }
+.cn-bk__more { padding-block: 4px; margin-top: 4px; margin-bottom: 6px; }
+.gk-marquee__list a { min-height: 24px; align-items: center; }
+.gk-inline__view { min-height: 24px; }
+
+/* a sideways row with more beyond an edge fades out there (src/apps/shell.js marks which edges) */
+.cn-more-e { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.cn-more-s { mask-image: linear-gradient(to right, transparent, #000 40px); }
+.cn-more-s.cn-more-e { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }

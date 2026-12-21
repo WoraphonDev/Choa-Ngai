@@ -27,27 +27,16 @@ import { COMMISSION, PREFERRED_COMMISSION } from '../../../config.js';
 const rate = () => store.promo().commissionRate ?? (store.promo().preferred ? PREFERRED_COMMISSION : COMMISSION);   // Preferred shops pay more (on the API: the shop's own rate)
 const shop = () => store.shop(MY_SHOP);
 
-/* sample reservations of this shop: [guest, model, unit (1-based), first day from today, days, where it came from] */
-const SAMPLE = [
-  ['Anna K.', 'scoopy', 1, -3, 5, 'ota'], ['ภูมิ ส.', 'scoopy', 2, 0, 2, 'walkin'], ['Leon M.', 'click125', 1, -1, 4, 'ota'], ['แพรวา ท.', 'click125', 2, 1, 3, 'ota'],
-  ['Kenji T.', 'click125', 3, 4, 6, 'ota'], ['Sophie L.', 'click160', 1, -2, 3, 'walkin'], ['Mateo R.', 'click160', 2, 2, 7, 'ota'], ['หลิน ว.', 'pcx160', 1, 0, 3, 'ota'],
-  ['ต้น อ.', 'pcx160', 2, 3, 2, 'walkin'], ['Emma W.', 'pcx160', 3, -5, 4, 'ota'], ['Noah B.', 'adv160', 1, 1, 5, 'ota'], ['มายด์ ช.', 'adv160', 2, 6, 3, 'ota'],
-  ['Lucas P.', 'xmax300', 1, -1, 8, 'ota'], ['Olivia S.', 'scoopy', 3, 5, 4, 'ota'], ['ธีร์ ก.', 'click125', 4, -6, 3, 'walkin'], ['Mia F.', 'xmax300', 2, 7, 3, 'ota'],
-];
 const PLATE = ['1กท', '2ขจ', '3คน', '4งย', '5จม', '6ฉพ'];
 const rowId = (model, unit) => `${model}#${unit}`;
 
-/** Every reservation of the shop as calendar bars: the samples, plus bookings made in this app (on the last units). */
+/** Every reservation of the shop as calendar bars: one bar a bike, on the bike it was given (the demo's samples say
+    which, store.js SHOP_SAMPLES), else on the last bikes of that model */
 function reservations() {
-  const s = shop(), t = today();
-  const out = (store.remote ? [] : SAMPLE).filter(([, model, unit]) => s.fleet.find((l) => l.model === model)?.units >= unit).map(([guest, model, unit, from, n, src], i) => {
-    const start = iso(addDays(t, from)), end = iso(addDays(t, from + n));
-    const line = s.fleet.find((l) => l.model === model);
-    return { id: `S${i}`, row: rowId(model, unit), model, guest, start, end, days: n, src, total: quote(line, 'flex', n).total, status: end < t ? 'done' : start <= t ? 'out' : 'booked', own: false };
-  });
+  const s = shop(), out = [];
   store.shopBookings().filter((b) => b.status !== 'cancelled' && b.status !== 'noshow').forEach((b) => b.lines.forEach((l) => {
     const units = s.fleet.find((f) => f.model === l.model)?.units || 0;
-    for (let k = 0; k < l.qty; k++) out.push({ id: `${b.id}-${l.model}-${k}`, row: rowId(l.model, Math.max(1, units - k)), model: l.model, guest: riderName(b), start: b.from, end: b.to, days: b.days, src: 'ota', total: l.total / l.qty, status: b.status === 'done' ? 'done' : b.status === 'riding' ? 'out' : 'booked', own: true, booking: b.id });
+    for (let k = 0; k < l.qty; k++) out.push({ id: `${b.id}-${l.model}-${k}`, row: rowId(l.model, b.unit && l.qty === 1 ? b.unit : Math.max(1, units - k)), model: l.model, guest: riderName(b), start: b.from, end: b.to, days: b.days, src: 'ota', total: l.total / l.qty, status: b.status === 'done' ? 'done' : b.status === 'riding' ? 'out' : 'booked', own: true, booking: b.id });
   }));
   return out;
 }
@@ -120,17 +109,17 @@ const overview = {
       : days.map((d) => res.filter((r) => r.src === src && r.start === d).reduce((n, r) => n + r.total, 0)));
     const chart = C.lineChart(el.querySelector('#cn-chart'), {
       labels: days.map((d) => dShort(d)), area: true, smooth: true, format: baht, label: T('รายได้ต่อวัน'),
-      /* walk-in rentals are not recorded anywhere on the API: only the bookings, never a made-up second line */
-      series: [{ name: T('ผ่าน {brand}', { brand: BRAND }), data: sum('ota'), tone: 'accent' }, ...(store.remote ? [] : [{ name: T('หน้าร้าน·walkin'), data: sum('walkin'), tone: 'amber' }])],
+      /* walk-in rentals are not recorded anywhere: only the bookings, never a made-up second line */
+      series: [{ name: T('ผ่าน {brand}', { brand: BRAND }), data: sum('ota'), tone: 'accent' }],
     });
     return () => chart?.destroy?.();
   },
 };
 
 const calendar = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ปฏิทินรถ'), sub: T('รถทุกคันกับการจองของแต่ละวัน ลากแถบเพื่อย้ายคันหรือเลื่อนวัน การจองจากแอปนี้ (ขอบเข้ม) แก้ที่หน้านี้ไม่ได้') }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ปฏิทินรถ'), sub: T('รถทุกคันกับการจองของแต่ละวัน กดแถบเพื่อเปิดการจองนั้น') }),
   body: () => `<div class="gk-card cn-cal" data-rise><div id="cn-timeline"></div></div>
-    <p class="cn-muted cn-cal__note">${icon('info')} ${store.remote ? T('กำลังโหลด') : T('วันที่มีแถบคือวันที่รถไม่ว่าง ระบบจะไม่ขายรถคันนั้นซ้ำ · ข้อมูลตัวอย่าง การลากยังไม่ถูกบันทึกถาวร')}</p>`,
+    <p class="cn-muted cn-cal__note">${icon('info')} ${store.remote ? T('กำลังโหลด') : T('วันที่มีแถบคือวันที่รถไม่ว่าง ระบบจะไม่ขายรถคันนั้นซ้ำ · ข้อมูลตัวอย่าง')}</p>`,
   mount(el, sub, app) {
     if (store.remote) {   // on the API: each bike of the shop's PMS with its closed days and our bookings on it (when it is connected)
       let tl = null, gone = false;
@@ -181,7 +170,7 @@ function sampleTimeline(el, app, bikes = null) {
     const rows = s.fleet.flatMap((l, i) => Array.from({ length: Math.max(l.units, bikes ? bikes.filter((b) => b.model === l.model).length : 0) }, (_, u) => ({ id: rowId(l.model, u + 1), label: label(l, i, u), sub: MODELS[l.model]?.name ?? l.model })));
     const tl = C.timeline(el.querySelector('#cn-timeline'), {
       rows, days: 14, title: T('ปฏิทินรถ'), locale: LOCALE,
-      items: res.map((r) => ({ id: r.id, row: r.row, start: r.start, end: r.end, label: r.own ? `★ ${r.guest}` : r.guest, status: r.status, edit: bikes || r.own || r.status === 'done' ? false : r.status === 'out' ? 'end' : true })),
+      items: res.map((r) => ({ id: r.id, row: r.row, start: r.start, end: r.end, label: r.guest, status: r.status, edit: false })),   // a booking's days and bike change on the booking itself, not by dragging
       onChange: (item) => toast(T('ย้ายการจองของ {name} แล้ว', { name: item.label }), { icon: 'calendar' }),
       onOpen: (item) => { const r = res.find((x) => x.id === item.id); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
     });

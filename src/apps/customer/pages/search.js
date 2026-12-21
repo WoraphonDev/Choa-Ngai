@@ -277,19 +277,22 @@ export default {
       const shown = list.slice((view.page - 1) * PAGE, view.page * PAGE);
       ads.forEach((a) => a?.destroy?.()); ads = []; watch?.disconnect();
       /* sponsored places: shops that pay for them, only when they have a bike for this search and the list is sorted
-         "แนะนำ". On top of the list, after the second shop and then after every fourth; never next to the same shop's
-         own card. A place no shop takes gets a brand sponsor's ad (THIRD_PARTY_SPONSORS), in any sort: those move no shop. */
+         "แนะนำ". On top of the list, after the second shop and then after every fourth. A shop shows once on a page: the
+         one on top leaves its own card out of the list below (the heading's count and the cards agree), and a place in
+         the list goes to a paying shop that is not on this page. A place no shop takes gets a brand sponsor's ad
+         (THIRD_PARTY_SPONSORS), in any sort: those move no shop. */
       const bid = (r) => store.adBid(r.shop.id);   // a higher bid gets the earlier place (on the API: the order it gives)
       const paying = open.filter((r) => r.shop.ads).sort((a, b) => bid(b) - bid(a));
       const used = new Set();
-      const sponsored = (where, ...near) => {
-        const r = paying.find((x) => !used.has(x.shop.id) && !near.some((n) => n?.shop.id === x.shop.id)); if (!r) return '';
+      const sponsored = (where, skip = new Set()) => {
+        const r = paying.find((x) => !used.has(x.shop.id) && !skip.has(x.shop.id)); if (!r) return '';
         used.add(r.shop.id);
         return card(r, s, days, { ad: where });
       };
-      const top = view.sort !== 'rec' ? '' : sponsored('search_top', shown[0]);
-      const spot = (i) => (!isAdSpot(i + 1) ? '' : (view.sort === 'rec' && sponsored('search_inline', shown[i], shown[i + 1])) || adCell('feed', 'cn-adcell--row'));
-      listEl.innerHTML = shown.length ? top + shown.map((r, i) => card(r, s, days) + spot(i)).join('')
+      const top = view.sort !== 'rec' ? '' : sponsored('search_top');
+      const rest = shown.filter((r) => !used.has(r.shop.id)), onPage = new Set(rest.map((r) => r.shop.id));
+      const spot = (i) => (!isAdSpot(i + 1) ? '' : (view.sort === 'rec' && sponsored('search_inline', onPage)) || adCell('feed', 'cn-adcell--row'));
+      listEl.innerHTML = shown.length ? top + rest.map((r, i) => card(r, s, days) + spot(i)).join('')
         : C.empty('search', T('ไม่พบร้านที่ตรงกับตัวกรอง'), T('ลองเอาตัวกรองบางข้อออก หรือเปลี่ยนวันที่'), C.btn(T('ล้างตัวกรอง'), { variant: 'primary', attrs: 'data-clear' }));
       listEl.querySelectorAll('.gk-lk').forEach((b) => C.likeButton(b, { onChange: (on) => {
         const id = b.closest('[data-shop]').dataset.shop; store.setSaved(id, on);

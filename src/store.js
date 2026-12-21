@@ -35,6 +35,27 @@ export function price(shop, search, lines, addonIds = [], payAll = false) {
   return { days, lines: priced, bikes, addons, rent, extra, total, save: Math.max(0, was - total), payNow, payAtShop: total - payNow, deposit: shop.deposit * bikes };
 }
 
+/* the demo shop's bookings from other customers: [rider, model, unit (1-based), first day from today, days, country].
+   They are real bookings in the demo store (forShop), so the shop's overview, calendar and bookings page show the same
+   ones; the demo customer's own trips and bell leave them out. On the API the server has the shop's real bookings. */
+const SHOP_SAMPLES = [
+  ['Anna K.', 'scoopy', 1, -3, 5, 'DE'], ['ภูมิ ส.', 'scoopy', 2, 0, 2, 'TH'], ['Leon M.', 'click125', 1, -1, 4, 'FR'], ['แพรวา ท.', 'click125', 2, 1, 3, 'TH'],
+  ['Kenji T.', 'click125', 3, 4, 6, 'JP'], ['Sophie L.', 'click160', 1, -2, 3, 'GB'], ['Mateo R.', 'click160', 2, 2, 7, 'ES'], ['หลิน ว.', 'pcx160', 1, 0, 3, 'TH'],
+  ['ต้น อ.', 'pcx160', 2, 3, 2, 'TH'], ['Emma W.', 'pcx160', 3, -5, 4, 'AU'], ['Noah B.', 'adv160', 1, 1, 5, 'US'], ['มายด์ ช.', 'adv160', 2, 6, 3, 'TH'],
+  ['Lucas P.', 'xmax300', 1, -1, 8, 'NL'], ['Olivia S.', 'scoopy', 3, 5, 4, 'GB'], ['ธีร์ ก.', 'click125', 4, -6, 3, 'TH'], ['Mia F.', 'xmax300', 2, 7, 3, 'DE'],
+];
+function shopSamples(t = today()) {
+  const shop = shopOf(MY_SHOP); if (!shop) return [];
+  return SHOP_SAMPLES.filter(([, model, unit]) => shop.fleet.find((l) => l.model === model)?.units >= unit).map(([who, model, unit, from, n, country], i) => {
+    const search = { from: iso(addDays(t, from)), to: iso(addDays(t, from + n)), pick: '10:00', drop: '10:00' };
+    const [first, ...last] = who.split(' ');
+    const status = search.to < iso(t) ? 'done' : search.from < iso(t) ? 'riding' : 'confirmed';
+    return { id: `${6100 + i * 37}.${String(208 + i * 41).padStart(3, '0')}.${String(117 + i * 53).slice(-3)}`, pin: String(3100 + i * 7), shopId: MY_SHOP, ...search,
+      ...price(shop, search, [{ model, plan: 'flex', qty: 1 }], []), status, pay: 'shop', createdAt: addDays(t, from - 6).toISOString(), unit, forShop: true,
+      guest: { first, last: last.join(' '), email: '', phone: `08${String(12345678 + i * 1111111).slice(0, 8)}`, country, licence: country === 'TH' ? 'th' : 'idp' } };
+  });
+}
+
 function seed() {
   const t = today();
   const mk = (id, pin, shopId, from, to, lines, addons, status, extra = {}) => {
@@ -54,7 +75,8 @@ function seed() {
       mk('5310.448.027', '1187', 'kata-surf-bikes', 6, 10, [{ model: 'pcx160', plan: 'flex', qty: 1 }], ['helmet2', 'delivery'], 'confirmed', { stay: 'Kata Palm Resort' }),
       mk('3995.720.164', '4410', 'lamai-two-wheels', -40, -36, [{ model: 'adv160', plan: 'flex', qty: 1 }], [], 'done'),
       mk('3771.062.938', '9052', 'aonang-scooter', -22, -20, [{ model: 'scoopy', plan: 'flex', qty: 2 }], [], 'cancelled', { cancelledAt: addDays(t, -25).toISOString(), fee: 0 }),
-    ].filter(Boolean),
+    ].filter(Boolean).concat(shopSamples(t)),
+    shopSamples: true,
     partner: {
       patches: {},
       promo: { preferred: true, ads: false, bid: 4, budget: 300 },   // how the partner's shop buys visibility
@@ -90,6 +112,7 @@ try { state = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { state =
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const cleanTimes = (s) => { if (s) for (const k of ['pick', 'drop']) if (!HHMM.test(s[k] ?? '')) s[k] = '10:00'; return s; };
 cleanTimes(state.search); (state.recent || []).forEach(cleanTimes);
+if (!state.shopSamples) { state.bookings = (state.bookings || []).concat(shopSamples()); state.shopSamples = true; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
 const listeners = new Set();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} listeners.forEach((f) => f(state)); };
 
@@ -217,7 +240,7 @@ export const store = {
   guest: () => state.guest,
 
   /* bookings */
-  bookings: () => state.bookings,
+  bookings: () => state.bookings.filter((b) => !b.forShop),   // the demo customer's own (not the shop's other customers)
   booking: (id) => state.bookings.find((b) => b.id === id),
   /** Make the booking: checks the bikes are still free, then stores it. Throws { code: 'sold' } when they are not. */
   book: ({ id, shopId, search, lines, addons, guest, pay, payAll, stay, arrival, note, pms, package: pack }) => {
@@ -272,7 +295,7 @@ Object.assign(store, {
   /* the shop's side of the chat. The demo traveller's conversation with the partner's shop is one thread seen from both ends. */
   guestThreads: () => {
     const mine = store.thread(MY_SHOP).map((m) => ({ ...m, from: m.from === 'me' ? 'guest' : 'shop' }));
-    const b = state.bookings.find((x) => x.shopId === MY_SHOP && ACTIVE.includes(x.status));
+    const b = state.bookings.find((x) => x.shopId === MY_SHOP && !x.forShop && ACTIVE.includes(x.status));
     const g = (state.partner.guests ||= {});
     return [
       ...(mine.length ? [{ id: 'me', name: t('ผู้ใช้ทดลอง'), tone: 'indigo', sub: b ? t('การจอง {id}', { id: b.id }) : t('ยังไม่ได้จอง'), messages: mine }] : []),
@@ -455,7 +478,7 @@ Object.assign(store, {
   /** The bell: { id, kind, title, body, link, read, time }, newest first. Sample data: made from the sample bookings. */
   bell: () => {
     const read = new Set(state.bellRead || []), out = [], t = today();
-    for (const b of state.bookings.filter((x) => x.shopId !== MY_SHOP || x.guest)) {
+    for (const b of store.bookings().filter((x) => x.shopId !== MY_SHOP || x.guest)) {
       const shop = store.shop(b.shopId); if (!shop) continue;
       const link = `#/trips/${b.id}`, push = (key, kind, title, body, time) => out.push({ id: `${b.id}:${key}`, kind, title, body, link, time, read: read.has(`${b.id}:${key}`) });
       push('booked', 'booking', `${shop.name} ยืนยันการจองของคุณแล้ว`, `${b.lines.map((l) => `${l.qty > 1 ? `${l.qty}× ` : ''}${MODELS[l.model]?.name || l.model}`).join(', ')} · ${b.id}`, b.createdAt || addDays(t, -7).toISOString());

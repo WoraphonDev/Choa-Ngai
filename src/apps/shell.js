@@ -155,6 +155,26 @@ export function finish(app, { self, sync = [], footer } = {}) {
   app.on('route', () => setTimeout(showTab, 80));
   setTimeout(showTab, 300);
 
+  /* phone: the sidebar waits off-screen until the menu button opens it. The kit only slides it away, so Tab still went
+     through its ~20 links before reaching the page: while it is shut it is inert (no focus, no screen reader) */
+  const phone = matchMedia('(max-width: 760px)'), html = document.documentElement;
+  const shutSide = () => { const side = document.querySelector('.gk-side'); if (side) side.inert = phone.matches && !html.classList.contains('gk-is-sideopen'); };
+  new MutationObserver(shutSide).observe(html, { attributes: true, attributeFilter: ['class'] });
+  phone.addEventListener('change', shutSide);
+  app.on('route', shutSide);
+  shutSide();
+
+  /* rows that scroll sideways with their scrollbar hidden (tabs, sort and filter chips): the edge with more beyond it
+     fades out, so a tab cut at "ยก…" reads as "there is more this way" (styles.css .cn-more-s / .cn-more-e) */
+  const ROWS = '.cn-blist__views, .cn-sort, .cn-subnav ul, .cn-quick, .cn-prevbar > .gk-seg, .cn-rl__ctl .gk-seg, .cn-tours__chips, .gk-tabs';
+  const edge = (el) => { const max = el.scrollWidth - el.clientWidth; el.classList.toggle('cn-more-s', max > 1 && el.scrollLeft > 1); el.classList.toggle('cn-more-e', max > 1 && el.scrollLeft < max - 1); };
+  let edgesSoon = 0;
+  const edges = () => { cancelAnimationFrame(edgesSoon); edgesSoon = requestAnimationFrame(() => document.querySelectorAll(ROWS).forEach(edge)); };
+  document.addEventListener('scroll', (e) => { if (e.target.matches?.(ROWS)) edge(e.target); }, { capture: true, passive: true });
+  addEventListener('resize', edges);
+  new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
+  edges();
+
   /* the bell's number stops at 99+ (docs/SYSTEM-CHECK.md ข้อ 5): the kit writes it as it is, so a long list filled the badge */
   const capBell = () => { const n = document.querySelector('.gk-top__bell .gk-bell__n'); if (n && /^\d+$/.test(n.textContent) && +n.textContent > 99) n.textContent = '99+'; };
   const setBell = app.setBell;
