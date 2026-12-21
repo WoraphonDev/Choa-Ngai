@@ -16,26 +16,14 @@ export const CANCEL_CHOICES = [0, 12, 24, 48, 72];
 export const WEEKDAYS_TH = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
-/* ---------- drawn photos for trips with none uploaded yet (the demo has no files) ---------- */
-const uri = (svg) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${svg}</svg>`)}`;
-const ART = {
-  snorkel: uri(`<rect width="400" height="300" fill="#2bb3c9"/><rect width="400" height="70" fill="#9fe3f2"/><path d="M0 70 Q100 60 200 70 T400 66 V80 H0z" fill="#fff" fill-opacity=".5"/>
-    <g fill="#ffd166"><path d="M90 170 q30 -20 60 0 q-30 20 -60 0z"/><path d="M150 170 l14 -12 v24z"/></g><g fill="#ff8c69"><path d="M240 210 q24 -16 48 0 q-24 16 -48 0z"/><path d="M288 210 l12 -10 v20z"/></g>
-    <path d="M0 260 Q80 236 160 258 T320 250 T400 256 V300 H0z" fill="#f2d49b"/><g fill="#f06d8c"><circle cx="60" cy="256" r="12"/><circle cx="78" cy="250" r="9"/></g><g fill="#7bd389"><path d="M330 258 q6 -40 -6 -60 q16 22 6 60z"/><path d="M346 258 q4 -30 14 -46 q-4 28 -14 46z"/></g>`),
-  dive: uri(`<rect width="400" height="300" fill="#0d4f8b"/><rect width="400" height="300" fill="#062a4f" fill-opacity=".35"/><g fill="#fff" fill-opacity=".55"><circle cx="190" cy="80" r="6"/><circle cx="200" cy="56" r="4"/><circle cx="194" cy="34" r="3"/></g>
-    <g fill="#1b1b1b"><ellipse cx="200" cy="130" rx="46" ry="14"/><rect x="176" y="112" width="40" height="12" rx="6" fill="#ffd166"/></g><path d="M246 130 l40 -10 l-6 22z" fill="#1b1b1b"/>
-    <path d="M0 270 Q100 240 200 266 T400 258 V300 H0z" fill="#c9b98a"/><g fill="#e85d75"><path d="M50 270 q10 -40 30 -50 q-10 30 -6 50z"/></g><g fill="#5ec27a"><path d="M330 268 q4 -50 20 -70 q-6 40 -4 70z"/></g>`),
-  island: uri(`<rect width="400" height="300" fill="#8fd3ff"/><circle cx="70" cy="60" r="26" fill="#fff6c9"/><path d="M220 160 q40 -90 120 -60 q30 20 60 10 V170 H220z" fill="#4c9c62"/>
-    <rect y="160" width="400" height="140" fill="#22b0c4"/><path d="M60 196 h200 q-10 26 -40 30 h-140z" fill="#a0522d"/><path d="M60 196 q-26 -20 -30 -40 q20 10 30 40z" fill="#a0522d"/><path d="M40 156 l10 6 l-8 6z" fill="#ff6b6b"/>
-    <rect x="120" y="170" width="70" height="26" fill="#f2e8cf"/><path d="M0 250 Q100 240 200 252 T400 246" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none"/>`),
-  fishing: uri(`<rect width="400" height="300" fill="#16204a"/><circle cx="320" cy="60" r="22" fill="#fff6d6"/><g fill="#fff" fill-opacity=".8"><circle cx="40" cy="40" r="1.5"/><circle cx="120" cy="70" r="1.5"/><circle cx="200" cy="30" r="1.5"/><circle cx="260" cy="90" r="1.5"/></g>
-    <rect y="190" width="400" height="110" fill="#1d3d6e"/><path d="M110 190 h180 l-24 26 h-132z" fill="#e9e4d4"/><rect x="150" y="160" width="60" height="30" fill="#d9cfb8"/>
-    <g fill="#fff3a6"><circle cx="130" cy="184" r="7"/><circle cx="170" cy="184" r="7"/><circle cx="210" cy="184" r="7"/><circle cx="250" cy="184" r="7"/></g><g fill="#fff3a6" fill-opacity=".18"><path d="M100 200 l60 100 h-120z"/><path d="M220 200 l80 100 h-140z"/></g>`),
-  land: uri(`<rect width="400" height="300" fill="#ffb27a"/><rect y="120" width="400" height="80" fill="#ff8c61"/><circle cx="200" cy="170" r="40" fill="#ffe08a"/><rect y="190" width="400" height="110" fill="#3a6f8f"/>
-    <path d="M0 200 L90 120 L160 190 L230 110 L320 200 z" fill="#2d4a3a"/><path d="M0 300 V230 Q120 200 240 236 T400 220 V300z" fill="#1f3329"/>`),
-};
-/** the trip's photos, or a drawing of its kind when the shop has not uploaded any */
-export const tourPhotos = (t) => (t.photos?.length ? t.photos : [ART[t.category] || ART.island]);
+/* ---------- pictures for trips with no photo uploaded yet: one per kind (public/tours/<kind>.webp, 1200×900) ----------
+   Illustrations made for เช่าง่าย (docs/SYSTEM-CHECK.md "ก่อนเปิดใช้จริง", originals in output/design/trip-art/), so no
+   credit is owed. A kind added later (หลังบ้าน › รายการตัวเลือก) gets the island picture until it has its own. */
+const BASE = import.meta.env?.BASE_URL ?? '/';
+const ART_KINDS = ['snorkel', 'dive', 'island', 'fishing', 'land'];
+const art = (kind) => `${BASE}tours/${ART_KINDS.includes(kind) ? kind : 'island'}.webp`;
+/** the trip's photos, or the picture of its kind when the shop has not uploaded any */
+export const tourPhotos = (t) => (t.photos?.length ? t.photos : [art(t.category)]);
 
 /* ---------- the sample trips (shop ids and city codes of src/data/catalog.js) ---------- */
 const D = (start, end, days = ALL_DAYS, labelTh = '', labelEn = '', seats = null) => ({ start, end, days, label: { th: labelTh, en: labelEn }, seats });

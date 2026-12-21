@@ -13,6 +13,7 @@ import { mountMaster } from './master.js';
 import { mountContent } from './content.js';
 import { mountGuides } from './guides.js';
 import { mountTours } from './tours.js';
+import { mountGoLive } from './go-live.js';
 import { mountStaff } from './staff.js';
 import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-invoice-webhook.js';
 import { mountInvoiceReceipts } from './invoice-receipts.js';
@@ -541,6 +542,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountGuides(r, { db, as, audit });
   /* trips and activities shops sell, checked before they show (server/admin/tours.js) */
   mountTours(r, { db, as, audit, storage });
+  /* หลังบ้าน › ก่อนเปิดใช้จริง: what is still missing before the site opens (server/admin/go-live.js, 0069) */
+  mountGoLive(r, { db, as });
   /* the back office's own team: who may come in, and as what (server/admin/staff.js) */
   mountStaff(r, { db, as, audit, adminOnly, tell, adminLink: adminOrigin ? `${adminOrigin}/admin/` : null });
 

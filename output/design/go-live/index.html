@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · เช็กก่อนเปิดใช้จริง</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { padding: 26px 32px 40px; display: grid; gap: 16px; align-content: start; max-width: 1380px; }
+    .mk--phone { padding: 16px 14px 30px; max-width: 375px; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__title { font-size: 30px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk--phone .mk__title { font-size: 22px; }
+    .mk h2, .mk h3, .mk h4, .mk p { margin: 0; }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); max-width: 900px; }
+    .mk-split { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 18px; align-items: start; }
+    .mk--phone .mk-split { grid-template-columns: 1fr; }
+    .mk-dim { opacity: .5; pointer-events: none; }
+    .mk-eyebrow { color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 700; }
+    .mk-h1 { font-size: 34px; font-weight: 800; letter-spacing: -.6px; }
+    .mk--phone .mk-h1 { font-size: 26px; }
+
+    /* the checklist */
+    .gl { padding: 18px 20px; display: grid; gap: 14px; }
+    .gl__head { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .gl__head h3 { font-size: var(--gk-fs-lg); }
+    .gl__sum { display: flex; gap: 14px; align-items: center; }
+    .gl__meter { min-width: 200px; display: grid; gap: 6px; }
+    .gl__meter small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .gl__grp { font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); text-transform: none; margin-top: 4px !important; }
+    .gl__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .gl__row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px;
+      border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-surface); cursor: pointer; }
+    .gl__row:hover { border-color: var(--gk-accent); }
+    .gl__row.is-on { border-color: var(--gk-accent); box-shadow: 0 0 0 3px var(--gk-accent-soft); }
+    .gl__ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; }
+    .gl__ico svg { width: 18px; height: 18px; }
+    .gl__ico--bad { background: #fde8e4; color: #c2410c; }
+    .gl__ico--warn { background: #fff4d6; color: #8a6100; }
+    .gl__ico--good { background: #e3f6ea; color: #15803d; }
+    .gl__ico--later { background: var(--gk-bg); color: var(--gk-muted); }
+    .gl__row b { display: block; font-size: var(--gk-fs-md); }
+    .gl__row small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); margin-top: 2px; }
+    .gl__right { display: flex; gap: 8px; align-items: center; }
+    .gl__right svg { width: 16px; height: 16px; color: var(--gk-muted); }
+    .gl__later { opacity: .75; }
+    .mk--phone .gl__row { grid-template-columns: 30px minmax(0, 1fr); }
+    .mk--phone .gl__right { grid-column: 2; }
+
+    /* option C: a strip */
+    .gc { padding: 14px 18px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .gc__txt { display: grid; gap: 2px; min-width: 200px; }
+    .gc__txt b { font-size: var(--gk-fs-md); }
+    .gc__chips { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
+    .gc__chip { display: inline-flex; gap: 6px; align-items: center; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--gk-line); background: var(--gk-surface); font-size: var(--gk-fs-sm); font-weight: 600; cursor: pointer; }
+    .gc__chip svg { width: 14px; height: 14px; }
+    .gc__chip--bad { border-color: #f6c3b7; color: #c2410c; background: #fff5f2; }
+    .gc__chip--warn { border-color: #f1dc9d; color: #8a6100; background: #fffaeb; }
+    .gc__chip--good { border-color: #bfe6cc; color: #15803d; background: #f2fbf5; }
+    .gc__chip.is-on { box-shadow: 0 0 0 3px var(--gk-accent-soft); border-color: var(--gk-accent); }
+
+    /* the drawer, drawn open */
+    .mk-drawer { display: grid; gap: 14px; box-shadow: 0 20px 50px rgb(0 0 0 / .16); border-radius: 20px; padding: 20px; background: var(--gk-surface); }
+    .mk-drawer__head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .mk-drawer__head h3 { font-size: 20px; }
+    .mk-drawer__foot { display: flex; gap: 8px; align-items: center; justify-content: flex-end; border-top: 1px solid var(--gk-line); padding-top: 12px; }
+    .mk-fields { display: grid; gap: 12px; }
+    .mk-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mk-where { font-size: var(--gk-fs-xs); color: var(--gk-muted); display: flex; gap: 6px; align-items: center; }
+    .mk-where svg { width: 14px; height: 14px; }
+    .mk-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .mk--phone .mk-tiles { grid-template-columns: 1fr 1fr; }
+    .mk-tile { padding: 14px 16px; display: grid; gap: 4px; }
+    .mk-tile small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .mk-tile b { font-size: 26px; font-weight: 800; }
+    .mk-side { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .mk-nav { padding: 12px; display: grid; gap: 2px; font-size: var(--gk-fs-sm); }
+    .mk-nav span { padding: 9px 12px; border-radius: 10px; display: flex; gap: 8px; align-items: center; }
+    .mk-nav span svg { width: 16px; height: 16px; }
+    .mk-nav .is-on { background: var(--gk-accent); color: #fff; font-weight: 700; }
+    .mk-nav small { font-size: var(--gk-fs-xs); color: var(--gk-muted); padding: 10px 12px 4px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main id="mk"></main>
+  <script type="module" src="./mock.js"></script>
+</body>
+</html>

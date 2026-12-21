@@ -3564,3 +3564,58 @@ p.cn-case__title:empty { display: none; }
   .cn-spimg__crops { grid-template-columns: 1fr 1fr; }
   .cn-spimg__crops figure:last-child { display: none; }
 }
+
+/* หลังบ้าน › ก่อนเปิดใช้จริง (src/apps/admin/pages/go-live.js, แบบ B in output/design/go-live/) */
+.cn-gl { padding: 18px 20px; display: grid; gap: 10px; max-width: 900px; }
+.cn-gl__sum { display: flex; gap: 14px; align-items: center; margin-bottom: 6px; }
+.cn-gl__sum > div { display: grid; gap: 2px; min-width: 0; }
+.cn-gl__sum small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-gl__grp { margin: 8px 0 0; font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); }
+.cn-gl__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cn-gl__row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px;
+  border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-surface); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s; }
+.cn-gl__row:hover { border-color: var(--gk-accent); }
+.cn-gl__row:focus-visible { outline: none; border-color: var(--gk-accent); box-shadow: 0 0 0 3px var(--gk-accent-soft); }
+.cn-gl__row.is-later { opacity: .78; }
+.cn-gl__ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; }
+.cn-gl__ico .gk-ico, .cn-gl__ico svg { width: 18px; height: 18px; }
+.cn-gl__ico--bad { background: var(--gk-bad-soft); color: var(--gk-bad-text); }
+.cn-gl__ico--warn { background: var(--gk-warn-soft); color: var(--gk-warn-text); }
+.cn-gl__ico--good { background: var(--gk-good-soft); color: var(--gk-good-text); }
+.cn-gl__ico--later { background: var(--gk-bg); color: var(--gk-muted); }
+.cn-gl__txt { display: grid; gap: 2px; min-width: 0; }
+.cn-gl__txt b { font-size: var(--gk-fs-md); }
+.cn-gl__txt small { color: var(--gk-muted); font-size: var(--gk-fs-xs); overflow-wrap: anywhere; }
+.cn-gl__end { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.cn-gl__end > .gk-ico, .cn-gl__end > svg { width: 16px; height: 16px; color: var(--gk-muted); }
+@media (max-width: 600px) {
+  .cn-gl { padding: 14px; }
+  .cn-gl__row { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; }
+  .cn-gl__end { grid-column: 2; }
+}
+.cn-gl__drawer { display: grid; gap: 14px; }
+.cn-gl__drawer p { margin: 0; }
+.cn-gl__form { display: grid; gap: 12px; }
+.cn-gl__two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cn-gl__two > * { min-width: 0; }
+@media (max-width: 520px) { .cn-gl__two { grid-template-columns: 1fr; } }
+.cn-gl__where { display: flex; gap: 6px; align-items: flex-start; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-gl__where svg, .cn-gl__where .gk-ico { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.cn-gl__links { display: flex; gap: 8px; flex-wrap: wrap; }
+.cn-gl__switch { display: flex; gap: 10px; align-items: center; font-weight: 600; cursor: pointer; }
+.cn-gl__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.cn-gl__stat { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--gk-line); border-radius: 12px; }
+.cn-gl__stat small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-gl__stat b { font-size: 22px; font-weight: 800; }
+.cn-gl__stat.is-good b { color: var(--gk-good-text); }
+.cn-gl__stat.is-bad b { color: var(--gk-bad-text); }
+.cn-gl__stat.is-warn b { color: var(--gk-warn-text); }
+.cn-gl__h { margin: 4px 0 0; font-size: var(--gk-fs-sm); }
+.cn-gl__errs, .cn-gl__people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cn-gl__errs li { display: flex; gap: 10px; justify-content: space-between; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--gk-bg); }
+.cn-gl__errs code { font-size: var(--gk-fs-xs); overflow-wrap: anywhere; min-width: 0; }
+.cn-gl__people li { display: grid; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--gk-line); }
+.cn-gl__people li:last-child { border-bottom: 0; }
+.cn-gl__people small { color: var(--gk-muted); font-size: var(--gk-fs-xs); overflow-wrap: anywhere; }
+.cn-gl__people .cn-gl__city { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

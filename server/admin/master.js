@@ -252,6 +252,42 @@ export function mountMaster(r, { db, as, audit, adminOnly }) {
     return c.json({ setting: out });
   });
 
+  /* several settings in one go with one reason, e.g. the company's six (หลังบ้าน › ก่อนเปิดใช้จริง): all or none */
+  r.put('/settings', async (c) => {
+    adminOnly(c);
+    const input = parse(z.object({ reason, changes: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_.]{2,59}$/), value: z.unknown(), rowVersion: version }))
+      .min(1).max(20).refine((a) => new Set(a.map((x) => x.key)).size === a.length, 'duplicate') }), await body(c));
+    const out = await as(db, c, async (tx) => {
+      const rows = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings
+        where key = any(${input.changes.map((x) => x.key)}) and archived_at is null order by key for update`;
+      const now = Object.fromEntries(rows.map((s) => [s.key, s]));
+      const next = {};
+      for (const ch of input.changes) {
+        const s = now[ch.key];
+        if (!s) fail(404, 'not_found', { key: ch.key });
+        if (s.rowVersion !== ch.rowVersion) fail(409, 'changed', { key: ch.key, rowVersion: s.rowVersion });
+        next[ch.key] = valueOf(s, ch.value);
+      }
+      const changed = input.changes.filter((ch) => JSON.stringify(next[ch.key]) !== JSON.stringify(now[ch.key].value));
+      if (!changed.length) fail(422, 'unchanged');
+      for (const ch of changed) {
+        if (!PAIRS[ch.key]) continue;
+        const partner = PAIRS[ch.key][0];
+        const [p] = partner in next ? [{ value: next[partner] }] : await tx`select value, name_th from sys.settings where key = ${partner} and archived_at is null`;
+        if (p && !inPair(ch.key, next[ch.key], p.value)) fail(422, 'pair', { key: ch.key, other: partner, otherName: p.nameTh, op: PAIRS[ch.key][1] });
+      }
+      const saved = [];
+      for (const ch of changed) {
+        const [after] = await tx`update sys.settings set value = ${tx.json(next[ch.key])} where key = ${ch.key} returning key, value, row_version, updated_at`;
+        await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: ch.key, before: { value: now[ch.key].value }, after: { value: next[ch.key] }, why: input.reason, risky: true });
+        saved.push(after);
+      }
+      return saved;
+    });
+    forgetSettings();
+    return c.json({ settings: out });
+  });
+
   /* ---------- catalog ---------- */
   r.get('/catalog/:kind', (c) => as(db, c, async (tx) => c.json({ rows: await kindOf(c).list(tx) })));
 
