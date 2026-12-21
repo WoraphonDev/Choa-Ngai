@@ -82,9 +82,9 @@ export default function bookingsPage() {
     const t = today(), all = pick(s.view, s.q, t), list = all.slice(0, s.shown), v = VIEWS[s.view];
     /* the latest 200 are loaded: the server counts the rest (D23), and older ones load on request */
     const server = store.shopBookingCounts(), older = server && !s.q ? Math.max(0, (server[s.view] ?? 0) - all.length) : 0;
-    const loadMore = server ? C.btn(s.q ? T('ค้นในการจองที่เก่ากว่า') : T('โหลดการจองที่เก่ากว่า'), { attrs: 'data-older' }) : '';
+    const loadMore = server ? C.btn(s.q ? T('ค้นในการจองที่เหลือ') : T('โหลดการจองเพิ่ม'), { attrs: 'data-older' }) : '';
     if (!all.length && !older) {
-      return s.q ? (server ? `${C.empty('search', T('ไม่พบในการจองล่าสุด'), T('ค้นในการจองที่เก่ากว่าได้'))}<p class="cn-blist__more">${loadMore}</p>` : '') || C.empty('search', T('ไม่พบการจองที่ตรงกับ “{q}”', { q: esc(s.q) }), T('ใน{view} ลองค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร หรือดูแท็บ “ทั้งหมด”', { view: v.label }))
+      return s.q ? (server ? `${C.empty('search', T('ไม่พบในการจองที่โหลดไว้'), T('ค้นในการจองที่เหลือได้'))}<p class="cn-blist__more">${loadMore}</p>` : '') || C.empty('search', T('ไม่พบการจองที่ตรงกับ “{q}”', { q: esc(s.q) }), T('ใน{view} ลองค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร หรือดูแท็บ “ทั้งหมด”', { view: v.label }))
         : C.empty('book', v.empty, s.view === 'all' ? T('เมื่อมีลูกค้าจองผ่านเว็บ การจองจะขึ้นที่นี่ และร้านจะได้อีเมลแจ้งทุกครั้ง') : '');
     }
     if (!all.length) return `<p class="cn-blist__more">${loadMore}</p>`;   // only older ones are in this tab, or a search found nothing yet

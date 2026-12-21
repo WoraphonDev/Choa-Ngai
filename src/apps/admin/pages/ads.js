@@ -74,7 +74,7 @@ export const sponsorsPage = {
       <div class="cn-cms__bar"><div class="cn-cms__tools" data-filters></div>
         <div class="cn-cms__end">${who.role === 'admin' ? C.btn('เพิ่มผู้สนับสนุน', { variant: 'primary', size: 'sm', icon: 'plus', attrs: 'data-add' }) : ''}</div></div>
       <div class="gk-card cn-cms__card" data-main><p class="cn-loading">กำลังโหลด…</p></div>
-      <p class="cn-muted cn-cms__hint">${icon('info')} นับการแสดงเมื่อโฆษณาเห็นบนจอ (ครั้งเดียวต่อชั่วโมงต่อแท็บ) และคลิกครั้งเดียวต่อวันต่อแท็บ ไม่เก็บข้อมูลส่วนตัว</p>
+      <p class="cn-muted cn-cms__hint">${icon('info')}<span>นับการแสดงเมื่อโฆษณาเห็นบนจอ (ครั้งเดียวต่อชั่วโมงต่อแท็บ) และคลิกครั้งเดียวต่อวันต่อแท็บ ไม่เก็บข้อมูลส่วนตัว</span></p>
     </div>`,
   async mount(el) {
     const main = el.querySelector('[data-main]'), admin = who.role === 'admin';

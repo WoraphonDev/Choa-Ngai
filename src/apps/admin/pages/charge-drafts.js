@@ -4,7 +4,7 @@
 import { adm, askReason } from '../lib.js';
 import { modal, drawer, toast } from '@gecko-ui-kit/overlays';
 import * as C from '@gecko-ui-kit/components';
-import { esc } from '../../../ui.js';
+import { esc, monthOptions } from '../../../ui.js';
 
 const LOCALE = 'th-TH-u-ca-gregory';
 const baht = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'THB' });
@@ -105,7 +105,7 @@ function openCreate(anchor) {
     anchor,
     body: C.raw(`<form class="cn-form" data-create>
       <label class="gk-field"><span>ร้าน</span><select class="gk-input" name="shop" required><option value="">กำลังโหลดรายชื่อร้าน…</option></select></label>
-      <label class="gk-field"><span>เดือน</span><input class="gk-input" type="month" name="month" min="2000-01" max="${previousMonth()}" value="${month}" required></label>
+      <label class="gk-field"><span>เดือน</span><select class="gk-input" name="month" required>${monthOptions(previousMonth(), month)}</select></label>
       <p role="status" data-create-status></p>
       <button class="gk-btn gk-btn--primary" type="submit">สร้างร่าง</button>
     </form>`),
@@ -266,7 +266,7 @@ export default {
   headMount: (el) => el.querySelector('[data-create-draft]')?.addEventListener('click', (e) => openCreate(e.currentTarget)),
   body: () => `<div class="cn-drafts">
     <div class="cn-drafts__bar">
-      <label class="gk-field cn-drafts__month"><span>เดือน</span><input class="gk-input" type="month" data-month min="2000-01" max="${previousMonth()}" value="${month}"></label>
+      <label class="gk-field cn-drafts__month"><span>เดือน</span><select class="gk-input" data-month aria-label="เดือน">${monthOptions(previousMonth(), month)}</select></label>
     </div>
     <div data-kpis></div>
     <div data-list aria-live="polite"><p class="cn-muted">กำลังโหลด…</p></div>
@@ -294,7 +294,8 @@ export default {
         draw();
       } catch { if (live && seq === sequence) list.innerHTML = '<p class="cn-muted">โหลดรายการไม่สำเร็จ</p>'; }
     };
-    reload = () => { monthInput.value = month; return load(); };
+    reload = () => { if (![...monthInput.options].some((o) => o.value === month)) monthInput.innerHTML = monthOptions(previousMonth(), month);
+      monthInput.value = month; monthInput.__dd?.sync(); return load(); };
     monthInput.addEventListener('change', () => { if (!monthInput.value) return; month = monthInput.value; load(); });
     list.addEventListener('click', (event) => {
       const row = event.target.closest('[data-row]');

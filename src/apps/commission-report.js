@@ -1,5 +1,5 @@
 /* Read-only commission report shared by the shop and platform. Codex, 2026-12-15. */
-import { esc } from '../ui.js';
+import { esc, monthOptions } from '../ui.js';
 
 const monthNow = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
 const money = (amount, currency) => new Intl.NumberFormat('th-TH', { style: 'currency', currency: currency.trim() }).format(amount / 100);
@@ -8,7 +8,7 @@ export function commissionPage({ fetchReport, t = (s) => s, allShops = false }) 
   return {
     head: () => ({ title: t('รายงานค่าคอมมิชชัน'), sub: t('ยอดจากการจองที่คืนรถแล้วตามเดือนที่คืนรถ') }),
     body: () => `<section class="gk-card cn-setup__card">
-      <form data-filter><label>${t('เดือน')} <input class="gk-input" type="month" name="month" min="2000-01" max="2099-12" value="${monthNow()}" required></label>
+      <form data-filter><label>${t('เดือน')} <select class="gk-input" name="month" required>${monthOptions(monthNow())}</select></label>
       <button class="gk-btn gk-btn--primary" type="submit">${t('แสดงรายงาน')}</button></form>
       <p class="cn-muted">${t('รายงานเพื่อดูยอดเท่านั้น ยังไม่ใช่ใบแจ้งหนี้ และไม่รวมค่าธรรมเนียมยกเลิกหรือค่าโฆษณา')}</p>
       <div data-report aria-live="polite"></div>

@@ -231,7 +231,9 @@ npm run photos   # ดาวน์โหลดรูปถ่ายตาม scr
   cp .env.example .env
   npm run api           # http://localhost:8787/api · npm run dev ส่งต่อ /api ให้ และหน้าเว็บจะใช้ API เอง (ไม่มี API = ข้อมูลตัวอย่างเดิม)
   npm run admin         # หลังบ้าน http://localhost:8789/api/admin · แยก process ใช้ DATABASE_ADMIN_URL (role chounngang_admin ไม่มีสิทธิ์ตารางเงิน)
-  npm run test:api
+  npm run test:api      # บนฐานข้อมูล chounngang_test ที่สร้างใหม่จาก migration + seed ทุกครั้ง: ข้อมูลที่เทสต์สร้างไม่ค้างในฐานข้อมูลที่เปิดดูหน้าเว็บ
+  bash scripts/db/test-api.sh server/test/api.test.js   # ไฟล์เดียว
+  npm run db reset && npm run db start   # ล้างฐานข้อมูลในเครื่องทั้งหมด แล้วสร้างใหม่จาก migration + seed
   node scripts/check-overlay-html.mjs   # ค่าที่ส่งเข้าหน้าต่าง / toast / popover ที่จะแสดงเป็นแท็กหรือ escape ซ้ำ
   ```
 

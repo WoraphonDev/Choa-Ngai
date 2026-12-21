@@ -60,28 +60,40 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   /* ---------- overview: money of the last 30 days, today's pick-ups and returns, bikes out today, overbookings ---------- */
   r.get('/overview', (c) => asShop(c, async (tx) => {
     const sid = c.get('shopId');
-    const [[money], pickups, returns, [fleet], overbooked] = await Promise.all([
+    /* the rows of รับรถวันนี้ คืนรถวันนี้ การจองที่กำลังจะถึง, as the page draws them (SYSTEM-CHECK ข้อ 1): Thai days */
+    const ROW = tx`b.ref_no, b.pick_at, b.return_at, b.bike_count, b.rental_days, b.total_amount, b.delivery_address,
+             to_char((b.pick_at at time zone 'Asia/Bangkok')::date, 'YYYY-MM-DD') as from_day, to_char((b.return_at at time zone 'Asia/Bangkok')::date, 'YYYY-MM-DD') as to_day,
+             coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest,
+             (select m.code from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id order by i.id limit 1) as model`;
+    const TODAY = tx`(now() at time zone 'Asia/Bangkok')::date`;
+    const [[money], pickups, returns, [fleet], overbooked, soon, daily] = await Promise.all([
       tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
                 coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
                 coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
                 coalesce(sum(total_amount - commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now()), 0) as upcoming_payout
          from booking.bookings where shop_id = ${sid}`,
-      tx`select b.ref_no, b.pick_at, b.bike_count, coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, b.delivery_address
-         from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-         where b.shop_id = ${sid} and b.status = 'confirmed' and b.pick_at::date = current_date order by b.pick_at`,
-      tx`select b.ref_no, b.return_at, b.bike_count, coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest
-         from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-         where b.shop_id = ${sid} and b.status = 'picked_up' and b.return_at::date <= current_date order by b.return_at`,
+      tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
+         where b.shop_id = ${sid} and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date = ${TODAY} order by b.pick_at`,
+      tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
+         where b.shop_id = ${sid} and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
       tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_sold + units_blocked), 0)::int as out
-         from shop.inventory_days where shop_id = ${sid} and day = current_date`,
+         from shop.inventory_days where shop_id = ${sid} and day = ${TODAY}`,
       tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short,
                 (select tb.day::text from tour.bookings tb join tour.packages p on p.id = b.package_id and p.trip_id = tb.trip_id
                   where tb.bike_booking_id = b.id and tb.status = 'confirmed' limit 1) as package_trip_day,   -- cancelling cancels the package's trip too (0027)
                 g.first_name, g.last_name, g.rider_first_name, g.rider_last_name, g.phone
          from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and b.pms_status = 'conflict' and b.status = 'confirmed' order by b.overbooking_deadline`,
+      tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
+         where b.shop_id = ${sid} and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date > ${TODAY} order by b.pick_at limit 5`,
+      /* the money of each of the last 14 days by pick-up day, as revenue_30d counts it (กราฟรายได้ 14 วันล่าสุด) */
+      tx`select to_char(d, 'YYYY-MM-DD') as day, coalesce(sum(b.total_amount), 0)::bigint as total
+         from generate_series(${TODAY} - 13, ${TODAY}, interval '1 day') d
+         left join booking.bookings b on b.shop_id = ${sid} and b.status not in ('cancelled', 'awaiting_payment', 'no_show')
+              and (b.pick_at at time zone 'Asia/Bangkok')::date = d::date
+         group by d order by d`,
     ]);
-    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked });
+    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily });
   }));
 
   // Codex: read-only monthly commission summary, scoped to the selected shop.
@@ -153,7 +165,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     if (c.req.query('detail') === '1') {   // in full, the way the web app's partner pages use them
       const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``} ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``} ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
-        order by b.pick_at desc limit ${q.limit} offset ${q.offset}`;
+        order by (b.status in ('confirmed', 'picked_up')) desc,
+                 case when b.status in ('confirmed', 'picked_up') then b.pick_at end,
+                 abs(extract(epoch from b.pick_at - now())), b.id
+        limit ${q.limit} offset ${q.offset}`;
+      /* (SYSTEM-CHECK ข้อ 1) the bookings still going on come first, soonest first, then the others nearest to today:
+         a shop booked months ahead still gets today's and this week's in the first page, not the farthest ones */
       /* how many each tab of การจอง holds, over every booking of the shop (the page loads them 200 at a time) · Thai days */
       const [counts] = await tx`with b as (select status, (pick_at at time zone 'Asia/Bangkok')::date as d_from, (return_at at time zone 'Asia/Bangkok')::date as d_to,
                                                 (now() at time zone 'Asia/Bangkok')::date as t

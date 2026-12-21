@@ -4,6 +4,8 @@
 #   scripts/db/local-db.sh stop    ปิด
 #   scripts/db/local-db.sh reset   ปิดและลบทิ้งทั้งหมด (ครั้งต่อไปสร้างใหม่จาก migration + seed)
 #   scripts/db/local-db.sh env     พิมพ์ค่า DATABASE_URL ที่ API ใช้
+#   scripts/db/local-db.sh test    สร้างฐานข้อมูล chounngang_test ใหม่จาก migration + seed (ราว 2 วินาที) ให้เทสต์ใช้
+#                                  แทนฐานข้อมูลที่เปิดดูหน้าเว็บ: เทสต์จึงไม่ทิ้งข้อมูลไว้ใน dev (scripts/db/test-api.sh เรียกให้)
 # ถ้าเครื่องไม่มี PostGIS จะใช้ตัวแทนชั่วคราว (db/dev/postgis-shim.sql): พิกัดเก็บเป็นข้อความ "POINT(lng lat)"
 # และ st_x / st_y / st_distance คำนวณเอง พอสำหรับพัฒนา แต่ production ต้องใช้ PostGIS จริง
 set -euo pipefail
@@ -15,9 +17,30 @@ export LC_ALL=C LANG=C   # postgres refuses to start on macOS without a valid lo
 PSQL=(psql -h localhost -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -q)
 
 envs() {
-  echo "DATABASE_URL=postgres://chounngang_api:dev@localhost:$PORT/$DB"
-  echo "DATABASE_WORKER_URL=postgres://chounngang_worker:dev@localhost:$PORT/$DB"
-  echo "DATABASE_ADMIN_URL=postgres://chounngang_admin:dev@localhost:$PORT/$DB"
+  local db="${1:-$DB}"
+  echo "DATABASE_URL=postgres://chounngang_api:dev@localhost:$PORT/$db"
+  echo "DATABASE_WORKER_URL=postgres://chounngang_worker:dev@localhost:$PORT/$db"
+  echo "DATABASE_ADMIN_URL=postgres://chounngang_admin:dev@localhost:$PORT/$db"
+}
+
+# every migration, then the demo data, into an empty database
+build() {
+  local db="$1"
+  has_postgis=$("${PSQL[@]}" -d "$db" -tA -c "select count(*) from pg_available_extensions where name = 'postgis'")
+  for f in db/migrations/0*.sql; do
+    if [ "$has_postgis" = 0 ] && [ "$f" = db/migrations/0000_init.sql ]; then
+      "${PSQL[@]}" -d "$db" -f db/dev/postgis-shim.sql
+      sed -e '/CREATE EXTENSION IF NOT EXISTS postgis;/d' -e 's/geography(Point,4326)/geography/g' "$f" | "${PSQL[@]}" -d "$db" -1 -f -
+    else
+      "${PSQL[@]}" -d "$db" -1 -f "$f"
+    fi
+  done
+  # login roles for local use only, made once for the whole server: the API under RLS, background jobs past it
+  # (BYPASSRLS is not inherited, so the worker logs in itself)
+  if [ "$("${PSQL[@]}" -d "$db" -tA -c "select count(*) from pg_roles where rolname = 'chounngang_api'")" = 0 ]; then
+    "${PSQL[@]}" -d "$db" -c "CREATE ROLE chounngang_api LOGIN PASSWORD 'dev' IN ROLE chounngang_app; ALTER ROLE chounngang_worker LOGIN PASSWORD 'dev'; ALTER ROLE chounngang_admin LOGIN PASSWORD 'dev';"
+  fi
+  "${PSQL[@]}" -d "$db" -f db/seed/demo.sql
 }
 
 case "${1:-start}" in
@@ -31,19 +54,7 @@ case "${1:-start}" in
     pg_ctl -D "$DIR/data" -o "-p $PORT -k '$DIR' -c listen_addresses=localhost" -l "$DIR/log" -w start >/dev/null
     if [ "$fresh" = 1 ]; then
       createdb -h localhost -p "$PORT" -U postgres "$DB"
-      has_postgis=$("${PSQL[@]}" -d "$DB" -tA -c "select count(*) from pg_available_extensions where name = 'postgis'")
-      for f in db/migrations/0*.sql; do
-        if [ "$has_postgis" = 0 ] && [ "$f" = db/migrations/0000_init.sql ]; then
-          echo "ไม่พบ PostGIS: ใช้ตัวแทนชั่วคราวใน db/dev/postgis-shim.sql"
-          "${PSQL[@]}" -d "$DB" -f db/dev/postgis-shim.sql
-          sed -e '/CREATE EXTENSION IF NOT EXISTS postgis;/d' -e 's/geography(Point,4326)/geography/g' "$f" | "${PSQL[@]}" -d "$DB" -1 -f -
-        else
-          "${PSQL[@]}" -d "$DB" -1 -f "$f"
-        fi
-      done
-      # login roles for local use only: the API under RLS, background jobs past it (BYPASSRLS is not inherited, so the worker logs in itself)
-      "${PSQL[@]}" -d "$DB" -c "CREATE ROLE chounngang_api LOGIN PASSWORD 'dev' IN ROLE chounngang_app; ALTER ROLE chounngang_worker LOGIN PASSWORD 'dev'; ALTER ROLE chounngang_admin LOGIN PASSWORD 'dev';"
-      "${PSQL[@]}" -d "$DB" -f db/seed/demo.sql
+      build "$DB"
       echo "สร้างฐานข้อมูลใหม่และใส่ข้อมูลตัวอย่างแล้ว"
     fi
     echo "PostgreSQL เปิดที่ localhost:$PORT (ข้อมูลอยู่ใน $DIR)"
@@ -52,5 +63,12 @@ case "${1:-start}" in
   stop) pg_ctl -D "$DIR/data" -m fast stop >/dev/null && echo "ปิดแล้ว" ;;
   reset) pg_ctl -D "$DIR/data" -m fast stop >/dev/null 2>&1 || true; rm -rf "$DIR"; echo "ลบแล้ว" ;;
   env) envs ;;
-  *) echo "ใช้: $0 start|stop|reset|env" >&2; exit 1 ;;
+  test)
+    T="${DB}_test"
+    "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS $T WITH (FORCE)" 2>/dev/null
+    createdb -h localhost -p "$PORT" -U postgres "$T"
+    build "$T" 2>&1 | grep -v -e NOTICE -e 'transaction in progress' -e '^$' -e 'shops_seeded' -e '^-*$' -e '^ *[0-9]* *$' -e '^([0-9]* rows\?)$' || true
+    envs "$T"
+    ;;
+  *) echo "ใช้: $0 start|stop|reset|env|test" >&2; exit 1 ;;
 esac

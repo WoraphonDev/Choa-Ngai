@@ -1,5 +1,5 @@
 /* Codex: shared weekly report. All monetary values are satang from the API. */
-import { esc } from '../ui.js';
+import { esc, dDM, dDMY } from '../ui.js';
 
 const currency = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const money = (n) => currency.format(n / 100);
@@ -35,7 +35,7 @@ export function weeklyBookingTransfersPage({ loadReport, showShop = false, t = (
           }
           const report = await loadReport({ week, offset });
           if (request !== sequence) return;
-          range.textContent = `${report.week} – ${report.through}`;
+          range.textContent = `${dDM(report.week)} – ${dDMY(report.through)}`;   // Thai days, as on the other pages (SYSTEM-CHECK ข้อ 7)
           if (!picker.value) picker.value = report.week;
           out.innerHTML = report.totals.length ? `
             <div class="gk-table-wrap"><table class="gk-table">
@@ -50,7 +50,7 @@ export function weeklyBookingTransfersPage({ loadReport, showShop = false, t = (
               <th>${t('หมายเลขการจอง')}</th><th>${t('คืนรถ')}</th><th>${t('ยอดลูกค้าชำระ')}</th><th>${t('ค่าคอมมิชชัน')}</th>
               <th>${t('ยอดสุทธิของร้าน')}</th><th>${t('สถานะ')}</th></tr></thead>
               <tbody>${report.rows.map(row => `<tr>${showShop ? `<td>${esc(row.shopName)}</td>` : ''}
-              <td>${esc(row.bookingRef)}</td><td>${esc(row.returnDay)}</td><td>${money(row.gross)}</td>
+              <td>${esc(row.bookingRef)}</td><td>${esc(row.returnDay ? dDMY(String(row.returnDay).slice(0, 10)) : '—')}</td><td>${money(row.gross)}</td>
               <td>${money(row.commission)}</td><td>${money(row.net)}</td><td>${t(states[row.state] || 'รอตรวจสอบ')}</td></tr>`).join('')}</tbody></table></div>`
             : t('ยังไม่มีรายการจองที่เข้าเงื่อนไขในสัปดาห์นี้');
           next.hidden = !report.hasMore;
