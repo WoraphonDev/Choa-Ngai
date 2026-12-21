@@ -7,6 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 while IFS= read -r line; do export "$line"; done < <(scripts/db/local-db.sh test | grep '^DATABASE_')
+# the tests book for many guest addresses with the demo account: the per-day limit on other addresses (QA L16) is
+# raised for the suite; security.test.js checks the real limit with its own app
+export BOOKING_OTHER_EMAILS_PER_DAY=100000
 [ $# -eq 0 ] && set -- 'server/test/*.test.js'
 # variables already set win over .env, so the tests reach chounngang_test
 PAYMENTS=off exec node --env-file-if-exists=.env --test --test-concurrency=1 "$@"

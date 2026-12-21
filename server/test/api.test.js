@@ -388,6 +388,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal((await call(`/partner/bookings/${ref}/return`, { token: demo, shop: nimman, method: 'POST' })).json.error, 'wrong_status');
     /* the shop checks the PIN the traveller tells them; a wrong one stops the hand-over */
     const pin = r2.json.booking.pin, wrong = pin === '0000' ? '1111' : '0000';
+    await worker`update booking.bookings set pick_at = now() + interval '1 hour' where ref_no = ${ref}`;   // a bike goes out from a day before (QA M10)
     assert.equal((await call(`/partner/bookings/${ref}/check-pin`, { token: demo, shop: nimman, method: 'POST', body: { pin } })).json.ok, true);
     assert.equal((await call(`/partner/bookings/${ref}/check-pin`, { token: demo, shop: nimman, method: 'POST', body: { pin: wrong } })).json.ok, false);
     assert.equal((await call(`/partner/bookings/${ref}/check-pin`, { token: other, shop: nimman, method: 'POST', body: { pin } })).json.error, 'not_a_member');
@@ -885,6 +886,23 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       assert.equal((await call('/admin/overview', { token: staff })).status, 404);
     });
 
+    it('QA M9 L7 · support may not approve a shop\'s payout account, an application or open a shop; an admin needs a sign-in from the last 10 minutes', async () => {
+      const support = await login('support@example.com');
+      const id = '00000000-0000-4000-8000-000000000000';
+      assert.equal((await adm(`/shops/${id}/business/review`, { token: support, method: 'PUT', body: { decision: 'approve', note: 'ดูสมุดบัญชีแล้ว', version: 1 } })).json.error, 'admin_only');
+      assert.equal((await adm(`/applications/${id}`, { token: support, method: 'PUT', body: { status: 'approved' } })).json.error, 'admin_only');
+      assert.equal((await adm(`/shops/${id}/open`, { token: support, method: 'PUT', body: { reason: 'โทรคุยกับเจ้าของแล้ว' } })).json.error, 'admin_only');
+      assert.equal((await adm(`/shops/${id}/business/review`, { token: support, method: 'PUT', body: { decision: 'reject', note: 'สมุดบัญชีไม่ชัด', version: 1 } })).json.error, 'not_found');   // sending back stays theirs
+      /* an admin whose sign-in is older than 10 minutes is asked again; reading is not */
+      const old = await login('admin@example.com');
+      await worker`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${old.split('.')[0]}`;
+      const r = await adm(`/shops/${id}/open`, { token: old, method: 'PUT', body: { reason: 'โทรคุยกับเจ้าของแล้ว' } });
+      assert.deepEqual([r.status, r.json.error], [403, 'reauth_required']);
+      assert.equal((await adm('/staff', { token: old })).status, 200);
+      assert.equal((await adm('/staff', { token: old, method: 'POST', body: { email: 'nobody@example.test', role: 'support' } })).json.error, 'reauth_required');
+      assert.equal((await adm(`/shops/${id}/open`, { token: staff, method: 'PUT', body: { reason: 'โทรคุยกับเจ้าของแล้ว' } })).json.error, 'not_found');   // fresh: on to the shop
+    });
+
     it('cannot touch money, or a booking\'s price, dates or bikes (it may only cancel or mark a no-show, 0057)', async () => {
       await assert.rejects(adminDb`select 1 from pay.payments limit 1`, { code: '42501' });
       await assert.rejects(adminDb`select 1 from pay.payouts limit 1`, { code: '42501' });
@@ -963,6 +981,8 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         return { status: res.status, json: await res.json().catch(() => null), token: res.headers.get('set-auth-token') };
       };
       const codeSignIn = async (email) => {
+        /* one code a minute per address (better-auth.js): the codes asked for earlier in this test count as long ago */
+        await worker`update sys.outbox set created_at = created_at - interval '2 hours' where event_type = 'email.sign_in_code' and lower(payload->>'to') = lower(${email})`;
         await send('/auth/email-otp/send-verification-otp', { email, type: 'sign-in' });
         const { json } = await send(`/dev/last-code?email=${encodeURIComponent(email)}`);
         return send('/auth/sign-in/email-otp', { email, otp: json.code });

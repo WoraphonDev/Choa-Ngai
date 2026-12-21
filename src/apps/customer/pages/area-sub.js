@@ -13,10 +13,11 @@ import { DISTRICT_KM, PLACE_KINDS } from '../../../data/guides.js';
 import { guideOf, subOf, subFacts } from '../../../guides.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
+import { onePlural } from '../../../i18n/translate.js';
 
 const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };
 const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
-const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const fill = (s, v) => onePlural(s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''));   // "1 shops" → "1 shop" (QA M17)
 const km1 = (km) => (Math.round(km * 10) / 10).toFixed(1);
 
 /* the page's own words, in the page's language (zh: drafts, as in server/seo.js) */
@@ -200,7 +201,7 @@ export default {
     const city = cityOf(place.city);
     return {
       eyebrow: tr('คู่มือจุดหมาย'),
-      title: esc(nameIn(sub.name, LANG)),
+      title: nameIn(sub.name, LANG),   // plain text: the shell escapes the title (QA M2)
       sub: esc(sub.kind === 'district' ? tr('ย่านใน{city} · ร้านในรัศมี {km} กม.', { city: pickName(city.th, city.en), km: DISTRICT_KM })
         : tr('{kind} · {city} · ร้านที่ใกล้ที่สุด', { kind: PLACE_KINDS[sub.kind][LANG], city: pickName(city.th, city.en) })),
     };
@@ -230,7 +231,7 @@ export default {
       points: f.near.map(({ shop: x }) => {
         const p = fromOf(x);
         return { id: x.id, at: x.at, label: p != null ? baht(p) : '–', title: shopName(x, l),
-          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.score, lines: [l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l)],
+          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.score, lines: [esc(l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l))],   // text from the shop: escaped (QA M5)
             price: p != null ? `<small>${W[l].from}</small><b>${baht(p)}</b><small>${W[l].perDay}</small>` : '' }) };
       }),
     }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box));

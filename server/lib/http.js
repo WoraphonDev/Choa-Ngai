@@ -9,11 +9,22 @@ export function parse(schema, data) {
   if (!r.success) fail(422, 'invalid', { issues: r.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
   return r.data;
 }
-export const body = async (c) => { try { return await c.req.json(); } catch { return fail(400, 'bad_json'); } };
+export const body = async (c) => {
+  let data;
+  try { data = await c.req.json(); } catch { return fail(400, 'bad_json'); }
+  /* a NUL character: PostgreSQL text cannot hold it, so it is refused here, not as a 500 (QA L22) */
+  if (JSON.stringify(data).includes('\\u0000')) fail(422, 'invalid_text');
+  return data;
+};
 
 export const userId = (c) => c.get('userId') || fail(401, 'unauthenticated');
 
-export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
+/* a real calendar day: 2026-02-30 or 2026-13-01 is refused here (422), not by the database (500, QA L1) */
+export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
+  .refine((v) => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'YYYY-MM-DD');
+/* a phone number someone can call: digits with + ( ) - . and spaces only, 6 to 15 digits (E.164 has at most 15) (QA M1) */
+export const phone = z.string().trim().max(30).regex(/^\+?[\d\s().-]+$/, 'phone')
+  .refine((v) => { const n = v.replace(/\D/g, '').length; return n >= 6 && n <= 15; }, 'phone');
 export const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM');
 export const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'uuid');
 export const slug = z.string().regex(/^[a-z0-9-]{1,80}$/, 'slug');
@@ -22,10 +33,15 @@ export const ref = z.string().regex(/^\d{4}\.\d{3}\.\d{3}$/, 'booking number');
 /** Today in Thailand, where every shop is. */
 export const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 
-/** A rental period: from today on, at most 90 days. */
+/** The time now in Thailand, "HH:MM". */
+export const nowTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
+
+/** A rental period: from today on, at most 90 days. book: a booking or a move to new dates, so a pick-up today must
+    still be ahead (a search for today may show what is free all the same). Pentest round 2, B1 */
 export const period = z.object({ from: day, to: day, pick: time.default('10:00'), drop: time.default('10:00') });
-export function checkPeriod(p) {
+export function checkPeriod(p, { book = false } = {}) {
   if (p.from < todayTh()) fail(422, 'past_date');
+  if (book && p.from === todayTh() && p.pick <= nowTh()) fail(422, 'past_time');
   if (diffDays(p.from, p.to) < 0 || (p.from === p.to && p.drop <= p.pick)) fail(422, 'bad_period');
   if (rentalDays(p.from, p.to, p.pick, p.drop) > 90 || p.from > addDays(todayTh(), 365)) fail(422, 'period_too_long');
   return p;

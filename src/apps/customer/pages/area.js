@@ -10,6 +10,7 @@ import { placeOf, PLACES, SECTIONS, FAQ, TYPE_NAMES, INDEX_MIN, SITE, spotName }
 import { scenePhoto } from '../../../data/art.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
+import { onePlural } from '../../../i18n/translate.js';
 import { guideOf } from '../../../guides.js';
 import { REMOTE, api } from '../../../remote.js';
 import { subList, tipsCard } from './area-sub.js';
@@ -21,7 +22,7 @@ const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
 let lang = LANG;   // the guide opens in the visitor's language; the switch below previews the others
 
 const current = (route) => placeOf(route?.params?.slug);   // none: the list of every destination
-const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const fill = (s, v) => onePlural(s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''));   // "1 shops" → "1 shop" (QA M17)
 
 /* words the page uses around the numbers (zh: drafts, not checked yet) */
 const T = {
@@ -290,7 +291,7 @@ export default {
       shopMap(box, {
         centre: { at: city.at, name: lang === 'th' ? city.centre : city.en },
         points: f.shops.map((s) => ({ id: s.id, at: s.at, shape: 'pin', title: lang === 'th' ? (s.nameTh ?? s.name) : s.en,
-          html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.score, lines: [lang === 'th' ? `${s.areaTh ?? s.area}, ${city.th}` : ''],
+          html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.score, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : ''],   // text from the shop: escaped (QA M5)
             price: `<small>${T[lang].from}</small><b>${baht(Math.min(...s.fleet.map((x) => x.price)))}</b><small>${T[lang].perDay}</small>` }) })),
       }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box));
       guides(f);

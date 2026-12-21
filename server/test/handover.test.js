@@ -47,13 +47,15 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     return { status: res.status, json: await res.json() };
   };
   const fourSides = async (ref, slot = 0) => { for (const s of ['front', 'back', 'left', 'right']) assert.equal((await photo(ref, 'out', slot, s)).status, 201); };
-  const book = async (qty = 1, n = 20) => {
+  const book = async (qty = 1, n = 20, { soon = true } = {}) => {
     n += Math.floor(Math.random() * 300);   // runs before this one keep their bookings: another day each time, so the scoopys are free
     const r = await call('/bookings', { token: traveller, shop: null, method: 'POST', body: {
       shop: 'nimman-wheels', from: day(n), to: day(n + 2), lines: [{ model: 'scoopy', plan: 'flex', qty }],
       guest: { firstName: 'Hand', lastName: 'Over', email: 'handover-test@example.com', phone: '+66800000011', countryCode: 'GB', licenceType: 'idp' },
     } });
     assert.equal(r.status, 201, JSON.stringify(r.json));
+    /* a bike goes out from 24 hours before pick-up (QA M10): the pick-up moves to an hour from now, the days stay */
+    if (soon) await worker`update booking.bookings set pick_at = now() + interval '1 hour' where ref_no = ${r.json.booking.refNo}`;
     return r.json.booking.refNo;
   };
   const bike = (over = {}) => ({ fleetLineId: scoopy, plateNo: `9ทส ${Math.floor(1000 + Math.random() * 8999)}`, plateProvince: 'เชียงใหม่', modelYear: 2024, color: 'ขาว',
@@ -175,6 +177,56 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     assert.equal(plain.json.booking.status, 'picked_up');
     assert.equal(plain.json.handover, null);
   });
+  it('QA M10 H7 L3 · a bike goes out from a day before, of the model booked, and comes back on record', async () => {
+    const ref = await book(1, 40);
+    await fourSides(ref, 0);
+    const k = (await call('/partner/bikes', { method: 'POST', body: bike() })).json.bike;
+    const pcx = (await call('/partner/fleet')).json.lines.find((l) => l.model === 'pcx160').id;
+    const other = (await call('/partner/bikes', { method: 'POST', body: bike({ fleetLineId: pcx }) })).json.bike;
+    const record = (bikeId) => ({ docs: ['passport'], depositMethod: 'cash', depositAmount: 1000, bikes: [{ slot: 0, bikeId, odometerKm: 9000, fuel: 4 }] });
+    /* M10: weeks ahead is too early */
+    await worker`update booking.bookings set pick_at = now() + interval '3 days' where ref_no = ${ref}`;
+    const early = await call(`/partner/bookings/${ref}/pickup`, { method: 'POST', body: { handover: record(k.id) } });
+    assert.deepEqual([early.status, early.json.error], [409, 'too_early_for_pickup']);
+    await worker`update booking.bookings set pick_at = now() + interval '1 hour' where ref_no = ${ref}`;
+    /* L3: a PCX for a booked Scoopy is refused */
+    const wrong = await call(`/partner/bookings/${ref}/pickup`, { method: 'POST', body: { handover: record(other.id) } });
+    assert.deepEqual([wrong.status, wrong.json.error], [422, 'wrong_model']);
+    assert.equal((await call(`/partner/bookings/${ref}/pickup`, { method: 'POST', body: { handover: record(k.id) } })).status, 200);
+    /* H7: a return with no record would leave the bike out for good */
+    const bare = await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: {} });
+    assert.deepEqual([bare.status, bare.json.error], [422, 'return_record_needed']);
+    assert.equal((await call('/partner/bikes')).json.bikes.find((x) => x.id === k.id).outRef, ref, 'still out');
+    const back = await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: { bikes: [{ slot: 0, odometerKm: 9050, fuel: 4, damage: null }],
+      fuelCharge: 0, lateCharge: 0, damageCharge: 0, depositReturned: 1000, note: null } } });
+    assert.equal(back.status, 200, JSON.stringify(back.json));
+    assert.equal((await call('/partner/bikes')).json.bikes.find((x) => x.id === k.id).outRef ?? null, null, 'back in');
+  });
+
+  it('QA H5 H6 · an overbooking cancelled twice at once, or while the bike goes out, happens once', async () => {
+    /* the Scoopys sold over every day */
+    const sold = () => worker`select coalesce(sum(units_sold), 0)::int as n from shop.inventory_days where fleet_line_id = ${scoopy}`;
+    const conflict = (ref) => worker`update booking.bookings set pms_status = 'conflict' where ref_no = ${ref}`;
+    const cancel = (ref) => call(`/partner/bookings/${ref}/overbooking`, { method: 'POST', body: { how: 'cancel' } });
+    /* H5: two presses at once: one cancels, the other is told it is settled; the bikes go back on sale once */
+    const a = await book(1, 50, { soon: false });
+    await conflict(a);
+    const [before] = await sold();
+    const both = await Promise.all([cancel(a), cancel(a)]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], JSON.stringify(both.map((r) => r.json)));
+    const [after] = await sold();
+    assert.ok([2, 3].includes(before.n - after.n), `one Scoopy back on sale for its 2–3 days, once: ${before.n - after.n}`);
+    const [ev] = await worker`select count(*)::int as n from booking.booking_events e join booking.bookings b on b.id = e.booking_id where b.ref_no = ${a} and e.kind = 'conflict_settled'`;
+    assert.equal(ev.n, 1);
+    /* H6: cancel and hand-over at the same moment: exactly one of them */
+    const b = await book(1, 60);
+    await conflict(b);
+    const [c1, c2] = await Promise.all([cancel(b), call(`/partner/bookings/${b}/pickup`, { method: 'POST', body: {} })]);
+    assert.equal([c1.status, c2.status].filter((x) => x === 200).length, 1, JSON.stringify([c1.json, c2.json]));
+    const [row] = await worker`select status from booking.bookings where ref_no = ${b}`;
+    assert.equal(row.status, c1.status === 200 ? 'cancelled' : 'picked_up');
+  });
+
   it('tells the shop once, 30 days ahead, that a bike’s insurance or tax runs out', async () => {
     const k = (await call('/partner/bikes', { method: 'POST', body: bike({ insuranceExpiresOn: day(12), taxExpiresOn: day(200) }) })).json.bike;
     const papers = () => worker`select payload from sys.outbox where aggregate_id = ${shopId} and event_type = 'email.shop_bike_papers'

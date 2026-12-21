@@ -9,8 +9,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, day, parse, ref, userId, uuid } from '../lib/http.js';
-import { diffDays } from '../lib/pricing.js';
+import { body, day, parse, phone, ref, todayTh, userId, uuid } from '../lib/http.js';
+import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
 import { notifyReply, notifyStep } from '../lib/notify.js';
 import { setupOf, freeSlug, photosOf, pendingChangeOf } from '../lib/onboarding.js';
@@ -97,8 +97,11 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   }));
 
   // Codex: read-only monthly commission summary, scoped to the selected shop.
-  r.get('/commission-report', (c) => asShop(c, async (tx) =>
-    c.json(await commissionReport(tx, reportQuery(c.req.query()), c.get('shopId')))));
+  /* what the shop pays the platform: the owner's and managers' business, like the invoices (QA L8) */
+  r.get('/commission-report', (c) => asShop(c, async (tx) => {
+    await manager(tx);
+    return c.json(await commissionReport(tx, reportQuery(c.req.query()), c.get('shopId')));
+  }));
 
   // Codex: invoice documents are visible to owners and managers of the issuing shop.
   r.get('/weekly-booking-transfers', (c) => asShop(c, async (tx) => {
@@ -237,6 +240,13 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== step.from) fail(409, 'wrong_status', { status: b.status });
     if (step.to === 'no_show' && new Date(b.pickAt) > new Date()) fail(409, 'pickup_time_not_reached');
+    /* a hand-over from the day before at the earliest, not weeks ahead (QA M10) */
+    if (step.to === 'picked_up' && new Date(b.pickAt).getTime() - Date.now() > 24 * 36e5) fail(409, 'too_early_for_pickup', { pickAt: b.pickAt });
+    /* bikes handed over on record come back on record: a return without it would leave them "out" for good (QA H7) */
+    if (step.to === 'returned' && !record) {
+      const [out] = await tx`select 1 from booking.booking_handovers where booking_id = ${b.id} and archived_at is null limit 1`;
+      if (out) fail(422, 'return_record_needed');
+    }
     await tx`update booking.bookings set status = ${step.to}, ${step.set(tx)} where id = ${b.id}`;
     const handover = record ? await (step.to === 'picked_up' ? recordPickup : recordReturn)(tx, b, record) : null;
     const after = { status: step.to, ...(step.to === 'picked_up' ? { pinChecked: !!pin } : {}), ...(handover ? { handover: handoverLog(handover, step.to) } : {}) };
@@ -258,7 +268,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id join catalog.bike_types t on t.id = m.bike_type_id
     where f.shop_id = ${c.get('shopId')} and f.archived_at is null order by f.base_price_per_day` })));
 
-  const FleetIn = z.object({ units: z.number().int().min(0).max(999).optional(), basePricePerDay: z.number().int().min(0).max(10_000_000).optional(),
+  const FleetIn = z.object({ units: z.number().int().min(0).max(999).optional(), basePricePerDay: z.number().int().min(MIN_DAY_PRICE).max(10_000_000).optional(),
     isOnSale: z.boolean().optional(), rowVersion: z.number().int().optional() });
   r.patch('/fleet/:model', async (c) => {
     const input = parse(FleetIn, await body(c));
@@ -276,6 +286,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
         await tx`update shop.inventory_days set units_total = ${input.units} where fleet_line_id = ${line.id} and day >= current_date`;
       }
       const next = { units: input.units ?? line.units, basePricePerDay: input.basePricePerDay ?? line.basePricePerDay, isOnSale: input.isOnSale ?? line.isOnSale };
+      if (next.isOnSale && next.basePricePerDay < MIN_DAY_PRICE) fail(422, 'price_too_low', { min: MIN_DAY_PRICE });   // a PMS line with no price yet
       const [after] = await tx`update shop.fleet_lines set units = ${next.units}, base_price_per_day = ${next.basePricePerDay}, is_on_sale = ${next.isOnSale}
                                where id = ${line.id} returning units, base_price_per_day, is_on_sale, row_version`;
       if (line.source === 'pms' && next.basePricePerDay !== line.basePricePerDay) {   // a price set here goes to the PMS too, when the shop chose that (server/pms/engine.js pushRate)
@@ -330,11 +341,13 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       order by m.code, i.day` });
   }));
 
-  const InventoryIn = RangeQ.extend({ model: z.string().max(30), pricePerDay: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  const InventoryIn = RangeQ.extend({ model: z.string().max(30), pricePerDay: z.number().int().min(MIN_DAY_PRICE).max(10_000_000).nullable().optional(),
     stopSell: z.boolean().optional(), minRentalDays: z.number().int().min(1).max(60).nullable().optional() });
   r.put('/inventory', async (c) => {
     const input = parse(InventoryIn, await body(c));
     if (diffDays(input.from, input.to) < 0 || diffDays(input.from, input.to) > 366) fail(422, 'bad_range');
+    if (input.to < todayTh()) fail(422, 'past_date');   // days gone by stay as they were sold (QA L10)
+    if (input.from < todayTh()) input.from = todayTh();
     const changes = {};
     if (input.pricePerDay !== undefined) changes.price_per_day = input.pricePerDay;
     if (input.stopSell !== undefined) changes.stop_sell = input.stopSell;
@@ -387,7 +400,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     nameTh: z.string().trim().min(2).max(150), nameEn: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 '&.,()-]{1,149}$/, 'latin'),
     areaName: z.string().trim().min(2).max(100), address: z.string().trim().min(5).max(500),
     lat: z.number().min(5).max(21), lng: z.number().min(97).max(106),   // Thailand
-    phone: z.string().trim().min(6).max(30), email: z.string().trim().email().max(254).optional().or(z.literal('')),
+    phone, email: z.string().trim().email().max(254).optional().or(z.literal('')),
     openTime: time, closeTime: time, depositPerBike: z.number().int().min(0).max(5_000_000),
     descriptionTh: z.string().trim().max(2000).optional(), descriptionEn: z.string().trim().max(2000).optional(),
     establishedYear: z.number().int().min(1950).max(2100).nullable().optional(),
@@ -411,7 +424,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
 
   /* add a model to the shop (or bring one back): a year of days in the calendar, so travellers can book it */
   r.post('/fleet', async (c) => {
-    const input = parse(z.object({ model: z.string().max(30), units: z.number().int().min(1).max(999), basePricePerDay: z.number().int().min(1000).max(10_000_000) }), await body(c));
+    const input = parse(z.object({ model: z.string().max(30), units: z.number().int().min(1).max(999), basePricePerDay: z.number().int().min(MIN_DAY_PRICE).max(10_000_000) }), await body(c));
     return asShop(c, async (tx) => {
       await manager(tx);
       const [m] = await tx`select id from catalog.bike_models where code = ${input.model} and archived_at is null`;

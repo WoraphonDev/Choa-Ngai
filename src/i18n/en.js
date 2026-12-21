@@ -807,7 +807,7 @@ export default {
   "เนื้อหาเสริมจากคนในพื้นที่ (ไม่บังคับ)": "Extra content from locals (optional)",
   "เบราว์เซอร์": "Browser",
   "เบอร์ที่ยืนยันด้วย SMS แล้ว": "Number verified by SMS",
-  "เบอร์โทร": "phone number",
+  "เบอร์โทร": "Phone",
   "เบอร์โทรร้าน": "Shop phone",
   "เบอร์โทรศัพท์": "Phone number",
   "เบอร์โทรศัพท์มือถือ": "Mobile number",
@@ -1696,4 +1696,22 @@ export default {
   "ใส่รหัส 6 หลักที่ส่งไปที่ {to}": "Enter the 6-digit code sent to {to}",
   "เครื่องทดลอง: รหัสคือ {code}": "Test machine: the code is {code}",
   "รหัสไม่ถูกต้องหรือหมดอายุ": "The code is wrong or has expired",
+  /* sign-in codes by email: one a minute, six an hour (server/better-auth.js) */
+  "ขอรหัสไปที่อีเมลนี้หลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง": "Too many codes were sent to this email. Try again in an hour.",
+  "เพิ่งส่งรหัสไปที่อีเมลนี้ ใช้รหัสเดิมได้เลย (ขอรหัสใหม่ได้หลัง 1 นาที)": "A code was just sent to this email, so you can use it (you can ask for a new one after 1 minute).",
+  "เพิ่งส่งรหัสไปที่อีเมลนี้ รอ 1 นาทีแล้วค่อยขอใหม่": "A code was just sent to this email. Wait 1 minute before asking for a new one.",
+  /* a pick-up time already gone today (server/lib/http.js past_time) */
+  "เวลารับรถวันนี้ผ่านไปแล้ว เลือกเวลาที่ช้ากว่านี้ หรือรับรถวันอื่น": "That pick-up time today has already passed. Pick a later time or another day.",
+  "เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น": "That pick-up time today has already passed. Pick another day.",
+  /* past free cancellation: the dates stay (server/routes/customer.js, pentest S2) */
+  "disabled data-tip=\"เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น\"": "disabled data-tip=\"Free cancellation has passed, so the dates can no longer be changed. Contact the shop if you need to.\"",
+  "เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น": "Free cancellation has passed, so the dates can no longer be changed. Contact the shop if you need to.",
+  /* confirm it is you before closing the account or changing the authenticator app (src/reauth.js) */
+  "ลบบัญชีของคุณ": "Closing your account",
+  "ปิดการยืนยันด้วยแอป": "Turning off the authenticator app",
+  "ตั้งค่าการยืนยันด้วยแอป": "Setting up the authenticator app",
+  "เมนูบัญชี: {name}": "Account menu: {name}",
+  "เมนูบัญชี": "Account menu",
+  "ชื่อ-นามสกุล": "Full name",
+  "วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้": "You have booked for many other email addresses today. Use this account's email, or try again tomorrow.",
 };

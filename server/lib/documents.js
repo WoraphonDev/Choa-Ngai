@@ -8,6 +8,7 @@
    Files go 90 days after the team approved or turned down the application (purgeDocuments, run by server/reminders.js). */
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { oneOfFew } from './images.js';
 
 /** kind → required for the team to check the shop. The page words them (partner-join.js, admin applications.js). */
 export const KINDS = { id: true, business: true, insurance: false };
@@ -37,7 +38,8 @@ const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png' };
  * bytes → { bytes, ext, mime, sha256 } ready to store; throws { code: 'not_a_document' | 'file_too_large' | 'empty_file' }.
  * A photo keeps its format and enough pixels to read small print (3000 px on the long side), nothing else of the file.
  */
-export async function cleanDocument(input) {
+export const cleanDocument = (input) => oneOfFew(() => document(input));
+async function document(input) {
   if (!input?.length) fail('empty_file');
   if (input.length > MAX_DOC) fail('file_too_large');
   const ext = sniff(input);

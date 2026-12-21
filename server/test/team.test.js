@@ -104,7 +104,7 @@ describe('พนักงานร้าน', { skip: !ok && 'set DATABASE_URL a
 
   it('keeps prices, the calendar and cancelling an overbooking to the owner or a manager', async () => {
     const day = new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10);
-    assert.equal((await call('/partner/fleet/scoopy', { token: staff, shop: nimman, method: 'PATCH', body: { basePricePerDay: 1 } })).json.error, 'owner_only');
+    assert.equal((await call('/partner/fleet/scoopy', { token: staff, shop: nimman, method: 'PATCH', body: { basePricePerDay: 15000 } })).json.error, 'owner_only');
     assert.equal((await call('/partner/inventory', { token: staff, shop: nimman, method: 'PUT', body: { model: 'scoopy', from: day, to: day, stopSell: true } })).json.error, 'owner_only');
     assert.equal((await call('/partner/bookings/0000.000.000/overbooking', { token: staff, shop: nimman, method: 'POST', body: { how: 'cancel' } })).json.error, 'owner_only');
     assert.equal((await call('/partner/bookings/0000.000.000/overbooking', { token: staff, shop: nimman, method: 'POST', body: { how: 'replaced' } })).json.error, 'unknown_booking');   // staff may say a bike was found
@@ -209,6 +209,36 @@ describe('พนักงานร้าน', { skip: !ok && 'set DATABASE_URL a
     const me = (await team(demo)).json.members.find((m) => m.me);
     assert.equal((await call(`/partner/team/members/${me.id}`, { token: demo, shop: nimman, method: 'DELETE' })).json.error, 'not_yourself');
     assert.equal((await call(`/partner/team/members/${me.id}`, { token: demo, shop: nimman, method: 'PUT', body: { role: 'staff' } })).json.error, 'not_yourself');
+  });
+
+  it('QA M8 M14 LM1 L8 L9 · staff use the shop; prices, replies, reports, the PMS and closing a trip are a manager\'s', async () => {
+    const as = (token) => (path, init = {}) => call(path, { token, shop: nimman, ...init });
+    const st = as(staff), mg = as(mgr);
+    /* M8: no ฿0 a day, from anyone */
+    assert.equal((await mg('/partner/fleet/scoopy', { method: 'PATCH', body: { basePricePerDay: 0 } })).status, 422);
+    /* M14: closing a departure cancels every traveller's booking that day */
+    const dep = '00000000-0000-4000-8000-000000000000', day = new Date(Date.now() + 7 * 36e5 + 9 * 864e5).toISOString().slice(0, 10);
+    assert.equal((await st(`/partner/tour-departures/${dep}/close`, { method: 'POST', body: { day, reason: 'คลื่นลมแรง' } })).json.error, 'owner_only');
+    assert.equal((await st(`/partner/tour-departures/${dep}/open`, { method: 'POST', body: { day } })).json.error, 'owner_only');
+    assert.equal((await mg(`/partner/tour-departures/${dep}/close`, { method: 'POST', body: { day, reason: 'คลื่นลมแรง' } })).json.error, 'not_found');   // a manager gets as far as the trip
+    /* LM1: what the shop says to every traveller */
+    const reply = { title: 'โอนมัดจำ', body: 'โอนที่ลิงก์นี้', auto: false, keywords: [] };
+    assert.equal((await st('/partner/quick-replies', { method: 'POST', body: reply })).json.error, 'owner_only');
+    assert.equal((await st('/partner/quick-replies')).status, 200);   // and still use them
+    const made = await mg('/partner/quick-replies', { method: 'POST', body: reply });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const mine = made.json.replies.find((r) => r.title === 'โอนมัดจำ');
+    assert.equal((await st(`/partner/quick-replies/${mine.id}`, { method: 'DELETE' })).json.error, 'owner_only');
+    assert.equal((await mg(`/partner/quick-replies/${mine.id}`, { method: 'DELETE' })).status, 200);
+    /* the database says the same, whatever the API does: a staff member's insert is refused */
+    const { withCtx } = await import('../db.js');
+    const [{ id: staffId }] = await worker`select id from core.users where email = ${STAFF}`;
+    await assert.rejects(withCtx(sql, { userId: staffId, shopId: nimman }, (tx) => tx`insert into msg.quick_replies (shop_id, title, body) values (${nimman}, 'x', 'y')`), /row-level security/);
+    /* L8, L9 */
+    assert.equal((await st('/partner/commission-report')).json.error, 'owner_only');
+    assert.equal((await mg('/partner/commission-report')).status, 200);
+    assert.equal((await st('/partner/pms/sync', { method: 'POST' })).status >= 400, true);
+    assert.notEqual((await st('/partner/pms/sync', { method: 'POST' })).json?.error, 'not_connected');   // stopped before it looks
   });
 
   it('cancels an invitation, and takes people off the team', async () => {

@@ -122,6 +122,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
   r.post('/quick-replies', async (c) => {
     const v = checked(parse(ReplyIn, await body(c)));
     return asShop(c, async (tx) => {
+      await manager(tx);   // what the shop says to every traveller: the owner's or a manager's (QA LM1)
       const sid = c.get('shopId');
       const [{ n, top }] = await tx`select count(*)::int as n, coalesce(max(sort_order), 0)::int as top from msg.quick_replies where shop_id = ${sid} and archived_at is null`;
       if (n >= 30) fail(409, 'too_many_replies');
@@ -134,6 +135,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
   r.put('/quick-replies/order', async (c) => {
     const v = parse(z.object({ ids: z.array(uuid).min(1).max(30) }), await body(c));
     return asShop(c, async (tx) => {
+      await manager(tx);   // what the shop says to every traveller: the owner's or a manager's (QA LM1)
       const sid = c.get('shopId'), now = await repliesOf(tx, sid);
       if (now.length !== v.ids.length || !now.every((x) => v.ids.includes(x.id))) fail(409, 'changed');
       for (const [i, id] of v.ids.entries()) await tx`update msg.quick_replies set sort_order = ${i + 1} where id = ${id} and shop_id = ${sid}`;
@@ -144,6 +146,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
   r.put('/quick-replies/:id', async (c) => {
     const id = parse(uuid, c.req.param('id')), v = checked(parse(ReplyEdit, await body(c)));
     return asShop(c, async (tx) => {
+      await manager(tx);   // what the shop says to every traveller: the owner's or a manager's (QA LM1)
       const sid = c.get('shopId'), x = await one(tx, sid, id);
       if (x.rowVersion !== v.rowVersion) fail(409, 'changed');
       await tx`update msg.quick_replies set title = ${v.title}, body = ${v.body}, is_auto_reply = ${v.auto}, keywords = ${v.keywords.length ? v.keywords : null} where id = ${id}`;
@@ -154,6 +157,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
   r.delete('/quick-replies/:id', async (c) => {
     const id = parse(uuid, c.req.param('id'));
     return asShop(c, async (tx) => {
+      await manager(tx);
       const sid = c.get('shopId'), x = await one(tx, sid, id);
       await tx`update msg.quick_replies set archived_at = now() where id = ${id}`;
       await audit(tx, c, 'reply.archive', 'msg.quick_replies', id, said(x), null);

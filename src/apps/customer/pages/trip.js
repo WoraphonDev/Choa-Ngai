@@ -118,7 +118,7 @@ export default {
         <section class="gk-card">
           <h2 class="cn-h3">${b.guest.rider ? T('ผู้จองและผู้ขับขี่') : T('ผู้ขับขี่หลัก')}</h2>
           <dl class="cn-kv">${b.guest.rider ? `<div><dt>${T('ผู้ขับขี่')}</dt><dd><b>${esc(b.guest.rider.first)} ${esc(b.guest.rider.last)}</b></dd></div><div><dt>${T('จองโดย')}</dt><dd>${esc(b.guest.first)} ${esc(b.guest.last)}</dd></div>`
-            : `<div><dt>${T('ชื่อ')}</dt><dd>${esc(b.guest.first)} ${esc(b.guest.last)}</dd></div>`}<div><dt>${T('อีเมล')}</dt><dd>${esc(b.guest.email)}</dd></div><div><dt>${T('โทรศัพท์')}</dt><dd>${esc(b.guest.phone)}</dd></div></dl>
+            : `<div><dt>${T('ชื่อ-นามสกุล')}</dt><dd>${esc(b.guest.first)} ${esc(b.guest.last)}</dd></div>`}<div><dt>${T('อีเมล')}</dt><dd>${esc(b.guest.email)}</dd></div><div><dt>${T('โทรศัพท์')}</dt><dd>${esc(b.guest.phone)}</dd></div></dl>
         </section>
         <section class="gk-card">
           <h2 class="cn-h3">${T('สิ่งที่ต้องเตรียมวันรับรถ')}</h2>
@@ -144,7 +144,7 @@ export default {
         ${active ? `<div class="gk-card cn-manage">
           <b class="cn-bsum__title">${T('จัดการการจอง')}</b>
           ${b.status === 'confirmed' ? `<ul class="cn-terms">${overbookingOf(b)?.late ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b> เพราะร้านจัดรถให้ไม่ได้')}</span></li>` : fee ? `<li class="is-muted">${icon('info')}<span>${T('ยกเลิกตอนนี้มีค่าธรรมเนียม {fee}', { fee: baht(fee) })}</span></li>` : `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li>`}</ul>
-            ${C.btn(T('เปลี่ยนวันที่'), { icon: 'calendar', block: true, attrs: `data-act="dates" ${store.remote && b.pay === 'now' ? 'disabled' : locked ? T('disabled data-tip="แพ็กเกจราคาพิเศษเปลี่ยนวันไม่ได้"') : packLocked ? T('disabled data-tip="การจองแบบแพ็กเกจรถ + ทริปเปลี่ยนวันไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : !store.canRebook() ? T('disabled data-tip="ยังเปลี่ยนวันผ่านระบบไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : ''}` })}` : ''}
+            ${C.btn(T('เปลี่ยนวันที่'), { icon: 'calendar', block: true, attrs: `data-act="dates" ${store.remote && b.pay === 'now' ? 'disabled' : locked ? T('disabled data-tip="แพ็กเกจราคาพิเศษเปลี่ยนวันไม่ได้"') : fee && !overbookingOf(b)?.late ? T('disabled data-tip="เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น"') : packLocked ? T('disabled data-tip="การจองแบบแพ็กเกจรถ + ทริปเปลี่ยนวันไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : !store.canRebook() ? T('disabled data-tip="ยังเปลี่ยนวันผ่านระบบไม่ได้ ยกเลิกแล้วจองใหม่แทน"') : ''}` })}` : ''}
           ${b.status === 'confirmed' && (!store.remote || b.pay !== 'now') && moreAddons(b, shop).length ? C.btn(T('เพิ่มบริการเสริม'), { icon: 'plus', block: true, variant: canAdd(b) ? 'primary' : '', attrs: `data-act="addons" ${canAdd(b) ? '' : `disabled data-tip="${T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้แจ้งร้านโดยตรงแทน', { h: SETTINGS['booking.addons_cutoff_hours'] })}"`}` }) : ''}
           ${C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' })}
           ${b.status === 'confirmed' ? C.btn(T('ยกเลิกการจอง'), { variant: 'ghost', block: true, attrs: 'data-act="cancel"' }) : ''}
@@ -380,7 +380,7 @@ function changeDates(b, shop, anchor, done) {
         ok.disabled = true;
         if (store.remote) sum.innerHTML = T('<p class="cn-muted">กำลังตรวจรถว่างในวันใหม่…</p>');
         let v;
-        try { v = await store.rebookPreview(b, next); } catch { if (mine === seq) sum.innerHTML = `<p class="cn-warnline">${icon('alert')}${T('ตรวจวันใหม่ไม่ได้ ลองอีกครั้ง')}</p>`; return; }
+        try { v = await store.rebookPreview(b, next); } catch (e) { if (mine === seq) sum.innerHTML = `<p class="cn-warnline">${icon('alert')}${e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : T('ตรวจวันใหม่ไม่ได้ ลองอีกครั้ง')}</p>`; return; }
         if (mine !== seq) return;   // the dates changed again while asking
         const diff = v.total - b.total;
         ok.disabled = v.same || !!v.short;
@@ -399,7 +399,7 @@ function changeDates(b, shop, anchor, done) {
           close(); toast(T('เปลี่ยนวันที่แล้ว ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); done();
         } catch (e) {
           ok.classList.remove('gk-is-busy'); M.shake(box.querySelector('.cn-redate'));
-          toast(e.code === 'not_changeable' ? T('การจองนี้เปลี่ยนวันไม่ได้แล้ว') : e.code === 'sold' ? T('รถไม่ว่างในวันดังกล่าวแล้ว') : T('เปลี่ยนวันไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); paint();
+          toast(e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : e.code === 'not_changeable' ? (e.body?.reason === 'late' ? T('เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น') : T('การจองนี้เปลี่ยนวันไม่ได้แล้ว')) : e.code === 'sold' ? T('รถไม่ว่างในวันดังกล่าวแล้ว') : T('เปลี่ยนวันไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); paint();
         }
       });
     },

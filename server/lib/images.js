@@ -7,8 +7,21 @@ import sharp from 'sharp';
 export const MAX_UPLOAD = 15 * 1024 * 1024;   // phones' photos are 3–12 MB
 const FORMATS = new Set(['jpeg', 'png', 'webp', 'avif', 'heif']);
 
+/* A 60-megapixel photo takes ~240 MB while it is decoded. Many at once (a shop sending a batch, or someone sending big
+   pictures on purpose) could use up the server's memory, so at most two are decoded at a time; the rest wait their
+   turn (QA L17). Every photo, logo and document goes through here. */
+const AT_ONCE = 2;
+let busy = 0;
+const waiting = [];
+export async function oneOfFew(work) {
+  if (busy >= AT_ONCE) await new Promise((go) => waiting.push(go));   // a finished one hands its place straight over
+  else busy += 1;
+  try { return await work(); } finally { const next = waiting.shift(); if (next) next(); else busy -= 1; }
+}
+
 /** bytes → { bytes, width, height, mime, sha256 }; throws { code: 'not_an_image' | 'image_too_small' } */
-export async function cleanPhoto(input, { max = 1600, min = 400 } = {}) {
+export const cleanPhoto = (input, opts) => oneOfFew(() => photo(input, opts));
+async function photo(input, { max = 1600, min = 400 } = {}) {
   let meta;
   try { meta = await sharp(input, { failOn: 'error', limitInputPixels: 60_000_000 }).metadata(); } catch { meta = null; }
   if (!meta || !FORMATS.has(meta.format)) throw Object.assign(new Error('not_an_image'), { code: 'not_an_image' });
@@ -26,7 +39,8 @@ export async function cleanPhoto(input, { max = 1600, min = 400 } = {}) {
 /** a brand's logo (ads.sponsors.logo_key, 0068): decoded as cleanPhoto does, its long side at least `min` px, then
     centred on a transparent square of `size` px and written as WebP (a logo keeps its transparency, which JPEG loses).
     SVG is not taken: it can carry script. → { bytes, width, height, mime, sha256 } */
-export async function cleanLogo(input, { size = 512, min = 256 } = {}) {
+export const cleanLogo = (input, opts) => oneOfFew(() => logo(input, opts));
+async function logo(input, { size = 512, min = 256 } = {}) {
   let meta;
   try { meta = await sharp(input, { failOn: 'error', limitInputPixels: 60_000_000 }).metadata(); } catch { meta = null; }
   if (!meta || !FORMATS.has(meta.format)) throw Object.assign(new Error('not_an_image'), { code: 'not_an_image' });

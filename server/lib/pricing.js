@@ -71,3 +71,7 @@ export function cancelFee(items, pickAt, now = new Date()) {
 /** "1234.567.890": the booking number travellers see. */
 export const newRef = () => { const n = String(Math.floor(1e9 + Math.random() * 9e9)); return `${n.slice(0, 4)}.${n.slice(4, 7)}.${n.slice(7)}`; };
 export const newPin = () => String(Math.floor(1000 + Math.random() * 9000));
+
+/** the least a bike may cost a day, in satang (฿10): a ฿0 price would sell bikes for nothing and top every search (QA M8).
+    Shops type it (server/routes/partner.js, partner-rates.js) and a PMS sends it (server/pms/engine.js) */
+export const MIN_DAY_PRICE = 1000;

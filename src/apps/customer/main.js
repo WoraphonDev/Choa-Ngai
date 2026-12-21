@@ -39,6 +39,7 @@ import { T, LANG, LANGS, setLang, followAccount } from '../../i18n.js';
 import { api } from '../../remote.js';
 import { CUR, CURRENCIES, setCurrency, followAccountCurrency, symbolOf } from '../../currency.js';
 import { flag } from '../../flags.js';
+import '../../reauth.js';   // closing the account or changing the authenticator app asks "confirm it's you" first (server/lib/reauth.js)
 
 /* the language: the account's when this browser never chose one, else this browser's choice goes to the account;
    the button in the top bar switches (and tells the account) */
@@ -325,7 +326,7 @@ function openInbox(btn) {
           empty: T('ยังไม่มีการแจ้งเตือน'), emptyBody: T('เมื่อจอง เปลี่ยนวัน หรือร้านตอบข้อความ จะแสดงที่นี่'), emptyUnread: T('อ่านครบแล้ว'), emptyUnreadBody: T('ไม่มีอะไรค้างอ่าน'),
           newer: (n) => T('ใหม่ {n} รายการ', { n }), unreadMark: T('ยังไม่อ่าน'), allRead: T('อ่านทั้งหมดแล้ว'), fresh: (x) => T('การแจ้งเตือนใหม่: {title}', { title: x }), failed: T('ทำไม่สำเร็จ ลองอีกครั้ง') },
         items: items(),
-        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); if (item.link.startsWith('/')) location.assign(item.link); else location.hash = item.link; } /* '/partner/': another of our sites */ },
+        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); if (/^\/(?![/\\])/.test(item.link)) location.assign(item.link); else location.hash = item.link.replace(/^[/\\]+/, ''); } /* '/partner/': another of our sites; '//elsewhere' is never followed off the site (QA L18) */ },
         onChange: (unread) => { app.setBell(unread); if (unread === 0 && store.bellUnread() > 0) store.readBell(); },
       });
     },

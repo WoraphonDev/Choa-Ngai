@@ -29,7 +29,7 @@ const resultHTML = (b) => {
       ${b.shop.phone ? `<div><dt>${T('โทรหาร้าน')}</dt><dd><a href="tel:${esc(b.shop.phone)}">${esc(b.shop.phone)}</a></dd></div>` : ''}
     </dl>
     <div class="cn-found__acct">${icon('lock')}<span>${b.account
-      ? T('การจองนี้อยู่ในบัญชี <b>{account}</b> เข้าสู่ระบบด้วย{kind}นี้เพื่อเปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้าน', { account: esc(b.account), kind: b.accountKind === 'phone' ? T('เบอร์โทร') : T('ที่อยู่อีเมล') })
+      ? T('การจองนี้อยู่ในบัญชี <b>{account}</b> เข้าสู่ระบบด้วย{kind}นี้เพื่อเปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้าน', { account: esc(b.account), kind: (b.accountKind === 'phone' ? T('เบอร์โทรศัพท์') : T('ที่อยู่อีเมล')).toLowerCase() }   /* mid-sentence: "this phone number" */)
       : T('เข้าสู่ระบบด้วยบัญชีที่ใช้จองเพื่อเปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้าน')}</span>
       ${C.btn(T('เข้าสู่ระบบ'), { variant: 'primary', size: 'sm', icon: 'check', attrs: 'data-login' })}</div>
     <a class="cn-found__shop" href="#/search/${esc(b.shop.slug)}">${T('ดูหน้าร้าน')} ${icon('arrowR')}</a>

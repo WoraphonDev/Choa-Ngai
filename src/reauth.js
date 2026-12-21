@@ -25,11 +25,26 @@ const WHAT = [
   [/^\/partner\/business$/, 'PUT', () => T('แก้ข้อมูลภาษีและบัญชีที่รับเงินค่าเช่า')],
   [/^\/partner\/business\/book$/, 'POST', () => T('เปลี่ยนหน้าสมุดบัญชีของบัญชีรับเงิน')],
   [/^\/partner\/pms$/, 'PUT', () => T('เชื่อมต่อ PMS ที่จะได้รับข้อมูลการจองทุกรายการ')],
+  [/^\/partner\/pms\/test$/, 'POST', () => T('ทดสอบการเชื่อมต่อ PMS')],
   [/^\/partner\/pms$/, 'DELETE', () => T('ตัดการเชื่อมต่อ PMS การจองจะไม่ซิงก์กับระบบหลังร้านอีก')],
   [/^\/partner\/fleet\/[^/]+$/, 'DELETE', () => T('ลบรุ่นรถนี้ออกจากร้าน')],
   [/\/overbooking$/, 'POST', () => T('ยกเลิกการจองนี้และแจ้งลูกค้า')],
+  [/^\/me\/delete$/, 'POST', () => T('ลบบัญชีของคุณ')],
+  /* the back office (server/admin/app.js adminRisky) */
+  [/^\/admin\/applications\//, 'PUT', () => 'อนุมัติใบสมัครและสร้างร้าน'],
+  [/^\/admin\/shops\/[^/]+\/business\/review$/, 'PUT', () => 'อนุมัติบัญชีรับเงินของร้าน'],
+  [/^\/admin\/shops\/[^/]+\/open$/, 'PUT', () => 'เปิดร้านให้ลูกค้าเห็น'],
+  [/^\/admin\/shops\/[^/]+\/status$/, 'PUT', () => 'เปลี่ยนสถานะร้าน'],
+  [/^\/admin\/shops\/[^/]+(\/close|\/reopen)?$/, 'any', () => 'ปิดหรือเปิดร้านอีกครั้ง'],
+  [/^\/admin\/staff/, 'any', () => 'เปลี่ยนทีมงานหลังบ้าน'],
+  [/^\/admin\/(booking-money|invoices|charge-drafts)/, 'any', () => 'งานเรื่องเงิน'],
+  [/^\/partner\/tour-departures\/[^/]+\/close$/, 'POST', () => T('ปิดรอบทริปและยกเลิกการจองของลูกค้าทุกคนในวันนั้น')],
+  [/^\/auth\/two-factor\/disable$/, 'POST', () => T('ปิดการยืนยันด้วยแอป')],
+  [/^\/auth\/two-factor\/(enable|generate-backup-codes)$/, 'POST', () => T('ตั้งค่าการยืนยันด้วยแอป')],
 ];
-const whatOf = (path, method) => WHAT.find(([re, m]) => m === method && re.test(path))?.[2]() || T('งานนี้');
+const whatOf = (path, method) => WHAT.find(([re, m]) => (m === method || m === 'any') && re.test(path))?.[2]() || T('งานนี้');
+/* the back office takes a strong sign-in only (server/admin/session.js STRONG): a passkey, not an emailed code */
+const backOffice = () => typeof location !== 'undefined' && location.pathname.startsWith('/admin');
 
 const mask = (email) => email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2');
 const maskPhone = (p) => `${p.slice(0, 4)}•••${p.slice(-3)}`;
@@ -44,7 +59,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
   if (!me) return false;
   const m = await methodsOf();
   const passkey = !!(m.passkey && window.PublicKeyCredential);
-  const via = me.email ? { kind: 'email', to: me.email, shown: mask(me.email) } : me.phone ? { kind: 'phone', to: me.phone, shown: maskPhone(me.phone) } : null;
+  const via = backOffice() && !m.dev ? null : me.email ? { kind: 'email', to: me.email, shown: mask(me.email) } : me.phone ? { kind: 'phone', to: me.phone, shown: maskPhone(me.phone) } : null;
 
   return new Promise((resolve) => {
     let settled = false, layer = null;

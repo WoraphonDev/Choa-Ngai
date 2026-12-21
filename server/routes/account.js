@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, userId } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
 import { bookingDetail } from './customer.js';
 
@@ -87,6 +88,7 @@ export function accountRoutes(sql, worker) {
   r.post('/me/delete', async (c) => {
     parse(z.object({ confirm: z.literal('DELETE') }), await body(c));
     const uid = userId(c);
+    needFresh(c);   // a sign-in in the last few minutes: not from a browser someone else got into (pentest round 2, M11)
     await as(c, async (tx) => {
       const [busy] = await tx`select count(*)::int as n from booking.bookings where customer_id = ${uid} and status in ('confirmed', 'picked_up')`;
       if (busy.n) fail(409, 'active_bookings', { count: busy.n });

@@ -42,7 +42,7 @@ export const STRONG = new Set(['passkey', 'google', 'totp']);
 export const staffOnly = (db, { secret, devLogin = false, adminOrigin = null, maxHours = SESSION_HOURS }) => async (c, next) => {
   const token = tokenOf(c.req.raw.headers, secret);
   const [s] = token ? await db`select s."userId" as user_id, s."signInMethod" as method, s."signInApp" as app,
-                                      s."createdAt" + ${maxHours} * interval '1 hour' as ends_at
+                                      s."createdAt" + ${maxHours} * interval '1 hour' as ends_at, s."createdAt" as auth_at
                                from auth.session s where s.token = ${token} and s."expiresAt" > now()` : [];
   if (!s) return c.json({ error: 'not_signed_in' }, 401);
   if (adminOrigin && s.app !== 'admin') return c.json({ error: 'admin_sign_in_required' }, 403);   // signed in on another site
@@ -52,5 +52,6 @@ export const staffOnly = (db, { secret, devLogin = false, adminOrigin = null, ma
   if (!staff) return c.json({ error: 'not_staff' }, 403);
   if (!STRONG.has(s.method) && !devLogin) return c.json({ error: 'strong_sign_in_required', method: s.method }, 403);
   c.set('userId', s.userId); c.set('staffRole', staff.role); c.set('signInMethod', s.method); c.set('sessionEndsAt', s.endsAt);
+  c.set('authAt', s.authAt);   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
   await next();
 };

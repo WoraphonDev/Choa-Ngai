@@ -40,7 +40,7 @@ const F = {
   short: fmt({ weekday: 'short', day: 'numeric', month: 'short' }),
   long: fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
   dm: fmt({ day: 'numeric', month: 'short' }),
-  dmy: fmt({ day: 'numeric', month: 'short', year: '2-digit' }),
+  dmy: fmt({ day: 'numeric', month: 'short', year: 'numeric' }),
 };
 const asDate = (d) => (typeof d === 'string' && d.length === 10 ? day(d) : new Date(d));
 /** "จ. 14 ธ.ค." */
@@ -72,7 +72,7 @@ export const rangeText = (s) => `${dShort(s.from)} – ${dShort(s.to)}`;
     (as on a booking site's map) and what the map view lists. lines and price are HTML; without href it is not a link. */
 export const shopMini = ({ href = '', img, name, score = 0, lines = [], price = '', attrs = '', cls = '' }) => {
   const tag = href ? 'a' : 'div';
-  return `<${tag} class="cn-mini ${cls}" ${href ? `href="${href}"` : ''} ${attrs}><img src="${img}" alt="" loading="lazy">
+  return `<${tag} class="cn-mini ${cls}" ${href ? `href="${esc(href)}"` : ''} ${attrs}><img src="${esc(img)}" alt="" loading="lazy">
     <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(name)}</b>${score ? `<span class="cn-score__n">${score.toFixed(1)}</span>` : ''}</span>
     ${lines.filter(Boolean).map((l) => `<small>${l}</small>`).join('')}${price ? `<span class="cn-mini__price">${price}</span>` : ''}</span></${tag}>`;
 };
@@ -119,6 +119,8 @@ export const closedText = (c) => {
 
 /* ---------- the search box: where · dates · times · Search ---------- */
 const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
+/** a pick-up today cannot be at a time already gone (the server refuses it too: server/lib/http.js past_time) */
+const gone = (k, v, x) => k === 'pick' && v.from === today() && x <= new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
 
 /**
  * searchBox(el, { value, city: false hides the place field, compact, cta, onSearch(search), shop: its closed days cannot be picked })
@@ -167,7 +169,7 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
       },
     }),
     time: (btn) => popover(btn, C.raw(`<div class="cn-pop cn-pop--time">
-        <div class="cn-times">${[['pick', t('เวลารับรถ')], ['drop', t('เวลาคืนรถ')]].map(([k, l]) => `<label class="gk-field cn-times__col"><span>${l}</span><select class="gk-input" data-t="${k}">${TIMES.map((x) => `<option${x === v[k] ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>
+        <div class="cn-times">${[['pick', t('เวลารับรถ')], ['drop', t('เวลาคืนรถ')]].map(([k, l]) => `<label class="gk-field cn-times__col"><span>${l}</span><select class="gk-input" data-t="${k}">${TIMES.map((x) => `<option${x === v[k] ? ' selected' : ''}${gone(k, v, x) ? ' disabled' : ''}>${x}</option>`).join('')}</select></label>`).join('')}</div>
         <p class="cn-pop__hint">${icon('info')} ${lateDayHint()}</p>
         ${shop?.week ? `<p class="cn-pop__hint" data-hourshint></p>` : ''}
         ${C.btn(t('ตกลง'), { variant: 'primary', block: true, attrs: 'data-ok' })}

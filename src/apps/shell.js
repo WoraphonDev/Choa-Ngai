@@ -158,11 +158,45 @@ export function finish(app, { self, sync = [], footer } = {}) {
   /* phone: the sidebar waits off-screen until the menu button opens it. The kit only slides it away, so Tab still went
      through its ~20 links before reaching the page: while it is shut it is inert (no focus, no screen reader) */
   const phone = matchMedia('(max-width: 760px)'), html = document.documentElement;
-  const shutSide = () => { const side = document.querySelector('.gk-side'); if (side) side.inert = phone.matches && !html.classList.contains('gk-is-sideopen'); };
+  /* and while it is open, focus goes into it and stays there: the page behind is inert, closing it brings focus back
+     to the menu button (QA M18) */
+  let wasOpen = false, went = false;   // went: a link in the menu was used, so the new page keeps the focus
+  document.addEventListener('click', (e) => { if (e.target.closest?.('.gk-side a[href]')) went = true; }, true);
+  const shutSide = () => {
+    const side = document.querySelector('.gk-side'); if (!side) return;
+    const open = phone.matches && html.classList.contains('gk-is-sideopen');
+    /* the account button: a name a screen reader can say, also when the sidebar is a rail of icons (QA L45) */
+    const meBtn = side.querySelector('.gk-side__me');
+    if (meBtn && !meBtn.hasAttribute('aria-label')) {
+      const who = meBtn.querySelector('.gk-cell__title, .gk-cell__text b, .gk-cell__text')?.textContent?.trim();
+      meBtn.setAttribute('aria-label', who ? T('เมนูบัญชี: {name}', { name: who }) : T('เมนูบัญชี'));
+      meBtn.setAttribute('aria-haspopup', 'menu');
+    }
+    side.inert = phone.matches && !open;
+    document.querySelectorAll('.gk-view, .cn-foot, .gk-tabbar').forEach((el) => { el.inert = open; });
+    /* after the kit's own opening (it keeps focus on the menu button for a moment), unless focus is in the menu already */
+    if (open && !wasOpen) setTimeout(() => {
+      if (!html.classList.contains('gk-is-sideopen') || side.contains(document.activeElement)) return;
+      (side.querySelector('[aria-current="page"]') || side.querySelector('a[href], button:not([disabled])'))?.focus({ preventScroll: true });
+    }, 180);
+    if (!open && wasOpen && !went && (!document.activeElement || document.activeElement === document.body || side.contains(document.activeElement))) document.querySelector('.gk-top__menu')?.focus({ preventScroll: true });
+    if (!open) went = false;
+    wasOpen = open;
+  };
   new MutationObserver(shutSide).observe(html, { attributes: true, attributeFilter: ['class'] });
   phone.addEventListener('change', shutSide);
   app.on('route', shutSide);
   shutSide();
+  /* a menu the kit opens is a dialog with no name: it takes its opener's (the account button's "เมนูบัญชี: …") so a
+     screen reader says what opened (QA L45) */
+  let opener = null;
+  document.addEventListener('click', (e) => { opener = e.target.closest?.('button, a, [role="button"]') || null; }, true);
+  new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) {
+      const pop = n.nodeType === 1 && n.classList.contains('gk-pop--menu') ? n : null;   // the popover itself is what is added
+      if (pop && !pop.getAttribute('aria-label')?.trim()) pop.setAttribute('aria-label', opener?.getAttribute('aria-label') || opener?.textContent?.trim() || T('เมนู'));
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 
   /* rows that scroll sideways with their scrollbar hidden (tabs, sort and filter chips): the edge with more beyond it
      fades out, so a tab cut at "ยก…" reads as "there is more this way" (styles.css .cn-more-s / .cn-more-e) */

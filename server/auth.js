@@ -15,7 +15,8 @@ import { render } from './messages.js';
 export const session = (auth) => async (c, next) => {
   const s = await auth.api.getSession({ headers: c.req.raw.headers }).catch(() => null);
   c.set('userId', s?.user?.id ?? null);
-  c.set('authAt', s?.session?.createdAt ?? null);   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
+  c.set('authAt', s?.session?.createdAt ?? null);
+  c.set('userEmail', s?.user?.email?.toLowerCase() ?? null);   // the account's own address: mail to another is limited (QA L16)   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
   await next();
 };
 

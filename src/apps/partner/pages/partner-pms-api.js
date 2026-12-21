@@ -99,7 +99,7 @@ export default {
         ${C.card({ title: T('การเชื่อมต่อ'), sub: T('ใช้ API key ที่ออกจากระบบ PMS ของคุณ'), body: formHTML() })}
         ${C.card({ title: `Webhook (PMS → ${BRAND})`, sub: T('ให้ PMS ส่งเหตุการณ์มาทันทีแทนการรอรอบดึงข้อมูล'), body: hookHTML() })}
       </div>
-      ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน{brand}มาจากตารางนี้', { brand: BRAND }), right: data.connection ? C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' }) : '', body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
+      ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน{brand}มาจากตารางนี้', { brand: BRAND }), right: data.connection && data.canManage ? C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' }) : '', body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
       <div class="cn-pms-grid cn-pms-grid--low">
         ${C.card({ title: T('บันทึกการซิงก์'), right: data.connection ? C.btn(T('โหลดใหม่'), { size: 'sm', icon: 'refresh', attrs: 'data-act="reload"' }) : '', body: `<div id="cn-pms-log">${logsHTML()}</div>` })}
         ${mock && data.canManage ? C.card({ title: T('ทดลองกับระบบทดลอง'), sub: T('ทำให้ Demo PMS เปลี่ยนข้อมูลเอง แล้วดูว่า{brand}ตามทันไหม', { brand: BRAND }), body: `

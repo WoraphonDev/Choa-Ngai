@@ -1660,4 +1660,13 @@ export default {
   "บรรทัดละข้อ เช่น\n09:00 รับจากที่พัก\n12:00 อาหารกลางวันบนเกาะ": "One item per line, e.g.\n09:00 Pick-up from your hotel\n12:00 Lunch on the island",
   "PIN ไม่ถูกต้อง · ล็อก 15 นาที": "Wrong PIN · locked for 15 minutes",
   "PIN ไม่ถูกต้อง · เหลืออีก {n} ครั้ง": "Wrong PIN · {n} tries left",
+  /* hand-over checks (server/routes/partner.js, server/lib/handover.js) */
+  "รถคันนี้คนละรุ่นกับที่ลูกค้าจอง เลือกรถรุ่นที่จอง": "This bike is a different model from the one booked. Pick a bike of the booked model.",
+  "ยังไม่ถึงวันรับรถ ส่งมอบได้ตั้งแต่ 24 ชั่วโมงก่อนเวลารับรถ": "It's too early. A bike can be handed over from 24 hours before pick-up.",
+  "การจองนี้มีบันทึกส่งมอบรถ ต้องบันทึกการคืนรถด้วย": "This booking has a hand-over record, so the return needs recording too.",
+  "ปิดรอบทริปและยกเลิกการจองของลูกค้าทุกคนในวันนั้น": "Closing this departure and cancelling every traveller's booking that day",
+  "ทดสอบการเชื่อมต่อ PMS": "Testing the PMS connection",
+  "ไฟล์นี้ว่างเปล่า เลือกรูปใหม่": "This file is empty. Pick another photo.",
+  "รูปด้านนี้เพิ่งถูกส่งไปแล้ว โหลดหน้าใหม่เพื่อดูรูปล่าสุด": "A photo of this side was just sent. Reload to see the latest.",
+  "มีวันปิดร้านในช่วงนี้อยู่แล้ว แก้หรือลบอันเดิมก่อน": "These days are already closed. Change or remove that closure first.",
 };

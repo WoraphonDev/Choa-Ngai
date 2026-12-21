@@ -20,6 +20,10 @@ COPY --from=build /app/dist /srv/dist
 # the API servers (the default target)
 FROM node:22-bookworm-slim AS app
 ENV NODE_ENV=production
+# Chromium and Thai fonts: the back office prints invoices to PDF with them (server/lib/invoice-pdf.js, QA M3)
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-thai-tlwg \
+    && rm -rf /var/lib/apt/lists/*
+ENV INVOICE_CHROMIUM=/usr/bin/chromium
 WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules

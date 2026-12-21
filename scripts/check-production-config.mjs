@@ -1,8 +1,11 @@
 /* Codex, 2026-12-15. Local configuration check. Never prints secret values or contacts services. */
 import { pathToFileURL } from 'node:url';
 
-export function checkProductionConfig(env) {
+/* service: 'all' checks deploy/.env as a whole (the default); 'api' and 'admin' check what one container was given
+   (deploy/docker-compose.yml): each must hold its own settings and not the other's (QA M15) */
+export function checkProductionConfig(env, { service = 'all' } = {}) {
   const errors = [], warnings = [];
+  const api = service !== 'admin', admin = service !== 'api';
   const requireValue = (key) => { if (!env[key]?.trim()) { errors.push(`Missing ${key}`); return false; } return true; };
   const httpsUrl = (key) => {
     if (!requireValue(key)) return null;
@@ -15,8 +18,15 @@ export function checkProductionConfig(env) {
   if (env.NODE_ENV !== 'production') errors.push('NODE_ENV must be production');
   if (env.DEV_LOGIN === '1') errors.push('DEV_LOGIN must be off');
   if (env.OUTBOX === 'off') errors.push('OUTBOX must be enabled');
-  const site = httpsUrl('PUBLIC_URL'), auth = httpsUrl('BETTER_AUTH_URL'), admin = httpsUrl('ADMIN_URL');
-  for (const key of ['DATABASE_URL', 'DATABASE_WORKER_URL', 'DATABASE_ADMIN_URL']) {
+  const notHere = (keys, why) => { for (const key of keys) if (env[key]?.trim()) errors.push(`${key} must not be set ${why}`); };
+  if (service === 'admin') {
+    notHere(['DATABASE_URL', 'DATABASE_WORKER_URL', 'PMS_SECRET_KEY', 'PIN_HASH_KEY', 'S3_SECRET_ACCESS_KEY', 'RESEND_API_KEY', 'GOOGLE_CLIENT_SECRET',
+      'LINE_CHANNEL_SECRET', 'STRIPE_CHECKOUT_KEY', 'STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD'], 'in the back office container');
+    return adminChecks(env, errors, warnings, httpsUrl, requireValue);
+  }
+  if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD'], 'in the API container');
+  const site = httpsUrl('PUBLIC_URL'), auth = httpsUrl('BETTER_AUTH_URL'), adminUrl = httpsUrl('ADMIN_URL');
+  for (const key of ['DATABASE_URL', 'DATABASE_WORKER_URL', ...(admin ? ['DATABASE_ADMIN_URL'] : [])]) {
     if (requireValue(key)) {
       try { if (!['postgres:', 'postgresql:'].includes(new URL(env[key]).protocol)) throw new Error(); }
       catch { errors.push(`${key} must be a PostgreSQL URL`); }
@@ -28,7 +38,7 @@ export function checkProductionConfig(env) {
   }
   if (requireValue('PASSKEY_RP_ID')) {
     const rp = env.PASSKEY_RP_ID.trim().toLowerCase();
-    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', admin]]) {
+    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl]]) {
       if (url && url.hostname !== rp && !url.hostname.endsWith('.' + rp)) errors.push(`PASSKEY_RP_ID must cover ${name}`);
     }
   }
@@ -52,11 +62,62 @@ export function checkProductionConfig(env) {
     if (a !== b) errors.push(`${provider} OAuth configuration is incomplete`);
     else if (!a) warnings.push(`${provider} login is disabled`);
   }
+  /* the visitor's address behind Cloudflare and the tunnel: without it every sign-in limit counts one address (QA L15) */
+  if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and the tunnel)');
+  /* a shop's PMS address may point inside the VPS only on a developer's machine */
+  if (env.PMS_ALLOW_PRIVATE === '1') errors.push('PMS_ALLOW_PRIVATE must be off');
+  if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');
+  stripe(env, errors, [['STRIPE_CHECKOUT_KEY', 'STRIPE_CHECKOUT_MODE'], ['STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_MODE']]);
+  if (admin) adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls: false });
+  if (service === 'all' && env.BACKUP_BUCKET?.trim() && (env.BACKUP_PASSPHRASE || '').length < 24) {
+    errors.push('BACKUP_PASSPHRASE must have at least 24 characters: copies are encrypted before going to R2');
+  }
+  return { errors, warnings };
+}
+
+/* a Stripe key with its mode: both or neither, the key of that mode (sk_live_… for live), live in production */
+function stripe(env, errors, pairs) {
+  for (const [keyName, modeName] of pairs) {
+    const key = env[keyName]?.trim(), mode = env[modeName]?.trim();
+    if (!key) continue;
+    if (!['test', 'live'].includes(mode)) errors.push(`${modeName} must be test or live when ${keyName} is set`);
+    else if (!new RegExp(`^(sk|rk)_${mode}_`).test(key)) errors.push(`${keyName} is not a ${mode} key`);
+    else if (mode === 'test') errors.push(`${modeName} is test: production takes live keys`);
+  }
+}
+
+/* the back office: its own database login, its session length, money keys and the invoice PDF settings */
+function adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls = true } = {}) {
+  if (urls) {
+    if (env.NODE_ENV !== 'production') errors.push('NODE_ENV must be production');
+    if (env.DEV_LOGIN === '1') errors.push('DEV_LOGIN must be off');
+    httpsUrl('ADMIN_URL');
+    if (requireValue('BETTER_AUTH_SECRET') && env.BETTER_AUTH_SECRET.length < 32) errors.push('BETTER_AUTH_SECRET must have at least 32 characters');
+    if (requireValue('DATABASE_ADMIN_URL')) {
+      try { if (!['postgres:', 'postgresql:'].includes(new URL(env.DATABASE_ADMIN_URL).protocol)) throw new Error(); }
+      catch { errors.push('DATABASE_ADMIN_URL must be a PostgreSQL URL'); }
+    }
+  }
+  const hours = Number(env.ADMIN_SESSION_HOURS || 12);
+  if (!Number.isInteger(hours) || hours < 1 || hours > 24) errors.push('ADMIN_SESSION_HOURS must be 1 to 24');
+  stripe(env, errors, [['STRIPE_BOOKING_MONEY_KEY', 'STRIPE_BOOKING_MODE']]);
+  if (env.STRIPE_CHECKOUT_MODE?.trim() && !env.STRIPE_INVOICE_WEBHOOK_SECRET?.trim() && env.STRIPE_CHECKOUT_KEY?.trim()) {
+    errors.push('STRIPE_INVOICE_WEBHOOK_SECRET is needed when invoices are paid with Stripe');
+  }
+  /* invoice PDFs: all of the issuer's details or none (none: the back office makes no PDF) */
+  const issuer = ['INVOICE_ISSUER_NAME', 'INVOICE_ISSUER_ADDRESS', 'INVOICE_ISSUER_TAX_ID', 'INVOICE_VAT_BPS'];
+  const given = issuer.filter((k) => env[k]?.trim());
+  if (given.length && given.length < issuer.length) errors.push(`Invoice settings are incomplete: ${issuer.filter((k) => !env[k]?.trim()).join(', ')}`);
+  if (env.INVOICE_ISSUER_TAX_ID?.trim() && !/^\d{13}$/.test(env.INVOICE_ISSUER_TAX_ID.trim())) errors.push('INVOICE_ISSUER_TAX_ID must be 13 digits');
+  if (env.INVOICE_VAT_BPS?.trim() && !/^\d{1,4}$/.test(env.INVOICE_VAT_BPS.trim())) errors.push('INVOICE_VAT_BPS must be basis points (700 = 7%)');
+  if (given.length === issuer.length && !env.INVOICE_CHROMIUM?.trim()) errors.push('INVOICE_CHROMIUM must point at Chromium for invoice PDFs');
+  if (!given.length) warnings.push('Invoice PDFs are off (no INVOICE_ISSUER_* settings)');
   return { errors, warnings };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { errors, warnings } = checkProductionConfig(process.env);
+  const service = process.argv.find((a) => a.startsWith('--service='))?.split('=')[1] || 'all';
+  const { errors, warnings } = checkProductionConfig(process.env, { service });
   for (const e of errors) console.error('ERROR', e);
   for (const w of warnings) console.log('WARN', w);
   if (!errors.length) console.log('Configuration checks passed. Verify external services separately.');

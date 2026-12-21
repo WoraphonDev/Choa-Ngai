@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin, forgetPins } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
@@ -990,7 +990,7 @@ if (REMOTE) {
       return me;
     },
     login: async (email) => { await api('/auth/dev/sign-in', { method: 'POST', body: { email } }); return store.signedIn(); },   // sample accounts, DEV_LOGIN only
-    logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => {}); me = null; await sync(); },
+    logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => {}); forgetPins(); me = null; await sync(); },
   });
   liveQuote = store.planQuote;
   await sync();

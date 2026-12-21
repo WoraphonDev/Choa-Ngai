@@ -79,7 +79,7 @@ const historyHTML = (events, notes) => [...events.map(eventLine), ...notes.map(n
   .map((l) => `<li class="${l.team ? 'is-team' : ''}"><i aria-hidden="true"></i><div>${l.html}</div></li>`).join('');
 
 export const bookingPage = {
-  head: (sub, app, route) => ({ eyebrow: 'หลังบ้าน › การจอง', title: `การจอง ${esc(route?.params?.ref || '')}`, sub: '<a href="#/bookings">กลับไปค้นหา</a>' }),
+  head: (sub, app, route) => ({ eyebrow: 'หลังบ้าน › การจอง', title: `การจอง ${route?.params?.ref || ''}`, sub: '<a href="#/bookings">กลับไปค้นหา</a>' }),
   body: () => '<div data-booking><p class="cn-loading">กำลังโหลด…</p></div>',
   mount(el, sub, app, route) {
     const box = el.querySelector('[data-booking]');

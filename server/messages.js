@@ -29,11 +29,16 @@ const dayWord = (iso, L = 'th', now = Date.now()) => {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /* the words of the traveller's emails */
+/* a greeting with the name, or without one when there is none: never "คุณundefined" (QA L36) */
+const named = (n) => (n != null && String(n).trim() && String(n) !== 'undefined' ? String(n).trim() : '');
+const hi = (n) => (named(n) ? `สวัสดีคุณ${named(n)}` : 'สวัสดีค่ะ');
+const hiEn = (n) => (named(n) ? `Hi ${named(n)},` : 'Hi,');
+
 const W = {
   th: {
     brand: 'เช่าง่าย', foot: 'เช่าง่าย · จองรถมอเตอร์ไซค์เช่าทั่วไทย · อีเมลนี้ส่งอัตโนมัติ ตอบกลับไม่ได้',
     optOut: ['ไม่อยากได้อีเมลแบบนี้', 'ปิดได้ในบัญชีของฉัน'], today: 'วันนี้', tomorrow: 'พรุ่งนี้',
-    hello: (n) => `สวัสดีคุณ${n}`, days: (n) => `${n} วัน`, open: (o, c) => `เปิด ${o}–${c} น.`, at: (t) => `${t} น.`,
+    hello: (n) => hi(n), days: (n) => `${n} วัน`, open: (o, c) => `เปิด ${o}–${c} น.`, at: (t) => `${t} น.`,
     ref: 'หมายเลขการจอง', pin: 'รหัส PIN (แจ้งร้านตอนรับรถ)', pick: 'รับรถ', pickOld: 'รับรถ (เดิม)', ret: 'คืนรถ', retOld: 'คืนรถ (เดิม)',
     bikes: 'รถ', deliver: 'ส่งรถที่', arrival: 'มาถึงโดย', rider: 'ผู้ขับขี่', riderNote: 'นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ของตัวเองมาแสดงที่ร้าน', request: 'คำขอพิเศษ', shop: 'ร้าน', address: 'ที่อยู่', tel: 'โทร', map: 'แผนที่', mapLink: 'ดูแผนที่',
     discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
@@ -50,7 +55,7 @@ const W = {
   en: {
     brand: 'Easy Rent', foot: 'Easy Rent · Motorbike rentals across Thailand · This email was sent automatically; replies are not read',
     optOut: ["Don't want emails like this?", 'Turn them off in My account'], today: 'today', tomorrow: 'tomorrow',
-    hello: (n) => `Hi ${n},`, days: (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`, open: (o, c) => `Open ${o}–${c}`, at: (t) => t,
+    hello: (n) => hiEn(n), days: (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`, open: (o, c) => `Open ${o}–${c}`, at: (t) => t,
     ref: 'Booking number', pin: 'PIN (give it to the shop at pick-up)', pick: 'Pick-up', pickOld: 'Pick-up (was)', ret: 'Return', retOld: 'Return (was)',
     bikes: 'Bikes', deliver: 'Delivery to', arrival: 'Arriving on', rider: 'Rider', riderNote: 'brings their own ID or passport and driving licence to the shop', request: 'Special requests', shop: 'Shop', address: 'Address', tel: 'Phone', map: 'Map', mapLink: 'View map',
     discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
@@ -550,20 +555,20 @@ const TEMPLATES = {
     });
   },
   'email.tour_booked': (p, ctx) => tourMail(p, ctx, langOf(p) === 'en'
-    ? { subject: `Trip booked: ${p.title} · ${day(p.startAt, 'en')} ${p.start} · ${p.ref}`, headline: 'Your trip is booked', intro: `Hi ${p.name}, ${p.shop.name} has your places for ${when(p.startAt, 'en')}.` }
-    : { subject: `จองทริปแล้ว: ${p.title} · ${day(p.startAt)} ${p.start} น. · ${p.ref}`, headline: 'จองทริปเรียบร้อย', intro: `สวัสดีคุณ${p.name} ${p.shop.name}จองที่ให้คุณแล้ว ${when(p.startAt)}` }),
+    ? { subject: `Trip booked: ${p.title} · ${day(p.startAt, 'en')} ${p.start} · ${p.ref}`, headline: 'Your trip is booked', intro: `${hiEn(p.name)} ${p.shop.name} has your places for ${when(p.startAt, 'en')}.` }
+    : { subject: `จองทริปแล้ว: ${p.title} · ${day(p.startAt)} ${p.start} น. · ${p.ref}`, headline: 'จองทริปเรียบร้อย', intro: `${hi(p.name)} ${p.shop.name}จองที่ให้คุณแล้ว ${when(p.startAt)}` }),
   'email.tour_cancelled': (p, ctx) => tourMail(p, ctx, { cancelled: true, ...(p.withBike ? (langOf(p) === 'en'   // the trip of a package, gone with its bike (0027)
-    ? { subject: `Trip cancelled with your bike booking · ${p.ref}`, headline: 'Your package trip is cancelled too', intro: `Hi ${p.name}, ${p.title} was part of a bike + trip package. The bike booking was cancelled, so the trip is cancelled too. You pay nothing for the trip.` }
-    : { subject: `ยกเลิกทริปพร้อมการจองรถแล้ว · ${p.ref}`, headline: 'ทริปในแพ็กเกจถูกยกเลิกด้วย', intro: `สวัสดีคุณ${p.name} ${p.title} อยู่ในแพ็กเกจรถ + ทริป การจองรถถูกยกเลิก ทริปจึงถูกยกเลิกด้วย ไม่มีค่าใช้จ่ายของทริป` }) : langOf(p) === 'en'
+    ? { subject: `Trip cancelled with your bike booking · ${p.ref}`, headline: 'Your package trip is cancelled too', intro: `${hiEn(p.name)} ${p.title} was part of a bike + trip package. The bike booking was cancelled, so the trip is cancelled too. You pay nothing for the trip.` }
+    : { subject: `ยกเลิกทริปพร้อมการจองรถแล้ว · ${p.ref}`, headline: 'ทริปในแพ็กเกจถูกยกเลิกด้วย', intro: `${hi(p.name)} ${p.title} อยู่ในแพ็กเกจรถ + ทริป การจองรถถูกยกเลิก ทริปจึงถูกยกเลิกด้วย ไม่มีค่าใช้จ่ายของทริป` }) : langOf(p) === 'en'
     ? (p.cancelledBy === 'shop'
-      ? { subject: `${p.shop.name} cancelled ${p.title} on ${day(p.startAt, 'en')} · ${p.ref}`, headline: 'The organiser cancelled this departure', intro: `Hi ${p.name}, ${p.shop.name} cancelled the departure you booked. You pay nothing. Pick another day or trip on the site.` }
-      : { subject: `Trip booking cancelled · ${p.ref}`, headline: 'Your trip booking is cancelled', intro: `Hi ${p.name}, your booking for ${p.title} is cancelled. You pay nothing.` })
+      ? { subject: `${p.shop.name} cancelled ${p.title} on ${day(p.startAt, 'en')} · ${p.ref}`, headline: 'The organiser cancelled this departure', intro: `${hiEn(p.name)} ${p.shop.name} cancelled the departure you booked. You pay nothing. Pick another day or trip on the site.` }
+      : { subject: `Trip booking cancelled · ${p.ref}`, headline: 'Your trip booking is cancelled', intro: `${hiEn(p.name)} your booking for ${p.title} is cancelled. You pay nothing.` })
     : (p.cancelledBy === 'shop'
-      ? { subject: `${p.shop.name}ยกเลิกรอบ ${p.title} วันที่ ${day(p.startAt)} · ${p.ref}`, headline: 'ผู้จัดยกเลิกรอบที่คุณจอง', intro: `สวัสดีคุณ${p.name} ${p.shop.name}ยกเลิกรอบที่คุณจองไว้ ไม่มีค่าใช้จ่าย เลือกวันอื่นหรือทริปอื่นได้ในเว็บ` }
-      : { subject: `ยกเลิกการจองทริปแล้ว · ${p.ref}`, headline: 'ยกเลิกการจองทริปแล้ว', intro: `สวัสดีคุณ${p.name} การจอง ${p.title} ถูกยกเลิกแล้ว ไม่มีค่าใช้จ่าย` })) }),
+      ? { subject: `${p.shop.name}ยกเลิกรอบ ${p.title} วันที่ ${day(p.startAt)} · ${p.ref}`, headline: 'ผู้จัดยกเลิกรอบที่คุณจอง', intro: `${hi(p.name)} ${p.shop.name}ยกเลิกรอบที่คุณจองไว้ ไม่มีค่าใช้จ่าย เลือกวันอื่นหรือทริปอื่นได้ในเว็บ` }
+      : { subject: `ยกเลิกการจองทริปแล้ว · ${p.ref}`, headline: 'ยกเลิกการจองทริปแล้ว', intro: `${hi(p.name)} การจอง ${p.title} ถูกยกเลิกแล้ว ไม่มีค่าใช้จ่าย` })) }),
   'email.tour_reminder': (p, ctx) => tourMail(p, ctx, langOf(p) === 'en'
-    ? { subject: `${cap(dayWord(p.startAt, 'en') || 'soon')}: ${p.title} at ${p.start} · ${p.ref}`, headline: `Your trip is ${dayWord(p.startAt, 'en') || 'soon'}`, intro: `Hi ${p.name}, ${p.shop.name} is expecting you ${when(p.startAt, 'en')}. Bring your booking number and PIN.` }
-    : { subject: `${dayWord(p.startAt) || 'ใกล้ถึงวัน'}ไปทริป ${p.title} · ${p.start} น. · ${p.ref}`, headline: `${dayWord(p.startAt) || 'ใกล้ถึงวัน'}ไปทริปแล้ว`, intro: `สวัสดีคุณ${p.name} ${p.shop.name}รอคุณ ${when(p.startAt)} เตรียมหมายเลขการจองและ PIN ไว้ด้วย` }),
+    ? { subject: `${cap(dayWord(p.startAt, 'en') || 'soon')}: ${p.title} at ${p.start} · ${p.ref}`, headline: `Your trip is ${dayWord(p.startAt, 'en') || 'soon'}`, intro: `${hiEn(p.name)} ${p.shop.name} is expecting you ${when(p.startAt, 'en')}. Bring your booking number and PIN.` }
+    : { subject: `${dayWord(p.startAt) || 'ใกล้ถึงวัน'}ไปทริป ${p.title} · ${p.start} น. · ${p.ref}`, headline: `${dayWord(p.startAt) || 'ใกล้ถึงวัน'}ไปทริปแล้ว`, intro: `${hi(p.name)} ${p.shop.name}รอคุณ ${when(p.startAt)} เตรียมหมายเลขการจองและ PIN ไว้ด้วย` }),
   'email.shop_tour_booked': (p, ctx) => tourMail(p, ctx, { shop: true, ...(langOf(p) === 'en'
     ? { subject: `New trip booking: ${p.title} · ${day(p.startAt, 'en')} ${p.start} · ${p.guest?.name}`, headline: 'New trip booking', intro: `${p.guest?.name} booked ${p.title} for ${when(p.startAt, 'en')}. They pay you on the day.` }
     : { subject: `จองทริปใหม่: ${p.title} · ${day(p.startAt)} ${p.start} น. · ${p.guest?.name}`, headline: 'มีการจองทริปใหม่', intro: `คุณ${p.guest?.name} จอง ${p.title} ${when(p.startAt)} ลูกค้าจ่ายที่ร้านในวันเดินทาง` }) }),

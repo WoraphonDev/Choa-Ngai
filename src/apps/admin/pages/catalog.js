@@ -78,7 +78,7 @@ const GROUPS = [['place', 'สถานที่และรถ', Object.keys(KI
   .map(([g, t, ids]) => [g, t, ids || Object.keys(LISTS).filter((k) => LISTS[k].group === g)]);
 const labelOf = (id) => KINDS[id]?.label || LISTS[id]?.label || id;
 const ALL = GROUPS.flatMap(([, , ids]) => ids);
-const when = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
+const when = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 const control = ([name, , kind, o = {}], v, types) => {
   const req = o.optional ? '' : ' required', ro = o.fixed && v != null ? ' readonly' : '';

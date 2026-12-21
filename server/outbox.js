@@ -8,7 +8,9 @@
      copies can run this and a row is sent once (Resend also gets an idempotency key per row)
    - a failure waits longer each time (BACKOFF); a refusal that will not change (bad address, 4xx) or a code that
      has expired is given up at once; given up = attempts at MAX_ATTEMPTS with last_error, published_at null
-   - once sent, sign-in codes and booking PINs are removed from the row (scrub), so the table keeps none */
+   - once sent, sign-in codes and booking PINs are removed from the row (scrub), so the table keeps none. A row that
+     never goes (an SMS while no provider is chosen, an email while Resend is not set up) loses them after a day too,
+     and is given up: a code is long dead by then, and a PIN is on the booking page (sweep, QA LM2) */
 import { render } from './messages.js';
 
 export const MAX_ATTEMPTS = 8;
@@ -65,12 +67,25 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
     return results;
   }
 
+  /** codes and PINs out of every row older than a day, sent or not: nothing waiting that long still needs them */
+  async function sweep() {
+    const rows = await worker`
+      update sys.outbox set payload = payload - ${SECRETS}::text[],
+             attempts = case when published_at is null then ${MAX_ATTEMPTS} else attempts end,
+             last_error = case when published_at is null then coalesce(last_error, 'not sent within a day: code or PIN removed') else last_error end
+      where created_at < now() - interval '1 day' and payload ?| ${SECRETS}::text[]
+      returning id`;
+    return rows.length;
+  }
+  let swept = 0;
+
   /* keep going while there is work; otherwise look again every `every` ms, or sooner when nudged */
   async function loop() {
     timer = null;
     if (stopped) return;
     running = (async () => {
       do { again = false; try { if ((await once()).length === batch) again = true; } catch (e) { log.error?.('[outbox]', e); } } while (again && !stopped);
+      if (scrub && Date.now() - swept > 10 * 60_000) { swept = Date.now(); await sweep().catch((e) => log.error?.('[outbox sweep]', e)); }   // every 10 minutes
     })();
     await running; running = null;
     if (!stopped) timer = setTimeout(loop, every);
@@ -78,8 +93,9 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
 
   return {
     once,
+    sweep,
     senders: prefixes,
-    start() { if (stopped && prefixes.length) { stopped = false; loop(); } return this; },
+    start() { if (stopped && (prefixes.length || scrub)) { stopped = false; loop(); } return this; },   // with no sender, still sweeps
     /** something was just queued: send it now rather than at the next look */
     nudge() { if (stopped) return; if (running) { again = true; return; } clearTimeout(timer); loop(); },
     async stop() { stopped = true; clearTimeout(timer); await running; },

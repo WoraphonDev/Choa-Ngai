@@ -23,7 +23,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, day, parse, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
+import { body, day, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
 import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
@@ -153,7 +154,7 @@ const BookingIn = z.object({
   city: z.string().regex(new RegExp(`^${CITY}$`)), trip: slug, departureId: uuid, day,
   adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
   guest: z.object({ firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100), email: z.string().trim().email().max(254),
-    phone: z.string().trim().min(6).max(30), countryCode: z.string().regex(/^[A-Z]{2}$/).optional().nullable() }),
+    phone, countryCode: z.string().regex(/^[A-Z]{2}$/).optional().nullable() }),
   pickupAddress: text(300), note: text(500), bikeRef: ref.optional(),
 });
 
@@ -175,6 +176,9 @@ export function partyPrice(t, adults, children = 0) {
     the seats for the whole party or nothing (sold_out / departure_closed), the emails and the traveller's bell.
     input: { departureId, day, adults, children, guest, pickupAddress, note } → { id, pin, b } */
 export async function insertTourBooking(tx, uid, t, input, { bikeId = null } = {}) {
+  /* blocked by the team (core.customer_blocks, 0055): no trips either, as no bikes (server/routes/customer.js) (QA M7) */
+  const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
+  if (blocked) fail(403, 'customer_blocked');
   const today = todayTh();
   if (input.day < today || input.day > addDays(today, L.ahead)) fail(422, 'bad_day');
   const dep = t.departures.find((d) => d.id === input.departureId);
@@ -508,7 +512,9 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
     const id = parse(uuid, c.req.param('id'));
     const input = parse(z.object({ day, reason: z.string().trim().min(3).max(300) }), await body(c));
     if (input.day < todayTh()) fail(422, 'bad_day');
+    /* it cancels every traveller's booking that day: the owner or a manager, with a recent sign-in (QA M14) */
     const res = await asShop(c, async (tx) => {
+      needFresh(c);
       const [d] = await tx`select d.id, t.title_th from tour.departures d join tour.trips t on t.id = d.trip_id where d.id = ${id} and d.shop_id = ${c.get('shopId')}`;
       if (!d) fail(404, 'not_found');
       await tx`insert into tour.departure_days (departure_id, day, shop_id) values (${id}, ${input.day}, ${c.get('shopId')}) on conflict do nothing`;
@@ -527,7 +533,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       }
       await audit(tx, c, 'tour.departure_close', 'tour.departure_days', `${id}:${input.day}`, null, { cancelled: list.length }, input.reason);
       return c.json({ closed: true, cancelled: list.length });
-    });
+    }, { write: true });
     onQueued();
     return res;
   });
@@ -540,7 +546,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       if (!dd) fail(404, 'not_closed');
       await audit(tx, c, 'tour.departure_open', 'tour.departure_days', `${id}:${input.day}`, null, null);
       return c.json({ closed: false });   // bookings cancelled when it closed stay cancelled: the travellers were told
-    });
+    }, { write: true });
   });
 
   return r;

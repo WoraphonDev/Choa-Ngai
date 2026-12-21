@@ -4,6 +4,10 @@
    the nearest of them saw. Unset: no proxy, so the TCP connection's own address. */
 import { getConnInfo } from '@hono/node-server/conninfo';
 
+/** the header the API itself writes with clientIp() before a request reaches Better Auth (server/app.js): Better Auth
+    reads only this one (better-auth.js advanced.ipAddress), never X-Forwarded-For, which a visitor can make up */
+export const CLIENT_IP_HEADER = 'x-chounngang-client-ip';
+
 export function clientIp(c, env = process.env) {
   const hops = Number(env.TRUST_PROXY || 0);
   if (hops > 0) {

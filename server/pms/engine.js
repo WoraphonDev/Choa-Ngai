@@ -13,7 +13,7 @@
    Work on one booking is serialised with an advisory lock, so a cancel never races its own delivery. */
 import { createPmsClient, ApiError, CHANNEL, MOCK_KEY } from './client.js';
 import { open } from './secrets.js';
-import { addDays } from '../lib/pricing.js';
+import { addDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
@@ -62,9 +62,11 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
   async function lineFor(tx, shopId, modelId, rate) {
     const [have] = await tx`select id, archived_at from shop.fleet_lines where shop_id = ${shopId} and bike_model_id = ${modelId}`;
     if (have && !have.archivedAt) return have.id;
-    const [line] = await tx`insert into shop.fleet_lines (shop_id, bike_model_id, units, base_price_per_day, source)
-      values (${shopId}, ${modelId}, 0, ${rate ?? 0}, 'pms')
-      on conflict (shop_id, bike_model_id) do update set archived_at = null, is_on_sale = true, source = 'pms'
+    /* with no usable rate the line waits off sale until the shop sets a price (QA M8: never ฿0 in search) */
+    const priced = rate >= MIN_DAY_PRICE;
+    const [line] = await tx`insert into shop.fleet_lines (shop_id, bike_model_id, units, base_price_per_day, source, is_on_sale)
+      values (${shopId}, ${modelId}, 0, ${priced ? rate : 0}, 'pms', ${priced})
+      on conflict (shop_id, bike_model_id) do update set archived_at = null, is_on_sale = shop.fleet_lines.base_price_per_day >= ${MIN_DAY_PRICE}, source = 'pms'
       returning id`;
     await tx`insert into shop.inventory_days (shop_id, fleet_line_id, day, units_total)
              select ${shopId}, ${line.id}, d::date, 0 from generate_series(current_date, current_date + ${AHEAD}::int, interval '1 day') d
@@ -113,7 +115,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
                  and u.status = 'active' and u.mapping_mode <> 'ignore'),
       counts as (select l.id, count(u.id)::int as n, min(u.rate) as rate from lines l left join live u on u.fleet_line_id = l.id group by l.id)
       update shop.fleet_lines f set units = c.n,
-        base_price_per_day = case when ${conn.priceSource} = 'pms' and c.rate is not null then c.rate else f.base_price_per_day end
+        base_price_per_day = case when ${conn.priceSource} = 'pms' and c.rate >= ${MIN_DAY_PRICE} then c.rate else f.base_price_per_day end   -- a rate under ฿10 is not taken (QA M8)
       from counts c where f.id = c.id`;
     await tx`
       insert into shop.inventory_days (shop_id, fleet_line_id, day, units_total)

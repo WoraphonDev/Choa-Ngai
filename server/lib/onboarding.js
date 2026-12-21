@@ -9,7 +9,7 @@ export async function setupOf(tx, shopId) {
   const [s] = await tx`
     select s.id, s.slug, s.status, s.name_th, s.name_en, s.area_name, s.address, s.phone, s.email, s.open_time::text as open_time,
            s.close_time::text as close_time, s.deposit_per_bike, s.description_th, s.description_en, s.established_year, s.language,
-           s.open_requested_at, s.review_note, s.listed_at, ci.code as city, ci.name_th as city_name,
+           s.open_requested_at, s.review_note, s.listed_at, ci.code as city, ci.name_th as city_name, ci.name_en as city_name_en,
            st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng,
            s.location::text is distinct from ci.centre_point::text as located,
            (select count(*) from shop.fleet_lines f where f.shop_id = s.id and f.archived_at is null and f.units > 0 and f.base_price_per_day > 0)::int as bike_lines,

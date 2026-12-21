@@ -89,6 +89,10 @@ export function hoursRoutes(r, { asShop, audit, manager }) {
       const [{ today }] = await tx`select (now() at time zone 'Asia/Bangkok')::date::text as today`;
       if (v.to < today) fail(422, 'past_date');
       if ((Date.parse(v.to) - Date.parse(v.from)) / 864e5 > 60) fail(422, 'closure_too_long');
+      /* one closure per day: a second over the same days would show twice and take away one of them half (QA L11) */
+      const [over] = await tx`select starts_on::text as from, ends_on::text as to from shop.closures
+                              where shop_id = ${sid} and archived_at is null and starts_on <= ${v.to}::date and ends_on >= ${v.from}::date limit 1`;
+      if (over) fail(409, 'closure_overlap', { from: over.from, to: over.to });
       const [k] = await tx`insert into shop.closures ${tx({ shop_id: sid, starts_on: v.from, ends_on: v.to, reason: v.reason })} returning id`;
       await audit(tx, c, 'shop.closure_add', 'shop.closures', k.id, null, v);
       return c.json(await state(tx, sid));

@@ -2,6 +2,8 @@
 # out to Cloudflare and brings requests to Caddy, which serves the pages and passes /api to the servers.
 #   cd deploy && docker compose up -d --build
 # Settings: deploy/.env (copy deploy/.env.example). Uploaded files live in Cloudflare R2 (STORAGE=s3).
+# Each container gets only the settings it uses, named below: the customer and shop API never sees the back office's
+# database password or money keys, and the back office never sees the photo, mail, PMS or sign-in keys (QA M15).
 
 name: chounngang
 
@@ -12,8 +14,6 @@ x-app: &app
     args:
       VITE_SITE_URL: https://${SITE_HOST:?set SITE_HOST in deploy/.env}
   image: chounngang-app
-  # the servers' settings: deploy/.env (ENV_FILE: another file, e.g. .env.local for the trial in docker-compose.local.yml)
-  env_file: ${ENV_FILE:-.env}
   restart: unless-stopped
   volumes:
     # files shops upload, only while STORAGE is not s3 (R2 is the plan: deploy/README.md); backed up with the VPS only
@@ -75,7 +75,41 @@ services:
       PORT: "8787"
       DATABASE_URL: postgres://chounngang_api:${DB_API_PASSWORD}@db:5432/chounngang
       DATABASE_WORKER_URL: postgres://chounngang_worker:${DB_WORKER_PASSWORD}@db:5432/chounngang
-      DATABASE_ADMIN_URL: postgres://chounngang_admin:${DB_ADMIN_PASSWORD}@db:5432/chounngang
+      NODE_ENV: ${NODE_ENV:-production}
+      DEV_LOGIN: ${DEV_LOGIN:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      ADMIN_URL: ${ADMIN_URL:-}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      PMS_SECRET_KEY: ${PMS_SECRET_KEY:-}
+      PIN_HASH_KEY: ${PIN_HASH_KEY:-}
+      STORAGE: ${STORAGE:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      UPLOAD_PUBLIC_URL: ${UPLOAD_PUBLIC_URL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      LINE_CHANNEL_ID: ${LINE_CHANNEL_ID:-}
+      LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      # online payments: off until docs/FINANCE-PLAN.md starts
+      PAYMENTS: ${PAYMENTS:-}
+      BOOKING_ONLINE: ${BOOKING_ONLINE:-}
+      STRIPE_CHECKOUT_KEY: ${STRIPE_CHECKOUT_KEY:-}
+      STRIPE_CHECKOUT_MODE: ${STRIPE_CHECKOUT_MODE:-}
+      STRIPE_BOOKING_CHECKOUT_KEY: ${STRIPE_BOOKING_CHECKOUT_KEY:-}
+      STRIPE_BOOKING_MODE: ${STRIPE_BOOKING_MODE:-}
+      STRIPE_BOOKING_SHOPS: ${STRIPE_BOOKING_SHOPS:-}
+      STRIPE_BOOKING_WEBHOOK_SECRET: ${STRIPE_BOOKING_WEBHOOK_SECRET:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:8787/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s
@@ -90,8 +124,22 @@ services:
     environment:
       ADMIN_PORT: "8789"
       DATABASE_ADMIN_URL: postgres://chounngang_admin:${DB_ADMIN_PASSWORD}@db:5432/chounngang
-      DATABASE_URL: ""
-      DATABASE_WORKER_URL: ""
+      NODE_ENV: ${NODE_ENV:-production}
+      DEV_LOGIN: ${DEV_LOGIN:-}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      ADMIN_URL: ${ADMIN_URL:-}
+      ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
+      # invoices to shops and money to shops: off until docs/FINANCE-PLAN.md starts
+      INVOICE_CHROMIUM: ${INVOICE_CHROMIUM:-/usr/bin/chromium}
+      INVOICE_ISSUER_NAME: ${INVOICE_ISSUER_NAME:-}
+      INVOICE_ISSUER_ADDRESS: ${INVOICE_ISSUER_ADDRESS:-}
+      INVOICE_ISSUER_TAX_ID: ${INVOICE_ISSUER_TAX_ID:-}
+      INVOICE_VAT_BPS: ${INVOICE_VAT_BPS:-}
+      STRIPE_CHECKOUT_MODE: ${STRIPE_CHECKOUT_MODE:-}
+      STRIPE_INVOICE_WEBHOOK_SECRET: ${STRIPE_INVOICE_WEBHOOK_SECRET:-}
+      STRIPE_BOOKING_MODE: ${STRIPE_BOOKING_MODE:-}
+      STRIPE_BOOKING_MONEY_KEY: ${STRIPE_BOOKING_MONEY_KEY:-}
+      BOOKING_MONEY_SEND: ${BOOKING_MONEY_SEND:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:8789/api/admin/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s
@@ -122,7 +170,8 @@ services:
 
   # the only way in from the internet (Cloudflare Zero Trust › Networks › Tunnels › the tunnel's token)
   tunnel:
-    image: cloudflare/cloudflared:latest
+    # a fixed version (QA L19): moved on by hand after reading its release notes
+    image: cloudflare/cloudflared:2026.12.2
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
@@ -148,9 +197,12 @@ services:
 
   # ... and copied to an R2 bucket every hour (deploy/backup-upload.sh)
   backup-upload:
-    image: rclone/rclone:latest
+    image: rclone/rclone:1.76.1
     environment:
       BACKUP_BUCKET: ${BACKUP_BUCKET:-}
+      # the copies are encrypted before they leave the VPS (rclone crypt), and those older than BACKUP_R2_KEEP_DAYS go (QA LM3)
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_R2_KEEP_DAYS: ${BACKUP_R2_KEEP_DAYS:-35}
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
       RCLONE_CONFIG_R2_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}

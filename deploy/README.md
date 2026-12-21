@@ -76,7 +76,7 @@ Cloudflare › R2 › สร้าง 3 bucket:
 |---|---|---|
 | `chounngang-photos` | เปิด: Settings › Custom Domains › `img.โดเมนของคุณ` | `S3_BUCKET`, `UPLOAD_PUBLIC_URL=https://img.โดเมนของคุณ` |
 | `chounngang-private` | **ปิด** (เอกสารบัตรประชาชน ทะเบียนการค้าของร้านที่สมัคร) | `S3_PRIVATE_BUCKET` |
-| `chounngang-backups` | **ปิด** · Settings › Object lifecycle rules ลบไฟล์อายุเกิน 30 วัน | `BACKUP_BUCKET` |
+| `chounngang-backups` | **ปิด** · ไฟล์ถูกเข้ารหัสก่อนส่งขึ้น และของเก่าเกิน `BACKUP_R2_KEEP_DAYS` (35 วัน) ถูกลบเอง · ตั้ง lifecycle rule 40 วันไว้กันพลาดอีกชั้นได้ | `BACKUP_BUCKET` |
 
 สร้างคีย์ที่ R2 › Manage R2 API Tokens 2 ชุด แยกกัน:
 - **ชุดแรก** สิทธิ์ Object Read & Write เฉพาะ `chounngang-photos` และ `chounngang-private` ใส่ใน `S3_ACCESS_KEY_ID` และ `S3_SECRET_ACCESS_KEY`
@@ -106,7 +106,8 @@ for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=
 ### 7. เริ่มระบบ
 ```bash
 docker compose build
-docker compose run --rm --no-deps api node scripts/check-production-config.mjs   # ต้องขึ้น "Configuration checks passed"
+docker compose run --rm --no-deps api node scripts/check-production-config.mjs --service=api       # ต้องขึ้น "Configuration checks passed"
+docker compose run --rm --no-deps admin node scripts/check-production-config.mjs --service=admin   # หลังบ้าน: ตรวจแยกกัน แต่ละตัวได้เฉพาะค่าของตัวเอง
 docker compose up -d
 docker compose ps          # ทุกบริการ running/healthy ส่วน migrate เป็น exited (0)
 docker compose logs migrate   # migration ที่รัน · role · ข้อมูลตั้งต้น 8 จุดหมาย
@@ -142,7 +143,9 @@ docker compose logs -f --tail=50 migrate api
 
 ## สำรองและกู้ข้อมูลคืน
 - `backup` สำรองฐานข้อมูลทั้งก้อนทุก 24 ชั่วโมง ไฟล์ `chounngang-<เวลา UTC>.dump` เก็บในเครื่อง 14 วัน
-- `backup-upload` ส่งไฟล์ขึ้น R2 (`chounngang-backups/db/`) ทุกชั่วโมง
+- `backup-upload` เข้ารหัสไฟล์ด้วย `BACKUP_PASSPHRASE` แล้วส่งขึ้น R2 (`chounngang-backups/db-encrypted/`) ทุกชั่วโมง ชื่อไฟล์ก็ถูกเข้ารหัส คนที่ได้คีย์ R2 ไปจึงเปิดไม่ได้ · ไม่ใส่ `BACKUP_PASSPHRASE` = ไม่ส่งขึ้นเลย
+- สำเนาบน R2 เก่ากว่า `BACKUP_R2_KEEP_DAYS` (35 วัน) ถูกลบ ข้อมูลของบัญชีที่ปิดไปแล้วจึงไม่ค้างตลอดไป
+- **เก็บ `BACKUP_PASSPHRASE` ไว้นอก VPS ด้วย** (เช่น ตัวจัดการรหัสผ่าน): VPS หายพร้อมรหัสนี้ = เปิดสำเนาบน R2 ไม่ได้
 - รูปที่ร้านอัปโหลดอยู่ใน R2 อยู่แล้ว ไม่ต้องสำรองแยก
 
 ```bash
@@ -156,7 +159,12 @@ docker compose stop api admin web
 docker compose exec backup sh -c 'pg_restore --clean --if-exists --no-owner -d chounngang /backups/<ไฟล์>.dump'
 docker compose up -d
 ```
-ถ้าไฟล์อยู่บน R2 เท่านั้น ให้ดาวน์โหลดจาก Cloudflare › R2 › `chounngang-backups` แล้ว `docker compose cp <ไฟล์> backup:/backups/` ก่อน
+ถ้าไฟล์อยู่บน R2 เท่านั้น ให้ดึงลงมาผ่าน `backup-upload` (ถอดรหัสระหว่างทางให้เอง) ใส่ไว้ใน `/backups` ก่อน:
+```bash
+docker compose run --rm --entrypoint sh -v chounngang_backups:/restore backup-upload -c \
+  'export RCLONE_CONFIG_SAFE_TYPE=crypt RCLONE_CONFIG_SAFE_REMOTE="r2:$BACKUP_BUCKET/db-encrypted"; \
+   export RCLONE_CONFIG_SAFE_PASSWORD="$(rclone obscure "$BACKUP_PASSPHRASE")"; rclone ls safe: && rclone copy safe:<ไฟล์>.dump /restore/'
+```
 
 ควรลองกู้ลงฐานข้อมูลทดลองทุก 3 เดือน เพื่อให้แน่ใจว่าไฟล์สำรองใช้ได้จริง
 

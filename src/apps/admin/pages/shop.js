@@ -65,7 +65,7 @@ const say = (e) => (e.code === 'deal_overlap' && e.body?.startsOn ? `ช่ว�
 export default {
   /* the shop first (route.data), so its name is the page's title; a shop that is not there shows below */
   load: (route) => adm(`/shops/${encodeURIComponent(route.params.id)}/page`).catch((e) => ({ missing: e.code || 'error' })),
-  head: (sub, app, route) => ({ eyebrow: 'หลังบ้าน › <a href="#/shops">ร้านเช่า</a>', title: esc(route?.data?.shop?.nameTh || 'หน้าร้าน'),
+  head: (sub, app, route) => ({ eyebrow: 'หลังบ้าน › <a href="#/shops">ร้านเช่า</a>', title: route?.data?.shop?.nameTh || 'หน้าร้าน',   // plain text: the shell escapes the title (QA M2)
     sub: route?.data?.shop ? `${esc(route.data.shop.nameEn || '')}${route.data.shop.nameEn ? ' · ' : ''}${esc(route.data.shop.city)} · /shop/${esc(route.data.shop.slug)}` : '' }),
   body: () => '<div class="cn-shpwrap" data-shop><p class="cn-loading">กำลังโหลด…</p></div>',
   mount(el, sub, app, route) {
