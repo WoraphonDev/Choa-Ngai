@@ -55,15 +55,6 @@ const insert = (table, cols, rows) => {
   out.push(`INSERT INTO ${table} (${cols.join(', ')}) VALUES\n${rows.map((r) => `  (${r.map(lit).join(', ')})`).join(',\n')};`, '');
 };
 
-/* ---------- sponsors (0063): the demo's made-up brands, never in a real database (the migration adds none) ---------- */
-const sponsorAd = (id) => DEMO_ADS.find((a) => a.sponsor === id);
-insert('ads.sponsors', ['id', 'code', 'name', 'tier', 'category_code', 'icon', 'color', 'tagline_th', 'offer_th', 'promo_code', 'cta_th',
-  'ad_title_th', 'ad_text_th', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
-  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id);
-    return [uid('sponsor', sp.id), sp.id, sp.name, sp.tier, sp.cat, sp.icon, sp.color, sp.sub, sp.offer, sp.code, sp.cta, ad?.title ?? null, ad?.text ?? null,
-      raw(`'{${(ad?.places || []).join(',')}}'`), sp.city ? uid('city', sp.city) : null, raw('current_date - 14'),
-      raw(sp.tier === 'main' ? 'current_date + 120' : sp.tier === 'gold' ? 'current_date + 60' : 'NULL'), i + 1]; }));
-
 /* ---------- names the demo only has in Thai ---------- */
 const CENTRE_EN = { 'ประตูท่าแพ': 'Tha Phae Gate', 'ถนนคนเดินปาย': 'Pai Walking Street', 'หาดป่าตอง': 'Patong Beach', 'หาดอ่าวนาง': 'Ao Nang Beach',
   'หาดเฉวง': 'Chaweng Beach', 'ท่าเรือแม่หาด': 'Mae Haad Pier', 'อนุสาวรีย์ชัยฯ': 'Victory Monument', 'หาดพัทยา': 'Pattaya Beach' };
@@ -82,6 +73,16 @@ const placeOfCity = (code) => PLACES.find((p) => p.city === code);
 insert('catalog.cities', ['id', 'code', 'slug', 'name_th', 'name_en', 'name_zh', 'centre_name_th', 'centre_name_en', 'centre_point', 'is_island', 'sort_order'],
   cat.CITIES.map((c, i) => { const p = placeOfCity(c.id);
     return [uid('city', c.id), c.id, p.id, c.name, c.en, p.name.zh, c.centre, CENTRE_EN[c.centre] ?? c.centre, `POINT(${c.at[1]} ${c.at[0]})`, p.island, i]; }));
+
+/* ---------- sponsors (0063): the demo's made-up brands, never in a real database (the migration adds none).
+   After the cities: a sponsor may be shown in one city only (city_id) ---------- */
+const sponsorAd = (id) => DEMO_ADS.find((a) => a.sponsor === id);
+insert('ads.sponsors', ['id', 'code', 'name', 'tier', 'category_code', 'icon', 'color', 'tagline_th', 'offer_th', 'promo_code', 'cta_th',
+  'ad_title_th', 'ad_text_th', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
+  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id);
+    return [uid('sponsor', sp.id), sp.id, sp.name, sp.tier, sp.cat, sp.icon, sp.color, sp.sub, sp.offer, sp.code, sp.cta, ad?.title ?? null, ad?.text ?? null,
+      raw(`'{${(ad?.places || []).join(',')}}'`), sp.city ? uid('city', sp.city) : null, raw('current_date - 14'),
+      raw(sp.tier === 'main' ? 'current_date + 120' : sp.tier === 'gold' ? 'current_date + 60' : 'NULL'), i + 1]; }));
 /* the guide below each destination (0020): districts from the shops' area names, places people arrive at from src/data/nearby.js */
 const districtId = (city, slug) => uid('district', `${city}:${slug}`), placeId = (city, slug) => uid('place', `${city}:${slug}`);
 insert('catalog.districts', ['id', 'city_id', 'slug', 'name_th', 'name_en', 'name_zh', 'centre_point', 'sort_order'],
@@ -294,7 +295,7 @@ insert('msg.messages', ['shop_id', 'thread_id', 'sender_type', 'sender_user_id',
 /* ---------- bikes free per day: 60 days back to 180 ahead ---------- */
 const sold = demoBookings.filter((b) => ['confirmed', 'riding'].includes(b.status))
   .flatMap((b) => cat.daysOf(b.from, b.to, b.pick, b.drop).flatMap((d) => b.lines.map((l) => [lineId(b.shopId, l.model), dayOf(d), l.qty])));
-out.push(`-- shop.inventory_days: ทุกรุ่นของทุกร้าน ตั้งแต่ 60 วันก่อนถึง 180 วันข้างหน้า
+out.push(`-- shop.inventory_days: ทุกรุ่นของทุกร้าน ตั้งแต่ 60 วันก่อนถึง 365 วันข้างหน้า (เท่ากับที่ร้านได้เมื่อเพิ่มรุ่นรถ: POST /partner/fleet)
 -- units_blocked = รถที่ออกจากหน้าร้านหรือ PMS: ระดับความยุ่งต่อสัปดาห์ 0–75% (+8% ศุกร์–อาทิตย์) แบบเดียวกับ outOn() ในเดโม
 -- แต่คำนวณด้วย hashtext() ของ Postgres ตัวเลขรายวันจึงไม่ตรงกับเดโมทุกวัน
 INSERT INTO shop.inventory_days (shop_id, fleet_line_id, day, units_total, units_blocked)
@@ -302,7 +303,7 @@ SELECT f.shop_id, f.id, d::date, f.units,
        least(f.units, floor((((hashtext(f.id::text || ':' || floor(extract(epoch FROM d) / 604800)::text) & 2147483647) % 1000) / 1000.0 * 0.75
              + CASE WHEN extract(isodow FROM d) IN (5, 6, 7) THEN 0.08 ELSE 0 END) * f.units)::int)
 FROM shop.fleet_lines f
-CROSS JOIN generate_series(current_date - 60, current_date + 180, interval '1 day') AS d;
+CROSS JOIN generate_series(current_date - 60, current_date + 365, interval '1 day') AS d;
 `);
 if (sold.length) out.push(`-- รถที่การจองตัวอย่างที่ยังไม่จบใช้อยู่
 UPDATE shop.inventory_days d SET units_sold = d.units_sold + x.qty
@@ -322,5 +323,23 @@ BEGIN;
 SET LOCAL TIME ZONE 'Asia/Bangkok';
 `;
 mkdirSync('db/seed', { recursive: true });
+/* ---------- shop rules and ready answers (0064): the migration fills them for the shops already there when it runs, and the
+   seed loads after every migration, so the demo's shops get the same here: full tank, 18 / 21, cash and transfer
+   (+ card, + English from the shop's services), and the starting ready answers ---------- */
+out.push(`-- shop.shop_rules และ msg.quick_replies: ชุดเริ่มต้นของทุกร้าน แบบเดียวกับที่ 0064_shop_rules.sql ใส่ให้ร้านที่มีอยู่ตอนรัน
+INSERT INTO shop.shop_rules (shop_id, pay_methods, languages, created_by)
+SELECT s.id,
+       CASE WHEN EXISTS (SELECT 1 FROM shop.shop_facilities sf JOIN catalog.facilities f ON f.id = sf.facility_id
+                         WHERE sf.shop_id = s.id AND sf.archived_at IS NULL AND f.code = 'card')
+            THEN '{cash,transfer,card}'::text[] ELSE '{cash,transfer}'::text[] END,
+       CASE WHEN EXISTS (SELECT 1 FROM shop.shop_facilities sf JOIN catalog.facilities f ON f.id = sf.facility_id
+                         WHERE sf.shop_id = s.id AND sf.archived_at IS NULL AND f.code = 'english')
+            THEN '{th,en}'::text[] ELSE '{th}'::text[] END,
+       NULL
+FROM shop.shops s
+ON CONFLICT DO NOTHING;
+DO $$ BEGIN PERFORM shop.seed_quick_replies(id) FROM shop.shops; END $$;
+`);
+
 writeFileSync('db/seed/demo.sql', head + '\n' + out.join('\n') + '\nCOMMIT;\n');
 console.log(`wrote db/seed/demo.sql: ${bookings.length} bookings (${demoBookings.length} from the demo, ${reviewRows.length} behind reviews), ${cat.SHOPS.length} shops, ${mediaRows.length} photos, ${threads.length} chats`);

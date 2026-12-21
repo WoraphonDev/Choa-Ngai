@@ -1887,6 +1887,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-setup__steps li.is-done .cn-setup__n { background: var(--gk-good, #1f9d55); border-color: transparent; color: #fff; }
 .cn-setup__n svg { width: 14px; height: 14px; }
 .cn-setup__card { display: grid; gap: 14px; padding: 18px 20px; }
+.cn-setup__card > * { min-width: 0; }   /* a wide table inside scrolls in its own box, not the page (SYSTEM-CHECK ข้อ 3) */
 .cn-setup__card .cn-h3 { margin: 0; }
 .cn-setup__card textarea { width: 100%; resize: vertical; }
 .cn-setup__card .gk-field small { font-size: .78rem; }
@@ -3447,12 +3448,15 @@ p.cn-case__title:empty { display: none; }
 .cn-cms__bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .cn-cms__tools, .cn-cms__end { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 .cn-cms__find { width: 260px; max-width: 100%; }
+.cn-cms__tools [data-filters] { max-width: 100%; min-width: 0; }   /* the filter buttons scroll sideways on a phone (SYSTEM-CHECK ข้อ 3) */
+.cn-cms__tools [data-filters] > .gk-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .cn-cms__card { padding: 0; overflow: hidden; min-width: 0; }
 .cn-cms__card > .gk-table-wrap { border: 0; border-radius: 0; }
 .cn-cms__card > .gk-empty { padding: 36px 16px; }
 .cn-cms__hint, .cn-cms__note { margin: 0; font-size: var(--gk-fs-xs); display: flex; gap: 6px; align-items: flex-start; }
 .cn-cms__note { padding: 10px 16px; }
 .cn-cms__hint svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.cn-cms__hint > span { min-width: 0; overflow-wrap: anywhere; }   /* a long {setting.key} breaks instead of pushing the page wide */
 .cn-cms__name b, .cn-cms__name a { display: block; }
 .cn-cms__name small, .cn-cms__sub { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); margin-top: 2px; }
 .cn-cms__name .cn-logo { margin-bottom: 2px; }

@@ -152,6 +152,13 @@ export function finish(app, { self, sync = [], footer } = {}) {
   app.on('route', () => setTimeout(showTab, 80));
   setTimeout(showTab, 300);
 
+  /* the bell's number stops at 99+ (docs/SYSTEM-CHECK.md ข้อ 5): the kit writes it as it is, so a long list filled the badge */
+  const capBell = () => { const n = document.querySelector('.gk-top__bell .gk-bell__n'); if (n && /^\d+$/.test(n.textContent) && +n.textContent > 99) n.textContent = '99+'; };
+  const setBell = app.setBell;
+  app.setBell = (n) => { setBell(n); capBell(); };
+  capBell();
+  app.on('route', capBell);
+
   /* every <select> is the kit's dropdown, never the browser's own list: wherever and whenever one is drawn */
   const dress = (n) => { if (n.nodeType === 1 && (n.matches('select') || n.querySelector('select'))) dropdowns(n); };
   new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(dress))).observe(document.body, { childList: true, subtree: true });

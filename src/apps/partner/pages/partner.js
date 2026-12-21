@@ -54,6 +54,9 @@ function reservations() {
 const SRC = { ota: [BRAND, 'accent'], walkin: [T('หน้าร้าน·walkin'), 'plain'] };
 /** time left until a deadline: "1 ชม. 20 นาที" */
 const leftText = (t) => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60e3)); return m >= 60 ? (m % 60 ? T('{h} ชม. {m} นาที', { h: Math.floor(m / 60), m: m % 60 }) : T('{h} ชม.', { h: Math.floor(m / 60) })) : T('{m} นาที', { m }); };
+/* a row of /partner/overview (รับรถวันนี้ คืนรถวันนี้ กำลังจะถึง) the way resRow draws one: the server counts every booking,
+   not only the ones the page has loaded (SYSTEM-CHECK ข้อ 1) */
+const fromServer = (x) => ({ booking: x.refNo, model: x.model, guest: x.guest || '', days: x.rentalDays, start: x.fromDay, end: x.toDay, src: 'ota', total: Number(x.totalAmount) / 100 });
 const resRow = (r, what) => `<li class="cn-pres"><img src="${MODELS[r.model] ? modelPhoto(MODELS[r.model], shop()) : ''}" alt=""><span>${r.booking ? `<a href="#/bookings/${r.booking}"><b>${esc(r.guest)}</b></a>` : `<b>${esc(r.guest)}</b>`}<small>${esc(MODELS[r.model]?.name ?? r.model)} · ${daysText(r.days)} · ${dShort(r.start)} – ${dShort(r.end)}</small></span>${C.tag(...SRC[r.src])}<b>${what}</b></li>`;
 
 const overview = {
@@ -69,7 +72,9 @@ const overview = {
     const walk = ov ? 0 : month.filter((r) => r.src === 'walkin').reduce((n, r) => n + r.total, 0);
     const fee = ov ? Number(ov.commission30d) / 100 : ota * rate();   // the commission booked on each booking, not the rate times the total
     const nMonth = ov ? ov.bookings30d : month.length, nOta = ov ? ov.bookings30d : month.filter((r) => r.src === 'ota').length;
-    const picks = res.filter((r) => r.start === t), drops = res.filter((r) => r.end === t), soon = res.filter((r) => r.start > t).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
+    const picks = ov?.pickupsToday ? ov.pickupsToday.map(fromServer) : res.filter((r) => r.start === t);
+    const drops = ov?.returnsDue ? ov.returnsDue.map(fromServer) : res.filter((r) => r.end === t);   // the server's: due today, and any late
+    const soon = ov?.soon ? ov.soon.map(fromServer) : res.filter((r) => r.start > t).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
     const over = store.overbookings();
     return `
     ${over.length ? `<section class="cn-over" data-rise role="alert">
@@ -110,7 +115,9 @@ const overview = {
     }));
     const t = today(), res = reservations();
     const days = Array.from({ length: 14 }, (_, i) => iso(addDays(t, i - 13)));
-    const sum = (src) => days.map((d) => res.filter((r) => r.src === src && r.start === d).reduce((n, r) => n + r.total, 0));
+    const daily = store.remote ? store.partnerOverview()?.daily : null;   // the server's money of each day, over every booking
+    const sum = (src) => (daily && src === 'ota' ? days.map((d) => Number(daily.find((x) => x.day === d)?.total || 0) / 100)
+      : days.map((d) => res.filter((r) => r.src === src && r.start === d).reduce((n, r) => n + r.total, 0)));
     const chart = C.lineChart(el.querySelector('#cn-chart'), {
       labels: days.map((d) => dShort(d)), area: true, smooth: true, format: baht, label: T('รายได้ต่อวัน'),
       /* walk-in rentals are not recorded anywhere on the API: only the bookings, never a made-up second line */

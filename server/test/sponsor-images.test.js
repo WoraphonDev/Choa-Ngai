@@ -1,7 +1,8 @@
 /* A sponsor's logo and ad picture (0068_sponsor_images.sql, แบบ B in output/design/sponsor-images): the back office
-   uploads them (server/admin/content.js), the site gets their addresses from /api/sponsors. Uses the dev database's
-   demo sponsor saferide and puts its pictures back as they were. Skipped without DATABASE_URL, DATABASE_WORKER_URL
-   and DATABASE_ADMIN_URL. */
+   uploads them (server/admin/content.js), the site gets their addresses from /api/sponsors. Makes a sponsor of its own
+   (no ad placements, so no ad shows it) and archives it after, with its files taken off the storage: a demo sponsor's
+   real pictures are never touched (a new picture removes the one before it). Skipped without DATABASE_URL,
+   DATABASE_WORKER_URL and DATABASE_ADMIN_URL. */
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
@@ -27,7 +28,7 @@ describe('a logo is made a transparent square', () => {
 });
 
 describe('sponsor pictures', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL' }, () => {
-  let sql, worker, adminDb, app, admin, staff, support, sponsor, was, storage;
+  let sql, worker, adminDb, app, admin, staff, support, sponsor, storage;
   const call = async (a, path, { token, ...init } = {}) => {
     const isForm = init.body instanceof FormData;
     const res = await a.request(path, { ...init, headers: { ...(!isForm && init.body && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }) },
@@ -51,20 +52,23 @@ describe('sponsor pictures', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_U
     staff = await login('admin@example.com');
     const [sup] = await adminDb`select u.email from core.platform_staff p join core.users u on u.id = p.user_id where p.role = 'support' and p.archived_at is null limit 1`;
     support = sup ? await login(sup.email) : null;
-    [sponsor] = await adminDb`select id, code, logo_key, image_key from ads.sponsors where code = 'saferide'`;
-    was = { logoKey: sponsor.logoKey, imageKey: sponsor.imageKey };
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    const made = await adm('/sponsors', { method: 'POST', body: { code: `t-img-${Date.now().toString(36)}`, name: 'Picture Test', tier: 'partner', categoryCode: 'net',
+      icon: 'globe', color: '#2563eb', taglineTh: 'แบรนด์ทดสอบรูป', offerTh: 'ข้อเสนอทดสอบรูป', ctaTh: 'รับสิทธิ์', placements: [], adTitleTh: null, adTextTh: null,
+      cityId: null, startsOn: today, endsOn: null, reason: 'ทดสอบรูปของแบรนด์' } });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    [sponsor] = await adminDb`select id, code from ads.sponsors where id = ${made.json.sponsor.id}`;
   });
   after(async () => {
     if (sponsor) {
       const [now] = await adminDb`select logo_key, image_key from ads.sponsors where id = ${sponsor.id}`;
-      await adminDb`update ads.sponsors set logo_key = ${was.logoKey}, image_key = ${was.imageKey} where id = ${sponsor.id}`;
-      for (const k of [now.logoKey, now.imageKey]) if (k && k !== was.logoKey && k !== was.imageKey) await storage.remove(k).catch(() => {});
+      for (const k of [now?.logoKey, now?.imageKey]) if (k) await storage.remove(k).catch(() => {});
+      await adminDb`update ads.sponsors set logo_key = null, image_key = null, archived_at = now() where id = ${sponsor.id}`;
     }
     await Promise.all([sql?.end(), worker?.end(), adminDb?.end()]);
   });
 
   it('uploads a logo and an ad picture, shows them on the site, and takes them away', async () => {
-    assert.ok(sponsor, 'the demo sponsor saferide (db/seed/demo.sql)');
     const up = await adm(`/sponsors/${sponsor.id}/pictures/logo`, { method: 'POST', body: await form(await png(400, 300)) });
     assert.equal(up.status, 201, JSON.stringify(up.json));
     assert.match(up.json.url, /\/uploads\/sponsors\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/);

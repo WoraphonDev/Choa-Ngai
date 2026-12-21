@@ -12,6 +12,7 @@ import { adm, problem, askReason, when } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 import { linkTo } from '../../shell.js';
 import { answerHtml } from '../../../data/faqs.js';
+import { SETTINGS } from '../../../config.js';
 import { SECTIONS } from '../../../data/places.js';
 
 const LANGS = [['th', 'ไทย'], ['en', 'English'], ['zh', '中文']];
@@ -51,7 +52,7 @@ export const faqsPage = {
         <div class="cn-cms__end"><a class="gk-btn gk-btn--sm gk-btn--ghost" href="${esc(linkTo('customer', 'help'))}" target="_blank" rel="noopener">${icon('eye')}<span>ดูหน้าช่วยเหลือ</span></a>
         ${C.btn('เพิ่มคำถาม', { variant: 'primary', size: 'sm', icon: 'plus', attrs: 'data-add' })}</div></div>
       <div class="gk-card cn-cms__card" data-main><p class="cn-loading">กำลังโหลด…</p></div>
-      <p class="cn-muted cn-cms__hint">${icon('info')} คำตอบใส่ลิงก์ได้แบบ <code>[ข้อความ](partner:join)</code> และใส่ค่าตั้งค่ากลางแบบ <code>{booking.free_cancel_hours}</code> ซึ่งจะแสดงค่าปัจจุบันเสมอ</p>
+      <p class="cn-muted cn-cms__hint">${icon('info')}<span>คำตอบใส่ลิงก์ได้แบบ <code>[ข้อความ](partner:join)</code> และใส่ค่าตั้งค่ากลางแบบ <code>{booking.late_day_minutes}</code> (ชื่อตามหน้าค่าตั้งค่ากลาง) ซึ่งจะแสดงค่าปัจจุบันเสมอ ตอนนี้แสดงเป็น <b>${esc(SETTINGS['booking.late_day_minutes'])}</b> · ดูคำตอบที่แสดงจริงได้ในหน้าต่างแก้ไข</span></p>
     </div>`,
   async mount(el) {
     const main = el.querySelector('[data-main]'), filters = el.querySelector('[data-filters]');
@@ -93,7 +94,7 @@ export const faqsPage = {
       const langBlock = (l, label) => `<div data-lang="${l}"${l === 'th' ? '' : ' hidden'}>
         ${input(`question_${l}`, `คำถาม (${label})${l === 'th' ? '' : ' ไม่บังคับ'}`, f?.[`question${l[0].toUpperCase()}${l[1]}`], 'maxlength="200"')}
         ${area(`answer_${l}`, `คำตอบ (${label})`, f?.[`answer${l[0].toUpperCase()}${l[1]}`], 6, `maxlength="2000" data-answer="${l}"`)}
-        <div class="cn-cms__preview"><small class="cn-muted">ตัวอย่างที่ลูกค้าเห็น</small><div data-preview="${l}"></div></div></div>`;
+        <div class="cn-cms__preview"><small class="cn-muted">ตัวอย่างที่ลูกค้าเห็น</small><div data-preview="${l}"></div><div data-unknown="${l}"></div></div></div>`;
       sheet({
         title: isNew ? 'เพิ่มคำถาม' : esc(f.questionTh),
         meta: (isNew ? '' : `<p class="cn-muted cn-small">${esc(groupName(f.groupCode))} · <code>${esc(f.code)}</code> · แก้ล่าสุด ${esc(f.updatedBy || '')} ${when(f.updatedAt)}</p>
@@ -111,7 +112,18 @@ export const faqsPage = {
           ${C.btn('บันทึกเป็นร่าง', { size: 'sm', attrs: 'data-save="draft"' })}${C.btn('บันทึกและเผยแพร่', { variant: 'primary', size: 'sm', attrs: 'data-save="publish"' })}`),
         onMount: (box, close) => {
           bindLangs(box);
-          const preview = (l) => { const p = box.querySelector(`[data-preview="${l}"]`); if (p) p.innerHTML = answerHtml(val(box, `answer_${l}`), linkTo) || '<span class="cn-muted">—</span>'; };
+          /* a {key} that is not a setting shows on the help page as typed: say so under the preview (SYSTEM-CHECK ข้อ 6) */
+          const unknownShown = {};
+          const warnUnknown = (l, text) => {
+            const keys = [...new Set([...text.matchAll(/\{([a-z_]+\.[a-z_.]+)\}/g)].map((m) => m[1]).filter((k) => !(k in SETTINGS)))];
+            const box2 = box.querySelector(`[data-unknown="${l}"]`);
+            if (!box2 || unknownShown[l] === keys.join()) return;
+            unknownShown[l] = keys.join(); box2.innerHTML = '';
+            if (keys.length) C.alert(box2, { tone: 'warn', look: 'soft', title: 'ไม่พบค่าตั้งค่านี้',
+              body: `${keys.map((k) => `<code>{${esc(k)}}</code>`).join(' ')} จะแสดงเป็นข้อความตามที่พิมพ์ ดูชื่อที่ถูกต้องในหน้าค่าตั้งค่ากลาง` });
+          };
+          const preview = (l) => { const p = box.querySelector(`[data-preview="${l}"]`), text = val(box, `answer_${l}`);
+            if (p) p.innerHTML = answerHtml(text, linkTo) || '<span class="cn-muted">—</span>'; warnUnknown(l, text || ''); };
           LANGS.forEach(([l]) => { preview(l); box.querySelector(`[data-answer="${l}"]`)?.addEventListener('input', () => preview(l)); });
           box.querySelectorAll('[data-save]').forEach((b) => b.addEventListener('click', async () => {
             fail(box, '');
@@ -186,7 +198,7 @@ export const areaGuidesPage = {
       <div class="cn-cms__bar"><div class="cn-cms__tools"><span class="cn-cms__legend">${dot('published')} เผยแพร่ ${dot('reviewed')} ตรวจแล้ว ${dot('draft')} ร่าง ${dot(null)} ยังไม่มี</span></div>
         <div class="cn-cms__end">${C.seg('alang', LANGS, 'th', { size: 'sm' })}</div></div>
       <div class="gk-card cn-cms__card" data-main><p class="cn-loading">กำลังโหลด…</p></div>
-      <p class="cn-muted cn-cms__hint">${icon('info')} ตัวเลข ราคา และร้านในหน้าจุดหมายสร้างจากข้อมูลจริงเสมอ หน้านี้เป็นเนื้อหาเสริมจากคนในพื้นที่ เขียนตาม docs/content/fact-sheet-template.md</p>
+      <p class="cn-muted cn-cms__hint">${icon('info')}<span>ตัวเลข ราคา และร้านในหน้าจุดหมายสร้างจากข้อมูลจริงเสมอ หน้านี้เป็นเนื้อหาเสริมจากคนในพื้นที่ เขียนตาม docs/content/fact-sheet-template.md</span></p>
     </div>`,
   async mount(el) {
     const main = el.querySelector('[data-main]');

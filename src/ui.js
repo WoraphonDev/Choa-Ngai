@@ -49,6 +49,16 @@ export const dShort = (d) => F.short.format(asDate(d));
 export const dLong = (d) => F.long.format(asDate(d));
 export const dDM = (d) => F.dm.format(asDate(d));
 export const dDMY = (d) => F.dmy.format(asDate(d));
+/** a list of months, newest first, as <option>s ("ธันวาคม 2569" in Thai): for a <select>, which the kit draws as its
+    dropdown, in place of <input type="month">, which shows the browser's own words ("December 2026", SYSTEM-CHECK ข้อ 7).
+    last: the newest month, 'YYYY-MM'; value: the one picked (added if it is older than the list) */
+export function monthOptions(last, value = last, count = 36) {
+  const name = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const [y, m] = last.split('-').map(Number);
+  const months = Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
+  if (value && value <= last && !months.includes(value)) months.push(value);
+  return months.map((ym) => `<option value="${ym}"${ym === value ? ' selected' : ''}>${name.format(new Date(`${ym}-01T00:00:00Z`))}</option>`).join('');
+}
 /** "14 ธ.ค. 10:00" for a moment */
 export const dTime = (d) => `${F.dm.format(new Date(d))} ${String(new Date(d).getHours()).padStart(2, '0')}:${String(new Date(d).getMinutes()).padStart(2, '0')}`;
 export const daysText = (n) => t(n === 1 ? '{n} วัน·1' : '{n} วัน', { n });

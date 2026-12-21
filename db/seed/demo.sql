@@ -8,17 +8,6 @@
 BEGIN;
 SET LOCAL TIME ZONE 'Asia/Bangkok';
 
--- ads.sponsors: 8 แถว
-INSERT INTO ads.sponsors (id, code, name, tier, category_code, icon, color, tagline_th, offer_th, promo_code, cta_th, ad_title_th, ad_text_th, placements, city_id, starts_on, ends_on, sort_order) VALUES
-  ('85a33087-a60a-5c9a-9299-675042dac390', 'saferide', 'SafeRide', 'main', 'safety', 'lock', '#2563eb', 'ประกันขับขี่รายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ เริ่ม ฿39/วัน คุ้มครองค่ารักษา ฿100,000', 'SAFE39', 'ดูความคุ้มครอง', 'ขี่เที่ยวอุ่นใจ คุ้มครองรายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ ซื้อออนไลน์ 1 นาที เริ่ม ฿39/วัน', '{feed,detail,saved}', NULL, current_date - 14, current_date + 120, 1),
-  ('5520b8c2-2392-517c-adae-678127a6e850', 'ploen', 'Ploen Helmets', 'main', 'safety', 'moto', '#f2542d', 'หมวกกันน็อกมาตรฐาน มอก.', 'เช่าหมวกเต็มใบสะอาด ส่งถึงที่พัก ลด 20% สำหรับผู้เช่า เช่าง่าย', 'PLOEN20', 'เลือกไซซ์หมวก', 'หมวกเต็มใบ ส่งถึงที่พัก', 'สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า เช่าง่าย ลด 20%', '{feed,detail,saved}', NULL, current_date - 14, current_date + 120, 2),
-  ('3ba776c9-1124-5a53-a98e-c855524bb24b', 'tuktik', 'Tuktik eSIM', 'gold', 'net', 'globe', '#0f9f9a', 'เน็ตเที่ยวไทย', 'eSIM 15GB 8 วัน ฿199 สแกนแล้วใช้ได้ทันที', 'RIDE15', 'รับ eSIM', 'เปิดแผนที่ได้ทุกโค้ง', 'eSIM 15GB 8 วัน ฿199 ไม่ต้องเปลี่ยนซิม', '{feed,saved}', NULL, current_date - 14, current_date + 60, 3),
-  ('a170785e-abc7-501a-b7b9-942d1b2257a9', 'fuelgo', 'FuelGo', 'gold', 'fuel', 'droplet', '#e0a100', 'บัตรเติมน้ำมัน', 'เติมน้ำมันครบ ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการทั่วประเทศ', 'FUEL30', 'สมัครบัตร', 'เติมน้ำมันได้เงินคืน', 'ทุก ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการ', '{feed,detail}', NULL, current_date - 14, current_date + 60, 4),
-  ('4fbe3f30-4bcd-5977-bea6-bc0131295288', 'riverlight', 'Riverlight', 'gold', 'stop', 'home', '#7c4dff', 'เกสต์เฮาส์ริมน้ำ เชียงใหม่', 'พักริมแม่น้ำปิง มีที่จอดมอเตอร์ไซค์ในร่ม ลด 15%', 'RIVER15', 'เช็กห้องว่าง', 'ที่พักมีที่จอดรถในร่ม', 'ริมแม่น้ำปิง 10 นาทีถึงเมืองเก่า ลด 15%', '{feed,detail}', '8ce654ec-312e-5c9e-aa31-a7dc510c39ad', current_date - 14, current_date + 60, 5),
-  ('6873cee3-d769-5200-b53f-6926abe23e87', 'mapmate', 'MapMate', 'partner', 'net', 'pin', '#16a34a', 'แผนที่ออฟไลน์', 'เส้นทางขี่เที่ยว 120 เส้นทาง ใช้ได้แม้ไม่มีสัญญาณ', 'MAPFREE', 'ดาวน์โหลด', 'เส้นทางลูป 1864 โค้ง', 'แผนที่ออฟไลน์ จุดแวะพัก ปั๊ม และจุดชมวิว', '{feed,detail}', NULL, current_date - 14, NULL, 6),
-  ('83c1eeed-2b13-553f-87b9-bb4975972ebc', 'doi', 'Doi Roasters', 'partner', 'stop', 'coffee', '#8a5a3b', 'คาเฟ่บนดอย', 'โชว์หน้าการจองรับกาแฟแก้วที่สองฟรี', 'DOI2', 'ดูสาขา', 'แวะพักที่คาเฟ่บนดอย', 'โชว์หน้าการจอง รับกาแฟแก้วที่สองฟรี', '{feed,saved}', NULL, current_date - 14, NULL, 7),
-  ('5d54b04b-5ab9-5b81-a087-58581ee35fab', 'katasurf', 'Kata Surf Club', 'partner', 'stop', 'droplet', '#0ea5e9', 'คลาสโต้คลื่น ภูเก็ต', 'คลาสเริ่มต้น 2 ชม. ลด ฿200', 'WAVE200', 'จองคลาส', 'ขี่ไปเล่นเซิร์ฟที่กะตะ', 'คลาสเริ่มต้น 2 ชม. พร้อมครูและบอร์ด', '{feed,detail}', '597e3c52-123e-56a7-b885-078612f9a95b', current_date - 14, NULL, 8);
-
 -- catalog.cities: 8 แถว
 INSERT INTO catalog.cities (id, code, slug, name_th, name_en, name_zh, centre_name_th, centre_name_en, centre_point, is_island, sort_order) VALUES
   ('8ce654ec-312e-5c9e-aa31-a7dc510c39ad', 'cnx', 'chiang-mai', 'เชียงใหม่', 'Chiang Mai', '清迈', 'ประตูท่าแพ', 'Tha Phae Gate', 'POINT(98.9933 18.7877)', false, 0),
@@ -29,6 +18,17 @@ INSERT INTO catalog.cities (id, code, slug, name_th, name_en, name_zh, centre_na
   ('7d3f2a5f-ebf1-5a8b-8df8-1153dc3a40ee', 'kto', 'koh-tao', 'เกาะเต่า', 'Koh Tao', '涛岛', 'ท่าเรือแม่หาด', 'Mae Haad Pier', 'POINT(99.825 10.086)', true, 5),
   ('c6f00fce-6a72-56cd-9dee-7e8bc7b2c0b4', 'bkk', 'bangkok', 'กรุงเทพฯ', 'Bangkok', '曼谷', 'อนุสาวรีย์ชัยฯ', 'Victory Monument', 'POINT(100.538 13.765)', false, 6),
   ('082dcb8f-a330-5bee-9c2c-94a6e7ebea69', 'pty', 'pattaya', 'พัทยา', 'Pattaya', '芭提雅', 'หาดพัทยา', 'Pattaya Beach', 'POINT(100.883 12.936)', false, 7);
+
+-- ads.sponsors: 8 แถว
+INSERT INTO ads.sponsors (id, code, name, tier, category_code, icon, color, tagline_th, offer_th, promo_code, cta_th, ad_title_th, ad_text_th, placements, city_id, starts_on, ends_on, sort_order) VALUES
+  ('85a33087-a60a-5c9a-9299-675042dac390', 'saferide', 'SafeRide', 'main', 'safety', 'lock', '#2563eb', 'ประกันขับขี่รายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ เริ่ม ฿39/วัน คุ้มครองค่ารักษา ฿100,000', 'SAFE39', 'ดูความคุ้มครอง', 'ขี่เที่ยวอุ่นใจ คุ้มครองรายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ ซื้อออนไลน์ 1 นาที เริ่ม ฿39/วัน', '{feed,detail,saved}', NULL, current_date - 14, current_date + 120, 1),
+  ('5520b8c2-2392-517c-adae-678127a6e850', 'ploen', 'Ploen Helmets', 'main', 'safety', 'moto', '#f2542d', 'หมวกกันน็อกมาตรฐาน มอก.', 'เช่าหมวกเต็มใบสะอาด ส่งถึงที่พัก ลด 20% สำหรับผู้เช่า เช่าง่าย', 'PLOEN20', 'เลือกไซซ์หมวก', 'หมวกเต็มใบ ส่งถึงที่พัก', 'สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า เช่าง่าย ลด 20%', '{feed,detail,saved}', NULL, current_date - 14, current_date + 120, 2),
+  ('3ba776c9-1124-5a53-a98e-c855524bb24b', 'tuktik', 'Tuktik eSIM', 'gold', 'net', 'globe', '#0f9f9a', 'เน็ตเที่ยวไทย', 'eSIM 15GB 8 วัน ฿199 สแกนแล้วใช้ได้ทันที', 'RIDE15', 'รับ eSIM', 'เปิดแผนที่ได้ทุกโค้ง', 'eSIM 15GB 8 วัน ฿199 ไม่ต้องเปลี่ยนซิม', '{feed,saved}', NULL, current_date - 14, current_date + 60, 3),
+  ('a170785e-abc7-501a-b7b9-942d1b2257a9', 'fuelgo', 'FuelGo', 'gold', 'fuel', 'droplet', '#e0a100', 'บัตรเติมน้ำมัน', 'เติมน้ำมันครบ ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการทั่วประเทศ', 'FUEL30', 'สมัครบัตร', 'เติมน้ำมันได้เงินคืน', 'ทุก ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการ', '{feed,detail}', NULL, current_date - 14, current_date + 60, 4),
+  ('4fbe3f30-4bcd-5977-bea6-bc0131295288', 'riverlight', 'Riverlight', 'gold', 'stop', 'home', '#7c4dff', 'เกสต์เฮาส์ริมน้ำ เชียงใหม่', 'พักริมแม่น้ำปิง มีที่จอดมอเตอร์ไซค์ในร่ม ลด 15%', 'RIVER15', 'เช็กห้องว่าง', 'ที่พักมีที่จอดรถในร่ม', 'ริมแม่น้ำปิง 10 นาทีถึงเมืองเก่า ลด 15%', '{feed,detail}', '8ce654ec-312e-5c9e-aa31-a7dc510c39ad', current_date - 14, current_date + 60, 5),
+  ('6873cee3-d769-5200-b53f-6926abe23e87', 'mapmate', 'MapMate', 'partner', 'net', 'pin', '#16a34a', 'แผนที่ออฟไลน์', 'เส้นทางขี่เที่ยว 120 เส้นทาง ใช้ได้แม้ไม่มีสัญญาณ', 'MAPFREE', 'ดาวน์โหลด', 'เส้นทางลูป 1864 โค้ง', 'แผนที่ออฟไลน์ จุดแวะพัก ปั๊ม และจุดชมวิว', '{feed,detail}', NULL, current_date - 14, NULL, 6),
+  ('83c1eeed-2b13-553f-87b9-bb4975972ebc', 'doi', 'Doi Roasters', 'partner', 'stop', 'coffee', '#8a5a3b', 'คาเฟ่บนดอย', 'โชว์หน้าการจองรับกาแฟแก้วที่สองฟรี', 'DOI2', 'ดูสาขา', 'แวะพักที่คาเฟ่บนดอย', 'โชว์หน้าการจอง รับกาแฟแก้วที่สองฟรี', '{feed,saved}', NULL, current_date - 14, NULL, 7),
+  ('5d54b04b-5ab9-5b81-a087-58581ee35fab', 'katasurf', 'Kata Surf Club', 'partner', 'stop', 'droplet', '#0ea5e9', 'คลาสโต้คลื่น ภูเก็ต', 'คลาสเริ่มต้น 2 ชม. ลด ฿200', 'WAVE200', 'จองคลาส', 'ขี่ไปเล่นเซิร์ฟที่กะตะ', 'คลาสเริ่มต้น 2 ชม. พร้อมครูและบอร์ด', '{feed,detail}', '597e3c52-123e-56a7-b885-078612f9a95b', current_date - 14, NULL, 8);
 
 -- catalog.districts: 16 แถว
 INSERT INTO catalog.districts (id, city_id, slug, name_th, name_en, name_zh, centre_point, sort_order) VALUES
@@ -2091,7 +2091,7 @@ INSERT INTO msg.messages (shop_id, thread_id, sender_type, sender_user_id, body,
   ('a76aa96d-4a44-5d8d-9ec0-6b22d815a1cd', 'ac74c074-4187-57f5-8c35-b5e1dfcc0c29', 'guest', '10994961-9346-50f1-9d83-e33ba4da47b9', 'ขอหมวกไซซ์ L 2 ใบได้ไหมครับ', now() - interval '97200 seconds'),
   ('a76aa96d-4a44-5d8d-9ec0-6b22d815a1cd', 'ac74c074-4187-57f5-8c35-b5e1dfcc0c29', 'shop', NULL, 'ได้ครับ เตรียมไว้ให้แล้วครับ', now() - interval '95400 seconds');
 
--- shop.inventory_days: ทุกรุ่นของทุกร้าน ตั้งแต่ 60 วันก่อนถึง 180 วันข้างหน้า
+-- shop.inventory_days: ทุกรุ่นของทุกร้าน ตั้งแต่ 60 วันก่อนถึง 365 วันข้างหน้า (เท่ากับที่ร้านได้เมื่อเพิ่มรุ่นรถ: POST /partner/fleet)
 -- units_blocked = รถที่ออกจากหน้าร้านหรือ PMS: ระดับความยุ่งต่อสัปดาห์ 0–75% (+8% ศุกร์–อาทิตย์) แบบเดียวกับ outOn() ในเดโม
 -- แต่คำนวณด้วย hashtext() ของ Postgres ตัวเลขรายวันจึงไม่ตรงกับเดโมทุกวัน
 INSERT INTO shop.inventory_days (shop_id, fleet_line_id, day, units_total, units_blocked)
@@ -2099,7 +2099,7 @@ SELECT f.shop_id, f.id, d::date, f.units,
        least(f.units, floor((((hashtext(f.id::text || ':' || floor(extract(epoch FROM d) / 604800)::text) & 2147483647) % 1000) / 1000.0 * 0.75
              + CASE WHEN extract(isodow FROM d) IN (5, 6, 7) THEN 0.08 ELSE 0 END) * f.units)::int)
 FROM shop.fleet_lines f
-CROSS JOIN generate_series(current_date - 60, current_date + 180, interval '1 day') AS d;
+CROSS JOIN generate_series(current_date - 60, current_date + 365, interval '1 day') AS d;
 
 -- รถที่การจองตัวอย่างที่ยังไม่จบใช้อยู่
 UPDATE shop.inventory_days d SET units_sold = d.units_sold + x.qty
@@ -2114,5 +2114,19 @@ FROM (VALUES
 ) AS x(fleet_line_id, day, qty)
 WHERE d.fleet_line_id = x.fleet_line_id::uuid AND d.day = x.day;
 UPDATE shop.inventory_days SET units_blocked = units_total - units_sold WHERE units_blocked > units_total - units_sold;
+
+-- shop.shop_rules และ msg.quick_replies: ชุดเริ่มต้นของทุกร้าน แบบเดียวกับที่ 0064_shop_rules.sql ใส่ให้ร้านที่มีอยู่ตอนรัน
+INSERT INTO shop.shop_rules (shop_id, pay_methods, languages, created_by)
+SELECT s.id,
+       CASE WHEN EXISTS (SELECT 1 FROM shop.shop_facilities sf JOIN catalog.facilities f ON f.id = sf.facility_id
+                         WHERE sf.shop_id = s.id AND sf.archived_at IS NULL AND f.code = 'card')
+            THEN '{cash,transfer,card}'::text[] ELSE '{cash,transfer}'::text[] END,
+       CASE WHEN EXISTS (SELECT 1 FROM shop.shop_facilities sf JOIN catalog.facilities f ON f.id = sf.facility_id
+                         WHERE sf.shop_id = s.id AND sf.archived_at IS NULL AND f.code = 'english')
+            THEN '{th,en}'::text[] ELSE '{th}'::text[] END,
+       NULL
+FROM shop.shops s
+ON CONFLICT DO NOTHING;
+DO $$ BEGIN PERFORM shop.seed_quick_replies(id) FROM shop.shops; END $$;
 
 COMMIT;
