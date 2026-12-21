@@ -1,0 +1,9 @@
+# Trying the whole set on this machine before there is a domain (deploy/README.md › ทดลองทั้งชุดในเครื่อง):
+#   docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
+# .env.local: ENV_FILE=.env.local · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · the URLs as http://localhost:8080
+# and http://admin.localhost:8080 · STORAGE empty (files in the uploads volume) · TRUST_PROXY=1 (Caddy only, no tunnel)
+# What differs from the real thing: no Cloudflare in front, plain HTTP, Caddy's port 80 open on this machine as 8080.
+services:
+  web:
+    ports:
+      - "127.0.0.1:8080:80"

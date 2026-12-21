@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · หน้าแรกตอนยังไม่มีร้าน</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { padding: 22px 32px 40px; display: grid; gap: 14px; align-content: start; max-width: 1240px; margin: 0 auto; }
+    .mk--phone { padding: 14px 12px 30px; max-width: 375px; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__title { font-size: 26px; font-weight: 800; margin: 2px 0; letter-spacing: -.4px; }
+    .mk--phone .mk__title { font-size: 20px; }
+    .mk__note { color: var(--gk-muted); font-size: var(--gk-fs-sm); margin: 0; max-width: 900px; }
+    .mk__page { border-top: 1px dashed var(--gk-line); padding-top: 18px; overflow: hidden; min-width: 0; }
+    .mk { overflow: hidden; }
+    /* B: the launch card */
+    .nl { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 4px 2px; }
+    .nl__ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+    .nl__ico svg { width: 26px; height: 26px; }
+    .nl h3 { margin: 0 0 4px; font-size: var(--gk-fs-lg); }
+    .nl p { margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .nl__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mk--phone .nl { grid-template-columns: 44px minmax(0, 1fr); }
+    .mk--phone .nl__ico { width: 44px; height: 44px; }
+    .mk--phone .nl__btns { grid-column: 1 / -1; }
+    /* C: how it works */
+    .hw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .mk--phone .hw { grid-template-columns: 1fr; }
+    .hw__step { padding: 2px; display: grid; gap: 6px; align-content: start; }
+    .hw__n { width: 30px; height: 30px; border-radius: 99px; display: grid; place-items: center; background: var(--gk-accent); color: #fff; font-weight: 800; }
+    .hw__step b { font-size: var(--gk-fs-md); }
+    .hw__step p { margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+    .cn-type--info { cursor: default; }
+  </style>
+</head>
+<body>
+  <main id="mk"></main>
+  <script type="module" src="./mock.js"></script>
+</body>
+</html>

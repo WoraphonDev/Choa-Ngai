@@ -91,14 +91,17 @@ export function langSwitch({ save, before } = {}) {
   return `<button type="button" class="gk-btn gk-btn--sm gk-btn--ghost cn-pickbtn cn-langbtn" data-pick="lang" aria-haspopup="dialog" aria-label="${T('ภาษา')}: ${LANGS.find(([l]) => l === LANG)[1]}" data-tip="${T('เลือกภาษา')}">${flag(LANG)}</button>`;
 }
 
+/* "this is a demo, the shops are made up": while developing only; the built site (deploy/README.md) has real shops */
+const DEMO_NOTE = !import.meta.env?.PROD;
+
 /** The last line of every page's foot: the year and name, the legal pages, the photo licences and that this is a demo.
     picks: the language and currency buttons (the customer site's). */
 export function footLegal(self, picks = '') {
   const to = (route) => (self === 'customer' ? `#/${route}` : linkTo('customer', route));
   return `<div class="cn-foot__legal">
-    <div class="cn-foot__line"><span>© ${new Date().getFullYear() + (LANG === 'th' ? 543 : 0)} ${LANG === 'th' ? `${BRAND_TH} (${BRAND_EN})` : BRAND_EN}</span><a href="${to('legal/terms')}">${T('ข้อกำหนดการใช้งาน')}</a><a href="${to('legal/privacy')}">${T('นโยบายความเป็นส่วนตัว')}</a><a href="${to('help/credits')}">${T('เครดิตรูปภาพ')}</a></div>
+    <div class="cn-foot__line"><span>© ${new Date().getFullYear()} ${LANG === 'th' ? `${BRAND_TH} (${BRAND_EN})` : BRAND_EN}</span><a href="${to('legal/terms')}">${T('ข้อกำหนดการใช้งาน')}</a><a href="${to('legal/privacy')}">${T('นโยบายความเป็นส่วนตัว')}</a><a href="${to('help/credits')}">${T('เครดิตรูปภาพ')}</a></div>
     ${picks ? `<div class="cn-foot__picks">${picks}</div>` : ''}
-    <p class="cn-foot__note">${T('เดโม ร้านทั้งหมดเป็นชื่อสมมติ')} · ${store.remote ? T('ข้อมูลจากระบบ (API)') : T('ข้อมูลตัวอย่างในเบราว์เซอร์นี้')} · ${T('รูปถ่ายจาก Wikimedia Commons ใช้ตามสัญญาอนุญาต Creative Commons')}</p>
+    <p class="cn-foot__note">${DEMO_NOTE ? `${T('เดโม ร้านทั้งหมดเป็นชื่อสมมติ')} · ${store.remote ? T('ข้อมูลจากระบบ (API)') : T('ข้อมูลตัวอย่างในเบราว์เซอร์นี้')} · ` : ''}${T('รูปถ่ายจาก Wikimedia Commons ใช้ตามสัญญาอนุญาต Creative Commons')}</p>
   </div>`;
 }
 

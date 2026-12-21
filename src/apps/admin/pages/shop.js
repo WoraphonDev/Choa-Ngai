@@ -264,11 +264,11 @@ export default {
       const b = e.target.closest('[data-act]'); if (!b) return;
       const what = b.dataset.act, sh = s.shop;
       if (what === 'note') {
-        drawer({ title: 'บันทึกการติดต่อ', sub: `${esc(sh.nameTh)} · ร้านไม่เห็นบันทึกนี้`, body: C.raw(noteForm('drawer')),
+        drawer({ title: 'บันทึกการติดต่อ', sub: `${sh.nameTh} · ร้านไม่เห็นบันทึกนี้`, body: C.raw(noteForm('drawer')),
           onMount: (el2, close) => bindNote(el2.querySelector('[data-form="note"]'), close) });
       } else if (what === 'rate') {
         const base = Number(sh.commissionRate);
-        drawer({ title: 'เปลี่ยนค่าคอมของร้าน', sub: `${esc(sh.nameTh)} · ตอนนี้ ${pct(base)}`,
+        drawer({ title: 'เปลี่ยนค่าคอมของร้าน', sub: `${sh.nameTh} · ตอนนี้ ${pct(base)}`,
           body: C.raw(`<form class="cn-shp__deal" data-form="rate" novalidate>
             <label class="gk-field"><span>อัตราปกติใหม่</span><span class="cn-shp__pct"><input class="gk-input" name="rate" type="number" inputmode="decimal" min="0" max="50" step="0.5" value="${+(base * 100).toFixed(2)}" required></span>
               <small class="cn-muted">มีผลทันทีกับการจองใหม่ ถ้าอยากลดช่วงหนึ่งแล้วกลับเอง ใช้ "ตั้งโปรโมชัน" ในแท็บการเงิน</small></label>
@@ -339,7 +339,7 @@ export default {
       const okLabel = () => (mode === 'wind_down' ? `หยุดรับจองและปิด ${onDay(last)}` : l.upcoming ? `ปิดร้านและยกเลิก ${l.upcoming} การจอง` : 'ปิดร้าน');
       const footHTML = () => `${C.btn('ไม่ปิด', { attrs: 'data-close' })}${C.btn(okLabel(), { variant: 'danger', icon: 'lock', attrs: 'data-send disabled' })}`;
       modal({
-        title: `ปิด${esc(sh.nameTh)} ถาวร`, sub: mode === 'wind_down' ? 'เลือกว่าจะปิดทันที หรือให้การจองที่มีอยู่จบก่อน' : 'ต่างจากระงับร้าน: ใช้เมื่อร้านจะไม่กลับมาให้เช่า เปิดคืนได้โดย admin', size: 'lg',
+        title: `ปิด${sh.nameTh} ถาวร`, sub: mode === 'wind_down' ? 'เลือกว่าจะปิดทันที หรือให้การจองที่มีอยู่จบก่อน' : 'ต่างจากระงับร้าน: ใช้เมื่อร้านจะไม่กลับมาให้เช่า เปิดคืนได้โดย admin', size: 'lg',
         body: C.raw(bodyHTML()), foot: C.raw(footHTML()),
         onMount: (mbox, close) => {
           const root = mbox.querySelector('.cn-cls').parentElement, foot = mbox.querySelector('[data-send]').parentElement;

@@ -17,7 +17,8 @@ roots.forEach((r) => walk(join(ROOT, r)));
 
 /* which arguments of which call take HTML: an object's keys, or a position */
 const OBJ = { modal: ['title', 'sub', 'body', 'foot'], drawer: ['title', 'sub', 'head', 'body', 'foot'], reader: ['title', 'sub', 'body', 'foot', 'footer'],
-  confirm: ['title', 'body'], askReason: ['title', 'body'], askBox: ['title', 'body'] };
+  confirm: ['title', 'body'], askReason: ['title', 'body'], askBox: ['title', 'body'],
+  sheet: ['title', 'sub'] };   // admin ads.js / content.js: drawer with a meta line (title and sub go to the drawer as they are)
 const POS = { toast: [0], popover: [1], hovercard: [1], hoverCard: [1], askWhy: [0, 1] };
 const MARKUP = /<\/?[a-z][\w-]*[\s>/]|&(#\d+|#x[\da-f]+|[a-z]+);/i;
 const ESC = new Set(['esc']);

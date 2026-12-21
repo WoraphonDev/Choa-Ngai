@@ -1,0 +1,15 @@
+# what the image never needs (Dockerfile): local data, secrets, design files, git
+node_modules
+dist
+.git
+.local-db
+.env
+.env.*
+uploads
+backups
+output
+docs
+.claude
+deploy
+**/.DS_Store
+*.log

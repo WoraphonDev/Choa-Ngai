@@ -282,7 +282,7 @@ export default {
 
     <div class="cn-shop" data-rise>
       <div class="cn-shop__main">
-        ${C.card({ title: T('เกี่ยวกับร้าน'), body: `<p class="cn-p">${esc(shop.desc)}</p><p class="cn-p cn-muted">${[shop.since ? T('ให้บริการบน {brand} ตั้งแต่ปี {year}', { brand: BRAND, year: LANG === 'th' ? shop.since + 543 : shop.since }) : '', T('รถ {bikes} คัน {models} รุ่น', { bikes: shop.fleet.reduce((n, l) => n + l.units, 0), models: shop.fleet.length })].filter(Boolean).join(' · ')}</p>
+        ${C.card({ title: T('เกี่ยวกับร้าน'), body: `<p class="cn-p">${esc(shop.desc)}</p><p class="cn-p cn-muted">${[shop.since ? T('ให้บริการบน {brand} ตั้งแต่ปี {year}', { brand: BRAND, year: shop.since }) : '', T('รถ {bikes} คัน {models} รุ่น', { bikes: shop.fleet.reduce((n, l) => n + l.units, 0), models: shop.fleet.length })].filter(Boolean).join(' · ')}</p>
           ${popular.length ? `<h3 class="cn-h3">${T('บริการยอดนิยมของร้าน')}</h3><ul class="cn-popfac">${popular.map((k) => `<li>${icon(facIcon(k))}${esc(facLabel(k))}</li>`).join('')}</ul>
           <button type="button" class="cn-maplink" data-allfac>${T('ดูบริการทั้งหมด')}</button>` : ''}` })}
       </div>

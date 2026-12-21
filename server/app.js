@@ -25,6 +25,8 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   const production = env.NODE_ENV === 'production';
   /* headers on every answer, and changes signed in by cookie only from our own pages (lib/guard.js) */
   app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || '') }));
+  /* for the container's health check and uptime monitors (deploy/docker-compose.yml): up, and the database answers */
+  app.get('/api/health', async (c) => { try { await sql`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
   app.use('/api/*', sameOrigin({ origins, dev: !production, skip: ['/api/auth/', '/api/webhooks/'] }));
   /* signing in, out, codes, Google, LINE, passkeys: Better Auth's own endpoints */
   app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));

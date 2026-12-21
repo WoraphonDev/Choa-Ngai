@@ -1653,4 +1653,11 @@ export default {
   "เพิ่มคำค้น": "Add a keyword",
   "คำแนะนำ:": "Suggestions:",
   "ไม่สนตัวพิมพ์เล็กใหญ่ · คำตอบที่ร้านตั้งเองมาก่อนคำตอบจากข้อมูลร้าน · ถ้าตรงหลายข้อ ส่งข้อที่อยู่บนสุด": "Capitals don't matter · your own answers come before the ones from your shop details · if several match, the top one is sent",
+  /* PMS check, trip check-in PIN, trip programme (partner-pms-api.js, partner-tours.js) */
+  "PMS ตอบกลับไม่สำเร็จ ลองอีกครั้ง": "The PMS didn't answer. Please try again.",
+  "กรอก PIN ผิดครบ 5 ครั้ง รอ 15 นาที หรือตรวจบัตรแทน": "Wrong PIN 5 times. Wait 15 minutes, or check their ID instead.",
+  "ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)": "Number hidden (ended over 7 days ago)",
+  "บรรทัดละข้อ เช่น\n09:00 รับจากที่พัก\n12:00 อาหารกลางวันบนเกาะ": "One item per line, e.g.\n09:00 Pick-up from your hotel\n12:00 Lunch on the island",
+  "PIN ไม่ถูกต้อง · ล็อก 15 นาที": "Wrong PIN · locked for 15 minutes",
+  "PIN ไม่ถูกต้อง · เหลืออีก {n} ครั้ง": "Wrong PIN · {n} tries left",
 };

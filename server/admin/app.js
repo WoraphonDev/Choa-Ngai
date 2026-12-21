@@ -91,6 +91,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   app.use('*', securityHeaders({ hsts: production }));
   app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
   app.use('*', sameOrigin({ origins: adminOrigin ? [adminOrigin] : ownOrigins({ env: process.env }), dev: !production }));
+  /* the container's health check (deploy/docker-compose.yml): before the staff check, says nothing but up or down */
+  app.get('/health', async (c) => { try { await db`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
   const requireStaff = staffOnly(db, { secret, devLogin, adminOrigin, maxHours: sessionHours });
   app.use('*', (c, next) => c.req.method === 'POST' && c.req.path === stripeInvoiceWebhookPath ? next() : requireStaff(c, next));
   const r = app;

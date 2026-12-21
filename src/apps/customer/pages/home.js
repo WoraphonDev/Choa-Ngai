@@ -4,7 +4,9 @@ import * as M from '@gecko-ui-kit/motion';
 import { bikePhoto, scenePhoto } from '../../../data/art.js';
 import { CITIES, TYPES, MODELS, cityOf, shopCover, placePhoto, modelPhoto, iso, addDays } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, facList } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, facList, BRAND } from '../../../ui.js';
+import { PLACES } from '../../../data/places.js';
+import { linkTo } from '../../shell.js';
 import { T } from '../../../i18n.js';
 import { sponsorBar } from '../sponsor-bar.js';
 
@@ -33,7 +35,7 @@ export default {
   head: () => ({
     eyebrow: T('จองรถมอเตอร์ไซค์เช่า'),
     title: T('หารถคันต่อไปของทริปคุณ'),
-    sub: T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
+    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
   }),
 
   body: () => {
@@ -41,6 +43,9 @@ export default {
     const top = shops.filter((s) => s.reviews > 0).sort((a, b) => b.score - a.score).slice(0, 4);
     const avg = avgScore(shops), week = bestDeal(shops, 7), month = bestDeal(shops, 28), nonref = nonrefBest(shops), cancel = cancelRange(shops);
     const dests = CITIES.filter((c) => shopsIn(c.id).length);   // a destination with no shop yet is not offered
+    /* no shop takes bookings yet (launch day): what the site has instead of zeros, a word for travellers and shops, every
+       destination's guide; the bike types and top shops come back with the first shop (output/design/home-no-shops, B) */
+    const opening = !shops.length;
     const recent = store.recent();
     const seen = store.viewed().map((id) => store.shop(id)).filter(Boolean).slice(0, 4);
     return `<div class="cn-hp">
@@ -49,13 +54,15 @@ export default {
       <div class="cn-hero__top">
         <div class="cn-hero__text">
           <span class="cn-hero__eyebrow">${icon('sparkle')}${T('ขี่เที่ยวแบบคนท้องถิ่น')}</span>
-          <h2>${T('เช่ามอเตอร์ไซค์ที่')} <span class="gk-rot gk-rot--pill cn-hero__city" data-words="${dests.map((c) => C.esc(c.name)).join('|')}">${C.esc(dests[0]?.name || '')}</span><br>${T('ง่ายเหมือนจองที่พัก')}</h2>
-          <p>${T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: shops.length, cities: dests.length })}</p>
+          <h2>${T('เช่ามอเตอร์ไซค์ที่')} <span class="gk-rot gk-rot--pill cn-hero__city" data-words="${(dests.length ? dests : CITIES).map((c) => C.esc(c.name)).join('|')}">${C.esc((dests[0] ?? CITIES[0])?.name || '')}</span><br>${T('ง่ายเหมือนจองที่พัก')}</h2>
+          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง')}</p>
         </div>
-        <div class="cn-hero__stats">
+        <div class="cn-hero__stats">${opening ? `
+          <div><b>${C.num(CITIES.length)}</b><small>${T('จุดหมาย·n')}</small></div>
+          <div><b>${C.num(TYPES.length)}</b><small>${T('ประเภทรถ·n')}</small></div>` : `
           <div><b>${C.num(shops.reduce((n, x) => n + x.fleet.reduce((m, l) => m + l.units, 0), 0))}</b><small>${T('คันพร้อมให้เช่า')}</small></div>
           <div><b>${C.num(dests.length)}</b><small>${T('เมืองท่องเที่ยว')}</small></div>
-          ${avg != null ? `<div><b>${avg.toFixed(1)}<i>/10</i></b><small>${T('คะแนนรีวิวเฉลี่ย')}</small></div>` : ''}
+          ${avg != null ? `<div><b>${avg.toFixed(1)}<i>/10</i></b><small>${T('คะแนนรีวิวเฉลี่ย')}</small></div>` : ''}`}
         </div>
       </div>
       <div id="cn-search"></div>
@@ -68,6 +75,11 @@ export default {
       </ul>
       <div data-spbar></div>
     </div>
+    ${opening ? `<section class="cn-sec" data-rise>${C.card({ body: `<div class="cn-opening">
+      <span class="cn-opening__ico">${icon('sparkle')}</span>
+      <div><h2>${T('{brand}เพิ่งเปิดให้บริการ', { brand: BRAND })}</h2><p>${T('ร้านเช่าในแต่ละจุดหมายกำลังทยอยเข้าร่วม ราคาและรถว่างจะขึ้นที่นี่ทันทีที่ร้านแรกเปิดรับจอง')}</p></div>
+      <div class="cn-opening__btns"><a class="gk-btn gk-btn--primary" href="${linkTo('partner', 'join')}">${icon('store')}${T('ลงทะเบียนร้านเช่า')}</a><a class="gk-btn gk-btn--ghost" href="#/area">${T('ดูคู่มือจุดหมาย')}</a></div>
+    </div>` })}</section>` : ''}
 
     ${recent.length ? `<section class="cn-sec" data-rise><div class="cn-sechead"><h2 class="cn-h2">${T('ค้นหาต่อจากครั้งก่อน')}</h2></div>
       <div class="cn-recent">${recent.map((r, i) => `<a class="cn-recent__item" href="#/search?${searchQuery(r)}" data-recent="${i}">${icon('clock')}<span><b>${cityOf(r.city)?.name ?? T('ทุกจุดหมาย')}</b><small>${rangeText(r)} · ${daysText(store.days(r))}</small></span></a>`).join('')}</div></section>` : ''}
@@ -89,16 +101,23 @@ export default {
       </div>
     </section>` : ''}
 
-    <section class="cn-sec" data-rise>
+    ${opening ? `<section class="cn-sec" data-rise>
+      <div class="cn-sechead"><h2 class="cn-h2">${T('จุดหมาย·n')}</h2><p class="cn-lead">${T('ร้านในแต่ละที่กำลังทยอยเข้าร่วม')}</p></div>
+      <div class="cn-dests">${CITIES.map((c, i) => `
+        <a class="cn-dest ${i < 2 ? 'cn-dest--lg' : ''}" href="#/area/${PLACES.find((p) => p.city === c.id)?.id ?? ''}">
+          <img src="${placePhoto(c.id, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
+          <span class="cn-dest__text"><b>${c.name}</b><small>${T('ร้านกำลังทยอยเข้าร่วม')}</small><em>${c.blurb}</em></span>
+        </a>`).join('')}</div>
+    </section>` : `<section class="cn-sec" data-rise>
       <div class="cn-sechead"><h2 class="cn-h2">${T('จุดหมายยอดนิยม')}</h2><p class="cn-lead">${T('ที่ที่นักเดินทางเช่ามอเตอร์ไซค์กันมากที่สุด')}</p></div>
       <div class="cn-dests">${dests.map((c, i) => { const list = shopsIn(c.id); return `
         <a class="cn-dest ${i < 2 ? 'cn-dest--lg' : ''}" href="#/search" data-city="${c.id}">
           <img src="${placePhoto(c.id, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
           <span class="cn-dest__text"><b>${c.name}</b><small>${T(list.length === 1 ? '{n} ร้าน · เริ่มต้น {price}/วัน·1' : '{n} ร้าน · เริ่มต้น {price}/วัน', { n: list.length, price: baht(fromPrice(list)) })}</small></span>
         </a>`; }).join('')}</div>
-    </section>
+    </section>`}
 
-    <section class="cn-sec" data-rise>
+    ${opening ? '' : `<section class="cn-sec" data-rise>
       <div class="cn-sechead"><h2 class="cn-h2">${T('เลือกตามประเภทรถ')}</h2><p class="cn-lead">${T('ตั้งแต่สกู๊ตเตอร์ขี่ในเมืองถึงรถทัวร์ริ่งทางไกล')}</p></div>
       <div class="cn-types">${TYPES.map(([id, label]) => {
         const lines = shops.flatMap((s) => s.fleet.filter((l) => MODELS[l.model]?.type === id));
@@ -111,7 +130,7 @@ export default {
     <section class="cn-sec" data-rise>
       <div class="cn-sechead"><h2 class="cn-h2">${T('ร้านที่นักเดินทางให้คะแนนสูงสุด')}</h2><p class="cn-lead">${T('คะแนนจากผู้ที่เช่าและคืนรถแล้วเท่านั้น')}</p></div>
       <div class="cn-tops">${top.map(shopCard).join('')}</div>
-    </section>
+    </section>`}
 
     <section class="cn-sec cn-why" data-rise>
       ${[['lock', T('ร้านผ่านการตรวจสอบ'), T('ตรวจทะเบียนพาณิชย์ สภาพรถ และประกัน พ.ร.บ. ทุกร้านก่อนขึ้นระบบ')],

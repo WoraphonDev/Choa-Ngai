@@ -96,7 +96,7 @@ export const faqsPage = {
         ${area(`answer_${l}`, `คำตอบ (${label})`, f?.[`answer${l[0].toUpperCase()}${l[1]}`], 6, `maxlength="2000" data-answer="${l}"`)}
         <div class="cn-cms__preview"><small class="cn-muted">ตัวอย่างที่ลูกค้าเห็น</small><div data-preview="${l}"></div><div data-unknown="${l}"></div></div></div>`;
       sheet({
-        title: isNew ? 'เพิ่มคำถาม' : esc(f.questionTh),
+        title: isNew ? 'เพิ่มคำถาม' : f.questionTh,
         meta: (isNew ? '' : `<p class="cn-muted cn-small">${esc(groupName(f.groupCode))} · <code>${esc(f.code)}</code> · แก้ล่าสุด ${esc(f.updatedBy || '')} ${when(f.updatedAt)}</p>
           <div class="cn-cms__headtags">${f.status === 'published' ? C.tag('เผยแพร่', 'good') : C.tag('ร่าง', 'warn')}
           <a class="gk-btn gk-btn--sm gk-btn--ghost" href="${esc(linkTo('customer', `help?q=${f.code}`))}" target="_blank" rel="noopener">${icon('eye')}<span>ดูบนเว็บ</span></a></div>`),
@@ -139,7 +139,7 @@ export const faqsPage = {
             } catch (e) { fail(box, say(e)); busy(box, false); }
           }));
           box.querySelector('[data-archive]')?.addEventListener('click', async () => {
-            const reason = await askReason({ title: 'ปิดใช้งานคำถามนี้?', body: '<p class="cn-muted">ลูกค้าจะไม่เห็นคำถามนี้ เปิดใช้อีกครั้งได้ภายหลัง (กลับมาเป็นร่าง)</p>', ok: 'ปิดใช้งาน', danger: true, placeholder: 'เช่น ไม่ใช้นโยบายนี้แล้ว' });
+            const reason = await askReason({ title: 'ปิดใช้งานคำถามนี้?', body: C.html`<p class="cn-muted">ลูกค้าจะไม่เห็นคำถามนี้ เปิดใช้อีกครั้งได้ภายหลัง (กลับมาเป็นร่าง)</p>`, ok: 'ปิดใช้งาน', danger: true, placeholder: 'เช่น ไม่ใช้นโยบายนี้แล้ว' });
             if (!reason) return;
             try { await adm(`/faqs/${f.id}/archived`, { method: 'PUT', body: { archived: true, reason } }); toast('ปิดใช้งานแล้ว', { icon: 'check' }); close(); load(); }
             catch (e) { fail(box, say(e)); }
@@ -156,7 +156,7 @@ export const faqsPage = {
       const f = faqs.find((x) => x.id === tr.dataset.id); if (!f) return;
       if (e.target.closest('[data-edit]')) open(f);
       else if (e.target.closest('[data-restore]')) {
-        const reason = await askReason({ title: 'เปิดใช้คำถามนี้อีกครั้ง?', body: '<p class="cn-muted">กลับมาเป็นร่าง กดเผยแพร่เมื่อพร้อม</p>', ok: 'เปิดใช้', placeholder: 'เช่น กลับมาใช้นโยบายนี้' });
+        const reason = await askReason({ title: 'เปิดใช้คำถามนี้อีกครั้ง?', body: C.html`<p class="cn-muted">กลับมาเป็นร่าง กดเผยแพร่เมื่อพร้อม</p>`, ok: 'เปิดใช้', placeholder: 'เช่น กลับมาใช้นโยบายนี้' });
         if (!reason) return;
         try { await adm(`/faqs/${f.id}/archived`, { method: 'PUT', body: { archived: false, reason } }); toast('เปิดใช้แล้ว เป็นร่าง', { icon: 'check' }); load(); }
         catch (err) { toast(say(err), { warn: true }); }
@@ -225,7 +225,7 @@ export const areaGuidesPage = {
       const s = secOf(secId), r = rowOf(city.id, secId, l);
       const others = LANGS.map(([x, label]) => { const o = rowOf(city.id, secId, x); return `${label} ${o ? AREA[o.status][0] : 'ยังไม่มี'}`; }).join(' · ');
       sheet({
-        title: esc(`${city.nameTh} · ${s.title.th}`),
+        title: `${city.nameTh} · ${s.title.th}`,
         meta: (`<p class="cn-muted cn-small">${r ? `แก้ล่าสุด ${esc(r.updatedBy || '')} ${when(r.updatedAt)}${r.verifiedBy ? ` · ตรวจโดย ${esc(r.verifiedBy)}` : ''}` : 'ยังไม่มีเนื้อหาในภาษานี้'}</p>
           <div class="cn-cms__headtags">${r ? C.tag(AREA[r.status][0], AREA[r.status][1]) : C.tag('ยังไม่มี', '')}<small class="cn-muted">${esc(others)}</small></div>`),
         body: (`<form class="cn-cms__form" data-form novalidate>

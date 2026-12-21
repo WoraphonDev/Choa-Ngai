@@ -123,14 +123,14 @@ export function openCustomer(id, changed) {
           } catch (err) { toast(problem(err), { tone: 'bad' }); }
         });
         foot.querySelector('[data-block]')?.addEventListener('click', async () => {
-          const why = await askReason({ title: `บล็อก ${esc(nameOf(c))}`, ok: 'บล็อก', danger: true,
+          const why = await askReason({ title: `บล็อก ${nameOf(c)}`, ok: 'บล็อก', danger: true,
             body: 'ลูกค้าจะจองใหม่ไม่ได้ทั้งเว็บจนกว่าจะปลดบล็อก การจองที่มีอยู่ยังอยู่ตามปกติ ลูกค้าไม่เห็นเหตุผลนี้',
             placeholder: 'เช่น ไม่มารับรถ 3 ครั้งใน 60 วัน', label: 'เหตุผล (ทีมงานเห็น บันทึกในประวัติการแก้ไข)' });
           if (!why) return;
           try { await adm(`/customers/${id}/block`, { method: 'POST', body: { reason: why } }); toast('บล็อกแล้ว', { icon: 'lock' }); load(); changed?.(); } catch (err) { toast(problem(err), { tone: 'bad' }); }
         });
         foot.querySelector('[data-unblock]')?.addEventListener('click', async () => {
-          const why = await askReason({ title: `ปลดบล็อก ${esc(nameOf(c))}`, ok: 'ปลดบล็อก', body: 'ลูกค้าจะจองได้อีกครั้งทันที', placeholder: 'เช่น ลูกค้าอธิบายแล้ว ให้โอกาสอีกครั้ง' });
+          const why = await askReason({ title: `ปลดบล็อก ${nameOf(c)}`, ok: 'ปลดบล็อก', body: 'ลูกค้าจะจองได้อีกครั้งทันที', placeholder: 'เช่น ลูกค้าอธิบายแล้ว ให้โอกาสอีกครั้ง' });
           if (!why) return;
           try { await adm(`/customers/${id}/unblock`, { method: 'POST', body: { reason: why } }); toast('ปลดบล็อกแล้ว', { tone: 'good', icon: 'check' }); load(); changed?.(); } catch (err) { toast(problem(err), { tone: 'bad' }); }
         });

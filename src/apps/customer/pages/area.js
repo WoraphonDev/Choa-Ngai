@@ -16,7 +16,7 @@ import { subList, tipsCard } from './area-sub.js';
 import { mountTourList } from '../tours-ui.js';
 
 const LANGS = [['th', 'ไทย'], ['en', 'English'], ['zh', '中文']];
-const LOCALES = { th: 'th-TH', en: 'en-GB', zh: 'zh-CN' };
+const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };   // Western years, like the rest of the site (src/i18n.js LOCALE)
 const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
 let lang = LANG;   // the guide opens in the visitor's language; the switch below previews the others
 
@@ -27,6 +27,8 @@ const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const T = {
   th: {
     h: 'เช่ามอเตอร์ไซค์{place}', updated: 'อัปเดต', popular: 'รุ่นที่มีให้เช่ามากที่สุด', modelLine: '{n} คัน · {s} ร้าน · เริ่ม {p}/วัน', away: '{km} กม.',
+    leadNone: 'ยังไม่มีร้านเช่า{in}{place}ที่เปิดรับจองบน{brand} ราคา จุดรับรถ และรีวิวจริงจะแสดงที่หน้านี้ทันทีที่ร้านแรกเปิด',
+    soon: 'แสดงเมื่อมีร้านเปิดรับจอง', noneBody: 'ร้านเช่าในพื้นที่นี้กำลังทยอยเข้าร่วม ลองดูจุดหมายใกล้เคียงด้านล่าง',
     lead: '{place}มีมอเตอร์ไซค์ให้เช่า {n} คันจาก {shops} ร้านบน{brand} ราคา {min}–{max} ต่อวัน รับรถได้ที่{spots} ทุกการจองยืนยันทันที',
     kpi: ['คันให้เช่า', 'ร้านเช่า', 'ราคาเริ่มต่อวัน', 'คะแนนรีวิวเฉลี่ย'],
     prices: 'ราคาตามประเภทรถ', cols: ['ประเภท', 'จำนวนคัน', 'ราคาต่อวัน', 'รายสัปดาห์เริ่ม (ต่อวัน)'],
@@ -41,6 +43,8 @@ const T = {
   },
   en: {
     h: 'Rent a motorbike {in} {place}', updated: 'Updated', popular: 'Most available models', modelLine: '{n} bikes · {s} shops · from {p} a day', away: '{km} km',
+    leadNone: 'No rental shop {in} {place} takes bookings on {brand} yet. Real prices, pick-up points and reviews appear here as soon as the first shop opens.',
+    soon: 'Shown once a shop takes bookings', noneBody: 'Rental shops here are joining. Try a nearby destination below.',
     lead: '{brand} lists {n} motorbikes for rent {in} {place} from {shops} shops, from {min} to {max} a day. Pick-up points: {spots}. Every booking is confirmed at once.',
     kpi: ['bikes for rent', 'rental shops', 'per day from', 'average review score'],
     prices: 'Prices by bike type', cols: ['Type', 'Bikes', 'Per day', 'Weekly from (per day)'],
@@ -55,6 +59,8 @@ const T = {
   },
   zh: {
     h: '{place}摩托车租赁', updated: '更新于', popular: '最多可租车型', modelLine: '{n} 辆 · {s} 家车行 · 每天 {p} 起', away: '{km} 公里',
+    leadNone: '{place}暂无在{brand}上开放预订的车行。第一家车行开业后，这里会立即显示真实价格、取车地点和评价。',
+    soon: '有车行开放预订后显示', noneBody: '本地车行正在陆续加入，可先看看下方的附近地区。',
     lead: '{brand} 在{place}有 {shops} 家车行共 {n} 辆摩托车出租，每天 {min}–{max}。取车地点：{spots}。预订即时确认。',
     kpi: ['辆可租', '家车行', '每天起价', '平均评分'],
     prices: '各车型价格', cols: ['车型', '数量', '每天', '周租起价（每天）'],
@@ -95,6 +101,12 @@ function facts(place) {
   };
 }
 
+/* no bikes for rent here yet (a new destination, or launch day): the answers built from numbers would read "฿0", so
+   the page says so once and keeps the questions that do not need a shop */
+const noBikes = (f) => !f.n;
+const autoFaq = (f) => FAQ.filter((q) => q.auto && (!noBikes(f) || q.id === 'instant'));
+const soon = (w) => `<p class="cn-muted">${w.soon}</p>`;
+
 const typeName = (id, l) => (l === 'th' ? typeLabel(id) : TYPE_NAMES[id]?.[l] ?? id);
 const list3 = (arr, l) => (l === 'th' ? arr.join(' ') : arr.join(l === 'zh' ? '、' : ', '));
 
@@ -128,11 +140,11 @@ function jsonLd(place, f, l) {
         { '@type': 'ListItem', position: 2, name: fill(w.h, v), item: url },
       ] },
       { '@type': 'TouristDestination', name: place.name[l], alternateName: [...Object.values(place.name).filter((x) => x !== place.name[l]), ...place.aliases], url },
-      { '@type': 'Product', name: fill(w.h, v), url, brand: { '@type': 'Brand', name: BRAND_EN, alternateName: BRAND_TH },
+      ...(noBikes(f) ? [] : [{ '@type': 'Product', name: fill(w.h, v), url, brand: { '@type': 'Brand', name: BRAND_EN, alternateName: BRAND_TH },
         offers: { '@type': 'AggregateOffer', priceCurrency: 'THB', lowPrice: f.min, highPrice: f.max, offerCount: f.n },
-        ...(f.reviews ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: +f.score.toFixed(1), bestRating: 10, worstRating: 1, reviewCount: f.reviews } } : {}) },
+        ...(f.reviews ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: +f.score.toFixed(1), bestRating: 10, worstRating: 1, reviewCount: f.reviews } } : {}) }]),
       { '@type': 'ItemList', name: fill(w.shops, v), itemListElement: f.shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/${l}/shop/${s.id}`, name: l === 'th' ? (s.nameTh ?? s.name) : s.en })) },
-      { '@type': 'FAQPage', mainEntity: FAQ.filter((q) => q.auto).map((q) => ({
+      { '@type': 'FAQPage', mainEntity: autoFaq(f).map((q) => ({
         '@type': 'Question', name: fill(q.q[l], v), acceptedAnswer: { '@type': 'Answer', text: fill(w.a[q.id], v) } })) },
     ],
   };
@@ -177,27 +189,29 @@ const withTexts = (place, rows) => {
 function page(place, f, l) {
   const w = T[l], v = vars(place, f, l), text = place.text[l] || {};
   const date = new Date().toLocaleDateString(LOCALES[l], { day: 'numeric', month: 'short', year: 'numeric' });
-  const kpis = [f.n, f.shops.length, baht(f.min), f.reviews ? `${f.score.toFixed(1)} / 10` : '–'];
+  const none = noBikes(f);
+  const kpis = [f.n, f.shops.length, none ? '–' : baht(f.min), f.reviews ? `${f.score.toFixed(1)} / 10` : '–'];
   const hl = l === 'zh' ? 'zh-Hans' : l;
 
   /* extra text from people who know the place shows only once it is written; nothing is asked of the visitor */
   const written = SECTIONS.filter((x) => text[x.id]).map((x) => C.card({ title: esc(text[`${x.id}:title`] || x.title[l]), body: paras(text[x.id]) })).join('');
-  const faq = FAQ.filter((q) => q.auto || (l !== 'zh' && text[`faq_${q.id}`]));
+  const auto = autoFaq(f);
+  const faq = FAQ.filter((q) => auto.includes(q) || (!q.auto && l !== 'zh' && text[`faq_${q.id}`]));
 
   return `
     ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
     <section class="cn-arealead" lang="${hl}">
       <h2>${fill(w.h, v)}</h2>
-      <p class="cn-arealead__answer">${fill(w.lead, v)}</p>
+      <p class="cn-arealead__answer">${fill(none ? w.leadNone : w.lead, v)}</p>
       <small class="cn-muted">${icon('refresh')} ${w.updated} ${date}</small>
       <div class="cn-areakpis">${w.kpi.map((k, i) => `<div><b>${kpis[i]}</b><small>${k}</small></div>`).join('')}</div>
     </section>
 
     <div class="cn-pgrid cn-pgrid--even" lang="${hl}">
-      ${C.card({ title: w.prices, body: `<div class="gk-table-wrap"><table class="gk-table"><thead><tr>${w.cols.map((c, i) => `<th${i ? ' class="cn-num"' : ''}>${c}</th>`).join('')}</tr></thead><tbody>
+      ${C.card({ title: w.prices, body: none ? soon(w) : `<div class="gk-table-wrap"><table class="gk-table"><thead><tr>${w.cols.map((c, i) => `<th${i ? ' class="cn-num"' : ''}>${c}</th>`).join('')}</tr></thead><tbody>
         ${f.types.map((t) => `<tr><td>${typeName(t.id, l)}</td><td class="cn-num">${t.n}</td><td class="cn-num">${t.min === t.max ? baht(t.min) : `${baht(t.min)}–${baht(t.max)}`}</td><td class="cn-num">${baht(t.week)}</td></tr>`).join('')}
         </tbody></table></div>` })}
-      ${C.card({ title: w.spots, body: `<ul class="cn-spots">${f.spots.map((s) => `<li>${icon('pin')}<div><b>${s.name[l]}</b><small>${fill(w.spotLine, s)}</small></div></li>`).join('')}</ul>
+      ${C.card({ title: w.spots, body: `${f.spots.length ? '' : soon(w)}<ul class="cn-spots">${f.spots.map((s) => `<li>${icon('pin')}<div><b>${s.name[l]}</b><small>${fill(w.spotLine, s)}</small></div></li>`).join('')}</ul>
         ${l !== 'zh' && text.spots ? `<p class="cn-p">${text.spots}</p>` : ''}` })}
     </div>
 
@@ -206,7 +220,8 @@ function page(place, f, l) {
     ${written ? `<div class="cn-areawritten">${written}</div>` : ''}
 
     <section class="cn-areasec" lang="${hl}">
-      <h2 class="cn-h2">${fill(w.shops, v)}</h2>${l === LANG ? `<p class="cn-lead"><a class="cn-arealink" href="#/search" data-search="${place.city}">${tr('ดูรถว่างตามวันที่ของคุณ')} ${icon('arrowR')}</a></p>` : ''}
+      <h2 class="cn-h2">${fill(w.shops, v)}</h2>${l === LANG && f.shops.length ? `<p class="cn-lead"><a class="cn-arealink" href="#/search" data-search="${place.city}">${tr('ดูรถว่างตามวันที่ของคุณ')} ${icon('arrowR')}</a></p>` : ''}
+      ${f.shops.length ? '' : C.empty('store', w.none, w.noneBody)}
       <div class="cn-tops">${f.shops.map((s) => `
         <a class="gk-card cn-top" href="#/search/${s.id}"><img src="${shopCover(s)}" alt="" loading="lazy">
           <div class="cn-top__body"><b>${esc(l === 'th' ? (s.nameTh ?? s.name) : s.en)}</b><small>${icon('pin')}${esc(spotName(s.areaTh ?? s.area, l))}</small>
@@ -222,7 +237,7 @@ function page(place, f, l) {
     <div class="cn-pgrid cn-pgrid--even" lang="${hl}">
       ${C.card({ title: w.faq, body: `<div class="cn-faq">${faq.map((q, i) => `<details ${i ? '' : 'open'}><summary>${fill(q.q[l], v)}</summary><p>${q.auto ? fill(w.a[q.id], v) : text[`faq_${q.id}`]}</p></details>`).join('')}</div>` })}
       <div class="cn-areaside">
-        ${C.card({ title: w.popular, body: `<ul class="cn-spots">${f.models.map((m) => `<li>${icon('moto')}<div><b>${esc(m.name)}</b><small>${fill(w.modelLine, { n: m.n, s: m.s, p: baht(m.p) })}</small></div></li>`).join('')}</ul>` })}
+        ${C.card({ title: w.popular, body: `${f.models.length ? '' : soon(w)}<ul class="cn-spots">${f.models.map((m) => `<li>${icon('moto')}<div><b>${esc(m.name)}</b><small>${fill(w.modelLine, { n: m.n, s: m.s, p: baht(m.p) })}</small></div></li>`).join('')}</ul>` })}
         ${C.card({ title: w.nearby, body: `<ul class="cn-spots">${place.nearby.map((p) => `<li>${icon('globe')}<div><b>${p.name[l]}</b><small>${fill(w.away, p)} · ${fill(w.count, { n: store.shops().filter((x) => x.city === p.city).length })}</small></div><a class="cn-areanear" href="#/area/${p.id}" aria-label="${p.name[l]}">${icon('arrowR')}</a></li>`).join('')}</ul>` })}
       </div>
     </div>`;
@@ -232,7 +247,7 @@ function page(place, f, l) {
 const indexHTML = () => `<div class="cn-dests cn-dests--guide">${PLACES.map((p, i) => { const f = facts(p), c = cityOf(p.city); return `
   <a class="cn-dest" href="#/area/${p.id}">
     <img src="${placePhoto(p.city, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-    <span class="cn-dest__text"><b>${tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) })}</b><small>${tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${c.blurb}</em></span>
+    <span class="cn-dest__text"><b>${tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) })}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${c.blurb}</em></span>
   </a>`; }).join('')}</div>`;
 
 export default {

@@ -245,6 +245,17 @@ npm run photos   # ดาวน์โหลดรูปถ่ายตาม scr
 
 ชื่อร้านทั้งหมดเป็นชื่อสมมติ · รีเซ็ตข้อมูลตัวอย่าง: กดชื่อผู้ใช้มุมซ้ายล่าง → "รีเซ็ตข้อมูลตัวอย่าง"
 
+## ขึ้นระบบจริง
+
+VPS เครื่องเดียว ใช้ Docker Compose ผ่าน Cloudflare Tunnel ทำตามขั้นตอนใน [deploy/README.md](deploy/README.md):
+- โดเมน · R2 · Resend
+- `deploy/.env`
+- `docker compose up`
+- admin คนแรก (`deploy/make-admin.sh`)
+- สำรองและกู้ข้อมูลคืน
+
+migration ที่รันแล้วถูกบันทึกใน `sys.schema_migrations` (0070) ระบบจริงจึงรันเฉพาะไฟล์ใหม่ ส่วนข้อมูลตั้งต้น (จุดหมาย รุ่นรถ รูป) อยู่ใน `db/seed/reference.sql` ซึ่ง `node scripts/seed/build-seed.mjs` สร้างพร้อม demo.sql และไม่มีร้านหรือผู้ใช้ตัวอย่าง
+
 ## งานที่ Codex ทำ
 
 ดูรายการแก้ไขและผลทดสอบใน [บันทึกงาน Codex](docs/CODEX-WORKLOG.md)

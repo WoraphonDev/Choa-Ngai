@@ -26,8 +26,8 @@ const signInAgain = (hours = 12) => {
 };
 /** satang → "฿1,234" */
 export const satang = (n) => thb((Number(n) || 0) / 100);
-export const when = (d) => (d ? new Date(d).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
-export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
+export const when = (d) => (d ? new Date(d).toLocaleString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: '2-digit' }) : '—');
 
 export const BOOKING = { confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
 export const SHOP = { active: ['เปิดอยู่', 'good'], suspended: ['ระงับ', 'warn'], pending: ['รอเปิด', ''], closing: ['กำลังปิด', 'warn'], closed: ['ปิดแล้ว', ''] };

@@ -171,7 +171,7 @@ const nextStep = (d, vatBps) => {
 function openDraft(d, vatBps) {
   const [label, tone] = stateOf(d);
   drawer({
-    title: esc(d.nameTh),
+    title: d.nameTh,
     sub: C.raw(`<span class="cn-draft__sub">${C.tag(label, tone)} รอบบริการ ${monthName(String(d.periodMonth).slice(0, 7))} · ร่างเมื่อ ${stamp(d.createdAt)}</span>`),
     body: C.raw(`<div class="cn-draft">
       ${lines(d, vatBps)}

@@ -953,7 +953,7 @@ const TEMPLATES = {
   /* พนักงาน (0030): a shop invited this email to its team; it is accepted on the shop site after signing in with this email */
   'email.shop_invite': (p, ctx) => {
     const en = langOf(p) === 'en', until = new Date(p.expiresAt);
-    const day = until.toLocaleDateString(en ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
+    const day = until.toLocaleDateString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
     const by = p.inviter ? (en ? `${p.inviter} invited you` : `คุณ${p.inviter}เชิญคุณ`) : (en ? 'You are invited' : 'คุณได้รับเชิญ');
     return onboardMail(p, ctx, en ? {
       subject: `Join ${p.shopName} on Easy Rent`,
@@ -1006,7 +1006,7 @@ const TEMPLATES = {
   /* รถแต่ละคัน (0054, server/reminders.js bikePaperReminders): insurance or road tax runs out within 30 days */
   'email.shop_bike_papers': (p, ctx) => {
     const en = langOf(p) === 'en';
-    const day = (d) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString(en ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
+    const day = (d) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
     const soon = (d) => d && new Date(`${d}T12:00:00+07:00`) - Date.now() <= 31 * 864e5;
     const line = (k) => `${k.plate} · ${k.model} — ${[soon(k.insurance) && `${en ? 'insurance' : 'พ.ร.บ.'} ${day(k.insurance)}`, soon(k.tax) && `${en ? 'road tax' : 'ภาษี'} ${day(k.tax)}`].filter(Boolean).join(', ')}`;
     const n = p.bikes.length;

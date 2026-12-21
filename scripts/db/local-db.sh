@@ -35,6 +35,10 @@ build() {
       "${PSQL[@]}" -d "$db" -1 -f "$f"
     fi
   done
+  # every file run above, in sys.schema_migrations (0070) the way deploy/migrate.sh keeps it: a later migrate run skips them
+  local rows="" f
+  for f in db/migrations/0*.sql; do f=$(basename "$f"); rows="$rows${rows:+,}('${f:0:4}', '$f')"; done
+  "${PSQL[@]}" -d "$db" -q -c "insert into sys.schema_migrations (version, file_name) values $rows on conflict (version) do nothing"
   # login roles for local use only, made once for the whole server: the API under RLS, background jobs past it
   # (BYPASSRLS is not inherited, so the worker logs in itself)
   if [ "$("${PSQL[@]}" -d "$db" -tA -c "select count(*) from pg_roles where rolname = 'chounngang_api'")" = 0 ]; then

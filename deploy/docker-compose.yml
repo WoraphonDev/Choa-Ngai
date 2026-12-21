@@ -1,0 +1,169 @@
+# เช่าง่าย on one VPS (deploy/README.md). Nothing listens on the internet: Cloudflare Tunnel (cloudflared) reaches
+# out to Cloudflare and brings requests to Caddy, which serves the pages and passes /api to the servers.
+#   cd deploy && docker compose up -d --build
+# Settings: deploy/.env (copy deploy/.env.example). Uploaded files live in Cloudflare R2 (STORAGE=s3).
+
+name: chounngang
+
+x-app: &app
+  build:
+    context: ..
+    target: app
+    args:
+      VITE_SITE_URL: https://${SITE_HOST:?set SITE_HOST in deploy/.env}
+  image: chounngang-app
+  # the servers' settings: deploy/.env (ENV_FILE: another file, e.g. .env.local for the trial in docker-compose.local.yml)
+  env_file: ${ENV_FILE:-.env}
+  restart: unless-stopped
+  volumes:
+    # files shops upload, only while STORAGE is not s3 (R2 is the plan: deploy/README.md); backed up with the VPS only
+    - uploads:/app/uploads
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  logging: &logs
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  # POSTGIS_IMAGE: postgis/postgis is built for x86 (amd64) only; an ARM VPS (or a Mac) uses imresamu/postgis:18-3.6,
+  # the same image from the same maintainer built for both
+  db:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:18-3.6}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chounngang
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in deploy/.env}
+      TZ: Asia/Bangkok
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chounngang"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    shm_size: 256m
+    logging: *logs
+
+  # runs on every start, then exits: new migrations, the servers' logins, the base data (deploy/migrate.sh)
+  migrate:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:18-3.6}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &owner
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: chounngang
+      PGPASSWORD: ${DB_OWNER_PASSWORD}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in deploy/.env}
+      DB_WORKER_PASSWORD: ${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in deploy/.env}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD in deploy/.env}
+      BASELINE: ${BASELINE:-}
+    volumes:
+      - ../db:/work/db:ro
+      - ./migrate.sh:/migrate.sh:ro
+    entrypoint: ["sh", "/migrate.sh"]
+    restart: "no"
+    logging: *logs
+
+  # the customer and shop API: sign-in, bookings, the pages search engines read, email out (outbox)
+  api:
+    <<: *app
+    command: ["node", "server/index.js"]
+    environment:
+      PORT: "8787"
+      DATABASE_URL: postgres://chounngang_api:${DB_API_PASSWORD}@db:5432/chounngang
+      DATABASE_WORKER_URL: postgres://chounngang_worker:${DB_WORKER_PASSWORD}@db:5432/chounngang
+      DATABASE_ADMIN_URL: postgres://chounngang_admin:${DB_ADMIN_PASSWORD}@db:5432/chounngang
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8787/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # the back office API, a process and database role of its own (docs/FINANCE-PLAN.md ข้อ 1–2)
+  admin:
+    <<: *app
+    command: ["node", "server/admin/index.js"]
+    environment:
+      ADMIN_PORT: "8789"
+      DATABASE_ADMIN_URL: postgres://chounngang_admin:${DB_ADMIN_PASSWORD}@db:5432/chounngang
+      DATABASE_URL: ""
+      DATABASE_WORKER_URL: ""
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8789/api/admin/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # the pages (built into the image) and the routes by host name (deploy/Caddyfile)
+  web:
+    build:
+      context: ..
+      target: web
+      args:
+        VITE_SITE_URL: https://${SITE_HOST}
+    image: chounngang-web
+    restart: unless-stopped
+    environment:
+      SITE_HOST: ${SITE_HOST}
+      ADMIN_HOST: ${ADMIN_HOST:?set ADMIN_HOST in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    logging: *logs
+
+  # the only way in from the internet (Cloudflare Zero Trust › Networks › Tunnels › the tunnel's token)
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    restart: unless-stopped
+    depends_on: [web]
+    logging: *logs
+
+  # a copy of the database every day, kept 14 days on the VPS (deploy/backup.sh) ...
+  backup:
+    image: ${POSTGIS_IMAGE:-postgis/postgis:18-3.6}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *owner
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    restart: unless-stopped
+    logging: *logs
+
+  # ... and copied to an R2 bucket every hour (deploy/backup-upload.sh)
+  backup-upload:
+    image: rclone/rclone:latest
+    environment:
+      BACKUP_BUCKET: ${BACKUP_BUCKET:-}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+    volumes:
+      - backups:/backups:ro
+      - ./backup-upload.sh:/backup-upload.sh:ro
+    entrypoint: ["sh", "/backup-upload.sh"]
+    restart: unless-stopped
+    logging: *logs
+
+volumes:
+  db-data:
+  backups:
+  uploads:

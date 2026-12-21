@@ -45,11 +45,11 @@ const F = {
 const asDate = (d) => (typeof d === 'string' && d.length === 10 ? day(d) : new Date(d));
 /** "จ. 14 ธ.ค." */
 export const dShort = (d) => F.short.format(asDate(d));
-/** "วันจันทร์ที่ 14 ธันวาคม 2569" */
+/** "วันจันทร์ที่ 14 ธันวาคม 2026" (Western years: LOCALE) */
 export const dLong = (d) => F.long.format(asDate(d));
 export const dDM = (d) => F.dm.format(asDate(d));
 export const dDMY = (d) => F.dmy.format(asDate(d));
-/** a list of months, newest first, as <option>s ("ธันวาคม 2569" in Thai): for a <select>, which the kit draws as its
+/** a list of months, newest first, as <option>s ("ธันวาคม 2026" in Thai): for a <select>, which the kit draws as its
     dropdown, in place of <input type="month">, which shows the browser's own words ("December 2026", SYSTEM-CHECK ข้อ 7).
     last: the newest month, 'YYYY-MM'; value: the one picked (added if it is older than the list) */
 export function monthOptions(last, value = last, count = 36) {

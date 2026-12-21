@@ -1,0 +1,58 @@
+#!/bin/sh
+# Brings the database up to date, then exits (the "migrate" service in deploy/docker-compose.yml runs it before the
+# servers start, on every start). Safe to run again: it only runs what is missing.
+#   1. db/migrations/*.sql not yet in sys.schema_migrations (0070), in order, each in one transaction
+#   2. the login roles the servers use, with the passwords from deploy/.env (changing a password there and
+#      starting again changes it in the database too)
+#   3. the base data (db/seed/reference.sql: destinations, bikes, photos), once, while there are no destinations
+# A database built before 0070 (no record of what ran): run once with BASELINE=<its last migration>, e.g. BASELINE=0069.
+set -eu
+cd /work
+PSQL="psql -v ON_ERROR_STOP=1 -q -X"
+q() { psql -X -tA -c "$1"; }
+
+: "${DB_API_PASSWORD:?set DB_API_PASSWORD in deploy/.env}"
+: "${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in deploy/.env}"
+: "${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD in deploy/.env}"
+
+tracked=$(q "select to_regclass('sys.schema_migrations') is not null")
+built=$(q "select to_regclass('core.users') is not null")
+if [ "$tracked" = t ]; then
+  applied=$(q "select version from sys.schema_migrations")
+elif [ "$built" = t ]; then
+  if [ -z "${BASELINE:-}" ]; then
+    echo "This database has tables but no sys.schema_migrations: start once with BASELINE=<its last migration, e.g. 0069>" >&2
+    exit 1
+  fi
+  applied=$(ls db/migrations | cut -c1-4 | awk -v b="$BASELINE" '$1 <= b')
+else
+  applied=""
+fi
+
+ran=0
+for f in db/migrations/0*.sql; do
+  name=$(basename "$f"); v=$(echo "$name" | cut -c1-4)
+  if echo "$applied" | grep -qx "$v"; then continue; fi
+  echo "migration $name"
+  $PSQL -1 -f "$f"
+  if [ "$(q "select to_regclass('sys.schema_migrations') is not null")" = t ]; then
+    $PSQL -c "insert into sys.schema_migrations (version, file_name) values ('$v', '$name') on conflict (version) do nothing"
+  fi
+  ran=$((ran + 1))
+done
+echo "migrations: $ran run, database at $(q "select max(version) from sys.schema_migrations")"
+
+# the servers' own logins (0001_security.sql, 0013_back_office.sql make the roles they belong to)
+$PSQL -v api="$DB_API_PASSWORD" -v worker="$DB_WORKER_PASSWORD" -v admin="$DB_ADMIN_PASSWORD" <<'SQL'
+SELECT 'CREATE ROLE chounngang_api LOGIN IN ROLE chounngang_app' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'chounngang_api') \gexec
+ALTER ROLE chounngang_api LOGIN PASSWORD :'api';
+ALTER ROLE chounngang_worker LOGIN PASSWORD :'worker';
+ALTER ROLE chounngang_admin LOGIN PASSWORD :'admin';
+SQL
+echo "login roles: ready"
+
+if [ "$(q "select count(*) from catalog.cities")" = 0 ]; then
+  echo "base data: loading db/seed/reference.sql"
+  $PSQL -f db/seed/reference.sql
+fi
+echo "base data: $(q "select count(*) from catalog.cities") destinations, $(q "select count(*) from catalog.bike_models") bike models"

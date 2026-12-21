@@ -61,6 +61,29 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     assert.doesNotMatch(r.text, /name="robots"/, 'enough bikes to be indexed');
   });
 
+  it('a destination with no shops yet (launch day) says so instead of "0 shops from /day", and stays out of search', { skip: !process.env.DATABASE_ADMIN_URL && 'set DATABASE_ADMIN_URL' }, async () => {
+    const adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });
+    const [city] = await adminDb`insert into catalog.cities (code, slug, name_th, name_en, centre_name_th, centre_name_en, centre_point, sort_order)
+      values ('zzt', 'test-empty', 'เมืองทดสอบ', 'Test Town', 'กลางเมือง', 'Town centre', 'POINT(100.5 13.7)'::geography, 99) returning id`;
+    try {
+      const r = await get('/en/rent/test-empty');
+      assert.equal(r.status, 200);
+      assert.equal(tag(r.text, /<title>([^<]+)/), 'Motorbike rental in Test Town · Easy Rent');
+      assert.match(tag(r.text, /<meta name="description" content="([^"]+)"/), /^Rental shops in Test Town are joining/);
+      assert.match(r.text, /No rental shop in Test Town takes bookings yet/);
+      assert.doesNotMatch(r.text, /\b0 shops|from \/day|฿0|<h2>Rental shops in Test Town/);
+      assert.match(r.text, /<meta name="robots" content="noindex, follow">/);
+      const faq = ld(r.text).find((x) => x['@type'] === 'FAQPage').mainEntity.map((q) => q.name);
+      assert.ok(!faq.some((q) => /How much does it cost/.test(q)), 'no price question without a price');
+      const th = await get('/th/rent/test-empty');
+      assert.match(th.text, /ยังไม่มีร้านเช่าในเมืองทดสอบที่เปิดรับจอง/);
+      assert.doesNotMatch(th.text, /0 ร้าน/);
+    } finally {
+      await adminDb`update catalog.cities set archived_at = now() where id = ${city.id}`;
+      await adminDb.end();
+    }
+  });
+
   it('English uses the singular for one shop', async () => {
     assert.match(tag((await get('/en/rent/krabi')).text, /<title>([^<]+)/), /: 1 shop from/);
   });

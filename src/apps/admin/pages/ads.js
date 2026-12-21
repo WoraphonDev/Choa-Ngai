@@ -107,7 +107,7 @@ export const sponsorsPage = {
       const pair = (k, label, max, area = false) => `<div class="cn-cms__two">${['Th', 'En'].map((L) => C.field(`${label} (${L === 'Th' ? 'ไทย' : 'อังกฤษ ไม่บังคับ'})`,
         area ? `<textarea class="gk-input" name="${k}${L}" rows="2" maxlength="${max}" ${dis}>${esc(s?.[`${k}${L}`] || '')}</textarea>` : `<input class="gk-input" name="${k}${L}" maxlength="${max}" value="${esc(s?.[`${k}${L}`] || '')}" ${dis}>`)).join('')}</div>`;
       sheet({
-        title: isNew ? 'เพิ่มผู้สนับสนุน' : esc(s.name),
+        title: isNew ? 'เพิ่มผู้สนับสนุน' : s.name,
         meta: (isNew ? '' : `<div class="cn-cms__headtags">${C.tag(...STATES[s.state])}<small class="cn-muted">${esc(period(s))}</small></div>
           <div class="cn-kpis cn-kpis--3 cn-cms__kpis">${C.kpi('แสดง 30 วัน', n(s.views))}${C.kpi('คลิก', n(s.clicks))}${C.kpi('อัตราคลิก', pct(s.clicks, s.views))}</div>`),
         body: (`<form class="cn-cms__form" data-form novalidate>
@@ -159,7 +159,7 @@ export const sponsorsPage = {
             if (e.target.closest('[data-pick], [data-drop]')) f.querySelector('[data-file]')?.click();
             if (e.target.closest('[data-unpic]')) {
               const reason = await askReason({ title: kind === 'logo' ? `ลบโลโก้ของ ${s.name}?` : `ลบภาพโฆษณาของ ${s.name}?`, ok: 'ลบ', danger: true,
-                body: `<p class="cn-muted">${kind === 'logo' ? 'เว็บกลับไปใช้ไอคอนกับสีแบรนด์' : 'โฆษณากลับไปใช้ภาพที่วาดจากสีแบรนด์และโลโก้'} ไฟล์เดิมถูกลบจากที่เก็บไฟล์</p>`, placeholder: 'เช่น แบรนด์เปลี่ยนโลโก้ใหม่' });
+                body: C.html`<p class="cn-muted">${kind === 'logo' ? 'เว็บกลับไปใช้ไอคอนกับสีแบรนด์' : 'โฆษณากลับไปใช้ภาพที่วาดจากสีแบรนด์และโลโก้'} ไฟล์เดิมถูกลบจากที่เก็บไฟล์</p>`, placeholder: 'เช่น แบรนด์เปลี่ยนโลโก้ใหม่' });
               if (!reason) return;
               try {
                 const r = await adm(`/sponsors/${s.id}/pictures/${kind}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' });
@@ -189,7 +189,7 @@ export const sponsorsPage = {
             } catch (e) { fail(box, say(e)); box.querySelector('[data-save]').disabled = false; }
           });
           const flip = async (what, on, title, ok, body) => {
-            const reason = await askReason({ title, body: `<p class="cn-muted">${body}</p>`, ok, danger: on && what === 'archived', placeholder: 'เช่น แบรนด์ขอพักแคมเปญ' });
+            const reason = await askReason({ title, body: C.html`<p class="cn-muted">${body}</p>`, ok, danger: on && what === 'archived', placeholder: 'เช่น แบรนด์ขอพักแคมเปญ' });
             if (!reason) return;
             try { await adm(`/sponsors/${s.id}/${what}`, { method: 'PUT', body: { [what]: on, reason } }); toast('บันทึกแล้ว', { icon: 'check' }); close(); load(); }
             catch (e) { fail(box, say(e)); }

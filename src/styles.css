@@ -192,6 +192,14 @@
 @media (max-width: 900px) { .cn-dest, .cn-dest--lg { grid-column: span 3; aspect-ratio: 4 / 3; } }
 @media (max-width: 520px) { .cn-dests { gap: 10px; } .cn-dest__text em { display: none; } }
 
+/* the home page before the first shop opens (home.js opening): a word for travellers, a way in for shops */
+.cn-opening { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.cn-opening__ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+.cn-opening__ico svg { width: 26px; height: 26px; }
+.cn-opening h2 { margin: 0 0 4px; font-size: var(--gk-fs-lg); }
+.cn-opening p { margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+.cn-opening__btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 760px) { .cn-opening { grid-template-columns: 44px minmax(0, 1fr); } .cn-opening__ico { width: 44px; height: 44px; } .cn-opening__btns { grid-column: 1 / -1; justify-content: flex-start; } }
 .cn-types { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(160px, 1fr); gap: 16px; overflow-x: auto; scrollbar-width: none; }
 .cn-type { display: grid; gap: 2px; }
 .cn-type img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--gk-r-card); background: var(--gk-card-2); margin-bottom: 8px; border: 1px solid var(--gk-line); }

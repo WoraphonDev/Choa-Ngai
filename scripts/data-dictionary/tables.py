@@ -634,6 +634,12 @@ table('sys', 'outbox', 'เหตุการณ์ที่รอส่งอ�
       footer='log', indexes=[('published_at', 'next_attempt_at')],
       source='ยังไม่มี', status=NEW_SYSTEM, rls=False)
 
+table('sys', 'schema_migrations', 'migration ที่ฐานข้อมูลนี้รันแล้ว แถวละไฟล์: deploy/migrate.sh รันเฉพาะไฟล์ที่ยังไม่มีแถว ระบบจริงจึงอัปเดตได้โดยไม่รันซ้ำ',
+      [ID()],
+      [F('version', 'text', '', 'UQ', False, 'เลข 4 หลักหน้าชื่อไฟล์ เช่น 0070', check="version ~ '^[0-9]{4}$'"),
+       F('file_name', 'text', 120, '', True, 'ชื่อไฟล์ที่รัน (Null = ใส่ย้อนหลังตอนสร้างตารางนี้)')],
+      footer='log', source='deploy/migrate.sh', status='มีแล้ว (migration 0070)', since='0070_schema_migrations', manual=True, rls=False)
+
 SETTING_TYPES = ['number', 'integer', 'percent', 'money', 'boolean', 'text']
 table('sys', 'settings', 'ค่าตั้งค่ากลางของแพลตฟอร์ม เช่น ค่าคอมมิชชัน ค่าประกัน ระยะเวลารีวิว: ทีมงาน admin แก้ในหลังบ้านได้โดยไม่ต้อง deploy · '
       'ทุกการแก้ลง sys.audit_log พร้อมเหตุผล · ห้ามเก็บความลับ (คีย์ รหัสผ่าน อยู่ใน .env) เพราะทุกคนอ่านได้',

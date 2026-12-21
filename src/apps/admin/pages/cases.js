@@ -81,7 +81,7 @@ export default {
     const show = (ref) => {
       current = ref; mark();
       if (wide()) { if (!detail.firstElementChild) detail.innerHTML = '<p class="cn-muted">กำลังโหลด…</p>'; renderCase(detail, ref, { refresh, inline: true }); }
-      else drawer({ title: esc(ref), body: C.raw('<p class="cn-muted">กำลังโหลด…</p>'), onMount: (box) => renderCase(box.querySelector('.gk-drawer__body'), ref, { refresh, titleEl: box.querySelector('.gk-drawer__title h3') }) });
+      else drawer({ title: ref, body: C.raw('<p class="cn-muted">กำลังโหลด…</p>'), onMount: (box) => renderCase(box.querySelector('.gk-drawer__body'), ref, { refresh, titleEl: box.querySelector('.gk-drawer__title h3') }) });
     };
     el.addEventListener('cn-case-opened', (e) => { current = e.detail; filter = 'open'; refresh(); });
     const form = el.querySelector('.cn-cust__search');
@@ -165,7 +165,7 @@ const caseHTML = ({ complaint: x, handover: h, photos, events, staff }, inline) 
 };
 
 /* one complaint in a drawer (a sheet on phones), from elsewhere in the back office, e.g. the shop page */
-export const openCase = (ref, refresh) => drawer({ title: esc(ref), body: C.raw('<p class="cn-muted">กำลังโหลด…</p>'),
+export const openCase = (ref, refresh) => drawer({ title: ref, body: C.raw('<p class="cn-muted">กำลังโหลด…</p>'),
   onMount: (box) => renderCase(box.querySelector('.gk-drawer__body'), ref, { refresh, titleEl: box.querySelector('.gk-drawer__title h3') }) });
 async function renderCase(box, ref, { refresh, inline = false, titleEl } = {}) {
   if (!box) return;
@@ -240,7 +240,7 @@ async function renderCase(box, ref, { refresh, inline = false, titleEl } = {}) {
     });
   }
   box.querySelector('[data-reopen]')?.addEventListener('click', async () => {
-    const why = await askReason({ title: `เปิดเรื่อง ${esc(x.refNo)} อีกครั้ง`, ok: 'เปิดอีกครั้ง', placeholder: 'เช่น ร้านส่งรูปใหม่มา' });
+    const why = await askReason({ title: `เปิดเรื่อง ${x.refNo} อีกครั้ง`, ok: 'เปิดอีกครั้ง', placeholder: 'เช่น ร้านส่งรูปใหม่มา' });
     if (!why) return;
     try { await adm(`/complaints/${encodeURIComponent(ref)}/reopen`, { method: 'POST', body: { reason: why } }); again(); } catch (err) { fail(err); }
   });

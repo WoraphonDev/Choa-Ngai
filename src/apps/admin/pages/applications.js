@@ -199,7 +199,7 @@ function review(a, reasons, after) {
     ? C.btn('ส่งกลับให้แก้', { variant: 'primary', icon: 'send', attrs: 'data-send' }) : C.btn('ไม่อนุมัติและส่งอีเมล', { variant: 'danger', icon: 'send', attrs: 'data-send' })}`;
 
   modal({
-    title: `ผลการตรวจ ${esc(a.shopName)}`, sub: 'เลือกว่าให้แก้แล้วส่งใหม่ หรือไม่อนุมัติ', size: 'lg',
+    title: `ผลการตรวจ ${a.shopName}`, sub: 'เลือกว่าให้แก้แล้วส่งใหม่ หรือไม่อนุมัติ', size: 'lg',
     body: C.raw(bodyHTML()), foot: C.raw(footHTML()),
     onMount: (box, close) => {
       const root = box.querySelector('.cn-rv').parentElement, foot = box.querySelector('[data-send]').parentElement;
