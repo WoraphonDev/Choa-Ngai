@@ -10,6 +10,7 @@ import { mountSignIn, addPasskey, turnOnTwoFactor } from '../../login.js';
 import { BRAND } from '../../ui.js';
 import { adm, who } from './lib.js';
 import overview from './pages/overview.js';
+import goLivePage, { goLive, countGoLive } from './pages/go-live.js';
 import { commissionPage } from '../commission-report.js';
 import applications from './pages/applications.js';
 import shops from './pages/shops.js';
@@ -82,7 +83,7 @@ const weeklyTransfers = weeklyBookingTransfersPage({
 });
 
 const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
-  { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
+  { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'go-live', label: 'ก่อนเปิดใช้จริง', icon: 'check', count: () => goLive.left }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
     { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }, { id: 'reports', label: 'รายงาน', icon: 'layers' }] },
   { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'area-guides', label: 'คู่มือจุดหมาย', icon: 'book' },
     { id: 'faqs', label: 'คำถามที่พบบ่อย', icon: 'list' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
@@ -108,6 +109,7 @@ const app = createShell({
     404: page(gatePage),
   } : {
     overview: page(overview),
+    'go-live': page(goLivePage),
     applications: page(applications),
     shops: page(shops),
     'shops/:id': page(shopPage),
@@ -137,3 +139,4 @@ const app = createShell({
 });
 
 finish(app, { self: 'admin' });
+if (!gate) countGoLive(app);   // the number on ก่อนเปิดใช้จริง: what is still needed before opening (pages/go-live.js)
