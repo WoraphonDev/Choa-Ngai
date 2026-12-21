@@ -118,27 +118,29 @@ describe('กฎและแพ็กเกจของร้าน', { skip: !o
     assert.equal(r.json.plans.full, true);
   });
 
-  it('keeps the inbox’s ready answers: add, change, order, remove (anyone on the team)', async () => {
+  it('keeps the inbox’s ready answers: add, change, order, remove (the owner or a manager; staff only use them, QA LM1)', async () => {
     const list0 = (await as(staff)('/partner/quick-replies')).json.replies;
     assert.ok(list0.length >= 4);
     assert.ok(list0.some((x) => x.body.includes('{มัดจำ}')));
-    let r = await as(staff)('/partner/quick-replies', { method: 'POST', body: { title: '  ทดสอบ  ', body: 'ทดสอบ {เวลาเปิด}' } });
+    const tried = await as(staff)('/partner/quick-replies', { method: 'POST', body: { title: 'พนักงาน', body: 'x' } });
+    assert.deepEqual([tried.status, tried.json?.error], [403, 'owner_only']);
+    let r = await as(demo)('/partner/quick-replies', { method: 'POST', body: { title: '  ทดสอบ  ', body: 'ทดสอบ {เวลาเปิด}' } });
     assert.equal(r.status, 201);
     const mine = r.json.replies.at(-1); made.push(mine.id);
     assert.equal(mine.title, 'ทดสอบ');
-    r = await as(staff)(`/partner/quick-replies/${mine.id}`, { method: 'PUT', body: { title: 'ทดสอบ 2', body: 'แก้แล้ว', rowVersion: mine.rowVersion } });
+    r = await as(demo)(`/partner/quick-replies/${mine.id}`, { method: 'PUT', body: { title: 'ทดสอบ 2', body: 'แก้แล้ว', rowVersion: mine.rowVersion } });
     assert.equal(r.status, 200);
-    assert.equal((await as(staff)(`/partner/quick-replies/${mine.id}`, { method: 'PUT', body: { title: 'x', body: 'x', rowVersion: mine.rowVersion } })).json.error, 'changed');
+    assert.equal((await as(demo)(`/partner/quick-replies/${mine.id}`, { method: 'PUT', body: { title: 'x', body: 'x', rowVersion: mine.rowVersion } })).json.error, 'changed');
     const ids = r.json.replies.map((x) => x.id);
-    r = await as(staff)('/partner/quick-replies/order', { method: 'PUT', body: { ids: [mine.id, ...ids.filter((x) => x !== mine.id)] } });
+    r = await as(demo)('/partner/quick-replies/order', { method: 'PUT', body: { ids: [mine.id, ...ids.filter((x) => x !== mine.id)] } });
     assert.equal(r.json.replies[0].id, mine.id);
-    assert.equal((await as(staff)('/partner/quick-replies/order', { method: 'PUT', body: { ids: [mine.id] } })).json.error, 'changed');
-    await as(staff)('/partner/quick-replies/order', { method: 'PUT', body: { ids } });   // back to the order it had
-    assert.equal((await as(staff)('/partner/quick-replies', { method: 'POST', body: { title: '', body: 'x' } })).status, 422);
-    r = await as(staff)(`/partner/quick-replies/${mine.id}`, { method: 'DELETE' });
+    assert.equal((await as(demo)('/partner/quick-replies/order', { method: 'PUT', body: { ids: [mine.id] } })).json.error, 'changed');
+    await as(demo)('/partner/quick-replies/order', { method: 'PUT', body: { ids } });   // back to the order it had
+    assert.equal((await as(demo)('/partner/quick-replies', { method: 'POST', body: { title: '', body: 'x' } })).status, 422);
+    r = await as(demo)(`/partner/quick-replies/${mine.id}`, { method: 'DELETE' });
     assert.equal(r.status, 200);
     assert.ok(!r.json.replies.some((x) => x.id === mine.id));
-    assert.equal((await as(staff)(`/partner/quick-replies/${mine.id}`, { method: 'DELETE' })).json.error, 'unknown_reply');
+    assert.equal((await as(demo)(`/partner/quick-replies/${mine.id}`, { method: 'DELETE' })).json.error, 'unknown_reply');
     const logs = await worker`select action from sys.audit_log where entity_id = ${mine.id} order by created_at`;
     assert.deepEqual(logs.map((x) => x.action), ['reply.create', 'reply.update', 'reply.archive']);
   });

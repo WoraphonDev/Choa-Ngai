@@ -18,6 +18,7 @@ import { ratesRoutes } from './rates.js';
 import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
 import { ownOrigins, sameOrigin, securityHeaders } from './lib/guard.js';
 import { requestInfo } from './lib/request-info.js';
+import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
 export function createApp({ sql, worker = null, pms = null, auth, devLogin = false, siteUrl, onQueued = () => {}, log = console, template = pageTemplate(), rates = {}, storage = storageFromEnv(),
   env = process.env, stripeFetch, origins = ownOrigins({ siteUrl, env }) }) {
@@ -25,9 +26,17 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   const production = env.NODE_ENV === 'production';
   /* headers on every answer, and changes signed in by cookie only from our own pages (lib/guard.js) */
   app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || '') }));
+  /* for the container's health check and uptime monitors (deploy/docker-compose.yml): up, and the database answers */
+  app.get('/api/health', async (c) => { try { await sql`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
   app.use('/api/*', sameOrigin({ origins, dev: !production, skip: ['/api/auth/', '/api/webhooks/'] }));
   /* signing in, out, codes, Google, LINE, passkeys: Better Auth's own endpoints */
-  app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
+  /* its rate limits go by the visitor's IP as TRUST_PROXY says (lib/client-ip.js): our own header, written here over
+     anything the visitor sent, and the only one Better Auth reads (better-auth.js) */
+  app.on(['GET', 'POST'], '/api/auth/*', (c) => {
+    const req = new Request(c.req.raw);
+    req.headers.set(CLIENT_IP_HEADER, clientIp(c, env));
+    return auth.handler(req);
+  });
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
   app.use('/api/*', session(auth));

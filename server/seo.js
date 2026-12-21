@@ -69,6 +69,8 @@ const W = {
     rentIn: 'เช่ามอเตอร์ไซค์{city}', areaTitle: 'เช่ามอเตอร์ไซค์{city} {shops} ร้าน เริ่มต้น {from}/วัน',
     areaDesc: 'เปรียบเทียบราคาเช่ามอเตอร์ไซค์{city}จาก {shops} ร้าน รถ {bikes} คัน เริ่มต้น {from}/วัน ดูรีวิวจริง ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง',
     areaLead: '{shops} ร้านใน{city} มีรถให้เช่ารวม {bikes} คัน ราคาเริ่มต้น {from} ต่อวัน',
+    areaTitleNone: 'เช่ามอเตอร์ไซค์{city}', areaDescNone: 'ร้านเช่ามอเตอร์ไซค์ใน{city}กำลังเข้าร่วม เมื่อร้านแรกเปิด หน้านี้จะแสดงราคา จุดรับรถ และรีวิวจริง',
+    areaLeadNone: 'ยังไม่มีร้านเช่าใน{city}ที่เปิดรับจอง ราคา จุดรับรถ และรีวิวจริงจะแสดงที่หน้านี้ทันทีที่ร้านแรกเปิด',
     byType: 'ราคาตามประเภทรถ', typeLine: '{n} คัน · เริ่มต้น {from}/วัน', shopsIn: 'ร้านเช่ารถใน{city}',
     shopLine: '{area} · ห่างจาก{centre} {km} กม. · เริ่มต้น {from}/วัน', faq: 'คำถามที่พบบ่อย',
     qPrice: 'เช่ามอเตอร์ไซค์ใน{city}ราคาเท่าไร', aPrice: 'ราคาเริ่มต้น {from} ต่อวัน รถสกู๊ตเตอร์ 110–125 ซีซี ถูกที่สุด เช่านานขึ้นได้ส่วนลด ราคาที่เห็นตอนจองคือราคาที่จ่าย',
@@ -111,6 +113,8 @@ const W = {
     rentIn: 'Motorbike rental in {city}', areaTitle: 'Motorbike rental in {city}: {shops} shops from {from}/day',
     areaDesc: 'Compare motorbike rental prices in {city} from {shops} shops and {bikes} bikes, from {from}/day. Real reviews, instant confirmation, no booking fees.',
     areaLead: '{shops} shops in {city} rent out {bikes} bikes between them, from {from} a day.',
+    areaTitleNone: 'Motorbike rental in {city}', areaDescNone: 'Rental shops in {city} are joining. Once the first one opens, this page shows real prices, pick-up points and reviews.',
+    areaLeadNone: 'No rental shop in {city} takes bookings yet. Real prices, pick-up points and reviews appear here as soon as the first shop opens.',
     byType: 'Prices by bike type', typeLine: '{n} bikes · from {from}/day', shopsIn: 'Rental shops in {city}',
     shopLine: '{area} · {km} km from {centre} · from {from}/day', faq: 'Common questions',
     qPrice: 'How much does it cost to rent a motorbike in {city}?', aPrice: 'From {from} a day. 110–125 cc scooters are the cheapest, and longer rentals get a discount. The price you see when you book is the price you pay.',
@@ -153,6 +157,8 @@ const W = {
     rentIn: '{city}摩托车租赁', areaTitle: '{city}摩托车租赁：{shops} 家车行，每天 {from} 起',
     areaDesc: '比较{city} {shops} 家车行、{bikes} 辆摩托车的租金，每天 {from} 起。真实评价，即时确认，无预订费。',
     areaLead: '{city}的 {shops} 家车行共有 {bikes} 辆摩托车出租，每天 {from} 起。',
+    areaTitleNone: '{city}摩托车租赁', areaDescNone: '{city}的车行正在加入。第一家车行开业后，本页将显示真实价格、取车地点和评价。',
+    areaLeadNone: '{city}暂无可预订的车行。第一家车行开业后，这里会立即显示真实价格、取车地点和评价。',
     byType: '各车型价格', typeLine: '{n} 辆 · 每天 {from} 起', shopsIn: '{city}的车行',
     shopLine: '{area} · 距{centre} {km} 公里 · 每天 {from} 起', faq: '常见问题',
     qPrice: '在{city}租摩托车多少钱？', aPrice: '每天 {from} 起。110–125cc 踏板车最便宜，租得越久越优惠。预订时看到的价格就是实付价格。',
@@ -292,7 +298,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const names = all.map((p) => inLang(L, p.nameTh, p.nameEn, p.nameZh));
     const description = fill(w.homeDesc, { places: names.join(L === 'th' ? ' ' : L === 'zh' ? '、' : ', ') });
     const body = `<h1>${esc(w.homeH)}</h1><p class="cn-ssr__muted">${esc(description)}</p>
-      <h2>${esc(w.places)}</h2>${list(all.filter((p) => p.shops).map((p, i) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: names[i] }))}</a> · ${esc(fill(w.placeLine, { shops: p.shops, from: baht(p.fromPrice) }))}`))}`;
+      ${all.some((p) => p.shops) ? `<h2>${esc(w.places)}</h2>` : ''}${list(all.filter((p) => p.shops).map((p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a> · ${esc(fill(w.placeLine, { shops: p.shops, from: baht(p.fromPrice) }))}`))}`;
     return send(c, L, head(L, settings, { title: w.homeTitle, description, path: '', jsonld: [
       schema.website({ name: BRAND[L], url: `${site}/${L}` }),
       schema.organization({ name: BRAND.en, alternateName: BRAND.th, url: site }),
@@ -330,15 +336,17 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const deposits = shops.map((s) => Number(s.depositPerBike)).filter((d) => d > 0);
     const deposit = deposits.length ? (Math.min(...deposits) === Math.max(...deposits) ? baht(Math.min(...deposits)) : `${baht(Math.min(...deposits))}–${baht(Math.max(...deposits))}`) : null;
     const v = { city: name, shops: shops.length, bikes, from, deposit };
-    const path = `/rent/${city.slug}`, title = fill(w.areaTitle, v), description = fill(w.areaDesc, v);
-    const faq = [[w.qPrice, w.aPrice], ...(deposit ? [[w.qDeposit, w.aDeposit]] : []), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
+    /* no bikes for rent yet (a new destination, or launch day): said once, without "0 shops from /day" */
+    const none = !open.length;
+    const path = `/rent/${city.slug}`, title = fill(none ? w.areaTitleNone : w.areaTitle, v), description = fill(none ? w.areaDescNone : w.areaDesc, v);
+    const faq = [...(none ? [] : [[w.qPrice, w.aPrice]]), ...(deposit ? [[w.qDeposit, w.aDeposit]] : []), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
     const districts = subs.filter((x) => x.kind === 'district'), arrive = subs.filter((x) => x.kind !== 'district');
     const body = `${crumbs([[BRAND[L], `/${L}`], [fill(w.rentIn, v)]])}
       <h1>${esc(fill(w.rentIn, v))}</h1>
-      <p class="cn-ssr__muted">${esc(fill(w.areaLead, v))}</p>
+      <p class="cn-ssr__muted">${esc(fill(none ? w.areaLeadNone : w.areaLead, v))}</p>
       ${city.photo ? `<img src="/${esc(city.photo)}" alt="${esc(name)}" width="1200" height="630">` : ''}
-      <h2>${esc(fill(w.shopsIn, v))}</h2>
+      ${shops.length ? `<h2>${esc(fill(w.shopsIn, v))}</h2>` : ''}
       ${list(shops.map((s) => `<a href="/${L}/shop/${s.slug}"><b>${esc(shopName(s))}</b></a> · ${esc(fill(w.rating, { score: Number(s.reviewScore).toFixed(1), word: scoreWord(Number(s.reviewScore), L), n: s.reviewCount }))}<br><span class="cn-ssr__muted">${esc(fill(w.shopLine, { area: inLang(L, s.areaName), centre, km: s.km, from: s.fromPrice != null ? baht(s.fromPrice) : '–' }))}</span>`))}
       ${types.length ? `<h2>${esc(w.byType)}</h2>${list(types.map((t) => `<b>${esc(typeName(L, t))}</b> · ${esc(fill(w.typeLine, { n: t.bikes, from: baht(t.fromPrice) }))}`))}` : ''}
       ${subs.length ? `<h2>${esc(fill(w.guides, v))}</h2>

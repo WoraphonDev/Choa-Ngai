@@ -30,6 +30,8 @@ import { suspendedBar, closingBar } from './suspended-bar.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
 
 const canViewInvoices = store.remote && ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
+/* the commission report: what the shop pays the platform, the owner's and managers' (QA L8); the demo shows it */
+const canViewCommission = !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
 /* tax and payout details (0053) are the owner's alone; the demo without a server shows the page's empty state */
 const canViewBusiness = !store.remote || store.me()?.shops?.[0]?.role === 'owner';
 const weeklyTransfers = weeklyBookingTransfersPage({
@@ -88,7 +90,7 @@ const app = createShell({
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
       { id: 'notify', label: T('การแจ้งเตือน'), icon: 'bell', blurb: T('เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล') },
       ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
-      { id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' },
+      ...(canViewCommission ? [{ id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' }] : []),
       { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
       { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
     ] },
@@ -136,7 +138,7 @@ const app = createShell({
     team: page(team),
     notify: page(notify),
     ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),
-    commission: page(commission),
+    ...(canViewCommission ? { commission: page(commission) } : {}),
     promote: page(pages.promote),
     pms: page(pages.pms),
     join: page(join),   // the sample data (always a shop): to see the page; an account with a shop is told it has one

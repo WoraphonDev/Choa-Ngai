@@ -14,7 +14,7 @@ const N = (n) => Math.round(Number(n) || 0).toLocaleString('th-TH');
 const B = (n) => `฿${N(n)}`;
 const big = (n) => (n >= 1e6 ? `฿${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)} ล้าน` : B(n));
 const pct = (a, b) => (b ? `${(100 * a / b).toFixed(1)}%` : '—');
-const monthOf = (m, opts = { month: 'short' }) => new Date(`${m}-01T00:00:00`).toLocaleDateString('th-TH', opts);
+const monthOf = (m, opts = { month: 'short' }) => new Date(`${m}-01T00:00:00`).toLocaleDateString('th-TH-u-ca-gregory', opts);
 /* "▲ 18% จากช่วงก่อน" in good or bad ink; for a rate, the change in points */
 const change = (now, before, { points = false, worseUp = false } = {}) => {
   if (!points && !before) return '<span class="cn-muted">ช่วงก่อนยังไม่มีการจอง</span>';
@@ -46,7 +46,7 @@ export default {
     const bars = () => {
       const top = niceTop(Math.max(...d.months.map((m) => m.bookings))), last = d.months.length - 1;
       const peak = d.months.reduce((p, m, i) => (m.bookings > d.months[p].bookings ? i : p), 0);
-      const today = new Date(d.range.to).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+      const today = new Date(d.range.to).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short' });
       const y = (v) => `${(100 * v / top).toFixed(2)}%`;
       return `<div class="cn-rep__bars" role="img" aria-label="จำนวนการจองรายเดือน">
         <div class="cn-rep__y">${[0, 1, 2, 3, 4].map((k) => `<span style="bottom:${k * 25}%">${N(top * k / 4)}</span>`).join('')}</div>

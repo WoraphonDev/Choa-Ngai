@@ -85,6 +85,8 @@ const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', 
 const PINS = 'choungang:pins';   // the PIN is shown once by the API (it keeps only a hash): this browser remembers its own
 const pins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || {}; } catch { return {}; } };
 export const rememberPin = (ref, pin) => { try { localStorage.setItem(PINS, JSON.stringify({ ...pins(), [ref]: pin })); } catch {} };
+/** signing out: the next person on this browser does not get the PINs (QA L14) */
+export const forgetPins = () => { try { localStorage.removeItem(PINS); } catch {} };
 
 /** a fleet line with its plans → the store's availability entry { line, model, left, plans: [{ id, perDay, total, was, save, deal }] } */
 export const availOf = (l, MODELS) => ({

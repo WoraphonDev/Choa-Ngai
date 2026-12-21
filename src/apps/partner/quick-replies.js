@@ -32,13 +32,16 @@ const suggest = (text, have) => [...new Set(TOPICS.filter(([re]) => re.test(text
 const factsOf = (shop) => replyFacts(shop, addonsOf(shop).find((a) => a.id === 'delivery'));
 
 /** the row over the reply box: one button per answer, and "จัดการ" · send(text) sends an answer as it is filled in */
+/* adding, changing or removing them is the owner's or a manager's (QA LM1, server/routes/partner-rules.js): staff use them */
+const canManage = () => !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
+
 export function mountQuickReplies(bar, { shop, send }) {
   let list = [], gone = false;
   const draw = () => {
     if (gone) return;
     const f = factsOf(shop);
     bar.innerHTML = `${list.map((r) => `<button type="button" class="cn-quick__b" data-qr="${esc(r.id)}" title="${esc(fillReply(r.body, f))}">${esc(r.title)}</button>`).join('')}
-      <button type="button" class="cn-quick__b cn-quick__b--manage" data-qr-manage>${icon('sliders')}${T('จัดการ')}</button>`;
+      ${canManage() ? `<button type="button" class="cn-quick__b cn-quick__b--manage" data-qr-manage>${icon('sliders')}${T('จัดการ')}</button>` : ''}`;
   };
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-qr],[data-qr-manage]'); if (!b) return;

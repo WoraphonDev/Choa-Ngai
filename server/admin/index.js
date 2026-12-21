@@ -4,6 +4,7 @@
 import { serve } from '@hono/node-server';
 import { connect } from '../db.js';
 import { createAdminApp } from './app.js';
+import { listenHost } from '../lib/listen-host.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
@@ -12,7 +13,7 @@ if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) throw new Err
 const db = connect(env.DATABASE_ADMIN_URL, { max: 4 });
 const app = createAdminApp({ db, secret: env.BETTER_AUTH_SECRET, devLogin });
 const port = Number(env.ADMIN_PORT || 8789);
-const server = serve({ fetch: app.fetch, port }, (info) => console.log(`หลังบ้าน API ที่ http://localhost:${info.port}/api/admin${devLogin ? ' · DEV_LOGIN: ไม่บังคับ passkey' : ''}`));
+const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`หลังบ้าน API ที่ http://localhost:${info.port}/api/admin${devLogin ? ' · DEV_LOGIN: ไม่บังคับ passkey' : ''}`));
 
 const stop = async () => { server.close(); await db.end(); process.exit(0); };
 process.on('SIGINT', stop);

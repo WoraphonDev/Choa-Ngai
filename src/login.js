@@ -21,7 +21,7 @@ const SAY = {   // Better Auth's codes → Thai
   INVALID_OTP: T('รหัสไม่ถูกต้อง'), OTP_EXPIRED: T('รหัสหมดอายุแล้ว ขอรหัสใหม่'), TOO_MANY_ATTEMPTS: T('ลองผิดหลายครั้งเกินไป ขอรหัสใหม่'),
   INVALID_EMAIL: T('อีเมลไม่ถูกต้อง'), unknown_user: T('ไม่พบผู้ใช้อีเมลนี้'),
   INVALID_PHONE_NUMBER: T('เบอร์โทรไม่ถูกต้อง'), OTP_NOT_FOUND: T('ยังไม่ได้ขอรหัส หรือรหัสถูกใช้ไปแล้ว ขอรหัสใหม่'),
-  WAIT_BEFORE_RESEND: T('เพิ่งส่งรหัสไปที่เบอร์นี้ รอ 1 นาทีแล้วค่อยขอใหม่'), wait_before_resend: T('เพิ่งส่งรหัสไปที่เบอร์นี้ รอ 1 นาทีแล้วค่อยขอใหม่'),
+  WAIT_BEFORE_RESEND: T('เพิ่งส่งรหัสไปที่เบอร์นี้ รอ 1 นาทีแล้วค่อยขอใหม่'), TOO_MANY_CODES: T('ขอรหัสไปที่อีเมลนี้หลายครั้งเกินไป ลองใหม่ในอีก 1 ชั่วโมง'), wait_before_resend: T('เพิ่งส่งรหัสไปที่เบอร์นี้ รอ 1 นาทีแล้วค่อยขอใหม่'),
   INVALID_CODE: T('เลขไม่ถูกต้อง ดูเลขล่าสุดในแอปแล้วลองอีกครั้ง'), INVALID_BACKUP_CODE: T('รหัสสำรองไม่ถูกต้อง หรือถูกใช้ไปแล้ว'),
   INVALID_TWO_FACTOR_COOKIE: T('ขั้นตอนนี้หมดเวลาแล้ว (10 นาที) เริ่มเข้าสู่ระบบใหม่'), TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: T('ใส่เลขผิดหลายครั้งเกินไป เริ่มเข้าสู่ระบบใหม่'),
   ACCOUNT_TEMPORARILY_LOCKED: T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง'), TOTP_ALREADY_ENABLED: T('เปิดยืนยัน 2 ขั้นตอนไว้แล้ว'),
@@ -105,7 +105,8 @@ function bindForm(box, m, start, finish, { focus = true, admin = false } = {}) {
       } catch (e) {
         /* a code went to this number less than a minute ago and still works: go on to typing it */
         if (e.code !== 'WAIT_BEFORE_RESEND') throw e;
-        toast(codeForm.hidden ? T('เพิ่งส่งรหัสไปที่เบอร์นี้ ใช้รหัสเดิมได้เลย (ขอรหัสใหม่ได้หลัง 1 นาที)') : SAY.WAIT_BEFORE_RESEND, { icon: 'info' });
+        toast(phone ? (codeForm.hidden ? T('เพิ่งส่งรหัสไปที่เบอร์นี้ ใช้รหัสเดิมได้เลย (ขอรหัสใหม่ได้หลัง 1 นาที)') : SAY.WAIT_BEFORE_RESEND)
+          : codeForm.hidden ? T('เพิ่งส่งรหัสไปที่อีเมลนี้ ใช้รหัสเดิมได้เลย (ขอรหัสใหม่ได้หลัง 1 นาที)') : T('เพิ่งส่งรหัสไปที่อีเมลนี้ รอ 1 นาทีแล้วค่อยขอใหม่'), { icon: 'info' });
         if (!codeForm.hidden) { busy(btn, false); return; }
       }
       emailForm.hidden = true; codeForm.hidden = false;
@@ -214,6 +215,15 @@ async function signedIn() {
 }
 const firstVia = (m) => (m.phone ? localStorage.getItem('choungang:signin-via') || 'phone' : 'email');   // the way chosen last time
 
+/* Signed in by the dialog without a reload (the booking keeps going on the same page): the header, menus and tab bar
+   were drawn for someone signed out, so the next page is opened afresh, drawn for the account (QA H2) */
+let redrawing = false;
+function redrawOnNextPage() {
+  if (redrawing) return;
+  redrawing = true;
+  addEventListener('hashchange', () => location.reload(), { once: true });
+}
+
 /** Open the sign-in dialog (signing in without leaving the page: saving a shop, asking a question…).
     Resolves true once signed in. reload: draw the app again as the new user afterwards. */
 export async function askLogin({ reload = true, anchor } = {}) {
@@ -226,6 +236,7 @@ export async function askLogin({ reload = true, anchor } = {}) {
       onMount: (box, close) => bindForm(box, m, firstVia(m), async () => {
         await signedIn(); done = true; close(); resolve(true);
         if (reload) setTimeout(() => location.reload(), 300);
+        else redrawOnNextPage();
       }),
       onClose: () => { if (!done) resolve(false); },
     });

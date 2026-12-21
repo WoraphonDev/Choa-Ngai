@@ -16,7 +16,7 @@ test('valid production configuration passes structural checks', () => {
     PMS_SECRET_KEY: key, PIN_HASH_KEY: key, DATABASE_URL: 'postgres://db/app', DATABASE_WORKER_URL: 'postgres://db/worker',
     DATABASE_ADMIN_URL: 'postgres://db/admin', STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com',
     S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private', S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'key',
-    UPLOAD_PUBLIC_URL: 'https://files.example.com' };
+    UPLOAD_PUBLIC_URL: 'https://files.example.com', TRUST_PROXY: '2' };
   assert.deepEqual(checkProductionConfig(env).errors, []);
   assert.ok(checkProductionConfig({ ...env, PASSKEY_RP_ID: 'other.com' }).errors.length);
   const invalidEndpoint = checkProductionConfig({ ...env, S3_ENDPOINT: 'invalid-secret-value' });
@@ -27,4 +27,31 @@ test('valid production configuration passes structural checks', () => {
   const email = { ...env, RESEND_API_KEY: 'test-email-key' };
   assert.ok(checkProductionConfig(email).errors.some((message) => message.includes('MAIL_FROM')));
   assert.deepEqual(checkProductionConfig({ ...email, MAIL_FROM: 'billing@example.com' }).errors, []);
+});
+
+test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice settings, and each container holding only its own', () => {
+  const key = Buffer.alloc(32, 7).toString('base64');
+  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com',
+    ADMIN_URL: 'https://admin.example.com', PASSKEY_RP_ID: 'example.com', BETTER_AUTH_SECRET: 'x'.repeat(32),
+    PMS_SECRET_KEY: key, PIN_HASH_KEY: key, DATABASE_URL: 'postgres://db/app', DATABASE_WORKER_URL: 'postgres://db/worker',
+    STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com', S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private',
+    S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'key', UPLOAD_PUBLIC_URL: 'https://files.example.com', TRUST_PROXY: '2' };
+  const has = (e, word, opts) => checkProductionConfig(e, opts).errors.some((m) => m.includes(word));
+  assert.deepEqual(checkProductionConfig(env, { service: 'api' }).errors, []);
+  assert.ok(has({ ...env, TRUST_PROXY: '' }, 'TRUST_PROXY', { service: 'api' }));
+  assert.ok(has({ ...env, PMS_ALLOW_PRIVATE: '1' }, 'PMS_ALLOW_PRIVATE', { service: 'api' }));
+  assert.ok(has({ ...env, DATABASE_ADMIN_URL: 'postgres://db/admin' }, 'DATABASE_ADMIN_URL', { service: 'api' }));
+  assert.ok(has({ ...env, STRIPE_CHECKOUT_KEY: 'sk_test_x', STRIPE_CHECKOUT_MODE: 'test' }, 'live keys', { service: 'api' }));
+  assert.ok(has({ ...env, STRIPE_CHECKOUT_KEY: 'sk_test_x', STRIPE_CHECKOUT_MODE: 'live' }, 'not a live key', { service: 'api' }));
+  assert.ok(!JSON.stringify(checkProductionConfig({ ...env, STRIPE_CHECKOUT_KEY: 'sk_test_secretvalue', STRIPE_CHECKOUT_MODE: 'live' })).includes('secretvalue'));
+  const admin = { NODE_ENV: 'production', ADMIN_URL: 'https://admin.example.com', BETTER_AUTH_SECRET: 'x'.repeat(32), DATABASE_ADMIN_URL: 'postgres://db/admin' };
+  assert.deepEqual(checkProductionConfig(admin, { service: 'admin' }).errors, []);
+  assert.ok(has({ ...admin, PIN_HASH_KEY: key }, 'PIN_HASH_KEY', { service: 'admin' }));
+  assert.ok(has({ ...admin, DATABASE_URL: 'postgres://db/app' }, 'DATABASE_URL', { service: 'admin' }));
+  assert.ok(has({ ...admin, INVOICE_ISSUER_NAME: 'x' }, 'incomplete', { service: 'admin' }));
+  const invoice = { ...admin, INVOICE_ISSUER_NAME: 'บริษัท', INVOICE_ISSUER_ADDRESS: 'เชียงใหม่', INVOICE_ISSUER_TAX_ID: '0105555555555', INVOICE_VAT_BPS: '700' };
+  assert.ok(has(invoice, 'INVOICE_CHROMIUM', { service: 'admin' }));
+  assert.deepEqual(checkProductionConfig({ ...invoice, INVOICE_CHROMIUM: '/usr/bin/chromium' }, { service: 'admin' }).errors, []);
+  assert.ok(has({ ...invoice, INVOICE_CHROMIUM: '/usr/bin/chromium', INVOICE_ISSUER_TAX_ID: '123' }, '13 digits', { service: 'admin' }));
+  assert.ok(has({ ...env, DATABASE_ADMIN_URL: 'postgres://db/admin', BACKUP_BUCKET: 'b', BACKUP_PASSPHRASE: 'short' }, 'BACKUP_PASSPHRASE'));
 });

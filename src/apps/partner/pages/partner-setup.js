@@ -7,7 +7,7 @@ import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
 import { icon, esc, LOCALE, bikesText } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
 import { photosHTML, photos } from './partner-photos.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
@@ -52,7 +52,7 @@ const profileHTML = (s) => `<form class="gk-card cn-setup__card" data-profile no
     ${field(T('ย่าน'), inp('areaName', s.areaName, `required minlength="2" maxlength="100" placeholder="${T('เช่น นิมมาน, หาดป่าตอง')}"`), T('แสดงใต้ชื่อร้านในผลค้นหา'))}
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
   </div>
-  ${field(T('ที่อยู่ ({city})', { city: esc(s.cityName) }), inp('address', s.address, `required minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}
+  ${field(T('ที่อยู่ ({city})', { city: esc(LANG === 'th' ? s.cityName : s.cityNameEn || s.cityName) }), inp('address', s.address, `required minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}
   ${field(T('ตำแหน่งบนแผนที่'), `<span class="cn-setup__where">${inp('place', s.located ? `${(+s.lat).toFixed(6)}, ${(+s.lng).toFixed(6)}` : '', `required placeholder="${T('วางลิงก์ Google Maps หรือ 18.7990, 98.9670')}"`)}
       ${C.btn(T('ตำแหน่งปัจจุบัน'), { size: 'sm', icon: 'pin', attrs: 'data-here' })}</span>`,
     T('ใน Google Maps กดค้างที่ร้าน แล้วคัดลอกตัวเลขพิกัด หรือคัดลอกลิงก์จากแถบที่อยู่ (ลิงก์ย่อ maps.app.goo.gl ใช้ไม่ได้)'))}

@@ -11,7 +11,7 @@ import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { askLogin, needsLogin } from '../../../login.js';
 import { icon, esc, BRAND, LOCALE, bikesText } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
 import { CITIES } from '../../../data/catalog.js';
 import { linkTo } from '../../shell.js';
 import { COMMISSION } from '../../../config.js';
@@ -25,7 +25,7 @@ const STATUS = {
   rejected: [T('ใบสมัครครั้งก่อนยังไม่ผ่าน'), T('ทีมงานจะโทรแจ้งเหตุผล แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง')],
 };
 const when = (d) => new Date(d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
-const cityName = (id) => CITIES.find((c) => c.id === id)?.name || id;
+const cityName = (id) => { const c = CITIES.find((x) => x.id === id); return (LANG === 'th' ? c?.name : c?.en || c?.name) || id; };
 
 const PERKS = [
   ['moto', T('ลูกค้าจากทั่วโลก'), T('นักเดินทางค้นหาและจองรถของร้านบน{brand} ได้ทั้งภาษาไทยและอังกฤษ', { brand: BRAND })],
@@ -44,7 +44,7 @@ const formHTML = (me) => `<form class="gk-card cn-join__form" data-join novalida
     <h2 class="cn-h3">${T('ใบสมัคร')}</h2>
     ${C.field(T('ชื่อร้าน'), C.input({ a: `name="shop" required minlength="2" maxlength="120" autocomplete="organization" placeholder="${T('เช่น นิมมาน วีลส์')}"` }))}
     <div class="cn-form__2">
-      ${C.field(T('เมือง'), C.select(CITIES.map((c) => [c.id, c.name]), 'cnx', 'name="city"'))}
+      ${C.field(T('เมือง'), C.select(CITIES.map((c) => [c.id, cityName(c.id)]), 'cnx', 'name="city"'))}
       ${C.field(T('จำนวนรถ'), C.input({ type: 'number', value: '10', a: 'name="bikes" min="1" max="500" required inputmode="numeric"' }))}
     </div>
     ${C.field(T('เบอร์โทรร้าน'), C.input({ type: 'tel', value: me?.phone || '', a: 'name="phone" required minlength="6" maxlength="30" autocomplete="tel" placeholder="08x xxx xxxx"' }), T('ทีมพาร์ตเนอร์โทรหาเบอร์นี้เพื่อนัดตรวจร้านและเอกสาร'))}

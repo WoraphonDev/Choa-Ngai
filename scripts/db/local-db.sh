@@ -35,6 +35,10 @@ build() {
       "${PSQL[@]}" -d "$db" -1 -f "$f"
     fi
   done
+  # every file run above, in sys.schema_migrations (0070) the way deploy/migrate.sh keeps it: a later migrate run skips them
+  local rows="" f
+  for f in db/migrations/0*.sql; do f=$(basename "$f"); rows="$rows${rows:+,}('${f:0:4}', '$f')"; done
+  "${PSQL[@]}" -d "$db" -q -c "insert into sys.schema_migrations (version, file_name) values $rows on conflict (version) do nothing"
   # login roles for local use only, made once for the whole server: the API under RLS, background jobs past it
   # (BYPASSRLS is not inherited, so the worker logs in itself)
   if [ "$("${PSQL[@]}" -d "$db" -tA -c "select count(*) from pg_roles where rolname = 'chounngang_api'")" = 0 ]; then
@@ -51,7 +55,10 @@ case "${1:-start}" in
       initdb -D "$DIR/data" -U postgres --auth=trust -E UTF8 --locale=C >/dev/null
       fresh=1
     fi
-    pg_ctl -D "$DIR/data" -o "-p $PORT -k '$DIR' -c listen_addresses=localhost" -l "$DIR/log" -w start >/dev/null
+    # the socket file's whole path must stay under ~103 characters (a Unix limit): a project in a deep folder puts it
+    # in /tmp instead (QA L52). Everything here connects over TCP, so its place changes nothing else
+    SOCK="$DIR"; if [ $(( ${#DIR} + 16 )) -gt 100 ]; then SOCK="/tmp/cn-db-$PORT"; mkdir -p "$SOCK"; fi
+    pg_ctl -D "$DIR/data" -o "-p $PORT -k '$SOCK' -c listen_addresses=localhost" -l "$DIR/log" -w start >/dev/null
     if [ "$fresh" = 1 ]; then
       createdb -h localhost -p "$PORT" -U postgres "$DB"
       build "$DB"

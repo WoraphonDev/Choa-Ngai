@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { ApiError, fail, fromDb } from '../lib/errors.js';
 import { body, parse, ref, uuid } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
 import { bookingDetail } from '../routes/customer.js';
 import { staffOnly, SESSION_HOURS } from './session.js';
 import { mountMaster } from './master.js';
@@ -79,6 +80,10 @@ const createShop = async (tx, c, a) => {
 };
 
 const adminOnly = (c) => { if (c.get('staffRole') !== 'admin') fail(403, 'admin_only'); };
+/* work that moves money, opens a shop to the public, takes a shop down or changes who is on the team: an admin, who
+   signed in with a passkey in the last 10 minutes (the page asks for it over the button and goes on, src/reauth.js), so
+   a back office tab left open, or a session someone took, cannot do it (QA M9, L7). Reading stays as it was. */
+const adminRisky = (c) => { adminOnly(c); if (c.req.method !== 'GET') needFresh(c); };
 
 /* adminUrl (ADMIN_URL): the back office's own address, e.g. https://admin.example.com. Then only its pages may change
    things here, and only sessions signed in on it get in (session.js). Without it /admin/ is a page of the main site. */
@@ -91,6 +96,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   app.use('*', securityHeaders({ hsts: production }));
   app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
   app.use('*', sameOrigin({ origins: adminOrigin ? [adminOrigin] : ownOrigins({ env: process.env }), dev: !production }));
+  /* the container's health check (deploy/docker-compose.yml): before the staff check, says nothing but up or down */
+  app.get('/health', async (c) => { try { await db`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
   const requireStaff = staffOnly(db, { secret, devLogin, adminOrigin, maxHours: sessionHours });
   app.use('*', (c, next) => c.req.method === 'POST' && c.req.path === stripeInvoiceWebhookPath ? next() : requireStaff(c, next));
   const r = app;
@@ -153,6 +160,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   r.put('/applications/:id', async (c) => {
     const id = parse(uuid, c.req.param('id'));
     const input = parse(z.object({ status: z.enum(['new', 'contacted', 'approved', 'rejected']), note: z.string().trim().max(1000).optional() }), await body(c));
+    if (input.status === 'approved') adminRisky(c);   // approving makes a shop: an admin's (support notes and rejects)
     return as(db, c, async (tx) => {
       const [a] = await tx`select id, user_id, shop_name, city_id, phone, status, remark as staff_note, shop_id from shop.applications where id = ${id} and archived_at is null for update`;
       if (!a) fail(404, 'not_found');
@@ -250,6 +258,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   }));
   /* open it: in search from now on, and the owner hears about it */
   r.put('/shops/:id/open', async (c) => {
+    adminRisky(c);
     const id = parse(uuid, c.req.param('id'));
     const input = parse(z.object({ reason }), await body(c));   // what the team checked, e.g. called the owner, papers seen
     return as(db, c, async (tx) => {
@@ -287,7 +296,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
 
   /* an approved shop that never took a booking and will not open (the owner changed their mind): out of every list */
   r.delete('/shops/:id', async (c) => {
-    adminOnly(c);
+    adminRisky(c);
     const id = parse(uuid, c.req.param('id'));
     const input = parse(z.object({ reason }), await body(c));
     return as(db, c, async (tx) => {
@@ -302,7 +311,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   });
 
   r.put('/shops/:id/status', async (c) => {
-    adminOnly(c);
+    adminRisky(c);
     const id = parse(uuid, c.req.param('id'));
     const input = parse(z.object({ status: z.enum(['active', 'suspended']), reason }), await body(c));
     return as(db, c, async (tx) => {
@@ -357,6 +366,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const id = parse(uuid, c.req.param('id'));
     /* note: what was checked when approving (the change history wants it for risky work), what to fix when sending back */
     const input = parse(z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().min(5, 'note').max(1000), version: z.number().int() }), await body(c));
+    if (input.decision === 'approve') adminRisky(c);   // the account the shop's money goes to: an admin's (support sends back)
     return as(db, c, async (tx) => {
       const before = await profileOf(tx, id);
       if (!before) fail(404, 'not_found');
@@ -529,14 +539,14 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   /* settings and the catalog (server/admin/master.js) */
   mountMaster(r, { db, as, audit, adminOnly });
   mountContent(r, { db, as, audit, adminOnly, storage });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
-  mountChargeDrafts(r, { db, as, audit, adminOnly });
-  mountBookingMoney(r, { db, as, audit, adminOnly, stripeFetch });
-  mountInvoiceReceipts(r, { db, as, audit, adminOnly });
+  mountChargeDrafts(r, { db, as, audit, adminOnly: adminRisky });
+  mountBookingMoney(r, { db, as, audit, adminOnly: adminRisky, stripeFetch });
+  mountInvoiceReceipts(r, { db, as, audit, adminOnly: adminRisky });
   mountStripeInvoiceWebhook(r, { db, as, audit });
   /* customers and complaints (server/admin/customers.js, 0055) */
   mountCustomers(r, { db, as, audit, storage });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
-  mountShopClose(r, { db, as, audit, adminOnly });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
+  mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });
@@ -545,7 +555,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   /* หลังบ้าน › ก่อนเปิดใช้จริง: what is still missing before the site opens (server/admin/go-live.js, 0069) */
   mountGoLive(r, { db, as });
   /* the back office's own team: who may come in, and as what (server/admin/staff.js) */
-  mountStaff(r, { db, as, audit, adminOnly, tell, adminLink: adminOrigin ? `${adminOrigin}/admin/` : null });
+  mountStaff(r, { db, as, audit, adminOnly: adminRisky, tell, adminLink: adminOrigin ? `${adminOrigin}/admin/` : null });
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((e, c) => {

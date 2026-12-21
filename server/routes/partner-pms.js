@@ -85,7 +85,8 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
   /** try the address and key without saving them */
   r.post('/pms/test', async (c) => {
     const input = parse(LinkIn, await body(c));
-    const old = await asShop(c, async (tx) => { await manager(tx); return conn(tx, c); });
+    /* the server calls the address typed: a manager who signed in a few minutes ago, as for saving it (QA M6) */
+    const old = await asShop(c, async (tx) => { await manager(tx); if (input.kind !== 'mock') needFresh(c); return conn(tx, c); });
     const ok = await check(input, old);
     return c.json({ ok: true, property: ok.property ?? null });
   });
@@ -128,7 +129,8 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
 
   r.post('/pms/sync', async (c) => {
     ready();
-    await asShop(c, async (tx) => { if (!(await conn(tx, c))) fail(404, 'not_connected'); });
+    /* it rewrites the bike counts from the PMS: the owner's or a manager's, like connecting it (QA L9) */
+    await asShop(c, async (tx) => { await manager(tx); if (!(await conn(tx, c))) fail(404, 'not_connected'); });
     try { return c.json(await pms.sync(c.get('shopId'))); }
     catch (e) { fail(502, 'pms_failed', { reason: pmsProblem(e), status: e.status || null }); }
   });
@@ -202,6 +204,9 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
     const how = parse(z.object({ how: z.enum(['replaced', 'cancel']), note: z.string().trim().max(300).optional() }), await body(c));
     const res = await asShop(c, async (tx) => {
       if (how.how === 'cancel') { await manager(tx); needFresh(c); }   // staff may say a bike was found; cancelling a traveller's booking is the owner's or a manager's, confirmed
+      /* the row locked first: two presses at once, or a hand-over at the same moment, wait for this one and then see its
+         status, so the bikes go back on sale once and a bike handed over is never cancelled (pentest round 2, H5 H6) */
+      await tx`select id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
       const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')}`);
       if (!b) fail(404, 'unknown_booking');
       if (b.pmsStatus !== 'conflict' || b.status !== 'confirmed') fail(409, 'not_overbooked');

@@ -55,7 +55,7 @@ export default {
           <td>${row.id ? baht.format(row.operationAmount/100) : '—'}</td><td>${rowAction(row,actor)}</td>
           <td>${row.providerId ? `<div>${esc(row.providerId)}</div>` : ''}
           ${row.reversedAmount > 0 ? `<div>กลับรายการ ${baht.format(row.reversedAmount/100)}</div>` : ''}
-          ${row.reconciledAt ? `<div>ตรวจแล้ว ${esc(new Date(row.reconciledAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))}</div>` : ''}
+          ${row.reconciledAt ? `<div>ตรวจแล้ว ${esc(new Date(row.reconciledAt).toLocaleString('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok'}))}</div>` : ''}
           ${row.firstSentAt ? button('reconcile',row.id,'ตรวจรายการใน Stripe',row.providerId) : ''}</td></tr>`).join('')}</tbody></table></div>`
           : 'ยังไม่มีรายการ';
         prev.hidden = offset === 0; next.hidden = !hasMore;

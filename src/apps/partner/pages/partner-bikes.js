@@ -105,7 +105,7 @@ export function bikesPane(el) {
     const counts = {};
     bikes.forEach((x) => { counts[x.plateProvince] = (counts[x.plateProvince] || 0) + 1; });
     const province = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
-    modal({ title: k ? T('แก้รถ {plate}', { plate: esc(k.plateNo) }) : T('เพิ่มรถ'), sub: k ? esc(`${k.modelName} · ${k.plateProvince}`) : T('รถหนึ่งคัน ทะเบียนเดียว'),
+    modal({ title: k ? T('แก้รถ {plate}', { plate: k.plateNo }) : T('เพิ่มรถ'), sub: k ? `${k.modelName} · ${k.plateProvince}` : T('รถหนึ่งคัน ทะเบียนเดียว'),
       anchor, body: C.raw(formHTML(k, lines, province)),
       foot: C.raw(`${k ? C.btn(T('เอาออกจากรายการ'), { variant: 'ghost', attrs: 'data-remove' }) : ''}<span class="cn-grow"></span>
         ${C.btn(T('ยกเลิก'), { attrs: 'data-close' })}${C.btn(k ? T('บันทึก') : T('เพิ่มรถ'), { variant: 'primary', icon: 'check', attrs: 'data-save' })}`),

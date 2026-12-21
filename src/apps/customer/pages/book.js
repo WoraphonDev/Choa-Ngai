@@ -19,7 +19,7 @@ import { toursOf, bookTour, runsOn, daysOfTour, packagePick, setPackagePick, pac
 import { packageTitle } from '../packages-ui.js';
 import { openTour, pickLine, tx } from '../tours-ui.js';
 
-export const COUNTRIES = [['TH', T('ไทย')], ['CN', T('จีน')], ['GB', T('สหราชอาณาจักร')], ['DE', T('เยอรมนี')], ['FR', T('ฝรั่งเศส')], ['RU', T('รัสเซีย')], ['US', T('สหรัฐอเมริกา')], ['AU', T('ออสเตรเลีย')], ['JP', T('ญี่ปุ่น')], ['KR', T('เกาหลีใต้')], ['MY', T('มาเลเซีย')], ['SG', T('สิงคโปร์')], ['IN', T('อินเดีย')], ['OTHER', T('ประเทศอื่น')]];
+export const COUNTRIES = [['TH', T('ประเทศไทย')], ['CN', T('จีน')], ['GB', T('สหราชอาณาจักร')], ['DE', T('เยอรมนี')], ['FR', T('ฝรั่งเศส')], ['RU', T('รัสเซีย')], ['US', T('สหรัฐอเมริกา')], ['AU', T('ออสเตรเลีย')], ['JP', T('ญี่ปุ่น')], ['KR', T('เกาหลีใต้')], ['MY', T('มาเลเซีย')], ['SG', T('สิงคโปร์')], ['IN', T('อินเดีย')], ['OTHER', T('ประเทศอื่น')]];
 export const LICENCES = [['th', T('ใบขับขี่รถจักรยานยนต์ไทย')], ['idp', T('ใบขับขี่สากล (IDP) ประเภท A')], ['none', T('ยังไม่มีใบขับขี่รถจักรยานยนต์')]];
 const STEPS = [T('เลือกรถ'), T('ข้อมูลของคุณ'), T('ยืนยันการจอง')];
 
@@ -39,7 +39,8 @@ export default {
   head: (sub, app, route) => {
     const { shop, cart } = current(route);
     if (!shop || !cart) return { title: T('จองรถของคุณ') };
-    return { eyebrow: T('จองกับ {name}', { name: shop.name }), title: T('จองรถของคุณ'), sub: T('เกือบเสร็จแล้ว กรอกข้อมูลผู้ขับขี่และยืนยันการจอง ยังไม่ตัดเงินจนกว่าคุณจะกดยืนยัน') };
+    /* the eyebrow is HTML: the shop's name escaped (QA M5) */
+    return { eyebrow: T('จองกับ {name}', { name: esc(shop.name) }), title: T('จองรถของคุณ'), sub: T('เกือบเสร็จแล้ว กรอกข้อมูลผู้ขับขี่และยืนยันการจอง ยังไม่ตัดเงินจนกว่าคุณจะกดยืนยัน') };
   },
 
   body: (sub, app, route) => {
@@ -199,7 +200,7 @@ export default {
       3: () => { const g = draft.guest; return `
         <section class="gk-card"><div class="cn-rowhead"><h2 class="cn-h3">${g.rider ? T('ผู้จองและผู้ขับขี่') : T('ผู้ขับขี่หลัก')}</h2><button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-step="2">${icon('edit')}<span>${T('แก้ไข')}</span></button></div>
           <dl class="cn-kv cn-book__rider">${g.rider ? `<div><dt>${T('ผู้ขับขี่')}</dt><dd><b>${esc(g.rider.first)} ${esc(g.rider.last)}</b></dd></div><div><dt>${T('จองโดย')}</dt><dd>${esc(g.first)} ${esc(g.last)}</dd></div>`
-            : `<div><dt>${T('ชื่อ')}</dt><dd>${esc(g.first)} ${esc(g.last)}</dd></div>`}<div><dt>${T('อีเมล')}</dt><dd>${esc(g.email)}</dd></div><div><dt>${T('โทรศัพท์')}</dt><dd>${esc(g.phone)}</dd></div>
+            : `<div><dt>${T('ชื่อ-นามสกุล')}</dt><dd>${esc(g.first)} ${esc(g.last)}</dd></div>`}<div><dt>${T('อีเมล')}</dt><dd>${esc(g.email)}</dd></div><div><dt>${T('โทรศัพท์')}</dt><dd>${esc(g.phone)}</dd></div>
             <div><dt>${T('ใบขับขี่')}</dt><dd>${LICENCES.find(([id]) => id === g.licence)?.[1]}</dd></div>${draft.addons.includes('delivery') && draft.stay ? `<div><dt>${T('ส่งรถที่')}</dt><dd>${esc(draft.stay)}</dd></div>` : ''}${draft.addons.includes('delivery') && draft.arrival ? `<div><dt>${T('มาถึงโดย')}</dt><dd>${esc(draft.arrival)}</dd></div>` : ''}${draft.note ? `<div><dt>${T('คำขอพิเศษ')}</dt><dd>${esc(draft.note)}</dd></div>` : ''}</dl>
         </section>
         ${(() => { const k = pack(); return k && !k.why ? `<section class="gk-card"><h2 class="cn-h3">${T('ทริปในแพ็กเกจ')}</h2>
@@ -447,7 +448,9 @@ export default {
         } catch (err) {
           done.disabled = false; done.classList.remove('gk-is-busy');
           if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
+          if (err.code === 'past_time') { M.shake(done); toast(T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกเวลาที่ช้ากว่านี้ หรือรับรถวันอื่น'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'shop_closed' || err.code === 'outside_hours') { M.shake(done); toast(closedText(err.body || err), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {

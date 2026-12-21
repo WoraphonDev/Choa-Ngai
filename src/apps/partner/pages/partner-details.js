@@ -6,16 +6,19 @@ import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { T, LANG } from '../../../i18n.js';
 import { placeOf, field, inp } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
 import { servicesHTML, mountServices } from './partner-services.js';
 
+/** the city in the page's language: "Address (Chiang Mai)" on the English page, not "(เชียงใหม่)" (QA L33) */
+const cityOf = (s) => (LANG === 'th' ? s.cityName : s.cityNameEn || s.cityName);
+
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 const baht = (satang) => Math.round((Number(satang) || 0) / 100);
-const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const SAY = { latin: T('ชื่อภาษาอังกฤษใช้ตัวอักษรอังกฤษ ตัวเลข และ - & . , ( ) เท่านั้น'), close_before_open: T('เวลาปิดต้องหลังเวลาเปิด'), no_change: T('ยังไม่ได้แก้อะไร'),
   change_pending: T('มีคำขอที่รอทีมงานอยู่แล้ว'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), shop_pending: T('ร้านยังไม่เปิด แก้ได้ที่หน้าตั้งค่าร้าน') };
 const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
@@ -57,7 +60,7 @@ const askHTML = (s, last) => `<form class="gk-card cn-setup__card" data-ask nova
     ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,()\\-]{1,149}"'))}
     ${field(T('ย่าน'), inp('areaName', s.areaName, 'required minlength="2" maxlength="100"'))}
   </div>
-  ${field(T('ที่อยู่ ({city})', { city: esc(s.cityName) }), inp('address', s.address, `minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}
+  ${field(T('ที่อยู่ ({city})', { city: esc(cityOf(s)) }), inp('address', s.address, `minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}
   ${field(T('ตำแหน่งบนแผนที่'), inp('place', `${(+s.lat).toFixed(6)}, ${(+s.lng).toFixed(6)}`, `required placeholder="${T('วางลิงก์ Google Maps หรือ 18.7990, 98.9670')}"`), T('ย้ายร้าน: วางพิกัดหรือลิงก์ Google Maps ของที่ใหม่'))}
   <p class="cn-muted cn-setup__found" data-found></p>
   <div class="cn-prev__acts">${C.btn(T('ส่งให้ทีมตรวจ'), { variant: 'primary', icon: 'send', type: 'submit' })}</div>
@@ -68,7 +71,7 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
     <div class="cn-details__pv">
       <small class="cn-muted">${T('ลูกค้าเห็นแบบนี้')}</small>
       <b class="cn-details__name">${esc(s.nameTh || '')}</b>
-      <span class="cn-muted">${esc([s.areaName, s.cityName].filter(Boolean).join(' · '))}</span>
+      <span class="cn-muted">${esc([s.areaName, cityOf(s)].filter(Boolean).join(' · '))}</span>
       <dl class="cn-details__facts">
         <dt>${T('เปิด·time')}</dt><dd data-pv="hours"></dd>
         <dt>${T('โทร')}</dt><dd data-pv="phone"></dd>

@@ -15,10 +15,12 @@
      minute, since each costs money.
      With DEV_LOGIN=1 they are also printed here, GET /api/dev/last-code shows them, and the sample accounts can sign
      in at once (POST /api/auth/dev/sign-in) */
+import { CLIENT_IP_HEADER } from './lib/client-ip.js';
 import { randomUUID } from 'node:crypto';
 import { passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
+import { REAUTH_MINUTES } from './lib/reauth.js';
 import { setSessionCookie } from 'better-auth/cookies';
 import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
@@ -106,6 +108,21 @@ const twoStep = () => {
   p.hooks.after = p.hooks.after.map((h) => ({ ...h, matcher: (ctx) => CODE_SIGN_IN.has(ctx.path ?? '') }));
   return p;
 };
+
+/* The only Better Auth endpoints this site uses; every other one answers 404. The plugins bring more than we want:
+   email-otp and phone-number come with password endpoints (reset a password by an emailed code, then sign in with
+   phone + password), and a password sign-in never asked for the authenticator app (pentest round 2, H3). Nobody
+   has a password here, so none of those may run, nor anything a later Better Auth adds. */
+const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/revoke-session', '/revoke-other-sessions', '/list-accounts',
+  '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
+const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
+export const authPathAllowed = (path = '') => AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p));
+/* turning the authenticator app on or off, or new backup codes: only from a sign-in made in the last few minutes, as
+   risky shop work (lib/reauth.js), so a session someone took cannot switch it (pentest round 2, M12) */
+const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
+/* sign-ins whose answer would carry the new session's token (the browser gets it as a cookie) */
+const SIGNED_IN_BY = new Set(['/sign-in/email-otp', '/phone-number/verify', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/passkey/verify-authentication']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /* A team member's passkeys (the back office opens with a passkey only, server/admin/session.js). Without this, whoever
    gets into a team member's email could sign in on the site with a code, add a passkey of their own and open the back
@@ -252,10 +269,28 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       /* how this session was signed in: the back office (server/admin/) takes passkey sessions only (0013_back_office.sql) */
       additionalFields: { signInMethod: { type: 'string', required: false, input: false },
         signInApp: { type: 'string', required: false, input: false } } },   // 'site' or 'admin' (0040_admin_sessions.sql)
-    advanced: { cookiePrefix: 'chounngang', database: { generateId: () => randomUUID() } },
+    advanced: { cookiePrefix: 'chounngang', database: { generateId: () => randomUUID() },
+      /* the visitor's IP for rate limits and sessions: only the header server/app.js writes (TRUST_PROXY), never
+         X-Forwarded-For, which anyone can fill in (pentest S1: a made-up one sent codes without limit, and behind
+         the tunnel every visitor shared one bucket) */
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
     hooks: {
       /* before a code is checked: tie an existing Better Auth row to the core.users row the email or phone belongs to */
       before: createAuthMiddleware(async (ctx) => {
+        if (!authPathAllowed(ctx.path)) throw new APIError('NOT_FOUND', { message: 'not_found', code: 'NOT_FOUND' });
+        if (FRESH_ONLY.has(ctx.path)) {
+          /* the session by its cookie or Bearer token (this runs before the bearer plugin turns one into the other) */
+          const token = ctx.headers ? tokenOf(ctx.headers, secret) : null;
+          const [s] = token ? await worker`select "createdAt" as at from auth.session where token = ${token}` : [];
+          if (s && Date.now() - new Date(s.at).getTime() > REAUTH_MINUTES * 60_000) {
+            throw new APIError('FORBIDDEN', { message: 'reauth_required', code: 'REAUTH_REQUIRED', error: 'reauth_required', minutes: REAUTH_MINUTES });
+          }
+        }
+        /* a device is signed out by its session id (the lists below show no tokens): the token is looked up here */
+        if (ctx.path === '/revoke-session' && UUID.test(ctx.body?.token || '')) {
+          const [row] = await worker`select token from auth.session where id = ${ctx.body.token}`;
+          return { context: { body: { ...ctx.body, token: row?.token || 'none' } } };   // Better Auth checks it is the user's own
+        }
         if (ctx.path === '/sign-in/email-otp') await linkKnown(worker, { email: ctx.body?.email });
         if (ctx.path === '/phone-number/verify') await linkKnown(worker, { phone: ctx.body?.phoneNumber });
         /* one SMS a minute per number. Checked here, before Better Auth replaces the stored code with a new one,
@@ -266,6 +301,26 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
                                         and created_at > now() - interval '60 seconds' limit 1`;
           if (recent) throw new APIError('TOO_MANY_REQUESTS', { message: 'wait_before_resend', code: 'WAIT_BEFORE_RESEND' });
         }
+        /* the same for an email address, whatever IP asks: one code a minute, six an hour, so no one can flood
+           someone's inbox from many addresses (pentest S1) */
+        if (ctx.path === '/email-otp/send-verification-otp' && ctx.body?.email) {
+          const [n] = await worker`select count(*) filter (where created_at > now() - interval '60 seconds')::int as minute, count(*)::int as hour
+                                   from sys.outbox where event_type = 'email.sign_in_code' and lower(payload->>'to') = lower(${String(ctx.body.email)})
+                                    and created_at > now() - interval '1 hour'`;
+          if (n.minute) throw new APIError('TOO_MANY_REQUESTS', { message: 'wait_before_resend', code: 'WAIT_BEFORE_RESEND' });
+          if (n.hour >= 6) throw new APIError('TOO_MANY_REQUESTS', { message: 'too_many_codes', code: 'TOO_MANY_CODES' });
+        }
+      }),
+      /* a session's token is what signs the browser in: it never goes out in an answer, only in its cookie. The device
+         list and the current session show the session id instead (pentest round 2, M13 and L28) */
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/list-sessions' && ctx.path !== '/get-session' && !SIGNED_IN_BY.has(ctx.path)) return;
+        const out = ctx.context.returned;
+        if (!out || out instanceof Response || isAPIError(out)) return;
+        if (SIGNED_IN_BY.has(ctx.path)) { if (!('token' in out)) return; const { token, ...rest } = out; return ctx.json(rest); }   // the cookie signs in
+        const hide = (x) => (x && typeof x === 'object' && 'token' in x ? { ...x, token: x.id } : x);
+        if (Array.isArray(out)) return ctx.json(out.map(hide));
+        if (out.session) return ctx.json({ ...out, session: hide(out.session) });
       }),
     },
     rateLimit: { customRules: { '/phone-number/send-otp': { window: 60, max: 3 }, '/email-otp/send-verification-otp': { window: 60, max: 5 } } },

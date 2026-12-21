@@ -74,15 +74,6 @@ insert('catalog.cities', ['id', 'code', 'slug', 'name_th', 'name_en', 'name_zh',
   cat.CITIES.map((c, i) => { const p = placeOfCity(c.id);
     return [uid('city', c.id), c.id, p.id, c.name, c.en, p.name.zh, c.centre, CENTRE_EN[c.centre] ?? c.centre, `POINT(${c.at[1]} ${c.at[0]})`, p.island, i]; }));
 
-/* ---------- sponsors (0063): the demo's made-up brands, never in a real database (the migration adds none).
-   After the cities: a sponsor may be shown in one city only (city_id) ---------- */
-const sponsorAd = (id) => DEMO_ADS.find((a) => a.sponsor === id);
-insert('ads.sponsors', ['id', 'code', 'name', 'tier', 'category_code', 'icon', 'color', 'tagline_th', 'offer_th', 'promo_code', 'cta_th',
-  'ad_title_th', 'ad_text_th', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
-  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id);
-    return [uid('sponsor', sp.id), sp.id, sp.name, sp.tier, sp.cat, sp.icon, sp.color, sp.sub, sp.offer, sp.code, sp.cta, ad?.title ?? null, ad?.text ?? null,
-      raw(`'{${(ad?.places || []).join(',')}}'`), sp.city ? uid('city', sp.city) : null, raw('current_date - 14'),
-      raw(sp.tier === 'main' ? 'current_date + 120' : sp.tier === 'gold' ? 'current_date + 60' : 'NULL'), i + 1]; }));
 /* the guide below each destination (0020): districts from the shops' area names, places people arrive at from src/data/nearby.js */
 const districtId = (city, slug) => uid('district', `${city}:${slug}`), placeId = (city, slug) => uid('place', `${city}:${slug}`);
 insert('catalog.districts', ['id', 'city_id', 'slug', 'name_th', 'name_en', 'name_zh', 'centre_point', 'sort_order'],
@@ -111,6 +102,18 @@ insert('catalog.bike_model_photos', ['id', 'bike_model_id', 'media_id', 'sort_or
 insert('catalog.city_photos', ['id', 'city_id', 'media_id', 'sort_order'],
   Object.entries(photos.places).flatMap(([c, list]) => list.map((p, i) => [uid('city_photo', p.src), uid('city', c), media.get(p.src), i])));
 
+/* everything above is the base data a real database needs too (db/seed/reference.sql): places, bikes, facilities and photos */
+const REF_END = out.length;
+
+/* ---------- sponsors (0063): the demo's made-up brands, never in a real database (the migration adds none).
+   After the cities: a sponsor may be shown in one city only (city_id). After the base data, so it stays out of reference.sql ---------- */
+const sponsorAd = (id) => DEMO_ADS.find((a) => a.sponsor === id);
+insert('ads.sponsors', ['id', 'code', 'name', 'tier', 'category_code', 'icon', 'color', 'tagline_th', 'offer_th', 'promo_code', 'cta_th',
+  'ad_title_th', 'ad_text_th', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
+  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id);
+    return [uid('sponsor', sp.id), sp.id, sp.name, sp.tier, sp.cat, sp.icon, sp.color, sp.sub, sp.offer, sp.code, sp.cta, ad?.title ?? null, ad?.text ?? null,
+      raw(`'{${(ad?.places || []).join(',')}}'`), sp.city ? uid('city', sp.city) : null, raw('current_date - 14'),
+      raw(sp.tier === 'main' ? 'current_date + 120' : sp.tier === 'gold' ? 'current_date + 60' : 'NULL'), i + 1]; }));
 /* ---------- people ---------- */
 const DEMO = uid('user', 'demo');
 const STAFF = uid('user', 'platform-staff');   // the back office's sample team member (admin@example.com)
@@ -342,4 +345,13 @@ DO $$ BEGIN PERFORM shop.seed_quick_replies(id) FROM shop.shops; END $$;
 `);
 
 writeFileSync('db/seed/demo.sql', head + '\n' + out.join('\n') + '\nCOMMIT;\n');
+/* the base data alone, for a real database (deploy/README.md): no sample people, shops, bookings or sponsors */
+const refHead = `-- สร้างจาก scripts/seed/build-seed.mjs: ข้อมูลตั้งต้นที่ระบบจริงต้องมี (จุดหมาย ย่าน สถานที่ ประเภทและรุ่นรถ บริการของร้าน รูปและเครดิต)
+-- ส่วนแรกของ db/seed/demo.sql ชุดเดียวกัน แต่ไม่มีผู้ใช้ ร้าน การจอง หรือผู้สนับสนุนตัวอย่าง · โหลดครั้งเดียวหลัง migration ทั้งหมด
+--   psql "$DATABASE_OWNER_URL" -v ON_ERROR_STOP=1 -f db/seed/reference.sql   (deploy/migrate.sh ทำให้เมื่อฐานข้อมูลยังไม่มีจุดหมาย)
+
+BEGIN;
+SET LOCAL TIME ZONE 'Asia/Bangkok';
+`;
+writeFileSync('db/seed/reference.sql', refHead + '\n' + out.slice(0, REF_END).join('\n') + '\nCOMMIT;\n');
 console.log(`wrote db/seed/demo.sql: ${bookings.length} bookings (${demoBookings.length} from the demo, ${reviewRows.length} behind reviews), ${cat.SHOPS.length} shops, ${mediaRows.length} photos, ${threads.length} chats`);

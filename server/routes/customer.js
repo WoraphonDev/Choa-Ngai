@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, checkPeriod, day, parse, period, ref, slug, userId, uuid } from '../lib/http.js';
+import { body, checkPeriod, day, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
 import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
@@ -61,7 +61,7 @@ export async function bookingDetail(tx, where) {
 const LineIn = z.object({ model: z.string().max(30), plan: z.string().max(20), qty: z.number().int().min(1).max(20) });
 const GuestIn = z.object({
   firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100), email: z.string().email().max(254),
-  phone: z.string().trim().min(6).max(30), countryCode: z.string().regex(/^[A-Z]{2}$/), licenceType: z.enum(['th', 'idp', 'none']),
+  phone, countryCode: z.string().regex(/^[A-Z]{2}$/), licenceType: z.enum(['th', 'idp', 'none']),
 });
 /* booking for someone else: the person who comes for the bike (shows their own ID and licence); left out when the booker rides */
 const RiderIn = z.object({ firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100) });
@@ -260,7 +260,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const waiting = input.paymentMode === 'pay_now';
     const destination = waiting && shopDestination(input.shop, env);
     if (waiting && (!bookingStripe(env) || !destination || input.package)) fail(422, 'payments_not_ready');
-    checkPeriod(input);
+    checkPeriod(input, { book: true });
     if (waiting && new Date(`${input.from}T${input.pick}:00+07:00`).getTime() <= Date.now() + 7200000) {
       fail(422, 'online_booking_too_soon');
     }
@@ -268,6 +268,18 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       /* blocked by the team (core.customer_blocks, 0055): no new bookings anywhere; the ones made stay */
       const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
       if (blocked) fail(403, 'customer_blocked');
+      /* the confirmation goes to the address typed, from our name. To someone else's address (a friend who rides) that is
+         fine a few times; many would make the site a way to mail strangers (QA L16). So one account books for at most
+         BOOKING_OTHER_EMAILS_PER_DAY (5) addresses not its own a day; an address already used today stays allowed */
+      const own = (c.get('userEmail') || '').toLowerCase(), to = input.guest.email.toLowerCase();
+      if (to !== own) {
+        await tx`select pg_advisory_xact_lock(hashtextextended('booking-mail:' || ${uid}, 0))`;
+        const [{ others, seen }] = await tx`
+          select count(distinct lower(g.email)) filter (where lower(g.email) <> ${own})::int as others, bool_or(lower(g.email) = ${to}) as seen
+            from booking.bookings b join booking.booking_guests g on g.booking_id = b.id
+           where b.customer_id = ${uid} and b.created_at > now() - interval '1 day'`;
+        if (!seen && others >= (Number(env.BOOKING_OTHER_EMAILS_PER_DAY) || 5)) fail(429, 'too_many_bookings');
+      }
       if (waiting) {
         await tx`select pg_advisory_xact_lock(hashtextextended('booking-online:' || ${uid}, 0))`;
         const [pending] = await tx`select ref_no from booking.bookings where customer_id=${uid} and status='awaiting_payment'`;
@@ -518,14 +530,18 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   /* ---------- change the dates: the same bikes and plans, at today's prices for the new days ----------
      GET answers what it would be (free? the new total?) without changing anything; POST does it. The bikes this
      booking already holds count as free for it, so moving a day or two along does not compete with itself. */
-  const changeQ = (c) => checkPeriod(parse(period, c.req.query()));
+  const changeQ = (c) => checkPeriod(parse(period, c.req.query()), { book: true });
   async function planChange(tx, c, p) {
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
     if (b.items.some((i) => i.freeCancelHours == null)) fail(409, 'not_changeable', { reason: 'non_refundable' });
-    if (b.packageId && Number(b.packageDiscount) > 0) fail(409, 'not_changeable', { reason: 'package' });   // its trip is on a day of these dates: cancel and book again
+    if (b.packageId && Number(b.packageDiscount) > 0) fail(409, 'not_changeable', { reason: 'package' });
+    /* past free cancellation: new dates would start the free time again, so moving them far ahead and then cancelling
+       would skip the fee (pentest round 2, S2). The dates stay; the shop can still change them. An overbooking past
+       the shop's time cancels for free (cancelFeeNow 0), so that one may still move */
+    if (Number(b.cancelFeeNow) > 0) fail(409, 'not_changeable', { reason: 'late' });   // its trip is on a day of these dates: cancel and book again
     const days = daysOf(p.from, p.to, p.pick, p.drop);
     const pickAt = `${p.from} ${p.pick}:00+07`, returnAt = `${p.to} ${p.drop}:00+07`;
     const [offers, free, addons] = await Promise.all([
@@ -568,7 +584,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   }));
 
   r.post('/bookings/:ref/change-dates', async (c) => {
-    const p = checkPeriod(parse(period, await body(c)));
+    const p = checkPeriod(parse(period, await body(c)), { book: true });
     const res = await as(c, async (tx) => {
       const x = await planChange(tx, c, p);
       if (x.same) fail(422, 'same_dates');
@@ -734,7 +750,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     .map(({ rejectReasons, ...a }) => ({ ...a, rejectReasons: reasonTexts(rejectReasons) })) })));
   r.post('/me/shop-applications/:id/resend', async (c) => {
     const id = parse(uuid, c.req.param('id'));
-    const input = parse(z.object({ bikes: z.number().int().min(1).max(500), phone: z.string().trim().min(6).max(30) }), await body(c));
+    const input = parse(z.object({ bikes: z.number().int().min(1).max(500), phone }), await body(c));
     return as(c, async (tx) => {
       try { await tx`select shop.resend_application(${id}, ${input.bikes}, ${input.phone})`; } catch (e) {
         if (e.code === 'P0002') fail(404, 'unknown_application');
@@ -746,7 +762,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   });
   r.post('/shop-applications', async (c) => {
     const input = parse(z.object({ shopName: z.string().trim().min(2).max(120), city: z.string().regex(/^[a-z]{3}$/),
-      bikes: z.number().int().min(1).max(500), phone: z.string().trim().min(6).max(30) }), await body(c));
+      bikes: z.number().int().min(1).max(500), phone }), await body(c));
     return as(c, async (tx) => {
       const [city] = await tx`select id from catalog.cities where code = ${input.city}`;
       if (!city) fail(422, 'unknown_city');

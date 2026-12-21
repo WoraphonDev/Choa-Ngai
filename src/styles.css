@@ -4,11 +4,11 @@
   --gk-accent: #f2542d; --gk-accent-2: #d9431e; --gk-accent-ink: #ffffff; --gk-accent-soft: #ffece5; --gk-accent-line: #ffc4b2;
   --gk-accent-grad: linear-gradient(140deg, #ff6a3d, #ff9f1c);
   --cn-banner: radial-gradient(120% 140% at 100% 0%, #ffb36b 0%, transparent 55%), linear-gradient(135deg, #f2542d 0%, #ff7a3d 45%, #ffb03a 100%);
-  --cn-sun: #ffb03a; --cn-sun-ink: #3a1d00; --cn-score: #2b2f38; --cn-score-ink: #fff; --cn-hot: #c8321e; --cn-dark: #23262e;
+  --cn-sun: #ffb03a; --cn-sun-ink: #3a1d00; --cn-score: #2b2f38; --cn-score-ink: #fff; --cn-hot: #c8321e; --cn-hot-ink: #fff; --cn-dark: #23262e;
 }
 [data-theme="dark"] {
   --gk-accent: #ff7a52; --gk-accent-2: #ff8d6a; --gk-accent-ink: #1a0f0b; --gk-accent-soft: #3a1d14; --gk-accent-line: #6b3221;
-  --cn-score: #ff7a52; --cn-score-ink: #1a0f0b; --cn-hot: #ff8a75;
+  --cn-score: #ff7a52; --cn-score-ink: #1a0f0b; --cn-hot: #ff8a75; --cn-hot-ink: #2a0d07;
 }
 /* headings: Thai letters in Noto Sans Thai, whose tone marks stand clear of the vowel under them (Anuphan's sit tight
    on it, "ซิตี้"); Latin stays Plus Jakarta Sans, body text stays Anuphan. The fonts are loaded in each index.html */
@@ -192,6 +192,14 @@
 @media (max-width: 900px) { .cn-dest, .cn-dest--lg { grid-column: span 3; aspect-ratio: 4 / 3; } }
 @media (max-width: 520px) { .cn-dests { gap: 10px; } .cn-dest__text em { display: none; } }
 
+/* the home page before the first shop opens (home.js opening): a word for travellers, a way in for shops */
+.cn-opening { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.cn-opening__ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--gk-accent-soft); color: var(--gk-accent-2); }
+.cn-opening__ico svg { width: 26px; height: 26px; }
+.cn-opening h2 { margin: 0 0 4px; font-size: var(--gk-fs-lg); }
+.cn-opening p { margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+.cn-opening__btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 760px) { .cn-opening { grid-template-columns: 44px minmax(0, 1fr); } .cn-opening__ico { width: 44px; height: 44px; } .cn-opening__btns { grid-column: 1 / -1; justify-content: flex-start; } }
 .cn-types { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(160px, 1fr); gap: 16px; overflow-x: auto; scrollbar-width: none; }
 .cn-type { display: grid; gap: 2px; }
 .cn-type img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--gk-r-card); background: var(--gk-card-2); margin-bottom: 8px; border: 1px solid var(--gk-line); }
@@ -427,7 +435,7 @@
 .cn-bk__spec li { padding: 0 8px; border-left: 1px solid var(--gk-line); }
 .cn-bk__side .cn-bits { margin-top: 8px; }
 /* few left (like Agoda): a red tag on the photo, and a red strip once above the plans */
-.cn-bk__hot { position: absolute; z-index: 2; top: 8px; left: 8px; padding: 3px 10px; border-radius: 999px; background: var(--cn-hot); color: #fff; font-size: var(--gk-fs-xs); font-weight: var(--gk-w-bold); pointer-events: none; }
+.cn-bk__hot { position: absolute; z-index: 2; top: 8px; left: 8px; padding: 3px 10px; border-radius: 999px; background: var(--cn-hot); color: var(--cn-hot-ink);   /* dark ink on the light red of dark mode: 7.9:1, not 2.3:1 (QA L41) */ font-size: var(--gk-fs-xs); font-weight: var(--gk-w-bold); pointer-events: none; }
 .cn-bk__urgent { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px 16px; background: color-mix(in oklab, var(--cn-hot) 12%, var(--gk-card)); color: var(--cn-hot); font-size: var(--gk-fs-sm); font-weight: var(--gk-w-bold); }
 .cn-bk__urgent svg { width: 16px; height: 16px; flex: none; }
 .cn-bk__urgent + .cn-bk__plan { border-top: 0; }
@@ -1647,7 +1655,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-prev__asp { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; font-size: var(--gk-fs-sm); color: var(--gk-ink-2); }
 .cn-prev__asp b { color: var(--gk-ink); }
 .cn-prev__text { margin: 0; line-height: 1.65; }
-.cn-prev__ref { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-size: var(--gk-fs-sm); }
+.cn-prev__ref { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 24px; font-size: var(--gk-fs-sm); }   /* 24px to tap (QA L43) */
 .cn-prev__reply { display: grid; gap: 4px; padding: 12px 14px; border-left: 3px solid var(--gk-line); background: var(--gk-bg-2); border-radius: 8px; }
 .cn-prev__reply small { color: var(--gk-ink-2); }
 .cn-prev__reply p { margin: 4px 0 0; white-space: pre-line; }
@@ -1706,7 +1714,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 
 /* คำถามจากนักเดินทาง (shop-questions.js) */
 .cn-qalist { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
-.cn-qa { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--gk-surface, #fff); box-shadow: 0 0 0 1px var(--gk-line, rgb(0 0 0 / .08)); }
+.cn-qa { display: grid; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--gk-card); box-shadow: 0 0 0 1px var(--gk-line, rgb(0 0 0 / .08)); }
 .cn-qa.is-new { box-shadow: 0 0 0 2px var(--gk-accent, #e8613c); }
 .cn-qa__q { display: flex; gap: 10px; margin: 0; font-weight: 600; line-height: 1.5; }
 .cn-qa__a { display: flex; gap: 10px; }
@@ -1883,7 +1891,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-setup__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .cn-setup__steps li { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--gk-r-lg, 12px); background: var(--gk-bg-2); }
 .cn-setup__steps li small { display: block; color: var(--gk-muted); font-size: .8rem; line-height: 1.4; margin-top: 2px; }
-.cn-setup__n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--gk-surface, #fff); border: 1px solid var(--gk-line, rgb(0 0 0 / .1)); font-weight: 700; font-size: .85rem; }
+.cn-setup__n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--gk-card); border: 1px solid var(--gk-line, rgb(0 0 0 / .1)); font-weight: 700; font-size: .85rem; }
 .cn-setup__steps li.is-done .cn-setup__n { background: var(--gk-good, #1f9d55); border-color: transparent; color: #fff; }
 .cn-setup__n svg { width: 14px; height: 14px; }
 .cn-setup__card { display: grid; gap: 14px; padding: 18px 20px; }
@@ -2197,10 +2205,10 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-policy .gk-card__body, .cn-policy .gk-card > div:last-child { display: grid; gap: 14px; }
 .cn-policy__custom { display: grid; gap: 12px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg); border: 1px solid var(--gk-line); }
 .cn-policy .gk-card .cn-policy__custom[hidden] { display: none; }
-.cn-policy__preview { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--gk-r-lg); background: color-mix(in srgb, var(--gk-ok, #16a34a) 8%, transparent); }
+.cn-policy__preview { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--gk-r-lg); background: color-mix(in srgb, var(--gk-good) 8%, transparent); }
 .cn-policy__preview small { color: var(--gk-muted); }
 .cn-policy__preview b { display: flex; gap: 6px; align-items: center; }
-.cn-policy__preview b svg { color: var(--gk-ok, #16a34a); }
+.cn-policy__preview b svg { color: var(--gk-good); }
 .cn-policy .cn-prev__acts { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 /* กฎและแพ็กเกจของร้าน (partner-rules.js, เฟส 4 แบบ B): the form, and what travellers see beside it (below it when narrow) */
 .cn-rl { display: grid; gap: 14px; container-type: inline-size; --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-2); }
@@ -2275,8 +2283,8 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-biz__note p { margin: 2px 0 0; white-space: pre-line; }
 .cn-biz__need { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
 .cn-biz__need li { display: flex; gap: 8px; align-items: center; color: var(--gk-muted); }
-.cn-biz__need li.is-done { color: var(--gk-text, inherit); }
-.cn-biz__need li.is-done svg { color: var(--gk-ok, #16a34a); }
+.cn-biz__need li.is-done { color: var(--gk-ink); }
+.cn-biz__need li.is-done svg { color: var(--gk-good); }
 .cn-biz__why { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--gk-r-card); background: color-mix(in srgb, var(--gk-accent) 8%, transparent); font-size: var(--gk-fs-sm); }
 .cn-biz__why b { display: flex; gap: 6px; align-items: center; color: var(--gk-accent); }
 .cn-biz__why ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
@@ -3413,7 +3421,7 @@ p.cn-case__title:empty { display: none; }
 .cn-rep__two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .cn-rep__line { display: block; max-width: 100%; overflow: visible; }
 .cn-rep__line text { font-size: 11px; fill: var(--gk-muted); }
-.cn-rep__line .cn-rep__peak { fill: var(--gk-text); font-weight: 700; }
+.cn-rep__line .cn-rep__peak { fill: var(--gk-ink); font-weight: 700; }
 .cn-rep__gl { stroke: var(--gk-line); stroke-dasharray: 3 3; }
 .cn-rep__avg { stroke: var(--gk-muted); stroke-width: 1; }
 .cn-rep__pl { fill: none; stroke: var(--gk-accent); stroke-width: 2; stroke-linejoin: round; }
@@ -3495,7 +3503,7 @@ p.cn-case__title:empty { display: none; }
 .cn-cms__split { gap: 14px; }
 .cn-cms__face { display: flex; padding: 10px 12px; border-radius: 12px; background: var(--gk-bg-2); }
 .cn-cms__color { padding: 4px; height: 40px; }
-.cn-cms__err { margin: 0; color: var(--gk-danger, #c0392b); font-size: var(--gk-fs-sm); }
+.cn-cms__err { margin: 0; color: var(--gk-bad-text); font-size: var(--gk-fs-sm); }
 .cn-cms__grow { flex: 1; }
 .cn-cms__form .gk-chip { --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-2); }   /* orange, never black */
 .cn-cms__form .gk-chip[aria-pressed="true"] { border-color: var(--gk-accent); }
@@ -3573,7 +3581,7 @@ p.cn-case__title:empty { display: none; }
 .cn-gl__grp { margin: 8px 0 0; font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); }
 .cn-gl__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .cn-gl__row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px;
-  border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-surface); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-card); color: inherit; font: inherit; text-align: left; cursor: pointer;
   transition: border-color .15s, box-shadow .15s; }
 .cn-gl__row:hover { border-color: var(--gk-accent); }
 .cn-gl__row:focus-visible { outline: none; border-color: var(--gk-accent); box-shadow: 0 0 0 3px var(--gk-accent-soft); }
@@ -3619,3 +3627,40 @@ p.cn-case__title:empty { display: none; }
 .cn-gl__people li:last-child { border-bottom: 0; }
 .cn-gl__people small { color: var(--gk-muted); font-size: var(--gk-fs-xs); overflow-wrap: anywhere; }
 .cn-gl__people .cn-gl__city { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+/* partner › ปฏิทินรถ: the days share the card's width (the kit's fixed 56px left ~180px empty at 1440; never narrower
+   than the kit's own, so a small screen still scrolls sideways), and the "today" line passes under the booking bars
+   instead of through the rider's name */
+.cn-cal #cn-timeline { container-type: inline-size; }
+.cn-cal .gk-tl { --gk-tl-day: max(56px, calc((100cqw - var(--gk-tl-label) - 1px) / var(--gk-tl-days, 14))); }
+@media (max-width: 640px) { .cn-cal .gk-tl { --gk-tl-day: max(46px, calc((100cqw - var(--gk-tl-label) - 1px) / var(--gk-tl-days, 14))); } }
+.cn-cal .gk-tl__now { z-index: 0; }
+
+/* small text: a bare <small> inside 12.5px text came out 10.4px (the browser's own "smaller"), and the phone tab bar's
+   labels 8.75px. Never below 11px; a <small> with its own size (a class) keeps it */
+small { font-size: max(11px, .8333em); }
+.gk-ad__tag { font-size: 11px; }
+
+/* small tap targets: links and buttons that stand on their own were 17–23px high (footer, breadcrumbs, "ดูแผนที่",
+   "อ่านต่อ", the back link...). A taller hit area of at least 24px (WCAG 2.5.8), padding taken back from the margin so
+   nothing on the page moves; links inside running text are left as they are */
+:is(.cn-foot__links, .cn-foot__line, .cn-trail) a, .cn-res__title h3 a, .cn-res__where button, .cn-alsonear__head a,
+.cn-maplink, .cn-arealink, .cn-revs__all, .cn-revcard__more, .gk-lst__link, .cn-pres a { padding-block: 4px; margin-block: -4px; }
+.cn-back { padding-block: 4px; margin-top: -4px; margin-bottom: 10px; }
+.cn-bk__more { padding-block: 4px; margin-top: 4px; margin-bottom: 6px; }
+.gk-marquee__list a { min-height: 24px; align-items: center; }
+.gk-inline__view { min-height: 24px; }
+
+/* a sideways row with more beyond an edge fades out there (src/apps/shell.js marks which edges) */
+.cn-more-e { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.cn-more-s { mask-image: linear-gradient(to right, transparent, #000 40px); }
+.cn-more-s.cn-more-e { mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+
+/* QA L40: a booking on the shop calendar is an orange bar with its customer's name. White on the brand orange is 3.5:1
+   (2.6:1 on dark mode's lighter orange), too faint for a name, so a deeper orange in light mode (5.2:1) and the
+   orange's own dark ink in dark mode (7.3:1) */
+.gk-tl__bar.gk-is-out { background: #c63c1a; }
+[data-theme="dark"] .gk-tl__bar.gk-is-out { background: var(--gk-tl-c); color: var(--gk-accent-ink); }
+
+/* QA L44: the back office's bottom bar at 360 px: a long label ("ก่อนเปิดใช้จริง") stays on one line */
+.gk-tabbar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

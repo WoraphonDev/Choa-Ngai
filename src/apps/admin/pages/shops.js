@@ -97,7 +97,7 @@ export const openBook = async (s, b, btn) => {
   } catch (err) { toast(err.code === 'file_missing' ? 'ไม่พบไฟล์ใน storage ขอให้ร้านแนบใหม่' : problem(err), { warn: true }); return; } finally { btn.disabled = false; }
   const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (b.book.mime !== 'application/pdf') { lightbox([{ src: url, alt: `หน้าสมุดบัญชี ${s.nameTh}`, caption: `หน้าสมุดบัญชี · ${s.nameTh}`, from: btn }], { onClose: free }); return; }
-  modal({ title: 'หน้าสมุดบัญชี', sub: `${esc(s.nameTh)} · ${C.formatBytes(b.book.size)}`, size: 'lg', anchor: btn,
+  modal({ title: 'หน้าสมุดบัญชี', sub: `${s.nameTh} · ${C.formatBytes(b.book.size)}`, size: 'lg', anchor: btn,
     body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="หน้าสมุดบัญชี"><div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้</p></div></object>`),
     foot: C.raw(C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })), onClose: free });
 };

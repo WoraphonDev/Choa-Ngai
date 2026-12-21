@@ -72,6 +72,12 @@ describe('customers and complaints in the back office', { skip: !ok && 'set DATA
     const refused = await book();
     assert.equal(refused.status, 403);
     assert.equal(refused.json.error, 'customer_blocked');
+    /* QA M7: no trips either */
+    const trip = (await api('/tours?city=cnx')).json.tours.find((t) => t.id === 'chiang-mai-mon-jam-ride');
+    const day3 = new Date(Date.now() + 7 * 36e5 + 3 * 864e5).toISOString().slice(0, 10);
+    const tour = await api('/tour-bookings', { token: traveller, method: 'POST', body: { city: 'cnx', trip: trip.id, departureId: trip.departures[0].id, day: day3, adults: 1, children: 0,
+      guest: { firstName: 'Case', lastName: 'Tester', email, phone: '+66800000012', countryCode: 'AU' } } });
+    assert.deepEqual([tour.status, tour.json.error], [403, 'customer_blocked'], JSON.stringify(tour.json));
     const one = await adm(`/customers/${customerId}`);
     assert.equal(one.json.bookings.length, 1);   // the booking made before stays
     assert.equal(one.json.blocks[0].liftedAt, null);

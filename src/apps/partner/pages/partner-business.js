@@ -164,7 +164,7 @@ export default {
       } catch (err) { toast(SAY[err.code] || T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }); return; } finally { btn.disabled = false; }
       const b = d.profile.book, free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (b.mime !== 'application/pdf') { lightbox([{ src: url, alt: b.name, caption: b.name, from: btn }], { onClose: free }); return; }
-      modal({ title: T('หน้าสมุดบัญชี'), sub: `${esc(b.name)} · ${C.formatBytes(b.size)}`, size: 'lg', anchor: btn,
+      modal({ title: T('หน้าสมุดบัญชี'), sub: `${b.name} · ${C.formatBytes(b.size)}`, size: 'lg', anchor: btn,
         body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="${esc(b.name)}"><div class="cn-pdfview__alt"><p>${T('เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้')}</p></div></object>`),
         foot: C.raw(C.btn(T('ปิด'), { variant: 'primary', attrs: 'data-close' })), onClose: free });
     };

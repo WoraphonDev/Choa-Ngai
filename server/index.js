@@ -12,6 +12,7 @@ import { createPmsEngine } from './pms/engine.js';
 import { secretKey } from './pms/secrets.js';
 import { pinKey } from './lib/pin.js';
 import { createMockPms } from '../mock-pms/core.js';
+import { listenHost } from './lib/listen-host.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
@@ -39,7 +40,7 @@ if (env.OUTBOX !== 'off') { outbox.start(); reminders.start(); pms.start(); }
 const port = Number(env.PORT || 8787);
 
 const app = createApp({ sql, worker, pms, auth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
-const server = serve({ fetch: app.fetch, port }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
+const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
   expireUnboundBookingHolds(worker).catch((error) => console.error('Booking hold sweep failed', error.code || error.name));

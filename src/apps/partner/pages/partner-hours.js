@@ -12,7 +12,7 @@ const PER = [['day', T('ต่อวัน')], ['rental', T('ต่อการ�
 const ICON = { helmet2: 'moto', holder: 'mobile', rain: 'droplet', box: 'box', delivery: 'pin' };
 const SAY = {
   owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), never_open: T('ต้องเปิดอย่างน้อยหนึ่งวัน'), close_before_open: T('เวลาปิดต้องหลังเวลาเปิด'),
-  to_before_from: T('วันสุดท้ายต้องไม่ก่อนวันแรก'), past_date: T('เลือกวันที่ยังไม่ผ่านไป'), closure_too_long: T('ปิดได้ครั้งละไม่เกิน 61 วัน'),
+  to_before_from: T('วันสุดท้ายต้องไม่ก่อนวันแรก'), past_date: T('เลือกวันที่ยังไม่ผ่านไป'), closure_overlap: T('มีวันปิดร้านในช่วงนี้อยู่แล้ว แก้หรือลบอันเดิมก่อน'), closure_too_long: T('ปิดได้ครั้งละไม่เกิน 61 วัน'),
   standard_addon: T('ส่วนเสริมมาตรฐานลบไม่ได้ ปิดแทนได้'), too_many_addons: T('เพิ่มส่วนเสริมของร้านได้ไม่เกิน 20 รายการ'),
 };
 const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));

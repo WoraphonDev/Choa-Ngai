@@ -91,14 +91,17 @@ export function langSwitch({ save, before } = {}) {
   return `<button type="button" class="gk-btn gk-btn--sm gk-btn--ghost cn-pickbtn cn-langbtn" data-pick="lang" aria-haspopup="dialog" aria-label="${T('ภาษา')}: ${LANGS.find(([l]) => l === LANG)[1]}" data-tip="${T('เลือกภาษา')}">${flag(LANG)}</button>`;
 }
 
+/* "this is a demo, the shops are made up": while developing only; the built site (deploy/README.md) has real shops */
+const DEMO_NOTE = !import.meta.env?.PROD;
+
 /** The last line of every page's foot: the year and name, the legal pages, the photo licences and that this is a demo.
     picks: the language and currency buttons (the customer site's). */
 export function footLegal(self, picks = '') {
   const to = (route) => (self === 'customer' ? `#/${route}` : linkTo('customer', route));
   return `<div class="cn-foot__legal">
-    <div class="cn-foot__line"><span>© ${new Date().getFullYear() + (LANG === 'th' ? 543 : 0)} ${LANG === 'th' ? `${BRAND_TH} (${BRAND_EN})` : BRAND_EN}</span><a href="${to('legal/terms')}">${T('ข้อกำหนดการใช้งาน')}</a><a href="${to('legal/privacy')}">${T('นโยบายความเป็นส่วนตัว')}</a><a href="${to('help/credits')}">${T('เครดิตรูปภาพ')}</a></div>
+    <div class="cn-foot__line"><span>© ${new Date().getFullYear()} ${LANG === 'th' ? `${BRAND_TH} (${BRAND_EN})` : BRAND_EN}</span><a href="${to('legal/terms')}">${T('ข้อกำหนดการใช้งาน')}</a><a href="${to('legal/privacy')}">${T('นโยบายความเป็นส่วนตัว')}</a><a href="${to('help/credits')}">${T('เครดิตรูปภาพ')}</a></div>
     ${picks ? `<div class="cn-foot__picks">${picks}</div>` : ''}
-    <p class="cn-foot__note">${T('เดโม ร้านทั้งหมดเป็นชื่อสมมติ')} · ${store.remote ? T('ข้อมูลจากระบบ (API)') : T('ข้อมูลตัวอย่างในเบราว์เซอร์นี้')} · ${T('รูปถ่ายจาก Wikimedia Commons ใช้ตามสัญญาอนุญาต Creative Commons')}</p>
+    <p class="cn-foot__note">${DEMO_NOTE ? `${T('เดโม ร้านทั้งหมดเป็นชื่อสมมติ')} · ${store.remote ? T('ข้อมูลจากระบบ (API)') : T('ข้อมูลตัวอย่างในเบราว์เซอร์นี้')} · ` : ''}${T('รูปถ่ายจาก Wikimedia Commons ใช้ตามสัญญาอนุญาต Creative Commons')}</p>
   </div>`;
 }
 
@@ -151,6 +154,60 @@ export function finish(app, { self, sync = [], footer } = {}) {
   const showTab = () => { const t = document.querySelector('.gk-tabs'), on = t?.querySelector('[aria-current="page"]'); if (on && t.scrollWidth > t.clientWidth) t.scrollLeft = on.offsetLeft - (t.clientWidth - on.offsetWidth) / 2; };
   app.on('route', () => setTimeout(showTab, 80));
   setTimeout(showTab, 300);
+
+  /* phone: the sidebar waits off-screen until the menu button opens it. The kit only slides it away, so Tab still went
+     through its ~20 links before reaching the page: while it is shut it is inert (no focus, no screen reader) */
+  const phone = matchMedia('(max-width: 760px)'), html = document.documentElement;
+  /* and while it is open, focus goes into it and stays there: the page behind is inert, closing it brings focus back
+     to the menu button (QA M18) */
+  let wasOpen = false, went = false;   // went: a link in the menu was used, so the new page keeps the focus
+  document.addEventListener('click', (e) => { if (e.target.closest?.('.gk-side a[href]')) went = true; }, true);
+  const shutSide = () => {
+    const side = document.querySelector('.gk-side'); if (!side) return;
+    const open = phone.matches && html.classList.contains('gk-is-sideopen');
+    /* the account button: a name a screen reader can say, also when the sidebar is a rail of icons (QA L45) */
+    const meBtn = side.querySelector('.gk-side__me');
+    if (meBtn && !meBtn.hasAttribute('aria-label')) {
+      const who = meBtn.querySelector('.gk-cell__title, .gk-cell__text b, .gk-cell__text')?.textContent?.trim();
+      meBtn.setAttribute('aria-label', who ? T('เมนูบัญชี: {name}', { name: who }) : T('เมนูบัญชี'));
+      meBtn.setAttribute('aria-haspopup', 'menu');
+    }
+    side.inert = phone.matches && !open;
+    document.querySelectorAll('.gk-view, .cn-foot, .gk-tabbar').forEach((el) => { el.inert = open; });
+    /* after the kit's own opening (it keeps focus on the menu button for a moment), unless focus is in the menu already */
+    if (open && !wasOpen) setTimeout(() => {
+      if (!html.classList.contains('gk-is-sideopen') || side.contains(document.activeElement)) return;
+      (side.querySelector('[aria-current="page"]') || side.querySelector('a[href], button:not([disabled])'))?.focus({ preventScroll: true });
+    }, 180);
+    if (!open && wasOpen && !went && (!document.activeElement || document.activeElement === document.body || side.contains(document.activeElement))) document.querySelector('.gk-top__menu')?.focus({ preventScroll: true });
+    if (!open) went = false;
+    wasOpen = open;
+  };
+  new MutationObserver(shutSide).observe(html, { attributes: true, attributeFilter: ['class'] });
+  phone.addEventListener('change', shutSide);
+  app.on('route', shutSide);
+  shutSide();
+  /* a menu the kit opens is a dialog with no name: it takes its opener's (the account button's "เมนูบัญชี: …") so a
+     screen reader says what opened (QA L45) */
+  let opener = null;
+  document.addEventListener('click', (e) => { opener = e.target.closest?.('button, a, [role="button"]') || null; }, true);
+  new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) {
+      const pop = n.nodeType === 1 && n.classList.contains('gk-pop--menu') ? n : null;   // the popover itself is what is added
+      if (pop && !pop.getAttribute('aria-label')?.trim()) pop.setAttribute('aria-label', opener?.getAttribute('aria-label') || opener?.textContent?.trim() || T('เมนู'));
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+
+  /* rows that scroll sideways with their scrollbar hidden (tabs, sort and filter chips): the edge with more beyond it
+     fades out, so a tab cut at "ยก…" reads as "there is more this way" (styles.css .cn-more-s / .cn-more-e) */
+  const ROWS = '.cn-blist__views, .cn-sort, .cn-subnav ul, .cn-quick, .cn-prevbar > .gk-seg, .cn-rl__ctl .gk-seg, .cn-tours__chips, .gk-tabs';
+  const edge = (el) => { const max = el.scrollWidth - el.clientWidth; el.classList.toggle('cn-more-s', max > 1 && el.scrollLeft > 1); el.classList.toggle('cn-more-e', max > 1 && el.scrollLeft < max - 1); };
+  let edgesSoon = 0;
+  const edges = () => { cancelAnimationFrame(edgesSoon); edgesSoon = requestAnimationFrame(() => document.querySelectorAll(ROWS).forEach(edge)); };
+  document.addEventListener('scroll', (e) => { if (e.target.matches?.(ROWS)) edge(e.target); }, { capture: true, passive: true });
+  addEventListener('resize', edges);
+  new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
+  edges();
 
   /* the bell's number stops at 99+ (docs/SYSTEM-CHECK.md ข้อ 5): the kit writes it as it is, so a long list filled the badge */
   const capBell = () => { const n = document.querySelector('.gk-top__bell .gk-bell__n'); if (n && /^\d+$/.test(n.textContent) && +n.textContent > 99) n.textContent = '99+'; };

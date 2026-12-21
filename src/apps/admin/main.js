@@ -33,6 +33,7 @@ import chargeDrafts from './pages/charge-drafts.js';
 import outstandingInvoices from './pages/outstanding-invoices.js';
 import bookingMoney from './pages/booking-money.js';
 import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
+import '../../reauth.js';   // approving, opening or closing a shop, money and the team ask for a fresh passkey first (server/admin/app.js adminRisky)
 
 /* who may come in: the back office's own server answers /me, or says why not */
 let gate = null, gateHours = 12;

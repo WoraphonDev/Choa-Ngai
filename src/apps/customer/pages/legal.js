@@ -14,7 +14,7 @@ const EN = LANG === 'en';
 const who = () => (EN
   ? `${co('name', 'registered company name')} (company registration no. ${co('regNo', 'registration number')}), ${co('address', 'office address')}`
   : `${co('name', 'ชื่อบริษัทที่จดทะเบียน')} (ทะเบียนนิติบุคคลเลขที่ ${co('regNo', 'เลขทะเบียน')}) ${co('address', 'ที่อยู่สำนักงาน')}`);
-const updated = () => new Intl.DateTimeFormat(EN ? 'en-GB' : 'th-TH', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(LEGAL_UPDATED));   // read when drawn: ค่าตั้งค่ากลาง › เว็บไซต์
+const updated = () => new Intl.DateTimeFormat(EN ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(LEGAL_UPDATED));   // read when drawn: ค่าตั้งค่ากลาง › เว็บไซต์
 
 /* [title, [paragraph | ['list', items]]]: the words are trusted (written here), blanks are made by co() */
 const TERMS = () => [

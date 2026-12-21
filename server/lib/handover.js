@@ -92,6 +92,15 @@ export async function recordPickup(tx, b, h) {
     const why = notReady(k);
     if (why) fail(409, why, { bikeId: id, plate: `${k.plateNo} ${k.plateProvince}`, ref: k.outRef ?? undefined });
   }
+  /* the models booked, as many of each as booked: another model would be out of stock it was never counted against
+     (QA L3). A bike not on record (no bikeId) is the shop's word, as before */
+  const booked = new Map((await tx`select fleet_line_id, sum(quantity)::int as n from booking.booking_items where booking_id = ${b.id} group by fleet_line_id`)
+    .map((x) => [x.fleetLineId, x.n]));
+  for (const k of known) {
+    const left = booked.get(k.fleetLineId) ?? 0;
+    if (left < 1) fail(422, 'wrong_model', { bikeId: k.id, plate: `${k.plateNo} ${k.plateProvince}`, model: k.modelName });
+    booked.set(k.fleetLineId, left - 1);
+  }
   const [row] = await tx`insert into booking.booking_handovers (shop_id, booking_id, docs_checked, deposit_method, deposit_amount)
     values (${b.shopId}, ${b.id}, ${h.docs}, ${h.depositMethod}, ${h.depositAmount}) returning id`;
   for (const x of h.bikes) {

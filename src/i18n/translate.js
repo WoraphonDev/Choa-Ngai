@@ -16,5 +16,19 @@ export function translate(lang, th, vars) {
     const d = DICTS[lang]?.[th];
     if (d == null) missing.add(th); else s = d;
   }
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m)) : s;
+  const out = vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m)) : s;
+  return lang === 'en' && vars ? onePlural(out) : out;
+}
+
+/* "1 shops · 1 deliver for free" → "1 shop · 1 delivers for free": an English text written for many, filled with 1
+   (QA M17). Only the words the site counts; "1.5 days" or "21 shops" stay as they are */
+const NOUNS = 'shop|bike|motorbike|day|night|review|trip|booking|model|seat|person|place|photo|guest|minute|hour|week|month|traveller|rental|question|answer|unit';
+const ONE = new RegExp(`(^|[^\\d.,])1 (${NOUNS})s\\b`, 'g');
+export function onePlural(text) {
+  return String(text)
+    .replace(ONE, '$11 $2')
+    .replace(/(^|[^\d.,])1 people\b/g, '$11 person')
+    .replace(/(^|[^\d.,])(1(?: of \d+ [a-z]+)?) (deliver|keep|take|offer|accept)\b/g, '$1$2 $3s')
+    .replace(/(^|[^\d.,])(1(?: of \d+ [a-z]+)?) do not\b/g, '$1$2 does not')
+    .replace(/(^|[^\d.,])(1(?: of \d+ [a-z]+)?) are\b/g, '$1$2 is');
 }
