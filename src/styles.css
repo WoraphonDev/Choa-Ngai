@@ -3860,14 +3860,25 @@ small { font-size: max(12px, .8333em); }
 .gk-lst__badge--accent { color: var(--gk-accent-text-2); }
 
 /* FIX-19: a screen 500px high or less (a laptop zoomed to 200% is 640 × 400). The top bar and the bottom menu covered a
-   third of it. There the bottom menu is icons only, and both bars slide away while the page scrolls down and come back
-   when it scrolls up (html.cn-bars-away, set by src/apps/shell.js). A phone held upright and a normal laptop are taller
-   than this and keep everything as it was. */
+   third of it. There the bottom menu is icons only, the top bar is 36px high with 32px controls (the owner's choice, F:
+   mockups/fix-19-zoom/topbar-*.png), and both bars slide away while the page scrolls down and come back when it scrolls
+   up (html.cn-bars-away, set by src/apps/shell.js). Shown, the two bars take 80 of 400px: 20%. A phone held upright and
+   a normal laptop are taller than this and keep everything as it was. */
 @media (max-height: 500px) {
+  /* the top bar: 2px above and below a 32px row. 32px is under the 44px the rest of the app gives a control, and over
+     the 24px WCAG 2.5.8 asks for; the bar is there for a moment at a time on these screens */
+  .gk-top { padding-block: calc(2px + var(--gk-safe-t, 0px)) 2px; }
+  .gk-top .gk-top__in, html.cn-topnav .gk-top .gk-top__in { height: 32px; }
+  .gk-top :is(.gk-iconbtn, .gk-top__menu, .gk-search, .gk-btn, .gk-top__new, .cn-pickbtn, .cn-tme, .cn-tjoin, .cn-signin, .cn-signup),
+  html.cn-topnav .gk-top .gk-search { height: 32px; min-height: 32px; border-radius: 10px; }
+  .gk-top :is(.gk-iconbtn, .gk-top__menu), html.cn-topnav .gk-top .gk-search { width: 32px; min-width: 32px; }
+  .gk-top .cn-tme .gk-av, .gk-top .cn-tbrand .gk-mark { width: 28px; height: 28px; font-size: 12px; }
+  .gk-top .cn-tbrand .gk-mark svg { width: 18px; height: 18px; }
+  .gk-top .cn-tbrand { font-size: 16px; }
   /* the labels stay for a screen reader and as each tab's tooltip; only the sight of them goes */
   .gk-tabbar small, .cn-lqwrap .gk-lq__lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .gk-tabbar { padding-block: 4px; }
-  .gk-tabbar a, .gk-tabbar button { min-height: 36px; padding-block: 6px; }
+  .gk-tabbar a, .gk-tabbar button { min-height: 34px; padding-block: 6px; }
   html.cn-topnav { --cn-lq-height: 44px; --cn-lq-lift: 0px; }   /* the customer site's bar: lower, its dot inside it (and what sits above it follows, --cn-reserve-bottom) */
   .cn-lqwrap .gk-lq { --gk-lq-bub: 44px; --gk-lq-dot: 34px; }
   .gk-view { padding-block-end: calc(64px + var(--gk-safe-b, 0px)); }
