@@ -13,11 +13,11 @@ const KIND = { booking: 'การจอง', fleet: 'รถ ราคา แล
   complaint: 'ร้องเรียนและลูกค้า', content: 'รีวิว คำถาม และเคล็ดลับ', application: 'ใบสมัคร', team: 'ทีมงานและตั้งค่า' };
 const SINCE = { today: 'วันนี้', 7: '7 วัน', 30: '30 วัน', all: 'ทั้งหมด' };
 const SOURCE = { 'api:admin': 'หลังบ้าน', 'api:partner': 'เว็บร้าน', 'api:customer': 'เว็บลูกค้า', 'api:me': 'บัญชีผู้ใช้', 'api:account': 'บัญชีผู้ใช้',
-  'api:auth': 'เข้าสู่ระบบ', 'worker:pms': 'ระบบ PMS', 'worker:shops': 'ระบบ (อัตโนมัติ)' };
+  'api:auth': 'เข้าสู่ระบบ', 'worker:pms': 'ระบบ PMS', 'worker:payments': 'ระบบ (รับชำระเงิน)', 'worker:shops': 'ระบบ (อัตโนมัติ)' };
 /* what each action is called here; the rest fall back to the overview's names, then to the action itself */
 const LABEL = {
   'booking.cancel': 'ยกเลิกการจอง', 'booking.change_dates': 'เปลี่ยนวันเช่า', 'booking.picked_up': 'ส่งมอบรถ', 'booking.returned': 'รับรถคืน',
-  'booking.no_show': 'ลูกค้าไม่มารับรถ', 'booking.note': 'บันทึกในการจอง', 'booking.chat_view': 'เปิดดูแชตการจอง',
+  'booking.no_show': 'ลูกค้าไม่มารับรถ', 'booking.paid_late': 'เงินเข้าหลังเวลารับรถ ต้องคืนเงิน', 'booking.note': 'บันทึกในการจอง', 'booking.chat_view': 'เปิดดูแชตการจอง',
   'inventory.update': 'แก้วันว่างหรือราคารายวัน', 'inventory.bulk': 'แก้วันว่างหลายวัน', 'long_stay.update': 'แก้ราคาเช่ายาว', 'bike.create': 'เพิ่มรถ',
   'pms.update': 'แก้การเชื่อมต่อ PMS', 'package.create': 'สร้างแพ็กเกจ', 'package.update': 'แก้แพ็กเกจ', 'package.publish': 'เปิดแพ็กเกจ',
   'package.paused': 'พักแพ็กเกจ', 'package.withdrawn': 'ถอนแพ็กเกจ', 'tour.create': 'สร้างทริป', 'tour.update': 'แก้ทริป', 'tour.publish': 'ส่งทริปให้ตรวจ',

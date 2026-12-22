@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { hashPin, legacyHash } from '../lib/pin.js';
 import { body, checkPeriod, parse, period, ref, slug, todayTh } from '../lib/http.js';
 import { limiter } from '../lib/limit.js';
-import { clientIp } from '../lib/client-ip.js';
+import { clientIp, networkOf } from '../lib/client-ip.js';
 import { bestPlan, loadOffers } from '../lib/offers.js';
 import { daysOf } from '../lib/pricing.js';
 import { REVIEW_BANDS as BANDS, REVIEW_TOPICS as TOPICS } from '../../src/config.js';
@@ -15,7 +15,7 @@ import { settingsOf } from '../lib/settings.js';
 import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
-import { adToken, adTokenAge } from '../lib/ad-token.js';
+import { adToken, adTokenAge, visitorHash } from '../lib/ad-token.js';
 
 /** A shop closed on the pick-up or return day of a search: every line shown as not free, with why (0056) */
 const shut = (l) => ({ ...l, available: false, left: 0 });
@@ -282,21 +282,22 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   });
 
   /* a shop's sponsored place in the search results seen (half of it on screen for a second) or clicked: anyone, no sign-in,
-     nothing personal. `session` is a random id of the browser tab, kept here only as a hash; ads.record_event counts a
+     nothing personal. `session` is a random id of the browser tab, kept here only as a keyed hash; ads.record_event counts a
      view once an hour and a paid click once a day per tab and shop, and prices the click at the shop's bid (0029). */
   const perIpAd = limiter({ max: 120, windowMs: 60_000 });
   r.post('/ads/events', async (c) => {
     const input = parse(z.object({ shop: slug, kind: z.enum(['view', 'click']), placement: z.enum(['search_top', 'search_inline']),
       session: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/), token: z.string().max(80).optional() }), await body(c));
-    const ip = ipOf(c);
-    if (!perIpAd.ok(ip)) fail(429, 'too_many_tries');
-    perIpAd.hit(ip);
+    const net = networkOf(ipOf(c));   // an IPv6 visitor is their whole /64
+    if (!perIpAd.ok(net)) fail(429, 'too_many_tries');
+    perIpAd.hit(net);
     /* only a place this server showed counts, and a click only a second or more after it was shown (QA audit M1) */
     const age = adTokenAge(secret, input.shop, input.token);
     if (age == null || (input.kind === 'click' && age < 1)) return c.json({ ok: false });
     /* a paid click once a day per visitor address and shop, not per tab id (which a script makes up anew each time):
-       views stay per tab, they cost nothing */
-    const hash = createHash('sha256').update(input.kind === 'click' ? `adclick:${ip}` : `ad:${input.session}`).digest('hex');
+       views stay per tab, they cost nothing. The function also stops charging a shop past ads.max_paid_clicks_hour, from
+       all addresses together (0074) */
+    const hash = input.kind === 'click' ? visitorHash(secret, 'click', net) : visitorHash(secret, 'view', input.session);
     const [row] = await withCtx(sql, {}, (tx) => tx`select ads.record_event(${input.shop}, ${input.kind}, ${input.placement}, ${hash}) as ok`);
     return c.json({ ok: !!row?.ok });
   });

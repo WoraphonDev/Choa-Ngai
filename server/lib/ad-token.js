@@ -5,7 +5,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const MAX_AGE = 2 * 3600;
-const keyOf = (secret) => createHmac('sha256', secret || 'chounngang-dev-ad-token').update('ad-view-token').digest();
+/* a key of its own for each use, made from the API's one secret (BETTER_AUTH_SECRET) */
+const keyOf = (secret, use = 'ad-view-token') => createHmac('sha256', secret || 'chounngang-dev-ad-token').update(use).digest();
 const sig = (secret, slug, t) => createHmac('sha256', keyOf(secret)).update(`${slug}.${t}`).digest('base64url').slice(0, 32);
 
 /** a token for a sponsored place of shop `slug`, given now */
@@ -20,3 +21,8 @@ export function adTokenAge(secret, slug, token, now = Date.now()) {
   const age = now / 1000 - Number(m[1]);
   return age >= -5 && age <= MAX_AGE ? age : null;
 }
+
+/** who saw or clicked, as ads.ad_events.session_hash keeps it: for counting one visitor once, not for knowing who it was.
+    Keyed: there are only 2^32 IPv4 addresses, so a plain SHA-256 of one is found by trying them all (PDPA). `what` says
+    what kind of thing `value` is, so an address and a tab id can never give the same hash */
+export const visitorHash = (secret, what, value) => createHmac('sha256', keyOf(secret, 'ad-visitor')).update(`${what}:${value}`).digest('hex');

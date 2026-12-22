@@ -61,15 +61,27 @@ export function securityHeaders({ hsts = false } = {}) {
   };
 }
 
-/** How much a request may send, before anything reads it (QA audit M2): `json` bytes for the usual body, `multipart`
-    for file uploads (each upload route keeps its own, lower limit), webhooks their own (Stripe 1 MB, PMS 256 kB).
+/* the routes that take a file, the only ones a large body is for. Each has its own, lower limit (hono's bodyLimit beside
+   the route); a new upload route is added here too, or its files stop at the JSON limit (verify-round.test.js looks) */
+export const UPLOADS = [
+  /^\/api\/me\/shop-applications\/[^/]+\/documents$/,
+  /^\/api\/partner\/photos$/,
+  /^\/api\/partner\/business\/book$/,
+  /^\/api\/partner\/bookings\/[^/]+\/photos$/,
+  /^\/api\/partner\/tours\/[^/]+\/photos$/,
+  /^\/api\/admin\/sponsors\/[^/]+\/pictures\/(logo|image)$/,
+];
+
+/** How much a request may send, before anything reads it (QA audit M2): `json` bytes for every request, `multipart` for
+    a file sent to one of the upload routes above, webhooks their own (Stripe 1 MB, PMS 256 kB). The route decides, not
+    the content type alone: the sender writes that, and JSON labelled multipart used to get the files' 20 MB on any route.
     Checked from Content-Length and again while the body streams in, so a large body is never held whole in memory. */
 export function sizeLimit({ json = 256 * 1024, multipart = 20 * 1024 * 1024 } = {}) {
   const tooLarge = (c) => c.json({ error: 'too_large' }, 413);
   const small = bodyLimit({ maxSize: json, onError: tooLarge }), files = bodyLimit({ maxSize: multipart, onError: tooLarge });
   return (c, next) => {
     if (!UNSAFE.has(c.req.method) || c.req.path.startsWith('/api/webhooks/')) return next();
-    return (/^multipart\//i.test(c.req.header('content-type') || '') ? files : small)(c, next);
+    const file = /^multipart\/form-data\b/i.test(c.req.header('content-type') || '') && UPLOADS.some((p) => p.test(c.req.path));
+    return (file ? files : small)(c, next);
   };
 }
-

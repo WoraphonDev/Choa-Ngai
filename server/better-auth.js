@@ -285,9 +285,11 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)],   // trimmed as lib/guard.js does (A-1)
     emailAndPassword: { enabled: false },   // no passwords, by design
     socialProviders: social,
-    /* freshAge: what Better Auth's own fresh-session checks take (adding a passkey among them) is the 10 minutes of
-       lib/reauth.js, not its default 24 hours (FIX-01) */
-    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24, freshAge: REAUTH_MINUTES * 60,
+    /* freshAge 0: Better Auth's own fresh-session check is off. It guards the device list too, so with the 10 minutes of
+       lib/reauth.js (FIX-01) the security page failed to load on any older sign-in, and with the default 24 hours it
+       failed a day later. What needs a new sign-in is said in one place instead, FRESH_ONLY above: every endpoint this
+       site opens that adds or removes a way in, the passkey ones among them */
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24, freshAge: 0,
       /* how this session was signed in: the back office (server/admin/) takes passkey sessions only (0013_back_office.sql) */
       additionalFields: { signInMethod: { type: 'string', required: false, input: false },
         signInApp: { type: 'string', required: false, input: false } } },   // 'site' or 'admin' (0040_admin_sessions.sql)
