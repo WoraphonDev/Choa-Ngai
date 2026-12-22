@@ -24,6 +24,11 @@
 		?Permissions-Policy "camera=(self), geolocation=(self), microphone=()"
 		-Server
 	}
+	# no request larger than the largest upload (a 16 MB document, server/lib/documents.js): the rest is refused here,
+	# before it reaches the API (which has its own, smaller limits: server/lib/guard.js sizeLimit, QA audit M2)
+	request_body {
+		max_size 20MB
+	}
 }
 
 (pages) {

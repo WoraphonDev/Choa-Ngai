@@ -32,6 +32,11 @@ export const personName = (max = 100) => z.string().transform((x) => x.replace(U
 /** a name or address a shop types that every visitor then reads (its Thai name, its area, its address): cleaned as a
     person's name is, no < > (FIX-03: an area's name went into the destination guides as markup) */
 export const plainName = (min, max) => personName(max).pipe(z.string().min(min));
+/** free text a traveller writes for the shop (a special request, the address to bring the bike to, a note to a trip's
+    organiser): line breaks and tabs stay, other control characters and invisible direction marks go (FIX-30). It is
+    shown escaped everywhere; this keeps junk and text-flipping marks out of the shop's list and the emails */
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+export const note = (max) => z.string().transform((x) => x.replace(CONTROL, '').trim()).pipe(z.string().max(max));
 /** the name on a booking (the booker, the rider, a trip guest): cleaned as a profile name is, and never empty. It
     reaches the shop's list and the emails, where markup is only clutter (QA-07) */
 export const guestName = personName().pipe(z.string().min(1));

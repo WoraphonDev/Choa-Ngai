@@ -282,7 +282,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     basePath: '/api/auth',
     secret,
     database: pool,
-    trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').filter(Boolean)],
+    trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)],   // trimmed as lib/guard.js does (A-1)
     emailAndPassword: { enabled: false },   // no passwords, by design
     socialProviders: social,
     /* freshAge: what Better Auth's own fresh-session checks take (adding a passkey among them) is the 10 minutes of

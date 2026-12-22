@@ -11,6 +11,8 @@
    stops other sites framing our pages and plugins / <base> tricks; a CSP for scripts waits until the map's
    workers and tile hosts are listed (docs/partner-security). */
 
+import { bodyLimit } from 'hono/body-limit';
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
@@ -58,3 +60,16 @@ export function securityHeaders({ hsts = false } = {}) {
     if (c.req.path.startsWith('/api/')) set('cache-control', 'no-store');   // signed-in answers stay out of shared caches
   };
 }
+
+/** How much a request may send, before anything reads it (QA audit M2): `json` bytes for the usual body, `multipart`
+    for file uploads (each upload route keeps its own, lower limit), webhooks their own (Stripe 1 MB, PMS 256 kB).
+    Checked from Content-Length and again while the body streams in, so a large body is never held whole in memory. */
+export function sizeLimit({ json = 256 * 1024, multipart = 20 * 1024 * 1024 } = {}) {
+  const tooLarge = (c) => c.json({ error: 'too_large' }, 413);
+  const small = bodyLimit({ maxSize: json, onError: tooLarge }), files = bodyLimit({ maxSize: multipart, onError: tooLarge });
+  return (c, next) => {
+    if (!UNSAFE.has(c.req.method) || c.req.path.startsWith('/api/webhooks/')) return next();
+    return (/^multipart\//i.test(c.req.header('content-type') || '') ? files : small)(c, next);
+  };
+}
+

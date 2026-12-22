@@ -24,7 +24,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { needFresh } from '../lib/reauth.js';
-import { body, day, guestName, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
+import { body, day, guestName, note as cleanText, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
 import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
@@ -109,6 +109,8 @@ const shopMailExtra = (b) => ({ guest: { name: `${b.firstName} ${b.lastName}`.tr
 
 /* ---------- what the shop writes ---------- */
 const text = (max) => z.string().trim().max(max).optional().transform((x) => x || null);
+/* what a traveller writes for the organiser: no control characters or invisible direction marks (lib/http.js note, FIX-30) */
+const guestText = (max) => cleanText(max).optional().transform((x) => x || null);
 const baht = z.number().min(L.price[0]).max(L.price[1]);
 const DepartureIn = z.object({
   id: uuid.optional(), start: time, end: time.optional().nullable(),
@@ -155,7 +157,7 @@ const BookingIn = z.object({
   adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
   guest: z.object({ firstName: guestName, lastName: guestName, email: z.string().trim().email().max(254),
     phone, countryCode: z.string().regex(/^[A-Z]{2}$/).optional().nullable() }),
-  pickupAddress: text(300), note: text(500), bikeRef: ref.optional(),
+  pickupAddress: guestText(300), note: guestText(500), bikeRef: ref.optional(),
 });
 
 /** a published trip by its destination (code or slug) and its slug, with its departures */

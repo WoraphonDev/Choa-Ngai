@@ -1,22 +1,41 @@
 /* The web app on the real backend (server/, docs/API.md). When /api answers, the store keeps its shape but takes
-   its bookings, availability, saved shops, chats and the partner's shop from the API; when it does not (a static
-   host, no server running) the app runs on its own sample data in localStorage as before.
-   ?data=local in the address forces the sample data. Money from the API is in satang; the pages work in baht. */
+   its bookings, availability, saved shops, chats and the partner's shop from the API.
+   While developing (vite dev): when it does not answer the app runs on its own sample data in localStorage, and
+   ?data=local in the address forces that. On the built site there is no sample data: a visitor would see made-up
+   bookings and income with nothing saying so, and "book" something that exists only in their browser. There, an API
+   that does not answer shows "cannot connect" with a way to try again (FIX-14). A build made to be a demo with no
+   server at all says so itself (VITE_DATA=local). Money from the API is in satang; the pages work in baht. */
 
 import { applySettings } from './config.js';
 import { applyChoices } from './data/choices.js';
 import { applySponsors } from './data/sponsors.js';
 import { t, LANG } from './i18n.js';
 
-const T = 1500;
-async function detect() {
-  if (typeof location === 'undefined') return false;   // no browser (the seed script loads the store): the sample data
-  if (new URLSearchParams(location.search).get('data') === 'local' || import.meta.env?.VITE_DATA === 'local') return false;
+const BUILT = !!import.meta.env?.PROD, DEMO_BUILD = import.meta.env?.VITE_DATA === 'local';
+async function healthy(ms) {
   try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), T);
-    const r = await fetch('/api/health', { signal: ctl.signal, credentials: 'same-origin' }); clearTimeout(t);
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), ms);
+    const r = await fetch('/api/health', { signal: ctl.signal, credentials: 'same-origin' }); clearTimeout(timer);
     return r.ok && (await r.json()).ok === true;
   } catch { return false; }
+}
+/* the built site with no API: said plainly, in place of the page, with a button that tries again */
+async function cannotConnect() {
+  const C = await import('@gecko-ui-kit/components');   // only when needed: the seed script loads this file without a browser
+  const box = document.getElementById('app') || document.body;
+  box.innerHTML = `<main class="cn-offline">${C.empty('alert', t('เชื่อมต่อระบบไม่ได้ในตอนนี้'), t('ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ'),
+    `<button type="button" class="gk-btn gk-btn--primary" data-retry>${t('ลองอีกครั้ง')}</button>`)}</main>`;
+  box.querySelector('[data-retry]').addEventListener('click', () => location.reload());
+  document.title = t('เชื่อมต่อระบบไม่ได้ในตอนนี้');
+}
+async function detect() {
+  if (typeof location === 'undefined') return false;   // no browser (the seed script loads the store): the sample data
+  if (DEMO_BUILD) return false;
+  if (!BUILT) return new URLSearchParams(location.search).get('data') === 'local' ? false : healthy(1500);
+  /* the built site: a slow phone network gets its time (6 s, then 10 s more), and never sample data */
+  for (const ms of [6000, 10000]) if (await healthy(ms)) return true;
+  await cannotConnect();
+  return new Promise(() => {});   // nothing else starts
 }
 
 export class ApiError extends Error {
@@ -82,21 +101,23 @@ const TH = 7 * 36e5;
 const dayTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(0, 10);
 const timeTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(11, 16);
 const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
-const PINS = 'choungang:pins';   // the PIN is shown once by the API (it keeps only a hash): this browser remembers its own
-/* kept for the account that booked: { who: user id, pins: { ref: pin } }. Another account signing in on this browser
-   (without signing out first) finds them gone, not a traveller's PINs (QA-01) */
+const PINS = 'choungang:pins';   // the PIN is shown once by the API (it keeps only a hash): this tab remembers its own
+/* kept for this tab's session only (sessionStorage), and for the account that booked: { who: user id, pins: { ref: pin } }.
+   Nothing stays on the device after the tab is closed: the booking page then says the PIN is in the confirmation email
+   (FIX-23). Another account signing in in the same tab finds them gone, not a traveller's PINs (QA-01) */
 let pinOwner = null;
-const stored = () => { try { const s = JSON.parse(localStorage.getItem(PINS)); return s && typeof s.pins === 'object' ? s : null; } catch { return null; } };
+const box = () => { try { return sessionStorage; } catch { return null; } };
+const stored = () => { try { const s = JSON.parse(box()?.getItem(PINS)); return s && typeof s.pins === 'object' ? s : null; } catch { return null; } };
 const pins = () => { const s = stored(); return s && pinOwner && s.who === pinOwner ? s.pins : {}; };
-export const rememberPin = (ref, pin) => { if (!pinOwner) return; try { localStorage.setItem(PINS, JSON.stringify({ who: pinOwner, pins: { ...pins(), [ref]: pin } })); } catch {} };
+export const rememberPin = (ref, pin) => { if (!pinOwner) return; try { box()?.setItem(PINS, JSON.stringify({ who: pinOwner, pins: { ...pins(), [ref]: pin } })); } catch {} };
 /** signing out: the next person on this browser does not get the PINs (QA L14) */
-export const forgetPins = () => { try { localStorage.removeItem(PINS); } catch {} };
+export const forgetPins = () => { try { box()?.removeItem(PINS); localStorage.removeItem(PINS); } catch {} };
 /** who is signed in now (store.js): the PINs of anyone else are dropped */
 export const pinsFor = (userId) => {
   pinOwner = userId || null;
-  let had = null; try { had = localStorage.getItem(PINS); } catch {}
+  try { localStorage.removeItem(PINS); } catch {}   // what earlier versions kept on the device
   const s = stored();
-  if (had && (!s || s.who !== pinOwner)) forgetPins();   // another account's, or kept the old way (no owner)
+  if (box()?.getItem(PINS) && (!s || s.who !== pinOwner)) forgetPins();
 };
 pinsFor(me?.user?.id);
 

@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, checkPeriod, day, guestName, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
+import { body, checkPeriod, day, guestName, note, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
 import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
@@ -81,9 +81,9 @@ const BookingIn = period.extend({
   guest: GuestIn,
   rider: RiderIn.optional(),
   paymentMode: z.enum(['at_shop', 'pay_now']).default('at_shop'),
-  deliveryAddress: z.string().trim().max(300).optional(),
-  arrivalNote: z.string().trim().max(120).optional(),   // the flight or boat they arrive on, with a delivery (0025)
-  specialRequest: z.string().trim().max(1000).optional(),
+  deliveryAddress: note(300).optional(),
+  arrivalNote: note(120).optional(),   // the flight or boat they arrive on, with a delivery (0025)
+  specialRequest: note(1000).optional(),
   /* a package (0026): its trip is booked with the bikes in the same transaction, and its discount comes off the rent */
   package: z.object({ id: uuid, departureId: uuid, day, adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
     pickupAddress: z.string().trim().max(300).optional() }).optional(),
@@ -455,8 +455,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   /* ---------- add-ons after booking (0025): until 2 hours before pick-up, paid at the shop ----------
      Each add-on once per booking, at the shop's price today. The amount goes on what is paid at the shop (pay_now_amount
      stays as paid); the shop gets an email (and its booking list shows them). Delivery needs where to (deliveryAddress). */
-  const AddonsIn = z.object({ addons: z.array(z.string().max(30)).min(1).max(10), deliveryAddress: z.string().trim().max(300).optional(),
-    arrivalNote: z.string().trim().max(120).optional() });
+  const AddonsIn = z.object({ addons: z.array(z.string().max(30)).min(1).max(10), deliveryAddress: note(300).optional(),
+    arrivalNote: note(120).optional() });
   r.post('/bookings/:ref/addons', async (c) => { const res = await as(c, async (tx) => {
     const input = parse(AddonsIn, await body(c));
     /* one at a time per booking: two requests sent together both read the old total, and the second then wrote a

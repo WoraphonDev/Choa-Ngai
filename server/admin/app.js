@@ -34,7 +34,7 @@ import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
 import { pick, profileOf, shown } from '../lib/business.js';
 import { bookHeaders } from '../routes/partner-business.js';
-import { originOf, ownOrigins, sameOrigin, securityHeaders } from '../lib/guard.js';
+import { originOf, ownOrigins, sameOrigin, securityHeaders, sizeLimit } from '../lib/guard.js';
 import { requestInfo, currentRequest } from '../lib/request-info.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
@@ -95,6 +95,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   const adminOrigin = originOf(adminUrl);
   app.use('*', securityHeaders({ hsts: production }));
   app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
+  app.use('*', sizeLimit({ json: 1024 * 1024 }));   // 1 MB of JSON (long guides), 20 MB of files (QA audit M2)
   app.use('*', sameOrigin({ origins: adminOrigin ? [adminOrigin] : ownOrigins({ env: process.env }), dev: !production }));
   /* the container's health check (deploy/docker-compose.yml): before the staff check, says nothing but up or down */
   app.get('/health', async (c) => { try { await db`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });

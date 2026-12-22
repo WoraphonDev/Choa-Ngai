@@ -3690,3 +3690,6 @@ code { font-size: max(11px, .9em); }
 .gk-crumbs a { display: inline-flex; align-items: center; min-height: 24px; }
 .cn-top__body > a, .cn-cms__name > a { display: inline-flex; align-items: center; min-height: 24px; }
 
+/* FIX-14: the built site when its API does not answer: one message in the middle of the screen */
+.cn-offline { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+

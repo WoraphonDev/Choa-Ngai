@@ -397,6 +397,37 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.match(src.slice(src.indexOf("r.post('/bookings/:ref/move'")), /createBooking\(/);
     });
 
+    it('FIX-13 · a large body is refused before it is read: 256 kB of JSON, sign-in endpoints included; uploads keep their own limit', async () => {
+      const big = JSON.stringify({ ref: '1234.567.890', pin: '1234', pad: 'x'.repeat(300 * 1024) });
+      const post = (path, body, type = 'application/json') => app.request(`/api${path}`, { method: 'POST', headers: { 'content-type': type, 'content-length': String(Buffer.byteLength(body)) }, body });
+      const find = await post('/bookings/find', big);
+      assert.deepEqual([find.status, (await find.json()).error], [413, 'too_large']);
+      const otp = await post('/auth/email-otp/send-verification-otp', JSON.stringify({ email: 'a@example.test', type: 'sign-in', pad: 'x'.repeat(300 * 1024) }));
+      assert.equal(otp.status, 413);
+      /* no Content-Length (sent in pieces): counted while it streams in */
+      const chunks = new ReadableStream({ start(c) { for (let i = 0; i < 40; i += 1) c.enqueue(new TextEncoder().encode('x'.repeat(10 * 1024))); c.close(); } });
+      const streamed = await app.request('/api/bookings/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: chunks, duplex: 'half' });
+      assert.equal(streamed.status, 413);
+      assert.notEqual((await call('/bookings/find', { method: 'POST', body: { ref: '1234.567.890', pin: '1234' } })).status, 413);
+      /* a 2 MB file is under the 20 MB of an upload: the route itself answers (401 without a sign-in), not the limit */
+      const fd = new FormData(); fd.append('file', new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }), 'a.jpg');
+      const up = await app.request('/api/partner/photos', { method: 'POST', body: fd });
+      assert.notEqual(up.status, 413);
+    });
+
+    it('FIX-30 · control characters and direction marks leave a booking\'s free text; line breaks stay', async () => {
+      const { note } = await import('../lib/http.js');
+      assert.equal(note(100).parse('ห้อง 12\u0000\u0007\u202e\nตึก B '), 'ห้อง 12\nตึก B');
+      assert.equal(note(5).safeParse('abcdef').success, false);
+      const from = addDays(todayTh(), 70);
+      const r = await call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], guest,
+        from, to: addDays(from, 1), pick: '10:00', drop: '10:00', specialRequest: 'ขอหมวก 2 ใบ\u202e\u0007\nไซซ์ L' } });
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      refs.push(r.json.booking.refNo);
+      const [row] = await worker`select special_request from booking.bookings where ref_no = ${r.json.booking.refNo}`;
+      assert.equal(row.specialRequest, 'ขอหมวก 2 ใบ\nไซซ์ L');
+    });
+
     it('FIX-12 · an email a provider did not confirm (LINE) is not taken as the account\'s address', async () => {
       const { withTrustedEmail } = await import('../better-auth.js');
       const line = withTrustedEmail({ name: 'Anna', email: 'demo@example.com', emailVerified: false });
