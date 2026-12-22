@@ -15,7 +15,7 @@ import { createPmsClient, ApiError, CHANNEL, MOCK_KEY } from './client.js';
 import { open } from './secrets.js';
 import { addDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { z } from 'zod';
-import { todayTh } from '../lib/http.js';
+import { CALENDAR_DAYS, todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
 import { bookingDetail, queueBookingMail } from '../routes/customer.js';
@@ -32,7 +32,7 @@ const DATA = {
 };
 const issuesOf = (err) => err.issues.slice(0, 5).map((x) => ({ path: x.path.join('.'), message: x.message }));
 
-const AHEAD = 365;   // days of calendar kept in step
+const AHEAD = CALENDAR_DAYS;   // days of calendar kept in step: as far as a booking can reach (lib/http.js, FIX-02)
 const baht = (satang) => Math.round(Number(satang) / 100);
 const satang = (thb) => (thb == null ? null : Math.round(Number(thb) * 100));
 const lockKey = (s) => `pms:${s}`;

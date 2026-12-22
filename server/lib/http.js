@@ -51,10 +51,12 @@ export const nowTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(1
 /** A rental period: from today on, at most 90 days. book: a booking or a move to new dates, so a pick-up today must
     still be ahead (a search for today may show what is free all the same). Pentest round 2, B1 */
 export const period = z.object({ from: day, to: day, pick: time.default('10:00'), drop: time.default('10:00') });
+/** how far ahead a pick-up may be, the longest rental, and so the days of calendar every bike needs (lib/calendar.js) */
+export const BOOK_AHEAD_DAYS = 365, MAX_RENTAL_DAYS = 90, CALENDAR_DAYS = BOOK_AHEAD_DAYS + MAX_RENTAL_DAYS + 1;
 export function checkPeriod(p, { book = false } = {}) {
   if (p.from < todayTh()) fail(422, 'past_date');
   if (book && p.from === todayTh() && p.pick <= nowTh()) fail(422, 'past_time');
   if (diffDays(p.from, p.to) < 0 || (p.from === p.to && p.drop <= p.pick)) fail(422, 'bad_period');
-  if (rentalDays(p.from, p.to, p.pick, p.drop) > 90 || p.from > addDays(todayTh(), 365)) fail(422, 'period_too_long');
+  if (rentalDays(p.from, p.to, p.pick, p.drop) > MAX_RENTAL_DAYS || p.from > addDays(todayTh(), BOOK_AHEAD_DAYS)) fail(422, 'period_too_long');
   return p;
 }

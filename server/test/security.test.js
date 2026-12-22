@@ -330,5 +330,26 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.ok(!/Math\.random/.test(src) && /randomInt/.test(src));
     });
   });
+
+  describe('fix plan 2026-12-22', () => {
+    it('FIX-02 · every bike stays bookable as far ahead as a booking can reach, topped up each day', async () => {
+      const { topUpCalendar } = await import('../lib/calendar.js');
+      const { CALENDAR_DAYS } = await import('../lib/http.js');
+      const [line] = await worker`select f.id, f.units from shop.fleet_lines f join shop.shops s on s.id = f.shop_id join catalog.bike_models m on m.id = f.bike_model_id
+                                  where s.slug = 'nimman-wheels' and m.code = 'click125'`;
+      await topUpCalendar(worker);
+      const [after] = await worker`select (max(day) - current_date)::int as reach, count(*) filter (where day >= current_date)::int as days,
+                                          bool_and(units_total = ${line.units}) filter (where day > current_date + 366) as units_ok
+                                   from shop.inventory_days where fleet_line_id = ${line.id}`;
+      assert.equal(after.reach, CALENDAR_DAYS);
+      assert.equal(after.days, CALENDAR_DAYS + 1);   // no gaps
+      assert.equal(after.units_ok ?? after.unitsOk, true);
+      assert.equal(await topUpCalendar(worker), 0);   // run again: nothing added twice
+      const from = addDays(todayTh(), 364);
+      const r = await call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'click125', plan: 'flex', qty: 1 }], guest, from, to: addDays(from, 3), pick: '10:00', drop: '10:00' } });
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      refs.push(r.json.booking.refNo);
+    });
+  });
 });
 

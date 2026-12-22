@@ -12,6 +12,7 @@ import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
 import { closeShops } from './lib/shop-closing.js';
 import { settingsOf } from './lib/settings.js';
+import { topUpCalendar } from './lib/calendar.js';
 
 const WHEN = new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
@@ -150,6 +151,7 @@ export function createReminders({ worker, storage = null, log = console, every =
     queued += await worker.begin((tx) => tourReminders(tx, batch, st));
     queued += await worker.begin((tx) => bikePaperReminders(tx));
     queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
+    await worker.begin((tx) => topUpCalendar(tx)).catch((e) => log.error?.('calendar:', e.message));   // every bike bookable CALENDAR_DAYS ahead (FIX-02)
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch, keepDays: st['legal.document_keep_days'] }).catch((e) => log.error?.('documents:', e.message));
     return queued;

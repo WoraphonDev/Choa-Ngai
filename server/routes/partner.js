@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, day, parse, phone, ref, todayTh, userId, uuid } from '../lib/http.js';
+import { body, CALENDAR_DAYS, day, parse, phone, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
 import { notifyReply, notifyStep } from '../lib/notify.js';
@@ -439,7 +439,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       if (!line) fail(409, 'model_exists');   // already on sale: change it on "รุ่นรถและราคา"
       await tx`insert into shop.inventory_days (shop_id, fleet_line_id, day, units_total)
                select ${c.get('shopId')}, ${line.id}, d::date, ${input.units}
-               from generate_series(current_date, current_date + 365, interval '1 day') d
+               from generate_series(current_date, current_date + ${CALENDAR_DAYS}::int, interval '1 day') d   -- then lib/calendar.js keeps it that long (FIX-02)
                on conflict (fleet_line_id, day) do update set units_total = excluded.units_total, archived_at = null`;
       await audit(tx, c, 'fleet.add', 'shop.fleet_lines', line.id, null, input);
       return c.json({ line: { id: line.id, ...input } }, 201);
