@@ -11,11 +11,11 @@
   --gk-accent: #f2542d; --gk-accent-2: #d9431e; --gk-accent-ink: #ffffff; --gk-accent-soft: #ffece5; --gk-accent-line: #ffc4b2;
   --gk-accent-grad: linear-gradient(140deg, #ff6a3d, #ff9f1c);
   --cn-banner: radial-gradient(120% 140% at 100% 0%, #ffb36b 0%, transparent 55%), linear-gradient(135deg, #f2542d 0%, #ff7a3d 45%, #ffb03a 100%);
-  --cn-sun: #ffb03a; --cn-sun-ink: #3a1d00; --cn-score: #2b2f38; --cn-score-ink: #fff; --cn-hot: #c8321e; --cn-hot-ink: #fff; --cn-dark: #23262e;
+  --cn-sun: #ffb03a; --cn-sun-ink: #3a1d00; --cn-score: #2b2f38; --cn-score-ink: #fff; --cn-hot: #c8321e; --cn-hot-ink: #fff; --cn-hot-text: #a32817; --cn-dark: #23262e;
 }
 [data-theme="dark"] {
   --gk-accent: #ff7a52; --gk-accent-2: #ff8d6a; --gk-accent-ink: #1a0f0b; --gk-accent-soft: #3a1d14; --gk-accent-line: #6b3221;
-  --cn-score: #ff7a52; --cn-score-ink: #1a0f0b; --cn-hot: #ff8a75; --cn-hot-ink: #2a0d07;
+  --cn-score: #ff7a52; --cn-score-ink: #1a0f0b; --cn-hot: #ff8a75; --cn-hot-ink: #2a0d07; --cn-hot-text: var(--cn-hot);
   --gk-accent-text: var(--gk-accent); --gk-accent-text-2: var(--gk-accent-2);
 }
 /* headings: Thai letters in Noto Sans Thai, whose tone marks stand clear of the vowel under them (Anuphan's sit tight
@@ -444,7 +444,7 @@
 .cn-bk__side .cn-bits { margin-top: 8px; }
 /* few left (like Agoda): a red tag on the photo, and a red strip once above the plans */
 .cn-bk__hot { position: absolute; z-index: 2; top: 8px; left: 8px; padding: 3px 10px; border-radius: 999px; background: var(--cn-hot); color: var(--cn-hot-ink);   /* dark ink on the light red of dark mode: 7.9:1, not 2.3:1 (QA L41) */ font-size: var(--gk-fs-xs); font-weight: var(--gk-w-bold); pointer-events: none; }
-.cn-bk__urgent { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px 16px; background: color-mix(in oklab, var(--cn-hot) 12%, var(--gk-card)); color: var(--cn-hot); font-size: var(--gk-fs-sm); font-weight: var(--gk-w-bold); }
+.cn-bk__urgent { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px 16px; background: color-mix(in oklab, var(--cn-hot) 12%, var(--gk-card)); color: var(--cn-hot-text); font-size: var(--gk-fs-sm); font-weight: var(--gk-w-bold); }
 .cn-bk__urgent svg { width: 16px; height: 16px; flex: none; }
 .cn-bk__urgent + .cn-bk__plan { border-top: 0; }
 .cn-bk.is-sold .cn-bk__shot img { filter: grayscale(.8); opacity: .7; }
@@ -1733,7 +1733,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-qa__hidden svg { width: 16px; height: 16px; flex: none; }
 .cn-qa__wait { display: inline-flex; align-items: center; gap: 6px; }
 .cn-qa__mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--gk-bg-2); font-size: .75rem; font-weight: 700; }
-.cn-qa__mark--a { background: color-mix(in srgb, var(--gk-accent, #e8613c) 15%, transparent); color: var(--gk-accent-text); }
+.cn-qa__mark--a { background: color-mix(in srgb, var(--gk-accent, #e8613c) 15%, transparent); color: var(--gk-accent-text-2); }
 .cn-qa--mine { background: var(--gk-bg-2); box-shadow: none; }
 .cn-qa__minebox { display: grid; gap: 8px; margin-bottom: 14px; }
 .cn-qa__none { margin: 0 0 4px; }
@@ -3730,7 +3730,10 @@ small { font-size: max(12px, .8333em); }
 /* FIX-18: tracking is for Latin capitals. On Thai it pulls vowels and tone marks away from their consonants (wide), or
    squeezes them into each other (tight headings). Thai pages set these as the font has them; English pages keep theirs */
 :is(.gk-phead__eyebrow, .gk-phead h1, .gk-chead h2, .gk-side__group, .gk-brand__text b, .cn-h2, .cn-hero h2, .cn-arealead h2,
-  .cn-adtag, .cn-spbar__label, .cn-tips__sec, .cn-pickbtn, .cn-tbrand, .cn-logo):lang(th) { letter-spacing: normal; }
+  .cn-adtag, .cn-spbar__label, .cn-tips__sec, .cn-pickbtn, .cn-tbrand, .cn-logo,
+  /* the rest of the kit's labels and headings that hold words */
+  .gk-ad__tag, .gk-menu__label, .gk-dd__group, .gk-palette__group, .gk-dsec h4, .gk-nf__gh, .gk-modal__head h3, .gk-drawer__head h3, .gk-bkbar__amt,
+  .gk-rpt__stepno, .gk-rpt__done h4, .gk-tour__step):lang(th) { letter-spacing: normal; }
 
 /* FIX-33: a booking bar narrower than 64px (one day on a phone) drops the "3 วัน" line and the ellipsis, so the first
    letters of the guest's name fill it ("Som" not "S…"); its title and aria-label carry the whole name and dates */
