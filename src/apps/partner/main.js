@@ -46,7 +46,6 @@ const shopName = () => (store.remote ? store.me()?.shops?.[0]?.nameTh : store.sh
 const pending = store.remote && store.me()?.shops?.[0]?.status === 'pending';
 /* signed out, or an account with no shop: only the page to apply (pages/partner-join.js) */
 const joining = store.remote && !store.me()?.shops?.length;
-if (typeof document !== 'undefined') document.documentElement.classList.toggle('cn-has-shop', !joining);   // hides 'join' from the sidebar (FIX-15)
 const waiting = () => store.shopBookingCounts()?.upcoming ?? store.shopBookings().filter((b) => b.status === 'confirmed').length;   // counted by the server while not all are loaded (D23)
 
 /* the language of this site (Thai unless chosen): the flag in the top bar. The first time an owner or a manager switches
@@ -68,6 +67,11 @@ const askMail = async (lang, anchor) => {
   return true;
 };
 const langButton = langSwitch({ before: askMail });
+
+/* /partner/#/join for an account that has a shop: links to it are in emails, the footer and the customer site, and it says
+   the account has a shop already. The kit's router opens a plain page only if a menu lists it; a pattern key needs no
+   menu entry, and 'join/*' is 'join' with or without anything after it */
+const JOIN_PAGE = { 'join/*': page(join) };
 
 const app = createShell({
   mount: '#app',
@@ -97,11 +101,9 @@ const app = createShell({
       { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
     ] },
   ],
-  /* 'join' is a page of an account that has a shop too: the links "ลงทะเบียนร้านเช่า" and a team invitation lead to it, and
-     it says the account already has a shop. The router knows only pages in the menu, so it is listed here and kept out
-     of the sidebar (styles.css, html.cn-has-shop), as the customer site does with its sign-up page (FIX-15) */
-  end: joining ? [] : [...(pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }]),
-    { id: 'join', label: T('ลงทะเบียนร้านเช่า'), icon: 'store' }],
+  /* no 'join' here once the account has a shop: every menu the kit draws (the sidebar, "เพิ่มเติม" on a phone, ⌘K) shows
+     what is in nav and end, and has no way to hide an entry. The page itself still opens: JOIN_PAGE above */
+  end: joining || pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }],
   user: account({ role: (me) => (!me ? T('พาร์ตเนอร์') : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
   crumbsRoot: T('{brand} สำหรับร้าน', { brand: BRAND }),
   titleSuffix: ` · ${T('{brand} สำหรับร้าน', { brand: BRAND })}`,
@@ -122,6 +124,7 @@ const app = createShell({
     404: page(join),
   } : pending ? {
     overview: page(setup),
+    ...JOIN_PAGE,
     404: page(setup),
   } : {
     overview: page(pages.overview),
@@ -147,7 +150,7 @@ const app = createShell({
     ...(canViewCommission ? { commission: page(commission) } : {}),
     promote: page(pages.promote),
     pms: page(pages.pms),
-    join: page(join),   // the sample data (always a shop): to see the page; an account with a shop is told it has one
+    ...JOIN_PAGE,
     'customer-site': goElsewhere(() => linkTo('customer', `search/${shopSlug()}`)),
     404: { head: () => ({ title: T('ไม่พบหน้านี้') }), body: () => C.empty('search', T('ไม่พบหน้าที่คุณเปิด'), T('ลิงก์อาจเก่าหรือพิมพ์ผิด'), `<a class="gk-btn gk-btn--primary" href="#/overview">${T('กลับภาพรวมร้าน')}</a>`) },
   },
