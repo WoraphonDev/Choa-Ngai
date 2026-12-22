@@ -47,7 +47,14 @@ const devSignIn = (worker) => ({
 export const PHONE = /^\+[1-9]\d{7,14}$/;   // E.164, as core.users.phone keeps it
 const PHONE_MAIL = '@phone.invalid';         // .invalid never resolves (RFC 2606), so no mail can go there
 const phoneMail = (phone) => `${phone.slice(1)}${PHONE_MAIL}`;
-const realEmail = (email) => (email && !email.endsWith(PHONE_MAIL) ? email : null);
+const realEmail = (email) => (email && !/\.invalid$/i.test(email) ? email : null);   // a phone's or an unconfirmed provider's stand-in is no address
+/* An email a sign-in provider passes on without saying it checked it (LINE: emailVerified false) is not proof of who
+   owns that address. Taking it would tie the sign-in to the account of whoever really has the address (their
+   bookings), or let it collect a shop's invitation sent there. So such a sign-up gets a stand-in address that never
+   receives mail, and core.users.email stays empty; an address confirmed by a code or by the provider (Google) is kept
+   (FIX-12). → the user data to create */
+export const withTrustedEmail = (user) => (user?.email && user.emailVerified !== true && realEmail(user.email) && !user.phoneNumber
+  ? { ...user, email: `unconfirmed-${randomUUID()}@social.invalid`, emailVerified: false } : user);
 
 /** The visitor's language for a code or a new account: the site's choice (the cn-lang cookie the web app sets),
     else the browser's (Thai → th, anything else → en, as the site picks it). */
@@ -350,7 +357,8 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       user: {
         create: {
           /* someone already in core.users keeps their id (and so their bookings) */
-          before: async (user) => {
+          before: async (given) => {
+            const user = withTrustedEmail(given);   // an address the provider did not confirm is not used (FIX-12)
             const email = realEmail(user.email), phone = user.phoneNumber || null;
             const [known] = await worker`select u.id, exists (select 1 from auth."user" a where a.id = u.id::text) as taken
                                          from core.users u where (${email}::citext is not null and u.email = ${email})
@@ -358,11 +366,12 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
                                          order by (u.email = ${email}) desc nulls last limit 1`;
             if (known?.taken) return false;   // already a Better Auth user, reached another way (see linkKnown)
             if (known) return { data: { ...user, id: known.id } };
+            if (user !== given) return { data: user };
           },
           after: async (user, ctx) => {
             const email = realEmail(user.email), phone = user.phoneNumber || null;
             await worker`insert into core.users (id, email, phone, display_name, language)
-                         values (${user.id}, ${email}, ${phone}, ${user.name || (email ? email.split('@')[0] : `ผู้ใช้ ${phone.slice(-4)}`)}, ${langFrom(ctx?.headers)})
+                         values (${user.id}, ${email}, ${phone}, ${user.name || (email ? email.split('@')[0] : phone ? `ผู้ใช้ ${phone.slice(-4)}` : 'ผู้ใช้ใหม่')}, ${langFrom(ctx?.headers)})
                          on conflict (id) do update set phone = coalesce(core.users.phone, excluded.phone)`;
           },
         },

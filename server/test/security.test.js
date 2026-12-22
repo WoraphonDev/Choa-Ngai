@@ -397,6 +397,25 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.match(src.slice(src.indexOf("r.post('/bookings/:ref/move'")), /createBooking\(/);
     });
 
+    it('FIX-12 · an email a provider did not confirm (LINE) is not taken as the account\'s address', async () => {
+      const { withTrustedEmail } = await import('../better-auth.js');
+      const line = withTrustedEmail({ name: 'Anna', email: 'demo@example.com', emailVerified: false });
+      assert.match(line.email, /^unconfirmed-[0-9a-f-]{36}@social\.invalid$/);   // not the address of an existing account or an invitation
+      assert.equal(line.name, 'Anna');
+      const google = { name: 'Anna', email: 'anna@example.com', emailVerified: true };
+      assert.equal(withTrustedEmail(google), google);   // confirmed by the provider: kept
+      const phone = { email: '66812345678@phone.invalid', emailVerified: false, phoneNumber: '+66812345678' };
+      assert.equal(withTrustedEmail(phone), phone);   // a phone sign-up's stand-in: as it was
+      /* a code sign-up of a new address still gets that address (Better Auth marks it confirmed) */
+      const mail = `fix12-${Date.now()}@example.test`;
+      await call('/auth/email-otp/send-verification-otp', { method: 'POST', body: { email: mail, type: 'sign-in' } });
+      const code = (await call(`/dev/last-code?email=${encodeURIComponent(mail)}`)).json?.code;
+      const signed = await call('/auth/sign-in/email-otp', { method: 'POST', body: { email: mail, otp: code } });
+      assert.equal(signed.status, 200, JSON.stringify(signed.json));
+      const [row] = await worker`select email from core.users where email = ${mail}`;
+      assert.equal(row?.email, mail);
+    });
+
     it('FIX-28 · an invoice number is given back when issuing fails: the next one follows on, no gap', async () => {
       const { nextInvoiceNumber } = await import('../admin/charge-drafts.js');
       const adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });
