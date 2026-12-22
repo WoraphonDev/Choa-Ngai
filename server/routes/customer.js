@@ -41,8 +41,8 @@ export async function bookingDetail(tx, where) {
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
            to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
-           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,
-           (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)   -- an English email's place when the area is typed in Thai
+           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,   -- an English email's place when the area is typed in Thai
+           (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
@@ -86,7 +86,7 @@ const BookingIn = period.extend({
   specialRequest: note(1000).optional(),
   /* a package (0026): its trip is booked with the bikes in the same transaction, and its discount comes off the rent */
   package: z.object({ id: uuid, departureId: uuid, day, adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
-    pickupAddress: z.string().trim().max(300).optional() }).optional(),
+    pickupAddress: note(300).optional() }).optional(),
 });
 
 /** What a booking email needs, kept as it was when the email was queued (server/messages.js writes the email).

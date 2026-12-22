@@ -60,4 +60,24 @@ describe('names and free text', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKE
       await adminDb`update catalog.choices set name_en = ${row.nameEn} where id = ${row.id}`;
     });
   });
+
+  it('FIX-30 · the address a package\'s trip picks the traveller up at: control and direction marks go, line breaks stay', async () => {
+    const [p] = await worker`select p.id, s.slug, m.code as model, p.min_days, d.id as departure from tour.packages p join shop.shops s on s.id = p.shop_id join catalog.bike_models m on m.id = p.bike_model_id
+      join tour.trips t on t.id = p.trip_id join tour.departures d on d.trip_id = t.id and d.archived_at is null where p.status = 'published' and p.archived_at is null and t.pickup limit 1`;
+    assert.ok(p, 'the sample data has a package whose trip picks people up');
+    const email = `package-${Date.now()}@example.com`;
+    await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Pack', 'Pack')`;
+    const token = await login(email), day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
+    let made = null, last = null;
+    for (let i = 40; i < 60 && !made; i += 1) {   // a day this departure runs, with the bike and the seats free
+      last = await call('/bookings', { token, method: 'POST', body: { shop: p.slug, from: day(i), to: day(i + Math.max(3, p.minDays)), pick: '10:00', drop: '10:00', lines: [{ model: p.model, plan: 'flex', qty: 1 }],
+        guest: { firstName: 'Pack', lastName: 'Age', email, phone: '+66812345678', countryCode: 'TH', licenceType: 'th' },
+        package: { id: p.id, departureId: p.departure, day: day(i + 1), adults: 2, pickupAddress: 'โรงแรม\u202e ริมน้ำ\u0007\nห้อง\u200b 12' } } });
+      if (last.status === 201) made = last.json;
+    }
+    assert.ok(made?.tourBooking?.ref, JSON.stringify(last.json));
+    const [row] = await worker`select pickup_address from tour.bookings where ref_no = ${made.tourBooking.ref}`;
+    assert.equal(row.pickupAddress, 'โรงแรม ริมน้ำ\nห้อง 12');
+    await call(`/bookings/${made.booking.refNo}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
+  });
 });
