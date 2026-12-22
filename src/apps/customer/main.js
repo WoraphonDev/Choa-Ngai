@@ -40,18 +40,7 @@ import { api } from '../../remote.js';
 import { CUR, CURRENCIES, setCurrency, followAccountCurrency, symbolOf } from '../../currency.js';
 import { flag } from '../../flags.js';
 import '../../reauth.js';   // closing the account or changing the authenticator app asks "confirm it's you" first (server/lib/reauth.js)
-
-/* where a bell row may lead: a page of this site ('#/trips/…') or a path on it ('/partner/#/…'). Read the way the browser
-   will read it (new URL drops tabs and line breaks, so '/\t/evil.test' is '//evil.test'): only our own origin, else
-   nothing (FIX-24) */
-export function ownLink(link) {
-  const raw = String(link ?? '').trim();
-  if (!raw) return null;
-  if (raw.startsWith('#')) return { hash: raw };
-  let u; try { u = new URL(raw, location.origin); } catch { return null; }
-  if (u.origin !== location.origin) return null;
-  return raw.startsWith('/') ? { path: u.pathname + u.search + u.hash } : { hash: raw };
-}
+import { ownLink } from './own-link.js';
 
 /* the language: the account's when this browser never chose one, else this browser's choice goes to the account;
    the button in the top bar switches (and tells the account) */
