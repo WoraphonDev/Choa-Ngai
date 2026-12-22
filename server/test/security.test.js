@@ -391,11 +391,33 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.deepEqual([by(404), by(429)], [5, 35]);
     });
 
-    it('FIX-20 · a blocked customer is refused wherever a booking is made, a move included', async () => {
-      const src = (await import('node:fs')).readFileSync(new URL('../routes/customer.js', import.meta.url), 'utf8');
-      const create = src.slice(src.indexOf('async function createBooking'), src.indexOf('async function createBooking') + 700);
-      assert.match(create, /customer_blocks/);   // in createBooking itself: POST /bookings (customers.test.js) and the move both go through it
-      assert.match(src.slice(src.indexOf("r.post('/bookings/:ref/move'")), /createBooking\(/);
+    it('FIX-20 · a blocked customer cannot book, nor move an overbooked booking to another shop', async () => {
+      const email = `blocked-${Date.now()}@example.com`;
+      const [{ id: userId }] = await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Blocked B.', 'Blocked') returning id`;
+      const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
+      const from = addDays(todayTh(), 310), period = { from, to: addDays(from, 2), pick: '10:00', drop: '10:00' };
+      const lines = [{ model: 'scoopy', plan: 'flex', qty: 1 }];
+      const book = () => call('/bookings', { token, method: 'POST', body: { shop: 'nimman-wheels', lines, guest: { ...guest, email }, ...period } });
+      const mine = await book();
+      assert.equal(mine.status, 201, JSON.stringify(mine.json));
+      const ref = mine.json.booking.refNo;
+      /* the shop has no bike for it and let its time run out: the traveller may move it free of charge */
+      await worker`update booking.bookings set pms_status = 'conflict', overbooked_at = now() - interval '1 day', overbooking_deadline = now() - interval '1 hour', overbooking_escalated_at = now() where ref_no = ${ref}`;
+      const alt = await call(`/bookings/${ref}/alternatives`, { token });
+      const to = alt.json.shops?.[0];
+      assert.ok(to, JSON.stringify(alt.json));
+      const move = () => call(`/bookings/${ref}/move`, { token, method: 'POST', body: { shop: to.slug, lines: [{ model: to.lines[0].model, plan: to.lines[0].plans[0].code, qty: 1 }] } });
+      const team = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });   // only the back office's role writes blocks
+      try {
+        await team`insert into core.customer_blocks (user_id, reason) values (${userId}, 'ทดสอบ FIX-20')`;
+        for (const r of [await book(), await move()]) assert.deepEqual([r.status, r.json?.error], [403, 'customer_blocked']);
+        assert.equal((await worker`select status from booking.bookings where ref_no = ${ref}`)[0].status, 'confirmed');   // the one they had stays
+        /* the block is what stopped it: lifted, the same request goes through */
+        await team`update core.customer_blocks set lifted_at = now(), lifted_by = user_id, lift_reason = 'ทดสอบ FIX-20' where user_id = ${userId}`;
+        const yes = await move();
+        assert.equal(yes.status, 201, JSON.stringify(yes.json));
+        await call(`/bookings/${yes.json.booking.refNo}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
+      } finally { await team.end(); }
     });
 
     it('FIX-13 · a large body is refused before it is read: 256 kB of JSON, sign-in endpoints included; uploads keep their own limit', async () => {
