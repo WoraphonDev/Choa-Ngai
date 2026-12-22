@@ -319,4 +319,40 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.ok(JSON.stringify(page.json).includes('payment_received_after_pickup'));   // and on the booking's own page
     });
   });
+
+  describe('7 · the security page on a sign-in older than 10 minutes', () => {
+    const passkeys = async (token) => Promise.all([
+      call('/auth/passkey/generate-register-options', { token }),
+      call('/auth/passkey/verify-registration', { token, method: 'POST', body: { response: {} } }),
+      call('/auth/passkey/delete-passkey', { token, method: 'POST', body: { id: 'nope' } }),
+    ]);
+
+    it('lists the devices and signs them out on a 2-hour-old session; a passkey still needs a new sign-in', async () => {
+      const email = `devices-${Date.now()}@example.com`;
+      await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Devices', 'Devices')`;
+      const [mine, phone] = [await login(email), await login(email)];
+      await login(email);   // a third device
+      await age(mine, '2 hours');
+      const list = await call('/auth/list-sessions', { token: mine });
+      assert.deepEqual([list.status, list.json?.length], [200, 3], JSON.stringify(list.json));
+      for (const path of ['/auth/get-session', '/auth/list-accounts', '/auth/passkey/list-user-passkeys']) assert.equal((await call(path, { token: mine })).status, 200, path);   // the rest of what the page loads
+      const [other] = await worker`select id from auth.session where token = ${phone.split('.')[0]}`;
+      assert.equal((await call('/auth/revoke-session', { token: mine, method: 'POST', body: { token: other.id } })).status, 200);
+      assert.equal((await call('/auth/list-sessions', { token: mine })).json.length, 2);
+      assert.equal((await call('/auth/revoke-other-sessions', { token: mine, method: 'POST', body: {} })).status, 200);
+      assert.equal((await call('/auth/list-sessions', { token: mine })).json.length, 1);
+      for (const r of await passkeys(mine)) assert.deepEqual([r.status, r.json?.code], [403, 'REAUTH_REQUIRED']);   // the code the page answers with its "confirm it's you" box
+    });
+
+    it('the 10 minutes hold for a passkey: 11 minutes is too old, 5 is not; a month-old session still lists its devices', async () => {
+      const token = await login('reviewer9@example.com');
+      await age(token, '11 minutes');
+      for (const r of await passkeys(token)) assert.equal(r.status, 403);
+      await age(token, '5 minutes');
+      const options = await call('/auth/passkey/generate-register-options', { token });
+      assert.ok(options.status === 200 && options.json.challenge, JSON.stringify(options.json));
+      await age(token, '20 days');
+      assert.equal((await call('/auth/list-sessions', { token })).status, 200);
+    });
+  });
 });
