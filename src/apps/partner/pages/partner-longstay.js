@@ -7,6 +7,7 @@ import { DEALS, MODELS, quote } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { baht, icon } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const MAX = 3;
 export const dealsOf = (shop) => [...(shop.deals || DEALS)].sort((a, b) => a.minDays - b.minDays);
@@ -89,7 +90,7 @@ export function mountDeals(el, shop, onSaved) {
             toast(ds.length ? T('บันทึกส่วนลดเช่านานแล้ว') : T('ปิดส่วนลดเช่านานแล้ว'), { icon: 'check' });
           } catch (x) {
             b.disabled = false;
-            err.textContent = SAY[x.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'); err.hidden = false;
+            err.textContent = SAY[x.code] || errorText(x) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'); err.hidden = false;
           }
         });
         draw();

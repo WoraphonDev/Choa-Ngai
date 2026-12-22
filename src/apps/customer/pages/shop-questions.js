@@ -8,6 +8,7 @@ import { store } from '../../../store.js';
 import { askLogin, needsLogin } from '../../../login.js';
 import { icon, esc, dDMY } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const SHOW = 3;
 const qaHTML = (q, shop, { highlight } = {}) => `<li class="cn-qa${highlight === q.id ? ' is-new' : ''}" data-q="${esc(q.id)}">
@@ -73,7 +74,7 @@ function ask(shop, anchor, done) {
         try { await store.askQuestion(shop, text); }
         catch (err) {
           btn.disabled = false;
-          toast(err.code === 'too_many_questions' ? T('คุณมีคำถามที่รอร้านตอบหลายข้อแล้ว รอร้านตอบก่อนแล้วค่อยถามเพิ่มนะ') : T('ส่งคำถามไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(err.code === 'too_many_questions' ? T('คุณมีคำถามที่รอร้านตอบหลายข้อแล้ว รอร้านตอบก่อนแล้วค่อยถามเพิ่มนะ') : errorText(err) || T('ส่งคำถามไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
           return;
         }
         close(); toast(T('ส่งคำถามแล้ว เราจะแจ้งคุณเมื่อร้านตอบ'), { icon: 'check' }); done();

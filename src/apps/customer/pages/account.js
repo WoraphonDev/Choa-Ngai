@@ -11,6 +11,7 @@ import { icon, esc, dTime } from '../../../ui.js';
 import { COUNTRIES, LICENCES } from './book.js';
 import { T } from '../../../i18n.js';
 import { LANG, setLang } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 /* what the account pages have loaded: null until asked, then kept until something changes */
 const A = { profile: null, sessions: null, current: null, twoFactor: false, passkeys: null, accounts: null, busy: false, failed: false };
@@ -124,7 +125,7 @@ const SECTIONS = {
       el.querySelectorAll('[data-del-key]').forEach((b) => b.addEventListener('click', async () => {
         if (!(await confirm({ title: T('ลบ passkey นี้?'), body: T('อุปกรณ์นี้จะเข้าสู่ระบบด้วย passkey ไม่ได้อีก ยังใช้รหัสทางอีเมลหรือ SMS ได้ตามเดิม'), ok: T('ลบ passkey'), cancel: T('ยังก่อน'), danger: true, anchor: b }))) return;
         try { await api('/auth/passkey/delete-passkey', { method: 'POST', body: { id: b.dataset.delKey } }); toast(T('ลบ passkey แล้ว'), { icon: 'check' }); again(); }
-        catch (e) { toast(e?.code === 'PASSKEY_SESSION_REQUIRED' ? STRONG_FIRST() : T('ลบไม่สำเร็จ ลองออกแล้วเข้าสู่ระบบใหม่ก่อน'), { warn: true }); }
+        catch (e) { toast(e?.code === 'PASSKEY_SESSION_REQUIRED' ? STRONG_FIRST() : errorText(e) || T('ลบไม่สำเร็จ ลองออกแล้วเข้าสู่ระบบใหม่ก่อน'), { warn: true }); }
       }));
       el.querySelectorAll('[data-out]').forEach((b) => b.addEventListener('click', async () => {
         try { await api('/auth/revoke-session', { method: 'POST', body: { token: b.dataset.out } }); toast(T('ออกจากระบบอุปกรณ์นั้นแล้ว'), { icon: 'check' }); again(); }
@@ -186,7 +187,7 @@ const SECTIONS = {
               await api('/me/delete', { method: 'POST', body: { confirm: 'DELETE' } });
               close(); toast(T('ปิดบัญชีแล้ว ขอบคุณที่ใช้เช่าง่าย'), { icon: 'check' });
               setTimeout(() => { location.hash = '#/home'; location.reload(); }, 1200);
-            } catch (err) { ok.disabled = false; toast(SAY[err.code] || T('ปิดบัญชีไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+            } catch (err) { ok.disabled = false; toast(SAY[err.code] || errorText(err) || T('ปิดบัญชีไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
           });
         },
       }));

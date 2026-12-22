@@ -23,6 +23,7 @@ import { confirm } from '@gecko-ui-kit/overlays';
 /* prices, bike counts and cancelling an overbooking are the owner's or a manager's (the API says owner_only to staff) */
 const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
 import { COMMISSION, PREFERRED_COMMISSION } from '../../../config.js';
+import { errorText } from '../../../error-words.js';
 
 const rate = () => store.promo().commissionRate ?? (store.promo().preferred ? PREFERRED_COMMISSION : COMMISSION);   // Preferred shops pay more (on the API: the shop's own rate)
 const shop = () => store.shop(MY_SHOP);
@@ -98,7 +99,7 @@ const overview = {
       if (how === 'cancel' && !(await confirm({ title: T('ยกเลิกการจองนี้?'), body: C.raw(T('ลูกค้าจะเห็นว่าร้านยกเลิก ไม่มีค่าธรรมเนียม และร้านอาจได้รีวิวไม่ดี ควรโทรแจ้งลูกค้าก่อน')
         + (tripDay ? `<br><b>${T('ทริปในแพ็กเกจของลูกค้า วันที่ {day} จะถูกยกเลิกด้วย', { day: dShort(tripDay) })}</b>` : '')), ok: T('ยกเลิกและแจ้งลูกค้า'), cancel: T('ยังก่อน'), danger: true, anchor: btn }))) return;
       btn.disabled = true;
-      try { await settleOverbooking(id, how); } catch (e) { btn.disabled = false; if (!quiet(e)) toast(e.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : e.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้านยกเลิกการจองได้') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); app.refresh(); return; }
+      try { await settleOverbooking(id, how); } catch (e) { btn.disabled = false; if (!quiet(e)) toast(e.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : e.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้านยกเลิกการจองได้') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); app.refresh(); return; }
       toast(how === 'replaced' ? T('บันทึกแล้ว การจองยังเป็นของลูกค้าตามเดิม') : T('ยกเลิกการจองและแจ้งลูกค้าแล้ว'), { icon: 'check' });
       app.refresh(); app.refreshCounts();
     }));

@@ -12,6 +12,7 @@ import { baht, icon, esc, dShort, dLong, dTime } from '../../ui.js';
 import { T, LANG, pickName } from '../../i18n.js';
 import { toursOf, daysOfTour, bookTour, cancelTourBooking, cancellable, dropsPackage, priceOf, runsOn, nextDays, today, categoryName } from '../../tours.js';
 import { COUNTRIES } from './pages/book.js';
+import { errorText } from '../../error-words.js';
 
 export const tx = (o) => (o ? pickName(o.th, o.en) : '');
 const CATS = () => [['all', T('ทั้งหมด')], ['snorkel', T('ดำน้ำตื้น')], ['dive', T('ดำน้ำลึก')], ['island', T('เที่ยวเกาะ ล่องเรือ')], ['fishing', T('ตกปลา ตกหมึก')], ['land', T('เที่ยวบนบก')]];
@@ -248,7 +249,7 @@ export function openTourBooking(b, { anchor, onChange } = {}) {
     onMount: (box, close) => box.querySelector('[data-cancel]')?.addEventListener('click', async (e) => {
       if (!(await confirm({ title: T('ยกเลิกการจองทริปนี้'), body: dropsPackage(b) ? T('ทริปนี้เป็นส่วนหนึ่งของแพ็กเกจรถ + ทริป ยกเลิกแล้วส่วนลดแพ็กเกจหายไป ค่าเช่ารถกลับเป็นราคาปกติ (รถยังจองอยู่)') : T('ไม่มีค่าใช้จ่าย ที่นั่งจะกลับไปให้คนอื่นจองได้'), ok: T('ยกเลิกการจอง'), cancel: T('ไม่ยกเลิก'), danger: true, anchor: e.currentTarget }))) return;
       try { await cancelTourBooking(b.ref); toast(T('ยกเลิกการจองทริปแล้ว'), { icon: 'check' }); close(); onChange?.(); }
-      catch (err) { toast(err.code === 'too_late_to_cancel' ? T('เลยกำหนดยกเลิกฟรีแล้ว ติดต่อผู้จัด') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+      catch (err) { toast(err.code === 'too_late_to_cancel' ? T('เลยกำหนดยกเลิกฟรีแล้ว ติดต่อผู้จัด') : errorText(err) || T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
     }),
   });
 }

@@ -7,6 +7,7 @@ import { store, MY_SHOP } from '../../../store.js';
 import { scoreWord } from '../../../data/catalog.js';
 import { icon, esc, dDMY, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const shop = () => store.shop(MY_SHOP);
 const ASPECT = { bike: T('สภาพรถ'), clean: T('ความสะอาด'), staff: T('พนักงาน'), value: T('ความคุ้มค่า'), handover: T('รับ-คืนรถ') };
@@ -94,7 +95,7 @@ export default {
         app.refreshCounts();
         toast(text ? T('ส่งคำตอบแล้ว ลูกค้าเห็นในหน้าร้าน') : T('ลบคำตอบแล้ว'), { icon: 'check' });
       } catch (e) {
-        toast(e.code === 'review_hidden' ? T('รีวิวนี้ถูกซ่อนแล้ว ตอบไม่ได้') : T('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' });
+        toast(e.code === 'review_hidden' ? T('รีวิวนี้ถูกซ่อนแล้ว ตอบไม่ได้') : errorText(e) || T('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' });
         if (btn) btn.disabled = false;
       }
     };

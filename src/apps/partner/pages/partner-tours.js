@@ -17,6 +17,7 @@ import { linkTo } from '../../shell.js';
 import { T, LANG } from '../../../i18n.js';
 import { MODELS } from '../../../data/catalog.js';
 import { myPackages, savePackage, setPackageStatus, packageOff, PACKAGE_LIMITS } from '../../../tours.js';
+import { errorText } from '../../../error-words.js';
 import { myTours, saveTour, setTourStatus, addTourPhoto, removeTourPhoto, dayBookings, checkTourPin, markTourBooking, closeDeparture, openDeparture,
   tourCategories, categoryName, CANCEL_CHOICES, TOUR_LIMITS, today } from '../../../tours.js';
 
@@ -29,7 +30,7 @@ const PROBLEM = () => ({ too_many_pending: T('มีทริปรอตรว�
   package_exists: T('มีแพ็กเกจของรถรุ่นนี้กับทริปนี้อยู่แล้ว แก้แพ็กเกจเดิมแทน'), discount_too_big: T('ส่วนลดมากเกินกว่าที่เว็บกำหนด ลดส่วนลดลงแล้วลองอีกครั้ง'),
   unknown_model: T('ร้านไม่มีรถรุ่นนี้แล้ว'), unknown_trip: T('ไม่พบทริปนี้'), too_many_packages: T('มีแพ็กเกจครบจำนวนแล้ว ถอนแพ็กเกจที่ไม่ใช้ก่อน'),
   not_started: T('ยังไม่ถึงเวลาออกเดินทาง'), already_closed: T('รอบนี้ปิดไปแล้ว'), no_storage: T('เดโมยังอัปโหลดรูปไม่ได้') });
-const fail = (err) => toast(PROBLEM()[err.code] || T('ทำไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+const fail = (err) => toast(PROBLEM()[err.code] || errorText(err) || T('ทำไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
 const addDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const people = (b) => (b.trip?.pricing === 'group' ? T('{n} คน (เหมา)', { n: b.adults + b.children }) : `${T('ผู้ใหญ่ {n}', { n: b.adults })}${b.children ? ` · ${T('เด็ก {n}', { n: b.children })}` : ''}`);
 

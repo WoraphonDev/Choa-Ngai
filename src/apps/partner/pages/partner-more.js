@@ -8,13 +8,14 @@ import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
 import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE, SETTINGS } from '../../../config.js';
 import { T } from '../../../i18n.js';
 import { LOCALE } from '../../../ui.js';
+import { errorText } from '../../../error-words.js';
 
 const shop = () => store.shop(MY_SHOP);
 const pct = (x) => `${Math.round(x * 100)}%`;
 /* what the API says when it will not save (0029) */
 const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), bid_out_of_range: T('ราคาต่อคลิกอยู่นอกช่วงที่ระบบรับ ลองโหลดหน้าใหม่'), score_too_low: T('คะแนนรีวิวยังไม่ถึงเกณฑ์ของโปรแกรมร้านแนะนำ'),
   overbooking_open: T('มีการจองซ้อนที่ค้างอยู่ จัดการให้เรียบร้อยก่อนเข้าร่วมโปรแกรม') };
-const failed = (err) => toast(SAY[err?.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+const failed = (err) => toast(SAY[err?.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
 
 /* ---------- inbox ---------- */
 let openGuest = '';   // the conversation on screen; kept while moving around the partner pages

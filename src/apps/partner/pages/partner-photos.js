@@ -5,11 +5,12 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { icon, esc } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const MAX = 30;
 const SAY = { not_an_image: T('ไฟล์นี้ไม่ใช่รูป (ใช้ JPG, PNG หรือ WebP)'), image_too_small: T('รูปเล็กเกินไป ต้องกว้างอย่างน้อย 400 พิกเซล'), file_too_large: T('ไฟล์ใหญ่เกิน 15 MB'),
   duplicate_photo: T('มีรูปนี้แล้ว'), too_many_photos: T('ใส่ได้สูงสุด {n} รูป', { n: MAX }), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), photos_changed: T('รูปเปลี่ยนไป โหลดหน้าใหม่แล้วลองอีกครั้ง') };
-const problem = (e) => SAY[e.code] || T('ทำไม่สำเร็จ ลองอีกครั้ง');
+const problem = (e) => SAY[e.code] || errorText(e) || T('ทำไม่สำเร็จ ลองอีกครั้ง');
 
 /** a big photo made smaller (2400 px, JPEG) before it is sent; turned upright by the browser. Anything it cannot read goes as it is. */
 async function shrink(file) {

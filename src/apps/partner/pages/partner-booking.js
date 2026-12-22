@@ -10,6 +10,7 @@ import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } fr
 import { STATUS, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 import { mountHandover, handSay } from './partner-handover.js';
+import { errorText } from '../../../error-words.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
 const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
@@ -182,7 +183,7 @@ export default function bookingPage({ rate }) {
         try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (e) {
           btn.disabled = false;
           const handErr = handSay(e);
-          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : handErr || T('บันทึกไม่สำเร็จ'), { warn: true });
+          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : handErr || errorText(e) || T('บันทึกไม่สำเร็จ'), { warn: true });
           if (e.code === 'photos_missing') hand?.missing(e.body?.missing);
           if (e.code === 'wrong_pin' || e.code === 'pin_locked') bad(); else if (e.code === 'wrong_status') redraw();
           return;

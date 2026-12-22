@@ -9,6 +9,7 @@ import { store } from '../../../store.js';
 import { icon, esc, dDMY } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { quiet } from '../../../remote.js';
+import { errorText } from '../../../error-words.js';
 
 const ROLE = { owner: T('เจ้าของ'), manager: T('ผู้จัดการ'), staff: T('พนักงาน') };
 const SAY = {
@@ -17,7 +18,7 @@ const SAY = {
   invite_just_sent: T('เพิ่งส่งคำเชิญไป รอสักครู่แล้วค่อยส่งอีกครั้ง'), not_yourself: T('เปลี่ยนบทบาทหรือเอาตัวเองออกไม่ได้'),
   unknown_member: T('ไม่พบพนักงานคนนี้ อาจถูกเอาออกไปแล้ว'), unknown_invite: T('คำเชิญนี้ถูกตอบรับหรือยกเลิกไปแล้ว'), invalid: T('อีเมลไม่ถูกต้อง'),
 };
-const failed = (err) => quiet(err) || toast(SAY[err?.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+const failed = (err) => quiet(err) || toast(SAY[err?.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const daysLeft = (iso) => Math.max(0, Math.ceil((new Date(iso) - Date.now()) / 864e5));
 

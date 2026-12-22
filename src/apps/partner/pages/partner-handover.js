@@ -14,6 +14,7 @@ import { icon, esc, baht, dTime, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 import { lateCharge, fuelCharge, RULE_DEFAULTS } from '../../../data/rules.js';
+import { errorText } from '../../../error-words.js';
 
 const SIDES = [['front', T('หน้า')], ['back', T('หลัง')], ['left', T('ซ้าย')], ['right', T('ขวา')]];
 const FUEL = [['0', T('หมด')], ['1', '1/4'], ['2', '1/2'], ['3', '3/4'], ['4', T('เต็ม')]];
@@ -217,7 +218,7 @@ export function mountHandover(box, b) {
         shots.set(`${slot}-${side}`, r.photo.id);
         const u = URL.createObjectURL(f); urls.push(u);
         showShot(slot, side, u);
-      } catch (e) { toast(SAY[e.code] || T('ส่งรูปไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); } finally { t.classList.remove('is-busy'); }
+      } catch (e) { toast(SAY[e.code] || errorText(e) || T('ส่งรูปไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); } finally { t.classList.remove('is-busy'); }
     }));
   };
 

@@ -15,6 +15,7 @@ import { T, LANG } from '../../../i18n.js';
 import { CITIES } from '../../../data/catalog.js';
 import { linkTo } from '../../shell.js';
 import { COMMISSION } from '../../../config.js';
+import { errorText } from '../../../error-words.js';
 
 const rate = () => `${Math.round(COMMISSION * 100)}%`;   // a new shop's rate, from the back office (config.js commission.rate)
 
@@ -72,7 +73,7 @@ const SAY = { not_a_document: T('ไฟล์นี้ไม่ใช่ JPG, PN
   no_storage: T('ระบบเก็บไฟล์ยังไม่พร้อม ลองใหม่ภายหลัง'), unauthenticated: T('กรุณาเข้าสู่ระบบอีกครั้ง'), network: T('ส่งไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง'),
   type: T('ใช้ได้เฉพาะไฟล์ JPG, PNG หรือ PDF'), size: T('ไฟล์ใหญ่เกิน 10 MB') };
 const FINAL = new Set(['not_a_document', 'file_too_large', 'empty_file', 'application_closed', 'too_many_uploads', 'unknown_application', 'invalid']);
-const sayErr = (e) => SAY[e?.code] || T('ส่งไฟล์ไม่สำเร็จ ลองอีกครั้ง');
+const sayErr = (e) => SAY[e?.code] || errorText(e) || T('ส่งไฟล์ไม่สำเร็จ ลองอีกครั้ง');
 const at = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** the line on top: where the application is, and whether the required papers are in */
@@ -226,7 +227,7 @@ const bindInvites = (root) => root.addEventListener('click', async (e) => {
     card.querySelector('[data-invite-open]')?.addEventListener('click', (ev) => { ev.preventDefault(); location.replace('./#/overview'); location.reload(); });
   } catch (err) {
     card.querySelectorAll('button').forEach((x) => { x.disabled = false; });
-    toast({ invite_expired: T('คำเชิญนี้หมดอายุแล้ว ขอให้ร้านส่งใหม่'), unknown_invite: T('คำเชิญนี้ถูกยกเลิกหรือตอบไปแล้ว') }[err.code] || T('ทำรายการไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+    toast({ invite_expired: T('คำเชิญนี้หมดอายุแล้ว ขอให้ร้านส่งใหม่'), unknown_invite: T('คำเชิญนี้ถูกยกเลิกหรือตอบไปแล้ว') }[err.code] || errorText(err) || T('ทำรายการไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
   }
 });
 
@@ -261,7 +262,7 @@ export default {
             draw();
           } catch (err) {
             b.disabled = false;
-            toast(err.code === 'fix_expired' ? T('เลยกำหนดแก้แล้ว ส่งใบสมัครใหม่แทน') : err.code === 'not_needs_fix' ? T('ใบสมัครนี้ส่งไปแล้ว') : T('ส่งไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+            toast(err.code === 'fix_expired' ? T('เลยกำหนดแก้แล้ว ส่งใบสมัครใหม่แทน') : err.code === 'not_needs_fix' ? T('ใบสมัครนี้ส่งไปแล้ว') : errorText(err) || T('ส่งไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
             if (err.code) draw();
           }
         });

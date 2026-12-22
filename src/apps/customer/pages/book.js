@@ -18,6 +18,7 @@ import { legalHTML, legalHead, mountLegal } from './legal.js';
 import { toursOf, bookTour, runsOn, daysOfTour, packagePick, setPackagePick, packageOff } from '../../../tours.js';
 import { packageTitle } from '../packages-ui.js';
 import { openTour, pickLine, tx } from '../tours-ui.js';
+import { errorText } from '../../../error-words.js';
 
 export const COUNTRIES = [['TH', T('ประเทศไทย')], ['CN', T('จีน')], ['GB', T('สหราชอาณาจักร')], ['DE', T('เยอรมนี')], ['FR', T('ฝรั่งเศส')], ['RU', T('รัสเซีย')], ['US', T('สหรัฐอเมริกา')], ['AU', T('ออสเตรเลีย')], ['JP', T('ญี่ปุ่น')], ['KR', T('เกาหลีใต้')], ['MY', T('มาเลเซีย')], ['SG', T('สิงคโปร์')], ['IN', T('อินเดีย')], ['OTHER', T('ประเทศอื่น')]];
 export const LICENCES = [['th', T('ใบขับขี่รถจักรยานยนต์ไทย')], ['idp', T('ใบขับขี่สากล (IDP) ประเภท A')], ['none', T('ยังไม่มีใบขับขี่รถจักรยานยนต์')]];
@@ -464,7 +465,7 @@ export default {
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
             M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });
           }
-          else { M.shake(done); toast(err.code === 'invalid' ? T('ข้อมูลผู้ขับขี่ไม่ครบหรือไม่ถูกต้อง ตรวจอีกครั้ง') : T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+          else { M.shake(done); toast(err.code === 'invalid' ? T('ข้อมูลผู้ขับขี่ไม่ครบหรือไม่ถูกต้อง ตรวจอีกครั้ง') : errorText(err) || T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
         }
       });
     };

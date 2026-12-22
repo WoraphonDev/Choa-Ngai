@@ -8,6 +8,7 @@ import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
 import { baht, icon, esc, dShort, bikesText, BRAND, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -21,7 +22,7 @@ const ERR = {
 };
 ERR.not_connected = T('ยังไม่ได้เชื่อมต่อ PMS'); ERR.pms_failed = T('PMS ตอบกลับไม่สำเร็จ ลองอีกครั้ง');
 /* the server sends a code, never the PMS's own message: pms_failed may carry the reason (pms_timeout ...) */
-const errText = (e) => ERR[e.body?.reason] || ERR[e.code] || T('ทำไม่สำเร็จ ({code})', { code: e.code || e.message });   // plain text: esc() it before innerHTML
+const errText = (e) => ERR[e.body?.reason] || ERR[e.code] || errorText(e) || T('ทำไม่สำเร็จ ({code})', { code: e.code || e.message });   // plain text: esc() it before innerHTML
 
 let data = null;   // GET /partner/pms
 const load = async () => { data = await call('/pms'); return data; };

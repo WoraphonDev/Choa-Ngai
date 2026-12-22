@@ -9,6 +9,7 @@ import { api } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { field } from './partner-setup.js';
+import { errorText } from '../../../error-words.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -128,7 +129,7 @@ export function bikesPane(el) {
             toast(k ? T('บันทึกรถ {plate} แล้ว', { plate: r.bike.plateNo }) : T('เพิ่มรถ {plate} แล้ว', { plate: r.bike.plateNo }), { icon: 'check' });
           } catch (e) {
             btn.disabled = false;
-            toast(SAY[e.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+            toast(SAY[e.code] || errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
             if (e.code === 'plate_taken') f.elements.plateNo.focus();
           }
         };
@@ -141,7 +142,7 @@ export function bikesPane(el) {
             await call(`/bikes/${k.id}`, { method: 'DELETE' });
             bikes = bikes.filter((x) => x.id !== k.id); draw(); close();
             toast(T('เอารถ {plate} ออกแล้ว', { plate: k.plateNo }), { icon: 'check' });
-          } catch (err) { toast(SAY[err.code] || T('ทำไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+          } catch (err) { toast(SAY[err.code] || errorText(err) || T('ทำไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
         });
       } });
   };

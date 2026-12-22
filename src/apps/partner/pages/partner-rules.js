@@ -10,6 +10,7 @@ import { FUEL_POLICIES, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, ruleLines } from '.
 import { icon, esc, baht } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { quiet } from '../../../remote.js';
+import { errorText } from '../../../error-words.js';
 
 const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้านแก้ได้'), changed: T('มีคนแก้หน้านี้ไปก่อน โหลดค่าล่าสุดแล้ว ลองบันทึกอีกครั้ง'),
   age_order: T('อายุสำหรับรถ {cc} cc ขึ้นไปต้องไม่น้อยกว่าอายุขั้นต่ำ', { cc: BIG_BIKE_CC }), late_day_needs_hourly: T('ใส่ค่าคืนช้าต่อชั่วโมงก่อน แล้วจึงตั้งว่าเกินกี่ชั่วโมงคิด 1 วัน'),
@@ -156,7 +157,7 @@ export default {
         try { draw(await store.saveShopRules(v)); toast(T('บันทึกกฎและแพ็กเกจแล้ว หน้าร้านเปลี่ยนทันที'), { icon: 'check' }); }
         catch (err) {
           if (err.code === 'changed') { toast(SAY.changed, { warn: true }); draw(await store.shopRules()); return; }
-          if (!quiet(err)) toast(SAY[err.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          if (!quiet(err)) toast(SAY[err.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
           b.disabled = false;
         }
       });

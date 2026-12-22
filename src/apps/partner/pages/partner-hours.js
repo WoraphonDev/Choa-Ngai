@@ -6,6 +6,7 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm, drawer } from '@gecko-ui-kit/overlays';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const DAYS = [T('จันทร์'), T('อังคาร'), T('พุธ'), T('พฤหัสบดี'), T('ศุกร์'), T('เสาร์'), T('อาทิตย์')];
 const PER = [['day', T('ต่อวัน')], ['rental', T('ต่อการเช่า')]];
@@ -15,7 +16,7 @@ const SAY = {
   to_before_from: T('วันสุดท้ายต้องไม่ก่อนวันแรก'), past_date: T('เลือกวันที่ยังไม่ผ่านไป'), closure_overlap: T('มีวันปิดร้านในช่วงนี้อยู่แล้ว แก้หรือลบอันเดิมก่อน'), closure_too_long: T('ปิดได้ครั้งละไม่เกิน 61 วัน'),
   standard_addon: T('ส่วนเสริมมาตรฐานลบไม่ได้ ปิดแทนได้'), too_many_addons: T('เพิ่มส่วนเสริมของร้านได้ไม่เกิน 20 รายการ'),
 };
-const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
+const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
 const baht = (satang) => Math.round((Number(satang) || 0) / 100);
 const dShort = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 const span = (k) => (k.from === k.to ? dShort(k.from) : `${dShort(k.from)} – ${dShort(k.to)}`);

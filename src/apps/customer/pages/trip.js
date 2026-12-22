@@ -15,6 +15,7 @@ import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
 import { googleUrl, downloadIcs, directionsUrl } from '../../../calendar.js';
 import { myTourBookings, onTours, dropsPackage, packageTripOf, cancelPackageTripHere } from '../../../tours.js';
 import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui.js';
+import { errorText } from '../../../error-words.js';
 
 const current = (route) => store.booking(route?.params?.id || '');
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */
@@ -231,7 +232,7 @@ export default {
         });
         if (!ok) return;
         if (store.remote) {   // on the API: the server works out the fee and puts the bikes back
-          try { await store.cancelBooking(b.id); toast(pt ? T('ยกเลิกการจองรถและทริปในแพ็กเกจแล้ว') : T('ยกเลิกการจองแล้ว'), { icon: 'check' }); } catch (e) { toast(e.code === 'not_cancellable' ? T('การจองนี้ยกเลิกไม่ได้แล้ว') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+          try { await store.cancelBooking(b.id); toast(pt ? T('ยกเลิกการจองรถและทริปในแพ็กเกจแล้ว') : T('ยกเลิกการจองแล้ว'), { icon: 'check' }); } catch (e) { toast(e.code === 'not_cancellable' ? T('การจองนี้ยกเลิกไม่ได้แล้ว') : errorText(e) || T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
           redraw(); return;
         }
         const before = { status: b.status, cancelledAt: b.cancelledAt, fee: b.fee };
@@ -312,7 +313,7 @@ function moveTo(b, alt, anchor, app) {
           app.go(`trips/${nb.id}?new=1`);
         } catch (err) {
           btn.disabled = false; btn.classList.remove('gk-is-busy');
-          toast(err.code === 'sold_out' || err.code === 'sold' ? T('รถรุ่นนี้เพิ่งถูกจองไป เลือกรุ่นอื่นหรือร้านอื่น') : T('ย้ายการจองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(err.code === 'sold_out' || err.code === 'sold' ? T('รถรุ่นนี้เพิ่งถูกจองไป เลือกรุ่นอื่นหรือร้านอื่น') : errorText(err) || T('ย้ายการจองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     },
@@ -361,7 +362,7 @@ function addAddons(b, shop, anchor, done) {
           done();
         } catch (err) {
           go.disabled = false; go.classList.remove('gk-is-busy');
-          toast(err.code === 'too_late' ? T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน', { h: SETTINGS['booking.addons_cutoff_hours'] }) : err.code === 'addon_already_booked' ? T('มีบริการนี้ในการจองแล้ว') : T('เพิ่มไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(err.code === 'too_late' ? T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน', { h: SETTINGS['booking.addons_cutoff_hours'] }) : err.code === 'addon_already_booked' ? T('มีบริการนี้ในการจองแล้ว') : errorText(err) || T('เพิ่มไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     },
@@ -383,7 +384,7 @@ function changeDates(b, shop, anchor, done) {
         ok.disabled = true;
         if (store.remote) sum.innerHTML = T('<p class="cn-muted">กำลังตรวจรถว่างในวันใหม่…</p>');
         let v;
-        try { v = await store.rebookPreview(b, next); } catch (e) { if (mine === seq) sum.innerHTML = `<p class="cn-warnline">${icon('alert')}${e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : T('ตรวจวันใหม่ไม่ได้ ลองอีกครั้ง')}</p>`; return; }
+        try { v = await store.rebookPreview(b, next); } catch (e) { if (mine === seq) sum.innerHTML = `<p class="cn-warnline">${icon('alert')}${e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : errorText(e) || T('ตรวจวันใหม่ไม่ได้ ลองอีกครั้ง')}</p>`; return; }
         if (mine !== seq) return;   // the dates changed again while asking
         const diff = v.total - b.total;
         ok.disabled = v.same || !!v.short;
@@ -402,7 +403,7 @@ function changeDates(b, shop, anchor, done) {
           close(); toast(T('เปลี่ยนวันที่แล้ว ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); done();
         } catch (e) {
           ok.classList.remove('gk-is-busy'); M.shake(box.querySelector('.cn-redate'));
-          toast(e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : e.code === 'not_changeable' ? (e.body?.reason === 'late' ? T('เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น') : T('การจองนี้เปลี่ยนวันไม่ได้แล้ว')) : e.code === 'sold' ? T('รถไม่ว่างในวันดังกล่าวแล้ว') : T('เปลี่ยนวันไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); paint();
+          toast(e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : e.code === 'not_changeable' ? (e.body?.reason === 'late' ? T('เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น') : T('การจองนี้เปลี่ยนวันไม่ได้แล้ว')) : e.code === 'sold' ? T('รถไม่ว่างในวันดังกล่าวแล้ว') : errorText(e) || T('เปลี่ยนวันไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); paint();
         }
       });
     },
@@ -424,7 +425,7 @@ export function review(b, shop, anchor, done) {
         if (!stars) { M.shake(box.querySelector('[data-stars]')); toast(T('ให้คะแนนก่อนส่งนะ'), { warn: true }); return; }
         const btn = e.currentTarget; btn.disabled = true;
         try { await store.reviewBooking(b.id, { score: stars * 2, text: box.querySelector('textarea').value.trim() }); }
-        catch (err) { btn.disabled = false; toast(err.code === 'already_reviewed' ? T('การจองนี้รีวิวไปแล้ว') : err.code === 'review_closed' ? T('รีวิวได้ภายใน {n} วันหลังคืนรถ การเช่านี้เลยกำหนดแล้ว', { n: REVIEW_DAYS }) : T('ส่งรีวิวไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return; }
+        catch (err) { btn.disabled = false; toast(err.code === 'already_reviewed' ? T('การจองนี้รีวิวไปแล้ว') : err.code === 'review_closed' ? T('รีวิวได้ภายใน {n} วันหลังคืนรถ การเช่านี้เลยกำหนดแล้ว', { n: REVIEW_DAYS }) : errorText(err) || T('ส่งรีวิวไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return; }
         M.confetti(btn, { count: 60 }); close(); toast(T('ขอบคุณสำหรับรีวิว!'), { icon: 'star' }); done();
       });
     },

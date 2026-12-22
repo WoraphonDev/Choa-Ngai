@@ -11,6 +11,7 @@ import { placeOf, field, inp } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
 import { servicesHTML, mountServices } from './partner-services.js';
+import { errorText } from '../../../error-words.js';
 
 /** the city in the page's language: "Address (Chiang Mai)" on the English page, not "(เชียงใหม่)" (QA L33) */
 const cityOf = (s) => (LANG === 'th' ? s.cityName : s.cityNameEn || s.cityName);
@@ -21,7 +22,7 @@ const baht = (satang) => Math.round((Number(satang) || 0) / 100);
 const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const SAY = { latin: T('ชื่อภาษาอังกฤษใช้ตัวอักษรอังกฤษ ตัวเลข และ - & . , ( ) เท่านั้น'), close_before_open: T('เวลาปิดต้องหลังเวลาเปิด'), no_change: T('ยังไม่ได้แก้อะไร'),
   change_pending: T('มีคำขอที่รอทีมงานอยู่แล้ว'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), shop_pending: T('ร้านยังไม่เปิด แก้ได้ที่หน้าตั้งค่าร้าน') };
-const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
+const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
 const LABEL = { nameTh: T('ชื่อร้าน (ไทย)'), nameEn: T('ชื่อร้าน (อังกฤษ)'), areaName: T('ย่าน'), address: T('ที่อยู่'), lat: T('ตำแหน่งบนแผนที่') };
 
 const nowHTML = (s) => `<form class="gk-card cn-setup__card" data-now novalidate>
