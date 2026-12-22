@@ -241,6 +241,19 @@ describe('PMS on the server', { skip: !ok && 'set DATABASE_URL and DATABASE_WORK
     const [d] = await worker`select i.units_blocked from shop.inventory_days i join shop.fleet_lines f on f.id = i.fleet_line_id
                              join catalog.bike_models m on m.id = f.bike_model_id where f.shop_id = ${nimman} and m.code = 'scoopy' and i.day = ${addDays(from, 10)}::date`;
     assert.equal(d.unitsBlocked, 1);
+    /* each answer means what it says (QA-04, QA-05, QA-06) */
+    const send = (obj) => { const body = typeof obj === 'string' ? obj : JSON.stringify(obj);
+      return app.request(`/api/webhooks/pms/${c.id}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-chounngang-signature': sign(open(c.webhookSecretRef), body, now), 'x-chounngang-timestamp': String(now) }, body }); };
+    const unknown = await send({ id: `evt_other_${Date.now()}`, type: 'invoice.paid', data: {} });
+    assert.deepEqual(await unknown.json(), { ok: true, duplicate: false, ignored: true });
+    const broken = await send({ id: `evt_bad_${Date.now()}`, type: 'unit.updated', data: { unit: { id: 'U-102' } } });
+    assert.equal(broken.status, 422);
+    assert.equal((await broken.json()).error, 'invalid_event');
+    const [kept] = await worker`select count(*)::int as n from pms.inbound_events where connection_id = ${c.id} and external_event_id like 'evt_bad_%'`;
+    assert.equal(kept.n, 0);
+    assert.equal((await send({ type: 'availability.updated' })).status, 422);   // no id
+    const huge = await send({ id: 'evt_big', type: 'availability.updated', data: { unit_id: 'U-102', reason: 'x'.repeat(300 * 1024) } });
+    assert.equal(huge.status, 413);
   });
 
   /* an event apply() cannot use: a blocked day that is not a date (Feb 30, inside the year kept in step) makes the insert throw */
@@ -251,7 +264,7 @@ describe('PMS on the server', { skip: !ok && 'set DATABASE_URL and DATABASE_WORK
   it('an event that fails is tried again on a later tick, once its wait is over, and applied', async () => {
     const conn = await pms.connOf(worker, nimman);
     const event = { id: `evt_retry_once_${Date.now()}`, type: 'availability.updated', data: { unit_id: 'U-103', blocked: [badDay] } };
-    assert.equal(await pms.receive(conn, event), true);
+    assert.equal(await pms.receive(conn, event), 'new');
     let row = await stored(conn.id, event.id);
     assert.deepEqual([row.attempts, row.processedAt], [1, null]);
     assert.ok(row.error);

@@ -35,8 +35,11 @@ export function sameOrigin({ origins = [], dev = false, skip = [] } = {}) {
       if (origin === 'null' || !allowed(origin)) return c.json({ error: 'bad_origin' }, 403);
       return next();
     }
+    /* no Origin: what the browser says about where it came from. Only our own origin passes: 'same-site' is another
+       subdomain of the same domain, which may be someone else's page (QA-10). Our back office on its own subdomain
+       sends an Origin (a cross-origin POST always does) and is checked against the list above */
     const site = c.req.header('sec-fetch-site');
-    if (site === 'cross-site') return c.json({ error: 'bad_origin' }, 403);
+    if (site && site !== 'same-origin' && site !== 'none') return c.json({ error: 'bad_origin' }, 403);
     return next();
   };
 }

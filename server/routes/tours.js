@@ -24,7 +24,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { needFresh } from '../lib/reauth.js';
-import { body, day, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
+import { body, day, guestName, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
 import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
@@ -153,7 +153,7 @@ const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/
 const BookingIn = z.object({
   city: z.string().regex(new RegExp(`^${CITY}$`)), trip: slug, departureId: uuid, day,
   adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
-  guest: z.object({ firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100), email: z.string().trim().email().max(254),
+  guest: z.object({ firstName: guestName, lastName: guestName, email: z.string().trim().email().max(254),
     phone, countryCode: z.string().regex(/^[A-Z]{2}$/).optional().nullable() }),
   pickupAddress: text(300), note: text(500), bikeRef: ref.optional(),
 });

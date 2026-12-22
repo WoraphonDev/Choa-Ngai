@@ -83,10 +83,22 @@ const dayTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slic
 const timeTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(11, 16);
 const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
 const PINS = 'choungang:pins';   // the PIN is shown once by the API (it keeps only a hash): this browser remembers its own
-const pins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || {}; } catch { return {}; } };
-export const rememberPin = (ref, pin) => { try { localStorage.setItem(PINS, JSON.stringify({ ...pins(), [ref]: pin })); } catch {} };
+/* kept for the account that booked: { who: user id, pins: { ref: pin } }. Another account signing in on this browser
+   (without signing out first) finds them gone, not a traveller's PINs (QA-01) */
+let pinOwner = null;
+const stored = () => { try { const s = JSON.parse(localStorage.getItem(PINS)); return s && typeof s.pins === 'object' ? s : null; } catch { return null; } };
+const pins = () => { const s = stored(); return s && pinOwner && s.who === pinOwner ? s.pins : {}; };
+export const rememberPin = (ref, pin) => { if (!pinOwner) return; try { localStorage.setItem(PINS, JSON.stringify({ who: pinOwner, pins: { ...pins(), [ref]: pin } })); } catch {} };
 /** signing out: the next person on this browser does not get the PINs (QA L14) */
 export const forgetPins = () => { try { localStorage.removeItem(PINS); } catch {} };
+/** who is signed in now (store.js): the PINs of anyone else are dropped */
+export const pinsFor = (userId) => {
+  pinOwner = userId || null;
+  let had = null; try { had = localStorage.getItem(PINS); } catch {}
+  const s = stored();
+  if (had && (!s || s.who !== pinOwner)) forgetPins();   // another account's, or kept the old way (no owner)
+};
+pinsFor(me?.user?.id);
 
 /** a fleet line with its plans → the store's availability entry { line, model, left, plans: [{ id, perDay, total, was, save, deal }] } */
 export const availOf = (l, MODELS) => ({
@@ -98,8 +110,9 @@ export const availOf = (l, MODELS) => ({
 });
 
 /** a booking from the API → the store's booking */
-export const bookingOf = (b) => ({
-  id: b.refNo, uuid: b.id, pin: b.pin || pins()[b.refNo] || null, shopId: b.shopSlug,
+export const bookingOf = (b, { shop = false } = {}) => ({
+  /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
+  id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pins()[b.refNo] || null, shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,

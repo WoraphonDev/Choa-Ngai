@@ -11,7 +11,7 @@ import { T } from '../../../i18n.js';
 
 /* "ศ. 19 ธ.ค. 10:00": the date and the time at the shop (the API sends Thai time, +07:00) */
 const when = (iso) => `${dShort(String(iso).slice(0, 10))} ${String(iso).slice(11, 16)}`;
-const ERR = { not_found: () => T('ไม่พบการจอง ตรวจหมายเลขการจองและ PIN ในอีเมลยืนยันอีกครั้ง'), too_many_tries: () => T('ลองหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่') };
+const ERR = { not_found: () => T('ไม่พบการจอง ตรวจหมายเลขการจองและ PIN ในอีเมลยืนยันอีกครั้ง'), too_many_tries: () => T('พักการลอง PIN ของการจองนี้ไว้ 15 นาที เพื่อกันการเดารหัส') };
 
 const resultHTML = (b) => {
   const [label, tone] = STATUS[b.status] || [b.status, 'plain'];
@@ -66,8 +66,12 @@ export default {
         out.innerHTML = resultHTML(await store.findBooking(ref, pin));
         out.querySelector('.cn-found')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       } catch (x) {
-        out.innerHTML = '';
         say((ERR[x.code] || (() => T('หาการจองไม่ได้ในตอนนี้ ลองอีกครั้ง')))());
+        /* the PIN tries of a booking number are capped for everyone, the real guest too (a 4-digit PIN, QA-08): the way
+           in that never locks is the account it was booked with, opened here in place */
+        out.innerHTML = x.code === 'too_many_tries' && !store.me()
+          ? `<div class="cn-found__acct">${icon('lock')}<span>${T('ถ้าเป็นการจองของคุณ เข้าสู่ระบบด้วยอีเมลหรือเบอร์โทรที่ใช้จอง แล้วดูการจองได้ทันทีโดยไม่ต้องใช้ PIN')}</span>
+              ${C.btn(T('เข้าสู่ระบบ'), { variant: 'primary', size: 'sm', icon: 'check', attrs: 'data-login' })}</div>` : '';
       } finally { btn.disabled = false; }
     });
   },

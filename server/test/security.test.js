@@ -268,5 +268,28 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.match(pdf['content-security-policy'], /sandbox/);
     });
   });
+
+  describe('round 3', () => {
+    it('QA-09 · the per-IP limit on sign-in codes works when turned on (it runs in production by itself)', async () => {
+      const limited = createAuth({ workerUrl: process.env.DATABASE_WORKER_URL, worker, baseURL: 'http://localhost:5192', secret: 'test-secret-'.padEnd(40, 'x'), devLogin: true, rateLimit: true, log: { info: () => {} } });
+      const site = createApp({ sql, worker, auth: limited, devLogin: true, env: { ...process.env, TRUST_PROXY: '1' }, log: { error: () => {} } });
+      const ip = `203.0.113.${Math.floor(Math.random() * 200) + 20}`;
+      const send = (n) => site.request('/api/auth/phone-number/send-otp', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify({ phoneNumber: `+6681000${String(n).padStart(4, '0')}` }) });
+      const codes = [];
+      for (let i = 0; i < 4; i += 1) codes.push((await send(Date.now() % 1000 + i)).status);
+      assert.deepEqual(codes.slice(0, 3), [200, 200, 200]);
+      assert.equal(codes[3], 429);
+    });
+
+    it('QA-07 · a booker\'s name with markup is refused · QA-02 · PINs and numbers come from the secure source', async () => {
+      const r = await call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }],
+        guest: { ...guest, firstName: '<b>Big</b>' }, from: addDays(todayTh(), 60), to: addDays(todayTh(), 61), pick: '10:00', drop: '10:00' } });
+      assert.equal(r.status, 422);
+      const { readFileSync } = await import('node:fs');
+      const src = readFileSync(new URL('../lib/pricing.js', import.meta.url), 'utf8');
+      assert.ok(!/Math\.random/.test(src) && /randomInt/.test(src));
+    });
+  });
 });
 

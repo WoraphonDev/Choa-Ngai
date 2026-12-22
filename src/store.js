@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin, forgetPins } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
@@ -595,7 +595,7 @@ if (REMOTE) {
   if (myShop()) MY_SHOP = myShop().slug;
 
   const load = {
-    bookings: async () => { R.bookings = me ? (await api('/me/bookings?tab=all&detail=1')).bookings.map(bookingOf) : []; knowShops(R.bookings); },
+    bookings: async () => { R.bookings = me ? (await api('/me/bookings?tab=all&detail=1')).bookings.map((x) => bookingOf(x)) : []; knowShops(R.bookings); },
     saved: async () => { R.saved = me ? (await api('/me/saved')).shops.map((x) => x.slug) : []; },
     bell: async () => {
       if (!me) { R.bell = []; R.bellUnread = 0; return; }
@@ -639,7 +639,7 @@ if (REMOTE) {
         guest: { first: o.firstName, last: o.lastName, phone: o.phone, rider: o.riderFirstName ? { first: o.riderFirstName, last: o.riderLastName } : null },
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt }, packageTripDay: o.packageTripDay || null }));
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
-      R.shopBookings = bk.bookings.map(bookingOf);
+      R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
       R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : t('ยังไม่ได้จอง'), unread: x.unread,
         messages: x.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'guest' : 'shop', text: m.body, time: m.createdAt })) }));
@@ -784,7 +784,7 @@ if (REMOTE) {
     /* the next 200, older by pick-up */
     async moreShopBookings() {
       const bk = await asShop(`/partner/bookings?detail=1&limit=200&offset=${R.bkLoaded || 0}`);
-      for (const b of bk.bookings.map(bookingOf)) if (!R.shopBookings.some((x) => x.id === b.id)) R.shopBookings.push(b);
+      for (const b of bk.bookings.map((x) => bookingOf(x, { shop: true }))) if (!R.shopBookings.some((x) => x.id === b.id)) R.shopBookings.push(b);
       R.bkLoaded = (R.bkLoaded || 0) + bk.bookings.length; R.bookingCounts = bk.counts || R.bookingCounts; emit();
     },
     canManage: (shopId) => !!myShop() && myShop().slug === shopId,
@@ -833,7 +833,7 @@ if (REMOTE) {
     /** one of the traveller's bookings again from the server (it changes without them: an overbooking past the shop's time) */
     refreshBooking: async (id) => { const r = await api(`/bookings/${id}`); const b = put(r.booking); emit(); return b; },
     shopBooking: async (id) => {
-      const b = bookingOf((await asShop(`/partner/bookings/${id}`)).booking);
+      const b = bookingOf((await asShop(`/partner/bookings/${id}`)).booking, { shop: true });
       if (!R.shopBookings.some((x) => x.id === b.id)) R.shopBookings.push(b);
       emit(); return b;
     },
@@ -985,6 +985,7 @@ if (REMOTE) {
     /** after any way of signing in (code, Google, LINE, passkey): who it is now, and their data */
     signedIn: async () => {
       me = await api('/me').then((r) => (r.user ? r : null));
+      pinsFor(me?.user?.id);   // another account than the one that booked: its PINs go (QA-01)
       if (myShop()) MY_SHOP = myShop().slug;
       await sync();
       return me;

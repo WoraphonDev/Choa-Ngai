@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, checkPeriod, day, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
+import { body, checkPeriod, day, guestName, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
 import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
@@ -68,11 +68,11 @@ export async function bookingDetail(tx, where) {
 
 const LineIn = z.object({ model: z.string().max(30), plan: z.string().max(20), qty: z.number().int().min(1).max(20) });
 const GuestIn = z.object({
-  firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100), email: z.string().email().max(254),
+  firstName: guestName, lastName: guestName, email: z.string().email().max(254),
   phone, countryCode: z.string().regex(/^[A-Z]{2}$/), licenceType: z.enum(['th', 'idp', 'none']),
 });
 /* booking for someone else: the person who comes for the bike (shows their own ID and licence); left out when the booker rides */
-const RiderIn = z.object({ firstName: z.string().trim().min(1).max(100), lastName: z.string().trim().min(1).max(100) });
+const RiderIn = z.object({ firstName: guestName, lastName: guestName });
 const BookingIn = period.extend({
   shop: slug,
   lines: z.array(LineIn).min(1).max(10),

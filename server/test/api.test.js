@@ -331,7 +331,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
   it('refuses a change sent with the session cookie from another site, and sends the security headers', async () => {
     const send = (headers) => app.request('/api/me/saved/nimman-wheels', { method: 'PUT', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
     const cookie = 'chounngang.session_token=x';
-    for (const h of [{ cookie, origin: 'https://evil.example' }, { cookie, origin: 'null' }, { cookie, 'sec-fetch-site': 'cross-site' }]) {
+    for (const h of [{ cookie, origin: 'https://evil.example' }, { cookie, origin: 'null' }, { cookie, 'sec-fetch-site': 'cross-site' }, { cookie, 'sec-fetch-site': 'same-site' }]) {   // same-site: another subdomain (QA-10)
       const r = await send(h);
       assert.equal(r.status, 403, JSON.stringify(h));
       assert.equal((await r.json()).error, 'bad_origin');

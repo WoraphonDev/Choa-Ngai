@@ -237,19 +237,38 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
   });
 }
 
+/** the body as text, or null once it passes max bytes (the rest is not read) */
+async function readCapped(req, max) {
+  if (!req.body) return '';
+  const reader = req.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(parts));
+}
+
 /** POST /api/webhooks/pms/:connectionId — an event from the shop's PMS, signed with the shop's secret (docs/PMS-API.md) */
 export function pmsWebhook(app, { worker, pms }) {
   app.post('/api/webhooks/pms/:id', async (c) => {
     const id = c.req.param('id');
     if (!uuid.safeParse(id).success || !pms) return c.json({ error: 'not_found' }, 404);
-    const raw = await c.req.text();
-    if (raw.length > 256 * 1024) return c.json({ error: 'too_large' }, 413);
+    /* at most 256 kB, checked before and while reading: a larger body is never held in memory (QA-06) */
+    const MAX = 256 * 1024;
+    if (Number(c.req.header('content-length') || 0) > MAX) return c.json({ error: 'too_large' }, 413);
+    const raw = await readCapped(c.req.raw, MAX);
+    if (raw == null) return c.json({ error: 'too_large' }, 413);
     const [x] = await worker`select * from pms.connections where id = ${id} and archived_at is null and status <> 'disconnected'`;
     if (!x) return c.json({ error: 'not_found' }, 404);
     if (!verify(open(x.webhookSecretRef), raw, c.req.header('x-chounngang-signature'), c.req.header('x-chounngang-timestamp'))) return c.json({ error: 'bad_signature' }, 401);
     let event;
     try { event = JSON.parse(raw); } catch { return c.json({ error: 'bad_json' }, 400); }
-    const fresh = await pms.receive(x, event);
-    return c.json({ ok: true, duplicate: !fresh });
+    const got = await pms.receive(x, event);
+    if (got?.invalid) return c.json({ error: 'invalid_event', issues: got.invalid }, 422);
+    return c.json({ ok: true, duplicate: got === 'duplicate', ...(got === 'ignored' ? { ignored: true } : {}) });
   });
 }

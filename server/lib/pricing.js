@@ -2,6 +2,7 @@
    The same rules as the demo (src/data/catalog.js quote / rentalDays, src/store.js price / cancelFee), with what the
    database adds: a price per day from the shop's calendar, and each shop's own rate plans and long-stay discounts. */
 
+import { randomInt } from 'node:crypto';
 import { SETTINGS, insuranceKey } from '../../src/config.js';
 import { settingNow } from './settings.js';
 
@@ -46,12 +47,17 @@ export function quote(line, plan, dayPrices, discounts = [], settings = SETTINGS
   const deal = longStay(days, discounts);
   const off = (1 - (Number(deal?.discountPct) || 0) / 100) * (1 - (Number(plan.discountPct) || 0) / 100);
   const ins = plan.includesInsurance ? insurancePerDay(line.engineCc, settings) : 0;
-  let total = 0, full = 0;
+  const step = settings['pricing.round_to'] || 500;
+  let total = 0, exact = 0, full = 0;
   for (const p of dayPrices) {
     const base = p ?? line.basePricePerDay;
-    total += roundTo(base * off + ins, settings['pricing.round_to'] || 500);
+    total += roundTo(base * off + ins, step);
+    exact += base * off + ins;
     full += base + ins;
   }
+  /* a discount is rounded once, on the whole rental: rounding each day (฿198 → ฿200 for 7 days) gave 9.1% for a deal
+     that says 10% (QA-03). Without one, each day's price is already whole steps and nothing changes */
+  if (off < 1) total = roundTo(exact, step);
   return { perDay: Math.round(total / days), total, was: full > total ? full : 0, save: Math.max(0, full - total), deal, insurancePerDay: ins };
 }
 
@@ -69,8 +75,9 @@ export function cancelFee(items, pickAt, now = new Date()) {
 }
 
 /** "1234.567.890": the booking number travellers see. */
-export const newRef = () => { const n = String(Math.floor(1e9 + Math.random() * 9e9)); return `${n.slice(0, 4)}.${n.slice(4, 7)}.${n.slice(7)}`; };
-export const newPin = () => String(Math.floor(1000 + Math.random() * 9000));
+/* from the system's secure random source (crypto), not a plain pseudo-random one whose next values can be worked out from earlier ones (QA-02) */
+export const newRef = () => { const n = String(randomInt(1e9, 1e10)); return `${n.slice(0, 4)}.${n.slice(4, 7)}.${n.slice(7)}`; };
+export const newPin = () => String(randomInt(1000, 10000));
 
 /** the least a bike may cost a day, in satang (฿10): a ฿0 price would sell bikes for nothing and top every search (QA M8).
     Shops type it (server/routes/partner.js, partner-rates.js) and a PMS sends it (server/pms/engine.js) */
