@@ -1,11 +1,12 @@
 /* Codex, 2026-12-15. Local configuration check. Never prints secret values or contacts services. */
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /* service: 'all' checks deploy/.env as a whole (the default); 'api' and 'admin' check what one container was given
    (deploy/docker-compose.yml): each must hold its own settings and not the other's (QA M15) */
 export function checkProductionConfig(env, { service = 'all' } = {}) {
   const errors = [], warnings = [];
-  const api = service !== 'admin', admin = service !== 'api';
+  const admin = service !== 'api';
   const requireValue = (key) => { if (!env[key]?.trim()) { errors.push(`Missing ${key}`); return false; } return true; };
   const httpsUrl = (key) => {
     if (!requireValue(key)) return null;
@@ -64,6 +65,11 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   }
   /* the visitor's address behind Cloudflare and the tunnel: without it every sign-in limit counts one address (QA L15) */
   if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and the tunnel)');
+  /* the page search engines get is made from this file (server/seo.js); a wrong path quietly gives a page with no app in it.
+     Not set: dist/index.html of the build */
+  const template = env.SITE_TEMPLATE?.trim();
+  if (template && !existsSync(template)) errors.push('SITE_TEMPLATE names a file that is not there (leave it empty for dist/index.html)');
+  else if (template && !/<div id="app">/.test(readFileSync(template, 'utf8'))) errors.push('SITE_TEMPLATE is not a page of this site: it has no <div id="app"> (use the built dist/index.html)');
   /* a shop's PMS address may point inside the VPS only on a developer's machine */
   if (env.PMS_ALLOW_PRIVATE === '1') errors.push('PMS_ALLOW_PRIVATE must be off');
   if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');
