@@ -11,6 +11,19 @@ const Payment = z.object({
   paidOn: z.iso.date(),
 });
 
+/** The next receipt number, inside the transaction that makes the receipt: one more than the last receipt's, under a
+    lock, so two payments recorded at the same moment (by the team, or by Stripe) cannot take the same one. The sequence
+    it replaces (pay.shop_receipt_number, 0048) did not go back when the receipt was not made (the PDF failed, or the
+    payment was already recorded), which left gaps in the numbers; this one is given back with the transaction
+    (FIX-28, as nextInvoiceNumber in charge-drafts.js). Callers hold the invoice's own lock first, always in that order. */
+export async function nextReceiptNumber(tx) {
+  await tx`select pg_advisory_xact_lock(hashtextextended('pay.shop_invoice_receipts.number', 0))`;
+  const [{ number }] = await tx`
+    select 'RC-' || to_char(current_date, 'YYYYMM') || '-' || (coalesce(max(split_part(number, '-', 3)::bigint), 0) + 1)::text as number
+    from pay.shop_invoice_receipts`;
+  return number;
+}
+
 export function mountInvoiceReceipts(r, { db, as, audit, adminOnly }) {
   // Codex: outstanding invoices across all shops, sorted by due date.
   r.get('/invoices/outstanding', (c) => {
@@ -73,8 +86,7 @@ export function mountInvoiceReceipts(r, { db, as, audit, adminOnly }) {
       if (balanceAfter < 0) fail(409, 'payment_exceeds_balance');
       const config = invoiceConfig(process.env);
       if (!config) fail(503, 'invoice_not_configured');
-      const [{ number }] = await tx`
-        select 'RC-' || to_char(current_date, 'YYYYMM') || '-' || nextval('pay.shop_receipt_number')::text as number`;
+      const number = await nextReceiptNumber(tx);
       const pdf = await receiptPdf({ ...invoice, ...v, invoiceNumber: invoice.number, number, amount, balanceAfter }, config);
       const [receipt] = await tx`
         insert into pay.shop_invoice_receipts
