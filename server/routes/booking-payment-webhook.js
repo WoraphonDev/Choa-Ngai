@@ -7,12 +7,33 @@ import { hashPin } from '../lib/pin.js';
 import { newPin } from '../lib/pricing.js';
 import { signedStripeEvent } from '../lib/stripe-checkout.js';
 import { queueDeliver } from '../pms/queue.js';
-import { queueBookingMail } from './customer.js';
+import { queueBookingMail, queueTeamMail } from './customer.js';
 
 async function releasePending(tx, id, reason) {
   await tx`update booking.bookings set status='cancelled',cancelled_at=now(),cancelled_by='platform',
     cancel_reason=${reason},cancel_fee=0 where id=${id}`;
   await tx`select booking.release_inventory(${id})`;
+}
+
+/* The money arrived after the pick-up time (a bank transfer or a wallet that settles late): there is no booking left to
+   confirm, so it is cancelled with no fee, and the traveller has paid for nothing. They are told by email and on the bell that
+   it goes back; the shop is not, it never heard of a booking still waiting for its payment. The team finds it in the
+   history and on คืนเงินและโอนให้ร้าน, which lists every paid booking that was cancelled. The refund itself is made there by
+   two people, never here (docs/FINANCE-PLAN.md). */
+async function releasePaidLate(tx, booking) {
+  const code = 'payment_received_after_pickup', amount = Number(booking.amount);
+  await releasePending(tx, booking.id, code);
+  const after = { status: 'cancelled', cancelFee: 0, reasonCode: code, paid: amount };
+  await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
+    values (${booking.shopId}, ${booking.id}, 'cancelled', 'system', ${tx.json({ status: booking.status })}, ${tx.json(after)})`;
+  const [b] = await tx`select ref_no, customer_id from booking.bookings where id = ${booking.id}`;
+  const baht = `฿${(amount / 100).toLocaleString('th-TH')}`;
+  await tx`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
+    values (${booking.shopId}, 'booking.paid_late', 'booking.bookings', ${booking.id}::text, 'risky', ${tx.json({ status: booking.status })}, ${tx.json(after)},
+            ${`เงิน ${baht} ของการจอง ${b.refNo} เข้าหลังเวลารับรถ ระบบยกเลิกการจองแล้ว ต้องคืนเงินลูกค้าที่หน้า คืนเงินและโอนให้ร้าน`}, 'worker:payments')`;
+  await queueTeamMail(tx, 'cancelled', booking.id, { shop: false, cancelFee: 0, paidLate: true, refund: amount });
+  await tx`insert into core.notifications (user_id, kind, title, body, link)
+    values (${b.customerId}, 'booking', 'การจองถูกยกเลิก เพราะเงินเข้าหลังเวลารับรถ', ${`${b.refNo} · ทีมงานจะคืนเงิน ${baht} เต็มจำนวน`}, ${`#/trips/${b.refNo}`})`;
 }
 
 /* A checkout link is never shown before its session is stored. Unbound holds can expire locally. */
@@ -59,7 +80,7 @@ export function mountBookingPaymentWebhook(app, { worker, env, onQueued }) {
           || !/^pi_[A-Za-z0-9_]+$/.test(session.payment_intent || '')) fail(409, 'checkout_amount_mismatch');
       await tx`update pay.booking_checkouts set payment_intent=${session.payment_intent}, paid_at=now() where booking_id=${booking.id}`;
       if (new Date(booking.pickAt).getTime() <= Date.now()) {
-        await releasePending(tx,booking.id,'payment_received_after_pickup');
+        await releasePaidLate(tx, booking);
         return;
       }
       const pin = newPin();

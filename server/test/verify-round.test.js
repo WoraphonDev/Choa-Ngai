@@ -259,4 +259,64 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.match(yes.stderr, /S3_ENDPOINT/);
     });
   });
+
+  describe('6 · money that arrives after the pick-up time', () => {
+    const WEBHOOK = 'whsec_test_verify_round';
+    let paying, session, bookingId, refNo, amount;
+    const stripeFetch = async (url) => {
+      const reply = (body) => ({ ok: true, json: async () => ({ livemode: false, ...body }) });
+      if (url.endsWith('/checkout/sessions')) { session = `cs_test_${Date.now()}${Math.floor(Math.random() * 1e6)}`; return reply({ id: session, url: `https://checkout.stripe.com/c/pay/${session}` }); }
+      return reply({ id: session, status: 'expired' });
+    };
+    /* Stripe's "paid" event for the booking, signed as Stripe signs it */
+    const paid = async () => {
+      const { createHmac } = await import('node:crypto');
+      const raw = JSON.stringify({ livemode: false, type: 'checkout.session.completed', data: { object: { object: 'checkout.session', id: session, mode: 'payment', status: 'complete', payment_status: 'paid',
+        currency: 'thb', amount_total: amount, payment_intent: `pi_${session.slice(8)}`, metadata: { easy_rent_booking_checkout: bookingId } } } });
+      const t = Math.floor(Date.now() / 1000), v1 = createHmac('sha256', WEBHOOK).update(`${t}.${raw}`).digest('hex');
+      return (await paying.request('/api/webhooks/stripe-bookings', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${v1}` }, body: raw })).status;
+    };
+
+    it('the traveller is told by email and on the bell that it goes back; the team sees it in the history and on the refund page', async () => {
+      paying = createApp({ sql, worker, auth, devLogin: true, siteUrl: 'http://localhost:5192', stripeFetch, log: quiet, env: { ...process.env, BOOKING_ONLINE: 'on', STRIPE_BOOKING_MODE: 'test', STRIPE_BOOKING_CHECKOUT_KEY: 'sk_test_fixture',
+        STRIPE_BOOKING_WEBHOOK_SECRET: WEBHOOK, STRIPE_BOOKING_SHOPS: JSON.stringify({ 'nimman-wheels': 'acct_test1' }) } });
+      const email = `paidlate-${Date.now()}@example.com`;
+      await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Paid L.', 'Paid')`;
+      const token = await login(email), from = addDays(todayTh(), 210 + Math.floor(Math.random() * 60));
+      const b = await callOn(paying, '/bookings', { token, method: 'POST', body: { shop: 'nimman-wheels', from, to: addDays(from, 2), lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], paymentMode: 'pay_now', guest: { ...guest, email } } });
+      assert.equal(b.status, 201, JSON.stringify(b.json));
+      ({ refNo } = b.json.booking);
+      assert.equal((await callOn(paying, `/bookings/${refNo}/checkout`, { token, method: 'POST' })).status, 200);
+      const [row] = await worker`select b.id, p.amount from booking.bookings b join pay.booking_checkouts p on p.booking_id = b.id where b.ref_no = ${refNo}`;
+      bookingId = row.id; amount = Number(row.amount);
+      await worker`update booking.bookings set pick_at = now() - interval '1 hour', return_at = now() + interval '47 hours' where id = ${bookingId}`;
+
+      assert.equal(await paid(), 200);
+      assert.equal(await paid(), 200);   // Stripe sends an event again when it is not sure: nothing happens twice
+
+      const [now] = await worker`select status, cancel_fee, cancel_reason from booking.bookings where id = ${bookingId}`;
+      assert.deepEqual({ ...now }, { status: 'cancelled', cancelFee: 0, cancelReason: 'payment_received_after_pickup' });
+      const mails = await worker`select event_type, payload from sys.outbox where aggregate_id = ${bookingId}`;
+      assert.deepEqual(mails.map((m) => [m.eventType, m.payload.to, Number(m.payload.refund)]), [['email.booking_cancelled', email, amount]]);   // one, to the traveller; none to the shop
+      const { render } = await import('../messages.js');
+      const baht = (amount / 100).toLocaleString('th-TH');
+      for (const [lang, says] of [['th', /คืนเงินเต็มจำนวน/], ['en', /refund the full amount/]]) {
+        const m = render('email.booking_cancelled', { ...mails[0].payload, lang });
+        assert.ok(m.subject.includes(baht), m.subject);
+        assert.match(m.text, says);
+      }
+      assert.equal((await worker`select count(*)::int as n from core.notifications where link = ${`#/trips/${refNo}`}`)[0].n, 1);
+
+      const log = await worker`select risk, reason, after from sys.audit_log where action = 'booking.paid_late' and entity_id = ${bookingId}::text`;
+      assert.equal(log.length, 1);
+      assert.equal(log[0].risk, 'risky');
+      assert.ok(log[0].reason.includes(refNo) && log[0].reason.includes(baht));
+      const staff = await login('admin@example.com');
+      const queue = await callOn(admin, '/admin/booking-money', { token: staff });
+      const item = queue.json.rows.find((r) => r.refNo === refNo);
+      assert.deepEqual([item?.status, Number(item?.amount), item?.id ?? null], ['cancelled', amount, null]);   // waiting for the team: no money operation was made by itself
+      const page = await callOn(admin, `/admin/bookings/${refNo}`, { token: staff });
+      assert.ok(JSON.stringify(page.json).includes('payment_received_after_pickup'));   // and on the booking's own page
+    });
+  });
 });

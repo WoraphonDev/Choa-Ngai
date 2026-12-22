@@ -466,6 +466,26 @@ const TEMPLATES = {
   'email.booking_cancelled': (p, ctx) => {
     const en = langOf(p) === 'en', fee = p.cancelFee > 0 ? baht(p.cancelFee) : null;
     const why = p.byTeam && p.cancelReason ? [[en ? 'Reason' : 'เหตุผล', esc(p.cancelReason), p.cancelReason]] : [];
+    /* paid online, but the money came after the pick-up time (routes/booking-payment-webhook.js): what they need to know
+       is that it comes back. No date is promised: the team makes the refund by hand */
+    if (p.paidLate) {
+      const back = baht(p.refund);
+      return bookingMail(p, ctx, en ? {
+        subject: `Booking ${p.ref} cancelled, your ${back} will be refunded · ${p.shop.name}`,
+        preheader: `Your payment arrived after the pick-up time. You will get ${back} back`,
+        headline: 'Your booking was cancelled and you will be refunded',
+        intro: `Your payment for ${p.shop.name} arrived after the pick-up time, so we could not confirm the booking. Our team will refund the full amount the way you paid. There is no fee and nothing for you to do.`,
+        news: [['Refund', `<b>${back}</b>`, back]],
+        cancelled: true,
+      } : {
+        subject: `ยกเลิกการจอง ${p.ref} และจะคืนเงิน ${back} · ${p.shop.name}`,
+        preheader: `เงินเข้าหลังเวลารับรถ คุณจะได้เงินคืน ${back} เต็มจำนวน`,
+        headline: 'การจองถูกยกเลิก และคุณจะได้เงินคืนเต็มจำนวน',
+        intro: `เงินค่าจองที่ร้าน${p.shop.name}เข้ามาหลังเวลารับรถ เราจึงยืนยันการจองให้ไม่ได้ ทีมงานจะคืนเงินเต็มจำนวนไปยังช่องทางที่คุณจ่าย ไม่มีค่าธรรมเนียม และคุณไม่ต้องทำอะไรเพิ่ม`,
+        news: [['เงินที่จะได้คืน', `<b>${back}</b>`, back]],
+        cancelled: true,
+      });
+    }
     return bookingMail(p, ctx, en ? {
       subject: `Booking ${p.ref} cancelled · ${p.shop.name}`,
       preheader: fee ? `Cancellation fee ${fee}` : 'Free cancellation, no fee',

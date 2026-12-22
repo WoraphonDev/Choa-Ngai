@@ -60,6 +60,8 @@ const kv = (rows) => `<dl class="cn-kv">${rows.filter(Boolean).map(([k, v]) => `
 const WHO = [['guest', 'ลูกค้าขอ'], ['shop', 'ร้านขอ'], ['team', 'ทีมงานตัดสิน']];
 /* the cancel reasons the server sent ({ code, name, audiences } in order): those the side asking may give */
 const reasonsFor = (reasons = [], who) => reasons.filter((r) => !r.audiences || r.audiences.includes(who)).map((r) => [r.code, r.name]);
+/* a booking the API cancelled by itself keeps a code (routes/booking-payment-webhook.js) */
+const BY_ITSELF = { checkout_expired: 'หมดเวลาชำระเงิน', payment_received_after_pickup: 'เงินเข้าหลังเวลารับรถ ต้องคืนเงินลูกค้า' };
 const WHO_TEXT = { guest: 'ตามที่ลูกค้าขอ', shop: 'ตามที่ร้านขอ', team: 'ทีมงานตัดสิน' };
 const SAY = { not_cancellable: 'การจองนี้ยกเลิกไม่ได้แล้ว (สถานะเปลี่ยนไป) โหลดหน้าใหม่', wrong_status: 'สถานะของการจองเปลี่ยนไปแล้ว โหลดหน้าใหม่',
   pickup_time_not_reached: 'ยังไม่ถึงเวลารับรถ', not_found: 'ไม่พบการจองนี้' };
@@ -143,7 +145,7 @@ export const bookingPage = {
           ...b.items.map((i) => ['รถ', `${i.quantity} × ${esc(i.modelName)} <small class="cn-muted">(${esc(i.planName)})</small>`]),
           ...b.addons.map((a) => ['บริการเสริม', `${esc(a.name)} · ${satang(a.lineAmount)}`]),
           b.deliveryAddress && ['ส่งรถที่', esc(b.deliveryAddress)], b.specialRequest && ['คำขอพิเศษ', esc(b.specialRequest)],
-          b.status === 'cancelled' && ['ยกเลิกโดย', `${byTeam ? `ทีมงาน (${WHO_TEXT[byTeam.after.who] || ''})` : ACTOR[b.cancelledBy] || esc(b.cancelledBy || '—')} · ${when(b.cancelledAt)}${b.cancelReason ? ` · ${esc(b.cancelReason)}` : ''}`],
+          b.status === 'cancelled' && ['ยกเลิกโดย', `${byTeam ? `ทีมงาน (${WHO_TEXT[byTeam.after.who] || ''})` : ACTOR[b.cancelledBy] || esc(b.cancelledBy || '—')} · ${when(b.cancelledAt)}${b.cancelReason ? ` · ${esc(BY_ITSELF[b.cancelReason] || b.cancelReason)}` : ''}`],
         ])}</section>
         <section class="gk-card cn-bk3__guest"><h2 class="cn-h3">ลูกค้า</h2>${kv([
           g.riderFirstName && ['ผู้ขับขี่ (มารับรถ)', `<b>${esc(g.riderFirstName)} ${esc(g.riderLastName)}</b>`],
