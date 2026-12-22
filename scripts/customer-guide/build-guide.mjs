@@ -1,5 +1,5 @@
 // Builds public/guide/index.html (served at /guide/index.html, linked from the help page) from the content below. Images: public/guide/img/*.webp (640 × 1385, phone screens).
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const OUT = fileURLToPath(new URL('../../public/guide/index.html', import.meta.url));
 const IMG = 'img/';
@@ -226,6 +226,11 @@ const quick = `<section class="quick" id="quick" aria-labelledby="quick-h"><h2 i
 ${QUICK.map(([what, pay, how, id]) => `<tr><th><a href="#${id}">${what}</a></th><td>${chip(pay)}</td><td class="how">${how}</td></tr>`).join('\n')}
 </tbody></table></div></section>`;
 
+/* the typefaces: the app's own rules (src/fonts.css, files in public/fonts), without the one family this page does not
+   use. Inside the page's <style>, so the guide asks no other site for anything (FIX-34) */
+const FONTS = readFileSync(fileURLToPath(new URL('../../src/fonts.css', import.meta.url)), 'utf8').split('\n')
+  .filter((l) => l.startsWith('@font-face') && !l.includes('Noto Sans Thai')).map((l) => l.replace(/\s*\/\*.*\*\/$/, '')).join('\n');
+
 const html = `<!DOCTYPE html>
 <html lang="th">
 <head>
@@ -234,9 +239,8 @@ const html = `<!DOCTYPE html>
 <title>คู่มือลูกค้า เช่าง่าย: จอง รับรถ คืนรถ และกรณีต่าง ๆ</title>
 <meta name="claude:search" content="คู่มือลูกค้าเช่าง่าย (Easy Rent) สำหรับเช่ามอเตอร์ไซค์ทีละขั้น พร้อมภาพหน้าจอมือถือ ตั้งแต่ค้นหา เลือกร้าน จอง รับรถ คืนรถ และรีวิว รวมการเพิ่มบริการเสริมหลังจอง จองทริปและกิจกรรม และกรณีเปลี่ยนวัน ยกเลิกเอง ร้านยกเลิก ร้านจัดรถไม่ได้ ไม่มารับรถ และขอเงินคืน มีสารบัญด้านข้างและตารางสรุปเร็ว เหมือนหน้าช่วยเหลือหรือ user manual">
 <meta name="description" content="คู่มือเช่ามอเตอร์ไซค์กับเช่าง่าย (Easy Rent) ทีละขั้นพร้อมภาพหน้าจอ ตั้งแต่ค้นหา จอง รับรถ คืนรถ รีวิว และกรณียกเลิกเอง ร้านยกเลิก ร้านจัดรถไม่ได้ ไม่ได้รับรถ ไม่มารับรถ และขอเงินคืน">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet">
 <style>
+${FONTS}
 /* VOICE a friendly, exact how-to for travellers: what to tap, what you will see, what it costs
    PICTURE the real phone screens beside short numbered steps; the tapped control ringed in blue
    COLOUR white ground, ink, the app's orange for numbers and links, green "free", red "costs money"

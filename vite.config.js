@@ -11,14 +11,14 @@ const argv = process.argv, port = argv[argv.indexOf('--port') + 1];
    code lives in public/boot.js and public/ssr-boot.js for this. The map: style, tiles, glyphs and sprites from
    OpenFreeMap, its worker from this site (src/map.js) and blob: images. Photos from this site or the bucket: its
    address (UPLOAD_PUBLIC_URL) is read when the pages are built (the Dockerfile's build argument), so no other host can
-   serve a picture into a page. Forms post only to this site (FIX-26). Not in development: Vite's live reload needs more. */
+   serve a picture into a page. Fonts from this site only (public/fonts, FIX-34). Forms post only to this site (FIX-26). Not in development: Vite's live reload needs more. */
 const originOf = (u) => { try { return u ? new URL(u).origin : ''; } catch { return ''; } };
 const BUCKET = originOf(process.env.UPLOAD_PUBLIC_URL);
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   `img-src 'self' data: blob:${BUCKET ? ` ${BUCKET}` : ''}`,
   "connect-src 'self' https://tiles.openfreemap.org",
   "worker-src 'self' blob:",
