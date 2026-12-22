@@ -78,3 +78,20 @@ describe('ลงทะเบียนร้านเช่า (/partner/#/join) 
     assert.equal(router.resolve('bookings').key, 'bookings');
   });
 });
+
+describe('สมัครสมาชิก (#/signup) for someone signed in', () => {
+  const main = read('src/apps/customer/main.js'), end = main.slice(main.indexOf('\n  end: ['), main.indexOf('\n  ],', main.indexOf('\n  end: [')));
+
+  it('is in the menu lists only of someone signed out: ⌘K shows every entry it is given', () => {
+    const out = end.slice(end.indexOf('...(signedIn ? [] : ['), end.indexOf('...(!signedIn ? [] : ['));
+    assert.ok(out.includes("id: 'signin'") && out.includes("id: 'signup'"));   // the slice is the right one
+    assert.equal(main.match(/id: 'signup'/g).length, 1);
+  });
+
+  it('still opens for them, its second step (the name) included', () => {
+    assert.match(main, /const SIGNUP = signedIn \? \{ 'signup\/\*': page\(signupPage\) \} : \{ signup: page\(signupPage\) \};/);
+    const router = createRouter({ order: ['home', 'account'], subs: {}, home: 'home', pages: { home: {}, account: {}, 'signup/*': {}, 404: {} } });
+    const r = router.resolve('signup?step=name&next=%23/trips');
+    assert.deepEqual([r.page, r.key, r.notFound, r.query.get('step'), r.query.get('next')], ['signup', 'signup/*', false, 'name', '#/trips']);
+  });
+});
