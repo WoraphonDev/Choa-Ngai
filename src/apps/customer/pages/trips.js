@@ -1,6 +1,6 @@
 /* การจองของฉัน — every booking, grouped as upcoming, past and cancelled. One booking opens at #/trips/<id>. */
 import * as C from '@gecko-ui-kit/components';
-import { MODELS, cityOf, modelPhoto, diffDays, today } from '../../../data/catalog.js';
+import { MODELS, cityOf, modelPhoto } from '../../../data/catalog.js';
 import { store, reviewOpen } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, dShort, daysText, bikesText } from '../../../ui.js';

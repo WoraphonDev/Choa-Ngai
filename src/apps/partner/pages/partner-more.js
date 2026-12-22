@@ -27,7 +27,7 @@ const inbox = {
   body: (sub, app, route) => {
     const want = route?.query?.get('t') || '';
     if (want !== linked) { linked = want; if (want) openGuest = want; }
-    const list = store.guestThreads(), s = shop();
+    const list = store.guestThreads();
     if (!list.some((t) => t.id === openGuest)) openGuest = innerWidth > 760 ? list[0]?.id || '' : '';
     const cur = list.find((t) => t.id === openGuest);
     return `

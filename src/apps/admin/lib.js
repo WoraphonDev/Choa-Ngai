@@ -4,7 +4,7 @@ import * as C from '@gecko-ui-kit/components';
 import { modal } from '@gecko-ui-kit/overlays';
 import { api } from '../../remote.js';
 import { thb } from '../../currency.js';
-import { esc, icon } from '../../ui.js';
+import { icon } from '../../ui.js';
 import { mountSignIn } from '../../login.js';
 import { errorText } from '../../error-words.js';
 

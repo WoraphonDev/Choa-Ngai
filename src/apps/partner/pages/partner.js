@@ -2,7 +2,7 @@
    and prices / units / stop-sell per model. Changes made here show at once in what travellers can book. */
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
-import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays, quote } from '../../../data/catalog.js';
+import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays } from '../../../data/catalog.js';
 import { store, MY_SHOP, riderName } from '../../../store.js';
 import { loginGate } from '../../../login.js';
 import { baht, icon, esc, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';

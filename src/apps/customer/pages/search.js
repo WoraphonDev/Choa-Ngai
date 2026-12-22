@@ -1,13 +1,13 @@
 /* ผลการค้นหา — shops with a bike free for the dates: filters down the side, one card per shop with its best offer. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { CITIES, SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
+import { SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
 import { PREFERRED_MIN_SCORE } from '../../../config.js';
 import { PLACES } from '../../../data/places.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, facList, planTerms, termsHTML, daysText, rangeText, BRAND, closedText } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, rangeText, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';

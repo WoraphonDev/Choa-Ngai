@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, drawer, toast, lightbox, shareBtn, shareButton } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, modelPhoto, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
 import { store, price } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed } from '../../../map.js';
@@ -11,7 +11,7 @@ import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms,
 import { T } from '../../../i18n.js';
 import { LANG } from '../../../i18n.js';
 import { publicPath } from '../../../seo-path.js';
-import { REVIEW_BANDS, REVIEW_TOPICS } from '../../../config.js';
+import { REVIEW_BANDS } from '../../../config.js';
 import { nearbyOf } from '../../../data/nearby.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
@@ -203,7 +203,7 @@ function tableHTML(shop, s, avail, sel, days) {
       const key = `${m.id}|${p.id}`, q = sel.get(key) || 0, own = planTerms(p.id, shop, s);
       const name = T('จำนวน {model} แพ็กเกจ{plan}', { model: esc(m.name), plan: PLANS[p.id].name });
       return `<div class="cn-bk__plan${q ? ' is-on' : ''}">
-        <div class="cn-bk__terms"><b>${PLANS[p.id].name}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
+        <div class="cn-bk__terms"><b>${esc(PLANS[p.id].name)}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-bk__price">
           ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
           ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${T('รวมภาษีและค่าธรรมเนียม')}</small></div>

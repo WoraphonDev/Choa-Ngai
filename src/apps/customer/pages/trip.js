@@ -4,7 +4,7 @@ import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, iso, addDays, today, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
-import { store, price, freeUntil, cancelFee, reviewOpen, overbookingOf } from '../../../store.js';
+import { store, freeUntil, cancelFee, reviewOpen, overbookingOf } from '../../../store.js';
 import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox, LOCALE } from '../../../ui.js';
 import { STATUS, when } from './trips.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
@@ -111,7 +111,7 @@ export default {
           <div class="cn-codes"><div><small>${T('หมายเลขการจอง')}</small>${C.copyField(b.id, { label: T('คัดลอกหมายเลขการจอง'), mono: true })}</div><div><small>${T('รหัส PIN (แจ้งร้านตอนรับรถ)')}</small>${b.pin ? C.copyField(b.pin, { label: T('คัดลอกรหัส PIN'), mono: true }) : `<p class="cn-muted">${store.remote && b.guest?.email ? T('อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}', { email: esc(b.guest.email) }) : T('แสดงครั้งเดียวตอนจองในเครื่องที่จอง')}</p>`}</div></div>
           <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div><div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${b.stay ? T('ร้านมารับคืน') : T('ที่ร้าน')}</span></div></div>
           <h3 class="cn-h4">${T('รถที่จอง')} · ${daysText(b.days)}</h3>
-          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${PLANS[l.plan].name} · ${baht(l.perDay)}${T('/วัน')}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${esc(PLANS[l.plan].name)} · ${baht(l.perDay)}${T('/วัน')}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
           ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(T(a.label))}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
           ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('มาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
           ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}

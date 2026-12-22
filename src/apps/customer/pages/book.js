@@ -2,7 +2,7 @@
    Step 1 (choosing bikes) is the shop page's availability table. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
-import { toast, modal, reader } from '@gecko-ui-kit/overlays';
+import { toast, reader } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, addonTotal, addonSub, bigBike, longStay, rainyOn } from '../../../data/catalog.js';
 import { closedText } from '../../../ui.js';
 import { api } from '../../../remote.js';
@@ -60,7 +60,7 @@ export default {
           <div class="cn-bsum__dates" id="cn-bdates">${datesHTML(s)}</div>
           <p class="cn-bsum__len"><small>${T('ระยะเวลาเช่า')}</small><b id="cn-blen">${daysText(store.days())}</b></p>
           <div class="cn-bsum__sel"><small>${T('คุณเลือก')}</small>
-            ${cart.lines.map((l, i) => { const m = MODELS[l.model]; return `<div class="cn-bline"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small data-planof="${i}">${PLANS[l.plan].name}</small></span></div>`; }).join('')}
+            ${cart.lines.map((l, i) => { const m = MODELS[l.model]; return `<div class="cn-bline"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small data-planof="${i}">${esc(PLANS[l.plan].name)}</small></span></div>`; }).join('')}
             <a href="#/search/${shop.id}">${T('เปลี่ยนการเลือก')}</a></div>
         </div>
         <div class="gk-card cn-money" id="cn-money" aria-live="polite"></div>

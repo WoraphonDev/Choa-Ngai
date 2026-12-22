@@ -11,7 +11,7 @@ import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-check
 import { loadOffers } from '../lib/offers.js';
 import { notifySelf } from '../lib/notify.js';
 import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
-import { addonAmount, cancelFee, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
+import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { reasonTexts } from '../lib/application-review.js';

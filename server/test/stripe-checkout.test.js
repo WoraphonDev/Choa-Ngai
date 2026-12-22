@@ -45,8 +45,8 @@ test('closing a checkout succeeds only once Stripe says it is expired', async ()
   const answer = (status, ok = true) => async () => ({ ok, json: async () => ({ id: 'cs_test_1', status, livemode: false }) });
   assert.equal(await expireCheckout('cs_test_1', config, answer('expired')), true);
   assert.equal(await expireCheckout('cs_test_1', config, answer('complete', false)), false);
-  let calls = 0;   // already expired: the POST is refused, the GET shows it expired
-  const refusedThenExpired = async (url, init) => ({ ok: init.method === 'GET', json: async () => (++calls, { id: 'cs_test_1', status: 'expired', livemode: false }) });
+  /* already expired: the POST is refused, the GET shows it expired */
+  const refusedThenExpired = async (url, init) => ({ ok: init.method === 'GET', json: async () => ({ id: 'cs_test_1', status: 'expired', livemode: false }) });
   assert.equal(await expireCheckout('cs_test_1', config, refusedThenExpired), true);
   assert.equal(await expireCheckout('cs_test_1', config, async () => { throw new Error('offline'); }), false);
 });

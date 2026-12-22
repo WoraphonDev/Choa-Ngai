@@ -1,7 +1,6 @@
 /* รูปร้าน — the shop's photos, on its setup page (a new shop) and on "ข้อมูลร้าน" (an open one). The first photo is the
    shop's cover in search results. The API makes each photo safe to show (resized, the GPS position and camera data in the
    file removed: server/lib/images.js); here a big photo is first made smaller in the browser, so a phone sends less. */
-import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { icon, esc } from '../../../ui.js';
 import { T } from '../../../i18n.js';

@@ -1,6 +1,6 @@
 // Tiny Chrome DevTools Protocol driver: launch headless Chrome, drive a page, save screenshots.
 import { spawn } from 'node:child_process';
-import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';

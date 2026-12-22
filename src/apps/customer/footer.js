@@ -3,7 +3,7 @@
    A phone gets the groups as the kit's accordion, opened in place. Drawn again when what it shows changes (the number of
    shops arrives from the API after the first page, signing in swaps "find my booking" for "my bookings"). */
 import * as C from '@gecko-ui-kit/components';
-import { CITIES, cityOf } from '../../data/catalog.js';
+import { cityOf } from '../../data/catalog.js';
 import { PLACES } from '../../data/places.js';
 import { THIRD_PARTY_SPONSORS } from '../../config.js';
 import { store } from '../../store.js';

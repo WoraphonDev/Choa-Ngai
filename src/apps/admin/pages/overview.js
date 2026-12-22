@@ -1,5 +1,4 @@
 /* หลังบ้าน › ภาพรวม — what needs the team today, each number a link to the list behind it, and the team's latest changes. */
-import * as C from '@gecko-ui-kit/components';
 import { adm, when, note } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 

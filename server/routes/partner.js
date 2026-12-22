@@ -856,8 +856,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       if (!was) fail(404, 'unknown_review');
       if (was.status !== 'published') fail(409, 'review_hidden');
       const text = input.body || null;
-      const [rev] = await tx`update booking.reviews set shop_reply = ${text}, shop_replied_at = ${text ? tx`now()` : null}
-                             where id = ${id} returning shop_reply, shop_replied_at`;
+      await tx`update booking.reviews set shop_reply = ${text}, shop_replied_at = ${text ? tx`now()` : null}
+               where id = ${id}`;
       await audit(tx, c, text ? 'review.reply' : 'review.reply_removed', 'booking.reviews', id, { reply: was.shopReply }, { reply: text });
       if (text && !was.shopReply) {   // the first reply tells the traveller; edits don't ring the bell again
         const [s] = await tx`select name_th from shop.shops where id = ${c.get('shopId')}`;

@@ -11,7 +11,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { drawer, modal, toast, confirm } from '@gecko-ui-kit/overlays';
-import { icon, esc, baht, dLong, dDMY } from '../../../ui.js';
+import { icon, esc, baht, dLong } from '../../../ui.js';
 import { store } from '../../../store.js';
 import { linkTo } from '../../shell.js';
 import { T, LANG } from '../../../i18n.js';

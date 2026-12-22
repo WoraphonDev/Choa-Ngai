@@ -969,7 +969,6 @@ export default {
   "เช่น ดำน้ำตื้นรอบเกาะ 5 จุด รวมเกาะนางยวน": "e.g. Snorkelling at 5 spots including Koh Nang Yuan",
   "รายละเอียดสั้นๆ": "Short description",
   "ไปไหน ทำอะไร เหมาะกับใคร": "Where you go, what you do, who it suits",
-  "บรรทัดละข้อ เช่น\n09:00 รับจากที่พัก\n12:00 อาหารกลางวันบนเกาะ": "One item per line, e.g.\n09:00 Hotel pickup\n12:00 Lunch on the island",
   "ไม่เกิน {n} บรรทัด ไม่ใส่ก็ได้": "Up to {n} lines, optional",
   "บรรทัดละข้อ เช่น อุปกรณ์ดำน้ำ": "One per line, e.g. snorkel gear",
   "ไม่รวม (จ่ายเองวันเดินทาง)": "Not included (paid on the day)",

@@ -49,7 +49,6 @@ const valueOf = (s, v) => {
 };
 
 /* ---------- the catalog: what each kind has, which fields may change, and what uses a row ---------- */
-const text = (max) => z.string().trim().min(1).max(max);
 const opt = (max) => z.string().trim().max(max).optional().nullable().transform((x) => x || null);
 /* a name every visitor reads: no < >, invisible and right-to-left marks taken out, as for the names a shop types
    (lib/http.js plainName, FIX-03). The pages escape names too; this keeps markup from being stored in the first place */

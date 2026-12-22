@@ -835,7 +835,6 @@ export default {
   "เพิ่ม": "Add",
   "เพิ่ม passkey": "Add a passkey",
   "เพิ่ม passkey แล้ว ครั้งหน้าเข้าสู่ระบบได้ด้วยลายนิ้วมือหรือใบหน้า": "Passkey added. Next time you can sign in with your fingerprint or face.",
-  "เพิ่ม passkey ให้บัญชีนี้": "Add a passkey to this account",
   "เพิ่ม passkey ไม่สำเร็จ": "Couldn't add the passkey",
   "เพิ่มเมื่อ {when}": "Added {when}",
   "เพิ่มได้ตอนนี้ หรือแจ้งร้านวันรับรถก็ได้": "Add them now, or tell the shop on pick-up day",

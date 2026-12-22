@@ -28,7 +28,7 @@ function formHTML(cur, { online, pctRange, canEdit }) {
   const r = cur.rules, p = cur.plans, sh = store.shop(MY_SHOP), lock = canEdit ? '' : 'disabled';
   const plan = (code, ic, sub, extra = '') => `<div class="cn-rl__plan" data-plan="${code}">
       <span class="cn-rl__ic">${icon(ic)}</span>
-      <div><b>${PLANS[code].name}</b> <small class="cn-muted">· ${code === 'nonref' ? T('จ่ายตอนจอง') : T('จ่ายที่ร้าน')}</small><p class="cn-muted">${sub}</p></div>
+      <div><b>${esc(PLANS[code].name)}</b> <small class="cn-muted">· ${code === 'nonref' ? T('จ่ายตอนจอง') : T('จ่ายที่ร้าน')}</small><p class="cn-muted">${sub}</p></div>
       ${code === 'flex' ? C.tag(T('เปิดเสมอ'), 'plain', false) : C.sw(p[code], T('เปิดขาย {plan}', { plan: PLANS[code].name }), `data-on="${code}" ${lock}`)}
       ${extra}</div>`;
   const l = egLine(sh);
@@ -91,7 +91,7 @@ function previewHTML(v, online) {
     ${l ? `<section class="gk-card cn-rl__pv">
       <header><h3>${T('ตอนเลือกแพ็กเกจ')}</h3>${C.tag(T('หน้าจอง'), 'plain', false)}</header>
       <p class="cn-muted">${T('ตัวอย่าง {model} {n} วัน', { model: esc(m.name), n: EG_DAYS })}</p>
-      <div class="cn-rl__plans">${plans.map(([code, total, sub]) => `<div class="cn-rl__pp${code === 'nonref' && !online ? ' is-off' : ''}"><span><b>${PLANS[code].name}</b><small>${sub}</small></span><b>${baht(total)}</b></div>`).join('')}</div>
+      <div class="cn-rl__plans">${plans.map(([code, total, sub]) => `<div class="cn-rl__pp${code === 'nonref' && !online ? ' is-off' : ''}"><span><b>${esc(PLANS[code].name)}</b><small>${sub}</small></span><b>${baht(total)}</b></div>`).join('')}</div>
     </section>` : ''}`;
 }
 

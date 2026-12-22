@@ -4,7 +4,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { bikePhoto, scenePhoto } from '../../../data/art.js';
 import { CITIES, TYPES, MODELS, cityOf, shopCover, placePhoto, modelPhoto, iso, addDays } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, facList, BRAND } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, BRAND } from '../../../ui.js';
 import { PLACES } from '../../../data/places.js';
 import { linkTo } from '../../shell.js';
 import { T } from '../../../i18n.js';
