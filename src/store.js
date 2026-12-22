@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, upload, ApiError, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, upload, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
@@ -170,7 +170,7 @@ export const store = {
     return { rules: { ...rulesOf(sh), rowVersion: null }, pctRange: [5, 30], online: store.payments(), canEdit: true,
       plans: { flex: true, full: sh.plans.includes('full'), nonref: sh.plans.includes('nonref'), nonrefPct: sh.nonrefPct ?? 10 } };
   },
-  saveShopRules: async ({ plans, rowVersion, ...rules }) => { state.partner.rules = rules; state.partner.plans = plans; save(); emit(); return store.shopRules(); },
+  saveShopRules: async ({ plans, rowVersion, ...rules }) => { state.partner.rules = rules; state.partner.plans = plans; save(); return store.shopRules(); },
   /* คำตอบสำเร็จรูป (msg.quick_replies): the starting set, then the shop's own, in this browser */
   quickReplies: async () => (state.partner.replies ||= DEFAULT_REPLIES.map(([title, body], i) => ({ id: `qr${i + 1}`, title, body, rowVersion: 1 }))),
   addQuickReply: async (v) => { const list = await store.quickReplies(); list.push({ id: `qr${Date.now().toString(36)}`, title: v.title, body: v.body, auto: !!v.auto, keywords: v.keywords || [], rowVersion: 1 }); save(); return list; },
@@ -209,7 +209,7 @@ export const store = {
   },
   patchLine: (model, patch) => { state.partner.patches[model] = { ...(state.partner.patches[model] || {}), ...patch }; save(); },
   /* the shop's long-rental discounts [{ minDays, pct }]: kept in this browser in the demo */
-  saveLongStay: async (deals) => { state.partner.deals = deals.map(({ minDays, pct }) => ({ minDays, pct })); save(); emit(); return state.partner.deals; },
+  saveLongStay: async (deals) => { state.partner.deals = deals.map(({ minDays, pct }) => ({ minDays, pct })); save(); return state.partner.deals; },
 
   /**
    * What a shop can rent for a search: one entry per fleet line that is on sale.
@@ -321,7 +321,7 @@ Object.assign(store, {
   replyReview: async (id, text) => {
     const replies = (state.partner.replies ||= {});
     if (text) replies[id] = { text, at: replies[id]?.at || new Date().toISOString() }; else delete replies[id];
-    save(); emit();
+    save();
     return (await store.partnerReviews({ limit: 100 })).list.find((r) => r.id === id);
   },
   reviewsUnanswered: () => { const replies = state.partner.replies || {}; return reviewsOf(store.shop(MY_SHOP)).filter((r) => !replies[r.id]).length; },
@@ -360,7 +360,7 @@ Object.assign(store, {
   },
   askQuestion: async (shop, text) => {
     const q = { id: `q${Date.now()}`, shop: shop.id, q: text, a: '', lang: textLang(text), status: 'open', askedAt: new Date().toISOString(), answeredAt: null, mine: true };
-    (state.questions ||= []).push(q); save(); emit(); return q;
+    (state.questions ||= []).push(q); save(); return q;
   },
   partnerQuestions: async ({ filter = 'open', offset = 0, limit = 20 } = {}) => {
     const mine = (state.questions || []).filter((x) => x.shop === MY_SHOP), open = mine.filter((x) => x.status === 'open');
@@ -371,7 +371,7 @@ Object.assign(store, {
     const q = (state.questions || []).find((x) => x.id === id); if (!q) throw Object.assign(new Error('unknown_question'), { code: 'unknown_question' });
     if (hide) q.status = 'hidden';
     else Object.assign(q, text ? { a: text, status: 'answered', answeredAt: q.answeredAt || new Date().toISOString() } : { a: '', status: 'open', answeredAt: null });
-    save(); emit(); return { ...q };
+    save(); return { ...q };
   },
   questionsOpen: () => (state.questions || []).filter((x) => x.shop === MY_SHOP && x.status === 'open').length,
   bumpPartnerInbox: (guestId) => { (state.partner.inbox ||= {})[guestId] = (state.partner.inbox[guestId] || 0) + 1; save(); },
