@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, checkPeriod, day, guestName, note, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
+import { body, checkPeriod, day, guestName, note, parse, period, phone, plainName, ref, slug, userId, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
 import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
@@ -808,7 +808,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     });
   });
   r.post('/shop-applications', async (c) => {
-    const input = parse(z.object({ shopName: z.string().trim().min(2).max(120), city: z.string().regex(/^[a-z]{3}$/),
+    const input = parse(z.object({ shopName: plainName(2, 120), city: z.string().regex(/^[a-z]{3}$/),
       bikes: z.number().int().min(1).max(500), phone }), await body(c));
     return as(c, async (tx) => {
       const [city] = await tx`select id from catalog.cities where code = ${input.city}`;

@@ -355,4 +355,18 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.equal((await call('/auth/list-sessions', { token })).status, 200);
     });
   });
+
+  describe('8 · the shop name on an application, which becomes the shop\'s name', () => {
+    it('is checked as every other name a shop types: no markup, no invisible or direction marks', async () => {
+      const email = `apply-${Date.now()}@example.com`;
+      await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Apply', 'Apply')`;
+      const token = await login(email);
+      const apply = (shopName) => call('/shop-applications', { token, method: 'POST', body: { shopName, city: 'cnx', bikes: 5, phone: '+66812345678' } });
+      for (const bad of ['<img src=x onerror=alert(1)>', 'ร้าน <b>ดี</b>', '\u200b\u200b', 'x']) assert.equal((await apply(bad)).status, 422, bad);
+      const ok = await apply('  ร้าน\u202e ทดสอบ\u200b   มอเตอร์ไซค์ ');
+      assert.equal(ok.status, 201, JSON.stringify(ok.json));
+      const [row] = await worker`select shop_name from shop.applications where id = ${ok.json.application.id}`;
+      assert.equal(row.shopName, 'ร้าน ทดสอบ มอเตอร์ไซค์');
+    });
+  });
 });
