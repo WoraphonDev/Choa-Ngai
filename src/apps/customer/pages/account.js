@@ -2,6 +2,7 @@
    your passkeys, the devices signed in), email preferences, and privacy (a copy of your data, closing the account).
    Booking emails cannot be turned off: they are the booking itself. */
 import * as C from '@gecko-ui-kit/components';
+import { confirmIdentity } from '../../../reauth.js';
 import * as M from '@gecko-ui-kit/motion';
 import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
 import { api } from '../../../remote.js';
@@ -13,15 +14,18 @@ import { T } from '../../../i18n.js';
 import { LANG, setLang } from '../../../i18n.js';
 
 /* what the account pages have loaded: null until asked, then kept until something changes */
-const A = { profile: null, sessions: null, current: null, twoFactor: false, passkeys: null, accounts: null, busy: false, failed: false };
+const A = { profile: null, sessions: null, current: null, twoFactor: false, passkeys: null, accounts: null, security: false, trouble: {}, busy: false, failed: false };
 const LANGS = [['th', T('ไทย')], ['en', 'English']];
 const SAY = { active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
 
 async function load(part) {
   if (part === 'profile' || !A.profile) A.profile = (await api('/me/profile')).profile;
   if (part === 'security') {
-    const [sessions, now, keys, accounts] = await Promise.all([api('/auth/list-sessions'), api('/auth/get-session'), api('/auth/passkey/list-user-passkeys').catch(() => []), api('/auth/list-accounts').catch(() => [])]);
-    Object.assign(A, { sessions, current: now?.session?.token, twoFactor: !!now?.user?.twoFactorEnabled, passkeys: keys, accounts });
+    /* four answers, each on its own: one that is refused leaves its own card saying so, not the whole page (QA R1) */
+    const ask = { sessions: '/auth/list-sessions', now: '/auth/get-session', passkeys: '/auth/passkey/list-user-passkeys', accounts: '/auth/list-accounts' };
+    const got = {}, trouble = {};
+    await Promise.all(Object.entries(ask).map(([k, path]) => api(path).then((r) => { got[k] = r; }, (e) => { trouble[k] = e; })));
+    Object.assign(A, { security: true, trouble, sessions: got.sessions || null, current: got.now?.session?.token, twoFactor: !!got.now?.user?.twoFactorEnabled, passkeys: got.passkeys || null, accounts: got.accounts || null });
   }
 }
 
@@ -33,6 +37,11 @@ function device(ua = '') {
 }
 
 const row = (title, sub, right = '') => `<div class="cn-acc__row"><span class="cn-acc__copy"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right}</div>`;
+
+/* a part of the security page that did not load: why, and the way on. Refused for an old sign-in (403): confirm it is you, then load again */
+const notLoaded = (part) => { const old = A.trouble[part]?.status === 403;
+  return `<div class="cn-acc__row"><span class="cn-acc__copy"><b>${T('โหลดส่วนนี้ไม่ได้')}</b><small>${old ? T('ต้องยืนยันว่าเป็นคุณก่อนจึงจะดูได้') : T('ลองอีกครั้งในอีกสักครู่')}</small></span>${
+    C.btn(old ? T('ยืนยันตัวตน') : T('ลองอีกครั้ง'), { size: 'sm', icon: old ? 'lock' : 'refresh', attrs: `data-load-again="${old ? 'confirm' : ''}"` })}</div>`; };
 
 const SECTIONS = {
   profile: {
@@ -97,18 +106,18 @@ const SECTIONS = {
       <section class="gk-card cn-acc">
         <div class="cn-acc__head"><h2 class="cn-h3">Passkey</h2>${C.btn(T('เพิ่ม passkey'), { size: 'sm', icon: 'key', attrs: 'data-add-key' })}</div>
         <p class="cn-muted">${T('เข้าสู่ระบบด้วยลายนิ้วมือ ใบหน้า หรือรหัสปลดล็อกเครื่อง ไม่ต้องรอรหัส')}</p>
-        ${(A.passkeys || []).length ? A.passkeys.map((k) => row(esc(k.name || 'passkey'), `${T('เพิ่มเมื่อ {when}', { when: dTime(k.createdAt) })}${k.deviceType === 'multiDevice' ? T(' · ซิงก์ข้ามอุปกรณ์') : ''}`,
+        ${A.trouble.passkeys ? notLoaded('passkeys') : (A.passkeys || []).length ? A.passkeys.map((k) => row(esc(k.name || 'passkey'), `${T('เพิ่มเมื่อ {when}', { when: dTime(k.createdAt) })}${k.deviceType === 'multiDevice' ? T(' · ซิงก์ข้ามอุปกรณ์') : ''}`,
           C.btn(T('ลบ'), { size: 'sm', variant: 'ghost', attrs: `data-del-key="${esc(k.id)}"` }))).join('') : T('<p class="cn-acc__none">ยังไม่มี passkey</p>')}
       </section>
       <section class="gk-card cn-acc">
-        <div class="cn-acc__head"><h2 class="cn-h3">${T('ยืนยัน 2 ขั้นตอน')}</h2>${A.twoFactor ? '' : C.btn(T('เปิดใช้'), { size: 'sm', icon: 'lock', attrs: 'data-2fa-on' })}</div>
+        <div class="cn-acc__head"><h2 class="cn-h3">${T('ยืนยัน 2 ขั้นตอน')}</h2>${A.twoFactor || A.trouble.now ? '' : C.btn(T('เปิดใช้'), { size: 'sm', icon: 'lock', attrs: 'data-2fa-on' })}</div>
         <p class="cn-muted">${T('เข้าสู่ระบบด้วยรหัสทางอีเมลหรือ SMS แล้ว ต้องใส่เลข 6 หลักจากแอป Authenticator อีกครั้ง คนที่ได้อีเมลของคุณไปก็เข้าบัญชีไม่ได้ (แนะนำสำหรับเจ้าของร้าน)')}</p>
-        ${row(T('แอป Authenticator'), A.twoFactor ? T('เปิดอยู่ · passkey และ Google ไม่ต้องใส่เลขจากแอป') : T('ยังไม่เปิดใช้'), A.twoFactor ? C.tag(T('เปิดอยู่'), 'good') : '')}
+        ${A.trouble.now ? notLoaded('now') : row(T('แอป Authenticator'), A.twoFactor ? T('เปิดอยู่ · passkey และ Google ไม่ต้องใส่เลขจากแอป') : T('ยังไม่เปิดใช้'), A.twoFactor ? C.tag(T('เปิดอยู่'), 'good') : '')}
         ${A.twoFactor ? `<div class="cn-acc__actions">${C.btn(T('ขอรหัสสำรองชุดใหม่'), { size: 'sm', icon: 'refresh', attrs: 'data-2fa-codes' })}${C.btn(T('ปิดยืนยัน 2 ขั้นตอน'), { size: 'sm', variant: 'ghost', attrs: 'data-2fa-off' })}</div>` : ''}
       </section>
       <section class="gk-card cn-acc">
         <div class="cn-acc__head"><h2 class="cn-h3">${T('อุปกรณ์ที่เข้าสู่ระบบอยู่')}</h2>${(A.sessions || []).length > 1 ? C.btn(T('ออกจากระบบอุปกรณ์อื่นทั้งหมด'), { size: 'sm', attrs: 'data-out-others' }) : ''}</div>
-        ${(A.sessions || []).sort((a, b) => (b.token === A.current) - (a.token === A.current) || new Date(b.updatedAt) - new Date(a.updatedAt)).map((s) => row(
+        ${A.trouble.sessions ? notLoaded('sessions') : (A.sessions || []).sort((a, b) => (b.token === A.current) - (a.token === A.current) || new Date(b.updatedAt) - new Date(a.updatedAt)).map((s) => row(
           `${esc(device(s.userAgent))}${s.token === A.current ? ` ${C.tag(T('อุปกรณ์นี้'), 'accent')}` : ''}`,
           `${T('ใช้ล่าสุด {when}', { when: dTime(s.updatedAt || s.createdAt) })}${s.ipAddress ? ` · IP ${esc(s.ipAddress)}` : ''}`,
           s.token === A.current ? '' : C.btn(T('ออกจากระบบ'), { size: 'sm', variant: 'ghost', attrs: `data-out="${esc(s.token)}"` }))).join('')}
@@ -117,6 +126,11 @@ const SECTIONS = {
     },
     mount(el, app) {
       const again = async () => { await load('security'); app.refresh(); };
+      el.querySelectorAll('[data-load-again]').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        if (b.dataset.loadAgain && !(await confirmIdentity({ what: T('ดูวิธีเข้าสู่ระบบและอุปกรณ์ของคุณ'), anchor: b }))) { b.disabled = false; return; }
+        await again();
+      }));
       el.querySelector('[data-add-key]')?.addEventListener('click', async () => { if (await addPasskey()) again(); });
       el.querySelector('[data-2fa-on]')?.addEventListener('click', async () => { if (await turnOnTwoFactor()) again(); });
       el.querySelector('[data-2fa-off]')?.addEventListener('click', async () => { if (await turnOffTwoFactor()) again(); });
@@ -202,13 +216,13 @@ export default {
     if (needsLogin()) return loginGate(T('บัญชีของคุณ'));
     if (!store.remote) return C.empty('user', T('หน้าบัญชีใช้ได้เมื่อเชื่อมต่อระบบ'), T('ตอนนี้เว็บใช้ข้อมูลตัวอย่างในเบราว์เซอร์ (ไม่มี API) ยังไม่มีบัญชีจริงให้ตั้งค่า'));
     const name = sectionOf(sub);
-    if (!A.profile || (name === 'security' && !A.sessions)) return A.failed ? C.empty('alert', T('โหลดข้อมูลบัญชีไม่สำเร็จ'), T('ลองโหลดหน้าใหม่อีกครั้ง')) : `<p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p>`;
+    if (!A.profile || (name === 'security' && !A.security)) return A.failed ? C.empty('alert', T('โหลดข้อมูลบัญชีไม่สำเร็จ'), T('ลองโหลดหน้าใหม่อีกครั้ง')) : `<p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p>`;
     return SECTIONS[name].body(A.profile);
   },
   mount(el, sub, app) {
     if (needsLogin() || !store.remote) return;
     const name = sectionOf(sub);
-    if (!A.profile || (name === 'security' && !A.sessions)) {
+    if (!A.profile || (name === 'security' && !A.security)) {
       if (!A.busy) { A.busy = true; load(name).then(() => { A.failed = false; }, () => { A.failed = true; }).finally(() => { A.busy = false; app.refresh(); }); }
       return;
     }
