@@ -185,13 +185,15 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     if (blocked) fail(403, 'customer_blocked');
     /* a pay-at-shop booking costs nothing to make and holds the bikes until the pick-up day, so one free account could
        empty a shop's calendar. An account holds at most booking.max_open_bookings of them (confirmed, not picked up
-       yet), with booking.max_open_bikes bikes in all (0072, FIX-06). `replacing`: the booking a move gives up */
+       yet), with booking.max_open_bikes bikes in all (0072, FIX-06). One whose return time has passed holds no bike any
+       more: a shop that never marks "picked up" or "no-show" must not lock its customer out for good.
+       `replacing`: the booking a move gives up */
     if (!waiting) {
       await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
       const st = await settingsOf(tx);
       const maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
       const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
-        where customer_id = ${uid} and status = 'confirmed' and payment_mode = 'at_shop' and id is distinct from ${replacing}`;
+        where customer_id = ${uid} and status = 'confirmed' and payment_mode = 'at_shop' and return_at > now() and id is distinct from ${replacing}`;
       const asking = input.lines.reduce((n, l) => n + l.qty, 0);
       const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
         : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
