@@ -40,7 +40,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
   app.use('/api/*', session(auth));
-  app.route('/api', publicRoutes(sql, { storage }));
+  app.route('/api', publicRoutes(sql, { storage, secret: env.BETTER_AUTH_SECRET }));
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl }));
   app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch }));

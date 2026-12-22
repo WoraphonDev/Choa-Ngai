@@ -1726,4 +1726,6 @@ export default {
   "ชื่อต้องไม่มีเครื่องหมาย < หรือ >": "Names can't contain < or >",
   "เพิ่ม passkey ให้บัญชีนี้": "Adding a passkey to this account",
   "ลบ passkey ออกจากบัญชีนี้": "Removing a passkey from this account",
+  "คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม": "You already have {n} bookings not picked up yet. Pick one up or cancel it before booking more.",
+  "จองรถค้างไว้ได้รวมไม่เกิน {n} คัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง": "You can hold at most {n} bikes in open bookings. For a bigger group, contact the shop directly.",
 };

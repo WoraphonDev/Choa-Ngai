@@ -203,6 +203,9 @@ describe('PMS on the server', { skip: !ok && 'set DATABASE_URL and DATABASE_WORK
     assert.ok(alt.json.shops.length > 0, 'other shops in the city with bikes free');
     assert.ok(alt.json.shops.every((s) => s.slug !== 'nimman-wheels'));
     const to2 = alt.json.shops[0], line = to2.lines[0];
+    /* a move takes the bikes the booking had (one), not more (FIX-20) */
+    const more = await call(`/bookings/${late}/move`, { token: demo, method: 'POST', body: { shop: to2.slug, lines: [{ model: line.model, plan: line.plans[0].code, qty: 3 }] } });
+    assert.deepEqual([more.status, more.json.error, more.json.bikes], [422, 'too_many_bikes', 1]);
     const mv = await call(`/bookings/${late}/move`, { token: demo, method: 'POST', body: { shop: to2.slug, lines: [{ model: line.model, plan: line.plans[0].code, qty: 1 }] } });
     assert.equal(mv.status, 201, JSON.stringify(mv.json));
     made.push(mv.json.booking.refNo);

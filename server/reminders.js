@@ -115,6 +115,26 @@ export async function bikePaperReminders(tx, batch = 200) {
   return n;
 }
 
+/* Sponsored places: a shop whose place was clicked 30 times or more in ten minutes goes into the team's history
+   (หลังบ้าน › ประวัติการแก้ไข, risky), once an hour per shop. A click is paid once a day per visitor address and only
+   with a token this server gave (lib/ad-token.js), so a burst costs the shop little; the team still wants to see it
+   (FIX-05). → how many shops were noted */
+export const AD_SPIKE = { clicks: 30, minutes: 10 };
+export async function adClickAlerts(tx) {
+  const rows = await tx`
+    insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, after, reason, program_name)
+    select e.shop_id, 'ads.click_spike', 'shop.shops', e.shop_id::text, 'risky',
+           jsonb_build_object('clicks', count(*), 'paid', count(*) filter (where e.cost > 0), 'cost', coalesce(sum(e.cost), 0), 'minutes', ${AD_SPIKE.minutes}::int),
+           'คลิกโฆษณาของร้านพุ่งผิดปกติ ตรวจว่าเป็นคนจริงหรือสคริปต์', 'worker:reminders'
+      from ads.ad_events e
+     where e.kind = 'click' and e.created_at > now() - make_interval(mins => ${AD_SPIKE.minutes}::int)
+     group by e.shop_id
+    having count(*) >= ${AD_SPIKE.clicks}::int
+       and not exists (select 1 from sys.audit_log a where a.action = 'ads.click_spike' and a.entity_id = e.shop_id::text and a.created_at > now() - interval '1 hour')
+    returning 1`;
+  return rows.length;
+}
+
 export function createReminders({ worker, storage = null, log = console, every = 5 * 60_000, batch = 50, onQueued = () => {} }) {
   let timer = null, stopped = false, running = null;
 
@@ -152,6 +172,7 @@ export function createReminders({ worker, storage = null, log = console, every =
     queued += await worker.begin((tx) => bikePaperReminders(tx));
     queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
     await worker.begin((tx) => topUpCalendar(tx)).catch((e) => log.error?.('calendar:', e.message));   // every bike bookable CALENDAR_DAYS ahead (FIX-02)
+    await worker.begin((tx) => adClickAlerts(tx)).catch((e) => log.error?.('ad clicks:', e.message));   // a burst of clicks on a sponsored place (FIX-05)
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch, keepDays: st['legal.document_keep_days'] }).catch((e) => log.error?.('documents:', e.message));
     return queued;

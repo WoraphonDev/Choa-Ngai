@@ -456,6 +456,8 @@ export default {
           if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
           if (err.code === 'past_time') { M.shake(done); toast(T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกเวลาที่ช้ากว่านี้ หรือรับรถวันอื่น'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'shop_closed' || err.code === 'outside_hours') { M.shake(done); toast(closedText(err.body || err), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bookings') { M.shake(done); toast(T('คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม', { n: err.body?.open ?? '' }), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bikes') { M.shake(done); toast(T('จองรถค้างไว้ได้รวมไม่เกิน {n} คัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
           if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }

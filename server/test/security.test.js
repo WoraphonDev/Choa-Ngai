@@ -351,6 +351,52 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       refs.push(r.json.booking.refNo);
     });
 
+    it('FIX-06 · one account holds at most 3 pay-at-shop bookings not picked up yet, and 10 bikes in them', async () => {
+      /* the suite keeps many bookings open with one account, so test-api.sh raises the limits; here they are the real ones */
+      const env = { ...process.env }; delete env.BOOKING_MAX_OPEN; delete env.BOOKING_MAX_OPEN_BIKES;
+      const strict = createApp({ sql, worker, auth, devLogin: true, env, log: { error: () => {} } });
+      const who = 'reviewer10@example.com';
+      const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: who } })).json.token;
+      const made = [];
+      const bookN = async (n, qty = 1, model = 'click125') => {
+        const from = addDays(todayTh(), 100 + n * 4);
+        const res = await strict.request('/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({ shop: 'nimman-wheels', lines: [{ model, plan: 'flex', qty }], guest: { ...guest, email: who }, from, to: addDays(from, 2), pick: '10:00', drop: '10:00' }) });
+        const r = { status: res.status, json: await res.json().catch(() => null) };
+        if (r.status === 201) made.push(r.json.booking.refNo);
+        return r;
+      };
+      const cancel = (ref) => call(`/bookings/${ref}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
+      try {
+        for (let i = 0; i < 3; i += 1) assert.equal((await bookN(i)).status, 201, `booking ${i + 1}`);
+        const fourth = await bookN(3);
+        assert.deepEqual([fourth.status, fourth.json?.error, fourth.json?.max, fourth.json?.open], [409, 'too_many_open_bookings', 3, 3]);
+        const [log] = await worker`select count(*)::int as n from sys.audit_log a join core.users u on u.id = a.actor_user_id where u.email = ${who} and a.action = 'booking.limit_hit'`;
+        assert.ok(log.n >= 1, 'the team sees the account that hit the limit');
+        /* a booking cancelled no longer counts */
+        assert.equal((await cancel(made.pop())).status, 200);
+        assert.equal((await bookN(4)).status, 201);
+        /* bikes: 2 held after one more is cancelled, 9 more would be 11 */
+        assert.equal((await cancel(made.pop())).status, 200);
+        const many = await bookN(5, 9);
+        assert.deepEqual([many.status, many.json?.error, many.json?.max], [409, 'too_many_open_bikes', 10]);
+      } finally { for (const r of made) await cancel(r); }
+    });
+
+    it('FIX-22 · forty PIN tries sent at once: five are checked, the rest are refused', async () => {
+      const ref = `7${String(Date.now()).slice(-9)}`.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1.$2.$3');
+      const tries = await Promise.all(Array.from({ length: 40 }, (_, i) => call('/bookings/find', { method: 'POST', body: { ref, pin: String(1000 + i) }, headers: { 'x-forwarded-for': '198.51.100.9' } })));
+      const by = (st) => tries.filter((r) => r.status === st).length;
+      assert.deepEqual([by(404), by(429)], [5, 35]);
+    });
+
+    it('FIX-20 · a blocked customer is refused wherever a booking is made, a move included', async () => {
+      const src = (await import('node:fs')).readFileSync(new URL('../routes/customer.js', import.meta.url), 'utf8');
+      const create = src.slice(src.indexOf('async function createBooking'), src.indexOf('async function createBooking') + 700);
+      assert.match(create, /customer_blocks/);   // in createBooking itself: POST /bookings (customers.test.js) and the move both go through it
+      assert.match(src.slice(src.indexOf("r.post('/bookings/:ref/move'")), /createBooking\(/);
+    });
+
     it('FIX-28 · an invoice number is given back when issuing fails: the next one follows on, no gap', async () => {
       const { nextInvoiceNumber } = await import('../admin/charge-drafts.js');
       const adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });

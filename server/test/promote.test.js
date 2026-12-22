@@ -114,16 +114,32 @@ describe('โปรโมตร้าน and ตอบอัตโนมัต�
     const city = await call(`/search?city=cnx&from=${day}&to=${day}&pick=10:00&drop=18:00`);
     for (const s of [all, city]) if (s.json.results.some((x) => x.slug === 'nimman-wheels' && !x.soldOut)) assert.equal(s.json.sponsored[0], 'nimman-wheels');   // the highest bid
     const session = 'test' + Math.random().toString(36).slice(2).padEnd(20, 'x');
-    const ev = (kind) => call('/ads/events', { method: 'POST', body: { shop: 'nimman-wheels', kind, placement: 'search_inline', session } });
-    assert.equal((await ev('view')).json.ok, true);
-    assert.equal((await ev('view')).json.ok, false);   // the same tab within the hour
-    await ev('click'); await ev('click');
+    /* a view or click counts only with the token the search gave its place; a click only a second or more after (QA audit M1) */
+    const shown = all.json.adTokens?.['nimman-wheels'] ?? city.json.adTokens?.['nimman-wheels'];
+    assert.ok(shown, 'the search gives the sponsored place a token');
+    const { adToken } = await import('../lib/ad-token.js');
+    const earlier = adToken(process.env.BETTER_AUTH_SECRET, 'nimman-wheels', Date.now() - 5000);
+    const ev = (kind, token = earlier, s = session) => call('/ads/events', { method: 'POST', body: { shop: 'nimman-wheels', kind, placement: 'search_inline', session: s, token } });
+    assert.equal((await ev('view', '')).json.ok, false);   // no token: not counted
+    assert.equal((await ev('click', shown)).json.ok, false);   // clicked at the moment it was shown: not a person
+    assert.equal((await ev('click', adToken('someone-else', 'nimman-wheels', Date.now() - 5000))).json.ok, false);   // a token this server did not give
+    assert.equal((await ev('view', shown)).json.ok, true);
+    assert.equal((await ev('view', shown)).json.ok, false);   // the same tab within the hour
+    /* a script making up a new tab id for each click: one paid click a day from its address */
+    await ev('click', earlier, session); await ev('click', earlier, session + 'new');
     r = await call('/partner/promote', { token: demo, shop: nimman });
     assert.ok(r.json.stats.views >= 1 && r.json.stats.clicks >= 2);
     const costs = await worker`select cost from ads.ad_events where shop_id = ${nimman} and kind = 'click' and created_at >= ${started} order by id`;
-    assert.deepEqual(costs.map((x) => Number(x.cost)).slice(-2), [2000, 0]);   // a second click of the same tab is free
+    assert.deepEqual(costs.map((x) => Number(x.cost)).slice(-2), [2000, 0]);   // a second click from the same address is free, whatever tab id it says
+    /* a burst of clicks is noted for the team once (FIX-05): forty from one address, one of them paid */
+    for (let i = 0; i < 40; i += 1) await ev('click', earlier, `${session}-${i}`);
+    const paid = await worker`select count(*)::int as n from ads.ad_events where shop_id = ${nimman} and kind = 'click' and cost > 0 and created_at >= ${started}`;
+    assert.equal(paid[0].n, 1);
+    const { adClickAlerts } = await import('../reminders.js');
+    assert.equal(await adClickAlerts(worker), 1);
+    assert.equal(await adClickAlerts(worker), 0);   // once an hour per shop
     await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { ads: false } });
-    assert.equal((await call('/ads/events', { method: 'POST', body: { shop: 'nimman-wheels', kind: 'view', placement: 'search_top', session: session + 'b' } })).json.ok, false);
+    assert.equal((await call('/ads/events', { method: 'POST', body: { shop: 'nimman-wheels', kind: 'view', placement: 'search_top', session: session + 'b', token: earlier } })).json.ok, false);
   });
 
   it('answers a traveller by itself when the shop turned it on', async () => {
