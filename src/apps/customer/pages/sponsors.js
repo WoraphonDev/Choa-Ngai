@@ -47,7 +47,7 @@ const stats = () => {
   return `<div class="cn-kpis cn-kpis--3">${C.kpi(T('การแสดงผล (ที่มองเห็นจริง)'), tv.toLocaleString('en-US'))}${C.kpi(T('คลิก'), tc.toLocaleString('en-US'))}${C.kpi('CTR', pct(tc, tv))}</div>
     <div class="gk-table-wrap"><table class="gk-table"><thead><tr><th>${T('โฆษณา')}</th><th>${T('ตำแหน่ง')}</th><th>${T('กลุ่มเป้าหมาย')}</th><th class="cn-num">${T('แสดงผล')}</th><th class="cn-num">${T('คลิก')}</th><th class="cn-num">CTR</th></tr></thead><tbody>
     ${rows.map(({ a, s, v, c }) => `<tr><td>${logo(s, 'cn-logo--sm')}<div class="cn-small">${a.title}</div></td><td class="cn-small">${a.places.map((p) => PLACE[p]).join(', ')}</td>
-      <td class="cn-small">${a.cities ? a.cities.map((x) => cityOf(x)?.name).join(', ') : T('ทุกจุดหมาย')}</td><td class="cn-num">${v}</td><td class="cn-num">${c}</td><td class="cn-num">${pct(c, v)}</td></tr>`).join('')}
+      <td class="cn-small">${a.cities ? a.cities.map((x) => esc(cityOf(x)?.name)).join(', ') : T('ทุกจุดหมาย')}</td><td class="cn-num">${v}</td><td class="cn-num">${c}</td><td class="cn-num">${pct(c, v)}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="cn-small cn-muted">${T('นับเมื่อโฆษณาเห็นบนจอครึ่งหนึ่งนานอย่างน้อย 1 วินาที · ข้อมูลเดโมเก็บในเบราว์เซอร์นี้')}</p>`;
 };

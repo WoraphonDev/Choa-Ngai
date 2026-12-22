@@ -53,13 +53,13 @@ export default {
     <div class="cn-steps" id="cn-steps"></div>
     <div class="cn-book">
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><b>${esc(shop.name)}</b><small>${icon('pin')}${esc(shop.area)}, ${city.name}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}</div></div>
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><b>${esc(shop.name)}</b><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}</div></div>
         <div class="gk-card cn-bsum">
           <b class="cn-bsum__title">${T('รายละเอียดการจองของคุณ')}</b>
           <div class="cn-bsum__dates" id="cn-bdates">${datesHTML(s)}</div>
           <p class="cn-bsum__len"><small>${T('ระยะเวลาเช่า')}</small><b id="cn-blen">${daysText(store.days())}</b></p>
           <div class="cn-bsum__sel"><small>${T('คุณเลือก')}</small>
-            ${cart.lines.map((l, i) => { const m = MODELS[l.model]; return `<div class="cn-bline"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${specLine(m)}</small><small data-planof="${i}">${PLANS[l.plan].name}</small></span></div>`; }).join('')}
+            ${cart.lines.map((l, i) => { const m = MODELS[l.model]; return `<div class="cn-bline"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small data-planof="${i}">${PLANS[l.plan].name}</small></span></div>`; }).join('')}
             <a href="#/search/${shop.id}">${T('เปลี่ยนการเลือก')}</a></div>
         </div>
         <div class="gk-card cn-money" id="cn-money" aria-live="polite"></div>
@@ -253,7 +253,7 @@ export default {
       };
       const paint = () => {
         const shown = more ? all : [...all.filter((t) => draft.tours.some((p) => p.trip.id === t.id)), ...all.filter((t) => !draft.tours.some((p) => p.trip.id === t.id))].slice(0, Math.max(3, draft.tours.length));
-        box.innerHTML = `<div><h2 class="cn-h3">${T('ทริปในวันที่คุณอยู่{city}', { city: cityOf(shop.city).name })}</h2><p class="cn-muted">${T('ขี่รถไปเองที่จุดนัดพบ หรือให้ผู้จัดมารับก็ได้ ไม่เพิ่มก็จองรถได้ตามปกติ')}</p></div>
+        box.innerHTML = `<div><h2 class="cn-h3">${T('ทริปในวันที่คุณอยู่{city}', { city: esc(cityOf(shop.city).name) })}</h2><p class="cn-muted">${T('ขี่รถไปเองที่จุดนัดพบ หรือให้ผู้จัดมารับก็ได้ ไม่เพิ่มก็จองรถได้ตามปกติ')}</p></div>
           <div class="cn-tup">${shown.map(row).join('')}</div>
           ${all.length > shown.length ? `<button type="button" class="gk-btn gk-btn--sm gk-btn--ghost cn-tup__more" data-tmore>${T('ดูทริปทั้งหมด ({n})', { n: all.length })}${icon('down')}</button>` : ''}`;
         box.hidden = false;
@@ -341,7 +341,7 @@ export default {
         box.hidden = !shown.length; if (!shown.length) return;
         box.innerHTML = `<h2 class="cn-h3 cn-recs__title">${icon('sparkle')}${T('แนะนำสำหรับทริปนี้')}</h2><p class="cn-muted">${T('เพิ่มหรือไม่เพิ่มก็ได้ ราคาที่เห็นคือราคาที่จ่ายจริง')}</p>
           <ul class="cn-recs__list">${shown.map((r) => { const on = r.on(); return `<li class="cn-rec${on ? ' is-on' : ''}"><span class="cn-rec__ico">${icon(on ? 'check' : r.icon)}</span>
-            <span class="cn-rec__txt"><b>${esc(r.title)}</b><small>${r.why}</small></span>
+            <span class="cn-rec__txt"><b>${esc(r.title)}</b><small>${esc(r.why)}</small></span>
             <span class="cn-rec__price${r.free ? ' is-free' : ''}">${r.price}${r.sub ? `<small>${r.sub}</small>` : ''}</span>
             <span class="cn-rec__act">${on ? C.btn(T('เอาออก'), { size: 'sm', variant: 'ghost', icon: 'close', attrs: `data-recundo="${r.id}" aria-label="${esc(T('เอาออก: {what}', { what: r.title }))}"` })
               : C.btn(r.cta, { size: 'sm', variant: 'soft', icon: 'plus', attrs: `data-rec="${r.id}" aria-label="${esc(`${r.cta}: ${r.title}`)}"` })}</span></li>`; }).join('')}</ul>`;

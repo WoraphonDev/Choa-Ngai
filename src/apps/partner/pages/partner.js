@@ -197,7 +197,7 @@ const fleet = {
       <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ลูกค้าเห็น')}</span></div>
       ${s.fleet.map((l) => { const m = MODELS[l.model]; return `
       <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
-        <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${specLine(m)}</small></span></div>
+        <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${esc(specLine(m))}</small></span></div>
         <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span>'}</div>
         <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div>'}</div>
         <div data-th="${T('เปิดขาย')}">${mayEdit() ? C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale') : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>

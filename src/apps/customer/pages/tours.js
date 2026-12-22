@@ -3,7 +3,7 @@
    shop page and the bike booking (../tours-ui.js), so nothing there leads here. */
 import * as C from '@gecko-ui-kit/components';
 import { PLACES } from '../../../data/places.js';
-import { icon } from '../../../ui.js';
+import { icon, esc } from '../../../ui.js';
 import { T, pickName } from '../../../i18n.js';
 import { tourOf } from '../../../tours.js';
 import { mountTourList, openTour } from '../tours-ui.js';
@@ -19,7 +19,7 @@ export default {
   body: (sub, app, route) => {
     const p = placeOf(route);
     if (!p) return C.empty('search', T('ไม่พบจุดหมายนี้'), '', `<a class="gk-btn gk-btn--primary" href="#/area">${T('ดูจุดหมายทั้งหมด')}</a>`);
-    return `<a class="cn-back" href="#/area/${p.id}">${icon('chevL')}${T('คู่มือ{place}', { place: pickName(p.name.th, p.name.en) })}</a>
+    return `<a class="cn-back" href="#/area/${p.id}">${icon('chevL')}${esc(T('คู่มือ{place}', { place: pickName(p.name.th, p.name.en) }))}</a>
       <section class="cn-tours" id="cn-tourspage"><p class="cn-loading">${T('กำลังโหลดทริป…')}</p></section>`;
   },
   mount(el, sub, app, route) {

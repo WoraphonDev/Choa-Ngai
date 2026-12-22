@@ -123,7 +123,7 @@ export default {
         ${packs.length ? sec('packages', T('แพ็กเกจรถ + ทริป'), T('เช่ารถและจองทริปกับร้านเดียวกัน ร้านลดให้เมื่อจองพร้อมกัน'), shelf('packages', packs, packageCard)) : ''}
         ${places.length > 1 ? sec('places', T('เลือกตามจุดหมาย'), '', `<div class="cn-ap__places" style="--n: ${places.length}">${places.map(({ city, n }) => `<button type="button" class="cn-ap__place" data-place="${city}" aria-expanded="false"><img src="${placePhoto(city) || ''}" alt="" loading="lazy"><span><b>${esc(placeName(city))}</b><small>${acts(n)}</small></span></button>`).join('')}</div>
           <div class="cn-ap__panel" data-panel="places" hidden></div>`) : ''}
-        ${places.map(({ city, n }) => sec(`c-${city}`, esc(placeName(city)), [...new Set(list.filter((t) => t.city === city).map((t) => catName(t.category)))].join(' · '),
+        ${places.map(({ city, n }) => sec(`c-${city}`, esc(placeName(city)), [...new Set(list.filter((t) => t.city === city).map((t) => esc(catName(t.category))))].join(' · '),
           shelf(`c-${city}`, list.filter((t) => t.city === city)), seeAll(`c-${city}`, n))).join('')}
         <p class="cn-tours__note">${icon('wallet')}${T('จองก่อน จ่ายที่ผู้จัดในวันเดินทาง ยังไม่ตัดเงินตอนจอง')}</p>`;
       browse.querySelectorAll('[data-shelf]').forEach(startShelf);
@@ -144,7 +144,7 @@ export default {
         const shown = all.filter((t) => cat === 'all' || t.category === cat);
         const title = kind === 'kinds' ? catName(value) : T('กิจกรรมที่{place}', { place: placeName(value) });
         panel.innerHTML = `<div class="cn-ap__rhead"><div><h3 class="cn-h3">${esc(title)}</h3><p class="cn-muted">${acts(shown.length)}</p></div>
-            <div class="cn-ap__pacts">${kind === 'places' ? `<a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/area/${slugOf(value)}">${icon('pin')}<span>${T('คู่มือ{place}', { place: placeName(value) })}</span></a>` : ''}${C.iconBtn('close', T('ปิด'), { size: 'sm', attrs: 'data-close' })}</div></div>
+            <div class="cn-ap__pacts">${kind === 'places' ? `<a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/area/${slugOf(value)}">${icon('pin')}<span>${T('คู่มือ{place}', { place: esc(placeName(value)) })}</span></a>` : ''}${C.iconBtn('close', T('ปิด'), { size: 'sm', attrs: 'data-close' })}</div></div>
           ${kind === 'places' ? kindChips(all, cat, 'pcat') : ''}${grid(shown)}`;
         C.bindChips(panel, (name, v) => { if (name === 'pcat') { cat = v; paint(); } });
       };

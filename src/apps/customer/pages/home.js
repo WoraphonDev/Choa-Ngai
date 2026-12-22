@@ -82,7 +82,7 @@ export default {
     </div>` })}</section>` : ''}
 
     ${recent.length ? `<section class="cn-sec" data-rise><div class="cn-sechead"><h2 class="cn-h2">${T('ค้นหาต่อจากครั้งก่อน')}</h2></div>
-      <div class="cn-recent">${recent.map((r, i) => `<a class="cn-recent__item" href="#/search?${searchQuery(r)}" data-recent="${i}">${icon('clock')}<span><b>${cityOf(r.city)?.name ?? T('ทุกจุดหมาย')}</b><small>${rangeText(r)} · ${daysText(store.days(r))}</small></span></a>`).join('')}</div></section>` : ''}
+      <div class="cn-recent">${recent.map((r, i) => `<a class="cn-recent__item" href="#/search?${searchQuery(r)}" data-recent="${i}">${icon('clock')}<span><b>${esc(cityOf(r.city)?.name) || T('ทุกจุดหมาย')}</b><small>${rangeText(r)} · ${daysText(store.days(r))}</small></span></a>`).join('')}</div></section>` : ''}
 
     ${seen.length ? `<section class="cn-sec" data-rise><div class="cn-sechead cn-sechead--row"><h2 class="cn-h2">${T('ร้านที่คุณเคยดู')}</h2><button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-forget>${T('ล้างรายการ')}</button></div>
       <div class="cn-tops">${seen.map(shopCard).join('')}</div></section>` : ''}
@@ -123,7 +123,7 @@ export default {
         const lines = shops.flatMap((s) => s.fleet.filter((l) => MODELS[l.model]?.type === id));
         return lines.length ? `<a class="cn-type" href="#/search" data-type="${id}">
           <img src="${typePhoto(id)}" alt="" loading="lazy">
-          <b>${label}</b><small>${T('{n} คัน · เริ่มต้น {price}/วัน', { n: lines.reduce((n, l) => n + l.units, 0), price: baht(Math.min(...lines.map((l) => l.price))) })}</small></a>` : '';
+          <b>${esc(label)}</b><small>${T('{n} คัน · เริ่มต้น {price}/วัน', { n: lines.reduce((n, l) => n + l.units, 0), price: baht(Math.min(...lines.map((l) => l.price))) })}</small></a>` : '';
       }).join('')}</div>
     </section>
 

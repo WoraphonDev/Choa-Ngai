@@ -109,7 +109,7 @@ export default function bookingPage({ rate }) {
               <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span></div></div>
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
             <h3 class="cn-h4">${T('รถ')}</h3>
-            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? specLine(m) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? esc(specLine(m)) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
             ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(a.label)}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
             ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}
           </section>

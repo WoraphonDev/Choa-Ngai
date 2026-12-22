@@ -26,7 +26,7 @@ function mappingRows() {
   return `<div class="gk-table-wrap"><table class="gk-table cn-maptable"><thead><tr><th>${T('รถใน PMS')}</th><th>${T('ราคา/วัน')}</th><th>${T('สถานะ')}</th><th>${T('วันไม่ว่าง (120 วัน)')}</th><th>${T('ขายบน{brand}เป็นรุ่น', { brand: BRAND })}</th></tr></thead><tbody>
     ${p.units.map((u) => {
       const cur = p.mapping?.[u.id] ?? 'auto', auto = modelByName(u.model);
-      return `<tr><td><b>${esc(u.name)}</b><small class="cn-muted">${esc(u.id)} · ${typeLabel(u.type)} ${u.cc} cc</small></td><td>${baht(u.rate)}</td>
+      return `<tr><td><b>${esc(u.name)}</b><small class="cn-muted">${esc(u.id)} · ${esc(typeLabel(u.type))} ${u.cc} cc</small></td><td>${baht(u.rate)}</td>
         <td>${u.status === 'active' ? C.tag(T('พร้อมเช่า'), 'good') : C.tag(T('ซ่อมบำรุง'), 'warn')}</td>
         <td>${p.connected ? daysText((p.blocked?.[u.id] || []).length) : '–'}</td>
         <td><select class="gk-input cn-mapsel" data-unit="${esc(u.id)}" aria-label="${T('รุ่นของ {name}', { name: esc(u.name) })}">
