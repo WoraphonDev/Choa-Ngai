@@ -116,6 +116,18 @@ docker compose logs migrate   # migration ที่รัน · role · ข้�
 - `https://โดเมนของคุณ/api/health` ต้องได้ `{"ok":true}`
 - `https://admin.โดเมนของคุณ/` ต้องเปิดหน้าเข้าสู่ระบบหลังบ้าน
 
+ตรวจว่าหลังบ้านออกใบแจ้งหนี้ PDF ได้ และ sandbox ของ Chromium เปิดอยู่ (รันครั้งเดียวต่อ VPS ใหม่ และหลังอัปเดต Docker):
+```bash
+docker compose exec admin node scripts/check-invoice-sandbox.mjs   # ต้องขึ้น "PASS"
+```
+Chromium วาดใบแจ้งหนี้ใน sandbox ของมันเอง ซึ่งต้องสร้าง namespace และ Docker ปกติไม่อนุญาต container `admin` จึงใช้
+`seccomp-chromium.json`: เป็น seccomp profile ตั้งต้นของ Docker (moby `docker-v29.5.2`) เพิ่มกฎเดียวที่ท้ายไฟล์ คืออนุญาต
+`clone` และ `unshare` container อื่นใช้ค่าตั้งต้นของ Docker ตามเดิม
+- ถ้าขึ้น FAIL ว่า "No usable sandbox" แปลว่า VPS ไม่ให้ผู้ใช้ทั่วไปสร้าง user namespace: ดูค่า `sysctl kernel.unprivileged_userns_clone`
+  (ต้องเป็น 1 ถ้ามีค่านี้) และบน Ubuntu 23.10 ขึ้นไปดู `kernel.apparmor_restrict_unprivileged_userns` **ห้ามแก้ด้วยการใส่ `--no-sandbox`**
+- เมื่ออัปเดต Docker ข้ามรุ่นใหญ่ ให้เอา profile ตั้งต้นของรุ่นนั้น (`vendor/github.com/moby/profiles/seccomp/default.json` ใน repo `moby/moby` ที่ tag ของรุ่นนั้น) มาแทน
+  แล้วเพิ่มกฎเดิมที่ท้ายไฟล์ จากนั้นรันตัวตรวจข้างบนอีกครั้ง
+
 ### 8. admin คนแรก
 1. สมัครสมาชิกที่เว็บหลักด้วยอีเมลของคุณ (รับรหัสทางอีเมล ข้อนี้จึงต้องตั้ง Resend ให้เสร็จก่อน)
 2. บน VPS รัน `./make-admin.sh อีเมลของคุณ`

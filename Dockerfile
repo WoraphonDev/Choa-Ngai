@@ -23,7 +23,12 @@ COPY --from=build /app/dist /srv/dist
 # the API servers (the default target)
 FROM node:22-bookworm-slim AS app
 ENV NODE_ENV=production
-# Chromium and Thai fonts: the back office prints invoices to PDF with them (server/lib/invoice-pdf.js, QA M3)
+# Chromium and Thai fonts: the back office prints invoices to PDF with them (server/lib/invoice-pdf.js, QA M3).
+# Chromium's sandbox needs to make namespaces, which Docker refuses by default: Chromium then stops with "No usable
+# sandbox!" and no invoice is made. The back office container gets one more seccomp rule for this
+# (deploy/seccomp-chromium.json, set in deploy/docker-compose.yml, FIX-29). Never answer that error with --no-sandbox.
+# Debian's setuid helper (chromium-sandbox) is left out on purpose: Docker refuses it as well.
+# Check on a server: docker compose exec admin node scripts/check-invoice-sandbox.mjs
 RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-thai-tlwg \
     && rm -rf /var/lib/apt/lists/*
 ENV INVOICE_CHROMIUM=/usr/bin/chromium
@@ -37,6 +42,7 @@ COPY --from=build /app/src ./src
 COPY --from=build /app/mock-pms ./mock-pms
 COPY --from=build /app/db ./db
 COPY --from=build /app/scripts/check-production-config.mjs ./scripts/check-production-config.mjs
+COPY --from=build /app/scripts/check-invoice-sandbox.mjs ./scripts/check-invoice-sandbox.mjs
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 EXPOSE 8787 8789

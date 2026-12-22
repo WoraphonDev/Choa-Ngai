@@ -122,6 +122,11 @@ services:
   admin:
     <<: *app
     command: ["node", "server/admin/index.js"]
+    # Chromium draws the invoice PDFs inside its own sandbox, which makes namespaces: Docker's default seccomp profile
+    # refuses that, and no invoice is made. This profile is Docker's default plus one rule that allows it (FIX-29,
+    # deploy/README.md). Only this container runs Chromium, so only this one gets it.
+    security_opt:
+      - seccomp=./seccomp-chromium.json
     environment:
       ADMIN_PORT: "8789"
       DATABASE_ADMIN_URL: postgres://chounngang_admin:${DB_ADMIN_PASSWORD}@db:5432/chounngang
