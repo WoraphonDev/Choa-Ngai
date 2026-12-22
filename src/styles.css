@@ -2361,6 +2361,10 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-tbooked__head > svg { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: color-mix(in srgb, var(--gk-good) 14%, transparent); color: var(--gk-good); flex: none; }
 .cn-tbooked__head small { display: block; color: var(--gk-muted); }
 .cn-tbooked__codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--gk-accent) 8%, var(--gk-card)); }
+/* the number and the PIN side by side when both fit, one under the other on a phone: they must never run together */
+.cn-tbooked .cn-tbooked__codes { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.cn-tbooked .cn-tbooked__codes > div { flex: 0 1 auto; min-width: 0; }
+.cn-tbooked__codes p { margin: 2px 0 0; font-size: var(--gk-fs-sm); }
 .cn-tbooked__codes small { display: block; color: var(--gk-muted); font-size: .8rem; }
 .cn-tbooked__codes b { font-size: 1.3rem; letter-spacing: .04em; }
 .cn-tbooked__kv dd { overflow-wrap: anywhere; }

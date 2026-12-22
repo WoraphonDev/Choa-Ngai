@@ -728,6 +728,7 @@ export default {
   "อนุสาวรีย์ชัยฯ": "Victory Monument",
   "อยู่ในคูเมืองใกล้ประตูท่าแพ เดินจากเกสต์เฮาส์ได้ ราคาเป็นมิตร รับฝากกระเป๋าฟรีระหว่างเช่า เหมาะกับคนที่อยากขี่เที่ยววัดและคาเฟ่ในเมือง": "Inside the old city near Tha Phae Gate, walking distance from guesthouses. Friendly prices and free luggage storage while you rent. Ideal for riding around temples and cafés in town.",
   "อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}": "In the booking confirmation email sent to {email}",
+  "อยู่ในอีเมลยืนยันการจอง": "In your booking confirmation email",
   "ออกจากระบบ": "Sign out",
   "ออกจากระบบอุปกรณ์นั้นแล้ว": "Signed out that device",
   "ออกจากระบบอุปกรณ์อื่น": "Sign out other devices",

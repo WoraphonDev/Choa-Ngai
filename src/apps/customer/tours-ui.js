@@ -236,7 +236,8 @@ export function openTourBooking(b, { anchor, onChange } = {}) {
   const [label, tone] = STATUS()[b.status] || [b.status, ''];
   const body = `<div class="cn-tp cn-tbooked"><div class="cn-tp__in">
     <p>${C.tag(label, tone)}</p>
-    <div class="cn-tbooked__codes"><div><small>${T('หมายเลขการจอง')}</small><b class="cn-mono">${b.ref}</b></div>${b.pin && b.status === 'confirmed' ? `<div><small>${T('PIN (แจ้งผู้จัด)')}</small><b class="cn-mono">${b.pin}</b></div>` : ''}</div>
+    <div class="cn-tbooked__codes"><div><small>${T('หมายเลขการจอง')}</small><b class="cn-mono">${b.ref}</b></div>${b.status !== 'confirmed' ? '' : `<div><small>${T('PIN (แจ้งผู้จัด)')}</small>${b.pin ? `<b class="cn-mono">${b.pin}</b>`
+      : `<p class="cn-muted">${b.guest?.email ? T('อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}', { email: esc(b.guest.email) }) : T('อยู่ในอีเมลยืนยันการจอง')}</p>`}</div>`}</div>
     ${tourFacts(b)}
     ${b.status === 'cancelled' ? `<p class="cn-muted">${b.cancelledBy === 'shop' ? T('ผู้จัดยกเลิกรอบนี้ ไม่มีค่าใช้จ่าย') : T('คุณยกเลิกการจองนี้แล้ว ไม่มีค่าใช้จ่าย')}${b.cancelReason ? ` · ${esc(b.cancelReason)}` : ''}</p>`
       : b.status === 'confirmed' ? `<ul class="cn-tp__pay"><li>${icon(cancellable(b) ? 'check' : 'info')}${cancellable(b) ? T('ยกเลิกฟรีได้ถึง {time}', { time: dTime(b.freeCancelUntil) }) : T('เลยกำหนดยกเลิกฟรีแล้ว ติดต่อผู้จัดถ้าไปไม่ได้')}</li></ul>` : ''}
