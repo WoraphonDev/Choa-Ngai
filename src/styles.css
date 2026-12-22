@@ -892,7 +892,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 }
 
 /* ---------- PMS ---------- */
-.cn-pmschip { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: var(--gk-w-semibold); vertical-align: middle; background: var(--gk-accent-soft); color: var(--gk-accent-2); white-space: nowrap; }
+.cn-pmschip { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: var(--gk-w-semibold); vertical-align: middle; background: var(--gk-accent-soft); color: var(--gk-accent-2); white-space: nowrap; }
 .cn-pmschip svg { width: 12px; height: 12px; }
 /* an overbooking past the shop's time (trip page): other shops with bikes free on the same days, and moving there (a drawer) */
 #cn-ob { margin-bottom: var(--gk-s-4); }
@@ -1161,7 +1161,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 @media (max-width: 860px) { .cn-adcell--row .gk-ad__link { grid-template-columns: 132px minmax(0, 1fr); gap: 12px; } .cn-adcell--row .gk-ad__media { height: 104px; } }
 
 /* ================= like the big booking sites: sponsored places, the shop's inbox, overbookings, map search ================= */
-.cn-adtag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--gk-line-2, var(--gk-muted)); color: var(--gk-muted); font-size: 11px; font-weight: var(--gk-w-semibold); letter-spacing: .02em; cursor: help; }
+.cn-adtag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--gk-line-2, var(--gk-muted)); color: var(--gk-muted); font-size: 12px; font-weight: var(--gk-w-semibold); letter-spacing: .02em; cursor: help; }
 .cn-rank { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-xs); line-height: 1.55; }
 .cn-rank svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
 .cn-rank[hidden] { display: none; }
@@ -1214,7 +1214,7 @@ button.cn-thread { width: 100%; text-align: left; }
 .cn-qr__list small { display: block; color: var(--gk-muted); margin-top: 2px; line-height: 1.6; overflow-wrap: anywhere; }
 .cn-qr__acts { display: flex; gap: 2px; }
 .cn-qr__up svg { transform: rotate(-90deg); }
-.cn-qr__tok { display: inline-block; font-size: 11px; font-weight: var(--gk-w-semibold); padding: 1px 7px; border-radius: 6px; background: var(--gk-accent-soft); color: var(--gk-accent-2); border: 0; line-height: 1.6; }
+.cn-qr__tok { display: inline-block; font-size: 12px; font-weight: var(--gk-w-semibold); padding: 1px 7px; border-radius: 6px; background: var(--gk-accent-soft); color: var(--gk-accent-2); border: 0; line-height: 1.6; }
 button.cn-qr__tok { cursor: pointer; font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--gk-accent-line); }
 .cn-qr__form { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--gk-line); }
 .cn-qr__form h3 { margin: 8px 0 0; font-size: var(--gk-fs-md); }
@@ -1235,7 +1235,7 @@ button.cn-qr__tok { cursor: pointer; font: inherit; font-size: 12px; padding: 3p
 .cn-qr__sug { background: transparent; color: var(--gk-ink-2); border: 1px dashed var(--gk-line); }
 .cn-qr__sug:hover, .cn-qr__kw:hover { border-color: var(--gk-accent); }
 .cn-qr__kwin { flex: 1 1 160px; min-width: 0; max-width: 240px; }
-.cn-qr__self { display: inline-flex; gap: 3px; align-items: center; font-size: 11px; font-weight: var(--gk-w-semibold); padding: 1px 7px; border-radius: 99px; background: var(--gk-accent-soft); color: var(--gk-accent-2); vertical-align: 1px; }
+.cn-qr__self { display: inline-flex; gap: 3px; align-items: center; font-size: 12px; font-weight: var(--gk-w-semibold); padding: 1px 7px; border-radius: 99px; background: var(--gk-accent-soft); color: var(--gk-accent-2); vertical-align: 1px; }
 .cn-qr__self svg { width: 11px; height: 11px; }
 .cn-qr__kws { color: var(--gk-muted); }
 .cn-prev__form .cn-quick__b { max-width: min(260px, 100%); white-space: normal; overflow-wrap: anywhere; text-align: start; }
@@ -2187,7 +2187,7 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
   html.cn-topnav .gk-tabbar { display: none; }
   .cn-lqwrap { display: block; position: fixed; z-index: 40; inset-inline: calc(10px + var(--gk-safe-l, 0px)) calc(10px + var(--gk-safe-r, 0px)); bottom: var(--cn-lq-bottom); }
   .cn-lqwrap .gk-lq { --gk-lq-h: var(--cn-lq-height); --gk-lq-lift: var(--cn-lq-lift); --gk-lq-on: var(--gk-accent); }
-  .cn-lqwrap .gk-lq__tab { font-size: 11px; }
+  .cn-lqwrap .gk-lq__tab { font-size: 12px; }
   html.cn-topnav .gk-view { padding-bottom: calc(110px + var(--gk-safe-b, 0px)); }
   /* the shop's booking bar takes the foot of the screen (the old tab bar sat under it too); the bubble would peek out */
   body:has(.gk-bkbar:not([hidden]):not(.gk-bkbar--inline)) .cn-lqwrap { display: none; }
@@ -2697,7 +2697,7 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-rates__grid td.is-shut, .cn-rates__grid th.is-shut { background: var(--gk-card-2); color: var(--gk-muted); }
 .cn-rates__grid td.is-stop { background: repeating-linear-gradient(135deg, var(--gk-card-2) 0 6px, var(--gk-card) 6px 12px); }
 .cn-rates__grid td.is-stop .cn-rates__p { color: var(--gk-bad-text); }
-.cn-rates__grid td.is-min::after { content: attr(data-min); display: block; font-size: 10px; font-weight: 700; color: var(--gk-accent-2); white-space: nowrap; }
+.cn-rates__grid td.is-min::after { content: attr(data-min); display: block; font-size: 12px; font-weight: 700; color: var(--gk-accent-2); white-space: nowrap; }
 .cn-rates__grid td.is-sel { background: var(--gk-accent-soft); box-shadow: inset 0 0 0 1.5px var(--gk-accent); }
 .cn-rates__grid.is-edit td, .cn-rates__grid.is-edit tbody th, .cn-rates__grid.is-edit thead th:not(:first-child) { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .cn-rates__grid.is-edit td:not(.is-sel):hover { box-shadow: inset 0 0 0 1px var(--gk-accent); }
@@ -2954,7 +2954,7 @@ p.cn-case__title:empty { display: none; }
 .cn-ev { border: 1px solid var(--gk-line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; align-content: start; font-size: var(--gk-fs-sm); min-width: 0; }
 .cn-ev small { font-size: var(--gk-fs-xs); }
 .cn-ev__photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.cn-ev__photo { all: unset; box-sizing: border-box; cursor: zoom-in; aspect-ratio: 4 / 3; border-radius: 8px; background: var(--gk-card-2) center / cover no-repeat; display: grid; place-items: end start; padding: 4px 6px; font-size: 11px; }
+.cn-ev__photo { all: unset; box-sizing: border-box; cursor: zoom-in; aspect-ratio: 4 / 3; border-radius: 8px; background: var(--gk-card-2) center / cover no-repeat; display: grid; place-items: end start; padding: 4px 6px; font-size: 12px; }
 .cn-ev__photo.is-loaded span { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
 .cn-ev__photo.is-missing { cursor: default; opacity: .5; }
 .cn-ev__photo:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 2px; }
@@ -3114,7 +3114,7 @@ p.cn-case__title:empty { display: none; }
 .cn-shp__bar i.is-base { left: 0; right: 0; color: var(--gk-muted); font-weight: 500; }
 .cn-shp__bar i.is-deal { background: var(--gk-accent); color: #fff; border-radius: 10px; }
 .cn-shp__now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--gk-ink); }
-.cn-shp__ticks { position: relative; height: 16px; margin-top: 4px; font-size: 11px; color: var(--gk-muted); }
+.cn-shp__ticks { position: relative; height: 16px; margin-top: 4px; font-size: 12px; color: var(--gk-muted); }
 .cn-shp__ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .cn-shp__ticks span:first-child { transform: none; }
 .cn-shp__rates { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -3328,7 +3328,7 @@ p.cn-case__title:empty { display: none; }
 .cn-ntf__headrow > span { display: grid; justify-items: center; gap: 3px; text-align: center; }
 .cn-ntf__headrow > span:first-child { justify-items: start; }
 .cn-ntf__headrow svg { width: 16px; height: 16px; }
-.cn-ntf__headrow small { font-size: 11px; font-weight: 400; }
+.cn-ntf__headrow small { font-size: 12px; font-weight: 400; }
 .cn-ntf__sec { padding: 16px 0 4px; font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); }
 .cn-ntf__sec + .cn-ntf__row { border-top: 0; }
 .cn-ntf__name { min-width: 0; }
@@ -3377,21 +3377,21 @@ p.cn-case__title:empty { display: none; }
 .cn-rep__card > header svg, .cn-rep__ns svg { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; }
 /* the bars: one series in the brand accent, the month not over yet hatched, the value on hover or focus */
 .cn-rep__bars { --h: 220px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
-.cn-rep__y { position: relative; height: var(--h); font-size: 11px; color: var(--gk-muted); }
+.cn-rep__y { position: relative; height: var(--h); font-size: 12px; color: var(--gk-muted); }
 .cn-rep__y span { position: absolute; right: 0; transform: translateY(50%); font-variant-numeric: tabular-nums; }
 .cn-rep__plot { position: relative; height: var(--h); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; align-items: end; border-bottom: 1px solid var(--gk-line); }
 .cn-rep__grid { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--gk-line); pointer-events: none; }
 .cn-rep__bar { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; outline: none; cursor: default; }
 .cn-rep__bar > i { display: block; width: min(28px, 70%); border-radius: 4px 4px 0 0; background: var(--gk-accent); }
 .cn-rep__bar.is-part > i, .cn-rep__sw.is-part { background: repeating-linear-gradient(135deg, var(--gk-accent) 0 4px, color-mix(in srgb, var(--gk-accent) 45%, var(--gk-card)) 4px 8px); }
-.cn-rep__bar > b { position: absolute; bottom: var(--y); transform: translateY(-4px); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.cn-rep__bar > b { position: absolute; bottom: var(--y); transform: translateY(-4px); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .cn-rep__bar:hover > i, .cn-rep__bar:focus-visible > i { filter: brightness(.9); }
 .cn-rep__tip { display: none; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--y) + 22px); transform: translateX(-50%); padding: 8px 10px; border-radius: 10px;
   background: var(--gk-card); border: 1px solid var(--gk-line); box-shadow: 0 10px 24px rgb(0 0 0 / .12); font-size: var(--gk-fs-xs); white-space: nowrap; gap: 2px; text-align: left; }
 .cn-rep__tip.is-left { left: auto; right: 0; transform: none; }
 .cn-rep__tip b { font-size: var(--gk-fs-sm); }
 .cn-rep__bar:hover .cn-rep__tip, .cn-rep__bar:focus-visible .cn-rep__tip { display: grid; }
-.cn-rep__x { grid-column: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; font-size: 11px; color: var(--gk-muted); text-align: center; }
+.cn-rep__x { grid-column: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; font-size: 12px; color: var(--gk-muted); text-align: center; }
 .cn-rep__legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
 .cn-rep__legend span { display: inline-flex; gap: 6px; align-items: center; }
 .cn-rep__sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--gk-accent); flex: none; }
@@ -3422,7 +3422,7 @@ p.cn-case__title:empty { display: none; }
 /* cancellations */
 .cn-rep__two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .cn-rep__line { display: block; max-width: 100%; overflow: visible; }
-.cn-rep__line text { font-size: 11px; fill: var(--gk-muted); }
+.cn-rep__line text { font-size: 12px; fill: var(--gk-muted); }
 .cn-rep__line .cn-rep__peak { fill: var(--gk-ink); font-weight: 700; }
 .cn-rep__gl { stroke: var(--gk-line); stroke-dasharray: 3 3; }
 .cn-rep__avg { stroke: var(--gk-muted); stroke-width: 1; }
@@ -3477,7 +3477,7 @@ p.cn-case__title:empty { display: none; }
 .cn-cms__gripcol { width: 22px; }
 .cn-cms__grip { color: var(--gk-muted); cursor: grab; user-select: none; width: 22px; letter-spacing: -2px; }
 .cn-cms__langs { display: inline-flex; gap: 3px; }
-.cn-cms__langs span { font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 6px; border: 1px dashed var(--gk-line); color: var(--gk-muted); }
+.cn-cms__langs span { font-size: 12px; font-weight: 700; padding: 2px 5px; border-radius: 6px; border: 1px dashed var(--gk-line); color: var(--gk-muted); }
 .cn-cms__langs span.is-on { border: 1px solid transparent; background: var(--gk-accent-soft); color: var(--gk-accent-2); }
 /* the destination × topic table: a dot per text */
 .cn-cms__legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
@@ -3534,7 +3534,7 @@ p.cn-case__title:empty { display: none; }
   .cn-cms__matrix td:first-child small { display: inline; margin-left: 6px; }
   .cn-cms__matrix td.cn-num { grid-row: 1; grid-column: 5 / 7; align-self: center; text-align: right; font-size: var(--gk-fs-sm); }
   .cn-cms__matrix td.cn-num::before { content: attr(data-l) " "; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
-  .cn-cms__matrix td.cn-cms__c::after { content: attr(data-l); display: block; text-align: center; font-size: 10px; color: var(--gk-muted); margin-top: 2px; }
+  .cn-cms__matrix td.cn-cms__c::after { content: attr(data-l); display: block; text-align: center; font-size: 12px; color: var(--gk-muted); margin-top: 2px; }
 }
 @media (max-width: 600px) { .cn-cms__two, .cn-cms__three { grid-template-columns: 1fr; } }
 .cn-cms__meta { display: grid; gap: 4px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--gk-line); }
@@ -3641,7 +3641,7 @@ p.cn-case__title:empty { display: none; }
 /* small text: a bare <small> inside 12.5px text came out 10.4px (the browser's own "smaller"), and the phone tab bar's
    labels 8.75px. Never below 11px; a <small> with its own size (a class) keeps it */
 small { font-size: max(11px, .8333em); }
-.gk-ad__tag { font-size: 11px; }
+.gk-ad__tag { font-size: 12px; }
 
 /* small tap targets: links and buttons that stand on their own were 17–23px high (footer, breadcrumbs, "ดูแผนที่",
    "อ่านต่อ", the back link...). A taller hit area of at least 24px (WCAG 2.5.8), padding taken back from the margin so
@@ -3672,8 +3672,7 @@ small { font-size: max(11px, .8333em); }
 .gk-tl__corner small, .gk-tl__name small, .gk-chat__who, .gk-rp__wk span, .gk-ps__dlabel small, .gk-rs__in small, .gk-cmpt__txt small,
 .gk-gt__corner small, .gk-gt__name small, .gk-adb__zone small, .gk-adb__wk span, .gk-adb__pay small, .gk-ads__m dt, .gk-slr__stat dt,
 .gk-pord__err small, .gk-usage__amt small, .gk-wz__lbl small, .gk-tleft__word, .gk-tleft--sm .gk-tleft__label { font-size: 12px; }
-.gk-chat__meta, .gk-side__group { font-size: 11.5px; }
-.gk-av--sm { font-size: 11px; }
+.gk-chat__meta, .gk-side__group, .gk-av--sm { font-size: 12px; }
 code { font-size: max(11px, .9em); }
 
 /* QA L38: Chinese text (the zh-Hans pages and Chinese previews) in Chinese fonts: without them a browser may draw some
@@ -3692,4 +3691,62 @@ code { font-size: max(11px, .9em); }
 
 /* FIX-14: the built site when its API does not answer: one message in the middle of the screen */
 .cn-offline { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+
+/* FIX-17: the kit's own labels under 12px (the bottom bar's and the phone tab bar's): Thai marks stack unreadably below
+   that. The number on the bell stays small, it is one or two digits */
+.gk-tabbar a, .gk-tabbar button, .gk-tabbar small, .gk-lq__tab small { font-size: 12px; }
+/* and every other small label: a plain <small> is 5/6 of its parent (11.67px in body text), and the kit's badges,
+   initials, counts and day names are 11–11.5px */
+small { font-size: max(12px, .8333em); }
+.gk-av, .gk-badge, .gk-seg__count, .gk-lst__badge, .gk-bkbar__note, .gk-brand__text small, .gk-tl__day small, .gk-tl__txt small,
+.cn-foot__contact small, .cn-bk__terms .cn-muted, .cn-spots li > small, kbd { font-size: 12px; }
+
+/* FIX-16: prices, totals and KPI numbers are set at weight 750–800. The body's Thai font (Anuphan) stops at 700, so
+   the digits came out heavier than the Thai words beside them. These use the heading font, whose Thai (Noto Sans
+   Thai) goes to 800, as the headings do */
+.cn-hero__stats b, .cn-res__price b, .cn-bk__price b, .cn-reserve__total, .cn-money__total > b, .cn-trip__side > b, .cn-areakpis b,
+.cn-mini__price b, .cn-inv__amount, .cn-draft__total dd, .cn-case__title, .cn-rep__kpi b, .cn-gl__stat b, .cn-shp__kpi b,
+.gk-kpi b, .gk-ps__total b { font-family: var(--cn-font-head); }
+
+/* FIX-18: tracking is for Latin capitals. On Thai it pulls vowels and tone marks away from their consonants (wide), or
+   squeezes them into each other (tight headings). Thai pages set these as the font has them; English pages keep theirs */
+:is(.gk-phead__eyebrow, .gk-phead h1, .gk-chead h2, .gk-side__group, .gk-brand__text b, .cn-h2, .cn-hero h2, .cn-arealead h2,
+  .cn-adtag, .cn-spbar__label, .cn-tips__sec, .cn-pickbtn, .cn-tbrand, .cn-logo):lang(th) { letter-spacing: normal; }
+
+/* FIX-15: the shop site's join page stays reachable for an account that has a shop, but is not a menu entry for it */
+html.cn-has-shop .gk-side .gk-snav__wrap:has(> .gk-snav__item[data-id="join"]), html.cn-has-shop .gk-tabbar a[data-id="join"] { display: none; }
+
+/* FIX-33: a booking bar narrower than 64px (one day on a phone) drops the "3 วัน" line and the ellipsis, so the first
+   letters of the guest's name fill it ("Som" not "S…"); its title and aria-label carry the whole name and dates */
+.gk-tl__bar { container-type: inline-size; }
+@container (max-width: 64px) {
+  .gk-tl__txt small { display: none; }
+  .gk-tl__txt b { text-overflow: clip; }
+}
+
+/* FIX-31: the four "why" cards on the home page: 2 × 2 between a phone and a desktop, not 3 + 1 */
+@media (min-width: 600px) and (max-width: 1100px) { .cn-why { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* FIX-32: white words on a destination's photo sit on the sky: a deeper, longer shade behind them, full-strength small text */
+.cn-dest::after { background: linear-gradient(180deg, rgba(0, 0, 0, .68) 0%, rgba(0, 0, 0, .5) 30%, rgba(0, 0, 0, .22) 55%, rgba(0, 0, 0, 0) 80%); }
+.cn-dest__text small { opacity: 1; }
+.cn-dest__text { text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+
+/* FIX-35: the top menu clips what overflows it, the focus ring of its links with it: the ring is drawn inside */
+.cn-tnav a:focus-visible, .cn-tnav button:focus-visible, .cn-tnav__more:focus-visible { outline-offset: -2px; }
+
+/* FIX-36: the price range's two handles show where the keyboard is */
+.gk-rs__thumb:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 2px; }
+
+/* FIX-39: a button with a long shop name in it wraps instead of running off a phone's screen */
+.gk-empty .gk-btn, .cn-back { max-width: 100%; }
+.gk-empty .gk-btn { white-space: normal; height: auto; min-height: 38px; padding-block: 8px; text-align: center; }
+
+/* FIX-38: the shop site's and the back office's search box on a narrow screen was an empty box with "⌘K" in it. It says
+   what it searches (cut with … where it does not fit), and a touch screen has no ⌘K to show */
+@media (max-width: 760px) {
+  html:not(.cn-topnav) .gk-top .gk-search { justify-content: flex-start; padding-inline: 12px 8px; min-width: 0; }
+  html:not(.cn-topnav) .gk-top .gk-search > span { display: block; min-width: 0; }
+}
+@media (pointer: coarse) { .gk-search kbd { display: none; } }
 

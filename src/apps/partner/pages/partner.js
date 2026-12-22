@@ -121,6 +121,12 @@ const calendar = {
   body: () => `<div class="gk-card cn-cal" data-rise><div id="cn-timeline"></div></div>
     <p class="cn-muted cn-cal__note">${icon('info')} ${store.remote ? T('กำลังโหลด') : T('วันที่มีแถบคือวันที่รถไม่ว่าง ระบบจะไม่ขายรถคันนั้นซ้ำ · ข้อมูลตัวอย่าง')}</p>`,
   mount(el, sub, app) {
+    /* a bar one day wide shows only a letter or two of the name on a phone: hovering or pressing shows the whole of it
+       (the kit's aria-label: bike, guest, dates, days), on every bar and whenever the calendar draws again (FIX-33) */
+    const box = el.querySelector('#cn-timeline');
+    const tips = () => box.querySelectorAll('.gk-tl__bar[aria-label]').forEach((b) => { if (b.title !== b.getAttribute('aria-label')) b.title = b.getAttribute('aria-label'); });
+    new MutationObserver(tips).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });   // gone with the page's own element
+
     if (store.remote) {   // on the API: each bike of the shop's PMS with its closed days and our bookings on it (when it is connected)
       let tl = null, gone = false;
       const from = iso(addDays(today(), -3)), to = iso(addDays(today(), 40));

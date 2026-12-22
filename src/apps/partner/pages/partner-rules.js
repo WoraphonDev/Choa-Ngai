@@ -134,6 +134,14 @@ export default {
     const draw = (cur) => {
       page = cur;
       box.innerHTML = `<div class="cn-rl__cols">${formHTML(cur, cur)}<aside class="cn-rl__side" data-preview aria-live="polite"></aside></div>`;
+      /* each number field gets a name a screen reader can say: its row's label, the part of the row it is for ("400 cc
+         ขึ้นไป") and its unit, since the words beside it are not a <label> (FIX-40) */
+      box.querySelectorAll('.cn-rl__row input[type="number"]:not([aria-label])').forEach((i) => {
+        const of = i.closest('.cn-rl__row')?.querySelector('.cn-rl__label')?.textContent.trim();
+        const part = i.closest('.cn-rl__inline')?.querySelector(':scope > span:not(.cn-rl__num)')?.textContent.trim();
+        const unit = i.closest('.cn-rl__num')?.querySelector('small')?.textContent.trim();
+        i.setAttribute('aria-label', [of, part, unit && `(${unit})`].filter(Boolean).join(' '));
+      });
       if (cur.canEdit) { C.bindSwitches(box, show); C.bindSeg(box, show); C.bindChips(box, show); }
       else box.querySelectorAll('.gk-seg button, .gk-chip').forEach((b) => { b.disabled = true; });
       box.querySelectorAll('input').forEach((i) => i.addEventListener('input', show));
