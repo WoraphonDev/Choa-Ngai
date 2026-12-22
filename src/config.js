@@ -35,6 +35,7 @@ export const SETTINGS = {
   'legal.updated_on': '2026-12-13',      // LEGAL_UPDATED
   'legal.reviewed': false,               // LEGAL_REVIEWED
   'ads.bid_min': 100, 'ads.bid_max': 2000, 'ads.bid_default': 400,   // a shop's bid per click, satang
+  'ads.max_paid_clicks_hour': 60,        // clicks a shop pays for in an hour at most, from every visitor together (0074)
   'new_shop.open_time': '08:00', 'new_shop.close_time': '20:00', 'new_shop.deposit': 100000, 'new_shop.free_cancel_hours': 24,
   /* 0066 */
   'pricing.round_to': 500,               // a price per day rounds to whole steps of this (satang)

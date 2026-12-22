@@ -167,4 +167,74 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.equal((await historyOf(free)).risk, 'normal');
     });
   });
+
+  describe('4 · paid ad clicks', () => {
+    const shop = 'nimman-wheels';
+    let shopId, was, started;
+    before(async () => {
+      if (!worker) return;
+      [{ id: shopId }] = await worker`select id from shop.shops where slug = ${shop}`;
+      [was] = await worker`select ads_enabled, bid_per_click, daily_budget from ads.shop_promotions where shop_id = ${shopId}`;
+      [{ now: started }] = await worker`select now()`;
+      await worker`insert into ads.shop_promotions (shop_id, ads_enabled, bid_per_click) values (${shopId}, true, 500)
+                   on conflict (shop_id) do update set ads_enabled = true, bid_per_click = 500, daily_budget = null`;
+    });
+    after(async () => {
+      if (!shopId) return;
+      await adminDb`update sys.settings set value = default_value where key = 'ads.max_paid_clicks_hour'`;
+      if (was) await worker`update ads.shop_promotions set ads_enabled = ${was.adsEnabled}, bid_per_click = ${was.bidPerClick}, daily_budget = ${was.dailyBudget} where shop_id = ${shopId}`;
+      else await worker`update ads.shop_promotions set ads_enabled = false where shop_id = ${shopId}`;
+    });
+    /* a click from this address, as Caddy passes it on (TRUST_PROXY=1), with a token given 5 seconds ago and a new tab id */
+    const click = async (ip) => {
+      const { adToken } = await import('../lib/ad-token.js');
+      const saved = process.env.TRUST_PROXY; process.env.TRUST_PROXY = '1';
+      try {
+        const r = await call('/ads/events', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: { shop, kind: 'click', placement: 'search_inline', session: `tab-${Math.random().toString(36).slice(2)}`.padEnd(20, 'x'), token: adToken(process.env.BETTER_AUTH_SECRET, shop, Date.now() - 5000) } });
+        assert.equal(r.json?.ok, true, `${ip} ${JSON.stringify(r)}`);
+      } finally { if (saved === undefined) delete process.env.TRUST_PROXY; else process.env.TRUST_PROXY = saved; }
+      return (await worker`select id, cost, session_hash from ads.ad_events where shop_id = ${shopId} and kind = 'click' and created_at >= ${started} order by id desc limit 1`)[0];
+    };
+
+    it('one network, one visitor: the address of an IPv6 click is its /64', async () => {
+      const { networkOf } = await import('../lib/client-ip.js');
+      assert.equal(networkOf('2001:db8:0:1::5'), '2001:db8:0:1::/64');
+      assert.equal(networkOf('2001:0DB8:0000:0001:ffff:1:2:3'), '2001:db8:0:1::/64');
+      assert.equal(networkOf('2001:db8:0:2::5'), '2001:db8:0:2::/64');
+      assert.equal(networkOf('::1'), '0:0:0:0::/64');
+      assert.equal(networkOf('fe80::1%en0'), 'fe80:0:0:0::/64');
+      assert.equal(networkOf('::ffff:203.0.113.5'), '203.0.113.5');
+      assert.equal(networkOf('203.0.113.5'), '203.0.113.5');
+      assert.equal(networkOf('local'), 'local');
+      const costs = [];
+      for (const ip of ['2001:db8:aa:1::1', '2001:db8:aa:1::2', '2001:db8:aa:1:ffff:ffff:ffff:ffff', '2001:db8:aa:2::1', '198.51.100.21', '::ffff:198.51.100.21']) costs.push(Number((await click(ip)).cost));
+      assert.deepEqual(costs, [500, 0, 0, 500, 500, 0]);   // the first of each network is paid for, once a day
+    });
+
+    it('what is stored cannot be turned back into the address by trying them all', async () => {
+      const { createHash } = await import('node:crypto');
+      const ip = '198.51.100.77', row = await click(ip);
+      assert.match(row.sessionHash, /^[0-9a-f]{64}$/);
+      for (const text of [`adclick:${ip}`, `click:${ip}`, ip]) assert.notEqual(row.sessionHash, createHash('sha256').update(text).digest('hex'));
+      const { visitorHash } = await import('../lib/ad-token.js');
+      assert.notEqual(visitorHash('another-secret', 'click', ip), row.sessionHash);   // it hangs on this server's secret
+      assert.equal(visitorHash(process.env.BETTER_AUTH_SECRET, 'click', ip), row.sessionHash);
+    });
+
+    it('a shop pays for no more than ads.max_paid_clicks_hour clicks in an hour, from every address together', async () => {
+      const paid = async () => (await worker`select count(*)::int as n from ads.ad_events where shop_id = ${shopId} and kind = 'click' and cost > 0 and created_at > now() - interval '1 hour'`)[0].n;
+      const { SETTINGS } = await import('../../src/config.js');
+      const [row] = await adminDb`select value, default_value, min_value from sys.settings where key = 'ads.max_paid_clicks_hour'`;
+      assert.deepEqual([Number(row.value), Number(row.defaultValue), Number(row.minValue)], [SETTINGS['ads.max_paid_clicks_hour'], 60, 1]);
+      const base = await paid();
+      await adminDb`update sys.settings set value = ${adminDb.json(base + 2)} where key = 'ads.max_paid_clicks_hour'`;
+      const costs = [];
+      for (let i = 0; i < 4; i += 1) costs.push(Number((await click(`192.0.2.${10 + i}`)).cost));
+      assert.deepEqual(costs, [500, 500, 0, 0]);   // the ones past the cap are kept, and cost the shop nothing
+      assert.equal(await paid(), base + 2);
+      await worker`update ads.ad_events set created_at = created_at - interval '61 minutes' where shop_id = ${shopId} and created_at >= ${started}`;
+      started = new Date(new Date(started).getTime() - 62 * 60_000);
+      assert.equal(Number((await click('192.0.2.50')).cost), 500);   // an hour later it charges again
+    });
+  });
 });
