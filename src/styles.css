@@ -3706,6 +3706,15 @@ code { font-size: max(11px, .9em); }
 small { font-size: max(12px, .8333em); }
 .gk-av, .gk-badge, .gk-seg__count, .gk-lst__badge, .gk-bkbar__note, .gk-brand__text small, .gk-tl__day small, .gk-tl__txt small,
 .cn-foot__contact small, .cn-bk__terms .cn-muted, .cn-spots li > small, kbd { font-size: 12px; }
+/* the rest of what the kit still set under 12px in the parts this app uses: tags, the heading of a group in a dropdown, a
+   menu, ⌘K and the bell's list, the tip over the date range, counts and notes. Not raised: the number on the bell
+   (.gk-bell__n), digits only. A kit part taken into use later may bring its own: server/test/kit-ui.test.js says so */
+.gk-tag, .gk-menu__label, .gk-dd__group, .gk-palette__group, .gk-nf__gh, .gk-nf__count, .gk-rp__tip, .gk-snav__count, .gk-acc__badge,
+.gk-dsec h4, .gk-ctx__hint, .gk-ctx__kbd, .gk-hcard__meta dt, .gk-fbar__badge, .gk-rpt__stepno, .gk-ad__tag, .gk-lst__count, .gk-lst__promo, .gk-lst__new, .gk-tl__day, .gk-tl__ghost span, .gk-trk__note, .gk-rs__mark small { font-size: 12px; }
+.gk-st__pre, .gk-st__unit { font-size: max(12px, .72em); }   /* "คัน" and "฿" in a stepper: 10px beside a 14px number */
+/* the file type on a paper's picture ("PDF", 7.5px): bigger words, so the drawing behind them moves up a little more */
+.gk-fd__ext { font-size: 12px; line-height: 1.15; letter-spacing: 0; bottom: 2px; padding: 0 1px; }
+.gk-fd:not(.gk-fd--compact) .gk-fd__thumb:has(.gk-fd__ext) svg { margin-top: -13px; }
 
 /* FIX-16: prices, totals and KPI numbers are set at weight 750–800. The body's Thai font (Anuphan) stops at 700, so
    the digits came out heavier than the Thai words beside them. These use the heading font, whose Thai (Noto Sans
@@ -3718,9 +3727,6 @@ small { font-size: max(12px, .8333em); }
    squeezes them into each other (tight headings). Thai pages set these as the font has them; English pages keep theirs */
 :is(.gk-phead__eyebrow, .gk-phead h1, .gk-chead h2, .gk-side__group, .gk-brand__text b, .cn-h2, .cn-hero h2, .cn-arealead h2,
   .cn-adtag, .cn-spbar__label, .cn-tips__sec, .cn-pickbtn, .cn-tbrand, .cn-logo):lang(th) { letter-spacing: normal; }
-
-/* FIX-15: the shop site's join page stays reachable for an account that has a shop, but is not a menu entry for it */
-html.cn-has-shop .gk-side .gk-snav__wrap:has(> .gk-snav__item[data-id="join"]), html.cn-has-shop .gk-tabbar a[data-id="join"] { display: none; }
 
 /* FIX-33: a booking bar narrower than 64px (one day on a phone) drops the "3 วัน" line and the ellipsis, so the first
    letters of the guest's name fill it ("Som" not "S…"); its title and aria-label carry the whole name and dates */
