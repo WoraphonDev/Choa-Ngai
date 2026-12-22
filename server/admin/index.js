@@ -5,10 +5,12 @@ import { serve } from '@hono/node-server';
 import { connect } from '../db.js';
 import { createAdminApp } from './app.js';
 import { listenHost } from '../lib/listen-host.js';
+import { proxyHops } from '../lib/client-ip.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
 if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
+proxyHops(env);   // no TRUST_PROXY in production: the team's history would keep the proxy's address for everyone (lib/client-ip.js)
 if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
 const db = connect(env.DATABASE_ADMIN_URL, { max: 4 });
 const app = createAdminApp({ db, secret: env.BETTER_AUTH_SECRET, devLogin });

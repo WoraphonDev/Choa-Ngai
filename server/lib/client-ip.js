@@ -11,7 +11,8 @@ export const CLIENT_IP_HEADER = 'x-chounngang-client-ip';
 
 /** The number of proxies in front (TRUST_PROXY), asked for when the API starts. In production it must be said: there always
     is one there (deploy/: Cloudflare and Caddy), and without the number every visitor has the proxy's address, so the
-    limits on PIN tries, sign-in codes and ad clicks become one allowance for everybody (A-3). Elsewhere: none unless set. */
+    limits on PIN tries, sign-in codes and ad clicks become one allowance for everybody (A-3), and the team's history says the
+    same address for every member (the back office asks too). Elsewhere: none unless set. */
 export function proxyHops(env = process.env) {
   const v = (env.TRUST_PROXY || '').trim();
   if (env.NODE_ENV === 'production' && !/^[1-5]$/.test(v)) {

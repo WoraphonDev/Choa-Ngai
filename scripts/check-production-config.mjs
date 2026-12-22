@@ -63,8 +63,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
     if (a !== b) errors.push(`${provider} OAuth configuration is incomplete`);
     else if (!a) warnings.push(`${provider} login is disabled`);
   }
-  /* the visitor's address behind Cloudflare and the tunnel: without it every sign-in limit counts one address (QA L15) */
-  if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and the tunnel)');
+  proxies(env, errors);
   /* the page search engines get is made from this file (server/seo.js); a wrong path quietly gives a page with no app in it.
      Not set: dist/index.html of the build */
   const template = env.SITE_TEMPLATE?.trim();
@@ -79,6 +78,12 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
     errors.push('BACKUP_PASSPHRASE must have at least 24 characters: copies are encrypted before going to R2');
   }
   return { errors, warnings };
+}
+
+/* the visitor's address behind Cloudflare and Caddy: without the number every sign-in limit counts one address (QA L15), and
+   the team's history keeps the proxy's address for everyone. Both containers need it, and neither starts without it */
+function proxies(env, errors) {
+  if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and Caddy)');
 }
 
 /* a Stripe key with its mode: both or neither, the key of that mode (sk_live_… for live), live in production */
@@ -98,6 +103,7 @@ function adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls = tru
     if (env.NODE_ENV !== 'production') errors.push('NODE_ENV must be production');
     if (env.DEV_LOGIN === '1') errors.push('DEV_LOGIN must be off');
     httpsUrl('ADMIN_URL');
+    proxies(env, errors);
     if (requireValue('BETTER_AUTH_SECRET') && env.BETTER_AUTH_SECRET.length < 32) errors.push('BETTER_AUTH_SECRET must have at least 32 characters');
     if (requireValue('DATABASE_ADMIN_URL')) {
       try { if (!['postgres:', 'postgresql:'].includes(new URL(env.DATABASE_ADMIN_URL).protocol)) throw new Error(); }

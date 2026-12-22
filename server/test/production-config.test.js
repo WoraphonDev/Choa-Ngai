@@ -48,8 +48,10 @@ test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice setting
   assert.ok(has({ ...env, STRIPE_CHECKOUT_KEY: 'sk_test_x', STRIPE_CHECKOUT_MODE: 'test' }, 'live keys', { service: 'api' }));
   assert.ok(has({ ...env, STRIPE_CHECKOUT_KEY: 'sk_test_x', STRIPE_CHECKOUT_MODE: 'live' }, 'not a live key', { service: 'api' }));
   assert.ok(!JSON.stringify(checkProductionConfig({ ...env, STRIPE_CHECKOUT_KEY: 'sk_test_secretvalue', STRIPE_CHECKOUT_MODE: 'live' })).includes('secretvalue'));
-  const admin = { NODE_ENV: 'production', ADMIN_URL: 'https://admin.example.com', BETTER_AUTH_SECRET: 'x'.repeat(32), DATABASE_ADMIN_URL: 'postgres://db/admin' };
+  const admin = { NODE_ENV: 'production', ADMIN_URL: 'https://admin.example.com', BETTER_AUTH_SECRET: 'x'.repeat(32), DATABASE_ADMIN_URL: 'postgres://db/admin', TRUST_PROXY: '2' };
   assert.deepEqual(checkProductionConfig(admin, { service: 'admin' }).errors, []);
+  assert.ok(has({ ...admin, TRUST_PROXY: '' }, 'TRUST_PROXY', { service: 'admin' }));
+  assert.equal(checkProductionConfig({ ...env, DATABASE_ADMIN_URL: 'postgres://db/admin', TRUST_PROXY: '' }).errors.filter((m) => m.includes('TRUST_PROXY')).length, 1);   // the whole file: said once
   assert.ok(has({ ...admin, PIN_HASH_KEY: key }, 'PIN_HASH_KEY', { service: 'admin' }));
   assert.ok(has({ ...admin, DATABASE_URL: 'postgres://db/app' }, 'DATABASE_URL', { service: 'admin' }));
   assert.ok(has({ ...admin, INVOICE_ISSUER_NAME: 'x' }, 'incomplete', { service: 'admin' }));
