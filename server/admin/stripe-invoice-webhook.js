@@ -4,6 +4,7 @@ import { fail } from '../lib/errors.js';
 import { uuid } from '../lib/http.js';
 import { signedStripeEvent } from '../lib/stripe-checkout.js';
 import { invoiceConfig, receiptPdf } from '../lib/invoice-pdf.js';
+import { nextReceiptNumber } from './invoice-receipts.js';
 
 export const stripeInvoiceWebhookPath = '/api/admin/webhooks/stripe-invoices';
 
@@ -46,9 +47,8 @@ export function mountStripeInvoiceWebhook(r, { db, as, audit, env = process.env 
       if (!invoice || invoice.balance !== attempt.amount) fail(409, 'checkout_amount_mismatch');
       const config = invoiceConfig(env);
       if (!config) fail(503, 'invoice_not_configured');
-      const [{ number, paidOn }] = await tx`
-        select 'RC-' || to_char(current_date, 'YYYYMM') || '-' || nextval('pay.shop_receipt_number')::text as number,
-          (to_timestamp(${event.created}) at time zone 'Asia/Bangkok')::date::text as paid_on`;
+      const number = await nextReceiptNumber(tx);
+      const [{ paidOn }] = await tx`select (to_timestamp(${event.created}) at time zone 'Asia/Bangkok')::date::text as paid_on`;
       const reference = session.id.toUpperCase();
       const pdf = await receiptPdf({ ...invoice, number, paidOn, amount: attempt.amount, balanceAfter: 0, reference, channel: 'stripe' }, config);
       const [receipt] = await tx`insert into pay.shop_invoice_receipts
