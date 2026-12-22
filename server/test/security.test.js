@@ -338,11 +338,12 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       const [line] = await worker`select f.id, f.units from shop.fleet_lines f join shop.shops s on s.id = f.shop_id join catalog.bike_models m on m.id = f.bike_model_id
                                   where s.slug = 'nimman-wheels' and m.code = 'click125'`;
       await topUpCalendar(worker);
-      const [after] = await worker`select (max(day) - current_date)::int as reach, count(*) filter (where day >= current_date)::int as days,
-                                          bool_and(units_total = ${line.units}) filter (where day > current_date + 366) as units_ok
+      const [after] = await worker`select (max(day) - current_date)::int as reach,
+                                          count(*) filter (where day between current_date and current_date + ${CALENDAR_DAYS}::int)::int as days,
+                                          bool_and(units_total = ${line.units}) filter (where day between current_date + 367 and current_date + ${CALENDAR_DAYS}::int) as units_ok
                                    from shop.inventory_days where fleet_line_id = ${line.id}`;
-      assert.equal(after.reach, CALENDAR_DAYS);
-      assert.equal(after.days, CALENDAR_DAYS + 1);   // no gaps
+      assert.ok(after.reach >= CALENDAR_DAYS);   // a price set far ahead may have made a later day already
+      assert.equal(after.days, CALENDAR_DAYS + 1);   // every day to the horizon, no gaps
       assert.equal(after.units_ok ?? after.unitsOk, true);
       assert.equal(await topUpCalendar(worker), 0);   // run again: nothing added twice
       const from = addDays(todayTh(), 364);
