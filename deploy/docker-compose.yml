@@ -84,7 +84,7 @@ services:
       ADMIN_URL: ${ADMIN_URL:-}
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
-      TRUST_PROXY: ${TRUST_PROXY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}   # must be set in deploy/.env (2: Cloudflare and Caddy): in production the API does not start without it
       PMS_SECRET_KEY: ${PMS_SECRET_KEY:-}
       PIN_HASH_KEY: ${PIN_HASH_KEY:-}
       STORAGE: ${STORAGE:-}

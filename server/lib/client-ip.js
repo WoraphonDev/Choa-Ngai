@@ -9,6 +9,18 @@ import { getConnInfo } from '@hono/node-server/conninfo';
     reads only this one (better-auth.js advanced.ipAddress), never X-Forwarded-For, which a visitor can make up */
 export const CLIENT_IP_HEADER = 'x-chounngang-client-ip';
 
+/** The number of proxies in front (TRUST_PROXY), asked for when the API starts. In production it must be said: there always
+    is one there (deploy/: Cloudflare and Caddy), and without the number every visitor has the proxy's address, so the
+    limits on PIN tries, sign-in codes and ad clicks become one allowance for everybody (A-3). Elsewhere: none unless set. */
+export function proxyHops(env = process.env) {
+  const v = (env.TRUST_PROXY || '').trim();
+  if (env.NODE_ENV === 'production' && !/^[1-5]$/.test(v)) {
+    throw new Error(`TRUST_PROXY must be set in production to the number of proxies in front of the API, 1 to 5 (now: ${v ? `"${v}"` : 'not set'}). `
+      + 'In deploy/.env: TRUST_PROXY=2 behind Cloudflare Tunnel and Caddy, TRUST_PROXY=1 behind Caddy alone (deploy/README.md, step 6)');
+  }
+  return Number(v || 0);
+}
+
 export function clientIp(c, env = process.env) {
   const hops = Number(env.TRUST_PROXY || 0);
   if (hops > 0) {

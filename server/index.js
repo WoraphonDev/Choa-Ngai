@@ -13,10 +13,12 @@ import { secretKey } from './pms/secrets.js';
 import { pinKey } from './lib/pin.js';
 import { createMockPms } from '../mock-pms/core.js';
 import { listenHost } from './lib/listen-host.js';
+import { proxyHops } from './lib/client-ip.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
 if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
+proxyHops(env);   // no TRUST_PROXY in production: stop here rather than count every visitor as one address (lib/client-ip.js)
 /* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
 const storage = storageFromEnv(env);
 const sql = connect(env.DATABASE_URL);

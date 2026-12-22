@@ -100,6 +100,9 @@ for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=
 แทน `example.com` ทุกที่ด้วยโดเมนจริง:
 - `SITE_HOST`, `ADMIN_HOST`, `PUBLIC_URL`, `BETTER_AUTH_URL`, `ADMIN_URL`, `TRUSTED_ORIGINS`
 - `PASSKEY_RP_ID` = โดเมนหลัก ไม่มี `admin.` นำหน้า
+- `TRUST_PROXY=2` คือจำนวน proxy หน้า API (Cloudflare กับ Caddy) มีมาใน `.env.example` แล้ว **ห้ามลบ** ถ้าไม่ตั้งหรือไม่ใช่เลข 1–5
+  API จะไม่เริ่มใน production และบอกวิธีตั้งใน `docker compose logs api` เพราะถ้าไม่รู้ที่อยู่จริงของผู้เข้าชม
+  ตัวจำกัดการเดา PIN การส่งรหัส และคลิกโฆษณา จะนับทุกคนรวมเป็นคนเดียว
 
 **สำรอง `.env` ไว้นอก VPS** เช่น ในตัวจัดการรหัสผ่าน ถ้า `.env` หาย กุญแจของระบบที่สุ่มไว้จะหายไปด้วย
 

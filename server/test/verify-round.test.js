@@ -237,4 +237,26 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.equal(Number((await click('192.0.2.50')).cost), 500);   // an hour later it charges again
     });
   });
+
+  describe('5 · the API does not start in production without TRUST_PROXY', () => {
+    it('a missing or wrong number stops it, with how to set it', async () => {
+      const { proxyHops } = await import('../lib/client-ip.js');
+      for (const v of [undefined, '', '0', '6', 'yes', '2.5', '-1']) assert.throws(() => proxyHops({ NODE_ENV: 'production', TRUST_PROXY: v }), /TRUST_PROXY must be set .*deploy\/\.env: TRUST_PROXY=2/, String(v));
+      assert.equal(proxyHops({ NODE_ENV: 'production', TRUST_PROXY: ' 2 ' }), 2);
+      assert.equal(proxyHops({}), 0);   // a developer's machine: no proxy, nothing to set
+    });
+
+    it('server/index.js itself stops there, before it opens anything', async () => {
+      const { spawnSync } = await import('node:child_process');
+      const { fileURLToPath } = await import('node:url');
+      const start = (TRUST_PROXY) => spawnSync(process.execPath, [fileURLToPath(new URL('../index.js', import.meta.url))], { encoding: 'utf8', timeout: 20000,
+        env: { PATH: process.env.PATH, NODE_ENV: 'production', STORAGE: 's3', ...(TRUST_PROXY ? { TRUST_PROXY } : {}) } });   // STORAGE=s3 with nothing else set: the next check, so the second start ends too
+      const no = start();
+      assert.equal(no.status, 1);
+      assert.match(no.stderr, /TRUST_PROXY must be set in production/);
+      const yes = start('2');
+      assert.doesNotMatch(yes.stderr, /TRUST_PROXY/);
+      assert.match(yes.stderr, /S3_ENDPOINT/);
+    });
+  });
 });
