@@ -11,7 +11,7 @@ import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-check
 import { loadOffers } from '../lib/offers.js';
 import { notifySelf } from '../lib/notify.js';
 import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
-import { addonAmount, cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
+import { addonAmount, cancelFee, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { reasonTexts } from '../lib/application-review.js';
@@ -41,7 +41,8 @@ export async function bookingDetail(tx, where) {
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
            to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
-           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,   -- an English email's place when the area is typed in Thai
+           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,
+           (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)   -- an English email's place when the area is typed in Thai
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
@@ -60,7 +61,7 @@ export async function bookingDetail(tx, where) {
     ...rest, items, addons, guest: guest[0] ?? null, review: review[0] ?? null,
     rulesAsBooked: shopRules != null,   // rules: the copy kept at booking (0065), or the shop's rules today for an older booking
     /* what cancelling right now would cost: nothing once the shop missed its time to settle an overbooking */
-    cancelFeeNow: b.status === 'confirmed' ? (b.overbookingEscalatedAt ? 0 : cancelFee(items, b.pickAt)) : null,
+    cancelFeeNow: b.status === 'confirmed' ? (b.overbookingEscalatedAt ? 0 : bookingCancelFee(b, items)) : null,   // after the package discount, at most the total (FIX-08)
     overbooking: b.pmsStatus === 'conflict' && b.status === 'confirmed'
       ? { since: b.overbookedAt, deadline: b.overbookingDeadline, late: !!b.overbookingEscalatedAt, short: b.overbookingShort || [] } : null,
   };
@@ -435,6 +436,10 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     arrivalNote: z.string().trim().max(120).optional() });
   r.post('/bookings/:ref/addons', async (c) => { const res = await as(c, async (tx) => {
     const input = parse(AddonsIn, await body(c));
+    /* one at a time per booking: two requests sent together both read the old total, and the second then wrote a
+       total that left the first one's add-on out (it was refused, 422). The second now waits and reads what the first
+       saved; the same add-on sent twice is "already booked", not added twice (FIX-27) */
+    await tx`select id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and customer_id = ${c.get('userId')} for update`;
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });

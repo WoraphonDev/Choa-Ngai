@@ -78,6 +78,8 @@ export const photosOf = (tx, bookingId) => tx`
 export async function recordPickup(tx, b, h) {
   if (!slotsOk(h.bikes, b.bikeCount)) fail(422, 'bike_count', { bikes: b.bikeCount });
   if (h.depositAmount > 0 && ['passport', 'none'].includes(h.depositMethod)) fail(422, 'deposit_method');
+  /* the deposit taken is at most the one the traveller booked with (deposit per bike × bikes): not any amount (FIX-07) */
+  if (h.depositAmount > Number(b.depositAmount)) fail(422, 'deposit_over_booking', { deposit: Number(b.depositAmount) });
   await mustChoose(tx, 'handover_doc', h.docs);
   /* the four sides of every bike, taken before saving */
   const shots = await photosOf(tx, b.id);
@@ -118,6 +120,10 @@ export async function recordReturn(tx, b, r) {
   const rows = await tx`select id, slot, out_odometer_km from booking.handover_bikes where handover_id = ${h.id} and archived_at is null`;
   if (!slotsOk(r.bikes, rows.length)) fail(422, 'bike_count', { bikes: rows.length });
   if (r.depositReturned > Number(h.depositAmount)) fail(422, 'deposit_back_too_much', { deposit: Number(h.depositAmount) });
+  /* what the shop keeps of the deposit is what it charges, fuel + late + damage on record: never more, and never all
+     of it with no charge at all (FIX-07) */
+  const kept = Number(h.depositAmount) - r.depositReturned, charges = r.fuelCharge + r.lateCharge + r.damageCharge;
+  if (kept > charges) fail(422, 'deposit_kept_without_charge', { kept, charges });
   for (const x of r.bikes) {
     const row = rows.find((y) => y.slot === x.slot);
     if (x.odometerKm < row.outOdometerKm) fail(422, 'odometer_back', { slot: x.slot, out: row.outOdometerKm });

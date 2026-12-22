@@ -351,6 +351,18 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       refs.push(r.json.booking.refNo);
     });
 
+    it('FIX-28 · an invoice number is given back when issuing fails: the next one follows on, no gap', async () => {
+      const { nextInvoiceNumber } = await import('../admin/charge-drafts.js');
+      const adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });
+      try {
+        let first;
+        await adminDb.begin(async (tx) => { first = (await nextInvoiceNumber(tx)).number; throw new Error('the PDF could not be made'); }).catch(() => {});
+        const again = await adminDb.begin((tx) => nextInvoiceNumber(tx));
+        assert.match(first, /^INV-\d{6}-\d+$/);
+        assert.equal(again.number, first);
+      } finally { await adminDb.end(); }
+    });
+
     it('FIX-03 · a shop\'s name, area and address refuse markup and lose invisible characters', async () => {
       const { plainName } = await import('../lib/http.js');
       assert.equal(plainName(2, 100).safeParse('<a href=//evil.test>คลิก</a>').success, false);

@@ -5,6 +5,18 @@ import { fail } from '../lib/errors.js';
 import { invoiceConfig, invoicePdf } from '../lib/invoice-pdf.js';
 import { currentReportMonth } from '../lib/commission-report.js';
 
+/** The next invoice number, taken inside the caller's transaction: one more than the last invoice issued, under a lock
+    so two admins cannot take the same one. A sequence does not go back when the transaction fails (the PDF could not be
+    made), which left gaps in the numbers; this one is given back with the transaction (FIX-28). */
+export async function nextInvoiceNumber(tx) {
+  await tx`select pg_advisory_xact_lock(hashtextextended('pay.shop_invoices.number', 0))`;
+  const [row] = await tx`
+    select current_date::text as issued_on,
+      'INV-' || to_char(current_date, 'YYYYMM') || '-' || (coalesce(max(split_part(number, '-', 3)::bigint), 0) + 1)::text as number
+    from pay.shop_invoices`;
+  return row;
+}
+
 export function mountChargeDrafts(r, { db, as, audit, adminOnly }) {
   r.get('/charge-drafts/shops', (c) => {
     adminOnly(c);
@@ -70,9 +82,7 @@ export function mountChargeDrafts(r, { db, as, audit, adminOnly }) {
       if (existing) fail(409, 'invoice_already_issued');
       if (!draft.hasBookingSnapshot && draft.bookingCount > 0) fail(409, 'draft_booking_snapshot_missing');
       if (!draft.shopAddress?.trim()) fail(422, 'missing_shop_billing_address');
-      const [{ issuedOn, number }] = await tx`
-        select current_date::text as issued_on,
-          'INV-' || to_char(current_date, 'YYYYMM') || '-' || nextval('pay.shop_invoice_number')::text as number`;
+      const { issuedOn, number } = await nextInvoiceNumber(tx);
       if (dueOn < issuedOn) fail(422, 'bad_invoice_due_date');
       const subtotal = draft.commission + draft.advertising;
       const vat = Number((BigInt(subtotal) * BigInt(config.vatBps) + 5000n) / 10000n);

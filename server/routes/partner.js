@@ -258,6 +258,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     if (step.to === 'no_show') await tx`select booking.release_inventory(${b.id})`;
     const done = await bookingDetail(tx, tx`b.id = ${b.id}`);
     await notifyStep(tx, done);
+    /* part of the deposit kept: the traveller's bell says how much and for what (the return email lists it too, FIX-07) */
+    if (step.to === 'returned' && handover && Number(handover.depositAmount) > Number(handover.depositReturned)) {
+      const kept = (Number(handover.depositAmount) - Number(handover.depositReturned)) / 100;
+      const why = [[handover.fuelCharge, 'ค่าน้ำมัน'], [handover.lateCharge, 'ค่าคืนรถช้า'], [handover.damageCharge, 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
+      await tx`select core.notify_customer(${b.id}, null, 'booking', ${`ร้านหักมัดจำ ฿${kept.toLocaleString('en-US')}`}, ${why || 'ดูรายละเอียดในหน้าการจอง'})`;
+    }
     if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy
     return c.json({ booking: done, handover });
     });

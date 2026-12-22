@@ -1,7 +1,7 @@
 /* The pricing rules give the same money as the demo (src/data/catalog.js, src/store.js). */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cancelFee, daysOf, longStay, quote, rentalDays } from '../lib/pricing.js';
+import { bookingCancelFee, cancelFee, daysOf, longStay, quote, rentalDays } from '../lib/pricing.js';
 
 const DEALS = [{ minDays: 7, discountPct: 10, labelTh: 'ดีลรายสัปดาห์' }, { minDays: 28, discountPct: 25, labelTh: 'ดีลรายเดือน' }];
 const FLEX = { code: 'flex', discountPct: 0, includesInsurance: false };
@@ -52,4 +52,22 @@ test('cancelling: free before the notice, then a day each; non-refundable costs 
   assert.equal(cancelFee([flex], pick, new Date('2026-12-18T03:00:00Z')), 0);
   assert.equal(cancelFee([flex], pick, new Date('2026-12-19T12:00:00Z')), 22000);
   assert.equal(cancelFee([flex, nonref], pick, new Date('2026-12-10T00:00:00Z')), 60000);
+});
+
+test('FIX-08 · a package booking\'s cancel fee is worked out after its discount, and never passes the total', () => {
+  const pickAt = new Date(Date.now() + 2 * 36e5).toISOString();   // inside the 24 hours: the late fee applies
+  const item = (over = {}) => ({ model: 'scoopy', lineAmount: 48000, pricePerDay: 24000, quantity: 1, freeCancelHours: 24, lateCancelFeeDays: 2, ...over });
+  /* the discount equals the rent: the booking cost ฿0, cancelling it costs ฿0 (it was ฿480) */
+  assert.equal(cancelFee([item()], pickAt), 48000);
+  assert.equal(bookingCancelFee({ packageDiscount: 48000, packageModel: 'scoopy', totalAmount: 0, pickAt }, [item()]), 0);
+  /* half off: one day's fee is half a day's price */
+  assert.equal(bookingCancelFee({ packageDiscount: 24000, packageModel: 'scoopy', totalAmount: 24000, pickAt }, [item({ lateCancelFeeDays: 1 })]), 12000);
+  /* the discount comes off the package's bike, the other line keeps its fee */
+  const two = [item({ model: 'click125', lineAmount: 50000, pricePerDay: 25000 }), item()];
+  assert.equal(bookingCancelFee({ packageDiscount: 48000, packageModel: 'scoopy', totalAmount: 50000, pickAt }, two), 50000);
+  /* never more than the booking's total, whatever the items say */
+  assert.equal(bookingCancelFee({ packageDiscount: 0, totalAmount: 30000, pickAt }, [item()]), 30000);
+  /* no package: as before */
+  assert.equal(bookingCancelFee({ packageDiscount: 0, totalAmount: 48000, pickAt }, [item()]), 48000);
+  assert.equal(bookingCancelFee({ packageDiscount: 0, totalAmount: 48000, pickAt: new Date(Date.now() + 72 * 36e5).toISOString() }, [item()]), 0);
 });
