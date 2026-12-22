@@ -1,5 +1,7 @@
 /* ChouNgang brand + page layouts on top of Gecko UI Kit tokens. */
 :root {
+  /* the kit's smallest text is 11.5px: Thai vowels and tone marks above and below the line need 12px to read (QA L34) */
+  --gk-fs-xs: 12px;
   /* the brand colours of KheePai, so the two products read as one family */
   --gk-accent: #f2542d; --gk-accent-2: #d9431e; --gk-accent-ink: #ffffff; --gk-accent-soft: #ffece5; --gk-accent-line: #ffc4b2;
   --gk-accent-grad: linear-gradient(140deg, #ff6a3d, #ff9f1c);
@@ -1118,9 +1120,9 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-drop.is-on:not(.is-main, .is-soft, .is-centre) { color: var(--cn-dark); scale: 1.28; }
 [data-theme="dark"] .cn-drop.is-on:not(.is-main, .is-soft, .is-centre) { color: #fff; }
 [data-theme="dark"] .cn-drop.is-on:not(.is-main, .is-soft, .is-centre) circle { fill: var(--gk-accent); }
-.cn-drop.is-soft { width: 22px; height: 28px; color: #6b7280; }
+.cn-drop.is-soft { width: 24px; height: 30px; color: #6b7280; }
 .cn-drop.is-soft:hover, .cn-drop.is-soft.is-on { color: var(--gk-accent); }
-.cn-drop.is-centre { width: 22px; height: 28px; color: var(--cn-sun); }
+.cn-drop.is-centre { width: 24px; height: 30px; color: var(--cn-sun); }
 .cn-drop.is-centre circle { fill: var(--cn-sun-ink); }
 .cn-drop:hover, .cn-drop.is-on { scale: 1.12; }
 .cn-drop:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 2px; border-radius: 6px; }
@@ -3235,7 +3237,7 @@ p.cn-case__title:empty { display: none; }
 .cn-aud__bar [data-total] { margin-left: auto; white-space: nowrap; }
 .cn-aud__chips { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .cn-aud__chip { display: inline-flex; gap: 4px; align-items: center; padding: 3px 4px 3px 10px; border-radius: 99px; background: var(--gk-accent-soft); color: var(--gk-accent-2); font-size: var(--gk-fs-xs); font-weight: 600; max-width: 100%; }
-.cn-aud__chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.cn-aud__chip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .cn-aud__chip button:hover { background: color-mix(in srgb, var(--gk-accent) 18%, transparent); }
 .cn-aud__day { margin: 8px 2px 0; font-size: var(--gk-fs-xs); font-weight: 700; color: var(--gk-muted); }
 .cn-aud__row { border: 1px solid var(--gk-line); border-radius: 14px; background: var(--gk-card); overflow: hidden; }
@@ -3664,3 +3666,27 @@ small { font-size: max(11px, .8333em); }
 
 /* QA L44: the back office's bottom bar at 360 px: a long label ("ก่อนเปิดใช้จริง") stays on one line */
 .gk-tabbar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* QA L34 + L42: small text the kit sets in pixels. Thai marks above and below the line need 12px (11.5px before), and
+   nothing on screen is under 11px: chat initials (9.5px), chat times and sidebar group names (10.5px) */
+.gk-tl__corner small, .gk-tl__name small, .gk-chat__who, .gk-rp__wk span, .gk-ps__dlabel small, .gk-rs__in small, .gk-cmpt__txt small,
+.gk-gt__corner small, .gk-gt__name small, .gk-adb__zone small, .gk-adb__wk span, .gk-adb__pay small, .gk-ads__m dt, .gk-slr__stat dt,
+.gk-pord__err small, .gk-usage__amt small, .gk-wz__lbl small, .gk-tleft__word, .gk-tleft--sm .gk-tleft__label { font-size: 12px; }
+.gk-chat__meta, .gk-side__group { font-size: 11.5px; }
+.gk-av--sm { font-size: 11px; }
+code { font-size: max(11px, .9em); }
+
+/* QA L38: Chinese text (the zh-Hans pages and Chinese previews) in Chinese fonts: without them a browser may draw some
+   characters in their Japanese forms */
+:lang(zh) { font-family: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "Source Han Sans SC", system-ui, sans-serif; }
+
+/* QA L39: a name in one line that hides what overflows (the account button, list cells) at line-height 1.25 cuts the
+   vowels under Thai letters ("ู" in ผู้ใช้): room for them */
+.gk-cell__text b, .gk-cell__text small { line-height: 1.5; }
+
+/* QA L43: what is still under 24px to tap. The slider dots get their width from padding (the dot inside stays small),
+   the links get height from a block box: the breadcrumb, a saved shop's name, a shop's name in the ads table */
+.gk-cr__dot { min-width: 24px; }
+.gk-crumbs a { display: inline-flex; align-items: center; min-height: 24px; }
+.cn-top__body > a, .cn-cms__name > a { display: inline-flex; align-items: center; min-height: 24px; }
+

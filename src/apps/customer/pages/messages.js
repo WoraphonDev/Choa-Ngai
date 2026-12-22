@@ -1,6 +1,7 @@
 /* ข้อความ (#/messages/<shop>) — talk to a rental shop before and during a rental. Ported from KheePai's messages.js;
    here the other side is a shop, and the demo replies are worked out from that shop's own facts. */
 import * as C from '@gecko-ui-kit/components';
+import { toast } from '@gecko-ui-kit/overlays';
 import { cityOf, hoursLine, addonsOf } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
@@ -63,7 +64,11 @@ export default {
         const m = { id: 'u' + Date.now(), from: 'me', text, time: new Date().toISOString(), status: 'sent' };
         if (store.remote) {   // on the API the shop's own staff answer; nothing is made up here (only the shop's own automatic replies)
           let reply;
-          try { reply = await store.addMessage(id, m); } catch { store.sync('threads'); throw new Error('send failed'); }
+          try { reply = await store.addMessage(id, m); } catch (e) {
+            store.sync('threads');
+            if (e?.code === 'too_many_messages') toast(T('ส่งข้อความถี่เกินไป รอสักครู่แล้วส่งใหม่'), { warn: true });   // QA L30
+            throw new Error('send failed');
+          }
           preview(m);
           if (reply) {   // the shop turned on automatic replies: the answer came back with the message
             clearTimeout(timer);

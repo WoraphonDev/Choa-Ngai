@@ -215,7 +215,10 @@ export default {
           <p class="cn-demo">${icon('info')}${onlineAvailable() ? T('ระบบจะแจ้งยืนยันเมื่อได้รับเงิน') : !store.remote && store.payments() ? T('เดโม: ยังไม่เชื่อมต่อระบบชำระเงิน จะไม่มีการตัดเงินจริง') : T('ชำระที่ร้านตอนรับรถ')}</p>
         </section>
         <section class="gk-card"><h2 class="cn-h3">${T('ตรวจสอบก่อนยืนยัน')}</h2>
-          <ul class="cn-checks"><li>${icon('card')}<span>${g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงมาในวันรับรถ')}</span></li>
+          <ul class="cn-checks"><li>${icon('card')}<span>${g.licence === 'none'   /* no licence: still bookable, but nothing to bring and the risk said plainly (QA L49) */
+              ? (g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ตของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ตมาในวันรับรถ'))
+              : g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงมาในวันรับรถ')}</span></li>
+            ${g.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</span></li>` : ''}
             <li>${icon('wallet')}<span>${T('เตรียมเงินมัดจำ {amount} ที่ร้าน (ได้คืนเมื่อคืนรถ)', { amount: baht(money().deposit) })}</span></li>
             ${cart.lines.some((l) => bigBike(MODELS[l.model])) ? `<li class="is-warn">${icon('alert')}<span>${T('รถที่เลือกมีรุ่นที่ต้องใช้ใบขับขี่บิ๊กไบค์')}</span></li>` : ''}</ul>
           <label class="cn-agree"><input type="checkbox" id="cn-agree" ${draft.agree ? 'checked' : ''}><span>${T('ฉันอ่านและยอมรับ{rules} {terms} และ{privacy}', { rules: `<a href="#/search/${shop.id}?show=rules" data-doc="rules">${T('กฎของร้าน')}</a>`, terms: `<a href="#/legal/terms" data-doc="terms">${T('ข้อกำหนดการใช้งาน')}</a>`, privacy: `<a href="#/legal/privacy" data-doc="privacy">${T('นโยบายความเป็นส่วนตัว')}</a>` })}</span></label>

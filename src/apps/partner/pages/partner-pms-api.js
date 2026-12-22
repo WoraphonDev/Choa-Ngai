@@ -81,7 +81,7 @@ const hookHTML = () => {
     ${C.field(T('Endpoint URL ที่ต้องใส่ใน PMS'), C.copyField(x.webhookUrl, { label: T('คัดลอก URL') }))}
     ${x.webhookSecret ? C.field('Signing secret (HMAC-SHA256)', C.copyField(x.webhookSecret, { label: T('คัดลอก secret'), mono: true })) : `<p class="cn-muted">${T('Signing secret แสดงเฉพาะเจ้าของหรือผู้จัดการร้าน')}</p>`}
     <p class="cn-small">${T('เหตุการณ์:')} <code>availability.updated</code> <code>unit.updated</code> <code>reservation.cancelled</code><br>
-    ${T('ทุกคำขอมีหัว {header} · ถ้า PMS ส่ง webhook ไม่ได้ {brand}ดึง {events} ตามรอบให้เอง', { header: '<code>X-ChouNgang-Signature</code>', brand: BRAND, events: '<code>GET /events</code>' })}</p></div>`;
+    ${T('ทุกคำขอมีหัว {header} · ถ้า PMS ส่ง webhook ไม่ได้ {brand}ดึง {events} ตามรอบให้เอง', { header: '<code>X-ChouNgang-Signature</code> + <code>X-ChouNgang-Timestamp</code>', brand: BRAND, events: '<code>GET /events</code>' })}</p></div>`;
 };
 
 export default {

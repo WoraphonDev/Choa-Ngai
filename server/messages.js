@@ -6,7 +6,7 @@
    picked English in its details), passed in payload.lang too. */
 
 import { ruleLines } from '../src/data/rules.js';
-import { translate } from '../src/i18n/translate.js';
+import { translate } from '../src/i18n/with-dicts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
@@ -48,6 +48,11 @@ const W = {
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headShop: 'ร้าน', headPrice: 'ราคา', headPickup: 'วันรับรถ',
     pickupTip: 'แสดงหมายเลขการจองและ PIN ที่ร้าน นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ไปด้วย',
     pickupTipText: 'วันรับรถ: แสดงหมายเลขการจองและ PIN นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ไปด้วย',
+    /* booked as having no licence (QA L49): nothing to bring but an ID, and the risk said plainly */
+    pickupTipId: 'แสดงหมายเลขการจองและ PIN ที่ร้าน และนำบัตรประชาชนหรือพาสปอร์ตไปด้วย',
+    pickupTipTextId: 'วันรับรถ: แสดงหมายเลขการจองและ PIN และนำบัตรประชาชนหรือพาสปอร์ตไปด้วย',
+    riderNoteId: 'นำบัตรประชาชนหรือพาสปอร์ตของตัวเองมาแสดงที่ร้าน',
+    noLicence: 'ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ',
     viewCancelled: 'ดูการจองที่ยกเลิก', bookAgain: 'จองรถใหม่', viewBooking: 'ดูการจอง',
     manage: 'เปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้านได้จากหน้าการจอง', manageText: 'ดูการจอง เปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้าน',
     optOutText: (u) => `ไม่อยากได้อีเมลเตือนแบบนี้ ปิดได้ที่ ${u}`,
@@ -65,6 +70,10 @@ const W = {
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headShop: 'Shop', headPrice: 'Price', headPickup: 'On pick-up day',
     pickupTip: 'Show your booking number and PIN at the shop, and bring your ID card or passport and your licence.',
     pickupTipText: 'On pick-up day: show your booking number and PIN, and bring your ID card or passport and your licence.',
+    pickupTipId: 'Show your booking number and PIN at the shop, and bring your ID card or passport.',
+    pickupTipTextId: 'On pick-up day: show your booking number and PIN, and bring your ID card or passport.',
+    riderNoteId: 'brings their own ID or passport to the shop',
+    noLicence: "The rider has no motorbike licence: the shop may not hand over the bike, and the insurance won't cover an accident.",
     viewCancelled: 'View the cancelled booking', bookAgain: 'Book again', viewBooking: 'View booking',
     manage: 'Change dates, cancel or message the shop from your booking page.', manageText: 'View, change or cancel the booking, or message the shop',
     optOutText: (u) => `Don't want reminders like this? Turn them off at ${u}`,
@@ -94,7 +103,9 @@ const button = (href, label) => row(`<a href="${esc(href)}" style="display:inlin
 /** A booking email to the traveller: the news box (what changed), then when, the shop, the money, and a way back to the booking.
     cancelled: the booking is gone, so no PIN, no pick-up advice; a way to book again instead. */
 function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null, rules = false }) {
-  const L = langOf(p), w = W[L], s = p.shop;
+  const L = langOf(p), s = p.shop;
+  /* no licence (QA L49): the tips ask for an ID only, and say what that means */
+  const w = p.licence === 'none' ? { ...W[L], pickupTip: `${W[L].pickupTipId} ${W[L].noLicence}`, pickupTipText: `${W[L].pickupTipTextId} ${W[L].noLicence}`, riderNote: W[L].riderNoteId } : W[L];
   /* the shop's rules (0065): the copy kept with the booking, in the traveller's language (the same lines as the shop page) */
   const said = rules && !cancelled && p.rules ? ruleLines({ rules: p.rules }, { T: (th, vars) => translate(L, th, vars), money: (n) => baht(n * 100) }) : [];
   const link = `${siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
@@ -484,14 +495,14 @@ const TEMPLATES = {
       subject: `${dw ? `${cap(dw)}: pick` : 'Pick'} up at ${p.shop.name} at ${time(p.pickAt, L)} · ${p.ref}`,
       preheader: `${p.shop.address || p.shop.area} · open ${p.shop.open}–${p.shop.close}`,
       headline: dw ? `Pick-up is ${dw}` : 'Time to pick up your bike',
-      intro: `${p.shop.name} is expecting you ${at}. Don't forget your ID card or passport, your licence and the PIN from your confirmation email.`,
+      intro: `${p.shop.name} is expecting you ${at}. Don't forget your ID card or passport${p.licence === 'none' ? '' : ', your licence'} and the PIN from your confirmation email.`,
       news: [['Be there by', `<b>${at}</b>`, at], pay],
       optional: true, rules: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
     } : {
       subject: `${dw}รับรถที่ ${p.shop.name} · ${time(p.pickAt)} น. · ${p.ref}`,
       preheader: `${p.shop.address || p.shop.area} · เปิด ${p.shop.open}–${p.shop.close} น.`,
       headline: `${dw}ได้เวลารับรถแล้ว`,
-      intro: `ร้าน${p.shop.name}รอคุณ ${at} อย่าลืมบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ในอีเมลยืนยันการจอง`,
+      intro: `ร้าน${p.shop.name}รอคุณ ${at} อย่าลืมบัตรประชาชนหรือพาสปอร์ต${p.licence === 'none' ? '' : ' ใบขับขี่'} และ PIN ในอีเมลยืนยันการจอง`,
       news: [['ไปให้ทันเวลา', `<b>${at}</b>`, at], pay],
       optional: true, rules: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
     });

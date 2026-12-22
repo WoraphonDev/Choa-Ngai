@@ -87,7 +87,8 @@ describe('packages: a bike + a trip', { skip: !ok && 'set DATABASE_URL, DATABASE
     assert.equal(b.packageId, pkg.uuid);
     assert.equal(Number(b.totalAmount), rent - off);
     assert.equal(Number(b.payAtShopAmount), rent - off);
-    assert.equal(Number(b.commissionAmount), Math.round((rent - off) * Number(b.commissionRate)));
+    const [cm] = await worker`select commission_amount, commission_rate from booking.bookings where ref_no = ${b.refNo}`;   // not in the traveller's answer (QA L24)
+    assert.equal(Number(cm.commissionAmount), Math.round((rent - off) * Number(cm.commissionRate)));
     assert.equal(off % 100, 0);   // whole baht, as the page shows it
     assert.match(r.json.tourBooking.ref, /^\d{4}\.\d{3}\.\d{3}$/);
     const t = await api(`/tour-bookings/${r.json.tourBooking.ref}`, { token: other });

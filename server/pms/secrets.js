@@ -35,10 +35,15 @@ export function open(sealed, key = secretKey()) {
 /** a new webhook signing secret for a shop */
 export const newWebhookSecret = () => `whsec_${randomBytes(24).toString('hex')}`;
 
-/** HMAC-SHA256 (hex) of the raw body: the X-ChouNgang-Signature header (docs/PMS-API.md) */
-export const sign = (secret, body) => createHmac('sha256', secret).update(body).digest('hex');
-export function verify(secret, body, header) {
-  const want = Buffer.from(sign(secret, body), 'hex');
+/** HMAC-SHA256 (hex) of "<timestamp>.<raw body>": the X-ChouNgang-Signature header, with the time it was sent (unix
+    seconds) in X-ChouNgang-Timestamp (docs/PMS-API.md). The time is signed too, so a request caught on the way cannot be
+    sent again later: one older than 5 minutes is refused (QA L13); event ids catch a repeat within them */
+export const WEBHOOK_TOLERANCE = 300;
+export const sign = (secret, body, timestamp) => createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
+export function verify(secret, body, header, timestamp, now = Date.now()) {
+  const ts = Number(timestamp);
+  if (!/^\d{9,11}$/.test(String(timestamp || '')) || Math.abs(now / 1000 - ts) > WEBHOOK_TOLERANCE) return false;
+  const want = Buffer.from(sign(secret, body, ts), 'hex');
   const got = Buffer.from(String(header || '').replace(/^sha256=/, ''), 'hex');
   return got.length === want.length && timingSafeEqual(got, want);
 }

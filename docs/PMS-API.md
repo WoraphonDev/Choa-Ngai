@@ -117,7 +117,7 @@ PMS ส่ง `POST` ไปที่ URL ที่แสดงในหน้า
 | `reservation.cancelled` | `{ id, external_id }` | ยกเลิกการจองฝั่งลูกค้า (ไม่มีค่าธรรมเนียม) |
 
 URL คือ `https://<โดเมน>/api/webhooks/pms/<connection id>` (หนึ่งร้านหนึ่ง URL)
-หัว `X-ChouNgang-Signature` = HMAC-SHA256 (hex) ของ raw body ด้วย signing secret ของร้าน (`whsec_…` ผู้จัดการร้านเห็นในหน้าเดียวกัน)
+หัว `X-ChouNgang-Timestamp` = เวลาที่ส่ง (unix วินาที) และหัว `X-ChouNgang-Signature` = HMAC-SHA256 (hex) ของ `<timestamp>.<raw body>` ด้วย signing secret ของร้าน (`whsec_…` ผู้จัดการร้านเห็นในหน้าเดียวกัน) · คำขอที่เวลาห่างจากตอนนี้เกิน 5 นาทีถูกปฏิเสธ (กันการส่งซ้ำคำขอที่ดักได้)
 เช่าง่ายตอบ `200 { ok, duplicate }` เหตุการณ์ที่ `id` ซ้ำถูกข้าม · ลายเซ็นผิดได้ `401` · ไม่รู้จัก URL ได้ `404`
 ถ้า PMS ส่ง webhook ไม่ได้ เช่าง่ายดึง `GET /events` ตามรอบที่ร้านตั้ง (5–60 นาที) และซิงก์ทั้งร้านทุก 6 ชม.
 

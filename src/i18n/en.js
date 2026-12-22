@@ -1714,4 +1714,11 @@ export default {
   "เมนูบัญชี": "Account menu",
   "ชื่อ-นามสกุล": "Full name",
   "วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้": "You have booked for many other email addresses today. Use this account's email, or try again tomorrow.",
+  "ส่งข้อความถี่เกินไป รอสักครู่แล้วส่งใหม่": "You are sending messages too fast. Wait a moment and try again.",
+  "ใช้ชื่อนี้ไม่ได้ ชื่อต้องไม่มี < > และไม่ใช่ชื่อที่ดูเหมือนทีมงานเช่าง่าย": "This name can't be used. Leave out < and >, and don't use a name that looks like the Easy Rent team.",
+  "{name} นำบัตรประชาชนหรือพาสปอร์ตของตัวเองมาในวันรับรถ": "{name} brings their own ID card or passport on pick-up day",
+  "นำบัตรประชาชนหรือพาสปอร์ตมาในวันรับรถ": "Bring your ID card or passport on pick-up day",
+  "บัตรประชาชนหรือพาสปอร์ตของ{name}": "{name}'s ID card or passport",
+  "บัตรประชาชนหรือพาสปอร์ต": "ID card or passport",
+  "ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ": "The rider has no motorbike licence: the shop may not hand over the bike, and the insurance won't cover an accident",
 };

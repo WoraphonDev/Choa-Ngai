@@ -199,7 +199,9 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.deepEqual(shopMails.map((m) => m.payload.to), ['demo@example.com']);
     assert.equal(shopMails[0].payload.guest.phone, '+66812345678');
     assert.equal(shopMails[0].payload.guest.licence, 'th');
-    assert.equal(shopMails[0].payload.commission, booking.commissionAmount);
+    const [cm] = await worker`select commission_amount from booking.bookings where id = ${booking.id}`;   // not in the traveller's answer (QA L24)
+    assert.equal(shopMails[0].payload.commission, cm.commissionAmount);
+    for (const k of ['commissionAmount', 'commissionRate', 'createdBy', 'updatedBy', 'pinFailedCount', 'remark']) assert.ok(!(k in booking), k);
     assert.equal(shopMails[0].payload.pin, undefined);
   });
 

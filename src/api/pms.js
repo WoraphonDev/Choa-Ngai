@@ -13,6 +13,7 @@ export { ApiError };
 export const MOCK_URL = '/mock-pms/v1';
 export const CHANNEL = 'choungang';
 export const SIGNATURE_HEADER = 'X-ChouNgang-Signature';
+export const TIMESTAMP_HEADER = 'X-ChouNgang-Timestamp';
 
 /** the API calls, one per endpoint of the contract */
 export function createPms({ baseUrl, apiKey }) {
@@ -212,9 +213,10 @@ export function startAutoSync() {
   }, mins * 60e3);
 }
 
-/** HMAC-SHA256 of the raw body, hex: how a webhook receiver checks the signature header (see docs/PMS-API.md) */
-export async function sign(secret, body) {
+/** HMAC-SHA256 of "<timestamp>.<raw body>", hex: how a webhook receiver checks the signature header, with the unix
+    seconds in TIMESTAMP_HEADER (see docs/PMS-API.md) */
+export async function sign(secret, body, timestamp) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body));
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${timestamp}.${body}`));
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

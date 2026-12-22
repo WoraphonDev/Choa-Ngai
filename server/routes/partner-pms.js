@@ -246,7 +246,7 @@ export function pmsWebhook(app, { worker, pms }) {
     if (raw.length > 256 * 1024) return c.json({ error: 'too_large' }, 413);
     const [x] = await worker`select * from pms.connections where id = ${id} and archived_at is null and status <> 'disconnected'`;
     if (!x) return c.json({ error: 'not_found' }, 404);
-    if (!verify(open(x.webhookSecretRef), raw, c.req.header('x-chounngang-signature'))) return c.json({ error: 'bad_signature' }, 401);
+    if (!verify(open(x.webhookSecretRef), raw, c.req.header('x-chounngang-signature'), c.req.header('x-chounngang-timestamp'))) return c.json({ error: 'bad_signature' }, 401);
     let event;
     try { event = JSON.parse(raw); } catch { return c.json({ error: 'bad_json' }, 400); }
     const fresh = await pms.receive(x, event);

@@ -17,7 +17,7 @@ const { SAMPLE_BID, COMMISSION, PREFERRED_COMMISSION } = await vite.ssrLoadModul
 const guides = await vite.ssrLoadModule('/src/guides.js');   // districts and places of each destination (0020)
 const { SAMPLE_TIPS } = await vite.ssrLoadModule('/src/data/guides.js');
 const { SAMPLE_TOURS, SAMPLE_PACKAGES } = await vite.ssrLoadModule('/src/data/tours.js');
-const { DEMO_SPONSORS, DEMO_ADS } = await vite.ssrLoadModule('/src/data/sponsors.js');   // made-up brands for the demo only (ads.sponsors, 0063)   // trips and activities shops sell (0024), packages of a bike + a trip (0026)
+const { DEMO_SPONSORS, DEMO_ADS, DEMO_EN } = await vite.ssrLoadModule('/src/data/sponsors.js');   // made-up brands for the demo only (ads.sponsors, 0063)   // trips and activities shops sell (0024), packages of a bike + a trip (0026)
 await vite.close();
 const photos = JSON.parse(readFileSync('src/data/photos.json', 'utf8'));
 
@@ -109,9 +109,10 @@ const REF_END = out.length;
    After the cities: a sponsor may be shown in one city only (city_id). After the base data, so it stays out of reference.sql ---------- */
 const sponsorAd = (id) => DEMO_ADS.find((a) => a.sponsor === id);
 insert('ads.sponsors', ['id', 'code', 'name', 'tier', 'category_code', 'icon', 'color', 'tagline_th', 'offer_th', 'promo_code', 'cta_th',
-  'ad_title_th', 'ad_text_th', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
-  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id);
+  'ad_title_th', 'ad_text_th', 'tagline_en', 'offer_en', 'cta_en', 'ad_title_en', 'ad_text_en', 'placements', 'city_id', 'starts_on', 'ends_on', 'sort_order'],
+  DEMO_SPONSORS.map((sp, i) => { const ad = sponsorAd(sp.id), en = DEMO_EN[sp.id] || {};
     return [uid('sponsor', sp.id), sp.id, sp.name, sp.tier, sp.cat, sp.icon, sp.color, sp.sub, sp.offer, sp.code, sp.cta, ad?.title ?? null, ad?.text ?? null,
+      en.sub ?? null, en.offer ?? null, en.cta ?? null, ad ? en.title ?? null : null, ad ? en.text ?? null : null,
       raw(`'{${(ad?.places || []).join(',')}}'`), sp.city ? uid('city', sp.city) : null, raw('current_date - 14'),
       raw(sp.tier === 'main' ? 'current_date + 120' : sp.tier === 'gold' ? 'current_date + 60' : 'NULL'), i + 1]; }));
 /* ---------- people ---------- */

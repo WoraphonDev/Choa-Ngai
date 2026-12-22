@@ -147,7 +147,7 @@ describe('application documents', { skip: !ok && 'set DATABASE_URL, DATABASE_WOR
     assert.match(res.headers.get('content-disposition'), /^inline/);
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(res.headers.get('content-security-policy'), "default-src 'none'");
+    assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; sandbox");   // never run as a page (QA L12)
     const [{ storageKey }] = await worker`select storage_key from shop.application_documents where id = ${doc.id}`;
     assert.ok(Buffer.from(await res.arrayBuffer()).equals(await storage.get(storageKey)));
     const [log] = await adminDb`select actor_user_id, after, program_name from sys.audit_log where action = 'application.document.view' and entity_id = ${doc.id} order by id desc limit 1`;

@@ -5,18 +5,18 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, parse, userId } from '../lib/http.js';
+import { body, parse, personName, posesAsTeam, userId } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
-import { bookingDetail } from './customer.js';
+import { bookingDetail, forTraveller } from './customer.js';
 
 const PROFILE = (tx) => tx`id, email, phone, display_name, first_name, last_name, country_code, language, licence_type,
   marketing_opt_in, email_reminders, email_review_requests, email_trip_ideas, created_at`;
 
 const ProfileIn = z.object({
-  firstName: z.string().trim().max(100).nullable().optional(),
-  lastName: z.string().trim().max(100).nullable().optional(),
-  displayName: z.string().trim().min(1).max(100).optional(),
+  firstName: personName().nullable().optional(),
+  lastName: personName().nullable().optional(),
+  displayName: personName().pipe(z.string().min(1)).optional(),
   countryCode: z.string().regex(/^[A-Z]{2}$/).nullable().optional(),
   language: z.enum(['th', 'en']).optional(),
   currency: z.enum(CURRENCIES.map(([c]) => c)).optional(),   // the currency prices are shown in (bookings are in baht)
@@ -43,6 +43,13 @@ export function accountRoutes(sql, worker) {
     const set = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined).map(([k, v]) => [COLUMN[k], v === '' ? null : v]));
     if (!Object.keys(set).length) fail(422, 'nothing_to_change');
     return as(c, async (tx) => {
+      /* a name the reviews would show as the platform's own team: not for a traveller to pick (QA L26) */
+      const named = ['first_name', 'last_name', 'display_name'].filter((k) => posesAsTeam(set[k]));
+      if (named.length) {
+        const [was] = await tx`select first_name, last_name, display_name from core.users where id = ${c.get('userId')}`;
+        const old = { first_name: was?.firstName, last_name: was?.lastName, display_name: was?.displayName };
+        if (named.some((k) => set[k] !== old[k])) fail(422, 'name_not_allowed');
+      }
       const [me] = await tx`update core.users set ${tx(set)} where id = ${c.get('userId')} returning ${PROFILE(tx)}`;
       /* the name on the sign-in record follows, so the account menu and emails agree */
       if (set.display_name) await worker`update auth."user" set name = ${set.display_name}, "updatedAt" = now() where id = ${c.get('userId')}`;
@@ -74,14 +81,27 @@ export function accountRoutes(sql, worker) {
     const uid = c.get('userId');
     const [profile] = await tx`select ${PROFILE(tx)} from core.users where id = ${uid}`;
     const ids = await tx`select id from booking.bookings where customer_id = ${uid} order by created_at`;
-    const bookings = await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)));
+    const bookings = (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forTraveller);
     const saved = await tx`select s.slug, s.name_th, ss.created_at from core.saved_shops ss join shop.shops s on s.id = ss.shop_id where ss.user_id = ${uid} and ss.archived_at is null`;
     const messages = await tx`select t.id as thread_id, s.slug as shop, m.sender_type, m.body, m.created_at
       from msg.threads t join msg.messages m on m.thread_id = t.id join shop.shops s on s.id = t.shop_id
       where t.customer_id = ${uid} order by m.created_at`;
     const signIn = await worker`select "providerId" as provider, "createdAt" as linked_at from auth.account where "userId" = ${uid}`;
+    /* the rest of what is kept about you (PDPA right of access, QA L25): questions to shops, the bell, trip bookings,
+       shop applications and the devices signed in (no session keys) */
+    const questions = await tx`select s.slug as shop, q.body, q.language, q.status, q.answer, q.answered_at, q.created_at
+      from shop.questions q join shop.shops s on s.id = q.shop_id where q.customer_id = ${uid} order by q.created_at`;
+    const notifications = await tx`select kind, title, body, link, read_at, created_at from core.notifications where user_id = ${uid} order by created_at`;
+    const tourBookings = await tx`select b.ref_no, s.slug as shop, b.day, b.start_at, b.adults, b.children, b.total_amount, b.currency, b.first_name, b.last_name,
+        b.email, b.phone, b.country_code, b.pickup_address, b.note, b.status, b.cancelled_at, b.cancel_reason, b.created_at
+      from tour.bookings b join shop.shops s on s.id = b.shop_id where b.customer_id = ${uid} order by b.created_at`;
+    const applications = await tx`select shop_name, bike_count, phone, status, review_message, created_at from shop.applications
+      where user_id = ${uid} and archived_at is null order by created_at`;
+    const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
+        "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
     c.header('content-disposition', `attachment; filename="chounngang-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, bookings, savedShops: saved, messages });
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, tourBookings, savedShops: saved, messages,
+      questions, notifications, shopApplications: applications });
   }));
 
   /* close the account: what can go goes now; the bookings stay with the shop (they must keep them by law), without your account */

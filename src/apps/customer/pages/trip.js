@@ -122,7 +122,10 @@ export default {
         </section>
         <section class="gk-card">
           <h2 class="cn-h3">${T('สิ่งที่ต้องเตรียมวันรับรถ')}</h2>
-          <ul class="cn-checks"><li>${icon('card')}<span>${b.guest.rider ? T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริงของ{name}', { name: esc(`${b.guest.rider.first} ${b.guest.rider.last}`) }) : T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง')}</span></li>
+          <ul class="cn-checks"><li>${icon('card')}<span>${b.guest.licence === 'none'   /* booked without a licence (QA L49) */
+              ? (b.guest.rider ? T('บัตรประชาชนหรือพาสปอร์ตของ{name}', { name: esc(`${b.guest.rider.first} ${b.guest.rider.last}`) }) : T('บัตรประชาชนหรือพาสปอร์ต'))
+              : b.guest.rider ? T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริงของ{name}', { name: esc(`${b.guest.rider.first} ${b.guest.rider.last}`) }) : T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง')}</span></li>
+            ${b.guest.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</span></li>` : ''}
             <li>${icon('key')}<span>${b.guest.rider ? T('หมายเลขการจองและรหัส PIN ด้านบน ส่งให้ผู้ขับขี่ก่อนวันรับรถ') : T('หมายเลขการจองและรหัส PIN ด้านบน')}</span></li>
             <li>${icon('wallet')}<span>${T('เงินมัดจำ {amount} (ได้คืนเมื่อคืนรถ)', { amount: baht(b.deposit) })}${b.payAtShop ? ` ${T('และค่าเช่า {amount}', { amount: baht(b.payAtShop) })}` : ''}</span></li>
             <li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับพนักงานก่อนออกจากร้าน')}</span></li></ul>

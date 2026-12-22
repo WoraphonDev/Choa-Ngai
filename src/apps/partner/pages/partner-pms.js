@@ -7,7 +7,7 @@ import { MODELS, modelByName, typeLabel, shopOf } from '../../../data/catalog.js
 import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, bikesText, daysText, BRAND, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
-import { createPms, syncAll, pullEvents, retryPending, startAutoSync, MOCK_URL, CHANNEL, SIGNATURE_HEADER } from '../../../api/pms.js';
+import { createPms, syncAll, pullEvents, retryPending, startAutoSync, MOCK_URL, CHANNEL, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../../../api/pms.js';
 
 const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`; };
 const secret = () => (store.pms().secret ||= 'whsec_' + [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join(''));
@@ -72,7 +72,7 @@ const demoPage = {
         ${C.field(T('Endpoint URL ที่ต้องใส่ใน PMS'), C.copyField(`${location.origin}/api/webhooks/pms`, { label: T('คัดลอก URL') }))}
         ${C.field('Signing secret (HMAC-SHA256)', C.copyField(secret(), { label: T('คัดลอก secret'), mono: true }))}
         <p class="cn-small">${T('เหตุการณ์:')} <code>availability.updated</code> <code>unit.updated</code> <code>reservation.cancelled</code><br>
-        ${T('ทุกคำขอมีหัว {header} · ต้องมี backend รับ webhook เวอร์ชันหน้าเว็บนี้จึงดึง {events} ตามรอบแทน', { header: `<code>${SIGNATURE_HEADER}</code>`, events: '<code>GET /events</code>' })}</p></div>` })}
+        ${T('ทุกคำขอมีหัว {header} · ต้องมี backend รับ webhook เวอร์ชันหน้าเว็บนี้จึงดึง {events} ตามรอบแทน', { header: `<code>${SIGNATURE_HEADER}</code> + <code>${TIMESTAMP_HEADER}</code>`, events: '<code>GET /events</code>' })}</p></div>` })}
     </div>
     ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน{brand}มาจากตารางนี้', { brand: BRAND }), right: `${C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' })}`, body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
     <div class="cn-pms-grid cn-pms-grid--low">

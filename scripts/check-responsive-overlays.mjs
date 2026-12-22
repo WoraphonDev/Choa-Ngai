@@ -1,4 +1,5 @@
-// Run against a local Vite server, for example: node scripts/check-responsive-overlays.mjs http://localhost:5192
+// Run against a local Vite server with the API running (npm run api: the signed-in checks take the cities, models and
+// shops from it), for example: node scripts/check-responsive-overlays.mjs http://localhost:5192
 import assert from 'node:assert/strict';
 import { launch } from './customer-guide/cdp.mjs';
 
@@ -258,12 +259,15 @@ try {
         '/api/health': {ok:true}, '/api/me': signedIn ? {user:profile,shops:[]} : {}, '/api/me/profile': {profile},
         '/api/auth/get-session': {user:{twoFactorEnabled:true}}, '/api/auth/list-sessions': [],
         '/api/auth/passkey/list-user-passkeys': [{id:'layout',name:longName,createdAt:'2026-12-13T10:00:00Z'}], '/api/auth/list-accounts': [],
-        '/api/auth/sign-in/email-otp': {twoFactorRedirect:true},
+        '/api/sign-in-methods': {email:true,twoFactor:true}, '/api/auth/email-otp/send-verification-otp': {success:true}, '/api/auth/sign-in/email-otp': {twoFactorRedirect:true},
         '/api/admin/me': {role:'admin'},
         '/api/admin/bookings': {bookings:[{refNo:'100.200.300',shop:longName,status:'confirmed',pmsStatus:'conflict',overbookingEscalatedAt:'2026-12-13T10:00:00Z',email,phone:'+66800000003',guest:longName,totalAmount:300,rentalDays:3}],total:1},
         '/api/admin/staff': {staff:[{userId:'test-person',displayName:'Layout Test',email,role:'admin',createdAt:'2026-12-13T10:00:00Z',passkeys:1}],history:[],me:'test-person'},
       };
-      return Promise.resolve(Response.json(replies[url.pathname] ?? {}));
+      /* what is not made up here (the cities, models, shops and settings every page loads at start) comes from the API
+         when one runs (npm run api), else an empty answer: without them the pages stopped at start (QA L52) */
+      if (url.pathname in replies) return Promise.resolve(Response.json(replies[url.pathname]));
+      return fetchPage(input, options).then((r) => (r.ok ? r : Response.json({})), () => Response.json({}));
     };
   ` });
   await check('security badge dot and label stay on one row', async () => {

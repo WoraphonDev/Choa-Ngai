@@ -111,10 +111,11 @@ export function businessRoutes(r, { asShop, audit, storage }) {
   }));
 }
 
-/** a private file shown in place: never cached, never run as a page */
+/** a private file shown in place: never cached, never run as a page · a PDF (kept as sent, it may carry script)
+    downloads instead and is sandboxed (QA L12) */
 export const bookHeaders = (mime, length, key) => ({
   'content-type': mime, 'content-length': String(length),
-  'content-disposition': `inline; filename="bank-book${key.slice(key.lastIndexOf('.'))}"`,
+  'content-disposition': `${mime === 'application/pdf' ? 'attachment' : 'inline'}; filename="bank-book${key.slice(key.lastIndexOf('.'))}"`,
   'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
-  'content-security-policy': "default-src 'none'", 'cross-origin-resource-policy': 'same-origin', 'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'referrer-policy': 'no-referrer',
 });

@@ -226,5 +226,47 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
         }
       }
     });
+
+    it('L21 · ten questions at once still leave at most three open · L30 · at most 20 messages in 10 minutes', async () => {
+      const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: 'reviewer7@example.com' } })).json.token;
+      const asked = await Promise.all(Array.from({ length: 10 }, (_, i) => call('/shops/oldcity-riders/questions', { token, method: 'POST', body: { body: `race question number ${i}` } })));
+      const [{ open }] = await sql`select count(*)::int as open from shop.questions q join shop.shops s on s.id = q.shop_id
+                                   join core.users u on u.id = q.customer_id where s.slug = 'oldcity-riders' and u.email = 'reviewer7@example.com' and q.status = 'open'`;
+      assert.ok(open <= 3, `open ${open}`);
+      assert.ok(asked.some((r) => r.status === 429));
+      let last;
+      for (let i = 0; i < 21; i += 1) last = await call('/me/threads', { token, method: 'POST', body: { shop: 'nimman-wheels', body: `hello ${i}` } });
+      assert.deepEqual([last.status, last.json?.error], [429, 'too_many_messages']);
+    });
+
+    it('L25 · the export has questions, the bell, trips, applications and devices (no session keys) · L24 · no internal fields', async () => {
+      const r = await call('/me/export', { token: demo });
+      assert.equal(r.status, 200);
+      for (const k of ['questions', 'notifications', 'tourBookings', 'shopApplications', 'devices']) assert.ok(Array.isArray(r.json[k]), k);
+      assert.ok(r.json.devices.length >= 1 && r.json.devices.every((d) => !('token' in d)));
+      assert.ok(r.json.bookings.length && r.json.bookings.every((b) => !('commissionAmount' in b) && !('createdBy' in b) && !('remark' in b)));
+    });
+
+    it('L26 · a name: invisible and right-to-left characters go, markup and the team\'s name are refused', async () => {
+      const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: 'reviewer6@example.com' } })).json.token;
+      const set = (displayName) => call('/me/profile', { token, method: 'PATCH', body: { displayName } });
+      const before = (await call('/me/profile', { token })).json.profile.displayName;
+      try {
+        assert.deepEqual([(await set('ทีมงานเช่าง่าย')).json?.error], ['name_not_allowed']);
+        assert.equal((await set('Easy Rent Official')).status, 422);
+        assert.equal((await set('<b>Anna</b>')).status, 422);
+        const ok = await set('\u202eAnna\u200b K.');
+        assert.equal(ok.json?.profile?.displayName, 'Anna K.');
+      } finally { await set(before); }
+    });
+
+    it('L12 · a stored PDF downloads and is sandboxed when opened by its address', async () => {
+      const { bookHeaders } = await import('../routes/partner-business.js');
+      const pdf = bookHeaders('application/pdf', 10, 'x/book.pdf'), jpg = bookHeaders('image/jpeg', 10, 'x/book.jpg');
+      assert.match(pdf['content-disposition'], /^attachment/);
+      assert.match(jpg['content-disposition'], /^inline/);
+      assert.match(pdf['content-security-policy'], /sandbox/);
+    });
   });
 });
+
