@@ -1724,4 +1724,6 @@ export default {
   "พักการลอง PIN ของการจองนี้ไว้ 15 นาที เพื่อกันการเดารหัส": "PIN tries for this booking are paused for 15 minutes, to stop guessing",
   "ถ้าเป็นการจองของคุณ เข้าสู่ระบบด้วยอีเมลหรือเบอร์โทรที่ใช้จอง แล้วดูการจองได้ทันทีโดยไม่ต้องใช้ PIN": "If this is your booking, sign in with the email or phone number you booked with to see it right away, no PIN needed",
   "ชื่อต้องไม่มีเครื่องหมาย < หรือ >": "Names can't contain < or >",
+  "เพิ่ม passkey ให้บัญชีนี้": "Adding a passkey to this account",
+  "ลบ passkey ออกจากบัญชีนี้": "Removing a passkey from this account",
 };

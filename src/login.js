@@ -347,8 +347,14 @@ export async function turnOffTwoFactor() {
 }
 
 /** Add a passkey to the signed-in account, so next time is one touch. */
-export async function addPasskey() {
+export async function addPasskey({ again = false } = {}) {
   const r = await (await authClient()).passkey.addPasskey({ name: `${BRAND} · ${navigator.platform || T('อุปกรณ์นี้')}` }).catch((err) => ({ error: err }));
+  /* a passkey is added only from a sign-in in the last 10 minutes (server/better-auth.js FRESH_ONLY, FIX-01): confirm it
+     is you in place, then try once more */
+  if (r?.error?.code === 'REAUTH_REQUIRED' && !again) {
+    const { confirmIdentity } = await import('./reauth.js');
+    return (await confirmIdentity({ what: T('เพิ่ม passkey ให้บัญชีนี้') })) ? addPasskey({ again: true }) : false;
+  }
   /* a back office team member who has a passkey adds another only when signed in with one (server/better-auth.js) */
   if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(r.error.code === 'PASSKEY_SESSION_REQUIRED' ? STRONG_FIRST() : T('เพิ่ม passkey ไม่สำเร็จ'), { warn: true }); return false; }
   toast(T('เพิ่ม passkey แล้ว ครั้งหน้าเข้าสู่ระบบได้ด้วยลายนิ้วมือหรือใบหน้า'), { icon: 'key' });

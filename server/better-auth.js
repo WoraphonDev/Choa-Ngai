@@ -117,9 +117,12 @@ const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/rev
   '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
 const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
 export const authPathAllowed = (path = '') => AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p));
-/* turning the authenticator app on or off, or new backup codes: only from a sign-in made in the last few minutes, as
-   risky shop work (lib/reauth.js), so a session someone took cannot switch it (pentest round 2, M12) */
-const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
+/* turning the authenticator app on or off, new backup codes, adding or removing a passkey: only from a sign-in made in
+   the last few minutes, as risky shop work (lib/reauth.js), so a session someone took cannot switch them (pentest round
+   2, M12). A passkey added from an old session would give a fresh sign-in for every risky step and outlive "sign out
+   everywhere" (FIX-01) */
+const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes',
+  '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
 /* sign-ins whose answer would carry the new session's token (the browser gets it as a cookie) */
 const SIGNED_IN_BY = new Set(['/sign-in/email-otp', '/phone-number/verify', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/passkey/verify-authentication']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,7 +174,17 @@ export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = con
   if (!s) return;
   try {
     const staff = await staffOf(worker, s.user.id);
-    if (!staff) return;
+    if (!staff) {
+      /* anyone else hears of it too: a passkey added by someone who got into the account is how they would stay (FIX-01) */
+      const [u] = await worker`select u.email, u.language, (select count(*) from auth.passkey k where k."userId" = ${s.user.id})::int as passkeys
+                               from core.users u where u.id = ${s.user.id}::uuid and u.archived_at is null`;
+      if (u?.email && !/\.invalid$/.test(u.email)) {
+        await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                     values ('email.account_passkey', 'core.users', ${s.user.id},
+                             ${worker.json({ to: u.email, lang: u.language === 'en' ? 'en' : 'th', added, passkeys: u.passkeys, securityUrl: siteUrl ? `${siteUrl}/#/account/security` : null })})`;
+      }
+      return;
+    }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${s.user.id}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
       const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
@@ -265,7 +278,9 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').filter(Boolean)],
     emailAndPassword: { enabled: false },   // no passwords, by design
     socialProviders: social,
-    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24,
+    /* freshAge: what Better Auth's own fresh-session checks take (adding a passkey among them) is the 10 minutes of
+       lib/reauth.js, not its default 24 hours (FIX-01) */
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24, freshAge: REAUTH_MINUTES * 60,
       /* how this session was signed in: the back office (server/admin/) takes passkey sessions only (0013_back_office.sql) */
       additionalFields: { signInMethod: { type: 'string', required: false, input: false },
         signInApp: { type: 'string', required: false, input: false } } },   // 'site' or 'admin' (0040_admin_sessions.sql)

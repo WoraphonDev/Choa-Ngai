@@ -695,6 +695,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     return asShop(c, async (tx) => {
       const mine = await notStaff(tx);
       if (mine === 'manager' && v.role !== 'staff') fail(403, 'owner_only_role');
+      /* a manager runs the shop's prices, details and money settings: inviting one is as risky as making one (FIX-10) */
+      if (v.role === 'manager') needFresh(c);
       const [{ id }] = await tx`select shop.invite_member(${v.email}::citext, ${v.role}) as id`;
       const [shop] = await tx`select name_th, language from shop.shops where id = ${c.get('shopId')}`;
       const [me] = await tx`select display_name from core.users where id = ${c.get('userId')}`;
@@ -703,6 +705,15 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
                values ('email.shop_invite', 'shop.shop_invites', ${id},
                        ${tx.json({ to: v.email, shopName: shop.nameTh, role: v.role, inviter: me?.displayName ?? null, expiresAt: inv.expiresAt, lang: shop.language })})`;
       await audit(tx, c, 'shop.team_invite', 'shop.shop_invites', id, null, { email: v.email, role: v.role });
+      /* the shop's other owners hear of a new manager invited (FIX-10) */
+      if (v.role === 'manager') {
+        const owners = (await tx`select * from shop.team_members()`).filter((m) => m.role === 'owner' && !m.isMe && m.email && !/\.invalid$/.test(m.email));
+        for (const o of owners) {
+          await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                   values ('email.shop_manager_invited', 'shop.shop_invites', ${id},
+                           ${tx.json({ to: o.email, lang: shop.language === 'en' ? 'en' : 'th', shopName: shop.nameTh, invited: v.email, inviter: me?.displayName ?? null })})`;
+        }
+      }
       onQueued();
       return c.json(await teamOf(tx), 201);
     });

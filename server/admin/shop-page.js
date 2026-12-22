@@ -15,6 +15,7 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
 import { reasonTexts, FIX_DAYS } from '../lib/application-review.js';
 import { choicesOf, mustChoose, namesOf } from '../lib/choices.js';
 import { photosOf } from '../lib/onboarding.js';
@@ -111,7 +112,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
   });
 
   r.put('/shops/:id/commission', async (c) => {
-    adminOnly(c);   // money: admins only, like suspending a shop
+    adminOnly(c); needFresh(c);   // a shop's commission is money: a recent sign-in (QA audit M3)   // money: admins only, like suspending a shop
     const input = parse(z.object({ rate: percent, reason, notify: z.boolean().default(true) }), await body(c));
     return as(db, c, async (tx) => {
       const s = await shopOf(tx, c);
@@ -127,7 +128,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
   });
 
   r.post('/shops/:id/commission-deals', async (c) => {
-    adminOnly(c);
+    adminOnly(c); needFresh(c);   // a shop's commission is money: a recent sign-in (QA audit M3)
     const input = parse(z.object({ rate: percent, startsOn: isoDay, endsOn: isoDay, reason, notify: z.boolean().default(true) }), await body(c));
     return as(db, c, async (tx) => {
       const s = await shopOf(tx, c);
@@ -149,7 +150,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
   });
 
   r.delete('/shops/:id/commission-deals/:deal', async (c) => {
-    adminOnly(c);
+    adminOnly(c); needFresh(c);   // a shop's commission is money: a recent sign-in (QA audit M3)
     const input = parse(z.object({ reason }), await body(c));
     return as(db, c, async (tx) => {
       const s = await shopOf(tx, c);

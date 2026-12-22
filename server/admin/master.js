@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
 import { forgetSettings } from '../lib/settings.js';
 import { forgetChoices } from '../lib/choices.js';
 import { LISTS } from '../../src/data/choices.js';
@@ -134,6 +135,9 @@ const ChoiceText = {
     .transform((a) => (a && a.length < 3 ? [...new Set(a)] : null)),   // all three = everyone
 };
 
+/* settings that are money: the platform's commission, prices, insurance, ads. Changing one needs a sign-in in the last
+   10 minutes, like the other money work (adminRisky, app.js; QA audit M3) */
+const MONEY = /^(commission|preferred|pricing|insurance|ads)\./;
 export function mountMaster(r, { db, as, audit, adminOnly }) {
   r.get('/choices', (c) => as(db, c, async (tx) => {
     const rows = await tx`select k.id, k.list_code, k.code, k.name_th, k.name_en, k.name_zh, k.detail_th, k.detail_en, k.audiences, k.is_system,
@@ -233,6 +237,7 @@ export function mountMaster(r, { db, as, audit, adminOnly }) {
   r.put('/settings/:key', async (c) => {
     adminOnly(c);
     const key = parse(z.string().regex(/^[a-z][a-z0-9_.]{2,59}$/), c.req.param('key'));
+    if (MONEY.test(key)) needFresh(c);
     const input = parse(z.object({ value: z.unknown(), reason, rowVersion: version }), await body(c));
     const out = await as(db, c, async (tx) => {
       const [s] = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings where key = ${key} and archived_at is null for update`;
@@ -257,6 +262,7 @@ export function mountMaster(r, { db, as, audit, adminOnly }) {
     adminOnly(c);
     const input = parse(z.object({ reason, changes: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_.]{2,59}$/), value: z.unknown(), rowVersion: version }))
       .min(1).max(20).refine((a) => new Set(a.map((x) => x.key)).size === a.length, 'duplicate') }), await body(c));
+    if (input.changes.some((x) => MONEY.test(x.key))) needFresh(c);
     const out = await as(db, c, async (tx) => {
       const rows = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings
         where key = any(${input.changes.map((x) => x.key)}) and archived_at is null order by key for update`;

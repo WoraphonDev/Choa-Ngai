@@ -947,6 +947,25 @@ const TEMPLATES = {
       link, cta,
     });
   },
+  /* anyone's account (not on the team): a passkey was added or removed (server/better-auth.js, FIX-01) */
+  'email.account_passkey': (p, ctx) => {
+    const en = langOf(p) === 'en', link = p.securityUrl || `${ctx.siteUrl}/#/account/security`;
+    return onboardMail(p, ctx, en ? {
+      subject: p.added ? 'A passkey was added to your Easy Rent account' : 'A passkey was removed from your Easy Rent account',
+      headline: p.added ? 'A new passkey can sign in to your account' : 'A passkey was removed',
+      lines: [p.added ? 'A passkey was just added to this Easy Rent account. It signs in with a fingerprint, a face or a phone, without a code.' : 'A passkey was just removed from this Easy Rent account.',
+        `This account now has ${p.passkeys} passkey${p.passkeys === 1 ? '' : 's'}.`,
+        'If this was not you, open your security page, remove any passkey you do not know and sign out of every device.'],
+      cta: 'Open my security page', link,
+    } : {
+      subject: p.added ? 'มีการเพิ่ม passkey ในบัญชีเช่าง่ายของคุณ' : 'มีการลบ passkey ออกจากบัญชีเช่าง่ายของคุณ',
+      headline: p.added ? 'มี passkey ใหม่ที่เข้าสู่ระบบบัญชีของคุณได้' : 'passkey ถูกลบออกแล้ว',
+      lines: [p.added ? 'เพิ่งมีการเพิ่ม passkey ให้บัญชีเช่าง่ายนี้ passkey เข้าสู่ระบบได้ด้วยลายนิ้วมือ ใบหน้า หรือโทรศัพท์ โดยไม่ต้องใช้รหัส' : 'เพิ่งมีการลบ passkey ออกจากบัญชีเช่าง่ายนี้',
+        `ตอนนี้บัญชีนี้มี passkey ${p.passkeys} อัน`,
+        'ถ้าไม่ใช่คุณ ให้เปิดหน้าความปลอดภัย ลบ passkey ที่ไม่รู้จัก แล้วออกจากระบบทุกอุปกรณ์'],
+      cta: 'เปิดหน้าความปลอดภัย', link,
+    });
+  },
   /* a team member turned the authenticator app (two-step sign-in) on or off for their own account (server/better-auth.js) */
   'email.staff_two_factor': (p, ctx) => {
     const en = langOf(p) === 'en', link = p.securityUrl || `${ctx.siteUrl}/#/account/security`, cta = STW[en ? 'en' : 'th'].keys;
@@ -991,6 +1010,20 @@ const TEMPLATES = {
       link: `${ctx.siteUrl}/partner/`,
     });
   },
+  /* another owner of the shop invited a manager (server/routes/partner.js, FIX-10) */
+  'email.shop_manager_invited': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shopName}: a manager was invited`,
+    headline: 'A new manager was invited to your shop',
+    lines: [`${p.inviter || 'Another owner'} invited ${p.invited} to be a manager of ${p.shopName} on Easy Rent.`,
+      'A manager handles bookings, prices, shop details and promotion. If you did not expect this, remove the invitation on the shop site under Team.'],
+    cta: 'Open the team page', link: `${ctx.siteUrl}/partner/#/team`,
+  } : {
+    subject: `${p.shopName}: มีการเชิญผู้จัดการ`,
+    headline: 'มีการเชิญผู้จัดการคนใหม่เข้าร้านของคุณ',
+    lines: [`${p.inviter ? `คุณ${p.inviter}` : 'เจ้าของอีกคน'}เชิญ ${p.invited} เป็นผู้จัดการของร้าน ${p.shopName} บนเช่าง่าย`,
+      'ผู้จัดการดูแลการจอง ราคา ข้อมูลร้าน และโปรโมตได้ ถ้าไม่ได้คาดไว้ ให้ยกเลิกคำเชิญในเว็บร้าน หน้าพนักงาน'],
+    cta: 'เปิดหน้าพนักงาน', link: `${ctx.siteUrl}/partner/#/team`,
+  }),
   'email.shop_change_approved': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: your shop details are updated`,
     headline: 'We approved the change to your shop details',

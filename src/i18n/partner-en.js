@@ -1669,4 +1669,5 @@ export default {
   "ไฟล์นี้ว่างเปล่า เลือกรูปใหม่": "This file is empty. Pick another photo.",
   "รูปด้านนี้เพิ่งถูกส่งไปแล้ว โหลดหน้าใหม่เพื่อดูรูปล่าสุด": "A photo of this side was just sent. Reload to see the latest.",
   "มีวันปิดร้านในช่วงนี้อยู่แล้ว แก้หรือลบอันเดิมก่อน": "These days are already closed. Change or remove that closure first.",
+  "เชิญผู้จัดการเข้าร้าน": "Inviting a manager to the shop",
 };

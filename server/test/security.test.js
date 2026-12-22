@@ -139,6 +139,45 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.deepEqual([r.status, r.json?.error], [403, 'reauth_required']);
     });
 
+    it('FIX-01 · adding or removing a passkey needs a sign-in from the last 10 minutes', async () => {
+      const t = await signIn('reviewer3@example.com');
+      await age(t);
+      const opts = await call('/auth/passkey/generate-register-options', { token: t });
+      assert.deepEqual([opts.status, opts.json?.error], [403, 'reauth_required']);
+      const reg = await call('/auth/passkey/verify-registration', { token: t, method: 'POST', body: { response: {} } });
+      assert.deepEqual([reg.status, reg.json?.error], [403, 'reauth_required']);
+      const del = await call('/auth/passkey/delete-passkey', { token: t, method: 'POST', body: { id: 'x' } });
+      assert.deepEqual([del.status, del.json?.error], [403, 'reauth_required']);
+      const fresh = await signIn('reviewer3@example.com');   // signed in just now: the options come
+      assert.equal((await call('/auth/passkey/generate-register-options', { token: fresh })).status, 200);
+    });
+
+    it('FIX-01 · a passkey added or removed is emailed to anyone, not only the team', async () => {
+      const { noteStaffPasskey } = await import('../better-auth.js');
+      const [u] = await worker`select id from core.users where email = 'reviewer4@example.com'`;
+      const before = (await worker`select count(*)::int as n from sys.outbox where event_type = 'email.account_passkey' and payload->>'to' = 'reviewer4@example.com'`)[0].n;
+      await noteStaffPasskey(worker, { path: '/passkey/verify-registration', context: { returned: { id: 'k' }, session: { user: { id: u.id }, session: { signInMethod: 'email_otp' } } }, headers: new Headers() }, { siteUrl: 'http://localhost:5192', secret: 'x'.repeat(40), log: { error: () => {} } });
+      const [after] = await worker`select count(*)::int as n, (array_agg(payload->>'added' order by id desc))[1] as added from sys.outbox
+                                   where event_type = 'email.account_passkey' and payload->>'to' = 'reviewer4@example.com'`;
+      assert.equal(after.n, before + 1);
+      assert.equal(after.added, 'true');
+      const { render } = await import('../messages.js');
+      assert.match(render('email.account_passkey', { to: 'a@example.com', lang: 'th', added: true, passkeys: 1 }).subject, /passkey/);
+    });
+
+    it('FIX-10 · inviting a manager needs a recent sign-in; inviting staff does not', async () => {
+      const t = await signIn('demo@example.com');
+      await age(t);
+      const nimman = (await sql`select id from shop.shops where slug = 'nimman-wheels'`)[0].id;
+      const mgr = await call('/partner/team/invites', { token: t, shop: nimman, method: 'POST', body: { email: `mgr-${Date.now()}@example.test`, role: 'manager' } });
+      assert.deepEqual([mgr.status, mgr.json?.error], [403, 'reauth_required']);
+      const email = `staff-${Date.now()}@example.test`;
+      const st = await call('/partner/team/invites', { token: t, shop: nimman, method: 'POST', body: { email, role: 'staff' } });
+      assert.equal(st.status, 201);
+      const inv = st.json.invites.find((i) => i.email === email);
+      if (inv) await call(`/partner/team/invites/${inv.id}`, { token: t, shop: nimman, method: 'DELETE' });
+    });
+
     it('M11 · closing the account needs a recent sign-in', async () => {
       const t = await signIn('reviewer2@example.com');
       await age(t);

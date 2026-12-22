@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
 import { bookingDetail, queueTeamMail } from '../routes/customer.js';
 import { queueAfterChange } from '../pms/queue.js';
 import { mustChoose, nameNow } from '../lib/choices.js';
@@ -80,6 +81,8 @@ export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
     const res = await as(db, c, async (tx) => {
       const b = await locked(tx, c);
       if (b.status !== 'confirmed') fail(409, 'not_cancellable', { status: b.status });
+      /* letting a traveller off a fee they owe is money: a sign-in in the last 10 minutes (QA audit L4) */
+      if (input.fee === 'waive' && Number(b.cancelFeeNow) > 0) needFresh(c);
       const { fee, trips } = await cancelAsTeam(tx, c, audit, b, input);
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`), cancelFee: fee, tripsGone: trips });
     });

@@ -905,6 +905,21 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       assert.equal((await adm(`/shops/${id}/open`, { token: staff, method: 'PUT', body: { reason: 'โทรคุยกับเจ้าของแล้ว' } })).json.error, 'not_found');   // fresh: on to the shop
     });
 
+    it('QA audit M3 L4 · money settings, a shop\'s commission, waiving a fee and blocking a customer ask for a recent sign-in', async () => {
+      const old = await login('admin@example.com');
+      await worker`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${old.split('.')[0]}`;
+      const id = '00000000-0000-4000-8000-000000000000', reason = 'ทดสอบการยืนยันตัวตนซ้ำ';
+      const [rate] = await worker`select row_version from sys.settings where key = 'commission.rate'`;
+      assert.equal((await adm('/settings/commission.rate', { token: old, method: 'PUT', body: { value: 0.11, rowVersion: rate.rowVersion, reason } })).json.error, 'reauth_required');
+      assert.equal((await adm('/settings', { token: old, method: 'PUT', body: { reason, changes: [{ key: 'insurance.small_per_day', value: 5000, rowVersion: 1 }] } })).json.error, 'reauth_required');
+      assert.equal((await adm(`/shops/${id}/commission`, { token: old, method: 'PUT', body: { rate: 0.01, reason } })).json.error, 'reauth_required');
+      assert.equal((await adm(`/shops/${id}/commission-deals`, { token: old, method: 'POST', body: {} })).json.error, 'reauth_required');
+      assert.equal((await adm(`/customers/${id}/block`, { token: old, method: 'POST', body: { reason } })).json.error, 'reauth_required');
+      /* a setting that is not money is not asked again (the reason is too short: it got past the sign-in check) */
+      const [days] = await worker`select row_version from sys.settings where key = 'review.days'`;
+      assert.notEqual((await adm('/settings/review.days', { token: old, method: 'PUT', body: { value: 31, rowVersion: days.rowVersion, reason: 'x' } })).json.error, 'reauth_required');
+    });
+
     it('cannot touch money, or a booking\'s price, dates or bikes (it may only cancel or mark a no-show, 0057)', async () => {
       await assert.rejects(adminDb`select 1 from pay.payments limit 1`, { code: '42501' });
       await assert.rejects(adminDb`select 1 from pay.payouts limit 1`, { code: '42501' });

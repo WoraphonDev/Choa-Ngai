@@ -20,6 +20,7 @@ if (typeof document !== 'undefined') {
 /** what is being confirmed, in the shop's words */
 const WHAT = [
   [/^\/partner\/team\/members\//, 'PUT', () => T('เปลี่ยนบทบาทในทีม')],
+  [/^\/partner\/team\/invites$/, 'POST', () => T('เชิญผู้จัดการเข้าร้าน')],
   [/^\/partner\/team\/members\//, 'DELETE', () => T('นำผู้จัดการออกจากทีม')],
   [/^\/partner\/policy$/, 'PUT', () => T('เปลี่ยนเงื่อนไขการยกเลิกที่ลูกค้าทุกคนเห็น')],
   [/^\/partner\/business$/, 'PUT', () => T('แก้ข้อมูลภาษีและบัญชีที่รับเงินค่าเช่า')],
@@ -30,6 +31,7 @@ const WHAT = [
   [/^\/partner\/fleet\/[^/]+$/, 'DELETE', () => T('ลบรุ่นรถนี้ออกจากร้าน')],
   [/\/overbooking$/, 'POST', () => T('ยกเลิกการจองนี้และแจ้งลูกค้า')],
   [/^\/me\/delete$/, 'POST', () => T('ลบบัญชีของคุณ')],
+  [/^\/auth\/passkey\/delete-passkey$/, 'POST', () => T('ลบ passkey ออกจากบัญชีนี้')],
   /* the back office (server/admin/app.js adminRisky) */
   [/^\/admin\/applications\//, 'PUT', () => 'อนุมัติใบสมัครและสร้างร้าน'],
   [/^\/admin\/shops\/[^/]+\/business\/review$/, 'PUT', () => 'อนุมัติบัญชีรับเงินของร้าน'],
@@ -38,6 +40,10 @@ const WHAT = [
   [/^\/admin\/shops\/[^/]+(\/close|\/reopen)?$/, 'any', () => 'ปิดหรือเปิดร้านอีกครั้ง'],
   [/^\/admin\/staff/, 'any', () => 'เปลี่ยนทีมงานหลังบ้าน'],
   [/^\/admin\/(booking-money|invoices|charge-drafts)/, 'any', () => 'งานเรื่องเงิน'],
+  [/^\/admin\/settings/, 'PUT', () => 'แก้ค่ากลางเรื่องเงิน (ค่าคอมมิชชัน ราคา ประกัน โฆษณา)'],
+  [/^\/admin\/shops\/[^/]+\/commission/, 'any', () => 'แก้ค่าคอมมิชชันของร้าน'],
+  [/^\/admin\/bookings\/[^/]+\/cancel$/, 'POST', () => 'ยกเลิกการจองและยกเว้นค่ายกเลิก'],
+  [/^\/admin\/customers\/[^/]+\/block$/, 'POST', () => 'บล็อกลูกค้าไม่ให้จองใหม่'],
   [/^\/partner\/tour-departures\/[^/]+\/close$/, 'POST', () => T('ปิดรอบทริปและยกเลิกการจองของลูกค้าทุกคนในวันนั้น')],
   [/^\/auth\/two-factor\/disable$/, 'POST', () => T('ปิดการยืนยันด้วยแอป')],
   [/^\/auth\/two-factor\/(enable|generate-backup-codes)$/, 'POST', () => T('ตั้งค่าการยืนยันด้วยแอป')],
