@@ -3679,7 +3679,7 @@ small { font-size: max(11px, .8333em); }
 .gk-gt__corner small, .gk-gt__name small, .gk-adb__zone small, .gk-adb__wk span, .gk-adb__pay small, .gk-ads__m dt, .gk-slr__stat dt,
 .gk-pord__err small, .gk-usage__amt small, .gk-wz__lbl small, .gk-tleft__word, .gk-tleft--sm .gk-tleft__label { font-size: 12px; }
 .gk-chat__meta, .gk-side__group, .gk-av--sm { font-size: 12px; }
-code { font-size: max(11px, .9em); }
+code { font-size: max(12px, .9em); }   /* the back office's setting keys were 11px (FIX-17) */
 
 /* QA L38: Chinese text (the zh-Hans pages and Chinese previews) in Chinese fonts: without them a browser may draw some
    characters in their Japanese forms */
