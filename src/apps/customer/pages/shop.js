@@ -75,9 +75,9 @@ const mapOpts = (shop) => {
   return {
     centre: { at: cityOf(shop.city).at, name: cityOf(shop.city).centre }, zoom: 14,
     points: [{ id: shop.id, at: shop.at, shape: 'pin', title: shop.name, tone: 'main',
-      html: shopMini({ img: shopCover(shop), name: shop.name, score: shop.score, lines: [`${esc(shop.area)}, ${cityOf(shop.city).name}`, `${scoreWord(shop.score)} · ${T('{n} รีวิว', { n: shop.reviews })}`, T('ร้านที่คุณกำลังดู')] }) },
+      html: shopMini({ img: shopCover(shop), name: shop.name, score: shop.score, lines: [`${esc(shop.area)}, ${esc(cityOf(shop.city).name)}`, `${scoreWord(shop.score)} · ${T('{n} รีวิว', { n: shop.reviews })}`, T('ร้านที่คุณกำลังดู')] }) },
       ...near.map((x) => ({ id: x.id, at: x.at, shape: 'pin', title: x.name, tone: 'soft',
-        html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: x.name, score: x.score, lines: [`${esc(x.area)}, ${cityOf(x.city).name}`, `${scoreWord(x.score)} · ${T('{n} รีวิว', { n: x.reviews })}`],
+        html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: x.name, score: x.score, lines: [`${esc(x.area)}, ${esc(cityOf(x.city).name)}`, `${scoreWord(x.score)} · ${T('{n} รีวิว', { n: x.reviews })}`],
           price: `<small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...x.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small>` }) }))],
   };
 };

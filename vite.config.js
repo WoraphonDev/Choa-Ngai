@@ -9,20 +9,24 @@ const argv = process.argv, port = argv[argv.indexOf('--port') + 1];
 /* what the built pages may load (a <meta> CSP, so it holds wherever the HTML is served from; frame-ancestors, which a
    <meta> cannot set, comes from the API's header, server/lib/guard.js). Scripts only from this site: the pre-paint
    code lives in public/boot.js and public/ssr-boot.js for this. The map: style, tiles, glyphs and sprites from
-   OpenFreeMap, its worker from this site (src/map.js) and blob: images. Photos from this site or the bucket (any
-   https image: harmless, and the bucket's address is set per server). Not in development: Vite's live reload needs more. */
+   OpenFreeMap, its worker from this site (src/map.js) and blob: images. Photos from this site or the bucket: its
+   address (UPLOAD_PUBLIC_URL) is read when the pages are built (the Dockerfile's build argument), so no other host can
+   serve a picture into a page. Forms post only to this site (FIX-26). Not in development: Vite's live reload needs more. */
+const originOf = (u) => { try { return u ? new URL(u).origin : ''; } catch { return ''; } };
+const BUCKET = originOf(process.env.UPLOAD_PUBLIC_URL);
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
+  `img-src 'self' data: blob:${BUCKET ? ` ${BUCKET}` : ''}`,
   "connect-src 'self' https://tiles.openfreemap.org",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
+  "form-action 'self'",
 ].join('; ');
 const csp = () => ({
   name: 'csp-meta', apply: 'build',

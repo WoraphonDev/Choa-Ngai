@@ -117,7 +117,7 @@ export default {
       const sec = (key, title, sub, body, more = '') => `<section class="cn-ap__sec" data-sec="${key}"><div class="cn-ap__shead"><div><h2 class="cn-h2">${title}</h2>${sub ? `<p class="cn-muted">${sub}</p>` : ''}</div>${more}</div>${body}</section>`;
       const seeAll = (key, n) => (n > ROW ? `<button type="button" class="gk-btn gk-btn--sm" data-all="${key}" aria-expanded="false"><span>${T('ดูทั้งหมด {n}', { n })}</span>${icon('down')}</button>` : '');
       browse.innerHTML = `
-        ${sec('kinds', T('เลือกตามประเภท'), '', `<div class="cn-ap__kinds">${kinds.map(({ c, n }) => `<button type="button" class="cn-ap__kind" data-kind="${c}" aria-expanded="false"><span class="cn-ap__ico">${icon(CATEGORY_ICON[c] || 'pin')}</span><b>${catName(c)}</b><small>${acts(n)}</small></button>`).join('')}</div>
+        ${sec('kinds', T('เลือกตามประเภท'), '', `<div class="cn-ap__kinds">${kinds.map(({ c, n }) => `<button type="button" class="cn-ap__kind" data-kind="${c}" aria-expanded="false"><span class="cn-ap__ico">${icon(CATEGORY_ICON[c] || 'pin')}</span><b>${esc(catName(c))}</b><small>${acts(n)}</small></button>`).join('')}</div>
           <div class="cn-ap__panel" data-panel="kinds" hidden></div>`)}
         ${popular.length >= 3 ? sec('popular', T('ยอดนิยมช่วงนี้'), T('จองมากที่สุดใน 7 วันที่ผ่านมา'), shelf('popular', popular)) : ''}
         ${packs.length ? sec('packages', T('แพ็กเกจรถ + ทริป'), T('เช่ารถและจองทริปกับร้านเดียวกัน ร้านลดให้เมื่อจองพร้อมกัน'), shelf('packages', packs, packageCard)) : ''}

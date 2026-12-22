@@ -350,6 +350,17 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.equal(r.status, 201, JSON.stringify(r.json));
       refs.push(r.json.booking.refNo);
     });
+
+    it('FIX-03 · a shop\'s name, area and address refuse markup and lose invisible characters', async () => {
+      const { plainName } = await import('../lib/http.js');
+      assert.equal(plainName(2, 100).safeParse('<a href=//evil.test>คลิก</a>').success, false);
+      assert.equal(plainName(2, 100).safeParse('<img src=x onerror=alert(1)>').success, false);
+      assert.equal(plainName(2, 100).parse('  นิมมาน\u200bเหมินท์ \u202e'), 'นิมมานเหมินท์');
+      assert.equal(plainName(2, 100).safeParse('x').success, false);   // still at least two characters
+      const nimman = (await sql`select id from shop.shops where slug = 'nimman-wheels'`)[0].id;
+      const r = await call('/partner/details/change', { token: demo, shop: nimman, method: 'POST', body: { areaName: '<b>x</b>' } });
+      assert.equal(r.status, 422);   // the change request is refused before it reaches the team
+    });
   });
 });
 

@@ -24,7 +24,7 @@ const tripCard = (b) => {
     <div class="cn-trip__main">
       <p class="cn-trip__top">${C.tag(label, tone)}${when(b) ? `<span>${icon('clock')}${when(b)}</span>` : ''}</p>
       <h3><a href="${href}">${esc(shop.name)}</a></h3>
-      <p class="cn-trip__meta">${icon('pin')}${esc(shop.area)}, ${cityOf(shop.city).name}</p>
+      <p class="cn-trip__meta">${icon('pin')}${esc(shop.area)}, ${esc(cityOf(shop.city).name)}</p>
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
       <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
     </div>

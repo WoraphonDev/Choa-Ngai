@@ -67,7 +67,7 @@ export default {
     return {
       eyebrow: T('หมายเลขการจอง {ref}', { ref: b.id }),
       title: fresh ? T('ยืนยันการจองแล้ว') : shop.name,
-      sub: `${esc(shop.area)}, ${cityOf(shop.city).name} · ${bikesText(b.bikes)} · ${T('จองเมื่อ {date}', { date: dShort(b.createdAt) })}`,
+      sub: `${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${bikesText(b.bikes)} · ${T('จองเมื่อ {date}', { date: dShort(b.createdAt) })}`,
       actions: (['confirmed', 'riding'].includes(b.status) ? C.btn(T('เพิ่มลงปฏิทิน'), { icon: 'calendar', attrs: 'data-cal aria-haspopup="menu"' }) : '')
         + C.btn(T('พิมพ์ใบยืนยัน'), { icon: 'printer', attrs: 'data-print' }),
     };

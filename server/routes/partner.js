@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, CALENDAR_DAYS, day, parse, phone, ref, todayTh, userId, uuid } from '../lib/http.js';
+import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
 import { notifyReply, notifyStep } from '../lib/notify.js';
@@ -399,8 +399,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
 
   const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
   const ProfileIn = z.object({
-    nameTh: z.string().trim().min(2).max(150), nameEn: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 '&.,()-]{1,149}$/, 'latin'),
-    areaName: z.string().trim().min(2).max(100), address: z.string().trim().min(5).max(500),
+    nameTh: plainName(2, 150), nameEn: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 '&.,()-]{1,149}$/, 'latin'),
+    areaName: plainName(2, 100), address: plainName(5, 500),
     lat: z.number().min(5).max(21), lng: z.number().min(97).max(106),   // Thailand
     phone, email: z.string().trim().email().max(254).optional().or(z.literal('')),
     openTime: time, closeTime: time, depositPerBike: z.number().int().min(0).max(5_000_000),
