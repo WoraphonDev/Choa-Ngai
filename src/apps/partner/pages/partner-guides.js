@@ -11,6 +11,7 @@ import { PLACE_KINDS, LEGAL_SECTIONS, TIP_MIN, TIP_MAX, TIP_PENDING_MAX, officia
 import { myGuide, writeTip, withdrawTip } from '../../../guides.js';
 import { linkTo } from '../../shell.js';
 import { T, LANG } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const nm = (o) => (LANG === 'en' && o?.en) || o?.th;   // a name in the site's language (places carry th and en)
 
@@ -117,7 +118,7 @@ export default {
           draw();
           toast(T('ส่งให้ทีมงานตรวจแล้ว ขึ้นในคู่มือเมื่อผ่านการตรวจ'), { icon: 'check' });
         } catch (err) {
-          toast(PROBLEM[err.code] || T('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' });
+          toast(PROBLEM[err.code] || errorText(err) || T('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' });
           btn.disabled = false;
         }
       });
@@ -133,7 +134,7 @@ export default {
         G.tips = G.tips.filter((x) => x.id !== t.id);
         draw();
         toast(T('ถอนเคล็ดลับแล้ว'), { icon: 'check' });
-      } catch (err) { toast(err.code === 'sample' ? T('เคล็ดลับตัวอย่างถอนไม่ได้') : T('ถอนไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' }); }
+      } catch (err) { toast(err.code === 'sample' ? T('เคล็ดลับตัวอย่างถอนไม่ได้') : errorText(err) || T('ถอนไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' }); }
     });
     myGuide().then((g) => { if (!alive) return; G = g; draw(); })
       .catch(() => { if (alive) host.innerHTML = C.empty('alert', T('โหลดคู่มือจุดหมายไม่ได้'), T('ลองใหม่อีกครั้ง'), C.btn(T('ลองอีกครั้ง'), { variant: 'primary', icon: 'refresh', attrs: 'data-retry' })); });

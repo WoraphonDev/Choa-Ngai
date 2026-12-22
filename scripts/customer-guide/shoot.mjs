@@ -155,7 +155,7 @@ if (want('shop')) await session(async (p) => {
 /* ---------- 5 · paid online, then cancel: the refund ---------- */
 if (want('refund')) await session(async (p) => {
   console.log('refund');
-  const id = await book(p, { pay: 'promptpay', shots: 'pay' });
+  await book(p, { pay: 'promptpay', shots: 'pay' });
   await p.s('r02-after-pay');
   console.log((await p.text()).slice(0, 600));
   await p.scrollTo('h2, b', 'การชำระเงิน', 'start', -90); await p.s('r03-paid');
@@ -163,7 +163,7 @@ if (want('refund')) await session(async (p) => {
   await p.click('button', 'ยกเลิกการจอง', 1000); await p.s('r04-cancel-refund');
   await p.click('.gk-pop button, dialog button, [role=dialog] button, [role=alertdialog] button', 'ยกเลิกการจอง', 1500); await p.s('r05-cancelled');
   /* the non-refundable price */
-  const id2 = await book(p, { row: 2, pay: 'promptpay', first: 'สมใจ' });
+  await book(p, { row: 2, pay: 'promptpay', first: 'สมใจ' });
   await p.scrollTo('b', 'จัดการการจอง', 'start', -90); await p.s('r06-nonref');
   await p.click('button', 'ยกเลิกการจอง', 1000); await p.s('r07-nonref-confirm');
   await p.eval(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);

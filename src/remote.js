@@ -110,6 +110,8 @@ const box = () => { try { return sessionStorage; } catch { return null; } };
 const stored = () => { try { const s = JSON.parse(box()?.getItem(PINS)); return s && typeof s.pins === 'object' ? s : null; } catch { return null; } };
 const pins = () => { const s = stored(); return s && pinOwner && s.who === pinOwner ? s.pins : {}; };
 export const rememberPin = (ref, pin) => { if (!pinOwner) return; try { box()?.setItem(PINS, JSON.stringify({ who: pinOwner, pins: { ...pins(), [ref]: pin } })); } catch {} };
+/** the PIN of a booking this account made in this tab, or null: a bike's (bookingOf below) and a trip's (src/tours.js) alike */
+export const pinOf = (ref) => pins()[ref] || null;
 /** signing out: the next person on this browser does not get the PINs (QA L14) */
 export const forgetPins = () => { try { box()?.removeItem(PINS); localStorage.removeItem(PINS); } catch {} };
 /** who is signed in now (store.js): the PINs of anyone else are dropped */
@@ -133,7 +135,7 @@ export const availOf = (l, MODELS) => ({
 /** a booking from the API → the store's booking */
 export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
-  id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pins()[b.refNo] || null, shopId: b.shopSlug,
+  id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pinOf(b.refNo), shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,

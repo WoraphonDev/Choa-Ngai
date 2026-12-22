@@ -9,6 +9,7 @@ import { api, quiet } from '../../../remote.js';
 import { icon, esc, LOCALE, bikesText } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { photosHTML, photos } from './partner-photos.js';
+import { errorText } from '../../../error-words.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -19,7 +20,7 @@ const STEPS = { profile: [T('ข้อมูลร้าน'), T('ชื่อ�
   bikes: [T('รุ่นรถและราคา'), T('อย่างน้อย 1 รุ่น พร้อมจำนวนคันและราคาต่อวัน')] };
 const SAY = { latin: T('ชื่อภาษาอังกฤษใช้ตัวอักษรอังกฤษ ตัวเลข และ - & . , ( ) เท่านั้น'), close_before_open: T('เวลาปิดต้องหลังเวลาเปิด'), model_exists: T('มีรุ่นนี้แล้ว'),
   not_ready: T('ยังกรอกไม่ครบ'), already_sent: T('ส่งให้ทีมตรวจไปแล้ว'), shop_open: T('ร้านเปิดแล้ว'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน') };
-const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
+const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
 
 /** "18.7990, 98.9670", or a Google Maps address with @lat,lng / ?q=lat,lng / !3dlat!4dlng → { lat, lng } or null */
 export const placeOf = (text) => {

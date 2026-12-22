@@ -8,6 +8,7 @@ import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -21,7 +22,7 @@ const thb = (satang) => `฿${Math.round(Number(satang) / 100).toLocaleString(LO
 /** the same rounding as the server (movedPrice): to ten baht, never under ten */
 const moved = (base, pct) => Math.max(1000, Math.round((base * (100 + pct)) / 100 / 1000) * 1000);
 const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคาได้'), past_date: T('วันที่เลือกผ่านไปแล้ว'), unknown_model: T('ไม่พบรุ่นนี้ในร้าน') };
-const problem = (e) => SAY[e.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
+const problem = (e) => SAY[e.code] || errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
 
 export function ratesPane(el) {
   let from = todayIso(), span = 14, data = null, gone = false;

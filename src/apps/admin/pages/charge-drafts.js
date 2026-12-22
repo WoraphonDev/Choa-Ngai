@@ -5,6 +5,7 @@ import { adm, askReason } from '../lib.js';
 import { modal, drawer, toast } from '@gecko-ui-kit/overlays';
 import * as C from '@gecko-ui-kit/components';
 import { esc, monthOptions } from '../../../ui.js';
+import { errorText } from '../../../error-words.js';
 
 const LOCALE = 'th-TH-u-ca-gregory';
 const baht = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'THB' });
@@ -89,7 +90,7 @@ function openPayment(invoice, onRecorded) {
             invalid_payment_amount: 'ยอดรับต้องมากกว่าศูนย์',
             invalid: 'ตรวจจำนวนเงิน ทศนิยม และเลขอ้างอิงแล้วลองอีกครั้ง',
             invoice_not_configured: 'ยังตั้งค่าผู้ออกใบเสร็จไม่ครบ',
-          }[err.code] || 'บันทึกรับชำระไม่สำเร็จ';
+          }[err.code] || errorText(err) || 'บันทึกรับชำระไม่สำเร็จ';
           button.disabled = false;
         }
       });
@@ -127,7 +128,7 @@ function openCreate(anchor) {
           await reload?.();
         } catch (err) {
           status.textContent = err.code === 'empty_or_duplicate_draft' ? 'ไม่มียอดเรียกเก็บ หรือมีร่างเดือนนี้อยู่แล้ว'
-            : err.code === 'closed_month_required' ? 'เลือกเดือนที่สิ้นสุดแล้ว' : 'สร้างร่างไม่สำเร็จ';
+            : err.code === 'closed_month_required' ? 'เลือกเดือนที่สิ้นสุดแล้ว' : errorText(err) || 'สร้างร่างไม่สำเร็จ';
           button.disabled = false;
         }
       });
@@ -221,7 +222,7 @@ function openDraft(d, vatBps) {
             body: { dueOn: form.elements.dueOn.value, reviewed: form.elements.reviewed.checked } });
           await done(`ออกใบแจ้งหนี้ ${invoice.number} แล้ว`);
         } catch (err) {
-          status.textContent = ISSUE_ERRORS[err.code] || 'ออกใบแจ้งหนี้ไม่สำเร็จ';
+          status.textContent = ISSUE_ERRORS[err.code] || errorText(err) || 'ออกใบแจ้งหนี้ไม่สำเร็จ';
           button.disabled = false;
         }
       });

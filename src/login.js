@@ -10,6 +10,7 @@ import { api } from './remote.js';
 import { store } from './store.js';
 import { T, LANG, followAccount } from './i18n.js';
 import { BRAND } from './ui.js';
+import { confirmIdentity } from './reauth.js';   // it uses this file's authClient, only once something is asked
 
 const SAMPLES = [
   ['demo@example.com', T('ผู้ใช้ทดลอง'), T('มีการจองตัวอย่าง และเป็นเจ้าของร้านนิมมาน วีลส์')],
@@ -352,7 +353,6 @@ export async function addPasskey({ again = false } = {}) {
   /* a passkey is added only from a sign-in in the last 10 minutes (server/better-auth.js FRESH_ONLY, FIX-01): confirm it
      is you in place, then try once more */
   if (r?.error?.code === 'REAUTH_REQUIRED' && !again) {
-    const { confirmIdentity } = await import('./reauth.js');
     return (await confirmIdentity({ what: T('เพิ่ม passkey ให้บัญชีนี้') })) ? addPasskey({ again: true }) : false;
   }
   /* a back office team member who has a passkey adds another only when signed in with one (server/better-auth.js) */

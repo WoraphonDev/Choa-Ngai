@@ -6,6 +6,7 @@ import { store } from '../../../store.js';
 import { esc } from '../../../ui.js';
 import { T, LOCALE } from '../../../i18n.js';
 import * as C from '@gecko-ui-kit/components';
+import { errorText } from '../../../error-words.js';
 
 const baht = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'THB' });
 const money = (satang) => baht.format(satang / 100);
@@ -149,7 +150,7 @@ export default {
           const { url } = await api(`/partner/invoices/${pay.dataset.checkout}/checkout`, { method: 'POST', shop });
           location.assign(url);
         } catch (err) {
-          status.textContent = T(err.code === 'checkout_pending' ? 'รอยืนยันสถานะการชำระก่อนเริ่มรายการใหม่' : 'เริ่มชำระออนไลน์ไม่สำเร็จ');
+          status.textContent = T(err.code === 'checkout_pending' ? 'รอยืนยันสถานะการชำระก่อนเริ่มรายการใหม่' : errorText(err) || 'เริ่มชำระออนไลน์ไม่สำเร็จ');
           pay.disabled = false;
         }
         return;

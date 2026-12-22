@@ -12,6 +12,7 @@ import { baht, icon, esc, dShort, dLong, dTime } from '../../ui.js';
 import { T, LANG, pickName } from '../../i18n.js';
 import { toursOf, daysOfTour, bookTour, cancelTourBooking, cancellable, dropsPackage, priceOf, runsOn, nextDays, today, categoryName } from '../../tours.js';
 import { COUNTRIES } from './pages/book.js';
+import { errorText } from '../../error-words.js';
 
 export const tx = (o) => (o ? pickName(o.th, o.en) : '');
 const CATS = () => [['all', T('ทั้งหมด')], ['snorkel', T('ดำน้ำตื้น')], ['dive', T('ดำน้ำลึก')], ['island', T('เที่ยวเกาะ ล่องเรือ')], ['fishing', T('ตกปลา ตกหมึก')], ['land', T('เที่ยวบนบก')]];
@@ -29,7 +30,7 @@ const people = (b) => (b.trip?.pricing === 'group' || b.pricing === 'group' ? T(
     (the activities page, from 2 bookings) */
 export const tourCard = (t, { week = false } = {}) => C.listingCard({
   id: t.id, href: `#/tours/${t.city}/${t.id}`, title: tx(t.title), photos: [{ src: t.photos[0], alt: '' }], price: t.adult, unit: perWord(t), format: baht,
-  rating: null, location: `${catName(t.category)} · ${hours(t.minutes)} · ${esc(tx(t.shop.name))}`, ratio: '4/3',
+  rating: null, location: `${catName(t.category)} · ${hours(t.minutes)} · ${tx(t.shop.name)}`, ratio: '4/3',
   badges: [...(t.pickup ? [{ text: T('รับจากที่พัก'), icon: 'pin' }] : []), ...(week && t.bookedWeek >= 2 ? [{ text: T('จองแล้ว {n} ครั้งใน 7 วัน', { n: t.bookedWeek }), tone: 'accent' }] : [])],
   attrs: `data-tour="${esc(t.id)}" data-tcity="${esc(t.city)}"`,
 });
@@ -43,7 +44,7 @@ export function mountTourList(host, { city, shop, title, sub, chips = true, rent
   };
   const draw = () => {
     const kinds = CATS().filter(([c]) => c === 'all' || list.some((t) => t.category === c));
-    host.innerHTML = `<div class="cn-tours__head"><h2 class="cn-h2">${title}</h2>${sub ? `<p class="cn-lead">${sub}</p>` : ''}</div>
+    host.innerHTML = `<div class="cn-tours__head"><h2 class="cn-h2">${esc(title)}</h2>${sub ? `<p class="cn-lead">${sub}</p>` : ''}</div>
       ${chips && kinds.length > 2 ? `<div class="cn-tours__chips">${C.chips(kinds, cat, { name: 'tourcat' })}</div>` : ''}
       <div class="cn-tours__grid">${grid()}</div>
       <p class="cn-tours__note">${icon('wallet')}${T('จองก่อน จ่ายที่ผู้จัดในวันเดินทาง ยังไม่ตัดเงินตอนจอง')}</p>`;
@@ -236,7 +237,8 @@ export function openTourBooking(b, { anchor, onChange } = {}) {
   const [label, tone] = STATUS()[b.status] || [b.status, ''];
   const body = `<div class="cn-tp cn-tbooked"><div class="cn-tp__in">
     <p>${C.tag(label, tone)}</p>
-    <div class="cn-tbooked__codes"><div><small>${T('หมายเลขการจอง')}</small><b class="cn-mono">${b.ref}</b></div>${b.pin && b.status === 'confirmed' ? `<div><small>${T('PIN (แจ้งผู้จัด)')}</small><b class="cn-mono">${b.pin}</b></div>` : ''}</div>
+    <div class="cn-tbooked__codes"><div><small>${T('หมายเลขการจอง')}</small><b class="cn-mono">${b.ref}</b></div>${b.status !== 'confirmed' ? '' : `<div><small>${T('PIN (แจ้งผู้จัด)')}</small>${b.pin ? `<b class="cn-mono">${b.pin}</b>`
+      : `<p class="cn-muted">${b.guest?.email ? T('อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}', { email: esc(b.guest.email) }) : T('อยู่ในอีเมลยืนยันการจอง')}</p>`}</div>`}</div>
     ${tourFacts(b)}
     ${b.status === 'cancelled' ? `<p class="cn-muted">${b.cancelledBy === 'shop' ? T('ผู้จัดยกเลิกรอบนี้ ไม่มีค่าใช้จ่าย') : T('คุณยกเลิกการจองนี้แล้ว ไม่มีค่าใช้จ่าย')}${b.cancelReason ? ` · ${esc(b.cancelReason)}` : ''}</p>`
       : b.status === 'confirmed' ? `<ul class="cn-tp__pay"><li>${icon(cancellable(b) ? 'check' : 'info')}${cancellable(b) ? T('ยกเลิกฟรีได้ถึง {time}', { time: dTime(b.freeCancelUntil) }) : T('เลยกำหนดยกเลิกฟรีแล้ว ติดต่อผู้จัดถ้าไปไม่ได้')}</li></ul>` : ''}
@@ -247,7 +249,7 @@ export function openTourBooking(b, { anchor, onChange } = {}) {
     onMount: (box, close) => box.querySelector('[data-cancel]')?.addEventListener('click', async (e) => {
       if (!(await confirm({ title: T('ยกเลิกการจองทริปนี้'), body: dropsPackage(b) ? T('ทริปนี้เป็นส่วนหนึ่งของแพ็กเกจรถ + ทริป ยกเลิกแล้วส่วนลดแพ็กเกจหายไป ค่าเช่ารถกลับเป็นราคาปกติ (รถยังจองอยู่)') : T('ไม่มีค่าใช้จ่าย ที่นั่งจะกลับไปให้คนอื่นจองได้'), ok: T('ยกเลิกการจอง'), cancel: T('ไม่ยกเลิก'), danger: true, anchor: e.currentTarget }))) return;
       try { await cancelTourBooking(b.ref); toast(T('ยกเลิกการจองทริปแล้ว'), { icon: 'check' }); close(); onChange?.(); }
-      catch (err) { toast(err.code === 'too_late_to_cancel' ? T('เลยกำหนดยกเลิกฟรีแล้ว ติดต่อผู้จัด') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+      catch (err) { toast(err.code === 'too_late_to_cancel' ? T('เลยกำหนดยกเลิกฟรีแล้ว ติดต่อผู้จัด') : errorText(err) || T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
     }),
   });
 }

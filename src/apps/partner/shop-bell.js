@@ -9,6 +9,7 @@ import { store } from '../../store.js';
 import { settleOverbooking } from '../../api/pms.js';
 import { quiet } from '../../remote.js';
 import { T } from '../../i18n.js';
+import { errorText } from '../../error-words.js';
 
 const ICON = { booking: 'calendar', message: 'chat', review: 'star', question: 'help', system: 'info', pms: 'alert' };
 const TONE = { booking: 'accent', message: 'indigo', review: 'amber', question: 'teal', pms: 'bad' };
@@ -122,7 +123,7 @@ export function openShopBell(btn, app) {
         try { await settleOverbooking(t.id, 'replaced'); }
         catch (err) {
           b.classList.remove('gk-is-busy'); b.disabled = false;
-          if (!quiet(err)) toast(err.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { tone: 'bad' });
+          if (!quiet(err)) toast(err.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { tone: 'bad' });
           return;
         }
         finish(li, T('บันทึกแล้ว การจองยังเป็นของลูกค้าตามเดิม'), wrap);

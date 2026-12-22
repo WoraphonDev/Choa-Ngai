@@ -167,7 +167,6 @@ function review(a, reasons, after) {
     { text: 'แนบตัวอย่างประกันภัยรถ', on: false },
   ];
   const picked = new Set(Object.keys(reasons).filter((k) => (k === 'docs' && missing.size) || (k === 'fleet' && a.bikeCount < minBikes)));
-  const name = (a.applicant || '').trim().split(/\s+/)[0] || 'ผู้สมัคร';
   const mailHTML = (msg) => {
     const fix = mode === 'fix';
     const lines = fix ? items.filter((x) => x.on).map((x) => x.text) : [...picked].map((k) => (k === 'other' ? reasons[k][0] : `${reasons[k][0]}: ${reasons[k][1]}`));

@@ -11,6 +11,7 @@ import { adm, satang, when, day, tagOf, BOOKING, pager, note } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
 import { openCustomer } from './customers.js';
+import { errorText } from '../../../error-words.js';
 
 const FILTERS = [['all', 'ทั้งหมด'], ['confirmed', 'รอรับรถ'], ['overdue', 'เลยเวลารับรถ'], ['overbooked', 'จองซ้อน'], ['picked_up', 'กำลังเช่า'], ['returned', 'คืนแล้ว'], ['cancelled', 'ยกเลิก'], ['no_show', 'ไม่มา']];
 const EVENT = { created: 'จอง', cancelled: 'ยกเลิก', dates_changed: 'เปลี่ยนวัน', picked_up: 'ส่งมอบรถ', returned: 'คืนรถ', no_show: 'บันทึกว่าไม่มารับรถ',
@@ -65,7 +66,7 @@ const BY_ITSELF = { checkout_expired: 'หมดเวลาชำระเง�
 const WHO_TEXT = { guest: 'ตามที่ลูกค้าขอ', shop: 'ตามที่ร้านขอ', team: 'ทีมงานตัดสิน' };
 const SAY = { not_cancellable: 'การจองนี้ยกเลิกไม่ได้แล้ว (สถานะเปลี่ยนไป) โหลดหน้าใหม่', wrong_status: 'สถานะของการจองเปลี่ยนไปแล้ว โหลดหน้าใหม่',
   pickup_time_not_reached: 'ยังไม่ถึงเวลารับรถ', not_found: 'ไม่พบการจองนี้' };
-const problem = (e) => SAY[e.code] || (e.body?.issues ? 'ข้อมูลบางช่องไม่ครบ' : 'บันทึกไม่สำเร็จ ลองอีกครั้ง');
+const problem = (e) => SAY[e.code] || (e.body?.issues ? 'ข้อมูลบางช่องไม่ครบ' : errorText(e) || 'บันทึกไม่สำเร็จ ลองอีกครั้ง');
 
 /* one line of the history: an event (who did it, and the team's reason) or a team note / look at the chat */
 const eventLine = (e) => {

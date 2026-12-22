@@ -261,7 +261,8 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const input = parse(z.object({ ref: z.string().trim().transform((x) => x.replace(/\D/g, '').replace(/^(\d{4})(\d{3})(\d{3})$/, '$1.$2.$3')).pipe(ref),
       pin: z.string().trim().regex(/^\d{4}$/, 'pin') }), await body(c));
     const ip = ipOf(c);
-    /* the counts are written in their own transaction, so a wrong try still counts when the answer is an error */
+    /* the check, the counts and the look-up are one transaction, and it ends before the answer is decided below: a wrong
+       try is counted though the answer is an error, because nothing in here throws */
     const found = await withCtx(sql, {}, async (tx) => {
       /* one try at a time per address and per booking number, held until this transaction ends: forty tries sent at the
          same moment used to all pass the check before any was counted (14 PINs tried against a limit of 5, FIX-22) */

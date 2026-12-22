@@ -10,6 +10,7 @@ import { FUEL_POLICIES, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, ruleLines } from '.
 import { icon, esc, baht } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { quiet } from '../../../remote.js';
+import { errorText } from '../../../error-words.js';
 
 const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้านแก้ได้'), changed: T('มีคนแก้หน้านี้ไปก่อน โหลดค่าล่าสุดแล้ว ลองบันทึกอีกครั้ง'),
   age_order: T('อายุสำหรับรถ {cc} cc ขึ้นไปต้องไม่น้อยกว่าอายุขั้นต่ำ', { cc: BIG_BIKE_CC }), late_day_needs_hourly: T('ใส่ค่าคืนช้าต่อชั่วโมงก่อน แล้วจึงตั้งว่าเกินกี่ชั่วโมงคิด 1 วัน'),
@@ -27,7 +28,7 @@ function formHTML(cur, { online, pctRange, canEdit }) {
   const r = cur.rules, p = cur.plans, sh = store.shop(MY_SHOP), lock = canEdit ? '' : 'disabled';
   const plan = (code, ic, sub, extra = '') => `<div class="cn-rl__plan" data-plan="${code}">
       <span class="cn-rl__ic">${icon(ic)}</span>
-      <div><b>${PLANS[code].name}</b> <small class="cn-muted">· ${code === 'nonref' ? T('จ่ายตอนจอง') : T('จ่ายที่ร้าน')}</small><p class="cn-muted">${sub}</p></div>
+      <div><b>${esc(PLANS[code].name)}</b> <small class="cn-muted">· ${code === 'nonref' ? T('จ่ายตอนจอง') : T('จ่ายที่ร้าน')}</small><p class="cn-muted">${sub}</p></div>
       ${code === 'flex' ? C.tag(T('เปิดเสมอ'), 'plain', false) : C.sw(p[code], T('เปิดขาย {plan}', { plan: PLANS[code].name }), `data-on="${code}" ${lock}`)}
       ${extra}</div>`;
   const l = egLine(sh);
@@ -90,7 +91,7 @@ function previewHTML(v, online) {
     ${l ? `<section class="gk-card cn-rl__pv">
       <header><h3>${T('ตอนเลือกแพ็กเกจ')}</h3>${C.tag(T('หน้าจอง'), 'plain', false)}</header>
       <p class="cn-muted">${T('ตัวอย่าง {model} {n} วัน', { model: esc(m.name), n: EG_DAYS })}</p>
-      <div class="cn-rl__plans">${plans.map(([code, total, sub]) => `<div class="cn-rl__pp${code === 'nonref' && !online ? ' is-off' : ''}"><span><b>${PLANS[code].name}</b><small>${sub}</small></span><b>${baht(total)}</b></div>`).join('')}</div>
+      <div class="cn-rl__plans">${plans.map(([code, total, sub]) => `<div class="cn-rl__pp${code === 'nonref' && !online ? ' is-off' : ''}"><span><b>${esc(PLANS[code].name)}</b><small>${sub}</small></span><b>${baht(total)}</b></div>`).join('')}</div>
     </section>` : ''}`;
 }
 
@@ -156,7 +157,7 @@ export default {
         try { draw(await store.saveShopRules(v)); toast(T('บันทึกกฎและแพ็กเกจแล้ว หน้าร้านเปลี่ยนทันที'), { icon: 'check' }); }
         catch (err) {
           if (err.code === 'changed') { toast(SAY.changed, { warn: true }); draw(await store.shopRules()); return; }
-          if (!quiet(err)) toast(SAY[err.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          if (!quiet(err)) toast(SAY[err.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
           b.disabled = false;
         }
       });

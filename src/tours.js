@@ -8,7 +8,7 @@
 import { SHOPS, iso, addDays, today } from './data/catalog.js';
 import { PLACES } from './data/places.js';
 import { SAMPLE_TOURS, SAMPLE_PACKAGES, TOUR_LIMITS, PACKAGE_LIMITS, packageOff, tourPhotos } from './data/tours.js';
-import { REMOTE, api, rememberPin } from './remote.js';
+import { REMOTE, api, pinOf, rememberPin } from './remote.js';
 import { store, MY_SHOP } from './store.js';
 import { SETTINGS } from './config.js';
 
@@ -41,9 +41,8 @@ const fromApi = (t) => ({
   cancelHours: t.cancelHours, photos: t.photos?.length ? t.photos : tourPhotos(t), uploaded: t.photos?.length || 0, departures: t.departures,
   status: t.status || 'published', reviewNote: t.reviewNote || null, upcoming: t.upcoming || 0, bookedWeek: t.bookedWeek || 0, rowVersion: t.rowVersion,
 });
-const bookingFromApi = (b) => ({ ...b, adultPrice: baht(b.adultPrice), childPrice: baht(b.childPrice), total: baht(b.total), pin: b.pin || pinOf(b.ref) });
-const PINS = 'choungang:pins';
-const pinOf = (ref) => { try { return JSON.parse(localStorage.getItem(PINS) || '{}')[ref] || null; } catch { return null; } };
+/* shop: the shop's own list never shows a PIN this browser kept, the traveller tells it on the day (as bookingOf in remote.js, QA-01) */
+const bookingFromApi = (b, { shop = false } = {}) => ({ ...b, adultPrice: baht(b.adultPrice), childPrice: baht(b.childPrice), total: baht(b.total), pin: shop ? null : b.pin || pinOf(b.ref) });
 
 /* ---------- the sample data: every trip there is, the shop's own included ---------- */
 const sampleAll = () => {
@@ -132,7 +131,7 @@ export async function bookTour(input) {
 
 /** the traveller's trip bookings, newest trip first */
 export async function myTourBookings() {
-  if (REMOTE) { if (!store.me()) return []; return (await api('/me/tour-bookings')).bookings.map(bookingFromApi); }
+  if (REMOTE) { if (!store.me()) return []; return (await api('/me/tour-bookings')).bookings.map((b) => bookingFromApi(b)); }
   return local().bookings.slice().sort((a, b) => b.startAt.localeCompare(a.startAt));
 }
 export async function tourBooking(ref) {
@@ -258,7 +257,7 @@ export async function removeTourPhoto(id, n) {
 export async function dayBookings(day) {
   if (REMOTE) {
     const r = await asShop(`/tour-bookings?day=${day}`);
-    return r.departures.map((d) => ({ ...d, bookings: d.bookings.map(bookingFromApi) }));
+    return r.departures.map((d) => ({ ...d, bookings: d.bookings.map((b) => bookingFromApi(b, { shop: true })) }));
   }
   const s = local(), mine = sampleAll().filter((t) => t.shopId === MY_SHOP && ['published', 'paused'].includes(t.status));
   return mine.flatMap((t) => t.departures.filter((d) => runsOn(d, day)).map((d) => {
@@ -273,7 +272,7 @@ export async function checkTourPin(ref, pin) {
 }
 /** the traveller came (attended, with the PIN when checked) or did not (no_show) */
 export async function markTourBooking(ref, status, pin) {
-  if (REMOTE) { const r = await asShop(`/tour-bookings/${ref}/${status === 'attended' ? 'attended' : 'no-show'}`, { method: 'POST', body: pin ? { pin } : {} }); return bookingFromApi(r.booking); }
+  if (REMOTE) { const r = await asShop(`/tour-bookings/${ref}/${status === 'attended' ? 'attended' : 'no-show'}`, { method: 'POST', body: pin ? { pin } : {} }); return bookingFromApi(r.booking, { shop: true }); }
   const s = local(), b = s.bookings.find((x) => x.ref === ref) || refuse('unknown_booking');
   if (b.status !== 'confirmed') refuse('not_confirmed');
   if (pin && b.pin !== pin) refuse('wrong_pin');

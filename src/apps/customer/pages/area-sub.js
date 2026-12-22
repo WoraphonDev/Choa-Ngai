@@ -196,7 +196,7 @@ export default {
   /* the destination's districts, places and tips (the API or the sample data) before the page draws: route.data */
   load: (route) => { const { place } = params(route); return place ? guideOf(place.id) : null; },
   head: (s, app, route) => {
-    const { place, slug } = params(route), sub = subOf(route.data, slug), l = pageLang();
+    const { place, slug } = params(route), sub = subOf(route.data, slug);
     if (!place || !sub) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('ไม่พบหน้านี้') };
     const city = cityOf(place.city);
     return {

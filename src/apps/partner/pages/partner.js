@@ -2,7 +2,7 @@
    and prices / units / stop-sell per model. Changes made here show at once in what travellers can book. */
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
-import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays, quote } from '../../../data/catalog.js';
+import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays } from '../../../data/catalog.js';
 import { store, MY_SHOP, riderName } from '../../../store.js';
 import { loginGate } from '../../../login.js';
 import { baht, icon, esc, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
@@ -23,6 +23,7 @@ import { confirm } from '@gecko-ui-kit/overlays';
 /* prices, bike counts and cancelling an overbooking are the owner's or a manager's (the API says owner_only to staff) */
 const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
 import { COMMISSION, PREFERRED_COMMISSION } from '../../../config.js';
+import { errorText } from '../../../error-words.js';
 
 const rate = () => store.promo().commissionRate ?? (store.promo().preferred ? PREFERRED_COMMISSION : COMMISSION);   // Preferred shops pay more (on the API: the shop's own rate)
 const shop = () => store.shop(MY_SHOP);
@@ -98,7 +99,7 @@ const overview = {
       if (how === 'cancel' && !(await confirm({ title: T('ยกเลิกการจองนี้?'), body: C.raw(T('ลูกค้าจะเห็นว่าร้านยกเลิก ไม่มีค่าธรรมเนียม และร้านอาจได้รีวิวไม่ดี ควรโทรแจ้งลูกค้าก่อน')
         + (tripDay ? `<br><b>${T('ทริปในแพ็กเกจของลูกค้า วันที่ {day} จะถูกยกเลิกด้วย', { day: dShort(tripDay) })}</b>` : '')), ok: T('ยกเลิกและแจ้งลูกค้า'), cancel: T('ยังก่อน'), danger: true, anchor: btn }))) return;
       btn.disabled = true;
-      try { await settleOverbooking(id, how); } catch (e) { btn.disabled = false; if (!quiet(e)) toast(e.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : e.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้านยกเลิกการจองได้') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); app.refresh(); return; }
+      try { await settleOverbooking(id, how); } catch (e) { btn.disabled = false; if (!quiet(e)) toast(e.code === 'not_overbooked' ? T('การจองนี้จัดการไปแล้ว') : e.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้านยกเลิกการจองได้') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); app.refresh(); return; }
       toast(how === 'replaced' ? T('บันทึกแล้ว การจองยังเป็นของลูกค้าตามเดิม') : T('ยกเลิกการจองและแจ้งลูกค้าแล้ว'), { icon: 'check' });
       app.refresh(); app.refreshCounts();
     }));
@@ -197,7 +198,7 @@ const fleet = {
       <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ลูกค้าเห็น')}</span></div>
       ${s.fleet.map((l) => { const m = MODELS[l.model]; return `
       <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
-        <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${specLine(m)}</small></span></div>
+        <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${esc(specLine(m))}</small></span></div>
         <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span>'}</div>
         <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div>'}</div>
         <div data-th="${T('เปิดขาย')}">${mayEdit() ? C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale') : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>

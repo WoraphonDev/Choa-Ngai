@@ -10,6 +10,7 @@ import { icon, esc, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { field, inp } from './partner-setup.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
+import { errorText } from '../../../error-words.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
@@ -25,7 +26,7 @@ const SAY = { owner_only: T('เฉพาะเจ้าของร้านด
   bank_pair: T('เลือกธนาคารคู่กับเลขบัญชี'), bad_branch: T('รหัสสาขาเป็นตัวเลข 5 หลัก'), not_a_document: T('ไฟล์นี้ไม่ใช่ JPG, PNG หรือ PDF'),
   file_too_large: T('ไฟล์ใหญ่เกิน 10 MB'), too_short: T('ข้อมูลบางช่องสั้นเกินไป'), file_missing: T('ไม่พบไฟล์ ส่งไฟล์ใหม่อีกครั้ง') };
 const problem = (e) => (e.code === 'incomplete' ? T('ยังขาด: {list}', { list: (e.body?.missing || []).map((k) => NEED[k] || k).join(', ') })
-  : SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
+  : SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
 
 /** a Thai tax ID: 13 digits, the last one a check digit (server/lib/business.js validTaxId) */
 const validTaxId = (s) => {
@@ -161,7 +162,7 @@ export default {
         const r = await fetch('/api/partner/business/book', { credentials: 'same-origin', headers: { 'x-shop-id': shopId() } });
         if (!r.ok) throw Object.assign(new Error('fetch'), { code: (await r.json().catch(() => ({}))).error });
         url = URL.createObjectURL(await r.blob());
-      } catch (err) { toast(SAY[err.code] || T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }); return; } finally { btn.disabled = false; }
+      } catch (err) { toast(SAY[err.code] || errorText(err) || T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }); return; } finally { btn.disabled = false; }
       const b = d.profile.book, free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (b.mime !== 'application/pdf') { lightbox([{ src: url, alt: b.name, caption: b.name, from: btn }], { onClose: free }); return; }
       modal({ title: T('หน้าสมุดบัญชี'), sub: `${b.name} · ${C.formatBytes(b.size)}`, size: 'lg', anchor: btn,

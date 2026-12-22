@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, drawer, toast, lightbox, shareBtn, shareButton } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, modelPhoto, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelPhotos, facLabel, facIcon, scoreWord, insurancePerDay, gearLabel, hoursLine, closedFor } from '../../../data/catalog.js';
 import { store, price } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed } from '../../../map.js';
@@ -11,7 +11,7 @@ import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms,
 import { T } from '../../../i18n.js';
 import { LANG } from '../../../i18n.js';
 import { publicPath } from '../../../seo-path.js';
-import { REVIEW_BANDS, REVIEW_TOPICS } from '../../../config.js';
+import { REVIEW_BANDS } from '../../../config.js';
 import { nearbyOf } from '../../../data/nearby.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
@@ -194,7 +194,7 @@ function tableHTML(shop, s, avail, sel, days) {
     const side = `<div class="cn-bk__side">${gallery}
         <button type="button" class="cn-bk__more" data-model="${m.id}">${T('ดูรูปและรายละเอียดเพิ่มเติม')}</button>
         <h3 class="cn-bk__title"><button type="button" class="cn-bk__name" data-model="${m.id}">${esc(m.name)}</button></h3>
-        <ul class="cn-bk__spec">${specLine(m).split(' · ').map((x) => `<li>${x}</li>`).join('')}${m.tank ? `<li>${T('ถัง {n} ลิตร', { n: m.tank })}</li>` : ''}<li>${T('นั่งได้ {n} คน', { n: m.seats || 2 })}</li></ul>
+        <ul class="cn-bk__spec">${specLine(m).split(' · ').map((x) => `<li>${esc(x)}</li>`).join('')}${m.tank ? `<li>${T('ถัง {n} ลิตร', { n: m.tank })}</li>` : ''}<li>${T('นั่งได้ {n} คน', { n: m.seats || 2 })}</li></ul>
         ${bigBike(m) ? `<ul class="cn-bits"><li class="is-warn">${icon('alert')}${T('ต้องมีใบขับขี่บิ๊กไบค์')}</li></ul>` : ''}
       </div>`;
     if (!a.left) return `<article class="cn-bk is-sold"><div class="cn-bk__body">${side}<p class="cn-bk__sold">${icon('info')}${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p></div></article>`;
@@ -203,7 +203,7 @@ function tableHTML(shop, s, avail, sel, days) {
       const key = `${m.id}|${p.id}`, q = sel.get(key) || 0, own = planTerms(p.id, shop, s);
       const name = T('จำนวน {model} แพ็กเกจ{plan}', { model: esc(m.name), plan: PLANS[p.id].name });
       return `<div class="cn-bk__plan${q ? ' is-on' : ''}">
-        <div class="cn-bk__terms"><b>${PLANS[p.id].name}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
+        <div class="cn-bk__terms"><b>${esc(PLANS[p.id].name)}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-bk__price">
           ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
           ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${T('รวมภาษีและค่าธรรมเนียม')}</small></div>
@@ -226,9 +226,9 @@ export default {
     if (!shop) return { title: T('ไม่พบร้านนี้') };
     const city = cityOf(shop.city);
     return {
-      eyebrow: `${T('ร้านเช่ามอเตอร์ไซค์')} · ${city.name}${shop.preferred ? T(' · ร้านแนะนำ') : ''}`,
+      eyebrow: `${T('ร้านเช่ามอเตอร์ไซค์')} · ${esc(city.name)}${shop.preferred ? T(' · ร้านแนะนำ') : ''}`,
       title: shop.name,
-      sub: `${esc(shop.area)}, ${city.name} · ${T('ห่างจาก{place} {km} กม.', { place: city.centre, km: shop.km })} · <span data-hoursline>${esc(hoursLine(shop))}</span> · <button type="button" class="cn-maplink" data-tomap>${T('ดูแผนที่')}</button>`,
+      sub: `${esc(shop.area)}, ${esc(city.name)} · ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })} · <span data-hoursline>${esc(hoursLine(shop))}</span> · <button type="button" class="cn-maplink" data-tomap>${T('ดูแผนที่')}</button>`,
       actions: `${C.btn(T('ทักแชตร้าน'), { icon: 'chat', attrs: 'data-chat' })}${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), label: T('บันทึก'), onLabel: T('บันทึกแล้ว') })}${shareBtn()}`,
     };
   },
@@ -259,7 +259,7 @@ export default {
     const loved = reviews.filter((r) => r.text && r.score >= 8).sort((a, b) => b.score - a.score || b.date.localeCompare(a.date));
     const demand = booked >= DEMAND_MIN ? `${icon('zap')}<span>${T('จองไปแล้ว {n} ครั้งใน 24 ชม. ที่ผ่านมา', { n: booked })}</span>` : '';
     return `
-    <a class="cn-back" href="#/search?${searchQuery({ ...store.search(), city: shop.city })}">${icon('chevL')}${T('ดูร้านทั้งหมดใน{city}', { city: city.name })}</a>
+    <a class="cn-back" href="#/search?${searchQuery({ ...store.search(), city: shop.city })}">${icon('chevL')}${T('ดูร้านทั้งหมดใน{city}', { city: esc(city.name) })}</a>
     <nav class="cn-subnav" aria-label="${T('ส่วนต่างๆ ของหน้า')}"><ul>
       ${SECTIONS().map(([id, label], i) => `<li><button type="button" data-go="${id}" ${i ? '' : 'aria-current="true"'}>${id === 'reviews' ? `${label} <small>(${shop.reviews.toLocaleString()})</small>` : label}</button></li>`).join('')}
     </ul></nav>
@@ -289,7 +289,7 @@ export default {
       <aside class="cn-shop__side">
         <div class="gk-card cn-points">
           <b>${T('จุดเด่นของร้านนี้')}</b>
-          <ul>${demand ? `<li class="cn-points__hot">${demand}</li>` : ''}<li>${icon('pin')}<span>${shop.km <= 1 ? T('ทำเลดีเยี่ยม') : T('ทำเล')}: ${T('ห่างจาก{place} {km} กม.', { place: city.centre, km: shop.km })}</span></li>
+          <ul>${demand ? `<li class="cn-points__hot">${demand}</li>` : ''}<li>${icon('pin')}<span>${shop.km <= 1 ? T('ทำเลดีเยี่ยม') : T('ทำเล')}: ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })}</span></li>
           <li>${icon('refresh')}<span>${cancelWords(shop).free}</span></li>
           <li>${icon('wallet')}<span>${T('มัดจำ {amount} ต่อคัน', { amount: baht(shop.deposit) })}${shop.facilities.includes('nopassport') ? T(' ไม่ยึดพาสปอร์ต') : ''}</span></li></ul>
         </div>
@@ -332,7 +332,7 @@ export default {
     </section>
 
     <section class="cn-sec" id="cn-where">
-      <h2 class="cn-h2">${T('ที่ตั้งร้าน')}</h2><p class="cn-lead">${esc(shop.area)}, ${city.name} · ${T('ห่างจาก{place} {km} กม.', { place: city.centre, km: shop.km })}${shop.facilities.includes('delivery') ? T(' · ร้านส่งรถถึงที่พักในพื้นที่ให้บริการฟรี') : ''}</p>
+      <h2 class="cn-h2">${T('ที่ตั้งร้าน')}</h2><p class="cn-lead">${esc(shop.area)}, ${esc(city.name)} · ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })}${shop.facilities.includes('delivery') ? T(' · ร้านส่งรถถึงที่พักในพื้นที่ให้บริการฟรี') : ''}</p>
       <div class="cn-mapbox" id="cn-shopmap"></div>
       ${near.go.length || near.see.length ? `<h3 class="cn-h3">${T('รอบๆ ร้าน')}</h3><div class="cn-near">
         ${[[T('การเดินทาง'), near.go], [T('สถานที่ใกล้เคียง'), near.see]].filter(([, l]) => l.length).map(([title, list]) => `<div class="gk-card cn-near__col"><b>${title}</b>
@@ -344,7 +344,7 @@ export default {
 
     <section class="cn-sec" id="cn-faqs"><h2 class="cn-h2">${T('คำถามที่พบบ่อย')}</h2><div id="cn-faq"></div></section>
 
-    ${others.length ? `<section class="cn-sec"><h2 class="cn-h2">${T('ร้านอื่นใน{city}', { city: city.name })}</h2><div class="cn-tops">${others.map((x) => `
+    ${others.length ? `<section class="cn-sec"><h2 class="cn-h2">${T('ร้านอื่นใน{city}', { city: esc(city.name) })}</h2><div class="cn-tops">${others.map((x) => `
       <a class="gk-card cn-top" href="#/search/${x.id}"><img src="${shopCover(x)}" alt="" loading="lazy"><div class="cn-top__body"><b>${esc(x.name)}</b><small>${icon('pin')}${esc(x.area)} · ${x.km} ${T('กม.')}</small>
         <div class="cn-top__foot">${scoreBox(x.score, x.reviews, { side: 'left', size: 'sm' })}${x.fleet.length ? `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...x.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small></span>` : ''}</div></div></a>`).join('')}${adCell('detail')}</div></section>` : adCell('detail') && `<section class="cn-sec"><div class="cn-tops">${adCell('detail')}</div></section>`}
     <div id="cn-bookbar"></div>`;

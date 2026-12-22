@@ -4,8 +4,9 @@ import * as C from '@gecko-ui-kit/components';
 import { modal } from '@gecko-ui-kit/overlays';
 import { api } from '../../remote.js';
 import { thb } from '../../currency.js';
-import { esc, icon } from '../../ui.js';
+import { icon } from '../../ui.js';
 import { mountSignIn } from '../../login.js';
+import { errorText } from '../../error-words.js';
 
 export const adm = async (path, opts) => {
   try { return await api(`/admin${path}`, opts); } catch (e) { if (e?.code === 'admin_session_expired' && who.role) signInAgain(e.body?.hours); throw e; }
@@ -59,7 +60,7 @@ export const askReason = ({ title, body = '', ok = 'ยืนยัน', danger 
 export const problem = (e) => ({ admin_only: 'เฉพาะผู้ดูแลระดับ admin', not_found: 'ไม่พบรายการนี้แล้ว', not_changeable: 'สถานะนี้เปลี่ยนจากหลังบ้านไม่ได้',
   invalid: 'ข้อมูลไม่ครบหรือไม่ถูกต้อง', strong_sign_in_required: 'ต้องเข้าสู่ระบบด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอป', admin_sign_in_required: 'เข้าสู่ระบบที่หน้าหลังบ้านอีกครั้ง', not_staff: 'บัญชีนี้ไม่ใช่ทีมงาน',
   not_ready: 'ร้านยังกรอกข้อมูลไม่ครบ', not_pending: 'ร้านนี้เปิดไปแล้ว', has_bookings: 'ร้านนี้มีการจองแล้ว ใช้การระงับร้านแทน', already_approved: 'อนุมัติแล้ว ร้านถูกสร้างไปแล้ว',
-  note_required: 'ใส่เหตุผลให้ร้านอย่างน้อย 5 ตัวอักษร' }[e?.code] || 'ทำไม่สำเร็จ ลองอีกครั้ง');
+  note_required: 'ใส่เหตุผลให้ร้านอย่างน้อย 5 ตัวอักษร' }[e?.code] || errorText(e) || 'ทำไม่สำเร็จ ลองอีกครั้ง');
 
 /** A list that loads `limit` at a time: { load(fresh), rows } — fetch(offset) → { rows, total }; draw(rows, total) */
 export const pager = ({ fetch, draw, onError, more }) => {

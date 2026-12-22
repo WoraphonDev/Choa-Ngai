@@ -251,7 +251,7 @@ function page(place, f, l) {
 const indexHTML = () => `<div class="cn-dests cn-dests--guide">${PLACES.map((p, i) => { const f = facts(p), c = cityOf(p.city); return `
   <a class="cn-dest" href="#/area/${p.id}">
     <img src="${placePhoto(p.city, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-    <span class="cn-dest__text"><b>${tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) })}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${esc(c.blurb)}</em></span>
+    <span class="cn-dest__text"><b>${esc(tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) }))}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${esc(c.blurb)}</em></span>
   </a>`; }).join('')}</div>`;
 
 export default {

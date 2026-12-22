@@ -6,6 +6,7 @@ import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
 import { icon, esc } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 
 /* the groups of the mockup (S9 B); a service the catalog adds later goes to "other" */
 const GROUPS = () => [
@@ -118,7 +119,7 @@ export function mountServices(box, call, pv) {
       take(await call('/services', { method: 'PUT', body: { items: [...now].map(([code, note]) => ({ code, note: (note || '').trim() || null })) } }));
       toast(T('บันทึกบริการแล้ว ขึ้นที่หน้าร้านแล้ว'), { icon: 'check' });
     } catch (err) {
-      toast(err.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้าน') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+      toast(err.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้าน') : errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
       save.disabled = false;
     }
     busy = false;

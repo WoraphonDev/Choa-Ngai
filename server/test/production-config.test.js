@@ -24,6 +24,10 @@ test('valid production configuration passes structural checks', () => {
   assert.ok(!JSON.stringify(invalidEndpoint).includes('invalid-secret-value'));
   assert.ok(checkProductionConfig({ ...env, S3_ENDPOINT: 'ftp://storage.example.com' }).errors.length);
   assert.deepEqual(checkProductionConfig({ ...env, S3_ENDPOINT: 'http://storage:9000' }).errors, []);
+  /* the template of the pages search engines read (CN-56): not set, or a built page of this site */
+  assert.ok(checkProductionConfig({ ...env, SITE_TEMPLATE: '/no/such/index.html' }).errors.some((m) => m.includes('SITE_TEMPLATE')));
+  assert.ok(checkProductionConfig({ ...env, SITE_TEMPLATE: new URL('../../package.json', import.meta.url).pathname.replaceAll('%20', ' ') }).errors.some((m) => m.includes('id="app"')));
+  assert.deepEqual(checkProductionConfig({ ...env, SITE_TEMPLATE: new URL('../../index.html', import.meta.url).pathname.replaceAll('%20', ' ') }).errors, []);
   const email = { ...env, RESEND_API_KEY: 'test-email-key' };
   assert.ok(checkProductionConfig(email).errors.some((message) => message.includes('MAIL_FROM')));
   assert.deepEqual(checkProductionConfig({ ...email, MAIL_FROM: 'billing@example.com' }).errors, []);

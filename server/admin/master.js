@@ -4,7 +4,7 @@
    Mounted by server/admin/app.js, which passes its helpers (one transaction as the team member, the audit row, admin only). */
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
-import { body, parse, uuid } from '../lib/http.js';
+import { body, parse, personName, plainName, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { forgetSettings } from '../lib/settings.js';
 import { forgetChoices } from '../lib/choices.js';
@@ -49,15 +49,18 @@ const valueOf = (s, v) => {
 };
 
 /* ---------- the catalog: what each kind has, which fields may change, and what uses a row ---------- */
-const text = (max) => z.string().trim().min(1).max(max);
 const opt = (max) => z.string().trim().max(max).optional().nullable().transform((x) => x || null);
+/* a name every visitor reads: no < >, invisible and right-to-left marks taken out, as for the names a shop types
+   (lib/http.js plainName, FIX-03). The pages escape names too; this keeps markup from being stored in the first place */
+const name = (max) => plainName(1, max);
+const optName = (max) => personName(max).optional().nullable().transform((x) => x || null);
 const sort = z.number().int().min(0).max(9999).default(0);
 const KINDS = {
   cities: {
     table: (tx) => tx`catalog.cities`,
     fields: {
       code: z.string().regex(/^[a-z]{2,10}$/, 'code'), slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'slug').max(60),
-      nameTh: text(100), nameEn: text(100), nameZh: opt(100), centreNameTh: text(100), centreNameEn: text(100),
+      nameTh: name(100), nameEn: name(100), nameZh: optName(100), centreNameTh: name(100), centreNameEn: name(100),
       lat: z.number().min(5).max(21), lng: z.number().min(97).max(106),   // Thailand
       isIsland: z.boolean().default(false), sortOrder: sort,
     },
@@ -70,7 +73,7 @@ const KINDS = {
   },
   'bike-types': {
     table: (tx) => tx`catalog.bike_types`,
-    fields: { code: z.string().regex(/^[a-z][a-z0-9_]{1,19}$/, 'code'), nameTh: text(60), nameEn: text(60), icon: opt(30), sortOrder: sort },
+    fields: { code: z.string().regex(/^[a-z][a-z0-9_]{1,19}$/, 'code'), nameTh: name(60), nameEn: name(60), icon: opt(30), sortOrder: sort },
     fixed: ['code'],
     list: (tx) => tx`select t.id, t.code, t.name_th, t.name_en, t.icon, t.sort_order, t.archived_at, t.row_version,
         (select count(*) from catalog.bike_models m where m.bike_type_id = t.id and m.archived_at is null)::int as used
@@ -80,7 +83,7 @@ const KINDS = {
   'bike-models': {
     table: (tx) => tx`catalog.bike_models`,
     fields: {
-      code: z.string().regex(/^[a-z0-9][a-z0-9_]{1,29}$/, 'code'), name: text(100), bikeTypeId: uuid,
+      code: z.string().regex(/^[a-z0-9][a-z0-9_]{1,29}$/, 'code'), name: name(100), bikeTypeId: uuid,
       engineCc: z.number().int().min(50).max(3000), gear: z.enum(['auto', 'semi', 'manual']),
       tankLitres: z.number().min(0).max(99.9).optional().nullable(), seats: z.number().int().min(1).max(3).default(2),
       descriptionTh: opt(500), descriptionEn: opt(500),
@@ -95,7 +98,7 @@ const KINDS = {
   },
   facilities: {
     table: (tx) => tx`catalog.facilities`,
-    fields: { code: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/, 'code'), nameTh: text(100), nameEn: text(100), icon: opt(30), isPopularFilter: z.boolean().default(false) },
+    fields: { code: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/, 'code'), nameTh: name(100), nameEn: name(100), icon: opt(30), isPopularFilter: z.boolean().default(false) },
     fixed: ['code'],
     list: (tx) => tx`select f.id, f.code, f.name_th, f.name_en, f.icon, f.is_popular_filter, f.archived_at, f.row_version,
         (select count(*) from shop.shop_facilities sf where sf.facility_id = f.id and sf.archived_at is null)::int as used
@@ -130,7 +133,7 @@ const USED = {
 const FIXED_LISTS = ['case_outcome'];   // what each outcome means for the money is in the code: names change, rows do not
 const listOf = (c) => (LISTS.includes(c.req.param('list')) ? c.req.param('list') : fail(404, 'not_found'));
 const ChoiceText = {
-  nameTh: text(120), nameEn: text(120), nameZh: opt(120), detailTh: opt(300), detailEn: opt(300),
+  nameTh: name(120), nameEn: name(120), nameZh: optName(120), detailTh: optName(300), detailEn: optName(300),
   audiences: z.array(z.enum(['guest', 'shop', 'team'])).min(1).max(3).nullable().optional()
     .transform((a) => (a && a.length < 3 ? [...new Set(a)] : null)),   // all three = everyone
 };

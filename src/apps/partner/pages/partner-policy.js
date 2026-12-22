@@ -7,6 +7,7 @@ import { store, termsOf } from '../../../store.js';
 import { icon } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { quiet } from '../../../remote.js';
+import { errorText } from '../../../error-words.js';
 
 const HOURS = [
   { value: '0', title: T('จนถึงเวลารับรถ') }, { value: '12', title: T('{h} ชม.', { h: 12 }) }, { value: '24', title: T('{h} ชม.', { h: 24 }) }, { value: '48', title: T('{h} ชม.', { h: 48 }) },
@@ -76,7 +77,7 @@ export default {
       box.querySelector('[data-save]').addEventListener('click', async (e) => {
         const b = e.currentTarget; b.disabled = true;
         try { await store.saveCancelPolicy(read()); toast(T('บันทึกเงื่อนไขแล้ว ใช้กับการจองใหม่'), { icon: 'check' }); }
-        catch (err) { if (!quiet(err)) toast(SAY[err.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+        catch (err) { if (!quiet(err)) toast(SAY[err.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
         b.disabled = false;
       });
       show();

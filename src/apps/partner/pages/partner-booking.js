@@ -10,6 +10,7 @@ import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } fr
 import { STATUS, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 import { mountHandover, handSay } from './partner-handover.js';
+import { errorText } from '../../../error-words.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
 const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
@@ -109,7 +110,7 @@ export default function bookingPage({ rate }) {
               <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span></div></div>
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
             <h3 class="cn-h4">${T('รถ')}</h3>
-            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? specLine(m) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? esc(specLine(m)) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
             ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(a.label)}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
             ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}
           </section>
@@ -182,7 +183,7 @@ export default function bookingPage({ rate }) {
         try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (e) {
           btn.disabled = false;
           const handErr = handSay(e);
-          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : handErr || T('บันทึกไม่สำเร็จ'), { warn: true });
+          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : handErr || errorText(e) || T('บันทึกไม่สำเร็จ'), { warn: true });
           if (e.code === 'photos_missing') hand?.missing(e.body?.missing);
           if (e.code === 'wrong_pin' || e.code === 'pin_locked') bad(); else if (e.code === 'wrong_status') redraw();
           return;

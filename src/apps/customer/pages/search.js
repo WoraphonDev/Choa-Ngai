@@ -1,13 +1,13 @@
 /* ผลการค้นหา — shops with a bike free for the dates: filters down the side, one card per shop with its best offer. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { CITIES, SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
+import { SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
 import { PREFERRED_MIN_SCORE } from '../../../config.js';
 import { PLACES } from '../../../data/places.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, facList, planTerms, termsHTML, daysText, rangeText, BRAND, closedText } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, rangeText, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
@@ -116,14 +116,14 @@ function card({ shop, offers, soldOut }, s, days, { ad = false } = {}) {
       <div class="cn-res__head">
         <div class="cn-res__title">
           <h3><a href="${href}" ${ad ? 'rel="sponsored"' : ''}>${esc(shop.name)}</a>${ad ? `<span class="cn-adtag" data-tip="${T('ร้านนี้จ่ายเงินเพื่อแสดงในตำแหน่งนี้')}">${T('โฆษณา')}</span>` : ''}${shop.isNew ? C.tag(T('ใหม่บน{brand}', { brand: BRAND }), 'accent') : ''}</h3>
-          <p class="cn-res__where"><button type="button" data-showmap="${shop.id}">${esc(shop.area)}, ${city.name}</button><button type="button" data-showmap="${shop.id}">${T('แสดงบนแผนที่')}</button><span>${T('ห่างจาก{place} {km} กม.', { place: city.centre, km: shop.km })}</span></p>
+          <p class="cn-res__where"><button type="button" data-showmap="${shop.id}">${esc(shop.area)}, ${esc(city.name)}</button><button type="button" data-showmap="${shop.id}">${T('แสดงบนแผนที่')}</button><span>${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })}</span></p>
         </div>
         <button type="button" class="cn-res__score" data-showrevs="${shop.id}" aria-label="${T('อ่านรีวิวทั้งหมด')} · ${esc(shop.name)}">${scoreBox(shop.score, shop.reviews)}</button>
       </div>
       <div class="cn-res__foot">
-        ${o ? `<div class="cn-res__offer"><b>${esc(o.model.name)}</b><small>${specLine(o.model)}</small>
+        ${o ? `<div class="cn-res__offer"><b>${esc(o.model.name)}</b><small>${esc(specLine(o.model))}</small>
           ${termsHTML(planTerms(o.best.id, shop, s).slice(0, 2))}
-          <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => facLabel(k)).join(' · ')}</p>
+          <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => esc(facLabel(k))).join(' · ')}</p>
           ${o.left <= 2 ? `<p class="cn-left">${icon('zap')}${T(o.left === 1 ? 'เหลือเพียง {n} คันในราคานี้·1' : 'เหลือเพียง {n} คันในราคานี้', { n: o.left })}</p>` : ''}
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: more })}</p>` : ''}</div>`
         : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
@@ -152,7 +152,7 @@ export default {
     const city = cityOf(store.search().city);
     return `<div class="cn-sp">
     <div class="cn-band" data-rise><div id="cn-search"></div></div>
-    <nav class="cn-trail" aria-label="${T('ตำแหน่ง')}"><a href="#/home">${T('หน้าแรก')}</a>${icon('chevR')}<a href="#/search" data-all>${T('ประเทศไทย')}</a>${city ? `${icon('chevR')}<a href="#/area/${PLACES.find((p) => p.city === city.id)?.id}">${city.name}</a>` : ''}${icon('chevR')}<span>${T('ผลการค้นหา')}</span></nav>
+    <nav class="cn-trail" aria-label="${T('ตำแหน่ง')}"><a href="#/home">${T('หน้าแรก')}</a>${icon('chevR')}<a href="#/search" data-all>${T('ประเทศไทย')}</a>${city ? `${icon('chevR')}<a href="#/area/${PLACES.find((p) => p.city === city.id)?.id}">${esc(city.name)}</a>` : ''}${icon('chevR')}<span>${T('ผลการค้นหา')}</span></nav>
     <div class="cn-results">
       <aside class="cn-side" aria-label="${T('แผนที่และตัวกรอง')}">
         <button type="button" class="cn-mapcard" data-map-toggle>${MAP_ART}<span class="gk-btn gk-btn--primary gk-btn--sm">${icon('pin')}<span>${T('แสดงบนแผนที่')}</span></span></button>
@@ -241,7 +241,7 @@ export default {
       blockMapBackground(view.map);
       if (!view.map) { mapRun++; map?.destroy(); map = null; return; }
       const openN = list.filter((r) => !r.soldOut).length, c0 = cityOf(s.city);
-      mapWrap.querySelector('#cn-mv-count').innerHTML = `${view.area ? T('บริเวณที่เห็นบนแผนที่') : c0 ? c0.name : T('ทุกจุดหมาย')}: ${T('{n} ร้านที่มีรถว่าง', { n: `<em>${openN}</em>` })}`;
+      mapWrap.querySelector('#cn-mv-count').innerHTML = `${view.area ? T('บริเวณที่เห็นบนแผนที่') : c0 ? esc(c0.name) : T('ทุกจุดหมาย')}: ${T('{n} ร้านที่มีรถว่าง', { n: `<em>${openN}</em>` })}`;
       miniEl.innerHTML = list.length ? list.map(mini).join('') : `<p class="cn-mv__empty">${T('ไม่มีร้านในบริเวณนี้ ลองเลื่อนหรือย่อแผนที่')}</p>`;
       if (map) { map.setPoints(points(), { fit: !view.area }); return; }
       const run = ++mapRun, city = cityOf(s.city);
@@ -271,7 +271,7 @@ export default {
       list = within ? pins.filter((r) => inArea(r.shop.at, view.area)) : pins;
       const open = list.filter((r) => !r.soldOut);
       const city = cityOf(s.city);
-      countEl.innerHTML = `${within ? T('บริเวณที่เห็นบนแผนที่') : city ? city.name : T('ทุกจุดหมาย')}: ${T('พบ {n} ร้านที่มีรถว่าง', { n: `<b>${open.length}</b>` })}`;
+      countEl.innerHTML = `${within ? T('บริเวณที่เห็นบนแผนที่') : city ? esc(city.name) : T('ทุกจุดหมาย')}: ${T('พบ {n} ร้านที่มีรถว่าง', { n: `<b>${open.length}</b>` })}`;
       clearArea.hidden = !within;
       const pages = Math.max(1, Math.ceil(list.length / PAGE)); view.page = Math.min(view.page, pages);
       const shown = list.slice((view.page - 1) * PAGE, view.page * PAGE);
@@ -309,14 +309,14 @@ export default {
       listEl.querySelectorAll('[data-sponsored]').forEach((c) => watch.observe(c));
       /* a guide page exists for some places */
       const guide = PLACES.find((p) => p.city === s.city);
-      el.querySelector('#cn-guide').innerHTML = guide ? `<a class="cn-guide" href="#/area/${guide.id}">${icon('book')}<span><b>${T('คู่มือเช่ามอเตอร์ไซค์{place}', { place: pickName(guide.name.th, guide.name.en) })}</b><small>${T('ราคาตามประเภทรถ จุดรับรถ และคำถามที่พบบ่อย')}</small></span>${icon('chevR')}</a>` : '';
+      el.querySelector('#cn-guide').innerHTML = guide ? `<a class="cn-guide" href="#/area/${guide.id}">${icon('book')}<span><b>${T('คู่มือเช่ามอเตอร์ไซค์{place}', { place: esc(pickName(guide.name.th, guide.name.en)) })}</b><small>${T('ราคาตามประเภทรถ จุดรับรถ และคำถามที่พบบ่อย')}</small></span>${icon('chevR')}</a>` : '';
       drawMap();
       /* few shops here: the best of the nearest destinations for the same dates, so the page is not a dead end */
       const nearEl = el.querySelector('#cn-near');
       const around = !within && s.city && list.length <= 4 && view.page === 1 ? (PLACES.find((p) => p.city === s.city)?.nearby || []).slice(0, 2) : [];
       nearEl.innerHTML = around.map((n) => {
         const best = compute({ ...s, city: n.city }, blank()).filter((r) => !r.soldOut).slice(0, 2); if (!best.length) return '';
-        return `<section class="cn-alsonear"><div class="cn-alsonear__head"><h3>${T('ร้านใน{place}สำหรับวันที่เดียวกัน', { place: pickName(n.name.th, n.name.en) })}</h3><span>${T('ห่างจาก{place} {km} กม.', { place: city.name, km: n.km.toLocaleString('en-US') })}</span><a href="#/search" data-go-city="${n.city}">${T('ดูทั้งหมดใน{place}', { place: pickName(n.name.th, n.name.en) })}${icon('chevR')}</a></div>
+        return `<section class="cn-alsonear"><div class="cn-alsonear__head"><h3>${T('ร้านใน{place}สำหรับวันที่เดียวกัน', { place: esc(pickName(n.name.th, n.name.en)) })}</h3><span>${T('ห่างจาก{place} {km} กม.', { place: esc(city.name), km: n.km.toLocaleString('en-US') })}</span><a href="#/search" data-go-city="${n.city}">${T('ดูทั้งหมดใน{place}', { place: esc(pickName(n.name.th, n.name.en)) })}${icon('chevR')}</a></div>
           <div class="cn-list">${best.map((r) => card(r, { ...s, city: n.city }, days)).join('')}</div></section>`;
       }).join('');
       nearEl.querySelectorAll('.gk-lk').forEach((b) => C.likeButton(b, { onChange: (on) => store.setSaved(b.closest('[data-shop]').dataset.shop, on) }));
@@ -326,7 +326,7 @@ export default {
       const units = all.reduce((n, r) => n + r.shop.fleet.reduce((a, l) => a + l.units, 0), 0);
       const left = all.reduce((n, r) => n + store.avail(r.shop, s).reduce((a, x) => a + x.left, 0), 0);
       const busy = units ? Math.round((1 - left / units) * 100) : 0;
-      noteEl.innerHTML = busy >= 45 && open.length ? `<p class="cn-busy">${icon('zap')}<span>${T(city ? '<b>{pct}% ของรถใน{city}ถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ' : '<b>{pct}% ของรถถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ', { pct: busy, city: city?.name })}</span></p>` : '';
+      noteEl.innerHTML = busy >= 45 && open.length ? `<p class="cn-busy">${icon('zap')}<span>${T(city ? '<b>{pct}% ของรถใน{city}ถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ' : '<b>{pct}% ของรถถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ', { pct: busy, city: esc(city?.name ?? '') })}</span></p>` : '';
       pager?.destroy?.(); pager = null;
       const pEl = el.querySelector('#cn-pager'); pEl.innerHTML = '';
       if (list.length > PAGE) pager = C.pagination(pEl, { total: list.length, pageSize: PAGE, page: view.page, sizes: null, info: true, onChange: (p) => { view.page = p; draw(); el.querySelector('.cn-results').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });

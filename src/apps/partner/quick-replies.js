@@ -11,9 +11,10 @@ import { REPLY_TOKENS, replyFacts, fillReply } from '../../data/rules.js';
 import { esc, icon } from '../../ui.js';
 import { T } from '../../i18n.js';
 import { quiet } from '../../remote.js';
+import { errorText } from '../../error-words.js';
 
 const SAY = { keywords_needed: T('ใส่คำค้นอย่างน้อย 1 คำ หรือปิดการส่งเอง'), changed: T('มีคนแก้คำตอบนี้ไปก่อน โหลดรายการล่าสุดแล้ว'), too_many_replies: T('มีคำตอบสำเร็จรูปได้สูงสุด 30 ข้อ'), unknown_reply: T('คำตอบนี้ถูกลบไปแล้ว') };
-const failed = (err) => { if (!quiet(err)) toast(SAY[err?.code] || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); };
+const failed = (err) => { if (!quiet(err)) toast(SAY[err?.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); };
 const TOKEN_WORD = { open: T('เวลาเปิด'), close: T('เวลาปิด'), deposit: T('มัดจำ'), delivery: T('ค่าส่งรถ'), map: T('ลิงก์แผนที่') };
 /** an answer as the list shows it: its tokens as orange labels */
 const marked = (text) => REPLY_TOKENS.reduce((s, [th, en]) => s.replaceAll(`{${th}}`, `<span class="cn-qr__tok">${TOKEN_WORD[en]}</span>`)

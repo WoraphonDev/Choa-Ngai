@@ -214,7 +214,6 @@ const SW = {
 function shopMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false }) {
   const g = p.guest || {}, L = langOf(p), w = SW[L], LICENCE = w.licence;
   const link = `${siteUrl}/partner/#/bookings/${encodeURIComponent(p.ref)}`;   // the shop's own app
-  const bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
   const facts = news.filter(Boolean);
   const money = cancelled
     ? [[w.oldTotal, baht(p.total)], [w.feeCharged, p.cancelFee > 0 ? baht(p.cancelFee) : w.noFee, true]]

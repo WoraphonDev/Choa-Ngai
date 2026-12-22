@@ -4,7 +4,6 @@
    เข้าสู่ระบบ (#/signin) — the phone's tab bar page for signing in: what an account gives, and the sign-in dialog. */
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
-import { needsLogin, askLogin } from '../../../login.js';
 import { STATUS } from '../../../booking-status.js';
 import { baht, icon, esc, dShort, daysText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
