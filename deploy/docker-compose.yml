@@ -135,6 +135,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       ADMIN_URL: ${ADMIN_URL:-}
       ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
+      TRUST_PROXY: ${TRUST_PROXY:-}   # the same number as the api's: the address kept in the team's history. It does not start without it either
       # invoices to shops and money to shops: off until docs/FINANCE-PLAN.md starts
       INVOICE_CHROMIUM: ${INVOICE_CHROMIUM:-/usr/bin/chromium}
       INVOICE_ISSUER_NAME: ${INVOICE_ISSUER_NAME:-}

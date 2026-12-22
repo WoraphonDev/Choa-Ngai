@@ -258,6 +258,48 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.doesNotMatch(yes.stderr, /TRUST_PROXY/);
       assert.match(yes.stderr, /S3_ENDPOINT/);
     });
+
+    it('nor does the back office, which writes the address into the team\'s history', async () => {
+      const { spawnSync } = await import('node:child_process');
+      const { fileURLToPath } = await import('node:url');
+      const start = (TRUST_PROXY) => spawnSync(process.execPath, [fileURLToPath(new URL('../admin/index.js', import.meta.url))], { encoding: 'utf8', timeout: 20000,
+        env: { PATH: process.env.PATH, NODE_ENV: 'production', ...(TRUST_PROXY ? { TRUST_PROXY } : {}) } });   // no BETTER_AUTH_SECRET: the next check, so the second start ends too
+      const no = start();
+      assert.equal(no.status, 1);
+      assert.match(no.stderr, /TRUST_PROXY must be set in production/);
+      const yes = start('2');
+      assert.doesNotMatch(yes.stderr, /TRUST_PROXY/);
+      assert.match(yes.stderr, /BETTER_AUTH_SECRET/);
+    });
+
+    it('both containers are given the number', async () => {
+      const { readFileSync } = await import('node:fs');
+      const compose = readFileSync(new URL('../../deploy/docker-compose.yml', import.meta.url), 'utf8');
+      for (const name of ['api', 'admin']) {
+        const at = compose.indexOf(`\n  ${name}:\n`), block = compose.slice(at, compose.indexOf('\n\n', at));
+        assert.match(block, /\n      TRUST_PROXY: \$\{TRUST_PROXY:-\}/, name);
+      }
+    });
+
+    it('what a team member does is kept with their own address, not the proxy\'s nor one they made up', async () => {
+      const token = await login('admin@example.com');
+      const [s] = await worker`select key, value, row_version from sys.settings where key = 'review.days'`;
+      const change = async (hops, forwarded, value, rowVersion) => {
+        const saved = process.env.TRUST_PROXY;
+        if (hops) process.env.TRUST_PROXY = hops; else delete process.env.TRUST_PROXY;
+        try {
+          const r = await callOn(admin, '/admin/settings/review.days', { token, method: 'PUT', headers: { 'x-forwarded-for': forwarded }, body: { value, rowVersion, reason: 'ทดสอบที่อยู่ของทีมงาน' } });
+          assert.equal(r.status, 200, JSON.stringify(r.json));
+          const [log] = await worker`select host(ip) as ip from sys.audit_log where action = 'setting.change' and entity_id = 'review.days' order by id desc limit 1`;
+          return { ip: log.ip, rowVersion: r.json.setting.rowVersion };
+        } finally { if (saved === undefined) delete process.env.TRUST_PROXY; else process.env.TRUST_PROXY = saved; }
+      };
+      const forwarded = '6.6.6.6, 203.0.113.44, 172.18.0.4';   // made up by the visitor, added by Cloudflare, added by the tunnel
+      const one = await change('2', forwarded, s.value + 1, s.rowVersion);
+      assert.equal(one.ip, '203.0.113.44');
+      const two = await change(null, forwarded, s.value, one.rowVersion);
+      assert.notEqual(two.ip, '203.0.113.44');   // without the number it is not known: why the back office must have it
+    });
   });
 
   describe('6 · money that arrives after the pick-up time', () => {
