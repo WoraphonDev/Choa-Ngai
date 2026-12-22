@@ -29,6 +29,9 @@ const UNSEEN = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁩﻿]/g;
 const OURS = /เช่าง่าย|ทีมงาน|แอดมิน|easy\s*rent|chou\s*ngang|\badmin\b|\bsupport\b|\bofficial\b|\bmoderator\b/i;
 export const personName = (max = 100) => z.string().transform((x) => x.replace(UNSEEN, '').replace(/\s+/g, ' ').trim())
   .pipe(z.string().max(max).refine((x) => !/[<>]/.test(x), 'name_not_allowed'));
+/** the name on a booking (the booker, the rider, a trip guest): cleaned as a profile name is, and never empty. It
+    reaches the shop's list and the emails, where markup is only clutter (QA-07) */
+export const guestName = personName().pipe(z.string().min(1));
 /** a name that reads as the platform's own team: refused when a traveller picks it (a name kept from before stays) */
 export const posesAsTeam = (x) => typeof x === 'string' && OURS.test(x);
 

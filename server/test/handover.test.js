@@ -48,11 +48,17 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
   };
   const fourSides = async (ref, slot = 0) => { for (const s of ['front', 'back', 'left', 'right']) assert.equal((await photo(ref, 'out', slot, s)).status, 201); };
   const book = async (qty = 1, n = 20, { soon = true } = {}) => {
-    n += Math.floor(Math.random() * 300);   // runs before this one keep their bookings: another day each time, so the scoopys are free
-    const r = await call('/bookings', { token: traveller, shop: null, method: 'POST', body: {
-      shop: 'nimman-wheels', from: day(n), to: day(n + 2), lines: [{ model: 'scoopy', plan: 'flex', qty }],
-      guest: { firstName: 'Hand', lastName: 'Over', email: 'handover-test@example.com', phone: '+66800000011', countryCode: 'GB', licenceType: 'idp' },
-    } });
+    /* runs before this one (and other test files in the same run) keep their bookings: another day each time, and
+       another again when those days are sold out */
+    let r;
+    for (let tries = 0; tries < 6; tries += 1) {
+      const d = n + Math.floor(Math.random() * 300);
+      r = await call('/bookings', { token: traveller, shop: null, method: 'POST', body: {
+        shop: 'nimman-wheels', from: day(d), to: day(d + 2), lines: [{ model: 'scoopy', plan: 'flex', qty }],
+        guest: { firstName: 'Hand', lastName: 'Over', email: 'handover-test@example.com', phone: '+66800000011', countryCode: 'GB', licenceType: 'idp' },
+      } });
+      if (r.json?.error !== 'sold_out') break;
+    }
     assert.equal(r.status, 201, JSON.stringify(r.json));
     /* a bike goes out from 24 hours before pick-up (QA M10): the pick-up moves to an hour from now, the days stay */
     if (soon) await worker`update booking.bookings set pick_at = now() + interval '1 hour' where ref_no = ${r.json.booking.refNo}`;

@@ -1721,4 +1721,7 @@ export default {
   "บัตรประชาชนหรือพาสปอร์ตของ{name}": "{name}'s ID card or passport",
   "บัตรประชาชนหรือพาสปอร์ต": "ID card or passport",
   "ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ": "The rider has no motorbike licence: the shop may not hand over the bike, and the insurance won't cover an accident",
+  "พักการลอง PIN ของการจองนี้ไว้ 15 นาที เพื่อกันการเดารหัส": "PIN tries for this booking are paused for 15 minutes, to stop guessing",
+  "ถ้าเป็นการจองของคุณ เข้าสู่ระบบด้วยอีเมลหรือเบอร์โทรที่ใช้จอง แล้วดูการจองได้ทันทีโดยไม่ต้องใช้ PIN": "If this is your booking, sign in with the email or phone number you booked with to see it right away, no PIN needed",
+  "ชื่อต้องไม่มีเครื่องหมาย < หรือ >": "Names can't contain < or >",
 };

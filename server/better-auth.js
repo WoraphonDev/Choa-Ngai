@@ -235,7 +235,7 @@ export const signInAppOf = (headers, adminOrigin) => {
  *              onQueued (a code was queued: send now) })
  * → the Better Auth instance (auth.handler for /api/auth/*, auth.api.getSession for the session middleware)
  */
-export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = false, sms = false, onQueued = () => {}, log = console, env = process.env }) {
+export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = false, sms = false, onQueued = () => {}, log = console, env = process.env, rateLimit }) {
   if (!secret || secret.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
   /* signing in by phone only where the code can reach someone: an SMS sender, or a test machine that shows the code.
      SMS is left for a later phase, so in production the phone way is hidden and its send endpoint refuses */
@@ -323,7 +323,10 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
         if (out.session) return ctx.json({ ...out, session: hide(out.session) });
       }),
     },
-    rateLimit: { customRules: { '/phone-number/send-otp': { window: 60, max: 3 }, '/email-otp/send-verification-otp': { window: 60, max: 5 } } },
+    /* per visitor IP (TRUST_PROXY, lib/client-ip.js). Better Auth runs it in production only; rateLimit: true turns it on
+       elsewhere, so a test proves it works (security.test.js, QA-09). The per-address limits above always run */
+    rateLimit: { ...(rateLimit != null ? { enabled: !!rateLimit } : {}),
+      customRules: { '/phone-number/send-otp': { window: 60, max: 3 }, '/email-otp/send-verification-otp': { window: 60, max: 5 } } },
     databaseHooks: {
       /* a session made to replace another (turning the authenticator app on swaps the session) keeps how that one was
          signed in and where: turning the app on is not a sign-in with it */

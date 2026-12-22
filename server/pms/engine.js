@@ -14,10 +14,23 @@
 import { createPmsClient, ApiError, CHANNEL, MOCK_KEY } from './client.js';
 import { open } from './secrets.js';
 import { addDays, MIN_DAY_PRICE } from '../lib/pricing.js';
+import { z } from 'zod';
 import { todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
 import { bookingDetail, queueBookingMail } from '../routes/customer.js';
+
+/* what an event from the PMS must hold (docs/PMS-API.md), checked before it is kept (QA-04) */
+const ext = z.union([z.string().trim().min(1).max(100), z.number().int().nonnegative()]).transform(String);
+const EventHead = z.object({ id: ext, type: z.string().trim().min(1).max(60) });
+const UnitEvent = z.object({ id: ext, name: z.string().trim().min(1).max(100), model: z.string().max(100).optional(), type: z.string().max(30).optional(),
+  cc: z.number().int().min(0).max(5000).nullish(), rate: z.number().min(0).max(1_000_000), status: z.string().max(30) }).passthrough();
+const DATA = {
+  'availability.updated': z.object({ unit_id: ext, blocked: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(800).default([]), reason: z.string().max(200).optional() }),
+  'unit.updated': z.object({ unit: UnitEvent }),
+  'reservation.cancelled': z.object({ id: ext, external_id: z.string().max(200).optional() }),
+};
+const issuesOf = (err) => err.issues.slice(0, 5).map((x) => ({ path: x.path.join('.'), message: x.message }));
 
 const AHEAD = 365;   // days of calendar kept in step
 const baht = (satang) => Math.round(Number(satang) / 100);
@@ -194,22 +207,29 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
     try { events = await clientOf(conn).events(conn.eventCursor || undefined); }
     catch (e) { await failed(conn, e); throw e; }
     let n = 0;
-    for (const e of events) n += (await receive(conn, e)) ? 1 : 0;
+    for (const e of events) n += (await receive(conn, e)) === 'new' ? 1 : 0;
     await worker`update pms.connections set last_pull_at = now(), event_cursor = ${events.length ? String(events[events.length - 1].id) : conn.eventCursor},
                    status = 'connected', last_error = null where id = ${conn.id}`;
     return n;
   }
 
   /** one event from the PMS (a webhook or a pull): kept once (pms.inbound_events), then applied → true when new */
-  async function receive(conn, e) {
-    if (!e?.id || !e?.type) return false;
-    const KNOWN = ['availability.updated', 'unit.updated', 'reservation.cancelled'];
-    if (!KNOWN.includes(e.type)) { await note(worker, conn, 'info', `ได้รับเหตุการณ์ ${String(e.type).slice(0, 40)} (ไม่ได้ใช้)`); return false; }
+  /** an event from the PMS → 'new' (taken), 'duplicate' (its id was taken before), 'ignored' (a type we do not use) or
+      { invalid: issues } (missing or wrong fields: nothing kept, so the shop's log never reads "undefined", QA-04).
+      Each answer is its own, so the PMS is not told "duplicate" for an event it never sent before (QA-05) */
+  async function receive(conn, raw) {
+    const head = EventHead.safeParse(raw);
+    if (!head.success) return { invalid: issuesOf(head.error) };
+    const e = head.data;
+    if (!DATA[e.type]) { await note(worker, conn, 'info', `ได้รับเหตุการณ์ ${e.type.slice(0, 40)} (ไม่ได้ใช้)`); return 'ignored'; }
+    const data = DATA[e.type].safeParse(raw.data);
+    if (!data.success) return { invalid: issuesOf(data.error) };
+    const ev = { ...raw, id: e.id, type: e.type, data: data.data };
     const [row] = await worker`insert into pms.inbound_events (shop_id, connection_id, external_event_id, event_type, payload)
-      values (${conn.shopId}, ${conn.id}, ${String(e.id)}, ${e.type}, ${worker.json(e)}) on conflict (connection_id, external_event_id) do nothing returning id`;
-    if (!row) return false;
-    await attempt(conn, { id: row.id, attempts: 0 }, e);
-    return true;
+      values (${conn.shopId}, ${conn.id}, ${e.id}, ${e.type}, ${worker.json(ev)}) on conflict (connection_id, external_event_id) do nothing returning id`;
+    if (!row) return 'duplicate';
+    await attempt(conn, { id: row.id, attempts: 0 }, ev);
+    return 'new';
   }
 
   /* An event that fails is tried again by tick(): TRIES times in all, the wait after try n is WAIT[n-1] minutes. After the

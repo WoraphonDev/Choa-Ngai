@@ -371,10 +371,13 @@ export default {
         }
       });
       const forOther = () => f.querySelector('[name="who"]:checked')?.value === 'other';
+      const noMarkup = (v) => /[<>]/.test(String(v || '')) && T('ชื่อต้องไม่มีเครื่องหมาย < หรือ >');
       form = C.form(f, {
         checks: { stay: (v) => draft.addons.includes('delivery') && !String(v || '').trim() && T('บอกชื่อที่พักที่ให้ส่งรถ'),
-          rfirst: (v) => forOther() && !String(v || '').trim() && T('ใส่ชื่อผู้ขับขี่ตามบัตร'),
-          rlast: (v) => forOther() && !String(v || '').trim() && T('ใส่นามสกุลผู้ขับขี่ตามบัตร') },
+          rfirst: (v) => (forOther() && !String(v || '').trim() && T('ใส่ชื่อผู้ขับขี่ตามบัตร')) || noMarkup(v),
+          rlast: (v) => (forOther() && !String(v || '').trim() && T('ใส่นามสกุลผู้ขับขี่ตามบัตร')) || noMarkup(v),
+          /* the names go to the shop and the emails: no < > (the server refuses them too, QA-07) */
+          first: noMarkup, last: noMarkup },
         submit: async (v) => {
           draft.guest = { first: v.first.trim(), last: v.last.trim(), email: v.email.trim(), phone: v.phone.trim(), country: v.country, licence: v.licence,
             rider: forOther() ? { first: v.rfirst.trim(), last: v.rlast.trim() } : null };

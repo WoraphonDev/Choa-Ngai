@@ -132,9 +132,11 @@ export function quote(line, planId, days, deals = DEALS) {
   perDay *= 1 - (line.planPct?.[planId] ?? (planId === 'nonref' ? 10 : 0)) / 100;   // the shop's own plan discount (shop.rate_plans); 10% in the demo
   if (planId === 'full') perDay += insurancePerDay(m);
   const step = SETTINGS['pricing.round_to'] / 100;   // ฿5 by default (ค่าตั้งค่ากลาง 0066), as the server rounds
-  perDay = Math.round(perDay / step) * step;
+  const discounted = (deal?.pct || 0) > 0 || (line.planPct?.[planId] ?? (planId === 'nonref' ? 10 : 0)) > 0;
+  /* with a discount the whole rental is rounded once, so a 10% deal is 10% (QA-03, server/lib/pricing.js quote) */
+  const total = discounted ? Math.round((perDay * days) / step) * step : Math.round(perDay / step) * step * days;
+  perDay = Math.round(total / days);
   const full = (line.price + (planId === 'full' ? insurancePerDay(m) : 0)) * days;
-  const total = perDay * days;
   return { perDay, total, was: full > total ? full : 0, save: Math.max(0, full - total), deal };
 }
 

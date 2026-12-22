@@ -29,7 +29,11 @@ test('long stays, non-refundable and insurance by engine size', () => {
   assert.equal(week.perDay, 22500);
   assert.equal(week.deal.minDays, 7);
   assert.equal(week.was, 175000);
-  assert.equal(quote({ basePricePerDay: 25000, engineCc: 125 }, NONREF, days(7), DEALS).perDay, 20500);   // 250 × 0.9 × 0.9 = 202.5 → ฿205
+  /* 250 × 0.9 × 0.9 = 202.5 a day: rounded once on the week (฿1,417.50 → ฿1,420), not each day to ฿205 (฿1,435) (QA-03) */
+  const both = quote({ basePricePerDay: 25000, engineCc: 125 }, NONREF, days(7), DEALS);
+  assert.deepEqual([both.total, both.perDay], [142000, 20286]);
+  /* a 10% weekly deal is 10%: ฿220 × 7 = ฿1,540 → ฿1,386, rounded to ฿1,385 (it was ฿200 × 7 = ฿1,400, 9.1%) */
+  assert.equal(quote({ basePricePerDay: 22000, engineCc: 110 }, FLEX, days(7), [{ minDays: 7, discountPct: 10 }]).total, 138500);
   assert.equal(longStay(30, DEALS).discountPct, 25);
   assert.equal(quote({ basePricePerDay: 95000, engineCc: 286 }, FULL, days(1)).insurancePerDay, 15000);
   assert.equal(quote({ basePricePerDay: 150000, engineCc: 471 }, FULL, days(1)).insurancePerDay, 25000);
