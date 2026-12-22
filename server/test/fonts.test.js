@@ -12,12 +12,12 @@ const files = [...css.matchAll(/url\(\/fonts\/([^)]+)\)/g)].map((m) => m[1]);
 
 describe('FIX-34 · fonts from this site', () => {
   it('no page, and not the CSP, names Google Fonts', () => {
-    for (const p of [...PAGES, 'vite.config.js', 'src/styles.css', 'src/fonts.css', 'scripts/customer-guide/build-guide.mjs'])
+    for (const p of [...PAGES, 'vite.config.js', 'csp.config.js', 'src/styles.css', 'src/fonts.css', 'scripts/customer-guide/build-guide.mjs'])
       assert.doesNotMatch(read(p), /fonts\.(googleapis|gstatic)\.com/, p);
   });
 
   it('the CSP takes styles and fonts from this site only', () => {
-    const cfg = read('vite.config.js');
+    const cfg = read('csp.config.js');
     assert.match(cfg, /"style-src 'self' 'unsafe-inline'"/);
     assert.match(cfg, /"font-src 'self' data:"/);
   });

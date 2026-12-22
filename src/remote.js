@@ -9,6 +9,7 @@
 import { applySettings } from './config.js';
 import { applyChoices } from './data/choices.js';
 import { applySponsors } from './data/sponsors.js';
+import { dataMode } from './data-mode.js';
 import { t, LANG } from './i18n.js';
 
 const BUILT = !!import.meta.env?.PROD, DEMO_BUILD = import.meta.env?.VITE_DATA === 'local';
@@ -30,10 +31,11 @@ async function cannotConnect() {
 }
 async function detect() {
   if (typeof location === 'undefined') return false;   // no browser (the seed script loads the store): the sample data
-  if (DEMO_BUILD) return false;
-  if (!BUILT) return new URLSearchParams(location.search).get('data') === 'local' ? false : healthy(1500);
-  /* the built site: a slow phone network gets its time (6 s, then 10 s more), and never sample data */
-  for (const ms of [6000, 10000]) if (await healthy(ms)) return true;
+  const mode = (health) => dataMode({ isProd: BUILT, demoBuild: DEMO_BUILD, search: location.search, health });
+  let now = mode();
+  /* the built site: a slow phone network gets its time (6 s, then 10 s more) */
+  for (const ms of BUILT ? [6000, 10000] : [1500]) if (now !== 'api' && now !== 'sample') now = mode(await healthy(ms));
+  if (now !== 'unreachable') return now === 'api';
   await cannotConnect();
   return new Promise(() => {});   // nothing else starts
 }

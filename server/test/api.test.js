@@ -915,6 +915,24 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       assert.equal((await adm(`/shops/${id}/commission`, { token: old, method: 'PUT', body: { rate: 0.01, reason } })).json.error, 'reauth_required');
       assert.equal((await adm(`/shops/${id}/commission-deals`, { token: old, method: 'POST', body: {} })).json.error, 'reauth_required');
       assert.equal((await adm(`/customers/${id}/block`, { token: old, method: 'POST', body: { reason } })).json.error, 'reauth_required');
+      /* what reaches a price, a fee, a deposit or an invoice by another road (FIX-11), one at a time and in one go */
+      const { settingNeedsFresh } = await import('../admin/master.js');
+      const all = await worker`select key, value, row_version from sys.settings where archived_at is null order by key`;
+      const asks = all.filter((s) => settingNeedsFresh(s.key)).map((s) => s.key);
+      assert.deepEqual(all.filter((s) => !settingNeedsFresh(s.key)).map((s) => s.key.replace(/\..*/, '')).filter((g, i, a) => a.indexOf(g) === i).sort(), ['admin', 'booking', 'legal', 'new_shop', 'reminder', 'review', 'seo', 'shop_closing', 'site', 'support']);
+      for (const key of ['booking.late_day_minutes', 'new_shop.deposit', 'new_shop.free_cancel_hours', 'company.name', 'company.reg_no', 'company.address']) assert.ok(asks.includes(key), key);
+      for (const s of all.filter((x) => asks.includes(x.key))) {
+        const body = { value: s.value, rowVersion: s.rowVersion, reason };
+        assert.deepEqual([s.key, (await adm(`/settings/${s.key}`, { token: old, method: 'PUT', body })).json.error], [s.key, 'reauth_required']);
+        assert.equal((await adm('/settings', { token: old, method: 'PUT', body: { reason, changes: [{ key: s.key, value: s.value, rowVersion: s.rowVersion }] } })).json.error, 'reauth_required', s.key);
+      }
+      /* the same changes from a new sign-in go through, and back */
+      for (const [key, next] of [['booking.late_day_minutes', 90], ['company.reg_no', '0105500000000']]) {
+        const was = all.find((s) => s.key === key), put = (value, rowVersion) => adm(`/settings/${key}`, { token: staff, method: 'PUT', body: { value, rowVersion, reason } });
+        const r = await put(next, was.rowVersion);
+        assert.equal(r.status, 200, `${key} ${JSON.stringify(r.json)}`);
+        assert.equal((await put(was.value, r.json.setting.rowVersion)).status, 200, key);
+      }
       /* a setting that is not money is not asked again (the reason is too short: it got past the sign-in check) */
       const [days] = await worker`select row_version from sys.settings where key = 'review.days'`;
       assert.notEqual((await adm('/settings/review.days', { token: old, method: 'PUT', body: { value: 31, rowVersion: days.rowVersion, reason: 'x' } })).json.error, 'reauth_required');
