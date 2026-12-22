@@ -240,3 +240,32 @@ export function finish(app, { self, sync = [], footer } = {}) {
 
   window.app = app;
 }
+
+/* ---------- a short screen (FIX-19) ----------
+   A laptop zoomed to 200% is 640 × 400 CSS pixels: the top bar and the bottom menu together covered a third of it, from
+   the moment a page opened. On a screen 500px high or less the bottom menu is icons only (styles.css), and both bars
+   slide away while the page is scrolled down and come back as soon as it is scrolled up a little, at the top of a page,
+   or when the keyboard reaches one of them. Taller screens (a phone held upright, a normal laptop) are untouched. */
+if (typeof document !== 'undefined') {
+  const short = matchMedia('(max-height: 500px)'), root = document.documentElement;
+  const BARS = '.gk-top, .gk-tabbar, .cn-lqwrap';
+  let lastY = 0, turnedAt = 0, dir = 0;
+  const away = (on) => root.classList.toggle('cn-bars-away', on && short.matches);
+  addEventListener('scroll', () => {
+    if (!short.matches) return;
+    const y = Math.max(0, scrollY), d = Math.sign(y - lastY);
+    if (d && d !== dir) { dir = d; turnedAt = lastY; }   // where the scrolling turned round
+    lastY = y;
+    if (y < 60) away(false);
+    else if (dir > 0 && y - turnedAt > 24) away(true);    // a real scroll down, not a nudge
+    else if (dir < 0 && turnedAt - y > 12) away(false);
+  }, { passive: true });
+  short.addEventListener('change', () => away(false));
+  document.addEventListener('focusin', (e) => { if (e.target.closest?.(BARS)) away(false); });   // Tab into a hidden bar shows it
+  /* icons only: each tab keeps its name for a screen reader (the label is hidden from sight, not removed) and gets it as
+     a tooltip for the mouse */
+  const tips = () => { if (short.matches) document.querySelectorAll('.gk-tabbar a, .gk-tabbar button, .gk-lq__tab').forEach((a) => { const t = a.textContent.trim(); if (t && a.title !== t) a.title = t; }); };
+  new MutationObserver(tips).observe(document.body || root, { childList: true, subtree: true });
+  short.addEventListener('change', tips);
+}
+

@@ -3853,3 +3853,22 @@ html.cn-has-shop .gk-side .gk-snav__wrap:has(> .gk-snav__item[data-id="join"]), 
 /* the discount badge sits on a tint a shade darker than the tag's: the deeper of the two text oranges (5.4:1) */
 .gk-lst__badge--accent { color: var(--gk-accent-text-2); }
 
+/* FIX-19: a screen 500px high or less (a laptop zoomed to 200% is 640 × 400). The top bar and the bottom menu covered a
+   third of it. There the bottom menu is icons only, and both bars slide away while the page scrolls down and come back
+   when it scrolls up (html.cn-bars-away, set by src/apps/shell.js). A phone held upright and a normal laptop are taller
+   than this and keep everything as it was. */
+@media (max-height: 500px) {
+  /* the labels stay for a screen reader and as each tab's tooltip; only the sight of them goes */
+  .gk-tabbar small, .cn-lqwrap .gk-lq__lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gk-tabbar { padding-block: 4px; }
+  .gk-tabbar a, .gk-tabbar button { min-height: 36px; padding-block: 6px; }
+  html.cn-topnav { --cn-lq-height: 44px; --cn-lq-lift: 0px; }   /* the customer site's bar: lower, its dot inside it (and what sits above it follows, --cn-reserve-bottom) */
+  .cn-lqwrap .gk-lq { --gk-lq-bub: 44px; --gk-lq-dot: 34px; }
+  .gk-view { padding-block-end: calc(64px + var(--gk-safe-b, 0px)); }
+  .gk-top { transition: background .3s, box-shadow .3s, backdrop-filter .3s, translate .22s ease; }
+  .gk-tabbar, .cn-lqwrap { transition: translate .22s ease; }
+  html.cn-bars-away .gk-top { translate: 0 -110%; }
+  html.cn-bars-away .gk-tabbar, html.cn-bars-away .cn-lqwrap { translate: 0 calc(100% + 24px); }
+}
+@media (max-height: 500px) and (prefers-reduced-motion: reduce) { .gk-top, .gk-tabbar, .cn-lqwrap { transition: none; } }
+
