@@ -93,6 +93,11 @@ document.addEventListener('click', (e) => {
 const me = account({ extra: [['profile', 'user', T('ข้อมูลส่วนตัว')], ['security', 'key', T('ความปลอดภัย')], ['emails', 'mail', T('อีเมลแจ้งเตือน')], ['privacy', 'lock', T('ความเป็นส่วนตัว')]]
   .map(([sub, icon, label]) => ({ icon, label, run: () => app.go(`account/${sub}`) })), role: (m) => (!m ? T('นักเดินทาง · พาร์ตเนอร์') : m.shops?.[0] ? `${T('นักเดินทาง')} · ${m.shops[0].nameTh}` : T('นักเดินทาง')) });
 
+/* #/signup: in the menu of someone signed out. Signed in it is in none, but its second step (the name, #/signup?step=name)
+   comes right after the account is made, and old links lead to it: a pattern key opens without a menu entry (as
+   JOIN_PAGE in the shop's main.js) */
+const SIGNUP = signedIn ? { 'signup/*': page(signupPage) } : { signup: page(signupPage) };
+
 const app = createShell({
   mount: '#app',
   storageKey: 'choungang',
@@ -118,10 +123,10 @@ const app = createShell({
     /* staff of a shop: their own app (with how many things wait for them there) */
     ...(store.remote && !store.me()?.shops?.length ? [] : [{ id: 'for-shops', label: T('จัดการร้าน'), icon: 'store', blurb: T('เปิดเว็บสำหรับร้านเช่า'), count: () => store.partnerUnread() + store.overbookings().length }]),
     /* signed out: the phone's tab bar needs a page to sign in from (the sidebar has the card at its foot instead) */
-    ...(signedIn ? [] : [{ id: 'signin', label: T('เข้าสู่ระบบ'), icon: 'user', blurb: T('เข้าสู่ระบบหรือสมัครสมาชิก') }]),
-    /* the router knows menu pages only: sign-up is one, hidden from the sidebar (styles.css). Signed in too, for its
-       second step (the name, #/signup?step=name) */
-    { id: 'signup', label: T('สมัครสมาชิก'), icon: 'user', blurb: T('สร้างบัญชีใหม่ ไม่ต้องตั้งรหัสผ่าน') },
+    ...(signedIn ? [] : [{ id: 'signin', label: T('เข้าสู่ระบบ'), icon: 'user', blurb: T('เข้าสู่ระบบหรือสมัครสมาชิก') },
+      /* the router opens a page only if a menu lists it (the sidebar hides this one: styles.css). Not for someone signed in:
+         ⌘K lists every entry, and they have an account. The page still opens for them, see SIGNUP */
+      { id: 'signup', label: T('สมัครสมาชิก'), icon: 'user', blurb: T('สร้างบัญชีใหม่ ไม่ต้องตั้งรหัสผ่าน') }]),
     ...(!signedIn ? [] : [{ id: 'account', label: T('บัญชีของฉัน'), icon: 'user', subs: [['profile', T('ข้อมูลส่วนตัว')], ['security', T('ความปลอดภัย')], ['emails', T('อีเมลแจ้งเตือน')], ['privacy', T('ความเป็นส่วนตัว')]] }]),
     { id: 'help', label: T('ช่วยเหลือ'), icon: 'help' },
   ],
@@ -162,7 +167,7 @@ const app = createShell({
     find: page(find),
     reviews: page(reviewsPage),
     signin: page(signinPage),
-    signup: page(signupPage),
+    ...SIGNUP,
     messages: page(messages),
     'messages/:shop': page(messages),
     ...(THIRD_PARTY_SPONSORS ? { sponsors: page(sponsors), 'sponsors/:id': page(sponsors) } : {}),
