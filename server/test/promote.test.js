@@ -121,7 +121,7 @@ describe('โปรโมตร้าน and ตอบอัตโนมัต�
     const earlier = adToken(process.env.BETTER_AUTH_SECRET, 'nimman-wheels', Date.now() - 5000);
     const ev = (kind, token = earlier, s = session) => call('/ads/events', { method: 'POST', body: { shop: 'nimman-wheels', kind, placement: 'search_inline', session: s, token } });
     assert.equal((await ev('view', '')).json.ok, false);   // no token: not counted
-    assert.equal((await ev('click', shown)).json.ok, false);   // clicked at the moment it was shown: not a person
+    assert.equal((await ev('click', adToken(process.env.BETTER_AUTH_SECRET, 'nimman-wheels'))).json.ok, false);   // clicked at the moment it was shown: not a person (a token of this moment: a slow machine may be a second past the search)
     assert.equal((await ev('click', adToken('someone-else', 'nimman-wheels', Date.now() - 5000))).json.ok, false);   // a token this server did not give
     assert.equal((await ev('view', shown)).json.ok, true);
     assert.equal((await ev('view', shown)).json.ok, false);   // the same tab within the hour
