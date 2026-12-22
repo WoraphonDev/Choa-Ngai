@@ -3,6 +3,7 @@
    made up: only the demo without a server shows them (and db/seed/demo.sql seeds them for a dev database). */
 import { PATHS } from '@gecko-ui-kit/icons';
 import { choicesOf, nameOf } from './choices.js';
+import { LANG } from '../i18n.js';
 
 export const TIERS = [['main', 'ผู้สนับสนุนหลัก'], ['gold', 'ผู้สนับสนุน'], ['partner', 'พาร์ทเนอร์']];
 /* what an offer is for: the filter chips on the offers page (catalog.choices 'sponsor_category'); a kind added later
@@ -60,8 +61,29 @@ export const DEMO_ADS = [
   ['ad-doi', 'doi', 'แวะพักที่คาเฟ่บนดอย', 'โชว์หน้าการจอง รับกาแฟแก้วที่สองฟรี', ['feed', 'saved'], ['cnx', 'pai']],
 ].map(([id, sponsor, title, text, places, cities]) => ({ id, sponsor, title, text, places, cities }));
 
-SPONSORS.push(...DEMO_SPONSORS);
-ADS.push(...DEMO_ADS);
+/* the made-up brands' words in English: the seed fills tagline_en, offer_en, cta_en, ad_title_en, ad_text_en from these,
+   and the demo without a server shows them on an English page (QA L32) */
+export const DEMO_EN = {
+  saferide: { sub: 'Daily rider insurance', offer: 'Rider accident cover from ฿39/day, medical costs up to ฿100,000', cta: 'See the cover',
+    title: 'Ride with peace of mind, covered by the day', text: 'Rider accident insurance, bought online in a minute, from ฿39/day' },
+  ploen: { sub: 'Standard-certified helmets', offer: 'Clean full-face helmets for hire, delivered to your stay, 20% off for Easy Rent riders', cta: 'Pick a helmet size',
+    title: 'Full-face helmets, delivered to your stay', text: 'Cleaned after every use, 4 sizes, 20% off for Easy Rent riders' },
+  tuktik: { sub: 'Travel data for Thailand', offer: 'eSIM 15GB for 8 days ฿199, scan and go', cta: 'Get the eSIM',
+    title: 'Maps that work on every bend', text: 'eSIM 15GB for 8 days ฿199, no SIM swap needed' },
+  fuelgo: { sub: 'Fuel card', offer: 'Fill up ฿300 and get ฿30 back at partner stations nationwide', cta: 'Get the card',
+    title: 'Money back when you fill up', text: '฿30 back for every ฿300 at partner stations' },
+  riverlight: { sub: 'Riverside guesthouse, Chiang Mai', offer: 'Stay by the Ping River with covered motorbike parking, 15% off', cta: 'Check rooms',
+    title: 'A stay with covered parking', text: 'By the Ping River, 10 minutes to the Old City, 15% off' },
+  mapmate: { sub: 'Offline maps', offer: '120 riding routes that work without signal', cta: 'Download',
+    title: 'The 1,864-curve loop', text: 'Offline maps with rest stops, fuel and viewpoints' },
+  doi: { sub: 'Mountain café', offer: 'Show your booking for a second coffee free', cta: 'See branches',
+    title: 'Stop at the café on the mountain', text: 'Show your booking for a second coffee free' },
+  katasurf: { sub: 'Surf lessons, Phuket', offer: '2-hour beginner lesson, ฿200 off', cta: 'Book a lesson',
+    title: 'Ride to surf at Kata', text: '2-hour beginner lesson with a coach and a board' },
+};
+const inLang = LANG === 'th' ? (x) => x : (x, en) => ({ ...x, ...Object.fromEntries(Object.entries(en || {}).filter(([k]) => k in x)) });
+SPONSORS.push(...DEMO_SPONSORS.map((s) => inLang(s, DEMO_EN[s.id])));
+ADS.push(...DEMO_ADS.map((a) => inLang(a, DEMO_EN[a.sponsor] && { title: DEMO_EN[a.sponsor].title, text: DEMO_EN[a.sponsor].text })));
 
 /** the rows of /api/sponsors (live ones only), in the page's language: English falls back to Thai, Chinese to English */
 export function applySponsors(rows = [], lang = 'th') {

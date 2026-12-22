@@ -73,7 +73,10 @@ const SECTIONS = {
           await store.signedIn();   // the account menu and the booking form pick up the new details
           if (v.language !== LANG) return setLang(v.language);   // the site follows the account's language
           toast(T('บันทึกแล้ว'), { icon: 'check' });
-        } catch { toast(T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+        } catch (e) {
+          const bad = e?.code === 'name_not_allowed' || e?.body?.issues?.some((x) => x.message === 'name_not_allowed');   // QA L26
+          toast(bad ? T('ใช้ชื่อนี้ไม่ได้ ชื่อต้องไม่มี < > และไม่ใช่ชื่อที่ดูเหมือนทีมงานเช่าง่าย') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+        }
         btn.disabled = false;
       });
     },

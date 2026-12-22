@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { metaTags, schema } from '@gecko-ui-kit/components';
-import { translate } from '../src/i18n/translate.js';
+import { translate } from '../src/i18n/with-dicts.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
 import { SHOP_FIELDS } from './routes/public.js';
@@ -210,7 +210,7 @@ export function pageTemplate(file = process.env.SITE_TEMPLATE) {
 /* until the app has drawn its own page, the server's text stays hidden (no flash of a second layout); if the app has
    not started after 6 s (no JavaScript, an error), the text shows after all */
 const STYLE = `<script src="/ssr-boot.js"></script>
-<style>.cn-js .cn-ssr{display:none}.cn-ssr{max-width:820px;margin:0 auto;padding:24px 18px 60px;font:16px/1.65 Anuphan,'Plus Jakarta Sans',system-ui,sans-serif;color:#1d1f24}.cn-ssr a{color:#c2410c}.cn-ssr h1,.cn-ssr h2{font-family:'Plus Jakarta Sans','Noto Sans Thai',Anuphan,system-ui,sans-serif}.cn-ssr h1{font-size:32px;line-height:1.2;margin:6px 0 10px}.cn-ssr h2{font-size:21px;margin:30px 0 8px}.cn-ssr ul{padding-left:20px}.cn-ssr li{margin:4px 0}.cn-ssr__crumbs ol{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px;font-size:14px}.cn-ssr__crumbs li+li::before{content:'› ';color:#8a8f98}.cn-ssr__kind{margin:18px 0 0;color:#c2410c;font-size:13px;font-weight:700;text-transform:uppercase}.cn-ssr__muted{color:#5b6170}.cn-ssr img{display:block;width:100%;max-height:420px;object-fit:cover;border-radius:14px;margin:16px 0}.cn-ssr__cta{display:inline-block;padding:11px 20px;border-radius:10px;background:#f2542d;color:#fff!important;text-decoration:none;font-weight:700}.cn-ssr blockquote{margin:6px 0 0;color:#3b404a}</style>`;
+<style>.cn-js .cn-ssr{display:none}:lang(zh) .cn-ssr{font-family:'Plus Jakarta Sans','PingFang SC','Hiragino Sans GB','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif}.cn-ssr{max-width:820px;margin:0 auto;padding:24px 18px 60px;font:16px/1.65 Anuphan,'Plus Jakarta Sans',system-ui,sans-serif;color:#1d1f24}.cn-ssr a{color:#c2410c}.cn-ssr h1,.cn-ssr h2{font-family:'Plus Jakarta Sans','Noto Sans Thai',Anuphan,system-ui,sans-serif}.cn-ssr h1{font-size:32px;line-height:1.2;margin:6px 0 10px}.cn-ssr h2{font-size:21px;margin:30px 0 8px}.cn-ssr ul{padding-left:20px}.cn-ssr li{margin:4px 0}.cn-ssr__crumbs ol{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px;font-size:14px}.cn-ssr__crumbs li+li::before{content:'› ';color:#8a8f98}.cn-ssr__kind{margin:18px 0 0;color:#c2410c;font-size:13px;font-weight:700;text-transform:uppercase}.cn-ssr__muted{color:#5b6170}.cn-ssr img{display:block;width:100%;max-height:420px;object-fit:cover;border-radius:14px;margin:16px 0}.cn-ssr__cta{display:inline-block;padding:11px 20px;border-radius:10px;background:#f2542d;color:#fff!important;text-decoration:none;font-weight:700}.cn-ssr blockquote{margin:6px 0 0;color:#3b404a}</style>`;
 
 function page(template, { lang, head, body }) {
   return template()

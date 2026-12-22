@@ -370,6 +370,12 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
         allowedAttempts: 5,
         phoneNumberValidator: (phone) => PHONE.test(phone),
         signUpOnVerification: { getTempEmail: phoneMail, getTempName: (phone) => `ผู้ใช้ ${phone.slice(-4)}` },
+        /* a verified number is the profile's number too (core.users.phone), also when it is added to an account later
+           (updatePhoneNumber): the sign-in record and the profile agree (QA L27). Not when another account already has it */
+        async callbackOnVerification({ phoneNumber: to, user }) {
+          await worker`update core.users set phone = ${to}, updated_at = now() where id = ${user.id} and phone is distinct from ${to}
+                       and not exists (select 1 from core.users o where o.phone = ${to} and o.id <> ${user.id})`;
+        },
         async sendOTP({ phoneNumber: to, code }, ctx) {
           await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
                        values ('sms.sign_in_code', 'phone', ${randomUUID()},

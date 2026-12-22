@@ -3,7 +3,7 @@
    else → English, as most visitors from abroad read English). Changing it reloads the page: every page and the
    kit's words, dates and numbers are drawn again in the new language. Signed in: it is saved to the account too,
    so the emails follow (server/messages.js). */
-import { translate, missing } from './i18n/translate.js';
+import { translate, missing, useDicts, hasDicts } from './i18n/translate.js';
 
 /* the shop's site (/partner/) keeps its own choice, Thai unless the shop's staff chose English there: a traveller's
    choice on the customer site does not switch the shop's site, nor the other way round. The back office is Thai. */
@@ -42,6 +42,15 @@ export const chosen = () => { try { return ok(localStorage.getItem(KEY)); } catc
 /** Intl locale for dates and numbers (Gregorian years in both) */
 export const LOCALE = LANG === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB';
 if (typeof document !== 'undefined') document.documentElement.lang = LANG;
+
+/** the English words, fetched when first needed: before any page draws on an English visit (the await below), or
+    before the shop's site asks a question in English on a Thai page (partner/main.js). A Thai visit never loads them */
+export async function loadDicts(lang = 'en') {
+  if (lang !== 'en' || hasDicts('en')) return;
+  const [en, partner] = await Promise.all([import('./i18n/en.js'), import('./i18n/partner-en.js')]);
+  useDicts('en', partner.default, en.default);   // the customer site's wording wins where both have a text
+}
+if (LANG === 'en') await loadDicts('en');
 
 /** the language of a guide page's own text (src/apps/customer/pages/area*.js): Chinese when the visit came in at a
     /zh/… address (server/seo.js; a draft, so the site's own words stay Thai or English), else this visit's language */

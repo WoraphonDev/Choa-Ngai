@@ -221,7 +221,7 @@ export function mountCustomers(r, { db, as, audit, storage }) {
     if (!p || !PRIVATE_KEY.test(p.fileKey) || !storage) fail(404, 'not_found');
     const bytes = await storage.get(p.fileKey);
     if (!bytes) fail(404, 'file_missing');
-    return c.body(bytes, 200, { ...bookHeaders(p.fileMime, bytes.length, p.fileKey), 'content-disposition': 'inline' });
+    return c.body(bytes, 200, { ...bookHeaders(p.fileMime, bytes.length, p.fileKey), 'content-disposition': p.fileMime === 'application/pdf' ? 'attachment' : 'inline' });
   }));
 
   const ChangeIn = z.object({ status: z.enum(['in_review', 'waiting_shop', 'waiting_customer']).optional(), assigneeId: uuid.nullable().optional(), rowVersion: z.number().int() });

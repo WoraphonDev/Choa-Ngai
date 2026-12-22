@@ -205,9 +205,11 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const ext = d.storageKey.slice(d.storageKey.lastIndexOf('.') + 1);
     return c.body(bytes, 200, {
       'content-type': d.mime, 'content-length': String(bytes.length),
-      'content-disposition': `inline; filename="${d.kind}.${ext}"`,
+      /* a PDF is kept as sent and may carry script: opened by address it downloads, and the page's CSP sandboxes it
+         (the back office shows it from a fetched copy, applications.js) (QA L12) */
+      'content-disposition': `${d.mime === 'application/pdf' ? 'attachment' : 'inline'}; filename="${d.kind}.${ext}"`,
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'", 'cross-origin-resource-policy': 'same-origin', 'referrer-policy': 'no-referrer',
+      'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'same-origin', 'referrer-policy': 'no-referrer',
     });
   }));
 

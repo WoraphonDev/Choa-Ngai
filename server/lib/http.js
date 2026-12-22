@@ -23,6 +23,15 @@ export const userId = (c) => c.get('userId') || fail(401, 'unauthenticated');
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
   .refine((v) => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'YYYY-MM-DD');
 /* a phone number someone can call: digits with + ( ) - . and spaces only, 6 to 15 digits (E.164 has at most 15) (QA M1) */
+/* a person's name as others may see it (reviews, the shop's inbox): no invisible or right-to-left control characters,
+   no markup, and not passing for the platform's own team (QA L26) */
+const UNSEEN = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁩﻿]/g;
+const OURS = /เช่าง่าย|ทีมงาน|แอดมิน|easy\s*rent|chou\s*ngang|\badmin\b|\bsupport\b|\bofficial\b|\bmoderator\b/i;
+export const personName = (max = 100) => z.string().transform((x) => x.replace(UNSEEN, '').replace(/\s+/g, ' ').trim())
+  .pipe(z.string().max(max).refine((x) => !/[<>]/.test(x), 'name_not_allowed'));
+/** a name that reads as the platform's own team: refused when a traveller picks it (a name kept from before stays) */
+export const posesAsTeam = (x) => typeof x === 'string' && OURS.test(x);
+
 export const phone = z.string().trim().max(30).regex(/^\+?[\d\s().-]+$/, 'phone')
   .refine((v) => { const n = v.replace(/\D/g, '').length; return n >= 6 && n <= 15; }, 'phone');
 export const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM');

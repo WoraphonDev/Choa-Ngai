@@ -226,9 +226,14 @@ describe('PMS on the server', { skip: !ok && 'set DATABASE_URL and DATABASE_WORK
     const [c] = await worker`select id, webhook_secret_ref from pms.connections where shop_id = ${nimman}`;
     const event = { id: `evt_hook_${Date.now()}`, type: 'availability.updated', created_at: new Date().toISOString(), data: { unit_id: 'U-102', blocked: [addDays(from, 10)], reason: 'walk-in' } };
     const raw = JSON.stringify(event);
-    const post = (sig) => app.request(`/api/webhooks/pms/${c.id}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-chounngang-signature': sig }, body: raw });
+    const now = Math.floor(Date.now() / 1000);
+    const post = (sig, ts = now) => app.request(`/api/webhooks/pms/${c.id}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-chounngang-signature': sig, 'x-chounngang-timestamp': String(ts) }, body: raw });
     assert.equal((await post('00'.repeat(32))).status, 401);
-    const good = sign(open(c.webhookSecretRef), raw);
+    /* the time is signed: an old request sent again is refused, and so is a new time on an old signature (QA L13) */
+    const old = now - 600;
+    assert.equal((await post(sign(open(c.webhookSecretRef), raw, old), old)).status, 401);
+    assert.equal((await post(sign(open(c.webhookSecretRef), raw, old), now)).status, 401);
+    const good = sign(open(c.webhookSecretRef), raw, now);
     const a = await post(good);
     assert.equal(a.status, 200);
     assert.equal((await a.json()).duplicate, false);

@@ -67,9 +67,11 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
              (select m.code from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id order by i.id limit 1) as model`;
     const TODAY = tx`(now() at time zone 'Asia/Bangkok')::date`;
     const [[money], pickups, returns, [fleet], overbooked, soon, daily] = await Promise.all([
+      /* a no-show paid nothing at the shop and owes no commission (commission-report.js counts returned bookings):
+         left out of the 30-day money as the 14-day chart leaves it out (QA L2) */
       tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
-                coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
-                coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
+                coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
+                coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
                 coalesce(sum(total_amount - commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now()), 0) as upcoming_payout
          from booking.bookings where shop_id = ${sid}`,
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id

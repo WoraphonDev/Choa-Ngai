@@ -22,7 +22,7 @@ import invoices from './pages/partner-invoices.js';
 import business from './pages/partner-business.js';
 import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
 import { commissionPage } from '../commission-report.js';
-import { T } from '../../i18n.js';
+import { T, loadDicts } from '../../i18n.js';
 import { translate } from '../../i18n/translate.js';
 import { api } from '../../remote.js';
 import { openShopBell } from './shop-bell.js';
@@ -58,6 +58,7 @@ const askMail = async (lang, anchor) => {
   try { if (localStorage.getItem(ASKED)) return true; localStorage.setItem(ASKED, '1'); } catch { return true; }
   const now = await api('/partner/details', { shop: s.shopId }).then((r) => r.shop.language).catch(() => null);
   if (!now || now === 'en') return true;
+  await loadDicts('en');   // a Thai page has not loaded the English words yet
   const en = (th) => translate('en', th);
   if (await confirm({ title: en('ส่งอีเมลถึงร้านเป็นภาษาอังกฤษด้วยไหม?'), body: en('อีเมลแจ้งการจองใหม่ การเปลี่ยนวัน การยกเลิก และจองซ้อน จะส่งถึงร้านเป็นภาษาอังกฤษ เปลี่ยนกลับได้ที่ ข้อมูลร้าน › ภาษาของอีเมลถึงร้าน'),
     ok: en('ส่งเป็นภาษาอังกฤษ'), cancel: en('ยังเป็นภาษาไทย'), anchor })) {

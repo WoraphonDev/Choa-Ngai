@@ -65,7 +65,10 @@ describe('add-ons after booking', { skip: !ok && 'set DATABASE_URL and DATABASE_
     assert.equal(Number(nb.totalAmount), Number(b.totalAmount) + more);
     assert.equal(Number(nb.payAtShopAmount), Number(b.payAtShopAmount) + more);
     assert.equal(Number(nb.payNowAmount), Number(b.payNowAmount), 'nothing more to pay now');
-    assert.equal(Number(nb.commissionAmount), Math.round(Number(nb.totalAmount) * Number(nb.commissionRate)));
+    /* the commission is the shop's and the platform's business: not in the traveller's answer (QA L24), so from the row */
+    assert.equal(nb.commissionAmount, undefined);
+    const [cm] = await worker`select commission_amount, commission_rate from booking.bookings where id = ${b.id}`;
+    assert.equal(Number(cm.commissionAmount), Math.round(Number(nb.totalAmount) * Number(cm.commissionRate)));
     const [ev] = await worker`select kind, amount_change from booking.booking_events where booking_id = ${b.id} and kind = 'addons_added'`;
     assert.equal(Number(ev.amountChange), more);
 

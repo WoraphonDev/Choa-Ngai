@@ -23,8 +23,15 @@ import { insertTourBooking, cancelPackageTrip } from './tours.js';
 import { packageForBooking } from './packages.js';
 import { packageOff } from '../../src/data/tours.js';
 import { autoAnswer, AUTO_ACK } from '../../src/data/auto-reply.js';
-import { translate } from '../../src/i18n/translate.js';
+import { translate } from '../../src/i18n/with-dicts.js';
 
+
+/* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
+   counters, the team's remark and the reminders' bookkeeping (QA L24) */
+const INTERNAL = ['commissionRate', 'commissionAmount', 'createdBy', 'updatedBy', 'pinFailedCount', 'pinLastFailedAt', 'remark',
+  'customerLanguage', 'remindedPickupAt', 'remindedReturnAt', 'reviewAskedAt'];
+export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).filter(([k]) => !INTERNAL.includes(k))) : b);
+const travellerDetail = async (tx, where) => forTraveller(await bookingDetail(tx, where));
 
 /** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */
 export async function bookingDetail(tx, where) {
@@ -34,6 +41,7 @@ export async function bookingDetail(tx, where) {
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
            to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
+           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,   -- an English email's place when the area is typed in Thai
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
@@ -87,13 +95,15 @@ export const mailOf = (b, place, pin) => {
   return {
     lang: en ? 'en' : 'th',
     to: b.guest.email, name: b.guest.firstName, ref: b.refNo, ...(pin ? { pin } : {}),
-    shop: { name: (en && b.shopNameEn) || b.shopName, area: b.areaName, address: place.address, phone: b.shopPhone, open: b.openTime, close: b.closeTime, lat: place.lat, lng: place.lng },
+    /* the area is what the shop typed, often in Thai: an English email names the city instead (QA L31) */
+    shop: { name: (en && b.shopNameEn) || b.shopName, area: en && /[\u0E00-\u0E7F]/.test(b.areaName || '') ? (b.shopCityEn || b.areaName) : b.areaName, address: place.address, phone: b.shopPhone, open: b.openTime, close: b.closeTime, lat: place.lat, lng: place.lng },
     pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays,
     items: b.items.map((i) => ({ qty: i.quantity, model: i.modelName, plan: (en && i.planNameEn) || i.planName, amount: i.lineAmount })),
     addons: b.addons.map((a) => ({ name: (en && a.nameEn) || a.name, amount: a.lineAmount })),
     total: b.totalAmount, discount: b.discountAmount, payNow: b.payNowAmount, payAtShop: b.payAtShopAmount, deposit: b.depositAmount,
     freeCancelUntil: b.freeCancelUntil, delivery: b.deliveryAddress, arrival: b.arrivalNote || null, request: b.specialRequest,
     rider: b.guest?.riderFirstName ? `${b.guest.riderFirstName} ${b.guest.riderLastName}` : null,   // booked for someone else
+    licence: b.guest?.licenceType ?? null,   // 'none': the emails ask for an ID only and say what riding without a licence means (QA L49)
     rules: b.rules, rulesAsBooked: b.rulesAsBooked,   // the shop's rules (0065): the email lists them
   };
 };
@@ -291,13 +301,13 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
         const expiresAt = Math.floor(Date.now() / 1000) + 3600;
         await tx`insert into pay.booking_checkouts (booking_id, amount, destination, expires_at)
           values (${booking.id},${booking.total},${destination},${expiresAt})`;
-        return c.json({ booking: await bookingDetail(tx, tx`b.id = ${booking.id}`) }, 201);
+        return c.json({ booking: await travellerDetail(tx, tx`b.id = ${booking.id}`) }, 201);
       }
       const pin = booking.pin;
       /* a package's trip, in the same transaction: no seats (sold_out, departure_closed) and nothing is booked */
       const g = input.guest, trip = pack && await insertTourBooking(tx, uid, pack.trip, { ...input.package,
         guest: { firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, countryCode: g.countryCode === 'ZZ' ? null : g.countryCode } }, { bikeId: booking.id });
-      const detail = await bookingDetail(tx, tx`b.id = ${booking.id}`);
+      const detail = await travellerDetail(tx, tx`b.id = ${booking.id}`);
       await queueBookingMail(tx, 'confirmed', booking.id, { pin });
       return c.json({ booking: { ...detail, pin }, ...(trip ? { tourBooking: { ref: trip.b.refNo, pin: trip.pin } } : {}),
         emailedTo: input.guest.email, note: 'pin is shown once here, and in the confirmation email; only its hash is kept' }, 201);
@@ -348,7 +358,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const cond = { upcoming: tx`b.status in ('awaiting_payment', 'confirmed', 'picked_up')`, past: tx`b.status in ('returned', 'no_show')`, cancelled: tx`b.status = 'cancelled'`, all: tx`true` }[tab];
     if (c.req.query('detail') === '1') {   // every booking in full (the web app keeps them all at hand)
       const refs = await tx`select b.id from booking.bookings b where b.customer_id = ${c.get('userId')} and ${cond} order by b.pick_at desc limit 200`;
-      return c.json({ bookings: await Promise.all(refs.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`))) });
+      return c.json({ bookings: await Promise.all(refs.map((x) => travellerDetail(tx, tx`b.id = ${x.id}`))) });
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.pms_status,
@@ -363,7 +373,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
 
   r.get('/bookings/:ref', (c) => as(c, async (tx) => {
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
-    return b ? c.json({ booking: b }) : fail(404, 'unknown_booking');
+    return b ? c.json({ booking: forTraveller(b) }) : fail(404, 'unknown_booking');
   }));
 
   /* cancel a booking still waiting for its online payment: nothing was paid, so no fee and no email. An open Stripe
@@ -389,7 +399,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                values (${b.shopId}, ${c.get('userId')}, 'booking.cancel', 'booking.bookings', ${b.id}, 'normal', ${tx.json({ status: b.status })},
                        ${tx.json({ status: 'cancelled', cancelFee: 0 })}, ${reason || null}, 'api:customer')`;
       await tx`select booking.release_inventory(${b.id})`;
-      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+      return c.json({ booking: await travellerDetail(tx, tx`b.id = ${b.id}`) });
     });
   };
 
@@ -415,7 +425,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const tripsGone = await cancelPackageTrip(tx, b.id, { by: 'guest' });   // the package's trip goes with its bike (0027)
     await queueAfterChange(tx, b.id, 'cancel');
     await queueBookingMail(tx, 'cancelled', b.id, { cancelFee: fee, tripsGone });
-    return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+    return c.json({ booking: await travellerDetail(tx, tx`b.id = ${b.id}`) });
   }); onQueued(); return res; });
 
   /* ---------- add-ons after booking (0025): until 2 hours before pick-up, paid at the shop ----------
@@ -453,7 +463,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after, amount_change)
              values (${b.shopId}, ${b.id}, 'addons_added', 'guest', ${tx.json({ addons: added.map((a) => a.code), total })}, ${more})`;
     await queueBookingMail(tx, 'addons_added', b.id, { added: added.map((a) => ({ name: a.nameTh, nameEn: a.nameEn || null, amount: a.lineAmount })), addedAmount: more });
-    return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`), added: added.length, amount: more });
+    return c.json({ booking: await travellerDetail(tx, tx`b.id = ${b.id}`), added: added.length, amount: more });
   }); onQueued(); return res; });
 
   /* ---------- an overbooking the shop did not settle in time: shops with the same bikes free on the same days, and moving there ---------- */
@@ -521,7 +531,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       await queueAfterChange(tx, old.id, 'cancel');
       await queueBookingMail(tx, 'cancelled', old.id, { cancelFee: 0, bell: false, tripsGone });
       await queueBookingMail(tx, 'confirmed', made.id, { pin: made.pin });
-      return c.json({ booking: { ...(await bookingDetail(tx, tx`b.id = ${made.id}`)), pin: made.pin }, from: old.refNo }, 201);
+      return c.json({ booking: { ...(await travellerDetail(tx, tx`b.id = ${made.id}`)), pin: made.pin }, from: old.refNo }, 201);
     });
     onQueued();
     return res;
@@ -611,7 +621,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                values (${x.b.shopId}, ${c.get('userId')}, 'booking.change_dates', 'booking.bookings', ${x.b.id}, 'normal', ${tx.json(before)}, ${tx.json(after)}, 'api:customer')`;
       await queueAfterChange(tx, x.b.id, 'redeliver');
       await queueBookingMail(tx, 'dates_changed', x.b.id, { before: { pickAt: x.b.pickAt, returnAt: x.b.returnAt, days: x.b.rentalDays, total: x.b.totalAmount } });
-      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${x.b.id}`) });
+      return c.json({ booking: await travellerDetail(tx, tx`b.id = ${x.b.id}`) });
     });
     onQueued();
     return res;
@@ -619,7 +629,9 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
 
   /* review a booking that was returned, within review.days (sys.settings) of the return: an overall score and, if given, the five aspects */
   const ReviewIn = z.object({
-    score: z.number().min(1).max(10).optional(),
+    /* the score as booking.reviews keeps it (numeric(3,1)): one decimal, so the answer, the bell and the page show what is
+       stored (9.96 would be kept as 10.0, QA L23) */
+    score: z.number().min(1).max(10).transform((x) => Math.round(x * 10) / 10).optional(),
     aspects: z.object({ bike: z.number().int().min(1).max(10), clean: z.number().int().min(1).max(10), staff: z.number().int().min(1).max(10),
       value: z.number().int().min(1).max(10), handover: z.number().int().min(1).max(10) }).partial().optional(),
     body: z.string().trim().max(2000).optional(),
@@ -729,6 +741,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return as(c, async (tx) => {
       const [shop] = await tx`select id from shop.shops where slug = ${parse(slug, c.req.param('slug'))} and archived_at is null`;
       if (!shop) fail(404, 'unknown_shop');
+      /* count, then add: one at a time per traveller, or ten sent at once all see the same count and all pass (QA L21) */
+      await tx`select pg_advisory_xact_lock(hashtextextended('question:' || ${c.get('userId')}, 0))`;
       const [n] = await tx`select count(*) filter (where shop_id = ${shop.id} and status = 'open')::int as open,
                                   count(*) filter (where created_at > now() - interval '1 day')::int as today
                            from shop.questions where customer_id = ${c.get('userId')}`;
@@ -780,6 +794,11 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       /* a shop that is closing (0059) still talks with the travellers it has bookings with */
       const [s] = await tx`select id, auto_reply_enabled from shop.shops where slug = ${input.shop} and (status = 'active' or (status = 'closing' and ${!!input.booking}))`;
       if (!s) fail(404, 'unknown_shop');
+      /* each message rings the shop's team: a traveller sends at most 20 in 10 minutes and 200 a day (QA L30) */
+      await tx`select pg_advisory_xact_lock(hashtextextended('message:' || ${c.get('userId')}, 0))`;
+      const [sent] = await tx`select count(*) filter (where created_at > now() - interval '10 minutes')::int as recent, count(*)::int as today
+                              from msg.messages where sender_user_id = ${c.get('userId')} and sender_type = 'guest' and created_at > now() - interval '1 day'`;
+      if (sent.recent >= 20 || sent.today >= 200) fail(429, 'too_many_messages');
       let bookingId = null;
       if (input.booking) {
         [{ id: bookingId } = {}] = await tx`select id from booking.bookings where ref_no = ${input.booking} and customer_id = ${c.get('userId')} and shop_id = ${s.id}`;
