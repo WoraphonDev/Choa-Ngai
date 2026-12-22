@@ -116,6 +116,9 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     const record = { docs: ['passport', 'licence_intl'], depositMethod: 'cash', depositAmount: 200000, bikes: [{ slot: 0, bikeId: good.id, odometerKm: 8420, fuel: 4, marks: 'รอยขีดเล็กที่บังโคลนหลังซ้าย' }] };
 
     /* the four sides first: nothing is saved without them, the booking stays as it was */
+    /* the deposit taken is at most the booking's own (฿2,000 for one Scoopy), not any amount (FIX-07) */
+    const over = await call(`/partner/bookings/${ref}/pickup`, { method: 'POST', body: { handover: { ...record, depositAmount: 5_000_000 } } });
+    assert.deepEqual([over.status, over.json.error, over.json.deposit], [422, 'deposit_over_booking', 200000]);
     const none = await call(`/partner/bookings/${ref}/pickup`, { method: 'POST', body: { handover: record } });
     assert.equal(none.json.error, 'photos_missing');
     assert.equal(none.json.missing.length, 4);
@@ -155,9 +158,16 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     const back = { bikes: [{ slot: 0, odometerKm: 8812, fuel: 2, damage: null }], fuelCharge: 12000, lateCharge: 0, damageCharge: 0, depositReturned: 188000 };
     assert.equal((await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: { ...back, bikes: [{ ...back.bikes[0], odometerKm: 8000 }] } } })).json.error, 'odometer_back');
     assert.equal((await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: { ...back, depositReturned: 300000 } } })).json.error, 'deposit_back_too_much');
-    const ret = await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: back } });
+    /* the shop keeps of the deposit only what it charges: not all of it with no charge, not more than the charges (FIX-07) */
+    const keepAll = await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: { ...back, fuelCharge: 0, depositReturned: 0 } } });
+    assert.deepEqual([keepAll.status, keepAll.json.error, keepAll.json.kept, keepAll.json.charges], [422, 'deposit_kept_without_charge', 200000, 0]);
+    assert.equal((await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: { ...back, depositReturned: 180000 } } })).json.error, 'deposit_kept_without_charge');
+    const ret = await call(`/partner/bookings/${ref}/return`, { method: 'POST', body: { handover: back } });   // ฿120 fuel kept, ฿1,880 back
     assert.equal(ret.status, 200, JSON.stringify(ret.json));
     assert.equal(ret.json.handover.depositReturned, 188000);
+    const [bell] = await worker`select n.title, n.body from core.notifications n join booking.bookings b on b.customer_id = n.user_id
+                                where b.ref_no = ${ref} and n.title like 'ร้านหักมัดจำ%' order by n.created_at desc limit 1`;
+    assert.deepEqual([bell?.title, bell?.body], ['ร้านหักมัดจำ ฿120', 'ค่าน้ำมัน ฿120']);
     const [summary] = await mails(ref, 'email.booking_return_summary');
     assert.equal(summary.payload.handover.fuelCharge, 12000);
     const free = (await call('/partner/bikes')).json.bikes.find((x) => x.id === good.id);

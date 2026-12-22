@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, day, parse, phone, ref, todayTh, userId, uuid } from '../lib/http.js';
+import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
 import { notifyReply, notifyStep } from '../lib/notify.js';
@@ -258,6 +258,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     if (step.to === 'no_show') await tx`select booking.release_inventory(${b.id})`;
     const done = await bookingDetail(tx, tx`b.id = ${b.id}`);
     await notifyStep(tx, done);
+    /* part of the deposit kept: the traveller's bell says how much and for what (the return email lists it too, FIX-07) */
+    if (step.to === 'returned' && handover && Number(handover.depositAmount) > Number(handover.depositReturned)) {
+      const kept = (Number(handover.depositAmount) - Number(handover.depositReturned)) / 100;
+      const why = [[handover.fuelCharge, 'ค่าน้ำมัน'], [handover.lateCharge, 'ค่าคืนรถช้า'], [handover.damageCharge, 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
+      await tx`select core.notify_customer(${b.id}, null, 'booking', ${`ร้านหักมัดจำ ฿${kept.toLocaleString('en-US')}`}, ${why || 'ดูรายละเอียดในหน้าการจอง'})`;
+    }
     if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy
     return c.json({ booking: done, handover });
     });
@@ -399,8 +405,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
 
   const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
   const ProfileIn = z.object({
-    nameTh: z.string().trim().min(2).max(150), nameEn: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 '&.,()-]{1,149}$/, 'latin'),
-    areaName: z.string().trim().min(2).max(100), address: z.string().trim().min(5).max(500),
+    nameTh: plainName(2, 150), nameEn: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 '&.,()-]{1,149}$/, 'latin'),
+    areaName: plainName(2, 100), address: plainName(5, 500),
     lat: z.number().min(5).max(21), lng: z.number().min(97).max(106),   // Thailand
     phone, email: z.string().trim().email().max(254).optional().or(z.literal('')),
     openTime: time, closeTime: time, depositPerBike: z.number().int().min(0).max(5_000_000),
@@ -439,7 +445,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       if (!line) fail(409, 'model_exists');   // already on sale: change it on "รุ่นรถและราคา"
       await tx`insert into shop.inventory_days (shop_id, fleet_line_id, day, units_total)
                select ${c.get('shopId')}, ${line.id}, d::date, ${input.units}
-               from generate_series(current_date, current_date + 365, interval '1 day') d
+               from generate_series(current_date, current_date + ${CALENDAR_DAYS}::int, interval '1 day') d   -- then lib/calendar.js keeps it that long (FIX-02)
                on conflict (fleet_line_id, day) do update set units_total = excluded.units_total, archived_at = null`;
       await audit(tx, c, 'fleet.add', 'shop.fleet_lines', line.id, null, input);
       return c.json({ line: { id: line.id, ...input } }, 201);
@@ -695,6 +701,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     return asShop(c, async (tx) => {
       const mine = await notStaff(tx);
       if (mine === 'manager' && v.role !== 'staff') fail(403, 'owner_only_role');
+      /* a manager runs the shop's prices, details and money settings: inviting one is as risky as making one (FIX-10) */
+      if (v.role === 'manager') needFresh(c);
       const [{ id }] = await tx`select shop.invite_member(${v.email}::citext, ${v.role}) as id`;
       const [shop] = await tx`select name_th, language from shop.shops where id = ${c.get('shopId')}`;
       const [me] = await tx`select display_name from core.users where id = ${c.get('userId')}`;
@@ -703,6 +711,15 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
                values ('email.shop_invite', 'shop.shop_invites', ${id},
                        ${tx.json({ to: v.email, shopName: shop.nameTh, role: v.role, inviter: me?.displayName ?? null, expiresAt: inv.expiresAt, lang: shop.language })})`;
       await audit(tx, c, 'shop.team_invite', 'shop.shop_invites', id, null, { email: v.email, role: v.role });
+      /* the shop's other owners hear of a new manager invited (FIX-10) */
+      if (v.role === 'manager') {
+        const owners = (await tx`select * from shop.team_members()`).filter((m) => m.role === 'owner' && !m.isMe && m.email && !/\.invalid$/.test(m.email));
+        for (const o of owners) {
+          await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                   values ('email.shop_manager_invited', 'shop.shop_invites', ${id},
+                           ${tx.json({ to: o.email, lang: shop.language === 'en' ? 'en' : 'th', shopName: shop.nameTh, invited: v.email, inviter: me?.displayName ?? null })})`;
+        }
+      }
       onQueued();
       return c.json(await teamOf(tx), 201);
     });

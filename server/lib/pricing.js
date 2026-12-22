@@ -74,6 +74,29 @@ export function cancelFee(items, pickAt, now = new Date()) {
   }, 0);
 }
 
+/**
+ * What cancelling a booking costs now: the fee of its items after the package discount, never more than the booking's
+ * total. The package discount (booking.package_discount) comes off one bike of the package's model when it is booked,
+ * but the items keep their price before it, so the fee was worked out on money the traveller never owed: a booking
+ * that cost ฿0 after its discount was charged ฿480 to cancel (FIX-08).
+ * b: { packageDiscount, packageModel, totalAmount, pickAt } · items as cancelFee takes them, with `model`
+ */
+export function bookingCancelFee(b, items, now = new Date()) {
+  let off = Number(b.packageDiscount) || 0;
+  let list = items;
+  if (off > 0 && items.length) {
+    /* the package's bike first, then the others, largest line first, until the discount is used up */
+    const order = [...items].sort((x, y) => (y.model === b.packageModel) - (x.model === b.packageModel) || Number(y.lineAmount) - Number(x.lineAmount));
+    const less = new Map();
+    for (const it of order) { const cut = Math.min(off, Number(it.lineAmount)); less.set(it, cut); off -= cut; if (off <= 0) break; }
+    list = items.map((it) => {
+      const cut = less.get(it) || 0, line = Number(it.lineAmount);
+      return cut ? { ...it, lineAmount: line - cut, pricePerDay: line ? Math.round(Number(it.pricePerDay) * (line - cut) / line) : 0 } : it;
+    });
+  }
+  return Math.max(0, Math.min(cancelFee(list, b.pickAt, now), Number(b.totalAmount)));
+}
+
 /** "1234.567.890": the booking number travellers see. */
 /* from the system's secure random source (crypto), not a plain pseudo-random one whose next values can be worked out from earlier ones (QA-02) */
 export const newRef = () => { const n = String(randomInt(1e9, 1e10)); return `${n.slice(0, 4)}.${n.slice(4, 7)}.${n.slice(7)}`; };

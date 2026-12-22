@@ -139,6 +139,45 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       assert.deepEqual([r.status, r.json?.error], [403, 'reauth_required']);
     });
 
+    it('FIX-01 · adding or removing a passkey needs a sign-in from the last 10 minutes', async () => {
+      const t = await signIn('reviewer3@example.com');
+      await age(t);
+      const opts = await call('/auth/passkey/generate-register-options', { token: t });
+      assert.deepEqual([opts.status, opts.json?.error], [403, 'reauth_required']);
+      const reg = await call('/auth/passkey/verify-registration', { token: t, method: 'POST', body: { response: {} } });
+      assert.deepEqual([reg.status, reg.json?.error], [403, 'reauth_required']);
+      const del = await call('/auth/passkey/delete-passkey', { token: t, method: 'POST', body: { id: 'x' } });
+      assert.deepEqual([del.status, del.json?.error], [403, 'reauth_required']);
+      const fresh = await signIn('reviewer3@example.com');   // signed in just now: the options come
+      assert.equal((await call('/auth/passkey/generate-register-options', { token: fresh })).status, 200);
+    });
+
+    it('FIX-01 · a passkey added or removed is emailed to anyone, not only the team', async () => {
+      const { noteStaffPasskey } = await import('../better-auth.js');
+      const [u] = await worker`select id from core.users where email = 'reviewer4@example.com'`;
+      const before = (await worker`select count(*)::int as n from sys.outbox where event_type = 'email.account_passkey' and payload->>'to' = 'reviewer4@example.com'`)[0].n;
+      await noteStaffPasskey(worker, { path: '/passkey/verify-registration', context: { returned: { id: 'k' }, session: { user: { id: u.id }, session: { signInMethod: 'email_otp' } } }, headers: new Headers() }, { siteUrl: 'http://localhost:5192', secret: 'x'.repeat(40), log: { error: () => {} } });
+      const [after] = await worker`select count(*)::int as n, (array_agg(payload->>'added' order by id desc))[1] as added from sys.outbox
+                                   where event_type = 'email.account_passkey' and payload->>'to' = 'reviewer4@example.com'`;
+      assert.equal(after.n, before + 1);
+      assert.equal(after.added, 'true');
+      const { render } = await import('../messages.js');
+      assert.match(render('email.account_passkey', { to: 'a@example.com', lang: 'th', added: true, passkeys: 1 }).subject, /passkey/);
+    });
+
+    it('FIX-10 · inviting a manager needs a recent sign-in; inviting staff does not', async () => {
+      const t = await signIn('demo@example.com');
+      await age(t);
+      const nimman = (await sql`select id from shop.shops where slug = 'nimman-wheels'`)[0].id;
+      const mgr = await call('/partner/team/invites', { token: t, shop: nimman, method: 'POST', body: { email: `mgr-${Date.now()}@example.test`, role: 'manager' } });
+      assert.deepEqual([mgr.status, mgr.json?.error], [403, 'reauth_required']);
+      const email = `staff-${Date.now()}@example.test`;
+      const st = await call('/partner/team/invites', { token: t, shop: nimman, method: 'POST', body: { email, role: 'staff' } });
+      assert.equal(st.status, 201);
+      const inv = st.json.invites.find((i) => i.email === email);
+      if (inv) await call(`/partner/team/invites/${inv.id}`, { token: t, shop: nimman, method: 'DELETE' });
+    });
+
     it('M11 · closing the account needs a recent sign-in', async () => {
       const t = await signIn('reviewer2@example.com');
       await age(t);
@@ -289,6 +328,147 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       const { readFileSync } = await import('node:fs');
       const src = readFileSync(new URL('../lib/pricing.js', import.meta.url), 'utf8');
       assert.ok(!/Math\.random/.test(src) && /randomInt/.test(src));
+    });
+  });
+
+  describe('fix plan 2026-12-22', () => {
+    it('FIX-02 · every bike stays bookable as far ahead as a booking can reach, topped up each day', async () => {
+      const { topUpCalendar } = await import('../lib/calendar.js');
+      const { CALENDAR_DAYS } = await import('../lib/http.js');
+      const [line] = await worker`select f.id, f.units from shop.fleet_lines f join shop.shops s on s.id = f.shop_id join catalog.bike_models m on m.id = f.bike_model_id
+                                  where s.slug = 'nimman-wheels' and m.code = 'click125'`;
+      await topUpCalendar(worker);
+      const [after] = await worker`select (max(day) - current_date)::int as reach,
+                                          count(*) filter (where day between current_date and current_date + ${CALENDAR_DAYS}::int)::int as days,
+                                          bool_and(units_total = ${line.units}) filter (where day between current_date + 367 and current_date + ${CALENDAR_DAYS}::int) as units_ok
+                                   from shop.inventory_days where fleet_line_id = ${line.id}`;
+      assert.ok(after.reach >= CALENDAR_DAYS);   // a price set far ahead may have made a later day already
+      assert.equal(after.days, CALENDAR_DAYS + 1);   // every day to the horizon, no gaps
+      assert.equal(after.units_ok ?? after.unitsOk, true);
+      assert.equal(await topUpCalendar(worker), 0);   // run again: nothing added twice
+      const from = addDays(todayTh(), 364);
+      const r = await call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'click125', plan: 'flex', qty: 1 }], guest, from, to: addDays(from, 3), pick: '10:00', drop: '10:00' } });
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      refs.push(r.json.booking.refNo);
+    });
+
+    it('FIX-06 · one account holds at most 3 pay-at-shop bookings not picked up yet, and 10 bikes in them', async () => {
+      /* the suite keeps many bookings open with one account, so test-api.sh raises the limits; here they are the real ones */
+      const env = { ...process.env }; delete env.BOOKING_MAX_OPEN; delete env.BOOKING_MAX_OPEN_BIKES;
+      const strict = createApp({ sql, worker, auth, devLogin: true, env, log: { error: () => {} } });
+      const who = 'reviewer10@example.com';
+      const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: who } })).json.token;
+      const made = [];
+      const bookN = async (n, qty = 1, model = 'click125') => {
+        const from = addDays(todayTh(), 100 + n * 4);
+        const res = await strict.request('/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({ shop: 'nimman-wheels', lines: [{ model, plan: 'flex', qty }], guest: { ...guest, email: who }, from, to: addDays(from, 2), pick: '10:00', drop: '10:00' }) });
+        const r = { status: res.status, json: await res.json().catch(() => null) };
+        if (r.status === 201) made.push(r.json.booking.refNo);
+        return r;
+      };
+      const cancel = (ref) => call(`/bookings/${ref}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
+      try {
+        for (let i = 0; i < 3; i += 1) assert.equal((await bookN(i)).status, 201, `booking ${i + 1}`);
+        const fourth = await bookN(3);
+        assert.deepEqual([fourth.status, fourth.json?.error, fourth.json?.max, fourth.json?.open], [409, 'too_many_open_bookings', 3, 3]);
+        const [log] = await worker`select count(*)::int as n from sys.audit_log a join core.users u on u.id = a.actor_user_id where u.email = ${who} and a.action = 'booking.limit_hit'`;
+        assert.ok(log.n >= 1, 'the team sees the account that hit the limit');
+        /* a booking cancelled no longer counts */
+        assert.equal((await cancel(made.pop())).status, 200);
+        assert.equal((await bookN(4)).status, 201);
+        /* bikes: 2 held after one more is cancelled, 9 more would be 11 */
+        assert.equal((await cancel(made.pop())).status, 200);
+        const many = await bookN(5, 9);
+        assert.deepEqual([many.status, many.json?.error, many.json?.max], [409, 'too_many_open_bikes', 10]);
+      } finally { for (const r of made) await cancel(r); }
+    });
+
+    it('FIX-22 · forty PIN tries sent at once: five are checked, the rest are refused', async () => {
+      const ref = `7${String(Date.now()).slice(-9)}`.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1.$2.$3');
+      const tries = await Promise.all(Array.from({ length: 40 }, (_, i) => call('/bookings/find', { method: 'POST', body: { ref, pin: String(1000 + i) }, headers: { 'x-forwarded-for': '198.51.100.9' } })));
+      const by = (st) => tries.filter((r) => r.status === st).length;
+      assert.deepEqual([by(404), by(429)], [5, 35]);
+    });
+
+    it('FIX-20 · a blocked customer is refused wherever a booking is made, a move included', async () => {
+      const src = (await import('node:fs')).readFileSync(new URL('../routes/customer.js', import.meta.url), 'utf8');
+      const create = src.slice(src.indexOf('async function createBooking'), src.indexOf('async function createBooking') + 700);
+      assert.match(create, /customer_blocks/);   // in createBooking itself: POST /bookings (customers.test.js) and the move both go through it
+      assert.match(src.slice(src.indexOf("r.post('/bookings/:ref/move'")), /createBooking\(/);
+    });
+
+    it('FIX-13 · a large body is refused before it is read: 256 kB of JSON, sign-in endpoints included; uploads keep their own limit', async () => {
+      const big = JSON.stringify({ ref: '1234.567.890', pin: '1234', pad: 'x'.repeat(300 * 1024) });
+      const post = (path, body, type = 'application/json') => app.request(`/api${path}`, { method: 'POST', headers: { 'content-type': type, 'content-length': String(Buffer.byteLength(body)) }, body });
+      const find = await post('/bookings/find', big);
+      assert.deepEqual([find.status, (await find.json()).error], [413, 'too_large']);
+      const otp = await post('/auth/email-otp/send-verification-otp', JSON.stringify({ email: 'a@example.test', type: 'sign-in', pad: 'x'.repeat(300 * 1024) }));
+      assert.equal(otp.status, 413);
+      /* no Content-Length (sent in pieces): counted while it streams in */
+      const chunks = new ReadableStream({ start(c) { for (let i = 0; i < 40; i += 1) c.enqueue(new TextEncoder().encode('x'.repeat(10 * 1024))); c.close(); } });
+      const streamed = await app.request('/api/bookings/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: chunks, duplex: 'half' });
+      assert.equal(streamed.status, 413);
+      assert.notEqual((await call('/bookings/find', { method: 'POST', body: { ref: '1234.567.890', pin: '1234' } })).status, 413);
+      /* a 2 MB file is under the 20 MB of an upload: the route itself answers (401 without a sign-in), not the limit */
+      const fd = new FormData(); fd.append('file', new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }), 'a.jpg');
+      const up = await app.request('/api/partner/photos', { method: 'POST', body: fd });
+      assert.notEqual(up.status, 413);
+    });
+
+    it('FIX-30 · control characters and direction marks leave a booking\'s free text; line breaks stay', async () => {
+      const { note } = await import('../lib/http.js');
+      assert.equal(note(100).parse('ห้อง 12\u0000\u0007\u202e\nตึก B '), 'ห้อง 12\nตึก B');
+      assert.equal(note(5).safeParse('abcdef').success, false);
+      const from = addDays(todayTh(), 70);
+      const r = await call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], guest,
+        from, to: addDays(from, 1), pick: '10:00', drop: '10:00', specialRequest: 'ขอหมวก 2 ใบ\u202e\u0007\nไซซ์ L' } });
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      refs.push(r.json.booking.refNo);
+      const [row] = await worker`select special_request from booking.bookings where ref_no = ${r.json.booking.refNo}`;
+      assert.equal(row.specialRequest, 'ขอหมวก 2 ใบ\nไซซ์ L');
+    });
+
+    it('FIX-12 · an email a provider did not confirm (LINE) is not taken as the account\'s address', async () => {
+      const { withTrustedEmail } = await import('../better-auth.js');
+      const line = withTrustedEmail({ name: 'Anna', email: 'demo@example.com', emailVerified: false });
+      assert.match(line.email, /^unconfirmed-[0-9a-f-]{36}@social\.invalid$/);   // not the address of an existing account or an invitation
+      assert.equal(line.name, 'Anna');
+      const google = { name: 'Anna', email: 'anna@example.com', emailVerified: true };
+      assert.equal(withTrustedEmail(google), google);   // confirmed by the provider: kept
+      const phone = { email: '66812345678@phone.invalid', emailVerified: false, phoneNumber: '+66812345678' };
+      assert.equal(withTrustedEmail(phone), phone);   // a phone sign-up's stand-in: as it was
+      /* a code sign-up of a new address still gets that address (Better Auth marks it confirmed) */
+      const mail = `fix12-${Date.now()}@example.test`;
+      await call('/auth/email-otp/send-verification-otp', { method: 'POST', body: { email: mail, type: 'sign-in' } });
+      const code = (await call(`/dev/last-code?email=${encodeURIComponent(mail)}`)).json?.code;
+      const signed = await call('/auth/sign-in/email-otp', { method: 'POST', body: { email: mail, otp: code } });
+      assert.equal(signed.status, 200, JSON.stringify(signed.json));
+      const [row] = await worker`select email from core.users where email = ${mail}`;
+      assert.equal(row?.email, mail);
+    });
+
+    it('FIX-28 · an invoice number is given back when issuing fails: the next one follows on, no gap', async () => {
+      const { nextInvoiceNumber } = await import('../admin/charge-drafts.js');
+      const adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });
+      try {
+        let first;
+        await adminDb.begin(async (tx) => { first = (await nextInvoiceNumber(tx)).number; throw new Error('the PDF could not be made'); }).catch(() => {});
+        const again = await adminDb.begin((tx) => nextInvoiceNumber(tx));
+        assert.match(first, /^INV-\d{6}-\d+$/);
+        assert.equal(again.number, first);
+      } finally { await adminDb.end(); }
+    });
+
+    it('FIX-03 · a shop\'s name, area and address refuse markup and lose invisible characters', async () => {
+      const { plainName } = await import('../lib/http.js');
+      assert.equal(plainName(2, 100).safeParse('<a href=//evil.test>คลิก</a>').success, false);
+      assert.equal(plainName(2, 100).safeParse('<img src=x onerror=alert(1)>').success, false);
+      assert.equal(plainName(2, 100).parse('  นิมมาน\u200bเหมินท์ \u202e'), 'นิมมานเหมินท์');
+      assert.equal(plainName(2, 100).safeParse('x').success, false);   // still at least two characters
+      const nimman = (await sql`select id from shop.shops where slug = 'nimman-wheels'`)[0].id;
+      const r = await call('/partner/details/change', { token: demo, shop: nimman, method: 'POST', body: { areaName: '<b>x</b>' } });
+      assert.equal(r.status, 422);   // the change request is refused before it reaches the team
     });
   });
 });

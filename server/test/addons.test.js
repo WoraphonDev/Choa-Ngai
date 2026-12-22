@@ -54,6 +54,20 @@ describe('add-ons after booking', { skip: !ok && 'set DATABASE_URL and DATABASE_
     assert.equal(plain.arrivalNote, null, 'no delivery: nothing to arrive for');
   });
 
+  it('FIX-27 · two add-on requests at the same moment both land, and the total has both; the same one twice is added once', async () => {
+    const b = await book();
+    const add = (code) => call(`/bookings/${b.refNo}/addons`, { token: demo, method: 'POST', body: { addons: [code] } });
+    const both = await Promise.all([add('rain'), add('box')]);
+    assert.deepEqual(both.map((r) => r.status), [200, 200], JSON.stringify(both.map((r) => r.json)));
+    const more = 4000 + 5000 * b.rentalDays;
+    const [row] = await worker`select total_amount, addons_amount, (select count(*) from booking.booking_addons a where a.booking_id = bk.id)::int as n
+                               from booking.bookings bk where ref_no = ${b.refNo}`;
+    assert.deepEqual([Number(row.totalAmount), Number(row.addonsAmount), row.n], [Number(b.totalAmount) + more, Number(b.addonsAmount) + more, 2]);
+    const twice = await Promise.all([add('helmet2'), add('helmet2')]);
+    assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(twice.find((r) => r.status === 409).json.error, 'addon_already_booked');
+  });
+
   it('adds add-ons to a confirmed booking, paid at the shop, and tells the shop', async () => {
     const b = await book();
     const r = await call(`/bookings/${b.refNo}/addons`, { token: demo, method: 'POST', body: { addons: ['rain', 'box'] } });

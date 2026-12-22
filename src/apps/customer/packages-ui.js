@@ -81,7 +81,7 @@ export function openPackage(p, { anchor } = {}) {
   };
 
   const bikeRow = `<div class="cn-pk__item"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${esc(m.name)}</b><small>${specLine(m)}</small></span>${C.tag(T('เช่าอย่างน้อย {n} วัน', { n: p.minDays }), 'accent')}</div>`;
-  const tripRow = `<div class="cn-pk__item"><img src="${esc(t.photos[0])}" alt=""><span><b>${esc(tx(t.title))}</b><small>${catName(t.category)} · ${[...new Set(t.departures.map((d) => d.start))].join(', ')}${t.pickup ? ` · ${T('รับจากที่พัก')}` : ''}</small></span></div>`;
+  const tripRow = `<div class="cn-pk__item"><img src="${esc(t.photos[0])}" alt=""><span><b>${esc(tx(t.title))}</b><small>${esc(catName(t.category))} · ${[...new Set(t.departures.map((d) => d.start))].join(', ')}${t.pickup ? ` · ${T('รับจากที่พัก')}` : ''}</small></span></div>`;
   const lenHTML = () => (longEnough()
     ? `<p class="cn-pk__hint is-good">${icon('check')}${T('{days} ครบขั้นต่ำของแพ็กเกจ', { days: daysText(days()) })}</p>`
     : `<p class="cn-pk__hint is-warn">${icon('alert')}${T('แพ็กเกจนี้เช่าอย่างน้อย {n} วัน ตอนนี้ {days}', { n: p.minDays, days: daysText(days()) })}</p>`);

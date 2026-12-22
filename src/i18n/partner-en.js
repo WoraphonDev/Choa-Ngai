@@ -1669,4 +1669,8 @@ export default {
   "ไฟล์นี้ว่างเปล่า เลือกรูปใหม่": "This file is empty. Pick another photo.",
   "รูปด้านนี้เพิ่งถูกส่งไปแล้ว โหลดหน้าใหม่เพื่อดูรูปล่าสุด": "A photo of this side was just sent. Reload to see the latest.",
   "มีวันปิดร้านในช่วงนี้อยู่แล้ว แก้หรือลบอันเดิมก่อน": "These days are already closed. Change or remove that closure first.",
+  "เชิญผู้จัดการเข้าร้าน": "Inviting a manager to the shop",
+  "ไม่เกินมัดจำในการจอง {amount}": "At most the booking's deposit, {amount}",
+  "เก็บมัดจำได้ไม่เกินยอดมัดจำในการจอง": "The deposit can't be more than the booking's deposit",
+  "หักมัดจำได้ไม่เกินค่าน้ำมัน ค่าคืนช้า และค่าเสียหายที่บันทึก ใส่ค่าใช้จ่ายให้ครบ หรือคืนมัดจำเพิ่ม": "You can keep at most the fuel, late and damage charges on record. Enter the charges, or return more of the deposit.",
 };

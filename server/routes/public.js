@@ -15,6 +15,7 @@ import { settingsOf } from '../lib/settings.js';
 import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
+import { adToken, adTokenAge } from '../lib/ad-token.js';
 
 /** A shop closed on the pick-up or return day of a search: every line shown as not free, with why (0056) */
 const shut = (l) => ({ ...l, available: false, left: 0 });
@@ -47,7 +48,7 @@ const RANK = {
   near: (a, b) => a.km - b.km,
 };
 
-export function publicRoutes(sql, { storage = null } = {}) {
+export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_AUTH_SECRET } = {}) {
   const r = new Hono();
   const photoUrl = (key) => mediaUrl(storage, key);
   /** A line and its plans, for the API (photos as URLs). */
@@ -199,6 +200,8 @@ export function publicRoutes(sql, { storage = null } = {}) {
       count: open.length,
       results: [...open, ...results.filter((s) => s.soldOut).sort(RANK.score)],
       sponsored: open.filter((s) => sponsored.has(s.id)).map((s) => s.slug),   // in the order the shops bid
+      /* each sponsored place shown gets a token: its views and clicks count only with it (lib/ad-token.js, QA audit M1) */
+      adTokens: Object.fromEntries(open.filter((s) => sponsored.has(s.id)).map((s) => [s.slug, adToken(secret, s.slug)])),
     });
   }));
 
@@ -260,6 +263,10 @@ export function publicRoutes(sql, { storage = null } = {}) {
     const ip = ipOf(c);
     /* the counts are written in their own transaction, so a wrong try still counts when the answer is an error */
     const found = await withCtx(sql, {}, async (tx) => {
+      /* one try at a time per address and per booking number, held until this transaction ends: forty tries sent at the
+         same moment used to all pass the check before any was counted (14 PINs tried against a limit of 5, FIX-22) */
+      await tx`select pg_advisory_xact_lock(hashtextextended(${keyOf('ip', ip)}, 0))`;
+      await tx`select pg_advisory_xact_lock(hashtextextended(${keyOf('ref', input.ref)}, 0))`;
       const ok = (await Promise.all([under(tx, 'ip', ip), under(tx, 'ref', input.ref), under(tx, 'refDay', input.ref)])).every(Boolean);
       if (!ok) return { limited: true };
       await count(tx, 'ip', ip);
@@ -280,11 +287,16 @@ export function publicRoutes(sql, { storage = null } = {}) {
   const perIpAd = limiter({ max: 120, windowMs: 60_000 });
   r.post('/ads/events', async (c) => {
     const input = parse(z.object({ shop: slug, kind: z.enum(['view', 'click']), placement: z.enum(['search_top', 'search_inline']),
-      session: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }), await body(c));
+      session: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/), token: z.string().max(80).optional() }), await body(c));
     const ip = ipOf(c);
     if (!perIpAd.ok(ip)) fail(429, 'too_many_tries');
     perIpAd.hit(ip);
-    const hash = createHash('sha256').update(`ad:${input.session}`).digest('hex');
+    /* only a place this server showed counts, and a click only a second or more after it was shown (QA audit M1) */
+    const age = adTokenAge(secret, input.shop, input.token);
+    if (age == null || (input.kind === 'click' && age < 1)) return c.json({ ok: false });
+    /* a paid click once a day per visitor address and shop, not per tab id (which a script makes up anew each time):
+       views stay per tab, they cost nothing */
+    const hash = createHash('sha256').update(input.kind === 'click' ? `adclick:${ip}` : `ad:${input.session}`).digest('hex');
     const [row] = await withCtx(sql, {}, (tx) => tx`select ads.record_event(${input.shop}, ${input.kind}, ${input.placement}, ${hash}) as ok`);
     return c.json({ ok: !!row?.ok });
   });

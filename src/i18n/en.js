@@ -1724,4 +1724,10 @@ export default {
   "พักการลอง PIN ของการจองนี้ไว้ 15 นาที เพื่อกันการเดารหัส": "PIN tries for this booking are paused for 15 minutes, to stop guessing",
   "ถ้าเป็นการจองของคุณ เข้าสู่ระบบด้วยอีเมลหรือเบอร์โทรที่ใช้จอง แล้วดูการจองได้ทันทีโดยไม่ต้องใช้ PIN": "If this is your booking, sign in with the email or phone number you booked with to see it right away, no PIN needed",
   "ชื่อต้องไม่มีเครื่องหมาย < หรือ >": "Names can't contain < or >",
+  "เพิ่ม passkey ให้บัญชีนี้": "Adding a passkey to this account",
+  "ลบ passkey ออกจากบัญชีนี้": "Removing a passkey from this account",
+  "คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม": "You already have {n} bookings not picked up yet. Pick one up or cancel it before booking more.",
+  "จองรถค้างไว้ได้รวมไม่เกิน {n} คัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง": "You can hold at most {n} bikes in open bookings. For a bigger group, contact the shop directly.",
+  "เชื่อมต่อระบบไม่ได้ในตอนนี้": "We can't connect right now",
+  "ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ": "Check your internet connection and try again. Your bookings are safe.",
 };

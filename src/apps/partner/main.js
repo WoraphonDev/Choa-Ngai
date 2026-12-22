@@ -46,6 +46,7 @@ const shopName = () => (store.remote ? store.me()?.shops?.[0]?.nameTh : store.sh
 const pending = store.remote && store.me()?.shops?.[0]?.status === 'pending';
 /* signed out, or an account with no shop: only the page to apply (pages/partner-join.js) */
 const joining = store.remote && !store.me()?.shops?.length;
+if (typeof document !== 'undefined') document.documentElement.classList.toggle('cn-has-shop', !joining);   // hides 'join' from the sidebar (FIX-15)
 const waiting = () => store.shopBookingCounts()?.upcoming ?? store.shopBookings().filter((b) => b.status === 'confirmed').length;   // counted by the server while not all are loaded (D23)
 
 /* the language of this site (Thai unless chosen): the flag in the top bar. The first time an owner or a manager switches
@@ -96,7 +97,11 @@ const app = createShell({
       { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
     ] },
   ],
-  end: joining || pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }],
+  /* 'join' is a page of an account that has a shop too: the links "ลงทะเบียนร้านเช่า" and a team invitation lead to it, and
+     it says the account already has a shop. The router knows only pages in the menu, so it is listed here and kept out
+     of the sidebar (styles.css, html.cn-has-shop), as the customer site does with its sign-up page (FIX-15) */
+  end: joining ? [] : [...(pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }]),
+    { id: 'join', label: T('ลงทะเบียนร้านเช่า'), icon: 'store' }],
   user: account({ role: (me) => (!me ? T('พาร์ตเนอร์') : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
   crumbsRoot: T('{brand} สำหรับร้าน', { brand: BRAND }),
   titleSuffix: ` · ${T('{brand} สำหรับร้าน', { brand: BRAND })}`,

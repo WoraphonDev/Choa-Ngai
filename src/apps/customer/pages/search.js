@@ -225,7 +225,7 @@ export default {
     const mini = ({ shop, offers }) => { const o = offers[0]; return `<a class="cn-mini ${o ? '' : 'is-sold'}" href="#/search/${shop.id}" data-shop="${shop.id}">
       <img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy">
       <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(shop.name)}</b><span class="cn-score__n">${shop.score.toFixed(1)}</span></span>
-        <small>${esc(shop.area)}, ${cityOf(shop.city).name} · ${shop.reviews} ${T('รีวิว')}</small>
+        <small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${shop.reviews} ${T('รีวิว')}</small>
         ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b><small>${daysText(days)}</small></span>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
 
     /* the map: one pin per shop; a pin picks the shop's card in the list and opens the same card over the map.

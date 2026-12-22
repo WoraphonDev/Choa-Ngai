@@ -22,7 +22,7 @@ const cancelRange = (shops) => { const h = [...new Set(shops.map((s) => s.cancel
 const shopCard = (s) => `
         <a class="cn-top" href="#/search/${s.id}">
           <img src="${shopCover(s)}" alt="" loading="lazy">
-          <div class="cn-top__body"><b>${esc(s.name)}</b><small>${icon('pin')}${esc(s.area)}, ${cityOf(s.city).name}</small>
+          <div class="cn-top__body"><b>${esc(s.name)}</b><small>${icon('pin')}${esc(s.area)}, ${esc(cityOf(s.city).name)}</small>
             <div class="cn-top__foot">${scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' })}${priceTag(s)}</div>
           </div>
         </a>`;
@@ -106,14 +106,14 @@ export default {
       <div class="cn-dests">${CITIES.map((c, i) => `
         <a class="cn-dest ${i < 2 ? 'cn-dest--lg' : ''}" href="#/area/${PLACES.find((p) => p.city === c.id)?.id ?? ''}">
           <img src="${placePhoto(c.id, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-          <span class="cn-dest__text"><b>${c.name}</b><small>${T('ร้านกำลังทยอยเข้าร่วม')}</small><em>${c.blurb}</em></span>
+          <span class="cn-dest__text"><b>${esc(c.name)}</b><small>${T('ร้านกำลังทยอยเข้าร่วม')}</small><em>${esc(c.blurb)}</em></span>
         </a>`).join('')}</div>
     </section>` : `<section class="cn-sec" data-rise>
       <div class="cn-sechead"><h2 class="cn-h2">${T('จุดหมายยอดนิยม')}</h2><p class="cn-lead">${T('ที่ที่นักเดินทางเช่ามอเตอร์ไซค์กันมากที่สุด')}</p></div>
       <div class="cn-dests">${dests.map((c, i) => { const list = shopsIn(c.id); return `
         <a class="cn-dest ${i < 2 ? 'cn-dest--lg' : ''}" href="#/search" data-city="${c.id}">
           <img src="${placePhoto(c.id, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-          <span class="cn-dest__text"><b>${c.name}</b><small>${T(list.length === 1 ? '{n} ร้าน · เริ่มต้น {price}/วัน·1' : '{n} ร้าน · เริ่มต้น {price}/วัน', { n: list.length, price: baht(fromPrice(list)) })}</small></span>
+          <span class="cn-dest__text"><b>${esc(c.name)}</b><small>${T(list.length === 1 ? '{n} ร้าน · เริ่มต้น {price}/วัน·1' : '{n} ร้าน · เริ่มต้น {price}/วัน', { n: list.length, price: baht(fromPrice(list)) })}</small></span>
         </a>`; }).join('')}</div>
     </section>`}
 

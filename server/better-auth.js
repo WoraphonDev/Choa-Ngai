@@ -47,7 +47,14 @@ const devSignIn = (worker) => ({
 export const PHONE = /^\+[1-9]\d{7,14}$/;   // E.164, as core.users.phone keeps it
 const PHONE_MAIL = '@phone.invalid';         // .invalid never resolves (RFC 2606), so no mail can go there
 const phoneMail = (phone) => `${phone.slice(1)}${PHONE_MAIL}`;
-const realEmail = (email) => (email && !email.endsWith(PHONE_MAIL) ? email : null);
+const realEmail = (email) => (email && !/\.invalid$/i.test(email) ? email : null);   // a phone's or an unconfirmed provider's stand-in is no address
+/* An email a sign-in provider passes on without saying it checked it (LINE: emailVerified false) is not proof of who
+   owns that address. Taking it would tie the sign-in to the account of whoever really has the address (their
+   bookings), or let it collect a shop's invitation sent there. So such a sign-up gets a stand-in address that never
+   receives mail, and core.users.email stays empty; an address confirmed by a code or by the provider (Google) is kept
+   (FIX-12). → the user data to create */
+export const withTrustedEmail = (user) => (user?.email && user.emailVerified !== true && realEmail(user.email) && !user.phoneNumber
+  ? { ...user, email: `unconfirmed-${randomUUID()}@social.invalid`, emailVerified: false } : user);
 
 /** The visitor's language for a code or a new account: the site's choice (the cn-lang cookie the web app sets),
     else the browser's (Thai → th, anything else → en, as the site picks it). */
@@ -117,9 +124,12 @@ const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/rev
   '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
 const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
 export const authPathAllowed = (path = '') => AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p));
-/* turning the authenticator app on or off, or new backup codes: only from a sign-in made in the last few minutes, as
-   risky shop work (lib/reauth.js), so a session someone took cannot switch it (pentest round 2, M12) */
-const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
+/* turning the authenticator app on or off, new backup codes, adding or removing a passkey: only from a sign-in made in
+   the last few minutes, as risky shop work (lib/reauth.js), so a session someone took cannot switch them (pentest round
+   2, M12). A passkey added from an old session would give a fresh sign-in for every risky step and outlive "sign out
+   everywhere" (FIX-01) */
+const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes',
+  '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
 /* sign-ins whose answer would carry the new session's token (the browser gets it as a cookie) */
 const SIGNED_IN_BY = new Set(['/sign-in/email-otp', '/phone-number/verify', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/passkey/verify-authentication']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,7 +181,17 @@ export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = con
   if (!s) return;
   try {
     const staff = await staffOf(worker, s.user.id);
-    if (!staff) return;
+    if (!staff) {
+      /* anyone else hears of it too: a passkey added by someone who got into the account is how they would stay (FIX-01) */
+      const [u] = await worker`select u.email, u.language, (select count(*) from auth.passkey k where k."userId" = ${s.user.id})::int as passkeys
+                               from core.users u where u.id = ${s.user.id}::uuid and u.archived_at is null`;
+      if (u?.email && !/\.invalid$/.test(u.email)) {
+        await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                     values ('email.account_passkey', 'core.users', ${s.user.id},
+                             ${worker.json({ to: u.email, lang: u.language === 'en' ? 'en' : 'th', added, passkeys: u.passkeys, securityUrl: siteUrl ? `${siteUrl}/#/account/security` : null })})`;
+      }
+      return;
+    }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${s.user.id}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
       const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
@@ -262,10 +282,12 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     basePath: '/api/auth',
     secret,
     database: pool,
-    trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').filter(Boolean)],
+    trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)],   // trimmed as lib/guard.js does (A-1)
     emailAndPassword: { enabled: false },   // no passwords, by design
     socialProviders: social,
-    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24,
+    /* freshAge: what Better Auth's own fresh-session checks take (adding a passkey among them) is the 10 minutes of
+       lib/reauth.js, not its default 24 hours (FIX-01) */
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24, freshAge: REAUTH_MINUTES * 60,
       /* how this session was signed in: the back office (server/admin/) takes passkey sessions only (0013_back_office.sql) */
       additionalFields: { signInMethod: { type: 'string', required: false, input: false },
         signInApp: { type: 'string', required: false, input: false } } },   // 'site' or 'admin' (0040_admin_sessions.sql)
@@ -335,7 +357,8 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       user: {
         create: {
           /* someone already in core.users keeps their id (and so their bookings) */
-          before: async (user) => {
+          before: async (given) => {
+            const user = withTrustedEmail(given);   // an address the provider did not confirm is not used (FIX-12)
             const email = realEmail(user.email), phone = user.phoneNumber || null;
             const [known] = await worker`select u.id, exists (select 1 from auth."user" a where a.id = u.id::text) as taken
                                          from core.users u where (${email}::citext is not null and u.email = ${email})
@@ -343,11 +366,12 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
                                          order by (u.email = ${email}) desc nulls last limit 1`;
             if (known?.taken) return false;   // already a Better Auth user, reached another way (see linkKnown)
             if (known) return { data: { ...user, id: known.id } };
+            if (user !== given) return { data: user };
           },
           after: async (user, ctx) => {
             const email = realEmail(user.email), phone = user.phoneNumber || null;
             await worker`insert into core.users (id, email, phone, display_name, language)
-                         values (${user.id}, ${email}, ${phone}, ${user.name || (email ? email.split('@')[0] : `ผู้ใช้ ${phone.slice(-4)}`)}, ${langFrom(ctx?.headers)})
+                         values (${user.id}, ${email}, ${phone}, ${user.name || (email ? email.split('@')[0] : phone ? `ผู้ใช้ ${phone.slice(-4)}` : 'ผู้ใช้ใหม่')}, ${langFrom(ctx?.headers)})
                          on conflict (id) do update set phone = coalesce(core.users.phone, excluded.phone)`;
           },
         },

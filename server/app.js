@@ -16,7 +16,7 @@ import { publicRoutes } from './routes/public.js';
 import { pageTemplate, seoRoutes } from './seo.js';
 import { ratesRoutes } from './rates.js';
 import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
-import { ownOrigins, sameOrigin, securityHeaders } from './lib/guard.js';
+import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from './lib/guard.js';
 import { requestInfo } from './lib/request-info.js';
 import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
@@ -28,6 +28,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || '') }));
   /* for the container's health check and uptime monitors (deploy/docker-compose.yml): up, and the database answers */
   app.get('/api/health', async (c) => { try { await sql`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
+  app.use('/api/*', sizeLimit());   // 256 kB of JSON, 20 MB of files at most, sign-in endpoints included (lib/guard.js, FIX-13)
   app.use('/api/*', sameOrigin({ origins, dev: !production, skip: ['/api/auth/', '/api/webhooks/'] }));
   /* signing in, out, codes, Google, LINE, passkeys: Better Auth's own endpoints */
   /* its rate limits go by the visitor's IP as TRUST_PROXY says (lib/client-ip.js): our own header, written here over
@@ -40,7 +41,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
   app.use('/api/*', session(auth));
-  app.route('/api', publicRoutes(sql, { storage }));
+  app.route('/api', publicRoutes(sql, { storage, secret: env.BETTER_AUTH_SECRET }));
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl }));
   app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch }));

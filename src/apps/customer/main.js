@@ -41,6 +41,18 @@ import { CUR, CURRENCIES, setCurrency, followAccountCurrency, symbolOf } from '.
 import { flag } from '../../flags.js';
 import '../../reauth.js';   // closing the account or changing the authenticator app asks "confirm it's you" first (server/lib/reauth.js)
 
+/* where a bell row may lead: a page of this site ('#/trips/…') or a path on it ('/partner/#/…'). Read the way the browser
+   will read it (new URL drops tabs and line breaks, so '/\t/evil.test' is '//evil.test'): only our own origin, else
+   nothing (FIX-24) */
+export function ownLink(link) {
+  const raw = String(link ?? '').trim();
+  if (!raw) return null;
+  if (raw.startsWith('#')) return { hash: raw };
+  let u; try { u = new URL(raw, location.origin); } catch { return null; }
+  if (u.origin !== location.origin) return null;
+  return raw.startsWith('/') ? { path: u.pathname + u.search + u.hash } : { hash: raw };
+}
+
 /* the language: the account's when this browser never chose one, else this browser's choice goes to the account;
    the button in the top bar switches (and tells the account) */
 const saveLang = (l) => api('/me/profile', { method: 'PATCH', body: { language: l } });
@@ -326,7 +338,7 @@ function openInbox(btn) {
           empty: T('ยังไม่มีการแจ้งเตือน'), emptyBody: T('เมื่อจอง เปลี่ยนวัน หรือร้านตอบข้อความ จะแสดงที่นี่'), emptyUnread: T('อ่านครบแล้ว'), emptyUnreadBody: T('ไม่มีอะไรค้างอ่าน'),
           newer: (n) => T('ใหม่ {n} รายการ', { n }), unreadMark: T('ยังไม่อ่าน'), allRead: T('อ่านทั้งหมดแล้ว'), fresh: (x) => T('การแจ้งเตือนใหม่: {title}', { title: x }), failed: T('ทำไม่สำเร็จ ลองอีกครั้ง') },
         items: items(),
-        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); if (/^\/(?![/\\])/.test(item.link)) location.assign(item.link); else location.hash = item.link.replace(/^[/\\]+/, ''); } /* '/partner/': another of our sites; '//elsewhere' is never followed off the site (QA L18) */ },
+        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); const to = ownLink(item.link); if (to?.path) location.assign(to.path); else if (to) location.hash = to.hash; }   /* '/partner/…': another of our sites; anything that would leave this site is not followed (QA L18, FIX-24) */ },
         onChange: (unread) => { app.setBell(unread); if (unread === 0 && store.bellUnread() > 0) store.readBell(); },
       });
     },

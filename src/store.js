@@ -676,6 +676,7 @@ if (REMOTE) {
             r.results.forEach(scoreFrom); R.avail.set(k, new Map(r.results.map((x) => [x.slug, (x.lines || []).map((l) => availOf(l, MODELS))])));
             /* the shops that buy sponsored places, highest bid first (0029); the bids themselves stay private */
             R.sponsored = r.sponsored || []; SHOPS.forEach((x) => { x.ads = R.sponsored.includes(x.id); });
+            R.adTokens = { ...(R.adTokens || {}), ...(r.adTokens || {}) };   // a view or click counts only with the token its place was shown with
           })
           .finally(() => R.pending.delete(k)));
       }
@@ -710,7 +711,8 @@ if (REMOTE) {
     sponsorSeen: (code, kind, placement, city) => { if (code) api('/sponsors/events', { method: 'POST', body: { sponsor: code, kind, placement, city: city || null, session: adSession() } }).catch(() => {}); },
     adSeen: (id, kind, placement = 'search_inline') => {
       if (!String(id).startsWith('shop:')) { const a = ((state.ads ||= {})[id] ||= { views: 0, clicks: 0 }); a[kind]++; save(); return; }   // brand sponsors: sample data
-      api('/ads/events', { method: 'POST', body: { shop: id.slice(5), kind: kind === 'clicks' ? 'click' : 'view', placement, session: adSession() } }).catch(() => {});
+      const token = R.adTokens?.[id.slice(5)];
+      if (token) api('/ads/events', { method: 'POST', body: { shop: id.slice(5), kind: kind === 'clicks' ? 'click' : 'view', placement, session: adSession(), token } }).catch(() => {});
     },
     autoReply: () => R.autoReply,
     setAutoReply: async (on) => {

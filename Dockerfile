@@ -1,6 +1,6 @@
 # The image for both servers of เช่าง่าย (deploy/README.md): the main API (customer and shop sites) and the back office
 # API, plus the built web pages that Caddy serves. One image, two commands (deploy/docker-compose.yml).
-#   docker build --build-arg VITE_SITE_URL=https://example.com -t chounngang .
+#   docker build --build-arg VITE_SITE_URL=https://example.com --build-arg UPLOAD_PUBLIC_URL=https://img.example.com -t chounngang .
 # VITE_SITE_URL: the main site's address, for the back office's link to it (it lives on its own admin. domain).
 
 FROM node:22-bookworm-slim AS build
@@ -11,6 +11,9 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 ARG VITE_SITE_URL=
 ENV VITE_SITE_URL=$VITE_SITE_URL
+# the bucket photos load from: the pages' CSP lets pictures come from this site and this address only (vite.config.js)
+ARG UPLOAD_PUBLIC_URL=
+ENV UPLOAD_PUBLIC_URL=$UPLOAD_PUBLIC_URL
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 # the web server: Caddy with the built pages (deploy/Caddyfile is mounted at run time)

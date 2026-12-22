@@ -148,7 +148,7 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
   const openers = {
     city: (btn) => popover(btn, C.raw(`<div class="cn-pop cn-pop--city" role="listbox" aria-label="${t('จุดหมาย')}">
         <button type="button" class="cn-opt ${!v.city ? 'is-on' : ''}" data-city="">${icon('globe')}<span><b>${t('ทุกจุดหมายในไทย')}</b><small>${t('{n} ร้าน', { n: store.shops().length })}</small></span></button>
-        ${CITIES.map((c) => `<button type="button" class="cn-opt ${v.city === c.id ? 'is-on' : ''}" data-city="${c.id}">${icon('pin')}<span><b>${c.name}</b><small>${c.name === c.en ? '' : `${c.en} · `}${shopsText(store.shops().filter((s) => s.city === c.id).length)}</small></span></button>`).join('')}
+        ${CITIES.map((c) => `<button type="button" class="cn-opt ${v.city === c.id ? 'is-on' : ''}" data-city="${c.id}">${icon('pin')}<span><b>${esc(c.name)}</b><small>${c.name === c.en ? '' : `${esc(c.en)} · `}${shopsText(store.shops().filter((s) => s.city === c.id).length)}</small></span></button>`).join('')}
       </div>`), {
       label: t('จุดหมาย'), align: 'start',
       onMount: (box, close) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-city]'); if (!b) return; v.city = b.dataset.city || ''; paint(); close(); }),

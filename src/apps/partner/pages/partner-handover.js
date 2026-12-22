@@ -30,7 +30,8 @@ const SAY = {
   deposit_method: T('ฝากพาสปอร์ตหรือไม่เก็บมัดจำ ใส่ยอดมัดจำเป็น 0'), same_bike_twice: T('เลือกรถคันเดียวกันซ้ำ'),
   unknown_bike: T('ไม่พบรถคันนี้ในร้าน'), bike_out: T('รถคันนี้ออกเช่ากับการจองอื่นอยู่'), bike_in_repair: T('รถคันนี้อยู่ระหว่างซ่อม'),
   insurance_expired: T('พ.ร.บ. ของรถคันนี้หมดแล้ว'), tax_expired: T('ภาษีของรถคันนี้หมดแล้ว'), no_handover: T('การจองนี้ไม่มีบันทึกส่งมอบ'),
-  deposit_back_too_much: T('คืนมัดจำเกินยอดที่เก็บไว้'), odometer_back: T('เลขไมล์ตอนคืนน้อยกว่าตอนส่งมอบ'),
+  deposit_back_too_much: T('คืนมัดจำเกินยอดที่เก็บไว้'), deposit_over_booking: T('เก็บมัดจำได้ไม่เกินยอดมัดจำในการจอง'),
+  deposit_kept_without_charge: T('หักมัดจำได้ไม่เกินค่าน้ำมัน ค่าคืนช้า และค่าเสียหายที่บันทึก ใส่ค่าใช้จ่ายให้ครบ หรือคืนมัดจำเพิ่ม'), odometer_back: T('เลขไมล์ตอนคืนน้อยกว่าตอนส่งมอบ'),
   wrong_model: T('รถคันนี้คนละรุ่นกับที่ลูกค้าจอง เลือกรถรุ่นที่จอง'), too_early_for_pickup: T('ยังไม่ถึงวันรับรถ ส่งมอบได้ตั้งแต่ 24 ชั่วโมงก่อนเวลารับรถ'),
   return_record_needed: T('การจองนี้มีบันทึกส่งมอบรถ ต้องบันทึกการคืนรถด้วย'),
   not_an_image: T('ไฟล์นี้ไม่ใช่รูป JPG หรือ PNG'), not_a_document: T('ไฟล์นี้ไม่ใช่รูป JPG หรือ PNG'), empty_file: T('ไฟล์นี้ว่างเปล่า เลือกรูปใหม่'),
@@ -98,7 +99,7 @@ const outForm = (b, bikes) => {
   <div class="gk-field"><span>${T('ตรวจเอกสาร')}</span>${C.chips(choicePairs('handover_doc', LANG), docsFor(b.guest || {}), { name: 'docs', multi: true })}</div>
   <div class="cn-hand__row">
     ${C.field(T('มัดจำ'), C.select(DEPOSIT, b.deposit > 0 ? 'cash' : 'none', 'name="depositMethod"'), T('ไม่แนะนำให้ยึดพาสปอร์ต'))}
-    ${C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="1000000" value="${b.deposit || 0}">`)}
+    ${C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="${b.deposit || 0}" value="${b.deposit || 0}">`, T('ไม่เกินมัดจำในการจอง {amount}', { amount: baht(b.deposit || 0) }))}
   </div>`;
 };
 

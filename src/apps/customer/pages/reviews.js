@@ -16,7 +16,7 @@ const bikes = (b) => b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model]?.name
 export const reviewsToWrite = () => store.bookings().filter(reviewOpen).sort((a, b) => reviewDaysLeft(a) - reviewDaysLeft(b));   // the closest to closing first
 
 const head = (b, shop) => `<a class="cn-myr__shop" href="#/search/${shop.id}"><img src="${shopCover(shop)}" alt="" loading="lazy">
-  <span><b>${esc(shop.name)}</b><small>${esc(shop.area)}, ${cityOf(shop.city).name} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}</small><small>${bikes(b)}</small></span></a>`;
+  <span><b>${esc(shop.name)}</b><small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}</small><small>${bikes(b)}</small></span></a>`;
 
 const todoCard = (b) => { const shop = store.shop(b.shopId); const left = Math.min(OPEN_DAYS, reviewDaysLeft(b));
   return `<article class="gk-card cn-myr cn-myr--todo" data-ref="${esc(b.id)}">${head(b, shop)}

@@ -5,13 +5,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { body, checkPeriod, day, guestName, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
+import { body, checkPeriod, day, guestName, note, parse, period, phone, ref, slug, userId, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
 import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
 import { notifySelf } from '../lib/notify.js';
 import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
-import { addonAmount, cancelFee, daysOf, newPin, newRef } from '../lib/pricing.js';
+import { addonAmount, cancelFee, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { reasonTexts } from '../lib/application-review.js';
@@ -41,7 +41,8 @@ export async function bookingDetail(tx, where) {
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
            to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
-           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,   -- an English email's place when the area is typed in Thai
+           (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,
+           (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)   -- an English email's place when the area is typed in Thai
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
@@ -60,7 +61,7 @@ export async function bookingDetail(tx, where) {
     ...rest, items, addons, guest: guest[0] ?? null, review: review[0] ?? null,
     rulesAsBooked: shopRules != null,   // rules: the copy kept at booking (0065), or the shop's rules today for an older booking
     /* what cancelling right now would cost: nothing once the shop missed its time to settle an overbooking */
-    cancelFeeNow: b.status === 'confirmed' ? (b.overbookingEscalatedAt ? 0 : cancelFee(items, b.pickAt)) : null,
+    cancelFeeNow: b.status === 'confirmed' ? (b.overbookingEscalatedAt ? 0 : bookingCancelFee(b, items)) : null,   // after the package discount, at most the total (FIX-08)
     overbooking: b.pmsStatus === 'conflict' && b.status === 'confirmed'
       ? { since: b.overbookedAt, deadline: b.overbookingDeadline, late: !!b.overbookingEscalatedAt, short: b.overbookingShort || [] } : null,
   };
@@ -80,9 +81,9 @@ const BookingIn = period.extend({
   guest: GuestIn,
   rider: RiderIn.optional(),
   paymentMode: z.enum(['at_shop', 'pay_now']).default('at_shop'),
-  deliveryAddress: z.string().trim().max(300).optional(),
-  arrivalNote: z.string().trim().max(120).optional(),   // the flight or boat they arrive on, with a delivery (0025)
-  specialRequest: z.string().trim().max(1000).optional(),
+  deliveryAddress: note(300).optional(),
+  arrivalNote: note(120).optional(),   // the flight or boat they arrive on, with a delivery (0025)
+  specialRequest: note(1000).optional(),
   /* a package (0026): its trip is booked with the bikes in the same transaction, and its discount comes off the rent */
   package: z.object({ id: uuid, departureId: uuid, day, adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
     pickupAddress: z.string().trim().max(300).optional() }).optional(),
@@ -177,7 +178,25 @@ export async function queueTeamMail(tx, kind, bookingId, { guest = true, shop = 
     Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }
     pack: a package (packageForBooking): its bike must be in the lines for at least its days; its discount, worked out
     with the rule the pages show (packageOff), comes off what is paid at the shop first, and the commission is on what is left. */
-async function createBooking(tx, uid, input, { pack = null, waiting = false } = {}) {
+async function createBooking(tx, uid, input, { pack = null, waiting = false, replacing = null, env = process.env } = {}) {
+    /* blocked by the team (core.customer_blocks, 0055): no new booking anywhere, also not by moving one to another
+       shop (POST /bookings/:ref/move, FIX-20); the ones made stay */
+    const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
+    if (blocked) fail(403, 'customer_blocked');
+    /* a pay-at-shop booking costs nothing to make and holds the bikes until the pick-up day, so one free account could
+       empty a shop's calendar. An account holds at most booking.max_open_bookings of them (confirmed, not picked up
+       yet), with booking.max_open_bikes bikes in all (0072, FIX-06). `replacing`: the booking a move gives up */
+    if (!waiting) {
+      await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
+      const st = await settingsOf(tx);
+      const maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
+      const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
+        where customer_id = ${uid} and status = 'confirmed' and payment_mode = 'at_shop' and id is distinct from ${replacing}`;
+      const asking = input.lines.reduce((n, l) => n + l.qty, 0);
+      const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
+        : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
+      if (over) fail(409, over[0], { ...over[1], asking });   // the route writes it into the team's history (limitHit)
+    }
     const [shop] = await tx`select id, slug, deposit_per_bike, shop.commission_now(id) as commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;   // a promo rate (0058) while one runs
     if (!shop) fail(404, 'unknown_shop');
     await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
@@ -264,6 +283,14 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   const as = (c, fn) => withCtx(sql, { userId: userId(c) }, fn);
 
   /* ---------- book: price on the server, take the bikes for every day or fail, all in one transaction ---------- */
+  /* an account that hit the open-booking limits: into the team's history (หลังบ้าน › ประวัติการแก้ไข), in a transaction
+     of its own because the booking's was rolled back (FIX-06) */
+  const limitHit = (c, e, shop) => as(c, (tx) => tx`
+    insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
+    values (${c.get('userId')}, 'booking.limit_hit', 'core.users', ${c.get('userId')}, 'risky', ${tx.json({ code: e.code, ...e.extra, shop })},
+            'บัญชีนี้จองแบบจ่ายที่ร้านค้างไว้ถึงขีดจำกัดแล้วยังพยายามจองเพิ่ม', 'api:customer')`).catch(() => {});
+  const LIMITS = new Set(['too_many_open_bookings', 'too_many_open_bikes']);
+
   r.post('/bookings', async (c) => {
     const uid = userId(c);
     const input = parse(BookingIn, await body(c));
@@ -275,9 +302,6 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       fail(422, 'online_booking_too_soon');
     }
     const res = await as(c, async (tx) => {
-      /* blocked by the team (core.customer_blocks, 0055): no new bookings anywhere; the ones made stay */
-      const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
-      if (blocked) fail(403, 'customer_blocked');
       /* the confirmation goes to the address typed, from our name. To someone else's address (a friend who rides) that is
          fine a few times; many would make the site a way to mail strangers (QA L16). So one account books for at most
          BOOKING_OTHER_EMAILS_PER_DAY (5) addresses not its own a day; an address already used today stays allowed */
@@ -296,7 +320,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
         if (pending) fail(409, 'booking_payment_pending', { ref: pending.refNo });
       }
       const pack = input.package ? await packageForBooking(tx, input) : null;
-      const booking = await createBooking(tx, uid, input, { pack, waiting });
+      const booking = await createBooking(tx, uid, input, { pack, waiting, env });
       if (waiting) {
         const expiresAt = Math.floor(Date.now() / 1000) + 3600;
         await tx`insert into pay.booking_checkouts (booking_id, amount, destination, expires_at)
@@ -311,7 +335,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       await queueBookingMail(tx, 'confirmed', booking.id, { pin });
       return c.json({ booking: { ...detail, pin }, ...(trip ? { tourBooking: { ref: trip.b.refNo, pin: trip.pin } } : {}),
         emailedTo: input.guest.email, note: 'pin is shown once here, and in the confirmation email; only its hash is kept' }, 201);
-    });
+    }).catch(async (e) => { if (LIMITS.has(e?.code)) await limitHit(c, e, input.shop); throw e; });
     onQueued();
     return res;
   });
@@ -431,10 +455,14 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   /* ---------- add-ons after booking (0025): until 2 hours before pick-up, paid at the shop ----------
      Each add-on once per booking, at the shop's price today. The amount goes on what is paid at the shop (pay_now_amount
      stays as paid); the shop gets an email (and its booking list shows them). Delivery needs where to (deliveryAddress). */
-  const AddonsIn = z.object({ addons: z.array(z.string().max(30)).min(1).max(10), deliveryAddress: z.string().trim().max(300).optional(),
-    arrivalNote: z.string().trim().max(120).optional() });
+  const AddonsIn = z.object({ addons: z.array(z.string().max(30)).min(1).max(10), deliveryAddress: note(300).optional(),
+    arrivalNote: note(120).optional() });
   r.post('/bookings/:ref/addons', async (c) => { const res = await as(c, async (tx) => {
     const input = parse(AddonsIn, await body(c));
+    /* one at a time per booking: two requests sent together both read the old total, and the second then wrote a
+       total that left the first one's add-on out (it was refused, 422). The second now waits and reads what the first
+       saved; the same add-on sent twice is "already booked", not added twice (FIX-27) */
+    await tx`select id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and customer_id = ${c.get('userId')} for update`;
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== 'confirmed') fail(409, 'not_changeable', { status: b.status });
@@ -510,12 +538,15 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const res = await as(c, async (tx) => {
       const old = await lateOverbooking(tx, c);
       const g = old.guest;
+      /* a move takes the bikes the booking had, not more: it is not a way to book more than the limits allow (FIX-20) */
+      const asked = input.lines.reduce((n, l) => n + l.qty, 0);
+      if (asked > old.bikeCount) fail(422, 'too_many_bikes', { bikes: old.bikeCount });
       const made = await createBooking(tx, c.get('userId'), {
         ...periodOf(old), shop: input.shop, lines: input.lines, addons: [], paymentMode: 'at_shop',
         guest: { firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, countryCode: g.countryCode, licenceType: g.licenceType },
         rider: g.riderFirstName ? { firstName: g.riderFirstName, lastName: g.riderLastName } : undefined,
         deliveryAddress: old.deliveryAddress || undefined, specialRequest: old.specialRequest || undefined,
-      });
+      }, { replacing: old.id, env });
       if (made.shopId === old.shopId) fail(422, 'same_shop');
       const [to] = await tx`select name_th from shop.shops s join booking.bookings b on b.shop_id = s.id where b.id = ${made.id}`;
       const reason = `ย้ายไปจองร้าน ${to.nameTh} (การจอง ${made.refNo}) เพราะร้านจัดรถให้ไม่ได้`;

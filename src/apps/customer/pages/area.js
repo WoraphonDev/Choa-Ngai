@@ -22,7 +22,10 @@ const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
 let lang = LANG;   // the guide opens in the visitor's language; the switch below previews the others
 
 const current = (route) => placeOf(route?.params?.slug);   // none: the list of every destination
-const fill = (s, v) => onePlural(s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''));   // "1 shops" → "1 shop" (QA M17)
+const fillText = (s, v) => onePlural(s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''));   // "1 shops" → "1 shop" (QA M17)
+/* into the page: escaped. The values hold what shops typed (an area's name), which must show as text, never as markup
+   (FIX-03). fillText is for JSON-LD, which is serialised on its own */
+const fill = (s, v) => esc(fillText(s, v));
 
 /* words the page uses around the numbers (zh: drafts, not checked yet) */
 const T = {
@@ -138,15 +141,15 @@ function jsonLd(place, f, l) {
     '@graph': [
       { '@type': 'BreadcrumbList', itemListElement: [
         { '@type': 'ListItem', position: 1, name: NAME[l], item: `${SITE}/${l}` },
-        { '@type': 'ListItem', position: 2, name: fill(w.h, v), item: url },
+        { '@type': 'ListItem', position: 2, name: fillText(w.h, v), item: url },
       ] },
       { '@type': 'TouristDestination', name: place.name[l], alternateName: [...Object.values(place.name).filter((x) => x !== place.name[l]), ...place.aliases], url },
-      ...(noBikes(f) ? [] : [{ '@type': 'Product', name: fill(w.h, v), url, brand: { '@type': 'Brand', name: BRAND_EN, alternateName: BRAND_TH },
+      ...(noBikes(f) ? [] : [{ '@type': 'Product', name: fillText(w.h, v), url, brand: { '@type': 'Brand', name: BRAND_EN, alternateName: BRAND_TH },
         offers: { '@type': 'AggregateOffer', priceCurrency: 'THB', lowPrice: f.min, highPrice: f.max, offerCount: f.n },
         ...(f.reviews ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: +f.score.toFixed(1), bestRating: 10, worstRating: 1, reviewCount: f.reviews } } : {}) }]),
-      { '@type': 'ItemList', name: fill(w.shops, v), itemListElement: f.shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/${l}/shop/${s.id}`, name: l === 'th' ? (s.nameTh ?? s.name) : s.en })) },
+      { '@type': 'ItemList', name: fillText(w.shops, v), itemListElement: f.shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/${l}/shop/${s.id}`, name: l === 'th' ? (s.nameTh ?? s.name) : s.en })) },
       { '@type': 'FAQPage', mainEntity: autoFaq(f).map((q) => ({
-        '@type': 'Question', name: fill(q.q[l], v), acceptedAnswer: { '@type': 'Answer', text: fill(w.a[q.id], v) } })) },
+        '@type': 'Question', name: fillText(q.q[l], v), acceptedAnswer: { '@type': 'Answer', text: fillText(w.a[q.id], v) } })) },
     ],
   };
 }
@@ -210,10 +213,10 @@ function page(place, f, l) {
 
     <div class="cn-pgrid cn-pgrid--even" lang="${hl}">
       ${C.card({ title: w.prices, body: none ? soon(w) : `<div class="gk-table-wrap"><table class="gk-table"><thead><tr>${w.cols.map((c, i) => `<th${i ? ' class="cn-num"' : ''}>${c}</th>`).join('')}</tr></thead><tbody>
-        ${f.types.map((t) => `<tr><td>${typeName(t.id, l)}</td><td class="cn-num">${t.n}</td><td class="cn-num">${t.min === t.max ? baht(t.min) : `${baht(t.min)}–${baht(t.max)}`}</td><td class="cn-num">${baht(t.week)}</td></tr>`).join('')}
+        ${f.types.map((t) => `<tr><td>${esc(typeName(t.id, l))}</td><td class="cn-num">${t.n}</td><td class="cn-num">${t.min === t.max ? baht(t.min) : `${baht(t.min)}–${baht(t.max)}`}</td><td class="cn-num">${baht(t.week)}</td></tr>`).join('')}
         </tbody></table></div>` })}
-      ${C.card({ title: w.spots, body: `${f.spots.length ? '' : soon(w)}<ul class="cn-spots">${f.spots.map((s) => `<li>${icon('pin')}<div><b>${s.name[l]}</b><small>${fill(w.spotLine, s)}</small></div></li>`).join('')}</ul>
-        ${l !== 'zh' && text.spots ? `<p class="cn-p">${text.spots}</p>` : ''}` })}
+      ${C.card({ title: w.spots, body: `${f.spots.length ? '' : soon(w)}<ul class="cn-spots">${f.spots.map((s) => `<li>${icon('pin')}<div><b>${esc(s.name[l])}</b><small>${fill(w.spotLine, s)}</small></div></li>`).join('')}</ul>
+        ${l !== 'zh' && text.spots ? `<p class="cn-p">${esc(text.spots).replace(/\n/g, '<br>')}</p>` : ''}` })}
     </div>
 
     <section class="cn-areasec"><h2 class="cn-h2">${w.map}</h2><div class="cn-mapbox cn-mapbox--area" id="cn-area-map"></div></section>
@@ -236,10 +239,10 @@ function page(place, f, l) {
     <section class="cn-areasec" id="cn-area-guides" lang="${hl}" hidden></section>
 
     <div class="cn-pgrid cn-pgrid--even" lang="${hl}">
-      ${C.card({ title: w.faq, body: `<div class="cn-faq">${faq.map((q, i) => `<details ${i ? '' : 'open'}><summary>${fill(q.q[l], v)}</summary><p>${q.auto ? fill(w.a[q.id], v) : text[`faq_${q.id}`]}</p></details>`).join('')}</div>` })}
+      ${C.card({ title: w.faq, body: `<div class="cn-faq">${faq.map((q, i) => `<details ${i ? '' : 'open'}><summary>${fill(q.q[l], v)}</summary><p>${q.auto ? fill(w.a[q.id], v) : esc(text[`faq_${q.id}`]).replace(/\n/g, '<br>')}</p></details>`).join('')}</div>` })}
       <div class="cn-areaside">
         ${C.card({ title: w.popular, body: `${f.models.length ? '' : soon(w)}<ul class="cn-spots">${f.models.map((m) => `<li>${icon('moto')}<div><b>${esc(m.name)}</b><small>${fill(w.modelLine, { n: m.n, s: m.s, p: baht(m.p) })}</small></div></li>`).join('')}</ul>` })}
-        ${C.card({ title: w.nearby, body: `<ul class="cn-spots">${place.nearby.map((p) => `<li>${icon('globe')}<div><b>${p.name[l]}</b><small>${fill(w.away, p)} · ${fill(w.count, { n: store.shops().filter((x) => x.city === p.city).length })}</small></div><a class="cn-areanear" href="#/area/${p.id}" aria-label="${p.name[l]}">${icon('arrowR')}</a></li>`).join('')}</ul>` })}
+        ${C.card({ title: w.nearby, body: `<ul class="cn-spots">${place.nearby.map((p) => `<li>${icon('globe')}<div><b>${esc(p.name[l])}</b><small>${fill(w.away, p)} · ${fill(w.count, { n: store.shops().filter((x) => x.city === p.city).length })}</small></div><a class="cn-areanear" href="#/area/${p.id}" aria-label="${p.name[l]}">${icon('arrowR')}</a></li>`).join('')}</ul>` })}
       </div>
     </div>`;
 }
@@ -248,7 +251,7 @@ function page(place, f, l) {
 const indexHTML = () => `<div class="cn-dests cn-dests--guide">${PLACES.map((p, i) => { const f = facts(p), c = cityOf(p.city); return `
   <a class="cn-dest" href="#/area/${p.id}">
     <img src="${placePhoto(p.city, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-    <span class="cn-dest__text"><b>${tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) })}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${c.blurb}</em></span>
+    <span class="cn-dest__text"><b>${tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) })}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${esc(c.blurb)}</em></span>
   </a>`; }).join('')}</div>`;
 
 export default {

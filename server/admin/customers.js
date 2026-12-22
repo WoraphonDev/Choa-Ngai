@@ -16,6 +16,7 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref, uuid } from '../lib/http.js';
+import { needFresh } from '../lib/reauth.js';
 import { handoverOf, photosOf } from '../lib/handover.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
 import { mustChoose } from '../lib/choices.js';
@@ -95,6 +96,7 @@ export function mountCustomers(r, { db, as, audit, storage }) {
 
   r.post('/customers/:id/block', async (c) => {
     const id = parse(uuid, c.req.param('id')), why = parse(z.object({ reason }), await body(c)).reason;
+    needFresh(c);   // stops a person booking anywhere: a sign-in in the last 10 minutes (QA audit L4)
     return as(db, c, async (tx) => {
       await customerOf(tx, id);
       const [staff] = await tx`select 1 from core.platform_staff where user_id = ${id} and archived_at is null`;
