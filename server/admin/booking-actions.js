@@ -41,22 +41,29 @@ const guestBell = (tx, b, title, bodyText) => tx`insert into core.notifications 
 const shopBell = (tx, b, title, bodyText) => tx`select shop.notify_team(${b.shopId}, 'booking', ${title}, ${bodyText}, ${`/partner/#/bookings/${b.refNo}`}, false)`;
 const baht = (satang) => `฿${(Number(satang) / 100).toLocaleString('th-TH')}`;
 
+/** the fee the plan's terms put on a cancellation now, and what this one would charge: nothing when the shop asked (the
+    traveller is not at fault) or when the team waives it. forgiven: money the traveller owed and will not pay */
+const feeOf = (b, input) => {
+  const owed = Number(b.cancelFeeNow) || 0, fee = input.who === 'shop' || input.fee === 'waive' ? 0 : owed;
+  return { fee, forgiven: owed - fee };
+};
+
 /** cancel a confirmed booking as the team (b: bookingDetail, locked by the caller). The traveller's or the shop's
     asking, or the team's own decision, with the plan's fee or none. Also used when a shop closes for good (shop-close.js). */
 export async function cancelAsTeam(tx, c, audit, b, input) {
-  const terms = input.who === 'shop' ? 0 : Number(b.cancelFeeNow) || 0;   // the shop asked: the traveller pays nothing
-  const fee = input.fee === 'waive' ? 0 : terms;
+  const { fee, forgiven } = feeOf(b, input), waived = input.fee === 'waive' && input.who !== 'shop' && forgiven > 0;
   await mustChoose(tx, 'cancel_reason', input.reason, input.reason === 'shop_closed' ? undefined : input.who);   // shop_closed: the code's own
   const reason = `${nameNow('cancel_reason', input.reason)}${input.detail ? ` · ${input.detail}` : ''}`;
   const by = BY[input.who];
   await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = ${by}, cancel_reason = ${reason}, cancel_fee = ${fee}
            where id = ${b.id}`;
-  const after = { status: 'cancelled', cancelFee: fee, who: input.who, reason, reasonCode: input.reason, ...(input.fee === 'waive' && terms ? { waived: terms, waiveReason: input.waiveReason } : {}),
+  const after = { status: 'cancelled', cancelFee: fee, who: input.who, reason, reasonCode: input.reason, ...(waived ? { waived: forgiven, waiveReason: input.waiveReason } : forgiven ? { shopAskedNoFee: forgiven } : {}),
     notified: { guest: input.notifyGuest, shop: input.notifyShop } };
   await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
            values (${b.shopId}, ${b.id}, 'cancelled', 'platform', ${tx.json({ status: b.status })}, ${tx.json(after)}, ${-(Number(b.totalAmount) - fee)})`;
   await audit(tx, c, { shopId: b.shopId, action: 'booking.cancel', entityType: 'booking.bookings', entityId: b.id, before: { status: b.status, cancelFee: null },
-    after, why: input.fee === 'waive' && terms ? `${reason} · ยกเว้นค่ายกเลิก: ${input.waiveReason}` : reason, risky: input.fee === 'waive' && terms > 0 });
+    after, why: waived ? `${reason} · ยกเว้นค่ายกเลิก: ${input.waiveReason}` : forgiven ? `${reason} · ร้านเป็นฝ่ายขอ ไม่คิดค่ายกเลิก ${baht(forgiven)}` : reason,
+    risky: forgiven > 0 });   // a fee let go is money, whichever way
   await tx`select booking.release_inventory(${b.id})`;
   const [{ trips }] = await tx`select count(*)::int as trips from tour.cancel_package_trip(${b.id}, 'platform', ${reason})`;   // the package's trip goes with its bike (0027)
   await queueAfterChange(tx, b.id, 'cancel');
@@ -81,8 +88,9 @@ export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
     const res = await as(db, c, async (tx) => {
       const b = await locked(tx, c);
       if (b.status !== 'confirmed') fail(409, 'not_cancellable', { status: b.status });
-      /* letting a traveller off a fee they owe is money: a sign-in in the last 10 minutes (QA audit L4) */
-      if (input.fee === 'waive' && Number(b.cancelFeeNow) > 0) needFresh(c);
+      /* letting a traveller off a fee they owe is money, waived or because "the shop asked": a sign-in in the last 10
+         minutes (QA audit L4, FIX-21) */
+      if (feeOf(b, input).forgiven > 0) needFresh(c);
       const { fee, trips } = await cancelAsTeam(tx, c, audit, b, input);
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`), cancelFee: fee, tripsGone: trips });
     });

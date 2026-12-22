@@ -1,7 +1,8 @@
 /* The re-check of the back end on 2026-12-22 (after PR #19–#23): each thing it found, tried the way it was found.
-   Skipped without DATABASE_URL and DATABASE_WORKER_URL. */
+   Skipped without DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL. */
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { createAdminApp } from '../admin/app.js';
 import { createApp } from '../app.js';
 import { createAuth } from '../better-auth.js';
 import { connect } from '../db.js';
@@ -10,10 +11,10 @@ import { addDays } from '../lib/pricing.js';
 const SECRET = 'verify-round-secret-'.padEnd(40, 'x');
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 const guest = { firstName: 'Verify', lastName: 'Round', email: 'verify@example.com', phone: '+66800000088', countryCode: 'DE', licenceType: 'idp' };
-const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
+const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 
-describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (scripts/db/local-db.sh start)' }, () => {
-  let sql, worker, auth, app;
+describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
+  let sql, worker, adminDb, auth, app, admin;
   const quiet = { info: () => {}, error: () => {} };
   /* an API with other settings than the suite's (scripts/db/test-api.sh raises some limits) */
   const appWith = (change = {}) => {
@@ -28,13 +29,18 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL and DA
   const call = (path, init) => callOn(app, path, init);
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
 
+  /* a sign-in made that long ago (the token's part before the dot is the session's own) */
+  const age = (token, interval) => worker`update auth.session set "createdAt" = now() - ${interval}::interval where token = ${token.split('.')[0]}`;
+
   before(async () => {
     sql = connect(process.env.DATABASE_URL, { max: 4 });
     worker = connect(process.env.DATABASE_WORKER_URL, { max: 2 });
     auth = createAuth({ workerUrl: process.env.DATABASE_WORKER_URL, worker, baseURL: 'http://localhost:5192', secret: SECRET, devLogin: true, log: quiet });
     app = appWith();
+    adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 2 });
+    admin = createAdminApp({ db: adminDb, secret: SECRET, devLogin: true, log: quiet });
   });
-  after(async () => { await auth?.close?.(); await sql?.end(); await worker?.end(); });
+  after(async () => { await auth?.close?.(); await sql?.end(); await worker?.end(); await adminDb?.end(); });
 
   describe('1 · the limit on open pay-at-shop bookings', () => {
     it('does not count a booking whose return day has passed, though the shop never marked it', async () => {
@@ -113,6 +119,52 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL and DA
         }
       }
       assert.equal(found, 6);
+    });
+  });
+
+  describe('3 · a cancel fee let go needs a recent sign-in, whichever way it goes', () => {
+    /* a booking of a new customer whose pick-up is in a few hours: past free cancellation, so there is a fee */
+    const late = async () => {
+      const email = `late-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+      await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Late T.', 'Late')`;
+      const from = addDays(todayTh(), 200 + Math.floor(Math.random() * 100));
+      const r = await call('/bookings', { token: await login(email), method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], guest: { ...guest, email }, from, to: addDays(from, 2), pick: '10:00', drop: '10:00' } });
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      const { refNo } = r.json.booking;
+      await worker`update booking.bookings set pick_at = now() + interval '5 hours', return_at = now() + interval '53 hours' where ref_no = ${refNo}`;
+      return refNo;
+    };
+    const cancel = (token, refNo, body) => callOn(admin, `/admin/bookings/${refNo}/cancel`, { token, method: 'POST', body: { notifyGuest: false, notifyShop: false, ...body } });
+    const historyOf = async (refNo) => (await worker`select a.risk, a.reason from sys.audit_log a join booking.bookings b on b.id::text = a.entity_id where b.ref_no = ${refNo} and a.action = 'booking.cancel'`)[0];
+
+    for (const [way, body] of [
+      ['the shop asked', { who: 'shop', reason: 'no_bike', fee: 'terms' }],
+      ['waived', { who: 'guest', reason: 'flight', fee: 'waive', waiveReason: 'ทดสอบยกเว้นค่ายกเลิก' }],
+    ]) it(`${way}: refused on a sign-in from 2 hours ago, done and marked risky on a new one`, async () => {
+      const refNo = await late(), old = await login('support@example.com');
+      await age(old, '2 hours');
+      const no = await cancel(old, refNo, body);
+      assert.deepEqual([no.status, no.json?.error], [403, 'reauth_required']);
+      assert.equal((await worker`select status from booking.bookings where ref_no = ${refNo}`)[0].status, 'confirmed');   // nothing changed
+      const yes = await cancel(await login('support@example.com'), refNo, body);
+      assert.deepEqual([yes.status, yes.json?.cancelFee], [200, 0], JSON.stringify(yes.json));
+      const log = await historyOf(refNo);
+      assert.equal(log.risk, 'risky');
+      assert.match(log.reason, way === 'waived' ? /ยกเว้นค่ายกเลิก: ทดสอบ/ : /ไม่คิดค่ายกเลิก ฿\d/);   // the money let go is in the history
+    });
+
+    it('nothing let go, nothing asked: the fee is charged, or there is none', async () => {
+      const old = await login('support@example.com');
+      await age(old, '2 hours');
+      const charged = await late(), r = await cancel(old, charged, { who: 'guest', reason: 'flight', fee: 'terms' });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.ok(r.json.cancelFee > 0);
+      assert.equal((await historyOf(charged)).risk, 'normal');
+      const free = await late();
+      await worker`update booking.bookings set pick_at = now() + interval '30 days', return_at = now() + interval '32 days' where ref_no = ${free}`;
+      const f = await cancel(old, free, { who: 'shop', reason: 'no_bike', fee: 'terms' });
+      assert.deepEqual([f.status, f.json?.cancelFee], [200, 0], JSON.stringify(f.json));
+      assert.equal((await historyOf(free)).risk, 'normal');
     });
   });
 });
