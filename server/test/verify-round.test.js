@@ -66,4 +66,53 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL and DA
       }
     });
   });
+
+  describe('2 · the size limit goes by the route, not by the label the sender chose', () => {
+    const send = (on, path, body, type) => on.request(path, { method: 'POST', headers: { 'content-type': type }, body });
+    const big = JSON.stringify({ ref: '1234.567.890', pin: '1234', pad: 'x'.repeat(1024 * 1024) });
+
+    it('1 MB of JSON is refused, also when it is labelled as a form', async () => {
+      for (const type of ['application/json', 'multipart/form-data; boundary=zz', 'Multipart/Form-Data; boundary=zz', 'text/plain'])
+        assert.equal((await send(app, '/api/bookings/find', big, type)).status, 413, type);
+      assert.equal((await send(app, '/api/auth/email-otp/send-verification-otp', big, 'multipart/form-data; boundary=zz')).status, 413);
+      /* the handlers that read JSON themselves, not through body() (lib/http.js) */
+      assert.equal((await send(app, '/api/me/notifications/read', big, 'multipart/form-data; boundary=zz')).status, 413);
+      /* a normal request still arrives: no such booking */
+      assert.equal((await call('/bookings/find', { method: 'POST', body: { ref: '1234.567.890', pin: '1234' } })).status, 404);
+    });
+
+    it('every route that takes a file still takes a 2 MB one', async () => {
+      const { Hono } = await import('hono');
+      const { UPLOADS, sizeLimit } = await import('../lib/guard.js');
+      const paths = ['/api/me/shop-applications/x/documents', '/api/partner/photos', '/api/partner/business/book', '/api/partner/bookings/1.2.3/photos', '/api/partner/tours/x/photos',
+        '/api/admin/sponsors/x/pictures/logo', '/api/admin/sponsors/x/pictures/image'];
+      const probe = new Hono(); probe.use('*', sizeLimit()); probe.post('*', async (c) => c.json({ size: (await c.req.parseBody()).file.size }));
+      const form = () => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }), 'a.jpg'); return f; };
+      for (const p of paths) {
+        const r = await probe.request(p, { method: 'POST', body: form() });
+        assert.deepEqual([r.status, (await r.json()).size], [200, 2 * 1024 * 1024], p);
+      }
+      assert.equal((await probe.request('/api/partner/photos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: big })).status, 413);   // JSON to an upload route: the JSON limit
+      assert.ok(UPLOADS.every((u) => paths.some((p) => u.test(p))));
+    });
+
+    it('a route that reads a form is in the list', async () => {
+      const { readFileSync, readdirSync } = await import('node:fs');
+      const { UPLOADS } = await import('../lib/guard.js');
+      const mounted = { 'routes/applications.js': '/api', 'routes/partner.js': '/api/partner', 'routes/partner-business.js': '/api/partner', 'routes/partner-bikes.js': '/api/partner', 'routes/tours.js': '/api', 'admin/content.js': '/api/admin' };
+      const dir = new URL('../', import.meta.url);
+      let found = 0;
+      for (const f of ['routes', 'admin'].flatMap((d) => readdirSync(new URL(d, dir)).filter((x) => x.endsWith('.js')).map((x) => `${d}/${x}`))) {
+        const src = readFileSync(new URL(f, dir), 'utf8');
+        for (const m of src.matchAll(/parseBody\(/g)) {
+          const route = [...src.slice(0, m.index).matchAll(/\br\.(?:post|put|patch)\('([^']+)'/g)].pop()[1];
+          assert.ok(mounted[f], `${f} reads a form: say where it is mounted`);
+          const path = mounted[f] + route.replace(/:kind\{logo\|image\}/, 'logo').replace(/:\w+/g, 'x');
+          assert.ok(UPLOADS.some((u) => u.test(path)), `${path} (${f}) is not in UPLOADS (lib/guard.js)`);
+          found += 1;
+        }
+      }
+      assert.equal(found, 6);
+    });
+  });
 });
