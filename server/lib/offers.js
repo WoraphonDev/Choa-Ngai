@@ -23,7 +23,7 @@ export async function loadOffers(tx, shopIds, days, { models = null } = {}) {
       select f.id, f.shop_id, f.base_price_per_day, f.units, m.code as model, m.name as model_name, m.engine_cc, m.gear,
              m.needs_big_bike_licence, t.code as type,
              (select md.storage_key from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id
-               where bp.bike_model_id = m.id and bp.archived_at is null order by bp.sort_order limit 1) as photo,
+               where bp.bike_model_id = m.id and bp.archived_at is null and md.archived_at is null order by bp.sort_order, bp.created_at limit 1) as photo,
              count(i.day)::int as n_days,
              coalesce(min(i.units_total - i.units_sold - i.units_blocked), 0)::int as left,
              coalesce(bool_or(i.stop_sell), false) as closed,

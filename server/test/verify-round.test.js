@@ -91,7 +91,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       const { Hono } = await import('hono');
       const { UPLOADS, sizeLimit } = await import('../lib/guard.js');
       const paths = ['/api/me/shop-applications/x/documents', '/api/partner/photos', '/api/partner/business/book', '/api/partner/bookings/1.2.3/photos', '/api/partner/tours/x/photos',
-        '/api/admin/sponsors/x/pictures/logo', '/api/admin/sponsors/x/pictures/image', '/api/admin/catalog/cities/x/photo'];
+        '/api/admin/sponsors/x/pictures/logo', '/api/admin/sponsors/x/pictures/image', '/api/admin/catalog/cities/x/photo', '/api/admin/catalog/bike-models/x/photos'];
       const probe = new Hono(); probe.use('*', sizeLimit()); probe.post('*', async (c) => c.json({ size: (await c.req.parseBody()).file.size }));
       const form = () => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }), 'a.jpg'); return f; };
       for (const p of paths) {
@@ -118,7 +118,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
           found += 1;
         }
       }
-      assert.equal(found, 7);
+      assert.equal(found, 8);
     });
   });
 

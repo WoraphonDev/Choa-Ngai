@@ -6,8 +6,9 @@
      (isSystem) cannot be archived, and a row in use can (old records keep its name).
    Admins change them with a reason (the change history); a code (and a city's slug, which URLs carry) stays as created.
    A destination's cover photo (0076, แบบ B in output/design/city-photos): a small one in each row, and in the edit row a
-   photo box beside the fields. A file goes up as soon as it is picked, apart from the form's บันทึก. Photos of models
-   are not edited here yet. */
+   photo box beside the fields. A file goes up as soon as it is picked, apart from the form's บันทึก.
+   A bike model's photos (0077, แบบ 1 in output/design/model-photos): the same box with up to four photos: the picked one
+   large, the others in a strip under it, and the buttons work on the picked one. */
 import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
 import { adm, problem, who } from '../lib.js';
@@ -40,6 +41,31 @@ const photoBox = (r) => {
     ${p ? `<div class="gk-field"><span>ตัวอย่างการตัดรูปในหน้าเว็บ</span><div class="cn-cph__crops">${crop(true, 'หน้าแรก การ์ดใหญ่ 2:1')}${crop(false, 'หน้าแรกและคู่มือจุดหมาย 4:3')}</div></div>` : ''}</div>`;
 };
 
+/* ---------- a bike model's photos ---------- */
+const MODEL_HINT = `แนวนอนหรือจัตุรัส JPG PNG หรือ WebP · อย่างน้อย 960 × 720 px · ไม่เกิน ${PHOTO_MB} MB`;
+const MODEL_SAY = { ...PHOTO_SAY, image_too_small: 'รูปเล็กเกินไป ต้องอย่างน้อย 960 × 720 px', portrait: 'รูปรุ่นรถต้องเป็นแนวนอนหรือจัตุรัส', too_many: 'รุ่นนี้มีรูปครบแล้ว เปลี่ยนหรือลบรูปเดิมก่อน',
+  unchanged: 'รุ่นนี้มีรูปนี้อยู่แล้ว', changed: 'มีคนเปลี่ยนหรือลบรูปนี้ไปก่อนแล้ว แสดงรูปชุดล่าสุดให้แล้ว', not_found: 'มีคนเปลี่ยนหรือลบรูปนี้ไปก่อนแล้ว แสดงรูปชุดล่าสุดให้แล้ว' };
+const modelThumb = (r) => { const n = r.photos?.length || 0;
+  return `<span class="cn-cph__th${n ? '' : ' is-none'}" data-thumb title="${n ? `${n} รูป` : 'ยังไม่มีรูป'}">${n ? `<img src="${esc(r.photos[0].url)}" alt="" loading="lazy"><i class="cn-cph__n">${n}</i>` : icon('image')}</span>`; };
+/* the box in the edit row. at: the photo that is picked (the large one, and the one the buttons work on) */
+const modelBox = (r, at) => {
+  const ps = r.photos || [], n = ps.length, max = r.maxPhotos || 4, p = ps[at], size = p ? `${p.width} × ${p.height} px` : '';
+  const now = !p ? `${C.tag('ยังไม่มีรูป', 'warn')}<small class="cn-muted">หน้าเว็บใช้ภาพวาดแทน</small>`
+    : `<b>รูปที่ ${at + 1} จาก ${n}</b>${p.own ? C.tag('รูปที่ทีมงานอัปโหลด', 'good') : C.tag('รูปเริ่มต้น', '')}<small class="cn-muted">${esc((p.own ? [p.by, when(p.at), size] : [p.credit && `ภาพ: ${p.credit}`, size]).filter(Boolean).join(' · '))}</small>`;
+  const cut = (wide, cap) => `<figure><div class="cn-cph__cut${wide ? ' cn-cph__cut--43' : ''}"><img src="${esc(p.url)}" alt=""></div><figcaption>${cap}</figcaption></figure>`;
+  return `<h4 class="cn-cph__h">${icon('image')}<span>รูปของรุ่นรถ</span><small class="cn-cph__count">${n} จาก ${max} รูป</small></h4>
+    <div class="cn-cph__two"><div class="cn-cph__pic">
+      <div class="cn-cph__stage"><div class="cn-cph__img${p ? ' has is-still' : ''}" data-drop${p ? '' : ' data-add'}>${p ? `<img src="${esc(p.url)}" alt="รูปที่ ${at + 1} ของ${esc(r.name)}">` : `${icon('image')}<small>ลากไฟล์มาวาง หรือกดเลือกรูป</small>`}</div>
+        ${n ? `<div class="cn-cph__strip">${ps.map((x, i) => `<button type="button" class="cn-cph__st" data-at="${i}" aria-pressed="${i === at}" aria-label="รูปที่ ${i + 1}" title="รูปที่ ${i + 1}"><img src="${esc(x.url)}" alt="" loading="lazy"></button>`).join('')}
+          ${n < max ? `<button type="button" class="cn-cph__st cn-cph__st--add" data-add aria-label="เพิ่มรูป" title="เพิ่มรูป">${icon('plus')}</button>` : ''}</div>` : ''}</div>
+      <div class="cn-cph__side"><div class="cn-cph__now">${now}</div><small class="cn-muted">${MODEL_HINT}</small>
+        <div class="cn-cph__btns">${p ? `${C.btn('เปลี่ยนรูปนี้', { size: 'sm', icon: 'image', attrs: 'data-swap' })}${C.btn('ลบรูปนี้', { size: 'sm', variant: 'ghost', attrs: 'data-unpic' })}` : C.btn('เลือกรูป', { size: 'sm', icon: 'image', attrs: 'data-add' })}
+          ${r.canResetPhotos ? C.btn('กลับไปใช้รูปเริ่มต้น', { size: 'sm', variant: 'ghost', attrs: 'data-reset' }) : ''}</div>
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-file>
+        <small class="cn-cph__help">${icon('info')}<span>ใส่ได้ ${max} รูปต่อรุ่น · ${PHOTO_HELP}</span></small></div></div>
+    ${p ? `<div class="gk-field"><span>ตัวอย่างการตัดรูปในหน้าเว็บ</span><div class="cn-cph__cuts">${cut(false, 'ผลการค้นหา 1:1')}${cut(true, 'หน้าร้านและรายการจอง 4:3')}</div></div>` : ''}</div>`;
+};
+
 /* each kind: its columns in the list, and its form. f: [name, label, kind (text|num|bool|select|area), options] */
 const KINDS = {
   cities: {
@@ -62,7 +88,7 @@ const KINDS = {
   },
   'bike-models': {
     label: 'รุ่นรถ', one: 'รุ่นรถ', usedBy: 'รายการรถของร้าน',
-    cols: [['รุ่น', (r) => `<b>${esc(r.name)}</b><br><small class="cn-muted"><code>${esc(r.code)}</code> · ${esc(r.typeName)}</small>`],
+    cols: [['รุ่น', (r) => `<div class="cn-cph__name">${modelThumb(r)}<div><b>${esc(r.name)}</b><br><small class="cn-muted"><code>${esc(r.code)}</code> · ${esc(r.typeName)}</small></div></div>`],
       ['เครื่อง', (r) => `${r.engineCc} cc · ${esc((GEAR.find(([g]) => g === r.gear) || [, r.gear])[1])}${r.needsBigBikeLicence ? `<br>${C.tag('ใบขับขี่บิ๊กไบค์', 'warn')}` : ''}`],
       ['ถัง · ที่นั่ง', (r) => `${r.tankLitres != null ? `${r.tankLitres} ลิตร` : '—'} · ${r.seats} ที่นั่ง`]],
     form: [['code', 'รหัส เช่น click125', 'text', { fixed: true, pattern: '[a-z0-9][a-z0-9_]{1,29}' }], ['name', 'ชื่อรุ่น เช่น Honda Click 125i', 'text'],
@@ -127,9 +153,9 @@ const choiceForm = (l, row) => [
 const editRow = (span, id, l, k, row, types) => {
   const fields = l ? choiceForm(l, row) : k.form;
   const aud = l?.audiences ? `<div class="gk-field cn-cat__wide"><span>${esc(l.audiences)}</span>${C.chips(Object.entries(AUD), row?.audiences || Object.keys(AUD), { name: 'audiences', multi: true })}</div>` : '';
-  const photo = id === 'cities';   // the cover photo beside the fields; a new destination gets one once it is saved
-  return `<tr class="cn-lists__edit" data-edit-row="${esc(row?.id || '')}"><td colspan="${span}">${photo && row ? `<div class="cn-cph__split"><div class="cn-cph" data-photo>${photoBox(row)}</div>` : ''}<form class="cn-cat__form" novalidate>
-    ${photo && !row ? `<p class="cn-busy cn-busy--info cn-cat__wide">${icon('image')}<span>เพิ่มจุดหมายก่อน แล้วกด แก้ไข เพื่อใส่รูปปก</span></p>` : ''}
+  const photo = id === 'cities' || id === 'bike-models';   // the photos beside the fields; a new row gets them once it is saved
+  return `<tr class="cn-lists__edit" data-edit-row="${esc(row?.id || '')}"><td colspan="${span}">${photo && row ? `<div class="cn-cph__split"><div class="cn-cph" data-photo>${id === 'cities' ? photoBox(row) : modelBox(row, 0)}</div>` : ''}<form class="cn-cat__form" novalidate>
+    ${photo && !row ? `<p class="cn-busy cn-busy--info cn-cat__wide">${icon('image')}<span>${id === 'cities' ? 'เพิ่มจุดหมายก่อน แล้วกด แก้ไข เพื่อใส่รูปปก' : 'เพิ่มรุ่นรถก่อน แล้วกด แก้ไข เพื่อใส่รูป'}</span></p>` : ''}
     ${fields.map((f) => C.field(f[1], control(f, row ? row[f[0]] : DEFAULTS[f[0]], types), f[3]?.fixed && row ? 'ตั้งตอนสร้าง เปลี่ยนไม่ได้ (โค้ดหรือ URL อ้างอยู่)' : '')).join('')}
     ${aud}${l?.preview ? `<div class="cn-lists__preview cn-cat__wide"><small>ตัวอย่างที่คนเห็น</small><span data-preview></span></div>` : ''}
     <label class="gk-field cn-cat__why"><span>เหตุผลที่${row ? 'แก้' : 'เพิ่ม'} (บันทึกในประวัติการแก้ไข)</span><input class="gk-input" name="why" maxlength="300" required placeholder="เช่น ลูกค้าถามบ่อย ปรับคำให้เข้าใจง่าย"></label>
@@ -164,7 +190,7 @@ export default {
         <div class="cn-lists__pick">${C.select(GROUPS.flatMap(([, , ids]) => ids.map((id) => [id, labelOf(id)])), cur, 'data-pick aria-label="รายการ"')}</div>
         <section class="cn-lists__main" data-main><p class="cn-loading">กำลังโหลด…</p></section>
       </div></div>
-      <p class="cn-muted cn-cat__foot">${icon('info')} รูปปกของจุดหมายเปลี่ยนได้ในปุ่ม แก้ไข · รูปของรุ่นรถยังแก้ในหน้านี้ไม่ได้ (ใช้รูปจาก Wikimedia Commons ตามเดิม)</p>`;
+      <p class="cn-muted cn-cat__foot">${icon('info')} รูปปกของจุดหมายและรูปของรุ่นรถเปลี่ยนได้ในปุ่ม แก้ไข · รูปเริ่มต้นมาจาก Wikimedia Commons</p>`;
   },
   async mount(el) {
     const box = el.querySelector('[data-lists]'), main = el.querySelector('[data-main]'), nav = el.querySelector('[data-nav]'), admin = who.role === 'admin';
@@ -208,8 +234,8 @@ export default {
       const k = KINDS[cur];
       main.innerHTML = `<header class="cn-lists__head"><div><h2 class="cn-h3">${esc(k.label)}</h2><p class="cn-muted">ใช้ที่ ${esc(WHERE[cur])}</p></div>
           ${admin ? C.btn(`เพิ่ม${k.one}`, { variant: 'primary', size: 'sm', icon: 'plus', attrs: 'data-add' }) : ''}</header>
-        ${rows.length ? `<div class="gk-table-wrap"><table class="gk-table cn-cat__table"><thead><tr>${k.cols.map(([h]) => `<th>${h}</th>`).join('')}
-          <th class="cn-num">${esc(k.usedBy)}ที่ใช้</th><th>สถานะ</th>${admin ? '<th></th>' : ''}</tr></thead><tbody data-rows data-span="${k.cols.length + 2 + (admin ? 1 : 0)}">
+        ${rows.length ? `<div class="gk-table-wrap"><table class="gk-table cn-cat__table cn-cat__table--${cur}"><thead><tr>${k.cols.map(([h]) => `<th>${h}</th>`).join('')}
+          <th class="cn-num cn-cat__used">${esc(k.usedBy)}ที่ใช้</th><th>สถานะ</th>${admin ? '<th></th>' : ''}</tr></thead><tbody data-rows data-span="${k.cols.length + 2 + (admin ? 1 : 0)}">
         ${rows.map((r) => `<tr data-id="${esc(r.id)}" class="${r.archivedAt ? 'is-off' : ''}">${k.cols.map(([h, f], i) => `<td${i ? ` data-l="${h}"` : ' class="cn-lists__name"'}>${f(r)}</td>`).join('')}
           <td class="cn-num" data-l="${esc(k.usedBy)}ที่ใช้">${r.used.toLocaleString('th-TH')}</td><td>${r.archivedAt ? C.tag('ปิดใช้งาน', '') : C.tag('ใช้งาน', 'good')}</td>
           ${admin ? `<td><div class="cn-cat__acts">${r.archivedAt ? C.btn('เปิดใช้อีกครั้ง', { size: 'sm', attrs: 'data-restore' })
@@ -258,7 +284,74 @@ export default {
       /* the cover photo: a file goes up as soon as it is picked or dropped. The destination's own row does not change,
          so what is typed in the fields stays and บันทึก still works */
       const pb = tr.querySelector('[data-photo]');
-      if (pb) {
+      /* a model's photos: one is picked (at); a new file is one more photo, or takes the picked one's place */
+      if (pb && cur === 'bike-models') {
+        let at = 0, swap = null;   // swap: the photo a picked file replaces (null: one more photo)
+        const base = `/catalog/bike-models/${row.id}/photos`;
+        const draw = ({ focus = false } = {}) => {
+          at = Math.max(0, Math.min(at, row.photos.length - 1));
+          pb.innerHTML = modelBox(row, at);
+          const th = tb.querySelector(`tr[data-id="${row.id}"] [data-thumb]`); if (th) th.outerHTML = modelThumb(row);
+          if (focus) pb.querySelector('[data-at][aria-pressed="true"]')?.focus({ preventScroll: true });
+        };
+        const take = (out) => { row.photos = out.row.photos; row.canResetPhotos = out.row.canResetPhotos; row.maxPhotos = out.row.maxPhotos; };
+        /* while a request is on its way nothing in the box can be pressed again (draw() brings the buttons back) */
+        const hold = (btn) => { pb.querySelectorAll('button').forEach((b) => { b.disabled = true; }); btn?.setAttribute('aria-busy', 'true'); pb.querySelector('[data-drop]')?.classList.add('is-busy'); };
+        /* someone else changed this model's photos first: the box shows what is there now, and the words say why */
+        const fail = async (err) => {
+          if (['changed', 'not_found', 'too_many'].includes(err?.code)) {
+            try { const now = (await adm('/catalog/bike-models')).rows.find((x) => x.id === row.id); if (now) take({ row: now }); } catch { /* the box keeps what it had */ }
+          }
+          draw(); toast(MODEL_SAY[err?.code] || say(err), { warn: true });
+        };
+        const send = async (file, replace) => {
+          if (!file) return;
+          if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast(MODEL_SAY.not_an_image, { warn: true }); return; }
+          if (file.size > PHOTO_MB * 1024 * 1024) { toast(MODEL_SAY.file_too_large, { warn: true }); return; }
+          if (!replace && row.photos.length >= (row.maxPhotos || 4)) { toast(MODEL_SAY.too_many, { warn: true }); return; }
+          hold(pb.querySelector(replace ? '[data-swap]' : '.gk-btn[data-add], .cn-cph__st--add'));
+          const fd = new FormData(); fd.append('file', file);
+          if (replace) fd.append('replace', replace.id);
+          if (form.elements.why.value.trim().length >= 5) fd.append('reason', form.elements.why.value.trim());
+          try {
+            take(await adm(base, { method: 'POST', body: fd }));
+            if (!replace) at = row.photos.length - 1;   // the new photo is the one to look at
+            draw(); toast(replace ? 'เปลี่ยนรูปแล้ว' : 'เพิ่มรูปแล้ว', { icon: 'check' });
+          } catch (err) { await fail(err); }
+        };
+        const pick = (replace) => { swap = replace; const f = pb.querySelector('[data-file]'); if (f) { f.value = ''; f.click(); } };
+        pb.addEventListener('click', async (e) => {
+          const b = e.target.closest('[data-at], [data-add], [data-swap], [data-unpic], [data-reset]');
+          if (!b || b.disabled || pb.querySelector('.is-busy')) return;
+          if (b.matches('[data-at]')) { at = Number(b.dataset.at); draw({ focus: true }); return; }
+          if (b.matches('[data-add]')) { pick(null); return; }
+          const p = row.photos[at];
+          if (b.matches('[data-swap]')) { if (p) pick(p); return; }
+          try {
+            if (b.matches('[data-unpic]')) {
+              if (!p) return;
+              const last = row.photos.length === 1;
+              const why = await askWhy(`ลบรูปที่ ${at + 1} ของ ${row.name}?`, C.raw(`<p>${p.own ? 'ไฟล์ที่อัปโหลดถูกลบ เอากลับมาไม่ได้' : 'รูปเริ่มต้นเอากลับมาได้ด้วยปุ่ม กลับไปใช้รูปเริ่มต้น'}${last ? ' · รุ่นนี้จะไม่มีรูป หน้าเว็บใช้ภาพวาดแทน' : ''}</p>`));
+              if (!why) return;
+              hold(pb.querySelector('[data-unpic]'));
+              take(await adm(`${base}/${p.id}?reason=${encodeURIComponent(why)}`, { method: 'DELETE' }));
+              draw(); toast('ลบรูปแล้ว', { icon: 'check' });
+            } else {
+              const own = row.photos.filter((x) => x.own).length;
+              const why = await askWhy(`กลับไปใช้รูปเริ่มต้นของ ${row.name}?`, C.raw(`<p>รูปเริ่มต้นที่ลบไปกลับมา${own ? ` · รูปที่ทีมงานอัปโหลด ${own} รูปถูกลบ เอากลับมาไม่ได้` : ''}</p>`));
+              if (!why) return;
+              hold(pb.querySelector('[data-reset]'));
+              take(await adm(`${base}?reason=${encodeURIComponent(why)}`, { method: 'DELETE' }));
+              at = 0; draw(); toast('กลับไปใช้รูปเริ่มต้นแล้ว', { icon: 'check' });
+            }
+          } catch (err) { await fail(err); }
+        });
+        pb.addEventListener('change', (e) => { if (!e.target.matches('[data-file]')) return; const replace = swap; swap = null; send(e.target.files?.[0], replace); });
+        /* a file dropped on the large photo is one more photo: it never takes another one's place */
+        pb.addEventListener('dragover', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('is-over'); } });
+        pb.addEventListener('dragleave', (e) => e.target.closest('[data-drop]')?.classList.remove('is-over'));
+        pb.addEventListener('drop', (e) => { const d = e.target.closest('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.remove('is-over'); if (!d.classList.contains('is-busy')) send(e.dataTransfer?.files?.[0], null); });
+      } else if (pb) {
         const drawPhoto = () => { pb.innerHTML = photoBox(row); const th = tb.querySelector(`tr[data-id="${row.id}"] [data-thumb]`); if (th) th.outerHTML = thumb(row); };
         const send = async (file) => {
           if (!file) return;
@@ -281,10 +374,12 @@ export default {
           const why = await askWhy(back ? `กลับไปใช้รูปเริ่มต้นของ${row.nameTh}?` : `ลบรูปปกของ${row.nameTh}?`,
             C.raw(`<p>${back ? 'หน้าเว็บกลับไปใช้รูปเริ่มต้น' : 'หน้าเว็บจะใช้ภาพวาดแทน'} ไฟล์ที่อัปโหลดถูกลบ เอากลับมาไม่ได้</p>`));
           if (!why) return;
+          pb.querySelectorAll('button').forEach((b) => { b.disabled = true; });   // not pressed twice while the request is on its way
+          pb.querySelector('[data-unpic]')?.setAttribute('aria-busy', 'true');
           try {
             row.photo = (await adm(`/catalog/cities/${row.id}/photo?reason=${encodeURIComponent(why)}`, { method: 'DELETE' })).row.photo;
             drawPhoto(); toast(back ? 'กลับไปใช้รูปเริ่มต้นแล้ว' : 'ลบรูปปกแล้ว', { icon: 'check' });
-          } catch (err) { toast(PHOTO_SAY[err?.code] || say(err), { warn: true }); }
+          } catch (err) { drawPhoto(); toast(PHOTO_SAY[err?.code] || say(err), { warn: true }); }
         });
         pb.addEventListener('change', (e) => { if (e.target.matches('[data-file]')) send(e.target.files?.[0]); });
         pb.addEventListener('dragover', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('is-over'); } });

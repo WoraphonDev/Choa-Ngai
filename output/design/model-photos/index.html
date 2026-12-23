@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · ช่องแก้รูปรุ่นรถในหน้ารายการตัวเลือก</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { padding: 26px 32px 40px; display: grid; gap: 16px; align-content: start; max-width: 1380px; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__title { font-size: 30px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk h3, .mk h4, .mk p, .mk figure { margin: 0; }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); max-width: 980px; }
+    .mk-h { display: flex; gap: 8px; align-items: center; font-size: var(--gk-fs-sm); color: var(--gk-muted); font-weight: 700; margin-top: 10px !important; }
+    .mk-h svg { width: 16px; height: 16px; flex: none; }
+    .mk-new { font-size: 11px; font-weight: 700; color: var(--gk-accent-2); background: var(--gk-accent-soft); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+    .mk .cn-lists { min-height: 0; }
+    .mk-count { margin-left: auto; font-weight: 500; color: var(--gk-muted); font-size: var(--gk-fs-xs); white-space: nowrap; }
+    .mk-count + .mk-new { margin-left: 0; }
+
+    /* the list: how many photos a model has, on its small picture */
+    .cn-cph__th { position: relative; }
+    .mk-n { position: absolute; right: 3px; bottom: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: rgb(0 0 0 / .62); color: #fff;
+      font: 700 10px/16px var(--gk-font, inherit); text-align: center; font-style: normal; box-sizing: border-box; }
+
+    /* how the site cuts a model's photo */
+    .mk-crops { display: grid; grid-template-columns: 1fr 1.33fr; gap: 10px; align-items: end; max-width: 420px; }
+    .mk-crops figcaption { font-size: var(--gk-fs-xs); color: var(--gk-muted); margin-top: 4px; }
+    .mk-crop { aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--gk-card-2); }
+    .mk-crop--43 { aspect-ratio: 4 / 3; }
+    .mk-crop img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    /* 1: one photo large, the others in a strip under it */
+    .mk-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    .mk-st { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 0; padding: 0; background: var(--gk-card-2); cursor: pointer; color: var(--gk-muted); display: grid; place-items: center; }
+    .mk-st img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mk-st.is-on { outline: 2px solid var(--gk-accent); outline-offset: 2px; }
+    .mk-st--add { border: 1.5px dashed var(--gk-line); background: none; }
+    .mk-st--add svg { width: 16px; height: 16px; }
+    .mk-which { font-weight: 700; }
+
+    /* 2 and 3: every photo is a tile with its own buttons */
+    .mk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; align-items: start; }
+    .mk-tile { display: grid; gap: 6px; min-width: 0; align-content: start; }
+    .mk-tile__img { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: var(--gk-card-2); border: 1px solid var(--gk-line); }
+    .mk-tile__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mk-tile__img .mk-n { left: 6px; top: 6px; right: auto; bottom: auto; }
+    .mk-tile figcaption { display: grid; gap: 2px; justify-items: start; font-size: var(--gk-fs-xs); color: var(--gk-muted); min-width: 0; }
+    .mk-tile figcaption small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-size: 11px; }
+    .mk-tile__btns { display: flex; gap: 4px; flex-wrap: wrap; }
+    .mk-tile__btns .gk-btn { padding-inline: 10px; }
+    .mk-add { aspect-ratio: 4 / 3; border-radius: 12px; border: 1.5px dashed var(--gk-line); background: none; color: var(--gk-muted); display: grid; place-items: center; align-content: center; gap: 2px;
+      font: inherit; font-size: var(--gk-fs-xs); cursor: pointer; text-align: center; padding: 6px; }
+    .mk-add svg { width: 18px; height: 18px; }
+    .mk-add b { color: var(--gk-text); font-size: var(--gk-fs-sm); }
+
+    /* 3: the photos in their own full-width row above the fields */
+    .mk-wide .mk-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .mk-wide__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+    .mk-wide__foot .mk-crops { width: 250px; }
+    .mk-wide .cn-cph { flex: none; }
+
+    .mk-states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .mk-states .cn-cph { flex: none; align-content: start; }
+    .mk-states h4 { font-size: var(--gk-fs-sm); }
+    .mk-states .cn-cph__pic { grid-template-columns: 1fr !important; }
+    .mk-site { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .mk-site > div { border: 1px solid var(--gk-line); background: var(--gk-card); border-radius: 14px; padding: 14px; display: grid; gap: 6px; align-content: start; font-size: var(--gk-fs-sm); }
+    .mk-site small { color: var(--gk-muted); }
+
+    .phone { width: 375px; margin: 0 auto; padding: 16px 12px 28px; box-sizing: border-box; }
+    .phone .mk__title { font-size: 22px; }
+    .phone .mk-states, .phone .mk-site, .phone .mk-wide__foot { grid-template-columns: 1fr; }
+    .phone .mk-wide .mk-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .phone .mk-wide__foot .mk-crops { width: auto; }
+    .phone .cn-lists__main { padding: 14px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="./mock.js"></script>
+</body>
+</html>
