@@ -159,4 +159,12 @@ describe('receipt numbers', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_UR
       assert.deepEqual(both.map((r) => counter(r.json.number)).sort((a, b) => a - b), [n + 1, n + 2]);
     } finally { await rm(join(dir, 'slow'), { force: true }); }
   });
+
+  it('the sequences the numbers came from before are gone (0078): nothing can take a number from one by mistake', async () => {
+    const [gone] = await owner`select to_regclass('pay.shop_receipt_number') as receipt, to_regclass('pay.shop_invoice_number') as invoice`;
+    assert.deepEqual({ ...gone }, { receipt: null, invoice: null });
+    /* what is left in pay is a row id (pay.ledger_entries.id, an identity column): no document's number comes from a sequence */
+    const left = await owner`select sequencename as name from pg_sequences where schemaname = 'pay' order by 1`;
+    assert.deepEqual(left.map((r) => r.name), ['ledger_entries_id_seq']);
+  });
 });

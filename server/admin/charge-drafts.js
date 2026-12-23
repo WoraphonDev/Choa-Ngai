@@ -7,7 +7,8 @@ import { currentReportMonth } from '../lib/commission-report.js';
 
 /** The next invoice number, taken inside the caller's transaction: one more than the last invoice issued, under a lock
     so two admins cannot take the same one. A sequence does not go back when the transaction fails (the PDF could not be
-    made), which left gaps in the numbers; this one is given back with the transaction (FIX-28). */
+    made), which left gaps in the numbers; this one is given back with the transaction (FIX-28). The sequence it
+    replaced, pay.shop_invoice_number (0047), is dropped in 0078. */
 export async function nextInvoiceNumber(tx) {
   await tx`select pg_advisory_xact_lock(hashtextextended('pay.shop_invoices.number', 0))`;
   const [row] = await tx`

@@ -82,11 +82,27 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   for (const [key, setting] of Object.entries(REPLACES)) {   // 0 or not a number: the API takes the setting
     if (Number(env[key])) warnings.push(`${key} is set: it replaces the setting ${setting}, so changing that one in the back office does nothing. Remove it`);
   }
+  otherMails(env, warnings);
   if (admin) adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls: false });
   if (service === 'all' && env.BACKUP_BUCKET?.trim() && (env.BACKUP_PASSPHRASE || '').length < 24) {
     errors.push('BACKUP_PASSPHRASE must have at least 24 characters: copies are encrypted before going to R2');
   }
   return { errors, warnings };
+}
+
+/* how many addresses that are not its own one account may book for in a day (server/routes/customer.js, QA L16): each
+   gets a confirmation mailed from our name. It has no setting in the back office, so this value is the only way to
+   change it, and the API reads it as Number(value) || 5. The tests raise it to 100000 (scripts/db/test-api.sh): copied
+   into deploy/.env, that would switch the limit off without a word */
+const OTHER_MAILS_TOP = 50;
+function otherMails(env, warnings) {
+  const key = 'BOOKING_OTHER_EMAILS_PER_DAY', value = env[key]?.trim();
+  if (!value) return;   // not set: 5 a day
+  if (!/^[1-9]\d*$/.test(value)) {
+    warnings.push(`${key} must be a whole number above 0: the API reads 0 or a word as 5, and a number below 0 refuses every booking made for another address`);
+  } else if (Number(value) > OTHER_MAILS_TOP) {
+    warnings.push(`${key} is above ${OTHER_MAILS_TOP}: one account could have the site mail that many strangers a day (5 when not set). Lower it or remove it`);
+  }
 }
 
 /* the visitor's address behind Cloudflare and Caddy: without the number every sign-in limit counts one address (QA L15), and

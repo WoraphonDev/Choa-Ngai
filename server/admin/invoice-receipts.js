@@ -13,9 +13,10 @@ const Payment = z.object({
 
 /** The next receipt number, inside the transaction that makes the receipt: one more than the last receipt's, under a
     lock, so two payments recorded at the same moment (by the team, or by Stripe) cannot take the same one. The sequence
-    it replaces (pay.shop_receipt_number, 0048) did not go back when the receipt was not made (the PDF failed, or the
-    payment was already recorded), which left gaps in the numbers; this one is given back with the transaction
-    (FIX-28, as nextInvoiceNumber in charge-drafts.js). Callers hold the invoice's own lock first, always in that order. */
+    it replaces (pay.shop_receipt_number, 0048, dropped in 0078) did not go back when the receipt was not made (the PDF
+    failed, or the payment was already recorded), which left gaps in the numbers; this one is given back with the
+    transaction (FIX-28, as nextInvoiceNumber in charge-drafts.js). Callers hold the invoice's own lock first, always in
+    that order. */
 export async function nextReceiptNumber(tx) {
   await tx`select pg_advisory_xact_lock(hashtextextended('pay.shop_invoice_receipts.number', 0))`;
   const [{ number }] = await tx`
