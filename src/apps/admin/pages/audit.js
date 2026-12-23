@@ -32,7 +32,7 @@ const LABEL = {
   'customer.block': 'บล็อกลูกค้า', 'customer.unblock': 'เลิกบล็อกลูกค้า', 'review.reply': 'ร้านตอบรีวิว', 'review.reply_removed': 'ร้านลบคำตอบรีวิว',
   'question.answer': 'ร้านตอบคำถาม', 'question.answer_removed': 'ร้านลบคำตอบ', 'tip.create': 'ร้านเขียนเคล็ดลับ', 'tip.publish': 'เปิดเคล็ดลับ',
   'tip.unpublish': 'ซ่อนเคล็ดลับ', 'tip.withdraw': 'ร้านถอนเคล็ดลับ', 'application.needs_fix': 'ส่งใบสมัครกลับให้แก้',
-  'catalog.create': 'เพิ่มในรายการกลาง', 'catalog.update': 'แก้รายการกลาง', 'catalog.archive': 'เอาออกจากรายการกลาง', 'catalog.restore': 'คืนในรายการกลาง',
+  'catalog.create': 'เพิ่มในรายการกลาง', 'catalog.update': 'แก้รายการกลาง', 'catalog.archive': 'เอาออกจากรายการกลาง', 'catalog.restore': 'คืนในรายการกลาง', 'catalog.photo': 'เปลี่ยนรูปปกจุดหมาย', 'catalog.photo_reset': 'กลับไปใช้รูปเริ่มต้นของจุดหมาย',
   'setting.change': 'เปลี่ยนการตั้งค่า', 'staff.add': 'เพิ่มทีมงาน', 'staff.change': 'เปลี่ยนสิทธิ์ทีมงาน', 'staff.remove': 'เอาทีมงานออก',
   'staff.passkey_remove': 'ลบพาสคีย์ทีมงาน', 'staff.two_factor_on': 'เปิดยืนยันสองขั้น', 'staff.two_factor_off': 'ปิดยืนยันสองขั้น', 'user.closed': 'ปิดบัญชีผู้ใช้',
   'business.approve': 'อนุมัติบัญชีรับเงิน', 'business.reject': 'ส่งบัญชีรับเงินกลับให้แก้', 'business.book.view': 'เปิดดูสมุดบัญชีร้าน',

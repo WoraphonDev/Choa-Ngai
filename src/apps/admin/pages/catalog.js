@@ -5,18 +5,46 @@
    - the choices (catalog.choices, 0062): reasons, banks, complaint kinds… dragged into order; a row the code reads
      (isSystem) cannot be archived, and a row in use can (old records keep its name).
    Admins change them with a reason (the change history); a code (and a city's slug, which URLs carry) stays as created.
-   Photos of cities and models are not edited here yet. */
+   A destination's cover photo (0076, แบบ B in output/design/city-photos): a small one in each row, and in the edit row a
+   photo box beside the fields. A file goes up as soon as it is picked, apart from the form's บันทึก. Photos of models
+   are not edited here yet. */
 import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
 import { adm, problem, who } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 
 const GEAR = [['auto', 'ออโต้'], ['semi', 'กึ่งออโต้'], ['manual', 'เกียร์ธรรมดา']];
+const when = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+/* ---------- a destination's cover photo ---------- */
+const PHOTO_MB = 5;
+const PHOTO_HINT = `แนวนอน JPG PNG หรือ WebP · อย่างน้อย 1200 × 800 px · ไม่เกิน ${PHOTO_MB} MB`;
+const PHOTO_HELP = 'ใช้รูปที่ทีมงานถ่ายเองหรือมีสิทธิ์ใช้ · ระบบย่อและลบข้อมูลตำแหน่งในไฟล์ให้ · รูปขึ้นหน้าเว็บทันทีที่อัปโหลดเสร็จ';
+const PHOTO_SAY = { not_an_image: 'ไฟล์นี้ไม่ใช่รูป ใช้ JPG PNG หรือ WebP', image_too_small: 'รูปเล็กเกินไป ต้องอย่างน้อย 1200 × 800 px', not_landscape: 'รูปปกต้องเป็นแนวนอน',
+  file_too_large: `ไฟล์ใหญ่เกินไป (ไม่เกิน ${PHOTO_MB} MB)`, no_file: 'ไม่พบไฟล์รูป ลองเลือกใหม่', no_storage: 'ยังไม่ได้ตั้งที่เก็บไฟล์ของเซิร์ฟเวอร์', unchanged: 'รูปนี้เป็นรูปปกอยู่แล้ว' };
+const thumb = (r) => `<span class="cn-cph__th${r.photo ? '' : ' is-none'}" data-thumb${r.photo ? '' : ' title="ยังไม่มีรูปปก"'}>${r.photo ? `<img src="${esc(r.photo.url)}" alt="" loading="lazy">` : icon('image')}</span>`;
+/* the box in the edit row: the photo, where it came from, and how the site's cards cut it */
+const photoBox = (r) => {
+  const p = r.photo;
+  const now = !p ? `${C.tag('ยังไม่มีรูป', 'warn')}<small class="cn-muted">หน้าเว็บใช้ภาพวาดแทน</small>`
+    : p.own ? `${C.tag('รูปที่ทีมงานอัปโหลด', 'good')}<small class="cn-muted">${esc([p.by, when(p.at), `${p.width} × ${p.height} px`].filter(Boolean).join(' · '))}</small>`
+    : `${C.tag('รูปเริ่มต้น', '')}${p.credit ? `<small class="cn-muted">ภาพ: ${esc(p.credit)}</small>` : ''}`;
+  const crop = (lg, cap) => `<figure><div class="cn-cph__crop${lg ? ' cn-cph__crop--lg' : ''}"><img src="${esc(p.url)}" alt=""><b>${esc(r.nameTh)}</b></div><figcaption>${cap}</figcaption></figure>`;
+  return `<h4 class="cn-cph__h">${icon('image')}<span>รูปปกของจุดหมาย</span></h4>
+    <div class="cn-cph__two"><div class="cn-cph__pic">
+      <div class="cn-cph__img${p ? ' has' : ''}" data-drop>${p ? `<img src="${esc(p.url)}" alt="รูปปกของ${esc(r.nameTh)}">` : `${icon('image')}<small>ลากไฟล์มาวาง หรือกดเลือกรูป</small>`}</div>
+      <div class="cn-cph__side"><div class="cn-cph__now">${now}</div><small class="cn-muted">${PHOTO_HINT}</small>
+        <div class="cn-cph__btns">${C.btn(p ? 'เปลี่ยนรูป' : 'เลือกรูป', { size: 'sm', icon: 'image', attrs: 'data-pick' })}${p?.own ? C.btn(p.canReset ? 'กลับไปใช้รูปเริ่มต้น' : 'ลบรูป', { size: 'sm', variant: 'ghost', attrs: 'data-unpic' }) : ''}</div>
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-file>
+        <small class="cn-cph__help">${icon('info')}<span>${PHOTO_HELP}</span></small></div></div>
+    ${p ? `<div class="gk-field"><span>ตัวอย่างการตัดรูปในหน้าเว็บ</span><div class="cn-cph__crops">${crop(true, 'หน้าแรก การ์ดใหญ่ 2:1')}${crop(false, 'หน้าแรกและคู่มือจุดหมาย 4:3')}</div></div>` : ''}</div>`;
+};
+
 /* each kind: its columns in the list, and its form. f: [name, label, kind (text|num|bool|select|area), options] */
 const KINDS = {
   cities: {
     label: 'จุดหมาย', one: 'จุดหมาย', usedBy: 'ร้าน',
-    cols: [['ชื่อ', (r) => `<b>${esc(r.nameTh)}</b><br><small class="cn-muted">${esc(r.nameEn)}${r.nameZh ? ` · ${esc(r.nameZh)}` : ''}</small>`],
+    cols: [['ชื่อ', (r) => `<div class="cn-cph__name">${thumb(r)}<div><b>${esc(r.nameTh)}</b><br><small class="cn-muted">${esc(r.nameEn)}${r.nameZh ? ` · ${esc(r.nameZh)}` : ''}</small></div></div>`],
       ['รหัส / URL', (r) => `<code>${esc(r.code)}</code><br><small class="cn-muted">/rent/${esc(r.slug)}</small>`],
       ['จุดอ้างอิงระยะทาง', (r) => `${esc(r.centreNameTh)}<br><small class="cn-muted">${Number(r.lat).toFixed(4)}, ${Number(r.lng).toFixed(4)}${r.isIsland ? ' · เกาะ' : ''}</small>`]],
     form: [['code', 'รหัส (a–z 2–10 ตัว)', 'text', { fixed: true, pattern: '[a-z]{2,10}' }], ['slug', 'ส่วนของ URL เช่น chiang-mai', 'text', { fixed: true, pattern: '[a-z0-9]+(-[a-z0-9]+)*' }],
@@ -78,7 +106,6 @@ const GROUPS = [['place', 'สถานที่และรถ', Object.keys(KI
   .map(([g, t, ids]) => [g, t, ids || Object.keys(LISTS).filter((k) => LISTS[k].group === g)]);
 const labelOf = (id) => KINDS[id]?.label || LISTS[id]?.label || id;
 const ALL = GROUPS.flatMap(([, , ids]) => ids);
-const when = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 const control = ([name, , kind, o = {}], v, types) => {
   const req = o.optional ? '' : ' required', ro = o.fixed && v != null ? ' readonly' : '';
@@ -100,12 +127,14 @@ const choiceForm = (l, row) => [
 const editRow = (span, id, l, k, row, types) => {
   const fields = l ? choiceForm(l, row) : k.form;
   const aud = l?.audiences ? `<div class="gk-field cn-cat__wide"><span>${esc(l.audiences)}</span>${C.chips(Object.entries(AUD), row?.audiences || Object.keys(AUD), { name: 'audiences', multi: true })}</div>` : '';
-  return `<tr class="cn-lists__edit" data-edit-row="${esc(row?.id || '')}"><td colspan="${span}"><form class="cn-cat__form" novalidate>
+  const photo = id === 'cities';   // the cover photo beside the fields; a new destination gets one once it is saved
+  return `<tr class="cn-lists__edit" data-edit-row="${esc(row?.id || '')}"><td colspan="${span}">${photo && row ? `<div class="cn-cph__split"><div class="cn-cph" data-photo>${photoBox(row)}</div>` : ''}<form class="cn-cat__form" novalidate>
+    ${photo && !row ? `<p class="cn-busy cn-busy--info cn-cat__wide">${icon('image')}<span>เพิ่มจุดหมายก่อน แล้วกด แก้ไข เพื่อใส่รูปปก</span></p>` : ''}
     ${fields.map((f) => C.field(f[1], control(f, row ? row[f[0]] : DEFAULTS[f[0]], types), f[3]?.fixed && row ? 'ตั้งตอนสร้าง เปลี่ยนไม่ได้ (โค้ดหรือ URL อ้างอยู่)' : '')).join('')}
     ${aud}${l?.preview ? `<div class="cn-lists__preview cn-cat__wide"><small>ตัวอย่างที่คนเห็น</small><span data-preview></span></div>` : ''}
     <label class="gk-field cn-cat__why"><span>เหตุผลที่${row ? 'แก้' : 'เพิ่ม'} (บันทึกในประวัติการแก้ไข)</span><input class="gk-input" name="why" maxlength="300" required placeholder="เช่น ลูกค้าถามบ่อย ปรับคำให้เข้าใจง่าย"></label>
     <div class="cn-cat__wide cn-cat__acts">${C.btn('ยกเลิก', { size: 'sm', attrs: 'data-cancel' })}${C.btn(row ? 'บันทึก' : `เพิ่ม${l?.one || k.one}`, { size: 'sm', variant: 'primary', attrs: 'data-save' })}</div>
-  </form></td></tr>`;
+  </form>${photo && row ? '</div>' : ''}</td></tr>`;
 };
 
 const askWhy = (title, body) => new Promise((resolve) => {
@@ -135,7 +164,7 @@ export default {
         <div class="cn-lists__pick">${C.select(GROUPS.flatMap(([, , ids]) => ids.map((id) => [id, labelOf(id)])), cur, 'data-pick aria-label="รายการ"')}</div>
         <section class="cn-lists__main" data-main><p class="cn-loading">กำลังโหลด…</p></section>
       </div></div>
-      <p class="cn-muted cn-cat__foot">${icon('info')} รูปของจุดหมายและรุ่นรถยังแก้ในหน้านี้ไม่ได้ (ใช้รูปจาก Wikimedia Commons ตามเดิม)</p>`;
+      <p class="cn-muted cn-cat__foot">${icon('info')} รูปปกของจุดหมายเปลี่ยนได้ในปุ่ม แก้ไข · รูปของรุ่นรถยังแก้ในหน้านี้ไม่ได้ (ใช้รูปจาก Wikimedia Commons ตามเดิม)</p>`;
   },
   async mount(el) {
     const box = el.querySelector('[data-lists]'), main = el.querySelector('[data-main]'), nav = el.querySelector('[data-nav]'), admin = who.role === 'admin';
@@ -226,6 +255,42 @@ export default {
       form.addEventListener('input', (e) => { e.target.setCustomValidity?.(''); paint(); });
       (form.querySelector('input:not([readonly])') || form.elements.why).focus({ preventScroll: true });
       tr.querySelector('[data-cancel]').addEventListener('click', closeEdit);
+      /* the cover photo: a file goes up as soon as it is picked or dropped. The destination's own row does not change,
+         so what is typed in the fields stays and บันทึก still works */
+      const pb = tr.querySelector('[data-photo]');
+      if (pb) {
+        const drawPhoto = () => { pb.innerHTML = photoBox(row); const th = tb.querySelector(`tr[data-id="${row.id}"] [data-thumb]`); if (th) th.outerHTML = thumb(row); };
+        const send = async (file) => {
+          if (!file) return;
+          if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast(PHOTO_SAY.not_an_image, { warn: true }); return; }
+          if (file.size > PHOTO_MB * 1024 * 1024) { toast(PHOTO_SAY.file_too_large, { warn: true }); return; }
+          pb.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+          pb.querySelector('[data-pick]')?.setAttribute('aria-busy', 'true');
+          pb.querySelector('[data-drop]')?.classList.add('is-busy');
+          const fd = new FormData(); fd.append('file', file);
+          if (form.elements.why.value.trim().length >= 5) fd.append('reason', form.elements.why.value.trim());
+          try {
+            row.photo = (await adm(`/catalog/cities/${row.id}/photo`, { method: 'POST', body: fd })).row.photo;
+            drawPhoto(); toast('เปลี่ยนรูปปกแล้ว', { icon: 'check' });
+          } catch (err) { drawPhoto(); toast(PHOTO_SAY[err?.code] || say(err), { warn: true }); }
+        };
+        pb.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-pick], [data-drop]')) { if (!pb.querySelector('[data-pick]')?.disabled) pb.querySelector('[data-file]')?.click(); return; }
+          if (!e.target.closest('[data-unpic]')) return;
+          const back = row.photo?.canReset;
+          const why = await askWhy(back ? `กลับไปใช้รูปเริ่มต้นของ${row.nameTh}?` : `ลบรูปปกของ${row.nameTh}?`,
+            C.raw(`<p>${back ? 'หน้าเว็บกลับไปใช้รูปเริ่มต้น' : 'หน้าเว็บจะใช้ภาพวาดแทน'} ไฟล์ที่อัปโหลดถูกลบ เอากลับมาไม่ได้</p>`));
+          if (!why) return;
+          try {
+            row.photo = (await adm(`/catalog/cities/${row.id}/photo?reason=${encodeURIComponent(why)}`, { method: 'DELETE' })).row.photo;
+            drawPhoto(); toast(back ? 'กลับไปใช้รูปเริ่มต้นแล้ว' : 'ลบรูปปกแล้ว', { icon: 'check' });
+          } catch (err) { toast(PHOTO_SAY[err?.code] || say(err), { warn: true }); }
+        });
+        pb.addEventListener('change', (e) => { if (e.target.matches('[data-file]')) send(e.target.files?.[0]); });
+        pb.addEventListener('dragover', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('is-over'); } });
+        pb.addEventListener('dragleave', (e) => e.target.closest('[data-drop]')?.classList.remove('is-over'));
+        pb.addEventListener('drop', (e) => { const d = e.target.closest('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.remove('is-over'); send(e.dataTransfer?.files?.[0]); });
+      }
       tr.querySelector('[data-save]').addEventListener('click', async (e) => {
         const btn = e.currentTarget, why = form.elements.why;
         if (why.value.trim().length < 5) why.setCustomValidity('อย่างน้อย 5 ตัวอักษร');

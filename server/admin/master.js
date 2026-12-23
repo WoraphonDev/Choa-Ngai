@@ -2,8 +2,12 @@
    picks from (cities, bike types, bike models, shop facilities). Everyone on the team reads them; only admins change
    them, with a reason, and each change goes into sys.audit_log in the same transaction as the other back office edits.
    Mounted by server/admin/app.js, which passes its helpers (one transaction as the team member, the audit row, admin only). */
+import { randomUUID } from 'node:crypto';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
+import { cleanPhoto } from '../lib/images.js';
+import { mediaUrl } from '../lib/storage.js';
 import { body, parse, personName, plainName, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { forgetSettings } from '../lib/settings.js';
@@ -67,9 +71,22 @@ const KINDS = {
     fixed: ['code', 'slug'],   // the code reads the code, and URLs carry the slug (/th/rent/<slug>)
     list: (tx) => tx`select c.id, c.code, c.slug, c.name_th, c.name_en, c.name_zh, c.centre_name_th, c.centre_name_en,
         st_y(c.centre_point::geometry) as lat, st_x(c.centre_point::geometry) as lng, c.is_island, c.sort_order, c.archived_at, c.row_version,
-        (select count(*) from shop.shops s where s.city_id = c.id and s.archived_at is null)::int as used
+        (select count(*) from shop.shops s where s.city_id = c.id and s.archived_at is null)::int as used,
+        (select json_build_object('key', md.storage_key, 'width', md.width, 'height', md.height, 'author', md.author, 'licence', md.licence,
+                                  'at', coalesce(cp.updated_at, cp.created_at), 'by', u.display_name)
+           from catalog.city_photos cp join content.media md on md.id = cp.media_id left join core.users u on u.id = coalesce(cp.updated_by, cp.created_by)
+           where cp.city_id = c.id and cp.archived_at is null and md.archived_at is null order by cp.sort_order, cp.created_at desc limit 1) as photo,
+        exists (select 1 from catalog.city_photos cp join content.media md on md.id = cp.media_id
+           where cp.city_id = c.id and cp.archived_at is not null and cp.sort_order = 0 and md.storage_key like 'photos/%' and md.archived_at is null) as has_start_photo
       from catalog.cities c order by c.archived_at is not null, c.sort_order, c.name_th`,
     used: (tx, id) => tx`select count(*)::int as n from shop.shops where city_id = ${id} and archived_at is null`,
+    /* the cover photo as the page shows it (0076): where it loads from, whether the team uploaded it (own), and whether
+       the photo the site started with is still there to go back to (canReset) */
+    out: (rows, storage) => rows.map(({ photo: p, hasStartPhoto, ...x }) => {
+      const own = !!p && p.key.startsWith('uploads/');
+      return { ...x, photo: p ? { url: mediaUrl(storage, p.key), own, width: p.width, height: p.height, credit: [p.author, p.licence].filter(Boolean).join(' · ') || null,
+        at: own ? p.at : null, by: own ? p.by : null, canReset: own && hasStartPhoto } : null };
+    }),
   },
   'bike-types': {
     table: (tx) => tx`catalog.bike_types`,
@@ -107,6 +124,32 @@ const KINDS = {
   },
 };
 const kindOf = (c) => KINDS[c.req.param('kind')] || fail(404, 'not_found');
+
+/* ---------- a destination's cover photo (0076, แบบ B in output/design/city-photos) ---------- */
+/* The cover is the live row of catalog.city_photos at sort_order 0: the home page's "จุดหมายยอดนิยม" cards and the city
+   pages read it (routes/public.js /cities, seo.js). A landscape photo of at least 1200 × 800 px and at most 5 MB, made a
+   JPEG of at most 1600 px with nothing of the original file kept (lib/images.js). */
+const COVER_MAX = 5 * 1024 * 1024;
+const cleanCover = async (bytes) => {
+  const img = await cleanPhoto(bytes, { max: 1600, min: 800 });
+  if (img.width <= img.height) throw Object.assign(new Error('not_landscape'), { code: 'not_landscape' });
+  if (img.width < 1200) throw Object.assign(new Error('image_too_small'), { code: 'image_too_small' });
+  return img;
+};
+const coversOf = (tx, cityId) => tx`select cp.id, cp.media_id, md.storage_key as key from catalog.city_photos cp join content.media md on md.id = cp.media_id
+  where cp.city_id = ${cityId} and cp.archived_at is null and cp.sort_order = 0 order by cp.created_at`;
+/* take a cover off: its row is archived, and its file goes too once no shop, model or other destination shows it
+   (content.media is shared, as in shop.remove_photo 0015). → the storage key to delete, or null */
+const dropCover = async (tx, cover) => {
+  await tx`update catalog.city_photos set archived_at = now() where id = ${cover.id}`;
+  const [m] = await tx`update content.media md set archived_at = now() where md.id = ${cover.mediaId} and md.archived_at is null and md.storage_key like 'uploads/%'
+    and not exists (select 1 from catalog.city_photos x where x.media_id = md.id and x.archived_at is null)
+    and not exists (select 1 from catalog.bike_model_photos x where x.media_id = md.id and x.archived_at is null)
+    and not exists (select 1 from shop.shop_photos x where x.media_id = md.id and x.archived_at is null)
+    returning md.storage_key`;
+  return m?.storageKey || null;
+};
+const cityRow = async (tx, id, storage) => KINDS.cities.out((await KINDS.cities.list(tx)).filter((x) => x.id === id), storage)[0];
 const AUDIT_TABLE = { cities: 'catalog.cities', 'bike-types': 'catalog.bike_types', 'bike-models': 'catalog.bike_models', facilities: 'catalog.facilities' };
 
 /* the row's columns from the input: lat/lng become the city's point */
@@ -145,7 +188,7 @@ const ChoiceText = {
    (when a cancellation becomes free) and booking.max_open_* (how many bikes one account can hold) (FIX-11) */
 const HARMLESS = /^(admin\.|review\.|seo\.|site\.|support\.|reminder\.|legal\.|shop_closing\.|booking\.(addons_cutoff_hours|contact_days)$|new_shop\.(open_time|close_time|min_bikes)$)/;
 export const settingNeedsFresh = (key) => !HARMLESS.test(key);
-export function mountMaster(r, { db, as, audit, adminOnly }) {
+export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
   r.get('/choices', (c) => as(db, c, async (tx) => {
     const rows = await tx`select k.id, k.list_code, k.code, k.name_th, k.name_en, k.name_zh, k.detail_th, k.detail_en, k.audiences, k.is_system,
         k.sort_order, k.archived_at, k.updated_at, k.row_version, u.display_name as updated_by
@@ -302,7 +345,69 @@ export function mountMaster(r, { db, as, audit, adminOnly }) {
   });
 
   /* ---------- catalog ---------- */
-  r.get('/catalog/:kind', (c) => as(db, c, async (tx) => c.json({ rows: await kindOf(c).list(tx) })));
+  r.get('/catalog/:kind', (c) => as(db, c, async (tx) => { const k = kindOf(c), rows = await k.list(tx); return c.json({ rows: k.out ? k.out(rows, storage) : rows }); }));
+
+  /* A new cover photo: the file goes up on its own (not with the form's บันทึก) and shows on the site at once. The cover
+     before it is archived; a photo the team uploaded earlier is deleted from the storage, the one the site started with
+     (photos/places/…) is kept so the destination can go back to it. A reason may come with the file. */
+  r.post('/catalog/cities/:id/photo', bodyLimit({ maxSize: COVER_MAX + 64 * 1024, onError: (c) => c.json({ error: 'file_too_large' }, 413) }), async (c) => {
+    adminOnly(c);
+    if (!storage) fail(503, 'no_storage');
+    const id = parse(uuid, c.req.param('id'));
+    const form = await c.req.parseBody().catch(() => fail(400, 'bad_form'));
+    if (!form.file || typeof form.file === 'string') fail(422, 'no_file');
+    if (form.file.size > COVER_MAX) fail(413, 'file_too_large');
+    const img = await cleanCover(Buffer.from(await form.file.arrayBuffer())).catch((e) => fail(422, e.code || 'not_an_image'));
+    const why = typeof form.reason === 'string' && form.reason.trim().length >= 5 ? form.reason.trim().slice(0, 300) : 'อัปโหลดรูปปกจุดหมาย';
+    const key = `uploads/cities/${id}/${randomUUID()}.jpg`;
+    await storage.put(key, img.bytes);
+    try {
+      const done = await as(db, c, async (tx) => {
+        const [city] = await tx`select id from catalog.cities where id = ${id} and archived_at is null for update`;
+        if (!city) fail(404, 'not_found');
+        const was = await coversOf(tx, id), gone = [];
+        /* the same picture is stored once (content.media.sha256): one already there is used again, with its own file */
+        let [media] = await tx`select id, storage_key, archived_at from content.media where sha256 = ${img.sha256}`;
+        if (media && !media.archivedAt && was.some((w) => w.mediaId === media.id)) fail(422, 'unchanged');
+        let used = key;
+        if (!media) [media] = await tx`insert into content.media ${tx({ storageKey: key, mimeType: img.mime, width: img.width, height: img.height, byteSize: img.bytes.length, sha256: img.sha256 })} returning id`;
+        else if (media.archivedAt) await tx`update content.media set archived_at = null, storage_key = ${key}, byte_size = ${img.bytes.length} where id = ${media.id}`;   // removed before, its file deleted
+        else used = media.storageKey;
+        for (const w of was) { const k = await dropCover(tx, w); if (k) gone.push(k); }
+        await tx`insert into catalog.city_photos ${tx({ cityId: id, mediaId: media.id, sortOrder: 0 })}
+                 on conflict (city_id, media_id) do update set archived_at = null, sort_order = 0`;
+        await audit(tx, c, { action: 'catalog.photo', entityType: 'catalog.cities', entityId: id, before: { photo: was[0]?.key ?? null },
+          after: { photo: used, width: img.width, height: img.height }, why });
+        return { row: await cityRow(tx, id, storage), used, gone };
+      });
+      for (const k of [...done.gone, ...(done.used === key ? [] : [key])]) await storage.remove(k).catch(() => {});
+      return c.json({ row: done.row }, 201);
+    } catch (e) { await storage.remove(key).catch(() => {}); throw e; }
+  });
+
+  /* back to the photo the site started with (a destination added later has none: the pages draw one). Only a photo the
+     team uploaded can be taken off, and its file is deleted */
+  r.delete('/catalog/cities/:id/photo', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('id'));
+    const why = parse(reason, c.req.query('reason'));
+    const done = await as(db, c, async (tx) => {
+      const [city] = await tx`select id from catalog.cities where id = ${id} for update`;
+      if (!city) fail(404, 'not_found');
+      const own = (await coversOf(tx, id)).filter((w) => w.key.startsWith('uploads/')), gone = [];
+      if (!own.length) fail(422, 'unchanged');
+      for (const w of own) { const k = await dropCover(tx, w); if (k) gone.push(k); }
+      const [back] = await tx`update catalog.city_photos set archived_at = null where id = (
+          select cp.id from catalog.city_photos cp join content.media md on md.id = cp.media_id
+          where cp.city_id = ${id} and cp.archived_at is not null and cp.sort_order = 0 and md.storage_key like 'photos/%' and md.archived_at is null
+          order by cp.created_at limit 1) returning media_id`;
+      const [start] = back ? await tx`select storage_key from content.media where id = ${back.mediaId}` : [];
+      await audit(tx, c, { action: 'catalog.photo_reset', entityType: 'catalog.cities', entityId: id, before: { photo: own[0].key }, after: { photo: start?.storageKey ?? null }, why });
+      return { row: await cityRow(tx, id, storage), gone };
+    });
+    if (storage) for (const k of done.gone) await storage.remove(k).catch(() => {});
+    return c.json({ row: done.row });
+  });
 
   r.post('/catalog/:kind', async (c) => {
     adminOnly(c);

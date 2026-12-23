@@ -2037,6 +2037,69 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 }
 .cn-lists__edit .gk-chip { --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-2); }   /* orange, never black */
 .cn-lists__edit .gk-chip[aria-pressed="true"] { border-color: var(--gk-accent); }
+/* จุดหมาย: the cover photo (0076, แบบ B in output/design/city-photos). A small one before each name; in the edit row a
+   photo box beside the fields. The box and the fields wrap by the room they have: side by side from about 640 px, else
+   the box on top, full width. Inside, the box lays itself out by its own width (its container), not the screen's */
+.cn-cph__name { display: flex; gap: 10px; align-items: center; }
+.cn-cph__th { width: 64px; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; flex: none; background: var(--gk-card-2); display: grid; place-items: center; color: var(--gk-muted); }
+.cn-cph__th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cn-cph__th svg { width: 16px; height: 16px; }
+.cn-cph__th.is-none { border: 1.5px dashed var(--gk-line); }
+.cn-cat__table tr.is-off .cn-cph__th img { opacity: .55; }
+.cn-cph__split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.cn-cph__split > .cn-cat__form { flex: 999 1 360px; min-width: 0; }
+.cn-cph { flex: 1 1 264px; min-width: 0; container: cph / inline-size; display: grid; gap: 12px; border: 1px solid var(--gk-line); background: var(--gk-card); border-radius: 14px; padding: 14px; }
+.cn-cph__h { display: flex; gap: 8px; align-items: center; margin: 0; font-size: var(--gk-fs-sm); font-weight: 700; }
+.cn-cph__h svg { width: 16px; height: 16px; color: var(--gk-accent); }
+.cn-cph__two, .cn-cph__pic { display: grid; gap: 12px; align-items: start; }
+.cn-cph__img { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; border: 1.5px dashed var(--gk-line); display: grid; place-items: center; align-content: center; gap: 4px; overflow: hidden;
+  background: var(--gk-card-2); color: var(--gk-muted); text-align: center; cursor: pointer; }
+.cn-cph__img.has { border-style: solid; display: block; }
+.cn-cph__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cn-cph__img svg { width: 22px; height: 22px; }
+.cn-cph__img small { font-size: var(--gk-fs-xs); padding: 0 10px; }
+.cn-cph__img.is-over { border-color: var(--gk-accent); background: var(--gk-accent-soft); }
+.cn-cph__img.is-busy { opacity: .55; cursor: progress; }
+.cn-cph__side { display: grid; gap: 8px; min-width: 0; }
+.cn-cph__now { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--gk-fs-sm); }
+.cn-cph__btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.cn-cph__help { display: flex; gap: 6px; align-items: flex-start; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-cph__help svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.cn-cph__crops { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; align-items: start; }
+.cn-cph__crops figure { margin: 0; min-width: 0; }
+.cn-cph__crops figcaption { font-size: var(--gk-fs-xs); color: var(--gk-muted); margin-top: 4px; }
+/* the site's destination card (.cn-dest), small: the photo cut as the card cuts it, the name over the same shade */
+.cn-cph__crop { position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; background: var(--gk-card-2); color: #fff; isolation: isolate; }
+.cn-cph__crop--lg { aspect-ratio: 2 / 1; }
+.cn-cph__crop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cn-cph__crop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, .08) 46%, rgba(0, 0, 0, 0) 70%); z-index: 1; }
+.cn-cph__crop b { position: absolute; inset: 8px 10px auto; z-index: 2; font-size: var(--gk-fs-sm); font-weight: var(--gk-w-bold); text-shadow: 0 1px 2px rgba(0, 0, 0, .4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container cph (min-width: 400px) {
+  .cn-cph__pic { grid-template-columns: 200px minmax(0, 1fr); gap: 14px; }
+  .cn-cph__crops { grid-template-columns: 2fr 1.33fr; max-width: 520px; }
+}
+@container cph (min-width: 820px) { .cn-cph__two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; } }
+/* between the card layout and a wide page (1280 with the sidebar open, 1024, 744) the photo takes room the columns had:
+   the row's two buttons stack and the photo is a little smaller, so the table still fits without scrolling sideways */
+@container (min-width: 713px) and (max-width: 1100px) {
+  .cn-cat__table tr[data-id]:has(.cn-cph__th) .cn-cat__acts { flex-direction: column; align-items: flex-end; gap: 4px; }
+  .cn-cat__table .cn-cph__th { width: 48px; }
+  .cn-cat__table .cn-cph__name { gap: 8px; }
+}
+/* and just above the card layout (an iPad upright with the sidebar collapsed) even that is too wide, so the table with
+   photos turns into cards a little earlier than the other lists do: the same rules as the 600 px block below */
+@container (min-width: 601px) and (max-width: 712px) {
+  .cn-lists:has(.cn-cph__th) .gk-table-wrap { overflow: visible; border: 0; }
+  .cn-lists:has(.cn-cph__th) .cn-cat__table, .cn-lists:has(.cn-cph__th) .cn-cat__table tbody { display: block; min-width: 0; width: 100%; }
+  .cn-lists:has(.cn-cph__th) .cn-cat__table thead { display: none; }
+  .cn-lists:has(.cn-cph__th) .cn-cat__table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; border-bottom: 1px solid var(--gk-line); }
+  .cn-lists:has(.cn-cph__th) .cn-cat__table td { display: block; border: 0; padding: 0; text-align: left; }
+  .cn-lists:has(.cn-cph__th) .cn-cat__table td.cn-lists__name, .cn-lists:has(.cn-cph__th) .cn-cat__table td:has(.cn-cat__acts), .cn-lists:has(.cn-cph__th) .cn-lists__edit > td { flex: 1 1 100%; }
+  .cn-lists:has(.cn-cph__th) .cn-cat__table td[data-l]::before { content: attr(data-l) " "; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+  .cn-lists:has(.cn-cph__th) .cn-cat__acts { justify-content: flex-start; flex-wrap: wrap; }
+  .cn-lists:has(.cn-cph__th) .cn-lists__edit .cn-cat__acts { justify-content: flex-end; }
+  .cn-lists:has(.cn-cph__th) .cn-lists__edit > td { padding: 14px !important; border-radius: 12px; }
+}
 /* by the room the page has (the sidebar open or not), not the screen */
 .cn-lists-wrap { container-type: inline-size; }
 @container (max-width: 940px) {
