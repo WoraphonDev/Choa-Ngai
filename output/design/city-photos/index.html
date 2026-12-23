@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mockup · ช่องแก้รูปจุดหมายในหน้ารายการตัวเลือก</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Anuphan:wght@400;500;600;700&family=Noto+Sans+Thai:wght@600..800&display=swap">
+  <style>
+    body { margin: 0; background: var(--gk-bg); }
+    .mk { padding: 26px 32px 40px; display: grid; gap: 16px; align-content: start; max-width: 1380px; }
+    .mk__tag { font: 600 13px/1 inherit; color: var(--gk-accent-2); background: var(--gk-accent-soft); padding: 7px 12px; border-radius: 99px; width: fit-content; }
+    .mk__title { font-size: 30px; font-weight: 800; margin: 4px 0; letter-spacing: -.5px; }
+    .mk h3, .mk h4, .mk p, .mk figure { margin: 0; }
+    .mut { color: var(--gk-muted); font-size: var(--gk-fs-sm); max-width: 940px; }
+    .mk-h { display: flex; gap: 8px; align-items: center; font-size: var(--gk-fs-sm); color: var(--gk-muted); font-weight: 700; margin-top: 10px !important; }
+    .mk-h svg { width: 16px; height: 16px; }
+    .mk-new { font-size: 11px; font-weight: 700; color: var(--gk-accent-2); background: var(--gk-accent-soft); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+    .mk .cn-lists { min-height: 0; }
+
+    /* the new part: a destination's cover photo */
+    .mk-pic { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .mk-pic__img { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; border: 1.5px dashed var(--gk-line); display: grid; place-items: center; align-content: center; gap: 4px; overflow: hidden;
+      background: var(--gk-card-2); color: var(--gk-muted); text-align: center; cursor: pointer; }
+    .mk-pic__img.has { border-style: solid; display: block; }
+    .mk-pic__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mk-pic__img svg { width: 22px; height: 22px; }
+    .mk-pic__img small { font-size: var(--gk-fs-xs); padding: 0 10px; }
+    .mk-pic__side { display: grid; gap: 8px; min-width: 0; }
+    .mk-pic__now { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--gk-fs-sm); }
+    .mk-pic__btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mk-pic__help { display: flex; gap: 6px; align-items: flex-start; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+    .mk-pic__help svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+    .mk-crops { display: grid; grid-template-columns: 2fr 1.33fr 1fr; gap: 10px; align-items: start; }
+    .mk-crops figcaption { font-size: var(--gk-fs-xs); color: var(--gk-muted); margin-top: 4px; }
+    .mk-crops .cn-dest { grid-column: auto; border-radius: 12px; }
+    .mk-crops .cn-dest--lg { aspect-ratio: 2 / 1; }
+    .mk-crops .cn-dest__text { inset: 8px 10px auto; }
+    .mk-crops .cn-dest__text b { font-size: var(--gk-fs-sm); }
+    .mk-crops .cn-dest__text small { font-size: 11px; }
+    .mk-crops .mk-sq { aspect-ratio: 1; border-radius: 12px; overflow: hidden; }
+    .mk-crops .mk-sq img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mk-box { border: 1px solid var(--gk-line); background: var(--gk-card); border-radius: 14px; padding: 14px; display: grid; gap: 12px; }
+    .mk-box__h { display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: var(--gk-fs-sm); }
+    .mk-box__h svg { width: 16px; height: 16px; color: var(--gk-accent); }
+
+    .mk-box__two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .mk-split .mk-box__two, .phone .mk-box__two { grid-template-columns: 1fr; gap: 12px; }
+
+    /* B: the picture beside the form */
+    .mk-split { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .mk-split .mk-pic { grid-template-columns: 1fr; }
+    .mk-split .mk-crops { grid-template-columns: 1.5fr 1fr; }
+    .mk-split .mk-crops figure:last-child { display: none; }
+    .mk-split .mk-crops .cn-dest__text small, .phone .mk-crops .cn-dest__text small { display: none; }
+
+    /* B and C: the small picture in the list */
+    .mk-name { display: flex; gap: 10px; align-items: center; }
+    .mk-th { width: 64px; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; flex: none; background: var(--gk-card-2); display: grid; place-items: center; color: var(--gk-muted); border: 0; padding: 0; position: relative; }
+    .mk-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .mk-th svg { width: 16px; height: 16px; }
+    .mk-th.is-none { border: 1.5px dashed var(--gk-line); }
+    button.mk-th { cursor: pointer; }
+    button.mk-th.is-on { outline: 2px solid var(--gk-accent); outline-offset: 2px; }
+    .mk-th__pen { position: absolute; right: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 99px; background: rgb(255 255 255 / .94); display: grid; place-items: center; color: var(--gk-accent-2); }
+    .mk-th__pen svg { width: 11px; height: 11px; }
+
+    /* C: the photo's own row */
+    .mk-photo-row { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .mk-photo-row .mk-pic { grid-template-columns: 1fr; }
+    .mk-photo-row__foot { display: flex; justify-content: flex-end; gap: 6px; grid-column: 1 / -1; }
+
+    .mk-states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .mk-states .mk-pic { grid-template-columns: 132px minmax(0, 1fr); }
+    .mk-states h4 { font-size: var(--gk-fs-sm); }
+
+    .phone { width: 375px; margin: 0 auto; padding: 16px 12px 28px; }
+    .phone .mk__title { font-size: 22px; }
+    .phone .mk-pic, .phone .mk-split, .phone .mk-photo-row, .phone .mk-states { grid-template-columns: 1fr; }
+    .phone .mk-states .mk-pic { grid-template-columns: 112px minmax(0, 1fr); }
+    .phone .mk-crops, .phone .mk-split .mk-crops { grid-template-columns: 1.5fr 1fr; }
+    .phone .mk-crops figure:last-child { display: none; }
+    .phone .cn-lists__main { padding: 14px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="./mock.js"></script>
+</body>
+</html>

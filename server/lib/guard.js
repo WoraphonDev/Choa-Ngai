@@ -70,6 +70,7 @@ export const UPLOADS = [
   /^\/api\/partner\/bookings\/[^/]+\/photos$/,
   /^\/api\/partner\/tours\/[^/]+\/photos$/,
   /^\/api\/admin\/sponsors\/[^/]+\/pictures\/(logo|image)$/,
+  /^\/api\/admin\/catalog\/cities\/[^/]+\/photo$/,   // a destination's cover photo (0076)
 ];
 
 /** How much a request may send, before anything reads it (QA audit M2): `json` bytes for every request, `multipart` for

@@ -309,7 +309,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const L = c.req.param('lang'), w = W[L];
     const [city] = await tx`
       select c.id, c.slug, c.name_th, c.name_en, c.name_zh, c.centre_name_th, c.centre_name_en,
-             (select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id where cp.city_id = c.id order by cp.sort_order limit 1) as photo
+             (select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id where cp.city_id = c.id and cp.archived_at is null and md.archived_at is null order by cp.sort_order, cp.created_at desc limit 1) as photo
       from catalog.cities c where c.slug = ${c.req.param('slug')} and c.archived_at is null`;
     if (!city) return missing(c, L);
     const [shops, types, all, settings, subs, tips] = await Promise.all([
@@ -330,6 +330,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       tipsFor(tx, L, tx`t.city_id = ${city.id} and t.district_id is null and t.place_id is null`),
     ]);
     const name = inLang(L, city.nameTh, city.nameEn, city.nameZh), centre = inLang(L, city.centreNameTh, city.centreNameEn);
+    const cityPhoto = mediaUrl(storage, city.photo);   // a cover the team uploaded may live in a bucket (0076)
     const open = shops.filter((s) => s.fromPrice != null);
     const bikes = shops.reduce((n, s) => n + s.bikes, 0);
     const from = open.length ? baht(Math.min(...open.map((s) => Number(s.fromPrice)))) : '';
@@ -345,7 +346,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const body = `${crumbs([[BRAND[L], `/${L}`], [fill(w.rentIn, v)]])}
       <h1>${esc(fill(w.rentIn, v))}</h1>
       <p class="cn-ssr__muted">${esc(fill(none ? w.areaLeadNone : w.areaLead, v))}</p>
-      ${city.photo ? `<img src="/${esc(city.photo)}" alt="${esc(name)}" width="1200" height="630">` : ''}
+      ${cityPhoto ? `<img src="${esc(cityPhoto)}" alt="${esc(name)}" width="1200" height="630">` : ''}
       ${shops.length ? `<h2>${esc(fill(w.shopsIn, v))}</h2>` : ''}
       ${list(shops.map((s) => `<a href="/${L}/shop/${s.slug}"><b>${esc(shopName(s))}</b></a> · ${esc(fill(w.rating, { score: Number(s.reviewScore).toFixed(1), word: scoreWord(Number(s.reviewScore), L), n: s.reviewCount }))}<br><span class="cn-ssr__muted">${esc(fill(w.shopLine, { area: inLang(L, s.areaName), centre, km: s.km, from: s.fromPrice != null ? baht(s.fromPrice) : '–' }))}</span>`))}
       ${types.length ? `<h2>${esc(w.byType)}</h2>${list(types.map((t) => `<b>${esc(typeName(L, t))}</b> · ${esc(fill(w.typeLine, { n: t.bikes, from: baht(t.fromPrice) }))}`))}` : ''}
@@ -356,7 +357,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       <h2>${esc(w.faq)}</h2>${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}
       <h2>${esc(w.nearby)}</h2>${list(all.filter((p) => p.slug !== city.slug && p.shops).map((p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a>`))}`;
     const url = `${site}/${L}${path}`;
-    return send(c, L, head(L, settings, { title, description, path, image: city.photo && `/${city.photo}`, noindex: bikes < settings['seo.index_min'], jsonld: [
+    return send(c, L, head(L, settings, { title, description, path, image: cityPhoto, noindex: bikes < settings['seo.index_min'], jsonld: [
       schema.breadcrumbs([[BRAND[L], `${site}/${L}`], [fill(w.rentIn, v), url]]),
       { '@context': 'https://schema.org', '@type': 'ItemList', name: fill(w.shopsIn, v), itemListElement: shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${site}/${L}/shop/${s.slug}`, name: shopName(s) })) },
       schema.faq(faq.map(([q, a]) => ({ q, a }))),

@@ -124,7 +124,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
              st_y(c.centre_point::geometry) as lat, st_x(c.centre_point::geometry) as lng,
              count(distinct s.id)::int as shops, min(f.base_price_per_day) as from_price_per_day,
              (select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id
-               where cp.city_id = c.id order by cp.sort_order limit 1) as photo
+               where cp.city_id = c.id and cp.archived_at is null and md.archived_at is null order by cp.sort_order, cp.created_at desc limit 1) as photo   -- the cover the back office set (0076)
       from catalog.cities c
       left join shop.shops s on s.city_id = c.id and s.status = 'active' and s.archived_at is null
       left join shop.fleet_lines f on f.shop_id = s.id and f.is_on_sale and f.archived_at is null
