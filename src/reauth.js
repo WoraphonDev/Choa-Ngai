@@ -75,7 +75,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
     const title = `${C.icon('lock')} ${T('ยืนยันว่าเป็นคุณ')}`;
     const html = `<div class="cn-reauth">
       ${pop ? `<p class="cn-reauth__title">${title}</p>` : ''}
-      <p class="cn-reauth__sub">${T('{what} ต้องยืนยันตัวอีกครั้ง', { what })}</p>
+      <p class="cn-reauth__sub">${T('{what} ต้องยืนยันตัวอีกครั้ง', { what: C.esc(what) })}</p>
       <div data-step="pick">
         ${passkey ? C.btn(T('ยืนยันด้วย passkey'), { variant: 'primary', icon: 'key', block: true, attrs: 'data-passkey' }) : ''}
         ${via ? (passkey

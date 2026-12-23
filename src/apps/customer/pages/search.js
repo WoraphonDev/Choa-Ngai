@@ -125,7 +125,7 @@ function card({ shop, offers, soldOut }, s, days, { ad = false } = {}) {
           ${termsHTML(planTerms(o.best.id, shop, s).slice(0, 2))}
           <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => esc(facLabel(k))).join(' · ')}</p>
           ${o.left <= 2 ? `<p class="cn-left">${icon('zap')}${T(o.left === 1 ? 'เหลือเพียง {n} คันในราคานี้·1' : 'เหลือเพียง {n} คันในราคานี้', { n: o.left })}</p>` : ''}
-          ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: more })}</p>` : ''}</div>`
+          ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
         : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
         <div class="cn-res__buy">
           ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b></span><small>${baht(o.best.perDay)}${T('/วัน · รวมภาษีและค่าธรรมเนียม')}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}</div>
@@ -241,7 +241,7 @@ export default {
       blockMapBackground(view.map);
       if (!view.map) { mapRun++; map?.destroy(); map = null; return; }
       const openN = list.filter((r) => !r.soldOut).length, c0 = cityOf(s.city);
-      mapWrap.querySelector('#cn-mv-count').innerHTML = `${view.area ? T('บริเวณที่เห็นบนแผนที่') : c0 ? esc(c0.name) : T('ทุกจุดหมาย')}: ${T('{n} ร้านที่มีรถว่าง', { n: `<em>${openN}</em>` })}`;
+      mapWrap.querySelector('#cn-mv-count').innerHTML = `${view.area ? T('บริเวณที่เห็นบนแผนที่') : c0 ? esc(c0.name) : T('ทุกจุดหมาย')}: ${T('{n} ร้านที่มีรถว่าง', { n: `<em>${esc(openN)}</em>` })}`;
       miniEl.innerHTML = list.length ? list.map(mini).join('') : `<p class="cn-mv__empty">${T('ไม่มีร้านในบริเวณนี้ ลองเลื่อนหรือย่อแผนที่')}</p>`;
       if (map) { map.setPoints(points(), { fit: !view.area }); return; }
       const run = ++mapRun, city = cityOf(s.city);
@@ -326,7 +326,7 @@ export default {
       const units = all.reduce((n, r) => n + r.shop.fleet.reduce((a, l) => a + l.units, 0), 0);
       const left = all.reduce((n, r) => n + store.avail(r.shop, s).reduce((a, x) => a + x.left, 0), 0);
       const busy = units ? Math.round((1 - left / units) * 100) : 0;
-      noteEl.innerHTML = busy >= 45 && open.length ? `<p class="cn-busy">${icon('zap')}<span>${T(city ? '<b>{pct}% ของรถใน{city}ถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ' : '<b>{pct}% ของรถถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ', { pct: busy, city: esc(city?.name ?? '') })}</span></p>` : '';
+      noteEl.innerHTML = busy >= 45 && open.length ? `<p class="cn-busy">${icon('zap')}<span>${T(city ? '<b>{pct}% ของรถใน{city}ถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ' : '<b>{pct}% ของรถถูกจองแล้ว</b>ในวันที่คุณเลือก จองล่วงหน้าเพื่อให้ได้รุ่นที่ต้องการ', { pct: esc(busy), city: esc(city?.name ?? '') })}</span></p>` : '';
       pager?.destroy?.(); pager = null;
       const pEl = el.querySelector('#cn-pager'); pEl.innerHTML = '';
       if (list.length > PAGE) pager = C.pagination(pEl, { total: list.length, pageSize: PAGE, page: view.page, sizes: null, info: true, onChange: (p) => { view.page = p; draw(); el.querySelector('.cn-results').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });

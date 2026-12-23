@@ -168,7 +168,7 @@ export const rulesHTML = (shop, { card = true } = {}) => `<dl class="${card ? 'g
 const faqs = (shop) => [
   { id: 'licence', title: T('ต้องมีใบขับขี่แบบไหน'), body: `<p>${T('ใบขับขี่รถจักรยานยนต์ที่ยังไม่หมดอายุ ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ที่ระบุประเภท A คู่กับใบขับขี่ประเทศของตน หากไม่มี ประกันอาจไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</p>` },
   { id: 'deposit', title: T('ต้องวางมัดจำเท่าไร และได้คืนเมื่อไร'), body: `<p>${T('{shop} เก็บมัดจำ {amount} ต่อคัน ตอนรับรถ และคืนทันทีเมื่อคืนรถในสภาพเดิม', { shop: esc(shop.name), amount: baht(shop.deposit) })}${shop.facilities.includes('nopassport') ? T(' ร้านนี้ไม่เก็บพาสปอร์ตตัวจริง') : ''}</p>` },
-  { id: 'cancel', title: T('ยกเลิกหรือเปลี่ยนวันได้ไหม'), body: `<p>${T('แพ็กเกจยืดหยุ่น: {terms}', { terms: `${cancelWords(shop).free} ${cancelWords(shop).after}` })} ${T('เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่างในวันใหม่')}</p>` },
+  { id: 'cancel', title: T('ยกเลิกหรือเปลี่ยนวันได้ไหม'), body: `<p>${T('แพ็กเกจยืดหยุ่น: {terms}', { terms: esc(`${cancelWords(shop).free} ${cancelWords(shop).after}`) })} ${T('เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่างในวันใหม่')}</p>` },
   { id: 'damage', title: T('ถ้ารถเสียหายหรือเกิดอุบัติเหตุ'), body: `<p>${T('แพ็กเกจที่รวมประกันเต็มรูปแบบไม่มีค่าเสียหายส่วนแรก แพ็กเกจอื่นจ่ายค่าซ่อมตามจริงตามใบเสนอราคาของศูนย์ ร้านจะถ่ายรูปสภาพรถร่วมกับคุณก่อนรับรถทุกครั้ง')}${shop.facilities.includes('roadside') ? T(' และมีทีมช่วยเหลือบนถนน 24 ชั่วโมง') : ''}</p>` },
   { id: 'delivery', title: T('ส่งรถถึงที่พักได้ไหม'), body: `<p>${shop.facilities.includes('delivery') ? T('ได้ ร้านส่งรถถึงที่พักในพื้นที่ให้บริการฟรี เลือกได้ในขั้นตอนจอง') : T('ได้ มีค่าบริการ เลือกได้ในขั้นตอนจอง หรือมารับเองที่ร้าน')}</p>` },
 ];
@@ -271,7 +271,7 @@ export default {
       <aside class="cn-shophead__side">
         <div class="gk-card cn-scorecard">
           ${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'lg' })}
-          ${best ? `<p>${icon('star')}<span>${T('นักเดินทางชอบ<b>{what}</b>มากที่สุด ({score})', { what: best.label, score: best.score.toFixed(1) })}</span></p>` : ''}
+          ${best ? `<p>${icon('star')}<span>${T('นักเดินทางชอบ<b>{what}</b>มากที่สุด ({score})', { what: esc(best.label), score: best.score.toFixed(1) })}</span></p>` : ''}
           ${quote ? `<blockquote>“${esc(quote)}”</blockquote>` : ''}
           <button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button>
         </div>

@@ -10,7 +10,10 @@ export const useDicts = (lang, ...dicts) => { DICTS[lang] = Object.assign({}, ..
 export const hasDicts = (lang) => !!DICTS[lang];
 export const missing = new Set();
 
-/** the text in `lang`, with {name} filled from vars */
+/** the text in `lang`, with {name} filled from vars. It is text, not HTML: a value goes in as it is, since most of
+    it is shown by pop-ups, toasts and the kit's labels, which write text as text (escaped here, Mike's Bikes would read
+    Mike&#39;s Bikes there). Written into HTML, a value from outside goes through esc() first:
+    node scripts/check-t-html.mjs finds the ones that do not (server/test/t-html.test.js runs it) */
 export function translate(lang, th, vars) {
   let s = th.replace(/·[a-z0-9]+$/, '');   // 'X·1' is the singular form's key (Thai has no plural, so it reads the same); 'X·tab' and the like tell apart one Thai word with two meanings
   if (lang !== 'th') {

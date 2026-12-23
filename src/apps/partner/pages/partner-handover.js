@@ -70,7 +70,7 @@ const slotsOf = (b) => b.lines.flatMap((l) => Array.from({ length: l.qty }, () =
 const tile = (slot, side, label) => `<div class="cn-hand__tile" data-tile="${slot}-${side}">
   <label class="cn-hand__shot"><input type="file" accept="image/jpeg,image/png,image/*" capture="environment" data-shot data-slot="${slot}" data-side="${side}" hidden>
     <span class="cn-hand__ph">${icon('image')}<small>${label}</small></span></label>
-  <button type="button" class="cn-hand__see" data-see hidden aria-label="${T('ดูรูปด้าน{side}', { side: label })}">${icon('eye')}</button>
+  <button type="button" class="cn-hand__see" data-see hidden aria-label="${T('ดูรูปด้าน{side}', { side: esc(label) })}">${icon('eye')}</button>
 </div>`;
 
 const bikeOptions = (model, bikes) => {
@@ -107,7 +107,7 @@ const outForm = (b, bikes) => {
 const thumbs = (photos, stage, slot) => {
   const order = SIDES.map(([k]) => k);
   const mine = photos.filter((p) => p.stage === stage && p.slot === slot).sort((a, z) => order.indexOf(a.side) - order.indexOf(z.side));
-  return mine.length ? `<div class="cn-hand__thumbs">${mine.map((p) => `<button type="button" class="cn-hand__thumb" data-photo="${esc(p.id)}" data-gallery="${stage}-${slot}" aria-label="${T('รูปด้าน{side}', { side: word(SIDES, p.side) })}"><span></span></button>`).join('')}</div>` : '';
+  return mine.length ? `<div class="cn-hand__thumbs">${mine.map((p) => `<button type="button" class="cn-hand__thumb" data-photo="${esc(p.id)}" data-gallery="${stage}-${slot}" aria-label="${T('รูปด้าน{side}', { side: esc(word(SIDES, p.side)) })}"><span></span></button>`).join('')}</div>` : '';
 };
 
 /** what was written at hand-over, for one bike */
@@ -128,7 +128,7 @@ const inForm = (b, h, photos) => {
   <div class="cn-hand__money">
     ${C.field(T('ค่าน้ำมัน (บาท)'), `<input class="gk-input" name="fuelCharge" type="number" inputmode="numeric" min="0" value="0">`, '<span class="cn-hand__auto" data-why="fuel"></span>')}
     ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`,
-      `${late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: late }) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
+      `${late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: esc(late) }) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
     ${C.field(T('ค่าเสียหาย (บาท)'), `<input class="gk-input" name="damageCharge" type="number" inputmode="numeric" min="0" value="0">`)}
     ${C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${h.depositAmount / 100}" value="${h.depositAmount / 100}">`,
       `${T('มัดจำที่เก็บไว้')} ${baht(h.depositAmount / 100)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}

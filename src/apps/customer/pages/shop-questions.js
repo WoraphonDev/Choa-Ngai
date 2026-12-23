@@ -37,7 +37,7 @@ export function mountQuestions(el, shop, route) {
       const waiting = mine.filter((q) => q.status === 'open'), hidden = mine.filter((q) => q.status === 'hidden').length;
       box.innerHTML = `${waiting.length || hidden ? `<div class="cn-qa__minebox"><b>${T('คำถามของคุณ')}</b>
           ${waiting.length ? `<ul class="cn-qalist">${waiting.map(mineHTML).join('')}</ul>` : ''}
-          ${hidden ? `<p class="cn-qa__hidden">${icon('info')}${T('ร้านเลือกไม่แสดงคำถามของคุณ {n} ข้อในหน้าร้าน', { n: hidden })}</p>` : ''}</div>` : ''}
+          ${hidden ? `<p class="cn-qa__hidden">${icon('info')}${T('ร้านเลือกไม่แสดงคำถามของคุณ {n} ข้อในหน้าร้าน', { n: esc(hidden) })}</p>` : ''}</div>` : ''}
         ${page.total ? `<ul class="cn-qalist">${page.list.map((q) => qaHTML(q, shop, { highlight })).join('')}</ul>
           ${page.total > SHOW ? `<button type="button" class="gk-btn" data-allq>${T('ดูคำถามทั้งหมด ({n})', { n: page.total })}</button>` : ''}`
           : `<p class="cn-muted cn-qa__none">${T('ยังไม่มีคำถาม ถามเป็นคนแรกได้เลย')}</p>`}`;

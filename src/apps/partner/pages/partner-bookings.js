@@ -84,7 +84,7 @@ export default function bookingsPage() {
     const server = store.shopBookingCounts(), older = server && !s.q ? Math.max(0, (server[s.view] ?? 0) - all.length) : 0;
     const loadMore = server ? C.btn(s.q ? T('ค้นในการจองที่เหลือ') : T('โหลดการจองเพิ่ม'), { attrs: 'data-older' }) : '';
     if (!all.length && !older) {
-      return s.q ? (server ? `${C.empty('search', T('ไม่พบในการจองที่โหลดไว้'), T('ค้นในการจองที่เหลือได้'))}<p class="cn-blist__more">${loadMore}</p>` : '') || C.empty('search', T('ไม่พบการจองที่ตรงกับ “{q}”', { q: esc(s.q) }), T('ใน{view} ลองค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร หรือดูแท็บ “ทั้งหมด”', { view: v.label }))
+      return s.q ? (server ? `${C.empty('search', T('ไม่พบในการจองที่โหลดไว้'), T('ค้นในการจองที่เหลือได้'))}<p class="cn-blist__more">${loadMore}</p>` : '') || C.empty('search', T('ไม่พบการจองที่ตรงกับ “{q}”', { q: esc(s.q) }), T('ใน{view} ลองค้นด้วยชื่อ หมายเลขการจอง หรือเบอร์โทร หรือดูแท็บ “ทั้งหมด”', { view: esc(v.label) }))
         : C.empty('book', v.empty, s.view === 'all' ? T('เมื่อมีลูกค้าจองผ่านเว็บ การจองจะขึ้นที่นี่ และร้านจะได้อีเมลแจ้งทุกครั้ง') : '');
     }
     if (!all.length) return `<p class="cn-blist__more">${loadMore}</p>`;   // only older ones are in this tab, or a search found nothing yet
@@ -95,7 +95,7 @@ export default function bookingsPage() {
       body = days.map((d) => `<section class="cn-blist__day"><h3 class="cn-h4">${d.day === t ? `${T('วันนี้')} · ` : ''}${dLong(d.day)}<small>${T(d.items.length === 1 ? '{n} การจอง·1' : '{n} การจอง', { n: d.items.length })} · ${bikesText(d.items.reduce((n, b) => n + b.lines.reduce((m, l) => m + l.qty, 0), 0))}</small></h3>
         <ul class="cn-blist">${d.items.map((b) => row(b, t)).join('')}</ul></section>`).join('');
     } else body = `<ul class="cn-blist">${list.map((b) => row(b, t)).join('')}</ul>`;
-    return `${body}<p class="cn-blist__more"><small class="cn-muted">${T('แสดง {n} จาก {total} การจอง', { n: list.length, total: all.length + older })}</small>${all.length > list.length ? C.btn(T('แสดงเพิ่มอีก {n}', { n: Math.min(PAGE, all.length - list.length) }), { attrs: 'data-more' }) : loadMore}</p>`;
+    return `${body}<p class="cn-blist__more"><small class="cn-muted">${T('แสดง {n} จาก {total} การจอง', { n: list.length, total: esc(all.length + older) })}</small>${all.length > list.length ? C.btn(T('แสดงเพิ่มอีก {n}', { n: Math.min(PAGE, all.length - list.length) }), { attrs: 'data-more' }) : loadMore}</p>`;
   };
 
   return {

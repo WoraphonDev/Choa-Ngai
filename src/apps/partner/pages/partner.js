@@ -69,7 +69,7 @@ const overview = {
     return `
     ${over.length ? `<section class="cn-over" data-rise role="alert">
       <div class="cn-over__head">${icon('alert')}<span><b>${T('จองซ้อน {n} รายการ ต้องจัดการ', { n: over.length })}</b><small>${T('การจองเหล่านี้ยืนยันกับลูกค้าแล้ว แต่ระบบหลังร้าน (PMS) ไม่มีรถว่างให้ หารถให้ลูกค้าแล้วกด "จัดรถทดแทนแล้ว" หรือยกเลิกและแจ้งลูกค้า ภายในเวลาที่กำหนด ถ้าเกินเวลา ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นได้ และทีมงานจะโทรหาร้าน')}</small></span></div>
-      ${over.map((b) => `<div class="cn-over__row"><span><a href="#/bookings/${b.id}"><b>${esc(riderName(b))}</b></a><small>${T('การจอง {id}', { id: b.id })} · ${dShort(b.from)} – ${dShort(b.to)} · ${T('โทร {phone}', { phone: esc(b.guest.phone) })}</small>
+      ${over.map((b) => `<div class="cn-over__row"><span><a href="#/bookings/${b.id}"><b>${esc(riderName(b))}</b></a><small>${T('การจอง {id}', { id: esc(b.id) })} · ${dShort(b.from)} – ${dShort(b.to)} · ${T('โทร {phone}', { phone: esc(b.guest.phone) })}</small>
           <small class="cn-over__miss">${T('ขาด: {list}', { list: (b.pmsShort || []).map((x) => `${esc(MODELS[x.model]?.name ?? x.model)} ${bikesText(x.qty)}`).join(', ') })}</small>
           ${b.overbooking ? `<span class="cn-over__due">${b.overbooking.late ? C.tag(T('เกินเวลาแล้ว ลูกค้ายกเลิกฟรีได้'), 'bad') : `${C.tag(T('เหลือ {time}', { time: leftText(b.overbooking.deadline) }), 'warn')}<small>${T('จัดการก่อน {day} {time} น.', { day: dShort(b.overbooking.deadline), time: new Date(b.overbooking.deadline).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) })}</small>`}</span>` : ''}</span>
         <span class="cn-over__acts">${C.btn(T('จัดรถทดแทนแล้ว'), { size: 'sm', variant: 'primary', icon: 'check', attrs: `data-over="replaced" data-id="${b.id}"` })}${mayEdit() ? C.btn(T('ยกเลิกและแจ้งลูกค้า'), { size: 'sm', attrs: `data-over="cancel" data-id="${b.id}"` }) : ''}</span></div>`).join('')}
@@ -77,7 +77,7 @@ const overview = {
     </section>` : ''}
     <div class="cn-kpis" data-rise>
       ${C.kpi(T('รายได้ 30 วัน'), C.num(ota + walk, '฿'), T('ผ่าน {brand} {amount}', { brand: BRAND, amount: baht(ota) }))}
-      ${C.kpi(T('การจอง 30 วัน'), C.num(nMonth), T('{n} รายการผ่าน {brand}', { n: nOta, brand: BRAND }))}
+      ${C.kpi(T('การจอง 30 วัน'), C.num(nMonth), T('{n} รายการผ่าน {brand}', { n: esc(nOta), brand: BRAND }))}
       ${C.kpi(T('รถที่ออกวันนี้'), `${C.num(out)} <small>/ ${bikesText(units)}</small>`, T('อัตราการใช้รถ {pct}%', { pct: units ? Math.round((out / units) * 100) : 0 }))}
       ${s.reviews ? C.kpi(T('คะแนนรีวิว'), C.num(s.score, '', '', 1), T('{n} รีวิว', { n: s.reviews })) : C.kpi(T('คะแนนรีวิว'), '–', T('ยังไม่มีรีวิว'))}
     </div>

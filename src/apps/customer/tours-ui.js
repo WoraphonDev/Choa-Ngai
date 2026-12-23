@@ -221,7 +221,7 @@ export const tourBookingCard = (b) => {
   return `<article class="gk-card cn-trip cn-trip--tour">
     <a class="cn-trip__photo" href="#/tours/booking/${b.ref}" data-tourbooking="${b.ref}" tabindex="-1" aria-hidden="true"><img src="${esc(b.trip.photo || '')}" alt="" loading="lazy"></a>
     <div class="cn-trip__main">
-      <p class="cn-trip__top">${C.tag(label, tone)}${C.tag(T('ทริป'), 'accent')}${b.bikeRef ? `<span>${icon('moto')}${T('จองพร้อมรถ {ref}', { ref: b.bikeRef })}</span>` : ''}</p>
+      <p class="cn-trip__top">${C.tag(label, tone)}${C.tag(T('ทริป'), 'accent')}${b.bikeRef ? `<span>${icon('moto')}${T('จองพร้อมรถ {ref}', { ref: esc(b.bikeRef) })}</span>` : ''}</p>
       <h3><a href="#/tours/booking/${b.ref}" data-tourbooking="${b.ref}">${esc(tx(b.trip.title))}</a></h3>
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.day)} · ${b.start}${b.end ? `–${b.end}` : ''}</p>
       <p class="cn-trip__meta">${icon('store')}${esc(tx(b.shop.name))} · ${people(b)}</p>
