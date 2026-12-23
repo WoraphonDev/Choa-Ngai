@@ -1732,6 +1732,7 @@ export default {
   "เพิ่ม passkey ให้บัญชีนี้": "Adding a passkey to this account",
   "ลบ passkey ออกจากบัญชีนี้": "Removing a passkey from this account",
   "คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม": "You already have {n} bookings not picked up yet. Pick one up or cancel it before booking more.",
+  "ร้านนี้จองค้างไว้ได้ไม่เกิน {n} คันในช่วงวันเดียวกัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง": "You can hold at most {n} bikes at this shop for the same days. For a bigger group, contact the shop directly.",
   "จองรถค้างไว้ได้รวมไม่เกิน {n} คัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง": "You can hold at most {n} bikes in open bookings. For a bigger group, contact the shop directly.",
   "เชื่อมต่อระบบไม่ได้ในตอนนี้": "We can't connect right now",
   "ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ": "Check your internet connection and try again. Your bookings are safe.",
@@ -1788,5 +1789,6 @@ export default {
   "บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมช่วยเหลือ": "This account cannot make new bookings right now. Please contact support",
   "คุณมีการจองแบบจ่ายที่ร้านที่ยังไม่รับรถครบ {max} รายการแล้ว": "You already have {max} pay-at-shop bookings waiting for pick-up",
   "จองรถค้างไว้ได้ไม่เกิน {max} คันต่อบัญชี": "An account can hold at most {max} bikes at a time",
+  "จองรถค้างไว้ที่ร้านเดียวได้ไม่เกิน {max} คันในช่วงวันเดียวกัน": "An account can hold at most {max} bikes at one shop for the same days",
   "ลองหลายครั้งเกินไป รอสักครู่แล้วลองใหม่": "Too many tries. Wait a moment and try again",
 };

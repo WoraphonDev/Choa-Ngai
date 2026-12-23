@@ -55,6 +55,7 @@ const WORDS = {
   customer_blocked: (v) => T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมช่วยเหลือ'),
   too_many_open_bookings: (v) => T('คุณมีการจองแบบจ่ายที่ร้านที่ยังไม่รับรถครบ {max} รายการแล้ว', v),
   too_many_open_bikes: (v) => T('จองรถค้างไว้ได้ไม่เกิน {max} คันต่อบัญชี', v),
+  too_many_open_bikes_at_shop: (v) => T('จองรถค้างไว้ที่ร้านเดียวได้ไม่เกิน {max} คันในช่วงวันเดียวกัน', v),
   too_many_tries: (v) => T('ลองหลายครั้งเกินไป รอสักครู่แล้วลองใหม่'),
   /* the back office, in Thai only */
   booking_money_not_ready: () => 'การจองนี้ยังไม่ถึงขั้นคืนหรือโอนเงิน',

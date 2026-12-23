@@ -12,7 +12,7 @@ while IFS= read -r line; do export "$line"; done < <(scripts/db/local-db.sh test
 export BOOKING_OTHER_EMAILS_PER_DAY=100000
 # and they keep many bookings open with one account at once: the open-booking limits (0072, FIX-06) are raised the same
 # way; security.test.js checks the real ones with its own app
-export BOOKING_MAX_OPEN=100000 BOOKING_MAX_OPEN_BIKES=100000
+export BOOKING_MAX_OPEN=100000 BOOKING_MAX_OPEN_BIKES=100000 BOOKING_MAX_OPEN_BIKES_PER_SHOP=100000
 [ $# -eq 0 ] && set -- 'server/test/*.test.js'
 # variables already set win over .env, so the tests reach chounngang_test
 PAYMENTS=off exec node --env-file-if-exists=.env --test --test-concurrency=1 "$@"

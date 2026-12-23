@@ -173,6 +173,21 @@ export async function queueTeamMail(tx, kind, bookingId, { guest = true, shop = 
   return sent;
 }
 
+/** Fails when `uid` would hold more bikes at one shop, on days that overlap pickAt–returnAt, than
+    booking.max_open_bikes_per_shop (0075, FIX-06): the account's limits (0072) still let one free account take seven
+    bikes of one shop for the same days, which emptied three of its models. Counted: its pay-at-shop bookings there,
+    confirmed and not over, but `except`; `asking` is what it wants now. Other days and other shops are counted apart.
+    alone (changing one booking's dates): a booking with no other in the way may move, whatever its size, as it takes
+    no more bikes than it has. The caller holds the account's lock ('booking-open:' || uid). */
+async function shopLimit(tx, uid, shopId, { pickAt, returnAt, asking, except = null, alone = false, env = process.env }) {
+  const max = Number(env.BOOKING_MAX_OPEN_BIKES_PER_SHOP) || (await settingsOf(tx))['booking.max_open_bikes_per_shop'];
+  const [here] = await tx`select coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
+    where customer_id = ${uid} and shop_id = ${shopId} and status = 'confirmed' and payment_mode = 'at_shop' and return_at > now()
+      and id is distinct from ${except} and pick_at < ${returnAt} and return_at > ${pickAt}`;
+  if (alone && !here.bikes) return;
+  if (here.bikes + asking > max) fail(409, 'too_many_open_bikes_at_shop', { max, open: here.bikes, asking });
+}
+
 /** onQueued: an email was queued (server/outbox.js sends it now rather than at its next look) */
 /** Make a booking in the caller's transaction: price it on the server, take the bikes for every day or fail (sold_out).
     Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }
@@ -188,13 +203,13 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
        yet), with booking.max_open_bikes bikes in all (0072, FIX-06). One whose return time has passed holds no bike any
        more: a shop that never marks "picked up" or "no-show" must not lock its customer out for good.
        `replacing`: the booking a move gives up */
+    const asking = input.lines.reduce((n, l) => n + l.qty, 0);
     if (!waiting) {
       await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
       const st = await settingsOf(tx);
       const maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
       const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
         where customer_id = ${uid} and status = 'confirmed' and payment_mode = 'at_shop' and return_at > now() and id is distinct from ${replacing}`;
-      const asking = input.lines.reduce((n, l) => n + l.qty, 0);
       const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
         : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
       if (over) fail(409, over[0], { ...over[1], asking });   // the route writes it into the team's history (limitHit)
@@ -203,6 +218,8 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     if (!shop) fail(404, 'unknown_shop');
     await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const days = daysOf(input.from, input.to, input.pick, input.drop);
+    const pickAt = `${input.from} ${input.pick}:00+07`, returnAt = `${input.to} ${input.drop}:00+07`;
+    if (!waiting) await shopLimit(tx, uid, shop.id, { pickAt, returnAt, asking, except: replacing, env });   // ...and at this shop, on these days
     const lines = (await loadOffers(tx, [shop.id], days)).get(shop.id);
     const wanted = new Map();
     const items = input.lines.map((l) => {
@@ -237,7 +254,6 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     if (waiting && total <= 0) fail(422, 'payments_not_ready');
     const bikes = items.reduce((n, i) => n + i.qty, 0);
     const pin = newPin();
-    const pickAt = `${input.from} ${input.pick}:00+07`, returnAt = `${input.to} ${input.drop}:00+07`;
 
     let booking;
     for (let attempt = 0; !booking && attempt < 5; attempt++) {
@@ -291,7 +307,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
     values (${c.get('userId')}, 'booking.limit_hit', 'core.users', ${c.get('userId')}, 'risky', ${tx.json({ code: e.code, ...e.extra, shop })},
             'บัญชีนี้จองแบบจ่ายที่ร้านค้างไว้ถึงขีดจำกัดแล้วยังพยายามจองเพิ่ม', 'api:customer')`).catch(() => {});
-  const LIMITS = new Set(['too_many_open_bookings', 'too_many_open_bikes']);
+  const LIMITS = new Set(['too_many_open_bookings', 'too_many_open_bikes', 'too_many_open_bikes_at_shop']);
 
   r.post('/bookings', async (c) => {
     const uid = userId(c);
@@ -633,6 +649,11 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (x.same) fail(422, 'same_dates');
       if (x.closed) fail(422, x.closed.code, x.closed);
       if (x.short.length) fail(409, 'sold_out', { model: x.short[0] });
+      /* not onto the days of another booking of theirs at this shop, past the limit for one shop: two bookings made
+         for different weeks and then moved together would hold what one booking may not (FIX-06) */
+      await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${c.get('userId')}, 0))`;
+      await shopLimit(tx, c.get('userId'), x.b.shopId, { pickAt: x.pickAt, returnAt: x.returnAt, except: x.b.id, alone: true, env,
+        asking: x.b.items.reduce((n, i) => n + i.quantity, 0) });
       const before = { pickAt: x.b.pickAt, returnAt: x.b.returnAt, rentalDays: x.b.rentalDays, totalAmount: x.b.totalAmount };
       await tx`select booking.change_dates(${x.b.id}, ${x.pickAt}::timestamptz, ${x.returnAt}::timestamptz, ${x.days.length})`;   // all days or sold_out
       for (const i of x.priced) {
@@ -655,7 +676,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       await queueAfterChange(tx, x.b.id, 'redeliver');
       await queueBookingMail(tx, 'dates_changed', x.b.id, { before: { pickAt: x.b.pickAt, returnAt: x.b.returnAt, days: x.b.rentalDays, total: x.b.totalAmount } });
       return c.json({ booking: await travellerDetail(tx, tx`b.id = ${x.b.id}`) });
-    });
+    }).catch(async (e) => { if (LIMITS.has(e?.code)) await limitHit(c, e); throw e; });
     onQueued();
     return res;
   });

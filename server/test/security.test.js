@@ -384,6 +384,60 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       } finally { for (const r of made) await cancel(r); }
     });
 
+    it('FIX-06 · and at one shop at most 6 bikes on days that overlap, in one booking or in several', async () => {
+      /* the real limits, the shop's included; then the same with 2 at one shop, so that the steps below ask for a bike or
+         two each: how many bikes the sample shops have free changes from week to week. `loose`: no limits, as test-api.sh */
+      const appWith = (over) => { const env = { ...process.env, ...over }; for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
+        return createApp({ sql, worker, auth, devLogin: true, env, log: { error: () => {} } }); };
+      const real = { BOOKING_MAX_OPEN: undefined, BOOKING_MAX_OPEN_BIKES: undefined };
+      const strict = appWith({ ...real, BOOKING_MAX_OPEN_BIKES_PER_SHOP: undefined }), two = appWith({ ...real, BOOKING_MAX_OPEN_BIKES_PER_SHOP: '2' });
+      const loose = appWith({ BOOKING_MAX_OPEN: '100000', BOOKING_MAX_OPEN_BIKES: '100000', BOOKING_MAX_OPEN_BIKES_PER_SHOP: '100000' });
+      const who = 'reviewer7@example.com';
+      const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: who } })).json.token;
+      const made = [], from = addDays(todayTh(), 150);
+      const post = async (app, path, body) => {
+        const res = await app.request(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+        return { status: res.status, json: await res.json().catch(() => null) };
+      };
+      /* three days from `start`, 10:00 to 10:00 */
+      const bookAt = async (shop, bikes, start = from, app = two) => {
+        const r = await post(app, '/bookings', { shop, lines: bikes.map(([model, qty]) => ({ model, plan: 'flex', qty })), guest: { ...guest, email: who }, from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' });
+        if (r.status === 201) made.push(r.json.booking.refNo);
+        return r;
+      };
+      const move = (ref, start) => post(two, `/bookings/${ref}/change-dates`, { from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' });
+      const refused = (r) => [r.status, r.json?.error, r.json?.max, r.json?.open, r.json?.asking];
+      const cancel = (ref) => call(`/bookings/${ref}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
+      try {
+        /* the tester's account emptied three of the shop's models with seven bikes: seven in one booking is refused (0075) */
+        assert.deepEqual(refused(await bookAt('nimman-wheels', [['scoopy', 3], ['click125', 2], ['click160', 2]], from, strict)), [409, 'too_many_open_bikes_at_shop', 6, 0, 7]);
+        /* from here the limit is 2. One bike; two more in a second booking, on days that overlap the first: refused, and the team sees it */
+        assert.equal((await bookAt('nimman-wheels', [['scoopy', 1]])).status, 201);
+        assert.deepEqual(refused(await bookAt('nimman-wheels', [['click125', 2]], addDays(from, 2))), [409, 'too_many_open_bikes_at_shop', 2, 1, 2]);
+        const [log] = await worker`select count(*)::int as n from sys.audit_log a join core.users u on u.id = a.actor_user_id
+          where u.email = ${who} and a.action = 'booking.limit_hit' and a.after->>'code' = 'too_many_open_bikes_at_shop'`;
+        assert.ok(log.n >= 2, 'the team sees the account that hit the limit');
+        /* one more fits */
+        assert.equal((await bookAt('nimman-wheels', [['click125', 1]], addDays(from, 2))).status, 201);
+        /* another shop is counted apart */
+        const other = await bookAt('oldcity-riders', [['scoopy', 1], ['click125', 1]]);
+        assert.equal(other.status, 201, JSON.stringify(other.json));
+        assert.equal((await cancel(made.pop())).status, 200);
+        /* and so are days that do not overlap: from the hour the first booking ends, only the second one's bike is in the way */
+        assert.equal((await bookAt('nimman-wheels', [['scoopy', 1]], addDays(from, 3))).status, 201);
+        /* nor do two bookings made for different days come together later: the third, moved onto the days of the first */
+        const third = made.at(-1);
+        assert.deepEqual(refused(await move(third, from)), [409, 'too_many_open_bikes_at_shop', 2, 2, 1]);
+        assert.equal((await move(third, addDays(from, 10))).status, 200);   // days of its own: it moves
+        /* a booking larger than the limit (made while the limit was higher) still moves when no other is in its way: it
+           takes no more bikes than it has */
+        const big = await bookAt('oldcity-riders', [['scoopy', 1], ['click125', 2]], addDays(from, 20), loose);
+        assert.equal(big.status, 201, JSON.stringify(big.json));
+        assert.equal((await move(made.at(-1), addDays(from, 24))).status, 200);
+        assert.deepEqual(refused(await bookAt('oldcity-riders', [['scoopy', 1]])).slice(0, 2), [409, 'too_many_open_bookings']);   // the account's own limits stay
+      } finally { for (const r of made) await cancel(r); }
+    });
+
     it('FIX-22 · forty PIN tries sent at once: five are checked, the rest are refused', async () => {
       const ref = `7${String(Date.now()).slice(-9)}`.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1.$2.$3');
       const tries = await Promise.all(Array.from({ length: 40 }, (_, i) => call('/bookings/find', { method: 'POST', body: { ref, pin: String(1000 + i) }, headers: { 'x-forwarded-for': '198.51.100.9' } })));
