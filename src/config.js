@@ -44,6 +44,7 @@ export const SETTINGS = {
   'booking.addons_cutoff_hours': 2,      // add-ons can be added to a confirmed booking until this long before pick-up
   'booking.max_open_bookings': 3,        // pay-at-shop bookings an account may hold confirmed and not yet picked up (0072)
   'booking.max_open_bikes': 10,          // ...and the bikes in them, in all
+  'booking.max_open_bikes_per_shop': 6,  // ...and at one shop, on days that overlap (0075)
   'booking.contact_days': 7,             // the shop sees the traveller's email and phone until this many days after the return
   'reminder.pickup_hours': 26, 'reminder.return_hours': 14, 'reminder.review_after_hours': 20,
   'admin.pickup_overdue_hours': 3, 'admin.low_review_score': 5, 'admin.question_waiting_days': 2, 'admin.no_show_days': 90,
