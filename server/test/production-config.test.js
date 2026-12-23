@@ -87,3 +87,35 @@ test('an env value that takes the place of a back-office setting is warned about
     assert.deepEqual(checkProductionConfig({ ...env, [name]: '100000' }, { service: 'api' }).errors, []);   // a warning, the check still passes
   }
 });
+
+test('the limit on bookings for other addresses is warned about when it is switched off or cannot be read', () => {
+  const NAME = 'BOOKING_OTHER_EMAILS_PER_DAY';
+  const about = (value, service = 'api') => checkProductionConfig({ NODE_ENV: 'production', ...(value === undefined ? {} : { [NAME]: value }) }, { service })
+    .warnings.filter((w) => w.includes(NAME));
+  /* every limit the server reads from env alone, with its default in the code (Number(env.X) || 5), found in its source:
+     a new one fails here until the check knows it */
+  const dir = new URL('../', import.meta.url);
+  const found = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !/^(test|node_modules)\//.test(f))
+    .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/Number\(env\.([A-Z_]+)\) \|\| (\d+)/g)].map((m) => `${m[1]}=${m[2]}`));
+  assert.deepEqual(found, [`${NAME}=5`]);
+
+  for (const ok of [undefined, '', '1', '5', '20', '50']) assert.deepEqual(about(ok), [], `${ok} is fine`);
+  /* the tests' own value (scripts/db/test-api.sh) and anything else that is no limit at all */
+  for (const high of ['51', '100000']) {
+    const said = about(high);
+    assert.equal(said.length, 1, high);
+    assert.match(said[0], /above 50/);
+    assert.match(said[0], /5 when not set/);
+    assert.ok(!said[0].includes('100000'));   // the value is not printed
+  }
+  /* the API would read these as 5 (0, a word) or refuse every booking for a friend (below 0) */
+  for (const bad of ['0', 'off', '-1', '2.5', '1e3']) {
+    const said = about(bad);
+    assert.equal(said.length, 1, bad);
+    assert.match(said[0], /whole number above 0/);
+  }
+  assert.deepEqual(checkProductionConfig({ NODE_ENV: 'production', [NAME]: '100000' }, { service: 'api' }).errors
+    .filter((e) => e.includes(NAME)), []);   // a warning: it does not stop the start
+  assert.equal(about('100000', 'all').length, 1);     // deploy/.env as a whole
+  assert.deepEqual(about('100000', 'admin'), []);     // the back office does not take bookings
+});
