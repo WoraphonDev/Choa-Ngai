@@ -2074,6 +2074,28 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-cph__crop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cn-cph__crop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, .08) 46%, rgba(0, 0, 0, 0) 70%); z-index: 1; }
 .cn-cph__crop b { position: absolute; inset: 8px 10px auto; z-index: 2; font-size: var(--gk-fs-sm); font-weight: var(--gk-w-bold); text-shadow: 0 1px 2px rgba(0, 0, 0, .4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* รุ่นรถ: several photos in the same box (0077, แบบ 1 in output/design/model-photos). How many on the small photo of
+   the list; in the box the picked photo large, the others in a strip under it, and how the site cuts the picked one */
+.cn-cph__th { position: relative; }
+.cn-cph__n { position: absolute; right: 3px; bottom: 3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: rgb(0 0 0 / .62); color: #fff;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; font-style: normal; }
+.cn-cph__count { margin-left: auto; font-weight: 500; color: var(--gk-muted); font-size: var(--gk-fs-xs); white-space: nowrap; }
+.cn-cph__stage { min-width: 0; }
+.cn-cph__img.is-still { cursor: default; }
+.cn-cph__strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; margin-top: 8px; }   /* five across in the narrow box, never smaller than 40 px */
+.cn-cph__st { aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 0; padding: 0; background: var(--gk-card-2); color: var(--gk-muted); cursor: pointer; display: grid; place-items: center; }
+.cn-cph__st img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cn-cph__st[aria-pressed="true"], .cn-cph__st:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 2px; }
+.cn-cph__st--add { border: 1.5px dashed var(--gk-line); background: none; }
+.cn-cph__st--add:hover { border-color: var(--gk-accent); color: var(--gk-accent-2); }
+.cn-cph__st--add svg { width: 16px; height: 16px; }
+.cn-cph__st:disabled { opacity: .55; cursor: progress; }
+.cn-cph__cuts { display: grid; grid-template-columns: 1fr 1.33fr; gap: 10px; align-items: end; max-width: 420px; }
+.cn-cph__cuts figure { margin: 0; min-width: 0; }
+.cn-cph__cuts figcaption { font-size: var(--gk-fs-xs); color: var(--gk-muted); margin-top: 4px; }
+.cn-cph__cut { aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--gk-card-2); }
+.cn-cph__cut--43 { aspect-ratio: 4 / 3; }
+.cn-cph__cut img { width: 100%; height: 100%; object-fit: cover; display: block; }
 @container cph (min-width: 400px) {
   .cn-cph__pic { grid-template-columns: 200px minmax(0, 1fr); gap: 14px; }
   .cn-cph__crops { grid-template-columns: 2fr 1.33fr; max-width: 520px; }
@@ -2086,6 +2108,15 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
   .cn-cat__table .cn-cph__th { width: 48px; }
   .cn-cat__table .cn-cph__name { gap: 8px; }
 }
+/* รุ่นรถ has six columns and longer names: while it is a table its cells sit closer, and the name keeps the width of
+   "Yamaha Grand Filano" so it stays on one line beside its photo (a longer name wraps; the other columns give way) */
+@container (min-width: 713px) {
+  .cn-cat__table--bike-models thead th, .cn-cat__table--bike-models tr[data-id] > td { padding-inline: 12px; }
+  .cn-cat__table--bike-models .cn-cph__name > div { min-width: 140px; }
+}
+@container (min-width: 713px) and (max-width: 1100px) { .cn-cat__table--bike-models thead th, .cn-cat__table--bike-models tr[data-id] > td { padding-inline: 10px; } }
+/* and its count column's heading takes two lines ("รายการรถของร้านที่ใช้" is wider than any number under it) */
+.cn-cat__table--bike-models th.cn-cat__used { white-space: normal; min-width: 96px; line-height: 1.25; }
 /* and just above the card layout (an iPad upright with the sidebar collapsed) even that is too wide, so the table with
    photos turns into cards a little earlier than the other lists do: the same rules as the 600 px block below */
 @container (min-width: 601px) and (max-width: 712px) {

@@ -133,8 +133,13 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
 
   r.get('/models', (c) => withCtx(sql, {}, async (tx) => c.json({
     types: await tx`select code, name_th, name_en, icon from catalog.bike_types where archived_at is null order by sort_order`,
-    models: await tx`select m.code, m.name, t.code as type, m.engine_cc, m.gear, m.tank_litres, m.seats, m.needs_big_bike_licence, m.description_th
-                     from catalog.bike_models m join catalog.bike_types t on t.id = m.bike_type_id where m.archived_at is null order by m.engine_cc, m.name`,
+    /* photos: the model's own in their order, what the back office set (0077); none = the pages draw one */
+    models: (await tx`select m.code, m.name, t.code as type, m.engine_cc, m.gear, m.tank_litres, m.seats, m.needs_big_bike_licence, m.description_th,
+                       (select coalesce(json_agg(json_build_object('key', md.storage_key, 'author', md.author, 'licence', md.licence) order by bp.sort_order, bp.created_at), '[]'::json)
+                          from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id
+                          where bp.bike_model_id = m.id and bp.archived_at is null and md.archived_at is null) as photos
+                     from catalog.bike_models m join catalog.bike_types t on t.id = m.bike_type_id where m.archived_at is null order by m.engine_cc, m.name`)
+      .map((m) => ({ ...m, photos: m.photos.map((p) => ({ src: photoUrl(p.key), author: p.author || null, licence: p.licence || null })) })),
     facilities: await tx`select code, name_th, name_en, icon from catalog.facilities where archived_at is null order by code`,
   })));
 

@@ -108,10 +108,22 @@ const KINDS = {
     fixed: ['code'],
     list: (tx) => tx`select m.id, m.code, m.name, m.bike_type_id, t.name_th as type_name, m.engine_cc, m.gear, m.tank_litres, m.seats,
         m.needs_big_bike_licence, m.description_th, m.description_en, m.archived_at, m.row_version,
-        (select count(*) from shop.fleet_lines f where f.bike_model_id = m.id and f.archived_at is null)::int as used
+        (select count(*) from shop.fleet_lines f where f.bike_model_id = m.id and f.archived_at is null)::int as used,
+        (select coalesce(json_agg(json_build_object('id', bp.id, 'key', md.storage_key, 'width', md.width, 'height', md.height, 'author', md.author, 'licence', md.licence,
+                                  'at', coalesce(bp.updated_at, bp.created_at), 'by', u.display_name) order by bp.sort_order, bp.created_at), '[]'::json)
+           from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id left join core.users u on u.id = coalesce(bp.updated_by, bp.created_by)
+           where bp.bike_model_id = m.id and bp.archived_at is null and md.archived_at is null) as photos,
+        exists (select 1 from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id
+           where bp.bike_model_id = m.id and bp.archived_at is not null and md.storage_key like 'photos/%' and md.archived_at is null) as has_start_photos
       from catalog.bike_models m join catalog.bike_types t on t.id = m.bike_type_id
       order by m.archived_at is not null, t.sort_order, m.engine_cc, m.name`,
     used: (tx, id) => tx`select count(*)::int as n from shop.fleet_lines where bike_model_id = ${id} and archived_at is null`,
+    /* the model's photos in their order (0077): each with where it loads from and whether the team uploaded it (own);
+       canResetPhotos: a photo the site started with was taken off and can come back */
+    out: (rows, storage) => rows.map(({ photos, hasStartPhotos, ...x }) => ({ ...x, maxPhotos: MODEL_PHOTOS, canResetPhotos: hasStartPhotos,
+      photos: (photos || []).map((p) => { const own = p.key.startsWith('uploads/');
+        return { id: p.id, url: mediaUrl(storage, p.key), own, width: p.width, height: p.height, credit: [p.author, p.licence].filter(Boolean).join(' · ') || null,
+          at: own ? p.at : null, by: own ? p.by : null }; }) })),
   },
   facilities: {
     table: (tx) => tx`catalog.facilities`,
@@ -138,18 +150,36 @@ const cleanCover = async (bytes) => {
 };
 const coversOf = (tx, cityId) => tx`select cp.id, cp.media_id, md.storage_key as key from catalog.city_photos cp join content.media md on md.id = cp.media_id
   where cp.city_id = ${cityId} and cp.archived_at is null and cp.sort_order = 0 order by cp.created_at`;
-/* take a cover off: its row is archived, and its file goes too once no shop, model or other destination shows it
-   (content.media is shared, as in shop.remove_photo 0015). → the storage key to delete, or null */
-const dropCover = async (tx, cover) => {
-  await tx`update catalog.city_photos set archived_at = now() where id = ${cover.id}`;
-  const [m] = await tx`update content.media md set archived_at = now() where md.id = ${cover.mediaId} and md.archived_at is null and md.storage_key like 'uploads/%'
+/* take a photo off (table: catalog.city_photos or catalog.bike_model_photos): its row is archived, and its file goes
+   too once no shop, model or destination shows it (content.media is shared, as in shop.remove_photo 0015).
+   → the storage key to delete, or null */
+const dropPhoto = async (tx, table, photo) => {
+  await tx`update ${table} set archived_at = now() where id = ${photo.id}`;
+  const [m] = await tx`update content.media md set archived_at = now() where md.id = ${photo.mediaId} and md.archived_at is null and md.storage_key like 'uploads/%'
     and not exists (select 1 from catalog.city_photos x where x.media_id = md.id and x.archived_at is null)
     and not exists (select 1 from catalog.bike_model_photos x where x.media_id = md.id and x.archived_at is null)
     and not exists (select 1 from shop.shop_photos x where x.media_id = md.id and x.archived_at is null)
     returning md.storage_key`;
   return m?.storageKey || null;
 };
+const dropCover = (tx, cover) => dropPhoto(tx, tx`catalog.city_photos`, cover);
 const cityRow = async (tx, id, storage) => KINDS.cities.out((await KINDS.cities.list(tx)).filter((x) => x.id === id), storage)[0];
+
+/* ---------- a bike model's photos (0077, output/design/model-photos) ---------- */
+/* The live rows of catalog.bike_model_photos in their order, at most MODEL_PHOTOS of them: the site's search results,
+   shop pages and bookings read them from /api/models (routes/public.js; a shop page shows every one). A photo is
+   landscape or square, at least 960 × 720 px and at most 5 MB (the site cuts it 1:1 and 4:3), cleaned as a cover is. */
+const MODEL_PHOTOS = 4;
+const cleanModelPhoto = async (bytes) => {
+  const img = await cleanPhoto(bytes, { max: 1600, min: 720 });
+  if (img.width < img.height) throw Object.assign(new Error('portrait'), { code: 'portrait' });
+  if (img.width < 960) throw Object.assign(new Error('image_too_small'), { code: 'image_too_small' });
+  return img;
+};
+const modelPhotosOf = (tx, modelId) => tx`select bp.id, bp.media_id, bp.sort_order, md.storage_key as key from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id
+  where bp.bike_model_id = ${modelId} and bp.archived_at is null and md.archived_at is null order by bp.sort_order, bp.created_at`;
+const dropModelPhoto = (tx, photo) => dropPhoto(tx, tx`catalog.bike_model_photos`, photo);
+const modelRow = async (tx, id, storage) => KINDS['bike-models'].out((await KINDS['bike-models'].list(tx)).filter((x) => x.id === id), storage)[0];
 const AUDIT_TABLE = { cities: 'catalog.cities', 'bike-types': 'catalog.bike_types', 'bike-models': 'catalog.bike_models', facilities: 'catalog.facilities' };
 
 /* the row's columns from the input: lat/lng become the city's point */
@@ -404,6 +434,90 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
       const [start] = back ? await tx`select storage_key from content.media where id = ${back.mediaId}` : [];
       await audit(tx, c, { action: 'catalog.photo_reset', entityType: 'catalog.cities', entityId: id, before: { photo: own[0].key }, after: { photo: start?.storageKey ?? null }, why });
       return { row: await cityRow(tx, id, storage), gone };
+    });
+    if (storage) for (const k of done.gone) await storage.remove(k).catch(() => {});
+    return c.json({ row: done.row });
+  });
+
+  /* One more photo for a model, or a new one in the place of one it has (form field replace: that photo's id). The file
+     goes up on its own, apart from the form's บันทึก, and shows on the site at once. A photo taken out of its place is
+     archived: the team's own upload is deleted from the storage, one the site started with (photos/models/…) is kept
+     so the model can go back to it. A reason may come with the file. */
+  r.post('/catalog/bike-models/:id/photos', bodyLimit({ maxSize: COVER_MAX + 64 * 1024, onError: (c) => c.json({ error: 'file_too_large' }, 413) }), async (c) => {
+    adminOnly(c);
+    if (!storage) fail(503, 'no_storage');
+    const id = parse(uuid, c.req.param('id'));
+    const form = await c.req.parseBody().catch(() => fail(400, 'bad_form'));
+    if (!form.file || typeof form.file === 'string') fail(422, 'no_file');
+    if (form.file.size > COVER_MAX) fail(413, 'file_too_large');
+    const replace = typeof form.replace === 'string' && form.replace ? parse(uuid, form.replace) : null;
+    const img = await cleanModelPhoto(Buffer.from(await form.file.arrayBuffer())).catch((e) => fail(422, e.code || 'not_an_image'));
+    const why = typeof form.reason === 'string' && form.reason.trim().length >= 5 ? form.reason.trim().slice(0, 300) : replace ? 'เปลี่ยนรูปรุ่นรถ' : 'เพิ่มรูปรุ่นรถ';
+    const key = `uploads/models/${id}/${randomUUID()}.jpg`;
+    await storage.put(key, img.bytes);
+    try {
+      const done = await as(db, c, async (tx) => {
+        const [model] = await tx`select id from catalog.bike_models where id = ${id} and archived_at is null for update`;
+        if (!model) fail(404, 'not_found');
+        const live = await modelPhotosOf(tx, id), old = replace ? live.find((p) => p.id === replace) : null;
+        if (replace && !old) fail(409, 'changed');   // someone took that photo off first
+        if (!old && live.length >= MODEL_PHOTOS) fail(409, 'too_many', { max: MODEL_PHOTOS });
+        /* the same picture is stored once (content.media.sha256): one already there is used again, with its own file */
+        let [media] = await tx`select id, storage_key, archived_at from content.media where sha256 = ${img.sha256}`;
+        if (media && !media.archivedAt && live.some((p) => p.mediaId === media.id)) fail(422, 'unchanged');   // the model shows this picture already
+        let used = key;
+        if (!media) [media] = await tx`insert into content.media ${tx({ storageKey: key, mimeType: img.mime, width: img.width, height: img.height, byteSize: img.bytes.length, sha256: img.sha256 })} returning id`;
+        else if (media.archivedAt) await tx`update content.media set archived_at = null, storage_key = ${key}, byte_size = ${img.bytes.length} where id = ${media.id}`;   // removed before, its file deleted
+        else used = media.storageKey;
+        const gone = old ? [await dropModelPhoto(tx, old)].filter(Boolean) : [];
+        const at = old ? old.sortOrder : live.length ? Math.max(...live.map((p) => p.sortOrder)) + 1 : 0;
+        await tx`insert into catalog.bike_model_photos ${tx({ bikeModelId: id, mediaId: media.id, sortOrder: at })}
+                 on conflict (bike_model_id, media_id) do update set archived_at = null, sort_order = excluded.sort_order`;
+        await audit(tx, c, { action: 'catalog.model_photo', entityType: 'catalog.bike_models', entityId: id, before: { photo: old?.key ?? null },
+          after: { photo: used, width: img.width, height: img.height, photos: live.length + (old ? 0 : 1) }, why });
+        return { row: await modelRow(tx, id, storage), used, gone };
+      });
+      for (const k of [...done.gone, ...(done.used === key ? [] : [key])]) await storage.remove(k).catch(() => {});
+      return c.json({ row: done.row }, 201);
+    } catch (e) { await storage.remove(key).catch(() => {}); throw e; }
+  });
+
+  /* back to the photos the site started with: every upload of the team goes (its file too) and each starting photo
+     taken off comes back. A model added later has none to go back to: its photos are taken off one at a time */
+  r.delete('/catalog/bike-models/:id/photos', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('id'));
+    const why = parse(reason, c.req.query('reason'));
+    const done = await as(db, c, async (tx) => {
+      const [model] = await tx`select id from catalog.bike_models where id = ${id} for update`;
+      if (!model) fail(404, 'not_found');
+      const back = await tx`select bp.id, md.storage_key as key from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id
+        where bp.bike_model_id = ${id} and bp.archived_at is not null and md.storage_key like 'photos/%' and md.archived_at is null`;
+      if (!back.length) fail(422, 'unchanged');
+      const live = await modelPhotosOf(tx, id), gone = [];
+      for (const p of live.filter((x) => x.key.startsWith('uploads/'))) { const k = await dropModelPhoto(tx, p); if (k) gone.push(k); }
+      await tx`update catalog.bike_model_photos set archived_at = null where id = any(${back.map((x) => x.id)}::uuid[])`;
+      await audit(tx, c, { action: 'catalog.model_photo_reset', entityType: 'catalog.bike_models', entityId: id,
+        before: { photos: live.map((p) => p.key) }, after: { photos: (await modelPhotosOf(tx, id)).map((p) => p.key) }, why });
+      return { row: await modelRow(tx, id, storage), gone };
+    });
+    if (storage) for (const k of done.gone) await storage.remove(k).catch(() => {});
+    return c.json({ row: done.row });
+  });
+
+  /* take one photo off a model. The team's own upload is deleted; a starting photo is kept and can come back (above) */
+  r.delete('/catalog/bike-models/:id/photos/:photoId', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('id')), photoId = parse(uuid, c.req.param('photoId'));
+    const why = parse(reason, c.req.query('reason'));
+    const done = await as(db, c, async (tx) => {
+      const [model] = await tx`select id from catalog.bike_models where id = ${id} for update`;
+      if (!model) fail(404, 'not_found');
+      const live = await modelPhotosOf(tx, id), photo = live.find((p) => p.id === photoId);
+      if (!photo) fail(404, 'not_found');
+      const k = await dropModelPhoto(tx, photo);
+      await audit(tx, c, { action: 'catalog.model_photo_remove', entityType: 'catalog.bike_models', entityId: id, before: { photo: photo.key }, after: { photo: null, photos: live.length - 1 }, why });
+      return { row: await modelRow(tx, id, storage), gone: k ? [k] : [] };
     });
     if (storage) for (const k of done.gone) await storage.remove(k).catch(() => {});
     return c.json({ row: done.row });

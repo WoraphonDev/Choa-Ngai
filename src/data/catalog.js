@@ -252,10 +252,14 @@ export function shopFront(shop) {
 /* Real photos when there are some (src/data/photos.js), the drawn ones above and in art.js otherwise.
    Shops are made up, so no shop has a photo of its own front: a shop shows the place it is in and the bikes it rents. */
 const drawn = (m, shop, v = 0) => bikePhoto({ type: m.type, color: m.color, scene: shop ? cityOf(shop.city).scene : 'city', hue: hash(m.id) % 4 }, v);
+/* A model's photos: what the back office set for it (m.photos from GET /api/models: catalog.bike_model_photos, each
+   with its address in url) on the real backend, even when that is none; the files the site ships with otherwise. */
+const shotsOf = (m) => m.photos || modelShots(m.id);
+const shotSrc = (p) => p.url || photoSrc(p);
 /** The v-th photo of a model as one shop shows it (two shops with the same model start from different photos). */
-export function modelShot(m, shop, v = 0) { const s = modelShots(m.id); return s.length ? s[(hash(shop?.id || '') + v) % s.length] : null; }
-export const modelPhoto = (m, shop, v = 0) => { const s = modelShot(m, shop, v); return s ? photoSrc(s) : drawn(m, shop, v); };
-export const modelPhotos = (m, shop, n = 3) => { const k = modelShots(m.id).length; return Array.from({ length: k || n }, (_, v) => modelPhoto(m, shop, v)); };
+export function modelShot(m, shop, v = 0) { const s = shotsOf(m); return s.length ? s[(hash(shop?.id || '') + v) % s.length] : null; }
+export const modelPhoto = (m, shop, v = 0) => { const s = modelShot(m, shop, v); return s ? shotSrc(s) : drawn(m, shop, v); };
+export const modelPhotos = (m, shop, n = 3) => { const k = shotsOf(m).length; return Array.from({ length: k || n }, (_, v) => modelPhoto(m, shop, v)); };
 /** A photo of a destination (i picks among them). null when there is none. */
 export const placeShot = (cityId, i = 0) => { const s = placeShots(cityId); return s.length ? s[i % s.length] : null; };
 export const placePhoto = (cityId, i = 0) => { const c = cityOf(cityId); if (c?.photo && !i) return c.photo; const s = placeShot(cityId, i); return s ? photoSrc(s) : c?.photo || null; };   // the back office's photo first (catalog.city_photos)
@@ -269,8 +273,8 @@ export function shopPhotos(shop) {
   const out = [cover ? { src: photoSrc(cover), caption: `${shop.area}, ${city.name} · ${photoCredit(cover)}` } : { src: shopFront(shop), caption: `หน้าร้าน ${shop.name}` }];
   const lines = shop.fleet.map((l) => MODELS[l.model]);
   for (let v = 0; v < 2; v++) for (const m of lines) {
-    const s = modelShots(m.id);
-    if (s.length) { if (v < s.length) { const p = modelShot(m, shop, v); out.push({ src: photoSrc(p), caption: `${m.name} · ${photoCredit(p)}` }); } }
+    const s = shotsOf(m);
+    if (s.length) { if (v < s.length) { const p = modelShot(m, shop, v); out.push({ src: shotSrc(p), caption: p.author ? `${m.name} · ${photoCredit(p)}` : m.name }); } }   // the team's own photo has no photographer to name
     else if (!v) out.push({ src: drawn(m, shop, 0), caption: m.name });
   }
   return out;
@@ -396,6 +400,9 @@ const liveModel = (m, prev) => ({
   id: m.code ?? m.model, name: m.name ?? m.modelName, type: m.type, cc: m.engineCc, gear: m.gear,
   tank: m.tankLitres == null ? null : Number(m.tankLitres), seats: m.seats ?? null, note: m.descriptionTh ? t(m.descriptionTh) : '',
   color: prev?.color || COLORS[hash(m.code ?? m.model) % COLORS.length],   // only for the drawn picture when there is no photo
+  /* its photos as the back office keeps them (0077); a model that only a shop's line names has that line's one photo */
+  photos: Array.isArray(m.photos) ? m.photos.map((p) => ({ url: p.src, author: p.author || '', license: p.licence || '' }))
+    : m.photo ? [{ url: m.photo, author: '', license: '' }] : prev?.photos,
 });
 const FREE_ADDON = ['delivery', 'helmet2', 'rain', 'holder'];   // services that read "free …": true only while the shop gives that add-on away
 const PLAN_ORDER = ['flex', 'full', 'nonref'];
