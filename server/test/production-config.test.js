@@ -1,6 +1,7 @@
 /* Codex: production config checks do not expose values. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { checkProductionConfig } from '../../scripts/check-production-config.mjs';
 
 test('development config is rejected without exposing values', () => {
@@ -60,4 +61,29 @@ test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice setting
   assert.deepEqual(checkProductionConfig({ ...invoice, INVOICE_CHROMIUM: '/usr/bin/chromium' }, { service: 'admin' }).errors, []);
   assert.ok(has({ ...invoice, INVOICE_CHROMIUM: '/usr/bin/chromium', INVOICE_ISSUER_TAX_ID: '123' }, '13 digits', { service: 'admin' }));
   assert.ok(has({ ...env, DATABASE_ADMIN_URL: 'postgres://db/admin', BACKUP_BUCKET: 'b', BACKUP_PASSPHRASE: 'short' }, 'BACKUP_PASSPHRASE'));
+});
+
+test('an env value that takes the place of a back-office setting is warned about', () => {
+  const key = Buffer.alloc(32, 7).toString('base64');
+  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com',
+    ADMIN_URL: 'https://admin.example.com', PASSKEY_RP_ID: 'example.com', BETTER_AUTH_SECRET: 'x'.repeat(32),
+    PMS_SECRET_KEY: key, PIN_HASH_KEY: key, DATABASE_URL: 'postgres://db/app', DATABASE_WORKER_URL: 'postgres://db/worker',
+    STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com', S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private',
+    S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'key', UPLOAD_PUBLIC_URL: 'https://files.example.com', TRUST_PROXY: '2' };
+  const about = (extra, word) => checkProductionConfig({ ...env, ...extra }, { service: 'api' }).warnings.filter((w) => w.includes(word));
+  /* every place the server reads an env value before a setting (Number(env.X) || settings['a.b']), found in its source:
+     a new one fails here until the check knows it */
+  const dir = new URL('../', import.meta.url);
+  const found = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') && !/^(test|node_modules)\//.test(f))
+    .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/Number\(env\.([A-Z_]+)\) \|\| (?:\w+|\(await settingsOf\(\w+\)\))\['([a-z_.]+)'\]/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(found.map(([k]) => k).sort(), ['BOOKING_MAX_OPEN', 'BOOKING_MAX_OPEN_BIKES', 'BOOKING_MAX_OPEN_BIKES_PER_SHOP']);
+  assert.deepEqual(about({}, 'BOOKING_MAX'), []);   // not set: nothing said
+  for (const [name, setting] of found) {
+    const said = about({ [name]: '100000' }, name + ' ');
+    assert.equal(said.length, 1, name);
+    assert.ok(said[0].includes(setting), `${name} names ${setting}`);
+    assert.ok(!said[0].includes('100000'));   // the value is not printed
+    assert.deepEqual(about({ [name]: '0' }, name + ' '), [], `${name}=0 replaces nothing`);   // the server takes the setting then
+    assert.deepEqual(checkProductionConfig({ ...env, [name]: '100000' }, { service: 'api' }).errors, []);   // a warning, the check still passes
+  }
 });

@@ -2,6 +2,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+/* env values the API reads before a setting the team changes in the back office (server/routes/customer.js): the tests
+   raise the booking limits with them (scripts/db/test-api.sh). Set in production, a change under หลังบ้าน ›
+   ค่าตั้งค่ากลาง would quietly do nothing. server/test/production-config.test.js finds them in the server's source */
+const REPLACES = { BOOKING_MAX_OPEN: 'booking.max_open_bookings', BOOKING_MAX_OPEN_BIKES: 'booking.max_open_bikes',
+  BOOKING_MAX_OPEN_BIKES_PER_SHOP: 'booking.max_open_bikes_per_shop' };
+
 /* service: 'all' checks deploy/.env as a whole (the default); 'api' and 'admin' check what one container was given
    (deploy/docker-compose.yml): each must hold its own settings and not the other's (QA M15) */
 export function checkProductionConfig(env, { service = 'all' } = {}) {
@@ -73,6 +79,9 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   if (env.PMS_ALLOW_PRIVATE === '1') errors.push('PMS_ALLOW_PRIVATE must be off');
   if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');
   stripe(env, errors, [['STRIPE_CHECKOUT_KEY', 'STRIPE_CHECKOUT_MODE'], ['STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_MODE']]);
+  for (const [key, setting] of Object.entries(REPLACES)) {   // 0 or not a number: the API takes the setting
+    if (Number(env[key])) warnings.push(`${key} is set: it replaces the setting ${setting}, so changing that one in the back office does nothing. Remove it`);
+  }
   if (admin) adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls: false });
   if (service === 'all' && env.BACKUP_BUCKET?.trim() && (env.BACKUP_PASSPHRASE || '').length < 24) {
     errors.push('BACKUP_PASSPHRASE must have at least 24 characters: copies are encrypted before going to R2');
