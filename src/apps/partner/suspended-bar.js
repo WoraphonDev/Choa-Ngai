@@ -11,7 +11,7 @@ import { esc, LOCALE } from '../../ui.js';
 const when = (iso) => new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
 function details(shop, anchor) {
-  const contact = [COMPANY.email && `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>`, COMPANY.phone && `<a href="tel:${esc(COMPANY.phone.replace(/\s/g, ''))}">${esc(COMPANY.phone)}</a>`].filter(Boolean);
+  const contactHTML = [COMPANY.email && `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>`, COMPANY.phone && `<a href="tel:${esc(COMPANY.phone.replace(/\s/g, ''))}">${esc(COMPANY.phone)}</a>`].filter(Boolean);
   modal({
     anchor,
     title: T('ร้านถูกระงับชั่วคราว'),
@@ -28,7 +28,7 @@ function details(shop, anchor) {
           <li>${T('ลูกค้าจองใหม่ไม่ได้')}</li>
           <li>${T('โฆษณาและโปรแกรมร้านแนะนำไม่แสดง')}</li></ul></div>
       </div>
-      <p class="cn-muted">${contact.length ? T('ติดต่อทีมงาน: {contact}', { contact: contact.join(' · ') }) + ' · ' : ''}${T('ทีมงานเปิดร้านให้อีกครั้งเมื่อเรื่องนี้เรียบร้อย ทีมร้านได้รับแจ้งทางกระดิ่ง และเจ้าของร้านได้อีเมล')}</p>
+      <p class="cn-muted">${contactHTML.length ? T('ติดต่อทีมงาน: {contact}', { contact: contactHTML.join(' · ') }) + ' · ' : ''}${T('ทีมงานเปิดร้านให้อีกครั้งเมื่อเรื่องนี้เรียบร้อย ทีมร้านได้รับแจ้งทางกระดิ่ง และเจ้าของร้านได้อีเมล')}</p>
     </div>`),
   });
 }
@@ -51,7 +51,7 @@ const onDay = (iso) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString(LOCA
 
 function closingDetails(shop, anchor) {
   const closing = shop.status === 'closing';
-  const contact = [COMPANY.email && `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>`, COMPANY.phone && `<a href="tel:${esc(COMPANY.phone.replace(/\s/g, ''))}">${esc(COMPANY.phone)}</a>`].filter(Boolean);
+  const contactHTML = [COMPANY.email && `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>`, COMPANY.phone && `<a href="tel:${esc(COMPANY.phone.replace(/\s/g, ''))}">${esc(COMPANY.phone)}</a>`].filter(Boolean);
   modal({
     anchor,
     title: closing ? T('ร้านกำลังปิด') : T('ร้านปิดแล้ว'),
@@ -67,7 +67,7 @@ function closingDetails(shop, anchor) {
           <li>${T('ลูกค้าจองใหม่ไม่ได้')}</li>
           ${closing ? `<li>${T('ถ้าการจองที่เหลือถูกยกเลิกหมด ร้านปิดเร็วขึ้น')}</li>` : ''}</ul></div>
       </div>
-      <p class="cn-muted">${contact.length ? T('ติดต่อทีมงาน: {contact}', { contact: contact.join(' · ') }) + ' · ' : ''}${T('อยากให้ร้านเปิดต่อ ติดต่อทีมงานได้ ทีมงานยกเลิกการปิดหรือเปิดร้านให้อีกครั้งได้')}</p>
+      <p class="cn-muted">${contactHTML.length ? T('ติดต่อทีมงาน: {contact}', { contact: contactHTML.join(' · ') }) + ' · ' : ''}${T('อยากให้ร้านเปิดต่อ ติดต่อทีมงานได้ ทีมงานยกเลิกการปิดหรือเปิดร้านให้อีกครั้งได้')}</p>
     </div>`),
   });
 }

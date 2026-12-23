@@ -85,7 +85,7 @@ const statusLine = (a, d) => {
 };
 const fileHTML = (x, open) => `<div class="cn-doc__file">
     <span class="cn-doc__ico">${icon(x.mime === 'application/pdf' ? 'file' : 'image')}</span>
-    <span class="cn-doc__meta"><b title="${esc(x.fileName)}">${esc(x.fileName)}</b><small>${C.formatBytes(x.byteSize)} · ${T('ส่งเมื่อ {time}', { time: at(x.createdAt) })}</small></span>
+    <span class="cn-doc__meta"><b title="${esc(x.fileName)}">${esc(x.fileName)}</b><small>${C.formatBytes(x.byteSize)} · ${T('ส่งเมื่อ {time}', { time: esc(at(x.createdAt)) })}</small></span>
     ${open ? `<span class="cn-doc__acts">${C.btn(T('เปลี่ยนไฟล์'), { size: 'sm', icon: 'refresh', attrs: 'data-replace' })}${C.btn(T('เอาออก'), { size: 'sm', variant: 'ghost', icon: 'trash', attrs: 'data-remove' })}</span>` : ''}
   </div>`;
 const docHTML = ([kind, title, hint, required], d) => {
@@ -207,7 +207,7 @@ const invitesHTML = () => {
   return list.map((i) => `<section class="gk-card cn-invite" data-invite-card="${esc(i.id)}">
     <span class="cn-team__mail" aria-hidden="true">${icon('mail')}</span>
     <div class="cn-invite__text"><b>${T('{shop} เชิญคุณร่วมทีม', { shop: esc(i.nameTh) })}</b>
-      <small>${T('บทบาท{role}', { role: ROLE[i.role] || i.role })}${i.invitedBy ? ` · ${T('เชิญโดย {name}', { name: esc(i.invitedBy) })}` : ''}</small></div>
+      <small>${T('บทบาท{role}', { role: esc(ROLE[i.role] || i.role) })}${i.invitedBy ? ` · ${T('เชิญโดย {name}', { name: esc(i.invitedBy) })}` : ''}</small></div>
     <div class="cn-invite__acts">${C.btn(T('ไม่รับ'), { size: 'sm', variant: 'ghost', attrs: `data-invite-no="${esc(i.id)}"` })}${C.btn(T('รับคำเชิญ'), { size: 'sm', variant: 'primary', attrs: `data-invite-yes="${esc(i.id)}"` })}</div>
   </section>`).join('');
 };
@@ -232,7 +232,7 @@ const bindInvites = (root) => root.addEventListener('click', async (e) => {
 });
 
 export default {
-  head: () => ({ eyebrow: T('สำหรับร้านเช่ารถ'), title: T('ลงทะเบียนร้านเช่ากับ{brand}', { brand: BRAND }), sub: T('ไม่มีค่าแรกเข้า จ่ายค่าคอมมิชชัน {pct} เมื่อมีการจองที่เกิดขึ้นจริงเท่านั้น', { pct: rate() }) }),
+  head: () => ({ eyebrow: T('สำหรับร้านเช่ารถ'), title: T('ลงทะเบียนร้านเช่ากับ{brand}', { brand: BRAND }), sub: T('ไม่มีค่าแรกเข้า จ่ายค่าคอมมิชชัน {pct} เมื่อมีการจองที่เกิดขึ้นจริงเท่านั้น', { pct: esc(rate()) }) }),
   body: () => {
     if (store.remote && store.me()?.shops?.length) {
       return C.empty('store', T('บัญชีนี้มีร้านกับเราแล้ว'), `${esc(store.me().shops[0].nameTh)}`, `<a class="gk-btn gk-btn--primary" href="#/overview">${T('ไปที่ร้านของคุณ')}</a>`);

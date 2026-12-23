@@ -35,7 +35,7 @@ const rulesCard = (b, shop, city) => `<section class="gk-card cn-trules">
 const STAGE = { confirmed: 'pickup', riding: 'riding', done: 'returned', noshow: 'pickup', cancelled: 'booked' };
 
 /* what the shop's own system says about the booking. An overbooking is the shop's to settle: the traveller's booking stays confirmed. */
-const pmsChip = (b) => (b.pmsStatus === 'synced' ? `<span class="cn-pmschip" data-tip="${T('ระบบหลังร้านของร้านรับการจองนี้แล้ว')}">${icon('refresh')}${T('ร้านรับจองแล้ว {ids}', { ids: b.pmsReservations.map((r) => r.id).join(', ') })}</span>`
+const pmsChip = (b) => (b.pmsStatus === 'synced' ? `<span class="cn-pmschip" data-tip="${T('ระบบหลังร้านของร้านรับการจองนี้แล้ว')}">${icon('refresh')}${T('ร้านรับจองแล้ว {ids}', { ids: b.pmsReservations.map((r) => esc(r.id)).join(', ') })}</span>`
   : b.pmsStatus === 'pending' ? `<span class="cn-pmschip is-wait">${icon('clock')}${T('กำลังส่งเข้าระบบร้าน')}</span>` : '');
 
 function stages(b) {
@@ -66,7 +66,7 @@ export default {
     if (!b) return { title: T('ไม่พบการจองนี้') };
     const shop = store.shop(b.shopId), fresh = route.query.get('new');
     return {
-      eyebrow: T('หมายเลขการจอง {ref}', { ref: b.id }),
+      eyebrow: T('หมายเลขการจอง {ref}', { ref: esc(b.id) }),
       title: fresh ? T('ยืนยันการจองแล้ว') : shop.name,
       sub: `${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${bikesText(b.bikes)} · ${T('จองเมื่อ {date}', { date: dShort(b.createdAt) })}`,
       actions: (['confirmed', 'riding'].includes(b.status) ? C.btn(T('เพิ่มลงปฏิทิน'), { icon: 'calendar', attrs: 'data-cal aria-haspopup="menu"' }) : '')

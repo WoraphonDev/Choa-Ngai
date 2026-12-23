@@ -91,7 +91,7 @@ export default {
       <div class="cn-sechead"><h2 class="cn-h2">${T('ข้อเสนอ')}</h2><p class="cn-lead">${T('ส่วนลดที่ร้านตั้งไว้ คิดให้อัตโนมัติตอนค้นหา')}</p></div>
       <div class="cn-offers">
         ${week ? `<a class="cn-offer" href="#/search" data-days="7">
-          <span class="cn-offer__text"><small>${T('ดีลรายสัปดาห์')}</small><b>${T('เช่า 7 วันขึ้นไป ลดสูงสุด {pct}%', { pct: week })}</b><span>${month > week ? T('เช่า 28 วันขึ้นไปลดสูงสุด {pct}% ไม่ต้องใส่โค้ด', { pct: month }) : T('ไม่ต้องใส่โค้ด')}</span><span class="gk-btn gk-btn--primary gk-btn--sm">${T('ค้นหา 1 สัปดาห์')}</span></span>
+          <span class="cn-offer__text"><small>${T('ดีลรายสัปดาห์')}</small><b>${T('เช่า 7 วันขึ้นไป ลดสูงสุด {pct}%', { pct: esc(week) })}</b><span>${month > week ? T('เช่า 28 วันขึ้นไปลดสูงสุด {pct}% ไม่ต้องใส่โค้ด', { pct: esc(month) }) : T('ไม่ต้องใส่โค้ด')}</span><span class="gk-btn gk-btn--primary gk-btn--sm">${T('ค้นหา 1 สัปดาห์')}</span></span>
           <img src="${placePhoto(dests[1]?.id || dests[0]?.id, 0) ?? scenePhoto('hills', { type: 'adventure', color: '#d23a2f', hue: 1 })}" alt="" loading="lazy">
         </a>` : ''}
         ${store.payments() && nonref ? `<a class="cn-offer" href="#/search" data-days="3">
@@ -135,7 +135,7 @@ export default {
     <section class="cn-sec cn-why" data-rise>
       ${[['lock', T('ร้านผ่านการตรวจสอบ'), T('ตรวจทะเบียนพาณิชย์ สภาพรถ และประกัน พ.ร.บ. ทุกร้านก่อนขึ้นระบบ')],
         ['tag', T('ไม่มีค่าใช้จ่ายแอบแฝง'), T('ราคารวมหมวกกันน็อกและภาษีแล้ว เงินมัดจำแจ้งชัดก่อนจอง')],
-        ['refresh', T('เปลี่ยนแผนได้'), cancel ? T('ยกเลิกฟรีก่อนรับรถ {hours} ชม. กับแพ็กเกจยืดหยุ่น หรือเลื่อนวันได้เอง', { hours: cancel }) : T('เลื่อนวันได้เองในหน้าการจองของฉัน')],   // the notice the shops really ask
+        ['refresh', T('เปลี่ยนแผนได้'), cancel ? T('ยกเลิกฟรีก่อนรับรถ {hours} ชม. กับแพ็กเกจยืดหยุ่น หรือเลื่อนวันได้เอง', { hours: esc(cancel) }) : T('เลื่อนวันได้เองในหน้าการจองของฉัน')],   // the notice the shops really ask
         ['phone', T('ช่วยเหลือระหว่างทริป'), T('ทีมงานและร้านพร้อมช่วยเมื่อรถมีปัญหา พูดไทยและอังกฤษ')]]
         .map(([ic, t, d]) => `<div class="cn-why__item"><span>${icon(ic)}</span><b>${t}</b><p>${d}</p></div>`).join('')}
     </section></div>`;

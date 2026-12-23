@@ -229,7 +229,7 @@ function openPackageForm(p, data, done) {
     const tooBig = (v.offType === 'percent' ? Math.round(f.full * n / 100) : n) > Math.floor(f.full * (data.maxDiscount || 0.5));
     return `<dl class="cn-kv"><div><dt>${T('ราคาเต็ม')}</dt><dd>${T('{bike} {days} วัน {rent} + ทริป {trip}', { bike: esc(bikeName(b.model, bikes)), days: v.minDays, rent: baht(b.perDay * Number(v.minDays)), trip: baht(t.adult) })}</dd></div>
       <div><dt>${T('ส่วนลดที่ร้านให้')}</dt><dd>−${baht(f.cut)}</dd></div><div><dt>${T('ลูกค้าจ่ายเริ่มต้น')}</dt><dd><b>${baht(f.price)}</b> <small class="cn-muted">${T('(ทริป 1 {per})', { per: t.pricing === 'group' ? T('กลุ่ม') : T('คน') })}</small></dd></div></dl>
-      ${tooBig ? `<p class="cn-warnline">${icon('alert')}${T('ส่วนลดตั้งได้ไม่เกิน {n}% ของราคาเต็ม', { n: max })}</p>` : ''}
+      ${tooBig ? `<p class="cn-warnline">${icon('alert')}${T('ส่วนลดตั้งได้ไม่เกิน {n}% ของราคาเต็ม', { n: esc(max) })}</p>` : ''}
       <p class="cn-muted cn-small">${T('ส่วนลดหักจากค่าเช่ารถ ค่าคอมมิชชันคิดจากราคาหลังหัก ทริปลูกค้าจ่ายร้านเต็มราคาในวันเดินทาง')}</p>`;
   };
   const body = `<form class="cn-form cn-pkform" novalidate>

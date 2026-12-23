@@ -61,7 +61,7 @@ export function ratesPane(el) {
     if (!sel) return `<p class="cn-rates__hint cn-muted">${icon('info')} ${T('ลากบนตารางเพื่อเลือกหลายรุ่นหลายวัน หรือแตะช่องแรกแล้วช่องสุดท้าย · แตะชื่อรุ่นหรือวันเพื่อเลือกทั้งแถว')}</p>`;
     const stopped = picked().every((l) => l.cells.slice(sel.c0, sel.c1 + 1).every((c, k) => c.stopSell || data.days[sel.c0 + k].closed));
     return `<div class="cn-rates__bar" data-bar role="toolbar" aria-label="${esc(T('จัดการช่องที่เลือก'))}">
-      <b>${T('เลือก {m} รุ่น × {d} วัน', { m: picked().length, d: openDays() })}${openDays() < pickedDays().length ? ` <small class="cn-muted">${T('(ไม่นับวันร้านปิด)')}</small>` : ''}</b>
+      <b>${T('เลือก {m} รุ่น × {d} วัน', { m: picked().length, d: esc(openDays()) })}${openDays() < pickedDays().length ? ` <small class="cn-muted">${T('(ไม่นับวันร้านปิด)')}</small>` : ''}</b>
       <span class="cn-rates__more">${C.btn(T('ตั้งราคา'), { icon: 'edit', size: 'sm', attrs: 'data-act="set"' })}</span>
       ${C.btn(T('ปรับ %'), { size: 'sm', variant: 'primary', attrs: 'data-act="pct"' })}
       <span class="cn-rates__more">${C.btn(T('ขั้นต่ำ'), { size: 'sm', attrs: 'data-act="min"' })}${C.btn(stopped ? T('เปิดขาย') : T('ปิดขาย'), { size: 'sm', attrs: `data-act="${stopped ? 'open' : 'stop'}"` })}${C.btn(T('ล้าง'), { size: 'sm', icon: 'close', attrs: 'data-act="clear"' })}</span>
@@ -154,7 +154,7 @@ export function ratesPane(el) {
       return true;
     } catch (e) { toast(problem(e), { warn: true }); return false; }
   };
-  const title = (what) => `<h3 class="cn-h3">${what}</h3><p class="cn-muted">${T('{m} รุ่น · {days}', { m: picked().length, days: range(pickedDays()[0].day, pickedDays().at(-1).day) })}</p>`;
+  const title = (what) => `<h3 class="cn-h3">${what}</h3><p class="cn-muted">${T('{m} รุ่น · {days}', { m: picked().length, days: esc(range(pickedDays()[0].day, pickedDays().at(-1).day)) })}</p>`;
   const acts = (ok) => `<div class="cn-rates__acts">${C.btn(T('ยกเลิก'), { size: 'sm', attrs: 'data-x' })}${ok}</div>`;
   const pop = (btn, html, wire) => popover(btn, C.raw(html), { align: 'end', className: 'cn-rates__pop', bind: false, label: T('ราคาตามวัน'), onMount: (p, close) => {
     p.querySelector('[data-x]')?.addEventListener('click', close);

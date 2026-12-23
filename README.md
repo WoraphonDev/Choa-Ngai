@@ -236,6 +236,7 @@ npm run photos   # ดาวน์โหลดรูปถ่ายตาม scr
   bash scripts/db/test-api.sh server/test/api.test.js   # ไฟล์เดียว
   npm run db reset && npm run db start   # ล้างฐานข้อมูลในเครื่องทั้งหมด แล้วสร้างใหม่จาก migration + seed
   node scripts/check-overlay-html.mjs   # ค่าที่ส่งเข้าหน้าต่าง / toast / popover ที่จะแสดงเป็นแท็กหรือ escape ซ้ำ
+  node scripts/check-t-html.mjs         # t() / T() ที่เขียนลง HTML โดยตัวแปรจากข้างนอกยังไม่ผ่าน esc() (เทสต์รันให้ทุกครั้ง)
   ```
 
   หน้าต่างของทั้ง 3 แอปเปิด `strictHtml()` (src/apps/shell.js): ข้อความธรรมดาที่ส่งเข้า modal, drawer, confirm, toast, popover แสดงเป็นตัวอักษรเสมอ

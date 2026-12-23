@@ -156,7 +156,7 @@ export function legalHTML(sub, { popup = false } = {}) {
   const d = docOf(sub), list = d.sections();
   return `<article class="${popup ? 'cn-legal cn-legal--popup' : 'gk-card cn-legal'}">
     ${LEGAL_REVIEWED ? '' : `<p class="cn-legal__draft">${icon('alert')}<span><b>${t('ร่าง')}</b> ${t('ยังไม่มีผลใช้บังคับ ต้องเติมข้อมูลบริษัทและให้ทนายตรวจก่อนเปิดให้บริการจริง')}</span></p>`}
-    <p class="cn-muted">${t('ปรับปรุงล่าสุด {date}', { date: updated() })}</p>
+    <p class="cn-muted">${t('ปรับปรุงล่าสุด {date}', { date: esc(updated()) })}</p>
     ${EN ? '<p class="cn-muted">This is a translation of the Thai text. If the two differ, the Thai text applies.</p>' : ''}
     <nav class="cn-legal__toc" aria-label="${t('หัวข้อ')}"><ol>${list.map(([t], i) => `<li><a href="#/legal/${sub === 'privacy' ? 'privacy' : 'terms'}" data-to="s${i + 1}">${esc(t)}</a></li>`).join('')}</ol></nav>
     ${list.map(([t, ps], i) => `<section id="s${i + 1}"><h2 class="cn-h3">${i + 1}. ${esc(t)}</h2>${ps.map(para).join('')}</section>`).join('')}

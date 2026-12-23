@@ -118,7 +118,7 @@ function bindForm(box, m, start, finish, { focus = true, admin = false } = {}) {
       const el = codeForm.querySelector('[data-devcode]'); el.hidden = true;
       if (m.dev) {   // nothing is sent from a test machine: show the code that would have been
         const d = await api(`/dev/last-code?${phone ? `phone=${encodeURIComponent(phone)}` : `email=${encodeURIComponent(email)}`}`).catch(() => null);
-        if (d?.code) { el.hidden = false; el.innerHTML = `${C.icon('info')}<span>${T(phone ? 'เครื่องทดลอง: ยังไม่ได้ส่ง SMS จริง รหัสคือ {code}' : 'เครื่องทดลอง: ยังไม่ได้ส่งอีเมลจริง รหัสคือ {code}', { code: `<b>${d.code}</b>` })}</span>`; }
+        if (d?.code) { el.hidden = false; el.innerHTML = `${C.icon('info')}<span>${T(phone ? 'เครื่องทดลอง: ยังไม่ได้ส่ง SMS จริง รหัสคือ {code}' : 'เครื่องทดลอง: ยังไม่ได้ส่งอีเมลจริง รหัสคือ {code}', { code: `<b>${C.esc(d.code)}</b>` })}</span>`; }
       }
     } catch (e) { toast(say(e, T('ส่งรหัสไม่สำเร็จ ลองอีกครั้ง')), { warn: true }); }
     busy(btn, false);
@@ -362,7 +362,7 @@ export async function addPasskey({ again = false } = {}) {
 }
 
 /** What a page shows instead of its content when it needs a signed-in user. */
-export const loginGate = (what) => C.empty('lock', T('เข้าสู่ระบบเพื่อดู{what}', { what: LANG === 'th' ? what : what.charAt(0).toLowerCase() + what.slice(1) }), T('แต่ละบัญชีเห็นเฉพาะข้อมูลของตัวเอง'),
+export const loginGate = (what) => C.empty('lock', T('เข้าสู่ระบบเพื่อดู{what}', { what: C.esc(LANG === 'th' ? what : what.charAt(0).toLowerCase() + what.slice(1)) }), T('แต่ละบัญชีเห็นเฉพาะข้อมูลของตัวเอง'),
   C.btn(T('เข้าสู่ระบบ'), { variant: 'primary', icon: 'check', attrs: 'data-login' }));
 /** true when the page needs a sign-in that is missing */
 export const needsLogin = () => store.remote && !store.me();

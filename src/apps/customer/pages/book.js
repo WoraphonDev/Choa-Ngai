@@ -152,7 +152,7 @@ export default {
     };
     const paintPolicy = () => { const until = freeUntil({ from: s.from, pick: s.pick }, shop), flex = cart.lines.some((l) => l.plan !== 'nonref'), fixed = cart.lines.some((l) => l.plan === 'nonref');
     el.querySelector('#cn-policy').innerHTML = `<b class="cn-bsum__title">${T('ค่าใช้จ่ายในการยกเลิก')}</b><ul class="cn-terms">
-      ${flex ? (until > new Date() ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li><li class="is-muted">${icon('info')}<span>${cancelWords(shop).after}</span></li>` : `<li class="is-muted">${icon('info')}<span>${T('เลยกำหนดยกเลิกฟรีแล้ว · {after}', { after: cancelWords(shop).after })}</span></li>`) : ''}
+      ${flex ? (until > new Date() ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li><li class="is-muted">${icon('info')}<span>${cancelWords(shop).after}</span></li>` : `<li class="is-muted">${icon('info')}<span>${T('เลยกำหนดยกเลิกฟรีแล้ว · {after}', { after: esc(cancelWords(shop).after) })}</span></li>`) : ''}
       ${fixed ? `<li class="is-muted">${icon('close')}<span>${T('แพ็กเกจราคาพิเศษ: ไม่สามารถคืนเงินได้')}</span></li>` : ''}</ul>`; };
     paintPolicy();
 
@@ -222,7 +222,7 @@ export default {
             ${g.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</span></li>` : ''}
             <li>${icon('wallet')}<span>${T('เตรียมเงินมัดจำ {amount} ที่ร้าน (ได้คืนเมื่อคืนรถ)', { amount: baht(money().deposit) })}</span></li>
             ${cart.lines.some((l) => bigBike(MODELS[l.model])) ? `<li class="is-warn">${icon('alert')}<span>${T('รถที่เลือกมีรุ่นที่ต้องใช้ใบขับขี่บิ๊กไบค์')}</span></li>` : ''}</ul>
-          <label class="cn-agree"><input type="checkbox" id="cn-agree" ${draft.agree ? 'checked' : ''}><span>${T('ฉันอ่านและยอมรับ{rules} {terms} และ{privacy}', { rules: `<a href="#/search/${shop.id}?show=rules" data-doc="rules">${T('กฎของร้าน')}</a>`, terms: `<a href="#/legal/terms" data-doc="terms">${T('ข้อกำหนดการใช้งาน')}</a>`, privacy: `<a href="#/legal/privacy" data-doc="privacy">${T('นโยบายความเป็นส่วนตัว')}</a>` })}</span></label>
+          <label class="cn-agree"><input type="checkbox" id="cn-agree" ${draft.agree ? 'checked' : ''}><span>${T('ฉันอ่านและยอมรับ{rules} {terms} และ{privacy}', { rules: `<a href="#/search/${esc(shop.id)}?show=rules" data-doc="rules">${T('กฎของร้าน')}</a>`, terms: `<a href="#/legal/terms" data-doc="terms">${T('ข้อกำหนดการใช้งาน')}</a>`, privacy: `<a href="#/legal/privacy" data-doc="privacy">${T('นโยบายความเป็นส่วนตัว')}</a>` })}</span></label>
         </section>
         <div class="cn-book__next">${C.btn(T('จองให้เสร็จสมบูรณ์'), { variant: 'primary', icon: 'lock', attrs: 'id="cn-done"' })}<small id="cn-paynote"></small></div>`; },
     };
