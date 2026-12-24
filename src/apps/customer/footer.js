@@ -12,13 +12,14 @@ import { T } from '../../i18n.js';
 import { linkTo, footLegal } from '../shell.js';
 
 const href = (to) => (/^(\/|https?:)/.test(to) ? to : `#/${to}`);   // another app (linkTo): a full address once VITE_SITE_URL is set
-const list = (items) => `<ul class="cn-foot__links">${items.map(([to, label]) => `<li><a href="${href(to)}">${label}</a></li>`).join('')}</ul>`;
+/* an item is [where, label, the full name for a screen reader when the label is a short one] */
+const list = (items) => `<ul class="cn-foot__links">${items.map(([to, label, full]) => `<li><a href="${href(to)}"${full ? ` aria-label="${full}"` : ''}>${label}</a></li>`).join('')}</ul>`;
 
 /* the help page opens the question the link names (help.js: ?q=<group>-<question>) */
 const groups = (signedIn) => [
   [T('นักเดินทาง'), [['search', T('ค้นหารถเช่า')], signedIn ? ['trips/upcoming', T('การจองของฉัน')] : ['find', T('หาการจองของฉัน')], ['area', T('คู่มือจุดหมาย')],
     ...(THIRD_PARTY_SPONSORS ? [['sponsors', T('สิทธิพิเศษ')]] : []), ...(signedIn ? [] : [['signup', T('สมัครสมาชิก')]])]],
-  [T('จุดหมายยอดนิยม'), PLACES.map((p) => [`area/${p.id}`, T('เช่ามอเตอร์ไซค์{city}', { city: esc(cityOf(p.city).name) })])],
+  [T('จุดหมายยอดนิยม'), PLACES.map((p) => { const city = esc(cityOf(p.city).name); return [`area/${p.id}`, city, T('เช่ามอเตอร์ไซค์{city}', { city })]; })],
   [T('ช่วยเหลือ'), [['help', T('คำถามที่พบบ่อย')], ['help?q=cancel_free', T('ยกเลิกและเปลี่ยนวัน')], ['help?q=documents', T('เอกสารที่ใช้รับรถ')], ['help?q=passport', T('ร้านที่ไม่ยึดพาสปอร์ต')], ['help?q=breakdown', T('รถมีปัญหาระหว่างทาง')]]],
   [T('สำหรับร้านเช่า'), [[linkTo('partner', 'join'), T('ลงทะเบียนร้านเช่า')], [linkTo('partner'), T('จัดการร้าน')], ['help?q=shop_fee', T('คำถามของร้านเช่า')]]],
 ];

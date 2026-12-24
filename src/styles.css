@@ -1314,10 +1314,11 @@ html.gk-is-rail .cn-foot .gk-brand__text { display: flex; }   /* the kit hides t
 .cn-foot__contact ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; }
 .cn-foot__contact li { display: flex; align-items: center; gap: 8px; }
 .cn-foot__contact .gk-ico { width: 16px; height: 16px; color: var(--gk-accent-text); flex: none; }
-.cn-foot__cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.cn-foot__cols { display: grid; grid-template-columns: repeat(4, auto); gap: 24px; }   /* by what each holds: the city names are short, the help questions long */
 .cn-foot__col h2 { margin: 0 0 12px; font-size: var(--gk-fs-sm); font-weight: 700; }
 .cn-foot__links { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
 .cn-foot__links a { color: var(--gk-muted); }
+.cn-foot__links li { text-wrap: balance; }   /* a long one in a narrow column: not "pick-" on one line and "up" on the next */
 .cn-foot__acc { display: none; }
 .cn-foot__legal { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--gk-line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; font-size: var(--gk-fs-xs); color: var(--gk-muted); }
 .cn-foot--short .cn-foot__legal { margin-top: 0; }
@@ -1339,8 +1340,8 @@ html.gk-is-rail .cn-foot .gk-brand__text { display: flex; }   /* the kit hides t
   .cn-foot__about { display: block; }
   .cn-foot__legal { flex-direction: column; align-items: flex-start; }
 }
-/* phones: room for the tab bar under the last line */
-@media (max-width: 760px) { .cn-foot .cn-foot__in { padding-bottom: 110px; } }
+/* phones: room for the tab bar under the last line, and less above the foot */
+@media (max-width: 760px) { .cn-foot .cn-foot__in { padding-bottom: 110px; } .cn-foot:not(.cn-foot--short) { margin-top: 32px; } }
 .cn-credits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px 20px; }
 .cn-credit { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: start; }
 .cn-credit img { width: 84px; height: 63px; object-fit: cover; border-radius: var(--cn-img-r); display: block; background: var(--gk-card-2); }
@@ -2216,6 +2217,9 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-tbrand, .cn-tnav, .cn-tme, .cn-tjoin { display: none; }
 html.cn-topnav .gk-side, html.cn-topnav .gk-side__scrim, html.cn-topnav .gk-top__menu, html.cn-topnav .gk-crumbs { display: none; }
 html.cn-topnav .gk-t-main, html.cn-topnav.gk-is-rail .gk-t-main { margin-inline-start: 0; }
+/* the foot follows every page and brings its own space (.cn-foot: the margin above, the tab bar's room below), so the
+   kit's room for the tab bar at the end of the page would only add an empty band between the two */
+html.cn-topnav .gk-view { padding-bottom: 0; }
 html.cn-topnav .gk-top { background: var(--gk-card); border-bottom: 1px solid var(--gk-line); }
 html.cn-topnav .gk-top__in { gap: 8px; }
 .cn-tbrand { display: flex; align-items: center; gap: 10px; flex: none; color: var(--gk-ink); text-decoration: none; font-size: 19px; font-weight: var(--gk-w-bold); letter-spacing: -.01em; white-space: nowrap; }
@@ -2296,7 +2300,8 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
   .cn-lqwrap { display: block; position: fixed; z-index: 40; inset-inline: calc(10px + var(--gk-safe-l, 0px)) calc(10px + var(--gk-safe-r, 0px)); bottom: var(--cn-lq-bottom); }
   .cn-lqwrap .gk-lq { --gk-lq-h: var(--cn-lq-height); --gk-lq-lift: var(--cn-lq-lift); --gk-lq-on: var(--gk-accent); }
   .cn-lqwrap .gk-lq__tab { font-size: 12px; }
-  html.cn-topnav .gk-view { padding-bottom: calc(110px + var(--gk-safe-b, 0px)); }
+  /* an open chat fills the screen down to the tab bar: the foot stays below it, not showing behind the bar */
+  html.cn-topnav .gk-view:has(.cn-inbox.has-open) { padding-bottom: calc(110px + var(--gk-safe-b, 0px)); }
   /* the shop's booking bar takes the foot of the screen (the old tab bar sat under it too); the bubble would peek out */
   body:has(.gk-bkbar:not([hidden]):not(.gk-bkbar--inline)) .cn-lqwrap { display: none; }
 }
