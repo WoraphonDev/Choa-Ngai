@@ -36,7 +36,10 @@ const LABEL = {
   'catalog.model_photo': 'เพิ่มหรือเปลี่ยนรูปรุ่นรถ', 'catalog.model_photo_remove': 'ลบรูปรุ่นรถ', 'catalog.model_photo_reset': 'กลับไปใช้รูปเริ่มต้นของรุ่นรถ',
   'setting.change': 'เปลี่ยนการตั้งค่า', 'staff.add': 'เพิ่มทีมงาน', 'staff.change': 'เปลี่ยนสิทธิ์ทีมงาน', 'staff.remove': 'เอาทีมงานออก',
   'staff.passkey_remove': 'ลบพาสคีย์ทีมงาน', 'staff.two_factor_on': 'เปิดยืนยันสองขั้น', 'staff.two_factor_off': 'ปิดยืนยันสองขั้น', 'user.closed': 'ปิดบัญชีผู้ใช้',
-  'business.approve': 'อนุมัติบัญชีรับเงิน', 'business.reject': 'ส่งบัญชีรับเงินกลับให้แก้', 'business.book.view': 'เปิดดูสมุดบัญชีร้าน',
+  'business.approve': 'อนุมัติบัญชีรับเงิน', 'business.reject': 'ส่งบัญชีรับเงินกลับให้แก้', 'business.book.view': 'เปิดดูสมุดบัญชีร้าน', 'business.vat.view': 'เปิดดูใบ ภ.พ.20 ของร้าน',
+  'business.identity.save': 'ร้านส่งข้อมูลผู้ประกอบการ', 'business.vat.save': 'ร้านส่งทะเบียน VAT', 'business.payout.save': 'ร้านส่งบัญชีรับเงิน', 'business.vat.end': 'ร้านแจ้งว่าไม่ได้จด VAT แล้ว',
+  'business.vat.recheck': 'ทะเบียน VAT ต้องตรวจใหม่', 'business.payout.recheck': 'บัญชีรับเงินต้องตรวจใหม่',
+  'business.identity.approve': 'อนุมัติผู้ประกอบการ', 'business.identity.reject': 'ส่งข้อมูลผู้ประกอบการกลับให้แก้', 'business.vat.approve': 'อนุมัติทะเบียน VAT', 'business.vat.reject': 'ส่งทะเบียน VAT กลับให้แก้',
   'invoice.issue': 'ออกใบแจ้งหนี้', 'invoice.record_payment': 'บันทึกรับชำระ', 'charge_draft.create': 'ร่างค่าธรรมเนียม', 'charge_draft.void': 'ยกเลิกร่างค่าธรรมเนียม',
 };
 const labelOf = (a) => LABEL[a] || (actionLabel(a) !== a ? actionLabel(a) : a);

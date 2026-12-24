@@ -87,8 +87,8 @@ svg text{font-family:"Plus Jakarta Sans","Anuphan",sans-serif}
 <script>
 {
   const DATA = /*DATA*/null;
-  const HUE = { catalog: '#0b7a75', content: '#5b6577', core: '#7a3fc1', shop: '#e8491f', booking: '#2b5fd9', pay: '#2f8f4e', msg: '#b7791f', pms: '#3949ab', ads: '#c2185b', search: '#6b7280', sys: '#4b5563' };
-  const COLS = [['catalog', 'content'], ['shop'], ['core', 'booking'], ['pay', 'msg'], ['pms', 'ads'], ['search', 'sys']];
+  const HUE = { catalog: '#0b7a75', content: '#5b6577', core: '#7a3fc1', shop: '#e8491f', booking: '#2b5fd9', pay: '#2f8f4e', msg: '#b7791f', pms: '#3949ab', ads: '#c2185b', search: '#6b7280', sys: '#4b5563', tour: '#0e7490' };
+  const COLS = [['catalog', 'content'], ['shop'], ['core', 'booking'], ['pay', 'msg'], ['pms', 'ads'], ['search', 'sys', 'tour']];
   const W = 250, HEAD = 40, ROW = 21, GAP = 22, CGAP = 130, PAD = 18, ZHEAD = 34, TOP = 24, LEFT = 24;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const byId = new Map(DATA.tables.map((t) => [t.id, t]));

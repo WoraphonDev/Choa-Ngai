@@ -1,0 +1,39 @@
+/* MOCKUP only: the walk-through's own guide, and the payment windows */
+#mk-guide { display: grid; gap: 10px; padding: 12px 20px; border-bottom: 1.5px dashed var(--gk-line-2, var(--gk-line)); background: var(--gk-card); color: var(--gk-ink); font-size: var(--gk-fs-sm); }
+.fl-steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.fl-steps li { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 4px 10px; border-radius: 99px; background: var(--gk-bg-2); color: var(--gk-muted); white-space: nowrap; }
+.fl-steps li.is-now { background: var(--gk-accent-soft); color: var(--gk-accent-text); font-weight: var(--gk-w-bold); }
+.fl-steps li.is-done { color: var(--gk-good-text); }
+.fl-steps svg { width: 13px; height: 13px; }
+.fl-say { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.fl-say p { margin: 0; flex: 1 1 260px; }
+.fl-sim { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; padding: 10px 12px; border: 1.5px dashed var(--gk-line-2, var(--gk-line)); border-radius: var(--gk-r-lg); font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+.fl-pay { display: grid; gap: 14px; }
+.fl-pay .mk-qr__amt b { font-size: 28px; }
+.fl-fields { display: grid; gap: 10px; }
+.fl-fields input:disabled { opacity: 1; background: var(--gk-bg-2); }
+.fl-state { display: grid; justify-items: center; gap: 8px; padding: 18px 8px; text-align: center; }
+.fl-state > svg { width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: var(--gk-bg-2); }
+.fl-state.is-good > svg { background: var(--gk-good-soft); color: var(--gk-good-text); }
+.fl-state.is-bad > svg { background: var(--gk-bad-soft); color: var(--gk-bad-text); }
+.fl-state b { font-size: var(--gk-fs-lg); }
+.fl-state p { margin: 0; color: var(--gk-muted); }
+.fl-state div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fl-hold { flex-basis: 100%; }
+.fl-refund { margin-bottom: 14px; }
+.fl-refund .cn-kv { margin: 10px 0 14px; }
+.fl-cancel { display: grid; gap: 6px; margin: 12px 0 0; padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); }
+.fl-cancel div { display: flex; justify-content: space-between; gap: 12px; }
+.fl-cancel dd { margin: 0; font-weight: var(--gk-w-semibold); white-space: nowrap; }
+.fl-cancel .is-total { padding-top: 6px; border-top: 1px solid var(--gk-line); }
+
+.fl-tax { display: grid; gap: 2px; padding-top: 12px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.fl-tax b { display: flex; align-items: center; gap: 6px; }
+.fl-tax svg { width: 15px; height: 15px; }
+.fl-tax small { color: var(--gk-muted); }
+.fl-tax .gk-btn { justify-self: start; margin-top: 8px; }
+.fl-tax { gap: 8px; }
+.fl-doc { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--gk-line); border-radius: 10px; }
+.fl-doc > span { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+.fl-doc .gk-btn { flex: none; margin: 0; }
+.fl-tax .fl-sim { margin-top: 0; } .fl-tax .fl-sim .gk-btn { margin: 0; }

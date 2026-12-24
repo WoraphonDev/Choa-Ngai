@@ -183,6 +183,11 @@ POST /api/bookings
 | DELETE | `/api/partner/team/members/{id}` | เอาออกจากทีม (ตั้ง `archived_at`) · เจ้าของเอาใครออกก็ได้ยกเว้นเจ้าของ ผู้จัดการเอาออกได้เฉพาะ staff · ทุกการเปลี่ยนเขียน `sys.audit_log` และฐานข้อมูลตรวจกติกาซ้ำในฟังก์ชัน `shop.*` (แอปเขียน `shop.shop_members` ตรงไม่ได้แล้ว) |
 | GET | `/api/partner/policy` | เงื่อนไขการยกเลิกของร้าน `{ policy: free\|flex24\|mod48\|strict7\|custom, hours, feeDays }` (feeDays `null` = ค่าเช่าทั้งหมด) |
 | PUT | `/api/partner/policy` `{ policy, hours?, feeDays? }` | เปลี่ยนเงื่อนไข (เจ้าของ/ผู้จัดการ) แบบสำเร็จรูปไม่ต้องส่ง hours · `custom` ต้องมี hours 0–720 และ feeDays 1–3 หรือ null (`422 custom_needs_terms`) · ใช้กับแพ็กเกจที่จ่ายที่ร้าน และกับการจองใหม่เท่านั้น · บันทึก audit `shop.cancel_policy` |
+| GET | `/api/partner/business` | ธุรกิจและบัญชีรับเงิน (0053, 0079) **เจ้าของเท่านั้น** `{ identity, vat, payout }` แต่ละส่วนมี `status: draft\|submitted\|approved\|rejected, submittedAt, reviewNote, verifiedAt, rowVersion` ของตัวเอง หรือ `null` เมื่อยังไม่กรอก (`vat: null` = ไม่ได้จด VAT) |
+| PUT | `/api/partner/business/identity` `{ entityType: person\|company, legalName, taxId, branchCode, address: { houseNo, moo?, building?, soi?, road?, province, district, subdistrict, postcode } }` | ส่งผู้ประกอบการให้ทีมงานตรวจ · เปลี่ยนชื่อ เลขภาษี หรือประเภท: บัญชีและ VAT ที่ผ่านแล้วกลับไปรอตรวจ · มีใบ ภ.พ.20 ใหม่รอตรวจอยู่ = ตรวจใบใหม่ใบเดียว ใบใหม่ถูกส่งกลับไว้ = ปิดใบใหม่ ใบที่เคยผ่านกลับไปรอตรวจ (0080) |
+| PUT | `/api/partner/business/vat` · `/payout` (multipart: `data` เป็น JSON, `file` ไม่เกิน 10 MB) | ส่งทะเบียน VAT `{ registeredOn }` + ใบ ภ.พ.20 หรือบัญชีรับเงิน `{ payoutMethod, promptpayId, bankCode, bankAccountNo, accountName }` + หน้าสมุดบัญชี · ไม่ส่งไฟล์ = ใช้ไฟล์เดิม ยังไม่เคยมีไฟล์ `422 incomplete` · ใบ ภ.พ.20 ที่ผ่านแล้วยังใช้ได้จนกว่าใบใหม่ผ่าน (`stillInForce`) |
+| DELETE | `/api/partner/business/vat` | แจ้งว่าไม่ได้จด VAT แล้ว (ปิดแถว เก็บไฟล์ไว้) |
+| GET | `/api/partner/business/payout/book` · `/vat/doc` | ไฟล์ของร้าน เจ้าของเท่านั้น |
 | GET | `/api/partner/pms` | การเชื่อม PMS ของร้าน (ไม่มี API key มีแค่ 4 ตัวท้าย) รถใน PMS กับรุ่นที่จับคู่ log ล่าสุด · ผู้จัดการเห็น `webhookSecret` |
 | POST | `/api/partner/pms/test` · PUT `/api/partner/pms` `{ kind: mock\|rest, baseUrl?, apiKey?, pullIntervalMinutes: 0\|1\|5\|15, priceSource: pms\|chounngang }` · DELETE `/api/partner/pms` | ทดสอบ / เชื่อมต่อ (เข้ารหัส key แล้วซิงก์ทันที) / ยกเลิกการเชื่อม · URL ต้องเป็น https ไม่ชี้ที่อยู่ภายใน (`422 https_only`, `private_address`) |
 | POST | `/api/partner/pms/sync` · PUT `/api/partner/pms/units/:id` `{ mode: auto\|manual\|ignore, model? }` | ซิงก์ทั้งร้าน · จับคู่รถใน PMS กับรุ่น |
@@ -298,6 +303,9 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | POST | `/catalog/:kind` | `{ ...ฟิลด์, reason }` **admin** เพิ่มแถว (จุดหมายใส่ `lat`, `lng`) · รหัสซ้ำ `409 conflict` |
 | PUT | `/catalog/:kind/:id` | `{ ...ฟิลด์, reason, rowVersion }` **admin** แก้ไข · `code` และ `slug` ของจุดหมายเปลี่ยนไม่ได้ (โค้ดและ URL อ้างอยู่) |
 | PUT | `/catalog/:kind/:id/archived` | `{ archived, reason }` **admin** ปิดใช้งานหรือเปิดกลับ (ไม่ลบจริง) · ยังมีร้านใช้อยู่ `409 in_use { used }` |
+| GET | `/shops/:id/business` | ธุรกิจและบัญชีของร้าน `{ identity, vat, payout, bankName, owners, history }` · `/shops?business=submitted` = ร้านที่มีส่วนใดส่วนหนึ่งรอตรวจ |
+| GET | `/shops/:id/business/payout/book` · `/vat/doc` | เปิดหน้าสมุดบัญชีหรือใบ ภ.พ.20 (บันทึกใน audit ทุกครั้ง) |
+| PUT | `/shops/:id/business/review` | `{ part: identity\|vat\|payout, decision: approve\|reject, note, version }` อนุมัติเป็นงานของ **admin** ส่งกลับได้ทุกคนในทีม · VAT และบัญชีอนุมัติได้หลังผู้ประกอบการผ่าน (`409 identity_first`) · ร้านเพิ่งแก้ `409 changed` · เจ้าของร้านได้อีเมลและกระดิ่ง |
 
 ร้านใหม่ (ฝั่งร้าน `X-Shop-Id`, เจ้าของหรือผู้จัดการ, ร้านสถานะ `pending`):
 `GET /api/partner/setup` (ข้อมูลร้าน รุ่นรถ และ `steps`: profile, location, bikes) · `PUT /api/partner/profile { nameTh, nameEn (อักษรอังกฤษ), areaName, address, lat, lng, phone, email?, openTime, closeTime, depositPerBike (สตางค์), descriptionTh?, descriptionEn?, establishedYear? }` ลิงก์ร้านตามชื่ออังกฤษจนกว่าจะเปิด · `POST /api/partner/fleet { model, units, basePricePerDay }` (ร้านไหนก็ได้ สร้างวันในปฏิทิน 1 ปี) · `DELETE /api/partner/fleet/:model` (ร้านที่ยังไม่เปิด) · `POST /api/partner/setup/submit` ส่งให้ทีมตรวจ

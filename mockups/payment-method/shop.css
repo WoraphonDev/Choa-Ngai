@@ -1,0 +1,88 @@
+/* MOCKUP only: the shop's tax invoice page. It follows its own width, so an open or folded menu makes no difference */
+.sh-page { container-type: inline-size; display: grid; gap: 14px; min-width: 0; }
+.sh-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.sh-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 112px; gap: 6px 18px; align-items: center; padding: 14px 18px; }
+.sh-row + .sh-row { border-top: 1px solid var(--gk-line); }
+.sh-row__who { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.sh-row small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.sh-row__sum { display: grid; justify-items: end; gap: 4px; font-variant-numeric: tabular-nums; }
+@container (max-width: 560px) {
+  .sh-row { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; }
+  .sh-row > .gk-btn { grid-column: 1 / -1; min-height: 40px; }
+}
+
+.sh-panel { display: grid; gap: 20px; }
+.sh-panel h3 { margin: 0 0 8px; font-size: var(--gk-fs-md); }
+.sh-kv, .sh-sum { margin: 0; }
+.sh-kv > div { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 40px; border-top: 1px solid var(--gk-line); padding-block: 4px; }
+.sh-kv dt { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+.sh-kv dd { margin: 0; font-weight: var(--gk-w-semibold); overflow-wrap: anywhere; }
+.sh-parts, .sh-fix { border-top: 1px solid var(--gk-line); padding-top: 10px; }
+.sh-parts summary, .sh-fix summary { cursor: pointer; color: var(--gk-accent-text); font-weight: var(--gk-w-semibold); font-size: var(--gk-fs-sm); }
+.sh-parts[open] summary { margin-bottom: 8px; }
+.sh-sum { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); }
+.sh-sum > div { display: flex; justify-content: space-between; gap: 14px; }
+.sh-sum dt small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.sh-sum dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sh-sum .is-sub { color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+.sh-sum .is-total { padding-top: 8px; border-top: 1px solid var(--gk-line-2); font-weight: var(--gk-w-bold); font-size: var(--gk-fs-md); }
+.sh-issue { display: grid; gap: 12px; justify-items: start; }
+.sh-issue > * { max-width: 100%; }
+.sh-issue h3 { margin: 0; }
+.sh-issue [data-sh-drop], .sh-two { width: 100%; }
+.sh-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.sh-two .gk-field { display: grid; min-width: 0; }
+.sh-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-fix { margin-top: 18px; }
+.sh-whys { display: grid; gap: 2px; margin: 10px 0; }
+.sh-whys label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.sh-whys input { width: 18px; height: 18px; margin: 0; accent-color: var(--gk-accent); }
+.sh-file { display: flex; align-items: center; gap: 10px; margin: 0; }
+.sh-file svg { width: 20px; height: 20px; flex: none; }
+.sh-file small { display: block; color: var(--gk-muted); }
+.sh-booking { display: grid; gap: 10px; justify-items: start; }
+.sh-booking p { margin: 0; }
+.sh-booking__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; }
+.sh-count[hidden] { display: none; }
+
+/* the menu entry this mockup adds: the shell's moving highlight knows only its own pages, so this one lights itself */
+html.sh-here .gk-snav__pill { opacity: 0 !important; }
+.sh-link { position: relative; display: flex; flex: none; align-items: center; gap: 11px; height: 40px; padding: 0 12px; border-radius: 14px; color: var(--gk-ink-2); font-weight: var(--gk-w-semibold); }
+.sh-link svg { flex: none; width: 20px; height: 20px; }
+.sh-link > span:first-of-type { flex: 1; white-space: nowrap; }
+.sh-link:hover { background: var(--gk-card-2); }
+.sh-link:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: -2px; }
+.sh-link[aria-current="page"] { background: var(--gk-accent); color: var(--gk-accent-ink); }
+html.gk-is-rail .sh-link { justify-content: center; width: 48px; margin: 0 auto; padding: 0; }
+html.gk-is-rail .sh-link > span:first-of-type { display: none; }
+.sh-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--gk-ink); color: var(--gk-card); font-size: 11px; font-weight: var(--gk-w-bold); }
+.sh-link[aria-current="page"] .sh-count { background: var(--gk-accent-ink); color: var(--gk-accent); }
+html.gk-is-rail .sh-count { position: absolute; top: 5px; inset-inline-end: 5px; box-sizing: content-box; width: 8px; min-width: 8px; height: 8px; padding: 0; border: 2px solid var(--gk-card); background: var(--gk-bad); font-size: 0; }
+
+/* prices with the VAT in them: the shop's VAT card, and the amount left under each price */
+.sv-page { display: grid; gap: 14px; max-width: 760px; container-type: inline-size; }
+.sv-card > * { margin: 0; min-width: 0; }
+.sv-card > .sv-foot { margin-top: 0; }
+.sv-link { display: inline-block; padding: 0; border: 0; background: none; color: var(--gk-accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
+.sv-link:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 2px; border-radius: 4px; }
+.sv-all { display: grid; gap: 8px; margin: 0; max-height: 50vh; overflow: auto; }
+.sv-all > div { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.sv-all small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.sv-all dd { margin: 0; font-weight: var(--gk-w-semibold); font-variant-numeric: tabular-nums; }
+.sv-form { display: grid; gap: 12px; }
+.sv-two { display: grid; gap: 14px; }
+.sv-two > * { min-width: 0; }
+@container (min-width: 560px) { .sv-two { grid-template-columns: 220px minmax(0, 1fr); align-items: start; } }
+.sv-eff { display: grid; gap: 8px; }
+.sv-eff .sh-sum { margin: 0; }
+.sv-rest { margin: 0; font-size: var(--gk-fs-xs); }
+.sv-sim { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border: 1.5px dashed var(--gk-line-2, var(--gk-line)); border-radius: var(--gk-r-lg); font-size: var(--gk-fs-xs); color: var(--gk-muted); }
+.sv-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; padding: 12px 16px; border-radius: var(--gk-r-lg); background: var(--gk-card); border: 1px solid var(--gk-line); }
+.sv-strip p { display: flex; flex: 1 1 260px; gap: 8px; margin: 0; font-size: var(--gk-fs-sm); }
+.sv-strip svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--gk-muted); }
+.sv-net { display: block; margin-top: 2px; color: var(--gk-muted); font-size: var(--gk-fs-xs); font-variant-numeric: tabular-nums; }
+.sv-calc { display: grid; gap: 10px; width: 260px; max-width: 100%; padding: 14px; }
+.sv-calc p, .sv-calc h3 { margin: 0; }
+.sv-calc [data-out] { display: grid; gap: 2px; }
+.sv-calc__set b { font-size: var(--gk-fs-lg); }
+.sv-calc .cn-muted { font-size: var(--gk-fs-xs); }
