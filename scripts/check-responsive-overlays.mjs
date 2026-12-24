@@ -239,6 +239,27 @@ try {
       assert.match(await browser.eval('return location.hash;'), /\/book$/);
     });
   }
+  for (const [width, height] of [[390, 844], [667, 375], [820, 1180]]) {
+    await check(`a booking button can be pressed all the way past the summary at ${width}×${height}`, async () => {
+      await navigate('/?data=local&lang=th#/search/nimman-wheels', width, height);
+      const stuck = await browser.eval(`
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        for (let i = 0; i < 80 && !document.querySelector('.gk-bkbar'); i++) await wait(100);
+        if (!document.querySelector('.cn-bk__plan.is-on')) document.querySelector('#cn-table .gk-qty__add').click();
+        await wait(600);
+        const card = document.querySelector('#cn-reserve');
+        const pressable = (b) => { const r = b.getBoundingClientRect(); return r.height > 0 && [.15, .85].every((k) => b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * k))); };
+        const stuck = [];
+        for (let top = innerHeight + 20; top > -card.offsetHeight - 20; top -= 20) {
+          window.scrollBy({ top: card.getBoundingClientRect().top - top, behavior: 'instant' });
+          await wait(50);
+          if (!pressable(document.querySelector('.gk-bkbar__go')) && !pressable(card.querySelector('[data-reserve]'))) stuck.push(top);
+        }
+        return stuck;
+      `);
+      assert.deepEqual(stuck, []);
+    });
+  }
   await check('review reply suggestions show all their text', async () => {
     await navigate('/partner/?data=local&lang=en#/reviews', 320, 710);
     assert.ok(await browser.eval(`
