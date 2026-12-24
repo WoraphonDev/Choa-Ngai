@@ -617,7 +617,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
      nothing is charged yet (docs/FINANCE-PLAN.md). ---------- */
   const promoOf = async (tx, sid) => {
     const [x] = await tx`
-      select s.is_preferred, s.commission_rate, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
+      select s.is_preferred, s.commission_rate, shop.commission_now(s.id) as commission_now, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id
                and e.created_at >= (date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok'))::bigint as spent_today,
              exists (select 1 from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pms_status = 'conflict') as overbooking_open,
@@ -626,7 +626,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id and e.created_at > now() - interval '30 days')::bigint as cost
       from shop.shops s left join ads.shop_promotions p on p.shop_id = s.id and p.archived_at is null where s.id = ${sid}`;
     const st = await settingsOf(tx);
-    return { preferred: x.isPreferred, ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday), commissionRate: Number(x.commissionRate),
+    return { preferred: x.isPreferred, ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday),
+      commissionRate: Number(x.commissionNow), baseRate: Number(x.commissionRate),   // what a booking made now is charged: a promo rate (0058) while one runs, else the base rate
       minScore: Number(st['preferred.min_score']), score: x.reviewScore == null ? null : Number(x.reviewScore), overbookingOpen: x.overbookingOpen,
       stats: { days: 30, views: x.views, clicks: x.clicks, cost: Number(x.cost) } };
   };
@@ -656,7 +657,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
                    updated_by = app.user_id()`;
       }
       const after = await promoOf(tx, sid);
-      const keep = ({ preferred, ads, bid, dailyBudget, commissionRate }) => ({ preferred, ads, bid, dailyBudget, commissionRate });
+      const keep = ({ preferred, ads, bid, dailyBudget, baseRate }) => ({ preferred, ads, bid, dailyBudget, commissionRate: baseRate });   // the rate this may change: joining the programme moves the base rate, never a promo's
       await audit(tx, c, 'shop.promote', 'ads.shop_promotions', sid, keep(before), keep(after));
       return c.json(after);
     });

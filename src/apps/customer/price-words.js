@@ -1,6 +1,6 @@
 /* The words beside a price: "รวม VAT แล้ว" at a shop registered for VAT (our team has checked its ภ.พ.20, 0081), "ราคาสุทธิ"
-   at any other. To the traveller both mean the same: this is all there is to pay. A tap says what is in the price, right
-   there. Mockup B in mockups/payment-method (vat.js). */
+   at any other. To the traveller both mean the same: this is all there is to pay. A shop not checked yet may well be
+   registered, so "ราคาสุทธิ" never says it cannot issue a tax invoice. A tap says what is in the price, right there. Mockup B in mockups/payment-method (vat.js). */
 import * as C from '@gecko-ui-kit/components';
 import { popover } from '@gecko-ui-kit/overlays';
 import { bahtSatang, icon } from '../../ui.js';
@@ -18,7 +18,7 @@ export const priceWords = (shop, total) => {
 const insideHTML = (total, vat) => `<div class="cn-vatpop">
   <dl class="cn-sums">${vat ? `<div><dt>${T('ราคาก่อน VAT')}</dt><dd>${bahtSatang(total - vatIn(total))}</dd></div><div><dt>VAT 7%</dt><dd>${bahtSatang(vatIn(total))}</dd></div>` : ''}
     <div class="is-total"><dt>${T('จ่ายจริง')}</dt><dd>${bahtSatang(total)}</dd></div></dl>
-  <p class="cn-muted">${vat ? T('ขอใบกำกับภาษีจากร้านได้ ราคาเท่าเดิม') : T('ไม่มี VAT บวกเพิ่ม ร้านนี้ยังออกใบกำกับภาษีไม่ได้ ขอใบเสร็จจากร้านแทน')}</p></div>`;
+  <p class="cn-muted">${vat ? T('ขอใบกำกับภาษีจากร้านได้ ราคาเท่าเดิม') : T('ไม่มี VAT บวกเพิ่ม ถ้าต้องการใบเสร็จหรือใบกำกับภาษี สอบถามร้านได้')}</p></div>`;
 
 /** opens it for every price inside el; returns what takes the listener off again */
 export const bindPriceWords = (el) => {

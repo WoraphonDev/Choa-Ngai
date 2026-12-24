@@ -12,7 +12,7 @@ import { icon, esc, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { MODELS } from '../../../data/catalog.js';
 import { inp } from './partner-setup.js';
-import { charged, shareLines } from './partner-share.js';
+import { charged, rateAgain, shareLines } from './partner-share.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 import { ADDRESS_KEYS, cleanAddress } from '../../../data/address.js';
 import { addressChecks, addressFields, bindAddress } from '../../../address-fields.js';
@@ -20,7 +20,8 @@ import { errorText } from '../../../error-words.js';
 import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
-const call = (path, opts = {}) => api(`/partner/business${path}`, { ...opts, shop: shopId() });
+/* every answer has all three parts. The price page's sums are told here, not once the form is done: the owner may have left the page by then */
+const call = (path, opts = {}) => api(`/partner/business${path}`, { ...opts, shop: shopId() }).then((r) => { store.setVatDeclared(!!r.vat); return r; });
 const MAX_DOC = 10 * 1024 * 1024;
 /* today in Thailand: a registration cannot start tomorrow */
 const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -219,7 +220,7 @@ export default {
         },
         onSuccess: (r) => {
           if (gone || !r || r.stopped) return;
-          d = r; delete typed[k]; store.setVatDeclared(!!d.vat);
+          d = r; delete typed[k];
           mountForm(k); paint(); share();
           toast(leaving ? T('บันทึกแล้ว') : T('ส่งให้ทีมงานตรวจแล้ว'), { icon: 'check' });
         } });
@@ -241,10 +242,11 @@ export default {
       </div>`;
       for (const k of KEYS) mountForm(k);
       paint(); share();
+      rateAgain($('[data-share]'), () => { share(); $('[data-model]')?.focus({ preventScroll: true }); });
       $('[data-share]').addEventListener('change', (e) => { if (!e.target.matches('[data-model]')) return; model = e.target.value; share(); $('[data-model]')?.focus({ preventScroll: true }); });
     };
 
-    call('').then((r) => { store.setVatDeclared(!!r.vat); if (!gone) { d = r; draw(); } })
+    call('').then((r) => { if (!gone) { d = r; draw(); } })
       .catch((err) => {
         if (gone) return;
         box.innerHTML = err.code === 'owner_only' ? C.empty('lock', T('เฉพาะเจ้าของร้าน'), T('ข้อมูลภาษีและบัญชีรับเงินเห็นและแก้ได้เฉพาะเจ้าของร้าน'))

@@ -552,7 +552,7 @@ export default {
   "ราคาก่อน VAT": "Price before VAT",
   "จ่ายจริง": "You pay",
   "ขอใบกำกับภาษีจากร้านได้ ราคาเท่าเดิม": "Ask the shop for a tax invoice if you need one. The price stays the same",
-  "ไม่มี VAT บวกเพิ่ม ร้านนี้ยังออกใบกำกับภาษีไม่ได้ ขอใบเสร็จจากร้านแทน": "No VAT is added. This shop can give you a receipt, not a tax invoice",
+  "ไม่มี VAT บวกเพิ่ม ถ้าต้องการใบเสร็จหรือใบกำกับภาษี สอบถามร้านได้": "No VAT is added. If you need a receipt or a tax invoice, ask the shop",
   "รหัส 6 หลัก": "6-digit code",
   "รหัส PIN (แจ้งร้านตอนรับรถ)": "PIN (tell the shop at pick-up)",
   "รหัสทาง SMS": "Code by SMS",

@@ -694,7 +694,8 @@ if (REMOTE) {
     /** the overview's numbers as the server counts them (GET /partner/overview), or null */
     partnerOverview: () => R.overview || null,
     vatDeclared: () => !!R.vatDeclared,
-    setVatDeclared: (yes) => { R.vatDeclared = !!yes; },   // ธุรกิจและบัญชีรับเงิน has just read or changed it: the price page follows without another load
+    /* ธุรกิจและบัญชีรับเงิน has just read or changed it: the price page follows without another load, also one already open */
+    setVatDeclared: (yes) => { if (!!R.vatDeclared === !!yes) return; R.vatDeclared = !!yes; emit(); },
     patched: (shop) => {
       if (shop.id !== MY_SHOP) return shop;
       const fleet = R.fleetOrder ? R.fleetOrder.map((m) => ({ ...(shop.fleet.find((l) => l.model === m) || { model: m }), ...R.patches[m] })) : shop.fleet;
@@ -710,6 +711,8 @@ if (REMOTE) {
       finally { R.avail.clear(); emit(); }
       return R.promo;
     },
+    /** asks for the promotion and the shop's commission again, after a load that came without them */
+    loadPromo: async () => { R.promo = promoOf(await asShop('/partner/promote')); emit(); },
     promoStats: () => store.promo().stats,
     adBid: (shopId) => { const i = R.sponsored.indexOf(shopId); return i < 0 ? 0 : R.sponsored.length - i; },
     /* a sponsor (ads.sponsors) seen or clicked: bar, page, feed, detail or saved (POST /api/sponsors/events, 0063) */
