@@ -422,6 +422,8 @@ export default {
     el.querySelector('#cn-table').innerHTML = tableHTML(shop, s, avail, sel, days);
     const reserveEl = el.querySelector('#cn-reserve');
     let bar = null;
+    const phone = matchMedia('(max-width: 760px)');   // where the site's tab bar holds the foot of the screen (styles.css .cn-lqwrap)
+    const cheapest = open.length ? Math.min(...open.flatMap((a) => a.plans.map((p) => p.perDay))) : 0;
 
     const pageStyle = document.documentElement.style;
     const reserveSize = new ResizeObserver(() => {
@@ -452,8 +454,18 @@ export default {
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
         <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ไม่มีค่าธรรมเนียมการจอง')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
       </div>`;
-      bar?.update({ total: money ? money.total : undefined });
+      barShows(money);
     };
+    /* the bar at the foot: the picked bikes' own price per day and how many; before that, the shop's lowest price.
+       On a phone the tab bar keeps the foot until a bike is picked, then this bar takes its place: never both. */
+    const barShows = (money) => bar?.update({
+      total: money ? money.total : null,
+      price: money ? money.lines.reduce((n, l) => n + l.perDay * l.qty, 0) : cheapest,
+      words: money ? { per: (unit) => `/ ${unit} · ${bikesText(money.bikes)}` } : null,
+      watch: phone.matches && !money ? null : '#cn-reserve', open: false,   // no box to watch and not open = hidden
+    });
+    phone.addEventListener('change', paint);
+    off.push(() => phone.removeEventListener('change', paint));
     paint();
     reserveEl.addEventListener('click', (e) => { if (e.target.closest('[data-reserve]')) reserve(); });
 
@@ -512,10 +524,10 @@ export default {
     const box = searchBox(el.querySelector('#cn-search'), { city: false, compact: true, shop, cta: T('เปลี่ยนวันที่'), onSearch: (v) => { store.setSearch(v); app.refresh(); setTimeout(() => goTo('avail'), 60); } });
     off.push(() => box.destroy());
 
-    /* phone: price and Book stay in reach while the summary is out of sight */
+    /* phone and tablet: price and Book stay in reach while the summary is out of sight (when: barShows above) */
     if (open.length) {
       bar = C.bookBar(el.querySelector('#cn-bookbar'), {
-        price: Math.min(...open.flatMap((a) => a.plans.map((p) => p.perDay))), unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันที'), watch: '#cn-reserve', below: 1000,
+        price: cheapest, unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันที'), open: false, below: 1000,
         format: baht, onDates: () => box.open('dates', document.querySelector('.gk-bkbar__dates')), onBook: () => reserve(),
       });
       off.push(() => bar?.destroy());
