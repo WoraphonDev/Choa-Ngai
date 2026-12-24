@@ -11,6 +11,7 @@ import { STATUS, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 import { mountHandover, handSay } from './partner-handover.js';
 import { errorText } from '../../../error-words.js';
+import { openTaxRequest, taxTag } from './partner-tax-invoices.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
 const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
@@ -114,6 +115,11 @@ export default function bookingPage({ rate }) {
             ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(a.label)}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
             ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}
           </section>
+          ${b.taxInvoice ? /* never for its staff: the server leaves it out (0082) */ `<section class="gk-card cn-txcard">
+            <div class="cn-rowhead"><h2 class="cn-h3">${T('ใบกำกับภาษี')}</h2>${taxTag(b.taxInvoice)}</div>
+            <p class="cn-muted">${b.taxInvoice.docNo ? T('เลขที่ {no} · {date}', { no: esc(b.taxInvoice.docNo), date: dShort(b.taxInvoice.issuedOn) }) : T('ขอเมื่อ {date}', { date: dShort(b.taxInvoice.requestedAt) })}</p>
+            ${C.btn(b.taxInvoice.state === 'todo' ? T('ออกเอกสาร') : T('ดูคำขอ'), { variant: b.taxInvoice.state === 'todo' ? 'primary' : '', icon: 'file', attrs: 'data-taxrequest aria-haspopup="dialog"' })}
+          </section>` : ''}
         </div>
 
         <aside class="cn-book__side">
@@ -147,6 +153,8 @@ export default function bookingPage({ rate }) {
       const crumb = document.querySelector('.gk-crumbs > b:last-child');
       if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });
       const redraw = () => app.refresh({ swap: true });
+      el.querySelector('[data-taxrequest]')?.addEventListener('click', (e) => openTaxRequest(b.taxInvoice.id, { anchor: e.currentTarget,
+        onChange: () => store.shopBooking(b.id).catch(() => null).finally(() => { redraw(); store.syncOverview().then(() => app.refreshCounts?.()); }) }));
       const handBox = el.querySelector('[data-hand]');
       const hand = handBox ? mountHandover(handBox, b) : null;
       if (hand && b.status === 'done') hand.ready.then((d) => { if (d?.handover) handBox.closest('section').hidden = false; });

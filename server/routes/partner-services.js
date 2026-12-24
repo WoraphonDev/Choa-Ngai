@@ -12,10 +12,11 @@ import { body, parse } from '../lib/http.js';
 import { mirrorToRules } from './partner-rules.js';
 
 /* the events in the order the page lists them (shop.notify_prefs.event) */
-export const EVENTS = ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tour_booked', 'tour_cancelled',
+export const EVENTS = ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'tour_booked', 'tour_cancelled',
   'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice'];
 const REQUIRED = ['overbooking', 'team_notice'];          // the owner and managers cannot turn these off: the shop has to act in time
 const OWNERS_ONLY = ['change_result'];                    // only the owner gets it at all (server/admin/app.js)
+const LEADS_ONLY = ['tax_invoice'];                       // the owner and managers issue them; staff cannot open the page
 const OWNER_MAIL = ['team_notice'];                       // everyone sees it in the bell; the email goes to the owner
 const BY_MAIL = ['message', 'review', 'question'];        // no email until someone turns it on
 const lead = (role) => role === 'owner' || role === 'manager';
@@ -24,7 +25,7 @@ export const defaultWants = (role, event, channel) => channel === 'bell' || (lea
 
 /** the rows the page shows to someone with this role, and what they may change */
 export function rowsFor(role, mine) {
-  return EVENTS.filter((e) => role === 'owner' || !OWNERS_ONLY.includes(e)).map((event) => {
+  return EVENTS.filter((e) => (role === 'owner' || !OWNERS_ONLY.includes(e)) && (lead(role) || !LEADS_ONLY.includes(e))).map((event) => {
     const lockBell = REQUIRED.includes(event) && (lead(role) || event === 'team_notice');
     const lockEmail = OWNER_MAIL.includes(event) && role !== 'owner' ? 'owner_only' : REQUIRED.includes(event) && lead(role) ? 'required' : null;
     const own = mine.get(event);

@@ -8,6 +8,7 @@ import { toast, modal, lightbox } from '@gecko-ui-kit/overlays';
 import { adm, tagOf, SHOP, pager, problem, askReason, who, when, day, satang } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
+import { pdfView } from '../../../pdf-view.js';
 import { addressLine } from '../../../data/address.js';
 
 let status = 'all', q = '';
@@ -126,8 +127,8 @@ const openPaper = async (s, d, part, btn) => {
   const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (f.mime !== 'application/pdf') { lightbox([{ src: url, alt: `${name} ${s.nameTh}`, caption: `${name} · ${s.nameTh}`, from: btn }], { onClose: free }); return; }
   modal({ title: name, sub: `${s.nameTh} · ${C.formatBytes(f.size)}`, size: 'lg', anchor: btn,
-    body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="${name}"><div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้</p></div></object>`),
-    foot: C.raw(C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })), onClose: free });
+    body: C.raw(pdfView(url, name)),
+    foot: C.raw(`<a class="gk-btn" href="${url}" download="${esc(f.name || `${s.nameTh}.pdf`)}">${C.icon('download')}<span>ดาวน์โหลด</span></a>${C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })}`), onClose: free });
 };
 /* approve one part (what was checked) or send it back (what to fix, the shop sees it) → true when it went through */
 const ASK = {

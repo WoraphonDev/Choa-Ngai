@@ -13,6 +13,7 @@ import { guideRoutes } from './routes/guides.js';
 import { tourRoutes } from './routes/tours.js';
 import { packageRoutes } from './routes/packages.js';
 import { publicRoutes } from './routes/public.js';
+import { taxInvoiceRoutes } from './routes/tax-invoices.js';
 import { pageTemplate, seoRoutes } from './seo.js';
 import { ratesRoutes } from './rates.js';
 import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
@@ -45,6 +46,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl }));
   app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch }));
+  app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
   app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, onQueued, env, stripeFetch }));

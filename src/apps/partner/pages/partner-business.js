@@ -5,7 +5,7 @@
    The owner only. What is typed stays while one card is sent. Papers open in place: a photo in the kit's lightbox, a PDF
    in a dialog. Mockup B in mockups/payment-method (biz.js). */
 import * as C from '@gecko-ui-kit/components';
-import { toast, confirm, modal, lightbox } from '@gecko-ui-kit/overlays';
+import { toast, confirm, lightbox } from '@gecko-ui-kit/overlays';
 import { store, MY_SHOP } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
@@ -15,8 +15,10 @@ import { inp } from './partner-setup.js';
 import { charged, rateAgain, shareLines } from './partner-share.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 import { ADDRESS_KEYS, cleanAddress } from '../../../data/address.js';
+import { validTaxId } from '../../../data/tax-invoice.js';
 import { addressChecks, addressFields, bindAddress } from '../../../address-fields.js';
 import { errorText } from '../../../error-words.js';
+import { showPdf } from '../../../tax-doc.js';
 import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
@@ -25,14 +27,6 @@ const call = (path, opts = {}) => api(`/partner/business${path}`, { ...opts, sho
 const MAX_DOC = 10 * 1024 * 1024;
 /* today in Thailand: a registration cannot start tomorrow */
 const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
-
-/** a Thai tax ID: 13 digits, the last one a check digit (server/lib/business.js validTaxId) */
-const validTaxId = (s) => {
-  if (!/^\d{13}$/.test(s)) return false;
-  let sum = 0;
-  for (let i = 0; i < 12; i++) sum += Number(s[i]) * (13 - i);
-  return (11 - (sum % 11)) % 10 === Number(s[12]);
-};
 
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · a bank since archived stays on the account that has it */
 const banksWith = (code) => { const live = choicePairs('bank', LANG); return [['', T('เลือกธนาคาร')], ...(code && !live.some(([c]) => c === code) ? [...live, [code, choiceName('bank', code, LANG)]] : live)]; };
@@ -159,11 +153,8 @@ export default {
         if (!r.ok) throw Object.assign(new Error('fetch'), { code: (await r.json().catch(() => ({}))).error });
         url = URL.createObjectURL(await r.blob());
       } catch (err) { toast(SAY[err.code] || errorText(err) || T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }); return; } finally { btn.disabled = false; }
-      const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (b.mime !== 'application/pdf') { lightbox([{ src: url, alt: b.name, caption: b.name, from: btn }], { onClose: free }); return; }
-      modal({ title: f.label, sub: `${b.name} · ${C.formatBytes(b.size)}`, size: 'lg', anchor: btn,
-        body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="${esc(b.name)}"><div class="cn-pdfview__alt"><p>${T('เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้')}</p></div></object>`),
-        foot: C.raw(C.btn(T('ปิด'), { variant: 'primary', attrs: 'data-close' })), onClose: free });
+      if (b.mime !== 'application/pdf') lightbox([{ src: url, alt: b.name, caption: b.name, from: btn }], { onClose: () => setTimeout(() => URL.revokeObjectURL(url), 1000) });
+      else showPdf(url, { title: f.label, name: b.name, sub: `${b.name} · ${C.formatBytes(b.size)}`, anchor: btn });
     };
 
     /* one part's form: drawn when the page opens, when a choice changes its fields, and after it is sent */

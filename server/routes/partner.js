@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { pmsRoutes } from './partner-pms.js';
 import { businessRoutes } from './partner-business.js';
+import { shopTaxInvoiceRoutes } from './tax-invoices.js';
 import { bikesRoutes } from './partner-bikes.js';
 import { hoursRoutes } from './partner-hours.js';
 import { ratesRoutes } from './partner-rates.js';
@@ -54,6 +55,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
 
   pmsRoutes(r, { asShop, audit, pms, siteUrl, onQueued });   // จัดการร้าน › เชื่อมต่อ PMS, and settling an overbooking
   businessRoutes(r, { asShop, audit, storage });   // ธุรกิจและบัญชีรับเงิน (0053), the owner only
+  shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued });   // ใบกำกับภาษี (0082), the owner and managers
 
   r.get('/shops', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => c.json({ shops: await tx`select * from app.my_shops()` })));
 
@@ -66,7 +68,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
              coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest,
              (select m.code from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id order by i.id limit 1) as model`;
     const TODAY = tx`(now() at time zone 'Asia/Bangkok')::date`;
-    const [[money], pickups, returns, [fleet], overbooked, soon, daily] = await Promise.all([
+    const [[money], pickups, returns, [fleet], overbooked, soon, daily, [tax]] = await Promise.all([
       /* a no-show paid nothing at the shop and owes no commission (commission-report.js counts returned bookings):
          left out of the 30-day money as the 14-day chart leaves it out (QA L2) */
       tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
@@ -94,8 +96,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
          left join booking.bookings b on b.shop_id = ${sid} and b.status not in ('cancelled', 'awaiting_payment', 'no_show')
               and (b.pick_at at time zone 'Asia/Bangkok')::date = d::date
          group by d order by d`,
+      /* tax invoices the shop can issue now (0082), as taxState says: asked for, and paid. None for its staff (RLS) */
+      tx`select count(*)::int as todo from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id
+         where t.shop_id = ${sid} and t.archived_at is null and t.status = 'requested' and b.status not in ('awaiting_payment', 'cancelled')
+           and (b.payment_mode = 'pay_now' or b.picked_up_at is not null)`,
     ]);
-    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily });
+    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo });
   }));
 
   // Codex: read-only monthly commission summary, scoped to the selected shop.

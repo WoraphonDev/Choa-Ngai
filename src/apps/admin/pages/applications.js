@@ -9,6 +9,7 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, modal, lightbox, confirm } from '@gecko-ui-kit/overlays';
 import { adm, day, when, tagOf, APPLICATION, pager, problem, note, askReason } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
+import { pdfView } from '../../../pdf-view.js';
 
 let filter = 'open';
 
@@ -45,8 +46,7 @@ async function openDoc(a, d, btn) {
   const file = `${d.kind}-${a.shopName}.pdf`.replace(/[\\/:*?"<>|]+/g, '-');
   modal({
     title: name, sub: `${a.shopName} · ${C.formatBytes(d.byteSize)}`, size: 'lg', anchor: btn,
-    body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="${esc(name)}">
-        <div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้ ดาวน์โหลดไปเปิดแทน</p></div></object>`),
+    body: C.raw(pdfView(url, name)),
     foot: C.raw(`<a class="gk-btn" href="${url}" download="${esc(file)}">${C.icon('download')}<span>ดาวน์โหลด</span></a>${C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })}`),
     onClose: free,
   });

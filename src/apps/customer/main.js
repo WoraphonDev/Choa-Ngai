@@ -16,6 +16,7 @@ import shop from './pages/shop.js';
 import book from './pages/book.js';
 import trips from './pages/trips.js';
 import trip from './pages/trip.js';
+import taxInvoicePage from './pages/tax-invoice.js';
 import saved from './pages/saved.js';
 import help from './pages/help.js';
 import messages from './pages/messages.js';
@@ -163,6 +164,7 @@ const app = createShell({
     'trips/cancelled': page(trips, 'cancelled'),
     'booking-payment/:id': page(bookingPayment),
     'trips/:id': page(trip),
+    'tax-invoice/:token': page(taxInvoicePage),   // the link in the email: whoever has it, no account needed
     saved: page(saved),
     find: page(find),
     reviews: page(reviewsPage),

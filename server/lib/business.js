@@ -8,19 +8,13 @@
    invoices. Changing the registered name or the tax ID sends the other two back to be checked (a database trigger). */
 import { z } from 'zod';
 import { ADDRESS_KEYS } from '../../src/data/address.js';
+import { validTaxId } from '../../src/data/tax-invoice.js';
 import { AddressIn } from './address.js';
 import { day, personName, todayTh } from './http.js';
 
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · the route checks the code is live (mustChoose) */
 
-/** a Thai ID card number or tax ID: 13 digits, the last one a check digit of the first 12 */
-export function validTaxId(s) {
-  if (!/^\d{13}$/.test(s || '')) return false;
-  let sum = 0;
-  for (let i = 0; i < 12; i++) sum += Number(s[i]) * (13 - i);
-  return (11 - (sum % 11)) % 10 === Number(s[12]);
-}
-
+export { validTaxId };   // an ID card number or a tax ID
 const digits = (s) => String(s ?? '').replace(/[\s-]/g, '');
 const name = personName(200).pipe(z.string().min(2, 'too_short'));
 const optDigits = (ok, message) => z.string().nullish().transform((s) => digits(s) || null).refine((s) => s === null || ok(s), { message });

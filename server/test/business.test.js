@@ -38,7 +38,7 @@ describe('what the owner may send', () => {
   it('an address one value per field, cleaned of the words that are added when it is shown', () => {
     const v = IdentityIn.parse(WHO);
     assert.deepEqual([v.taxId, v.address.moo, v.address.soi, v.address.road, v.address.building], ['0105556012341', '3', '9', 'นิมมานเหมินท์', null]);
-    assert.equal(addressLine(v.address), '12 หมู่ที่ 3 ซอย9 ถนนนิมมานเหมินท์ ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200');
+    assert.equal(addressLine(v.address), '12 หมู่ที่ 3 ซอย 9 ถนนนิมมานเหมินท์ ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200');
     assert.equal(addressLine({ houseNo: '99', province: 'กรุงเทพมหานคร', district: 'บางกะปิ', subdistrict: 'คลองจั่น', postcode: '10240' }), '99 แขวงคลองจั่น เขตบางกะปิ กรุงเทพมหานคร 10240');
     assert.equal(addressLine(null), '');
     const bad = (a) => issues(IdentityIn.safeParse({ ...WHO, address: { ...ADDRESS, ...a } }));
