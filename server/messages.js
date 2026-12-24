@@ -862,31 +862,33 @@ const TEMPLATES = {
     note: p.note,
     cta: 'แก้ไขร้าน',
   }),
-  /* the team checked the shop's business and payout details (server/admin/app.js PUT /shops/:id/business/review, 0053) */
-  'email.business_approved': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
-    subject: `${p.shopName}: payout account approved`,
-    headline: 'Your payout account is approved',
-    lines: [`We checked the business details and payout account of ${p.shopName}. Money travellers pay online will go to this account in the weekly payout.`,
-      'If you change any of these details, they go back to our team to check before the next payout.'],
-    cta: 'See the details', link: `${ctx.siteUrl}/partner/#/business`,
-  } : {
-    subject: `${p.shopName}: บัญชีรับเงินผ่านการตรวจแล้ว`,
-    headline: 'บัญชีรับเงินผ่านการตรวจแล้ว',
-    lines: [`ทีมงานตรวจข้อมูลผู้ประกอบการและบัญชีรับเงินของ ${p.shopName} แล้ว เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนรายสัปดาห์`,
-      'ถ้าแก้ข้อมูลเหล่านี้ ทีมงานจะตรวจอีกครั้งก่อนรอบโอนถัดไป'],
-    cta: 'ดูข้อมูล', link: `${ctx.siteUrl}/partner/#/business`,
-  }),
-  'email.business_returned': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
-    subject: `${p.shopName}: please check your payout details`,
-    headline: 'Please check your payout details',
-    lines: [`We could not approve the business details or payout account of ${p.shopName} yet. Please fix what is below, then press "Send for review" again.`],
-    note: p.note, cta: 'Fix the details', link: `${ctx.siteUrl}/partner/#/business`,
-  } : {
-    subject: `${p.shopName}: ขอให้แก้ข้อมูลบัญชีรับเงิน`,
-    headline: 'ขอให้แก้ข้อมูลบัญชีรับเงิน',
-    lines: [`ทีมงานยังอนุมัติข้อมูลผู้ประกอบการหรือบัญชีรับเงินของ ${p.shopName} ไม่ได้ ขอให้แก้ตามข้อความด้านล่าง แล้วกด "ส่งให้ทีมตรวจ" อีกครั้ง`],
-    note: p.note, cta: 'แก้ข้อมูล', link: `${ctx.siteUrl}/partner/#/business`,
-  }),
+  /* the team checked one part of the shop's business details (server/admin/app.js PUT /shops/:id/business/review, 0053,
+     0079): identity, vat or payout. A mail queued before the parts were split has none: it is about the payout account */
+  'email.business_approved': (p, ctx) => {
+    const url = `${ctx.siteUrl}/partner/#/business`, W = {
+      identity: { en: ['business details approved', 'Your business details are approved', `We checked the registered name, tax ID and address of ${p.shopName}. They are used on tax papers.`, 'If you change the registered name or the tax ID, our team checks your payout account and VAT registration again.'],
+        th: ['ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', `ทีมงานตรวจชื่อตามทะเบียน เลขผู้เสียภาษี และที่อยู่ของ ${p.shopName} แล้ว ข้อมูลนี้ใช้ในเอกสารภาษี`, 'ถ้าแก้ชื่อหรือเลขผู้เสียภาษี ทีมงานจะตรวจบัญชีรับเงินและทะเบียน VAT อีกครั้ง'] },
+      vat: { en: ['VAT registration approved', 'Your VAT registration is approved', `We checked the VAT certificate (P.P.20) of ${p.shopName}. Travellers can ask your shop for a full tax invoice, which your shop issues.`, 'Your prices already include VAT. Travellers pay the same price as before.'],
+        th: ['ทะเบียน VAT ผ่านการตรวจแล้ว', 'ทะเบียน VAT ผ่านการตรวจแล้ว', `ทีมงานตรวจใบ ภ.พ.20 ของ ${p.shopName} แล้ว ลูกค้าขอใบกำกับภาษีเต็มรูปแบบจากร้านได้ ร้านเป็นผู้ออก`, 'ราคาที่ตั้งไว้รวม VAT อยู่แล้ว ลูกค้าจ่ายเท่าเดิม'] },
+      payout: { en: ['payout account approved', 'Your payout account is approved', `We checked the payout account of ${p.shopName}. Money travellers pay online will go to this account in the weekly payout.`, 'If you change the account, our team checks it again before the next payout.'],
+        th: ['บัญชีรับเงินผ่านการตรวจแล้ว', 'บัญชีรับเงินผ่านการตรวจแล้ว', `ทีมงานตรวจบัญชีรับเงินของ ${p.shopName} แล้ว เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนรายสัปดาห์`, 'ถ้าแก้บัญชี ทีมงานจะตรวจอีกครั้งก่อนรอบโอนถัดไป'] },
+    };
+    const en = langOf(p) === 'en', [subject, headline, ...lines] = (W[p.part] || W.payout)[en ? 'en' : 'th'];
+    return onboardMail(p, ctx, { subject: `${p.shopName}: ${subject}`, headline, lines, cta: en ? 'See the details' : 'ดูข้อมูล', link: url });
+  },
+  'email.business_returned': (p, ctx) => {
+    const url = `${ctx.siteUrl}/partner/#/business`, en = langOf(p) === 'en';
+    const what = ({ identity: ['ข้อมูลผู้ประกอบการ', 'business details'], vat: ['ข้อมูล VAT', 'VAT registration'] }[p.part] || ['ข้อมูลบัญชีรับเงิน', 'payout details'])[en ? 1 : 0];
+    return onboardMail(p, ctx, en ? {
+      subject: `${p.shopName}: please check your ${what}`, headline: `Please check your ${what}`,
+      lines: [`We could not approve the ${what} of ${p.shopName} yet. Please fix what is below, then press "Send for review" again.`],
+      note: p.note, cta: 'Fix the details', link: url,
+    } : {
+      subject: `${p.shopName}: ขอให้แก้${what}`, headline: `ขอให้แก้${what}`,
+      lines: [`ทีมงานยังอนุมัติ${what}ของ ${p.shopName} ไม่ได้ ขอให้แก้ตามข้อความด้านล่าง แล้วกด "ส่งให้ทีมงานตรวจ" อีกครั้ง`],
+      note: p.note, cta: 'แก้ข้อมูล', link: url,
+    });
+  },
   /* the team suspended the shop, or opened it again (server/admin/app.js PUT /shops/:id/status): the reason is the one
      the team typed, which the shop also sees in the red bar on its site (0039 app.my_shops) */
   'email.shop_suspended': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {

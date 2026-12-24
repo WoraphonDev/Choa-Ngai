@@ -66,7 +66,7 @@ export function securityHeaders({ hsts = false } = {}) {
 export const UPLOADS = [
   /^\/api\/me\/shop-applications\/[^/]+\/documents$/,
   /^\/api\/partner\/photos$/,
-  /^\/api\/partner\/business\/book$/,
+  /^\/api\/partner\/business\/(payout|vat)$/,   // the bank book, the ภ.พ.20 (0079)
   /^\/api\/partner\/bookings\/[^/]+\/photos$/,
   /^\/api\/partner\/tours\/[^/]+\/photos$/,
   /^\/api\/admin\/sponsors\/[^/]+\/pictures\/(logo|image)$/,

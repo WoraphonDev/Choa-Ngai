@@ -21,6 +21,7 @@ import { choicesOf, mustChoose, namesOf } from '../lib/choices.js';
 import { photosOf } from '../lib/onboarding.js';
 import { liveOf } from '../lib/shop-closing.js';
 import { settingsOf } from '../lib/settings.js';
+import { partStatuses } from '../lib/business.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
 const percent = z.number().min(0).max(50).refine((n) => Math.round(n * 100) === n * 100, 'two_decimals');
@@ -29,7 +30,7 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);
 /* what the history of a shop shows, besides the team's own notes */
 const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.commission',
-  'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
+  'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'business.identity.approve', 'business.identity.reject', 'business.vat.approve', 'business.vat.reject', 'business.vat.end', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
 const pct = (rate) => Math.round(Number(rate) * 10000) / 100;   // 0.1200 → 12
 
 export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly }) {
@@ -70,8 +71,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
              s.open_time, s.close_time, s.deposit_per_bike, s.created_at, s.listed_at, s.open_requested_at, s.review_note, s.commission_rate, s.language,
              s.closing_since, s.closes_on::text, s.closed_at, s.close_reason,
              ci.name_th as city,
-             (select bp.status from shop.business_profiles bp where bp.shop_id = s.id and bp.archived_at is null) as business_status,
-             (select bp.verified_at from shop.business_profiles bp where bp.shop_id = s.id and bp.archived_at is null) as business_verified_at
+             ${partStatuses(tx)}
       from shop.shops s join catalog.cities ci on ci.id = s.city_id where s.id = ${id} and s.archived_at is null`;
     if (!shop) fail(404, 'not_found');
     const owners = await tx`select u.id, u.display_name, u.email, u.phone, m.role from shop.shop_members m join core.users u on u.id = m.user_id

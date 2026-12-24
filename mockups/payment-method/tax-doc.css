@@ -1,0 +1,30 @@
+/* MOCKUP only: the tax invoice sheet. White paper in both themes; in its own width: the table folds on a narrow sheet */
+.tx { container-type: inline-size; position: relative; overflow: hidden; max-width: 794px; margin: 0 auto; padding: 28px; border: 1px solid #e3e5ea; border-radius: 10px; background: #fff; color: #1d2130; font: 14px/1.55 "Plus Jakarta Sans", Anuphan, "Noto Sans Thai", Thonburi, sans-serif; }
+.tx::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: #f2542d; }
+.tx, .tx * { box-sizing: border-box; } .tx h2, .tx h3, .tx p, .tx dl, .tx dd { margin: 0; } .tx small { color: #616778; font-size: 12px; }
+.tx-stamp { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); color: #f2542d; opacity: .09; font-size: 120px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+.tx-top { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #e3e5ea; }
+.tx-brand { display: flex; align-items: center; gap: 10px; } .tx-brand > span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #f2542d; color: #fff; }
+.tx-brand svg { width: 24px; height: 24px; fill: none; stroke: currentColor; } .tx-brand b { font-size: 18px; line-height: 1.25; } .tx-brand small { display: block; font-weight: 400; }
+.tx-title { text-align: right; } .tx-title h2 { font-size: 20px; line-height: 1.35; font-weight: 800; } .tx-title small { display: block; letter-spacing: .06em; } .tx-title em { font-style: normal; font-size: 12px; color: #b23a18; }
+.tx-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0 !important; padding: 10px 14px; border-radius: 8px; background: #fdf1ed; }
+.tx-meta dt, .tx-sum dt { color: #616778; } .tx-meta dt { font-size: 12px; } .tx-meta dd { font-weight: 700; overflow-wrap: anywhere; }
+.tx-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .tx-parties section { padding: 12px 14px; border: 1px solid #e3e5ea; border-radius: 8px; overflow-wrap: anywhere; }
+.tx-parties h3 { font-size: 12px; font-weight: 600; color: #b23a18; } .tx-parties p { font-size: 13px; color: #3c4254; }
+.tx-blank { color: #b3261e; font-style: normal; font-weight: 400; }
+.tx-items { width: 100%; margin-top: 16px; border-collapse: collapse; } .tx-items th { padding: 8px 10px; background: #2b3042; color: #fff; font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.tx-items td { padding: 10px; border-bottom: 1px solid #e3e5ea; vertical-align: top; } .tx-items td small { display: block; }
+.tx-items th:nth-child(n+3), .tx-items td:nth-child(n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tx-sum { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: end; margin-top: 14px; } .tx-sum dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 12px; } .tx-sum dd { font-variant-numeric: tabular-nums; }
+.tx-sum .is-total { margin-top: 4px; padding-block: 10px; border-radius: 8px; background: #fdf1ed; font-size: 16px; font-weight: 800; } .tx-sum .is-total dt { color: inherit; }
+.tx-words { padding: 10px 14px; border: 1px solid #e3e5ea; border-radius: 8px; } .tx-words small { display: block; }
+.tx-note { margin-top: 16px !important; color: #616778; font-size: 12px; } .tx-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 36px; text-align: center; color: #616778; font-size: 12px; } .tx-sign i { display: block; height: 20px; margin-bottom: 6px; border-bottom: 1px solid #9aa0ae; }
+@container (max-width: 560px) {
+  .tx-top { flex-direction: column; } .tx-title { text-align: left; } .tx-title h2 { font-size: 18px; } .tx-meta { grid-template-columns: 1fr 1fr; } .tx-parties, .tx-sum { grid-template-columns: 1fr; gap: 10px; }
+  .tx-items th:nth-child(1), .tx-items td:nth-child(1), .tx-items th:nth-child(4), .tx-items td:nth-child(4) { display: none; } .tx-stamp { font-size: 72px; }
+}
+@media (max-width: 480px) { .tx { padding: 20px 14px; } }
+.tx-page { margin: 0; background: #fff; } .tx-page .tx { border: 0; border-radius: 0; width: 210mm; max-width: none; min-height: 296mm; padding: 16mm; }
+@page { size: A4; margin: 0; } @media print { .tx, .tx * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.tx-stack > .tx + .tx { margin-top: 16px; }
+.tx-page .tx + .tx { break-before: page; }

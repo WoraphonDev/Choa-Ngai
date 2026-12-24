@@ -1,9 +1,15 @@
-/* A shop's business and payout details (0053 shop.business_profiles): who the shop is for the tax papers (its name
-   as registered, the 13-digit tax ID, the branch, VAT) and where its money goes (PromptPay first, a bank account as
-   the other choice or a backup). The owner fills them in on /partner/#/business, the team checks them against the
-   page of the bank book in the back office (admin/app.js), and only an approved profile is used to pay the shop.
-   Any change after sending or after approval makes it a draft again, to be sent and checked again. */
+/* A shop's business details in three parts (0053, 0079), each checked by the team on its own, so a change to one does not
+   stop the others:
+     identity  shop.business_profiles     who the shop is for the tax papers: registered name, tax ID, branch, address
+     vat       shop.vat_registrations     VAT: registered since when, and the ภ.พ.20 paper (no row: not registered)
+     payout    shop.payout_accounts       where its money goes: PromptPay or a bank account, and a page of the bank book
+   The owner fills them in on /partner/#/business (routes/partner-business.js), the team checks each in the back office
+   (admin/app.js). Only an approved payout account is paid, only an approved VAT registration lets the shop give tax
+   invoices. Changing the registered name or the tax ID sends the other two back to be checked (a database trigger). */
 import { z } from 'zod';
+import { ADDRESS_KEYS } from '../../src/data/address.js';
+import { AddressIn } from './address.js';
+import { day, personName, todayTh } from './http.js';
 
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · the route checks the code is live (mustChoose) */
 
@@ -16,49 +22,83 @@ export function validTaxId(s) {
 }
 
 const digits = (s) => String(s ?? '').replace(/[\s-]/g, '');
-const text = (min, max) => z.string().trim().max(max).transform((s) => s || null).refine((s) => s === null || s.length >= min, { message: 'too_short' });
+const name = personName(200).pipe(z.string().min(2, 'too_short'));
+const optDigits = (ok, message) => z.string().nullish().transform((s) => digits(s) || null).refine((s) => s === null || ok(s), { message });
 
-/** what the owner may send: every field may be empty while it is a draft (the database checks it is complete when sent) */
-export const ProfileIn = z.object({
+/** what the owner may send for each part: complete, as it goes to the team at once */
+export const IdentityIn = z.object({
   entityType: z.enum(['person', 'company']),
-  legalName: text(2, 200),
-  taxId: z.string().transform(digits).transform((s) => s || null).refine((s) => s === null || validTaxId(s), { message: 'bad_tax_id' }),
-  branchCode: z.string().transform(digits).pipe(z.string().regex(/^\d{5}$/, 'bad_branch')).default('00000'),
-  vatRegistered: z.boolean(),
-  registeredAddress: text(10, 500),
+  legalName: name,
+  taxId: z.string().transform(digits).refine(validTaxId, { message: 'bad_tax_id' }),
+  branchCode: z.string().default('00000').transform(digits).pipe(z.string().regex(/^\d{5}$/, 'bad_branch')),
+  address: AddressIn,
+}).transform((v) => (v.entityType === 'person' ? { ...v, branchCode: '00000' } : v));
+
+export const PayoutIn = z.object({
   payoutMethod: z.enum(['promptpay', 'bank']),
-  promptpayId: z.string().transform(digits).transform((s) => s || null)
-    .refine((s) => s === null || /^0\d{9}$/.test(s) || validTaxId(s), { message: 'bad_promptpay' }),
-  bankCode: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/).nullable(),
-  bankAccountNo: z.string().transform(digits).transform((s) => s || null).refine((s) => s === null || /^\d{10,15}$/.test(s), { message: 'bad_account' }),
-  accountName: text(2, 200),
-}).refine((v) => (v.bankCode === null) === (v.bankAccountNo === null), { message: 'bank_pair', path: ['bankAccountNo'] });
+  promptpayId: optDigits((s) => /^0\d{9}$/.test(s) || validTaxId(s), 'bad_promptpay'),
+  bankCode: z.string().regex(/^[a-z][a-z0-9_]{1,29}$/).nullish().transform((s) => s || null),
+  bankAccountNo: optDigits((s) => /^\d{10,15}$/.test(s), 'bad_account'),
+  accountName: name,
+}).superRefine((v, ctx) => {
+  const no = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
+  if ((v.bankCode === null) !== (v.bankAccountNo === null)) no('bankAccountNo', 'bank_pair');
+  else if (v.payoutMethod === 'bank' && !v.bankAccountNo) no('bankAccountNo', 'bad_account');
+  if (v.payoutMethod === 'promptpay' && !v.promptpayId) no('promptpayId', 'bad_promptpay');
+}).transform((v) => (v.payoutMethod === 'bank' ? { ...v, promptpayId: null } : v));
 
-/** the fields still missing before it can be sent to the team (their names as the page knows them) */
-export function missingOf(p) {
-  if (!p) return ['legalName', 'taxId', 'registeredAddress', 'promptpayId', 'accountName', 'book'];
-  const need = ['legalName', 'taxId', 'registeredAddress', 'accountName'].filter((k) => !p[k]);
-  if (p.payoutMethod === 'promptpay' && !p.promptpayId) need.push('promptpayId');
-  if (p.payoutMethod === 'bank' && !p.bankAccountNo) need.push('bankAccountNo');
-  if (!p.bookKey) need.push('book');
-  return need;
-}
+/** VAT began in Thailand on 1 January 1992; nobody is registered from tomorrow */
+export const VatIn = z.object({ registeredOn: day.refine((d) => d >= '1992-01-01' && d <= todayTh(), { message: 'bad_vat_day' }) });
 
-/** the columns the change history compares (the file by its hash, never its place in the storage) */
-export const AUDITED = ['entityType', 'legalName', 'taxId', 'branchCode', 'vatRegistered', 'registeredAddress', 'payoutMethod',
-  'promptpayId', 'bankCode', 'bankAccountNo', 'accountName', 'bookSha256', 'status'];
-export const pick = (p) => (p ? Object.fromEntries(AUDITED.map((k) => [k, p[k] ?? null])) : null);
-
-/** the shop's profile in use, or undefined */
-export const profileOf = async (tx, shopId) => (await tx`
-  select id, shop_id, entity_type, legal_name, tax_id, branch_code, vat_registered, registered_address, payout_method, promptpay_id,
-         bank_code, bank_account_no, account_name, book_key, book_name, book_mime, book_size, book_sha256,
-         status, submitted_at, review_note, verified_at, updated_at, row_version
+/* ---------- reading ---------- */
+export const identityOf = async (tx, shopId) => (await tx`
+  select id, shop_id, entity_type, legal_name, tax_id, branch_code, house_no, moo, building, soi, road, subdistrict, district, province, postcode,
+         registered_address, status, submitted_at, review_note, verified_at, updated_at, row_version
   from shop.business_profiles where shop_id = ${shopId} and archived_at is null`)[0];
-
-/** what the page is sent: the profile without the file's place in the storage, and what is missing */
-export const shown = (p) => {
-  if (!p) return { profile: null, missing: missingOf(null) };
-  const { bookKey, bookSha256, bookName, bookMime, bookSize, ...rest } = p;
-  return { profile: { ...rest, book: bookKey ? { name: bookName, mime: bookMime, size: bookSize } : null }, missing: missingOf(p) };
+export const payoutOf = async (tx, shopId) => (await tx`
+  select id, shop_id, payout_method, promptpay_id, bank_code, bank_account_no, account_name, book_key, book_name, book_mime, book_size, book_sha256,
+         status, submitted_at, review_note, verified_at, updated_at, row_version
+  from shop.payout_accounts where shop_id = ${shopId} and archived_at is null`)[0];
+/** { open, inForce }: the one being sent or fixed, and the one the team approved. Both at once when a new ภ.พ.20 waits */
+export const vatOf = async (tx, shopId) => {
+  const rows = await tx`
+    select id, shop_id, registered_on::text, doc_key, doc_name, doc_mime, doc_size, doc_sha256,
+           status, submitted_at, review_note, verified_at, updated_at, row_version
+    from shop.vat_registrations where shop_id = ${shopId} and archived_at is null`;
+  return { open: rows.find((x) => x.status !== 'approved'), inForce: rows.find((x) => x.status === 'approved') };
 };
+
+/** the columns the change history compares (a file by its hash, never its place in the storage) */
+export const AUDITED = {
+  identity: ['entityType', 'legalName', 'taxId', 'branchCode', ...ADDRESS_KEYS, 'registeredAddress', 'status'],
+  payout: ['payoutMethod', 'promptpayId', 'bankCode', 'bankAccountNo', 'accountName', 'bookSha256', 'status'],
+  vat: ['registeredOn', 'docSha256', 'status'],
+};
+export const pick = (part, p) => (p ? Object.fromEntries(AUDITED[part].map((k) => [k, p[k] ?? null])) : null);
+/** the same details, whatever their status */
+export const sameDetails = (part, a, b) => { const of = (x) => JSON.stringify({ ...pick(part, x), status: null }); return !!a && !!b && of(a) === of(b); };
+
+/* ---------- what the pages are sent: never where a file is kept ---------- */
+const review = ({ status, submittedAt, reviewNote, verifiedAt, rowVersion }) => ({ status, submittedAt, reviewNote, verifiedAt, rowVersion });
+const file = (p, k) => (p[`${k}Key`] ? { name: p[`${k}Name`], mime: p[`${k}Mime`], size: p[`${k}Size`] } : null);
+export const shownIdentity = (p) => (p ? { entityType: p.entityType, legalName: p.legalName, taxId: p.taxId, branchCode: p.branchCode,
+  address: p.houseNo ? Object.fromEntries(ADDRESS_KEYS.map((k) => [k, p[k]])) : null, oldAddress: p.registeredAddress, ...review(p) } : null);
+export const shownPayout = (p) => (p ? { payoutMethod: p.payoutMethod, promptpayId: p.promptpayId, bankCode: p.bankCode, bankAccountNo: p.bankAccountNo,
+  accountName: p.accountName, book: file(p, 'book'), ...review(p) } : null);
+/** stillInForce: an earlier paper is approved, so tax invoices go on while this one is checked */
+export const shownVat = ({ open, inForce }) => { const p = open || inForce; return p ? { registeredOn: p.registeredOn, doc: file(p, 'doc'), stillInForce: !!(open && inForce), ...review(p) } : null; };
+export const businessOf = async (tx, shopId) => {
+  const [i, p, v] = [await identityOf(tx, shopId), await payoutOf(tx, shopId), await vatOf(tx, shopId)];
+  return { identity: shownIdentity(i), vat: shownVat(v), payout: shownPayout(p) };
+};
+
+/* ---------- the back office's lists: `s` is shop.shops ---------- */
+export const PART_TABLE = { identity: 'shop.business_profiles', vat: 'shop.vat_registrations', payout: 'shop.payout_accounts' };
+export const partStatuses = (tx) => tx`
+  (select x.status from shop.business_profiles x where x.shop_id = s.id and x.archived_at is null) as identity_status,
+  (select x.status from shop.vat_registrations x where x.shop_id = s.id and x.archived_at is null order by x.status = 'approved' limit 1) as vat_status,
+  (select x.status from shop.payout_accounts x where x.shop_id = s.id and x.archived_at is null) as payout_status`;
+export const partWaiting = (tx) => tx`(
+  exists (select from shop.business_profiles x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null)
+  or exists (select from shop.vat_registrations x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null)
+  or exists (select from shop.payout_accounts x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null))`;

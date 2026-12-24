@@ -1,9 +1,11 @@
-/* A shop's business and payout details (0053): the owner fills them in and adds the bank book, sends them to the team,
-   the team approves or sends them back; any later change makes them a draft again. Only the owner sees them.
+/* A shop's business details in three parts (0053, 0079): who the shop is, its VAT registration, its payout account. The
+   owner sends each on its own, the team approves it or sends it back, and a change to one leaves the others as they are,
+   except a new registered name or tax ID, which the other two were checked against. Only the owner sees them.
    Against a real database with the demo seed, like api.test.js; skipped without one. */
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -12,55 +14,110 @@ import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { createAdminApp } from '../admin/app.js';
 import { createStorage } from '../lib/storage.js';
-import { ProfileIn, validTaxId } from '../lib/business.js';
+import { IdentityIn, PayoutIn, VatIn, validTaxId } from '../lib/business.js';
+import { todayTh } from '../lib/http.js';
+import { render } from '../messages.js';
+import { ADDRESS_MAX, PROVINCES, addressLine, districtsOf, postcodesOf, subdistrictsOf } from '../../src/data/address.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
-const FULL = {
-  entityType: 'company', legalName: 'บริษัท ทดสอบบัญชี จำกัด', taxId: '0105556012341', branchCode: '00000', vatRegistered: true,
-  registeredAddress: '12 ถ.นิมมานเหมินท์ ต.สุเทพ อ.เมือง เชียงใหม่ 50200', payoutMethod: 'promptpay', promptpayId: '0105556012341',
-  bankCode: 'kbank', bankAccountNo: '123-4-56789-0', accountName: 'บจก. ทดสอบบัญชี',
-};
+const ADDRESS = { houseNo: '12', moo: 'หมู่ที่ 3', building: '', soi: 'ซอย 9', road: 'ถนนนิมมานเหมินท์', province: 'เชียงใหม่', district: 'เมืองเชียงใหม่', subdistrict: 'สุเทพ', postcode: '50200' };
+const WHO = { entityType: 'company', legalName: 'บริษัท ทดสอบบัญชี จำกัด', taxId: '0-1055-56012-34-1', branchCode: '00000', address: ADDRESS };
+const PAY = { payoutMethod: 'promptpay', promptpayId: '0105556012341', bankCode: 'kbank', bankAccountNo: '123-4-56789-0', accountName: 'บจก. ทดสอบบัญชี' };
+const issues = (r) => r.error.issues.map((i) => `${i.path.join('.')}:${i.message}`);
 
-describe('the check digit of a tax ID', () => {
-  it('accepts real numbers and refuses a wrong last digit', () => {
+describe('what the owner may send', () => {
+  it('a tax ID with its check digit', () => {
     assert.equal(validTaxId('0105556012341'), true);
     assert.equal(validTaxId('1101700230708'), true);
     assert.equal(validTaxId('0105556012342'), false);
     assert.equal(validTaxId('010555601234'), false);
   });
-  it('cleans what people type and leaves empty fields empty in a draft', () => {
-    const v = ProfileIn.parse({ ...FULL, legalName: '  ', bankAccountNo: '123-4-56789-0', promptpayId: '081 234 5678' });
-    assert.deepEqual([v.legalName, v.bankAccountNo, v.promptpayId], [null, '1234567890', '0812345678']);
-    assert.equal(ProfileIn.safeParse({ ...FULL, taxId: '0105556012342' }).success, false);
-    assert.equal(ProfileIn.safeParse({ ...FULL, bankCode: null }).success, false);   // an account number needs its bank
+
+  it('an address one value per field, cleaned of the words that are added when it is shown', () => {
+    const v = IdentityIn.parse(WHO);
+    assert.deepEqual([v.taxId, v.address.moo, v.address.soi, v.address.road, v.address.building], ['0105556012341', '3', '9', 'นิมมานเหมินท์', null]);
+    assert.equal(addressLine(v.address), '12 หมู่ที่ 3 ซอย9 ถนนนิมมานเหมินท์ ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200');
+    assert.equal(addressLine({ houseNo: '99', province: 'กรุงเทพมหานคร', district: 'บางกะปิ', subdistrict: 'คลองจั่น', postcode: '10240' }), '99 แขวงคลองจั่น เขตบางกะปิ กรุงเทพมหานคร 10240');
+    assert.equal(addressLine(null), '');
+    const bad = (a) => issues(IdentityIn.safeParse({ ...WHO, address: { ...ADDRESS, ...a } }));
+    assert.deepEqual(bad({ houseNo: ' ' }), ['address.houseNo:address_missing']);
+    assert.deepEqual(bad({ subdistrict: 'คลองจั่น' }), ['address.subdistrict:bad_place']);   // a real place, in another province
+    assert.deepEqual(bad({ postcode: '5020' }), ['address.postcode:bad_postcode']);
+    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: '00012' }).branchCode, '00000');
+  });
+
+  it('a place from the list: every district has subdistricts, and each a five-digit postcode', () => {
+    const places = JSON.parse(readFileSync(new URL('../../src/data/thai-places.json', import.meta.url), 'utf8'));
+    assert.deepEqual(Object.keys(places).sort(), [...PROVINCES].sort());
+    let n = 0;
+    for (const province of PROVINCES) for (const district of districtsOf(places, { province })) {
+      const subs = subdistrictsOf(places, { province, district });
+      assert.ok(subs.length, `${province} ${district}`);
+      for (const { name, codes } of subs) {
+        n += 1;
+        assert.ok(codes.length && codes.every((c) => /^[1-9]\d{4}$/.test(c)) && name.length <= ADDRESS_MAX.subdistrict, `${province} ${district} ${name}`);
+      }
+      assert.deepEqual(postcodesOf(places, { province, district, subdistrict: subs[0].name }), subs[0].codes);
+    }
+    assert.ok(n > 7000, String(n));
+  });
+
+  it('an account with what its method needs, and a VAT day that has come', () => {
+    assert.deepEqual(PayoutIn.parse({ ...PAY, promptpayId: '081 234 5678' }), { ...PAY, promptpayId: '0812345678', bankAccountNo: '1234567890' });
+    assert.equal(PayoutIn.parse({ ...PAY, payoutMethod: 'bank' }).promptpayId, null);
+    const bad = (a) => issues(PayoutIn.safeParse({ ...PAY, ...a }));
+    assert.deepEqual(bad({ bankCode: null }), ['bankAccountNo:bank_pair']);
+    assert.deepEqual(bad({ payoutMethod: 'bank', bankCode: null, bankAccountNo: '' }), ['bankAccountNo:bad_account']);
+    assert.deepEqual(bad({ promptpayId: '' }), ['promptpayId:bad_promptpay']);
+    assert.deepEqual(bad({ promptpayId: '12' }), ['promptpayId:bad_promptpay']);
+    assert.equal(VatIn.safeParse({ registeredOn: todayTh() }).success, true);
+    const later = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    for (const d of [later, '1991-12-31', '2026-02-30', '']) assert.equal(VatIn.safeParse({ registeredOn: d }).success, false, d);
+  });
+
+  it('the emails say which part, and an old one without a part is about the account', () => {
+    const say = (event, p) => render(event, { to: 'a@b.co', shopName: 'ร้านทดสอบ', ...p }, { siteUrl: 'https://x.test' }).subject;
+    assert.deepEqual(['identity', 'vat', 'payout', undefined].map((part) => say('email.business_approved', { part })),
+      ['ร้านทดสอบ: ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ร้านทดสอบ: ทะเบียน VAT ผ่านการตรวจแล้ว', 'ร้านทดสอบ: บัญชีรับเงินผ่านการตรวจแล้ว', 'ร้านทดสอบ: บัญชีรับเงินผ่านการตรวจแล้ว']);
+    assert.equal(say('email.business_returned', { part: 'vat', lang: 'en', note: 'x' }), 'ร้านทดสอบ: please check your VAT registration');
   });
 });
 
-describe('business and payout details', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
+describe('the three parts of a shop\'s business details', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, adminDb, auth, app, admin, storage, dir, staff, owner, manager, shopId;
   const call = async (path, { token, shop = shopId, ...init } = {}) => {
     const res = await app.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
   };
-  const adm = async (path, { token = staff, ...init } = {}) => {
-    const res = await admin.request(`/api/admin${path}`, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: init.body && JSON.stringify(init.body) });
-    return res;
-  };
-  const book = async (token, bytes, name = 'book.pdf', type = 'application/pdf') => {
+  const adm = async (path, { token = staff, ...init } = {}) =>
+    admin.request(`/api/admin${path}`, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: init.body && JSON.stringify(init.body) });
+  /** a part with its paper: the fields as JSON beside the file, as the page sends them */
+  const send = async (part, data, file, { token = owner, name = 'paper.pdf', type = 'application/pdf' } = {}) => {
     const fd = new FormData();
-    fd.append('file', new Blob([bytes], { type }), name);
-    const res = await app.request('/api/partner/business/book', { method: 'POST', body: fd, headers: { authorization: `Bearer ${token}`, 'x-shop-id': shopId } });
+    fd.append('data', JSON.stringify(data));
+    if (file) fd.append('file', new Blob([file], { type }), name);
+    const res = await app.request(`/api/partner/business/${part}`, { method: 'PUT', body: fd, headers: { authorization: `Bearer ${token}`, 'x-shop-id': shopId } });
     return { status: res.status, json: await res.json() };
   };
+  const mine = async () => (await call('/partner/business', { token: owner })).json;
+  const states = async () => { const b = await mine(); return [b.identity?.status, b.vat?.status, b.payout?.status].map((x) => x ?? null); };
+  const review = async (part, decision, note = 'ตรวจกับเอกสารแล้ว ตรงกัน', version) =>
+    adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { part, decision, note, version: version ?? (await (await adm(`/shops/${shopId}/business`)).json())[part].rowVersion } });
+  const approve = async (part) => { const r = await review(part, 'approve'); assert.equal(r.status, 200, await r.clone().text()); };
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email }, shop: null })).json.token;
   const newUser = async (tag) => {
     const email = `${tag}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@example.com`;
     const [u] = await worker`insert into core.users (email, display_name, first_name) values (${email}, ${`ทดสอบบัญชี ${tag}`}, 'Biz') returning id`;
     return { id: u.id, token: await login(email) };
   };
-  const files = async () => readdir(join(dir, '.private', 'shops', shopId)).catch(() => []);
+  const files = async () => (await readdir(join(dir, '.private', 'shops', shopId)).catch(() => [])).length;
+  const asOwner = (fn) => sql.begin(async (tx) => {
+    const [{ id: uid }] = await worker`select user_id as id from shop.shop_members where shop_id = ${shopId} and role = 'owner'`;
+    await tx`select set_config('app.user_id', ${uid}, true), set_config('app.shop_id', ${shopId}, true)`;
+    return fn(tx, uid);
+  });
 
   before(async () => {
     sql = connect(process.env.DATABASE_URL, { max: 3 });
@@ -89,90 +146,141 @@ describe('business and payout details', { skip: !ok && 'set DATABASE_URL, DATABA
     if (dir) await rm(dir, { recursive: true, force: true });
   });
 
-  it('is the owner\'s alone: a manager is refused, and so is the database', async () => {
-    const empty = await call('/partner/business', { token: owner });
-    assert.equal(empty.status, 200);
-    assert.equal(empty.json.profile, null);
-    assert.deepEqual(empty.json.missing, ['legalName', 'taxId', 'registeredAddress', 'promptpayId', 'accountName', 'book']);
-    assert.equal((await call('/partner/business', { token: manager })).json.error, 'owner_only');
-    assert.equal((await call('/partner/business', { token: manager, method: 'PUT', body: FULL })).json.error, 'owner_only');
-    assert.equal((await book(manager, PDF)).json.error, 'owner_only');
+  it('are the owner\'s alone', async () => {
+    assert.deepEqual(await mine(), { identity: null, vat: null, payout: null });
+    const m = { token: manager };
+    assert.equal((await call('/partner/business', m)).json.error, 'owner_only');
+    assert.equal((await call('/partner/business/identity', { ...m, method: 'PUT', body: WHO })).json.error, 'owner_only');
+    assert.equal((await call('/partner/business/vat', { ...m, method: 'DELETE' })).json.error, 'owner_only');
+    assert.equal((await send('payout', PAY, PDF, m)).json.error, 'owner_only');
+    assert.equal((await send('vat', { registeredOn: '2024-01-01' }, PDF, m)).json.error, 'owner_only');
+    assert.equal(await files(), 0);
   });
 
-  it('saves a draft, refuses to send it unfinished, then sends it with the bank book', async () => {
-    const draft = await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, registeredAddress: '' } });
-    assert.equal(draft.status, 200, JSON.stringify(draft.json));
-    assert.equal(draft.json.profile.status, 'draft');
-    assert.equal(draft.json.profile.bankAccountNo, '1234567890');
-    assert.deepEqual(draft.json.missing, ['registeredAddress', 'book']);
-    const early = await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, submit: true } });
-    assert.deepEqual([early.status, early.json.error, early.json.missing], [422, 'incomplete', ['book']]);
-    assert.equal((await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, taxId: '0105556012342' } })).status, 422);
+  it('go to the team one by one, each with its paper', async () => {
+    const who = await call('/partner/business/identity', { token: owner, method: 'PUT', body: WHO });
+    assert.equal(who.status, 200, JSON.stringify(who.json));
+    assert.deepEqual([who.json.identity.status, who.json.identity.address.road, who.json.identity.oldAddress], ['submitted', 'นิมมานเหมินท์', null]);
+    assert.deepEqual(await states(), ['submitted', null, null]);
 
+    assert.deepEqual((await send('payout', PAY)).json, { error: 'incomplete', missing: ['book'] });
+    assert.equal((await send('payout', PAY, Buffer.from('<html></html>'))).json.error, 'not_a_document');
     const photo = await sharp({ create: { width: 800, height: 500, channels: 3, background: '#eee' } }).withExif({ IFD0: { Artist: 'someone' } }).jpeg().toBuffer();
-    const up = await book(owner, photo, 'สมุดบัญชี.jpg', 'image/jpeg');
-    assert.equal(up.status, 201, JSON.stringify(up.json));
-    assert.deepEqual(up.json.profile.book, { name: 'สมุดบัญชี.jpg', mime: 'image/jpeg', size: up.json.profile.book.size });
-    assert.equal('bookKey' in up.json.profile, false);                     // the page never learns where the file is kept
-    assert.equal((await book(owner, Buffer.from('<html></html>'), 'x.pdf')).json.error, 'not_a_document');
-    assert.equal((await book(owner, PDF)).status, 201);                     // a new file replaces the old one
-    assert.equal((await files()).length, 1);
+    const pay = await send('payout', PAY, photo, { name: 'สมุดบัญชี.jpg', type: 'image/jpeg' });
+    assert.equal(pay.status, 200, JSON.stringify(pay.json));
+    assert.deepEqual(pay.json.payout.book, { name: 'สมุดบัญชี.jpg', mime: 'image/jpeg', size: pay.json.payout.book.size });
+    assert.equal(JSON.stringify(pay.json).includes('private/'), false);   // the page never learns where a file is kept
+    assert.equal((await send('payout', PAY, PDF)).status, 200);           // a new file replaces the old one
+    assert.equal(await files(), 1);
+    assert.equal((await send('payout', { ...PAY, bankCode: 'nobank' }, PDF)).status, 422);
+    assert.equal(await files(), 1);                                       // a refused change leaves no file behind
 
-    const sent = await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, submit: true } });
-    assert.equal(sent.status, 200, JSON.stringify(sent.json));
-    assert.equal(sent.json.profile.status, 'submitted');
-    assert.deepEqual(sent.json.missing, []);
-    const [log] = await adminDb`select action, after from sys.audit_log where entity_type = 'shop.business_profiles' order by id desc limit 1`;
-    assert.equal(log.action, 'business.submit');
-    assert.equal(log.after.taxId, '0105556012341');
+    assert.deepEqual((await send('vat', { registeredOn: '2024-01-15' })).json, { error: 'incomplete', missing: ['doc'] });
+    const vat = await send('vat', { registeredOn: '2024-01-15' }, PDF, { name: 'ภพ20.pdf' });
+    assert.deepEqual([vat.json.vat.status, vat.json.vat.registeredOn, vat.json.vat.doc.name, vat.json.vat.stillInForce], ['submitted', '2024-01-15', 'ภพ20.pdf', false]);
+    assert.deepEqual(await states(), ['submitted', 'submitted', 'submitted']);
+    const [log] = await adminDb`select action, entity_type, after from sys.audit_log where shop_id = ${shopId} and action = 'business.identity.save'`;
+    assert.deepEqual([log.entityType, log.after.taxId, log.after.postcode], ['shop.business_profiles', '0105556012341', '50200']);
   });
 
-  it('lets the team send it back with a reason, then approve it; a later change needs checking again', async () => {
+  it('are checked one by one: who the shop is first, and a part sent back waits alone', async () => {
     const list = await (await adm('/shops?business=submitted')).json();
-    assert.ok(list.shops.some((s) => s.id === shopId && s.businessStatus === 'submitted'));
+    const row = list.shops.find((s) => s.id === shopId);
+    assert.deepEqual([row.identityStatus, row.vatStatus, row.payoutStatus], ['submitted', 'submitted', 'submitted']);
     assert.ok(list.businessWaiting >= 1);
     const seen = await (await adm(`/shops/${shopId}/business`)).json();
-    assert.equal(seen.profile.status, 'submitted');
     assert.equal(seen.bankName, 'ธนาคารกสิกรไทย');
-    const file = await adm(`/shops/${shopId}/business/book`);
-    assert.equal(file.status, 200);
-    assert.equal(file.headers.get('cache-control'), 'no-store');
-    assert.ok(Buffer.from(await file.arrayBuffer()).equals(PDF));
-    const [view] = await adminDb`select action from sys.audit_log where shop_id = ${shopId} order by id desc limit 1`;
-    assert.equal(view.action, 'business.book.view');
+    assert.deepEqual(seen.history.map((h) => h.action).sort(), ['business.identity.save', 'business.payout.save', 'business.payout.save', 'business.vat.save']);
+    for (const [path, action] of [['payout/book', 'business.book.view'], ['vat/doc', 'business.vat.view']]) {
+      const file = await adm(`/shops/${shopId}/business/${path}`);
+      assert.equal(file.status, 200);
+      assert.equal(file.headers.get('cache-control'), 'no-store');
+      assert.ok(Buffer.from(await file.arrayBuffer()).equals(PDF));
+      const [view] = await adminDb`select action from sys.audit_log where shop_id = ${shopId} order by id desc limit 1`;
+      assert.equal(view.action, action);
+    }
 
-    const noNote = await adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { decision: 'reject', version: seen.profile.rowVersion } });
-    assert.equal(noNote.status, 422);
-    const stale = await adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { decision: 'approve', note: 'ตรวจหน้าสมุดบัญชีแล้ว', version: seen.profile.rowVersion - 1 } });
-    assert.equal((await stale.json()).error, 'changed');
-    const back = await adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { decision: 'reject', note: 'ชื่อบัญชีไม่ตรงกับชื่อบริษัท', version: seen.profile.rowVersion } });
+    assert.equal((await (await review('payout', 'approve')).json()).error, 'identity_first');
+    assert.equal((await (await review('vat', 'approve')).json()).error, 'identity_first');
+    assert.equal((await review('identity', 'reject', '')).status, 422);
+    assert.equal((await (await review('identity', 'approve', undefined, seen.identity.rowVersion - 1)).json()).error, 'changed');
+    await approve('identity');
+    assert.equal((await (await review('identity', 'approve')).json()).error, 'not_submitted');
+    await approve('payout');
+    const back = await review('vat', 'reject', 'รูปไม่ชัด อ่านเลขทะเบียนไม่ออก');
     assert.equal(back.status, 200, await back.clone().text());
-    const mine = (await call('/partner/business', { token: owner })).json.profile;
-    assert.deepEqual([mine.status, mine.reviewNote], ['rejected', 'ชื่อบัญชีไม่ตรงกับชื่อบริษัท']);
-    const [mail] = await worker`select event_type from sys.outbox where payload->>'note' = 'ชื่อบัญชีไม่ตรงกับชื่อบริษัท' order by created_at desc limit 1`;
-    assert.equal(mail.eventType, 'email.business_returned');
-
-    const again = await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, accountName: 'บริษัท ทดสอบบัญชี จำกัด', submit: true } });
-    assert.deepEqual([again.json.profile.status, again.json.profile.reviewNote], ['submitted', null]);
-    const yes = await adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { decision: 'approve', note: 'ชื่อบัญชีตรงกับหน้าสมุดบัญชี', version: again.json.profile.rowVersion } });
-    assert.equal(yes.status, 200, await yes.clone().text());
-    assert.equal((await call('/partner/business', { token: owner })).json.profile.status, 'approved');
-    assert.equal((await adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { decision: 'approve', note: 'ตรวจหน้าสมุดบัญชีแล้ว', version: 0 } })).status, 409);
-
-    /* sending the same again changes nothing; a new account number is a draft until it is sent and checked */
-    const same = await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, accountName: 'บริษัท ทดสอบบัญชี จำกัด', submit: true } });
-    assert.equal(same.json.profile.status, 'approved');
-    const moved = await call('/partner/business', { token: owner, method: 'PUT', body: { ...FULL, accountName: 'บริษัท ทดสอบบัญชี จำกัด', bankAccountNo: '9876543210' } });
-    assert.equal(moved.json.profile.status, 'draft');
-    assert.equal(moved.json.profile.verifiedAt, null);
+    assert.deepEqual(await states(), ['approved', 'rejected', 'approved']);
+    assert.equal((await mine()).vat.reviewNote, 'รูปไม่ชัด อ่านเลขทะเบียนไม่ออก');
+    const mails = await worker`select event_type, payload->>'part' as part from sys.outbox where payload->>'shopName' = 'ร้านทดสอบบัญชีรับเงิน' and event_type like 'email.business_%' order by created_at, id`;
+    assert.deepEqual(mails.map((m) => [m.eventType, m.part]), [['email.business_approved', 'identity'], ['email.business_approved', 'payout'], ['email.business_returned', 'vat']]);
   });
 
-  it('keeps the owner from approving it themself, even past the API', async () => {
-    await assert.rejects(sql.begin(async (tx) => {
-      const [{ id: uid }] = await worker`select user_id as id from shop.shop_members where shop_id = ${shopId} and role = 'owner'`;
-      await tx`select set_config('app.user_id', ${uid}, true), set_config('app.shop_id', ${shopId}, true)`;
-      const rows = await tx`update shop.business_profiles set status = 'approved', verified_by = ${uid}, verified_at = now() where shop_id = ${shopId} returning id`;
-      assert.equal(rows.length, 1);
-    }), { code: '42501' });
+  it('a new ภ.พ.20 or address never stops the payouts, and the approved ภ.พ.20 counts until the new one does', async () => {
+    assert.equal((await send('vat', { registeredOn: '2024-01-15' }, PDF)).json.vat.reviewNote, null);
+    assert.deepEqual(await states(), ['approved', 'submitted', 'approved']);
+    await approve('vat');
+    const before = await files();
+    /* the same again: nothing happens · another date alone: the paper goes along as a copy, the approved one stays */
+    assert.equal((await send('vat', { registeredOn: '2024-01-15' })).json.vat.status, 'approved');
+    const moved = (await send('vat', { registeredOn: '2024-02-01' })).json.vat;
+    assert.deepEqual([moved.status, moved.registeredOn, moved.stillInForce, moved.doc.name], ['submitted', '2024-02-01', true, 'paper.pdf']);
+    assert.equal(await files(), before + 1);
+    await approve('vat');
+    const rows = await adminDb`select registered_on::text, status, archived_at is null as used from shop.vat_registrations where shop_id = ${shopId} order by registered_on`;
+    assert.deepEqual(rows.map((x) => [x.registeredOn, x.status, x.used]), [['2024-01-15', 'approved', false], ['2024-02-01', 'approved', true]]);
+
+    const road = await call('/partner/business/identity', { token: owner, method: 'PUT', body: { ...WHO, address: { ...ADDRESS, road: 'สุเทพ' } } });
+    assert.equal(road.json.identity.address.road, 'สุเทพ');
+    assert.deepEqual(await states(), ['submitted', 'approved', 'approved']);
+    await approve('identity');
+    assert.equal((await call('/partner/business/identity', { token: owner, method: 'PUT', body: { ...WHO, address: { ...ADDRESS, road: 'สุเทพ' } } })).json.identity.status, 'approved');
+    assert.equal((await send('payout', PAY)).json.payout.status, 'approved');
+    assert.equal((await send('payout', { ...PAY, bankAccountNo: '9876543210' })).json.payout.status, 'submitted');
+    assert.deepEqual(await states(), ['approved', 'approved', 'submitted']);
+    await approve('payout');
+  });
+
+  it('another registered name sends the account and the ภ.พ.20 back to be checked', async () => {
+    const renamed = { ...WHO, legalName: 'บริษัท ชื่อใหม่ จำกัด', address: { ...ADDRESS, road: 'สุเทพ' } };
+    assert.equal((await call('/partner/business/identity', { token: owner, method: 'PUT', body: renamed })).status, 200);
+    assert.deepEqual(await states(), ['submitted', 'submitted', 'submitted']);
+    const logs = await adminDb`select action from sys.audit_log where shop_id = ${shopId} and action like '%.recheck' order by action`;
+    assert.deepEqual(logs.map((x) => x.action), ['business.payout.recheck', 'business.vat.recheck']);
+    for (const p of ['identity', 'vat', 'payout']) await approve(p);
+    /* with a new ภ.พ.20 already waiting, only that one is left to check */
+    await send('vat', { registeredOn: '2024-03-01' }, PDF);
+    await call('/partner/business/identity', { token: owner, method: 'PUT', body: { ...renamed, legalName: 'บริษัท ชื่อใหม่กว่า จำกัด' } });
+    const vat = (await mine()).vat;
+    assert.deepEqual([vat.status, vat.registeredOn, vat.stillInForce], ['submitted', '2024-03-01', false]);
+    for (const p of ['identity', 'vat', 'payout']) await approve(p);
+  });
+
+  it('not registered for VAT any more: closed, not deleted, and the payouts go on', async () => {
+    const r = await call('/partner/business/vat', { token: owner, method: 'DELETE' });
+    assert.equal(r.json.vat, null);
+    assert.deepEqual(await states(), ['approved', null, 'approved']);
+    const [{ n }] = await adminDb`select count(*)::int as n from shop.vat_registrations where shop_id = ${shopId}`;
+    assert.ok(n >= 3);
+    assert.equal((await adm(`/shops/${shopId}/business/vat/doc`)).status, 404);
+  });
+
+  it('the owner cannot approve a part themself, even past the API', async () => {
+    await send('vat', { registeredOn: '2024-01-15' }, PDF);
+    for (const table of ['shop.business_profiles', 'shop.payout_accounts', 'shop.vat_registrations']) {
+      await assert.rejects(asOwner(async (tx, uid) => {
+        const rows = await tx`update ${tx(table)} set status = 'approved', verified_by = ${uid}, verified_at = now() where shop_id = ${shopId} and archived_at is null returning id`;
+        assert.equal(rows.length, 1);
+      }), { code: '42501' }, table);
+    }
+    await assert.rejects(asOwner((tx) => tx`insert into shop.vat_registrations (shop_id, registered_on, status) values (${shopId}, '2024-01-01', 'approved')`), { code: '42501' });
+  });
+
+  it('an address written on one line before 0079 stays until the fields are filled in', async () => {
+    await asOwner((tx) => tx`update shop.business_profiles set registered_address = '12 ถ.นิมมานเหมินท์ เชียงใหม่ 50200', house_no = null, moo = null, building = null, soi = null, road = null,
+      subdistrict = null, district = null, province = null, postcode = null, status = 'submitted', verified_by = null, verified_at = null where shop_id = ${shopId}`);
+    const old = (await mine()).identity;
+    assert.deepEqual([old.address, old.oldAddress], [null, '12 ถ.นิมมานเหมินท์ เชียงใหม่ 50200']);
+    const now = (await call('/partner/business/identity', { token: owner, method: 'PUT', body: WHO })).json.identity;
+    assert.deepEqual([now.oldAddress, now.address.houseNo], [null, '12']);
   });
 });

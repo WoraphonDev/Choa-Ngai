@@ -1817,6 +1817,14 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__stats > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .cn-adm__stats svg { width: 14px; height: 14px; flex: none; color: var(--gk-accent-text); }
 .cn-adm__item .cn-prev__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* the parts of a shop's business the team checks one by one (admin/pages/shops.js businessBody) */
+.cn-bizparts { display: grid; gap: 14px; min-width: 0; }
+.cn-bizpart { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); background: var(--gk-card); }
+.cn-bizpart > * { margin: 0; min-width: 0; }
+.cn-bizpart > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cn-bizpart h3 { margin: 0; font-size: var(--gk-fs-md); }
+.cn-bizpart > header small { margin-inline-start: auto; }
+.cn-bizpart__acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 .cn-adm__hist { margin-top: 12px; font-size: var(--gk-fs-sm); }
 .cn-adm__hist summary { cursor: pointer; color: var(--gk-muted); }
 .cn-adm__hist ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
@@ -2363,36 +2371,69 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
   .cn-rl__plan { grid-template-columns: auto minmax(0, 1fr); } .cn-rl__plan > .gk-switch, .cn-rl__plan > .gk-tag { grid-column: 2; justify-self: start; margin-top: 0; }
   .cn-rl__ex { grid-column: 1 / -1; } .cn-rl__sec { padding: 16px; } .cn-rl__acts { margin-left: 0; width: 100%; } .cn-rl__acts > * { flex: 1; }
 }
-/* ธุรกิจและบัญชีรับเงิน (partner-business.js): two cards of fields, the review status beside them once there is room, a bar to save */
-.cn-biz { display: grid; gap: 14px; container-type: inline-size; }
-.cn-biz__cols { display: grid; gap: 14px; align-items: start; }
-.cn-biz__forms { display: grid; gap: 14px; min-width: 0; container-type: inline-size; }
-.cn-biz__card { display: grid; gap: 14px; padding: 18px 20px; }
-.cn-biz__card > .cn-muted { margin-top: -10px; }
-.cn-biz__card [hidden] { display: none; }
-.cn-biz__bank { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-@container (min-width: 620px) { .cn-biz__bank { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.cn-biz__file { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg); border: 1px solid var(--gk-line); }
-.cn-biz__fileicon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--gk-card); color: var(--gk-muted); }
-.cn-biz__filename { display: grid; flex: 1 1 160px; min-width: 0; }
-.cn-biz__filename b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cn-biz__side { display: grid; gap: 14px; order: -1; }   /* one column: the review status first */
-.cn-biz__status { display: grid; gap: 10px; padding: 16px 18px; }
-.cn-biz__statushead { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-.cn-biz__status p { margin: 0; }
-.cn-biz__note { padding: 12px 14px; border-radius: var(--gk-r-lg); background: color-mix(in srgb, var(--gk-bad, #dc2626) 8%, transparent); }
-.cn-biz__note small { color: var(--gk-muted); }
-.cn-biz__note p { margin: 2px 0 0; white-space: pre-line; }
-.cn-biz__need { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
-.cn-biz__need li { display: flex; gap: 8px; align-items: center; color: var(--gk-muted); }
-.cn-biz__need li.is-done { color: var(--gk-ink); }
-.cn-biz__need li.is-done svg { color: var(--gk-good); }
-.cn-biz__why { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--gk-r-card); background: color-mix(in srgb, var(--gk-accent) 8%, transparent); font-size: var(--gk-fs-sm); }
-.cn-biz__why b { display: flex; gap: 6px; align-items: center; color: var(--gk-accent-text); }
-.cn-biz__why ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-.cn-biz__bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 18px; }
-.cn-biz__btns { display: flex; gap: 10px; flex-wrap: wrap; }
-@container (min-width: 900px) { .cn-biz__cols { grid-template-columns: minmax(0, 1fr) 340px; } .cn-biz__side { order: 0; position: sticky; top: calc(var(--gk-top-h, 64px) + 16px); } }
+/* ธุรกิจและบัญชีรับเงิน (partner-business.js): three cards, each with its own form; the checks and the shop's share beside them
+   once there is room (on a phone the tag on each card says where its check stands) */
+.cn-biz { container-type: inline-size; }
+.cn-biz__cols, .cn-biz__main, .cn-biz__side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.cn-biz__card { display: grid; gap: 16px; padding: 20px; min-width: 0; }
+.cn-biz__card > * { margin: 0; min-width: 0; }
+.cn-biz__card .cn-h3 { margin: 0; }
+.cn-biz__card .cn-muted { margin: 0; font-size: var(--gk-fs-xs); }
+.cn-biz__card [hidden], .cn-biz__card > [data-why]:empty { display: none; }
+.cn-biz__card > header { display: flex; align-items: center; gap: 12px; }
+.cn-biz__card > header .cn-h3 { flex: 1; min-width: 0; }
+.cn-biz__icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--gk-accent-soft); color: var(--gk-accent-text); }
+.cn-biz__icon svg { width: 18px; height: 18px; }
+.cn-biz__form { display: grid; gap: 16px; container-type: inline-size; }
+.cn-biz__form > .gk-form__err { display: none; }   /* each message is at its field, or in a toast: nothing on top that moves the form */
+.cn-biz__form > .gk-seg { justify-self: start; }
+.cn-biz__form > * { min-width: 0; }
+.cn-biz__form .gk-field { margin: 0; }
+.cn-biz__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.cn-biz__grid > * { min-width: 0; }
+.cn-biz__acts { display: flex; }
+.cn-biz__file { display: flex; align-items: center; gap: 2px; min-height: 42px; padding: 2px 4px 2px 12px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); background: var(--gk-bg-2); }
+.cn-biz__file > svg { width: 18px; height: 18px; flex: none; margin-inline-end: 8px; color: var(--gk-muted); }
+.cn-biz__file > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gk-fs-sm); }
+.cn-biz__file > .gk-btn { flex: none; }
+.cn-biz__why, .cn-biz__old { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--gk-bg-2); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.cn-biz__why { background: var(--gk-bad-soft, color-mix(in srgb, var(--gk-bad) 10%, transparent)); color: var(--gk-bad-text); white-space: pre-line; }
+.cn-biz__why svg, .cn-biz__old svg { width: 18px; height: 18px; flex: none; }
+.cn-biz__card.cn-biz__status { display: none; }
+.cn-biz__checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.cn-biz__checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 10px; align-items: center; font-size: var(--gk-fs-sm); }
+.cn-biz__checks svg { width: 18px; height: 18px; color: var(--gk-muted); }
+.cn-biz__checks small { grid-column: 2; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-biz__checks .is-approved svg { color: var(--gk-good-text); } .cn-biz__checks .is-rejected svg { color: var(--gk-bad-text); } .cn-biz__checks .is-submitted svg { color: var(--gk-accent-text); }
+.cn-biz__sharehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.cn-biz__sum { display: grid; gap: 7px; margin: 0; font-size: var(--gk-fs-sm); font-variant-numeric: tabular-nums; }
+.cn-biz__sum > div { display: flex; justify-content: space-between; gap: 14px; }
+.cn-biz__sum dt { color: var(--gk-ink-2); } .cn-biz__sum dd { margin: 0; white-space: nowrap; }
+.cn-biz__sum .is-total { padding-top: 8px; border-top: 1px solid var(--gk-line-2); font-size: var(--gk-fs-md); font-weight: var(--gk-w-bold); } .cn-biz__sum .is-total dt { color: inherit; }
+.cn-biz__foot { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--gk-fs-xs); }
+.cn-biz__foot svg { width: 14px; height: 14px; flex: none; }
+@container (min-width: 520px) { .cn-biz__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 900px) {
+  .cn-biz__cols { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } .cn-biz__card.cn-biz__status { display: grid; }
+  .cn-biz__side { position: sticky; top: calc(var(--gk-top-h, 64px) + 16px); }
+}
+
+/* a Thai address, one value per field (src/address-fields.js); its box says how wide it is (container-type on the form) */
+.cn-addr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.cn-addr legend { margin-bottom: 8px; padding: 0; color: var(--gk-ink); font-weight: var(--gk-w-bold); }
+.cn-addr > div { min-width: 0; } .cn-addr .is-wide, .cn-addr .is-pick { grid-column: 1 / -1; }   /* the lists get room for "กรุงเทพมหานคร" */
+.cn-addr .gk-field { display: grid; grid-template-columns: minmax(0, 1fr); }
+.cn-addr .gk-cb { min-width: 0; font: inherit; color: var(--gk-ink); }
+.cn-addr .gk-cb__input { width: 0; font: inherit; padding-inline-start: 12px; }
+.cn-addr .gk-cb__opt { font-weight: var(--gk-w-normal, 400); }
+.cn-addr .gk-is-bad .gk-cb__field { border-color: var(--gk-bad); box-shadow: 0 0 0 4px var(--gk-bad-soft); }
+.cn-addr__codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cn-addr__codes:empty { display: none; }
+.cn-addr__codes button { padding: 4px 10px; border: 1px solid var(--gk-line-2); border-radius: 99px; background: var(--gk-card); color: var(--gk-accent-text); font: inherit; font-size: var(--gk-fs-xs); cursor: pointer; }
+.cn-addr__codes button:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 2px; }
+@container (min-width: 420px) { .cn-addr .is-pick { grid-column: auto; } }
+@container (min-width: 600px) { .cn-addr { grid-template-columns: repeat(4, minmax(0, 1fr)); } .cn-addr .is-wide, .cn-addr .is-half, .cn-addr .is-pick { grid-column: span 2; } }
+@container (min-width: 760px) { .cn-addr .is-pick { grid-column: auto; } }
 
 /* ---------- trips and activities (src/apps/customer/tours-ui.js, 0024) ---------- */
 .cn-tours { display: grid; gap: 14px; min-width: 0; }
@@ -3808,7 +3849,7 @@ small { font-size: max(12px, .8333em); }
    menu, ⌘K and the bell's list, the tip over the date range, counts and notes. Not raised: the number on the bell
    (.gk-bell__n), digits only. A kit part taken into use later may bring its own: server/test/kit-ui.test.js says so */
 .gk-tag, .gk-menu__label, .gk-dd__group, .gk-palette__group, .gk-nf__gh, .gk-nf__count, .gk-rp__tip, .gk-snav__count, .gk-acc__badge,
-.gk-dsec h4, .gk-ctx__hint, .gk-ctx__kbd, .gk-hcard__meta dt, .gk-fbar__badge, .gk-rpt__stepno, .gk-ad__tag, .gk-lst__count, .gk-lst__promo, .gk-lst__new, .gk-tl__day, .gk-tl__ghost span, .gk-trk__note, .gk-rs__mark small { font-size: 12px; }
+.gk-dsec h4, .gk-ctx__hint, .gk-ctx__kbd, .gk-hcard__meta dt, .gk-fbar__badge, .gk-rpt__stepno, .gk-ad__tag, .gk-lst__count, .gk-lst__promo, .gk-lst__new, .gk-tl__day, .gk-tl__ghost span, .gk-trk__note, .gk-rs__mark small, .gk-cb__group { font-size: 12px; }
 .gk-st__pre, .gk-st__unit { font-size: max(12px, .72em); }   /* "คัน" and "฿" in a stepper: 10px beside a 14px number */
 /* the file type on a paper's picture ("PDF", 7.5px): bigger words, so the drawing behind them moves up a little more */
 .gk-fd__ext { font-size: 12px; line-height: 1.15; letter-spacing: 0; bottom: 2px; padding: 0 1px; }

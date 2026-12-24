@@ -9,7 +9,7 @@ import { toast, drawer, modal } from '@gecko-ui-kit/overlays';
 import { adm, satang, when, day, tagOf, SHOP, BOOKING, problem, askReason, who, note } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
-import { reviewHTML, businessBody, openBook, decideBusiness, kv } from './shops.js';
+import { reviewHTML, businessBody, bindBusiness, partsWaiting, kv } from './shops.js';
 import { openCase, STATUS as CASE } from './cases.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 
@@ -27,6 +27,8 @@ const ACTION = {
   'shop.commission_deal': [(h) => `ค่าคอมโปร ${h.after?.rate}% ${onDay(h.after?.startsOn)} – ${onDay(h.after?.endsOn)} แล้วกลับเป็น ${h.after?.base}%`, 'ค่าคอม'],
   'shop.commission_deal_cancel': [(h) => `ยกเลิกค่าคอมโปร ${h.before?.rate}%`, 'ค่าคอม'],
   'business.approve': ['อนุมัติบัญชีรับเงิน', 'บัญชีรับเงิน', 'good'], 'business.reject': ['ส่งบัญชีรับเงินกลับให้แก้', 'บัญชีรับเงิน'],
+  'business.identity.approve': ['อนุมัติผู้ประกอบการ', 'ธุรกิจ', 'good'], 'business.identity.reject': ['ส่งข้อมูลผู้ประกอบการกลับให้แก้', 'ธุรกิจ'],
+  'business.vat.approve': ['อนุมัติทะเบียน VAT', 'ธุรกิจ', 'good'], 'business.vat.reject': ['ส่งทะเบียน VAT กลับให้แก้', 'ธุรกิจ'],
   'photo.hide': ['ซ่อนรูปร้าน', 'รูป'],
   'shop.closing': [(h) => `หยุดรับจองใหม่ ปิดร้าน ${onDay(h.after?.closesOn)}`, 'สถานะ', 'bad'], 'shop.closing_cancel': ['ยกเลิกการปิดร้าน', 'สถานะ', 'good'],
   'shop.close': [(h) => `ปิดร้านถาวร${h.after?.cancelled ? ` ยกเลิก ${h.after.cancelled} การจอง` : ''}${h.after?.by === 'last_booking_over' ? ' (การจองสุดท้ายจบแล้ว)' : ''}`, 'สถานะ', 'bad'],
@@ -83,7 +85,7 @@ export default {
       return `<aside class="gk-card cn-shp__card">
         <div class="cn-shp__who">${sh.photo ? `<img class="cn-shp__logo" src="${esc(sh.photo)}" alt="">` : `<span class="cn-shp__logo">${initials(sh)}</span>`}
           <div><b>${esc(sh.nameTh)}</b><small class="cn-muted">${esc(sh.nameEn || '')}${sh.nameEn ? ' · ' : ''}${esc(sh.city)}</small></div></div>
-        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${sh.businessStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : sh.businessStatus === 'submitted' ? C.tag('บัญชีรอตรวจ', 'warn') : ''}</div>
+        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${partsWaiting(sh) ? C.tag('ธุรกิจรอตรวจ', 'warn') : sh.payoutStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : ''}${sh.vatStatus === 'approved' ? C.tag('จด VAT', 'good') : ''}</div>
         <div class="cn-shp__lines">
           ${owner ? `<span>${icon('user')}<span>${esc(owner.displayName || '—')} (${owner.role === 'owner' ? 'เจ้าของ' : 'ทีมร้าน'})</span></span>` : ''}
           ${sh.phone ? `<span>${icon('phone')}<a href="tel:${esc(sh.phone)}">${esc(sh.phone)}</a></span>` : ''}
@@ -125,7 +127,8 @@ export default {
       const deal = running || next;
       if (deal) items.push(`<button type="button" data-go="money">${icon('calendar')}<span><b>ค่าคอมโปร ${pct(deal.rate)} ${onDay(deal.startsOn)} – ${onDay(deal.endsOn)}</b><small>${running ? 'ใช้อยู่ตอนนี้ · ' : ''}แล้วกลับเป็น ${pct(sh.commissionRate)} เอง</small></span>${icon('chevR')}</button>`);
       if (sh.status === 'closing') items.push(`<button type="button" data-go="book">${icon('lock')}<span><b>ร้านกำลังปิด · ${onDay(sh.closesOn)}</b><small>เหลือการจอง ${s.live.live} รายการ ดูแลให้จบก่อนร้านปิด</small></span>${icon('chevR')}</button>`);
-      if (sh.businessStatus === 'submitted') items.push(`<button type="button" data-go="biz">${icon('wallet')}<span><b>บัญชีรับเงินรอตรวจ</b><small>เงินออนไลน์โอนให้ร้านได้หลังอนุมัติ</small></span>${icon('chevR')}</button>`);
+      const wait = partsWaiting(sh);
+      if (wait) items.push(`<button type="button" data-go="biz">${icon('wallet')}<span><b>รอตรวจ: ${wait}</b><small>${sh.payoutStatus === 'submitted' ? 'เงินออนไลน์โอนให้ร้านได้หลังอนุมัติบัญชีรับเงิน' : 'ร้านได้อีเมลเมื่อตรวจเสร็จ'}</small></span>${icon('chevR')}</button>`);
       if (sh.status === 'pending' && sh.openRequestedAt) items.push(`<button type="button" data-go="info">${icon('send')}<span><b>ร้านส่งให้ตรวจเพื่อเปิด</b><small>ส่งเมื่อ ${when(sh.openRequestedAt)} · ตรวจและเปิดได้ที่หน้ารายชื่อร้าน</small></span>${icon('chevR')}</button>`);
       return { n: items.length, html: items.length ? `<div class="cn-shp__todo">${items.join('')}</div>` : '<p class="cn-muted">ไม่มีงานค้าง</p>' };
     };
@@ -215,9 +218,7 @@ export default {
       }
       if (tab === 'biz') {
         if (!cache.business) return '<p class="cn-loading">กำลังโหลด…</p>';
-        const b = cache.business.profile, waits = b?.status === 'submitted';
-        return `<section class="gk-card cn-shp__sec">${businessBody(cache.business)}
-          ${waits ? `<div class="cn-shp__acts">${C.btn('ส่งกลับให้แก้', { attrs: 'data-biz="reject"' })}${C.btn('อนุมัติบัญชี', { variant: 'primary', icon: 'check', attrs: 'data-biz="approve"' })}</div>` : ''}</section>`;
+        return `<div data-bizbox>${businessBody(cache.business)}</div>`;
       }
       if (tab === 'book') {
         if (!cache.bookings) return '<p class="cn-loading">กำลังโหลด…</p>';
@@ -257,6 +258,10 @@ export default {
       drawTab();
     };
     const load = async () => { const r = await adm(`/shops/${id}/page`); if (!gone) { s = r; draw(); } };
+    /* the business tab after a decision: everything fetched first, then drawn at once, so the page keeps its place */
+    const redraw = async () => {
+      try { const [r, d] = await Promise.all([adm(`/shops/${id}/page`), adm(`/shops/${id}/business`)]); if (!gone) { s = r; cache.business = d; draw(); } } catch (e) { toast(problem(e), { warn: true }); }
+    };
     const reload = async () => { Object.keys(cache).forEach((k) => delete cache[k]); await load(); };
 
     /* ---------- in place: notes, the base rate, suspending ---------- */
@@ -455,8 +460,7 @@ export default {
           s.commission = r.commission; toast('ยกเลิกโปรแล้ว', { icon: 'check' }); await reload();
         } catch (x) { toast(say(x), { warn: true }); }
       }));
-      body.querySelector('[data-book]')?.addEventListener('click', (e) => openBook(s.shop, cache.business.profile, e.currentTarget));
-      body.querySelectorAll('[data-biz]').forEach((b) => b.addEventListener('click', () => decideBusiness(s.shop, cache.business.profile, b.dataset.biz === 'approve', reload)));
+      const bz = body.querySelector('[data-bizbox]'); if (bz) bindBusiness(bz, s.shop, () => cache.business, redraw);
       body.querySelectorAll('[data-hide]').forEach((b) => b.addEventListener('click', async () => {
         const why = await askReason({ title: 'ซ่อนรูปนี้?', ok: 'ซ่อนรูป', danger: true, placeholder: 'เช่น มีหน้าคนชัดเจน เป็นรูปร้านอื่น มีเบอร์โทรหรือโฆษณา',
           body: C.raw('<p>รูปจะหายจากหน้าร้านทันที ร้านเห็นว่ารูปหายไปแต่ไม่ได้รับแจ้ง ถ้าจำเป็นให้โทรบอกร้าน</p>') });

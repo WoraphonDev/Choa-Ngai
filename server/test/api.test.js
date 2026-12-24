@@ -891,10 +891,10 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     it('QA M9 L7 · support may not approve a shop\'s payout account, an application or open a shop; an admin needs a sign-in from the last 10 minutes', async () => {
       const support = await login('support@example.com');
       const id = '00000000-0000-4000-8000-000000000000';
-      assert.equal((await adm(`/shops/${id}/business/review`, { token: support, method: 'PUT', body: { decision: 'approve', note: 'ดูสมุดบัญชีแล้ว', version: 1 } })).json.error, 'admin_only');
+      for (const part of ['identity', 'vat', 'payout']) assert.equal((await adm(`/shops/${id}/business/review`, { token: support, method: 'PUT', body: { part, decision: 'approve', note: 'ดูเอกสารแล้ว', version: 1 } })).json.error, 'admin_only', part);
       assert.equal((await adm(`/applications/${id}`, { token: support, method: 'PUT', body: { status: 'approved' } })).json.error, 'admin_only');
       assert.equal((await adm(`/shops/${id}/open`, { token: support, method: 'PUT', body: { reason: 'โทรคุยกับเจ้าของแล้ว' } })).json.error, 'admin_only');
-      assert.equal((await adm(`/shops/${id}/business/review`, { token: support, method: 'PUT', body: { decision: 'reject', note: 'สมุดบัญชีไม่ชัด', version: 1 } })).json.error, 'not_found');   // sending back stays theirs
+      assert.equal((await adm(`/shops/${id}/business/review`, { token: support, method: 'PUT', body: { part: 'payout', decision: 'reject', note: 'สมุดบัญชีไม่ชัด', version: 1 } })).json.error, 'not_found');   // sending back stays theirs
       /* an admin whose sign-in is older than 10 minutes is asked again; reading is not */
       const old = await login('admin@example.com');
       await worker`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${old.split('.')[0]}`;
