@@ -287,6 +287,8 @@ Object.assign(store, {
   promo: () => (state.partner.promo ||= { preferred: true, ads: false, bid: 4, budget: 300 }),
   /** patch { preferred, ads, bid (baht) }: on the API it may refuse (score_too_low, overbooking_open, owner_only) */
   setPromo: async (patch) => { Object.assign(store.promo(), patch); save(); },
+  /** the shop says it is registered for VAT, checked by the team or not yet: the price page's sums */
+  vatDeclared: () => !!store.shop(MY_SHOP)?.vat,
   /** the partner shop's sponsored places: { views, clicks, cost (baht), days (null: all, in this browser) } */
   promoStats: () => { const a = state.ads?.[`shop:${MY_SHOP}`] || { views: 0, clicks: 0 }; return { views: a.views, clicks: a.clicks, cost: a.clicks * store.promo().bid, days: null }; },
   /** what a shop bids for a sponsored place (a higher bid gets the earlier place): the sample shops all bid SAMPLE_BID */
@@ -622,7 +624,7 @@ if (REMOTE) {
       Object.values(R.threads).forEach((l) => l.sort((a, b) => new Date(a.time) - new Date(b.time)));
     },
     partner: async () => {
-      if (!myShop()) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; return; }
+      if (!myShop()) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; R.vatDeclared = false; return; }
       /* the shop itself from the database: one that is not listed yet (still being set up, suspended) is not in /api/shops */
       if (!shopOf(MY_SHOP)) { const d = await asShop('/partner/details').catch(() => null); if (d) putShop(d.shop); }
       const [pr, ar] = await Promise.all([asShop('/partner/promote').catch(() => null), asShop('/partner/auto-reply').catch(() => null)]);
@@ -646,6 +648,7 @@ if (REMOTE) {
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
+      R.vatDeclared = !!fl.vatDeclared;
       R.fleetOrder = fl.lines.map((l) => l.model);   // the shop's lines as the database has them: every one, on sale or not
       for (const l of fl.lines) if (!MODELS[l.model]) registerModel({ id: l.model, name: l.modelName, type: l.type, cc: l.engineCc });
     },
@@ -690,6 +693,8 @@ if (REMOTE) {
     },
     /** the overview's numbers as the server counts them (GET /partner/overview), or null */
     partnerOverview: () => R.overview || null,
+    vatDeclared: () => !!R.vatDeclared,
+    setVatDeclared: (yes) => { R.vatDeclared = !!yes; },   // ธุรกิจและบัญชีรับเงิน has just read or changed it: the price page follows without another load
     patched: (shop) => {
       if (shop.id !== MY_SHOP) return shop;
       const fleet = R.fleetOrder ? R.fleetOrder.map((m) => ({ ...(shop.fleet.find((l) => l.model === m) || { model: m }), ...R.patches[m] })) : shop.fleet;

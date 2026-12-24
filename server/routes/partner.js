@@ -270,7 +270,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
   });
 
   /* ---------- fleet: units, base price, on sale ---------- */
-  r.get('/fleet', (c) => asShop(c, async (tx) => c.json({ lines: await tx`
+  r.get('/fleet', (c) => asShop(c, async (tx) => c.json({ vatDeclared: (await tx`select shop.vat_declared(${c.get('shopId')}) as yes`)[0].yes, lines: await tx`
     select f.id, m.code as model, m.name as model_name, t.code as type, m.engine_cc, f.units, f.base_price_per_day, f.is_on_sale, f.source, f.row_version,
            (f.source = 'pms' and exists (select 1 from pms.connections c where c.shop_id = f.shop_id and c.archived_at is null and c.price_source = 'pms')) as price_from_pms
     from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id join catalog.bike_types t on t.id = m.bike_type_id

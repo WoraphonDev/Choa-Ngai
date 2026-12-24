@@ -31,7 +31,7 @@ export const SHOP_FIELDS = (tx) => tx`
     where sp.shop_id = s.id and sp.archived_at is null order by sp.sort_order limit 1) as cover,
   array(select f.code from shop.shop_facilities sf join catalog.facilities f on f.id = sf.facility_id
          where sf.shop_id = s.id and sf.archived_at is null order by f.code) as facilities,
-  s.listed_at,
+  s.listed_at, shop.vat_registered(s.id) as vat_registered,   /* 0081: what the pages say beside a price */
   (select coalesce(json_agg(json_build_object('minDays', d.min_days, 'pct', d.discount_pct::float) order by d.min_days), '[]'::json)
      from shop.long_stay_discounts d where d.shop_id = s.id and d.archived_at is null) as deals,
   (select json_build_object('fuelPolicy', r.fuel_policy, 'fuelPricePerQuarter', r.fuel_price_per_quarter, 'kmPerDay', r.km_per_day,

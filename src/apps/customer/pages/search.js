@@ -11,6 +11,7 @@ import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
+import { bindPriceWords, priceWords } from '../price-words.js';
 
 const PAGE = 6;
 const blank = () => ({ price: null, plan: [], types: [], gears: [], cc: [], score: [], fac: [] });
@@ -128,7 +129,7 @@ function card({ shop, offers, soldOut }, s, days, { ad = false } = {}) {
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
         : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
         <div class="cn-res__buy">
-          ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b></span><small>${baht(o.best.perDay)}${T('/วัน · รวมภาษีและค่าธรรมเนียม')}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}</div>
+          ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b></span><small>${baht(o.best.perDay)}${T('/วัน')} · ${priceWords(shop, o.best.total)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`
           : `<a class="gk-btn" href="${href}"><span>${T('ดูร้านนี้')}</span>${icon('chevR')}</a>`}
         </div>
@@ -199,7 +200,7 @@ export default {
       const m = e.target.closest('[data-showmap]'), r = e.target.closest('[data-showrevs]');
       if (m) openShopMap(store.shop(m.dataset.showmap), m); else if (r) openReviews(store.shop(r.dataset.showrevs));
     };
-    el.addEventListener('click', inPlace); off.push(() => el.removeEventListener('click', inPlace));
+    el.addEventListener('click', inPlace); off.push(() => el.removeEventListener('click', inPlace), bindPriceWords(el));
     const s = store.search();
     const days = store.days();
     let list = [];

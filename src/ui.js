@@ -4,7 +4,7 @@ import { popover } from '@gecko-ui-kit/overlays';
 import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays, closedAt } from './data/catalog.js';
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
-import { money, thb } from './currency.js';
+import { money, thb, thbSatang } from './currency.js';
 import { COMPANY, SETTINGS } from './config.js';
 /* how a return later than the pickup time is counted (ค่าตั้งค่ากลาง booking.late_day_minutes, 0066) */
 const lateDayHint = (m = SETTINGS['booking.late_day_minutes']) => (m
@@ -34,6 +34,7 @@ if (typeof document !== 'undefined') {
 /* prices: in the currency the traveller picked (a conversion for reading, see currency.js); bahtExact is what is paid */
 export const baht = money;
 export const bahtExact = thb;
+export const bahtSatang = thbSatang;
 
 const fmt = (opt) => new Intl.DateTimeFormat(LOCALE, opt);
 const F = {

@@ -31,6 +31,8 @@ const ZERO = new Set(['JPY', 'KRW', 'INR']);   // too small a unit for decimals 
 const thbText = (n) => `฿${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 /** an amount in baht as it is paid: always ฿ */
 export const thb = thbText;
+/** an amount in baht to the satang, for a sum whose lines must add up */
+export const thbSatang = (n) => `${n < 0 ? '−' : ''}฿${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** an amount in baht shown in the chosen currency (whole units from 10 up, like the big booking sites) */
 export function money(n) {
   if (CUR === 'THB') return thbText(n);

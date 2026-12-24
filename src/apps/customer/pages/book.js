@@ -18,6 +18,7 @@ import { legalHTML, legalHead, mountLegal } from './legal.js';
 import { toursOf, bookTour, runsOn, daysOfTour, packagePick, setPackagePick, packageOff } from '../../../tours.js';
 import { packageTitle } from '../packages-ui.js';
 import { openTour, pickLine, tx } from '../tours-ui.js';
+import { bindPriceWords, priceWords } from '../price-words.js';
 import { errorText } from '../../../error-words.js';
 
 export const COUNTRIES = [['TH', T('ประเทศไทย')], ['CN', T('จีน')], ['GB', T('สหราชอาณาจักร')], ['DE', T('เยอรมนี')], ['FR', T('ฝรั่งเศส')], ['RU', T('รัสเซีย')], ['US', T('สหรัฐอเมริกา')], ['AU', T('ออสเตรเลีย')], ['JP', T('ญี่ปุ่น')], ['KR', T('เกาหลีใต้')], ['MY', T('มาเลเซีย')], ['SG', T('สิงคโปร์')], ['IN', T('อินเดีย')], ['OTHER', T('ประเทศอื่น')]];
@@ -137,7 +138,7 @@ export default {
         <dl>${m.lines.map((l) => `<div><dt>${l.qty} × ${esc(MODELS[l.model].name)}<small>${baht(l.perDay)} × ${daysText(m.days)}${l.qty > 1 ? ` × ${bikesText(l.qty)}` : ''}</small></dt><dd>${baht(l.total)}</dd></div>`).join('')}
           ${m.addons.map((a) => `<div><dt>${esc(a.label)}</dt><dd>${a.total ? baht(a.total) : T('ฟรี')}</dd></div>`).join('')}
           ${m.off ? `<div class="cn-money__off"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('{shop} ลดให้ หักจากค่าเช่ารถ', { shop: esc(shop.name) })}</small></dt><dd>−${baht(m.off)}</dd></div>` : ''}</dl>
-        <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${T('รวมภาษีและค่าธรรมเนียมแล้ว')}</small></span><b>${baht(m.total)}</b></div>
+        <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${priceWords(shop, m.total)}</small></span><b>${baht(m.total)}</b></div>
         ${CUR !== 'THB' ? `<p class="cn-money__thb">${icon('info')}${T('ร้านคิดเงินเป็นบาท: {amount} ราคาใน {cur} เป็นราคาโดยประมาณ', { amount: bahtExact(m.total), cur: CUR })}</p>` : ''}
         ${m.save ? `<p class="cn-money__save">${icon('tag')}${T('คุณประหยัด {amount} จากดีลในการจองนี้', { amount: baht(m.save) })}</p>` : ''}
         <dl class="cn-money__when"><div><dt>${T('ชำระตอนจอง')}</dt><dd>${bahtExact(m.payNow)}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${bahtExact(m.payAtShop)}</dd></div>
@@ -472,6 +473,7 @@ export default {
     };
 
     show(draft.step);
-    return () => { mounted = false; form?.destroy?.(); pay?.destroy?.(); };
+    const offWords = bindPriceWords(moneyEl);
+    return () => { mounted = false; form?.destroy?.(); pay?.destroy?.(); offWords(); };
   },
 };

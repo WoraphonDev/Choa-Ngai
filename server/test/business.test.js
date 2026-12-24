@@ -94,11 +94,11 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
   const adm = async (path, { token = staff, ...init } = {}) =>
     admin.request(`/api/admin${path}`, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: init.body && JSON.stringify(init.body) });
   /** a part with its paper: the fields as JSON beside the file, as the page sends them */
-  const send = async (part, data, file, { token = owner, name = 'paper.pdf', type = 'application/pdf' } = {}) => {
+  const send = async (part, data, file, { token = owner, shop = shopId, name = 'paper.pdf', type = 'application/pdf' } = {}) => {
     const fd = new FormData();
     fd.append('data', JSON.stringify(data));
     if (file) fd.append('file', new Blob([file], { type }), name);
-    const res = await app.request(`/api/partner/business/${part}`, { method: 'PUT', body: fd, headers: { authorization: `Bearer ${token}`, 'x-shop-id': shopId } });
+    const res = await app.request(`/api/partner/business/${part}`, { method: 'PUT', body: fd, headers: { authorization: `Bearer ${token}`, 'x-shop-id': shop } });
     return { status: res.status, json: await res.json() };
   };
   const mine = async () => (await call('/partner/business', { token: owner })).json;
@@ -112,6 +112,8 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     const [u] = await worker`insert into core.users (email, display_name, first_name) values (${email}, ${`ทดสอบบัญชี ${tag}`}, 'Biz') returning id`;
     return { id: u.id, token: await login(email) };
   };
+  /** what the prices say of the shop (0081): to anyone, and to its own team */
+  const vatWords = async () => ({ public: (await sql`select shop.vat_registered(${shopId}) as yes`)[0].yes, team: (await call('/partner/fleet', { token: manager })).json.vatDeclared });
   const files = async () => (await readdir(join(dir, '.private', 'shops', shopId)).catch(() => [])).length;
   const asOwner = (fn) => sql.begin(async (tx) => {
     const [{ id: uid }] = await worker`select user_id as id from shop.shop_members where shop_id = ${shopId} and role = 'owner'`;
@@ -196,6 +198,7 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     const vat = await send('vat', { registeredOn: '2024-01-15' }, PDF, { name: 'ภพ20.pdf' });
     assert.deepEqual([vat.json.vat.status, vat.json.vat.registeredOn, vat.json.vat.doc.name, vat.json.vat.stillInForce], ['submitted', '2024-01-15', 'ภพ20.pdf', false]);
     assert.deepEqual(await states(), ['submitted', 'submitted', 'submitted']);
+    assert.deepEqual(await vatWords(), { public: false, team: true });   // not checked yet: customers are told nothing, the shop's own sums count it
     const [log] = await adminDb`select action, entity_type, after from sys.audit_log where shop_id = ${shopId} and action = 'business.identity.save'`;
     assert.deepEqual([log.entityType, log.after.taxId, log.after.postcode], ['shop.business_profiles', '0105556012341', '50200']);
   });
@@ -241,6 +244,7 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     assert.equal((await send('vat', { registeredOn: '2024-01-15' })).json.vat.status, 'approved');
     const moved = (await send('vat', { registeredOn: '2024-02-01' })).json.vat;
     assert.deepEqual([moved.status, moved.registeredOn, moved.stillInForce, moved.doc.name], ['submitted', '2024-02-01', true, 'paper.pdf']);
+    assert.deepEqual(await vatWords(), { public: true, team: true });
     assert.equal(await files(), before + 1);
     await approve('vat');
     const rows = await adminDb`select registered_on::text, status, archived_at is null as used from shop.vat_registrations where shop_id = ${shopId} order by registered_on`;
@@ -311,6 +315,28 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     const [{ n }] = await adminDb`select count(*)::int as n from shop.vat_registrations where shop_id = ${shopId}`;
     assert.ok(n >= 3);
     assert.equal((await adm(`/shops/${shopId}/business/vat/doc`)).status, 404);
+    assert.deepEqual(await vatWords(), { public: false, team: false });
+  });
+
+  it('prices say whether a shop is registered for VAT, and nothing else of its paper (0081)', async () => {
+    const [nimman] = await worker`select id from shop.shops where slug = 'nimman-wheels'`, demo = await login('demo@example.com'), day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const words = async () => {
+      const list = (await call('/shops', { shop: null })).json.shops, found = (await call(`/search?city=cnx&from=${day(20)}&to=${day(23)}&pick=10:00&drop=10:00`, { shop: null })).json.results;
+      assert.ok(list.length > 1 && [...list, ...found].every((s) => typeof s.vatRegistered === 'boolean'));
+      return [list, found, [(await call('/shops/nimman-wheels', { shop: null })).json.shop]].map((l) => l.find((s) => s.slug === 'nimman-wheels').vatRegistered);
+    };
+    const own = (token, shop) => call('/partner/fleet', { token, shop }).then((r) => r.json.vatDeclared);
+    assert.deepEqual(await words(), [false, false, false]);
+    assert.equal((await send('vat', { registeredOn: '2025-01-01' }, PDF, { token: demo, shop: nimman.id })).status, 200);
+    assert.deepEqual([await words(), await own(demo, nimman.id)], [[false, false, false], true]);
+    await adminDb`update shop.vat_registrations set status = 'approved', verified_at = now(), verified_by = (select id from core.users where email = 'admin@example.com') where shop_id = ${nimman.id} and archived_at is null`;
+    assert.deepEqual([await words(), await own(demo, nimman.id)], [[true, true, true], true]);
+    /* only yes or no: another shop's team cannot ask what is waiting, and nobody but the owner reads the row */
+    const [other] = await asOwner((tx) => tx`select shop.vat_declared(${nimman.id}) as yes, (select count(*)::int from shop.vat_registrations where shop_id = ${nimman.id}) as rows`);
+    assert.deepEqual([other.yes, other.rows], [false, 0]);
+    assert.equal(JSON.stringify((await call('/shops', { shop: null })).json).includes('2025-01-01'), false);
+    assert.equal((await call('/partner/business/vat', { token: demo, shop: nimman.id, method: 'DELETE' })).status, 200);
+    assert.deepEqual([await words(), await own(demo, nimman.id)], [[false, false, false], false]);
   });
 
   it('the owner cannot approve a part themself, even past the API', async () => {

@@ -10,14 +10,13 @@ import { store, MY_SHOP } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
-import { COMMISSION, PREFERRED_COMMISSION } from '../../../config.js';
 import { MODELS } from '../../../data/catalog.js';
 import { inp } from './partner-setup.js';
+import { charged, shareLines } from './partner-share.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 import { ADDRESS_KEYS, cleanAddress } from '../../../data/address.js';
 import { addressChecks, addressFields, bindAddress } from '../../../address-fields.js';
 import { errorText } from '../../../error-words.js';
-import { shopShare } from '../../../shop-share.js';
 import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
@@ -118,15 +117,11 @@ const fileHTML = (b) => `<div class="cn-biz__file">${icon(b.mime === 'applicatio
   ${C.btn(T('ดู'), { size: 'sm', variant: 'ghost', attrs: `data-view aria-label="${T('ดูไฟล์')}"` })}${C.btn(T('เปลี่ยน'), { size: 'sm', variant: 'ghost', attrs: `data-again aria-label="${T('เปลี่ยนไฟล์')}"` })}</div>`;
 
 /* ---------- what the shop is left with ---------- */
-const money = (n) => `${n < 0 ? '−' : ''}฿${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;   // to the satang, so the lines add up
-const rate = () => store.promo().commissionRate ?? (store.promo().preferred ? PREFERRED_COMMISSION : COMMISSION);
 let model = '';
 const shareHTML = (registered) => {
-  const fleet = store.shop(MY_SHOP)?.fleet || [], line = fleet.find((x) => x.model === model) || fleet[0], price = line?.price || 250;
-  const s = shopShare(price, { rate: rate(), registered }), pct = `${+(rate() * 100).toFixed(2)}%`;
-  const rows = [[T('ลูกค้าจ่าย'), s.price, ''], [T('ค่าคอมมิชชัน {pct}', { pct }), -s.fee, ''], registered ? [T('VAT 7% ที่ร้านนำส่ง'), -s.vat, ''] : [T('VAT ของค่าคอมมิชชัน'), -s.feeVat, ''], [T('ร้านได้'), s.left, 'is-total']];
+  const fleet = store.shop(MY_SHOP)?.fleet || [], line = fleet.find((x) => x.model === model) || fleet[0];
   return `<div class="cn-biz__sharehead"><h2 class="cn-h3">${T('ร้านได้เท่าไร')}</h2>${fleet.length ? C.select(fleet.map((x) => [x.model, MODELS[x.model]?.name ?? x.model]), line.model, `data-model aria-label="${T('รุ่นรถ')}"`) : ''}</div>
-    <dl class="cn-biz__sum">${rows.map(([k, n, cls]) => `<div class="${cls}"><dt>${k}</dt><dd>${money(n)}</dd></div>`).join('')}</dl>
+    ${shareLines(charged(line?.price || 250), registered)}
     <p class="cn-muted">${registered ? T('ต่อวัน · ราคาที่ตั้งรวม VAT แล้ว ลูกค้าทุกคนจ่ายเท่ากัน') : T('ต่อวัน · ร้านที่ไม่ได้จด VAT ไม่ต้องนำส่ง VAT ของค่าเช่า')}</p>`;
 };
 
@@ -224,7 +219,7 @@ export default {
         },
         onSuccess: (r) => {
           if (gone || !r || r.stopped) return;
-          d = r; delete typed[k];
+          d = r; delete typed[k]; store.setVatDeclared(!!d.vat);
           mountForm(k); paint(); share();
           toast(leaving ? T('บันทึกแล้ว') : T('ส่งให้ทีมงานตรวจแล้ว'), { icon: 'check' });
         } });
@@ -249,7 +244,7 @@ export default {
       $('[data-share]').addEventListener('change', (e) => { if (!e.target.matches('[data-model]')) return; model = e.target.value; share(); $('[data-model]')?.focus({ preventScroll: true }); });
     };
 
-    call('').then((r) => { if (!gone) { d = r; draw(); } })
+    call('').then((r) => { store.setVatDeclared(!!r.vat); if (!gone) { d = r; draw(); } })
       .catch((err) => {
         if (gone) return;
         box.innerHTML = err.code === 'owner_only' ? C.empty('lock', T('เฉพาะเจ้าของร้าน'), T('ข้อมูลภาษีและบัญชีรับเงินเห็นและแก้ได้เฉพาะเจ้าของร้าน'))
