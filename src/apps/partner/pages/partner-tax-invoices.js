@@ -18,13 +18,14 @@ const call = (path = '', opts = {}) => api(`/partner/tax-invoices${path}`, { ...
 const amount = (satang) => bahtSatang(satang / 100);
 const date = (at) => new Date(at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Asia/Bangkok' });
 
-/* todo: can be issued now · later: not paid yet · fix: back with the customer · done · credit: cancelled after it was issued · gone */
+/* todo: can be issued now · later: not paid yet · fix: back with the customer · done · credit: cancelled after it was issued · gone ·
+   unable: paid on a day the shop was not registered for VAT, so it never can */
 const STATE = { todo: [T('รอออก'), 'warn'], later: [T('ออกได้เมื่อรับเงิน'), 'plain'], fix: [T('รอลูกค้าแก้ข้อมูล'), 'plain'], done: [T('ออกแล้ว'), 'good'],
-  credit: [T('ลูกค้ายกเลิกหลังออก'), 'bad'], gone: [T('ลูกค้ายกเลิก'), 'plain'] };
-const TABS = [['todo', T('รอออก'), ['todo']], ['wait', T('ยังออกไม่ได้'), ['later', 'fix']], ['past', T('ประวัติ·tax'), ['done', 'credit', 'gone']]];
+  credit: [T('ลูกค้ายกเลิกหลังออก'), 'bad'], gone: [T('ลูกค้ายกเลิก'), 'plain'], unable: [T('ออกให้ไม่ได้'), 'plain'] };
+const TABS = [['todo', T('รอออก'), ['todo']], ['wait', T('ยังออกไม่ได้'), ['later', 'fix']], ['past', T('ประวัติ·tax'), ['done', 'credit', 'gone', 'unable']]];
 const WHY = { tax_id: T('เลขผู้เสียภาษีไม่ถูกต้อง'), name: T('ชื่อไม่ตรงกับทะเบียน'), address: T('ที่อยู่ไม่ครบ') };
 const SAY = { doc_no_missing: T('กรอกเลขที่เอกสาร'), doc_no_taken: T('เลขที่นี้ใช้ไปแล้ว'), before_payment: T('วันที่ออกต้องไม่ก่อนวันที่ลูกค้าจ่าย'), after_today: T('วันที่ออกต้องไม่เกินวันนี้'),
-  pdf_only: T('ใช้ได้เฉพาะไฟล์ PDF'), file_too_large: T('ไฟล์ใหญ่เกิน 5 MB'), not_vat_registered: T('ออกให้ยอดนี้ไม่ได้ เพราะวันที่รับเงินร้านยังไม่อยู่ในทะเบียน VAT'),
+  pdf_only: T('ใช้ได้เฉพาะไฟล์ PDF'), file_too_large: T('ไฟล์ใหญ่เกิน 5 MB'), not_vat_registered: T('ออกให้ยอดนี้ไม่ได้ เพราะวันที่รับเงินไม่อยู่ในช่วงที่ร้านจด VAT หรือยังตรวจ ภ.พ.20 ไม่เสร็จ'),
   seller_incomplete: T('กรอกข้อมูลผู้ประกอบการในหน้า "ธุรกิจและบัญชีรับเงิน" ให้ครบก่อน'), manager_only: T('เฉพาะเจ้าของร้านและผู้จัดการ'),
   tax_invoice_not_open: T('คำขอนี้เปลี่ยนไปแล้ว โหลดข้อมูลล่าสุดให้แล้ว'), changed: T('ลูกค้าเพิ่งแก้ข้อมูล โหลดข้อมูลล่าสุดให้แล้ว ตรวจอีกครั้ง'), no_storage: T('ตอนนี้แนบไฟล์ไม่ได้ ใช้แบบฟอร์มของเราแทน') };
 const sayOf = (err) => SAY[err.code] || SAY[err.body?.issues?.[0]?.message] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
@@ -50,7 +51,8 @@ const noteOf = (r) => {
     done: { tone: 'good', title: T('ออกแล้ว {no}', { no: t.docNo }), body: t.issuedOn ? T('วันที่ {date} · ส่งไปที่ {email}', { date: date(t.issuedOn), email: r.buyer.email }) : '' },
     credit: { tone: 'warn', title: T('ลูกค้ายกเลิกหลังออกเอกสาร'), body: T('ตรวจกับนักบัญชีว่าต้องออกใบลดหนี้หรือไม่') },
     gone: { tone: 'info', title: T('ลูกค้ายกเลิกการจอง'), body: T('ไม่ต้องออกเอกสาร') },
-    todo: r.mayIssue === false ? { tone: 'warn', title: T('ออกให้ยอดนี้ไม่ได้'), body: T('ออกได้เฉพาะยอดที่รับหลังวันที่ร้านเริ่มจด VAT และทีมงานตรวจ ภ.พ.20 ผ่านแล้ว') } : null }[r.state];
+    unable: { tone: 'info', title: T('ออกให้ยอดนี้ไม่ได้'), body: T('ยอดนี้ไม่ได้อยู่ในช่วงที่ร้านจด VAT · ลูกค้าเห็นข้อความนี้ในหน้าการจองแล้ว') },
+    todo: r.mayIssue === false ? { tone: 'warn', title: T('ยังออกไม่ได้'), body: T('ออกได้เมื่อทีมงานตรวจ ภ.พ.20 ของร้านผ่านแล้ว') } : null }[r.state];
 };
 
 /** id: the request · onChange: it was issued or sent back (the page under the panel redraws) */
@@ -71,7 +73,7 @@ export async function openTaxRequest(id, { anchor, onChange = () => {} } = {}) {
         return res.blob();
       };
       const reload = async () => { try { r = await call(`/${id}`); draw(); } catch { close(); } onChange(); };
-      const after = (err) => { toast(sayOf(err), { warn: true }); if (['changed', 'tax_invoice_not_open', 'unknown_tax_invoice'].includes(err.code)) reload(); };
+      const after = (err) => { toast(sayOf(err), { warn: true }); if (['changed', 'tax_invoice_not_open', 'not_vat_registered', 'unknown_tax_invoice'].includes(err.code)) reload(); };
 
       const issueHTML = () => `<form class="cn-txr__issue" novalidate><h3>${T('ออกเอกสาร')}</h3>
         ${C.seg('how', [['form', T('ใช้แบบฟอร์มนี้')], ['file', T('แนบไฟล์ของร้าน')]], form.how, { size: 'sm' })}

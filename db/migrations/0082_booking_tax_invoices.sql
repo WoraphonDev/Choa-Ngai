@@ -2,10 +2,11 @@
 --   ลูกค้าขอตอนจองหรือในหน้าการจองจนถึงวันคืนรถ · ร้านเป็นผู้ออกเอกสารเอง (แบบฟอร์มของเราหรือแนบ PDF ของร้าน)
 --   1) booking.tax_invoices      การจองละ 1 คำขอที่ใช้อยู่: ผู้ซื้อ (ที่อยู่ช่องละค่า) สถานะ และเอกสารที่ออกแล้ว
 --   2) shop.tax_seller            ชื่อ เลขภาษี ที่อยู่ของร้านที่ขึ้นในเอกสาร · เจ้าของและผู้จัดการของร้านนั้นเท่านั้น
---   3) shop.may_issue_tax_invoice วันที่รับเงินอยู่ในช่วงที่ร้านจด VAT และทีมงานตรวจ ภ.พ.20 ผ่านแล้วหรือไม่
---   4) booking.money_on           วันที่ร้านได้รับเงินของการจอง (ใบกำกับภาษีออกได้ตั้งแต่วันนั้น)
+--   3) booking.money_on           วันที่ร้านได้รับเงินของการจอง (ใบกำกับภาษีออกได้ตั้งแต่วันนั้น)
+--   4) booking.tax_invoice_can    วันนั้นอยู่ในช่วงที่ร้านจด VAT และทีมงานตรวจ ภ.พ.20 ผ่านแล้วหรือไม่
 --   5) booking.open_tax_invoice   เปิดเอกสารที่ออกแล้วจากลิงก์ในอีเมล (ฝ่ายบัญชีของผู้ซื้ออาจไม่มีบัญชีเช่าง่าย)
---   6) เรื่องใหม่ในการแจ้งเตือนของร้าน: tax_invoice
+--   6) booking.customer_language  ภาษาอีเมลของลูกค้า เมื่อร้านเป็นคนกดส่ง
+--   7) เรื่องใหม่ในการแจ้งเตือนของร้าน: tax_invoice
 --   ข้อมูลผู้ซื้อมีเลขบัตรประชาชน: พนักงานร้าน ทีมงาน และงานเบื้องหลังไม่เห็น · ลบออกเมื่อลูกค้าไม่รับเอกสารแล้ว
 
 BEGIN;
@@ -100,7 +101,7 @@ COMMENT ON COLUMN booking.tax_invoices.file_mime IS 'ชนิดไฟล์ (a
 COMMENT ON COLUMN booking.tax_invoices.file_size IS 'ขนาดไฟล์ ไม่เกิน 5 MB';
 COMMENT ON COLUMN booking.tax_invoices.file_sha256 IS 'hash ของไฟล์ที่เก็บ';
 COMMENT ON COLUMN booking.tax_invoices.open_token_hash IS 'SHA-256 ของรหัสในลิงก์ที่ส่งไปกับอีเมล (ตัวรหัสไม่ได้เก็บในตารางนี้)';
-COMMENT ON COLUMN booking.tax_invoices.archived_at IS 'ปิดเมื่อ: ลูกค้าไม่รับเอกสารแล้ว หรือการจองถูกยกเลิกเกิน 90 วัน · ข้อมูลผู้ซื้อถูกลบออกจากแถว';
+COMMENT ON COLUMN booking.tax_invoices.archived_at IS 'ปิดเมื่อ: ลูกค้าไม่รับเอกสารแล้ว หรือเกิน 90 วันหลังยกเลิกหรือคืนรถโดยร้านไม่ได้ออก · ข้อมูลผู้ซื้อถูกลบออกจากแถว';
 COMMENT ON COLUMN booking.tax_invoices.row_version IS 'เลขรุ่นของแถว ร้านออกเอกสารได้เฉพาะรุ่นที่เห็นอยู่ กันลูกค้าแก้ข้อมูลระหว่างนั้น';
 
 CREATE INDEX tax_invoices_booking_id_idx ON booking.tax_invoices (booking_id);
@@ -166,14 +167,6 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 COMMENT ON FUNCTION shop.tax_seller(uuid) IS 'ผู้ขายที่ขึ้นในใบกำกับภาษีของร้าน (0082) · Null = ร้านยังกรอกข้อมูลผู้ประกอบการไม่ครบ · เฉพาะเจ้าของและผู้จัดการ';
 
-CREATE FUNCTION shop.may_issue_tax_invoice(p_shop uuid, p_paid_on date) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
-  SELECT p_shop = app.shop_id() AND app.shop_role() IN ('owner', 'manager')
-     AND EXISTS (SELECT 1 FROM shop.vat_registrations v WHERE v.shop_id = p_shop AND v.status = 'approved' AND v.registered_on <= p_paid_on
-                   AND (v.archived_at IS NULL OR (v.archived_at AT TIME ZONE 'Asia/Bangkok')::date >= p_paid_on))
-$$;
-COMMENT ON FUNCTION shop.may_issue_tax_invoice(uuid, date) IS 'วันที่รับเงินอยู่ในช่วงที่ร้านจด VAT และ ภ.พ.20 ผ่านการตรวจแล้ว (0082) · ร้านที่เลิกจดแล้วยังออกให้ยอดที่รับไว้ก่อนเลิกได้';
-
 -- pay.booking_checkouts อ่านได้เฉพาะลูกค้า (0050) ร้านต้องรู้แค่วันที่รับเงิน ไม่ต้องเห็นรหัสการชำระ
 CREATE FUNCTION booking.money_on(p_booking uuid) RETURNS date
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -184,6 +177,27 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 COMMENT ON FUNCTION booking.money_on(uuid) IS 'วันที่ (เวลาไทย) ที่ร้านได้รับค่าเช่า: จ่ายออนไลน์ = วันที่จ่าย · จ่ายที่ร้าน = วันรับรถ · Null = ยังไม่ได้รับ (0082)';
 
+-- ยังไม่รับเงินดูจากวันนี้: ร้านที่เลิกจดไปแล้วออกให้ไม่ได้แม้ยังไม่ถึงวันรับรถ · ใบที่รอตรวจ (รวมร้านที่แก้ชื่อหรือเลขภาษีแล้วต้องตรวจใหม่) เป็น wait ไม่ใช่ no
+CREATE FUNCTION booking.tax_invoice_can(p_booking uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT CASE WHEN bool_or(v.status = 'approved') THEN 'yes' WHEN bool_or(v.id IS NOT NULL AND v.archived_at IS NULL) THEN 'wait' ELSE 'no' END
+    FROM (SELECT b.shop_id, coalesce(booking.money_on(b.id), (now() AT TIME ZONE 'Asia/Bangkok')::date) AS day
+            FROM booking.bookings b
+           WHERE b.id = p_booking AND (b.customer_id = app.user_id() OR (b.shop_id = app.shop_id() AND app.is_member()))) x
+    LEFT JOIN shop.vat_registrations v ON v.shop_id = x.shop_id AND v.registered_on <= x.day
+              AND (v.archived_at IS NULL OR (v.archived_at AT TIME ZONE 'Asia/Bangkok')::date >= x.day)
+   GROUP BY x.day
+$$;
+COMMENT ON FUNCTION booking.tax_invoice_can(uuid) IS 'ร้านออกใบกำกับภาษีให้การจองนี้ได้หรือไม่ (0082) · yes = วันที่รับเงินอยู่ในช่วงที่ร้านจด VAT และ ภ.พ.20 ผ่านการตรวจแล้ว ร้านที่เลิกจดแล้วยังออกให้ยอดของช่วงที่จดได้ · wait = ทีมงานยังตรวจ ภ.พ.20 ไม่เสร็จ · no = วันนั้นร้านไม่ได้จด VAT ออกให้ไม่ได้';
+
+-- ภาษาอีเมลของลูกค้า (users เป็นข้อมูลส่วนตัวใต้ RLS ร้านอ่านไม่ได้) เหมือน tour.customer_language (0024)
+CREATE FUNCTION booking.customer_language(p_booking uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT u.language FROM booking.bookings b JOIN core.users u ON u.id = b.customer_id
+   WHERE b.id = p_booking AND (b.customer_id = app.user_id() OR (b.shop_id = app.shop_id() AND app.is_member()))
+$$;
+COMMENT ON FUNCTION booking.customer_language(uuid) IS 'ภาษาอีเมลของลูกค้าของการจอง (0082) · ตอบเฉพาะลูกค้าคนนั้นและทีมของร้านที่เปิดอยู่';
+
 -- ---------- เปิดจากลิงก์ในอีเมล ----------
 CREATE FUNCTION booking.open_tax_invoice(p_token_hash text) RETURNS SETOF booking.tax_invoices
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -191,8 +205,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 COMMENT ON FUNCTION booking.open_tax_invoice(text) IS 'เอกสารที่ออกแล้วของรหัสในลิงก์จากอีเมล (0082) · ต้องรู้รหัสสุ่ม 256 บิต';
 
-REVOKE ALL ON FUNCTION shop.tax_seller(uuid), shop.may_issue_tax_invoice(uuid, date), booking.money_on(uuid), booking.open_tax_invoice(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION shop.tax_seller(uuid), shop.may_issue_tax_invoice(uuid, date), booking.money_on(uuid), booking.open_tax_invoice(text) TO chounngang_app;
+REVOKE ALL ON FUNCTION shop.tax_seller(uuid), booking.money_on(uuid), booking.tax_invoice_can(uuid), booking.customer_language(uuid), booking.open_tax_invoice(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION shop.tax_seller(uuid), booking.money_on(uuid), booking.tax_invoice_can(uuid), booking.customer_language(uuid), booking.open_tax_invoice(text) TO chounngang_app;
+-- หลังบ้านและงานเบื้องหลังอ่านการจองด้วยคำสั่งเดียวกัน (bookingDetail) ได้ null เพราะไม่ได้เป็นลูกค้าหรือร้าน
+GRANT EXECUTE ON FUNCTION booking.tax_invoice_can(uuid) TO chounngang_admin, chounngang_worker;
 
 -- ---------- การแจ้งเตือนของร้าน: เรื่องใหม่ tax_invoice ----------
 ALTER TABLE shop.notify_prefs DROP CONSTRAINT notify_prefs_event_check;

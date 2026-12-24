@@ -106,7 +106,7 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears, keepD
         ['list', [
           'Account data: until you close your account.',
           `Bookings: ${recordsYears} years after the rental, as accounting and tax records, even after you close your account (no longer linked to it).`,
-          'Tax invoice details: deleted at once when you choose not to have one, or 90 days after you cancel a booking the shop had not issued one for · an issued document is kept as long as the booking.',
+          'Tax invoice details: deleted at once when you choose not to have one, or 90 days after you cancel the booking or return the bike, if the shop has not issued it · an issued document is kept as long as the booking.',
           'Sign-in codes: deleted once used or expired · Sign-ins on each device: expire on their own or when you sign out.',
           `Documents a shop sends when applying: deleted within ${keepDays} days after our team approves or turns down the application.`,
         ]],

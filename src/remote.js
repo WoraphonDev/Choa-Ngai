@@ -162,6 +162,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
   overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late } : null,
   taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details
+  taxCan: b.taxCan || null,
   review: b.review && { score: Number(b.review.score), text: b.review.body || '', at: b.review.publishedAt, hidden: b.review.status !== 'published',
     reply: b.review.shopReply || '', repliedAt: b.review.shopRepliedAt || null },
 });

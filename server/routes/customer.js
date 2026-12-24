@@ -46,6 +46,7 @@ export async function bookingDetail(tx, where) {
            (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)
            (select jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source)
               from booking.tax_invoices t where t.booking_id = b.id and t.archived_at is null) as tax_invoice,   -- 0082: never the buyer's details (routes/tax-invoices.js); null for a shop's staff
+           booking.tax_invoice_can(b.id) as tax_can,   -- may the shop issue one for this money (data/tax-invoice.js taxState)
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;

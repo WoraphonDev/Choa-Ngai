@@ -12,10 +12,12 @@ import { esc, icon } from './ui.js';
 
 const n2 = (satang) => (satang / 100).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const thDay = (at, month = 'long') => new Date(at).toLocaleDateString('th-TH', { day: 'numeric', month, year: 'numeric', timeZone: 'Asia/Bangkok' });
-const branch = (p) => (p.type !== 'company' ? '' : p.branchCode === '00000' ? 'สำนักงานใหญ่' : `สาขาที่ ${p.branchCode}`);
+/* the seller always says which of its places it is, a person too: every one registered for VAT must (ประกาศอธิบดีฯ VAT ฉบับที่ 199 ข้อ 8).
+   A buyer who is a person has given no branch */
+const branch = (p, seller) => (p.type !== 'company' && !seller ? '' : p.branchCode === '00000' ? 'สำนักงานใหญ่' : `สาขาที่ ${p.branchCode}`);
 const blank = '<i class="cn-tx__blank">ยังไม่ได้กรอก</i>';
-const partyHTML = (p) => `<b>${esc(p.name) || blank}</b><p>${esc(addressLine(p.address)) || blank}</p>
-  ${p.taxId || p.type === 'company' ? `<p>เลขประจำตัวผู้เสียภาษี ${esc(taxIdText(p.taxId)) || blank}</p>` : ''}${branch(p) ? `<p>${esc(branch(p))}</p>` : ''}`;
+const partyHTML = (p, seller = false) => `<b>${esc(p.name) || blank}</b><p>${esc(addressLine(p.address)) || blank}</p>
+  ${p.taxId || p.type === 'company' ? `<p>เลขประจำตัวผู้เสียภาษี ${esc(taxIdText(p.taxId)) || blank}</p>` : ''}${branch(p, seller) ? `<p>${esc(branch(p, seller))}</p>` : ''}`;
 
 /** copy: the one the shop keeps */
 export const taxDocHTML = (d, { copy = false } = {}) => {
@@ -27,7 +29,7 @@ export const taxDocHTML = (d, { copy = false } = {}) => {
       <div class="cn-tx__title"><h2>ใบกำกับภาษี / ใบเสร็จรับเงิน</h2><small>TAX INVOICE / RECEIPT</small><em>${copy ? 'สำเนา' : 'ต้นฉบับ'} · เอกสารออกเป็นชุด</em></div></header>
     <dl class="cn-tx__meta"><div><dt>เลขที่</dt><dd>${esc(d.docNo) || 'ร้านเป็นผู้ออกเลขที่'}</dd></div><div><dt>วันที่ออก</dt><dd>${d.issuedOn ? thDay(d.issuedOn) : '–'}</dd></div>
       <div><dt>เลขการจอง</dt><dd>${esc(d.ref) || '–'}</dd></div></dl>
-    <div class="cn-tx__parties"><section><h3>ผู้ขาย</h3>${d.seller ? partyHTML(d.seller) : `<b>${esc(d.shopName)}</b><p>ชื่อจดทะเบียน ที่อยู่ และเลขประจำตัวผู้เสียภาษีของร้านจะขึ้นเมื่อร้านออกเอกสาร</p>`}</section>
+    <div class="cn-tx__parties"><section><h3>ผู้ขาย</h3>${d.seller ? partyHTML(d.seller, true) : `<b>${esc(d.shopName)}</b><p>ชื่อจดทะเบียน ที่อยู่ และเลขประจำตัวผู้เสียภาษีของร้านจะขึ้นเมื่อร้านออกเอกสาร</p>`}</section>
       <section><h3>ผู้ซื้อ</h3>${partyHTML(d.buyer)}</section></div>
     <table class="cn-tx__items"><thead><tr><th>#</th><th>รายการ</th><th>จำนวน</th><th>ราคา/หน่วย</th><th>จำนวนเงิน</th></tr></thead>
       <tbody>${d.items.map((i, n) => { const [name, sub, qty] = lineOf[i.kind](i); return `<tr><td>${n + 1}</td><td>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</td><td>${esc(qty)}</td><td>${n2(i.price)}</td><td>${n2(i.amount)}</td></tr>`; }).join('')}</tbody></table>

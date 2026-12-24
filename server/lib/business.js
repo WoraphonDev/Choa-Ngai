@@ -26,7 +26,7 @@ export const IdentityIn = z.object({
   taxId: z.string().transform(digits).refine(validTaxId, { message: 'bad_tax_id' }),
   branchCode: z.string().default('00000').transform(digits).pipe(z.string().regex(/^\d{5}$/, 'bad_branch')),
   address: AddressIn,
-}).transform((v) => (v.entityType === 'person' ? { ...v, branchCode: '00000' } : v));
+});   // a person registered for VAT has a head office and may have branches too: their tax invoices say which
 
 export const PayoutIn = z.object({
   payoutMethod: z.enum(['promptpay', 'bank']),

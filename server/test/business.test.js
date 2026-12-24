@@ -45,7 +45,8 @@ describe('what the owner may send', () => {
     assert.deepEqual(bad({ houseNo: ' ' }), ['address.houseNo:address_missing']);
     assert.deepEqual(bad({ subdistrict: 'คลองจั่น' }), ['address.subdistrict:bad_place']);   // a real place, in another province
     assert.deepEqual(bad({ postcode: '5020' }), ['address.postcode:bad_postcode']);
-    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: '00012' }).branchCode, '00000');
+    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: '00012' }).branchCode, '00012');   // registered for VAT, with branches
+    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: undefined }).branchCode, '00000');
   });
 
   it('a place from the list: every district has subdistricts, and each a five-digit postcode', () => {

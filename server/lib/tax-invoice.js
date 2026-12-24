@@ -6,10 +6,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ADDRESS_KEYS } from '../../src/data/address.js';
-import { mayAskTax, nextNo, paperLines, splitVat, taxState, validTaxId } from '../../src/data/tax-invoice.js';
+import { mayAskTax, nextNo, paperLines, splitVat, taxState, validEmail, validTaxId } from '../../src/data/tax-invoice.js';
 import { AddressIn } from './address.js';
 import { fail } from './errors.js';
-import { personName } from './http.js';
+import { personName, todayTh } from './http.js';
 
 const digits = (s) => String(s ?? '').replace(/[\s-]/g, '');
 
@@ -20,7 +20,7 @@ export const TaxInvoiceIn = z.object({
   taxId: z.string().nullish().transform((s) => digits(s) || null).refine((s) => s === null || validTaxId(s), { message: 'bad_tax_id' }),
   branchCode: z.string().nullish().transform((s) => digits(s) || '00000').pipe(z.string().regex(/^\d{5}$/, 'bad_branch')),
   address: AddressIn,
-  email: z.string().trim().email().max(254),
+  email: z.string().trim().max(254).refine(validEmail, 'bad_email'),
 }).superRefine((v, ctx) => {
   if (v.type === 'company' && !v.taxId) ctx.addIssue({ code: 'custom', path: ['taxId'], message: 'bad_tax_id' });
 }).transform((v) => (v.type === 'person' ? { ...v, branchCode: '00000' } : v));
@@ -37,33 +37,40 @@ export const requestOf = async (tx, bookingId) => (await tx`
     rules for changing it, so an issued one would look as if there were none */
 export const holdBooking = (tx, bookingId) => tx`select id from booking.bookings where id = ${bookingId} for update`;
 
-/** ask, or correct what was asked · b: { id, shopId, status, paymentMode, pickedUpAt } → { row, news }: news is what the
-    shop hears of: 'asked' the first time, 'corrected' when it had asked for a correction, null for the rest.
-    The caller holds the booking (holdBooking), so the shop does not issue it in between */
+/** ask, or correct what was asked · b: { id, shopId, status, paymentMode, pickedUpAt, taxCan } → { row, news }: news is what
+    the shop hears of: 'asked' the first time, 'corrected' when it had asked for a correction, null for the rest. A request
+    dropped and asked again is news too, up to NEWS_A_DAY for a booking: the shop's list has it anyway, its mailbox is not
+    there to be filled. The caller holds the booking (holdBooking), so the shop does not issue it in between */
+export const NEWS_A_DAY = 3;
 export async function saveRequest(tx, b, v) {
   const [old] = await tx`select id, status from booking.tax_invoices where booking_id = ${b.id} and archived_at is null`;
   if (old?.status === 'issued') fail(409, 'tax_invoice_issued');
   if (old) {
-    if (taxState(old.status, b) === 'gone') fail(409, 'tax_invoice_closed');
+    const at = taxState(old.status, b);
+    if (at === 'gone') fail(409, 'tax_invoice_closed');
+    if (at === 'unable') fail(409, 'tax_invoice_unable');
     await tx`update booking.tax_invoices set ${tx(columnsOf(v))}, status = 'requested', fix_reason = null, requested_at = now() where id = ${old.id}`;
     return { row: await requestOf(tx, b.id), news: old.status === 'fix' ? 'corrected' : null };
   }
-  if (!mayAskTax(b)) fail(409, 'tax_invoice_closed');
   const [{ ok }] = await tx`select shop.vat_registered(${b.shopId}) as ok`;
   if (!ok) fail(409, 'tax_invoice_unavailable');
+  if (b.taxCan === 'no') fail(409, 'tax_invoice_unable');   // registered now, but not on the day it was paid
+  if (!mayAskTax(b)) fail(409, 'tax_invoice_closed');
   await tx`insert into booking.tax_invoices ${tx({ shopId: b.shopId, bookingId: b.id, ...columnsOf(v) })}`;
-  return { row: await requestOf(tx, b.id), news: 'asked' };
+  const [{ asked }] = await tx`select count(*)::int as asked from booking.tax_invoices where booking_id = ${b.id} and created_at > now() - interval '1 day'`;   // the dropped ones too
+  return { row: await requestOf(tx, b.id), news: asked > NEWS_A_DAY ? null : 'asked' };
 }
 
 /* closing a request takes the buyer's details out of the row: nothing needs them any more */
 export const wiped = (tx) => tx`status = 'requested', fix_reason = null, archived_at = now(), buyer_name = null, buyer_tax_id = null, house_no = null, moo = null, building = null,
   soi = null, road = null, subdistrict = null, district = null, province = null, postcode = null, email = null`;
-/** requests never issued of bookings cancelled 90 days ago: the buyer's details go (server/reminders.js, on the worker) */
+/** requests never issued, 90 days after the booking was cancelled or the bikes were back (or due back, when the shop never
+    said they were): the buyer's details go (server/reminders.js, on the worker) */
 export const KEEP_DAYS = 90;
 export const clearOldRequests = (tx, days = KEEP_DAYS) => tx`
   update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
    where b.id = t.booking_id and t.archived_at is null and t.status <> 'issued'
-     and coalesce(b.cancelled_at, case when b.payment_mode = 'at_shop' then b.no_show_at end) < now() - make_interval(days => ${days})
+     and coalesce(b.cancelled_at, b.no_show_at, b.returned_at, b.return_at) < now() - make_interval(days => ${days})
   returning t.id`;
 
 /* ---------- the paper ---------- */
@@ -84,15 +91,16 @@ export function docOf(t, paper) {
     docNo: t.docNo, issuedOn: t.issuedOn, issued: t.status === 'issued', source: t.source, file: t.fileKey ? { name: t.fileName, size: t.fileSize } : null };
 }
 
-/** a number to start from: the one after the shop's last, or its initials, the Buddhist year and 0001 */
-export async function suggestNo(tx, shop) {
-  const [last] = await tx`select doc_no from booking.tax_invoices where shop_id = ${shop.id} and doc_no is not null order by issued_at desc limit 1`;
+/** a number to start from: the one after the shop's last (starting again with the year, if the number carries it), or its
+    initials, the Buddhist year and 0001 · '' when the shop has to say (nextNo) */
+export async function suggestNo(tx, shop, year = Number(todayTh().slice(0, 4))) {
+  const [last] = await tx`select doc_no, extract(year from issued_on)::int as year from booking.tax_invoices where shop_id = ${shop.id} and doc_no is not null order by issued_on desc, issued_at desc limit 1`;
   const initials = shop.slug.split('-').map((w) => w[0]).join('').toUpperCase().slice(0, 4);
-  let no = last ? nextNo(last.docNo) : `${initials}-${Number(new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 4)) + 543}-0001`;
-  for (let i = 0; i < 50; i++) {
+  let no = last ? nextNo(last.docNo, last.year, year) : `${initials}-${year + 543}-0001`;
+  for (let i = 0; no && i < 50; i++) {
     const [used] = await tx`select 1 from booking.tax_invoices where shop_id = ${shop.id} and lower(doc_no) = lower(${no})`;
     if (!used) break;
-    no = nextNo(no);
+    no = nextNo(no, year);
   }
   return no.length <= 30 ? no : '';
 }

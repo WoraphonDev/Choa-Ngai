@@ -420,15 +420,16 @@ export default {
       };
       const setTax = (tax, typed = null) => { draft.tax = tax; draft.taxTyped = typed; paintTax(); taxRow.querySelector('[data-taxask]')?.focus({ preventScroll: true }); };
       paintTax();
-      taxRow?.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-taxask]'); if (!btn) return;
-        openTaxForm({ buyer: draft.taxTyped || draft.tax, email: draft.guest.email, anchor: btn,
+      const askTax = (issues) => {
+        const btn = taxRow.querySelector('[data-taxask]'); if (!btn) return;
+        openTaxForm({ buyer: draft.taxTyped || draft.tax, email: draft.guest.email, anchor: btn, issues,
           doc: (buyer) => { const m = money(); return draftDoc({ ref: '', lines: m.lines, addons: m.addons, off: m.off, total: m.total, deposit: m.deposit, days: m.days, online: draft.pay !== 'shop',
             from: `${s.from}T${s.pick}:00+07:00`, to: `${s.to}T${s.drop}:00+07:00` }, shop.name, buyer); },
           save: async (buyer) => () => { setTax(buyer); toast(T('ใส่ข้อมูลใบกำกับภาษีแล้ว ส่งให้ร้านพร้อมการจอง'), { icon: 'check' }); },
           drop: draft.tax || draft.taxTyped ? async () => () => setTax(null) : null,
-          left: (typed) => { if (typed) setTax(draft.tax, typed); } });
-      });
+          left: (typed) => { if (typed && draft) setTax(draft.tax, typed); } });
+      };
+      taxRow?.addEventListener('click', (e) => { if (e.target.closest('[data-taxask]') && !done.disabled) askTax(); });   // not while the booking is on its way
       const agree = stepEl.querySelector('#cn-agree');
       agree.addEventListener('change', () => { draft.agree = agree.checked; });
       /* what you agree to opens over the form, so the booking stays where it is (a Ctrl/⌘-click still opens the page) */
@@ -490,7 +491,7 @@ export default {
           if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); toast(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { M.shake(taxRow); toast(T('ข้อมูลใบกำกับภาษีไม่ถูกต้อง เปิดตรวจอีกครั้ง'), { warn: true }); return; }
+          if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { askTax(err.body.issues.filter((i) => i.path.startsWith('taxInvoice'))); toast(T('ข้อมูลใบกำกับภาษีบางช่องไม่ถูกต้อง แก้แล้วกดจองอีกครั้ง'), { warn: true }); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
             M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });

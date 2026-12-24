@@ -124,8 +124,7 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
     return {
       id: t.id, state, status: t.status, fixReason: t.fixReason, requestedAt: t.requestedAt, rowVersion: t.rowVersion, buyer: buyerOf(t),
       booking: { ref: b.refNo, status: b.status, paymentMode: b.paymentMode, paidOn, cancelledAt: b.cancelledAt }, doc: docOf(t, { ...paperOf(b, { seller, moneyOn: paidOn }), total: b.totalAmount }),
-      ...(state === 'todo' ? { suggestedNo: await suggestNo(tx, { id: sid, slug: b.shopSlug }), sellerReady: !!seller, minOn: paidOn, maxOn: todayTh(),
-        mayIssue: (await tx`select shop.may_issue_tax_invoice(${sid}, ${paidOn}) as ok`)[0].ok } : {}),
+      ...(state === 'todo' ? { suggestedNo: await suggestNo(tx, { id: sid, slug: b.shopSlug }), sellerReady: !!seller, minOn: paidOn, maxOn: todayTh(), mayIssue: b.taxCan === 'yes' } : {}),
     };
   };
 
@@ -133,14 +132,14 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
     const [vat] = await tx`select shop.vat_registered(${sid}) as registered, shop.vat_declared(${sid}) as declared`;
     const rows = await tx`
       select t.id, t.status, t.buyer_name, t.requested_at, t.fix_reason, t.doc_no, t.issued_on::text as issued_on, coalesce(t.total_amount, b.total_amount) as total,
-             b.ref_no, b.status as booking_status, b.payment_mode, b.picked_up_at, b.pick_at,
+             b.ref_no, b.status as booking_status, b.payment_mode, b.picked_up_at, b.pick_at, booking.tax_invoice_can(b.id) as tax_can,
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes
         from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id
        where t.shop_id = ${sid} and t.archived_at is null and b.status <> 'awaiting_payment'
          and (b.status <> 'cancelled' or b.payment_mode <> 'pay_now' or booking.money_on(b.id) is not null)
        order by t.status = 'issued', t.requested_at desc limit 500`;
-    return c.json({ vat, items: rows.map(({ bookingStatus, pickedUpAt, ...x }) => ({ ...x, state: taxState(x.status, { status: bookingStatus, paymentMode: x.paymentMode, pickedUpAt }) })) });
+    return c.json({ vat, items: rows.map(({ bookingStatus, pickedUpAt, taxCan, ...x }) => ({ ...x, state: taxState(x.status, { status: bookingStatus, paymentMode: x.paymentMode, pickedUpAt, taxCan }) })) });
   }));
 
   r.get('/tax-invoices/:id', (c) => asLead(c, async (tx, sid) => c.json(await shown(tx, sid, await one(tx, c, sid)))));
@@ -151,9 +150,10 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
 
   /* to the traveller: the bell, and an email. `to`: the booking's own address, or the one typed for the paper */
   const tellTraveller = async (tx, b, event, to, title, text, payload) => {
+    const [{ language }] = await tx`select booking.customer_language(${b.id}) as language`;   // their account is hidden from the shop
     await tx`select core.notify_customer(${b.id}, null, 'booking', ${title}, ${text})`;
     if (to) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
-      values (${event}, 'booking.bookings', ${b.id}, ${tx.json({ lang: b.customerLanguage === 'en' ? 'en' : 'th', to, ref: b.refNo, shop: { th: b.shopName, en: b.shopNameEn || b.shopName }, ...payload })})`;
+      values (${event}, 'booking.bookings', ${b.id}, ${tx.json({ lang: language === 'en' ? 'en' : 'th', to, ref: b.refNo, shop: { th: b.shopName, en: b.shopNameEn || b.shopName }, ...payload })})`;
   };
   const REASON_TH = { tax_id: 'เลขผู้เสียภาษีไม่ถูกต้อง', name: 'ชื่อไม่ตรงกับทะเบียน', address: 'ที่อยู่ไม่ครบ' };
 
@@ -192,13 +192,12 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
     try {
       res = await asLead(c, async (tx, sid) => {
         const x = await one(tx, c, sid, true), { t, b } = x;
+        if (x.state === 'unable' || (x.state === 'todo' && b.taxCan !== 'yes')) fail(409, 'not_vat_registered');
         if (x.state !== 'todo') fail(409, 'tax_invoice_not_open', { state: x.state });
         if (t.rowVersion !== v.rowVersion) fail(409, 'changed');   // the traveller corrected it while the shop was looking
         const paidOn = await moneyOn(tx, b.id);
         if (v.issuedOn < paidOn) fail(422, 'before_payment', { from: paidOn });
         if (v.issuedOn > todayTh()) fail(422, 'after_today');
-        const [{ ok }] = await tx`select shop.may_issue_tax_invoice(${sid}, ${paidOn}) as ok`;
-        if (!ok) fail(409, 'not_vat_registered');
         const seller = await sellerOf(tx, sid);
         if (!seller && !doc) fail(422, 'seller_incomplete');
         const { token, hash } = newToken(), total = Number(b.totalAmount), { base, vat } = splitVat(total);

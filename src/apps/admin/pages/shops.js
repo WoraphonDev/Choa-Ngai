@@ -85,7 +85,7 @@ const ROWS = {
   identity: (x) => [
     ['ประเภท', x.entityType === 'company' ? 'นิติบุคคล' : 'บุคคลธรรมดา'],
     ['ชื่อตามทะเบียน', `<b>${esc(x.legalName || '—')}</b>`],
-    ['เลขผู้เสียภาษี', `<b>${taxShown(x.taxId)}</b>${x.entityType === 'company' ? ` · สาขา ${esc(x.branchCode)}${x.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}` : ''}`],
+    ['เลขผู้เสียภาษี', `<b>${taxShown(x.taxId)}</b>${x.entityType === 'company' || x.branchCode !== '00000' ? ` · สาขา ${esc(x.branchCode)}${x.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}` : ''}`],
     ['ที่อยู่ตามทะเบียน', x.address ? esc(addressLine(x.address)) : x.oldAddress ? `${esc(x.oldAddress)} <small class="cn-muted">(แบบเดิม ยังไม่ได้แยกช่อง)</small>` : '—'],
   ],
   vat: (x) => [['เริ่มจดเมื่อ', x.registeredOn ? `<b>${day(`${x.registeredOn}T12:00:00+07:00`)}</b>` : '—'], ['ใบ ภ.พ.20', fileCell('vat', x.doc)]],

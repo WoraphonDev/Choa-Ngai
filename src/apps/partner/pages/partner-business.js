@@ -44,6 +44,9 @@ const TAG = { none: [T('ยังไม่ได้ส่ง'), 'plain'], draft:
 const MARK = { submitted: 'clock', approved: 'check', rejected: 'alert' };
 const stateOf = (d, k) => d[k]?.status || (k === 'vat' ? 'off' : 'none');
 
+/* a company has a branch code, and so does a person once registered for VAT: the tax invoice says which place it is from */
+const hasBranch = (v, d) => v.entityType === 'company' || !!d.vat;
+
 /* ---------- the three parts ----------
    from(d): what the form starts with · html(v): its fields · checks(v) · body(v): what the server gets · file: its paper */
 const text = (name, value, more = '') => inp(name, value, `autocomplete="off" ${more}`);
@@ -56,14 +59,14 @@ const PARTS = {
       <div class="cn-biz__grid">
         ${C.field(company ? T('ชื่อบริษัทหรือห้างหุ้นส่วน') : T('ชื่อ-นามสกุล'), text('legalName', v.legalName, 'maxlength="200"'))}
         ${C.field(company ? T('เลขผู้เสียภาษี 13 หลัก') : T('เลขบัตรประชาชน 13 หลัก'), text('taxId', v.taxId, 'inputmode="numeric" maxlength="17"'))}
-        ${company ? C.field(T('รหัสสาขา'), text('branchCode', v.branchCode, 'inputmode="numeric" maxlength="5"'), T('00000 = สำนักงานใหญ่')) : ''}
+        ${hasBranch(v, d) ? C.field(T('รหัสสาขา'), text('branchCode', v.branchCode, 'inputmode="numeric" maxlength="5"'), T('00000 = สำนักงานใหญ่')) : ''}
       </div>
       ${d.identity?.oldAddress ? `<p class="cn-biz__old">${icon('info')}<span>${T('ที่อยู่ที่เคยกรอก')}: ${esc(d.identity.oldAddress)}<br>${T('เมื่อแก้ครั้งต่อไป กรอกแยกช่องด้านล่าง')}</span></p>` : ''}
       ${addressFields(v.address)}`; },
     bind: (f, v) => bindAddress(f, v.address),
-    checks: (v) => ({ legalName: (x) => String(x || '').trim().length < 2 && T('กรอกชื่อตามทะเบียน'), taxId: (x) => !validTaxId(digits(x)) && SAY.bad_tax_id,
-      branchCode: (x) => v.entityType === 'company' && !/^\d{5}$/.test(digits(x)) && SAY.bad_branch, ...addressChecks }),
-    body: (v) => ({ entityType: v.entityType, legalName: v.legalName.trim(), taxId: digits(v.taxId), branchCode: v.entityType === 'company' ? digits(v.branchCode) : '00000', address: cleanAddress(v.address) }),
+    checks: (v, d) => ({ legalName: (x) => String(x || '').trim().length < 2 && T('กรอกชื่อตามทะเบียน'), taxId: (x) => !validTaxId(digits(x)) && SAY.bad_tax_id,
+      branchCode: (x) => hasBranch(v, d) && !/^\d{5}$/.test(digits(x)) && SAY.bad_branch, ...addressChecks }),
+    body: (v, d) => ({ entityType: v.entityType, legalName: v.legalName.trim(), taxId: digits(v.taxId), branchCode: hasBranch(v, d) ? digits(v.branchCode) : '00000', address: cleanAddress(v.address) }),
     /* the account and the ภ.พ.20 were checked against this name and number */
     ask: (v, d) => {
       const x = d.identity, after = [d.payout?.status === 'approved' && T('บัญชีรับเงิน'), d.vat && (d.vat.status === 'approved' || d.vat.stillInForce) && T('ทะเบียน VAT')].filter(Boolean);
@@ -189,7 +192,7 @@ export default {
         else if (t.matches('[data-again]')) { cur.again = true; drawFile(); drop?.browse(); }
         else if (t.matches('[data-keep]')) { cur.again = false; cur.file = null; fileSays(''); drawFile(); acts(); $('[data-again]', slot)?.focus({ preventScroll: true }); }
       });
-      const wired = C.form(f, { checks: p.checks(v), words: p.words, onInvalid: () => { if (noFile()) fileSays(p.file.need); },
+      const wired = C.form(f, { checks: p.checks(v, d), words: p.words, onInvalid: () => { if (noFile()) fileSays(p.file.need); },
         submit: async (_, { submitter }) => {
           if (noFile()) { fileSays(p.file.need); return false; }
           const ask = p.ask?.(v, d);
@@ -211,8 +214,10 @@ export default {
         },
         onSuccess: (r) => {
           if (gone || !r || r.stopped) return;
+          const branch = () => hasBranch(typed.identity.v, d), had = k === 'vat' && branch();
           d = r; delete typed[k];
           mountForm(k); paint(); share();
+          if (k === 'vat' && branch() !== had) mountForm('identity');   // a person's branch code comes with the registration, what is typed stays
           toast(leaving ? T('บันทึกแล้ว') : T('ส่งให้ทีมงานตรวจแล้ว'), { icon: 'check' });
         } });
       live[k] = () => { wired?.destroy(); drop?.destroy(); live[k] = null; };

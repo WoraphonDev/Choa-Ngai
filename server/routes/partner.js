@@ -99,7 +99,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
       /* tax invoices the shop can issue now (0082), as taxState says: asked for, and paid. None for its staff (RLS) */
       tx`select count(*)::int as todo from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id
          where t.shop_id = ${sid} and t.archived_at is null and t.status = 'requested' and b.status not in ('awaiting_payment', 'cancelled')
-           and (b.payment_mode = 'pay_now' or b.picked_up_at is not null)`,
+           and (b.payment_mode = 'pay_now' or b.picked_up_at is not null) and booking.tax_invoice_can(b.id) <> 'no'`,
     ]);
     return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo });
   }));

@@ -13,7 +13,7 @@ import { connect, withCtx } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { createStorage } from '../lib/storage.js';
 import { todayTh } from '../lib/http.js';
-import { TaxInvoiceIn, clearOldRequests, linesOf } from '../lib/tax-invoice.js';
+import { TaxInvoiceIn, clearOldRequests, linesOf, suggestNo } from '../lib/tax-invoice.js';
 import { render } from '../messages.js';
 import { defaultWants, rowsFor } from '../routes/partner-services.js';
 
@@ -36,6 +36,7 @@ describe('what a buyer may be', () => {
     assert.deepEqual(issues(TaxInvoiceIn.safeParse({ ...COMPANY, taxId: '' })), ['taxId:bad_tax_id']);
     assert.deepEqual(issues(TaxInvoiceIn.safeParse({ ...PERSON, taxId: '1101700230709' })), ['taxId:bad_tax_id']);
     assert.deepEqual(issues(TaxInvoiceIn.safeParse({ ...COMPANY, branchCode: '12' })), ['branchCode:bad_branch']);
+    assert.deepEqual(issues(TaxInvoiceIn.safeParse({ ...PERSON, email: 'somchai@gmail', name: 'ก <b>' })), ['name:name_not_allowed', 'email:bad_email']);
     assert.deepEqual(issues(TaxInvoiceIn.safeParse({ ...COMPANY, address: { ...ADDRESS, houseNo: '' } })), ['address.houseNo:address_missing']);
   });
 
@@ -76,9 +77,9 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
   const shop = (path, init = {}) => call(`/partner${path}`, { token: owner, shop: shopId, ...init });
   const adm = (path, init = {}) => admin.request(`/api/admin${path}`, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${staffTeam}` }, body: init.body && JSON.stringify(init.body) });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
-  const person = async (tag, role) => {
+  const person = async (tag, role, language = 'th') => {
     const email = `tax-${tag}-${Date.now()}@example.com`;
-    const [u] = await worker`insert into core.users (email, display_name, first_name) values (${email}, ${`ภาษี ${tag}`}, 'Tax') returning id`;
+    const [u] = await worker`insert into core.users (email, display_name, first_name, language) values (${email}, ${`ภาษี ${tag}`}, 'Tax', ${language}) returning id`;
     if (role) await worker`insert into shop.shop_members (shop_id, user_id, role) values (${shopId}, ${u.id}, ${role})`;
     users.push(u.id);
     return login(email);
@@ -126,7 +127,7 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     [{ id: shopId }] = await worker`select id from shop.shops where slug = ${SHOP}`;
     [{ code: line }] = await worker`select m.code from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id where f.shop_id = ${shopId} and f.is_on_sale and f.archived_at is null order by f.units desc limit 1`;
     [owner, manager, staff] = [await person('owner', 'owner'), await person('manager', 'manager'), await person('staff', 'staff')];
-    [traveller, other] = [await person('traveller'), await person('other')];
+    [traveller, other] = [await person('traveller', null, 'en'), await person('other')];
   });
   after(async () => {
     await shop('/business/vat', { method: 'DELETE' });
@@ -264,6 +265,9 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     assert.match(bell.title, /แก้ข้อมูลใบกำกับภาษี/);
     assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.request.state, 'later');
     assert.equal((await mails(b.refNo, 'email.shop_tax_invoice')).at(-1).payload.corrected, true);
+    /* the traveller reads both emails in their own language, though the shop sends them and cannot see their account */
+    assert.equal((await mails(b.refNo, 'email.tax_invoice_fix'))[0].payload.lang, 'en');
+    assert.equal((await shop(`/bookings/${b.refNo}`)).json.booking.customerLanguage, null);
     /* changed again while it waits: no second email */
     const n = (await mails(b.refNo, 'email.shop_tax_invoice')).length;
     await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: { ...PERSON, name: 'สมหญิง ใจดี' } });
@@ -279,6 +283,15 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     const [gone] = await withCtx(sql, { userId: users[3] }, (tx) => tx`select buyer_name, buyer_tax_id, house_no, email, archived_at from booking.tax_invoices where booking_id = ${b.id}`);
     assert.deepEqual([gone.buyerName, gone.buyerTaxId, gone.houseNo, gone.email, !!gone.archivedAt], [null, null, null, null, true]);
     assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).status, 200);
+    /* dropped and asked again, over and over: the shop's list has it, its mailbox stops at three a day */
+    const told = async () => (await mails(b.refNo, 'email.shop_tax_invoice')).length, each = await told();
+    assert.ok(each > 0);
+    for (let i = 0; i < 4; i++) {
+      await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'DELETE' });
+      assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).status, 200);
+    }
+    assert.equal(await told(), each * 2);   // the one with the booking (in its own email), then two more
+    assert.equal((await row(b)).state, 'later');
   });
 
   it('paid online: hidden until it is paid, issued from that day, and a cancelled one says so', async () => {
@@ -296,12 +309,45 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     assert.equal((await row(b)).state, 'credit');
   });
 
-  it('the shop registered for VAT after it was paid: it may not issue that one', async () => {
-    const r = await book(COMPANY, { paymentMode: 'pay_now' });
-    await paid(r.json.booking, 9000);
-    const t = await open(r.json.booking);
-    assert.equal(t.mayIssue, false);
-    assert.equal((await issue(t, { issuedOn: day(0) })).json.error, 'not_vat_registered');
+  it('paid while the shop was not registered for VAT: it leaves the list to issue, and nobody can ask for it', async () => {
+    const todo = async () => (await shop('/overview')).json.taxTodo, n = await todo();
+    const r = await book(COMPANY, { paymentMode: 'pay_now' }), b = r.json.booking;
+    await paid(b);
+    assert.equal(await todo(), n + 1);
+    await paid(b, 9000);
+    assert.equal(await todo(), n);
+    assert.equal((await row(b)).state, 'unable');
+    const t = await open(b);
+    assert.deepEqual([t.state, t.suggestedNo, t.mayIssue], ['unable', undefined, undefined]);
+    assert.equal((await issue(t, { docNo: 'X-1', issuedOn: day(0) })).json.error, 'not_vat_registered');
+    /* the traveller reads why, may take the details out, and cannot send them again */
+    assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`)).json.request.state, 'unable');
+    assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.error, 'tax_invoice_unable');
+    assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'DELETE' })).json.request, null);
+    assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.error, 'tax_invoice_unable');
+    assert.equal((await guest(`/bookings/${b.refNo}`)).json.booking.taxCan, 'no');
+  });
+
+  it('our team is checking the registration again: the request waits, it is not turned down', async () => {
+    const b = await booked(COMPANY);
+    await pickup(b);
+    assert.equal((await shop('/business/identity', { method: 'PUT', body: { ...SELLER, legalName: `${SELLER.legalName} (ใหม่)` } })).status, 200);   // a new name: both are checked again
+    let t = await open(b);
+    assert.deepEqual([t.state, t.mayIssue], ['todo', false]);
+    assert.equal((await issue(t, { docNo: 'X-2' })).json.error, 'not_vat_registered');
+    assert.equal((await shop('/business/identity', { method: 'PUT', body: SELLER })).status, 200);
+    await approve('identity'); await approve('vat');
+    t = await open(b);
+    assert.equal(t.mayIssue, true);
+  });
+
+  it('the number to start from: the year begins again at 1, and one already used is passed over', async () => {
+    const next = (year) => withCtx(sql, { userId: users[0], shopId }, (tx) => suggestNo(tx, { id: shopId, slug: SHOP }, year));
+    const b = await booked(PERSON), year = Number(todayTh().slice(0, 4));
+    await pickup(b);
+    assert.equal((await issue(await open(b), { docNo: `ZZ-${year + 543}-0043` })).status, 200);
+    assert.equal(await next(year), `ZZ-${year + 543}-0044`);
+    assert.equal(await next(year + 1), `ZZ-${year + 544}-0001`);
   });
 
   it('cancelled long ago and never issued: the details are cleared', async () => {
@@ -314,6 +360,22 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     await worker`update booking.bookings set cancelled_at = now() - interval '91 days' where ref_no = ${b.refNo}`;
     await worker.begin((tx) => clearOldRequests(tx));
     assert.equal(await row(b), undefined);
+  });
+
+  it('the bikes came back long ago and the shop never issued it: the details are cleared too', async () => {
+    const waiting = await booked(COMPANY), issued = await booked(PERSON);
+    await pickup(waiting); await pickup(issued);
+    assert.equal((await issue(await open(issued), { docNo: 'KEEP-1' })).status, 200);
+    const back = (days) => worker`update booking.bookings set status = 'returned', returned_at = now() - make_interval(days => ${days}) where ref_no in (${waiting.refNo}, ${issued.refNo})`;
+    await back(89);
+    await worker.begin((tx) => clearOldRequests(tx));
+    assert.equal((await row(waiting)).state, 'todo');
+    await back(91);
+    await worker.begin((tx) => clearOldRequests(tx));
+    assert.equal(await row(waiting), undefined);
+    const [gone] = await withCtx(sql, { userId: users[3] }, (tx) => tx`select num_nonnulls(buyer_name, buyer_tax_id, house_no, email)::int as kept from booking.tax_invoices where booking_id = ${waiting.id}`);
+    assert.equal(gone.kept, 0);
+    assert.equal((await row(issued)).docNo, 'KEEP-1');   // a document stays as long as its booking
   });
 
   it('is in the traveller\'s own data', async () => {

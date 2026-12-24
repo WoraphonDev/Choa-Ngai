@@ -69,8 +69,11 @@ export const bindAddress = (form, start) => {
 };
 
 const need = (say) => (v) => !String(v || '').trim() && say;
+/** what is typed freely: the server takes no < or > (lib/http.js personName) */
+export const plainText = (v) => /[<>]/.test(String(v || '')) && T('ใช้เครื่องหมาย < และ > ไม่ได้');
 export const addressChecks = {
-  houseNo: need(T('กรอกบ้านเลขที่')), province: need(T('เลือกจังหวัด')),
+  houseNo: (v) => need(T('กรอกบ้านเลขที่'))(v) || plainText(v), moo: plainText, building: plainText, soi: plainText, road: plainText,
+  province: need(T('เลือกจังหวัด')),
   district: (v, all) => !v && chooseOf('district', all), subdistrict: (v, all) => !v && chooseOf('subdistrict', all),
   postcode: (v) => !/^[1-9]\d{4}$/.test(String(v || '').trim()) && T('รหัสไปรษณีย์มี 5 หลัก'),
 };

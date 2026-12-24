@@ -3,9 +3,9 @@
    The buyer: { type: 'person' | 'company', name, taxId, branchCode, address, email }. */
 import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
-import { addressChecks, addressFields, bindAddress } from '../../address-fields.js';
+import { addressChecks, addressFields, bindAddress, plainText } from '../../address-fields.js';
 import { ADDRESS_KEYS, cleanAddress } from '../../data/address.js';
-import { paperLines, splitVat, validTaxId } from '../../data/tax-invoice.js';
+import { paperLines, splitVat, validEmail, validTaxId } from '../../data/tax-invoice.js';
 import { MODELS } from '../../data/catalog.js';
 import { errorText } from '../../error-words.js';
 import { T } from '../../i18n.js';
@@ -17,7 +17,8 @@ const satang = (baht) => Math.round(baht * 100);
 export const FIX_WORDS = { tax_id: T('เลขผู้เสียภาษีไม่ถูกต้อง'), name: T('ชื่อไม่ตรงกับทะเบียน'), address: T('ที่อยู่ไม่ครบ') };
 
 const SAY = { too_short: T('กรอกชื่อที่จะออกในเอกสาร'), bad_tax_id: T('เลขไม่ถูกต้อง ตรวจให้ครบ 13 หลัก'), bad_branch: T('รหัสสาขามี 5 หลัก'),
-  address_missing: T('กรอกที่อยู่ให้ครบ'), bad_place: T('จังหวัด อำเภอ และตำบลไม่ตรงกัน เลือกใหม่อีกครั้ง'), bad_postcode: T('รหัสไปรษณีย์มี 5 หลัก') };
+  address_missing: T('กรอกที่อยู่ให้ครบ'), bad_place: T('จังหวัด อำเภอ และตำบลไม่ตรงกัน เลือกใหม่อีกครั้ง'), bad_postcode: T('รหัสไปรษณีย์มี 5 หลัก'),
+  bad_email: T('อีเมลไม่ถูกต้อง'), name_not_allowed: T('ใช้เครื่องหมาย < และ > ไม่ได้') };
 const text = (name, value, more = '') => C.input({ value: value || '', a: `name="${name}" autocomplete="off" ${more}` });
 const formHTML = (v) => { const company = v.type === 'company'; return `
   ${C.seg('buyertype', [['person', T('บุคคลธรรมดา')], ['company', T('นิติบุคคล')]], v.type, { size: 'sm' })}
@@ -31,13 +32,16 @@ const formHTML = (v) => { const company = v.type === 'company'; return `
 /* what the form has → what the server gets, and what the sheet shows */
 const buyerOf = (v) => ({ type: v.type, name: v.name.trim(), taxId: digits(v.taxId) || null, branchCode: v.type === 'company' ? digits(v.branchCode) : '00000', address: cleanAddress(v.address), email: v.email.trim() });
 
+/** what the server refused, on the fields of this form: { field: words } · issues: [{ path, message }] of an answer `invalid` */
+const refused = (f, issues) => Object.fromEntries((issues || []).map((i) => { const k = i.path.split('.').pop(); return [k === 'name' ? 'buyer' : k, SAY[i.message] || T('ตรวจช่องนี้อีกครั้ง')]; }).filter(([k]) => f.elements[k]));
+
 /**
  * buyer: what to start with · why: what the shop asked to correct · doc: (buyer) → the sheet to look at first
  * save: (buyer) → a promise · drop: a "ไม่รับ" button, (button) → a promise. The dialog closes, then runs the function they
  * resolve to (what changes the page under it); a save that throws, or a drop that resolves to nothing, keeps it open
- * left: (buyer | null) → closed without saving what was typed (null: nothing was)
+ * left: (buyer | null) → closed without saving what was typed (null: nothing was) · issues: what the server refused of it, marked from the start
  */
-export function openTaxForm({ buyer, email, why, anchor, doc, save, drop, left }) {
+export function openTaxForm({ buyer, email, why, anchor, doc, save, drop, left, issues }) {
   const v = { type: 'person', name: '', taxId: '', branchCode: '00000', email: email || '', ...buyer, address: { ...buyer?.address } };
   let touched = false, saved = false, wired = null;
   modal({
@@ -53,13 +57,13 @@ export function openTaxForm({ buyer, email, why, anchor, doc, save, drop, left }
         bindAddress(f, v.address);
         C.bindSeg(f, (_, type) => { if (v.type === type) return; v.type = type; touched = true; draw(); f.querySelector('[data-seg="buyertype"] [aria-pressed="true"]')?.focus({ preventScroll: true }); });
         wired = C.form(f, {
-          checks: { buyer: (x) => String(x || '').trim().length < 2 && SAY.too_short, taxId: (x) => (v.type === 'company' || digits(x)) && !validTaxId(digits(x)) && SAY.bad_tax_id,
+          checks: { buyer: (x) => (String(x || '').trim().length < 2 ? SAY.too_short : plainText(x)), email: (x) => !validEmail(String(x || '').trim()) && SAY.bad_email, taxId: (x) => (v.type === 'company' || digits(x)) && !validTaxId(digits(x)) && SAY.bad_tax_id,
             branchCode: (x) => v.type === 'company' && !/^\d{5}$/.test(digits(x)) && SAY.bad_branch, ...addressChecks },
           submit: async () => {
             send.disabled = true; send.classList.add('gk-is-busy');
             try { return { next: await save(buyerOf(v)) }; } catch (err) {
               if (quiet(err)) return false;
-              const at = Object.fromEntries((err.body?.issues || []).map((i) => { const k = i.path.split('.').pop(); return [k === 'name' ? 'buyer' : k, SAY[i.message] || T('ตรวจช่องนี้อีกครั้ง')]; }).filter(([k]) => f.elements[k]));
+              const at = refused(f, err.body?.issues);
               if (Object.keys(at).length) return { errors: at };
               toast(errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
               return false;
@@ -69,6 +73,7 @@ export function openTaxForm({ buyer, email, why, anchor, doc, save, drop, left }
         });
       };
       draw();
+      if (issues) wired.setErrors(refused(f, issues));
       f.addEventListener('input', (e) => {
         const k = e.target.name; if (!k) return;
         const at = ADDRESS_KEYS.includes(k) ? v.address : v, key = k === 'buyer' ? 'name' : k;

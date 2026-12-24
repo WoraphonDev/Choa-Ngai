@@ -39,19 +39,20 @@ const rulesCard = (b, shop, city) => `<section class="gk-card cn-trules">
 
 /* ใบกำกับภาษีเต็มรูปแบบ (0082): asked for here until the bikes are back, corrected until the shop issues it, then opened from here.
    The buyer's details come on their own (data-taxwho): the booking never carries them */
-const TAX = { later: [T('ขอแล้ว'), 'plain'], todo: [T('รอร้านออก'), 'warn'], fix: [T('ต้องแก้ข้อมูล'), 'bad'], done: [T('ออกแล้ว'), 'good'], credit: [T('ออกแล้ว'), 'good'], gone: [T('ไม่ออกแล้ว'), 'plain'] };
+const TAX = { later: [T('ขอแล้ว'), 'plain'], todo: [T('รอร้านออก'), 'warn'], fix: [T('ต้องแก้ข้อมูล'), 'bad'], done: [T('ออกแล้ว'), 'good'], credit: [T('ออกแล้ว'), 'good'], gone: [T('ไม่ออกแล้ว'), 'plain'], unable: [T('ร้านออกให้ไม่ได้'), 'plain'] };
 const taxBox = (b, shop) => {
   const t = b.taxInvoice, s = t?.state;
-  if (!store.remote || (!t && !(shop.vat && mayAskTax({ status: b.apiStatus })))) return '';
+  if (!store.remote || (!t && !(shop.vat && mayAskTax({ status: b.apiStatus, taxCan: b.taxCan })))) return '';
   const say = !t ? T('ร้านเป็นผู้ออกให้ · ราคาเท่าเดิม') : { later: T('ร้านออกให้หลังรับเงินตอนรับรถ'), todo: T('ร้านได้รับคำขอแล้ว ออกเมื่อไรจะแจ้งทางอีเมล'),
     fix: T('ร้านแจ้งว่า: {why}', { why: `<b>${FIX_WORDS[t.fixReason]}</b>` }), done: T('เลขที่ {no} · {date}', { no: esc(t.docNo), date: dShort(t.issuedOn) }),
-    credit: T('เลขที่ {no} · การจองยกเลิกแล้ว สอบถามร้านเรื่องเอกสารได้', { no: esc(t.docNo) }), gone: T('การจองยกเลิกแล้ว ร้านไม่ต้องออกเอกสาร') }[s];
+    credit: T('เลขที่ {no} · การจองยกเลิกแล้ว สอบถามร้านเรื่องเอกสารได้', { no: esc(t.docNo) }), gone: T('การจองยกเลิกแล้ว ร้านไม่ต้องออกเอกสาร'),
+    unable: T('ร้านออกใบกำกับภาษีให้ยอดนี้ไม่ได้ เพราะไม่ได้อยู่ในช่วงที่ร้านจด VAT') }[s], over = s === 'gone' || s === 'unable';
   const acts = !t ? C.btn(T('ขอใบกำกับภาษี'), { size: 'sm', icon: 'file', attrs: 'data-act="taxask" aria-haspopup="dialog"' })
-    : s === 'gone' ? C.btn(T('ลบข้อมูลที่กรอกไว้'), { size: 'sm', variant: 'ghost', attrs: 'data-act="taxdrop"' })
+    : over ? C.btn(T('ลบข้อมูลที่กรอกไว้'), { size: 'sm', variant: 'ghost', attrs: 'data-act="taxdrop"' })
       : s === 'done' || s === 'credit' ? C.btn(T('เปิดดู'), { size: 'sm', icon: 'file', attrs: 'data-act="taxsee" aria-haspopup="dialog"' })
         : `${C.btn(T('แก้ข้อมูล'), { size: 'sm', icon: 'edit', variant: s === 'fix' ? 'primary' : '', attrs: 'data-act="taxask" aria-haspopup="dialog"' })}${C.btn(T('ดูตัวอย่าง'), { size: 'sm', variant: 'ghost', attrs: 'data-act="taxsee" aria-haspopup="dialog"' })}`;
   return `<section class="cn-taxbox" data-taxbox><div class="cn-taxbox__head"><b>${T('ใบกำกับภาษีเต็มรูปแบบ')}</b>${t ? C.tag(...TAX[s]) : ''}</div>
-    ${t && s !== 'gone' ? `<p data-taxwho>&nbsp;</p>` : ''}<p class="cn-muted">${say}</p><div class="cn-taxbox__acts">${acts}</div></section>`;
+    ${t && !over ? `<p data-taxwho>&nbsp;</p>` : ''}<p class="cn-muted">${say}</p><div class="cn-taxbox__acts">${acts}</div></section>`;
 };
 
 const STAGE = { confirmed: 'pickup', riding: 'riding', done: 'returned', noshow: 'pickup', cancelled: 'booked' };
