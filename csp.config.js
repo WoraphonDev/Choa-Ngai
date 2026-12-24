@@ -6,7 +6,8 @@
    in every frame. The map: style, tiles, glyphs and sprites from OpenFreeMap, its worker from this site (src/map.js) and blob:
    images. Photos from this site or the bucket: its address (UPLOAD_PUBLIC_URL) is read when the pages are built (the
    Dockerfile's build argument), so no other host can serve a picture into a page. Fonts from this site only (public/fonts,
-   FIX-34). Forms post only to this site. */
+   FIX-34). Forms post only to this site. A frame shows only a blob: this page made itself, for the PDFs a shop or an applicant
+   attached (src/pdf-view.js): no address, this site's included, can be put in one, and the frame keeps this policy. */
 const originOf = (u) => { try { return u ? new URL(u).origin : ''; } catch { return ''; } };
 
 export function csp(env = process.env) {
@@ -20,7 +21,7 @@ export function csp(env = process.env) {
     "connect-src 'self' https://tiles.openfreemap.org",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
-    "frame-src 'none'",
+    'frame-src blob:',
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -77,6 +77,7 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears, keepD
         ['list', [
           '<b>Account:</b> email, phone number, first and last name, display name, country, licence type, language and email settings.',
           '<b>Bookings:</b> shop, dates and times, bikes or trips, the number of people on a trip, prices, the rider details entered when booking, the address for delivery and special requests (the PIN is kept only as a one-way hash).',
+          '<b>Tax invoice (only if you ask for one):</b> the buyer\'s name, tax ID (for a person, the national ID number, which is optional), address and the email for the document.',
           '<b>Messages and reviews:</b> the messages between you and shops, and the reviews you write.',
           '<b>Sign-ins:</b> device and browser, IP address and times of use, to keep your account secure (see them and sign out under My account › Security).',
         ]],
@@ -94,6 +95,7 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears, keepD
       ['Who sees your data', [
         ['list', [
           '<b>The shop you book with, and the organiser of a trip you book:</b> your name, phone number, email, country, licence type and the details of that booking. A shop only sees bookings made with it. If the shop has connected its own fleet system (PMS), the booking details, including the rider\'s name, are sent to that system too.',
+          '<b>Tax invoice:</b> the owner and managers of the shop you book with see the details you enter, to issue the document. Its other staff do not.',
           '<b>Our team:</b> only people given access, who sign in to the back office with a passkey, see bookings, reviews and questions on shop pages, to look after travellers and shops. The back office has no access to the chat messages between you and a shop, and every change is logged with its reason.',
           '<b>Our service providers:</b> email delivery (Resend), SMS (when enabled), sign-in with Google or LINE (only if you choose it) and <mark class="cn-legal__blank">[server and database provider]</mark>, who use the data only to provide their service to us.',
           '<b>Government authorities:</b> when the law requires it.',
@@ -104,6 +106,7 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears, keepD
         ['list', [
           'Account data: until you close your account.',
           `Bookings: ${recordsYears} years after the rental, as accounting and tax records, even after you close your account (no longer linked to it).`,
+          'Tax invoice details: deleted at once when you choose not to have one, or 90 days after you cancel the booking or return the bike, if the shop has not issued it · an issued document is kept as long as the booking.',
           'Sign-in codes: deleted once used or expired · Sign-ins on each device: expire on their own or when you sign out.',
           `Documents a shop sends when applying: deleted within ${keepDays} days after our team approves or turns down the application.`,
         ]],

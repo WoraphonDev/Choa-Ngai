@@ -9,7 +9,7 @@ import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { baht, bahtExact, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText } from '../../../ui.js';
+import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
 import { T } from '../../../i18n.js';
 import { SETTINGS } from '../../../config.js';
@@ -20,6 +20,8 @@ import { packageTitle } from '../packages-ui.js';
 import { openTour, pickLine, tx } from '../tours-ui.js';
 import { bindPriceWords, priceWords } from '../price-words.js';
 import { errorText } from '../../../error-words.js';
+import { draftDoc, openTaxForm } from '../tax-form.js';
+import { vatIn } from '../../../shop-share.js';
 
 export const COUNTRIES = [['TH', T('ประเทศไทย')], ['CN', T('จีน')], ['GB', T('สหราชอาณาจักร')], ['DE', T('เยอรมนี')], ['FR', T('ฝรั่งเศส')], ['RU', T('รัสเซีย')], ['US', T('สหรัฐอเมริกา')], ['AU', T('ออสเตรเลีย')], ['JP', T('ญี่ปุ่น')], ['KR', T('เกาหลีใต้')], ['MY', T('มาเลเซีย')], ['SG', T('สิงคโปร์')], ['IN', T('อินเดีย')], ['OTHER', T('ประเทศอื่น')]];
 export const LICENCES = [['th', T('ใบขับขี่รถจักรยานยนต์ไทย')], ['idp', T('ใบขับขี่สากล (IDP) ประเภท A')], ['none', T('ยังไม่มีใบขับขี่รถจักรยานยนต์')]];
@@ -27,7 +29,8 @@ const STEPS = [T('เลือกรถ'), T('ข้อมูลของคุ�
 
 /* what has been typed so far, kept while moving between the steps (and if the page is left and opened again) */
 let draft = null;
-const fresh = (shopId) => ({ shopId, step: 2, addons: [], tours: [], up: {}, extendFrom: null, guest: { country: 'TH', licence: 'th', ...(store.guest() || {}) }, stay: '', note: '', pay: 'shop', agree: false });
+const fresh = (shopId) => ({ shopId, step: 2, addons: [], tours: [], up: {}, extendFrom: null, guest: { country: 'TH', licence: 'th', ...(store.guest() || {}) }, stay: '', note: '', pay: 'shop', agree: false,
+  tax: null, taxTyped: null });   // a full tax invoice: the buyer's details, and those typed but not saved. In this tab's memory only
 
 const datesHTML = (s) => `<div><small>${T('รับรถ')}</small><b>${dLong(s.from)}</b><span>${s.pick} ${T('น.')}</span></div><div><small>${T('คืนรถ')}</small><b>${dLong(s.to)}</b><span>${s.drop} ${T('น.')}</span></div>`;
 const nextDay = (d) => new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
@@ -216,6 +219,7 @@ export default {
           <div id="cn-pay"></div>
           <p class="cn-demo">${icon('info')}${onlineAvailable() ? T('ระบบจะแจ้งยืนยันเมื่อได้รับเงิน') : !store.remote && store.payments() ? T('เดโม: ยังไม่เชื่อมต่อระบบชำระเงิน จะไม่มีการตัดเงินจริง') : T('ชำระที่ร้านตอนรับรถ')}</p>
         </section>
+        ${store.remote ? '<section class="gk-card cn-taxrow" data-tax></section>' : ''}
         <section class="gk-card"><h2 class="cn-h3">${T('ตรวจสอบก่อนยืนยัน')}</h2>
           <ul class="cn-checks"><li>${icon('card')}<span>${g.licence === 'none'   /* no licence: still bookable, but nothing to bring and the risk said plainly (QA L49) */
               ? (g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ตของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ตมาในวันรับรถ'))
@@ -404,6 +408,28 @@ export default {
       if (!options.some((option) => option.value === draft.pay)) draft.pay = 'shop';
       pay = C.radioCards(stepEl.querySelector('#cn-pay'), { label: T('วิธีชำระเงิน'), hideLabel: true, name: 'pay', value: draft.pay, options, onChange: (v) => { draft.pay = v; paintMoney(); sayPay(); } });
       sayPay();
+      /* a full tax invoice: asked for here, sent with the booking. Only a shop our team has seen the ภ.พ.20 of can be asked */
+      const taxRow = stepEl.querySelector('[data-tax]');
+      const paintTax = () => {
+        if (!taxRow) return;
+        const sub = !shop.vat ? T('ขอจากร้านนี้ผ่านเว็บยังไม่ได้ ถ้าต้องการ สอบถามร้านได้') : draft.tax ? `${esc(draft.tax.name)} · ${esc(draft.tax.email)}` : draft.taxTyped ? T('กรอกไว้แต่ยังไม่ได้บันทึก')
+          : T('ในราคามี VAT {amount} · ร้านเป็นผู้ออกให้', { amount: bahtSatang(vatIn(money().total)) });
+        taxRow.classList.toggle('is-set', !!draft.tax);
+        taxRow.innerHTML = `<span class="cn-taxrow__ico">${icon(draft.tax ? 'check' : 'file')}</span><span class="cn-taxrow__txt"><b>${T('ใบกำกับภาษี')}</b><small>${sub}</small></span>
+          ${shop.vat ? C.btn(draft.tax ? T('แก้') : draft.taxTyped ? T('กรอกต่อ') : T('ขอใบ'), { size: 'sm', attrs: 'data-taxask aria-haspopup="dialog"' }) : ''}`;
+      };
+      const setTax = (tax, typed = null) => { draft.tax = tax; draft.taxTyped = typed; paintTax(); taxRow.querySelector('[data-taxask]')?.focus({ preventScroll: true }); };
+      paintTax();
+      const askTax = (issues) => {
+        const btn = taxRow.querySelector('[data-taxask]'); if (!btn) return;
+        openTaxForm({ buyer: draft.taxTyped || draft.tax, email: draft.guest.email, anchor: btn, issues,
+          doc: (buyer) => { const m = money(); return draftDoc({ ref: '', lines: m.lines, addons: m.addons, off: m.off, total: m.total, deposit: m.deposit, days: m.days, online: draft.pay !== 'shop',
+            from: `${s.from}T${s.pick}:00+07:00`, to: `${s.to}T${s.drop}:00+07:00` }, shop.name, buyer); },
+          save: async (buyer) => () => { setTax(buyer); toast(T('ใส่ข้อมูลใบกำกับภาษีแล้ว ส่งให้ร้านพร้อมการจอง'), { icon: 'check' }); },
+          drop: draft.tax || draft.taxTyped ? async () => () => setTax(null) : null,
+          left: (typed) => { if (typed && draft) setTax(draft.tax, typed); } });
+      };
+      taxRow?.addEventListener('click', (e) => { if (e.target.closest('[data-taxask]') && !done.disabled) askTax(); });   // not while the booking is on its way
       const agree = stepEl.querySelector('#cn-agree');
       agree.addEventListener('change', () => { draft.agree = agree.checked; });
       /* what you agree to opens over the form, so the booking stays where it is (a Ctrl/⌘-click still opens the page) */
@@ -420,6 +446,7 @@ export default {
       const done = stepEl.querySelector('#cn-done');
       done.addEventListener('click', async () => {
         if (!agree.checked) { M.shake(agree.closest('.cn-agree')); toast(T('ติ๊กยอมรับเงื่อนไขก่อนยืนยันการจอง'), { warn: true }); agree.focus(); return; }
+        if (draft.taxTyped && shop.vat) { M.shake(taxRow); toast(T('ข้อมูลใบกำกับภาษียังไม่ได้บันทึก กด "กรอกต่อ" แล้วบันทึก หรือกด "ไม่รับ"'), { warn: true }); taxRow.querySelector('[data-taxask]').focus({ preventScroll: true }); return; }
         if (needsLogin() && !(await askLogin({ reload: false, anchor: done }))) return;   // on the API a booking belongs to a signed-in user
         done.disabled = true; done.classList.add('gk-is-busy');
         if (!store.remote) await new Promise((r) => setTimeout(r, 600));
@@ -435,7 +462,7 @@ export default {
             const slot = (await daysOfTour(k.trip, k.day, k.day))[k.day]?.find((x) => x.departureId === k.departureId);
             if (!slot || slot.closed || slot.left < (k.trip.pricing === 'group' ? 1 : k.adults + k.children)) throw Object.assign(new Error('trip full'), { code: 'trip_full' });
           }
-          const b = await store.book({ package: usePack, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', stay: draft.stay, arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
+          const b = await store.book({ package: usePack, taxInvoice: draft.tax, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', stay: draft.stay, arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
           if (b.status === 'awaiting_payment') {
             draft = null;
             app.go(`booking-payment/${b.id}`);
@@ -463,6 +490,8 @@ export default {
           if (err.code === 'too_many_open_bikes_at_shop') { M.shake(done); toast(T('ร้านนี้จองค้างไว้ได้ไม่เกิน {n} คันในช่วงวันเดียวกัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
           if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); toast(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { askTax(err.body.issues.filter((i) => i.path.startsWith('taxInvoice'))); toast(T('ข้อมูลใบกำกับภาษีบางช่องไม่ถูกต้อง แก้แล้วกดจองอีกครั้ง'), { warn: true }); return; }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
             M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });

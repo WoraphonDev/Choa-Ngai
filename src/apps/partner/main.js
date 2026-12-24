@@ -20,6 +20,7 @@ import join from './pages/partner-join.js';
 import team from './pages/partner-team.js';
 import invoices from './pages/partner-invoices.js';
 import business from './pages/partner-business.js';
+import taxInvoices from './pages/partner-tax-invoices.js';
 import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
 import { commissionPage } from '../commission-report.js';
 import { T, loadDicts } from '../../i18n.js';
@@ -34,6 +35,8 @@ const canViewInvoices = store.remote && ['owner', 'manager'].includes(store.me()
 const canViewCommission = !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
 /* tax and payout details (0053) are the owner's alone; the demo without a server shows the page's empty state */
 const canViewBusiness = !store.remote || store.me()?.shops?.[0]?.role === 'owner';
+/* the tax invoices customers ask for (0082): the buyers' tax IDs are the owner's and managers' to see */
+const canViewTax = !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
 const weeklyTransfers = weeklyBookingTransfersPage({
   loadReport: (q) => api('/partner/weekly-booking-transfers?' + weeklyTransfersQuery(q), {shop: store.me()?.shops?.[0]?.shopId}),
   t: T,
@@ -93,6 +96,7 @@ const app = createShell({
       ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและบัญชีรับเงิน'), icon: 'wallet', blurb: T('เลขผู้เสียภาษี VAT และบัญชีที่รับเงินค่าเช่า ทีมงานตรวจก่อนใช้') }] : []),
       { id: 'rules', label: T('กฎและแพ็กเกจของร้าน'), icon: 'list', blurb: T('แพ็กเกจ น้ำมัน ระยะทาง อายุ ค่าคืนช้า วิธีรับเงิน ภาษา') },
       { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
+      ...(canViewTax ? [{ id: 'tax-invoices', label: T('ใบกำกับภาษี'), icon: 'file', blurb: T('คำขอจากลูกค้า และเอกสารที่ร้านออกแล้ว'), count: () => store.taxTodo() }] : []),
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
       { id: 'notify', label: T('การแจ้งเตือน'), icon: 'bell', blurb: T('เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล') },
       ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
@@ -143,6 +147,7 @@ const app = createShell({
     details: page(details),
     ...(canViewBusiness ? { business: page(business) } : {}),
     policy: page(policy),
+    ...(canViewTax ? { 'tax-invoices': page(taxInvoices) } : {}),
     rules: page(rules),
     team: page(team),
     notify: page(notify),

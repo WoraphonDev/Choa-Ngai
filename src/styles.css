@@ -2245,7 +2245,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; max-width: 60%; }
 .cn-adm__docshead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 0; font-size: var(--gk-fs-sm); font-weight: var(--gk-w-semibold); }
 .cn-pdfview { display: block; width: 100%; height: min(70vh, 720px); border: 0; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); }
-.cn-pdfview__alt { display: grid; gap: 10px; justify-items: start; padding: 16px; }
+.cn-pdfview__alt { margin: 0; padding: 16px; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); }
 
 /* ---------- the traveller's site: the menu across the top (main.js topNav; mockup "แบบ 1"), not the sidebar ----------
    only html.cn-topnav (the customer app); the shop's site and the back office keep the sidebar. */
@@ -2470,6 +2470,76 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 @container (min-width: 420px) { .cn-addr .is-pick { grid-column: auto; } }
 @container (min-width: 600px) { .cn-addr { grid-template-columns: repeat(4, minmax(0, 1fr)); } .cn-addr .is-wide, .cn-addr .is-half, .cn-addr .is-pick { grid-column: span 2; } }
 @container (min-width: 760px) { .cn-addr .is-pick { grid-column: auto; } }
+
+/* ---------- the full tax invoice (0082) ----------
+   the sheet (src/tax-doc.js): white paper in both themes, laid out by its own width */
+.cn-tx { container-type: inline-size; position: relative; overflow: hidden; width: 100%; max-width: 794px; margin: 0 auto; padding: 28px; border: 1px solid #e3e5ea; border-radius: 10px; background: #fff; color: #1d2130; font: 14px/1.55 "Plus Jakarta Sans", Anuphan, "Noto Sans Thai", Thonburi, sans-serif; text-align: start; }
+.cn-tx::before { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: #f2542d; }
+.cn-tx, .cn-tx * { box-sizing: border-box; } .cn-tx :is(h2, h3, p, dl, dd) { margin: 0; } .cn-tx small { color: #616778; font-size: 12px; }
+.cn-tx__stamp { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); color: #f2542d; opacity: .09; font-size: 120px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+.cn-tx__top { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #e3e5ea; }
+.cn-tx__shop { display: flex; align-items: center; gap: 10px; min-width: 0; } .cn-tx__shop > span { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; background: #f2542d; color: #fff; }
+.cn-tx__shop svg { width: 24px; height: 24px; } .cn-tx__shop b { font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; } .cn-tx__shop small { display: block; font-weight: 400; }
+.cn-tx__title { flex: none; text-align: end; } .cn-tx__title h2 { font-size: 20px; line-height: 1.35; font-weight: 800; } .cn-tx__title small { display: block; letter-spacing: .06em; } .cn-tx__title em { font-style: normal; font-size: 12px; color: #b23a18; }
+.cn-tx .cn-tx__meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; padding: 10px 14px; border-radius: 8px; background: #fdf1ed; }
+.cn-tx__meta dt { color: #616778; font-size: 12px; } .cn-tx__meta dd { font-weight: 700; overflow-wrap: anywhere; }
+.cn-tx__parties { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .cn-tx__parties section { min-width: 0; padding: 12px 14px; border: 1px solid #e3e5ea; border-radius: 8px; overflow-wrap: anywhere; }
+.cn-tx__parties h3 { font-size: 12px; font-weight: 600; color: #b23a18; } .cn-tx__parties p { font-size: 13px; color: #3c4254; }
+.cn-tx__blank { color: #b3261e; font-style: normal; font-weight: 400; }
+.cn-tx__items { width: 100%; margin-top: 16px; border-collapse: collapse; } .cn-tx__items th { padding: 8px 10px; background: #2b3042; color: #fff; font-size: 12.5px; font-weight: 600; text-align: start; white-space: nowrap; }
+.cn-tx__items td { padding: 10px; border-bottom: 1px solid #e3e5ea; vertical-align: top; } .cn-tx__items td small { display: block; }
+.cn-tx__items :is(th, td):nth-child(n+3) { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cn-tx__sum { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: end; margin-top: 14px; } .cn-tx__sum dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 12px; }
+.cn-tx__sum dt { color: #616778; } .cn-tx__sum dd { font-variant-numeric: tabular-nums; }
+.cn-tx .cn-tx__sum .is-total { margin-top: 4px; padding-block: 10px; border-radius: 8px; background: #fdf1ed; font-size: 16px; font-weight: 800; } .cn-tx__sum .is-total dt { color: inherit; }
+.cn-tx__words { padding: 10px 14px; border: 1px solid #e3e5ea; border-radius: 8px; } .cn-tx__words small { display: block; }
+.cn-tx .cn-tx__note { margin-top: 16px; color: #616778; font-size: 12px; }
+.cn-tx__sign { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 36px; text-align: center; color: #616778; font-size: 12px; } .cn-tx__sign i { display: block; height: 20px; margin-bottom: 6px; border-bottom: 1px solid #9aa0ae; }
+@container (max-width: 560px) {
+  .cn-tx__top { flex-direction: column; } .cn-tx__title { text-align: start; } .cn-tx__title h2 { font-size: 18px; } .cn-tx .cn-tx__meta { grid-template-columns: 1fr 1fr; } .cn-tx__parties, .cn-tx__sum { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .cn-tx__items :is(th, td):is(:nth-child(1), :nth-child(4)) { display: none; } .cn-tx__stamp { font-size: 72px; }
+}
+@media (max-width: 480px) { .cn-tx { padding: 20px 14px; } }
+/* printing it: the sheet alone on A4 (printTaxDoc), whatever the page under it is */
+.cn-txprint { display: none; }
+@page cn-tx { size: A4; margin: 0; }
+@media print {
+  html.cn-txprinting body > :not(.cn-txprint) { display: none !important; }
+  html.cn-txprinting .cn-txprint { display: block; page: cn-tx; }
+  .cn-txprint .cn-tx { border: 0; border-radius: 0; max-width: none; min-height: 296mm; padding: 16mm; } .cn-txprint .cn-tx + .cn-tx { break-before: page; }
+  .cn-tx, .cn-tx * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* the traveller's side: the row under the ways to pay (book.js), the form (tax-form.js), the box on the booking (trip.js), the email's link */
+.cn-taxrow { display: flex; align-items: center; gap: 12px; }
+.cn-taxrow__ico { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--gk-bg-2); color: var(--gk-muted); } .cn-taxrow__ico svg { width: 18px; height: 18px; }
+.cn-taxrow.is-set .cn-taxrow__ico { background: var(--gk-good-soft); color: var(--gk-good-text); }
+.cn-taxrow__txt { display: grid; flex: 1; min-width: 0; } .cn-taxrow__txt small { color: var(--gk-muted); font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.cn-taxrow > .gk-btn { flex: none; }
+.cn-taxform { container-type: inline-size; display: grid; gap: 16px; } .cn-taxform > .gk-form__err { display: none; } .cn-taxform > * { min-width: 0; margin: 0; } .cn-taxform > .gk-seg { justify-self: start; } .cn-taxform .gk-field { margin: 0; }
+.cn-taxbox { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--gk-line); } .cn-taxbox p { margin: 0; font-size: var(--gk-fs-sm); overflow-wrap: anywhere; }
+.cn-taxbox__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .cn-taxbox__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.cn-taxpage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 794px; margin: 0 auto; }
+.cn-taxpage__acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; } .cn-taxpage__acts p { display: grid; margin: 0; min-width: 0; } .cn-taxpage__acts small { color: var(--gk-muted); }
+
+/* the shop's side: the list of requests, and one request in a panel (partner-tax-invoices.js) */
+.cn-txs { container-type: inline-size; display: grid; gap: 14px; min-width: 0; } .cn-txs > * { min-width: 0; } .cn-txs .gk-tabs { margin-bottom: 0; }
+.cn-txs__list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.cn-txs__row { display: grid; grid-template-columns: minmax(0, 1fr) auto 112px; gap: 6px 18px; align-items: center; padding: 14px 18px; } .cn-txs__row + .cn-txs__row { border-top: 1px solid var(--gk-line); }
+.cn-txs__who { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; } .cn-txs__who small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
+.cn-txs__sum { display: grid; justify-items: end; gap: 4px; font-variant-numeric: tabular-nums; }
+@container (max-width: 620px) { .cn-txs__row { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; } .cn-txs__row > .gk-btn { grid-column: 1 / -1; min-height: 40px; margin-top: 4px; } }
+.cn-txr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; } .cn-txr h3 { margin: 0 0 8px; font-size: var(--gk-fs-md); } .cn-txr p { margin: 0; }
+.cn-txr__kv { margin: 0; } .cn-txr__kv > div { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 40px; padding-block: 4px; border-top: 1px solid var(--gk-line); }
+.cn-txr__kv dt { color: var(--gk-muted); font-size: var(--gk-fs-sm); } .cn-txr__kv dd { margin: 0; font-weight: var(--gk-w-semibold); overflow-wrap: anywhere; }
+.cn-txr__more { border-top: 1px solid var(--gk-line); padding-top: 10px; } .cn-txr__more summary { color: var(--gk-accent-text); font-size: var(--gk-fs-sm); font-weight: var(--gk-w-semibold); cursor: pointer; } .cn-txr__more[open] summary { margin-bottom: 8px; }
+.cn-txr__sum { padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); } .cn-txr__sum dt small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); } .cn-txr__sum .is-sub { color: var(--gk-muted); }
+.cn-txr__issue { display: grid; gap: 12px; } .cn-txr__issue > * { min-width: 0; margin: 0; } .cn-txr__issue > .gk-seg { justify-self: start; } .cn-txr__issue > .gk-form__err { display: none; }
+.cn-txr__issue .gk-field { display: grid; min-width: 0; margin: 0; }
+[data-theme="dark"] .cn-txr__issue input[type="date"] { color-scheme: dark; }   /* the browser's own calendar icon */
+.cn-txr__two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: start; }
+.cn-txr__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cn-txr__whys { display: grid; gap: 2px; margin-bottom: 10px; } .cn-txr__whys label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; } .cn-txr__whys input { width: 18px; height: 18px; margin: 0; accent-color: var(--gk-accent); }
+.cn-txcard { display: grid; gap: 10px; justify-items: start; } .cn-txcard > .cn-rowhead { width: 100%; } .cn-txcard :is(h2, p) { margin: 0; }
 
 /* ---------- trips and activities (src/apps/customer/tours-ui.js, 0024) ---------- */
 .cn-tours { display: grid; gap: 14px; min-width: 0; }

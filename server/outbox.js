@@ -8,7 +8,7 @@
      copies can run this and a row is sent once (Resend also gets an idempotency key per row)
    - a failure waits longer each time (BACKOFF); a refusal that will not change (bad address, 4xx) or a code that
      has expired is given up at once; given up = attempts at MAX_ATTEMPTS with last_error, published_at null
-   - once sent, sign-in codes and booking PINs are removed from the row (scrub), so the table keeps none. A row that
+   - once sent, sign-in codes, booking PINs and the codes in tax-invoice links are removed from the row (scrub), so the table keeps none. A row that
      never goes (an SMS while no provider is chosen, an email while Resend is not set up) loses them after a day too,
      and is given up: a code is long dead by then, and a PIN is on the booking page (sweep, QA LM2) */
 import { render } from './messages.js';
@@ -17,7 +17,7 @@ export const MAX_ATTEMPTS = 8;
 const BACKOFF = [10, 30, 60, 300, 900, 3600, 3 * 3600, 12 * 3600];   // seconds, after the 1st, 2nd... failure
 const LEASE = '2 minutes';
 
-const SECRETS = ['code', 'pin'];   // removed from a row once it is sent or given up
+const SECRETS = ['code', 'pin', 'openToken'];   // removed from a row once it is sent or given up
 
 export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost:5192', log = console, batch = 10, every = 2000, scrub = true }) {
   const prefixes = Object.keys(senders);

@@ -17,6 +17,10 @@ import { myTourBookings, onTours, dropsPackage, packageTripOf, cancelPackageTrip
 import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui.js';
 import { bindPriceWords, priceWords } from '../price-words.js';
 import { errorText } from '../../../error-words.js';
+import { api } from '../../../remote.js';
+import { mayAskTax } from '../../../data/tax-invoice.js';
+import { openTaxDoc } from '../../../tax-doc.js';
+import { FIX_WORDS, draftDoc, openTaxForm } from '../tax-form.js';
 
 const current = (route) => store.booking(route?.params?.id || '');
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */
@@ -32,6 +36,24 @@ const rulesCard = (b, shop, city) => `<section class="gk-card cn-trules">
   <dl class="cn-rules">${ruleLines(b.rules ? { rules: b.rules } : shop, { city: city.name, bigBikes: (b.lines || []).some((l) => (MODELS[l.model]?.cc || 0) >= BIG_BIKE_CC) })
     .map(([ic, t, d]) => `<div><dt>${icon(ic)}${t}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>
 </section>`;
+
+/* ใบกำกับภาษีเต็มรูปแบบ (0082): asked for here until the bikes are back, corrected until the shop issues it, then opened from here.
+   The buyer's details come on their own (data-taxwho): the booking never carries them */
+const TAX = { later: [T('ขอแล้ว'), 'plain'], todo: [T('รอร้านออก'), 'warn'], fix: [T('ต้องแก้ข้อมูล'), 'bad'], done: [T('ออกแล้ว'), 'good'], credit: [T('ออกแล้ว'), 'good'], gone: [T('ไม่ออกแล้ว'), 'plain'], unable: [T('ร้านออกให้ไม่ได้'), 'plain'] };
+const taxBox = (b, shop) => {
+  const t = b.taxInvoice, s = t?.state;
+  if (!store.remote || (!t && !(shop.vat && mayAskTax({ status: b.apiStatus, taxCan: b.taxCan })))) return '';
+  const say = !t ? T('ร้านเป็นผู้ออกให้ · ราคาเท่าเดิม') : { later: T('ร้านออกให้หลังรับเงินตอนรับรถ'), todo: T('ร้านได้รับคำขอแล้ว ออกเมื่อไรจะแจ้งทางอีเมล'),
+    fix: T('ร้านแจ้งว่า: {why}', { why: `<b>${FIX_WORDS[t.fixReason]}</b>` }), done: T('เลขที่ {no} · {date}', { no: esc(t.docNo), date: dShort(t.issuedOn) }),
+    credit: T('เลขที่ {no} · การจองยกเลิกแล้ว สอบถามร้านเรื่องเอกสารได้', { no: esc(t.docNo) }), gone: T('การจองยกเลิกแล้ว ร้านไม่ต้องออกเอกสาร'),
+    unable: T('ร้านออกใบกำกับภาษีให้ยอดนี้ไม่ได้ เพราะไม่ได้อยู่ในช่วงที่ร้านจด VAT') }[s], over = s === 'gone' || s === 'unable';
+  const acts = !t ? C.btn(T('ขอใบกำกับภาษี'), { size: 'sm', icon: 'file', attrs: 'data-act="taxask" aria-haspopup="dialog"' })
+    : over ? C.btn(T('ลบข้อมูลที่กรอกไว้'), { size: 'sm', variant: 'ghost', attrs: 'data-act="taxdrop"' })
+      : s === 'done' || s === 'credit' ? C.btn(T('เปิดดู'), { size: 'sm', icon: 'file', attrs: 'data-act="taxsee" aria-haspopup="dialog"' })
+        : `${C.btn(T('แก้ข้อมูล'), { size: 'sm', icon: 'edit', variant: s === 'fix' ? 'primary' : '', attrs: 'data-act="taxask" aria-haspopup="dialog"' })}${C.btn(T('ดูตัวอย่าง'), { size: 'sm', variant: 'ghost', attrs: 'data-act="taxsee" aria-haspopup="dialog"' })}`;
+  return `<section class="cn-taxbox" data-taxbox><div class="cn-taxbox__head"><b>${T('ใบกำกับภาษีเต็มรูปแบบ')}</b>${t ? C.tag(...TAX[s]) : ''}</div>
+    ${t && !over ? `<p data-taxwho>&nbsp;</p>` : ''}<p class="cn-muted">${say}</p><div class="cn-taxbox__acts">${acts}</div></section>`;
+};
 
 const STAGE = { confirmed: 'pickup', riding: 'riding', done: 'returned', noshow: 'pickup', cancelled: 'booked' };
 
@@ -145,6 +167,7 @@ export default {
           <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total)}</small></span><b>${baht(b.total)}</b></div>
           ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: baht(b.packageOff) })}</p>` : ''}
           <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow)}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div><div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
+          ${taxBox(b, shop)}
         </div>
         ${active ? `<div class="gk-card cn-manage">
           <b class="cn-bsum__title">${T('จัดการการจอง')}</b>
@@ -223,6 +246,19 @@ export default {
     /* the delivery to the shop's system finishes a moment after the page shows */
     const unsub = store.on(() => { const chip = el.querySelector('#cn-pmsstate'), now = store.booking(b.id); if (chip && now) { chip.innerHTML = pmsChip(now); } });
 
+    /* the tax invoice: who it is for, read once, and again after a change */
+    const taxPath = `/bookings/${encodeURIComponent(b.id)}/tax-invoice`, who = el.querySelector('[data-taxwho]');
+    let taxAsked = null;
+    const taxOf = () => (taxAsked ??= api(taxPath).catch((err) => { taxAsked = null; throw err; }));
+    const tax = async (btn) => { btn.disabled = true; try { return await taxOf(); } catch { toast(T('โหลดไม่ได้ ลองใหม่อีกครั้ง'), { warn: true }); return null; } finally { btn.disabled = false; } };
+    if (who) taxOf().then(({ request: r }) => { if (r) who.textContent = `${r.buyer.name} · ${r.buyer.email}`; }, () => who.remove());
+    const afterTax = async (say) => { await store.refreshBooking(b.id).catch(() => {}); toast(say, { icon: 'check' }); redraw(); };
+    const dropTax = async (btn) => {
+      if (!(await confirm({ title: T('ไม่รับใบกำกับภาษี?'), body: T('ข้อมูลที่กรอกไว้จะถูกลบ'), ok: T('ไม่รับ·tax'), cancel: T('เก็บไว้'), anchor: btn }))) return null;
+      try { await api(taxPath, { method: 'DELETE' }); } catch (err) { toast(errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return null; }
+      return () => afterTax(T('ลบคำขอแล้ว'));
+    };
+
     const acts = {
       message: () => app.go(`messages/${shop.id}`),
       cancel: async (btn) => {
@@ -254,6 +290,20 @@ export default {
         toast(T('คืนรถเรียบร้อย ขอบคุณที่ใช้บริการ'), { icon: 'check' }); setTimeout(redraw, 1100);
       },
       review: (btn) => review(b, shop, btn, redraw),
+      taxask: async (btn) => {
+        const t = b.taxInvoice && await tax(btn); if (b.taxInvoice && !t) return;
+        openTaxForm({ buyer: t?.request?.buyer, email: b.guest.email, anchor: btn, why: t?.request?.state === 'fix' ? FIX_WORDS[t.request.fixReason] : '',
+          doc: (buyer) => (t?.doc ? { ...t.doc, buyer } : draftDoc({ ref: b.id, lines: b.lines, addons: b.addons, off: b.packageOff, total: b.total, deposit: b.deposit, days: b.days, online: b.pay === 'now',
+            from: `${b.from}T${b.pick}:00+07:00`, to: `${b.to}T${b.drop}:00+07:00` }, shop.name, buyer)),
+          save: async (buyer) => { await api(taxPath, { method: 'PUT', body: buyer }); return () => afterTax(!t?.request ? T('ส่งคำขอให้ร้านแล้ว') : t.request.state === 'fix' ? T('ส่งข้อมูลใหม่ให้ร้านแล้ว') : T('บันทึกแล้ว')); },
+          drop: t?.request ? dropTax : null });
+      },
+      taxdrop: async (btn) => (await dropTax(btn))?.(),
+      taxsee: async (btn) => {
+        const t = await tax(btn); if (!t?.doc) return;
+        await openTaxDoc(t.doc, { anchor: btn, file: () => fetch(`/api${taxPath}/file`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('file')))) })
+          .catch(() => toast(T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }));
+      },
       again: () => app.go(`search/${shop.id}`),
     };
     const onClick = (e) => { const btn = e.target.closest('[data-act]'); if (btn && !btn.disabled) acts[btn.dataset.act]?.(btn); };
@@ -264,6 +314,12 @@ export default {
       const btn = el.querySelector('[data-act="addons"]');
       if (btn && !btn.disabled) setTimeout(() => acts.addons(btn), 200);
       else if (b.status === 'confirmed') toast(canAdd(b) ? T('การจองนี้มีบริการเสริมครบแล้ว') : T('เพิ่มบริการเสริมได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน', { h: SETTINGS['booking.addons_cutoff_hours'] }), { icon: 'info' });
+    }
+    /* the email that asks for a correction: #/trips/<ref>?tax=1 opens the form over the booking */
+    if (route.query.get('tax') && /[?&]tax=1/.test(location.hash)) {
+      history.replaceState(null, '', `#/trips/${b.id}`);
+      const btn = el.querySelector('[data-act="taxask"]');
+      if (btn && b.taxInvoice) setTimeout(() => acts.taxask(btn), 200);
     }
     const offWords = bindPriceWords(el);
     return () => { offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); obAlert?.destroy?.(); };

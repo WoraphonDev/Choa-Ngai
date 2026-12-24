@@ -22,6 +22,7 @@ import { queueDeliver, queueAfterChange } from '../pms/queue.js';
 import { insertTourBooking, cancelPackageTrip } from './tours.js';
 import { packageForBooking } from './packages.js';
 import { packageOff } from '../../src/data/tours.js';
+import { TaxInvoiceIn, buyerOf, requestOf, saveRequest } from '../lib/tax-invoice.js';
 import { autoAnswer, AUTO_ACK } from '../../src/data/auto-reply.js';
 import { translate } from '../../src/i18n/with-dicts.js';
 
@@ -43,6 +44,9 @@ export async function bookingDetail(tx, where) {
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
            (select ci.name_en from catalog.cities ci where ci.id = s.city_id) as shop_city_en,   -- an English email's place when the area is typed in Thai
            (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)
+           (select jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source)
+              from booking.tax_invoices t where t.booking_id = b.id and t.archived_at is null) as tax_invoice,   -- 0082: never the buyer's details (routes/tax-invoices.js); null for a shop's staff
+           booking.tax_invoice_can(b.id) as tax_can,   -- may the shop issue one for this money (data/tax-invoice.js taxState)
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
@@ -84,6 +88,7 @@ const BookingIn = period.extend({
   deliveryAddress: note(300).optional(),
   arrivalNote: note(120).optional(),   // the flight or boat they arrive on, with a delivery (0025)
   specialRequest: note(1000).optional(),
+  taxInvoice: TaxInvoiceIn.optional(),   // the buyer, when they want a full tax invoice from a shop registered for VAT (0082)
   /* a package (0026): its trip is booked with the bikes in the same transaction, and its discount comes off the rent */
   package: z.object({ id: uuid, departureId: uuid, day, adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
     pickupAddress: note(300).optional() }).optional(),
@@ -115,6 +120,7 @@ const shopMailOf = (b, place) => {
   const { to, name, pin, ...rest } = mailOf({ ...b, customerLanguage: place.language === 'en' ? 'en' : 'th' }, place);
   const g = b.guest || {};
   return { ...rest, guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
+    tax: b.taxInvoice ? { asked: true, docNo: b.taxInvoice.docNo } : null,   // a tax invoice is wanted, or was issued (0082)
     commission: b.commissionAmount, cancelReason: b.cancelReason ?? null, cancelledBy: b.cancelledBy ?? null };
 };
 
@@ -287,6 +293,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     await tx`insert into booking.booking_guests (shop_id, booking_id, first_name, last_name, email, phone, country_code, licence_type, rider_first_name, rider_last_name)
              values (${shop.id}, ${booking.id}, ${g.firstName}, ${g.lastName}, ${g.email}, ${g.phone}, ${g.countryCode}, ${g.licenceType},
                      ${rider?.firstName ?? null}, ${rider?.lastName ?? null})`;
+    if (input.taxInvoice) await saveRequest(tx, { id: booking.id, shopId: shop.id, status: 'confirmed' }, input.taxInvoice);
     await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after)
              values (${shop.id}, ${booking.id}, 'created', 'guest', ${tx.json({ refNo: booking.refNo, total, ...(pack ? { package: pack.pkg.slug, packageDiscount: off } : {}) })})`;
     await tx`select booking.take_inventory(${booking.id})`;   // every day for every bike, or the whole booking fails: sold_out
@@ -559,11 +566,14 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       /* a move takes the bikes the booking had, not more: it is not a way to book more than the limits allow (FIX-20) */
       const asked = input.lines.reduce((n, l) => n + l.qty, 0);
       if (asked > old.bikeCount) fail(422, 'too_many_bikes', { bikes: old.bikeCount });
+      /* the tax invoice asked for goes along, if the other shop can give one */
+      const tax = await requestOf(tx, old.id), [vat] = tax ? await tx`select shop.vat_registered(id) as ok from shop.shops where slug = ${input.shop}` : [];
       const made = await createBooking(tx, c.get('userId'), {
         ...periodOf(old), shop: input.shop, lines: input.lines, addons: [], paymentMode: 'at_shop',
         guest: { firstName: g.firstName, lastName: g.lastName, email: g.email, phone: g.phone, countryCode: g.countryCode, licenceType: g.licenceType },
         rider: g.riderFirstName ? { firstName: g.riderFirstName, lastName: g.riderLastName } : undefined,
         deliveryAddress: old.deliveryAddress || undefined, specialRequest: old.specialRequest || undefined,
+        taxInvoice: vat?.ok ? buyerOf(tax) : undefined,
       }, { replacing: old.id, env });
       if (made.shopId === old.shopId) fail(422, 'same_shop');
       const [to] = await tx`select name_th from shop.shops s join booking.bookings b on b.shop_id = s.id where b.id = ${made.id}`;

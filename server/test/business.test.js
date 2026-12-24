@@ -38,14 +38,15 @@ describe('what the owner may send', () => {
   it('an address one value per field, cleaned of the words that are added when it is shown', () => {
     const v = IdentityIn.parse(WHO);
     assert.deepEqual([v.taxId, v.address.moo, v.address.soi, v.address.road, v.address.building], ['0105556012341', '3', '9', 'นิมมานเหมินท์', null]);
-    assert.equal(addressLine(v.address), '12 หมู่ที่ 3 ซอย9 ถนนนิมมานเหมินท์ ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200');
+    assert.equal(addressLine(v.address), '12 หมู่ที่ 3 ซอย 9 ถนนนิมมานเหมินท์ ตำบลสุเทพ อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200');
     assert.equal(addressLine({ houseNo: '99', province: 'กรุงเทพมหานคร', district: 'บางกะปิ', subdistrict: 'คลองจั่น', postcode: '10240' }), '99 แขวงคลองจั่น เขตบางกะปิ กรุงเทพมหานคร 10240');
     assert.equal(addressLine(null), '');
     const bad = (a) => issues(IdentityIn.safeParse({ ...WHO, address: { ...ADDRESS, ...a } }));
     assert.deepEqual(bad({ houseNo: ' ' }), ['address.houseNo:address_missing']);
     assert.deepEqual(bad({ subdistrict: 'คลองจั่น' }), ['address.subdistrict:bad_place']);   // a real place, in another province
     assert.deepEqual(bad({ postcode: '5020' }), ['address.postcode:bad_postcode']);
-    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: '00012' }).branchCode, '00000');
+    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: '00012' }).branchCode, '00012');   // registered for VAT, with branches
+    assert.equal(IdentityIn.parse({ ...WHO, entityType: 'person', branchCode: undefined }).branchCode, '00000');
   });
 
   it('a place from the list: every district has subdistricts, and each a five-digit postcode', () => {

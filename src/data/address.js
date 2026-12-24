@@ -25,9 +25,9 @@ export const cleanAddress = (a) => Object.fromEntries(ADDRESS_KEYS.map((k) => {
 
 /** the values → one line in Thai, as on the papers; Bangkok has แขวง and เขต, and no จังหวัด before its name. '' without a house number */
 export const addressLine = (a) => {
-  const v = cleanAddress(a), bkk = v.province === BANGKOK, w = (word, x) => (x ? word + x : '');
+  const v = cleanAddress(a), bkk = v.province === BANGKOK, w = (word, x) => (x ? word + (/^\d/.test(x) ? ' ' : '') + x : '');   // ซอยสุขใจ, but ซอย 9
   if (!v.houseNo) return '';
-  return [v.houseNo, v.building, w('หมู่ที่ ', v.moo), w('ซอย', v.soi), w('ถนน', v.road), w(bkk ? 'แขวง' : 'ตำบล', v.subdistrict),
+  return [v.houseNo, v.building, w('หมู่ที่', v.moo), w('ซอย', v.soi), w('ถนน', v.road), w(bkk ? 'แขวง' : 'ตำบล', v.subdistrict),
     w(bkk ? 'เขต' : 'อำเภอ', v.district), bkk ? BANGKOK : w('จังหวัด', v.province), v.postcode].filter(Boolean).join(' ');
 };
 

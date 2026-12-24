@@ -26,6 +26,8 @@ const dayWord = (iso, L = 'th', now = Date.now()) => {
   const n = (Date.parse(d(iso)) - Date.parse(d(now))) / 864e5;
   return n === 0 ? W[L].today : n === 1 ? W[L].tomorrow : '';
 };
+/** a calendar day (YYYY-MM-DD), with its year */
+const dayOnly = (d, L = 'th') => new Intl.DateTimeFormat(INTL[L], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /* the words of the traveller's emails */
@@ -189,6 +191,7 @@ const SW = {
     licence: { th: 'ใบขับขี่ไทย', idp: 'ใบขับขี่สากล (IDP)', none: 'ไม่มีใบขับขี่ (แจ้งว่าไม่มี)' },
     oldTotal: 'ยอดการจองเดิม', feeCharged: 'ค่ายกเลิกที่เรียกเก็บ', noFee: 'ไม่มี (ยกเลิกฟรี)', total: 'ยอดการจอง', paidNow: 'ลูกค้าชำระแล้วตอนจอง',
     atShop: 'เก็บที่ร้านตอนรับรถ', deposit: 'มัดจำ (คืนตอนคืนรถ)', commission: 'ค่าคอมมิชชันแพลตฟอร์ม',
+    tax: 'ใบกำกับภาษี', taxAsked: 'ลูกค้าขอใบกำกับภาษีเต็มรูป', taxIssued: (no) => `ออกเลขที่ ${no} ไปแล้ว ตรวจกับนักบัญชีว่าต้องออกใบลดหนี้หรือไม่`,
     ref: 'หมายเลขการจอง', rider: 'ผู้ขับขี่ (มารับรถ)', bookedBy: 'จองโดย', customer: 'ลูกค้า', name: 'ชื่อ', tel: 'โทร', email: 'อีเมล', licenceLabel: 'ใบขับขี่', country: 'ประเทศ',
     pick: 'รับรถ', pickOld: 'รับรถ (เดิม)', ret: 'คืนรถ', retOld: 'คืนรถ (เดิม)', days: (n) => `${n} วัน`, bikes: 'รถ', addon: 'บริการเสริม', deliver: 'ส่งรถที่', arrival: 'ลูกค้ามาถึงโดย', request: 'คำขอพิเศษ',
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headMoney: 'เงิน', headCollect: 'เงินที่ต้องเก็บ',
@@ -200,6 +203,7 @@ const SW = {
     licence: { th: 'Thai licence', idp: 'International Driving Permit (IDP)', none: 'No licence (customer said so)' },
     oldTotal: 'Original booking total', feeCharged: 'Cancellation fee charged', noFee: 'None (free cancellation)', total: 'Booking total', paidNow: 'Paid by the customer at booking',
     atShop: 'Collect at the shop at pick-up', deposit: 'Deposit (returned at drop-off)', commission: 'Platform commission',
+    tax: 'Tax invoice', taxAsked: 'The customer wants a full tax invoice', taxIssued: (no) => `${no} was already issued. Ask your accountant whether it needs a credit note`,
     ref: 'Booking number', rider: 'Rider (picks up)', bookedBy: 'Booked by', customer: 'Customer', name: 'Name', tel: 'Phone', email: 'Email', licenceLabel: 'Licence', country: 'country',
     pick: 'Pick-up', pickOld: 'Pick-up (was)', ret: 'Return', retOld: 'Return (was)', days: (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`, bikes: 'Bikes', addon: 'Extra', deliver: 'Deliver to', arrival: 'Arriving on', request: 'Special requests',
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headMoney: 'Money', headCollect: 'To collect',
@@ -214,7 +218,8 @@ const SW = {
 function shopMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false }) {
   const g = p.guest || {}, L = langOf(p), w = SW[L], LICENCE = w.licence;
   const link = `${siteUrl}/partner/#/bookings/${encodeURIComponent(p.ref)}`;   // the shop's own app
-  const facts = news.filter(Boolean);
+  const tax = p.tax && (cancelled ? p.tax.docNo && w.taxIssued(p.tax.docNo) : !p.tax.docNo && w.taxAsked);
+  const facts = [...news, tax && [w.tax, esc(tax), tax]].filter(Boolean);
   const money = cancelled
     ? [[w.oldTotal, baht(p.total)], [w.feeCharged, p.cancelFee > 0 ? baht(p.cancelFee) : w.noFee, true]]
     : [
@@ -273,6 +278,16 @@ function shopMail(p, { siteUrl }, { subject, preheader, headline, intro, news = 
         `font-size:14px;color:${MUTED};padding-top:12px`)
       + button(link, w.open),
   });
+  return { to: p.to, subject, text, html };
+}
+
+/** A short email about a tax invoice: what it is, the facts, one button. */
+function taxMail(p, { subject, headline, intro, facts, link, cta, note }) {
+  const L = langOf(p);
+  const text = [headline, intro, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', `${cta}: ${link}`, note && '', note].filter((l) => l !== null && l !== undefined && l !== false).join('\n');
+  const html = page({ title: headline, preheader: intro, L,
+    body: row(`<b style="font-size:22px">${esc(headline)}</b><br>${esc(intro)}`, 'padding-bottom:16px') + pairs(facts.map(([k, v]) => [esc(k), `<b>${esc(v)}</b>`]))
+      + button(link, cta) + (note ? row(esc(note), `font-size:13px;color:${MUTED};padding-top:16px`) : '') });
   return { to: p.to, subject, text, html };
 }
 
@@ -621,6 +636,49 @@ const TEMPLATES = {
         + row(esc(ask))
         + button(link, write) + optOut(siteUrl, L) });
     return { to: p.to, subject, text, html };
+  },
+
+  /* the full tax invoice (0082): the shop issued it (to the address typed for the paper, with a link that opens it without
+     an account), or asks for the buyer's details to be corrected (to the booking's own address) */
+  'email.tax_invoice_issued': (p, ctx) => {
+    const en = langOf(p) === 'en', shop = p.shop[en ? 'en' : 'th'];
+    return taxMail(p, {
+      subject: en ? `Tax invoice ${p.docNo} from ${shop}` : `ใบกำกับภาษี ${p.docNo} จาก${shop}`,
+      headline: en ? 'Your tax invoice is ready' : 'ใบกำกับภาษีของคุณออกแล้ว',
+      intro: en ? `${shop} issued a full tax invoice for the rental on Easy Rent.` : `${shop} ออกใบกำกับภาษีเต็มรูปของค่าเช่าที่จองผ่านเช่าง่ายแล้ว`,
+      facts: en ? [['Number', p.docNo], ['Date', dayOnly(p.issuedOn, 'en')], ['Buyer', p.buyer], ['Issued by', p.seller || shop], ['Booking number', p.ref], ['Total, VAT included', baht(p.total)]]
+        : [['เลขที่', p.docNo], ['วันที่ออก', dayOnly(p.issuedOn)], ['ผู้ซื้อ', p.buyer], ['ออกโดย', p.seller || shop], ['หมายเลขการจอง', p.ref], ['ยอดรวม VAT', baht(p.total)]],
+      link: `${ctx.siteUrl}/#/tax-invoice/${p.openToken}`, cta: en ? 'Open the tax invoice' : 'เปิดใบกำกับภาษี',
+      note: en ? 'Anyone with this link can open the document, so forward it only to people who need it. For a correction or a paper original, contact the shop.'
+        : 'ใครมีลิงก์นี้ก็เปิดเอกสารได้ ส่งต่อเฉพาะคนที่ต้องใช้ ถ้าต้องการแก้ไขหรือขอต้นฉบับกระดาษ ติดต่อร้านได้โดยตรง',
+    });
+  },
+  'email.tax_invoice_fix': (p, ctx) => {
+    const en = langOf(p) === 'en', shop = p.shop[en ? 'en' : 'th'];
+    const why = (en ? { tax_id: 'The tax ID is not right', name: 'The name does not match the registration', address: 'The address is not complete' }
+      : { tax_id: 'เลขผู้เสียภาษีไม่ถูกต้อง', name: 'ชื่อไม่ตรงกับทะเบียน', address: 'ที่อยู่ไม่ครบ' })[p.reason];
+    return taxMail(p, {
+      subject: en ? `Please check your tax invoice details · ${p.ref}` : `ช่วยแก้ข้อมูลใบกำกับภาษี · ${p.ref}`,
+      headline: en ? 'The shop needs a correction' : 'ร้านขอให้แก้ข้อมูลใบกำกับภาษี',
+      intro: en ? `${hiEn(p.name)} ${shop} cannot issue your tax invoice yet.` : `${hi(p.name)} ${shop} ยังออกใบกำกับภาษีให้ไม่ได้`,
+      facts: [[en ? 'What to correct' : 'สิ่งที่ต้องแก้', why], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref]],
+      link: `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}?tax=1`, cta: en ? 'Correct the details' : 'แก้ข้อมูล',   // opens the form over the booking (trip.js)
+    });
+  },
+  /* to the shop's owner and managers: asked for after booking, or corrected */
+  'email.shop_tax_invoice': (p, ctx) => {
+    const en = langOf(p) === 'en';
+    return onboardMail(p, ctx, en ? {
+      subject: `${p.corrected ? 'Tax invoice details corrected' : 'Tax invoice requested'} · ${p.ref}`,
+      headline: p.corrected ? 'The customer corrected the tax invoice details' : 'A customer asked for a tax invoice',
+      lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'You have been paid for this booking, so you can issue it now.' : 'You can issue it once the customer has picked up the bike and paid.'],
+      cta: 'Open the request', link: `${ctx.siteUrl}/partner/#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
+    } : {
+      subject: `${p.corrected ? 'ลูกค้าแก้ข้อมูลใบกำกับภาษีแล้ว' : 'ลูกค้าขอใบกำกับภาษี'} · ${p.ref}`,
+      headline: p.corrected ? 'ลูกค้าแก้ข้อมูลใบกำกับภาษีแล้ว' : 'ลูกค้าขอใบกำกับภาษี',
+      lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'ร้านได้รับเงินของการจองนี้แล้ว ออกเอกสารได้เลย' : 'ออกเอกสารได้หลังลูกค้ารับรถและจ่ายเงินแล้ว'],
+      cta: 'เปิดคำขอ', link: `${ctx.siteUrl}/partner/#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
+    });
   },
 
   /* the shop's side of the same changes (to the shop's email and its owners and managers: see 0006) */

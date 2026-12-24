@@ -695,6 +695,10 @@ if (REMOTE) {
     partnerOverview: () => R.overview || null,
     vatDeclared: () => !!R.vatDeclared,
     /* ธุรกิจและบัญชีรับเงิน has just read or changed it: the price page follows without another load, also one already open */
+    /* tax invoices the shop can issue now (0 for its staff): the menu's count, told again by the page that lists them */
+    taxTodo: () => R.overview?.taxTodo || 0,
+    syncOverview: async () => { R.overview = await asShop('/partner/overview').catch(() => R.overview); emit(); },
+    setTaxTodo: (n) => { if (!R.overview || R.overview.taxTodo === n) return; R.overview.taxTodo = n; emit(); },
     setVatDeclared: (yes) => { if (!!R.vatDeclared === !!yes) return; R.vatDeclared = !!yes; emit(); },
     patched: (shop) => {
       if (shop.id !== MY_SHOP) return shop;
@@ -844,7 +848,8 @@ if (REMOTE) {
     refreshBooking: async (id) => { const r = await api(`/bookings/${id}`); const b = put(r.booking); emit(); return b; },
     shopBooking: async (id) => {
       const b = bookingOf((await asShop(`/partner/bookings/${id}`)).booking, { shop: true });
-      if (!R.shopBookings.some((x) => x.id === b.id)) R.shopBookings.push(b);
+      const i = R.shopBookings.findIndex((x) => x.id === b.id);
+      if (i > -1) R.shopBookings[i] = b; else R.shopBookings.push(b);
       emit(); return b;
     },
     updateBooking: (id, patch) => { const b = store.booking(id); if (b) Object.assign(b, patch); emit(); return b; },   // only what the API does not keep

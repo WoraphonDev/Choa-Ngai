@@ -10,6 +10,7 @@
    closing shop once its last booking is over (lib/shop-closing.js closeShops, 0059). */
 import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
+import { clearOldRequests } from './lib/tax-invoice.js';
 import { closeShops } from './lib/shop-closing.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
@@ -173,6 +174,7 @@ export function createReminders({ worker, storage = null, log = console, every =
     queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
     await worker.begin((tx) => topUpCalendar(tx)).catch((e) => log.error?.('calendar:', e.message));   // every bike bookable CALENDAR_DAYS ahead (FIX-02)
     await worker.begin((tx) => adClickAlerts(tx)).catch((e) => log.error?.('ad clicks:', e.message));   // a burst of clicks on a sponsored place (FIX-05)
+    await worker.begin((tx) => clearOldRequests(tx)).catch((e) => log.error?.('tax invoices:', e.message));   // buyers' details nobody issued a document for (0082)
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch, keepDays: st['legal.document_keep_days'] }).catch((e) => log.error?.('documents:', e.message));
     return queued;

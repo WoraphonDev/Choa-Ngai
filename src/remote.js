@@ -9,6 +9,7 @@
 import { applySettings } from './config.js';
 import { applyChoices } from './data/choices.js';
 import { applySponsors } from './data/sponsors.js';
+import { taxState } from './data/tax-invoice.js';
 import { dataMode } from './data-mode.js';
 import { t, LANG } from './i18n.js';
 
@@ -160,12 +161,14 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId ? true : null,
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
   overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late } : null,
+  taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details
+  taxCan: b.taxCan || null,
   review: b.review && { score: Number(b.review.score), text: b.review.body || '', at: b.review.publishedAt, hidden: b.review.status !== 'published',
     reply: b.review.shopReply || '', repliedAt: b.review.shopRepliedAt || null },
 });
 
 /** what the booking page sends → POST /api/bookings */
-export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, arrival, note, package: pack }) => ({
+export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, arrival, note, package: pack, taxInvoice }) => ({
   shop: shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
   lines: lines.filter((l) => l.qty > 0).map((l) => ({ model: l.model, plan: l.plan, qty: l.qty })),
   addons: addons || [],
@@ -174,6 +177,7 @@ export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, 
   ...(guest.rider && { rider: { firstName: guest.rider.first, lastName: guest.rider.last } }),
   paymentMode: payAll ? 'pay_now' : 'at_shop',
   ...(stay && { deliveryAddress: stay }), ...(stay && arrival && { arrivalNote: arrival }), ...(note && { specialRequest: note }),
+  ...(taxInvoice && { taxInvoice }),   // the buyer, for a full tax invoice (0082)
   /* a package (0026): the server books its trip in the same transaction and prices the discount itself */
   ...(pack && { package: { id: pack.uuid, departureId: pack.departureId, day: pack.day, adults: pack.adults, children: pack.children || 0, ...(pack.pickupAddress && { pickupAddress: pack.pickupAddress }) } }),
 });

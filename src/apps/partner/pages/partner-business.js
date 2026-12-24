@@ -5,7 +5,7 @@
    The owner only. What is typed stays while one card is sent. Papers open in place: a photo in the kit's lightbox, a PDF
    in a dialog. Mockup B in mockups/payment-method (biz.js). */
 import * as C from '@gecko-ui-kit/components';
-import { toast, confirm, modal, lightbox } from '@gecko-ui-kit/overlays';
+import { toast, confirm, lightbox } from '@gecko-ui-kit/overlays';
 import { store, MY_SHOP } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
@@ -15,8 +15,10 @@ import { inp } from './partner-setup.js';
 import { charged, rateAgain, shareLines } from './partner-share.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 import { ADDRESS_KEYS, cleanAddress } from '../../../data/address.js';
+import { validTaxId } from '../../../data/tax-invoice.js';
 import { addressChecks, addressFields, bindAddress } from '../../../address-fields.js';
 import { errorText } from '../../../error-words.js';
+import { showPdf } from '../../../tax-doc.js';
 import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
@@ -25,14 +27,6 @@ const call = (path, opts = {}) => api(`/partner/business${path}`, { ...opts, sho
 const MAX_DOC = 10 * 1024 * 1024;
 /* today in Thailand: a registration cannot start tomorrow */
 const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
-
-/** a Thai tax ID: 13 digits, the last one a check digit (server/lib/business.js validTaxId) */
-const validTaxId = (s) => {
-  if (!/^\d{13}$/.test(s)) return false;
-  let sum = 0;
-  for (let i = 0; i < 12; i++) sum += Number(s[i]) * (13 - i);
-  return (11 - (sum % 11)) % 10 === Number(s[12]);
-};
 
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · a bank since archived stays on the account that has it */
 const banksWith = (code) => { const live = choicePairs('bank', LANG); return [['', T('เลือกธนาคาร')], ...(code && !live.some(([c]) => c === code) ? [...live, [code, choiceName('bank', code, LANG)]] : live)]; };
@@ -50,6 +44,9 @@ const TAG = { none: [T('ยังไม่ได้ส่ง'), 'plain'], draft:
 const MARK = { submitted: 'clock', approved: 'check', rejected: 'alert' };
 const stateOf = (d, k) => d[k]?.status || (k === 'vat' ? 'off' : 'none');
 
+/* a company has a branch code, and so does a person once registered for VAT: the tax invoice says which place it is from */
+const hasBranch = (v, d) => v.entityType === 'company' || !!d.vat;
+
 /* ---------- the three parts ----------
    from(d): what the form starts with · html(v): its fields · checks(v) · body(v): what the server gets · file: its paper */
 const text = (name, value, more = '') => inp(name, value, `autocomplete="off" ${more}`);
@@ -62,14 +59,14 @@ const PARTS = {
       <div class="cn-biz__grid">
         ${C.field(company ? T('ชื่อบริษัทหรือห้างหุ้นส่วน') : T('ชื่อ-นามสกุล'), text('legalName', v.legalName, 'maxlength="200"'))}
         ${C.field(company ? T('เลขผู้เสียภาษี 13 หลัก') : T('เลขบัตรประชาชน 13 หลัก'), text('taxId', v.taxId, 'inputmode="numeric" maxlength="17"'))}
-        ${company ? C.field(T('รหัสสาขา'), text('branchCode', v.branchCode, 'inputmode="numeric" maxlength="5"'), T('00000 = สำนักงานใหญ่')) : ''}
+        ${hasBranch(v, d) ? C.field(T('รหัสสาขา'), text('branchCode', v.branchCode, 'inputmode="numeric" maxlength="5"'), T('00000 = สำนักงานใหญ่')) : ''}
       </div>
       ${d.identity?.oldAddress ? `<p class="cn-biz__old">${icon('info')}<span>${T('ที่อยู่ที่เคยกรอก')}: ${esc(d.identity.oldAddress)}<br>${T('เมื่อแก้ครั้งต่อไป กรอกแยกช่องด้านล่าง')}</span></p>` : ''}
       ${addressFields(v.address)}`; },
     bind: (f, v) => bindAddress(f, v.address),
-    checks: (v) => ({ legalName: (x) => String(x || '').trim().length < 2 && T('กรอกชื่อตามทะเบียน'), taxId: (x) => !validTaxId(digits(x)) && SAY.bad_tax_id,
-      branchCode: (x) => v.entityType === 'company' && !/^\d{5}$/.test(digits(x)) && SAY.bad_branch, ...addressChecks }),
-    body: (v) => ({ entityType: v.entityType, legalName: v.legalName.trim(), taxId: digits(v.taxId), branchCode: v.entityType === 'company' ? digits(v.branchCode) : '00000', address: cleanAddress(v.address) }),
+    checks: (v, d) => ({ legalName: (x) => String(x || '').trim().length < 2 && T('กรอกชื่อตามทะเบียน'), taxId: (x) => !validTaxId(digits(x)) && SAY.bad_tax_id,
+      branchCode: (x) => hasBranch(v, d) && !/^\d{5}$/.test(digits(x)) && SAY.bad_branch, ...addressChecks }),
+    body: (v, d) => ({ entityType: v.entityType, legalName: v.legalName.trim(), taxId: digits(v.taxId), branchCode: hasBranch(v, d) ? digits(v.branchCode) : '00000', address: cleanAddress(v.address) }),
     /* the account and the ภ.พ.20 were checked against this name and number */
     ask: (v, d) => {
       const x = d.identity, after = [d.payout?.status === 'approved' && T('บัญชีรับเงิน'), d.vat && (d.vat.status === 'approved' || d.vat.stillInForce) && T('ทะเบียน VAT')].filter(Boolean);
@@ -159,11 +156,8 @@ export default {
         if (!r.ok) throw Object.assign(new Error('fetch'), { code: (await r.json().catch(() => ({}))).error });
         url = URL.createObjectURL(await r.blob());
       } catch (err) { toast(SAY[err.code] || errorText(err) || T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }); return; } finally { btn.disabled = false; }
-      const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (b.mime !== 'application/pdf') { lightbox([{ src: url, alt: b.name, caption: b.name, from: btn }], { onClose: free }); return; }
-      modal({ title: f.label, sub: `${b.name} · ${C.formatBytes(b.size)}`, size: 'lg', anchor: btn,
-        body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="${esc(b.name)}"><div class="cn-pdfview__alt"><p>${T('เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้')}</p></div></object>`),
-        foot: C.raw(C.btn(T('ปิด'), { variant: 'primary', attrs: 'data-close' })), onClose: free });
+      if (b.mime !== 'application/pdf') lightbox([{ src: url, alt: b.name, caption: b.name, from: btn }], { onClose: () => setTimeout(() => URL.revokeObjectURL(url), 1000) });
+      else showPdf(url, { title: f.label, name: b.name, sub: `${b.name} · ${C.formatBytes(b.size)}`, anchor: btn });
     };
 
     /* one part's form: drawn when the page opens, when a choice changes its fields, and after it is sent */
@@ -198,7 +192,7 @@ export default {
         else if (t.matches('[data-again]')) { cur.again = true; drawFile(); drop?.browse(); }
         else if (t.matches('[data-keep]')) { cur.again = false; cur.file = null; fileSays(''); drawFile(); acts(); $('[data-again]', slot)?.focus({ preventScroll: true }); }
       });
-      const wired = C.form(f, { checks: p.checks(v), words: p.words, onInvalid: () => { if (noFile()) fileSays(p.file.need); },
+      const wired = C.form(f, { checks: p.checks(v, d), words: p.words, onInvalid: () => { if (noFile()) fileSays(p.file.need); },
         submit: async (_, { submitter }) => {
           if (noFile()) { fileSays(p.file.need); return false; }
           const ask = p.ask?.(v, d);
@@ -220,8 +214,10 @@ export default {
         },
         onSuccess: (r) => {
           if (gone || !r || r.stopped) return;
+          const branch = () => hasBranch(typed.identity.v, d), had = k === 'vat' && branch();
           d = r; delete typed[k];
           mountForm(k); paint(); share();
+          if (k === 'vat' && branch() !== had) mountForm('identity');   // a person's branch code comes with the registration, what is typed stays
           toast(leaving ? T('บันทึกแล้ว') : T('ส่งให้ทีมงานตรวจแล้ว'), { icon: 'check' });
         } });
       live[k] = () => { wired?.destroy(); drop?.destroy(); live[k] = null; };

@@ -9,6 +9,7 @@ import { body, parse, personName, posesAsTeam, userId } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
 import { bookingDetail, forTraveller } from './customer.js';
+import { wiped } from '../lib/tax-invoice.js';
 
 const PROFILE = (tx) => tx`id, email, phone, display_name, first_name, last_name, country_code, language, licence_type,
   marketing_opt_in, email_reminders, email_review_requests, email_trip_ideas, created_at`;
@@ -97,10 +98,13 @@ export function accountRoutes(sql, worker) {
       from tour.bookings b join shop.shops s on s.id = b.shop_id where b.customer_id = ${uid} order by b.created_at`;
     const applications = await tx`select shop_name, bike_count, phone, status, review_message, created_at from shop.applications
       where user_id = ${uid} and archived_at is null order by created_at`;
+    const taxInvoices = await tx`select b.ref_no, t.buyer_type, t.buyer_name, t.buyer_tax_id, t.buyer_branch_code, t.house_no, t.moo, t.building, t.soi, t.road, t.subdistrict, t.district, t.province,
+        t.postcode, t.email, t.status, t.requested_at, t.doc_no, t.issued_on::text as issued_on, t.total_amount
+      from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
     c.header('content-disposition', `attachment; filename="chounngang-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, tourBookings, savedShops: saved, messages,
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, taxInvoices, tourBookings, savedShops: saved, messages,
       questions, notifications, shopApplications: applications });
   }));
 
@@ -115,6 +119,9 @@ export function accountRoutes(sql, worker) {
       const shops = await tx`select * from app.my_shops()`;
       if (shops.length) fail(409, 'shop_member', { shops: shops.map((s) => s.slug) });
       await tx`update core.saved_shops set archived_at = now() where user_id = ${uid} and archived_at is null`;
+      /* the buyer's details of a tax invoice never issued go too; an issued one is the shop's paper and stays */
+      await tx`update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
+                where b.id = t.booking_id and b.customer_id = ${uid} and t.status <> 'issued' and t.archived_at is null`;
     });
     await worker.begin(async (tx) => {
       await tx`update core.users set email = ${`deleted-${uid}@deleted.invalid`}, phone = null, first_name = null, last_name = null,

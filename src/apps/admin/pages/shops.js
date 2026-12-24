@@ -8,6 +8,7 @@ import { toast, modal, lightbox } from '@gecko-ui-kit/overlays';
 import { adm, tagOf, SHOP, pager, problem, askReason, who, when, day, satang } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
+import { pdfView } from '../../../pdf-view.js';
 import { addressLine } from '../../../data/address.js';
 
 let status = 'all', q = '';
@@ -84,7 +85,7 @@ const ROWS = {
   identity: (x) => [
     ['ประเภท', x.entityType === 'company' ? 'นิติบุคคล' : 'บุคคลธรรมดา'],
     ['ชื่อตามทะเบียน', `<b>${esc(x.legalName || '—')}</b>`],
-    ['เลขผู้เสียภาษี', `<b>${taxShown(x.taxId)}</b>${x.entityType === 'company' ? ` · สาขา ${esc(x.branchCode)}${x.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}` : ''}`],
+    ['เลขผู้เสียภาษี', `<b>${taxShown(x.taxId)}</b>${x.entityType === 'company' || x.branchCode !== '00000' ? ` · สาขา ${esc(x.branchCode)}${x.branchCode === '00000' ? ' (สำนักงานใหญ่)' : ''}` : ''}`],
     ['ที่อยู่ตามทะเบียน', x.address ? esc(addressLine(x.address)) : x.oldAddress ? `${esc(x.oldAddress)} <small class="cn-muted">(แบบเดิม ยังไม่ได้แยกช่อง)</small>` : '—'],
   ],
   vat: (x) => [['เริ่มจดเมื่อ', x.registeredOn ? `<b>${day(`${x.registeredOn}T12:00:00+07:00`)}</b>` : '—'], ['ใบ ภ.พ.20', fileCell('vat', x.doc)]],
@@ -126,8 +127,8 @@ const openPaper = async (s, d, part, btn) => {
   const free = () => setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (f.mime !== 'application/pdf') { lightbox([{ src: url, alt: `${name} ${s.nameTh}`, caption: `${name} · ${s.nameTh}`, from: btn }], { onClose: free }); return; }
   modal({ title: name, sub: `${s.nameTh} · ${C.formatBytes(f.size)}`, size: 'lg', anchor: btn,
-    body: C.raw(`<object class="cn-pdfview" data="${url}" type="application/pdf" aria-label="${name}"><div class="cn-pdfview__alt"><p>เบราว์เซอร์นี้แสดง PDF ในหน้าไม่ได้</p></div></object>`),
-    foot: C.raw(C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })), onClose: free });
+    body: C.raw(pdfView(url, name)),
+    foot: C.raw(`<a class="gk-btn" href="${url}" download="${esc(f.name || `${s.nameTh}.pdf`)}">${C.icon('download')}<span>ดาวน์โหลด</span></a>${C.btn('ปิด', { variant: 'primary', attrs: 'data-close' })}`), onClose: free });
 };
 /* approve one part (what was checked) or send it back (what to fix, the shop sees it) → true when it went through */
 const ASK = {
