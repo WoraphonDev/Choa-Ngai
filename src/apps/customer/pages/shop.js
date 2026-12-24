@@ -17,6 +17,7 @@ import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
 import { mountTourList } from '../tours-ui.js';
 import { mountPackageList } from '../packages-ui.js';
+import { bindPriceWords, priceWords } from '../price-words.js';
 
 /** a shop's cancellation terms in words (its own, partner › เงื่อนไขการยกเลิก): { free, after } */
 export function cancelWords(shop) {
@@ -206,7 +207,7 @@ function tableHTML(shop, s, avail, sel, days) {
         <div class="cn-bk__terms"><b>${esc(PLANS[p.id].name)}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-bk__price">
           ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
-          ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${T('รวมภาษีและค่าธรรมเนียม')}</small></div>
+          ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${priceWords(shop, p.total)}</small></div>
         <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(MAX_QTY, a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(name) })}</div>
       </div>`;
     }).join('');
@@ -363,6 +364,7 @@ export default {
         () => { if (alive) el.querySelector('#cn-table').innerHTML = C.empty('alert', T('โหลดข้อมูลไม่สำเร็จ'), T('ตรวจการเชื่อมต่อแล้วลองอีกครั้ง')); });
       return () => { alive = false; };
     }
+    off.push(bindPriceWords(el));
     const avail = store.avail(shop, s).sort((a, b) => !a.left - !b.left);   // sold-out models go last
     /* the head is drawn before the shop's hours arrive (refresh draws only the body): its hours line catches up here */
     const hl = document.querySelector('[data-hoursline]'); if (hl) hl.textContent = hoursLine(shop);
@@ -449,7 +451,7 @@ export default {
     const paint = () => {
       const picked = lines(), money = picked.length ? price(shop, s, picked) : null;
       reserveEl.innerHTML = `<div class="cn-reserve__in">
-        ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p><p class="cn-reserve__total">${baht(money.total)}</p><small>${daysText(days)} ${T('· รวมภาษีและค่าธรรมเนียม')}</small>
+        ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p><p class="cn-reserve__total">${baht(money.total)}</p><small>${daysText(days)} · ${priceWords(shop, money.total)}</small>
           ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}` : `<p class="cn-reserve__sum">${T('เลือกจำนวนรถที่ต้องการ แล้วกดจอง')}</p>`}
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
         <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ไม่มีค่าธรรมเนียมการจอง')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>

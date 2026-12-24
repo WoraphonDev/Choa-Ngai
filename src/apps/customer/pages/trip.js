@@ -15,6 +15,7 @@ import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
 import { googleUrl, downloadIcs, directionsUrl } from '../../../calendar.js';
 import { myTourBookings, onTours, dropsPackage, packageTripOf, cancelPackageTripHere } from '../../../tours.js';
 import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui.js';
+import { bindPriceWords, priceWords } from '../price-words.js';
 import { errorText } from '../../../error-words.js';
 
 const current = (route) => store.booking(route?.params?.id || '');
@@ -141,7 +142,7 @@ export default {
           ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div></div>
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
-          <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${T('รวมภาษีและค่าธรรมเนียมแล้ว')}</small></span><b>${baht(b.total)}</b></div>
+          <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total)}</small></span><b>${baht(b.total)}</b></div>
           ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: baht(b.packageOff) })}</p>` : ''}
           <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow)}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div><div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
         </div>
@@ -264,7 +265,8 @@ export default {
       if (btn && !btn.disabled) setTimeout(() => acts.addons(btn), 200);
       else if (b.status === 'confirmed') toast(canAdd(b) ? T('การจองนี้มีบริการเสริมครบแล้ว') : T('เพิ่มบริการเสริมได้ถึง {h} ชั่วโมงก่อนรับรถ ตอนนี้ส่งข้อความถึงร้านแทน', { h: SETTINGS['booking.addons_cutoff_hours'] }), { icon: 'info' });
     }
-    return () => { offTours(); offIdeas?.(); unsub(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); obAlert?.destroy?.(); };
+    const offWords = bindPriceWords(el);
+    return () => { offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); obAlert?.destroy?.(); };
   },
 };
 

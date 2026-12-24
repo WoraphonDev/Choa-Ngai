@@ -466,6 +466,12 @@
 .cn-reserve { position: sticky; top: calc(var(--cn-stick, 84px) + 12px); scroll-margin-top: var(--cn-stick, 84px); }   /* the margins also tell pages/shop.js what covers the page */
 .cn-reserve__in { display: grid; gap: 8px; padding: 14px; border-radius: var(--gk-r-card); background: var(--gk-accent-soft); border: 1px solid var(--gk-accent-line); }
 .cn-reserve__sum { margin: 0; color: var(--gk-ink-2); }
+/* "รวม VAT แล้ว ⓘ" beside a price (price-words.js): reads as part of the line, with room around it for a finger */
+.cn-vatwhy { display: inline-flex; align-items: center; gap: 3px; margin: -6px -4px; padding: 6px 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.cn-vatwhy svg { width: 13px; height: 13px; flex: none; }
+.cn-vatwhy:hover { color: var(--gk-accent-text); }
+.cn-vatwhy:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: -1px; }
+.cn-vatpop .cn-muted { font-size: var(--gk-fs-xs); }
 .cn-reserve__total { margin: 0; font-size: 26px; font-weight: var(--gk-w-heavy); line-height: 1.1; }
 .cn-reserve__in > small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
 .cn-reserve__save { display: inline-flex; align-items: center; gap: 5px; color: var(--gk-good-text); font-size: var(--gk-fs-sm); font-weight: var(--gk-w-semibold); }
@@ -958,6 +964,26 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-simbtn span { display: grid; gap: 2px; }
 .cn-simbtn small { color: var(--gk-muted); line-height: 1.5; }
 .cn-fleet__row > div > .cn-pmschip { margin-left: 8px; }
+/* what the shop gets from each price (partner-share.js): the line above the list, a strip under every model, and "คำนวณราคา" */
+.cn-pricebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 2px 2px 10px; }
+.cn-pricebar p { margin: 0; color: var(--gk-ink-2); font-size: var(--gk-fs-sm); }
+.cn-norate { flex-wrap: wrap; align-items: center; } .cn-norate > svg { margin-top: 0; } .cn-norate > span { flex: 1 1 200px; } .cn-pricebar .cn-norate { flex: 1 1 100%; }
+.cn-split { grid-column: 1 / -1; padding: 8px 12px; border-radius: 10px; background: var(--gk-bg-2); }
+.cn-split:empty { display: none; }
+.cn-split dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; margin: 0; font-size: var(--gk-fs-xs); font-variant-numeric: tabular-nums; }
+.cn-split dl > div { display: flex; align-items: center; gap: 6px; }
+.cn-split dt { color: var(--gk-ink-2); } .cn-split dd { margin: 0; font-weight: var(--gk-w-semibold); }
+.cn-split .is-left dt { color: var(--gk-ink); } .cn-split .is-left dd { color: var(--gk-good-text); font-weight: var(--gk-w-bold); }
+@container (width >= 822px) { .cn-split { grid-column: 2 / -1; margin-top: -4px; } }
+@container (width < 480px) { .cn-split dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .cn-split dl > div { display: grid; gap: 0; align-content: space-between; } }
+.cn-calc, .cn-vatpop { display: grid; gap: 14px; width: 288px; max-width: 100%; box-sizing: border-box; padding: 16px; }
+.cn-calc :is(h3, p), .cn-vatpop p { margin: 0; }
+.gk-modal .cn-calc { width: auto; padding: 0 0 10px; outline: 0; }
+.cn-calc__ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--gk-fs-sm); }
+.cn-calc__ask label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cn-calc__ask .gk-input { width: 84px; }
+.cn-calc__ask [data-ask] b { font-size: var(--gk-fs-md); }
+.cn-calc .cn-bad { display: flex; align-items: center; gap: 6px; font-size: var(--gk-fs-sm); } .cn-calc .cn-bad svg { width: 15px; height: 15px; flex: none; }
 
 /* ---------- sponsor bar ---------- */
 /* on the home page, beside the three ticks under the search box; under them when there is no room */
@@ -2415,10 +2441,11 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-biz__checks small { grid-column: 2; color: var(--gk-muted); font-size: var(--gk-fs-xs); }
 .cn-biz__checks .is-approved svg { color: var(--gk-good-text); } .cn-biz__checks .is-rejected svg { color: var(--gk-bad-text); } .cn-biz__checks .is-submitted svg { color: var(--gk-accent-text); }
 .cn-biz__sharehead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.cn-biz__sum { display: grid; gap: 7px; margin: 0; font-size: var(--gk-fs-sm); font-variant-numeric: tabular-nums; }
-.cn-biz__sum > div { display: flex; justify-content: space-between; gap: 14px; }
-.cn-biz__sum dt { color: var(--gk-ink-2); } .cn-biz__sum dd { margin: 0; white-space: nowrap; }
-.cn-biz__sum .is-total { padding-top: 8px; border-top: 1px solid var(--gk-line-2); font-size: var(--gk-fs-md); font-weight: var(--gk-w-bold); } .cn-biz__sum .is-total dt { color: inherit; }
+/* a sum: what goes in or comes off, and the total under a line (partner-share.js, price-words.js) */
+.cn-sums { display: grid; gap: 7px; margin: 0; font-size: var(--gk-fs-sm); font-variant-numeric: tabular-nums; }
+.cn-sums > div { display: flex; justify-content: space-between; gap: 14px; }
+.cn-sums dt { color: var(--gk-ink-2); } .cn-sums dd { margin: 0; white-space: nowrap; }
+.cn-sums .is-total { padding-top: 8px; border-top: 1px solid var(--gk-line-2); font-size: var(--gk-fs-md); font-weight: var(--gk-w-bold); } .cn-sums .is-total dt { color: inherit; } .cn-sums .is-total:first-child { padding-top: 0; border-top: 0; }
 .cn-biz__foot { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--gk-fs-xs); }
 .cn-biz__foot svg { width: 14px; height: 14px; flex: none; }
 @container (min-width: 520px) { .cn-biz__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

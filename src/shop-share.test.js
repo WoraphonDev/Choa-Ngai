@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { shopShare } from './shop-share.js';
+import { chargedPrice, priceToGet, shopShare, vatIn } from './shop-share.js';
 
 describe('what a shop is left with from a price', () => {
   it('registered for VAT: the VAT inside the price is handed on, less the VAT on the commission', () => {
@@ -14,5 +14,29 @@ describe('what a shop is left with from a price', () => {
       const s = shopShare(price, { rate, registered });
       assert.equal(Math.round((s.left + s.fee + (registered ? s.vat : s.feeVat)) * 100), price * 100, `${price} ${rate} ${registered}`);
     }
+  });
+});
+
+describe('what to ask to be left with an amount', () => {
+  it('the lowest price that leaves it, in the steps the site charges', () => {
+    assert.equal(priceToGet(250, { rate: 0.15, registered: true }), 319);
+    assert.equal(priceToGet(250, { rate: 0.15, registered: true, step: 5 }), 320);
+    assert.equal(priceToGet(250, { rate: 0.15, registered: false, step: 5 }), 300);
+    for (const left of [1, 50, 99, 172, 250, 999, 12345]) for (const rate of [0, 0.12, 0.15, 0.3]) for (const registered of [true, false]) for (const step of [1, 5, 10]) {
+      const price = priceToGet(left, { rate, registered, step }), of = (p) => shopShare(p, { rate, registered }).left;
+      assert.ok(price % step === 0 && of(price) >= left, `${left} ${rate} ${registered} ${step}: ${price} leaves ${of(price)}`);
+      assert.ok(price === step || of(price - step) < left, `${left} ${rate} ${registered} ${step}: ${price - step} would do`);
+    }
+  });
+  it('never under the lowest price a shop may set, and none when the commission takes everything', () => {
+    assert.equal(priceToGet(1, { rate: 0.15, registered: true, step: 5, min: 50 }), 50);
+    assert.equal(priceToGet(100, { rate: 0.95, registered: true }), null);
+  });
+  it('a price between two steps is charged at the nearest one', () => {
+    assert.deepEqual([317, 318, 320].map((p) => chargedPrice(p, 5)), [315, 320, 320]);
+  });
+  it('the VAT inside a price and what is left of it add up to the price', () => {
+    assert.equal(vatIn(660), 43.18);
+    for (const p of [1, 99, 198, 660, 1290.5]) assert.equal(Math.round((p - vatIn(p) + vatIn(p)) * 100), Math.round(p * 100));
   });
 });

@@ -22,10 +22,10 @@ import { settleOverbooking } from '../../../api/pms.js';
 import { confirm } from '@gecko-ui-kit/overlays';
 /* prices, bike counts and cancelling an overbooking are the owner's or a manager's (the API says owner_only to staff) */
 const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
-import { COMMISSION, PREFERRED_COMMISSION } from '../../../config.js';
+import { charged, openCalc, priceBar, rate, rateAgain, splitHTML } from './partner-share.js';
+import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
 
-const rate = () => store.promo().commissionRate ?? (store.promo().preferred ? PREFERRED_COMMISSION : COMMISSION);   // Preferred shops pay more (on the API: the shop's own rate)
 const shop = () => store.shop(MY_SHOP);
 
 const PLATE = ['1กท', '2ขจ', '3คน', '4งย', '5จม', '6ฉพ'];
@@ -50,7 +50,7 @@ const fromServer = (x) => ({ booking: x.refNo, model: x.model, guest: x.guest ||
 const resRow = (r, what) => `<li class="cn-pres"><img src="${MODELS[r.model] ? modelPhoto(MODELS[r.model], shop()) : ''}" alt=""><span>${r.booking ? `<a href="#/bookings/${r.booking}"><b>${esc(r.guest)}</b></a>` : `<b>${esc(r.guest)}</b>`}<small>${esc(MODELS[r.model]?.name ?? r.model)} · ${daysText(r.days)} · ${dShort(r.start)} – ${dShort(r.end)}</small></span>${C.tag(...SRC[r.src])}<b>${what}</b></li>`;
 
 const overview = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="/#/search/${MY_SHOP}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="/#/search/${MY_SHOP}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
   body: () => {
     const s = shop(), t = today(), res = reservations();
     /* on the API the server counts every booking (not only the ones loaded here), by pick-up day in the last 30 days */
@@ -60,7 +60,7 @@ const overview = {
     const month = res.filter((r) => diffDays(r.start, t) <= 30 && r.start <= t);
     const ota = ov ? Number(ov.revenue30d) / 100 : month.filter((r) => r.src === 'ota').reduce((n, r) => n + r.total, 0);
     const walk = ov ? 0 : month.filter((r) => r.src === 'walkin').reduce((n, r) => n + r.total, 0);
-    const fee = ov ? Number(ov.commission30d) / 100 : ota * rate();   // the commission booked on each booking, not the rate times the total
+    const fee = ov ? Number(ov.commission30d) / 100 : ota * (rate() ?? COMMISSION);   // the commission booked on each booking, not the rate times the total
     const nMonth = ov ? ov.bookings30d : month.length, nOta = ov ? ov.bookings30d : month.filter((r) => r.src === 'ota').length;
     const picks = ov?.pickupsToday ? ov.pickupsToday.map(fromServer) : res.filter((r) => r.start === t);
     const drops = ov?.returnsDue ? ov.returnsDue.map(fromServer) : res.filter((r) => r.end === t);   // the server's: due today, and any late
@@ -194,7 +194,7 @@ const fleet = {
     <div class="cn-fleetpane" data-pane="rates" ${fleetTab === 'rates' ? '' : 'hidden'}></div>
     <div class="cn-fleetpane" data-pane="bikes" ${fleetTab === 'bikes' ? '' : 'hidden'}></div>
     <div class="cn-fleetpane" data-pane="models" ${fleetTab === 'models' ? '' : 'hidden'}>
-    ${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}${dealsStrip(s, mayEdit())}<div class="gk-card cn-fleet" data-rise>
+    ${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}${dealsStrip(s, mayEdit())}<div data-bar>${priceBar(store.vatDeclared(), mayEdit())}</div><div class="gk-card cn-fleet" data-rise>
       <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ลูกค้าเห็น')}</span></div>
       ${s.fleet.map((l) => { const m = MODELS[l.model]; return `
       <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
@@ -202,7 +202,8 @@ const fleet = {
         <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span>'}</div>
         <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div>'}</div>
         <div data-th="${T('เปิดขาย')}">${mayEdit() ? C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale') : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>
-        <div data-th="${T('ลูกค้าเห็น')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) })}</b><small data-week>${l.closed ? '' : tiersText(s, l)}</small></div>
+        <div data-th="${T('ลูกค้าเห็น')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) })}</b><small data-week>${l.closed ? '' : tiersText(s, l)}</small></div>
+        ${mayEdit() ? `<div class="cn-split" data-gets>${splitHTML(l.price, store.vatDeclared())}</div>` : ''}
       </div>`; }).join('')}
     </div>
     <p class="cn-muted cn-cal__note">${icon('info')} ${s.plans.includes('nonref') ? `${T('แพ็กเกจไม่คืนเงินถูกกว่าอีก {pct}%', { pct: Math.round(s.fleet.find((l) => l.planPct)?.planPct?.nonref ?? s.nonrefPct ?? 10) })} · ` : ''}${T('ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>
@@ -227,20 +228,30 @@ const fleet = {
     /* ส่วนลดเช่านาน: the strip and every row's prices redrawn in place after a save */
     const sees = [];
     const models = el.querySelector('[data-pane="models"]');
+    const bar = models.querySelector('[data-bar]');
+    bar.addEventListener('click', (e) => { const b = e.target.closest('[data-calc]'); if (b) openCalc(b, { start: shop().fleet[0]?.price, registered: store.vatDeclared() }); });
+    rateAgain(bar, () => bar.querySelector('[data-calc]')?.focus({ preventScroll: true }));
+    /* the VAT paper sent from the business page has just arrived, or the commission: the line above the list and every sum follow */
+    const known = () => `${store.vatDeclared()} ${rate()}`; let was = known();
+    off.push(store.on(() => { if (known() === was) return; was = known(); bar.innerHTML = priceBar(store.vatDeclared(), mayEdit()); sees.forEach((f) => f()); }));
     mountDeals(models, shop, () => { models.querySelector('[data-deals]').outerHTML = dealsStrip(shop(), mayEdit()); sees.forEach((f) => f()); });
     el.querySelectorAll('.cn-fleet__row').forEach((row) => {
       const model = row.dataset.model, m = MODELS[model];
       const line = () => shop().fleet.find((l) => l.model === model);
-      const see = () => { const l = line(); row.classList.toggle('is-closed', !!l.closed); row.querySelector('[data-see]').textContent = l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) }); row.querySelector('[data-week]').textContent = l.closed ? '' : tiersText(shop(), l); };
+      const split = (price) => { const box = row.querySelector('[data-gets]'); if (box) box.innerHTML = splitHTML(price, store.vatDeclared()); };
+      const see = () => { const l = line(); row.classList.toggle('is-closed', !!l.closed); row.querySelector('[data-see]').textContent = l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) }); split(l.price); row.querySelector('[data-week]').textContent = l.closed ? '' : tiersText(shop(), l); };
       sees.push(see);
       const ed = row.querySelector('[data-price]') && C.inlineEdit(row.querySelector('[data-price]'), {
         value: String(line().price), label: T('ราคาต่อวันของ {model}', { model: m.name }), maxLength: 5,
         validate: (v) => (/^\d{2,5}$/.test(v.trim()) && +v >= 50 ? '' : T('ใส่ราคาเป็นตัวเลข 50 บาทขึ้นไป')),
+        onCancel: () => split(line().price),
         onChange: (v) => {
           store.patchLine(model, { price: +v }); see(); toast(T('ตั้งราคา {model} เป็น {price}/วัน แล้ว', { model: m.name, price: baht(+v) }), { icon: 'tag' });
           if (!store.remote && line().pms && store.pms().priceSource === CHANNEL) pushRate(model, +v).then((sent) => sent && toast(T('ส่งราคาใหม่ไป PMS แล้ว'), { icon: 'refresh' })).catch((e) => toast(T('ส่งราคาไป PMS ไม่สำเร็จ: {err}', { err: e.message }), { warn: true }));
         },
       });
+      /* what the shop gets follows the price while it is typed */
+      row.querySelector('[data-price]')?.addEventListener('input', (e) => { const v = e.target.value.trim(); if (/^\d{2,5}$/.test(v)) split(+v); });
       const st = row.querySelector('[data-units]') && C.stepper(row.querySelector('[data-units]'), { value: line().units, min: 1, max: 999, unit: T('คัน'), size: 'sm', onChange: (n) => { store.patchLine(model, { units: n }); } });
       off.push(() => ed?.destroy?.(), () => st?.destroy?.());
     });
@@ -249,7 +260,7 @@ const fleet = {
       const model = row.dataset.model;
       store.patchLine(model, { closed: !on });
       const l = shop().fleet.find((x) => x.model === model);
-      row.classList.toggle('is-closed', !on); row.querySelector('[data-see]').textContent = !on ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(l.price) }); row.querySelector('[data-week]').textContent = !on ? '' : tiersText(shop(), l);
+      row.classList.toggle('is-closed', !on); row.querySelector('[data-see]').textContent = !on ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) }); row.querySelector('[data-week]').textContent = !on ? '' : tiersText(shop(), l);
       toast(on ? T('เปิดขาย {model} แล้ว', { model: MODELS[model]?.name ?? model }) : T('ปิดการขาย {model} ชั่วคราว', { model: MODELS[model]?.name ?? model }), { icon: on ? 'check' : 'pause' });
     });
     return () => off.forEach((f) => f());

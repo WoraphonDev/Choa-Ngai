@@ -109,6 +109,8 @@ describe('the shop page, commission and application review', { skip: !ok && 'set
     const later = await adm(`/shops/${shopId}/commission-deals`, { method: 'POST', body: { rate: 8, startsOn: day(400), endsOn: day(430), reason: 'โปรช่วงโลว์ซีซั่น' } });
     assert.equal(later.status, 201, JSON.stringify(later.json));
     assert.equal(later.json.commission.now, 0.115);   // not started: today is still the base rate
+    const own = async (init) => (await api('/partner/promote', { token: owner, shop: shopId, ...init })).json;
+    assert.deepEqual([(await own()).commissionRate, (await own()).baseRate], [0.115, 0.115]);
     const clash = await adm(`/shops/${shopId}/commission-deals`, { method: 'POST', body: { rate: 9, startsOn: day(420), endsOn: day(440), reason: 'ทับกับโปรเดิม' } });
     assert.equal(clash.json.error, 'deal_overlap');
     assert.equal((await adm(`/shops/${shopId}/commission-deals`, { method: 'POST', body: { rate: 9, startsOn: day(-3), endsOn: day(2), reason: 'ย้อนหลังไม่ได้' } })).json.error, 'starts_in_past');
@@ -118,12 +120,19 @@ describe('the shop page, commission and application review', { skip: !ok && 'set
     assert.equal(now.status, 201, JSON.stringify(now.json));
     assert.equal(now.json.commission.now, 0.1);
     assert.equal(Number(await book()), 0.1);                    // a booking during the promo keeps 10%
+    /* the shop's own pages count with the same rate (partner-share.js); the history keeps the base rate, which is what the shop's choices move */
+    const during = await own();
+    assert.deepEqual([during.commissionRate, during.baseRate], [0.1, 0.115]);
+    assert.equal((await own({ method: 'PUT', body: { ads: during.ads } })).commissionRate, 0.1);
+    const [promo] = await worker`select after from sys.audit_log where shop_id = ${shopId} and action = 'shop.promote' order by created_at desc limit 1`;
+    assert.equal(promo.after.commissionRate, 0.115);
     const deal = now.json.commission.deals.find((d) => d.startsOn === day(0));
     const off = await adm(`/shops/${shopId}/commission-deals/${deal.id}`, { method: 'DELETE', body: { reason: 'ร้านขอยกเลิกโปร' } });
     assert.equal(off.status, 200, JSON.stringify(off.json));
     assert.equal(off.json.commission.now, 0.115);
     assert.ok(off.json.commission.deals.find((d) => d.id === deal.id).archivedAt);   // not started before today: gone
     assert.equal(Number(await book()), 0.115);
+    assert.equal((await own()).commissionRate, 0.115);
     const kinds = (await mails('email.shop_commission_changed', 'demo@example.com')).map((m) => m.payload.kind);
     assert.ok(kinds.includes('deal') && kinds.includes('deal_cancelled'));
     const logged = await worker`select action from sys.audit_log where shop_id = ${shopId} and action like 'shop.commission%' and created_at > now() - interval '1 minute'`;

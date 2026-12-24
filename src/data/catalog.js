@@ -223,7 +223,9 @@ export const kmBetween = ([la1, ln1], [la2, ln2]) => {
 };
 /* shops that buy sponsored places in the search results (shown with an "โฆษณา" label) */
 const SPONSORED = ['patong-moto-hub', 'sukhumvit-scoot', 'chaweng-ride', 'oldcity-riders', 'jomtien-wheels', 'pai-easy-ride', 'sairee-moto'];
-SHOPS.forEach((s) => { s.ads = SPONSORED.includes(s.id); s.at = AT[s.id]; s.km = Math.max(0.1, +kmBetween(cityOf(s.city).at, s.at).toFixed(1)); });
+/* shops registered for VAT: their prices say "รวม VAT แล้ว", the others' "ราคาสุทธิ" */
+const VAT_SHOPS = ['nimman-wheels', 'doi-bigbike', 'patong-moto-hub', 'sukhumvit-scoot', 'jomtien-wheels'];
+SHOPS.forEach((s) => { s.ads = SPONSORED.includes(s.id); s.vat = VAT_SHOPS.includes(s.id); s.at = AT[s.id]; s.km = Math.max(0.1, +kmBetween(cityOf(s.city).at, s.at).toFixed(1)); });
 export const shopOf = (id) => SHOPS.find((s) => s.id === id);
 
 /* ---------- photos: a drawn shop front, then the fleet (SVG data URIs, so the demo runs offline) ---------- */
@@ -421,6 +423,7 @@ export function liveShop(x, shop = {}) {
   if (x.reviewCount !== undefined) { shop.reviews = x.reviewCount ?? 0; shop.score = x.reviewScore == null ? 0 : Number(x.reviewScore); }
   if (x.openTime !== undefined) { shop.open = String(x.openTime).slice(0, 5); shop.close = String(x.closeTime).slice(0, 5); }
   if (x.isPreferred !== undefined) shop.preferred = !!x.isPreferred;
+  if (x.vatRegistered !== undefined) shop.vat = !!x.vatRegistered;   // registered for VAT, checked by the team (0081): the words beside its prices
   if (x.depositPerBike !== undefined) shop.deposit = Number(x.depositPerBike) / 100;
   if (x.cancelNoticeHours != null) { shop.cancelHours = x.cancelNoticeHours; shop.cancelFeeDays = x.cancelFeeDays; }
   if (x.cover !== undefined) shop.cover = x.cover || null;
