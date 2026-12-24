@@ -32,7 +32,7 @@ import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
-import { PART_TABLE, businessOf, identityOf, partStatuses, partWaiting, payoutOf, pick, vatOf } from '../lib/business.js';
+import { PART_TABLE, businessOf, holdParts, identityOf, partStatuses, partWaiting, payoutOf, pick, vatOf } from '../lib/business.js';
 import { bookFile, bookHeaders, vatFile } from '../routes/partner-business.js';
 import { originOf, ownOrigins, sameOrigin, securityHeaders, sizeLimit } from '../lib/guard.js';
 import { requestInfo, currentRequest } from '../lib/request-info.js';
@@ -377,7 +377,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const input = parse(z.object({ part: z.enum(['identity', 'vat', 'payout']), decision: z.enum(['approve', 'reject']), note: z.string().trim().min(5, 'note').max(1000), version: z.number().int() }), await body(c));
     if (input.decision === 'approve') adminRisky(c);   // the account the shop's money goes to, and what it is checked against: an admin's (support sends back)
     return as(db, c, async (tx) => {
-      const { part } = input, before = await PART_OF[part](tx, id);
+      const { part } = input;
+      await holdParts(tx, id, part);   // an owner's change made at this moment is waited for, then seen below as 'changed'
+      const before = await PART_OF[part](tx, id);
       if (!before) fail(404, 'not_found');
       if (before.status !== 'submitted') fail(409, 'not_submitted', { status: before.status });
       if (before.rowVersion !== input.version) fail(409, 'changed');   // the owner changed it while it was open here

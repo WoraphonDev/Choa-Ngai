@@ -68,6 +68,12 @@ export const vatOf = async (tx, shopId) => {
   return { open: rows.find((x) => x.status !== 'approved'), inForce: rows.find((x) => x.status === 'approved') };
 };
 
+/** For a review: nobody else changes the part, or who the shop is, until this transaction ends, so what is read next is
+    what gets approved. Who the shop is comes first, as when the owner changes it and the trigger goes on to the others */
+export const holdParts = async (tx, shopId, part) => {
+  for (const k of new Set(['identity', part])) await tx`select id from ${tx(PART_TABLE[k])} where shop_id = ${shopId} and archived_at is null for update`;
+};
+
 /** the columns the change history compares (a file by its hash, never its place in the storage) */
 export const AUDITED = {
   identity: ['entityType', 'legalName', 'taxId', 'branchCode', ...ADDRESS_KEYS, 'registeredAddress', 'status'],

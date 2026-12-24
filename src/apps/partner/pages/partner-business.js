@@ -18,11 +18,11 @@ import { ADDRESS_KEYS, cleanAddress } from '../../../data/address.js';
 import { addressChecks, addressFields, bindAddress } from '../../../address-fields.js';
 import { errorText } from '../../../error-words.js';
 import { shopShare } from '../../../shop-share.js';
+import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner/business${path}`, { ...opts, shop: shopId() });
 const MAX_DOC = 10 * 1024 * 1024;
-const digits = (s) => String(s || '').replace(/[\s-]/g, '');
 /* today in Thailand: a registration cannot start tomorrow */
 const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 
@@ -100,21 +100,18 @@ const PARTS = {
         ${bank ? '' : C.field(T('เลขพร้อมเพย์'), text('promptpayId', v.promptpayId, 'inputmode="numeric" maxlength="17"'))}
         ${bank ? bankFields(v, T('ธนาคาร'), T('เลขบัญชี')) : ''}
         ${C.field(T('ชื่อบัญชี'), text('accountName', v.accountName, 'maxlength="200"'), T('ตรงกับชื่อผู้ประกอบการด้านบน'))}
-        ${!bank && backup(d) ? bankFields(v, T('ธนาคารสำรอง'), T('เลขบัญชีสำรอง')) : ''}
+        ${!bank && hasBackup(d.payout) ? bankFields(v, T('ธนาคารสำรอง'), T('เลขบัญชีสำรอง')) : ''}
         ${fileField('payout')}
       </div>`; },
     checks: (v) => ({ accountName: (x) => String(x || '').trim().length < 2 && T('กรอกชื่อบัญชี'),
       ...(v.payoutMethod === 'bank' ? { bankCode: (x) => !x && T('เลือกธนาคาร'), bankAccountNo: (x) => !/^\d{10,15}$/.test(digits(x)) && SAY.bad_account }
         : { promptpayId: (x) => !(/^0\d{9}$/.test(digits(x)) || validTaxId(digits(x))) && SAY.bad_promptpay,
           bankAccountNo: (x, all) => (digits(x) && !/^\d{10,15}$/.test(digits(x)) ? SAY.bad_account : !digits(x) !== !all.bankCode && SAY.bank_pair) }) }),
-    body: (v, d) => { const bank = v.payoutMethod === 'bank', keep = bank || backup(d);
-      return { payoutMethod: v.payoutMethod, promptpayId: bank ? '' : digits(v.promptpayId), bankCode: (keep && v.bankCode) || null, bankAccountNo: keep ? digits(v.bankAccountNo) : '', accountName: v.accountName.trim() }; },
+    body: (v, d) => payoutBody(v, d.payout),
     ask: (v, d) => (d.payout?.status === 'approved' ? { title: T('แก้บัญชีที่ผ่านการตรวจแล้ว?'), ok: T('ส่งให้ทีมงานตรวจ'), body: T('ทีมงานต้องตรวจใหม่ ระหว่างรอตรวจยังไม่โอนเงินค่าเช่าให้ร้าน') } : null),
   },
 };
 const KEYS = Object.keys(PARTS);
-/* PromptPay needs no bank account; one the shop gave before stays on the page as the backup, to change or to clear */
-const backup = (d) => d.payout?.payoutMethod === 'promptpay' && !!d.payout.bankAccountNo;
 const bankFields = (v, bankLabel, noLabel) => `${C.field(bankLabel, C.select(banksWith(v.bankCode), v.bankCode, 'name="bankCode"'))}${C.field(noLabel, text('bankAccountNo', v.bankAccountNo, 'inputmode="numeric" maxlength="20"'))}`;
 const fileField = (k) => `<div class="gk-field"><span>${PARTS[k].file.label}</span><div data-file></div></div>`;
 const fileHTML = (b) => `<div class="cn-biz__file">${icon(b.mime === 'application/pdf' ? 'file' : 'image')}<span>${esc(b.name)}</span>

@@ -119,6 +119,23 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     return fn(tx, uid);
   });
 
+  /** the owner's `change` is made but not yet committed while `act` runs; it commits once `act` waits for it (or is done) */
+  const during = async (change, act) => {
+    let commit, made;
+    const go = new Promise((r) => { commit = r; }), ready = new Promise((r) => { made = r; });
+    const hold = asOwner(async (tx) => { await change(tx); made(); await go; });
+    await Promise.race([ready, hold]);
+    let done = false;
+    const p = act().finally(() => { done = true; });
+    for (let i = 0; i < 100 && !done; i++) {
+      const [{ n }] = await worker`select count(*)::int as n from pg_locks l join pg_stat_activity a using (pid) where not l.granted and a.datname = current_database()`;
+      if (n) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    commit(); await hold;
+    return p;
+  };
+
   before(async () => {
     sql = connect(process.env.DATABASE_URL, { max: 3 });
     worker = connect(process.env.DATABASE_WORKER_URL, { max: 2 });
@@ -252,6 +269,38 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     await call('/partner/business/identity', { token: owner, method: 'PUT', body: { ...renamed, legalName: 'บริษัท ชื่อใหม่กว่า จำกัด' } });
     const vat = (await mine()).vat;
     assert.deepEqual([vat.status, vat.registeredOn, vat.stillInForce], ['submitted', '2024-03-01', false]);
+    for (const p of ['identity', 'vat', 'payout']) await approve(p);
+  });
+
+  it('another registered name while the newer ภ.พ.20 is sent back: that one closes, and the approved one is checked again', async () => {
+    assert.equal((await send('vat', { registeredOn: '2024-04-01' }, PDF)).json.vat.stillInForce, true);
+    assert.equal((await review('vat', 'reject', 'แนบผิดใบ ขอใบล่าสุด')).status, 200);
+    assert.deepEqual([(await mine()).vat.status, (await mine()).vat.stillInForce], ['rejected', true]);
+    assert.equal((await call('/partner/business/identity', { token: owner, method: 'PUT', body: { ...WHO, legalName: 'บริษัท แก้คำผิด จำกัด', address: { ...ADDRESS, road: 'สุเทพ' } } })).status, 200);
+    const vat = (await mine()).vat;
+    assert.deepEqual([vat.status, vat.registeredOn, vat.reviewNote, vat.stillInForce], ['submitted', '2024-03-01', null, false]);
+    const row = (await (await adm('/shops?business=submitted')).json()).shops.find((s) => s.id === shopId);
+    assert.equal(row.vatStatus, 'submitted');                             // the team has it on its list
+    const rows = await adminDb`select registered_on::text, archived_at is null as used from shop.vat_registrations where shop_id = ${shopId} and registered_on >= '2024-03-01' order by registered_on`;
+    assert.deepEqual(rows.map((x) => [x.registeredOn, x.used]), [['2024-03-01', true], ['2024-04-01', false]]);
+    for (const p of ['identity', 'vat', 'payout']) await approve(p);
+  });
+
+  it('an approval never lands on details changed at the same moment', async () => {
+    /* the owner's change is under way, not yet saved, when the team presses approve on what it saw */
+    await send('payout', { ...PAY, bankAccountNo: '1112223334' });
+    const seen = (await mine()).payout;
+    const late = await during((tx) => tx`update shop.payout_accounts set bank_account_no = '9998887776', submitted_at = now() where shop_id = ${shopId} and archived_at is null`,
+      () => review('payout', 'approve', undefined, seen.rowVersion));
+    assert.deepEqual([late.status, (await late.json()).error], [409, 'changed']);
+    assert.deepEqual([(await mine()).payout.status, (await mine()).payout.bankAccountNo], ['submitted', '9998887776']);
+
+    /* the name the account is checked against changes at the same moment */
+    const again = (await mine()).payout;
+    const named = await during((tx) => tx`update shop.business_profiles set legal_name = 'บริษัท ชื่ออื่น จำกัด', status = 'submitted', submitted_at = now(), verified_by = null, verified_at = null
+      where shop_id = ${shopId} and archived_at is null`, () => review('payout', 'approve', undefined, again.rowVersion));
+    assert.deepEqual([named.status, (await named.json()).error], [409, 'identity_first']);
+    assert.deepEqual(await states(), ['submitted', 'submitted', 'submitted']);
     for (const p of ['identity', 'vat', 'payout']) await approve(p);
   });
 
