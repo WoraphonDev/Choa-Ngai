@@ -198,25 +198,44 @@ try {
     await navigate(demo + 'home', 320, 710);
     assert.ok(await contained('.cn-sbox [data-out=dates]', '.cn-sbox'));
     await navigate(demo + 'search/nimman-wheels', 320, 710);
+    await browser.click('.gk-qty__add');   // on a phone the booking bar comes with the first picked bike
+    await browser.sleep(900);
     assert.ok(await contained('.gk-bkbar__dates > span', '.gk-bkbar__in'));
   });
-  for (const [width, height] of [[659, 710], [667, 375], [760, 780]]) {
-    await check(`selected bike summary clears the bottom menu at ${width}×${height}`, async () => {
+  for (const [width, height] of [[320, 568], [390, 844], [659, 710], [667, 375], [760, 780]]) {
+    await check(`one bar at the foot of the shop page at ${width}×${height}: the menu, then the booking bar`, async () => {
       await navigate('/?data=local&lang=th#/search/nimman-wheels', width, height);
-      await browser.click('.gk-qty__add');
-      const result = await browser.eval(`
-        const reserve = document.querySelector('#cn-reserve').getBoundingClientRect();
-        const menu = document.querySelector('.cn-lqwrap .gk-lq__bub').getBoundingClientRect();
-        const button = document.querySelector('[data-reserve]');
-        const r = button.getBoundingClientRect();
-        const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        return { bottom: reserve.bottom, menuTop: menu.top, menuWidth: menu.width, x, y, clickable: button.contains(document.elementFromPoint(x, y)) };
+      // wait for the page, then start with nothing picked: the site brings back the bikes the round before went on to book
+      await browser.eval(`
+        const wait = () => new Promise((r) => setTimeout(r, 100));
+        for (let i = 0; i < 80 && !document.querySelector('.gk-bkbar'); i++) await wait();
+        for (let i = 0, less; i < 20 && (less = document.querySelector('.cn-bk__plan.is-on .gk-qty__less')); i++) { less.click(); await wait(); }
       `);
-      assert.ok(result.menuWidth && result.bottom <= result.menuTop && result.clickable, JSON.stringify(result));
+      await browser.sleep(400);
+      const bars = () => browser.eval(`
+        const top = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r?.height ? r.top : null; };
+        const button = document.querySelector('#cn-bookbar .gk-bkbar__go'), r = button.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return { menu: top('.cn-lqwrap'), booking: top('.gk-bkbar'), summary: getComputedStyle(document.querySelector('#cn-reserve')).position, x, y,
+          clickable: r.height > 0 && button.contains(document.elementFromPoint(x, y)) };
+      `);
+      const before = await bars();
+      assert.ok(before.menu !== null && before.booking === null && before.summary === 'static', JSON.stringify(before));
+      await browser.click('.gk-qty__add');
+      await browser.sleep(900);
+      const after = await bars();
+      assert.ok(after.menu === null && after.booking !== null && after.clickable, JSON.stringify(after));
+      await browser.click('.gk-qty__less');
+      await browser.sleep(700);
+      const emptied = await bars();
+      assert.ok(emptied.menu !== null && emptied.booking === null, JSON.stringify(emptied));
+      await browser.click('.gk-qty__add');
+      await browser.sleep(900);
+      const { x, y } = await bars();
       for (const type of ['mousePressed', 'mouseReleased']) {
-        await browser.send('Input.dispatchMouseEvent', { type, x: result.x, y: result.y, button: 'left', clickCount: 1 });
+        await browser.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
       }
-      await browser.sleep(350);
+      await browser.sleep(700);
       assert.match(await browser.eval('return location.hash;'), /\/book$/);
     });
   }
