@@ -881,6 +881,8 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 #cn-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #cn-chat > .gk-chat { flex: 1; min-height: 0; }
 @media (max-width: 760px) {
+  /* an open chat fills the screen down to the tab bar: the foot stays below it, not showing behind the bar */
+  .gk-view:has(.cn-inbox.has-open) { padding-bottom: calc(110px + var(--gk-safe-b, 0px)); }
   .cn-inbox { grid-template-columns: 1fr; height: calc(100dvh - 300px); min-height: 380px; }
   .page:has(.cn-inbox.has-open) { height: calc(100dvh - 170px - var(--gk-safe-t, 0px) - var(--gk-safe-b, 0px)); }
   .cn-inbox.has-open .cn-inbox__list, .cn-inbox:not(.has-open) .cn-inbox__chat { display: none; }
@@ -1304,7 +1306,10 @@ button.cn-qr__tok { cursor: pointer; font: inherit; font-size: 12px; padding: 3p
 /* the foot of every page (src/apps/customer/footer.js; the shop's site and the back office: the legal line alone,
    src/apps/shell.js footLegal). Laid out by its own width, so the sidebar being open or not is taken into account. */
 .cn-foot { container-type: inline-size; margin-top: 48px; background: var(--gk-card); border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
-.cn-foot--short { margin-top: 24px; background: none; border-top: 0; }
+.cn-foot--short { background: none; border-top: 0; }
+/* the foot follows every page of the three sites and brings its own space (the margin above, the tab bar's room below),
+   so the kit's room for the tab bar at the end of the page would only add an empty band between the two */
+.gk-view { padding-bottom: 0; }
 .cn-foot__in { max-width: var(--cn-w); margin: 0 auto; padding: 40px 28px calc(28px + var(--gk-safe-b, 0px)); box-sizing: border-box; }
 .cn-foot--short .cn-foot__in { padding-top: 0; }
 .cn-foot a { color: inherit; text-decoration: none; }
@@ -1345,7 +1350,7 @@ html.gk-is-rail .cn-foot .gk-brand__text { display: flex; }   /* the kit hides t
   .cn-foot__legal { flex-direction: column; align-items: flex-start; }
 }
 /* phones: room for the tab bar under the last line, and less above the foot */
-@media (max-width: 760px) { .cn-foot .cn-foot__in { padding-bottom: 110px; } .cn-foot:not(.cn-foot--short) { margin-top: 32px; } }
+@media (max-width: 760px) { .cn-foot .cn-foot__in { padding-bottom: 110px; } .cn-foot { margin-top: 32px; } }
 .cn-credits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px 20px; }
 .cn-credit { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: start; }
 .cn-credit img { width: 84px; height: 63px; object-fit: cover; border-radius: var(--cn-img-r); display: block; background: var(--gk-card-2); }
@@ -2221,9 +2226,6 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-tbrand, .cn-tnav, .cn-tme, .cn-tjoin { display: none; }
 html.cn-topnav .gk-side, html.cn-topnav .gk-side__scrim, html.cn-topnav .gk-top__menu, html.cn-topnav .gk-crumbs { display: none; }
 html.cn-topnav .gk-t-main, html.cn-topnav.gk-is-rail .gk-t-main { margin-inline-start: 0; }
-/* the foot follows every page and brings its own space (.cn-foot: the margin above, the tab bar's room below), so the
-   kit's room for the tab bar at the end of the page would only add an empty band between the two */
-html.cn-topnav .gk-view { padding-bottom: 0; }
 html.cn-topnav .gk-top { background: var(--gk-card); border-bottom: 1px solid var(--gk-line); }
 html.cn-topnav .gk-top__in { gap: 8px; }
 .cn-tbrand { display: flex; align-items: center; gap: 10px; flex: none; color: var(--gk-ink); text-decoration: none; font-size: 19px; font-weight: var(--gk-w-bold); letter-spacing: -.01em; white-space: nowrap; }
@@ -2304,8 +2306,6 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
   .cn-lqwrap { display: block; position: fixed; z-index: 40; inset-inline: calc(10px + var(--gk-safe-l, 0px)) calc(10px + var(--gk-safe-r, 0px)); bottom: var(--cn-lq-bottom); }
   .cn-lqwrap .gk-lq { --gk-lq-h: var(--cn-lq-height); --gk-lq-lift: var(--cn-lq-lift); --gk-lq-on: var(--gk-accent); }
   .cn-lqwrap .gk-lq__tab { font-size: 12px; }
-  /* an open chat fills the screen down to the tab bar: the foot stays below it, not showing behind the bar */
-  html.cn-topnav .gk-view:has(.cn-inbox.has-open) { padding-bottom: calc(110px + var(--gk-safe-b, 0px)); }
   /* the shop's booking bar takes the foot of the screen (the old tab bar sat under it too); the bubble would peek out */
   body:has(.gk-bkbar:not([hidden]):not(.gk-bkbar--inline)) .cn-lqwrap { display: none; }
 }
@@ -4032,7 +4032,6 @@ small { font-size: max(12px, .8333em); }
   .gk-tabbar a, .gk-tabbar button { min-height: 34px; padding-block: 6px; }
   html.cn-topnav { --cn-lq-height: 44px; --cn-lq-lift: 0px; }   /* the customer site's bar: lower, its dot inside it (and what sits above it follows, --cn-reserve-bottom) */
   .cn-lqwrap .gk-lq { --gk-lq-bub: 44px; --gk-lq-dot: 34px; }
-  .gk-view { padding-block-end: calc(64px + var(--gk-safe-b, 0px)); }
   .gk-top { transition: background .3s, box-shadow .3s, backdrop-filter .3s, translate .22s ease; }
   .gk-tabbar, .cn-lqwrap { transition: translate .22s ease; }
   html.cn-bars-away .gk-top { translate: 0 -110%; }
