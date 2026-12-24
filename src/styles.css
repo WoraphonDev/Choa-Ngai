@@ -463,7 +463,7 @@
 .cn-qty { display: flex; justify-content: flex-end; }   /* holds the kit's quantity button (.gk-qty) */
 .cn-bk__sold { margin: 0; padding: 16px; align-self: center; color: var(--cn-hot); font-weight: var(--gk-w-semibold); }
 .cn-bk__sold svg { width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px; }
-.cn-reserve { position: sticky; top: calc(var(--cn-stick, 84px) + 12px); }
+.cn-reserve { position: sticky; top: calc(var(--cn-stick, 84px) + 12px); scroll-margin-top: var(--cn-stick, 84px); }   /* the margins also tell pages/shop.js what covers the page */
 .cn-reserve__in { display: grid; gap: 8px; padding: 14px; border-radius: var(--gk-r-card); background: var(--gk-accent-soft); border: 1px solid var(--gk-accent-line); }
 .cn-reserve__sum { margin: 0; color: var(--gk-ink-2); }
 .cn-reserve__total { margin: 0; font-size: 26px; font-weight: var(--gk-w-heavy); line-height: 1.1; }
@@ -498,7 +498,7 @@
 }
 /* where the site's tab bar holds the foot of the screen, the summary waits at the end of the list; once a bike is
    picked the kit's booking bar takes the tab bar's place (pages/shop.js barShows, .cn-lqwrap below) */
-@media (max-width: 760px) { .cn-reserve { position: static; bottom: auto; } }
+@media (max-width: 760px) { .cn-reserve { position: static; bottom: auto; scroll-margin-bottom: var(--cn-reserve-bottom, 0px); } }
 /* small phones (320px): the plan's terms take the whole width, the price and − n + share the row under them */
 @container av (max-width: 360px) {
   .cn-bk__plan { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }

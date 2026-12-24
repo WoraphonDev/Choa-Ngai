@@ -454,18 +454,34 @@ export default {
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
         <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ไม่มีค่าธรรมเนียมการจอง')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
       </div>`;
-      barShows(money);
+      /* the bar at the foot: the picked bikes' own price per day and how many; before that, the shop's lowest price */
+      bar?.update({
+        total: money ? money.total : null,
+        price: money ? money.lines.reduce((n, l) => n + l.perDay * l.qty, 0) : cheapest,
+        words: money ? { per: (unit) => `/ ${unit} · ${bikesText(money.bikes)}` } : null,
+      });
+      barShows();
     };
-    /* the bar at the foot: the picked bikes' own price per day and how many; before that, the shop's lowest price.
-       On a phone the tab bar keeps the foot until a bike is picked, then this bar takes its place: never both. */
-    const barShows = (money) => bar?.update({
-      total: money ? money.total : null,
-      price: money ? money.lines.reduce((n, l) => n + l.perDay * l.qty, 0) : cheapest,
-      words: money ? { per: (unit) => `/ ${unit} · ${bikesText(money.bikes)}` } : null,
-      watch: phone.matches && !money ? null : '#cn-reserve', open: false,   // no box to watch and not open = hidden
-    });
-    phone.addEventListener('change', paint);
-    off.push(() => phone.removeEventListener('change', paint));
+    /* the bar stays until the summary's own button can be pressed, and is back as soon as it cannot. On a phone the
+       tab bar keeps the foot until a bike is picked, then this bar takes its place: never both. */
+    let clear = true;   // the whole summary is in sight, between the header and the tab bar; hidden until the observer has looked
+    const barShows = () => { if (!clear && (lines().length || !phone.matches)) bar?.show(); else bar?.hide(); };
+    let seen = null, room = '';
+    const watchSummary = () => {
+      const css = getComputedStyle(reserveEl), next = `-${css.scrollMarginTop} 0px -${css.scrollMarginBottom}`;   // what covers the page above and below it (styles.css .cn-reserve)
+      if (next === room) return;
+      room = next; seen?.disconnect();
+      seen = new IntersectionObserver((list) => {
+        clear = list.at(-1).intersectionRatio >= .98;
+        watchSummary();   // on the first page of a visit the tab bar comes in after this one is drawn (main.js topNav)
+        barShows();
+      }, { rootMargin: room, threshold: .98 });
+      seen.observe(reserveEl);
+    };
+    watchSummary();
+    addEventListener('resize', watchSummary);   // after place(), which measures the header
+    phone.addEventListener('change', barShows);
+    off.push(() => { seen.disconnect(); removeEventListener('resize', watchSummary); phone.removeEventListener('change', barShows); });
     paint();
     reserveEl.addEventListener('click', (e) => { if (e.target.closest('[data-reserve]')) reserve(); });
 
@@ -524,7 +540,7 @@ export default {
     const box = searchBox(el.querySelector('#cn-search'), { city: false, compact: true, shop, cta: T('เปลี่ยนวันที่'), onSearch: (v) => { store.setSearch(v); app.refresh(); setTimeout(() => goTo('avail'), 60); } });
     off.push(() => box.destroy());
 
-    /* phone and tablet: price and Book stay in reach while the summary is out of sight (when: barShows above) */
+    /* phone and tablet: price and Book stay in reach while the summary is not (when: barShows above) */
     if (open.length) {
       bar = C.bookBar(el.querySelector('#cn-bookbar'), {
         price: cheapest, unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันที'), open: false, below: 1000,
