@@ -28,6 +28,7 @@ import { mountAuditSearch } from './audit-search.js';
 import { mountReports } from './reports.js';
 import { mountShopPage } from './shop-page.js';
 import { mountShopTextCheck } from './shop-text.js';
+import { mountShopSignals } from './shop-signals.js';
 import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
 import { feeRow } from '../lib/booking-fee.js';
@@ -573,6 +574,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountCustomers(r, { db, as, audit, storage, tell, adminRisky });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountShopTextCheck(r, { db, as, audit, tell, ownersOf, shopLang });   // ข้อความที่มีช่องทางติดต่อ (lib/shop-text.js)
+  mountShopSignals(r, { db, as, audit, tell, ownersOf, shopLang });   // สัญญาณร้าน (0097)
   mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit, storage });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */

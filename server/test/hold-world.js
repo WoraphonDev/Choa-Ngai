@@ -87,5 +87,5 @@ export async function world({ storage } = {}) {
     await Promise.all([sql.end(), worker.end(), adminDb.end(), owner.end()]);
     await auth.close();
   };
-  return { sql, worker, owner, app, limited, admin, make, call, api, adm, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, close };
+  return { sql, worker, owner, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, close };
 }

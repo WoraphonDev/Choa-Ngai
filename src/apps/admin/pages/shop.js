@@ -24,6 +24,7 @@ const isAdmin = () => who.role === 'admin';
 /* the history: what the team did to the shop, besides its own contact notes */
 const ACTION = {
   'shop.create': ['สร้างร้านจากใบสมัคร', 'สถานะ'], 'shop.open': ['เปิดร้าน', 'สถานะ', 'good'], 'shop.return': ['ส่งกลับให้แก้ก่อนเปิด', 'สถานะ'],
+  'shop.signal_talk': ['คุยกับร้านเรื่องสัญญาณ', 'สัญญาณ'], 'shop.signal_warn': ['เตือนร้าน', 'สัญญาณ', 'warn'],
   'shop.suspend': ['ระงับร้าน', 'สถานะ', 'bad'], 'shop.reinstate': ['เปิดร้านอีกครั้ง', 'สถานะ', 'good'], 'shop.archive': ['ยกเลิกร้าน', 'สถานะ', 'bad'],
   'shop.commission': [(h) => `ค่าคอม ${h.before?.rate}% → ${h.after?.rate}%`, 'ค่าคอม'],
   'shop.commission_deal': [(h) => `ค่าคอมโปร ${h.after?.rate}% ${onDay(h.after?.startsOn)} – ${onDay(h.after?.endsOn)} แล้วกลับเป็น ${h.after?.base}%`, 'ค่าคอม'],
