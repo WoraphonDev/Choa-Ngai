@@ -67,10 +67,18 @@ done
 # ---------- เปิดอยู่แล้วหรือไม่ · เปิดค้างจากครั้งก่อนหรือไม่ ----------
 mkdir -p "$HOME_DIR"
 RUN="$HOME_DIR/run" DB_DIR="$HOME_DIR/db" LOGS="$HOME_DIR/logs"
-# a number alone could be another program's by now: it must still be this script, or a server started from this folder
+# a number alone could be another program's by now, a server of yours in this folder too: it must still be this script, or the very server it started
 alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
 is_try() { alive "$1" && case "$(ps -o command= -p "$1" 2>/dev/null)" in *try.sh*) true ;; *) false ;; esac; }
-is_ours() { alive "$1" && [ "$(lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$(pwd -P)" ]; }
+# when a process began, and what each server of this script is started as (at "เซิร์ฟเวอร์" below)
+began() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
+is_ours() {   # <api|admin|web>: the one written down in $RUN, still the same process: from this folder, begun at the same second, with this script's own command
+  local p want; p=$(cat "$RUN/$1.pid" 2>/dev/null)
+  alive "$p" && [ -s "$RUN/$1.began" ] && [ "$(cat "$RUN/$1.began")" = "$(began "$p")" ] || return 1
+  case "$1" in api) want="node server/index.js" ;; admin) want="node server/admin/index.js" ;; web) want="node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "*" --strictPort" ;; *) return 1 ;; esac
+  case "$(ps -ww -o command= -p "$p" 2>/dev/null)" in $want) ;; *) return 1 ;; esac
+  [ "$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$(pwd -P)" ]
+}
 if ! mkdir "$RUN" 2>/dev/null; then
   old=$(cat "$RUN/pid" 2>/dev/null); [ -n "$old" ] || { sleep 1; old=$(cat "$RUN/pid" 2>/dev/null); }
   if [ "$old" != "$$" ] && is_try "$old"; then
@@ -78,7 +86,7 @@ if ! mkdir "$RUN" 2>/dev/null; then
     if [ -f "$RUN/ready" ]; then card "เว็บเปิดอยู่แล้วในอีกหน้าต่างหนึ่ง ใช้ลิงก์เดิมได้เลย"; show; else say "เว็บกำลังเปิดอยู่ในอีกหน้าต่างหนึ่ง รอสักครู่"; fi
     exit 0
   fi
-  for f in "$RUN"/*.pid; do [ -f "$f" ] && p=$(cat "$f") && is_ours "$p" && kill "$p" 2>/dev/null; done   # left behind when the computer or the window was forced off
+  for n in api admin web; do is_ours $n && kill "$(cat "$RUN/$n.pid")" 2>/dev/null; done   # left behind when the computer or the window was forced off
   rm -rf "$RUN"; mkdir "$RUN" || stop_with "เปิดไม่ได้: สร้าง $RUN ไม่ได้"
 fi
 echo $$ > "$RUN/pid"
@@ -154,6 +162,7 @@ SHARED=(DEV_LOGIN=1 FEE_PAYMENTS=simulate PAYMENTS=off "BETTER_AUTH_URL=http://l
   node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$WEB" --strictPort > "$LOGS/web.log" 2>&1 < /dev/null & echo $! > "$RUN/web.pid"
 
 NAMES="api admin web"
+for n in $NAMES; do began "$(cat "$RUN/$n.pid")" > "$RUN/$n.began"; done   # for the next start, should this one be forced off
 check() { local n; for n in $NAMES; do alive "$(cat "$RUN/$n.pid")" || { tail -8 "$LOGS/$n.log" >&2; stop_with "เว็บหยุดทำงาน ($n) · บันทึกอยู่ที่ $LOGS/$n.log · ลองปิดแล้วเปิดใหม่"; }; done; }
 ok() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$1" 2>/dev/null; }
 say "เปิดเว็บ…"

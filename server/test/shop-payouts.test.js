@@ -82,16 +82,18 @@ describe('no money to send to shops', { skip: !ok && 'set the three DATABASE_ ad
     const no = '4820195736', name = 'สมหมาย บัญชีลับ';
     await owner`update shop.payout_accounts set payout_method = 'bank', bank_code = 'kbank', bank_account_no = ${no}, account_name = ${name}, promptpay_id = '0891112222' where shop_id = ${shopId}`;
     await owner`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, before, after, program_name) values (${shopId}, 'business.payout.save', 'shop.payout_accounts', ${shopId}, 'normal', null, ${owner.json({ bankAccountNo: no, accountName: name, promptpayId: '0891112222', status: 'submitted' })}, 'api:partner')`;
-    const secret = new RegExp(`${no}|${name}|0891112222|kbank`), look = async () => ({ shop: await adm(`/shops/${shopId}/business`), log: await adm('/audit?since=today&limit=50'), found: await adm(`/audit?since=today&q=${no}`) });
+    await owner`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, before, after, reason, program_name) values (${shopId}, 'business.reject', 'shop.payout_accounts', ${shopId}, 'normal', ${owner.json({ bankAccountNo: no, accountName: name, bankCode: 'kbank', promptpayId: '0891112222', status: 'submitted' })}, ${owner.json({ bankAccountNo: no, accountName: name, status: 'rejected' })}, 'ชื่อบัญชีไม่ตรง', 'api:admin')`;
+    const secret = new RegExp(`${no}|${name}|0891112222|kbank`), look = async () => ({ shop: await adm(`/shops/${shopId}/business`), page: await adm(`/shops/${shopId}/page`), log: await adm('/audit?since=today&limit=50'), found: await adm(`/audit?since=today&q=${no}`) });
     const off = await look();
     for (const [k, r] of Object.entries(off)) { assert.equal(r.status, 200, k); assert.doesNotMatch(JSON.stringify(r.json), secret, k); }
     assert.deepEqual([off.shop.json.payout.status, off.shop.json.bankName, off.found.json.total], ['submitted', null, 0]); assert.ok(off.shop.json.identity.legalName);
     const entry = off.log.json.entries.find((e) => e.action === 'business.payout.save' && e.shopId === shopId); assert.deepEqual(entry.after, { status: 'submitted' });   // that it was sent stays
+    const step = (r) => r.json.history.find((h) => h.action === 'business.reject'); assert.deepEqual([step(off.page).before, step(off.page).after, step(off.page).text], [{ status: 'submitted' }, { status: 'rejected' }, 'ชื่อบัญชีไม่ตรง']);
     assert.equal((await adm(`/shops/${shopId}/business/payout/book`)).json.error, 'not_found');
     const said = await adm(`/shops/${shopId}/business/review`, { method: 'PUT', body: { part: 'identity', decision: 'reject', note: 'แก้ที่อยู่ให้ครบ', version: off.shop.json.identity.rowVersion } }); assert.equal(said.status, 200, JSON.stringify(said.json)); assert.doesNotMatch(JSON.stringify(said.json), secret);
     /* nothing is gone: the owner's own page has it, and so does the team once it is open */
     const mine = (await call('/partner/business', { token: applicant, shop: shopId })).json.payout; assert.deepEqual([mine.bankAccountNo, mine.accountName], [no, name]);
-    const on = await open(look); assert.deepEqual([on.shop.json.payout.bankAccountNo, on.shop.json.payout.accountName, on.shop.json.bankName, on.found.json.total], [no, name, 'ธนาคารกสิกรไทย', 1]);
+    const on = await open(look); assert.deepEqual([on.shop.json.payout.bankAccountNo, on.shop.json.payout.accountName, on.shop.json.bankName, on.found.json.total, step(on.page).before.bankAccountNo], [no, name, 'ธนาคารกสิกรไทย', 2, no]);
   });
 
   it('a new shop opens with no account, and is not asked for one', async () => {

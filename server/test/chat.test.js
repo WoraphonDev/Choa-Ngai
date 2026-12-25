@@ -75,7 +75,7 @@ describe('contacts by where the booking stands', { skip: SKIP }, () => {
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), 'cn-chat-'));
     w = await world({ storage: createStorage({ dir }) });
-    shop = await w.newShop({ units: 40 });
+    shop = await w.newShop({ units: 80 });
     trip = await w.newTrip(shop, { seats: 40 });
     png = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#486' } }).png().toBuffer();
   });
@@ -213,12 +213,14 @@ describe('contacts by where the booking stands', { skip: SKIP }, () => {
       ['ด.ช. ก้อง ใจดีมาก', 'ก้อง'], ['ด.ญ. แก้ว ใจดีมาก', 'แก้ว'], ['คุณ สมชาย ใจดีมาก', 'สมชาย'], ['mrs Jane Smith', 'Jane', 'Smith'], ['Ms. Jane Smith', 'Jane', 'Smith'], ['Miss Jane Smith', 'Jane', 'Smith'], ['Dr. Jane Smith', 'Jane', 'Smith'], ['Mr. Smith John', 'John', 'Smith'],
       /* nothing but the title is left: as before. Of "Mr. Smith" the one word is more likely a surname nobody told us of */
       ['นาย ใจดีมาก', 'นาย'], ['นาย', 'นาย'], ['Mr. Smith', 'Mr.', null], ['Mr. & Mrs. Smith', 'Mr.', null],
+      /* a name on another site is none of the name, wherever it stands (0113); nothing else left: no name */
+      ['คุณ @somchai99 LINE', 'LINE'], ['คุณ @somchai99', 'คุณ'], ['@somchai99 สมชาย ใจดีมาก', 'สมชาย'], ['สมชาย @somchai99', 'สมชาย'], ['Mr. Smith @somchai99', 'Mr.', null], ['นาย (@somchai99)', 'นาย'], ['＠somchai99 สมชาย', 'สมชาย'], ['@somchai99', null], ['@somchai99 @somchai98', null],
       /* no title: a name that only begins like one */
       ['นายก สมชาย', 'นายก'], ['Drew Barry', 'Drew', 'Barry'], ['นายสมชาย ใจดีมาก', 'นายสมชาย']];
     for (const [name, shown, surname = 'ใจดีมาก'] of names) {
       /* the surname is known from a booking here not paid for, not from the account */
       const who = await w.newUser('title', { name }); await w.hold(shop, who, { guest: w.guest(who, surname ? { lastName: surname } : { lastName: 'สมิท' }) }); await say(who, 'สวัสดี');
-      const s = await shopSees(who); assert.equal(s.all.customer, shown, name); assert.doesNotMatch(s.text, /ใจดีมาก|Smith|Barry/, name);
+      const s = await shopSees(who); assert.equal(s.all.customer, shown, name); assert.doesNotMatch(s.text, /ใจดีมาก|Smith|Barry|somchai9/, name);
     }
     const { who } = await confirmed('titled'); await w.owner`update core.users set display_name = 'นาย สมชาย ใจดีมาก' where id = ${who.id}`;
     await say(who, 'สวัสดี'); assert.equal((await shopSees(who)).all.customer, 'นาย สมชาย ใจดีมาก');
