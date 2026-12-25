@@ -111,7 +111,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
   return `<article class="cn-res ${soldOut ? 'is-sold' : ''} ${ad ? 'is-ad' : ''}" data-shop="${shop.id}" ${ad ? `data-sponsored="${shop.id}" data-placement="${ad}"` : ''}>
     <div class="cn-res__media">
       <a class="cn-res__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy"></a>
-      ${shop.recommended ? `<span class="cn-pref" data-tip="${T('ร้านได้ป้ายนี้จากผลงาน 90 วัน: คะแนนรีวิว เช่าสำเร็จ ไม่ยกเลิกเอง คืนรถและตอบแชตทันเวลา')}">${icon('sparkle')}${T('ร้านแนะนำ')}</span>` : ''}
+      ${shop.recommended ? `<span class="cn-pref" data-tip="${T('ร้านได้ป้ายนี้จากผลงาน 90 วัน: คะแนนรีวิว เช่าสำเร็จ ไม่ยกเลิกเอง คืนรถและตอบแชตทันเวลา')}${shop.plus ? ` · ${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')}` : ''}">${icon('sparkle')}${T('ร้านแนะนำ')}</span>` : ''}${shop.plus ? `<small class="cn-prefpaid">${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')}</small>` : ''}
       <div class="cn-res__save">${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), iconOnly: true, size: 'sm', label: T('บันทึก {name}', { name: shop.name }) })}</div>
     </div>
     <div class="cn-res__body">
@@ -170,7 +170,7 @@ export default {
           </div>
         </div>
         <div class="cn-sortrow"><span>${T('เรียงตาม')}</span><div class="cn-sort">${C.seg('sort', SORTS, view.sort, { size: 'sm' })}</div></div>
-        <p class="cn-rank" id="cn-rank" ${view.sort === 'rec' ? '' : 'hidden'}>${icon('info')}<span>${T('อันดับ "แนะนำ" แสดงร้านที่มีป้ายร้านแนะนำก่อน (ได้จากผลงาน) แล้วเรียงตามคะแนนและจำนวนรีวิว ร้านที่มีป้าย "โฆษณา" จ่ายเงินเพื่อแสดงในตำแหน่งนั้น')}</span></p>
+        <p class="cn-rank" id="cn-rank" ${view.sort === 'rec' ? '' : 'hidden'}>${icon('info')}<span>${T('อันดับ "แนะนำ" แสดงร้านแนะนำที่จ่ายเพื่ออันดับที่ดีขึ้นก่อน ตามด้วยร้านแนะนำอื่น แล้วร้านทั่วไป แต่ละกลุ่มเรียงตามคะแนนและจำนวนรีวิว ร้านที่มีป้าย "โฆษณา" จ่ายเงินเพื่อแสดงในตำแหน่งนั้น')}</span></p>
         <div id="cn-note"></div>
         <div id="cn-list" class="cn-list"></div>
         <div id="cn-pager" class="cn-pager"></div>

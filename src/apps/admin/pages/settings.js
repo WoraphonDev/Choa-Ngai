@@ -35,7 +35,7 @@ const rangeOf = (s) => {
   return `รับค่า ${s.minValue != null ? f(s.minValue) : '…'} ถึง ${s.maxValue != null ? f(s.maxValue) : '…'}`;
 };
 
-const FORMAT = { two_decimals: 'ใส่เปอร์เซ็นต์ ทศนิยมไม่เกิน 2 ตำแหน่ง', email: 'ใส่อีเมลให้ถูกรูปแบบ เช่น help@example.com', phone: 'ใส่เบอร์โทรเป็นตัวเลข เช่น 02 123 4567', time: 'ใส่เวลาแบบ 08:00', date: 'ใส่วันที่แบบ 2026-12-31' };
+const FORMAT = { two_decimals: 'ใส่เปอร์เซ็นต์ ทศนิยมไม่เกิน 2 ตำแหน่ง', email: 'ใส่อีเมลให้ถูกรูปแบบ เช่น help@example.com', account_no: 'ใส่เลขบัญชี 10–15 หลัก มีขีดคั่นได้', phone: 'ใส่เบอร์โทรเป็นตัวเลข เช่น 02 123 4567', time: 'ใส่เวลาแบบ 08:00', date: 'ใส่วันที่แบบ 2026-12-31' };
 const PAIR = { '<': 'ต้องก่อน', '>': 'ต้องหลัง', '<=': 'ต้องไม่มากกว่า', '>=': 'ต้องไม่น้อยกว่า' };
 const say = (e) => (e?.code === 'invalid' && FORMAT[e.body?.issues?.[0]?.message]) || (e?.code === 'pair' && `${PAIR[e.body?.op] || 'ต้องสอดคล้องกับ'} "${e.body?.otherName}"`)
   || ({ changed: 'มีคนแก้ค่านี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', out_of_range: 'ค่าอยู่นอกช่วงที่รับ', unchanged: 'ค่าเดิม ไม่มีอะไรเปลี่ยน' }[e?.code] || problem(e));

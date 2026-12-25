@@ -170,8 +170,10 @@ export default function bookingPage({ rate }) {
               <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
               <div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>
               <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total - cut)}</b></dd></div>
+              ${b.plus ? `<div><dt>${T('ค่าร้านแนะนำพลัส {p}', { p: `${+(b.plus.rate * 100).toFixed(2)}%` })}</dt><dd>${bahtSatang(b.plus.amount)}</dd></div>` : ''}
               ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total, cut))}</dd></div>` : ''}
             </dl>
+            ${b.plus ? `<p class="cn-muted">${T('ค่าพลัสไม่หักจากยอดนี้ เก็บในใบแจ้งหนี้รายเดือนหลังคืนรถ')}</p>` : ''}
             ${b.payNow && !payoutsOpen() ? '' : `<p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>`}`}
           </div>
         </aside>

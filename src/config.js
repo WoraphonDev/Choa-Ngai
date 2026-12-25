@@ -57,6 +57,7 @@ export const SETTINGS = {
   'badge.launch_reviews': 2, 'badge.launch_rentals': 3, 'badge.later_reviews': 5, 'badge.later_rentals': 10,
   'badge.min_score': 8, 'badge.cancel_max': 1, 'badge.cancel_over': 50, 'badge.cancel_share': 0.02,
   'badge.returns_on_time': 0.9, 'badge.return_hours': 24, 'badge.chat_on_time': 0.9, 'badge.chat_hours': 24, 'badge.days': 90,
+  'billing.bank_name': '', 'billing.account_name': '', 'billing.account_no': '',   // where shops pay their invoices; never in the public answer
   'plus.rate': 0.03,                     // ร้านแนะนำพลัส (0103): of the booking fee's base, billed to the shop each month
   'badge.new_shop_days': 60,             // "ร้านใหม่" for this many days, the day the team opened the shop being day 1
   'legal.document_keep_days': 90,        // an application's papers are deleted this long after the team decided
