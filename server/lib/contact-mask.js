@@ -2,20 +2,24 @@
    Pure functions: text in, answer out. No database, no settings, and no words of their own: the caller passes what to
    show in place of what is hidden, in the reader's language. Nothing calls this yet; the chat is joined to it later.
 
-     findContacts(text)                    [{ kind, start, end, text, maps? }] in order, never overlapping
-     maskContacts(text, { mode, words })   { text, found }   mode 'before' (not paid, or cancelled) | 'after' (paid)
-     checkShopText(text)                   { ok, kinds, found }   for what a shop types about itself
+     findContacts(text, { sender })                [{ kind, start, end, text, maps? }] in order, never overlapping
+     maskContacts(text, { mode, words, sender })   { text, found }   mode 'before' (not paid, or cancelled) | 'after' (paid)
+     checkShopText(text)                           { ok, kinds, found }   for what a shop types about itself
+
+   sender: 'shop' also takes @name with no app beside it for an account, as a shop's LINE is written. Without it
+   (or 'guest') @name is left alone: travellers write @airport for "at the airport".
 
    How it reads: the text is first put in one plain form (Thai and other digits → 0-9, full-width and look-alike letters
    → Latin, invisible characters dropped), with the place each character came from. Everything is found in that form and
    cut from the original, so what is not hidden stays exactly as typed.
 
    Where a stricter rule would start to hide prices or dates, the text is left alone. Known to pass: numbers in words or
-   over several messages; an account with no app beside it (@name); letters only after an app's name in English
+   over several messages; @name from a traveller; letters only after an app's name in English
    ("line somchai"); a foreign number with no + and no word such as โทร before it. */
 
 export const KINDS = ['phone', 'account', 'email', 'link'];
 export const MODES = ['before', 'after'];
+export const SENDERS = ['guest', 'shop'];
 
 /* ---------- one plain form ---------- */
 const ZEROS = [0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1810];
@@ -112,7 +116,8 @@ function links(s, add) {
   while ((m = run.exec(s))) {
     if (!m[0].includes('.')) continue;
     const lead = m[0].match(/^[._-]*/)[0].length, parts = m[0].slice(lead).split('.'), at = m.index + lead;
-    if (s[at - 1] === '@') continue;   // the emails' part
+    const tagged = s[at - 1] === '@';
+    if (tagged && /[a-z0-9._%+-] {0,3}@$/.test(s.slice(Math.max(0, at - 5), at))) continue;   // the emails' part
     const after = s[run.lastIndex] || '';
     const path = /[/\\?#]/.test(after) && /[a-z0-9@?=]/.test(s[run.lastIndex + 1] || '');
     const port = after === ':' && /\d/.test(s[run.lastIndex + 1] || '');
@@ -127,6 +132,7 @@ function links(s, add) {
     if (i <= 0) continue;
     const nameEnd = at + parts.slice(0, i + 1).join('.').length, whole = nameEnd === run.lastIndex;
     const end = whole && (path || port) ? linkEnd(s, at, nameEnd) : nameEnd;
+    if (tagged && end === nameEnd && TLD_NAME.has(parts[i])) continue;   // @somchai.bike is a name
     dotted(at, end, TLD_NAME.has(parts[i]) && end === nameEnd ? 1 : 4);
   }
   /* a dot written another way, and Thai names */
@@ -175,8 +181,15 @@ const NOT_NAMES = new Set(`the and for you your our are not yes none same here t
   before after when from have can will tomorrow today later now available also number see soon`.split(/\s+/));
 const NOT_HANDLE = /^(?:\d{1,4}[a-z]{1,5}|(?:pcx|nmax|n-max|adv|click|wave|xmax|x-max|aerox|forza|cbr|cb|crf|msx|mt|r|scoopy|lead|grand|filano|vespa|honda|yamaha)-?\d{2,4}[a-z]{0,3})$/;
 
-function accounts(s, add) {
+/* two words joined by a sign or a missing space ("line check-in", "line ok.thanks"), and files: not names */
+const SMALL_WORDS = new Set('a an as at by do go he if in is it me my no of off ok on one or out over so to up us we hi yes self full half first then see check pick drop walk follow e jpg jpeg png gif pdf doc'.split(' '));
+const twoWords = (name) => name.split(/[.-]+/).some((w) => SMALL_WORDS.has(w) || NOT_NAMES.has(w));
+const AMOUNT = /^\d[\d.-]*(?:am|pm|baht|thb|b|k|km|kms|cc|hr|hrs|h|day|days|min|mins|pcs)?$/;   // @1500, @10.30am: a price, a time
+
+function accounts(s, add, shop) {
   let m;
+  if (shop) for (const x of s.matchAll(/(?<![a-z0-9._%+-])@([a-z0-9][a-z0-9._-]*[a-z0-9_])/g))
+    if (/[a-z0-9]{4}/.test(x[1].replace(/[._-]/g, '')) && !AMOUNT.test(x[1])) add('account', x.index, x.index + x[0].length, 2);
   while ((m = ACCOUNT.exec(s))) {
     const [all, join, at, name] = m, start = m.index + all.length - at.length - name.length;
     ACCOUNT.lastIndex = Math.max(m.index + 2, start);   // "line ig: name": the next app's name may be what was read as a name
@@ -185,7 +198,8 @@ function accounts(s, add) {
     if (!letters) { if (/^\d{8,15}$/.test(name) && !/^\d{4}(?:0[1-9]|1[0-2])\d\d$/.test(name)) add('account', start, start + at.length + name.length, 2); continue; }
     if (NOT_NAMES.has(name) || NOT_HANDLE.test(name)) continue;
     const thai = THAI.test(all.slice(0, all.length - at.length - name.length));
-    if (named || mixed || (thai && name.length >= 4)) add('account', start, start + at.length + name.length, 2);
+    const signed = /[a-z0-9][.-][a-z0-9]/.test(name), words = signed && !named && !mixed && twoWords(name);
+    if (named || mixed || (thai && name.length >= 4 && !(words && name.includes('-'))) || (signed && !words && /[a-z]{3}/.test(name))) add('account', start, start + at.length + name.length, 2);
   }
   while ((m = ACCOUNT_BEFORE.exec(s))) if (/[a-z]/.test(m[1]) && /[\d_]/.test(m[1]) && !NOT_HANDLE.test(m[1])) add('account', m.index, m.index + m[1].length, 2);
 }
@@ -272,11 +286,12 @@ function phones(s, add) {
 
 /* ---------- what the rest of the server calls ---------- */
 /** Every contact in the text: [{ kind, start, end, text, maps? }], places in the original string. maps: a real Google Maps link. */
-export function findContacts(text) {
+export function findContacts(text, { sender = 'guest' } = {}) {
+  if (!SENDERS.includes(sender)) throw new TypeError(`findContacts: sender is ${SENDERS.join(' or ')}`);
   if (typeof text !== 'string' || !text) return [];
   const { s, from, to } = plain(text), all = [];
   const add = (kind, start, end, rank) => { if (end > start) all.push({ kind, start: from[start], end: to[end - 1], rank }); };
-  links(s, add); emails(s, add); accounts(s, add); phones(s, add);
+  links(s, add); emails(s, add); accounts(s, add, sender === 'shop'); phones(s, add);
   all.sort((a, b) => a.start - b.start || b.rank - a.rank || b.end - a.end);
   const found = [];
   for (const x of all) {
@@ -296,13 +311,13 @@ export function findContacts(text) {
 }
 
 /** The text with contacts replaced. words: { contact, link }, already in the reader's language: contact stands for everything
-    hidden before paying, link for a link hidden after it. Throws on an unknown mode or missing words rather than let a contact through. */
-export function maskContacts(text, { mode, words } = {}) {
+    hidden before paying, link for a link hidden after it. Throws on an unknown mode or sender, or missing words rather than let a contact through. */
+export function maskContacts(text, { mode, words, sender } = {}) {
   if (!MODES.includes(mode)) throw new TypeError(`maskContacts: mode is ${MODES.join(' or ')}`);
   const word = mode === 'before' ? words?.contact : words?.link;
   if (typeof word !== 'string' || !word) throw new TypeError(`maskContacts: words.${mode === 'before' ? 'contact' : 'link'} is missing`);
   if (typeof text !== 'string') return { text, found: [] };
-  const found = findContacts(text).filter((x) => mode === 'before' || (x.kind === 'link' && !x.maps));
+  const found = findContacts(text, { sender }).filter((x) => mode === 'before' || (x.kind === 'link' && !x.maps));
   let out = '', at = 0;
   for (const x of found) { out += text.slice(at, x.start) + word; at = x.end; }
   return { text: out + text.slice(at), found };
@@ -310,6 +325,6 @@ export function maskContacts(text, { mode, words } = {}) {
 
 /** What a shop types about itself (its description, a caption, a reply): which kinds to take out before it can be saved. */
 export function checkShopText(text) {
-  const found = findContacts(text);
+  const found = findContacts(text, { sender: 'shop' });
   return { ok: !found.length, kinds: KINDS.filter((k) => found.some((x) => x.kind === k)), found };
 }

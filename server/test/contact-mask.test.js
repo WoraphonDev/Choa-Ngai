@@ -115,6 +115,24 @@ hides([
   ['hxxp', 'hxxps://example.com/a', 'hxxps://example.com/a', 'link'], ['invisible', 'exam\u200dple.com', 'exam\u200dple.com', 'link'], ['Thai name', 'ร้านเช่า.com', 'ร้านเช่า.com', 'link'],
 ]);
 
+hides(['kickrent.cm', 'chiangmai-bikes', 'nim.rides.cnx', 'kick_rent'].map((n) => ['a name with a sign', `IG ${n} นะ`, n, 'account']));
+hides([['a name with a sign', 'my line kickrent.cm ok?', 'kickrent.cm', 'account'], ['a site after @', 'ดู @evil-pay.com/x', 'evil-pay.com/x', 'link']]);
+keeps(['line up at 9am', 'line check-in at 9', 'line-by-line', 'the line pick-up point', 'LINE ok.thanks', 'IG photo.jpg', 'line e.g. this one', 'ไลน์ check-in ได้เลย'].map((t) => ['not a name', t]));
+
+test('@name with no app: an account from a shop, left alone from a traveller', () => {
+  const shop = (t) => maskContacts(t, { mode: 'before', words: TH, sender: 'shop' }).text;
+  for (const n of ['@chiangmaibike', '@cm.bike', '@123abcd', '@99bike', '@BIKE', '＠chiangmaibike', '@somchai.bike']) for (const t of [`ทักมาที่ ${n} ได้เลย`, `ทัก${n}นะ`, `(${n}).`]) {
+    assert.equal(shop(t), t.replace(n, TH.contact)); assert.equal(before(t), t); assert.equal(before(t), maskContacts(t, { mode: 'before', words: TH, sender: 'guest' }).text);
+    assert.equal(maskContacts(t, { mode: 'after', words: TH, sender: 'shop' }).text, t);
+    assert.deepEqual(checkShopText(t).kinds, ['account']);
+  }
+  for (const t of ['เจอกัน @ สนามบิน 10.30 น.ครับ', 'Meet @ airport', '@cmx', '2 คัน @1500 บาท', '@10.30', '@10am', '@10.00-18.00', 'ส่งที่ @สนามบิน']) assert.equal(shop(t), t);
+  assert.equal(before('Meet @airport or @hotel'), 'Meet @airport or @hotel');
+  assert.equal(shop('shop@example.com'), TH.contact);
+  assert.equal(maskContacts('https://www.google.com/maps/place/A/@18.78,98.99,17z', { mode: 'after', words: TH, sender: 'shop' }).text, 'https://www.google.com/maps/place/A/@18.78,98.99,17z');
+  for (const sender of ['customer', null]) assert.throws(() => findContacts('x', { sender }), TypeError);
+});
+
 test('two numbers side by side are both hidden', () => {
   assert.equal(before('0812345678/0898765432'), `${TH.contact}/${TH.contact}`);
   assert.equal(before('08123456780898765432'), TH.contact);
@@ -154,12 +172,12 @@ test('places are those of the original text', () => {
 /* the chat takes 4,000 characters (server/routes/customer.js). Ten times that must not take a hundred times as long either */
 test('the longest chat message, and ten times that, is read quickly whatever is in it', () => {
   const bits = ['0', '0 ', '08', '081-', '1.', 'a', 'a.', 'a-', '-', '.', '@', 'a@', 'a@a.', ' ', '  .', '/', ':', '://', 'http://', 'www.', '(', '+', '+6 ', 'line ', 'line:', 'ไลน์', 'ไลน์ ', 'id ', 'ไลน์ id ', 'l i n e ', 'โทร ', 'ก', 'ก.', '\u200b', '0\u200b',
-    '👍', 'о', '12/12 ', '09.00-', '0 0 ', 'o ', 'at ', 'a at ', ' dot ', 'a dot ', '[', 'https://google.com/maps/', '%25', '25-12-2026 ', '\n', 'ﷺ', 'x_'];
+    '👍', 'о', '12/12 ', '09.00-', '0 0 ', 'o ', 'at ', 'a at ', ' dot ', 'a dot ', '[', '@a', '@.', '@a-', 'ig a.', 'https://google.com/maps/', '%25', '25-12-2026 ', '\n', 'ﷺ', 'x_'];
   bits.push('a.com/', 'a.com ', 'a.comก', 'https://a.com/ก');
   before(bits.join(' '));   // warm up
   for (const [size, limit] of [[4000, 250], [40000, 2500]]) for (const b of bits) for (const tail of size > 4000 ? ['!'] : ['', '!', '0812345678', '.com']) {
     const t = b.repeat(Math.ceil(size / b.length)).slice(0, size - tail.length) + tail, t0 = performance.now();
-    before(t); after(t);
+    before(t); maskContacts(t, { mode: 'after', words: TH, sender: 'shop' });
     const ms = performance.now() - t0;
     assert.ok(ms < limit, `${JSON.stringify(b)} × ${size}: ${Math.round(ms)} ms`);
   }
