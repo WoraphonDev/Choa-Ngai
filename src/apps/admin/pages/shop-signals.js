@@ -26,7 +26,7 @@ const drawerHTML = (d) => `<div class="cn-sig">
     ${more(d.cancellations, (x) => `<li><span>การจอง ${ref(x.ref)}</span><small class="cn-muted">${when(x.at)}</small></li>`, `ไม่มีใน ${d.days} วัน`)}</section>
   <section><h3 class="cn-h4">สิ่งที่ทีมงานทำแล้ว</h3>
     ${more(d.steps, (x) => `<li><span>${C.tag(...STEP[x.action])}<br>${esc(x.reason || '')}</span><small class="cn-muted">${esc(x.staff || 'ทีมงาน')}<br>${when(x.createdAt)}</small></li>`, 'ยังไม่มี')}
-    <p>${d.shop.isRecommended && who.role === 'admin' ? C.btn('ถอดป้ายร้านแนะนำ', { size: 'sm', variant: 'danger', icon: 'sparkle', attrs: 'data-step="badge"' }) : ''}
+    <p class="cn-badge__acts">${d.shop.isRecommended && who.role === 'admin' ? C.btn('ถอดป้ายร้านแนะนำ', { size: 'sm', variant: 'danger', icon: 'sparkle', attrs: 'data-step="badge"' }) : ''}
       <a class="gk-btn gk-btn--sm" href="#/shops/${esc(d.shop.id)}">${icon('store')}<span>เปิดหน้าร้านนี้ พักร้านได้ที่นั่น</span></a></p></section></div>`;
 
 const ASK = {

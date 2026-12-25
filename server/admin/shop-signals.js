@@ -34,7 +34,8 @@ const BOOKED = (tx) => tx`
          (b.status = 'cancelled' and b.cancelled_by = 'guest' and b.cancelled_at <= b.free_cancel_until
           and b.moved_to_booking_id is null and b.cannot_supply_at is null and b.overbooking_escalated_at is null
           and not exists (select from booking.bookings a where a.customer_id = b.customer_id and a.shop_id = b.shop_id and a.id <> b.id and not a.unconfirmed
-                            and a.created_at between b.cancelled_at - make_interval(hours => ${REBOOK_HOURS}) and b.cancelled_at + make_interval(hours => ${REBOOK_HOURS}))) is true as counts
+                            and a.created_at between b.cancelled_at - make_interval(hours => ${REBOOK_HOURS}) and b.cancelled_at + make_interval(hours => ${REBOOK_HOURS})
+                            and (a.cancelled_at is null or a.cancelled_at > b.cancelled_at))) is true as counts
   from booking.bookings b left join booking.booking_fees f on f.booking_id = b.id
   where not b.unconfirmed and b.archived_at is null and coalesce(f.paid_at, b.created_at) > now() - make_interval(days => ${DAYS})`;
 
