@@ -79,7 +79,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
              coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest,
              (select m.code from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id order by i.id limit 1) as model`;
     const TODAY = tx`(now() at time zone 'Asia/Bangkok')::date`;
-    const [[money], pickups, returns, [fleet], overbooked, soon, daily, [tax]] = await Promise.all([
+    const [[money], pickups, returns, [fleet], overbooked, soon, daily, [tax], asks] = await Promise.all([
       /* a no-show paid nothing at the shop and owes no commission (commission-report.js counts returned bookings):
          left out of the 30-day money as the 14-day chart leaves it out (QA L2) */
       tx`select count(*) filter (where rental_id is null and created_at > now() - interval '30 days')::int as bookings_30d,
@@ -112,8 +112,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       tx`select count(*)::int as todo from booking.tax_invoices t join booking.bookings b on b.id = coalesce(t.booking_id, t.later_booking_id)   -- the second: for an extension (0099)
          where t.shop_id = ${sid} and t.archived_at is null and t.status = 'requested' and not b.unconfirmed and b.status not in ('awaiting_payment', 'cancelled')
            and case when b.rental_id is not null then b.status = 'picked_up' or b.returned_at is not null else b.payment_mode = 'pay_now' or b.picked_up_at is not null end and booking.tax_invoice_can(b.id) <> 'no'`,
+      /* travellers riding now who wait for an answer to more days (0099), the first to run out first: it ends by itself at the return time as it is (from_at) */
+      tx`select b.ref_no, coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, e.days, e.return_at, e.from_at as answer_by
+         from booking.extensions e join booking.bookings b on b.id = e.booking_id left join booking.booking_guests g on g.booking_id = b.id
+         where b.shop_id = ${sid} and e.status = 'waiting' order by e.from_at, e.id`,
     ]);
-    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo });
+    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo, extensionsWaiting: asks });
   }));
 
   // Codex: read-only monthly commission summary, scoped to the selected shop.

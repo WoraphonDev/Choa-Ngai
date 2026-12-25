@@ -2032,4 +2032,9 @@ export default {
   'ต่อจากการจอง {id}': 'Continues booking {id}',
   'รอลูกค้าจ่าย': 'Waiting for payment',
   'ถึง {time} น.': 'until {time}',
+  'ลูกค้าขอเช่าต่อ รอตอบ {n} รายการ': 'Customers asking for more days: {n} waiting',
+  'ถ้าไม่ตอบก่อนเวลาคืนรถเดิม คำขอหมดอายุ และลูกค้าต้องคืนรถตามเดิม': 'Without an answer before the current return time, the request expires and the customer returns the bike as planned',
+  'ต่ออีก {days} ถึง {day} {time} น.': '{days} more, until {day} {time}',
+  'ตอบก่อน {day} {time} น.': 'Answer before {day} {time}',
+  'ดูและตอบ': 'View and answer',
 };

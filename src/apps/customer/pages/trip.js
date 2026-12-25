@@ -135,11 +135,24 @@ const calendarEvent = (b, shop) => {
   };
 };
 
-export default {
+/** just made, and still so: "ยืนยันแล้ว" and "the shop has it ready" are not said over one cancelled, moved away or without a bike since */
+const justMade = (b, route) => !!route.query.get('new') && b.status === 'confirmed' && !overbookingOf(b);
+/* the shell draws a page's heading when it is opened, not when its body is drawn again, and keeps the line above it between two bookings
+   (a move to another shop): brought up to date here each time the body is */
+function syncHead(app, route) {
+  const box = document.querySelector('.page > .gk-phead'), h1 = box?.querySelector('h1'); if (!h1) return;
+  const now = tripPage.head(undefined, app, route), was = h1.dataset.text, eyebrow = box.querySelector('.gk-phead__eyebrow'), sub = box.querySelector('.gk-phead__text > p'), acts = box.querySelector('.gk-phead__actions');
+  if (was !== now.title) { M.retitle(h1, now.title); if (was) document.title = document.title.replace(was, () => now.title); }
+  if (eyebrow && now.eyebrow) eyebrow.innerHTML = now.eyebrow;
+  if (sub && now.sub) sub.innerHTML = now.sub;
+  if (acts && ['data-cal', 'data-print'].some((x) => now.actions.includes(x) !== !!acts.querySelector(`[${x}]`))) { acts.innerHTML = now.actions; C.bindAll(acts); tripPage.headMount(box, undefined, app, route); }   // new buttons, so none is wired twice
+}
+
+const tripPage = {
   head: (sub, app, route) => {
     const b = current(route);
     if (!b) return { title: T('ไม่พบการจองนี้') };
-    const shop = store.shop(b.shopId), fresh = route.query.get('new');
+    const shop = store.shop(b.shopId), fresh = justMade(b, route);
     return {
       eyebrow: T('หมายเลขการจอง {ref}', { ref: esc(b.id) }),
       title: fresh ? T('ยืนยันการจองแล้ว') : shop.name,
@@ -167,7 +180,7 @@ export default {
     /* not paid for: its time, or that it ran out, is on the payment page (the bell links here) */
     if (unpaid(b)) return `<p>${C.tag(...STATUS[b.status])}</p><a class="gk-btn gk-btn--primary" href="#/booking-payment/${esc(b.id)}">${b.status === 'awaiting_payment' ? T('ไปจ่ายค่าจอง') : T('ดูการจอง')}</a>`;
     const shop = store.shop(b.shopId), city = cityOf(shop.city), [label, tone] = STATUS[b.status];
-    const fresh = route.query.get('new'), active = !b.partOf && ['confirmed', 'riding'].includes(b.status);   // a part is managed at its rental's first booking (0100)
+    const fresh = justMade(b, route), active = !b.partOf && ['confirmed', 'riding'].includes(b.status);   // a part is managed at its rental's first booking (0100)
     const until = freeUntil(b, shop), end = cancelTerms(b), late = datesLate(b), noDates = whyNoDates(b);
     return `
     <a class="cn-back" href="${b.partOf ? `#/trips/${esc(b.partOf.id)}` : '#/trips'}">${icon('chevL')}${b.partOf ? T('กลับไปการเช่านี้') : T('การจองทั้งหมด')}</a>
@@ -254,6 +267,7 @@ export default {
     if (!b && store.remote && !needsLogin() && !tried.has(asked)) { tried.add(asked); store.loadBooking(asked).then(() => app.refresh({ swap: true }), () => {}); }   // a part of a rental is not in the list: opened by its number, it is asked for
     if (!b || unpaid(b)) return;
     const shop = store.shop(b.shopId);
+    syncHead(app, route);
     const tr = C.tracker(el.querySelector('#cn-tracker'), { stages: stages(b), value: STAGE[b.status], finish: true });
     C.bindAll(el.querySelector('.cn-codes'));
     if (route.query.get('new')) {
@@ -455,6 +469,7 @@ export default {
     return () => { offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
   },
 };
+export default tripPage;
 
 /* other dates for the same bikes, at today's prices, if the shop still has them free */
 const altCover = (x) => (x.cover ? x.cover : (shopOf(x.slug) ? shopCover(shopOf(x.slug)) : '/photos/places/cnx-1.jpg'));

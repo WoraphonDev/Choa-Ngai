@@ -52,6 +52,33 @@ const leftText = (t) => { const m = Math.max(0, Math.round((new Date(t) - Date.n
 const fromServer = (x) => ({ booking: x.refNo, model: x.model, guest: x.guest || '', days: x.rentalDays + (x.extendedDays || 0), start: x.fromDay, end: x.toDay, src: 'ota', total: Number(x.totalAmount) / 100 });
 const resRow = (r, what) => `<li class="cn-pres"><img src="${MODELS[r.model] ? modelPhoto(MODELS[r.model], shop()) : ''}" alt=""><span>${r.booking ? `<a href="#/bookings/${r.booking}"><b>${esc(r.guest)}</b></a>` : `<b>${esc(r.guest)}</b>`}<small>${esc(MODELS[r.model]?.name ?? r.model)} · ${daysText(r.days)} · ${dShort(r.start)} – ${dShort(r.end)}</small></span>${C.tag(...SRC[r.src])}<b>${what}</b></li>`;
 
+/** travellers riding now who asked for more days and wait: answered on the booking itself, before the return time as it is */
+const asksHTML = (list) => (list?.length ? `<section class="cn-over" data-rise data-asks role="alert">
+      <div class="cn-over__head">${icon('calendar')}<span><b>${T('ลูกค้าขอเช่าต่อ รอตอบ {n} รายการ', { n: list.length })}</b><small>${T('ถ้าไม่ตอบก่อนเวลาคืนรถเดิม คำขอหมดอายุ และลูกค้าต้องคืนรถตามเดิม')}</small></span></div>
+      ${list.map((x) => `<div class="cn-over__row"><span><a href="#/bookings/${esc(x.refNo)}"><b>${esc(x.guest || T('ลูกค้า'))}</b></a><small>${T('การจอง {id}', { id: esc(x.refNo) })} · ${T('ต่ออีก {days} ถึง {day} {time} น.', { days: daysText(x.days), day: dShort(x.returnAt), time: thaiClock(x.returnAt) })}</small>
+          <span class="cn-over__due">${C.tag(T('เหลือ {time}', { time: leftText(x.answerBy) }), 'warn')}<small>${T('ตอบก่อน {day} {time} น.', { day: dShort(x.answerBy), time: thaiClock(x.answerBy) })}</small></span></span>
+        <span class="cn-over__acts"><a class="gk-btn gk-btn--sm gk-btn--primary" href="#/bookings/${esc(x.refNo)}">${icon('chevR')}<span>${T('ดูและตอบ')}</span></a></span></div>`).join('')}
+    </section>` : '');
+/** left open all day, the overview asks again each minute, and draws itself again only when who waits has changed */
+function keepAsks(app) {
+  let timer = 0, gone = false;
+  const asking = () => store.partnerOverview()?.extensionsWaiting ?? [], key = () => JSON.stringify(asking().map((x) => [x.refNo, x.answerBy, x.days])), was = key();
+  const look = async () => {
+    clearTimeout(timer);
+    if (document.visibilityState === 'visible') await store.syncOverview();
+    if (gone) return;
+    if (key() !== was) {   // and the bookings themselves, loaded before they asked: the page a row opens has the answer buttons
+      await Promise.all(asking().map((x) => store.shopBooking(x.refNo).catch(() => null)));
+      if (!gone) app.refresh();
+      return;
+    }
+    timer = setTimeout(look, 60_000);
+  };
+  document.addEventListener('visibilitychange', look);
+  look();
+  return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', look); };
+}
+
 const overview = {
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : !rate() ? T('ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="${linkTo('customer', `search/${MY_SHOP}`)}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
   body: () => {
@@ -70,7 +97,7 @@ const overview = {
     const soon = ov?.soon ? ov.soon.map(fromServer) : res.filter((r) => r.start > t).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
     const over = store.overbookings(), told = over.filter((b) => b.overbooking?.cannotSupply), pms = over.length > told.length;   // told: the shop said it has no bike and the traveller is choosing (0093)
     return `
-    ${over.length ? `<section class="cn-over" data-rise role="alert">
+    ${asksHTML(ov?.extensionsWaiting)}${over.length ? `<section class="cn-over" data-rise role="alert">
       <div class="cn-over__head">${icon('alert')}<span><b>${pms ? T('จองซ้อน {n} รายการ ต้องจัดการ', { n: over.length }) : T('จัดรถให้ไม่ได้ {n} รายการ', { n: over.length })}</b><small>${!pms ? T('แจ้งลูกค้าแล้วว่าจัดรถให้ไม่ได้ รอลูกค้าย้ายร้านหรือยกเลิก ถ้าจัดรถให้ได้แล้ว ถอนได้ก่อนลูกค้าเลือก') : T('การจองเหล่านี้ยืนยันกับลูกค้าแล้ว แต่ระบบหลังร้าน (PMS) ไม่มีรถว่างให้ หารถให้ลูกค้าแล้วกด "จัดรถทดแทนแล้ว" หรือยกเลิกและแจ้งลูกค้า ภายในเวลาที่กำหนด ถ้าเกินเวลา ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นได้ และทีมงานจะโทรหาร้าน')}</small></span></div>
       ${over.map((b) => `<div class="cn-over__row"><span><a href="#/bookings/${b.id}"><b>${esc(riderName(b))}</b></a><small>${T('การจอง {id}', { id: esc(b.id) })} · ${dShort(b.from)} – ${dShort(b.to)} · ${T('โทร {phone}', { phone: esc(b.guest.phone) })}</small>
           <small class="cn-over__miss">${b.overbooking?.cannotSupply ? T('เหตุผลที่แจ้ง: {reason}', { reason: esc(b.supplyReason) }) : T('ขาด: {list}', { list: (b.pmsShort || []).map((x) => `${esc(MODELS[x.model]?.name ?? x.model)} ${bikesText(x.qty)}`).join(', ') })}</small>
@@ -116,7 +143,8 @@ const overview = {
       /* walk-in rentals are not recorded anywhere: only the bookings, never a made-up second line */
       series: [{ name: T('ผ่าน {brand}', { brand: BRAND }), data: sum('ota'), tone: 'accent' }],
     });
-    return () => chart?.destroy?.();
+    const stop = store.remote ? keepAsks(app) : null;
+    return () => { stop?.(); chart?.destroy?.(); };
   },
 };
 

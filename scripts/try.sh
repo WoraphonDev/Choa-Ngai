@@ -126,6 +126,13 @@ if [ -f "$HOME_DIR/made" ]; then say "เปิดฐานข้อมูล…
 # a child of its own, waited for: a signal is then heard at once
 quietly() { "$@" & wait $!; }
 if ! quietly scripts/db/local-db.sh start > "$LOGS/db.log" 2>&1; then tail -5 "$LOGS/db.log" >&2; stop_with "เปิดฐานข้อมูลไม่ได้ · บันทึกอยู่ที่ $LOGS/db.log"; fi
+# the sample shops as they will be on opening day: no commission (deploy/launch-commission.sh). Once, on data just made; its own
+# record of having run stays in the database. The owner here is the postgres of this folder's own server
+if [ ! -f "$HOME_DIR/made" ]; then
+  if ! quietly env DATABASE_OWNER_URL="postgres://postgres@localhost:$DB_PORT/chounngang" sh deploy/launch-commission.sh --apply > "$LOGS/commission.log" 2>&1; then
+    tail -5 "$LOGS/commission.log" >&2; stop_with "ตั้งค่าคอมมิชชันเป็น 0% ไม่ได้ · บันทึกอยู่ที่ $LOGS/commission.log"
+  fi
+fi
 touch "$HOME_DIR/made"
 if ! quietly scripts/db/local-db.sh migrate > "$LOGS/migrate.log" 2>&1; then
   tail -5 "$LOGS/migrate.log" >&2
