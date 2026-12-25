@@ -6,8 +6,9 @@ import * as M from '@gecko-ui-kit/motion';
 import { confirm, toast } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, specLine, modelPhoto } from '../../../data/catalog.js';
 import { store, riderName } from '../../../store.js';
-import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
+import { BRAND, baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
 import { STATUS, when } from '../../../booking-status.js';
+import { cancelledLine } from '../../../page-words.js';
 import { T } from '../../../i18n.js';
 import { mountHandover, handSay } from './partner-handover.js';
 import { errorText } from '../../../error-words.js';
@@ -55,7 +56,7 @@ export default function bookingPage({ rate }) {
       const late = b.status === 'confirmed' && pickTime(b) <= new Date();
       const cut = commission(b);
       return `
-      <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? T('ลูกค้ายกเลิกเมื่อ {time}', { time: dTime(b.cancelledAt) }) : ''))}</span>
+      <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? cancelledLine(b, dTime(b.cancelledAt), BRAND) : ''))}</span>
         ${b.createdAt ? `<small class="cn-muted">${T('จองเมื่อ {time}', { time: dTime(b.createdAt) })}</small>` : ''}</div>
       <div class="cn-book cn-book--trip">
         <div class="cn-book__main">

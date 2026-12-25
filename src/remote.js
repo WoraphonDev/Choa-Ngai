@@ -135,7 +135,7 @@ pinsFor(me?.user?.id);
 export const availOf = (l, MODELS) => ({
   line: { model: l.model, units: l.units, price: baht(l.basePricePerDay), id: l.id },
   model: MODELS[l.model] || { id: l.model, name: l.modelName, type: l.type, cc: l.engineCc, gear: l.gear, tank: 5, note: '', color: '#8c8f9b' },
-  left: l.left,
+  left: l.left, minDays: l.minRentalDays || 1,
   plans: l.plans.map((p) => ({ id: p.code, perDay: baht(p.quote.perDay), total: baht(p.quote.total), was: baht(p.quote.was), save: baht(p.quote.save),
     deal: p.quote.deal ? { pct: p.quote.deal.discountPct, label: t(p.quote.deal.labelTh) } : null })),
 });

@@ -12,7 +12,7 @@ import { fail } from '../lib/errors.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
-import { notifyReply, notifyStep } from '../lib/notify.js';
+import { guestReadsEn, notifyReply, notifyStep } from '../lib/notify.js';
 import { setupOf, freeSlug, photosOf, pendingChangeOf } from '../lib/onboarding.js';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
@@ -267,9 +267,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     await notifyStep(tx, done);
     /* part of the deposit kept: the traveller's bell says how much and for what (the return email lists it too, FIX-07) */
     if (step.to === 'returned' && handover && Number(handover.depositAmount) > Number(handover.depositReturned)) {
-      const kept = (Number(handover.depositAmount) - Number(handover.depositReturned)) / 100;
-      const why = [[handover.fuelCharge, 'ค่าน้ำมัน'], [handover.lateCharge, 'ค่าคืนรถช้า'], [handover.damageCharge, 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
-      await tx`select core.notify_customer(${b.id}, null, 'booking', ${`ร้านหักมัดจำ ฿${kept.toLocaleString('en-US')}`}, ${why || 'ดูรายละเอียดในหน้าการจอง'})`;
+      const en = await guestReadsEn(tx, b.id), kept = (Number(handover.depositAmount) - Number(handover.depositReturned)) / 100;
+      const why = [[handover.fuelCharge, en ? 'Fuel' : 'ค่าน้ำมัน'], [handover.lateCharge, en ? 'Late return' : 'ค่าคืนรถช้า'], [handover.damageCharge, en ? 'Damage' : 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
+      await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${en ? 'The shop kept from your deposit:' : 'ร้านหักมัดจำ'} ฿${kept.toLocaleString('en-US')}`}, ${why || (en ? 'See the details in your booking' : 'ดูรายละเอียดในหน้าการจอง')})`;
     }
     if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy
     return c.json({ booking: done, handover });
@@ -824,8 +824,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       if (!t) fail(404, 'unknown_thread');
       const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body)
                            values (${c.get('shopId')}, ${id}, 'shop', ${c.get('userId')}, ${input.body}) returning id, created_at`;
-      const [s] = await tx`select name_th from shop.shops where id = ${c.get('shopId')}`;
-      await notifyReply(tx, id, s.nameTh, input.body);
+      const [s] = await tx`select name_th, name_en from shop.shops where id = ${c.get('shopId')}`;
+      await notifyReply(tx, id, s, input.body);
       return c.json({ message: m }, 201);
     });
   });
@@ -869,8 +869,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                where id = ${id}`;
       await audit(tx, c, text ? 'review.reply' : 'review.reply_removed', 'booking.reviews', id, { reply: was.shopReply }, { reply: text });
       if (text && !was.shopReply) {   // the first reply tells the traveller; edits don't ring the bell again
-        const [s] = await tx`select name_th from shop.shops where id = ${c.get('shopId')}`;
-        await tx`select core.notify_customer(${was.bookingId}, null, 'review', ${`${s.nameTh} ตอบรีวิวของคุณ`}, ${text.length > 140 ? `${text.slice(0, 139)}…` : text})`;
+        const [s] = await tx`select name_th, name_en from shop.shops where id = ${c.get('shopId')}`, en = await guestReadsEn(tx, was.bookingId);
+        await tx`select core.notify_customer(${was.bookingId}, null, 'review', ${en ? `${s.nameEn || s.nameTh} replied to your review` : `${s.nameTh} ตอบรีวิวของคุณ`}, ${text.length > 140 ? `${text.slice(0, 139)}…` : text})`;
       }
       const [row] = await tx`select ${REVIEW(tx)} from booking.reviews r join booking.bookings b on b.id = r.booking_id where r.id = ${id}`;
       return c.json({ review: (await named(tx, [row]))[0] });

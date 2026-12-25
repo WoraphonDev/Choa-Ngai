@@ -150,7 +150,7 @@ describe('trips and activities', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     const [mail] = await worker`select payload from sys.outbox where event_type = 'email.tour_cancelled' and aggregate_id = (select id from tour.bookings where ref_no = ${b.ref})`;
     assert.equal(mail.payload.cancelReason, 'คลื่นลมแรง');
     const [bell] = await worker`select title from core.notifications where link = ${`#/tours/booking/${b.ref}`} order by id desc limit 1`;
-    assert.match(bell.title, /ยกเลิกรอบ/);
+    assert.match(bell.title, /^The organiser cancelled /);   // this account reads English, like its email (ลค-10)
     assert.equal((await book({ day: thDay(5), adults: 1 })).status, 409);   // departure_closed
     assert.equal((await shopApi(`/tour-departures/${trip.departures[0].id}/open`, { method: 'POST', body: { day: thDay(5) } })).status, 200);
 

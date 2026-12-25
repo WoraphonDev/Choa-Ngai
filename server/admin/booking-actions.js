@@ -38,9 +38,12 @@ export const staffNotesOf = (tx, bookingId) => tx`
   from booking.staff_notes n left join core.users u on u.id = n.created_by
   where n.booking_id = ${bookingId} and n.archived_at is null order by n.created_at, n.id`;
 
-/* the traveller's bell, written by the team's role (core.notify_customer is for the shop's own staff) */
-const guestBell = (tx, b, title, bodyText) => tx`insert into core.notifications (user_id, shop_id, kind, title, body, link)
-  values (${b.customerId}, ${b.shopId}, 'booking', ${title}, ${bodyText}, ${`#/trips/${b.refNo}`})`;
+/* the traveller's bell, written by the team's role (core.notify_customer is for the shop's own staff).
+   No shop_id: a row with one is the shop's bell, and the customer site leaves it out (0037). th, en: [title, body] */
+const guestBell = (tx, b, th, en) => {
+  const [title, bodyText] = b.customerLanguage === 'en' ? en : th;
+  return tx`insert into core.notifications (user_id, kind, title, body, link) values (${b.customerId}, 'booking', ${title}, ${bodyText}, ${`#/trips/${b.refNo}`})`;
+};
 const shopBell = (tx, b, title, bodyText) => tx`select shop.notify_team(${b.shopId}, 'booking', ${title}, ${bodyText}, ${`/partner/#/bookings/${b.refNo}`}, false)`;
 const baht = (satang) => `฿${(Number(satang) / 100).toLocaleString('th-TH')}`;
 
@@ -72,7 +75,10 @@ export async function cancelAsTeam(tx, c, audit, b, input) {
   await queueAfterChange(tx, b.id, 'cancel');
   await queueTeamMail(tx, 'cancelled', b.id, { guest: input.notifyGuest, shop: input.notifyShop,
     cancelFee: fee, cancelReason: reason, cancelledBy: by, byTeam: true, tripsGone: trips });
-  if (input.notifyGuest) await guestBell(tx, b, `ยกเลิกการจองที่ ${b.shopName} แล้ว`, `${b.refNo} · ${reason}${fee ? ` · ค่ายกเลิก ${baht(fee)}` : ' · ไม่มีค่ายกเลิก'}`);
+  if (input.notifyGuest) {
+    await guestBell(tx, b, [`ยกเลิกการจองที่ ${b.shopName} แล้ว`, `${b.refNo} · ${reason}${fee ? ` · ค่ายกเลิก ${baht(fee)}` : ' · ไม่มีค่ายกเลิก'}`],
+      [`Your booking at ${b.shopNameEn || b.shopName} is cancelled`, `${b.refNo} · ${nameNow('cancel_reason', input.reason, 'en')}${input.detail ? ` · ${input.detail}` : ''}${fee ? ` · Cancellation fee ${baht(fee)}` : ' · No cancellation fee'}`]);
+  }
   if (input.notifyShop) await shopBell(tx, b, `ทีมงานยกเลิกการจอง ${b.refNo}`, reason);
   return { fee, trips };
 }
@@ -113,7 +119,8 @@ export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
                values (${b.shopId}, ${b.id}, 'no_show', 'platform', ${tx.json({ status: b.status })}, ${tx.json(after)})`;
       await audit(tx, c, { shopId: b.shopId, action: 'booking.no_show', entityType: 'booking.bookings', entityId: b.id, before: { status: b.status }, after, why: input.reason });
       await tx`select booking.release_inventory(${b.id})`;
-      await guestBell(tx, b, `บันทึกว่าคุณไม่ได้มารับรถที่ ${b.shopName}`, 'ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจองนี้');
+      await guestBell(tx, b, [`บันทึกว่าคุณไม่ได้มารับรถที่ ${b.shopName}`, 'ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจองนี้'],
+        [`Recorded that you didn't pick up your bike at ${b.shopNameEn || b.shopName}`, 'If this is wrong, message the shop from this booking']);
       await shopBell(tx, b, `ทีมงานตั้ง ${b.refNo} เป็นไม่มารับรถ`, input.reason);
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
     });

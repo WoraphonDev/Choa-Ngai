@@ -12,6 +12,7 @@ import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
 import { bindPriceWords, priceWords } from '../price-words.js';
+import { loadProblem, shopTooShort } from '../../../page-words.js';
 
 const PAGE = 6;
 const blank = () => ({ price: null, plan: [], types: [], gears: [], cc: [], score: [], fac: [] });
@@ -71,7 +72,7 @@ function compute(s, f) {
     const matched = store.avail(shop, s).filter((a) => (!f.types.length || f.types.includes(a.model.type)) && (!f.gears.length || f.gears.includes(a.model.gear)) && (!f.cc.length || f.cc.includes(ccBand(a.model.cc))));
     if (!matched.length) continue;
     const open = matched.filter((a) => a.left > 0);
-    if (!open.length) { if (!f.price && !f.plan.length) out.push({ shop, offers: [], soldOut: true }); continue; }
+    if (!open.length) { if (!f.price && !f.plan.length) out.push({ shop, offers: [], soldOut: true, minDays: shopTooShort(matched, store.days()) }); continue; }
     const offers = open.map((a) => {
       const plans = a.plans.filter((p) => (!f.plan.includes('free') || p.id !== 'nonref') && (!f.plan.includes('full') || p.id === 'full'));
       const best = [...plans].sort((x, y) => x.total - y.total)[0];
@@ -103,7 +104,7 @@ const filtersHTML = () => `<div class="cn-filters__in">
 </div>`;
 
 /* ad: false, or where the sponsored place is ('search_top' above the list, 'search_inline' between shops) */
-function card({ shop, offers, soldOut }, s, days, { ad = false } = {}) {
+function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) {
   const o = offers[0], city = cityOf(shop.city);
   const href = `#/search/${shop.id}`;
   const more = offers.length - 1;
@@ -127,7 +128,7 @@ function card({ shop, offers, soldOut }, s, days, { ad = false } = {}) {
           <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => esc(facLabel(k))).join(' · ')}</p>
           ${o.left <= 2 ? `<p class="cn-left">${icon('zap')}${T(o.left === 1 ? 'เหลือเพียง {n} คันในราคานี้·1' : 'เหลือเพียง {n} คันในราคานี้', { n: o.left })}</p>` : ''}
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
-        : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
+        : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : minDays ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
         <div class="cn-res__buy">
           ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b></span><small>${baht(o.best.perDay)}${T('/วัน')} · ${priceWords(shop, o.best.total)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`
@@ -223,16 +224,16 @@ export default {
     off.push(() => { ads.forEach((a) => a?.destroy?.()); watch?.disconnect(); mapRun++; map?.destroy(); view.map = false; view.area = null; blockMapBackground(false); document.documentElement.classList.remove('cn-mapopen'); });
     const pickMini = (id, scroll) => miniEl.querySelectorAll('.cn-mini').forEach((c) => { const on = c.dataset.shop === id; c.classList.toggle('is-picked', on); if (on && scroll) c.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); });
     /* the shops beside the map: small cards, every one of them (no pages here) */
-    const mini = ({ shop, offers }) => { const o = offers[0]; return `<a class="cn-mini ${o ? '' : 'is-sold'}" href="#/search/${shop.id}" data-shop="${shop.id}">
+    const mini = ({ shop, offers, minDays }) => { const o = offers[0]; return `<a class="cn-mini ${o ? '' : 'is-sold'}" href="#/search/${shop.id}" data-shop="${shop.id}">
       <img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy">
       <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(shop.name)}</b><span class="cn-score__n">${shop.score.toFixed(1)}</span></span>
         <small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${shop.reviews} ${T('รีวิว')}</small>
-        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b><small>${daysText(days)}</small></span>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
+        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b><small>${daysText(days)}</small></span>` : minDays ? `<small>${T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays })}</small>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
 
     /* the map: one pin per shop; a pin picks the shop's card in the list and opens the same card over the map.
        It stays while filters change (pins are swapped in place); moving it searches the part on screen. */
     const points = () => pins.map((r) => { const o = r.offers[0], sh = r.shop; return {
-      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.total)}` : `${sh.name} (${T('รถเต็ม')})`, tone: o ? '' : 'sold',
+      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.total)}` : `${sh.name} (${r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : T('รถเต็ม')})`, tone: o ? '' : 'sold',
       /* a phone shows the picked shop's card along the lower edge, so a pop-up over the small map would only repeat it */
       html: innerWidth <= 760 ? '' : mini(r),
     }; });
@@ -404,7 +405,7 @@ export default {
     if (store.availReady(s)) draw();
     else {
       listEl.innerHTML = T('<p class="cn-loading">กำลังหารถว่าง…</p>');
-      store.loadAvail(s).then(() => { if (alive) { draw(); paintBars(); } }, () => { if (alive) listEl.innerHTML = C.empty('alert', T('โหลดรถว่างไม่สำเร็จ'), T('ตรวจการเชื่อมต่อแล้วลองอีกครั้ง'), `<a class="gk-btn gk-btn--primary" href="${esc(location.hash)}">${T('ลองอีกครั้ง')}</a>`); });
+      store.loadAvail(s).then(() => { if (alive) { draw(); paintBars(); } }, (e) => { if (alive) listEl.innerHTML = C.empty('alert', T('โหลดรถว่างไม่สำเร็จ'), esc(loadProblem(e)), `<a class="gk-btn gk-btn--primary" href="${esc(location.hash)}">${T('ลองอีกครั้ง')}</a>`); });
     }
     return () => { off.forEach((f) => f()); pager?.destroy?.(); };
   },

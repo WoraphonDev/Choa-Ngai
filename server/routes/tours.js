@@ -31,6 +31,7 @@ import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { guestForShop } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
+import { when as whenIn } from '../lib/notify.js';
 import { TOUR_LIMITS as L } from '../../src/data/tours.js';
 import { mustChoose } from '../lib/choices.js';   // trip categories: catalog.choices 'tour_category' (0062)
 
@@ -211,8 +212,10 @@ export async function insertTourBooking(tx, uid, t, input, { bikeId = null } = {
   await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_booked', ${tx.json({ ...mailOf(b, shop?.language), ...shopMailExtra(b) })})`;
   await teamBell(tx, t.shopId, 'booking', `จองทริปใหม่ · ${shortName(b.firstName, b.lastName)}`,
     `${b.titleTh} · ${when(b.startAt)} · ${b.adults + (b.children || 0)} คน`, '/partner/#/tours/day', { event: 'tour_booked' });
+  const en = me?.language === 'en';
   await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
-           values (${uid}, 'booking', ${`จองทริปแล้ว: ${b.titleTh}`}, ${`${when(b.startAt)} · ${b.shopNameTh} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${uid})`;
+           values (${uid}, 'booking', ${en ? `Trip booked: ${b.titleEn || b.titleTh}` : `จองทริปแล้ว: ${b.titleTh}`},
+                   ${en ? `${whenIn(b.startAt, en)} · ${b.shopNameEn || b.shopNameTh} · Pay the organiser on the day` : `${when(b.startAt)} · ${b.shopNameTh} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${uid})`;
   return { id, pin, b };
 }
 
@@ -494,7 +497,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       const { pin } = parse(z.object({ pin: z.string().regex(/^\d{4,8}$/).optional() }), await c.req.json().catch(() => ({})));
       if (pin) { const v = await checkTourPin(c, pin); if (!v.ok) pinError(v, fail); }
       return asShop(c, async (tx) => {
-        const [b] = await tx`select tb.id, tb.status, tb.start_at, t.title_th from tour.bookings tb join tour.trips t on t.id = tb.trip_id
+        const [b] = await tx`select tb.id, tb.status, tb.start_at, t.title_th, t.title_en from tour.bookings tb join tour.trips t on t.id = tb.trip_id
                              where tb.ref_no = ${parse(ref, c.req.param('ref'))} and tb.shop_id = ${c.get('shopId')}`;   // no FOR UPDATE: RLS would hide one already settled
         if (!b) fail(404, 'unknown_booking');
         if (b.status !== 'confirmed') fail(409, 'not_confirmed', { status: b.status });
@@ -502,7 +505,11 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
         const [done] = await tx`update tour.bookings set status = ${status}, ${status === 'attended' ? tx`attended_at` : tx`no_show_at`} = now() where id = ${b.id} and status = 'confirmed' returning id`;
         if (!done) fail(409, 'not_confirmed');
         await audit(tx, c, `tour_booking.${status}`, 'tour.bookings', b.id, { status: 'confirmed' }, { status, pinChecked: !!pin });
-        if (status === 'no_show') await tx`select tour.notify_customer(${b.id}, ${`ผู้จัดบันทึกว่าคุณไม่ได้มา: ${b.titleTh}`}, 'ถ้าไม่ถูกต้อง ติดต่อผู้จัดจากหน้าการจองทริป')`;
+        if (status === 'no_show') {
+          const [{ en }] = await tx`select tour.customer_language(${b.id}) = 'en' as en`;
+          await tx`select tour.notify_customer(${b.id}, ${en ? `The organiser recorded that you didn't come: ${b.titleEn || b.titleTh}` : `ผู้จัดบันทึกว่าคุณไม่ได้มา: ${b.titleTh}`},
+                   ${en ? 'If this is wrong, contact the organiser from your trip booking' : 'ถ้าไม่ถูกต้อง ติดต่อผู้จัดจากหน้าการจองทริป'})`;
+        }
         const [after] = await tx`${BOOKING_SQL(tx)} where b.id = ${b.id}`;
         return c.json({ booking: bookingOut(after, storage, { shop: true }) });
       });
@@ -531,7 +538,8 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
         const [{ lang }] = await tx`select tour.customer_language(${bid}) as lang`;
         await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_cancelled', 'tour.bookings', ${bid}, ${tx.json({ ...mailOf(b, lang), to: b.email })})`;
         await tx`select tour.queue_shop_mail(${bid}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(b, shop?.language), ...shopMailExtra(b) })})`;
-        await tx`select tour.notify_customer(${bid}, ${`ผู้จัดยกเลิกรอบ ${when(b.startAt)}: ${b.titleTh}`}, ${`เหตุผล: ${input.reason} · ไม่มีค่าใช้จ่าย`})`;
+        await tx`select tour.notify_customer(${bid}, ${lang === 'en' ? `The organiser cancelled ${whenIn(b.startAt, true)}: ${b.titleEn || b.titleTh}` : `ผู้จัดยกเลิกรอบ ${when(b.startAt)}: ${b.titleTh}`},
+                 ${lang === 'en' ? `Reason: ${input.reason} · Nothing to pay` : `เหตุผล: ${input.reason} · ไม่มีค่าใช้จ่าย`})`;
       }
       await audit(tx, c, 'tour.departure_close', 'tour.departure_days', `${id}:${input.day}`, null, { cancelled: list.length }, input.reason);
       return c.json({ closed: true, cancelled: list.length });
