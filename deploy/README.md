@@ -115,6 +115,7 @@ for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=
 ```
 แทน `example.com` ทุกที่ด้วยโดเมนจริง:
 - `SITE_HOST`, `ADMIN_HOST`, `PARTNER_HOST`, `PUBLIC_URL`, `BETTER_AUTH_URL`, `ADMIN_URL`, `PARTNER_URL`, `TRUSTED_ORIGINS`
+- `ADMIN_URL` = ที่อยู่หลังบ้าน เช่น `https://admin.โดเมนของคุณ` (ชื่อเดียวกับ `ADMIN_HOST`) ถ้าไม่ใส่ `docker compose` API และหลังบ้านจะไม่เริ่ม เพราะหลังบ้านจะรับการเข้าสู่ระบบของเว็บลูกค้าแทน
 - `PARTNER_URL` = ที่อยู่เว็บร้าน เช่น `https://partner.โดเมนของคุณ` (ชื่อเดียวกับ `PARTNER_HOST` ไม่มี `/` ต่อท้าย) ถ้าไม่ใส่ `docker compose` และ API จะไม่เริ่ม
 - `PASSKEY_RP_ID` = โดเมนหลัก ไม่มี `admin.` หรือ `partner.` นำหน้า passkey เดียวจึงใช้ได้ทั้งสามเว็บ
 - ถ้าเปิดปุ่ม Google หรือ LINE ให้เพิ่ม callback ที่ผู้ให้บริการทั้งสองที่อยู่: `https://โดเมนของคุณ/api/auth/callback/google` และ `https://partner.โดเมนของคุณ/api/auth/callback/google` (LINE ลงท้ายด้วย `/line`)
@@ -221,7 +222,7 @@ docker compose run --rm --entrypoint sh -v chounngang_backups:/restore backup-up
 
 ## ทดลองทั้งชุดในเครื่องก่อนมีโดเมน
 ```bash
-cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk
+cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · ADMIN_URL=http://admin.localhost:8080 · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 ```
 เปิด `http://localhost:8080` (เว็บหลัก) `http://partner.localhost:8080` (เว็บร้าน) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง

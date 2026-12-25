@@ -37,7 +37,7 @@ test('the API does not start in production without PARTNER_URL, and says what to
   const key = Buffer.alloc(32, 7).toString('base64');
   const out = await new Promise((done) => {
     const p = spawn(process.execPath, ['server/index.js'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), stdio: ['ignore', 'pipe', 'pipe'],
-      env: { PATH: process.env.PATH, NODE_ENV: 'production', TRUST_PROXY: '2', BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: SITE, PMS_SECRET_KEY: key, PIN_HASH_KEY: key,
+      env: { PATH: process.env.PATH, NODE_ENV: 'production', TRUST_PROXY: '2', BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: SITE, ADMIN_URL: ADMIN, PMS_SECRET_KEY: key, PIN_HASH_KEY: key,
         DATABASE_URL: 'postgres://x:x@127.0.0.1:1/x', DATABASE_WORKER_URL: 'postgres://x:x@127.0.0.1:1/x', PORT: '0' } });
     let text = ''; p.stdout.on('data', (d) => { text += d; }); p.stderr.on('data', (d) => { text += d; });
     const t = setTimeout(() => p.kill('SIGKILL'), 20000);

@@ -30,7 +30,7 @@ function written(service) {
 }
 /** what that container is given for a deploy/.env */
 const given = (service, dotenv) => Object.fromEntries(Object.entries(written(service))
-  .map(([k, v]) => [k, v.replace(/\$\{([A-Z0-9_]+)(?::-([^}]*))?\}/g, (_, name, otherwise = '') => dotenv[name] || otherwise)]));
+  .map(([k, v]) => [k, v.replace(/\$\{([A-Z0-9_]+)(?::([-?])([^}]*))?\}/g, (_, name, how, word = '') => dotenv[name] || (how === '-' ? word : ''))]));
 
 const API_KEY = ['AKIDAPI', 'api/secret+key'], ADMIN_KEY = ['AKIDADMIN', 'admin/secret+key'];
 const SECRET = 'test-secret-'.padEnd(40, 'x');

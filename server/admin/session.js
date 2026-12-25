@@ -10,7 +10,8 @@
    A back office session lasts maxHours (ADMIN_SESSION_HOURS, default 12) from the moment of signing in
    (auth.session."createdAt", which Better Auth does not move when it extends a session): after that the team member
    signs in again (401 admin_session_expired). The session itself is left alone, so on a single address
-   (no ADMIN_URL) the customer and shop sites keep working with it. */
+   (no ADMIN_URL: a developer's machine, production does not start without it) the customer and shop sites keep working
+   with it. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const COOKIES = /(?:^|;\s*)(?:__Secure-)?chounngang\.session_token=([^;]+)/g;
