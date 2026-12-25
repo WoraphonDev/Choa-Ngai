@@ -36,7 +36,8 @@ const dueCard = (inv, checkout) => `<article class="gk-card cn-inv${inv.pastDue 
   <header class="cn-inv__head"><h2 class="cn-inv__month">${T('รอบบริการ {month}', { month: period(inv.periodMonth) })}</h2>${dueTag(inv)}</header>
   <p class="cn-inv__amount">${money(inv.balance)}</p>
   <dl class="cn-inv__lines">
-    <div><dt>${T('ค่าคอมมิชชัน {n} การจอง', { n: inv.bookingCount })}</dt><dd>${money(inv.commission)}</dd></div>
+    ${inv.commission || !inv.plusFee ? `<div><dt>${T('ค่าคอมมิชชัน {n} การจอง', { n: inv.bookingCount })}</dt><dd>${money(inv.commission)}</dd></div>` : ''}
+    ${inv.plusFee ? `<div><dt>${T('ค่าร้านแนะนำพลัส')}</dt><dd>${money(inv.plusFee)}</dd></div>` : ''}
     <div><dt>${T('ค่าโฆษณา')}</dt><dd>${money(inv.advertising)}</dd></div>
     <div><dt>${T('ภาษีมูลค่าเพิ่ม')}</dt><dd>${money(inv.vat)}</dd></div>
     ${paid(inv) > 0 ? `<div><dt>${T('ชำระแล้ว')}</dt><dd>−${money(paid(inv))}</dd></div>` : ''}
@@ -48,6 +49,12 @@ const dueCard = (inv, checkout) => `<article class="gk-card cn-inv${inv.pastDue 
   </div>
   ${paid(inv) > 0 ? receipts(inv) : ''}
 </article>`;
+
+/* paying by bank transfer: where to, from the back office's settings, or whom to ask while they are not set */
+const payHow = (t) => `<section class="gk-card cn-inv__pay"><h3 class="cn-h4">${T('วิธีชำระ: โอนเงิน')}</h3>${t ? `<dl class="cn-inv__lines">
+    <div><dt>${T('ธนาคาร')}</dt><dd>${esc(t.bank)}</dd></div><div><dt>${T('ชื่อบัญชี')}</dt><dd>${esc(t.name)}</dd></div><div><dt>${T('เลขบัญชี')}</dt><dd>${esc(t.no)}</dd></div></dl>
+  <p class="cn-muted">${T('โอนตามยอดในใบแจ้งหนี้ แล้วส่งหลักฐานพร้อมเลขที่ใบแจ้งหนี้ให้ทีมงาน ใบเสร็จจะขึ้นในประวัติเมื่อทีมงานบันทึกแล้ว')}</p>`
+  : `<p class="cn-muted">${T('ติดต่อทีมงานเพื่อขอเลขบัญชีสำหรับโอน พร้อมแจ้งเลขที่ใบแจ้งหนี้')}</p>`}</section>`;
 
 const historyRow = (inv) => `<li class="cn-inv__row">
   <div class="cn-inv__row-main">
@@ -71,7 +78,7 @@ export default {
     const shop = store.me()?.shops?.[0]?.shopId;
     const out = el.querySelector('[data-invoices]'), tabs = el.querySelector('[data-tabs]');
     const status = el.querySelector('[data-download-status]');
-    let invoices = [], hasMore = false, checkout = false, tab = null, active = true;
+    let invoices = [], hasMore = false, checkout = false, transfer = null, tab = null, active = true;
 
     const root = el.querySelector('.cn-invs');
     const draw = () => {
@@ -85,7 +92,7 @@ export default {
           <h2 class="cn-invs__label">${due.length ? T('ต้องชำระ · {n} ใบ', { n: due.length }) : T('ต้องชำระ')}</h2>
           ${due.length
             ? `<div class="cn-invs__due">${due.map((inv) => dueCard(inv, checkout)).join('')}</div>
-              <p class="cn-muted cn-invs__note">${T('โอนเงินเองแล้ว? ส่งหลักฐานและเลขอ้างอิงให้ทีมงาน {brand} ทีมงานจะบันทึกยอดและส่งใบเสร็จให้')}</p>`
+              ${payHow(transfer)}`
             : `<div class="gk-card">${C.empty('check', T('ไม่มียอดค้างชำระ'), T('ใบแจ้งหนี้ที่ชำระแล้วอยู่ในประวัติ'))}</div>`}
         </section>
         <section class="cn-invs__pane cn-invs__pane--history">
@@ -103,7 +110,7 @@ export default {
         if (!active) return;
         invoices = invoices.concat(page.invoices);
         hasMore = page.hasMore;
-        checkout = page.checkoutEnabled;
+        checkout = page.checkoutEnabled; transfer = page.transfer;
         draw();
       } catch {
         if (active) out.innerHTML = `<p class="cn-muted">${T('โหลดใบแจ้งหนี้ไม่สำเร็จ')}</p>`;

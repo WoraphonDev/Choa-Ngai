@@ -52,6 +52,14 @@ INSERT INTO sys.audit_log (action, entity_type, entity_id, risk, after, reason, 
   SELECT 'shop.commission_launch_undo', 'launch', id::text, 'risky', jsonb_build_object('changes', (SELECT count(*) FROM changes)), 'ย้อนการปรับค่าคอม 0% ของวันเปิดใช้จริง', 'deploy:launch-commission' FROM run;
 
 \else
+-- เคยทำจริงแล้วและยังไม่ได้ย้อน: หยุด ไม่อย่างนั้นอัตราที่ทีมงานตั้งให้ร้านหลังวันเปิดจะกลายเป็น 0% อีกครั้ง
+DO $$ DECLARE d timestamptz; BEGIN
+  SELECT a.created_at INTO d FROM sys.audit_log a WHERE a.action = 'shop.commission_launch'
+     AND NOT EXISTS (SELECT 1 FROM sys.audit_log u WHERE u.action = 'shop.commission_launch_undo' AND u.entity_id = a.entity_id) ORDER BY a.created_at DESC LIMIT 1;
+  IF d IS NOT NULL THEN
+    RAISE EXCEPTION 'หยุด: ทำจริงไปแล้วเมื่อ % ไม่ได้เปลี่ยนอะไร · สั่งอีกครั้งจะทับอัตราที่ทีมงานตั้งหลังจากนั้น · ถ้าต้องทำใหม่ ย้อนก่อนด้วย --undo --apply', to_char(d, 'YYYY-MM-DD HH24:MI');
+  END IF;
+END $$;
 -- ค่าเดิมของทุกอย่างที่จะเปลี่ยน ก่อนแตะอะไร
 CREATE TEMP TABLE old_shops ON COMMIT DROP AS
   SELECT s.id, s.name_th, s.commission_rate AS rate, s.is_preferred AS preferred, coalesce(p.preferred_enabled, false) AS promo_on, p.preferred_since AS promo_since

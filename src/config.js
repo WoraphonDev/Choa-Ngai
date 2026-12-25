@@ -15,8 +15,6 @@ export const SAMPLE_BID = 3;                // what the sample shops bid per cli
     cannot be read. Money in satang, percent as 0–1. Change a default in the migration's after/ file too. */
 export const SETTINGS = {
   'commission.rate': 0.12,               // what a shop pays on a booking that happened (a new shop gets this rate)
-  'commission.preferred_rate': 0.15,     // in the Preferred programme: more commission for a better place in "แนะนำ"
-  'preferred.min_score': 8.0,            // a shop needs this review score to join it
   'insurance.small_per_day': 8000,       // full insurance per bike per day: up to 160cc
   'insurance.mid_per_day': 15000,        // 161–400cc
   'insurance.big_per_day': 25000,        // over 400cc
@@ -59,6 +57,7 @@ export const SETTINGS = {
   'badge.launch_reviews': 2, 'badge.launch_rentals': 3, 'badge.later_reviews': 5, 'badge.later_rentals': 10,
   'badge.min_score': 8, 'badge.cancel_max': 1, 'badge.cancel_over': 50, 'badge.cancel_share': 0.02,
   'badge.returns_on_time': 0.9, 'badge.return_hours': 24, 'badge.chat_on_time': 0.9, 'badge.chat_hours': 24, 'badge.days': 90,
+  'plus.rate': 0.03,                     // ร้านแนะนำพลัส (0103): of the booking fee's base, billed to the shop each month
   'badge.new_shop_days': 60,             // "ร้านใหม่" for this many days, the day the team opened the shop being day 1
   'legal.document_keep_days': 90,        // an application's papers are deleted this long after the team decided
 };
@@ -67,8 +66,6 @@ export const insuranceKey = (cc) => (cc <= 160 ? 'insurance.small_per_day' : cc 
 
 /* the same settings under the names the pages use; live bindings, so a page that reads them when it draws sees applySettings */
 export let COMMISSION = SETTINGS['commission.rate'];
-export let PREFERRED_COMMISSION = SETTINGS['commission.preferred_rate'];
-export let PREFERRED_MIN_SCORE = SETTINGS['preferred.min_score'];
 export let REVIEW_DAYS = SETTINGS['review.days'];
 export let INDEX_MIN = SETTINGS['seo.index_min'];
 export let BOOKING_RECORDS_YEARS = SETTINGS['legal.booking_records_years'];
@@ -78,8 +75,6 @@ export let DOCUMENT_KEEP_DAYS = SETTINGS['legal.document_keep_days'];
 export function applySettings(values = {}) {
   for (const k of Object.keys(SETTINGS)) if (typeof values[k] === typeof SETTINGS[k]) SETTINGS[k] = values[k];
   COMMISSION = SETTINGS['commission.rate'];
-  PREFERRED_COMMISSION = SETTINGS['commission.preferred_rate'];
-  PREFERRED_MIN_SCORE = SETTINGS['preferred.min_score'];
   REVIEW_DAYS = SETTINGS['review.days'];
   INDEX_MIN = SETTINGS['seo.index_min'];
   BOOKING_RECORDS_YEARS = SETTINGS['legal.booking_records_years'];
