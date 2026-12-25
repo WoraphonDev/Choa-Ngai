@@ -35,7 +35,7 @@ export const rateAgain = (el, done) => el.addEventListener('click', async (e) =>
 export const shareLines = (price, registered) => {
   if (rate() == null) return noRate();
   const s = shopShare(price, { rate: rate(), registered });
-  const rows = [[T('ลูกค้าจ่าย'), s.price], [T('ค่าคอมมิชชัน {pct}', { pct: pct() }), -s.fee], s.fee && [T('VAT ของค่าคอมมิชชัน'), -s.feeVat],
+  const rows = [[T('ค่าเช่าที่ลูกค้าจ่าย'), s.price], s.fee && [T('ค่าคอมมิชชัน {pct}', { pct: pct() }), -s.fee], s.fee && [T('VAT ของค่าคอมมิชชัน'), -s.feeVat],
     [T('ร้านได้รับ'), s.left, 'is-total'], registered && [T('VAT ที่ร้านต้องนำส่ง'), s.vat]].filter(Boolean);
   return `<dl class="cn-sums">${rows.map(([k, n, cls = '']) => `<div class="${cls}"><dt>${k}</dt><dd>${bahtSatang(n)}</dd></div>`).join('')}</dl>`;
 };
@@ -44,12 +44,11 @@ export const shareLines = (price, registered) => {
 export const splitHTML = (price, registered) => {
   if (!charged(price) || rate() == null) return '';   // a model from the PMS with no price yet · no commission: priceBar says so once
   const s = shopShare(charged(price), { rate: rate(), registered });
-  return `<dl><div class="is-left"><dt>${T('ร้านได้รับ')}</dt><dd>${bahtSatang(s.left)}</dd></div><div><dt>${T('ค่าคอมฯ {pct}', { pct: pct() })}</dt><dd>${bahtSatang(s.fee)}</dd></div>
-    ${s.fee ? `<div><dt>${T('VAT ค่าคอมฯ')}</dt><dd>${bahtSatang(s.feeVat)}</dd></div>` : ''}${registered ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(s.vat)}</dd></div>` : ''}</dl>`;
+  return `<dl><div class="is-left"><dt>${T('ร้านได้รับ')}</dt><dd>${bahtSatang(s.left)}</dd></div>${s.fee ? `<div><dt>${T('ค่าคอมฯ {pct}', { pct: pct() })}</dt><dd>${bahtSatang(s.fee)}</dd></div><div><dt>${T('VAT ค่าคอมฯ')}</dt><dd>${bahtSatang(s.feeVat)}</dd></div>` : ''}${registered ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(s.vat)}</dd></div>` : ''}</dl>`;
 };
 
 /** the line above the list: what a price here means, and the calculator for whoever sets prices */
-export const priceBar = (registered, canEdit) => `<div class="cn-pricebar"><p>${registered ? T('ราคาที่ตั้ง<b>รวม VAT แล้ว</b> ลูกค้าจ่ายเท่านี้') : T('ร้านไม่ได้จด VAT ลูกค้าจ่ายเท่าราคาที่ตั้ง')}</p>
+export const priceBar = (registered, canEdit) => `<div class="cn-pricebar"><p>${registered ? T('ราคาที่ตั้ง<b>รวม VAT แล้ว</b> ลูกค้าจ่ายค่าเช่าที่ร้านเท่านี้') : T('ร้านไม่ได้จด VAT ลูกค้าจ่ายค่าเช่าที่ร้านเท่าราคาที่ตั้ง')} · ${T('ราคาบนเว็บสูงกว่านี้ เพราะรวมค่าจองที่ลูกค้าจ่ายให้เว็บ')}</p>
   ${canEdit ? (rate() == null ? noRate() : C.btn(T('คำนวณราคา'), { size: 'sm', attrs: 'data-calc aria-haspopup="dialog"' })) : ''}</div>`;
 
 /** "คำนวณราคา": type what the shop wants to be left with, read what to ask. A pop-over by the button; where the keyboard is

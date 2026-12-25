@@ -20,7 +20,7 @@ function details(shop, anchor) {
       ${shop.suspendedReason ? `<p class="cn-susp__why"><small>${T('เหตุผลจากทีมงาน')}</small>${esc(shop.suspendedReason)}</p>` : ''}
       <div class="cn-susp__lists">
         <div class="is-ok"><b>${C.icon('check')} ${T('ยังทำได้ตามปกติ')}</b><ul>
-          <li>${T('ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน ยกเลิก')}</li>
+          <li>${T('ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน แจ้งเมื่อจัดรถให้ไม่ได้')}</li>
           <li>${T('ตอบข้อความ รีวิว และคำถามของลูกค้า')}</li>
           <li>${T('แก้รุ่นรถ ราคา และข้อมูลร้าน')}</li></ul></div>
         <div class="is-no"><b>${C.icon('close')} ${T('ระหว่างถูกระงับ')}</b><ul>
@@ -60,7 +60,7 @@ function closingDetails(shop, anchor) {
       ${shop.closeReason ? `<p class="cn-susp__why"><small>${T('เหตุผลจากทีมงาน')}</small>${esc(shop.closeReason)}</p>` : ''}
       <div class="cn-susp__lists">
         <div class="is-ok"><b>${C.icon('check')} ${T('ยังทำได้')}</b><ul>
-          ${closing ? `<li>${T('ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน ยกเลิก')}</li><li>${T('ตอบข้อความของลูกค้าที่จองไว้')}</li>` : ''}
+          ${closing ? `<li>${T('ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน แจ้งเมื่อจัดรถให้ไม่ได้')}</li><li>${T('ตอบข้อความของลูกค้าที่จองไว้')}</li>` : ''}
           <li>${T('ดูการจองเก่าและรายงาน')}</li></ul></div>
         <div class="is-no"><b>${C.icon('close')} ${closing ? T('ระหว่างกำลังปิด') : T('หลังปิดร้าน')}</b><ul>
           <li>${T('ร้านไม่ขึ้นในผลค้นหา และเปิดหน้าร้านไม่ได้')}</li>

@@ -84,11 +84,11 @@ const detail = (s, anchor) => {
         const role = roles?.value || s.role, note = noteBox.value.trim();
         if (role === s.role && note === (s.note || '')) { toast(say({ code: 'unchanged' })); return; }
         if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           await adm(`/staff/${s.userId}`, { method: 'PUT', body: { role, note, reason: why.value.trim(), rowVersion: s.rowVersion } });
           close(); toast('บันทึกแล้ว'); reload();
-        } catch (err) { e.currentTarget.disabled = false; toast(say(err), { warn: true }); }
+        } catch (err) { btn.disabled = false; toast(say(err), { warn: true }); }
       });
       box.querySelector('[data-remove]').addEventListener('click', () => { close(); remove(s); });
     },
@@ -127,11 +127,11 @@ const add = (anchor, back = null) => {
       box.querySelector('[data-ok]').addEventListener('click', async (e) => {
         if (!email.checkValidity()) { email.setCustomValidity('ใส่อีเมลให้ถูกต้อง'); email.reportValidity(); return; }
         if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           await adm('/staff', { method: 'POST', body: { email: email.value.trim(), role: roles?.value || 'support', note: f.elements.note.value.trim(), reason: why.value.trim() } });
           close(); toast(back ? 'เพิ่มกลับเข้าทีมแล้ว' : 'เพิ่มเข้าทีมแล้ว'); tab = 'on'; reload();
-        } catch (err) { e.currentTarget.disabled = false; toast(say(err), { warn: true }); }
+        } catch (err) { btn.disabled = false; toast(say(err), { warn: true }); }
       });
       (back ? why : email).focus();
     },

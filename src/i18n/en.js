@@ -1931,7 +1931,6 @@ export default {
   "<b>ไม่คืนค่าจอง {amount}</b> เพราะพ้นเวลายกเลิกฟรีแล้ว": "<b>The {amount} booking fee is not refunded</b> because free cancellation has ended",
   "disabled data-tip=\"ร้านจัดรถให้ไม่ได้ เลือกร้านอื่นหรือยกเลิกแทน\"": "disabled data-tip=\"The shop has no bike for you. Choose another shop or cancel instead\"",
   "{dates} · ย้ายไปร้านใหม่ไม่เสียค่าจองเพิ่ม จ่ายค่าเช่าตามราคาร้านใหม่": "{dates} · No new booking fee when you move. You pay the new shop's rental price",
-  "การจองเดิม {ref} ถูกยกเลิกเมื่อย้ายสำเร็จ ค่าจองที่จ่ายแล้วใช้ต่อได้ ไม่เสียเพิ่ม ชื่อและเบอร์โทรใช้ชุดเดิม": "Your booking {ref} is cancelled once the move goes through. The booking fee you paid carries over, with nothing more to pay. Same name and phone number",
   "ค่าจองที่ต้องคืนให้คุณ {amount} (ยังไม่ได้โอน)": "Booking fee to be refunded {amount} (not sent yet)",
   "ยกเลิกตอนนี้:": "If you cancel now:",
   "ย้ายไป {shop} แล้ว ไม่เสียค่าจองเพิ่ม": "Moved to {shop}. No new booking fee",
@@ -1999,4 +1998,10 @@ export default {
   "{shops} ร้าน · {n} คัน · {min}–{max}": "{shops} shops · {n} bikes · {min}–{max}",
   "{shops} ร้าน · {n} คัน · {min}–{max}·1": "{shops} shop · {n} bikes · {min}–{max}",
   "{shops} ร้าน · เริ่มต้น {min} ราคารวมสำหรับ 1 วัน": "{shops} shops · from {min}, total price for 1 day",
+  /* moving to another shop, and the place a bike is brought to */
+  "ชื่อที่พักยาวเกินไป ใส่ได้ไม่เกิน {n} ตัวอักษร": "The name of the place is too long: {n} characters at most",
+  "ราคาที่เห็นคือค่าเช่าที่จ่ายร้านใหม่ตอนรับรถ": "The price here is the rental you pay the new shop at pick-up.",
+  "ค่าจอง {amount} ที่จ่ายแล้วใช้ต่อ ไม่ต้องจ่ายเพิ่ม": "The {amount} booking fee you paid carries over, with nothing more to pay.",
+  "การจองเดิม {ref} ถูกยกเลิกเมื่อย้ายสำเร็จ ชื่อและเบอร์โทรใช้ชุดเดิม": "Your booking {ref} is cancelled once the move goes through. Same name and phone number",
+  "ค่าเช่าที่จ่ายร้านใหม่": "Rental paid to the new shop",
 };

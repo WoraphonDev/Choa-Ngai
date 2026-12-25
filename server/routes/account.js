@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, personName, posesAsTeam, userId } from '../lib/http.js';
+import { chatsOf } from '../lib/chat.js';
 import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
 import { travellerDetail } from './customer.js';
@@ -84,9 +85,11 @@ export function accountRoutes(sql, worker) {
     const ids = await tx`select id from booking.bookings where customer_id = ${uid} order by created_at`;
     const bookings = await Promise.all(ids.map((x) => travellerDetail(tx, tx`b.id = ${x.id}`)));
     const saved = await tx`select s.slug, s.name_th, ss.created_at from core.saved_shops ss join shop.shops s on s.id = ss.shop_id where ss.user_id = ${uid} and ss.archived_at is null`;
-    const messages = await tx`select t.id as thread_id, s.slug as shop, m.sender_type, m.body, m.created_at
-      from msg.threads t join msg.messages m on m.thread_id = t.id join shop.shops s on s.id = t.shop_id
-      where t.customer_id = ${uid} order by m.created_at`;
+    /* as the chat shows them now (lib/chat.js): a contact sent while a booking stood is hidden again once none does */
+    const threads = await tx`select t.id, t.shop_id, s.slug as shop from msg.threads t join shop.shops s on s.id = t.shop_id where t.customer_id = ${uid}`;
+    const chats = await chatsOf(tx, threads);
+    const messages = threads.flatMap((t) => chats.get(t.id).messages.map((m) => ({ threadId: t.id, shop: t.shop, senderType: m.senderType, body: m.body, createdAt: m.createdAt })))
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     const signIn = await worker`select "providerId" as provider, "createdAt" as linked_at from auth.account where "userId" = ${uid}`;
     /* the rest of what is kept about you (PDPA right of access, QA L25): questions to shops, the bell, trip bookings,
        shop applications and the devices signed in (no session keys) */
