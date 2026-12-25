@@ -143,7 +143,8 @@ export const bookingPage = {
           <p class="cn-bad" data-err hidden></p>
           <div class="cn-bkact__acts">${C.btn('ไม่ดู', { size: 'sm', attrs: 'data-close' })}${C.btn('เปิดดูแชต', { size: 'sm', variant: 'primary', icon: 'chat', attrs: 'data-submit' })}</div></form>` : '';
       return `<section class="gk-card cn-bkact"><h2 class="cn-h3">จัดการการจอง</h2>
-        ${open || out ? '' : `<p class="cn-muted">การจองนี้${BOOKING[b.status]?.[0] || esc(b.status)}แล้ว ${b.status === 'no_show' ? 'ถ้าบันทึกผิด แก้กลับได้ถ้ารถยังว่าง' : 'ไม่มีอะไรให้ยกเลิกหรือตั้งเป็นไม่มา'}</p>`}
+        ${open || out ? '' : `<p class="cn-muted">${b.status === 'awaiting_payment' ? 'รอลูกค้าจ่ายค่าจอง ถ้าไม่จ่ายทันเวลา ระบบปล่อยรถเอง'
+          : b.status === 'payment_expired' ? 'ลูกค้าไม่ได้จ่ายค่าจองทันเวลา ระบบปล่อยรถแล้ว' : `การจองนี้${BOOKING[b.status]?.[0] || esc(b.status)}แล้ว`} ${b.status === 'no_show' ? 'ถ้าบันทึกผิด แก้กลับได้ถ้ารถยังว่าง' : 'ไม่มีอะไรให้ยกเลิกหรือตั้งเป็นไม่มา'}</p>`}
         ${choosing ? `<p class="cn-busy">${icon('alert')}<span>ร้านจัดรถให้ไม่ได้ ลูกค้าย้ายร้านหรือยกเลิกเองได้${b.cannotSupplyAt ? ` ถ้าไม่เลือกก่อน ${when(b.pickAt)} ระบบจะยกเลิกให้` : ''}</span></p>` : ''}
         ${part}
         <div class="cn-bkact__btns">
@@ -189,6 +190,10 @@ export const bookingPage = {
           ['รวม', `<b>${satang(b.totalAmount)}</b>`], Number(b.payNowAmount) > 0 && ['จ่ายออนไลน์', satang(b.payNowAmount)], ['ชำระที่ร้าน', satang(b.payAtShopAmount)], ['มัดจำที่ร้าน', satang(b.depositAmount)],
           ['ค่าคอมมิชชัน', `${satang(b.commissionAmount)} (${Math.round(Number(b.commissionRate) * 100)}%)`],
           b.cancelFee != null && b.status === 'cancelled' && ['ค่ายกเลิกของร้าน', satang(b.cancelFee)],
+          /* held for its booking fee: how much, and until when · never paid: nothing to give back */
+          b.unconfirmed && s.bookingFee && ['ค่าจอง', b.status === 'awaiting_payment'
+            ? `<b>${satang(s.bookingFee.feeAmount)}</b> <small class="cn-muted">ยังไม่ได้จ่าย${s.bookingFee.expiresAt ? ` · จ่ายก่อน ${when(s.bookingFee.expiresAt)}` : ''}</small>`
+            : `${satang(s.bookingFee.feeAmount)} <small class="cn-muted">ไม่ได้จ่าย ไม่มียอดที่ต้องคืน</small>`],
           s.bookingFee?.paidAt && ['ค่าจองที่จ่ายแล้ว', satang(s.bookingFee.paidAmount)],
           ...(s.dateChanges || []).map((d) => [{ awaiting_payment: 'รอจ่ายส่วนต่าง', paid: 'จ่ายส่วนต่างแล้ว', expired: 'ส่วนต่างหมดเวลา', cancelled: 'เลิกขอเปลี่ยนวัน' }[d.status],
             `${satang(d.dueAmount)} <small class="cn-muted">เปลี่ยนเป็น ${when(d.pickAt)} – ${when(d.returnAt)}${d.status === 'awaiting_payment' ? ` · จ่ายก่อน ${when(d.expiresAt)} วันเดิมยังมีผล` : ''}</small>`]),
