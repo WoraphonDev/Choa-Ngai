@@ -6,12 +6,14 @@ import * as M from '@gecko-ui-kit/motion';
 import { confirm, toast } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, specLine, modelPhoto } from '../../../data/catalog.js';
 import { store, riderName } from '../../../store.js';
-import { BRAND, baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
+import { BRAND, baht, bahtSatang, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
 import { STATUS, when } from '../../../booking-status.js';
 import { cancelledLine } from '../../../page-words.js';
 import { T } from '../../../i18n.js';
 import { mountHandover, handSay } from './partner-handover.js';
 import { errorText } from '../../../error-words.js';
+import { payoutsOpen } from '../../../payouts.js';
+import { vatDue } from '../../../shop-share.js';
 import { openTaxRequest, taxTag } from './partner-tax-invoices.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
@@ -134,8 +136,9 @@ export default function bookingPage({ rate }) {
               <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
               <div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>
               <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total - cut)}</b></dd></div>
+              ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total, cut))}</dd></div>` : ''}
             </dl>
-            <p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>`}
+            ${b.payNow && !payoutsOpen() ? '' : `<p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>`}`}
           </div>
         </aside>
       </div>`;

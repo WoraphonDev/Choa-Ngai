@@ -1,4 +1,4 @@
-/* ธุรกิจและบัญชีรับเงิน (0053, 0079, server/routes/partner-business.js): three cards, each sent to the team and checked on
+/* ธุรกิจและภาษี (0053, 0079, server/routes/partner-business.js): three cards, each sent to the team and checked on
    its own: who the shop is for the tax papers, its VAT registration (with the ภ.พ.20), and where its money goes (with a
    page of the bank book). A card's button comes once something in it has changed. Beside them, once there is room: where
    the checks stand, and what the shop is left with from a price with and without VAT.
@@ -20,6 +20,7 @@ import { addressChecks, addressFields, bindAddress } from '../../../address-fiel
 import { errorText } from '../../../error-words.js';
 import { showPdf } from '../../../tax-doc.js';
 import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
+import { payoutsOpen } from '../../../payouts.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 /* every answer has all three parts. The price page's sums are told here, not once the form is done: the owner may have left the page by then */
@@ -31,7 +32,7 @@ const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · a bank since archived stays on the account that has it */
 const banksWith = (code) => { const live = choicePairs('bank', LANG); return [['', T('เลือกธนาคาร')], ...(code && !live.some(([c]) => c === code) ? [...live, [code, choiceName('bank', code, LANG)]] : live)]; };
 
-const SAY = { owner_only: T('เฉพาะเจ้าของร้านดูและแก้บัญชีรับเงินได้'), bad_tax_id: T('เลขไม่ถูกต้อง ตรวจให้ครบ 13 หลัก'),
+const SAY = { owner_only: T('เฉพาะเจ้าของร้านดูและแก้หน้านี้ได้'), bad_tax_id: T('เลขไม่ถูกต้อง ตรวจให้ครบ 13 หลัก'),
   bad_promptpay: T('พร้อมเพย์ใช้เบอร์มือถือ 10 หลัก หรือเลข 13 หลัก'), bad_account: T('เลขบัญชีเป็นตัวเลข 10–15 หลัก'),
   bank_pair: T('เลือกธนาคารคู่กับเลขบัญชี'), bad_branch: T('รหัสสาขาเป็นตัวเลข 5 หลัก'), bad_vat_day: T('วันที่ต้องไม่เกินวันนี้'),
   address_missing: T('กรอกที่อยู่ให้ครบ'), bad_postcode: T('รหัสไปรษณีย์มี 5 หลัก'), bad_place: T('จังหวัด อำเภอ และตำบลไม่ตรงกัน เลือกใหม่อีกครั้ง'),
@@ -69,10 +70,10 @@ const PARTS = {
     body: (v, d) => ({ entityType: v.entityType, legalName: v.legalName.trim(), taxId: digits(v.taxId), branchCode: hasBranch(v, d) ? digits(v.branchCode) : '00000', address: cleanAddress(v.address) }),
     /* the account and the ภ.พ.20 were checked against this name and number */
     ask: (v, d) => {
-      const x = d.identity, after = [d.payout?.status === 'approved' && T('บัญชีรับเงิน'), d.vat && (d.vat.status === 'approved' || d.vat.stillInForce) && T('ทะเบียน VAT')].filter(Boolean);
+      const x = d.identity, paid = payoutsOpen() && d.payout?.status === 'approved', after = [paid && T('บัญชีรับเงิน'), d.vat && (d.vat.status === 'approved' || d.vat.stillInForce) && T('ทะเบียน VAT')].filter(Boolean);
       if (!x || !after.length || (x.entityType === v.entityType && x.legalName === v.legalName.trim() && x.taxId === digits(v.taxId))) return null;
       return { title: T('เปลี่ยนชื่อหรือเลขผู้เสียภาษี?'), ok: T('ส่งให้ทีมงานตรวจ'),
-        body: `${T('ทีมงานต้องตรวจใหม่ด้วย: {list}', { list: after.join(', ') })}${d.payout?.status === 'approved' ? ` · ${T('ระหว่างรอตรวจยังไม่โอนเงินค่าเช่าให้ร้าน')}` : ''}` };
+        body: `${T('ทีมงานต้องตรวจใหม่ด้วย: {list}', { list: after.join(', ') })}${paid ? ` · ${T('ระหว่างรอตรวจยังไม่โอนเงินค่าเช่าให้ร้าน')}` : ''}` };
     },
   },
   vat: {
@@ -108,7 +109,7 @@ const PARTS = {
     ask: (v, d) => (d.payout?.status === 'approved' ? { title: T('แก้บัญชีที่ผ่านการตรวจแล้ว?'), ok: T('ส่งให้ทีมงานตรวจ'), body: T('ทีมงานต้องตรวจใหม่ ระหว่างรอตรวจยังไม่โอนเงินค่าเช่าให้ร้าน') } : null),
   },
 };
-const KEYS = Object.keys(PARTS);
+const KEYS = Object.keys(PARTS).filter((k) => k !== 'payout' || payoutsOpen());   // closed: what the shop gave stays with the server
 const bankFields = (v, bankLabel, noLabel) => `${C.field(bankLabel, C.select(banksWith(v.bankCode), v.bankCode, 'name="bankCode"'))}${C.field(noLabel, text('bankAccountNo', v.bankAccountNo, 'inputmode="numeric" maxlength="20"'))}`;
 const fileField = (k) => `<div class="gk-field"><span>${PARTS[k].file.label}</span><div data-file></div></div>`;
 const fileHTML = (b) => `<div class="cn-biz__file">${icon(b.mime === 'application/pdf' ? 'file' : 'image')}<span>${esc(b.name)}</span>
@@ -118,16 +119,16 @@ const fileHTML = (b) => `<div class="cn-biz__file">${icon(b.mime === 'applicatio
 let model = '';
 const shareHTML = (registered) => {
   const fleet = store.shop(MY_SHOP)?.fleet || [], line = fleet.find((x) => x.model === model) || fleet[0];
-  return `<div class="cn-biz__sharehead"><h2 class="cn-h3">${T('ร้านได้เท่าไร')}</h2>${fleet.length ? C.select(fleet.map((x) => [x.model, MODELS[x.model]?.name ?? x.model]), line.model, `data-model aria-label="${T('รุ่นรถ')}"`) : ''}</div>
+  return `<div class="cn-biz__sharehead"><h2 class="cn-h3">${T('ร้านได้รับเท่าไร')}</h2>${fleet.length ? C.select(fleet.map((x) => [x.model, MODELS[x.model]?.name ?? x.model]), line.model, `data-model aria-label="${T('รุ่นรถ')}"`) : ''}</div>
     ${shareLines(charged(line?.price || 250), registered)}
     <p class="cn-muted">${registered ? T('ต่อวัน · ราคาที่ตั้งรวม VAT แล้ว ลูกค้าทุกคนจ่ายเท่ากัน') : T('ต่อวัน · ร้านที่ไม่ได้จด VAT ไม่ต้องนำส่ง VAT ของค่าเช่า')}</p>`;
 };
 
 export default {
-  head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ธุรกิจและบัญชีรับเงิน'), sub: T('ใช้ออกใบกำกับภาษีและโอนเงินค่าเช่าให้ร้าน · ทีมงานตรวจก่อนใช้จริง') }),
+  head: () => ({ eyebrow: T('ร้านของคุณ'), title: T('ธุรกิจและภาษี'), sub: T('ใช้ออกใบกำกับภาษีให้ลูกค้า · ทีมงานตรวจก่อนใช้จริง') }),
   body: () => (store.remote
     ? `<div class="cn-biz" data-biz><p class="cn-loading">${T('กำลังโหลด…')}</p></div>`
-    : C.empty('store', T('ใช้ได้เมื่อต่อกับเซิร์ฟเวอร์'), T('หน้านี้เก็บข้อมูลภาษีและบัญชีรับเงินจริงในฐานข้อมูล'))),
+    : C.empty('store', T('ใช้ได้เมื่อต่อกับเซิร์ฟเวอร์'), T('หน้านี้เก็บข้อมูลธุรกิจและภาษีจริงในฐานข้อมูล'))),
   mount(el) {
     const box = el.querySelector('[data-biz]'); if (!box) return;
     let gone = false, d = null;
@@ -245,7 +246,7 @@ export default {
     call('').then((r) => { if (!gone) { d = r; draw(); } })
       .catch((err) => {
         if (gone) return;
-        box.innerHTML = err.code === 'owner_only' ? C.empty('lock', T('เฉพาะเจ้าของร้าน'), T('ข้อมูลภาษีและบัญชีรับเงินเห็นและแก้ได้เฉพาะเจ้าของร้าน'))
+        box.innerHTML = err.code === 'owner_only' ? C.empty('lock', T('เฉพาะเจ้าของร้าน'), T('ข้อมูลธุรกิจและภาษีเห็นและแก้ได้เฉพาะเจ้าของร้าน'))
           : `<p class="cn-busy">${T('โหลดไม่ได้ ลองใหม่อีกครั้ง')}</p>`;
       });
     return () => { gone = true; for (const k of KEYS) live[k]?.(); };

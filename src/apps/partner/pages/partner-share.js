@@ -1,5 +1,6 @@
 /* What the shop is left with from a price: under every model on รุ่นรถและราคา, and "คำนวณราคา", the other way round (what
-   to ask to be left with an amount). ธุรกิจและบัญชีรับเงิน shows the same sum. The figures are of the price the traveller
+   to ask to be left with an amount). ธุรกิจและภาษี shows the same sum. The VAT a registered shop hands on
+   is a line of its own after what it receives (src/shop-share.js). The figures are of the price the traveller
    pays: a price set between two of the site's steps (pricing.round_to, ฿5) is charged at the nearest one.
    Mockup B in mockups/payment-method (shop-vat.js). */
 import * as C from '@gecko-ui-kit/components';
@@ -34,17 +35,17 @@ export const rateAgain = (el, done) => el.addEventListener('click', async (e) =>
 export const shareLines = (price, registered) => {
   if (rate() == null) return noRate();
   const s = shopShare(price, { rate: rate(), registered });
-  const rows = [[T('ลูกค้าจ่าย'), s.price], [T('ค่าคอมมิชชัน {pct}', { pct: pct() }), -s.fee],
-    registered ? [T('VAT 7% ที่ร้านนำส่ง'), -s.vat] : [T('VAT ของค่าคอมมิชชัน'), -s.feeVat], [T('ร้านได้'), s.left]];
-  return `<dl class="cn-sums">${rows.map(([k, n], i) => `<div class="${i === rows.length - 1 ? 'is-total' : ''}"><dt>${k}</dt><dd>${bahtSatang(n)}</dd></div>`).join('')}</dl>`;
+  const rows = [[T('ลูกค้าจ่าย'), s.price], [T('ค่าคอมมิชชัน {pct}', { pct: pct() }), -s.fee], s.fee && [T('VAT ของค่าคอมมิชชัน'), -s.feeVat],
+    [T('ร้านได้รับ'), s.left, 'is-total'], registered && [T('VAT ที่ร้านต้องนำส่ง'), s.vat]].filter(Boolean);
+  return `<dl class="cn-sums">${rows.map(([k, n, cls = '']) => `<div class="${cls}"><dt>${k}</dt><dd>${bahtSatang(n)}</dd></div>`).join('')}</dl>`;
 };
 
 /** the same in one strip, under a model */
 export const splitHTML = (price, registered) => {
   if (!charged(price) || rate() == null) return '';   // a model from the PMS with no price yet · no commission: priceBar says so once
   const s = shopShare(charged(price), { rate: rate(), registered });
-  return `<dl><div class="is-left"><dt>${T('ร้านได้')}</dt><dd>${bahtSatang(s.left)}</dd></div><div><dt>${T('ค่าคอมฯ {pct}', { pct: pct() })}</dt><dd>${bahtSatang(s.fee)}</dd></div>
-    <div><dt>${registered ? 'VAT 7%' : T('VAT ค่าคอมฯ')}</dt><dd>${bahtSatang(registered ? s.vat : s.feeVat)}</dd></div></dl>`;
+  return `<dl><div class="is-left"><dt>${T('ร้านได้รับ')}</dt><dd>${bahtSatang(s.left)}</dd></div><div><dt>${T('ค่าคอมฯ {pct}', { pct: pct() })}</dt><dd>${bahtSatang(s.fee)}</dd></div>
+    ${s.fee ? `<div><dt>${T('VAT ค่าคอมฯ')}</dt><dd>${bahtSatang(s.feeVat)}</dd></div>` : ''}${registered ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(s.vat)}</dd></div>` : ''}</dl>`;
 };
 
 /** the line above the list: what a price here means, and the calculator for whoever sets prices */
@@ -63,7 +64,7 @@ export const openCalc = (btn, { start, registered }) => {
     const field = p.querySelector('.cn-calc input'), ask = p.querySelector('[data-ask]'), lines = p.querySelector('[data-lines]');
     const show = () => {
       const want = /^\d{1,5}$/.test(field.value.trim()) ? +field.value : 0;
-      const price = want ? priceToGet(want, { rate: rate(), registered, step: step(), min: PRICE_MIN }) : 0;
+      const price = want ? priceToGet(want, { rate: rate(), step: step(), min: PRICE_MIN }) : 0;
       const bad = !want ? T('ใส่ตัวเลข 1 บาทขึ้นไป') : !price || price > PRICE_MAX ? T('ใส่ยอดที่น้อยกว่านี้') : '';
       ask.innerHTML = bad ? '' : T('ตั้ง <b>{price}</b>', { price: baht(price) });
       lines.innerHTML = bad ? `<p class="cn-bad">${icon('alert')}${bad}</p>` : shareLines(price, registered);

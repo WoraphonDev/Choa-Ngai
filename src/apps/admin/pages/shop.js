@@ -1,7 +1,7 @@
 /* หลังบ้าน › ร้านเช่า › หน้าร้าน (#/shops/<id>, 0058, docs/CONTENT-AUDIT.md A5 A6, mockups A5 B and A6 C in
    output/design/shop-page-commission-reject). The shop on the left (who, how to reach them, the commission, what the
    team does to it), the tabs on the right: ภาพรวม (30 days in numbers, what waits, the latest history), ข้อมูลร้าน,
-   รถ, ธุรกิจและบัญชี, การจอง, การเงิน (the base commission and a promo for some days that goes back by itself), บันทึก.
+   รถ, ธุรกิจและภาษี, การจอง, การเงิน (the base commission and a promo for some days that goes back by itself), บันทึก.
    On a phone the card comes first, then the tabs. Buttons open in place: a drawer, a complaint's drawer, or the tab;
    only real links (a booking, the shop's public page) go somewhere else. Server: server/admin/shop-page.js. */
 import * as C from '@gecko-ui-kit/components';
@@ -9,6 +9,7 @@ import { toast, drawer, modal } from '@gecko-ui-kit/overlays';
 import { adm, satang, when, day, tagOf, SHOP, BOOKING, problem, askReason, who, note } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
+import { payoutsOpen } from '../../../payouts.js';
 import { twoDecimals } from '../../../percent.js';
 import { reviewHTML, businessBody, bindBusiness, partsWaiting, kv } from './shops.js';
 import { openCase, STATUS as CASE } from './cases.js';
@@ -77,7 +78,7 @@ export default {
     let s = null, tab = 'over', gone = false;
     const cache = {};   // what a tab loaded: setup, business, bookings
 
-    const tabsOf = () => [['over', 'ภาพรวม'], ['info', 'ข้อมูลร้าน'], ['bikes', 'รถ', s.fleet.units], ['biz', 'ธุรกิจและบัญชี'],
+    const tabsOf = () => [['over', 'ภาพรวม'], ['info', 'ข้อมูลร้าน'], ['bikes', 'รถ', s.fleet.units], ['biz', 'ธุรกิจและภาษี'],
       ['book', 'การจอง', s.kpi.upcoming || undefined], ['money', 'การเงิน'], ['notes', 'บันทึก', s.notesCount || undefined]];
 
     const cardHTML = () => {
@@ -86,7 +87,7 @@ export default {
       return `<aside class="gk-card cn-shp__card">
         <div class="cn-shp__who">${sh.photo ? `<img class="cn-shp__logo" src="${esc(sh.photo)}" alt="">` : `<span class="cn-shp__logo">${initials(sh)}</span>`}
           <div><b>${esc(sh.nameTh)}</b><small class="cn-muted">${esc(sh.nameEn || '')}${sh.nameEn ? ' · ' : ''}${esc(sh.city)}</small></div></div>
-        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${partsWaiting(sh) ? C.tag('ธุรกิจรอตรวจ', 'warn') : sh.payoutStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : ''}${sh.vatStatus === 'approved' ? C.tag('จด VAT', 'good') : ''}</div>
+        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${partsWaiting(sh) ? C.tag('ธุรกิจรอตรวจ', 'warn') : payoutsOpen() && sh.payoutStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : ''}${sh.vatStatus === 'approved' ? C.tag('จด VAT', 'good') : ''}</div>
         <div class="cn-shp__lines">
           ${owner ? `<span>${icon('user')}<span>${esc(owner.displayName || '—')} (${owner.role === 'owner' ? 'เจ้าของ' : 'ทีมร้าน'})</span></span>` : ''}
           ${sh.phone ? `<span>${icon('phone')}<a href="tel:${esc(sh.phone)}">${esc(sh.phone)}</a></span>` : ''}
@@ -129,7 +130,7 @@ export default {
       if (deal) items.push(`<button type="button" data-go="money">${icon('calendar')}<span><b>ค่าคอมโปร ${pct(deal.rate)} ${onDay(deal.startsOn)} – ${onDay(deal.endsOn)}</b><small>${running ? 'ใช้อยู่ตอนนี้ · ' : ''}แล้วกลับเป็น ${pct(sh.commissionRate)} เอง</small></span>${icon('chevR')}</button>`);
       if (sh.status === 'closing') items.push(`<button type="button" data-go="book">${icon('lock')}<span><b>ร้านกำลังปิด · ${onDay(sh.closesOn)}</b><small>เหลือการจอง ${s.live.live} รายการ ดูแลให้จบก่อนร้านปิด</small></span>${icon('chevR')}</button>`);
       const wait = partsWaiting(sh);
-      if (wait) items.push(`<button type="button" data-go="biz">${icon('wallet')}<span><b>รอตรวจ: ${wait}</b><small>${sh.payoutStatus === 'submitted' ? 'เงินออนไลน์โอนให้ร้านได้หลังอนุมัติบัญชีรับเงิน' : 'ร้านได้อีเมลเมื่อตรวจเสร็จ'}</small></span>${icon('chevR')}</button>`);
+      if (wait) items.push(`<button type="button" data-go="biz">${icon('wallet')}<span><b>รอตรวจ: ${wait}</b><small>${payoutsOpen() && sh.payoutStatus === 'submitted' ? 'เงินออนไลน์โอนให้ร้านได้หลังอนุมัติบัญชีรับเงิน' : 'ร้านได้อีเมลเมื่อตรวจเสร็จ'}</small></span>${icon('chevR')}</button>`);
       if (sh.status === 'pending' && sh.openRequestedAt) items.push(`<button type="button" data-go="info">${icon('send')}<span><b>ร้านส่งให้ตรวจเพื่อเปิด</b><small>ส่งเมื่อ ${when(sh.openRequestedAt)} · ตรวจและเปิดได้ที่หน้ารายชื่อร้าน</small></span>${icon('chevR')}</button>`);
       return { n: items.length, html: items.length ? `<div class="cn-shp__todo">${items.join('')}</div>` : '<p class="cn-muted">ไม่มีงานค้าง</p>' };
     };

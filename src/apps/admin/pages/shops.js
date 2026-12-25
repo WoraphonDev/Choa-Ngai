@@ -10,12 +10,14 @@ import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
 import { pdfView } from '../../../pdf-view.js';
 import { addressLine } from '../../../data/address.js';
+import { payoutsOpen } from '../../../payouts.js';
 
 let status = 'all', q = '';
 const STEP = { profile: 'ข้อมูลร้าน', location: 'ที่อยู่และแผนที่', bikes: 'รุ่นรถและราคา' };
-/* ธุรกิจและบัญชีรับเงิน (0053, 0079): three parts the shop's owner sends, each checked on its own before any money or tax
-   invoice depends on it. A shop without a VAT part has not registered */
-const PARTS = { identity: 'ผู้ประกอบการ', vat: 'ทะเบียน VAT', payout: 'บัญชีรับเงิน' };
+/* ธุรกิจและภาษี (0053, 0079): three parts the shop's owner sends, each checked on its own before any money or tax
+   invoice depends on it. A shop without a VAT part has not registered. The payout account shows only while payouts are open
+   (src/payouts.js); closed, a shop never waits on it */
+const PARTS = { identity: 'ผู้ประกอบการ', vat: 'ทะเบียน VAT', ...(payoutsOpen() && { payout: 'บัญชีรับเงิน' }) };
 /** the parts of this shop that wait for the team, in words: 'ผู้ประกอบการ · บัญชีรับเงิน', or '' */
 export const partsWaiting = (s) => Object.keys(PARTS).filter((k) => s[`${k}Status`] === 'submitted').map((k) => PARTS[k]).join(' · ');
 const PART_STATUS = { none: ['ยังไม่กรอก', 'plain'], off: ['ไม่ได้จด', 'plain'], draft: ['ร้านยังไม่ส่ง', 'plain'], submitted: ['รอตรวจ', 'warn'], approved: ['ผ่านแล้ว', 'good'], rejected: ['ส่งกลับแล้ว', 'bad'] };
@@ -48,7 +50,7 @@ const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'i
     <a class="gk-btn gk-btn--sm gk-btn--ghost" href="${linkTo('customer', `search/${s.slug}`)}" target="_blank" rel="noopener">${icon('eye')}<span>หน้าร้าน</span></a>
     <a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/bookings?shop=${esc(s.slug)}">${icon('book')}<span>การจอง</span></a>
     ${C.btn('ข้อมูลและรูป', { size: 'sm', variant: 'ghost', icon: 'image', attrs: 'data-review' })}`}
-    ${C.btn(partsWaiting(s) ? 'ตรวจธุรกิจและบัญชี' : 'ธุรกิจและบัญชี', { size: 'sm', variant: partsWaiting(s) ? 'primary' : 'ghost', icon: 'wallet', attrs: 'data-business' })}
+    ${C.btn(partsWaiting(s) ? 'ตรวจธุรกิจและภาษี' : 'ธุรกิจและภาษี', { size: 'sm', variant: partsWaiting(s) ? 'primary' : 'ghost', icon: 'wallet', attrs: 'data-business' })}
     ${who.role === 'admin' && s.status === 'active' ? C.btn('ระงับร้าน', { size: 'sm', variant: 'danger', attrs: 'data-suspend' }) : ''}
     ${who.role === 'admin' && s.status === 'suspended' ? C.btn('เปิดร้านอีกครั้ง', { size: 'sm', variant: 'primary', attrs: 'data-reinstate' }) : ''}
   </div>
@@ -110,9 +112,11 @@ const partHTML = (d, k) => {
       ${who.role !== 'admin' ? '<small class="cn-muted">อนุมัติได้เฉพาะ admin</small>' : first ? '<small class="cn-muted">อนุมัติผู้ประกอบการก่อน</small>'
     : C.btn('อนุมัติ', { size: 'sm', variant: 'primary', icon: 'check', attrs: `data-decide="approve" data-part="${k}"` })}</div>` : ''}`}</section>`;
 };
-export const businessBody = (d) => `<div class="cn-bizparts">${Object.keys(PARTS).map((k) => partHTML(d, k)).join('')}
+/* the account's own steps in the history: business.approve, .reject, .book (before 0079) and business.payout.* */
+const shownStep = (h) => payoutsOpen() || !/^business\.(payout\.|approve$|reject$|book$)/.test(h.action);
+export const businessBody = (d) => { const past = d.history.filter(shownStep); return `<div class="cn-bizparts">${Object.keys(PARTS).map((k) => partHTML(d, k)).join('')}
   <section class="cn-bizpart">${kv([['เจ้าของร้าน', d.owners.map((o) => `${esc(o.displayName)} · ${esc(o.email || o.phone || '')}`).join('<br>') || '—']])}
-  ${d.history.length ? `<details class="cn-adm__hist"><summary>ประวัติล่าสุด</summary><ul>${d.history.map((h) => `<li><b>${ACTION_TH[h.action] || h.action}</b> · ${esc(h.actor || 'ระบบ')} · ${when(h.createdAt)}${h.reason ? `<br><small class="cn-muted">${esc(h.reason)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}</section></div>`;
+  ${past.length ? `<details class="cn-adm__hist"><summary>ประวัติล่าสุด</summary><ul>${past.map((h) => `<li><b>${ACTION_TH[h.action] || h.action}</b> · ${esc(h.actor || 'ระบบ')} · ${when(h.createdAt)}${h.reason ? `<br><small class="cn-muted">${esc(h.reason)}</small>` : ''}</li>`).join('')}</ul></details>` : ''}</section></div>`; };
 /* the page of the bank book, the ภ.พ.20: opened in place (each look is logged by the server) */
 const PAPER = { payout: ['payout/book', 'หน้าสมุดบัญชี', 'book'], vat: ['vat/doc', 'ใบ ภ.พ.20', 'doc'] };
 const openPaper = async (s, d, part, btn) => {
@@ -132,7 +136,7 @@ const openPaper = async (s, d, part, btn) => {
 };
 /* approve one part (what was checked) or send it back (what to fix, the shop sees it) → true when it went through */
 const ASK = {
-  identity: { body: 'ใช้ในเอกสารภาษีของร้าน และใช้เทียบกับบัญชีรับเงินและใบ ภ.พ.20', yes: 'เช่น ชื่อ เลขผู้เสียภาษี และที่อยู่ตรงกับหนังสือรับรองบริษัท', no: 'เช่น เลขผู้เสียภาษีไม่ตรงกับหนังสือรับรอง ที่อยู่ไม่ครบ' },
+  identity: { body: `ใช้ในเอกสารภาษีของร้าน และใช้เทียบกับ${payoutsOpen() ? 'บัญชีรับเงินและ' : ''}ใบ ภ.พ.20`, yes: 'เช่น ชื่อ เลขผู้เสียภาษี และที่อยู่ตรงกับหนังสือรับรองบริษัท', no: 'เช่น เลขผู้เสียภาษีไม่ตรงกับหนังสือรับรอง ที่อยู่ไม่ครบ' },
   vat: { body: 'ลูกค้าจะขอใบกำกับภาษีจากร้านนี้ได้', yes: 'เช่น ชื่อ เลขผู้เสียภาษี และวันที่ในใบ ภ.พ.20 ตรงกับที่ร้านกรอก', no: 'เช่น ใบ ภ.พ.20 ไม่ชัด ชื่อในใบไม่ตรงกับผู้ประกอบการ' },
   payout: { body: 'เงินค่าเช่าที่ลูกค้าจ่ายออนไลน์จะโอนเข้าบัญชีนี้ในรอบโอนถัดไป', yes: 'เช่น ชื่อบัญชีในหน้าสมุดตรงกับชื่อบริษัท เลขบัญชีตรงกัน', no: 'เช่น ชื่อบัญชีไม่ตรงกับชื่อบริษัท หน้าสมุดบัญชีไม่ชัด อ่านเลขบัญชีไม่ได้' },
 };
@@ -162,7 +166,7 @@ export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'ร้านเช่า', sub: who.role === 'admin' ? 'ตรวจและเปิดร้านใหม่ ระงับร้านเมื่อมีเหตุจำเป็น ทุกครั้งต้องใส่เหตุผล' : 'ตรวจและเปิดร้านใหม่ได้ การระงับร้านทำได้เฉพาะทีมงานระดับ admin' }),
   body: (sub, app, route) => { status = route?.query?.get('status') || status; return `<div class="cn-prevbar cn-adm__bar">
       <form class="cn-adm__search" role="search"><input class="gk-input" type="search" name="q" value="${esc(q)}" placeholder="ชื่อร้าน ชื่ออังกฤษ หรือเบอร์โทร" aria-label="ค้นหาร้าน"></form>
-      ${C.seg('status', [['all', 'ทั้งหมด'], ['pending', 'รอเปิด'], ['active', 'เปิดอยู่'], ['suspended', 'ระงับ'], ['closing', 'กำลังปิด'], ['business', 'รอตรวจธุรกิจและบัญชี']], status, { size: 'sm' })}</div>
+      ${C.seg('status', [['all', 'ทั้งหมด'], ['pending', 'รอเปิด'], ['active', 'เปิดอยู่'], ['suspended', 'ระงับ'], ['closing', 'กำลังปิด'], ['business', 'รอตรวจธุรกิจและภาษี']], status, { size: 'sm' })}</div>
     <p class="cn-busy cn-busy--info" data-state hidden></p><ul class="cn-adm__list" data-list></ul>
     <button type="button" class="gk-btn cn-prevmore" data-more hidden>ดูเพิ่ม</button>`; },
   mount(el) {
@@ -172,7 +176,7 @@ export default {
     const p = pager({
       more: el.querySelector('[data-more]'),
       fetch: async (offset) => { const r = await adm(`/shops?${status === 'business' ? 'status=all&business=submitted' : `status=${status}`}&q=${encodeURIComponent(q)}&offset=${offset}&limit=30`); waiting = r.businessWaiting; return { rows: r.shops, total: r.total }; },
-      draw: (rows) => { list.innerHTML = rows.map(rowHTML).join(''); say(rows.length ? (status !== 'business' && waiting ? `ธุรกิจและบัญชีรอตรวจ ${waiting} ร้าน · เลือก "รอตรวจธุรกิจและบัญชี" เพื่อดูเฉพาะร้านเหล่านี้` : '') : status === 'pending' ? 'ไม่มีร้านที่รอเปิด' : status === 'business' ? 'ไม่มีร้านที่รอตรวจธุรกิจและบัญชี' : 'ไม่พบร้าน'); },
+      draw: (rows) => { list.innerHTML = rows.map(rowHTML).join(''); say(rows.length ? (status !== 'business' && waiting ? `ธุรกิจและภาษีรอตรวจ ${waiting} ร้าน · เลือก "รอตรวจธุรกิจและภาษี" เพื่อดูเฉพาะร้านเหล่านี้` : '') : status === 'pending' ? 'ไม่มีร้านที่รอเปิด' : status === 'business' ? 'ไม่มีร้านที่รอตรวจธุรกิจและภาษี' : 'ไม่พบร้าน'); },
       onError: () => say('โหลดรายชื่อร้านไม่ได้ ลองใหม่อีกครั้ง'),
     });
     C.bindSeg(el.querySelector('.cn-adm__bar'), (k, v) => { status = v; p.load(true); });
@@ -229,7 +233,7 @@ export default {
       let d;
       try { d = await adm(`/shops/${s.id}/business`); } catch (err) { toast(problem(err), { warn: true }); return; }
       modal({
-        title: `ธุรกิจและบัญชี · ${s.nameTh}`, size: 'lg', body: C.raw(`<div data-parts>${businessBody(d)}</div>`), foot: C.raw(C.btn('ปิด', { attrs: 'data-close' })),
+        title: `ธุรกิจและภาษี · ${s.nameTh}`, size: 'lg', body: C.raw(`<div data-parts>${businessBody(d)}</div>`), foot: C.raw(C.btn('ปิด', { attrs: 'data-close' })),
         onMount: (box) => {
           const host = box.querySelector('[data-parts]');
           bindBusiness(host, s, () => d, async () => {

@@ -3,9 +3,10 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, iso, addDays, today, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
 import { store, freeUntil, cancelFee, reviewOpen, overbookingOf } from '../../../store.js';
-import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox, LOCALE } from '../../../ui.js';
+import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox } from '../../../ui.js';
+import { rentalCalendar } from '../../../rental-calendar.js';
 import { STATUS, when } from './trips.js';
 import { unpaid } from '../../../booking-status.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
@@ -453,7 +454,7 @@ function changeDates(b, shop, anchor, done) {
           : `<p><b>${dShort(next.from)} – ${dShort(next.to)}</b> · ${daysText(rentalDays(next.from, next.to, next.pick, next.drop))}</p><p>${T('ยอดรวมใหม่')} <b>${baht(v.total)}</b>${v.same ? '' : diff ? ` <span class="${diff > 0 ? 'is-up' : 'is-down'}">(${diff > 0 ? T('เพิ่ม') : T('ลด')} ${baht(Math.abs(diff))})</span>` : T(' (เท่าเดิม)')}</p>`;
       };
       let ready = false;
-      const dp = C.dateRange(box.querySelector('[data-cal]'), { months: 1, min: today(), max: iso(addDays(today(), 240)), count: 'nights', locale: LOCALE, onChange: (r) => { if (!ready || !r?.start || !r?.end) return; next = { ...next, from: r.start, to: r.end }; paint(); } });
+      const dp = rentalCalendar(box.querySelector('[data-cal]'), { months: 1, onChange: (r) => { if (!ready || !r?.start || !r?.end) return; next = { ...next, from: r.start, to: r.end }; paint(); } });
       dp?.set?.({ start: b.from, end: b.to }); ready = true; paint();
       ok.addEventListener('click', async () => {
         ok.disabled = true; ok.classList.add('gk-is-busy');
