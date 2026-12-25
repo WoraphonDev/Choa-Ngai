@@ -8,11 +8,12 @@ import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText,
 import { PLACES } from '../../../data/places.js';
 import { linkTo } from '../../shell.js';
 import { T } from '../../../i18n.js';
+import { forOneDay, lowest } from '../../../page-words.js';
 import { sponsorBar } from '../sponsor-bar.js';
 
 const shopsIn = (city) => store.shops().filter((s) => s.city === city);
-const fromPrice = (shops) => Math.min(...shops.flatMap((s) => s.fleet.map((l) => l.price)));
-const priceTag = (s) => (s.fleet.length ? `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(fromPrice([s]))}</b><small>${T('/วัน')}</small></span>` : '');
+const fromPrice = (shops) => lowest(shops.flatMap((s) => s.fleet));   // one day, booking fee included
+const priceTag = (s) => (fromPrice([s]) != null ? `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(fromPrice([s]))}</b><small class="cn-1day">${forOneDay()}</small></span>` : '');
 /* what the shops really offer, for the offers and the promises below (never a number typed into the page) */
 const avgScore = (shops) => { const rated = shops.filter((s) => s.reviews > 0), n = rated.reduce((a, s) => a + s.reviews, 0); return n ? rated.reduce((a, s) => a + s.score * s.reviews, 0) / n : null; };   // weighted by reviews
 const bestDeal = (shops, maxDays) => Math.max(0, ...shops.flatMap((s) => (s.deals || []).filter((d) => d.minDays <= maxDays).map((d) => d.pct)));
@@ -35,7 +36,7 @@ export default {
   head: () => ({
     eyebrow: T('จองรถมอเตอร์ไซค์เช่า'),
     title: T('หารถคันต่อไปของทริปคุณ'),
-    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
+    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
   }),
 
   body: () => {
@@ -55,7 +56,7 @@ export default {
         <div class="cn-hero__text">
           <span class="cn-hero__eyebrow">${icon('sparkle')}${T('ขี่เที่ยวแบบคนท้องถิ่น')}</span>
           <h2>${T('เช่ามอเตอร์ไซค์ที่')} <span class="gk-rot gk-rot--pill cn-hero__city" data-words="${(dests.length ? dests : CITIES).map((c) => C.esc(c.name)).join('|')}">${C.esc((dests[0] ?? CITIES[0])?.name || '')}</span><br>${T('ง่ายเหมือนจองที่พัก')}</h2>
-          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง')}</p>
+          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง')}</p>
         </div>
         <div class="cn-hero__stats">${opening ? `
           <div><b>${C.num(CITIES.length)}</b><small>${T('จุดหมาย·n')}</small></div>
@@ -70,7 +71,7 @@ export default {
     <div class="cn-usprow" data-rise>
       <ul class="cn-usp">
         <li>${icon('check')}${T('ยกเลิกฟรีกับร้านส่วนใหญ่')}</li>
-        <li>${icon('check')}${T('จ่ายที่ร้านตอนรับรถได้')}</li>
+        <li>${icon('check')}${T('จ่ายค่าเช่าที่ร้านตอนรับรถ')}</li>
         <li>${icon('check')}${T('ราคาที่เห็นคือราคาที่จ่าย')}</li>
       </ul>
       <div data-spbar></div>
@@ -113,7 +114,7 @@ export default {
       <div class="cn-dests">${dests.map((c, i) => { const list = shopsIn(c.id); return `
         <a class="cn-dest ${i < 2 ? 'cn-dest--lg' : ''}" href="#/search" data-city="${c.id}">
           <img src="${placePhoto(c.id, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-          <span class="cn-dest__text"><b>${esc(c.name)}</b><small>${T(list.length === 1 ? '{n} ร้าน · เริ่มต้น {price}/วัน·1' : '{n} ร้าน · เริ่มต้น {price}/วัน', { n: list.length, price: baht(fromPrice(list)) })}</small></span>
+          <span class="cn-dest__text"><b>${esc(c.name)}</b><small>${T(list.length === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n: list.length })}${fromPrice(list) == null ? '' : ` · ${T('เริ่มต้น {price}', { price: baht(fromPrice(list)) })}</small><small class="cn-1day">${forOneDay()}`}</small></span>
         </a>`; }).join('')}</div>
     </section>`}
 
@@ -123,7 +124,7 @@ export default {
         const lines = shops.flatMap((s) => s.fleet.filter((l) => MODELS[l.model]?.type === id));
         return lines.length ? `<a class="cn-type" href="#/search" data-type="${id}">
           <img src="${typePhoto(id)}" alt="" loading="lazy">
-          <b>${esc(label)}</b><small>${T('{n} คัน · เริ่มต้น {price}/วัน', { n: lines.reduce((n, l) => n + l.units, 0), price: baht(Math.min(...lines.map((l) => l.price))) })}</small></a>` : '';
+          <b>${esc(label)}</b><small>${T('{n} คัน', { n: lines.reduce((n, l) => n + l.units, 0) })}${lowest(lines) == null ? '' : ` · ${T('เริ่มต้น {price}', { price: baht(lowest(lines)) })}</small><small class="cn-1day">${forOneDay()}`}</small></a>` : '';
       }).join('')}</div>
     </section>
 
@@ -134,7 +135,7 @@ export default {
 
     <section class="cn-sec cn-why" data-rise>
       ${[['lock', T('ร้านผ่านการตรวจสอบ'), T('ตรวจทะเบียนพาณิชย์ สภาพรถ และประกัน พ.ร.บ. ทุกร้านก่อนขึ้นระบบ')],
-        ['tag', T('ไม่มีค่าใช้จ่ายแอบแฝง'), T('ราคารวมหมวกกันน็อกและภาษีแล้ว เงินมัดจำแจ้งชัดก่อนจอง')],
+        ['tag', T('ไม่มีค่าใช้จ่ายแอบแฝง'), T('ราคารวมค่าจองและหมวกกันน็อกแล้ว เงินมัดจำแจ้งชัดก่อนจอง')],
         ['refresh', T('เปลี่ยนแผนได้'), cancel ? T('ยกเลิกฟรีก่อนรับรถ {hours} ชม. กับแพ็กเกจยืดหยุ่น หรือเลื่อนวันได้เอง', { hours: esc(cancel) }) : T('เลื่อนวันได้เองในหน้าการจองของฉัน')],   // the notice the shops really ask
         ['phone', T('ช่วยเหลือระหว่างทริป'), T('ทีมงานและร้านพร้อมช่วยเมื่อรถมีปัญหา พูดไทยและอังกฤษ')]]
         .map(([ic, t, d]) => `<div class="cn-why__item"><span>${icon(ic)}</span><b>${t}</b><p>${d}</p></div>`).join('')}

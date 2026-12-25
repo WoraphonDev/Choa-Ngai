@@ -4,7 +4,7 @@ import { MODELS, cityOf, modelPhoto } from '../../../data/catalog.js';
 import { store, reviewOpen } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, dShort, daysText, bikesText } from '../../../ui.js';
-import { STATUS, unpaid, when } from '../../../booking-status.js';
+import { STATUS, payTotalOf, unpaid, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 import { myTourBookings, onTours } from '../../../tours.js';
 import { tourBookingCard, openTourBooking } from '../tours-ui.js';
@@ -29,7 +29,7 @@ const tripCard = (b) => {
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
       <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
     </div>
-    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(thaiClock(b.payBy)) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
+    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(payTotalOf(b))}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(thaiClock(b.payBy)) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
       <a class="gk-btn gk-btn--sm ${reviewOpen(b) || waits ? 'gk-btn--primary' : ''}" href="${href}"><span>${waits ? T('ไปจ่ายค่าจอง') : b.status === 'payment_expired' ? T('ดูการจอง') : reviewOpen(b) ? T('ให้คะแนนร้าน') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
   </article>`;
 };

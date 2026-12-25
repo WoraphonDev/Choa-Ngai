@@ -11,6 +11,7 @@ import { baht, icon, esc, dShort, daysText, LOCALE } from '../../ui.js';
 import { T, LANG } from '../../i18n.js';
 import { packagesOf, packageFrom, packageOff, daysOfTour, priceOf, runsOn, setPackagePick, today, TOUR_LIMITS } from '../../tours.js';
 import { tx, catName } from './tours-ui.js';
+import { feeLabel, savedWords } from './price-words.js';
 
 export const bikeName = (p) => MODELS[p.model]?.name || p.modelName || p.model;
 export const packageTitle = (p) => (p.title ? tx(p.title) : `${bikeName(p)} + ${tx(p.trip.title)}`);
@@ -77,8 +78,14 @@ export function openPackage(p, { anchor } = {}) {
     const b = bike(), q = planOf(b);
     if (!q) return null;
     const rent = q.total, trip = tripTotal(), off = longEnough() ? packageOff(p.off, rent, trip) : 0;
-    return { rent, perDay: q.perDay, trip, off, full: rent + trip, total: rent + trip - off };
+    /* the booking fee is on the rent less the discount: the server's word once the days and the party are known */
+    const ask = { shopId: shop.id, search: search(), lines: [{ model: p.model, plan: st.plan, qty: 1 }], addons: [],
+      ...(off && { package: { id: p.id, uuid: p.uuid, adults: st.adults, children: t.pricing === 'group' ? 0 : st.children, off } }) };
+    const pay = store.payQuote(ask);
+    if (!pay) wantQuote(ask);
+    return { rent, perDay: q.perDay, trip, off, pay, full: rent + trip + (pay?.fee || 0), total: rent + trip - off + (pay?.fee || 0) };
   };
+  let wantQuote = () => {};   // set once the panel is open
 
   const bikeRow = `<div class="cn-pk__item"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${esc(m.name)}</b><small>${esc(specLine(m))}</small></span>${C.tag(T('เช่าอย่างน้อย {n} วัน', { n: p.minDays }), 'accent')}</div>`;
   const tripRow = `<div class="cn-pk__item"><img src="${esc(t.photos[0])}" alt=""><span><b>${esc(tx(t.title))}</b><small>${esc(catName(t.category))} · ${[...new Set(t.departures.map((d) => d.start))].join(', ')}${t.pickup ? ` · ${T('รับจากที่พัก')}` : ''}</small></span></div>`;
@@ -122,9 +129,10 @@ export function openPackage(p, { anchor } = {}) {
       <div><dt>${esc(tx(t.title))}<small>${st.day ? `${dShort(st.day)}${dep ? ` · ${dep.start}` : ''} · ` : ''}${t.pricing === 'group' ? T('เหมา {n} คน', { n: st.adults }) : `${T('ผู้ใหญ่ {n}', { n: st.adults })}${st.children ? ` · ${T('เด็ก {n}', { n: st.children })}` : ''}`}</small></dt><dd>${baht(x.trip)}</dd></div>
       ${x.off ? `<div class="is-off"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('{shop} ลดให้ หักจากค่าเช่ารถ', { shop: esc(tx(p.shop.name)) })}</small></dt><dd>−${baht(x.off)}</dd></div>`
         : `<div class="is-warn"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('ได้เมื่อเช่าอย่างน้อย {n} วัน', { n: p.minDays })}</small></dt><dd>${baht(0)}</dd></div>`}</dl>
-      <div class="cn-pk__total"><span><b>${T('รวมทั้งแพ็กเกจ')}</b><small>${T('ค่าเช่ารถ {rent} จ่ายตามแพ็กเกจราคา · ทริป {trip} จ่ายผู้จัดวันเดินทาง', { rent: baht(x.rent - x.off), trip: baht(x.trip) })}</small></span><b>${baht(x.total)}</b></div>`;
+      ${x.pay ? `<dl class="cn-pk__sum"><div><dt>${feeLabel()}${x.pay.feeSaved ? `<small>${savedWords(x.pay.feeSaved)}</small>` : ''}</dt><dd>${baht(x.pay.fee)}</dd></div></dl>` : ''}
+      <div class="cn-pk__total"><span><b>${T('รวมทั้งแพ็กเกจ')}</b><small>${T('ค่าเช่ารถ {rent} จ่ายที่ร้าน · ทริป {trip} จ่ายผู้จัดวันเดินทาง', { rent: baht(x.rent - x.off), trip: baht(x.trip) })}</small></span><b>${x.pay ? baht(x.total) : `<small>${T('กำลังคิดราคา…')}</small>`}</b></div>`;
   };
-  const footHTML = () => { const x = money(); return `${x ? `<span class="cn-pk__price">${x.off ? `<s>${baht(x.full)}</s>` : ''}<b>${baht(x.total)}</b></span>` : '<span></span>'}${C.btn(T('จองแพ็กเกจ'), { variant: 'primary', icon: 'arrowR', attrs: 'data-go' })}`; };
+  const footHTML = () => { const x = money(); return `${x?.pay ? `<span class="cn-pk__price">${x.off ? `<s>${baht(x.full)}</s>` : ''}<b>${baht(x.total)}</b></span>` : '<span></span>'}${C.btn(T('จองแพ็กเกจ'), { variant: 'primary', icon: 'arrowR', attrs: 'data-go' })}`; };
   const sec = (title, inner, attrs = '') => `<section class="cn-pk__sec" ${attrs}><h3 class="cn-pk__h">${title}</h3>${inner}</section>`;
 
   const body = `<div class="cn-pk">
@@ -153,6 +161,12 @@ export function openPackage(p, { anchor } = {}) {
       const ready = () => {
         const go = $('[data-go]'), b = bike();
         go.disabled = !(longEnough() && b && b.left > 0 && planOf(b) && st.day && st.dep && st.adults >= 1);
+      };
+      let asking = '';
+      wantQuote = (ask) => {
+        const k = JSON.stringify(ask); if (k === asking) return;
+        asking = k;
+        store.loadPayQuote(ask).then(() => { if (box.isConnected && asking === k) paintMoney(); }, () => { if (asking === k) asking = ''; });
       };
       const paintMoney = () => { $('[data-sum]').innerHTML = sumHTML(); $('[data-foot]').innerHTML = footHTML(); bindGo(); ready(); };
       const paintQty = () => {
