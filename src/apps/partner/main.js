@@ -1,4 +1,4 @@
-/* เช่าง่าย สำหรับร้านเช่า (/partner/) — the shop's own app: today's hand-overs and returns, every booking, the traveller's
+/* KickRent สำหรับร้านเช่า (/partner/) — the shop's own app: today's hand-overs and returns, every booking, the traveller's
    messages, the bike calendar, prices and units, promotion and the PMS link. Staff of a shop sign in with the same account
    as on the customer site; the API lets them see only their own shop (RLS). Shop emails link here: /partner/#/bookings/<ref>. */
 import { linkTo, page, goElsewhere, account, finish, langSwitch } from '../shell.js';

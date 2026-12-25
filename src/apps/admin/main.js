@@ -1,4 +1,4 @@
-/* เช่าง่าย หลังบ้าน (/admin/) — the platform's own team: shops that applied, every shop and booking, reviews and questions,
+/* KickRent หลังบ้าน (/admin/) — the platform's own team: shops that applied, every shop and booking, reviews and questions,
    the change history. Its API is a server of its own (server/admin/, npm run admin) on its own database role, with no
    access to payments (docs/FINANCE-PLAN.md). Only people on the team list (core.platform_staff) get in, and only after
    signing in with a passkey (a test machine with DEV_LOGIN lets the sample accounts in too). Payouts are not here yet. */
@@ -48,7 +48,7 @@ else {
 
 const GATES = {
   offline: ['lock', 'หลังบ้านใช้ได้เมื่อต่อเซิร์ฟเวอร์', 'เครื่องนี้เปิดแบบข้อมูลตัวอย่าง ไม่มีหลังบ้าน ให้รัน npm run api และ npm run admin แล้วเปิดใหม่'],
-  not_staff: ['lock', 'บัญชีนี้ไม่ได้อยู่ในทีมงานเช่าง่าย', 'หลังบ้านเปิดให้เฉพาะทีมงานที่อยู่ในรายชื่อ ถ้าคุณเป็นทีมงาน ให้ผู้ดูแลเพิ่มบัญชีนี้ก่อน'],
+  not_staff: ['lock', `บัญชีนี้ไม่ได้อยู่ในทีมงาน ${BRAND}`, 'หลังบ้านเปิดให้เฉพาะทีมงานที่อยู่ในรายชื่อ ถ้าคุณเป็นทีมงาน ให้ผู้ดูแลเพิ่มบัญชีนี้ก่อน'],
   strong_sign_in_required: ['key', 'รหัสทางอีเมลอย่างเดียวเข้าหลังบ้านไม่ได้', 'หลังบ้านต้องเข้าด้วย passkey, Google หรือรหัสทางอีเมลคู่กับเลขจากแอป Authenticator ถ้ายังไม่มีวิธีเหล่านี้ เพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย แล้วออกจากระบบและเข้าใหม่'],
   error: ['info', 'ติดต่อเซิร์ฟเวอร์หลังบ้านไม่ได้', 'ลองใหม่อีกครั้ง ถ้ายังไม่ได้ ให้ตรวจว่า npm run admin ทำงานอยู่'],
 };
@@ -64,7 +64,7 @@ const gatePage = {
         ? `เข้าหลังบ้านครบ ${gateHours} ชั่วโมงแล้ว เพื่อความปลอดภัย เข้าสู่ระบบอีกครั้ง`
         : gate === 'admin_sign_in_required'
         ? 'บัญชีนี้เข้าสู่ระบบไว้ที่เว็บลูกค้าหรือเว็บร้าน ซึ่งใช้กับหลังบ้านไม่ได้ เข้าสู่ระบบที่หน้านี้อีกครั้ง'
-        : 'เฉพาะทีมงานเช่าง่ายที่อยู่ในรายชื่อทีม · การเข้าสู่ระบบที่เว็บลูกค้าหรือเว็บร้านใช้ที่นี่ไม่ได้ ถึงเข้าไว้แล้วก็ต้องเข้าที่หน้านี้อีกครั้ง'}</p>
+        : `เฉพาะทีมงาน ${BRAND} ที่อยู่ในรายชื่อทีม · การเข้าสู่ระบบที่เว็บลูกค้าหรือเว็บร้านใช้ที่นี่ไม่ได้ ถึงเข้าไว้แล้วก็ต้องเข้าที่หน้านี้อีกครั้ง`}</p>
       <div data-form><p class="cn-loading">กำลังโหลด…</p></div></section></div>`;
     const [ic, title, text] = GATES[gate] || GATES.error;
     return C.empty(ic, title, text, gate === 'strong_sign_in_required'

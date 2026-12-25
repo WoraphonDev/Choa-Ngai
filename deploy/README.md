@@ -140,7 +140,7 @@ resend.com › Domains › Add domain (ใช้ subdomain เช่น `mail.�
 
 จากนั้นไปที่ API Keys สร้างคีย์แบบ Sending access แล้วใส่ใน `.env`:
 - `RESEND_API_KEY` = คีย์ที่สร้าง
-- `MAIL_FROM` = เช่น `เช่าง่าย <no-reply@mail.โดเมนของคุณ>`
+- `MAIL_FROM` = เช่น `KickRent <no-reply@mail.โดเมนของคุณ>`
 
 ### 6. ใส่ค่าใน `deploy/.env`
 ```bash

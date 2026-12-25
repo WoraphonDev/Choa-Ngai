@@ -26,7 +26,7 @@ export default {
         <h2 class="cn-h3">${T('เข้าสู่ระบบหรือสร้างบัญชี')}</h2>
         <p class="cn-muted" data-way>${wayIn({})}</p>
         <div data-form><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
-        <p class="cn-signpage__terms">${T('เมื่อเข้าสู่ระบบหรือสร้างบัญชี คุณยอมรับ<a href="#/legal/terms">ข้อกำหนดการใช้งาน</a>และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a>ของ{brand}', { brand: BRAND })}</p>
+        <p class="cn-signpage__terms">${T('เมื่อเข้าสู่ระบบหรือสร้างบัญชี คุณยอมรับ<a href="#/legal/terms">ข้อกำหนดการใช้งาน</a>และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a>ของ {brand}', { brand: BRAND })}</p>
         <p class="cn-signpage__switch">${T('ยังไม่มีบัญชี?')} <a href="#/signup${nextOf(route) ? `?next=${encodeURIComponent(nextOf(route))}` : ''}">${T('สมัครสมาชิก')}</a></p>
       </section>
       <aside class="cn-signpage__why">

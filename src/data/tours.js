@@ -17,7 +17,7 @@ export const WEEKDAYS_TH = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.'
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 /* ---------- pictures for trips with no photo uploaded yet: one per kind (public/tours/<kind>.webp, 1200×900) ----------
-   Illustrations made for เช่าง่าย (docs/SYSTEM-CHECK.md "ก่อนเปิดใช้จริง", originals in output/design/trip-art/), so no
+   Illustrations made for KickRent (docs/SYSTEM-CHECK.md "ก่อนเปิดใช้จริง", originals in output/design/trip-art/), so no
    credit is owed. A kind added later (หลังบ้าน › รายการตัวเลือก) gets the island picture until it has its own. */
 const BASE = import.meta.env?.BASE_URL ?? '/';
 const ART_KINDS = ['snorkel', 'dive', 'island', 'fishing', 'land'];

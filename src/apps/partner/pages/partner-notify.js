@@ -34,7 +34,7 @@ const EVENT = () => ({
   question: [T('คำถามในหน้าร้าน'), ''],
   bike_papers: [T('ภาษีหรือ พ.ร.บ. รถใกล้หมด'), T('30 วันก่อนหมด')],
   change_result: [T('ผลตรวจการแก้ข้อมูลร้าน'), T('ชื่อ ที่อยู่ ตำแหน่ง')],
-  team_notice: [T('เรื่องจากทีมงานเช่าง่าย'), T('ค่าคอม ระงับ หรือปิดร้าน')],
+  team_notice: [T('เรื่องจากทีมงาน {brand}'), T('ค่าคอม ระงับ หรือปิดร้าน')],
 });
 const NO_BELL = ['bike_papers'];          // an email only: nothing rings for it
 const NO_COUNT = ['bike_papers', 'team_notice'];

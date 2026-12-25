@@ -13,7 +13,7 @@ export const chatText = (text) => WORDS.reduce((s, [th, here]) => s.replaceAll(t
 /** a message in one line, for the list of conversations */
 export const chatPreview = (m) => (m.image ? T('ส่งรูป') : chatText(m.text));
 /** the usual trick is a made-up payment page sent in the shop's name (KickRent 3.13) */
-export const safePay = () => T('{brand}และร้านจะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต LINE หรือ WhatsApp', { brand: BRAND });
+export const safePay = () => T('{brand} และร้านจะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต LINE หรือ WhatsApp', { brand: BRAND });
 /** the line over the chat: what is hidden until a booking is confirmed, and that nobody asks for money here */
 export const chatNote = (open) => `<p class="cn-chat__safe">${icon('lock')}<span>${open ? '' : `${T('เบอร์โทร LINE อีเมล ลิงก์ และรูป ส่งถึงกันได้หลังการจองยืนยัน')} · `}${esc(safePay())}</span></p>`;
 

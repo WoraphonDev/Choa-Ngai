@@ -15,7 +15,7 @@ import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
-const TEMPLATE = () => '<!doctype html><html lang="th"><head><title>เช่าง่าย</title></head><body><div id="app"></div></body></html>';
+const TEMPLATE = () => '<!doctype html><html lang="th"><head><title>KickRent</title></head><body><div id="app"></div></body></html>';
 const thDay = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 /** the first Saturday at least `from` days ahead (the Mon Jam ride leaves on weekends) */
 const saturday = (from = 3) => { for (let n = from; ; n++) if (new Date(`${thDay(n)}T00:00:00Z`).getUTCDay() === 6) return n; };

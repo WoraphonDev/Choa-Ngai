@@ -6,7 +6,7 @@
    src/seo-path.js opens it here. The districts, places and tips come from src/guides.js (the API or the sample data);
    every number is worked out from the shops, never typed. */
 import * as C from '@gecko-ui-kit/components';
-import { baht, icon, esc, shopMini, scoreBox, facList, BRAND_TH, BRAND_EN } from '../../../ui.js';
+import { baht, icon, esc, shopMini, scoreBox, facList, BRAND } from '../../../ui.js';
 import { cityOf, shopCover } from '../../../data/catalog.js';
 import { placeOf, SECTIONS, INDEX_MIN, SITE, spotName } from '../../../data/places.js';
 import { DISTRICT_KM, PLACE_KINDS } from '../../../data/guides.js';
@@ -18,7 +18,6 @@ import { onePlural } from '../../../i18n/translate.js';
 import { thaiDate } from '../../../thai-time.js';
 
 const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };
-const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
 const fill = (s, v) => onePlural(s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''));   // "1 shops" → "1 shop" (QA M17)
 const km1 = (km) => (Math.round(km * 10) / 10).toFixed(1);
 
@@ -34,7 +33,7 @@ const W = {
     kStay: ['ร้านใกล้{kind}', 'ร้านส่งรถถึงที่พักฟรี', 'ร้านที่ใกล้สุด', 'เริ่มต้น · ราคารวมสำหรับ 1 วัน'],
     shopsNear: 'ร้านเช่าในรัศมี {km} กม. เรียงตามระยะ', shopsPlace: 'ร้านเช่าใกล้{name} เรียงตามระยะ',
     away: '{km} กม.', from: 'เริ่มต้น', perDay: 'ราคารวมสำหรับ 1 วัน', map: 'แผนที่ร้านเช่า', kmUnit: '{km} กม.',
-    tips: 'เคล็ดลับจากร้านในพื้นที่', tipsSub: 'เขียนโดยร้านในพื้นที่ ทีมงาน{brand}ตรวจแล้ว', tipBy: '{shop} · ตรวจแล้ว {date}', source: 'แหล่งข้อมูล',
+    tips: 'เคล็ดลับจากร้านในพื้นที่', tipsSub: 'เขียนโดยร้านในพื้นที่ ทีมงาน {brand} ตรวจแล้ว', tipBy: '{shop} · ตรวจแล้ว {date}', source: 'แหล่งข้อมูล',
     faq: 'คำถามที่พบบ่อย', more: 'ย่านและสถานที่อื่นใน{city}', none: 'ยังไม่มีร้านในรัศมี {km} กม.', noneSub: 'ดูร้านทั้งหมดใน{city} หรือย่านอื่นด้านล่าง',
     port: 'รับ-ส่งที่{kind}', delivery: 'ส่งถึงที่พักฟรี',
     q: {
@@ -107,7 +106,7 @@ function vars(place, sub, f, l) {
     name: nameIn(sub.name, l), city: l === 'th' ? city.th : l === 'zh' ? place.name.zh || city.en : city.en, kind: kind ? kind[l] : '',
     km: DISTRICT_KM, shops: f.shops.length, bikes: f.bikes, min: baht(f.min), max: baht(f.max), from: f.near[0] ? baht(fromOf(f.near[0].shop) ?? f.min) : '',
     delivery: f.delivery, deliver: f.deliver, nearest: f.nearest != null ? km1(f.nearest) : '–', shop: f.near[0] ? shopName(f.near[0].shop, l) : '',
-    names: deliver.map((s) => shopName(s, l)).join(l === 'zh' ? '、' : ', '), dmin: baht(f.dmin), dmax: baht(f.dmax), cancel: f.cancel, brand: NAME[l],
+    names: deliver.map((s) => shopName(s, l)).join(l === 'zh' ? '、' : ', '), dmin: baht(f.dmin), dmax: baht(f.dmax), cancel: f.cancel, brand: BRAND,
   };
 }
 const headline = (sub, v, l) => fill(sub.kind === 'district' ? W[l].districtH : W[l].placeH, v);
@@ -124,7 +123,7 @@ function jsonLd(place, sub, f, l) {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'BreadcrumbList', itemListElement: [
-        { '@type': 'ListItem', position: 1, name: NAME[l], item: `${SITE}/${l}` },
+        { '@type': 'ListItem', position: 1, name: BRAND, item: `${SITE}/${l}` },
         { '@type': 'ListItem', position: 2, name: v.city, item: `${SITE}/${l}/rent/${place.id}` },
         { '@type': 'ListItem', position: 3, name: v.name, item: url },
       ] },
@@ -137,7 +136,7 @@ function jsonLd(place, sub, f, l) {
   };
 }
 
-const tipsCard = (tips, l) => (!tips.length ? '' : C.card({ title: W[l].tips, sub: fill(W[l].tipsSub, { brand: NAME[l] }), body: `<ul class="cn-tips">${tips.map((t) => `
+const tipsCard = (tips, l) => (!tips.length ? '' : C.card({ title: W[l].tips, sub: fill(W[l].tipsSub, { brand: BRAND }), body: `<ul class="cn-tips">${tips.map((t) => `
   <li><small class="cn-tips__sec">${esc(SECTIONS.find((x) => x.id === t.section)?.title[l] || t.section)}</small>
     <p>${esc(t.body)}${t.url ? ` <a href="${esc(t.url)}" target="_blank" rel="noopener nofollow">${esc(W[l].source)} ${icon('external')}</a>` : ''}</p>
     <small class="cn-muted">${esc(fill(W[l].tipBy, { shop: nameIn(t.shop.name, l), date: t.reviewedAt ? thaiDate(t.reviewedAt, { day: 'numeric', month: 'short', year: 'numeric' }, LOCALES[l]) : '' }))}</small></li>`).join('')}</ul>` }));

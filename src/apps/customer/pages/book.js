@@ -548,7 +548,7 @@ export default {
           if (err.code === 'too_many_open_bikes') { M.shake(done); toast(T('จองรถค้างไว้ได้รวมไม่เกิน {n} คัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
           if (err.code === 'too_many_open_bikes_at_shop') { M.shake(done); toast(T('จองร้านเดียวกันได้ไม่เกิน {n} คันในช่วงวันเดียวกัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
           if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงาน {brand} ทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); toast(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { askTax(err.body.issues.filter((i) => i.path.startsWith('taxInvoice'))); toast(T('ข้อมูลใบกำกับภาษีบางช่องไม่ถูกต้อง แก้แล้วกดจองอีกครั้ง'), { warn: true }); return; }
           /* the place to bring the bike to, said at its own field, not as if the rider's details were wrong (bug ลค-05) */

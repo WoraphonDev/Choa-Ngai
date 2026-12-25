@@ -9,6 +9,7 @@ import { bahtText, taxIdText } from './data/tax-invoice.js';
 import { T } from './i18n.js';
 import { pdfView } from './pdf-view.js';
 import { esc, icon } from './ui.js';
+import { BRAND } from './data/brand.js';
 
 const n2 = (satang) => (satang / 100).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const thDay = (at, month = 'long') => new Date(at).toLocaleDateString('th-TH', { day: 'numeric', month, year: 'numeric', timeZone: 'Asia/Bangkok' });
@@ -26,7 +27,7 @@ export const taxDocHTML = (d, { copy = false } = {}) => {
     bike_more: (i) => [`ค่าเช่ารถจักรยานยนต์ส่วนต่อ ${i.name}`, span(i.period), `${i.qty} คัน`], addon_more: (i) => [`${i.name} (ส่วนต่อ)`, span(i.period), String(i.qty)],
     rent: () => ['ค่าเช่ารถจักรยานยนต์และบริการเสริม', when, '1'] };
   return `<article class="cn-tx" lang="th">${d.issued ? '' : '<div class="cn-tx__stamp" aria-hidden="true">ตัวอย่าง</div>'}
-    <header class="cn-tx__top"><div class="cn-tx__shop"><span>${icon('moto')}</span><b>${esc(d.shopName)}<small>จองผ่านเช่าง่าย</small></b></div>
+    <header class="cn-tx__top"><div class="cn-tx__shop"><span>${icon('moto')}</span><b>${esc(d.shopName)}<small>จองผ่าน ${BRAND}</small></b></div>
       <div class="cn-tx__title"><h2>ใบกำกับภาษี / ใบเสร็จรับเงิน</h2><small>TAX INVOICE / RECEIPT</small><em>${copy ? 'สำเนา' : 'ต้นฉบับ'} · เอกสารออกเป็นชุด</em></div></header>
     <dl class="cn-tx__meta"><div><dt>เลขที่</dt><dd>${esc(d.docNo) || 'ร้านเป็นผู้ออกเลขที่'}</dd></div><div><dt>วันที่ออก</dt><dd>${d.issuedOn ? thDay(d.issuedOn) : '–'}</dd></div>
       <div><dt>เลขการจอง</dt><dd>${esc(d.ref) || '–'}</dd></div></dl>

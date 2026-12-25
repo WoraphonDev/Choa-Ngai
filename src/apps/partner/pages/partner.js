@@ -136,7 +136,7 @@ const calendar = {
       api(`/partner/pms/calendar?from=${from}&to=${to}`, { shop: store.me()?.shops?.[0]?.shopId }).then((r) => {
         if (gone) return;
         if (!r.units.length) { bikeTimeline(el, app).then((x) => { if (gone) x?.destroy?.(); else tl = x; }); return; }
-        el.querySelector('.cn-cal__note').innerHTML = `${icon('refresh')} ${T('รถแต่ละคันมาจาก PMS ของร้าน · แถบเข้ม: การจองผ่าน{brand} · แถบจาง: วันที่ PMS ปิดไว้ (หน้าร้าน ซ่อม หรือช่องทางอื่น) แก้ที่ระบบของร้าน', { brand: BRAND })}`;
+        el.querySelector('.cn-cal__note').innerHTML = `${icon('refresh')} ${T('รถแต่ละคันมาจาก PMS ของร้าน · แถบเข้ม: การจองผ่าน {brand} · แถบจาง: วันที่ PMS ปิดไว้ (หน้าร้าน ซ่อม หรือช่องทางอื่น) แก้ที่ระบบของร้าน', { brand: BRAND })}`;
         const ours = new Set(r.reservations.flatMap((x) => { const out = []; for (let d = x.fromDay; d <= x.toDay; d = iso(addDays(d, 1))) out.push(`${x.unitId}|${d}`); return out; }));
         const runs = [];
         const byUnit = new Map(); r.blocks.forEach((b) => { if (!ours.has(`${b.unitId}|${b.day}`)) (byUnit.get(b.unitId) || byUnit.set(b.unitId, []).get(b.unitId)).push(b.day); });
@@ -165,7 +165,7 @@ const calendar = {
     fewer bikes entered than it sells gets numbered rows ("คันที่ 3") rather than made-up plates. Bars cannot be moved here. */
 async function bikeTimeline(el, app) {
   const bikes = (await api('/partner/bikes', { shop: store.me()?.shops?.[0]?.shopId }).catch(() => ({ bikes: [] }))).bikes;
-  el.querySelector('.cn-cal__note').innerHTML = `${icon('info')} ${T('แถบคือการจองผ่าน{brand} ทะเบียนรถมาจากแท็บ รถแต่ละคัน · ย้ายการจองไปคันอื่นได้ตอนส่งมอบรถ', { brand: BRAND })}`;
+  el.querySelector('.cn-cal__note').innerHTML = `${icon('info')} ${T('แถบคือการจองผ่าน {brand} ทะเบียนรถมาจากแท็บ รถแต่ละคัน · ย้ายการจองไปคันอื่นได้ตอนส่งมอบรถ', { brand: BRAND })}`;
   return sampleTimeline(el, app, bikes);
 }
 /** the shop's bikes by model, with its bookings (and, in the demo, sample reservations) */
