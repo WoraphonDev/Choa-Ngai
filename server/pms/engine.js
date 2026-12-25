@@ -21,7 +21,7 @@ import { CALENDAR_DAYS, todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
 import { pmsOpen } from '../lib/switches.js';
-import { bookingDetail, queueBookingMail } from '../routes/customer.js';
+import { queueBookingMail } from '../routes/customer.js';
 
 /* what an event from the PMS must hold (docs/PMS-API.md), checked before it is kept (QA-04) */
 const ext = z.union([z.string().trim().min(1).max(100), z.number().int().nonnegative()]).transform(String);
@@ -349,12 +349,12 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
    */
   async function deliver(bookingId) {
     return serial(`booking:${bookingId}`, async () => {
-      const [b] = await worker`select b.id, b.ref_no, b.shop_id, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.bike_count, b.pms_status,
+      const [b] = await worker`select b.id, b.ref_no, b.shop_id, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.bike_count, b.pms_status, b.cannot_supply_at,
           to_char(b.pick_at at time zone 'Asia/Bangkok', 'HH24:MI') as pick, to_char(b.return_at at time zone 'Asia/Bangkok', 'HH24:MI') as drop,
           (b.pick_at at time zone 'Asia/Bangkok')::date::text as from_day, (b.return_at at time zone 'Asia/Bangkok')::date::text as to_day,
           coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, g.phone
         from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id where b.id = ${bookingId}`;
-      if (!b || !['confirmed', 'picked_up'].includes(b.status) || ['synced', 'resolved'].includes(b.pmsStatus)) return null;
+      if (!b || !['confirmed', 'picked_up'].includes(b.status) || b.cannotSupplyAt || ['synced', 'resolved'].includes(b.pmsStatus)) return null;   // cannotSupplyAt: the shop has no bike, and the traveller is choosing (0093)
       const conn = await connOf(worker, b.shopId);
       if (!conn) { await worker`update booking.bookings set pms_status = 'not_required' where id = ${b.id}`; return null; }
       const pms = clientOf(conn);
@@ -490,10 +490,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
         if (!b) return;
         await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after) values (${b.shopId}, ${id}, 'conflict_escalated', 'system', ${tx.json({ freeCancel: true })})`;
         await asCustomer(tx, id, async () => {
-          await queueBookingMail(tx, 'overbooked', id, { bell: false });
-          const d = await bookingDetail(tx, tx`b.id = ${id}`);
-          await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
-                   values (app.user_id(), 'booking', ${`${d.shopName} ยังยืนยันรถให้ไม่ได้`}, 'ยกเลิกฟรี หรือย้ายไปร้านอื่นที่มีรถว่างได้จากหน้าการจอง', ${`#/trips/${d.refNo}`}, app.user_id())`;
+          await queueBookingMail(tx, 'overbooked', id);   // and their bell, in their language (lib/notify.js)
         });
         await tx`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, after, reason, program_name)
                  values (${b.shopId}, 'booking.overbooking_escalated', 'booking.bookings', ${id}, 'risky', ${tx.json({ ref: b.refNo })},

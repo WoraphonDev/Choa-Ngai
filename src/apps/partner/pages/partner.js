@@ -25,6 +25,7 @@ const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?
 import { charged, openCalc, priceBar, rate, rateAgain, splitHTML } from './partner-share.js';
 import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
+import { thaiClock } from '../../../thai-time.js';
 
 const shop = () => store.shop(MY_SHOP);
 
@@ -65,15 +66,15 @@ const overview = {
     const picks = ov?.pickupsToday ? ov.pickupsToday.map(fromServer) : res.filter((r) => r.start === t);
     const drops = ov?.returnsDue ? ov.returnsDue.map(fromServer) : res.filter((r) => r.end === t);   // the server's: due today, and any late
     const soon = ov?.soon ? ov.soon.map(fromServer) : res.filter((r) => r.start > t).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
-    const over = store.overbookings();
+    const over = store.overbookings(), told = over.filter((b) => b.overbooking?.cannotSupply), pms = over.length > told.length;   // told: the shop said it has no bike and the traveller is choosing (0093)
     return `
     ${over.length ? `<section class="cn-over" data-rise role="alert">
-      <div class="cn-over__head">${icon('alert')}<span><b>${T('จองซ้อน {n} รายการ ต้องจัดการ', { n: over.length })}</b><small>${T('การจองเหล่านี้ยืนยันกับลูกค้าแล้ว แต่ระบบหลังร้าน (PMS) ไม่มีรถว่างให้ หารถให้ลูกค้าแล้วกด "จัดรถทดแทนแล้ว" หรือยกเลิกและแจ้งลูกค้า ภายในเวลาที่กำหนด ถ้าเกินเวลา ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นได้ และทีมงานจะโทรหาร้าน')}</small></span></div>
+      <div class="cn-over__head">${icon('alert')}<span><b>${pms ? T('จองซ้อน {n} รายการ ต้องจัดการ', { n: over.length }) : T('จัดรถให้ไม่ได้ {n} รายการ', { n: over.length })}</b><small>${!pms ? T('แจ้งลูกค้าแล้วว่าจัดรถให้ไม่ได้ รอลูกค้าย้ายร้านหรือยกเลิก ถ้าจัดรถให้ได้แล้ว ถอนได้ก่อนลูกค้าเลือก') : T('การจองเหล่านี้ยืนยันกับลูกค้าแล้ว แต่ระบบหลังร้าน (PMS) ไม่มีรถว่างให้ หารถให้ลูกค้าแล้วกด "จัดรถทดแทนแล้ว" หรือยกเลิกและแจ้งลูกค้า ภายในเวลาที่กำหนด ถ้าเกินเวลา ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นได้ และทีมงานจะโทรหาร้าน')}</small></span></div>
       ${over.map((b) => `<div class="cn-over__row"><span><a href="#/bookings/${b.id}"><b>${esc(riderName(b))}</b></a><small>${T('การจอง {id}', { id: esc(b.id) })} · ${dShort(b.from)} – ${dShort(b.to)} · ${T('โทร {phone}', { phone: esc(b.guest.phone) })}</small>
-          <small class="cn-over__miss">${T('ขาด: {list}', { list: (b.pmsShort || []).map((x) => `${esc(MODELS[x.model]?.name ?? x.model)} ${bikesText(x.qty)}`).join(', ') })}</small>
-          ${b.overbooking ? `<span class="cn-over__due">${b.overbooking.late ? C.tag(T('เกินเวลาแล้ว ลูกค้ายกเลิกฟรีได้'), 'bad') : `${C.tag(T('เหลือ {time}', { time: leftText(b.overbooking.deadline) }), 'warn')}<small>${T('จัดการก่อน {day} {time} น.', { day: dShort(b.overbooking.deadline), time: new Date(b.overbooking.deadline).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) })}</small>`}</span>` : ''}</span>
-        <span class="cn-over__acts">${C.btn(T('จัดรถทดแทนแล้ว'), { size: 'sm', variant: 'primary', icon: 'check', attrs: `data-over="replaced" data-id="${b.id}"` })}${mayEdit() ? C.btn(T('ยกเลิกและแจ้งลูกค้า'), { size: 'sm', attrs: `data-over="cancel" data-id="${b.id}"` }) : ''}</span></div>`).join('')}
-      ${mayEdit() ? '' : `<p class="cn-muted">${icon('info')} ${T('ถ้าหารถไม่ได้ แจ้งเจ้าของหรือผู้จัดการร้านให้ยกเลิกการจอง')}</p>`}
+          <small class="cn-over__miss">${b.overbooking?.cannotSupply ? T('เหตุผลที่แจ้ง: {reason}', { reason: esc(b.supplyReason) }) : T('ขาด: {list}', { list: (b.pmsShort || []).map((x) => `${esc(MODELS[x.model]?.name ?? x.model)} ${bikesText(x.qty)}`).join(', ') })}</small>
+          ${b.overbooking ? `<span class="cn-over__due">${b.overbooking.cannotSupply ? C.tag(T('รอลูกค้าเลือก'), 'warn') : b.overbooking.late ? C.tag(T('เกินเวลาแล้ว ลูกค้ายกเลิกฟรีได้'), 'bad') : `${C.tag(T('เหลือ {time}', { time: leftText(b.overbooking.deadline) }), 'warn')}<small>${T('จัดการก่อน {day} {time} น.', { day: dShort(b.overbooking.deadline), time: thaiClock(b.overbooking.deadline) })}</small>`}</span>` : ''}</span>
+        <span class="cn-over__acts">${!b.overbooking?.cannotSupply ? C.btn(T('จัดรถทดแทนแล้ว'), { size: 'sm', variant: 'primary', icon: 'check', attrs: `data-over="replaced" data-id="${b.id}"` }) : mayEdit() ? C.btn(T('จัดรถให้ได้แล้ว'), { size: 'sm', variant: 'primary', icon: 'check', attrs: `data-over="replaced" data-id="${b.id}"` }) : ''}${mayEdit() && !b.overbooking?.cannotSupply ? C.btn(T('ยกเลิกและแจ้งลูกค้า'), { size: 'sm', attrs: `data-over="cancel" data-id="${b.id}"` }) : ''}</span></div>`).join('')}
+      ${mayEdit() || !pms ? '' : `<p class="cn-muted">${icon('info')} ${T('ถ้าหารถไม่ได้ แจ้งเจ้าของหรือผู้จัดการร้านให้ยกเลิกการจอง')}</p>`}
     </section>` : ''}
     <div class="cn-kpis" data-rise>
       ${C.kpi(T('รายได้ 30 วัน'), C.num(ota + walk, '฿'), T('ผ่าน {brand} {amount}', { brand: BRAND, amount: baht(ota) }))}

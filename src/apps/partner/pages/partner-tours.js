@@ -48,7 +48,7 @@ const bookingRow = (b, started) => {
   </li>`;
 };
 const departureCard = (d) => {
-  const started = new Date(`${day}T${d.start}:00`) <= new Date();
+  const started = new Date(`${day}T${d.start}:00+07:00`) <= new Date();
   const live = d.bookings.filter((b) => b.status !== 'cancelled'), gone = d.bookings.filter((b) => b.status === 'cancelled');
   return `<section class="gk-card cn-ptdep${d.closed ? ' is-closed' : ''}" data-dep="${d.id}">
     <div class="cn-ptdep__head"><div><b>${d.start}${d.end ? `–${d.end}` : ''} · ${esc(nm(d.title))}</b><small>${nm(d.label) ? `${esc(nm(d.label))} · ` : ''}${d.pricing === 'group' ? T('จองแล้ว {n}/{m} ลำ', { n: d.sold, m: d.seats }) : T('จองแล้ว {n}/{m} ที่', { n: d.sold, m: d.seats })}</small></div>

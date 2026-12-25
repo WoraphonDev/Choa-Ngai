@@ -4157,3 +4157,6 @@ small { font-size: max(12px, .8333em); }
 }
 @media (max-height: 500px) and (prefers-reduced-motion: reduce) { .gk-top, .gk-tabbar, .cn-lqwrap { transition: none; } }
 
+.cn-bkact__agree { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: var(--gk-fs-sm); }
+.cn-bkact__box [data-lines] { display: grid; gap: 10px; margin-top: 10px; }
+.cn-terms .is-warn { color: var(--gk-warn-text); }

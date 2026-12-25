@@ -6,13 +6,14 @@ import * as M from '@gecko-ui-kit/motion';
 import { toast, bgTask, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
-import { baht, icon, esc, dShort, bikesText, BRAND, LOCALE } from '../../../ui.js';
+import { baht, icon, esc, dShort, bikesText, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { errorText } from '../../../error-words.js';
+import { thaiClock } from '../../../thai-time.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
-const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`; };
+const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${thaiClock(t)}`; };
 const LOG_ICON = { good: 'check', bad: 'alert', warn: 'alert', info: 'refresh' };
 const ERR = {
   https_only: T('ที่อยู่ PMS ต้องขึ้นต้นด้วย https://'), private_address: T('ที่อยู่นี้เป็นเครือข่ายภายใน เซิร์ฟเวอร์ของ{brand}เรียกไม่ได้ ใช้ที่อยู่สาธารณะของ PMS', { brand: BRAND }),

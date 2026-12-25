@@ -3,16 +3,20 @@
    The shop emails link here. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
-import { confirm, toast } from '@gecko-ui-kit/overlays';
+import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
+import { settleOverbooking } from '../../../api/pms.js';
+import { quiet } from '../../../remote.js';
+import { SETTINGS } from '../../../config.js';
 import { PLANS, MODELS, specLine, modelPhoto } from '../../../data/catalog.js';
-import { store, riderName } from '../../../store.js';
-import { BRAND, baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, LOCALE } from '../../../ui.js';
+import { store, overbookingOf, riderName } from '../../../store.js';
+import { BRAND, baht, icon, esc, dShort, dLong, dTime, daysText, bikesText } from '../../../ui.js';
 import { STATUS, when } from '../../../booking-status.js';
 import { cancelledLine } from '../../../page-words.js';
 import { T } from '../../../i18n.js';
 import { mountHandover, handSay } from './partner-handover.js';
 import { errorText } from '../../../error-words.js';
 import { openTaxRequest, taxTag } from './partner-tax-invoices.js';
+import { thaiClock } from '../../../thai-time.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
 const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
@@ -20,7 +24,7 @@ const tried = new Set();   // bookings already asked of the API, so a missing on
 /* a PIN that did not pass: wrong (and how many tries are left), or locked after 5 wrong in a row (server/lib/pin.js) */
 const pinWrong = (e) => {
   if (e.code === 'pin_locked') {
-    const at = e.body?.retryAt ? new Date(e.body.retryAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '';
+    const at = e.body?.retryAt ? thaiClock(e.body.retryAt) : '';
     return at ? T('กรอก PIN ผิดครบ 5 ครั้ง ลองใหม่ได้เวลา {time} น. หรือตรวจบัตรประชาชน/พาสปอร์ตแทน', { time: at }) : T('กรอก PIN ผิดครบ 5 ครั้ง รอ 15 นาที หรือตรวจบัตรประชาชน/พาสปอร์ตแทน');
   }
   const left = e.body?.triesLeft;
@@ -31,6 +35,29 @@ const pickTime = (b) => new Date(`${b.from}T${b.pick || '10:00'}:00+07:00`);
 /* who comes for the bike: the rider when the booking was made for someone else, else the person who booked */
 const bookerName = (b) => `${b.guest?.first ?? ''} ${b.guest?.last ?? ''}`.trim() || T('ลูกค้า');
 const guestName = (b) => riderName(b) || T('ลูกค้า');
+
+/** the shop has no bike for this booking (0093): why, and what happens now, in a box over the page */
+function cannotSupply(b, anchor, done) {
+  modal({ title: T('จัดรถให้การจองนี้ไม่ได้'), sub: `${guestName(b)} · ${dShort(b.from)} – ${dShort(b.to)}`, anchor,
+    body: C.raw(`<form class="cn-form" novalidate><ul class="cn-checks"><li>${icon('info')}<span>${T('ลูกค้าได้รับแจ้งทันที และเลือกย้ายไปร้านอื่นหรือยกเลิกได้เอง')}</span></li>
+        <li>${icon('alert')}<span>${T('นับเป็นการยกเลิกของร้าน ไม่ว่าลูกค้าเลือกทางไหน')}</span></li><li>${icon('refresh')}<span>${T('ถอนได้ตราบที่ลูกค้ายังไม่เลือกและยังไม่ถึงเวลารับรถ')}</span></li></ul>
+      ${C.field(T('เหตุผล (ลูกค้าเห็น)'), `<textarea class="gk-input" name="reason" rows="3" minlength="5" maxlength="300" required placeholder="${esc(T('เช่น รถเสีย ซ่อมไม่ทันวันรับ'))}"></textarea>`, T('อย่างน้อย 5 ตัวอักษร เบอร์โทรและช่องทางติดต่อจะถูกซ่อน'))}
+      <p class="cn-bad" data-err role="alert" hidden></p></form>`),
+    foot: C.raw(C.btn(T('แจ้งลูกค้า'), { variant: 'primary', icon: 'check', attrs: 'data-go' })),
+    onMount: (root, close) => {
+      const f = root.querySelector('form'), go = root.querySelector('[data-go]'), err = root.querySelector('[data-err]');
+      const say = (m) => { err.textContent = m; err.hidden = !m; };
+      const send = async () => {
+        const reason = f.elements.reason.value.trim();
+        if (reason.length < 5) { say(T('ใส่เหตุผลอย่างน้อย 5 ตัวอักษร')); f.elements.reason.focus(); return; }
+        if (go.disabled) return;
+        say(''); go.disabled = true;
+        try { await store.cannotSupply(b.id, reason); } catch (e) { go.disabled = false; if (!quiet(e)) say(e.code === 'wrong_status' ? T('สถานะของการจองเปลี่ยนไปแล้ว โหลดหน้าใหม่') : e.code === 'owner_only' ? T('เฉพาะเจ้าของหรือผู้จัดการร้าน') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง')); return; }
+        close(); toast(T('แจ้งลูกค้าแล้ว รอลูกค้าเลือก'), { icon: 'check' }); done();
+      };
+      go.addEventListener('click', send); f.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+    } });
+}
 
 /** rate: the shop's commission rate, for bookings on sample data (the API keeps the amount itself) */
 export default function bookingPage({ rate }) {
@@ -53,14 +80,19 @@ export default function bookingPage({ rate }) {
       }
       const shop = store.shop(b.shopId), g = b.guest || {};
       const [label, tone] = STATUS[b.status] || [b.status, 'plain'];
-      const late = b.status === 'confirmed' && pickTime(b) <= new Date();
+      const from = new Date(pickTime(b).getTime() + SETTINGS['booking.no_show_hours'] * 36e5), late = b.status === 'confirmed' && from <= new Date();   // when a no-show may be recorded (0093)
+      const cant = b.status === 'confirmed' && !!overbookingOf(b)?.cannotSupply, lead = ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);   // as partner.js mayEdit
       const cut = commission(b);
       return `
       <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? cancelledLine(b, dTime(b.cancelledAt), BRAND) : ''))}</span>
         ${b.createdAt ? `<small class="cn-muted">${T('จองเมื่อ {time}', { time: dTime(b.createdAt) })}</small>` : ''}</div>
       <div class="cn-book cn-book--trip">
         <div class="cn-book__main">
-          ${b.status === 'confirmed' || b.status === 'riding' ? `<section class="gk-card cn-pbk__hand">
+          ${cant ? `<section class="gk-card cn-pbk__hand" data-cant><h2 class="cn-h3">${T('แจ้งลูกค้าแล้วว่าจัดรถให้ไม่ได้')}</h2>
+            <p>${T('รอลูกค้าย้ายไปร้านอื่นหรือยกเลิก ถ้าไม่เลือกก่อนเวลารับรถ {time} ระบบจะยกเลิกให้และนับเป็นการยกเลิกของร้าน', { time: `${dShort(b.from)} ${b.pick}` })}</p>
+            <p class="cn-muted">${T('เหตุผลที่แจ้ง: {reason}', { reason: esc(b.supplyReason) })}</p>
+            <div class="cn-pbk__acts">${lead ? C.btn(T('จัดรถให้ได้แล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-supplied' }) : `<p class="cn-muted">${T('เฉพาะเจ้าของหรือผู้จัดการร้านถอนได้')}</p>`}</div></section>` : ''}
+          ${!cant && (b.status === 'confirmed' || b.status === 'riding') ? `<section class="gk-card cn-pbk__hand">
             <h2 class="cn-h3">${b.status === 'confirmed' ? T('ส่งมอบรถ') : T('รับรถคืน')}</h2>
             ${store.remote ? `<p class="cn-muted cn-small">${b.status === 'confirmed' ? T('กรอกตอนลูกค้ามารับ ลูกค้าเห็นสรุปในอีเมล') : T('กรอกตอนลูกค้านำรถมาคืน ลูกค้าได้สรุปค่าใช้จ่ายและมัดจำที่คืนทางอีเมล')}</p>` : ''}
             ${b.status === 'confirmed' ? `
@@ -80,7 +112,9 @@ export default function bookingPage({ rate }) {
             <div class="cn-pbk__acts">
               ${C.btn(store.remote ? T('บันทึกและส่งมอบรถ') : T('ส่งมอบรถแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="pickup"' })}
               ${late ? C.btn(T('ลูกค้าไม่มารับรถ'), { variant: 'ghost', attrs: 'data-step="no-show"' }) : ''}
-            </div>` : `
+              ${store.remote && lead && pickTime(b) > new Date() ? C.btn(T('จัดรถให้ไม่ได้'), { variant: 'ghost', attrs: 'data-cannot aria-haspopup="dialog"' }) : ''}
+            </div>
+            ${!late && pickTime(b) <= new Date() ? `<p class="cn-muted cn-small">${T('กดไม่มารับรถได้ตั้งแต่ {time} น.', { time: dTime(from) })}</p>` : ''}` : `
             <ul class="cn-checks">
               <li>${icon('image')}<span>${T('ตรวจสภาพรถเทียบกับรูปตอนส่งมอบ น้ำมัน และอุปกรณ์ที่ให้ไป')}</span></li>
               <li>${icon('wallet')}<span>${T('คืนมัดจำ <b>{deposit}</b> ถ้ารถไม่มีความเสียหาย', { deposit: baht(b.deposit) })}</span></li>
@@ -177,6 +211,16 @@ export default function bookingPage({ rate }) {
         if (!v.ok) bad();
       });
 
+      el.querySelector('[data-cannot]')?.addEventListener('click', (e) => cannotSupply(b, e.currentTarget, () => { redraw(); app.refreshCounts?.(); }));
+      el.querySelector('[data-supplied]')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (!(await confirm({ title: T('จัดรถให้ได้แล้ว?'), anchor: btn, ok: T('จัดรถให้ได้แล้ว'), cancel: T('ยังก่อน'), body: T('การจองเป็นไปตามเดิม และลูกค้าได้รับแจ้งทันที') }))) return;
+        btn.disabled = true;
+        try { await settleOverbooking(b.id, 'replaced'); toast(T('บันทึกแล้ว การจองยังเป็นของลูกค้าตามเดิม'), { icon: 'check' }); }
+        catch (err) { if (!quiet(err)) toast(err.code === 'not_overbooked' ? T('ลูกค้าเลือกไปแล้ว การจองนี้จบแล้ว') : errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); await store.shopBooking(b.id).catch(() => null); }
+        redraw(); app.refreshCounts?.();
+      });
+
       el.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', async () => {
         const step = btn.dataset.step, pin = step === 'pickup' ? pinOf() : '';
         if (step === 'pickup' && pin && !/^\d{4,8}$/.test(pin)) { bad(); return; }
@@ -186,13 +230,13 @@ export default function bookingPage({ rate }) {
         if (step === 'pickup' && !pin && !(await confirm({ title: T('ส่งมอบรถโดยไม่ตรวจ PIN?'), anchor: btn, ok: T('ตรวจบัตรแล้ว ส่งมอบรถ'), cancel: T('กลับไปใส่ PIN'),
           body: T('ตรวจบัตรประชาชนหรือพาสปอร์ตแล้วว่าเป็น {name} ตัวจริง', { name: guestName(b) }) }))) return;
         if (step === 'no-show' && !(await confirm({ title: T('ลูกค้าไม่มารับรถ?'), anchor: btn, danger: true, ok: T('บันทึกว่าไม่มารับรถ'), cancel: T('ยังก่อน'),
-          body: T('รถของการจองนี้จะกลับมาว่างในปฏิทินทันที ควรโทรหาลูกค้าก่อน') }))) return;
+          body: T('รถของการจองนี้จะกลับมาว่างในปฏิทินทันที ร้านแก้กลับเองไม่ได้ ควรโทรหาลูกค้าก่อน') }))) return;
         if (step === 'pickup' && pin && !store.remote && !(await store.checkPin(b.id, pin)).ok) { toast(T('PIN ไม่ตรงกับการจองนี้'), { warn: true }); bad(); return; }
         btn.disabled = true;
         try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (e) {
           btn.disabled = false;
           const handErr = handSay(e);
-          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? T('ยังไม่ถึงเวลารับรถ') : handErr || errorText(e) || T('บันทึกไม่สำเร็จ'), { warn: true });
+          toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? (e.body?.from ? T('กดไม่มารับรถได้ตั้งแต่ {time} น.', { time: dTime(e.body.from) }) : T('ยังไม่ถึงเวลารับรถ')) : handErr || errorText(e) || T('บันทึกไม่สำเร็จ'), { warn: true });
           if (e.code === 'photos_missing') hand?.missing(e.body?.missing);
           if (e.code === 'wrong_pin' || e.code === 'pin_locked') bad(); else if (e.code === 'wrong_status') redraw();
           return;

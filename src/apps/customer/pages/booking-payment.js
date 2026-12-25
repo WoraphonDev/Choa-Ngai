@@ -11,10 +11,10 @@ import { errorText } from '../../../error-words.js';
 import { bahtExact, daysText, dShort, esc, icon } from '../../../ui.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
+import { thaiClock } from '../../../thai-time.js';
 
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
-const clockTh = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
-const atTh = (iso) => `${dShort(new Date(new Date(iso).getTime() + 7 * 36e5).toISOString().slice(0, 10))} ${clockTh.format(new Date(iso))}`;   // Thai time, whatever the device is set to
+const atTh = (iso) => `${dShort(iso)} ${thaiClock(iso)}`;
 const left = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function heldHTML(d) {
@@ -31,7 +31,7 @@ function heldHTML(d) {
   if (d.status === 'awaiting_payment') {
     return `<h2 class="cn-h3">${T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>
       <div class="cn-warnbox">${icon('clock')}<span><b>${T('เหลือเวลา')} <span class="cn-mono" data-left role="timer">${left(Math.ceil(f.leftSeconds))}</span></b>
-        ${T('กันรถไว้ให้ถึง {time} น. ถ้าไม่จ่ายภายในเวลานี้ รถจะกลับไปให้คนอื่นจอง', { time: esc(clockTh.format(new Date(f.expiresAt))) })}</span></div>
+        ${T('กันรถไว้ให้ถึง {time} น. ถ้าไม่จ่ายภายในเวลานี้ รถจะกลับไปให้คนอื่นจอง', { time: esc(thaiClock(f.expiresAt)) })}</span></div>
       ${facts}
       <p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>
       <div class="cn-book__next">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })

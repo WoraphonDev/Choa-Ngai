@@ -124,7 +124,7 @@ describe('daily prices and the team\'s booking actions', { skip: !ok && 'set DAT
       assert.equal(r.status, 200, JSON.stringify(r.json));
       assert.equal(r.json.cancelFee, 0);
       assert.equal(r.json.booking.cancelledBy, 'platform');
-      assert.equal((await worker`select count(*)::int as n from sys.outbox where event_type = 'email.booking_cancelled' and aggregate_id = ${id}`)[0].n, 0);   // nobody asked to be told
+      assert.equal((await worker`select count(*)::int as n from sys.outbox where event_type = 'email.booking_cancelled' and aggregate_id = ${id}`)[0].n, 1);   // told whatever the form asked: every change of a booking emails both sides (KickRent spec 3.4, A-0189)
       const [log] = await worker`select action from sys.audit_log where entity_id = ${id} and action = 'booking.cancel'`;
       assert.ok(log);
     });

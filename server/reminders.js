@@ -26,7 +26,8 @@ export const RULES = [
   { key: 'pickup', done: 'reminded_pickup_at', event: 'email.booking_reminder_pickup', pref: 'email_reminders',
     /* how far ahead and after: หลังบ้าน › ค่าตั้งค่ากลาง › อีเมลเตือน (sys.settings reminder.*, 0061) */
     due: (tx, st) => tx`b.status = 'confirmed' and b.pick_at > now() + interval '2 hours' and b.pick_at <= now() + make_interval(hours => ${st['reminder.pickup_hours']})
-                    and b.created_at < now() - interval '2 hours'`,   // just booked: the confirmation says it all
+                    and b.created_at < now() - interval '2 hours'
+                    and not (b.pms_status = 'conflict' and b.overbooking_escalated_at is not null)`,   // just booked: the confirmation says it all · the shop has no bike: nothing to come for
     bell: (b) => {
       const en = b.customerLanguage === 'en', { day, at } = dayOf(b.pickAt, en), shop = (en && b.shopNameEn) || b.shopName;
       return en ? { title: `Pick up at ${shop}${day ? ` ${day}` : ''}`, body: `${at} · Bring your ID card or passport, licence and PIN` }

@@ -24,7 +24,7 @@ const shut = (l) => ({ ...l, available: false, left: 0 });
 /** A shop as cards show it (search, saved, shop page header). */
 export const SHOP_FIELDS = (tx) => tx`
   s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, s.is_preferred, s.deposit_per_bike,
-  s.cancel_notice_hours, s.cancel_policy, s.cancel_fee_days, to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
+  s.cancel_notice_hours, s.cancel_policy, 0 as cancel_fee_days, to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
   st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng,
   round((st_distance(s.location, c.centre_point) / 1000)::numeric, 1) as km,
   c.code as city, c.name_th as city_name_th, c.centre_name_th,

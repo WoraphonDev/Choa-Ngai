@@ -44,6 +44,7 @@ export const SETTINGS = {
   'new_shop.min_bikes': 5, 'admin.complaint_due_days': 2, 'admin.shop_cancel_max': 0.03,
   'booking.addons_cutoff_hours': 2,      // add-ons can be added to a confirmed booking until this long before pick-up
   'booking.hold_minutes': 15,            // how long the bikes are held for the booking fee to be paid (0088)
+  'booking.no_show_hours': 2,            // a no-show can be recorded from this long after the pick-up time (0093)
   'booking.lead_hours': 1,               // a booking is confirmed at least this long before pick-up (0088)
   'booking.max_open_bookings': 3,        // bookings an account may have waiting for payment or confirmed, and not yet picked up (0072)
   'booking.max_open_bikes': 10,          // ...and the bikes in them, in all

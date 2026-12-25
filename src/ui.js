@@ -2,6 +2,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { popover } from '@gecko-ui-kit/overlays';
 import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays, closedAt } from './data/catalog.js';
+import { thaiClock, thaiDay } from './thai-time.js';
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
 import { money, thb, thbSatang } from './currency.js';
@@ -43,7 +44,8 @@ const F = {
   dm: fmt({ day: 'numeric', month: 'short' }),
   dmy: fmt({ day: 'numeric', month: 'short', year: 'numeric' }),
 };
-const asDate = (d) => (typeof d === 'string' && d.length === 10 ? day(d) : new Date(d));
+/* a day ('YYYY-MM-DD') as it is, a moment ('…T…Z') as its day in Thailand, a Date the pages made of a day (day, addDays) as it is */
+const asDate = (d) => (typeof d === 'string' ? day(d.length === 10 ? d : thaiDay(d)) : new Date(d));
 /** "จ. 14 ธ.ค." */
 export const dShort = (d) => F.short.format(asDate(d));
 /** "วันจันทร์ที่ 14 ธันวาคม 2026" (Western years: LOCALE) */
@@ -60,8 +62,8 @@ export function monthOptions(last, value = last, count = 36) {
   if (value && value <= last && !months.includes(value)) months.push(value);
   return months.map((ym) => `<option value="${ym}"${ym === value ? ' selected' : ''}>${name.format(new Date(`${ym}-01T00:00:00Z`))}</option>`).join('');
 }
-/** "14 ธ.ค. 10:00" for a moment */
-export const dTime = (d) => `${F.dm.format(new Date(d))} ${String(new Date(d).getHours()).padStart(2, '0')}:${String(new Date(d).getMinutes()).padStart(2, '0')}`;
+/** "14 ธ.ค. 10:00" for a moment, in Thailand */
+export const dTime = (d) => `${F.dm.format(day(thaiDay(d)))} ${thaiClock(d)}`;
 export const daysText = (n) => t(n === 1 ? '{n} วัน·1' : '{n} วัน', { n });
 export const shopsText = (n) => t(n === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n });
 export const bikesText = (n) => t(n === 1 ? '{n} คัน·1' : '{n} คัน', { n });
@@ -100,7 +102,7 @@ export function planTerms(planId, shop, s) {
   } else {
     out.push(until > new Date()
       ? { icon: 'check', tone: 'good', text: t('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) }) }
-      : { icon: 'info', tone: 'muted', text: t('ยกเลิกได้ มีค่าธรรมเนียม 1 วัน') });
+      : { icon: 'info', tone: 'muted', text: t('พ้นเวลายกเลิกฟรีแล้ว ยกเลิกจะไม่ได้ค่าจองคืน') });
     out.push({ icon: 'check', tone: 'good', text: t('<b>ไม่ต้องชำระล่วงหน้า</b> จ่ายที่ร้านตอนรับรถ') });
   }
   out.push(planId === 'full'
