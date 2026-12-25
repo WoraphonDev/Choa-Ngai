@@ -985,7 +985,7 @@ if (REMOTE) {
       if (R.reviews.has(shop.id)) return;
       const r = await api(`/shops/${shop.id}`);
       scoreFrom({ ...r.shop, hours: r.hours, closures: r.closures, addons: r.addons, facilities: r.facilities, lines: r.lines });
-      shop.photos = r.photos || []; shop.phone = r.shop.phone || '';
+      shop.photos = r.photos || [];
       R.reviews.set(shop.id, {
         list: r.reviews.map(reviewOf), bookedLast24h: r.bookedLast24h || 0, topics: r.reviewTopics || {},
         /* only the aspects travellers really scored (booking.review_scores): none shown rather than made-up numbers */

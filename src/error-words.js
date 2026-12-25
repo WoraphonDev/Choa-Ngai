@@ -1,7 +1,8 @@
 /* What the server's error codes mean, for the places that have no words of their own for one: errorText(e) || 'did not work'.
    A page's own SAY / ERR list comes first, it knows what the person was doing. server/test/error-words.test.js reads every
    fail(…) in server/ and asks for a code to be here, in a page, or in its list of codes nobody sees. */
-import { T } from './i18n.js';
+import { LANG, T } from './i18n.js';
+import { shopTextName } from './data/shop-text.js';
 
 const WORDS = {
   too_many_bikes: (v) => T('ย้ายได้ไม่เกินจำนวนรถในการจองเดิม ({bikes} คัน)', v),
@@ -26,6 +27,8 @@ const WORDS = {
   pms_closed: (v) => T('ยังไม่เปิดให้เชื่อมต่อ PMS'),
   price_changed: (v) => T('ราคาเปลี่ยนแล้ว ตรวจราคาใหม่แล้วกดยืนยันอีกครั้ง'),
   same_dates: (v) => T('วันและเวลาเหมือนเดิม'),
+  contact_in_text: (v) => T('แก้ช่อง "{field}" ก่อนบันทึก: เอา {found} ออก ข้อความนี้ลูกค้าทุกคนเห็น จึงใส่เบอร์โทร LINE อีเมล หรือลิงก์ไม่ได้', { field: shopTextName(v.field, LANG), found: v.found }),
+  own_shop_review: (v) => T('คนที่อยู่หรือเคยอยู่ในทีมของร้านนี้ รีวิวร้านนี้ไม่ได้'),
   not_returned_yet: (v) => T('รีวิวได้หลังคืนรถแล้ว'),
   score_required: (v) => T('ให้คะแนนก่อนส่งรีวิว'),
   unknown_thread: (v) => T('ไม่พบการสนทนานี้ โหลดหน้าใหม่แล้วลองอีกครั้ง'),

@@ -220,7 +220,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   /* a shop's page: everything about it, and the availability table when dates are given */
   r.get('/shops/:slug', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => {
     const s = parse(slug, c.req.param('slug'));
-    const [shop] = await tx`select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.phone, s.established_year, s.address
+    const [shop] = await tx`select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.established_year, s.address
                             from shop.shops s join catalog.cities c on c.id = s.city_id where s.slug = ${s} and s.archived_at is null`;
     if (!shop) fail(404, 'unknown_shop');
     const settings = await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
@@ -234,7 +234,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
          where sf.shop_id = ${shop.id} and sf.archived_at is null order by f.code`,
       tx`select code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null order by price, code`,
       tx`select rs.aspect, round(avg(rs.score)::numeric, 1) as score from booking.review_scores rs join booking.reviews r on r.id = rs.review_id
-         where r.shop_id = ${shop.id} and r.status = 'published' group by rs.aspect order by rs.aspect`,
+         where r.shop_id = ${shop.id} and r.status = 'published' and r.counted group by rs.aspect order by rs.aspect`,
       tx`select * from booking.public_reviews(${shop.id}, 8, 0)`,
       tx`select booking.shop_recent_bookings(${shop.id}, 24) as n`,
       /* how many reviews each topic finds (REVIEW_TOPICS, the same test as the reviews' topic filter): the page offers only topics with some */

@@ -21,6 +21,7 @@ import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
 import { SHOP_FIELDS } from './routes/public.js';
 import { hoursOf } from './lib/hours.js';
+import { publicText } from './lib/shop-text.js';
 import { tipsWhere } from './routes/guides.js';
 import { mediaUrl } from './lib/storage.js';
 import { DISTRICT_KM, NEAREST_SHOPS, PLACE_KINDS } from '../src/data/guides.js';
@@ -285,7 +286,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     });
   };
   /* tips the team published, in the page's language */
-  const tipsFor = (tx, L, where) => tipsWhere(tx, tx`t.status = 'published' and s.status = 'active' and t.language = ${L} and ${where}`);
+  const tipsFor = async (tx, L, where) => publicText(await tipsWhere(tx, tx`t.status = 'published' and s.status = 'active' and t.language = ${L} and ${where}`));
   const tipsHtml = (L, tips) => (!tips.length ? '' : `<h2>${esc(W[L].tipsH)}</h2><p class="cn-ssr__muted">${esc(fill(W[L].tipsLead, { brand: BRAND[L] }))}</p>
     ${list(tips.map((t) => `<b>${esc(SECTION_NAMES[t.section]?.[L] || t.section)}</b> · ${esc(t.body)}${t.sourceUrl ? ` <a href="${esc(t.sourceUrl)}" rel="nofollow noopener">${esc(W[L].source)}</a>` : ''}
       <br><span class="cn-ssr__muted">${esc(fill(W[L].tipBy, { shop: inLang(L, t.shopNameTh, t.shopNameEn), date: dateIn(L, t.reviewedAt) }))}</span>`))}`);
@@ -312,7 +313,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
              (select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id where cp.city_id = c.id and cp.archived_at is null and md.archived_at is null order by cp.sort_order, cp.created_at desc limit 1) as photo
       from catalog.cities c where c.slug = ${c.req.param('slug')} and c.archived_at is null`;
     if (!city) return missing(c, L);
-    const [shops, types, all, settings, subs, tips] = await Promise.all([
+    const [typed, types, all, settings, subs, tips] = await Promise.all([
       tx`select ${SHOP_FIELDS(tx)},
             (select min(f.base_price_per_day) from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as from_price,
             (select coalesce(sum(f.units), 0)::int from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as bikes
@@ -329,6 +330,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       reach(tx, city.id),
       tipsFor(tx, L, tx`t.city_id = ${city.id} and t.district_id is null and t.place_id is null`),
     ]);
+    const shops = publicText(typed);   // no phone or LINE a shop put in its name (lib/shop-text.js)
     const name = inLang(L, city.nameTh, city.nameEn, city.nameZh), centre = inLang(L, city.centreNameTh, city.centreNameEn);
     const cityPhoto = mediaUrl(storage, city.photo);   // a cover the team uploaded may live in a bucket (0076)
     const open = shops.filter((s) => s.fromPrice != null);
@@ -376,7 +378,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const sub = district || place;
     if (!sub) return missing(c, L);
     const point = district ? tx`(select centre_point from catalog.districts where id = ${sub.id})` : tx`(select point from catalog.places where id = ${sub.id})`;
-    const [shops, settings, subs, tips] = await Promise.all([
+    const [typed, settings, subs, tips] = await Promise.all([
       tx`select ${SHOP_FIELDS(tx)}, round(st_distance(s.location, ${point})::numeric) as m,
             (select min(f.base_price_per_day) from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as from_price,
             (select max(f.base_price_per_day) from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as top_price,
@@ -388,6 +390,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       reach(tx, city.id),
       tipsFor(tx, L, district ? tx`t.district_id = ${sub.id}` : tx`t.place_id = ${sub.id}`),
     ]);
+    const shops = publicText(typed);
     const near = district ? shops.filter((s) => Number(s.m) <= DISTRICT_KM * 1000) : shops.slice(0, NEAREST_SHOPS);
     const open = near.filter((s) => s.fromPrice != null);
     const kind = PLACE_KINDS[sub.kind];
@@ -444,12 +447,13 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
 
   r.get(`/:lang{th|en|zh}/shop/:slug{${SLUG}}`, (c) => withCtx(sql, {}, async (tx) => {
     const L = c.req.param('lang'), w = W[L];
-    const [shop] = await tx`
+    const [typed] = await tx`
       select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.address, s.established_year,
              c.slug as city_slug, c.name_en as city_name_en, c.name_zh as city_name_zh, c.centre_name_en
       from shop.shops s join catalog.cities c on c.id = s.city_id
       where s.slug = ${c.req.param('slug')} and s.status = 'active' and s.archived_at is null`;
-    if (!shop) return missing(c, L);
+    if (!typed) return missing(c, L);
+    const shop = publicText(typed);   // no phone, LINE, email or link the shop typed (lib/shop-text.js)
     const cover = mediaUrl(storage, shop.cover);   // an uploaded photo may live in a bucket (lib/storage.js)
     const week = (await hoursOf(tx, [shop.id])).get(shop.id).week;   // its hours day by day (0056)
     const [fleet, facilities, aspects, reviews, settings] = await Promise.all([
@@ -459,8 +463,8 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       tx`select f.name_th, f.name_en from shop.shop_facilities sf join catalog.facilities f on f.id = sf.facility_id
          where sf.shop_id = ${shop.id} and sf.archived_at is null order by f.code`,
       tx`select rs.aspect, round(avg(rs.score)::numeric, 1) as score from booking.review_scores rs join booking.reviews r on r.id = rs.review_id
-         where r.shop_id = ${shop.id} and r.status = 'published' group by rs.aspect order by rs.aspect`,
-      tx`select * from booking.public_reviews(${shop.id}, 4, 0)`,
+         where r.shop_id = ${shop.id} and r.status = 'published' and r.counted group by rs.aspect order by rs.aspect`,
+      tx`select * from booking.public_reviews(${shop.id}, 4, 0)`.then((rows) => publicText(rows, { guest: new Set(['body', 'reviewer']) })),
       settingsOf(tx),
     ]);
     const name = inLang(L, shop.nameTh, shop.nameEn), city = inLang(L, shop.cityNameTh, shop.cityNameEn, shop.cityNameZh);

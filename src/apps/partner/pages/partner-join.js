@@ -287,7 +287,7 @@ export default {
         } catch (err) {
           b.disabled = false;
           if (err.code === 'already_applied') { toast(T('บัญชีนี้ส่งใบสมัครไว้แล้ว'), { warn: true }); draw(); return; }
-          toast(T('ส่งใบสมัครไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(errorText(err) || T('ส่งใบสมัครไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     };

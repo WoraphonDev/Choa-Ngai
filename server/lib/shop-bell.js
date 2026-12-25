@@ -2,11 +2,15 @@
    leaving out whoever did it, so a traveller's booking, message, question or review reaches the shop although RLS keeps
    each row to its owner. The links stay inside the shop's site (the function refuses others). */
 import { baht, bikes, when } from './notify.js';
+import { hideContacts } from './shop-text.js';
+
+/* a review or a question is a traveller's words to everyone: the bell, and its email, show it as the shop's page does */
+const typed = (event, text) => (['review', 'question'].includes(event) ? hideContacts(text, 'guest') : text);
 
 /** one row per member of the shop (managers: the owner and managers only) · event: what it is in each person's settings
     (shop.notify_prefs, 0060): who turned it off gets no row, and a message, review or question also emails who turned email on */
 export const teamBell = (tx, shopId, kind, title, body, link, { managers = false, event = null } = {}) =>
-  tx`select shop.notify_team(${shopId}, ${kind}, ${title}, ${body ?? null}, ${link ?? null}, ${managers}, ${event})`;
+  tx`select shop.notify_team(${shopId}, ${kind}, ${typed(event, title)}, ${typed(event, body) ?? null}, ${link ?? null}, ${managers}, ${event})`;
 
 /** "Lin W." from a full name: enough for the team to know who, without the whole name in every row */
 export const shortName = (first, last) => {
