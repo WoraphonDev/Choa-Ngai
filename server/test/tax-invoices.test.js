@@ -262,7 +262,7 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     assert.deepEqual([r.json.state, r.json.fixReason], ['fix', 'tax_id']);
     assert.equal((await mails(b.refNo, 'email.tax_invoice_fix'))[0].payload.to, 'traveller@example.com');
     const [bell] = await worker`select title, link from core.notifications where user_id = ${users[3]} order by created_at desc limit 1`;
-    assert.match(bell.title, /แก้ข้อมูลใบกำกับภาษี/);
+    assert.match(bell.title, /asks you to fix your tax invoice details/);   // this account reads English (ลค-10)
     assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.request.state, 'later');
     assert.equal((await mails(b.refNo, 'email.shop_tax_invoice')).at(-1).payload.corrected, true);
     /* the traveller reads both emails in their own language, though the shop sends them and cannot see their account */

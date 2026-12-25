@@ -740,7 +740,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     await r.runOnce();
     assert.equal((await sent()).length, 1);   // once
     const bell = (await call('/me/notifications', { token: other })).json.items;
-    assert.ok(bell.some((n) => n.link === `#/trips/${b.json.booking.refNo}` && /พรุ่งนี้รับรถ/.test(n.title)));
+    assert.ok(bell.some((n) => n.link === `#/trips/${b.json.booking.refNo}` && /(วันนี้|พรุ่งนี้)รับรถ/.test(n.title)));   // 20 hours ahead is today just after midnight
 
     /* turned off: marked done, no email */
     await call('/me/profile', { token: other, method: 'PATCH', body: { emailReviewRequests: false } });

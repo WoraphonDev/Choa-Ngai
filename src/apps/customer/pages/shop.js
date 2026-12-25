@@ -18,6 +18,7 @@ import { questionsSection, mountQuestions } from './shop-questions.js';
 import { mountTourList } from '../tours-ui.js';
 import { mountPackageList } from '../packages-ui.js';
 import { bindPriceWords, priceWords } from '../price-words.js';
+import { cheapest as fromPrice, loadProblem, shopTooShort, tooShort } from '../../../page-words.js';
 
 /** a shop's cancellation terms in words (its own, partner › เงื่อนไขการยกเลิก): { free, after } */
 export function cancelWords(shop) {
@@ -79,7 +80,7 @@ const mapOpts = (shop) => {
       html: shopMini({ img: shopCover(shop), name: shop.name, score: shop.score, lines: [`${esc(shop.area)}, ${esc(cityOf(shop.city).name)}`, `${scoreWord(shop.score)} · ${T('{n} รีวิว', { n: shop.reviews })}`, T('ร้านที่คุณกำลังดู')] }) },
       ...near.map((x) => ({ id: x.id, at: x.at, shape: 'pin', title: x.name, tone: 'soft',
         html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: x.name, score: x.score, lines: [`${esc(x.area)}, ${esc(cityOf(x.city).name)}`, `${scoreWord(x.score)} · ${T('{n} รีวิว', { n: x.reviews })}`],
-          price: `<small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...x.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small>` }) }))],
+          price: fromPrice(x) == null ? '' : `<small>${T('เริ่มต้น')}</small><b>${baht(fromPrice(x))}</b><small>${T('/วัน')}</small>` }) }))],
   };
 };
 
@@ -198,7 +199,7 @@ function tableHTML(shop, s, avail, sel, days) {
         <ul class="cn-bk__spec">${specLine(m).split(' · ').map((x) => `<li>${esc(x)}</li>`).join('')}${m.tank ? `<li>${T('ถัง {n} ลิตร', { n: m.tank })}</li>` : ''}<li>${T('นั่งได้ {n} คน', { n: m.seats || 2 })}</li></ul>
         ${bigBike(m) ? `<ul class="cn-bits"><li class="is-warn">${icon('alert')}${T('ต้องมีใบขับขี่บิ๊กไบค์')}</li></ul>` : ''}
       </div>`;
-    if (!a.left) return `<article class="cn-bk is-sold"><div class="cn-bk__body">${side}<p class="cn-bk__sold">${icon('info')}${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p></div></article>`;
+    if (!a.left) return `<article class="cn-bk is-sold"><div class="cn-bk__body">${side}<p class="cn-bk__sold">${icon('info')}${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : tooShort(a, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(tooShort(a, days)) }) : T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p></div></article>`;
     /* every plan's row says all of its own terms, so every card looks the same (no shared strip above the plans) */
     const plans = a.plans.map((p, i) => {
       const key = `${m.id}|${p.id}`, q = sel.get(key) || 0, own = planTerms(p.id, shop, s);
@@ -361,7 +362,7 @@ export default {
       let alive = true;
       el.querySelector('#cn-table').innerHTML = T('<p class="cn-loading">กำลังโหลดรถว่างและราคา…</p>');
       Promise.all([store.loadAvail(s), store.loadReviews(shop)]).then(() => alive && app.refresh(),
-        () => { if (alive) el.querySelector('#cn-table').innerHTML = C.empty('alert', T('โหลดข้อมูลไม่สำเร็จ'), T('ตรวจการเชื่อมต่อแล้วลองอีกครั้ง')); });
+        (e) => { if (alive) el.querySelector('#cn-table').innerHTML = C.empty('alert', T('โหลดข้อมูลไม่สำเร็จ'), esc(loadProblem(e))); });
       return () => { alive = false; };
     }
     off.push(bindPriceWords(el));
@@ -420,7 +421,7 @@ export default {
     const shut = closedFor(shop, s);   // the shop is closed on the pick-up or return day, or out of its hours (0056)
     el.querySelector('#cn-avail-lead').innerHTML = shut ? `${rangeText(s)} · <b class="cn-bad">${esc(closedText(shut))}</b>` : open.length
       ? `${rangeText(s)} · ${daysText(days)} · ${T('มี <b>{open} รุ่น</b>ว่างจาก {all} รุ่น ราคาด้านล่างเป็นราคาต่อคันตลอดการเช่า', { open: open.length, all: avail.length })}`
-      : `${rangeText(s)} · ${T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันด้านล่าง')}`;
+      : `${rangeText(s)} · ${shopTooShort(avail, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(shopTooShort(avail, days)) }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันด้านล่าง')}`;
     el.querySelector('#cn-table').innerHTML = tableHTML(shop, s, avail, sel, days);
     const reserveEl = el.querySelector('#cn-reserve');
     let bar = null;

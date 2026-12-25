@@ -2,6 +2,7 @@
    On the real site this is a server-rendered page at /th|en|zh/rent/<slug>; here it shows the same content,
    plus a team panel with the two gates: enough bikes to be indexed, and no [ต้องตรวจ] left before publishing.
    The numbers come from the shops on the marketplace (shops → models → bikes), never typed by hand. */
+import { cheapest } from '../../../page-words.js';
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
 import { baht, icon, esc, shopMini, scoreBox, facList, BRAND, BRAND_TH, BRAND_EN } from '../../../ui.js';
@@ -231,7 +232,7 @@ function page(place, f, l) {
           <div class="cn-top__body"><b>${esc(l === 'th' ? (s.nameTh ?? s.name) : s.en)}</b><small>${icon('pin')}${esc(spotName(s.areaTh ?? s.area, l))}</small>
             ${l === 'th' ? `<div class="cn-facs">${facList(s.facilities, 2)}</div>` : ''}
             <div class="cn-top__foot">${l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' }) : `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`}
-              <span class="cn-top__price"><small>${w.from}</small><b>${baht(Math.min(...s.fleet.map((x) => x.price)))}</b><small>${w.perDay}</small></span></div></div></a>`).join('')}</div>
+              ${cheapest(s) == null ? '' : `<span class="cn-top__price"><small>${w.from}</small><b>${baht(cheapest(s))}</b><small>${w.perDay}</small></span>`}</div></div></a>`).join('')}</div>
     </section>
 
     <section class="cn-areasec cn-tours" id="cn-area-tours" hidden></section>
@@ -295,7 +296,7 @@ export default {
         centre: { at: city.at, name: lang === 'th' ? city.centre : city.en },
         points: f.shops.map((s) => ({ id: s.id, at: s.at, shape: 'pin', title: lang === 'th' ? (s.nameTh ?? s.name) : s.en,
           html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.score, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : ''],   // text from the shop: escaped (QA M5)
-            price: `<small>${T[lang].from}</small><b>${baht(Math.min(...s.fleet.map((x) => x.price)))}</b><small>${T[lang].perDay}</small>` }) })),
+            price: cheapest(s) == null ? '' : `<small>${T[lang].from}</small><b>${baht(cheapest(s))}</b><small>${T[lang].perDay}</small>` }) })),
       }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box));
       guides(f);
       /* trips and activities at the destination (src/tours.js): shown once there are some, opened in place */

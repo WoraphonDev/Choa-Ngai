@@ -51,10 +51,11 @@ export async function returnAsTeam(tx, c, audit, b, reason) {
   await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
            values (${b.shopId}, ${b.id}, 'returned', 'platform', ${tx.json({ status: b.status })}, ${tx.json(after)})`;
   await audit(tx, c, { shopId: b.shopId, action: 'booking.return_for_shop', entityType: 'booking.bookings', entityId: b.id, before: { status: b.status }, after, why: reason, risky: true });
+  const en = b.customerLanguage === 'en';
   /* no shop_id: a row with one is the shop's bell, and the traveller's leaves it out (0037) */
   await tx`insert into core.notifications (user_id, kind, title, body, link)
-           values (${b.customerId}, 'review', ${`ทีมงานบันทึกว่าคืนรถที่ ${b.shopName} แล้ว`},
-                   'ให้คะแนนร้านได้แล้ว · ถ้ายังไม่ได้มัดจำคืน ส่งข้อความถึงร้านจากหน้าการจองนี้', ${`#/trips/${b.refNo}`})`;
+           values (${b.customerId}, 'review', ${en ? `Our team recorded your return to ${b.shopNameEn || b.shopName}` : `ทีมงานบันทึกว่าคืนรถที่ ${b.shopName} แล้ว`},
+                   ${en ? 'You can review the shop now. If your deposit has not come back, message the shop from this booking' : 'ให้คะแนนร้านได้แล้ว · ถ้ายังไม่ได้มัดจำคืน ส่งข้อความถึงร้านจากหน้าการจองนี้'}, ${`#/trips/${b.refNo}`})`;
   await tx`select shop.notify_team(${b.shopId}, 'booking', ${`ทีมงานกดคืนรถ ${b.refNo} แทนร้าน`}, ${reason}, ${`/partner/#/bookings/${b.refNo}`}, false)`;
   await queueTeamMail(tx, 'returned_by_team', b.id, { teamReason: reason });
 }

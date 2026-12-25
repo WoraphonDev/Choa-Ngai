@@ -6,6 +6,7 @@ import { store } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, scoreBox, facList } from '../../../ui.js';
 import { nativeAd, adCell } from '../../../ads.js';
+import { cheapest } from '../../../page-words.js';
 import { T } from '../../../i18n.js';
 
 export default {
@@ -20,7 +21,7 @@ export default {
         <div class="cn-top__save">${C.likeBtn({ kind: 'heart', pressed: true, iconOnly: true, size: 'sm', label: T('เอา {name} ออกจากร้านที่บันทึก', { name: s.name }) })}</div>
         <div class="cn-top__body"><a href="#/search/${s.id}"><b>${esc(s.name)}</b></a><small>${icon('pin')}${esc(s.area)}, ${esc(cityOf(s.city).name)}</small>
           <div class="cn-facs">${facList(s.facilities, 2)}</div>
-          <div class="cn-top__foot">${scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' })}<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...s.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small></span></div>
+          <div class="cn-top__foot">${scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' })}${cheapest(s) == null ? '' : `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(cheapest(s))}</b><small>${T('/วัน')}</small></span>`}</div>
           <a class="gk-btn gk-btn--primary gk-btn--block" href="#/search/${s.id}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>
         </div>
       </article>`).join('')}${adCell('saved')}</div>`;
