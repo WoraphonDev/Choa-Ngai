@@ -21,7 +21,7 @@ import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
 import { INTERNAL, MOVED_AWAY, NOT_FOR_TRAVELLER, without } from '../lib/booking-fields.js';
-import { extendOpen } from '../lib/extension.js';
+import { extendOpen, stopOf } from '../lib/extension.js';
 import { extensionOf, partsOf } from '../../src/data/extension.js';
 import { FIRST, isPart, notAPart } from '../lib/rental-parts.js';
 import { reasonTexts } from '../lib/application-review.js';
@@ -58,7 +58,7 @@ export async function travellerDetail(tx, where) {
     ...(b.status === 'confirmed' && { dateChange: await waitingChange(tx, b),   // new dates waiting for the rest of the booking fee (0095); null: none
       cancelNow: { paid, refund: b.cancelFree ? paid : 0, fee: b.cancelFeeNow } }),
     ...(isPart(b) && { cancelNow: undefined, cancelFeeNow: null, cancelFree: false }),   // never cancelled by its traveller (0100)
-    ...(b.status === 'picked_up' && !isPart(b) && { extendOpen: await extendOpen(tx), partOffer: (await tx`select return_at, days from booking.part_offer(${b.id})`)[0] ?? null }) };   // may they ask for more days (0099); one already asked goes on either way
+    ...(b.status === 'picked_up' && !isPart(b) && { extendOpen: await extendOpen(tx), partOffer: (await tx`select return_at, days from booking.part_offer(${b.id})`)[0] ?? null, extendStop: await stopOf(tx, b.id) }) };   // may they ask for more days (0099); one already asked goes on either way
 }
 
 /** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */

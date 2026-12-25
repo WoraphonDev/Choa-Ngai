@@ -838,12 +838,12 @@ const TEMPLATES = {
     return onboardMail(p, ctx, en ? {
       subject: `${p.corrected ? 'Tax invoice details corrected' : 'Tax invoice requested'} · ${p.ref}`,
       headline: p.corrected ? 'The customer corrected the tax invoice details' : 'A customer asked for a tax invoice',
-      lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'You have been paid for this booking, so you can issue it now.' : 'You can issue it once the customer has picked up the bike and paid.'],
+      lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'You have been paid for this booking, so you can issue it now.' : p.starts ? `These are added days. You can issue it once they begin, ${when(p.starts, 'en')}.` : 'You can issue it once the customer has picked up the bike and paid.'],
       cta: 'Open the request', link: `${ctx.shopUrl}#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
     } : {
       subject: `${p.corrected ? 'ลูกค้าแก้ข้อมูลใบกำกับภาษีแล้ว' : 'ลูกค้าขอใบกำกับภาษี'} · ${p.ref}`,
       headline: p.corrected ? 'ลูกค้าแก้ข้อมูลใบกำกับภาษีแล้ว' : 'ลูกค้าขอใบกำกับภาษี',
-      lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'ร้านได้รับเงินของการจองนี้แล้ว ออกเอกสารได้เลย' : 'ออกเอกสารได้หลังลูกค้ารับรถและจ่ายเงินแล้ว'],
+      lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'ร้านได้รับเงินของการจองนี้แล้ว ออกเอกสารได้เลย' : p.starts ? `เป็นวันที่ลูกค้าจองต่อ ออกเอกสารได้เมื่อวันที่ต่อเริ่มแล้ว ${when(p.starts)}` : 'ออกเอกสารได้หลังลูกค้ารับรถและจ่ายเงินแล้ว'],
       cta: 'เปิดคำขอ', link: `${ctx.shopUrl}#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
     });
   },

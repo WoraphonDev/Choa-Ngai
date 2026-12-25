@@ -182,7 +182,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     openTime: b.openTime, closeTime: b.closeTime } : null,
   from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays + (b.extension?.usedDays || 0) + (b.added?.days || 0),
   ...partsIn(b),
-  bookedDays: b.rentalDays, ext: extOf(b.extension), extendOpen: !!b.extendOpen,   // days: until the return as it is now; every amount below is of the booked ones, and ext.amount beside them (0099)
+  bookedDays: b.rentalDays, ext: extOf(b.extension), extendOpen: !!b.extendOpen, extendStop: b.extendStop || { part: null, last: null },   // days: until the return as it is now; every amount below is of the booked ones, and ext.amount beside them (0099)
   lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
   addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { withCtx } from '../db.js';
+import { clearOldRequests } from '../lib/tax-invoice.js';
 import { render } from '../messages.js';
 import { createReminders } from '../reminders.js';
 import { day, SKIP, world } from './hold-world.js';
@@ -209,6 +210,44 @@ T('switched off: nothing new past the free days, but what the shop agreed to alr
   try { R.code(await R.press(c, R.at(c, 1)), 409, 'extension_off'); R.code(await R.press(b, R.at(b, 5)), 409, 'extension_off'); assert.equal((await R.press(b, R.at(b, 4))).status, 201); assert.equal(JSON.stringify([await R.row(p), await R.row(d)]), was); } finally { await w.set('booking.extend_open', true); }
 });
 
+/* ---------- where a new booking would be refused (0110) ---------- */
+/** the part put straight in the table, as code that asks nothing first would */
+const straight = (b, n) => withCtx(w.sql, { userId: b.who.id }, (tx) => tx`insert into booking.bookings ${tx({ rentalId: b.id, shopId: b.shop.id, customerId: b.who.id, refNo: '1111.111.111', pinHash: 'x', pickAt: new Date(), returnAt: new Date(Date.parse(`${R.is(b, n)}:00+07:00`)), rentalDays: n, bikeCount: 1, rentAmount: 1, totalAmount: 1, payAtShopAmount: 1, status: 'awaiting_payment', unconfirmed: true })}`);
+const shopIs = (shop, status, closesOn = null) => w.owner`update shop.shops set status = ${status}, closes_on = ${closesOn} where id = ${shop.id}`;
+const block = (who) => w.owner`insert into core.customer_blocks (user_id, reason) values (${who.id}, 'ทดสอบเช่าต่อ')`;
+
+T('a suspended shop, or a traveller our team blocked: no day past the free ones, by the page or by the database, and it is said before anything is pressed; the free days stay the shop’s to give', async () => {
+  for (const [code, status, stop] of [['part_shop_off', 409, (b) => shopIs(b.shop, 'suspended')], ['customer_blocked', 403, (b) => block(b.who)]]) {
+    const b = await R.riding({ free: false }), f = await R.riding(), waits = await R.riding({ free: false }), held = await R.held(waits, 2);
+    const terms = await R.look(b, R.at(b, 5)); assert.ok(terms.over);
+    for (const x of [b, f, waits]) await stop(x);
+    assert.deepEqual([(await R.look(b)).partStop, (await R.read(b)).extendStop], [code, { part: code, last: null }]);
+    const now = await R.look(b, R.at(b, 5)); assert.deepEqual([now.stopped, now.over], [{ code }, undefined]);
+    R.code(await R.post(`/bookings/${b.ref}/parts`, b.who, { ...R.at(b, 5), expected: { days: terms.over.days, totalAmount: terms.over.totalAmount, bookingFee: terms.over.bookingFee.amount } }), status, code);
+    await assert.rejects(straight(b, 5), new RegExp(code)); await R.stock(b.shop);
+    /* the free 3 can be asked for and agreed to, a day past them in the same request cannot */
+    assert.equal((await R.look(f, R.at(f, 3))).stopped, null); R.code(await R.ask(f, R.at(f, 4)), status, code);
+    const asked = await R.ask(f, R.at(f, 3)); assert.equal(asked.status, 201, asked.text); const said = await R.answer(f, asked.json.booking.extension.waiting.id); assert.equal(said.status, 200, said.text); assert.equal(await R.back(f), R.is(f, 3));
+    /* pressed before it changed: paid as any booking */
+    const paid = await w.pay(held.ref, waits.who); assert.equal(paid.status, 200, paid.text); assert.equal(await R.back(waits), R.is(waits, 2));
+  }
+});
+T('a shop closing for good: free days and days past them end by the day it closes, or the day the bikes come back already; the day is said', async () => {
+  const b = await R.riding({ free: false }), f = await R.riding(), last = day(4), waits = await R.riding({ free: false }), held = await R.held(waits, 6);
+  for (const x of [b, f, waits]) await shopIs(x.shop, 'closing', last);
+  const far = await R.look(b, R.at(b, 4)); assert.deepEqual([(await R.read(b)).extendStop, far.lastDay, far.partStop, far.stopped], [{ part: null, last }, last, null, { code: 'shop_closes', last }]);
+  const no = await R.press(b, R.at(b, 4)); assert.deepEqual([no.status, no.json.error, no.json.last], [409, 'shop_closes', last], no.text); await assert.rejects(straight(b, 4), /shop_closes/);
+  const ok = await R.paid(b, 3); assert.equal(ok.booking.rentalDays, 3); assert.equal(await R.back(b), R.is(b, 3));
+  /* the free days: 3 from tomorrow is the 4th day from now */
+  await shopIs(f.shop, 'closing', day(3)); const free = await R.ask(f, R.at(f, 3)); assert.deepEqual([free.status, free.json.error, free.json.last], [409, 'shop_closes', day(3)], free.text);
+  await assert.rejects(withCtx(w.sql, { userId: f.who.id }, (tx) => tx`select booking.ask_extension(${f.id}, ${`${day(4)} 10:00:00+07`}, 3, 75000)`), /shop_closes/);
+  assert.equal((await R.ask(f, R.at(f, 2))).status, 201);
+  /* closing before the bikes are due back: that day stays, and nothing later */
+  const c = await R.riding({ free: false, back: 3 }); await shopIs(c.shop, 'closing', day(1)); assert.equal((await R.look(c, R.at(c, 1))).stopped.last, day(3)); assert.equal((await R.look(c, R.at(c, 0, '15:00'))).stopped, null);
+  assert.equal((await w.pay(held.ref, waits.who)).status, 200); assert.equal(await R.back(waits), R.is(waits, 6));
+  const open = await w.owner`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'booking' and has_function_privilege('public', p.oid, 'execute') and p.proname in ('extend_stop', 'extension_limits', 'new_part', 'part_on_paper', 'money_on', 'find_booking_added')`; assert.deepEqual([...open], []);
+});
+
 /* ---------- counted once, and the money ---------- */
 T('one rental everywhere it is counted; its money is all there', async () => {
   const b = await R.riding({ free: false }), p = await R.paid(b, 5); await R.startsIn(b, -3600);
@@ -257,13 +296,49 @@ T('the back office’s report has the fee of a part once: the two bookings’ fe
   const sum = async () => { const r = (await w.adm('/reports?range=3')).json; return [r.totals, r.fees ?? r.totals.fees].reduce((o, x) => Object.assign(o, x), {}); }, was = await sum(); const b = await R.riding({ free: false }); await R.paid(b, 5); const now = await sum();
   assert.equal(now.collected - was.collected, 90 + 75); assert.equal(now.bookings - was.bookings, 1); assert.equal(now.value - was.value, 750 + 1250);
 });
-T('a tax invoice of a part is the shop’s to issue as any other, from when it is paid; the first booking’s paper keeps to its own days', async () => {
+const vatShop = async () => {
   const shop = await R.shopAt(); await w.owner`insert into shop.business_profiles (shop_id, entity_type, legal_name, tax_id, branch_code, house_no, subdistrict, district, province, postcode) values (${shop.id}, 'company', 'บริษัท ร้านต่อ จำกัด', '0105556012341', '00000', '12', 'สุเทพ', 'เมืองเชียงใหม่', 'เชียงใหม่', '50200')`;
   await w.owner`insert into shop.vat_registrations (shop_id, registered_on, status, doc_key, doc_name, doc_mime, doc_size, doc_sha256, submitted_at, verified_by, verified_at) values (${shop.id}, ${day(-300)}, 'approved', ${`private/shops/${shop.id}/${crypto.randomUUID()}.pdf`}, 'vat.pdf', 'application/pdf', 1, repeat('a', 64), now(), ${w.boss.id}, now())`;
+  return shop;
+};
+const askTax = async (b, x) => { const buyer = { type: 'person', name: 'สมชาย ใจดี', taxId: '', email: 'tax@example.com', address: { houseNo: '99', province: 'กรุงเทพมหานคร', district: 'ปทุมวัน', subdistrict: 'ปทุมวัน', postcode: '10330' } }, r = await w.api(`/bookings/${x.ref}/tax-invoice`, { token: b.who.token, method: 'PUT', body: buyer }); assert.equal(r.status, 200, r.text); return r.json; };
+const papers = async (shop) => (await w.shopApi(shop, '/tax-invoices')).json.items;
+const issue = async (shop, id, data = {}) => { const t = (await w.shopApi(shop, `/tax-invoices/${id}`)).json, form = new FormData(); form.append('data', JSON.stringify({ docNo: `P-${id.slice(-8)}`, issuedOn: day(0), rowVersion: t.rowVersion, ...data }));
+  const r = await w.app.request(`/api/partner/tax-invoices/${id}/issue`, { method: 'POST', body: form, headers: { authorization: `Bearer ${w.boss.token}`, 'x-shop-id': shop.id } }); return { status: r.status, json: await r.json() }; };
+T('a tax invoice of a part: asked for from when it is booked, the shop’s to issue once the part begins, dated from then; the first booking’s paper keeps to its own days', async () => {
+  const shop = await vatShop();
   const buyer = { type: 'person', name: 'สมชาย ใจดี', taxId: '', email: 'tax@example.com', address: { houseNo: '99', province: 'กรุงเทพมหานคร', district: 'ปทุมวัน', subdistrict: 'ปทุมวัน', postcode: '10330' } }, b = await R.riding({ shop, free: false }), p = await R.paid(b, 2);
   const ask = async (x) => { const r = await w.api(`/bookings/${x.ref}/tax-invoice`, { token: b.who.token, method: 'PUT', body: buyer }); assert.equal(r.status, 200, r.text); return r.json; };
-  const [one, two] = [await ask(b), await ask(p)]; assert.deepEqual([one.doc.total, one.doc.period.days, one.request.state, two.doc.total, two.doc.period.days, two.request.state, two.doc.deposit], [75000, 3, 'todo', 50000, 2, 'todo', 0]); assert.equal(new Date(one.doc.period.to).getTime(), Date.parse(`${R.is(b, 0)}:00+07:00`));
+  const [one, two] = [await ask(b), await ask(p)]; assert.deepEqual([one.doc.total, one.doc.period.days, one.request.state, two.doc.total, two.doc.period.days, two.request.state, two.doc.deposit], [75000, 3, 'todo', 50000, 2, 'later', 0]); assert.equal(new Date(one.doc.period.to).getTime(), Date.parse(`${R.is(b, 0)}:00+07:00`));
   const list = (await w.shopApi(shop, '/tax-invoices')).json.items; assert.deepEqual(list.map((x) => [x.refNo, Number(x.total)]).sort(), [[b.ref, 75000], [p.ref, 50000]].sort());
+  /* paid for, not begun: not on the shop's list of things to do, and refused */
+  const mine = async () => (await papers(shop)).find((x) => x.refNo === p.ref), todo = async () => (await w.shopApi(shop, '/overview')).json.taxTodo, { id } = await mine();
+  assert.deepEqual([(await mine()).state, await todo()], ['later', 1]); const early = await issue(shop, id); assert.deepEqual([early.status, early.json.error, early.json.state], [409, 'tax_invoice_not_open', 'later']);
+  await assert.rejects(withCtx(w.sql, { userId: w.boss.id, shopId: shop.id }, (tx) => tx`update booking.tax_invoices set status = 'issued' where id = ${id}`), /tax_invoice_not_open/);
+  const mail = (await w.mails(p.id)).find((m) => m.eventType === 'email.shop_tax_invoice'); assert.match(render(mail.eventType, mail.payload, SITE).text, /เมื่อวันที่ต่อเริ่มแล้ว/);
+  /* begun a day ago: the money was received then */
+  await R.startsIn(b, -86400); await w.owner`select booking.expire_due()`; const x = (await w.shopApi(shop, `/tax-invoices/${id}`)).json; assert.deepEqual([x.state, x.booking.paidOn, x.minOn, await todo()], ['todo', day(-1), day(-1), 2]);
+  assert.equal((await issue(shop, id, { issuedOn: day(-2) })).json.error, 'before_payment'); const done = await issue(shop, id); assert.equal(done.status, 200, JSON.stringify(done.json)); assert.deepEqual([done.json.state, done.json.doc.total, done.json.doc.paid.on], ['done', 50000, day(-1)]);
+});
+T('the bikes back before a part begins: nothing to issue, off the shop’s list and refused; the buyer’s details go 90 days after the return, as for the rest', async () => {
+  const shop = await vatShop(), b = await R.riding({ shop, free: false }), p = await R.paid(b, 5); await askTax(b, p); await R.step(b, 'return');
+  const [t] = await papers(shop); assert.deepEqual([t.refNo, t.state, t.unused, (await w.shopApi(shop, '/overview')).json.taxTodo], [p.ref, 'gone', true, 0]);
+  const no = await issue(shop, t.id); assert.deepEqual([no.status, no.json.error, no.json.state], [409, 'tax_invoice_not_open', 'gone']);
+  assert.equal((await w.shopApi(shop, `/tax-invoices/${t.id}`)).json.buyer.email, null); const own = await w.read(p.ref, b.who); assert.equal(own.taxInvoice.status, 'requested');
+  assert.equal((await w.api(`/bookings/${p.ref}/tax-invoice`, { token: b.who.token })).json.request.state, 'gone');
+  const back = (days) => w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update booking.bookings set returned_at = now() - make_interval(days => ${days}) where id = ${b.id}`; }), kept = async () => (await w.owner`select buyer_name from booking.tax_invoices where id = ${t.id}`)[0].buyerName;
+  await back(89); await w.worker.begin((tx) => clearOldRequests(tx)); assert.ok(await kept()); await back(91); await w.worker.begin((tx) => clearOldRequests(tx)); assert.equal(await kept(), null);
+});
+T('found by its number and PIN, a rental has every day, the rent and the fees of the days past the free ones, as its own page has', async () => {
+  const pin = '4321', set = (b) => w.owner`update booking.bookings set pin_hash = encode(sha256(${pin}::bytea), 'hex') where id = ${b.id}`, find = async (b) => { const r = await w.api('/bookings/find', { method: 'POST', body: { ref: b.ref, pin } }); assert.equal(r.status, 200, r.text); return r.json.booking; };
+  const b = await R.riding(), ask = await R.ask(b, R.at(b, 3)); await R.answer(b, ask.json.booking.extension.waiting.id); await set(b); assert.equal((await find(b)).added, undefined);
+  await R.held(b, 5); assert.equal((await find(b)).added, undefined, 'not paid for: not theirs yet');
+  const own0 = await R.read(b); assert.equal((await w.pay(own0.partWaiting.refNo, b.who)).status, 200);
+  const x = await find(b), own = await R.read(b); assert.deepEqual([x.added, x.extended, x.rentalDays], [{ days: 2, amount: 50000, fees: 3000 }, { days: 3, amount: 75000 }, 3]); assert.deepEqual([own.added, own.partFees], [{ days: 2, amount: 50000 }, 3000]);
+  assert.equal(x.returnAt.slice(0, 16), R.is(b, 5));
+  /* back before they began: no rent for them, and the fee paid is still paid */
+  await R.step(b, 'return'); const y = await find(b), after = await R.read(b); assert.deepEqual(y.added, { days: 0, amount: 0, fees: 3000 }); assert.deepEqual([after.added, after.partFees], [{ days: 0, amount: 0 }, 3000]);
+  const shop = await withCtx(w.sql, { userId: w.boss.id, shopId: b.shop.id }, (tx) => tx`select booking.find_booking_added(${b.ref}, encode(sha256(${pin}::bytea), 'hex')) as a`); assert.equal(shop[0].a.fees, null, 'a shop is never told the fee');
 });
 T('a booking with none of this is as it was: a return on time or early leaves the calendar alone, and its row says nothing of parts', async () => {
   const b = await R.riding({ back: 3 }); assert.equal(await R.out(b.shop), '1100000'); await R.step(b, 'return'); assert.equal(await R.out(b.shop), '1100000'); const x = await R.row(b); assert.deepEqual([x.continuesId, x.rentalId, x.heldDays, (await R.read(b)).parts.length], [null, null, null, 0]);

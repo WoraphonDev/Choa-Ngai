@@ -52,6 +52,9 @@ describe('a tax invoice', () => {
     assert.equal(at('fix', { ...shop, status: 'confirmed', taxCan: 'no' }), 'unable');
     assert.equal(at('issued', { ...online, status: 'returned', taxCan: 'no' }), 'done');
     assert.equal(mayAskTax({ status: 'picked_up', taxCan: 'no' }), false);
+    /* added days (0100): paid at the shop once they begin, never when the bikes were back first */
+    const part = { ...shop, ...out, partOf: { ref: '1' } };
+    assert.deepEqual([at('requested', { ...part, status: 'confirmed' }), at('requested', { ...part, status: 'picked_up' }), at('requested', { ...part, status: 'returned', returnedAt: '2026-12-25T03:00:00Z' }), at('requested', { ...part, status: 'returned', returnedAt: null }), at('fix', { ...part, status: 'returned', returnedAt: null })], ['later', 'todo', 'todo', 'gone', 'gone']);
     assert.equal(at('issued', { ...online, status: 'confirmed' }), 'done');
     assert.equal(at('issued', { ...online, status: 'cancelled' }), 'credit');
     assert.deepEqual(['awaiting_payment', 'confirmed', 'picked_up', 'returned', 'cancelled'].map((status) => mayAskTax({ status })), [true, true, true, false, false]);
