@@ -27,6 +27,7 @@ COMMENT ON COLUMN booking.extensions.over_days IS 'วันที่ขอเ�
 COMMENT ON COLUMN booking.extensions.over_return_at IS 'วันเวลาคืนรถถ้ารวมส่วนที่เกิน (0101) · Null = ขอไม่เกินวันฟรี';
 
 -- เหมือน 0099 บวกว่าต่อได้รวมส่วนที่เกินสูงสุดกี่วัน (maxAll ไม่เกิน 90 วันหลังวันฟรี) วันแรกที่ต่อ และเวลาที่วันฟรีหมด
+-- ราคาต่อวันปัดเป็นบาทเต็ม ร้านเก็บเงินสดลงตัว และราคาต่อวัน × จำนวน × วัน = ยอดทุกบรรทัด · คำขอที่บันทึกไว้แล้วคงยอดเดิม เพราะร้านยืนยันยอดที่เก็บในคำขอ ไม่คิดใหม่
 CREATE OR REPLACE FUNCTION booking.extension_plan(p_booking uuid, p_return timestamptz) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog AS $$
 DECLARE
@@ -47,10 +48,10 @@ BEGIN
     SELECT coalesce(jsonb_agg(jsonb_build_object('kind', x.kind, 'name', x.name, 'nameEn', x.name_en, 'qty', x.qty, 'perDay', x.per_day, 'amount', x.per_day * x.qty * v_days) ORDER BY x.o, x.id), '[]'),
            coalesce(sum(x.per_day * x.qty * v_days) FILTER (WHERE x.kind = 'bike'), 0), coalesce(sum(x.per_day * x.qty * v_days) FILTER (WHERE x.kind = 'addon'), 0)
       INTO v_lines, v_rent, v_addons
-      FROM (SELECT 1 AS o, i.id, 'bike' AS kind, m.name, m.name AS name_en, i.quantity AS qty, i.price_per_day AS per_day
+      FROM (SELECT 1 AS o, i.id, 'bike' AS kind, m.name, m.name AS name_en, i.quantity AS qty, (i.price_per_day + 50) / 100 * 100 AS per_day   -- ราคาเฉลี่ยหลังส่วนลดเช่านานมีเศษสตางค์: ปัดเป็นบาทเต็มก่อนคูณ ครึ่งบาทปัดขึ้น (สตางค์ หารจำนวนเต็ม)
               FROM booking.booking_items i JOIN catalog.bike_models m ON m.id = i.bike_model_id WHERE i.booking_id = p_booking
             UNION ALL   -- ฟรีตอนจอง (ส่งฟรีเมื่อเช่านาน) ก็ฟรีต่อ
-            SELECT 2, a.id, 'addon', a.name_snapshot, coalesce(ad.name_en, a.name_snapshot), a.quantity, a.unit_price
+            SELECT 2, a.id, 'addon', a.name_snapshot, coalesce(ad.name_en, a.name_snapshot), a.quantity, (a.unit_price + 50) / 100 * 100
               FROM booking.booking_addons a LEFT JOIN shop.addons ad ON ad.id = a.addon_id WHERE a.booking_id = p_booking AND a.charge_per = 'day' AND a.line_amount > 0) x;
   END IF;
   RETURN jsonb_build_object('freeDays', v_free, 'usedDays', v_used, 'freeLeft', v_left, 'maxDays', least(coalesce(v_stop - v_start, v_left), v_left),
