@@ -194,6 +194,7 @@ export const bookingPage = {
           ['ค่าเช่า', satang(b.rentAmount)], b.addonsAmount && ['บริการเสริม', satang(b.addonsAmount)], b.discountAmount && ['ส่วนลด', `−${satang(b.discountAmount)}`],
           ['รวม', `<b>${satang(b.totalAmount)}</b>`], Number(b.payNowAmount) > 0 && ['จ่ายออนไลน์', satang(b.payNowAmount)], ['ชำระที่ร้าน', satang(b.payAtShopAmount)], ['มัดจำที่ร้าน', satang(b.depositAmount)],
           b.extension.usedDays > 0 && ['ค่าเช่าส่วนต่อ (ที่ร้าน)', `<b>${satang(b.extension.amount)}</b> <small class="cn-muted">แยกจากยอดรวม ไม่คิดค่าคอม</small>`],
+          b.added.days > 0 && ['ค่าเช่าส่วนที่เกินวันฟรี (ที่ร้าน)', `<b>${satang(b.added.amount)}</b> <small class="cn-muted">แยกจากยอดรวม ค่าจองและค่าคอมอยู่ในการจองของส่วนนั้น</small>`],
           ['ค่าคอมมิชชัน', `${satang(b.commissionAmount)} (${Math.round(Number(b.commissionRate) * 100)}%)`],
           b.cancelFee != null && b.status === 'cancelled' && ['ค่ายกเลิกของร้าน', satang(b.cancelFee)],
           /* held for its booking fee: how much, and until when · never paid: nothing to give back */

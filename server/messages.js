@@ -51,7 +51,7 @@ const W = {
     bikes: 'รถ', deliver: 'ส่งรถที่', arrival: 'มาถึงโดย', rider: 'ผู้ขับขี่', riderNote: 'นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ของตัวเองมาแสดงที่ร้าน', request: 'คำขอพิเศษ', shop: 'ร้าน', address: 'ที่อยู่', tel: 'โทร', map: 'แผนที่', mapLink: 'ดูแผนที่',
     extended: (n) => `เช่าต่อ ${n} วัน (จ่ายที่ร้าน)`, added: (n) => `จองต่ออีก ${n} วัน (จ่ายที่ร้าน)`, discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
     payAtShopShort: 'ชำระที่ร้าน', depositShort: 'มัดจำที่ร้าน',
-    rentAtShop: 'ค่าเช่า (จ่ายที่ร้าน)', feePaid: 'ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว (จ่ายแล้ว)', feeSaved: (n) => `ลดค่าจองลูกค้าเดิม ${n} บาท`,
+    rentAtShop: 'ค่าเช่า (จ่ายที่ร้าน)', rentTotal: 'รวมค่าเช่า', feePaid: 'ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว (จ่ายแล้ว)', feeSaved: (n) => `ลดค่าจองลูกค้าเดิม ${n} บาท`,
     freeUntil: (w) => `ยกเลิกฟรีได้ถึง ${w}`, feeApplies: 'พ้นเวลายกเลิกฟรีแล้ว ถ้ายกเลิกจะไม่ได้ค่าจองคืน หรือมีค่ายกเลิก ดูรายละเอียดในหน้าการจอง',
     headRules: 'กฎของร้าน', rulesAsBooked: 'กฎตามวันที่จอง ร้านแก้กฎภายหลังไม่มีผลกับการจองนี้',
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headShop: 'ร้าน', headPrice: 'ราคา', headPickup: 'วันรับรถ',
@@ -75,7 +75,7 @@ const W = {
     bikes: 'Bikes', deliver: 'Delivery to', arrival: 'Arriving on', rider: 'Rider', riderNote: 'brings their own ID or passport and driving licence to the shop', request: 'Special requests', shop: 'Shop', address: 'Address', tel: 'Phone', map: 'Map', mapLink: 'View map',
     extended: (n) => `${n} extra ${Number(n) === 1 ? 'day' : 'days'} (pay at the shop)`, added: (n) => `${n} more ${Number(n) === 1 ? 'day' : 'days'} booked (pay at the shop)`, discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
     payAtShopShort: 'pay at the shop', depositShort: 'deposit at the shop',
-    rentAtShop: 'Rental (pay at the shop)', feePaid: 'Booking fee, payment charges included (paid)', feeSaved: (n) => `฿${n} off for renting from this shop again`,
+    rentAtShop: 'Rental (pay at the shop)', rentTotal: 'Rental total', feePaid: 'Booking fee, payment charges included (paid)', feeSaved: (n) => `฿${n} off for renting from this shop again`,
     freeUntil: (w) => `Free cancellation until ${w}`, feeApplies: 'Free cancellation has ended. If you cancel, the booking fee is not refunded, or a fee applies. See the details on your booking page.',
     headRules: 'Shop rules', rulesAsBooked: 'These are the shop\'s rules on the day you booked. Later changes don\'t apply to this booking.',
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headShop: 'Shop', headPrice: 'Price', headPickup: 'On pick-up day',
@@ -140,7 +140,8 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
   const riderNote = cancelled || coming ? w.riderNote : null;
   const freeCancel = !coming ? null : p.freeCancelUntil && new Date(p.freeCancelUntil) > new Date() ? w.freeUntil(when(p.freeCancelUntil, L)) : w.feeApplies;
   const facts = news.filter(Boolean);
-  /* the booking fee, in the confirmation once it is paid (routes/customer.js feePaidOf): the total is what they pay in all */
+  /* the booking fee, in the confirmation once it is paid (routes/customer.js feePaidOf): the total is what they pay in all. Without it here
+     (reminders, the return) the sum is the rent's, and says so: "รวม" on the booking's page has the fees in it */
   const fee = p.bookingFee || null, saved = fee?.saved > 0 ? w.feeSaved((fee.saved / 100).toLocaleString('en-US')) : '';
   /* more days agreed to after pick-up (0099): p.days counts them, the booking's own lines and total do not */
   const extra = p.extended || null, added = p.added || null, sum = p.total + (fee?.amount ?? 0) + (extra?.amount ?? 0) + (added?.amount ?? 0);
@@ -151,7 +152,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     ...(fee ? [[w.rentAtShop, baht(p.total)], [`${w.feePaid}${saved ? `<br><span style="font-size:12px">${esc(saved)}</span>` : ''}`, baht(fee.amount)]] : []),
     extra && [w.extended(extra.days), baht(extra.amount)],
     added && [w.added(added.days), baht(added.amount)],
-    [w.total, baht(sum), true],
+    [fee ? w.total : w.rentTotal, baht(sum), true],
     !cancelled && p.payNow > 0 && [w.payNow, baht(p.payNow)],
     !cancelled && !fee && p.payAtShop > 0 && [w.payAtShop, baht(p.payAtShop)],
     !cancelled && p.deposit > 0 && [w.deposit, baht(p.deposit)],
@@ -181,7 +182,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     ...(fee ? [`${w.rentAtShop}: ${baht(p.total)}`, `${w.feePaid}: ${baht(fee.amount)}`, saved] : []),
     extra && `${w.extended(extra.days)}: ${baht(extra.amount)}`,
     added && `${w.added(added.days)}: ${baht(added.amount)}`,
-    `${w.total} ${baht(sum)}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && !fee && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
+    `${fee ? w.total : w.rentTotal} ${baht(sum)}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && !fee && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
     freeCancel,
     '',
     ...(said.length ? [`${w.headRules}:`, ...said.map(([, k, v]) => `${k}: ${v}`), p.rulesAsBooked ? w.rulesAsBooked : null, ''] : []),
