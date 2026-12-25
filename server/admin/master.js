@@ -27,6 +27,7 @@ const TEXT_RULES = {
   'company.phone': [/^[+\d][\d\s-]{5,19}$/, 'phone'],
   'support.open_time': [HHMM, 'time'], 'support.close_time': [HHMM, 'time'],
   'new_shop.open_time': [HHMM, 'time', true], 'new_shop.close_time': [HHMM, 'time', true],   // true: may not be empty
+  'billing.account_no': [/^\d[\d-]{8,18}\d$/, 'account_no'],   // where shops pay their invoices (0103)
   'badge.stage': [/^(launch|later)$/, 'stage', true],   // which set of the badge's criteria (0102)
   'legal.updated_on': [/^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'date', true],
 };

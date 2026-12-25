@@ -102,10 +102,15 @@ describe('the launch day command: 0% commission', { skip: !ok && 'set the three 
     }).catch((e) => { if (e.message !== 'undo') throw e; });
   });
 
-  it('done again, changes nothing and writes nothing', async () => {
+  it('done again before it is undone, it stops and says when it was done: a rate the team set since is not put back to 0%', async () => {
+    await owner`update shop.shops set commission_rate = 0.07 where id = ${a.id}`;
     const s = await state(), n = await log();
-    assert.match(run('--apply'), /ทำจริงแล้ว: 0 รายการ/);
+    for (const args of [['--apply'], []]) {
+      const r = spawnSync('sh', [SCRIPT, ...args], { env: { ...process.env, DATABASE_OWNER_URL: url }, encoding: 'utf8' });
+      assert.notEqual(r.status, 0); assert.match(r.stderr, /หยุด: ทำจริงไปแล้วเมื่อ \d{4}-\d\d-\d\d/);
+    }
     assert.deepEqual([await state(), await log()], [s, n]);
+    await owner`update shop.shops set commission_rate = 0 where id = ${a.id}`;
   });
 
   it('is undone, rehearsed first: all as it was, once', async () => {

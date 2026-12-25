@@ -20,7 +20,7 @@ export function mountShopBadges(r, { db, as, adminRisky }) {
   r.get('/badges', (c) => as(db, c, async (tx) => {
     const st = await badgeSettings(tx);
     const shops = await tx`
-      select s.id, s.slug, s.name_th, ci.name_th as city, s.status, s.is_recommended as has, b.given_at, b.warned_at, b.ends_on::text, b.failing, b.removed_at, b.removed_reason
+      select s.id, s.slug, s.name_th, ci.name_th as city, s.status, s.is_recommended as has, s.in_plus as plus, b.given_at, b.warned_at, b.ends_on::text, b.failing, b.removed_at, b.removed_reason
       from shop.shops s join catalog.cities ci on ci.id = s.city_id left join shop.shop_badges b on b.shop_id = s.id
       where s.archived_at is null and s.status <> 'closed' and (s.is_recommended or b.removed_at is not null)
       order by b.warned_at is null, b.ends_on, b.removed_at is not null, s.name_th limit 1000`;

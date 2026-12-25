@@ -20,7 +20,7 @@ export const wouldText = (shops) => (shops.length ? `<p><b>จะมี ${shops.
 
 const state = (s) => (s.removedAt ? `${C.tag('ทีมงานถอด', 'bad')} <small class="cn-muted">${esc(s.removedReason || '')}</small>`
   : s.warnedAt ? `${C.tag(`ถอด ${onDay(s.endsOn)}`, 'warn')} <small class="cn-muted">ยังไม่ผ่าน: ${failText(s.failing)}</small>`
-  : `${C.tag('มีป้าย', 'good')} <small class="cn-muted">ได้เมื่อ ${day(s.givenAt)}</small>`);
+  : `${C.tag('มีป้าย', 'good')}${s.plus ? ` ${C.tag('พลัส', 'accent')}` : ''} <small class="cn-muted">ได้เมื่อ ${day(s.givenAt)}</small>`);
 const rowHTML = (s) => `<li class="gk-card cn-adm__item"><div class="cn-adm__row"><span><a class="cn-adm__name" href="#/shops/${esc(s.id)}?tab=badge"><b>${esc(s.nameTh)}</b></a> <small class="cn-muted">${esc(s.city)}</small></span>${s.status === 'active' ? '' : tagOf(SHOP, s.status)}</div>
   <div>${state(s)}</div></li>`;
 
