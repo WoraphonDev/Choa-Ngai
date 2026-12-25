@@ -1,6 +1,7 @@
 /* Signing in to the shop site: a passkey made there, or an emailed code with an authenticator app (lib/shop-sign-in.js, 0084).
    Every case of the KickRent spec's "กรณีบัญชีร้าน", and the ways round it. The codes are the real ones, read from the outbox. */
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, before, describe, it, test } from 'node:test';
 import { createOTP } from '@better-auth/utils/otp';
 import { base32 } from '@better-auth/utils/base32';
@@ -8,6 +9,7 @@ import { createAdminApp } from '../admin/app.js';
 import { createApp } from '../app.js';
 import { authPathAllowed, createAuth } from '../better-auth.js';
 import { connect } from '../db.js';
+import { deviceName } from '../lib/shop-devices.js';
 import { strongForShop } from '../lib/shop-sign-in.js';
 import { render } from '../messages.js';
 import { fakePasskey } from './fake-passkey.js';
@@ -27,6 +29,32 @@ test('the shop site does not answer the plugin\'s own ways to change the app', (
   assert.ok(authPathAllowed('/two-factor/enable') && !authPathAllowed('/shop-sign-in/app/start'));   // the customer site: as it was
 });
 
+test('a device in a few of our own words, whatever the browser says of itself', () => {
+  const says = {
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36': 'Chrome · Android',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1': 'Safari · iPhone',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1': 'Chrome · iPhone',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0': 'Edge · Windows',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15': 'Safari · Mac',
+  };
+  for (const [ua, name] of Object.entries(says)) assert.equal(deviceName(ua), name);
+  for (const odd of [undefined, '', '<b>call 081 234 5678</b>', 'curl/8.7']) assert.equal(deviceName(odd), '');
+});
+
+test('the emails about a new device and two-step sign-in, in both languages', () => {
+  const ctx = { siteUrl: SITE, partnerUrl: SHOP };
+  for (const lang of ['th', 'en']) {
+    for (const self of [true, false]) {
+      const m = render('email.shop_new_device', { to: 'a@example.com', lang, self, shops: ['Nimman Wheels'], name: 'Nok', account: 'nok@example.com', device: '', at: '2026-12-25T03:00:00Z' }, ctx);
+      assert.ok(m.text.includes(`${SHOP}/#/${self ? 'sign-in' : 'team'}`) && m.text.includes(`${SITE}/#/help`) && m.text.includes('nok@example.com') && m.text.includes('10:00'));
+      assert.doesNotMatch(m.subject + m.text + m.html, /undefined|null/);
+    }
+    const [on, off] = [true, false].map((x) => render('email.account_two_factor', { to: 'a@example.com', lang, on: x }, ctx));
+    assert.notEqual(on.subject, off.subject);
+    assert.ok([on, off].every((m) => m.text.includes(`${SITE}/#/account/security`) && !/undefined/.test(m.text + m.html)));
+  }
+});
+
 test('the account\'s owner is told of each change, in both languages', () => {
   for (const lang of ['th', 'en']) for (const what of ['passkey_added', 'passkey_removed', 'app_added', 'app_changed', 'app_removed', 'codes_new', 'reset']) {
     const m = render('email.shop_sign_in', { to: 'a@example.com', lang, what }, { siteUrl: SITE, partnerUrl: SHOP });
@@ -35,15 +63,15 @@ test('the account\'s owner is told of each change, in both languages', () => {
 });
 
 describe('signing in to the shop site', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
-  let sql, worker, adminDb, auth, partnerAuth, app, admin, nimman, n = 0;
+  let sql, worker, adminDb, auth, partnerAuth, app, admin, nimman, options, n = 0;
   const partner = { origin: SHOP, host: 'partner.example.com' };
   const env = { ...process.env, NODE_ENV: 'test', ADMIN_URL: ADMIN, PARTNER_URL: SHOP, PASSKEY_RP_ID: 'example.com', TRUSTED_ORIGINS: SITE, GOOGLE_CLIENT_ID: 'g', GOOGLE_CLIENT_SECRET: 's' };
 
   /** a browser at one site: keeps its cookies */
-  const browser = (at) => {
+  const browser = (at, { ua, on } = {}) => {
     const jar = new Map();
     const call = async (path, { method = 'GET', body, shop, headers } = {}) => {
-      const res = await app.request(`${at}/api${path}`, { method, body: body && JSON.stringify(body), headers: { 'content-type': 'application/json', origin: at,
+      const res = await (on ?? app).request(`${at}/api${path}`, { method, body: body && JSON.stringify(body), headers: { 'content-type': 'application/json', origin: at, ...(ua && { 'user-agent': ua }),
         ...(jar.size && { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') }), ...(shop && { 'x-shop-id': shop }), ...headers } });
       for (const c of res.headers.getSetCookie()) { const [pair, ...rest] = c.split(';'), i = pair.indexOf('='); if (rest.some((x) => /^\s*max-age=0$/i.test(x))) jar.delete(pair.slice(0, i)); else jar.set(pair.slice(0, i), pair.slice(i + 1)); }
       const text = await res.text(); let json = null; try { json = JSON.parse(text); } catch { /* a redirect */ }
@@ -93,7 +121,7 @@ describe('signing in to the shop site', { skip: !ok && 'set DATABASE_URL, DATABA
 
   before(async () => {
     sql = connect(process.env.DATABASE_URL, { max: 3 }); worker = connect(process.env.DATABASE_WORKER_URL, { max: 2 }); adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 2 });
-    const options = { workerUrl: process.env.DATABASE_WORKER_URL, worker, baseURL: SITE, secret: SECRET, devLogin: false, env, partner, log: { info: () => {}, error: () => {} } };
+    options = { workerUrl: process.env.DATABASE_WORKER_URL, worker, baseURL: SITE, secret: SECRET, devLogin: false, env, partner, log: { info: () => {}, error: () => {} } };
     auth = createAuth(options); partnerAuth = createAuth({ ...options, forShops: true });
     app = createApp({ sql, worker, auth, partner, partnerAuth, devLogin: false, siteUrl: SITE, env, log: { error: console.error } });
     admin = createAdminApp({ db: adminDb, secret: SECRET, devLogin: true, adminUrl: ADMIN, log: { error: console.error } });
@@ -366,6 +394,172 @@ const boss = browser(SHOP); await byCode(boss, (await person('owner')).email); a
     assert.equal(b.token(), '');
     assert.equal((await b.post('/auth/two-factor/verify-totp', { code: await numberOf(secret) })).status, 200);
     assert.equal((await overview(b)).status, 200);
+  });
+
+  describe('a sign-in from a new device (0091)', () => {
+    const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+    const COOKIE = '__Host-cn-shop-device';
+    let shopId, owner;
+    /* a shop of its own for each test, so its owners hear of nobody else */
+    const shop = async (...owners) => {
+      const [s] = await worker`insert into shop.shops (slug, name_th, name_en, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, status)
+        select ${`device-${Date.now()}-${n += 1}`}, ${`ร้านเครื่อง ${n}`}, ${`Device Shop ${n}`}, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, 'pending' from shop.shops where id = ${nimman} returning id, name_th`;
+      for (const o of owners) await worker`insert into shop.shop_members (shop_id, user_id, role) values (${s.id}, ${o.id}, 'owner')`;
+      return s;
+    };
+    const joins = (who, id, role = 'staff') => worker`insert into shop.shop_members (shop_id, user_id, role) values (${id}, ${who.id}, ${role})`;
+    const told = async (o) => (await worker`select payload, aggregate_id from sys.outbox where event_type = 'email.shop_new_device' and payload->>'to' = ${o.email} order by id`).map((x) => x.payload);
+    const devices = (who) => worker`select * from auth."shopDevice" where "userId" = ${who.id}`;
+    /* signed in for the first time on `b`, with the app and a passkey set up */
+    const start = async (b, who) => { await byCode(b, who.email); const app1 = await setApp(b); return { ...app1, key: (await addKey(b)).key }; };
+    const again = async (b, how) => { await b.post('/auth/sign-out'); return how(b); };
+
+    before(async () => { owner = await person(); shopId = (await shop(owner)).id; });
+
+    it('S-0080 S-0081 · the owner hears once of each new device, by any way in; the same one again says nothing', async () => {
+      const who = await person(), a = browser(SHOP); await joins(who, shopId);
+      const { secret, codes, key } = await start(a, who);
+      assert.equal((await told(owner)).length, 1);   // the very first, where an outsider with the email would come in
+      /* the same browser: out, and in again by each of the three */
+      const byApp = async (b) => { await byCode(b, who.email); return b.post('/auth/two-factor/verify-totp', { code: await numberOf(secret) }); };
+      const byBackup = (code) => async (b) => { await byCode(b, who.email); return b.post('/auth/two-factor/verify-backup-code', { code }); };
+      const byKey = (b) => useKey(b, key);
+      for (const way of [byApp, byBackup(codes[0]), byKey]) assert.equal((await again(a, way)).status, 200);
+      assert.equal((await told(owner)).length, 1);
+      /* three others, one way each */
+      for (const [i, way] of [byApp, byBackup(codes[1]), byKey].entries()) {
+        const b = browser(SHOP, { ua: PHONE });
+        assert.equal((await way(b)).status, 200);
+        assert.equal((await told(owner)).length, i + 2);
+        assert.equal((await again(b, way === byKey ? way : byKey)).status, 200);
+        assert.equal((await told(owner)).length, i + 2, 'the same one again');
+      }
+      const last = (await told(owner)).at(-1);
+      assert.deepEqual([last.device, last.account, last.self, last.shops.length], ['Chrome · Android', who.email, false, 1]);
+      assert.ok(Math.abs(Date.now() - new Date(last.at)) < 60_000);
+      assert.deepEqual(Object.keys(last).sort(), ['account', 'at', 'device', 'lang', 'name', 'self', 'shops', 'to']);   // no address, no whole user agent
+      assert.equal((await told(who)).length, 0);   // staff are not told
+    });
+
+    it('keeps a hash of the cookie, sent to the shop site\'s own address only', async () => {
+      const who = await person(), b = browser(SHOP); await joins(who, shopId);
+      await start(b, who);
+      const value = b.jar.get(COOKIE), rows = await devices(who);
+      assert.match(value, /^[\w-]{43}$/);
+      assert.equal(rows.length, 1);
+      assert.ok(!JSON.stringify(rows).includes(value));
+      const { key } = await addKey(b);
+      await b.post('/auth/sign-out');
+      const res = await useKey(b, key), set = res.headers.getSetCookie().find((c) => c.startsWith(COOKIE));
+      for (const part of [/HttpOnly/i, /Secure/i, /SameSite=Lax/i, /Path=\/(;|$)/i, /Max-Age=34560000/i]) assert.match(set, part);
+      assert.doesNotMatch(set, /Domain=/i);
+      /* a value we never gave out is not taken over */
+      const c = browser(SHOP), planted = 'x'.repeat(43); c.jar.set(COOKIE, planted);
+      await useKey(c, key);
+      assert.notEqual(c.jar.get(COOKIE), planted);
+    });
+
+    it('a sign-in that is not finished is no known device, and tells nobody', async () => {
+      const who = await person(), a = browser(SHOP); await joins(who, shopId);
+      const { secret, key } = await start(a, who), was = (await told(owner)).length;
+      const b = browser(SHOP);
+      await byCode(b, who.email);
+      assert.notEqual((await b.post('/auth/two-factor/verify-totp', { code: wrong(await numberOf(secret)) })).status, 200);
+      assert.notEqual((await useKey(browser(SHOP), fakePasskey())).status, 200);
+      assert.deepEqual([b.jar.has(COOKIE), (await devices(who)).length, (await told(owner)).length], [false, 1, was]);
+      assert.equal((await useKey(b, key)).status, 200);
+      assert.equal((await told(owner)).length, was + 1);   // and then it is new
+    });
+
+    it('each owner hears of their own shops only; an owner of two gets one email; an owner hears of themselves', async () => {
+      const [one, two, both, off] = [await person(), await person(), await person(), await person()];
+      const [s1, s2] = [await shop(one, both), await shop(two, both)];
+      await joins(off, s1.id, 'owner'); await worker`update shop.shop_members set archived_at = now() where user_id = ${off.id}`;   // no longer one
+      const who = await person(); await joins(who, s1.id); await joins(who, s2.id, 'manager');
+      await start(browser(SHOP), who);
+      assert.deepEqual((await told(one)).map((m) => m.shops), [[s1.nameTh]]);
+      assert.deepEqual((await told(two)).map((m) => m.shops), [[s2.nameTh]]);
+      assert.deepEqual((await told(both)).map((m) => m.shops.sort()), [[s1.nameTh, s2.nameTh].sort()]);
+      assert.equal((await told(off)).length, 0);
+      await start(browser(SHOP), one);
+      assert.deepEqual((await told(one)).map((m) => m.self), [false, true]);
+      assert.equal((await told(both)).at(-1).account, one.email);
+      assert.equal((await told(two)).length, 1);
+    });
+
+    it('two people on one browser are each new to it once', async () => {
+      const [x, y] = [await person(), await person()], b = browser(SHOP); await joins(x, shopId); await joins(y, shopId);
+      const was = (await told(owner)).length, kx = (await start(b, x)).key;
+      await b.post('/auth/sign-out');
+      const ky = (await start(b, y)).key;
+      for (const k of [kx, ky, kx]) assert.equal((await again(b, () => useKey(b, k))).status, 200);
+      assert.equal((await told(owner)).length, was + 2);
+    });
+
+    it('signed in already when this began: known from the next visit, with no email', async () => {
+      const who = await person(), b = browser(SHOP), gone = browser(SHOP); await joins(who, shopId);
+      const { key } = await start(b, who); await useKey(gone, key);
+      /* as before 0091: no device kept, no cookie. Then the migration's own line */
+      await worker`delete from auth."shopDevice" where "userId" = ${who.id}`; b.jar.delete(COOKIE); gone.jar.delete(COOKIE);
+      const file = await readFile(new URL('../../db/migrations/0091_shop_devices.sql', import.meta.url), 'utf8');
+      const [line] = file.match(/INSERT INTO auth\."shopDevice"[^;]+/);
+      await worker.unsafe(`${line} AND "userId" = '${who.id}'`);
+      const was = (await told(owner)).length;
+      assert.equal((await devices(who)).length, 2);
+      await gone.post('/auth/sign-out');   // before it came back: forgotten with its sign-in
+      assert.equal((await b.call('/me')).status, 200);
+      assert.match(b.jar.get(COOKIE), /^[\w-]{43}$/);
+      const cookie = b.jar.get(COOKIE); await b.call('/me');
+      assert.equal(b.jar.get(COOKIE), cookie);   // given once
+      assert.deepEqual((await devices(who)).map((d) => [!!d.tokenHash, d.sessionId]), [[true, null]]);
+      assert.equal((await again(b, () => useKey(b, key))).status, 200);
+      assert.equal((await told(owner)).length, was);
+      await useKey(gone, key);
+      assert.equal((await told(owner)).length, was + 1);
+    });
+
+    it('when it cannot be written down, the sign-in still works', async () => {
+      const who = await person(), a = browser(SHOP); await joins(who, shopId);
+      const { key } = await start(a, who), logged = [];
+      const broken = new Proxy(worker, { get: (t, k) => (k === 'begin' ? async () => { throw new Error('no devices today'); } : t[k]) });
+      const auth2 = createAuth({ ...options, worker: broken, forShops: true, log: { info: () => {}, error: (m) => logged.push(m) } });
+      const b = browser(SHOP, { on: createApp({ sql, worker, auth, partner, partnerAuth: auth2, devLogin: false, siteUrl: SITE, env, log: { error: console.error } }) });
+      assert.equal((await useKey(b, key)).status, 200);
+      assert.equal((await b.call('/me')).json.user.id, who.id);
+      assert.ok(logged.some((m) => m.includes('no devices today')) && !b.jar.has(COOKIE));
+      await auth2.close();
+    });
+
+    it('the customer site gives no such cookie and tells no owner; clearing someone\'s sign-in forgets their devices', async () => {
+      const who = await person(), c = browser(SITE), b = browser(SHOP); await joins(who, shopId);
+      const was = (await told(owner)).length;
+      assert.equal((await byCode(c, who.email)).status, 200);
+      await c.call('/me');
+      assert.deepEqual([[...c.jar.keys()].some((k) => k.includes('device')), (await told(owner)).length], [false, was]);
+      await start(b, who);
+      assert.equal((await devices(who)).length, 1);
+      await adminDb`select * from auth.reset_shop_sign_in(${who.id})`;
+      assert.equal((await devices(who)).length, 0);
+      await start(b, who);
+      assert.equal((await told(owner)).length, was + 2);
+    });
+  });
+
+  it('a customer who turns two-step sign-in on or off is emailed; signing in with it is not', async () => {
+    const who = await person(), c = browser(SITE);
+    const notes = async () => (await worker`select payload->'on' as on from sys.outbox where event_type = 'email.account_two_factor' and payload->>'to' = ${who.email} order by id`).map((x) => x.on);
+    await byCode(c, who.email);
+    const uri = (await c.post('/auth/two-factor/enable')).json.totpURI, number = () => numberOf(secretOf(uri));
+    assert.deepEqual(await notes(), []);   // not on until the first number is right
+    assert.notEqual((await c.post('/auth/two-factor/verify-totp', { code: wrong(await number()) })).status, 200);
+    assert.deepEqual(await notes(), []);
+    assert.equal((await c.post('/auth/two-factor/verify-totp', { code: await number() })).status, 200);
+    assert.deepEqual(await notes(), [true]);
+    /* in again on another browser, and "confirm it's you" on this one: neither turns anything on */
+    for (const b of [browser(SITE), c]) { await byCode(b, who.email); assert.equal((await b.post('/auth/two-factor/verify-totp', { code: await number() })).status, 200); }
+    assert.deepEqual(await notes(), [true]);
+    assert.equal((await c.post('/auth/two-factor/disable')).status, 200);
+    assert.deepEqual(await notes(), [true, false]);
   });
 
   describe('the team clears it, when phone and backup codes are both gone', () => {

@@ -20,6 +20,7 @@ import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
 import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from './lib/guard.js';
 import { mountSites, siteOf } from './lib/partner-site.js';
 import { mountShopSignIn } from './lib/shop-sign-in.js';
+import { mountShopDevices } from './lib/shop-devices.js';
 import { requestInfo } from './lib/request-info.js';
 import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
@@ -53,6 +54,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('/api/*', session(authOf, partner));
   mountSites(app, partner);   // the shop's API answers on the shop site only
   mountShopSignIn(app, { partner, sql, worker, devLogin });   // and to a strong sign-in only: a passkey, or a code + the app
+  mountShopDevices(app, { partner, worker, log });   // browsers signed in before devices were kept (0091)
   app.route('/api', publicRoutes(sql, { storage, secret: env.BETTER_AUTH_SECRET }));
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl, partnerUrl }));
