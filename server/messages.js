@@ -48,7 +48,7 @@ const W = {
     hello: (n) => hi(n), days: (n) => `${n} วัน`, open: (o, c) => `เปิด ${o}–${c} น.`, at: (t) => `${t} น.`,
     ref: 'หมายเลขการจอง', pin: 'รหัส PIN (แจ้งร้านตอนรับรถ)', pick: 'รับรถ', pickOld: 'รับรถ (เดิม)', ret: 'คืนรถ', retOld: 'คืนรถ (เดิม)',
     bikes: 'รถ', deliver: 'ส่งรถที่', arrival: 'มาถึงโดย', rider: 'ผู้ขับขี่', riderNote: 'นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ของตัวเองมาแสดงที่ร้าน', request: 'คำขอพิเศษ', shop: 'ร้าน', address: 'ที่อยู่', tel: 'โทร', map: 'แผนที่', mapLink: 'ดูแผนที่',
-    discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
+    extended: (n) => `เช่าต่อ ${n} วัน (จ่ายที่ร้าน)`, discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
     payAtShopShort: 'ชำระที่ร้าน', depositShort: 'มัดจำที่ร้าน',
     rentAtShop: 'ค่าเช่า (จ่ายที่ร้าน)', feePaid: 'ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว (จ่ายแล้ว)', feeSaved: (n) => `ลดค่าจองลูกค้าเดิม ${n} บาท`,
     freeUntil: (w) => `ยกเลิกฟรีได้ถึง ${w}`, feeApplies: 'พ้นเวลายกเลิกฟรีแล้ว ถ้ายกเลิกจะไม่ได้ค่าจองคืน หรือมีค่ายกเลิก ดูรายละเอียดในหน้าการจอง',
@@ -71,7 +71,7 @@ const W = {
     hello: (n) => hiEn(n), days: (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`, open: (o, c) => `Open ${o}–${c}`, at: (t) => t,
     ref: 'Booking number', pin: 'PIN (give it to the shop at pick-up)', pick: 'Pick-up', pickOld: 'Pick-up (was)', ret: 'Return', retOld: 'Return (was)',
     bikes: 'Bikes', deliver: 'Delivery to', arrival: 'Arriving on', rider: 'Rider', riderNote: 'brings their own ID or passport and driving licence to the shop', request: 'Special requests', shop: 'Shop', address: 'Address', tel: 'Phone', map: 'Map', mapLink: 'View map',
-    discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
+    extended: (n) => `${n} extra ${Number(n) === 1 ? 'day' : 'days'} (pay at the shop)`, discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
     payAtShopShort: 'pay at the shop', depositShort: 'deposit at the shop',
     rentAtShop: 'Rental (pay at the shop)', feePaid: 'Booking fee, payment charges included (paid)', feeSaved: (n) => `฿${n} off for renting from this shop again`,
     freeUntil: (w) => `Free cancellation until ${w}`, feeApplies: 'Free cancellation has ended. If you cancel, the booking fee is not refunded, or a fee applies. See the details on your booking page.',
@@ -134,12 +134,15 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
   const facts = news.filter(Boolean);
   /* the booking fee, in the confirmation once it is paid (routes/customer.js feePaidOf): the total is what they pay in all */
   const fee = p.bookingFee || null, saved = fee?.saved > 0 ? w.feeSaved((fee.saved / 100).toLocaleString('en-US')) : '';
+  /* more days agreed to after pick-up (0099): p.days counts them, the booking's own lines and total do not */
+  const extra = p.extended || null, sum = p.total + (fee?.amount ?? 0) + (extra?.amount ?? 0);
   const money = [
-    ...p.items.map((i) => [`${esc(i.qty)} × ${esc(i.model)}<br><span style="font-size:12px">${esc(i.plan)} · ${esc(w.days(p.days))}</span>`, baht(i.amount)]),
+    ...p.items.map((i) => [`${esc(i.qty)} × ${esc(i.model)}<br><span style="font-size:12px">${esc(i.plan)} · ${esc(w.days(extra?.booked ?? p.days))}</span>`, baht(i.amount)]),
     ...p.addons.map((a) => [esc(a.name), baht(a.amount)]),
     p.discount > 0 && [w.discount, `−${baht(p.discount)}`],
     ...(fee ? [[w.rentAtShop, baht(p.total)], [`${w.feePaid}${saved ? `<br><span style="font-size:12px">${esc(saved)}</span>` : ''}`, baht(fee.amount)]] : []),
-    [w.total, baht(p.total + (fee?.amount ?? 0)), true],
+    extra && [w.extended(extra.days), baht(extra.amount)],
+    [w.total, baht(sum), true],
     !cancelled && p.payNow > 0 && [w.payNow, baht(p.payNow)],
     !cancelled && !fee && p.payAtShop > 0 && [w.payAtShop, baht(p.payAtShop)],
     !cancelled && p.deposit > 0 && [w.deposit, baht(p.deposit)],
@@ -167,7 +170,8 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     !cancelled && map && `${w.map}: ${map}`,
     '',
     ...(fee ? [`${w.rentAtShop}: ${baht(p.total)}`, `${w.feePaid}: ${baht(fee.amount)}`, saved] : []),
-    `${w.total} ${baht(p.total + (fee?.amount ?? 0))}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && !fee && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
+    extra && `${w.extended(extra.days)}: ${baht(extra.amount)}`,
+    `${w.total} ${baht(sum)}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && !fee && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
     freeCancel,
     '',
     ...(said.length ? [`${w.headRules}:`, ...said.map(([, k, v]) => `${k}: ${v}`), p.rulesAsBooked ? w.rulesAsBooked : null, ''] : []),
@@ -215,7 +219,7 @@ const SW = {
   th: {
     licence: { th: 'ใบขับขี่ไทย', idp: 'ใบขับขี่สากล (IDP)', none: 'ไม่มีใบขับขี่ (แจ้งว่าไม่มี)' },
     oldTotal: 'ยอดการจองเดิม', feeCharged: 'ค่ายกเลิกที่เรียกเก็บ', noFee: 'ไม่มี', total: 'ยอดการจอง', paidNow: 'ลูกค้าชำระแล้วตอนจอง',
-    atShop: 'เก็บที่ร้านตอนรับรถ', deposit: 'มัดจำ (คืนตอนคืนรถ)', commission: 'ค่าคอมมิชชันแพลตฟอร์ม',
+    extended: (n) => `ค่าเช่าส่วนต่อ ${n} วัน (เก็บที่ร้าน ไม่คิดค่าคอม)`, collect: 'รวมที่ร้านต้องเก็บ', atShop: 'เก็บที่ร้านตอนรับรถ', deposit: 'มัดจำ (คืนตอนคืนรถ)', commission: 'ค่าคอมมิชชันแพลตฟอร์ม',
     tax: 'ใบกำกับภาษี', taxAsked: 'ลูกค้าขอใบกำกับภาษีเต็มรูป', taxIssued: (no) => `ออกเลขที่ ${no} ไปแล้ว ตรวจกับนักบัญชีว่าต้องออกใบลดหนี้หรือไม่`,
     ref: 'หมายเลขการจอง', rider: 'ผู้ขับขี่ (มารับรถ)', bookedBy: 'จองโดย', customer: 'ลูกค้า', name: 'ชื่อ', tel: 'โทร', email: 'อีเมล', licenceLabel: 'ใบขับขี่', country: 'ประเทศ',
     pick: 'รับรถ', pickOld: 'รับรถ (เดิม)', ret: 'คืนรถ', retOld: 'คืนรถ (เดิม)', days: (n) => `${n} วัน`, bikes: 'รถ', addon: 'บริการเสริม', deliver: 'ส่งรถที่', arrival: 'ลูกค้ามาถึงโดย', request: 'คำขอพิเศษ',
@@ -227,7 +231,7 @@ const SW = {
   en: {
     licence: { th: 'Thai licence', idp: 'International Driving Permit (IDP)', none: 'No licence (customer said so)' },
     oldTotal: 'Original booking total', feeCharged: 'Cancellation fee charged', noFee: 'None', total: 'Booking total', paidNow: 'Paid by the customer at booking',
-    atShop: 'Collect at the shop at pick-up', deposit: 'Deposit (returned at drop-off)', commission: 'Platform commission',
+    extended: (n) => `Rental for ${n} extra ${Number(n) === 1 ? 'day' : 'days'} (collect at the shop, no commission)`, collect: 'Collect at the shop in all', atShop: 'Collect at the shop at pick-up', deposit: 'Deposit (returned at drop-off)', commission: 'Platform commission',
     tax: 'Tax invoice', taxAsked: 'The customer wants a full tax invoice', taxIssued: (no) => `${no} was already issued. Ask your accountant whether it needs a credit note`,
     ref: 'Booking number', rider: 'Rider (picks up)', bookedBy: 'Booked by', customer: 'Customer', name: 'Name', tel: 'Phone', email: 'Email', licenceLabel: 'Licence', country: 'country',
     pick: 'Pick-up', pickOld: 'Pick-up (was)', ret: 'Return', retOld: 'Return (was)', days: (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`, bikes: 'Bikes', addon: 'Extra', deliver: 'Deliver to', arrival: 'Arriving on', request: 'Special requests',
@@ -251,6 +255,8 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
       [w.total, baht(p.total), true],
       p.payNow > 0 && [w.paidNow, baht(p.payNow)],
       [w.atShop, baht(p.payAtShop)],
+      p.extended && [w.extended(p.extended.days), baht(p.extended.amount)],
+      p.extended && [w.collect, baht(p.payAtShop + p.extended.amount), true],
       p.deposit > 0 && [w.deposit, baht(p.deposit)],
       p.commission > 0 && [w.commission, baht(p.commission)],
     ];
@@ -560,6 +566,24 @@ const TEMPLATES = {
       news,
     });
   },
+  /* a request for more days came to an end (0099): the shop said yes or no, the bikes were gone when it said yes, or its time ran out
+     (that one is written by the database, booking.expire_extension, with what it has) · p.result, p.extension */
+  'email.booking_extension': (p, ctx) => {
+    const L = langOf(p), en = L === 'en', shop = p.shop.name, e = p.extension, was = when(e?.was ?? p.returnAt, L), link = `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
+    const ref = [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], tel = p.shop.phone && [en ? 'Shop phone' : 'โทรร้าน', p.shop.phone], still = [en ? 'Return by' : 'คืนรถภายใน', was], cta = en ? 'View booking' : 'ดูการจอง';
+    if (p.result === 'accepted') {
+      const at = when(e.returnAt, L), dy = W[L].days(e.days);
+      return taxMail(p, {
+        subject: en ? `New return time: ${at} · ${shop} · ${p.ref}` : `วันคืนรถใหม่ ${at} · ${shop} · ${p.ref}`,
+        headline: en ? 'Your rental is extended' : 'ร้านยืนยันให้เช่าต่อแล้ว',
+        intro: en ? `${shop} agreed to ${dy} more. There is no extra booking fee. Pay the extra rental at the shop.` : `${shop} ยืนยันให้เช่าต่ออีก ${dy} ไม่มีค่าจองเพิ่ม จ่ายค่าเช่าส่วนต่อที่ร้าน`,
+        facts: [[en ? 'New return time' : 'คืนรถ (ใหม่)', at], [en ? 'Was' : 'คืนรถ (เดิม)', was], [en ? 'Pay at the shop' : 'จ่ายที่ร้านเพิ่ม', baht(e.amount)], ref, tel].filter(Boolean), link, cta });
+    }
+    const say = { declined: en ? ['The shop did not agree to more days', `${shop} can't extend your rental. Nothing has changed on your booking.`] : ['ร้านไม่รับคำขอเช่าต่อ', `${shop} ให้เช่าต่อไม่ได้ การจองเดิมไม่เปลี่ยน`],
+      sold_out: en ? ['No bike free for the days you asked for', 'Someone booked those days before the shop could answer. Nothing has changed on your booking. You can ask for fewer days.'] : ['รถไม่ว่างในวันที่ขอเช่าต่อ', 'มีคนจองวันนั้นไปก่อนร้านยืนยัน การจองเดิมไม่เปลี่ยน ขอจำนวนวันน้อยลงได้'],
+      expired: en ? ['The shop did not answer in time', `${shop} did not answer your request to extend before the return time, so the return time is as it was. Return the bike now or contact the shop.`] : ['ร้านไม่ได้ตอบคำขอเช่าต่อ', `${shop} ไม่ได้ตอบก่อนถึงเวลาคืนรถ กำหนดคืนรถจึงยังเป็นเวลาเดิม คืนรถหรือติดต่อร้าน`] }[p.result];
+    return taxMail(p, { subject: `${say[0]} · ${p.ref}`, headline: say[0], intro: say[1], facts: [still, ref, tel].filter(Boolean), link, cta });
+  },
   /* byTeam: the platform's team cancelled it (server/admin/booking-actions.js), with the reason they gave */
   'email.booking_cancelled': (p, ctx) => {
     const en = langOf(p) === 'en', fee = p.cancelFee > 0 ? baht(p.cancelFee) : null;
@@ -825,6 +849,37 @@ const TEMPLATES = {
       news: [['เพิ่ม', `<b>${esc(list)}</b> · ${baht(p.addedAmount)}`, `${list} · ${baht(p.addedAmount)}`], p.delivery && ['ส่งรถที่', `<b>${esc(p.delivery)}</b>`, p.delivery],
         p.delivery && p.arrival && ['ลูกค้ามาถึงโดย', esc(p.arrival), p.arrival]],
     });
+  },
+  /* more days asked for (0099): what the shop says yes or no to · p.extension, nothing of the booking fee */
+  'email.shop_extension_asked': (p, ctx) => {
+    const L = langOf(p), en = L === 'en', e = p.extension, at = when(e.returnAt, L), was = when(e.was, L), dy = SW[L].days(e.days);
+    return onboardMail(p, ctx, { link: `${ctx.shopUrl}#/bookings/${encodeURIComponent(p.ref)}`, ...(en ? {
+      subject: `${p.guest?.name} asks for ${dy} more · ${p.ref} · answer before ${was}`,
+      headline: 'A customer wants to keep the bike longer',
+      lines: [`${p.guest?.name} · ${p.items.map((i) => `${i.qty} × ${i.model}`).join(', ')} · ${p.ref}`, `Return now: ${was}`, `Asked for: ${at} (${dy} more)`, `Collect at the shop: ${baht(e.amount)} more, ${baht(e.collect)} in all. No commission on the extra days.`,
+        'The bikes are not held while you decide. Without an answer the request ends at the return time above.'],
+      cta: 'Answer the request',
+    } : {
+      subject: `${p.guest?.name} ขอเช่าต่อ ${dy} · ${p.ref} · ตอบก่อน ${was}`,
+      headline: 'ลูกค้าขอเช่าต่อ',
+      lines: [`${p.guest?.name} · ${p.items.map((i) => `${i.qty} × ${i.model}`).join(', ')} · ${p.ref}`, `กำหนดคืนตอนนี้: ${was}`, `ขอคืน: ${at} (ต่ออีก ${dy})`, `เก็บที่ร้านเพิ่ม ${baht(e.amount)} รวมทั้งหมด ${baht(e.collect)} ไม่คิดค่าคอมจากวันที่ต่อ`,
+        'ระหว่างรอคำตอบรถยังไม่ถูกกันไว้ ถ้าไม่ตอบ คำขอหมดอายุเมื่อถึงกำหนดคืนด้านบน'],
+      cta: 'ตอบคำขอ',
+    }) });
+  },
+  'email.shop_extended': (p, ctx) => {
+    const L = langOf(p), en = L === 'en', e = p.extension, at = when(e.returnAt, L), was = when(e.was, L), dy = SW[L].days(e.days);
+    return onboardMail(p, ctx, { link: `${ctx.shopUrl}#/bookings/${encodeURIComponent(p.ref)}`, ...(en ? {
+      subject: `New return time ${at} · ${p.guest?.name} · ${p.ref}`,
+      headline: 'The return time has changed',
+      lines: [`${p.guest?.name} · ${p.items.map((i) => `${i.qty} × ${i.model}`).join(', ')} · ${p.ref}`, `Old return: ${was}`, `New return: ${at} (${dy} more)`, `Collect at the shop: ${baht(e.amount)} more, ${baht(e.collect)} in all`, 'Your bike calendar has been updated.'],
+      cta: 'Open this booking',
+    } : {
+      subject: `วันคืนรถใหม่ ${at} · ${p.guest?.name} · ${p.ref}`,
+      headline: 'วันคืนรถเปลี่ยนแล้ว',
+      lines: [`${p.guest?.name} · ${p.items.map((i) => `${i.qty} × ${i.model}`).join(', ')} · ${p.ref}`, `วันคืนเดิม: ${was}`, `วันคืนใหม่: ${at} (ต่ออีก ${dy})`, `เก็บที่ร้านเพิ่ม ${baht(e.amount)} รวมทั้งหมด ${baht(e.collect)}`, 'ปฏิทินรถปรับให้แล้ว'],
+      cta: 'เปิดการจองนี้',
+    }) });
   },
   'email.shop_booking_dates_changed': (p, ctx) => shopMail(p, ctx, langOf(p) === 'en' ? {
     subject: `Dates changed ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,

@@ -60,6 +60,8 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | `email.shop_booking_dates_changed` | เปลี่ยนวันสำเร็จ | ร้าน · วันเดิมกับวันใหม่ ยอดเดิมกับยอดใหม่ |
 | `email.shop_booking_addons_added` | ลูกค้าเพิ่มบริการเสริมหลังจอง (0025) | ร้าน · รายการที่เพิ่ม ยอดที่เก็บเพิ่มที่ร้าน ที่ส่งรถและเที่ยวบิน/เรือ |
 | `email.shop_booking_cancelled` | ยกเลิกสำเร็จ | ร้าน · เหตุผลที่ลูกค้าให้ ค่ายกเลิก และบอกว่ารถกลับมาว่างในปฏิทินแล้ว |
+| `email.shop_extension_asked` · `email.shop_extended` | ลูกค้าขอเช่าต่อ · วันคืนรถเปลี่ยนแล้ว (0099) ไม่มียอดค่าจอง |
+| `email.booking_extension` | ผลคำขอเช่าต่อถึงลูกค้า `result`: accepted, declined, sold_out, expired (0099) |
 | `email.shop_tax_invoice` | ลูกค้าขอใบกำกับภาษีหลังจอง หรือส่งข้อมูลที่แก้แล้ว (0082) ยกเลิกแล้วขอใหม่ได้อีเมลไม่เกิน 3 ครั้งต่อการจองใน 1 วัน ขอพร้อมการจอง: บอกในอีเมล `email.shop_booking_new` แทน | ร้าน · บอกว่าออกได้เลยหรือรอรับเงิน พร้อมปุ่มไปหน้า `#/tax-invoices` (ไม่มีข้อมูลผู้ซื้อในอีเมล) |
 | `email.tax_invoice_issued` | ร้านออกใบกำกับภาษีแล้ว (0082) | อีเมลที่ลูกค้าให้ไว้ในคำขอ (อาจเป็นฝ่ายบัญชี) · เลขที่ วันที่ ยอด และปุ่มเปิดเอกสารที่ไม่ต้องเข้าสู่ระบบ |
 | `email.tax_invoice_fix` | ร้านขอให้แก้ข้อมูลผู้ซื้อ (0082) | อีเมลผู้ติดต่อของการจอง · แก้อะไร และปุ่มเปิดฟอร์ม (`#/trips/<ref>?tax=1`) |
@@ -276,10 +278,15 @@ POST /api/bookings
 - **เปลี่ยนวันและส่วนต่างค่าจอง (0094, 0095, `server/lib/date-change.js`):** `GET /api/bookings/:ref/change-dates?from&to&pick&drop` ตอบ `totalAmount`, `due` (ส่วนต่างที่ต้องจ่าย เทียบกับ `feePaid` ที่จ่ายจริง · `payTotal` = ค่าเช่า + ค่าจองที่จ่ายจริงรวมส่วนต่างนี้ ความหมายเดียวกับ `payTotal` ของการจอง · 0 = ไม่เก็บ), `feeLower`, `freeEnds` (วันใหม่พ้นช่วงฟรีทันที), `minDays` · `POST` ส่ง `expected: { totalAmount, due, freeEnds }` และ `Idempotency-Key` · ไม่ตรง = `409 change_terms` พร้อมค่าใหม่ ยังไม่เปลี่ยน · `200` = เปลี่ยนแล้ว · `202` = รอจ่ายส่วนต่าง การจองเดิมไม่เปลี่ยน ดู `booking.dateChange: { id, pickAt, returnAt, rentalDays, totalAmount, due, expiresAt, leftSeconds }`
   - `409 fee_lower { paid, fee }` ค่าจองลดลง ให้ยกเลิกแล้วจองใหม่ · `422 rental_too_short { minDays }` · `409 change_waiting` มีคำขอค้างอยู่ (รวมตอนเพิ่มบริการเสริม)
   - เลิกขอ `POST .../change-dates/cancel` · จำลองจ่าย `POST .../change-dates/simulate-payment { id }` เฉพาะ `FEE_PAYMENTS=simulate` · หมดเวลา `409 change_expired`
+- **เช่าต่อด้วยวันต่อฟรี (0099, `server/lib/extension.js`):** รายละเอียดการจองทั้งฝั่งลูกค้าและร้านมี `extension: { freeDays, usedDays, freeLeft, amount, returnWas, waiting, last, accepted }` · `returnAt` คือวันคืนล่าสุดเสมอ ส่วน `rentalDays`, `totalAmount`, ค่าคอม และค่าจองเป็นของที่จองไว้ ไม่เปลี่ยนเมื่อต่อ
+  - ลูกค้า: `GET /api/bookings/:ref/extension?to&drop` ตอบว่าต่อได้สูงสุดกี่วัน (`maxDays`) และถ้าต่อถึงเวลานั้นเป็นกี่วัน จ่ายที่ร้านเท่าไร (`days`, `totalAmount`, `lines`, `bookingFee: 0`) ไม่เปลี่ยนอะไร · `POST` ส่ง `{ to, drop, expected: { days, totalAmount } }` พร้อม `Idempotency-Key` · ถอน `POST .../extension/withdraw { id }`
+  - ร้าน (ทุกคนในทีม): `POST /api/partner/bookings/:ref/extension/accept` หรือ `/decline` `{ id }` รับแค่เลขคำขอ
+  - `409` `extension_not_riding` · `extension_too_late` · `extension_waiting` · `extension_off` (ปิดที่ `booking.extend_open`) · `extension_over_free { freeLeft }` · `extension_terms` · `sold_out { maxDays }` · ฝั่งร้าน `extension_answered { status }` · `extension_expired` · `extension_sold_out` (คำขอจบแล้วและแจ้งลูกค้าแล้ว) · `422` `extension_not_later` · `shop_closed` · `outside_hours`
+  - ใบกำกับภาษี: ใบที่ยังไม่ออกรวมส่วนต่อให้เอง · ออกแล้วใช้ `GET PUT DELETE /api/bookings/:ref/tax-invoice/later` (`{ amount, papers: [{ id, request, doc }] }`) และ `GET .../later/:id/file` · ร้านออกจากรายการเดิม (`later: true`) และส่ง `total` ที่เห็นได้ ไม่ตรง = `409 changed`
 - ไม่มารับ: ร้านและทีมงานกดได้เมื่อเลยเวลารับรถครบ `booking.no_show_hours` (`409 pickup_time_not_reached` `{ hours, from }`) · ทีมงานแก้กลับ `POST /api/admin/bookings/:ref/undo-no-show { reason }` ถ้ารถว่างครบทุกวัน
 - ร้านจัดรถให้ไม่ได้: `overbooking: { late: true, cannotSupply: true }` และ `cannotSupplyReason` (ซ่อนช่องทางติดต่อ) · ลูกค้าใช้ `/alternatives`, `/move`, `/cancel` เดิม · ทีมงาน `GET /api/admin/bookings/:ref/alternatives`, `POST .../move { shop, lines, agreed: true, reason }` · ทุกทางเป็น `cancelledBy: shop`
 - การจองที่ร้านไม่เคยบันทึกอะไรจนเลยเวลาคืน: `POST /api/admin/bookings/:ref/return` ใช้ได้ด้วย (รับและคืนรถแล้ว) หรือ `/no-show`
-- ปล่อยให้หมดเวลาจ่ายครบ `booking.max_expired_holds` ครั้งใน 24 ชั่วโมง: `409 too_many_expired_holds` `{ max, until }`
+- ปล่อยให้หมดเวลาจ่ายครบ `booking.max_expired_holds` ครั้งใน 24 ชั่วโมง (การจองและคำขอเปลี่ยนวันที่ต้องจ่ายส่วนต่าง นับรวมกัน): `409 too_many_expired_holds` `{ max, until }`
 
 **การจองแต่ละรายการเก็บเงื่อนไขการยกเลิกตอนจอง** (`items[].freeCancelHours`, `lateCancelFeeDays` null = ค่าเช่าทั้งหมด) ร้านเปลี่ยนเงื่อนไขภายหลังไม่กระทบ · `cancelFeeNow` เป็น 0 เมื่อจองซ้อนเลยกำหนด และรายละเอียดการจองมี `overbooking { since, deadline, late, short }`
 

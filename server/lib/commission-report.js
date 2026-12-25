@@ -14,6 +14,7 @@ export async function commissionReport(tx, { month, offset = 0 }, shopId = null)
   const rows = await tx`
     select b.shop_id, s.name_th, b.currency, count(*)::int as bookings,
            coalesce(sum(b.commission_amount), 0)::bigint as commission, coalesce(sum(p.amount), 0)::bigint as plus,
+           coalesce(sum((select sum(e.total_amount) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')), 0)::bigint as extended,   -- their extensions (0099): the shop's alone, no commission on them
            count(*) over ()::int as total
     from booking.bookings b join shop.shops s on s.id = b.shop_id
     ${shopId ? tx`left join lateral booking.my_plus(b.id) p on true` : tx`left join lateral (select booking.plus_amount(f.base_amount, t.rate) as amount
