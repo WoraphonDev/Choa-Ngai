@@ -318,6 +318,7 @@ h3{font:700 clamp(21px,2.3vw,25px)/1.3 "Anuphan",sans-serif;margin:4px 0 4px}
 @media (min-width:760px){.steps{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
 .st{counter-increment:s;display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
 @media (min-width:760px){.st{grid-template-columns:1fr;padding:16px}}
+.st:not(:has(figure)){grid-template-columns:1fr}
 .st figure{margin:0}
 .shot{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;cursor:zoom-in;box-shadow:0 6px 20px -12px rgba(20,22,27,.35)}
 .shot:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
