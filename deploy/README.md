@@ -223,7 +223,8 @@ Chromium วาดใบแจ้งหนี้ใน sandbox ของมั�
 
 ## อัปเดตเป็นเวอร์ชันใหม่
 ```bash
-cd ~/chounngang && git pull && cd deploy
+cd ~/chounngang && git rev-parse --short HEAD        # จดเลขนี้ไว้ก่อน: คือ <เวอร์ชันก่อน> ถ้าต้องถอยกลับ
+git pull && cd deploy
 docker compose up -d --build     # migrate รัน migration ใหม่ให้เองก่อน API เริ่ม
 docker compose logs -f --tail=50 migrate api
 ```
@@ -327,86 +328,140 @@ cd deploy
 - ถ้าเผลอ deploy: ทำตามหัวข้อถัดไปเพื่อกลับไปใช้ image รุ่นก่อนหน้า ฐานข้อมูลที่รันรอบ 1 แล้วใช้กับโค้ดเดิมได้
 - `FEE_PAYMENTS=simulate` ใช้ได้เฉพาะเครื่องทดลอง บนเครื่องจริงไม่มีเส้นทางจำลองการจ่าย (404) ไม่ว่าจะตั้งอะไร
 
-## ถอยรอบ 1 กลับไปใช้รุ่นก่อนหน้า (0085 ถึง 0111)
+## ถอยรอบ 1 กลับไปใช้รุ่นก่อนหน้า (0085 ถึง 0113)
 
-ลำดับเดียวสำหรับทั้งรอบ ทำให้ครบตามเลข **อย่าเปิดรุ่นก่อนหน้าก่อนจบขั้น 6** เพราะรุ่นก่อนหน้าไม่เคยเรียก `booking.expire_due()` รถที่กันไว้รอจ่ายจะค้างตลอด และลูกค้ากดยกเลิกการจองนั้นไม่ได้ (`409 not_cancellable`)
+ทำตามเลข 1 ถึง 7 **อย่าเปิดรุ่นก่อนหน้าก่อนจบขั้น 6** ใช้เวลาปิดเว็บราว 20 นาที · เหตุผลของแต่ละขั้นอยู่ท้ายบท
 
-- ไม่ต้องลบตาราง คอลัมน์ หรือแถวไหน โค้ดเดิมทำงานกับฐานนี้ได้ · **ห้ามลบแถวของส่วนที่เกินวันต่อฟรี** เพราะเป็นการจองที่จ่ายเงินแล้ว
-- ถ้าปัญหาอยู่ที่การเช่าต่ออย่างเดียว ทำแค่ขั้น 1 ก็พอ ไม่ต้องถอยโค้ด
-- เตรียมเวลาปิดเว็บราว 20 นาที สำรองฐานข้อมูลก่อน (หัวข้อ "สำรองและกู้ข้อมูลคืน") และทำทุกขั้นจากโฟลเดอร์ `deploy` ของรอบ 1 เพราะรุ่นก่อนหน้าไม่มี `rollback-holds.sh`
+- ปัญหาอยู่ที่การเช่าต่ออย่างเดียว: ทำแค่ขั้น 1 ก็พอ
+- ก่อนเริ่ม: สำรองฐานข้อมูล (หัวข้อ "สำรองและกู้ข้อมูลคืน") และจดเลขรุ่นที่ใช้อยู่ด้วย `git rev-parse --short HEAD` ไว้กลับมา
+- ทำทุกขั้นจากโฟลเดอร์ `deploy` ของรอบ 1 · **ห้ามลบตาราง คอลัมน์ หรือแถวไหน**
 
-**1) ปิดรับคำขอเช่าต่อ** ที่หลังบ้าน › ค่าตั้งค่ากลาง › การจองและ PMS › "เปิดให้ขอเช่าต่อ" แล้วดูคำขอที่รอร้านตอบ และขอให้ร้านตอบในเว็บร้านก่อนหยุดระบบ
+**1) ปิดรับคำขอเช่าต่อ** หลังบ้าน › ค่าตั้งค่ากลาง › การจองและ PMS › "เปิดให้ขอเช่าต่อ" แล้วโทรให้ร้านในรายการนี้ตอบคำขอที่ค้าง ตอบไม่ทันก็ไปต่อได้ แต่ให้โทรบอกลูกค้า
 
 ```bash
 cd deploy
 docker compose exec -T db psql -U postgres -d chounngang -c "select b.ref_no, s.name_th, s.phone, e.return_at from booking.extensions e join booking.bookings b on b.id = e.booking_id join shop.shops s on s.id = e.shop_id where e.status = 'waiting' order by e.from_at"
 ```
 
-คำขอที่ร้านตอบไม่ทันไม่ทำให้อะไรค้าง: ยังไม่ได้กันรถ วันคืนรถเหมือนเดิม และจบเองเมื่อกดคืนรถ แต่ระหว่างใช้รุ่นก่อนหน้าร้านตอบไม่ได้ จึงควรโทรบอกลูกค้า
-
-**2) จัดการการจองที่ร้านแจ้งว่าจัดรถให้ไม่ได้** ให้ทีมงานย้ายร้านหรือยกเลิกในหลังบ้านจนได้ 0 รายการ รุ่นก่อนหน้าไม่มีปุ่มเหล่านี้
+**2) ย้ายร้านหรือยกเลิกการจองที่ร้านจัดรถให้ไม่ได้** ในหลังบ้าน จนได้ 0 รายการ รายการที่ปุ่มย้ายร้านใช้ไม่ได้ให้ยกเลิก ถ้าเหลือค้าง ลูกค้าที่ย้ายร้านเองในรุ่นก่อนหน้าจะเสียค่าจอง
 
 ```bash
-docker compose exec -T db psql -U postgres -d chounngang -c "select ref_no, pick_at from booking.bookings where status = 'confirmed' and cannot_supply_at is not null order by pick_at"
+docker compose exec -T db psql -U postgres -d chounngang -c "select b.ref_no, b.pick_at, b.cannot_supply_at, b.overbooking_escalated_at is not null as late from booking.bookings b join booking.booking_fees f on f.booking_id = b.id where b.status = 'confirmed' and b.pms_status = 'conflict' and b.payment_mode <> 'pay_now' and b.rental_id is null and f.paid_at is not null and f.paid_amount > 0 order by b.pick_at"
 ```
 
-**3) รออีเมลชนิดใหม่ที่ค้างส่งให้หมด** จนได้ 0 รายการ รุ่นก่อนหน้าไม่มีแม่แบบของอีเมลเหล่านี้ และจะเลิกส่งทันที
+**3) รออีเมลชนิดใหม่ส่งให้หมด** จนได้ 0 รายการ
 
 ```bash
 docker compose exec -T db psql -U postgres -d chounngang -c "select event_type, count(*) from sys.outbox where published_at is null and attempts < 8 and event_type in ('email.account_two_factor', 'email.booking_extension', 'email.booking_no_show', 'email.booking_payment_expired', 'email.booking_restored', 'email.booking_returned_by_team', 'email.booking_supplied', 'email.shop_badge_ended', 'email.shop_badge_given', 'email.shop_badge_removed', 'email.shop_badge_warned', 'email.shop_booking_no_show', 'email.shop_booking_restored', 'email.shop_contact_text', 'email.shop_extended', 'email.shop_extension_asked', 'email.shop_new_device', 'email.shop_return_overdue', 'email.shop_returned_by_team', 'email.shop_warned') group by 1"
 ```
 
-**4) หยุด api และ admin** ไม่ให้มีการจองใหม่ระหว่างทำ
+**4) หยุด api และ admin**
 
 ```bash
 docker compose stop api admin
 ```
 
-**5) รอให้คำขอเปลี่ยนวันที่รอจ่ายหมดเวลา แล้วสั่งปิดเอง** นานสุดเท่า "เวลากันรถรอจ่าย" (15 นาที) นับจากขั้น 4 สั่งซ้ำจนทั้งสองบรรทัดเป็น 0
+**5) ปิดคำขอเปลี่ยนวันที่รอจ่าย** สั่งซ้ำจนทั้งสองบรรทัดเป็น 0 นานสุด 15 นาทีนับจากขั้น 4 (เท่า "เวลากันรถรอจ่าย")
 
 ```bash
 docker compose exec -T db psql -U postgres -d chounngang -c "select booking.expire_due()" -c "select count(*) as date_changes_waiting from booking.date_changes where status = 'awaiting_payment'"
 ```
 
-`expire_due` ได้ 0 อย่างเดียวไม่พอ เพราะแปลว่ายังไม่มีรายการไหนถึงเวลา ต้องดูบรรทัดที่สองด้วย
-
-**6) ยกเลิกการจองที่ยังไม่จ่าย และปล่อยรถ** รวมส่วนที่เกินวันต่อฟรีที่รอจ่าย
+**6) ยกเลิกการจองที่ยังไม่จ่าย และปล่อยรถ**
 
 ```bash
 ./rollback-holds.sh               # ซ้อม: พิมพ์การจองที่จะเปลี่ยน ไม่บันทึกอะไร
 ./rollback-holds.sh --apply       # ทำจริง ในธุรกรรมเดียว สั่งซ้ำได้
 ```
 
-การจองที่รอจ่ายถูกยกเลิกและปล่อยรถ การจองที่หมดเวลาจ่ายเปลี่ยนเป็น "ยกเลิก" การจองที่ยืนยันแล้วไม่เปลี่ยน และไม่ส่งอีเมล · จากนั้นสั่งคำสั่งในขั้น 3 อีกครั้ง ถ้ามีรายการ แปลว่าอีเมลเกิดหลังหยุดระบบและจะไม่มีใครได้รับ ลูกค้ายังเห็นกระดิ่งในเว็บ ดูชื่อผู้รับได้ด้วย
+ต้องเห็น "บันทึกแล้ว · เปิดเซิร์ฟเวอร์รุ่นก่อนหน้าได้" ถ้าเห็น **"ยังทำจริงไม่ได้"** แปลว่ายังมีรายการค้าง และยังไม่มีอะไรเปลี่ยน:
+- **ร้านจัดรถให้ไม่ได้:** `docker compose start admin` ย้ายร้านหรือยกเลิกตามรายชื่อจนเหลือ 0 แล้ว `docker compose stop admin` และสั่งขั้น 6 ใหม่
+- **รอจ่ายส่วนต่าง:** ทำขั้น 5 ซ้ำจนเหลือ 0 แล้วสั่งขั้น 6 ใหม่
+
+แล้วดูว่ามีอีเมลชนิดใหม่ที่เกิดหลังหยุดระบบไหม รายชื่อที่ได้จะไม่ได้รับอีเมล ให้ติดต่อเอง
 
 ```bash
-docker compose exec -T db psql -U postgres -d chounngang -c "select event_type, payload->>'ref' as ref, payload->>'to' as sent_to from sys.outbox where published_at is null and attempts < 8 and event_type in ('email.booking_payment_expired', 'email.booking_extension')"
+docker compose exec -T db psql -U postgres -d chounngang -c "select event_type, payload->>'ref' as ref, payload->>'to' as sent_to from sys.outbox where published_at is null and attempts < 8 and event_type in ('email.account_two_factor', 'email.booking_extension', 'email.booking_no_show', 'email.booking_payment_expired', 'email.booking_restored', 'email.booking_returned_by_team', 'email.booking_supplied', 'email.shop_badge_ended', 'email.shop_badge_given', 'email.shop_badge_removed', 'email.shop_badge_warned', 'email.shop_booking_no_show', 'email.shop_booking_restored', 'email.shop_contact_text', 'email.shop_extended', 'email.shop_extension_asked', 'email.shop_new_device', 'email.shop_return_overdue', 'email.shop_returned_by_team', 'email.shop_warned')"
 ```
 
-**7) เปิดรุ่นก่อนหน้า**
+**7) เปิดรุ่นก่อนหน้า** `<เวอร์ชันก่อน>` คือเลขที่จดไว้ก่อนอัปเดต ไม่ได้จดไว้ให้ดู `git reflog -10` เลขของบรรทัดที่อยู่ใต้บรรทัด `pull` คือรุ่นก่อนอัปเดตครั้งนั้น
 
 ```bash
 cd ~/chounngang && git checkout <เวอร์ชันก่อน> && cd deploy
 docker compose up -d --build
 ```
 
-**ส่วนที่เกินวันต่อฟรีที่จ่ายแล้วไม่ต้องทำอะไร** วันคืนรถและรถที่กันไว้ยังถูก ให้ร้าน**กดคืนรถที่เลขการจองแรก** ทุกส่วนจะปิดพร้อมกันและวันที่เหลือกลับมาว่าง กดที่เลขของส่วนที่เกินไม่สำเร็จ (ยังไม่เริ่มได้ `409 wrong_status` เริ่มแล้วได้ `409 part_fixed`) และลูกค้ายกเลิกส่วนที่เกินไม่ได้ (`409 part_fixed`)
-
-**ถ้าเปิดรุ่นก่อนหน้าไปแล้วโดยข้ามขั้น 5 หรือ 6:** กลับไปที่โฟลเดอร์ของรอบ 1 (`git checkout <เวอร์ชันของรอบ 1>` โดยยังไม่ต้อง `up`) ทำขั้น 4 ถึง 7 ได้เลย
+**ถ้าเปิดรุ่นก่อนหน้าไปแล้วโดยข้ามขั้น 5 หรือ 6:** `git checkout <เวอร์ชันของรอบ 1>` โดยยังไม่ต้อง `up` แล้วทำขั้น 4 ถึง 7
 
 ### ระหว่างใช้รุ่นก่อนหน้า
 
-หายหรือกลับไปเหมือนเดิม
+- **อย่าออกใบแจ้งหนี้ให้ร้านจนกว่าจะกลับมารอบ 1** สร้างร่างได้ เพราะรุ่นก่อนหน้าออกใบโดยไม่บวกค่าร้านพลัส และร่างหนึ่งออกใบได้ครั้งเดียว กลับมาแล้วจึงแก้ยอดไม่ได้
+- **หน้า "เลยเวลารับรถ" ในหลังบ้าน:** รายการที่เป็นส่วนที่เกินวันต่อฟรี (เช่าต่อ) ไม่ต้องตาม รถอยู่กับลูกค้าแล้ว
+- **คืนรถของการเช่าที่มีส่วนที่เกิน:** ให้ร้านกดที่**เลขการจองแรก** ทุกส่วนปิดพร้อมกัน
+- **อย่าอยู่รุ่นก่อนหน้านาน** ลูกค้าเลื่อนวันหลังพ้นช่วงยกเลิกฟรี แล้วยกเลิกเพื่อเอาค่าจองคืนได้
+- **ทุกวัน และก่อนกลับมารอบ 1** สั่งคำสั่งนี้ หาลูกค้าที่ย้ายร้านแล้วค่าจองไม่ตามไป `baht` คือยอดที่ต้องคืน `booking_now` คือการจองล่าสุดของลูกค้า
+
+```bash
+docker compose exec -T db psql -U postgres -d chounngang -c "
+with recursive lost as (
+  select o.id as old_id, o.ref_no as old_ref, o.cancelled_at as moved_at, f.paid_amount, o.moved_to_booking_id as now_id
+    from booking.bookings o join booking.booking_fees f on f.booking_id = o.id and f.paid_at is not null and f.paid_amount > 0
+   where o.moved_to_booking_id is not null
+     and not exists (select 1 from booking.booking_fees n where n.booking_id = o.moved_to_booking_id)
+     and not exists (select 1 from booking.fee_refunds r where r.booking_id = o.id)
+), chain as (
+  select l.*, 1 as n from lost l
+  union all select c.old_id, c.old_ref, c.moved_at, c.paid_amount, b.moved_to_booking_id, c.n + 1 from chain c join booking.bookings b on b.id = c.now_id where b.moved_to_booking_id is not null
+)
+select distinct on (c.old_id) c.old_ref as paid_booking, c.moved_at, round(c.paid_amount / 100.0, 2) as baht, b.ref_no as booking_now, b.status as status_now, b.free_cancel_until, b.cancelled_at, b.cancelled_by, g.phone, g.email
+  from chain c join booking.bookings b on b.id = c.now_id left join booking.booking_guests g on g.booking_id = c.old_id order by c.old_id, c.n desc"
+```
+
+### กลับมาใช้รอบ 1
+
+1. `git checkout <เวอร์ชันของรอบ 1>` แล้ว `docker compose up -d --build` ไม่มี migration ให้รันซ้ำ ข้อมูลและตัวเลขถูกตามเดิม
+2. เปิดสวิตช์ "เปิดให้ขอเช่าต่อ" กลับ
+3. บันทึกยอดคืนของคนที่ค่าจองไม่ตามไป คำสั่งพิมพ์รายการที่บันทึก เก็บไว้แล้วติดต่อลูกค้าเอง สั่งซ้ำได้ (ครั้งที่สองได้ 0 รายการ)
+
+```bash
+docker compose exec -T db psql -U postgres -d chounngang -c "with back as (insert into booking.fee_refunds (booking_id, amount, reason) select o.id, f.paid_amount, 'shop' from booking.bookings o join booking.booking_fees f on f.booking_id = o.id where o.moved_to_booking_id is not null and f.paid_at is not null and f.paid_amount > 0 and not exists (select 1 from booking.booking_fees x where x.booking_id = o.moved_to_booking_id) and not exists (select 1 from booking.fee_refunds r where r.booking_id = o.id) on conflict (booking_id) do nothing returning booking_id, amount), noted as (insert into sys.audit_log (action, entity_type, entity_id, risk, after, reason, program_name) select 'booking.fee_refund_recorded', 'booking.bookings', booking_id::text, 'risky', jsonb_build_object('amount', amount), 'ย้ายร้านในรุ่นก่อนหน้า ค่าจองไม่ตามไป', 'deploy/README.md' from back) select b.ref_no, round(back.amount / 100.0, 2) as refund_baht from back join booking.bookings b on b.id = back.booking_id order by b.ref_no"
+```
+
+- บันทึกคืนเต็มทุกคนในรายการ รวมคนที่ยังใช้การจองใหม่อยู่ (ช่อง `status_now`) · **ยังไม่ได้โอนเงินให้ใคร** และไม่มีอีเมล
+- ยอดคืนนับในหน้ารายงานของหลังบ้าน แต่หน้าการจองเดิมยังเขียนว่าค่าจอง "ไปกับการจองใหม่" และลูกค้าไม่เห็นยอดนี้ในเว็บ
+- การจองใหม่ไม่มีค่าจอง ลูกค้าไม่ต้องจ่ายเพิ่ม และยกเลิกแล้วไม่มียอดคืนซ้ำ
+
+### เหตุผลและรายละเอียด
+
+**ขั้นตอนถอยกลับ**
+- **ทำไมต้องจบขั้น 6 ก่อน:** รุ่นก่อนหน้าไม่เคยเรียก `booking.expire_due()` รถที่กันไว้รอจ่ายจะค้างตลอด และลูกค้ากดยกเลิกการจองนั้นไม่ได้ (`409 not_cancellable`)
+- **ทำไมไม่ต้องลบอะไร:** โค้ดเดิมทำงานกับฐานนี้ได้ และแถวของส่วนที่เกินวันต่อฟรีเป็นการจองที่จ่ายเงินแล้ว
+- **ขั้น 1:** คำขอที่ร้านตอบไม่ทันยังไม่ได้กันรถ วันคืนรถเหมือนเดิม และจบเองเมื่อกดคืนรถ แต่ร้านตอบในรุ่นก่อนหน้าไม่ได้
+- **ขั้น 2:** รุ่นก่อนหน้าไม่ย้ายค่าจองตามไปและไม่บันทึกยอดคืน
+  - นับทั้งที่ร้านกด "จัดรถให้ไม่ได้" และการจองซ้อนจาก PMS รวมที่ร้านยังมีเวลาหารถ (`late` เป็น `f`) เพราะรุ่นก่อนหน้าเปิดปุ่มย้ายร้านให้เองเมื่อเลยเวลา
+  - ที่ร้านยังมีเวลา หรือถึงเวลารับรถแล้ว ทีมงานย้ายร้านให้ไม่ได้ ให้ยกเลิก หรือให้ร้านกดในเว็บร้านว่าหารถได้แล้ว (ก่อนขั้น 4)
+  - การจองซ้อนที่ไม่มีค่าจองจ่ายแล้วไม่ต้องทำอะไร ไม่มีเงินให้หาย
+  - ร้านกดเพิ่มได้จนถึงขั้น 4 สคริปต์ในขั้น 6 จึงตรวจซ้ำ แต่กันการจองซ้อนที่ PMS แจ้งระหว่างใช้รุ่นก่อนหน้าไม่ได้ จึงต้องสั่งคำสั่งหาทุกวัน
+- **ขั้น 3:** รุ่นก่อนหน้าไม่มีแม่แบบของอีเมลเหล่านี้และเลิกส่งทันที · อีเมลชนิดเดิมที่ค้าง รุ่นก่อนหน้าส่งให้ แต่อีเมลยกเลิกจะไม่บอกเรื่องค่าจอง
+- **ขั้น 5:** `expire_due` ได้ 0 อย่างเดียวไม่พอ แปลว่ายังไม่มีรายการไหนถึงเวลา ต้องดูบรรทัดที่สองด้วย
+- **ขั้น 6:** ยกเลิกและปล่อยรถของการจองที่รอจ่าย รวมส่วนที่เกินวันต่อฟรี การจองที่หมดเวลาจ่ายเปลี่ยนเป็น "ยกเลิก" การจองที่ยืนยันแล้วไม่เปลี่ยน และไม่ส่งอีเมล · คนที่อีเมลค้างยังเห็นกระดิ่งในเว็บ
+
+**ส่วนที่เกินวันต่อฟรีที่จ่ายแล้ว** วันคืนรถและรถที่กันไว้ยังถูก กดที่เลขของส่วนที่เกินไม่สำเร็จ:
+
+| กด | ยังไม่เริ่ม | ถึงเวลาเริ่มระหว่างใช้รุ่นก่อนหน้า | เริ่มแล้วตั้งแต่รอบ 1 |
+|---|---|---|---|
+| ร้านกดคืนรถ | `409 wrong_status` | `409 wrong_status` | `409 part_fixed` |
+| ลูกค้ายกเลิก | `409 part_fixed` | `409 part_fixed` | `409 not_cancellable` |
+
+**หายหรือกลับไปเหมือนเดิม**
 - **เบอร์ร้านกลับมาแสดงบนหน้าร้านสาธารณะ** และในการจองที่ยกเลิก · คำอธิบายร้านที่มีเบอร์ไม่ถูกบัง · ร้านเห็นเบอร์ลูกค้าที่ยกเลิกแล้ว
 - **ไม่เก็บค่าจองจากการจองใหม่** การจองยืนยันทันที และไม่มีค่ายกเลิกของร้าน แม้หน้าร้านแสดงค่าที่เคยตั้งไว้
 - **ค่าจองที่จ่ายแล้วและยอดที่ต้องคืนไม่แสดงบนหน้าไหน** แต่ยังอยู่ในฐานข้อมูลครบ และการยกเลิกใหม่ยังบันทึกยอดคืนให้เอง
 - เปลี่ยนวันไม่เก็บส่วนต่าง
 - ไม่มีปุ่ม "จัดรถให้ไม่ได้" แก้กลับไม่มารับ และย้ายร้านโดยทีมงาน · การจองไม่ถูกยกเลิกเองตอนถึงเวลารับรถ
 - ขอเช่าต่อไม่ได้ · หน้าเว็บและอีเมลไม่แสดงค่าเช่าส่วนต่อ · ใบกำกับภาษีมีเฉพาะยอดเดิม
-- ส่วนที่เกินวันต่อฟรีเป็นการจองอีกแถว และค้างที่ "ยืนยันแล้ว" แม้ถึงเวลาเริ่ม (กดคืนรถที่เลขแรกยังปิดถูก) · รายงานนับจำนวนการจองเพิ่ม ยอดเงินถูก
+- ส่วนที่เกินวันต่อฟรีเป็นการจองอีกแถว และค้างที่ "ยืนยันแล้ว" แม้ถึงเวลาเริ่ม (กดคืนรถที่เลขแรกยังปิดถูก) · รายงานนับจำนวนการจองเพิ่ม และถ้าคืนรถก่อนวันที่เกินเริ่ม ยอดขายและค่าคอมในรายงาน**ยังรวมค่าเช่าส่วนนั้น จึงสูงกว่าจริง** กลับมารอบ 1 แล้วถูกตามเดิม
 - อัตราค่าจองอยู่ในคำตอบสาธารณะของ `/api/settings`
-
-**ช่องโหว่ที่กลับมา:** ลูกค้าเลื่อนวันหลังพ้นช่วงยกเลิกฟรี แล้วยกเลิกเพื่อเอาค่าจองคืนได้ อย่าอยู่รุ่นก่อนหน้านาน
 
 ข้อความที่ถูกบังก่อนจ่ายยังบังอยู่ · โปรแกรมร้านแนะนำเดิม (15%) เข้าใหม่ไม่ได้ (`409 programme_closed`)
 
@@ -419,8 +474,6 @@ docker compose up -d --build
 | หน้าร้านในหลังบ้าน (การจองใน 30 วัน) | **นับ** อัตราที่ร้านยกเลิกเองจึงดูต่ำกว่าจริง · จำนวนครั้งที่ร้านยกเลิกและยอดขายไม่เปลี่ยน | เหมือนกัน |
 | หน้าลูกค้า (จำนวนการจอง และยกเลิก) | **นับ** | **นับ** |
 | เว็บร้าน | ร้านไม่เห็นและไม่นับ | ร้านไม่เห็นและไม่นับ |
-
-**กลับมาใช้รอบ 1:** `git checkout` แล้ว `docker compose up -d --build` ไม่มี migration ให้รันซ้ำ ข้อมูลและตัวเลขถูกตามเดิม · เปิดสวิตช์ "เปิดให้ขอเช่าต่อ" กลับ
 
 ## ก่อนเปิดใช้จริง: ตัดการเชื่อมต่อ PMS เดิม
 
