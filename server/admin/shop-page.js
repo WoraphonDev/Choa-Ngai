@@ -22,7 +22,7 @@ import { choicesOf, mustChoose, namesOf } from '../lib/choices.js';
 import { photosOf } from '../lib/onboarding.js';
 import { liveOf } from '../lib/shop-closing.js';
 import { settingsOf } from '../lib/settings.js';
-import { partStatuses } from '../lib/business.js';
+import { auditForTeam, partStatuses } from '../lib/business.js';
 import { twoDecimals } from '../../src/percent.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
@@ -63,7 +63,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       select n.id::text, 'note' as type, n.channel as action, n.body as text, null::jsonb as before, null::jsonb as after, n.created_at, u.display_name as staff
       from shop.contact_notes n left join core.users u on u.id = n.created_by where n.shop_id = ${id} and n.archived_at is null
       union all
-      select a.id::text, 'change', a.action, a.reason, a.before, a.after, a.created_at, u.display_name
+      select a.id::text, 'change', a.action, a.reason, ${auditForTeam(tx, tx`a.before`)}, ${auditForTeam(tx, tx`a.after`)}, a.created_at, u.display_name   -- the payout account's steps are among them (A-0160)
       from sys.audit_log a left join core.users u on u.id = a.actor_user_id where a.shop_id = ${id} and a.action = any(${HISTORY})
     ) x order by created_at desc limit 100`;
 

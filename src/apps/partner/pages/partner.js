@@ -64,6 +64,7 @@ function keepAsks(app) {
   let timer = 0, gone = false;
   const asking = () => store.partnerOverview()?.extensionsWaiting ?? [], key = () => JSON.stringify(asking().map((x) => [x.refNo, x.answerBy, x.days])), was = key();
   const look = async () => {
+    if (gone) return;
     clearTimeout(timer);
     if (document.visibilityState === 'visible') await store.syncOverview();
     if (gone) return;
@@ -72,6 +73,7 @@ function keepAsks(app) {
       if (!gone) app.refresh();
       return;
     }
+    clearTimeout(timer);   // another look may have set one while this one was asking
     timer = setTimeout(look, 60_000);
   };
   document.addEventListener('visibilitychange', look);
