@@ -92,8 +92,8 @@ const taxBox = (b, shop) => {
 };
 
 /** the days past the free ones, booked on their own (0100): their rent as a row, their fees with what is paid */
-const partRow = (b) => (b.added?.days ? `<div><dt>${T('จองต่ออีก {days} (จ่ายที่ร้าน)', { days: daysText(b.added.days) })}</dt><dd>${bahtExact(b.added.amount)}</dd></div>` : '');
-const partsBox = (b) => (b.parts?.length ? `<h3 class="cn-h4">${T('วันที่จองต่อ')}</h3><ul class="cn-plain" data-parts>${b.parts.map((p) => `<li>${icon('calendar')}<span><a href="#/trips/${esc(p.id)}">${esc(p.id)}</a><small class="cn-muted">${dShort(p.from)} ${p.pick} – ${dShort(p.to)} ${p.drop} · ${daysText(p.days)}${p.unused ? ` · ${T('คืนรถก่อนเริ่ม ไม่ต้องจ่ายค่าเช่า')}` : ''}</small></span><b>${p.unused ? '' : bahtExact(p.total)}</b></li>`).join('')}</ul>` : '');
+const partRow = (b) => (b.added?.days ? `<div><dt>${T('จองต่ออีก {days} (จ่ายที่ร้าน)', { days: daysText(b.added.days) })}</dt><dd>${bahtExact(b.added.amount)}</dd></div>` : '') + (b.partFees ? `<div><dt>${T('ค่าจองของวันที่จองต่อ (จ่ายแล้ว)')}</dt><dd>${bahtExact(b.partFees)}</dd></div>` : '');
+const partsBox = (b) => (b.parts?.length ? `<h3 class="cn-h4">${T('วันที่จองต่อ')}</h3><ul class="cn-plain" data-parts>${b.parts.map((p) => `<li>${icon('calendar')}<span><a href="#/trips/${esc(p.id)}">${esc(p.id)}</a><br><small class="cn-muted">${dShort(p.from)} ${p.pick} – ${dShort(p.to)} ${p.drop} · ${daysText(p.days)}${p.unused ? ` · ${T('คืนรถก่อนเริ่ม ไม่ต้องจ่ายค่าเช่า')}` : ''}</small></span><b>${p.unused ? '' : bahtExact(p.total)}</b></li>`).join('')}</ul>` : '');
 /** the added days, as a row of the price (0099) */
 const extRow = (b) => partRow(b) + (b.ext?.usedDays ? `<div><dt>${T('เช่าต่อ {days} (จ่ายที่ร้าน)', { days: daysText(b.ext.usedDays) })}</dt><dd>${bahtExact(b.ext.amount)}</dd></div>` : '');
 /* added days agreed to after the tax invoice was issued get one of their own; before that they go on the first by themselves (0099) */
@@ -220,9 +220,9 @@ export default {
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
           ${b.bookingFee ? `<dl>${feeRows({ total: b.total, fee: b.bookingFee, feeSaved: b.feeSaved }, { paid: b.feePaid != null })}${extRow(b)}</dl>` : b.ext?.usedDays || b.added?.days ? `<dl><div><dt>${T('ค่าเช่า (จ่ายที่ร้าน)')}</dt><dd>${baht(b.total)}</dd></div>${extRow(b)}</dl>` : ''}
-          <div class="cn-money__total"><span><b>${b.bookingFee ? T('รวม') : T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total + (b.more || 0), b.bookingFee ? { fee: b.bookingFee, feeSaved: b.feeSaved, paid: b.feePaid != null } : null)}</small></span><b>${baht(payTotalOf(b) + (b.more || 0))}</b></div>
+          <div class="cn-money__total"><span><b>${b.bookingFee ? T('รวม') : T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total + (b.more || 0), b.bookingFee ? { fee: b.bookingFee, feeSaved: b.feeSaved, paid: b.feePaid != null } : null)}</small></span><b>${baht(payTotalOf(b) + (b.more || 0) + (b.partFees || 0))}</b></div>
           ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: baht(b.packageOff) })}</p>` : ''}
-          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow + (b.feePaid || 0))}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>${b.more ? `<div><dt>${T('จ่ายที่ร้านสำหรับวันที่ต่อ')}</dt><dd>${bahtExact(b.more)}</dd></div>` : ''}<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
+          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow + (b.feePaid || 0) + (b.partFees || 0))}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>${b.more ? `<div><dt>${T('จ่ายที่ร้านสำหรับวันที่ต่อ')}</dt><dd>${bahtExact(b.more)}</dd></div>` : ''}<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
           ${taxBox(b, shop)}${laterTaxBox(b)}
         </div>
         ${active ? `<div class="gk-card cn-manage">

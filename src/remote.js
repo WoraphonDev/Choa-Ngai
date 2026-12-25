@@ -166,7 +166,7 @@ const spanOf = (x) => ({ from: thaiDay(x.pickAt), pick: thaiClock(x.pickAt), to:
 const partsIn = (b) => ({
   partOf: b.partOf ? { id: b.partOf.ref, to: thaiDay(b.partOf.returnAt), drop: thaiClock(b.partOf.returnAt) } : null,
   parts: (b.parts || []).map((x) => ({ id: x.refNo, ...spanOf(x), total: baht(x.totalAmount), status: STATUS[x.status] || x.status, unused: x.unused, commission: baht(x.commissionAmount), plus: x.plus ? x.plus.amount / 100 : 0 })),
-  added: { days: b.added?.days || 0, amount: baht(b.added?.amount || 0) }, more: baht((b.extension?.amount || 0) + (b.added?.amount || 0)),
+  added: { days: b.added?.days || 0, amount: baht(b.added?.amount || 0) }, more: baht((b.extension?.amount || 0) + (b.added?.amount || 0)), partFees: baht(b.partFees || 0),
   partWaiting: b.partWaiting ? { id: b.partWaiting.refNo, ...spanOf(b.partWaiting) } : null,
   partOffer: b.partOffer ? { to: thaiDay(b.partOffer.returnAt), drop: thaiClock(b.partOffer.returnAt), days: b.partOffer.days } : null,
 });

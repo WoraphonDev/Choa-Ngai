@@ -48,8 +48,11 @@ export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).fil
 export async function travellerDetail(tx, where) {
   const b = await bookingDetail(tx, where), money = b && await feeOfBooking(tx, b);
   const paid = money?.feePayment?.paidAmount ?? 0;
+  /* paid here for the days past the free ones and not going back, beside this booking's own fee (0100). Never in what the shop reads */
+  const [more] = b?.parts.length || b?.partsOff.length ? await tx`select coalesce(sum(f.paid_amount), 0)::bigint as fees from booking.booking_fees f join booking.bookings x on x.id = f.booking_id
+    where x.rental_id = ${b.id} and not exists (select 1 from booking.fee_refunds r where r.booking_id = x.id)` : [];
   /* the shop's contacts come with the confirmation and go when it is cancelled (lib/contact.js) */
-  return b && { ...forTraveller(withShopContact(b)), ...money,
+  return b && { ...forTraveller(withShopContact(b)), ...money, ...(more && { partFees: Number(more.fees) }),
     /* why the shop had no bike, or cancelled: typed by the shop, so without the contacts in it */
     cannotSupplyReason: hideContacts(b.cannotSupplyReason), ...(b.cancelledBy === 'shop' && { cancelReason: hideContacts(b.cancelReason) }),
     /* what cancelling at this moment would do with the booking fee and cost at the shop (lib/cancel.js). The page shows it and

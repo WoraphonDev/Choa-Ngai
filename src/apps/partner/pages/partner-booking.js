@@ -41,7 +41,7 @@ const guestName = (b) => riderName(b) || T('ลูกค้า');
 /** the shop has no bike for this booking (0093): why, and what happens now, in a box over the page */
 /* days past the free ones, which the customer books (0100): the same rental, so nothing to hand over and one return at the end */
 const partsCard = (b) => { const wait = store.shopHolds().find((h) => h.partOf === b.id && h.status === 'awaiting_payment'); return b.parts?.length || wait ? `<h3 class="cn-h4">${T('วันที่ลูกค้าจองต่อ')}</h3><ul class="cn-plain" data-parts>
-  ${b.parts.map((p) => `<li>${icon('calendar')}<span><b>${esc(p.id)}</b><small class="cn-muted">${dShort(p.from)} ${p.pick} – ${dShort(p.to)} ${p.drop} · ${daysText(p.days)}${p.unused ? ` · ${T('คืนรถก่อนเริ่ม ไม่เก็บค่าเช่าส่วนนี้')}` : ''}</small></span><b>${p.unused ? '' : bahtSatang(p.total)}</b></li>`).join('')}
+  ${b.parts.map((p) => `<li>${icon('calendar')}<span><b>${esc(p.id)}</b><br><small class="cn-muted">${dShort(p.from)} ${p.pick} – ${dShort(p.to)} ${p.drop} · ${daysText(p.days)}${p.unused ? ` · ${T('คืนรถก่อนเริ่ม ไม่เก็บค่าเช่าส่วนนี้')}` : ''}</small></span><b>${p.unused ? '' : bahtSatang(p.total)}</b></li>`).join('')}
   ${wait ? `<li>${icon('clock')}<span>${T('รอลูกค้าจ่ายค่าจองอีก {days} ถึง {day}', { days: daysText(wait.days), day: dShort(wait.to) })}<small class="cn-muted">${T('กันรถไว้ให้แล้ว วันคืนรถจะเปลี่ยนเมื่อจ่าย')}</small></span></li>` : ''}</ul>` : ''; };
 const addedCut = (b) => b.parts.reduce((n, p) => n + (p.unused ? 0 : p.commission), 0), addedPlus = (b) => b.parts.reduce((n, p) => n + (p.unused ? 0 : p.plus), 0);
 

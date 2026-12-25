@@ -2000,6 +2000,7 @@ export default {
   "{shops} ร้าน · {n} คัน · {min}–{max}·1": "{shops} shop · {n} bikes · {min}–{max}",
   "{shops} ร้าน · เริ่มต้น {min} ราคารวมสำหรับ 1 วัน": "{shops} shops · from {min}, total price for 1 day",
   /* more days while the bikes are out (0099) */
+  'ค่าจองของวันที่จองต่อ (จ่ายแล้ว)': 'Booking fee for those days (paid)',
   'รอร้านยืนยันเช่าต่อ': 'Waiting for the shop to agree',
   'ขอคืนรถ': 'Return asked for',
   'จ่ายที่ร้านเพิ่ม': 'Pay at the shop',
@@ -2064,7 +2065,7 @@ export default {
   'ต่อได้โดยจ่ายค่าจองของวันที่เพิ่ม': 'You can add days by paying a booking fee for them',
   'รอจ่ายค่าจองของวันที่ต่อ': 'Waiting for the booking fee of the added days',
   'ร้านยืนยันวันต่อฟรีก่อน แล้วคุณจึงจ่ายค่าจองของวันที่เกิน ระหว่างนี้ยังไม่ได้กันรถให้ และราคาอาจเปลี่ยน': 'The shop agrees to the free days first, then you pay the booking fee for the rest. Until then the bike is not held for you and the price may change',
-  'ร้านยืนยันวันต่อฟรีแล้ว คุณจึงจ่ายค่าจองของวันที่เกินได้': 'Once the shop agrees to the free days, you can pay the booking fee for the rest',
+  'เมื่อร้านยืนยันวันต่อฟรี คุณจึงจ่ายค่าจองและจองวันที่เกินได้': 'Once the shop agrees to the free days, you can pay the booking fee for the rest',
   'ร้านยืนยันวันต่อฟรีแล้ว ส่วนที่เกินถึง {day} {time} น. ยังไม่ได้กันรถให้จนกว่าจะกดจ่ายค่าจอง คนอื่นจองไปก่อนได้': 'The shop agreed to the free days. The rest, until {day} {time}, is not held until you press to pay the booking fee. Someone else could book the bike first',
   'วันต่อฟรี {days} จ่ายที่ร้าน': 'Free extra days ({days}), paid at the shop',
   'วันที่เกิน {days} จ่ายที่ร้าน': 'Past the free days ({days}), paid at the shop',
