@@ -1084,6 +1084,47 @@ const TEMPLATES = {
       cta: 'เปิดหน้าความปลอดภัย', link,
     });
   },
+  /* the same account: two-step sign-in (the authenticator app) turned on or off (server/better-auth.js) */
+  'email.account_two_factor': (p, ctx) => {
+    const en = langOf(p) === 'en', link = p.securityUrl || `${ctx.siteUrl}/#/account/security`;
+    return onboardMail(p, ctx, en ? {
+      subject: `Two-step sign-in was turned ${p.on ? 'on' : 'off'} for your Easy Rent account`,
+      headline: p.on ? 'Two-step sign-in is on' : 'Two-step sign-in is off',
+      lines: [p.on ? 'An authenticator app was just set up on this Easy Rent account. Signing in with a code now asks for a number from that app too.'
+        : 'The authenticator app was just removed from this Easy Rent account. A code alone now signs in.',
+        'If this was not you, open your security page, check your ways to sign in and sign out of every device.'],
+      cta: 'Open my security page', link,
+    } : {
+      subject: `${p.on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอนของบัญชีเช่าง่ายของคุณแล้ว`,
+      headline: p.on ? 'เปิดยืนยัน 2 ขั้นตอนแล้ว' : 'ปิดยืนยัน 2 ขั้นตอนแล้ว',
+      lines: [p.on ? 'เพิ่งมีการตั้งแอป Authenticator ให้บัญชีเช่าง่ายนี้ ตั้งแต่นี้เข้าสู่ระบบด้วยรหัสต้องใส่เลขจากแอปด้วย'
+        : 'เพิ่งมีการเอาแอป Authenticator ออกจากบัญชีเช่าง่ายนี้ ตั้งแต่นี้ใช้รหัสอย่างเดียวก็เข้าสู่ระบบได้',
+        'ถ้าไม่ใช่คุณ ให้เปิดหน้าความปลอดภัย ตรวจวิธีเข้าสู่ระบบ แล้วออกจากระบบทุกอุปกรณ์'],
+      cta: 'เปิดหน้าความปลอดภัย', link,
+    });
+  },
+  /* to a shop's owners: someone on the team signed in from a device new to them (lib/shop-devices.js, 0091). self: this owner */
+  'email.shop_new_device': (p, ctx) => {
+    const L = langOf(p), en = L === 'en', at = when(p.at, L), shops = p.shops.join(', '), help = `${ctx.siteUrl}/#/help`;
+    const who = [p.name, p.account].filter(Boolean).join(' · '), device = p.device || (en ? 'Not known' : 'ไม่ทราบ');
+    return onboardMail(p, ctx, en ? {
+      subject: p.self ? `You signed in to ${shops} from a new device` : `${p.name || p.account} signed in to ${shops} from a new device`,
+      headline: 'A sign-in from a new device',
+      lines: [`Who: ${who}`, `When: ${at}`, `Device: ${device}`, `Shop: ${shops}`,
+        p.self ? `If this was not you, contact our team at once to sign your account out everywhere: ${help}`
+          : `If this is not someone on your team, or they did not sign in, remove them on the Team page now. It closes the shop to them at once. Then contact our team: ${help}`,
+        'If you know this sign-in, there is nothing to do.'],
+      link: `${ctx.shopUrl}#/${p.self ? 'sign-in' : 'team'}`, cta: p.self ? 'See how I sign in' : 'Open the Team page',
+    } : {
+      subject: p.self ? `คุณเข้าเว็บร้าน ${shops} จากเครื่องใหม่` : `${p.name || p.account} เข้าเว็บร้าน ${shops} จากเครื่องใหม่`,
+      headline: 'มีการเข้าเว็บร้านจากเครื่องใหม่',
+      lines: [`ใคร: ${who}`, `เมื่อ: ${at}`, `อุปกรณ์: ${device}`, `ร้าน: ${shops}`,
+        p.self ? `ถ้าไม่ใช่คุณ ติดต่อทีมงานทันทีเพื่อให้ออกจากระบบทุกเครื่อง: ${help}`
+          : `ถ้าไม่ใช่คนในร้าน หรือเจ้าตัวไม่ได้เข้าเอง เอาคนนี้ออกจากทีมที่หน้าพนักงานทันที จะเข้าร้านไม่ได้อีก แล้วติดต่อทีมงาน: ${help}`,
+        'ถ้ารู้จักการเข้าครั้งนี้ ไม่ต้องทำอะไร'],
+      link: `${ctx.shopUrl}#/${p.self ? 'sign-in' : 'team'}`, cta: p.self ? 'ดูวิธีเข้าสู่ระบบของฉัน' : 'เปิดหน้าพนักงาน',
+    });
+  },
   /* how someone signs in to the shop site was changed, by them (server/lib/shop-sign-in.js) or cleared by the team (what: 'reset',
      server/admin/customers.js) */
   'email.shop_sign_in': (p, ctx) => {

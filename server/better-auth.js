@@ -27,6 +27,7 @@ import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
 import { STRONG, tokenOf, tokensOf } from './admin/session.js';
+import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
 
@@ -214,7 +215,8 @@ export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = con
   } catch (e) { log.error?.(`staff passkey note: ${e.message}`); }   // the passkey itself is already saved
 };
 
-/* the authenticator app turned on or off by a team member: the same history entry and email as a passkey. It is on once
+/* the authenticator app turned on or off: a team member's in the history and their email, as a passkey's; anyone else's in
+   their email. It is on once
    the first number from the app is right (verify-totp from a signed-in session, which then gets a new session), so a
    sign-in (verify-totp with no session) or a number checked again while it is on writes nothing */
 const noteStaffTwoStep = async (worker, ctx, { siteUrl, log = console }) => {
@@ -224,7 +226,15 @@ const noteStaffTwoStep = async (worker, ctx, { siteUrl, log = console }) => {
   const method = on ? ctx.context.newSession.session.signInMethod : ctx.context.session.session.signInMethod;
   try {
     const staff = await staffOf(worker, userId);
-    if (!staff) return;
+    if (!staff) {
+      const [u] = await worker`select email, language from core.users where id = ${userId}::uuid and archived_at is null`;
+      if (u?.email && !/\.invalid$/i.test(u.email)) {
+        await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                     values ('email.account_two_factor', 'core.users', ${userId},
+                             ${worker.json({ to: u.email, lang: u.language === 'en' ? 'en' : 'th', on, securityUrl: siteUrl ? `${siteUrl}/#/account/security` : null })})`;
+      }
+      return;
+    }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${userId}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
       const why = `${on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอน (แอป Authenticator) ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${method ?? 'ไม่ทราบ'})`;
@@ -448,7 +458,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       alwaysAsked(worker, { forShops }),
       twoStep({ forShops }),
       bearer(),
-      ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log })]
+      ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log }), shopDevices({ worker, shopUrl: own, devLogin, onQueued, log })]
         : [staffPasskeys(worker, { siteUrl: url.origin, secret, log })]),
       ...(devLogin ? [devSignIn(worker)] : []),
     ],

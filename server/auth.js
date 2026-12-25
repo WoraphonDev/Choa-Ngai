@@ -18,6 +18,7 @@ export const session = (authOf, partner = null) => async (c, next) => {
   const got = await authOf(c).api.getSession({ headers: c.req.raw.headers }).catch(() => null);
   const s = got && opens(siteOf(c, partner), got.session.signInApp, c.req.path) ? got : null;
   c.set('userId', s?.user?.id ?? null);
+  c.set('sessionId', s?.session?.id ?? null);
   c.set('authAt', s?.session?.createdAt ?? null);
   c.set('signInMethod', s?.session?.signInMethod ?? null);   // the shop site takes strong ones only (lib/shop-sign-in.js)
   c.set('userEmail', s?.user?.email?.toLowerCase() ?? null);   // the account's own address: mail to another is limited (QA L16)   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
