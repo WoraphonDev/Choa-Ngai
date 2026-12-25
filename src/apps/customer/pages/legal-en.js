@@ -4,7 +4,7 @@
 import { BRAND_EN } from '../../../ui.js';
 
 /** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking */
-export const englishDocs = ({ co, who, payments, commission, recordsYears, keepDays }) => ({
+export const englishDocs = ({ co, who, payments, recordsYears, keepDays }) => ({
   terms: {
     title: 'Terms of use',
     sub: `The agreement between you and ${BRAND_EN} when you search for and book a rental`,
@@ -19,16 +19,16 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears, keepD
         'You can close your account at any time under My account › Privacy.',
       ]],
       ['Bookings', [
-        'A booking is complete when the website shows a booking number and we send you a confirmation email. The price shown when you book is the price you pay, including any discounts and the extras you chose.',
-        `We do not charge you a booking fee. Rental shops pay us a commission (currently ${Math.round(commission * 100)}% of completed bookings), which is not added to the price you see.`,
+        'A booking is complete when the website shows a booking number and we send you a confirmation email. The total shown before you confirm is the price you pay, including the booking fee, any discounts and the extras you chose.',
+        'You pay us a booking fee once per booking, when you book. We always show it as an amount before you confirm, with payment charges included. You pay the rental directly to the shop. The booking fee is not part of the rental or the deposit.',
         'Each shop has house rules (such as the deposit, accepted licences and delivery), shown on the shop page before you book. By booking you accept that shop\'s house rules.',
         'The PIN in your confirmation email proves who you are at pick-up. Don\'t share it with anyone except the shop you booked with.',
         'Trips and activities (such as snorkelling or island boat trips) are run by the shop that sells them. The contract is between you and the organiser, and you pay the organiser on the day. You can cancel free of charge until the time shown on the booking page. If the organiser closes a departure (for example because of the weather), your booking for it is cancelled at no cost and we email you the reason.',
       ]],
       ['Payment', [
         payments
-          ? 'Flexible plans are paid at the shop at pick-up. Special price plans are paid when you book, through our payment provider.'
-          : 'At the moment every booking is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
+          ? 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up on flexible plans, and when you book on special price plans.'
+          : 'The booking fee is paid online when you book, and the booking is confirmed once we receive it. The rental is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
         'The shop may take a deposit at pick-up under its house rules and return it when you bring the bike back in the same condition.',
       ]],
       ['Cancelling, changing dates and not showing up', [

@@ -399,7 +399,8 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     const kept = await worker`select to_jsonb(e) as x from booking.booking_events e where booking_id = ${id} union all select to_jsonb(a) from sys.audit_log a where entity_id = ${id}::text
       union all select to_jsonb(n) from core.notifications n where shop_id = ${A.id}`;
     assert.ok(kept.length >= 4);
-    for (const x of [...mails, ...kept]) { const s = JSON.stringify(x); assert.doesNotMatch(s, FEE); assert.doesNotMatch(s, /\b(13500|4500|238600)\b/); }
+    /* the traveller's own confirmation and change of dates name it since 3.4 (price-with-fee.test.js, date-changes.test.js); every other email and row stays without */
+    for (const x of [...mails.filter((m) => !['email.booking_confirmed', 'email.booking_dates_changed'].includes(m.eventType)), ...kept]) { const s = JSON.stringify(x); assert.doesNotMatch(s, FEE); assert.doesNotMatch(s, /\b(13500|4500|238600)\b/); }
     /* handed over and back: what the shop's steps answer */
     await worker`update booking.bookings set pick_at = now() - interval '3 hours' where id = ${id}`;
     for (const step of ['pickup', 'return']) { const r = await api(`/partner/bookings/${b.refNo}/${step}`, { ...shop, method: 'POST', body: {} }); assert.equal(r.status, 200, r.text); assert.doesNotMatch(r.text, FEE); }

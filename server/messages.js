@@ -49,6 +49,7 @@ const W = {
     bikes: 'รถ', deliver: 'ส่งรถที่', arrival: 'มาถึงโดย', rider: 'ผู้ขับขี่', riderNote: 'นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ของตัวเองมาแสดงที่ร้าน', request: 'คำขอพิเศษ', shop: 'ร้าน', address: 'ที่อยู่', tel: 'โทร', map: 'แผนที่', mapLink: 'ดูแผนที่',
     discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
     payAtShopShort: 'ชำระที่ร้าน', depositShort: 'มัดจำที่ร้าน',
+    rentAtShop: 'ค่าเช่า (จ่ายที่ร้าน)', feePaid: 'ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว (จ่ายแล้ว)', feeSaved: (n) => `ลดค่าจองลูกค้าเดิม ${n} บาท`,
     freeUntil: (w) => `ยกเลิกฟรีได้ถึง ${w}`, feeApplies: 'พ้นเวลายกเลิกฟรีแล้ว ถ้ายกเลิกจะไม่ได้ค่าจองคืน หรือมีค่ายกเลิก ดูรายละเอียดในหน้าการจอง',
     headRules: 'กฎของร้าน', rulesAsBooked: 'กฎตามวันที่จอง ร้านแก้กฎภายหลังไม่มีผลกับการจองนี้',
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headShop: 'ร้าน', headPrice: 'ราคา', headPickup: 'วันรับรถ',
@@ -71,6 +72,7 @@ const W = {
     bikes: 'Bikes', deliver: 'Delivery to', arrival: 'Arriving on', rider: 'Rider', riderNote: 'brings their own ID or passport and driving licence to the shop', request: 'Special requests', shop: 'Shop', address: 'Address', tel: 'Phone', map: 'Map', mapLink: 'View map',
     discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
     payAtShopShort: 'pay at the shop', depositShort: 'deposit at the shop',
+    rentAtShop: 'Rental (pay at the shop)', feePaid: 'Booking fee, payment charges included (paid)', feeSaved: (n) => `฿${n} off for renting from this shop again`,
     freeUntil: (w) => `Free cancellation until ${w}`, feeApplies: 'Free cancellation has ended. If you cancel, the booking fee is not refunded, or a fee applies. See the details on your booking page.',
     headRules: 'Shop rules', rulesAsBooked: 'These are the shop\'s rules on the day you booked. Later changes don\'t apply to this booking.',
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headShop: 'Shop', headPrice: 'Price', headPickup: 'On pick-up day',
@@ -129,13 +131,16 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
   const bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
   const freeCancel = cancelled ? null : p.freeCancelUntil && new Date(p.freeCancelUntil) > new Date() ? w.freeUntil(when(p.freeCancelUntil, L)) : w.feeApplies;
   const facts = news.filter(Boolean);
+  /* the booking fee, in the confirmation once it is paid (routes/customer.js feePaidOf): the total is what they pay in all */
+  const fee = p.bookingFee || null, saved = fee?.saved > 0 ? w.feeSaved((fee.saved / 100).toLocaleString('en-US')) : '';
   const money = [
     ...p.items.map((i) => [`${esc(i.qty)} × ${esc(i.model)}<br><span style="font-size:12px">${esc(i.plan)} · ${esc(w.days(p.days))}</span>`, baht(i.amount)]),
     ...p.addons.map((a) => [esc(a.name), baht(a.amount)]),
     p.discount > 0 && [w.discount, `−${baht(p.discount)}`],
-    [w.total, baht(p.total), true],
+    ...(fee ? [[w.rentAtShop, baht(p.total)], [`${w.feePaid}${saved ? `<br><span style="font-size:12px">${esc(saved)}</span>` : ''}`, baht(fee.amount)]] : []),
+    [w.total, baht(p.total + (fee?.amount ?? 0)), true],
     !cancelled && p.payNow > 0 && [w.payNow, baht(p.payNow)],
-    !cancelled && p.payAtShop > 0 && [w.payAtShop, baht(p.payAtShop)],
+    !cancelled && !fee && p.payAtShop > 0 && [w.payAtShop, baht(p.payAtShop)],
     !cancelled && p.deposit > 0 && [w.deposit, baht(p.deposit)],
   ];
   const text = [
@@ -160,7 +165,8 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     safe && SAFE_PAY[L],
     !cancelled && map && `${w.map}: ${map}`,
     '',
-    `${w.total} ${baht(p.total)}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
+    ...(fee ? [`${w.rentAtShop}: ${baht(p.total)}`, `${w.feePaid}: ${baht(fee.amount)}`, saved] : []),
+    `${w.total} ${baht(p.total + (fee?.amount ?? 0))}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && !fee && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
     freeCancel,
     '',
     ...(said.length ? [`${w.headRules}:`, ...said.map(([, k, v]) => `${k}: ${v}`), p.rulesAsBooked ? w.rulesAsBooked : null, ''] : []),
@@ -523,7 +529,9 @@ const TEMPLATES = {
   'email.booking_dates_changed': (p, ctx) => {
     const L = langOf(p), en = L === 'en';
     const was = `${when(p.before.pickAt, L)} – ${when(p.before.returnAt, L)}`, now = `${when(p.pickAt, L)} – ${when(p.returnAt, L)}`;
-    const diff = p.total !== p.before.total && `${baht(p.before.total)} → ${baht(p.total)} (${p.total > p.before.total ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(p.total - p.before.total))})`;
+    /* what they pay in all, as the total below: the rent and the fee really paid, before the difference and with it */
+    const fee = p.bookingFee?.amount ?? 0, sum = p.total + fee, had = p.before.total + fee - (p.topUp || 0);
+    const diff = sum !== had && `${baht(had)} → ${baht(sum)} (${sum > had ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(sum - had))})`;
     const news = [
       [en ? 'Old dates' : 'วันเดิม', `<s>${was}</s>`, was],
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],

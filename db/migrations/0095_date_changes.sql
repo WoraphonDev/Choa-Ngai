@@ -255,6 +255,15 @@ BEGIN
 END $$;
 COMMENT ON FUNCTION booking.expire_due() IS 'ปล่อยทุกการจองและคำขอเปลี่ยนวันที่ครบเวลาจ่ายแล้ว (0088, 0095) · API เรียกก่อนทุกคำขอ และงานเบื้องหลังเรียกเป็นระยะเพื่อส่งอีเมล · คืนจำนวนที่ปล่อย';
 
+/* หน้า "หาการจอง" ด้วยเลขและ PIN: ค่าจองที่จ่ายจริง ไม่ใช่ที่คำนวณได้หลังเปลี่ยนวัน · ยังไม่จ่าย = ที่ต้องจ่าย · ร้านเรียกได้ Null เสมอ */
+CREATE FUNCTION booking.find_booking_paid(p_ref text, p_pin_hash text) RETURNS bigint
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS
+$$ SELECT coalesce(f.paid_amount, f.fee_amount) FROM booking.bookings b JOIN booking.booking_fees f ON f.booking_id = b.id
+   WHERE b.ref_no = p_ref AND b.pin_hash = p_pin_hash AND b.archived_at IS NULL AND app.shop_id() IS NULL $$;
+COMMENT ON FUNCTION booking.find_booking_paid(text, text) IS 'ค่าจองที่จ่ายจริง (สตางค์) เมื่อหมายเลขการจองและ hash ของ PIN ตรงกัน (0095)';
+REVOKE ALL ON FUNCTION booking.find_booking_paid(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION booking.find_booking_paid(text, text) TO chounngang_app;
+
 REVOKE ALL ON FUNCTION booking.lock_these(uuid, date[]), booking.free_these(uuid, date[]), booking.take_these(uuid, date[]), booking.request_dates(uuid, jsonb, int, int), booking.end_change(uuid, text),
   booking.change_over(), booking.cancel_dates(uuid), booking.pay_dates(uuid, bigint, text), booking.expire_change(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION booking.request_dates(uuid, jsonb, int, int), booking.cancel_dates(uuid) TO chounngang_app;

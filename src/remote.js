@@ -147,7 +147,9 @@ export const availOf = (l, MODELS) => ({
   line: { model: l.model, units: l.units, price: baht(l.basePricePerDay), id: l.id },
   model: MODELS[l.model] || { id: l.model, name: l.modelName, type: l.type, cc: l.engineCc, gear: l.gear, tank: 5, note: '', color: '#8c8f9b' },
   left: l.left, minDays: l.minRentalDays || 1,
+  /* total, perDay, was: the rent. payTotal: with the booking fee, for one bike; payPerDay and payWas go beside it */
   plans: l.plans.map((p) => ({ id: p.code, perDay: baht(p.quote.perDay), total: baht(p.quote.total), was: baht(p.quote.was), save: baht(p.quote.save),
+    fee: baht(p.bookingFee.amount), feeSaved: baht(p.bookingFee.saved), payTotal: baht(p.payTotal), payPerDay: baht(p.payPerDay), payWas: p.quote.was ? baht(p.quote.was + p.bookingFee.amount) : 0,
     deal: p.quote.deal ? { pct: p.quote.deal.discountPct, label: t(p.quote.deal.labelTh) } : null })),
 });
 
@@ -178,7 +180,8 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     freeUntilNow: b.dateChange.freeUntilNow } : null,
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
   freeCancelUntil: b.freeCancelUntil,
-  bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088
+  bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feeSaved: b.bookingFee ? baht(b.bookingFee.saved) : 0,   // payTotalOf (booking-status.js) is the rent with it
+  feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088
   rules: b.rules || null, rulesAsBooked: !!b.rulesAsBooked,   // the shop's rules as booked (0065): the booking page and the return's charges
   packageOff: baht(b.packageDiscount) || 0, package: b.packageId ? { id: b.packageId } : null,   // booked as a package: its discount (0026)
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */
@@ -191,8 +194,15 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     reply: b.review.shopReply || '', repliedAt: b.review.shopRepliedAt || null },
 });
 
-/** what the booking page sends → POST /api/bookings */
-export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, arrival, note, package: pack, taxInvoice }) => ({
+/** the bikes, add-ons and package a price is asked for → POST /api/bookings/quote */
+export const quoteIn = ({ shopId, search, lines, addons, package: pack }) => ({
+  shop: shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
+  lines: lines.filter((l) => l.qty > 0).map((l) => ({ model: l.model, plan: l.plan, qty: l.qty })), addons: addons || [],
+  ...(pack && { package: { id: pack.uuid, adults: pack.adults, children: pack.children || 0, ...(pack.departureId && { departureId: pack.departureId }), ...(pack.day && { day: pack.day }) } }),
+});
+
+/** what the booking page sends → POST /api/bookings. expected: the price the traveller saw (baht); another by now → 409 price_changed */
+export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, arrival, note, package: pack, taxInvoice, expected }) => ({
   shop: shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
   lines: lines.filter((l) => l.qty > 0).map((l) => ({ model: l.model, plan: l.plan, qty: l.qty })),
   addons: addons || [],
@@ -201,6 +211,7 @@ export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, 
   ...(guest.rider && { rider: { firstName: guest.rider.first, lastName: guest.rider.last } }),
   paymentMode: payAll ? 'pay_now' : 'at_shop',
   ...(stay && { deliveryAddress: stay }), ...(stay && arrival && { arrivalNote: arrival }), ...(note && { specialRequest: note }),
+  ...(expected && { expected: { totalAmount: satang(expected.total), bookingFee: satang(expected.fee) } }),
   ...(taxInvoice && { taxInvoice }),   // the buyer, for a full tax invoice (0082)
   /* a package (0026): the server books its trip in the same transaction and prices the discount itself */
   ...(pack && { package: { id: pack.uuid, departureId: pack.departureId, day: pack.day, adults: pack.adults, children: pack.children || 0, ...(pack.pickupAddress && { pickupAddress: pack.pickupAddress }) } }),

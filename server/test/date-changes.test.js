@@ -66,6 +66,23 @@ T('paid 90: to 114 nothing is collected, then to 138 it is 48, and cancelling ow
   x = await w.row(b.ref); assert.deepEqual([x.feeAmount, x.paidAmount], [13800, 13800]);
   await cancel(b); assert.equal(await refund(b), 13800);
 });
+T('the rent goes up and the fee is not collected: before, after and the difference are what they really pay, on the page and in the email', async () => {
+  const b = await booked(), was = await w.read(b.ref, b.who); await priced(b.shop, 50); await priced(b.shop, 850, [day(40)]);   // 750 → 950: a fee of 114 worked out, 90 paid
+  const p = await look(b, at(40, 3)), done = (await change(b, at(40, 3))).json.booking;
+  assert.deepEqual([was.payTotal, p.payTotal, done.payTotal, p.bookingFee.amount, done.bookingFee.amount, p.due], [84000, 104000, 104000, 9000, 9000, 0]);
+  assert.equal(p.payTotal - was.payTotal, p.difference, 'only the rent went up');
+  assert.equal((await w.api('/me/bookings?detail=1&tab=all', { token: b.who.token })).json.bookings.find((x) => x.refNo === b.ref).payTotal, 104000);
+  assert.equal((await w.api('/me/bookings?tab=all', { token: b.who.token })).json.bookings.find((x) => x.refNo === b.ref).bookingFeeAmount, 9000);
+  const { pin } = (await mails(b, 'email.booking_confirmed'))[0].payload, found = await w.api('/bookings/find', { method: 'POST', body: { ref: b.ref, pin } });
+  assert.deepEqual([found.json.booking?.bookingFee?.amount, found.json.booking?.payTotal], [9000, 104000], found.text);
+  const [m] = await mails(b, 'email.booking_dates_changed'), text = render(m.eventType, m.payload, SITE).text;
+  assert.match(text, /฿840 → ฿1,040 \(เพิ่ม ฿200\)/); assert.match(text, /ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว \(จ่ายแล้ว\): ฿90/); assert.match(text, /รวม ฿1,040/);
+  for (const x of await mails(b, 'email.shop_booking_dates_changed')) { const said = render(x.eventType, x.payload, SITE).text; assert.match(said, /฿750 → ฿950/); assert.doesNotMatch(said, /ค่าจอง|฿90\b|฿1,040/); assert.doesNotMatch(JSON.stringify(x.payload), /booking_?fee|topUp/i); }
+  /* with a difference paid: 840 → 1,400 */
+  const c = await booked(), r = await change(c, at(30, 5)); assert.equal((await look(b, at(40, 3))).same, true);
+  assert.equal(r.json.booking.payTotal, 84000); await pay(c, r.json.booking.dateChange.id); assert.equal((await w.read(c.ref, c.who)).payTotal, 140000);
+  const [n] = await mails(c, 'email.booking_dates_changed'); assert.match(render(n.eventType, n.payload, SITE).text, /฿840 → ฿1,400 \(เพิ่ม ฿560\)/);
+});
 T('29 is not collected and 30 is; a repeat customer keeps the half rate; the threshold is the one booked with', async () => {
   /* base 750 → 995 or 996 (spec): a fee of 119 or 120, 29 or 30 more. In the database, as a day's price has no 1 baht steps */
   const b = await booked(), due = async (base, id = b.id) => (await w.owner`select fee, due, lower from booking.fee_change(${id}, ${base * 100})`)[0];

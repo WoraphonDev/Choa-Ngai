@@ -668,6 +668,9 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-money__save svg { width: 14px; height: 14px; }
 .cn-money__when { padding-top: 12px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
 .cn-money__when dt { color: var(--gk-ink-2); }
+.cn-saved { display: block; color: var(--gk-good-text); font-size: var(--gk-fs-xs); }
+.cn-money .cn-saved { color: var(--gk-good-text); }
+.cn-money.cn-lastsum { display: none; }   /* only where the summary is below the button */
 .cn-addons { display: grid; margin-top: 10px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); overflow: hidden; }
 .cn-addon { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; border-top: 1px solid var(--gk-line); }
 .cn-addon:first-child { border-top: 0; }
@@ -689,6 +692,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 @media (max-width: 1000px) {
   .cn-book, .cn-book--trip { grid-template-columns: 1fr; }
   .cn-book:not(.cn-book--trip) .cn-book__side { order: 2; }
+  .cn-money.cn-lastsum { display: grid; }
 }
 
 .cn-done { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border-radius: var(--gk-r-xl); background: var(--gk-good-soft); color: var(--gk-good-text); margin-bottom: 14px; }

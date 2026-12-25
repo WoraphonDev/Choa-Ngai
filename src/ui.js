@@ -104,7 +104,7 @@ export function planTerms(planId, shop, s) {
     out.push(until > new Date()
       ? { icon: 'check', tone: 'good', text: t('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) }) }
       : { icon: 'info', tone: 'muted', text: t('พ้นเวลายกเลิกฟรีแล้ว ยกเลิกจะไม่ได้ค่าจองคืน') });
-    out.push({ icon: 'check', tone: 'good', text: t('<b>ไม่ต้องชำระล่วงหน้า</b> จ่ายที่ร้านตอนรับรถ') });
+    out.push({ icon: 'check', tone: 'good', text: t('<b>จ่ายค่าเช่าที่ร้าน</b>ตอนรับรถ') });
   }
   out.push(planId === 'full'
     ? { icon: 'lock', tone: 'good', text: t('<b>ประกันเต็มรูปแบบ</b> ไม่มีค่าเสียหายส่วนแรก') }
