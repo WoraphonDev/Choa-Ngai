@@ -8,8 +8,9 @@ const UPDATED = new Date().toLocaleDateString('th-TH-u-ca-buddhist', { timeZone:
 
 /* a step: picture (optional), title, text (HTML) */
 const S = (img, title, body) => ({ img, title, body });
-/* how long a refund takes, by when it is asked for (KickRent spec 3.2, the payment company's own times): the one place it is written */
-const REFUND_TIME = 'ยกเลิกก่อน 20:00 น. ของวันที่จ่าย ได้เงินใน 1–3 วันทำการ หลังจากนั้นใช้เวลา 30–45 วันทำการ เงินกลับเข้าช่องทางเดิมที่จ่าย';
+/* how long a refund takes: the one place it is written. No number of days yet: the payment company has answered for cards
+   only. Put in the time of each way to pay once it has answered for PromptPay too (before going live) */
+const REFUND_TIME = 'เงินกลับเข้าช่องทางเดิมที่จ่าย ใช้เวลากี่วันขึ้นกับช่องทางที่จ่ายและธนาคาร';
 
 const PARTS = [
   { part: 'ส่วนที่ 1', title: 'เส้นทางหลัก: จอง รับรถ คืนรถ รีวิว', chapters: [
@@ -167,7 +168,7 @@ const PARTS = [
     { id: 'refund', title: 'ได้ค่าจองคืนเมื่อไร', lead: 'เงินที่จ่ายในเว็บมีแค่ค่าจอง ระบบคิดยอดคืนให้เองตอนยกเลิก ไม่ต้องส่งคำขอแยก', refundTable: true, steps: [
       S('r03-paid', 'ดูว่าจ่ายค่าจองไปเท่าไร', 'ในใบยืนยัน กล่อง <b>การชำระเงิน</b> บอก<b>ค่าจองที่จ่ายแล้ว</b> ยอดที่ต้อง<b>ชำระที่ร้าน</b> และ<b>เงินมัดจำ</b> (จ่ายที่ร้าน ได้คืนที่ร้าน)'),
       S('r05-cancelled', 'ดูยอดที่ต้องคืน', `หลังยกเลิก หน้าการจองบอกยอดค่าจองที่ต้องคืน ${REFUND_TIME}`),
-    ], after: `<p class="note"><b>เงินยังไม่เข้าตามเวลานี้</b> หรือมีปัญหาเรื่องมัดจำ ติดต่อทีมงาน ${BRAND} พร้อมหมายเลขการจอง</p>` },
+    ], after: `<p class="note"><b>เงินยังไม่เข้าหรือมีปัญหาเรื่องมัดจำ</b> ติดต่อทีมงาน ${BRAND} พร้อมหมายเลขการจอง</p>` },
     { id: 'help', title: 'ติดต่อทีมงานและคำถามที่พบบ่อย', lead: 'ทีมงานตอบภาษาไทยและอังกฤษ เวลาทำการอยู่ในหน้าช่วยเหลือ', steps: [
       S('h02-help', 'อ่านคำถามที่พบบ่อย', 'เมนู › <b>ช่วยเหลือ</b> รวมคำถามเรื่องการจอง การชำระเงินและการยกเลิก และวันรับรถ แตะหัวข้อเพื่ออ่านคำตอบ'),
       S('h03-contact', 'ยังหาคำตอบไม่เจอ: ติดต่อเรา', 'กล่อง <b>ยังหาคำตอบไม่เจอ?</b> มีช่องทางติดต่อทีมงาน เตรียม<b>หมายเลขการจอง</b>ไว้ เราช่วยได้เร็วขึ้น'),
