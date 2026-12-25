@@ -664,7 +664,7 @@ if (REMOTE) {
       /* the pages keep one conversation per shop: threads with the same shop (about different bookings) are shown together */
       for (const t of threads) {
         (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => chatOf(m, 'me', t.shopSlug)));
-        R.chatOpen[t.shopSlug] = t.open;
+        R.chatOpen[t.shopSlug] = { open: t.open, sendOpen: t.sendOpen };
         (R.threadIds[t.shopSlug] ||= []).push(t.id);
         R.unread[t.shopSlug] = (R.unread[t.shopSlug] || 0) + t.unread;
       }
@@ -691,8 +691,8 @@ if (REMOTE) {
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes }));   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
-      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.open ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
-        open: x.open, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
+      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.sendOpen ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
+        open: x.open, sendOpen: x.sendOpen, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
@@ -711,14 +711,14 @@ if (REMOTE) {
   const sentTo = async (id, request) => {
     const r = await request, list = (R.threads[id] ||= []);
     if (!(R.threadIds[id] ||= []).includes(r.threadId)) R.threadIds[id].push(r.threadId);
-    (R.chatOpen ||= {})[id] = r.open;
+    (R.chatOpen ||= {})[id] = { open: r.open, sendOpen: r.sendOpen };
     const message = addTo(list, chatOf(r.message, 'me', id)), reply = r.autoReply ? addTo(list, chatOf(r.autoReply, 'me', id)) : null;   // reply: the shop answers itself
     emit(); if (store.canManage(id)) sync('partner');
     return { message, reply };
   };
   const repliedTo = async (guestId, request) => {
     const r = await request, t = R.guests.find((x) => x.id === guestId), m = chatOf(r.message, 'guest', 'shop');
-    if (t) { t.open = r.open; addTo(t.messages, m); }
+    if (t) { t.open = r.open; t.sendOpen = r.sendOpen; addTo(t.messages, m); }
     emit(); sync('threads');
     return m;
   };
@@ -998,8 +998,14 @@ if (REMOTE) {
 
     threads: () => R.threads,
     thread: (id) => (R.threads[id] ||= []),
-    /** may contacts and pictures go between this traveller and this shop: once a booking with it is confirmed */
-    chatOpen: (id) => R.chatOpen?.[id] ?? R.bookings.some((b) => b.shopId === id && ['confirmed', 'riding', 'done'].includes(b.status)),
+    /** { open, sendOpen }: may this traveller read the shop's contacts and pictures (once a booking with it is confirmed), and the
+        shop theirs (until booking.contact_days after the return). Before the first message there is no conversation to ask about */
+    chatOpen: (id) => {
+      if (R.chatOpen?.[id]) return R.chatOpen[id];
+      const mine = R.bookings.filter((b) => b.shopId === id), since = Date.now() - SETTINGS['booking.contact_days'] * 864e5;
+      return { open: mine.some((b) => ['confirmed', 'riding', 'done'].includes(b.status)),
+        sendOpen: mine.some((b) => ['confirmed', 'riding'].includes(b.status) || (b.status === 'done' && new Date(b.returnedAt || b.to).getTime() > since)) };
+    },
     /** write to a shop → { message, reply }: in the conversation only once the server has it. key: the same one when it is sent again */
     writeTo: (id, text, key) => sentTo(id, api('/me/threads', { method: 'POST', body: { shop: id, body: text }, key })),
     sendPicture: (id, file, key) => { const fd = new FormData(); fd.append('shop', id); fd.append('file', file); return sentTo(id, api('/me/threads/images', { method: 'POST', body: fd, key })); },

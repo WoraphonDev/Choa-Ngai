@@ -35,7 +35,7 @@ export const criteria = (n, lim, T) => {
     score: [T('คะแนนรีวิว'), T('เฉลี่ย {min} ขึ้นไป จากอย่างน้อย {n} รีวิว', { min: lim.minScore, n: lim.reviews }),
       n.reviews ? T('เฉลี่ย {s} จาก {n} รีวิว', { s: down(n.score), n: n.reviews }) : T('ยังไม่มีรีวิว')],
     rentals: [T('เช่าสำเร็จ'), T('คืนรถแล้วอย่างน้อย {n} ครั้ง', { n: lim.rentals }), n.rentals < lim.rentals ? T('{n} จาก {need} ครั้ง', { n: n.rentals, need: lim.rentals }) : T('{n} ครั้ง', { n: n.rentals })],
-    cancels: [T('ร้านยกเลิกเอง'), T('แจ้งว่าจัดรถให้ไม่ได้ไม่เกิน {n} ครั้ง หรือไม่เกิน {p} ถ้ามีการจองเกิน {over} ครั้ง', { n: lim.cancelMax, p: pct(lim.cancelShare), over: lim.cancelOver }),
+    cancels: [T('ร้านยกเลิกเอง'), T('ร้านยกเลิก ขอให้ทีมงานยกเลิกแทน หรือแจ้งว่าจัดรถให้ไม่ได้ รวมไม่เกิน {n} ครั้ง หรือไม่เกิน {p} ถ้ามีการจองเกิน {over} ครั้ง', { n: lim.cancelMax, p: pct(lim.cancelShare), over: lim.cancelOver }),
       T('{n} ครั้ง จาก {m} การจอง', { n: n.cancels, m: n.confirmed })],
     returns: [T('กดคืนรถทันเวลา'), T('ภายใน {h} ชม. หลังครบกำหนดคืน อย่างน้อย {p}', { h: lim.returnHours, p: pct(lim.returnsOnTime) }),
       n.returnsDue ? T('ทัน {ok} จาก {n} ครั้ง', { ok: n.returnsOk, n: n.returnsDue }) : T('ยังไม่มีการคืนรถ')],

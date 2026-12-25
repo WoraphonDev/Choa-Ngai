@@ -280,7 +280,7 @@ T('switched off: no new request, by the page or straight to the server; the one 
   const support = await w.newUser('support'); await w.owner`insert into core.platform_staff (user_id, role) values (${support.id}, 'support')`; code(await w.adm('/settings/booking.extend_open', { token: support.token, method: 'PUT', body: { value: false, reason: 'ทดสอบสิทธิ์', rowVersion: 1 } }), 403, 'admin_only');
 });
 T('A-0543, S-0498: the commission, the plus of it and the shop’s bill are of the booking alone; the added rent has a column of its own', async () => {
-  const b = await riding(); await w.owner`insert into booking.plus_terms (shop_id, booking_id, rate) values (${b.shop.id}, ${b.id}, 0.03) on conflict (booking_id) do update set rate = 0.03`;
+  const b = await riding(); await w.owner`insert into booking.plus_terms (shop_id, booking_id, rate, base_amount) select ${b.shop.id}, ${b.id}, 0.03, base_amount from booking.booking_fees where booking_id = ${b.id} on conflict (booking_id) do update set rate = 0.03`;
   const was = await money(b); await extended(b, 2); await step(b, 'return'); const now = await money(b); assert.deepEqual(now.plus, was.plus);
   assert.deepEqual([now.booking.commission_amount, now.booking.total_amount, now.fee], [was.booking.commission_amount, 75000, was.fee]); assert.equal(now.booking.commission_amount, 9000);
   const month = day(0).slice(0, 7), r = (await w.shopApi(b.shop, `/commission-report?month=${month}`)).json.rows[0]; assert.deepEqual([r.commission, r.plus, r.extended, r.bookings], [9000, 2250, 50000, 1], 'plus is 22.50, of the 750 it was booked for');

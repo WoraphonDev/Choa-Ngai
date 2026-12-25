@@ -780,6 +780,9 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     if (b.overbooking?.cannotSupply) fail(409, 'not_changeable', { reason: 'cannot_supply' });
     if (!b.cancelFree || Number(b.cancelFeeNow) > 0) fail(409, 'not_changeable', { reason: 'late' });   // cancel and book again
     if (await waitingChange(tx, b)) fail(409, 'change_waiting');   // one at a time: paid, or given up first
+    /* a shop closing for good (0059) keeps the day it closes: no later than that, or than this booking ends already */
+    const [{ last } = {}] = await tx`select greatest(closes_on, (${b.returnAt}::timestamptz at time zone 'Asia/Bangkok')::date)::text as last from shop.shops where id = ${b.shopId} and status = 'closing'`;
+    if (last && p.to > last) fail(409, 'shop_closes', { last });
     const days = daysOf(p.from, p.to, p.pick, p.drop);
     const pickAt = `${p.from} ${p.pick}:00+07`, returnAt = `${p.to} ${p.drop}:00+07`;
     if (Date.parse(`${p.from}T${p.pick}:00+07:00`) < new Date(b.pickAt).getTime()) await checkLead(tx, pickAt);   // an earlier pick-up is as sudden for the shop as a new booking

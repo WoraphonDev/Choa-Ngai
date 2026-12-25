@@ -88,7 +88,7 @@ export function accountRoutes(sql, worker) {
     const saved = await tx`select s.slug, s.name_th, ss.created_at from core.saved_shops ss join shop.shops s on s.id = ss.shop_id where ss.user_id = ${uid} and ss.archived_at is null`;
     /* as the chat shows them now (lib/chat.js): a contact sent while a booking stood is hidden again once none does */
     const threads = await tx`select t.id, t.shop_id, s.slug as shop from msg.threads t join shop.shops s on s.id = t.shop_id where t.customer_id = ${uid}`;
-    const chats = await chatsOf(tx, threads);
+    const chats = await chatsOf(tx, threads, 'guest');
     const messages = threads.flatMap((t) => chats.get(t.id).messages.map((m) => ({ threadId: t.id, shop: t.shop, senderType: m.senderType, body: m.body, createdAt: m.createdAt })))
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     const signIn = await worker`select "providerId" as provider, "createdAt" as linked_at from auth.account where "userId" = ${uid}`;

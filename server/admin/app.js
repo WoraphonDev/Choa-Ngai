@@ -248,7 +248,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.review_score, s.review_count, s.is_recommended, ci.name_th as city,
         (select u.email from shop.shop_members m join core.users u on u.id = m.user_id where m.shop_id = s.id and m.role = 'owner' and m.archived_at is null limit 1) as owner_email,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.created_at > now() - interval '30 days')::int as bookings_30d,
-        (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels_30d,
+        (select count(*) from shop.own_cancels(array[s.id], now() - interval '30 days'))::int as shop_cancels_30d,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
         s.open_requested_at, s.review_note, s.created_at,
         ${partStatuses(tx)}

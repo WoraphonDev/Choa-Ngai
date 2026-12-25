@@ -124,6 +124,20 @@ describe('the badge of a shop', { skip: SKIP }, () => {
     await w.owner`update booking.bookings set cannot_supply_at = null, cannot_supply_reason = null, status = 'confirmed', cancelled_at = null, cancelled_by = null where id = ${back.id}`; assert.deepEqual((await badge(shop)).failing, []);
   });
 
+  it('A-0506 · asking the team to cancel for them counts as pressing it themselves: once a booking, and the shop\'s page says the same', async () => {
+    const shop = await passing(), numbers = async () => (await badge(shop)).numbers.cancels, live = { status: 'confirmed', returned_at: null, pick_at: at(-72), return_at: at(-96), free_cancel_until: at(-48) };
+    const cancel = async (who, over = {}) => { const b = await booking(shop, { ...live, ...over }); await w.owner`insert into booking.booking_guests (shop_id, booking_id, first_name, last_name, email, phone, country_code, licence_type) values (${shop.id}, ${b.id}, 'สมชาย', 'ใจดี', 'guest@example.com', '0898765432', 'TH', 'th')`;
+      const r = await w.adm(`/bookings/${b.refNo}/cancel`, { method: 'POST', body: { who, reason: 'weather', fee: 'waive', waiveReason: 'ทดสอบเกณฑ์ป้าย' } }); assert.equal(r.status, 200, r.text); return b; };
+    await cancel('guest'); await cancel('team'); assert.equal(await numbers(), 0);
+    await cancel('shop'); assert.equal(await numbers(), 1);
+    await cancel('shop', { cannot_supply_at: at(1), cannot_supply_reason: 'รถเสียทุกคัน' }); assert.equal(await numbers(), 2); assert.deepEqual((await badge(shop)).failing, ['cancels']);
+    /* still waiting for the traveller to choose: counted by both; older than the days, or of the shop's own people: by neither */
+    await booking(shop, { ...live, cannot_supply_at: at(1), cannot_supply_reason: 'รถเสียทุกคัน' }); await booking(shop, { ...live, status: 'cancelled', cancelled_by: 'shop', cancelled_at: at(1) }, w.boss.id);
+    await booking(shop, { ...live, status: 'cancelled', cancelled_by: 'shop', cancelled_at: at(91 * D), pick_at: at(90 * D), return_at: at(89 * D), created_at: at(95 * D) });
+    const list = (await w.adm(`/shops?q=${shop.slug}&status=all`)).json.shops.find((s) => s.id === shop.id), page = (await w.adm(`/shops/${shop.id}/page`)).json;
+    assert.deepEqual([await numbers(), list.shopCancels30d, page.kpi.shopCancels], [3, 3, 3]);
+  });
+
   /* ---------- the chat ---------- */
   const chat = async (shop, lines, customer = null) => {
     const who = customer || await person();

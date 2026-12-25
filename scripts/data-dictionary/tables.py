@@ -490,7 +490,7 @@ table('msg', 'messages', 'ข้อความในบทสนทนา เ�
       [F('sender_type', 'text', 10, '', False, 'ผู้ส่ง', values=['guest', 'shop', 'auto_reply', 'system']),
        F('sender_user_id', 'uuid', '', 'FK', True, 'ผู้ใช้ที่ส่ง (Null = ระบบหรือตอบอัตโนมัติ)', ref='core.users'),
        F('body', 'text', 4000, '', False, 'ข้อความที่ร้านและลูกค้าเห็น · ส่วนที่ถูกบังเป็นข้อความแทน (0096)'),
-       F('contact_open', 'boolean', '', '', True, 'ตอนส่ง ลูกค้ามีการจองที่ยืนยันกับร้านนี้ไหม (0096) · false = บังช่องทางติดต่อทั้งหมด · true = บังเฉพาะลิงก์ที่ไม่ใช่ Google Maps · Null = ข้อความก่อน 0096 ไม่ถูกบัง', since='0096_chat_contacts'),
+       F('contact_open', 'boolean', '', '', True, 'ตอนส่ง คนรับเห็นช่องทางติดต่อของคนส่งได้ไหม (0096, 0108) · false = บังช่องทางติดต่อทั้งหมด · true = บังเฉพาะลิงก์ที่ไม่ใช่ Google Maps · Null = ข้อความก่อน 0096 ไม่ถูกบัง', since='0096_chat_contacts'),
        F('hidden_kinds', 'text[]', '', '', True, 'ชนิดที่ถูกบังตอนส่ง: phone account email link map ไม่เก็บเบอร์ (0096) · map = ลิงก์ Google Maps ก่อนจ่าย ไม่นับเป็นสัญญาณร้าน (0097) · Null = ไม่ถูกบัง', since='0096_chat_contacts'),
        F('image_key', 'text', '', '', True, 'รูปที่ส่ง ที่เก็บส่วนตัว (0096) · ส่งและดูได้เมื่อมีการจองที่ยืนยัน', since='0096_chat_contacts'),
        F('client_key', 'uuid', '', '', True, 'รหัสของการกดส่งครั้งนั้น ส่งซ้ำได้ข้อความเดียว (0096)', since='0096_chat_contacts'),
@@ -1072,9 +1072,10 @@ table('core', 'customer_notes', 'บันทึกของทีมงาน�
       [F('body', 'text', 1000, '', False, 'ข้อความ เช่น โทรคุยแล้ว ลูกค้าแจ้งว่าเที่ยวบินเลื่อน')],
       footer='std', status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
 
-table('booking', 'plus_terms', 'การจองที่เกิดตอนร้านอยู่ในร้านแนะนำพลัส (0103) · มีแถว = คิดค่าพลัสเมื่อคืนรถแล้ว แม้ร้านออกจากพลัสทีหลัง · ยอด = booking.plus_amount(ฐานค่าจองล่าสุด, อัตรา) · trigger ของ booking.booking_fees เขียนตอนจอง',
+table('booking', 'plus_terms', 'การจองที่เกิดตอนร้านอยู่ในร้านแนะนำพลัส (0103) · มีแถว = คิดค่าพลัสเมื่อคืนรถแล้ว แม้ร้านออกจากพลัสทีหลัง · ยอด = booking.plus_amount(base_amount, rate) · trigger ของ booking.booking_fees เขียนตอนจอง',
       [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', False, 'การจอง', ref='booking.bookings')],
-      [F('rate', 'numeric', '', '', False, 'อัตราค่าพลัส ณ วันจอง 0.03 = 3% (ค่าตั้ง plus.rate)')],
+      [F('rate', 'numeric', '', '', False, 'อัตราค่าพลัส ณ วันจอง 0.03 = 3% (ค่าตั้ง plus.rate)'),
+       F('base_amount', 'bigint', '', '', False, 'ฐานของค่าพลัส (สตางค์ 0108) = ยอดของการจองที่ร้านนี้เอง ไม่รวมบริการเสริมที่เพิ่มทีหลัง · ไม่เคยย้ายร้าน = ฐานของค่าจอง · ย้ายมา = ยอดที่ร้านใหม่ · เปลี่ยนวันแล้วเป็นฐานของวันใหม่')],
       footer='std', checks=[('rate', '(((rate > (0)::numeric) AND (rate <= (1)::numeric)))', '')],
       status='มีแล้ว (migration 0103)', rls=True, since='0103_shop_plus', manual=True)
 
