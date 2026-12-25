@@ -26,7 +26,7 @@ const LABEL = {
   'shop.hours': 'ร้านแก้เวลาเปิดปิด', 'shop.language': 'ร้านเปลี่ยนภาษา', 'shop.auto_reply': 'ร้านตั้งข้อความตอบอัตโนมัติ', 'shop.cancel_policy': 'ร้านแก้นโยบายยกเลิก',
   'shop.addon': 'ร้านแก้ของเสริม', 'shop.closure_add': 'ร้านเพิ่มวันหยุด', 'shop.note': 'บันทึกการติดต่อร้าน', 'shop.promote': 'ตั้งเป็นร้านแนะนำ',
   'shop.team_invite': 'ร้านชวนคนเข้าทีม', 'shop.team_invite_revoke': 'ร้านยกเลิกคำชวน', 'shop.team_join': 'เข้าร่วมทีมร้าน', 'shop.team_remove': 'ร้านเอาคนออกจากทีม',
-  'shop.team_role': 'ร้านเปลี่ยนบทบาทในทีม', 'shop.commission': 'เปลี่ยนค่าคอม', 'shop.commission_deal': 'ตั้งค่าคอมโปร', 'shop.commission_deal_cancel': 'ยกเลิกค่าคอมโปร',
+  'shop.team_role': 'ร้านเปลี่ยนบทบาทในทีม', 'shop.commission': 'เปลี่ยนค่าคอม', 'shop.commission_launch': 'ปรับค่าคอมทุกร้านเป็น 0% (วันเปิดใช้จริง)', 'shop.commission_launch_undo': 'ย้อนการปรับค่าคอมวันเปิดใช้จริง', 'shop.commission_deal': 'ตั้งค่าคอมโปร', 'shop.commission_deal_cancel': 'ยกเลิกค่าคอมโปร',
   'shop.closing': 'หยุดรับจองเพื่อปิดร้าน', 'shop.closing_cancel': 'ยกเลิกการปิดร้าน', 'shop.close': 'ปิดร้านถาวร', 'shop.reopen': 'เปิดร้านที่ปิดแล้ว',
   'complaint.open': 'เปิดเรื่องร้องเรียน', 'complaint.update': 'แก้เรื่องร้องเรียน', 'complaint.close': 'ปิดเรื่องร้องเรียน', 'complaint.reopen': 'เปิดเรื่องร้องเรียนอีกครั้ง',
   'shop.sign_in_reset': 'ล้างวิธีเข้าเว็บร้าน', 'customer.block': 'บล็อกลูกค้า', 'customer.unblock': 'เลิกบล็อกลูกค้า', 'review.reply': 'ร้านตอบรีวิว', 'review.reply_removed': 'ร้านลบคำตอบรีวิว',

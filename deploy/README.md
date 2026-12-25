@@ -232,3 +232,20 @@ cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านแ
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 ```
 เปิด `http://localhost:8080` (เว็บหลัก) `http://partner.localhost:8080` (เว็บร้าน) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง
+
+## วันเปิดใช้จริง: ค่าคอมทุกร้านเป็น 0%
+
+สั่งเองครั้งเดียวในวันเปิดใช้จริง ไม่ได้อยู่ใน migration (การ deploy จึงไม่เปลี่ยนค่าคอมของร้านเดิม) สำรองฐานข้อมูลก่อน แล้ว
+
+```bash
+cd deploy
+./launch-commission.sh            # ซ้อม: พิมพ์ทุกร้าน โปร และค่ากลางที่จะเปลี่ยน แล้วย้อนทั้งหมด ไม่บันทึกอะไร
+./launch-commission.sh --apply    # ทำจริง ในธุรกรรมเดียว
+./launch-commission.sh --undo            # ซ้อมการย้อน
+./launch-commission.sh --undo --apply    # ย้อนจริง กลับเป็นค่าก่อนสั่ง
+```
+
+- เปลี่ยน: อัตราของทุกร้าน โปรค่าคอมที่ค้างอยู่หรือตั้งไว้ล่วงหน้า ค่ากลาง `commission.rate` และ `commission.preferred_rate` และเอาร้านออกจากโปรแกรมร้านแนะนำเดิม
+- ไม่เปลี่ยน: การจองที่ทำไปแล้ว (คงอัตราตอนจอง) · ไม่ส่งอีเมลถึงร้าน
+- สั่งซ้ำได้ ครั้งที่สองไม่มีอะไรเปลี่ยน · ค่าเดิมอยู่ใน `sys.audit_log` (`shop.commission_launch`) · ย้อนแล้วค่าที่มีคนแก้หลังจากนั้นคงไว้และพิมพ์บอก
+- เครื่องทดลองที่ไม่ใช้ docker: ตั้ง `DATABASE_OWNER_URL` เป็นที่อยู่ฐานข้อมูลของ role เจ้าของตาราง
