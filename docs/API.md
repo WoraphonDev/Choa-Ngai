@@ -187,7 +187,7 @@ POST /api/bookings
 - `maxPerDay` ของ `/api/search` เทียบกับ `payPerDay` ให้ตรงกับราคาที่แสดง · `package` ใน `/api/bookings/quote` ไม่ต้องมี `departureId` และ `day` · `/api/packages` มี `bookingFee` ของราคาเริ่มต้น (ค่าเช่าขั้นต่ำ − ส่วนลด)
 - `POST /api/bookings/find` มี `bookingFee: { amount }` และ `payTotal` เมื่อการจองมีค่าจอง (0098)
 - คำตอบการจองฝั่งร้านมี `customerPaid` (0104) = ลูกค้าจ่ายค่าจองแล้วหรือไม่ ไม่บอกยอด · การจองก่อนมีค่าจองได้ `false`
-- `GET /api/admin/reports`: `totals`, `previous`, `months[]`, `byCity[]` มี `fees: { collected, refunds, net }` (บาท) แยกจาก `value` ซึ่งเป็นค่าเช่า · นับตามวันที่จ่ายค่าจอง · การจองที่ย้ายร้านนับครั้งเดียวที่การจองล่าสุด
+- `GET /api/admin/reports`: `totals`, `previous`, `months[]`, `byCity[]` มี `fees: { collected, refunds, net }` (บาท) แยกจาก `value` ซึ่งเป็นค่าเช่า · ค่าจองนับวันที่จ่าย ส่วนต่างจากการเปลี่ยนวันนับ `date_changes.paid_at` ต้องคืนนับ `fee_refunds.created_at` เดือนที่จบแล้วจึงไม่เปลี่ยน · การจองที่ย้ายร้านนับเงินครั้งเดียวที่เมืองของร้านตอนจ่าย
 - `POST /api/bookings`: `deliveryAddress` และ `arrivalNote` ถูกเก็บเมื่อ `addons` มี `delivery` เท่านั้น · `GET /api/me/export` แสดงข้อความแชตตามที่ห้องแชตบังอยู่ตอนนั้น
 - หน้าเว็บไม่คิดค่าจองเอง: สูตรอยู่ที่ `src/data/booking-fee.js` เซิร์ฟเวอร์และโหมดตัวอย่างใช้ไฟล์เดียวกัน · อีเมลยืนยันถึงลูกค้าบอกค่าเช่า ค่าจองที่จ่ายแล้ว และยอดรวม อีเมลร้านไม่มี
 - `POST /api/bookings` รับ `expected: { totalAmount, bookingFee }` (ไม่บังคับ) = ยอดที่ลูกค้าเห็น ถ้าไม่ตรงตอบ 409 `price_changed` พร้อมยอดใหม่ และยังไม่จอง

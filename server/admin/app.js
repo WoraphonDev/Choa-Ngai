@@ -33,7 +33,7 @@ import { mountShopSignals } from './shop-signals.js';
 import { mountShopBadges } from './shop-badges.js';
 import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
-import { feeRow } from '../lib/booking-fee.js';
+import { collected, feeRow } from '../lib/booking-fee.js';
 import { settingNow } from '../lib/cancel.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
@@ -513,7 +513,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const [refund] = await tx`select amount, reason, created_at from booking.fee_refunds where booking_id = ${b.id}`;
     /* new dates waiting for the rest of the fee, or that did (0095) */
     const dateChanges = await tx`select status, pick_at, return_at, rental_days, total_amount, due_amount, expires_at, paid_at, created_at from booking.date_changes where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
-    return c.json({ booking: b, dateChanges, bookingFee: await feeRow(tx, b.id), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
+    return c.json({ booking: b, dateChanges, bookingFee: collected(await feeRow(tx, b.id)), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
       now: new Date().toISOString() });
   }));

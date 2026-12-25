@@ -51,6 +51,14 @@ export const feeChange = async (tx, bookingId, base) => (await tx`select fee, pa
 const COLUMNS = (tx) => tx`base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
   expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 
+/** a fee row as it is shown or added up: once paid, the fee is what was paid. A change of dates may have worked out a little more
+    that is not collected (C-0604), and the row's own fee, VAT and net are of that (its CHECKs hold the formula) */
+export const collected = (row) => {
+  if (!row?.paidAt) return row;
+  const { fee, vat, net } = paidOf(row.paidAmount, row.vatRegistered);
+  return { ...row, feeAmount: fee, vatAmount: vat, netAmount: net };
+};
+
 /** a booking's fee row, or null (made before the fee, or asked for by a shop: RLS) */
 export const feeRow = async (tx, bookingId) => (await tx`select ${COLUMNS(tx)} from booking.booking_fees where booking_id = ${bookingId}`)[0] ?? null;
 
@@ -59,8 +67,7 @@ export async function feeOfBooking(tx, b) {
   const row = await feeRow(tx, b.id);
   if (!row) return {};
   const { full } = feeOf(row.baseAmount, termsOf(row));
-  /* once paid, the fee is what was paid: a change of dates may have worked out a little more that is not collected (C-0604) */
-  const shown = row.paidAt ? paidOf(row.paidAmount, row.vatRegistered) : { fee: row.feeAmount, vat: row.vatAmount, net: row.netAmount };
+  const { feeAmount: fee, vatAmount: vat, netAmount: net } = collected(row), shown = { fee, vat, net };
   const feePayment = feePaymentOf(b, row);   // paid, or how long there is to pay it (0088)
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation. Owed: nothing has been sent */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
