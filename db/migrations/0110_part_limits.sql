@@ -94,7 +94,8 @@ CREATE TRIGGER tax_invoices_part BEFORE UPDATE OF status ON booking.tax_invoices
 
 -- ---------- 3) หน้าหาการจอง ----------
 /* เหมือนที่หน้าการจองหลังล็อกอินรวม (partsOf ใน src/data/extension.js): วันและค่าเช่าไม่นับส่วนที่คืนรถก่อนเริ่ม · ค่าจองนับทุกส่วนที่จ่ายแล้วและไม่ได้คืน
-   ร้านรู้ PIN ตอนส่งมอบรถ จึงไม่ได้ยอดค่าจอง */
+   หน้านี้เป็นหน้าสาธารณะ ใครรู้เลขจองกับ PIN ก็เห็นยอดค่าจอง รวมร้านที่รู้ PIN ตอนส่งมอบรถ (ไม่ใช่ความลับ: หน้าร้านแสดงค่าเช่ากับค่าจองแยกกันอยู่แล้ว)
+   fees เป็น Null เฉพาะเมื่อเรียกในฐานะร้าน */
 CREATE FUNCTION booking.find_booking_added(p_ref text, p_pin_hash text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS
 $$ SELECT jsonb_build_object('days', coalesce(sum(x.rental_days) FILTER (WHERE x.used), 0), 'amount', coalesce(sum(x.total_amount) FILTER (WHERE x.used), 0),

@@ -55,6 +55,41 @@ test('S-0219: the shop writes first from a confirmed booking: one conversation, 
   assert.equal(mine.length, 1); assert.equal(mine[0].messages.length, 2);
 });
 
+test('S-0219: the shop writes first, the traveller answers from the chat or from the booking, the shop answers back: one conversation, and the shop has answered', { skip: SKIP }, async () => {
+  const at = await w.newShop({ units: 9 }), chats = async () => { const n = (await w.adm(`/shops/${at.id}/badge`)).json.numbers; return [n.chats, n.chatsOk]; };
+  for (const [i, about] of [undefined, 'booking'].entries()) {
+    const who = await w.newUser('answers'), h = await booked(who, at), first = await write(h.refNo, 'รับรถ 9 โมงได้ไหมครับ', { at }); assert.equal(first.status, 201, first.text);
+    const back = await w.api('/me/threads', { token: who.token, method: 'POST', body: { shop: at.slug, ...(about && { booking: h.refNo }), body: 'ได้ค่ะ ฝากหมวก 2 ใบ' } }); assert.equal(back.status, 201, back.text);
+    assert.equal(back.json.threadId, first.json.threadId);
+    const theirs = (await w.shopApi(at, '/threads?messages=1')).json.threads.filter((t) => t.customerId === who.id), mine = (await w.api('/me/threads?messages=1', { token: who.token })).json.threads;
+    assert.deepEqual([theirs.length, theirs[0].messages.map((m) => m.senderType), theirs[0].unread], [1, ['shop', 'guest'], 1]); assert.deepEqual([mine.length, mine[0].messages.length], [1, 2]);
+    assert.equal((await write(h.refNo, 'เตรียมไว้ให้แล้วครับ', { at })).json.threadId, first.json.threadId);
+    assert.deepEqual([(await threads(who)).length, await chats()], [1, [i + 1, i + 1]]);
+  }
+  /* both at the same moment, neither having written before */
+  const who = await w.newUser('both'), h = await booked(who, at);
+  const all = await Promise.all([write(h.refNo, 'สวัสดีครับ', { at }), write(h.refNo, 'ถึงร้านแล้วโทรได้', { at }), ...['chat', 'booking'].map((x) => w.api('/me/threads', { token: who.token, method: 'POST', body: { shop: at.slug, ...(x === 'booking' && { booking: h.refNo }), body: 'สวัสดีค่ะ' } }))]);
+  for (const r of all) assert.equal(r.status, 201, r.text); assert.equal(new Set(all.map((r) => r.json.threadId)).size, 1);
+});
+
+test('S-0115: an account whose name is spelt another way than the booking shows the shop its first name alone before the fee is paid', { skip: SKIP }, async () => {
+  const at = await w.newShop({ units: 9 }), who = await w.newUser('latin', { name: 'Somchai Jaideemak' }), h = await w.hold(at, who);   // booked as สมชาย ใจดีมาก
+  for (const path of ['/holds', '/bookings?detail=1', `/bookings/${h.refNo}`]) { const r = await w.shopApi(at, path); assert.equal(r.status, 200, r.text); assert.match(r.text, /"Somchai"/, path); assert.doesNotMatch(r.text, /Jaideemak/, path); }
+  await w.pay(h.refNo, who); assert.match((await w.shopApi(at, `/bookings/${h.refNo}`)).text, /ใจดีมาก/);
+});
+
+test('S-0219: a traveller who closed their account: the shop cannot write, from the booking or in the conversation, and is told so', { skip: SKIP }, async () => {
+  const at = await w.newShop({ units: 9 }), who = await w.newUser('closed'), h = await booked(who, at), { threadId } = (await write(h.refNo, 'พบกันครับ', { at })).json, silent = await w.newUser('closed2'), h2 = await booked(silent, at);
+  const thread = async (ref) => { const { canWrite, closed } = (await w.shopApi(at, `/bookings/${ref}/thread`)).json; return { canWrite, closed }; }; assert.deepEqual(await thread(h.refNo), { canWrite: true, closed: false });
+  await w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update booking.bookings set status = 'returned', returned_at = now() - interval '1 day' where shop_id = ${at.id}`; });
+  for (const x of [who, silent]) { const bye = await w.api('/me/delete', { token: x.token, method: 'POST', body: { confirm: 'DELETE' } }); assert.equal(bye.status, 200, bye.text); }
+  assert.deepEqual([await thread(h.refNo), await thread(h2.refNo)], [{ canWrite: false, closed: true }, { canWrite: false, closed: true }]);
+  const count = async () => (await w.owner`select count(*)::int as n from msg.messages where shop_id = ${at.id}`)[0].n, was = await count();
+  for (const r of [await write(h.refNo, 'ลืมของไว้ครับ', { at }), await write(h2.refNo, 'ลืมของไว้ครับ', { at }), await w.shopApi(at, `/threads/${threadId}/messages`, { method: 'POST', body: { body: 'ลืมของไว้ครับ' } })]) assert.deepEqual([r.status, r.json.error], [409, 'customer_gone'], r.text);
+  assert.equal(await count(), was); const [t] = (await w.shopApi(at, '/threads?messages=1')).json.threads; assert.deepEqual([t.closed, t.messages.length], [true, 1]);
+  const open = await w.owner`select p.proname from pg_proc p where p.proname in ('closed_customers', 'shop_holds') and has_function_privilege('public', p.oid, 'execute')`; assert.deepEqual([...open], []);
+});
+
 test('S-0219: a conversation the traveller began is used again', { skip: SKIP }, async () => {
   const who = await w.newUser('began');
   const t = (await w.api('/me/threads', { token: who.token, method: 'POST', body: { shop: shop.slug, body: 'มีรถไหม' } })).json;
