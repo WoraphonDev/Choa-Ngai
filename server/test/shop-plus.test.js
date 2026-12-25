@@ -103,7 +103,7 @@ describe('ร้านแนะนำพลัส', { skip: SKIP }, () => {
     assert.ok(await terms((await booked(shop)).ref));
   });
   it('A-0533 S-0508 · the search puts plus before the badge alone', async () => {
-    const [a, b] = [await newShop(), await newShop()]; await w.owner`update shop.shops set review_score = 9.9, review_count = 900 where id = ${a.id}`; await plus(b, true);
+    const [a, b] = [await newShop(), await newShop()]; await w.owner`update shop.shops set review_score = 9.9, review_count = 900, review_base_count = 900, review_base_sum = 8910 where id = ${a.id}`; await plus(b, true);
     const list = (await w.api('/search?city=cnx&from=2027-02-10&to=2027-02-11')).json.results.map((s) => s.slug); assert.ok(list.indexOf(b.slug) < list.indexOf(a.slug));
   });
 
