@@ -268,7 +268,7 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     assert.equal((await mails(b.refNo, 'email.shop_tax_invoice')).at(-1).payload.corrected, true);
     /* the traveller reads both emails in their own language, though the shop sends them and cannot see their account */
     assert.equal((await mails(b.refNo, 'email.tax_invoice_fix'))[0].payload.lang, 'en');
-    assert.equal((await shop(`/bookings/${b.refNo}`)).json.booking.customerLanguage, null);
+    assert.equal('customerLanguage' in (await shop(`/bookings/${b.refNo}`)).json.booking, false);
     /* changed again while it waits: no second email */
     const n = (await mails(b.refNo, 'email.shop_tax_invoice')).length;
     await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: { ...PERSON, name: 'สมหญิง ใจดี' } });
