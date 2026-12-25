@@ -79,7 +79,8 @@ async function hold(p, { shots = false, late = '', shop = 'nimman-wheels', days 
   await p.eval(`const b=document.querySelector('.gk-qty__add'); b.scrollIntoView({block:'center'}); window.scrollBy(0, 120);`); await p.sleep(500);
   if (shots) { await p.hl('.gk-qty:has(.gk-qty__add)'); await p.s('m07-plans'); }
   await p.click('.gk-qty__add', null, 1200);
-  if (shots) { await p.hl('button, a', 'จอง · '); await p.s('m08-picked'); await p.unhl(); await p.click('#cn-reserve .cn-vatwhy, .cn-vatwhy', null, 700); await p.s('m08b-inside'); await p.esc(); }
+  if (shots) { await p.hl('button, a', 'จอง · '); await p.s('m08-picked'); await p.unhl(); await p.click('#cn-reserve .cn-vatwhy', null, 700); await p.s('m08b-inside'); await p.esc();
+    await p.scrollTo('.gk-qty', null, 'center'); }   // back up: the booking bar is away while the summary is in sight
   await p.click('button, a', 'จอง · ', 1500); await p.until("document.querySelector('[name=first]')");
   await fill(p, 'main', PERSON);
   if (shots) {

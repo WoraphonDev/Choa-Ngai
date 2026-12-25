@@ -15,12 +15,12 @@ export const savedWords = (saved, part = false) => (!saved ? '' : part ? (CUR ==
   : CUR === 'THB' ? T('ลดค่าจองลูกค้าเดิม {n} บาท', { n: Math.round(saved).toLocaleString('en-US') }) : T('ลดค่าจองลูกค้าเดิม {amount}', { amount: baht(saved) }));
 export const savedTag = (saved) => (saved ? C.tag(savedWords(saved), 'good') : '');
 export const RENT_AT_SHOP = () => T('ค่าเช่า (จ่ายที่ร้าน)');
-export const feeLabel = (paid = false) => (paid ? T('ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว (จ่ายแล้ว)') : T('ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว (จ่ายตอนนี้)'));
+export const feeLabel = (paid = false) => (paid ? T('ค่าจอง (จ่ายแล้ว)') : T('ค่าจอง (จ่ายตอนนี้)'));
 /** what was paid here for the days past the free ones (0100), a row of its own beside the first booking's fee: the page and the box say it alike */
 export const partFeeRow = (fees, money = baht) => (fees ? `<div><dt>${T('ค่าจองของวันที่จองต่อ (จ่ายแล้ว)')}</dt><dd>${money(fees)}</dd></div>` : '');
 /** the rent and the booking fee as the rows of a <dl>, before the total; q: { total (the rent), fee, feeSaved, part } */
-export const feeRows = (q, { paid = false, rent = RENT_AT_SHOP(), money = baht } = {}) => `<div><dt>${rent}</dt><dd>${money(q.total)}</dd></div>
-  <div><dt>${feeLabel(paid)}${q.feeSaved ? `<small class="cn-saved">${savedWords(q.feeSaved, q.part)}</small>` : ''}</dt><dd>${money(q.fee)}</dd></div>`;
+export const feeRows = (q, { paid = false, rent = RENT_AT_SHOP(), feeWord = feeLabel(paid), money = baht } = {}) => `<div><dt>${rent}</dt><dd>${money(q.total)}</dd></div>
+  <div><dt>${feeWord}${q.feeSaved ? `<small class="cn-saved">${savedWords(q.feeSaved, q.part)}</small>` : ''}</dt><dd>${money(q.fee)}</dd></div>`;
 
 /** shop: whose price it is; a shop only known from a booking (closed since) does not say, so neither do we · rent: in baht ·
     q: { fee, feeSaved, part, paid, partFees } when the price beside it has booking fees in it (the VAT is the rent's alone) */
@@ -30,11 +30,11 @@ export const priceWords = (shop, rent, q = null) => {
   return `<button type="button" class="cn-vatwhy" data-vatwhy="${Number(rent)}" data-vat="${shop.vat ? 1 : 0}" ${fees ? `data-fee="${Number(q.fee) || 0}" data-saved="${Number(q.feeSaved) || 0}" data-part="${q.part ? 1 : 0}" data-paid="${q.paid ? 1 : 0}" data-partfees="${Number(q.partFees) || 0}"` : ''} aria-haspopup="dialog" aria-label="${word} · ${T('รายละเอียดราคา')}">${word}${icon('info')}</button>`;
 };
 
-/* always in baht and to the satang: it is the shop's price, whatever currency the page shows */
+/* always in baht and to the satang: it is the shop's price, whatever currency the page shows. Before it is paid the rows say when each part is, not what it is called */
 const insideHTML = (rent, vat, q) => `<div class="cn-vatpop">
   <dl class="cn-sums">${vat ? `<div><dt>${q ? T('ค่าเช่าก่อน VAT') : T('ราคาก่อน VAT')}</dt><dd>${bahtSatang(rent - vatIn(rent))}</dd></div><div><dt>VAT 7%</dt><dd>${bahtSatang(vatIn(rent))}</dd></div>` : ''}
-    ${!q ? '' : q.fee ? feeRows({ total: rent, ...q }, { paid: q.paid, money: bahtSatang }) : `<div><dt>${RENT_AT_SHOP()}</dt><dd>${bahtSatang(rent)}</dd></div>`}${partFeeRow(q?.partFees, bahtSatang)}
-    <div class="is-total"><dt>${T('จ่ายจริง')}</dt><dd>${bahtSatang(rent + (q?.fee || 0) + (q?.partFees || 0))}</dd></div></dl>
+    ${!q ? '' : q.fee ? feeRows({ total: rent, ...q }, { money: bahtSatang, ...(q.paid ? { paid: true } : { rent: T('จ่ายที่ร้านตอนรับรถ'), feeWord: T('จ่ายตอนจอง') }) }) : `<div><dt>${RENT_AT_SHOP()}</dt><dd>${bahtSatang(rent)}</dd></div>`}${partFeeRow(q?.partFees, bahtSatang)}
+    <div class="is-total"><dt>${T('รวม')}</dt><dd>${bahtSatang(rent + (q?.fee || 0) + (q?.partFees || 0))}</dd></div></dl>
   <p class="cn-muted">${vat ? T('ขอใบกำกับภาษีจากร้านได้ ราคาเท่าเดิม') : T('ไม่มี VAT บวกเพิ่ม ถ้าต้องการใบเสร็จหรือใบกำกับภาษี สอบถามร้านได้')}</p></div>`;
 
 /** what the box of one price says, from the data of its button */

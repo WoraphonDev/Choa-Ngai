@@ -88,7 +88,7 @@ T('the rent goes up and the fee is not collected: before, after and the differen
   const { pin } = (await mails(b, 'email.booking_confirmed'))[0].payload, found = await w.api('/bookings/find', { method: 'POST', body: { ref: b.ref, pin } });
   assert.deepEqual([found.json.booking?.bookingFee?.amount, found.json.booking?.payTotal], [9000, 104000], found.text);
   const [m] = await mails(b, 'email.booking_dates_changed'), text = render(m.eventType, m.payload, SITE).text;
-  assert.match(text, /฿840 → ฿1,040 \(เพิ่ม ฿200\)/); assert.match(text, /ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว \(จ่ายแล้ว\): ฿90/); assert.match(text, /รวม ฿1,040/);
+  assert.match(text, /฿840 → ฿1,040 \(เพิ่ม ฿200\)/); assert.match(text, /ค่าจอง \(จ่ายแล้ว\): ฿90/); assert.match(text, /รวม ฿1,040/);
   for (const x of await mails(b, 'email.shop_booking_dates_changed')) { const said = render(x.eventType, x.payload, SITE).text; assert.match(said, /฿750 → ฿950/); assert.doesNotMatch(said, /ค่าจอง|฿90\b|฿1,040/); assert.doesNotMatch(JSON.stringify(x.payload), /booking_?fee|topUp/i); }
   /* with a difference paid: 840 → 1,400 */
   const c = await booked(), r = await change(c, at(30, 5)); assert.equal((await look(b, at(40, 3))).same, true);

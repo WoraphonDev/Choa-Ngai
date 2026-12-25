@@ -154,12 +154,14 @@ function allReviews(shop, topic = '') {
   });
 }
 
+/** when cancelling is free and what it costs after; named after its plan only where a shop sells more than one */
+const cancelTerms = (shop) => { const c = cancelWords(shop), terms = `${c.free} ${c.after}`; return shop.plans.length > 1 ? T('แพ็กเกจยืดหยุ่น: {terms}', { terms }) : terms; };
 function rules(shop) {
   const city = cityOf(shop.city);
   return [
     ['key', T('รับรถ'), `${T('ตั้งแต่ {time} น. แสดงหมายเลขการจองและเอกสารตัวจริง', { time: shop.open })}${shop.facilities.includes('late') ? T(' · นัดรับนอกเวลาได้') : ''}`],
     ['clock', T('คืนรถ'), T('ภายใน {time} น.', { time: shop.close })],
-    ['refresh', T('การยกเลิก'), `${T('แพ็กเกจยืดหยุ่น: {terms}', { terms: `${cancelWords(shop).free} ${cancelWords(shop).after}` })}${shop.plans.includes('nonref') ? T(' · แพ็กเกจราคาพิเศษ: ไม่คืนเงิน') : ''}`],
+    ['refresh', T('การยกเลิก'), `${cancelTerms(shop)}${shop.plans.includes('nonref') ? T(' · แพ็กเกจราคาพิเศษ: ไม่คืนเงิน') : ''}`],
     ['card', T('เอกสารที่ต้องใช้'), `${T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ (ชาวต่างชาติใช้ใบขับขี่สากล)')}${shop.facilities.includes('nopassport') ? T(' · ร้านไม่เก็บพาสปอร์ตตัวจริง ใช้สำเนา') : ''}`],
     ['wallet', T('เงินมัดจำ'), T('{amount} ต่อคัน เงินสดหรือโอน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(shop.deposit) })],
     /* the shop's own rules (shop.shop_rules, 0064): fuel, area, age, late return, paying at the shop, languages */
@@ -171,7 +173,7 @@ export const rulesHTML = (shop, { card = true } = {}) => `<dl class="${card ? 'g
 const faqs = (shop) => [
   { id: 'licence', title: T('ต้องมีใบขับขี่แบบไหน'), body: `<p>${T('ใบขับขี่รถจักรยานยนต์ที่ยังไม่หมดอายุ ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ที่ระบุประเภท A คู่กับใบขับขี่ประเทศของตน หากไม่มี ประกันอาจไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</p>` },
   { id: 'deposit', title: T('ต้องวางมัดจำเท่าไร และได้คืนเมื่อไร'), body: `<p>${T('{shop} เก็บมัดจำ {amount} ต่อคัน ตอนรับรถ และคืนทันทีเมื่อคืนรถในสภาพเดิม', { shop: esc(shop.name), amount: baht(shop.deposit) })}${shop.facilities.includes('nopassport') ? T(' ร้านนี้ไม่เก็บพาสปอร์ตตัวจริง') : ''}</p>` },
-  { id: 'cancel', title: T('ยกเลิกหรือเปลี่ยนวันได้ไหม'), body: `<p>${T('แพ็กเกจยืดหยุ่น: {terms}', { terms: esc(`${cancelWords(shop).free} ${cancelWords(shop).after}`) })} ${T('เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่างในวันใหม่')}</p>` },
+  { id: 'cancel', title: T('ยกเลิกหรือเปลี่ยนวันได้ไหม'), body: `<p>${esc(cancelTerms(shop))} ${T('เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่างในวันใหม่')}</p>` },
   { id: 'damage', title: T('ถ้ารถเสียหายหรือเกิดอุบัติเหตุ'), body: `<p>${shop.plans.includes('full') ? T('แพ็กเกจที่รวมประกันเต็มรูปแบบไม่มีค่าเสียหายส่วนแรก แพ็กเกจอื่นจ่ายค่าซ่อมตามจริงตามใบเสนอราคาของศูนย์ ร้านจะถ่ายรูปสภาพรถร่วมกับคุณก่อนรับรถทุกครั้ง')
     : T('คุณจ่ายค่าซ่อมตามจริงตามใบเสนอราคาของศูนย์ ร้านจะถ่ายรูปสภาพรถร่วมกับคุณก่อนรับรถทุกครั้ง')}${shop.facilities.includes('roadside') ? T(' และมีทีมช่วยเหลือบนถนน 24 ชั่วโมง') : ''}</p>` },
   { id: 'delivery', title: T('ส่งรถถึงที่พักได้ไหม'), body: `<p>${shop.facilities.includes('delivery') ? T('ได้ ร้านส่งรถถึงที่พักในพื้นที่ให้บริการฟรี เลือกได้ในขั้นตอนจอง') : T('ได้ มีค่าบริการ เลือกได้ในขั้นตอนจอง หรือมารับเองที่ร้าน')}</p>` },
@@ -185,7 +187,54 @@ const faqs = (shop) => [
 const qtyWords = (name) => ({ label: name, less: T('ลดจำนวน'), more: T('เพิ่มจำนวน'), remove: T('เอาออก'),
   count: (n) => T('เลือกแล้ว {n} คัน', { n }), removed: T('เอาออกแล้ว'), max: (n) => T('ได้สูงสุด {n} คัน', { n }) });
 
+/* ---------- one plan a bike: small cards, four a row ----------
+   What every bike shares (paying at the shop, insurance, the fee in the price) is said once above the cards; a card has the bike,
+   its own cancelling line and its price. Days with more than one plan to choose from keep the wide cards of tableHTML. */
+const onePlan = (avail) => new Set(avail.flatMap((a) => (a.left ? a.plans.map((p) => p.id) : []))).size <= 1;
+/** "฿32,922/วัน · 3 วัน" folds at the dot, never inside a word */
+const folds = (words) => words.split(' · ').map((x, i, all) => `<span>${x}${i < all.length - 1 ? ' ·' : ''}</span>`).join(' ');
+
+function cardsHTML(shop, s, avail, sel, days) {
+  const free = avail.find((a) => a.left), shared = free ? planTerms(free.plans[0].id, shop, s).slice(1) : [];   // the first line, about cancelling, is on each card
+  const strip = free ? `<ul class="cn-kstrip">${shared.map((t) => `<li class="is-${t.tone}">${icon(t.icon)}<span>${t.text}</span></li>`).join('')}<li class="is-good">${icon('check')}<span>${T('ราคารวมค่าจองแล้ว')}</span></li></ul>` : '';
+  const cards = avail.map((a) => {
+    const m = a.model, shots = modelPhotos(m, shop, 4), facts = specLine(m).split(' · ').slice(1), p = a.left ? a.plans[0] : null, key = p && `${m.id}|${p.id}`, q = p ? sel.get(key) || 0 : 0;
+    const cancel = p && planTerms(p.id, shop, s)[0], warn = (text) => `<p class="cn-kc__free is-warn">${icon('alert')}<span>${text}</span></p>`;
+    const card = `<div class="cn-kc__pic" data-gal>
+        <div class="cn-kc__car" data-car>${shots.map((src, i) => `<button type="button" class="cn-kc__shot" data-model="${m.id}" aria-label="${T('ดูรูป {name}', { name: esc(m.name) })} ${i + 1}/${shots.length}"><img src="${src}" alt="" loading="lazy"></button>`).join('')}</div>
+        ${shots.length > 1 ? `<span class="cn-kc__count" aria-hidden="true"><span data-at>1</span>/${shots.length}</span>` : ''}
+        ${a.left > 0 && a.left <= 2 ? `<span class="cn-kc__left">${T('เหลือ {n} คัน', { n: a.left })}</span>` : ''}<span class="cn-kc__tick" aria-hidden="true">${icon('check')}</span></div>
+      <div class="cn-kc__in"><h3><button type="button" class="cn-kc__name" data-model="${m.id}">${esc(m.name)}</button></h3>
+        <p class="cn-kc__spec">${esc(facts.join(' · '))}${m.tank ? ` · ${T('ถัง {n} ลิตร', { n: m.tank })}` : ''}</p>
+        ${!cancel ? '' : cancel.tone === 'good' ? `<p class="cn-kc__free"><span>${cancel.text}</span></p>` : warn(cancel.text)}
+        ${bigBike(m) ? warn(T('ต้องมีใบขับขี่บิ๊กไบค์')) : ''}
+        ${p?.feeSaved ? C.tag(T('ลูกค้าเดิม ลดค่าจอง {amount}', { amount: baht(p.feeSaved) }), 'good') : ''}</div>`;
+    if (!p) return `<article class="cn-kc is-sold">${card}<p class="cn-kc__sold">${icon('info')}<span>${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : tooShort(a, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(tooShort(a, days)) }) : T('รถเต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</span></p></article>`;
+    /* why it is less, on the line of the price it was */
+    const off = [p.deal && `${p.deal.label} −${p.deal.pct}%`, p.id === 'nonref' && T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) })].filter(Boolean).join(' · ');
+    return `<article class="cn-kc${q ? ' is-on' : ''}">${card}<div class="cn-kc__buy">
+        ${p.payWas || off ? `<p class="cn-kc__was">${p.payWas ? `<s>${baht(p.payWas)}</s> ` : ''}${off ? `<span>${esc(off)}</span>` : ''}</p>` : ''}
+        <div class="cn-kc__price"><b>${baht(p.payTotal)}</b><small>${folds(T('{price}/วัน · {days}', { price: baht(p.payPerDay), days: daysText(days) }))}</small>${p.id === 'full' ? `<small>${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
+        <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(maxQty(), a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(T('จำนวน {model}', { model: esc(m.name) })) })}</div></div></article>`;
+  }).join('');
+  return `<div class="cn-av cn-av--cards"><div class="cn-kmain">${strip}<div class="cn-ks">${cards}</div></div>
+    <aside class="cn-reserve" id="cn-reserve" aria-live="polite"></aside></div>`;
+}
+
+/** the summary beside those cards: each bike picked, the days, the total. Three models or more take a line each, and the button never leaves the screen (styles.css .cn-kr) */
+function summaryHTML({ shop, s, days, avail, picked, money, q, unpriced }) {
+  const bikes = picked.map((l) => { const m = avail.find((a) => a.model.id === l.model).model; return `<li><img src="${modelPhotos(m, shop, 1)[0]}" alt=""><span><b>${esc(m.name)}</b> <small>${bikesText(l.qty)}</small></span></li>`; }).join('');
+  return `<div class="cn-kr">${bikes ? `<ul class="cn-kr__bikes${picked.length > 2 ? ' is-many' : ''}">${bikes}</ul>` : `<p class="cn-kr__none">${T('เลือกจำนวนรถที่ต้องการ แล้วกดจอง')}</p>`}
+    <dl class="cn-kr__days"><div><dt>${T('รับรถ')}</dt><dd>${dDM(s.from)} ${esc(s.pick)}</dd></div><div><dt>${T('คืนรถ')}</dt><dd>${dDM(s.to)} ${esc(s.drop)}</dd></div></dl>
+    ${money ? `<div class="cn-kr__sum"><small>${T('รวม {days}', { days: daysText(days) })}${money.bikes > 1 ? ` · ${bikesText(money.bikes)}` : ''}</small>
+      ${q ? `<b>${baht(q.payTotal)}</b><small>${T('รวมค่าจองแล้ว')} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
+      ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}</div>` : ''}
+    ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
+    <p class="cn-kr__ok">${icon('check')}${T('ยืนยันทันที')}</p></div>`;
+}
+
 function tableHTML(shop, s, avail, sel, days) {
+  if (onePlan(avail)) return cardsHTML(shop, s, avail, sel, days);
   const cards = avail.map((a) => {
     const m = a.model, shots = modelPhotos(m, shop, 4);
     const hot = a.left > 0 && a.left <= 2;   // few left: a red tag on the photo and a red strip above the plans (once per model)
@@ -223,6 +272,8 @@ function tableHTML(shop, s, avail, sel, days) {
     <aside class="cn-reserve" id="cn-reserve" aria-live="polite"></aside>
   </div>`;
 }
+
+export const shopParts = { tableHTML, summaryHTML, faqs, onePlan };   // for shop-cards.test.js
 
 export default {
   head: (sub, app, route) => {
@@ -465,7 +516,8 @@ export default {
         unpriced = '';
       }
       if (q) { asked = ''; unpriced = ''; }
-      reserveEl.innerHTML = `<div class="cn-reserve__in">
+      if (onePlan(avail)) reserveEl.innerHTML = summaryHTML({ shop, s, days, avail, picked, money, q, unpriced });
+      else reserveEl.innerHTML = `<div class="cn-reserve__in">
         ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p>${q ? `<p class="cn-reserve__total">${baht(q.payTotal)}</p><small>${daysText(days)} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
           ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}` : `<p class="cn-reserve__sum">${T('เลือกจำนวนรถที่ต้องการ แล้วกดจอง')}</p>`}
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
@@ -509,7 +561,7 @@ export default {
       const key = box.dataset.qty, [model] = key.split('|');
       return { key, model, box, q: C.qtyButton(box.querySelector('.gk-qty'), { onChange: (n) => {
         sel.set(key, n);
-        box.closest('.cn-bk__plan').classList.toggle('is-on', n > 0);
+        box.closest('.cn-bk__plan, .cn-kc').classList.toggle('is-on', n > 0);
         limits(); paint();
       } }) };
     });
