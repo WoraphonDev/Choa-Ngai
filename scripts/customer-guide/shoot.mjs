@@ -120,6 +120,7 @@ async function firstDay(p) {
 
 /* ---------- 1 · search to booked, the rental, the way back to it ---------- */
 session('main', async (p) => {
+  await p.page(`#/search?city=cnx&${DAYS}`, "document.querySelector('.cn-res__price')");   // the days booked below, so the home page's box has them too
   await p.page('#/home'); await p.s('m01-home', null, { tab: true });
   await p.click('button', 'จุดหมาย', 900); await p.s('m02-dest'); await p.esc();
   await p.click('button', 'วันรับรถ – วันคืนรถ', 900); await p.s('m03-dates'); await p.esc();
