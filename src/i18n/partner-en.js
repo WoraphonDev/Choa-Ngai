@@ -684,7 +684,7 @@ export default {
   "ลูกค้าถามได้ในหน้าร้านก่อนจอง เมื่อตอบ คำถามและคำตอบจะแสดงในหน้าร้านให้ทุกคนเห็น (ไม่แสดงชื่อคนถาม) และคนถามได้รับแจ้งในกระดิ่ง": "Customers can ask on your shop page before booking. Once you answer, the question and answer show on your shop page for everyone (without the asker's name), and the asker gets a notification.",
   "ดูคำถามเพิ่ม": "Show more questions",
   "ตอบครบทุกคำถามแล้ว": "All questions answered",
-  "ยังไม่มีคำถาม ลูกค้าถามได้จากหน้าร้าน {shop}": "No questions yet. Customers can ask on the {shop} page.",
+  "ยังไม่มีคำถาม ลูกค้าถามได้จากหน้า{shop}": "No questions yet. Customers can ask on the {shop} page.",
   "โหลดคำถามไม่ได้ ลองใหม่อีกครั้ง": "Couldn't load the questions. Please try again.",
   "ซ่อนคำถามแล้ว": "Question hidden",
   "ส่งคำตอบแล้ว แสดงในหน้าร้านแล้ว": "Answer sent and live on your shop page",

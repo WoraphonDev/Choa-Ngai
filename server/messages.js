@@ -12,6 +12,7 @@ import { translate } from '../src/i18n/with-dicts.js';
 import { payoutsOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
+import { withShopWord } from '../src/data/shop-word.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
@@ -518,7 +519,7 @@ const TEMPLATES = {
     subject: `ย้ายการจองไป ${p.shop.name} แล้ว · ${p.ref} · ${day(p.pickAt)}–${day(p.returnAt)}`,
     preheader: `${p.shop.name} · รับรถ ${when(p.pickAt)}`,
     headline: 'ย้ายการจองไปร้านใหม่แล้ว',
-    intro: `ร้าน${p.movedFrom.shop}จัดรถให้ไม่ได้และเป็นฝ่ายยกเลิกการจอง ${p.movedFrom.ref} ${p.byTeam ? 'ทีมงานย้ายให้คุณไปที่' : 'คุณย้ายไปที่'}ร้าน${p.shop.name} ใช้หมายเลขการจองและ PIN ด้านล่าง ของเดิมใช้ไม่ได้แล้ว`,
+    intro: `${withShopWord(p.movedFrom.shop)}จัดรถให้ไม่ได้และเป็นฝ่ายยกเลิกการจอง ${p.movedFrom.ref} ${p.byTeam ? 'ทีมงานย้ายให้คุณไปที่' : 'คุณย้ายไปที่'}${withShopWord(p.shop.name)} ใช้หมายเลขการจองและ PIN ด้านล่าง ของเดิมใช้ไม่ได้แล้ว`,
     news: [p.fee?.paid && ['ค่าจอง', `${baht(p.fee.paid)} จ่ายแล้ว ไม่เสียเพิ่ม`, `${baht(p.fee.paid)} จ่ายแล้ว ไม่เสียเพิ่ม`]],
     rules: true,
   }) : langOf(p) === 'en' ? {
@@ -531,7 +532,7 @@ const TEMPLATES = {
     subject: `ยืนยันการจอง ${p.ref} · ${p.shop.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
     preheader: `${p.shop.name} · รับรถ ${when(p.pickAt)}`,
     headline: 'การจองของคุณได้รับการยืนยันแล้ว',
-    intro: `ร้าน${p.shop.name} เตรียมรถไว้ให้คุณแล้ว`,
+    intro: `${withShopWord(p.shop.name)} เตรียมรถไว้ให้คุณแล้ว`,
     rules: true, safe: true,
   }),
   'email.booking_dates_changed': (p, ctx) => {
@@ -556,7 +557,7 @@ const TEMPLATES = {
       subject: `เปลี่ยนวันแล้ว: การจอง ${p.ref} · ${p.shop.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
       preheader: `วันใหม่: รับรถ ${when(p.pickAt)}`,
       headline: 'เปลี่ยนวันการจองเรียบร้อยแล้ว',
-      intro: `ร้าน${p.shop.name} เตรียมรถไว้ให้คุณตามวันใหม่ หมายเลขการจองและ PIN ยังเป็นชุดเดิม`,
+      intro: `${withShopWord(p.shop.name)} เตรียมรถไว้ให้คุณตามวันใหม่ หมายเลขการจองและ PIN ยังเป็นชุดเดิม`,
       news,
     });
   },
@@ -579,7 +580,7 @@ const TEMPLATES = {
         subject: `ยกเลิกการจอง ${p.ref} และจะคืนเงิน ${back} · ${p.shop.name}`,
         preheader: `เงินเข้าหลังเวลารับรถ คุณจะได้เงินคืน ${back} เต็มจำนวน`,
         headline: 'การจองถูกยกเลิก และคุณจะได้เงินคืนเต็มจำนวน',
-        intro: `เงินค่าจองที่ร้าน${p.shop.name}เข้ามาหลังเวลารับรถ เราจึงยืนยันการจองให้ไม่ได้ ทีมงานจะคืนเงินเต็มจำนวนไปยังช่องทางที่คุณจ่าย ไม่มีค่าธรรมเนียม และคุณไม่ต้องทำอะไรเพิ่ม`,
+        intro: `เงินค่าจองที่${withShopWord(p.shop.name)}เข้ามาหลังเวลารับรถ เราจึงยืนยันการจองให้ไม่ได้ ทีมงานจะคืนเงินเต็มจำนวนไปยังช่องทางที่คุณจ่าย ไม่มีค่าธรรมเนียม และคุณไม่ต้องทำอะไรเพิ่ม`,
         news: [['เงินที่จะได้คืน', `<b>${back}</b>`, back]],
         cancelled: true,
       });
@@ -597,7 +598,7 @@ const TEMPLATES = {
       subject: `ร้านยกเลิกการจอง ${p.ref} · ${p.shop.name}`,
       preheader: lead || 'ร้านจัดรถให้ไม่ได้ คุณไม่ต้องจ่ายอะไรให้ร้าน',
       headline: 'ร้านเป็นฝ่ายยกเลิกการจองนี้',
-      intro: `ร้าน${p.shop.name}จัดรถที่คุณจองให้ไม่ได้${p.unanswered ? ' และถึงเวลารับรถแล้วโดยยังไม่ได้เลือกร้านใหม่' : ''} คุณไม่ต้องจ่ายอะไรให้ร้าน`,
+      intro: `${withShopWord(p.shop.name)}จัดรถที่คุณจองให้ไม่ได้${p.unanswered ? ' และถึงเวลารับรถแล้วโดยยังไม่ได้เลือกร้านใหม่' : ''} คุณไม่ต้องจ่ายอะไรให้ร้าน`,
       news: [shopFee, back], cancelled: true,
     });
     return bookingMail(p, ctx, en ? {
@@ -612,8 +613,8 @@ const TEMPLATES = {
       subject: `ยกเลิกการจอง ${p.ref} แล้ว · ${p.shop.name}`,
       preheader: lead || (fee ? `ค่ายกเลิก ${fee}` : 'ยกเลิกฟรี ไม่มีค่าธรรมเนียม'),
       headline: 'ยกเลิกการจองเรียบร้อยแล้ว',
-      intro: p.byTeam ? `ทีมงานยกเลิกการจองนี้ให้และแจ้งร้าน${p.shop.name}แล้ว คุณไม่ต้องไปรับรถ`
-        : `เราแจ้งร้าน${p.shop.name}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
+      intro: p.byTeam ? `ทีมงานยกเลิกการจองนี้ให้และแจ้ง${withShopWord(p.shop.name)}แล้ว คุณไม่ต้องไปรับรถ`
+        : `เราแจ้ง${withShopWord(p.shop.name)}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
       news: [shopFee, back, ...why],
       cancelled: true,
     });
@@ -636,7 +637,7 @@ const TEMPLATES = {
       subject: `${dw}รับรถที่ ${p.shop.name} · ${time(p.pickAt)} น. · ${p.ref}`,
       preheader: `${p.shop.address || p.shop.area} · เปิด ${p.shop.open}–${p.shop.close} น.`,
       headline: `${dw}ได้เวลารับรถแล้ว`,
-      intro: `ร้าน${p.shop.name}รอคุณ ${at} อย่าลืมบัตรประชาชนหรือพาสปอร์ต${p.licence === 'none' ? '' : ' ใบขับขี่'} และ PIN ในอีเมลยืนยันการจอง`,
+      intro: `${withShopWord(p.shop.name)}รอคุณ ${at} อย่าลืมบัตรประชาชนหรือพาสปอร์ต${p.licence === 'none' ? '' : ' ใบขับขี่'} และ PIN ในอีเมลยืนยันการจอง`,
       news: [['ไปให้ทันเวลา', `<b>${at}</b>`, at], pay],
       optional: true, rules: true, more: joinMore(addonIdeas(p, ctx), tripIdeas(p, ctx)),
     });
@@ -654,7 +655,7 @@ const TEMPLATES = {
       subject: `${dw}คืนรถที่ ${p.shop.name} ก่อน ${time(p.returnAt)} น. · ${p.ref}`,
       preheader: 'คืนช้าอาจมีค่าเช่าเพิ่ม ถ้าต้องการเช่าต่อ ส่งข้อความถึงร้านก่อน',
       headline: `${dw}ครบกำหนดคืนรถ`,
-      intro: `คืนรถที่ร้าน${p.shop.name}ภายใน ${by} เติมน้ำมันตามที่รับมา ถ้าอยากเช่าต่อหรือจะคืนช้า ส่งข้อความถึงร้านก่อน`,
+      intro: `คืนรถที่${withShopWord(p.shop.name)}ภายใน ${by} เติมน้ำมันตามที่รับมา ถ้าอยากเช่าต่อหรือจะคืนช้า ส่งข้อความถึงร้านก่อน`,
       news: [['คืนรถภายใน', `<b>${by}</b>`, by]],
       optional: true,
     });
@@ -739,7 +740,7 @@ const TEMPLATES = {
     const link = `${siteUrl}/#/trips/${encodeURIComponent(p.ref)}`, off = `${siteUrl}/#/account/emails`;
     const dates = `${day(p.pickAt, L)}–${day(p.returnAt, L)}`;
     const subject = en ? `How was your rental at ${p.shop.name}?` : `การเช่าที่ ${p.shop.name} เป็นอย่างไรบ้าง`;
-    const thanks = en ? `Thanks for renting with ${p.shop.name} (${dates}).` : `ขอบคุณที่เช่ารถกับร้าน${p.shop.name} (${dates})`;
+    const thanks = en ? `Thanks for renting with ${p.shop.name} (${dates}).` : `ขอบคุณที่เช่ารถกับ${withShopWord(p.shop.name)} (${dates})`;
     const ask = en ? 'A quick rating takes under a minute. It helps other travellers choose, and helps good shops get noticed.'
       : 'ให้คะแนนสั้นๆ ไม่ถึงนาที ช่วยนักเดินทางคนอื่นเลือกร้าน และช่วยร้านดีๆ ให้คนเห็นมากขึ้น';
     const write = en ? 'Write a review' : 'เขียนรีวิว';
@@ -958,7 +959,7 @@ const TEMPLATES = {
       subject: `ร้านยังจัดรถให้ไม่ได้: การจอง ${p.ref} · ${p.shop.name}`,
       preheader: 'ยกเลิกฟรี หรือย้ายไปร้านอื่นที่มีรถว่างได้',
       headline: 'ร้านยังยืนยันรถให้คุณไม่ได้',
-      intro: `ระบบของร้าน${p.shop.name}แจ้งว่ารถที่คุณจองอาจไม่ว่าง และร้านยังจัดคันทดแทนไม่ทันเวลา การจองของคุณยังอยู่ แต่ตอนนี้คุณยกเลิกได้ฟรี หรือย้ายไปร้านอื่นที่มีรถว่างวันเดียวกันได้จากหน้าการจอง ทีมงาน ${BRAND} กำลังติดต่อร้านให้อยู่`,
+      intro: `ระบบของ${withShopWord(p.shop.name)}แจ้งว่ารถที่คุณจองอาจไม่ว่าง และร้านยังจัดคันทดแทนไม่ทันเวลา การจองของคุณยังอยู่ แต่ตอนนี้คุณยกเลิกได้ฟรี หรือย้ายไปร้านอื่นที่มีรถว่างวันเดียวกันได้จากหน้าการจอง ทีมงาน ${BRAND} กำลังติดต่อร้านให้อยู่`,
       news: [['การยกเลิก', '<b>ฟรี</b>', 'ฟรี']],
     });
   },
@@ -970,7 +971,7 @@ const TEMPLATES = {
   } : {
     subject: `ร้านจัดรถให้ได้แล้ว: การจอง ${p.ref} · ${p.shop.name}`,
     preheader: `รับรถ ${when(p.pickAt)}`, headline: 'ร้านจัดรถให้คุณได้แล้ว',
-    intro: `ร้าน${p.shop.name}หารถให้คุณได้แล้ว การจองเป็นไปตามเดิม หมายเลขการจองและ PIN ชุดเดิม ไม่ต้องเลือกอะไรแล้ว`,
+    intro: `${withShopWord(p.shop.name)}หารถให้คุณได้แล้ว การจองเป็นไปตามเดิม หมายเลขการจองและ PIN ชุดเดิม ไม่ต้องเลือกอะไรแล้ว`,
   }),
   /* the traveller never came (0093): by the shop or the team. The booking fee is not refunded, and how to say it is wrong */
   'email.booking_no_show': (p, ctx) => {
@@ -983,7 +984,7 @@ const TEMPLATES = {
     } : {
       subject: `บันทึกว่าไม่ได้มารับรถ: การจอง ${p.ref} · ${p.shop.name}`,
       preheader: 'ถ้าไม่ถูกต้อง แจ้งได้จากหน้าการจอง', headline: 'บันทึกว่าคุณไม่ได้มารับรถ',
-      intro: `${p.byTeam ? 'ทีมงาน' : `ร้าน${p.shop.name}`}บันทึกว่าไม่มีคนมารับรถตามเวลา ${when(p.pickAt)} รถจึงเปิดให้คนอื่นจองแล้ว ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจอง หรือติดต่อทีมงานโดยเร็วที่สุด`,
+      intro: `${p.byTeam ? 'ทีมงาน' : withShopWord(p.shop.name)}บันทึกว่าไม่มีคนมารับรถตามเวลา ${when(p.pickAt)} รถจึงเปิดให้คนอื่นจองแล้ว ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจอง หรือติดต่อทีมงานโดยเร็วที่สุด`,
       news: [feeNews(p, false)], cancelled: true,
     });
   },
@@ -994,7 +995,7 @@ const TEMPLATES = {
   } : {
     subject: `การจองกลับมาใช้ได้แล้ว: ${p.ref} · ${p.shop.name}`,
     preheader: `รับรถ ${when(p.pickAt)}`, headline: 'การจองของคุณยืนยันแล้วเหมือนเดิม',
-    intro: `ทีมงานแก้รายการ "ไม่มารับรถ" ของการจองนี้ให้แล้ว ร้าน${p.shop.name}ยังมีรถให้คุณ หมายเลขการจองและ PIN ชุดเดิม`,
+    intro: `ทีมงานแก้รายการ "ไม่มารับรถ" ของการจองนี้ให้แล้ว ${withShopWord(p.shop.name)}ยังมีรถให้คุณ หมายเลขการจองและ PIN ชุดเดิม`,
   }),
   'email.shop_booking_no_show': (p, ctx) => shopMail(p, ctx, langOf(p) === 'en' ? {
     subject: `Not picked up ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
@@ -1287,7 +1288,7 @@ const TEMPLATES = {
         'If you know this sign-in, there is nothing to do.'],
       link: `${ctx.shopUrl}#/${p.self ? 'sign-in' : 'team'}`, cta: p.self ? 'See how I sign in' : 'Open the Team page',
     } : {
-      subject: p.self ? `คุณเข้าเว็บร้าน ${shops} จากเครื่องใหม่` : `${p.name || p.account} เข้าเว็บร้าน ${shops} จากเครื่องใหม่`,
+      subject: p.self ? `คุณเข้าเว็บ${withShopWord(shops, ' ')} จากเครื่องใหม่` : `${p.name || p.account} เข้าเว็บ${withShopWord(shops, ' ')} จากเครื่องใหม่`,
       headline: 'มีการเข้าเว็บร้านจากเครื่องใหม่',
       lines: [`ใคร: ${who}`, `เมื่อ: ${at}`, `อุปกรณ์: ${device}`, `ร้าน: ${shops}`,
         p.self ? `ถ้าไม่ใช่คุณ ติดต่อทีมงานทันทีเพื่อให้ออกจากระบบทุกเครื่อง: ${help}`
@@ -1339,7 +1340,7 @@ const TEMPLATES = {
     } : {
       subject: `เชิญร่วมทีม ${p.shopName} บน ${BRAND}`,
       headline: `ร่วมทีมของ ${p.shopName}`,
-      lines: [`${by}ช่วยดูแลร้าน ${p.shopName} บน ${BRAND} ในบทบาท${p.role === 'manager' ? 'ผู้จัดการ' : 'พนักงาน'}`,
+      lines: [`${by}ช่วยดูแล${withShopWord(p.shopName, ' ')} บน ${BRAND} ในบทบาท${p.role === 'manager' ? 'ผู้จัดการ' : 'พนักงาน'}`,
         `เข้าสู่ระบบด้วยอีเมลนี้ (${p.to}) แล้วกด "รับคำเชิญ" คำเชิญเปิดถึง ${day}`,
         p.role === 'manager' ? 'ผู้จัดการดูแลการจอง ข้อความ ราคา ข้อมูลร้าน โปรโมต และเชิญพนักงานได้'
           : 'พนักงานดูแลการจอง รับ–คืนรถ ข้อความ รีวิว และคำถามของลูกค้า'],
@@ -1357,7 +1358,7 @@ const TEMPLATES = {
   } : {
     subject: `${p.shopName}: มีการเชิญผู้จัดการ`,
     headline: 'มีการเชิญผู้จัดการคนใหม่เข้าร้านของคุณ',
-    lines: [`${p.inviter ? `คุณ${p.inviter}` : 'เจ้าของอีกคน'}เชิญ ${p.invited} เป็นผู้จัดการของร้าน ${p.shopName} บน ${BRAND}`,
+    lines: [`${p.inviter ? `คุณ${p.inviter}` : 'เจ้าของอีกคน'}เชิญ ${p.invited} เป็นผู้จัดการของ${withShopWord(p.shopName, ' ')} บน ${BRAND}`,
       'ผู้จัดการดูแลการจอง ราคา ข้อมูลร้าน และโปรโมตได้ ถ้าไม่ได้คาดไว้ ให้ยกเลิกคำเชิญในเว็บร้าน หน้าพนักงาน'],
     cta: 'เปิดหน้าพนักงาน', link: `${ctx.shopUrl}#/team`,
   }),
@@ -1418,7 +1419,7 @@ const TEMPLATES = {
       'Please take them out of:', ...p.fields.map((f) => `• ${f}`), 'Customers see your phone number once their booking is confirmed.'],
     link: `${ctx.shopUrl}#/details`, cta: 'Open my shop details',
   } : {
-    subject: `แก้ข้อความในหน้าร้าน ${p.shopName}`,
+    subject: `แก้ข้อความในหน้า${withShopWord(p.shopName, ' ')}`,
     headline: 'ข้อความของร้านมีช่องทางติดต่ออยู่',
     lines: ['ข้อความที่ลูกค้าทุกคนเห็นใส่เบอร์โทร LINE อีเมล หรือลิงก์ไม่ได้ ตอนนี้เราซ่อนส่วนนั้นไว้ ข้อความส่วนอื่นยังแสดงตามเดิม',
       'ช่องที่ต้องแก้:', ...p.fields.map((f) => `• ${f}`), 'ลูกค้าเห็นเบอร์ของร้านเมื่อการจองยืนยันแล้ว'],
@@ -1558,6 +1559,9 @@ const TEMPLATES = {
     ? `Your ${BRAND} sign-in code is ${p.code}. It works for ${minutesLeft(p, 5)} minutes. Never share this code.`
     : `รหัสเข้าสู่ระบบ ${BRAND} ${p.code} ใช้ได้ ${minutesLeft(p, 5)} นาที ห้ามบอกรหัสนี้กับใคร` }),
 };
+
+/** every message there is, for a test that reads them all */
+export const EVENTS = Object.keys(TEMPLATES);
 
 export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:5192' }) {
   const t = TEMPLATES[eventType];
