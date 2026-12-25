@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { FIX_REASONS, MAX_DOC_NO, MAX_TAX_PDF, splitVat, taxState } from '../../src/data/tax-invoice.js';
+import { FIX_REASONS, MAX_DOC_NO, MAX_TAX_PDF, neverBegan, splitVat, taxState } from '../../src/data/tax-invoice.js';
 import { withCtx } from '../db.js';
 import { cleanDocument, cleanName } from '../lib/documents.js';
 import { contactShown } from '../lib/contact.js';
@@ -39,7 +39,7 @@ export async function tellShop(tx, b, news, total = b.totalAmount) {
   const guest = shortName(b.guest?.firstName, b.guest?.lastName), asked = news === 'asked';
   const [shop] = await tx`select language from shop.shops where id = ${b.shopId}`;
   await tx`select booking.queue_shop_mail(${b.id}, 'email.shop_tax_invoice', ${tx.json({ lang: shop.language === 'en' ? 'en' : 'th', ref: b.refNo, guest, bikes: bikes(b),
-    total, corrected: !asked, ready: taxState('requested', b) === 'todo' })})`;
+    total, corrected: !asked, ready: taxState('requested', b) === 'todo', ...(b.rentalId && { starts: b.pickAt }) })})`;
   await teamBell(tx, b.shopId, 'booking', asked ? `${guest} ขอใบกำกับภาษี` : `${guest} แก้ข้อมูลใบกำกับภาษีแล้ว`, `${b.refNo} · ${bikes(b)}`, `/partner/#/tax-invoices?ref=${b.refNo}`,
     { managers: true, event: 'tax_invoice' });
 }
@@ -159,10 +159,10 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
   const shown = async (tx, sid, { t, b, state, paidOn, ext, later, taxCan, minOn }) => {
     const seller = t.status === 'issued' ? null : await sellerOf(tx, sid);
     /* the paper was never issued and the booking is off: nothing left to send it for (lib/contact.js) */
-    const noMail = (x) => (t.status !== 'issued' && !contactShown(b) ? { ...x, email: null } : x), doc = docOf(t, paperOf(b, { seller, moneyOn: paidOn, ext, later }));
+    const noMail = (x) => (t.status !== 'issued' && (state === 'gone' || !contactShown(b)) ? { ...x, email: null } : x), doc = docOf(t, paperOf(b, { seller, moneyOn: paidOn, ext, later }));
     return {
       id: t.id, state, status: t.status, fixReason: t.fixReason, requestedAt: t.requestedAt, rowVersion: t.rowVersion, later, buyer: noMail(buyerOf(t)),
-      booking: { ref: b.refNo, status: b.status, paymentMode: b.paymentMode, paidOn, cancelledAt: b.cancelledAt }, doc: { ...doc, buyer: noMail(doc.buyer) },
+      booking: { ref: b.refNo, status: b.status, paymentMode: b.paymentMode, paidOn, cancelledAt: b.cancelledAt, ...(b.rentalId && { partOf: b.partOf.ref, starts: b.pickAt }) }, unused: neverBegan(b), doc: { ...doc, buyer: noMail(doc.buyer) },
       ...(state === 'todo' ? { suggestedNo: await suggestNo(tx, { id: sid, slug: b.shopSlug }), sellerReady: !!seller, minOn, maxOn: todayTh(), mayIssue: taxCan === 'yes' } : {}),
     };
   };
@@ -173,7 +173,7 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
       select t.id, t.status, t.buyer_name, t.requested_at, t.fix_reason, t.doc_no, t.issued_on::text as issued_on, t.booking_id is null as later,
              coalesce(t.total_amount, case when t.booking_id is null then 0 else b.total_amount end + coalesce((select sum(e.total_amount) from booking.extensions e   -- as extensionsFor (0099)
                where e.booking_id = b.id and e.status = 'accepted' and e.tax_invoice_id is null and booking.tax_can_on(b.id, (e.ended_at at time zone 'Asia/Bangkok')::date) <> 'no'), 0))::bigint as total,
-             b.ref_no, b.status as booking_status, b.payment_mode, b.picked_up_at, b.pick_at,
+             b.ref_no, b.status as booking_status, b.payment_mode, b.picked_up_at, b.pick_at, b.rental_id, b.returned_at,
              case when t.booking_id is not null then booking.tax_invoice_can(b.id) else (select booking.tax_can_on(b.id, (max(e.ended_at) at time zone 'Asia/Bangkok')::date) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted') end as tax_can,
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes
@@ -181,7 +181,7 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
        where t.shop_id = ${sid} and t.archived_at is null and not b.unconfirmed and b.status <> 'awaiting_payment'
          and (b.status <> 'cancelled' or b.payment_mode <> 'pay_now' or booking.money_on(b.id) is not null)
        order by t.status = 'issued', t.requested_at desc limit 500`;
-    return c.json({ vat, items: rows.map(({ bookingStatus, pickedUpAt, taxCan, ...x }) => ({ ...x, state: taxState(x.status, { status: bookingStatus, paymentMode: x.paymentMode, pickedUpAt, taxCan }) })) });
+    return c.json({ vat, items: rows.map(({ bookingStatus, pickedUpAt, taxCan, rentalId, returnedAt, ...x }) => { const b = { status: bookingStatus, paymentMode: x.paymentMode, pickedUpAt, taxCan, rentalId, returnedAt }; return { ...x, unused: neverBegan(b), state: taxState(x.status, b) }; }) });
   }));
 
   r.get('/tax-invoices/:id', (c) => asLead(c, async (tx, sid) => c.json(await shown(tx, sid, await one(tx, c, sid)))));

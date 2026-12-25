@@ -79,9 +79,9 @@ const TAX = { later: [T('ขอแล้ว'), 'plain'], todo: [T('รอร้�
 const taxBox = (b, shop) => {
   const t = b.taxInvoice, s = t?.state;
   if (!store.remote || (!t && !(shop.vat && mayAskTax({ status: b.apiStatus, taxCan: b.taxCan })))) return '';
-  const say = !t ? T('ร้านเป็นผู้ออกให้ · ราคาเท่าเดิม') : { later: T('ร้านออกให้หลังรับเงินตอนรับรถ'), todo: T('ร้านได้รับคำขอแล้ว ออกเมื่อไรจะแจ้งทางอีเมล'),
+  const say = !t ? T('ร้านเป็นผู้ออกให้ · ราคาเท่าเดิม') : { later: b.partOf ? T('ร้านออกให้เมื่อวันที่ต่อเริ่มแล้ว') : T('ร้านออกให้หลังรับเงินตอนรับรถ'), todo: T('ร้านได้รับคำขอแล้ว ออกเมื่อไรจะแจ้งทางอีเมล'),
     fix: T('ร้านแจ้งว่า: {why}', { why: `<b>${FIX_WORDS[t.fixReason]}</b>` }), done: T('เลขที่ {no} · {date}', { no: esc(t.docNo), date: dShort(t.issuedOn) }),
-    credit: T('เลขที่ {no} · การจองยกเลิกแล้ว สอบถามร้านเรื่องเอกสารได้', { no: esc(t.docNo) }), gone: T('การจองยกเลิกแล้ว ร้านไม่ต้องออกเอกสาร'),
+    credit: T('เลขที่ {no} · การจองยกเลิกแล้ว สอบถามร้านเรื่องเอกสารได้', { no: esc(t.docNo) }), gone: b.partOf && b.status === 'done' ? T('คืนรถก่อนวันที่ต่อเริ่ม ร้านไม่ต้องออกเอกสาร') : T('การจองยกเลิกแล้ว ร้านไม่ต้องออกเอกสาร'),
     unable: T('ร้านออกใบกำกับภาษีให้ยอดนี้ไม่ได้ เพราะไม่ได้อยู่ในช่วงที่ร้านจด VAT') }[s], over = s === 'gone' || s === 'unable';
   const acts = !t ? C.btn(T('ขอใบกำกับภาษี'), { size: 'sm', icon: 'file', attrs: 'data-act="taxask" aria-haspopup="dialog"' })
     : over ? C.btn(T('ลบข้อมูลที่กรอกไว้'), { size: 'sm', variant: 'ghost', attrs: 'data-act="taxdrop"' })
