@@ -305,6 +305,13 @@ T('the team moves it for the traveller: agreed, with a reason, all or nothing, i
   assert.equal((await w.owner`select count(*)::int as n from sys.audit_log where action = 'booking.move' and entity_id = ${b.id}::text and reason = ${REASON}`)[0].n, 1);
   assert.equal((await team(b, 'move', body)).status, 409);
 });
+T('the reason kept when the team moves it says ร้าน once, whatever the new shop is called (0106)', async () => {
+  for (const [name, said] of [['ร้านทดสอบ', 'ร้านทดสอบ'], ['  ร้านทดสอบ', 'ร้านทดสอบ'], ['นิมมาน วีลส์', 'ร้าน นิมมาน วีลส์']]) {
+    const b = await paid(), to = await w.newShop(); await w.owner`update shop.shops set name_th = ${name} where id = ${to.id}`; await cant(b);
+    const r = await team(b, 'move', { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }], agreed: true, reason: REASON }); assert.equal(r.status, 201, r.text);
+    assert.equal((await w.row(b.ref)).cancelReason, `ร้านจัดรถให้ไม่ได้ ทีมงานย้ายไป${said} (การจอง ${r.json.booking.refNo})`);
+  }
+});
 T('the back office\'s role got no more of the tables, only functions that ask for the team and a reason', async () => {
   const b = await paid(); await cant(b);
   const { connect } = await import('../db.js'), db = connect(process.env.DATABASE_ADMIN_URL, { max: 1 });

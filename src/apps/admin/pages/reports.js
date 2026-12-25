@@ -59,15 +59,16 @@ export default {
         <div class="cn-rep__legend"><span><i class="cn-rep__sw"></i>ทั้งเดือน</span><span><i class="cn-rep__sw is-part"></i>เดือนนี้ ถึง ${today}</span></div>`;
     };
     const cityHTML = () => {
-      const t = d.totals, rate = t.bookings ? t.cancelled / t.bookings : 0, most = Math.max(1, ...d.byCity.map((c) => c.bookings));
+      const cities = d.byCity.filter((c) => c.bookings);   // one with only money in these months is in the fee's table
+      const t = d.totals, rate = t.bookings ? t.cancelled / t.bookings : 0, most = Math.max(1, ...cities.map((c) => c.bookings));
       const hi = (c) => c.bookings >= 10 && c.cancelled / c.bookings >= rate * 1.5;   // half as many again as the average, on enough bookings
       const flag = (c) => (hi(c) ? `<span class="cn-rep__flag">${icon('flag')}${pct(c.cancelled, c.bookings)}</span>` : pct(c.cancelled, c.bookings));
       return `<table class="cn-rep__tbl cn-rep__wide"><thead><tr><th>เมือง</th><th>ร้านที่เปิด</th><th>การจอง</th><th>สัดส่วน</th><th>ค่าเช่า</th><th>ยกเลิก</th></tr></thead>
-        <tbody>${d.byCity.map((c) => `<tr><td><b>${esc(c.nameTh)}</b></td><td>${N(c.shops)}</td><td>${N(c.bookings)}</td>
+        <tbody>${cities.map((c) => `<tr><td><b>${esc(c.nameTh)}</b></td><td>${N(c.shops)}</td><td>${N(c.bookings)}</td>
           <td><span class="cn-rep__share"><span class="cn-rep__track"><i style="width:${(100 * c.bookings / most).toFixed(1)}%"></i></span><span>${pct(c.bookings, t.bookings)}</span></span></td>
           <td>${B(c.value)}</td><td>${flag(c)}</td></tr>`).join('')}</tbody>
-        ${d.byCity.length > 1 ? `<tfoot><tr><td>รวม ${d.byCity.length} เมือง</td><td>${N(d.byCity.reduce((a, c) => a + c.shops, 0))}</td><td>${N(t.bookings)}</td><td></td><td>${B(t.value)}</td><td>${pct(t.cancelled, t.bookings)}</td></tr></tfoot>` : ''}</table>
-        <div class="cn-rep__cards">${d.byCity.map((c) => `<div><b>${esc(c.nameTh)}</b><b>${N(c.bookings)} การจอง</b>
+        ${cities.length > 1 ? `<tfoot><tr><td>รวม ${cities.length} เมือง</td><td>${N(cities.reduce((a, c) => a + c.shops, 0))}</td><td>${N(t.bookings)}</td><td></td><td>${B(t.value)}</td><td>${pct(t.cancelled, t.bookings)}</td></tr></tfoot>` : ''}</table>
+        <div class="cn-rep__cards">${cities.map((c) => `<div><b>${esc(c.nameTh)}</b><b>${N(c.bookings)} การจอง</b>
           <small>${N(c.shops)} ร้านที่เปิด · ${B(c.value)}</small><small>${hi(c) ? flag(c) : `ยกเลิก ${pct(c.cancelled, c.bookings)}`}</small>
           <span class="cn-rep__share"><span class="cn-rep__track"><i style="width:${(100 * c.bookings / most).toFixed(1)}%"></i></span><span>${pct(c.bookings, t.bookings)}</span></span></div>`).join('')}</div>`;
     };
@@ -76,7 +77,7 @@ export default {
       <tbody>${rows.map(([label, value, f]) => `<tr><td><b>${label}</b></td><td>${B(value)}</td><td>${B(f.collected)}</td><td>${f.refunds ? `−${B(f.refunds)}` : B(0)}</td><td><b>${B(f.net)}</b></td></tr>`).join('')}</tbody>
       <tfoot><tr><td>รวม</td><td>${B(d.totals.value)}</td><td>${B(d.totals.fees.collected)}</td><td>${d.totals.fees.refunds ? `−${B(d.totals.fees.refunds)}` : B(0)}</td><td>${B(d.totals.fees.net)}</td></tr></tfoot></table></div>`;
     const feesHTML = () => `<section class="gk-card cn-rep__card" data-fees><header><h2 class="cn-h3">ค่าจองที่ลูกค้าจ่ายให้เว็บ</h2>
-        <p class="cn-muted">เก็บได้ ต้องคืน และสุทธิเป็นค่าจอง แยกจากค่าเช่าที่ลูกค้าจ่ายร้าน · ค่าจองนับตามวันที่จ่าย ค่าเช่านับตามวันที่จอง · ต้องคืน = ยอดที่บันทึกไว้ว่าต้องคืนลูกค้า · การจองที่ย้ายร้านนับค่าจองครั้งเดียวที่ร้านใหม่ · การจองก่อนมีค่าจองนับเป็น 0</p></header>
+        <p class="cn-muted">เก็บได้ ต้องคืน และสุทธิเป็นค่าจอง แยกจากค่าเช่าที่ลูกค้าจ่ายร้าน · ค่าจองนับวันที่จ่าย ส่วนต่างจากการเปลี่ยนวันนับวันที่จ่ายส่วนต่าง ต้องคืนนับวันที่บันทึกว่าต้องคืน เดือนที่จบแล้วจึงไม่เปลี่ยน · ค่าเช่านับตามวันที่จอง · การจองที่ย้ายร้านนับเงินครั้งเดียว ที่เมืองของร้านตอนจ่าย · การจองก่อนมีค่าจองนับเป็น 0</p></header>
         ${feeRows(d.months.map((m) => [monthOf(m.month, { month: 'short', year: 'numeric' }), m.value, m.fees]), 'เดือน')}
         ${feeRows(d.byCity.map((x) => [esc(x.nameTh), x.value, x.fees]), 'เมือง')}</section>`;
     const overview = () => {
@@ -131,8 +132,9 @@ export default {
 
     const draw = () => {
       if (!d) return;
-      box.querySelector('[data-csv]').disabled = !d.totals.bookings;
-      body.innerHTML = !d.totals.bookings
+      const some = d.totals.bookings || d.totals.fees.collected || d.totals.fees.refunds;   // money may come in for older bookings
+      box.querySelector('[data-csv]').disabled = !some;
+      body.innerHTML = !some
         ? C.empty('calendar', 'ยังไม่มีการจองในช่วงนี้', city ? 'ลองเลือกทุกเมือง หรือช่วงเวลาที่ยาวขึ้น' : 'ลองเลือกช่วงเวลาที่ยาวขึ้น')
         : tab === 'cancel' ? cancelTab() : overview();
       const l = body.querySelector('[data-line]');
@@ -158,7 +160,7 @@ export default {
 
     /* CSV of what the report shows: the months, then the cities, then who cancelled (UTF-8 with a BOM, so Excel reads Thai) */
     const csv = () => {
-      const FEE_COLS = ['ค่าจองที่เก็บได้ (บาท)', 'ค่าจองที่ต้องคืน (บาท)', 'ค่าจองสุทธิ (บาท)'], feeCells = (f) => [f.collected, f.refunds, f.net];
+      const FEE_COLS = ['ค่าจองที่เก็บได้ (บาท นับวันที่จ่าย)', 'ค่าจองที่ต้องคืน (บาท นับวันที่บันทึก)', 'ค่าจองสุทธิ (บาท)'], feeCells = (f) => [f.collected, f.refunds, f.net];
       const q = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
       const lines = [['เดือน', 'การจอง', 'ยกเลิก', 'ค่าเช่า (บาท)', ...FEE_COLS], ...d.months.map((m) => [m.month, m.bookings, m.cancelled, Math.round(m.value), ...feeCells(m.fees)]), [],
         ['เมือง', 'ร้านที่เปิด', 'การจอง', 'ยกเลิก', 'ค่าเช่า (บาท)', ...FEE_COLS], ...d.byCity.map((c) => [c.nameTh, c.shops, c.bookings, c.cancelled, Math.round(c.value), ...feeCells(c.fees)]), [],
