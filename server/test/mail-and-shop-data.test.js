@@ -100,6 +100,10 @@ for (const [how, move] of Object.entries(MOVES)) {
     for (const language of LANGS) {
       const shop = await w.newShop(), trip = await w.newTrip(shop); await w.owner`update shop.shops set language = ${language} where id = ${shop.id}`;
       const b = await paid({ shop, extra: { package: { id: trip.packageId, departureId: trip.departureId, day: day(30), adults: 1 } } }), to = await w.newShop();
+      /* the chat with the first shop: open while booked, and its bell and email on */
+      await w.owner`insert into shop.notify_prefs (shop_id, user_id, event, bell, email) values (${shop.id}, ${w.boss.id}, 'message', true, true) on conflict do nothing`;
+      const say = async (body) => { const x = await w.api('/me/threads', { token: b.who.token, method: 'POST', body: { shop: shop.slug, booking: b.ref, body } }); assert.equal(x.status, 201, x.text); return x.json; };
+      const { threadId } = await say('เบอร์ผม 081-234-5678');
       await cant(b);
       const r = await move(b, to); assert.equal(r.status, 201, r.text);
       const made = r.json.booking, [tb] = await w.owner`select id from tour.bookings where bike_booking_id = ${b.id}`;
@@ -111,6 +115,11 @@ for (const [how, move] of Object.entries(MOVES)) {
       for (const [what, x] of [['booking', one], ['list', await w.shopApi(shop, '/bookings?detail=1')], ['short list', await w.shopApi(shop, '/bookings')], ['overview', await w.shopApi(shop, '/overview')], ['bell', await w.shopApi(shop, '/notifications?limit=30')], ['trips', tours]]) {
         assert.equal(x.status, 200, `${what} ${x.text}`); keeps(what, x.text);
       }
+      /* nor by the chat, before or after they write again, nor in what is written down for its months */
+      await say('ขอบคุณครับ โทร 081-234-5678');
+      for (const path of ['/threads?messages=1', '/threads', `/threads/${threadId}`, '/notifications?limit=30', '/commission-report', '/badge']) { const x = await w.shopApi(shop, path); assert.equal(x.status, 200, `${path} ${x.text}`); keeps(path, x.text); assert.doesNotMatch(x.text, /081-234-5678/, path); }
+      const rang = await w.owner`select event_type, payload from sys.outbox where aggregate_id = ${shop.id} and event_type = 'email.shop_bell'`; assert.ok(rang.length);
+      for (const m of rang) { const x = render(m.eventType, m.payload, SITE); keeps('bell email', x.subject + x.text + x.html); assert.doesNotMatch(x.subject + x.text + x.html, /081-234-5678/); }
       const sent = [...await w.mails(b.id), ...await w.mails(tb.id)].filter((m) => m.eventType.startsWith('email.shop_'));
       assert.deepEqual([...new Set(sent.map((m) => m.eventType))].filter((k) => /cancelled/.test(k)).sort(), ['email.shop_booking_cancelled', ...(how === 'by the traveller' ? ['email.shop_tour_cancelled'] : [])]);   // moved by the team, the trip is named in the first email
       for (const m of sent) { keeps(m.eventType, JSON.stringify(m.payload)); const x = render(m.eventType, m.payload, SITE); keeps(m.eventType, x.subject + x.text + x.html); }

@@ -252,6 +252,8 @@ describe('contacts by where the booking stands', { skip: SKIP }, () => {
     const sent = await say(who, `ลืมของไว้ โทร ${NUMBER}`); assert.deepEqual([sent.json.message.body, sent.json.open, sent.json.sendOpen], [`ลืมของไว้ โทร ${HIDDEN_CONTACT}`, true, false]);
     const mail = JSON.stringify(await w.owner`select payload from sys.outbox where event_type = 'email.shop_bell' and aggregate_id = ${shop.id}`);
     assert.match(await bells(who), /สมชาย/); assert.doesNotMatch(await bells(who) + mail + (await shopSees(who)).text, /ใจดี|0812345678|081-234-5678/);
+    const rung = await w.owner`select event_type, payload from sys.outbox where event_type = 'email.shop_bell' and aggregate_id = ${shop.id}`; assert.ok(rung.length);   // as it is read, not only as it is kept
+    for (const m of rung) { const x = render(m.eventType, m.payload, { siteUrl: 'https://example.test', shopUrl: 'https://example.test/partner/', partnerUrl: 'https://example.test/partner/' }); assert.match(x.text, /สมชาย/); assert.doesNotMatch(x.subject + x.text + x.html, /ใจดี|0812345678|081-234-5678/); }
     const no = await upload('/api/me/threads/images', who, { slug: shop.slug }); assert.deepEqual([no.status, (await no.json()).error], [409, 'chat_images_closed']);
     const said = await answer(who, `โทร ${NUMBER} ได้เลย`); assert.equal(said.json.message.body, `โทร ${NUMBER} ได้เลย`); assert.equal(last(await guestSees(who)), `โทร ${NUMBER} ได้เลย`);
     assert.equal((await upload(`/api/partner/threads/${await thread(who)}/images`, w.boss, { shop: shop.id })).status, 201);
