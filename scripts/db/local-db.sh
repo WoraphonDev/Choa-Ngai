@@ -6,6 +6,8 @@
 #   scripts/db/local-db.sh env     พิมพ์ค่า DATABASE_URL ที่ API ใช้
 #   scripts/db/local-db.sh test    สร้างฐานข้อมูล chounngang_test ใหม่จาก migration + seed (ราว 2 วินาที) ให้เทสต์ใช้
 #                                  แทนฐานข้อมูลที่เปิดดูหน้าเว็บ: เทสต์จึงไม่ทิ้งข้อมูลไว้ใน dev (scripts/db/test-api.sh เรียกให้)
+#                                  ไม่ได้ตั้ง CN_DB_PORT = ทำเฉพาะเมื่อเซิร์ฟเวอร์ที่พอร์ตเริ่มต้นเป็นของโฟลเดอร์นี้
+# หลายโฟลเดอร์ (worktree) บนเครื่องเดียวกัน: ให้แต่ละโฟลเดอร์ตั้ง CN_DB_PORT ของตัวเอง ทั้งตอน start และตอนรันเทสต์
 # ถ้าเครื่องไม่มี PostGIS จะใช้ตัวแทนชั่วคราว (db/dev/postgis-shim.sql): พิกัดเก็บเป็นข้อความ "POINT(lng lat)"
 # และ st_x / st_y / st_distance คำนวณเอง พอสำหรับพัฒนา แต่ production ต้องใช้ PostGIS จริง
 set -euo pipefail
@@ -21,6 +23,28 @@ envs() {
   echo "DATABASE_URL=postgres://chounngang_api:dev@localhost:$PORT/$db"
   echo "DATABASE_WORKER_URL=postgres://chounngang_worker:dev@localhost:$PORT/$db"
   echo "DATABASE_ADMIN_URL=postgres://chounngang_admin:dev@localhost:$PORT/$db"
+}
+
+# before `test` drops anything: with no CN_DB_PORT the server at the default port may be another folder's. It is asked where
+# its data is, and only this folder's own will do (-ef: the same directory, through symlinks too)
+only_ours() {
+  [ -n "${CN_DB_PORT:-}" ] && return 0
+  local at
+  if ! at=$("${PSQL[@]}" -d postgres -tA -c 'show data_directory' 2>/dev/null) || [ -z "$at" ]; then
+    echo "หยุด: ยังไม่มีฐานข้อมูลเปิดที่พอร์ต $PORT ไม่ได้ลบอะไร · เปิดก่อนด้วย scripts/db/local-db.sh start" >&2
+    return 1
+  fi
+  [ "$at" -ef "$DIR/data" ] && return 0
+  cat >&2 <<MSG
+หยุด: พอร์ต $PORT เป็นฐานข้อมูลของโฟลเดอร์อื่น ไม่ได้ลบอะไร
+  ของพอร์ตนี้:     $at
+  ของโฟลเดอร์นี้:   $DIR/data
+ใช้พอร์ตของตัวเอง เปิดก่อนแล้วค่อยรันเทสต์ (เปลี่ยน 55499 เป็นพอร์ตที่ว่าง):
+  export CN_DB_PORT=55499
+  scripts/db/local-db.sh start
+  scripts/db/test-api.sh
+MSG
+  return 1
 }
 
 # every migration, then the demo data, into an empty database
@@ -71,6 +95,7 @@ case "${1:-start}" in
   reset) pg_ctl -D "$DIR/data" -m fast stop >/dev/null 2>&1 || true; rm -rf "$DIR"; echo "ลบแล้ว" ;;
   env) envs ;;
   test)
+    only_ours || exit 1
     T="${DB}_test"
     "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS $T WITH (FORCE)" 2>/dev/null
     createdb -h localhost -p "$PORT" -U postgres "$T"

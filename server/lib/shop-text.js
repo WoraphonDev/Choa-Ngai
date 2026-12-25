@@ -94,9 +94,12 @@ export function contactIn(method, path, body) {
   for (const [field, text] of rule.fields(body)) { const bad = contactOf(field, text); if (bad) return bad; }
   return null;
 }
+/* a shop's own name may read as a site or an account only for its dot or @ ("MOTO.RENT", "Rental @Phuket"): its owner is told a
+   space will do. Not for an address typed whole, an email or a phone, where a space is no help */
+const spaceWillDo = (field, { kind, text }) => ['name_th', 'name_en'].includes(field) && ['link', 'account'].includes(kind) && /[.@]/.test(text) && !/[/:]|^www\d?\./i.test(text);
 function contactOf(field, text) {
   const { ok, kinds, found } = checkShopText(text);
-  return ok ? null : { field, kinds, found: found[0].text.slice(0, 80) };
+  return ok ? null : { field, kinds, found: found[0].text.slice(0, 80), ...(spaceWillDo(field, found[0]) && { useSpace: true }) };
 }
 /** the same refusal for a route that reads a form with a file (a photo and its caption): the check before the routes reads JSON only */
 export const refuseContact = (field, text) => { const bad = contactOf(field, text); if (bad) fail(422, 'contact_in_text', bad); };

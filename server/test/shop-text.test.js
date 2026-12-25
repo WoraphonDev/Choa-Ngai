@@ -17,6 +17,7 @@ import { contactIn, hideContacts, publicText } from '../lib/shop-text.js';
 import { createStorage } from '../lib/storage.js';
 import { render } from '../messages.js';
 import { SHOP_TEXT } from '../../src/data/shop-text.js';
+import { errorText } from '../../src/error-words.js';
 import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
@@ -197,6 +198,17 @@ describe('what the public sees, and the shop saves', { skip: !ok && 'set DATABAS
     await worker`update shop.shops set description_th = ${was.descriptionTh}, description_en = ${was.descriptionEn}, phone = ${PHONE} where id = ${shopId}`;
     assert.equal((await call('/shop-applications', { token: owner, method: 'POST', body: { shopName: `ร้าน ${BAD}`, city: 'cnx', bikes: 5, phone: '0812345678' } })).json.error, 'contact_in_text');
     assert.equal((await mine('/quick-replies', 'POST', { title: 'เบอร์', body: BAD })).status < 300, true);
+  });
+
+  it('a shop\'s own name caught for a dot or an @: signing up and changing it both say a space will do, and it does', async () => {
+    const apply = (shopName) => call('/shop-applications', { token: owner, method: 'POST', body: { shopName, city: 'cnx', bikes: 5, phone: '0812345678' } }), change = (body) => mine('/details/change', 'POST', body);
+    for (const [name, space] of [['MOTO.RENT', true], ['Take Off Rental @Phuket Airport', true], [`ร้าน ${BAD}`, false], ['ร้าน 081.234.5678', false], ['ร้าน a@example.com', false], ['ร้าน https://moto.rent', false], ['ร้าน www.moto.rent', false], ['ร้าน line.me/moto', false], ['ร้านไลน์ somchai99', false]])
+      for (const r of [await apply(name), await change({ nameTh: name })]) assert.deepEqual([r.status, r.json.error, r.json.field, !!r.json.useSpace], [422, 'contact_in_text', 'name_th', space], name);
+    assert.equal((await change({ nameEn: 'MOTO.RENT' })).json.useSpace, true);
+    assert.equal((await change({ address: '99 MOTO.RENT ถนนนิมมาน' })).json.useSpace, undefined);   // only the name
+    for (const name of ['MOTO RENT', 'Take Off Rental Phuket Airport']) assert.equal(contactIn('POST', '/api/shop-applications', { shopName: name }), null);
+    const said = (useSpace) => errorText({ code: 'contact_in_text', body: { field: 'name_th', found: 'MOTO.RENT', useSpace } });
+    assert.match(said(true), /เอา MOTO\.RENT ออก.*ใช้เว้นวรรคแทนจุดหรือ @ ได้ เช่น MOTO RENT$/); assert.doesNotMatch(said(undefined), /เว้นวรรค|undefined/);
   });
 
   it('a booking still has the shop\'s phone: its page, the look-up by number, the confirmation email', async () => {
