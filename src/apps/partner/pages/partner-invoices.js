@@ -1,4 +1,4 @@
-/* The shop's invoices from Easy Rent (owners and managers). "To pay" shows each unpaid invoice as a card with how it adds
+/* The shop's invoices from KickRent (owners and managers). "To pay" shows each unpaid invoice as a card with how it adds
    up and the pay button first, "history" lists the paid ones with their PDFs and receipts. A wide page shows the two side
    by side; a narrow one shows them as two tabs (styles.css switches on the width of .cn-invs). */
 import { api } from '../../../remote.js';
@@ -85,7 +85,7 @@ export default {
           <h2 class="cn-invs__label">${due.length ? T('ต้องชำระ · {n} ใบ', { n: due.length }) : T('ต้องชำระ')}</h2>
           ${due.length
             ? `<div class="cn-invs__due">${due.map((inv) => dueCard(inv, checkout)).join('')}</div>
-              <p class="cn-muted cn-invs__note">${T('โอนเงินเองแล้ว? ส่งหลักฐานและเลขอ้างอิงให้ทีมงานเช่าง่าย ทีมงานจะบันทึกยอดและส่งใบเสร็จให้')}</p>`
+              <p class="cn-muted cn-invs__note">${T('โอนเงินเองแล้ว? ส่งหลักฐานและเลขอ้างอิงให้ทีมงาน {brand} ทีมงานจะบันทึกยอดและส่งใบเสร็จให้')}</p>`
             : `<div class="gk-card">${C.empty('check', T('ไม่มียอดค้างชำระ'), T('ใบแจ้งหนี้ที่ชำระแล้วอยู่ในประวัติ'))}</div>`}
         </section>
         <section class="cn-invs__pane cn-invs__pane--history">

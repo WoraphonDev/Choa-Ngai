@@ -26,6 +26,7 @@ import { publicText } from './lib/shop-text.js';
 import { tipsWhere } from './routes/guides.js';
 import { mediaUrl } from './lib/storage.js';
 import { DISTRICT_KM, NEAREST_SHOPS, PLACE_KINDS } from '../src/data/guides.js';
+import { BRAND } from '../src/data/brand.js';
 
 const LANGS = ['th', 'en', 'zh'];
 /* the headings of a tip (SECTIONS in src/data/places.js, kept short here so the server needs no client data) */
@@ -38,7 +39,6 @@ const SECTION_NAMES = {
 const HREFLANG = { th: 'th', en: 'en', zh: 'zh-Hans' };
 const SLUG = '[a-z0-9-]{1,60}';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const BRAND = { th: 'เช่าง่าย', en: 'Easy Rent', zh: 'Easy Rent' };
 const LOCALE = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,7 +89,7 @@ const W = {
     know: 'ควรรู้ก่อนจอง', deposit: 'มัดจำ {deposit} ต่อคัน คืนเมื่อคืนรถในสภาพเดิม',
     cancel: 'แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {h} ชั่วโมง', allIn: 'ราคาที่แสดงรวมค่าจองแล้ว',
     docs: 'นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ที่ใช้ได้ในไทยมาวันรับรถ',
-    reviews: 'รีวิวจากผู้เช่า', reviewsLead: 'จากผู้ที่จองผ่าน{brand}และคืนรถแล้วเท่านั้น', allShops: 'ดูร้านทั้งหมดใน{city}',
+    reviews: 'รีวิวจากผู้เช่า', reviewsLead: 'จากผู้ที่จองผ่าน {brand} และคืนรถแล้วเท่านั้น', allShops: 'ดูร้านทั้งหมดใน{city}',
     notFound: 'ไม่พบหน้านี้', notFoundText: 'ร้านหรือจุดหมายนี้อาจปิดไปแล้ว', backHome: 'กลับหน้าแรก',
     /* districts and places (0020) */
     guides: 'ย่านและสถานที่ใน{city}', districts: 'ย่าน', arrive: 'สนามบิน ท่าเรือ และสถานีขนส่ง',
@@ -108,7 +108,7 @@ const W = {
     qNearest: 'ร้านเช่ามอเตอร์ไซค์ร้านไหนใกล้{place}ที่สุด', aNearest: '{shop} ห่างประมาณ {nearest} กม. (เส้นตรง) เริ่มต้น {from} ราคารวมสำหรับ 1 วัน',
     qPort: 'มีร้านที่รับ-ส่งรถที่{place}ไหม', aPortYes: 'มี {n} ร้านที่มีบริการรับ-ส่งรถที่สนามบินหรือท่าเรือ: {names}', aPortNo: 'ยังไม่มีร้านใกล้นี้ที่มีบริการรับ-ส่งรถที่สนามบินหรือท่าเรือ ร้านที่ใกล้ที่สุดห่าง {nearest} กม.',
     qPriceNear: 'เช่ามอเตอร์ไซค์ใกล้{place}ราคาเท่าไร', aPriceNear: 'เริ่มต้น {from} เป็นราคารวมสำหรับ 1 วัน รวมค่าจองแล้ว จากรถ {bikes} คันใน {shops} ร้าน ราคาที่เห็นตอนจองคือราคาที่จ่าย',
-    tipsH: 'เคล็ดลับจากร้านในพื้นที่', tipsLead: 'เขียนโดยร้านในพื้นที่ ทีมงาน{brand}ตรวจแล้ว', tipBy: '{shop} · ตรวจแล้ว {date}', source: 'แหล่งข้อมูล',
+    tipsH: 'เคล็ดลับจากร้านในพื้นที่', tipsLead: 'เขียนโดยร้านในพื้นที่ ทีมงาน {brand} ตรวจแล้ว', tipBy: '{shop} · ตรวจแล้ว {date}', source: 'แหล่งข้อมูล',
   },
   en: {
     home: 'Home', homeTitle: 'Motorbike rentals across Thailand', homeH: 'Rent a motorbike as easily as you book a hotel',
@@ -241,14 +241,14 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
   /* noindex here is "noindex, follow": a thin destination stays out of results, but crawlers still reach its shops.
      A Chinese page is noindex until the Chinese is checked. */
   const head = (L, settings, { title, description, path, image, noindex, jsonld }) => `${metaTags({
-    title, siteName: BRAND[L], description, canonical: `${site}/${L}${path}`, alternates: alternates(path, settings),
+    title, siteName: BRAND, description, canonical: `${site}/${L}${path}`, alternates: alternates(path, settings),
     image: image ? { src: abs(image), alt: title } : undefined, jsonld,
   })}${noindex || (L === 'zh' && !settings['seo.zh_reviewed']) ? '\n<meta name="robots" content="noindex, follow">' : ''}`;
   const send = (c, L, h, body, status = 200) => {
     c.header('cache-control', status === 200 ? 'public, max-age=300' : 'no-store');
     return c.html(page(template, { lang: L, head: h, body }), status);
   };
-  const missing = (c, L) => send(c, L, metaTags({ title: W[L].notFound, siteName: BRAND[L], noindex: true }),
+  const missing = (c, L) => send(c, L, metaTags({ title: W[L].notFound, siteName: BRAND, noindex: true }),
     `<h1>${esc(W[L].notFound)}</h1><p>${esc(W[L].notFoundText)}</p><p><a href="/${L}">${esc(W[L].backHome)}</a></p>`, 404);
 
   /* what these pages say a bike costs: one day of it, booking fee included, as the site shows it to someone not signed in
@@ -298,7 +298,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
   };
   /* tips the team published, in the page's language */
   const tipsFor = async (tx, L, where) => publicText(await tipsWhere(tx, tx`t.status = 'published' and s.status = 'active' and t.language = ${L} and ${where}`));
-  const tipsHtml = (L, tips) => (!tips.length ? '' : `<h2>${esc(W[L].tipsH)}</h2><p class="cn-ssr__muted">${esc(fill(W[L].tipsLead, { brand: BRAND[L] }))}</p>
+  const tipsHtml = (L, tips) => (!tips.length ? '' : `<h2>${esc(W[L].tipsH)}</h2><p class="cn-ssr__muted">${esc(fill(W[L].tipsLead, { brand: BRAND }))}</p>
     ${list(tips.map((t) => `<b>${esc(SECTION_NAMES[t.section]?.[L] || t.section)}</b> · ${esc(t.body)}${t.sourceUrl ? ` <a href="${esc(t.sourceUrl)}" rel="nofollow noopener">${esc(W[L].source)}</a>` : ''}
       <br><span class="cn-ssr__muted">${esc(fill(W[L].tipBy, { shop: inLang(L, t.shopNameTh, t.shopNameEn), date: dateIn(L, t.reviewedAt) }))}</span>`))}`);
   const subLine = (L, x) => `<a href="/${L}/rent/${x.citySlug}/${x.slug}">${esc(fill(x.kind === 'district' ? W[L].districtH : W[L].placeH,
@@ -313,8 +313,8 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const body = `<h1>${esc(w.homeH)}</h1><p class="cn-ssr__muted">${esc(description)}</p>
       ${all.some((p) => p.shops) ? `<h2>${esc(w.places)}</h2>` : ''}${list(all.filter((p) => p.shops).map((p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a> · ${esc(fill(w.placeLine, { shops: p.shops, from: dayBaht(prices.of(p.shopIds).from) }))}`))}`;
     return send(c, L, head(L, settings, { title: w.homeTitle, description, path: '', jsonld: [
-      schema.website({ name: BRAND[L], url: `${site}/${L}` }),
-      schema.organization({ name: BRAND.en, alternateName: BRAND.th, url: site }),
+      schema.website({ name: BRAND, url: `${site}/${L}` }),
+      schema.organization({ name: BRAND, url: site }),
     ] }), body);
   }));
 
@@ -357,7 +357,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const faq = [...(none ? [] : [[w.qPrice, w.aPrice]]), ...(deposit ? [[w.qDeposit, w.aDeposit]] : []), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
     const districts = subs.filter((x) => x.kind === 'district'), arrive = subs.filter((x) => x.kind !== 'district');
-    const body = `${crumbs([[BRAND[L], `/${L}`], [fill(w.rentIn, v)]])}
+    const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, v)]])}
       <h1>${esc(fill(w.rentIn, v))}</h1>
       <p class="cn-ssr__muted">${esc(fill(none ? w.areaLeadNone : w.areaLead, v))}</p>
       ${cityPhoto ? `<img src="${esc(cityPhoto)}" alt="${esc(name)}" width="1200" height="630">` : ''}
@@ -372,7 +372,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       <h2>${esc(w.nearby)}</h2>${list(all.filter((p) => p.slug !== city.slug && p.shops).map((p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a>`))}`;
     const url = `${site}/${L}${path}`;
     return send(c, L, head(L, settings, { title, description, path, image: cityPhoto, noindex: bikes < settings['seo.index_min'], jsonld: [
-      schema.breadcrumbs([[BRAND[L], `${site}/${L}`], [fill(w.rentIn, v), url]]),
+      schema.breadcrumbs([[BRAND, `${site}/${L}`], [fill(w.rentIn, v), url]]),
       { '@context': 'https://schema.org', '@type': 'ItemList', name: fill(w.shopsIn, v), itemListElement: shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${site}/${L}/shop/${s.slug}`, name: shopName(s) })) },
       schema.faq(faq.map(([q, a]) => ({ q, a }))),
     ] }), body);
@@ -429,7 +429,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       .map(([q, a]) => [fill(q, v), fill(a, { ...v, n: port.length, names: port.map((s) => inLang(L, s.nameTh, s.nameEn)).join(L === 'zh' ? '、' : ', ') })]);
     const others = subs.filter((x) => x.slug !== sub.slug);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
-    const body = `${crumbs([[BRAND[L], `/${L}`], [fill(w.rentIn, v), `/${L}/rent/${city.slug}`], [subName]])}
+    const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, v), `/${L}/rent/${city.slug}`], [subName]])}
       <p class="cn-ssr__kind">${esc(district ? w.districts : kind[L])} · ${esc(cityName)}</p>
       <h1>${esc(h1)}</h1>
       ${open.length ? `<p class="cn-ssr__muted">${esc(fill(district ? w.districtLead : w.placeLead, v))}</p>` : `<p><a href="/${L}/rent/${city.slug}">${esc(fill(w.noShops, v))}</a></p>`}
@@ -448,7 +448,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       containedInPlace: { '@type': 'City', name: cityName }, url,
     };
     return send(c, L, head(L, settings, { title, description, path, noindex: bikes < settings['seo.index_min'], jsonld: [
-      schema.breadcrumbs([[BRAND[L], `${site}/${L}`], [fill(w.rentIn, v), `${site}/${L}/rent/${city.slug}`], [subName, url]]),
+      schema.breadcrumbs([[BRAND, `${site}/${L}`], [fill(w.rentIn, v), `${site}/${L}/rent/${city.slug}`], [subName, url]]),
       where,
       { '@context': 'https://schema.org', '@type': 'ItemList', name: fill(district ? w.shopsNear : w.shopsNearPlace, v),
         itemListElement: near.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${site}/${L}/shop/${s.slug}`, name: shopName(s) })) },
@@ -487,7 +487,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const description = fill(w.shopDesc, { name, area, city, models: fleet.length, from, score: score.toFixed(1), reviews: shop.reviewCount });
     const about = L === 'th' ? shop.descriptionTh : shop.descriptionEn || enOf(shop.descriptionTh);
     const path = `/shop/${shop.slug}`, url = `${site}/${L}${path}`, title = fill(w.shopTitle, { name, city });
-    const body = `${crumbs([[BRAND[L], `/${L}`], [fill(w.rentIn, { city }), `/${L}/rent/${shop.citySlug}`], [name]])}
+    const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, { city }), `/${L}/rent/${shop.citySlug}`], [name]])}
       <p class="cn-ssr__kind">${esc(w.shopKind)} · ${esc(city)}</p>
       <h1>${esc(name)}</h1>
       <p class="cn-ssr__muted">${esc(fill(w.shopMeta, { area, city, centre, km: shop.km, open: shop.openTime, close: shop.closeTime }))}</p>
@@ -504,7 +504,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
         shop.cancelNoticeHours != null && fill(w.cancel, { h: shop.cancelNoticeHours }),
         w.allIn, w.docs,
       ].filter(Boolean).map(esc))}
-      ${shop.reviewCount ? `<h2>${esc(w.reviews)}</h2><p class="cn-ssr__muted">${esc(fill(w.reviewsLead, { brand: BRAND[L] }))}</p>
+      ${shop.reviewCount ? `<h2>${esc(w.reviews)}</h2><p class="cn-ssr__muted">${esc(fill(w.reviewsLead, { brand: BRAND }))}</p>
         ${list(aspects.map((a) => `${esc(word(L, ASPECT[a.aspect] || a.aspect))}: <b>${Number(a.score).toFixed(1)}</b>`))}
         ${list(reviews.map((rv) => `<b>${esc(rv.reviewer)}</b>${rv.countryCode ? ` · ${esc(country(rv.countryCode, L))}` : ''} · ${Number(rv.score).toFixed(1)}${rv.body ? `<blockquote>${esc(rv.body)}</blockquote>` : ''}`))}` : ''}
       <p><a href="/${L}/rent/${shop.citySlug}">${esc(fill(w.allShops, { city }))}</a></p>`;
@@ -520,7 +520,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       ...(shop.reviewCount > 0 && { aggregateRating: { '@type': 'AggregateRating', ratingValue: score.toFixed(1), bestRating: 10, worstRating: 1, reviewCount: shop.reviewCount } }),
     };
     return send(c, L, head(L, settings, { title, description, path, image: cover, jsonld: [
-      schema.breadcrumbs([[BRAND[L], `${site}/${L}`], [fill(w.rentIn, { city }), `${site}/${L}/rent/${shop.citySlug}`], [name, url]]),
+      schema.breadcrumbs([[BRAND, `${site}/${L}`], [fill(w.rentIn, { city }), `${site}/${L}/rent/${shop.citySlug}`], [name, url]]),
       business,
     ] }), body);
   }));

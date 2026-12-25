@@ -266,7 +266,7 @@ export default {
     const obAlert = ob && C.alert(obBox, ob.cannotSupply
       ? { look: 'soft', tone: 'bad', title: T('ร้านจัดรถให้ไม่ได้'), body: `${b.supplyReason ? `${T('ร้านแจ้งว่า: {reason}', { reason: esc(b.supplyReason) })} · ` : ''}${T('เลือกร้านอื่นด้านล่างโดยไม่เสียค่าจองเพิ่ม หรือยกเลิกโดยได้สิทธิ์คืนค่าจองเต็มจำนวน เลือกก่อน {time} น. ถ้าไม่เลือก ระบบจะยกเลิกให้', { time: `${dShort(b.from)} ${b.pick}` })}` }
       : ob.late
-      ? { look: 'soft', tone: 'bad', title: T('ร้านยังจัดรถให้ไม่ได้'), body: T('คุณยกเลิกได้ฟรี หรือเลือกร้านอื่นที่มีรถว่างด้านล่าง ทีมงานเช่าง่ายกำลังติดต่อร้านให้อยู่') }
+      ? { look: 'soft', tone: 'bad', title: T('ร้านยังจัดรถให้ไม่ได้'), body: T('คุณยกเลิกได้ฟรี หรือเลือกร้านอื่นที่มีรถว่างด้านล่าง ทีมงาน {brand} กำลังติดต่อร้านให้อยู่') }
       : { look: 'soft', tone: 'warn', title: T('ร้านกำลังจัดรถให้คุณ'), body: T('ระบบของร้านแจ้งว่ารถที่คุณจองอาจไม่ว่าง ร้านจะยืนยันคันทดแทนภายใน {time} น. การจองของคุณยังยืนยันอยู่ ไม่ต้องทำอะไร ถ้าร้านจัดไม่ทัน คุณยกเลิกได้ฟรีหรือย้ายไปร้านอื่นได้', { time: dTime(new Date(ob.deadline)) }) });
     let obTimer = 0;
     if (ob && !ob.late) {   // the page turns into "cancel free or move" by itself when the shop's time runs out (the server's worker looks every 30 s)

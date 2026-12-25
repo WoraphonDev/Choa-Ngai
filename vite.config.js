@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import mockPms from './mock-pms/plugin.js';
 import { caddyFile, csp } from './csp.config.js';
+import { BRAND } from './src/data/brand.js';
 
 /* two dev servers can run side by side (.claude/launch.json: 5192 and 5193). Sharing one cache of pre-bundled
    libraries, each rebuild by one broke the other ("Outdated Optimize Dep": the map library would not load),
@@ -16,13 +17,16 @@ const cspFiles = () => ({
   generateBundle() { this.emitFile({ type: 'asset', fileName: 'csp.caddy', source: caddyFile(CSP) }); },
 });
 
+/* the site's name in the three pages' <title> and description, from src/data/brand.js like everywhere else */
+const brandName = () => ({ name: 'brand', transformIndexHtml: { order: 'pre', handler: (html) => html.replaceAll('%BRAND%', BRAND) } });
+
 const API = process.env.API_URL || 'http://127.0.0.1:8787';   // the APIs listen on this computer only (server/lib/listen-host.js)   // API_URL: another API copy (a second one on another port)
 const ADMIN_API = process.env.ADMIN_API_URL || 'http://127.0.0.1:8789';   // the back office's own server (npm run admin; ADMIN_API_URL: another copy); listed before /api so it wins
 const PROXY = { '/api/admin': ADMIN_API, '/api': API, '^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+))?/?(\\?.*)?$': API, '/sitemap.xml': API, '/robots.txt': API, '/uploads': API };   // /uploads: photos shops upload
 
 export default defineConfig({
   cacheDir: argv.includes('--port') && port ? `node_modules/.vite-${port}` : 'node_modules/.vite',
-  plugins: [mockPms(), cspFiles()],   // /mock-pms/v1 in dev and preview only; a real PMS replaces it in production
+  plugins: [brandName(), mockPms(), cspFiles()],   // /mock-pms/v1 in dev and preview only; a real PMS replaces it in production
   /* three web apps from one project, sharing the store, the UI and the API client (src/apps/shell.js):
      /  for travellers · /partner/  for shops · /admin/  the platform's back office */
   build: {

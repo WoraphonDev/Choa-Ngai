@@ -26,7 +26,7 @@ const reviewHTML = (r, s) => `<li class="gk-card cn-prev ${r.reply ? '' : 'is-op
   ${Object.keys(r.aspects).length ? `<p class="cn-prev__asp">${Object.entries(r.aspects).map(([k, v]) => `<span>${ASPECT[k] || k} <b>${v}</b></span>`).join('')}</p>` : ''}
   ${r.text ? `<p class="cn-prev__text">${esc(r.text)}</p>` : `<p class="cn-prev__text cn-muted">${T('ให้คะแนนอย่างเดียว ไม่ได้เขียนข้อความ')}</p>`}
   ${r.ref ? `<a class="cn-prev__ref" href="#/bookings/${esc(r.ref)}">${icon('book')}${T('การจอง {id}', { id: esc(r.ref) })}</a>` : ''}
-  ${r.hidden ? `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('{brand}ซ่อนรีวิวนี้ไว้ ลูกค้าไม่เห็น จึงตอบไม่ได้', { brand: BRAND })}</span></p>`
+  ${r.hidden ? `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('{brand} ซ่อนรีวิวนี้ไว้ ลูกค้าไม่เห็น จึงตอบไม่ได้', { brand: BRAND })}</span></p>`
     : r.reply ? `<div class="cn-prev__reply"><b>${T('คำตอบของร้าน')}</b><small>${T('ตอบเมื่อ {date} · ทุกคนเห็นใต้รีวิวนี้ในหน้าร้าน', { date: dDMY(r.repliedAt || r.date) })}</small><p>${esc(r.reply)}</p>
         <div class="cn-prev__acts">${C.btn(T('แก้ไขคำตอบ'), { size: 'sm', icon: 'edit', attrs: 'data-edit' })}${C.btn(T('ลบคำตอบ'), { size: 'sm', variant: 'ghost', attrs: 'data-del' })}</div></div>`
     : formHTML(r, s, '')}
@@ -70,7 +70,7 @@ export default {
         if (!alive) return;
         rows = fresh ? r.list : [...rows, ...r.list]; offset += r.list.length;
         el.querySelector('[data-avg]').textContent = r.average == null ? '–' : r.average.toFixed(1);
-        el.querySelector('[data-n]').textContent = filter === 'all' ? T('{n} รีวิวที่เขียนบน{brand}', { n: r.total, brand: BRAND }) : T('คะแนนเฉลี่ยของรีวิวในระบบ');
+        el.querySelector('[data-n]').textContent = filter === 'all' ? T('{n} รีวิวที่เขียนบน {brand}', { n: r.total, brand: BRAND }) : T('คะแนนเฉลี่ยของรีวิวในระบบ');
         open = r.unanswered; el.querySelector('[data-open]').textContent = open;
         const total = el.querySelectorAll('.cn-prevsum__box')[0];   // the shop's overall score, as the database has it now
         const now = shop();   // store.shop() hands out a copy: read it again after the load updated the score

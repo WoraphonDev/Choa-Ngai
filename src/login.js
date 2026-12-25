@@ -17,7 +17,7 @@ import { confirmIdentity } from './reauth.js';   // it uses this file's authClie
 const SAMPLES = [
   ['demo@example.com', T('ผู้ใช้ทดลอง'), T('มีการจองตัวอย่าง และเป็นเจ้าของร้านนิมมาน วีลส์')],
   ['reviewer1@example.com', 'Leon M.', T('นักเดินทาง ไม่ได้เป็นพนักงานร้าน')],
-  ...(location.pathname.startsWith('/admin') ? [['admin@example.com', 'ทีมงานเช่าง่าย', 'ทีมงานระดับ admin ของหลังบ้าน'], ['support@example.com', 'ทีมดูแลลูกค้า', 'ทีมงานระดับ support: ดูได้ทุกอย่าง แก้ได้บางส่วน']] : []),   // the back office only
+  ...(location.pathname.startsWith('/admin') ? [['admin@example.com', `ทีมงาน ${BRAND}`, 'ทีมงานระดับ admin ของหลังบ้าน'], ['support@example.com', 'ทีมดูแลลูกค้า', 'ทีมงานระดับ support: ดูได้ทุกอย่าง แก้ได้บางส่วน']] : []),   // the back office only
 ];
 /** the shop site on its own address: its own sign-in, and a strong one only */
 const SHOP = PARTNER && !!config.partnerUrl;
@@ -85,7 +85,7 @@ const formHTML = (m, via, { signup = false, admin = false, alt = admin || SHOP ?
           <div class="cn-signin__row"><button type="button" class="gk-btn gk-btn--ghost gk-btn--sm" data-back></button><button type="button" class="gk-btn gk-btn--ghost gk-btn--sm" data-resend>${T('ส่งรหัสใหม่')}</button></div>
         </form>
         <form class="cn-form" data-step="two" hidden>
-          <div><b class="cn-signin__title" data-two-title>${T('ใส่รหัสจากแอป Authenticator')}</b><p class="cn-signin__sent" data-two-sub>${T('เปิดแอปแล้วดูเลข 6 หลักของเช่าง่าย')}</p></div>
+          <div><b class="cn-signin__title" data-two-title>${T('ใส่รหัสจากแอป Authenticator')}</b><p class="cn-signin__sent" data-two-sub>${T('เปิดแอปแล้วดูเลข 6 หลักของ {brand}')}</p></div>
           <div data-two="app">${C.field(T('เลข 6 หลักจากแอป'), C.input({ a: 'name="totp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000"' }))}</div>
           <div data-two="backup" hidden>${C.field(T('รหัสสำรอง'), C.input({ a: 'name="backup" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" placeholder="abcde-12345"' }), T('ใช้ได้ชุดละครั้ง ตัวพิมพ์เล็กและใหญ่ต้องตรงกัน'))}</div>
           ${admin || SHOP ? '' : `<label class="cn-signin__check"><input type="checkbox" name="trust" checked> ${T('จำเครื่องนี้ 30 วัน ไม่ต้องใส่เลขจากแอปอีก')}</label>`}
@@ -170,7 +170,7 @@ function bindForm(box, m, start, finish, { focus = true, admin = false, step } =
     twoForm.querySelector('[data-swap]').textContent = b ? T('ใช้เลขจากแอป') : T('ใช้รหัสสำรอง');
     twoForm.querySelector('[data-swap]').hidden = !hasApp;
     twoForm.querySelector('[data-two-title]').textContent = !hasApp ? T('บัญชีนี้เข้าด้วย passkey') : b ? T('ใส่รหัสสำรอง') : T('ใส่รหัสจากแอป Authenticator');
-    twoForm.querySelector('[data-two-sub]').innerHTML = !hasApp ? T('กดใช้ passkey ด้านล่าง ถ้าไม่มีเครื่องที่ตั้งไว้แล้ว ใส่รหัสสำรองแทน · {who}', { who: whoHTML }) : b && SHOP ? T('รหัสที่เก็บไว้ตอนตั้งค่าเว็บร้าน · {who}', { who: whoHTML }) : b ? T('รหัสที่เก็บไว้ตอนเปิดยืนยัน 2 ขั้นตอน · {who}', { who: whoHTML }) : T('เปิดแอปแล้วดูเลข 6 หลักของเช่าง่าย · {who}', { who: whoHTML });
+    twoForm.querySelector('[data-two-sub]').innerHTML = !hasApp ? T('กดใช้ passkey ด้านล่าง ถ้าไม่มีเครื่องที่ตั้งไว้แล้ว ใส่รหัสสำรองแทน · {who}', { who: whoHTML }) : b && SHOP ? T('รหัสที่เก็บไว้ตอนตั้งค่าเว็บร้าน · {who}', { who: whoHTML }) : b ? T('รหัสที่เก็บไว้ตอนเปิดยืนยัน 2 ขั้นตอน · {who}', { who: whoHTML }) : T('เปิดแอปแล้วดูเลข 6 หลักของ {brand} · {who}', { who: whoHTML });
     twoForm.elements[b ? 'backup' : 'totp'].value = ''; twoForm.elements[b ? 'backup' : 'totp'].focus();
   };
   const showTwo = (app = true) => {
@@ -283,7 +283,7 @@ export const bindCodes = (box, codes) => {
   });
   box.querySelector('[data-save-codes]')?.addEventListener('click', () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = SHOP ? 'easy-rent-shop-backup-codes.txt' : 'easy-rent-backup-codes.txt';
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = `${BRAND.toLowerCase()}${SHOP ? '-shop' : ''}-backup-codes.txt`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 };

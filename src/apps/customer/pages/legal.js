@@ -2,7 +2,7 @@
    DRAFTS written to match what the site really does today (paying at the shop, sign-in by code, the data the API keeps).
    Before launch: fill in COMPANY in src/config.js, have a Thai lawyer read both, then set LEGAL_REVIEWED.
    The English pages are a translation in legal-en.js: a change here goes there too. */
-import { icon, esc, BRAND, BRAND_TH, BRAND_EN } from '../../../ui.js';
+import { icon, esc, BRAND } from '../../../ui.js';
 import { COMPANY, LEGAL_UPDATED, LEGAL_REVIEWED, BOOKING_RECORDS_YEARS, DOCUMENT_KEEP_DAYS } from '../../../config.js';
 import { store } from '../../../store.js';
 import { LANG, t } from '../../../i18n.js';
@@ -20,7 +20,7 @@ const updated = () => thaiDate(LEGAL_UPDATED, { day: 'numeric', month: 'long', y
 /* [title, [paragraph | ['list', items]]]: the words are trusted (written here), blanks are made by co() */
 const TERMS = () => [
   ['เราคือใคร', [
-    `${BRAND_TH} (${BRAND_EN}) ให้บริการโดย ${who()} ("เรา") เป็นเว็บไซต์ที่ให้คุณค้นหา เปรียบเทียบ และจองรถจักรยานยนต์เช่ากับร้านเช่าในประเทศไทย`,
+    `${BRAND} ให้บริการโดย ${who()} ("เรา") เป็นเว็บไซต์ที่ให้คุณค้นหา เปรียบเทียบ และจองรถจักรยานยนต์เช่ากับร้านเช่าในประเทศไทย`,
     `เราเป็นตัวกลางในการจองเท่านั้น <b>ไม่ใช่ผู้ให้เช่ารถ</b> เมื่อคุณจอง สัญญาเช่ารถเกิดขึ้นระหว่างคุณกับร้านเช่าโดยตรง ร้านเป็นผู้รับผิดชอบรถ สภาพรถ ประกันภัย และการส่งมอบรถ`,
   ]],
   ['บัญชีของคุณ', [
@@ -139,7 +139,7 @@ const PRIVACY = () => [
 ];
 
 const DOCS = {
-  terms: { title: 'ข้อกำหนดการใช้งาน', sub: `ข้อตกลงระหว่างคุณกับ${BRAND} เมื่อค้นหาและจองรถเช่า`, sections: TERMS },
+  terms: { title: 'ข้อกำหนดการใช้งาน', sub: `ข้อตกลงระหว่างคุณกับ ${BRAND} เมื่อค้นหาและจองรถเช่า`, sections: TERMS },
   privacy: { title: 'นโยบายความเป็นส่วนตัว', sub: 'ข้อมูลอะไรที่เราเก็บ ใช้ทำอะไร ใครเห็น และสิทธิของคุณตาม PDPA', sections: PRIVACY },
 };
 /* in English: the translation in legal-en.js (built when asked for, since it reads whether payments are on) */

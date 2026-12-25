@@ -8,7 +8,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { toast, modal, lightbox, confirm } from '@gecko-ui-kit/overlays';
 import { adm, day, when, tagOf, APPLICATION, pager, problem, note, askReason } from '../lib.js';
-import { esc, icon } from '../../../ui.js';
+import { BRAND, esc, icon } from '../../../ui.js';
 import { pdfView } from '../../../pdf-view.js';
 
 let filter = 'open';
@@ -172,8 +172,8 @@ function review(a, reasons, after) {
     const lines = fix ? items.filter((x) => x.on).map((x) => x.text) : [...picked].map((k) => (k === 'other' ? reasons[k][0] : `${reasons[k][0]}: ${reasons[k][1]}`));
     const until = new Date(Date.now() + Number(due) * 864e5);
     return `<div class="cn-rv__mail"><header><b>เรื่อง: ${fix ? `${esc(a.shopName)}: ขอให้แก้ใบสมัครอีกนิด` : `ผลการสมัครของ ${esc(a.shopName)}`}</b><small>ถึง ${esc(a.applicantEmail || '—')}</small></header>
-      <div><span class="cn-rv__brand">${icon('bike')} เช่าง่าย</span><b>${fix ? 'ขอให้แก้ใบสมัครอีกนิดก่อนอนุมัติ' : 'ยังรับร้านของคุณเข้าร่วมไม่ได้ในตอนนี้'}</b>
-      <span>${fix ? `ขอบคุณที่สมัคร ${esc(a.shopName)} กับเช่าง่าย ทีมงานตรวจแล้ว ขอให้แก้ตามรายการนี้` : `ขอบคุณที่สนใจร่วมกับเช่าง่าย ทีมงานพิจารณาใบสมัครของ ${esc(a.shopName)} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้${lines.length ? ' เพราะ' : ''}`}</span>
+      <div><span class="cn-rv__brand">${icon('bike')} ${BRAND}</span><b>${fix ? 'ขอให้แก้ใบสมัครอีกนิดก่อนอนุมัติ' : 'ยังรับร้านของคุณเข้าร่วมไม่ได้ในตอนนี้'}</b>
+      <span>${fix ? `ขอบคุณที่สมัคร ${esc(a.shopName)} กับ ${BRAND} ทีมงานตรวจแล้ว ขอให้แก้ตามรายการนี้` : `ขอบคุณที่สนใจร่วมกับ ${BRAND} ทีมงานพิจารณาใบสมัครของ ${esc(a.shopName)} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้${lines.length ? ' เพราะ' : ''}`}</span>
       ${lines.length ? `<ul>${lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<span class="cn-muted">${fix ? 'ยังไม่ได้เลือกสิ่งที่ต้องแก้' : 'ยังไม่ได้เลือกเหตุผล'}</span>`}
       ${msg ? `<p class="cn-rv__msg"><small>ข้อความจากทีมงาน</small>${esc(msg)}</p>` : ''}
       ${fix ? `<span>แก้แล้วกดส่งใบสมัครอีกครั้งได้ภายใน <b>${until.toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' })}</b> ถ้าเกินวันนี้ใบสมัครจะปิดเอง</span><span class="cn-rv__cta">แก้ใบสมัคร</span>`

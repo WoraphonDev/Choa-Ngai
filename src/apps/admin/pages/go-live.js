@@ -6,7 +6,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
 import { adm, problem, who, note } from '../lib.js';
-import { esc, icon, dDMY, LOCALE } from '../../../ui.js';
+import { BRAND, esc, icon, dDMY, LOCALE } from '../../../ui.js';
 import { linkTo } from '../../shell.js';
 import { choiceName } from '../../../data/choices.js';
 
@@ -99,7 +99,7 @@ const link = (href, label, out = false) => `<a class="gk-btn gk-btn--sm" href="$
 const stat = (label, value, tone = '') => `<div class="cn-gl__stat ${tone ? `is-${tone}` : ''}"><small>${label}</small><b>${value}</b></div>`;
 
 const COMPANY = {
-  'company.name': { ph: 'บริษัท เช่าง่าย จำกัด' },
+  'company.name': { ph: `บริษัท ${BRAND} จำกัด` },
   'company.reg_no': { ph: '13 หลัก', inputmode: 'numeric' },
   'company.phone': { ph: '02 xxx xxxx', type: 'tel', check: [/^[+\d][\d\s-]{5,19}$/, 'ใส่เบอร์โทร ตัวเลข เว้นวรรค หรือขีด'] },
   'company.address': { ph: 'เลขที่ ถนน แขวง เขต จังหวัด รหัสไปรษณีย์', area: true },

@@ -11,6 +11,7 @@ import { lineHref } from '../src/data/shop-contact.js';
 import { translate } from '../src/i18n/with-dicts.js';
 import { payoutsOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
+import { BRAND } from '../src/data/brand.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
@@ -42,7 +43,7 @@ const hiEn = (n) => (named(n) ? `Hi ${named(n)},` : 'Hi,');
 
 const W = {
   th: {
-    brand: 'เช่าง่าย', foot: 'เช่าง่าย · จองรถมอเตอร์ไซค์เช่าทั่วไทย · อีเมลนี้ส่งอัตโนมัติ ตอบกลับไม่ได้',
+    brand: BRAND, foot: `${BRAND} · จองรถมอเตอร์ไซค์เช่าทั่วไทย · อีเมลนี้ส่งอัตโนมัติ ตอบกลับไม่ได้`,
     optOut: ['ไม่อยากได้อีเมลแบบนี้', 'ปิดได้ในบัญชีของฉัน'], today: 'วันนี้', tomorrow: 'พรุ่งนี้',
     hello: (n) => hi(n), days: (n) => `${n} วัน`, open: (o, c) => `เปิด ${o}–${c} น.`, at: (t) => `${t} น.`,
     ref: 'หมายเลขการจอง', pin: 'รหัส PIN (แจ้งร้านตอนรับรถ)', pick: 'รับรถ', pickOld: 'รับรถ (เดิม)', ret: 'คืนรถ', retOld: 'คืนรถ (เดิม)',
@@ -65,7 +66,7 @@ const W = {
     optOutText: (u) => `ไม่อยากได้อีเมลเตือนแบบนี้ ปิดได้ที่ ${u}`,
   },
   en: {
-    brand: 'Easy Rent', foot: 'Easy Rent · Motorbike rentals across Thailand · This email was sent automatically; replies are not read',
+    brand: BRAND, foot: `${BRAND} · Motorbike rentals across Thailand · This email was sent automatically; replies are not read`,
     optOut: ["Don't want emails like this?", 'Turn them off in My account'], today: 'today', tomorrow: 'tomorrow',
     hello: (n) => hiEn(n), days: (n) => `${n} ${Number(n) === 1 ? 'day' : 'days'}`, open: (o, c) => `Open ${o}–${c}`, at: (t) => t,
     ref: 'Booking number', pin: 'PIN (give it to the shop at pick-up)', pick: 'Pick-up', pickOld: 'Pick-up (was)', ret: 'Return', retOld: 'Return (was)',
@@ -89,14 +90,14 @@ const W = {
 };
 
 /* ---------- the email page: tables and inline styles, what mail apps render reliably, in the site's colours ---------- */
-const INK = '#26211d', MUTED = '#6f665e', LINE = '#ece6e1', BRAND = '#e0603a', SOFT = '#fbeee8';
+const INK = '#26211d', MUTED = '#6f665e', LINE = '#ece6e1', ORANGE = '#e0603a', SOFT = '#fbeee8';
 const page = ({ title, preheader = '', body, L = 'th' }) => `<!doctype html>
 <html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#f4f1ee;font-family:'Noto Sans Thai','Sarabun',Tahoma,Arial,sans-serif;color:${INK}">
 <div style="display:none;max-height:0;overflow:hidden">${esc(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ee;padding:32px 12px"><tr><td align="center">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;padding:32px 28px">
-    <tr><td style="font-size:20px;font-weight:800;color:${BRAND};padding-bottom:20px">${W[L].brand}</td></tr>
+    <tr><td style="font-size:20px;font-weight:800;color:${ORANGE};padding-bottom:20px">${W[L].brand}</td></tr>
     ${body}
   </table>
   <p style="font-size:12px;color:#9a918a;margin:16px 0 0">${esc(W[L].foot)}</p>
@@ -106,7 +107,7 @@ const heading = (t) => row(esc(t), `font-size:13px;font-weight:700;color:${MUTED
 const pairs = (list) => row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${list.filter(Boolean).map(([k, v, strong]) =>
   `<tr><td style="padding:3px 12px 3px 0;color:${MUTED};font-size:14px;vertical-align:top">${k}</td><td align="right" style="padding:3px 0;font-size:14px;${strong ? 'font-weight:800;font-size:16px' : ''}">${v}</td></tr>`).join('')}</table>`);
 const optOut = (siteUrl, L = 'th') => row(`${esc(W[L].optOut[0])} <a href="${esc(`${siteUrl}/#/account/emails`)}" style="color:${MUTED}">${esc(W[L].optOut[1])}</a>`, `font-size:12px;color:${MUTED};padding-top:20px`);
-const button = (href, label) => row(`<a href="${esc(href)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">${esc(label)}</a>`, 'padding:24px 0 4px');
+const button = (href, label) => row(`<a href="${esc(href)}" style="display:inline-block;background:${ORANGE};color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">${esc(label)}</a>`, 'padding:24px 0 4px');
 
 /** A booking email to the traveller: the news box (what changed), then when, the shop, the money, and a way back to the booking.
     cancelled: the booking is gone, so no PIN, no pick-up advice; a way to book again instead. */
@@ -114,10 +115,10 @@ const button = (href, label) => row(`<a href="${esc(href)}" style="display:inlin
 const SOCIAL = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['tiktok', 'TikTok']];
 const reachRows = (x, L) => (!x ? [] : [x.line && ['LINE', x.line, lineHref(x.line)], x.email && [L === 'en' ? 'Email' : 'อีเมล', x.email, `mailto:${x.email}`],
   ...SOCIAL.map(([k, name]) => x[k] && [name, x[k].replace(/^https:\/\/www\./, ''), x[k]])].filter(Boolean));
-const reachHTML = (x, L) => reachRows(x, L).map(([k, v, href]) => `<br><span style="font-size:14px">${esc(k)} ${href ? `<a href="${esc(href)}" style="color:${BRAND}">${esc(v)}</a>` : esc(v)}</span>`).join('');
+const reachHTML = (x, L) => reachRows(x, L).map(([k, v, href]) => `<br><span style="font-size:14px">${esc(k)} ${href ? `<a href="${esc(href)}" style="color:${ORANGE}">${esc(v)}</a>` : esc(v)}</span>`).join('');
 const reachText = (x, L) => reachRows(x, L).map(([k, v]) => `${k}: ${v}`);
 /** a made-up payment page sent in the shop's name is the usual trick (spec 3.13): said once in the confirmation, as in the chat and on the page */
-const SAFE_PAY = { th: 'เช่าง่ายและร้านจะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต LINE หรือ WhatsApp', en: 'Easy Rent and the shop will never ask you to pay or enter card details in the chat, LINE or WhatsApp' };
+const SAFE_PAY = { th: `${BRAND} และร้านจะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต LINE หรือ WhatsApp`, en: `${BRAND} and the shop will never ask you to pay or enter card details in the chat, LINE or WhatsApp` };
 const CHAT_FIRST = { th: 'มีเรื่องถามร้าน ทักทางแชตในหน้าการจองก่อนได้เลย', en: 'Questions for the shop? Start with the chat on your booking page' };
 
 function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null, rules = false, safe = false }) {
@@ -192,7 +193,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
       + pairs([[w.pick, when(p.pickAt, L)], [w.ret, `${when(p.returnAt, L)} · ${esc(w.days(p.days))}`], [w.bikes, esc(bikes)], p.rider && [w.rider, `<b>${esc(p.rider)}</b><br><span style="font-size:12px;color:${MUTED}">${esc(w.riderNote)}</span>`], p.delivery && [w.deliver, esc(p.delivery)], p.delivery && p.arrival && [w.arrival, esc(p.arrival)], !cancelled && p.request && [w.request, esc(p.request)]])
       + heading(w.headShop)
       + row(`<b>${esc(s.name)}</b> · ${esc(s.area)}${s.address ? `<br><span style="color:${MUTED};font-size:14px">${esc(s.address)}</span>` : ''}
-          <br><span style="font-size:14px">${s.phone ? `${esc(w.tel)} <a href="tel:${esc(s.phone)}" style="color:${BRAND}">${esc(s.phone)}</a> · ` : ''}${esc(w.open(s.open, s.close))}${!cancelled && map ? ` · <a href="${esc(map)}" style="color:${BRAND}">${esc(w.mapLink)}</a>` : ''}</span>${reachHTML(s.contact, L)}`)
+          <br><span style="font-size:14px">${s.phone ? `${esc(w.tel)} <a href="tel:${esc(s.phone)}" style="color:${ORANGE}">${esc(s.phone)}</a> · ` : ''}${esc(w.open(s.open, s.close))}${!cancelled && map ? ` · <a href="${esc(map)}" style="color:${ORANGE}">${esc(w.mapLink)}</a>` : ''}</span>${reachHTML(s.contact, L)}`)
       + (safe ? row(`${esc(CHAT_FIRST[L])}<br><b>${esc(SAFE_PAY[L])}</b>`, `font-size:14px;color:${MUTED};padding-top:8px`) : '')
       + heading(w.headPrice)
       + pairs(money)
@@ -201,7 +202,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
       + (said.length ? heading(w.headRules) + row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${said.map(([, k, v]) =>
           `<tr><td style="padding:4px 12px 4px 0;color:${MUTED};font-size:14px;vertical-align:top;width:34%">${esc(k)}</td><td style="padding:4px 0;font-size:14px">${esc(v)}</td></tr>`).join('')}</table>`)
         + (p.rulesAsBooked ? row(esc(w.rulesAsBooked), `font-size:12px;color:${MUTED};padding-top:6px`) : '') : '')
-      + (cancelled ? button(`${siteUrl}/#/search`, w.bookAgain) + row(`<a href="${esc(link)}" style="color:${BRAND}">${esc(w.viewCancelled)}</a>`, 'font-size:13px')
+      + (cancelled ? button(`${siteUrl}/#/search`, w.bookAgain) + row(`<a href="${esc(link)}" style="color:${ORANGE}">${esc(w.viewCancelled)}</a>`, 'font-size:13px')
         : button(link, w.viewBooking) + row(esc(w.manage), `font-size:13px;color:${MUTED}`))
       + (more ? more.html : '')
       + (optional ? optOut(siteUrl, L) : ''),
@@ -221,7 +222,7 @@ const SW = {
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headMoney: 'เงิน', headCollect: 'เงินที่ต้องเก็บ',
     freed: 'รถของการจองนี้กลับมาว่างในปฏิทินแล้ว', pickupTip: 'วันรับรถ: ขอดูบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ แล้วตรวจ PIN ที่ลูกค้าแจ้งในหน้าจัดการร้าน',
     see: 'ดูการจองนี้', open: 'เปิดการจองนี้', short: (x) => `${x.model} ${x.qty} คัน`,
-    team: 'ทีมพาร์ตเนอร์เช่าง่าย', teamNote: 'ข้อความจากทีมงาน', setUp: 'ตั้งค่าร้านของคุณ',
+    team: `ทีมพาร์ตเนอร์ ${BRAND}`, teamNote: 'ข้อความจากทีมงาน', setUp: 'ตั้งค่าร้านของคุณ',
   },
   en: {
     licence: { th: 'Thai licence', idp: 'International Driving Permit (IDP)', none: 'No licence (customer said so)' },
@@ -233,7 +234,7 @@ const SW = {
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headMoney: 'Money', headCollect: 'To collect',
     freed: 'The bikes of this booking are free again in your calendar.', pickupTip: 'On pick-up day: check the ID card or passport and the licence, then check the PIN the customer gives you on the shop site.',
     see: 'See this booking', open: 'Open this booking', short: (x) => `${x.qty} × ${x.model}`,
-    team: 'The Easy Rent partner team', teamNote: 'Message from our team', setUp: 'Set up your shop',
+    team: `The ${BRAND} partner team`, teamNote: 'Message from our team', setUp: 'Set up your shop',
   },
 };
 
@@ -288,8 +289,8 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
     body: row(`<b style="font-size:22px">${esc(headline)}</b><br>${esc(intro)}`, 'padding-bottom:20px')
       + row(codes, 'padding-bottom:8px')
       + heading(w.customer)
-      + pairs([p.rider && [w.rider, `<b>${esc(p.rider)}</b>`], [p.rider ? w.bookedBy : w.name, p.rider ? esc(g.name) : `<b>${esc(g.name)}</b>`], g.phone && [w.tel, `<a href="tel:${esc(g.phone)}" style="color:${BRAND}">${esc(g.phone)}</a>`],
-        g.email && [w.email, `<a href="mailto:${esc(g.email)}" style="color:${BRAND}">${esc(g.email)}</a>`],
+      + pairs([p.rider && [w.rider, `<b>${esc(p.rider)}</b>`], [p.rider ? w.bookedBy : w.name, p.rider ? esc(g.name) : `<b>${esc(g.name)}</b>`], g.phone && [w.tel, `<a href="tel:${esc(g.phone)}" style="color:${ORANGE}">${esc(g.phone)}</a>`],
+        g.email && [w.email, `<a href="mailto:${esc(g.email)}" style="color:${ORANGE}">${esc(g.email)}</a>`],
         [w.licenceLabel, `${g.licence === 'none' ? `<b style="color:#b3261e">${esc(LICENCE.none)}</b>` : esc(LICENCE[g.licence] || g.licence)}${g.country ? ` · ${esc(g.country)}` : ''}`]])
       + heading(cancelled ? w.headCancelled : w.headWhen)
       + pairs([[w.pick, when(p.pickAt, L)], [w.ret, `${when(p.returnAt, L)} · ${esc(w.days(p.days))}`],
@@ -364,8 +365,8 @@ function onboardMail(p, { shopUrl }, { subject, headline, lines, note, noteLabel
 /* the back office team's emails: the reason, a line for "wasn't expecting this", the back office's address (ADMIN_URL
    when it has its own, server/admin/app.js puts it in the payload) */
 const STW = {
-  th: { reason: 'เหตุผล', open: 'เปิดหลังบ้าน', team: 'ทีมงานเช่าง่าย', odd: 'ถ้าคุณไม่ได้คาดว่าจะได้รับอีเมลนี้ แจ้งทีมงานทันที', keys: 'ดู passkey ของบัญชี' },
-  en: { reason: 'Reason', open: 'Open the back office', team: 'The Easy Rent team', odd: 'If you did not expect this email, tell the team at once.', keys: 'See this account\'s passkeys' },
+  th: { reason: 'เหตุผล', open: 'เปิดหลังบ้าน', team: `ทีมงาน ${BRAND}`, odd: 'ถ้าคุณไม่ได้คาดว่าจะได้รับอีเมลนี้ แจ้งทีมงานทันที', keys: 'ดู passkey ของบัญชี' },
+  en: { reason: 'Reason', open: 'Open the back office', team: `The ${BRAND} team`, odd: 'If you did not expect this email, tell the team at once.', keys: 'See this account\'s passkeys' },
 };
 const staffMail = (p, ctx, { link = p.adminUrl || `${ctx.siteUrl}/admin/`, lines, cta, ...m }) => {
   const w = STW[langOf(p)];
@@ -394,7 +395,7 @@ function tourMail(p, { siteUrl, shopUrl }, { subject, headline, intro, cancelled
   const rows = [[w.when, esc(at)], [w.meet, esc(p.meeting)], p.pickupAddress && [w.pickup, esc(p.pickupAddress)], [w.who, esc(w.people(p.adults, p.children, g))],
     p.note && [w.note, esc(p.note)], shop && p.guest && [w.guest, `${esc(p.guest.name)}${p.guest.country ? ` (${esc(p.guest.country)})` : ''}`],
     shop && p.guest?.phone && [w.tel, esc(p.guest.phone)], shop && p.guest?.email && [w.email, esc(p.guest.email)],
-    !shop && [w.organiser, `${esc(p.shop.name)}${p.shop.phone ? ` · <a href="tel:${esc(p.shop.phone)}" style="color:${BRAND}">${esc(p.shop.phone)}</a>` : ''}${reachHTML(p.shop.contact, L)}`],
+    !shop && [w.organiser, `${esc(p.shop.name)}${p.shop.phone ? ` · <a href="tel:${esc(p.shop.phone)}" style="color:${ORANGE}">${esc(p.shop.phone)}</a>` : ''}${reachHTML(p.shop.contact, L)}`],
     cancelled && p.cancelReason && [w.reason, esc(p.cancelReason)], [w.total, baht(p.total), true]];
   const codes = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${SOFT};border-radius:12px"><tr>
       <td style="padding:14px 16px"><div style="font-size:12px;color:${MUTED}">${esc(w.ref)}</div><div style="font-size:20px;font-weight:800;font-family:Menlo,Consolas,monospace">${esc(p.ref)}</div></td>
@@ -474,25 +475,25 @@ const TEMPLATES = {
     const mins = minutesLeft(p, 10);
     if (langOf(p) === 'en') return {
       to: p.to,
-      subject: `Your Easy Rent sign-in code: ${p.code}`,
-      text: `Your Easy Rent sign-in code is ${p.code}\nIt works for ${mins} minutes.\n\nIf you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`,
+      subject: `Your ${BRAND} sign-in code: ${p.code}`,
+      text: `Your ${BRAND} sign-in code is ${p.code}\nIt works for ${mins} minutes.\n\nIf you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`,
       html: page({
         L: 'en',
         title: 'Sign-in code',
         preheader: `Your code is ${p.code}`,
-        body: row('Use this code to sign in to Easy Rent', 'padding-bottom:20px')
+        body: row(`Use this code to sign in to ${BRAND}`, 'padding-bottom:20px')
           + row(`<div style="display:inline-block;font-size:34px;font-weight:800;letter-spacing:10px;padding:14px 22px;border-radius:12px;background:${SOFT};font-family:Menlo,Consolas,monospace">${esc(p.code)}</div>`, 'text-align:center;padding:8px 0 24px')
           + row(`The code works for ${mins} minutes.<br>If you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`, `font-size:14px;color:${MUTED}`),
       }),
     };
     return {
       to: p.to,
-      subject: `รหัสเข้าสู่ระบบเช่าง่าย: ${p.code}`,
-      text: `รหัสเข้าสู่ระบบเช่าง่ายของคุณคือ ${p.code}\nใช้ได้ภายใน ${mins} นาที\n\nถ้าคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร บัญชีของคุณยังปลอดภัย และอย่าบอกรหัสนี้กับใคร`,
+      subject: `รหัสเข้าสู่ระบบ ${BRAND}: ${p.code}`,
+      text: `รหัสเข้าสู่ระบบ ${BRAND} ของคุณคือ ${p.code}\nใช้ได้ภายใน ${mins} นาที\n\nถ้าคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร บัญชีของคุณยังปลอดภัย และอย่าบอกรหัสนี้กับใคร`,
       html: page({
         title: 'รหัสเข้าสู่ระบบ',
         preheader: `รหัสของคุณคือ ${p.code}`,
-        body: row('ใช้รหัสนี้เพื่อเข้าสู่ระบบเช่าง่าย', 'padding-bottom:20px')
+        body: row(`ใช้รหัสนี้เพื่อเข้าสู่ระบบ ${BRAND}`, 'padding-bottom:20px')
           + row(`<div style="display:inline-block;font-size:34px;font-weight:800;letter-spacing:10px;padding:14px 22px;border-radius:12px;background:${SOFT};font-family:Menlo,Consolas,monospace">${esc(p.code)}</div>`, 'text-align:center;padding:8px 0 24px')
           + row(`รหัสใช้ได้ภายใน ${mins} นาที<br>ถ้าคุณไม่ได้ขอรหัสนี้ ไม่ต้องทำอะไร บัญชีของคุณยังปลอดภัย และอย่าบอกรหัสนี้กับใคร`, `font-size:14px;color:${MUTED}`),
       }),
@@ -753,7 +754,7 @@ const TEMPLATES = {
     return taxMail(p, {
       subject: en ? `Tax invoice ${p.docNo} from ${shop}` : `ใบกำกับภาษี ${p.docNo} จาก${shop}`,
       headline: en ? 'Your tax invoice is ready' : 'ใบกำกับภาษีของคุณออกแล้ว',
-      intro: en ? `${shop} issued a full tax invoice for the rental on Easy Rent.` : `${shop} ออกใบกำกับภาษีเต็มรูปของค่าเช่าที่จองผ่านเช่าง่ายแล้ว`,
+      intro: en ? `${shop} issued a full tax invoice for the rental on ${BRAND}.` : `${shop} ออกใบกำกับภาษีเต็มรูปของค่าเช่าที่จองผ่าน ${BRAND} แล้ว`,
       facts: en ? [['Number', p.docNo], ['Date', dayOnly(p.issuedOn, 'en')], ['Buyer', p.buyer], ['Issued by', p.seller || shop], ['Booking number', p.ref], ['Total, VAT included', baht(p.total)]]
         : [['เลขที่', p.docNo], ['วันที่ออก', dayOnly(p.issuedOn)], ['ผู้ซื้อ', p.buyer], ['ออกโดย', p.seller || shop], ['หมายเลขการจอง', p.ref], ['ยอดรวม VAT', baht(p.total)]],
       link: `${ctx.siteUrl}/#/tax-invoice/${p.openToken}`, cta: en ? 'Open the tax invoice' : 'เปิดใบกำกับภาษี',
@@ -794,12 +795,12 @@ const TEMPLATES = {
     subject: `New booking ${p.ref} · ${p.items.map((i) => `${i.qty} × ${i.model}`).join(', ')} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
     preheader: `${p.guest?.name} · pick-up ${when(p.pickAt, 'en')}`,
     headline: 'New booking',
-    intro: `${p.guest?.name} booked with ${p.shop.name} on Easy Rent. The bikes are already off your calendar.`,
+    intro: `${p.guest?.name} booked with ${p.shop.name} on ${BRAND}. The bikes are already off your calendar.`,
   } : {
     subject: `การจองใหม่ ${p.ref} · ${p.items.map((i) => `${i.qty} × ${i.model}`).join(', ')} · ${day(p.pickAt)}–${day(p.returnAt)}`,
     preheader: `${p.guest?.name} · รับรถ ${when(p.pickAt)}`,
     headline: 'มีการจองใหม่',
-    intro: `${p.guest?.name} จองรถกับ${p.shop.name} ผ่านเช่าง่าย รถถูกตัดออกจากปฏิทินแล้ว`,
+    intro: `${p.guest?.name} จองรถกับ${p.shop.name} ผ่าน ${BRAND} รถถูกตัดออกจากปฏิทินแล้ว`,
   }),
   /* the traveller added add-ons after booking (0025): payload.added [{ name, nameEn, amount }], addedAmount */
   'email.shop_booking_addons_added': (p, ctx) => {
@@ -952,7 +953,7 @@ const TEMPLATES = {
       subject: `ร้านยังจัดรถให้ไม่ได้: การจอง ${p.ref} · ${p.shop.name}`,
       preheader: 'ยกเลิกฟรี หรือย้ายไปร้านอื่นที่มีรถว่างได้',
       headline: 'ร้านยังยืนยันรถให้คุณไม่ได้',
-      intro: `ระบบของร้าน${p.shop.name}แจ้งว่ารถที่คุณจองอาจไม่ว่าง และร้านยังจัดคันทดแทนไม่ทันเวลา การจองของคุณยังอยู่ แต่ตอนนี้คุณยกเลิกได้ฟรี หรือย้ายไปร้านอื่นที่มีรถว่างวันเดียวกันได้จากหน้าการจอง ทีมงานเช่าง่ายกำลังติดต่อร้านให้อยู่`,
+      intro: `ระบบของร้าน${p.shop.name}แจ้งว่ารถที่คุณจองอาจไม่ว่าง และร้านยังจัดคันทดแทนไม่ทันเวลา การจองของคุณยังอยู่ แต่ตอนนี้คุณยกเลิกได้ฟรี หรือย้ายไปร้านอื่นที่มีรถว่างวันเดียวกันได้จากหน้าการจอง ทีมงาน ${BRAND} กำลังติดต่อร้านให้อยู่`,
       news: [['การยกเลิก', '<b>ฟรี</b>', 'ฟรี']],
     });
   },
@@ -1014,8 +1015,8 @@ const TEMPLATES = {
   }),
 
   'email.shop_application_approved': (p, ctx) => onboardMail(p, ctx, {
-    subject: `อนุมัติแล้ว: ${p.shopName} เข้าร่วมเช่าง่าย`,
-    headline: 'ยินดีต้อนรับสู่เช่าง่าย',
+    subject: `อนุมัติแล้ว: ${p.shopName} เข้าร่วม ${BRAND}`,
+    headline: `ยินดีต้อนรับสู่ ${BRAND}`,
     lines: [`ทีมงานอนุมัติ ${p.shopName} แล้ว และสร้างร้านให้คุณในเว็บสำหรับร้านเช่า โดยคุณเป็นเจ้าของร้าน`,
       'ขั้นต่อไป: เข้าสู่ระบบด้วยบัญชีเดียวกับที่ใช้สมัคร ใส่ข้อมูลร้าน ตำแหน่งร้าน รุ่นรถและราคา แล้วกด "ส่งให้ทีมตรวจ"',
       'ทีมงานตรวจภายใน 1 วันทำการ แล้วร้านจะขึ้นในผลค้นหาให้นักเดินทางจองได้ทันที'],
@@ -1024,7 +1025,7 @@ const TEMPLATES = {
   'email.shop_application_rejected': (p, ctx) => onboardMail(p, ctx, {
     subject: `ผลการสมัครของ ${p.shopName}`,
     headline: 'ยังรับร้านของคุณเข้าร่วมไม่ได้ในตอนนี้',
-    lines: [`ขอบคุณที่สนใจร่วมกับเช่าง่าย ทีมงานพิจารณาใบสมัครของ ${p.shopName} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้${p.reasons?.length ? ' เพราะ' : ''}`,
+    lines: [`ขอบคุณที่สนใจร่วมกับ ${BRAND} ทีมงานพิจารณาใบสมัครของ ${p.shopName} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้${p.reasons?.length ? ' เพราะ' : ''}`,
       ...(p.reasons || []).map((x) => `• ${x}`),
       `อยากสมัครใหม่เมื่อพร้อม ส่งใบสมัครได้ที่ ${ctx.shopUrl}#/join`, helpLine(ctx, 'th')],
     note: p.message || null, noteLabel: 'ข้อความจากทีมงาน',
@@ -1034,7 +1035,7 @@ const TEMPLATES = {
   'email.shop_application_needs_fix': (p, ctx) => onboardMail(p, ctx, {
     subject: `${p.shopName}: ขอให้แก้ใบสมัครอีกนิด`,
     headline: 'ขอให้แก้ใบสมัครอีกนิดก่อนอนุมัติ',
-    lines: [`ขอบคุณที่สมัคร ${p.shopName} กับเช่าง่าย ทีมงานตรวจแล้ว ขอให้แก้ตามรายการนี้`,
+    lines: [`ขอบคุณที่สมัคร ${p.shopName} กับ ${BRAND} ทีมงานตรวจแล้ว ขอให้แก้ตามรายการนี้`,
       ...(p.items || []).map((x) => `• ${x}`),
       `แก้แล้วกดส่งใบสมัครอีกครั้งได้ภายใน ${when(p.dueAt)} ถ้าเกินวันนี้ใบสมัครจะปิดเอง`],
     note: p.message || null, noteLabel: 'ข้อความจากทีมงาน',
@@ -1068,11 +1069,11 @@ const TEMPLATES = {
     const link = p.link && String(p.link).startsWith('/partner/') ? `${ctx.shopUrl}${String(p.link).slice('/partner/'.length)}` : `${ctx.shopUrl}`;
     if (p.test) {
       return onboardMail(p, ctx, en ? {
-        subject: `Test email from Easy Rent · ${p.shop}`, headline: 'Your emails reach you',
+        subject: `Test email from ${BRAND} · ${p.shop}`, headline: 'Your emails reach you',
         lines: [`This is a test from ${p.shop}'s notification settings. Emails about the things you ticked will come to this address.`],
         link: `${ctx.shopUrl}#/notify`, cta: 'Open notification settings',
       } : {
-        subject: `อีเมลทดสอบจากเช่าง่าย · ${p.shop}`, headline: 'อีเมลถึงคุณแล้ว',
+        subject: `อีเมลทดสอบจาก ${BRAND} · ${p.shop}`, headline: 'อีเมลถึงคุณแล้ว',
         lines: [`อีเมลนี้ส่งจากหน้าการแจ้งเตือนของ ${p.shop} เรื่องที่คุณเลือกไว้จะส่งมาที่อีเมลนี้`],
         link: `${ctx.shopUrl}#/notify`, cta: 'เปิดหน้าการแจ้งเตือน',
       });
@@ -1081,8 +1082,8 @@ const TEMPLATES = {
     return onboardMail(p, ctx, {
       subject: `${what} · ${p.shop}`, headline: p.title || what, lines: [p.body].filter(Boolean),
       link, cta: en ? 'Open your shop site' : 'เปิดเว็บร้าน',
-      ...(en && { team: 'The Easy Rent team · Change what you get by email in Notifications on your shop site' }),
-      ...(!en && { team: 'ทีมงานเช่าง่าย · เลือกเรื่องที่จะได้อีเมลที่หน้า การแจ้งเตือน ในเว็บร้าน' }),
+      ...(en && { team: `The ${BRAND} team · Change what you get by email in Notifications on your shop site` }),
+      ...(!en && { team: `ทีมงาน ${BRAND} · เลือกเรื่องที่จะได้อีเมลที่หน้า การแจ้งเตือน ในเว็บร้าน` }),
     });
   },
   'email.shop_closing': (p, ctx) => {
@@ -1182,34 +1183,34 @@ const TEMPLATES = {
   /* the back office's own team (0041, server/admin/staff.js): told when their access to it changes, so an access given
      or taken away without them knowing (an admin account in the wrong hands) is noticed. A note-only change sends nothing. */
   'email.staff_added': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
-    subject: `You can now open the Easy Rent back office (${p.role})`,
+    subject: `You can now open the ${BRAND} back office (${p.role})`,
     headline: 'You are on the back office team',
-    lines: [`${p.by} added this account to the Easy Rent back office team, as ${p.role}.`,
-      'The back office opens with a passkey only. If you have none yet, sign in on the Easy Rent site and pick "Add a passkey to this account" in the account menu.'],
+    lines: [`${p.by} added this account to the ${BRAND} back office team, as ${p.role}.`,
+      `The back office opens with a passkey only. If you have none yet, sign in on the ${BRAND} site and pick "Add a passkey to this account" in the account menu.`],
   } : {
-    subject: `คุณเข้าหลังบ้านเช่าง่ายได้แล้ว (บทบาท ${p.role})`,
+    subject: `คุณเข้าหลังบ้าน ${BRAND} ได้แล้ว (บทบาท ${p.role})`,
     headline: 'คุณอยู่ในทีมงานหลังบ้านแล้ว',
-    lines: [`${p.by} เพิ่มบัญชีนี้เข้าทีมงานหลังบ้านเช่าง่าย บทบาท ${p.role}`,
-      'หลังบ้านเข้าได้ด้วย passkey เท่านั้น ถ้ายังไม่มี ให้เข้าสู่ระบบเว็บเช่าง่าย แล้วกด "เพิ่ม passkey ให้บัญชีนี้" ที่เมนูบัญชี'],
+    lines: [`${p.by} เพิ่มบัญชีนี้เข้าทีมงานหลังบ้าน ${BRAND} บทบาท ${p.role}`,
+      `หลังบ้านเข้าได้ด้วย passkey เท่านั้น ถ้ายังไม่มี ให้เข้าสู่ระบบเว็บ ${BRAND} แล้วกด "เพิ่ม passkey ให้บัญชีนี้" ที่เมนูบัญชี`],
   }),
   'email.staff_role_changed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: `Your back office role is now ${p.role}`,
     headline: `Your role is now ${p.role}`,
-    lines: [`${p.by} changed this account's role in the Easy Rent back office from ${p.fromRole} to ${p.role}.`],
+    lines: [`${p.by} changed this account's role in the ${BRAND} back office from ${p.fromRole} to ${p.role}.`],
   } : {
     subject: `บทบาทของคุณในหลังบ้านเปลี่ยนเป็น ${p.role}`,
     headline: `บทบาทของคุณเปลี่ยนเป็น ${p.role}`,
-    lines: [`${p.by} เปลี่ยนบทบาทของบัญชีนี้ในหลังบ้านเช่าง่าย จาก ${p.fromRole} เป็น ${p.role}`],
+    lines: [`${p.by} เปลี่ยนบทบาทของบัญชีนี้ในหลังบ้าน ${BRAND} จาก ${p.fromRole} เป็น ${p.role}`],
   }),
   'email.staff_removed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: 'Your account was taken off the back office team',
     headline: 'You can no longer open the back office',
-    lines: [`${p.by} took this account off the Easy Rent back office team.`, 'Your Easy Rent account itself works as before.'],
+    lines: [`${p.by} took this account off the ${BRAND} back office team.`, `Your ${BRAND} account itself works as before.`],
     link: null,
   } : {
     subject: 'บัญชีของคุณถูกเอาออกจากทีมงานหลังบ้าน',
     headline: 'คุณเข้าหลังบ้านไม่ได้แล้ว',
-    lines: [`${p.by} เอาบัญชีนี้ออกจากทีมงานหลังบ้านเช่าง่าย`, 'บัญชีเช่าง่ายของคุณยังใช้ได้ตามปกติ'],
+    lines: [`${p.by} เอาบัญชีนี้ออกจากทีมงานหลังบ้าน ${BRAND}`, `บัญชี ${BRAND} ของคุณยังใช้ได้ตามปกติ`],
     link: null,
   }),
   /* a passkey was added to or removed from a team member's account (server/better-auth.js noteStaffPasskey): a passkey
@@ -1219,13 +1220,13 @@ const TEMPLATES = {
     return staffMail(p, ctx, en ? {
       subject: p.added ? 'A passkey was added to your back office account' : 'A passkey was removed from your back office account',
       headline: p.added ? 'A new passkey can open the back office' : 'A passkey was removed',
-      lines: [p.added ? 'A passkey was just added to this Easy Rent account. It can open the back office.' : 'A passkey was just removed from this Easy Rent account.',
+      lines: [p.added ? `A passkey was just added to this ${BRAND} account. It can open the back office.` : `A passkey was just removed from this ${BRAND} account.`,
         `This account now has ${p.passkeys} passkey${p.passkeys === 1 ? '' : 's'}.`],
       link, cta,
     } : {
       subject: p.added ? 'มีการเพิ่ม passkey ให้บัญชีหลังบ้านของคุณ' : 'มีการลบ passkey ออกจากบัญชีหลังบ้านของคุณ',
       headline: p.added ? 'มี passkey ใหม่ที่เปิดหลังบ้านได้' : 'passkey ถูกลบออกแล้ว',
-      lines: [p.added ? 'เพิ่งมีการเพิ่ม passkey ให้บัญชีเช่าง่ายนี้ passkey นี้เปิดหลังบ้านได้' : 'เพิ่งมีการลบ passkey ออกจากบัญชีเช่าง่ายนี้',
+      lines: [p.added ? `เพิ่งมีการเพิ่ม passkey ให้บัญชี ${BRAND} นี้ passkey นี้เปิดหลังบ้านได้` : `เพิ่งมีการลบ passkey ออกจากบัญชี ${BRAND} นี้`,
         `ตอนนี้บัญชีนี้มี passkey ${p.passkeys} อัน`],
       link, cta,
     });
@@ -1234,16 +1235,16 @@ const TEMPLATES = {
   'email.account_passkey': (p, ctx) => {
     const en = langOf(p) === 'en', link = p.securityUrl || `${ctx.siteUrl}/#/account/security`;
     return onboardMail(p, ctx, en ? {
-      subject: p.added ? 'A passkey was added to your Easy Rent account' : 'A passkey was removed from your Easy Rent account',
+      subject: p.added ? `A passkey was added to your ${BRAND} account` : `A passkey was removed from your ${BRAND} account`,
       headline: p.added ? 'A new passkey can sign in to your account' : 'A passkey was removed',
-      lines: [p.added ? 'A passkey was just added to this Easy Rent account. It signs in with a fingerprint, a face or a phone, without a code.' : 'A passkey was just removed from this Easy Rent account.',
+      lines: [p.added ? `A passkey was just added to this ${BRAND} account. It signs in with a fingerprint, a face or a phone, without a code.` : `A passkey was just removed from this ${BRAND} account.`,
         `This account now has ${p.passkeys} passkey${p.passkeys === 1 ? '' : 's'}.`,
         'If this was not you, open your security page, remove any passkey you do not know and sign out of every device.'],
       cta: 'Open my security page', link,
     } : {
-      subject: p.added ? 'มีการเพิ่ม passkey ในบัญชีเช่าง่ายของคุณ' : 'มีการลบ passkey ออกจากบัญชีเช่าง่ายของคุณ',
+      subject: p.added ? `มีการเพิ่ม passkey ในบัญชี ${BRAND} ของคุณ` : `มีการลบ passkey ออกจากบัญชี ${BRAND} ของคุณ`,
       headline: p.added ? 'มี passkey ใหม่ที่เข้าสู่ระบบบัญชีของคุณได้' : 'passkey ถูกลบออกแล้ว',
-      lines: [p.added ? 'เพิ่งมีการเพิ่ม passkey ให้บัญชีเช่าง่ายนี้ passkey เข้าสู่ระบบได้ด้วยลายนิ้วมือ ใบหน้า หรือโทรศัพท์ โดยไม่ต้องใช้รหัส' : 'เพิ่งมีการลบ passkey ออกจากบัญชีเช่าง่ายนี้',
+      lines: [p.added ? `เพิ่งมีการเพิ่ม passkey ให้บัญชี ${BRAND} นี้ passkey เข้าสู่ระบบได้ด้วยลายนิ้วมือ ใบหน้า หรือโทรศัพท์ โดยไม่ต้องใช้รหัส` : `เพิ่งมีการลบ passkey ออกจากบัญชี ${BRAND} นี้`,
         `ตอนนี้บัญชีนี้มี passkey ${p.passkeys} อัน`,
         'ถ้าไม่ใช่คุณ ให้เปิดหน้าความปลอดภัย ลบ passkey ที่ไม่รู้จัก แล้วออกจากระบบทุกอุปกรณ์'],
       cta: 'เปิดหน้าความปลอดภัย', link,
@@ -1253,17 +1254,17 @@ const TEMPLATES = {
   'email.account_two_factor': (p, ctx) => {
     const en = langOf(p) === 'en', link = p.securityUrl || `${ctx.siteUrl}/#/account/security`;
     return onboardMail(p, ctx, en ? {
-      subject: `Two-step sign-in was turned ${p.on ? 'on' : 'off'} for your Easy Rent account`,
+      subject: `Two-step sign-in was turned ${p.on ? 'on' : 'off'} for your ${BRAND} account`,
       headline: p.on ? 'Two-step sign-in is on' : 'Two-step sign-in is off',
-      lines: [p.on ? 'An authenticator app was just set up on this Easy Rent account. Signing in with a code now asks for a number from that app too.'
-        : 'The authenticator app was just removed from this Easy Rent account. A code alone now signs in.',
+      lines: [p.on ? `An authenticator app was just set up on this ${BRAND} account. Signing in with a code now asks for a number from that app too.`
+        : `The authenticator app was just removed from this ${BRAND} account. A code alone now signs in.`,
         'If this was not you, open your security page, check your ways to sign in and sign out of every device.'],
       cta: 'Open my security page', link,
     } : {
-      subject: `${p.on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอนของบัญชีเช่าง่ายของคุณแล้ว`,
+      subject: `${p.on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอนของบัญชี ${BRAND} ของคุณแล้ว`,
       headline: p.on ? 'เปิดยืนยัน 2 ขั้นตอนแล้ว' : 'ปิดยืนยัน 2 ขั้นตอนแล้ว',
-      lines: [p.on ? 'เพิ่งมีการตั้งแอป Authenticator ให้บัญชีเช่าง่ายนี้ ตั้งแต่นี้เข้าสู่ระบบด้วยรหัสต้องใส่เลขจากแอปด้วย'
-        : 'เพิ่งมีการเอาแอป Authenticator ออกจากบัญชีเช่าง่ายนี้ ตั้งแต่นี้ใช้รหัสอย่างเดียวก็เข้าสู่ระบบได้',
+      lines: [p.on ? `เพิ่งมีการตั้งแอป Authenticator ให้บัญชี ${BRAND} นี้ ตั้งแต่นี้เข้าสู่ระบบด้วยรหัสต้องใส่เลขจากแอปด้วย`
+        : `เพิ่งมีการเอาแอป Authenticator ออกจากบัญชี ${BRAND} นี้ ตั้งแต่นี้ใช้รหัสอย่างเดียวก็เข้าสู่ระบบได้`,
         'ถ้าไม่ใช่คุณ ให้เปิดหน้าความปลอดภัย ตรวจวิธีเข้าสู่ระบบ แล้วออกจากระบบทุกอุปกรณ์'],
       cta: 'เปิดหน้าความปลอดภัย', link,
     });
@@ -1303,15 +1304,15 @@ const TEMPLATES = {
     return staffMail(p, ctx, en ? {
       subject: p.on ? 'Two-step sign-in was turned on for your back office account' : 'Two-step sign-in was turned off for your back office account',
       headline: p.on ? 'An authenticator app can now open the back office' : 'Two-step sign-in is off',
-      lines: [p.on ? 'An authenticator app was just set up on this Easy Rent account. An email code plus a number from that app now opens the back office.'
-        : 'The authenticator app was just removed from this Easy Rent account. An email code alone does not open the back office.',
+      lines: [p.on ? `An authenticator app was just set up on this ${BRAND} account. An email code plus a number from that app now opens the back office.`
+        : `The authenticator app was just removed from this ${BRAND} account. An email code alone does not open the back office.`,
         'If this was not you, sign in with a passkey or Google and check your security page now.'],
       link, cta,
     } : {
       subject: p.on ? 'เปิดยืนยัน 2 ขั้นตอนให้บัญชีหลังบ้านของคุณแล้ว' : 'ปิดยืนยัน 2 ขั้นตอนของบัญชีหลังบ้านของคุณแล้ว',
       headline: p.on ? 'แอป Authenticator เปิดหลังบ้านได้แล้ว' : 'ปิดยืนยัน 2 ขั้นตอนแล้ว',
-      lines: [p.on ? 'เพิ่งมีการตั้งแอป Authenticator ให้บัญชีเช่าง่ายนี้ ตอนนี้รหัสทางอีเมลคู่กับเลขจากแอปนี้เปิดหลังบ้านได้'
-        : 'เพิ่งมีการเอาแอป Authenticator ออกจากบัญชีเช่าง่ายนี้ รหัสทางอีเมลอย่างเดียวเปิดหลังบ้านไม่ได้',
+      lines: [p.on ? `เพิ่งมีการตั้งแอป Authenticator ให้บัญชี ${BRAND} นี้ ตอนนี้รหัสทางอีเมลคู่กับเลขจากแอปนี้เปิดหลังบ้านได้`
+        : `เพิ่งมีการเอาแอป Authenticator ออกจากบัญชี ${BRAND} นี้ รหัสทางอีเมลอย่างเดียวเปิดหลังบ้านไม่ได้`,
         'ถ้าไม่ใช่คุณ ให้เข้าสู่ระบบด้วย passkey หรือ Google แล้วตรวจหน้าความปลอดภัยทันที'],
       link, cta,
     });
@@ -1322,18 +1323,18 @@ const TEMPLATES = {
     const day = until.toLocaleDateString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
     const by = p.inviter ? (en ? `${p.inviter} invited you` : `คุณ${p.inviter}เชิญคุณ`) : (en ? 'You are invited' : 'คุณได้รับเชิญ');
     return onboardMail(p, ctx, en ? {
-      subject: `Join ${p.shopName} on Easy Rent`,
+      subject: `Join ${p.shopName} on ${BRAND}`,
       headline: `Join the team of ${p.shopName}`,
-      lines: [`${by} to help run ${p.shopName} on Easy Rent as ${p.role === 'manager' ? 'a manager' : 'staff'}.`,
+      lines: [`${by} to help run ${p.shopName} on ${BRAND} as ${p.role === 'manager' ? 'a manager' : 'staff'}.`,
         `Sign in with this email address (${p.to}), then press "Accept". The invitation is open until ${day}.`,
         p.role === 'manager' ? 'A manager handles bookings, messages, prices, shop details and promotion, and can invite staff.'
           : 'Staff handle bookings, hand-overs and returns, messages, reviews and questions.'],
       cta: 'See the invitation',
       link: `${ctx.shopUrl}`,
     } : {
-      subject: `เชิญร่วมทีม ${p.shopName} บนเช่าง่าย`,
+      subject: `เชิญร่วมทีม ${p.shopName} บน ${BRAND}`,
       headline: `ร่วมทีมของ ${p.shopName}`,
-      lines: [`${by}ช่วยดูแลร้าน ${p.shopName} บนเช่าง่าย ในบทบาท${p.role === 'manager' ? 'ผู้จัดการ' : 'พนักงาน'}`,
+      lines: [`${by}ช่วยดูแลร้าน ${p.shopName} บน ${BRAND} ในบทบาท${p.role === 'manager' ? 'ผู้จัดการ' : 'พนักงาน'}`,
         `เข้าสู่ระบบด้วยอีเมลนี้ (${p.to}) แล้วกด "รับคำเชิญ" คำเชิญเปิดถึง ${day}`,
         p.role === 'manager' ? 'ผู้จัดการดูแลการจอง ข้อความ ราคา ข้อมูลร้าน โปรโมต และเชิญพนักงานได้'
           : 'พนักงานดูแลการจอง รับ–คืนรถ ข้อความ รีวิว และคำถามของลูกค้า'],
@@ -1345,13 +1346,13 @@ const TEMPLATES = {
   'email.shop_manager_invited': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: a manager was invited`,
     headline: 'A new manager was invited to your shop',
-    lines: [`${p.inviter || 'Another owner'} invited ${p.invited} to be a manager of ${p.shopName} on Easy Rent.`,
+    lines: [`${p.inviter || 'Another owner'} invited ${p.invited} to be a manager of ${p.shopName} on ${BRAND}.`,
       'A manager handles bookings, prices, shop details and promotion. If you did not expect this, remove the invitation on the shop site under Team.'],
     cta: 'Open the team page', link: `${ctx.shopUrl}#/team`,
   } : {
     subject: `${p.shopName}: มีการเชิญผู้จัดการ`,
     headline: 'มีการเชิญผู้จัดการคนใหม่เข้าร้านของคุณ',
-    lines: [`${p.inviter ? `คุณ${p.inviter}` : 'เจ้าของอีกคน'}เชิญ ${p.invited} เป็นผู้จัดการของร้าน ${p.shopName} บนเช่าง่าย`,
+    lines: [`${p.inviter ? `คุณ${p.inviter}` : 'เจ้าของอีกคน'}เชิญ ${p.invited} เป็นผู้จัดการของร้าน ${p.shopName} บน ${BRAND}`,
       'ผู้จัดการดูแลการจอง ราคา ข้อมูลร้าน และโปรโมตได้ ถ้าไม่ได้คาดไว้ ให้ยกเลิกคำเชิญในเว็บร้าน หน้าพนักงาน'],
     cta: 'เปิดหน้าพนักงาน', link: `${ctx.shopUrl}#/team`,
   }),
@@ -1493,34 +1494,34 @@ const TEMPLATES = {
       headline: closed ? `Case ${p.ref} is closed` : `A message about case ${p.ref}`,
       lines: [`${p.title} · booking ${p.bookingRef} · ${p.shop}`, ...(closed ? [`Outcome: ${OUT[p.outcome]}`] : []),
         `More to add? Contact our team and give case number ${p.ref}: ${ctx.siteUrl}/#/help`],
-      note: p.message, noteLabel: closed ? 'Why' : 'From the Easy Rent team', link, cta: shop ? 'Open the booking' : 'Open your trip', team: 'The Easy Rent team',
+      note: p.message, noteLabel: closed ? 'Why' : `From the ${BRAND} team`, link, cta: shop ? 'Open the booking' : 'Open your trip', team: `The ${BRAND} team`,
     } : {
       subject: closed ? `ปิดเรื่อง ${p.ref}: ${p.title}` : `เรื่อง ${p.ref}: ${p.title}`,
       headline: closed ? `ปิดเรื่อง ${p.ref} แล้ว` : `ข้อความเรื่อง ${p.ref}`,
       lines: [`${p.title} · การจอง ${p.bookingRef} · ${p.shop}`, ...(closed ? [`ผล: ${OUT[p.outcome]}`] : []),
         `มีข้อมูลเพิ่ม ติดต่อทีมงานและแจ้งเลขเรื่อง ${p.ref}: ${ctx.siteUrl}/#/help`],
-      note: p.message, noteLabel: closed ? 'เหตุผล' : 'จากทีมงานเช่าง่าย', link, cta: shop ? 'เปิดการจอง' : 'เปิดทริปของคุณ', team: 'ทีมงานเช่าง่าย',
+      note: p.message, noteLabel: closed ? 'เหตุผล' : `จากทีมงาน ${BRAND}`, link, cta: shop ? 'เปิดการจอง' : 'เปิดทริปของคุณ', team: `ทีมงาน ${BRAND}`,
     });
   },
   'email.shop_opened': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName} is open for bookings`,
     headline: 'Your shop is open for bookings',
-    lines: [`${p.shopName} now shows in Easy Rent's search results. Travellers can book from now on.`,
+    lines: [`${p.shopName} now shows in ${BRAND}'s search results. Travellers can book from now on.`,
       "When a new booking comes in, we'll email the shop, and the booking shows on the shop site.",
       `Your shop page: ${ctx.siteUrl}/en/shop/${p.slug}`],
     cta: 'Open the shop site',
   } : {
     subject: `${p.shopName} เปิดรับจองแล้ว`,
     headline: 'ร้านของคุณเปิดรับจองแล้ว',
-    lines: [`${p.shopName} ขึ้นในผลค้นหาของเช่าง่ายแล้ว นักเดินทางจองได้ตั้งแต่ตอนนี้`,
+    lines: [`${p.shopName} ขึ้นในผลค้นหาของ ${BRAND} แล้ว นักเดินทางจองได้ตั้งแต่ตอนนี้`,
       'เมื่อมีการจองใหม่ เราจะส่งอีเมลแจ้งร้าน และการจองจะขึ้นในเว็บสำหรับร้านเช่า',
       `หน้าร้านของคุณ: ${ctx.siteUrl}/th/shop/${p.slug}`],
     cta: 'เปิดเว็บสำหรับร้านเช่า',
   }),
 
   'sms.sign_in_code': (p) => ({ to: p.to, text: langOf(p) === 'en'
-    ? `Your Easy Rent sign-in code is ${p.code}. It works for ${minutesLeft(p, 5)} minutes. Never share this code.`
-    : `รหัสเข้าสู่ระบบเช่าง่าย ${p.code} ใช้ได้ ${minutesLeft(p, 5)} นาที ห้ามบอกรหัสนี้กับใคร` }),
+    ? `Your ${BRAND} sign-in code is ${p.code}. It works for ${minutesLeft(p, 5)} minutes. Never share this code.`
+    : `รหัสเข้าสู่ระบบ ${BRAND} ${p.code} ใช้ได้ ${minutesLeft(p, 5)} นาที ห้ามบอกรหัสนี้กับใคร` }),
 };
 
 export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:5192' }) {

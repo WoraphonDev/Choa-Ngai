@@ -26,7 +26,7 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     assert.equal(r.status, 200);
     assert.match(r.type, /text\/html/);
     assert.equal(tag(r.text, /<html lang="([^"]+)"/), 'en');
-    assert.equal(tag(r.text, /<title>([^<]+)/), 'Nimman Wheels: motorbike rental in Chiang Mai · Easy Rent');
+    assert.equal(tag(r.text, /<title>([^<]+)/), 'Nimman Wheels: motorbike rental in Chiang Mai · KickRent');
     assert.equal((r.text.match(/<title>/g) || []).length, 1, 'the template’s own title is replaced');
     assert.match(tag(r.text, /<meta name="description" content="([^"]+)"/), /Nimmanhaemin, Chiang Mai: 6 models from ฿\d+\/day/);
     assert.equal(tag(r.text, /<link rel="canonical" href="([^"]+)"/), `${SITE}/en/shop/nimman-wheels`);
@@ -46,14 +46,14 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
   it('the Thai page of the same shop is in Thai', async () => {
     const r = await get('/th/shop/nimman-wheels');
     assert.equal(tag(r.text, /<html lang="([^"]+)"/), 'th');
-    assert.equal(tag(r.text, /<title>([^<]+)/), 'นิมมาน วีลส์ เช่ามอเตอร์ไซค์เชียงใหม่ · เช่าง่าย');
+    assert.equal(tag(r.text, /<title>([^<]+)/), 'นิมมาน วีลส์ เช่ามอเตอร์ไซค์เชียงใหม่ · KickRent');
     assert.equal(tag(r.text, /<link rel="canonical" href="([^"]+)"/), `${SITE}/th/shop/nimman-wheels`);
   });
 
   it('a destination lists its shops with links to their pages, and its common questions', async () => {
     const r = await get('/en/rent/chiang-mai');
     assert.equal(r.status, 200);
-    assert.match(tag(r.text, /<title>([^<]+)/), /^Motorbike rental in Chiang Mai: 3 shops from ฿\d+\/day · Easy Rent$/);
+    assert.match(tag(r.text, /<title>([^<]+)/), /^Motorbike rental in Chiang Mai: 3 shops from ฿\d+\/day · KickRent$/);
     for (const s of ['nimman-wheels', 'oldcity-riders', 'doi-bigbike']) assert.match(r.text, new RegExp(`href="/en/shop/${s}"`));
     const data = ld(r.text);
     assert.equal(data.find((x) => x['@type'] === 'ItemList').itemListElement.length, 3);
@@ -68,7 +68,7 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     try {
       const r = await get('/en/rent/test-empty');
       assert.equal(r.status, 200);
-      assert.equal(tag(r.text, /<title>([^<]+)/), 'Motorbike rental in Test Town · Easy Rent');
+      assert.equal(tag(r.text, /<title>([^<]+)/), 'Motorbike rental in Test Town · KickRent');
       assert.match(tag(r.text, /<meta name="description" content="([^"]+)"/), /^Rental shops in Test Town are joining/);
       assert.match(r.text, /No rental shop in Test Town takes bookings yet/);
       assert.doesNotMatch(r.text, /\b0 shops|from \/day|฿0|<h2>Rental shops in Test Town/);
@@ -109,7 +109,7 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     const r = await get('/th/rent/chiang-mai/nimmanhaemin');
     assert.equal(r.status, 200);
     assert.equal(tag(r.text, /<h1>([^<]+)/), 'เช่ามอเตอร์ไซค์ย่านนิมมานเหมินท์ เชียงใหม่');
-    assert.match(tag(r.text, /<title>([^<]+)/), /^เช่ามอเตอร์ไซค์ย่านนิมมานเหมินท์ เชียงใหม่ \d+ ร้าน เริ่มต้น ฿\d+\/วัน · เช่าง่าย$/);
+    assert.match(tag(r.text, /<title>([^<]+)/), /^เช่ามอเตอร์ไซค์ย่านนิมมานเหมินท์ เชียงใหม่ \d+ ร้าน เริ่มต้น ฿\d+\/วัน · KickRent$/);
     assert.equal(tag(r.text, /<link rel="canonical" href="([^"]+)"/), `${SITE}/th/rent/chiang-mai/nimmanhaemin`);
     assert.match(r.text, /hreflang="en" href="https:\/\/easyrent\.example\/en\/rent\/chiang-mai\/nimmanhaemin"/);
     assert.ok(r.text.indexOf('href="/th/shop/nimman-wheels"') < r.text.indexOf('href="/th/shop/oldcity-riders"'), 'nearest first');
@@ -118,7 +118,7 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     assert.match(r.text, /นิมมาน วีลส์ · ตรวจแล้ว/);
     const data = ld(r.text);
     const crumbs = data.find((x) => x['@type'] === 'BreadcrumbList').itemListElement;
-    assert.deepEqual(crumbs.map((x) => x.name), ['เช่าง่าย', 'เช่ามอเตอร์ไซค์เชียงใหม่', 'นิมมานเหมินท์']);
+    assert.deepEqual(crumbs.map((x) => x.name), ['KickRent', 'เช่ามอเตอร์ไซค์เชียงใหม่', 'นิมมานเหมินท์']);
     assert.equal(data.find((x) => x['@type'] === 'ItemList').itemListElement[0].url, `${SITE}/th/shop/nimman-wheels`);
     assert.ok(data.find((x) => x['@type'] === 'FAQPage'));
     assert.equal(data.find((x) => x['@type'] === 'Place').geo.latitude > 18, true);
@@ -129,7 +129,7 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     const r = await get('/en/rent/chiang-mai/chiang-mai-airport');
     assert.equal(r.status, 200);
     assert.equal(tag(r.text, /<h1>([^<]+)/), 'Motorbike rental near Chiang Mai Airport (CNX)');
-    assert.match(tag(r.text, /<title>([^<]+)/), /^Motorbike rental near Chiang Mai Airport \(CNX\): nearest shop [\d.]+ km, from ฿\d+\/day · Easy Rent$/);
+    assert.match(tag(r.text, /<title>([^<]+)/), /^Motorbike rental near Chiang Mai Airport \(CNX\): nearest shop [\d.]+ km, from ฿\d+\/day · KickRent$/);
     assert.match(r.text, /in a straight line/);
     const airport = ld(r.text).find((x) => x['@type'] === 'Airport');
     assert.equal(airport.iataCode, 'CNX');

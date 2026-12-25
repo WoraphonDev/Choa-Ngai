@@ -4,6 +4,7 @@
 import { PATHS } from '@gecko-ui-kit/icons';
 import { choicesOf, nameOf } from './choices.js';
 import { LANG } from '../i18n.js';
+import { BRAND } from './brand.js';
 
 export const TIERS = [['main', 'ผู้สนับสนุนหลัก'], ['gold', 'ผู้สนับสนุน'], ['partner', 'พาร์ทเนอร์']];
 /* what an offer is for: the filter chips on the offers page (catalog.choices 'sponsor_category'); a kind added later
@@ -15,7 +16,7 @@ export const DEMO_SPONSORS = [
   { id: 'saferide', cat: 'safety', name: 'SafeRide', sub: 'ประกันขับขี่รายวัน', tier: 'main', icon: 'lock', color: '#2563eb',
     offer: 'ประกันอุบัติเหตุผู้ขับขี่ เริ่ม ฿39/วัน คุ้มครองค่ารักษา ฿100,000', code: 'SAFE39', cta: 'ดูความคุ้มครอง' },
   { id: 'ploen', cat: 'safety', name: 'Ploen Helmets', sub: 'หมวกกันน็อกมาตรฐาน มอก.', tier: 'main', icon: 'moto', color: '#f2542d',
-    offer: 'เช่าหมวกเต็มใบสะอาด ส่งถึงที่พัก ลด 20% สำหรับผู้เช่า เช่าง่าย', code: 'PLOEN20', cta: 'เลือกไซซ์หมวก' },
+    offer: `เช่าหมวกเต็มใบสะอาด ส่งถึงที่พัก ลด 20% สำหรับผู้เช่า ${BRAND}`, code: 'PLOEN20', cta: 'เลือกไซซ์หมวก' },
   { id: 'tuktik', cat: 'net', name: 'Tuktik eSIM', sub: 'เน็ตเที่ยวไทย', tier: 'gold', icon: 'globe', color: '#0f9f9a',
     offer: 'eSIM 15GB 8 วัน ฿199 สแกนแล้วใช้ได้ทันที', code: 'RIDE15', cta: 'รับ eSIM' },
   { id: 'fuelgo', cat: 'fuel', name: 'FuelGo', sub: 'บัตรเติมน้ำมัน', tier: 'gold', icon: 'droplet', color: '#e0a100',
@@ -52,7 +53,7 @@ export const adArt = (s, v = 0, logoData = null) => {
 /* native ads: [id, sponsor, title, text, where it may show (feed = search results, detail = a shop page, saved), cities] */
 export const DEMO_ADS = [
   ['ad-ins', 'saferide', 'ขี่เที่ยวอุ่นใจ คุ้มครองรายวัน', 'ประกันอุบัติเหตุผู้ขับขี่ ซื้อออนไลน์ 1 นาที เริ่ม ฿39/วัน', ['feed', 'detail', 'saved']],
-  ['ad-helmet', 'ploen', 'หมวกเต็มใบ ส่งถึงที่พัก', 'สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า เช่าง่าย ลด 20%', ['feed', 'detail', 'saved']],
+  ['ad-helmet', 'ploen', 'หมวกเต็มใบ ส่งถึงที่พัก', `สะอาด ฆ่าเชื้อทุกครั้ง มี 4 ไซซ์ ผู้เช่า ${BRAND} ลด 20%`, ['feed', 'detail', 'saved']],
   ['ad-esim', 'tuktik', 'เปิดแผนที่ได้ทุกโค้ง', 'eSIM 15GB 8 วัน ฿199 ไม่ต้องเปลี่ยนซิม', ['feed', 'saved']],
   ['ad-fuel', 'fuelgo', 'เติมน้ำมันได้เงินคืน', 'ทุก ฿300 รับคืน ฿30 ที่ปั๊มร่วมรายการ', ['feed', 'detail']],
   ['ad-river', 'riverlight', 'ที่พักมีที่จอดรถในร่ม', 'ริมแม่น้ำปิง 10 นาทีถึงเมืองเก่า ลด 15%', ['feed', 'detail'], ['cnx']],
@@ -66,8 +67,8 @@ export const DEMO_ADS = [
 export const DEMO_EN = {
   saferide: { sub: 'Daily rider insurance', offer: 'Rider accident cover from ฿39/day, medical costs up to ฿100,000', cta: 'See the cover',
     title: 'Ride with peace of mind, covered by the day', text: 'Rider accident insurance, bought online in a minute, from ฿39/day' },
-  ploen: { sub: 'Standard-certified helmets', offer: 'Clean full-face helmets for hire, delivered to your stay, 20% off for Easy Rent riders', cta: 'Pick a helmet size',
-    title: 'Full-face helmets, delivered to your stay', text: 'Cleaned after every use, 4 sizes, 20% off for Easy Rent riders' },
+  ploen: { sub: 'Standard-certified helmets', offer: `Clean full-face helmets for hire, delivered to your stay, 20% off for ${BRAND} riders`, cta: 'Pick a helmet size',
+    title: 'Full-face helmets, delivered to your stay', text: `Cleaned after every use, 4 sizes, 20% off for ${BRAND} riders` },
   tuktik: { sub: 'Travel data for Thailand', offer: 'eSIM 15GB for 8 days ฿199, scan and go', cta: 'Get the eSIM',
     title: 'Maps that work on every bend', text: 'eSIM 15GB for 8 days ฿199, no SIM swap needed' },
   fuelgo: { sub: 'Fuel card', offer: 'Fill up ฿300 and get ฿30 back at partner stations nationwide', cta: 'Get the card',

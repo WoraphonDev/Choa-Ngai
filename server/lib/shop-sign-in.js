@@ -18,13 +18,14 @@ import { z } from 'zod';
 import { tokensOf } from '../admin/session.js';
 import { withCtx } from '../db.js';
 import { siteOf } from './partner-site.js';
+import { BRAND } from '../../src/data/brand.js';
 
 /** the ways in the shop's API takes (auth.session."signInMethod"). Google and LINE are a first step here, like a code */
 export const SHOP_STRONG = new Set(['passkey', 'totp']);
 /** dev: the sample accounts' button, which only a test machine has (DEV_LOGIN) */
 export const strongForShop = (method, devLogin = false) => SHOP_STRONG.has(method) || (devLogin && method === 'dev');
 
-const ISSUER = 'เช่าง่าย สำหรับร้าน';   // the name in the app: someone may have the customer site's there too
+const ISSUER = `${BRAND} สำหรับร้าน`;   // the name in the app: someone may have the customer site's there too
 const PENDING_MINUTES = 10;
 
 /** what an account has set up on the shop site: { set, passkeys, app } */

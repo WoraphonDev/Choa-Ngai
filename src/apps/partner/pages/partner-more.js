@@ -77,7 +77,7 @@ const inbox = {
 /* ---------- visibility ---------- */
 
 const promote = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('สองวิธีให้ร้านของคุณถูกเห็นมากขึ้นบน{brand} ทั้งสองแบบลูกค้าเห็นป้ายกำกับเสมอ', { brand: BRAND }) }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('สองวิธีให้ร้านของคุณถูกเห็นมากขึ้นบน {brand} ทั้งสองแบบลูกค้าเห็นป้ายกำกับเสมอ', { brand: BRAND }) }),
   body: () => {
     const s = shop(), p = store.promo(), a = store.promoStats(), ok = s.score >= PREFERRED_MIN_SCORE, clear = !store.overbookings().length;
     const rateNow = p.commissionRate ?? (p.preferred ? PREFERRED_COMMISSION : COMMISSION);

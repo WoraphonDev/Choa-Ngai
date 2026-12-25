@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createServer } from 'vite';
+import { BRAND } from '../../src/data/brand.js';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };   // store.js starts from its sample state
 const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false });
@@ -129,7 +130,7 @@ for (const r of reviews) if (!reviewers.has(r.name)) {
 }
 insert('core.users', ['id', 'email', 'phone', 'display_name', 'first_name', 'last_name', 'country_code', 'language', 'currency'], [
   [DEMO, 'demo@example.com', '+66812345678', 'ผู้ใช้ทดลอง', 'ผู้ใช้', 'ทดลอง', 'TH', 'th', 'THB'],
-  [STAFF, 'admin@example.com', '+66899999999', 'ทีมงานเช่าง่าย', 'ทีมงาน', 'เช่าง่าย', 'TH', 'th', 'THB'],
+  [STAFF, 'admin@example.com', '+66899999999', `ทีมงาน ${BRAND}`, 'ทีมงาน', BRAND, 'TH', 'th', 'THB'],
   [SUPPORT, 'support@example.com', '+66899999998', 'ทีมดูแลลูกค้า', 'ทีมดูแล', 'ลูกค้า', 'TH', 'th', 'THB'],
   ...[...reviewers.values()].map((u) => [u.id, u.email, u.phone, u.name, u.first, u.last, u.country, u.language, 'THB']),
 ]);

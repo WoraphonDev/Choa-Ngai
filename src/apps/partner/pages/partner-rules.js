@@ -36,7 +36,7 @@ function formHTML(cur, { online, pctRange, canEdit }) {
     <h2 class="cn-rl__h">${T('แพ็กเกจ')}</h2>
     <div class="gk-card cn-rl__card">
       ${plan('flex', 'calendar', T('ยกเลิกตามเงื่อนไขการยกเลิกของร้าน'))}
-      ${!store.planOpen('full') ? '' : plan('full', 'lock', T('บวกค่าประกันต่อวันตามขนาดรถ (ทีมงานเช่าง่ายตั้ง){eg}', { eg: l ? ` · ${esc(MODELS[l.model].name)} +${baht(insurancePerDay(MODELS[l.model]))}${T('/วัน')}` : '' }))}
+      ${!store.planOpen('full') ? '' : plan('full', 'lock', T('บวกค่าประกันต่อวันตามขนาดรถ (ทีมงาน {brand} ตั้ง){eg}', { eg: l ? ` · ${esc(MODELS[l.model].name)} +${baht(insurancePerDay(MODELS[l.model]))}${T('/วัน')}` : '' }))}
       ${!store.planOpen('nonref') ? '' : plan('nonref', 'tag', T('ลูกค้าจ่ายออนไลน์ตอนจอง ยกเลิกแล้วไม่คืนเงิน'), `<div class="cn-rl__ex">
           <label class="cn-rl__inline"><span class="cn-muted">${T('ลดจากราคาปกติ')}</span>${num(p.nonrefPct, '%', `name="nonrefPct" min="${pctRange[0]}" max="${pctRange[1]}" step="1" ${lock}`)}<small class="cn-muted">(${pctRange[0]}–${pctRange[1]}%)</small></label>
           <span class="cn-muted" data-eg></span>

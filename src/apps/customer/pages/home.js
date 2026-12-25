@@ -78,7 +78,7 @@ export default {
     </div>
     ${opening ? `<section class="cn-sec" data-rise>${C.card({ body: `<div class="cn-opening">
       <span class="cn-opening__ico">${icon('sparkle')}</span>
-      <div><h2>${T('{brand}เพิ่งเปิดให้บริการ', { brand: BRAND })}</h2><p>${T('ร้านเช่าในแต่ละจุดหมายกำลังทยอยเข้าร่วม ราคาและรถว่างจะขึ้นที่นี่ทันทีที่ร้านแรกเปิดรับจอง')}</p></div>
+      <div><h2>${T('{brand} เพิ่งเปิดให้บริการ', { brand: BRAND })}</h2><p>${T('ร้านเช่าในแต่ละจุดหมายกำลังทยอยเข้าร่วม ราคาและรถว่างจะขึ้นที่นี่ทันทีที่ร้านแรกเปิดรับจอง')}</p></div>
       <div class="cn-opening__btns"><a class="gk-btn gk-btn--primary" href="${linkTo('partner', 'join')}">${icon('store')}${T('ลงทะเบียนร้านเช่า')}</a><a class="gk-btn gk-btn--ghost" href="#/area">${T('ดูคู่มือจุดหมาย')}</a></div>
     </div>` })}</section>` : ''}
 

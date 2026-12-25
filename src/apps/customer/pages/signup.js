@@ -32,7 +32,7 @@ const whyHTML = () => `<aside class="cn-signpage__why">
       <li>${icon('bell')}<span>${T('แจ้งเตือนก่อนวันรับรถและคืนรถ')}</span></li>
       <li>${icon('star')}<span>${T('รีวิวร้านหลังคืนรถ และถามร้านก่อนจอง')}</span></li>
     </ul>
-    <p class="cn-signpage__find">${icon('store')}<span>${T('มีร้านเช่ารถ?')} <a href="${linkTo('partner', 'join')}">${T('ลงทะเบียนร้านเช่ากับ{brand}', { brand: BRAND })}</a></span></p>
+    <p class="cn-signpage__find">${icon('store')}<span>${T('มีร้านเช่ารถ?')} <a href="${linkTo('partner', 'join')}">${T('ลงทะเบียนร้านเช่ากับ {brand}', { brand: BRAND })}</a></span></p>
   </aside>`;
 
 export default {
@@ -47,10 +47,10 @@ export default {
     }
     return `<div class="cn-signpage">
       <section class="gk-card cn-signpage__form">
-        <h2 class="cn-h3">${T('สร้างบัญชี{brand}', { brand: BRAND })}</h2>
+        <h2 class="cn-h3">${T('สร้างบัญชี {brand}', { brand: BRAND })}</h2>
         <p class="cn-muted">${T('เราจะส่งรหัส 6 หลักไปยืนยัน ไม่ต้องตั้งรหัสผ่าน')}</p>
         <div data-form><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
-        <p class="cn-signpage__terms">${T('เมื่อสร้างบัญชี คุณยอมรับ<a href="#/legal/terms">ข้อกำหนดการใช้งาน</a>และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a>ของ{brand}', { brand: BRAND })}</p>
+        <p class="cn-signpage__terms">${T('เมื่อสร้างบัญชี คุณยอมรับ<a href="#/legal/terms">ข้อกำหนดการใช้งาน</a>และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a>ของ {brand}', { brand: BRAND })}</p>
         <p class="cn-signpage__switch">${T('มีบัญชีอยู่แล้ว?')} <a href="#/signin${next ? `?next=${encodeURIComponent(next)}` : ''}">${T('เข้าสู่ระบบ')}</a></p>
       </section>
       ${whyHTML()}

@@ -5,7 +5,7 @@
 import { cheapest, dayPrice, forOneDay, lowest } from '../../../page-words.js';
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
-import { baht, icon, esc, shopMini, scoreBox, facList, BRAND, BRAND_TH, BRAND_EN } from '../../../ui.js';
+import { baht, icon, esc, shopMini, scoreBox, facList, BRAND } from '../../../ui.js';
 import { MODELS, TYPES, cityOf, typeLabel, shopCover, placePhoto } from '../../../data/catalog.js';
 import { placeOf, PLACES, SECTIONS, FAQ, TYPE_NAMES, INDEX_MIN, SITE, spotName } from '../../../data/places.js';
 import { scenePhoto } from '../../../data/art.js';
@@ -20,7 +20,6 @@ import { thaiDate } from '../../../thai-time.js';
 
 const LANGS = [['th', 'ไทย'], ['en', 'English'], ['zh', '中文']];
 const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };   // Western years, like the rest of the site (src/i18n.js LOCALE)
-const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
 let lang = LANG;   // the guide opens in the visitor's language; the switch below previews the others
 
 const current = (route) => placeOf(route?.params?.slug);   // none: the list of every destination
@@ -33,18 +32,18 @@ const fill = (s, v) => esc(fillText(s, v));
 const T = {
   th: {
     h: 'เช่ามอเตอร์ไซค์{place}', updated: 'อัปเดต', popular: 'รุ่นที่มีให้เช่ามากที่สุด', modelLine: '{n} คัน · {s} ร้าน · เริ่มต้น {p} ราคารวมสำหรับ 1 วัน', away: '{km} กม.',
-    leadNone: 'ยังไม่มีร้านเช่า{in}{place}ที่เปิดรับจองบน{brand} ราคา จุดรับรถ และรีวิวจริงจะแสดงที่หน้านี้ทันทีที่ร้านแรกเปิด',
+    leadNone: 'ยังไม่มีร้านเช่า{in}{place}ที่เปิดรับจองบน {brand} ราคา จุดรับรถ และรีวิวจริงจะแสดงที่หน้านี้ทันทีที่ร้านแรกเปิด',
     soon: 'แสดงเมื่อมีร้านเปิดรับจอง', noneBody: 'ร้านเช่าในพื้นที่นี้กำลังทยอยเข้าร่วม ลองดูจุดหมายใกล้เคียงด้านล่าง',
-    lead: '{place}มีมอเตอร์ไซค์ให้เช่า {n} คันจาก {shops} ร้านบน{brand} ราคารวมสำหรับ 1 วัน {min}–{max} รับรถได้ที่{spots} ทุกการจองยืนยันทันที',
+    lead: '{place}มีมอเตอร์ไซค์ให้เช่า {n} คันจาก {shops} ร้านบน {brand} ราคารวมสำหรับ 1 วัน {min}–{max} รับรถได้ที่{spots} ทุกการจองยืนยันทันที',
     kpi: ['คันให้เช่า', 'ร้านเช่า', 'เริ่มต้น · ราคารวมสำหรับ 1 วัน', 'คะแนนรีวิวเฉลี่ย'],
     prices: 'ราคาตามประเภทรถ', cols: ['ประเภท', 'จำนวนคัน', 'ราคารวมสำหรับ 1 วัน', 'เช่า 7 วัน เริ่ม (ต่อวัน)'],
     spots: 'จุดรับรถ', spotLine: '{s} ร้าน · {n} คัน · ส่งถึงที่พักฟรี {d} ร้าน', map: 'แผนที่ร้านเช่า', shops: 'ร้านเช่า{in}{place}', from: 'เริ่มต้น', perDay: 'ราคารวมสำหรับ 1 วัน', faq: 'คำถามที่พบบ่อย', nearby: 'พื้นที่ใกล้เคียง', none: 'ยังไม่มีร้าน', count: '{n} ร้าน',
     guides: 'ย่านและสถานที่ใน{place}', districts: 'ย่าน', arrive: 'สนามบิน ท่าเรือ และสถานีขนส่ง',
     a: {
-      price: 'ราคารวมสำหรับ 1 วันบน{brand}อยู่ที่ {min}–{max} จากรถ {n} คันใน {shops} ร้าน เช่า 7 วันเริ่ม {week} ต่อวัน ราคารวมค่าจอง หมวกกันน็อก และภาษีแล้ว',
+      price: 'ราคารวมสำหรับ 1 วันบน {brand} อยู่ที่ {min}–{max} จากรถ {n} คันใน {shops} ร้าน เช่า 7 วันเริ่ม {week} ต่อวัน ราคารวมค่าจอง หมวกกันน็อก และภาษีแล้ว',
       deposit: 'มัดจำ {dmin}–{dmax} ต่อคัน แล้วแต่ร้าน จ่ายที่ร้านตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม มี {np} จาก {shops} ร้านที่ไม่เก็บพาสปอร์ตตัวจริง',
       delivery: 'ได้ มี {d} จาก {shops} ร้านที่ส่งรถถึงที่พักฟรี ร้านอื่นส่งได้โดยมีค่าบริการ เลือกได้ในขั้นตอนจอง',
-      instant: 'ทุกการจองบน{brand}ยืนยันทันทีจากจำนวนรถว่างของร้าน แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {cancel} ชั่วโมง จ่ายค่าจองตอนจอง และจ่ายค่าเช่าที่ร้านตอนรับรถ',
+      instant: 'ทุกการจองบน {brand} ยืนยันทันทีจากจำนวนรถว่างของร้าน แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {cancel} ชั่วโมง จ่ายค่าจองตอนจอง และจ่ายค่าเช่าที่ร้านตอนรับรถ',
     },
   },
   en: {
@@ -65,7 +64,7 @@ const T = {
   },
   zh: {
     h: '{place}摩托车租赁', updated: '更新于', popular: '最多可租车型', modelLine: '{n} 辆 · {s} 家车行 · {p} 起，1 天总价', away: '{km} 公里',
-    leadNone: '{place}暂无在{brand}上开放预订的车行。第一家车行开业后，这里会立即显示真实价格、取车地点和评价。',
+    leadNone: '{place}暂无在 {brand} 上开放预订的车行。第一家车行开业后，这里会立即显示真实价格、取车地点和评价。',
     soon: '有车行开放预订后显示', noneBody: '本地车行正在陆续加入，可先看看下方的附近地区。',
     lead: '{brand} 在{place}有 {shops} 家车行共 {n} 辆摩托车出租，1 天总价 {min}–{max}。取车地点：{spots}。预订即时确认。',
     kpi: ['辆可租', '家车行', '起价 · 1 天总价', '平均评分'],
@@ -130,7 +129,7 @@ function todos(place, l) {
 
 function vars(place, f, l) {
   return {
-    place: place.name[l], brand: NAME[l], in: l === 'th' ? (place.island ? tr('บน') : tr('ใน')) : l === 'en' ? (place.island ? 'on' : 'in') : '', n: f.n, shops: f.shops.length, min: baht(f.min), max: baht(f.max), week: baht(f.week), dmin: baht(f.dmin), dmax: baht(f.dmax),
+    place: place.name[l], brand: BRAND, in: l === 'th' ? (place.island ? tr('บน') : tr('ใน')) : l === 'en' ? (place.island ? 'on' : 'in') : '', n: f.n, shops: f.shops.length, min: baht(f.min), max: baht(f.max), week: baht(f.week), dmin: baht(f.dmin), dmax: baht(f.dmax),
     d: f.delivery, np: f.nopassport, cancel: f.cancel, spots: list3(f.spots.map((s) => s.name[l]), l),
   };
 }
@@ -142,11 +141,11 @@ function jsonLd(place, f, l) {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'BreadcrumbList', itemListElement: [
-        { '@type': 'ListItem', position: 1, name: NAME[l], item: `${SITE}/${l}` },
+        { '@type': 'ListItem', position: 1, name: BRAND, item: `${SITE}/${l}` },
         { '@type': 'ListItem', position: 2, name: fillText(w.h, v), item: url },
       ] },
       { '@type': 'TouristDestination', name: place.name[l], alternateName: [...Object.values(place.name).filter((x) => x !== place.name[l]), ...place.aliases], url },
-      ...(noBikes(f) ? [] : [{ '@type': 'Product', name: fillText(w.h, v), url, brand: { '@type': 'Brand', name: BRAND_EN, alternateName: BRAND_TH },
+      ...(noBikes(f) ? [] : [{ '@type': 'Product', name: fillText(w.h, v), url, brand: { '@type': 'Brand', name: BRAND },
         offers: { '@type': 'AggregateOffer', priceCurrency: 'THB', lowPrice: f.min, highPrice: f.max, offerCount: f.n },
         ...(f.reviews ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: +f.score.toFixed(1), bestRating: 10, worstRating: 1, reviewCount: f.reviews } } : {}) }]),
       { '@type': 'ItemList', name: fillText(w.shops, v), itemListElement: f.shops.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/${l}/shop/${s.id}`, name: l === 'th' ? (s.nameTh ?? s.name) : s.en })) },
@@ -260,7 +259,7 @@ export default {
   head: (sub, app, route) => {
     const p = current(route);
     const forTeam = team(route);
-    if (!p) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('เช่ามอเตอร์ไซค์ที่ไหนดี'), sub: tr('ราคา จุดรับรถ รุ่นยอดนิยม และคำถามที่พบบ่อยของทั้ง {n} จุดหมาย ตัวเลขทุกตัวมาจากร้านบน{brand}', { n: PLACES.length, brand: BRAND }) };
+    if (!p) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('เช่ามอเตอร์ไซค์ที่ไหนดี'), sub: tr('ราคา จุดรับรถ รุ่นยอดนิยม และคำถามที่พบบ่อยของทั้ง {n} จุดหมาย ตัวเลขทุกตัวมาจากร้านบน {brand}', { n: PLACES.length, brand: BRAND }) };
     return {
       eyebrow: tr('คู่มือจุดหมาย'),
       title: tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) }),
