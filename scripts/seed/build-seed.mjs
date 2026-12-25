@@ -145,7 +145,7 @@ const promo = store.promo();   // the demo's partner shop (nimman-wheels) sets i
 insert('shop.shops', ['id', 'slug', 'name_th', 'name_en', 'city_id', 'area_name', 'location', 'phone', 'open_time', 'close_time', 'established_year',
   'description_th', 'deposit_per_bike', 'cancel_notice_hours', 'commission_rate', 'is_preferred', 'auto_reply_enabled', 'review_score', 'review_count', 'review_base_count', 'review_base_sum', 'status', 'listed_at'],
   cat.SHOPS.map((s, i) => [shopId(s.id), s.id, s.name, s.en, uid('city', s.city), s.area, `POINT(${s.at[1]} ${s.at[0]})`, `+6620000${String(i + 1).padStart(3, '0')}`,
-    s.open, s.close, s.since, s.desc, satang(s.deposit), s.cancelHours, s.preferred ? PREFERRED_COMMISSION : COMMISSION, s.preferred,
+    s.open, s.close, s.since, s.desc, satang(s.deposit), s.cancelHours, s.recommended ? PREFERRED_COMMISSION : COMMISSION, s.recommended,
     s.id === 'nimman-wheels' ? store.autoReply() : false, s.score, s.reviews, ...baseOf(s), 'active', raw(`make_date(${s.since}, 1, 1)::timestamptz`)]));
 insert('shop.shop_members', ['id', 'shop_id', 'user_id', 'role'], [[uid('member', 'nimman-wheels:demo'), shopId('nimman-wheels'), DEMO, 'owner']]);
 insert('shop.shop_facilities', ['id', 'shop_id', 'facility_id'],
@@ -167,7 +167,7 @@ insert('shop.addons', ['id', 'shop_id', 'code', 'name_th', 'name_en', 'price', '
   cat.SHOPS.flatMap((s) => cat.addonsOf(s).map((a) => [uid('addon', `${s.id}:${a.id}`), shopId(s.id), a.id, a.label, ADDON_EN[a.id] ?? a.label, satang(a.price), a.per === 'day' ? 'day' : 'rental'])));
 insert('ads.shop_promotions', ['id', 'shop_id', 'preferred_enabled', 'preferred_since', 'ads_enabled', 'bid_per_click', 'daily_budget'],
   cat.SHOPS.map((s) => { const mine = s.id === 'nimman-wheels';
-    const preferred = mine ? !!promo.preferred : s.preferred, ads = mine ? !!promo.ads : !!s.ads;
+    const preferred = mine ? !!promo.recommended : s.recommended, ads = mine ? !!promo.ads : !!s.ads;
     return [uid('promo', s.id), shopId(s.id), preferred, preferred ? raw("now() - interval '180 days'") : null, ads,
       satang(mine ? promo.bid : ads ? SAMPLE_BID : 0), mine ? satang(promo.budget) : null]; }));
 insert('core.saved_shops', ['id', 'user_id', 'shop_id'], store.saved().map((s) => [uid('saved', `demo:${s}`), DEMO, shopId(s)]));
@@ -179,7 +179,7 @@ function addBooking(b, { customer, guest, status, reviewKey }) {
   const shop = cat.shopOf(b.shopId), id = uid('booking', b.id);
   if (refs.has(b.id)) throw new Error(`duplicate booking ref ${b.id}`);
   refs.add(b.id);
-  const rate = shop.preferred ? PREFERRED_COMMISSION : COMMISSION;
+  const rate = shop.recommended ? PREFERRED_COMMISSION : COMMISSION;
   const nonref = b.lines.some((l) => l.plan === 'nonref');
   const pick = at(b.from, b.pick), back = at(b.to, b.drop);
   const cancelled = status === 'cancelled';

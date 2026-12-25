@@ -84,6 +84,7 @@ DO $$ DECLARE c text; BEGIN
   EXECUTE format('ALTER TABLE pay.shop_charge_drafts DROP CONSTRAINT %I', c);
 END $$;
 ALTER TABLE pay.shop_charge_drafts ADD CONSTRAINT shop_charge_drafts_something_due CHECK (commission + advertising + plus_fee > 0);
+GRANT SELECT (plus_fee) ON pay.shop_charge_drafts TO chounngang_app;   -- ร้านอ่านใบของตัวเองผ่าน policy เดิม
 ALTER TABLE pay.shop_charge_draft_bookings
   ADD COLUMN plus_base bigint CHECK (plus_base >= 0),
   ADD COLUMN plus_rate numeric CHECK (plus_rate BETWEEN 0 AND 1),
