@@ -59,7 +59,9 @@ const fill = (p, scope, v) => p.eval(`const d=document.querySelector(${JSON.stri
 const PERSON = { first: 'สมชาย', last: 'ใจดี', email: 'somchai@example.com', phone: '0898765432' };   // not a phone of the shop's team: they may not review their own shop
 const dayIn = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 const atTen = (n) => new Date(`${dayIn(n)}T10:00:00+07:00`);
-const DAYS = `from=${dayIn(20)}&to=${dayIn(23)}&pick=10:00&drop=10:00`;
+/* a shop has a few of each bike, so every set books days of its own */
+const daysFrom = (n) => `from=${dayIn(n)}&to=${dayIn(n + 3)}&pick=10:00&drop=10:00`;
+const DAYS = daysFrom(20);
 const agree = (p) => p.eval(`const l=[...document.querySelectorAll('main label')].find(l=>l.innerText.includes('ฉันอ่านและยอมรับ')); const i=l.querySelector('input')||document.getElementById(l.htmlFor); if(!i.checked) i.click();`).then(() => p.sleep(300));
 const lastStep = (p) => p.until(`[...document.querySelectorAll('main label')].some(l=>l.innerText.includes('ฉันอ่านและยอมรับ'))`);
 const ON_PAY = "document.querySelector('[data-booking-payment] [data-left]')";
@@ -129,57 +131,57 @@ session('main', async (p) => {
 
 /* ---------- 2 · the 15 minutes run out ---------- */
 session('pay', async (p) => {
-  const ref = await hold(p);
+  const ref = await hold(p, { days: daysFrom(25) });
   await put((tx) => tx`update booking.booking_fees set expires_at = now() - interval '1 second' where booking_id = (select id from booking.bookings where ref_no = ${ref})`);
   await p.page(`#/booking-payment/${ref}`, "document.querySelector('[data-booking-payment] .is-bad')"); await p.s('p02-expired');
 });
 
 /* ---------- 3 · new dates: with a difference to pay, and with a smaller fee ---------- */
 session('change', async (p) => {
-  const ref = await book(p);
-  /* the kit's calendar numbers its days from 1970 (data-n); this month and the next are reached with its arrow */
+  let n = 30; while (+dayIn(n).slice(8) > 20) n++;   // the 1st to the 20th: room for a longer rental in the same month
+  const ref = await book(p, { days: daysFrom(n) });
+  /* the kit's calendar numbers its days from 1970 (data-n); it opens on the month of the booking, so the new days are in that month too */
   const pickDays = async (from, to) => {
     for (const d of [from, to]) {
       const day = `[role=dialog] .gk-rp__d[data-n="${Date.parse(d) / 864e5}"]`;
-      if (!(await p.eval(`return !!document.querySelector('${day}')`))) await p.click('[role=dialog] [data-d="1"]', null, 600);
       await p.click(day, null, 700);
     }
   };
   await p.trip(ref); await manage(p); await p.hl('button', 'เปลี่ยนวันที่'); await p.s('d01-manage'); await p.unhl();
-  await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(20), dayIn(28)); await p.sleep(1200); await p.hl('[role=dialog] [data-ok]'); await p.s('d02-dates'); await p.unhl();
+  await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(n), dayIn(n + 8)); await p.sleep(1200); await p.hl('[role=dialog] [data-ok]'); await p.s('d02-dates'); await p.unhl();
   await p.click('[role=dialog] [data-ok]', null, 1800); await p.trip(ref); await manage(p); await p.s('d03-hold');
   await put((tx) => tx`delete from booking.date_changes where booking_id = (select id from booking.bookings where ref_no = ${ref})`);
-  await p.trip(ref); await manage(p); await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(20), dayIn(21)); await p.sleep(1200); await p.s('d04-less');
+  await p.trip(ref); await manage(p); await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(n), dayIn(n + 1)); await p.sleep(1200); await p.s('d04-less');
 });
 
 /* ---------- 4 · I cancel: in time, and too late ---------- */
 session('cancel', async (p) => {
-  const ref = await book(p);
+  const ref = await book(p, { days: daysFrom(52) });
   await p.trip(ref); await manage(p); await p.hl('button', 'ยกเลิกการจอง'); await p.s('c01-manage'); await p.unhl();
   await p.click('.cn-manage button', 'ยกเลิกการจอง', 1200); await p.s('c02-confirm');
   await p.click(POP, 'ยกเลิกการจอง', 1800); await p.trip(ref); await p.s('c03-cancelled');
   await p.scrollTo('.cn-warnbox', null, 'start', -90); await p.s('r05-cancelled');
   await p.page('#/trips/cancelled', "document.querySelector('.cn-trip__side')"); await p.s('c04-list');
-  const late = await book(p); await freeOver(late);
+  const late = await book(p, { days: daysFrom(57) }); await freeOver(late);
   await p.trip(late); await manage(p); await p.s('c05-late');
   await p.click('.cn-manage button', 'ยกเลิกการจอง', 1200); await p.s('c06-late-confirm');
 });
 
 /* ---------- 5 · the shop has no bike · nobody came ---------- */
 session('shop', async (p) => {
-  const ref = await book(p);
+  const ref = await book(p, { days: daysFrom(62) });
   await setBooking(ref, { cannot_supply_at: new Date(), cannot_supply_reason: 'รถเสียกะทันหัน ซ่อมไม่ทันวันรับรถ', pms_status: 'conflict', overbooked_at: new Date(), overbooking_deadline: new Date(), overbooking_escalated_at: new Date() });
   await p.trip(ref); await p.until("document.querySelector('.cn-alts a, .cn-alts button')"); await p.s('o02-late');
   await p.scrollTo('h2', 'ร้านอื่นที่มีรถว่างวันเดียวกัน', 'start', -80); await p.sleep(600); await p.hl('.cn-alts button, .cn-alts a', 'ดูรถว่าง'); await p.s('o03-alts'); await p.unhl();
   await manage(p); await p.s('o04-free-cancel');
-  const gone = await book(p); await setBooking(gone, { status: 'no_show', no_show_at: new Date() });
+  const gone = await book(p, { days: daysFrom(67) }); await setBooking(gone, { status: 'no_show', no_show_at: new Date() });
   await p.trip(gone); await p.s('n01-noshow');
   await p.scrollTo('button', 'ส่งข้อความถึงร้าน', 'center'); await p.hl('button', 'ส่งข้อความถึงร้าน'); await p.s('n02-message');
 });
 
 /* ---------- 6 · a review ---------- */
 session('review', async (p) => {
-  const ref = await book(p); await setBooking(ref, { status: 'returned', pick_at: atTen(-3), return_at: atTen(0), picked_up_at: atTen(-3), returned_at: new Date() });
+  const ref = await book(p, { days: daysFrom(72) }); await setBooking(ref, { status: 'returned', pick_at: atTen(-3), return_at: atTen(0), picked_up_at: atTen(-3), returned_at: new Date() });
   await p.trip(ref); await p.scrollTo('b', 'การเช่าครั้งนี้เป็นอย่างไร', 'start', -90); await p.hl('button', 'เขียนรีวิว'); await p.s('m17b-review-btn');
   await p.unhl(); await p.click('[data-act=review]', null, 1500);
   const st = await p.eval(`const box=document.querySelector('[data-stars]').getBoundingClientRect(); return {x:box.right-6, y:box.top+box.height/2};`);   // the right half of the last star: 10/10
@@ -198,7 +200,8 @@ session('misc', async (p) => {
 
 /* ---------- 8 · a trip with the bike, add-ons after booking, the activities page ---------- */
 session('tours', async (p) => {
-  await p.page(`#/search/nimman-wheels?${DAYS}`, "document.querySelector('.gk-qty__add')"); await p.click('.gk-qty__add', null, 1500);
+  await p.page(`#/search?city=cnx&${daysFrom(12)}`, "document.querySelector('.cn-res__price')");
+  await p.page('#/search/nimman-wheels', "document.querySelector('.gk-qty__add')"); await p.click('.gk-qty__add', null, 1500);
   await p.click('button, a', 'จอง · ', 2500);
   await fill(p, 'main', PERSON);
   await p.scrollTo('h2, h3', 'ทริปในวันที่คุณอยู่', 'start', -90); await p.hl('button', 'เลือกวัน'); await p.s('t01-trip-row');
