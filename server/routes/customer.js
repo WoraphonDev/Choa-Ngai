@@ -150,7 +150,7 @@ const shopMailOf = (b, place) => {
   const g = forShop(b).guest || {};   // no way to reach the traveller of a cancelled booking
   return { ...rest, ...(contactShown(b) ? {} : { request: hideContacts(rest.request, 'guest'), delivery: hideContacts(rest.delivery, 'guest'), arrival: hideContacts(rest.arrival, 'guest') }), guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
     tax: b.taxInvoice ? { asked: true, docNo: b.taxInvoice.docNo } : null,   // a tax invoice is wanted, or was issued (0082)
-    customerPaid: b.customerPaid, commission: b.commissionAmount, cancelReason: hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
+    commission: b.commissionAmount, cancelReason: hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
 };
 
 /* each change to a booking: the traveller's email, and the shop's */

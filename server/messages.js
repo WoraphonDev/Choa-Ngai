@@ -213,7 +213,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
 const SW = {
   th: {
     licence: { th: 'ใบขับขี่ไทย', idp: 'ใบขับขี่สากล (IDP)', none: 'ไม่มีใบขับขี่ (แจ้งว่าไม่มี)' },
-    oldTotal: 'ยอดการจองเดิม', feeCharged: 'ค่ายกเลิกที่เรียกเก็บ', noFee: 'ไม่มี', feePaid: ['ค่าจอง', 'ลูกค้าจ่ายให้เว็บแล้ว'], total: 'ยอดการจอง', paidNow: 'ลูกค้าชำระแล้วตอนจอง',
+    oldTotal: 'ยอดการจองเดิม', feeCharged: 'ค่ายกเลิกที่เรียกเก็บ', noFee: 'ไม่มี', total: 'ยอดการจอง', paidNow: 'ลูกค้าชำระแล้วตอนจอง',
     atShop: 'เก็บที่ร้านตอนรับรถ', deposit: 'มัดจำ (คืนตอนคืนรถ)', commission: 'ค่าคอมมิชชันแพลตฟอร์ม',
     tax: 'ใบกำกับภาษี', taxAsked: 'ลูกค้าขอใบกำกับภาษีเต็มรูป', taxIssued: (no) => `ออกเลขที่ ${no} ไปแล้ว ตรวจกับนักบัญชีว่าต้องออกใบลดหนี้หรือไม่`,
     ref: 'หมายเลขการจอง', rider: 'ผู้ขับขี่ (มารับรถ)', bookedBy: 'จองโดย', customer: 'ลูกค้า', name: 'ชื่อ', tel: 'โทร', email: 'อีเมล', licenceLabel: 'ใบขับขี่', country: 'ประเทศ',
@@ -225,7 +225,7 @@ const SW = {
   },
   en: {
     licence: { th: 'Thai licence', idp: 'International Driving Permit (IDP)', none: 'No licence (customer said so)' },
-    oldTotal: 'Original booking total', feeCharged: 'Cancellation fee charged', noFee: 'None', feePaid: ['Booking fee', 'Paid by the customer to the site'], total: 'Booking total', paidNow: 'Paid by the customer at booking',
+    oldTotal: 'Original booking total', feeCharged: 'Cancellation fee charged', noFee: 'None', total: 'Booking total', paidNow: 'Paid by the customer at booking',
     atShop: 'Collect at the shop at pick-up', deposit: 'Deposit (returned at drop-off)', commission: 'Platform commission',
     tax: 'Tax invoice', taxAsked: 'The customer wants a full tax invoice', taxIssued: (no) => `${no} was already issued. Ask your accountant whether it needs a credit note`,
     ref: 'Booking number', rider: 'Rider (picks up)', bookedBy: 'Booked by', customer: 'Customer', name: 'Name', tel: 'Phone', email: 'Email', licenceLabel: 'Licence', country: 'country',
@@ -249,7 +249,6 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
     : [
       [w.total, baht(p.total), true],
       p.payNow > 0 && [w.paidNow, baht(p.payNow)],
-      p.customerPaid && w.feePaid,   // that it is paid, never how much (KickRent 3.4)
       [w.atShop, baht(p.payAtShop)],
       p.deposit > 0 && [w.deposit, baht(p.deposit)],
       p.commission > 0 && [w.commission, baht(p.commission)],

@@ -90,7 +90,7 @@ describe('what the shop and the team are told', { skip: SKIP }, () => {
     assert.equal('customerPaid' in (await w.read(x.ref, x.who)), false);
     const mail = (await w.mails(x.id)).find((m) => m.eventType === 'email.shop_booking_new');
     const text = render(mail.eventType, mail.payload, { siteUrl: 'http://x', shopUrl: 'http://x/partner/' }).text;
-    assert.match(text, /Booking fee: Paid by the customer to the site/); assert.doesNotMatch(text, /฿280/);
+    assert.doesNotMatch(text, /[Bb]ooking fee|฿280/);   // its page says it, the email leaves the fee out
     assert.equal((await w.sql.begin(async (tx) => { await tx`select set_config('app.shop_id', ${other.id}, true)`; return tx`select booking.customer_paid(${x.id}) as ok`; }))[0].ok, false);   // another shop learns nothing
     await w.owner`delete from booking.booking_fees where booking_id = ${x.id}`;
     assert.equal((await one()).json.booking.customerPaid, false);

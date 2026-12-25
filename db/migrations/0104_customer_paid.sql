@@ -10,6 +10,6 @@ $$ SELECT EXISTS (SELECT 1 FROM booking.booking_fees f JOIN booking.bookings b O
                    WHERE f.booking_id = p_booking AND f.paid_at IS NOT NULL AND (app.shop_id() IS NULL OR app.shop_id() = b.shop_id)) $$;
 REVOKE ALL ON FUNCTION booking.customer_paid(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION booking.customer_paid(uuid) TO chounngang_app, chounngang_admin, chounngang_worker;
-COMMENT ON FUNCTION booking.customer_paid(uuid) IS 'ลูกค้าจ่ายค่าจองของการจองนี้แล้วหรือไม่ (0104) · ไม่บอกยอด ใช้ในหน้าการจองและอีเมลของร้าน · ร้านถามได้เฉพาะการจองของร้านตัวเอง';
+COMMENT ON FUNCTION booking.customer_paid(uuid) IS 'ลูกค้าจ่ายค่าจองของการจองนี้แล้วหรือไม่ (0104) · ไม่บอกยอด ใช้ในหน้าการจองของร้าน · ร้านถามได้เฉพาะการจองของร้านตัวเอง';
 
 COMMIT;
