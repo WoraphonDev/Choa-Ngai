@@ -20,8 +20,8 @@ const KEPT = {
 };
 /* cannot import brand.js, so the name is typed in them: they must say the same one */
 const TYPED = ['.env.example', 'deploy/.env.example', 'deploy/README.md', 'README.md', 'db/seed/demo.sql'];
-/* the picture guide for customers is rewritten whole, with new pictures, in its own change: take it off this list there */
-const LATER = /^(public\/guide\/|scripts\/customer-guide\/)/;
+/* the picture guide's page is made by scripts/customer-guide/make.sh together with its pictures: once that has run, drop this line and add the page to TYPED */
+const LATER = /^public\/guide\//;
 
 const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'server', 'public', 'partner', 'admin', 'index.html', 'mock-pms',
   'db/migrations', 'db/seed', 'scripts/seed', 'scripts/customer-guide', 'vite.config.js', ...TYPED], { cwd: ROOT, encoding: 'utf8' })

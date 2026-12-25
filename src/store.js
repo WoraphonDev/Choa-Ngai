@@ -601,6 +601,8 @@ Object.assign(store, {
   payments: () => config.payments !== false,
   /** closed for every shop unless the server says otherwise (server/lib/switches.js): linking a PMS, and plans besides flex. All open on sample data */
   pmsOpen: () => !REMOTE || !!config.pms,
+  taxTodo: () => 0,   // the sample data has no tax invoices to issue, and its shop has not said it charges VAT (the server's own answers replace both)
+  vatDeclared: () => false,
   planOpen: (code) => !REMOTE || code === 'flex' || !!config.plans?.includes(code),
 });
 

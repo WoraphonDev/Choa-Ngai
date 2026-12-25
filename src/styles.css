@@ -4213,4 +4213,4 @@ small { font-size: max(12px, .8333em); }
 .cn-datewait dl { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
 .cn-datewait dl div { display: flex; justify-content: space-between; gap: 12px; } .cn-datewait dt { flex: none; color: var(--gk-muted); } .cn-datewait dd { text-align: right; }
 .cn-datewait .is-total dd { font-weight: 700; }
-.cn-datewait .cn-small svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+.cn-datewait .cn-small svg, .cn-hand > .cn-small svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
