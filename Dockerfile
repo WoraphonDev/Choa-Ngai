@@ -43,6 +43,8 @@ COPY --from=build /app/mock-pms ./mock-pms
 COPY --from=build /app/db ./db
 COPY --from=build /app/scripts/check-production-config.mjs ./scripts/check-production-config.mjs
 COPY --from=build /app/scripts/check-invoice-sandbox.mjs ./scripts/check-invoice-sandbox.mjs
+# moves files kept on the disk to the bucket (deploy/README.md, step 4)
+COPY --from=build /app/scripts/storage/copy-to-bucket.mjs ./scripts/storage/copy-to-bucket.mjs
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 EXPOSE 8787 8789

@@ -198,6 +198,20 @@ export function storageFromEnv(env = process.env) {
   return createStorage({ dir: diskDir(env) });
 }
 
+/** the back office's (server/admin/index.js): the same storage as the API's. In production it must be said, disk included:
+ *  the API on a bucket and this one quietly on its disk is papers the team cannot open and photos the site never shows */
+export function adminStorageFromEnv(env = process.env) {
+  if (env.NODE_ENV === 'production' && !env.STORAGE?.trim()) {
+    throw new Error('STORAGE must be set in production, the same for the back office as for the API. '
+      + 'In deploy/.env: STORAGE=s3 with the S3_* and ADMIN_S3_* settings, or STORAGE=disk to keep files on this machine (deploy/README.md, step 4)');
+  }
+  try { return storageFromEnv(env); } catch (e) {
+    /* the container's S3_ACCESS_KEY_ID is another line of deploy/.env than the API's */
+    if (/S3_(ACCESS_KEY_ID|SECRET_ACCESS_KEY)/.test(e.message)) e.message += '. The back office has a key of its own: ADMIN_S3_ACCESS_KEY_ID and ADMIN_S3_SECRET_ACCESS_KEY in deploy/.env (deploy/README.md, step 4)';
+    throw e;
+  }
+}
+
 /**
  * The address a page shows a stored file at: shop uploads (uploads/...) where the storage serves them, anything else
  * (photos/... shipped in public/: city and bike photos, sample shops) on the site itself. null for no file.

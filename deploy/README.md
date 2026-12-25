@@ -7,7 +7,7 @@
                                                             ├→ api :8787    API ลูกค้าและร้าน หน้า SEO ส่งอีเมล
                                                             └→ admin :8789  API หลังบ้าน (เฉพาะโดเมน admin.)
                      api, admin ─→ db (PostgreSQL 18 + PostGIS) ─→ backup ทุกวัน ─→ R2
-รูปที่ร้านอัปโหลด ─→ R2
+api, admin ─→ R2   รูปและเอกสาร (bucket เดียวกัน คนละคีย์)
 ```
 
 - ไม่มี port ไหนเปิดสู่อินเทอร์เน็ต: cloudflared เป็นฝ่ายต่อออกไปหา Cloudflare เอง ไม่ต้องเปิด 80/443 และ IP ของ VPS ไม่ปรากฏต่อผู้ใช้
@@ -69,7 +69,7 @@ Cloudflare › Zero Trust › Networks › Tunnels › **Create a tunnel** › C
 - เปิด Always Use HTTPS
 - Security › Bots › Bot Fight Mode
 
-### 4. R2: รูปที่ร้านอัปโหลด และไฟล์สำรอง
+### 4. R2: รูป เอกสารของร้าน และไฟล์สำรอง
 Cloudflare › R2 › สร้าง 3 bucket:
 
 | bucket | เปิดสาธารณะ | ใส่ใน `.env` |
@@ -78,10 +78,22 @@ Cloudflare › R2 › สร้าง 3 bucket:
 | `chounngang-private` | **ปิด** (เอกสารบัตรประชาชน ทะเบียนการค้าของร้านที่สมัคร) | `S3_PRIVATE_BUCKET` |
 | `chounngang-backups` | **ปิด** · ไฟล์ถูกเข้ารหัสก่อนส่งขึ้น และของเก่าเกิน `BACKUP_R2_KEEP_DAYS` (35 วัน) ถูกลบเอง · ตั้ง lifecycle rule 40 วันไว้กันพลาดอีกชั้นได้ | `BACKUP_BUCKET` |
 
-สร้างคีย์ที่ R2 › Manage R2 API Tokens 2 ชุด แยกกัน:
-- **ชุดแรก** สิทธิ์ Object Read & Write เฉพาะ `chounngang-photos` และ `chounngang-private` ใส่ใน `S3_ACCESS_KEY_ID` และ `S3_SECRET_ACCESS_KEY`
-- **ชุดที่สอง** สิทธิ์เฉพาะ `chounngang-backups` ใส่ใน `BACKUP_S3_ACCESS_KEY_ID` และ `BACKUP_S3_SECRET_ACCESS_KEY`
-- **ที่อยู่ S3 API** ของทั้งสองชุดอยู่ที่ R2 › Overview ใส่ใน `S3_ENDPOINT` และ `BACKUP_S3_ENDPOINT`
+สร้างคีย์ที่ R2 › Manage R2 API Tokens 3 ชุด แยกกัน:
+- **ชุดแรก (api)** สิทธิ์ Object Read & Write เฉพาะ `chounngang-photos` และ `chounngang-private` ใส่ใน `S3_ACCESS_KEY_ID` และ `S3_SECRET_ACCESS_KEY`
+- **ชุดที่สอง (หลังบ้าน)** สิทธิ์และ bucket เหมือนชุดแรก แต่เป็นคนละ token ใส่ใน `ADMIN_S3_ACCESS_KEY_ID` และ `ADMIN_S3_SECRET_ACCESS_KEY` ถ้าคีย์ชุดใดหลุด ยกเลิกเฉพาะชุดนั้นได้โดยอีกฝั่งไม่สะดุด
+- **ชุดที่สาม** สิทธิ์เฉพาะ `chounngang-backups` ใส่ใน `BACKUP_S3_ACCESS_KEY_ID` และ `BACKUP_S3_SECRET_ACCESS_KEY`
+- **ที่อยู่ S3 API** ของทุกชุดอยู่ที่ R2 › Overview ใส่ใน `S3_ENDPOINT` และ `BACKUP_S3_ENDPOINT`
+
+หลังบ้านใช้ bucket เดียวกับ `api`: ทีมงานเปิดเอกสารที่ร้านส่งมา และรูปที่ทีมงานอัปโหลด (จุดหมาย รุ่นรถ ผู้สนับสนุน) ขึ้นเว็บลูกค้า
+ถ้า `STORAGE` ว่าง หรือเป็น `s3` แต่ไม่มีคีย์ `ADMIN_S3_*` หลังบ้านจะไม่เริ่ม และบอกว่าขาดอะไรใน `docker compose logs admin`
+ถ้าตั้งใจเก็บไฟล์ในเครื่อง VPS ให้ใส่ `STORAGE=disk` (ตัวตรวจในข้อ 7 จะยังไม่ผ่าน เพราะระบบจริงควรใช้ `s3`)
+
+**เคยเปิดระบบมาก่อนที่หลังบ้านจะใช้ R2** (หรือเคยใช้ `STORAGE=disk`): รูปที่ทีมงานเคยอัปโหลดค้างอยู่ใน volume `uploads` และไม่ขึ้นเว็บ ให้ย้ายขึ้น R2 หนึ่งครั้งหลังอัปเดต:
+```bash
+docker compose run --rm --no-deps api node scripts/storage/copy-to-bucket.mjs --dry-run   # ดูก่อนว่ามีไฟล์อะไรบ้าง
+docker compose run --rm --no-deps api node scripts/storage/copy-to-bucket.mjs             # ย้ายจริง รันซ้ำได้ ไม่ลบไฟล์ในเครื่อง
+```
+ถ้าขึ้น `0 files` แปลว่าไม่มีอะไรต้องย้าย · เครื่องใหม่ข้ามขั้นนี้ได้
 
 ### 5. Resend: ส่งอีเมล
 resend.com › Domains › Add domain (ใช้ subdomain เช่น `mail.โดเมนของคุณ` ก็ได้) แล้วเพิ่ม DNS record ตามที่ Resend บอกใน Cloudflare รอจนสถานะเป็น Verified
@@ -162,7 +174,7 @@ docker compose logs -f --tail=50 migrate api
 - `backup-upload` เข้ารหัสไฟล์ด้วย `BACKUP_PASSPHRASE` แล้วส่งขึ้น R2 (`chounngang-backups/db-encrypted/`) ทุกชั่วโมง ชื่อไฟล์ก็ถูกเข้ารหัส คนที่ได้คีย์ R2 ไปจึงเปิดไม่ได้ · ไม่ใส่ `BACKUP_PASSPHRASE` = ไม่ส่งขึ้นเลย
 - สำเนาบน R2 เก่ากว่า `BACKUP_R2_KEEP_DAYS` (35 วัน) ถูกลบ ข้อมูลของบัญชีที่ปิดไปแล้วจึงไม่ค้างตลอดไป
 - **เก็บ `BACKUP_PASSPHRASE` ไว้นอก VPS ด้วย** (เช่น ตัวจัดการรหัสผ่าน): VPS หายพร้อมรหัสนี้ = เปิดสำเนาบน R2 ไม่ได้
-- รูปที่ร้านอัปโหลดอยู่ใน R2 อยู่แล้ว ไม่ต้องสำรองแยก
+- รูปและเอกสารอยู่ใน R2 อยู่แล้ว ไม่ต้องสำรองแยก
 
 ```bash
 docker compose exec backup ls -lh /backups                   # ไฟล์สำรองในเครื่อง
@@ -193,7 +205,7 @@ docker compose run --rm --entrypoint sh -v chounngang_backups:/restore backup-up
 
 ## ทดลองทั้งชุดในเครื่องก่อนมีโดเมน
 ```bash
-cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost
+cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · STORAGE=disk
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 ```
 เปิด `http://localhost:8080` (เว็บหลัก) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง
