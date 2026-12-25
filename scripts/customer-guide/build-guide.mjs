@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BRAND } from '../../src/data/brand.js';
-const OUT = fileURLToPath(new URL('../../public/guide/index.html', import.meta.url));
+const OUT = `${process.env.GUIDE_DIR || fileURLToPath(new URL('../../public/guide', import.meta.url))}/index.html`;
 const IMG = 'img/';
 const UPDATED = new Date().toLocaleDateString('th-TH-u-ca-buddhist', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' });
 

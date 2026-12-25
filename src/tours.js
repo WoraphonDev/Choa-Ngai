@@ -42,7 +42,8 @@ const fromApi = (t) => ({
   status: t.status || 'published', reviewNote: t.reviewNote || null, upcoming: t.upcoming || 0, bookedWeek: t.bookedWeek || 0, rowVersion: t.rowVersion,
 });
 /* shop: the shop's own list never shows a PIN this browser kept, the traveller tells it on the day (as bookingOf in remote.js, QA-01) */
-const bookingFromApi = (b, { shop = false } = {}) => ({ ...b, adultPrice: baht(b.adultPrice), childPrice: baht(b.childPrice), total: baht(b.total), pin: shop ? null : b.pin || pinOf(b.ref) });
+/* a trip whose shop has put up no photo gets its kind's picture, as on its card */
+const bookingFromApi = (b, { shop = false } = {}) => ({ ...b, trip: { ...b.trip, photo: b.trip.photo || tourPhotos(b.trip)[0] }, adultPrice: baht(b.adultPrice), childPrice: baht(b.childPrice), total: baht(b.total), pin: shop ? null : b.pin || pinOf(b.ref) });
 
 /* ---------- the sample data: every trip there is, the shop's own included ---------- */
 const sampleAll = () => {
