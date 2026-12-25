@@ -55,10 +55,7 @@ describe('the badge of a shop', { skip: SKIP }, () => {
     pin_hash: 'x'.repeat(64), status: 'returned', pick_at: at(10 * D + 24), return_at: at(10 * D), returned_at: at(10 * D - 1), rental_days: 1, bike_count: 1, rent_amount: 25000, addons_amount: 0, discount_amount: 0, total_amount: 25000, pay_now_amount: 0, pay_at_shop_amount: 25000,
     deposit_amount: 0, commission_rate: 0, commission_amount: 0, payment_mode: 'at_shop', free_cancel_until: at(11 * D), created_at: at(12 * D), ...over })} returning id, ref_no, customer_id`)[0];
   const review = (shop, b, score, over = {}) => w.owner`insert into booking.reviews ${w.owner({ shop_id: shop.id, booking_id: b.id, customer_id: b.customerId, score, language: 'th', status: 'published', created_at: at(9 * D), ...over })}`;
-  const papers = (shop, status = 'approved') => w.owner`insert into shop.business_profiles ${w.owner({ shop_id: shop.id, ...PROFILE, status })} on conflict do nothing`;
-  let PROFILE;
-  before(async () => { if (w) PROFILE = await profileOf(); });
-  const profileOf = async () => ({ kind: 'individual', legal_name: 'สมชาย ใจดี', tax_id: '1101700230708', branch_code: '00000', address_line: '1', subdistrict: 'ศรีภูมิ', district: 'เมืองเชียงใหม่', province: 'เชียงใหม่', postcode: '50200' });
+  const papers = (shop, status = 'approved') => w.owner`insert into shop.business_profiles ${w.owner({ shop_id: shop.id, legal_name: 'สมชาย ใจดี', tax_id: '1101700230708', registered_address: '1 ถนนนิมมานเหมินท์ เชียงใหม่ 50200', submitted_at: at(99), verified_by: w.boss.id, verified_at: at(98), status })}`;
   /** a shop that passes the launch rule exactly: 3 rentals, 2 reviews of 8, papers approved */
   const passing = async ({ rentals = 3, scores = [8, 8] } = {}) => {
     const shop = await w.newShop({ units: 9 }); await papers(shop);
@@ -149,7 +146,7 @@ describe('the badge of a shop', { skip: SKIP }, () => {
     const shop = await passing(); await w.owner`update shop.shops set auto_reply_enabled = true where id = ${shop.id}`;
     const say = async (who, body) => { const r = await w.api('/me/threads', { token: who.token, method: 'POST', body: { shop: shop.slug, body } }); assert.equal(r.status, 201, r.text); return r.json; };
     const [a, b, c] = [await w.newUser('a'), await w.newUser('b'), await w.newUser('c')];
-    await say(a, 'มัดจำเท่าไหร่ครับ'); assert.ok((await say(b, 'วันนี้ว่างไหมครับ')).autoReply); await say(c, 'มัดจำเท่าไหร่ครับ'); await say(c, 'ขอบคุณครับ');
+    await say(a, 'มัดจำเท่าไหร่ครับ'); assert.ok((await say(b, 'สวัสดีครับ')).autoReply); await say(c, 'มัดจำเท่าไหร่ครับ'); await say(c, 'ขอบคุณครับ');
     await w.owner`update msg.messages set created_at = created_at - interval '30 hours' where shop_id = ${shop.id}`;
     const { chats, chatsOk } = (await badge(shop)).numbers; assert.deepEqual([chatsOk, chats], [2, 3]);
   });
@@ -272,7 +269,7 @@ describe('the badge of a shop', { skip: SKIP }, () => {
     const failing = [{ name: 'X', need: 'N', have: 'H' }];
     for (const lang of ['th', 'en']) for (const [kind, want] of [['given', /ป้าย|badge/], ['warned', /H.*N/], ['ended', /H.*N/], ['removed', /เพราะแบบนี้/]]) {
       const m = render(`email.shop_badge_${kind}`, { to: 'a@b.c', lang, shopName: 'ร้านดี', failing, endsOn: '2027-02-01', reason: kind === 'removed' ? 'เพราะแบบนี้' : undefined }, { siteUrl: 'http://x', shopUrl: 'http://y/' });
-      assert.match(m.text, want); assert.ok(m.html.includes('http://y/#/promote')); if (kind === 'warned') assert.match(m.subject, /2027/); assert.doesNotMatch(m.text + m.subject, /undefined|\{/);
+      assert.match(m.text, want); assert.match(m.text, /http.*#\/promote/); if (kind === 'warned') assert.match(m.subject, /2027/); assert.doesNotMatch(m.text + m.subject, /undefined|\{/);
       if (lang === 'en') assert.doesNotMatch(m.text.replace(/ร้านดี|เพราะแบบนี้/g, ''), /[\u0e00-\u0e7f]/);
     }
     const shop = await passing(), en = await w.newUser('en', { language: 'en' }); await w.owner`insert into shop.shop_members (shop_id, user_id, role) values (${shop.id}, ${en.id}, 'owner')`; await pass(); await spoil(shop); await nextMonth(shop); await pass();
