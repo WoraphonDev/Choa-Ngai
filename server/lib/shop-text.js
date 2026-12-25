@@ -8,6 +8,7 @@
    The team sees everything as typed, and a shop its own words where it edits them.
    A new public field goes in three places here: SAVES, KEYS and SCAN (server/test/shop-text.test.js fills every field). */
 import { checkShopText, findContacts, maskContacts } from './contact-mask.js';
+import { fail } from './errors.js';
 
 /* ---------- hiding ---------- */
 /* in the language of the text around it, so an answer kept in a cache suits whoever reads it */
@@ -90,12 +91,15 @@ const SAVES = [
 export function contactIn(method, path, body) {
   const rule = body && typeof body === 'object' && SAVES.find((x) => x.method === method && x.path.test(path));
   if (!rule) return null;
-  for (const [field, text] of rule.fields(body)) {
-    const { ok, kinds, found } = checkShopText(text);
-    if (!ok) return { field, kinds, found: found[0].text.slice(0, 80) };
-  }
+  for (const [field, text] of rule.fields(body)) { const bad = contactOf(field, text); if (bad) return bad; }
   return null;
 }
+function contactOf(field, text) {
+  const { ok, kinds, found } = checkShopText(text);
+  return ok ? null : { field, kinds, found: found[0].text.slice(0, 80) };
+}
+/** the same refusal for a route that reads a form with a file (a photo and its caption): the check before the routes reads JSON only */
+export const refuseContact = (field, text) => { const bad = contactOf(field, text); if (bad) fail(422, 'contact_in_text', bad); };
 
 /** after the session is known (server/app.js) and before every route */
 export function mountShopText(app) {

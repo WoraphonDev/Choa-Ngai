@@ -970,7 +970,7 @@ export default {
   "ไม่ต้องชำระตอนนี้ · จ่ายที่ร้าน {amount}": "Nothing to pay now · pay {amount} at the shop",
   "ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางอีเมล หรือใช้บัญชีที่มีอยู่แล้ว": "No password needed: get a code by email, or use an account you already have",
   "ใช้อีเมลที่ใช้จอง ถ้ายังไม่มีบัญชี เราจะสร้างให้ทันที ไม่ต้องตั้งรหัสผ่าน": "Use the email you book with. If you don't have an account yet, we'll create one right away. No password needed.",
-  "คนในทีมของร้านรีวิวร้านตัวเองไม่ได้": "People on a shop's team can't review their own shop",
+  "คนที่อยู่หรือเคยอยู่ในทีมของร้านนี้ รีวิวร้านนี้ไม่ได้": "People who work, or have worked, for this shop can't review it",
   "วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน": "Rent for at least {n} days from this pick-up date",
   "อย่างน้อย {n} วัน": "at least {n} days",
   "คะแนน {s}": "Score {s}",

@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
+import { refuseContact } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
@@ -492,6 +493,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const file = form.file;
     if (!file || typeof file === 'string') fail(422, 'no_file');
     const caption = parse(z.string().trim().max(200).optional(), typeof form.caption === 'string' ? form.caption : undefined);
+    refuseContact('photo_caption', caption);   // before the photo is kept
     const img = await cleanPhoto(Buffer.from(await file.arrayBuffer())).catch((e) => fail(422, e.code || 'not_an_image'));
     const key = `uploads/shops/${c.get('shopId')}/${randomUUID()}.jpg`;
     await storage.put(key, img.bytes);

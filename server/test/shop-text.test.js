@@ -5,12 +5,16 @@
    C-0883–C-0886, C-0904, S-0436–S-0449, S-0457, S-0458, A-0150–A-0153, A-0169, A-0247, A-0248. */
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
 import { createApp } from '../app.js';
 import { createAdminApp } from '../admin/app.js';
 import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { contactIn, hideContacts, publicText } from '../lib/shop-text.js';
+import { createStorage } from '../lib/storage.js';
 import { render } from '../messages.js';
 import { SHOP_TEXT } from '../../src/data/shop-text.js';
 
@@ -71,7 +75,7 @@ describe('text a shop types', () => {
 });
 
 describe('what the public sees, and the shop saves', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
-  let sql, jobs, worker, adminDb, auth, app, admin, owner, staff, shopId, slug, city, n = 0;
+  let sql, jobs, worker, adminDb, auth, app, admin, owner, staff, shopId, slug, city, dir, n = 0;
   const PHONE = '+66612345999', MAIL = 'secret-shop@example.com';
   /* what one shop typed, each piece with a mark of its own to look for */
   const mark = {}, dirty = (key, words = 'ยินดีต้อนรับ') => { const d = String(10000000 + Object.keys(mark).length * 1111).slice(-8); mark[key] = `08${d}`; return `${words} 08${d[0]}-${d.slice(1, 4)}-${d.slice(4)} ทุกวัน`; };
@@ -100,7 +104,8 @@ describe('what the public sees, and the shop saves', { skip: !ok && 'set DATABAS
     /* what these tests put straight into the tables: the old text no page would take any more. As the local database's own user */
     worker = connect(process.env.DATABASE_WORKER_URL.replace(/\/\/[^@]*@/, '//postgres@'), { max: 2 });
     auth = createAuth({ workerUrl: process.env.DATABASE_WORKER_URL, worker: jobs, baseURL: 'http://localhost:5192', secret: SECRET, devLogin: true, log: { info: () => {} } });
-    app = createApp({ sql, worker: jobs, auth, devLogin: true, log: { error: console.error }, siteUrl: 'http://localhost:5192' });
+    dir = await mkdtemp(join(tmpdir(), 'cn-text-'));
+    app = createApp({ sql, worker: jobs, auth, storage: createStorage({ dir }), devLogin: true, log: { error: console.error }, siteUrl: 'http://localhost:5192' });
     admin = createAdminApp({ db: adminDb, secret: SECRET, devLogin: true, log: { error: console.error } });
     staff = await login('admin@example.com');
     const boss = await person({ phone: `+6687${String(Date.now()).slice(-7)}` });
@@ -129,7 +134,7 @@ describe('what the public sees, and the shop saves', { skip: !ok && 'set DATABAS
     await rental(guest, { score: 8, body: dirty('review_body', 'ร้านดี'), reply: dirty('review_reply', 'ขอบคุณค่ะ') });
     await worker`insert into shop.questions (shop_id, customer_id, body, language, status, answer, answered_at) values (${shopId}, ${guest.id}, ${dirty('question_body', 'มีรถไหม')}, 'th', 'answered', ${dirty('question_answer', 'มีค่ะ')}, now())`;
   });
-  after(async () => { await worker`update shop.shops set status = 'closed', archived_at = now() where id = ${shopId}`.catch(() => {}); await Promise.all([sql?.end(), jobs?.end(), worker?.end(), adminDb?.end()]); await auth?.close(); });
+  after(async () => { await worker`update shop.shops set status = 'closed', archived_at = now() where id = ${shopId}`.catch(() => {}); await Promise.all([sql?.end(), jobs?.end(), worker?.end(), adminDb?.end()]); await auth?.close(); await rm(dir, { recursive: true, force: true }); });
 
   it('C-0732–C-0747 C-0757 C-0883 C-0886 · no public answer has a contact, whoever is signed in; the address and the pin stay', async () => {
     const [rest] = await worker`select ci.code from shop.shops s join catalog.cities ci on ci.id = s.city_id where s.id = ${shopId}`;
@@ -254,21 +259,46 @@ describe('what the public sees, and the shop saves', { skip: !ok && 'set DATABAS
     assert.equal((await call(`/bookings/${b.refNo}/review`, { token: await login('demo@example.com'), method: 'POST', body: { score: 8 } })).status, 201);
   });
 
-  it('A-0247 A-0248 · one there already stays on the page and is not counted; leaving the team does not bring it back', async () => {
+  it('someone who has left the team cannot review it either', async () => {
     const who = await person(), was = await scoreOf();
-    await rental(who, { score: 10, body: 'ร้านนี้ดีที่สุด' });
-    assert.equal((await scoreOf())[1], was[1] + 1);   // a traveller so far
+    await worker`insert into shop.shop_members (shop_id, user_id, role, archived_at) values (${shopId}, ${who.id}, 'staff', now())`;
+    const b = await rental(who), r = await call(`/bookings/${b.refNo}/review`, { token: await login(who.email), method: 'POST', body: { score: 10 } });
+    assert.deepEqual([r.status, r.json.error], [403, 'own_shop_review']);
+    assert.deepEqual(await scoreOf(), was);
+  });
+
+  it('a customer who gave a bad score and joins the team later: the score stays, and when they leave too', async () => {
+    const who = await person(), b = await rental(who), before = await scoreOf();
+    assert.equal((await call(`/bookings/${b.refNo}/review`, { token: await login(who.email), method: 'POST', body: { score: 1, body: 'รถเสียกลางทาง' } })).status, 201);
+    const bad = await scoreOf();
+    assert.ok(bad[1] === before[1] + 1 && bad[0] < before[0], `${before} ${bad}`);
     await worker`insert into shop.shop_members (shop_id, user_id, role) values (${shopId}, ${who.id}, 'staff')`;
+    const again = async () => { for (const status of ['hidden', 'published']) await worker`update booking.reviews set status = ${status} where customer_id = ${who.id}`; };   // worked out afresh
+    await again(); assert.deepEqual(await scoreOf(), bad);
+    await worker`update shop.shop_members set archived_at = now() where shop_id = ${shopId} and user_id = ${who.id}`;
+    await again(); assert.deepEqual(await scoreOf(), bad);
+  });
+
+  it('A-0247 A-0248 · a team member\'s review that is there stays on the page and is not counted, also after they leave', async () => {
+    const who = await person(), was = await scoreOf();
+    await worker`insert into shop.shop_members (shop_id, user_id, role) values (${shopId}, ${who.id}, 'staff')`;
+    await rental(who, { score: 10, body: 'ร้านนี้ดีที่สุด' });   // straight into the table
     assert.deepEqual(await scoreOf(), was);
     assert.match((await call(`/shops/${slug}/reviews`)).text, /ร้านนี้ดีที่สุด/);
     await worker`update shop.shop_members set archived_at = now() where shop_id = ${shopId} and user_id = ${who.id}`;
+    for (const status of ['hidden', 'published']) await worker`update booking.reviews set status = ${status} where customer_id = ${who.id}`;
     assert.deepEqual(await scoreOf(), was);
-    const [r] = await worker`select id from booking.reviews where customer_id = ${who.id}`;
-    await worker`update booking.reviews set status = 'hidden' where id = ${r.id}`; await worker`update booking.reviews set status = 'published' where id = ${r.id}`;
-    assert.deepEqual(await scoreOf(), was);
-    /* only the reviews' own trigger sets it, whatever a caller writes */
-    const file = await readFile(new URL('../../db/migrations/0092_team_reviews.sql', import.meta.url), 'utf8');
-    assert.match(file, /BEFORE INSERT ON booking\.reviews/);
+  });
+
+  it('S-0437 · a photo sent with a number in its caption is refused, and nothing is kept', async () => {
+    const png = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#486' } }).png().toBuffer();
+    const send = (caption) => { const fd = new FormData(); fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png'); fd.append('caption', caption); return app.request('/api/partner/photos', { method: 'POST', body: fd, headers: { authorization: `Bearer ${owner}`, 'x-shop-id': shopId } }); };
+    const count = async () => (await worker`select count(*)::int as n from shop.shop_photos where shop_id = ${shopId} and archived_at is null`)[0].n;
+    const was = await count(), files = async () => (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.jpg')).length;
+    const no = await send(BAD), said = await no.json();
+    assert.deepEqual([no.status, said.error, said.field, await count(), await files()], [422, 'contact_in_text', 'photo_caption', was, 0]);
+    const yes = await send('หน้าร้าน เปิด 08:00-20:00');
+    assert.deepEqual([yes.status, await count(), await files()], [201, was + 1, 1]);
   });
 
   it('every other shop\'s score is what its base and its reviews make', async () => {

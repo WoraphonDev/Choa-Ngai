@@ -761,7 +761,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (!b) fail(404, 'unknown_booking');
       if (b.status !== 'returned') fail(409, 'not_returned_yet');
       if (b.tooLate) fail(409, 'review_closed');   // reviews are for recent rentals, as on the big booking sites
-      if ((await tx`select booking.review_own_shop(${b.id}) as own`)[0].own) fail(403, 'own_shop_review');   // someone on the shop's team (0092)
+      if ((await tx`select booking.review_own_shop(${b.id}) as own`)[0].own) fail(403, 'own_shop_review');   // someone who is, or was, on the shop's team (0092)
       const aspects = Object.entries(input.aspects || {});
       const score = input.score ?? (aspects.length ? Math.round((aspects.reduce((n, [, v]) => n + v, 0) / aspects.length) * 10) / 10 : fail(422, 'score_required'));
       const [rev] = await tx`insert into booking.reviews (shop_id, booking_id, customer_id, score, body, language, published_at)
