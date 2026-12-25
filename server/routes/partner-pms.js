@@ -7,6 +7,7 @@ import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, uuid } from '../lib/http.js';
 import { diffDays } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
+import { forShop } from '../lib/contact.js';
 import { cancelPackageTrip } from './tours.js';
 import { seal, open, newWebhookSecret, verify } from '../pms/secrets.js';
 import { checkPmsUrl, UnsafeUrl } from '../pms/guard.js';
@@ -237,7 +238,7 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
         await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${b.shopName} ยกเลิกการจองของคุณ`}, ${`${b.refNo} · ไม่มีค่าธรรมเนียม จองร้านอื่นได้จากหน้าค้นหา`})`;
       }
       await audit(tx, c, 'booking.overbooking', 'booking.bookings', b.id, { pmsStatus: 'conflict' }, how, how.note ?? null);
-      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+      return c.json({ booking: forShop(await bookingDetail(tx, tx`b.id = ${b.id}`)) });
     });
     onQueued();
     return res;

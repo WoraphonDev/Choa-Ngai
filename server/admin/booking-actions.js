@@ -14,6 +14,8 @@ import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
+import { PRIVATE_KEY } from '../lib/storage.js';
+import { bookHeaders } from '../routes/partner-business.js';
 import { bookingDetail, queueTeamMail } from '../routes/customer.js';
 import { queueAfterChange } from '../pms/queue.js';
 import { returnAsTeam } from '../lib/late-return.js';
@@ -83,7 +85,7 @@ export async function cancelAsTeam(tx, c, audit, b, input) {
   return { fee, trips };
 }
 
-export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
+export function mountBookingActions(r, { db, as, audit, storage, onQueued = () => {} }) {
   /* the booking, locked for the change */
   const locked = async (tx, c) => {
     const refNo = parse(ref, c.req.param('ref'));
@@ -158,10 +160,24 @@ export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
       await audit(tx, c, { shopId: b.shopId, action: 'booking.chat_view', entityType: 'booking.staff_notes', entityId: n.id, after: { bookingId: b.id }, why: input.reason, risky: true });
       /* the traveller's conversation with this shop (one per pair, 0000), the latest 200 messages */
       const messages = await tx`select * from (
-          select m.id, m.sender_type, m.body, m.created_at from msg.messages m join msg.threads t on t.id = m.thread_id
+          select m.id, m.sender_type, coalesce(o.body, m.body) as body, m.created_at, m.hidden_kinds as hidden, m.image_key is not null as image
+          from msg.messages m join msg.threads t on t.id = m.thread_id left join msg.message_originals o on o.message_id = m.id   -- as it was typed (0096)
           where t.shop_id = ${b.shopId} and t.customer_id = ${b.customerId} order by m.created_at desc, m.id desc limit 200) x
         order by created_at, id`;
       return c.json({ messages, notes: await staffNotesOf(tx, b.id) });
     });
   });
+  /* a picture of that chat: for whoever gave a reason to open it in the last hour, and each look is in the history too */
+  r.get('/bookings/:ref/chat/images/:message', (c) => as(db, c, async (tx) => {
+    const [m] = await tx`select m.id, m.image_key, b.id as booking_id, b.shop_id, (select n.body from booking.staff_notes n where n.booking_id = b.id and n.kind = 'chat_view'
+        and n.created_by = ${c.get('userId')} and n.created_at > now() - interval '1 hour' order by n.created_at desc limit 1) as why
+      from booking.bookings b join msg.threads t on t.shop_id = b.shop_id and t.customer_id = b.customer_id join msg.messages m on m.thread_id = t.id
+      where b.ref_no = ${parse(ref, c.req.param('ref'))} and m.id = ${parse(z.string().regex(/^\d{1,18}$/), c.req.param('message'))}`;
+    if (!m?.imageKey || !PRIVATE_KEY.test(m.imageKey) || !storage) fail(404, 'not_found');
+    if (!m.why) fail(404, 'not_found');   // a reason comes first: the page asks for it when it opens the chat
+    const bytes = await storage.get(m.imageKey);
+    if (!bytes) fail(404, 'file_missing');
+    await audit(tx, c, { shopId: m.shopId, action: 'booking.chat_view', entityType: 'msg.messages', entityId: m.id, after: { bookingId: m.bookingId, picture: true }, why: m.why, risky: true });
+    return c.body(bytes, 200, bookHeaders('image/jpeg', bytes.length, m.imageKey));
+  }));
 }

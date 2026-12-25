@@ -158,7 +158,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
   id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pinOf(b.refNo), shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
-  shopPhone: b.shopPhone || '',   // only once the booking is confirmed
+  shopPhone: b.shopPhone || '', shopContact: b.shopContact || null,   // only while the booking is confirmed, out or returned
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
   from: dayTh(b.pickAt), to: dayTh(b.returnAt), pick: timeTh(b.pickAt), drop: timeTh(b.returnAt), days: b.rentalDays,
@@ -169,7 +169,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   payNow: baht(b.payNowAmount), payAtShop: baht(b.payAtShopAmount), deposit: baht(b.depositAmount), commission: baht(b.commissionAmount),
   status: STATUS[b.status] || b.status, apiStatus: b.status, pay: b.paymentMode === 'pay_now' ? 'now' : 'shop',
   guest: b.guest && { first: b.guest.firstName, last: b.guest.lastName, email: b.guest.email || '', phone: b.guest.phone || '', country: b.guest.countryCode, licence: b.guest.licenceType,
-    hidden: !!b.guest.contactHidden,   // over for more than a week: the shop no longer gets the contact (server/lib/contact.js)
+    hidden: !!b.guest.contactHidden, hiddenWhy: b.guest.contactWhy || null,   // over for more than a week, cancelled or not picked up: the shop does not get the contact (server/lib/contact.js)
     rider: b.guest.riderFirstName ? { first: b.guest.riderFirstName, last: b.guest.riderLastName } : null },   // booked for someone else
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),

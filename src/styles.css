@@ -884,6 +884,20 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-chat__back { display: none; }
 .cn-chat__demo { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 16px; background: var(--gk-card-2); color: var(--gk-muted); font-size: var(--gk-fs-xs); }
 .cn-chat__demo svg { width: 13px; height: 13px; flex: none; }
+.cn-chat__safe { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 6px 16px; border-bottom: 1px solid var(--gk-line); color: var(--gk-ink-2); font-size: var(--gk-fs-xs); line-height: 1.45; }
+.cn-chat__safe svg, .cn-reach__safe svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.gk-chat__text a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
+.cn-chat__attach { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--gk-ink-2); cursor: pointer; }
+.cn-chat__attach:hover { background: var(--gk-bg-2); } .cn-chat__attach svg { width: 20px; height: 20px; }
+.cn-chat__pic { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.cn-chat__pic img, .cn-bkchat__pic { display: block; max-width: 240px; max-height: 260px; border-radius: 10px; }
+.cn-chat__pic.is-loading { display: grid; place-items: center; width: 160px; height: 120px; cursor: default; } .cn-chat__pic.is-loading svg { width: 24px; height: 24px; }
+.cn-reach { grid-column: 1 / -1; display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--gk-line); font-size: var(--gk-fs-sm); }
+.cn-bshop > .cn-reach { justify-items: stretch; }
+.cn-reach p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; } .cn-reach p svg { width: 16px; height: 16px; flex: none; } .cn-reach p .gk-btn { margin-left: auto; }
+.cn-reach dl { display: grid; gap: 5px; margin: 0; } .cn-reach dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.cn-reach dt { color: var(--gk-ink-2); flex: none; } .cn-reach dd { margin: 0; min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.cn-reach__safe { grid-column: 1 / -1; display: flex; gap: 6px; margin: 0; color: var(--gk-ink-2); font-size: var(--gk-fs-xs); }
 #cn-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #cn-chat > .gk-chat { flex: 1; min-height: 0; }
 @media (max-width: 760px) {

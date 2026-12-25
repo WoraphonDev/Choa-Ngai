@@ -28,7 +28,7 @@ import { body, day, guestName, note as cleanText, parse, phone, ref, slug, time,
 import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
-import { guestForShop } from '../lib/contact.js';
+import { contactShown, forShop, guestForShop, shopContactOf } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
 import { when as whenIn } from '../lib/notify.js';
@@ -79,23 +79,28 @@ export const daysOf = (tx, tripId, from, to) => tx`
 const BOOKING_SQL = (tx) => tx`
   select b.*, t.slug as trip_slug, t.title_th, t.title_en, t.category, t.pricing, t.meeting_point_th, t.meeting_point_en, t.duration_minutes, t.photos,
          ci.code as city_code, s.slug as shop_slug, s.name_th as shop_name_th, s.name_en as shop_name_en, s.phone as shop_phone,
+         s.email as shop_email, s.line_contact as shop_line, s.facebook_url as shop_facebook, s.instagram_url as shop_instagram, s.tiktok_url as shop_tiktok,
          to_char(d.start_time, 'HH24:MI') as start, to_char(d.end_time, 'HH24:MI') as end_time, d.label_th, d.label_en,
          (select bb.ref_no from booking.bookings bb where bb.id = b.bike_booking_id) as bike_ref,
          coalesce((select bb.package_discount > 0 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = b.bike_booking_id and p.trip_id = b.trip_id), false) as in_package   -- the trip of a package (0026), not another trip booked with the bike
   from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
   join catalog.cities ci on ci.id = t.city_id join shop.shops s on s.id = b.shop_id`;
-const bookingOut = (b, storage, how = {}) => (b.unconfirmed ? publicText(bookingShape(b, storage, how)) : bookingShape(b, storage, how));   // not paid for: nothing to reach the shop by, as on its page
+const bookingOut = (b, storage, how = {}) => (how.shop || contactShown(b) ? bookingShape(b, storage, how) : { ...publicText(bookingShape(b, storage, how)), note: b.note });   // not paid for, cancelled, not there: nothing to reach the shop by, as on its page
+const guestOf = (b) => ({ firstName: b.firstName, lastName: b.lastName, email: b.email, phone: b.phone, countryCode: b.countryCode });
+/** what the shop may read of who comes: with their email and phone until a week after the trip, not when it is cancelled or nobody came */
+const tripForShop = (b) => {
+  const x = forShop({ status: b.status === 'attended' ? 'returned' : b.status, unconfirmed: b.unconfirmed, guest: b.status === 'confirmed' ? guestForShop(guestOf(b), b.startAt || b.day) : guestOf(b),
+    returnedAt: b.startAt || b.day, deliveryAddress: b.pickupAddress, specialRequest: b.note });
+  return { guest: x.guest, pickupAddress: x.deliveryAddress, note: x.specialRequest };
+};
 const bookingShape = (b, storage, { shop = false } = {}) => ({
   ref: b.refNo, status: b.status, day: typeof b.day === 'string' ? b.day : new Date(b.day).toISOString().slice(0, 10), start: b.start, end: b.endTime, startAt: b.startAt,
   trip: { id: b.tripSlug, city: b.cityCode, category: b.category, pricing: b.pricing, title: { th: b.titleTh, en: b.titleEn || '' },
     meeting: { th: b.meetingPointTh, en: b.meetingPointEn || '' }, minutes: b.durationMinutes, photo: b.photos?.[0] ? mediaUrl(storage, b.photos[0]) : null },
   label: { th: b.labelTh || '', en: b.labelEn || '' },
-  shop: { slug: b.shopSlug, name: { th: b.shopNameTh, en: b.shopNameEn || b.shopNameTh }, phone: b.unconfirmed ? null : b.shopPhone },   // not before its bike booking is paid (spec 3.5)
+  shop: { slug: b.shopSlug, name: { th: b.shopNameTh, en: b.shopNameEn || b.shopNameTh }, phone: contactShown(b) ? b.shopPhone : null, contact: shopContactOf(b) },   // not before its bike booking is paid (spec 3.5)
   adults: b.adults, children: b.children, units: b.units, adultPrice: Number(b.adultPrice), childPrice: b.childPrice == null ? null : Number(b.childPrice), total: Number(b.totalAmount),
-  /* the shop: email and phone only until a week after the trip (lib/contact.js) */
-  guest: (shop ? guestForShop : (g) => g)({ firstName: b.firstName, lastName: b.lastName, email: b.email, phone: b.phone, countryCode: b.countryCode },
-    b.startAt || b.day),
-  pickupAddress: b.pickupAddress, note: b.note, freeCancelUntil: b.freeCancelUntil, bikeRef: b.bikeRef, inPackage: !!b.inPackage,
+  ...(shop ? tripForShop(b) : { guest: guestOf(b), pickupAddress: b.pickupAddress, note: b.note }), freeCancelUntil: b.freeCancelUntil, bikeRef: b.bikeRef, inPackage: !!b.inPackage,
   cancelledAt: b.cancelledAt, cancelledBy: b.cancelledBy, cancelReason: b.cancelReason, attendedAt: b.attendedAt, createdAt: b.createdAt,
   ...(shop ? { departureId: b.departureId } : {}),
 });
@@ -104,12 +109,12 @@ const bookingShape = (b, storage, { shop = false } = {}) => ({
 const mailOf = (b, lang, extra = {}) => {
   const en = lang === 'en';
   return { lang: en ? 'en' : 'th', ref: b.refNo, name: b.firstName, title: (en && b.titleEn) || b.titleTh, category: b.category,
-    shop: { name: (en && b.shopNameEn) || b.shopNameTh, phone: b.shopPhone }, startAt: b.startAt, start: b.start, end: b.endTime,
+    shop: { name: (en && b.shopNameEn) || b.shopNameTh, phone: contactShown(b) ? b.shopPhone : null, contact: shopContactOf(b) }, startAt: b.startAt, start: b.start, end: b.endTime,
     label: (en ? b.labelEn : b.labelTh) || null, meeting: (en && b.meetingPointEn) || b.meetingPointTh, pickupAddress: b.pickupAddress, note: b.note,
     adults: b.adults, children: b.children, pricing: b.pricing, total: Number(b.totalAmount), freeCancelUntil: b.freeCancelUntil,
     cancelledBy: b.cancelledBy, cancelReason: b.cancelReason, ...extra };
 };
-const shopMailExtra = (b) => ({ guest: { name: `${b.firstName} ${b.lastName}`.trim(), email: b.email, phone: b.phone, country: b.countryCode } });
+const shopMailExtra = (b) => { const { guest: g, pickupAddress, note } = tripForShop(b); return { guest: { name: `${b.firstName} ${b.lastName}`.trim(), email: g.email, phone: g.phone, country: b.countryCode }, pickupAddress, note }; };
 
 /* ---------- what the shop writes ---------- */
 const text = (max) => z.string().trim().max(max).optional().transform((x) => x || null);

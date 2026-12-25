@@ -145,7 +145,9 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | GET | `/api/me/export` | ดาวน์โหลดข้อมูลทั้งหมดของฉันเป็น JSON (PDPA สิทธิขอสำเนา) |
 | POST | `/api/me/delete` | ปิดบัญชี `{ confirm: 'DELETE' }` · 409 `active_bookings` ถ้ายังมีการจองที่ยังไม่จบ, 409 `shop_member` ถ้ายังเป็นพนักงานร้าน · ลบข้อมูลส่วนตัว passkey และ session ทั้งหมด การจองเดิมยังอยู่กับร้านแต่ไม่ผูกกับบัญชี |
 | GET / POST | `/api/auth/list-sessions`, `/api/auth/revoke-session`, `/api/auth/revoke-other-sessions`, `/api/auth/passkey/list-user-passkeys`, `/api/auth/passkey/delete-passkey` | อุปกรณ์ที่เข้าสู่ระบบอยู่และ passkey (endpoint ของ Better Auth ใช้ในหน้า บัญชีของฉัน › ความปลอดภัย) |
-| GET | `/api/me/threads`, `/api/me/threads/:id` | แชตกับร้าน (เปิดอ่านแล้วล้างจำนวนที่ยังไม่อ่าน) |
+| GET | `/api/me/threads`, `/api/me/threads/:id` | แชตกับร้าน (เปิดอ่านแล้วล้างจำนวนที่ยังไม่อ่าน) · `open` = มีการจองที่ยืนยันกับร้านนี้ (`server/lib/chat.js`) |
+| POST / GET | `/api/me/threads/images` (multipart `shop`, `file`) · `/api/me/threads/images/:message` | ส่งและดูรูปในแชต เฉพาะเมื่อ `open` ไม่งั้นส่งได้ 409 `chat_images_closed` ดูได้ 404 |
+| — | ช่องทางติดต่อในแชต (0096) | ยังไม่มีการจองที่ยืนยัน: เบอร์ บัญชี อีเมล และลิงก์เป็น `[ช่องทางติดต่อจะแสดงเมื่อจ่ายค่าจองแล้ว]` · มีแล้ว: เฉพาะลิงก์ที่ไม่ใช่ Google Maps เป็น `[ซ่อนลิงก์เพื่อความปลอดภัย]` · บังตอนบันทึก ต้นฉบับอยู่ใน `msg.message_originals` อ่านได้เฉพาะหลังบ้าน · ส่ง `Idempotency-Key` เดิมซ้ำได้ข้อความเดิม |
 | POST | `/api/me/threads` `{ shop, booking?, body }` | ส่งข้อความถึงร้าน (สร้างบทสนทนาให้ในข้อความแรก) → `{ threadId, message, autoReply }` · `autoReply` คือคำตอบอัตโนมัติของร้าน (`sender_type: auto_reply`) เมื่อร้านเปิดไว้ จากข้อมูลร้าน (`src/data/auto-reply.js`) ในภาษาที่ลูกค้าพิมพ์ เรื่องอื่นตอบว่าได้รับแล้วไม่เกิน 1 ครั้งใน 6 ชม. ต่อบทสนทนา ไม่มีคำตอบ = `null` |
 
 ```json
@@ -215,8 +217,8 @@ POST /api/bookings
 | PATCH | `/api/partner/fleet/:model` `{ units?, basePricePerDay?, isOnSale?, rowVersion? }` | แก้รุ่น · ส่ง `rowVersion` ที่อ่านมา ถ้ามีคนแก้ไปก่อนได้ `409 changed_by_someone_else` |
 | GET | `/api/partner/inventory?from=&to=` | ปฏิทินรถว่างและราคารายวัน (ไม่เกิน 92 วัน) |
 | PUT | `/api/partner/inventory` `{ model, from, to, pricePerDay?, stopSell?, minRentalDays? }` | ตั้งราคาหรือปิดขายเป็นช่วง (`pricePerDay: null` = กลับไปใช้ราคาพื้นฐาน) |
-| GET | `/api/partner/threads`, `/api/partner/threads/:id` | กล่องข้อความของร้าน พร้อมชื่อลูกค้า |
-| POST | `/api/partner/threads/:id/messages` `{ body }` | ตอบลูกค้า |
+| GET | `/api/partner/threads`, `/api/partner/threads/:id` | กล่องข้อความของร้าน พร้อมชื่อลูกค้า (ก่อนการจองยืนยันเฉพาะชื่อแรก ไม่มีเบอร์) |
+| POST | `/api/partner/threads/:id/messages` `{ body }` · `/api/partner/threads/:id/images` (multipart `file`) | ตอบลูกค้า · ดูรูปที่ `GET /api/partner/threads/images/:message` |
 | GET | `/api/partner/reviews?filter=all\|unanswered&limit=&offset=` | รีวิวของร้าน ใหม่สุดก่อน พร้อมชื่อผู้รีวิว คะแนนแต่ละด้าน หมายเลขการจอง และคำตอบของร้าน · `{ reviews, total, unanswered, average, shop: { reviewScore, reviewCount } }` |
 | PUT | `/api/partner/reviews/:id/reply` `{ body }` | ตอบรีวิว (ไม่เกิน 1,000 ตัวอักษร) แก้คำตอบ หรือส่งข้อความว่างเพื่อลบ · ตอบครั้งแรกแจ้งลูกค้าในกระดิ่ง แก้ไขไม่แจ้งซ้ำ · บันทึกใน `sys.audit_log` · รีวิวที่ถูกซ่อน 409 `review_hidden` |
 | GET | `/api/partner/questions?filter=open\|all&limit=&offset=` | คำถามถึงร้าน รอตอบเก่าสุดก่อน (ทั้งหมด: ใหม่สุดก่อน) `{ questions, total, open }` ไม่มีชื่อหรืออีเมลคนถาม |
@@ -371,7 +373,7 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 รูปร้าน (ฝั่งร้าน `X-Shop-Id`, เจ้าของหรือผู้จัดการ, ร้านใหม่หรือเปิดแล้ว):
 `GET /api/partner/photos` · `POST /api/partner/photos` (multipart: `file`, `caption?`; JPEG/PNG/WebP ไม่เกิน 15 MB ด้านสั้นอย่างน้อย 400 px → `201 { photo: { id, src, width, height } }`; `422 not_an_image | image_too_small`, `413 file_too_large`, `409 duplicate_photo | too_many_photos` (30)) · `PATCH /api/partner/photos/:id { caption }` · `PUT /api/partner/photos/order { ids }` (ทุกรูปตามลำดับใหม่ รูปแรก = รูปปก; `422 photos_changed`) · `DELETE /api/partner/photos/:id` · ไฟล์อยู่ที่ `GET /uploads/shops/<shop>/<uuid>.jpg` (cache 1 ปี)
 
-ข้อมูลร้านที่เปิดแล้ว: `GET /api/partner/details` (`shop`, `change` คำขอที่รอ, `lastChange`) · `PUT /api/partner/details { phone, email?, openTime, closeTime, depositPerBike, descriptionTh?, descriptionEn?, establishedYear? }` แก้ทันที · `POST /api/partner/details/change { nameTh?, nameEn?, areaName?, address?, lat?, lng? }` ส่งเฉพาะที่เปลี่ยนให้ทีมตรวจ (`422 no_change`, `409 change_pending` ร้านละ 1 คำขอ, `409 shop_pending`) · `DELETE /api/partner/details/change` ยกเลิกคำขอ
+ข้อมูลร้านที่เปิดแล้ว: `GET /api/partner/details` (`shop`, `change` คำขอที่รอ, `lastChange`) · `PUT /api/partner/details { phone, email?, openTime, closeTime, depositPerBike, descriptionTh?, descriptionEn?, establishedYear?, line?, facebook?, instagram?, tiktok? }` (LINE และโซเชียลไม่บังคับ รับเฉพาะ line.me, facebook.com, instagram.com, tiktok.com ไม่ส่ง = คงเดิม) แก้ทันที · `POST /api/partner/details/change { nameTh?, nameEn?, areaName?, address?, lat?, lng? }` ส่งเฉพาะที่เปลี่ยนให้ทีมตรวจ (`422 no_change`, `409 change_pending` ร้านละ 1 คำขอ, `409 shop_pending`) · `DELETE /api/partner/details/change` ยกเลิกคำขอ
 
 ฝั่งลูกค้า: `POST /api/shop-applications { shopName, city, bikes, phone }` (ต้องล็อกอิน, มีใบที่ยังเปิดอยู่ → `409 already_applied`) · `GET /api/me/shop-applications`
 

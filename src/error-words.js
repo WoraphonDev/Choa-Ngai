@@ -35,6 +35,7 @@ const WORDS = {
   price_changed: (v) => T('ราคาเปลี่ยนแล้ว ตรวจราคาใหม่แล้วกดยืนยันอีกครั้ง'),
   same_dates: (v) => T('วันและเวลาเหมือนเดิม'),
   contact_in_text: (v) => T('แก้ช่อง "{field}" ก่อนบันทึก: เอา {found} ออก ข้อความนี้ลูกค้าทุกคนเห็น จึงใส่เบอร์โทร LINE อีเมล หรือลิงก์ไม่ได้', { field: shopTextName(v.field, LANG), found: v.found }),
+  chat_images_closed: (v) => T('ส่งรูปได้หลังการจองยืนยัน'),
   own_shop_review: (v) => T('คนที่อยู่หรือเคยอยู่ในทีมของร้านนี้ รีวิวร้านนี้ไม่ได้'),
   not_returned_yet: (v) => T('รีวิวได้หลังคืนรถแล้ว'),
   score_required: (v) => T('ให้คะแนนก่อนส่งรีวิว'),

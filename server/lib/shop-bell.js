@@ -24,6 +24,8 @@ export const myShortName = async (tx) => {
   const [u] = await tx`select display_name from core.users where id = app.user_id()`;
   return shortName(u?.displayName);
 };
+/** the signed-in traveller as this shop may name them in the chat: "Lin W." once a booking is confirmed, before it the first name alone */
+export const myChatName = async (tx, shopId) => shortName((await tx`select msg.chat_name(${shopId}, app.user_id()) as n`)[0].n);
 export const clip = (text, n = 140) => (text && text.length > n ? `${text.slice(0, n - 1)}…` : text || '');
 
 /* what happened to a booking (b: bookingDetail after the change), by the same names as the emails (routes/customer.js MAIL) */

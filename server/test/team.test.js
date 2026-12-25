@@ -196,7 +196,9 @@ describe('พนักงานร้าน', { skip: !ok && 'set DATABASE_URL a
     assert.ok(g2.phone && g2.email && !g2.contactHidden);
     const before = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
     const list = (await call(`/partner/bookings?detail=1&status=returned&to=${before}&limit=20`, { token: demo, shop: nimman })).json.bookings;
-    assert.ok(list.length && list.every((b) => b.guest?.contactHidden), 'the list hides them too');
+    /* counted from when the bike really came back: one of long ago whose return was recorded just now is not over yet */
+    assert.ok(list.length && list.every((b) => !!b.guest?.contactHidden === new Date(b.returnedAt) < new Date(Date.now() - 7 * 864e5)), 'the list hides them too');
+    assert.ok(list.some((b) => b.guest?.contactHidden));
   });
 
   it('lets the owner change roles, but not their own', async () => {
