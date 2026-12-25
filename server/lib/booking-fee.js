@@ -67,7 +67,11 @@ export async function feeOfBooking(tx, b) {
   if (!row) return {};
   const { full } = feeOf(row.baseAmount, termsOf(row));
   const feePayment = feePaymentOf(b, row);   // paid, or how long there is to pay it (0088)
-  return { ...feeOut(b.totalAmount, { fee: row.feeAmount, full, vat: row.vatAmount, net: row.netAmount }, row.vatRegistered), ...(feePayment && { feePayment }) };
+  /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation. Owed: nothing has been sent */
+  const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
+  const [back] = ended ? await tx`select amount from booking.fee_refunds where booking_id = ${b.id}` : [];
+  return { ...feeOut(b.totalAmount, { fee: row.feeAmount, full, vat: row.vatAmount, net: row.netAmount }, row.vatRegistered), ...(feePayment && { feePayment }),
+    ...(ended && { feeRefund: { amount: back?.amount ?? 0 } }) };
 }
 
 /** keep the fee of a booking just made (the traveller's own session), and until when it can be paid: `minutes` from now,

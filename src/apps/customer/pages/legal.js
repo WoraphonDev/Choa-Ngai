@@ -7,6 +7,7 @@ import { COMPANY, LEGAL_UPDATED, LEGAL_REVIEWED, BOOKING_RECORDS_YEARS, DOCUMENT
 import { store } from '../../../store.js';
 import { LANG, t } from '../../../i18n.js';
 import { englishDocs } from './legal-en.js';
+import { thaiDate } from '../../../thai-time.js';
 
 /** a company detail, or a highlighted blank to fill in */
 const co = (key, blank) => (COMPANY[key] ? esc(COMPANY[key]) : `<mark class="cn-legal__blank">[${blank}]</mark>`);
@@ -14,7 +15,7 @@ const EN = LANG === 'en';
 const who = () => (EN
   ? `${co('name', 'registered company name')} (company registration no. ${co('regNo', 'registration number')}), ${co('address', 'office address')}`
   : `${co('name', 'ชื่อบริษัทที่จดทะเบียน')} (ทะเบียนนิติบุคคลเลขที่ ${co('regNo', 'เลขทะเบียน')}) ${co('address', 'ที่อยู่สำนักงาน')}`);
-const updated = () => new Intl.DateTimeFormat(EN ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(LEGAL_UPDATED));   // read when drawn: ค่าตั้งค่ากลาง › เว็บไซต์
+const updated = () => thaiDate(LEGAL_UPDATED, { day: 'numeric', month: 'long', year: 'numeric' });   // read when drawn: ค่าตั้งค่ากลาง › เว็บไซต์
 
 /* [title, [paragraph | ['list', items]]]: the words are trusted (written here), blanks are made by co() */
 const TERMS = () => [
@@ -43,10 +44,11 @@ const TERMS = () => [
   ['การยกเลิก การเปลี่ยนวัน และการไม่มารับรถ', [
     'ยกเลิกหรือเปลี่ยนวันได้ที่ การจองของฉัน เงื่อนไขขึ้นกับแพ็กเกจที่คุณเลือก และแสดงในหน้าการจองก่อนยืนยันทุกครั้ง:',
     ['list', [
-      'ยกเลิกก่อนเวลายกเลิกฟรีของแพ็กเกจ (24 หรือ 48 ชั่วโมงก่อนรับรถ แล้วแต่ร้าน): ไม่มีค่าธรรมเนียม',
-      'ยกเลิกหลังจากนั้น: มีค่าธรรมเนียมตามที่แสดงในหน้าการจอง โดยไม่เกินค่าเช่าตามจำนวนวันที่ระบุในแพ็กเกจ',
+      'ยกเลิกก่อนเวลายกเลิกฟรีของแพ็กเกจ (24 หรือ 48 ชั่วโมงก่อนรับรถ แล้วแต่ร้าน): ไม่มีค่าธรรมเนียม และค่าจองต้องคืนเต็มจำนวน',
+      'ยกเลิกหลังจากนั้น: ไม่คืนค่าจอง ร้านไม่คิดค่ายกเลิก (การจองที่ทำไว้ก่อนเงื่อนไขนี้ใช้เงื่อนไขตอนจอง ตามที่แสดงในหน้าการจอง)',
+      'ร้านจัดรถให้ไม่ได้: ย้ายไปร้านอื่นได้โดยไม่เสียค่าจองเพิ่ม หรือยกเลิกโดยค่าจองต้องคืนเต็มจำนวน ถ้าไม่ได้เลือกจนถึงเวลารับรถ ระบบยกเลิกให้และค่าจองต้องคืนเต็มจำนวน',
       'เปลี่ยนวัน: ได้เมื่อมีรถว่างในวันใหม่ ราคาคิดใหม่ตามวันใหม่ ระบบแสดงราคาก่อนให้คุณยืนยัน',
-      'ไม่มารับรถและไม่ได้ยกเลิก: ร้านบันทึกว่าไม่มารับรถหลังเวลารับรถ และอาจเรียกค่าธรรมเนียมตามเงื่อนไขการยกเลิกล่าช้า',
+      'ไม่มารับรถและไม่ได้ยกเลิก: ร้านบันทึกว่าไม่มารับรถได้เมื่อเลยเวลารับรถตามที่กำหนด และไม่คืนค่าจอง',
     ]],
   ]],
   ['วันรับรถและระหว่างเช่า', [

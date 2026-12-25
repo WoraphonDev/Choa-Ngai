@@ -8,7 +8,7 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm, lightbox } from '@gecko-ui-kit/overlays';
 import { store, MY_SHOP } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
-import { icon, esc, LOCALE } from '../../../ui.js';
+import { icon, esc } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { MODELS } from '../../../data/catalog.js';
 import { inp } from './partner-setup.js';
@@ -20,6 +20,7 @@ import { addressChecks, addressFields, bindAddress } from '../../../address-fiel
 import { errorText } from '../../../error-words.js';
 import { showPdf } from '../../../tax-doc.js';
 import { digits, hasBackup, payoutBody } from '../../../payout-form.js';
+import { thaiDate } from '../../../thai-time.js';
 import { payoutsOpen } from '../../../payouts.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
@@ -143,7 +144,7 @@ export default {
         $(`[data-why="${k}"]`).innerHTML = st === 'rejected' ? `<p class="cn-biz__why">${icon('alert')}<span><b>${T('ข้อความจากทีมงาน')}</b> ${esc(x.reviewNote || '')}</span></p>` : '';
       }
       $('[data-checks]').innerHTML = KEYS.map((k) => { const st = stateOf(d, k), at = { submitted: d[k]?.submittedAt, approved: d[k]?.verifiedAt }[st];
-        return `<li class="is-${st}">${icon(MARK[st] || 'minus')}<span>${PARTS[k].title}</span><small>${TAG[st][0]}${at ? ` · ${new Date(at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })}` : ''}</small></li>`; }).join('');
+        return `<li class="is-${st}">${icon(MARK[st] || 'minus')}<span>${PARTS[k].title}</span><small>${TAG[st][0]}${at ? ` · ${thaiDate(at, { day: 'numeric', month: 'short' })}` : ''}</small></li>`; }).join('');
     };
     const share = () => { $('[data-share]').innerHTML = shareHTML(typed.vat.v.reg === 'yes'); };
 

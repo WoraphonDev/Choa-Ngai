@@ -55,8 +55,8 @@ export function mountReports(r, { db, as }) {
       group by ci.id order by count(x.id) desc, ci.name_th`;
     const [cancel] = await tx`
       select count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and cancelled_by = 'guest')::int as guest,
-             count(*) filter (where status = 'cancelled' and moved_to_booking_id is not null)::int as moved,
-             count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and cancelled_by = 'shop')::int as shop,
+             count(*) filter (where status = 'cancelled' and moved_to_booking_id is not null and cancelled_by is distinct from 'shop')::int as moved,
+             count(*) filter (where status = 'cancelled' and cancelled_by = 'shop')::int as shop,
              count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and (cancelled_by = 'platform' or cancelled_by is null))::int as team,
              count(*) filter (where status = 'no_show')::int as no_show,
              round((avg(extract(epoch from pick_at - cancelled_at)) filter (where status = 'cancelled' and cancelled_by = 'guest' and moved_to_booking_id is null
@@ -64,10 +64,10 @@ export function mountReports(r, { db, as }) {
       from (${rows(range.from, range.to)}) x`;
     /* the shops that cancelled most themselves, with how much of their bookings that is */
     const shops = await tx`
-      select s.id, s.name_th, ci.name_th as city, count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop' and x.moved_to_booking_id is null)::int as cancelled,
+      select s.id, s.name_th, ci.name_th as city, count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop')::int as cancelled,
              count(*)::int as bookings
       from (${rows(range.from, range.to)}) x join shop.shops s on s.id = x.shop_id left join catalog.cities ci on ci.id = s.city_id
-      group by s.id, ci.name_th having count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop' and x.moved_to_booking_id is null) > 0
+      group by s.id, ci.name_th having count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop') > 0
       order by 4 desc, 5 desc limit 5`;
     const cities = await tx`select ci.id, ci.name_th from catalog.cities ci where ci.archived_at is null
                               and exists (select 1 from shop.shops s where s.city_id = ci.id and s.archived_at is null) order by ci.name_th`;

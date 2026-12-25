@@ -170,9 +170,9 @@ describe('a return the shop forgot to record', { skip: !ok && 'set DATABASE_URL,
     const ref = await riding(96);
     for (const body of [{}, { reason: '' }, { reason: '    a    ' }]) assert.equal((await returnFor(ref, body)).status, 422);
     assert.equal(await statusOf(ref), 'picked_up');
-    const waiting = await book();
-    await due(waiting, 96);
-    assert.deepEqual([(await returnFor(waiting)).json.error, await statusOf(waiting)], ['wrong_status', 'confirmed']);
+    const ended = await riding(96);   // a booking still 'confirmed' may be closed too since 0093 (spec 3.14 #24, cancel-refund.test.js)
+    await returnFor(ended);
+    assert.deepEqual([(await returnFor(ended)).json.error, await statusOf(ended)], ['wrong_status', 'returned']);
     const early = await riding(-1);
     assert.deepEqual([(await returnFor(early)).json.error, await statusOf(early)], ['return_time_not_reached', 'picked_up']);
     assert.equal((await returnFor('9999.999.999')).status, 404);

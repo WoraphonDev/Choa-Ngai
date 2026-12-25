@@ -6,15 +6,16 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
-import { icon, esc, LOCALE, bikesText } from '../../../ui.js';
+import { icon, esc, bikesText } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { errorText } from '../../../error-words.js';
+import { thaiDate } from '../../../thai-time.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 const baht = (satang) => Math.round((Number(satang) || 0) / 100);
-const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (d) => thaiDate(d, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const STEPS = { profile: [T('ข้อมูลร้าน'), T('ชื่อร้านภาษาไทยและอังกฤษ ย่าน เบอร์โทร เวลาเปิดปิด')], location: [T('ที่อยู่และตำแหน่งบนแผนที่'), T('ให้นักเดินทางหาร้านเจอ และใช้คำนวณระยะทางในผลค้นหา')],
   bikes: [T('รุ่นรถและราคา'), T('อย่างน้อย 1 รุ่น พร้อมจำนวนคันและราคาต่อวัน')] };

@@ -19,6 +19,14 @@ export async function queueDeliver(tx, bookingId) {
   return true;
 }
 
+/** a booking the team moved to another shop: the back office's role may not write pms_status, so the delivery sets it all */
+export async function queueMoved(tx, bookingId) {
+  if (!pmsOpen()) return false;
+  const [b] = await tx`select 1 from booking.booking_items i join shop.fleet_lines f on f.id = i.fleet_line_id where i.booking_id = ${bookingId} and f.source = 'pms' limit 1`;
+  if (b) await put(tx, 'deliver', bookingId);
+  return !!b;
+}
+
 /** the booking's reservations in the PMS go (cancelled) or are made again (dates changed), when it has any */
 export async function queueAfterChange(tx, bookingId, action /* 'cancel' | 'redeliver' */) {
   if (!pmsOpen()) return false;

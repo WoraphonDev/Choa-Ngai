@@ -48,7 +48,7 @@ const W = {
     bikes: 'รถ', deliver: 'ส่งรถที่', arrival: 'มาถึงโดย', rider: 'ผู้ขับขี่', riderNote: 'นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ของตัวเองมาแสดงที่ร้าน', request: 'คำขอพิเศษ', shop: 'ร้าน', address: 'ที่อยู่', tel: 'โทร', map: 'แผนที่', mapLink: 'ดูแผนที่',
     discount: 'ส่วนลดที่ได้แล้ว', total: 'รวม', payNow: 'ชำระตอนจอง', payAtShop: 'ชำระที่ร้านตอนรับรถ', deposit: 'มัดจำที่ร้าน (ได้คืนตอนคืนรถ)',
     payAtShopShort: 'ชำระที่ร้าน', depositShort: 'มัดจำที่ร้าน',
-    freeUntil: (w) => `ยกเลิกฟรีได้ถึง ${w}`, feeApplies: 'ถ้ายกเลิกการจองนี้ จะมีค่าธรรมเนียม ดูรายละเอียดในหน้าการจอง',
+    freeUntil: (w) => `ยกเลิกฟรีได้ถึง ${w}`, feeApplies: 'พ้นเวลายกเลิกฟรีแล้ว ถ้ายกเลิกจะไม่ได้ค่าจองคืน หรือมีค่ายกเลิก ดูรายละเอียดในหน้าการจอง',
     headRules: 'กฎของร้าน', rulesAsBooked: 'กฎตามวันที่จอง ร้านแก้กฎภายหลังไม่มีผลกับการจองนี้',
     headCancelled: 'การจองที่ยกเลิก', headWhen: 'วันและรถ', headShop: 'ร้าน', headPrice: 'ราคา', headPickup: 'วันรับรถ',
     pickupTip: 'แสดงหมายเลขการจองและ PIN ที่ร้าน นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ไปด้วย',
@@ -70,7 +70,7 @@ const W = {
     bikes: 'Bikes', deliver: 'Delivery to', arrival: 'Arriving on', rider: 'Rider', riderNote: 'brings their own ID or passport and driving licence to the shop', request: 'Special requests', shop: 'Shop', address: 'Address', tel: 'Phone', map: 'Map', mapLink: 'View map',
     discount: 'Discounts applied', total: 'Total', payNow: 'Paid when booking', payAtShop: 'Pay at the shop at pick-up', deposit: 'Deposit at the shop (refunded on return)',
     payAtShopShort: 'pay at the shop', depositShort: 'deposit at the shop',
-    freeUntil: (w) => `Free cancellation until ${w}`, feeApplies: 'Cancelling this booking now has a fee. See the details on your booking page.',
+    freeUntil: (w) => `Free cancellation until ${w}`, feeApplies: 'Free cancellation has ended. If you cancel, the booking fee is not refunded, or a fee applies. See the details on your booking page.',
     headRules: 'Shop rules', rulesAsBooked: 'These are the shop\'s rules on the day you booked. Later changes don\'t apply to this booking.',
     headCancelled: 'Cancelled booking', headWhen: 'Dates and bikes', headShop: 'Shop', headPrice: 'Price', headPickup: 'On pick-up day',
     pickupTip: 'Show your booking number and PIN at the shop, and bring your ID card or passport and your licence.',
@@ -436,6 +436,15 @@ const handBike = (x, stage, L) => {
   return [label, esc(plain), plain];
 };
 
+/* what became of a paid booking fee, for the traveller only: payload.fee { paid, refund } (booking.queue_guest_mail, 0093).
+   A refund is owed, not sent: nothing here may say the money is on its way */
+const feeNews = (p, en) => {
+  if (!p.fee?.paid) return null;
+  const [k, v] = p.fee.refund ? [en ? 'Booking fee to be refunded' : 'ค่าจองที่ต้องคืนให้คุณ', en ? `${baht(p.fee.refund)} (not sent yet)` : `${baht(p.fee.refund)} (ยังไม่ได้โอน)`]
+    : [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.fee.paid)}, not refunded` : `${baht(p.fee.paid)} ไม่คืน`];
+  return [k, `<b>${v}</b>`, v];
+};
+
 const TEMPLATES = {
   'email.sign_in_code': (p) => {
     const mins = minutesLeft(p, 10);
@@ -467,7 +476,22 @@ const TEMPLATES = {
   },
 
   /* booking emails: what was booked, where and how much, in the same parts; each adds its own news at the top */
-  'email.booking_confirmed': (p, ctx) => bookingMail(p, ctx, langOf(p) === 'en' ? {
+  /* movedFrom: from a shop that had no bike (0093). The one email about it: the first booking, the new one, and the fee that went along */
+  'email.booking_confirmed': (p, ctx) => bookingMail(p, ctx, p.movedFrom ? (langOf(p) === 'en' ? {
+    subject: `Booking moved to ${p.shop.name} · ${p.ref} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
+    preheader: `${p.shop.name} · pick-up ${when(p.pickAt, 'en')}`,
+    headline: 'Your booking has moved to another shop',
+    intro: `${p.movedFrom.shop} couldn't give you the bike and cancelled booking ${p.movedFrom.ref}. ${p.byTeam ? 'Our team moved you to' : 'You moved to'} ${p.shop.name}. Use the booking number and PIN below; the old ones no longer work.`,
+    news: [p.fee?.paid && ['Booking fee', `${baht(p.fee.paid)}, already paid, nothing more`, `${baht(p.fee.paid)}, already paid, nothing more`]],
+    rules: true,
+  } : {
+    subject: `ย้ายการจองไป ${p.shop.name} แล้ว · ${p.ref} · ${day(p.pickAt)}–${day(p.returnAt)}`,
+    preheader: `${p.shop.name} · รับรถ ${when(p.pickAt)}`,
+    headline: 'ย้ายการจองไปร้านใหม่แล้ว',
+    intro: `ร้าน${p.movedFrom.shop}จัดรถให้ไม่ได้และเป็นฝ่ายยกเลิกการจอง ${p.movedFrom.ref} ${p.byTeam ? 'ทีมงานย้ายให้คุณไปที่' : 'คุณย้ายไปที่'}ร้าน${p.shop.name} ใช้หมายเลขการจองและ PIN ด้านล่าง ของเดิมใช้ไม่ได้แล้ว`,
+    news: [p.fee?.paid && ['ค่าจอง', `${baht(p.fee.paid)} จ่ายแล้ว ไม่เสียเพิ่ม`, `${baht(p.fee.paid)} จ่ายแล้ว ไม่เสียเพิ่ม`]],
+    rules: true,
+  }) : langOf(p) === 'en' ? {
     subject: `Booking confirmed ${p.ref} · ${p.shop.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
     preheader: `${p.shop.name} · pick-up ${when(p.pickAt, 'en')}`,
     headline: 'Your booking is confirmed',
@@ -527,21 +551,37 @@ const TEMPLATES = {
         cancelled: true,
       });
     }
+    const back = feeNews(p, en), shopFee = (fee || !back) && [en ? 'Cancellation fee' : 'ค่ายกเลิก', `<b>${fee || (en ? 'Free' : 'ฟรี')}</b>`, fee || (en ? 'Free' : 'ฟรี')];
+    const lead = back ? `${back[0]} ${back[2]}` : null;
+    /* the shop had no bike (0093), or cancelled: not the traveller's doing, and the email says so */
+    if (p.cancelledBy === 'shop' && !p.byTeam) return bookingMail(p, ctx, en ? {
+      subject: `${p.shop.name} cancelled booking ${p.ref}`,
+      preheader: lead || 'The shop has no bike for you. Nothing to pay',
+      headline: 'The shop cancelled this booking',
+      intro: `${p.shop.name} could not give you the bike you booked${p.unanswered ? ', and the pick-up time came before you chose another shop' : ''}. You have nothing to pay the shop.`,
+      news: [shopFee, back], cancelled: true,
+    } : {
+      subject: `ร้านยกเลิกการจอง ${p.ref} · ${p.shop.name}`,
+      preheader: lead || 'ร้านจัดรถให้ไม่ได้ คุณไม่ต้องจ่ายอะไรให้ร้าน',
+      headline: 'ร้านเป็นฝ่ายยกเลิกการจองนี้',
+      intro: `ร้าน${p.shop.name}จัดรถที่คุณจองให้ไม่ได้${p.unanswered ? ' และถึงเวลารับรถแล้วโดยยังไม่ได้เลือกร้านใหม่' : ''} คุณไม่ต้องจ่ายอะไรให้ร้าน`,
+      news: [shopFee, back], cancelled: true,
+    });
     return bookingMail(p, ctx, en ? {
       subject: `Booking ${p.ref} cancelled · ${p.shop.name}`,
-      preheader: fee ? `Cancellation fee ${fee}` : 'Free cancellation, no fee',
+      preheader: lead || (fee ? `Cancellation fee ${fee}` : 'Free cancellation, no fee'),
       headline: 'Your booking has been cancelled',
       intro: p.byTeam ? `Our team cancelled this booking and told ${p.shop.name}. You don't need to pick up the bike.`
         : `We've told ${p.shop.name}. You don't need to pick up the bike for this booking.`,
-      news: [['Cancellation fee', `<b>${fee || 'Free'}</b>`, fee || 'Free'], ...why],
+      news: [shopFee, back, ...why],
       cancelled: true,
     } : {
       subject: `ยกเลิกการจอง ${p.ref} แล้ว · ${p.shop.name}`,
-      preheader: fee ? `ค่ายกเลิก ${fee}` : 'ยกเลิกฟรี ไม่มีค่าธรรมเนียม',
+      preheader: lead || (fee ? `ค่ายกเลิก ${fee}` : 'ยกเลิกฟรี ไม่มีค่าธรรมเนียม'),
       headline: 'ยกเลิกการจองเรียบร้อยแล้ว',
       intro: p.byTeam ? `ทีมงานยกเลิกการจองนี้ให้และแจ้งร้าน${p.shop.name}แล้ว คุณไม่ต้องไปรับรถ`
         : `เราแจ้งร้าน${p.shop.name}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
-      news: [['ค่ายกเลิก', `<b>${fee || 'ฟรี'}</b>`, fee || 'ฟรี'], ...why],
+      news: [shopFee, back, ...why],
       cancelled: true,
     });
   },
@@ -788,6 +828,16 @@ const TEMPLATES = {
     intro: `${p.cancelledBy === 'shop' ? 'ตามที่ร้านขอ ' : p.cancelledBy === 'guest' ? `ตามที่ ${p.guest?.name} ขอ ` : ''}ทีมงานยกเลิกการจองนี้แล้ว รถกลับมาว่างในปฏิทินแล้ว`,
     news: [p.cancelReason && ['เหตุผล', esc(p.cancelReason), p.cancelReason], ['ค่ายกเลิก', `<b>${p.cancelFee > 0 ? baht(p.cancelFee) : 'ไม่มี'}</b>`, p.cancelFee > 0 ? baht(p.cancelFee) : 'ไม่มี']],
     cancelled: true,
+  }) : p.moved || p.cannotSupply ? (langOf(p) === 'en' ? {   // the shop had no bike (0093): what the traveller did, or the pick-up time
+    subject: `Cancelled by the shop ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
+    preheader: 'Your shop had no bike for this booking', headline: 'This booking is cancelled: your shop had no bike',
+    intro: `${p.moved ? `${p.guest?.name} has moved to another shop` : p.unanswered ? `${p.guest?.name} did not choose another shop by the pick-up time` : `${p.guest?.name} chose to cancel`}. No need to get the bikes ready. It counts as a cancellation by your shop.`,
+    news: [], cancelled: true,
+  } : {
+    subject: `ร้านยกเลิกแล้ว ${p.ref} · ${p.guest?.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
+    preheader: 'ร้านจัดรถให้การจองนี้ไม่ได้', headline: 'การจองนี้ยกเลิกแล้ว เพราะร้านจัดรถให้ไม่ได้',
+    intro: `${p.moved ? `${p.guest?.name} ย้ายไปร้านอื่นแล้ว` : p.unanswered ? `${p.guest?.name} ไม่ได้เลือกร้านใหม่จนถึงเวลารับรถ` : `${p.guest?.name} เลือกยกเลิก`} ไม่ต้องเตรียมรถ นับเป็นการยกเลิกของร้าน`,
+    news: [], cancelled: true,
   }) : langOf(p) === 'en' ? (p.cancelledBy === 'shop' ? {
     subject: `You cancelled ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
     preheader: 'The customer has been told. No fee.',
@@ -849,8 +899,22 @@ const TEMPLATES = {
       text: [en ? hiEn(p.name) : hi(p.name), '', intro, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', `${cta}: ${link}`].join('\n') };
   },
 
+  /* cannotSupply: the shop said so itself (0093); else its system had no bike and it did not answer in time (server/pms/engine.js) */
   'email.booking_overbooked': (p, ctx) => {
-    const en = langOf(p) === 'en';
+    const en = langOf(p) === 'en', L = langOf(p), by = when(p.pickAt, L), paid = p.fee?.paid ? baht(p.fee.paid) : null;
+    if (p.cannotSupply) return bookingMail(p, ctx, en ? {
+      subject: `Please choose: ${p.shop.name} can't give you a bike · ${p.ref}`,
+      preheader: 'Move to another shop with no new booking fee, or cancel',
+      headline: "The shop can't give you the bike you booked",
+      intro: `Choose from your booking page before ${by}: move to another shop with bikes free on the same days, with no new booking fee, or cancel${paid ? ` and be owed the full ${paid} booking fee` : ' at no cost'}. If you don't choose by then, the booking is cancelled${paid ? ' and the booking fee is owed back in full' : ''}.`,
+      news: [p.supplyReason && ['From the shop', esc(p.supplyReason), p.supplyReason], ['Choose by', `<b>${by}</b>`, by]],
+    } : {
+      subject: `ร้านจัดรถให้ไม่ได้ เลือกได้เลย: การจอง ${p.ref} · ${p.shop.name}`,
+      preheader: 'ย้ายไปร้านอื่นโดยไม่เสียค่าจองเพิ่ม หรือยกเลิก',
+      headline: 'ร้านจัดรถที่คุณจองให้ไม่ได้',
+      intro: `เลือกได้จากหน้าการจองก่อน ${by}: ย้ายไปร้านอื่นที่มีรถว่างวันเดียวกันโดยไม่เสียค่าจองเพิ่ม หรือยกเลิก${paid ? `โดยได้สิทธิ์คืนค่าจองเต็มจำนวน ${paid}` : 'โดยไม่เสียอะไร'} ถ้าไม่ได้เลือกภายในเวลานี้ ระบบจะยกเลิกให้${paid ? 'และค่าจองต้องคืนเต็มจำนวนเช่นกัน' : ''}`,
+      news: [p.supplyReason && ['ร้านแจ้งว่า', esc(p.supplyReason), p.supplyReason], ['เลือกก่อน', `<b>${by}</b>`, by]],
+    });
     return bookingMail(p, ctx, en ? {
       subject: `Action may be needed: booking ${p.ref} · ${p.shop.name}`,
       preheader: 'The shop has not confirmed a bike yet. You can cancel for free or switch shops.',
@@ -865,6 +929,62 @@ const TEMPLATES = {
       news: [['การยกเลิก', '<b>ฟรี</b>', 'ฟรี']],
     });
   },
+
+  'email.booking_supplied': (p, ctx) => bookingMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shop.name} has your bike: booking ${p.ref} goes ahead`,
+    preheader: `Pick-up ${when(p.pickAt, 'en')}`, headline: 'The shop has your bike after all',
+    intro: `${p.shop.name} found the bike for you. Your booking goes ahead as it was, with the same booking number and PIN. There is nothing to choose any more.`,
+  } : {
+    subject: `ร้านจัดรถให้ได้แล้ว: การจอง ${p.ref} · ${p.shop.name}`,
+    preheader: `รับรถ ${when(p.pickAt)}`, headline: 'ร้านจัดรถให้คุณได้แล้ว',
+    intro: `ร้าน${p.shop.name}หารถให้คุณได้แล้ว การจองเป็นไปตามเดิม หมายเลขการจองและ PIN ชุดเดิม ไม่ต้องเลือกอะไรแล้ว`,
+  }),
+  /* the traveller never came (0093): by the shop or the team. The booking fee is not refunded, and how to say it is wrong */
+  'email.booking_no_show': (p, ctx) => {
+    const en = langOf(p) === 'en';
+    return bookingMail(p, ctx, en ? {
+      subject: `Recorded as not picked up: booking ${p.ref} · ${p.shop.name}`,
+      preheader: 'If this is wrong, tell us from your booking', headline: 'You were recorded as not picking up the bike',
+      intro: `${p.byTeam ? 'Our team' : p.shop.name} recorded that nobody came for the bike at ${when(p.pickAt, 'en')}, so it is free for others again. If this is wrong, message the shop from the booking page or contact our team as soon as you can.`,
+      news: [feeNews(p, true)], cancelled: true,
+    } : {
+      subject: `บันทึกว่าไม่ได้มารับรถ: การจอง ${p.ref} · ${p.shop.name}`,
+      preheader: 'ถ้าไม่ถูกต้อง แจ้งได้จากหน้าการจอง', headline: 'บันทึกว่าคุณไม่ได้มารับรถ',
+      intro: `${p.byTeam ? 'ทีมงาน' : `ร้าน${p.shop.name}`}บันทึกว่าไม่มีคนมารับรถตามเวลา ${when(p.pickAt)} รถจึงเปิดให้คนอื่นจองแล้ว ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจอง หรือติดต่อทีมงานโดยเร็วที่สุด`,
+      news: [feeNews(p, false)], cancelled: true,
+    });
+  },
+  'email.booking_restored': (p, ctx) => bookingMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `Your booking is back on: ${p.ref} · ${p.shop.name}`,
+    preheader: `Pick-up ${when(p.pickAt, 'en')}`, headline: 'Your booking is confirmed again',
+    intro: `Our team took back the "not picked up" on this booking. ${p.shop.name} has your bike, and your booking number and PIN are the same.`,
+  } : {
+    subject: `การจองกลับมาใช้ได้แล้ว: ${p.ref} · ${p.shop.name}`,
+    preheader: `รับรถ ${when(p.pickAt)}`, headline: 'การจองของคุณยืนยันแล้วเหมือนเดิม',
+    intro: `ทีมงานแก้รายการ "ไม่มารับรถ" ของการจองนี้ให้แล้ว ร้าน${p.shop.name}ยังมีรถให้คุณ หมายเลขการจองและ PIN ชุดเดิม`,
+  }),
+  'email.shop_booking_no_show': (p, ctx) => shopMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `Not picked up ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
+    preheader: 'The bikes are free again', headline: 'This booking is recorded as not picked up',
+    intro: `${p.byTeam ? 'Our team recorded' : 'Your shop recorded'} that ${p.guest?.name} did not come. The bikes are free again in your calendar. If it was a mistake, contact our team: only they can take it back.`,
+    news: [p.teamReason && ['Reason', esc(p.teamReason), p.teamReason]], cancelled: true,
+  } : {
+    subject: `ไม่มารับรถ ${p.ref} · ${p.guest?.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
+    preheader: 'รถกลับมาว่างในปฏิทินแล้ว', headline: 'บันทึกว่าลูกค้าไม่มารับรถแล้ว',
+    intro: `${p.byTeam ? 'ทีมงาน' : 'ร้าน'}บันทึกว่า ${p.guest?.name} ไม่มารับรถ รถกลับมาว่างในปฏิทินแล้ว ถ้ากดผิด ติดต่อทีมงาน ร้านแก้กลับเองไม่ได้`,
+    news: [p.teamReason && ['เหตุผล', esc(p.teamReason), p.teamReason]], cancelled: true,
+  }),
+  'email.shop_booking_restored': (p, ctx) => shopMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `Back on: booking ${p.ref} · ${p.guest?.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
+    preheader: `Pick-up ${when(p.pickAt, 'en')}`, headline: 'This booking is confirmed again',
+    intro: `Our team took back the "not picked up". ${p.guest?.name} is still coming: please have the bikes ready. They are taken in your calendar again.`,
+    news: [p.teamReason && ['Reason', esc(p.teamReason), p.teamReason]],
+  } : {
+    subject: `การจองกลับมาแล้ว ${p.ref} · ${p.guest?.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
+    preheader: `รับรถ ${when(p.pickAt)}`, headline: 'การจองนี้กลับเป็นยืนยันแล้ว',
+    intro: `ทีมงานแก้รายการ "ไม่มารับรถ" แล้ว ${p.guest?.name} ยังมารับรถ เตรียมรถไว้ให้พร้อม ปฏิทินกันรถให้แล้ว`,
+    news: [p.teamReason && ['เหตุผล', esc(p.teamReason), p.teamReason]],
+  }),
 
   'email.shop_application_approved': (p, ctx) => onboardMail(p, ctx, {
     subject: `อนุมัติแล้ว: ${p.shopName} เข้าร่วมเช่าง่าย`,
@@ -1275,6 +1395,19 @@ const TEMPLATES = {
   'email.shop_return_overdue': (p, ctx) => {
     const L = langOf(p), due = when(p.returnAt, L), who = [p.guest?.name, p.guest?.phone].filter(Boolean).join(' · ');
     const bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', '), link = `${ctx.shopUrl}#/bookings/${encodeURIComponent(p.ref)}`;
+    if (p.neverPicked) return onboardMail(p, ctx, L === 'en' ? {   // neither a hand-over nor a no-show was ever recorded (0093)
+      subject: `Did the customer come? ${p.ref} ended ${due}`,
+      headline: 'This booking is over and nothing is recorded',
+      lines: [`Booking ${p.ref} · ${bikes}`, `Due back: ${due}`, `Customer: ${who}`,
+        'If the customer rented the bike, record the pick-up, then the return. If they never came, record it as not picked up.'],
+      link, cta: 'Open this booking',
+    } : {
+      subject: `ลูกค้ามารับรถหรือเปล่า ${p.ref} ครบกำหนดคืน ${due}`,
+      headline: 'การจองนี้เลยวันคืนแล้ว แต่ยังไม่มีการบันทึก',
+      lines: [`การจอง ${p.ref} · ${bikes}`, `ครบกำหนดคืน: ${due}`, `ลูกค้า: ${who}`,
+        'ถ้าลูกค้ามารับรถไปแล้ว กดรับรถแล้วกดคืนรถ ถ้าลูกค้าไม่ได้มา กดไม่มารับ'],
+      link, cta: 'เปิดการจองนี้',
+    });
     return onboardMail(p, ctx, L === 'en' ? {
       subject: `Is the bike back? ${p.ref} was due ${due}`,
       headline: 'This return is not recorded yet',

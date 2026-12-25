@@ -9,6 +9,7 @@ import { baht, icon, esc, dShort } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { linkTo } from '../../shell.js';
 import { autoAnswer, AUTO_ACK } from '../../../data/auto-reply.js';
+import { thaiClock } from '../../../thai-time.js';
 
 const TONES = ['teal', 'amber', 'sky', 'rose', 'green', 'violet', 'indigo', 'slate'];
 /** a shop as a person in the chat */
@@ -59,7 +60,7 @@ export default {
     const room = C.chat(el.querySelector('#cn-chat'), {
       me: 'me', people: { me: { name: T('คุณ'), tone: 'indigo' }, [id]: shopPerson(shop) },
       messages: store.thread(id).map((m) => ({ ...m, time: new Date(m.time) })),
-      time: (d) => new Date(d).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      time: (d) => thaiClock(d),
       onSend: async (text) => {
         await new Promise((r) => setTimeout(r, 300));
         const m = { id: 'u' + Date.now(), from: 'me', text, time: new Date().toISOString(), status: 'sent' };
