@@ -292,12 +292,12 @@ export default {
       robots.content = f.n >= INDEX_MIN ? 'index,follow' : 'noindex,follow';
       host.querySelectorAll('[data-search]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); store.setSearch({ city: a.dataset.search }); app.go('search'); }));
       const box = host.querySelector('#cn-area-map');
-      shopMap(box, {
+      const startMap = () => shopMap(box, {
         centre: { at: city.at, name: lang === 'th' ? city.centre : city.en },
         points: f.shops.map((s) => ({ id: s.id, at: s.at, shape: 'pin', title: lang === 'th' ? (s.nameTh ?? s.name) : s.en,
           html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.score, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : ''],   // text from the shop: escaped (QA M5)
             price: cheapest(s) == null ? '' : `<small>${T[lang].from}</small><b>${baht(cheapest(s))}</b><small>${T[lang].perDay}</small>` }) })),
-      }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box));
+      }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box, startMap)); startMap();
       guides(f);
       /* trips and activities at the destination (src/tours.js): shown once there are some, opened in place */
       tours?.();

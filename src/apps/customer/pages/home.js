@@ -2,7 +2,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { scenePhoto } from '../../../data/art.js';
-import { CITIES, KINDS, kindsOf, MODELS, cityOf, shopCover, placePhoto, modelPhoto, iso, addDays } from '../../../data/catalog.js';
+import { CITIES, KINDS, kindsOf, MODELS, cityOf, shopCover, placePhoto, modelPhoto, modelShot, iso, addDays } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, BRAND } from '../../../ui.js';
 import { PLACES } from '../../../data/places.js';
@@ -28,8 +28,8 @@ const shopCard = (s) => `
           </div>
         </a>`;
 
-/* a group is pictured by the model its words name, else by the first one in it */
-const kindPhoto = (kind, like) => modelPhoto(MODELS[like] || Object.values(MODELS).find((m) => kindsOf(m).includes(kind)));
+/* a group is pictured by the model that KINDS names, else by one in it that has a photo; with no photo at all, by its first model's drawing */
+const kindPhoto = (kind, like) => { const of = Object.values(MODELS).filter((m) => kindsOf(m).includes(kind)); return modelPhoto(of.find((m) => m.id === like && modelShot(m)) || of.find((m) => modelShot(m)) || of[0]); };
 
 export default {
   head: () => ({

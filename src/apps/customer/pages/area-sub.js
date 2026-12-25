@@ -227,7 +227,7 @@ export default {
     document.head.append(ld, robots);
     let map = null, alive = true;
     const box = host.querySelector('#cn-area-map');
-    shopMap(box, {
+    const startMap = () => shopMap(box, {
       centre: { at: sub.at, name: nameIn(sub.name, l) },
       points: f.near.map(({ shop: x }) => {
         const p = fromOf(x);
@@ -235,7 +235,7 @@ export default {
           html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.score, lines: [esc(l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l))],   // text from the shop: escaped (QA M5)
             price: p != null ? `<small>${W[l].from}</small><b>${baht(p)}</b><small>${W[l].perDay}</small>` : '' }) };
       }),
-    }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box));
+    }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box, startMap)); startMap();
     const accs = [host.querySelector('.cn-faq')].filter(Boolean).map((x) => C.accordion(x, { look: 'lines', marker: 'chevron', multiple: true }));
     return () => { alive = false; map?.destroy(); ld.remove(); robots.remove(); accs.forEach((a) => a?.destroy?.()); crumbs?.destroy?.(); };
   },

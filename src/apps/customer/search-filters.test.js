@@ -28,7 +28,19 @@ const PAGE = `
   set({ gears: ['auto'] }); out.count.autoOn = P.countWith(s, 'types', 'offroad');   // no automatic one is rented
   set({ fac: ['delivery'] }); out.count.fac = [P.countWith(s, 'fac', 'nopassport'), shops({ fac: ['delivery', 'nopassport'] }).length];
   set({ gears: ['auto'] }); out.offered = Object.fromEntries(['small', 'offroad', 'atv'].map((k) => [k, P.offered(s, 'types', k)]));
-  const old = store.search(); P.view.typeFromLink = ''; P.sync({ query: new URLSearchParams({ type: 'maxi', from: s.from, to: s.to }) }); out.fromLink = P.view.f.types; P.sync({ query: new URLSearchParams({ type: '<b>', from: s.from }) }); out.fromBad = P.view.f.types;
+  /* the browser's history: a page opened anew has no state, one come Back to has what was left on it */
+  const open = (type, state = null) => { globalThis.history = { state, replaceState(x) { this.state = x; } }; P.sync({ query: new URLSearchParams({ type, from: s.from, to: s.to }) }); return globalThis.history.state; };
+  open('maxi'); out.fromLink = P.view.f.types; open('<b>'); out.fromBad = P.view.f.types;
+  const place = open('big'); P.view.f = P.blank(); open('big'); out.again = P.view.f.types;   // taken off, then pressed again on the home page
+  P.view.f = { ...P.blank(), types: ['small'], score: ['8'] }; open('big', place); out.back = [P.view.f.types, P.view.f.score];   // Back from a shop, after picking others
+  P.view.f = P.blank(); open('big', { ...place, cnTyped: 'another visit' }); out.reload = P.view.f.types;   // a reload keeps the state, not the picks
+  /* a shop whose big bikes are all out while the rest are free, one with nothing at all, and one that rents them only for longer */
+  const real = store.avail, one = shops({ types: ['big'] })[0].id, gone = (when) => (shop, q) => real(shop, q).map((a) => (shop.id === one && when(a) ? { ...a, left: 0 } : a)), look = () => { const r = P.compute(s, { ...P.blank(), types: ['big'] }).find((x) => x.shop.id === one); return P.card(r, s, 3); };
+  store.avail = gone((a) => kindsOf(a.model).includes('big')); out.partly = look(); store.avail = gone(() => true); out.wholly = look();
+  store.avail = (shop, q) => real(shop, q).map((a) => (shop.id === one && kindsOf(a.model).includes('big') ? { ...a, left: 0, minDays: 7 } : a)); out.longer = look(); store.avail = real;
+  /* the places nearby, under a short list */
+  const near = (f) => { set(f); return P.nearby({ ...s, city: 'cnx' }).map((x) => ({ city: x.n.city, best: x.best.map((r) => ({ city: r.shop.city, kinds: [...new Set(r.offers.flatMap((o) => kindsOf(o.model)))], score: r.shop.score })) })); };
+  out.near = { none: near({}), offroad: near({ types: ['offroad'] }), small: near({ types: ['small'], score: ['8'] }), nobody: near({ types: ['atv'] }) };
   set({ types: ['small', 'big'], gears: ['auto'], score: ['8'], price: [100, 500] }); out.html = P.filtersHTML(); out.picked = P.pickedHTML(); set({}); out.nonePicked = P.pickedHTML();
   await vite.close(); process.stdout.write('\\n' + JSON.stringify(out), () => process.exit(0));`;
 
@@ -76,4 +88,19 @@ test('the panel and the row of picked filters', () => {
 test('the words the owner gave, and their English', () => {
   assert.deepEqual(at.kinds, [['small', 'มอเตอร์ไซค์ขนาดเล็ก', 'ไม่เกิน 125 cc เช่น Scoopy'], ['mid', 'มอเตอร์ไซค์ขนาดกลาง', '126–350 cc เช่น PCX, XMAX'], ['big', 'บิ๊กไบค์', 'เครื่องใหญ่ เช่น Ninja, MT'], ['offroad', 'วิบาก & แอดเวนเจอร์', 'ลุยทางดิน ขึ้นดอย เช่น CRF'], ['atv', 'ATV', '']]);
   for (const w of [...at.kinds.flat().filter((x) => /[ก-๙]/.test(x)), 'เฉพาะเกียร์ออโต้', 'สำหรับคนที่เข้าเกียร์ไม่เป็น', 'บริการที่อยากได้', 'ดูบริการอื่นอีก {n} อย่าง', 'ย่อบริการอื่น', '8 ขึ้นไป', '9 ขึ้นไป', 'คะแนน {n} ขึ้นไป', 'ตัวกรองที่เลือกอยู่', 'ที่นั่ง', 'นั่งได้ {n} คน']) assert.doesNotMatch(translate('en', w), /[ก-๙]/, w);
+});
+
+test('a kind pressed on the home page filters every time; Back keeps what was picked since; a reload filters again', () => {
+  assert.deepEqual(at.again, ['big']); assert.deepEqual(at.back, [['small'], ['8']]); assert.deepEqual(at.reload, ['big']);
+});
+
+test('a shop out of the bikes asked for says only that, while it has others free', () => {
+  assert.match(at.partly, /รุ่นที่คุณกรองไว้เต็มในวันที่เลือก ร้านยังมีรุ่นอื่นว่าง/); assert.doesNotMatch(at.partly, /รถเต็มทุกรุ่น/);
+  assert.match(at.longer, /รุ่นที่คุณกรองไว้ต้องเช่าอย่างน้อย 7 วัน/); assert.match(at.wholly, /รถเต็มทุกรุ่นในวันที่คุณเลือก/);
+});
+
+test('the places nearby follow the filters, and one with no such bike is not shown', () => {
+  assert.ok(at.near.none.length); assert.deepEqual(at.near.nobody, []);
+  for (const x of at.near.offroad.flatMap((n) => n.best)) assert.ok(x.kinds.every((k) => ['offroad', 'big'].includes(k)), x.kinds.join());
+  assert.ok(at.near.small.length); for (const x of at.near.small.flatMap((n) => n.best)) assert.ok(x.score >= 8 && x.kinds.join() === 'small'); assert.ok(at.near.offroad.length <= at.near.none.length);
 });

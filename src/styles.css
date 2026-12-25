@@ -266,6 +266,8 @@
 .cn-fscore .gk-seg { --gk-selected: var(--gk-accent-soft); --gk-selected-ink: var(--gk-accent-text); display: flex; padding: 0; border-radius: 10px; border-color: var(--gk-line-2); background: none; overflow: hidden; }
 .cn-fscore .gk-seg button { flex: 1; justify-content: center; height: 38px; padding: 0 4px; border-radius: 0; color: var(--gk-ink-2); font-size: 13.5px; } .cn-fscore .gk-seg button + button { border-inline-start: 1px solid var(--gk-line-2); } .cn-fscore .gk-seg button.is-none { opacity: .45; }
 .cn-fscore .gk-seg__thumb { border-radius: 0; box-shadow: none; }
+/* nothing picked, no number (the kit's own display would show a hidden one) */
+.gk-badge[hidden] { display: none; }
 /* the picked filters above the list */
 .cn-picked { display: flex; flex-wrap: wrap; gap: 8px; } .cn-picked[hidden] { display: none; } .cn-picked .gk-chip svg { width: 13px; height: 13px; }
 .cn-chk { display: flex; align-items: center; gap: 9px; padding: 5px 0; cursor: pointer; font-size: var(--gk-fs); }
@@ -276,7 +278,8 @@
 .cn-chk.is-none { opacity: .45; }
 .cn-filters__in > [data-clear] { margin: 12px 16px 14px; width: auto; }
 
-.cn-results__main { container: res / inline-size; display: grid; gap: 12px; align-content: start; min-width: 0; }
+/* beside a column of filters longer than itself the list stays in sight: a filter ticked far down never leaves an empty screen */
+.cn-results__main { position: sticky; top: 84px; container: res / inline-size; display: grid; gap: 12px; align-content: start; min-width: 0; }
 .cn-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; }
 .cn-toolbar__count { font-size: 22px; line-height: 1.3; font-weight: var(--gk-w-bold); margin: 0; }
 .cn-toolbar__count b { color: var(--gk-accent-text); }
@@ -348,7 +351,7 @@
 /* no room for the side column: filters and the map move behind two buttons */
 @container sp (max-width: 860px) {
   .cn-results { grid-template-columns: minmax(0, 1fr); }
-  .cn-side { display: none; }
+  .cn-side { display: none; } .cn-results__main { position: static; }
   .cn-toolbar__btns { display: flex; }
 }
 
@@ -1175,7 +1178,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-mapbox--area { height: 380px; }
 .cn-mapbox[hidden] { display: none; }
 .cn-map.is-loading::after { content: 'กำลังโหลดแผนที่…'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--gk-muted); font-size: var(--gk-fs-sm); background: var(--gk-card-2); z-index: 2; }
-.cn-map__fail { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: var(--gk-muted); }
+.cn-map__fail { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; margin: 0; padding: 20px; text-align: center; color: var(--gk-muted); }
 .cn-pin { padding: 4px 10px; border-radius: 99px 99px 99px 4px; background: var(--gk-card); color: var(--gk-ink); border: 1.5px solid var(--gk-accent); font: var(--gk-w-bold) 13px/1.3 var(--gk-font); box-shadow: var(--gk-shadow-2); cursor: pointer; white-space: nowrap; transition: background var(--gk-dur-1), color var(--gk-dur-1), scale var(--gk-dur-1); }
 .cn-pin:hover, .cn-pin.is-on, .cn-pin.is-main { background: var(--gk-accent); color: var(--gk-accent-ink); }
 .cn-pin.is-on { scale: 1.12; }
@@ -1443,6 +1446,7 @@ html.gk-is-rail .cn-foot .gk-brand__text { display: flex; }   /* the kit hides t
 .cn-mini__body { display: grid; gap: 2px; align-content: start; min-width: 0; }
 .cn-mini__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .cn-mini__top b { color: var(--gk-accent-text-2); font-size: var(--gk-fs-md); line-height: 1.3; }
+.cn-mini .cn-score--none { flex: none; } .cn-mini .cn-score--none b { color: var(--gk-ink); font-size: var(--gk-fs-sm); }
 .cn-mini .cn-score__n { min-width: 30px; height: 30px; font-size: var(--gk-fs-sm); flex: none; }
 .cn-mini small { color: var(--gk-muted); font-size: var(--gk-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cn-mini__price { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; margin-top: 4px; }
