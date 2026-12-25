@@ -33,7 +33,15 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   }
   if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD',
     'ADMIN_S3_SECRET_ACCESS_KEY'], 'in the API container');
-  const site = httpsUrl('PUBLIC_URL'), auth = httpsUrl('BETTER_AUTH_URL'), adminUrl = httpsUrl('ADMIN_URL');
+  const site = httpsUrl('PUBLIC_URL'), auth = httpsUrl('BETTER_AUTH_URL'), adminUrl = httpsUrl('ADMIN_URL'), partner = httpsUrl('PARTNER_URL');
+  /* the shop site: its own host name (cookies go by it), and the one Caddy answers on (PARTNER_HOST, deploy/.env) */
+  if (partner) {
+    if (partner.pathname !== '/' || partner.search || partner.hash || env.PARTNER_URL.trim().endsWith('/')) errors.push('PARTNER_URL must end with the host name (https://partner.example.com)');
+    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl]]) {
+      if (url?.hostname === partner.hostname) errors.push(`PARTNER_URL must have another host name than ${name}: shops sign in apart from customers`);
+    }
+    if (env.PARTNER_HOST?.trim() && env.PARTNER_HOST.trim().toLowerCase() !== partner.host) errors.push('PARTNER_HOST must be the host name of PARTNER_URL');
+  }
   for (const key of ['DATABASE_URL', 'DATABASE_WORKER_URL', ...(admin ? ['DATABASE_ADMIN_URL'] : [])]) {
     if (requireValue(key)) {
       try { if (!['postgres:', 'postgresql:'].includes(new URL(env[key]).protocol)) throw new Error(); }
@@ -46,7 +54,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   }
   if (requireValue('PASSKEY_RP_ID')) {
     const rp = env.PASSKEY_RP_ID.trim().toLowerCase();
-    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl]]) {
+    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl], ['PARTNER_URL', partner]]) {
       if (url && url.hostname !== rp && !url.hostname.endsWith('.' + rp)) errors.push(`PASSKEY_RP_ID must cover ${name}`);
     }
   }

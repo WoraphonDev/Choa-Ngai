@@ -6,6 +6,7 @@
    that does not answer shows "cannot connect" with a way to try again (FIX-14). A build made to be a demo with no
    server at all says so itself (VITE_DATA=local). Money from the API is in satang; the pages work in baht. */
 
+import { ADMIN, PARTNER } from './app-id.js';
 import { applySettings } from './config.js';
 import { applyChoices } from './data/choices.js';
 import { applySponsors } from './data/sponsors.js';
@@ -85,7 +86,8 @@ export const upload = (path, form, { progress, signal } = {}) => new Promise((re
 
 export const REMOTE = await detect();
 /** the signed-in user and the shops they work for, or null */
-/** what the server offers: { payments } (paying online when booking) */
+/** what the server offers: { payments } (paying online when booking) · { partnerUrl, siteUrl } when the shop site has its own
+    address and its own sign-in (server/lib/partner-site.js) */
 export const config = REMOTE ? await api('/config').catch(() => ({ payments: false })) : { payments: true };
 /* the platform's settings from the back office (commission, insurance prices, review days...): src/config.js keeps the
    defaults for the demo without a server and for when this call fails */
@@ -93,8 +95,11 @@ if (REMOTE) await Promise.all([api('/settings').then((r) => applySettings(r.sett
   /* and the lists people pick from (src/data/choices.js keeps the starting rows for the same cases) */
   api('/choices').then((r) => applyChoices(r.choices), () => {}),
   /* the sponsors showing today (หลังบ้าน › ผู้สนับสนุน): only the customer site shows them; none when the call fails */
-  ...(/^\/(partner|admin)(\/|$)/.test(location.pathname) ? [] : [api('/sponsors').then((r) => applySponsors(r.sponsors, LANG), () => applySponsors([]))])]);
+  ...(PARTNER || ADMIN ? [] : [api('/sponsors').then((r) => applySponsors(r.sponsors, LANG), () => applySponsors([]))])]);
 export let me = REMOTE ? await api('/me').then((r) => (r.user ? r : null), () => null) : null;
+
+/** which side's signed-in data this page may ask for: both on one address, else only its own (the server refuses the rest) */
+export const SHOP_SIDE = !config.partnerUrl || PARTNER, GUEST_SIDE = !config.partnerUrl || !PARTNER;
 
 export const baht = (satang) => (satang == null ? null : satang / 100);
 const satang = (b) => Math.round(b * 100);

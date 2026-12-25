@@ -6,14 +6,14 @@
    An email or SMS code alone is not enough. A test machine with DEV_LOGIN on lets other sessions in.
    With the back office on its own address (adminOrigin, from ADMIN_URL), only sessions signed in there count
    (auth.session."signInApp" = 'admin', 0040): a session from the customer or shop site does not open the back office,
-   even as a Bearer token.
+   even as a Bearer token. One made on the shop site's own address ('partner', 0083) never does.
    A back office session lasts maxHours (ADMIN_SESSION_HOURS, default 12) from the moment of signing in
    (auth.session."createdAt", which Better Auth does not move when it extends a session): after that the team member
    signs in again (401 admin_session_expired). The session itself is left alone, so on a single address
    (no ADMIN_URL) the customer and shop sites keep working with it. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-const COOKIE = /(?:^|;\s*)(?:__Secure-)?chounngang\.session_token=([^;]+)/;
+const COOKIES = /(?:^|;\s*)(?:__Secure-)?chounngang\.session_token=([^;]+)/g;
 
 /** 'token.signature' signed by Better Auth (HMAC-SHA256, base64) → the token, or null when the signature is wrong */
 export const verifySigned = (signed, secret) => {
@@ -24,13 +24,17 @@ export const verifySigned = (signed, secret) => {
   return sig.length === want.length && timingSafeEqual(sig, want) ? value : null;
 };
 
-/** the session token in a request: the signed cookie, or a Bearer token (signed or not, as Better Auth's bearer plugin takes) */
-export const tokenOf = (headers, secret) => {
-  const bearer = headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (bearer) { const t = decodeURIComponent(bearer); return t.includes('.') ? verifySigned(t, secret) : t; }
-  const raw = headers.get('cookie')?.match(COOKIE)?.[1];
-  return raw ? verifySigned(decodeURIComponent(raw), secret) : null;
+/** every session token a request carries: a Bearer token (signed or not, as Better Auth's bearer plugin takes), then the
+    signed cookies. A Bearer token with a wrong signature is skipped, as that plugin skips it: Better Auth then goes by the
+    cookie, so a check that stopped at the bad token would find no session where Better Auth finds one */
+export const tokensOf = (headers, secret) => {
+  const plain = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+  const bearer = headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1], t = bearer && plain(bearer);
+  return [t && (t.includes('.') ? verifySigned(t, secret) : t),
+    ...[...(headers.get('cookie') || '').matchAll(COOKIES)].map((m) => verifySigned(plain(m[1]), secret))].filter(Boolean);
 };
+/** the session token in a request, or null */
+export const tokenOf = (headers, secret) => tokensOf(headers, secret)[0] ?? null;
 
 export const SESSION_HOURS = 12;
 /** the ways of signing in that open the back office (the same list as server/better-auth.js STRONG, kept here so this
@@ -45,7 +49,7 @@ export const staffOnly = (db, { secret, devLogin = false, adminOrigin = null, ma
                                       s."createdAt" + ${maxHours} * interval '1 hour' as ends_at, s."createdAt" as auth_at
                                from auth.session s where s.token = ${token} and s."expiresAt" > now()` : [];
   if (!s) return c.json({ error: 'not_signed_in' }, 401);
-  if (adminOrigin && s.app !== 'admin') return c.json({ error: 'admin_sign_in_required' }, 403);   // signed in on another site
+  if (s.app === 'partner' || (adminOrigin && s.app !== 'admin')) return c.json({ error: 'admin_sign_in_required' }, 403);   // signed in on another site
   if (new Date(s.endsAt) <= new Date()) return c.json({ error: 'admin_session_expired', hours: maxHours }, 401);
   const [staff] = await db`select p.role from core.platform_staff p join core.users u on u.id = p.user_id
                            where p.user_id = ${s.userId}::uuid and p.archived_at is null and u.archived_at is null`;

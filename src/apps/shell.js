@@ -1,7 +1,7 @@
 /* What the three web apps share: the kit's styles and Thai words, the page wrapper, the account menu,
    and what every page gets once the shell is up (footer, Thai titles, dropdowns, sign-in prompts, sync).
    ลูกค้า  /          src/apps/customer   search, book, trips, messages
-   ร้าน     /partner/  src/apps/partner    the shop's bookings, hand-over, calendar, prices
+   ร้าน     /partner/  src/apps/partner    (on its own address: /) the shop's bookings, hand-over, calendar, prices
    หลังบ้าน /admin/    src/apps/admin      the platform's own staff (not built yet; money: docs/FINANCE-PLAN.md) */
 import '../fonts.css';   // the typefaces, from this site (FIX-34)
 import '@gecko-ui-kit/tokens/style.css';
@@ -22,6 +22,8 @@ import { flag } from '../flags.js';
 import { store } from '../store.js';
 import { askLogin, addPasskey } from '../login.js';
 import { BRAND_TH, BRAND_EN } from '../ui.js';
+import { config } from '../remote.js';
+import { PARTNER } from '../app-id.js';
 import { T, LANG, LANGS, setLang } from '../i18n.js';
 
 /* the kit's own words, dates and numbers: Thai, or its English defaults with British dates */
@@ -33,9 +35,12 @@ if (LANG === 'th') setLocale('th', th, thOverlays, thShell); else setLocale('en-
 C.strictHtml(true);
 
 /** Where each app lives. A link from one app to another is a full page load, never a hash route. VITE_SITE_URL (set
-    when building for the back office's own address, ADMIN_URL): the customer and shop sites are on the main address */
-const SITE = (import.meta.env?.VITE_SITE_URL || '').replace(/\/$/, '');
-export const APP = { customer: `${SITE}/`, partner: `${SITE}/partner/`, admin: '/admin/' };
+    when building for the back office's own address, ADMIN_URL): the customer site is on the main address. The shop site
+    has its own (PARTNER_URL, told by GET /api/config), or is /partner/ there */
+const SITE = ((PARTNER && config.siteUrl) || import.meta.env?.VITE_SITE_URL || '').replace(/\/$/, '');
+export const APP = { customer: `${SITE}/`, partner: config.partnerUrl ? `${config.partnerUrl}/` : `${SITE}/partner/`, admin: '/admin/' };
+/** a link kept as '/partner/#/…' (the bells, core.notifications) → the shop site's address */
+export const atPartner = (path) => path.replace(/^\/partner\//, () => APP.partner);
 export const linkTo = (app, route = '') => `${APP[app]}${route ? `#/${route.replace(/^#?\/?/, '')}` : ''}`;
 
 /* every page's mount may return a cleanup; it runs before the next page (or a refresh) is drawn */

@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, upload, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, upload, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor, SHOP_SIDE, GUEST_SIDE } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
@@ -596,25 +596,26 @@ if (REMOTE) {
   const tone = (s) => TONES[[...String(s)].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length];
   if (myShop()) MY_SHOP = myShop().slug;
 
+  /* on two addresses each page loads its own side only: the other one's API refuses its sign-in (server/lib/partner-site.js) */
   const load = {
-    bookings: async () => { R.bookings = me ? (await api('/me/bookings?tab=all&detail=1')).bookings.map((x) => bookingOf(x)) : []; knowShops(R.bookings); },
-    saved: async () => { R.saved = me ? (await api('/me/saved')).shops.map((x) => x.slug) : []; },
+    bookings: async () => { R.bookings = me && GUEST_SIDE ? (await api('/me/bookings?tab=all&detail=1')).bookings.map((x) => bookingOf(x)) : []; knowShops(R.bookings); },
+    saved: async () => { R.saved = me && GUEST_SIDE ? (await api('/me/saved')).shops.map((x) => x.slug) : []; },
     bell: async () => {
-      if (!me) { R.bell = []; R.bellUnread = 0; return; }
+      if (!me || !GUEST_SIDE) { R.bell = []; R.bellUnread = 0; return; }
       const r = await api('/me/notifications?limit=30');
       R.bell = r.items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, read: !!n.readAt, time: n.createdAt }));
       R.bellUnread = r.unread;
     },
     /* the shop's bell on /partner/ (0037): the team's own rows for the shop that is open */
     shopBell: async () => {
-      if (!myShop()) { R.shopBell = []; R.shopBellUnread = 0; return; }
+      if (!myShop() || !SHOP_SIDE) { R.shopBell = []; R.shopBellUnread = 0; return; }
       const r = await asShop('/partner/notifications?limit=30');
       R.shopBell = r.items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, read: !!n.readAt, time: n.createdAt }));
       R.shopBellUnread = r.unread;
     },
     threads: async () => {
       R.threads = {}; R.threadIds = {}; R.unread = {};
-      if (!me) return;
+      if (!me || !GUEST_SIDE) return;
       /* the pages keep one conversation per shop: threads with the same shop (about different bookings) are shown together */
       for (const t of (await api('/me/threads?messages=1')).threads) {
         (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'me' : t.shopSlug, text: m.body, time: m.createdAt })));
@@ -624,7 +625,7 @@ if (REMOTE) {
       Object.values(R.threads).forEach((l) => l.sort((a, b) => new Date(a.time) - new Date(b.time)));
     },
     partner: async () => {
-      if (!myShop()) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; R.vatDeclared = false; return; }
+      if (!myShop() || !SHOP_SIDE) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; R.vatDeclared = false; return; }
       /* the shop itself from the database: one that is not listed yet (still being set up, suspended) is not in /api/shops */
       if (!shopOf(MY_SHOP)) { const d = await asShop('/partner/details').catch(() => null); if (d) putShop(d.shop); }
       const [pr, ar] = await Promise.all([asShop('/partner/promote').catch(() => null), asShop('/partner/auto-reply').catch(() => null)]);

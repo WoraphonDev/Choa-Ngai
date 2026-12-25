@@ -83,6 +83,7 @@ services:
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       ADMIN_URL: ${ADMIN_URL:-}
+      PARTNER_URL: ${PARTNER_URL:-}   # the shop site's own address and sign-in: in production the API does not start without it
       TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-}
       TRUST_PROXY: ${TRUST_PROXY:-}   # must be set in deploy/.env (2: Cloudflare and Caddy): in production the API does not start without it
@@ -178,6 +179,8 @@ services:
     environment:
       SITE_HOST: ${SITE_HOST}
       ADMIN_HOST: ${ADMIN_HOST:?set ADMIN_HOST in deploy/.env}
+      PARTNER_HOST: ${PARTNER_HOST:?set PARTNER_HOST in deploy/.env}
+      PARTNER_URL: ${PARTNER_URL:?set PARTNER_URL in deploy/.env}   # where the old /partner/ links go
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:

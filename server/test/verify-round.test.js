@@ -250,7 +250,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       const { spawnSync } = await import('node:child_process');
       const { fileURLToPath } = await import('node:url');
       const start = (TRUST_PROXY) => spawnSync(process.execPath, [fileURLToPath(new URL('../index.js', import.meta.url))], { encoding: 'utf8', timeout: 20000,
-        env: { PATH: process.env.PATH, NODE_ENV: 'production', STORAGE: 's3', ...(TRUST_PROXY ? { TRUST_PROXY } : {}) } });   // STORAGE=s3 with nothing else set: the next check, so the second start ends too
+        env: { PATH: process.env.PATH, NODE_ENV: 'production', STORAGE: 's3', PARTNER_URL: 'https://partner.example.com', ...(TRUST_PROXY ? { TRUST_PROXY } : {}) } });   // STORAGE=s3 with nothing else set: the next check, so the second start ends too
       const no = start();
       assert.equal(no.status, 1);
       assert.match(no.stderr, /TRUST_PROXY must be set in production/);

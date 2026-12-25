@@ -25,7 +25,7 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
-import { STRONG, tokenOf } from './admin/session.js';
+import { STRONG, tokenOf, tokensOf } from './admin/session.js';
 import { z } from 'zod';
 
 /** Dev only: sign in as an existing user by email, no code. Returns the session token for Bearer use too. */
@@ -253,22 +253,26 @@ export const signInAppOf = (headers, adminOrigin) => {
 /**
  * createAuth({ workerUrl, worker (postgres.js, BYPASSRLS), baseURL, secret, devLogin, sms (an SMS sender exists),
  *              onQueued (a code was queued: send now) })
+ * partner: the shop site when it has its own address (lib/partner-site.js) · forShops: the instance for that address. It uses
+ *   the same accounts, secret and passkeys (PASSKEY_RP_ID), but takes requests from the shop's pages only, and only sessions
+ *   made there; the main one refuses those
  * → the Better Auth instance (auth.handler for /api/auth/*, auth.api.getSession for the session middleware)
  */
-export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = false, sms = false, onQueued = () => {}, log = console, env = process.env, rateLimit }) {
+export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = false, sms = false, onQueued = () => {}, log = console, env = process.env, rateLimit, partner = null, forShops = false }) {
   if (!secret || secret.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
   /* signing in by phone only where the code can reach someone: an SMS sender, or a test machine that shows the code.
      SMS is left for a later phase, so in production the phone way is hidden and its send endpoint refuses */
   const phone = sms || devLogin;
   const pool = new pg.Pool({ connectionString: workerUrl, max: 4, options: '-c search_path=auth' });
   const url = new URL(baseURL);
+  const own = forShops ? partner.origin : url.origin;   // the address this instance answers on
   /* the back office on its own address (ADMIN_URL, e.g. https://admin.example.com, docs/FINANCE-PLAN.md): its pages sign
      in through this same /api/auth (the admin site passes /api/auth on to this server), so it is a trusted origin, its
      sessions are marked 'admin', and passkeys work on both addresses: PASSKEY_RP_ID is the domain they share
      (example.com). Without ADMIN_URL nothing changes: one site, passkeys tied to its own host name */
   const adminOrigin = originOf(env.ADMIN_URL);
   const rpID = env.PASSKEY_RP_ID || url.hostname;
-  for (const o of [url.origin, adminOrigin].filter(Boolean)) {
+  for (const o of [url.origin, adminOrigin, partner?.origin].filter(Boolean)) {
     const host = new URL(o).hostname;
     if (host !== rpID && !host.endsWith(`.${rpID}`)) throw new Error(`PASSKEY_RP_ID (${rpID}) must be ${host} or a domain it ends with`);
   }
@@ -278,11 +282,14 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
 
   const auth = betterAuth({
     appName: 'เช่าง่าย',
-    baseURL,
+    baseURL: forShops ? own : baseURL,
     basePath: '/api/auth',
     secret,
     database: pool,
-    trustedOrigins: [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)],   // trimmed as lib/guard.js does (A-1)
+    /* the shop site trusts its own pages alone, and no other site trusts them: subdomains are "same site" to a browser, so a
+       page of one could otherwise send a request with the other's cookie */
+    trustedOrigins: forShops ? [own] : [url.origin, ...(adminOrigin ? [adminOrigin] : []), ...(env.TRUSTED_ORIGINS || '').split(',').map((x) => x.trim())]
+      .filter((o) => o && originOf(o) !== partner?.origin),   // trimmed as lib/guard.js does (A-1)
     emailAndPassword: { enabled: false },   // no passwords, by design
     socialProviders: social,
     /* freshAge 0: Better Auth's own fresh-session check is off. It guards the device list too, so with the 10 minutes of
@@ -292,7 +299,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24, freshAge: 0,
       /* how this session was signed in: the back office (server/admin/) takes passkey sessions only (0013_back_office.sql) */
       additionalFields: { signInMethod: { type: 'string', required: false, input: false },
-        signInApp: { type: 'string', required: false, input: false } } },   // 'site' or 'admin' (0040_admin_sessions.sql)
+        signInApp: { type: 'string', required: false, input: false } } },   // 'site', 'admin' (0040_admin_sessions.sql) or 'partner' (0083_partner_sessions.sql)
     advanced: { cookiePrefix: 'chounngang', database: { generateId: () => randomUUID() },
       /* the visitor's IP for rate limits and sessions: only the header server/app.js writes (TRUST_PROXY), never
          X-Forwarded-For, which anyone can fill in (pentest S1: a made-up one sent codes without limit, and behind
@@ -302,11 +309,18 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       /* before a code is checked: tie an existing Better Auth row to the core.users row the email or phone belongs to */
       before: createAuthMiddleware(async (ctx) => {
         if (!authPathAllowed(ctx.path)) throw new APIError('NOT_FOUND', { message: 'not_found', code: 'NOT_FOUND' });
+        /* a session of the other site opens nothing here, sign-in settings included (0083). ctx.request: a call from the
+           browser; our own getSession is checked where it is used (auth.js session) */
+        if (partner && ctx.request) {
+          const tokens = tokensOf(ctx.request.headers, secret);
+          const [other] = tokens.length ? await worker`select 1 from auth.session where token in ${worker(tokens)} and ("signInApp" = 'partner') <> ${forShops}` : [];
+          if (other) throw new APIError('UNAUTHORIZED', { message: 'other_site_session', code: 'OTHER_SITE_SESSION' });
+        }
         if (FRESH_ONLY.has(ctx.path)) {
           /* the session by its cookie or Bearer token (this runs before the bearer plugin turns one into the other) */
-          const token = ctx.headers ? tokenOf(ctx.headers, secret) : null;
-          const [s] = token ? await worker`select "createdAt" as at from auth.session where token = ${token}` : [];
-          if (s && Date.now() - new Date(s.at).getTime() > REAUTH_MINUTES * 60_000) {
+          const tokens = ctx.headers ? tokensOf(ctx.headers, secret) : [];
+          const [s] = tokens.length ? await worker`select min("createdAt") as at from auth.session where token in ${worker(tokens)}` : [];
+          if (s?.at && Date.now() - new Date(s.at).getTime() > REAUTH_MINUTES * 60_000) {
             throw new APIError('FORBIDDEN', { message: 'reauth_required', code: 'REAUTH_REQUIRED', error: 'reauth_required', minutes: REAUTH_MINUTES });
           }
         }
@@ -355,7 +369,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       /* a session made to replace another (turning the authenticator app on swaps the session) keeps how that one was
          signed in and where: turning the app on is not a sign-in with it */
       session: { create: { before: async (session, ctx) => ({ data: { ...session,
-        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } }) } },
+        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } }) } },
       user: {
         create: {
           /* someone already in core.users keeps their id (and so their bookings) */
@@ -413,7 +427,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
           if (devLogin) log.info?.(`[dev] รหัส SMS ของ ${to}: ${code}`);
         },
       }),
-      passkey({ rpID, rpName: 'เช่าง่าย', origin: adminOrigin ? [url.origin, adminOrigin] : url.origin }),
+      passkey({ rpID, rpName: 'เช่าง่าย', origin: !forShops && adminOrigin ? [url.origin, adminOrigin] : own }),
       staffAlwaysAsked(worker),
       twoStep(),
       bearer(),

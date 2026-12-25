@@ -10,6 +10,7 @@ import { api } from '../../../remote.js';
 import { mountSignIn, needsLogin } from '../../../login.js';
 import { icon, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { linkTo } from '../../shell.js';
 
 /* only a route inside the app, never #/signup itself */
 const nextOf = (route) => { const n = route?.query?.get('next') || ''; return /^#\/[\w/?=&%.-]*$/.test(n) && !/^#\/sign(in|up)/.test(n) ? n : ''; };
@@ -31,7 +32,7 @@ const whyHTML = () => `<aside class="cn-signpage__why">
       <li>${icon('bell')}<span>${T('แจ้งเตือนก่อนวันรับรถและคืนรถ')}</span></li>
       <li>${icon('star')}<span>${T('รีวิวร้านหลังคืนรถ และถามร้านก่อนจอง')}</span></li>
     </ul>
-    <p class="cn-signpage__find">${icon('store')}<span>${T('มีร้านเช่ารถ?')} <a href="/partner/#/join">${T('ลงทะเบียนร้านเช่ากับ{brand}', { brand: BRAND })}</a></span></p>
+    <p class="cn-signpage__find">${icon('store')}<span>${T('มีร้านเช่ารถ?')} <a href="${linkTo('partner', 'join')}">${T('ลงทะเบียนร้านเช่ากับ{brand}', { brand: BRAND })}</a></span></p>
   </aside>`;
 
 export default {

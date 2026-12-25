@@ -3,7 +3,7 @@
 รอบแรกรันทุกอย่างบน VPS เครื่องเดียวด้วย Docker Compose แผนระยะยาว (k3s 3 เครื่อง) ยังอยู่ใน `docs/deployment.html` ย้ายไปได้ทีหลังด้วย image เดียวกัน
 
 ```
-ผู้ใช้ ─HTTPS→ Cloudflare ─Tunnel→ cloudflared ─→ Caddy (web) ─┬→ dist/        หน้าเว็บสามตัว
+ผู้ใช้ ─HTTPS→ Cloudflare ─Tunnel→ cloudflared ─→ Caddy (web) ─┬→ dist/        หน้าเว็บสามตัว (คนละโดเมน)
                                                             ├→ api :8787    API ลูกค้าและร้าน หน้า SEO ส่งอีเมล
                                                             └→ admin :8789  API หลังบ้าน (เฉพาะโดเมน admin.)
                      api, admin ─→ db (PostgreSQL 18 + PostGIS) ─→ backup ทุกวัน ─→ R2
@@ -18,7 +18,7 @@ api, admin ─→ R2   รูปและเอกสาร (bucket เดีย
 |---|---|
 | `db` | PostgreSQL 18 + PostGIS ข้อมูลอยู่ใน volume `db-data` |
 | `migrate` | รันทุกครั้งที่เริ่ม แล้วจบ: migration ที่ยังไม่เคยรัน, role ที่ API ใช้เข้าฐานข้อมูล, ข้อมูลตั้งต้น (`deploy/migrate.sh`) |
-| `api` | `server/index.js` เว็บลูกค้า เว็บร้าน การเข้าสู่ระบบ หน้าที่ Google อ่าน ส่งอีเมล |
+| `api` | `server/index.js` เว็บลูกค้า เว็บร้าน (เข้าสู่ระบบแยกกัน) การเข้าสู่ระบบ หน้าที่ Google อ่าน ส่งอีเมล |
 | `admin` | `server/admin/index.js` API หลังบ้าน แยก process และ role ฐานข้อมูล |
 | `web` | Caddy เสิร์ฟหน้าเว็บที่ build แล้ว และแยกเส้นทางตามโดเมน (`deploy/Caddyfile`) |
 | `tunnel` | cloudflared ทางเข้าทางเดียวจากอินเทอร์เน็ต |
@@ -29,7 +29,7 @@ api, admin ─→ R2   รูปและเอกสาร (bucket เดีย
 | สิ่งที่ต้องมี | ใช้ทำอะไร | ค่าใช้จ่ายโดยประมาณ |
 |---|---|---|
 | VPS 2 vCPU · RAM 4 GB · ดิสก์ 40 GB ขึ้นไป · Ubuntu 24.04 · ศูนย์ข้อมูลสิงคโปร์ | รันทุกบริการ | 500–1,000 บาท/เดือน |
-| โดเมน เช่น `chaongai.com` | เว็บหลัก และ `admin.` สำหรับหลังบ้าน | 400–1,000 บาท/ปี |
+| โดเมน เช่น `chaongai.com` | เว็บหลัก `partner.` สำหรับร้าน และ `admin.` สำหรับหลังบ้าน | 400–1,000 บาท/ปี |
 | บัญชี Cloudflare (ฟรี) | DNS, Tunnel, R2 เก็บรูปและไฟล์สำรอง | R2 ฟรี 10 GB แรก |
 | บัญชี Resend | ส่งอีเมล (รหัสเข้าสู่ระบบ การจอง) | ฟรี 3,000 ฉบับ/เดือน |
 | Google / LINE Login (ไม่บังคับ) | ปุ่มเข้าสู่ระบบ | ฟรี |
@@ -57,12 +57,16 @@ cp .env.example .env
 ### 3. Cloudflare Tunnel
 Cloudflare › Zero Trust › Networks › Tunnels › **Create a tunnel** › Cloudflared › ตั้งชื่อ › เลือก Docker แล้วคัดลอก token ไปใส่ `TUNNEL_TOKEN` ใน `.env`
 
-แท็บ **Public Hostname** เพิ่ม 2 รายการ (Service ต้องเป็น `http://web:80` ทั้งคู่):
+แท็บ **Public Hostname** เพิ่ม 3 รายการ (Service ต้องเป็น `http://web:80` ทั้งหมด):
 
 | Subdomain | Domain | Service |
 |---|---|---|
 | (ว่าง) | โดเมนของคุณ | `HTTP` · `web:80` |
+| `partner` | โดเมนของคุณ | `HTTP` · `web:80` |
 | `admin` | โดเมนของคุณ | `HTTP` · `web:80` |
+
+Cloudflare สร้าง DNS record ให้เองเมื่อเพิ่มรายการที่นี่ ถ้าขึ้นว่ามี record ชื่อนั้นอยู่แล้ว ให้ลบของเดิมที่ DNS › Records ก่อน
+· ช่อง HTTP Host Header (Additional settings) ปล่อยว่าง: ระบบแยกเว็บตามชื่อโดเมนที่ผู้ใช้เปิด
 
 แนะนำให้ตั้งเพิ่มใน Cloudflare:
 - SSL/TLS เป็น Full
@@ -110,8 +114,10 @@ for k in DB_OWNER_PASSWORD DB_API_PASSWORD DB_WORKER_PASSWORD DB_ADMIN_PASSWORD;
 for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=$(openssl rand -base64 32)|" .env; done
 ```
 แทน `example.com` ทุกที่ด้วยโดเมนจริง:
-- `SITE_HOST`, `ADMIN_HOST`, `PUBLIC_URL`, `BETTER_AUTH_URL`, `ADMIN_URL`, `TRUSTED_ORIGINS`
-- `PASSKEY_RP_ID` = โดเมนหลัก ไม่มี `admin.` นำหน้า
+- `SITE_HOST`, `ADMIN_HOST`, `PARTNER_HOST`, `PUBLIC_URL`, `BETTER_AUTH_URL`, `ADMIN_URL`, `PARTNER_URL`, `TRUSTED_ORIGINS`
+- `PARTNER_URL` = ที่อยู่เว็บร้าน เช่น `https://partner.โดเมนของคุณ` (ชื่อเดียวกับ `PARTNER_HOST` ไม่มี `/` ต่อท้าย) ถ้าไม่ใส่ `docker compose` และ API จะไม่เริ่ม
+- `PASSKEY_RP_ID` = โดเมนหลัก ไม่มี `admin.` หรือ `partner.` นำหน้า passkey เดียวจึงใช้ได้ทั้งสามเว็บ
+- ถ้าเปิดปุ่ม Google หรือ LINE ให้เพิ่ม callback ที่ผู้ให้บริการทั้งสองที่อยู่: `https://โดเมนของคุณ/api/auth/callback/google` และ `https://partner.โดเมนของคุณ/api/auth/callback/google` (LINE ลงท้ายด้วย `/line`)
 - `TRUST_PROXY=2` คือจำนวน proxy หน้า API (Cloudflare กับ Caddy) มีมาใน `.env.example` แล้ว **ห้ามลบ** ถ้าไม่ตั้งหรือไม่ใช่เลข 1–5
   API จะไม่เริ่มใน production และบอกวิธีตั้งใน `docker compose logs api` เพราะถ้าไม่รู้ที่อยู่จริงของผู้เข้าชม
   ตัวจำกัดการเดา PIN การส่งรหัส และคลิกโฆษณา จะนับทุกคนรวมเป็นคนเดียว
@@ -128,8 +134,10 @@ docker compose up -d
 docker compose ps          # ทุกบริการ running/healthy ส่วน migrate เป็น exited (0)
 docker compose logs migrate   # migration ที่รัน · role · ข้อมูลตั้งต้น 8 จุดหมาย
 ```
-ลองเปิดสองที่อยู่นี้:
+ลองเปิดที่อยู่เหล่านี้:
 - `https://โดเมนของคุณ/api/health` ต้องได้ `{"ok":true}`
+- `https://partner.โดเมนของคุณ/` ต้องเปิดหน้าลงทะเบียนร้านเช่า และขอให้เข้าสู่ระบบ แม้เข้าสู่ระบบที่เว็บหลักไว้แล้ว
+- `https://โดเมนของคุณ/partner/#/join` ต้องพาไปที่ `https://partner.โดเมนของคุณ/#/join`
 - `https://admin.โดเมนของคุณ/` ต้องเปิดหน้าเข้าสู่ระบบหลังบ้าน
 
 ตรวจว่าหลังบ้านออกใบแจ้งหนี้ PDF ได้ และ sandbox ของ Chromium เปิดอยู่ (รันครั้งเดียวต่อ VPS ใหม่ และหลังอัปเดต Docker):
@@ -157,7 +165,15 @@ Chromium วาดใบแจ้งหนี้ใน sandbox ของมั�
 - อีเมลส่งได้ (ลองสมัครหรือจองแล้วดูว่าอีเมลมาถึง)
 - ไม่มีบัญชีทดลอง: ระบบจริงไม่ใส่ข้อมูลตัวอย่าง จึงควรเป็น 0 อยู่แล้ว
 
-จากนั้นค่อยรับร้านแรก ร้านสมัครได้ที่ `https://โดเมนของคุณ/partner/#/join`
+จากนั้นค่อยรับร้านแรก ร้านสมัครได้ที่ `https://partner.โดเมนของคุณ/#/join`
+
+## ย้ายเว็บร้านไปโดเมนของตัวเอง (เฉพาะระบบที่เปิดก่อนมี `PARTNER_URL`)
+ทำตามลำดับนี้ก่อน `docker compose up`:
+1. Cloudflare › Zero Trust › Networks › Tunnels › tunnel เดิม › Public Hostname เพิ่ม `partner` ตามตารางในข้อ 3
+2. ใส่ `PARTNER_HOST` และ `PARTNER_URL` ใน `deploy/.env` ส่วน `PASSKEY_RP_ID` ใช้ค่าเดิม ห้ามเปลี่ยน
+3. อัปเดตตามหัวข้อถัดไป แล้วลองเปิดที่อยู่ในข้อ 7
+
+หลังอัปเดต ร้านทุกร้านต้องเข้าสู่ระบบใหม่หนึ่งครั้งที่โดเมนร้าน ด้วยบัญชีเดิม ลิงก์และบุ๊กมาร์กเดิม (`/partner/#/…`) พาไปหน้าเดิมที่โดเมนใหม่ · webhook ของ PMS และผู้ให้บริการชำระเงินอยู่ที่โดเมนหลักเหมือนเดิม ไม่ต้องแก้
 
 ## อัปเดตเป็นเวอร์ชันใหม่
 ```bash
@@ -205,7 +221,7 @@ docker compose run --rm --entrypoint sh -v chounngang_backups:/restore backup-up
 
 ## ทดลองทั้งชุดในเครื่องก่อนมีโดเมน
 ```bash
-cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · STORAGE=disk
+cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 ```
-เปิด `http://localhost:8080` (เว็บหลัก) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง
+เปิด `http://localhost:8080` (เว็บหลัก) `http://partner.localhost:8080` (เว็บร้าน) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง

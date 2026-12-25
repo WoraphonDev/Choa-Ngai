@@ -12,7 +12,7 @@ test('development config is rejected without exposing values', () => {
 
 test('valid production configuration passes structural checks', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
-  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com',
+  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com', PARTNER_URL: 'https://partner.example.com',
     ADMIN_URL: 'https://admin.example.com', PASSKEY_RP_ID: 'example.com', BETTER_AUTH_SECRET: 'x'.repeat(32),
     PMS_SECRET_KEY: key, PIN_HASH_KEY: key, DATABASE_URL: 'postgres://db/app', DATABASE_WORKER_URL: 'postgres://db/worker',
     DATABASE_ADMIN_URL: 'postgres://db/admin', STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com',
@@ -36,7 +36,7 @@ test('valid production configuration passes structural checks', () => {
 
 test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice settings, and each container holding only its own', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
-  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com',
+  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com', PARTNER_URL: 'https://partner.example.com',
     ADMIN_URL: 'https://admin.example.com', PASSKEY_RP_ID: 'example.com', BETTER_AUTH_SECRET: 'x'.repeat(32),
     PMS_SECRET_KEY: key, PIN_HASH_KEY: key, DATABASE_URL: 'postgres://db/app', DATABASE_WORKER_URL: 'postgres://db/worker',
     STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com', S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private',
@@ -66,7 +66,7 @@ test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice setting
 
 test('an env value that takes the place of a back-office setting is warned about', () => {
   const key = Buffer.alloc(32, 7).toString('base64');
-  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com',
+  const env = { NODE_ENV: 'production', PUBLIC_URL: 'https://example.com', BETTER_AUTH_URL: 'https://example.com', PARTNER_URL: 'https://partner.example.com',
     ADMIN_URL: 'https://admin.example.com', PASSKEY_RP_ID: 'example.com', BETTER_AUTH_SECRET: 'x'.repeat(32),
     PMS_SECRET_KEY: key, PIN_HASH_KEY: key, DATABASE_URL: 'postgres://db/app', DATABASE_WORKER_URL: 'postgres://db/worker',
     STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com', S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private',
