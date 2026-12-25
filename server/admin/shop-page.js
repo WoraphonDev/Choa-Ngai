@@ -13,6 +13,7 @@
    Bookings keep the rate they were made with (booking.bookings.commission_rate): shop.commission_now gives new ones the
    promo while it runs. Every change goes to sys.audit_log with its reason; the shop's owners get an email and the bell. */
 import { z } from 'zod';
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
@@ -30,7 +31,7 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /* contact channels and close reasons: catalog.choices 'contact_channel', 'close_reason' (0062) */
 const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);
 /* what the history of a shop shows, besides the team's own notes */
-const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.signal_talk', 'shop.signal_warn', 'shop.commission',
+const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.signal_talk', 'shop.signal_warn', 'shop.badge_given', 'shop.badge_warned', 'shop.badge_cleared', 'shop.badge_ended', 'shop.badge_removed', 'shop.badge_allowed', 'shop.commission',
   'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'business.identity.approve', 'business.identity.reject', 'business.vat.approve', 'business.vat.reject', 'business.vat.end', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
 const pct = (rate) => Math.round(Number(rate) * 10000) / 100;   // 0.1200 → 12
 
@@ -42,8 +43,9 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     return s;
   };
   /* the owners hear about a new rate: email in the shop's language, and the bell of the whole team */
-  const tellRate = async (tx, s, payload, title, line) => {
+  const tellRate = async (tx, s, payload, says) => {
     for (const o of await ownersOf(tx, s.id)) await tell(tx, o.userId, 'email.shop_commission_changed', { ...shopLang(s), ...payload });
+    const [title, line] = inShopsLanguage(s, says);
     await tx`select shop.notify_team(${s.id}, 'system', ${title}, ${line.slice(0, 300)}, '/partner/#/overview', false)`;
   };
   const commissionOf = async (tx, id) => {
@@ -68,7 +70,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
   r.get('/shops/:id/page', (c) => as(db, c, async (tx) => {
     const id = parse(uuid, c.req.param('id'));
     const [shop] = await tx`
-      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.review_score, s.review_count,
+      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.is_recommended, s.review_score, s.review_count,
              s.open_time, s.close_time, s.deposit_per_bike, s.created_at, s.listed_at, s.open_requested_at, s.review_note, s.commission_rate, s.language,
              s.closing_since, s.closes_on::text, s.closed_at, s.close_reason,
              ci.name_th as city,
@@ -124,7 +126,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       await audit(tx, c, { shopId: s.id, action: 'shop.commission', entityType: 'shop.shops', entityId: s.id,
         before: { rate: before }, after: { rate: input.rate }, why: input.reason, risky: true });
       if (input.notify) await tellRate(tx, s, { kind: 'base', rate: input.rate, from: before, reason: input.reason },
-        `ค่าคอมของร้านเปลี่ยนเป็น ${input.rate}%`, `ใช้กับการจองใหม่ตั้งแต่ตอนนี้ · ${input.reason}`);
+        { th: () => [`ค่าคอมของร้านเปลี่ยนเป็น ${input.rate}%`, `ใช้กับการจองใหม่ตั้งแต่ตอนนี้ · ${input.reason}`], en: () => [`Your commission is now ${input.rate}%`, `For new bookings from now on · ${input.reason}`] });
       return c.json({ commission: await commissionOf(tx, s.id) });
     });
   });
@@ -146,7 +148,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       await audit(tx, c, { shopId: s.id, action: 'shop.commission_deal', entityType: 'shop.commission_deals', entityId: d.id,
         after: { rate: input.rate, base, startsOn: input.startsOn, endsOn: input.endsOn }, why: input.reason, risky: true });
       if (input.notify) await tellRate(tx, s, { kind: 'deal', rate: input.rate, from: base, startsOn: input.startsOn, endsOn: input.endsOn, reason: input.reason },
-        `ค่าคอมโปร ${input.rate}% ${input.startsOn} ถึง ${input.endsOn}`, `แล้วกลับเป็น ${base}% เอง · ${input.reason}`);
+        { th: () => [`ค่าคอมโปร ${input.rate}% ${input.startsOn} ถึง ${input.endsOn}`, `แล้วกลับเป็น ${base}% เอง · ${input.reason}`], en: () => [`${input.rate}% commission from ${input.startsOn} to ${input.endsOn}`, `Then back to ${base}% by itself · ${input.reason}`] });
       return c.json({ commission: await commissionOf(tx, s.id) }, 201);
     });
   });
@@ -166,7 +168,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       await audit(tx, c, { shopId: s.id, action: 'shop.commission_deal_cancel', entityType: 'shop.commission_deals', entityId: d.id,
         before: { rate: pct(d.rate), startsOn: d.startsOn, endsOn: d.endsOn }, after: running ? { endsOn: 'yesterday' } : { archived: true }, why: input.reason, risky: true });
       await tellRate(tx, s, { kind: 'deal_cancelled', rate: pct(s.commissionRate), from: pct(d.rate), startsOn: d.startsOn, endsOn: d.endsOn, reason: input.reason },
-        `ยกเลิกค่าคอมโปร ${pct(d.rate)}%`, `การจองใหม่ใช้ ${pct(s.commissionRate)}% · ${input.reason}`);
+        { th: () => [`ยกเลิกค่าคอมโปร ${pct(d.rate)}%`, `การจองใหม่ใช้ ${pct(s.commissionRate)}% · ${input.reason}`], en: () => [`The ${pct(d.rate)}% commission promo has ended`, `New bookings use ${pct(s.commissionRate)}% · ${input.reason}`] });
       return c.json({ commission: await commissionOf(tx, s.id) });
     });
   });

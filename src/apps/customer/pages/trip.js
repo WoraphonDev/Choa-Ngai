@@ -453,12 +453,12 @@ function moveTo(b, alt, anchor, app) {
   drawer({
     title: T('จองที่ {shop}', { shop: alt.nameTh || alt.slug }),
     sub: `${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(days)}`,
-    body: C.raw(`<div class="cn-move">${alt.lines.map((l) => `<section class="cn-move__line" data-model="${esc(l.model)}">
+    body: C.raw(`<div class="cn-move"><p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ราคาที่เห็นคือค่าเช่าที่จ่ายร้านใหม่ตอนรับรถ')}${b.feePaid ? ` ${T('ค่าจอง {amount} ที่จ่ายแล้วใช้ต่อ ไม่ต้องจ่ายเพิ่ม', { amount: bahtExact(b.feePaid) })}` : ''}</span></p>${alt.lines.map((l) => `<section class="cn-move__line" data-model="${esc(l.model)}">
         <div class="cn-move__head"><b>${esc(l.modelName)}</b><small>${T('ว่าง {n} คัน', { n: l.left })}${want.has(l.model) ? ` · ${T('รุ่นเดียวกับที่จองไว้')}` : ''}</small>
           <span class="cn-move__qty" data-qty></span></div>
         <div data-plans></div></section>`).join('')}
-      <span data-packtrip></span><p class="cn-muted cn-small">${T('การจองเดิม {ref} ถูกยกเลิกเมื่อย้ายสำเร็จ ค่าจองที่จ่ายแล้วใช้ต่อได้ ไม่เสียเพิ่ม ชื่อและเบอร์โทรใช้ชุดเดิม', { ref: esc(b.id) })}</p></div>`),
-    foot: C.raw(`<span class="cn-move__total"><small>${T('ยอดรวม')}</small><b data-total></b></span>${C.btn(T('ย้ายไปจองร้านนี้'), { variant: 'primary', icon: 'check', attrs: 'data-go' })}`),
+      <span data-packtrip></span><p class="cn-muted cn-small">${T('การจองเดิม {ref} ถูกยกเลิกเมื่อย้ายสำเร็จ ชื่อและเบอร์โทรใช้ชุดเดิม', { ref: esc(b.id) })}</p></div>`),
+    foot: C.raw(`<span class="cn-move__total"><small>${T('ค่าเช่าที่จ่ายร้านใหม่')}</small><b data-total></b></span>${C.btn(T('ย้ายไปจองร้านนี้'), { variant: 'primary', icon: 'check', attrs: 'data-go' })}`),
     onMount: (root, close) => {
       packageTripOf(b).then((pt) => {   // the package was with this shop: moving cancels its trip too (0027)
         const slot = root.querySelector('[data-packtrip]'); if (!pt || !slot) return;

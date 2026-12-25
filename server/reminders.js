@@ -14,6 +14,7 @@ import { purgeDocuments } from './lib/documents.js';
 import { clearOldRequests } from './lib/tax-invoice.js';
 import { clearOldKeys } from './lib/request-key.js';
 import { closeShops } from './lib/shop-closing.js';
+import { badgePass } from './lib/shop-badge.js';
 import { lateReturnReminders } from './lib/late-return.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
@@ -184,6 +185,8 @@ export function createReminders({ worker, storage = null, log = console, every =
     queued += await worker.begin((tx) => bikePaperReminders(tx));
     queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
     queued += await worker.begin((tx) => lateReturnReminders(tx, batch)).catch((e) => { log.error?.('late returns:', e.message); return 0; });   // the shop forgot to mark a bike as back (0087)
+    const badges = await badgePass(worker).catch((e) => { log.error?.('badges:', e.message); return {}; });   // ป้ายร้านแนะนำ (0102): its emails go out with the rest
+    queued += (badges.given || 0) + (badges.warned || 0) + (badges.ended || 0);
     await worker.begin((tx) => topUpCalendar(tx)).catch((e) => log.error?.('calendar:', e.message));   // every bike bookable CALENDAR_DAYS ahead (FIX-02)
     await worker.begin((tx) => adClickAlerts(tx)).catch((e) => log.error?.('ad clicks:', e.message));   // a burst of clicks on a sponsored place (FIX-05)
     await worker.begin((tx) => clearOldRequests(tx)).catch((e) => log.error?.('tax invoices:', e.message));   // buyers' details nobody issued a document for (0082)

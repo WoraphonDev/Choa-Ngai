@@ -13,6 +13,7 @@ import { needFresh } from '../lib/reauth.js';
 import { forgetSettings } from '../lib/settings.js';
 import { twoDecimals } from '../../src/percent.js';
 import { forgetChoices } from '../lib/choices.js';
+import { holdRule, ruleChanged } from '../lib/shop-badge.js';
 import { LISTS } from '../../src/data/choices.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
@@ -26,6 +27,7 @@ const TEXT_RULES = {
   'company.phone': [/^[+\d][\d\s-]{5,19}$/, 'phone'],
   'support.open_time': [HHMM, 'time'], 'support.close_time': [HHMM, 'time'],
   'new_shop.open_time': [HHMM, 'time', true], 'new_shop.close_time': [HHMM, 'time', true],   // true: may not be empty
+  'badge.stage': [/^(launch|later)$/, 'stage', true],   // which set of the badge's criteria (0102)
   'legal.updated_on': [/^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'date', true],
 };
 /* settings that go in pairs: the new value against its partner's (key → [partner, the new one must be ≤ or ≥ it]) */
@@ -220,6 +222,8 @@ const ChoiceText = {
    (when a cancellation becomes free) and booking.max_open_* (how many bikes one account can hold) (FIX-11) */
 const HARMLESS = /^(admin\.|review\.|seo\.|site\.|support\.|reminder\.|legal\.|shop_closing\.|booking\.(addons_cutoff_hours|contact_days)$|new_shop\.(open_time|close_time|min_bikes)$)/;
 export const settingNeedsFresh = (key) => !HARMLESS.test(key);
+/* the badge's criteria (0102): after a change, shops with the badge that fail now are warned in the same transaction */
+const badgeRule = (key) => /^badge\./.test(key) && !['badge.on', 'badge.new_shop_days'].includes(key);
 export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
   r.get('/choices', (c) => as(db, c, async (tx) => {
     const rows = await tx`select k.id, k.list_code, k.code, k.name_th, k.name_en, k.name_zh, k.detail_th, k.detail_en, k.audiences, k.is_system,
@@ -322,6 +326,7 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
     if (settingNeedsFresh(key)) needFresh(c);
     const input = parse(z.object({ value: z.unknown(), reason, rowVersion: version }), await body(c));
     const out = await as(db, c, async (tx) => {
+      if (badgeRule(key)) await holdRule(tx);
       const [s] = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings where key = ${key} and archived_at is null for update`;
       if (!s) fail(404, 'not_found');
       if (s.rowVersion !== input.rowVersion) fail(409, 'changed', { rowVersion: s.rowVersion });   // someone else saved first
@@ -333,6 +338,7 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
       }
       const [after] = await tx`update sys.settings set value = ${tx.json(value)} where key = ${key} returning key, value, row_version, updated_at`;
       await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: key, before: { value: s.value }, after: { value }, why: input.reason, risky: true });
+      if (badgeRule(key)) await ruleChanged(tx, c.get('userId'));
       return after;
     });
     forgetSettings();   // this process; the customer and shop API picks it up within a minute (server/lib/settings.js)
@@ -345,7 +351,9 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
     const input = parse(z.object({ reason, changes: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_.]{2,59}$/), value: z.unknown(), rowVersion: version }))
       .min(1).max(20).refine((a) => new Set(a.map((x) => x.key)).size === a.length, 'duplicate') }), await body(c));
     if (input.changes.some((x) => settingNeedsFresh(x.key))) needFresh(c);
+    const rule = input.changes.some((x) => badgeRule(x.key));
     const out = await as(db, c, async (tx) => {
+      if (rule) await holdRule(tx);
       const rows = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings
         where key = any(${input.changes.map((x) => x.key)}) and archived_at is null order by key for update`;
       const now = Object.fromEntries(rows.map((s) => [s.key, s]));
@@ -370,6 +378,7 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
         await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: ch.key, before: { value: now[ch.key].value }, after: { value: next[ch.key] }, why: input.reason, risky: true });
         saved.push(after);
       }
+      if (changed.some((x) => badgeRule(x.key))) await ruleChanged(tx, c.get('userId'));
       return saved;
     });
     forgetSettings();

@@ -140,11 +140,11 @@ export default {
         body: C.raw(`${SAYS[to] || ''}<label class="gk-field"><span>บันทึกของทีม (ผู้สมัครไม่เห็น)</span><textarea class="gk-input" rows="3" maxlength="1000" placeholder="${HINT[to]}">${esc(a.staffNote || '')}</textarea></label>`),
         foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn(TITLE[to].replace('?', ''), { variant: 'primary', attrs: 'data-ok' })}`),
         onMount: (box, close) => box.querySelector('[data-ok]').addEventListener('click', async (ev) => {
-          ev.currentTarget.disabled = true;
+          const btn = ev.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
           try {
             await adm(`/applications/${a.id}`, { method: 'PUT', body: { status: to, note: box.querySelector('textarea').value.trim() } });
             close(); toast('บันทึกแล้ว', { icon: 'check' }); p.load(true);
-          } catch (err) { ev.currentTarget.disabled = false; toast(problem(err), { warn: true }); }
+          } catch (err) { btn.disabled = false; toast(problem(err), { warn: true }); }
         }),
       });
     });
@@ -177,7 +177,7 @@ function review(a, reasons, after) {
       ${lines.length ? `<ul>${lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<span class="cn-muted">${fix ? 'ยังไม่ได้เลือกสิ่งที่ต้องแก้' : 'ยังไม่ได้เลือกเหตุผล'}</span>`}
       ${msg ? `<p class="cn-rv__msg"><small>ข้อความจากทีมงาน</small>${esc(msg)}</p>` : ''}
       ${fix ? `<span>แก้แล้วกดส่งใบสมัครอีกครั้งได้ภายใน <b>${until.toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' })}</b> ถ้าเกินวันนี้ใบสมัครจะปิดเอง</span><span class="cn-rv__cta">แก้ใบสมัคร</span>`
-        : '<span>ถ้ามีคำถามหรืออยากสมัครใหม่เมื่อพร้อม ตอบกลับอีเมลนี้ได้เลย</span>'}</div></div>`;
+        : '<span>อยากสมัครใหม่เมื่อพร้อม ส่งใบสมัครได้ที่เว็บร้าน · มีคำถาม ดูวิธีติดต่อทีมงานได้ที่หน้าช่วยเหลือ</span>'}</div></div>`;
   };
   const opt = (k, title, sub) => `<button type="button" class="cn-rv__opt ${mode === k ? 'is-on' : ''}" data-mode="${k}" aria-pressed="${mode === k}"><span class="cn-rv__radio"></span><span><b>${title}</b><small>${sub}</small></span></button>`;
   const formHTML = () => mode === 'fix'

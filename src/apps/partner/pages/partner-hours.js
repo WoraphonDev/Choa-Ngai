@@ -129,9 +129,9 @@ export function mountHours(root, call) {
       const from = form.elements.cFrom.value, to = form.elements.cTo.value || from, reason = form.elements.cReason.value.trim();
       if (!from) { form.elements.cFrom.focus(); return toast(T('เลือกวันที่ปิด'), { warn: true }); }
       if (reason.length < 2) { form.elements.cReason.focus(); return toast(T('ใส่เหตุผลที่ลูกค้าจะเห็น'), { warn: true }); }
-      e.currentTarget.disabled = true;
+      const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
       try { take(await call('/closures', { method: 'POST', body: { from, to, reason } })); toast(T('เพิ่มวันปิดแล้ว'), { icon: 'check' }); }
-      catch (err) { toast(problem(err), { warn: true }); e.currentTarget.disabled = false; }
+      catch (err) { toast(problem(err), { warn: true }); btn.disabled = false; }
     });
     form.querySelectorAll('[data-unclose]').forEach((b) => b.addEventListener('click', async () => {
       const k = s.closures.find((x) => x.id === b.dataset.unclose);
@@ -160,11 +160,11 @@ export function mountHours(root, call) {
         const body = { active: f.querySelector('[data-active]').getAttribute('aria-checked') === 'true', nameTh: v.nameTh.trim(), nameEn: v.nameEn.trim(),
           price: Math.round(Number(v.price) * 100), chargePer: per, freeFromDays: v.freeFromDays ? Number(v.freeFromDays) : null,
           noteTh: v.noteTh.trim() || null, noteEn: v.noteEn.trim() || null };
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           const r = a ? await call(`/addons/${a.code}`, { method: 'PUT', body }) : await call('/addons', { method: 'POST', body });
           take(r); close(); toast(T('บันทึกแล้ว ขึ้นในหน้าจองแล้ว'), { icon: 'check' });
-        } catch (err) { toast(problem(err), { warn: true }); e.currentTarget.disabled = false; }
+        } catch (err) { toast(problem(err), { warn: true }); btn.disabled = false; }
       });
       el.querySelector('[data-remove]')?.addEventListener('click', async () => {
         if (!(await confirm({ title: T('ลบ {name}?', { name: a.nameTh }), body: T('ลูกค้าเลือกไม่ได้อีก การจองเดิมที่มีรายการนี้ไม่เปลี่ยน'), ok: T('ลบ') }))) return;

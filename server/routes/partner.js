@@ -32,6 +32,7 @@ import { rulesRoutes } from './partner-rules.js';
 import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../lib/handover.js';
 import { needFresh } from '../lib/reauth.js';
 import { forShop } from '../lib/contact.js';
+import { myBadge, SHOWN } from '../lib/shop-badge.js';
 import { settingsOf } from '../lib/settings.js';
 import { pmsOpen } from '../lib/switches.js';
 import { CONTACT_FIELDS } from '../../src/data/shop-contact.js';
@@ -646,13 +647,14 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     });
   });
 
-  /* ---------- โปรโมตร้าน (0029): the Preferred programme and sponsored places, with the last 30 days of the shop's ads.
-     Joining the programme changes the shop's commission to the platform's rate for it (ads.set_preferred, which also
+  /* ---------- โปรโมตร้าน: the badge from the shop's work (0102, lib/shop-badge.js: free, nothing to join), the old Preferred
+     programme and sponsored places (0029), with the last 30 days of the shop's ads. The programme moves no shop in the
+     search any more, so the page only offers to leave it. Joining it changes the shop's commission to the platform's rate for it (ads.set_preferred, which also
      checks the score and open overbookings); bookings made before keep theirs. Clicks are priced at the bid of the moment;
      nothing is charged yet (docs/FINANCE-PLAN.md). ---------- */
   const promoOf = async (tx, sid) => {
     const [x] = await tx`
-      select s.is_preferred, s.commission_rate, shop.commission_now(s.id) as commission_now, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
+      select s.is_preferred, ${SHOWN(tx)} as recommended, s.commission_rate, shop.commission_now(s.id) as commission_now, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id
                and e.created_at >= (date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok'))::bigint as spent_today,
              exists (select 1 from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pms_status = 'conflict') as overbooking_open,
@@ -661,11 +663,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id and e.created_at > now() - interval '30 days')::bigint as cost
       from shop.shops s left join ads.shop_promotions p on p.shop_id = s.id and p.archived_at is null where s.id = ${sid}`;
     const st = await settingsOf(tx);
-    return { preferred: x.isPreferred, ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday),
+    return { preferred: x.isPreferred, recommended: x.recommended, ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday),
       commissionRate: Number(x.commissionNow), baseRate: Number(x.commissionRate),   // what a booking made now is charged: a promo rate (0058) while one runs, else the base rate
       minScore: Number(st['preferred.min_score']), score: x.reviewScore == null ? null : Number(x.reviewScore), overbookingOpen: x.overbookingOpen,
       stats: { days: 30, views: x.views, clicks: x.clicks, cost: Number(x.cost) } };
   };
+  r.get('/badge', (c) => asShop(c, async (tx) => c.json(await myBadge(tx, c.get('shopId')))));
   r.get('/promote', (c) => asShop(c, async (tx) => c.json(await promoOf(tx, c.get('shopId')))));
   const PromoIn = z.object({ preferred: z.boolean().optional(), ads: z.boolean().optional(),
     dailyBudget: z.number().int().min(0).max(100000000).nullable().optional(),

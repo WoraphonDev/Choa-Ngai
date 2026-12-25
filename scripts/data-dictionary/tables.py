@@ -186,7 +186,7 @@ table('shop', 'shops', 'ร้านเช่า (เทียบได้กั
        money('deposit_per_bike', 'มัดจำต่อคันที่ร้านเก็บตอนรับรถ'),
        F('cancel_notice_hours', 'smallint', '', '', False, 'ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง (ค่าเริ่มต้นของแพ็กเกจยืดหยุ่น)', default='24', nonneg=True),
        F('commission_rate', 'numeric', '5,4', '', False, 'ค่าคอมมิชชัน 0.1200 = 12%', default='0.1200', check='commission_rate between 0 and 1'),
-       F('is_preferred', 'boolean', '', '', False, 'อยู่ในโปรแกรมร้านแนะนำ (คอมมิชชันสูงกว่า)', default='false'),
+       F('is_preferred', 'boolean', '', '', False, 'อยู่ในโปรแกรมเดิมที่จ่ายค่าคอมสูงกว่า · ไม่มีผลกับป้ายและอันดับแล้ว (0102)', default='false'),
        F('auto_reply_enabled', 'boolean', '', '', False, 'เปิดตอบอัตโนมัติสำหรับคำถามที่พบบ่อย', default='false'),
        F('review_score', 'numeric', '3,1', '', True, 'คะแนนรีวิวเฉลี่ยเต็ม 10 (คำนวณจาก booking.reviews)', check='review_score between 0 and 10'),
        F('review_count', 'integer', '', '', False, 'จำนวนรีวิว', default='0', nonneg=True),
@@ -493,7 +493,8 @@ table('msg', 'messages', 'ข้อความในบทสนทนา เ�
        F('contact_open', 'boolean', '', '', True, 'ตอนส่ง ลูกค้ามีการจองที่ยืนยันกับร้านนี้ไหม (0096) · false = บังช่องทางติดต่อทั้งหมด · true = บังเฉพาะลิงก์ที่ไม่ใช่ Google Maps · Null = ข้อความก่อน 0096 ไม่ถูกบัง', since='0096_chat_contacts'),
        F('hidden_kinds', 'text[]', '', '', True, 'ชนิดที่ถูกบังตอนส่ง: phone account email link map ไม่เก็บเบอร์ (0096) · map = ลิงก์ Google Maps ก่อนจ่าย ไม่นับเป็นสัญญาณร้าน (0097) · Null = ไม่ถูกบัง', since='0096_chat_contacts'),
        F('image_key', 'text', '', '', True, 'รูปที่ส่ง ที่เก็บส่วนตัว (0096) · ส่งและดูได้เมื่อมีการจองที่ยืนยัน', since='0096_chat_contacts'),
-       F('client_key', 'uuid', '', '', True, 'รหัสของการกดส่งครั้งนั้น ส่งซ้ำได้ข้อความเดียว (0096)', since='0096_chat_contacts')],
+       F('client_key', 'uuid', '', '', True, 'รหัสของการกดส่งครั้งนั้น ส่งซ้ำได้ข้อความเดียว (0096)', since='0096_chat_contacts'),
+       F('is_courtesy', 'boolean', '', '', False, 'ไม่นับตอนวัดการตอบแชตของร้าน (0102) ตั้งตอนส่ง · ลูกค้า: มีแค่ขอบคุณ รับทราบ หรืออีโมจิ (src/data/courtesy.js) · ตอบอัตโนมัติ: คำตอบรับทั่วไปว่าได้รับข้อความแล้ว', default='false', since='0102_shop_badge')],
       footer='log', indexes=[('thread_id', 'created_at')],
       source='thread messages ใน src/store.js')
 
@@ -661,7 +662,7 @@ table('sys', 'settings', 'ค่าตั้งค่ากลางของแ
       [ID()],
       [F('key', 'text', 60, 'UK', False, 'รหัสที่โค้ดใช้อ้าง เช่น commission.rate · เพิ่มรหัสใหม่ด้วย migration พร้อมโค้ดที่ใช้',
          check="key ~ '^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$'"),
-       F('group_code', 'text', 20, '', False, 'หมวด ใช้จัดกลุ่มในหน้าตั้งค่า', values=['commission', 'pricing', 'review', 'seo', 'legal', 'booking', 'company', 'site', 'ads', 'new_shop', 'notify', 'backoffice']),
+       F('group_code', 'text', 20, '', False, 'หมวด ใช้จัดกลุ่มในหน้าตั้งค่า', values=['commission', 'pricing', 'review', 'seo', 'legal', 'booking', 'company', 'site', 'ads', 'new_shop', 'notify', 'backoffice', 'badge']),
        F('name_th', 'text', 100, '', False, 'ชื่อที่แสดงในหลังบ้าน'),
        F('description_th', 'text', 500, '', True, 'ค่านี้มีผลกับอะไร'),
        F('value_type', 'text', 10, '', False, 'ชนิดค่า ใช้ตรวจตอนแก้ · percent เก็บเป็นสัดส่วน 0–1 · money เก็บเป็นสตางค์', values=SETTING_TYPES),
@@ -1090,6 +1091,22 @@ table('booking', 'team_returns', 'การคืนรถที่ทีมง�
       footer='std', checks=[('after_due', '((created_at >= due_at))', '')],
       status='มีแล้ว (migration 0087)', rls=True, since='0087_late_returns', manual=True)
 
+table('shop', 'shop_badges', 'ผลตรวจเกณฑ์ป้ายร้านแนะนำล่าสุดของแต่ละร้าน (0102) · 1 ร้าน 1 แถว · เขียนโดย server/lib/shop-badge.js · ประวัติอยู่ใน sys.audit_log',
+      [ID(), F('shop_id', 'uuid', '', 'FK,UK', False, 'ร้าน (1 ร้าน 1 แถว)', ref='shop.shops')],
+      [F('given_at', 'timestamptz', '', '', True, 'ได้ป้ายครั้งล่าสุดเมื่อ'),
+       F('ended_at', 'timestamptz', '', '', True, 'ป้ายครั้งล่าสุดถูกถอดเมื่อ (ตามเกณฑ์หรือทีมงานถอด)'),
+       F('warned_at', 'timestamptz', '', '', True, 'เตือนว่าไม่ผ่านเกณฑ์เมื่อ · Null = ไม่มีคำเตือน'),
+       F('ends_on', 'date', '', '', True, 'วันที่จะถอดถ้ายังไม่ผ่าน: วันที่ 1 แรกที่ครบ 1 เดือนหลังเตือน (เวลาไทย)'),
+       F('failing', 'text[]', '', '', True, 'เกณฑ์ที่ไม่ผ่านตอนตรวจล่าสุด: score rentals cancels returns chat documents'),
+       F('checked_month', 'date', '', '', True, 'รอบวันที่ 1 ของเดือนไหนที่ตรวจแล้ว กันตรวจซ้ำในเดือนเดียวกัน'),
+       F('checked_at', 'timestamptz', '', '', True, 'ตรวจล่าสุดเมื่อ'),
+       F('numbers', 'jsonb', '', '', True, 'ตัวเลขของร้านตอนตรวจล่าสุด (shop.badge_numbers)'),
+       F('removed_at', 'timestamptz', '', '', True, 'ทีมงานถอดป้ายเมื่อ · มีค่า = ไม่ได้ป้ายคืนเองจนกว่าทีมงานจะยกเลิกการถอด'),
+       F('removed_reason', 'text', 300, '', True, 'เหตุผลที่ทีมงานถอด 5–300 ตัวอักษร ร้านเห็น'),
+       F('removed_by', 'uuid', '', 'FK', True, 'ทีมงานที่ถอด ร้านไม่เห็นว่าใคร', ref='core.users')],
+      footer='std', checks=[('warning', '((warned_at IS NULL) = (ends_on IS NULL))', ''), ('removed', '((removed_at IS NULL) = (removed_reason IS NULL))', '')],
+      status='มีแล้ว (migration 0102)', rls=True, since='0102_shop_badge', manual=True)
+
 table('shop', 'contact_notes', 'บันทึกการติดต่อของทีมงานกับร้าน (0058) · ร้านไม่เห็น · เขียนที่หน้าร้านในหลังบ้าน (การ์ดด้านซ้าย และแท็บ บันทึก)',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้านที่ติดต่อ', ref='shop.shops')],
       [F('channel · รหัสใน catalog.choices รายการ contact_channel (0062)', 'text', '', '', False, 'ช่องทาง: call โทร · line LINE · email อีเมล · visit เข้าพบ · note บันทึกเฉยๆ', default="'note'::text"),
@@ -1434,7 +1451,9 @@ LATER = {
         F('closes_on', 'date', '', '', True, 'วันที่คาดว่าร้านจะปิด = วันคืนรถของการจองสุดท้ายที่ยังไม่จบ (เวลาไทย) · งานเบื้องหลังปรับตามการจองที่เหลือ', since='0059_shop_closing_audit_search'),
         F('closed_at', 'timestamptz', '', '', True, 'เวลาที่ร้านปิดถาวร (status closed) · Null เมื่อเปิดคืน', since='0059_shop_closing_audit_search'),
         F('close_reason', 'text', 500, '', True, 'เหตุผลที่ปิดร้าน ส่งให้เจ้าของร้านในอีเมลและแสดงในแถบบนเว็บร้าน', check='length(close_reason) between 5 and 500', since='0059_shop_closing_audit_search'),
-        F('close_reminded_on', 'date', '', '', True, 'วันที่ส่งอีเมลเตือน 7 วันก่อนร้านปิด · กันส่งซ้ำ', since='0059_shop_closing_audit_search')],
+        F('close_reminded_on', 'date', '', '', True, 'วันที่ส่งอีเมลเตือน 7 วันก่อนร้านปิด · กันส่งซ้ำ', since='0059_shop_closing_audit_search'),
+        F('is_recommended', 'boolean', '', '', False, 'ได้ป้ายร้านแนะนำจากผลงาน (0102) ระบบให้และถอดตามเกณฑ์ ทีมงานถอดเองได้ · แสดงเมื่อร้านเปิดรับจองและค่าตั้ง badge.on เปิด', default='false', since='0102_shop_badge'),
+        F('in_plus', 'boolean', '', '', False, 'อยู่ในร้านแนะนำพลัส (0102) เฉพาะร้านที่มีป้าย', default='false', since='0102_shop_badge')],
 }
 for _t in T:
     _t['body'] += LATER.pop((_t['schema'], _t['name']), [])

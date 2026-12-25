@@ -38,7 +38,7 @@ import { customerExtensionRoutes } from './extensions.js';
 
 /* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
    counters, the team's remark and the reminders' bookkeeping (QA L24) */
-const INTERNAL = ['unconfirmed', 'readAt', 'commissionRate', 'commissionAmount', 'createdBy', 'updatedBy', 'pinFailedCount', 'pinLastFailedAt', 'remark',
+const INTERNAL = ['unconfirmed', 'customerPaid', 'readAt', 'commissionRate', 'commissionAmount', 'createdBy', 'updatedBy', 'pinFailedCount', 'pinLastFailedAt', 'remark',
   'customerLanguage', 'remindedPickupAt', 'remindedReturnAt', 'reviewAskedAt'];
 export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).filter(([k]) => !INTERNAL.includes(k))) : b);
 /** a booking as its traveller sees it, with its booking fee in baht (0085: bookingFee, payTotal; neither on a booking from
@@ -74,6 +74,7 @@ export async function bookingDetail(tx, where) {
            (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source) order by t.id), '[]')
               from booking.tax_invoices t where t.later_booking_id = b.id and t.archived_at is null) as later_tax_invoices,   -- 0099: for an extension after the first was issued
            floor(b.rental_days * b.extend_free_times)::int as extend_free_days,
+           booking.customer_paid(b.id) as customer_paid,   -- 0104: that the booking fee is paid, never how much: for the shop
            booking.tax_invoice_can(b.id) as tax_can,   -- may the shop issue one for this money (data/tax-invoice.js taxState)
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
@@ -383,6 +384,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
       if (input.expected.totalAmount !== total || input.expected.bookingFee !== now.fee) fail(409, 'price_changed', { totalAmount: total, ...feeOut(total, now, fee.terms.vatRegistered) });
     }
     const pin = newPin();
+    const delivered = addons.some((a) => a.code === 'delivery');   // where to bring the bike only with the delivery booked: taken out, or not moved along to another shop, the shop is told no address (bug ลค-03)
 
     let booking;
     for (let attempt = 0; !booking && attempt < 5; attempt++) {
@@ -394,7 +396,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
           ${discount}, ${total}, ${payNow}, ${payAtShop}, ${shop.depositPerBike * bikes},
           ${payNow > 0 ? 'pay_now' : 'at_shop'},
           ${refundable.length ? tx`${pickAt}::timestamptz - make_interval(hours => ${Math.min(...refundable)})` : null},
-          ${input.deliveryAddress || null}, ${(input.deliveryAddress && input.arrivalNote) || null}, ${input.specialRequest || null}, ${shop.commissionRate}, ${Math.round(total * shop.commissionRate)},
+          ${(delivered && input.deliveryAddress) || null}, ${(delivered && input.deliveryAddress && input.arrivalNote) || null}, ${input.specialRequest || null}, ${shop.commissionRate}, ${Math.round(total * shop.commissionRate)},
           ${pack?.pkg.id ?? null}, ${off}, shop.rules_json(${shop.id}), ${fee ? 'awaiting_payment' : 'confirmed'}, ${!!fee})   /* the shop's rules as they are today: later changes leave this booking as it is (0065) */
         on conflict (ref_no) do nothing
         returning id, ref_no, shop_id`;

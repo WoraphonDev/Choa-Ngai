@@ -53,6 +53,13 @@ export const SETTINGS = {
   'reminder.pickup_hours': 26, 'reminder.return_hours': 14, 'reminder.review_after_hours': 20,
   'admin.pickup_overdue_hours': 3, 'admin.low_review_score': 5, 'admin.question_waiting_days': 2, 'admin.no_show_days': 90,
   'shop_closing.notice_days': 7,
+  /* ป้ายร้านแนะนำ (0102, src/badge.js): a shop's work over badge.days, with two sets of how many reviews and rentals */
+  'badge.on': true,                      // off: no badge shows, none counts in the ranking
+  'badge.stage': 'launch',               // which set: 'launch' or 'later'; the team switches it
+  'badge.launch_reviews': 2, 'badge.launch_rentals': 3, 'badge.later_reviews': 5, 'badge.later_rentals': 10,
+  'badge.min_score': 8, 'badge.cancel_max': 1, 'badge.cancel_over': 50, 'badge.cancel_share': 0.02,
+  'badge.returns_on_time': 0.9, 'badge.return_hours': 24, 'badge.chat_on_time': 0.9, 'badge.chat_hours': 24, 'badge.days': 90,
+  'badge.new_shop_days': 60,             // "ร้านใหม่" for this many days, the day the team opened the shop being day 1
   'legal.document_keep_days': 90,        // an application's papers are deleted this long after the team decided
 };
 /** the setting that prices full insurance for a bike of this engine size */

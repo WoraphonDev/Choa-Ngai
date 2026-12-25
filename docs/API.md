@@ -188,6 +188,9 @@ POST /api/bookings
 - เป็นราคาต่อ 1 คัน **ห้ามบวกค่าจองของหลายคันเอง** เพราะขั้นต่ำคิดต่อการจอง ใช้ `POST /api/bookings/quote` `{ shop, from, to, pick, drop, lines, addons, package? }` (ไม่ต้องล็อกอิน ไม่จองและไม่กันรถ) → `{ quote: { days, rentAmount, addonsAmount, packageDiscount, totalAmount, payAtShopAmount, depositAmount, bookingFee, payTotal } }` · ผิดพลาดแบบเดียวกับการจอง
 - `maxPerDay` ของ `/api/search` เทียบกับ `payPerDay` ให้ตรงกับราคาที่แสดง · `package` ใน `/api/bookings/quote` ไม่ต้องมี `departureId` และ `day` · `/api/packages` มี `bookingFee` ของราคาเริ่มต้น (ค่าเช่าขั้นต่ำ − ส่วนลด)
 - `POST /api/bookings/find` มี `bookingFee: { amount }` และ `payTotal` เมื่อการจองมีค่าจอง (0098)
+- คำตอบการจองฝั่งร้านมี `customerPaid` (0104) = ลูกค้าจ่ายค่าจองแล้วหรือไม่ ไม่บอกยอด · การจองก่อนมีค่าจองได้ `false`
+- `GET /api/admin/reports`: `totals`, `previous`, `months[]`, `byCity[]` มี `fees: { collected, refunds, net }` (บาท) แยกจาก `value` ซึ่งเป็นค่าเช่า · นับตามวันที่จ่ายค่าจอง · การจองที่ย้ายร้านนับครั้งเดียวที่การจองล่าสุด
+- `POST /api/bookings`: `deliveryAddress` และ `arrivalNote` ถูกเก็บเมื่อ `addons` มี `delivery` เท่านั้น · `GET /api/me/export` แสดงข้อความแชตตามที่ห้องแชตบังอยู่ตอนนั้น
 - หน้าเว็บไม่คิดค่าจองเอง: สูตรอยู่ที่ `src/data/booking-fee.js` เซิร์ฟเวอร์และโหมดตัวอย่างใช้ไฟล์เดียวกัน · อีเมลยืนยันถึงลูกค้าบอกค่าเช่า ค่าจองที่จ่ายแล้ว และยอดรวม อีเมลร้านไม่มี
 - `POST /api/bookings` รับ `expected: { totalAmount, bookingFee }` (ไม่บังคับ) = ยอดที่ลูกค้าเห็น ถ้าไม่ตรงตอบ 409 `price_changed` พร้อมยอดใหม่ และยังไม่จอง
 - การจองของลูกค้ามี `bookingFee` และ `payTotal` · ไม่มีสองช่องนี้ = การจองก่อนมีค่าจอง (ไม่มีแถวใน `booking.booking_fees`) · `totalAmount` ยังเป็นค่าเช่า + บริการเสริม − ส่วนลดแพ็กเกจเหมือนเดิม
@@ -231,7 +234,8 @@ POST /api/bookings
 | GET | `/api/partner/guides` | คู่มือจุดหมายของเมืองร้าน: `{ city, districts, places, tips, counts }` · `tips` ของร้านนี้ (ยกเว้นที่ถอนแล้ว) พร้อม `status: pending\|published\|rejected` และ `reviewNote` จากทีม |
 | POST | `/api/partner/guides/tips` `{ section, scope: city\|district\|place, area?, language: th\|en, body, sourceUrl? }` | ส่งเคล็ดลับให้ทีมตรวจ (**เจ้าของหรือผู้จัดการ**, เมืองของร้านเท่านั้น, `body` 20–1,000 ตัวอักษร) → `201` สถานะ `pending` · `section: documents` ต้องมี `sourceUrl` (`422 source_required`) ที่เป็น https ของหน่วยงานราชการ .go.th / .or.th / gov (`422 source_not_official`) · ย่านหรือสถานที่ไม่อยู่ในเมือง `422 unknown_area` · รอตรวจเกิน 5 ข้อ `409 too_many_pending` · บันทึก `tip.create` ลง audit log |
 | DELETE | `/api/partner/guides/tips/:id` | ถอนเคล็ดลับที่รอตรวจหรือเผยแพร่แล้ว (สถานะ `withdrawn`, ไม่ลบจริง) · ไม่ใช่ของร้าน `404` · บันทึก `tip.withdraw` |
-| GET | `/api/partner/promote` | โปรโมตร้าน `{ preferred, ads, bid (สตางค์), dailyBudget (สตางค์หรือ null), spentToday (สตางค์), commissionRate (ที่ใช้กับการจองตอนนี้ รวมค่าคอมโปร 0058), baseRate (อัตราปกติของร้าน), minScore, score, overbookingOpen, stats: { days: 30, views, clicks, cost } }` |
+| GET | `/api/partner/badge` | ป้ายร้านแนะนำจากผลงาน 90 วันของร้าน (0102): `{ on, has, shown, givenAt, warnedAt, endsOn, removedAt, removedReason, limits, numbers, failing: [score\|rentals\|cancels\|returns\|chat\|documents], late: [{ kind: return\|chat, ref?, threadId?, since, doneAt, byTeam? }] }` · คิดตอนเปิดดู ไม่มีค่าใช้จ่ายและไม่ต้องสมัคร |
+| GET | `/api/partner/promote` | โปรโมตร้าน `{ preferred (โปรแกรมเดิม ไม่มีผลกับอันดับแล้ว), recommended (มีป้ายและแสดงอยู่), ads, bid (สตางค์), dailyBudget (สตางค์หรือ null), spentToday (สตางค์), commissionRate (ที่ใช้กับการจองตอนนี้ รวมค่าคอมโปร 0058), baseRate (อัตราปกติของร้าน), minScore, score, overbookingOpen, stats: { days: 30, views, clicks, cost } }` |
 | PUT | `/api/partner/promote` `{ preferred?, ads?, bid?, dailyBudget? } · งบต่อวัน 0–100,000,000 สตางค์ หรือ null ไม่จำกัด` | เปลี่ยน (เจ้าของ/ผู้จัดการ) · bid 100–2000 สตางค์ต่อคลิก · เข้าโปรแกรมร้านแนะนำ: คะแนนต่ำกว่าเกณฑ์ `409 score_too_low` มีการจองซ้อนค้าง `409 overbooking_open` · ค่าคอมมิชชันของร้านเปลี่ยนเป็น `commission.preferred_rate` / `commission.rate` (ผ่าน `ads.set_preferred` ร้านตั้งอัตราเองไม่ได้) · บันทึก audit `shop.promote` |
 | GET · PUT | `/api/partner/auto-reply` `{ on }` | ตอบอัตโนมัติในแชต เปิด/ปิด (เปลี่ยนได้เฉพาะเจ้าของ/ผู้จัดการ) · บันทึก audit `shop.auto_reply` |
 | GET | `/api/partner/team` | พนักงาน `{ role, members: [{ id, name, email, role, since, me }], invites: [{ id, email, role, expiresAt, sentAt, expired }] }` · พนักงาน (staff) ได้ `invites: []` (0030) |
@@ -360,7 +364,11 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | GET | `/shops/:id/setup` | ร้านใหม่: ข้อมูลทั้งหมด รุ่นรถ เจ้าของ และ `steps` ที่ยังขาด |
 | PUT | `/shops/:id/open` | `{ reason }` เปิดร้านใหม่ (ต้องครบทุกข้อ, `409 not_ready`) เจ้าของได้อีเมล |
 | GET | `/shop-signals` · `/shop-signals/:id` | สัญญาณร้านที่ชวนนัดนอกระบบ 90 วัน (0097): `{ days, median, shops: [{ contacts, auto, booked, cancelled, share, step }] }` · รายร้านมีเลขการจองหรือเลขห้องแชต ไม่มีข้อความหรือเบอร์ · `share: null` = ไม่มีการจอง ไม่อยู่ในค่ากลาง |
-| POST | `/shop-signals/:id/steps` | `{ step: talk\|warn, reason }` บันทึกขั้น · `warn` ส่งเหตุผลถึงเจ้าของร้านทางอีเมลและกระดิ่ง · พักร้านใช้ `PUT /shops/:id/status` |
+| POST | `/shop-signals/:id/steps` | `{ step: talk\|warn\|badge, reason }` บันทึกขั้น · `badge` ถอดป้ายร้านแนะนำ (admin ยืนยันตัวใหม่) · `warn` ส่งเหตุผลถึงเจ้าของร้านทางอีเมลและกระดิ่ง · พักร้านใช้ `PUT /shops/:id/status` |
+| GET | `/badges` · `/shops/:id/badge` | ป้ายร้านแนะนำ (0102): รายชื่อร้านที่มีป้าย ถูกเตือน และถูกทีมงานถอด พร้อมเกณฑ์สองชุด · รายร้านคือตัวเลขตอนนี้เทียบเกณฑ์ |
+| POST | `/badges/preview` | `{ changes: { 'badge.stage': 'later' } }` → `{ shops }` ร้านที่มีป้ายและจะไม่ผ่านถ้าใช้ค่านี้ ยังไม่บันทึกอะไร · เปลี่ยนจริงที่ `PUT /settings/:key` ซึ่งเตือนร้านที่หลุดในครั้งเดียวกัน |
+| POST | `/badges/check` · `/shops/:id/badge/check` | ตรวจทุกร้านหรือร้านเดียวตอนนี้ → `{ given, warned, cleared, ended }` ร้านที่ผ่านได้ป้าย ร้านที่หลุดได้คำเตือน ไม่ถอดทันที |
+| POST | `/shops/:id/badge/remove` · `/allow` | `{ reason }` (admin ยืนยันตัวใหม่) ถอดทันทีและไม่คืนเอง · `allow` ยกเลิกการถอด · `409 badge_already_removed` `409 badge_not_removed` |
 | PUT | `/shops/:id/return` | `{ note }` ส่งกลับให้ร้านแก้ ร้านเห็นข้อความในเว็บร้านและอีเมล |
 | DELETE | `/shops/:id` | `{ reason }` **admin** ยกเลิกร้านที่ไม่มีการจองเลย (เก็บไว้ ตั้ง archived_at) |
 | DELETE | `/shops/:id/photos/:photo` | `{ reason }` ซ่อนรูปร้านที่ไม่เหมาะสม (ไฟล์ยังเก็บไว้) · `/shops/:id/setup` ส่ง `photos` ด้วย |
