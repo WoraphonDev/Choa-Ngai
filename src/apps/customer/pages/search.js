@@ -1,7 +1,7 @@
 /* ผลการค้นหา — shops with a bike free for the dates: filters down the side, one card per shop with its best offer. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
+import { FACILITIES, KINDS, MODELS, kindsOf, kindsFromLink, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
@@ -15,28 +15,24 @@ import { bindPriceWords, priceWords, savedTag, savedWords } from '../price-words
 import { dayPrice, loadProblem, shopTooShort } from '../../../page-words.js';
 
 const PAGE = 6;
-const blank = () => ({ price: null, plan: [], types: [], gears: [], cc: [], score: [], fac: [] });
+const blank = () => ({ price: null, plan: [], types: [], gears: [], score: [], fac: [] });   // types: the groups of catalog.js KINDS · gears: ['auto'] or nothing · score: one at most
 /* kept between visits, so coming back from a shop shows the same list */
-const view = { sort: 'rec', page: 1, f: blank(), typeFromLink: '', map: false, follow: true, area: null };   // area: the part of the map being searched
+const view = { sort: 'rec', page: 1, f: blank(), typeFromLink: '', map: false, follow: true, area: null, moreFac: false };   // area: the part of the map being searched
 const AD_EVERY = 4;   // a sponsored place on top of the list, after the second shop, then after every fourth
 /** n = how many shops are above the place */
 const isAdSpot = (n) => n === 2 || (n > 2 && (n - 2) % AD_EVERY === 0);
 const SORTS = [['rec', T('แนะนำ')], ['price', T('ราคาต่ำสุด')], ['score', T('คะแนนสูงสุด')], ['near', T('ใกล้ใจกลาง')]];
 /* the budget slider runs to the dearest bike any shop rents (a day of it, booking fee included, as the cards say it), so no bike falls outside it */
 const PRICE = { min: 100, max: Math.max(500, Math.ceil(Math.max(0, ...store.shops().flatMap((x) => x.fleet.map((l) => dayPrice(l) ?? 0))) / 100) * 100), step: 50 };
-const PLAN_F = [['free', T('ยกเลิกฟรี · จ่ายที่ร้าน')], ...(store.planOpen('full') ? [['full', T('รวมประกันเต็มรูปแบบ')]] : [])];
-const SCORE_F = [['9', T('ยอดเยี่ยม: 9 ขึ้นไป')], ['8', T('ดีมาก: 8 ขึ้นไป')], ['7', T('ดี: 7 ขึ้นไป')]];
-/* the services travellers filter by most first, then any other the back office added (catalog.facilities) */
-const TOP_FAC = ['delivery', 'nopassport', 'helmet2', 'roadside', 'card', 'port', 'late', 'newbikes'];
-const FAC_F = [...TOP_FAC.filter((k) => FACILITIES[k]), ...Object.keys(FACILITIES).filter((k) => !TOP_FAC.includes(k))];
-const GROUPS = [
-  ['plan', T('ตัวกรองยอดนิยม'), PLAN_F],
-  ['types', T('ประเภทรถ'), TYPES.map(([id, l]) => [id, l])],
-  ['gears', T('ระบบเกียร์'), GEARS],
-  ['cc', T('ขนาดเครื่องยนต์'), CC_BANDS.map(([id, l]) => [id, l])],
-  ['score', T('คะแนนรีวิว'), SCORE_F],
-  ['fac', T('บริการของร้าน'), FAC_F.map((k) => [k, facLabel(k)])],
-];
+/* what a plan gives, only where shops sell more than one: with one plan every shop has it */
+const PLAN_F = store.planOpen('full') || store.planOpen('nonref') ? [['free', T('ยกเลิกฟรี · จ่ายที่ร้าน')], ...(store.planOpen('full') ? [['full', T('รวมประกันเต็มรูปแบบ')]] : [])] : [];
+const SCORE_F = [['8', T('8 ขึ้นไป')], ['9', T('9 ขึ้นไป')]];
+/* the services travellers ask for most; the rest, and any the back office adds (catalog.facilities), open on a button */
+const TOP_FAC = ['delivery', 'nopassport', 'helmet2', 'english', 'roadside'].filter((k) => FACILITIES[k]);
+const MORE_FAC = Object.keys(FACILITIES).filter((k) => !TOP_FAC.includes(k));
+/** what a filter is called, for the row of picked ones above the list */
+const filterName = (g, v) => ({ plan: () => PLAN_F.find(([id]) => id === v)?.[1], types: () => KINDS.find(([id]) => id === v)?.[1], gears: () => T('เฉพาะเกียร์ออโต้'),
+  score: () => T('คะแนน {n} ขึ้นไป', { n: v }), fac: () => facLabel(v), price: () => `${baht(view.f.price[0])} – ${baht(view.f.price[1])}` })[g]() ?? v;
 
 /** Take the search from the address (a shared link) into the store, once per change. */
 function sync(route) {
@@ -48,7 +44,7 @@ function sync(route) {
   if (!/^\d{4}-\d\d-\d\d$/.test(next.to) || next.to < next.from) next.to = iso(addDays(next.from, 3));
   if (['city', 'from', 'to', 'pick', 'drop'].some((k) => next[k] !== s[k])) store.setSearch(next);
   const type = q.get('type') || '';
-  if (type !== view.typeFromLink) { view.typeFromLink = type; if (type) { view.f = { ...blank(), types: [type] }; view.page = 1; } }
+  if (type !== view.typeFromLink) { view.typeFromLink = type; if (type) { view.f = { ...blank(), types: kindsFromLink(type) }; view.page = 1; } }
 }
 
 /** Shops for a search and a set of filters → [{ shop, offers: [{ line, model, left, best }], soldOut }] */
@@ -69,7 +65,7 @@ function compute(s, f) {
     if (s.city && shop.city !== s.city) continue;
     if (f.score.length && shop.score < Math.min(...f.score.map(Number))) continue;
     if (f.fac.some((k) => !shop.facilities.includes(k))) continue;
-    const matched = store.avail(shop, s).filter((a) => (!f.types.length || f.types.includes(a.model.type)) && (!f.gears.length || f.gears.includes(a.model.gear)) && (!f.cc.length || f.cc.includes(ccBand(a.model.cc))));
+    const matched = store.avail(shop, s).filter((a) => (!f.types.length || kindsOf(a.model).some((k) => f.types.includes(k))) && (!f.gears.length || f.gears.includes(a.model.gear)));
     if (!matched.length) continue;
     const open = matched.filter((a) => a.left > 0);
     if (!open.length) { if (!f.price && !f.plan.length) out.push({ shop, offers: [], soldOut: true, minDays: shopTooShort(matched, store.days()) }); continue; }
@@ -88,20 +84,31 @@ function compute(s, f) {
   const free = out.filter((r) => !r.soldOut);
   return [...(by ? free.sort(by) : byRecommended(free, (r) => r.shop)), ...out.filter((r) => r.soldOut)];
 }
-/** How many shops would show with one more box ticked (the number next to each filter). */
-const countWith = (s, group, value) => {
-  const f = { ...view.f, [group]: view.f[group].includes(value) ? view.f[group] : [...view.f[group], value] };
-  return compute(s, f).filter((r) => !r.soldOut).length;
-};
+const free = (s, f) => compute(s, f).filter((r) => !r.soldOut).length;
+/** How many shops have it among those the other filters leave (the number beside each filter). Groups of bikes and scores are one or
+    another, so theirs is counted alone; services add up, so theirs comes on top of the ones picked. */
+const countWith = (s, g, v) => free(s, { ...view.f, [g]: g === 'fac' || g === 'plan' ? [...new Set([...view.f[g], v])] : [v] });
+/** Does any shop have it here on these days, whatever else is picked? One nobody has is not shown. Before the free bikes are in, by what the shops rent. */
+const offered = (s, g, v) => (store.availReady(s) ? free(s, { ...blank(), [g]: [v] }) > 0 : store.shops().some((x) => (!s.city || x.city === s.city)
+  && (g === 'fac' ? x.facilities.includes(v) : g === 'score' ? x.score >= Number(v) : g === 'plan' || x.fleet.some((l) => MODELS[l.model] && (g === 'types' ? kindsOf(MODELS[l.model]).includes(v) : MODELS[l.model].gear === v)))));
 const activeCount = () => Object.entries(view.f).reduce((n, [k, v]) => n + (k === 'price' ? (v ? 1 : 0) : v.length), 0);
 
 /* ---------- HTML ---------- */
+const check = (g, v, name, sub = '') => `<label class="cn-chk"><input type="checkbox" data-g="${g}" value="${v}" ${view.f[g].includes(v) ? 'checked' : ''}><span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><em data-n="${g}:${v}"></em></label>`;
+const scoreSeg = () => C.seg('score', [['', T('ทั้งหมด')], ...SCORE_F], view.f.score[0] || '');
+const group = (name, title, inside) => `<fieldset class="cn-fgroup" data-group="${name}"><legend>${title}</legend>${inside}</fieldset>`;
 const filtersHTML = () => `<div class="cn-filters__in">
   <div class="cn-fgroup cn-fgroup--price"><div data-price></div></div>
-  ${GROUPS.map(([g, title, opts]) => `<fieldset class="cn-fgroup"><legend>${title}</legend>
-    ${opts.map(([v, l]) => `<label class="cn-chk"><input type="checkbox" data-g="${g}" value="${v}" ${view.f[g].includes(v) ? 'checked' : ''}><span>${esc(l)}</span><em data-n="${g}:${v}"></em></label>`).join('')}</fieldset>`).join('')}
+  ${PLAN_F.length ? group('plan', T('ตัวกรองยอดนิยม'), PLAN_F.map(([v, l]) => check('plan', v, l)).join('')) : ''}
+  ${group('types', T('ประเภทรถ'), `${KINDS.map(([v, l, sub]) => check('types', v, l, sub)).join('')}<div class="cn-fauto">${check('gears', 'auto', T('เฉพาะเกียร์ออโต้'), T('สำหรับคนที่เข้าเกียร์ไม่เป็น'))}</div>`)}
+  ${group('fac', T('บริการที่อยากได้'), `${TOP_FAC.map((k) => check('fac', k, facLabel(k))).join('')}<div class="cn-fmore" data-morefac>${MORE_FAC.map((k) => check('fac', k, facLabel(k))).join('')}</div>
+    <button type="button" class="cn-fmorebtn" data-more aria-expanded="false"></button>`)}
+  ${group('score', T('คะแนนรีวิว'), `<div class="cn-fscore" data-score>${scoreSeg()}</div>`)}
   <button type="button" class="gk-btn gk-btn--ghost gk-btn--block" data-clear>${icon('refresh')}<span>${T('ล้างตัวกรองทั้งหมด')}</span></button>
 </div>`;
+/** the picked filters, above the list: a press takes one off */
+const pickedHTML = () => { const on = Object.entries(view.f).flatMap(([g, v]) => (g === 'price' ? (v ? [[g, '']] : []) : v.map((x) => [g, x])));
+  return on.map(([g, v]) => { const name = esc(filterName(g, v)); return `<button type="button" class="gk-chip" data-off="${g}:${esc(v)}" aria-label="${T('เอาออก: {what}', { what: name })}"><span>${name}</span>${icon('close')}</button>`; }).join(''); };
 
 /* ad: false, or where the sponsored place is ('search_top' above the list, 'search_inline' between shops) */
 function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) {
@@ -142,6 +149,8 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
 /* a drawn stand-in for the map until the real one is asked for (it loads a large library) */
 const MAP_ART = `<svg class="cn-mapcard__art" viewBox="0 0 260 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="260" height="120" fill="#e3ede6"/><path d="M-10 88 C40 70 62 112 122 94 S212 60 270 80 V130 H-10z" fill="#bcdfe9"/><path d="M0 30 L260 52 M40 0 L70 120 M150 0 L132 120 M200 0 L226 120 M0 72 L110 60 L260 18" stroke="#fff" stroke-width="5" fill="none"/><path d="M0 30 L260 52 M150 0 L132 120" stroke="#f3d27a" stroke-width="2" fill="none"/><g style="fill:var(--gk-accent)"><circle cx="92" cy="44" r="7"/><circle cx="176" cy="66" r="7"/><circle cx="214" cy="30" r="5" opacity=".6"/><circle cx="52" cy="80" r="5" opacity=".6"/></g></svg>`;
 
+export const searchParts = { view, blank, compute, countWith, offered, sync, filtersHTML, pickedHTML };   // for search-filters.test.js
+
 export default {
   head: (sub, app, route) => {
     sync(route);
@@ -171,6 +180,7 @@ export default {
         </div>
         <div class="cn-sortrow"><span>${T('เรียงตาม')}</span><div class="cn-sort">${C.seg('sort', SORTS, view.sort, { size: 'sm' })}</div></div>
         <p class="cn-rank" id="cn-rank" ${view.sort === 'rec' ? '' : 'hidden'}>${icon('info')}<span>${T('อันดับ "แนะนำ" แสดงร้านแนะนำที่จ่ายเพื่ออันดับที่ดีขึ้นก่อน ตามด้วยร้านแนะนำอื่น แล้วร้านทั่วไป แต่ละกลุ่มเรียงตามคะแนนและจำนวนรีวิว ร้านที่มีป้าย "โฆษณา" จ่ายเงินเพื่อแสดงในตำแหน่งนั้น')}</span></p>
+        <div class="cn-picked" id="cn-picked" role="group" aria-label="${T('ตัวกรองที่เลือกอยู่')}" hidden></div>
         <div id="cn-note"></div>
         <div id="cn-list" class="cn-list"></div>
         <div id="cn-pager" class="cn-pager"></div>
@@ -334,11 +344,28 @@ export default {
       if (list.length > PAGE) pager = C.pagination(pEl, { total: list.length, pageSize: PAGE, page: view.page, sizes: null, info: true, onChange: (p) => { view.page = p; draw(); el.querySelector('.cn-results').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
       const n = activeCount(); [...el.querySelectorAll('#cn-fbtn .gk-badge'), ...mapWrap.querySelectorAll('[data-filters] .gk-badge')].forEach((badge) => { badge.hidden = !n; badge.textContent = n; });
       document.querySelectorAll('.cn-filters__in').forEach(paintCounts);
+      const picked = el.querySelector('#cn-picked'); picked.innerHTML = pickedHTML(); picked.hidden = !n;
     };
-    const paintCounts = (root) => root.querySelectorAll('[data-n]').forEach((em) => {
-      const [g, v] = em.dataset.n.split(':'); const n = countWith(s, g, v);
-      em.textContent = n; em.closest('.cn-chk').classList.toggle('is-none', !n && !view.f[g].includes(v));
-    });
+    /* the panel after any change: what is picked, how many shops each has, what nobody here has (left out) and what the other filters rule out (dimmed, in its place) */
+    const paintCounts = (root) => {
+      const ready = store.availReady(s);
+      root.querySelectorAll('[data-n]').forEach((em) => {
+        const [g, v] = em.dataset.n.split(':'), on = view.f[g].includes(v), n = ready ? countWith(s, g, v) : null, row = em.closest('.cn-chk');
+        em.textContent = n == null ? '' : T(n === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n }); row.querySelector('input').checked = on;
+        row.classList.toggle('is-none', n === 0 && !on); row.hidden = !on && !offered(s, g, v);
+      });
+      /* the other services: closed, except the ones picked */
+      const more = [...root.querySelectorAll('[data-morefac] .cn-chk')].filter((x) => !x.hidden), btn = root.querySelector('[data-more]'), rest = more.filter((x) => !x.querySelector('input').checked);
+      if (!view.moreFac) rest.forEach((x) => { x.hidden = true; });
+      btn.hidden = !rest.length; btn.setAttribute('aria-expanded', view.moreFac); btn.textContent = view.moreFac ? T('ย่อบริการอื่น') : T('ดูบริการอื่นอีก {n} อย่าง', { n: rest.length });
+      root.querySelector('.cn-fauto').hidden = root.querySelector('.cn-fauto .cn-chk').hidden;
+      /* the score: drawn again only when it is not what the buttons say, so the thumb slides when they are pressed */
+      const box = root.querySelector('[data-score]'), now = view.f.score[0] || '';
+      if (box.querySelector('[aria-pressed="true"]')?.dataset.v !== now) { box.innerHTML = scoreSeg(); wireScore(box); }
+      box.querySelectorAll('[data-v]').forEach((b) => { const v = b.dataset.v; if (!v) return; b.hidden = v !== now && !offered(s, 'score', v); b.classList.toggle('is-none', ready && v !== now && !countWith(s, 'score', v)); });
+      root.querySelectorAll('[data-group]').forEach((x) => { x.hidden = ![...x.querySelectorAll('.cn-chk, [data-score] [data-v]:not([data-v=""])')].some((y) => !y.hidden); });
+    };
+    const wireScore = (box) => C.bindSeg(box, (name, v) => { view.f.score = v ? [v] : []; view.page = 1; draw(); });
 
     /* filters: the same panel in the side column and, on a phone, in a bottom sheet */
     const wire = (root) => {
@@ -351,25 +378,35 @@ export default {
       root.addEventListener('change', (e) => {
         const g = e.target.dataset?.g; if (!g) return;
         view.f[g] = e.target.checked ? [...new Set([...view.f[g], e.target.value])] : view.f[g].filter((x) => x !== e.target.value);
+        if (g === 'fac' && MORE_FAC.includes(e.target.value)) view.moreFac = true;   // one let go of stays where it is
         view.page = 1; draw();
-        document.querySelectorAll(`.cn-filters__in input[data-g="${g}"][value="${e.target.value}"]`).forEach((i) => { i.checked = e.target.checked; });
       }, { signal: ac.signal });
-      root.addEventListener('click', (e) => { if (e.target.closest('[data-clear]')) clear(); }, { signal: ac.signal });
+      root.addEventListener('click', (e) => {
+        if (e.target.closest('[data-clear]')) clear();
+        else if (e.target.closest('[data-more]')) { view.moreFac = !view.moreFac; document.querySelectorAll('.cn-filters__in').forEach(paintCounts); }
+      }, { signal: ac.signal });
+      wireScore(root.querySelector('[data-score]')); paintCounts(root);
       return () => { ac.abort(); slider?.destroy?.(); sliders.delete(slider); };
     };
     const clear = () => {
       view.f = blank(); view.page = 1;
-      document.querySelectorAll('.cn-filters__in input[type="checkbox"]').forEach((i) => { i.checked = false; });
       sliders.forEach((sl) => sl?.set?.([PRICE.min, PRICE.max], { silent: true }));
       draw();
     };
+    el.querySelector('#cn-picked').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-off]'); if (!b) return;
+      const [g, v] = b.dataset.off.split(':'), at = [...b.parentElement.children].indexOf(b);
+      if (g === 'price') { view.f.price = null; sliders.forEach((sl) => sl?.set?.([PRICE.min, PRICE.max], { silent: true })); } else view.f[g] = view.f[g].filter((x) => x !== v);
+      view.page = 1; draw();
+      const left = el.querySelectorAll('#cn-picked [data-off]'); (left[Math.min(at, left.length - 1)] || el.querySelector('#cn-fbtn:not([hidden])'))?.focus({ preventScroll: true });   // the keyboard stays in the row
+    });
     off.push(wire(el.querySelector('.cn-filters')));
     listEl.addEventListener('click', (e) => { if (e.target.closest('[data-clear]')) clear(); });
     el.querySelectorAll('#cn-fbtn, [data-filters]').forEach((fb) => fb.addEventListener('click', () => {
       let unwire = null;
       drawer({
         title: T('ตัวกรอง'), body: C.raw(filtersHTML()), foot: C.raw(C.btn(T('ดูผลลัพธ์'), { variant: 'primary', block: true, attrs: 'data-close' })),
-        onMount: (d) => { unwire = wire(d); paintCounts(d); },
+        onMount: (d) => { unwire = wire(d); },
         onClose: () => unwire?.(),
       });
     }));

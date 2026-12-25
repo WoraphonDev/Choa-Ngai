@@ -39,8 +39,6 @@ export const TYPES = [
 export const typeLabel = (t) => TYPES.find(([id]) => id === t)?.[1] ?? t;
 export const GEARS = [['auto', t('ออโตเมติก')], ['semi', t('กึ่งออโต้')], ['manual', t('เกียร์ธรรมดา')]];
 export const gearLabel = (g) => GEARS.find(([id]) => id === g)?.[1] ?? g;
-export const CC_BANDS = [['s', t('ไม่เกิน 125 cc'), 0, 125], ['m', '126–160 cc', 126, 160], ['l', '161–400 cc', 161, 400], ['xl', t('มากกว่า 400 cc'), 401, 9999]];
-export const ccBand = (cc) => CC_BANDS.find(([, , lo, hi]) => cc >= lo && cc <= hi)?.[0];
 
 export const CITIES = [
   { id: 'cnx', rainy: [5, 6, 7, 8, 9, 10], at: [18.7877, 98.9933], name: 'เชียงใหม่', en: 'Chiang Mai', scene: 'hills', centre: 'ประตูท่าแพ', blurb: 'ขึ้นดอยสุเทพ วนลูปสะเมิง' },
@@ -83,8 +81,37 @@ export const modelOf = (id) => MODELS[id];
 export const registerModel = (m) => { MODELS[m.id] = { tank: 5, note: '', color: '#8c8f9b', gear: 'auto', type: 'scooter', cc: 125, ...m }; return MODELS[m.id]; };
 export const modelByName = (name) => Object.values(MODELS).find((m) => m.name.toLowerCase() === String(name || '').trim().toLowerCase());
 export const specLine = (m) => `${typeLabel(m.type)} · ${m.cc} cc · ${gearLabel(m.gear)}`;
-/** Big bikes need the big-bike licence class in Thailand. */
-export const bigBike = (m) => m.cc > 400;
+/** Big bikes need the big-bike licence class in Thailand: 400 cc and up, or 35 kW and up. The back office's word on a model
+    (catalog.bike_models.needs_big_bike_licence) counts too; it is worked out there from more than 400 cc, so 400 cc itself is said here. */
+export const bigBike = (m) => !!m.bigLicence || m.cc >= 400;
+
+/* ---------- the bikes as travellers choose them: five groups, for the search page's filter and the home page ----------
+   A model's own type (TYPES) still names it on its card and on the pages for Google. */
+export const KINDS = [
+  ['small', t('มอเตอร์ไซค์ขนาดเล็ก'), t('ไม่เกิน 125 cc เช่น Scoopy'), 'scoopy'],
+  ['mid', t('มอเตอร์ไซค์ขนาดกลาง'), t('126–350 cc เช่น PCX, XMAX'), 'pcx160'],
+  ['big', t('บิ๊กไบค์'), t('เครื่องใหญ่ เช่น Ninja, MT'), 'ninja400'],
+  ['offroad', t('วิบาก & แอดเวนเจอร์'), t('ลุยทางดิน ขึ้นดอย เช่น CRF'), 'crf300l'],
+  ['atv', 'ATV', '', ''],
+];   // [code, name, what is in it, the model that pictures it]
+/** the groups a model is in: one, or two for an adventure bike that needs the big-bike licence. The only place that decides it. */
+export function kindsOf(m) {
+  if (m.type === 'atv') return ['atv'];
+  const big = bigBike(m) || (['naked', 'sport'].includes(m.type) && m.cc >= 250);
+  if (m.type === 'adventure') return big ? ['big', 'offroad'] : ['offroad'];
+  return [big ? 'big' : m.cc <= 125 ? 'small' : 'mid'];
+}
+/** ?type= of a link to the search page → groups. Links made before the groups name a type (scooter, maxi…): the group all its models
+    share, else every group they are in. A word that is neither gives none. */
+export function kindsFromLink(word) {
+  const ids = KINDS.map(([id]) => id), out = new Set();
+  for (const w of String(word || '').split(',')) {
+    if (ids.includes(w)) { out.add(w); continue; }
+    const of = Object.values(MODELS).filter((m) => m.type === w).map(kindsOf), shared = ids.filter((id) => of.length && of.every((k) => k.includes(id)));
+    (shared.length ? shared : of.flat()).forEach((id) => out.add(id));
+  }
+  return ids.filter((id) => out.has(id));
+}
 
 /* ---------- what a shop offers (the "facilities") ---------- */
 export const FACILITIES = {
@@ -402,7 +429,7 @@ const COLORS = ['#e23b3b', '#3d6fd9', '#2c2f3a', '#8fb7a8', '#f2b84b', '#b3502c'
 /** a bike model from GET /api/models (or from a shop's line when the catalog no longer lists it) */
 const liveModel = (m, prev) => ({
   id: m.code ?? m.model, name: m.name ?? m.modelName, type: m.type, cc: m.engineCc, gear: m.gear,
-  tank: m.tankLitres == null ? null : Number(m.tankLitres), seats: m.seats ?? null, note: m.descriptionTh ? t(m.descriptionTh) : '',
+  tank: m.tankLitres == null ? null : Number(m.tankLitres), seats: m.seats ?? null, bigLicence: !!m.needsBigBikeLicence, note: m.descriptionTh ? t(m.descriptionTh) : '',
   color: prev?.color || COLORS[hash(m.code ?? m.model) % COLORS.length],   // only for the drawn picture when there is no photo
   /* its photos as the back office keeps them (0077); a model that only a shop's line names has that line's one photo */
   photos: Array.isArray(m.photos) ? m.photos.map((p) => ({ url: p.src, author: p.author || '', license: p.licence || '' }))

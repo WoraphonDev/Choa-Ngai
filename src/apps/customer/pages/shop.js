@@ -600,7 +600,7 @@ export default {
       modal({
         title: m.name, sub: specLine(m), anchor: b, size: 'lg',
         body: C.raw(`<div class="cn-mmodal"><div data-car></div>
-          <dl class="cn-specs"><div><dt>${T('เครื่องยนต์')}</dt><dd>${m.cc} cc</dd></div><div><dt>${T('เกียร์')}</dt><dd>${gearLabel(m.gear)}</dd></div>${m.tank ? `<div><dt>${T('ถังน้ำมัน')}</dt><dd>${m.tank} ${T('ลิตร')}</dd></div>` : ''}<div><dt>${T('ที่ร้านมี')}</dt><dd>${a.line.units} ${T('คัน')}</dd></div></dl>
+          <dl class="cn-specs"><div><dt>${T('เครื่องยนต์')}</dt><dd>${m.cc} cc</dd></div><div><dt>${T('เกียร์')}</dt><dd>${gearLabel(m.gear)}</dd></div>${m.tank ? `<div><dt>${T('ถังน้ำมัน')}</dt><dd>${m.tank} ${T('ลิตร')}</dd></div>` : ''}<div><dt>${T('ที่นั่ง')}</dt><dd>${T('นั่งได้ {n} คน', { n: m.seats || 2 })}</dd></div><div><dt>${T('ที่ร้านมี')}</dt><dd>${a.line.units} ${T('คัน')}</dd></div></dl>
           <p class="cn-p">${esc(m.note)}</p>${bigBike(m) ? `<p class="cn-warnline">${icon('alert')}${T('รุ่นนี้ต้องใช้ใบขับขี่รถจักรยานยนต์ขนาดใหญ่ (บิ๊กไบค์)')}</p>` : ''}</div>`),
         onMount: (box) => { C.carousel(box.querySelector('[data-car]'), { slides: modelPhotos(m, shop, 4).map((src, i) => `<img src="${src}" alt="${i ? '' : esc(m.name)}">`), perView: { 0: 1 }, rewind: true }); },
       });

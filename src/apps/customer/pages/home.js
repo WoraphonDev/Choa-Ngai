@@ -1,8 +1,8 @@
 /* หน้าแรก — the big search box, where to go, what to ride, and the shops travellers rate highest. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
-import { bikePhoto, scenePhoto } from '../../../data/art.js';
-import { CITIES, TYPES, MODELS, cityOf, shopCover, placePhoto, modelPhoto, iso, addDays } from '../../../data/catalog.js';
+import { scenePhoto } from '../../../data/art.js';
+import { CITIES, KINDS, kindsOf, MODELS, cityOf, shopCover, placePhoto, modelPhoto, iso, addDays } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, BRAND } from '../../../ui.js';
 import { PLACES } from '../../../data/places.js';
@@ -28,9 +28,8 @@ const shopCard = (s) => `
           </div>
         </a>`;
 
-/* a type is pictured by its most common model */
-const typePhoto = (type) => { const m = Object.values(MODELS).filter((x) => x.type === type)[0]; return m ? modelPhoto(m) : bikePhoto({ type, color: TYPE_COLOR[type], scene: 'city', hue: 1 }, 1); };
-const TYPE_COLOR = { scooter: '#e23b3b', maxi: '#3b4a63', cub: '#2e7bd6', classic: '#f08a8a', naked: '#3c5bd8', sport: '#56b947', adventure: '#d23a2f' };
+/* a group is pictured by the model its words name, else by the first one in it */
+const kindPhoto = (kind, like) => modelPhoto(MODELS[like] || Object.values(MODELS).find((m) => kindsOf(m).includes(kind)));
 
 export default {
   head: () => ({
@@ -60,7 +59,7 @@ export default {
         </div>
         <div class="cn-hero__stats">${opening ? `
           <div><b>${C.num(CITIES.length)}</b><small>${T('จุดหมาย·n')}</small></div>
-          <div><b>${C.num(TYPES.length)}</b><small>${T('ประเภทรถ·n')}</small></div>` : `
+          <div><b>${C.num(KINDS.filter(([id]) => Object.values(MODELS).some((m) => kindsOf(m).includes(id))).length)}</b><small>${T('ประเภทรถ·n')}</small></div>` : `
           <div><b>${C.num(shops.reduce((n, x) => n + x.fleet.reduce((m, l) => m + l.units, 0), 0))}</b><small>${T('คันพร้อมให้เช่า')}</small></div>
           <div><b>${C.num(dests.length)}</b><small>${T('เมืองท่องเที่ยว')}</small></div>
           ${avg != null ? `<div><b>${avg.toFixed(1)}<i>/10</i></b><small>${T('คะแนนรีวิวเฉลี่ย')}</small></div>` : ''}`}
@@ -120,10 +119,10 @@ export default {
 
     ${opening ? '' : `<section class="cn-sec" data-rise>
       <div class="cn-sechead"><h2 class="cn-h2">${T('เลือกตามประเภทรถ')}</h2><p class="cn-lead">${T('ตั้งแต่สกู๊ตเตอร์ขี่ในเมืองถึงรถทัวร์ริ่งทางไกล')}</p></div>
-      <div class="cn-types">${TYPES.map(([id, label]) => {
-        const lines = shops.flatMap((s) => s.fleet.filter((l) => MODELS[l.model]?.type === id));
+      <div class="cn-types">${KINDS.map(([id, label, , like]) => {
+        const lines = shops.flatMap((s) => s.fleet.filter((l) => MODELS[l.model] && kindsOf(MODELS[l.model]).includes(id)));
         return lines.length ? `<a class="cn-type" href="#/search" data-type="${id}">
-          <img src="${typePhoto(id)}" alt="" loading="lazy">
+          <img src="${kindPhoto(id, like)}" alt="" loading="lazy">
           <b>${esc(label)}</b><small>${T('{n} คัน', { n: lines.reduce((n, l) => n + l.units, 0) })}${lowest(lines) == null ? '' : ` · ${T('เริ่มต้น {price}', { price: baht(lowest(lines)) })}</small><small class="cn-1day">${forOneDay()}`}</small></a>` : '';
       }).join('')}</div>
     </section>
