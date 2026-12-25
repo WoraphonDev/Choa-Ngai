@@ -111,7 +111,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
   return `<article class="cn-res ${soldOut ? 'is-sold' : ''} ${ad ? 'is-ad' : ''}" data-shop="${shop.id}" ${ad ? `data-sponsored="${shop.id}" data-placement="${ad}"` : ''}>
     <div class="cn-res__media">
       <a class="cn-res__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy"></a>
-      ${shop.recommended ? `<span class="cn-pref" data-tip="${T('ร้านได้ป้ายนี้จากผลงาน 90 วัน: คะแนนรีวิว เช่าสำเร็จ ไม่ยกเลิกเอง คืนรถและตอบแชตทันเวลา')}${shop.plus ? ` · ${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')}` : ''}">${icon('sparkle')}${T('ร้านแนะนำ')}</span>` : ''}${shop.plus ? `<small class="cn-prefpaid">${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')}</small>` : ''}
+      ${shop.recommended ? `<div class="cn-prefs"><span class="cn-pref" data-tip="${T('ร้านได้ป้ายนี้จากผลงาน 90 วัน: คะแนนรีวิว เช่าสำเร็จ ไม่ยกเลิกเอง คืนรถและตอบแชตทันเวลา')}${shop.plus ? ` · ${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')}` : ''}">${icon('sparkle')}${T('ร้านแนะนำ')}</span>${shop.plus ? `<small class="cn-prefpaid">${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')}</small>` : ''}</div>` : ''}
       <div class="cn-res__save">${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), iconOnly: true, size: 'sm', label: T('บันทึก {name}', { name: shop.name }) })}</div>
     </div>
     <div class="cn-res__body">

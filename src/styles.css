@@ -4201,10 +4201,12 @@ small { font-size: max(12px, .8333em); }
   .cn-badge__list li { grid-template-columns: 22px minmax(0, 1fr); }
   .cn-badge__have { grid-column: 2; text-align: left; display: flex; gap: 8px; align-items: baseline; }
 }
-/* ร้านแนะนำพลัส: under the badge, that the shop pays for its place */
-.cn-prefpaid { position: absolute; left: 8px; top: 36px; max-width: calc(100% - 16px); padding: 2px 7px; border-radius: 6px; background: var(--gk-surface); color: var(--gk-text); font-size: 10.5px; line-height: 1.4; }
-.cn-inv__pay { margin-top: 12px; padding: 16px; }
-@media (max-width: 760px) { .cn-res__media:has(.cn-prefpaid) .cn-pref { bottom: 42px; } .cn-prefpaid { top: auto; bottom: 6px; left: 6px; max-width: calc(100% - 12px); } }
+/* the badge on a shop's photo, and under it that the shop pays for its place (ร้านแนะนำพลัส) */
+.cn-prefs { position: absolute; left: 8px; right: 8px; top: 8px; display: grid; justify-items: start; gap: 4px; pointer-events: none; }
+.cn-prefs > * { pointer-events: auto; } .cn-prefs .cn-pref { position: static; }
+.cn-prefpaid { padding: 2px 7px; border-radius: 6px; background: var(--gk-card); color: var(--gk-text); font-size: 12px; line-height: 1.35; }
+.cn-inv__pay { margin-top: 12px; padding: 16px; } .cn-inv__pay h3 { margin: 0 0 6px; }
+@media (max-width: 760px) { .cn-prefs { top: auto; bottom: 6px; left: 6px; right: 6px; gap: 3px; } .cn-prefs .cn-pref { line-height: 1.25; } .cn-prefs .cn-pref svg { display: none; } .cn-prefpaid { padding: 1px 6px; } }
 .cn-manage__why { margin: -6px 0 0; }
 .cn-datewait { display: grid; gap: 10px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
 .cn-datewait p, .cn-datewait dl, .cn-datewait dd { margin: 0; }
