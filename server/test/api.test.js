@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createHmac } from 'node:crypto';
+import { paying } from './pay.js';
 
 process.env.SELL_PLANS = 'full,nonref';   // closed for the launch (lib/switches.js): these tests book a plan with insurance
 
@@ -28,11 +29,11 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
   let sql, worker, app, auth, uploads;
   const offset = 120 + Math.floor(Math.random() * 40);   // a few days somewhere 4–5 months ahead
   const from = addDays(todayTh(), offset), to = addDays(from, 3);
-  const call = async (path, { token, shop, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, ...init } = {}) => {
     const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) };
     const res = await app.request(`/api${path}`, { ...init, headers, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
-  };
+  });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
   let demo, other, nimman, oldcity, booking, promos = [];
 

@@ -104,6 +104,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       LINE_CHANNEL_ID: ${LINE_CHANNEL_ID:-}
       LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      FEE_PAYMENTS: ${FEE_PAYMENTS:-}   # who takes the booking fee: in production the API does not start without one (server/lib/holds.js)
       # online payments: off until docs/FINANCE-PLAN.md starts
       PAYMENTS: ${PAYMENTS:-}
       BOOKING_ONLINE: ${BOOKING_ONLINE:-}

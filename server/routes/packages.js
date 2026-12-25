@@ -130,7 +130,7 @@ export function packageRoutes(sql, { storage = null } = {}) {
     const sid = c.get('shopId');
     const [rows, counts, bikes, trips, settings] = await Promise.all([
       tx`${PACKAGE_SQL(tx)} where p.shop_id = ${sid} and p.archived_at is null and p.status <> 'withdrawn' order by p.created_at desc`,
-      tx`select package_id, count(*) filter (where status <> 'cancelled')::int as booked, coalesce(sum(package_discount) filter (where status <> 'cancelled'), 0)::bigint as given
+      tx`select package_id, count(*) filter (where status <> 'cancelled' and not unconfirmed)::int as booked, coalesce(sum(package_discount) filter (where status <> 'cancelled' and not unconfirmed), 0)::bigint as given
          from booking.bookings where shop_id = ${sid} and package_id is not null group by package_id`,
       tx`select m.code as model, m.name, min(f.base_price_per_day) as per_day, sum(f.units)::int as units from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id
          where f.shop_id = ${sid} and f.archived_at is null group by m.id order by min(f.base_price_per_day), m.name`,

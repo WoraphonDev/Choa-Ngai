@@ -20,6 +20,7 @@ import { packageTitle } from '../packages-ui.js';
 import { openTour, pickLine, tx } from '../tours-ui.js';
 import { bindPriceWords, priceWords } from '../price-words.js';
 import { errorText } from '../../../error-words.js';
+import { unpaid } from '../../../booking-status.js';
 import { draftDoc, openTaxForm } from '../tax-form.js';
 import { vatIn } from '../../../shop-share.js';
 
@@ -232,7 +233,16 @@ export default {
         <div class="cn-book__next">${C.btn(T('จองให้เสร็จสมบูรณ์'), { variant: 'primary', icon: 'lock', attrs: 'id="cn-done"' })}<small id="cn-paynote"></small></div>`; },
     };
 
+    /* a trip picked for a day the bikes are no longer rented (the dates changed after it was picked) is taken out here, whatever
+       step the page opens on, and said so: it would have been booked all the same (bug ลค-12) */
+    const dropOutside = () => {
+      const out = draft.tours.filter((p) => p.day < s.from || p.day > s.to); if (!out.length) return;
+      draft.tours = draft.tours.filter((p) => !out.includes(p));
+      toast(T('เอาทริป {trips} ออกแล้ว เพราะอยู่นอกวันเช่ารถ เลือกวันใหม่ได้ในขั้นที่ 2', { trips: out.map((p) => `${tx(p.trip.title)} (${dShort(p.day)})`).join(', ') }), { warn: true, duration: 8000 });
+    };
+
     const show = (step) => {
+      dropOutside();
       draft.step = step;
       form?.destroy?.(); form = null; pay?.destroy?.(); pay = null;
       el.querySelector('#cn-steps').innerHTML = C.steps(STEPS, step - 1);
@@ -245,6 +255,7 @@ export default {
 
     /* trips at the destination on the rental days (option A): three, the shop's own first; each opens in place to pick a
        day and a party, and is booked with the bikes as its own booking (paid to the organiser on the day) */
+    let paintTrips = () => {};
     const mountTrips = () => {
       const box = stepEl.querySelector('#cn-tup'); if (!box) return;
       const rentDays = []; for (let d = s.from; d <= s.to; d = new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10)) rentDays.push(d);
@@ -281,6 +292,7 @@ export default {
           .sort((a, b) => (b.shopId === shop.id) - (a.shopId === shop.id));
         draft.tours = draft.tours.filter((p) => all.some((t) => t.id === p.trip.id) && rentDays.includes(p.day));
         if (all.length) paint();
+        paintTrips = () => { if (box.isConnected && all.length) paint(); };
       }).catch(() => {});
     };
 
@@ -294,7 +306,8 @@ export default {
       const now = new Date();
       Object.keys(draft.up).forEach((i) => { const l = cart.lines[i]; if (!l || l.plan === draft.up[i]) delete draft.up[i]; });   // the cart changed since
       const afterChange = () => {
-        syncPay(); paintMoney(); paintPolicy();
+        const had = draft.tours.length; dropOutside();
+        syncPay(); paintMoney(); paintPolicy(); if (draft.tours.length < had) paintTrips();   // the extra day went, and a trip on it
         const pb = stepEl.querySelector('#cn-pack'); if (pb) { pb.innerHTML = packBox(); pb.querySelectorAll('[data-nopack]').forEach((b) => b.addEventListener('click', () => { setPackagePick(null); pick0Gone(); show(draft.step); })); }
         cart.lines.forEach((l, i) => { const x = el.querySelector(`[data-planof="${i}"]`); if (x) x.textContent = PLANS[l.plan].name; });
         el.querySelector('#cn-bdates').innerHTML = datesHTML(s); el.querySelector('#cn-blen').textContent = daysText(store.days());
@@ -396,7 +409,7 @@ export default {
 
     const mount3 = () => {
       const note = stepEl.querySelector('#cn-paynote');
-      const sayPay = () => { const m = money(); note.innerHTML = m.payNow ? `${T('ชำระตอนนี้ {amount}', { amount: baht(m.payNow) })}${m.payAtShop ? ` · ${T('ที่ร้าน {amount}', { amount: baht(m.payAtShop) })}` : ''}` : T('ไม่ต้องชำระตอนนี้ · จ่ายที่ร้าน {amount}', { amount: baht(m.payAtShop) }); };
+      const sayPay = () => { const m = money(); note.innerHTML = m.payNow ? `${T('ชำระตอนนี้ {amount}', { amount: baht(m.payNow) })}${m.payAtShop ? ` · ${T('ที่ร้าน {amount}', { amount: baht(m.payAtShop) })}` : ''}` : store.remote ? T('กดแล้วกันรถไว้ให้ {n} นาที เพื่อจ่ายค่าจอง · จ่ายที่ร้าน {amount}', { n: SETTINGS['booking.hold_minutes'], amount: baht(m.payAtShop) }) : T('ไม่ต้องชำระตอนนี้ · จ่ายที่ร้าน {amount}', { amount: baht(m.payAtShop) }); };
       const options = [
         ...(mustPay ? [] : [{ value: 'shop', title: T('จ่ายที่ร้านตอนรับรถ'), desc: T('เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง'), icon: 'wallet', badge: T('ยอดนิยม') }]),
         ...(!store.remote && store.payments() ? [
@@ -463,12 +476,13 @@ export default {
             if (!slot || slot.closed || slot.left < (k.trip.pricing === 'group' ? 1 : k.adults + k.children)) throw Object.assign(new Error('trip full'), { code: 'trip_full' });
           }
           const b = await store.book({ package: usePack, taxInvoice: draft.tax, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', stay: draft.stay, arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
-          if (b.status === 'awaiting_payment') {
+          const held = b.status === 'awaiting_payment';
+          if (held && b.pay === 'now') {
             draft = null;
             app.go(`booking-payment/${b.id}`);
             return;
           }
-          if (toPms) deliver(b).catch(() => {});
+          if (toPms && !held) deliver(b).catch(() => {});
           if (usePack && !store.remote) await bookTour({ trip: k.trip, departureId: k.departureId, day: k.day, adults: k.adults, children: k.children, bikeRef: b.id, guest: tripGuest, pickupAddress: usePack.pickupAddress });
           setPackagePick(null);
           const missed = [];
@@ -477,17 +491,17 @@ export default {
               guest: { firstName: draft.guest.first, lastName: draft.guest.last, email: draft.guest.email, phone: draft.guest.phone, countryCode: draft.guest.country === 'OTHER' ? null : draft.guest.country },
               pickupAddress: p.trip.pickup && draft.addons.includes('delivery') ? draft.stay : undefined }).catch(() => missed.push(tx(p.trip.title)));
           }
-          if (missed.length) toast(T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', { trips: missed.join(', ') }), { warn: true });
+          if (missed.length) toast(held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', { trips: missed.join(', ') }) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', { trips: missed.join(', ') }), { warn: true, duration: 8000 });
           draft = null;
-          app.go(`trips/${b.id}?new=1`);
+          app.go(unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}?new=1`);   // the bikes are held: pay the booking fee next
         } catch (err) {
           done.disabled = false; done.classList.remove('gk-is-busy');
           if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
           if (err.code === 'past_time') { M.shake(done); toast(T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกเวลาที่ช้ากว่านี้ หรือรับรถวันอื่น'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'shop_closed' || err.code === 'outside_hours') { M.shake(done); toast(closedText(err.body || err), { warn: true, duration: 8000 }); return; }
           if (err.code === 'too_many_open_bookings') { M.shake(done); toast(T('คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม', { n: err.body?.open ?? '' }), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'too_many_open_bikes') { M.shake(done); toast(T('จองรถค้างไว้ได้รวมไม่เกิน {n} คัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'too_many_open_bikes_at_shop') { M.shake(done); toast(T('ร้านนี้จองค้างไว้ได้ไม่เกิน {n} คันในช่วงวันเดียวกัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bikes') { M.shake(done); toast(T('จองรถค้างไว้ได้รวมไม่เกิน {n} คัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bikes_at_shop') { M.shake(done); toast(T('จองร้านเดียวกันได้ไม่เกิน {n} คันในช่วงวันเดียวกัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
           if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); toast(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }

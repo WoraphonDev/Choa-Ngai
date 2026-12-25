@@ -30,7 +30,7 @@ export const satang = (n) => thb((Number(n) || 0) / 100);
 export const when = (d) => (d ? new Date(d).toLocaleString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
-export const BOOKING = { confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
+export const BOOKING = { awaiting_payment: ['รอจ่ายค่าจอง', 'warn'], payment_expired: ['หมดเวลาจ่าย', ''], confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
 export const SHOP = { active: ['เปิดอยู่', 'good'], suspended: ['ระงับ', 'warn'], pending: ['รอเปิด', ''], closing: ['กำลังปิด', 'warn'], closed: ['ปิดแล้ว', ''] };
 export const APPLICATION = { new: ['ใหม่', 'accent'], contacted: ['ติดต่อแล้ว', 'indigo'], needs_fix: ['รอผู้สมัครแก้', 'warn'], approved: ['อนุมัติ', 'good'], rejected: ['ไม่อนุมัติ', ''] };
 export const tagOf = (map, k) => { const [label, tone] = map[k] || [k, '']; return C.tag(label, tone); };

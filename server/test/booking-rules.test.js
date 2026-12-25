@@ -9,6 +9,7 @@ import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { addDays } from '../lib/pricing.js';
 import { render } from '../messages.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -16,11 +17,11 @@ const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10)
 describe('กฎของร้านในการจอง และคำตอบที่ส่งเอง', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, app, auth, demo, guest, nimman, start, autoWas;
   const refs = [], made = [];
-  const call = async (path, { token, shop, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, ...init } = {}) => {
     const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) };
     const res = await app.request(`/api${path}`, { ...init, headers, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
-  };
+  });
   const shop = (path, init = {}) => call(path, { token: demo, shop: nimman, ...init });
   const setRules = async (patch) => {
     const cur = (await shop('/partner/rules')).json;

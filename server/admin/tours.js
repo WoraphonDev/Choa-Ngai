@@ -72,7 +72,7 @@ export function mountTours(r, { db, as, audit, storage = null }) {
              m.code as model, m.name as model_name, t.id as trip_id, t.slug as trip_slug, t.title_th as trip_title, t.category, t.pricing, t.adult_price, t.status as trip_status, t.photos,
              ci.code as city_code, ci.name_th as city, s.id as shop_id, s.slug as shop_slug, s.name_th as shop, u.display_name as author, rv.display_name as reviewed_by,
              (select min(f.base_price_per_day) from shop.fleet_lines f where f.shop_id = p.shop_id and f.bike_model_id = p.bike_model_id and f.archived_at is null) as per_day,
-             (select count(*)::int from booking.bookings bb where bb.package_id = p.id and bb.status <> 'cancelled') as booked
+             (select count(*)::int from booking.bookings bb where bb.package_id = p.id and bb.status <> 'cancelled' and not bb.unconfirmed) as booked
       from tour.packages p join tour.trips t on t.id = p.trip_id join catalog.bike_models m on m.id = p.bike_model_id
       join shop.shops s on s.id = p.shop_id join catalog.cities ci on ci.id = s.city_id
       left join core.users u on u.id = p.created_by left join core.users rv on rv.id = p.verified_by

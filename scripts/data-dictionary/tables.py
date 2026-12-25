@@ -308,7 +308,7 @@ table('booking', 'bookings', 'การจอง 1 ครั้ง (1 ร้า�
        F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่จอง (ต้องล็อกอินก่อนจอง)', ref='core.users')],
       [F('ref_no', 'text', 20, 'UK', False, 'หมายเลขการจองที่ลูกค้าเห็น เช่น 5538.622.088'),
        F('pin_hash', 'text', 100, '', False, 'PIN 4 หลัก (แจ้งร้านตอนรับรถ) เก็บแบบ hash'),
-       F('status', 'text', 12, '', False, 'สถานะการจอง', values=['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show'], default="'confirmed'"),
+       F('status', 'text', 20, '', False, 'สถานะการจอง · awaiting_payment = กันรถไว้ รอจ่ายค่าจอง · payment_expired = หมดเวลาจ่าย ปล่อยรถแล้ว (0088)', values=['awaiting_payment', 'payment_expired', 'confirmed', 'picked_up', 'returned', 'cancelled', 'no_show'], default="'confirmed'"),
        F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถ'),
        F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถ'),
        F('rental_days', 'smallint', '', '', False, 'จำนวนวันเช่า (รอบ 24 ชม. ตาม rentalDays)', check='rental_days > 0'),
@@ -892,6 +892,15 @@ table('booking', 'booking_fees', 'ค่าจองที่ลูกค้า�
                             ('net', 'net_amount = fee_amount - vat_amount', '')],
       uniques=[('booking_id',)], status='มีแล้ว (migration 0085)', rls=False, since='0085_booking_fees', manual=True)
 
+table('booking', 'request_keys', 'รหัสกันจองซ้ำของแต่ละคำขอจอง (0089) · ส่งซ้ำได้การจองเดิม รหัสเดิมเนื้อหาต่าง = ปฏิเสธ · ผูกกับบัญชีลูกค้า คนอื่นอ่านไม่ได้ · ลบหลัง 30 วัน (server/reminders.js)',
+      [ID(), F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่ส่งคำขอ', ref='core.users')],
+      [F('request_key', 'uuid', '', '', False, 'รหัสสุ่มที่เว็บสร้างต่อการกดยืนยัน 1 ครั้ง (header Idempotency-Key)'),
+       F('body_hash', 'text', 64, '', False, 'SHA-256 ของเนื้อหาคำขอ', check="body_hash ~ '^[0-9a-f]{64}$'"),
+       F('booking_id', 'uuid', '', 'FK', True, 'การจองรถที่ได้จากคำขอนี้ · Null = คำขอจองทริป', ref='booking.bookings'),
+       F('tour_booking_id', 'uuid', '', 'FK', True, 'การจองทริปที่ได้จากคำขอนี้ · Null = คำขอจองรถ', ref='tour.bookings')],
+      footer='std', checks=[('one_booking', 'num_nonnulls(booking_id, tour_booking_id) = 1', '')], uniques=[('customer_id', 'request_key')],
+      status='มีแล้ว (migration 0089)', rls=False, since='0089_request_keys', manual=True)
+
 table('booking', 'tax_invoices', 'คำขอใบกำกับภาษีเต็มรูปของการจอง (0082) · การจองละ 1 คำขอที่ใช้อยู่ · ร้านเป็นผู้ออกเอกสาร ออกแล้วแก้ไม่ได้ · มีได้เฉพาะร้านที่จด VAT และ ภ.พ.20 ผ่านการตรวจ · เห็นเฉพาะลูกค้าเจ้าของการจอง เจ้าของร้าน และผู้จัดการ (พนักงานร้านและทีมงานไม่เห็นข้อมูลผู้ซื้อ)',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'), SHOP(desc='ร้านที่ต้องออกเอกสาร (ตรงกับร้านของการจอง)'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเอกสาร', ref='booking.bookings')],
       [F('buyer_type', 'text', '', '', False, 'person = บุคคลธรรมดา · company = นิติบุคคล', values=['person', 'company']),
@@ -1221,7 +1230,7 @@ table('tour', 'bookings', 'การจองทริป 1 รอบ 1 วั�
        F('pickup_address', 'text', 300, '', True, 'ที่อยู่ให้ไปรับ'),
        F('note', 'text', 500, '', True, 'หมายเหตุ'),
        F('free_cancel_until', 'timestamptz', '', '', False, 'ยกเลิกในเว็บได้ถึงเวลานี้ (start_at - tour.trips.cancel_hours ตอนจอง)'),
-       F('status', 'text', '', '', False, 'สถานะ', values=['confirmed', 'attended', 'cancelled', 'no_show'], default="'confirmed'::text"),
+       F('status', 'text', '', '', False, 'สถานะ · awaiting_payment, payment_expired = จองพร้อมรถที่รอจ่ายหรือหมดเวลาจ่ายค่าจอง (0088)', values=['awaiting_payment', 'payment_expired', 'confirmed', 'attended', 'cancelled', 'no_show'], default="'confirmed'::text"),
        F('cancelled_at', 'timestamptz', '', '', True, 'ยกเลิกเมื่อ'),
        F('cancelled_by', 'text', '', '', True, 'ใครยกเลิก (customer, shop, system)', values=['guest', 'shop', 'platform']),
        F('cancel_reason', 'text', 500, '', True, 'เหตุผลที่ยกเลิก'),
@@ -1294,6 +1303,13 @@ for _t in T:
 # ---------------------------------------------------------------- columns added later, by hand-written migrations (F since=…)
 # in the dictionary with the migration that added them; sql.py leaves them out of the CREATE TABLE (sql.py as_created)
 LATER = {
+    ('booking', 'booking_fees'): [
+        F('expires_at', 'timestamptz', '', '', True, 'ต้องจ่ายก่อนเวลานี้ (เวลาจอง + booking.hold_minutes ณ ตอนจอง) ถึงพอดี = หมดเวลา · แก้ภายหลังไม่ได้ · Null = จองก่อนมีการกันรถระหว่างรอจ่าย', since='0088_payment_holds'),
+        F('paid_at', 'timestamptz', '', '', True, 'จ่ายค่าจองเมื่อ · Null = ยังไม่ได้จ่าย', since='0088_payment_holds'),
+        F('paid_amount', 'bigint', '', '', True, 'ยอดที่จ่ายจริง (สตางค์)', money=True, nonneg=True, since='0088_payment_holds'),
+        F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง ไม่มีเงินจริง', values=['simulated'], since='0088_payment_holds')],
+    ('tour', 'bookings'): [
+        F('unconfirmed', 'boolean', '', '', False, 'true = จองพร้อมรถที่ยังไม่ได้จ่ายค่าจอง จึงยังไม่เคยยืนยัน · กติกาเดียวกับ booking.bookings.unconfirmed', default='false', since='0088_payment_holds')],
     ('ads', 'sponsors'): [
         F('logo_key', 'text', '', '', True, 'โลโก้ ที่อยู่ไฟล์ในที่เก็บไฟล์ (uploads/sponsors/<id>/<uuid>.webp สี่เหลี่ยมจัตุรัส 512 px พื้นโปร่งใส) · Null = ใช้ไอคอนกับสีแบรนด์',
           check="logo_key ~ '^uploads/sponsors/[0-9a-f-]{36}/[0-9a-f-]{36}\\.webp$'", since='0068_sponsor_images'),
@@ -1317,6 +1333,7 @@ LATER = {
         F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
         F('cancel_terms_at', 'timestamptz', '', '', True, 'เวลาที่คัดลอกเงื่อนไข (ตอน insert)', since='0022_cancel_policy')],
     ('booking', 'bookings'): [
+        F('unconfirmed', 'boolean', '', '', False, 'true = ยังไม่เคยยืนยัน เพราะยังไม่ได้จ่ายค่าจอง (awaiting_payment, payment_expired หรือยกเลิกก่อนจ่าย) · ร้านไม่เห็นแถวนี้ (RLS) และไม่นับเป็นการจองในรายงาน · เปลี่ยนเป็น false ได้ทาง booking.confirm_paid เท่านั้น', default='false', since='0088_payment_holds'),
         F('overbooked_at', 'timestamptz', '', '', True, 'PMS ปฏิเสธเมื่อไร (จองซ้อน)', since='0018_pms_server'),
         F('overbooking_deadline', 'timestamptz', '', '', True, 'ร้านต้องจัดการจองซ้อนก่อนเวลานี้ (sys.settings pms.overbooking_*)', since='0018_pms_server'),
         F('overbooking_escalated_at', 'timestamptz', '', '', True, 'เกินเวลาแล้ว แจ้งลูกค้า (ยกเลิกฟรี ย้ายร้านได้) และทีมงานเมื่อไร', since='0018_pms_server'),

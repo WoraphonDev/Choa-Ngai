@@ -1855,4 +1855,10 @@ export default {
   "เหตุผล: {reason}": "Reason: {reason}",
   "เลขไมล์และน้ำมันตอนคืน": "Odometer and fuel at return",
   "ใช้มือถือเครื่องนี้อยู่? กดเพื่อเปิดในแอป": "On this phone now? Tap to open it in the app",
+  /* bikes held while the booking fee is paid (0088) */
+  "รอลูกค้าจ่ายค่าจอง": "Customer paying the booking fee",
+  "รถที่กันไว้ รอลูกค้าจ่ายค่าจอง": "Held bikes, waiting for the booking fee",
+  "เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว": "Full name and phone after payment",
+  "รอจ่ายค่าจอง": "Waiting for payment",
+  "หมดเวลาจ่าย": "Payment time ran out",
 };

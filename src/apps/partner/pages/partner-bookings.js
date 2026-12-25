@@ -63,6 +63,17 @@ function row(b, t) {
   </a></li>`;
 }
 
+/* bikes held while a customer pays the booking fee, and those let go in the last days (0088): the shop gets the models, the days
+   and the chat's name, so these open nothing */
+const holdsHTML = (view) => {
+  const list = store.shopHolds().filter((h) => view === 'all' || (view === 'upcoming' && h.status === 'awaiting_payment'));
+  return list.length ? `<section class="cn-blist__day" data-holds><h3 class="cn-h4">${T('รถที่กันไว้ รอลูกค้าจ่ายค่าจอง')}</h3>
+    <ul class="cn-blist">${list.map((h) => `<li><div class="cn-blist__row is-held"><span class="cn-blist__who"><b>${esc(h.name)}</b><small>${T('เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว')}</small></span>
+      <span class="cn-blist__what"><b>${h.bikes.map((x) => `${x.quantity} × ${esc(x.modelName)}`).join(', ')}</b><small>${dShort(h.from)} ${hhmm(h.pickAt)} – ${dShort(h.to)} ${hhmm(h.returnAt)} · ${daysText(h.days)}</small></span>
+      <span class="cn-blist__state">${C.tag(...STATUS[h.status])}</span></div></li>`).join('')}</ul></section>` : '';
+};
+const hhmm = (iso) => new Date(new Date(iso).getTime() + 7 * 36e5).toISOString().slice(11, 16);   // Thai time
+
 export default function bookingsPage() {
   const state = (route) => {
     const q = route?.query;
@@ -109,13 +120,13 @@ export default function bookingsPage() {
           <div class="cn-blist__views">${C.seg('view', Object.entries(VIEWS).map(([k, v]) => [k, v.label, '', counts[k] || '']), s.view, { size: 'sm' })}</div>
           <label class="cn-blist__search">${icon('search')}<input type="search" name="q" value="${esc(s.q)}" placeholder="${T('ค้นหาชื่อ หมายเลขการจอง เบอร์โทร')}" aria-label="${T('ค้นหาการจอง')}" autocomplete="off"></label>
         </div>
-        <div class="cn-blist__out" aria-live="polite">${listHTML(s)}</div>`;
+        <div class="cn-blist__out" aria-live="polite">${s.q ? '' : holdsHTML(s.view)}${listHTML(s)}</div>`;
     },
 
     mount(el, sub, app, route) {
       const s = state(route), out = el.querySelector('.cn-blist__out');
       const draw = () => {
-        out.innerHTML = listHTML(s);
+        out.innerHTML = (s.q ? '' : holdsHTML(s.view)) + listHTML(s);
         const n = countsNow();   // the tabs keep up with bookings that came in or changed while the page is open
         el.querySelectorAll('.cn-blist__views [data-v]').forEach((b) => {
           let c = b.querySelector('.gk-seg__count');

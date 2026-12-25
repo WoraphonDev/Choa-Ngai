@@ -7,6 +7,7 @@ import { createApp } from '../app.js';
 import { createAuth } from '../better-auth.js';
 import { connect } from '../db.js';
 import { addDays } from '../lib/pricing.js';
+import { paying } from './pay.js';
 
 const SECRET = 'verify-round-secret-'.padEnd(40, 'x');
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -26,7 +27,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
     const res = await on.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...headers }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => null) };
   };
-  const call = (path, init) => callOn(app, path, init);
+  const call = paying((path, init) => callOn(app, path, init));
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
 
   /* a sign-in made that long ago (the token's part before the dot is the session's own) */
