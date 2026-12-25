@@ -193,7 +193,8 @@ T('withdrawn before the answer it is over, its days are not used, and an old pag
   const b = await riding(), id = await asked(b, 2), drop = (who, x = id) => post(`/bookings/${b.ref}/extension/withdraw`, who, { id: x });
   assert.equal((await drop(await w.newUser('other'))).status, 404); assert.equal(await status(b), 'waiting');
   const r = await drop(b.who); assert.deepEqual([r.status, r.json.booking.extension.waiting, r.json.booking.extension.freeLeft], [200, null, 3]); code(await answer(b, id), 409, 'extension_answered');
-  assert.equal(await back(b), is(0)); const two = await extended(b, 1); code(await drop(b.who, two), 409, 'extension_answered'); assert.equal(await back(b), is(1));
+  assert.equal(await back(b), is(0)); const two = await extended(b, 1); const asks = async () => (await mails(b, 'email.shop_extension_asked')).length, each = (await asks()) / 2; code(await drop(b.who, two), 409, 'extension_answered'); assert.equal(await back(b), is(1));
+  for (let i = 0; i < 3; i++) await drop(b.who, await asked(b, 2)); assert.equal(await asks(), each * 3, 'no more than three emails a day to the shop about one booking');
 });
 T('at the old return time an unanswered request is over at once, with nothing in the background: one email, one bell', async () => {
   const b = await riding(), id = await asked(b, 1); await endsIn(b, 0.4); await new Promise((r) => setTimeout(r, 500));
@@ -283,7 +284,10 @@ T('the commission, the plus of it and the shop’s bill are of the booking alone
   const was = await money(b); await extended(b, 2); await step(b, 'return'); const now = await money(b); assert.deepEqual(now.plus, was.plus);
   assert.deepEqual([now.booking.commission_amount, now.booking.total_amount, now.fee], [was.booking.commission_amount, 75000, was.fee]); assert.equal(now.booking.commission_amount, 9000);
   const month = day(0).slice(0, 7), r = (await w.shopApi(b.shop, `/commission-report?month=${month}`)).json.rows[0]; assert.deepEqual([r.commission, r.plus, r.extended, r.bookings], [9000, 2250, 50000, 1], 'plus is 22.50, of the 750 it was booked for');
-  const o = (await w.shopApi(b.shop, '/overview')).json; assert.equal(Number(o.extended30d), 50000); assert.equal((await w.adm(`/shops/${b.shop.id}/page`)).json.stats?.extended ?? 50000, 50000);
+  const o = (await w.shopApi(b.shop, '/overview')).json; assert.equal(Number(o.extended30d), 50000);
+  await w.owner`update booking.bookings set returned_at = date_trunc('month', now()) - interval '3 days' where id = ${b.id}`;
+  const last = new Date(Date.now() + 7 * 36e5); last.setUTCDate(0); const d = await w.adm('/charge-drafts', { method: 'POST', body: { shopId: b.shop.id, month: last.toISOString().slice(0, 7) } }); assert.equal(d.status, 201, d.text);
+  const [bill] = await w.owner`select commission, plus_fee, booking_count from pay.shop_charge_drafts where id = ${d.json.id}`; assert.deepEqual([bill.commission, bill.plusFee, bill.bookingCount], [9000, 2250, 1]); assert.equal(Number((await w.adm(`/shops/${b.shop.id}/page`)).json.kpi.extended), 50000);
 });
 
 /* ---------- the tax invoice ---------- */

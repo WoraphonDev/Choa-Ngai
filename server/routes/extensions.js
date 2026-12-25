@@ -12,12 +12,15 @@ import { forShop } from '../lib/contact.js';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, time, uuid } from '../lib/http.js';
 import { guestReadsEn, when } from '../lib/notify.js';
+import { bookingBell } from '../lib/shop-bell.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { bookingDetail, queueBookingMail, travellerDetail } from './customer.js';
 
 const At = z.object({ to: day, drop: time });
 const AskIn = At.extend({ expected: z.object({ days: z.number().int(), totalAmount: z.number().int() }) });
 const IdIn = z.object({ id: uuid });
+/* asked and withdrawn over and over: the shop's bell says so each time, its mailbox is not there to be filled (as lib/tax-invoice.js NEWS_A_DAY) */
+const MAILS_A_DAY = 3;
 const stamp = (p) => `${p.to} ${p.drop}:00+07`;
 
 /** what an email says of a request: e a row of booking.extensions, b the booking after the change */
@@ -61,8 +64,9 @@ export function customerExtensionRoutes(r, { as, onQueued = () => {} }) {
       if (expected.days !== x.days || expected.totalAmount !== x.totalAmount) fail(409, 'extension_terms', { days: x.days, totalAmount: x.totalAmount });
       await tx`select booking.ask_extension(${b.id}, ${stamp(p)}::timestamptz, ${x.days}, ${x.totalAmount})`;
       await keepKey(tx, uid, key, input, { bookingId: b.id });
-      const now = await bookingDetail(tx, tx`b.id = ${b.id}`);
-      await queueBookingMail(tx, 'extension_asked', b.id, { bell: false, extension: wordsOf(now, now.extension.waiting) });
+      const now = await bookingDetail(tx, tx`b.id = ${b.id}`), extension = wordsOf(now, now.extension.waiting);
+      const [{ asked }] = await tx`select count(*)::int as asked from booking.extensions where booking_id = ${b.id} and created_at > now() - interval '1 day'`;   // the withdrawn ones too
+      if (asked <= MAILS_A_DAY) await queueBookingMail(tx, 'extension_asked', b.id, { bell: false, extension }); else await bookingBell(tx, 'extension_asked', now, { extension });
       return c.json({ booking: await travellerDetail(tx, tx`b.id = ${b.id}`) }, 201);
     });
     onQueued();
