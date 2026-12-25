@@ -14,7 +14,7 @@ import { allowBadge, badgeOf, badgeSettings, checkNow, removeBadge, wouldFail } 
 const ReasonIn = z.object({ reason: z.string().trim().min(5, 'reason').max(300) });
 const PreviewIn = z.object({ changes: z.record(z.string().regex(/^badge\.[a-z_]{2,40}$/), z.union([z.number().finite(), z.enum(['launch', 'later']), z.boolean()])) });
 
-export function mountShopBadges(r, { db, as, adminRisky, onQueued = () => {} }) {
+export function mountShopBadges(r, { db, as, adminRisky }) {
   const shopId = async (tx, c) => (await tx`select id from shop.shops where id = ${parse(uuid, c.req.param('id'))} and archived_at is null`)[0]?.id || fail(404, 'not_found');
 
   r.get('/badges', (c) => as(db, c, async (tx) => {
@@ -33,14 +33,12 @@ export function mountShopBadges(r, { db, as, adminRisky, onQueued = () => {} }) 
   });
   r.post('/badges/check', async (c) => {
     const did = await as(db, c, (tx) => checkNow(tx, c.get('userId')));
-    onQueued();
     return c.json(did);
   });
 
   r.get('/shops/:id/badge', (c) => as(db, c, async (tx) => c.json(await badgeOf(tx, await shopId(tx, c)))));
   r.post('/shops/:id/badge/check', async (c) => {
     const out = await as(db, c, async (tx) => { const id = await shopId(tx, c), did = await checkNow(tx, c.get('userId'), id); return { did, badge: await badgeOf(tx, id) }; });
-    onQueued();
     return c.json(out);
   });
   r.post('/shops/:id/badge/:what{remove|allow}', async (c) => {
@@ -52,7 +50,6 @@ export function mountShopBadges(r, { db, as, adminRisky, onQueued = () => {} }) 
       else if (!(await allowBadge(tx, id, reason, c.get('userId')))) fail(409, 'badge_not_removed');
       return badgeOf(tx, id);
     });
-    onQueued();
     return c.json(out);
   });
 }

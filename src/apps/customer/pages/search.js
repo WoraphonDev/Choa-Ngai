@@ -5,9 +5,9 @@ import { SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, sh
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
-import { PREFERRED_MIN_SCORE } from '../../../config.js';
+import { byRecommended } from '../../../rank.js';
 import { PLACES } from '../../../data/places.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, rangeText, BRAND, closedText } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, rangeText, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
@@ -111,7 +111,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
   return `<article class="cn-res ${soldOut ? 'is-sold' : ''} ${ad ? 'is-ad' : ''}" data-shop="${shop.id}" ${ad ? `data-sponsored="${shop.id}" data-placement="${ad}"` : ''}>
     <div class="cn-res__media">
       <a class="cn-res__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy"></a>
-      ${shop.preferred ? `<span class="cn-pref" data-tip="${T('ร้านนี้จ่ายค่าคอมมิชชันสูงกว่าเพื่อให้แสดงในอันดับที่ดีขึ้น และมีคะแนนรีวิว {s} ขึ้นไป', { s: PREFERRED_MIN_SCORE.toFixed(1) })}">${icon('sparkle')}${T('ร้านแนะนำ')}</span>` : ''}
+      ${shop.recommended ? `<span class="cn-pref" data-tip="${T('ร้านได้ป้ายนี้จากผลงาน 90 วัน: คะแนนรีวิว เช่าสำเร็จ ไม่ยกเลิกเอง คืนรถและตอบแชตทันเวลา')}">${icon('sparkle')}${T('ร้านแนะนำ')}</span>` : ''}
       <div class="cn-res__save">${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), iconOnly: true, size: 'sm', label: T('บันทึก {name}', { name: shop.name }) })}</div>
     </div>
     <div class="cn-res__body">
@@ -170,7 +170,7 @@ export default {
           </div>
         </div>
         <div class="cn-sortrow"><span>${T('เรียงตาม')}</span><div class="cn-sort">${C.seg('sort', SORTS, view.sort, { size: 'sm' })}</div></div>
-        <p class="cn-rank" id="cn-rank" ${view.sort === 'rec' ? '' : 'hidden'}>${icon('info')}<span>${T('อันดับ "แนะนำ" คิดจากคะแนนรีวิว จำนวนรีวิว และค่าคอมมิชชันที่ร้านจ่ายให้เรา (ร้านแนะนำจ่ายสูงกว่า) ร้านที่มีป้าย "โฆษณา" จ่ายเงินเพื่อแสดงในตำแหน่งนั้น')}</span></p>
+        <p class="cn-rank" id="cn-rank" ${view.sort === 'rec' ? '' : 'hidden'}>${icon('info')}<span>${T('อันดับ "แนะนำ" แสดงร้านที่มีป้ายร้านแนะนำก่อน (ได้จากผลงาน) แล้วเรียงตามคะแนนและจำนวนรีวิว ร้านที่มีป้าย "โฆษณา" จ่ายเงินเพื่อแสดงในตำแหน่งนั้น')}</span></p>
         <div id="cn-note"></div>
         <div id="cn-list" class="cn-list"></div>
         <div id="cn-pager" class="cn-pager"></div>

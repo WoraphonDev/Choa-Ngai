@@ -18,6 +18,7 @@ import shopPage from './pages/shop.js';
 import changes from './pages/changes.js';
 import shopText from './pages/shop-text.js';
 import shopSignals from './pages/shop-signals.js';
+import badges from './pages/badges.js';
 import { bookingsPage, bookingPage } from './pages/bookings.js';
 import customers from './pages/customers.js';
 import cases from './pages/cases.js';
@@ -88,7 +89,7 @@ const weeklyTransfers = weeklyBookingTransfersPage({
 
 const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
   { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'go-live', label: 'ก่อนเปิดใช้จริง', icon: 'check', count: () => goLive.left }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
-    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'shop-text', label: 'ข้อความที่มีช่องทางติดต่อ', icon: 'phone' }, { id: 'shop-signals', label: 'สัญญาณร้าน', icon: 'alert' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }, { id: 'reports', label: 'รายงาน', icon: 'layers' }] },
+    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'shop-text', label: 'ข้อความที่มีช่องทางติดต่อ', icon: 'phone' }, { id: 'shop-signals', label: 'สัญญาณร้าน', icon: 'alert' }, { id: 'badges', label: 'ป้ายร้านแนะนำ', icon: 'sparkle' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }, { id: 'reports', label: 'รายงาน', icon: 'layers' }] },
   { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'area-guides', label: 'คู่มือจุดหมาย', icon: 'book' },
     { id: 'faqs', label: 'คำถามที่พบบ่อย', icon: 'list' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
   { label: 'โฆษณา', items: [{ id: 'sponsors', label: 'ผู้สนับสนุน', icon: 'tag' }, { id: 'shop-ads', label: 'โฆษณาของร้าน', icon: 'zap' }] },
@@ -120,6 +121,7 @@ const app = createShell({
     changes: page(changes),
     'shop-text': page(shopText),
     'shop-signals': page(shopSignals),
+    badges: page(badges),
     ...(who.role === 'admin' ? { 'charge-drafts': page(chargeDrafts), 'outstanding-invoices': page(outstandingInvoices), 'booking-money': page(bookingMoney), ...(payoutsOpen() && { 'weekly-transfers': page(weeklyTransfers) }) } : {}),
     commission: page(commission),
     bookings: page(bookingsPage),

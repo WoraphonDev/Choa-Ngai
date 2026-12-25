@@ -565,7 +565,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountAuditSearch(r, { db, as });   // ประวัติการแก้ไข: filters with counts and a search (audit-search.js, 0059)
 
   /* settings and the catalog (server/admin/master.js) */
-  mountMaster(r, { db, as, audit, adminOnly, storage, onQueued });   // storage: a destination's cover photo (0076)
+  mountMaster(r, { db, as, audit, adminOnly, storage });   // storage: a destination's cover photo (0076)
   mountContent(r, { db, as, audit, adminOnly, storage });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
   mountChargeDrafts(r, { db, as, audit, adminOnly: adminRisky });
   mountBookingMoney(r, { db, as, audit, adminOnly: adminRisky, stripeFetch });
@@ -575,8 +575,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountCustomers(r, { db, as, audit, storage, tell, adminRisky });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountShopTextCheck(r, { db, as, audit, tell, ownersOf, shopLang });   // ข้อความที่มีช่องทางติดต่อ (lib/shop-text.js)
-  mountShopSignals(r, { db, as, audit, tell, ownersOf, shopLang });   // สัญญาณร้าน (0097)
-  mountShopBadges(r, { db, as, adminRisky, onQueued });   // ป้ายร้านแนะนำ (0102)
+  mountShopSignals(r, { db, as, audit, tell, ownersOf, shopLang, adminRisky });   // สัญญาณร้าน (0097)
+  mountShopBadges(r, { db, as, adminRisky });   // ป้ายร้านแนะนำ (0102)
   mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit, storage });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */

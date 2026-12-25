@@ -139,7 +139,7 @@ describe('signals of a shop', { skip: SKIP }, () => {
   it('A-0490 A-0491 A-0493 A-0494 · talking, warning and suspending are kept with who, when and why; a warning reaches the owner in the team\'s words', async () => {
     const shop = await w.newShop(), REASON = 'ร้านส่งเบอร์ก่อนลูกค้าจ่ายหลายครั้ง';
     for (const s of ['talk', 'warn']) assert.equal((await step(shop, { step: s, reason: ' ' })).status, 422);
-    assert.equal((await step(shop, { step: 'badge', reason: REASON })).status, 422);
+    assert.equal((await step(shop, { step: 'other', reason: REASON })).status, 422);
     assert.equal((await step(shop, { step: 'talk', reason: 'โทรคุยกับเจ้าของแล้ว' })).status, 201);
     const told = async () => [await w.owner`select payload from sys.outbox where event_type = 'email.shop_warned' and payload->>'to' = ${w.boss.email}`, await w.owner`select title, body from core.notifications where shop_id = ${shop.id} and title = 'คำเตือนจากทีมงาน'`];
     assert.deepEqual((await told()).map((x) => x.length), [0, 0]);                // talking is written down, the shop is not told

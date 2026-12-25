@@ -224,7 +224,7 @@ const HARMLESS = /^(admin\.|review\.|seo\.|site\.|support\.|reminder\.|legal\.|s
 export const settingNeedsFresh = (key) => !HARMLESS.test(key);
 /* the badge's criteria (0102): after a change, shops with the badge that fail now are warned in the same transaction */
 const badgeRule = (key) => /^badge\./.test(key) && !['badge.on', 'badge.new_shop_days'].includes(key);
-export function mountMaster(r, { db, as, audit, adminOnly, storage, onQueued = () => {} }) {
+export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
   r.get('/choices', (c) => as(db, c, async (tx) => {
     const rows = await tx`select k.id, k.list_code, k.code, k.name_th, k.name_en, k.name_zh, k.detail_th, k.detail_en, k.audiences, k.is_system,
         k.sort_order, k.archived_at, k.updated_at, k.row_version, u.display_name as updated_by
@@ -341,7 +341,6 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage, onQueued = (
       if (badgeRule(key)) await ruleChanged(tx, c.get('userId'));
       return after;
     });
-    if (badgeRule(key)) onQueued();
     forgetSettings();   // this process; the customer and shop API picks it up within a minute (server/lib/settings.js)
     return c.json({ setting: out });
   });
@@ -382,7 +381,6 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage, onQueued = (
       if (changed.some((x) => badgeRule(x.key))) await ruleChanged(tx, c.get('userId'));
       return saved;
     });
-    if (rule) onQueued();
     forgetSettings();
     return c.json({ settings: out });
   });
