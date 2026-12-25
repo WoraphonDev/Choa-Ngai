@@ -8,8 +8,8 @@ import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
 import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE, SETTINGS } from '../../../config.js';
 import { T } from '../../../i18n.js';
-import { LOCALE } from '../../../ui.js';
 import { errorText } from '../../../error-words.js';
+import { thaiClock } from '../../../thai-time.js';
 
 const shop = () => store.shop(MY_SHOP);
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -60,7 +60,7 @@ const inbox = {
     const room = chatRoom(el.querySelector('#cn-chat'), {
       me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
       messages: cur.messages.map((m) => ({ ...m, time: new Date(m.time), status: m.from === 'shop' ? 'read' : undefined })),
-      time: (d) => new Date(d).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }),
+      time: (d) => thaiClock(d),
       canSendImages: store.remote && cur.open, onSent: said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
       send: async (text, key) => {
         if (store.remote) return store.shopReply(cur.id, text, key);

@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor, SHOP_SIDE, GUEST_SIDE } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
@@ -252,7 +252,7 @@ export const store = {
     const b = { id: id || newId(), pin: newPin(), shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
       ...m, ...(pack ? { total: m.total - off, payAtShop, payNow: m.total - off - payAtShop, save: m.save + off, packageOff: off, package: { id: pack.id } } : {}),
       status: 'confirmed', pay, guest, stay, arrival: arrival || '', note, createdAt: new Date().toISOString(),
-      cancelHours: shop.cancelHours, cancelFeeDays: shop.cancelFeeDays ?? 1, ...(pms || {}) };   // the terms booked on
+      cancelHours: shop.cancelHours, cancelFeeDays: 0, ...(pms || {}) };   // the terms booked on
     state.bookings.unshift(b); state.guest = asMe(guest); state.cart = null; save();
     return b;
   },
@@ -645,7 +645,7 @@ if (REMOTE) {
       R.over = (R.overview?.overbookings || []).map((o) => ({
         id: o.refNo, from: dayOf(o.pickAt), to: dayOf(o.returnAt), status: 'confirmed', pmsStatus: 'conflict',
         guest: { first: o.firstName, last: o.lastName, phone: o.phone, rider: o.riderFirstName ? { first: o.riderFirstName, last: o.riderLastName } : null },
-        pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt }, packageTripDay: o.packageTripDay || null }));
+        pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt, cannotSupply: !!o.cannotSupplyAt }, supplyReason: o.cannotSupplyReason || '', packageTripDay: o.packageTripDay || null }));
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes }));   // bikes held for a payment (0088)
@@ -855,7 +855,8 @@ if (REMOTE) {
       emit(); sync('bell'); if (store.canManage(b.shopId)) sync('partner');
       return b;
     },
-    cancelBooking: async (id) => { const r = await api(`/bookings/${id}/cancel`, { method: 'POST', body: {} }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
+    /* terms: what the page showed (cancelTerms). 409 terms_changed: other terms by now, in err.body.terms, and nothing was cancelled */
+    cancelBooking: async (id, terms) => { const r = await api(`/bookings/${id}/cancel`, { method: 'POST', body: terms ? { expected: { refund: satang(terms.refund), fee: satang(terms.fee) } } : {} }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
     addAddons: async (id, { addons, stay, arrival }) => {
       const r = await api(`/bookings/${id}/addons`, { method: 'POST', body: { addons, ...(stay && { deliveryAddress: stay }), ...(arrival && { arrivalNote: arrival }) } });
       const b = put(r.booking); emit(); sync('bell'); return b;
@@ -1001,6 +1002,8 @@ if (REMOTE) {
       asShop(`/partner/threads/${guestId}/read`, { method: 'POST' }).catch(() => {});
     },
     overbookings: () => R.over || [],
+    /** the shop has no bike for this booking (0093): the traveller chooses from now */
+    cannotSupply: async (id, reason) => { const r = await asShop(`/partner/bookings/${id}/cannot-supply`, { method: 'POST', body: { reason } }); put(r.booking); emit(); await store.syncOverview?.()?.catch?.(() => {}); },
     settleOverbooking: async (id, how) => { const r = await asShop(`/partner/bookings/${id}/overbooking`, { method: 'POST', body: { how } }); put(r.booking); R.over = (R.over || []).filter((x) => x.id !== id); R.avail.clear(); emit(); sync('partner'); },
     /** an overbooking past the shop's time: shops with the same bikes free on the same days, and moving there */
     alternatives: async (id) => (await api(`/bookings/${id}/alternatives`)).shops,
@@ -1058,15 +1061,16 @@ const asMe = ({ rider, ...me } = {}) => me;
 export const textLang = (s) => (/[\u0E00-\u0E7F]/.test(s) ? 'th' : /[\u4E00-\u9FFF]/.test(s) ? 'zh' : 'en');
 /** a returned rental that can still be reviewed */
 export const reviewOpen = (b) => b.status === 'done' && !b.review && reviewDaysLeft(b) > 0;
-/** cancellation presets a shop picks from (0022_cancel_policy.sql): hours of free notice, then rental days per bike (null: all of it) */
-export const CANCEL_PRESETS = { free: { hours: 0, feeDays: 1 }, flex24: { hours: 24, feeDays: 1 }, mod48: { hours: 48, feeDays: 1 }, strict7: { hours: 168, feeDays: null } };
-export const termsOf = (v) => (v.policy === 'custom' ? { policy: 'custom', hours: v.hours, feeDays: v.feeDays } : { policy: v.policy, ...CANCEL_PRESETS[v.policy] });
+/** cancellation presets a shop picks from (0022_cancel_policy.sql): hours of free notice. Late, the traveller loses the booking
+    fee and owes the shop nothing (0093): feeDays, the shop's old fee, is 0 */
+export const CANCEL_PRESETS = { free: { hours: 0, feeDays: 0 }, flex24: { hours: 24, feeDays: 0 }, mod48: { hours: 48, feeDays: 0 }, strict7: { hours: 168, feeDays: 0 } };
+export const termsOf = (v) => (v.policy === 'custom' ? { policy: 'custom', hours: v.hours, feeDays: 0 } : { policy: v.policy, ...CANCEL_PRESETS[v.policy] });
 export function policyFrom(shop) {
-  const hours = shop?.cancelHours ?? 24, feeDays = shop && 'cancelFeeDays' in shop ? shop.cancelFeeDays : 1;
-  const hit = Object.entries(CANCEL_PRESETS).find(([, p]) => p.hours === hours && p.feeDays === feeDays);
-  return { policy: hit ? hit[0] : 'custom', hours, feeDays };
+  const hours = shop?.cancelHours ?? 24, hit = Object.entries(CANCEL_PRESETS).find(([, p]) => p.hours === hours);
+  return { policy: hit ? hit[0] : 'custom', hours, feeDays: 0 };
 }
-export const freeUntil = (b, shop = shopOf(b.shopId)) => { if ('freeCancelUntil' in b) return new Date(b.freeCancelUntil || 0); const [h, m] = b.pick.split(':').map(Number); const d = day(b.from); d.setHours(h, m, 0, 0); return new Date(d.getTime() - (b.cancelHours ?? shop.cancelHours) * 36e5); };
+export const freeUntil = (b, shop = shopOf(b.shopId)) => ('freeCancelUntil' in b ? new Date(b.freeCancelUntil || 0)
+  : new Date(new Date(`${b.from}T${b.pick}:00+07:00`).getTime() - (b.cancelHours ?? shop.cancelHours) * 36e5));   // Thailand's clock, whatever the phone's
 /** an overbooking of a confirmed booking: { deadline, late } (late: the shop missed it, the traveller may cancel free or move), else null.
     From the API as it is; in the demo, worked out from when the PMS said no (pmsAt) with the same settings as the server. */
 export function overbookingOf(b) {
@@ -1086,3 +1090,8 @@ export function cancelFee(b) {
   const days = 'cancelFeeDays' in b ? b.cancelFeeDays : (store.shop(b.shopId)?.cancelFeeDays ?? 1);   // the terms when booked; null: the whole rental
   return b.lines.reduce((n, l) => n + (l.plan === 'nonref' ? l.total : !late ? 0 : days === null ? l.total : Math.min(l.total, l.perDay * l.qty * days)), 0);
 }
+/** what cancelling now would do, in baht: { paid (of the booking fee), refund, fee (the shop's, an older booking's) }. From the API
+    as its server says; the page sends it back with the cancellation, which goes through only while it is still so */
+export const cancelTerms = (b) => b.cancelNow || { paid: b.feePaid || 0, refund: overbookingOf(b)?.late || Date.now() <= freeUntil(b).getTime() ? b.feePaid || 0 : 0, fee: cancelFee(b) };
+/** may its dates still change? Until free cancellation ends (not by the fee: there is none any more), and not when the shop has no bike */
+export const datesLate = (b) => Date.now() > freeUntil(b).getTime() || cancelFee(b) > 0;

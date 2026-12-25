@@ -248,7 +248,7 @@ table('shop', 'rate_plans', 'แพ็กเกจราคาและเงื
        F('name_en', 'text', 100, '', False, 'ชื่อแพ็กเกจ (อังกฤษ)'),
        F('payment_timing', 'text', 12, '', False, 'จ่ายเมื่อไร', values=['at_shop', 'at_booking']),
        F('free_cancel_hours', 'smallint', '', '', True, 'ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง · Null = ไม่คืนเงิน', nonneg=True),
-       F('late_cancel_fee_days', 'smallint', '', '', False, 'ค่ายกเลิกหลังหมดเวลา (จำนวนวันเช่าต่อคัน)', default='1', nonneg=True),
+       F('late_cancel_fee_days', 'smallint', '', '', False, 'เลิกใช้แล้ว (0093) ค่าเดิมคงไว้เพื่อถอยกลับ · เดิมคือค่ายกเลิกหลังหมดเวลา (จำนวนวันเช่าต่อคัน)', default='1', nonneg=True),
        F('discount_pct', 'numeric', '5,2', '', False, 'ส่วนลดจากราคาพื้นฐาน เช่น 10.00', default='0', check='discount_pct between 0 and 100'),
        F('includes_insurance', 'boolean', '', '', False, 'รวมประกันเต็มรูปแบบ', default='false'),
        F('is_active', 'boolean', '', '', False, 'เปิดใช้แพ็กเกจนี้', default='true')],
@@ -387,7 +387,7 @@ table('booking', 'booking_guests', 'ผู้ขับขี่หลักข�
 
 table('booking', 'booking_events', 'ประวัติของการจอง (สร้าง เปลี่ยนวัน ยกเลิก รับรถ ส่ง PMS) เขียนเพิ่มอย่างเดียว',
       [ID_SEQ(), SHOP(), F('booking_id', 'uuid', '', 'FK', False, 'การจอง', ref='booking.bookings')],
-      [F('kind', 'text', 20, '', False, 'เหตุการณ์', values=['created', 'dates_changed', 'cancelled', 'picked_up', 'returned', 'no_show', 'pms_sent', 'pms_conflict', 'conflict_settled']),
+      [F('kind', 'text', 20, '', False, 'เหตุการณ์', values=['created', 'dates_changed', 'cancelled', 'picked_up', 'returned', 'no_show', 'pms_sent', 'pms_conflict', 'conflict_settled', 'cannot_supply', 'no_show_undone']),
        F('actor_type', 'text', 10, '', False, 'ใครทำ', values=['guest', 'shop', 'platform', 'system']),
        F('before', 'jsonb', '', '', True, 'ค่าก่อนเปลี่ยน'),
        F('after', 'jsonb', '', '', True, 'ค่าหลังเปลี่ยน'),
@@ -907,6 +907,12 @@ table('booking', 'booking_fees', 'ค่าจองที่ลูกค้า�
                             ('net', 'net_amount = fee_amount - vat_amount', '')],
       uniques=[('booking_id',)], status='มีแล้ว (migration 0085)', rls=False, since='0085_booking_fees', manual=True)
 
+table('booking', 'fee_refunds', 'ค่าจองที่ต้องคืนลูกค้า การจองละไม่เกิน 1 แถว (0093) · มีแถว = ต้องคืน ยังไม่ได้โอน (การโอนทำพร้อม Beam) · ไม่มีแถว = ไม่ต้องคืน · trigger ของ booking.bookings สร้างเอง ไม่มี role ใดเขียนได้ · ร้านอ่านไม่ได้',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ยกเลิก', ref='booking.bookings')],
+      [F('amount', 'bigint', '', '', False, 'ยอดที่ต้องคืน (สตางค์) = ค่าจองที่จ่ายจริง (booking_fees.paid_amount)', money=True, check='amount > 0'),
+       F('reason', 'text', '', '', False, 'ทำไมต้องคืน: in_time = ลูกค้ายกเลิกในช่วงฟรี · shop = ร้านจัดรถให้ไม่ได้หรือร้านขอยกเลิก · team = ทีมงานยกเลิก', values=['in_time', 'shop', 'team'])],
+      footer='std', uniques=[('booking_id',)], status='มีแล้ว (migration 0093)', rls=False, since='0093_cancel_and_refunds', manual=True)
+
 table('booking', 'request_keys', 'รหัสกันจองซ้ำของแต่ละคำขอจอง (0089) · ส่งซ้ำได้การจองเดิม รหัสเดิมเนื้อหาต่าง = ปฏิเสธ · ผูกกับบัญชีลูกค้า คนอื่นอ่านไม่ได้ · ลบหลัง 30 วัน (server/reminders.js)',
       [ID(), F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่ส่งคำขอ', ref='core.users')],
       [F('request_key', 'uuid', '', '', False, 'รหัสสุ่มที่เว็บสร้างต่อการกดยืนยัน 1 ครั้ง (header Idempotency-Key)'),
@@ -1279,6 +1285,7 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
 # insert_any: anyone may add a row (events counted from every visitor) · insert_check: anyone may add a row that passes this check
 ACCESS = {
     'content.area_contents': dict(grant='read'),
+    'booking.fee_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as booking_fees: never with a shop open
     'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff
     'core.users': dict(self_row=True),
     'core.notifications': dict(grant='rw'),
@@ -1345,13 +1352,15 @@ LATER = {
         F('rider_last_name', 'text', '', '', True, 'นามสกุลผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider')],
     ('booking', 'booking_items'): [
         F('free_cancel_hours', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง · Null = ไม่คืนเงิน', nonneg=True, since='0022_cancel_policy'),
-        F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
+        F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · 0 = ไม่มีค่ายกเลิกของร้าน (ทุกการจองตั้งแต่ 0093) · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
         F('cancel_terms_at', 'timestamptz', '', '', True, 'เวลาที่คัดลอกเงื่อนไข (ตอน insert)', since='0022_cancel_policy')],
     ('booking', 'bookings'): [
         F('unconfirmed', 'boolean', '', '', False, 'true = ยังไม่เคยยืนยัน เพราะยังไม่ได้จ่ายค่าจอง (awaiting_payment, payment_expired หรือยกเลิกก่อนจ่าย) · ร้านไม่เห็นแถวนี้ (RLS) และไม่นับเป็นการจองในรายงาน · เปลี่ยนเป็น false ได้ทาง booking.confirm_paid เท่านั้น', default='false', since='0088_payment_holds'),
         F('overbooked_at', 'timestamptz', '', '', True, 'PMS ปฏิเสธเมื่อไร (จองซ้อน)', since='0018_pms_server'),
         F('overbooking_deadline', 'timestamptz', '', '', True, 'ร้านต้องจัดการจองซ้อนก่อนเวลานี้ (sys.settings pms.overbooking_*)', since='0018_pms_server'),
         F('overbooking_escalated_at', 'timestamptz', '', '', True, 'เกินเวลาแล้ว แจ้งลูกค้า (ยกเลิกฟรี ย้ายร้านได้) และทีมงานเมื่อไร', since='0018_pms_server'),
+        F('cannot_supply_at', 'timestamptz', '', '', True, 'ร้านแจ้งว่าจัดรถให้ไม่ได้เมื่อ: ลูกค้าย้ายร้านหรือยกเลิกได้ทันที ไม่เลือกจนถึงเวลารับรถ ระบบยกเลิกเอง · ร้านถอนแล้ว = Null', since='0093_cancel_and_refunds'),
+        F('cannot_supply_reason', 'text', 300, '', True, 'เหตุผลที่ร้านพิมพ์ 5–300 ตัวอักษร · ลูกค้าเห็นแบบซ่อนช่องทางติดต่อ', since='0093_cancel_and_refunds'),
         F('overbooking_short', 'jsonb', '', '', True, 'รุ่นที่ PMS ไม่มีให้ [{ model, qty }]', since='0018_pms_server'),
         F('moved_to_booking_id', 'uuid', '', 'FK', True, 'ลูกค้าย้ายไปจองร้านอื่นแทน (หลังจองซ้อนเกินเวลา): การจองใหม่ · index 0038', ref='booking.bookings', since='0018_pms_server'),
         F('package_id', 'uuid', '', 'FK', True, 'จองเป็นแพ็กเกจรถ + ทริป · ทริปของแพ็กเกจคือ tour.bookings ที่ bike_booking_id = การจองนี้', ref='tour.packages', since='0026_packages'),
@@ -1376,7 +1385,7 @@ LATER = {
         F('open_requested_at', 'timestamptz', '', '', True, 'ร้านที่ยังไม่เปิด (pending) กด "ส่งให้ทีมตรวจ" เมื่อไร · Null = ยังตั้งค่าอยู่ หรือทีมส่งกลับให้แก้', since='0014_shop_onboarding'),
         F('review_note', 'text', 1000, '', True, 'ข้อความจากทีมงานถึงร้าน เมื่อส่งกลับให้แก้ก่อนเปิดร้าน (ร้านเห็น)', since='0014_shop_onboarding'),
         F('cancel_policy', 'text', 10, '', False, 'เงื่อนไขการยกเลิกที่ร้านเลือก (ชั่วโมงอยู่ที่ cancel_notice_hours)', values=['free', 'flex24', 'mod48', 'strict7', 'custom'], default="'flex24'", since='0022_cancel_policy'),
-        F('cancel_fee_days', 'smallint', '', '', True, 'ยกเลิกหลังหมดเวลา คิดค่าเช่ากี่วันต่อคัน · Null = ค่าเช่าทั้งหมด', default='1', check='cancel_fee_days between 1 and 30', since='0022_cancel_policy'),
+        F('cancel_fee_days', 'smallint', '', '', True, 'เลิกใช้แล้ว (0093) ร้านไม่มีค่ายกเลิก บันทึกใหม่เก็บ 0 · ค่าเดิมคงไว้เพื่อถอยกลับ', default='1', check='cancel_fee_days between 0 and 30', since='0022_cancel_policy'),
         F('language', 'text', 2, '', False, 'ภาษาของอีเมลที่ส่งถึงร้าน เจ้าของ และผู้จัดการ · ร้านเปลี่ยนเองที่ ข้อมูลร้าน', values=['th', 'en'], default="'th'", since='0023_shop_language'),
         F('closing_since', 'timestamptz', '', '', True, 'เวลาที่ทีมงานสั่งหยุดรับจองเพื่อปิดร้าน (status closing) · Null = ไม่ได้กำลังปิด', since='0059_shop_closing_audit_search'),
         F('closes_on', 'date', '', '', True, 'วันที่คาดว่าร้านจะปิด = วันคืนรถของการจองสุดท้ายที่ยังไม่จบ (เวลาไทย) · งานเบื้องหลังปรับตามการจองที่เหลือ', since='0059_shop_closing_audit_search'),

@@ -10,12 +10,13 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { icon, esc, BRAND, LOCALE, bikesText } from '../../../ui.js';
+import { icon, esc, BRAND, bikesText } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { CITIES } from '../../../data/catalog.js';
 import { linkTo } from '../../shell.js';
 import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
+import { thaiDate } from '../../../thai-time.js';
 
 const rate = () => `${Math.round(COMMISSION * 100)}%`;   // a new shop's rate, from the back office (config.js commission.rate)
 
@@ -25,7 +26,7 @@ const STATUS = {
   needs_fix: [T('ทีมงานขอให้แก้ใบสมัครอีกนิด'), T('แก้ตามรายการด้านล่าง แล้วกดส่งใบสมัครอีกครั้ง')],
   rejected: [T('ใบสมัครครั้งก่อนยังไม่ผ่าน'), T('ทีมงานจะโทรแจ้งเหตุผล แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง')],
 };
-const when = (d) => new Date(d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+const when = (d) => thaiDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
 const cityName = (id) => { const c = CITIES.find((x) => x.id === id); return (LANG === 'th' ? c?.name : c?.en || c?.name) || id; };
 
 const PERKS = [
@@ -74,7 +75,7 @@ const SAY = { not_a_document: T('ไฟล์นี้ไม่ใช่ JPG, PN
   type: T('ใช้ได้เฉพาะไฟล์ JPG, PNG หรือ PDF'), size: T('ไฟล์ใหญ่เกิน 10 MB') };
 const FINAL = new Set(['not_a_document', 'file_too_large', 'empty_file', 'application_closed', 'too_many_uploads', 'unknown_application', 'invalid']);
 const sayErr = (e) => SAY[e?.code] || errorText(e) || T('ส่งไฟล์ไม่สำเร็จ ลองอีกครั้ง');
-const at = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const at = (d) => thaiDate(d, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** the line on top: where the application is, and whether the required papers are in */
 const statusLine = (a, d) => {

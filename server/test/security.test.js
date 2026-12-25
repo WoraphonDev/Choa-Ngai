@@ -82,7 +82,7 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
     assert.deepEqual([peek.status, peek.json.error], [422, 'past_time']);
   });
 
-  it('S2 · past free cancellation the dates cannot move, so the late fee cannot be skipped', async () => {
+  it('S2 · past free cancellation the dates cannot move, so the booking fee cannot be had back', async () => {
     /* a pick-up within the next 24 hours (the plans' free cancellation), in opening hours (08:00–20:00): late now */
     const at = Date.now() + 7 * 36e5, slots = [];
     for (const d of [todayTh(), addDays(todayTh(), 1)]) for (let m = 8 * 60; m < 20 * 60; m += 30) slots.push({ from: d, pick: `${String(m / 60 | 0).padStart(2, '0')}:${m % 60 ? '30' : '00'}` });
@@ -94,17 +94,17 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
     }
     assert.equal(b?.status, 201, JSON.stringify(b?.json));
     const ref = b.json.booking.refNo; refs.push(ref);
-    const fee = (await call(`/bookings/${ref}`, { token: demo })).json.booking.cancelFeeNow;
-    assert.ok(fee > 0, `a fee now: ${fee}`);
+    const terms = (await call(`/bookings/${ref}`, { token: demo })).json.booking.cancelNow;   // what is at stake since 0093 (spec 3.3): the booking fee, not a fee of the shop's
+    assert.ok(terms.paid > 0 && terms.refund === 0 && terms.fee === 0, JSON.stringify(terms));
     const later = addDays(todayTh(), 260 + Math.floor(Math.random() * 30));
     const peek = await call(`/bookings/${ref}/change-dates?from=${later}&to=${addDays(later, 2)}`, { token: demo });
     assert.deepEqual([peek.status, peek.json.error, peek.json.reason], [409, 'not_changeable', 'late']);
     const move = await call(`/bookings/${ref}/change-dates`, { token: demo, method: 'POST', body: { from: later, to: addDays(later, 2) } });
     assert.deepEqual([move.status, move.json.reason], [409, 'late']);
-    /* cancelling still costs the fee it would have */
-    const cancel = await call(`/bookings/${ref}/cancel`, { token: demo, method: 'POST', body: { reason: 'test' } });
+    /* cancelling still costs what it would have */
+    const cancel = await call(`/bookings/${ref}/cancel`, { token: demo, method: 'POST', body: { reason: 'test', expected: { refund: 0, fee: 0 } } });
     assert.equal(cancel.status, 200); refs.pop();
-    assert.equal(cancel.json.booking.cancelFee, fee);
+    assert.deepEqual(cancel.json.booking.feeRefund, { amount: 0 });
   });
 
   describe('H3 M11–M13 · accounts', () => {

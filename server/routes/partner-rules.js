@@ -92,7 +92,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
       /* packages: ยืดหยุ่น always sells; the other two are turned on and off (a first "on" creates the shop's row);
          one closed for every shop (lib/switches.js) cannot be turned on, and its row stays as it is: bookings already made
          on it still read their terms from there, and move to other days on it */
-      const [shop] = await tx`select cancel_notice_hours, cancel_fee_days from shop.shops where id = ${sid}`;
+      const [shop] = await tx`select cancel_notice_hours from shop.shops where id = ${sid}`;
       const closed = plansClosed();
       if (closed.some((code) => plans[code])) fail(409, 'plan_closed');
       for (const code of ['full', 'nonref'].filter((x) => !closed.includes(x))) {
@@ -102,7 +102,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
         else if (on) {
           await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days, discount_pct, includes_insurance)
                    values (${sid}, ${code}, ${PLAN_NAMES[code][0]}, ${PLAN_NAMES[code][1]}, ${code === 'nonref' ? 'at_booking' : 'at_shop'},
-                           ${code === 'nonref' ? null : shop.cancelNoticeHours}, ${code === 'nonref' ? 1 : shop.cancelFeeDays}, ${pct}, ${code === 'full'})`;
+                           ${code === 'nonref' ? null : shop.cancelNoticeHours}, ${code === 'nonref' ? 1 : 0}, ${pct}, ${code === 'full'})`;
         }
       }
       await mirrorToServices(tx, sid, rules);

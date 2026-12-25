@@ -59,8 +59,11 @@ export function feePaymentOf(b, f) {
 /* ---------- releasing ---------- */
 export const expireDue = async (db) => (await db`select booking.expire_due() as n`)[0].n;
 /** on every API copy, always: a site nobody is looking at still tells the traveller that the time ran out */
-export function createHoldSweep({ worker, every = 15_000, log = console, onQueued = () => {} }) {
+/* also: other work of the same kind, ends of time the database decides (lib/cancel.js cancelUnanswered) → how many emails' worth it did */
+export function createHoldSweep({ worker, every = 15_000, log = console, onQueued = () => {}, also = [] }) {
   let timer = null, running = null;
-  const runOnce = () => (running ??= expireDue(worker).then((n) => { if (n) onQueued(); return n; }, (e) => { log.error?.('holds:', e.message); return 0; }).finally(() => { running = null; }));
+  const one = (job) => job().then((n) => { if (n) onQueued(); return n; }, (e) => { log.error?.('holds:', e.message); return 0; });
+  const all = async () => { const n = await one(() => expireDue(worker)); for (const job of also) await one(job); return n; };
+  const runOnce = () => (running ??= all().finally(() => { running = null; }));
   return { runOnce, start() { timer = setInterval(runOnce, every); timer.unref?.(); }, async stop() { clearInterval(timer); await running; } };
 }

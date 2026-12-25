@@ -14,6 +14,7 @@ import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
 import { shopChat } from './chat.js';
+import { checkNoShow } from '../lib/cancel.js';
 import { guestReadsEn, notifyStep } from '../lib/notify.js';
 import { setupOf, freeSlug, photosOf, pendingChangeOf } from '../lib/onboarding.js';
 import { bodyLimit } from 'hono/body-limit';
@@ -86,7 +87,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          where b.shop_id = ${sid} and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
       tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_sold + units_blocked), 0)::int as out
          from shop.inventory_days where shop_id = ${sid} and day = ${TODAY}`,
-      tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short,
+      tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short, b.cannot_supply_at, b.cannot_supply_reason,
                 (select tb.day::text from tour.bookings tb join tour.packages p on p.id = b.package_id and p.trip_id = tb.trip_id
                   where tb.bike_booking_id = b.id and tb.status = 'confirmed' limit 1) as package_trip_day,   -- cancelling cancels the package's trip too (0027)
                 g.first_name, g.last_name, g.rider_first_name, g.rider_last_name, g.phone
@@ -254,7 +255,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const [b] = await tx`select id, shop_id, status, pick_at, bike_count, deposit_amount from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== step.from) fail(409, 'wrong_status', { status: b.status });
-    if (step.to === 'no_show' && new Date(b.pickAt) > new Date()) fail(409, 'pickup_time_not_reached');
+    const was = await bookingDetail(tx, tx`b.id = ${b.id}`);   // read after the lock: its readAt is the time this is judged by
+    if (step.to === 'no_show') await checkNoShow(tx, was);
+    if (step.to === 'picked_up' && was.overbooking?.cannotSupply) fail(409, 'shop_cannot_supply');   // the traveller may have chosen another shop by now: taken back first
     /* a hand-over from the day before at the earliest, not weeks ahead (QA M10) */
     if (step.to === 'picked_up' && new Date(b.pickAt).getTime() - Date.now() > 24 * 36e5) fail(409, 'too_early_for_pickup', { pickAt: b.pickAt });
     /* bikes handed over on record come back on record: a return without it would leave them "out" for good (QA H7) */
@@ -277,8 +280,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       const why = [[handover.fuelCharge, en ? 'Fuel' : 'ค่าน้ำมัน'], [handover.lateCharge, en ? 'Late return' : 'ค่าคืนรถช้า'], [handover.damageCharge, en ? 'Damage' : 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
       await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${en ? 'The shop kept from your deposit:' : 'ร้านหักมัดจำ'} ฿${kept.toLocaleString('en-US')}`}, ${why || (en ? 'See the details in your booking' : 'ดูรายละเอียดในหน้าการจอง')})`;
     }
+    if (step.to === 'no_show') await queueBookingMail(tx, 'no_show', b.id, { bell: false });
     if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy
-    return c.json({ booking: done, handover });
+    return c.json({ booking: forShop(done), handover });   // a no-show takes the contact with it at once
     });
   });
 
@@ -606,27 +610,29 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     });
   });
 
-  /* ---------- cancellation terms (0022): one of four presets or the shop's own; they apply to the plans paid at the
-     shop (the non-refundable plan stays as it is) and to new bookings only (booking_items keep the terms booked on) ---------- */
-  const PRESETS = { free: [0, 1], flex24: [24, 1], mod48: [48, 1], strict7: [168, null] };
+  /* ---------- until when cancelling is free (0022): one of four presets or the shop's own hours; 0: until the pick-up time.
+     For the plans paid at the shop (the non-refundable plan stays as it is) and new bookings only (booking_items keep the
+     terms booked on). Late, the traveller loses the booking fee and owes the shop nothing (spec 3.3, 0093): feeDays is always
+     0 and no longer read; what a shop had set before stays in its columns until it saves again ---------- */
+  const PRESETS = { free: 0, flex24: 24, mod48: 48, strict7: 168 };
   const policyOf = async (tx, sid) => {
-    const [s] = await tx`select cancel_policy, cancel_notice_hours, cancel_fee_days from shop.shops where id = ${sid}`;
-    return { policy: s.cancelPolicy, hours: s.cancelNoticeHours, feeDays: s.cancelFeeDays };
+    const [s] = await tx`select cancel_policy, cancel_notice_hours from shop.shops where id = ${sid}`;
+    return { policy: s.cancelPolicy, hours: s.cancelNoticeHours, feeDays: 0 };
   };
   r.get('/policy', (c) => asShop(c, async (tx) => c.json(await policyOf(tx, c.get('shopId')))));
   const PolicyIn = z.object({ policy: z.enum(['free', 'flex24', 'mod48', 'strict7', 'custom']),
-    hours: z.number().int().min(0).max(720).optional(), feeDays: z.number().int().min(1).max(3).nullable().optional() });
+    hours: z.number().int().min(0).max(720).optional() });
   r.put('/policy', async (c) => {
     const v = parse(PolicyIn, await body(c));
     await asShop(c, manager);   // staff hear owner_only, not a request to confirm
     needFresh(c);   // what every traveller pays to cancel: confirm it is you
-    const [hours, feeDays] = v.policy === 'custom' ? [v.hours, v.feeDays] : PRESETS[v.policy];
-    if (hours == null || feeDays === undefined) fail(422, 'custom_needs_terms');
+    const hours = v.policy === 'custom' ? v.hours : PRESETS[v.policy];
+    if (hours == null) fail(422, 'custom_needs_terms');
     return asShop(c, async (tx) => {
       await manager(tx);
       const sid = c.get('shopId'), before = await policyOf(tx, sid);
-      await tx`update shop.shops set cancel_policy = ${v.policy}, cancel_notice_hours = ${hours}, cancel_fee_days = ${feeDays} where id = ${sid}`;
-      await tx`update shop.rate_plans set free_cancel_hours = ${hours}, late_cancel_fee_days = ${feeDays}
+      await tx`update shop.shops set cancel_policy = ${v.policy}, cancel_notice_hours = ${hours}, cancel_fee_days = 0 where id = ${sid}`;
+      await tx`update shop.rate_plans set free_cancel_hours = ${hours}, late_cancel_fee_days = 0
                where shop_id = ${sid} and payment_timing = 'at_shop' and archived_at is null`;
       const after = await policyOf(tx, sid);
       await audit(tx, c, 'shop.cancel_policy', 'shop.shops', sid, before, after);

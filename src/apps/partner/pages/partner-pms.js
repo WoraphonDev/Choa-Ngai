@@ -5,11 +5,11 @@ import * as M from '@gecko-ui-kit/motion';
 import { toast, bgTask, confirm } from '@gecko-ui-kit/overlays';
 import { MODELS, modelByName, typeLabel, shopOf } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
-import { baht, icon, esc, dShort, bikesText, daysText, BRAND, LOCALE } from '../../../ui.js';
+import { baht, icon, esc, dShort, bikesText, daysText, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { createPms, syncAll, pullEvents, retryPending, startAutoSync, MOCK_URL, CHANNEL, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../../../api/pms.js';
 
-const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`; };
+const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${thaiClock(t)}`; };
 const secret = () => (store.pms().secret ||= 'whsec_' + [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join(''));
 const LOG_ICON = { good: 'check', bad: 'alert', warn: 'alert', info: 'refresh' };
 
@@ -43,6 +43,7 @@ const logsHTML = () => {
 };
 
 import apiPage from './partner-pms-api.js';
+import { thaiClock } from '../../../thai-time.js';
 
 /* in this browser (the demo with no API); on the API the server keeps the link: partner-pms-api.js */
 const demoPage = {

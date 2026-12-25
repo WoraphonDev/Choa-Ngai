@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import sharp from 'sharp';
+import { cancelUnanswered } from '../lib/cancel.js';
 import { hideInChat } from '../lib/chat.js';
 import { HIDDEN_CONTACT, HIDDEN_IMAGE, HIDDEN_LINK } from '../../src/data/chat-words.js';
 import { facebookOf, instagramOf, lineOf, tiktokOf } from '../../src/data/shop-contact.js';
@@ -308,6 +309,76 @@ describe('contacts by where the booking stands', { skip: SKIP }, () => {
     await set(ref, 'returned', { ...due(ago(1)), returned_at: ago(7, 1) }); const old = await g();
     assert.deepEqual([old.phone, old.email, old.contactHidden, old.contactWhy, old.firstName], [null, null, true, 'over', 'สมชาย']);
     await set(ref, 'no_show', { returned_at: null, no_show_at: new Date() }); assert.deepEqual([(await g()).phone, (await g()).contactWhy], [null, 'status']);
+  });
+
+  /* ---------- with what ends a booking (0093): a shop with no bike, a move, a no-show taken back ---------- */
+  const GUEST = /0898765432/, CHANGED = 'โทรยืนยันกับทั้งสองฝ่ายแล้ว';
+  /** what each side is sent of this booking and may do in the chat: [traveller sees the shop, shop sees the traveller, the chat is open] */
+  const reach = async (at, who, ref, phone) => {
+    const mine = (await w.api(`/bookings/${ref}`, { token: who.token })).text, theirs = (await w.shopApi(at, `/bookings/${ref}`)).text + JSON.stringify((await w.shopApi(at, '/bookings?detail=1&limit=200')).json.bookings.find((x) => x.refNo === ref));
+    const said = await w.api('/me/threads', { token: who.token, method: 'POST', body: { shop: at.slug, body: `โทร ${NUMBER}` } }); assert.equal(said.status, 201, said.text);
+    assert.equal(LEFT.test(said.json.message.body), said.json.open);
+    return [mine.includes(phone), GUEST.test(theirs), said.json.open];
+  };
+  const ALL = [true, true, true], NONE = [false, false, false];
+  const mailsOf = async (ref, event) => (await w.owner`select event_type, payload from sys.outbox where payload->>'ref' = ${ref} and event_type = ${event} order by id desc`).map((m) => { const r = render(m.eventType, m.payload, { siteUrl: 'http://x', partnerUrl: 'http://y/', shopUrl: 'http://y/' }); return r.text + r.html; });
+  const pair = async (tag) => {   // two shops with a number each, a confirmed booking at the first, which then has no bike
+    const [a, b] = [await w.newShop({ units: 3 }), await w.newShop({ units: 3 })];
+    await w.owner`update shop.shops set phone = '0811111111' where id = ${a.id}`; await w.owner`update shop.shops set phone = '0822222222' where id = ${b.id}`;
+    const who = await w.newUser(tag), { refNo: ref } = await w.hold(a, who); assert.equal((await w.pay(ref, who)).status, 200);
+    return { a, b, who, ref };
+  };
+  const cannot = (a, ref) => w.shopApi(a, `/bookings/${ref}/cannot-supply`, { method: 'POST', body: { reason: 'รถเสียก่อนวันรับ' } });
+
+  it('a shop with no bike: both still reach each other while the traveller chooses, and not once it is cancelled, by them or by the clock', async () => {
+    const { a, who, ref } = await pair('cant'), r = await cannot(a, ref);
+    assert.equal(r.status, 200, r.text); assert.match(r.text, GUEST);            // they have to talk about it
+    const b = (await w.api(`/bookings/${ref}`, { token: who.token })).json.booking;
+    assert.deepEqual([b.shopPhone, b.shopContact.email, b.cannotSupplyReason, typeof b.cancelNow.refund, 'feePayment' in b], ['0811111111', `${a.slug}@example.com`, 'รถเสียก่อนวันรับ', 'number', true]);
+    assert.deepEqual(await reach(a, who, ref, '0811111111'), ALL);
+    const [told] = await mailsOf(ref, 'email.booking_overbooked'); assert.match(told, /0811111111/);
+    assert.equal((await w.api(`/bookings/${ref}/cancel`, { token: who.token, method: 'POST', body: { expected: { refund: b.cancelNow.refund, fee: b.cancelNow.fee } } })).status, 200);
+    assert.deepEqual(await reach(a, who, ref, '0811111111'), NONE);
+    const x = (await w.api(`/bookings/${ref}`, { token: who.token })).json.booking; assert.equal('feeRefund' in x || 'feePayment' in x, true);
+    for (const e of ['email.booking_cancelled', 'email.shop_booking_cancelled']) for (const m of await mailsOf(ref, e)) assert.doesNotMatch(m, e.includes('shop_') ? GUEST : /0811111111/, e);
+    /* nobody chose by the pick-up time */
+    const late = await pair('clock'); await cannot(late.a, late.ref);
+    await w.owner`update booking.bookings set pick_at = now() - interval '1 minute' where ref_no = ${late.ref}`;
+    await cancelUnanswered(w.worker, { log: { error: () => {} } });
+    assert.deepEqual(await reach(late.a, late.who, late.ref, '0811111111'), NONE);
+    const [gone] = await mailsOf(late.ref, 'email.booking_cancelled'); assert.ok(gone); assert.doesNotMatch(gone, /0811111111/);
+  });
+
+  for (const by of ['the traveller', 'the team']) it(`C-0661 S-0221 · moved by ${by}: the first shop and the traveller lose each other, the new shop and they have each other at once`, async () => {
+    const { a, b, who, ref } = await pair('move'); await cannot(a, ref);
+    await reach(a, who, ref, '0811111111');                                      // a number sent while it was open
+    const lines = [{ model: b.model, plan: 'flex', qty: 1 }];
+    const r = by === 'the team' ? await w.adm(`/bookings/${ref}/move`, { method: 'POST', body: { shop: b.slug, lines, agreed: true, reason: CHANGED } })
+      : await w.api(`/bookings/${ref}/move`, { token: who.token, method: 'POST', body: { shop: b.slug, lines } });
+    assert.equal(r.status, 201, r.text);
+    const now = r.json.booking.refNo; assert.notEqual(now, ref);
+    if (by === 'the traveller') assert.equal(r.json.booking.shopPhone, '0822222222');
+    assert.deepEqual([await reach(a, who, ref, '0811111111'), await reach(b, who, now, '0822222222')], [NONE, ALL]);
+    const old = (await w.shopApi(a, '/threads?messages=1')).text; assert.doesNotMatch(old, LEFT);   // nor in what was sent before
+    assert.doesNotMatch((await w.api(`/bookings/${ref}`, { token: who.token })).text, /0822222222/);
+    const [yes] = await mailsOf(now, 'email.booking_confirmed'); assert.match(yes, /0822222222/); assert.doesNotMatch(yes, /0811111111/);
+    const first = await mailsOf(ref, 'email.shop_booking_cancelled'), next = await mailsOf(now, 'email.shop_booking_new');
+    assert.ok(first.length && next.length); for (const m of first) assert.doesNotMatch(m, GUEST); for (const m of next) assert.match(m, GUEST);
+  });
+
+  it('C-0769 · a no-show closes it, in the answer to the shop too; taken back by the team, both sides and the chat are open again', async () => {
+    const { a, who, ref } = await pair('undo');
+    await w.owner`update booking.bookings set pick_at = now() - interval '3 hours', return_at = now() + interval '21 hours' where ref_no = ${ref}`;
+    await reach(a, who, ref, '0811111111');
+    const gone = await w.shopApi(a, `/bookings/${ref}/no-show`, { method: 'POST', body: {} }); assert.equal(gone.status, 200, gone.text); assert.doesNotMatch(gone.text, GUEST);
+    assert.deepEqual(await reach(a, who, ref, '0811111111'), NONE);
+    assert.doesNotMatch(JSON.stringify((await w.api('/me/threads?messages=1', { token: who.token })).json), LEFT);
+    for (const [e, re] of [['email.booking_no_show', /0811111111/], ['email.shop_booking_no_show', GUEST]]) { const all = await mailsOf(ref, e); assert.ok(all.length, e); for (const m of all) { assert.doesNotMatch(m, re, e); assert.doesNotMatch(m, /undefined|: null/); } }
+    const back = await w.adm(`/bookings/${ref}/undo-no-show`, { method: 'POST', body: { reason: CHANGED } }); assert.equal(back.status, 200, back.text);
+    assert.deepEqual(await reach(a, who, ref, '0811111111'), ALL);
+    const bodies = (await w.api('/me/threads?messages=1', { token: who.token })).json.threads[0].messages.map((m) => LEFT.test(m.body));
+    assert.deepEqual(bodies, [true, false, true]);                               // the one sent while it was closed stays hidden
+    for (const [e, re] of [['email.booking_restored', /0811111111/], ['email.shop_booking_restored', GUEST]]) { const all = await mailsOf(ref, e); assert.ok(all.length, e); for (const m of all) assert.match(m, re, e); }
   });
 
   it('C-0772 to C-0775 · a trip alone shows them when booked and not once cancelled; with a bike, when the bike is confirmed', async () => {

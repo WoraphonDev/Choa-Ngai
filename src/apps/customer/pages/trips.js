@@ -8,10 +8,10 @@ import { STATUS, unpaid, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 import { myTourBookings, onTours } from '../../../tours.js';
 import { tourBookingCard, openTourBooking } from '../tours-ui.js';
+import { thaiClock } from '../../../thai-time.js';
 
 export { STATUS, when };
 
-const clockTh = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
 const GROUP = { upcoming: ['awaiting_payment', 'confirmed', 'riding'], past: ['done', 'noshow'], cancelled: ['cancelled', 'payment_expired'] };
 const mine = (sub) => store.bookings().filter((b) => GROUP[sub].includes(b.status)).sort((a, b) => (sub === 'upcoming' ? a.from.localeCompare(b.from) : b.from.localeCompare(a.from)));
 
@@ -29,7 +29,7 @@ const tripCard = (b) => {
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
       <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
     </div>
-    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(clockTh.format(new Date(b.payBy))) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
+    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(thaiClock(b.payBy)) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
       <a class="gk-btn gk-btn--sm ${reviewOpen(b) || waits ? 'gk-btn--primary' : ''}" href="${href}"><span>${waits ? T('ไปจ่ายค่าจอง') : b.status === 'payment_expired' ? T('ดูการจอง') : reviewOpen(b) ? T('ให้คะแนนร้าน') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
   </article>`;
 };

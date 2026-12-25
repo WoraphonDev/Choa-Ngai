@@ -124,7 +124,8 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
   });
 
   describe('3 · a cancel fee let go needs a recent sign-in, whichever way it goes', () => {
-    /* a booking of a new customer whose pick-up is in a few hours: past free cancellation, so there is a fee */
+    /* a booking of a new customer whose pick-up is in a few hours: past free cancellation, on the terms of a
+       booking from before 0093 (spec 3.3: none is made with a fee of the shop's any more), so there is a fee */
     const late = async () => {
       const email = `late-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
       await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Late T.', 'Late')`;
@@ -132,7 +133,8 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       const r = await call('/bookings', { token: await login(email), method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], guest: { ...guest, email }, from, to: addDays(from, 2), pick: '10:00', drop: '10:00' } });
       assert.equal(r.status, 201, JSON.stringify(r.json));
       const { refNo } = r.json.booking;
-      await worker`update booking.bookings set pick_at = now() + interval '5 hours', return_at = now() + interval '53 hours' where ref_no = ${refNo}`;
+      await worker`update booking.bookings set pick_at = now() + interval '5 hours', return_at = now() + interval '53 hours', free_cancel_until = now() - interval '19 hours' where ref_no = ${refNo}`;
+      await worker`update booking.booking_items set late_cancel_fee_days = 1 where booking_id = (select id from booking.bookings where ref_no = ${refNo})`;
       return refNo;
     };
     const cancel = (token, refNo, body) => callOn(admin, `/admin/bookings/${refNo}/cancel`, { token, method: 'POST', body: { notifyGuest: false, notifyShop: false, ...body } });
@@ -162,7 +164,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.ok(r.json.cancelFee > 0);
       assert.equal((await historyOf(charged)).risk, 'normal');
       const free = await late();
-      await worker`update booking.bookings set pick_at = now() + interval '30 days', return_at = now() + interval '32 days' where ref_no = ${free}`;
+      await worker`update booking.bookings set pick_at = now() + interval '30 days', return_at = now() + interval '32 days', free_cancel_until = now() + interval '29 days' where ref_no = ${free}`;
       const f = await cancel(old, free, { who: 'shop', reason: 'no_bike', fee: 'terms' });
       assert.deepEqual([f.status, f.json?.cancelFee], [200, 0], JSON.stringify(f.json));
       assert.equal((await historyOf(free)).risk, 'normal');
