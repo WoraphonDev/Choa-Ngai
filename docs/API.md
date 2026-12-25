@@ -406,7 +406,7 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | POST | `/catalog/:kind` | `{ ...ฟิลด์, reason }` **admin** เพิ่มแถว (จุดหมายใส่ `lat`, `lng`) · รหัสซ้ำ `409 conflict` |
 | PUT | `/catalog/:kind/:id` | `{ ...ฟิลด์, reason, rowVersion }` **admin** แก้ไข · `code` และ `slug` ของจุดหมายเปลี่ยนไม่ได้ (โค้ดและ URL อ้างอยู่) |
 | PUT | `/catalog/:kind/:id/archived` | `{ archived, reason }` **admin** ปิดใช้งานหรือเปิดกลับ (ไม่ลบจริง) · ยังมีร้านใช้อยู่ `409 in_use { used }` |
-| GET | `/shops/:id/business` | ธุรกิจและบัญชีของร้าน `{ identity, vat, payout, bankName, owners, history }` · `/shops?business=submitted` = ร้านที่มีส่วนใดส่วนหนึ่งรอตรวจ |
+| GET | `/shops/:id/business` | ธุรกิจและบัญชีของร้าน `{ identity, vat, payout, bankName, owners, history }` · `/shops?business=submitted` = ร้านที่มีส่วนใดส่วนหนึ่งรอตรวจ · `SHOP_PAYOUTS` ไม่ใช่ `on`: `payout` มีแค่สถานะ ไม่มีเลขและชื่อบัญชี หน้าสมุดบัญชีตอบ 404 และประวัติการแก้ไข (`/audit`) ตัดช่องเหล่านี้ออกและค้นด้วยเลขบัญชีไม่เจอ |
 | GET | `/shops/:id/business/payout/book` · `/vat/doc` | เปิดหน้าสมุดบัญชีหรือใบ ภ.พ.20 (บันทึกใน audit ทุกครั้ง) |
 | PUT | `/shops/:id/business/review` | `{ part: identity\|vat\|payout, decision: approve\|reject, note, version }` อนุมัติเป็นงานของ **admin** ส่งกลับได้ทุกคนในทีม · VAT และบัญชีอนุมัติได้หลังผู้ประกอบการผ่าน (`409 identity_first`) · ร้านเพิ่งแก้ `409 changed` · เจ้าของร้านได้อีเมลและกระดิ่ง |
 

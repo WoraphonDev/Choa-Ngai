@@ -261,10 +261,12 @@ T('free cancellation ends while they pay: the dates still change, and the bookin
 T('the free time follows the new dates: back and forth inside it is still the booking\'s own notice; gone at once, it is said first', async () => {
   const b = await booked();
   for (const d of [60, 30, 45]) { const r = await change(b, at(d, 3)); assert.equal(r.status, 200, r.text); assert.equal(new Date(r.json.booking.freeCancelUntil).getTime(), new Date(r.json.booking.pickAt).getTime() - 24 * 36e5); }
-  const tomorrow = { ...at(1, 3), pick: '00:30', drop: '00:30' }, p = await look(b, tomorrow);
+  /* the next half hour at least 3 hours away: inside the 24 hours of notice and past the hour a shop needs, whatever time the test runs */
+  const soon = new Date(Math.ceil((Date.now() + 3 * 36e5) / 18e5) * 18e5 + 7 * 36e5).toISOString(), clock = soon.slice(11, 16), first = Math.round((Date.parse(soon.slice(0, 10)) - Date.parse(day(0))) / 864e5);
+  const next = { ...at(first, 3), pick: clock, drop: clock }, p = await look(b, next);
   assert.equal(p.freeEnds, true);
-  const quiet = await post(`/bookings/${b.ref}/change-dates`, b.who, tomorrow); assert.deepEqual([quiet.status, quiet.json.error, quiet.json.freeEnds], [409, 'change_terms', true]);
-  const yes = await change(b, tomorrow); assert.deepEqual([yes.status, yes.json.booking.cancelNow.refund], [200, 0], yes.text);
+  const quiet = await post(`/bookings/${b.ref}/change-dates`, b.who, next); assert.deepEqual([quiet.status, quiet.json.error, quiet.json.freeEnds], [409, 'change_terms', true]);
+  const yes = await change(b, next); assert.deepEqual([yes.status, yes.json.booking.cancelNow.refund], [200, 0], yes.text);
 });
 
 /* ---------- 4) agreed to, and sent twice ---------- */

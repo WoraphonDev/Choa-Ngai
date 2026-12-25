@@ -35,11 +35,13 @@ import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
 import { collected, feeRow } from '../lib/booking-fee.js';
 import { settingNow } from '../lib/cancel.js';
+import { policyOfHours } from '../../src/data/cancel-policy.js';
+import { payoutsOpen } from '../lib/switches.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
-import { PART_TABLE, businessOf, holdParts, identityOf, partStatuses, partWaiting, payoutOf, pick, vatOf } from '../lib/business.js';
+import { PART_TABLE, businessOf, forTeam, holdParts, identityOf, partStatuses, partWaiting, payoutOf, pick, vatOf } from '../lib/business.js';
 import { bookFile, bookHeaders, vatFile } from '../routes/partner-business.js';
 import { adminOriginFrom } from '../lib/admin-site.js';
 import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from '../lib/guard.js';
@@ -73,14 +75,15 @@ const ownersOf = (tx, shopId) => tx`select user_id from shop.shop_members where 
 /* approving an application: a shop for it (not open yet), its owner, and the plan most shops use */
 const createShop = async (tx, c, a) => {
   const [city] = await tx`select code, centre_point from catalog.cities where id = ${a.cityId}`;
-  const st = await settingsOf(tx), rate = st['new_shop.commission_rate'];   // a new shop's rate (0085), 0%: not commission.rate, which the older shops go by; the shop keeps it until changed
-  /* hours, deposit and free-cancel notice the shop starts with (หลังบ้าน › ค่าตั้งค่ากลาง › ค่าเริ่มต้นร้านใหม่, 0061); the shop changes them later */
-  const [shop] = await tx`insert into shop.shops (slug, name_th, name_en, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, status)
-    values (${await freeSlug(tx, `new shop ${city.code}`)}, ${a.shopName}, '', ${a.cityId}, '', ${city.centrePoint}, ${a.phone}, ${st['new_shop.open_time']}, ${st['new_shop.close_time']}, ${st['new_shop.deposit']}, ${rate}, 'pending')
+  const st = await settingsOf(tx), rate = st['new_shop.commission_rate'], notice = st['new_shop.free_cancel_hours'];   // a new shop's rate (0085), 0%: not commission.rate, which the older shops go by; the shop keeps it until changed
+  /* hours, deposit and free-cancel notice the shop starts with (หลังบ้าน › ค่าตั้งค่ากลาง › ค่าเริ่มต้นร้านใหม่, 0061); the shop changes them later.
+     The notice is on the shop, which its page shows, and on its plan, which a booking is made on: the same in both (A-0068) */
+  const [shop] = await tx`insert into shop.shops (slug, name_th, name_en, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, cancel_policy, cancel_notice_hours, status)
+    values (${await freeSlug(tx, `new shop ${city.code}`)}, ${a.shopName}, '', ${a.cityId}, '', ${city.centrePoint}, ${a.phone}, ${st['new_shop.open_time']}, ${st['new_shop.close_time']}, ${st['new_shop.deposit']}, ${rate}, ${policyOfHours(notice)}, ${notice}, 'pending')
     returning id, slug`;
   await tx`insert into shop.shop_members (shop_id, user_id, role) values (${shop.id}, ${a.userId}, 'owner')`;
   await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days)
-           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', ${st['new_shop.free_cancel_hours']}, 0)`;
+           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', ${notice}, 0)`;
   await tx`select shop.seed_quick_replies(${shop.id})`;   // the inbox's ready answers (0064)
   await tx`update shop.applications set shop_id = ${shop.id} where id = ${a.id}`;
   await audit(tx, c, { shopId: shop.id, action: 'shop.create', entityType: 'shop.shops', entityId: shop.id, after: { slug: shop.slug, status: 'pending', from: a.id } });
@@ -365,7 +368,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const id = parse(uuid, c.req.param('id'));
     const [s] = await tx`select id, name_th, status from shop.shops where id = ${id} and archived_at is null`;
     if (!s) fail(404, 'not_found');
-    const all = await businessOf(tx, id);
+    const all = forTeam(await businessOf(tx, id));
     const owners = await tx`select u.display_name, u.email, u.phone from shop.shop_members m join core.users u on u.id = m.user_id
                             where m.shop_id = ${id} and m.role = 'owner' and m.archived_at is null`;
     const history = await tx`select a.action, a.reason, a.created_at, coalesce(u.display_name, u.email) as actor
@@ -383,7 +386,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     await audit(tx, c, { shopId: id, action: part === 'vat' ? 'business.vat.view' : 'business.book.view', entityType: PART_TABLE[part], entityId: f.id, after: { mime: f.mime, sha256: f.sha256 } });
     return c.body(bytes, 200, bookHeaders(f.mime, bytes.length, f.key, f.as));
   }));
-  paper('/shops/:id/business/payout/book', 'payout', bookFile);
+  paper('/shops/:id/business/payout/book', 'payout', async (tx, id) => (payoutsOpen() ? bookFile(tx, id) : null));   // the account is on it
   paper('/shops/:id/business/vat/doc', 'vat', vatFile);
   r.put('/shops/:id/business/review', async (c) => {
     const id = parse(uuid, c.req.param('id'));
@@ -413,7 +416,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
         await tell(tx, o.userId, ok ? 'email.business_approved' : 'email.business_returned', { ...shopLang(s), part, ...(!ok && { note: input.note }) },
           { title, body: bodyText, link: '/partner/#/business', shopId: id });
       }
-      return c.json(await businessOf(tx, id));
+      return c.json(forTeam(await businessOf(tx, id)));
     });
   });
 

@@ -5,6 +5,7 @@ import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, a
 import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { feeOf, perDayOf } from './data/booking-fee.js';
+import { CANCEL_HOURS, policyOfHours } from './data/cancel-policy.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
 
@@ -1166,11 +1167,11 @@ export const textLang = (s) => (/[\u0E00-\u0E7F]/.test(s) ? 'th' : /[\u4E00-\u9F
 export const reviewOpen = (b) => b.status === 'done' && !b.review && reviewDaysLeft(b) > 0;
 /** cancellation presets a shop picks from (0022_cancel_policy.sql): hours of free notice. Late, the traveller loses the booking
     fee and owes the shop nothing (0093): feeDays, the shop's old fee, is 0 */
-export const CANCEL_PRESETS = { free: { hours: 0, feeDays: 0 }, flex24: { hours: 24, feeDays: 0 }, mod48: { hours: 48, feeDays: 0 }, strict7: { hours: 168, feeDays: 0 } };
+export const CANCEL_PRESETS = Object.fromEntries(Object.entries(CANCEL_HOURS).map(([k, hours]) => [k, { hours, feeDays: 0 }]));
 export const termsOf = (v) => (v.policy === 'custom' ? { policy: 'custom', hours: v.hours, feeDays: 0 } : { policy: v.policy, ...CANCEL_PRESETS[v.policy] });
 export function policyFrom(shop) {
-  const hours = shop?.cancelHours ?? 24, hit = Object.entries(CANCEL_PRESETS).find(([, p]) => p.hours === hours);
-  return { policy: hit ? hit[0] : 'custom', hours, feeDays: 0 };
+  const hours = shop?.cancelHours ?? 24;
+  return { policy: policyOfHours(hours), hours, feeDays: 0 };
 }
 export const freeUntil = (b, shop = shopOf(b.shopId)) => ('freeCancelUntil' in b ? new Date(b.freeCancelUntil || 0)
   : new Date(new Date(`${b.from}T${b.pick}:00+07:00`).getTime() - (b.cancelHours ?? shop.cancelHours) * 36e5));   // Thailand's clock, whatever the phone's
