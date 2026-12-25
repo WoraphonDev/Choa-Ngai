@@ -11,6 +11,10 @@ npm run build    # ไฟล์พร้อม deploy ใน dist/
 npm run photos   # ดาวน์โหลดรูปถ่ายตาม scripts/photos.config.json อีกครั้ง (ไม่จำเป็นถ้า public/photos/ มีอยู่แล้ว)
 ```
 
+**ลองเว็บทั้งสามฝั่งด้วยคำสั่งเดียว:** `npm run try` เปิดฐานข้อมูล API หลังบ้าน และเว็บของตัวเอง แล้วพิมพ์ลิงก์กับบัญชีตัวอย่างให้ (ต้องมี PostgreSQL 18 และ `npm install` แล้ว)
+- ไม่อ่าน `.env` ไม่แตะฐานข้อมูลที่ใช้พัฒนา ไม่มีเงินจริง ไม่ส่งอีเมล · ใช้พอร์ต 5180 8861 8862 55461 (เปลี่ยนได้ด้วย `TRY_WEB_PORT` `TRY_API_PORT` `TRY_ADMIN_PORT` `TRY_DB_PORT`)
+- ข้อมูลอยู่ใน `.try/` และยังอยู่เมื่อเปิดครั้งหน้า · เริ่มใหม่จากข้อมูลตัวอย่าง: `npm run try -- --fresh` · ปิดด้วย Ctrl-C หรือปิดหน้าต่าง
+
 ## ต่างจาก KheePai อย่างไร
 
 | | KheePai | KickRent |
@@ -236,10 +240,13 @@ npm run photos   # ดาวน์โหลดรูปถ่ายตาม scr
   npm run admin         # หลังบ้าน http://localhost:8789/api/admin · แยก process ใช้ DATABASE_ADMIN_URL (role chounngang_admin ไม่มีสิทธิ์ตารางเงิน)
   npm run test:api      # บนฐานข้อมูล chounngang_test ที่สร้างใหม่จาก migration + seed ทุกครั้ง: ข้อมูลที่เทสต์สร้างไม่ค้างในฐานข้อมูลที่เปิดดูหน้าเว็บ
   bash scripts/db/test-api.sh server/test/api.test.js   # ไฟล์เดียว
+  npm run db migrate    # หลังดึงโค้ดใหม่: รันเฉพาะ migration ที่ฐานข้อมูลในเครื่องยังไม่มี ข้อมูลเดิมอยู่ครบ (npm run db start เตือนเมื่อขาด)
   npm run db reset && npm run db start   # ล้างฐานข้อมูลในเครื่องทั้งหมด แล้วสร้างใหม่จาก migration + seed
   node scripts/check-overlay-html.mjs   # ค่าที่ส่งเข้าหน้าต่าง / toast / popover ที่จะแสดงเป็นแท็กหรือ escape ซ้ำ
   node scripts/check-t-html.mjs         # t() / T() ที่เขียนลง HTML โดยตัวแปรจากข้างนอกยังไม่ผ่าน esc() (เทสต์รันให้ทุกครั้ง)
   ```
+
+  **ฐานข้อมูลในเครื่องที่สร้างไว้ก่อนรอบ 1:** หลังดึงโค้ดรอบ 1 ใส่ `FEE_PAYMENTS=simulate` ใน `.env` (ไม่ใส่ = จองไม่ได้) รัน `npm run db migrate` แล้วเปิด `npm run api` กับ `npm run admin` ใหม่
 
   หน้าต่างของทั้ง 3 แอปเปิด `strictHtml()` (src/apps/shell.js): ข้อความธรรมดาที่ส่งเข้า modal, drawer, confirm, toast, popover แสดงเป็นตัวอักษรเสมอ
   ชื่อร้านหรือข้อความลูกค้าจึงไม่กลายเป็นโค้ด · ถ้าตั้งใจใส่ HTML ใช้ `C.raw()` (escape ค่าข้างในเองด้วย `esc()`) หรือ `` C.html`…` `` (escape ทุกค่าให้)
