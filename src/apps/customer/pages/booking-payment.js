@@ -13,6 +13,7 @@ import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
 import { feeRows } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
+import { askAgain, lost } from '../lost.js';
 
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const atTh = (iso) => `${dShort(iso)} ${thaiClock(iso)}`;
@@ -37,6 +38,7 @@ function heldHTML(d) {
         ${T('กันรถไว้ให้ถึง {time} น. ถ้าไม่จ่ายภายในเวลานี้ รถจะกลับไปให้คนอื่นจอง', { time: esc(thaiClock(f.expiresAt)) })}${d.partOf ? ` ${still}` : ''}</span></div>
       ${facts}
       ${d.partOf ? `<p class="cn-warnline">${icon('alert')}<span>${T('จ่ายแล้ววันที่ต่อยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง แม้คืนรถก่อน')}</span></p><p class="cn-muted">${T('จ่ายแล้วใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อน ไม่มี PIN ใหม่')}</p>` : `<p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>`}
+      <p class="cn-warnline cn-nofee" data-norefund ${d.noRefund ? '' : 'hidden'}>${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้าจ่ายแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></p>
       <div class="cn-book__next">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
         : `<p class="cn-muted">${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}</p>`}
         ${C.btn(d.partOf ? T('ไม่ต่อแล้ว') : T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' })}</div>
@@ -91,6 +93,7 @@ export default {
       const was = seen; seen = d.status;
       if (was !== d.status) { out.innerHTML = heldHTML(d); if (was) store.refreshBooking(id).catch(() => {}); }   // the lists of this tab keep up
       if (d.status !== 'awaiting_payment') return;
+      out.querySelector('[data-norefund]').hidden = !d.noRefund;   // the free time can end while this page is open
       const end = performance.now() + d.feePayment.leftSeconds * 1000, box = out.querySelector('[data-left]');
       const paint = () => {
         const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));
@@ -111,11 +114,16 @@ export default {
       const pay = event.target.closest('[data-simulate]');
       if (pay) {
         busy = pay.disabled = true;
-        try {
-          const b = await store.simulatePayment(id);
-          if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`);
-        } catch (err) {
+        const paid = (b) => { if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`); };
+        try { paid(await store.simulatePayment(id)); } catch (err) {
           if (!open) return;
+          if (lost(err)) {
+            const { now, done } = await askAgain(id, (b) => b.status !== 'awaiting_payment');
+            if (!open) return;
+            if (done && now.status === 'confirmed') { paid(now); return; }
+            if (done) { load(); return; }
+            if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
+          }
           if (err.status === 409) { seen = 'gone'; await load(); toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
           else { pay.disabled = false; say(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง')); }
         } finally { busy = false; }
@@ -133,6 +141,12 @@ export default {
         } catch (err) {
           if (!open) return;
           if (err.code === 'not_cancellable') { load(); return; }   // over by itself in the meantime
+          if (lost(err)) {
+            const { now, done } = await askAgain(id, (b) => b.status !== 'awaiting_payment');
+            if (!open) return;
+            if (done) { load(); return; }
+            if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
+          }
           say(err.code === 'payment_in_progress' ? T('การชำระเงินกำลังดำเนินการอยู่ ยกเลิกตอนนี้ไม่ได้ กรุณาตรวจสถานะอีกครั้ง') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'));
           cancel.disabled = false;
         }

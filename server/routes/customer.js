@@ -528,6 +528,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       const trips = await tx`select t.title_th, t.title_en, tb.day::text as day, tb.total_amount from tour.bookings tb join tour.trips t on t.id = tb.trip_id where tb.bike_booking_id = ${b.id} order by tb.start_at, tb.id`;
       return c.json({ refNo: b.refNo, status: b.status, feePayment: b.feePayment, bookingFee: b.bookingFee, payTotal: b.payTotal, payAtShopAmount: b.payAtShopAmount, depositAmount: b.depositAmount,
         shop: { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn }, pickAt: b.pickAt, returnAt: b.returnAt, rentalDays: b.rentalDays, partOf: b.partOf,
+        noRefund: b.cancelFree === false && !b.partOf,   // paid now, the fee does not come back: said beside the button (a part of a rental has its own words)
         items: b.items.map((i) => ({ model: i.model, modelName: i.modelName, quantity: i.quantity })),
         trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate' });
     }

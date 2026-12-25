@@ -9,6 +9,7 @@ import { SETTINGS } from '../../config.js';
 import { errorText } from '../../error-words.js';
 import { T } from '../../i18n.js';
 import { store } from '../../store.js';
+import { askAgain, keepAsking, lost } from './lost.js';
 import { TIMES, baht, bahtExact, closedText, dShort, daysText, esc, icon } from '../../ui.js';
 
 const over = (b) => new Date(`${b.to}T${b.drop}:00+07:00`) <= new Date();
@@ -94,6 +95,11 @@ export async function askExtend(b, shop, anchor, done, app) {
         try {
           if (direct) { const p = await store.bookPart(b.id, next, seen.partTerms); close(); app.go(`booking-payment/${p.id}`); return; }
           await store.askExtend(b.id, next, seen.terms); close(); toast(T('ส่งคำขอให้ร้านแล้ว ร้านตอบเมื่อไรจะแจ้งทันที'), { icon: 'calendar' }); done(); } catch (e) {
+          if (lost(e)) {
+            const same = (x) => x && x.to === next.to && x.drop === next.drop, { now, done: went } = await askAgain(b.id, (x) => same(direct ? x.partWaiting : x.ext?.waiting));
+            if (went) { close(); if (direct) { app.go(`booking-payment/${now.partWaiting.id}`); return; } toast(T('ส่งคำขอให้ร้านแล้ว ร้านตอบเมื่อไรจะแจ้งทันที'), { icon: 'calendar' }); done(); return; }
+            if (!now) { close(); keepAsking(b.id, done); return; }
+          }
           ok.classList.remove('gk-is-busy'); M.shake(box.querySelector('.cn-extend')); toast(errorText(e) || T('ส่งคำขอไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
           if (['extension_waiting', 'extension_not_riding', 'extension_off', 'extension_too_late', 'part_waiting', 'part_free_first'].includes(e.code)) { close(); await store.refreshBooking(b.id).catch(() => {}); done(); return; }
           paint();

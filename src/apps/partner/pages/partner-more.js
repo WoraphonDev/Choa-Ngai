@@ -22,7 +22,17 @@ const failed = (err) => toast(SAY[err?.code] || errorText(err) || T('บัน�
 let openGuest = '';   // the conversation on screen; kept while moving around the partner pages
 let linked = '';      // ?t=<thread> from the shop's bell: opens that conversation once
 
+/** the conversation that starts with the shop's own message; null when the two have one already */
+const newChat = () => (first && !first.threadId ? { id: '', isNew: true, canWrite: first.canWrite, name: first.customer || T('ลูกค้า'), tone: 'teal', sub: T('การจอง {id}', { id: first.id }), open: first.open, sendOpen: first.sendOpen, messages: [] } : null);
+let first = null;     // ?b=<booking>: { id, threadId, canWrite, customer, open, sendOpen }, for the message the shop sends before anybody wrote
+
 const inbox = {
+  load: async (route) => {
+    const id = store.remote && route?.query?.get('b');
+    first = id ? await store.bookingThread(id).then((r) => ({ id, ...r }), () => null) : null;
+    if (first?.threadId) { openGuest = first.threadId; if (!store.guestThreads().some((t) => t.id === openGuest)) await store.sync('partner'); }
+    return true;
+  },
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ข้อความจากลูกค้า'), sub: T('ตอบคำถามก่อนจองและระหว่างเช่า ลูกค้าเห็นคำตอบในหน้าข้อความของตัวเอง ร้านที่ตอบเร็วได้รีวิวด้านการบริการดีกว่า') }),
   counts: () => ({ inbox: store.partnerUnread() }),
   body: (sub, app, route) => {
@@ -30,39 +40,45 @@ const inbox = {
     if (want !== linked) { linked = want; if (want) openGuest = want; }
     const list = store.guestThreads();
     if (!list.some((t) => t.id === openGuest)) openGuest = innerWidth > 760 ? list[0]?.id || '' : '';
-    const cur = list.find((t) => t.id === openGuest);
+    const cur = newChat() || list.find((t) => t.id === openGuest);
     return `
     <div class="cn-inboxbar" data-rise>${C.sw(store.autoReply(), T('ตอบอัตโนมัติ'), 'data-auto')}<span><b>${T('ตอบอัตโนมัติสำหรับคำถามที่พบบ่อย')}</b><small>${T('เวลาเปิด มัดจำ ส่งรถ การยกเลิก ระบบตอบจากข้อมูลร้านทันที คุณตอบเพิ่มเองได้เสมอ')}</small></span></div>
     <div class="cn-inbox ${cur ? 'has-open' : ''}">
       <nav class="gk-card cn-inbox__list" aria-label="${T('บทสนทนากับลูกค้า')}">
-        ${list.length ? list.map((t) => { const last = t.messages.at(-1); return `<button type="button" class="cn-thread ${t.id === openGuest ? 'is-on' : ''}" data-guest="${t.id}" ${t.id === openGuest ? 'aria-current="true"' : ''}>
+        ${list.length ? list.map((t) => { const last = t.messages.at(-1); return `<button type="button" class="cn-thread ${t.id === openGuest && !cur?.isNew ? 'is-on' : ''}" data-guest="${t.id}" ${t.id === openGuest && !cur?.isNew ? 'aria-current="true"' : ''}>
           ${C.av({ name: t.name, tone: t.tone })}<span><b>${esc(t.name)}</b><small>${last ? (last.from === 'shop' ? `${T('ร้าน:')} ` : '') + esc(chatPreview(last)) : ''}</small></span>
           <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${store.partnerUnread(t.id) ? C.badge(store.partnerUnread(t.id)) : ''}</span></button>`; }).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('เมื่อลูกค้าทักมา ข้อความจะอยู่ที่นี่'))}
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
-          ${store.remote ? chatNote('shop', cur) : ''}<div id="cn-chat"></div>
-          <div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`
+          ${store.remote ? chatNote('shop', cur) : ''}${cur.isNew && !cur.canWrite ? `<div class="cn-chat__shut">${C.empty('chat', T('ยังไม่มีข้อความ'), T('ร้านส่งข้อความก่อนได้เฉพาะการจองที่ยืนยันแล้ว กำลังเช่า หรือคืนรถไม่เกิน {n} วัน', { n: SETTINGS['booking.contact_days'] }))}</div>`
+          : `<div id="cn-chat"></div>
+          <div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`}`
           : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกลูกค้าทางซ้ายเพื่อตอบ'))}
       </section>
     </div>`;
   },
   mount(el, sub, app) {
     const s = shop();
-    el.querySelectorAll('[data-guest]').forEach((b) => b.addEventListener('click', () => { openGuest = b.dataset.guest; app.refresh(); }));
+    el.querySelectorAll('[data-guest]').forEach((b) => b.addEventListener('click', () => {
+      openGuest = b.dataset.guest;
+      if (first) { first = null; history.replaceState(null, '', '#/inbox'); }
+      app.refresh();
+    }));
     C.bindSwitches(el.querySelector('.cn-inboxbar'), async (btn, on) => {
       try { await store.setAutoReply(on); toast(on ? T('เปิดตอบอัตโนมัติแล้ว') : T('ปิดตอบอัตโนมัติแล้ว'), { icon: on ? 'check' : 'pause' }); }
       catch (err) { failed(err); app.refresh(); }   // the switch goes back to what is saved
     });
-    const cur = store.guestThreads().find((t) => t.id === openGuest); if (!cur) return;
-    if (store.partnerUnread(cur.id)) { store.markPartnerRead(cur.id); app.refreshCounts(); el.querySelector('.cn-thread.is-on .gk-badge')?.remove(); }
+    const cur = newChat() || store.guestThreads().find((t) => t.id === openGuest); if (!cur || (cur.isNew && !cur.canWrite)) return;
+    if (!cur.isNew && store.partnerUnread(cur.id)) { store.markPartnerRead(cur.id); app.refreshCounts(); el.querySelector('.cn-thread.is-on .gk-badge')?.remove(); }
     const said = (m) => { const sm = el.querySelector('.cn-thread.is-on > span small'); if (sm) sm.textContent = `${T('ร้าน:')} ${chatPreview(m)}`; };
     const room = chatRoom(el.querySelector('#cn-chat'), {
       me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
       messages: cur.messages.map((m) => ({ ...m, time: new Date(m.time), status: m.from === 'shop' ? 'read' : undefined })),
       time: (d) => thaiClock(d),
-      canSendImages: store.remote && cur.sendOpen, onSent: said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
+      canSendImages: store.remote && cur.sendOpen && !cur.isNew, onSent: cur.isNew ? () => { first = null; app.go(`inbox?t=${openGuest}`); } : said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
       send: async (text, key) => {
+        if (cur.isNew) { const r = await store.writeFirst(first.id, text, key); openGuest = r.threadId; return r.message; }
         if (store.remote) return store.shopReply(cur.id, text, key);
         const m = { id: 's' + Date.now(), text, time: new Date().toISOString() };
         store.shopReply(cur.id, m); return m;

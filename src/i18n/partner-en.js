@@ -2022,4 +2022,10 @@ export default {
   'วันที่ลูกค้าจองต่อ': 'Days the customer added',
   'วันที่ลูกค้าจองต่อ {days}': '{days} the customer added',
   'เช่าต่อจากการจอง {id}': 'Added to booking {id}',
+  'รอลูกค้าจ่าย ถึง {time} น.': 'Waiting for payment until {time}',
+  'แถบลาย: กันไว้ให้ลูกค้าที่กำลังจ่ายค่าจอง อย่าเพิ่งปล่อยรถคันนั้น ไม่จ่ายทันเวลาแล้วแถบหายเอง': 'Striped bars: held for a customer who is paying now. Do not rent that bike out yet. The bar goes away by itself if the time runs out',
+  'ร้านส่งข้อความก่อนได้เฉพาะการจองที่ยืนยันแล้ว กำลังเช่า หรือคืนรถไม่เกิน {n} วัน': 'You can write first only for a booking that is confirmed, on rental, or returned within the last {n} days',
+  'ต่อจากการจอง {id}': 'Continues booking {id}',
+  'รอลูกค้าจ่าย': 'Waiting for payment',
+  'ถึง {time} น.': 'until {time}',
 };

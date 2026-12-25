@@ -3,11 +3,13 @@
      GET  /me/threads/:id        one, and it is read · POST /me/threads/:id/read
      POST /me/threads            { shop, booking?, body } → { threadId, message, autoReply, open }
      POST /me/threads/images     multipart shop, file → the same · GET /me/threads/images/:message
+     the shop writes first, from a booking: GET /partner/bookings/:ref/thread · POST /partner/bookings/:ref/messages { body }
      the shop's: GET /partner/threads, /threads/:id · POST /threads/:id/read, /messages { body }, /images · GET /threads/images/:message
    Idempotency-Key: the page sends the same key when it sends a message again, so it is kept once. */
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { chatsOf, contactsOf, mustBeOpen, newImageKey, openFor, saidTo, saveMessage, sentBefore, shownMessage } from '../lib/chat.js';
+import { contactDays, contactOpen, contactShown } from '../lib/contact.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref, slug, uuid } from '../lib/http.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
@@ -173,20 +175,49 @@ export function shopChat(r, { asShop, storage }) {
     const [t] = await tx`select id, customer_id from msg.threads where id = ${parse(uuid, c.req.param('id'))} and shop_id = ${c.get('shopId')}`;
     return t || fail(404, 'unknown_thread');
   };
-  const reply = async (c, tx, { text = '', imageKey = null }) => {
-    const sid = c.get('shopId'), uid = c.get('userId'), key = keyOf(c), t = await threadOf(tx, c);
+  const reply = async (c, tx, { text = '', imageKey = null }, t = null) => {
+    const sid = c.get('shopId'), uid = c.get('userId'), key = keyOf(c); t ??= await threadOf(tx, c);
     const before = await sentBefore(tx, uid, key), can = await contactsOf(tx, sid, t.customerId), said = saidTo('shop', can);
     if (before) return { answer: { message: shownMessage(before, { open: can.pair }), ...said }, used: false };
     if (imageKey) mustBeOpen(said.sendOpen);
     await tx`update msg.threads set last_message_at = now(), guest_unread_count = guest_unread_count + 1, status = 'open' where id = ${t.id}`;
     const message = await saveMessage(tx, { shopId: sid, threadId: t.id, type: 'shop', userId: uid, text, imageKey, key, can });
     const [s] = await tx`select name_th, name_en from shop.shops where id = ${sid}`;
-    await notifyReply(tx, t.id, s, imageKey ? PICTURE : hideContacts(text, 'shop'));
+    await notifyReply(tx, t.id, s, imageKey ? PICTURE : hideContacts(text, 'shop'), { first: t.isNew });
     return { answer: { message, ...said }, used: true };
   };
   r.post('/threads/:id/messages', async (c) => {
     const input = parse(z.object({ body: BodyIn }), await body(c));
     return asShop(c, async (tx) => c.json((await reply(c, tx, { text: input.body })).answer, 201));
+  });
+  /* the shop writes first: only from a booking of its own whose traveller it may still reach (lib/contact.js), and into the conversation
+     the two already have, if any. A rental that went past its free days (0100) is its first booking. A booking still waiting for its payment is not even found (RLS) */
+  const fromBooking = async (tx, c) => {
+    const [b] = await tx`select r.id, r.customer_id, r.status, r.unconfirmed, r.returned_at, r.return_at from booking.bookings b join booking.bookings r on r.id = coalesce(b.rental_id, b.id)
+                         where b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and r.shop_id = b.shop_id and not b.unconfirmed`;
+    if (!b) fail(404, 'unknown_booking');
+    const [t] = await tx`select id from msg.threads where shop_id = ${c.get('shopId')} and customer_id = ${b.customerId} and archived_at is null order by last_message_at desc nulls last, id desc limit 1`;
+    return { ...b, thread: t?.id ?? null, canWrite: contactShown(b) && (b.status !== 'returned' || contactOpen(b.returnedAt || b.returnAt)) };
+  };
+  r.get('/bookings/:ref/thread', (c) => asShop(c, async (tx) => {
+    const b = await fromBooking(tx, c), can = await contactsOf(tx, c.get('shopId'), b.customerId), said = saidTo('shop', can);
+    const [u] = await tx`select display_name from app.shop_customers(${[b.customerId]}::uuid[])`;
+    return c.json({ threadId: b.thread, canWrite: b.canWrite, customer: said.open ? u?.displayName ?? null : hideContacts(u?.displayName ?? null, 'guest'), ...said });
+  }));
+  r.post('/bookings/:ref/messages', async (c) => {
+    const input = parse(z.object({ body: BodyIn }), await body(c));
+    return asShop(c, async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended('first-message:' || ${c.get('shopId')}, 0))`;   // two of the team at once: one conversation
+      const b = await fromBooking(tx, c);
+      if (!b.canWrite) fail(409, 'chat_not_open', { days: contactDays() });
+      let t = b.thread && { id: b.thread, customerId: b.customerId };
+      if (!t) {
+        const [made] = await tx`insert into msg.threads (shop_id, customer_id, booking_id) values (${c.get('shopId')}, ${b.customerId}, ${b.id})
+                                on conflict (shop_id, customer_id, booking_id) do update set archived_at = null, status = 'open' returning id`;
+        t = { id: made.id, customerId: b.customerId, isNew: true };
+      }
+      return c.json({ threadId: t.id, ...(await reply(c, tx, { text: input.body }, t)).answer }, 201);
+    });
   });
   r.post('/threads/:id/images', limit, async (c) => {
     if (!storage) fail(503, 'no_storage');

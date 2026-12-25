@@ -1154,6 +1154,8 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-guide svg { width: 16px; height: 16px; color: var(--gk-accent-text); flex: none; }
 
 /* ---------- maps ---------- */
+.cn-shopaddr { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 14px; overflow-wrap: anywhere; }
+.cn-shopaddr svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--gk-muted); }
 .cn-mapbox { position: relative; height: 340px; border-radius: var(--gk-r-card); overflow: hidden; border: 1px solid var(--gk-line); background: var(--gk-card-2); }
 .cn-mapbox--results { height: 400px; margin-bottom: 14px; }
 .cn-mapbox--area { height: 380px; }
@@ -1766,6 +1768,8 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-signinpage__why li { display: flex; align-items: center; gap: 10px; }
 .cn-signinpage p { margin: 0; text-align: center; }
 .cn-warnline[hidden] { display: none; }
+.cn-nofee { padding: 10px 14px; border-radius: var(--gk-r-lg); background: var(--gk-warn-soft); }
+.cn-nofee + .cn-book__next { margin-top: 10px; }
 
 .cn-money__thb { display: flex; gap: 8px; align-items: start; margin: 6px 0 0; font-size: .82rem; color: var(--gk-ink-2); }
 .cn-money__thb .gk-ico { flex: none; margin-top: 2px; }

@@ -191,6 +191,13 @@ export default {
         : `<li class="is-warn">${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้ายืนยันแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></li>`) : ''}
       ${fixed ? `<li class="is-muted">${icon('close')}<span>${T('แพ็กเกจราคาพิเศษ: ไม่สามารถคืนเงินได้')}</span></li>` : ''}</ul>`; };
     paintPolicy();
+    /* the last step says it right above the button that confirms, so not in the side card as well */
+    const paintLate = () => {
+      const late = freeUntil({ from: s.from, pick: s.pick }, shop) <= new Date() && cart.lines.some((l) => l.plan !== 'nonref'), line = stepEl.querySelector('#cn-late'), card = el.querySelector('#cn-policy');
+      paintPolicy();
+      if (line) { line.hidden = !late; if (late) card.querySelector('.is-warn')?.remove(); }
+      card.hidden = !card.querySelector('li');
+    };
 
     const stepHTML = {
       2: () => { const g = draft.guest; return `
@@ -263,6 +270,7 @@ export default {
         </section>
         <div class="gk-card cn-money cn-lastsum" data-lastsum></div>
         ${draft.moved ? `<div class="cn-warnbox" id="cn-moved" role="alert" tabindex="-1">${icon('alert')}<span><b>${T('ราคาเปลี่ยนระหว่างที่คุณดู จาก {old} เป็น {now}', { old: baht(draft.moved.old), now: baht(draft.moved.now) })}</b> ${T('ยังไม่มีการจอง ตรวจสรุปราคาแล้วกดยืนยันอีกครั้ง')}</span></div>` : ''}
+        <p class="cn-warnline cn-nofee" id="cn-late" hidden>${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้ายืนยันแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></p>
         <div class="cn-book__next">${C.btn(T('จองให้เสร็จสมบูรณ์'), { variant: 'primary', icon: 'lock', attrs: 'id="cn-done"' })}<small id="cn-paynote"></small></div>`; },
     };
 
@@ -284,6 +292,7 @@ export default {
       stepEl.innerHTML = stepHTML[step]();
       paintMoney();
       stepEl.querySelectorAll('[data-nopack]').forEach((b) => b.addEventListener('click', () => { setPackagePick(null); pick0Gone(); show(step); }));
+      paintLate();
       if (step === 2) mount2(); else mount3();
     };
 

@@ -78,8 +78,8 @@ export async function notifyShopSide(tx, kind, b) {
 }
 
 /** a reply from the shop (nameTh, nameEn), its contacts already hidden (or { th, en }): one row per conversation while unread (core.notify_customer folds them) */
-export async function notifyReply(tx, threadId, shop, text) {
+export async function notifyReply(tx, threadId, shop, text, { first = false } = {}) {   // first: the shop writes and nothing was asked
   const en = (await tx`select msg.customer_language(${threadId}) as l`)[0].l === 'en', said = typeof text === 'string' ? text : text[en ? 'en' : 'th'];
   const body = said.length > 140 ? `${said.slice(0, 139)}…` : said;
-  await tx`select core.notify_customer(null, ${threadId}, 'message', ${en ? `${shop.nameEn || shop.nameTh} replied to your message` : `${shop.nameTh} ตอบข้อความของคุณ`}, ${body})`;
+  await tx`select core.notify_customer(null, ${threadId}, 'message', ${en ? (first ? `Message from ${shop.nameEn || shop.nameTh}` : `${shop.nameEn || shop.nameTh} replied to your message`) : first ? `ข้อความจาก ${shop.nameTh}` : `${shop.nameTh} ตอบข้อความของคุณ`}, ${body})`;
 }

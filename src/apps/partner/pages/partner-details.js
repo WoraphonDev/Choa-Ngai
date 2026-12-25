@@ -12,6 +12,7 @@ import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
 import { servicesHTML, mountServices } from './partner-services.js';
 import { errorText } from '../../../error-words.js';
+import { linkTo } from '../../shell.js';
 import { CONTACT_FIELDS } from '../../../data/shop-contact.js';
 import { thaiDate } from '../../../thai-time.js';
 
@@ -88,7 +89,7 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
         <dt>${T('มัดจำ')}</dt><dd data-pv="deposit"></dd>
       </dl>
       <div class="cn-details__svc"><small class="cn-muted">${T('บริการของร้าน')}</small><div data-pv="services"></div></div>
-      <a class="gk-btn" href="/#/search/${encodeURIComponent(s.slug || '')}" target="_blank" rel="noopener">${icon('external')}<span>${T('เปิดหน้าร้าน')}</span></a>
+      <a class="gk-btn" href="${esc(linkTo('customer', `search/${encodeURIComponent(s.slug || '')}`))}" target="_blank" rel="noopener">${icon('external')}<span>${T('เปิดหน้าร้าน')}</span></a>
     </div>
   </section>
   ${ch ? `<section class="gk-card cn-details__ask">

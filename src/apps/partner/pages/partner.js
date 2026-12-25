@@ -25,6 +25,7 @@ const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?
 import { charged, openCalc, priceBar, rate, rateAgain, splitHTML } from './partner-share.js';
 import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
+import { linkTo } from '../../shell.js';
 import { thaiClock } from '../../../thai-time.js';
 import { vatDue } from '../../../shop-share.js';
 
@@ -52,7 +53,7 @@ const fromServer = (x) => ({ booking: x.refNo, model: x.model, guest: x.guest ||
 const resRow = (r, what) => `<li class="cn-pres"><img src="${MODELS[r.model] ? modelPhoto(MODELS[r.model], shop()) : ''}" alt=""><span>${r.booking ? `<a href="#/bookings/${r.booking}"><b>${esc(r.guest)}</b></a>` : `<b>${esc(r.guest)}</b>`}<small>${esc(MODELS[r.model]?.name ?? r.model)} · ${daysText(r.days)} · ${dShort(r.start)} – ${dShort(r.end)}</small></span>${C.tag(...SRC[r.src])}<b>${what}</b></li>`;
 
 const overview = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : !rate() ? T('ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="/#/search/${MY_SHOP}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : !rate() ? T('ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="${linkTo('customer', `search/${MY_SHOP}`)}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
   body: () => {
     const s = shop(), t = today(), res = reservations();
     /* on the API the server counts every booking (not only the ones loaded here), by pick-up day in the last 30 days */
@@ -165,8 +166,36 @@ const calendar = {
     fewer bikes entered than it sells gets numbered rows ("คันที่ 3") rather than made-up plates. Bars cannot be moved here. */
 async function bikeTimeline(el, app) {
   const bikes = (await api('/partner/bikes', { shop: store.me()?.shops?.[0]?.shopId }).catch(() => ({ bikes: [] }))).bikes;
-  el.querySelector('.cn-cal__note').innerHTML = `${icon('info')} ${T('แถบคือการจองผ่าน {brand} ทะเบียนรถมาจากแท็บ รถแต่ละคัน · ย้ายการจองไปคันอื่นได้ตอนส่งมอบรถ', { brand: BRAND })}`;
-  return sampleTimeline(el, app, bikes);
+  el.querySelector('.cn-cal__note').innerHTML = `${icon('info')} ${T('แถบคือการจองผ่าน {brand} ทะเบียนรถมาจากแท็บ รถแต่ละคัน · ย้ายการจองไปคันอื่นได้ตอนส่งมอบรถ', { brand: BRAND })} · ${T('แถบลาย: กันไว้ให้ลูกค้าที่กำลังจ่ายค่าจอง อย่าเพิ่งปล่อยรถคันนั้น ไม่จ่ายทันเวลาแล้วแถบหายเอง')}`;
+  if (!el.isConnected) return null;
+  const tl = sampleTimeline(el, app, bikes), stop = keepHolds(tl);
+  return tl && { destroy: () => { stop(); tl.destroy(); } };
+}
+/** bikes held while a customer pays: they last minutes, so the calendar asks again each minute and the moment one ends */
+function keepHolds(tl) {
+  let timer = 0, gone = false;
+  const look = async () => {
+    clearTimeout(timer);
+    if (document.visibilityState === 'visible') await store.loadHolds().catch(() => {});
+    if (gone) return;
+    tl?.setHolds();
+    const next = Math.min(60_000, ...waitingHolds().map((h) => new Date(h.expiresAt) - Date.now() + 500));
+    timer = setTimeout(look, Math.max(1000, next));
+  };
+  document.addEventListener('visibilitychange', look);
+  look();
+  return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', look); };
+}
+const waitingHolds = () => store.shopHolds().filter((h) => h.status === 'awaiting_payment' && new Date(h.expiresAt) > new Date());
+/** the holds as bars: each on a bike of that model with nothing on those days (days past a rental's free ones: on the bike it already has) */
+function holdBars(rows, items) {
+  const out = [], free = (row, h) => ![...items, ...out].some((x) => x.row === row && x.start < h.to && h.from < x.end);
+  waitingHolds().forEach((h, i) => h.bikes.forEach((line) => {
+    const mine = rows.filter((r) => r.id.startsWith(`${line.model}#`)).map((r) => r.id).reverse(), had = h.partOf ? items.filter((x) => x.booking === h.partOf && mine.includes(x.row)).map((x) => x.row) : [];
+    for (let k = 0; k < line.quantity && mine.length; k++) out.push({ id: `hold-${i}-${line.model}-${k}`, row: had[k] ?? mine.find((r) => free(r, h)) ?? mine[0], start: h.from, end: h.to, status: 'service', edit: false, hold: h,
+      label: `${T('รอลูกค้าจ่าย')} · ${h.name}` });
+  }));
+  return out;
 }
 /** the shop's bikes by model, with its bookings (and, in the demo, sample reservations) */
 function sampleTimeline(el, app, bikes = null) {
@@ -177,12 +206,21 @@ function sampleTimeline(el, app, bikes = null) {
       return k ? [k.plateNo, k.plateProvince].filter(Boolean).join(' ') : T('คันที่ {n}', { n: u + 1 });
     };
     const rows = s.fleet.flatMap((l, i) => Array.from({ length: Math.max(l.units, bikes ? bikes.filter((b) => b.model === l.model).length : 0) }, (_, u) => ({ id: rowId(l.model, u + 1), label: label(l, i, u), sub: MODELS[l.model]?.name ?? l.model })));
+    /* a booking's days and bike change on the booking itself, not by dragging */
+    const bars = res.map((r) => ({ id: r.id, row: r.row, start: r.start, end: r.end, label: r.guest, status: r.status, edit: false, booking: r.booking }));
+    let holds = holdBars(rows, bars);
+    const key = () => holds.map((x) => `${x.id}|${x.row}|${x.start}|${x.end}|${x.label}|${x.hold.expiresAt}`).join();
     const tl = C.timeline(el.querySelector('#cn-timeline'), {
       rows, days: 14, title: T('ปฏิทินรถ'), locale: LOCALE,
-      items: res.map((r) => ({ id: r.id, row: r.row, start: r.start, end: r.end, label: r.guest, status: r.status, edit: false })),   // a booking's days and bike change on the booking itself, not by dragging
+      sub: (item, n) => (item.hold ? `${T('ถึง {time} น.', { time: thaiClock(item.hold.expiresAt) })} · ${daysText(n)}` : daysText(n)),
+      items: [...bars, ...holds],
       onChange: (item) => toast(T('ย้ายการจองของ {name} แล้ว', { name: item.label }), { icon: 'calendar' }),
-      onOpen: (item) => { const r = res.find((x) => x.id === item.id); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
+      onOpen: (item) => {
+        const h = holds.find((x) => x.id === item.id)?.hold;
+        if (h) { toast(`${h.name} · ${h.bikes.map((x) => `${x.quantity} × ${x.modelName}`).join(', ')} · ${dShort(h.from)} ${thaiClock(h.pickAt)} – ${dShort(h.to)} ${thaiClock(h.returnAt)} · ${T('รอลูกค้าจ่าย ถึง {time} น.', { time: thaiClock(h.expiresAt) })}${h.partOf ? ` · ${T('ต่อจากการจอง {id}', { id: h.partOf })}` : ''}`, { icon: 'clock' }); return; }
+        const r = res.find((x) => x.id === item.id); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
     });
+    if (tl) tl.setHolds = () => { const was = key(); holds = holdBars(rows, bars); if (key() !== was) tl.setItems([...bars, ...holds]); };
     return tl;
 }
 
@@ -208,7 +246,7 @@ const fleet = {
         ${mayEdit() ? `<div class="cn-split" data-gets>${splitHTML(l.price, store.vatDeclared())}</div>` : ''}
       </div>`; }).join('')}
     </div>
-    <p class="cn-muted cn-cal__note">${icon('info')} ${store.planOpen('nonref') && s.plans.includes('nonref') ? `${T('แพ็กเกจไม่คืนเงินถูกกว่าอีก {pct}%', { pct: Math.round(s.fleet.find((l) => l.planPct)?.planPct?.nonref ?? s.nonrefPct ?? 10) })} · ` : ''}${T('ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>
+    <p class="cn-muted cn-cal__note">${icon('info')} ${store.planOpen('nonref') && s.plans.includes('nonref') ? `${T('แพ็กเกจไม่คืนเงินถูกกว่าอีก {pct}%', { pct: Math.round(s.fleet.find((l) => l.planPct)?.planPct?.nonref ?? s.nonrefPct ?? 10) })} · ` : ''}${T('ลองเปลี่ยนราคาแล้วเปิด')} <a href="${linkTo('customer', `search/${MY_SHOP}`)}">${T('หน้าร้านแบบลูกค้า')}</a></p>
     </div>`;
   },
   mount(el) {

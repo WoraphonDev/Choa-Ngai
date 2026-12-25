@@ -217,6 +217,9 @@ POST /api/bookings
 | GET | `/api/partner/overview` | ยอดจองและรายได้ 30 วัน รับรถวันนี้ คืนรถที่ถึงกำหนด รถที่ออกวันนี้ การจองซ้อน |
 | GET | `/api/partner/bookings?status=&from=&to=&limit=&offset=` | รายการการจอง · `holds: [{ status, pickAt, returnAt, rentalDays, bikeCount, bikes, customer }]` = รถที่กันไว้ระหว่างลูกค้าจ่ายค่าจอง (และที่หมดเวลาใน 7 วัน) เห็นเท่านี้ ไม่มีเลขการจอง นามสกุล หรือเบอร์ (0088) |
 | GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง · ยังไม่จ่ายค่าจองตอบแค่ข้อมูลเดียวกับ `holds` พร้อม `limited: true` |
+| GET | `/api/partner/holds` | `{ holds }` ชุดเดียวกับในรายการการจอง ให้ปฏิทินรถถามซ้ำได้เร็ว · เฉพาะเส้นนี้มี `expiresAt` = เวลาที่การกันรถจะหมด (0109) เฉพาะแถว `awaiting_payment` |
+| GET | `/api/partner/bookings/:ref/thread` | `{ threadId, canWrite, customer, open, sendOpen }` แชตที่มีอยู่แล้วกับลูกค้าของการจองนี้ (null = ยังไม่มี) และร้านส่งข้อความก่อนได้ไหม |
+| POST | `/api/partner/bookings/:ref/messages` `{ body }` | ร้านส่งข้อความแรกจากการจองของตัวเอง → `{ threadId, message, open, sendOpen }` ใช้ห้องเดิมถ้ามี · ส่วนที่เกินใช้การจองแรก · ยกเลิกแล้ว ไม่มารับรถ หรือคืนรถเกิน `booking.contact_days` วัน 409 `chat_not_open` · ยังไม่จ่าย 404 · รับ Idempotency-Key |
 | POST | `/api/partner/bookings/:ref/check-pin` | `{ pin }` → `{ ok }` ตรวจ PIN ที่ลูกค้าแจ้งตอนรับรถ (เก็บแค่ hash จึงตรวจที่เซิร์ฟเวอร์) |
 | POST | `/api/partner/bookings/:ref/pickup` · `/return` · `/no-show` | ลูกค้ารับรถ คืนรถ ไม่มารับ (ไม่มารับ = คืนรถเข้าระบบ) · pickup รับ `{ pin }` ได้: PIN ผิดตอบ 422 `wrong_pin` ไม่มี PIN = ร้านตรวจบัตรแทน บันทึก `pinChecked` ใน booking_events |
 | GET | `/api/partner/bookings/:ref/handover` | `{ handover, photos, bikes, teamReturn }` บันทึกส่งมอบ · `teamReturn: { at, reason }` เมื่อทีมงานกดคืนรถแทน (0087) แล้ว `handover.closedAt` มีค่า และตัวเลขตอนรับคืนเป็น null = ไม่ได้บันทึก |
