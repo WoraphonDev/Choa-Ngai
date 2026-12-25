@@ -4218,3 +4218,79 @@ small { font-size: max(12px, .8333em); }
 .cn-datewait dl div { display: flex; justify-content: space-between; gap: 12px; } .cn-datewait dt { flex: none; color: var(--gk-muted); } .cn-datewait dd { text-align: right; }
 .cn-datewait .is-total dd { font-weight: 700; }
 .cn-datewait .cn-small svg, .cn-hand > .cn-small svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+
+/* ================= ต้นแบบ (กิ่ง proto-bike-cards): หน้าเลือกรถแบบ 1 แกลเลอรี และแบบ 2 แถวยาว (pages/shop.js cardsHTML) ================= */
+.cn-kmain { display: grid; gap: 12px; min-width: 0; }
+.cn-kstrip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--gk-ink-2); font-size: 14px; }
+.cn-kstrip li { display: inline-flex; gap: 7px; align-items: center; } .cn-kstrip b { font-weight: inherit; }
+.cn-kstrip svg { width: 16px; height: 16px; flex: none; color: var(--gk-muted); } .cn-kstrip .is-good svg { color: var(--gk-good-text); }
+.cn-ks { display: grid; gap: 12px; min-width: 0; }
+.cn-av--cards .cn-ks { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.cn-kc { position: relative; min-width: 0; overflow: hidden; border-radius: 16px; background: var(--gk-card); box-shadow: 0 0 0 1px var(--gk-line); transition: box-shadow .2s; }
+.cn-kc.is-on { box-shadow: 0 0 0 2px var(--gk-accent); }
+.cn-kc__pic { position: relative; overflow: hidden; background: var(--gk-card-2); }
+.cn-kc__car .gk-cr__vp { border-radius: 0; }
+.cn-kc__shot { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.cn-kc__shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cn-kc__left, .cn-kc__tick, .cn-kc__count { position: absolute; z-index: 2; pointer-events: none; }
+.cn-kc__left { left: 12px; top: 12px; padding: 3px 10px; border-radius: 99px; background: var(--gk-card); color: var(--cn-hot-text); font-size: 12.5px; font-weight: var(--gk-w-bold); box-shadow: 0 1px 4px rgba(20, 22, 28, .18); }
+.cn-kc__tick { right: 12px; top: 12px; width: 28px; height: 28px; display: none; place-items: center; border-radius: 99px; background: var(--gk-accent); color: var(--gk-accent-ink); } .cn-kc.is-on .cn-kc__tick { display: grid; }
+.cn-kc__tick svg { width: 16px; height: 16px; stroke-width: 3; }
+.cn-kc__count { right: 10px; bottom: 10px; padding: 1px 8px; border-radius: 99px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cn-kc__in h3 { margin: 0; line-height: 1.3; font-weight: var(--gk-w-bold); text-wrap: balance; }
+.cn-kc__name { padding: 0; border: 0; background: none; color: var(--gk-ink); font: inherit; text-align: start; cursor: pointer; } .cn-kc__name:hover { color: var(--gk-accent-text-2); }
+.cn-kc__spec { margin: 0; color: var(--gk-muted); }
+.cn-kc__free { display: flex; gap: 5px; align-items: flex-start; margin: 0; color: var(--gk-good-text); font-weight: var(--gk-w-semibold); }
+.cn-kc__free.is-warn { color: var(--gk-warn-text); } .cn-kc__free svg { width: 15px; height: 15px; flex: none; margin-top: 3px; }
+.cn-kc__price { display: grid; gap: 1px; min-width: 0; }
+.cn-kc__price b { font-weight: var(--gk-w-heavy); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.cn-kc__price s { color: var(--cn-hot-text); font-size: 13px; } .cn-kc__price small { color: var(--gk-muted); font-size: 13px; }
+.cn-kc__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.cn-kc__sold { display: flex; gap: 6px; margin: auto 0 0; padding: 12px 16px 16px; color: var(--cn-hot-text); font-size: 14px; font-weight: var(--gk-w-semibold); } .cn-kc__sold svg { width: 15px; height: 15px; flex: none; margin-top: 3px; }
+.cn-kc.is-sold .cn-kc__shot img { filter: grayscale(.8); opacity: .7; }
+/* the kit's quantity button, tinted until it is pressed and then full orange */
+.cn-kc .gk-qty { --gk-qty-h: 42px; --gk-qty-fs: 15px; min-width: 80px; border: 0; border-radius: 11px; background: var(--gk-accent-soft); color: var(--gk-accent-text); }
+.cn-kc .gk-qty.gk-is-open { min-width: 112px; background: var(--gk-accent); color: var(--gk-accent-ink); } .cn-kc .gk-qty .gk-qty__btn { color: inherit; }
+.cn-kc .gk-qty__add { padding-inline: 18px; } .cn-kc .gk-qty__add svg { display: none; }
+/* แบบ 1 */
+.cn-av--cards .cn-kc { display: flex; flex-direction: column; } .cn-av--cards .cn-kc__shot { aspect-ratio: 3 / 2; }
+.cn-av--cards .cn-kc__in { display: grid; gap: 3px; padding: 14px 16px 0; } .cn-av--cards h3 { font-size: 18px; } .cn-av--cards .cn-kc__spec, .cn-av--cards .cn-kc__free { font-size: 13.5px; } .cn-av--cards .cn-kc__free { margin-top: 4px; }
+.cn-av--cards .cn-kc__type { display: none; }
+.cn-av--cards .cn-kc__buy { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: auto; padding: 14px 16px 16px; } .cn-av--cards .cn-kc__price b { font-size: 23px; }
+/* แบบ 2 */
+.cn-av--rows .cn-kc { display: grid; grid-template-columns: 272px minmax(0, 1fr) auto; min-height: 182px; }
+.cn-av--rows .cn-kc__in { display: grid; align-content: center; gap: 5px; padding: 18px 24px; } .cn-av--rows h3 { font-size: 21px; } .cn-av--rows .cn-kc__spec, .cn-av--rows .cn-kc__free { font-size: 14.5px; } .cn-av--rows .cn-kc__spec + .cn-kc__free { margin-top: 9px; }
+.cn-av--rows .cn-kc__buy { display: grid; align-content: center; justify-items: end; gap: 11px; padding: 18px 24px 18px 0; text-align: end; } .cn-av--rows .cn-kc__price b { font-size: 27px; } .cn-av--rows .cn-kc__tags { justify-content: flex-end; }
+.cn-av--rows .gk-qty, .cn-av--rows .gk-qty.gk-is-open { min-width: 128px; } .cn-av--rows .cn-kc__sold { margin: 0; align-self: center; max-width: 240px; }
+/* a photo as tall as its card: the carousel fills the box */
+.cn-av--rows .cn-kc__pic > .cn-kc__car { position: absolute; inset: 0; } .cn-av--rows .cn-kc__car.gk-cr, .cn-av--rows .cn-kc__car .gk-cr, .cn-av--rows .cn-kc__car .gk-cr__stage, .cn-av--rows .cn-kc__car .gk-cr__vp, .cn-av--rows .cn-kc__car .gk-cr__track, .cn-av--rows .cn-kc__car .gk-cr__slide { height: 100%; }
+/* the summary */
+.cn-kr { display: grid; gap: 14px; padding: 16px; border-radius: 16px; background: var(--gk-card); box-shadow: 0 0 0 1px var(--gk-line), 0 10px 28px -14px rgba(20, 22, 28, .22); }
+.cn-kr__bikes { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; } .cn-kr__bikes li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; } .cn-kr__bikes img { width: 64px; height: 52px; object-fit: cover; border-radius: 9px; }
+.cn-kr__bikes b { display: block; line-height: 1.3; } .cn-kr small { color: var(--gk-muted); font-size: 13px; } .cn-kr__none { margin: 0; color: var(--gk-ink-2); }
+.cn-kr__days { display: grid; gap: 4px; margin: 0; font-size: 13.5px; } .cn-kr__days div { display: flex; justify-content: space-between; } .cn-kr__days dt { color: var(--gk-muted); } .cn-kr__days dd { margin: 0; font-weight: var(--gk-w-semibold); }
+.cn-kr__sum { display: grid; gap: 1px; justify-items: start; padding-top: 12px; border-top: 1px solid var(--gk-line); } .cn-kr__sum > b { font-size: 28px; font-weight: var(--gk-w-heavy); line-height: 1.15; }
+.cn-kr .gk-btn { min-height: 46px; font-size: 16px; } .cn-kr__ok { display: flex; gap: 7px; align-items: center; margin: 0; color: var(--gk-ink-2); font-size: 13.5px; } .cn-kr__ok svg { width: 15px; height: 15px; color: var(--gk-good-text); }
+@container av (max-width: 960px) {
+  .cn-av--cards .cn-ks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cn-av--rows .cn-kc { grid-template-columns: 220px minmax(0, 1fr) auto; } .cn-av--rows .cn-kc__buy { grid-template-columns: minmax(0, 200px); } .cn-av--rows .cn-kc .cn-qty { grid-area: auto; }
+}
+/* between a phone and a computer the summary is the bar at the foot: the names and the total beside the button */
+@media (min-width: 761px) { @container av (max-width: 960px) {
+  .cn-kr { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 18px; padding: 12px 16px; } .cn-kr__days, .cn-kr__ok, .cn-kr__bikes img { display: none; }
+  .cn-kr__bikes { gap: 0; } .cn-kr__bikes li { display: block; } .cn-kr__bikes b, .cn-kr__bikes small { display: inline; } .cn-kr__bikes small { margin-inline-start: 6px; } .cn-kr__sum { padding: 0; border: 0; } .cn-kr__sum > b { font-size: 22px; } .cn-kr > .gk-btn { width: auto; min-width: 150px; }
+} }
+/* a phone: both looks are the same small card, the photo at its side */
+@container av (max-width: 560px) {
+  .cn-kstrip { gap: 4px 14px; font-size: 13px; }
+  .cn-av .cn-ks { grid-template-columns: minmax(0, 1fr); gap: 12px; } .cn-av .cn-kc { display: grid; grid-template-columns: 136px minmax(0, 1fr); grid-template-rows: 1fr auto; min-height: 0; }
+  .cn-av .cn-kc__pic { grid-row: 1 / span 2; } .cn-av .cn-kc__pic > .cn-kc__car { position: absolute; inset: 0; } .cn-av .cn-kc__car.gk-cr, .cn-av .cn-kc__car .gk-cr, .cn-av .cn-kc__car .gk-cr__stage, .cn-av .cn-kc__car .gk-cr__vp, .cn-av .cn-kc__car .gk-cr__track, .cn-av .cn-kc__car .gk-cr__slide { height: 100%; } .cn-av .cn-kc__shot { aspect-ratio: auto; }
+  .cn-av .cn-kc__in { align-content: start; gap: 2px; padding: 12px 14px 0; } .cn-av h3 { font-size: 16.5px; } .cn-av .cn-kc__spec, .cn-av .cn-kc__free, .cn-av .cn-kc__spec + .cn-kc__free { margin-top: 0; font-size: 12.5px; } .cn-av .cn-kc__free svg { margin-top: 1px; } .cn-av .cn-kc__type, .cn-av .cn-kc__seats { display: none; }
+  .cn-av .cn-kc__buy { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px; padding: 10px 14px 12px; text-align: start; } .cn-av .cn-kc__price b { font-size: 20px; } .cn-av .cn-kc__price small { font-size: 12px; } .cn-av .cn-kc__tags { justify-content: flex-start; }
+  .cn-av .cn-kc .gk-qty { --gk-qty-h: 44px; min-width: 66px; } .cn-av .cn-kc .gk-qty.gk-is-open { min-width: 104px; } .cn-av .cn-kc .gk-qty__btn { width: 30px; } .cn-av .cn-kc .gk-qty__ctl { gap: 0; padding-inline: 2px; } .cn-av .cn-kc__sold { max-width: none; margin: 0; padding: 8px 14px 12px; font-size: 13px; }
+  .cn-kc__left { left: 8px; top: 8px; padding: 2px 8px; font-size: 11.5px; } .cn-kc__tick { left: 8px; right: auto; top: auto; bottom: 8px; width: 24px; height: 24px; } .cn-kc__car .gk-cr__arrow { display: none; }
+}
+/* the switch between the looks: only in this prototype. Over the tab bar or the booking bar of a phone, never on them */
+.cn-proto { position: fixed; z-index: 45; inset-inline-start: 14px; bottom: max(14px, calc(var(--gk-bookbar-h, 0px) + 10px)); display: flex; gap: 2px; padding: 4px; border-radius: 99px; background: var(--gk-card); box-shadow: 0 0 0 1px var(--gk-line), 0 8px 24px -8px rgba(20, 22, 28, .4); }
+.cn-proto button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 99px; background: none; color: var(--gk-ink-2); font: inherit; font-size: 13px; font-weight: var(--gk-w-semibold); cursor: pointer; } .cn-proto [aria-pressed="true"] { background: var(--gk-accent); color: var(--gk-accent-ink); }
+@media (max-width: 760px) { .cn-proto { bottom: max(var(--cn-reserve-bottom, 14px), calc(var(--gk-bookbar-h, 0px) + 10px)); } }
+@media (min-width: 761px) and (max-width: 1016px) { .cn-proto { bottom: 164px; } }   /* over the summary bar at the foot */

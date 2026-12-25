@@ -2101,4 +2101,7 @@ export default {
   'จองต่อ {ids}': 'Added: {ids}',
   '<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้าจ่ายแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน': '<b>Free cancellation has already ended</b> If you pay and then cancel, or do not pick the bike up, the booking fee is not refunded',
   'ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ': 'No answer yet. It may have gone through. We are checking for you, so please do not press again',
+  '{n} ที่นั่ง': '{n} seats',
+  'รวม {days}': 'Total for {days}',
+  'รวมค่าจองแล้ว': 'Booking fee included',
 };
