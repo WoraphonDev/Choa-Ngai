@@ -4,6 +4,8 @@
                                    (none when the shop asked) or waived with a reason. Nothing is refunded here: what was paid
                                    online goes back on คืนเงินและโอนให้ร้าน (booking-money.js), as before.
      POST /bookings/:ref/no-show   { who, reason } — only once the pick-up time has passed, as for the shop
+     POST /bookings/:ref/return    { reason } — the shop forgot to record the return: any time past the return time, with a
+                                   sign-in from the last 10 minutes. No odometer, fuel or deposit is made up (lib/late-return.js, 0087)
      POST /bookings/:ref/notes     { body } — the team's own note on the booking; the traveller and the shop never see it
      POST /bookings/:ref/chat      { reason } — the conversation between the traveller and the shop, read only; each look is
                                    kept with who looked and why (booking.staff_notes kind chat_view, and sys.audit_log)
@@ -14,6 +16,7 @@ import { body, parse, ref } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { bookingDetail, queueTeamMail } from '../routes/customer.js';
 import { queueAfterChange } from '../pms/queue.js';
+import { returnAsTeam } from '../lib/late-return.js';
 import { mustChoose, nameNow } from '../lib/choices.js';
 
 const Who = z.enum(['guest', 'shop', 'team']);
@@ -114,6 +117,18 @@ export function mountBookingActions(r, { db, as, audit, onQueued = () => {} }) {
       await shopBell(tx, b, `ทีมงานตั้ง ${b.refNo} เป็นไม่มารับรถ`, input.reason);
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
     });
+  });
+
+  r.post('/bookings/:ref/return', async (c) => {
+    const input = parse(z.object({ reason: text(5, 300) }), await body(c));
+    needFresh(c);
+    const res = await as(db, c, async (tx) => {
+      const b = await locked(tx, c);
+      await returnAsTeam(tx, c, audit, b, input.reason);
+      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+    });
+    onQueued();
+    return res;
   });
 
   r.post('/bookings/:ref/notes', async (c) => {

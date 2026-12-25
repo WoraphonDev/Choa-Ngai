@@ -157,7 +157,7 @@ export default function bookingPage({ rate }) {
         onChange: () => store.shopBooking(b.id).catch(() => null).finally(() => { redraw(); store.syncOverview().then(() => app.refreshCounts?.()); }) }));
       const handBox = el.querySelector('[data-hand]');
       const hand = handBox ? mountHandover(handBox, b) : null;
-      if (hand && b.status === 'done') hand.ready.then((d) => { if (d?.handover) handBox.closest('section').hidden = false; });
+      if (hand && b.status === 'done') hand.ready.then((d) => { if (d?.handover || d?.teamReturn) handBox.closest('section').hidden = false; });
       const form = el.querySelector('.cn-pbk__pin'), say = el.querySelector('.cn-pbk__pinsay');
       const pinOf = () => form?.elements.pin.value.trim() || '';
       const bad = () => { M.shake(form.elements.pin); form.elements.pin.focus(); };

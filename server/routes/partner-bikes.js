@@ -15,6 +15,7 @@ import { body, parse, ref, uuid } from '../lib/http.js';
 import { MAX_DOC, cleanDocument } from '../lib/documents.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
 import { BikeIn, SIDES, bikesOf, handoverOf, notReady, photosOf } from '../lib/handover.js';
+import { teamReturnOf } from '../lib/late-return.js';
 import { bookHeaders } from './partner-business.js';
 
 const shownBike = (k) => ({ ...k, ready: !notReady(k) });
@@ -78,9 +79,9 @@ export function bikesRoutes(r, { asShop, audit, storage, manager }) {
 
   r.get('/bookings/:ref/handover', (c) => asShop(c, async (tx) => {
     const b = await bookingOf(tx, c);
-    const [handover, photos, bikes] = await Promise.all([handoverOf(tx, b.id), photosOf(tx, b.id),
+    const [handover, photos, teamReturn, bikes] = await Promise.all([handoverOf(tx, b.id), photosOf(tx, b.id), teamReturnOf(tx, b.id),
       b.status === 'confirmed' ? bikesOf(tx, c.get('shopId')) : []]);
-    return c.json({ handover, photos, bikes: bikes.map((k) => ({ ...shownBike(k), why: notReady(k) })) });
+    return c.json({ handover, photos, teamReturn, bikes: bikes.map((k) => ({ ...shownBike(k), why: notReady(k) })) });
   }));
 
   const PhotoIn = z.object({ stage: z.enum(['out', 'in']), slot: z.coerce.number().int().min(0).max(49), side: z.enum(SIDES) });
