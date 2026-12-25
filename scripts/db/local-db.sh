@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # ฐานข้อมูล PostgreSQL 18 สำหรับพัฒนาและทดสอบ API บนเครื่องนี้ (ใช้ postgres ที่ติดตั้งไว้ เช่น Homebrew postgresql@18)
-#   scripts/db/local-db.sh start   สร้าง (ครั้งแรก) แล้วเปิด · รัน migration + seed ให้ครั้งแรก
+#   scripts/db/local-db.sh start   สร้าง (ครั้งแรก) แล้วเปิด · รัน migration + seed ให้ครั้งแรก · ครั้งต่อไปเตือนถ้าฐานข้อมูลขาด migration
+#   scripts/db/local-db.sh migrate รันเฉพาะ migration ที่ฐานข้อมูลนี้ยังไม่มี (หลังดึงโค้ดใหม่) ไม่ลบข้อมูล ไม่ใส่ข้อมูลตัวอย่างซ้ำ
+#                                  ทำเฉพาะเมื่อเซิร์ฟเวอร์ที่พอร์ตนั้นเป็นของโฟลเดอร์นี้ แม้ตั้ง CN_DB_PORT ไว้
 #   scripts/db/local-db.sh stop    ปิด
 #   scripts/db/local-db.sh reset   ปิดและลบทิ้งทั้งหมด (ครั้งต่อไปสร้างใหม่จาก migration + seed)
 #   scripts/db/local-db.sh env     พิมพ์ค่า DATABASE_URL ที่ API ใช้
@@ -25,26 +27,74 @@ envs() {
   echo "DATABASE_ADMIN_URL=postgres://chounngang_admin:dev@localhost:$PORT/$db"
 }
 
-# before `test` drops anything: with no CN_DB_PORT the server at the default port may be another folder's. It is asked where
-# its data is, and only this folder's own will do (-ef: the same directory, through symlinks too)
+# before `test` drops or `migrate` changes anything: the server at the port may be another folder's. It is asked where
+# its data is, and only this folder's own will do (-ef: the same directory, through symlinks too). `test` takes a CN_DB_PORT
+# someone set as their word for it; `migrate`, which changes the data people look at, always asks
 only_ours() {
-  [ -n "${CN_DB_PORT:-}" ] && return 0
+  [ "$1" = test ] && [ -n "${CN_DB_PORT:-}" ] && return 0
   local at
   if ! at=$("${PSQL[@]}" -d postgres -tA -c 'show data_directory' 2>/dev/null) || [ -z "$at" ]; then
-    echo "หยุด: ยังไม่มีฐานข้อมูลเปิดที่พอร์ต $PORT ไม่ได้ลบอะไร · เปิดก่อนด้วย scripts/db/local-db.sh start" >&2
+    echo "หยุด: ยังไม่มีฐานข้อมูลเปิดที่พอร์ต $PORT ไม่ได้เปลี่ยนอะไร · เปิดก่อนด้วย scripts/db/local-db.sh start" >&2
     return 1
   fi
   [ "$at" -ef "$DIR/data" ] && return 0
   cat >&2 <<MSG
-หยุด: พอร์ต $PORT เป็นฐานข้อมูลของโฟลเดอร์อื่น ไม่ได้ลบอะไร
+หยุด: พอร์ต $PORT เป็นฐานข้อมูลของโฟลเดอร์อื่น ไม่ได้เปลี่ยนอะไร
   ของพอร์ตนี้:     $at
   ของโฟลเดอร์นี้:   $DIR/data
-ใช้พอร์ตของตัวเอง เปิดก่อนแล้วค่อยรันเทสต์ (เปลี่ยน 55499 เป็นพอร์ตที่ว่าง):
+ใช้พอร์ตของตัวเอง เปิดก่อนแล้วค่อยสั่งใหม่ (เปลี่ยน 55499 เป็นพอร์ตที่ว่าง):
   export CN_DB_PORT=55499
   scripts/db/local-db.sh start
-  scripts/db/test-api.sh
+  $2
 MSG
   return 1
+}
+
+# the migrations this database has not had yet, one a line; fails when it is from before 0070 and keeps no list
+missing() {
+  local applied f v
+  [ "$("${PSQL[@]}" -X -d "$DB" -tA -c "select to_regclass('sys.schema_migrations') is not null")" = t ] || return 1
+  applied=$("${PSQL[@]}" -X -d "$DB" -tA -c "select version from sys.schema_migrations")
+  for f in db/migrations/0*.sql; do
+    v=$(basename "$f"); v=${v:0:4}
+    case $'\n'"$applied"$'\n' in *$'\n'"$v"$'\n'*) ;; *) echo "$f" ;; esac
+  done
+}
+
+# after `start`: newer code on an older database answers 500 in some pages and 200 in /api/health, so it is said here. Only said
+warn_missing() {
+  local todo
+  if ! todo=$(missing); then echo "ฐานข้อมูลนี้เก่ากว่า 0070 ใช้กับโค้ดนี้ไม่ได้ · สร้างใหม่ด้วย npm run db reset แล้ว npm run db start (ข้อมูลเดิมหาย)" >&2; return 0; fi
+  [ -z "$todo" ] && return 0
+  cat >&2 <<MSG
+
+*** ฐานข้อมูลขาด migration $(printf '%s\n' "$todo" | wc -l | tr -d ' ') ไฟล์ หน้าเว็บบางหน้าจะเปิดไม่ได้จนกว่าจะรัน:
+      npm run db migrate
+    ข้อมูลเดิมไม่หาย
+
+MSG
+}
+
+# the files this database has not had yet, in order, each in one transaction with its own line in sys.schema_migrations (0070),
+# the way deploy/migrate.sh does it. Nothing is dropped and the demo data is not loaded again
+migrate() {
+  local q=("${PSQL[@]}" -X -d "$DB") todo f v ran=0
+  export PGOPTIONS='-c client_min_messages=error'   # some files open a transaction of their own inside this one: only a warning
+  if ! todo=$(missing); then
+    echo "หยุด: ฐานข้อมูลนี้เก่ากว่า 0070 จึงไม่มีรายการว่ารันไฟล์ไหนไปแล้ว ไม่ได้เปลี่ยนอะไร · สร้างใหม่ด้วย scripts/db/local-db.sh reset แล้ว start (ข้อมูลเดิมหาย)" >&2
+    return 1
+  fi
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    v=$(basename "$f"); v=${v:0:4}
+    echo "  รัน $(basename "$f")"
+    if ! "${q[@]}" -1 -o /dev/null -f "$f" -c "insert into sys.schema_migrations (version, file_name) values ('$v', '$(basename "$f")') on conflict (version) do nothing" < /dev/null; then
+      echo "หยุดที่ $(basename "$f"): ไฟล์นี้ไม่มีผล ไฟล์ก่อนหน้ารันไปแล้ว ข้อมูลเดิมยังอยู่" >&2
+      return 1
+    fi
+    ran=$((ran + 1))
+  done <<< "$todo"
+  echo "ฐานข้อมูลอยู่ที่ $("${q[@]}" -tA -c "select max(version) from sys.schema_migrations") · รันเพิ่ม $ran ไฟล์"
 }
 
 # every migration, then the demo data, into an empty database
@@ -90,17 +140,19 @@ case "${1:-start}" in
     fi
     echo "PostgreSQL เปิดที่ localhost:$PORT (ข้อมูลอยู่ใน $DIR)"
     envs
+    warn_missing
     ;;
+  migrate) only_ours migrate 'scripts/db/local-db.sh migrate' || exit 1; migrate ;;
   stop) pg_ctl -D "$DIR/data" -m fast stop >/dev/null && echo "ปิดแล้ว" ;;
   reset) pg_ctl -D "$DIR/data" -m fast stop >/dev/null 2>&1 || true; rm -rf "$DIR"; echo "ลบแล้ว" ;;
   env) envs ;;
   test)
-    only_ours || exit 1
+    only_ours test scripts/db/test-api.sh || exit 1
     T="${DB}_test"
     "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS $T WITH (FORCE)" 2>/dev/null
     createdb -h localhost -p "$PORT" -U postgres "$T"
     build "$T" 2>&1 | grep -v -e NOTICE -e 'transaction in progress' -e '^$' -e 'shops_seeded' -e '^-*$' -e '^ *[0-9]* *$' -e '^([0-9]* rows\?)$' || true
     envs "$T"
     ;;
-  *) echo "ใช้: $0 start|stop|reset|env|test" >&2; exit 1 ;;
+  *) echo "ใช้: $0 start|migrate|stop|reset|env|test" >&2; exit 1 ;;
 esac
