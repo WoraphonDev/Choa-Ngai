@@ -135,7 +135,11 @@ describe('trips and activities', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     assert.equal((await api(`/tours/cnx/${trip.id}/days?from=${thDay(3)}&to=${thDay(3)}`)).json.days[thDay(3)][0].left, 4);
   });
 
-  it('the shop checks a traveller in, and closes a departure for the weather', async () => {
+  it('the shop checks a traveller in, and closes a departure for the weather', async (t) => {
+    /* the bell is in the account's language, and other files switch this account's: said here, and put back after */
+    const [{ language: was }] = await worker`select language from core.users where email = 'reviewer1@example.com'`;
+    t.after(() => worker`update core.users set language = ${was} where email = 'reviewer1@example.com'`);
+    await worker`update core.users set language = 'en' where email = 'reviewer1@example.com'`;
     const a = (await book({ day: thDay(4), adults: 1 })).json.booking;
     assert.equal((await shopApi(`/tour-bookings/${a.ref}/attended`, { method: 'POST', body: { pin: a.pin } })).json.booking.status, 'attended');
     assert.equal((await api(`/tour-bookings/${a.ref}/cancel`, { token: other, method: 'POST', body: {} })).status, 409);
