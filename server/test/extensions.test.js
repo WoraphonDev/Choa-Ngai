@@ -279,7 +279,7 @@ T('switched off: no new request, by the page or straight to the server; the one 
   assert.equal((await ask(two, at(2))).status, 201);
   const support = await w.newUser('support'); await w.owner`insert into core.platform_staff (user_id, role) values (${support.id}, 'support')`; code(await w.adm('/settings/booking.extend_open', { token: support.token, method: 'PUT', body: { value: false, reason: 'ทดสอบสิทธิ์', rowVersion: 1 } }), 403, 'admin_only');
 });
-T('the commission, the plus of it and the shop’s bill are of the booking alone; the added rent has a column of its own', async () => {
+T('A-0543, S-0498: the commission, the plus of it and the shop’s bill are of the booking alone; the added rent has a column of its own', async () => {
   const b = await riding(); await w.owner`insert into booking.plus_terms (shop_id, booking_id, rate) values (${b.shop.id}, ${b.id}, 0.03) on conflict (booking_id) do update set rate = 0.03`;
   const was = await money(b); await extended(b, 2); await step(b, 'return'); const now = await money(b); assert.deepEqual(now.plus, was.plus);
   assert.deepEqual([now.booking.commission_amount, now.booking.total_amount, now.fee], [was.booking.commission_amount, 75000, was.fee]); assert.equal(now.booking.commission_amount, 9000);
@@ -288,6 +288,15 @@ T('the commission, the plus of it and the shop’s bill are of the booking alone
   await w.owner`update booking.bookings set returned_at = date_trunc('month', now()) - interval '3 days' where id = ${b.id}`;
   const last = new Date(Date.now() + 7 * 36e5); last.setUTCDate(0); const d = await w.adm('/charge-drafts', { method: 'POST', body: { shopId: b.shop.id, month: last.toISOString().slice(0, 7) } }); assert.equal(d.status, 201, d.text);
   const [bill] = await w.owner`select commission, plus_fee, booking_count from pay.shop_charge_drafts where id = ${d.json.id}`; assert.deepEqual([bill.commission, bill.plusFee, bill.bookingCount], [9000, 2250, 1]); assert.equal(Number((await w.adm(`/shops/${b.shop.id}/page`)).json.kpi.extended), 50000);
+});
+
+T('A-0522: a shop that takes the bike back by the new time is on time, and it is one rental (booking.shop_rentals)', async () => {
+  const b = await riding(), rental = () => w.owner`select due_at, returned_at, not_back from booking.shop_rentals where shop_id = ${b.shop.id}`; await extended(b, 2);
+  let [r, ...more] = await rental(); assert.deepEqual([more.length, new Date(r.dueAt).getTime(), r.notBack], [0, Date.parse(`${day(3)}T10:00:00+07:00`), true]);
+  /* back two days after the time it was booked with, on the new one: 48 hours late by the old time, which counts as late, and not by the new */
+  await step(b, 'return'); await w.owner`update booking.bookings set pick_at = now() - interval '6 days', return_at = now() - interval '1 day', returned_at = now() - interval '1 day' where id = ${b.id}`; await w.owner`update booking.extensions set from_at = now() - interval '3 days', return_at = now() - interval '1 day' where booking_id = ${b.id}`;
+  [r, ...more] = await rental(); assert.deepEqual([more.length, r.notBack, +r.returnedAt <= +r.dueAt], [0, false, true]);
+  const n = (await w.adm(`/shops/${b.shop.id}/badge`)).json.numbers; assert.deepEqual([n.returnsDue, n.returnsOk], [1, 1]);
 });
 
 /* ---------- the tax invoice ---------- */
