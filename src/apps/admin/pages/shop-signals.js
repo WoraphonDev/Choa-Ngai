@@ -3,12 +3,12 @@
    chats behind the numbers, never what was hidden, and the steps the team took. Nothing here punishes a shop by itself. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { adm, askReason, problem, tagOf, when, SHOP } from '../lib.js';
+import { adm, askReason, problem, tagOf, when, who, SHOP } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 
 const n = (x) => Number(x || 0).toLocaleString('th-TH');
 const pct = (x) => `${(Math.round(x * 1000) / 10).toLocaleString('th-TH')}%`;
-const STEP = { 'shop.signal_talk': ['คุยกับร้านแล้ว', ''], 'shop.signal_warn': ['เตือนแล้ว', 'warn'], 'shop.suspend': ['พักร้าน', 'bad'], 'shop.reinstate': ['เปิดร้านอีกครั้ง', 'good'] };
+const STEP = { 'shop.signal_talk': ['คุยกับร้านแล้ว', ''], 'shop.signal_warn': ['เตือนแล้ว', 'warn'], 'shop.badge_removed': ['ถอดป้ายแล้ว', 'bad'], 'shop.badge_allowed': ['ยกเลิกการถอดป้าย', 'good'], 'shop.suspend': ['พักร้าน', 'bad'], 'shop.reinstate': ['เปิดร้านอีกครั้ง', 'good'] };
 
 const rowHTML = (s, median) => `<tr data-id="${esc(s.id)}">
   <td><button type="button" class="cn-cust__open" data-open="${esc(s.id)}"><b>${esc(s.nameTh)}</b><br><small class="cn-muted">${esc(s.city)}</small></button></td>
@@ -26,11 +26,14 @@ const drawerHTML = (d) => `<div class="cn-sig">
     ${more(d.cancellations, (x) => `<li><span>การจอง ${ref(x.ref)}</span><small class="cn-muted">${when(x.at)}</small></li>`, `ไม่มีใน ${d.days} วัน`)}</section>
   <section><h3 class="cn-h4">สิ่งที่ทีมงานทำแล้ว</h3>
     ${more(d.steps, (x) => `<li><span>${C.tag(...STEP[x.action])}<br>${esc(x.reason || '')}</span><small class="cn-muted">${esc(x.staff || 'ทีมงาน')}<br>${when(x.createdAt)}</small></li>`, 'ยังไม่มี')}
-    <p><a class="gk-btn gk-btn--sm" href="#/shops/${esc(d.shop.id)}">${icon('store')}<span>เปิดหน้าร้านนี้ พักร้านได้ที่นั่น</span></a></p></section></div>`;
+    <p class="cn-badge__acts">${d.shop.isRecommended && who.role === 'admin' ? C.btn('ถอดป้ายร้านแนะนำ', { size: 'sm', variant: 'danger', icon: 'sparkle', attrs: 'data-step="badge"' }) : ''}
+      <a class="gk-btn gk-btn--sm" href="#/shops/${esc(d.shop.id)}">${icon('store')}<span>เปิดหน้าร้านนี้ พักร้านได้ที่นั่น</span></a></p></section></div>`;
 
 const ASK = {
   talk: { title: 'บันทึกว่าคุยกับร้านแล้ว', ok: 'บันทึก', label: 'คุยเรื่องอะไร ร้านตอบว่าอย่างไร (ร้านไม่เห็น)', placeholder: 'เช่น โทรคุยกับเจ้าของแล้ว จะไม่ส่งเบอร์ก่อนลูกค้าจ่าย' },
   warn: { title: 'เตือนร้านนี้?', ok: 'ส่งคำเตือน', label: 'ข้อความถึงร้าน (เจ้าของร้านเห็นตามที่พิมพ์ ทางอีเมลและกระดิ่ง)', placeholder: 'เช่น ร้านส่งเบอร์ให้ลูกค้าก่อนจ่ายค่าจองหลายครั้ง ขอให้หยุด' },
+  badge: { title: 'ถอดป้ายร้านแนะนำ?', ok: 'ถอดป้าย', danger: true, label: 'เหตุผล (เจ้าของร้านเห็นตามที่พิมพ์ ทางอีเมลและกระดิ่ง)', placeholder: 'เช่น ยังชวนลูกค้าโอนเงินนอกระบบหลังเตือนแล้ว',
+    body: C.raw('<p>ป้ายหายทันที และร้านไม่ได้คืนเองจนกว่าทีมงานจะยกเลิกการถอดในหน้าร้าน</p>') },
 };
 const openShop = (id, name, changed) => drawer({
   title: name, body: C.raw('<p class="cn-muted">กำลังโหลด…</p>'),
@@ -45,7 +48,7 @@ const openShop = (id, name, changed) => drawer({
       const b = e.target.closest('[data-step]'); if (!b || !d) return;
       const step = b.dataset.step, reason = await askReason(ASK[step]); if (!reason) return;
       b.disabled = true;
-      try { d.steps = (await adm(`/shop-signals/${id}/steps`, { method: 'POST', body: { step, reason } })).steps; draw(); changed(d.steps[0]); toast(step === 'warn' ? 'ส่งคำเตือนถึงเจ้าของร้านแล้ว' : 'บันทึกแล้ว', { icon: 'check' }); }
+      try { d.steps = (await adm(`/shop-signals/${id}/steps`, { method: 'POST', body: { step, reason } })).steps; if (step === 'badge') d.shop.isRecommended = false; draw(); changed(d.steps[0]); toast(step === 'badge' ? 'ถอดป้ายแล้ว' : step === 'warn' ? 'ส่งคำเตือนถึงเจ้าของร้านแล้ว' : 'บันทึกแล้ว', { icon: 'check' }); }
       catch (err) { toast(err.code === 'no_owner' ? 'ร้านนี้ไม่มีเจ้าของในระบบ' : problem(err), { warn: true }); }
       b.disabled = false;
     });

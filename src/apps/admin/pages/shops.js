@@ -40,7 +40,7 @@ const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'i
     <span>จอง 30 วัน <b>${s.bookings30d}</b></span>
     <span class="${s.shopCancels30d ? 'is-warn' : ''}">ร้านยกเลิก 30 วัน <b>${s.shopCancels30d}</b></span>
     <span>จองที่รอรับรถ <b>${s.upcoming}</b></span>
-    ${s.isPreferred ? `<span>${icon('star')} ร้านแนะนำ</span>` : ''}`}
+    ${s.isRecommended ? `<span>${icon('star')} ร้านแนะนำ</span>` : ''}`}
     ${partsWaiting(s) ? `<span>${C.tag(`รอตรวจ: ${partsWaiting(s)}`, 'warn')}</span>` : ''}
   </div>
   <div class="cn-prev__acts">

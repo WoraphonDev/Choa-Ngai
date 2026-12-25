@@ -12,7 +12,10 @@ import { esc, icon } from '../../../ui.js';
 import { payoutsOpen } from '../../../payouts.js';
 import { twoDecimals } from '../../../percent.js';
 import { reviewHTML, businessBody, bindBusiness, partsWaiting, kv } from './shops.js';
+import { criteriaHTML, lateHTML } from '../../../badge-view.js';
+import { didText, failText } from './badges.js';
 import { openCase, STATUS as CASE } from './cases.js';
+import { T } from '../../../i18n.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 
 /* contact channels: catalog.choices 'contact_channel' (0062, หลังบ้าน › รายการตัวเลือก); an old note keeps its channel's name */
@@ -25,6 +28,9 @@ const isAdmin = () => who.role === 'admin';
 const ACTION = {
   'shop.create': ['สร้างร้านจากใบสมัคร', 'สถานะ'], 'shop.open': ['เปิดร้าน', 'สถานะ', 'good'], 'shop.return': ['ส่งกลับให้แก้ก่อนเปิด', 'สถานะ'],
   'shop.signal_talk': ['คุยกับร้านเรื่องสัญญาณ', 'สัญญาณ'], 'shop.signal_warn': ['เตือนร้าน', 'สัญญาณ', 'warn'],
+  'shop.badge_given': ['ได้ป้ายร้านแนะนำ', 'ป้าย', 'good'], 'shop.badge_warned': [(h) => `เตือนเรื่องป้าย ยังไม่ผ่าน: ${failText(h.after?.failing)} · จะถอด ${onDay(h.after?.endsOn)}`, 'ป้าย', 'warn'],
+  'shop.badge_cleared': ['กลับมาผ่านเกณฑ์ ล้างคำเตือน', 'ป้าย', 'good'], 'shop.badge_ended': [(h) => `ถอดป้ายตามเกณฑ์ ยังไม่ผ่าน: ${failText(h.after?.failing)}`, 'ป้าย', 'bad'],
+  'shop.badge_removed': ['ทีมงานถอดป้าย', 'ป้าย', 'bad'], 'shop.badge_allowed': ['ยกเลิกการถอดป้าย', 'ป้าย', 'good'],
   'shop.suspend': ['ระงับร้าน', 'สถานะ', 'bad'], 'shop.reinstate': ['เปิดร้านอีกครั้ง', 'สถานะ', 'good'], 'shop.archive': ['ยกเลิกร้าน', 'สถานะ', 'bad'],
   'shop.commission': [(h) => `ค่าคอม ${h.before?.rate}% → ${h.after?.rate}%`, 'ค่าคอม'],
   'shop.commission_deal': [(h) => `ค่าคอมโปร ${h.after?.rate}% ${onDay(h.after?.startsOn)} – ${onDay(h.after?.endsOn)} แล้วกลับเป็น ${h.after?.base}%`, 'ค่าคอม'],
@@ -76,11 +82,11 @@ export default {
   mount(el, sub, app, route) {
     const box = el.querySelector('[data-shop]');
     const id = route.params.id;
-    let s = null, tab = 'over', gone = false;
+    let s = null, tab = route.query?.get('tab') === 'badge' ? 'badge' : 'over', gone = false;
     const cache = {};   // what a tab loaded: setup, business, bookings
 
     const tabsOf = () => [['over', 'ภาพรวม'], ['info', 'ข้อมูลร้าน'], ['bikes', 'รถ', s.fleet.units], ['biz', 'ธุรกิจและภาษี'],
-      ['book', 'การจอง', s.kpi.upcoming || undefined], ['money', 'การเงิน'], ['notes', 'บันทึก', s.notesCount || undefined]];
+      ['book', 'การจอง', s.kpi.upcoming || undefined], ['money', 'การเงิน'], ['badge', 'ป้าย'], ['notes', 'บันทึก', s.notesCount || undefined]];
 
     const cardHTML = () => {
       const sh = s.shop, owner = s.owners.find((o) => o.role === 'owner') || s.owners[0], { running, next } = dealsOf(s.commission);
@@ -88,7 +94,7 @@ export default {
       return `<aside class="gk-card cn-shp__card">
         <div class="cn-shp__who">${sh.photo ? `<img class="cn-shp__logo" src="${esc(sh.photo)}" alt="">` : `<span class="cn-shp__logo">${initials(sh)}</span>`}
           <div><b>${esc(sh.nameTh)}</b><small class="cn-muted">${esc(sh.nameEn || '')}${sh.nameEn ? ' · ' : ''}${esc(sh.city)}</small></div></div>
-        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isPreferred ? C.tag('ร้านแนะนำ', 'warn') : ''}${partsWaiting(sh) ? C.tag('ธุรกิจรอตรวจ', 'warn') : payoutsOpen() && sh.payoutStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : ''}${sh.vatStatus === 'approved' ? C.tag('จด VAT', 'good') : ''}</div>
+        <div class="cn-shp__tags">${sh.status === 'closing' ? C.tag(`กำลังปิด · ${onDay(sh.closesOn)}`, 'warn') : tagOf(SHOP, sh.status)}${sh.isRecommended ? C.tag('ร้านแนะนำ', 'warn') : ''}${sh.isPreferred ? C.tag('โปรแกรมเดิม 15%') : ''}${partsWaiting(sh) ? C.tag('ธุรกิจรอตรวจ', 'warn') : payoutsOpen() && sh.payoutStatus === 'approved' ? C.tag('บัญชีรับเงินผ่าน', 'good') : ''}${sh.vatStatus === 'approved' ? C.tag('จด VAT', 'good') : ''}</div>
         <div class="cn-shp__lines">
           ${owner ? `<span>${icon('user')}<span>${esc(owner.displayName || '—')} (${owner.role === 'owner' ? 'เจ้าของ' : 'ทีมร้าน'})</span></span>` : ''}
           ${sh.phone ? `<span>${icon('phone')}<a href="tel:${esc(sh.phone)}">${esc(sh.phone)}</a></span>` : ''}
@@ -196,6 +202,28 @@ export default {
         <section class="gk-card cn-shp__sec"><header><h2 class="cn-h3">ประวัติค่าคอม</h2></header>${rateHistory()}${KEEP}
           <small class="cn-muted">ยอดค่าคอมทุกร้านดูได้ที่ <a href="#/commission">รายงานค่าคอมมิชชัน</a></small></section></div>`;
     };
+    /* ป้ายร้านแนะนำ (0102): the shop's numbers as of now, and what the team may do */
+    const badgeHTML = (d) => `<section class="gk-card cn-shp__sec"><header><div><h2 class="cn-h3">ป้ายร้านแนะนำ</h2><small class="cn-muted">ผลงาน ${d.limits.days} วัน ไม่นับการจองและแชตของคนในทีมร้าน</small></div>
+        ${d.removedAt ? C.tag('ทีมงานถอด', 'bad') : d.warnedAt ? C.tag(`จะถอด ${onDay(d.endsOn)}`, 'warn') : d.has ? C.tag('มีป้าย', 'good') : C.tag('ยังไม่มีป้าย')}</header>
+        ${d.removedAt ? note(`ทีมงานถอดเมื่อ ${when(d.removedAt)}${d.removedBy ? ` โดย ${esc(d.removedBy)}` : ''}: ${esc(d.removedReason)} · ร้านไม่ได้ป้ายคืนเองจนกว่าจะยกเลิกการถอด`, 'warn') : ''}
+        ${d.has && !d.shown ? note(d.on ? 'ลูกค้าไม่เห็นป้าย เพราะร้านถูกพักหรือกำลังปิด' : 'ลูกค้าไม่เห็นป้าย เพราะปิดป้ายทั้งระบบอยู่') : ''}
+        ${criteriaHTML(d, T)}
+        <div class="cn-badge__acts">${d.removedAt ? '' : C.btn('ตรวจตอนนี้', { icon: 'refresh', attrs: 'data-badge="check"' })}
+          ${isAdmin() && d.removedAt ? C.btn('ยกเลิกการถอด', { attrs: 'data-badge="allow"' }) : ''}${isAdmin() && !d.removedAt && d.has ? C.btn('ถอดป้าย', { variant: 'danger', attrs: 'data-badge="remove"' }) : ''}</div>
+        ${lateHTML(d, T, { when })}</section>`;
+    const badgeAct = async (what, b) => {
+      const why = what === 'check' ? '' : await askReason(what === 'remove'
+        ? { title: `ถอดป้ายของ ${s.shop.nameTh}?`, ok: 'ถอดป้าย', danger: true, placeholder: 'เช่น ชวนลูกค้าโอนเงินนอกระบบหลายครั้ง',
+          body: C.raw('<p>ป้ายหายทันที และร้านไม่ได้คืนเองจนกว่าทีมงานจะยกเลิกการถอด <b>เจ้าของร้านเห็นเหตุผลนี้ตามที่พิมพ์</b> ทางอีเมลและกระดิ่ง</p>') }
+        : { title: `ยกเลิกการถอดป้ายของ ${s.shop.nameTh}?`, ok: 'ยกเลิกการถอด', placeholder: 'เช่น ร้านแก้ไขแล้ว คุยกับเจ้าของแล้ว', body: C.raw('<p>ถ้าร้านผ่านเกณฑ์ครบ ร้านได้ป้ายในไม่กี่นาที</p>') });
+      if (why == null) return;
+      b.disabled = true;
+      try {
+        const r = await adm(`/shops/${id}/badge/${what}`, { method: 'POST', body: what === 'check' ? undefined : { reason: why } });
+        cache.badge = r.badge || r; s = await adm(`/shops/${id}/page`); draw();
+        toast(what === 'check' ? `ตรวจแล้ว · ${didText(r.did)}` : what === 'remove' ? 'ถอดป้ายแล้ว' : 'ยกเลิกการถอดแล้ว', { icon: 'check' });
+      } catch (x) { b.disabled = false; toast(problem(x), { warn: true }); }
+    };
     const bookingRow = (b) => `<a class="cn-shp__bk" href="#/bookings/${esc(b.refNo)}"><span><b>${esc(b.refNo)}</b><small>${esc(b.rider || b.guest || '—')} · รับรถ ${when(b.pickAt)} · ${b.rentalDays} วัน</small></span>
       <span>${tagOf(BOOKING, b.status)}<small>${satang(b.totalAmount)}</small></span></a>`;
 
@@ -210,6 +238,7 @@ export default {
       if (tab === 'notes') return `<section class="gk-card cn-shp__sec"><header><div><h2 class="cn-h3">บันทึกและประวัติ</h2><small class="cn-muted">ร้านไม่เห็นบันทึกของทีมงาน</small></div></header>${noteForm('tab')}${timeline(s.history)}
         <a class="cn-adm__more" href="#/audit?shop=${esc(s.shop.id)}">ประวัติทั้งหมดของร้านนี้ (ร้าน ลูกค้า และทีมงาน) ${icon('arrowR')}</a></section>`;
       if (tab === 'money') return moneyHTML();
+      if (tab === 'badge') return cache.badge ? badgeHTML(cache.badge) : '<p class="cn-loading">กำลังโหลด…</p>';
       if (tab === 'info') return cache.setup ? `<section class="gk-card cn-shp__sec">${reviewHTML(cache.setup)}</section>` : '<p class="cn-loading">กำลังโหลด…</p>';
       if (tab === 'bikes') {
         if (!cache.setup) return '<p class="cn-loading">กำลังโหลด…</p>';
@@ -238,6 +267,7 @@ export default {
       try {
         if ((tab === 'info' || tab === 'bikes') && !cache.setup) cache.setup = await adm(`/shops/${id}/setup`);
         else if (tab === 'biz' && !cache.business) cache.business = await adm(`/shops/${id}/business`);
+        else if (tab === 'badge' && !cache.badge) cache.badge = await adm(`/shops/${id}/badge`);
         else if (tab === 'book' && !cache.bookings) cache.bookings = await adm(`/bookings?shop=${encodeURIComponent(s.shop.slug)}&limit=15`);
         else return;
       } catch (e) { if (!gone) box.querySelector('[data-tab]').innerHTML = note(`โหลดไม่ได้: ${problem(e)}`, 'warn'); return; }
@@ -450,6 +480,7 @@ export default {
       body.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.go; drawTab(); }));
       body.querySelectorAll('[data-case]').forEach((b) => b.addEventListener('click', () => openCase(b.dataset.case, reload)));
       body.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', act));
+      body.querySelectorAll('[data-badge]').forEach((b) => b.addEventListener('click', () => badgeAct(b.dataset.badge, b)));
       const nf = body.querySelector('[data-form="note"]'); if (nf) bindNote(nf);
       const df = body.querySelector('[data-form="deal"]'); if (df) bindDeal(df);
       body.querySelectorAll('[data-cancel-deal]').forEach((b) => b.addEventListener('click', async () => {

@@ -110,7 +110,7 @@ const app = createShell({
       ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }] : []),
       ...(canViewInvoices && payoutsOpen() ? [{ id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
       ...(canViewCommission ? [{ id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' }] : []),
-      { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
+      { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('ป้ายร้านแนะนำและโฆษณา') },
       ...(SHOP_SIGN_IN ? [{ id: 'sign-in', label: T('การเข้าสู่ระบบ'), icon: 'lock', blurb: T('passkey, Google Authenticator และรหัสสำรองของบัญชีนี้') }] : []),
       ...(store.pmsOpen() ? [{ id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') }] : []),
     ] },

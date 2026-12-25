@@ -5,10 +5,11 @@ import { toast } from '@gecko-ui-kit/overlays';
 import { mountQuickReplies } from '../quick-replies.js';
 import { chatNote, chatPreview, chatRoom } from '../../../chat-room.js';
 import { store, MY_SHOP } from '../../../store.js';
-import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
-import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE, SETTINGS } from '../../../config.js';
+import { baht, icon, esc, dShort, dTime } from '../../../ui.js';
+import { COMMISSION, PREFERRED_COMMISSION, SETTINGS } from '../../../config.js';
 import { T } from '../../../i18n.js';
 import { errorText } from '../../../error-words.js';
+import { criteriaHTML, lateHTML } from '../../../badge-view.js';
 import { thaiClock } from '../../../thai-time.js';
 
 const shop = () => store.shop(MY_SHOP);
@@ -77,20 +78,19 @@ const inbox = {
 /* ---------- visibility ---------- */
 
 const promote = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('สองวิธีให้ร้านของคุณถูกเห็นมากขึ้นบน {brand} ทั้งสองแบบลูกค้าเห็นป้ายกำกับเสมอ', { brand: BRAND }) }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('ป้ายจากผลงาน และตำแหน่งโฆษณาที่จ่ายเมื่อมีคนกด ลูกค้าเห็นป้ายกำกับทั้งสองแบบเสมอ') }),
   body: () => {
-    const s = shop(), p = store.promo(), a = store.promoStats(), ok = s.score >= PREFERRED_MIN_SCORE, clear = !store.overbookings().length;
+    const p = store.promo(), a = store.promoStats();
     const rateNow = p.commissionRate ?? (p.preferred ? PREFERRED_COMMISSION : COMMISSION);
     return `
     <div class="cn-pgrid cn-pgrid--even">
-      <section class="gk-card cn-promo ${p.preferred ? 'is-on' : ''}" data-rise>
-        <div class="cn-promo__head"><span class="cn-pref">${icon('sparkle')}${T('ร้านแนะนำ')}</span>${C.sw(p.preferred, T('เข้าร่วมโปรแกรมร้านแนะนำ'), `data-promo="preferred" ${p.preferred || (ok && clear) ? '' : 'disabled'}`)}</div>
-        <h2 class="cn-h3">${T('โปรแกรมร้านแนะนำ')}</h2>
-        <p class="cn-p">${T('จ่ายค่าคอมมิชชันสูงขึ้น แลกกับตำแหน่งที่ดีขึ้นเมื่อลูกค้าเรียงแบบ "แนะนำ" และป้าย "ร้านแนะนำ" บนการ์ดร้าน')}</p>
-        <dl class="cn-kv cn-kv--money"><div><dt>${T('ค่าคอมมิชชันปกติ')}</dt><dd>${pct(COMMISSION)}</dd></div><div><dt>${T('ค่าคอมมิชชันร้านแนะนำ')}</dt><dd>${pct(PREFERRED_COMMISSION)}</dd></div>
-          <div class="is-total"><dt>${T('ค่าคอมมิชชันของคุณตอนนี้')}</dt><dd id="cn-rate">${pct(rateNow)}</dd></div></dl>
-        <ul class="cn-terms"><li class="${ok ? 'is-good' : 'is-muted'}">${icon(ok ? 'check' : 'close')}<span>${T('คะแนนรีวิว {min} ขึ้นไป (ร้านคุณ {score})', { min: PREFERRED_MIN_SCORE.toFixed(1), score: s.score.toFixed(1) })}</span></li>
-          <li class="${clear ? 'is-good' : 'is-muted'}">${icon(clear ? 'check' : 'close')}<span>${T('ไม่มีการจองซ้อนที่ค้างอยู่')}</span></li><li class="is-muted">${icon('info')}<span>${T('ลูกค้าเห็นคำอธิบายว่าร้านแนะนำจ่ายค่าคอมมิชชันสูงกว่า')}</span></li></ul>
+      <section class="gk-card cn-promo" data-rise>
+        <div class="cn-promo__head"><span class="cn-pref">${icon('sparkle')}${T('ร้านแนะนำ')}</span><span data-badgetag></span></div>
+        <h2 class="cn-h3">${T('ป้ายร้านแนะนำจากผลงาน')}</h2>
+        <p class="cn-p">${T('ร้านที่ผ่านเกณฑ์ครบทุกข้อได้ป้ายเอง ไม่ต้องสมัคร ป้ายแสดงบนการ์ดร้าน และร้านอยู่สูงขึ้นเมื่อลูกค้าเรียงแบบ "แนะนำ"')}</p>
+        <dl class="cn-kv cn-kv--money"><div class="is-total"><dt>${T('ค่าใช้จ่ายของป้าย')}</dt><dd>${baht(0)}</dd></div></dl>
+        <div data-badge><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
+        ${p.preferred ? `<div class="cn-badge__old"><p class="cn-small">${T('ร้านยังอยู่ในโปรแกรมเดิมที่จ่ายค่าคอม {pct} โปรแกรมนี้ไม่มีผลกับป้ายและอันดับแล้ว', { pct: pct(rateNow) })}</p>${C.btn(T('ออกจากโปรแกรมเดิม'), { size: 'sm', attrs: 'data-leave' })}</div>` : ''}
       </section>
       <section class="gk-card cn-promo ${p.ads ? 'is-on' : ''}" data-rise>
         <div class="cn-promo__head"><span class="cn-adtag">${T('โฆษณา')}</span>${C.sw(p.ads, T('เปิดโฆษณาในผลการค้นหา'), 'data-promo="ads"')}</div>
@@ -109,7 +109,7 @@ const promote = {
       </section>
     </div>
     ${C.card({ title: T('ลูกค้าเห็นอะไร'), body: `<ul class="cn-checks">
-      <li>${icon('sparkle')}<span>${T('<b>ร้านแนะนำ</b>: ป้ายบนรูปร้าน ชี้แล้วมีคำอธิบายว่า "ร้านนี้จ่ายค่าคอมมิชชันสูงกว่าเพื่อให้แสดงในอันดับที่ดีขึ้น และมีคะแนนรีวิว {min} ขึ้นไป"', { min: PREFERRED_MIN_SCORE.toFixed(1) })}</span></li>
+      <li>${icon('sparkle')}<span>${T('<b>ร้านแนะนำ</b>: ป้ายบนรูปร้าน ชี้แล้วมีคำอธิบายว่าร้านได้จากผลงาน 90 วัน')}</span></li>
       <li>${icon('tag')}<span>${T('<b>โฆษณา</b>: ป้าย "โฆษณา" ข้างชื่อร้าน และลิงก์มี <code>rel="sponsored"</code>')}</span></li>
       <li>${icon('info')}<span>${T('ใต้แถบเรียงลำดับมีข้อความบอกว่าอันดับ "แนะนำ" คิดจากอะไร การเรียงตามราคา คะแนน และระยะทางไม่ได้รับผลจากเงินที่ร้านจ่าย')}</span></li></ul>` })}`;
   },
@@ -130,11 +130,30 @@ const promote = {
     C.bindSwitches(el, async (btn, on) => {
       const k = btn.dataset.promo; if (!k) return;
       try { await store.setPromo({ [k]: on }); } catch (err) { failed(err); app.refresh(); return; }
-      toast(k === 'preferred' ? (on ? T('เข้าร่วมโปรแกรมร้านแนะนำแล้ว ค่าคอมมิชชัน {pct}', { pct: pct(PREFERRED_COMMISSION) }) : T('ออกจากโปรแกรมร้านแนะนำแล้ว ค่าคอมมิชชัน {pct}', { pct: pct(COMMISSION) })) : on ? T('เปิดโฆษณาในผลการค้นหาแล้ว') : T('ปิดโฆษณาแล้ว'), { icon: on ? 'check' : 'pause' });
+      toast(on ? T('เปิดโฆษณาในผลการค้นหาแล้ว') : T('ปิดโฆษณาแล้ว'), { icon: on ? 'check' : 'pause' });
       btn.closest('.cn-promo')?.classList.toggle('is-on', on);
-      if (k === 'preferred') el.querySelector('#cn-rate').textContent = pct(store.promo().commissionRate ?? (on ? PREFERRED_COMMISSION : COMMISSION));
     });
-    return () => { saveBid(); st?.destroy?.(); };   // leaving the page right after a tap still saves it
+    /* the badge: this shop's numbers as of now, and what counts as late */
+    let gone = false;
+    store.badge().then((d) => {
+      if (gone) return;
+      const box = el.querySelector('[data-badge]');
+      if (!d) { box.innerHTML = ''; return; }
+      el.querySelector('[data-badgetag]').innerHTML = d.removedAt ? C.tag(T('ทีมงานถอดป้าย'), 'bad') : d.warnedAt ? C.tag(T('จะถูกถอด {day}', { day: dShort(d.endsOn) }), 'warn') : d.has ? C.tag(T('ได้ป้ายแล้ว'), 'good') : C.tag(T('ยังไม่ได้ป้าย'));
+      const left = d.failing.length;
+      box.innerHTML = `${d.removedAt ? `<p class="cn-busy">${icon('info')}<span>${T('ทีมงานถอดป้าย: {why} ร้านไม่ได้ป้ายคืนเองจนกว่าทีมงานจะยกเลิกการถอด', { why: esc(d.removedReason) })}</span></p>`
+        : d.warnedAt ? `<p class="cn-busy">${icon('info')}<span>${T('ป้ายจะถูกถอดวันที่ {day} ถ้ายังไม่ผ่านครบ กลับมาผ่านก่อนวันนั้น ป้ายจะอยู่ต่อ', { day: dShort(d.endsOn) })}</span></p>`
+        : left ? `<p class="cn-p"><b>${T('ยังขาดอีก {n} ข้อ', { n: left })}</b></p>` : `<p class="cn-p"><b>${d.has ? T('ร้านผ่านเกณฑ์ครบทุกข้อ') : T('ผ่านครบแล้ว ป้ายจะขึ้นในไม่กี่นาที')}</b></p>`}
+        ${!d.on ? `<p class="cn-small cn-muted">${T('ตอนนี้ปิดการแสดงป้ายทั้งระบบชั่วคราว')}</p>` : ''}
+        ${criteriaHTML(d, T)}<p class="cn-small cn-muted">${T('นับผลงาน {n} วันล่าสุด ไม่นับการจองและแชตของคนในทีมร้าน · เราตรวจร้านที่มีป้ายทุกวันที่ 1 และเตือนก่อนถอดอย่างน้อย 1 เดือน', { n: d.limits.days })}</p>
+        ${lateHTML(d, T, { when: dTime, chatLink: (t) => `#/inbox?t=${t}` })}`;
+    }).catch((err) => { if (!gone) el.querySelector('[data-badge]').innerHTML = `<p class="cn-muted">${esc(errorText(err) || T('โหลดไม่ได้ ลองใหม่อีกครั้ง'))}</p>`; });
+    el.querySelector('[data-leave]')?.addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      try { await store.setPromo({ preferred: false }); toast(T('ออกจากโปรแกรมเดิมแล้ว'), { icon: 'check' }); } catch (err) { failed(err); }
+      app.refresh();
+    });
+    return () => { gone = true; saveBid(); st?.destroy?.(); };   // leaving the page right after a tap still saves it
   },
 };
 

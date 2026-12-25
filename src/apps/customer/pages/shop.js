@@ -230,7 +230,7 @@ export default {
     if (!shop) return { title: T('ไม่พบร้านนี้') };
     const city = cityOf(shop.city);
     return {
-      eyebrow: `${T('ร้านเช่ามอเตอร์ไซค์')} · ${esc(city.name)}${shop.preferred ? T(' · ร้านแนะนำ') : ''}`,
+      eyebrow: `${T('ร้านเช่ามอเตอร์ไซค์')} · ${esc(city.name)}${shop.recommended ? T(' · ร้านแนะนำ') : ''}${shop.isNew ? T(' · ร้านใหม่') : ''}`,
       title: shop.name,
       sub: `${esc(shop.area)}, ${esc(city.name)} · ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })} · <span data-hoursline>${esc(hoursLine(shop))}</span> · <button type="button" class="cn-maplink" data-tomap>${T('ดูแผนที่')}</button>`,
       actions: `${C.btn(T('ทักแชตร้าน'), { icon: 'chat', attrs: 'data-chat' })}${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), label: T('บันทึก'), onLabel: T('บันทึกแล้ว') })}${shareBtn()}`,
