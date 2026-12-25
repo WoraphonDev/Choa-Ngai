@@ -1,6 +1,6 @@
 /* Three things built but closed for the launch (KickRent spec 3.9, 3.11 and 3.14 no. 17). Each has a switch of its own in the server's
    environment, off unless set, and not a setting of the back office: opening either needs work first (docs in the spec),
-   so nobody turns it on by mistake. scripts/check-production-config.mjs refuses the first two in production.
+   so nobody turns it on by mistake. scripts/check-production-config.mjs refuses all three in production.
      SELL_PLANS   the plans sold besides flex, e.g. "full" or "full,nonref". Taking money online (PAYMENTS, BOOKING_ONLINE,
                   a payment provider) never opens one: nonref would come back by itself otherwise
      PMS_LINKS    "on": shops may link their own system (PMS), and bookings go to it
