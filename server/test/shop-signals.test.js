@@ -100,6 +100,13 @@ describe('signals of a shop', { skip: SKIP }, () => {
     const other = await w.newShop(); await one(other, a.customerId, { created_at: at(39) }); assert.deepEqual(await share(shop), [1, 10]);
   });
 
+  it('booked here again first and cancelled the old one after, as the site says to for fewer days: not counted within 24 hours; when the new one goes too, that one is', async () => {
+    const shop = await w.newShop(), [a] = await bookings(shop, 10, (i) => (i ? {} : gone({ cancelled_at: at(20) })));
+    const again = await one(shop, a.customerId, { created_at: at(21) }); assert.deepEqual(await share(shop), [0, 11]);
+    await w.owner`update booking.bookings set created_at = ${at(20 + 24 + 1 / 60)} where id = ${again.id}`; assert.deepEqual(await share(shop), [1, 11]);
+    await w.owner`update booking.bookings set created_at = ${at(21)}, status = 'cancelled', cancelled_by = 'guest', cancelled_at = ${at(10)} where id = ${again.id}`; assert.deepEqual(await share(shop), [1, 11]);
+  });
+
   it('A-0478 A-0485 · beside the median, not the average; a shop with no booking has no share and is not in it', async () => {
     /* only these shops' bookings are inside the 90 days, for the length of a transaction that is undone */
     const alone = async (counts) => {
@@ -139,7 +146,7 @@ describe('signals of a shop', { skip: SKIP }, () => {
   it('A-0490 A-0491 A-0493 A-0494 · talking, warning and suspending are kept with who, when and why; a warning reaches the owner in the team\'s words', async () => {
     const shop = await w.newShop(), REASON = 'ร้านส่งเบอร์ก่อนลูกค้าจ่ายหลายครั้ง';
     for (const s of ['talk', 'warn']) assert.equal((await step(shop, { step: s, reason: ' ' })).status, 422);
-    assert.equal((await step(shop, { step: 'badge', reason: REASON })).status, 422);
+    assert.equal((await step(shop, { step: 'other', reason: REASON })).status, 422);
     assert.equal((await step(shop, { step: 'talk', reason: 'โทรคุยกับเจ้าของแล้ว' })).status, 201);
     const told = async () => [await w.owner`select payload from sys.outbox where event_type = 'email.shop_warned' and payload->>'to' = ${w.boss.email}`, await w.owner`select title, body from core.notifications where shop_id = ${shop.id} and title = 'คำเตือนจากทีมงาน'`];
     assert.deepEqual((await told()).map((x) => x.length), [0, 0]);                // talking is written down, the shop is not told

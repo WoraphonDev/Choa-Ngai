@@ -4181,6 +4181,26 @@ small { font-size: max(12px, .8333em); }
 .cn-bkact__agree { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: var(--gk-fs-sm); }
 .cn-bkact__box [data-lines] { display: grid; gap: 10px; margin-top: 10px; }
 .cn-terms .is-warn { color: var(--gk-warn-text); }
+
+/* ป้ายร้านแนะนำ: a shop's numbers against the criteria (src/badge-view.js, the shop's page and the back office) */
+.cn-badge__list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 0; }
+.cn-badge__list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--gk-line); }
+.cn-badge__list li:first-child { border-top: 0; }
+.cn-badge__list i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
+.cn-badge__list i svg { width: 13px; height: 13px; }
+.cn-badge__list .is-ok i { color: var(--gk-good-text); background: color-mix(in srgb, var(--gk-good) 16%, transparent); }
+.cn-badge__list .is-off i { color: var(--gk-bad); background: color-mix(in srgb, var(--gk-bad) 12%, transparent); }
+.cn-badge__list small { display: block; color: var(--gk-muted); font-size: var(--gk-fs-xs); line-height: 1.5; }
+.cn-badge__have { text-align: right; }
+.cn-badge__list .is-off .cn-badge__have small { color: var(--gk-bad); }
+.cn-badge__acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.cn-badge__late ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.cn-badge__late li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.cn-badge__old { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--gk-line); display: grid; gap: 8px; justify-items: start; }
+@media (max-width: 480px) {
+  .cn-badge__list li { grid-template-columns: 22px minmax(0, 1fr); }
+  .cn-badge__have { grid-column: 2; text-align: left; display: flex; gap: 8px; align-items: baseline; }
+}
 .cn-manage__why { margin: -6px 0 0; }
 .cn-datewait { display: grid; gap: 10px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
 .cn-datewait p, .cn-datewait dl, .cn-datewait dd { margin: 0; }

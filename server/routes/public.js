@@ -15,6 +15,8 @@ import { settingsOf } from '../lib/settings.js';
 import { FEE_SETTING, feeQuoter } from '../lib/booking-fee.js';
 import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
+import { IS_NEW, SHOWN } from '../lib/shop-badge.js';
+import { byRecommended } from '../../src/rank.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
 import { adToken, adTokenAge, visitorHash } from '../lib/ad-token.js';
 
@@ -23,7 +25,7 @@ const shut = (l) => ({ ...l, available: false, left: 0 });
 
 /** A shop as cards show it (search, saved, shop page header). */
 export const SHOP_FIELDS = (tx) => tx`
-  s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, s.is_preferred, s.deposit_per_bike,
+  s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, ${SHOWN(tx)} as is_recommended, ${IS_NEW(tx)} as is_new, s.deposit_per_bike,
   s.cancel_notice_hours, s.cancel_policy, 0 as cancel_fee_days, to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
   st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng,
   round((st_distance(s.location, c.centre_point) / 1000)::numeric, 1) as km,
@@ -42,8 +44,9 @@ export const SHOP_FIELDS = (tx) => tx`
 /** photoUrl: key → address (mediaUrl with the app's storage: an uploaded cover may live in a bucket) */
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
+/** a shop card as src/rank.js reads it */
+export const ranked = (s) => ({ recommended: s.isRecommended, isNew: s.isNew, score: s.reviewScore, reviews: s.reviewCount });
 const RANK = {
-  rec: (a, b) => (b.isPreferred - a.isPreferred) || (b.reviewScore * Math.log(b.reviewCount + 2) - a.reviewScore * Math.log(a.reviewCount + 2)),
   price: (a, b) => a.cheapest.payTotal - b.cheapest.payTotal,   // with the booking fee, as shown: it differs between a shop rented from before and the others
   score: (a, b) => b.reviewScore - a.reviewScore || b.reviewCount - a.reviewCount,
   near: (a, b) => a.km - b.km,
@@ -205,7 +208,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       const cheapest = lines[0] ? { model: lines[0].model, modelName: lines[0].modelName, ...bestPlan(lines[0]) } : null;
       return { ...shopCard(s, photoUrl), ...extra, soldOut: !lines.length, cheapest, offers: lines.map(offerOut), ...(q.all === '1' && { lines: offers.get(s.id).map(offerOut) }) };
     });
-    const open = results.filter((s) => !s.soldOut).sort(RANK[q.sort]);
+    const free = results.filter((s) => !s.soldOut), open = q.sort === 'rec' ? byRecommended(free, ranked) : free.sort(RANK[q.sort]);
     const sponsored = new Set((await tx`select s as id from ads.sponsored_shops(${city?.id ?? null}::uuid) s`).map((x) => x.id));   // no city: every destination (0029)
     return c.json({
       city, search: { ...q, days: days.length },

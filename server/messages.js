@@ -361,6 +361,11 @@ function onboardMail(p, { shopUrl }, { subject, headline, lines, note, noteLabel
   return { to: p.to, subject, text, html };
 }
 
+/* ป้ายร้านแนะนำ: the link goes to the shop's own numbers */
+const badgeMail = (p, ctx, m) => onboardMail(p, ctx, { ...m, note: p.reason, noteLabel: langOf(p) === 'en' ? 'Reason' : 'เหตุผล', link: `${ctx.shopUrl}#/promote`, cta: langOf(p) === 'en' ? 'See the checks' : 'ดูเกณฑ์ของร้าน' });
+const failingLines = (p, L) => (p.failing || []).map((f) => (L === 'en' ? `• ${f.name}: ${f.have} (needed: ${f.need})` : `• ${f.name}: ${f.have} (ต้องได้: ${f.need})`));
+const dayText = (iso, L) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString(L === 'en' ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
+
 /* the back office team's emails: the reason, a line for "wasn't expecting this", the back office's address (ADMIN_URL
    when it has its own, server/admin/app.js puts it in the payload) */
 const STW = {
@@ -1429,6 +1434,36 @@ const TEMPLATES = {
     headline: 'ทีมงานมีคำเตือนถึงร้านของคุณ',
     lines: ['อ่านข้อความจากทีมงานด้านล่างแล้วแก้ให้เรียบร้อย ถ้ามีอะไรไม่ตรง ติดต่อทีมงานได้'], note: p.reason,
     link: `${ctx.shopUrl}#/overview`, cta: 'เปิดเว็บร้าน',
+  }),
+  /* ป้ายร้านแนะนำ (0102, server/lib/shop-badge.js), in the reader's own language. failing: [{ name, need, have }] */
+  'email.shop_badge_given': (p, ctx) => badgeMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shopName} now has the Recommended shop badge`, headline: 'Your shop has the Recommended shop badge',
+    lines: ['Your shop passed every check on its work over the last 90 days. Customers now see the badge on your shop, and it comes higher when they sort by "Recommended". It is free.',
+      'We check again on the 1st of each month.'],
+  } : {
+    subject: `${p.shopName} ได้ป้ายร้านแนะนำแล้ว`, headline: 'ร้านของคุณได้ป้ายร้านแนะนำแล้ว',
+    lines: ['ร้านผ่านเกณฑ์ผลงาน 90 วันครบทุกข้อ ลูกค้าเห็นป้ายบนร้านของคุณ และร้านอยู่สูงขึ้นเมื่อลูกค้าเรียงแบบ "แนะนำ" ไม่มีค่าใช้จ่าย', 'เราตรวจอีกครั้งทุกวันที่ 1 ของเดือน'],
+  }),
+  'email.shop_badge_warned': (p, ctx) => badgeMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shopName} may lose its badge on ${dayText(p.endsOn, 'en')}`, headline: `Your badge will be taken off on ${dayText(p.endsOn, 'en')}`,
+    lines: ['Your shop no longer passes every check for the Recommended shop badge. The badge stays until then, and stays for good if your shop passes again before that day.', 'Not passed yet:', ...failingLines(p, 'en')],
+  } : {
+    subject: `ป้ายร้านแนะนำของ ${p.shopName} จะถูกถอดวันที่ ${dayText(p.endsOn, 'th')}`, headline: `ป้ายร้านแนะนำจะถูกถอดวันที่ ${dayText(p.endsOn, 'th')}`,
+    lines: ['ร้านของคุณไม่ผ่านเกณฑ์ป้ายร้านแนะนำครบทุกข้อแล้ว ป้ายยังแสดงจนถึงวันนั้น ถ้าร้านกลับมาผ่านก่อน ป้ายจะอยู่ต่อ', 'ข้อที่ยังไม่ผ่าน:', ...failingLines(p, 'th')],
+  }),
+  'email.shop_badge_ended': (p, ctx) => badgeMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.shopName} no longer has the Recommended shop badge`, headline: 'The Recommended shop badge was taken off',
+    lines: ['Your shop still did not pass every check a month after our warning. You get the badge back as soon as your shop passes again.', 'Not passed yet:', ...failingLines(p, 'en')],
+  } : {
+    subject: `ถอดป้ายร้านแนะนำของ ${p.shopName} แล้ว`, headline: 'ป้ายร้านแนะนำถูกถอดแล้ว',
+    lines: ['ครบกำหนดหลังเตือนแล้ว ร้านยังไม่ผ่านเกณฑ์ครบทุกข้อ เมื่อผ่านครบอีกครั้ง ร้านได้ป้ายคืนเอง', 'ข้อที่ยังไม่ผ่าน:', ...failingLines(p, 'th')],
+  }),
+  'email.shop_badge_removed': (p, ctx) => badgeMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `Our team took the Recommended shop badge off ${p.shopName}`, headline: 'Our team took the badge off your shop',
+    lines: ['It does not come back by itself. If something in the reason is wrong, contact our team.'],
+  } : {
+    subject: `ทีมงานถอดป้ายร้านแนะนำของ ${p.shopName}`, headline: 'ทีมงานถอดป้ายร้านแนะนำของร้านคุณ',
+    lines: ['ร้านไม่ได้ป้ายคืนเองจนกว่าทีมงานจะยกเลิกการถอด ถ้าเหตุผลมีอะไรไม่ตรง ติดต่อทีมงานได้'],
   }),
   /* a day past the return time and not marked as back (0087, lib/late-return.js) */
   'email.shop_return_overdue': (p, ctx) => {
