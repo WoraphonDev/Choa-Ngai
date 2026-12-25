@@ -1511,6 +1511,8 @@ export default {
   "วันรับหรือคืนรถเปลี่ยน": "Pick-up or return date changed",
   "ลูกค้าเพิ่มส่วนเสริม": "Add-ons added",
   "หมวก กล่อง ประกัน หลังจองแล้ว": "Helmets, boxes, insurance after booking",
+  "ยังไม่ได้กดคืนรถ": "Return not recorded",
+  "เลยเวลาคืน 1 วัน หรือทีมงานกดแทน": "A day past the return time, or our team recorded it",
   "จองซ้อน": "Overbooking",
   "PMS ไม่มีรถว่าง ร้านต้องจัดการภายในเวลาที่กำหนด": "Your PMS has no bike free; the shop must act in time",
   "จองทริปใหม่": "New trip booking",
@@ -1844,5 +1846,10 @@ export default {
   "เข้าใหม่ด้วย passkey หรือแอป": "Sign in again with your passkey or the app",
   "บัญชีนี้ตั้งวิธีเข้าเว็บร้านไว้แล้ว รหัสทางอีเมลอย่างเดียวเข้าไม่ได้": "This account is set up for the shop site. A code from your email alone doesn't open it",
   "เปลี่ยนวิธีเข้าเว็บร้าน": "Changing how you sign in to the shop site",
+  /* our team recorded the return for the shop (partner-handover.js, 0087) */
+  "ทีมงานกดคืนรถแทนร้าน": "Our team recorded this return for you",
+  "ไม่ได้บันทึก": "Not recorded",
+  "เหตุผล: {reason}": "Reason: {reason}",
+  "เลขไมล์และน้ำมันตอนคืน": "Odometer and fuel at return",
   "ใช้มือถือเครื่องนี้อยู่? กดเพื่อเปิดในแอป": "On this phone now? Tap to open it in the app",
 };

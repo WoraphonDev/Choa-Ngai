@@ -624,6 +624,20 @@ const TEMPLATES = {
       news: rows,
     });
   },
+  /* the team recorded the return for a shop that forgot (0087, lib/late-return.js): no figures, nobody wrote any down */
+  'email.booking_returned_by_team': (p, ctx) => bookingMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `Return recorded · ${p.shop.name} · ${p.ref}`,
+    preheader: 'Our team recorded it. You can now review the shop.',
+    headline: 'Our team recorded your return',
+    intro: `${p.shop.name} had not recorded the return, so our team did. You can review the shop from your booking. If you still have the bike, or your deposit has not come back, message the shop from your booking.`,
+    news: [['Odometer, fuel and deposit at return', 'Not recorded', 'Not recorded']],
+  } : {
+    subject: `บันทึกการคืนรถแล้ว · ${p.shop.name} · ${p.ref}`,
+    preheader: 'ทีมงานบันทึกให้ คุณรีวิวร้านได้แล้ว',
+    headline: 'ทีมงานบันทึกการคืนรถให้แล้ว',
+    intro: `${p.shop.name}ยังไม่ได้บันทึกการคืนรถ ทีมงานจึงบันทึกให้ คุณรีวิวร้านได้จากหน้าการจอง ถ้ายังไม่ได้คืนรถ หรือยังไม่ได้มัดจำคืน ส่งข้อความถึงร้านจากหน้าการจอง`,
+    news: [['เลขไมล์ น้ำมัน และมัดจำตอนคืน', 'ไม่ได้บันทึก', 'ไม่ได้บันทึก']],
+  }),
   'email.tour_booked': (p, ctx) => tourMail(p, ctx, langOf(p) === 'en'
     ? { subject: `Trip booked: ${p.title} · ${day(p.startAt, 'en')} ${p.start} · ${p.ref}`, headline: 'Your trip is booked', intro: `${hiEn(p.name)} ${p.shop.name} has your places for ${when(p.startAt, 'en')}.` }
     : { subject: `จองทริปแล้ว: ${p.title} · ${day(p.startAt)} ${p.start} น. · ${p.ref}`, headline: 'จองทริปเรียบร้อย', intro: `${hi(p.name)} ${p.shop.name}จองที่ให้คุณแล้ว ${when(p.startAt)}` }),
@@ -1182,6 +1196,40 @@ const TEMPLATES = {
       lines: ['รถเหล่านี้ต้องต่อ พ.ร.บ. หรือภาษีภายใน 30 วัน:', ...p.bikes.map(line),
         'รถที่เลยวันหมดอายุแล้วจะเลือกตอนส่งมอบไม่ได้ ต่อแล้วใส่วันหมดอายุใหม่ที่แท็บรถแต่ละคัน'],
       link: `${ctx.shopUrl}#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
+    });
+  },
+  /* a day past the return time and not marked as back (0087, lib/late-return.js) */
+  'email.shop_return_overdue': (p, ctx) => {
+    const L = langOf(p), due = when(p.returnAt, L), who = [p.guest?.name, p.guest?.phone].filter(Boolean).join(' · ');
+    const bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', '), link = `${ctx.shopUrl}#/bookings/${encodeURIComponent(p.ref)}`;
+    return onboardMail(p, ctx, L === 'en' ? {
+      subject: `Is the bike back? ${p.ref} was due ${due}`,
+      headline: 'This return is not recorded yet',
+      lines: [`Booking ${p.ref} · ${bikes}`, `Due back: ${due}`, `Customer: ${who}`,
+        'If the bike is back, record the return. Until then the customer cannot review your shop. If it is not back, contact the customer.'],
+      link, cta: 'Open this booking',
+    } : {
+      subject: `ได้รถคืนหรือยัง ${p.ref} ครบกำหนดคืน ${due}`,
+      headline: 'การจองนี้ยังไม่ได้กดคืนรถ',
+      lines: [`การจอง ${p.ref} · ${bikes}`, `ครบกำหนดคืน: ${due}`, `ลูกค้า: ${who}`,
+        'ถ้าได้รถคืนแล้ว กดรับรถคืนในหน้าการจอง ลูกค้ายังรีวิวร้านไม่ได้จนกว่าจะกด ถ้ายังไม่ได้คืน ติดต่อลูกค้า'],
+      link, cta: 'เปิดการจองนี้',
+    });
+  },
+  'email.shop_returned_by_team': (p, ctx) => {
+    const L = langOf(p), due = when(p.returnAt, L), link = `${ctx.shopUrl}#/bookings/${encodeURIComponent(p.ref)}`;
+    return onboardMail(p, ctx, L === 'en' ? {
+      subject: `Our team recorded the return of ${p.ref}`,
+      headline: 'Our team recorded this return for you',
+      lines: [`Booking ${p.ref} was due back ${due} and the return was not recorded, so our team did it.`,
+        'The odometer, fuel, charges and deposit at return are not recorded. It counts as a late return record for your shop.'],
+      note: p.teamReason, noteLabel: 'Reason', link, cta: 'Open this booking',
+    } : {
+      subject: `ทีมงานกดคืนรถ ${p.ref} แทนร้านแล้ว`,
+      headline: 'ทีมงานกดคืนรถแทนร้านแล้ว',
+      lines: [`การจอง ${p.ref} ครบกำหนดคืน ${due} และร้านยังไม่ได้กดคืนรถ ทีมงานจึงกดแทน`,
+        'เลขไมล์ น้ำมัน ค่าใช้จ่าย และมัดจำตอนคืนไม่ได้บันทึก และนับว่าร้านกดคืนรถช้า'],
+      note: p.teamReason, noteLabel: 'เหตุผล', link, cta: 'เปิดการจองนี้',
     });
   },
   /* เรื่องร้องเรียน (0055, server/admin/customers.js): a message from the team, or the outcome, to the traveller or the shop */

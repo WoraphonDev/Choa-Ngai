@@ -954,8 +954,9 @@ table('booking', 'booking_handovers', 'บันทึกส่งมอบแ�
        F('late_charge', 'bigint', '', '', True, 'ค่าคืนช้า (สตางค์)', money=True, nonneg=True),
        F('damage_charge', 'bigint', '', '', True, 'ค่าความเสียหาย (สตางค์) · รายละเอียดอยู่ที่ handover_bikes.in_damage', money=True, nonneg=True),
        F('deposit_returned', 'bigint', '', '', True, 'มัดจำที่คืนให้ลูกค้า (สตางค์) · ไม่เกินมัดจำที่เก็บ · ค่าใช้จ่ายที่เกินมัดจำ ร้านเก็บเพิ่มเอง', money=True, nonneg=True),
-       F('return_note', 'text', 500, '', True, 'หมายเหตุตอนรับคืน (ลูกค้าเห็นในอีเมลสรุป)')],
-      footer='std', checks=[('deposit_back', '((deposit_returned <= deposit_amount))', ''), ('in_after_out', '((in_at >= out_at))', ''),
+       F('return_note', 'text', 500, '', True, 'หมายเหตุตอนรับคืน (ลูกค้าเห็นในอีเมลสรุป)'),
+       F('closed_at', 'timestamptz', '', '', True, 'ทีมงานกดคืนรถแทนเมื่อ (0087): จบโดยไม่มีบันทึกตอนรับคืน · Null = ยังไม่จบ หรือร้านรับคืนเอง (in_at)')],
+      footer='std', checks=[('closed_without_return', '(((closed_at IS NULL) OR (in_at IS NULL)))', ''), ('deposit_back', '((deposit_returned <= deposit_amount))', ''), ('in_after_out', '((in_at >= out_at))', ''),
                             ('returned', '((((in_at IS NULL) AND (in_by IS NULL) AND (fuel_charge IS NULL) AND (late_charge IS NULL) AND (damage_charge IS NULL) AND (deposit_returned IS NULL) AND (return_note IS NULL)) OR ((in_at IS NOT NULL) AND (fuel_charge IS NOT NULL) AND (late_charge IS NOT NULL) AND (damage_charge IS NOT NULL) AND (deposit_returned IS NOT NULL))))', '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
@@ -969,9 +970,10 @@ table('booking', 'handover_bikes', 'รถแต่ละคันในกา�
        F('out_marks', 'text', 300, '', True, 'รอยเดิมที่เห็นตอนส่งมอบ (ไม่บังคับ)'),
        F('in_odometer_km', 'integer', '', '', True, 'เลขไมล์ตอนรับคืน · Null = ยังไม่รับคืน (รถคันนี้ออกเช่าอยู่)', nonneg=True),
        F('in_fuel', 'smallint', '', '', True, 'น้ำมันตอนรับคืน 0–4'),
-       F('in_damage', 'text', 300, '', True, 'ความเสียหายที่พบตอนรับคืน · Null = ไม่มี')],
+       F('in_damage', 'text', 300, '', True, 'ความเสียหายที่พบตอนรับคืน · Null = ไม่มี'),
+       F('closed_at', 'timestamptz', '', '', True, 'ทีมงานกดคืนรถแทนเมื่อ (0087): รถไม่ได้ออกเช่าแล้ว แม้ไม่มีเลขไมล์และน้ำมันตอนรับคืน · Null = ยังออกเช่าอยู่ หรือร้านรับคืนเอง (in_fuel)')],
       footer='std', uniques=[('handover_id', 'slot')],
-      checks=[('damage_on_return', '(((in_damage IS NULL) OR (in_fuel IS NOT NULL)))', ''), ('in_pair', '(((in_odometer_km IS NULL) = (in_fuel IS NULL)))', ''),
+      checks=[('closed_without_return', '(((closed_at IS NULL) OR (in_fuel IS NULL)))', ''), ('damage_on_return', '(((in_damage IS NULL) OR (in_fuel IS NOT NULL)))', ''), ('in_pair', '(((in_odometer_km IS NULL) = (in_fuel IS NULL)))', ''),
               ('odometer_forward', '((in_odometer_km >= out_odometer_km))', ''), ('plate_of_bike', '(((bike_id IS NULL) OR (plate IS NOT NULL)))', '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
@@ -1009,6 +1011,19 @@ table('booking', 'staff_notes', 'บันทึกของทีมงาน�
        F('body', 'text', 1000, '', False, 'ข้อความหรือเหตุผลที่เปิดดูแชต 1–1000 ตัวอักษร')],
       footer='std', status='มีแล้ว (migration 0057)', rls=True, since='0057_admin_booking_actions', manual=True)
 
+table('booking', 'return_reminders', 'เตือนร้านที่ลืมกดคืนรถ (0087) · หนึ่งแถวต่อกำหนดคืนหนึ่งครั้ง: วันคืนเปลี่ยน = กำหนดใหม่ เตือนได้อีกครั้ง · เขียนโดย server/lib/late-return.js',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่เลยเวลาคืน', ref='booking.bookings')],
+      [F('due_at', 'timestamptz', '', '', False, 'กำหนดคืนที่เตือนถึง (bookings.return_at ตอนนั้น)'),
+       F('reminded_at', 'timestamptz', '', '', True, 'เตือนร้านเมื่อ · Null = เลยกำหนดก่อนเปิดใช้ระบบนี้ จึงไม่เตือน')],
+      footer='std', uniques=[('booking_id', 'due_at')], status='มีแล้ว (migration 0087)', rls=True, since='0087_late_returns', manual=True)
+
+table('booking', 'team_returns', 'การคืนรถที่ทีมงานกดแทนร้าน (0087) · มีแถว = ทีมงานกด ไม่มีแถว = ร้านกดเอง · เกณฑ์ป้ายร้านนับทุกแถวเป็นการคืนรถช้าของร้าน · ใครกดและเมื่อไรอยู่ที่ created_by, created_at',
+      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', False, 'การจองที่กดคืนรถแทน', ref='booking.bookings')],
+      [F('due_at', 'timestamptz', '', '', False, 'กำหนดคืน (bookings.return_at) ตอนที่กด'),
+       F('reason', 'text', 300, '', False, 'เหตุผล 5–300 ตัวอักษร ร้านเห็น ลูกค้าไม่เห็น')],
+      footer='std', checks=[('after_due', '((created_at >= due_at))', '')],
+      status='มีแล้ว (migration 0087)', rls=True, since='0087_late_returns', manual=True)
+
 table('shop', 'contact_notes', 'บันทึกการติดต่อของทีมงานกับร้าน (0058) · ร้านไม่เห็น · เขียนที่หน้าร้านในหลังบ้าน (การ์ดด้านซ้าย และแท็บ บันทึก)',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้านที่ติดต่อ', ref='shop.shops')],
       [F('channel · รหัสใน catalog.choices รายการ contact_channel (0062)', 'text', '', '', False, 'ช่องทาง: call โทร · line LINE · email อีเมล · visit เข้าพบ · note บันทึกเฉยๆ', default="'note'::text"),
@@ -1017,8 +1032,8 @@ table('shop', 'contact_notes', 'บันทึกการติดต่อข
 
 table('shop', 'notify_prefs', 'การแจ้งเตือนที่แต่ละคนในทีมร้านเลือก (0060) · หนึ่งแถวต่อคน ต่อร้าน ต่อเรื่อง · ไม่มีแถว = ค่าเริ่มต้น: กระดิ่งทุกเรื่อง อีเมลเฉพาะเจ้าของและผู้จัดการ (ยกเว้นข้อความ รีวิว คำถาม) · จองซ้อนและเรื่องจากทีมงานปิดไม่ได้ (shop.notify_wants) · แต่ละคนแก้ของตัวเองที่หน้า การแจ้งเตือน ในเว็บร้าน',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้าน', ref='shop.shops'), F('user_id', 'uuid', '', 'FK', False, 'คนในทีมร้านเจ้าของการตั้งค่า', ref='core.users')],
-      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · overbooking จองซ้อน · tax_invoice ขอใบกำกับภาษี · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
-         values=['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'tour_booked', 'tour_cancelled', 'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice']),
+      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · overbooking จองซ้อน · tax_invoice ขอใบกำกับภาษี · return_overdue ยังไม่ได้กดคืนรถ (0087) · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
+         values=['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'return_overdue', 'tour_booked', 'tour_cancelled', 'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice']),
        F('email', 'boolean', '', '', False, 'ส่งอีเมลเรื่องนี้ถึงคนนี้'),
        F('bell', 'boolean', '', '', False, 'แจ้งในกระดิ่งของเว็บร้าน')],
       footer='std', uniques=[('shop_id', 'user_id', 'event')], status='มีแล้ว (migration 0060)', rls=True, since='0060_shop_services_notify', manual=True)

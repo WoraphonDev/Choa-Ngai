@@ -145,6 +145,8 @@ const MAIL = {
   addons_added: [null, 'email.shop_booking_addons_added'],          // the traveller added add-ons after booking (0025): the shop prepares them
   handover: ['email.booking_handover', null],                       // the hand-over record (0054): what the bike was like when it went out
   return_summary: ['email.booking_return_summary', null],           // and when it came back, with any charges and the deposit returned
+  return_overdue: [null, 'email.shop_return_overdue'],              // a day late and the shop has not recorded the return (lib/late-return.js, 0087)
+  returned_by_team: ['email.booking_returned_by_team', 'email.shop_returned_by_team'],   // the team recorded it for the shop
 };
 
 /** Queue a booking's emails in the caller's transaction, so they go out only if the change is made.

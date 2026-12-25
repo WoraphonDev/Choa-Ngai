@@ -2,7 +2,7 @@
 import { adm, when, note } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 
-const ACTION = { 'shop.suspend': 'ระงับร้าน', 'shop.reinstate': 'เปิดร้านอีกครั้ง', 'review.hide': 'ซ่อนรีวิว', 'review.show': 'แสดงรีวิวอีกครั้ง',
+const ACTION = { 'booking.return_for_shop': 'กดคืนรถแทนร้าน', 'shop.suspend': 'ระงับร้าน', 'shop.reinstate': 'เปิดร้านอีกครั้ง', 'review.hide': 'ซ่อนรีวิว', 'review.show': 'แสดงรีวิวอีกครั้ง',
   'question.hide': 'ซ่อนคำถาม', 'question.show': 'แสดงคำถามอีกครั้ง', 'application.contacted': 'ติดต่อผู้สมัครแล้ว', 'application.approved': 'อนุมัติใบสมัคร',
   'application.rejected': 'ไม่อนุมัติใบสมัคร', 'application.new': 'ย้อนใบสมัครเป็นใหม่', 'application.archive': 'เอาใบสมัครออก (สแปม)',
   'shop.create': 'สร้างร้านจากใบสมัคร', 'shop.open': 'เปิดร้านใหม่', 'shop.return': 'ส่งร้านกลับให้แก้', 'shop.archive': 'ยกเลิกร้านที่ยังไม่เปิด',
@@ -30,6 +30,7 @@ export default {
         tile('#/changes', 'คำขอแก้ข้อมูลร้าน', n.changesToReview, 'ร้านขอเปลี่ยนชื่อ ที่อยู่ หรือตำแหน่ง', true),
         tile('#/bookings?status=overbooked', 'จองซ้อนที่ร้านยังไม่จัดการ', n.overbooked, n.overbookedLate ? `<b>เกินเวลาแล้ว ${n.overbookedLate} รายการ</b> โทรหาร้าน` : 'PMS ของร้านไม่มีรถว่างให้', true),
         tile('#/bookings?status=overdue', `รับรถเลยเวลา ${L.overdueHours} ชม.`, n.pickupsOverdue, 'ร้านยังไม่กดส่งมอบรถ หรือลูกค้าไม่มา', true),
+        tile('#/bookings?status=return_overdue', `ร้านยังไม่กดคืนรถเกิน ${L.returnDays ?? 3} วัน`, n.returnsOverdue ?? 0, 'โทรถามร้าน แล้วกดคืนรถแทนได้', true),
         tile('#/reviews', `รีวิวคะแนนต่ำกว่า ${L.lowScore}`, n.lowReviews, 'ใน 30 วัน ดูว่ามีปัญหาที่ร้านไหม', true),
         tile('#/questions?filter=open', `คำถามรอร้านตอบเกิน ${L.waitingDays} วัน`, n.questionsWaiting, 'ร้านอาจไม่ได้ดูหน้า "คำถาม"', true),
         tile('#/bookings', 'การจองใน 7 วัน', n.bookingsWeek, `ยกเลิก ${n.cancelledWeek.toLocaleString('th-TH')} · รับรถวันนี้ ${n.pickupsToday}`),

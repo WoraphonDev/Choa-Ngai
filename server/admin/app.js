@@ -21,6 +21,7 @@ import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
 import { mountCustomers } from './customers.js';
 import { mountBookingActions, staffNotesOf } from './booking-actions.js';
+import { onTeamList, TEAM_LIST_DAYS } from '../lib/late-return.js';
 import { choicesOf, nameNow } from '../lib/choices.js';
 import { mountShopClose } from './shop-close.js';
 import { mountAuditSearch } from './audit-search.js';
@@ -130,6 +131,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       (select count(*) from booking.bookings where status = 'cancelled' and cancelled_at > now() - interval '7 days')::int as cancelled_week,
       (select count(*) from booking.bookings where status = 'confirmed' and pick_at::date = current_date)::int as pickups_today,
       (select count(*) from booking.bookings where status = 'confirmed' and pick_at < now() - make_interval(hours => ${late}))::int as pickups_overdue,
+      (select count(*) from booking.bookings b where ${onTeamList(tx)})::int as returns_overdue,
       (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict')::int as overbooked,
       (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict' and overbooking_escalated_at is not null)::int as overbooked_late,
       (select count(*) from booking.reviews where status = 'published' and score < ${low} and created_at > now() - interval '30 days')::int as low_reviews,
@@ -138,7 +140,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       select a.id, a.action, a.entity_type, a.entity_id, a.reason, a.created_at, u.display_name as actor, s.name_th as shop
       from sys.audit_log a left join core.users u on u.id = a.actor_user_id left join shop.shops s on s.id = a.shop_id
       where a.program_name = 'api:admin' and a.action <> 'application.document.view' order by a.created_at desc limit 8`;   // views are in the history, not changes
-    return c.json({ counts: n, recent, lines: { overdueHours: late, lowScore: low, waitingDays: waiting } });
+    return c.json({ counts: n, recent, lines: { returnDays: TEAM_LIST_DAYS, overdueHours: late, lowScore: low, waitingDays: waiting } });
   }));
 
   /* ---------- shops that applied (the "ลงทะเบียนร้านเช่า" form) ---------- */
@@ -466,7 +468,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   /* ---------- bookings of every shop: search, and one in full with its history ---------- */
   r.get('/bookings', (c) => as(db, c, async (tx) => {
     const q = parse(page.extend({ q: z.string().trim().max(80).optional(), shop: z.string().regex(/^[a-z0-9-]{1,80}$/).optional(),
-      status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show', 'overdue', 'overbooked', 'all']).default('all') }), c.req.query());
+      status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show', 'overdue', 'overbooked', 'return_overdue', 'all']).default('all') }), c.req.query());
     const text = q.q || '', digits = text.replace(/\D/g, '');
     const like = `%${text.replace(/[%_\\]/g, '\\$&')}%`;
     const match = !text ? tx`true` : tx`(b.ref_no like ${`${text}%`}
@@ -474,13 +476,14 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       ${digits.length >= 4 ? tx`or regexp_replace(g.phone, '\\D', '', 'g') like ${`%${digits}%`}` : tx``})`;
     const where = tx`${match} ${q.shop ? tx`and s.slug = ${q.shop}` : tx``}
       ${q.status === 'all' ? tx`` : q.status === 'overdue' ? tx`and b.status = 'confirmed' and b.pick_at < now() - make_interval(hours => ${(await settingsOf(tx))['admin.pickup_overdue_hours']})`
+        : q.status === 'return_overdue' ? tx`and ${onTeamList(tx)}`
         : q.status === 'overbooked' ? tx`and b.status = 'confirmed' and b.pms_status = 'conflict'` : tx`and b.status = ${q.status}`}`;
     const rows = await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.created_at, s.slug as shop_slug, s.name_th as shop,
              b.pms_status, b.overbooking_deadline, b.overbooking_escalated_at, s.phone as shop_phone,
              g.first_name || ' ' || g.last_name as guest, g.email, g.phone, g.rider_first_name || ' ' || g.rider_last_name as rider
       from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_guests g on g.booking_id = b.id
-      where ${where} order by ${q.status === 'overbooked' ? tx`b.overbooking_deadline` : tx`b.created_at desc`} limit ${q.limit} offset ${q.offset}`;
+      where ${where} order by ${q.status === 'overbooked' ? tx`b.overbooking_deadline` : q.status === 'return_overdue' ? tx`b.return_at, b.id` : tx`b.created_at desc`} limit ${q.limit} offset ${q.offset}`;
     const [{ total }] = await tx`select count(*)::int as total from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_guests g on g.booking_id = b.id where ${where}`;
     return c.json({ bookings: rows, total });
   }));

@@ -193,6 +193,7 @@ POST /api/bookings
 | GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง |
 | POST | `/api/partner/bookings/:ref/check-pin` | `{ pin }` → `{ ok }` ตรวจ PIN ที่ลูกค้าแจ้งตอนรับรถ (เก็บแค่ hash จึงตรวจที่เซิร์ฟเวอร์) |
 | POST | `/api/partner/bookings/:ref/pickup` · `/return` · `/no-show` | ลูกค้ารับรถ คืนรถ ไม่มารับ (ไม่มารับ = คืนรถเข้าระบบ) · pickup รับ `{ pin }` ได้: PIN ผิดตอบ 422 `wrong_pin` ไม่มี PIN = ร้านตรวจบัตรแทน บันทึก `pinChecked` ใน booking_events |
+| GET | `/api/partner/bookings/:ref/handover` | `{ handover, photos, bikes, teamReturn }` บันทึกส่งมอบ · `teamReturn: { at, reason }` เมื่อทีมงานกดคืนรถแทน (0087) แล้ว `handover.closedAt` มีค่า และตัวเลขตอนรับคืนเป็น null = ไม่ได้บันทึก |
 | GET | `/api/partner/fleet` | `{ vatDeclared, lines }` รุ่นที่ขาย จำนวนคัน ราคาพื้นฐาน · `vatDeclared` ร้านแจ้งว่าจด VAT แล้ว (รวมที่รอตรวจ) หน้าตั้งราคาจึงหัก VAT ในยอดที่ร้านได้ (0081) |
 | PATCH | `/api/partner/fleet/:model` `{ units?, basePricePerDay?, isOnSale?, rowVersion? }` | แก้รุ่น · ส่ง `rowVersion` ที่อ่านมา ถ้ามีคนแก้ไปก่อนได้ `409 changed_by_someone_else` |
 | GET | `/api/partner/inventory?from=&to=` | ปฏิทินรถว่างและราคารายวัน (ไม่เกิน 92 วัน) |
@@ -243,6 +244,8 @@ POST /api/bookings
 
 **การจองแต่ละรายการเก็บเงื่อนไขการยกเลิกตอนจอง** (`items[].freeCancelHours`, `lateCancelFeeDays` null = ค่าเช่าทั้งหมด) ร้านเปลี่ยนเงื่อนไขภายหลังไม่กระทบ · `cancelFeeNow` เป็น 0 เมื่อจองซ้อนเลยกำหนด และรายละเอียดการจองมี `overbooking { since, deadline, late, short }`
 
+**ทีมงานกดคืนรถแทนร้าน (0087, `server/lib/late-return.js`):** `POST /api/admin/bookings/:ref/return` `{ reason }` (5–300 ตัวอักษร) ได้เมื่อเลยเวลาคืนแล้ว และเข้าสู่ระบบไม่เกิน 10 นาที · ตอบ 409 `wrong_status` หรือ `return_time_not_reached`, 403 `reauth_required` · รายการที่เลย 3 วัน: `GET /api/admin/bookings?status=return_overdue` และ `counts.returnsOverdue` ใน `/api/admin/overview`
+
 ## อีเมลตามเวลา
 
 `server/reminders.js` ทำงานคู่กับตัวส่งอีเมล (ปิดด้วย `OUTBOX=off` เหมือนกัน) ทุก 5 นาที เขียนอีเมลลง `sys.outbox` ครั้งเดียวต่อการจอง (คอลัมน์ `reminded_pickup_at`, `reminded_return_at`, `review_asked_at` บน `booking.bookings` บอกว่าส่งแล้ว) ·
@@ -252,6 +255,7 @@ POST /api/bookings
 | `email.booking_reminder_pickup` | การจองยืนยันแล้ว อีก 2–26 ชั่วโมงถึงเวลารับรถ (ไม่ส่งถ้าเพิ่งจองไม่ถึง 2 ชั่วโมง) · ขึ้นในกระดิ่งด้วยเสมอ | `emailReminders` |
 | `email.booking_reminder_return` | กำลังเช่า อีก 1–14 ชั่วโมงถึงเวลาคืนรถ | `emailReminders` |
 | `email.review_request` | คืนรถแล้ว 20 ชั่วโมงถึง 7 วัน และยังไม่ได้รีวิว | `emailReviewRequests` |
+| `email.shop_return_overdue` (ถึงร้าน, 0087) | เลยเวลาคืน 24 ชั่วโมงและร้านยังไม่กดคืนรถ · ครั้งเดียวต่อกำหนดคืน (`booking.return_reminders`) · ขึ้นในกระดิ่งของร้านด้วย · ที่เลยกำหนดก่อนรัน 0087 ไม่ส่ง | การแจ้งเตือนของร้าน เรื่อง `return_overdue` |
 | `email.tour_reminder` | การจองทริปยืนยันแล้ว อีก 2–26 ชั่วโมงถึงเวลาออก (`tour.bookings.reminded_at`) · ขึ้นในกระดิ่งด้วยเสมอ | `emailReminders` |
 | ทริปแนะนำท้าย `email.booking_reminder_pickup` | ไม่เกิน 3 ทริปในเมืองของร้าน ทริปของร้านเองก่อน ไม่ซ้ำกับที่จองแล้ว | `emailTripIdeas` |
 | "ยังเพิ่มได้ก่อนรับรถ" ใน `email.booking_reminder_pickup` (0025) | บริการเสริมของร้านที่ยังไม่อยู่ในการจอง ไม่เกิน 3 รายการ (ที่มีราคาก่อน) ลิงก์ `#/trips/<ref>?add=1` เปิดแผงเพิ่มบริการเสริม | `emailTripIdeas` |

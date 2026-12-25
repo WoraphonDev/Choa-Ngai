@@ -7,11 +7,13 @@
    The same pass also clears the papers shops sent with their applications once they are not needed (given storage):
    files the applicant took out, and every file 90 days after the team decided (lib/documents.js purgeDocuments).
    And it tells shops 30 days ahead when a bike's insurance or road tax runs out (bikePaperReminders, 0054), and closes a
-   closing shop once its last booking is over (lib/shop-closing.js closeShops, 0059). */
+   closing shop once its last booking is over (lib/shop-closing.js closeShops, 0059).
+   A shop that has not marked a bike as back a day after its return time is told once (lib/late-return.js, 0087). */
 import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
 import { clearOldRequests } from './lib/tax-invoice.js';
 import { closeShops } from './lib/shop-closing.js';
+import { lateReturnReminders } from './lib/late-return.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
 
@@ -172,6 +174,7 @@ export function createReminders({ worker, storage = null, log = console, every =
     queued += await worker.begin((tx) => tourReminders(tx, batch, st));
     queued += await worker.begin((tx) => bikePaperReminders(tx));
     queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
+    queued += await worker.begin((tx) => lateReturnReminders(tx, batch)).catch((e) => { log.error?.('late returns:', e.message); return 0; });   // the shop forgot to mark a bike as back (0087)
     await worker.begin((tx) => topUpCalendar(tx)).catch((e) => log.error?.('calendar:', e.message));   // every bike bookable CALENDAR_DAYS ahead (FIX-02)
     await worker.begin((tx) => adClickAlerts(tx)).catch((e) => log.error?.('ad clicks:', e.message));   // a burst of clicks on a sponsored place (FIX-05)
     await worker.begin((tx) => clearOldRequests(tx)).catch((e) => log.error?.('tax invoices:', e.message));   // buyers' details nobody issued a document for (0082)

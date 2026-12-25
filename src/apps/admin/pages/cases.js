@@ -106,7 +106,7 @@ const freePhotos = () => { photoUrls.forEach((u) => URL.revokeObjectURL(u)); pho
 
 const stageHTML = (h, stage, photos) => {
   const out = stage === 'out';
-  if (!h || (!out && !h.inAt)) return `<section class="cn-ev"><b>${out ? 'ส่งมอบ' : 'รับคืน'}</b><span class="cn-muted">${out ? 'การจองนี้ไม่มีบันทึกส่งมอบ' : 'ยังไม่ได้รับรถคืน'}</span></section>`;
+  if (!h || (!out && !h.inAt)) return `<section class="cn-ev"><b>${out ? 'ส่งมอบ' : 'รับคืน'}</b><span class="cn-muted">${out ? 'การจองนี้ไม่มีบันทึกส่งมอบ' : h?.closedAt ? `ทีมงานกดคืนรถแทนร้าน ${when(h.closedAt)} · ไม่ได้บันทึกเลขไมล์ น้ำมัน และมัดจำ` : 'ยังไม่ได้รับรถคืน'}</span></section>`;
   const bikes = h.bikes.map((b) => out
     ? `<span>${esc(b.plate || b.model || `คันที่ ${b.slot + 1}`)} · ไมล์ ${km(b.outKm)} · น้ำมัน ${FUEL[b.outFuel] ?? '—'}${b.outMarks ? `<br><small>รอยเดิม: “${esc(b.outMarks)}”</small>` : ''}</span>`
     : `<span>${esc(b.plate || b.model || `คันที่ ${b.slot + 1}`)} · ไมล์ ${km(b.inKm)} · น้ำมัน ${FUEL[b.inFuel] ?? '—'}${b.inDamage ? `<br><small class="cn-bad">ความเสียหาย: ${esc(b.inDamage)}</small>` : ''}</span>`).join('');
