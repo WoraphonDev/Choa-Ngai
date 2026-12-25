@@ -101,6 +101,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   WITH d AS (SELECT now() - make_interval(days => coalesce((SELECT (value #>> '{}')::int FROM sys.settings WHERE key = 'booking.contact_days' AND archived_at IS NULL), 7)) AS since)
   SELECT (p_customer = app.user_id() OR (p_shop = app.shop_id() AND app.is_member())) IS TRUE AND (
     EXISTS (SELECT 1 FROM booking.bookings b, d WHERE b.customer_id = p_customer AND b.shop_id = p_shop AND NOT b.unconfirmed AND b.archived_at IS NULL
+               AND b.rental_id IS NULL   -- ส่วนที่เกินวันต่อฟรี (0100) ไม่นับ: วันคืนจริงอยู่ที่การจองแรก
                AND (b.status IN ('confirmed', 'picked_up') OR (b.status = 'returned' AND coalesce(b.returned_at, b.return_at) > d.since)))
     OR EXISTS (SELECT 1 FROM tour.bookings t, d WHERE t.customer_id = p_customer AND t.shop_id = p_shop AND NOT t.unconfirmed
                AND t.status IN ('confirmed', 'attended') AND t.start_at > d.since))
@@ -130,11 +131,11 @@ COMMENT ON FUNCTION msg.chat_name(uuid, uuid) IS 'ชื่อลูกค้า
 CREATE FUNCTION shop.own_cancels(p_shops uuid[], p_since timestamptz) RETURNS TABLE (shop_id uuid, booking_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   SELECT b.shop_id, b.id FROM booking.bookings b
-   WHERE b.shop_id = ANY (p_shops) AND NOT b.unconfirmed AND b.archived_at IS NULL
+   WHERE b.shop_id = ANY (p_shops) AND NOT b.unconfirmed AND b.archived_at IS NULL AND b.rental_id IS NULL   -- ส่วนที่เกินเป็นการเช่าเดียวกับการจองแรก (0107)
      AND (b.cannot_supply_at > p_since OR (b.status = 'cancelled' AND b.cancelled_by = 'shop' AND b.cancelled_at > p_since))
      AND NOT booking.team_wrote(b.id)
 $$;
-COMMENT ON FUNCTION shop.own_cancels(uuid[], timestamptz) IS 'การจองที่ร้านเป็นฝ่ายยกเลิกตั้งแต่เวลานั้น (0108): กดว่าจัดรถให้ไม่ได้และไม่ได้ถอน หรือยกเลิกโดยร้าน รวมที่ขอให้ทีมงานยกเลิกแทน · การจองละ 1 แถว ไม่นับของคนในทีมร้าน';
+COMMENT ON FUNCTION shop.own_cancels(uuid[], timestamptz) IS 'การจองที่ร้านเป็นฝ่ายยกเลิกตั้งแต่เวลานั้น (0108): กดว่าจัดรถให้ไม่ได้และไม่ได้ถอน หรือยกเลิกโดยร้าน รวมที่ขอให้ทีมงานยกเลิกแทน · การจองละ 1 แถว ไม่นับของคนในทีมร้านและส่วนที่เกินวันต่อฟรี';
 REVOKE ALL ON FUNCTION shop.own_cancels(uuid[], timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION shop.own_cancels(uuid[], timestamptz) TO chounngang_admin, chounngang_worker;
 

@@ -78,7 +78,7 @@ export async function bookingDetail(tx, where) {
            (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source) order by t.id), '[]')
               from booking.tax_invoices t where t.later_booking_id = b.id and t.archived_at is null) as later_tax_invoices,   -- 0099: for an extension after the first was issued
            floor(b.rental_days * b.extend_free_times)::int as extend_free_days,
-           (select jsonb_build_object('ref', f.ref_no, 'returnAt', f.return_at, 'status', f.status) from booking.bookings f where f.id = b.rental_id) as part_of,   -- 0100: days past the free ones; null: a rental's first booking
+           (select jsonb_build_object('ref', f.ref_no, 'returnAt', f.return_at, 'status', f.status, 'returnedAt', f.returned_at) from booking.bookings f where f.id = b.rental_id) as part_of,   -- 0100: days past the free ones; null: a rental's first booking
            (select r.own_end from booking.rental_of(b.id) r where b.rental_id is null) as own_end,
            booking.customer_paid(b.id) as customer_paid,   -- 0104: that the booking fee is paid, never how much: for the shop
            booking.tax_invoice_can(b.id) as tax_can,   -- may the shop issue one for this money (data/tax-invoice.js taxState)

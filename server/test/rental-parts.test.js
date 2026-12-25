@@ -221,12 +221,37 @@ T('one rental everywhere it is counted; its money is all there', async () => {
 T('commission and plus of a part are its own, as of a new booking; none when the bikes came back before it began', async () => {
   const last = new Date(Date.now() + 7 * 36e5); last.setUTCDate(0); const month = last.toISOString().slice(0, 7);
   for (const [began, commission, plus] of [[true, 24000, 6000], [false, 9000, 2250]]) {
-    const b = await R.riding({ free: false }), p = await R.paid(b, 5); await w.owner`insert into booking.plus_terms (shop_id, booking_id, rate) select shop_id, id, 0.03 from booking.bookings where id = ${b.id} or rental_id = ${b.id} on conflict (booking_id) do update set rate = 0.03`; if (began) await R.startsIn(b, -3600); const first = await R.row(b); await R.step(b, 'return');
+    const b = await R.riding({ free: false }), p = await R.paid(b, 5); await w.owner`insert into booking.plus_terms (shop_id, booking_id, rate, base_amount) select shop_id, id, 0.03, total_amount from booking.bookings where id = ${b.id} or rental_id = ${b.id} on conflict (booking_id) do update set rate = 0.03`; if (began) await R.startsIn(b, -3600); const first = await R.row(b); await R.step(b, 'return');
     assert.equal(!!(await R.row(p)).returnedAt, began); assert.deepEqual([(await R.row(b)).totalAmount, (await R.row(b)).commissionAmount], [first.totalAmount, first.commissionAmount]);
     await w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update booking.bookings set returned_at = date_trunc('month', now()) - interval '3 days' where returned_at is not null and (id = ${b.id} or rental_id = ${b.id})`; });
     const d = await w.adm('/charge-drafts', { method: 'POST', body: { shopId: b.shop.id, month } }); assert.equal(d.status, 201, d.text); const [bill] = await w.owner`select commission, plus_fee from pay.shop_charge_drafts where id = ${d.json.id}`; assert.deepEqual([bill.commission, bill.plusFee], [commission, plus]);
     const seen = (await R.read(b)).parts[0]; assert.equal(seen.unused, !began);
   }
+});
+T('in plus, a part is charged on what it costs itself, kept when it was booked; one that never began shows none', async () => {
+  for (const began of [true, false]) {
+    const shop = await R.shopAt(); await w.owner`update shop.shops set is_recommended = true, in_plus = true where id = ${shop.id}`;
+    const b = await R.riding({ shop, free: false }), p = await R.paid(b, 5), base = async (x) => (await w.owner`select base_amount from booking.plus_terms where booking_id = ${x.id}`)[0].baseAmount; assert.deepEqual([await base(b), await base(p)], [75000, 125000]);
+    if (began) await R.startsIn(b, -3600); await R.step(b, 'return');
+    const one = (await w.shopApi(shop, `/bookings/${b.ref}`)).json.booking, own = (await w.shopApi(shop, `/bookings/${p.ref}`)).json.booking, due = began ? 3750 : undefined;
+    assert.deepEqual([one.plus.amount, one.parts[0].plus?.amount, own.plus?.amount], [2250, due, due]);
+    assert.equal((await w.shopApi(shop, `/commission-report?month=${day(0).slice(0, 7)}`)).json.rows[0].plus, 2250 + (due ?? 0));
+  }
+});
+T('the shop reads the traveller’s contacts until 7 days after the bikes really came back, by either number, also when the added days never began', async () => {
+  const b = await R.riding({ free: false }), p = await R.paid(b, 5), said = await R.post('/me/threads', b.who, { shop: b.shop.slug, booking: b.ref, body: 'โทร 081-234-5678' }); assert.equal(said.status, 201, said.text);
+  const seen = async () => { const all = await Promise.all([b.ref, p.ref].map((ref) => w.shopApi(b.shop, `/bookings/${ref}`))), chat = (await w.shopApi(b.shop, '/threads?messages=1')).json.threads.find((t) => t.id === said.json.threadId);
+    for (const x of all) assert.doesNotMatch(x.text, /rentalId|continuesId/); return [...all.map((x) => !x.json.booking.guest.contactHidden && !!x.json.booking.guest.phone), chat.open, /081-234-5678/.test(JSON.stringify(chat))]; };
+  const ago = (days) => w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update booking.bookings set returned_at = now() - make_interval(days => ${days}) where id = ${b.id}`; });
+  assert.deepEqual(await seen(), [true, true, true, true]); assert.equal((await R.step(b, 'return')).status, 200);
+  const x = await R.row(p); assert.deepEqual([x.status, x.returnedAt, x.returnAt > new Date()], ['returned', null, true]);
+  await ago(6); assert.deepEqual(await seen(), [true, true, true, true]); await ago(8); assert.deepEqual(await seen(), [false, false, false, false]);
+});
+T('days the shop asked the team to cancel are no booking the shop cancelled: not for the badge, nor in the back office', async () => {
+  const b = await R.riding({ free: false }), p = await R.paid(b, 5);
+  await w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update booking.bookings set status = 'cancelled', cancelled_by = 'shop', cancelled_at = now() where id = ${p.id}`; });
+  const list = (await w.adm(`/shops?q=${b.shop.slug}&status=all`)).json.shops.find((s) => s.id === b.shop.id);
+  assert.deepEqual([(await w.adm(`/shops/${b.shop.id}/badge`)).json.numbers.cancels, list.shopCancels30d, (await w.adm(`/shops/${b.shop.id}/page`)).json.kpi.shopCancels], [0, 0, 0]);
 });
 T('the back office’s report has the fee of a part once: the two bookings’ fees together are the total', async () => {
   const sum = async () => { const r = (await w.adm('/reports?range=3')).json; return [r.totals, r.fees ?? r.totals.fees].reduce((o, x) => Object.assign(o, x), {}); }, was = await sum(); const b = await R.riding({ free: false }); await R.paid(b, 5); const now = await sum();
