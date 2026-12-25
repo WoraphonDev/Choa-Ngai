@@ -162,19 +162,20 @@ export default function bookingPage({ rate }) {
         <aside class="cn-book__side">
           <div class="gk-card cn-money">
             <b class="cn-bsum__title">${b.status === 'cancelled' ? T('เงิน') : T('เงินที่ต้องเก็บ')}</b>
-            ${b.status === 'cancelled' ? `<dl class="cn-money__when"><div><dt>${T('ยอดการจองเดิม')}</dt><dd>${baht(b.total)}</dd></div><div><dt>${T('ค่ายกเลิก')}</dt><dd>${b.fee ? baht(b.fee) : T('ไม่มี (ยกเลิกฟรี)')}</dd></div></dl>`
+            ${b.status === 'cancelled' ? `<dl class="cn-money__when"><div><dt>${T('ยอดการจองเดิม')}</dt><dd>${baht(b.total)}</dd></div><div><dt>${T('ค่ายกเลิก')}</dt><dd>${b.fee ? baht(b.fee) : T('ไม่มี')}</dd></div></dl>`
               : `<div class="cn-money__total"><span><b>${T('ยอดการจอง')}</b><small>${daysText(b.days)} · ${bikesText(b.bikes || b.lines.reduce((n, l) => n + l.qty, 0))}</small></span><b>${baht(b.total)}</b></div>
             <dl class="cn-money__when">
               ${b.payNow ? `<div><dt>${T('ลูกค้าชำระแล้วตอนจอง')}</dt><dd>${baht(b.payNow)}</dd></div>` : ''}
+              ${b.customerPaid ? `<div><dt>${T('ค่าจอง (ลูกค้าจ่ายให้ {brand})', { brand: BRAND })}</dt><dd>${T('จ่ายแล้ว')}</dd></div>` : ''}
               <div class="is-total"><dt>${T('เก็บที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>
               <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
-              <div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>
+              ${cut ? `<div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>` : ''}
               <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total - cut)}</b></dd></div>
               ${b.plus ? `<div><dt>${T('ค่าร้านแนะนำพลัส {p}', { p: `${+(b.plus.rate * 100).toFixed(2)}%` })}</dt><dd>${bahtSatang(b.plus.amount)}</dd></div>` : ''}
               ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total, cut))}</dd></div>` : ''}
             </dl>
             ${b.plus ? `<p class="cn-muted">${T('ค่าพลัสไม่หักจากยอดนี้ เก็บในใบแจ้งหนี้รายเดือนหลังคืนรถ')}</p>` : ''}
-            ${b.payNow && !payoutsOpen() ? '' : `<p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>`}`}
+            ${b.payNow && !payoutsOpen() ? '' : `<p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : cut ? T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน') : T('ร้านเก็บค่าเช่าเต็มจำนวนที่ร้าน ไม่มีค่าคอมมิชชัน')}</p>`}`}
           </div>
         </aside>
       </div>`;

@@ -7,7 +7,7 @@ import { criteria, failsOf, limitsOf } from '../../src/badge.js';
 import { SETTINGS } from '../../src/config.js';
 import { byRecommended } from '../../src/rank.js';
 import { isCourtesy } from '../../src/data/courtesy.js';
-import { badgePass, checkShops, removeBadge } from '../lib/shop-badge.js';
+import { allowBadge, badgePass, checkShops, removeBadge } from '../lib/shop-badge.js';
 import { render } from '../messages.js';
 import { SKIP, world } from './hold-world.js';
 
@@ -262,6 +262,20 @@ describe('the badge of a shop', { skip: SKIP }, () => {
       const shop = await passing();
       await Promise.all([w.worker.begin((tx) => checkShops(tx, [shop.id], { end: true })), w.worker.begin((tx) => removeBadge(tx, shop.id, 'ทดสอบถอดพร้อมกัน', w.boss.id))]);
       await pass(); assert.equal(await has(shop), false); assert.ok((await kept(shop)).removedAt);
+    }
+  });
+
+  it('travellers book and write to a shop while a pass, or the team, holds its row', async () => {
+    const [a, b, c] = [await passing(), await passing(), await passing()], who = await w.newUser('meanwhile');
+    for (const [shop, hold] of [[a, (tx) => checkShops(tx, [a.id], { end: true })], [b, (tx) => removeBadge(tx, b.id, 'ทดสอบล็อกร้าน', w.boss.id)], [c, async (tx) => { await removeBadge(tx, c.id, 'ทดสอบล็อกร้าน', w.boss.id); await allowBadge(tx, c.id, 'ทดสอบล็อกร้าน', w.boss.id); }]]) {
+      let let_go; const held = new Promise((r) => { let_go = r; }); let ready; const locked = new Promise((r) => { ready = r; });
+      const round = w.worker.begin(async (tx) => { await hold(tx); ready(); await held; });
+      try {
+        await Promise.race([locked, round]);
+        const late = new Promise((_, no) => { setTimeout(() => no(new Error('waited for the pass')), 4000).unref(); });
+        const [booked, wrote] = await Promise.race([Promise.all([w.book(shop, who), w.api('/me/threads', { token: who.token, method: 'POST', body: { shop: shop.slug, body: 'มีรถไหมครับ' } })]), late]);
+        assert.deepEqual([booked.status, wrote.status], [201, 201], booked.text + wrote.text);
+      } finally { let_go(); await round; }
     }
   });
 

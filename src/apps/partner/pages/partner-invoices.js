@@ -36,7 +36,7 @@ const dueCard = (inv, checkout) => `<article class="gk-card cn-inv${inv.pastDue 
   <header class="cn-inv__head"><h2 class="cn-inv__month">${T('รอบบริการ {month}', { month: period(inv.periodMonth) })}</h2>${dueTag(inv)}</header>
   <p class="cn-inv__amount">${money(inv.balance)}</p>
   <dl class="cn-inv__lines">
-    <div><dt>${T('ค่าคอมมิชชัน {n} การจอง', { n: inv.bookingCount })}</dt><dd>${money(inv.commission)}</dd></div>
+    ${inv.commission || !inv.plusFee ? `<div><dt>${T('ค่าคอมมิชชัน {n} การจอง', { n: inv.bookingCount })}</dt><dd>${money(inv.commission)}</dd></div>` : ''}
     ${inv.plusFee ? `<div><dt>${T('ค่าร้านแนะนำพลัส')}</dt><dd>${money(inv.plusFee)}</dd></div>` : ''}
     <div><dt>${T('ค่าโฆษณา')}</dt><dd>${money(inv.advertising)}</dd></div>
     <div><dt>${T('ภาษีมูลค่าเพิ่ม')}</dt><dd>${money(inv.vat)}</dd></div>

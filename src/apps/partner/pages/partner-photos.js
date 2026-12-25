@@ -1,5 +1,5 @@
 /* รูปร้าน — the shop's photos, on its setup page (a new shop) and on "ข้อมูลร้าน" (an open one). The first photo is the
-   shop's cover in search results. The API makes each photo safe to show (resized, the GPS position and camera data in the
+   shop's cover: its page, the shop cards and the map; a search result shows the bike's own photo (รล-18). The API makes each photo safe to show (resized, the GPS position and camera data in the
    file removed: server/lib/images.js); here a big photo is first made smaller in the browser, so a phone sends less. */
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { icon, esc } from '../../../ui.js';
@@ -40,7 +40,7 @@ const gridHTML = (photos) => photos.length
 export const photosHTML = (title = T('รูปร้าน')) => `<section class="gk-card cn-setup__card cn-photos" data-photos>
   <div class="cn-photos__head"><h2 class="cn-h3">${title}</h2>
     <label class="gk-btn gk-btn--sm">${icon('upload')}<span>${T('เพิ่มรูป')}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden data-file></label></div>
-  <p class="cn-muted">${T('หน้าร้าน รถจริง จุดรับรถ · รูปแรกเป็นรูปปกในผลค้นหา · ระบบลบตำแหน่ง GPS และข้อมูลกล้องในไฟล์ออกให้ · ห้ามใช้รูปคนที่ไม่ได้ขออนุญาต หรือรูปจากร้านอื่น')}</p>
+  <p class="cn-muted">${T('หน้าร้าน รถจริง จุดรับรถ · รูปแรกเป็นรูปปกบนหน้าร้านและการ์ดร้าน ส่วนผลค้นหาใช้รูปรุ่นรถ · ระบบลบตำแหน่ง GPS และข้อมูลกล้องในไฟล์ออกให้ · ห้ามใช้รูปคนที่ไม่ได้ขออนุญาต หรือรูปจากร้านอื่น')}</p>
   <p class="cn-photos__busy" data-busy hidden></p>
   <div data-grid><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
 </section>`;

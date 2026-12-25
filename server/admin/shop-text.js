@@ -3,6 +3,7 @@
      GET  /shop-text             { shops: [{ id, slug, nameTh, city, status, fields: [{ field, count, kinds }], owners, toldAt }], checked }
      POST /shop-text/:id/tell    an email and a bell to that shop's owners, naming the fields; in the history
    Which fields, never the number found. Nothing is sent by itself: the team presses for one shop at a time. */
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { parse, uuid } from '../lib/http.js';
 import { hideContacts, scanShops } from '../lib/shop-text.js';
@@ -34,7 +35,8 @@ export function mountShopTextCheck(r, { db, as, audit, tell, ownersOf, shopLang,
       const names = (lang) => fields.map((f) => shopTextName(f.field, lang)), en = s.language === 'en';
       for (const o of owners) {
         await tell(tx, o.userId, 'email.shop_contact_text', { ...shopLang(s), fields: names(en ? 'en' : 'th') },
-          { title: `ข้อความของ ${s.nameTh} มีช่องทางติดต่อ`, body: `แก้ช่อง: ${names('th').join(', ')} · ลูกค้าไม่เห็นส่วนนั้นแล้ว`.slice(0, 1000), link: '/partner/#/details', shopId: id });
+          { ...inShopsLanguage(s, { th: (n) => ({ title: `ข้อความของ ${n} มีช่องทางติดต่อ`, body: `แก้ช่อง: ${names('th').join(', ')} · ลูกค้าไม่เห็นส่วนนั้นแล้ว`.slice(0, 1000) }),
+            en: (n) => ({ title: `Contact details in the texts of ${n}`, body: `Please edit: ${names('en').join(', ')} · Customers no longer see those parts`.slice(0, 1000) }) }), link: '/partner/#/details', shopId: id });
       }
       await audit(tx, c, { shopId: id, action: ACTION, entityType: 'shop.shops', entityId: id, after: { fields: fields.map((f) => f.field), owners: owners.length } });
       return c.json({ told: owners.length, toldAt: new Date().toISOString() });

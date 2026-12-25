@@ -28,6 +28,8 @@ export const COUNTRIES = [['TH', T('ประเทศไทย')], ['CN', T('�
 export const LICENCES = [['th', T('ใบขับขี่รถจักรยานยนต์ไทย')], ['idp', T('ใบขับขี่สากล (IDP) ประเภท A')], ['none', T('ยังไม่มีใบขับขี่รถจักรยานยนต์')]];
 const STEPS = [T('เลือกรถ'), T('ข้อมูลของคุณ'), T('ยืนยันการจอง')];
 
+const STAY_MAX = 300;   // as the server takes it (BookingIn.deliveryAddress)
+
 /* what has been typed so far, kept while moving between the steps (and if the page is left and opened again) */
 let draft = null;
 const fresh = (shopId) => ({ shopId, step: 2, addons: [], tours: [], up: {}, extendFrom: null, guest: { country: 'TH', licence: 'th', ...(store.guest() || {}) }, stay: '', note: '', pay: 'shop', agree: false,
@@ -424,7 +426,7 @@ export default {
       const forOther = () => f.querySelector('[name="who"]:checked')?.value === 'other';
       const noMarkup = (v) => /[<>]/.test(String(v || '')) && T('ชื่อต้องไม่มีเครื่องหมาย < หรือ >');
       form = C.form(f, {
-        checks: { stay: (v) => draft.addons.includes('delivery') && !String(v || '').trim() && T('บอกชื่อที่พักที่ให้ส่งรถ'),
+        checks: { stay: (v) => draft.addons.includes('delivery') && ((!String(v || '').trim() && T('บอกชื่อที่พักที่ให้ส่งรถ')) || (String(v).trim().length > STAY_MAX && T('ชื่อที่พักยาวเกินไป ใส่ได้ไม่เกิน {n} ตัวอักษร', { n: STAY_MAX }))),
           rfirst: (v) => (forOther() && !String(v || '').trim() && T('ใส่ชื่อผู้ขับขี่ตามบัตร')) || noMarkup(v),
           rlast: (v) => (forOther() && !String(v || '').trim() && T('ใส่นามสกุลผู้ขับขี่ตามบัตร')) || noMarkup(v),
           /* the names go to the shop and the emails: no < > (the server refuses them too, QA-07) */
@@ -508,7 +510,7 @@ export default {
             const slot = (await daysOfTour(k.trip, k.day, k.day))[k.day]?.find((x) => x.departureId === k.departureId);
             if (!slot || slot.closed || slot.left < (k.trip.pricing === 'group' ? 1 : k.adults + k.children)) throw Object.assign(new Error('trip full'), { code: 'trip_full' });
           }
-          const b = await store.book({ package: usePack, taxInvoice: draft.tax, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', ...(seen.fee && { expected: { total: seen.total, fee: seen.fee } }), stay: draft.stay, arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
+          const b = await store.book({ package: usePack, taxInvoice: draft.tax, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', ...(draft.pay === 'shop' && { expected: { total: seen.total, fee: seen.fee } }), stay: draft.addons.includes('delivery') ? draft.stay : '', arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
           const held = b.status === 'awaiting_payment';
           if (held && b.pay === 'now') {
             draft = null;
@@ -549,6 +551,11 @@ export default {
           if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงานเช่าง่ายทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); toast(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }
           if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { askTax(err.body.issues.filter((i) => i.path.startsWith('taxInvoice'))); toast(T('ข้อมูลใบกำกับภาษีบางช่องไม่ถูกต้อง แก้แล้วกดจองอีกครั้ง'), { warn: true }); return; }
+          /* the place to bring the bike to, said at its own field, not as if the rider's details were wrong (bug ลค-05) */
+          if (err.code === 'invalid' && err.body?.issues?.some((i) => /^(deliveryAddress|package\.pickupAddress)/.test(i.path))) {
+            show(2); const f = stepEl.querySelector('[name="stay"]'); f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); M.shake(f);
+            toast(T('ชื่อที่พักยาวเกินไป ใส่ได้ไม่เกิน {n} ตัวอักษร', { n: STAY_MAX }), { warn: true }); return;
+          }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
             M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });

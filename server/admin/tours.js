@@ -10,6 +10,7 @@
    What to check: the discount is real (not a price raised first) and the trip is one the team passed. Whether a new one
    waits at all is review.packages in ตั้งค่า. */
 import { z } from 'zod';
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { mediaUrl } from '../lib/storage.js';
@@ -44,7 +45,7 @@ export function mountTours(r, { db, as, audit, storage = null }) {
     const input = parse(z.object({ decision: z.enum(['published', 'rejected']), note: z.string().trim().max(1000).optional() }), await body(c));
     if (input.decision === 'rejected' && (input.note?.length ?? 0) < 5) fail(422, 'note_required');
     return as(db, c, async (tx) => {
-      const [t] = await tx`select t.id, t.shop_id, t.status, t.title_th, t.category, s.name_th as shop from tour.trips t join shop.shops s on s.id = t.shop_id
+      const [t] = await tx`select t.id, t.shop_id, t.status, t.title_th, t.title_en, t.category, s.name_th as shop, s.name_th, s.name_en, s.language from tour.trips t join shop.shops s on s.id = t.shop_id
                            where t.id = ${id} and t.archived_at is null for update of t`;
       if (!t) fail(404, 'not_found');
       const allowed = input.decision === 'published' ? ['pending'] : ['pending', 'published', 'paused'];
@@ -54,8 +55,10 @@ export function mountTours(r, { db, as, audit, storage = null }) {
       await audit(tx, c, { shopId: t.shopId, action: input.decision === 'published' ? 'tour.publish' : t.status === 'pending' ? 'tour.reject' : 'tour.unpublish',
         entityType: 'tour.trips', entityId: id, before: { status: t.status }, after: { status: after.status }, why: input.note ? input.note.slice(0, 300) : null });
       const bell = input.decision === 'published'
-        ? { title: `ทริป "${t.titleTh}" ขึ้นเว็บแล้ว`, body: `${(await choicesOf(tx)) && nameNow('tour_category', t.category)} · ลูกค้าจองได้ในคู่มือจุดหมาย หน้าร้าน และตอนจองรถ` }
-        : { title: t.status === 'pending' ? `ทริป "${t.titleTh}" ยังไม่ผ่านการตรวจ` : `ทีมงานเอาทริป "${t.titleTh}" ออกจากเว็บ`, body: input.note.slice(0, 300) };
+        ? inShopsLanguage(t, { th: { title: `ทริป "${t.titleTh}" ขึ้นเว็บแล้ว`, body: `${(await choicesOf(tx)) && nameNow('tour_category', t.category)} · ลูกค้าจองได้ในคู่มือจุดหมาย หน้าร้าน และตอนจองรถ` },
+          en: { title: `Your trip "${t.titleEn || t.titleTh}" is on the site`, body: `${nameNow('tour_category', t.category, 'en')} · Customers can book it from the destination guide, your shop page and when booking a bike` } })
+        : { title: inShopsLanguage(t, { th: t.status === 'pending' ? `ทริป "${t.titleTh}" ยังไม่ผ่านการตรวจ` : `ทีมงานเอาทริป "${t.titleTh}" ออกจากเว็บ`,
+          en: t.status === 'pending' ? `Your trip "${t.titleEn || t.titleTh}" was not approved yet` : `Our team took your trip "${t.titleEn || t.titleTh}" off the site` }), body: input.note.slice(0, 300) };
       await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link)
                select m.user_id, m.shop_id, 'system', ${bell.title}, ${bell.body}, '/partner/#/tours' from shop.shop_members m join core.users u on u.id = m.user_id
                where m.shop_id = ${t.shopId} and m.role in ('owner', 'manager') and m.archived_at is null and u.archived_at is null`;
@@ -92,7 +95,9 @@ export function mountTours(r, { db, as, audit, storage = null }) {
     const input = parse(z.object({ decision: z.enum(['published', 'rejected']), note: z.string().trim().max(1000).optional() }), await body(c));
     if (input.decision === 'rejected' && (input.note?.length ?? 0) < 5) fail(422, 'note_required');
     return as(db, c, async (tx) => {
-      const [p] = await tx`select p.id, p.shop_id, p.status, coalesce(p.title_th, m.name || ' + ' || t.title_th) as title, t.status as trip_status
+      const [p] = await tx`select p.id, p.shop_id, p.status, coalesce(p.title_th, m.name || ' + ' || t.title_th) as title,
+                             coalesce(nullif(p.title_en, ''), m.name || ' + ' || coalesce(nullif(t.title_en, ''), t.title_th)) as title_en, t.status as trip_status,
+                             (select s.language from shop.shops s where s.id = p.shop_id) as language
                            from tour.packages p join tour.trips t on t.id = p.trip_id join catalog.bike_models m on m.id = p.bike_model_id
                            where p.id = ${id} and p.archived_at is null for update of p`;
       if (!p) fail(404, 'not_found');
@@ -104,8 +109,10 @@ export function mountTours(r, { db, as, audit, storage = null }) {
       await audit(tx, c, { shopId: p.shopId, action: input.decision === 'published' ? 'package.publish' : p.status === 'pending' ? 'package.reject' : 'package.unpublish',
         entityType: 'tour.packages', entityId: id, before: { status: p.status }, after: { status: after.status }, why: input.note ? input.note.slice(0, 300) : null });
       const bell = input.decision === 'published'
-        ? { title: `แพ็กเกจ "${p.title}" ขึ้นเว็บแล้ว`, body: 'ลูกค้าจองรถกับทริปพร้อมกันได้ในหน้ากิจกรรมและหน้าร้าน' }
-        : { title: p.status === 'pending' ? `แพ็กเกจ "${p.title}" ยังไม่ผ่านการตรวจ` : `ทีมงานเอาแพ็กเกจ "${p.title}" ออกจากเว็บ`, body: input.note.slice(0, 300) };
+        ? inShopsLanguage(p, { th: { title: `แพ็กเกจ "${p.title}" ขึ้นเว็บแล้ว`, body: 'ลูกค้าจองรถกับทริปพร้อมกันได้ในหน้ากิจกรรมและหน้าร้าน' },
+          en: { title: `Your package "${p.titleEn}" is on the site`, body: 'Customers can book the bike and the trip together from the activities page and your shop page' } })
+        : { title: inShopsLanguage(p, { th: p.status === 'pending' ? `แพ็กเกจ "${p.title}" ยังไม่ผ่านการตรวจ` : `ทีมงานเอาแพ็กเกจ "${p.title}" ออกจากเว็บ`,
+          en: p.status === 'pending' ? `Your package "${p.titleEn}" was not approved yet` : `Our team took your package "${p.titleEn}" off the site` }), body: input.note.slice(0, 300) };
       await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link)
                select m.user_id, m.shop_id, 'system', ${bell.title}, ${bell.body}, '/partner/#/tours/packages' from shop.shop_members m join core.users u on u.id = m.user_id
                where m.shop_id = ${p.shopId} and m.role in ('owner', 'manager') and m.archived_at is null and u.archived_at is null`;

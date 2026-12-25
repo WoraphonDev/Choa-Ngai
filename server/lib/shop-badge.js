@@ -5,7 +5,8 @@
                fails is warned: what it fails and the day the badge goes, the first 1st that is a month or more later
      ended     on that day if it still fails; the warning is cleared as soon as it passes again
      removed   by the team with a reason: at once, and not given back until the team lifts it
-   The search reads shops.is_recommended only. Each shop's row is locked while it is decided, so two passes, or a pass and the team, take turns. */
+   The search reads shops.is_recommended only. Each shop's row is locked while it is decided, so two passes, or a pass and the team, take turns:
+   for no key update, which lets bookings and messages for the shop in meanwhile (their foreign key only asks for key share). */
 import { CRITERIA, criteria, failsOf, limitsOf } from '../../src/badge.js';
 import { SETTINGS } from '../../src/config.js';
 import { translate } from '../../src/i18n/with-dicts.js';
@@ -66,7 +67,7 @@ export async function checkShops(tx, ids, { actor = null, warn = true, end = fal
   await tx`select pg_advisory_xact_lock_shared(hashtextextended(${RULE}, 0))`;
   const lim = limitsOf(await badgeSettings(tx)), did = { given: 0, warned: 0, cleared: 0, ended: 0 };
   if (!ids.length) return did;
-  await tx`select id from shop.shops where id = any(${ids}::uuid[]) order by id for update`;
+  await tx`select id from shop.shops where id = any(${ids}::uuid[]) order by id for no key update`;
   const shops = await tx`select s.id, s.name_th, s.name_en, s.is_recommended as has, s.in_plus as plus, s.status, b.warned_at, b.ends_on::text, b.removed_at,
       (now() at time zone 'Asia/Bangkok')::date::text as today
     from shop.shops s left join shop.shop_badges b on b.shop_id = s.id where s.id = any(${ids}::uuid[]) order by s.id`;
@@ -144,7 +145,7 @@ export async function ruleChanged(tx, actor) {
 
 /** the team takes the badge off, and it stays off. A shop without one may be kept from getting it the same way */
 export async function removeBadge(tx, shopId, reason, actor) {
-  const [s] = await tx`select id, name_th, name_en, is_recommended as has, in_plus as plus from shop.shops where id = ${shopId} and archived_at is null for update`;
+  const [s] = await tx`select id, name_th, name_en, is_recommended as has, in_plus as plus from shop.shops where id = ${shopId} and archived_at is null for no key update`;
   if (!s) return null;
   const [b] = await tx`select removed_at from shop.shop_badges where shop_id = ${shopId}`;
   if (b?.removedAt) return { already: true };
@@ -157,7 +158,7 @@ export async function removeBadge(tx, shopId, reason, actor) {
 }
 /** ...and lifts that: the shop gets the badge at the next pass if it passes */
 export async function allowBadge(tx, shopId, reason, actor) {
-  await tx`select id from shop.shops where id = ${shopId} for update`;
+  await tx`select id from shop.shops where id = ${shopId} for no key update`;
   const [b] = await tx`update shop.shop_badges set removed_at = null, removed_reason = null, removed_by = null where shop_id = ${shopId} and removed_at is not null returning id`;
   if (b) await note(tx, shopId, 'shop.badge_allowed', { actor, reason });
   return !!b;

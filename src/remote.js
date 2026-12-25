@@ -173,8 +173,13 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     hidden: !!b.guest.contactHidden, hiddenWhy: b.guest.contactWhy || null,   // over for more than a week, cancelled or not picked up: the shop does not get the contact (server/lib/contact.js)
     rider: b.guest.riderFirstName ? { first: b.guest.riderFirstName, last: b.guest.riderLastName } : null },   // booked for someone else
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
+  customerPaid: !!b.customerPaid,   // the shop's pages: the booking fee is paid, never how much (0104)
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
   cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee) } : null,   // what cancelling would do as this was read (0093)
+  /* new dates waiting for the rest of the booking fee (0095). endsAt: on this page's own stopwatch, so a wrong clock counts the same */
+  dateChange: b.dateChange ? { id: b.dateChange.id, from: thaiDay(b.dateChange.pickAt), to: thaiDay(b.dateChange.returnAt), pick: thaiClock(b.dateChange.pickAt), drop: thaiClock(b.dateChange.returnAt), days: b.dateChange.rentalDays,
+    total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate,
+    freeUntilNow: b.dateChange.freeUntilNow } : null,
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
   freeCancelUntil: b.freeCancelUntil,
   bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feeSaved: b.bookingFee ? baht(b.bookingFee.saved) : 0,   // payTotalOf (booking-status.js) is the rent with it

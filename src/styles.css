@@ -4205,3 +4205,10 @@ small { font-size: max(12px, .8333em); }
 .cn-prefpaid { position: absolute; left: 8px; top: 36px; max-width: calc(100% - 16px); padding: 2px 7px; border-radius: 6px; background: var(--gk-surface); color: var(--gk-text); font-size: 10.5px; line-height: 1.4; }
 .cn-inv__pay { margin-top: 12px; padding: 16px; }
 @media (max-width: 760px) { .cn-res__media:has(.cn-prefpaid) .cn-pref { bottom: 42px; } .cn-prefpaid { top: auto; bottom: 6px; left: 6px; max-width: calc(100% - 12px); } }
+.cn-manage__why { margin: -6px 0 0; }
+.cn-datewait { display: grid; gap: 10px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
+.cn-datewait p, .cn-datewait dl, .cn-datewait dd { margin: 0; }
+.cn-datewait dl { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+.cn-datewait dl div { display: flex; justify-content: space-between; gap: 12px; } .cn-datewait dt { flex: none; color: var(--gk-muted); } .cn-datewait dd { text-align: right; }
+.cn-datewait .is-total dd { font-weight: 700; }
+.cn-datewait .cn-small svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }

@@ -1,12 +1,16 @@
 /* หลังบ้าน › รายงาน (docs/CONTENT-AUDIT.md A11; mockup output/design/reports: A, with B's cancellations as a second tab).
      GET /reports ? range=3|6|12|year  city=<uuid>
-   → { range: { from, to, prevFrom, prevTo }, cities, totals, previous, months, byCity, cancel: { who, noShow, noticeDays, shops } }
+   → { range: { from, to, prevFrom, prevTo }, cities, totals, previous, months, byCity (each with fees: { collected, refunds, net }, baht), cancel: { who, noShow, noticeDays, shops } }
    What counts:
    - a booking is one that was paid for: holds the payment never came for (cancelled by the platform with no team event)
      are left out, and so are bookings still awaiting payment;
    - each booking counts in the month it was made (Thai time), cancelled or not; the value and the commission are of the
      bookings that were not cancelled, in baht;
    - the previous period is as long and ends as many months before (the same days a year ago for "year").
+   The booking fee (0085) is counted apart from the rent (KickRent 3.4): what came in, what is owed back (booking.fee_refunds,
+   0093: not sent yet) and what is left, by the day it was paid. A booking moved to another shop took its fee along, and both
+   rows still say it was paid: only the last one is counted, in its own city, so the money is there once. A booking from
+   before the fee has none.
    Who cancelled: guest (by themselves), moved (the shop had no bike, the traveller moved to another shop), shop, team.
    A no-show is not a cancellation and is counted on its own. */
 import { z } from 'zod';
@@ -39,6 +43,17 @@ export function mountReports(r, { db, as }) {
              coalesce(sum(total_amount) filter (where status <> 'cancelled'), 0) / 100 as value,
              coalesce(sum(commission_amount) filter (where status <> 'cancelled'), 0) / 100 as commission
       from (${rows(from, to)}) x`;
+    const paidFees = (from, to) => tx`
+      select f.paid_at, s.city_id, f.paid_amount as paid, coalesce(r.amount, 0) as back
+      from booking.booking_fees f join booking.bookings b on b.id = f.booking_id join shop.shops s on s.id = b.shop_id
+           left join booking.fee_refunds r on r.booking_id = f.booking_id and r.archived_at is null
+      where f.paid_at >= ${from} and f.paid_at < ${to} and b.moved_to_booking_id is null and b.archived_at is null ${city}`;
+    const FEES = tx`coalesce(sum(paid), 0) / 100 as collected, coalesce(sum(back), 0) / 100 as refunds, coalesce(sum(paid - back), 0) / 100 as net`;
+    const feesOf = (r) => ({ collected: Number(r?.collected ?? 0), refunds: Number(r?.refunds ?? 0), net: Number(r?.net ?? 0) });
+    const [[fees], [feesBefore], feeMonths, feeCities] = await Promise.all([
+      tx`select ${FEES} from (${paidFees(range.from, range.to)}) x`, tx`select ${FEES} from (${paidFees(range.prevFrom, range.prevTo)}) x`,
+      tx`select to_char(paid_at at time zone 'Asia/Bangkok', 'YYYY-MM') as month, ${FEES} from (${paidFees(range.from, range.to)}) x group by 1`,
+      tx`select city_id as id, ${FEES} from (${paidFees(range.from, range.to)}) x group by 1`]);
     const [[totals], [previous]] = await Promise.all([sum(range.from, range.to), sum(range.prevFrom, range.prevTo)]);
     const months = await tx`
       select to_char(m, 'YYYY-MM') as month, count(x.id)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
@@ -73,9 +88,9 @@ export function mountReports(r, { db, as }) {
                               and exists (select 1 from shop.shops s where s.city_id = ci.id and s.archived_at is null) order by ci.name_th`;
     const num = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Number(v)]));
     return c.json({
-      range, cities, totals: num(totals), previous: num(previous),
-      months: months.map((m) => ({ month: m.month, bookings: m.bookings, cancelled: m.cancelled, value: Number(m.value) })),
-      byCity: byCity.map((x) => ({ ...x, value: Number(x.value) })),
+      range, cities, totals: { ...num(totals), fees: feesOf(fees) }, previous: { ...num(previous), fees: feesOf(feesBefore) },
+      months: months.map((m) => ({ month: m.month, bookings: m.bookings, cancelled: m.cancelled, value: Number(m.value), fees: feesOf(feeMonths.find((x) => x.month === m.month)) })),
+      byCity: byCity.map((x) => ({ ...x, value: Number(x.value), fees: feesOf(feeCities.find((f) => f.id === x.id)) })),
       cancel: { who: { guest: cancel.guest, moved: cancel.moved, shop: cancel.shop, team: cancel.team }, noShow: cancel.noShow,
         noticeDays: cancel.noticeDays == null ? null : Number(cancel.noticeDays), shops },
     });
