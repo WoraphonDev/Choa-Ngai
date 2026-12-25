@@ -1,5 +1,5 @@
 /* The booking fee (KickRent spec 2 and 3.1; booking.booking_fees, 0085): what the traveller pays the platform on top of
-   the rent paid at the shop. This round it is worked out and kept, not collected yet.
+   the rent paid at the shop, before the booking is confirmed (lib/holds.js: how long there is to pay it, and who takes it).
      fee = the greater of (base × rate) and the minimum, rounded once to whole baht, half a baht up
    base: the booking's total_amount (rent + add-ons − the package's discount; no trips, no deposit) when it was made, for the
    whole booking whatever the number of bikes. Add-ons added later are not in it. A traveller who rented from the shop before (and it took the bikes back) gets
@@ -7,6 +7,8 @@
    existed and never gets one.
    Shops never see it (RLS), and nobody outside the team sees a rate: answers carry baht only (feeOut).
    Money is in satang. The table's CHECKs hold the same formula, so an amount that disagrees cannot be saved. */
+
+import { feePaymentOf } from './holds.js';
 
 export const FEE_SETTING = /^booking_fee\./;
 const DEFAULTS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };   // as 0085, should a row be missing
@@ -53,7 +55,8 @@ export const feeOut = (total, { fee, full, vat, net }, vatRegistered) => ({
   bookingFee: { amount: fee, saved: full - fee, ...(vatRegistered ? { vatAmount: vat, netAmount: net } : {}) }, payTotal: Number(total) + fee });
 
 const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, repeatDiscount: row.repeatDiscount, vatRegistered: row.vatRegistered });
-const COLUMNS = (tx) => tx`base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount`;
+const COLUMNS = (tx) => tx`base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
+  expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 
 /** a booking's fee row, or null (made before the fee, or asked for by a shop: RLS) */
 export const feeRow = async (tx, bookingId) => (await tx`select ${COLUMNS(tx)} from booking.booking_fees where booking_id = ${bookingId}`)[0] ?? null;
@@ -63,20 +66,22 @@ export async function feeOfBooking(tx, b) {
   const row = await feeRow(tx, b.id);
   if (!row) return {};
   const { full } = feeOf(row.baseAmount, termsOf(row));
-  return feeOut(b.totalAmount, { fee: row.feeAmount, full, vat: row.vatAmount, net: row.netAmount }, row.vatRegistered);
+  const feePayment = feePaymentOf(b, row);   // paid, or how long there is to pay it (0088)
+  return { ...feeOut(b.totalAmount, { fee: row.feeAmount, full, vat: row.vatAmount, net: row.netAmount }, row.vatRegistered), ...(feePayment && { feePayment }) };
 }
 
-/** keep the fee of a booking just made (the traveller's own session) */
-export async function saveFee(tx, bookingId, base, terms, repeat) {
+/** keep the fee of a booking just made (the traveller's own session), and until when it can be paid: `minutes` from now,
+    set here once and for good (lib/holds.js) */
+export async function saveFee(tx, bookingId, base, terms, repeat, minutes) {
   const f = feeOf(base, terms, repeat);
-  await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount)
+  await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount, expires_at)
            values (${bookingId}, ${base}, ${terms.rate}, ${terms.min}, ${terms.repeatDiscount}, ${repeat ? 'repeat' : null}, ${terms.rate}::numeric * (1 - ${repeat ? terms.repeatDiscount : 0}::numeric),
-                   ${f.fee}, ${terms.vatRegistered}, ${f.vat}, ${f.net})`;
+                   ${f.fee}, ${terms.vatRegistered}, ${f.vat}, ${f.net}, now() + make_interval(mins => ${minutes}))`;
 }
 
-/** the booking moved to another shop because the first had no bike: the fee goes along as it was, terms and all; none stays none */
-export const copyFee = (tx, fromId, toId) => tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount)
-  select ${toId}::uuid, ${COLUMNS(tx)} from booking.booking_fees where booking_id = ${fromId}`;
+/** the booking moved to another shop because the first had no bike: the fee goes along as it was, terms, payment and all; none
+    stays none (0088: only the database writes that a fee is paid) */
+export const copyFee = (tx, fromId, toId) => tx`select booking.move_fee(${fromId}, ${toId})`;
 
 /** what the fee would be on a new total, on the terms the booking was made with (never today's, and whether they rented
     here before is not asked again) → { fee, full, vat, net, vatRegistered }, or null for a booking with none */

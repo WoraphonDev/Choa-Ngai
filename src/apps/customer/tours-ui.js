@@ -214,7 +214,7 @@ const tourFacts = (b) => `<dl class="cn-kv cn-tbooked__kv">
   <div><dt>${T('จ่ายวันเดินทาง')}</dt><dd><b>${baht(b.total)}</b></dd></div></dl>`;
 
 /* ---------- trip bookings in การจองของฉัน ---------- */
-const STATUS = () => ({ confirmed: [T('ยืนยันแล้ว'), 'good'], attended: [T('ไปแล้ว'), ''], no_show: [T('ไม่ได้ไป'), 'warn'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] });
+const STATUS = () => ({ awaiting_payment: [T('รอจ่ายค่าจอง'), 'warn'], payment_expired: [T('หมดเวลาจ่าย'), ''], confirmed: [T('ยืนยันแล้ว'), 'good'], attended: [T('ไปแล้ว'), ''], no_show: [T('ไม่ได้ไป'), 'warn'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] });
 /** a trip booking as a card in the bookings list: opens its panel */
 export const tourBookingCard = (b) => {
   const [label, tone] = STATUS()[b.status] || [b.status, ''];

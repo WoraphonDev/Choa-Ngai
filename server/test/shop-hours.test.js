@@ -7,6 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { createApp } from '../app.js';
 import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
@@ -17,10 +18,10 @@ const next = (n, w) => { for (let k = n; ; k++) if (wd(day(k)) === w) return k; 
 describe('shop hours, closures and add-ons', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, auth, app, owner, traveller, shopId, was;
   const made = [];
-  const call = async (path, { token = owner, shop = shopId, ...init } = {}) => {
+  const call = paying(async (path, { token = owner, shop = shopId, ...init } = {}) => {
     const res = await app.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => ({})) };
-  };
+  });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email }, token: null, shop: null })).json.token;
   const book = async (from, to, { pick = '10:00', drop = '10:00', addons = [] } = {}) => {
     const r = await call('/bookings', { token: traveller, shop: null, method: 'POST', body: {

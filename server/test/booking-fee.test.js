@@ -11,6 +11,7 @@ import { createAuth } from '../better-auth.js';
 import { connect, withCtx } from '../db.js';
 import { feeOf } from '../lib/booking-fee.js';
 import { forgetSettings } from '../lib/settings.js';
+import { paying } from './pay.js';
 
 const TERMS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };
 /* baht: [base, fee] · spec ข้อ 5, and SRV-3.1-02 around the minimum and the rounding */
@@ -52,7 +53,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     const text = await res.text();
     return { status: res.status, headers: res.headers, text, json: /^\s*[{[]/.test(text) ? JSON.parse(text) : null };
   };
-  const api = (path, init) => call(app, `/api${path}`, init);
+  const api = paying((path, init) => call(app, `/api${path}`, init));
   const adm = (path, init) => call(admin, `/api/admin${path}`, { token: staff, ...init });
   const login = async (email) => (await api('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
   const newUser = async (tag = 'fee') => {

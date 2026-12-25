@@ -70,7 +70,7 @@ const addonsHTML = (s) => `<section class="gk-card cn-setup__card cn-hours__addo
 
 const conflictsHTML = (list) => (list?.length ? `<div class="cn-hours__warn" role="status">
   <b>${icon('alert')}${T('มี {n} การจองที่รับหรือคืนรถตอนร้านปิด', { n: list.length })}</b>
-  <ul>${list.slice(0, 8).map((x) => `<li>${esc(x.guest || '')} · ${x.at === 'pick' ? T('รับรถ') : T('คืนรถ')} ${dShort(x.day)} ${esc(x.time)} · <a href="#/bookings/${esc(x.ref)}">${esc(x.ref)}</a></li>`).join('')}${list.length > 8 ? `<li>${T('และอีก {n} รายการ', { n: list.length - 8 })}</li>` : ''}</ul>
+  <ul>${list.slice(0, 8).map((x) => `<li>${esc(x.guest || '')} · ${x.at === 'pick' ? T('รับรถ') : T('คืนรถ')} ${dShort(x.day)} ${esc(x.time)} · ${x.ref ? `<a href="#/bookings/${esc(x.ref)}">${esc(x.ref)}</a>` : T('รอลูกค้าจ่ายค่าจอง')}</li>`).join('')}${list.length > 8 ? `<li>${T('และอีก {n} รายการ', { n: list.length - 8 })}</li>` : ''}</ul>
   <span>${T('การจองเดิมไม่ถูกยกเลิก ส่งข้อความนัดเวลาใหม่กับลูกค้า หรือเปิดรับเฉพาะคันนั้น')}</span>
 </div>` : '');
 

@@ -7,6 +7,7 @@ import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js';
 import { addDays } from '../lib/pricing.js';
+import { paying } from './pay.js';
 
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 const nowTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
@@ -17,11 +18,11 @@ const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, app, auth, demo;
   const refs = [];
-  const call = async (path, { token, shop, headers = {}, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, headers = {}, ...init } = {}) => {
     const h = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }), ...headers };
     const res = await app.request(`/api${path}`, { ...init, headers: h, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => null) };
-  };
+  });
 
   before(async () => {
     sql = connect(process.env.DATABASE_URL, { max: 4 });
@@ -395,17 +396,17 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       const who = 'reviewer7@example.com';
       const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: who } })).json.token;
       const made = [], from = addDays(todayTh(), 150);
-      const post = async (app, path, body) => {
+      const post = paying(async (app, path, { body }) => {
         const res = await app.request(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
         return { status: res.status, json: await res.json().catch(() => null) };
-      };
+      });
       /* three days from `start`, 10:00 to 10:00 */
       const bookAt = async (shop, bikes, start = from, app = two) => {
-        const r = await post(app, '/bookings', { shop, lines: bikes.map(([model, qty]) => ({ model, plan: 'flex', qty })), guest: { ...guest, email: who }, from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' });
+        const r = await post(app, '/bookings', { method: 'POST', body: { shop, lines: bikes.map(([model, qty]) => ({ model, plan: 'flex', qty })), guest: { ...guest, email: who }, from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' } });
         if (r.status === 201) made.push(r.json.booking.refNo);
         return r;
       };
-      const move = (ref, start) => post(two, `/bookings/${ref}/change-dates`, { from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' });
+      const move = (ref, start) => post(two, `/bookings/${ref}/change-dates`, { body: { from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' } });
       const refused = (r) => [r.status, r.json?.error, r.json?.max, r.json?.open, r.json?.asking];
       const cancel = (ref) => call(`/bookings/${ref}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
       try {

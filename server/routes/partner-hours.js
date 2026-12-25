@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, uuid } from '../lib/http.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
+import { hideContacts } from '../lib/shop-text.js';
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM');
 const DayIn = z.object({ open: z.boolean(), from: hhmm.nullish(), to: hhmm.nullish() })
@@ -39,15 +40,19 @@ async function conflicts(tx, shopId) {
            to_char(b.return_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as return_day, to_char(b.return_at at time zone 'Asia/Bangkok', 'HH24:MI') as return_time,
            coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest
     from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id and g.archived_at is null
-    where b.shop_id = ${shopId} and b.archived_at is null and b.return_at > now()
+    where b.shop_id = ${shopId} and b.archived_at is null and b.return_at > now() and not b.unconfirmed
       and b.status in ('awaiting_payment', 'confirmed', 'picked_up')
     order by b.pick_at limit 500`;
-  return rows.flatMap((b) => {
+  /* and the ones being paid for right now (0088): no booking number, and the name of the chat */
+  const held = await tx`select status, customer as guest, to_char(pick_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as pick_day, to_char(pick_at at time zone 'Asia/Bangkok', 'HH24:MI') as pick_time,
+           to_char(return_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as return_day, to_char(return_at at time zone 'Asia/Bangkok', 'HH24:MI') as return_time
+    from booking.shop_holds() where status = 'awaiting_payment'`;
+  return [...rows, ...held.map((h) => ({ ...h, guest: hideContacts(h.guest, 'guest') }))].flatMap((b) => {
     const out = b.status === 'picked_up';   // a bike already out only has its return left
     const why = closedFor(h, { from: out ? b.returnDay : b.pickDay, to: b.returnDay, pick: out ? b.returnTime : b.pickTime, drop: b.returnTime });
     if (!why) return [];
     const at = out ? 'drop' : why.at;
-    return [{ ref: b.refNo, guest: b.guest, at, day: why.day, time: at === 'pick' ? b.pickTime : b.returnTime, code: why.code }];
+    return [{ ref: b.refNo ?? null, guest: b.guest, at, day: why.day, time: at === 'pick' ? b.pickTime : b.returnTime, code: why.code }];
   });
 }
 

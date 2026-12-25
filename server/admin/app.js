@@ -45,12 +45,12 @@ const reason = z.string().trim().min(5, 'reason').max(300);
 const page = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20), offset: z.coerce.number().int().min(0).default(0) });
 
 /* one transaction as this team member: app.user_id fills updated_by (sys.touch_row) and created_by in the audit log */
-const as = (db, c, fn) => db.begin(async (tx) => {
+const as = (db, c, fn) => db`select booking.expire_due()`.then(() => db.begin(async (tx) => {   // what ran out unpaid first, as db.js withCtx
   const { ip, ua } = currentRequest();   // the audit log's ip and user_agent (0035)
   await tx`select set_config('app.user_id', ${c.get('userId')}, true), set_config('app.ip', ${ip}, true),
                   set_config('app.user_agent', ${ua}, true), set_config('timezone', 'Asia/Bangkok', true)`;
   return fn(tx);
-});
+}));
 const audit = (tx, c, { shopId = null, action, entityType, entityId, before, after, why = null, risky = false }) => tx`
   insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
   values (${shopId}, ${c.get('userId')}, ${action}, ${entityType}, ${String(entityId)}, ${risky ? 'risky' : 'normal'},
@@ -128,8 +128,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       (select count(*) from shop.change_requests where status = 'pending' and archived_at is null)::int as changes_to_review,
       (select count(*) from shop.shops where status = 'active' and archived_at is null)::int as shops_active,
       (select count(*) from shop.shops where status = 'suspended' and archived_at is null)::int as shops_suspended,
-      (select count(*) from booking.bookings where created_at > now() - interval '7 days')::int as bookings_week,
-      (select count(*) from booking.bookings where status = 'cancelled' and cancelled_at > now() - interval '7 days')::int as cancelled_week,
+      (select count(*) from booking.bookings where not unconfirmed and created_at > now() - interval '7 days')::int as bookings_week,
+      (select count(*) from booking.bookings where status = 'cancelled' and not unconfirmed and cancelled_at > now() - interval '7 days')::int as cancelled_week,
       (select count(*) from booking.bookings where status = 'confirmed' and pick_at::date = current_date)::int as pickups_today,
       (select count(*) from booking.bookings where status = 'confirmed' and pick_at < now() - make_interval(hours => ${late}))::int as pickups_overdue,
       (select count(*) from booking.bookings b where ${onTeamList(tx)})::int as returns_overdue,
@@ -469,7 +469,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   /* ---------- bookings of every shop: search, and one in full with its history ---------- */
   r.get('/bookings', (c) => as(db, c, async (tx) => {
     const q = parse(page.extend({ q: z.string().trim().max(80).optional(), shop: z.string().regex(/^[a-z0-9-]{1,80}$/).optional(),
-      status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show', 'overdue', 'overbooked', 'return_overdue', 'all']).default('all') }), c.req.query());
+      status: z.enum(['awaiting_payment', 'payment_expired', 'confirmed', 'picked_up', 'returned', 'cancelled', 'no_show', 'overdue', 'overbooked', 'return_overdue', 'all']).default('all') }), c.req.query());
     const text = q.q || '', digits = text.replace(/\D/g, '');
     const like = `%${text.replace(/[%_\\]/g, '\\$&')}%`;
     const match = !text ? tx`true` : tx`(b.ref_no like ${`${text}%`}
@@ -499,7 +499,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const [chat] = await tx`select count(*)::int as messages from msg.messages m join msg.threads t on t.id = m.thread_id
                             where t.shop_id = ${b.shopId} and t.customer_id = ${b.customerId}`;
     const [history] = await tx`select count(*)::int as bookings, count(*) filter (where status = 'no_show')::int as no_shows
-                               from booking.bookings where customer_id = ${b.customerId}`;
+                               from booking.bookings where customer_id = ${b.customerId} and (not unconfirmed or id = ${b.id})`;
     /* the booking fee with its terms (0085), for the team only · null: booked before the fee */
     return c.json({ booking: b, bookingFee: await feeRow(tx, b.id), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),

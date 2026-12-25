@@ -16,6 +16,7 @@ import { todayTh } from '../lib/http.js';
 import { TaxInvoiceIn, clearOldRequests, linesOf, suggestNo } from '../lib/tax-invoice.js';
 import { render } from '../messages.js';
 import { defaultWants, rowsFor } from '../routes/partner-services.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -68,11 +69,11 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
   const SHOP = 'doi-bigbike', env = { ...process.env, BOOKING_ONLINE: 'on', STRIPE_BOOKING_MODE: 'test', STRIPE_BOOKING_CHECKOUT_KEY: 'rk_test_x', STRIPE_BOOKING_SHOPS: JSON.stringify({ [SHOP]: 'acct_test' }) };
   let sql, worker, adminDb, auth, app, admin, storage, dir, staffTeam, shopId, line, owner, manager, staff, traveller, other;
   const users = [];
-  const call = async (path, { token, shop, form, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, form, ...init } = {}) => {
     const res = await app.request(`/api${path}`, { ...init, headers: { ...(form ? {} : { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: form ?? (init.body && JSON.stringify(init.body)) });
     const type = res.headers.get('content-type') || '';
     return { status: res.status, json: type.includes('json') ? await res.json() : null, bytes: type.includes('json') ? null : Buffer.from(await res.arrayBuffer()), headers: res.headers };
-  };
+  });
   const guest = (path, init) => call(path, { token: traveller, ...init });
   const shop = (path, init = {}) => call(`/partner${path}`, { token: owner, shop: shopId, ...init });
   const adm = (path, init = {}) => admin.request(`/api/admin${path}`, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${staffTeam}` }, body: init.body && JSON.stringify(init.body) });

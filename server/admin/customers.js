@@ -36,11 +36,11 @@ const like = (s) => `%${s.replace(/[%_\\]/g, '\\$&')}%`;
 export function mountCustomers(r, { db, as, audit, storage, tell, adminRisky }) {
   /* ---------- customers ---------- */
   const stats = (tx) => tx`
-    select count(*)::int as bookings,
+    select count(*) filter (where not b.unconfirmed)::int as bookings,   -- one never paid for is no booking of theirs (0088)
            count(*) filter (where b.status = 'no_show')::int as no_shows,
-           count(*) filter (where b.status = 'cancelled')::int as cancelled,
+           count(*) filter (where b.status = 'cancelled' and not b.unconfirmed)::int as cancelled,
            coalesce(sum(b.total_amount) filter (where b.status in ('confirmed', 'picked_up', 'returned')), 0)::bigint as spent,
-           max(b.pick_at) as last_pick_at`;
+           max(b.pick_at) filter (where not b.unconfirmed) as last_pick_at`;
   r.get('/customers', (c) => as(db, c, async (tx) => {
     const q = parse(page.extend({ q: z.string().trim().max(80).optional(), filter: z.enum(['all', 'noshow', 'case', 'blocked']).default('all') }), c.req.query());
     const text = q.q || '', digits = text.replace(/\D/g, '');
@@ -63,7 +63,7 @@ export function mountCustomers(r, { db, as, audit, storage, tell, adminRisky }) 
     const noShowDays = (await settingsOf(tx))['admin.no_show_days'];   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0061)
     const [kpi] = q.offset ? [null] : await tx`
       with s as (select u.id, u.created_at, count(b.*) as n, count(b.*) filter (where b.status = 'no_show' and b.pick_at > now() - make_interval(days => ${noShowDays})) as ns
-                 from core.users u left join booking.bookings b on b.customer_id = u.id
+                 from core.users u left join booking.bookings b on b.customer_id = u.id and not b.unconfirmed
                  where u.archived_at is null and not exists (select 1 from core.platform_staff p where p.user_id = u.id and p.archived_at is null) group by u.id, u.created_at)
       select count(*)::int as customers, count(*) filter (where n >= 2)::int as repeat, count(*) filter (where ns > 0)::int as no_show_90,
              count(*) filter (where ns >= 2)::int as no_show_twice,

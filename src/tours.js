@@ -8,7 +8,7 @@
 import { SHOPS, iso, addDays, today } from './data/catalog.js';
 import { PLACES } from './data/places.js';
 import { SAMPLE_TOURS, SAMPLE_PACKAGES, TOUR_LIMITS, PACKAGE_LIMITS, packageOff, tourPhotos } from './data/tours.js';
-import { REMOTE, api, pinOf, rememberPin } from './remote.js';
+import { REMOTE, api, postOnce, pinOf, rememberPin } from './remote.js';
 import { store, MY_SHOP } from './store.js';
 import { SETTINGS } from './config.js';
 
@@ -102,9 +102,9 @@ export async function daysOfTour(t, from, to) {
 export async function bookTour(input) {
   const t = input.trip;
   if (REMOTE) {
-    const r = await api('/tour-bookings', { method: 'POST', body: { city: t.city, trip: t.id, departureId: input.departureId, day: input.day, adults: input.adults,
-      children: input.children || 0, guest: input.guest, pickupAddress: input.pickupAddress || undefined, note: input.note || undefined, bikeRef: input.bikeRef || undefined } });
-    rememberPin(r.booking.ref, r.booking.pin);
+    const r = await postOnce('/tour-bookings', { city: t.city, trip: t.id, departureId: input.departureId, day: input.day, adults: input.adults,
+      children: input.children || 0, guest: input.guest, pickupAddress: input.pickupAddress || undefined, note: input.note || undefined, bikeRef: input.bikeRef || undefined }, `/tour-bookings/${t.uuid}/${input.day}`);
+    if (r.booking.pin) rememberPin(r.booking.ref, r.booking.pin);   // none while it waits with its bike
     changed();
     return bookingFromApi(r.booking);
   }

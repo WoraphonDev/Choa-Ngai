@@ -22,16 +22,16 @@ export const FIX_REASONS = ['tax_id', 'name', 'address'];
 export const MAX_DOC_NO = 30, MAX_TAX_PDF = 5 * 1024 * 1024;
 
 /** has the shop been paid the rent: online when booking, or at the shop at pick-up */
-const received = (b) => (b.paymentMode === 'pay_now' ? !['awaiting_payment', 'cancelled'].includes(b.status) : !!b.pickedUpAt);
+const received = (b) => (b.paymentMode === 'pay_now' ? !['awaiting_payment', 'payment_expired', 'cancelled'].includes(b.status) : !!b.pickedUpAt);
 /**
  * where a request stands, from its own status and its booking { status, paymentMode, pickedUpAt, taxCan }:
  *   later  not paid yet, so the shop cannot issue it · todo  the shop can issue it · fix  back with the customer
- *   done   issued · credit  issued, then the booking was cancelled · gone  cancelled before it was issued
+ *   done   issued · credit  issued, then the booking was cancelled · gone  cancelled, or never paid for, before it was issued
  *   unable the shop may never issue it: its VAT registration does not cover the day it was paid
  * taxCan: what booking.tax_invoice_can (0082) says, 'yes' | 'wait' (our team checks the registration) | 'no'
  */
 export const taxState = (status, b) => {
-  const off = b.status === 'cancelled' || (b.status === 'no_show' && !received(b));
+  const off = b.status === 'cancelled' || b.status === 'payment_expired' || (b.status === 'no_show' && !received(b));
   if (status === 'issued') return off ? 'credit' : 'done';
   if (off) return 'gone';
   if (b.taxCan === 'no') return 'unable';

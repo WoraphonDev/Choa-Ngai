@@ -16,7 +16,8 @@ export function connect(url, options = {}) {
 }
 
 /** Run fn(tx) in one transaction as this user (and shop). Everything it reads or writes is filtered by RLS. */
-export function withCtx(sql, { userId = null, shopId = null } = {}, fn) {
+export async function withCtx(sql, { userId = null, shopId = null } = {}, fn) {
+  await sql`select booking.expire_due()`;   // bikes and seats whose time to pay has run out are free before anything here looks (lib/holds.js). On its own: its locks end at once, and what it released stays released
   return sql.begin(async (tx) => {
     const { ip, ua } = currentRequest();   // for the audit log's ip and user_agent (0035)
     await tx`select set_config('app.user_id', ${userId ?? ''}, true), set_config('app.shop_id', ${shopId ?? ''}, true),

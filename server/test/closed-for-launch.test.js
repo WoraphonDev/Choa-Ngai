@@ -16,6 +16,7 @@ import { plansClosed, plansOpen, pmsOpen } from '../lib/switches.js';
 import { createOutbox } from '../outbox.js';
 import { createPmsEngine } from '../pms/engine.js';
 import { open, sign } from '../pms/secrets.js';
+import { paying } from './pay.js';
 
 describe('the switches', () => {
   it('are off unless set, each by its own name; taking money online opens no plan', () => {
@@ -34,11 +35,11 @@ const day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().sli
 
 describe('closed for the launch', { skip: !here && 'set the three DATABASE_ addresses, on this machine' }, () => {
   let sql, worker, owner, url, auth, app, pms, mock, demo, nimman, sent, kept;
-  const call = async (path, { token = demo, shop, ...init } = {}) => {
+  const call = paying(async (path, { token = demo, shop, ...init } = {}) => {
     const res = await app.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     const text = await res.text();
     return { status: res.status, text, json: JSON.parse(text) };
-  };
+  });
   const mine = (path, init) => call(`/partner${path}`, { shop: nimman, ...init });
   const guest = { firstName: 'Closed', lastName: 'Test', email: 'demo@example.com', phone: '+66812345678', countryCode: 'TH', licenceType: 'th' };
   const want = (at, model, plan, extra = {}) => ({ shop: 'nimman-wheels', from: day(at), to: day(at + 2), pick: '10:00', drop: '10:00', lines: [{ model, plan, qty: 1 }], ...extra });

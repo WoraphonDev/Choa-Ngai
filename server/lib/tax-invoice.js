@@ -65,12 +65,12 @@ export async function saveRequest(tx, b, v) {
 export const wiped = (tx) => tx`status = 'requested', fix_reason = null, archived_at = now(), buyer_name = null, buyer_tax_id = null, house_no = null, moo = null, building = null,
   soi = null, road = null, subdistrict = null, district = null, province = null, postcode = null, email = null`;
 /** requests never issued, 90 days after the booking was cancelled or the bikes were back (or due back, when the shop never
-    said they were): the buyer's details go (server/reminders.js, on the worker) */
+    said they were), and one never paid for from the day it was made (0088): the buyer's details go (server/reminders.js, on the worker) */
 export const KEEP_DAYS = 90;
 export const clearOldRequests = (tx, days = KEEP_DAYS) => tx`
   update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
    where b.id = t.booking_id and t.archived_at is null and t.status <> 'issued'
-     and coalesce(b.cancelled_at, b.no_show_at, b.returned_at, b.return_at) < now() - make_interval(days => ${days})
+     and coalesce(case when b.unconfirmed then b.created_at end, b.cancelled_at, b.no_show_at, b.returned_at, b.return_at) < now() - make_interval(days => ${days})
   returning t.id`;
 
 /* ---------- the paper ---------- */

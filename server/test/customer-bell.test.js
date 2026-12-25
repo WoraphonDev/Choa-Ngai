@@ -11,6 +11,7 @@ import { createAuth } from '../better-auth.js';
 import { createReminders } from '../reminders.js';
 import { dayWord, notifySelf } from '../lib/notify.js';
 import { render } from '../messages.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -49,10 +50,10 @@ describe('words that need no database', () => {
 describe('the traveller\'s bell', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, adminDb, auth, app, admin, owner, staff, shopId;
   const guest = {};
-  const call = async (path, { token, shop, on = app, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, on = app, ...init } = {}) => {
     const res = await on.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => ({})) };
-  };
+  });
   const adm = (path, body) => call(`/admin${path}`, { token: staff, on: admin, method: 'POST', body });
   const asOwner = (path, body = {}, method = 'POST') => call(`/partner${path}`, { token: owner, shop: shopId, method, body });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
