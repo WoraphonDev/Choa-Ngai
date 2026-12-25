@@ -5,6 +5,7 @@
    Trips have no reviews yet, so no score shows for them anywhere. Pay the organiser on the day: nothing is charged. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
+import { reachRows } from '../../shop-reach.js';
 import { drawer, toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
 import { askLogin, needsLogin } from '../../login.js';
@@ -210,7 +211,8 @@ const tourFacts = (b) => `<dl class="cn-kv cn-tbooked__kv">
   <div><dt>${T('วันและเวลา')}</dt><dd>${dLong(b.day)} · ${b.start}${b.end ? `–${b.end}` : ''}${tx(b.label) ? ` · ${esc(tx(b.label))}` : ''}</dd></div>
   <div><dt>${T('จุดนัดพบ')}</dt><dd>${b.pickupAddress ? T('รับที่ {place}', { place: esc(b.pickupAddress) }) : esc(tx(b.trip.meeting))}</dd></div>
   <div><dt>${T('ผู้เดินทาง')}</dt><dd>${people(b)}</dd></div>
-  <div><dt>${T('ผู้จัด')}</dt><dd>${esc(tx(b.shop.name))}${b.shop.phone ? ` · <a href="tel:${esc(b.shop.phone)}">${esc(b.shop.phone)}</a>` : ''}</dd></div>
+  <div><dt>${T('ผู้จัด')}</dt><dd>${esc(tx(b.shop.name))}</dd></div>
+  ${reachRows(b.shop).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
   <div><dt>${T('จ่ายวันเดินทาง')}</dt><dd><b>${baht(b.total)}</b></dd></div></dl>`;
 
 /* ---------- trip bookings in การจองของฉัน ---------- */

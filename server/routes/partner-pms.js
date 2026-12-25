@@ -7,6 +7,7 @@ import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, uuid } from '../lib/http.js';
 import { diffDays } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
+import { forShop } from '../lib/contact.js';
 import { seal, open, newWebhookSecret, verify } from '../pms/secrets.js';
 import { checkPmsUrl, UnsafeUrl } from '../pms/guard.js';
 import { needFresh } from '../lib/reauth.js';
@@ -227,7 +228,7 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
       await audit(tx, c, 'booking.cannot_supply', 'booking.bookings', b.id, { cannotSupply: false }, { cannotSupply: true }, reason);
       await queueBookingMail(tx, 'cannot_supply', b.id, { bell: false, cannotSupply: true, supplyReason: hideContacts(reason) });
       await notifyShopSide(tx, 'cannot_supply', b);
-      return c.json({ booking: await bookingDetail(tx, at) });
+      return c.json({ booking: forShop(await bookingDetail(tx, at)) });
     });
     onQueued();
     return res;
@@ -265,7 +266,7 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
         await notifyShopSide(tx, 'cancelled', b);
       }
       await audit(tx, c, 'booking.overbooking', 'booking.bookings', b.id, { pmsStatus: 'conflict' }, how, how.note ?? null);
-      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+      return c.json({ booking: forShop(await bookingDetail(tx, tx`b.id = ${b.id}`)) });
     });
     onQueued();
     return res;

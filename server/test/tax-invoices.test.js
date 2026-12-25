@@ -352,8 +352,10 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
   });
 
   it('cancelled long ago and never issued: the details are cleared', async () => {
-    const b = await booked(COMPANY);
+    const b = await booked(COMPANY), mail = (await open(b)).buyer.email;
+    assert.ok(mail);
     assert.equal((await guest(`/bookings/${b.refNo}/cancel`, { method: 'POST', body: {} })).status, 200);
+    assert.ok(!JSON.stringify(await open(b)).includes(mail), 'no way to reach the traveller of a cancelled booking (0096)');
     assert.equal((await row(b)).state, 'gone');
     assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.error, 'tax_invoice_closed');
     await worker.begin((tx) => clearOldRequests(tx));

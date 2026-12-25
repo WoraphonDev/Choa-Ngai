@@ -40,7 +40,7 @@ let tab = 'day', day = today();
 const bookingRow = (b, started) => {
   const [label, tone] = BSTATUS()[b.status] || [b.status, ''];
   return `<li class="cn-ptb" data-ref="${b.ref}">
-    <div class="cn-ptb__who"><b>${esc(b.guest.firstName)} ${esc(b.guest.lastName)}</b><small>${people(b)} · ${b.guest.phone ? `<a href="tel:${esc(b.guest.phone)}">${esc(b.guest.phone)}</a>` : b.guest.contactHidden ? T('ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)') : '—'}${b.guest.countryCode ? ` · ${esc(b.guest.countryCode)}` : ''}</small>
+    <div class="cn-ptb__who"><b>${esc(b.guest.firstName)} ${esc(b.guest.lastName)}</b><small>${people(b)} · ${b.guest.phone ? `<a href="tel:${esc(b.guest.phone)}">${esc(b.guest.phone)}</a>` : b.guest.contactHidden ? (b.guest.contactWhy === 'status' ? T('ซ่อนเบอร์แล้ว') : T('ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)')) : '—'}${b.guest.countryCode ? ` · ${esc(b.guest.countryCode)}` : ''}</small>
       ${b.pickupAddress ? `<small>${icon('pin')}${T('รับที่ {place}', { place: esc(b.pickupAddress) })}</small>` : ''}${b.note ? `<small>${icon('chat')}${esc(b.note)}</small>` : ''}
       <small class="cn-mono">${b.ref}</small></div>
     <div class="cn-ptb__side"><b>${baht(b.total)}</b>${C.tag(label, tone)}

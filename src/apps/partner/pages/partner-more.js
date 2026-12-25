@@ -3,6 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
 import { mountQuickReplies } from '../quick-replies.js';
+import { chatNote, chatPreview, chatRoom } from '../../../chat-room.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, BRAND } from '../../../ui.js';
 import { COMMISSION, PREFERRED_COMMISSION, PREFERRED_MIN_SCORE, SETTINGS } from '../../../config.js';
@@ -35,12 +36,12 @@ const inbox = {
     <div class="cn-inbox ${cur ? 'has-open' : ''}">
       <nav class="gk-card cn-inbox__list" aria-label="${T('บทสนทนากับลูกค้า')}">
         ${list.length ? list.map((t) => { const last = t.messages.at(-1); return `<button type="button" class="cn-thread ${t.id === openGuest ? 'is-on' : ''}" data-guest="${t.id}" ${t.id === openGuest ? 'aria-current="true"' : ''}>
-          ${C.av({ name: t.name, tone: t.tone })}<span><b>${esc(t.name)}</b><small>${last ? (last.from === 'shop' ? `${T('ร้าน:')} ` : '') + esc(last.text) : ''}</small></span>
+          ${C.av({ name: t.name, tone: t.tone })}<span><b>${esc(t.name)}</b><small>${last ? (last.from === 'shop' ? `${T('ร้าน:')} ` : '') + esc(chatPreview(last)) : ''}</small></span>
           <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${store.partnerUnread(t.id) ? C.badge(store.partnerUnread(t.id)) : ''}</span></button>`; }).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('เมื่อลูกค้าทักมา ข้อความจะอยู่ที่นี่'))}
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
-          <div id="cn-chat"></div>
+          ${store.remote ? chatNote(cur.open) : ''}<div id="cn-chat"></div>
           <div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`
           : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกลูกค้าทางซ้ายเพื่อตอบ'))}
       </section>
@@ -55,15 +56,16 @@ const inbox = {
     });
     const cur = store.guestThreads().find((t) => t.id === openGuest); if (!cur) return;
     if (store.partnerUnread(cur.id)) { store.markPartnerRead(cur.id); app.refreshCounts(); el.querySelector('.cn-thread.is-on .gk-badge')?.remove(); }
-    const room = C.chat(el.querySelector('#cn-chat'), {
+    const said = (m) => { const sm = el.querySelector('.cn-thread.is-on > span small'); if (sm) sm.textContent = `${T('ร้าน:')} ${chatPreview(m)}`; };
+    const room = chatRoom(el.querySelector('#cn-chat'), {
       me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
       messages: cur.messages.map((m) => ({ ...m, time: new Date(m.time), status: m.from === 'shop' ? 'read' : undefined })),
       time: (d) => thaiClock(d),
-      onSend: async (text) => {
+      canSendImages: store.remote && cur.open, onSent: said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
+      send: async (text, key) => {
+        if (store.remote) return store.shopReply(cur.id, text, key);
         const m = { id: 's' + Date.now(), text, time: new Date().toISOString() };
-        store.shopReply(cur.id, m);
-        const sm = el.querySelector('.cn-thread.is-on > span small'); if (sm) sm.textContent = `${T('ร้าน:')} ${text}`;
-        return { id: m.id, time: new Date(m.time) };
+        store.shopReply(cur.id, m); return m;
       },
     });
     /* ready answers (msg.quick_replies, 0064) with the shop's facts filled in; "จัดการ" edits them in a drawer */

@@ -7,6 +7,7 @@
 
 import { shopHome } from './lib/partner-site.js';
 import { ruleLines } from '../src/data/rules.js';
+import { lineHref } from '../src/data/shop-contact.js';
 import { translate } from '../src/i18n/with-dicts.js';
 import { payoutsOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
@@ -107,7 +108,17 @@ const button = (href, label) => row(`<a href="${esc(href)}" style="display:inlin
 
 /** A booking email to the traveller: the news box (what changed), then when, the shop, the money, and a way back to the booking.
     cancelled: the booking is gone, so no PIN, no pick-up advice; a way to book again instead. */
-function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null, rules = false }) {
+/* the shop's LINE, email and social pages, as the booking's page shows them (0096); none once it is cancelled (lib/contact.js) */
+const SOCIAL = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['tiktok', 'TikTok']];
+const reachRows = (x, L) => (!x ? [] : [x.line && ['LINE', x.line, lineHref(x.line)], x.email && [L === 'en' ? 'Email' : 'อีเมล', x.email, `mailto:${x.email}`],
+  ...SOCIAL.map(([k, name]) => x[k] && [name, x[k].replace(/^https:\/\/www\./, ''), x[k]])].filter(Boolean));
+const reachHTML = (x, L) => reachRows(x, L).map(([k, v, href]) => `<br><span style="font-size:14px">${esc(k)} ${href ? `<a href="${esc(href)}" style="color:${BRAND}">${esc(v)}</a>` : esc(v)}</span>`).join('');
+const reachText = (x, L) => reachRows(x, L).map(([k, v]) => `${k}: ${v}`);
+/** a made-up payment page sent in the shop's name is the usual trick (spec 3.13): said once in the confirmation, as in the chat and on the page */
+const SAFE_PAY = { th: 'เช่าง่ายและร้านจะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต LINE หรือ WhatsApp', en: 'Easy Rent and the shop will never ask you to pay or enter card details in the chat, LINE or WhatsApp' };
+const CHAT_FIRST = { th: 'มีเรื่องถามร้าน ทักทางแชตในหน้าการจองก่อนได้เลย', en: 'Questions for the shop? Start with the chat on your booking page' };
+
+function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null, rules = false, safe = false }) {
   const L = langOf(p), s = p.shop;
   /* no licence (QA L49): the tips ask for an ID only, and say what that means */
   const w = p.licence === 'none' ? { ...W[L], pickupTip: `${W[L].pickupTipId} ${W[L].noLicence}`, pickupTipText: `${W[L].pickupTipTextId} ${W[L].noLicence}`, riderNote: W[L].riderNoteId } : W[L];
@@ -143,7 +154,10 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     '',
     `${w.shop}: ${s.name}, ${s.area}`,
     s.address && `${w.address}: ${s.address}`,
-    `${w.tel}: ${s.phone} · ${w.open(s.open, s.close)}`,
+    `${s.phone ? `${w.tel}: ${s.phone} · ` : ''}${w.open(s.open, s.close)}`,
+    ...reachText(s.contact, L),
+    safe && CHAT_FIRST[L],
+    safe && SAFE_PAY[L],
     !cancelled && map && `${w.map}: ${map}`,
     '',
     `${w.total} ${baht(p.total)}${!cancelled && p.payNow > 0 ? ` · ${w.payNow} ${baht(p.payNow)}` : ''}${!cancelled && p.payAtShop > 0 ? ` · ${w.payAtShopShort} ${baht(p.payAtShop)}` : ''}${!cancelled && p.deposit > 0 ? ` · ${w.depositShort} ${baht(p.deposit)}` : ''}`,
@@ -172,7 +186,8 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
       + pairs([[w.pick, when(p.pickAt, L)], [w.ret, `${when(p.returnAt, L)} · ${esc(w.days(p.days))}`], [w.bikes, esc(bikes)], p.rider && [w.rider, `<b>${esc(p.rider)}</b><br><span style="font-size:12px;color:${MUTED}">${esc(w.riderNote)}</span>`], p.delivery && [w.deliver, esc(p.delivery)], p.delivery && p.arrival && [w.arrival, esc(p.arrival)], !cancelled && p.request && [w.request, esc(p.request)]])
       + heading(w.headShop)
       + row(`<b>${esc(s.name)}</b> · ${esc(s.area)}${s.address ? `<br><span style="color:${MUTED};font-size:14px">${esc(s.address)}</span>` : ''}
-          <br><span style="font-size:14px">${esc(w.tel)} <a href="tel:${esc(s.phone)}" style="color:${BRAND}">${esc(s.phone)}</a> · ${esc(w.open(s.open, s.close))}${!cancelled && map ? ` · <a href="${esc(map)}" style="color:${BRAND}">${esc(w.mapLink)}</a>` : ''}</span>`)
+          <br><span style="font-size:14px">${s.phone ? `${esc(w.tel)} <a href="tel:${esc(s.phone)}" style="color:${BRAND}">${esc(s.phone)}</a> · ` : ''}${esc(w.open(s.open, s.close))}${!cancelled && map ? ` · <a href="${esc(map)}" style="color:${BRAND}">${esc(w.mapLink)}</a>` : ''}</span>${reachHTML(s.contact, L)}`)
+      + (safe ? row(`${esc(CHAT_FIRST[L])}<br><b>${esc(SAFE_PAY[L])}</b>`, `font-size:14px;color:${MUTED};padding-top:8px`) : '')
       + heading(w.headPrice)
       + pairs(money)
       + (freeCancel ? row(esc(freeCancel), `font-size:14px;color:${MUTED};padding-top:8px`) : '')
@@ -240,7 +255,7 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
     ...facts.map(([k, , plain]) => `${k}: ${plain}`),
     '',
     p.rider ? `${w.rider}: ${p.rider} · ${w.bookedBy} ${g.name}` : `${w.customer}: ${g.name}`,
-    `${w.tel}: ${g.phone} · ${w.email}: ${g.email}`,
+    g.phone && `${w.tel}: ${g.phone} · ${w.email}: ${g.email}`,
     `${w.licenceLabel}: ${LICENCE[g.licence] || g.licence}${g.country ? ` · ${w.country} ${g.country}` : ''}`,
     '',
     `${cancelled ? w.pickOld : w.pick}: ${when(p.pickAt, L)}`,
@@ -267,8 +282,8 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
     body: row(`<b style="font-size:22px">${esc(headline)}</b><br>${esc(intro)}`, 'padding-bottom:20px')
       + row(codes, 'padding-bottom:8px')
       + heading(w.customer)
-      + pairs([p.rider && [w.rider, `<b>${esc(p.rider)}</b>`], [p.rider ? w.bookedBy : w.name, p.rider ? esc(g.name) : `<b>${esc(g.name)}</b>`], [w.tel, `<a href="tel:${esc(g.phone)}" style="color:${BRAND}">${esc(g.phone)}</a>`],
-        [w.email, `<a href="mailto:${esc(g.email)}" style="color:${BRAND}">${esc(g.email)}</a>`],
+      + pairs([p.rider && [w.rider, `<b>${esc(p.rider)}</b>`], [p.rider ? w.bookedBy : w.name, p.rider ? esc(g.name) : `<b>${esc(g.name)}</b>`], g.phone && [w.tel, `<a href="tel:${esc(g.phone)}" style="color:${BRAND}">${esc(g.phone)}</a>`],
+        g.email && [w.email, `<a href="mailto:${esc(g.email)}" style="color:${BRAND}">${esc(g.email)}</a>`],
         [w.licenceLabel, `${g.licence === 'none' ? `<b style="color:#b3261e">${esc(LICENCE.none)}</b>` : esc(LICENCE[g.licence] || g.licence)}${g.country ? ` · ${esc(g.country)}` : ''}`]])
       + heading(cancelled ? w.headCancelled : w.headWhen)
       + pairs([[w.pick, when(p.pickAt, L)], [w.ret, `${when(p.returnAt, L)} · ${esc(w.days(p.days))}`],
@@ -363,15 +378,15 @@ const TW = {
     tip: 'Show your booking number and PIN to the organiser, and be at the meeting point 15 minutes early.', reason: 'Reason', guest: 'Guest', email: 'Email', open: 'See the list for this departure' },
 };
 /** p: mailOf in server/routes/tours.js · shop: the organiser's copy (guest details, no PIN) */
-function tourMail(p, { siteUrl, shopUrl }, { subject, headline, intro, cancelled = false, shop = false }) {
+function tourMail(p, { siteUrl, shopUrl }, { subject, headline, intro, cancelled = false, shop = false, safe = false }) {
   const L = langOf(p), w = TW[L], g = p.pricing === 'group';
   const link = shop ? `${shopUrl}#/tours` : `${siteUrl}/#/tours/booking/${encodeURIComponent(p.ref)}`;
   const at = `${when(p.startAt, L)}${p.end ? (L === 'th' ? ` ถึง ${p.end} น.` : `–${p.end}`) : ''}${p.label ? ` · ${p.label}` : ''}`;
   const freeCancel = !cancelled && !shop && p.freeCancelUntil && new Date(p.freeCancelUntil) > new Date() ? w.freeUntil(when(p.freeCancelUntil, L)) : null;
   const rows = [[w.when, esc(at)], [w.meet, esc(p.meeting)], p.pickupAddress && [w.pickup, esc(p.pickupAddress)], [w.who, esc(w.people(p.adults, p.children, g))],
     p.note && [w.note, esc(p.note)], shop && p.guest && [w.guest, `${esc(p.guest.name)}${p.guest.country ? ` (${esc(p.guest.country)})` : ''}`],
-    shop && p.guest && [w.tel, esc(p.guest.phone)], shop && p.guest && [w.email, esc(p.guest.email)],
-    !shop && [w.organiser, `${esc(p.shop.name)}${p.shop.phone ? ` · <a href="tel:${esc(p.shop.phone)}" style="color:${BRAND}">${esc(p.shop.phone)}</a>` : ''}`],
+    shop && p.guest?.phone && [w.tel, esc(p.guest.phone)], shop && p.guest?.email && [w.email, esc(p.guest.email)],
+    !shop && [w.organiser, `${esc(p.shop.name)}${p.shop.phone ? ` · <a href="tel:${esc(p.shop.phone)}" style="color:${BRAND}">${esc(p.shop.phone)}</a>` : ''}${reachHTML(p.shop.contact, L)}`],
     cancelled && p.cancelReason && [w.reason, esc(p.cancelReason)], [w.total, baht(p.total), true]];
   const codes = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${SOFT};border-radius:12px"><tr>
       <td style="padding:14px 16px"><div style="font-size:12px;color:${MUTED}">${esc(w.ref)}</div><div style="font-size:20px;font-weight:800;font-family:Menlo,Consolas,monospace">${esc(p.ref)}</div></td>
@@ -382,10 +397,11 @@ function tourMail(p, { siteUrl, shopUrl }, { subject, headline, intro, cancelled
       + (cancelled || shop ? '' : row(esc(w.payDay), `font-size:14px;color:${MUTED};padding-top:8px`))
       + (freeCancel ? row(esc(freeCancel), `font-size:14px;color:${MUTED}`) : '')
       + (cancelled || shop ? '' : row(esc(w.tip), 'font-size:14px;padding-top:12px'))
+      + (safe ? row(`<b>${esc(SAFE_PAY[L])}</b>`, `font-size:14px;color:${MUTED}`) : '')
       + button(link, shop ? w.open : w.view) });
   const text = [intro, '', `${w.ref}: ${p.ref}`, p.pin && `${w.pin}: ${p.pin}`, '', p.title, `${w.when}: ${at}`, `${w.meet}: ${p.meeting}`, p.pickupAddress && `${w.pickup}: ${p.pickupAddress}`,
-    `${w.who}: ${w.people(p.adults, p.children, g)}`, p.note && `${w.note}: ${p.note}`, shop && p.guest && `${w.guest}: ${p.guest.name} · ${p.guest.phone} · ${p.guest.email}`,
-    !shop && `${w.organiser}: ${p.shop.name}${p.shop.phone ? ` · ${p.shop.phone}` : ''}`, cancelled && p.cancelReason && `${w.reason}: ${p.cancelReason}`,
+    `${w.who}: ${w.people(p.adults, p.children, g)}`, p.note && `${w.note}: ${p.note}`, shop && p.guest && `${w.guest}: ${[p.guest.name, p.guest.phone, p.guest.email].filter(Boolean).join(' · ')}`,
+    !shop && `${w.organiser}: ${p.shop.name}${p.shop.phone ? ` · ${p.shop.phone}` : ''}`, ...(shop ? [] : reachText(p.shop.contact, L)), safe && SAFE_PAY[L], cancelled && p.cancelReason && `${w.reason}: ${p.cancelReason}`,
     `${w.total}: ${baht(p.total)}`, freeCancel, '', `${shop ? w.open : w.view}: ${link}`].filter((l) => l !== null && l !== undefined && l !== false).join('\n');
   return { to: p.to, subject, text, html };
 }
@@ -496,13 +512,13 @@ const TEMPLATES = {
     preheader: `${p.shop.name} · pick-up ${when(p.pickAt, 'en')}`,
     headline: 'Your booking is confirmed',
     intro: `${p.shop.name} has your bike ready.`,
-    rules: true,
+    rules: true, safe: true,
   } : {
     subject: `ยืนยันการจอง ${p.ref} · ${p.shop.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
     preheader: `${p.shop.name} · รับรถ ${when(p.pickAt)}`,
     headline: 'การจองของคุณได้รับการยืนยันแล้ว',
     intro: `ร้าน${p.shop.name} เตรียมรถไว้ให้คุณแล้ว`,
-    rules: true,
+    rules: true, safe: true,
   }),
   'email.booking_dates_changed': (p, ctx) => {
     const L = langOf(p), en = L === 'en';
@@ -680,9 +696,9 @@ const TEMPLATES = {
     intro: `${p.shop.name}ยังไม่ได้บันทึกการคืนรถ ทีมงานจึงบันทึกให้ คุณรีวิวร้านได้จากหน้าการจอง ถ้ายังไม่ได้คืนรถ หรือยังไม่ได้มัดจำคืน ส่งข้อความถึงร้านจากหน้าการจอง`,
     news: [['เลขไมล์ น้ำมัน และมัดจำตอนคืน', 'ไม่ได้บันทึก', 'ไม่ได้บันทึก']],
   }),
-  'email.tour_booked': (p, ctx) => tourMail(p, ctx, langOf(p) === 'en'
+  'email.tour_booked': (p, ctx) => tourMail(p, ctx, { safe: true, ...(langOf(p) === 'en'
     ? { subject: `Trip booked: ${p.title} · ${day(p.startAt, 'en')} ${p.start} · ${p.ref}`, headline: 'Your trip is booked', intro: `${hiEn(p.name)} ${p.shop.name} has your places for ${when(p.startAt, 'en')}.` }
-    : { subject: `จองทริปแล้ว: ${p.title} · ${day(p.startAt)} ${p.start} น. · ${p.ref}`, headline: 'จองทริปเรียบร้อย', intro: `${hi(p.name)} ${p.shop.name}จองที่ให้คุณแล้ว ${when(p.startAt)}` }),
+    : { subject: `จองทริปแล้ว: ${p.title} · ${day(p.startAt)} ${p.start} น. · ${p.ref}`, headline: 'จองทริปเรียบร้อย', intro: `${hi(p.name)} ${p.shop.name}จองที่ให้คุณแล้ว ${when(p.startAt)}` }) }),
   'email.tour_cancelled': (p, ctx) => tourMail(p, ctx, { cancelled: true, ...(p.withBike ? (langOf(p) === 'en'   // the trip of a package, gone with its bike (0027)
     ? { subject: `Trip cancelled with your bike booking · ${p.ref}`, headline: 'Your package trip is cancelled too', intro: `${hiEn(p.name)} ${p.title} was part of a bike + trip package. The bike booking was cancelled, so the trip is cancelled too. You pay nothing for the trip.` }
     : { subject: `ยกเลิกทริปพร้อมการจองรถแล้ว · ${p.ref}`, headline: 'ทริปในแพ็กเกจถูกยกเลิกด้วย', intro: `${hi(p.name)} ${p.title} อยู่ในแพ็กเกจรถ + ทริป การจองรถถูกยกเลิก ทริปจึงถูกยกเลิกด้วย ไม่มีค่าใช้จ่ายของทริป` }) : langOf(p) === 'en'

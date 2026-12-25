@@ -7,6 +7,8 @@ import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, rentalDays, sho
 import { store, freeUntil, cancelTerms, datesLate, reviewOpen, overbookingOf } from '../../../store.js';
 import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox } from '../../../ui.js';
 import { rentalCalendar } from '../../../rental-calendar.js';
+import { reachCard } from '../../../shop-reach.js';
+import { safePay } from '../../../chat-room.js';
 import { STATUS, when } from './trips.js';
 import { unpaid } from '../../../booking-status.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
@@ -172,8 +174,9 @@ export default {
       </div>
 
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${b.shopPhone && (active || b.status === 'done') ? `<small>${icon('phone')}<a href="tel:${esc(b.shopPhone)}">${esc(b.shopPhone)}</a></small>` : ''}${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
-          ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div></div>
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
+          ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div>
+          ${reachCard({ phone: b.shopPhone, contact: b.shopContact }, { chat: `<a class="gk-btn gk-btn--sm" href="#/messages/${esc(shop.id)}">${T('ส่งข้อความถึงร้าน')}</a>` })}${active ? `<p class="cn-reach__safe">${icon('lock')}<span>${esc(safePay())}</span></p>` : ''}</div>
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
           <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total)}</small></span><b>${baht(b.total)}</b></div>

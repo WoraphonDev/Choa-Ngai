@@ -617,11 +617,13 @@ if (REMOTE) {
       R.shopBellUnread = r.unread;
     },
     threads: async () => {
-      R.threads = {}; R.threadIds = {}; R.unread = {};
-      if (!me || !GUEST_SIDE) return;
+      if (!me || !GUEST_SIDE) { R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {}; return; }
+      const { threads } = await api('/me/threads?messages=1');   // first: with no connection, what is on the screen stays
+      R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {};
       /* the pages keep one conversation per shop: threads with the same shop (about different bookings) are shown together */
-      for (const t of (await api('/me/threads?messages=1')).threads) {
-        (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'me' : t.shopSlug, text: m.body, time: m.createdAt })));
+      for (const t of threads) {
+        (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => chatOf(m, 'me', t.shopSlug)));
+        R.chatOpen[t.shopSlug] = t.open;
         (R.threadIds[t.shopSlug] ||= []).push(t.id);
         R.unread[t.shopSlug] = (R.unread[t.shopSlug] || 0) + t.unread;
       }
@@ -648,8 +650,8 @@ if (REMOTE) {
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes }));   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
-      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : t('ยังไม่ได้จอง'), unread: x.unread,
-        messages: x.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'guest' : 'shop', text: m.body, time: m.createdAt })) }));
+      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.open ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
+        open: x.open, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
@@ -661,6 +663,28 @@ if (REMOTE) {
   const sync = async (...parts) => {
     await Promise.all((parts.length ? parts : Object.keys(load)).map((k) => load[k]().catch((e) => console.warn(`sync ${k}:`, e.code || e))));
     emit();
+  };
+  /* the chat: one message as the pages keep it, and what came back from sending one */
+  const chatOf = (m, guest, shop) => ({ id: String(m.id), from: m.senderType === 'guest' ? guest : shop, text: m.body, time: m.createdAt, ...(m.image && { image: true }) });
+  const addTo = (list, m) => { if (!list.some((x) => x.id === m.id)) list.push(m); return m; };   // sent again: it may be there
+  const sentTo = async (id, request) => {
+    const r = await request, list = (R.threads[id] ||= []);
+    if (!(R.threadIds[id] ||= []).includes(r.threadId)) R.threadIds[id].push(r.threadId);
+    (R.chatOpen ||= {})[id] = r.open;
+    const message = addTo(list, chatOf(r.message, 'me', id)), reply = r.autoReply ? addTo(list, chatOf(r.autoReply, 'me', id)) : null;   // reply: the shop answers itself
+    emit(); if (store.canManage(id)) sync('partner');
+    return { message, reply };
+  };
+  const repliedTo = async (guestId, request) => {
+    const r = await request, t = R.guests.find((x) => x.id === guestId), m = chatOf(r.message, 'guest', 'shop');
+    if (t) { t.open = r.open; addTo(t.messages, m); }
+    emit(); sync('threads');
+    return m;
+  };
+  const blobUrl = async (path, shop) => {
+    const r = await fetch(`/api${path}`, { credentials: 'same-origin', headers: shop ? { 'x-shop-id': shop } : {} });
+    if (!r.ok) throw new Error('picture');
+    return URL.createObjectURL(await r.blob());
   };
   const put = (apiBooking) => {
     const b = bookingOf(apiBooking);
@@ -855,7 +879,7 @@ if (REMOTE) {
       return { ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays,
         bikes: b.items.map((i) => ({ model: i.model, qty: i.quantity })), total: b.totalAmount / 100, payAtShop: b.payAtShopAmount / 100, deposit: b.depositAmount / 100,
         freeUntil: b.freeCancelUntil, shop: { slug: b.shop.slug, name: LANG === 'en' ? b.shop.nameEn || b.shop.nameTh : b.shop.nameTh, area: shopOf(b.shop.slug)?.area || b.shop.area,
-          phone: b.shop.phone, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
+          phone: b.shop.phone, contact: b.shop.contact, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
     },
     /** one of the shop's bookings that is not among those loaded (an old one, or opened from an email before the list came) */
     /** one of the traveller's bookings again from the server (it changes without them: an overbooking past the shop's time) */
@@ -896,17 +920,12 @@ if (REMOTE) {
 
     threads: () => R.threads,
     thread: (id) => (R.threads[id] ||= []),
-    addMessage: async (id, m) => {
-      (R.threads[id] ||= []).push(m); emit();
-      if (m.from !== 'me') return;
-      const r = await api('/me/threads', { method: 'POST', body: { shop: id, body: m.text } });
-      if (!(R.threadIds[id] ||= []).includes(r.threadId)) R.threadIds[id].push(r.threadId);
-      if (store.canManage(id)) sync('partner');
-      if (!r.autoReply) return null;   // the shop answers itself
-      const reply = { id: String(r.autoReply.id), from: id, text: r.autoReply.body, time: r.autoReply.createdAt };
-      R.threads[id].push(reply); emit();
-      return reply;
-    },
+    /** may contacts and pictures go between this traveller and this shop: once a booking with it is confirmed */
+    chatOpen: (id) => R.chatOpen?.[id] ?? R.bookings.some((b) => b.shopId === id && ['confirmed', 'riding', 'done'].includes(b.status)),
+    /** write to a shop → { message, reply }: in the conversation only once the server has it. key: the same one when it is sent again */
+    writeTo: (id, text, key) => sentTo(id, api('/me/threads', { method: 'POST', body: { shop: id, body: text }, key })),
+    sendPicture: (id, file, key) => { const fd = new FormData(); fd.append('shop', id); fd.append('file', file); return sentTo(id, api('/me/threads/images', { method: 'POST', body: fd, key })); },
+    chatPicture: (id) => blobUrl(`/me/threads/images/${id}`),
     unread: (id) => (id ? R.unread[id] || 0 : Object.values(R.unread).reduce((a, b) => a + b, 0)),
     bell: () => R.bell,
     bellUnread: () => R.bellUnread,
@@ -934,10 +953,10 @@ if (REMOTE) {
     bumpUnread: () => {},
     bumpPartnerInbox: () => {},
     guestThreads: () => [...R.guests].sort((x, y) => new Date(y.messages.at(-1)?.time || 0) - new Date(x.messages.at(-1)?.time || 0)),
-    shopReply: (guestId, m) => {
-      R.guests.find((t) => t.id === guestId)?.messages.push({ ...m, from: 'shop' }); emit();
-      asShop(`/partner/threads/${guestId}/messages`, { method: 'POST', body: { body: m.text } }).then(() => sync('threads')).catch(() => sync('partner'));
-    },
+    /** the shop's answer → the message as the server kept it; it throws when it did not go (bug S-0365: it used to say "sent") */
+    shopReply: (guestId, text, key) => repliedTo(guestId, asShop(`/partner/threads/${guestId}/messages`, { method: 'POST', body: { body: text }, key })),
+    sendShopPicture: (guestId, file, key) => { const fd = new FormData(); fd.append('file', file); return repliedTo(guestId, asShop(`/partner/threads/${guestId}/images`, { method: 'POST', body: fd, key })); },
+    shopChatPicture: (id) => blobUrl(`/partner/threads/images/${id}`, myShop()?.shopId),
     partnerUnread: (guestId) => (guestId ? R.guests.find((t) => t.id === guestId)?.unread || 0 : R.guests.reduce((n, t) => n + t.unread, 0)),
     partnerReviews: async ({ filter = 'all', offset = 0, limit = 20 } = {}) => {
       const r = await asShop(`/partner/reviews?${qs({ filter, offset, limit })}`);
