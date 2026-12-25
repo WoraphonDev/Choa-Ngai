@@ -93,7 +93,7 @@ export default function bookingPage({ rate }) {
       const cant = b.status === 'confirmed' && !!overbookingOf(b)?.cannotSupply, lead = ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);   // as partner.js mayEdit
       const cut = commission(b);
       return `
-      <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? cancelledLine(b, dTime(b.cancelledAt), BRAND) : ''))}</span>
+      <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? `${cancelledLine(b, dTime(b.cancelledAt), BRAND)}${b.movedTo ? ` · ${T('ลูกค้าย้ายไปร้านอื่น')}` : ''}` : ''))}</span>
         ${b.createdAt ? `<small class="cn-muted">${T('จองเมื่อ {time}', { time: dTime(b.createdAt) })}</small>` : ''}</div>
       <div class="cn-book cn-book--trip">
         <div class="cn-book__main">

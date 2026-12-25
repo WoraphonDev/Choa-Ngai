@@ -19,6 +19,7 @@ import { lateReturnReminders } from './lib/late-return.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
 import { dayWord, when } from './lib/notify.js';
+import { extendOpen } from './lib/extension.js';
 
 /* the bell's day: sent from hours.pickup before to 2 hours before, so it may be today (or, set longer, neither) */
 const dayOf = (at, en) => ({ day: dayWord(at, en), at: when(at, en) });
@@ -175,7 +176,7 @@ export function createReminders({ worker, storage = null, log = console, every =
           const trips = rule.key === 'pickup' ? await tripIdeas(tx, b) : [];
           const extras = rule.key === 'pickup' && new Date(b.pickAt) - Date.now() > cutoff * 36e5 ? await addonIdeas(tx, b) : [];   // still in time to add (booking.addons_cutoff_hours)
           await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
-                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras, addonsCutoffHours: cutoff } : {}) })})`;
+                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(rule.key === 'return' && { extendOpen: await extendOpen(tx) }), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras, addonsCutoffHours: cutoff } : {}) })})`;
           n++;
         }
         return n;

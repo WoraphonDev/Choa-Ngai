@@ -195,7 +195,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   rules: b.rules || null, rulesAsBooked: !!b.rulesAsBooked,   // the shop's rules as booked (0065): the booking page and the return's charges
   packageOff: baht(b.packageDiscount) || 0, package: b.packageId ? { id: b.packageId } : null,   // booked as a package: its discount (0026)
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */
-  pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId ? true : null,
+  pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId || b.moved ? true : null,   // moved: all the first shop is told
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
   overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late, cannotSupply: !!b.overbooking.cannotSupply } : null, supplyReason: b.cannotSupplyReason || '',
   taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details
