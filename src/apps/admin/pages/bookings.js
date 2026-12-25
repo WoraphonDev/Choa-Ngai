@@ -15,7 +15,9 @@ import { openCustomer } from './customers.js';
 import { errorText } from '../../../error-words.js';
 
 const FILTERS = [['all', 'ทั้งหมด'], ['awaiting_payment', 'รอจ่าย'], ['payment_expired', 'หมดเวลาจ่าย'], ['confirmed', 'รอรับรถ'], ['overdue', 'เลยเวลารับรถ'], ['overbooked', 'ร้านไม่มีรถให้'], ['picked_up', 'กำลังเช่า'], ['return_overdue', 'เลยวันคืน ร้านไม่บันทึก'], ['returned', 'คืนแล้ว'], ['cancelled', 'ยกเลิก'], ['no_show', 'ไม่มา']];
-const EVENT = { created: 'จอง', payment_confirmed: 'จ่ายค่าจองแล้ว ยืนยันการจอง', payment_expired: 'หมดเวลาจ่าย ปล่อยรถ', cancelled: 'ยกเลิก', dates_changed: 'เปลี่ยนวัน', picked_up: 'ส่งมอบรถ', returned: 'คืนรถ', no_show: 'บันทึกว่าไม่มารับรถ',
+/* how a request for more days stands (0099) */
+const EXT = { waiting: 'รอร้านตอบ', accepted: 'ร้านยืนยัน', declined: 'ร้านไม่รับ', sold_out: 'รถไม่พอตอนร้านยืนยัน', withdrawn: 'ลูกค้าถอน', expired: 'ร้านไม่ตอบจนถึงเวลาคืน', closed: 'คืนรถก่อน' };
+const EVENT = { extension_asked: 'ขอเช่าต่อ', extension_ended: 'คำขอเช่าต่อ', created: 'จอง', payment_confirmed: 'จ่ายค่าจองแล้ว ยืนยันการจอง', payment_expired: 'หมดเวลาจ่าย ปล่อยรถ', cancelled: 'ยกเลิก', dates_changed: 'เปลี่ยนวัน', picked_up: 'ส่งมอบรถ', returned: 'คืนรถ', no_show: 'บันทึกว่าไม่มารับรถ',
   pms_sent: 'ส่งเข้า PMS ของร้าน', pms_conflict: 'จองซ้อน: PMS ไม่มีรถว่าง', conflict_settled: 'ร้านจัดการจองซ้อน', conflict_escalated: 'จองซ้อนเกินเวลา แจ้งลูกค้าแล้ว', moved: 'ย้ายไปร้านอื่น', cannot_supply: 'ร้านแจ้งว่าจัดรถให้ไม่ได้', no_show_undone: 'แก้ไม่มารับ กลับเป็นยืนยันแล้ว' };
 const LICENCE = { th: 'ใบขับขี่รถจักรยานยนต์ไทย', idp: 'ใบขับขี่สากล (IDP) ประเภท A', none: '<b>ยังไม่มีใบขับขี่</b>' };
 const ACTOR = { guest: 'ลูกค้า', shop: 'ร้าน', platform: BRAND, system: 'ระบบ' };
@@ -77,7 +79,7 @@ const problem = (e) => SAY[e.code] || (e.body?.issues ? 'ข้อมูลบ�
 const eventLine = (e) => {
   const a = e.after || {};
   const byTeam = e.actorType === 'platform';
-  const what = `${byTeam && e.kind === 'returned' ? 'กดคืนรถแทนร้าน' : EVENT[e.kind] || esc(e.kind)}${byTeam && a.who ? ` · ${WHO_TEXT[a.who] || ''}` : ''}${(byTeam || e.kind === 'cannot_supply') && a.reason ? ` · ${esc(a.reason)}` : ''}${a.movedTo ? ` · การจองใหม่ ${esc(a.movedTo)}` : ''}${a.how === 'not_answered' ? ' · ลูกค้าไม่ได้เลือกจนถึงเวลารับรถ' : ''}${a.handover === 'not_recorded' ? ' · ไม่ได้บันทึกเลขไมล์ น้ำมัน และมัดจำ' : ''}${a.waived ? ` · ยกเว้นค่ายกเลิก ${satang(a.waived)} (${esc(a.waiveReason || '')})` : ''}`;
+  const what = `${byTeam && e.kind === 'returned' ? 'กดคืนรถแทนร้าน' : EVENT[e.kind] || esc(e.kind)}${e.kind === 'extension_ended' ? `: ${EXT[a.status] || esc(a.status)}` : ''}${e.kind.startsWith('extension_') && a.days ? ` ${Number(a.days)} วัน` : ''}${byTeam && a.who ? ` · ${WHO_TEXT[a.who] || ''}` : ''}${(byTeam || e.kind === 'cannot_supply') && a.reason ? ` · ${esc(a.reason)}` : ''}${a.movedTo ? ` · การจองใหม่ ${esc(a.movedTo)}` : ''}${a.how === 'not_answered' ? ' · ลูกค้าไม่ได้เลือกจนถึงเวลารับรถ' : ''}${a.handover === 'not_recorded' ? ' · ไม่ได้บันทึกเลขไมล์ น้ำมัน และมัดจำ' : ''}${a.waived ? ` · ยกเว้นค่ายกเลิก ${satang(a.waived)} (${esc(a.waiveReason || '')})` : ''}`;
   return { at: e.createdAt, team: byTeam, html: `${what}<small>${byTeam && e.staff ? `${esc(e.staff)} (ทีมงาน)` : ACTOR[e.actorType] || esc(e.actorType)} · ${when(e.createdAt)}</small>` };
 };
 const noteLine = (n) => ({ at: n.createdAt, team: true,
@@ -171,7 +173,8 @@ export const bookingPage = {
       <div class="cn-bk3"><div class="cn-bk3__main">
         <section class="gk-card cn-bk3__trip"><h2 class="cn-h3">วันและรถ</h2>${kv([
           ['ร้าน', `<a href="${linkTo('customer', `search/${b.shopSlug}`)}" target="_blank" rel="noopener">${esc(b.shopName)}</a> · <a href="tel:${esc(b.shopPhone)}">${esc(b.shopPhone)}</a>`],
-          ['รับรถ', when(b.pickAt)], ['คืนรถ', `${when(b.returnAt)} · ${b.rentalDays} วัน`],
+          ['รับรถ', when(b.pickAt)], ['คืนรถ', `${when(b.returnAt)} · ${b.rentalDays + b.extension.usedDays} วัน${b.extension.returnWas ? ` <small class="cn-muted">(จอง ${b.rentalDays} วัน เดิม ${when(b.extension.returnWas)} เช่าต่อ ${b.extension.usedDays} วัน)</small>` : ''}`],
+          ['picked_up', 'returned'].includes(b.status) && ['วันต่อฟรี', `ใช้ ${b.extension.usedDays} จาก ${b.extension.freeDays} วัน`],
           ...b.items.map((i) => ['รถ', `${i.quantity} × ${esc(i.modelName)} <small class="cn-muted">(${esc(i.planName)})</small>`]),
           ...b.addons.map((a) => ['บริการเสริม', `${esc(a.name)} · ${satang(a.lineAmount)}`]),
           b.deliveryAddress && ['ส่งรถที่', esc(b.deliveryAddress)], b.specialRequest && ['คำขอพิเศษ', esc(b.specialRequest)],
@@ -188,6 +191,7 @@ export const bookingPage = {
         <section class="gk-card cn-bk3__money"><h2 class="cn-h3">เงิน</h2>${kv([
           ['ค่าเช่า', satang(b.rentAmount)], b.addonsAmount && ['บริการเสริม', satang(b.addonsAmount)], b.discountAmount && ['ส่วนลด', `−${satang(b.discountAmount)}`],
           ['รวม', `<b>${satang(b.totalAmount)}</b>`], Number(b.payNowAmount) > 0 && ['จ่ายออนไลน์', satang(b.payNowAmount)], ['ชำระที่ร้าน', satang(b.payAtShopAmount)], ['มัดจำที่ร้าน', satang(b.depositAmount)],
+          b.extension.usedDays > 0 && ['ค่าเช่าส่วนต่อ (ที่ร้าน)', `<b>${satang(b.extension.amount)}</b> <small class="cn-muted">แยกจากยอดรวม ไม่คิดค่าคอม</small>`],
           ['ค่าคอมมิชชัน', `${satang(b.commissionAmount)} (${Math.round(Number(b.commissionRate) * 100)}%)`],
           b.cancelFee != null && b.status === 'cancelled' && ['ค่ายกเลิกของร้าน', satang(b.cancelFee)],
           /* held for its booking fee: how much, and until when · never paid: nothing to give back */
@@ -197,6 +201,7 @@ export const bookingPage = {
           s.bookingFee?.paidAt && ['ค่าจองที่จ่ายแล้ว', satang(s.bookingFee.paidAmount)],
           ...(s.dateChanges || []).map((d) => [{ awaiting_payment: 'รอจ่ายส่วนต่าง', paid: 'จ่ายส่วนต่างแล้ว', expired: 'ส่วนต่างหมดเวลา', cancelled: 'เลิกขอเปลี่ยนวัน' }[d.status],
             `${satang(d.dueAmount)} <small class="cn-muted">เปลี่ยนเป็น ${when(d.pickAt)} – ${when(d.returnAt)}${d.status === 'awaiting_payment' ? ` · จ่ายก่อน ${when(d.expiresAt)} วันเดิมยังมีผล` : ''}</small>`]),
+          ...(s.extensions || []).map((x) => ['คำขอเช่าต่อ', `${EXT[x.status]} · ${satang(x.totalAmount)} <small class="cn-muted">ต่อ ${x.days} วัน คืน ${when(x.returnAt)} (เดิม ${when(x.fromAt)}) · ขอเมื่อ ${when(x.createdAt)}${x.endedAt ? ` · จบ ${when(x.endedAt)}` : ''}</small>`]),
           s.bookingFee?.paidAt && ['cancelled', 'no_show'].includes(b.status) && ['ค่าจองที่ต้องคืน', b.movedToBookingId ? 'ไปกับการจองใหม่' : s.feeRefund ? `<b>${satang(s.feeRefund.amount)}</b> <small class="cn-muted">(ยังไม่ได้โอน)</small>` : 'ไม่คืน'],
           b.freeCancelUntil && ['ยกเลิกฟรีถึง', when(b.freeCancelUntil)],
         ])}</section>

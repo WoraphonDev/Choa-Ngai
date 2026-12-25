@@ -387,7 +387,7 @@ table('booking', 'booking_guests', 'ผู้ขับขี่หลักข�
 
 table('booking', 'booking_events', 'ประวัติของการจอง (สร้าง เปลี่ยนวัน ยกเลิก รับรถ ส่ง PMS) เขียนเพิ่มอย่างเดียว',
       [ID_SEQ(), SHOP(), F('booking_id', 'uuid', '', 'FK', False, 'การจอง', ref='booking.bookings')],
-      [F('kind', 'text', 20, '', False, 'เหตุการณ์', values=['created', 'dates_changed', 'cancelled', 'picked_up', 'returned', 'no_show', 'pms_sent', 'pms_conflict', 'conflict_settled', 'cannot_supply', 'no_show_undone']),
+      [F('kind', 'text', 20, '', False, 'เหตุการณ์', values=['created', 'dates_changed', 'cancelled', 'picked_up', 'returned', 'no_show', 'pms_sent', 'pms_conflict', 'conflict_settled', 'cannot_supply', 'no_show_undone', 'extension_asked', 'extension_ended']),
        F('actor_type', 'text', 10, '', False, 'ใครทำ', values=['guest', 'shop', 'platform', 'system']),
        F('before', 'jsonb', '', '', True, 'ค่าก่อนเปลี่ยน'),
        F('after', 'jsonb', '', '', True, 'ค่าหลังเปลี่ยน'),
@@ -933,6 +933,23 @@ table('booking', 'date_changes', 'คำขอเปลี่ยนวันท�
       footer='std', checks=[('period', 'return_at > pick_at', ''), ('paid', "case when status = 'paid' then num_nulls(paid_at, paid_via) = 0 else num_nonnulls(paid_at, paid_via) = 0 end", ''), ('ended', "(status = 'awaiting_payment') = (ended_at is null)", '')],
       status='มีแล้ว (migration 0095) · unique index: การจองละ 1 คำขอที่ awaiting_payment', rls=False, since='0095_date_changes', manual=True)
 
+table('booking', 'extensions', 'คำขอเช่าต่อด้วยวันต่อฟรี (0099) · รอร้านได้การจองละ 1 คำขอ · ค่าเช่าส่วนต่อจ่ายที่ร้าน แยกจากยอดของการจอง ไม่คิดค่าคอมและไม่มีค่าจอง · เขียนผ่านฟังก์ชันเท่านั้น',
+      [ID(), SHOP(desc='ร้านของการจอง'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเช่าต่อ ต่อได้ทั้งการจองเท่านั้น', ref='booking.bookings')],
+      [F('status', 'text', '', '', False, 'waiting = รอร้านตอบ · accepted = ร้านยืนยัน วันคืนรถเปลี่ยนแล้ว · declined = ร้านไม่รับ · sold_out = ร้านกดยืนยันแต่รถไม่พอ · withdrawn = ลูกค้าถอน · expired = ถึงเวลาคืนเดิมโดยร้านไม่ตอบ · closed = คืนรถไปก่อน', default="'waiting'", values=['waiting', 'accepted', 'declined', 'sold_out', 'withdrawn', 'expired', 'closed']),
+       F('from_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถตอนขอ คำขอหมดอายุที่เวลานี้พอดี'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่ที่ขอ'),
+       F('days', 'smallint', '', '', False, 'จำนวนวันที่ต่อ นับทีละ 24 ชั่วโมงจาก from_at เศษของวันนับเป็น 1 วัน', check='days >= 1'),
+       F('held_days', 'date[]', '', '', False, 'วันในปฏิทินรถของส่วนต่อ เท่ากับจำนวนวันที่คิดเงิน · ตัดรถเมื่อร้านยืนยัน'),
+       F('lines', 'jsonb', '', '', False, 'ค่าเช่าส่วนต่อแยกบรรทัด [{ kind, name, nameEn, qty, perDay, amount }] ราคาตอนจอง (สตางค์)'),
+       money('rent_amount', 'ค่าเช่ารถส่วนต่อ (สตางค์) = ราคาต่อวันตอนจอง × จำนวนคัน × วันที่ต่อ'),
+       money('addons_amount', 'บริการเสริมแบบคิดต่อวันของส่วนต่อ (สตางค์)'),
+       F('total_amount', 'bigint', '', '', False, 'รวมที่จ่ายที่ร้านเพิ่ม (สตางค์)', money=True),
+       F('ended_at', 'timestamptz', '', '', True, 'คำขอจบเมื่อ · accepted = เวลาที่ร้านยืนยัน'),
+       F('answered_by', 'uuid', '', 'FK', True, 'คนของร้านที่ยืนยันหรือไม่รับ', ref='core.users'),
+       F('tax_invoice_id', 'uuid', '', 'FK', True, 'ใบกำกับภาษีที่มีส่วนต่อนี้ อยู่ได้ใบเดียว · Null = ยังไม่เคยออก', ref='booking.tax_invoices')],
+      footer='std', checks=[('later', 'return_at > from_at', ''), ('days', 'cardinality(held_days) = days and days = ceil(extract(epoch from return_at - from_at) / 86400)', ''), ('total', 'total_amount = rent_amount + addons_amount', ''), ('ended', "(status = 'waiting') = (ended_at is null)", ''), ('paper', "tax_invoice_id is null or status = 'accepted'", '')],
+      status='มีแล้ว (migration 0099) · unique index: การจองละ 1 คำขอที่ waiting', rls=False, since='0099_extensions', manual=True)
+
 table('booking', 'request_keys', 'รหัสกันจองซ้ำของแต่ละคำขอจอง (0089) · ส่งซ้ำได้การจองเดิม รหัสเดิมเนื้อหาต่าง = ปฏิเสธ · ผูกกับบัญชีลูกค้า คนอื่นอ่านไม่ได้ · ลบหลัง 30 วัน (server/reminders.js)',
       [ID(), F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่ส่งคำขอ', ref='core.users')],
       [F('request_key', 'uuid', '', '', False, 'รหัสสุ่มที่เว็บสร้างต่อการกดยืนยัน 1 ครั้ง (header Idempotency-Key)'),
@@ -943,7 +960,7 @@ table('booking', 'request_keys', 'รหัสกันจองซ้ำขอ�
       status='มีแล้ว (migration 0089)', rls=False, since='0089_request_keys', manual=True)
 
 table('booking', 'tax_invoices', 'คำขอใบกำกับภาษีเต็มรูปของการจอง (0082) · การจองละ 1 คำขอที่ใช้อยู่ · ร้านเป็นผู้ออกเอกสาร ออกแล้วแก้ไม่ได้ · มีได้เฉพาะร้านที่จด VAT และ ภ.พ.20 ผ่านการตรวจ · เห็นเฉพาะลูกค้าเจ้าของการจอง เจ้าของร้าน และผู้จัดการ (พนักงานร้านและทีมงานไม่เห็นข้อมูลผู้ซื้อ)',
-      [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'), SHOP(desc='ร้านที่ต้องออกเอกสาร (ตรงกับร้านของการจอง)'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเอกสาร', ref='booking.bookings')],
+      [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'), SHOP(desc='ร้านที่ต้องออกเอกสาร (ตรงกับร้านของการจอง)'), F('booking_id', 'uuid', '', 'FK', True, 'Null = ใบเพิ่มเฉพาะส่วนเช่าต่อ ดู later_booking_id · การจองที่ขอเอกสาร', ref='booking.bookings')],
       [F('buyer_type', 'text', '', '', False, 'person = บุคคลธรรมดา · company = นิติบุคคล', values=['person', 'company']),
        F('buyer_name', 'text', 200, '', True, 'ชื่อผู้ซื้อที่ขึ้นในเอกสาร'),
        F('buyer_tax_id', 'text', 13, '', True, 'เลขประจำตัวผู้เสียภาษี 13 หลัก · บังคับเมื่อเป็นนิติบุคคล · API ตรวจหลักสุดท้าย'),
@@ -1104,7 +1121,7 @@ table('shop', 'contact_notes', 'บันทึกการติดต่อข
 
 table('shop', 'notify_prefs', 'การแจ้งเตือนที่แต่ละคนในทีมร้านเลือก (0060) · หนึ่งแถวต่อคน ต่อร้าน ต่อเรื่อง · ไม่มีแถว = ค่าเริ่มต้น: กระดิ่งทุกเรื่อง อีเมลเฉพาะเจ้าของและผู้จัดการ (ยกเว้นข้อความ รีวิว คำถาม) · จองซ้อนและเรื่องจากทีมงานปิดไม่ได้ (shop.notify_wants) · แต่ละคนแก้ของตัวเองที่หน้า การแจ้งเตือน ในเว็บร้าน',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้าน', ref='shop.shops'), F('user_id', 'uuid', '', 'FK', False, 'คนในทีมร้านเจ้าของการตั้งค่า', ref='core.users')],
-      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · overbooking จองซ้อน · tax_invoice ขอใบกำกับภาษี · return_overdue ยังไม่ได้กดคืนรถ (0087) · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
+      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · booking_extension ขอเช่าต่อ · overbooking จองซ้อน · tax_invoice ขอใบกำกับภาษี · return_overdue ยังไม่ได้กดคืนรถ (0087) · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
          values=['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'return_overdue', 'tour_booked', 'tour_cancelled', 'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice']),
        F('email', 'boolean', '', '', False, 'ส่งอีเมลเรื่องนี้ถึงคนนี้'),
        F('bell', 'boolean', '', '', False, 'แจ้งในกระดิ่งของเว็บร้าน')],
@@ -1328,6 +1345,7 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
 ACCESS = {
     'content.area_contents': dict(grant='read'),
     'booking.date_changes': dict(via=('booking.bookings', 'booking_id'), grant='read'),
+    'booking.extensions': dict(via=('booking.bookings', 'booking_id'), grant='read'),
     'booking.fee_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as booking_fees: never with a shop open
     'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff
     'core.users': dict(self_row=True),
@@ -1399,7 +1417,10 @@ LATER = {
         F('free_cancel_hours', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง · Null = ไม่คืนเงิน', nonneg=True, since='0022_cancel_policy'),
         F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · 0 = ไม่มีค่ายกเลิกของร้าน (ทุกการจองตั้งแต่ 0093) · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
         F('cancel_terms_at', 'timestamptz', '', '', True, 'เวลาที่คัดลอกเงื่อนไข (ตอน insert)', since='0022_cancel_policy')],
+    ('booking', 'tax_invoices'): [
+        F('later_booking_id', 'uuid', '', 'FK', True, 'การจองของใบที่ออกเพิ่มเฉพาะส่วนเช่าต่อ หลังใบแรกออกแล้ว (booking_id เป็น Null) · ค้างได้การจองละ 1 คำขอ', ref='booking.bookings', since='0099_extensions')],
     ('booking', 'bookings'): [
+        F('extend_free_times', 'numeric', '', '', False, 'เพดานวันเช่าต่อฟรี (เท่าของ rental_days) ณ วันจอง · จำนวนวันปัดลง · การจองก่อน 0099 = 1', default='1', nonneg=True, since='0099_extensions'),
         F('unconfirmed', 'boolean', '', '', False, 'true = ยังไม่เคยยืนยัน เพราะยังไม่ได้จ่ายค่าจอง (awaiting_payment, payment_expired หรือยกเลิกก่อนจ่าย) · ร้านไม่เห็นแถวนี้ (RLS) และไม่นับเป็นการจองในรายงาน · เปลี่ยนเป็น false ได้ทาง booking.confirm_paid เท่านั้น', default='false', since='0088_payment_holds'),
         F('overbooked_at', 'timestamptz', '', '', True, 'PMS ปฏิเสธเมื่อไร (จองซ้อน)', since='0018_pms_server'),
         F('overbooking_deadline', 'timestamptz', '', '', True, 'ร้านต้องจัดการจองซ้อนก่อนเวลานี้ (sys.settings pms.overbooking_*)', since='0018_pms_server'),
