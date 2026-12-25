@@ -52,8 +52,8 @@ describe('the kit\'s small text', () => {
 describe('ลงทะเบียนร้านเช่า (/partner/#/join) for an account that has a shop', () => {
   const main = read('src/apps/partner/main.js');
   /* the menu lists handed to the kit: nav for an account without a shop, nav for one with a shop, end */
-  const nav = main.slice(main.indexOf('  nav: joining ?'), main.indexOf('  end: ')), end = main.slice(main.indexOf('  end: '), main.indexOf('  user: account('));
-  const [applying, shop] = [nav.slice(0, nav.indexOf('] : ')), nav.slice(nav.indexOf('] : '))];
+  const nav = main.slice(main.indexOf(' : joining ? [{'), main.indexOf('  end: ')), end = main.slice(main.indexOf('  end: '), main.indexOf('  user: account('));
+  const [applying, shop] = [nav.slice(0, nav.indexOf('] : pending')), nav.slice(nav.indexOf('] : pending'))];
 
   it('is in no menu list: the sidebar, "เพิ่มเติม" on a phone and ⌘K all draw from these', () => {
     assert.ok(shop.includes("id: 'overview'") && end.includes("id: 'customer-site'"));   // the slices are the right ones
@@ -63,7 +63,7 @@ describe('ลงทะเบียนร้านเช่า (/partner/#/join) 
 
   it('is still the menu and the home of an account that is applying', () => {
     assert.match(applying, /id: 'join'/);
-    assert.match(main, /home: joining \? 'join' : 'overview'/);
+    assert.match(main, /home: securing \? 'sign-in' : joining \? 'join' : 'overview'/);
   });
 
   it('still opens, for a shop that is open and one waiting to open: the kit\'s own router finds it', () => {

@@ -58,7 +58,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   }
   if (requireValue('PASSKEY_RP_ID')) {
     const rp = env.PASSKEY_RP_ID.trim().toLowerCase();
-    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl], ['PARTNER_URL', partner]]) {
+    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl]]) {   // not PARTNER_URL: the shop site's passkeys are tied to its own host name
       if (url && url.hostname !== rp && !url.hostname.endsWith('.' + rp)) errors.push(`PASSKEY_RP_ID must cover ${name}`);
     }
   }

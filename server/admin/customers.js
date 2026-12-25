@@ -4,6 +4,8 @@
      POST /customers/:id/block           { reason } — no new bookings anywhere (POST /api/bookings answers customer_blocked)
      POST /customers/:id/unblock         { reason }
      POST /customers/:id/notes           { body } — the team's own note, the customer never sees it
+     POST /customers/:id/shop-sign-in/reset { reason } — an admin clears how the person signs in to the shop site (lost phone and
+                                         backup codes): they start again with an emailed code (0084, lib/shop-sign-in.js)
      GET  /complaints                    the queue: open, mine, nobody on it yet, closed
      POST /complaints                    { bookingRef, raisedBy, kind, title, detail, amount } — the team opens it for whoever called
      GET  /complaints/:ref               the case with the booking's hand-over record (0054) as its evidence, and its timeline
@@ -31,7 +33,7 @@ const OUTCOMES = ['shop_right', 'partial_refund', 'full_refund', 'customer_pays'
 const WITH_AMOUNT = ['partial_refund', 'full_refund', 'customer_pays'];
 const like = (s) => `%${s.replace(/[%_\\]/g, '\\$&')}%`;
 
-export function mountCustomers(r, { db, as, audit, storage }) {
+export function mountCustomers(r, { db, as, audit, storage, tell, adminRisky }) {
   /* ---------- customers ---------- */
   const stats = (tx) => tx`
     select count(*)::int as bookings,
@@ -75,9 +77,16 @@ export function mountCustomers(r, { db, as, audit, storage }) {
     if (!u) fail(404, 'not_found');
     return u;
   };
+  /* how they sign in to the shop site, for someone who works for a shop or has set it up: { shops, set, passkeys, app }, else null */
+  const shopSignInOf = async (tx, id) => {
+    const shops = await tx`select s.name_th as name, m.role from shop.shop_members m join shop.shops s on s.id = m.shop_id where m.user_id = ${id} and m.archived_at is null order by s.name_th`;
+    const [x] = await tx`select a."shopTwoFactorEnabled" as set, (select count(*) from auth."shopPasskey" k where k."userId" = a.id)::int as passkeys,
+                                exists (select 1 from auth."shopTwoFactor" t where t."userId" = a.id and t.verified) as app from auth."user" a where a.id = ${String(id)}`;
+    return shops.length || x?.set ? { shops, set: !!x?.set || x?.passkeys > 0, passkeys: x?.passkeys ?? 0, app: !!x?.app } : null;
+  };
   r.get('/customers/:id', (c) => as(db, c, async (tx) => {
     const u = await customerOf(tx, parse(uuid, c.req.param('id')));
-    const [[s], bookings, blocks, notes, cases, [lic]] = await Promise.all([
+    const [[s], bookings, blocks, notes, cases, [lic], signIn] = await Promise.all([
       tx`${stats(tx)} from booking.bookings b where b.customer_id = ${u.id}`,
       tx`select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, s.name_th as shop,
                 (select string_agg(m.name, ', ' order by m.name) from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as models
@@ -90,9 +99,27 @@ export function mountCustomers(r, { db, as, audit, storage }) {
       tx`select x.ref_no, x.title, x.status, x.created_at, s.name_th as shop from booking.complaints x join shop.shops s on s.id = x.shop_id
          where x.customer_id = ${u.id} and x.archived_at is null order by x.created_at desc`,
       tx`select g.licence_type from booking.booking_guests g join booking.bookings b on b.id = g.booking_id where b.customer_id = ${u.id} order by g.created_at desc limit 1`,
+      shopSignInOf(tx, u.id),
     ]);
-    return c.json({ customer: { ...u, licenceType: lic?.licenceType ?? null, ...s, spent: Number(s.spent) }, bookings, blocks, notes, complaints: cases });
+    return c.json({ customer: { ...u, licenceType: lic?.licenceType ?? null, ...s, spent: Number(s.spent) }, bookings, blocks, notes, complaints: cases, shopSignIn: signIn });
   }));
+
+  /* someone of a shop with neither their phone nor a backup code left: an admin, once sure who is asking, clears their ways
+     in to the shop site and signs them out there. The next sign-in there is their first again. Risky: a reason, a sign-in in
+     the last 10 minutes, the history, and an email to the account's owner */
+  r.post('/customers/:id/shop-sign-in/reset', async (c) => {
+    adminRisky(c);
+    const id = parse(uuid, c.req.param('id')), why = parse(z.object({ reason }), await body(c)).reason;
+    if (id === c.get('userId')) fail(409, 'self');   // another admin does it, as with the team's own access (staff.js)
+    return as(db, c, async (tx) => {
+      const u = await customerOf(tx, id), before = await shopSignInOf(tx, id);
+      if (!before?.set) fail(409, 'shop_sign_in_not_set');
+      const [gone] = await tx`select * from auth.reset_shop_sign_in(${id})`;
+      await audit(tx, c, { action: 'shop.sign_in_reset', entityType: 'core.users', entityId: id, before: { passkeys: gone.passkeys, app: gone.app }, after: { passkeys: 0, app: false }, why, risky: true });
+      await tell(tx, id, 'email.shop_sign_in', { what: 'reset', lang: u.language === 'en' ? 'en' : 'th' });
+      return c.json({ ok: true, shopSignIn: await shopSignInOf(tx, id) });
+    });
+  });
 
   r.post('/customers/:id/block', async (c) => {
     const id = parse(uuid, c.req.param('id')), why = parse(z.object({ reason }), await body(c)).reason;

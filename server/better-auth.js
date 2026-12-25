@@ -4,6 +4,7 @@
    - two-step sign-in (two-factor, chosen by each person on their security page): someone who turned it on types a
      6-digit number from an authenticator app (or a backup code) after the email or SMS code. Passkeys, Google and LINE
      are not asked again. 0043_two_factor.sql
+   - the shop site on its own address asks for more, and keeps its passkeys and app apart: lib/shop-sign-in.js
    - its tables live in the database schema "auth" (db/migrations/0004_better_auth.sql) and it reaches them as the
      worker role, since signing in happens before anyone is known; the API itself stays under RLS
    - a Better Auth user IS a core.users row: same id. Someone already in core.users (the sample data, or added by
@@ -26,6 +27,7 @@ import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
 import { STRONG, tokenOf, tokensOf } from './admin/session.js';
+import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
 
 /** Dev only: sign in as an existing user by email, no code. Returns the session token for Bearer use too. */
@@ -83,7 +85,7 @@ export const signInMethodOf = (path = '', ctx = null) => {
     return ['google', 'line'].includes(p) ? p : 'other';
   }
   return path.startsWith('/passkey/') ? 'passkey' : path === '/sign-in/email-otp' ? 'email' : path.startsWith('/phone-number/') ? 'phone'
-    : path === '/two-factor/verify-totp' || path === '/two-factor/verify-backup-code' ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
+    : ['/two-factor/verify-totp', '/two-factor/verify-backup-code', '/shop-sign-in/app/confirm'].includes(path) ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
 };
 /* the ways the back office takes: a passkey, Google, or a code plus the authenticator app (STRONG, server/admin/session.js) */
 
@@ -92,27 +94,32 @@ export const signInMethodOf = (path = '', ctx = null) => {
    their phone's app. The plugin's own step does the rest: it drops the new session, answers { twoFactorRedirect: true }
    and keeps a signed cookie for 10 minutes until /two-factor/verify-totp (or verify-backup-code) makes the session. */
 const CODE_SIGN_IN = new Set(['/sign-in/email-otp', '/phone-number/verify']);
+/* on the shop site Google and LINE are a first step as well: the same second step follows them */
+const FIRST_STEP = (forShops) => (ctx) => CODE_SIGN_IN.has(ctx.path ?? '') || (forShops && /^\/(callback\/|sign-in\/social$)/.test(ctx.path ?? ''));
 /* "remember this device for 30 days" skips the app's number on the next code sign-in, which would leave a team member
-   with a session the back office does not take. So for the team that cookie is ignored: their app is always asked.
+   with a session the back office does not take. So for the team that cookie is ignored: their app is always asked, and
+   so is everyone's on the shop site (the customer site makes the same cookie, and would let someone skip the step here).
    Runs just before the plugin's own step (same request headers, which every hook shares) */
 const TRUST = /^(?:__Secure-)?chounngang\.trust_device=/;
-const staffAlwaysAsked = (worker) => ({
+const alwaysAsked = (worker, { forShops = false } = {}) => ({
   id: 'chounngang-staff-two-step',
   hooks: {
     after: [{
-      matcher: (ctx) => CODE_SIGN_IN.has(ctx.path ?? ''),
+      matcher: FIRST_STEP(forShops),
       handler: createAuthMiddleware(async (ctx) => {
         const id = ctx.context.newSession?.user?.id, cookie = ctx.headers?.get('cookie');
         if (!id || !cookie || !cookie.split(/;\s*/).some((c) => TRUST.test(c))) return;
-        const [staff] = await worker`select 1 from core.platform_staff where user_id = ${id}::uuid and archived_at is null`;
+        const [staff] = forShops ? [true] : await worker`select 1 from core.platform_staff where user_id = ${id}::uuid and archived_at is null`;
         if (staff) ctx.headers.set('cookie', cookie.split(/;\s*/).filter((c) => !TRUST.test(c)).join('; '));
       }),
     }],
   },
 });
-const twoStep = () => {
-  const p = twoFactor({ issuer: 'เช่าง่าย', allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 } });
-  p.hooks.after = p.hooks.after.map((h) => ({ ...h, matcher: (ctx) => CODE_SIGN_IN.has(ctx.path ?? '') }));
+const twoStep = ({ forShops = false } = {}) => {
+  const p = twoFactor({ issuer: 'เช่าง่าย', allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 },
+    /* the shop site's own app and codes (0084): auth."shopTwoFactor" and "user"."shopTwoFactorEnabled" */
+    ...(forShops && { schema: { user: { fields: { twoFactorEnabled: 'shopTwoFactorEnabled' } }, twoFactor: { modelName: 'shopTwoFactor' } } }) });
+  p.hooks.after = p.hooks.after.map((h) => ({ ...h, matcher: FIRST_STEP(forShops) }));
   return p;
 };
 
@@ -123,13 +130,13 @@ const twoStep = () => {
 const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/revoke-session', '/revoke-other-sessions', '/list-accounts',
   '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
 const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
-export const authPathAllowed = (path = '') => AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p));
+export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops && /^\/(two-factor|shop-sign-in)\//.test(path) ? SHOP_AUTH_PATHS.has(path) : AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p)));
 /* turning the authenticator app on or off, new backup codes, adding or removing a passkey: only from a sign-in made in
    the last few minutes, as risky shop work (lib/reauth.js), so a session someone took cannot switch them (pentest round
    2, M12). A passkey added from an old session would give a fresh sign-in for every risky step and outlive "sign out
    everywhere" (FIX-01) */
 const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes',
-  '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
+  '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey', ...SHOP_FRESH_ONLY]);
 /* sign-ins whose answer would carry the new session's token (the browser gets it as a cookie) */
 const SIGNED_IN_BY = new Set(['/sign-in/email-otp', '/phone-number/verify', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/passkey/verify-authentication']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -254,8 +261,8 @@ export const signInAppOf = (headers, adminOrigin) => {
  * createAuth({ workerUrl, worker (postgres.js, BYPASSRLS), baseURL, secret, devLogin, sms (an SMS sender exists),
  *              onQueued (a code was queued: send now) })
  * partner: the shop site when it has its own address (lib/partner-site.js) · forShops: the instance for that address. It uses
- *   the same accounts, secret and passkeys (PASSKEY_RP_ID), but takes requests from the shop's pages only, and only sessions
- *   made there; the main one refuses those
+ *   the same accounts and secret, but passkeys and an authenticator app of its own (lib/shop-sign-in.js), takes requests from
+ *   the shop's pages only, and only sessions made there; the main one refuses those
  * → the Better Auth instance (auth.handler for /api/auth/*, auth.api.getSession for the session middleware)
  */
 export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = false, sms = false, onQueued = () => {}, log = console, env = process.env, rateLimit, partner = null, forShops = false }) {
@@ -271,8 +278,8 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
      sessions are marked 'admin', and passkeys work on both addresses: PASSKEY_RP_ID is the domain they share
      (example.com). Without ADMIN_URL nothing changes: one site, passkeys tied to its own host name */
   const adminOrigin = originOf(env.ADMIN_URL);
-  const rpID = env.PASSKEY_RP_ID || url.hostname;
-  for (const o of [url.origin, adminOrigin, partner?.origin].filter(Boolean)) {
+  const rpID = env.PASSKEY_RP_ID || url.hostname;   // the customer site and the back office. The shop site's is its own host name: see passkey() below
+  for (const o of [url.origin, adminOrigin].filter(Boolean)) {
     const host = new URL(o).hostname;
     if (host !== rpID && !host.endsWith(`.${rpID}`)) throw new Error(`PASSKEY_RP_ID (${rpID}) must be ${host} or a domain it ends with`);
   }
@@ -308,7 +315,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     hooks: {
       /* before a code is checked: tie an existing Better Auth row to the core.users row the email or phone belongs to */
       before: createAuthMiddleware(async (ctx) => {
-        if (!authPathAllowed(ctx.path)) throw new APIError('NOT_FOUND', { message: 'not_found', code: 'NOT_FOUND' });
+        if (!authPathAllowed(ctx.path, { forShops })) throw new APIError('NOT_FOUND', { message: 'not_found', code: 'NOT_FOUND' });
         /* a session of the other site opens nothing here, sign-in settings included (0083). ctx.request: a call from the
            browser; our own getSession is checked where it is used (auth.js session) */
         if (partner && ctx.request) {
@@ -352,11 +359,16 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       /* a session's token is what signs the browser in: it never goes out in an answer, only in its cookie. The device
          list and the current session show the session id instead (pentest round 2, M13 and L28) */
       after: createAuthMiddleware(async (ctx) => {
+        const hide = (x) => (x && typeof x === 'object' && 'token' in x ? { ...x, token: x.id } : x);
+        if (ctx.path === '/passkey/verify-registration') {   // asked to sign in with the new passkey too: the cookie does that
+          const made = ctx.context.returned;
+          if (made?.session?.token) { const { session: _s, user: _u, ...key } = made; return ctx.json(key); }
+          return;
+        }
         if (ctx.path !== '/list-sessions' && ctx.path !== '/get-session' && !SIGNED_IN_BY.has(ctx.path)) return;
         const out = ctx.context.returned;
         if (!out || out instanceof Response || isAPIError(out)) return;
-        if (SIGNED_IN_BY.has(ctx.path)) { if (!('token' in out)) return; const { token, ...rest } = out; return ctx.json(rest); }   // the cookie signs in
-        const hide = (x) => (x && typeof x === 'object' && 'token' in x ? { ...x, token: x.id } : x);
+        if (SIGNED_IN_BY.has(ctx.path)) { if (out.session) return ctx.json({ ...out, session: hide(out.session) }); if (!('token' in out)) return; const { token, ...rest } = out; return ctx.json(rest); }   // the cookie signs in
         if (Array.isArray(out)) return ctx.json(out.map(hide));
         if (out.session) return ctx.json({ ...out, session: hide(out.session) });
       }),
@@ -427,11 +439,17 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
           if (devLogin) log.info?.(`[dev] รหัส SMS ของ ${to}: ${code}`);
         },
       }),
-      passkey({ rpID, rpName: 'เช่าง่าย', origin: !forShops && adminOrigin ? [url.origin, adminOrigin] : own }),
-      staffAlwaysAsked(worker),
-      twoStep(),
+      /* the shop site's passkeys are its own (0084): a table no other site's sign-in touches, and its host name as the RP ID,
+         so a browser offers a shop only the ones made there. A shop's passkey signs in alone, so the device must check who holds
+         it (userVerification), and must find it without being told the account (residentKey) */
+      forShops ? passkey({ rpID: new URL(own).hostname, rpName: 'เช่าง่าย สำหรับร้าน', origin: own, schema: { passkey: { modelName: 'shopPasskey' } },
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })
+        : passkey({ rpID, rpName: 'เช่าง่าย', origin: adminOrigin ? [url.origin, adminOrigin] : own }),
+      alwaysAsked(worker, { forShops }),
+      twoStep({ forShops }),
       bearer(),
-      staffPasskeys(worker, { siteUrl: url.origin, secret, log }),
+      ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log })]
+        : [staffPasskeys(worker, { siteUrl: url.origin, secret, log })]),
       ...(devLogin ? [devSignIn(worker)] : []),
     ],
   });

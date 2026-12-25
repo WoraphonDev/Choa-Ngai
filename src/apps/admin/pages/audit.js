@@ -29,7 +29,7 @@ const LABEL = {
   'shop.team_role': 'ร้านเปลี่ยนบทบาทในทีม', 'shop.commission': 'เปลี่ยนค่าคอม', 'shop.commission_deal': 'ตั้งค่าคอมโปร', 'shop.commission_deal_cancel': 'ยกเลิกค่าคอมโปร',
   'shop.closing': 'หยุดรับจองเพื่อปิดร้าน', 'shop.closing_cancel': 'ยกเลิกการปิดร้าน', 'shop.close': 'ปิดร้านถาวร', 'shop.reopen': 'เปิดร้านที่ปิดแล้ว',
   'complaint.open': 'เปิดเรื่องร้องเรียน', 'complaint.update': 'แก้เรื่องร้องเรียน', 'complaint.close': 'ปิดเรื่องร้องเรียน', 'complaint.reopen': 'เปิดเรื่องร้องเรียนอีกครั้ง',
-  'customer.block': 'บล็อกลูกค้า', 'customer.unblock': 'เลิกบล็อกลูกค้า', 'review.reply': 'ร้านตอบรีวิว', 'review.reply_removed': 'ร้านลบคำตอบรีวิว',
+  'shop.sign_in_reset': 'ล้างวิธีเข้าเว็บร้าน', 'customer.block': 'บล็อกลูกค้า', 'customer.unblock': 'เลิกบล็อกลูกค้า', 'review.reply': 'ร้านตอบรีวิว', 'review.reply_removed': 'ร้านลบคำตอบรีวิว',
   'question.answer': 'ร้านตอบคำถาม', 'question.answer_removed': 'ร้านลบคำตอบ', 'tip.create': 'ร้านเขียนเคล็ดลับ', 'tip.publish': 'เปิดเคล็ดลับ',
   'tip.unpublish': 'ซ่อนเคล็ดลับ', 'tip.withdraw': 'ร้านถอนเคล็ดลับ', 'application.needs_fix': 'ส่งใบสมัครกลับให้แก้',
   'catalog.create': 'เพิ่มในรายการกลาง', 'catalog.update': 'แก้รายการกลาง', 'catalog.archive': 'เอาออกจากรายการกลาง', 'catalog.restore': 'คืนในรายการกลาง', 'catalog.photo': 'เปลี่ยนรูปปกจุดหมาย', 'catalog.photo_reset': 'กลับไปใช้รูปเริ่มต้นของจุดหมาย',

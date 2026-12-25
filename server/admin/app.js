@@ -561,7 +561,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountInvoiceReceipts(r, { db, as, audit, adminOnly: adminRisky });
   mountStripeInvoiceWebhook(r, { db, as, audit });
   /* customers and complaints (server/admin/customers.js, 0055) */
-  mountCustomers(r, { db, as, audit, storage });
+  mountCustomers(r, { db, as, audit, storage, tell, adminRisky });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)

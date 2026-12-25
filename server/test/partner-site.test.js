@@ -3,7 +3,6 @@
    not starting in production without the address. The parts that need the database are skipped without its URLs. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { generateKeyPairSync, createHash, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +52,7 @@ test('the config check asks for the shop site\'s address', () => {
   assert.deepEqual(errors({}), ['Missing PARTNER_URL']);
   assert.match(errors({ PARTNER_URL: SITE })[0], /another host name/);
   assert.match(errors({ PARTNER_URL: `${SHOP}/partner/` })[0], /end with the host name/);
-  assert.match(errors({ PARTNER_URL: 'https://partner.other.test' })[0], /PASSKEY_RP_ID must cover PARTNER_URL/);
+  assert.deepEqual(errors({ PARTNER_URL: 'https://partner.other.test' }), []);   // the shop site's passkeys go by its own host name
   assert.match(errors({ PARTNER_URL: SHOP, PARTNER_HOST: 'shops.example.com' })[0], /PARTNER_HOST/);
 });
 
@@ -202,38 +201,6 @@ describe('signing in on two addresses', { skip: !ok && 'set DATABASE_URL, DATABA
       const r = await call(SITE, '/auth/passkey/generate-register-options', { cookie: a.cookie, headers });
       assert.deepEqual([r.status, r.json.code], [403, 'REAUTH_REQUIRED'], JSON.stringify(headers));
     }
-  });
-
-  it('a passkey added on the main site signs in on the shop site too, from that site\'s own page only', async () => {
-    const a = await signIn(SITE, 'reviewer3@example.com');
-    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-    const jwk = publicKey.export({ format: 'jwk' }), id = Buffer.from(`partner-site-${Date.now()}`);
-    /* the key as COSE: { 1: 2, 3: -7, -1: 1, -2: x, -3: y } */
-    const cose = Buffer.concat([Buffer.from('a5010203262001215820', 'hex'), Buffer.from(jwk.x, 'base64url'), Buffer.from('225820', 'hex'), Buffer.from(jwk.y, 'base64url')]);
-    const [{ who }] = await worker`select "userId" as who from auth.session where token = ${a.token}`;
-    /* the camelCase columns written out: connect() turns names into snake_case */
-    await worker.unsafe('insert into auth.passkey (id, name, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp", transports, "createdAt") values ($1,$2,$3,$4,$5,0,$6,true,$7,now())',
-      [crypto.randomUUID(), 'test', cose.toString('base64'), who, id.toString('base64url'), 'multiDevice', 'internal']);
-    try {
-      const use = async (at, page) => {
-        const o = await call(at, '/auth/passkey/generate-authenticate-options');
-        assert.deepEqual([o.status, o.json.rpId], [200, 'example.com']);
-        const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: o.json.challenge, origin: page, crossOrigin: false }));
-        const authData = Buffer.concat([createHash('sha256').update('example.com').digest(), Buffer.from([0x1d]), Buffer.alloc(4)]);
-        const signature = sign('sha256', Buffer.concat([authData, createHash('sha256').update(clientData).digest()]), privateKey);
-        const b64 = (x) => Buffer.from(x).toString('base64url');
-        return call(at, '/auth/passkey/verify-authentication', { method: 'POST', cookie: o.cookies.map((c) => c.split(';')[0]).join('; '),
-          body: { response: { id: b64(id), rawId: b64(id), type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: b64(clientData), authenticatorData: b64(authData), signature: b64(signature) } } } });
-      };
-      for (const [at, app] of [[SITE, 'site'], [SHOP, 'partner']]) {
-        const r = await use(at, at);
-        assert.equal(r.status, 200, `${at} ${JSON.stringify(r.json)}`);
-        const cookie = r.cookies.find((c) => c.includes('session_token=')).split(';')[0];
-        const [s] = await worker`select "signInApp" as app, "signInMethod" as method from auth.session where token in ${worker(tokensOf(new Headers({ cookie }), SECRET))}`;
-        assert.deepEqual({ ...s }, { app, method: 'passkey' });
-      }
-      assert.notEqual((await use(SHOP, SITE)).status, 200);   // signed for the customer site's page, handed to the shop site
-    } finally { await worker`delete from auth.passkey where "credentialID" = ${id.toString('base64url')}`; }
   });
 
   it('staff of one shop do not open another\'s, and an account without a shop sees only applying', async () => {

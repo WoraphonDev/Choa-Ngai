@@ -1581,6 +1581,27 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
   background: var(--gk-bg-2); border-radius: var(--gk-r-sm); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
 .cn-twofa__row { display: flex; gap: 8px; flex-wrap: wrap; }
 .cn-twofa__row > .gk-btn { flex: 1; }
+/* the shop site's own ways to sign in (partner-sign-in.js): setting up the first one, and the page to change them */
+.cn-shopin { display: grid; gap: 16px; max-width: 620px; }
+.cn-shopin > .cn-acc { margin-bottom: 0; }
+.cn-shopin__card { display: grid; gap: 12px; }
+.cn-shopin__card.is-first { border-color: var(--gk-accent); }
+.cn-shopin__card > *, .cn-shopin__card .cn-h3 { margin: 0; }
+.cn-shopin .cn-h3 svg { width: 20px; height: 20px; display: inline-block; vertical-align: -4px; margin-inline-end: 4px; color: var(--gk-accent-text); }
+.cn-shopin__card .cn-acc__head { flex-wrap: nowrap; align-items: flex-start; }
+.cn-shopin__card .cn-acc__head .gk-tag { flex: none; }
+.cn-shopin__small { display: flex; gap: 8px; margin: 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); }
+.cn-shopin__small svg { flex: none; width: 16px; height: 16px; margin-top: 3px; }
+.cn-shopin__steps { display: grid; gap: 16px; margin: 0; padding-inline-start: 1.4em; }
+.cn-shopin__steps > li::marker { font-weight: var(--gk-w-bold); color: var(--gk-accent-text); }
+.cn-shopin__steps .cn-twofa__scan { margin-top: 10px; }
+.cn-shopin__here { display: none; text-decoration: underline; color: var(--gk-accent-text); }
+@media (max-width: 760px) { .cn-shopin__here { display: inline; } }   /* the QR cannot be scanned with the phone it is on */
+.cn-shopin__acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.cn-shopin [hidden] { display: none !important; }
+.cn-shopin [data-app-box], .cn-shopin [data-codes-box] { margin-top: 12px; }
+.cn-signin__hint--after { margin-top: 0; }
+.gk-modal .cn-signin { padding-bottom: 10px; }
 .cn-acc__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--gk-line); }
 .cn-acc__row:last-of-type { border-bottom: 0; }
 .cn-acc__copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }

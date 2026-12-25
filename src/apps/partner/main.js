@@ -21,6 +21,8 @@ import team from './pages/partner-team.js';
 import invoices from './pages/partner-invoices.js';
 import business from './pages/partner-business.js';
 import taxInvoices from './pages/partner-tax-invoices.js';
+import signIn, { SHOP_SIGN_IN, mustSetUp } from './pages/partner-sign-in.js';
+import { askLogin } from '../../login.js';
 import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
 import { commissionPage } from '../commission-report.js';
 import { T, loadDicts } from '../../i18n.js';
@@ -49,6 +51,9 @@ const shopName = () => (store.remote ? store.me()?.shops?.[0]?.nameTh : store.sh
 const pending = store.remote && store.me()?.shops?.[0]?.status === 'pending';
 /* signed out, or an account with no shop: only the page to apply (pages/partner-join.js) */
 const joining = store.remote && !store.me()?.shops?.length;
+/* the account works for a shop, but was signed in with an emailed code alone: only the page that sets up a passkey or the app
+   (pages/partner-sign-in.js). The server gives this session nothing of the shop's (server/lib/shop-sign-in.js) */
+const securing = store.remote && mustSetUp();
 const waiting = () => store.shopBookingCounts()?.upcoming ?? store.shopBookings().filter((b) => b.status === 'confirmed').length;   // counted by the server while not all are loaded (D23)
 
 /* the language of this site (Thai unless chosen): the flag in the top bar. The first time an owner or a manager switches
@@ -75,13 +80,15 @@ const langButton = langSwitch({ before: askMail });
    the account has a shop already. The kit's router opens a plain page only if a menu lists it; a pattern key needs no
    menu entry, and 'join/*' is 'join' with or without anything after it */
 const JOIN_PAGE = { 'join/*': page(join) };
+/* how this account signs in here, for someone the menu above does not list it for */
+const SIGN_IN_PAGE = SHOP_SIGN_IN ? { 'sign-in/*': page(signIn) } : {};
 
 const app = createShell({
   mount: '#app',
   storageKey: 'choungang',
-  home: joining ? 'join' : 'overview',
-  brand: { name: BRAND, sub: T('สำหรับร้านเช่า'), icon: 'store', href: joining ? '#/join' : '#/overview' },
-  nav: joining ? [{ label: T('ร้านเช่ารถ'), items: [{ id: 'join', label: T('ลงทะเบียนร้านเช่า'), icon: 'store', blurb: T('สมัครเป็นพาร์ตเนอร์ ไม่มีค่าแรกเข้า') }] }] : pending ? [{ label: shopName(), items: [{ id: 'overview', label: T('ตั้งค่าร้าน'), icon: 'store', blurb: T('ข้อมูลร้าน รถและราคา แล้วส่งให้ทีมตรวจ') }] }] : [
+  home: securing ? 'sign-in' : joining ? 'join' : 'overview',
+  brand: { name: BRAND, sub: T('สำหรับร้านเช่า'), icon: 'store', href: securing ? '#/sign-in' : joining ? '#/join' : '#/overview' },
+  nav: securing ? [{ label: T('เว็บสำหรับร้าน'), items: [{ id: 'sign-in', label: T('เลือกวิธีเข้าเว็บร้าน'), icon: 'lock' }] }] : joining ? [{ label: T('ร้านเช่ารถ'), items: [{ id: 'join', label: T('ลงทะเบียนร้านเช่า'), icon: 'store', blurb: T('สมัครเป็นพาร์ตเนอร์ ไม่มีค่าแรกเข้า') }] }] : pending ? [{ label: shopName(), items: [{ id: 'overview', label: T('ตั้งค่าร้าน'), icon: 'store', blurb: T('ข้อมูลร้าน รถและราคา แล้วส่งให้ทีมตรวจ') }] }] : [
     { label: shopName(), items: [
       { id: 'overview', label: T('ภาพรวม'), icon: 'home', blurb: T('รับรถ คืนรถวันนี้ รายได้ และยอดที่จะได้รับ'), count: () => store.overbookings().length },
       { id: 'bookings', label: T('การจอง·nav'), icon: 'book', blurb: T('การจองทั้งหมด ค้นหา ส่งมอบรถ'), count: waiting },
@@ -102,18 +109,19 @@ const app = createShell({
       ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
       ...(canViewCommission ? [{ id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' }] : []),
       { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
+      ...(SHOP_SIGN_IN ? [{ id: 'sign-in', label: T('การเข้าสู่ระบบ'), icon: 'lock', blurb: T('passkey, Google Authenticator และรหัสสำรองของบัญชีนี้') }] : []),
       { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
     ] },
   ],
   /* no 'join' here once the account has a shop: every menu the kit draws (the sidebar, "เพิ่มเติม" on a phone, ⌘K) shows
      what is in nav and end, and has no way to hide an entry. The page itself still opens: JOIN_PAGE above */
-  end: joining || pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }],
-  user: account({ role: (me) => (!me ? T('พาร์ตเนอร์') : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
+  end: securing || joining || pending ? [] : [{ id: 'customer-site', label: T('เว็บสำหรับลูกค้า'), icon: 'eye', blurb: T('ดูร้านของคุณแบบที่ลูกค้าเห็น') }],
+  user: account({ role: (me) => (!me ? T('พาร์ตเนอร์') : securing ? T('ยังไม่ได้ตั้งวิธีเข้าเว็บร้าน') : me.shops?.[0] ? `${me.shops[0].nameTh} · ${me.shops[0].role === 'owner' ? T('เจ้าของ') : me.shops[0].role === 'manager' ? T('ผู้จัดการ') : T('พนักงาน')}` : T('ยังไม่ได้เป็นพนักงานร้าน')) }),
   crumbsRoot: T('{brand} สำหรับร้าน', { brand: BRAND }),
   titleSuffix: ` · ${T('{brand} สำหรับร้าน', { brand: BRAND })}`,
-  tabbar: joining || pending ? [] : ['overview', 'bookings', 'inbox', 'calendar'],
-  top: { ...(joining ? {} : { search: { placeholder: T('ค้นหาการจอง ชื่อลูกค้า เบอร์โทร…') } }), html: langButton,
-    ...(!joining && !pending && { bell: { count: store.shopBellUnread(), onClick: (btn) => openShopBell(btn, app) } }) },   // the shop's bell (shop-bell.js)
+  tabbar: securing || joining || pending ? [] : ['overview', 'bookings', 'inbox', 'calendar'],
+  top: { ...(securing || joining ? {} : { search: { placeholder: T('ค้นหาการจอง ชื่อลูกค้า เบอร์โทร…') } }), html: langButton,
+    ...(!securing && !joining && !pending && { bell: { count: store.shopBellUnread(), onClick: (btn) => openShopBell(btn, app) } }) },   // the shop's bell (shop-bell.js)
   /* the palette finds the shop's bookings by name, booking number or phone */
   search: (q) => {
     const s = q.trim().toLowerCase(), digits = s.replace(/\D/g, '');
@@ -123,12 +131,17 @@ const app = createShell({
     return hits.length ? [{ label: T('การจอง·nav'), items: hits.map((b) => ({ title: riderName(b) || b.id,
       sub: `${b.id} · ${dShort(b.from)} – ${dShort(b.to)}`, icon: 'calendar', run: () => app.go(`bookings/${b.id}`) })) }] : [];
   },
-  pages: joining ? {
+  pages: securing ? {
+    'sign-in': page(signIn),
+    404: page(signIn),
+  } : joining ? {
     join: page(join),
+    ...SIGN_IN_PAGE,
     404: page(join),
   } : pending ? {
     overview: page(setup),
     ...JOIN_PAGE,
+    ...SIGN_IN_PAGE,
     404: page(setup),
   } : {
     overview: page(pages.overview),
@@ -155,6 +168,7 @@ const app = createShell({
     ...(canViewCommission ? { commission: page(commission) } : {}),
     promote: page(pages.promote),
     pms: page(pages.pms),
+    ...(SHOP_SIGN_IN ? { 'sign-in': page(signIn) } : {}),
     ...JOIN_PAGE,
     'customer-site': goElsewhere(() => linkTo('customer', `search/${shopSlug()}`)),
     404: { head: () => ({ title: T('ไม่พบหน้านี้') }), body: () => C.empty('search', T('ไม่พบหน้าที่คุณเปิด'), T('ลิงก์อาจเก่าหรือพิมพ์ผิด'), `<a class="gk-btn gk-btn--primary" href="#/overview">${T('กลับภาพรวมร้าน')}</a>`) },
@@ -162,9 +176,12 @@ const app = createShell({
 });
 
 finish(app, { self: 'partner', sync: ['partner', 'bookings', 'shopBell'] });
+/* back from Google or LINE with the second step to do (server/lib/shop-sign-in.js shopSocialSecondStep): the window opens there */
+const step = new URLSearchParams(location.search).get('signin');
+if (step) { history.replaceState(null, '', location.pathname + location.hash); if (!store.me()) askLogin({ step }); }
 /* the team suspended this shop: a red bar on every page, with the reason one tap away (suspended-bar.js) */
 if (store.remote && store.me()?.shops?.[0]?.status === 'suspended') suspendedBar(store.me().shops[0]);
 /* the team is closing this shop for good, or has closed it (0059): an orange bar, the same way */
 if (store.remote && ['closing', 'closed'].includes(store.me()?.shops?.[0]?.status)) closingBar(store.me().shops[0]);
-if (!joining && !pending) store.on(() => app.setBell(store.shopBellUnread()));
+if (!securing && !joining && !pending) store.on(() => app.setBell(store.shopBellUnread()));
 if (!store.remote) startAutoSync();   // the sample PMS in this browser: on the API the server pulls each shop's PMS itself. Keeps pulling the shop's PMS events while the app is open (when one is connected)

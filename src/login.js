@@ -2,7 +2,8 @@
    a 6-digit code by email or by SMS, Google or LINE (shown only when the server has their keys), or a passkey.
    No passwords. Someone who turned on two-step sign-in types a number from their authenticator app (or a backup code)
    after the code. The back office's form (admin: true) puts the passkey first, then Google, then an email code that
-   only opens it together with the app. With DEV_LOGIN on the server, the sample accounts sign in at once and the emailed code is shown here. */
+   only opens it together with the app. So does the shop site's on its own address (SHOP): a passkey made there, or an
+   emailed code and the app (server/lib/shop-sign-in.js, set up on its page #/sign-in). With DEV_LOGIN on the server, the sample accounts sign in at once and the emailed code is shown here. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
@@ -18,6 +19,8 @@ const SAMPLES = [
   ['reviewer1@example.com', 'Leon M.', T('นักเดินทาง ไม่ได้เป็นพนักงานร้าน')],
   ...(location.pathname.startsWith('/admin') ? [['admin@example.com', 'ทีมงานเช่าง่าย', 'ทีมงานระดับ admin ของหลังบ้าน'], ['support@example.com', 'ทีมดูแลลูกค้า', 'ทีมงานระดับ support: ดูได้ทุกอย่าง แก้ได้บางส่วน']] : []),   // the back office only
 ];
+/** the shop site on its own address: its own sign-in, and a strong one only */
+const SHOP = PARTNER && !!config.partnerUrl;
 const PROVIDER = { google: ['Google', 'G'], line: ['LINE', 'L'] };
 const SAY = {   // Better Auth's codes → Thai
   INVALID_OTP: T('รหัสไม่ถูกต้อง'), OTP_EXPIRED: T('รหัสหมดอายุแล้ว ขอรหัสใหม่'), TOO_MANY_ATTEMPTS: T('ลองผิดหลายครั้งเกินไป ขอรหัสใหม่'),
@@ -27,6 +30,7 @@ const SAY = {   // Better Auth's codes → Thai
   INVALID_CODE: T('เลขไม่ถูกต้อง ดูเลขล่าสุดในแอปแล้วลองอีกครั้ง'), INVALID_BACKUP_CODE: T('รหัสสำรองไม่ถูกต้อง หรือถูกใช้ไปแล้ว'),
   INVALID_TWO_FACTOR_COOKIE: T('ขั้นตอนนี้หมดเวลาแล้ว (10 นาที) เริ่มเข้าสู่ระบบใหม่'), TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: T('ใส่เลขผิดหลายครั้งเกินไป เริ่มเข้าสู่ระบบใหม่'),
   ACCOUNT_TEMPORARILY_LOCKED: T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง'), TOTP_ALREADY_ENABLED: T('เปิดยืนยัน 2 ขั้นตอนไว้แล้ว'),
+  TOTP_NOT_ENABLED: T('บัญชีนี้ไม่ได้ตั้งแอปไว้ ใช้ passkey หรือรหัสสำรอง'),
 };
 /** "081 234 5678", "+66 81-234-5678", "66812345678" → "+66812345678" (E.164, Thai numbers without +66 are assumed) */
 export const toE164 = (raw) => {
@@ -57,13 +61,20 @@ const adminTop = (m) => `${window.PublicKeyCredential ? `${C.btn(T('ใช้ pa
           <p class="cn-signin__hint">${T('เครื่องใหม่? กดแล้วเลือก "ใช้โทรศัพท์" เพื่อสแกน QR ด้วยมือถือที่มี passkey')}</p>` : ''}
           ${m.adminGoogle ? `<button type="button" class="gk-btn gk-btn--block cn-signin__social" data-social="google"><span class="cn-signin__logo cn-signin__logo--google">G</span><span>${T('เข้าด้วย Google')}</span></button>` : ''}
           <div class="cn-signin__or"><span>${T('หรือ')}</span></div>`;
-const formHTML = (m, via, { signup = false, admin = false, alt = admin ? '' : altHTML(m, signup) } = {}) => `<div class="cn-signin">
-        ${admin ? adminTop(m) : ''}
+/* the shop site: the passkey made there first, then a code. What comes after the code is said before it is asked for */
+const shopTop = (m) => `${window.PublicKeyCredential ? `${C.btn(T('เข้าด้วย passkey'), { variant: 'primary', block: true, icon: 'key', attrs: 'data-passkey' })}
+          <p class="cn-signin__hint">${T('ลายนิ้วมือ ใบหน้า หรือรหัสปลดล็อกเครื่อง ที่ตั้งไว้ที่เว็บร้าน')}</p>` : ''}
+          ${['google', 'line'].filter((p) => m[p]).map((p) => `<button type="button" class="gk-btn gk-btn--block cn-signin__social" data-social="${p}"><span class="cn-signin__logo cn-signin__logo--${p}">${PROVIDER[p][1]}</span><span>${T('ดำเนินการต่อด้วย {name}', { name: PROVIDER[p][0] })}</span></button>`).join('')}
+          <div class="cn-signin__or"><span>${T('หรือ')}</span></div>`;
+const formHTML = (m, via, { signup = false, admin = false, alt = admin || SHOP ? '' : altHTML(m, signup) } = {}) => `<div class="cn-signin">
+        ${admin ? adminTop(m) : SHOP ? shopTop(m) : ''}
         <form class="cn-form" data-step="email" novalidate>
           ${m.phone && !admin ? C.seg('via', [['phone', T('เบอร์โทร'), 'phone'], ['email', T('อีเมล'), 'mail']], via, { size: 'sm' }) : ''}
           <div data-via="phone">${C.field(T('เบอร์โทรศัพท์มือถือ'), C.input({ type: 'tel', a: 'name="phone" autocomplete="tel" inputmode="tel" placeholder="081 234 5678"' }), T('เบอร์ไทยพิมพ์ 0 นำหน้าได้เลย ต่างประเทศใส่ + และรหัสประเทศ'))}</div>
           <div data-via="email">${C.field(T('อีเมล'), C.input({ type: 'email', a: 'name="email" autocomplete="email" inputmode="email" placeholder="you@example.com"' }))}</div>
           ${admin ? C.btn(T('ส่งรหัสทางอีเมล (ต้องมีแอป Authenticator)'), { block: true, type: 'submit', icon: 'mail' })
+            : SHOP ? `${C.btn(T('รับรหัสเข้าสู่ระบบ'), { variant: window.PublicKeyCredential ? '' : 'primary', block: true, type: 'submit', icon: 'mail' })}
+          <p class="cn-signin__hint cn-signin__hint--after">${T('แล้วใส่เลขจาก Google Authenticator · เข้าเว็บร้านครั้งแรก? เริ่มที่นี่ แล้วเราจะพาตั้งค่า')}</p>`
             : C.btn(signup ? T('ส่งรหัสยืนยัน') : T('ส่งรหัสเข้าสู่ระบบ'), { variant: 'primary', block: true, type: 'submit', icon: 'send' })}
         </form>
         <form class="cn-form" data-step="code" hidden>
@@ -77,9 +88,10 @@ const formHTML = (m, via, { signup = false, admin = false, alt = admin ? '' : al
           <div><b class="cn-signin__title" data-two-title>${T('ใส่รหัสจากแอป Authenticator')}</b><p class="cn-signin__sent" data-two-sub>${T('เปิดแอปแล้วดูเลข 6 หลักของเช่าง่าย')}</p></div>
           <div data-two="app">${C.field(T('เลข 6 หลักจากแอป'), C.input({ a: 'name="totp" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000"' }))}</div>
           <div data-two="backup" hidden>${C.field(T('รหัสสำรอง'), C.input({ a: 'name="backup" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" placeholder="abcde-12345"' }), T('ใช้ได้ชุดละครั้ง ตัวพิมพ์เล็กและใหญ่ต้องตรงกัน'))}</div>
-          ${admin ? '' : `<label class="cn-signin__check"><input type="checkbox" name="trust" checked> ${T('จำเครื่องนี้ 30 วัน ไม่ต้องใส่เลขจากแอปอีก')}</label>`}
+          ${admin || SHOP ? '' : `<label class="cn-signin__check"><input type="checkbox" name="trust" checked> ${T('จำเครื่องนี้ 30 วัน ไม่ต้องใส่เลขจากแอปอีก')}</label>`}
           ${C.btn(T('ยืนยัน'), { variant: 'primary', block: true, type: 'submit', icon: 'check' })}
           <div class="cn-signin__row"><button type="button" class="gk-btn gk-btn--ghost gk-btn--sm" data-restart>${T('เริ่มใหม่')}</button><button type="button" class="gk-btn gk-btn--ghost gk-btn--sm" data-swap>${T('ใช้รหัสสำรอง')}</button></div>
+          ${SHOP && window.PublicKeyCredential ? C.btn(T('ใช้ passkey แทน'), { block: true, icon: 'key', attrs: 'data-passkey' }) : ''}
         </form>
         ${alt ? `<div class="cn-signin__or"><span>${T('หรือ')}</span></div>
         <div class="cn-signin__alt">${alt}</div>` : ''}
@@ -87,14 +99,14 @@ const formHTML = (m, via, { signup = false, admin = false, alt = admin ? '' : al
       </div>`;
 
 /* wires the form in box; finish() runs once signed in (it reloads or closes) */
-function bindForm(box, m, start, finish, { focus = true, admin = false } = {}) {
+function bindForm(box, m, start, finish, { focus = true, admin = false, step } = {}) {
   let via = admin ? 'email' : start;
   const emailForm = box.querySelector('[data-step="email"]'), codeForm = box.querySelector('[data-step="code"]'), twoForm = box.querySelector('[data-step="two"]');
   const top = [...box.querySelectorAll('.cn-signin > [data-passkey], .cn-signin > .cn-signin__hint, .cn-signin > [data-social], .cn-signin > .cn-signin__or')];
   let email = '', phone = '';   // where the code went: one of the two
   const showVia = () => {
     emailForm.querySelectorAll('[data-via]').forEach((d) => { d.hidden = d.dataset.via !== via; });
-    if (focus && !admin) emailForm.elements[via === 'phone' ? 'phone' : 'email'].focus();
+    if (focus && !admin && !SHOP) emailForm.elements[via === 'phone' ? 'phone' : 'email'].focus();
   };
   C.bindSeg(emailForm, (name, v) => { via = v; localStorage.setItem('choungang:signin-via', v); showVia(); });
   const busy = (btn, on) => { if (!btn) return; btn.disabled = on; btn.classList.toggle('gk-is-busy', on); };
@@ -143,28 +155,29 @@ function bindForm(box, m, start, finish, { focus = true, admin = false } = {}) {
     try {
       const r = phone ? await api('/auth/phone-number/verify', { method: 'POST', body: { phoneNumber: phone, code } })
         : await api('/auth/sign-in/email-otp', { method: 'POST', body: { email, otp: code } });
-      if (r?.twoFactorRedirect) { busy(btn, false); showTwo(); return; }   // two-step sign-in is on: the app's number next
+      if (r?.twoFactorRedirect) { busy(btn, false); showTwo(r.twoFactorMethods?.includes('totp') !== false); return; }   // two-step sign-in is on: the app's number next
       await finish();
     }
     catch (err) { busy(btn, false); M.shake(codeForm.elements.code); toast(say(err, T('เข้าสู่ระบบไม่สำเร็จ')), { warn: true }); }
   });
 
   /* the second step: the number from the authenticator app, or a backup code (the server keeps who it is for 10 minutes) */
-  let backup = false, whoHTML = '';
+  let backup = false, whoHTML = '', hasApp = true;   // hasApp: on the shop site an account may have a passkey and backup codes only
   const swapTo = (b) => {
     backup = b;
     twoForm.querySelector('[data-two="app"]').hidden = b; twoForm.querySelector('[data-two="backup"]').hidden = !b;
     twoForm.elements.totp.required = !b; twoForm.elements.backup.required = b;
     twoForm.querySelector('[data-swap]').textContent = b ? T('ใช้เลขจากแอป') : T('ใช้รหัสสำรอง');
-    twoForm.querySelector('[data-two-title]').textContent = b ? T('ใส่รหัสสำรอง') : T('ใส่รหัสจากแอป Authenticator');
-    twoForm.querySelector('[data-two-sub]').innerHTML = b ? T('รหัสที่เก็บไว้ตอนเปิดยืนยัน 2 ขั้นตอน · {who}', { who: whoHTML }) : T('เปิดแอปแล้วดูเลข 6 หลักของเช่าง่าย · {who}', { who: whoHTML });
+    twoForm.querySelector('[data-swap]').hidden = !hasApp;
+    twoForm.querySelector('[data-two-title]').textContent = !hasApp ? T('บัญชีนี้เข้าด้วย passkey') : b ? T('ใส่รหัสสำรอง') : T('ใส่รหัสจากแอป Authenticator');
+    twoForm.querySelector('[data-two-sub]').innerHTML = !hasApp ? T('กดใช้ passkey ด้านล่าง ถ้าไม่มีเครื่องที่ตั้งไว้แล้ว ใส่รหัสสำรองแทน · {who}', { who: whoHTML }) : b && SHOP ? T('รหัสที่เก็บไว้ตอนตั้งค่าเว็บร้าน · {who}', { who: whoHTML }) : b ? T('รหัสที่เก็บไว้ตอนเปิดยืนยัน 2 ขั้นตอน · {who}', { who: whoHTML }) : T('เปิดแอปแล้วดูเลข 6 หลักของเช่าง่าย · {who}', { who: whoHTML });
     twoForm.elements[b ? 'backup' : 'totp'].value = ''; twoForm.elements[b ? 'backup' : 'totp'].focus();
   };
-  const showTwo = () => {
-    codeForm.hidden = true; twoForm.hidden = false;
+  const showTwo = (app = true) => {
+    hasApp = app; emailForm.hidden = true; codeForm.hidden = true; twoForm.hidden = false;
     const who = document.createElement('b'); who.textContent = phone ? showPhone(phone) : email;
     whoHTML = who.outerHTML;   // the address or number as text, never markup
-    swapTo(false);
+    swapTo(!app);
   };
   twoForm.addEventListener('submit', async (e) => {
     e.preventDefault(); if (!twoForm.reportValidity()) return;
@@ -196,16 +209,17 @@ function bindForm(box, m, start, finish, { focus = true, admin = false } = {}) {
       if (r.url) location.href = r.url;
     } catch (e) { busy(b, false); toast(say(e, T('เข้าสู่ระบบไม่สำเร็จ')), { warn: true }); }
   }));
-  box.querySelector('[data-passkey]')?.addEventListener('click', async (e) => {
+  box.querySelectorAll('[data-passkey]').forEach((btn) => btn.addEventListener('click', async (e) => {
     const b = e.currentTarget; busy(b, true);
     const r = await (await authClient()).signIn.passkey().catch((err) => ({ error: err }));
-    if (r?.error) { busy(b, false); if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(T('ใช้ passkey ไม่สำเร็จ ยังไม่ได้เพิ่ม passkey ให้บัญชีนี้หรือเปล่า'), { warn: true }); return; }
+    if (r?.error) { busy(b, false); if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(SHOP ? T('ใช้ passkey ไม่สำเร็จ ถ้ายังไม่เคยตั้งที่เว็บร้าน ให้รับรหัสทางอีเมลก่อน') : T('ใช้ passkey ไม่สำเร็จ ยังไม่ได้เพิ่ม passkey ให้บัญชีนี้หรือเปล่า'), { warn: true }); return; }
     await finish();
-  });
+  }));
   box.querySelectorAll('[data-email]').forEach((b) => b.addEventListener('click', async () => {
     try { await store.login(b.dataset.email); await finish(); } catch (err) { toast(say(err, T('เข้าสู่ระบบไม่สำเร็จ')), { warn: true }); }
   }));
   showVia();
+  if (step) showTwo(step === 'app');   // back from Google or LINE on the shop site: the second step is next
 }
 
 /* signed in: the account's details, its language, then a reload (or the page asked for) */
@@ -228,19 +242,19 @@ function redrawOnNextPage() {
 
 /** Open the sign-in dialog (signing in without leaving the page: saving a shop, asking a question…).
     Resolves true once signed in. reload: draw the app again as the new user afterwards. */
-export async function askLogin({ reload = true, anchor } = {}) {
+export async function askLogin({ reload = true, anchor, step } = {}) {
   const m = await signInMethods();
   return new Promise((resolve) => {
     let done = false;
     modal({
-      title: T('เข้าสู่ระบบ'), sub: PARTNER && config.partnerUrl ? T('ใช้บัญชีเดิมของเว็บลูกค้าได้ ไม่ต้องสมัครใหม่ เว็บร้านเข้าสู่ระบบแยกเพื่อความปลอดภัย')
+      title: SHOP ? T('เข้าเว็บร้าน') : T('เข้าสู่ระบบ'), sub: SHOP ? T('ใช้บัญชีเดิมของเว็บลูกค้าได้ ไม่ต้องสมัครใหม่ เว็บร้านเข้าสู่ระบบแยกเพื่อความปลอดภัย')
         : T('ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางเบอร์โทรหรืออีเมล หรือใช้บัญชีที่มีอยู่แล้ว'), anchor,
       body: C.raw(formHTML(m, firstVia(m))),
       onMount: (box, close) => bindForm(box, m, firstVia(m), async () => {
         await signedIn(); done = true; close(); resolve(true);
         if (reload) setTimeout(() => location.reload(), 300);
         else redrawOnNextPage();
-      }),
+      }, { step }),
       onClose: () => { if (!done) resolve(false); },
     });
   });
@@ -260,16 +274,16 @@ export async function mountSignIn(el, { next, signup = false, admin = false } = 
 export const STRONG_FIRST = () => T('บัญชีทีมงานต้องเข้าสู่ระบบด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอปก่อน จึงเปลี่ยนวิธีเข้าสู่ระบบได้');
 
 /* the backup codes, shown once: to copy or keep as a text file */
-const codesHTML = (codes) => `<ol class="cn-twofa__codes">${codes.map((c) => `<li>${C.esc(c)}</li>`).join('')}</ol>
+export const codesHTML = (codes) => `<ol class="cn-twofa__codes">${codes.map((c) => `<li>${C.esc(c)}</li>`).join('')}</ol>
       <div class="cn-twofa__row">${C.btn(T('คัดลอกทั้งหมด'), { icon: 'copy', attrs: 'data-copy-codes' })}${C.btn(T('ดาวน์โหลด .txt'), { icon: 'download', attrs: 'data-save-codes' })}</div>`;
-const bindCodes = (box, codes) => {
+export const bindCodes = (box, codes) => {
   const text = `${BRAND} · ${T('รหัสสำรอง (ใช้ได้ชุดละครั้ง)')}\n\n${codes.join('\n')}\n`;
   box.querySelector('[data-copy-codes]')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(text); toast(T('คัดลอกรหัสสำรองแล้ว'), { icon: 'check' }); } catch { toast(T('คัดลอกไม่ได้ ให้จดรหัสไว้เอง'), { warn: true }); }
   });
   box.querySelector('[data-save-codes]')?.addEventListener('click', () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'easy-rent-backup-codes.txt';
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = SHOP ? 'easy-rent-shop-backup-codes.txt' : 'easy-rent-backup-codes.txt';
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 };

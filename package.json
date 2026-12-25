@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.30",
+    "@better-auth/utils": "^0.5.3",
     "@gecko-ui-kit/components": "^0.39.0",
     "@gecko-ui-kit/icons": "^0.6.1",
     "@gecko-ui-kit/motion": "^0.16.1",
