@@ -64,7 +64,7 @@ function plain(text) {
 const TLD = new Set(`com net org info biz io co th gl ly gg app shop store site online xyz link page tv cc ai dev click top club vip live pro asia world bike bikes rent rentals travel tours bio ee
   jp cn uk de fr ru kr vn sg hk tw au nz eu ph kh example`.split(/\s+/));
 /* and these only with a path after it: "ok.no problem" is a sentence with a space missing */
-const TLD_WORD = new Set('me in it to no at be is my us so la am id mm ch se nl es pt'.split(' '));
+const TLD_WORD = new Set('me in it to no at be is my us so la am id mm ch se nl es pt gd gy'.split(' '));
 /* names people also use as an account ("WhatsApp: somchai.bike") */
 const TLD_NAME = new Set('bike bikes rent rentals shop store travel tours club pro live world bio vip top asia site online page link'.split(' '));
 const THAI = /[\u0e00-\u0e7f]/;
@@ -139,6 +139,8 @@ function links(s, add) {
   for (const re of [
     /(?<![a-z0-9-])[a-z0-9-]{2,63}(?: ?[([{] ?(?:\.|dot|จุด) ?[)\]}] ?| dot | {1,2}\. {0,2}|\. {1,2})(?:com|net|org|co\.th|shop)(?![a-z0-9])(?:\/[^\s\u0e00-\u0e7f]*)?/g,
     /(?<![\u0e00-\u0e7f])[\u0e00-\u0e7f]{2,63}\.(?:com|net|org|co\.th|in\.th|shop)(?![a-z0-9])(?:\/[^\s\u0e00-\u0e7f]*)?/g,
+    /* the short addresses of the apps with a space at the dot ("line .me/ti/p/abc"): only with a path no sentence has ("on line. me/my wife") */
+    /(?<![a-z0-9.-])(?:(?:line|wa|t|m|fb) {0,2}\. {0,2}me\/(?=ti\/|r\/|qr\/|[@~+]|[a-z._-]*\d)|(?:lin {0,2}\. {0,2}ee|bit {0,2}\. {0,2}ly|is {0,2}\. {0,2}gd)\/)[^\s\u0e00-\u0e7f]+/g,
   ]) while ((m = re.exec(s))) add('link', m.index, m.index + m[0].length, 3);
 }
 
@@ -170,11 +172,16 @@ function emails(s, add) {
 }
 
 /* ---------- accounts with an app's name ---------- */
-const APP_EN = "(?:[l1|][ ._-]?i[ ._-]?n[ ._-]?e|what'?s ?app|wa|ig|insta(?:gram)?|facebook|fb|messenger|telegram|tg|we ?chat|weixin|tik ?tok|twitter|viber|kakao(?: ?talk)?|zalo|snapchat|skype|discord)";
-const APP_TH = '(?:ไลน์*|วอท(?:ส์?)?แอ[ปพ]{1,2}|ไอจี|อินสตา(?:แกรม)?|เฟ[ซส](?:บุ๊?[กค])?|เทเลแกรม|วีแช[ทต]|ติ๊?ก ?ต[็๊]?อก|แมสเซนเจอร์|ไวเบอร์)';
+const APP_EN = "(?:[l1|][ ._-]?i[ ._-]?n[ ._-]?e|[l1|i][!l1|i]ne|what'?s ?app|wa|ig|insta(?:gram)?|facebook|fb|messenger|telegram|tg|we ?chat|weixin|tik ?tok|twitter|viber|kakao(?: ?talk)?|zalo|snapchat|skype|discord)";
+const APP_TH = '(?:ไลน์*|ไล น์|ลายน์|ไอ จี|วอท(?:ส์?)?แอ[ปพ]{1,2}|ไอจี|อินสตา(?:แกรม)?|เฟ[ซส](?:บุ๊?[กค])?|เทเลแกรม|วีแช[ทต]|ติ๊?ก ?ต[็๊]?อก|แมสเซนเจอร์|ไวเบอร์)';
 const HANDLE = '(@? ?)([a-z0-9][a-z0-9._-]{1,38}[a-z0-9_])';
 const JOIN = "((?: |id|ไอดี|ได้ที่|มาที่|ที่|คือ|ชื่อ|ของ|ผม|ฉัน|หนู|เรา|พี่|ร้าน|นะ|ครับ|ค่ะ|is|add|แอด|account|official|oa|[:=>()\\[\\]\"'~*-]){0,8})";
 const ACCOUNT = new RegExp(`(?:(?<![a-z0-9])${APP_EN}(?=[^a-z0-9]|id)|${APP_TH})${JOIN}${HANDLE}`, 'g');
+/* The same with a sign, an emoji or a new line between the app and the name ("LINE 👉 nimman99"). Any of them also ends a
+   sentence ("คุยไลน์, english ok"), so only for a name of letters and digits together */
+const JOIN_WORD = 'id|ไอดี|ได้ที่|มาที่|ที่|คือ|ชื่อ|ของ|ผม|ฉัน|หนู|เรา|พี่|ร้าน|นะ|ครับ|ค่ะ|is|add|แอด|account|official|oa';
+const ACCOUNT_APART = new RegExp(`(?:(?<![a-z0-9])${APP_EN}(?=[^a-z0-9]|id)|${APP_TH})(?:${JOIN_WORD}|[^\\p{L}\\p{N}\\p{M}]){1,12}(?<![a-z0-9._-])([a-z][a-z0-9._-]{2,38}[a-z0-9_])`, 'gu');
+const NOT_APART = /^(?:room|gate|soi|moo|exit|floor|level|zone|unit|house|hostel|terminal|highway|route|flight|top|part|step|day|week|page|type|size|vol|phase|covid|iphone|ios|android|bike|bikes|model|fazzio|giorno|monkey|ninja|versys|xsr|tmax|dio|mio|rebel|dream|gpx|ct|klx|jan|feb|mar|apr|may|jun|june|jul|july|aug|sep|sept|oct|nov|dec)[._-]?\d+[a-z]{0,2}$|^(?:[a-z]{2}\d{1,4}|[a-z]{3}\d)$/;   // the last two: a flight (cz3035), a place (bkk1)
 const ACCOUNT_BEFORE = new RegExp(`(?<![a-z0-9._-])([a-z0-9][a-z0-9._-]{2,39}) ?[([] ?(?:${APP_EN}|${APP_TH}) ?[)\\]]`, 'g');
 const NOT_NAMES = new Set(`the and for you your our are not yes none same here this that with only please thanks thank okay message messages chat call calls video group page pages post story card pay official account add
   text send contact whatsapp line facebook instagram messenger telegram wechat tiktok twitter viber kakao zalo skype discord insta email phone honda yamaha suzuki kawasaki vespa click wave scoopy filano fino code
@@ -201,6 +208,10 @@ function accounts(s, add, shop) {
     const signed = /[a-z0-9][.-][a-z0-9]/.test(name), words = signed && !named && !mixed && twoWords(name);
     if (named || mixed || (thai && name.length >= 4 && !(words && name.includes('-'))) || (signed && !words && /[a-z]{3}/.test(name))) add('account', start, start + at.length + name.length, 2);
   }
+  for (const x of s.matchAll(ACCOUNT_APART)) {
+    const name = x[1];
+    if (/\d/.test(name) && /[a-z]{2}/.test(name) && !NOT_HANDLE.test(name) && !NOT_APART.test(name) && !twoWords(name)) add('account', x.index + x[0].length - name.length, x.index + x[0].length, 2);
+  }
   while ((m = ACCOUNT_BEFORE.exec(s))) if (/[a-z]/.test(m[1]) && /[\d_]/.test(m[1]) && !NOT_HANDLE.test(m[1])) add('account', m.index, m.index + m[1].length, 2);
 }
 
@@ -225,6 +236,9 @@ const NOT_PHONE = [
 ].map((x) => new RegExp(x, 'g'));
 const DATE_WORD = new RegExp(`^(?:${DAY}[-./]${MONTH}|${HOUR}[.:][0-5]\\d)$`);
 const BETWEEN = /^[^\p{L}\p{N}\p{M}\p{Sc}%+]{1,6}$/u;
+/* a plus, or a long row of one sign, between the parts ("081+234+5678", "081........234"): joined only to make a whole Thai
+   number, as sums and lists have them too */
+const BETWEEN_FAR = /^ {0,2}(?:\+|([-._*~=•·])\1{0,14}) {0,2}$/;
 const CALL = /(?:โทร(?:ศัพท์)?(?:มา|หา)?(?:ได้)?(?:ที่)?|เบอร์(?:โทร)?(?:ศัพท์)?(?:ผม|ร้าน|ฉัน)?(?:คือ)?|มือถือ|(?<![a-z])(?:tel|phone|mobile|call(?: me| us)?(?: at| on)?|whatsapp|wa|viber|line)|ไลน์)[^\p{L}\p{N}]{0,4}$/u;
 const price = (g) => /^[1-9]\d{0,4}0$/.test(g);
 
@@ -235,7 +249,8 @@ function phones(s, add) {
   let m;
   for (const re of NOT_PHONE) { re.lastIndex = 0; while ((m = re.exec(d))) plainText.fill(1, m.index, m.index + m[0].length); }
   const groups = [...d.matchAll(/\d+/g)].map((x) => ({ d: x[0], start: x.index, end: x.index + x[0].length, off: plainText[x.index] === 1 }));
-  const joined = groups.map((g, i) => { const n = groups[i + 1]; return !!n && !g.off && !n.off && n.start - g.end <= 6 && BETWEEN.test(d.slice(g.end, n.start)); });
+  const joined = groups.map((g, i) => { const n = groups[i + 1]; if (!n || g.off || n.off) return '';
+    const gap = d.slice(g.end, n.start); return BETWEEN.test(gap) ? 'near' : BETWEEN_FAR.test(gap) ? 'far' : ''; });
 
   for (let i = 0; i < groups.length; i++) {
     const first = groups[i];
@@ -244,14 +259,16 @@ function phones(s, add) {
     if (first.d.length >= 20 && /^(?:0[689]\d{8}){2,}$/.test(first.d)) { add('phone', first.start, first.end, 3); continue; }
     const before = d.slice(Math.max(0, first.start - 24), first.start);
     const plus = /\+ ?\(? ?$/.exec(before), called = CALL.test(before);
-    let digits = '', best = -1, longest = -1;
+    let digits = '', best = -1, longest = -1, far = false;
     const abroad = plus || (/^00[1-9]?/.test(first.d) && first.d !== '000');
     for (let j = i; j < groups.length; j++) {
       digits += groups[j].d;
       if (digits.length > 17) break;
       const own = digits.length < 9 ? null : groups.slice(i, j + 1).map((g) => g.d);   // no number is shorter
       if (own && !notNumber(own, first, groups[j])) {
-        if (THAI_NUMBER.test(digits) || (THAI_ABROAD.test(digits) && (plus || called || digits.length > 10 || own[0] === '66'))) { best = j; break; }
+        if (THAI_NUMBER.test(digits)) { best = j; break; }
+        if (far) { if (!joined[j]) break; continue; }
+        if ((THAI_ABROAD.test(digits) && (plus || called || digits.length > 10 || own[0] === '66'))) { best = j; break; }
         if (abroad) {
           const n = plus ? digits : digits.slice(2);
           const known = lengthsOf(n);
@@ -261,6 +278,7 @@ function phones(s, add) {
         } else if (called && digits.length >= 9 && digits.length <= 13 && best < 0) longest = j;
       }
       if (!joined[j]) break;
+      far ||= joined[j] === 'far';
     }
     if (best < 0) best = longest;
     if (best < 0) continue;

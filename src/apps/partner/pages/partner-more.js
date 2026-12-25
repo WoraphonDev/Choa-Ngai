@@ -41,7 +41,7 @@ const inbox = {
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
-          ${store.remote ? chatNote(cur.open) : ''}<div id="cn-chat"></div>
+          ${store.remote ? chatNote('shop', cur) : ''}<div id="cn-chat"></div>
           <div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`
           : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกลูกค้าทางซ้ายเพื่อตอบ'))}
       </section>
@@ -61,7 +61,7 @@ const inbox = {
       me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
       messages: cur.messages.map((m) => ({ ...m, time: new Date(m.time), status: m.from === 'shop' ? 'read' : undefined })),
       time: (d) => thaiClock(d),
-      canSendImages: store.remote && cur.open, onSent: said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
+      canSendImages: store.remote && cur.sendOpen, onSent: said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
       send: async (text, key) => {
         if (store.remote) return store.shopReply(cur.id, text, key);
         const m = { id: 's' + Date.now(), text, time: new Date().toISOString() };

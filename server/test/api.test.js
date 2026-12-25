@@ -291,7 +291,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal(w.status, 201, JSON.stringify(w.json));
     const inbox = (await call('/partner/threads', { token: demo, shop: nimman })).json.threads.find((t) => t.id === w.json.threadId);
     assert.ok(inbox.unread >= 1);
-    assert.equal(inbox.customer, 'Leon M.');
+    assert.equal(inbox.customer, inbox.open ? 'Leon M.' : 'Leon');   // the seed's booking came back 7 days ago: over by the afternoon (0108)
     await call(`/partner/threads/${w.json.threadId}/messages`, { token: demo, shop: nimman, method: 'POST', body: { body: 'มีครับ' } });
     const mine = (await call('/me/threads', { token: other })).json.threads.find((t) => t.id === w.json.threadId);
     assert.equal(mine.unread, 1);

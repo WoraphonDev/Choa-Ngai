@@ -47,7 +47,7 @@ export default {
             <span class="cn-chat__links">${trip ? `<a class="gk-btn gk-btn--sm" href="#/trips/${trip.id}">${icon('calendar')}<span>${T('การจอง {ref}', { ref: esc(trip.id) })}</span></a>` : ''}<a class="gk-btn gk-btn--sm gk-btn--ghost" href="#/search/${shop.id}">${icon('store')}<span>${T('หน้าร้าน')}</span></a></span></header>
           <p class="cn-chat__demo">${icon('info')}${store.remote ? (store.canManage(shop.id) ? `${T('คุณเป็นพนักงานร้านนี้: ตอบข้อความนี้ได้ที่')} <a href="${linkTo('partner', 'inbox')}">${T('เว็บสำหรับร้าน › ข้อความ')}</a>` : T('ข้อความส่งถึงพนักงานของร้าน ร้านจะตอบกลับในเวลาทำการ'))
             : shop.id === MY_SHOP ? `${T('ร้านนี้คือร้านตัวอย่างฝั่งพาร์ตเนอร์: ตอบข้อความนี้ได้ที่')} <a href="${linkTo('partner', 'inbox')}">${T('เว็บสำหรับร้าน › ข้อความ')}</a>${store.autoReply() ? T(' (เปิดตอบอัตโนมัติอยู่)') : ''}` : T('เดโม: ร้านอื่นตอบอัตโนมัติจากข้อมูลของร้าน ลองถามเรื่องส่งรถ มัดจำ เวลาเปิด หรือการยกเลิก')}</p>
-          ${store.remote ? chatNote(store.chatOpen(shop.id)) : ''}<div id="cn-chat"></div>`
+          ${store.remote ? chatNote('guest', store.chatOpen(shop.id)) : ''}<div id="cn-chat"></div>`
           : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกร้านทางซ้ายเพื่อเริ่มคุย'))}
       </section>
     </div>`;
@@ -92,7 +92,7 @@ export default {
         return m;
       };
       return chatRoom(el.querySelector('#cn-chat'), {
-        me: 'me', people: { me: { name: T('คุณ'), tone: 'indigo' }, [id]: shopPerson(shop) }, canSendImages: store.chatOpen(id),
+        me: 'me', people: { me: { name: T('คุณ'), tone: 'indigo' }, [id]: shopPerson(shop) }, canSendImages: store.chatOpen(id).sendOpen,
         messages: store.thread(id).map((m) => ({ ...m, time: new Date(m.time) })),
         time: (d) => thaiClock(d),
         send: async (text, key) => sent(await store.writeTo(id, text, key)), sendImage: async (file, key) => sent(await store.sendPicture(id, file, key)),

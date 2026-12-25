@@ -20,6 +20,7 @@ import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/co
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
+import { INTERNAL, MOVED_AWAY, NOT_FOR_TRAVELLER, without } from '../lib/booking-fields.js';
 import { extendOpen } from '../lib/extension.js';
 import { extensionOf, partsOf } from '../../src/data/extension.js';
 import { FIRST, isPart, notAPart } from '../lib/rental-parts.js';
@@ -38,11 +39,8 @@ import { customerExtensionRoutes } from './extensions.js';
 import { withShopWord } from '../../src/data/shop-word.js';
 
 
-/* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
-   counters, the team's remark and the reminders' bookkeeping (QA L24) */
-const INTERNAL = ['unconfirmed', 'customerPaid', 'readAt', 'commissionRate', 'commissionAmount', 'createdBy', 'updatedBy', 'pinFailedCount', 'pinLastFailedAt', 'remark',
-  'customerLanguage', 'remindedPickupAt', 'remindedReturnAt', 'reviewAskedAt'];
-export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).filter(([k]) => !INTERNAL.includes(k))) : b);
+/* what the traveller's own answers and data export leave out (lib/booking-fields.js, QA L24) */
+export const forTraveller = (b) => (b ? without(b, [...INTERNAL, ...NOT_FOR_TRAVELLER]) : b);
 /** a booking as its traveller sees it, with its booking fee in baht (0085: bookingFee, payTotal; neither on a booking from
     before the fee). bookingDetail itself never has the fee: the shop's pages and emails are made from it */
 export async function travellerDetail(tx, where) {
@@ -80,7 +78,7 @@ export async function bookingDetail(tx, where) {
            (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source) order by t.id), '[]')
               from booking.tax_invoices t where t.later_booking_id = b.id and t.archived_at is null) as later_tax_invoices,   -- 0099: for an extension after the first was issued
            floor(b.rental_days * b.extend_free_times)::int as extend_free_days,
-           (select jsonb_build_object('ref', f.ref_no, 'returnAt', f.return_at, 'status', f.status) from booking.bookings f where f.id = b.rental_id) as part_of,   -- 0100: days past the free ones; null: a rental's first booking
+           (select jsonb_build_object('ref', f.ref_no, 'returnAt', f.return_at, 'status', f.status, 'returnedAt', f.returned_at) from booking.bookings f where f.id = b.rental_id) as part_of,   -- 0100: days past the free ones; null: a rental's first booking
            (select r.own_end from booking.rental_of(b.id) r where b.rental_id is null) as own_end,
            booking.customer_paid(b.id) as customer_paid,   -- 0104: that the booking fee is paid, never how much: for the shop
            booking.tax_invoice_can(b.id) as tax_can,   -- may the shop issue one for this money (data/tax-invoice.js taxState)
@@ -174,7 +172,7 @@ const shopMailOf = (b, place) => {
   const g = forShop(b).guest || {};   // no way to reach the traveller of a cancelled booking
   return { ...rest, ...(contactShown(b) ? {} : { request: hideContacts(rest.request, 'guest'), delivery: hideContacts(rest.delivery, 'guest'), arrival: hideContacts(rest.arrival, 'guest') }), guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
     tax: b.taxInvoice ? { asked: true, docNo: b.taxInvoice.docNo } : null,   // a tax invoice is wanted, or was issued (0082)
-    commission: b.commissionAmount, cancelReason: hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
+    commission: b.commissionAmount, cancelReason: b.movedToBookingId ? MOVED_AWAY[place.language === 'en' ? 'en' : 'th'] : hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
 };
 
 /* each change to a booking: the traveller's email, and the shop's */
@@ -796,6 +794,9 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     if (b.overbooking?.cannotSupply) fail(409, 'not_changeable', { reason: 'cannot_supply' });
     if (!b.cancelFree || Number(b.cancelFeeNow) > 0) fail(409, 'not_changeable', { reason: 'late' });   // cancel and book again
     if (await waitingChange(tx, b)) fail(409, 'change_waiting');   // one at a time: paid, or given up first
+    /* a shop closing for good (0059) keeps the day it closes: no later than that, or than this booking ends already */
+    const [{ last } = {}] = await tx`select greatest(closes_on, (${b.returnAt}::timestamptz at time zone 'Asia/Bangkok')::date)::text as last from shop.shops where id = ${b.shopId} and status = 'closing'`;
+    if (last && p.to > last) fail(409, 'shop_closes', { last });
     const days = daysOf(p.from, p.to, p.pick, p.drop);
     const pickAt = `${p.from} ${p.pick}:00+07`, returnAt = `${p.to} ${p.drop}:00+07`;
     if (Date.parse(`${p.from}T${p.pick}:00+07:00`) < new Date(b.pickAt).getTime()) await checkLead(tx, pickAt);   // an earlier pick-up is as sudden for the shop as a new booking

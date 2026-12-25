@@ -7,6 +7,7 @@ import { HIDDEN_CONTACT, HIDDEN_IMAGE, HIDDEN_LINK } from './data/chat-words.js'
 import { BRAND, esc, icon } from './ui.js';
 import { errorText } from './error-words.js';
 import { T } from './i18n.js';
+import { SETTINGS } from './config.js';
 
 const WORDS = [[HIDDEN_CONTACT, T('[ช่องทางติดต่อจะแสดงเมื่อจ่ายค่าจองแล้ว]')], [HIDDEN_LINK, T('[ซ่อนลิงก์เพื่อความปลอดภัย]')], [HIDDEN_IMAGE, T('[ซ่อนรูป เพราะไม่มีการจองที่ยืนยันกับร้านนี้]')]];
 export const chatText = (text) => WORDS.reduce((s, [th, here]) => s.replaceAll(th, here), String(text ?? ''));
@@ -14,8 +15,15 @@ export const chatText = (text) => WORDS.reduce((s, [th, here]) => s.replaceAll(t
 export const chatPreview = (m) => (m.image ? T('ส่งรูป') : chatText(m.text));
 /** the usual trick is a made-up payment page sent in the shop's name (KickRent 3.13) */
 export const safePay = () => T('{brand} และร้านจะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต LINE หรือ WhatsApp', { brand: BRAND });
-/** the line over the chat: what is hidden until a booking is confirmed, and that nobody asks for money here */
-export const chatNote = (open) => `<p class="cn-chat__safe">${icon('lock')}<span>${open ? '' : `${T('เบอร์โทร LINE อีเมล ลิงก์ และรูป ส่งถึงกันได้หลังการจองยืนยัน')} · `}${esc(safePay())}</span></p>`;
+/** the line over the chat: what is hidden before a booking is confirmed, or from the shop once the days after the return are over
+    (one side may still read the other), and that nobody asks for money here. side: who reads it */
+export const chatNote = (side, { open, sendOpen }) => {
+  const n = SETTINGS['booking.contact_days'];
+  const hidden = !open && !sendOpen ? T('เบอร์โทร LINE อีเมล ลิงก์ และรูป ส่งถึงกันได้หลังการจองยืนยัน')
+    : side === 'guest' && !sendOpen ? T('คืนรถเกิน {n} วันแล้ว ร้านไม่เห็นเบอร์โทร LINE อีเมล และรูปของคุณในแชตนี้', { n })
+    : side === 'shop' && !open ? T('คืนรถเกิน {n} วันแล้ว เบอร์โทร LINE อีเมล และรูปของลูกค้าจึงถูกซ่อน', { n }) : '';
+  return `<p class="cn-chat__safe">${icon('lock')}<span>${hidden ? `${hidden} · ` : ''}${esc(safePay())}</span></p>`;
+};
 
 /* the server lets no other link through; asked again here, as a message from before 0096 is shown as it was typed */
 const MAPS = /https:\/\/(?:maps\.app\.goo\.gl\/[\w-]+|goo\.gl\/maps\/[\w-]+|maps\.google\.com\/[^\s<>"'\u0e00-\u0e7f]*|(?:www\.)?google\.(?:com|co\.th)\/maps[/?][^\s<>"'\u0e00-\u0e7f]*)/g;

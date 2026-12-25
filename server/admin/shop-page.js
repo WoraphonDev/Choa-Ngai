@@ -85,7 +85,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
              coalesce(sum(b.total_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as sales,
              coalesce(sum(b.commission_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as commission,
              (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.shop_id = ${id} and e.status = 'accepted' and e.ended_at > now() - interval '30 days')::bigint as extended,   -- beside the sales (0099)
-             count(*) filter (where b.rental_id is null and b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels,
+             (select count(*) from shop.own_cancels(array[${id}::uuid], now() - interval '30 days'))::int as shop_cancels,   -- as the badge counts them (0108)
              count(*) filter (where b.rental_id is null and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
              count(*) filter (where b.status = 'confirmed' and b.pms_status = 'conflict')::int as overbooked
       from booking.bookings b where b.shop_id = ${id} and not b.unconfirmed and not (b.rental_id is not null and b.status = 'returned' and b.returned_at is null)`;   // bookings, not bikes held for a payment that never came (0088)

@@ -77,6 +77,43 @@ describe('ร้านแนะนำพลัส', { skip: SKIP }, () => {
     await back(a.ref); assert.equal((await draft(shop)).plusFee, 2550);
   });
 
+  /** a booking moved here from a shop at ฿3,000 a day; this one is ฿750 · how: the traveller moves it, or the team */
+  const moved = async (how, from, to) => {
+    const lines = [{ model: to.model, plan: 'flex', qty: 1 }];
+    await w.shopApi(from.shop, `/bookings/${from.ref}/cannot-supply`, { method: 'POST', body: { reason: 'รถเสียก่อนวันรับ' } });
+    const r = how === 'team' ? await w.adm(`/bookings/${from.ref}/move`, { method: 'POST', body: { shop: to.slug, lines, agreed: true, reason: 'โทรยืนยันกับลูกค้าและร้านแล้ว' } })
+      : await w.api(`/bookings/${from.ref}/move`, { token: from.who.token, method: 'POST', body: { shop: to.slug, lines } });
+    assert.ok([200, 201].includes(r.status), r.text);
+    const [n] = await w.owner`select n.ref_no as ref, n.id from booking.bookings o join booking.bookings n on n.id = o.moved_to_booking_id where o.ref_no = ${from.ref}`;
+    return { shop: to, who: from.who, ...n };
+  };
+  const shown = async (b) => (await w.shopApi(b.shop, `/bookings/${b.ref}`)).json.booking.plus;
+  it('a booking moved here pays plus on what it costs at this shop, not at the one it left: the traveller moving it, the team, and twice', async () => {
+    const dear = await newShop(300000), stop = await newShop(120000);
+    for (const [how, twice] of [['guest'], ['team'], ['guest', 'guest'], ['team', 'guest'], ['guest', 'team']]) {
+      const shop = await newShop(); await w.owner`update shop.shops set commission_rate = 0 where id = ${shop.id}`; await plus(shop, true);
+      let b = { shop: dear, ...await booked(dear) }; if (twice) b = await moved(twice, b, stop);
+      b = await moved(how, b, shop);
+      const [fee] = await w.owner`select base_amount, fee_amount, paid_amount from booking.booking_fees where booking_id = ${b.id}`; assert.deepEqual([fee.baseAmount, fee.paidAmount], [300000, fee.feeAmount]);   // the booking fee is the one already paid
+      assert.deepEqual(await shown(b), { rate: 0.03, amount: 2250 }, `${how} ${twice ?? ''}`);
+      await back(b.ref); const d = await draft(shop); assert.equal(d.plusFee, 2250);
+      const { rows } = (await w.adm(`/charge-drafts/${d.id}/bookings`)).json; assert.deepEqual(rows.map((r) => [r.plusBase, r.plusAmount]), [[75000, 2250]]);
+      const report = (await w.shopApi(shop, `/commission-report?month=${LAST()}`)), all = (await w.adm(`/commission-report?month=${LAST()}`)).json.rows.find((r) => r.shopId === shop.id); assert.deepEqual([report.json.rows[0].plus, all.plus], [2250, 2250]);
+      /* nothing the shop reads tells what the booking cost where it came from */
+      assert.doesNotMatch((await w.shopApi(shop, `/bookings/${b.ref}`)).text + report.text, /300000|\b9000\b/);
+    }
+  });
+  it('and on the new days once its dates change, a difference of the fee paid or none; an add-on added since is left out', async () => {
+    const dear = await newShop(300000), shop = await newShop(); await plus(shop, true);
+    const b = await moved('guest', { shop: dear, ...await booked(dear) }, shop);
+    const change = async (days) => { const q = { from: day(40), to: day(40 + days), pick: '10:00', drop: '10:00' }, p = (await w.api(`/bookings/${b.ref}/change-dates?${new URLSearchParams(q)}`, { token: b.who.token })).json;
+      const r = await w.api(`/bookings/${b.ref}/change-dates`, { token: b.who.token, method: 'POST', body: { ...q, expected: { totalAmount: p.totalAmount, due: p.due, freeEnds: p.freeEnds } } }); assert.ok([200, 202].includes(r.status), r.text);
+      if (r.status === 202) { const s = await w.api(`/bookings/${b.ref}/change-dates/simulate-payment`, { token: b.who.token, method: 'POST', body: { id: r.json.booking.dateChange.id } }); assert.equal(s.status, 200, s.text); }
+      return p.totalAmount; };
+    /* to the very number the old shop's was: the fee does not change, the plus does */
+    for (const days of [4, 6]) { const total = await change(days); assert.equal(total, 75000 * days); assert.equal((await shown(b)).amount, total * 0.03); }
+  });
+
   it('losing the badge, either way, leaves plus in the same step and says so in the same email', async () => {
     for (const how of ['team', 'rule']) {
       const shop = await newShop(); await plus(shop, true);

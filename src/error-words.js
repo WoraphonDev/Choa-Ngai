@@ -61,6 +61,7 @@ const WORDS = {
   invoice_paid: (v) => T('ใบแจ้งหนี้นี้ชำระแล้ว'),
   online_booking_fixed: (v) => T('การจองที่จ่ายออนไลน์แล้วเปลี่ยนเองไม่ได้ ติดต่อร้านหรือทีมงาน'),
   delivery_address_required: (v) => T('ใส่ที่อยู่ที่ให้ส่งรถก่อน'),
+  shop_closes: (v) => T('ร้านจะปิดถาวร เลือกวันคืนรถไม่เกิน {day}', { day: thaiDate(new Date(`${v.last}T12:00:00+07:00`), { day: 'numeric', month: 'short', year: 'numeric' }) }),
   non_refundable: (v) => T('การจองนี้เป็นราคาแบบยกเลิกไม่ได้ จึงเปลี่ยนวันไม่ได้'),
   plan_closed: (v) => T('แพ็กเกจนี้ยังไม่เปิดให้ร้านขาย'),
   pms_closed: (v) => T('ยังไม่เปิดให้เชื่อมต่อ PMS'),

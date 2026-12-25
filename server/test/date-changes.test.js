@@ -51,6 +51,18 @@ const holding = async (id) => { let go; const gate = new Promise((r) => { go = r
   const done = w.owner.begin(async (tx) => { await tx`select 1 from booking.bookings where id = ${id} for update`; locked(); await gate; }); await got; return async () => { go(); await done; }; };
 const race = async (id, ...jobs) => { const release = await holding(id); const all = jobs.map((j) => j()); await new Promise((r) => setTimeout(r, 150)); await release(); return Promise.all(all); };
 
+T('a shop closing for good: no later than the day it closes, or than the booking ends already; the page says which', async () => {
+  const b = await booked(), closing = (n) => w.owner`update shop.shops set status = 'closing', closes_on = ${day(n)} where id = ${b.shop.id}`;
+  const ask = (to) => w.api(`/bookings/${b.ref}/change-dates?${new URLSearchParams(to)}`, { token: b.who.token }), send = (to) => post(`/bookings/${b.ref}/change-dates`, b.who, to);
+  await closing(40);
+  for (const r of [await ask(at(38, 3)), await send(at(38, 3))]) assert.deepEqual([r.status, r.json.error, r.json.last], [409, 'shop_closes', day(40)], r.text);
+  { const x = (await ask(at(37, 3))).json; assert.equal(x.available, true, JSON.stringify(x)); }
+  await closing(31);   // it ends on day 33 already
+  assert.equal((await ask(at(31, 3))).json.last, day(33)); assert.equal((await ask(at(30, 3, { pick: '11:00', drop: '11:00' }))).json.available, true);
+  const r = await change(b, at(29, 3)); assert.equal(r.status, 200, r.text);
+  await w.owner`update shop.shops set status = 'active', closes_on = null where id = ${b.shop.id}`; assert.equal((await ask(at(60, 3))).json.available, true);
+});
+
 /* ---------- 1) how much ---------- */
 T('paid 90: to 114 nothing is collected, then to 138 it is 48, and cancelling owes 138 back; without that, 90', async () => {
   const b = await booked();   // 3 × 250: a fee of 90

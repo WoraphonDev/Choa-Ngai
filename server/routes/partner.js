@@ -190,7 +190,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
   /* ร้านแนะนำพลัส of a booking (0103): what the monthly invoice will have for it once the bikes are back; null with none, or when it never happened */
-  const plusOf = async (tx, b) => (['cancelled', 'no_show'].includes(b.status) ? null : (await tx`select rate::float8, amount from booking.my_plus(${b.id})`)[0] ?? null);
+  const plusOf = async (tx, b) => (['cancelled', 'no_show'].includes(b.status) || b.unused || (b.rentalId && b.status === 'returned' && !b.returnedAt) ? null : (await tx`select rate::float8, amount from booking.my_plus(${b.id})`)[0] ?? null);
   r.get('/bookings', (c) => asShop(c, async (tx) => {
     const q = parse(ListQ, c.req.query());
     if (c.req.query('detail') === '1') {   // in full, the way the web app's partner pages use them

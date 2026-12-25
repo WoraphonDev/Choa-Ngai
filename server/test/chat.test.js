@@ -15,7 +15,7 @@ import { HIDDEN_CONTACT, HIDDEN_IMAGE, HIDDEN_LINK } from '../../src/data/chat-w
 import { facebookOf, instagramOf, lineOf, tiktokOf } from '../../src/data/shop-contact.js';
 import { createStorage } from '../lib/storage.js';
 import { render } from '../messages.js';
-import { SKIP, world } from './hold-world.js';
+import { day, SKIP, world } from './hold-world.js';
 
 const NUMBER = '081-234-5678', LEFT = /0812345678|081-234-5678|\+66812345678/;
 
@@ -227,6 +227,53 @@ describe('contacts by where the booking stands', { skip: SKIP }, () => {
     await set(ref, 'cancelled');
     assert.equal(last(await shopSees(who)), HIDDEN_IMAGE);
     for (const [p, u, sid] of [[`/api/partner/threads/images/${m.id}`, w.boss, shop.id], [`/api/me/threads/images/${m.id}`, who]]) assert.equal((await raw(p, u, sid)).status, 404);
+  });
+
+  /** the bike came back `days` ago */
+  const over = (ref, days) => set(ref, 'returned', { returned_at: new Date(Date.now() - days * 864e5) });
+  const bells = async (who) => JSON.stringify(await w.owner`select title, body from core.notifications where shop_id = ${shop.id} and link like ${`%${await thread(who)}`}`);
+  it('7 days after the bike came back the shop reads the traveller\'s contacts, pictures and surname no more; the traveller still reads the shop\'s; a new paid booking opens them again', async () => {
+    const { who, ref } = await confirmed('done'); await w.owner`update core.users set display_name = 'สมชาย ใจดี' where id = ${who.id}`;
+    const mine = `เบอร์ผม ${NUMBER} ไลน์ somchai99`, theirs = 'โทรหาร้านที่ 089-999-9999';
+    await say(who, mine); await answer(who, theirs);
+    const pic = (await (await upload('/api/me/threads/images', who, { slug: shop.slug })).json()).message.id, ours = (await (await upload(`/api/partner/threads/${await thread(who)}/images`, w.boss, { shop: shop.id })).json()).message.id;
+    const status = async () => [(await raw(`/api/partner/threads/images/${pic}`, w.boss, shop.id)).status, (await raw(`/api/partner/threads/images/${ours}`, w.boss, shop.id)).status, (await raw(`/api/me/threads/images/${pic}`, who)).status, (await raw(`/api/me/threads/images/${ours}`, who)).status];
+    await over(ref, 6.9);
+    let s = await shopSees(who); assert.match(s.text, LEFT); assert.deepEqual([s.all.customer, s.all.open, s.all.sendOpen], ['สมชาย ใจดี', true, true]); assert.deepEqual(await status(), [200, 200, 200, 200]);
+
+    await over(ref, 7.1); s = await shopSees(who);
+    assert.doesNotMatch(s.text, LEFT); assert.doesNotMatch(s.text, /somchai99|ใจดี/); assert.match(s.text, /089-999-9999/);   // its own stays
+    assert.deepEqual([s.all.customer, s.all.open, s.all.sendOpen, s.all.messages.find((m) => m.id === pic).body, 'image' in s.all.messages.find((m) => m.id === pic)], ['สมชาย', false, true, HIDDEN_IMAGE, false]);
+    assert.deepEqual(await status(), [404, 200, 200, 200]);
+    let g = await guestSees(who); assert.match(g.text, /089-999-9999/); assert.match(g.text, LEFT); assert.deepEqual([g.all.open, g.all.sendOpen], [true, false]);
+
+    /* written now: hidden from the one who may not read it, in the bell and its email too */
+    await w.owner`delete from core.notifications where shop_id = ${shop.id}`; await w.owner`delete from sys.outbox where event_type = 'email.shop_bell' and aggregate_id = ${shop.id}`;
+    const sent = await say(who, `ลืมของไว้ โทร ${NUMBER}`); assert.deepEqual([sent.json.message.body, sent.json.open, sent.json.sendOpen], [`ลืมของไว้ โทร ${HIDDEN_CONTACT}`, true, false]);
+    const mail = JSON.stringify(await w.owner`select payload from sys.outbox where event_type = 'email.shop_bell' and aggregate_id = ${shop.id}`);
+    assert.match(await bells(who), /สมชาย/); assert.doesNotMatch(await bells(who) + mail + (await shopSees(who)).text, /ใจดี|0812345678|081-234-5678/);
+    const rung = await w.owner`select event_type, payload from sys.outbox where event_type = 'email.shop_bell' and aggregate_id = ${shop.id}`; assert.ok(rung.length);   // as it is read, not only as it is kept
+    for (const m of rung) { const x = render(m.eventType, m.payload, { siteUrl: 'https://example.test', shopUrl: 'https://example.test/partner/', partnerUrl: 'https://example.test/partner/' }); assert.match(x.text, /สมชาย/); assert.doesNotMatch(x.subject + x.text + x.html, /ใจดี|0812345678|081-234-5678/); }
+    const no = await upload('/api/me/threads/images', who, { slug: shop.slug }); assert.deepEqual([no.status, (await no.json()).error], [409, 'chat_images_closed']);
+    const said = await answer(who, `โทร ${NUMBER} ได้เลย`); assert.equal(said.json.message.body, `โทร ${NUMBER} ได้เลย`); assert.equal(last(await guestSees(who)), `โทร ${NUMBER} ได้เลย`);
+    assert.equal((await upload(`/api/partner/threads/${await thread(who)}/images`, w.boss, { shop: shop.id })).status, 201);
+
+    /* back again: a booking waiting for its payment opens nothing, a paid one does */
+    const b = await w.hold(shop, who, { from: day(50), to: day(51) }); assert.equal((await shopSees(who)).all.open, false);
+    await w.pay(b.refNo, who); s = await shopSees(who); assert.ok(s.text.includes(mine)); assert.deepEqual([s.all.customer, s.all.open], ['สมชาย ใจดี', true]); assert.deepEqual(await status(), [200, 200, 200, 200]);
+    assert.ok(!s.text.includes(`ลืมของไว้ โทร ${NUMBER}`));   // what was hidden when it was sent stays so
+  });
+  it('the days are those of the settings; a bike not back yet is not over; a trip counts from its day', async () => {
+    const { who, ref } = await confirmed('late'); await say(who, NUMBER); const open = async (x = who) => (await shopSees(x)).all.open;
+    await set(ref, 'picked_up', { picked_up_at: new Date(Date.now() - 30 * 864e5), return_at: new Date(Date.now() - 20 * 864e5), pick_at: new Date(Date.now() - 30 * 864e5) }); assert.equal(await open(), true);
+    await over(ref, 9); assert.equal(await open(), false); await w.set('booking.contact_days', 10); assert.equal(await open(), true); await w.set('booking.contact_days', 7);
+    const t = await w.newUser('trip'), r = await w.bookTrip(trip, t); assert.equal(r.status, 201, r.text);
+    const tripRef = r.json.booking.ref ?? r.json.booking.refNo;
+    await w.owner`update tour.bookings set unconfirmed = false, status = 'confirmed' where ref_no = ${tripRef}`; await say(t, NUMBER); assert.equal(await open(t), true);
+    for (const status of ['confirmed', 'attended']) for (const [days, is] of [[6, true], [8, false]]) { await w.owner`update tour.bookings set status = ${status}, start_at = now() - make_interval(days => ${days}) where ref_no = ${tripRef}`; assert.equal(await open(t), is, `${status} ${days}`); }
+    /* nobody else is told */
+    const db = async (user, sid) => w.sql.begin(async (tx) => { await tx`select set_config('app.user_id', ${user}, true), set_config('app.shop_id', ${sid}, true)`; return (await tx`select msg.shop_open(${shop.id}, ${who.id}) as o`)[0].o; });
+    await over(ref, 1); assert.equal(await db(who.id, ''), true); assert.equal(await db(t.id, ''), false); assert.equal(await db(w.boss.id, shop.id), true); assert.equal(await db(t.id, shop.id), false);
   });
 
   it('S-0365 · a message sent again because the answer never came is kept once, and rings once', async () => {

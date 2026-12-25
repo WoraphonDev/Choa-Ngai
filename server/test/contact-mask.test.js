@@ -163,6 +163,18 @@ test('S-0436 to S-0446 what a shop types: the kinds to take out', () => {
   assert.deepEqual(checkShopText('เปิด 08:00-20:00 เริ่ม 250 บาท อยู่ 99/12 ม.3 50200'), { ok: true, kinds: [], found: [] });   // S-0447
 });
 
+/* a sign, an emoji or a new line between the app and the name, and the ways people misspell the app */
+hides([
+  ...['LINE 👉 nimman99', 'ไลน์\nnimman99', 'LINE / nimman99', 'LINE | nimman99', 'ไลน์, nimman99', 'LINE • nimman99', 'IG ➡️ nimman99', 'แอดไลน์ครับ 👇👇\nnimman99',
+    'L!NE nimman99', 'LlNE nimman99', 'Iine nimman99', 'ลายน์ nimman99', 'ไล น์ nimman99', 'ไอ จี nimman99'].map((t) => ['app and name', t, 'nimman99', 'account']),
+  ...['081+234+5678', '081 + 234 + 5678', '081........234........5678', '081-----234-----5678'].map((n) => ['number apart', `โทร ${n} นะ`, n, 'phone']),
+  ...['line .me/ti/p/abc123', 'line . me/ti/p/~nimman', 'is.gd/abc12', 'is .gd/abc12'].map((u) => ['short link', `ดู ${u}`, u, 'link']),
+]);
+keeps([
+  ...['คุยไลน์, english ok', 'LINE nimmanwheels', '81 234 5678', 'ส่งทางไลน์\nclick125i 2 คัน', 'LINE, PCX160 ว่างไหม', 'Can I pay with WeChat?\nCZ3035 13:40', 'line / room101', 'WhatsApp, soi12', 'LINE\n25dec 10am',
+    'facebook / day2 trip', 'ไลน์, bkk1', 'ลายน้ำ nimman99', 'รวม 100+200+300', '081+100+200+300', 'โทรมาได้ 100+200+300', 'เปิด 09.00........20.00', 'หน้า 1........08........2569', 'add on line. me/my wife', 'is it ok. me/you'].map((t) => ['ordinary', t]),
+]);
+
 test('places are those of the original text', () => {
   const t = '👍 โทร 0️⃣812345678 ไล\u200bน์ somchai99';
   for (const x of findContacts(t)) assert.equal(t.slice(x.start, x.end), x.text);
@@ -171,7 +183,7 @@ test('places are those of the original text', () => {
 
 /* the chat takes 4,000 characters (server/routes/customer.js). Ten times that must not take a hundred times as long either */
 test('the longest chat message, and ten times that, is read quickly whatever is in it', () => {
-  const bits = ['0', '0 ', '08', '081-', '1.', 'a', 'a.', 'a-', '-', '.', '@', 'a@', 'a@a.', ' ', '  .', '/', ':', '://', 'http://', 'www.', '(', '+', '+6 ', 'line ', 'line:', 'ไลน์', 'ไลน์ ', 'id ', 'ไลน์ id ', 'l i n e ', 'โทร ', 'ก', 'ก.', '\u200b', '0\u200b',
+  const bits = ['0', '0 ', '08', '081-', '1.', 'a', 'a.', 'a-', '-', '.', '@', 'a@', 'a@a.', ' ', '  .', '/', ':', '://', 'http://', 'www.', '(', '+', '+6 ', 'line ', 'line:', 'line\n', 'line 👉', 'line,', '+08', '0....', 'ไลน์', 'ไลน์ ', 'id ', 'ไลน์ id ', 'l i n e ', 'โทร ', 'ก', 'ก.', '\u200b', '0\u200b',
     '👍', 'о', '12/12 ', '09.00-', '0 0 ', 'o ', 'at ', 'a at ', ' dot ', 'a dot ', '[', '@a', '@.', '@a-', 'ig a.', 'https://google.com/maps/', '%25', '25-12-2026 ', '\n', 'ﷺ', 'x_'];
   bits.push('a.com/', 'a.com ', 'a.comก', 'https://a.com/ก');
   before(bits.join(' '));   // warm up
