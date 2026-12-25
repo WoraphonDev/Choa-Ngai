@@ -54,24 +54,60 @@ cp .env.example .env
 
 ไม่ต้องเปิด port 80/443 · ถ้าทำได้ ให้เข้า SSH ผ่าน Tailscale แล้วปิด OpenSSH จากภายนอกด้วย
 
-### 3. Cloudflare Tunnel
-Cloudflare › Zero Trust › Networks › Tunnels › **Create a tunnel** › Cloudflared › ตั้งชื่อ › เลือก Docker แล้วคัดลอก token ไปใส่ `TUNNEL_TOKEN` ใน `.env`
+### 3. Cloudflare: Tunnel, Access และ www
+ทำตามลำดับ **ห้ามเพิ่ม `admin` ใน Tunnel (3.3) ก่อนตั้ง Access (3.2) เสร็จ** ไม่อย่างนั้นใครก็เปิดหน้าเข้าสู่ระบบหลังบ้านได้
 
-แท็บ **Public Hostname** เพิ่ม 3 รายการ (Service ต้องเป็น `http://web:80` ทั้งหมด):
+**3.1 สร้าง Tunnel และเอา token**
+1. Cloudflare › Networking › Tunnels › **Create Tunnel** › ตั้งชื่อ › **Create Tunnel**
+2. หน้าถัดไปให้เลือกระบบปฏิบัติการและคำสั่งติดตั้ง: **ไม่ต้องรันคำสั่งนั้น** เพราะ cloudflared อยู่ใน Docker ของเราแล้ว ให้ออกจากหน้านี้ได้เลย
+3. กลับไปที่ Networking › Tunnels › กดชื่อ tunnel › แท็บ **Overview** › การ์ด **Tunnel token** คัดลอก token (ขึ้นต้นด้วย `eyJ`) ไปใส่ `TUNNEL_TOKEN` ใน `.env`
 
-| Subdomain | Domain | Service |
+ใครได้ token นี้ไปก็รัน tunnel แทนเราได้ ให้เก็บเหมือนรหัสผ่าน · สถานะ tunnel จะยังไม่เป็น Healthy จนกว่าจะเริ่มระบบในข้อ 7
+
+**3.2 Cloudflare Access: ด่านหน้าหลังบ้าน**
+ให้เฉพาะอีเมลทีมงานเปิด `admin.` ได้ เป็นด่านเพิ่ม ทีมงานยังต้องเข้าสู่ระบบหลังบ้านตามเดิม
+1. Cloudflare › **Zero Trust** ครั้งแรกให้ตั้งชื่อทีมและเลือกแผน Free (ไม่เกิน 50 คน) ต้องกรอกข้อมูลจ่ายเงิน แต่แผนนี้ไม่เก็บเงิน
+2. Zero Trust › Integrations › Identity providers › **Add new identity provider** › **One-time PIN** บัญชีใหม่ไม่มีให้ ถ้าไม่เพิ่ม ทีมงานต้องเข้าด้วยบัญชี Cloudflare
+3. Zero Trust › Access controls › Policies › **Add a policy** › ตั้งชื่อ › Action เป็น **Allow** › Rules: Include › **Emails** › ใส่อีเมลทีมงานทีละคน › **Save**
+4. Zero Trust › Access controls › Applications › **Create new application** › **Self-hosted and private** › **Add public hostname** › Subdomain `admin` · Domain โดเมนของคุณ · ช่อง path ปล่อยว่าง
+5. ในหน้าเดียวกัน: Access policies เลือก policy ที่เพิ่งสร้าง · วิธีเข้าสู่ระบบเลือก One-time PIN › **Create**
+
+มีทีมงานคนใหม่ ให้เพิ่มอีเมลใน policy นี้ด้วย ไม่อย่างนั้นคนนั้นเปิดหลังบ้านไม่ได้ และรหัสจะไม่ถูกส่งไป (หน้าเว็บขึ้นว่าส่งแล้วเสมอ)
+
+เฉพาะเมื่อใช้ webhook ใบแจ้งหนี้ของ Stripe (ใส่ `STRIPE_INVOICE_WEBHOOK_SECRET`): Stripe ผ่าน Access ไม่ได้ ต้องเปิด path เดียวนี้เป็นสาธารณะ ระบบตรวจลายเซ็นของ Stripe เองอยู่แล้ว
+Applications › เมนูของ application นี้ › **Edit** › Destinations › Public path overrides › **Manage public paths** › ใส่ `/api/admin/webhooks/stripe-invoices` › **Add path pattern** › **Apply** › **Save** ห้ามใส่ `*`
+
+**3.3 เพิ่มโดเมนใน Tunnel**
+Networking › Tunnels › กดชื่อ tunnel › แท็บ **Routes** › **Add route** › **Published application** ทำ 3 รอบ (Service URL ต้องเป็น `http://web:80` ทั้งหมด):
+
+| Subdomain | Domain | Service URL |
 |---|---|---|
-| (ว่าง) | โดเมนของคุณ | `HTTP` · `web:80` |
-| `partner` | โดเมนของคุณ | `HTTP` · `web:80` |
-| `admin` | โดเมนของคุณ | `HTTP` · `web:80` |
+| (ว่าง) | โดเมนของคุณ | `http://web:80` |
+| `partner` | โดเมนของคุณ | `http://web:80` |
+| `admin` (หลังทำ 3.2 แล้ว) | โดเมนของคุณ | `http://web:80` |
 
 Cloudflare สร้าง DNS record ให้เองเมื่อเพิ่มรายการที่นี่ ถ้าขึ้นว่ามี record ชื่อนั้นอยู่แล้ว ให้ลบของเดิมที่ DNS › Records ก่อน
-· ช่อง HTTP Host Header (Additional settings) ปล่อยว่าง: ระบบแยกเว็บตามชื่อโดเมนที่ผู้ใช้เปิด
+· ช่อง HTTP Host Header ปล่อยว่าง: ระบบแยกเว็บตามชื่อโดเมนที่ผู้ใช้เปิด
 
-แนะนำให้ตั้งเพิ่มใน Cloudflare:
+**3.4 ตั้งค่าโดเมน**
+Cloudflare › เลือกโดเมนของคุณ:
 - SSL/TLS เป็น Full
 - เปิด Always Use HTTPS
-- Security › Bots › Bot Fight Mode
+- **อย่าเปิด Bot Fight Mode** (Security › Settings › กรอง Bot traffic) อาจขวางคำขอจากเครื่อง เช่น webhook ของผู้ให้บริการชำระเงิน (การจองจะไม่ยืนยัน) webhook ของ PMS และตัวตรวจ `/api/health` จากภายนอก และตั้งข้อยกเว้นด้วย WAF custom rules ไม่ได้
+
+**3.5 ให้ `www` พาไปโดเมนหลัก**
+ถ้าไม่ตั้ง `www.โดเมนของคุณ` จะเปิดไม่ได้ เพราะระบบไม่มีเว็บที่ชื่อนี้ และไม่ต้องเพิ่ม `www` ใน Tunnel
+1. เลือกโดเมนของคุณ › DNS › Records › **Add record**: Type `A` · Name `www` · IPv4 `192.0.2.1` · Proxy status เป็น **Proxied** (เป็นที่อยู่สมมติ ไม่มีเครื่องจริง Cloudflare พาไปโดเมนหลักก่อนถึง) › **Save** ถ้ามี record `www` เดิมอยู่ ให้ลบก่อน
+2. เลือกโดเมนของคุณ › Rules › Overview › **Create rule** › **Redirect Rule** › ตั้งชื่อ แล้วเลือก **Wildcard pattern**:
+
+| ช่อง | ใส่ |
+|---|---|
+| Request URL | `https://www.*` |
+| Target URL | `https://${1}` |
+| Status code | `301` |
+| Preserve query string | เปิด |
+
+3. กด **Deploy** · คนที่เปิด `http://www.` จะไปถึงได้เพราะเปิด Always Use HTTPS ไว้ใน 3.4
 
 ### 4. R2: รูป เอกสารของร้าน และไฟล์สำรอง
 Cloudflare › R2 › สร้าง 3 bucket:
@@ -82,7 +118,7 @@ Cloudflare › R2 › สร้าง 3 bucket:
 | `chounngang-private` | **ปิด** (เอกสารบัตรประชาชน ทะเบียนการค้าของร้านที่สมัคร) | `S3_PRIVATE_BUCKET` |
 | `chounngang-backups` | **ปิด** · ไฟล์ถูกเข้ารหัสก่อนส่งขึ้น และของเก่าเกิน `BACKUP_R2_KEEP_DAYS` (35 วัน) ถูกลบเอง · ตั้ง lifecycle rule 40 วันไว้กันพลาดอีกชั้นได้ | `BACKUP_BUCKET` |
 
-สร้างคีย์ที่ R2 › Manage R2 API Tokens 3 ชุด แยกกัน:
+สร้างคีย์ที่ R2 › Overview › Account Details › API Tokens › **Manage** 3 ชุด แยกกัน:
 - **ชุดแรก (api)** สิทธิ์ Object Read & Write เฉพาะ `chounngang-photos` และ `chounngang-private` ใส่ใน `S3_ACCESS_KEY_ID` และ `S3_SECRET_ACCESS_KEY`
 - **ชุดที่สอง (หลังบ้าน)** สิทธิ์และ bucket เหมือนชุดแรก แต่เป็นคนละ token ใส่ใน `ADMIN_S3_ACCESS_KEY_ID` และ `ADMIN_S3_SECRET_ACCESS_KEY` ถ้าคีย์ชุดใดหลุด ยกเลิกเฉพาะชุดนั้นได้โดยอีกฝั่งไม่สะดุด
 - **ชุดที่สาม** สิทธิ์เฉพาะ `chounngang-backups` ใส่ใน `BACKUP_S3_ACCESS_KEY_ID` และ `BACKUP_S3_SECRET_ACCESS_KEY`
@@ -140,7 +176,8 @@ docker compose logs migrate   # migration ที่รัน · role · ข้�
 - `https://โดเมนของคุณ/api/health` ต้องได้ `{"ok":true}`
 - `https://partner.โดเมนของคุณ/` ต้องเปิดหน้าลงทะเบียนร้านเช่า และขอให้เข้าสู่ระบบ แม้เข้าสู่ระบบที่เว็บหลักไว้แล้ว
 - `https://โดเมนของคุณ/partner/#/join` ต้องพาไปที่ `https://partner.โดเมนของคุณ/#/join`
-- `https://admin.โดเมนของคุณ/` ต้องเปิดหน้าเข้าสู่ระบบหลังบ้าน
+- `https://admin.โดเมนของคุณ/` (เปิดในหน้าต่างส่วนตัว) ต้องเจอหน้า Cloudflare Access ก่อน ใส่อีเมลทีมงานและรหัสแล้วจึงเจอหน้าเข้าสู่ระบบหลังบ้าน ถ้าเจอหน้าหลังบ้านทันที แปลว่า Access ยังไม่ทำงาน ให้ลบ route `admin` ใน Tunnel ก่อน แล้วทำ 3.2 ใหม่
+- `https://www.โดเมนของคุณ/?a=1` ต้องพาไปที่ `https://โดเมนของคุณ/?a=1`
 
 ตรวจว่าหลังบ้านออกใบแจ้งหนี้ PDF ได้ และ sandbox ของ Chromium เปิดอยู่ (รันครั้งเดียวต่อ VPS ใหม่ และหลังอัปเดต Docker):
 ```bash
@@ -171,7 +208,7 @@ Chromium วาดใบแจ้งหนี้ใน sandbox ของมั�
 
 ## ย้ายเว็บร้านไปโดเมนของตัวเอง (เฉพาะระบบที่เปิดก่อนมี `PARTNER_URL`)
 ทำตามลำดับนี้ก่อน `docker compose up`:
-1. Cloudflare › Zero Trust › Networks › Tunnels › tunnel เดิม › Public Hostname เพิ่ม `partner` ตามตารางในข้อ 3
+1. Cloudflare › Networking › Tunnels › tunnel เดิม › Routes › Add route › Published application เพิ่ม `partner` ตามตารางในข้อ 3.3
 2. ใส่ `PARTNER_HOST` และ `PARTNER_URL` ใน `deploy/.env` ส่วน `PASSKEY_RP_ID` ใช้ค่าเดิม ห้ามเปลี่ยน
 3. อัปเดตตามหัวข้อถัดไป แล้วลองเปิดที่อยู่ในข้อ 7
 
