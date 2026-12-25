@@ -144,7 +144,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
       with ours as materialized (
         select r.unit_id, d as day from pms.reservations r
           join booking.booking_items i on i.id = r.booking_item_id join booking.bookings b on b.id = i.booking_id,
-          lateral booking.rental_dates(b.pick_at, b.rental_days) d
+          lateral booking.held_dates(b.id) d
         where r.shop_id = ${shopId} and r.status = 'sent' and b.status in ('confirmed', 'picked_up')),
       blocked as (
         select u.fleet_line_id, k.day, count(distinct u.id)::int as n
@@ -428,7 +428,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
           const [x] = await tx`update pms.reservations set status = 'cancelled', cancelled_at = now() where id = ${r.id} returning unit_id`;
           if (x?.unitId) await tx`delete from pms.unit_blocks k using booking.booking_items i join booking.bookings b on b.id = i.booking_id
                                   where i.booking_id = ${bookingId} and k.unit_id = ${x.unitId}
-                                    and k.day = any(array(select booking.rental_dates(b.pick_at, b.rental_days)))`;
+                                    and k.day = any(array(select booking.held_dates(b.id)))`;
           await note(tx, conn, 'info', `ยกเลิก ${r.externalId || 'reservation'} ใน PMS แล้ว`);
         });
       }

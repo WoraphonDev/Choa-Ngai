@@ -41,7 +41,7 @@ const buyerHTML = (b) => `<section><h3>${T('ผู้ซื้อ')}</h3>
     ${b.type === 'company' ? line(T('สาขา'), b.branchCode === '00000' ? T('สำนักงานใหญ่ (00000)') : b.branchCode, b.branchCode) : ''}${line(T('ที่อยู่'), addressLine(b.address))}${line(T('อีเมล'), b.email)}</dl>
   <details class="cn-txr__more"><summary>${T('ที่อยู่แยกช่อง')}</summary><dl class="cn-txr__kv">${ADDRESS_KEYS.filter((k) => b.address[k]).map((k) => line(partName(k, b.address), b.address[k])).join('')}</dl></details></section>`;
 const sumHTML = (d) => `<section><h3>${T('ยอดในเอกสาร')}</h3><dl class="cn-sums cn-txr__sum">
-  ${d.items.map((i) => `<div><dt>${i.kind === 'bike' ? `${T('ค่าเช่ารถ')} ${esc(i.name)}<small>${date(d.period.from)} – ${date(d.period.to)} · ${T('{n} คัน', { n: Number(i.qty) })}</small>` : i.kind === 'rent' ? T('ค่าเช่ารถและบริการเสริม') : esc(i.name)}</dt><dd>${amount(i.amount)}</dd></div>`).join('')}
+  ${d.items.map((i) => `<div><dt>${i.kind === 'bike' ? `${T('ค่าเช่ารถ')} ${esc(i.name)}<small>${date(d.period.from)} – ${date(d.period.to)} · ${T('{n} คัน', { n: Number(i.qty) })}</small>` : i.kind.endsWith('_more') ? `${i.kind === 'bike_more' ? T('ค่าเช่าส่วนต่อ') : T('บริการเสริมส่วนต่อ')} ${esc(i.name)}<small>${date(i.period.from)} – ${date(i.period.to)}</small>` : i.kind === 'rent' ? T('ค่าเช่ารถและบริการเสริม') : esc(i.name)}</dt><dd>${amount(i.amount)}</dd></div>`).join('')}
   ${d.discount ? `<div><dt>${T('ส่วนลดแพ็กเกจ')}</dt><dd>−${amount(d.discount)}</dd></div>` : ''}
   <div class="is-sub"><dt>${T('ราคาก่อน VAT')}</dt><dd>${amount(d.base)}</dd></div><div class="is-sub"><dt>VAT 7%</dt><dd>${amount(d.vat)}</dd></div><div class="is-total"><dt>${T('รวม')}</dt><dd>${amount(d.total)}</dd></div></dl></section>`;
 const noteOf = (r) => {
@@ -105,7 +105,7 @@ export async function openTaxRequest(id, { anchor, onChange = () => {} } = {}) {
             const docNo = form.docNo.trim();
             if (!(await confirm({ title: T('ออกเอกสาร {no}?', { no: docNo }), body: T('ส่งให้ {name} ยอด {amount} ออกแล้วแก้ไม่ได้', { name: r.buyer.name, amount: amount(r.doc.total) }), ok: T('ออกและส่ง'), cancel: T('กลับไปตรวจ'), anchor: submitter }))) return { stopped: true };
             const fd = new FormData();
-            fd.append('data', JSON.stringify({ docNo, issuedOn: form.issuedOn, rowVersion: r.rowVersion }));
+            fd.append('data', JSON.stringify({ docNo, issuedOn: form.issuedOn, rowVersion: r.rowVersion, total: r.doc.total }));
             if (form.how === 'file') fd.append('file', form.file);
             try { return await call(`/${id}/issue`, { method: 'POST', body: fd }); } catch (err) {
               if (quiet(err)) return { stopped: true };

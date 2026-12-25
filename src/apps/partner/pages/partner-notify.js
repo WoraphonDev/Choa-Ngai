@@ -13,7 +13,7 @@ const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 
 const SECTIONS = () => [
-  [T('การจอง·nav'), ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'return_overdue', 'tax_invoice', ...(store.pmsOpen() ? ['overbooking'] : [])]],
+  [T('การจอง·nav'), ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_extension', 'booking_addons', 'return_overdue', 'tax_invoice', ...(store.pmsOpen() ? ['overbooking'] : [])]],
   [T('ทริปและกิจกรรม'), ['tour_booked', 'tour_cancelled']],
   [T('ลูกค้า'), ['message', 'review', 'question']],
   [T('รถและร้าน'), ['bike_papers', 'change_result', 'team_notice']],
@@ -22,6 +22,7 @@ const EVENT = () => ({
   booking_new: [T('การจองใหม่'), T('ลูกค้าจองรถกับร้าน')],
   booking_cancelled: [T('การจองถูกยกเลิก'), T('โดยลูกค้า ร้าน หรือทีมงาน')],
   booking_dates: [T('เปลี่ยนวันเช่า'), T('วันรับหรือคืนรถเปลี่ยน')],
+  booking_extension: [T('ขอเช่าต่อ'), T('ลูกค้าขอเพิ่มวันหลังรับรถ และเมื่อวันคืนรถเปลี่ยน')],
   booking_addons: [T('ลูกค้าเพิ่มส่วนเสริม'), T('หมวก กล่อง ประกัน หลังจองแล้ว')],
   tax_invoice: [T('คำขอใบกำกับภาษี'), T('ลูกค้าขอหลังจอง หรือแก้ข้อมูลตามที่ร้านแจ้ง')],
   return_overdue: [T('ยังไม่ได้กดคืนรถ'), T('เลยเวลาคืน 1 วัน หรือทีมงานกดแทน')],

@@ -153,6 +153,13 @@ export const availOf = (l, MODELS) => ({
     deal: p.quote.deal ? { pct: p.quote.deal.discountPct, label: t(p.quote.deal.labelTh) } : null })),
 });
 
+/** a booking's extensions (server: src/data/extension.js extensionOf) in baht, with days and clocks as the pages show them */
+const extOf = (x) => {
+  if (!x) return null;
+  const one = (e) => e && { id: e.id, status: e.status, days: e.days, amount: baht(e.totalAmount), to: thaiDay(e.returnAt), drop: thaiClock(e.returnAt), wasTo: thaiDay(e.fromAt), wasDrop: thaiClock(e.fromAt), lines: e.lines };
+  return { freeLeft: x.freeLeft, usedDays: x.usedDays, amount: baht(x.amount), was: x.returnWas ? [thaiDay(x.returnWas), thaiClock(x.returnWas)] : null, waiting: one(x.waiting), last: one(x.last),
+    noPaper: x.accepted.filter((e) => !e.onPaper).reduce((n, e) => n + baht(e.totalAmount), 0) };   // on no tax invoice yet
+};
 /** a booking from the API → the store's booking */
 export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
@@ -161,7 +168,8 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   shopPhone: b.shopPhone || '', shopContact: b.shopContact || null,   // only while the booking is confirmed, out or returned
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
-  from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays,
+  from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays + (b.extension?.usedDays || 0),
+  bookedDays: b.rentalDays, ext: extOf(b.extension), extendOpen: !!b.extendOpen,   // days: until the return as it is now; every amount below is of the booked ones, and ext.amount beside them (0099)
   lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
   addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)
@@ -189,6 +197,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
   overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late, cannotSupply: !!b.overbooking.cannotSupply } : null, supplyReason: b.cannotSupplyReason || '',
   taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details
+  laterTax: (b.laterTaxInvoices || []).map((t) => ({ ...t, state: t.status === 'issued' ? 'done' : t.status === 'fix' ? 'fix' : 'todo' })),   // for extensions agreed to after the first was issued (0099)
   taxCan: b.taxCan || null,
   review: b.review && { score: Number(b.review.score), text: b.review.body || '', at: b.review.publishedAt, hidden: b.review.status !== 'published',
     reply: b.review.shopReply || '', repliedAt: b.review.shopRepliedAt || null },

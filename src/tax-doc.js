@@ -21,8 +21,9 @@ const partyHTML = (p, seller = false) => `<b>${esc(p.name) || blank}</b><p>${esc
 
 /** copy: the one the shop keeps */
 export const taxDocHTML = (d, { copy = false } = {}) => {
-  const when = `${thDay(d.period.from, 'short')} – ${thDay(d.period.to, 'short')} · ${d.period.days} วัน`;
+  const span = (p) => `${thDay(p.from, 'short')} – ${thDay(p.to, 'short')} · ${p.days} วัน`, when = span(d.booked ?? d.period);
   const lineOf = { bike: (i) => [`ค่าเช่ารถจักรยานยนต์ ${i.name}`, when, `${i.qty} คัน`], addon: (i) => [i.name, '', String(i.qty)],
+    bike_more: (i) => [`ค่าเช่ารถจักรยานยนต์ส่วนต่อ ${i.name}`, span(i.period), `${i.qty} คัน`], addon_more: (i) => [`${i.name} (ส่วนต่อ)`, span(i.period), String(i.qty)],
     rent: () => ['ค่าเช่ารถจักรยานยนต์และบริการเสริม', when, '1'] };
   return `<article class="cn-tx" lang="th">${d.issued ? '' : '<div class="cn-tx__stamp" aria-hidden="true">ตัวอย่าง</div>'}
     <header class="cn-tx__top"><div class="cn-tx__shop"><span>${icon('moto')}</span><b>${esc(d.shopName)}<small>จองผ่านเช่าง่าย</small></b></div>

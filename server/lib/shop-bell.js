@@ -36,10 +36,11 @@ const BOOKING = {
   dates_changed: (b) => ['booking', `${guest(b)} เปลี่ยนวันที่การจอง`, `${b.refNo} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}`],
   cancelled: (b) => ['booking', (BY[b.cancelledBy] || BY.guest)(b), `${b.refNo} · ${bikes(b)} · รับรถ ${when(b.pickAt)}`],
   addons_added: (b, x = {}) => ['booking', `${guest(b)} เพิ่มบริการเสริม`, `${b.refNo} · ${(x.added || []).map((a) => a.name).join(', ')} · เตรียมไว้ตอนรับรถ`],
+  extension_asked: (b, { extension: e }) => ['booking', `${guest(b)} ขอเช่าต่อ ${e.days} วัน`, `${b.refNo} · คืนรถ ${when(e.returnAt)} · เก็บที่ร้านเพิ่ม ${baht(e.amount)} · ตอบก่อน ${when(e.was)}`],
   overbooking: (b, x = {}) => ['pms', `จองซ้อน ${b.refNo} ต้องจัดการ`,
     `PMS ไม่มีรถว่างให้ ${(x.short || []).map((s) => `${s.model} ${s.qty} คัน`).join(', ')}${x.deadline ? ` · จัดการก่อน ${when(x.deadline)}` : ''}`],
 };
-const EVENT = { confirmed: 'booking_new', dates_changed: 'booking_dates', cancelled: 'booking_cancelled', addons_added: 'booking_addons', overbooking: 'overbooking' };
+const EVENT = { confirmed: 'booking_new', dates_changed: 'booking_dates', cancelled: 'booking_cancelled', addons_added: 'booking_addons', extension_asked: 'booking_extension', overbooking: 'overbooking' };
 export async function bookingBell(tx, kind, b, extra) {
   const n = BOOKING[kind]?.(b, extra);
   if (n) await teamBell(tx, b.shopId, n[0], n[1], n[2], `/partner/#/bookings/${b.refNo}`, { event: EVENT[kind] });

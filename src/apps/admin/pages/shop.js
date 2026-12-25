@@ -139,7 +139,7 @@ export default {
       const k = s.kpi, diff = k.bookings - k.bookingsBefore, rate = k.bookings ? (k.shopCancels / k.bookings) * 100 : 0, max = (k.cancelMax ?? 0.03) * 100;   // ค่าตั้งค่ากลาง › เกณฑ์หลังบ้าน (0066)
       return `<div class="cn-shp__kpis">
         <div class="cn-shp__kpi"><span>จอง 30 วัน</span><b>${k.bookings}</b><small class="${diff > 0 ? 'is-up' : ''}">${diff === 0 ? 'เท่าเดือนก่อน' : `${diff > 0 ? '+' : ''}${diff} จากเดือนก่อน`}</small></div>
-        <div class="cn-shp__kpi"><span>ยอดจอง 30 วัน</span><b>${satang(k.sales)}</b><small>ค่าคอม ${satang(k.commission)}</small></div>
+        <div class="cn-shp__kpi"><span>ยอดจอง 30 วัน</span><b>${satang(k.sales)}</b><small>ค่าคอม ${satang(k.commission)}${Number(k.extended) ? ` · ค่าเช่าส่วนต่อ ${satang(k.extended)}` : ''}</small></div>
         <div class="cn-shp__kpi"><span>ร้านยกเลิก 30 วัน</span><b>${k.shopCancels}</b><small class="${rate > max ? 'is-bad' : ''}">${rate.toFixed(1)}% · เกณฑ์ไม่เกิน ${+max.toFixed(1)}%</small></div>
         <div class="cn-shp__kpi"><span>คะแนนรีวิว</span><b>${s.shop.reviewScore == null ? '–' : Number(s.shop.reviewScore).toFixed(1)}</b><small>${s.shop.reviewCount} รีวิว</small></div></div>`;
     };

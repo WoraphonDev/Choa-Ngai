@@ -122,7 +122,7 @@ export const closedText = (c) => {
 };
 
 /* ---------- the search box: where · dates · times · Search ---------- */
-const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
+export const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
 /** a pick-up today cannot be at a time already gone (the server refuses it too: server/lib/http.js past_time) */
 const gone = (k, v, x) => k === 'pick' && v.from === today() && x <= new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
 

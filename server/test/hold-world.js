@@ -10,7 +10,7 @@ export const ready = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL
 export const SKIP = !ready && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL';
 export const day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 const SECRET = 'test-secret-'.padEnd(40, 'x');
-const quiet = { error: () => {}, info: () => {}, log: () => {} };
+const quiet = { error: process.env.SHOW_ERRORS ? console.error : () => {}, info: () => {}, log: () => {} };
 /* the limits as they are set, not the raised ones of the suite */
 export const REAL_LIMITS = { BOOKING_MAX_OPEN: '', BOOKING_MAX_OPEN_BIKES: '', BOOKING_MAX_OPEN_BIKES_PER_SHOP: '' };
 

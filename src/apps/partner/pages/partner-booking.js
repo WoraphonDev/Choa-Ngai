@@ -39,6 +39,13 @@ const bookerName = (b) => `${b.guest?.first ?? ''} ${b.guest?.last ?? ''}`.trim(
 const guestName = (b) => riderName(b) || T('ลูกค้า');
 
 /** the shop has no bike for this booking (0093): why, and what happens now, in a box over the page */
+/* more days asked for, and the whole team answers (0099): what they come to, and what the shop collects with them */
+const extAsk = (b) => { const w = b.ext.waiting; return `<section class="gk-card cn-pbk__hand" data-extask><h2 class="cn-h3">${T('ลูกค้าขอเช่าต่อ {days}', { days: daysText(w.days) })}</h2>
+  <dl class="cn-sums"><div><dt>${T('กำหนดคืนตอนนี้')}</dt><dd>${dShort(b.to)} ${b.drop}</dd></div><div><dt>${T('ขอคืนรถ')}</dt><dd><b>${dShort(w.to)} ${w.drop}</b></dd></div>
+    <div><dt>${T('ยอดเดิม')}</dt><dd>${bahtSatang(b.total + b.ext.amount)}</dd></div><div><dt>${T('ค่าเช่าส่วนต่อ เก็บที่ร้าน')}</dt><dd><b>${bahtSatang(w.amount)}</b></dd></div><div class="is-total"><dt>${T('รวมทั้งหมด')}</dt><dd>${bahtSatang(b.total + b.ext.amount + w.amount)}</dd></div></dl>
+  <p class="cn-muted cn-small">${T('ไม่คิดค่าคอมมิชชันจากวันที่ต่อ · รถยังไม่ถูกกันไว้จนกว่าจะยืนยัน · ถ้าไม่ตอบก่อน {day} {time} น. คำขอหมดอายุ', { day: dShort(b.to), time: b.drop })}</p>
+  <div class="cn-pbk__acts">${C.btn(T('ยืนยันเช่าต่อ'), { variant: 'primary', icon: 'check', attrs: 'data-extend="yes"' })}${C.btn(T('ไม่รับ·extend'), { variant: 'ghost', attrs: 'data-extend="no"' })}</div></section>`; };
+
 function cannotSupply(b, anchor, done) {
   modal({ title: T('จัดรถให้การจองนี้ไม่ได้'), sub: `${guestName(b)} · ${dShort(b.from)} – ${dShort(b.to)}`, anchor,
     body: C.raw(`<form class="cn-form" novalidate><ul class="cn-checks"><li>${icon('info')}<span>${T('ลูกค้าได้รับแจ้งทันที และเลือกย้ายไปร้านอื่นหรือยกเลิกได้เอง')}</span></li>
@@ -94,6 +101,7 @@ export default function bookingPage({ rate }) {
             <p>${T('รอลูกค้าย้ายไปร้านอื่นหรือยกเลิก ถ้าไม่เลือกก่อนเวลารับรถ {time} ระบบจะยกเลิกให้และนับเป็นการยกเลิกของร้าน', { time: `${dShort(b.from)} ${b.pick}` })}</p>
             <p class="cn-muted">${T('เหตุผลที่แจ้ง: {reason}', { reason: esc(b.supplyReason) })}</p>
             <div class="cn-pbk__acts">${lead ? C.btn(T('จัดรถให้ได้แล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-supplied' }) : `<p class="cn-muted">${T('เฉพาะเจ้าของหรือผู้จัดการร้านถอนได้')}</p>`}</div></section>` : ''}
+          ${b.status === 'riding' && b.ext?.waiting ? extAsk(b) : ''}
           ${!cant && (b.status === 'confirmed' || b.status === 'riding') ? `<section class="gk-card cn-pbk__hand">
             <h2 class="cn-h3">${b.status === 'confirmed' ? T('ส่งมอบรถ') : T('รับรถคืน')}</h2>
             ${store.remote ? `<p class="cn-muted cn-small">${b.status === 'confirmed' ? T('กรอกตอนลูกค้ามารับ ลูกค้าเห็นสรุปในอีเมล') : T('กรอกตอนลูกค้านำรถมาคืน ลูกค้าได้สรุปค่าใช้จ่ายและมัดจำที่คืนทางอีเมล')}</p>` : ''}
@@ -145,7 +153,7 @@ export default function bookingPage({ rate }) {
           <section class="gk-card">
             <h2 class="cn-h3">${T('วันและรถ')}</h2>
             <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div>
-              <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span></div></div>
+              <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
             <h3 class="cn-h4">${T('รถ')}</h3>
             <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? esc(specLine(m)) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
@@ -163,14 +171,15 @@ export default function bookingPage({ rate }) {
           <div class="gk-card cn-money">
             <b class="cn-bsum__title">${b.status === 'cancelled' ? T('เงิน') : T('เงินที่ต้องเก็บ')}</b>
             ${b.status === 'cancelled' ? `<dl class="cn-money__when"><div><dt>${T('ยอดการจองเดิม')}</dt><dd>${baht(b.total)}</dd></div><div><dt>${T('ค่ายกเลิก')}</dt><dd>${b.fee ? baht(b.fee) : T('ไม่มี (ยกเลิกฟรี)')}</dd></div></dl>`
-              : `<div class="cn-money__total"><span><b>${T('ยอดการจอง')}</b><small>${daysText(b.days)} · ${bikesText(b.bikes || b.lines.reduce((n, l) => n + l.qty, 0))}</small></span><b>${baht(b.total)}</b></div>
+              : `<div class="cn-money__total"><span><b>${T('ยอดการจอง')}</b><small>${daysText(b.bookedDays ?? b.days)} · ${bikesText(b.bikes || b.lines.reduce((n, l) => n + l.qty, 0))}</small></span><b>${baht(b.total)}</b></div>
             <dl class="cn-money__when">
               ${b.payNow ? `<div><dt>${T('ลูกค้าชำระแล้วตอนจอง')}</dt><dd>${baht(b.payNow)}</dd></div>` : ''}
               <div class="is-total"><dt>${T('เก็บที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>
+              ${b.ext?.usedDays ? `<div><dt>${T('ค่าเช่าส่วนต่อ {days}', { days: daysText(b.ext.usedDays) })}</dt><dd>${bahtSatang(b.ext.amount)}</dd></div><div class="is-total"><dt>${T('รวมที่ร้านต้องเก็บ')}</dt><dd>${bahtSatang(b.payAtShop + b.ext.amount)}</dd></div>` : ''}
               <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
               <div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>
-              <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total - cut)}</b></dd></div>
-              ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total, cut))}</dd></div>` : ''}
+              <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total + (b.ext?.amount || 0) - cut)}</b></dd></div>
+              ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total + (b.ext?.amount || 0), cut))}</dd></div>` : ''}
             </dl>
             ${b.payNow && !payoutsOpen() ? '' : `<p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>`}`}
           </div>
@@ -214,6 +223,15 @@ export default function bookingPage({ rate }) {
         if (!v.ok) bad();
       });
 
+      el.querySelectorAll('[data-extend]').forEach((btn) => btn.addEventListener('click', async () => {
+        const yes = btn.dataset.extend === 'yes', w = b.ext.waiting, both = [...el.querySelectorAll('[data-extend]')];
+        if (!(await confirm(yes ? { title: T('ให้ลูกค้าเช่าต่อ?'), anchor: btn, ok: T('ยืนยันเช่าต่อ'), cancel: T('ยังก่อน'), body: T('คืนรถ {day} {time} น. เก็บที่ร้านเพิ่ม {amount} วันคืนรถเปลี่ยนทันที', { day: dShort(w.to), time: w.drop, amount: bahtSatang(w.amount) }) }
+          : { title: T('ไม่ให้เช่าต่อ?'), anchor: btn, danger: true, ok: T('ไม่รับ·extend'), cancel: T('ยังก่อน'), body: T('ลูกค้าได้รับแจ้งทันที และต้องคืนรถ {day} {time} น. เหมือนเดิม', { day: dShort(b.to), time: b.drop }) }))) return;
+        both.forEach((x) => { x.disabled = true; });
+        try { await store.answerExtend(b.id, w.id, yes); toast(yes ? T('ยืนยันแล้ว วันคืนรถใหม่ {day} {time} น.', { day: dShort(w.to), time: w.drop }) : T('แจ้งลูกค้าแล้วว่าไม่รับคำขอเช่าต่อ'), { icon: 'check' }); }
+        catch (e) { if (!quiet(e)) toast(e.code === 'shop_closed' || e.code === 'outside_hours' ? T('ร้านปิดในเวลาที่ลูกค้าขอคืนรถ แก้เวลาเปิดร้านก่อน หรือไม่รับคำขอ') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); await store.shopBooking(b.id).catch(() => null); }
+        redraw(); app.refreshCounts?.();
+      }));
       el.querySelector('[data-cannot]')?.addEventListener('click', (e) => cannotSupply(b, e.currentTarget, () => { redraw(); app.refreshCounts?.(); }));
       el.querySelector('[data-supplied]')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;

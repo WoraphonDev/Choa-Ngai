@@ -291,7 +291,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       if (!row?.b) { await count(tx, 'ref', input.ref); await count(tx, 'refDay', input.ref); return {}; }
       /* its booking fee, by the same two proofs (0098); none on a booking from before the fee */
       const [{ fee }] = await tx`select coalesce(booking.find_booking_paid(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_paid(${input.ref}, ${legacyHash(input.pin)})) as fee`;
-      return { b: { ...row.b, ...(fee != null && { bookingFee: { amount: Number(fee) }, payTotal: row.b.totalAmount + Number(fee) }) } };
+      /* and its extensions (0099), beside its own days and total */
+      const [{ extended }] = await tx`select coalesce(booking.find_booking_extended(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_extended(${input.ref}, ${legacyHash(input.pin)})) as extended`;
+      return { b: { ...row.b, ...(extended && { extended }), ...(fee != null && { bookingFee: { amount: Number(fee) }, payTotal: row.b.totalAmount + Number(fee) }) } };
     });
     if (found.limited) fail(429, 'too_many_tries');
     if (!found.b) fail(404, 'not_found');

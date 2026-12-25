@@ -933,7 +933,7 @@ if (REMOTE) {
     findBooking: async (refNo, pin) => {
       const { booking: b } = await api('/bookings/find', { method: 'POST', body: { ref: refNo, pin } });
       const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
-      return { fee: b.bookingFee ? b.bookingFee.amount / 100 : null, payTotal: (b.payTotal ?? b.totalAmount) / 100, ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays,
+      return { fee: b.bookingFee ? b.bookingFee.amount / 100 : null, payTotal: (b.payTotal ?? b.totalAmount) / 100, ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays + (b.extended?.days || 0), extended: b.extended ? { days: b.extended.days, amount: b.extended.amount / 100 } : null,
         bikes: b.items.map((i) => ({ model: i.model, qty: i.quantity })), total: b.totalAmount / 100, payAtShop: b.payAtShopAmount / 100, deposit: b.depositAmount / 100,
         freeUntil: b.freeCancelUntil, shop: { slug: b.shop.slug, name: LANG === 'en' ? b.shop.nameEn || b.shop.nameTh : b.shop.nameTh, area: shopOf(b.shop.slug)?.area || b.shop.area,
           phone: b.shop.phone, contact: b.shop.contact, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
@@ -972,6 +972,16 @@ if (REMOTE) {
     /** the difference for new dates, pretended (a test machine), and giving the new dates up */
     payDates: async (id, change) => { const r = await api(`/bookings/${id}/change-dates/simulate-payment`, { method: 'POST', body: { id: change } }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
     dropDates: async (id) => { const r = await api(`/bookings/${id}/change-dates/cancel`, { method: 'POST', body: {} }); const b = put(r.booking); R.avail.clear(); emit(); return b; },
+
+    /** more days while the bikes are out (0099): how far it could go (next: null), or what one return time would be; then asked for, taken back */
+    extendLook: async (id, next = null) => {
+      const r = await api(`/bookings/${id}/extension${next ? `?${qs({ to: next.to, drop: next.drop })}` : ''}`);
+      return { ...r, amount: (r.totalAmount ?? 0) / 100, lines: (r.lines || []).map((l) => ({ ...l, name: LANG === 'en' ? l.nameEn || l.name : l.name, amount: l.amount / 100 })), terms: { days: r.days, totalAmount: r.totalAmount } };
+    },
+    askExtend: async (id, next, expected) => { const r = await postOnce(`/bookings/${id}/extension`, { to: next.to, drop: next.drop, expected }); const b = put(r.booking); emit(); return b; },
+    dropExtend: async (id, ask) => { const r = await api(`/bookings/${id}/extension/withdraw`, { method: 'POST', body: { id: ask } }); const b = put(r.booking); emit(); return b; },
+    /** the shop's answer: the request's number and nothing else */
+    answerExtend: async (id, ask, yes) => { await asShop(`/partner/bookings/${id}/extension/${yes ? 'accept' : 'decline'}`, { method: 'POST', body: { id: ask } }); R.avail.clear(); await sync('bookings', 'partner'); return store.shopBooking(id); },
 
     saved: () => R.saved,
     isSaved: (id) => R.saved.includes(id),

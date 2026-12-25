@@ -20,6 +20,8 @@ import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/co
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
+import { extendOpen } from '../lib/extension.js';
+import { extensionOf } from '../../src/data/extension.js';
 import { reasonTexts } from '../lib/application-review.js';
 import { choicesOf } from '../lib/choices.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
@@ -31,6 +33,7 @@ import { cancelForShop, settingNow } from '../lib/cancel.js';
 import { packageOff } from '../../src/data/tours.js';
 import { TaxInvoiceIn, buyerOf, requestOf, saveRequest } from '../lib/tax-invoice.js';
 import { guestChat } from './chat.js';
+import { customerExtensionRoutes } from './extensions.js';
 
 
 /* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
@@ -50,7 +53,8 @@ export async function travellerDetail(tx, where) {
     /* what cancelling at this moment would do with the booking fee and cost at the shop (lib/cancel.js). The page shows it and
        sends it back with the cancellation, which goes through only while it is still so */
     ...(b.status === 'confirmed' && { dateChange: await waitingChange(tx, b),   // new dates waiting for the rest of the booking fee (0095); null: none
-      cancelNow: { paid, refund: b.cancelFree ? paid : 0, fee: b.cancelFeeNow } }) };
+      cancelNow: { paid, refund: b.cancelFree ? paid : 0, fee: b.cancelFeeNow } }),
+    ...(b.status === 'picked_up' && { extendOpen: await extendOpen(tx) }) };   // may they ask for more days (0099); one already asked goes on either way
 }
 
 /** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */
@@ -67,11 +71,14 @@ export async function bookingDetail(tx, where) {
            (select m.code from tour.packages p join catalog.bike_models m on m.id = p.bike_model_id where p.id = b.package_id) as package_model,   -- the bike its discount came off (lib/pricing.js bookingCancelFee)
            (select jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source)
               from booking.tax_invoices t where t.booking_id = b.id and t.archived_at is null) as tax_invoice,   -- 0082: never the buyer's details (routes/tax-invoices.js); null for a shop's staff
+           (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'requestedAt', t.requested_at, 'fixReason', t.fix_reason, 'docNo', t.doc_no, 'issuedOn', t.issued_on, 'source', t.source) order by t.id), '[]')
+              from booking.tax_invoices t where t.later_booking_id = b.id and t.archived_at is null) as later_tax_invoices,   -- 0099: for an extension after the first was issued
+           floor(b.rental_days * b.extend_free_times)::int as extend_free_days,
            booking.tax_invoice_can(b.id) as tax_can,   -- may the shop issue one for this money (data/tax-invoice.js taxState)
            st_y(s.location::geometry) as shop_lat, st_x(s.location::geometry) as shop_lng
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
-  const [items, addons, guest, review] = await Promise.all([
+  const [items, addons, guest, review, extensions] = await Promise.all([
     tx`select i.id, m.code as model, m.name as model_name, i.rate_plan_code, p.name_th as plan_name, p.name_en as plan_name_en, i.free_cancel_hours, i.late_cancel_fee_days,   -- the terms when booked (0022)
               i.quantity, i.price_per_day, i.was_amount, i.line_amount, i.deal_code, i.insurance_per_day
        from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id join shop.rate_plans p on p.id = i.rate_plan_id
@@ -80,11 +87,13 @@ export async function bookingDetail(tx, where) {
        from booking.booking_addons a left join shop.addons ad on ad.id = a.addon_id where a.booking_id = ${b.id} order by a.id`,
     tx`select first_name, last_name, email, phone, country_code, licence_type, rider_first_name, rider_last_name from booking.booking_guests where booking_id = ${b.id}`,
     tx`select id, score, body, status, published_at, shop_reply, shop_replied_at from booking.reviews where booking_id = ${b.id}`,
+    tx`select id, status, from_at, return_at, days, lines, rent_amount, addons_amount, total_amount, created_at, ended_at, tax_invoice_id is not null as on_paper from booking.extensions where booking_id = ${b.id} order by created_at, id`,
   ]);
-  const { pinHash, rowVersion, archivedAt, lockedBy, lockedAt, shopRules, ...rest } = b;
+  const { pinHash, rowVersion, archivedAt, lockedBy, lockedAt, shopRules, extendFreeTimes, extendFreeDays, ...rest } = b;
   const late = b.pmsStatus === 'conflict' && !!b.overbookingEscalatedAt;   // the shop has no bike and the traveller may choose
   return {
     ...rest, items, addons, guest: guest[0] ?? null, review: review[0] ?? null,
+    extension: extensionOf(extensions, extendFreeDays),   // returnAt is the latest; rentalDays and every amount stay as booked (src/data/extension.js)
     rulesAsBooked: shopRules != null,   // rules: the copy kept at booking (0065), or the shop's rules today for an older booking
     /* what cancelling right now would cost: nothing once the shop missed its time to settle an overbooking */
     cancelFeeNow: b.status === 'confirmed' ? (late ? 0 : bookingCancelFee(b, items, b.readAt)) : null,   // after the package discount, at most the total (FIX-08)
@@ -133,7 +142,8 @@ export const mailOf = (b, place, pin) => {
     to: b.guest.email, name: b.guest.firstName, ref: b.refNo, ...(pin ? { pin } : {}),
     /* the area is what the shop typed, often in Thai: an English email names the city instead (QA L31) */
     shop: { name: typed((en && b.shopNameEn) || b.shopName), area: en && /[\u0E00-\u0E7F]/.test(b.areaName || '') ? (b.shopCityEn || b.areaName) : b.areaName, address: typed(place.address), phone: shown ? b.shopPhone : null, contact: shopContactOf(b), open: b.openTime, close: b.closeTime, lat: place.lat, lng: place.lng },
-    pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays,
+    pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays + b.extension.usedDays,
+    ...(b.extension.usedDays && { extended: { days: b.extension.usedDays, booked: b.rentalDays, amount: b.extension.amount, returnWas: b.extension.returnWas } }),   // 0099: beside the booking's own total
     items: b.items.map((i) => ({ qty: i.quantity, model: i.modelName, plan: (en && i.planNameEn) || i.planName, amount: i.lineAmount })),
     addons: b.addons.map((a) => ({ name: (en && a.nameEn) || a.name, amount: a.lineAmount })),
     total: b.totalAmount, discount: b.discountAmount, payNow: b.payNowAmount, payAtShop: b.payAtShopAmount, deposit: b.depositAmount,
@@ -161,6 +171,9 @@ const MAIL = {
   cancelled: ['email.booking_cancelled', 'email.shop_booking_cancelled'],
   overbooking: [null, 'email.shop_overbooking'],                    // the shop has to act; the traveller is not worried yet
   overbooked: ['email.booking_overbooked', null],                   // past the shop's time: the traveller may cancel free or move
+  extension_asked: [null, 'email.shop_extension_asked'],            // more days asked for (0099): the shop answers
+  extended: ['email.booking_extension', 'email.shop_extended'],     // it said yes, and the return time moved
+  not_extended: ['email.booking_extension', null],                  // it said no, or the bikes were gone (the end of its time: booking.expire_extension)
   addons_added: [null, 'email.shop_booking_addons_added'],          // the traveller added add-ons after booking (0025): the shop prepares them
   handover: ['email.booking_handover', null],                       // the hand-over record (0054): what the bike was like when it went out
   return_summary: ['email.booking_return_summary', null],           // and when it came back, with any charges and the deposit returned
@@ -271,13 +284,16 @@ export async function alternativesFor(tx, b, photoUrl = () => null) {
   return { period: p, shops: out };
 }
 
-/** Fails for an account that let booking.max_expired_holds of its holds run out unpaid in the last 24 hours (spec 3.14), saying
+/** Fails for an account that let booking.max_expired_holds of its holds run out unpaid in the last 24 hours (spec 3.14), bookings
+    and changes of dates together, saying
     when it may book again: 24 hours after the first of them. One the traveller cancelled themselves is not counted.
     The caller holds the account's lock ('booking-open:' || uid) */
 async function checkExpired(tx, uid) {
   const max = await settingNow(tx, 'booking.max_expired_holds', 5);
-  const ran = await tx`select f.expires_at from booking.bookings b join booking.booking_fees f on f.booking_id = b.id
-    where b.customer_id = ${uid} and b.status = 'payment_expired' and f.expires_at > clock_timestamp() - interval '24 hours' order by f.expires_at desc limit ${max}`;
+  const ran = await tx`select x.expires_at from (
+      select f.expires_at from booking.bookings b join booking.booking_fees f on f.booking_id = b.id where b.customer_id = ${uid} and b.status = 'payment_expired'
+      union all select d.expires_at from booking.date_changes d join booking.bookings b on b.id = d.booking_id where b.customer_id = ${uid} and d.status = 'expired') x
+    where x.expires_at > clock_timestamp() - interval '24 hours' order by x.expires_at desc limit ${max}`;
   if (ran.length >= max) fail(409, 'too_many_expired_holds', { max, until: new Date(ran[max - 1].expiresAt.getTime() + 24 * 36e5) });
 }
 
@@ -545,6 +561,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.pms_status, coalesce(f.paid_amount, f.fee_amount) as booking_fee_amount,
+             (select coalesce(sum(e.days), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')::int as extended_days,
+             (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')::bigint as extended_amount,
              s.slug as shop_slug, s.name_th as shop_name, s.area_name,
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes,
@@ -810,7 +828,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   r.get('/bookings/:ref/change-dates', (c) => as(c, async (tx) => {
     const x = await planChange(tx, c, changeQ(c));
     return c.json({ available: !x.short.length && !x.closed && !x.minDays && !x.money?.lower, short: x.short, closed: x.closed, minDays: x.minDays, same: x.same, days: x.days.length, totalAmount: x.total,
-      difference: x.total - x.b.totalAmount, ...said(x), ...(x.fee && feeOut(x.total, { ...paidOf(x.money ? x.money.paid + x.money.due : x.fee.fee, x.fee.vatRegistered), full: x.fee.full }, x.fee.vatRegistered)) });
+      difference: x.total - x.b.totalAmount, ...said(x), ...(x.fee && feeOut(x.total, { ...paidOf(x.money ? x.money.paid + x.money.due : x.fee.fee, x.fee.vatRegistered), full: (x.money ? x.money.paid + x.money.due : x.fee.fee) + x.fee.full - x.fee.fee }, x.fee.vatRegistered)) });
   }));
 
   /* expected: what the page showed. Not so any more, or left out by an older page while there is something to pay or the free
@@ -846,7 +864,9 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
         asking: x.b.items.reduce((n, i) => n + i.quantity, 0) });
       await keepKey(tx, uid, key, input, { bookingId: x.b.id });
       const deal = (i) => (i.q.deal ? (i.q.deal.minDays >= 28 ? 'monthly' : 'weekly') : null);
-      if (x.terms.due > 0) {   // the booking stays as it is until the difference is paid (lib/date-change.js)
+      if (x.terms.due > 0) {
+        await checkExpired(tx, uid);   // it holds bikes too: the same count, for both. Dates with nothing more to pay hold none
+        // the booking stays as it is until the difference is paid (lib/date-change.js)
         const { minutes, lead } = await holdTerms(tx);
         await tx`select booking.request_dates(${x.b.id}, ${tx.json({ pickAt: x.pickAt, returnAt: x.returnAt, days: x.days.length, total: x.total, freeUntil: x.freeUntil, feeBase: x.feeBase,
           prices: { rent: x.rent, addons: x.addonsAmount, discount: x.discount, addonLines: x.addonLines.map((a) => ({ id: a.id, amount: a.lineAmount })),
@@ -929,6 +949,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return c.json({ saved: false });
   }));
 
+  customerExtensionRoutes(r, { as, onQueued });   // more days while they have the bikes (0099)
   guestChat(r, { as, storage });   // chats with shops: routes/chat.js
   /* ask a shop a public question (shown on its page once the shop answers); a few open ones per shop, a few a day */
   const QUESTION = (tx) => tx`q.id, q.body, q.language, q.status, q.answer, q.created_at as asked_at, q.answered_at`;

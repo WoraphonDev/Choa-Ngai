@@ -23,6 +23,7 @@ import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { pmsRoutes } from './partner-pms.js';
 import { businessRoutes } from './partner-business.js';
 import { shopTaxInvoiceRoutes } from './tax-invoices.js';
+import { shopExtensionRoutes } from './extensions.js';
 import { bikesRoutes } from './partner-bikes.js';
 import { hoursRoutes } from './partner-hours.js';
 import { ratesRoutes } from './partner-rates.js';
@@ -60,6 +61,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
 
   pmsRoutes(r, { asShop, audit, pms, siteUrl, onQueued });   // จัดการร้าน › เชื่อมต่อ PMS, and settling an overbooking
   businessRoutes(r, { asShop, audit, storage });   // ธุรกิจและบัญชีรับเงิน (0053), the owner only
+  shopExtensionRoutes(r, { asShop, audit, onQueued });   // ตอบคำขอเช่าต่อ (0099), the whole team
   shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued });   // ใบกำกับภาษี (0082), the owner and managers
 
   r.get('/shops', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => c.json({ shops: await tx`select * from app.my_shops()` })));
@@ -68,7 +70,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   r.get('/overview', (c) => asShop(c, async (tx) => {
     const sid = c.get('shopId');
     /* the rows of รับรถวันนี้ คืนรถวันนี้ การจองที่กำลังจะถึง, as the page draws them (SYSTEM-CHECK ข้อ 1): Thai days */
-    const ROW = tx`b.ref_no, b.pick_at, b.return_at, b.bike_count, b.rental_days, b.total_amount, b.delivery_address,
+    const EXT = tx`(select coalesce(sum(e.days), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')::int as extended_days`;   // beside the days it was booked for (0099)
+    const ROW = tx`b.ref_no, b.pick_at, b.return_at, b.bike_count, b.rental_days, ${EXT}, b.total_amount, b.delivery_address,
              to_char((b.pick_at at time zone 'Asia/Bangkok')::date, 'YYYY-MM-DD') as from_day, to_char((b.return_at at time zone 'Asia/Bangkok')::date, 'YYYY-MM-DD') as to_day,
              coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest,
              (select m.code from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id order by i.id limit 1) as model`;
@@ -79,6 +82,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
                 coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
                 coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
+                (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.shop_id = ${sid} and e.status = 'accepted' and e.ended_at > now() - interval '30 days')::bigint as extended_30d,   /* paid at the shop beside the revenue, no commission on it (0099) */
                 coalesce(sum(total_amount - commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now()), 0) as upcoming_payout
          from booking.bookings where shop_id = ${sid} and not unconfirmed`,   /* never one whose booking fee was not paid (0088) */
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
@@ -102,7 +106,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
               and (b.pick_at at time zone 'Asia/Bangkok')::date = d::date
          group by d order by d`,
       /* tax invoices the shop can issue now (0082), as taxState says: asked for, and paid. None for its staff (RLS) */
-      tx`select count(*)::int as todo from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id
+      tx`select count(*)::int as todo from booking.tax_invoices t join booking.bookings b on b.id = coalesce(t.booking_id, t.later_booking_id)   -- the second: for an extension (0099)
          where t.shop_id = ${sid} and t.archived_at is null and t.status = 'requested' and not b.unconfirmed and b.status not in ('awaiting_payment', 'cancelled')
            and (b.payment_mode = 'pay_now' or b.picked_up_at is not null) and booking.tax_invoice_can(b.id) <> 'no'`,
     ]);
@@ -203,6 +207,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.commission_amount,
+             (select coalesce(sum(e.days), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')::int as extended_days,
+             (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')::bigint as extended_amount,   -- 0099: beside the booking's own
              b.pms_status, b.created_at, coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, g.country_code,
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes

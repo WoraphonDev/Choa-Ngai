@@ -82,6 +82,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
              count(*) filter (where b.created_at between now() - interval '60 days' and now() - interval '30 days')::int as bookings_before,
              coalesce(sum(b.total_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as sales,
              coalesce(sum(b.commission_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as commission,
+             (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.shop_id = ${id} and e.status = 'accepted' and e.ended_at > now() - interval '30 days')::bigint as extended,   -- beside the sales (0099)
              count(*) filter (where b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels,
              count(*) filter (where b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
              count(*) filter (where b.status = 'confirmed' and b.pms_status = 'conflict')::int as overbooked
