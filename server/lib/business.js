@@ -93,6 +93,13 @@ export const businessOf = async (tx, shopId) => {
   return { identity: shownIdentity(i), vat: shownVat(v), payout: shownPayout(p) };
 };
 
+/** as the team reads it: while the pages of the payout account are closed (switches.js), that one was sent and where it stands, never
+    whose account or its number. The shop's owner still reads their own */
+export const forTeam = (all) => (payoutsOpen() || !all.payout ? all : { ...all, payout: review(all.payout) });
+const ACCOUNT = ['promptpayId', 'bankCode', 'bankAccountNo', 'accountName', 'payoutMethod', 'bookSha256'];
+/** the same of the change history: a column of sys.audit_log (before or after) without them */
+export const auditForTeam = (tx, col) => (payoutsOpen() ? col : tx`case when jsonb_typeof(${col}) = 'object' then ${col} - ${ACCOUNT}::text[] else ${col} end`);
+
 /* ---------- the back office's lists: `s` is shop.shops ---------- */
 export const PART_TABLE = { identity: 'shop.business_profiles', vat: 'shop.vat_registrations', payout: 'shop.payout_accounts' };
 export const partStatuses = (tx) => tx`

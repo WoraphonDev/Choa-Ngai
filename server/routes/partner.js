@@ -37,6 +37,7 @@ import { myBadge, SHOWN } from '../lib/shop-badge.js';
 import { settingsOf } from '../lib/settings.js';
 import { invoiceCheckoutOpen, pmsOpen } from '../lib/switches.js';
 import { CONTACT_FIELDS } from '../../src/data/shop-contact.js';
+import { CANCEL_HOURS } from '../../src/data/cancel-policy.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 
 const audit = (tx, c, action, entityType, entityId, before, after, reason = null) => tx`
@@ -638,19 +639,18 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
      For the plans paid at the shop (the non-refundable plan stays as it is) and new bookings only (booking_items keep the
      terms booked on). Late, the traveller loses the booking fee and owes the shop nothing (spec 3.3, 0093): feeDays is always
      0 and no longer read; what a shop had set before stays in its columns until it saves again ---------- */
-  const PRESETS = { free: 0, flex24: 24, mod48: 48, strict7: 168 };
   const policyOf = async (tx, sid) => {
     const [s] = await tx`select cancel_policy, cancel_notice_hours from shop.shops where id = ${sid}`;
     return { policy: s.cancelPolicy, hours: s.cancelNoticeHours, feeDays: 0 };
   };
   r.get('/policy', (c) => asShop(c, async (tx) => c.json(await policyOf(tx, c.get('shopId')))));
-  const PolicyIn = z.object({ policy: z.enum(['free', 'flex24', 'mod48', 'strict7', 'custom']),
+  const PolicyIn = z.object({ policy: z.enum([...Object.keys(CANCEL_HOURS), 'custom']),
     hours: z.number().int().min(0).max(720).optional() });
   r.put('/policy', async (c) => {
     const v = parse(PolicyIn, await body(c));
     await asShop(c, manager);   // staff hear owner_only, not a request to confirm
     needFresh(c);   // what every traveller pays to cancel: confirm it is you
-    const hours = v.policy === 'custom' ? v.hours : PRESETS[v.policy];
+    const hours = v.policy === 'custom' ? v.hours : CANCEL_HOURS[v.policy];
     if (hours == null) fail(422, 'custom_needs_terms');
     return asShop(c, async (tx) => {
       await manager(tx);
