@@ -8,6 +8,7 @@ import { render } from '../messages.js';
 import { createReminders } from '../reminders.js';
 import { day, SKIP, world } from './hold-world.js';
 import { rides } from './riding.js';
+import { bookingDetail, mailOf } from '../routes/customer.js';
 
 let w, R;
 before(async () => { if (!SKIP) { w = await world(); R = rides(w); } });
@@ -342,4 +343,18 @@ T('found by its number and PIN, a rental has every day, the rent and the fees of
 });
 T('a booking with none of this is as it was: a return on time or early leaves the calendar alone, and its row says nothing of parts', async () => {
   const b = await R.riding({ back: 3 }); assert.equal(await R.out(b.shop), '1100000'); await R.step(b, 'return'); assert.equal(await R.out(b.shop), '1100000'); const x = await R.row(b); assert.deepEqual([x.continuesId, x.rentalId, x.heldDays, (await R.read(b)).parts.length], [null, null, null, 0]);
+});
+T('every place says the same money: the booking’s page, the emails after pick-up and the shop’s side; "total" is only said with the fees in it', async () => {
+  const b = await R.riding({ days: 1 }), id = (await R.ask(b, R.at(b, 1))).json.booking.extension.waiting.id; assert.equal((await R.answer(b, id)).status, 200);
+  const p = await R.paid(b, 6), x = await R.read(b), rent = x.totalAmount + x.extension.amount + x.added.amount, all = rent + x.bookingFee.amount + x.partFees;
+  assert.deepEqual([rent, x.bookingFee.amount, x.partFees, all], [175000, 3000, 7500, 185500]);
+  const s = (await w.shopApi(b.shop, `/bookings/${b.ref}`)).json.booking; assert.equal(s.totalAmount + s.extension.amount + s.added.amount, rent);
+  const part = await R.read(p); assert.deepEqual([part.totalAmount, part.bookingFee.amount, part.payTotal], [x.added.amount, x.partFees, 132500]);
+  const detail = await bookingDetail(w.owner, w.owner`b.id = ${b.id}`), handover = { bikes: [], docsChecked: [], depositAmount: 200000, depositReturned: 200000, depositType: 'cash', fuelCharge: 0, lateCharge: 0, damageCharge: 0 };
+  for (const lang of ['th', 'en']) for (const kind of ['reminder_return', 'return_summary', 'returned_by_team']) {
+    const m = render(`email.booking_${kind}`, { ...mailOf({ ...detail, customerLanguage: lang }, {}), handover }, SITE);
+    assert.match(m.text, lang === 'th' ? /^รวมค่าเช่า ฿1,750/m : /^Rental total ฿1,750/m, kind); assert.match(m.html, lang === 'th' ? />รวมค่าเช่า</ : />Rental total</);
+    assert.doesNotMatch(m.text, lang === 'th' ? /^รวม ฿/m : /^Total ฿/m, `${kind}: "total" is ฿1,855 on the page`);
+  }
+  const [made] = await R.mails(b, 'email.booking_confirmed'); assert.match(render('email.booking_confirmed', made.payload, SITE).text, /^รวม ฿280/m);
 });
