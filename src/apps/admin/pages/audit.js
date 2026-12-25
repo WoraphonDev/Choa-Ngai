@@ -17,6 +17,7 @@ const SOURCE = { 'api:admin': 'หลังบ้าน', 'api:partner': 'เว
 /* what each action is called here; the rest fall back to the overview's names, then to the action itself */
 const LABEL = {
   'booking.cancel': 'ยกเลิกการจอง', 'booking.change_dates': 'เปลี่ยนวันเช่า', 'booking.picked_up': 'ส่งมอบรถ', 'booking.returned': 'รับรถคืน',
+  'booking.extension_accepted': 'ยืนยันเช่าต่อ', 'booking.extension_declined': 'ไม่รับเช่าต่อ', 'booking.extension_sold_out': 'กดยืนยันเช่าต่อแต่รถไม่พอ',
   'booking.no_show': 'ลูกค้าไม่มารับรถ', 'booking.paid_late': 'เงินเข้าหลังเวลารับรถ ต้องคืนเงิน', 'booking.note': 'บันทึกในการจอง', 'booking.chat_view': 'เปิดดูแชตการจอง',
   'inventory.update': 'แก้วันว่างหรือราคารายวัน', 'inventory.bulk': 'แก้วันว่างหลายวัน', 'long_stay.update': 'แก้ราคาเช่ายาว', 'bike.create': 'เพิ่มรถ',
   'pms.update': 'แก้การเชื่อมต่อ PMS', 'pms.launch_close': 'ตัดการเชื่อมต่อ PMS ทุกร้าน (ก่อนเปิดใช้จริง)', 'pms.launch_close_undo': 'ย้อนการตัดการเชื่อมต่อ PMS', 'package.create': 'สร้างแพ็กเกจ', 'package.update': 'แก้แพ็กเกจ', 'package.publish': 'เปิดแพ็กเกจ',
@@ -44,7 +45,7 @@ const LABEL = {
 };
 const labelOf = (a) => LABEL[a] || (actionLabel(a) !== a ? actionLabel(a) : a);
 const FIELD = { status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
-  cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์' };
+  cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'วันคืนรถ', days: 'จำนวนวัน' };
 const bkk = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const n = (x) => Number(x || 0).toLocaleString('th-TH');
@@ -57,6 +58,7 @@ const show = (v) => {
   if (typeof v === 'boolean') return v ? 'ใช่' : 'ไม่';
   if (typeof v === 'object') return JSON.stringify(v).replace(/[{}"]/g, '').replace(/,/g, ', ').replace(/:/g, ': ');
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return day(`${v}T12:00:00+07:00`);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v)) return `${day(v)} ${hhmm(v)}`;
   return String(v);
 };
 const changesOf = (a) => [...new Set([...Object.keys(a.before || {}), ...Object.keys(a.after || {})])]
@@ -66,6 +68,7 @@ const summaryOf = (a) => {
   const bits = [];
   if (a.bookingRef) bits.push(`การจอง ${a.bookingRef}`);
   if (a.caseRef) bits.push(`เรื่อง ${a.caseRef}`);
+  if (a.action === 'setting.change' && a.entityId) bits.push(a.entityId);   // which setting
   const k = changesOf(a)[0];
   if (k) bits.push(`${FIELD[k] || k}: ${a.before?.[k] !== undefined ? `${show(a.before[k])} → ` : ''}${show(a.after?.[k])}`);
   return bits.map(esc).join(' · ');
