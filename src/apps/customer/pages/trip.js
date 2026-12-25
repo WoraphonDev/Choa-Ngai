@@ -203,7 +203,7 @@ export default {
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
           <div class="cn-money__total"><span><b>${T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total)}</small></span><b>${baht(b.total)}</b></div>
           ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: baht(b.packageOff) })}</p>` : ''}
-          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow)}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div><div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
+          <dl class="cn-money__when">${b.feePaid != null ? `<div><dt>${T('ค่าจอง (จ่ายแล้ว)')}</dt><dd>${bahtExact(b.feePaid)}</dd></div>` : `<div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow)}</dd></div>`}<div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>${b.feePaid != null ? `<div><dt>${T('รวมค่าเช่าและค่าจอง')}</dt><dd><b>${bahtExact(b.total + b.feePaid)}</b></dd></div>` : ''}<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
           ${taxBox(b, shop)}
         </div>
         ${active ? `<div class="gk-card cn-manage">

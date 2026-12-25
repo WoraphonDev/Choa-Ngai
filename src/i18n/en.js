@@ -1990,4 +1990,6 @@ export default {
   "ไม่ต้องจ่ายค่าจองเพิ่ม": "No more booking fee to pay",
   "<b>วันใหม่พ้นเวลายกเลิกฟรีแล้ว</b> เปลี่ยนแล้วจะเปลี่ยนวันอีกไม่ได้ และยกเลิกแล้วไม่ได้ค่าจองคืน": "<b>Free cancellation is already over for these dates</b> You won't be able to change them again, and the booking fee is not refunded if you cancel",
   "กันวันใหม่ไว้แล้ว จ่ายส่วนต่างเพื่อเปลี่ยนวัน": "We're holding the new days. Pay the difference to change your dates",
+  "ค่าจอง (จ่ายแล้ว)": "Booking fee (paid)",
+  "รวมค่าเช่าและค่าจอง": "Rental and booking fee together",
 };
