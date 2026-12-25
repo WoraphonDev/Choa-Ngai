@@ -5,7 +5,7 @@ import { toast } from '@gecko-ui-kit/overlays';
 import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays } from '../../../data/catalog.js';
 import { store, MY_SHOP, riderName } from '../../../store.js';
 import { loginGate } from '../../../login.js';
-import { baht, icon, esc, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
+import { baht, bahtSatang, icon, esc, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pushRate, CHANNEL } from '../../../api/pms.js';
 import { api, quiet } from '../../../remote.js';
@@ -26,6 +26,7 @@ import { charged, openCalc, priceBar, rate, rateAgain, splitHTML } from './partn
 import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
 import { thaiClock } from '../../../thai-time.js';
+import { vatDue } from '../../../shop-share.js';
 
 const shop = () => store.shop(MY_SHOP);
 
@@ -84,7 +85,7 @@ const overview = {
     </div>
     <div class="cn-pgrid">
       ${C.card({ title: T('รายได้ 14 วันล่าสุด'), sub: T('ตามวันที่รับรถ'), body: '<div id="cn-chart" class="cn-chart"></div>' })}
-      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('30 วันล่าสุด ตามวันที่รับรถ'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${baht(ota)}</dd></div><div><dt>${T('ค่าคอมมิชชัน')}</dt><dd>−${baht(fee)}</dd></div><div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${baht(ota - fee)}</dd></div></dl>
+      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('30 วันล่าสุด ตามวันที่รับรถ'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${baht(ota)}</dd></div><div><dt>${T('ค่าคอมมิชชัน')}</dt><dd>−${baht(fee)}</dd></div><div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${baht(ota - fee)}</dd></div>${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(ota, fee))}</dd></div>` : ''}</dl>
         <p class="cn-muted">${T('การจองที่ลูกค้าเลือกจ่ายที่ร้าน ร้านเก็บเงินเต็มจำนวน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>` })}
     </div>
     <div class="cn-pgrid cn-pgrid--3">

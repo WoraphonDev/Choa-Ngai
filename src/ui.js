@@ -1,12 +1,13 @@
 /* Shared helpers: money and date formats, the review score box, rate-plan terms and the search box. */
 import * as C from '@gecko-ui-kit/components';
 import { popover } from '@gecko-ui-kit/overlays';
-import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays, closedAt } from './data/catalog.js';
+import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, today, rentalDays, closedAt } from './data/catalog.js';
 import { thaiClock, thaiDay } from './thai-time.js';
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
 import { money, thb, thbSatang } from './currency.js';
 import { COMPANY, SETTINGS } from './config.js';
+import { rentalCalendar } from './rental-calendar.js';
 /* how a return later than the pickup time is counted (ค่าตั้งค่ากลาง booking.late_day_minutes, 0066) */
 const lateDayHint = (m = SETTINGS['booking.late_day_minutes']) => (m
   ? t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับเกิน {late} นับเพิ่ม 1 วัน', { late: m % 60 ? t('{n} นาที', { n: m }) : t('{n} ชม.', { n: m / 60 }) })
@@ -160,10 +161,10 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
       label: t('วันรับรถและวันคืนรถ'), align: 'start',
       onMount: (box, close) => {
         let ready = false;
-        const dp = C.dateRange(box.querySelector('[data-cal]'), {
-          months: innerWidth >= 1100 ? 2 : 1, min: today(), max: iso(addDays(today(), 240)), count: 'nights', locale: LOCALE,
+        const dp = rentalCalendar(box.querySelector('[data-cal]'), {
+          months: innerWidth >= 1100 ? 2 : 1,
           /* on a shop's page: its closed days cannot be a pick-up or return day, but a rental may run across them (0056) */
-          ...(shop?.week && { disabled: (d) => closedAt(shop, d)?.code === 'shop_closed', blockSpan: false }),
+          ...(shop?.week && { closed: (d) => closedAt(shop, d)?.code === 'shop_closed', blockSpan: false }),
           presets: [{ label: t('สุดสัปดาห์นี้'), days: 3 }, { label: t('1 สัปดาห์'), days: 8 }, { label: t('1 เดือน'), days: 31 }],
           onChange: (r) => { if (!ready || !r?.start || !r?.end) return; v.from = r.start; v.to = r.end; paint(); setTimeout(() => { close(); if (now) onSearch?.({ ...v }); }, 260); },
         });

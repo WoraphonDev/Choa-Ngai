@@ -8,6 +8,7 @@
 import { shopHome } from './lib/partner-site.js';
 import { ruleLines } from '../src/data/rules.js';
 import { translate } from '../src/i18n/with-dicts.js';
+import { payoutsOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1100,8 +1101,8 @@ const TEMPLATES = {
      0079): identity, vat or payout. A mail queued before the parts were split has none: it is about the payout account */
   'email.business_approved': (p, ctx) => {
     const url = `${ctx.shopUrl}#/business`, W = {
-      identity: { en: ['business details approved', 'Your business details are approved', `We checked the registered name, tax ID and address of ${p.shopName}. They are used on tax papers.`, 'If you change the registered name or the tax ID, our team checks your payout account and VAT registration again.'],
-        th: ['ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', `ทีมงานตรวจชื่อตามทะเบียน เลขผู้เสียภาษี และที่อยู่ของ ${p.shopName} แล้ว ข้อมูลนี้ใช้ในเอกสารภาษี`, 'ถ้าแก้ชื่อหรือเลขผู้เสียภาษี ทีมงานจะตรวจบัญชีรับเงินและทะเบียน VAT อีกครั้ง'] },
+      identity: { en: ['business details approved', 'Your business details are approved', `We checked the registered name, tax ID and address of ${p.shopName}. They are used on tax papers.`, `If you change the registered name or the tax ID, our team checks your ${payoutsOpen() ? 'payout account and ' : ''}VAT registration again.`],
+        th: ['ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', `ทีมงานตรวจชื่อตามทะเบียน เลขผู้เสียภาษี และที่อยู่ของ ${p.shopName} แล้ว ข้อมูลนี้ใช้ในเอกสารภาษี`, `ถ้าแก้ชื่อหรือเลขผู้เสียภาษี ทีมงานจะตรวจ${payoutsOpen() ? 'บัญชีรับเงินและ' : ''}ทะเบียน VAT อีกครั้ง`] },
       vat: { en: ['VAT registration approved', 'Your VAT registration is approved', `We checked the VAT certificate (P.P.20) of ${p.shopName}. Travellers can ask your shop for a full tax invoice, which your shop issues.`, 'Your prices already include VAT. Travellers pay the same price as before.'],
         th: ['ทะเบียน VAT ผ่านการตรวจแล้ว', 'ทะเบียน VAT ผ่านการตรวจแล้ว', `ทีมงานตรวจใบ ภ.พ.20 ของ ${p.shopName} แล้ว ลูกค้าขอใบกำกับภาษีเต็มรูปแบบจากร้านได้ ร้านเป็นผู้ออก`, 'ราคาที่ตั้งไว้รวม VAT อยู่แล้ว ลูกค้าจ่ายเท่าเดิม'] },
       payout: { en: ['payout account approved', 'Your payout account is approved', `We checked the payout account of ${p.shopName}. Money travellers pay online will go to this account in the weekly payout.`, 'If you change the account, our team checks it again before the next payout.'],

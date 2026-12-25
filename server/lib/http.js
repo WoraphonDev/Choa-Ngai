@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { fail } from './errors.js';
 import { addDays, diffDays, rentalDays } from './pricing.js';
+import { BOOK_AHEAD_DAYS, MAX_RENTAL_DAYS } from '../../src/data/rental-limits.js';
 
 /** Parse input or answer 422 { error: 'invalid', issues: [{ path, message }] }. */
 export function parse(schema, data) {
@@ -60,7 +61,8 @@ export const nowTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(1
     still be ahead (a search for today may show what is free all the same). Pentest round 2, B1 */
 export const period = z.object({ from: day, to: day, pick: time.default('10:00'), drop: time.default('10:00') });
 /** how far ahead a pick-up may be, the longest rental, and so the days of calendar every bike needs (lib/calendar.js) */
-export const BOOK_AHEAD_DAYS = 365, MAX_RENTAL_DAYS = 90, CALENDAR_DAYS = BOOK_AHEAD_DAYS + MAX_RENTAL_DAYS + 1;
+export { BOOK_AHEAD_DAYS, MAX_RENTAL_DAYS };
+export const CALENDAR_DAYS = BOOK_AHEAD_DAYS + MAX_RENTAL_DAYS + 1;
 export function checkPeriod(p, { book = false } = {}) {
   if (p.from < todayTh()) fail(422, 'past_date');
   if (book && p.from === todayTh() && p.pick <= nowTh()) fail(422, 'past_time');

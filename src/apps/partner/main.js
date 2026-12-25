@@ -30,6 +30,7 @@ import { translate } from '../../i18n/translate.js';
 import { api } from '../../remote.js';
 import { openShopBell } from './shop-bell.js';
 import { suspendedBar, closingBar } from './suspended-bar.js';
+import { payoutsOpen } from '../../payouts.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
 
 const canViewInvoices = store.remote && ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
@@ -100,13 +101,14 @@ const app = createShell({
       { id: 'calendar', label: T('ปฏิทินรถ'), icon: 'calendar', blurb: T('รถทุกคันกับการจองของแต่ละวัน') },
       { id: 'fleet', label: T('รุ่นรถและราคา'), icon: 'moto', blurb: T('ราคาต่อวัน จำนวนรถ ปิดการขาย') },
       { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร บริการ เวลาเปิดปิด วันหยุด ส่วนเสริม') },
-      ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและบัญชีรับเงิน'), icon: 'wallet', blurb: T('เลขผู้เสียภาษี VAT และบัญชีที่รับเงินค่าเช่า ทีมงานตรวจก่อนใช้') }] : []),
+      ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและภาษี'), icon: 'wallet', blurb: T('ผู้ประกอบการ เลขผู้เสียภาษี และ VAT ทีมงานตรวจก่อนใช้') }] : []),
       { id: 'rules', label: T('กฎและแพ็กเกจของร้าน'), icon: 'list', blurb: T('แพ็กเกจ น้ำมัน ระยะทาง อายุ ค่าคืนช้า วิธีรับเงิน ภาษา') },
       { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
       ...(canViewTax ? [{ id: 'tax-invoices', label: T('ใบกำกับภาษี'), icon: 'file', blurb: T('คำขอจากลูกค้า และเอกสารที่ร้านออกแล้ว'), count: () => store.taxTodo() }] : []),
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
       { id: 'notify', label: T('การแจ้งเตือน'), icon: 'bell', blurb: T('เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล') },
-      ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }, { id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
+      ...(canViewInvoices ? [{ id: 'invoices', label: T('ใบแจ้งหนี้'), icon: 'file' }] : []),
+      ...(canViewInvoices && payoutsOpen() ? [{ id: 'weekly-transfers', label: T('รายงานรอบจ่ายรายสัปดาห์'), icon: 'calendar' }] : []),
       ...(canViewCommission ? [{ id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' }] : []),
       { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
       ...(SHOP_SIGN_IN ? [{ id: 'sign-in', label: T('การเข้าสู่ระบบ'), icon: 'lock', blurb: T('passkey, Google Authenticator และรหัสสำรองของบัญชีนี้') }] : []),
@@ -164,7 +166,8 @@ const app = createShell({
     rules: page(rules),
     team: page(team),
     notify: page(notify),
-    ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),
+    ...(canViewInvoices ? { invoices: page(invoices) } : {}),
+    ...(canViewInvoices && payoutsOpen() ? { 'weekly-transfers': page(weeklyTransfers) } : {}),
     ...(canViewCommission ? { commission: page(commission) } : {}),
     promote: page(pages.promote),
     ...(store.pmsOpen() ? { pms: page(pages.pms) } : {}),

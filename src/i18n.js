@@ -49,8 +49,8 @@ if (typeof document !== 'undefined') document.documentElement.lang = LANG;
     before the shop's site asks a question in English on a Thai page (partner/main.js). A Thai visit never loads them */
 export async function loadDicts(lang = 'en') {
   if (lang !== 'en' || hasDicts('en')) return;
-  const [en, partner] = await Promise.all([import('./i18n/en.js'), import('./i18n/partner-en.js')]);
-  useDicts('en', partner.default, en.default);   // the customer site's wording wins where both have a text
+  const [en, partner, business] = await Promise.all([import('./i18n/en.js'), import('./i18n/partner-en.js'), import('./i18n/partner-business-en.js')]);
+  useDicts('en', partner.default, business.default, en.default);   // the customer site's wording wins where both have a text
 }
 if (LANG === 'en') await loadDicts('en');
 

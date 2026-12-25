@@ -975,7 +975,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-split dt { color: var(--gk-ink-2); } .cn-split dd { margin: 0; font-weight: var(--gk-w-semibold); }
 .cn-split .is-left dt { color: var(--gk-ink); } .cn-split .is-left dd { color: var(--gk-good-text); font-weight: var(--gk-w-bold); }
 @container (width >= 822px) { .cn-split { grid-column: 2 / -1; margin-top: -4px; } }
-@container (width < 480px) { .cn-split dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .cn-split dl > div { display: grid; gap: 0; align-content: space-between; } }
+@container (width < 480px) { .cn-split dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .cn-split dl > div { display: grid; gap: 0; align-content: space-between; } .cn-split dl:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cn-calc, .cn-vatpop { display: grid; gap: 14px; width: 288px; max-width: 100%; box-sizing: border-box; padding: 16px; }
 .cn-calc :is(h3, p), .cn-vatpop p { margin: 0; }
 .gk-modal .cn-calc { width: auto; padding: 0 0 10px; outline: 0; }

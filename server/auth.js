@@ -8,7 +8,7 @@ import { PHONE } from './better-auth.js';
 import { withCtx } from './db.js';
 import { fail } from './lib/errors.js';
 import { parse } from './lib/http.js';
-import { plansOpen, pmsOpen } from './lib/switches.js';
+import { payoutsOpen, plansOpen, pmsOpen } from './lib/switches.js';
 import { opens, siteOf } from './lib/partner-site.js';
 import { teamBell } from './lib/shop-bell.js';
 import { render } from './messages.js';
@@ -61,7 +61,7 @@ export function meRoutes(sql, worker, auth, { devLogin = false, siteUrl = 'http:
   /* what the web app should offer: paying online when booking (off until a payment provider is connected) · partnerUrl: the shop
      site has its own address and sign-in, and siteUrl is the way back (src/apps/shell.js) · pms, plans: only when open
      (lib/switches.js), so a page that is told nothing hides them */
-  r.get('/config', (c) => c.json({ payments: PAYMENTS, ...(pmsOpen() && { pms: true }), ...(plansOpen().length > 1 && { plans: plansOpen() }), ...(partnerUrl && { partnerUrl, siteUrl: siteUrl.replace(/\/+$/, '') }) }));
+  r.get('/config', (c) => c.json({ payments: PAYMENTS, ...(pmsOpen() && { pms: true }), ...(payoutsOpen() && { payouts: true }), ...(plansOpen().length > 1 && { plans: plansOpen() }), ...(partnerUrl && { partnerUrl, siteUrl: siteUrl.replace(/\/+$/, '') }) }));
 
   /* dev only: the last sign-in code for an email (?email=) or a phone (?phone=+66...), since nothing is sent yet */
   r.get('/dev/last-code', async (c) => {

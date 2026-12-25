@@ -11,6 +11,7 @@ import { ADDRESS_KEYS } from '../../src/data/address.js';
 import { validTaxId } from '../../src/data/tax-invoice.js';
 import { AddressIn } from './address.js';
 import { day, personName, todayTh } from './http.js';
+import { payoutsOpen } from './switches.js';
 
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · the route checks the code is live (mustChoose) */
 
@@ -98,7 +99,8 @@ export const partStatuses = (tx) => tx`
   (select x.status from shop.business_profiles x where x.shop_id = s.id and x.archived_at is null) as identity_status,
   (select x.status from shop.vat_registrations x where x.shop_id = s.id and x.archived_at is null order by x.status = 'approved' limit 1) as vat_status,
   (select x.status from shop.payout_accounts x where x.shop_id = s.id and x.archived_at is null) as payout_status`;
+/* the payout account waits for nobody while its pages are closed (switches.js) */
 export const partWaiting = (tx) => tx`(
   exists (select from shop.business_profiles x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null)
   or exists (select from shop.vat_registrations x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null)
-  or exists (select from shop.payout_accounts x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null))`;
+  or ${payoutsOpen()}::boolean and exists (select from shop.payout_accounts x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null))`;

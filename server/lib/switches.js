@@ -1,9 +1,12 @@
-/* Two things built but closed for the launch (KickRent spec 3.9 and 3.11). Each has a switch of its own in the server's
+/* Three things built but closed for the launch (KickRent spec 3.9, 3.11 and 3.14 no. 17). Each has a switch of its own in the server's
    environment, off unless set, and not a setting of the back office: opening either needs work first (docs in the spec),
-   so nobody turns it on by mistake. scripts/check-production-config.mjs refuses both in production.
+   so nobody turns it on by mistake. scripts/check-production-config.mjs refuses all three in production.
      SELL_PLANS   the plans sold besides flex, e.g. "full" or "full,nonref". Taking money online (PAYMENTS, BOOKING_ONLINE,
                   a payment provider) never opens one: nonref would come back by itself otherwise
      PMS_LINKS    "on": shops may link their own system (PMS), and bookings go to it
+     SHOP_PAYOUTS "on": the pages about money we would send to shops (the account it goes to, the weekly payout report).
+                  Travellers pay the rent at the shop, so there is none. The routes and what shops gave us stay.
+                  The back office's server reads it too: set it for both
    Read each time, so a test can open one for itself. */
 const EXTRA = ['full', 'nonref'];
 
@@ -16,3 +19,6 @@ export const plansClosed = (env = process.env) => EXTRA.filter((code) => !plansO
 
 /** may shops link a PMS, and does anything go to one or come from one */
 export const pmsOpen = (env = process.env) => env.PMS_LINKS === 'on';
+
+/** do the pages show the money we would send to shops */
+export const payoutsOpen = (env = process.env) => env.SHOP_PAYOUTS === 'on';

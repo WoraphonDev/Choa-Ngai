@@ -26,7 +26,7 @@ const TABS = [['todo', T('รอออก'), ['todo']], ['wait', T('ยังอ
 const WHY = { tax_id: T('เลขผู้เสียภาษีไม่ถูกต้อง'), name: T('ชื่อไม่ตรงกับทะเบียน'), address: T('ที่อยู่ไม่ครบ') };
 const SAY = { doc_no_missing: T('กรอกเลขที่เอกสาร'), doc_no_taken: T('เลขที่นี้ใช้ไปแล้ว'), before_payment: T('วันที่ออกต้องไม่ก่อนวันที่ลูกค้าจ่าย'), after_today: T('วันที่ออกต้องไม่เกินวันนี้'),
   pdf_only: T('ใช้ได้เฉพาะไฟล์ PDF'), file_too_large: T('ไฟล์ใหญ่เกิน 5 MB'), not_vat_registered: T('ออกให้ยอดนี้ไม่ได้ เพราะวันที่รับเงินไม่อยู่ในช่วงที่ร้านจด VAT หรือยังตรวจ ภ.พ.20 ไม่เสร็จ'),
-  seller_incomplete: T('กรอกข้อมูลผู้ประกอบการในหน้า "ธุรกิจและบัญชีรับเงิน" ให้ครบก่อน'), manager_only: T('เฉพาะเจ้าของร้านและผู้จัดการ'),
+  seller_incomplete: T('กรอกข้อมูลผู้ประกอบการในหน้า "ธุรกิจและภาษี" ให้ครบก่อน'), manager_only: T('เฉพาะเจ้าของร้านและผู้จัดการ'),
   tax_invoice_not_open: T('คำขอนี้เปลี่ยนไปแล้ว โหลดข้อมูลล่าสุดให้แล้ว'), changed: T('ลูกค้าเพิ่งแก้ข้อมูล โหลดข้อมูลล่าสุดให้แล้ว ตรวจอีกครั้ง'), no_storage: T('ตอนนี้แนบไฟล์ไม่ได้ ใช้แบบฟอร์มของเราแทน') };
 const sayOf = (err) => SAY[err.code] || SAY[err.body?.issues?.[0]?.message] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
 /** the shop's tax invoice of a booking, for its page: null for staff and for a booking nobody asked one for */
@@ -77,7 +77,7 @@ export async function openTaxRequest(id, { anchor, onChange = () => {} } = {}) {
 
       const issueHTML = () => `<form class="cn-txr__issue" novalidate><h3>${T('ออกเอกสาร')}</h3>
         ${C.seg('how', [['form', T('ใช้แบบฟอร์มนี้')], ['file', T('แนบไฟล์ของร้าน')]], form.how, { size: 'sm' })}
-        ${form.how === 'form' && !r.sellerReady ? `<p class="cn-biz__old">${icon('info')}<span>${T('แบบฟอร์มนี้ใช้ชื่อ เลขผู้เสียภาษี และที่อยู่ของร้าน')} ${isOwner() ? `<a href="#/business">${T('กรอกให้ครบก่อน')}</a>` : T('ให้เจ้าของร้านกรอกในหน้า "ธุรกิจและบัญชีรับเงิน" ก่อน')}</span></p>` : `
+        ${form.how === 'form' && !r.sellerReady ? `<p class="cn-biz__old">${icon('info')}<span>${T('แบบฟอร์มนี้ใช้ชื่อ เลขผู้เสียภาษี และที่อยู่ของร้าน')} ${isOwner() ? `<a href="#/business">${T('กรอกให้ครบก่อน')}</a>` : T('ให้เจ้าของร้านกรอกในหน้า "ธุรกิจและภาษี" ก่อน')}</span></p>` : `
         <div class="cn-txr__two">${C.field(T('เลขที่เอกสาร'), C.input({ value: form.docNo, a: `name="docNo" aria-required="true" maxlength="${MAX_DOC_NO}" autocomplete="off"` }))}
           ${C.field(T('วันที่ออก'), C.input({ type: 'date', value: form.issuedOn, a: `name="issuedOn" aria-required="true" min="${r.minOn}" max="${r.maxOn}"` }))}</div>
         ${form.how === 'file' ? `<div class="gk-field" data-filebox><span>${T('ไฟล์ใบกำกับภาษี')}</span><div data-drop></div></div>` : ''}
