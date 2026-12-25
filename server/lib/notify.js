@@ -14,16 +14,24 @@ export const dayWord = (at, en = false, now = Date.now()) => {
 };
 const shopOf = (b, en) => (en && b.shopNameEn) || b.shopName;
 
+/** " · ค่าจองที่ต้องคืนให้คุณ ฿72": what became of a paid booking fee, or '' */
+export const feeWords = (fee, en) => (!fee?.paid ? '' : fee.refund ? (en ? ` · Booking fee to be refunded ${baht(fee.refund)}` : ` · ค่าจองที่ต้องคืนให้คุณ ${baht(fee.refund)}`)
+  : (en ? ` · Booking fee ${baht(fee.paid)} not refunded` : ` · ไม่คืนค่าจอง ${baht(fee.paid)}`));
+/** what was paid of a booking's fee and is owed back (null: none, or a shop is asking: RLS) */
+export const feeBack = async (tx, bookingId) => (await tx`select f.paid_amount as paid, coalesce(r.amount, 0)::bigint as refund from booking.booking_fees f left join booking.fee_refunds r on r.booking_id = f.booking_id
+  where f.booking_id = ${bookingId} and f.paid_at is not null`)[0] ?? null;
+
 /** the traveller's own change to a booking (b: bookingDetail) → a row in their bell */
 const SELF = {
   confirmed: (b, en) => (en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: `${b.shopName} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),
   dates_changed: (b, en) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}` }
     : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${b.shopName} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}` }),
+  /* the booking fee: what is owed back (never "sent"), or that it is not · x.fee: { paid, refund }, null without one */
   cancelled: (b, en, x) => (en ? { title: b.cancelledBy === 'shop' ? `${shopOf(b, en)} cancelled your booking` : 'Your booking is cancelled',
-    body: `${shopOf(b, en)} · ${b.refNo}${x.cancelFee ? ` · Cancellation fee ${baht(x.cancelFee)}` : ' · No cancellation fee'}` }
+    body: `${shopOf(b, en)} · ${b.refNo}${x.cancelFee ? ` · Cancellation fee ${baht(x.cancelFee)}` : ' · No cancellation fee'}${feeWords(x.fee, en)}` }
     : { title: b.cancelledBy === 'shop' ? `${b.shopName} ยกเลิกการจองของคุณ` : 'ยกเลิกการจองแล้ว',
-      body: `${b.shopName} · ${b.refNo}${x.cancelFee ? ` · ค่ายกเลิก ${baht(x.cancelFee)}` : ' · ไม่มีค่ายกเลิก'}` }),
+      body: `${b.shopName} · ${b.refNo}${x.cancelFee ? ` · ค่ายกเลิก ${baht(x.cancelFee)}` : ' · ไม่มีค่ายกเลิก'}${feeWords(x.fee, en)}` }),
   addons_added: (b, en, x) => (en ? { title: 'Add-ons added', body: `${shopOf(b, en)} · ${(x.added || []).map((a) => a.nameEn || a.name).join(', ')} · Pay at the shop ${baht(x.addedAmount || 0)}` }
     : { title: 'เพิ่มบริการเสริมแล้ว', body: `${b.shopName} · ${(x.added || []).map((a) => a.name).join(', ')} · จ่ายที่ร้าน ${baht(x.addedAmount || 0)}` }),
   overbooked: (b, en) => (en ? { title: `${shopOf(b, en)} can't confirm your bike yet`, body: 'Cancel for free, or move to another shop with bikes free, from your booking' }
@@ -53,9 +61,23 @@ export async function notifyStep(tx, b) {
   if (n) await tx`select core.notify_customer(${b.id}, null, ${n[0]}, ${n[1]}, ${n[2]})`;
 }
 
-/** a reply from the shop (nameTh, nameEn): one row per conversation while unread (core.notify_customer folds them) */
+/** what the shop does about a booking it has no bike for (0093) or had none for in its PMS, in the traveller's language.
+    The amount of the booking fee is on their booking page and in their email: the shop's session cannot read it */
+const SHOP_SIDE = {
+  cannot_supply: (b, en) => (en ? [`${shopOf(b, en)} can't give you the bike you booked`, 'Move to another shop with no new booking fee, or cancel, from your booking. Choose before the pick-up time']
+    : [`${b.shopName} จัดรถให้คุณไม่ได้`, 'ย้ายไปร้านอื่นโดยไม่เสียค่าจองเพิ่ม หรือยกเลิกได้จากหน้าการจอง เลือกก่อนถึงเวลารับรถ']),
+  supplied: (b, en) => (en ? [`${shopOf(b, en)} has your bike after all`, 'Your booking goes ahead as it was'] : [`${b.shopName} จัดรถให้คุณแล้ว`, 'การจองของคุณเป็นไปตามเดิม']),
+  cancelled: (b, en) => (en ? [`${shopOf(b, en)} cancelled your booking`, `${b.refNo} · Nothing to pay the shop. See your booking fee on the booking page`]
+    : [`${b.shopName} ยกเลิกการจองของคุณ`, `${b.refNo} · ไม่มีค่ายกเลิก ดูเรื่องค่าจองได้ที่หน้าการจอง`]),
+};
+export async function notifyShopSide(tx, kind, b) {
+  const [title, text] = SHOP_SIDE[kind](b, await guestReadsEn(tx, b.id));
+  await tx`select core.notify_customer(${b.id}, null, 'booking', ${title}, ${text})`;
+}
+
+/** a reply from the shop (nameTh, nameEn), its contacts already hidden (or { th, en }): one row per conversation while unread (core.notify_customer folds them) */
 export async function notifyReply(tx, threadId, shop, text) {
-  const body = text.length > 140 ? `${text.slice(0, 139)}…` : text;
-  const en = (await tx`select msg.customer_language(${threadId}) as l`)[0].l === 'en';
+  const en = (await tx`select msg.customer_language(${threadId}) as l`)[0].l === 'en', said = typeof text === 'string' ? text : text[en ? 'en' : 'th'];
+  const body = said.length > 140 ? `${said.slice(0, 139)}…` : said;
   await tx`select core.notify_customer(null, ${threadId}, 'message', ${en ? `${shop.nameEn || shop.nameTh} replied to your message` : `${shop.nameTh} ตอบข้อความของคุณ`}, ${body})`;
 }

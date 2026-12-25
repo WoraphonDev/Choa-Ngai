@@ -66,7 +66,8 @@ export async function loadOffers(tx, shopIds, days, { models = null, keep = [] }
       left: available ? l.left : 0, available, minRentalDays: l.minDays ?? null,
       plans: shopPlans.map((p) => ({
         id: p.id, code: p.code, nameTh: p.nameTh, nameEn: p.nameEn, paymentTiming: p.paymentTiming,
-        freeCancelHours: p.freeCancelHours, lateCancelFeeDays: p.lateCancelFeeDays, discountPct: p.discountPct, includesInsurance: p.includesInsurance,
+        freeCancelHours: p.freeCancelHours, lateCancelFeeDays: p.freeCancelHours === null ? p.lateCancelFeeDays : 0,   /* no shop takes a fee for a late cancellation (0093) */
+         discountPct: p.discountPct, includesInsurance: p.includesInsurance,
         quote: quote({ basePricePerDay: l.basePricePerDay, engineCc: l.engineCc }, p, dayPrices, shopDeals, settings),
       })),
     });

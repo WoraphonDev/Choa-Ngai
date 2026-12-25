@@ -124,7 +124,7 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | GET | `/api/bookings/:ref` | รายละเอียดการจอง พร้อม `cancelFeeNow` (ถ้ายกเลิกตอนนี้เสียเท่าไร) · ชื่อภาษาอังกฤษ `shopNameEn`, `planNameEn`, `addons[].nameEn` และ `customerLanguage` (ภาษาของอีเมลถึงลูกค้า) |
 | GET | `/api/bookings/:ref/payment` | สถานะการจ่ายค่าจอง (0088) `{ refNo, status, feePayment, payTotal, payAtShopAmount, items, trips, simulate, ... }` · `feePayment: { status: awaiting\|paid\|expired\|unpaid, amount, paidAmount, paidAt, expiresAt, leftSeconds }` · นับถอยหลังจาก `leftSeconds` ไม่ใช่นาฬิกาเครื่องลูกค้า |
 | POST | `/api/bookings/:ref/simulate-payment` | **เครื่องทดลองเท่านั้น** (`FEE_PAYMENTS=simulate`) จำลองว่าจ่ายค่าจองแล้ว → การจองที่ยืนยันแล้วพร้อม `pin` และ `tourBookings: [{ ref, pin }]` · 409 `payment_expired`, `payment_not_needed` · เครื่องจริงไม่มีเส้นทางนี้ (404) |
-| POST | `/api/bookings/:ref/cancel` `{ reason? }` | ยกเลิก คิดค่าธรรมเนียมตามแพ็กเกจ แล้วคืนรถเข้าระบบ |
+| POST | `/api/bookings/:ref/cancel` `{ reason?, expected?: { refund, fee } }` | ยกเลิกแล้วคืนรถเข้าระบบ · `expected` = เงื่อนไขที่หน้าเว็บแสดง (จาก `cancelNow`, สตางค์) ไม่ตรงกับตอนนี้ หรือไม่ส่งมาทั้งที่ลูกค้าจะเสียเงิน = `409 terms_changed` `{ terms: { paid, refund, fee } }` และยังไม่ยกเลิก |
 | POST | `/api/bookings/:ref/addons` `{ addons: [code], deliveryAddress?, arrivalNote? }` | เพิ่มบริการเสริมในการจองที่ยืนยันแล้ว ถึง 2 ชม. ก่อนรับรถ (0025) จ่ายที่ร้าน: ยอดเข้า `totalAmount` และ `payAtShopAmount` · `200 { booking, added, amount }` · `409 too_late \| not_changeable \| addon_already_booked` · `422 unknown_addon \| delivery_address_required` |
 | GET | `/api/bookings/:ref/change-dates?from=&to=&pick=&drop=` | ถ้าเปลี่ยนเป็นวันนี้: ว่างไหม (`available`, `short` = รุ่นที่ไม่พอ) ยอดใหม่ (`totalAmount`, `difference`) · รถของการจองนี้เองนับเป็นว่างให้ตัวเอง · ไม่เปลี่ยนอะไร |
 | POST | `/api/bookings/:ref/change-dates` `{ from, to, pick?, drop? }` | เปลี่ยนวัน: รถรุ่นเดิม แพ็กเกจเดิม ราคาของวันใหม่ (รวมส่วนลดเช่ายาว) คืนรถวันเดิมและตัดรถวันใหม่ในธุรกรรมเดียว ไม่พอได้ `409 sold_out` และการจองยังเป็นวันเดิม · เฉพาะการจองที่ยืนยันแล้วและไม่มีแพ็กเกจไม่คืนเงิน (`409 not_changeable`) |
@@ -145,7 +145,9 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | GET | `/api/me/export` | ดาวน์โหลดข้อมูลทั้งหมดของฉันเป็น JSON (PDPA สิทธิขอสำเนา) |
 | POST | `/api/me/delete` | ปิดบัญชี `{ confirm: 'DELETE' }` · 409 `active_bookings` ถ้ายังมีการจองที่ยังไม่จบ, 409 `shop_member` ถ้ายังเป็นพนักงานร้าน · ลบข้อมูลส่วนตัว passkey และ session ทั้งหมด การจองเดิมยังอยู่กับร้านแต่ไม่ผูกกับบัญชี |
 | GET / POST | `/api/auth/list-sessions`, `/api/auth/revoke-session`, `/api/auth/revoke-other-sessions`, `/api/auth/passkey/list-user-passkeys`, `/api/auth/passkey/delete-passkey` | อุปกรณ์ที่เข้าสู่ระบบอยู่และ passkey (endpoint ของ Better Auth ใช้ในหน้า บัญชีของฉัน › ความปลอดภัย) |
-| GET | `/api/me/threads`, `/api/me/threads/:id` | แชตกับร้าน (เปิดอ่านแล้วล้างจำนวนที่ยังไม่อ่าน) |
+| GET | `/api/me/threads`, `/api/me/threads/:id` | แชตกับร้าน (เปิดอ่านแล้วล้างจำนวนที่ยังไม่อ่าน) · `open` = มีการจองที่ยืนยันกับร้านนี้ (`server/lib/chat.js`) |
+| POST / GET | `/api/me/threads/images` (multipart `shop`, `file`) · `/api/me/threads/images/:message` | ส่งและดูรูปในแชต เฉพาะเมื่อ `open` ไม่งั้นส่งได้ 409 `chat_images_closed` ดูได้ 404 |
+| — | ช่องทางติดต่อในแชต (0096) | ยังไม่มีการจองที่ยืนยัน: เบอร์ บัญชี อีเมล และลิงก์เป็น `[ช่องทางติดต่อจะแสดงเมื่อจ่ายค่าจองแล้ว]` · มีแล้ว: เฉพาะลิงก์ที่ไม่ใช่ Google Maps เป็น `[ซ่อนลิงก์เพื่อความปลอดภัย]` · บังตอนบันทึก ต้นฉบับอยู่ใน `msg.message_originals` อ่านได้เฉพาะหลังบ้าน · ส่ง `Idempotency-Key` เดิมซ้ำได้ข้อความเดิม |
 | POST | `/api/me/threads` `{ shop, booking?, body }` | ส่งข้อความถึงร้าน (สร้างบทสนทนาให้ในข้อความแรก) → `{ threadId, message, autoReply }` · `autoReply` คือคำตอบอัตโนมัติของร้าน (`sender_type: auto_reply`) เมื่อร้านเปิดไว้ จากข้อมูลร้าน (`src/data/auto-reply.js`) ในภาษาที่ลูกค้าพิมพ์ เรื่องอื่นตอบว่าได้รับแล้วไม่เกิน 1 ครั้งใน 6 ชม. ต่อบทสนทนา ไม่มีคำตอบ = `null` |
 
 ```json
@@ -218,8 +220,8 @@ POST /api/bookings
 | PATCH | `/api/partner/fleet/:model` `{ units?, basePricePerDay?, isOnSale?, rowVersion? }` | แก้รุ่น · ส่ง `rowVersion` ที่อ่านมา ถ้ามีคนแก้ไปก่อนได้ `409 changed_by_someone_else` |
 | GET | `/api/partner/inventory?from=&to=` | ปฏิทินรถว่างและราคารายวัน (ไม่เกิน 92 วัน) |
 | PUT | `/api/partner/inventory` `{ model, from, to, pricePerDay?, stopSell?, minRentalDays? }` | ตั้งราคาหรือปิดขายเป็นช่วง (`pricePerDay: null` = กลับไปใช้ราคาพื้นฐาน) |
-| GET | `/api/partner/threads`, `/api/partner/threads/:id` | กล่องข้อความของร้าน พร้อมชื่อลูกค้า |
-| POST | `/api/partner/threads/:id/messages` `{ body }` | ตอบลูกค้า |
+| GET | `/api/partner/threads`, `/api/partner/threads/:id` | กล่องข้อความของร้าน พร้อมชื่อลูกค้า (ก่อนการจองยืนยันเฉพาะชื่อแรก ไม่มีเบอร์) |
+| POST | `/api/partner/threads/:id/messages` `{ body }` · `/api/partner/threads/:id/images` (multipart `file`) | ตอบลูกค้า · ดูรูปที่ `GET /api/partner/threads/images/:message` |
 | GET | `/api/partner/reviews?filter=all\|unanswered&limit=&offset=` | รีวิวของร้าน ใหม่สุดก่อน พร้อมชื่อผู้รีวิว คะแนนแต่ละด้าน หมายเลขการจอง และคำตอบของร้าน · `{ reviews, total, unanswered, average, shop: { reviewScore, reviewCount } }` |
 | PUT | `/api/partner/reviews/:id/reply` `{ body }` | ตอบรีวิว (ไม่เกิน 1,000 ตัวอักษร) แก้คำตอบ หรือส่งข้อความว่างเพื่อลบ · ตอบครั้งแรกแจ้งลูกค้าในกระดิ่ง แก้ไขไม่แจ้งซ้ำ · บันทึกใน `sys.audit_log` · รีวิวที่ถูกซ่อน 409 `review_hidden` |
 | GET | `/api/partner/questions?filter=open\|all&limit=&offset=` | คำถามถึงร้าน รอตอบเก่าสุดก่อน (ทั้งหมด: ใหม่สุดก่อน) `{ questions, total, open }` ไม่มีชื่อหรืออีเมลคนถาม |
@@ -236,7 +238,7 @@ POST /api/bookings
 | PUT | `/api/partner/team/members/{id}` `{ role }` | เปลี่ยนบทบาทระหว่าง manager กับ staff (เจ้าของเท่านั้น) · `not_yourself` |
 | DELETE | `/api/partner/team/members/{id}` | เอาออกจากทีม (ตั้ง `archived_at`) · เจ้าของเอาใครออกก็ได้ยกเว้นเจ้าของ ผู้จัดการเอาออกได้เฉพาะ staff · ทุกการเปลี่ยนเขียน `sys.audit_log` และฐานข้อมูลตรวจกติกาซ้ำในฟังก์ชัน `shop.*` (แอปเขียน `shop.shop_members` ตรงไม่ได้แล้ว) |
 | GET | `/api/partner/policy` | เงื่อนไขการยกเลิกของร้าน `{ policy: free\|flex24\|mod48\|strict7\|custom, hours, feeDays }` (feeDays `null` = ค่าเช่าทั้งหมด) |
-| PUT | `/api/partner/policy` `{ policy, hours?, feeDays? }` | เปลี่ยนเงื่อนไข (เจ้าของ/ผู้จัดการ) แบบสำเร็จรูปไม่ต้องส่ง hours · `custom` ต้องมี hours 0–720 และ feeDays 1–3 หรือ null (`422 custom_needs_terms`) · ใช้กับแพ็กเกจที่จ่ายที่ร้าน และกับการจองใหม่เท่านั้น · บันทึก audit `shop.cancel_policy` |
+| PUT | `/api/partner/policy` `{ policy, hours? }` | เปลี่ยนเวลายกเลิกฟรี (เจ้าของ/ผู้จัดการ) แบบสำเร็จรูปไม่ต้องส่ง hours · `custom` ต้องมี hours 0–720 (0 = ฟรีถึงเวลารับรถ, `422 custom_needs_terms`) · ร้านไม่มีค่ายกเลิกตั้งแต่ 0093: คำตอบมี `feeDays: 0` เสมอ และไม่อ่าน `feeDays` ที่ส่งมา · ใช้กับแพ็กเกจที่จ่ายที่ร้าน และกับการจองใหม่เท่านั้น · บันทึก audit `shop.cancel_policy` |
 | GET | `/api/partner/business` | ธุรกิจและบัญชีรับเงิน (0053, 0079) **เจ้าของเท่านั้น** `{ identity, vat, payout }` แต่ละส่วนมี `status: draft\|submitted\|approved\|rejected, submittedAt, reviewNote, verifiedAt, rowVersion` ของตัวเอง หรือ `null` เมื่อยังไม่กรอก (`vat: null` = ไม่ได้จด VAT) |
 | PUT | `/api/partner/business/identity` `{ entityType: person\|company, legalName, taxId, branchCode, address: { houseNo, moo?, building?, soi?, road?, province, district, subdistrict, postcode } }` | ส่งผู้ประกอบการให้ทีมงานตรวจ · เปลี่ยนชื่อ เลขภาษี หรือประเภท: บัญชีและ VAT ที่ผ่านแล้วกลับไปรอตรวจ · มีใบ ภ.พ.20 ใหม่รอตรวจอยู่ = ตรวจใบใหม่ใบเดียว ใบใหม่ถูกส่งกลับไว้ = ปิดใบใหม่ ใบที่เคยผ่านกลับไปรอตรวจ (0080) |
 | PUT | `/api/partner/business/vat` · `/payout` (multipart: `data` เป็น JSON, `file` ไม่เกิน 10 MB) | ส่งทะเบียน VAT `{ registeredOn }` + ใบ ภ.พ.20 หรือบัญชีรับเงิน `{ payoutMethod, promptpayId, bankCode, bankAccountNo, accountName }` + หน้าสมุดบัญชี · ไม่ส่งไฟล์ = ใช้ไฟล์เดิม ยังไม่เคยมีไฟล์ `422 incomplete` · ใบ ภ.พ.20 ที่ผ่านแล้วยังใช้ได้จนกว่าใบใหม่ผ่าน (`stillInForce`) |
@@ -250,7 +252,8 @@ POST /api/bookings
 | POST | `/api/partner/pms/test` · PUT `/api/partner/pms` `{ kind: mock\|rest, baseUrl?, apiKey?, pullIntervalMinutes: 0\|1\|5\|15, priceSource: pms\|chounngang }` · DELETE `/api/partner/pms` | ทดสอบ / เชื่อมต่อ (เข้ารหัส key แล้วซิงก์ทันที) / ยกเลิกการเชื่อม · URL ต้องเป็น https ไม่ชี้ที่อยู่ภายใน (`422 https_only`, `private_address`) |
 | POST | `/api/partner/pms/sync` · PUT `/api/partner/pms/units/:id` `{ mode: auto\|manual\|ignore, model? }` | ซิงก์ทั้งร้าน · จับคู่รถใน PMS กับรุ่น |
 | GET | `/api/partner/pms/calendar?from=&to=` | ปฏิทินรถทีละคันจาก PMS: `units`, `blocks` (วันที่ PMS ปิด), `reservations` (การจองผ่านเช่าง่ายบนคันนั้น) |
-| POST | `/api/partner/bookings/:ref/overbooking` `{ how: replaced\|cancel, note? }` | จัดการจองซ้อน: จัดรถทดแทนแล้ว หรือยกเลิกและแจ้งลูกค้า (ไม่มีค่าธรรมเนียม) |
+| POST | `/api/partner/bookings/:ref/cannot-supply` `{ reason }` (5–300 ตัวอักษร) | ร้านแจ้งว่าจัดรถให้ไม่ได้ (0093) เจ้าของ/ผู้จัดการที่เข้าสู่ระบบใน 10 นาที ก่อนรับรถ · ลูกค้าเลือกได้ทันที ไม่เลือกจนถึงเวลารับรถ = ระบบยกเลิกให้ · `409 wrong_status`, `already_told` |
+| POST | `/api/partner/bookings/:ref/overbooking` `{ how: replaced\|cancel, note? }` | จัดการจองซ้อนจาก PMS: จัดรถทดแทนแล้ว หรือยกเลิกและแจ้งลูกค้า · `replaced` ใช้ถอน "จัดรถให้ไม่ได้" ด้วย (เจ้าของ/ผู้จัดการ ก่อนลูกค้าเลือกและก่อนเวลารับรถ) ส่วน `cancel` ใช้กับกรณีนั้นไม่ได้ (`409 traveller_chooses`) |
 
 **คะแนนรวมของร้าน** `shops.review_score` และ `review_count` อัปเดตเองเมื่อมีรีวิวใหม่ ซ่อน แก้คะแนน หรือลบรีวิว (trigger ใน `0008_review_totals.sql`) = รีวิวที่มีมาก่อน (`review_base_count`, `review_base_sum`: ย้ายมาจากระบบเดิม หรือตัวเลขของเดโม) รวมกับรีวิวที่เผยแพร่ใน `booking.reviews` ปัดทศนิยม 1 ตำแหน่ง · ร้านใหม่ base เป็น 0 คะแนนจึงมาจากรีวิวจริงล้วน ๆ · หน้าเว็บ ผลค้นหา และหน้าที่ Google อ่าน ใช้ตัวเลขนี้
 
@@ -261,6 +264,15 @@ POST /api/bookings
 **แพ็กเกจรถ + ทริปของร้าน (0026, `server/routes/packages.js`):** `GET /api/partner/packages` → `{ packages (พร้อม status, reviewNote, booked, given, rowVersion), bikes: [{ model, name, perDay }], trips, needsReview, maxDiscount }` · `POST /api/partner/packages` และ `PUT /api/partner/packages/:id` `{ trip (uuid), model, minDays 1–30, offType: baht\|percent, offValue (บาท 1–100,000 หรือ 1–90 %), titleTh?, titleEn?, rowVersion? }` (เจ้าของหรือผู้จัดการ · `422 unknown_trip | unknown_model | discount_too_big { max, full }` เมื่อเกิน `pricing.package_max_discount` ของราคาเต็มที่จำนวนวันขั้นต่ำ · `409 package_exists | changed_elsewhere`) · สถานะเริ่ม `pending` ถ้า ตั้งค่า › `review.packages` เปิด (ค่าเริ่มต้น) ไม่งั้น `published` · แก้เนื้อหาแพ็กเกจที่ขายอยู่ = กลับไปรอตรวจ (trigger `tour.guard_package`) · `POST /api/partner/packages/:id/status { status: paused\|published\|withdrawn }`
 
 **PMS webhook** (นอก session): `POST /api/webhooks/pms/:connectionId` body เป็นเหตุการณ์หนึ่งรายการ หัว `X-ChouNgang-Signature` = HMAC-SHA256 hex ของ raw body ด้วย secret ของร้าน → `200 { ok, duplicate }` · ลายเซ็นผิด `401` · ไม่รู้จัก `404` · รายละเอียดใน [PMS-API.md](PMS-API.md)
+
+**ยกเลิก ไม่มารับ และร้านจัดรถให้ไม่ได้ (0093, `server/lib/cancel.js`):**
+- รายละเอียดการจองของลูกค้ามี `cancelNow: { paid, refund, fee }` (ถ้ายกเลิกตอนนี้: ค่าจองที่จ่าย ยอดที่ต้องคืน ค่ายกเลิกของร้านสำหรับการจองเดิม) และเมื่อจบแล้ว `feeRefund: { amount }` = ค่าจองที่**ต้องคืน** (0 = ไม่คืน) ยังไม่มีการโอนจนกว่างาน Beam จะเสร็จ
+- ต้องคืนเต็ม: ลูกค้ายกเลิกไม่เกิน `freeCancelUntil` (ตรงเวลาพอดียังฟรี ตามนาฬิกาฐานข้อมูล) · ร้านจัดรถให้ไม่ได้ · ร้านหรือทีมงานยกเลิก · ไม่คืน: ยกเลิกช้า ไม่มารับ คืนรถก่อนกำหนด · ฐานข้อมูลบันทึกเองใน `booking.fee_refunds` ร้านอ่านไม่ได้
+- เปลี่ยนวันได้ถึง `freeCancelUntil` เท่านั้น (`409 not_changeable` `reason: late`) และไม่ได้ระหว่างที่ร้านจัดรถให้ไม่ได้ (`reason: cannot_supply`)
+- ไม่มารับ: ร้านและทีมงานกดได้เมื่อเลยเวลารับรถครบ `booking.no_show_hours` (`409 pickup_time_not_reached` `{ hours, from }`) · ทีมงานแก้กลับ `POST /api/admin/bookings/:ref/undo-no-show { reason }` ถ้ารถว่างครบทุกวัน
+- ร้านจัดรถให้ไม่ได้: `overbooking: { late: true, cannotSupply: true }` และ `cannotSupplyReason` (ซ่อนช่องทางติดต่อ) · ลูกค้าใช้ `/alternatives`, `/move`, `/cancel` เดิม · ทีมงาน `GET /api/admin/bookings/:ref/alternatives`, `POST .../move { shop, lines, agreed: true, reason }` · ทุกทางเป็น `cancelledBy: shop`
+- การจองที่ร้านไม่เคยบันทึกอะไรจนเลยเวลาคืน: `POST /api/admin/bookings/:ref/return` ใช้ได้ด้วย (รับและคืนรถแล้ว) หรือ `/no-show`
+- ปล่อยให้หมดเวลาจ่ายครบ `booking.max_expired_holds` ครั้งใน 24 ชั่วโมง: `409 too_many_expired_holds` `{ max, until }`
 
 **การจองแต่ละรายการเก็บเงื่อนไขการยกเลิกตอนจอง** (`items[].freeCancelHours`, `lateCancelFeeDays` null = ค่าเช่าทั้งหมด) ร้านเปลี่ยนเงื่อนไขภายหลังไม่กระทบ · `cancelFeeNow` เป็น 0 เมื่อจองซ้อนเลยกำหนด และรายละเอียดการจองมี `overbooking { since, deadline, late, short }`
 
@@ -337,6 +349,8 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | GET | `/shops?status&q` | ทุกร้าน พร้อมคะแนน การจอง 30 วัน ร้านยกเลิก 30 วัน การจองที่รอรับรถ |
 | GET | `/shops/:id/setup` | ร้านใหม่: ข้อมูลทั้งหมด รุ่นรถ เจ้าของ และ `steps` ที่ยังขาด |
 | PUT | `/shops/:id/open` | `{ reason }` เปิดร้านใหม่ (ต้องครบทุกข้อ, `409 not_ready`) เจ้าของได้อีเมล |
+| GET | `/shop-signals` · `/shop-signals/:id` | สัญญาณร้านที่ชวนนัดนอกระบบ 90 วัน (0097): `{ days, median, shops: [{ contacts, auto, booked, cancelled, share, step }] }` · รายร้านมีเลขการจองหรือเลขห้องแชต ไม่มีข้อความหรือเบอร์ · `share: null` = ไม่มีการจอง ไม่อยู่ในค่ากลาง |
+| POST | `/shop-signals/:id/steps` | `{ step: talk\|warn, reason }` บันทึกขั้น · `warn` ส่งเหตุผลถึงเจ้าของร้านทางอีเมลและกระดิ่ง · พักร้านใช้ `PUT /shops/:id/status` |
 | PUT | `/shops/:id/return` | `{ note }` ส่งกลับให้ร้านแก้ ร้านเห็นข้อความในเว็บร้านและอีเมล |
 | DELETE | `/shops/:id` | `{ reason }` **admin** ยกเลิกร้านที่ไม่มีการจองเลย (เก็บไว้ ตั้ง archived_at) |
 | DELETE | `/shops/:id/photos/:photo` | `{ reason }` ซ่อนรูปร้านที่ไม่เหมาะสม (ไฟล์ยังเก็บไว้) · `/shops/:id/setup` ส่ง `photos` ด้วย |
@@ -374,7 +388,7 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 รูปร้าน (ฝั่งร้าน `X-Shop-Id`, เจ้าของหรือผู้จัดการ, ร้านใหม่หรือเปิดแล้ว):
 `GET /api/partner/photos` · `POST /api/partner/photos` (multipart: `file`, `caption?`; JPEG/PNG/WebP ไม่เกิน 15 MB ด้านสั้นอย่างน้อย 400 px → `201 { photo: { id, src, width, height } }`; `422 not_an_image | image_too_small`, `413 file_too_large`, `409 duplicate_photo | too_many_photos` (30)) · `PATCH /api/partner/photos/:id { caption }` · `PUT /api/partner/photos/order { ids }` (ทุกรูปตามลำดับใหม่ รูปแรก = รูปปก; `422 photos_changed`) · `DELETE /api/partner/photos/:id` · ไฟล์อยู่ที่ `GET /uploads/shops/<shop>/<uuid>.jpg` (cache 1 ปี)
 
-ข้อมูลร้านที่เปิดแล้ว: `GET /api/partner/details` (`shop`, `change` คำขอที่รอ, `lastChange`) · `PUT /api/partner/details { phone, email?, openTime, closeTime, depositPerBike, descriptionTh?, descriptionEn?, establishedYear? }` แก้ทันที · `POST /api/partner/details/change { nameTh?, nameEn?, areaName?, address?, lat?, lng? }` ส่งเฉพาะที่เปลี่ยนให้ทีมตรวจ (`422 no_change`, `409 change_pending` ร้านละ 1 คำขอ, `409 shop_pending`) · `DELETE /api/partner/details/change` ยกเลิกคำขอ
+ข้อมูลร้านที่เปิดแล้ว: `GET /api/partner/details` (`shop`, `change` คำขอที่รอ, `lastChange`) · `PUT /api/partner/details { phone, email?, openTime, closeTime, depositPerBike, descriptionTh?, descriptionEn?, establishedYear?, line?, facebook?, instagram?, tiktok? }` (LINE และโซเชียลไม่บังคับ รับเฉพาะ line.me, facebook.com, instagram.com, tiktok.com ไม่ส่ง = คงเดิม) แก้ทันที · `POST /api/partner/details/change { nameTh?, nameEn?, areaName?, address?, lat?, lng? }` ส่งเฉพาะที่เปลี่ยนให้ทีมตรวจ (`422 no_change`, `409 change_pending` ร้านละ 1 คำขอ, `409 shop_pending`) · `DELETE /api/partner/details/change` ยกเลิกคำขอ
 
 ฝั่งลูกค้า: `POST /api/shop-applications { shopName, city, bikes, phone }` (ต้องล็อกอิน, มีใบที่ยังเปิดอยู่ → `409 already_applied`) · `GET /api/me/shop-applications`
 

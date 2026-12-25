@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { FIX_REASONS, MAX_DOC_NO, MAX_TAX_PDF, splitVat, taxState } from '../../src/data/tax-invoice.js';
 import { withCtx } from '../db.js';
 import { cleanDocument, cleanName } from '../lib/documents.js';
+import { contactShown } from '../lib/contact.js';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, personName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { bikes } from '../lib/notify.js';
@@ -121,9 +122,11 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
   const sellerOf = async (tx, sid) => (await tx`select shop.tax_seller(${sid}) as seller`)[0].seller;
   const shown = async (tx, sid, { t, b, state }) => {
     const paidOn = await moneyOn(tx, b.id), seller = t.status === 'issued' ? null : await sellerOf(tx, sid);
+    /* the paper was never issued and the booking is off: nothing left to send it for (lib/contact.js) */
+    const noMail = (x) => (t.status !== 'issued' && !contactShown(b) ? { ...x, email: null } : x), doc = docOf(t, { ...paperOf(b, { seller, moneyOn: paidOn }), total: b.totalAmount });
     return {
-      id: t.id, state, status: t.status, fixReason: t.fixReason, requestedAt: t.requestedAt, rowVersion: t.rowVersion, buyer: buyerOf(t),
-      booking: { ref: b.refNo, status: b.status, paymentMode: b.paymentMode, paidOn, cancelledAt: b.cancelledAt }, doc: docOf(t, { ...paperOf(b, { seller, moneyOn: paidOn }), total: b.totalAmount }),
+      id: t.id, state, status: t.status, fixReason: t.fixReason, requestedAt: t.requestedAt, rowVersion: t.rowVersion, buyer: noMail(buyerOf(t)),
+      booking: { ref: b.refNo, status: b.status, paymentMode: b.paymentMode, paidOn, cancelledAt: b.cancelledAt }, doc: { ...doc, buyer: noMail(doc.buyer) },
       ...(state === 'todo' ? { suggestedNo: await suggestNo(tx, { id: sid, slug: b.shopSlug }), sellerReady: !!seller, minOn: paidOn, maxOn: todayTh(), mayIssue: b.taxCan === 'yes' } : {}),
     };
   };

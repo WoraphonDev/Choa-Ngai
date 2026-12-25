@@ -23,10 +23,9 @@ import { cheapest as fromPrice, forOneDay, loadProblem, shopTooShort, tooShort }
 
 /** a shop's cancellation terms in words (its own, partner › เงื่อนไขการยกเลิก): { free, after } */
 export function cancelWords(shop) {
-  const h = shop.cancelHours ?? 24, fd = shop && 'cancelFeeDays' in shop ? shop.cancelFeeDays : 1;
+  const h = shop.cancelHours ?? 24;
   const free = h === 0 ? T('ยกเลิกฟรีจนถึงเวลารับรถ') : h >= 72 && h % 24 === 0 ? T('ยกเลิกฟรีก่อนรับรถ {d} วัน', { d: h / 24 }) : T('ยกเลิกฟรีก่อนรับรถ {h} ชม.', { h });
-  const after = fd === null ? T('หลังจากนั้นคิดค่าเช่าทั้งหมด') : fd === 1 ? T('หลังจากนั้นคิดค่าเช่า 1 วันต่อคัน') : T('หลังจากนั้นคิดค่าเช่า {n} วันต่อคัน', { n: fd });
-  return { free, after };
+  return { free, after: T('หลังจากนั้นไม่คืนค่าจอง ไม่มีค่ายกเลิกอื่น') };
 }
 
 

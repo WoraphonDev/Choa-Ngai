@@ -28,9 +28,11 @@ import { mountAuditSearch } from './audit-search.js';
 import { mountReports } from './reports.js';
 import { mountShopPage } from './shop-page.js';
 import { mountShopTextCheck } from './shop-text.js';
+import { mountShopSignals } from './shop-signals.js';
 import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
 import { feeRow } from '../lib/booking-fee.js';
+import { settingNow } from '../lib/cancel.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
@@ -76,7 +78,7 @@ const createShop = async (tx, c, a) => {
     returning id, slug`;
   await tx`insert into shop.shop_members (shop_id, user_id, role) values (${shop.id}, ${a.userId}, 'owner')`;
   await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days)
-           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', ${st['new_shop.free_cancel_hours']}, 1)`;
+           values (${shop.id}, 'flex', 'ยืดหยุ่น', 'Flexible', 'at_shop', ${st['new_shop.free_cancel_hours']}, 0)`;
   await tx`select shop.seed_quick_replies(${shop.id})`;   // the inbox's ready answers (0064)
   await tx`update shop.applications set shop_id = ${shop.id} where id = ${a.id}`;
   await audit(tx, c, { shopId: shop.id, action: 'shop.create', entityType: 'shop.shops', entityId: shop.id, after: { slug: shop.slug, status: 'pending', from: a.id } });
@@ -481,7 +483,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
         : q.status === 'overbooked' ? tx`and b.status = 'confirmed' and b.pms_status = 'conflict'` : tx`and b.status = ${q.status}`}`;
     const rows = await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.created_at, s.slug as shop_slug, s.name_th as shop,
-             b.pms_status, b.overbooking_deadline, b.overbooking_escalated_at, s.phone as shop_phone,
+             b.pms_status, b.overbooking_deadline, b.overbooking_escalated_at, b.cannot_supply_at, s.phone as shop_phone,
              g.first_name || ' ' || g.last_name as guest, g.email, g.phone, g.rider_first_name || ' ' || g.rider_last_name as rider
       from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_guests g on g.booking_id = b.id
       where ${where} order by ${q.status === 'overbooked' ? tx`b.overbooking_deadline` : q.status === 'return_overdue' ? tx`b.return_at, b.id` : tx`b.created_at desc`} limit ${q.limit} offset ${q.offset}`;
@@ -501,7 +503,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const [history] = await tx`select count(*)::int as bookings, count(*) filter (where status = 'no_show')::int as no_shows
                                from booking.bookings where customer_id = ${b.customerId} and (not unconfirmed or id = ${b.id})`;
     /* the booking fee with its terms (0085), for the team only · null: booked before the fee */
-    return c.json({ booking: b, bookingFee: await feeRow(tx, b.id), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
+    /* and what is owed back of it (0093): null: nothing */
+    const [refund] = await tx`select amount, reason, created_at from booking.fee_refunds where booking_id = ${b.id}`;
+    return c.json({ booking: b, bookingFee: await feeRow(tx, b.id), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
       now: new Date().toISOString() });
   }));
@@ -570,8 +574,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountCustomers(r, { db, as, audit, storage, tell, adminRisky });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountShopTextCheck(r, { db, as, audit, tell, ownersOf, shopLang });   // ข้อความที่มีช่องทางติดต่อ (lib/shop-text.js)
+  mountShopSignals(r, { db, as, audit, tell, ownersOf, shopLang });   // สัญญาณร้าน (0097)
   mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
-  mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
+  mountBookingActions(r, { db, as, audit, storage });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */
   mountGuides(r, { db, as, audit });
   /* trips and activities shops sell, checked before they show (server/admin/tours.js) */

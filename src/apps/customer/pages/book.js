@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast, reader } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, addonTotal, addonSub, bigBike, longStay, rainyOn } from '../../../data/catalog.js';
+import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, addonTotal, addonSub, bigBike, longStay, rainyOn, today } from '../../../data/catalog.js';
 import { closedText } from '../../../ui.js';
 import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
@@ -184,7 +184,9 @@ export default {
     };
     const paintPolicy = () => { const until = freeUntil({ from: s.from, pick: s.pick }, shop), flex = cart.lines.some((l) => l.plan !== 'nonref'), fixed = cart.lines.some((l) => l.plan === 'nonref');
     el.querySelector('#cn-policy').innerHTML = `<b class="cn-bsum__title">${T('ค่าใช้จ่ายในการยกเลิก')}</b><ul class="cn-terms">
-      ${flex ? (until > new Date() ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li><li class="is-muted">${icon('info')}<span>${cancelWords(shop).after}</span></li>` : `<li class="is-muted">${icon('info')}<span>${T('เลยกำหนดยกเลิกฟรีแล้ว · {after}', { after: esc(cancelWords(shop).after) })}</span></li>`) : ''}
+      ${flex ? (until > new Date() ? `<li class="is-good">${icon('check')}<span>${T('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) })}</span></li><li class="is-muted">${icon('info')}<span>${cancelWords(shop).after}</span></li>`
+        /* booked this close to the pick-up, there is no free time left at all: said before the button, not after */
+        : `<li class="is-warn">${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้ายืนยันแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></li>`) : ''}
       ${fixed ? `<li class="is-muted">${icon('close')}<span>${T('แพ็กเกจราคาพิเศษ: ไม่สามารถคืนเงินได้')}</span></li>` : ''}</ul>`; };
     paintPolicy();
 
@@ -318,7 +320,7 @@ export default {
         if (!box.isConnected) return;
         const k = pack();
         all = list.filter((t) => !(k && !k.why && t.id === k.trip.id && t.shopId === k.pkg.shopId))   // already in the package
-          .filter((t) => t.departures.some((d) => rentDays.some((x) => x >= new Date().toISOString().slice(0, 10) && runsOn(d, x))))
+          .filter((t) => t.departures.some((d) => rentDays.some((x) => x >= today() && runsOn(d, x))))
           .sort((a, b) => (b.shopId === shop.id) - (a.shopId === shop.id));
         draft.tours = draft.tours.filter((p) => all.some((t) => t.id === p.trip.id) && rentDays.includes(p.day));
         if (all.length) paint();

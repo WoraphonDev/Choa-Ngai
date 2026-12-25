@@ -16,6 +16,7 @@ import { guideOf } from '../../../guides.js';
 import { REMOTE, api } from '../../../remote.js';
 import { subList, tipsCard } from './area-sub.js';
 import { mountTourList } from '../tours-ui.js';
+import { thaiDate } from '../../../thai-time.js';
 
 const LANGS = [['th', 'ไทย'], ['en', 'English'], ['zh', '中文']];
 const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };   // Western years, like the rest of the site (src/i18n.js LOCALE)
@@ -193,7 +194,7 @@ const withTexts = (place, rows) => {
 
 function page(place, f, l) {
   const w = T[l], v = vars(place, f, l), text = place.text[l] || {};
-  const date = new Date().toLocaleDateString(LOCALES[l], { day: 'numeric', month: 'short', year: 'numeric' });
+  const date = thaiDate(Date.now(), { day: 'numeric', month: 'short', year: 'numeric' }, LOCALES[l]);
   const none = noBikes(f);
   const kpis = [f.n, f.shops.length, none ? '–' : baht(f.min), f.reviews ? `${f.score.toFixed(1)} / 10` : '–'];
   const hl = l === 'zh' ? 'zh-Hans' : l;

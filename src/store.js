@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, SHOP_SIDE, GUEST_SIDE } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { feeOf, perDayOf } from './data/booking-fee.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
@@ -287,7 +287,7 @@ export const store = {
     const b = { id: id || newId(), pin: newPin(), shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
       ...m, ...(pack ? { total: m.total - off, payAtShop, payNow: m.total - off - payAtShop, save: m.save + off, packageOff: off, package: { id: pack.id } } : {}),
       status: 'confirmed', pay, guest, stay, arrival: arrival || '', note, createdAt: new Date().toISOString(),
-      cancelHours: shop.cancelHours, cancelFeeDays: shop.cancelFeeDays ?? 1, ...(pms || {}) };   // the terms booked on
+      cancelHours: shop.cancelHours, cancelFeeDays: 0, ...(pms || {}) };   // the terms booked on
     const f = sampleFee(shopId, b.total); Object.assign(b, { bookingFee: f.fee, feePaid: f.fee, feeSaved: f.feeSaved });   // nothing to pay with here: as if paid
     state.bookings.unshift(b); state.guest = asMe(guest); state.cart = null; save();
     return b;
@@ -654,11 +654,13 @@ if (REMOTE) {
       R.shopBellUnread = r.unread;
     },
     threads: async () => {
-      R.threads = {}; R.threadIds = {}; R.unread = {};
-      if (!me || !GUEST_SIDE) return;
+      if (!me || !GUEST_SIDE) { R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {}; return; }
+      const { threads } = await api('/me/threads?messages=1');   // first: with no connection, what is on the screen stays
+      R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {};
       /* the pages keep one conversation per shop: threads with the same shop (about different bookings) are shown together */
-      for (const t of (await api('/me/threads?messages=1')).threads) {
-        (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'me' : t.shopSlug, text: m.body, time: m.createdAt })));
+      for (const t of threads) {
+        (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => chatOf(m, 'me', t.shopSlug)));
+        R.chatOpen[t.shopSlug] = t.open;
         (R.threadIds[t.shopSlug] ||= []).push(t.id);
         R.unread[t.shopSlug] = (R.unread[t.shopSlug] || 0) + t.unread;
       }
@@ -680,13 +682,13 @@ if (REMOTE) {
       R.over = (R.overview?.overbookings || []).map((o) => ({
         id: o.refNo, from: dayOf(o.pickAt), to: dayOf(o.returnAt), status: 'confirmed', pmsStatus: 'conflict',
         guest: { first: o.firstName, last: o.lastName, phone: o.phone, rider: o.riderFirstName ? { first: o.riderFirstName, last: o.riderLastName } : null },
-        pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt }, packageTripDay: o.packageTripDay || null }));
+        pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt, cannotSupply: !!o.cannotSupplyAt }, supplyReason: o.cannotSupplyReason || '', packageTripDay: o.packageTripDay || null }));
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes }));   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
-      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : t('ยังไม่ได้จอง'), unread: x.unread,
-        messages: x.messages.map((m) => ({ id: String(m.id), from: m.senderType === 'guest' ? 'guest' : 'shop', text: m.body, time: m.createdAt })) }));
+      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.open ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
+        open: x.open, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
@@ -698,6 +700,28 @@ if (REMOTE) {
   const sync = async (...parts) => {
     await Promise.all((parts.length ? parts : Object.keys(load)).map((k) => load[k]().catch((e) => console.warn(`sync ${k}:`, e.code || e))));
     emit();
+  };
+  /* the chat: one message as the pages keep it, and what came back from sending one */
+  const chatOf = (m, guest, shop) => ({ id: String(m.id), from: m.senderType === 'guest' ? guest : shop, text: m.body, time: m.createdAt, ...(m.image && { image: true }) });
+  const addTo = (list, m) => { if (!list.some((x) => x.id === m.id)) list.push(m); return m; };   // sent again: it may be there
+  const sentTo = async (id, request) => {
+    const r = await request, list = (R.threads[id] ||= []);
+    if (!(R.threadIds[id] ||= []).includes(r.threadId)) R.threadIds[id].push(r.threadId);
+    (R.chatOpen ||= {})[id] = r.open;
+    const message = addTo(list, chatOf(r.message, 'me', id)), reply = r.autoReply ? addTo(list, chatOf(r.autoReply, 'me', id)) : null;   // reply: the shop answers itself
+    emit(); if (store.canManage(id)) sync('partner');
+    return { message, reply };
+  };
+  const repliedTo = async (guestId, request) => {
+    const r = await request, t = R.guests.find((x) => x.id === guestId), m = chatOf(r.message, 'guest', 'shop');
+    if (t) { t.open = r.open; addTo(t.messages, m); }
+    emit(); sync('threads');
+    return m;
+  };
+  const blobUrl = async (path, shop) => {
+    const r = await fetch(`/api${path}`, { credentials: 'same-origin', headers: shop ? { 'x-shop-id': shop } : {} });
+    if (!r.ok) throw new Error('picture');
+    return URL.createObjectURL(await r.blob());
   };
   const put = (apiBooking) => {
     const b = bookingOf(apiBooking);
@@ -888,7 +912,8 @@ if (REMOTE) {
       emit(); sync('bell'); if (store.canManage(b.shopId)) sync('partner');
       return b;
     },
-    cancelBooking: async (id) => { const r = await api(`/bookings/${id}/cancel`, { method: 'POST', body: {} }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
+    /* terms: what the page showed (cancelTerms). 409 terms_changed: other terms by now, in err.body.terms, and nothing was cancelled */
+    cancelBooking: async (id, terms) => { const r = await api(`/bookings/${id}/cancel`, { method: 'POST', body: terms ? { expected: { refund: satang(terms.refund), fee: satang(terms.fee) } } : {} }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
     addAddons: async (id, { addons, stay, arrival }) => {
       const r = await api(`/bookings/${id}/addons`, { method: 'POST', body: { addons, ...(stay && { deliveryAddress: stay }), ...(arrival && { arrivalNote: arrival }) } });
       const b = put(r.booking); emit(); sync('bell'); return b;
@@ -911,7 +936,7 @@ if (REMOTE) {
       return { fee: b.bookingFee ? b.bookingFee.amount / 100 : null, payTotal: (b.payTotal ?? b.totalAmount) / 100, ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays,
         bikes: b.items.map((i) => ({ model: i.model, qty: i.quantity })), total: b.totalAmount / 100, payAtShop: b.payAtShopAmount / 100, deposit: b.depositAmount / 100,
         freeUntil: b.freeCancelUntil, shop: { slug: b.shop.slug, name: LANG === 'en' ? b.shop.nameEn || b.shop.nameTh : b.shop.nameTh, area: shopOf(b.shop.slug)?.area || b.shop.area,
-          phone: b.shop.phone, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
+          phone: b.shop.phone, contact: b.shop.contact, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
     },
     /** one of the shop's bookings that is not among those loaded (an old one, or opened from an email before the list came) */
     /** one of the traveller's bookings again from the server (it changes without them: an overbooking past the shop's time) */
@@ -952,17 +977,12 @@ if (REMOTE) {
 
     threads: () => R.threads,
     thread: (id) => (R.threads[id] ||= []),
-    addMessage: async (id, m) => {
-      (R.threads[id] ||= []).push(m); emit();
-      if (m.from !== 'me') return;
-      const r = await api('/me/threads', { method: 'POST', body: { shop: id, body: m.text } });
-      if (!(R.threadIds[id] ||= []).includes(r.threadId)) R.threadIds[id].push(r.threadId);
-      if (store.canManage(id)) sync('partner');
-      if (!r.autoReply) return null;   // the shop answers itself
-      const reply = { id: String(r.autoReply.id), from: id, text: r.autoReply.body, time: r.autoReply.createdAt };
-      R.threads[id].push(reply); emit();
-      return reply;
-    },
+    /** may contacts and pictures go between this traveller and this shop: once a booking with it is confirmed */
+    chatOpen: (id) => R.chatOpen?.[id] ?? R.bookings.some((b) => b.shopId === id && ['confirmed', 'riding', 'done'].includes(b.status)),
+    /** write to a shop → { message, reply }: in the conversation only once the server has it. key: the same one when it is sent again */
+    writeTo: (id, text, key) => sentTo(id, api('/me/threads', { method: 'POST', body: { shop: id, body: text }, key })),
+    sendPicture: (id, file, key) => { const fd = new FormData(); fd.append('shop', id); fd.append('file', file); return sentTo(id, api('/me/threads/images', { method: 'POST', body: fd, key })); },
+    chatPicture: (id) => blobUrl(`/me/threads/images/${id}`),
     unread: (id) => (id ? R.unread[id] || 0 : Object.values(R.unread).reduce((a, b) => a + b, 0)),
     bell: () => R.bell,
     bellUnread: () => R.bellUnread,
@@ -990,10 +1010,10 @@ if (REMOTE) {
     bumpUnread: () => {},
     bumpPartnerInbox: () => {},
     guestThreads: () => [...R.guests].sort((x, y) => new Date(y.messages.at(-1)?.time || 0) - new Date(x.messages.at(-1)?.time || 0)),
-    shopReply: (guestId, m) => {
-      R.guests.find((t) => t.id === guestId)?.messages.push({ ...m, from: 'shop' }); emit();
-      asShop(`/partner/threads/${guestId}/messages`, { method: 'POST', body: { body: m.text } }).then(() => sync('threads')).catch(() => sync('partner'));
-    },
+    /** the shop's answer → the message as the server kept it; it throws when it did not go (bug S-0365: it used to say "sent") */
+    shopReply: (guestId, text, key) => repliedTo(guestId, asShop(`/partner/threads/${guestId}/messages`, { method: 'POST', body: { body: text }, key })),
+    sendShopPicture: (guestId, file, key) => { const fd = new FormData(); fd.append('file', file); return repliedTo(guestId, asShop(`/partner/threads/${guestId}/images`, { method: 'POST', body: fd, key })); },
+    shopChatPicture: (id) => blobUrl(`/partner/threads/images/${id}`, myShop()?.shopId),
     partnerUnread: (guestId) => (guestId ? R.guests.find((t) => t.id === guestId)?.unread || 0 : R.guests.reduce((n, t) => n + t.unread, 0)),
     partnerReviews: async ({ filter = 'all', offset = 0, limit = 20 } = {}) => {
       const r = await asShop(`/partner/reviews?${qs({ filter, offset, limit })}`);
@@ -1039,6 +1059,8 @@ if (REMOTE) {
       asShop(`/partner/threads/${guestId}/read`, { method: 'POST' }).catch(() => {});
     },
     overbookings: () => R.over || [],
+    /** the shop has no bike for this booking (0093): the traveller chooses from now */
+    cannotSupply: async (id, reason) => { const r = await asShop(`/partner/bookings/${id}/cannot-supply`, { method: 'POST', body: { reason } }); put(r.booking); emit(); await store.syncOverview?.()?.catch?.(() => {}); },
     settleOverbooking: async (id, how) => { const r = await asShop(`/partner/bookings/${id}/overbooking`, { method: 'POST', body: { how } }); put(r.booking); R.over = (R.over || []).filter((x) => x.id !== id); R.avail.clear(); emit(); sync('partner'); },
     /** an overbooking past the shop's time: shops with the same bikes free on the same days, and moving there */
     alternatives: async (id) => (await api(`/bookings/${id}/alternatives`)).shops,
@@ -1097,15 +1119,16 @@ const asMe = ({ rider, ...me } = {}) => me;
 export const textLang = (s) => (/[\u0E00-\u0E7F]/.test(s) ? 'th' : /[\u4E00-\u9FFF]/.test(s) ? 'zh' : 'en');
 /** a returned rental that can still be reviewed */
 export const reviewOpen = (b) => b.status === 'done' && !b.review && reviewDaysLeft(b) > 0;
-/** cancellation presets a shop picks from (0022_cancel_policy.sql): hours of free notice, then rental days per bike (null: all of it) */
-export const CANCEL_PRESETS = { free: { hours: 0, feeDays: 1 }, flex24: { hours: 24, feeDays: 1 }, mod48: { hours: 48, feeDays: 1 }, strict7: { hours: 168, feeDays: null } };
-export const termsOf = (v) => (v.policy === 'custom' ? { policy: 'custom', hours: v.hours, feeDays: v.feeDays } : { policy: v.policy, ...CANCEL_PRESETS[v.policy] });
+/** cancellation presets a shop picks from (0022_cancel_policy.sql): hours of free notice. Late, the traveller loses the booking
+    fee and owes the shop nothing (0093): feeDays, the shop's old fee, is 0 */
+export const CANCEL_PRESETS = { free: { hours: 0, feeDays: 0 }, flex24: { hours: 24, feeDays: 0 }, mod48: { hours: 48, feeDays: 0 }, strict7: { hours: 168, feeDays: 0 } };
+export const termsOf = (v) => (v.policy === 'custom' ? { policy: 'custom', hours: v.hours, feeDays: 0 } : { policy: v.policy, ...CANCEL_PRESETS[v.policy] });
 export function policyFrom(shop) {
-  const hours = shop?.cancelHours ?? 24, feeDays = shop && 'cancelFeeDays' in shop ? shop.cancelFeeDays : 1;
-  const hit = Object.entries(CANCEL_PRESETS).find(([, p]) => p.hours === hours && p.feeDays === feeDays);
-  return { policy: hit ? hit[0] : 'custom', hours, feeDays };
+  const hours = shop?.cancelHours ?? 24, hit = Object.entries(CANCEL_PRESETS).find(([, p]) => p.hours === hours);
+  return { policy: hit ? hit[0] : 'custom', hours, feeDays: 0 };
 }
-export const freeUntil = (b, shop = shopOf(b.shopId)) => { if ('freeCancelUntil' in b) return new Date(b.freeCancelUntil || 0); const [h, m] = b.pick.split(':').map(Number); const d = day(b.from); d.setHours(h, m, 0, 0); return new Date(d.getTime() - (b.cancelHours ?? shop.cancelHours) * 36e5); };
+export const freeUntil = (b, shop = shopOf(b.shopId)) => ('freeCancelUntil' in b ? new Date(b.freeCancelUntil || 0)
+  : new Date(new Date(`${b.from}T${b.pick}:00+07:00`).getTime() - (b.cancelHours ?? shop.cancelHours) * 36e5));   // Thailand's clock, whatever the phone's
 /** an overbooking of a confirmed booking: { deadline, late } (late: the shop missed it, the traveller may cancel free or move), else null.
     From the API as it is; in the demo, worked out from when the PMS said no (pmsAt) with the same settings as the server. */
 export function overbookingOf(b) {
@@ -1125,3 +1148,8 @@ export function cancelFee(b) {
   const days = 'cancelFeeDays' in b ? b.cancelFeeDays : (store.shop(b.shopId)?.cancelFeeDays ?? 1);   // the terms when booked; null: the whole rental
   return b.lines.reduce((n, l) => n + (l.plan === 'nonref' ? l.total : !late ? 0 : days === null ? l.total : Math.min(l.total, l.perDay * l.qty * days)), 0);
 }
+/** what cancelling now would do, in baht: { paid (of the booking fee), refund, fee (the shop's, an older booking's) }. From the API
+    as its server says; the page sends it back with the cancellation, which goes through only while it is still so */
+export const cancelTerms = (b) => b.cancelNow || { paid: b.feePaid || 0, refund: overbookingOf(b)?.late || Date.now() <= freeUntil(b).getTime() ? b.feePaid || 0 : 0, fee: cancelFee(b) };
+/** may its dates still change? Until free cancellation ends (not by the fee: there is none any more), and not when the shop has no bike */
+export const datesLate = (b) => Date.now() > freeUntil(b).getTime() || cancelFee(b) > 0;

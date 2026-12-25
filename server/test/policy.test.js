@@ -53,9 +53,9 @@ describe('cancellation terms', { skip: !ok && 'set DATABASE_URL and DATABASE_WOR
   it('sets a preset on the plans paid at the shop, and the public shop shows it', async () => {
     const r = await call('/partner/policy', { token: demo, shop: nimman, method: 'PUT', body: { policy: 'strict7' } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.deepEqual(r.json, { policy: 'strict7', hours: 168, feeDays: null });
+    assert.deepEqual(r.json, { policy: 'strict7', hours: 168, feeDays: 0 });
     const plans = await worker`select code, free_cancel_hours, late_cancel_fee_days from shop.rate_plans where shop_id = ${nimman} and archived_at is null order by code`;
-    for (const p of plans.filter((x) => x.code !== 'nonref')) assert.deepEqual([p.freeCancelHours, p.lateCancelFeeDays], [168, null]);
+    for (const p of plans.filter((x) => x.code !== 'nonref')) assert.deepEqual([p.freeCancelHours, p.lateCancelFeeDays], [168, 0]);   // no fee of the shop's since 0093 (spec 3.3): 0, never empty, which is the whole rental
     assert.equal(plans.find((x) => x.code === 'nonref')?.freeCancelHours ?? null, null);   // non-refundable stays non-refundable
     const pub = await call('/shops/nimman-wheels');
     assert.equal(pub.json.shop.cancelPolicy, 'strict7');
@@ -71,9 +71,9 @@ describe('cancellation terms', { skip: !ok && 'set DATABASE_URL and DATABASE_WOR
     assert.equal(b.status, 201, JSON.stringify(b.json));
     ref = b.json.booking.refNo;
     const c = await call('/partner/policy', { token: demo, shop: nimman, method: 'PUT', body: { policy: 'custom', hours: 72, feeDays: 2 } });
-    assert.deepEqual(c.json, { policy: 'custom', hours: 72, feeDays: 2 });
+    assert.deepEqual(c.json, { policy: 'custom', hours: 72, feeDays: 0 });   // an older page's fee is not kept
     const mine = await call(`/bookings/${ref}`, { token: demo });
-    assert.deepEqual(mine.json.booking.items.map((i) => [i.freeCancelHours, i.lateCancelFeeDays]), [[24, 1]]);
+    assert.deepEqual(mine.json.booking.items.map((i) => [i.freeCancelHours, i.lateCancelFeeDays]), [[24, 0]]);
   });
 
   it('asks a custom choice for its hours and refuses odd values', async () => {

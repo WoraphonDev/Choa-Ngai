@@ -5,6 +5,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
 import { STATUS } from '../../../booking-status.js';
+import { reachRows } from '../../../shop-reach.js';
 import { baht, icon, esc, dShort, daysText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 
@@ -25,7 +26,7 @@ const resultHTML = (b) => {
       <div><dt>${T('ยอดรวม')}</dt><dd><b>${baht(b.payTotal)}</b>${b.payAtShop ? ` · ${T('ชำระที่ร้าน {amount}', { amount: baht(b.payAtShop) })}` : ''}${b.fee ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: baht(b.fee) })}` : ''}</dd></div>
       ${b.deposit ? `<div><dt>${T('มัดจำที่ร้าน')}</dt><dd>${baht(b.deposit)}</dd></div>` : ''}
       ${b.freeUntil && b.status === 'confirmed' ? `<div><dt>${T('ยกเลิกฟรีถึง')}</dt><dd>${when(b.freeUntil)}</dd></div>` : ''}
-      ${b.shop.phone ? `<div><dt>${T('โทรหาร้าน')}</dt><dd><a href="tel:${esc(b.shop.phone)}">${esc(b.shop.phone)}</a></dd></div>` : ''}
+      ${reachRows(b.shop).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
     </dl>
     <div class="cn-found__acct">${icon('lock')}<span>${b.account
       ? T('การจองนี้อยู่ในบัญชี <b>{account}</b> เข้าสู่ระบบด้วย{kind}นี้เพื่อเปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้าน', { account: esc(b.account), kind: (b.accountKind === 'phone' ? T('เบอร์โทรศัพท์') : T('ที่อยู่อีเมล')).toLowerCase() }   /* mid-sentence: "this phone number" */)

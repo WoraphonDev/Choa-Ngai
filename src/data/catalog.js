@@ -5,13 +5,14 @@ import { bikePhoto } from './art.js';
 import { modelShots, placeShots, photoSrc, photoCredit } from './photos.js';
 import { SETTINGS, insuranceKey } from '../config.js';
 import { t, pickName } from '../i18n.js';   // labels in this visit's language (Thai when the seed script loads this file)
+import { thaiDay } from '../thai-time.js';
 import { REMOTE, api } from '../remote.js';   // on the real backend the lists below come from the API (loadLive at the end)
 
 /* ---------- dates ('YYYY-MM-DD' is a local day, never shifted by the time zone) ---------- */
 export const iso = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 export const day = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
 export const addDays = (d, n) => { const x = typeof d === 'string' ? day(d) : new Date(d); x.setDate(x.getDate() + n); return x; };
-export const today = () => iso(new Date());
+export const today = () => thaiDay(Date.now());
 export const diffDays = (a, b) => Math.round((day(b) - day(a)) / 864e5);
 const mins = (t) => { const [h, m] = String(t || '10:00').split(':').map(Number); return h * 60 + m; };
 
@@ -427,7 +428,7 @@ export function liveShop(x, shop = {}) {
   if (x.depositPerBike !== undefined) shop.deposit = Number(x.depositPerBike) / 100;
   if (x.cancelNoticeHours != null) { shop.cancelHours = x.cancelNoticeHours; shop.cancelFeeDays = x.cancelFeeDays; }
   if (x.cover !== undefined) shop.cover = x.cover || null;
-  if (x.listedAt !== undefined) { shop.since = x.listedAt ? new Date(x.listedAt).getFullYear() : null; shop.isNew = !!x.listedAt && Date.now() - Date.parse(x.listedAt) < 90 * 864e5; }
+  if (x.listedAt !== undefined) { shop.since = x.listedAt ? Number(thaiDay(x.listedAt).slice(0, 4)) : null; shop.isNew = !!x.listedAt && Date.now() - Date.parse(x.listedAt) < 90 * 864e5; }
   if (x.establishedYear !== undefined) shop.founded = x.establishedYear || null;
   if (x.descriptionTh !== undefined) shop.desc = pickName(x.descriptionTh || '', x.descriptionEn || '');
   if (x.rules !== undefined) shop.rules = x.rules || null;   // กฎของร้าน (0064) · null: the defaults (rules.js)

@@ -2,7 +2,8 @@
    and (#/bookings/<ref>) one in full with its history, to help a traveller or a shop on the phone.
    The side column จัดการการจอง (0057, server/admin/booking-actions.js, mockup A4 B): set a no-show once the pick-up time
    has passed, record the return for a shop that forgot (0087), cancel for the traveller or the shop, and look at their chat with a reason. Each opens in place in the
-   column; the chat opens in a drawer. บันทึกทีมงาน: notes the traveller and the shop never see. The history mixes the
+   column; the chat opens in a drawer. Since 0093 also: take a no-show back, move the booking when the shop has no bike, and
+   close one nobody recorded anything of. บันทึกทีมงาน: notes the traveller and the shop never see. The history mixes the
    booking's events with the team's notes and looks at the chat (orange). Money is not moved here: what was paid online
    goes back on คืนเงินและโอนให้ร้าน (booking-money.js). */
 import * as C from '@gecko-ui-kit/components';
@@ -13,19 +14,19 @@ import { esc, icon } from '../../../ui.js';
 import { openCustomer } from './customers.js';
 import { errorText } from '../../../error-words.js';
 
-const FILTERS = [['all', 'ทั้งหมด'], ['awaiting_payment', 'รอจ่าย'], ['payment_expired', 'หมดเวลาจ่าย'], ['confirmed', 'รอรับรถ'], ['overdue', 'เลยเวลารับรถ'], ['overbooked', 'จองซ้อน'], ['picked_up', 'กำลังเช่า'], ['return_overdue', 'ร้านไม่กดคืนรถ'], ['returned', 'คืนแล้ว'], ['cancelled', 'ยกเลิก'], ['no_show', 'ไม่มา']];
+const FILTERS = [['all', 'ทั้งหมด'], ['awaiting_payment', 'รอจ่าย'], ['payment_expired', 'หมดเวลาจ่าย'], ['confirmed', 'รอรับรถ'], ['overdue', 'เลยเวลารับรถ'], ['overbooked', 'ร้านไม่มีรถให้'], ['picked_up', 'กำลังเช่า'], ['return_overdue', 'เลยวันคืน ร้านไม่บันทึก'], ['returned', 'คืนแล้ว'], ['cancelled', 'ยกเลิก'], ['no_show', 'ไม่มา']];
 const EVENT = { created: 'จอง', payment_confirmed: 'จ่ายค่าจองแล้ว ยืนยันการจอง', payment_expired: 'หมดเวลาจ่าย ปล่อยรถ', cancelled: 'ยกเลิก', dates_changed: 'เปลี่ยนวัน', picked_up: 'ส่งมอบรถ', returned: 'คืนรถ', no_show: 'บันทึกว่าไม่มารับรถ',
-  pms_sent: 'ส่งเข้า PMS ของร้าน', pms_conflict: 'จองซ้อน: PMS ไม่มีรถว่าง', conflict_settled: 'ร้านจัดการจองซ้อน', conflict_escalated: 'จองซ้อนเกินเวลา แจ้งลูกค้าแล้ว', moved: 'ลูกค้าย้ายไปร้านอื่น' };
+  pms_sent: 'ส่งเข้า PMS ของร้าน', pms_conflict: 'จองซ้อน: PMS ไม่มีรถว่าง', conflict_settled: 'ร้านจัดการจองซ้อน', conflict_escalated: 'จองซ้อนเกินเวลา แจ้งลูกค้าแล้ว', moved: 'ย้ายไปร้านอื่น', cannot_supply: 'ร้านแจ้งว่าจัดรถให้ไม่ได้', no_show_undone: 'แก้ไม่มารับ กลับเป็นยืนยันแล้ว' };
 const LICENCE = { th: 'ใบขับขี่รถจักรยานยนต์ไทย', idp: 'ใบขับขี่สากล (IDP) ประเภท A', none: '<b>ยังไม่มีใบขับขี่</b>' };
 const ACTOR = { guest: 'ลูกค้า', shop: 'ร้าน', platform: 'เช่าง่าย', system: 'ระบบ' };
 
 /* whole days past the return time while the shop has not recorded the return (0087) */
-const lateDays = (b) => (b.status === 'picked_up' ? Math.floor((Date.now() - new Date(b.returnAt)) / 864e5) : 0);
+const lateDays = (b) => (['picked_up', 'confirmed'].includes(b.status) ? Math.floor((Date.now() - new Date(b.returnAt)) / 864e5) : 0);
 
 const rowHTML = (b) => `<a class="gk-card cn-adm__item cn-adm__link" href="#/bookings/${esc(b.refNo)}">
   <div class="cn-adm__row cn-adm__booking-head"><span><b>${esc(b.refNo)}</b> <small class="cn-muted">${esc(b.shop)}</small></span><span class="cn-adm__booking-tags">${b.pmsStatus === 'conflict' && b.status === 'confirmed'
-    ? C.tag(b.overbookingEscalatedAt ? 'จองซ้อน เกินเวลา' : 'จองซ้อน', b.overbookingEscalatedAt ? 'bad' : 'warn') : ''}${tagOf(BOOKING, b.status)}</span></div>
-  ${b.pmsStatus === 'conflict' && b.status === 'confirmed' ? `<div class="cn-adm__stats"><span>ร้านต้องจัดการก่อน <b>${when(b.overbookingDeadline)}</b></span>${b.shopPhone ? `<span>โทรร้าน ${esc(b.shopPhone)}</span>` : ''}</div>` : ''}
+    ? C.tag(b.cannotSupplyAt ? 'ร้านจัดรถให้ไม่ได้' : b.overbookingEscalatedAt ? 'จองซ้อน เกินเวลา' : 'จองซ้อน', b.overbookingEscalatedAt ? 'bad' : 'warn') : ''}${tagOf(BOOKING, b.status)}</span></div>
+  ${b.pmsStatus === 'conflict' && b.status === 'confirmed' ? `<div class="cn-adm__stats"><span>${b.cannotSupplyAt ? `ลูกค้าต้องเลือกก่อน <b>${when(b.pickAt)}</b>` : `ร้านต้องจัดการก่อน <b>${when(b.overbookingDeadline)}</b>`}</span>${b.shopPhone ? `<span>โทรร้าน ${esc(b.shopPhone)}</span>` : ''}</div>` : ''}
   ${lateDays(b) >= 1 ? `<div class="cn-adm__stats"><span>ครบกำหนดคืน <b>${when(b.returnAt)}</b> เลยมา ${lateDays(b)} วัน</span>${b.shopPhone ? `<span>โทรร้าน ${esc(b.shopPhone)}</span>` : ''}</div>` : ''}
   <div class="cn-adm__stats"><span>${esc(b.rider ? `${b.rider} (จองโดย ${b.guest})` : b.guest || '—')}</span><span>${esc(b.email || '')}</span><span>${esc(b.phone || '')}</span></div>
   <div class="cn-adm__stats"><span>รับรถ <b>${when(b.pickAt)}</b></span><span>${b.rentalDays} วัน</span><span><b>${satang(b.totalAmount)}</b></span><span class="cn-muted">จองเมื่อ ${day(b.createdAt)}</span></div>
@@ -69,14 +70,14 @@ const reasonsFor = (reasons = [], who) => reasons.filter((r) => !r.audiences || 
 const BY_ITSELF = { checkout_expired: 'หมดเวลาชำระเงิน', payment_received_after_pickup: 'เงินเข้าหลังเวลารับรถ ต้องคืนเงินลูกค้า' };
 const WHO_TEXT = { guest: 'ตามที่ลูกค้าขอ', shop: 'ตามที่ร้านขอ', team: 'ทีมงานตัดสิน' };
 const SAY = { not_cancellable: 'การจองนี้ยกเลิกไม่ได้แล้ว (สถานะเปลี่ยนไป) โหลดหน้าใหม่', wrong_status: 'สถานะของการจองเปลี่ยนไปแล้ว โหลดหน้าใหม่',
-  pickup_time_not_reached: 'ยังไม่ถึงเวลารับรถ', return_time_not_reached: 'ยังไม่เลยเวลาคืนรถ', reauth_cancelled: 'ยังไม่ได้ยืนยันตัว จึงยังไม่ได้บันทึก', not_found: 'ไม่พบการจองนี้' };
+  pickup_time_not_reached: 'ยังไม่ครบเวลาที่กดไม่มารับได้', sold_out: 'รถไม่ว่างครบทุกวันแล้ว ยังไม่ได้เปลี่ยนอะไร', not_overbooked: 'การจองนี้ลูกค้าหรือร้านจัดการไปแล้ว โหลดหน้าใหม่', return_time_not_reached: 'ยังไม่เลยเวลาคืนรถ', reauth_cancelled: 'ยังไม่ได้ยืนยันตัว จึงยังไม่ได้บันทึก', not_found: 'ไม่พบการจองนี้' };
 const problem = (e) => SAY[e.code] || (e.body?.issues ? 'ข้อมูลบางช่องไม่ครบ' : errorText(e) || 'บันทึกไม่สำเร็จ ลองอีกครั้ง');
 
 /* one line of the history: an event (who did it, and the team's reason) or a team note / look at the chat */
 const eventLine = (e) => {
   const a = e.after || {};
   const byTeam = e.actorType === 'platform';
-  const what = `${byTeam && e.kind === 'returned' ? 'กดคืนรถแทนร้าน' : EVENT[e.kind] || esc(e.kind)}${byTeam && a.who ? ` · ${WHO_TEXT[a.who] || ''}` : ''}${byTeam && a.reason ? ` · ${esc(a.reason)}` : ''}${a.handover === 'not_recorded' ? ' · ไม่ได้บันทึกเลขไมล์ น้ำมัน และมัดจำ' : ''}${a.waived ? ` · ยกเว้นค่ายกเลิก ${satang(a.waived)} (${esc(a.waiveReason || '')})` : ''}`;
+  const what = `${byTeam && e.kind === 'returned' ? 'กดคืนรถแทนร้าน' : EVENT[e.kind] || esc(e.kind)}${byTeam && a.who ? ` · ${WHO_TEXT[a.who] || ''}` : ''}${(byTeam || e.kind === 'cannot_supply') && a.reason ? ` · ${esc(a.reason)}` : ''}${a.movedTo ? ` · การจองใหม่ ${esc(a.movedTo)}` : ''}${a.how === 'not_answered' ? ' · ลูกค้าไม่ได้เลือกจนถึงเวลารับรถ' : ''}${a.handover === 'not_recorded' ? ' · ไม่ได้บันทึกเลขไมล์ น้ำมัน และมัดจำ' : ''}${a.waived ? ` · ยกเว้นค่ายกเลิก ${satang(a.waived)} (${esc(a.waiveReason || '')})` : ''}`;
   return { at: e.createdAt, team: byTeam, html: `${what}<small>${byTeam && e.staff ? `${esc(e.staff)} (ทีมงาน)` : ACTOR[e.actorType] || esc(e.actorType)} · ${when(e.createdAt)}</small>` };
 };
 const noteLine = (n) => ({ at: n.createdAt, team: true,
@@ -96,30 +97,42 @@ export const bookingPage = {
     let gone = false;
 
     const sideHTML = () => {
-      const b = s.booking, open = b.status === 'confirmed', due = new Date(b.pickAt) <= new Date(s.now);
-      const out = b.status === 'picked_up', late = out && new Date(b.returnAt) < new Date(s.now);
+      const b = s.booking, open = b.status === 'confirmed', noShowAt = new Date(new Date(b.pickAt).getTime() + (s.noShowHours ?? 2) * 36e5), choosing = open && !!b.overbooking?.late, due = noShowAt <= new Date(s.now) && !choosing;
+      const out = b.status === 'picked_up', late = (out || (open && !choosing)) && new Date(b.returnAt) < new Date(s.now), never = open && late;   // never: the shop recorded neither a hand-over nor a no-show
       const paidOnline = Number(b.payNowAmount) || 0;
       const part = panel === 'noshow' ? `<form class="cn-bkact__box" data-form="noshow" novalidate>
-          <b>ตั้งเป็น "ไม่มารับรถ"?</b><small class="cn-muted">ใช้ได้หลังเวลารับรถ ${when(b.pickAt)} · ร้านได้ค่าไม่มาตามเงื่อนไข · คืนรถเข้าปฏิทิน</small>
+          <b>ตั้งเป็น "ไม่มารับรถ"?</b><small class="cn-muted">ใช้ได้ตั้งแต่ ${when(noShowAt)} · ไม่คืนค่าจอง · คืนรถเข้าปฏิทิน · อีเมลถึงลูกค้าและร้าน</small>
           <div class="gk-field"><span>ใครแจ้ง</span>${C.seg('who', WHO, 'shop', { size: 'sm' })}</div>
           <label class="gk-field"><span>เหตุผล</span><input class="gk-input" name="reason" minlength="5" maxlength="300" required placeholder="เช่น ร้านโทรหาลูกค้า 3 ครั้ง ไม่รับสาย"></label>
           <p class="cn-bad" data-err hidden></p>
           <div class="cn-bkact__acts">${C.btn('ไม่ทำ', { size: 'sm', attrs: 'data-close' })}${C.btn('ยืนยัน ไม่มา', { size: 'sm', variant: 'primary', icon: 'check', attrs: 'data-submit' })}</div></form>`
         : panel === 'return' ? `<form class="cn-bkact__box" data-form="return" novalidate>
-          <b>กดคืนรถแทนร้าน</b><small class="cn-muted">ครบกำหนดคืน ${when(b.returnAt)} · เลขไมล์ น้ำมัน และมัดจำจะขึ้นว่าไม่ได้บันทึก · นับว่าร้านกดคืนรถช้า · แจ้งลูกค้าและร้าน</small>
+          <b>${never ? 'รับและคืนรถแล้ว' : 'กดคืนรถแทนร้าน'}</b><small class="cn-muted">ครบกำหนดคืน ${when(b.returnAt)} · เลขไมล์ น้ำมัน และมัดจำจะขึ้นว่าไม่ได้บันทึก · นับว่าร้านกดคืนรถช้า · แจ้งลูกค้าและร้าน</small>
           <label class="gk-field"><span>เหตุผล (ร้านเห็น)</span><input class="gk-input" name="reason" minlength="5" maxlength="300" required placeholder="เช่น โทรยืนยันกับร้านแล้ว"></label>
           <p class="cn-bad" data-err hidden></p>
           <div class="cn-bkact__acts">${C.btn('ไม่ทำ', { size: 'sm', attrs: 'data-close' })}${C.btn('ยืนยัน คืนรถแล้ว', { size: 'sm', variant: 'primary', icon: 'check', attrs: 'data-submit' })}</div></form>`
+        : panel === 'undo' ? `<form class="cn-bkact__box" data-form="undo" novalidate>
+          <b>แก้กลับเป็นยืนยันแล้ว</b><small class="cn-muted">ทำได้เมื่อรถยังว่างครบทุกคันทุกวัน · อีเมลถึงลูกค้าและร้าน</small>
+          <label class="gk-field"><span>เหตุผล (ร้านเห็น)</span><input class="gk-input" name="reason" minlength="5" maxlength="300" required placeholder="เช่น ลูกค้ามาถึงแล้ว ร้านกดผิด"></label>
+          <p class="cn-bad" data-err hidden></p>
+          <div class="cn-bkact__acts">${C.btn('ไม่ทำ', { size: 'sm', attrs: 'data-close' })}${C.btn('ยืนยัน แก้กลับ', { size: 'sm', variant: 'primary', icon: 'check', attrs: 'data-submit' })}</div></form>`
+        : panel === 'move' ? `<form class="cn-bkact__box" data-form="move" novalidate>
+          <b>ย้ายร้านให้ลูกค้า</b><small class="cn-muted">${esc(b.shopName)} ${b.cannotSupplyReason ? `แจ้งว่า "${esc(b.cannotSupplyReason)}"` : 'จัดรถให้ไม่ได้'} · จองไว้ ${b.bikeCount} คัน · ลูกค้าไม่เสียค่าจองเพิ่ม จ่ายค่าเช่าตามราคาร้านใหม่</small>
+          <div data-shops><p class="cn-loading">กำลังหาร้านที่มีรถว่าง…</p></div>
+          <label class="gk-field"><span>เหตุผล</span><input class="gk-input" name="reason" minlength="5" maxlength="300" required placeholder="เช่น โทรคุยกับลูกค้าแล้ว เลือกร้านนี้"></label>
+          <label class="cn-bkact__agree">${C.chk(false, 'ลูกค้าตกลงแล้ว', 'data-agreed')}<span>คุยกับลูกค้าแล้ว ลูกค้าตกลงย้ายไปร้านนี้ในราคานี้</span></label>
+          <p class="cn-bad" data-err hidden></p>
+          <div class="cn-bkact__acts">${C.btn('ไม่ทำ', { size: 'sm', attrs: 'data-close' })}${C.btn('ย้ายไปร้านนี้', { size: 'sm', variant: 'primary', icon: 'check', attrs: 'data-submit disabled' })}</div></form>`
         : panel === 'cancel' ? `<form class="cn-bkact__box" data-form="cancel" novalidate>
           <b>ยกเลิกการจองแทน</b><small class="cn-muted">${esc(b.refNo)} · ${esc(`${b.guest?.firstName || ''} ${b.guest?.lastName || ''}`.trim())}</small>
           <div class="gk-field"><span>ใครขอยกเลิก</span>${C.seg('who', WHO, 'guest', { size: 'sm' })}</div>
           <label class="gk-field"><span>เหตุผล (ลูกค้าและร้านเห็นในอีเมล)</span>${C.select(reasonsFor(s.reasons, 'guest'), '', 'name="reason"')}</label>
           <input class="gk-input" name="detail" maxlength="300" placeholder="รายละเอียดเพิ่ม เช่น เที่ยวบิน TG 102 ถูกยกเลิก" aria-label="รายละเอียดเหตุผล">
-          <div class="gk-field" data-feebox><span>ค่ายกเลิก</span>${C.seg('fee', [['terms', 'ตามเงื่อนไข'], ['waive', 'ยกเว้น']], 'terms', { size: 'sm' })}
+          <div class="gk-field" data-feebox ${Number(b.cancelFeeNow) ? '' : 'hidden'}><span>ค่ายกเลิกของร้าน (การจองเดิม)</span>${C.seg('fee', [['terms', 'ตามเงื่อนไข'], ['waive', 'ยกเว้น']], 'terms', { size: 'sm' })}
             <small class="cn-muted" data-fee-hint></small>
             <input class="gk-input" name="waiveReason" maxlength="300" placeholder="เหตุผลที่ยกเว้น เช่น เหตุสุดวิสัย พายุเข้า" aria-label="เหตุผลที่ยกเว้นค่ายกเลิก" hidden></div>
           <div class="cn-bkact__sum" data-sum></div>
-          <div class="gk-field"><span>แจ้ง</span><div class="cn-bkact__checks"><label>${C.chk(true, 'อีเมลและกระดิ่งถึงลูกค้า', 'data-notify="guest"')}<span>อีเมลและกระดิ่งถึงลูกค้า</span></label><label>${C.chk(true, 'แจ้งร้าน (อีเมล + กระดิ่ง)', 'data-notify="shop"')}<span>แจ้งร้าน (อีเมล + กระดิ่ง)</span></label></div></div>
+          <small class="cn-muted">อีเมลและกระดิ่งถึงลูกค้าและร้านทุกครั้ง</small>
           ${paidOnline ? `<small class="cn-muted">${icon('info')} เงินที่ต้องคืน ทำต่อที่หน้า <a href="#/booking-money">คืนเงินและโอนให้ร้าน</a></small>` : ''}
           <p class="cn-bad" data-err hidden></p>
           <div class="cn-bkact__acts">${C.btn('ไม่ยกเลิก', { size: 'sm', attrs: 'data-close' })}${C.btn('ยกเลิกการจองนี้', { size: 'sm', variant: 'primary', icon: 'close', attrs: 'data-submit' })}</div></form>`
@@ -130,12 +143,15 @@ export const bookingPage = {
           <p class="cn-bad" data-err hidden></p>
           <div class="cn-bkact__acts">${C.btn('ไม่ดู', { size: 'sm', attrs: 'data-close' })}${C.btn('เปิดดูแชต', { size: 'sm', variant: 'primary', icon: 'chat', attrs: 'data-submit' })}</div></form>` : '';
       return `<section class="gk-card cn-bkact"><h2 class="cn-h3">จัดการการจอง</h2>
-        ${open || out ? '' : `<p class="cn-muted">การจองนี้${BOOKING[b.status]?.[0] || esc(b.status)}แล้ว ไม่มีอะไรให้ยกเลิกหรือตั้งเป็นไม่มา</p>`}
+        ${open || out ? '' : `<p class="cn-muted">การจองนี้${BOOKING[b.status]?.[0] || esc(b.status)}แล้ว ${b.status === 'no_show' ? 'ถ้าบันทึกผิด แก้กลับได้ถ้ารถยังว่าง' : 'ไม่มีอะไรให้ยกเลิกหรือตั้งเป็นไม่มา'}</p>`}
+        ${choosing ? `<p class="cn-busy">${icon('alert')}<span>ร้านจัดรถให้ไม่ได้ ลูกค้าย้ายร้านหรือยกเลิกเองได้${b.cannotSupplyAt ? ` ถ้าไม่เลือกก่อน ${when(b.pickAt)} ระบบจะยกเลิกให้` : ''}</span></p>` : ''}
         ${part}
         <div class="cn-bkact__btns">
-          ${open && panel !== 'noshow' ? C.btn('ตั้งเป็นไม่มารับรถ', { icon: 'alert', attrs: `data-open="noshow" ${due ? '' : 'disabled'}` }) : ''}
-          ${open && !due && panel !== 'noshow' ? `<small class="cn-muted">ตั้งเป็นไม่มาได้หลังเวลารับรถ ${when(b.pickAt)}</small>` : ''}
-          ${out && panel !== 'return' ? C.btn('กดคืนรถแทนร้าน', { icon: 'check', attrs: `data-open="return" ${late ? '' : 'disabled'}` }) : ''}
+          ${choosing && panel !== 'move' ? C.btn('ย้ายร้านให้ลูกค้า', { icon: 'store', variant: 'primary', attrs: 'data-open="move"' }) : ''}
+          ${b.status === 'no_show' && panel !== 'undo' ? C.btn('แก้กลับเป็นยืนยันแล้ว', { icon: 'refresh', attrs: 'data-open="undo"' }) : ''}
+          ${open && !choosing && panel !== 'noshow' ? C.btn('ตั้งเป็นไม่มารับรถ', { icon: 'alert', attrs: `data-open="noshow" ${due ? '' : 'disabled'}` }) : ''}
+          ${open && !choosing && !due && panel !== 'noshow' ? `<small class="cn-muted">ตั้งเป็นไม่มาได้ตั้งแต่ ${when(noShowAt)}</small>` : ''}
+          ${(out || never) && panel !== 'return' ? C.btn(never ? 'รับและคืนรถแล้ว' : 'กดคืนรถแทนร้าน', { icon: 'check', attrs: `data-open="return" ${late ? '' : 'disabled'}` }) : ''}
           ${out && !late ? `<small class="cn-muted">กดแทนได้หลังเวลาคืนรถ ${when(b.returnAt)}</small>` : ''}
           ${open && panel !== 'cancel' ? C.btn('ยกเลิกแทน', { icon: 'close', attrs: 'data-open="cancel"' }) : ''}
           ${panel !== 'chat' ? C.btn(`เปิดดูแชต (ต้องใส่เหตุผล)${s.chatMessages ? ` · ${s.chatMessages}` : ''}`, { icon: 'chat', attrs: `data-open="chat" ${s.chatMessages ? '' : 'disabled'}` }) : ''}
@@ -172,7 +188,9 @@ export const bookingPage = {
           ['ค่าเช่า', satang(b.rentAmount)], b.addonsAmount && ['บริการเสริม', satang(b.addonsAmount)], b.discountAmount && ['ส่วนลด', `−${satang(b.discountAmount)}`],
           ['รวม', `<b>${satang(b.totalAmount)}</b>`], Number(b.payNowAmount) > 0 && ['จ่ายออนไลน์', satang(b.payNowAmount)], ['ชำระที่ร้าน', satang(b.payAtShopAmount)], ['มัดจำที่ร้าน', satang(b.depositAmount)],
           ['ค่าคอมมิชชัน', `${satang(b.commissionAmount)} (${Math.round(Number(b.commissionRate) * 100)}%)`],
-          b.cancelFee != null && b.status === 'cancelled' && ['ค่ายกเลิก', satang(b.cancelFee)],
+          b.cancelFee != null && b.status === 'cancelled' && ['ค่ายกเลิกของร้าน', satang(b.cancelFee)],
+          s.bookingFee?.paidAt && ['ค่าจองที่จ่ายแล้ว', satang(s.bookingFee.paidAmount)],
+          s.bookingFee?.paidAt && ['cancelled', 'no_show'].includes(b.status) && ['ค่าจองที่ต้องคืน', b.movedToBookingId ? 'ไปกับการจองใหม่' : s.feeRefund ? `<b>${satang(s.feeRefund.amount)}</b> <small class="cn-muted">(ยังไม่ได้โอน)</small>` : 'ไม่คืน'],
           b.freeCancelUntil && ['ยกเลิกฟรีถึง', when(b.freeCancelUntil)],
         ])}</section>
         <section class="gk-card cn-bk3__hist"><h2 class="cn-h3">ประวัติและบันทึกทีมงาน</h2><ol class="cn-bkhist" data-hist>${historyHTML(events, notes)}</ol>
@@ -196,9 +214,16 @@ export const bookingPage = {
     const showChat = (messages) => drawer({
       title: 'แชตระหว่างลูกค้ากับร้าน', sub: `${s.booking.refNo} · อ่านอย่างเดียว`,
       body: C.raw(`<p class="cn-busy">${icon('alert')}<span>บันทึกแล้วว่าคุณเปิดดูแชตนี้ พร้อมเหตุผล · ทีมงานส่งข้อความในห้องนี้ไม่ได้</span></p>
-        <div class="cn-bkchat">${messages.length ? messages.map((m) => `<div class="cn-bkchat__m ${m.senderType === 'guest' ? '' : 'is-shop'}">${esc(m.body)}
-          <small>${m.senderType === 'guest' ? 'ลูกค้า' : m.senderType === 'shop' ? esc(s.booking.shopName) : m.senderType === 'auto_reply' ? 'ตอบอัตโนมัติ' : 'ระบบ'} · ${when(m.createdAt)}</small></div>`).join('')
+        <div class="cn-bkchat">${messages.length ? messages.map((m) => `<div class="cn-bkchat__m ${m.senderType === 'guest' ? '' : 'is-shop'}">${m.image ? `<span data-chat-pic="${esc(m.id)}">รูป</span>` : esc(m.body)}
+          <small>${m.hidden ? 'ร้านและลูกค้าไม่เห็นช่องทางติดต่อในข้อความนี้ · ' : ''}${m.senderType === 'guest' ? 'ลูกค้า' : m.senderType === 'shop' ? esc(s.booking.shopName) : m.senderType === 'auto_reply' ? 'ตอบอัตโนมัติ' : 'ระบบ'} · ${when(m.createdAt)}</small></div>`).join('')
           : '<p class="cn-muted">ยังไม่มีข้อความ</p>'}</div>`),
+      onMount: (d) => d.querySelectorAll('[data-chat-pic]').forEach(async (x) => {
+        try {
+          const r = await fetch(`/api/admin/bookings/${encodeURIComponent(s.booking.refNo)}/chat/images/${x.dataset.chatPic}`, { credentials: 'same-origin' });
+          if (!r.ok) throw new Error('picture');
+          x.innerHTML = `<img class="cn-bkchat__pic" src="${URL.createObjectURL(await r.blob())}" alt="รูปในแชต">`;
+        } catch { x.textContent = 'เปิดรูปไม่ได้'; }
+      }),
     });
 
     function bindSide() {
@@ -218,21 +243,46 @@ export const bookingPage = {
           sum();
         });
         C.bindChecks(form);
+        if (form.dataset.form === 'move') shopsFor(form);
         form.querySelectorAll('select').forEach((x) => x.addEventListener('change', sum));
       }
       /* the cancel form's summary: the fee by the plan's terms (none when the shop asked), what the shop gets, any refund */
       function sum() {
         if (form?.dataset.form !== 'cancel') return;
         const b = s.booking, terms = who === 'shop' ? 0 : Number(b.cancelFeeNow) || 0, f = fee === 'waive' ? 0 : terms, paid = Number(b.payNowAmount) || 0;
+        const had = Number(s.bookingFee?.paidAmount) || 0, back = who !== 'guest' || b.cancelFree ? had : 0;   // of the booking fee (lib/cancel.js)
         form.querySelector('[data-fee-hint]').textContent = who === 'shop' ? 'ร้านขอยกเลิก ลูกค้าไม่เสียค่ายกเลิก'
           : fee === 'waive' ? 'ใช้เมื่อเป็นเหตุสุดวิสัย ต้องใส่เหตุผล' : terms ? `ตามเงื่อนไขของแพ็กเกจ = ${satang(terms)}` : b.freeCancelUntil ? `ยกเลิกก่อน ${when(b.freeCancelUntil)} = ฟรี` : 'ตามเงื่อนไข = ฟรี';
         form.waiveReason.hidden = fee !== 'waive' || who === 'shop';
         form.querySelector('[data-feebox] .gk-seg').hidden = who === 'shop';
-        form.querySelector('[data-sum]').innerHTML = `<span>ค่ายกเลิก</span><b>${satang(f)}</b><span>ร้านได้</span><b>${satang(f)}</b>
-          <span>คืนลูกค้า</span><b>${paid ? `${satang(Math.max(0, paid - f))} <small class="cn-muted">(ที่หน้าคืนเงิน)</small>` : 'ไม่มี (ชำระที่ร้าน)'}</b>`;
+        form.querySelector('[data-sum]').innerHTML = `${terms ? `<span>ค่ายกเลิกของร้าน</span><b>${satang(f)}</b>` : ''}<span>ค่าจองที่ต้องคืนลูกค้า</span><b>${!had ? 'ไม่มีค่าจอง' : back ? satang(back) : `ไม่คืน <small class="cn-muted">(พ้นเวลายกเลิกฟรี)</small>`}</b>
+          ${paid ? `<span>คืนเงินที่จ่ายออนไลน์</span><b>${satang(Math.max(0, paid - f))} <small class="cn-muted">(ที่หน้าคืนเงิน)</small></b>` : ''}`;
       }
       sum();
       if (form) bindForm(form, () => ({ who, fee }));
+    }
+
+    /* the shops with bikes free on the booking's days, and how many of which to take there: the same bikes to start with */
+    async function shopsFor(f) {
+      const slot = f.querySelector('[data-shops]'), go = f.querySelector('[data-submit]'), bikes = s.booking.bikeCount;
+      let shops;
+      try { ({ shops } = await adm(`/bookings/${encodeURIComponent(ref)}/alternatives`)); } catch (x) { slot.innerHTML = ''; err(f, problem(x)); return; }
+      if (!slot.isConnected) return;
+      if (!shops.length) { slot.innerHTML = '<p class="cn-muted">ไม่พบร้านอื่นในเมืองนี้ที่มีรถว่างวันเดียวกัน</p>'; return; }
+      slot.innerHTML = `<label class="gk-field"><span>ร้านใหม่</span>${C.select(shops.map((x) => [x.slug, `${x.nameTh} · ~${x.awayKm} กม.${x.sameBikes ? ' · รุ่นเดียวกัน' : ''}`]), shops[0].slug, 'name="shop"')}</label><div data-lines></div>`;
+      const box2 = slot.querySelector('[data-lines]'), picked = () => shops.find((x) => x.slug === f.shop.value);
+      const total = () => {
+        const all = [...box2.querySelectorAll('[data-model]')], n = all.reduce((t, i) => t + (Number(i.value) || 0), 0), sum = all.reduce((t, i) => t + (Number(i.value) || 0) * Number(i.dataset.total), 0);
+        box2.querySelector('[data-both]').innerHTML = `<span>${n} จาก ${bikes} คัน</span><b>${satang(sum)}</b>`;
+        go.disabled = n < 1 || n > bikes;
+      };
+      const lines = () => {
+        const x = picked(); let left = bikes;
+        box2.innerHTML = `${x.lines.map((l) => { const p = l.plans.find((k) => k.code === 'flex') || l.plans[0], q = Math.min(left, l.left, x.sameBikes ? l.wanted : left); left -= q;
+          return `<label class="gk-field"><span>${esc(l.modelName)} · ${satang(p.total)}/คัน · ว่าง ${l.left}</span><input class="gk-input" type="number" min="0" max="${Math.min(l.left, bikes)}" value="${q}" data-model="${esc(l.model)}" data-plan="${esc(p.code)}" data-total="${p.total}"></label>`; }).join('')}<div class="cn-bkact__sum" data-both></div>`;
+        box2.querySelectorAll('input').forEach((i) => i.addEventListener('input', total)); total();
+      };
+      f.shop.addEventListener('change', lines); lines();
     }
 
     const err = (f, m) => { const p = f.querySelector('[data-err]'); if (p) { p.textContent = m || ''; p.hidden = !m; } };
@@ -250,13 +300,21 @@ export const bookingPage = {
             btn.disabled = true;
             const r = await adm(`/bookings/${encodeURIComponent(ref)}/notes`, { method: 'POST', body: { body: text } });
             s.notes = r.notes; f.body.value = ''; btn.disabled = false; redrawHistory(); toast('บันทึกแล้ว', { icon: 'check' });
-          } else if (kind === 'chat' || kind === 'noshow' || kind === 'return') {
+          } else if (kind === 'chat' || kind === 'noshow' || kind === 'return' || kind === 'undo' || kind === 'move') {
             const reason = f.reason.value.trim();
             if (reason.length < 5) { err(f, 'ใส่เหตุผลอย่างน้อย 5 ตัวอักษร'); f.reason.focus(); return; }
             btn.disabled = true;
             if (kind === 'chat') {
               const r = await adm(`/bookings/${encodeURIComponent(ref)}/chat`, { method: 'POST', body: { reason } });
               s.notes = r.notes; panel = ''; redrawSide(); redrawHistory(); showChat(r.messages);
+            } else if (kind === 'undo') {
+              await adm(`/bookings/${encodeURIComponent(ref)}/undo-no-show`, { method: 'POST', body: { reason } });
+              panel = ''; toast('แก้กลับแล้ว อีเมลถึงลูกค้าและร้านแล้ว', { icon: 'check' }); await load();
+            } else if (kind === 'move') {
+              if (f.querySelector('[data-agreed]').getAttribute('aria-checked') !== 'true') { err(f, 'ต้องให้ลูกค้าตกลงก่อน'); btn.disabled = false; return; }
+              const lines = [...f.querySelectorAll('[data-model]')].map((i) => ({ model: i.dataset.model, plan: i.dataset.plan, qty: Number(i.value) || 0 })).filter((x) => x.qty > 0);
+              const r = await adm(`/bookings/${encodeURIComponent(ref)}/move`, { method: 'POST', body: { shop: f.shop.value, lines, agreed: true, reason } });
+              panel = ''; toast(`ย้ายไป ${r.booking.shopName} แล้ว การจองใหม่ ${r.booking.refNo}`, { icon: 'check' }); await load();
             } else if (kind === 'return') {
               await adm(`/bookings/${encodeURIComponent(ref)}/return`, { method: 'POST', body: { reason } });
               panel = ''; toast('กดคืนรถแทนร้านแล้ว แจ้งลูกค้าและร้านแล้ว', { icon: 'check' }); await load();
@@ -268,11 +326,9 @@ export const bookingPage = {
             const detail = f.detail.value.trim(), reason = f.reason.value, waive = fee === 'waive' && who !== 'shop';
             if (reason === 'other' && detail.length < 5) { err(f, 'เลือก "เหตุผลอื่น" ต้องใส่รายละเอียดอย่างน้อย 5 ตัวอักษร'); f.detail.focus(); return; }
             if (waive && f.waiveReason.value.trim().length < 5) { err(f, 'ใส่เหตุผลที่ยกเว้นค่ายกเลิกอย่างน้อย 5 ตัวอักษร'); f.waiveReason.focus(); return; }
-            const on = (k) => f.querySelector(`[data-notify="${k}"]`).getAttribute('aria-checked') === 'true';
-            const [toGuest, toShop] = [on('guest'), on('shop')];
             btn.disabled = true;
             await adm(`/bookings/${encodeURIComponent(ref)}/cancel`, { method: 'POST', body: { who, reason, ...(detail ? { detail } : {}),
-              fee: waive ? 'waive' : 'terms', ...(waive ? { waiveReason: f.waiveReason.value.trim() } : {}), notifyGuest: !!toGuest, notifyShop: !!toShop } });
+              fee: waive ? 'waive' : 'terms', ...(waive ? { waiveReason: f.waiveReason.value.trim() } : {}) } });
             panel = ''; toast('ยกเลิกการจองแล้ว', { icon: 'check' }); await load();
           }
         } catch (x) { err(f, problem(x)); if (kind === 'note') toast(problem(x), { tone: 'bad' }); btn.disabled = false; }

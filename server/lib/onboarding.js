@@ -7,7 +7,7 @@ const LATIN = /^[A-Za-z0-9][A-Za-z0-9 '&.,()-]{1,149}$/;
 /** { steps: [{ key, done }], ready, shop } for one shop; null when there is no such shop (or RLS hides it) */
 export async function setupOf(tx, shopId) {
   const [s] = await tx`
-    select s.id, s.slug, s.status, s.name_th, s.name_en, s.area_name, s.address, s.phone, s.email, s.open_time::text as open_time,
+    select s.id, s.slug, s.status, s.name_th, s.name_en, s.area_name, s.address, s.phone, s.email, s.line_contact as line, s.facebook_url as facebook, s.instagram_url as instagram, s.tiktok_url as tiktok, s.open_time::text as open_time,
            s.close_time::text as close_time, s.deposit_per_bike, s.description_th, s.description_en, s.established_year, s.language,
            s.open_requested_at, s.review_note, s.listed_at, ci.code as city, ci.name_th as city_name, ci.name_en as city_name_en,
            st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng,

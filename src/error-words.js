@@ -2,9 +2,19 @@
    A page's own SAY / ERR list comes first, it knows what the person was doing. server/test/error-words.test.js reads every
    fail(…) in server/ and asks for a code to be here, in a page, or in its list of codes nobody sees. */
 import { LANG, T } from './i18n.js';
+import { thaiClock, thaiDate } from './thai-time.js';
 import { shopTextName } from './data/shop-text.js';
 
+const thaiWhen = (iso) => (iso ? `${thaiDate(iso, { day: 'numeric', month: 'short' })} ${thaiClock(iso)}` : '');
+
 const WORDS = {
+  terms_changed: () => T('เงื่อนไขการยกเลิกเปลี่ยนไปแล้ว ยังไม่ได้ยกเลิก ตรวจยอดใหม่แล้วยืนยันอีกครั้ง'),
+  choice_over: () => T('ถึงเวลารับรถแล้ว ระบบกำลังยกเลิกการจองนี้และบันทึกค่าจองที่ต้องคืนเต็มจำนวน'),
+  shop_cannot_supply: () => T('ร้านแจ้งว่าจัดรถให้การจองนี้ไม่ได้ ลูกค้ากำลังเลือกร้านใหม่หรือยกเลิก'),
+  already_told: () => T('แจ้งลูกค้าไปแล้วว่าจัดรถให้การจองนี้ไม่ได้'),
+  traveller_chooses: () => T('ลูกค้าเป็นคนเลือกว่าจะย้ายร้านหรือยกเลิก ร้านยกเลิกเองไม่ได้'),
+  too_many_expired_holds: (v) => T('คุณกันรถแล้วไม่ได้จ่ายครบ {max} ครั้งใน 24 ชั่วโมง จองได้อีกครั้ง {when} น. (เวลาไทย)', { ...v, when: thaiWhen(v?.until) }),
+  rental_over: () => T('การจองนี้เลยเวลาคืนรถแล้ว จึงแก้กลับไม่ได้'),
   too_many_bikes: (v) => T('ย้ายได้ไม่เกินจำนวนรถในการจองเดิม ({bikes} คัน)', v),
   same_shop: (v) => T('ร้านนี้คือร้านเดิม เลือกร้านอื่น'),
   unknown_shop: (v) => T('ไม่พบร้านนี้ หรือร้านหยุดรับจองแล้ว'),
@@ -35,6 +45,7 @@ const WORDS = {
   price_changed: (v) => T('ราคาเปลี่ยนแล้ว ตรวจราคาใหม่แล้วกดยืนยันอีกครั้ง'),
   same_dates: (v) => T('วันและเวลาเหมือนเดิม'),
   contact_in_text: (v) => T('แก้ช่อง "{field}" ก่อนบันทึก: เอา {found} ออก ข้อความนี้ลูกค้าทุกคนเห็น จึงใส่เบอร์โทร LINE อีเมล หรือลิงก์ไม่ได้', { field: shopTextName(v.field, LANG), found: v.found }),
+  chat_images_closed: (v) => T('ส่งรูปได้หลังการจองยืนยัน'),
   own_shop_review: (v) => T('คนที่อยู่หรือเคยอยู่ในทีมของร้านนี้ รีวิวร้านนี้ไม่ได้'),
   not_returned_yet: (v) => T('รีวิวได้หลังคืนรถแล้ว'),
   score_required: (v) => T('ให้คะแนนก่อนส่งรีวิว'),

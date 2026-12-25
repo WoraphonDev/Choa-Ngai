@@ -40,7 +40,7 @@ let tab = 'day', day = today();
 const bookingRow = (b, started) => {
   const [label, tone] = BSTATUS()[b.status] || [b.status, ''];
   return `<li class="cn-ptb" data-ref="${b.ref}">
-    <div class="cn-ptb__who"><b>${esc(b.guest.firstName)} ${esc(b.guest.lastName)}</b><small>${people(b)} · ${b.guest.phone ? `<a href="tel:${esc(b.guest.phone)}">${esc(b.guest.phone)}</a>` : b.guest.contactHidden ? T('ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)') : '—'}${b.guest.countryCode ? ` · ${esc(b.guest.countryCode)}` : ''}</small>
+    <div class="cn-ptb__who"><b>${esc(b.guest.firstName)} ${esc(b.guest.lastName)}</b><small>${people(b)} · ${b.guest.phone ? `<a href="tel:${esc(b.guest.phone)}">${esc(b.guest.phone)}</a>` : b.guest.contactHidden ? (b.guest.contactWhy === 'status' ? T('ซ่อนเบอร์แล้ว') : T('ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)')) : '—'}${b.guest.countryCode ? ` · ${esc(b.guest.countryCode)}` : ''}</small>
       ${b.pickupAddress ? `<small>${icon('pin')}${T('รับที่ {place}', { place: esc(b.pickupAddress) })}</small>` : ''}${b.note ? `<small>${icon('chat')}${esc(b.note)}</small>` : ''}
       <small class="cn-mono">${b.ref}</small></div>
     <div class="cn-ptb__side"><b>${baht(b.total)}</b>${C.tag(label, tone)}
@@ -48,7 +48,7 @@ const bookingRow = (b, started) => {
   </li>`;
 };
 const departureCard = (d) => {
-  const started = new Date(`${day}T${d.start}:00`) <= new Date();
+  const started = new Date(`${day}T${d.start}:00+07:00`) <= new Date();
   const live = d.bookings.filter((b) => b.status !== 'cancelled'), gone = d.bookings.filter((b) => b.status === 'cancelled');
   return `<section class="gk-card cn-ptdep${d.closed ? ' is-closed' : ''}" data-dep="${d.id}">
     <div class="cn-ptdep__head"><div><b>${d.start}${d.end ? `–${d.end}` : ''} · ${esc(nm(d.title))}</b><small>${nm(d.label) ? `${esc(nm(d.label))} · ` : ''}${d.pricing === 'group' ? T('จองแล้ว {n}/{m} ลำ', { n: d.sold, m: d.seats }) : T('จองแล้ว {n}/{m} ที่', { n: d.sold, m: d.seats })}</small></div>

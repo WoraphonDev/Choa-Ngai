@@ -148,7 +148,11 @@ describe('closed for the launch', { skip: !here && 'set the three DATABASE_ addr
     assert.deepEqual([now.items[0].ratePlanCode, now.totalAmount, now.cancelFeeNow], ['nonref', b.totalAmount, b.totalAmount]);
     const move = await call(`/bookings/${b.refNo}/change-dates?from=${day(58)}&to=${day(60)}`);
     assert.deepEqual([move.status, move.json.reason], [409, 'non_refundable']);
-    assert.equal((await call(`/bookings/${b.refNo}/cancel`, { method: 'POST', body: {} })).json.booking.cancelFee, b.totalAmount);
+    /* it costs them money, so it goes through only with the terms they saw (spec 3.3, 0093) */
+    const said = await call(`/bookings/${b.refNo}/cancel`, { method: 'POST', body: {} });
+    assert.deepEqual([said.status, said.json.error, said.json.terms.fee], [409, 'terms_changed', b.totalAmount]);
+    const { refund, fee } = said.json.terms;
+    assert.equal((await call(`/bookings/${b.refNo}/cancel`, { method: 'POST', body: { expected: { refund, fee } } })).json.booking.cancelFee, b.totalAmount);
   });
 
   it('an overbooked booking moves to another shop on the flexible plan only', async () => {

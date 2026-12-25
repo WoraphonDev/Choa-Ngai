@@ -15,6 +15,7 @@ import { shopMap, mapFailed } from '../../../map.js';
 import { dayPrice } from '../../../page-words.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
 import { onePlural } from '../../../i18n/translate.js';
+import { thaiDate } from '../../../thai-time.js';
 
 const LOCALES = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };
 const NAME = { th: BRAND_TH, en: BRAND_EN, zh: BRAND_EN };
@@ -139,7 +140,7 @@ function jsonLd(place, sub, f, l) {
 const tipsCard = (tips, l) => (!tips.length ? '' : C.card({ title: W[l].tips, sub: fill(W[l].tipsSub, { brand: NAME[l] }), body: `<ul class="cn-tips">${tips.map((t) => `
   <li><small class="cn-tips__sec">${esc(SECTIONS.find((x) => x.id === t.section)?.title[l] || t.section)}</small>
     <p>${esc(t.body)}${t.url ? ` <a href="${esc(t.url)}" target="_blank" rel="noopener nofollow">${esc(W[l].source)} ${icon('external')}</a>` : ''}</p>
-    <small class="cn-muted">${esc(fill(W[l].tipBy, { shop: nameIn(t.shop.name, l), date: t.reviewedAt ? new Date(t.reviewedAt).toLocaleDateString(LOCALES[l], { day: 'numeric', month: 'short', year: 'numeric' }) : '' }))}</small></li>`).join('')}</ul>` }));
+    <small class="cn-muted">${esc(fill(W[l].tipBy, { shop: nameIn(t.shop.name, l), date: t.reviewedAt ? thaiDate(t.reviewedAt, { day: 'numeric', month: 'short', year: 'numeric' }, LOCALES[l]) : '' }))}</small></li>`).join('')}</ul>` }));
 export { tipsCard };
 
 function page(place, g, sub, f, l) {

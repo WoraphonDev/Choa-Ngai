@@ -13,7 +13,9 @@ import { hideContacts, refuseContact } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
-import { guestReadsEn, notifyReply, notifyStep } from '../lib/notify.js';
+import { shopChat } from './chat.js';
+import { checkNoShow } from '../lib/cancel.js';
+import { guestReadsEn, notifyStep } from '../lib/notify.js';
 import { setupOf, freeSlug, photosOf, pendingChangeOf } from '../lib/onboarding.js';
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
@@ -28,9 +30,10 @@ import { servicesRoutes } from './partner-services.js';
 import { rulesRoutes } from './partner-rules.js';
 import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../lib/handover.js';
 import { needFresh } from '../lib/reauth.js';
-import { guestForShop } from '../lib/contact.js';
+import { forShop } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
 import { pmsOpen } from '../lib/switches.js';
+import { CONTACT_FIELDS } from '../../src/data/shop-contact.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 
 const audit = (tx, c, action, entityType, entityId, before, after, reason = null) => tx`
@@ -84,7 +87,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          where b.shop_id = ${sid} and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
       tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_sold + units_blocked), 0)::int as out
          from shop.inventory_days where shop_id = ${sid} and day = ${TODAY}`,
-      tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short,
+      tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short, b.cannot_supply_at, b.cannot_supply_reason,
                 (select tb.day::text from tour.bookings tb join tour.packages p on p.id = b.package_id and p.trip_id = tb.trip_id
                   where tb.bike_booking_id = b.id and tb.status = 'confirmed' limit 1) as package_trip_day,   -- cancelling cancels the package's trip too (0027)
                 g.first_name, g.last_name, g.rider_first_name, g.rider_last_name, g.phone
@@ -169,8 +172,6 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   }));
 
   /* ---------- bookings ---------- */
-  /* the traveller's email and phone only while the booking is going on (lib/contact.js) */
-  const forShop = (b) => (b ? { ...b, guest: guestForShop(b.guest, b.returnAt) } : b);
   /* bikes held while their booking fee is paid, and those whose time ran out in the last 7 days (0088). A shop reads no such booking
      (RLS): it gets the models, the days and times, and the name the traveller uses in the chat, and nothing to act on */
   const holdsOf = async (tx, refNo = null) => (await tx`select * from booking.shop_holds(${refNo})`).map((h) => ({ ...h, customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
@@ -198,7 +199,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                count(*) filter (where status = 'cancelled')::int as cancelled,
                count(*)::int as all
         from b`;
-      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forShop), counts, holds: await holdsOf(tx) });
+      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map((b) => forShop(b)), counts, holds: await holdsOf(tx) });
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.commission_amount,
@@ -254,7 +255,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const [b] = await tx`select id, shop_id, status, pick_at, bike_count, deposit_amount from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
     if (!b) fail(404, 'unknown_booking');
     if (b.status !== step.from) fail(409, 'wrong_status', { status: b.status });
-    if (step.to === 'no_show' && new Date(b.pickAt) > new Date()) fail(409, 'pickup_time_not_reached');
+    const was = await bookingDetail(tx, tx`b.id = ${b.id}`);   // read after the lock: its readAt is the time this is judged by
+    if (step.to === 'no_show') await checkNoShow(tx, was);
+    if (step.to === 'picked_up' && was.overbooking?.cannotSupply) fail(409, 'shop_cannot_supply');   // the traveller may have chosen another shop by now: taken back first
     /* a hand-over from the day before at the earliest, not weeks ahead (QA M10) */
     if (step.to === 'picked_up' && new Date(b.pickAt).getTime() - Date.now() > 24 * 36e5) fail(409, 'too_early_for_pickup', { pickAt: b.pickAt });
     /* bikes handed over on record come back on record: a return without it would leave them "out" for good (QA H7) */
@@ -277,8 +280,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       const why = [[handover.fuelCharge, en ? 'Fuel' : 'ค่าน้ำมัน'], [handover.lateCharge, en ? 'Late return' : 'ค่าคืนรถช้า'], [handover.damageCharge, en ? 'Damage' : 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
       await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${en ? 'The shop kept from your deposit:' : 'ร้านหักมัดจำ'} ฿${kept.toLocaleString('en-US')}`}, ${why || (en ? 'See the details in your booking' : 'ดูรายละเอียดในหน้าการจอง')})`;
     }
+    if (step.to === 'no_show') await queueBookingMail(tx, 'no_show', b.id, { bell: false });
     if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy
-    return c.json({ booking: done, handover });
+    return c.json({ booking: forShop(done), handover });   // a no-show takes the contact with it at once
     });
   });
 
@@ -564,23 +568,31 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     return c.json({ shop: st.shop, change: await pendingChangeOf(tx, c.get('shopId')), lastChange: last ?? null });
   }));
 
+  const contactField = (read, k) => z.string().max(300).nullish().transform((x, ctx) => {
+    const kept = x == null ? x : read(x);
+    if (x != null && kept === null) ctx.addIssue({ code: 'custom', message: `bad_${k}` });
+    return x === null ? '' : kept;
+  });
   const DetailsIn = ProfileIn.pick({ phone: true, email: true, openTime: true, closeTime: true, depositPerBike: true, descriptionTh: true, descriptionEn: true, establishedYear: true })
     .extend({ language: z.enum(['th', 'en']).optional(),   // the language of the emails to the shop (0023)
+      ...Object.fromEntries(Object.entries(CONTACT_FIELDS).map(([k, read]) => [k, contactField(read, k)])),   // LINE and social pages (0096)
       openTime: ProfileIn.shape.openTime.optional(), closeTime: ProfileIn.shape.closeTime.optional() });   // the hours now live in PUT /partner/hours (0056)
   r.put('/details', async (c) => {
     const v = parse(DetailsIn, await body(c));
     if (v.openTime && v.closeTime && v.closeTime <= v.openTime) fail(422, 'close_before_open');
     return asShop(c, async (tx) => {
       await manager(tx);
-      const [before] = await tx`select phone, email, to_char(open_time, 'HH24:MI') as open_time, to_char(close_time, 'HH24:MI') as close_time, deposit_per_bike, language
+      const [before] = await tx`select phone, email, to_char(open_time, 'HH24:MI') as open_time, to_char(close_time, 'HH24:MI') as close_time, deposit_per_bike, language, line_contact as line, facebook_url as facebook, instagram_url as instagram, tiktok_url as tiktok
                                 from shop.shops where id = ${c.get('shopId')}`;
+      const links = Object.fromEntries(Object.keys(CONTACT_FIELDS).map((k) => [k, v[k] === undefined ? before[k] : v[k] || null]));   // left out (an older page): as they are
       v.openTime ??= before.openTime; v.closeTime ??= before.closeTime;
       if (v.closeTime <= v.openTime) fail(422, 'close_before_open');
       await tx`update shop.shops set phone = ${v.phone}, email = ${v.email || null}, open_time = ${v.openTime}, close_time = ${v.closeTime},
                deposit_per_bike = ${v.depositPerBike}, description_th = ${v.descriptionTh || null}, description_en = ${v.descriptionEn || null},
-               established_year = ${v.establishedYear ?? null}, language = coalesce(${v.language ?? null}, language) where id = ${c.get('shopId')}`;
+               established_year = ${v.establishedYear ?? null}, language = coalesce(${v.language ?? null}, language),
+               line_contact = ${links.line}, facebook_url = ${links.facebook}, instagram_url = ${links.instagram}, tiktok_url = ${links.tiktok} where id = ${c.get('shopId')}`;
       await audit(tx, c, 'shop.details', 'shop.shops', c.get('shopId'), before,
-        { phone: v.phone, email: v.email || null, openTime: v.openTime, closeTime: v.closeTime, depositPerBike: v.depositPerBike, language: v.language ?? before.language });
+        { phone: v.phone, email: v.email || null, openTime: v.openTime, closeTime: v.closeTime, depositPerBike: v.depositPerBike, language: v.language ?? before.language, ...links });
       return c.json({ shop: (await setupOf(tx, c.get('shopId'))).shop });
     });
   });
@@ -598,27 +610,29 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     });
   });
 
-  /* ---------- cancellation terms (0022): one of four presets or the shop's own; they apply to the plans paid at the
-     shop (the non-refundable plan stays as it is) and to new bookings only (booking_items keep the terms booked on) ---------- */
-  const PRESETS = { free: [0, 1], flex24: [24, 1], mod48: [48, 1], strict7: [168, null] };
+  /* ---------- until when cancelling is free (0022): one of four presets or the shop's own hours; 0: until the pick-up time.
+     For the plans paid at the shop (the non-refundable plan stays as it is) and new bookings only (booking_items keep the
+     terms booked on). Late, the traveller loses the booking fee and owes the shop nothing (spec 3.3, 0093): feeDays is always
+     0 and no longer read; what a shop had set before stays in its columns until it saves again ---------- */
+  const PRESETS = { free: 0, flex24: 24, mod48: 48, strict7: 168 };
   const policyOf = async (tx, sid) => {
-    const [s] = await tx`select cancel_policy, cancel_notice_hours, cancel_fee_days from shop.shops where id = ${sid}`;
-    return { policy: s.cancelPolicy, hours: s.cancelNoticeHours, feeDays: s.cancelFeeDays };
+    const [s] = await tx`select cancel_policy, cancel_notice_hours from shop.shops where id = ${sid}`;
+    return { policy: s.cancelPolicy, hours: s.cancelNoticeHours, feeDays: 0 };
   };
   r.get('/policy', (c) => asShop(c, async (tx) => c.json(await policyOf(tx, c.get('shopId')))));
   const PolicyIn = z.object({ policy: z.enum(['free', 'flex24', 'mod48', 'strict7', 'custom']),
-    hours: z.number().int().min(0).max(720).optional(), feeDays: z.number().int().min(1).max(3).nullable().optional() });
+    hours: z.number().int().min(0).max(720).optional() });
   r.put('/policy', async (c) => {
     const v = parse(PolicyIn, await body(c));
     await asShop(c, manager);   // staff hear owner_only, not a request to confirm
     needFresh(c);   // what every traveller pays to cancel: confirm it is you
-    const [hours, feeDays] = v.policy === 'custom' ? [v.hours, v.feeDays] : PRESETS[v.policy];
-    if (hours == null || feeDays === undefined) fail(422, 'custom_needs_terms');
+    const hours = v.policy === 'custom' ? v.hours : PRESETS[v.policy];
+    if (hours == null) fail(422, 'custom_needs_terms');
     return asShop(c, async (tx) => {
       await manager(tx);
       const sid = c.get('shopId'), before = await policyOf(tx, sid);
-      await tx`update shop.shops set cancel_policy = ${v.policy}, cancel_notice_hours = ${hours}, cancel_fee_days = ${feeDays} where id = ${sid}`;
-      await tx`update shop.rate_plans set free_cancel_hours = ${hours}, late_cancel_fee_days = ${feeDays}
+      await tx`update shop.shops set cancel_policy = ${v.policy}, cancel_notice_hours = ${hours}, cancel_fee_days = 0 where id = ${sid}`;
+      await tx`update shop.rate_plans set free_cancel_hours = ${hours}, late_cancel_fee_days = 0
                where shop_id = ${sid} and payment_timing = 'at_shop' and archived_at is null`;
       const after = await policyOf(tx, sid);
       await audit(tx, c, 'shop.cancel_policy', 'shop.shops', sid, before, after);
@@ -795,47 +809,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     return c.json({ ok: true });
   }));
 
-  /* ---------- chats with travellers ---------- */
-  r.get('/threads', (c) => asShop(c, async (tx) => {
-    const threads = await tx`
-      select t.id, t.customer_id, t.status, t.last_message_at, t.shop_unread_count as unread, b.ref_no as booking_ref,
-             (select m.body from msg.messages m where m.thread_id = t.id order by m.id desc limit 1) as last_message
-      from msg.threads t left join booking.bookings b on b.id = t.booking_id
-      where t.shop_id = ${c.get('shopId')} and t.archived_at is null order by t.last_message_at desc nulls last`;
-    const names = new Map((await tx`select * from app.shop_customers(${threads.map((t) => t.customerId)}::uuid[])`).map((u) => [u.id, u]));
-    if (c.req.query('messages') === '1' && threads.length) {   // every message too, without marking anything read
-      const msgs = await tx`select id, thread_id, sender_type, body, created_at from msg.messages where thread_id = any(${threads.map((t) => t.id)}::uuid[]) order by id`;
-      threads.forEach((t) => { t.messages = msgs.filter((m) => m.threadId === t.id).map(({ threadId, ...m }) => m); });
-    }
-    return c.json({ threads: threads.map((t) => ({ ...t, customer: names.get(t.customerId)?.displayName ?? null, country: names.get(t.customerId)?.countryCode ?? null })) });
-  }));
-
-  r.post('/threads/:id/read', (c) => asShop(c, async (tx) => {
-    const [t] = await tx`update msg.threads set shop_unread_count = 0 where id = ${parse(uuid, c.req.param('id'))} and shop_id = ${c.get('shopId')} returning id`;
-    return t ? c.json({ ok: true }) : fail(404, 'unknown_thread');
-  }));
-
-  r.get('/threads/:id', (c) => asShop(c, async (tx) => {
-    const id = parse(uuid, c.req.param('id'));
-    const [t] = await tx`update msg.threads set shop_unread_count = 0 where id = ${id} and shop_id = ${c.get('shopId')} returning id`;
-    if (!t) fail(404, 'unknown_thread');
-    return c.json({ messages: await tx`select id, sender_type, body, created_at from msg.messages where thread_id = ${id} order by id` });
-  }));
-
-  r.post('/threads/:id/messages', async (c) => {
-    const input = parse(z.object({ body: z.string().trim().min(1).max(4000) }), await body(c));
-    return asShop(c, async (tx) => {
-      const id = parse(uuid, c.req.param('id'));
-      const [t] = await tx`update msg.threads set last_message_at = now(), guest_unread_count = guest_unread_count + 1, status = 'open'
-                           where id = ${id} and shop_id = ${c.get('shopId')} returning id`;
-      if (!t) fail(404, 'unknown_thread');
-      const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body)
-                           values (${c.get('shopId')}, ${id}, 'shop', ${c.get('userId')}, ${input.body}) returning id, created_at`;
-      const [s] = await tx`select name_th, name_en from shop.shops where id = ${c.get('shopId')}`;
-      await notifyReply(tx, id, s, input.body);
-      return c.json({ message: m }, 201);
-    });
-  });
+  shopChat(r, { asShop, storage });   // chats with travellers: routes/chat.js
 
   /* ---------- reviews: what travellers wrote, and the shop's public reply (shown under the review on the shop page) ---------- */
   const REVIEW = (tx) => tx`r.id, r.score, r.body, r.language, r.status, r.published_at, r.shop_reply, r.shop_replied_at, r.customer_id,

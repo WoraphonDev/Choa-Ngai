@@ -8,6 +8,7 @@
 
 import { ADMIN, PARTNER } from './app-id.js';
 import { applySettings } from './config.js';
+import { thaiClock, thaiDay } from './thai-time.js';
 import { applyChoices } from './data/choices.js';
 import { applySponsors } from './data/sponsors.js';
 import { taxState } from './data/tax-invoice.js';
@@ -115,12 +116,9 @@ export let me = REMOTE ? await api('/me').then((r) => (r.user ? r : null), () =>
 export const SHOP_SIDE = !config.partnerUrl || PARTNER, GUEST_SIDE = !config.partnerUrl || !PARTNER;
 
 export const baht = (satang) => (satang == null ? null : satang / 100);
-const satang = (b) => Math.round(b * 100);
+export const satang = (b) => Math.round(b * 100);
 
 /* ---------- shapes: the API's → the ones the pages were written for ---------- */
-const TH = 7 * 36e5;
-const dayTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(0, 10);
-const timeTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(11, 16);
 const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
 const PINS = 'choungang:pins';   // the PIN is shown once by the API (it keeps only a hash): this tab remembers its own
 /* kept for this tab's session only (sessionStorage), and for the account that booked: { who: user id, pins: { ref: pin } }.
@@ -160,10 +158,10 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
   id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pinOf(b.refNo), shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
-  shopPhone: b.shopPhone || '',   // only once the booking is confirmed
+  shopPhone: b.shopPhone || '', shopContact: b.shopContact || null,   // only while the booking is confirmed, out or returned
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
-  from: dayTh(b.pickAt), to: dayTh(b.returnAt), pick: timeTh(b.pickAt), drop: timeTh(b.returnAt), days: b.rentalDays,
+  from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays,
   lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
   addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)
@@ -171,10 +169,12 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   payNow: baht(b.payNowAmount), payAtShop: baht(b.payAtShopAmount), deposit: baht(b.depositAmount), commission: baht(b.commissionAmount),
   status: STATUS[b.status] || b.status, apiStatus: b.status, pay: b.paymentMode === 'pay_now' ? 'now' : 'shop',
   guest: b.guest && { first: b.guest.firstName, last: b.guest.lastName, email: b.guest.email || '', phone: b.guest.phone || '', country: b.guest.countryCode, licence: b.guest.licenceType,
-    hidden: !!b.guest.contactHidden,   // over for more than a week: the shop no longer gets the contact (server/lib/contact.js)
+    hidden: !!b.guest.contactHidden, hiddenWhy: b.guest.contactWhy || null,   // over for more than a week, cancelled or not picked up: the shop does not get the contact (server/lib/contact.js)
     rider: b.guest.riderFirstName ? { first: b.guest.riderFirstName, last: b.guest.riderLastName } : null },   // booked for someone else
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
+  cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee) } : null,   // what cancelling would do as this was read (0093)
+  feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
   freeCancelUntil: b.freeCancelUntil,
   bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feeSaved: b.bookingFee ? baht(b.bookingFee.saved) : 0,   // payTotalOf (booking-status.js) is the rent with it
   feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088
@@ -183,7 +183,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */
   pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId ? true : null,
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
-  overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late } : null,
+  overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late, cannotSupply: !!b.overbooking.cannotSupply } : null, supplyReason: b.cannotSupplyReason || '',
   taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details
   taxCan: b.taxCan || null,
   review: b.review && { score: Number(b.review.score), text: b.review.body || '', at: b.review.publishedAt, hidden: b.review.status !== 'published',
@@ -212,4 +212,4 @@ export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, 
   /* a package (0026): the server books its trip in the same transaction and prices the discount itself */
   ...(pack && { package: { id: pack.uuid, departureId: pack.departureId, day: pack.day, adults: pack.adults, children: pack.children || 0, ...(pack.pickupAddress && { pickupAddress: pack.pickupAddress }) } }),
 });
-export { satang };
+
