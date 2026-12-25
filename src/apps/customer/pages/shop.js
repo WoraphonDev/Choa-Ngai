@@ -337,6 +337,7 @@ export default {
 
     <section class="cn-sec" id="cn-where">
       <h2 class="cn-h2">${T('ที่ตั้งร้าน')}</h2><p class="cn-lead">${esc(shop.area)}, ${esc(city.name)} · ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })}${shop.facilities.includes('delivery') ? T(' · ร้านส่งรถถึงที่พักในพื้นที่ให้บริการฟรี') : ''}</p>
+      ${shop.address ? `<p class="cn-shopaddr">${icon('pin')}<span>${esc(shop.address)}</span></p>` : ''}
       <div class="cn-mapbox" id="cn-shopmap"></div>
       ${near.go.length || near.see.length ? `<h3 class="cn-h3">${T('รอบๆ ร้าน')}</h3><div class="cn-near">
         ${[[T('การเดินทาง'), near.go], [T('สถานที่ใกล้เคียง'), near.see]].filter(([, l]) => l.length).map(([title, list]) => `<div class="gk-card cn-near__col"><b>${title}</b>

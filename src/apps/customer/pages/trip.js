@@ -24,6 +24,7 @@ import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui
 import { feeRows, bindPriceWords, priceWords } from '../price-words.js';
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
+import { askAgain, keepAsking, lost } from '../lost.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -335,6 +336,11 @@ export default {
           for (let again = true; again;) {
             again = false;
             try { await store.cancelBooking(b.id, end); } catch (e) {
+              if (lost(e)) {
+                const { now, done } = await askAgain(b.id, (x) => x.status === 'cancelled');
+                if (done) break;
+                if (!now) { keepAsking(b.id, redraw); return; }
+              }
               if (e.code !== 'terms_changed') { toast(e.code === 'not_cancellable' ? T('การจองนี้ยกเลิกไม่ได้แล้ว') : errorText(e) || T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); redraw(); return; }
               const t = e.body.terms; end = { paid: t.paid / 100, refund: t.refund / 100, fee: t.fee / 100 };
               await store.refreshBooking(b.id).catch(() => {});
@@ -379,6 +385,11 @@ export default {
         btn.disabled = true;
         try { await store.payDates(b.id, b.dateChange.id); toast(T('จ่ายส่วนต่างแล้ว วันใหม่มีผล ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); }
         catch (err) {
+          if (lost(err)) {
+            const { from, pick, to, drop } = b.dateChange, { now, done } = await askAgain(b.id, (x) => !x.dateChange);
+            if (done) { if (now.from === from && now.pick === pick && now.to === to && now.drop === drop) toast(T('จ่ายส่วนต่างแล้ว วันใหม่มีผล ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); redraw(); return; }
+            if (!now) { keepAsking(b.id, redraw); return; }
+          }
           if (err.status !== 409) { btn.disabled = false; toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return; }
           toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); await store.refreshBooking(b.id).catch(() => {});
         }
@@ -586,6 +597,11 @@ function changeDates(b, shop, anchor, done) {
           if (inPms) { store.updateBooking(b.id, { pmsStatus: 'pending', pmsReservations: [], pmsShort: [] }); redeliver(b, old).catch(() => {}); }
           close(); toast(nb?.dateChange ? T('กันวันใหม่ไว้แล้ว จ่ายส่วนต่างเพื่อเปลี่ยนวัน') : T('เปลี่ยนวันที่แล้ว ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); done();
         } catch (e) {
+          if (lost(e)) {
+            const same = (x) => x && ['from', 'to', 'pick', 'drop'].every((k) => x[k] === next[k]), { now, done: went } = await askAgain(b.id, (x) => same(x) || same(x.dateChange));
+            if (went) { close(); toast(now.dateChange ? T('กันวันใหม่ไว้แล้ว จ่ายส่วนต่างเพื่อเปลี่ยนวัน') : T('เปลี่ยนวันที่แล้ว ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); done(); return; }
+            if (!now) { close(); keepAsking(b.id, done); return; }
+          }
           ok.classList.remove('gk-is-busy'); M.shake(box.querySelector('.cn-redate'));
           toast(e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : e.code === 'not_changeable' ? (e.body?.reason === 'late' ? T('เลยเวลายกเลิกฟรีแล้ว จึงเปลี่ยนวันไม่ได้ ติดต่อร้านถ้าจำเป็น') : T('การจองนี้เปลี่ยนวันไม่ได้แล้ว')) : e.code === 'sold' ? T('รถไม่ว่างในวันดังกล่าวแล้ว') : errorText(e) || T('เปลี่ยนวันไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); paint();
         }

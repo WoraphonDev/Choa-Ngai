@@ -82,6 +82,8 @@ export async function postOnce(path, body, as = path) {
   sent.delete(as);
   return r;
 }
+/** the answer never came but the booking says it was done: the same content asked for later is a new request */
+export const forgetOnce = (start) => { for (const k of sent.keys()) if (k.startsWith(start)) sent.delete(k); };
 
 /** POST a FormData (a file) to /api/<path> with upload progress (fetch has none): progress(0…1), signal aborts.
     Resolves the JSON answer; errors become ApiError { status, code } as with api(). */

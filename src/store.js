@@ -689,7 +689,7 @@ if (REMOTE) {
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt, cannotSupply: !!o.cannotSupplyAt }, supplyReason: o.cannotSupplyReason || '', packageTripDay: o.packageTripDay || null }));
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
-      R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes, partOf: h.continuesRef || null }));   // bikes held for a payment (0088)
+      R.holds = (bk.holds || []).map(holdOf);   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
       R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.sendOpen ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
         open: x.open, sendOpen: x.sendOpen, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
@@ -701,6 +701,7 @@ if (REMOTE) {
       for (const l of fl.lines) if (!MODELS[l.model]) registerModel({ id: l.model, name: l.modelName, type: l.type, cc: l.engineCc });
     },
   };
+  const holdOf = (h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes, partOf: h.continuesRef || null, expiresAt: h.expiresAt || null });
   const sync = async (...parts) => {
     await Promise.all((parts.length ? parts : Object.keys(load)).map((k) => load[k]().catch((e) => console.warn(`sync ${k}:`, e.code || e))));
     emit();
@@ -885,6 +886,7 @@ if (REMOTE) {
     booking: (id) => R.bookings.find((b) => b.id === id) || R.shopBookings.find((b) => b.id === id),
     shopBookings: () => R.shopBookings,
     shopHolds: () => R.holds || [],
+    loadHolds: async () => { R.holds = (await asShop('/partner/holds')).holds.map(holdOf); },
     /* how many each tab of การจอง holds, counted by the server over every booking; null once they are all loaded (count them here) */
     shopBookingCounts: () => (R.bkLoaded >= (R.bookingCounts?.all ?? 0) ? null : R.bookingCounts),
     /* the next 200, older by pick-up */
@@ -1046,6 +1048,13 @@ if (REMOTE) {
     guestThreads: () => [...R.guests].sort((x, y) => new Date(y.messages.at(-1)?.time || 0) - new Date(x.messages.at(-1)?.time || 0)),
     /** the shop's answer → the message as the server kept it; it throws when it did not go (bug S-0365: it used to say "sent") */
     shopReply: (guestId, text, key) => repliedTo(guestId, asShop(`/partner/threads/${guestId}/messages`, { method: 'POST', body: { body: text }, key })),
+    /** from a booking: the conversation with its customer, if there is one, and whether the shop may write first */
+    bookingThread: (id) => asShop(`/partner/bookings/${encodeURIComponent(id)}/thread`),
+    writeFirst: async (id, text, key) => {
+      const r = await asShop(`/partner/bookings/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { body: text }, key });
+      await load.partner().catch(() => {}); emit();
+      return { threadId: r.threadId, message: chatOf(r.message, 'guest', 'shop') };
+    },
     sendShopPicture: (guestId, file, key) => { const fd = new FormData(); fd.append('file', file); return repliedTo(guestId, asShop(`/partner/threads/${guestId}/images`, { method: 'POST', body: fd, key })); },
     shopChatPicture: (id) => blobUrl(`/partner/threads/images/${id}`, myShop()?.shopId),
     partnerUnread: (guestId) => (guestId ? R.guests.find((t) => t.id === guestId)?.unread || 0 : R.guests.reduce((n, t) => n + t.unread, 0)),

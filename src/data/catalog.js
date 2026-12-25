@@ -419,6 +419,7 @@ export function liveShop(x, shop = {}) {
   set('id', x.slug); set('uuid', x.id && x.slug ? x.id : undefined);
   if (x.nameTh !== undefined) { shop.nameTh = x.nameTh; shop.en = x.nameEn || x.nameTh; shop.name = pickName(x.nameTh, x.nameEn); }
   set('city', x.city);
+  set('address', x.address);
   if (x.areaName !== undefined) { shop.areaTh = x.areaName; shop.area = t(x.areaName); }
   if (x.km !== undefined) shop.km = num(x.km);
   if (x.lat != null) shop.at = [num(x.lat), num(x.lng)];

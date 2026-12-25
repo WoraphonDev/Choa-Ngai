@@ -153,7 +153,7 @@ export default function bookingPage({ rate }) {
             </dl>
             <div class="cn-pbk__acts">
               ${g.phone ? `<a class="gk-btn" href="tel:${esc(g.phone)}">${icon('phone')}<span>${T('โทรหาลูกค้า')}</span></a>` : ''}
-              <a class="gk-btn" href="#/inbox">${icon('chat')}<span>${T('ข้อความ')}</span></a>
+              <a class="gk-btn" href="#/inbox?b=${esc(b.id)}">${icon('chat')}<span>${T('ข้อความ')}</span></a>
             </div>
           </section>
 

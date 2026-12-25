@@ -2093,4 +2093,6 @@ export default {
   'วันที่ต่อของการจอง {id}': 'Days added to booking {id}',
   'เป็นการเช่าเดียวกัน ใช้รถคันเดิมต่อ ไม่มี PIN ใหม่ ยกเลิกหรือเปลี่ยนวันไม่ได้': 'It is the same rental with the same bike. No new PIN, and it cannot be cancelled or moved',
   'จองต่อ {ids}': 'Added: {ids}',
+  '<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้าจ่ายแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน': '<b>Free cancellation has already ended</b> If you pay and then cancel, or do not pick the bike up, the booking fee is not refunded',
+  'ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ': 'No answer yet. It may have gone through. We are checking for you, so please do not press again',
 };
