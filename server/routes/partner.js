@@ -848,7 +848,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          where r.shop_id = ${sid} and r.archived_at is null and (${!open} or (r.shop_reply is null and r.status = 'published'))
          order by r.published_at desc, r.id limit ${p.limit} offset ${p.offset}`,
       tx`select count(*)::int as total, count(*) filter (where shop_reply is null and status = 'published')::int as unanswered,
-                round(avg(score) filter (where status = 'published'), 1) as average,
+                round(avg(score) filter (where status = 'published' and counted), 1) as average,
                 (select json_build_object('slug', slug, 'reviewScore', review_score, 'reviewCount', review_count) from shop.shops where id = ${sid}) as shop
          from booking.reviews where shop_id = ${sid} and archived_at is null`,
     ]);

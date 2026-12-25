@@ -1367,7 +1367,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       try {
         assert.equal((await P('/details', { method: 'PUT', body: { ...keep, closeTime: '07:00' } })).json.error, 'close_before_open');
         assert.equal((await P('/details', { method: 'PUT', body: { ...keep, phone: '0899999999' } })).json.shop.phone, '0899999999');
-        assert.equal((await call('/shops/nimman-wheels')).json.shop.phone, '0899999999');
+        assert.ok(!('phone' in (await call('/shops/nimman-wheels')).json.shop));   // not for everyone: once a booking is confirmed (KickRent 3.5)
       } finally { await P('/details', { method: 'PUT', body: keep }); }
 
       assert.equal((await P('/details/change', { method: 'POST', body: { nameEn: s.nameEn } })).json.error, 'no_change');

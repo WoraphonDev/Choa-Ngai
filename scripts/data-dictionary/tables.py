@@ -400,7 +400,8 @@ table('booking', 'reviews', 'รีวิวหลังคืนรถ คะ�
        F('status', 'text', 10, '', False, 'สถานะ', values=['published', 'hidden'], default="'published'"),
        F('published_at', 'timestamptz', '', '', True, 'เผยแพร่เมื่อ'),
        F('shop_reply', 'text', 1000, '', True, 'คำตอบจากร้าน'),
-       F('shop_replied_at', 'timestamptz', '', '', True, 'ร้านตอบเมื่อ')],
+       F('shop_replied_at', 'timestamptz', '', '', True, 'ร้านตอบเมื่อ'),
+       F('counted', 'boolean', '', '', False, 'นับในคะแนนของร้านไหม (0092) · false = เขียนโดยคนในทีมของร้าน ตั้งโดย trigger เท่านั้น', default='true')],
       opt=['remark'],
       indexes=[('shop_id', 'published_at')],
       source='reviewsOf() ใน src/data/catalog.js + booking.review')

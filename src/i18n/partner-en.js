@@ -1849,6 +1849,8 @@ export default {
   "เข้าใหม่ด้วย passkey หรือแอป": "Sign in again with your passkey or the app",
   "บัญชีนี้ตั้งวิธีเข้าเว็บร้านไว้แล้ว รหัสทางอีเมลอย่างเดียวเข้าไม่ได้": "This account is set up for the shop site. A code from your email alone doesn't open it",
   "เปลี่ยนวิธีเข้าเว็บร้าน": "Changing how you sign in to the shop site",
+  "แก้ช่อง \"{field}\" ก่อนบันทึก: เอา {found} ออก ข้อความนี้ลูกค้าทุกคนเห็น จึงใส่เบอร์โทร LINE อีเมล หรือลิงก์ไม่ได้": "Fix \"{field}\" before saving: take out {found}. Every customer sees this text, so it can't have a phone number, LINE, email or link",
+  "แก้แล้วใช้ทันที ลูกค้าเห็นเบอร์เมื่อการจองยืนยันแล้ว": "Changes apply at once. Customers see the phone number once their booking is confirmed",
   /* our team recorded the return for the shop (partner-handover.js, 0087) */
   "ทีมงานกดคืนรถแทนร้าน": "Our team recorded this return for you",
   "ไม่ได้บันทึก": "Not recorded",
