@@ -1247,13 +1247,13 @@ const TEMPLATES = {
       subject: closed ? `Case ${p.ref} closed: ${p.title}` : `About case ${p.ref}: ${p.title}`,
       headline: closed ? `Case ${p.ref} is closed` : `A message about case ${p.ref}`,
       lines: [`${p.title} · booking ${p.bookingRef} · ${p.shop}`, ...(closed ? [`Outcome: ${OUT[p.outcome]}`] : []),
-        'Reply to this email if you have more to add.'],
+        `More to add? Contact our team and give case number ${p.ref}: ${ctx.siteUrl}/#/help`],
       note: p.message, noteLabel: closed ? 'Why' : 'From the Easy Rent team', link, cta: shop ? 'Open the booking' : 'Open your trip', team: 'The Easy Rent team',
     } : {
       subject: closed ? `ปิดเรื่อง ${p.ref}: ${p.title}` : `เรื่อง ${p.ref}: ${p.title}`,
       headline: closed ? `ปิดเรื่อง ${p.ref} แล้ว` : `ข้อความเรื่อง ${p.ref}`,
       lines: [`${p.title} · การจอง ${p.bookingRef} · ${p.shop}`, ...(closed ? [`ผล: ${OUT[p.outcome]}`] : []),
-        'มีข้อมูลเพิ่ม ตอบกลับอีเมลนี้ได้เลย'],
+        `มีข้อมูลเพิ่ม ติดต่อทีมงานและแจ้งเลขเรื่อง ${p.ref}: ${ctx.siteUrl}/#/help`],
       note: p.message, noteLabel: closed ? 'เหตุผล' : 'จากทีมงานเช่าง่าย', link, cta: shop ? 'เปิดการจอง' : 'เปิดทริปของคุณ', team: 'ทีมงานเช่าง่าย',
     });
   },

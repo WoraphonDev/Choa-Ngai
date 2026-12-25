@@ -16,15 +16,21 @@ import { closeShops } from './lib/shop-closing.js';
 import { lateReturnReminders } from './lib/late-return.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
+import { dayWord, when } from './lib/notify.js';
 
-const WHEN = new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+/* the bell's day: sent from hours.pickup before to 2 hours before, so it may be today (or, set longer, neither) */
+const dayOf = (at, en) => ({ day: dayWord(at, en), at: when(at, en) });
 
 export const RULES = [
   { key: 'pickup', done: 'reminded_pickup_at', event: 'email.booking_reminder_pickup', pref: 'email_reminders',
     /* how far ahead and after: หลังบ้าน › ค่าตั้งค่ากลาง › อีเมลเตือน (sys.settings reminder.*, 0061) */
     due: (tx, st) => tx`b.status = 'confirmed' and b.pick_at > now() + interval '2 hours' and b.pick_at <= now() + make_interval(hours => ${st['reminder.pickup_hours']})
                     and b.created_at < now() - interval '2 hours'`,   // just booked: the confirmation says it all
-    bell: (b) => ({ title: `พรุ่งนี้รับรถที่ ${b.shopName}`, body: `${WHEN.format(new Date(b.pickAt))} น. · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` }) },
+    bell: (b) => {
+      const en = b.customerLanguage === 'en', { day, at } = dayOf(b.pickAt, en), shop = (en && b.shopNameEn) || b.shopName;
+      return en ? { title: `Pick up at ${shop}${day ? ` ${day}` : ''}`, body: `${at} · Bring your ID card or passport, licence and PIN` }
+        : { title: `${day}รับรถที่ ${shop}`, body: `${at} · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` };
+    } },
   { key: 'return', done: 'reminded_return_at', event: 'email.booking_reminder_return', pref: 'email_reminders',
     due: (tx, st) => tx`b.status = 'picked_up' and b.return_at > now() + interval '1 hour' and b.return_at <= now() + make_interval(hours => ${st['reminder.return_hours']})` },
   { key: 'review', done: 'review_asked_at', event: 'email.review_request', pref: 'email_review_requests',
@@ -74,10 +80,11 @@ async function tourReminders(tx, batch, st) {
       from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
       join shop.shops s on s.id = b.shop_id join core.users u on u.id = b.customer_id where b.id = ${id}`;
     if (b.gone) continue;
+    const en = b.language === 'en', { day, at } = dayOf(b.startAt, en);
     await tx`insert into core.notifications (user_id, kind, title, body, link)
-             values (${b.customerId}, 'booking', ${`พรุ่งนี้ไปทริป: ${b.titleTh}`}, ${`${WHEN.format(new Date(b.startAt))} น. · ${b.meetingPointTh}`}, ${`#/tours/booking/${b.refNo}`})`;
+             values (${b.customerId}, 'booking', ${en ? `Your trip${day ? ` ${day}` : ''}: ${b.titleEn || b.titleTh}` : `${day}ไปทริป: ${b.titleTh}`},
+                     ${`${at} · ${(en && b.meetingPointEn) || b.meetingPointTh}`}, ${`#/tours/booking/${b.refNo}`})`;
     if (!b.emailReminders) continue;
-    const en = b.language === 'en';
     await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_reminder', 'tour.bookings', ${id}, ${tx.json({
       lang: en ? 'en' : 'th', to: b.email, ref: b.refNo, name: b.firstName, title: (en && b.titleEn) || b.titleTh, shop: { name: (en && b.shopEn) || b.shopTh, phone: b.shopPhone },
       startAt: b.startAt, start: b.start, end: b.endTime, label: (en ? b.labelEn : b.labelTh) || null, meeting: (en && b.meetingPointEn) || b.meetingPointTh,

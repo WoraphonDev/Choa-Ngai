@@ -4,7 +4,8 @@
    page (saving a shop, asking a question) still uses the dialog (login.js askLogin), so nobody loses their place. */
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
-import { mountSignIn, needsLogin } from '../../../login.js';
+import { mountSignIn, needsLogin, signInMethods } from '../../../login.js';
+import { wayIn } from '../../../page-words.js';
 import { icon, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 
@@ -23,7 +24,7 @@ export default {
     return `<div class="cn-signpage">
       <section class="gk-card cn-signpage__form">
         <h2 class="cn-h3">${T('เข้าสู่ระบบหรือสร้างบัญชี')}</h2>
-        <p class="cn-muted">${T('ใช้เบอร์โทรหรืออีเมลที่ใช้จอง ถ้ายังไม่มีบัญชี เราจะสร้างให้ทันที ไม่ต้องตั้งรหัสผ่าน')}</p>
+        <p class="cn-muted" data-way>${wayIn({})}</p>
         <div data-form><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
         <p class="cn-signpage__terms">${T('เมื่อเข้าสู่ระบบหรือสร้างบัญชี คุณยอมรับ<a href="#/legal/terms">ข้อกำหนดการใช้งาน</a>และ<a href="#/legal/privacy">นโยบายความเป็นส่วนตัว</a>ของ{brand}', { brand: BRAND })}</p>
         <p class="cn-signpage__switch">${T('ยังไม่มีบัญชี?')} <a href="#/signup${nextOf(route) ? `?next=${encodeURIComponent(nextOf(route))}` : ''}">${T('สมัครสมาชิก')}</a></p>
@@ -43,6 +44,8 @@ export default {
   },
   mount(el, sub, app, route) {
     const box = el.querySelector('.cn-signpage [data-form]');
-    if (box) mountSignIn(box, { next: nextOf(route) });
+    if (!box) return;
+    mountSignIn(box, { next: nextOf(route) });
+    signInMethods().then((m) => { const p = el.querySelector('[data-way]'); if (p) p.textContent = wayIn(m); });
   },
 };

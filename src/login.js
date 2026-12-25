@@ -50,7 +50,7 @@ export const authClient = async () => {
   return client;
 };
 let methods = null;
-const signInMethods = async () => (methods ||= await api('/sign-in-methods').catch(() => ({ email: true })));
+export const signInMethods = async () => (methods ||= await api('/sign-in-methods').catch(() => ({ email: true })));
 
 /* the form: phone or email → a 6-digit code; Google, LINE, passkey; the sample accounts on a test machine.
    signup: the same ways (a code makes the account), minus the passkey, which a new account cannot have yet */
@@ -248,7 +248,7 @@ export async function askLogin({ reload = true, anchor, step } = {}) {
     let done = false;
     modal({
       title: SHOP ? T('เข้าเว็บร้าน') : T('เข้าสู่ระบบ'), sub: SHOP ? T('ใช้บัญชีเดิมของเว็บลูกค้าได้ ไม่ต้องสมัครใหม่ เว็บร้านเข้าสู่ระบบแยกเพื่อความปลอดภัย')
-        : T('ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางเบอร์โทรหรืออีเมล หรือใช้บัญชีที่มีอยู่แล้ว'), anchor,
+        : m.phone ? T('ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางเบอร์โทรหรืออีเมล หรือใช้บัญชีที่มีอยู่แล้ว') : T('ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางอีเมล หรือใช้บัญชีที่มีอยู่แล้ว'), anchor,
       body: C.raw(formHTML(m, firstVia(m))),
       onMount: (box, close) => bindForm(box, m, firstVia(m), async () => {
         await signedIn(); done = true; close(); resolve(true);
