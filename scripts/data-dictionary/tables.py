@@ -1036,6 +1036,12 @@ table('core', 'customer_notes', 'บันทึกของทีมงาน�
       [F('body', 'text', 1000, '', False, 'ข้อความ เช่น โทรคุยแล้ว ลูกค้าแจ้งว่าเที่ยวบินเลื่อน')],
       footer='std', status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
 
+table('booking', 'plus_terms', 'การจองที่เกิดตอนร้านอยู่ในร้านแนะนำพลัส (0103) · มีแถว = คิดค่าพลัสเมื่อคืนรถแล้ว แม้ร้านออกจากพลัสทีหลัง · ยอด = booking.plus_amount(ฐานค่าจองล่าสุด, อัตรา) · trigger ของ booking.booking_fees เขียนตอนจอง',
+      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', False, 'การจอง', ref='booking.bookings')],
+      [F('rate', 'numeric', '', '', False, 'อัตราค่าพลัส ณ วันจอง 0.03 = 3% (ค่าตั้ง plus.rate)')],
+      footer='std', checks=[('rate', '(((rate > (0)::numeric) AND (rate <= (1)::numeric)))', '')],
+      status='มีแล้ว (migration 0103)', rls=True, since='0103_shop_plus', manual=True)
+
 table('booking', 'staff_notes', 'บันทึกของทีมงานในการจอง (0057) · ลูกค้าและร้านไม่เห็น · ทุกครั้งที่ทีมงานเปิดดูแชตก็บันทึกที่นี่พร้อมเหตุผล · เขียนที่หน้า การจอง ในหลังบ้าน',
       [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่บันทึกถึง', ref='booking.bookings')],
       [F('kind', 'text', '', '', False, 'note บันทึกทีมงาน · chat_view เปิดดูแชต (body = เหตุผล)', values=['note', 'chat_view']),

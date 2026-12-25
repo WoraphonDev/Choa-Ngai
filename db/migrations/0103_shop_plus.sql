@@ -66,7 +66,7 @@ BEGIN
   IF app.shop_id() IS NULL OR coalesce(app.shop_role(), '') NOT IN ('owner', 'manager') THEN
     RAISE EXCEPTION 'owner_only' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT is_recommended, status INTO s FROM shop.shops WHERE id = app.shop_id() FOR UPDATE;   -- ชนกับการถอดป้าย: รอกันที่แถวนี้
+  SELECT is_recommended, status INTO s FROM shop.shops WHERE id = app.shop_id() FOR NO KEY UPDATE;   -- ชนกับการถอดป้าย: รอกันที่แถวนี้
   IF p_on AND (NOT s.is_recommended OR s.status <> 'active') THEN RAISE EXCEPTION 'no_badge' USING HINT = 'no_badge'; END IF;
   IF p_on AND NOT coalesce((SELECT value = 'true'::jsonb FROM sys.settings WHERE key = 'badge.on'), true) THEN RAISE EXCEPTION 'badges_off' USING HINT = 'badges_off'; END IF;
   UPDATE shop.shops SET in_plus = p_on, updated_by = app.user_id() WHERE id = app.shop_id() AND in_plus <> p_on;
