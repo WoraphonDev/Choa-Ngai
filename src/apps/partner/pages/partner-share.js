@@ -8,12 +8,12 @@ import { config, modal, popover, toast } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { baht, bahtSatang, icon } from '../../../ui.js';
 import { T } from '../../../i18n.js';
-import { COMMISSION, PREFERRED_COMMISSION, SETTINGS } from '../../../config.js';
+import { COMMISSION, SETTINGS } from '../../../config.js';
 import { chargedPrice, priceToGet, shopShare } from '../../../shop-share.js';
 
 /** the shop's commission on a booking made now. On sample data the platform's (a Preferred shop pays more). On the API the
     shop's own, or null when it could not be loaded: then no sum is shown, as one at another shop's rate would mislead */
-export const rate = () => { const p = store.promo(); return p.commissionRate ?? (store.remote ? null : p.preferred ? PREFERRED_COMMISSION : COMMISSION); };
+export const rate = () => { const p = store.promo(); return p.commissionRate ?? (store.remote ? null : COMMISSION); };
 const pct = () => `${+(rate() * 100).toFixed(2)}%`;
 const step = () => (SETTINGS['pricing.round_to'] || 500) / 100;
 const PRICE_MIN = 50, PRICE_MAX = 99999;   // what the price field on รุ่นรถและราคา takes

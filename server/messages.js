@@ -368,7 +368,7 @@ function onboardMail(p, { shopUrl }, { subject, headline, lines, note, noteLabel
 }
 
 /* ป้ายร้านแนะนำ: the link goes to the shop's own numbers */
-const badgeMail = (p, ctx, m) => onboardMail(p, ctx, { ...m, note: p.reason, noteLabel: langOf(p) === 'en' ? 'Reason' : 'เหตุผล', link: `${ctx.shopUrl}#/promote`, cta: langOf(p) === 'en' ? 'See the checks' : 'ดูเกณฑ์ของร้าน' });
+const badgeMail = (p, ctx, m) => onboardMail(p, ctx, { ...m, lines: [...m.lines, ...(p.plus ? [langOf(p) === 'en' ? 'Your shop also left Recommended Plus. New bookings are not charged for it. Those made while you were in it still are, once the bikes are back.' : 'ร้านออกจากร้านแนะนำพลัสด้วย การจองใหม่ไม่คิดค่าพลัส ส่วนการจองที่เกิดระหว่างอยู่ในพลัสยังคิดเมื่อคืนรถแล้ว'] : [])], note: p.reason, noteLabel: langOf(p) === 'en' ? 'Reason' : 'เหตุผล', link: `${ctx.shopUrl}#/promote`, cta: langOf(p) === 'en' ? 'See the checks' : 'ดูเกณฑ์ของร้าน' });
 const failingLines = (p, L) => (p.failing || []).map((f) => (L === 'en' ? `• ${f.name}: ${f.have} (needed: ${f.need})` : `• ${f.name}: ${f.have} (ต้องได้: ${f.need})`));
 const dayText = (iso, L) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString(L === 'en' ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
 

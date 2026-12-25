@@ -424,6 +424,7 @@ export function liveShop(x, shop = {}) {
   if (x.reviewCount !== undefined) { shop.reviews = x.reviewCount ?? 0; shop.score = x.reviewScore == null ? 0 : Number(x.reviewScore); }
   if (x.openTime !== undefined) { shop.open = String(x.openTime).slice(0, 5); shop.close = String(x.closeTime).slice(0, 5); }
   if (x.isRecommended !== undefined) shop.recommended = !!x.isRecommended;   // the badge from its work (0102), as the server says it
+  if (x.isPlus !== undefined) shop.plus = !!x.isPlus;   // ร้านแนะนำพลัส (0103): pays for a better place, and the badge says so
   if (x.isNew !== undefined) shop.isNew = !!x.isNew;
   if (x.vatRegistered !== undefined) shop.vat = !!x.vatRegistered;   // registered for VAT, checked by the team (0081): the words beside its prices
   if (x.depositPerBike !== undefined) shop.deposit = Number(x.depositPerBike) / 100;

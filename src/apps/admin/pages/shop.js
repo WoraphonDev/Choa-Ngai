@@ -204,7 +204,7 @@ export default {
     };
     /* ป้ายร้านแนะนำ (0102): the shop's numbers as of now, and what the team may do */
     const badgeHTML = (d) => `<section class="gk-card cn-shp__sec"><header><div><h2 class="cn-h3">ป้ายร้านแนะนำ</h2><small class="cn-muted">ผลงาน ${d.limits.days} วัน ไม่นับการจองและแชตของคนในทีมร้าน</small></div>
-        ${d.removedAt ? C.tag('ทีมงานถอด', 'bad') : d.warnedAt ? C.tag(`จะถอด ${onDay(d.endsOn)}`, 'warn') : d.has ? C.tag('มีป้าย', 'good') : C.tag('ยังไม่มีป้าย')}</header>
+        ${d.removedAt ? C.tag('ทีมงานถอด', 'bad') : d.warnedAt ? C.tag(`จะถอด ${onDay(d.endsOn)}`, 'warn') : d.has ? C.tag('มีป้าย', 'good') : C.tag('ยังไม่มีป้าย')}${d.plus ? ` ${C.tag('พลัส', 'accent')}` : ''}</header>
         ${d.removedAt ? note(`ทีมงานถอดเมื่อ ${when(d.removedAt)}${d.removedBy ? ` โดย ${esc(d.removedBy)}` : ''}: ${esc(d.removedReason)} · ร้านไม่ได้ป้ายคืนเองจนกว่าจะยกเลิกการถอด`, 'warn') : ''}
         ${d.has && !d.shown ? note(d.on ? 'ลูกค้าไม่เห็นป้าย เพราะร้านถูกพักหรือกำลังปิด' : 'ลูกค้าไม่เห็นป้าย เพราะปิดป้ายทั้งระบบอยู่') : ''}
         ${criteriaHTML(d, T)}

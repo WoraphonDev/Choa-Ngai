@@ -15,7 +15,7 @@ import { settingsOf } from '../lib/settings.js';
 import { FEE_SETTING, feeQuoter } from '../lib/booking-fee.js';
 import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
-import { IS_NEW, SHOWN } from '../lib/shop-badge.js';
+import { IS_NEW, PLUS, SHOWN } from '../lib/shop-badge.js';
 import { byRecommended } from '../../src/rank.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
 import { adToken, adTokenAge, visitorHash } from '../lib/ad-token.js';
@@ -25,7 +25,7 @@ const shut = (l) => ({ ...l, available: false, left: 0 });
 
 /** A shop as cards show it (search, saved, shop page header). */
 export const SHOP_FIELDS = (tx) => tx`
-  s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, ${SHOWN(tx)} as is_recommended, ${IS_NEW(tx)} as is_new, s.deposit_per_bike,
+  s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, ${SHOWN(tx)} as is_recommended, ${PLUS(tx)} as is_plus, ${IS_NEW(tx)} as is_new, s.deposit_per_bike,
   s.cancel_notice_hours, s.cancel_policy, 0 as cancel_fee_days, to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
   st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng,
   round((st_distance(s.location, c.centre_point) / 1000)::numeric, 1) as km,
@@ -45,7 +45,7 @@ export const SHOP_FIELDS = (tx) => tx`
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
 /** a shop card as src/rank.js reads it */
-export const ranked = (s) => ({ recommended: s.isRecommended, isNew: s.isNew, score: s.reviewScore, reviews: s.reviewCount });
+export const ranked = (s) => ({ plus: s.isPlus, recommended: s.isRecommended, isNew: s.isNew, score: s.reviewScore, reviews: s.reviewCount });
 const RANK = {
   price: (a, b) => a.cheapest.payTotal - b.cheapest.payTotal,   // with the booking fee, as shown: it differs between a shop rented from before and the others
   score: (a, b) => b.reviewScore - a.reviewScore || b.reviewCount - a.reviewCount,
@@ -67,8 +67,8 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
      Nothing secret lives there (0016_settings.sql); a minute in caches, as the server's own copy (server/lib/settings.js) */
   r.get('/settings', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4) */
-    return c.json({ settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k))) });
+    /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4). Nor the account invoices are paid to: shops read it with their invoices */
+    return c.json({ settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k) && !k.startsWith('billing.'))) });
   }));
 
   /* the lists people pick from (catalog.choices, 0062): src/data/choices.js applyChoices. Archived rows come too, marked,

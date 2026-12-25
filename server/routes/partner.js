@@ -34,7 +34,7 @@ import { needFresh } from '../lib/reauth.js';
 import { forShop } from '../lib/contact.js';
 import { myBadge, SHOWN } from '../lib/shop-badge.js';
 import { settingsOf } from '../lib/settings.js';
-import { pmsOpen } from '../lib/switches.js';
+import { invoiceCheckoutOpen, pmsOpen } from '../lib/switches.js';
 import { CONTACT_FIELDS } from '../../src/data/shop-contact.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 
@@ -126,16 +126,21 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     await manager(tx);
     return c.json(await weeklyBookingTransfers(tx, c.req.query()));
   }));
+  /* how to pay by bank transfer, from the settings: null until the bank, the name and the number are all there */
+  const transferTo = async (tx) => {
+    const st = await settingsOf(tx), [bank, name, no] = ['bank_name', 'account_name', 'account_no'].map((k) => st[`billing.${k}`]);
+    return bank && name && no ? { bank, name, no } : null;
+  };
   r.get('/invoices', (c) => asShop(c, async (tx) => {
     await manager(tx);
     const offset = parse(z.coerce.number().int().min(0).max(1000000).default(0), c.req.query('offset'));
     const invoices = await tx`
       select i.id, i.number, i.period_month::text, i.issued_on::text, i.due_on::text, i.subtotal, i.vat, i.due_on < current_date as past_due,
-        (i.due_on - current_date)::int as days_to_due, d.commission, d.advertising, d.booking_count,
+        (i.due_on - current_date)::int as days_to_due, d.commission, d.advertising, d.plus_fee, d.booking_count,
         i.subtotal + i.vat - coalesce((select sum(r.amount) from pay.shop_invoice_receipts r where r.invoice_id = i.id), 0)::bigint as balance
       from pay.shop_invoices i join pay.shop_charge_drafts d on d.id = i.draft_id where i.shop_id = ${c.get('shopId')}
       order by issued_on desc, id desc limit 51 offset ${offset}`;
-    return c.json({ invoices: invoices.slice(0, 50), hasMore: invoices.length > 50, checkoutEnabled: !!stripeClientConfig(env) });
+    return c.json({ invoices: invoices.slice(0, 50), hasMore: invoices.length > 50, checkoutEnabled: invoiceCheckoutOpen(env) && !!stripeClientConfig(env), transfer: await transferTo(tx) });
   }));
   r.get('/invoices/:id/pdf', (c) => asShop(c, async (tx) => {
     await manager(tx);
@@ -182,6 +187,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   const holdsOf = async (tx, refNo = null) => (await tx`select * from booking.shop_holds(${refNo})`).map((h) => ({ ...h, customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
+  /* ร้านแนะนำพลัส of a booking (0103): what the monthly invoice will have for it once the bikes are back; null with none, or when it never happened */
+  const plusOf = async (tx, b) => (['cancelled', 'no_show'].includes(b.status) ? null : (await tx`select rate::float8, amount from booking.my_plus(${b.id})`)[0] ?? null);
   r.get('/bookings', (c) => asShop(c, async (tx) => {
     const q = parse(ListQ, c.req.query());
     if (c.req.query('detail') === '1') {   // in full, the way the web app's partner pages use them
@@ -204,7 +211,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                count(*) filter (where status = 'cancelled')::int as cancelled,
                count(*)::int as all
         from b`;
-      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map((b) => forShop(b)), counts, holds: await holdsOf(tx) });
+      return c.json({ bookings: await Promise.all((await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`))))
+        .map(async (b) => ({ ...forShop(b), plus: await plusOf(tx, b) }))), counts, holds: await holdsOf(tx) });
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.commission_amount,
@@ -223,7 +231,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
 
   r.get('/bookings/:ref', (c) => asShop(c, async (tx) => {
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'`);
-    if (b) return c.json({ booking: forShop(b) });
+    if (b) return c.json({ booking: { ...forShop(b), plus: await plusOf(tx, b) } });
     const [held] = await holdsOf(tx, c.req.param('ref'));
     return held ? c.json({ booking: { ...held, limited: true } }) : fail(404, 'unknown_booking');
   }));
@@ -647,14 +655,14 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     });
   });
 
-  /* ---------- โปรโมตร้าน: the badge from the shop's work (0102, lib/shop-badge.js: free, nothing to join), the old Preferred
+  /* ---------- โปรโมตร้าน: the badge from the shop's work (0102, lib/shop-badge.js: free, nothing to join), พลัส for a better place (0103), the old Preferred
      programme and sponsored places (0029), with the last 30 days of the shop's ads. The programme moves no shop in the
-     search any more, so the page only offers to leave it. Joining it changes the shop's commission to the platform's rate for it (ads.set_preferred, which also
+     search any more, so a shop can only leave it. Leaving it changes the shop's commission to the platform's rate for it (ads.set_preferred, which also
      checks the score and open overbookings); bookings made before keep theirs. Clicks are priced at the bid of the moment;
      nothing is charged yet (docs/FINANCE-PLAN.md). ---------- */
   const promoOf = async (tx, sid) => {
     const [x] = await tx`
-      select s.is_preferred, ${SHOWN(tx)} as recommended, s.commission_rate, shop.commission_now(s.id) as commission_now, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
+      select s.is_preferred, ${SHOWN(tx)} as recommended, s.in_plus as plus, s.commission_rate, shop.commission_now(s.id) as commission_now, s.review_score, coalesce(p.ads_enabled, false) as ads_enabled, coalesce(p.bid_per_click, 0) as bid_per_click, p.daily_budget,
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id
                and e.created_at >= (date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok'))::bigint as spent_today,
              exists (select 1 from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pms_status = 'conflict') as overbooking_open,
@@ -663,14 +671,14 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
              (select coalesce(sum(cost), 0) from ads.ad_events e where e.shop_id = s.id and e.created_at > now() - interval '30 days')::bigint as cost
       from shop.shops s left join ads.shop_promotions p on p.shop_id = s.id and p.archived_at is null where s.id = ${sid}`;
     const st = await settingsOf(tx);
-    return { preferred: x.isPreferred, recommended: x.recommended, ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday),
+    return { preferred: x.isPreferred, recommended: x.recommended, plus: x.plus, plusRate: Number(st['plus.rate']), ads: x.adsEnabled, bid: Number(x.bidPerClick), dailyBudget: x.dailyBudget == null ? null : Number(x.dailyBudget), spentToday: Number(x.spentToday),
       commissionRate: Number(x.commissionNow), baseRate: Number(x.commissionRate),   // what a booking made now is charged: a promo rate (0058) while one runs, else the base rate
-      minScore: Number(st['preferred.min_score']), score: x.reviewScore == null ? null : Number(x.reviewScore), overbookingOpen: x.overbookingOpen,
+      score: x.reviewScore == null ? null : Number(x.reviewScore), overbookingOpen: x.overbookingOpen,
       stats: { days: 30, views: x.views, clicks: x.clicks, cost: Number(x.cost) } };
   };
   r.get('/badge', (c) => asShop(c, async (tx) => c.json(await myBadge(tx, c.get('shopId')))));
   r.get('/promote', (c) => asShop(c, async (tx) => c.json(await promoOf(tx, c.get('shopId')))));
-  const PromoIn = z.object({ preferred: z.boolean().optional(), ads: z.boolean().optional(),
+  const PromoIn = z.object({ preferred: z.boolean().optional(), plus: z.boolean().optional(), ads: z.boolean().optional(),
     dailyBudget: z.number().int().min(0).max(100000000).nullable().optional(),
     bid: z.number().int().min(1).max(10000000).optional() });   // satang; the range is the platform's (ads.bid_min–ads.bid_max, 0061), checked below
   r.put('/promote', async (c) => {
@@ -679,10 +687,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       await manager(tx);
       const sid = c.get('shopId'), before = await promoOf(tx, sid), st = await settingsOf(tx);
       if (v.bid !== undefined && (v.bid < st['ads.bid_min'] || v.bid > st['ads.bid_max'])) fail(422, 'bid_out_of_range', { min: st['ads.bid_min'], max: st['ads.bid_max'] });
-      if (v.preferred === true && !before.preferred) {
-        if ((before.score ?? 0) < before.minScore) fail(409, 'score_too_low');
-        if (before.overbookingOpen) fail(409, 'overbooking_open');
-      }
+      if (v.preferred === true && !before.preferred) fail(409, 'programme_closed');   // the 15% programme takes nobody new (0103, KickRent 7.2); the database refuses too
+      if (v.plus !== undefined && v.plus !== before.plus) await tx`select shop.set_plus(${v.plus})`;   // needs the badge: 409 no_badge
       if (v.preferred !== undefined && v.preferred !== before.preferred) await tx`select ads.set_preferred(${v.preferred})`;
       if (v.ads !== undefined || v.bid !== undefined || v.dailyBudget !== undefined) {
         const clamp = (x) => Math.min(st['ads.bid_max'], Math.max(st['ads.bid_min'], x));
@@ -695,7 +701,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                    updated_by = app.user_id()`;
       }
       const after = await promoOf(tx, sid);
-      const keep = ({ preferred, ads, bid, dailyBudget, baseRate }) => ({ preferred, ads, bid, dailyBudget, commissionRate: baseRate });   // the rate this may change: joining the programme moves the base rate, never a promo's
+      const keep = ({ preferred, plus, ads, bid, dailyBudget, baseRate }) => ({ preferred, plus, ads, bid, dailyBudget, commissionRate: baseRate });   // the rate this may change: joining the programme moves the base rate, never a promo's
       await audit(tx, c, 'shop.promote', 'ads.shop_promotions', sid, keep(before), keep(after));
       return c.json(after);
     });

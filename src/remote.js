@@ -175,6 +175,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)
   bikes: b.bikeCount, rent: baht(b.rentAmount), extra: baht(b.addonsAmount), total: baht(b.totalAmount), save: baht(b.discountAmount),
   payNow: baht(b.payNowAmount), payAtShop: baht(b.payAtShopAmount), deposit: baht(b.depositAmount), commission: baht(b.commissionAmount),
+  ...(b.plus && { plus: { rate: b.plus.rate, amount: baht(b.plus.amount) } }),   // ร้านแนะนำพลัส, on the shop's side only (0103)
   status: STATUS[b.status] || b.status, apiStatus: b.status, pay: b.paymentMode === 'pay_now' ? 'now' : 'shop',
   guest: b.guest && { first: b.guest.firstName, last: b.guest.lastName, email: b.guest.email || '', phone: b.guest.phone || '', country: b.guest.countryCode, licence: b.guest.licenceType,
     hidden: !!b.guest.contactHidden, hiddenWhy: b.guest.contactWhy || null,   // over for more than a week, cancelled or not picked up: the shop does not get the contact (server/lib/contact.js)

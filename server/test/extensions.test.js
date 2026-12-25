@@ -67,6 +67,7 @@ const flip = (n, a, b) => (n % 2 ? [a, b] : [b, a]);
 const money = async (b) => (await w.owner`select to_jsonb(b) - 'return_at' - 'updated_at' - 'updated_by' - 'row_version' - 'reminded_return_at' as booking,
   (select to_jsonb(f) from booking.booking_fees f where f.booking_id = b.id) as fee, (select jsonb_agg(to_jsonb(i) order by i.id) from booking.booking_items i where i.booking_id = b.id) as items,
   (select jsonb_agg(to_jsonb(a) order by a.id) from booking.booking_addons a where a.booking_id = b.id) as addons,
+  (select to_jsonb(p) from booking.plus_terms p where p.booking_id = b.id) as plus,
   (select jsonb_agg(to_jsonb(t) - 'later_booking_id' order by t.id) from booking.tax_invoices t where t.booking_id = b.id) as papers from booking.bookings b where b.id = ${b.id}`)[0];
 
 /* ---------- asking ---------- */
@@ -278,9 +279,10 @@ T('switched off: no new request, by the page or straight to the server; the one 
   const support = await w.newUser('support'); await w.owner`insert into core.platform_staff (user_id, role) values (${support.id}, 'support')`; code(await w.adm('/settings/booking.extend_open', { token: support.token, method: 'PUT', body: { value: false, reason: 'ทดสอบสิทธิ์', rowVersion: 1 } }), 403, 'admin_only');
 });
 T('the commission, the plus of it and the shop’s bill are of the booking alone; the added rent has a column of its own', async () => {
-  const b = await riding(), was = await money(b); await extended(b, 2); await step(b, 'return'); const now = await money(b);
+  const b = await riding(); await w.owner`insert into booking.plus_terms (shop_id, booking_id, rate) values (${b.shop.id}, ${b.id}, 0.03) on conflict (booking_id) do update set rate = 0.03`;
+  const was = await money(b); await extended(b, 2); await step(b, 'return'); const now = await money(b); assert.deepEqual(now.plus, was.plus);
   assert.deepEqual([now.booking.commission_amount, now.booking.total_amount, now.fee], [was.booking.commission_amount, 75000, was.fee]); assert.equal(now.booking.commission_amount, 9000);
-  const month = day(0).slice(0, 7), r = (await w.shopApi(b.shop, `/commission-report?month=${month}`)).json.rows[0]; assert.deepEqual([r.commission, r.extended, r.bookings], [9000, 50000, 1]);
+  const month = day(0).slice(0, 7), r = (await w.shopApi(b.shop, `/commission-report?month=${month}`)).json.rows[0]; assert.deepEqual([r.commission, r.plus, r.extended, r.bookings], [9000, 2250, 50000, 1], 'plus is 22.50, of the 750 it was booked for');
   const o = (await w.shopApi(b.shop, '/overview')).json; assert.equal(Number(o.extended30d), 50000); assert.equal((await w.adm(`/shops/${b.shop.id}/page`)).json.stats?.extended ?? 50000, 50000);
 });
 

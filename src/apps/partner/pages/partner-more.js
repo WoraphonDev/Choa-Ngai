@@ -6,17 +6,16 @@ import { mountQuickReplies } from '../quick-replies.js';
 import { chatNote, chatPreview, chatRoom } from '../../../chat-room.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, dTime } from '../../../ui.js';
-import { COMMISSION, PREFERRED_COMMISSION, SETTINGS } from '../../../config.js';
+import { COMMISSION, SETTINGS } from '../../../config.js';
 import { T } from '../../../i18n.js';
 import { errorText } from '../../../error-words.js';
 import { criteriaHTML, lateHTML } from '../../../badge-view.js';
 import { thaiClock } from '../../../thai-time.js';
 
 const shop = () => store.shop(MY_SHOP);
-const pct = (x) => `${Math.round(x * 100)}%`;
+const pct = (x) => `${+(x * 100).toFixed(2)}%`;
 /* what the API says when it will not save (0029) */
-const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), bid_out_of_range: T('ราคาต่อคลิกอยู่นอกช่วงที่ระบบรับ ลองโหลดหน้าใหม่'), score_too_low: T('คะแนนรีวิวยังไม่ถึงเกณฑ์ของโปรแกรมร้านแนะนำ'),
-  overbooking_open: T('มีการจองซ้อนที่ค้างอยู่ จัดการให้เรียบร้อยก่อนเข้าร่วมโปรแกรม') };
+const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), bid_out_of_range: T('ราคาต่อคลิกอยู่นอกช่วงที่ระบบรับ ลองโหลดหน้าใหม่'), no_badge: T('ร้านต้องมีป้ายร้านแนะนำก่อน'), badges_off: T('ตอนนี้ปิดการแสดงป้ายทั้งระบบชั่วคราว'), };
 const failed = (err) => toast(SAY[err?.code] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
 
 /* ---------- inbox ---------- */
@@ -78,10 +77,10 @@ const inbox = {
 /* ---------- visibility ---------- */
 
 const promote = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('ป้ายจากผลงาน และตำแหน่งโฆษณาที่จ่ายเมื่อมีคนกด ลูกค้าเห็นป้ายกำกับทั้งสองแบบเสมอ') }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('โปรโมตร้าน'), sub: T('ป้ายจากผลงาน พลัสที่จ่ายเพื่ออันดับที่ดีขึ้น และโฆษณาที่จ่ายเมื่อมีคนกด ลูกค้าเห็นเสมอว่าอะไรที่ร้านจ่าย') }),
   body: () => {
     const p = store.promo(), a = store.promoStats();
-    const rateNow = p.commissionRate ?? (p.preferred ? PREFERRED_COMMISSION : COMMISSION);
+    const rateNow = p.commissionRate ?? COMMISSION;
     return `
     <div class="cn-pgrid cn-pgrid--even">
       <section class="gk-card cn-promo" data-rise>
@@ -91,6 +90,16 @@ const promote = {
         <dl class="cn-kv cn-kv--money"><div class="is-total"><dt>${T('ค่าใช้จ่ายของป้าย')}</dt><dd>${baht(0)}</dd></div></dl>
         <div data-badge><p class="cn-loading">${T('กำลังโหลด…')}</p></div>
         ${p.preferred ? `<div class="cn-badge__old"><p class="cn-small">${T('ร้านยังอยู่ในโปรแกรมเดิมที่จ่ายค่าคอม {pct} โปรแกรมนี้ไม่มีผลกับป้ายและอันดับแล้ว', { pct: pct(rateNow) })}</p>${C.btn(T('ออกจากโปรแกรมเดิม'), { size: 'sm', attrs: 'data-leave' })}</div>` : ''}
+      </section>
+      <section class="gk-card cn-promo ${p.plus ? 'is-on' : ''}" data-rise>
+        <div class="cn-promo__head"><span class="cn-pref">${icon('sparkle')}${T('ร้านแนะนำพลัส')}</span>${C.sw(p.plus, T('เข้าร้านแนะนำพลัส'), `data-promo="plus" ${p.plus || p.recommended ? '' : 'disabled'}`)}</div>
+        <h2 class="cn-h3">${T('จ่ายเพื่ออยู่ก่อนร้านแนะนำอื่น')}</h2>
+        <p class="cn-p">${T('ร้านในพลัสอยู่ก่อนร้านแนะนำอื่นเมื่อลูกค้าเรียงแบบ "แนะนำ" ใช้ป้ายเดียวกัน และเขียนใต้ป้ายว่า "ร้านจ่ายเพื่ออันดับที่ดีขึ้น"')}</p>
+        <dl class="cn-kv cn-kv--money"><div class="is-total"><dt>${T('ค่าพลัสต่อการจองที่คืนรถแล้ว')}</dt><dd>${pct(p.plusRate ?? SETTINGS['plus.rate'])}</dd></div></dl>
+        <ul class="cn-terms"><li class="is-muted">${icon('info')}<span>${T('คิดจากค่าเช่าและบริการเสริมตอนจอง เช่น การจอง {a} ค่าพลัส {b}', { a: baht(750), b: `฿${(750 * (p.plusRate ?? SETTINGS['plus.rate'])).toFixed(2)}` })}</span></li>
+          <li class="is-muted">${icon('info')}<span>${T('เก็บในใบแจ้งหนี้รายเดือน ไม่หักจากเงินที่ลูกค้าจ่ายที่ร้าน และลูกค้าไม่จ่ายเพิ่ม')}</span></li>
+          <li class="is-muted">${icon('info')}<span>${T('คิดเฉพาะการจองใหม่ระหว่างอยู่ในพลัส ออกเมื่อไรก็ได้ การจองที่เกิดไปแล้วยังคิดเมื่อคืนรถ')}</span></li>
+          ${p.recommended || p.plus ? '' : `<li class="is-muted">${icon('close')}<span>${T('เข้าได้เมื่อร้านมีป้ายร้านแนะนำ')}</span></li>`}</ul>
       </section>
       <section class="gk-card cn-promo ${p.ads ? 'is-on' : ''}" data-rise>
         <div class="cn-promo__head"><span class="cn-adtag">${T('โฆษณา')}</span>${C.sw(p.ads, T('เปิดโฆษณาในผลการค้นหา'), 'data-promo="ads"')}</div>
@@ -110,6 +119,7 @@ const promote = {
     </div>
     ${C.card({ title: T('ลูกค้าเห็นอะไร'), body: `<ul class="cn-checks">
       <li>${icon('sparkle')}<span>${T('<b>ร้านแนะนำ</b>: ป้ายบนรูปร้าน ชี้แล้วมีคำอธิบายว่าร้านได้จากผลงาน 90 วัน')}</span></li>
+      <li>${icon('sparkle')}<span>${T('<b>พลัส</b>: ข้อความ "ร้านจ่ายเพื่ออันดับที่ดีขึ้น" ใต้ป้าย')}</span></li>
       <li>${icon('tag')}<span>${T('<b>โฆษณา</b>: ป้าย "โฆษณา" ข้างชื่อร้าน และลิงก์มี <code>rel="sponsored"</code>')}</span></li>
       <li>${icon('info')}<span>${T('ใต้แถบเรียงลำดับมีข้อความบอกว่าอันดับ "แนะนำ" คิดจากอะไร การเรียงตามราคา คะแนน และระยะทางไม่ได้รับผลจากเงินที่ร้านจ่าย')}</span></li></ul>` })}`;
   },
@@ -130,6 +140,7 @@ const promote = {
     C.bindSwitches(el, async (btn, on) => {
       const k = btn.dataset.promo; if (!k) return;
       try { await store.setPromo({ [k]: on }); } catch (err) { failed(err); app.refresh(); return; }
+      if (k === 'plus') { toast(on ? T('เข้าร้านแนะนำพลัสแล้ว') : T('ออกจากร้านแนะนำพลัสแล้ว'), { icon: on ? 'check' : 'pause' }); btn.closest('.cn-promo')?.classList.toggle('is-on', on); return; }
       toast(on ? T('เปิดโฆษณาในผลการค้นหาแล้ว') : T('ปิดโฆษณาแล้ว'), { icon: on ? 'check' : 'pause' });
       btn.closest('.cn-promo')?.classList.toggle('is-on', on);
     });

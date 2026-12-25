@@ -81,7 +81,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   /* a shop's PMS address may point inside the VPS only on a developer's machine */
   if (env.PMS_ALLOW_PRIVATE === '1') errors.push('PMS_ALLOW_PRIVATE must be off');
   /* closed for the launch (server/lib/switches.js, KickRent spec 3.9, 3.11 and 3.14 no. 17): opening any needs work first */
-  for (const key of ['PMS_LINKS', 'SELL_PLANS', 'SHOP_PAYOUTS']) if (env[key]?.trim()) errors.push(`${key} must not be set: it is not ready for real shops yet`);
+  for (const key of ['PMS_LINKS', 'SELL_PLANS', 'SHOP_PAYOUTS', 'INVOICE_CHECKOUT']) if (env[key]?.trim()) errors.push(`${key} must not be set: it is not ready for real shops yet`);
   /* nobody to take the booking fee: the API stops at start (server/lib/holds.js feePaymentsFrom). True of every setting until Beam is in */
   if (!feeProvider({ ...env, NODE_ENV: 'production' })) errors.push('FEE_PAYMENTS names no payment provider that is ready: bookings cannot be paid, so the API will not start (simulate is for test machines only)');
   if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');

@@ -24,6 +24,8 @@ export async function badgeSettings(tx, over = {}) {
 /* ---------- what travellers see: SQL over shop.shops s ---------- */
 /** the badge shows, and counts in the ranking: not while the shop is suspended or closing, nor with the whole thing off */
 export const SHOWN = (tx) => tx`(s.is_recommended and s.status = 'active' and coalesce((select value = 'true'::jsonb from sys.settings where key = 'badge.on'), true))`;
+/** ร้านแนะนำพลัส: only with the badge showing */
+export const PLUS = (tx) => tx`(s.in_plus and ${SHOWN(tx)})`;
 /** "ร้านใหม่": the day the team opened the shop is day 1, in Thai time */
 export const IS_NEW = (tx) => tx`coalesce((now() at time zone 'Asia/Bangkok')::date - (s.listed_at at time zone 'Asia/Bangkok')::date
   < coalesce((select (value #>> '{}')::int from sys.settings where key = 'badge.new_shop_days'), 60), false)`;
@@ -40,16 +42,16 @@ const BELL = {
   removed: ['ทีมงานถอดป้ายร้านแนะนำ', '{reason}'],
 };
 export const dayText = (iso, lang) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
-async function tellOwners(tx, shop, kind, { n = null, lim = null, fails = [], endsOn = null, reason = null } = {}) {
+async function tellOwners(tx, shop, kind, { n = null, lim = null, fails = [], endsOn = null, reason = null, plus = false } = {}) {
   const owners = await tx`select u.id, lower(u.email::text) as email, u.language from shop.shop_members m join core.users u on u.id = m.user_id
     where m.shop_id = ${shop.id} and m.role = 'owner' and m.archived_at is null and u.archived_at is null`;
   for (const o of owners) {
     const lang = o.language === 'en' ? 'en' : 'th', T = (th, vars) => translate(lang, th, vars);
     const failing = n ? criteria(n, lim, T).filter((x) => fails.includes(x.key)).map(({ name, need, have }) => ({ name, need, have })) : [];
     const vars = { day: endsOn ? dayText(endsOn, lang) : '', what: failing.map((x) => x.name).join(', '), reason: reason ?? '' };
-    await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link) values (${o.id}, ${shop.id}, 'system', ${T(BELL[kind][0], vars)}, ${T(BELL[kind][1], vars).slice(0, 1000)}, ${LINK})`;
+    await tx`insert into core.notifications (user_id, shop_id, kind, title, body, link) values (${o.id}, ${shop.id}, 'system', ${T(BELL[kind][0], vars)}, ${`${T(BELL[kind][1], vars)}${plus ? ` · ${T('ร้านออกจากร้านแนะนำพลัสด้วย')}` : ''}`.slice(0, 1000)}, ${LINK})`;
     if (o.email && !/\.invalid$/.test(o.email)) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${`email.shop_badge_${kind}`}, 'shop.shops', ${shop.id},
-      ${tx.json({ to: o.email, lang, shopName: (lang === 'en' && shop.nameEn) || shop.nameTh, ...(failing.length && { failing }), ...(endsOn && { endsOn }), ...(reason && { reason }) })})`;
+      ${tx.json({ to: o.email, lang, shopName: (lang === 'en' && shop.nameEn) || shop.nameTh, ...(failing.length && { failing }), ...(endsOn && { endsOn }), ...(reason && { reason }), ...(plus && { plus }) })})`;
   }
 }
 const note = (tx, shopId, action, { after = null, reason = null, actor = null } = {}) => tx`
@@ -66,7 +68,7 @@ export async function checkShops(tx, ids, { actor = null, warn = true, end = fal
   const lim = limitsOf(await badgeSettings(tx)), did = { given: 0, warned: 0, cleared: 0, ended: 0 };
   if (!ids.length) return did;
   await tx`select id from shop.shops where id = any(${ids}::uuid[]) order by id for no key update`;
-  const shops = await tx`select s.id, s.name_th, s.name_en, s.is_recommended as has, s.status, b.warned_at, b.ends_on::text, b.removed_at,
+  const shops = await tx`select s.id, s.name_th, s.name_en, s.is_recommended as has, s.in_plus as plus, s.status, b.warned_at, b.ends_on::text, b.removed_at,
       (now() at time zone 'Asia/Bangkok')::date::text as today
     from shop.shops s left join shop.shop_badges b on b.shop_id = s.id where s.id = any(${ids}::uuid[]) order by s.id`;
   const all = await numbersOf(tx, ids, lim);
@@ -89,8 +91,8 @@ export async function checkShops(tx, ids, { actor = null, warn = true, end = fal
     did[act]++;
     if (act === 'given') await tx`update shop.shops set is_recommended = true where id = ${s.id}`;
     if (act === 'ended') await tx`update shop.shops set is_recommended = false, in_plus = false where id = ${s.id}`;
-    await note(tx, s.id, `shop.badge_${act}`, { actor, after: { ...(fails.length && { failing: fails }), ...(act === 'warned' && { endsOn: row.endsOn }) } });
-    if (act !== 'cleared') await tellOwners(tx, s, act, { n, lim, fails, endsOn: row.endsOn ?? null });
+    await note(tx, s.id, `shop.badge_${act}`, { actor, after: { ...(fails.length && { failing: fails }), ...(act === 'warned' && { endsOn: row.endsOn }), ...(act === 'ended' && s.plus && { leftPlus: true }) } });
+    if (act !== 'cleared') await tellOwners(tx, s, act, { n, lim, fails, endsOn: row.endsOn ?? null, plus: act === 'ended' && s.plus });
   }
   return did;
 }
@@ -143,15 +145,15 @@ export async function ruleChanged(tx, actor) {
 
 /** the team takes the badge off, and it stays off. A shop without one may be kept from getting it the same way */
 export async function removeBadge(tx, shopId, reason, actor) {
-  const [s] = await tx`select id, name_th, name_en, is_recommended as has from shop.shops where id = ${shopId} and archived_at is null for no key update`;
+  const [s] = await tx`select id, name_th, name_en, is_recommended as has, in_plus as plus from shop.shops where id = ${shopId} and archived_at is null for no key update`;
   if (!s) return null;
   const [b] = await tx`select removed_at from shop.shop_badges where shop_id = ${shopId}`;
   if (b?.removedAt) return { already: true };
   const row = { removedAt: new Date(), removedReason: reason, removedBy: actor, warnedAt: null, endsOn: null, ...(s.has && { endedAt: new Date() }) };
   await tx`insert into shop.shop_badges ${tx({ shopId, ...row })} on conflict (shop_id) do update set ${tx(row)}`;
   await tx`update shop.shops set is_recommended = false, in_plus = false where id = ${shopId}`;
-  await note(tx, shopId, 'shop.badge_removed', { actor, reason });
-  if (s.has) await tellOwners(tx, s, 'removed', { reason });
+  await note(tx, shopId, 'shop.badge_removed', { actor, reason, ...(s.plus && { after: { leftPlus: true } }) });
+  if (s.has) await tellOwners(tx, s, 'removed', { reason, plus: s.plus });
   return { had: s.has };
 }
 /** ...and lifts that: the shop gets the badge at the next pass if it passes */
@@ -163,13 +165,13 @@ export async function allowBadge(tx, shopId, reason, actor) {
 }
 
 /* ---------- one shop's page: worked out as it is opened ---------- */
-const stateOf = (s, b, st) => ({ on: !!st['badge.on'], has: s.has, shown: s.has && s.status === 'active' && !!st['badge.on'], givenAt: b?.givenAt ?? null, warnedAt: b?.warnedAt ?? null, endsOn: b?.endsOn ?? null,
+const stateOf = (s, b, st) => ({ on: !!st['badge.on'], has: s.has, plus: s.plus, shown: s.has && s.status === 'active' && !!st['badge.on'], givenAt: b?.givenAt ?? null, warnedAt: b?.warnedAt ?? null, endsOn: b?.endsOn ?? null,
   removedAt: b?.removedAt ?? null, removedReason: b?.removedReason ?? null });
 const LATE = ({ kind, ref, threadId, since, doneAt, byTeam }) => ({ kind, ...(ref && { ref }), ...(threadId && { threadId }), since, doneAt, ...(byTeam && { byTeam }) });
 /** as the shop itself (RLS): its numbers through functions that answer for its own shop only */
 export async function myBadge(tx, shopId) {
   const st = await badgeSettings(tx), lim = limitsOf(st);
-  const [s] = await tx`select is_recommended as has, status from shop.shops where id = ${shopId}`;
+  const [s] = await tx`select is_recommended as has, in_plus as plus, status from shop.shops where id = ${shopId}`;
   const [b] = await tx`select given_at, warned_at, ends_on::text, removed_at, removed_reason from shop.shop_badges where shop_id = ${shopId}`;
   const [n] = await tx`select * from shop.my_badge_numbers(${lim.days}, ${lim.returnHours}, ${lim.chatHours})`;
   const late = await tx`select * from shop.my_badge_late(${lim.days}, ${lim.returnHours}, ${lim.chatHours})`;
@@ -178,7 +180,7 @@ export async function myBadge(tx, shopId) {
 /** for the back office */
 export async function badgeOf(tx, shopId) {
   const st = await badgeSettings(tx), lim = limitsOf(st);
-  const [s] = await tx`select is_recommended as has, status from shop.shops where id = ${shopId}`;
+  const [s] = await tx`select is_recommended as has, in_plus as plus, status from shop.shops where id = ${shopId}`;
   const [b] = await tx`select b.given_at, b.ended_at, b.warned_at, b.ends_on::text, b.removed_at, b.removed_reason, b.checked_at, u.display_name as removed_by
                        from shop.shop_badges b left join core.users u on u.id = b.removed_by where b.shop_id = ${shopId}`;
   const n = (await numbersOf(tx, [shopId], lim)).get(shopId);
