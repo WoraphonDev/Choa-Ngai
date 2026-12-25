@@ -27,11 +27,12 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   if (env.OUTBOX === 'off') errors.push('OUTBOX must be enabled');
   const notHere = (keys, why) => { for (const key of keys) if (env[key]?.trim()) errors.push(`${key} must not be set ${why}`); };
   if (service === 'admin') {
-    notHere(['DATABASE_URL', 'DATABASE_WORKER_URL', 'PMS_SECRET_KEY', 'PIN_HASH_KEY', 'S3_SECRET_ACCESS_KEY', 'RESEND_API_KEY', 'GOOGLE_CLIENT_SECRET',
+    notHere(['DATABASE_URL', 'DATABASE_WORKER_URL', 'PMS_SECRET_KEY', 'PIN_HASH_KEY', 'RESEND_API_KEY', 'GOOGLE_CLIENT_SECRET',
       'LINE_CHANNEL_SECRET', 'STRIPE_CHECKOUT_KEY', 'STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD'], 'in the back office container');
     return adminChecks(env, errors, warnings, httpsUrl, requireValue);
   }
-  if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD'], 'in the API container');
+  if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD',
+    'ADMIN_S3_SECRET_ACCESS_KEY'], 'in the API container');
   const site = httpsUrl('PUBLIC_URL'), auth = httpsUrl('BETTER_AUTH_URL'), adminUrl = httpsUrl('ADMIN_URL');
   for (const key of ['DATABASE_URL', 'DATABASE_WORKER_URL', ...(admin ? ['DATABASE_ADMIN_URL'] : [])]) {
     if (requireValue(key)) {
@@ -49,18 +50,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
       if (url && url.hostname !== rp && !url.hostname.endsWith('.' + rp)) errors.push(`PASSKEY_RP_ID must cover ${name}`);
     }
   }
-  if (env.STORAGE !== 's3') errors.push('Set STORAGE=s3 for shared production storage');
-  else {
-    for (const key of ['S3_BUCKET', 'S3_PRIVATE_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) requireValue(key);
-    // Codex: match the runtime's HTTP(S) endpoint check without logging its value.
-    if (requireValue('S3_ENDPOINT')) {
-      let protocol;
-      try { protocol = new URL(env.S3_ENDPOINT.trim()).protocol; } catch { /* reported below */ }
-      if (!['http:', 'https:'].includes(protocol)) errors.push('S3_ENDPOINT must be an HTTP(S) URL');
-    }
-    httpsUrl('UPLOAD_PUBLIC_URL');
-    if (env.S3_BUCKET && env.S3_BUCKET === env.S3_PRIVATE_BUCKET) errors.push('Public and private buckets must differ');
-  }
+  storage(env, errors, httpsUrl, requireValue);
   if (env.RESEND_API_KEY && !env.MAIL_FROM?.trim()) errors.push('MAIL_FROM is required when RESEND_API_KEY is configured');
   if (!env.RESEND_API_KEY) warnings.push('Email delivery needs RESEND_API_KEY and MAIL_FROM');
   for (const provider of ['GOOGLE', 'LINE']) {
@@ -83,7 +73,15 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
     if (Number(env[key])) warnings.push(`${key} is set: it replaces the setting ${setting}, so changing that one in the back office does nothing. Remove it`);
   }
   otherMails(env, warnings);
-  if (admin) adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls: false });
+  if (admin) {
+    adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls: false });
+    if (env.STORAGE?.trim().toLowerCase() === 's3') {
+      for (const key of ['ADMIN_S3_ACCESS_KEY_ID', 'ADMIN_S3_SECRET_ACCESS_KEY']) requireValue(key);
+      if (env.ADMIN_S3_ACCESS_KEY_ID?.trim() && env.ADMIN_S3_ACCESS_KEY_ID.trim() === env.S3_ACCESS_KEY_ID?.trim()) {
+        errors.push('ADMIN_S3_ACCESS_KEY_ID must be a key of its own, not the API\'s (S3_ACCESS_KEY_ID)');
+      }
+    }
+  }
   if (service === 'all' && env.BACKUP_BUCKET?.trim() && (env.BACKUP_PASSPHRASE || '').length < 24) {
     errors.push('BACKUP_PASSPHRASE must have at least 24 characters: copies are encrypted before going to R2');
   }
@@ -111,6 +109,25 @@ function proxies(env, errors) {
   if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and Caddy)');
 }
 
+/* where files go. Both containers get the same buckets, each with a key of its own: the back office's is ADMIN_S3_* in
+   deploy/.env and S3_* inside its container, so a missing one is named both ways there */
+function storage(env, errors, httpsUrl, requireValue, { backOffice = false } = {}) {
+  if (env.STORAGE?.trim().toLowerCase() !== 's3') { errors.push('Set STORAGE=s3 for shared production storage'); return; }
+  for (const key of ['S3_BUCKET', 'S3_PRIVATE_BUCKET']) requireValue(key);
+  for (const key of ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) {
+    if (!backOffice) requireValue(key);
+    else if (!env[key]?.trim()) errors.push(`Missing ${key} (ADMIN_${key} in deploy/.env)`);
+  }
+  // Codex: match the runtime's HTTP(S) endpoint check without logging its value.
+  if (requireValue('S3_ENDPOINT')) {
+    let protocol;
+    try { protocol = new URL(env.S3_ENDPOINT.trim()).protocol; } catch { /* reported below */ }
+    if (!['http:', 'https:'].includes(protocol)) errors.push('S3_ENDPOINT must be an HTTP(S) URL');
+  }
+  httpsUrl('UPLOAD_PUBLIC_URL');
+  if (env.S3_BUCKET && env.S3_BUCKET === env.S3_PRIVATE_BUCKET) errors.push('Public and private buckets must differ');
+}
+
 /* a Stripe key with its mode: both or neither, the key of that mode (sk_live_… for live), live in production */
 function stripe(env, errors, pairs) {
   for (const [keyName, modeName] of pairs) {
@@ -129,6 +146,7 @@ function adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls = tru
     if (env.DEV_LOGIN === '1') errors.push('DEV_LOGIN must be off');
     httpsUrl('ADMIN_URL');
     proxies(env, errors);
+    storage(env, errors, httpsUrl, requireValue, { backOffice: true });
     if (requireValue('BETTER_AUTH_SECRET') && env.BETTER_AUTH_SECRET.length < 32) errors.push('BETTER_AUTH_SECRET must have at least 32 characters');
     if (requireValue('DATABASE_ADMIN_URL')) {
       try { if (!['postgres:', 'postgresql:'].includes(new URL(env.DATABASE_ADMIN_URL).protocol)) throw new Error(); }

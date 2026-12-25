@@ -231,7 +231,7 @@ td:first-child{white-space:nowrap}
     ['STORAGE · UPLOAD_DIR', 'ไม่บังคับ', 'ทั้งสองเซิร์ฟเวอร์ · ไม่ใส่ = เก็บบนดิสก์ (UPLOAD_DIR ค่าเริ่มต้น ./uploads) · s3 = เก็บใน bucket ที่ใช้ S3 API ได้ (R2, S3, MinIO)'],
     ['S3_ENDPOINT · S3_REGION · S3_BUCKET', 'เมื่อ STORAGE=s3', 'ที่อยู่ S3 API · region (ไม่ใส่ = auto) · bucket ของรูปร้าน (เปิดสาธารณะ) · ขาดค่าที่ต้องใช้ API ไม่ยอมเริ่ม'],
     ['S3_PRIVATE_BUCKET', 'เมื่อ STORAGE=s3', 'bucket ของเอกสารส่วนตัวที่ร้านส่งตอนสมัคร ต้องปิดไว้และห้ามชื่อเดียวกับ S3_BUCKET · ไม่ใส่ = ยังเก็บเอกสารส่วนตัวไม่ได้'],
-    ['S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY', 'เมื่อ STORAGE=s3', 'คีย์ที่อ่านเขียนเฉพาะ bucket ข้างบน'],
+    ['S3_ACCESS_KEY_ID · S3_SECRET_ACCESS_KEY', 'เมื่อ STORAGE=s3', 'คีย์ที่อ่านเขียนเฉพาะ bucket ข้างบน · บน VPS หลังบ้านใช้คีย์แยกของตัวเอง: ADMIN_S3_ACCESS_KEY_ID · ADMIN_S3_SECRET_ACCESS_KEY ใน deploy/.env'],
     ['UPLOAD_PUBLIC_URL', 'เมื่อ STORAGE=s3', 'ที่อยู่สาธารณะที่หน้าเว็บโหลดรูปจาก bucket'],
     ['GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET', 'ไม่บังคับ', 'มีแล้วปุ่ม Google ขึ้น · ทีมงานใช้เข้าหลังบ้านได้ด้วย (อีเมลตรงกับรายชื่อทีม) เฉพาะเมื่อไม่ได้ตั้ง ADMIN_URL'],
     ['LINE_CHANNEL_ID · LINE_CHANNEL_SECRET', 'ไม่บังคับ', 'มีแล้วปุ่ม LINE ขึ้น'],

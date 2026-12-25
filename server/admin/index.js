@@ -6,14 +6,17 @@ import { connect } from '../db.js';
 import { createAdminApp } from './app.js';
 import { listenHost } from '../lib/listen-host.js';
 import { proxyHops } from '../lib/client-ip.js';
+import { adminStorageFromEnv } from '../lib/storage.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
 if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
 proxyHops(env);   // no TRUST_PROXY in production: the team's history would keep the proxy's address for everyone (lib/client-ip.js)
 if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
+/* the API's storage, or stop here: nothing set in production, or STORAGE=s3 with a setting missing (lib/storage.js) */
+const storage = adminStorageFromEnv(env);
 const db = connect(env.DATABASE_ADMIN_URL, { max: 4 });
-const app = createAdminApp({ db, secret: env.BETTER_AUTH_SECRET, devLogin });
+const app = createAdminApp({ db, secret: env.BETTER_AUTH_SECRET, devLogin, storage });
 const port = Number(env.ADMIN_PORT || 8789);
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`หลังบ้าน API ที่ http://localhost:${info.port}/api/admin${devLogin ? ' · DEV_LOGIN: ไม่บังคับ passkey' : ''}`));
 
