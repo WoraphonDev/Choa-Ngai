@@ -54,19 +54,32 @@ export const onReauth = (fn) => { reauth = fn; };
 
 /** fetch /api/<path> as JSON with the session cookie; errors become ApiError { status, code }.
     403 reauth_required: confirm it is you (src/reauth.js), then the same request once more */
-export async function api(path, { method = 'GET', body, shop, again = false } = {}) {
+export async function api(path, { method = 'GET', body, shop, key, again = false } = {}) {
   const r = await fetch(`/api${path}`, {
     method, credentials: 'same-origin',
-    headers: { ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }), ...(shop && { 'x-shop-id': shop }) },
+    headers: { ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }), ...(shop && { 'x-shop-id': shop }), ...(key && { 'idempotency-key': key }) },
     body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,   // a FormData: files (shop photos)
   });
   const json = await r.json().catch(() => ({}));
   if (r.status === 403 && json?.error === 'reauth_required' && reauth && !again) {
-    if (await reauth({ path, method })) return api(path, { method, body, shop, again: true });
+    if (await reauth({ path, method })) return api(path, { method, body, shop, key, again: true });
     throw new ApiError(403, { error: 'reauth_cancelled' });
   }
   if (!r.ok) throw new ApiError(r.status, json);
   return json;
+}
+
+/* a booking sent twice is made once (bug ลค-08; server/lib/request-key.js): the same content sent again, because the answer
+   never came, carries the key it had. Another content, or the next booking after one that was made, gets a new one */
+const sent = new Map();
+const randomKey = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;   // a UUID, also where crypto.randomUUID is not (a page over plain http)
+  return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join(''); };
+export async function postOnce(path, body, as = path) {
+  const text = JSON.stringify(body);
+  if (sent.get(as)?.text !== text) sent.set(as, { text, key: randomKey() });
+  const r = await api(path, { method: 'POST', body, key: sent.get(as).key });
+  sent.delete(as);
+  return r;
 }
 
 /** POST a FormData (a file) to /api/<path> with upload progress (fetch has none): progress(0…1), signal aborts.
@@ -145,6 +158,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
   id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pinOf(b.refNo), shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
+  shopPhone: b.shopPhone || '',   // only once the booking is confirmed
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
   from: dayTh(b.pickAt), to: dayTh(b.returnAt), pick: timeTh(b.pickAt), drop: timeTh(b.returnAt), days: b.rentalDays,
@@ -160,6 +174,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
   freeCancelUntil: b.freeCancelUntil,
+  bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088
   rules: b.rules || null, rulesAsBooked: !!b.rulesAsBooked,   // the shop's rules as booked (0065): the booking page and the return's charges
   packageOff: baht(b.packageDiscount) || 0, package: b.packageId ? { id: b.packageId } : null,   // booked as a package: its discount (0026)
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */

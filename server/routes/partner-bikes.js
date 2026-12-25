@@ -73,7 +73,7 @@ export function bikesRoutes(r, { asShop, audit, storage, manager }) {
   /* ---------- the hand-over of one booking ---------- */
   const bookingOf = async (tx, c) => {
     const [b] = await tx`select id, status, bike_count, deposit_amount from booking.bookings
-                         where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} and status <> 'awaiting_payment'`;
+                         where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} and not unconfirmed and status <> 'awaiting_payment'`;
     return b || fail(404, 'unknown_booking');
   };
 

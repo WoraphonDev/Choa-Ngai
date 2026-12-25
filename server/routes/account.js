@@ -114,7 +114,10 @@ export function accountRoutes(sql, worker) {
     const uid = userId(c);
     needFresh(c);   // a sign-in in the last few minutes: not from a browser someone else got into (pentest round 2, M11)
     await as(c, async (tx) => {
-      const [busy] = await tx`select count(*)::int as n from booking.bookings where customer_id = ${uid} and status in ('confirmed', 'picked_up')`;
+      /* a booking still being paid for and a trip still to go on count too: closed, nobody could cancel them any more, and the
+         seats would stay taken (bug ลค-16). A trip whose day has passed does not: the shop may never mark who came */
+      const [busy] = await tx`select (select count(*) from booking.bookings where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed', 'picked_up'))::int
+        + (select count(*) from tour.bookings where customer_id = ${uid} and status = 'confirmed' and start_at > now())::int as n`;
       if (busy.n) fail(409, 'active_bookings', { count: busy.n });
       const shops = await tx`select * from app.my_shops()`;
       if (shops.length) fail(409, 'shop_member', { shops: shops.map((s) => s.slug) });

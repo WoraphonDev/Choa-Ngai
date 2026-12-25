@@ -122,6 +122,8 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | POST | `/api/bookings` | จอง (ดูตัวอย่างด้านล่าง) · ตัดรถว่างทุกวันในธุรกรรมเดียว ถ้าไม่พอได้ `409 sold_out` · ตอบ PIN ครั้งเดียว |
 | GET | `/api/me/bookings?tab=upcoming\|past\|cancelled` | การจองของฉัน |
 | GET | `/api/bookings/:ref` | รายละเอียดการจอง พร้อม `cancelFeeNow` (ถ้ายกเลิกตอนนี้เสียเท่าไร) · ชื่อภาษาอังกฤษ `shopNameEn`, `planNameEn`, `addons[].nameEn` และ `customerLanguage` (ภาษาของอีเมลถึงลูกค้า) |
+| GET | `/api/bookings/:ref/payment` | สถานะการจ่ายค่าจอง (0088) `{ refNo, status, feePayment, payTotal, payAtShopAmount, items, trips, simulate, ... }` · `feePayment: { status: awaiting\|paid\|expired\|unpaid, amount, paidAmount, paidAt, expiresAt, leftSeconds }` · นับถอยหลังจาก `leftSeconds` ไม่ใช่นาฬิกาเครื่องลูกค้า |
+| POST | `/api/bookings/:ref/simulate-payment` | **เครื่องทดลองเท่านั้น** (`FEE_PAYMENTS=simulate`) จำลองว่าจ่ายค่าจองแล้ว → การจองที่ยืนยันแล้วพร้อม `pin` และ `tourBookings: [{ ref, pin }]` · 409 `payment_expired`, `payment_not_needed` · เครื่องจริงไม่มีเส้นทางนี้ (404) |
 | POST | `/api/bookings/:ref/cancel` `{ reason? }` | ยกเลิก คิดค่าธรรมเนียมตามแพ็กเกจ แล้วคืนรถเข้าระบบ |
 | POST | `/api/bookings/:ref/addons` `{ addons: [code], deliveryAddress?, arrivalNote? }` | เพิ่มบริการเสริมในการจองที่ยืนยันแล้ว ถึง 2 ชม. ก่อนรับรถ (0025) จ่ายที่ร้าน: ยอดเข้า `totalAmount` และ `payAtShopAmount` · `200 { booking, added, amount }` · `409 too_late \| not_changeable \| addon_already_booked` · `422 unknown_addon \| delivery_address_required` |
 | GET | `/api/bookings/:ref/change-dates?from=&to=&pick=&drop=` | ถ้าเปลี่ยนเป็นวันนี้: ว่างไหม (`available`, `short` = รุ่นที่ไม่พอ) ยอดใหม่ (`totalAmount`, `difference`) · รถของการจองนี้เองนับเป็นว่างให้ตัวเอง · ไม่เปลี่ยนอะไร |
@@ -165,6 +167,16 @@ POST /api/bookings
 - `PMS_LINKS` ทุกคำขอ `/api/partner/pms*` ตอบ 409 `pms_closed` (เว้น `/pms/calendar` ที่ตอบรายการว่าง) · webhook ตอบ 404 · ไม่มีงานเข้าคิว และงานที่ค้างจบเองโดยไม่ส่งอะไรออก
 - `GET /api/config` มี `pms: true` และ `plans: [...]` เฉพาะเมื่อเปิด หน้าเว็บจึงซ่อนเมนูและตัวเลือกเมื่อไม่มีสองช่องนี้
 
+**กันรถระหว่างรอจ่ายค่าจอง (0088, `server/lib/holds.js`):** `POST /api/bookings` ตอบการจองสถานะ `awaiting_payment` ไม่มี PIN และไม่ส่งอีเมล รถและที่นั่งทริปถูกกันไว้ `booking.hold_minutes` นาที (15)
+- จ่ายก่อน `feePayment.expiresAt` = `confirmed` ได้ PIN อีเมล และร้านได้แจ้งเตือน · ถึงเวลานั้นพอดีหรือหลังจากนั้น = `payment_expired` (แยกจาก `cancelled`) รถว่างทันที ลูกค้าได้อีเมล `email.booking_payment_expired` 1 ฉบับ
+- ทุกคำขอเรียก `booking.expire_due()` ก่อน (`server/db.js`) จึงไม่ต้องรองานเบื้องหลัง · ตัดสินด้วยเวลาฐานข้อมูล · ยืนยันได้ทาง `booking.confirm_paid` เท่านั้น
+- `POST /api/tour-bookings` พร้อม `bikeRef` ของการจองที่รอจ่าย ตอบสถานะ `awaiting_payment` เหมือนกัน และยืนยันหรือปล่อยพร้อมรถ · วันทริปต้องอยู่ในวันเช่า (422 `trip_outside_rental`)
+- ต้องจองก่อนรับรถ `booking.lead_hours` ชั่วโมง (1) พอดีได้ น้อยกว่าตอบ 422 `too_soon` `{ hours }` · ใช้กับการเลื่อนเวลารับรถให้เร็วขึ้นด้วย
+- เพดาน `booking.max_open_*` นับการจองที่รอจ่ายและที่ยืนยันแล้ว
+- ไม่มีผู้รับค่าจอง (`FEE_PAYMENTS`) ตอบ 503 `fee_payments_off` ไม่กันรถและไม่ยืนยันให้ฟรี
+
+**กันจองซ้ำ (0089):** ส่ง header `Idempotency-Key: <uuid>` กับ `POST /api/bookings` และ `POST /api/tour-bookings` · ส่งซ้ำด้วยรหัสและเนื้อหาเดิมได้การจองเดิม (201) · รหัสเดิมเนื้อหาต่าง 409 `request_key_used` · รหัสผูกกับบัญชี และคำขอที่ถูกปฏิเสธไม่เก็บรหัส
+
 **ค่าจอง (0085, `server/lib/booking-fee.js`):** ลูกค้าจ่ายให้แพลตฟอร์ม แยกจากค่าเช่าที่จ่ายที่ร้าน · รอบนี้คิดและบันทึก ยังไม่เก็บเงิน · เงินเป็นสตางค์
 - ทุกราคาของรถมี `bookingFee: { amount, saved }` และ `payTotal` (ค่าเช่า + ค่าจอง) ข้างราคาเดิม: แต่ละแพ็กเกจใน `/api/search` (รวม `cheapest`) และ `/api/shops/:slug` เมื่อใส่วันที่ · `saved` = ส่วนลดเช่าซ้ำร้านเดิม (0 = ไม่มี) · จด VAT แล้วมี `vatAmount`, `netAmount` ด้วย · ไม่มีอัตราเป็น % ในคำตอบใด
 - ไม่ใส่วันที่ (`/api/shops`, `/api/shops/:slug`): แต่ละรุ่นมี `oneDay: { totalAmount, bookingFee, payTotal }` ของการเช่า 1 คัน 1 วันที่ราคาปกติ
@@ -192,8 +204,8 @@ POST /api/bookings
 | GET | `/api/partner/invoices/:id/pdf` | ดาวน์โหลด PDF ฉบับที่ออกไว้ของร้านตาม X-Shop-Id |
 | GET | `/api/partner/commission-report?month=YYYY-MM&offset=0` | รายงานค่าคอมมิชชันจากการจองคืนรถแล้วของร้าน ใช้เดือนที่คืนจริงเวลาไทย ผล `{ month, rows, total }` ไม่ใช่ใบแจ้งหนี้ |
 | GET | `/api/partner/overview` | ยอดจองและรายได้ 30 วัน รับรถวันนี้ คืนรถที่ถึงกำหนด รถที่ออกวันนี้ การจองซ้อน |
-| GET | `/api/partner/bookings?status=&from=&to=&limit=&offset=` | รายการการจอง |
-| GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง |
+| GET | `/api/partner/bookings?status=&from=&to=&limit=&offset=` | รายการการจอง · `holds: [{ status, pickAt, returnAt, rentalDays, bikeCount, bikes, customer }]` = รถที่กันไว้ระหว่างลูกค้าจ่ายค่าจอง (และที่หมดเวลาใน 7 วัน) เห็นเท่านี้ ไม่มีเลขการจอง นามสกุล หรือเบอร์ (0088) |
+| GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง · ยังไม่จ่ายค่าจองตอบแค่ข้อมูลเดียวกับ `holds` พร้อม `limited: true` |
 | POST | `/api/partner/bookings/:ref/check-pin` | `{ pin }` → `{ ok }` ตรวจ PIN ที่ลูกค้าแจ้งตอนรับรถ (เก็บแค่ hash จึงตรวจที่เซิร์ฟเวอร์) |
 | POST | `/api/partner/bookings/:ref/pickup` · `/return` · `/no-show` | ลูกค้ารับรถ คืนรถ ไม่มารับ (ไม่มารับ = คืนรถเข้าระบบ) · pickup รับ `{ pin }` ได้: PIN ผิดตอบ 422 `wrong_pin` ไม่มี PIN = ร้านตรวจบัตรแทน บันทึก `pinChecked` ใน booking_events |
 | GET | `/api/partner/bookings/:ref/handover` | `{ handover, photos, bikes, teamReturn }` บันทึกส่งมอบ · `teamReturn: { at, reason }` เมื่อทีมงานกดคืนรถแทน (0087) แล้ว `handover.closedAt` มีค่า และตัวเลขตอนรับคืนเป็น null = ไม่ได้บันทึก |

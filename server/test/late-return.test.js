@@ -16,6 +16,7 @@ import { createAuth } from '../better-auth.js';
 import { createStorage } from '../lib/storage.js';
 import { createReminders } from '../reminders.js';
 import { render } from '../messages.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -24,10 +25,10 @@ const reason = 'โทรยืนยันกับร้านแล้ว';
 
 describe('a return the shop forgot to record', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, adminDb, auth, app, admin, storage, dir, owner, staff, traveller, shopId, scoopy, reminders;
-  const call = async (path, { token = owner, shop = shopId, on = app, ...init } = {}) => {
+  const call = paying(async (path, { token = owner, shop = shopId, on = app, ...init } = {}) => {
     const res = await on.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => ({})) };
-  };
+  });
   const adm = (path, init) => call(`/admin${path}`, { token: staff, shop: null, on: admin, ...init });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email }, token: null, shop: null })).json.token;
   const returnFor = (ref, body = { reason }, init = {}) => adm(`/bookings/${ref}/return`, { method: 'POST', body, ...init });

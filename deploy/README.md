@@ -161,6 +161,8 @@ for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=
   ตัวจำกัดการเดา PIN การส่งรหัส และคลิกโฆษณา จะนับทุกคนรวมเป็นคนเดียว
   หลังบ้าน (`admin`) ใช้ค่าเดียวกันและไม่เริ่มเหมือนกันถ้าไม่ตั้ง เพราะประวัติทีมงานจะบันทึก IP ของ proxy แทนของคนทำ
 
+- `FEE_PAYMENTS` = ผู้รับค่าจอง ต้องมีก่อน API จึงเริ่ม ตอนนี้ยังไม่มีค่าที่ใช้ได้ ดูหัวข้อ "ผู้รับค่าจอง" ก่อนทำข้อ 7
+
 **สำรอง `.env` ไว้นอก VPS** เช่น ในตัวจัดการรหัสผ่าน ถ้า `.env` หาย กุญแจของระบบที่สุ่มไว้จะหายไปด้วย
 
 ### 7. เริ่มระบบ
@@ -265,7 +267,7 @@ docker compose run --rm --entrypoint sh -v chounngang_backups:/restore backup-up
 
 ## ทดลองทั้งชุดในเครื่องก่อนมีโดเมน
 ```bash
-cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · ADMIN_URL=http://admin.localhost:8080 · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk
+cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · ADMIN_URL=http://admin.localhost:8080 · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk · NODE_ENV=development · FEE_PAYMENTS=simulate
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 ```
 เปิด `http://localhost:8080` (เว็บหลัก) `http://partner.localhost:8080` (เว็บร้าน) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง
@@ -286,6 +288,36 @@ cd deploy
 - ไม่เปลี่ยน: การจองที่ทำไปแล้ว (คงอัตราตอนจอง) · ไม่ส่งอีเมลถึงร้าน
 - สั่งซ้ำได้ ครั้งที่สองไม่มีอะไรเปลี่ยน · ค่าเดิมอยู่ใน `sys.audit_log` (`shop.commission_launch`) · ย้อนแล้วค่าที่มีคนแก้หลังจากนั้นคงไว้และพิมพ์บอก
 - เครื่องทดลองที่ไม่ใช้ docker: ตั้ง `DATABASE_OWNER_URL` เป็นที่อยู่ฐานข้อมูลของ role เจ้าของตาราง
+
+## ผู้รับค่าจอง: api ไม่เริ่มถ้ายังไม่มี
+
+การจองยืนยันเมื่อจ่ายค่าจองแล้วเท่านั้น (0088, `server/lib/holds.js`) เครื่องจริงที่ไม่มีผู้รับเงินจึงเปิดไม่ได้ ตอนนี้ยังไม่มีค่า `FEE_PAYMENTS` ที่ใช้บนเครื่องจริงได้ จนกว่างาน Beam จะเสร็จ **ห้าม deploy รอบ 1 ก่อนหน้านั้น**
+
+- สิ่งที่จะเห็น: container `api` เริ่มแล้วหยุดซ้ำ (`docker compose ps` ขึ้น Restarting) และ `docker compose logs api` ขึ้น `No payment provider for the booking fee: the API does not start on a real site without one` · `check-production-config` ขึ้น `FEE_PAYMENTS names no payment provider that is ready` · หลังบ้าน (`admin`) เปิดได้ตามปกติ
+- ถ้าเผลอ deploy: กลับไปใช้ image รุ่นก่อนหน้า ฐานข้อมูลที่รัน 0088 แล้วใช้กับโค้ดเดิมได้ (ดูหัวข้อถัดไป)
+- `FEE_PAYMENTS=simulate` ใช้ได้เฉพาะเครื่องทดลอง บนเครื่องจริงไม่มีเส้นทางจำลองการจ่าย (404) ไม่ว่าจะตั้งอะไร
+
+### ถอยการกันรถระหว่างรอจ่ายกลับ (0088, 0089)
+
+```bash
+cd deploy
+docker compose stop api admin     # ไม่ให้มีการจองใหม่ระหว่างทำ
+./rollback-holds.sh               # ซ้อม: พิมพ์การจองที่จะเปลี่ยน ไม่บันทึกอะไร
+./rollback-holds.sh --apply       # ทำจริง ในธุรกรรมเดียว
+# แล้วเปิด image รุ่นก่อนหน้า
+```
+
+- การจองที่รอจ่ายถูกยกเลิกและปล่อยรถ การจองที่หมดเวลาจ่ายเปลี่ยนเป็น "ยกเลิก" · การจองที่ยืนยันแล้วไม่เปลี่ยน · ไม่ส่งอีเมล
+- ไม่ต้องลบตารางหรือคอลัมน์ โค้ดเดิมทำงานกับฐานนี้ได้ กลับมาใช้รุ่นใหม่ก็ไม่ต้องรัน migration ซ้ำ
+- **ผลข้างเคียง: โค้ดเดิมนับการจองที่ไม่เคยจ่ายบางจุดในหลังบ้าน** เพราะไม่รู้จักช่อง `unconfirmed` กลับมาใช้รุ่นใหม่แล้วตัวเลขถูกตามเดิม
+
+| หน้า | รายการที่คำสั่งนี้เปลี่ยนเป็น "ยกเลิก" | รายการที่ลูกค้ายกเลิกเองก่อนจ่าย |
+|---|---|---|
+| รายงาน (จำนวนการจอง อัตรายกเลิก) | ไม่นับ | **นับ** เป็นการจองและลูกค้ายกเลิก |
+| ภาพรวมหลังบ้าน (การจองและยกเลิกใน 7 วัน) | **นับ** | **นับ** |
+| หน้าร้านในหลังบ้าน (การจองใน 30 วัน) | **นับ** อัตราที่ร้านยกเลิกเองจึงดูต่ำกว่าจริง · จำนวนครั้งที่ร้านยกเลิกและยอดขายไม่เปลี่ยน | เหมือนกัน |
+| หน้าลูกค้า (จำนวนการจอง และยกเลิก) | **นับ** | **นับ** |
+| เว็บร้าน | ร้านไม่เห็นและไม่นับ | ร้านไม่เห็นและไม่นับ |
 
 ## ก่อนเปิดใช้จริง: ตัดการเชื่อมต่อ PMS เดิม
 

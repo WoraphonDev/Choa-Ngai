@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
-import { refuseContact } from '../lib/shop-text.js';
+import { hideContacts, refuseContact } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
@@ -77,7 +77,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                 coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
                 coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
                 coalesce(sum(total_amount - commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now()), 0) as upcoming_payout
-         from booking.bookings where shop_id = ${sid}`,
+         from booking.bookings where shop_id = ${sid} and not unconfirmed`,   /* never one whose booking fee was not paid (0088) */
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date = ${TODAY} order by b.pick_at`,
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
@@ -95,12 +95,12 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       /* the money of each of the last 14 days by pick-up day, as revenue_30d counts it (กราฟรายได้ 14 วันล่าสุด) */
       tx`select to_char(d, 'YYYY-MM-DD') as day, coalesce(sum(b.total_amount), 0)::bigint as total
          from generate_series(${TODAY} - 13, ${TODAY}, interval '1 day') d
-         left join booking.bookings b on b.shop_id = ${sid} and b.status not in ('cancelled', 'awaiting_payment', 'no_show')
+         left join booking.bookings b on b.shop_id = ${sid} and not b.unconfirmed and b.status not in ('cancelled', 'awaiting_payment', 'no_show')
               and (b.pick_at at time zone 'Asia/Bangkok')::date = d::date
          group by d order by d`,
       /* tax invoices the shop can issue now (0082), as taxState says: asked for, and paid. None for its staff (RLS) */
       tx`select count(*)::int as todo from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id
-         where t.shop_id = ${sid} and t.archived_at is null and t.status = 'requested' and b.status not in ('awaiting_payment', 'cancelled')
+         where t.shop_id = ${sid} and t.archived_at is null and t.status = 'requested' and not b.unconfirmed and b.status not in ('awaiting_payment', 'cancelled')
            and (b.payment_mode = 'pay_now' or b.picked_up_at is not null) and booking.tax_invoice_can(b.id) <> 'no'`,
     ]);
     return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo });
@@ -171,12 +171,15 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   /* ---------- bookings ---------- */
   /* the traveller's email and phone only while the booking is going on (lib/contact.js) */
   const forShop = (b) => (b ? { ...b, guest: guestForShop(b.guest, b.returnAt) } : b);
+  /* bikes held while their booking fee is paid, and those whose time ran out in the last 7 days (0088). A shop reads no such booking
+     (RLS): it gets the models, the days and times, and the name the traveller uses in the chat, and nothing to act on */
+  const holdsOf = async (tx, refNo = null) => (await tx`select * from booking.shop_holds(${refNo})`).map((h) => ({ ...h, customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
   r.get('/bookings', (c) => asShop(c, async (tx) => {
     const q = parse(ListQ, c.req.query());
     if (c.req.query('detail') === '1') {   // in full, the way the web app's partner pages use them
-      const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'
+      const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``} ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``} ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
         order by (b.status in ('confirmed', 'picked_up')) desc,
                  case when b.status in ('confirmed', 'picked_up') then b.pick_at end,
@@ -187,7 +190,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       /* how many each tab of การจอง holds, over every booking of the shop (the page loads them 200 at a time) · Thai days */
       const [counts] = await tx`with b as (select status, (pick_at at time zone 'Asia/Bangkok')::date as d_from, (return_at at time zone 'Asia/Bangkok')::date as d_to,
                                                 (now() at time zone 'Asia/Bangkok')::date as t
-                                         from booking.bookings where shop_id = ${c.get('shopId')} and status <> 'awaiting_payment')
+                                         from booking.bookings where shop_id = ${c.get('shopId')} and not unconfirmed and status <> 'awaiting_payment')
         select count(*) filter (where status = 'confirmed')::int as upcoming,
                count(*) filter (where (status = 'confirmed' and d_from <= t) or (status = 'picked_up' and d_to <= t))::int as today,
                count(*) filter (where status = 'picked_up')::int as riding,
@@ -195,7 +198,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                count(*) filter (where status = 'cancelled')::int as cancelled,
                count(*)::int as all
         from b`;
-      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forShop), counts });
+      return c.json({ bookings: (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forShop), counts, holds: await holdsOf(tx) });
     }
     return c.json({ bookings: await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.commission_amount,
@@ -203,16 +206,18 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes
       from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-      where b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'
+      where b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``}
         ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``}
         ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
-      order by b.pick_at desc limit ${q.limit} offset ${q.offset}` });
+      order by b.pick_at desc limit ${q.limit} offset ${q.offset}`, holds: await holdsOf(tx) });
   }));
 
   r.get('/bookings/:ref', (c) => asShop(c, async (tx) => {
-    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and b.status <> 'awaiting_payment'`);
-    return b ? c.json({ booking: forShop(b) }) : fail(404, 'unknown_booking');
+    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'`);
+    if (b) return c.json({ booking: forShop(b) });
+    const [held] = await holdsOf(tx, c.req.param('ref'));
+    return held ? c.json({ booking: { ...held, limited: true } }) : fail(404, 'unknown_booking');
   }));
 
   /* the bike handed over, brought back, or the traveller never came (their bikes go back on sale) */

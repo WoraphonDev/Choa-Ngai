@@ -115,7 +115,7 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
     const read = () => tx`select t.*, t.issued_on::text as issued_on from booking.tax_invoices t where t.id = ${id} and t.shop_id = ${sid} and t.archived_at is null`;
     let [t] = await read();
     if (t && lock) { await holdBooking(tx, t.bookingId); [t] = await read(); }
-    const b = t && await bookingDetail(tx, tx`b.id = ${t.bookingId} and b.status <> 'awaiting_payment'`);
+    const b = t && await bookingDetail(tx, tx`b.id = ${t.bookingId} and not b.unconfirmed and b.status <> 'awaiting_payment'`);
     return b ? { t, b, state: taxState(t.status, b) } : fail(404, 'unknown_tax_invoice');
   };
   const sellerOf = async (tx, sid) => (await tx`select shop.tax_seller(${sid}) as seller`)[0].seller;
@@ -136,7 +136,7 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes
         from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id
-       where t.shop_id = ${sid} and t.archived_at is null and b.status <> 'awaiting_payment'
+       where t.shop_id = ${sid} and t.archived_at is null and not b.unconfirmed and b.status <> 'awaiting_payment'
          and (b.status <> 'cancelled' or b.payment_mode <> 'pay_now' or booking.money_on(b.id) is not null)
        order by t.status = 'issued', t.requested_at desc limit 500`;
     return c.json({ vat, items: rows.map(({ bookingStatus, pickedUpAt, taxCan, ...x }) => ({ ...x, state: taxState(x.status, { status: bookingStatus, paymentMode: x.paymentMode, pickedUpAt, taxCan }) })) });

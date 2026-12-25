@@ -11,6 +11,7 @@ import { createAdminApp } from '../admin/app.js';
 import { forgetSettings } from '../lib/settings.js';
 import { packageOff } from '../../src/data/tours.js';
 import { createPmsEngine } from '../pms/engine.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -28,7 +29,7 @@ describe('packages: a bike + a trip', { skip: !ok && 'set DATABASE_URL, DATABASE
     const text = await res.text();
     return { status: res.status, json: /^\s*[{[]/.test(text) ? JSON.parse(text) : null, text };
   };
-  const api = (path, init) => call(app, `/api${path}`, init);
+  const api = paying((path, init) => call(app, `/api${path}`, init));
   const adm = (path, init) => call(admin, `/api/admin${path}`, { token: staff, ...init });
   const login = async (email) => (await api('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
   const shopApi = (path, init = {}) => api(`/partner${path}`, { token: demo, shop: nimman, ...init });

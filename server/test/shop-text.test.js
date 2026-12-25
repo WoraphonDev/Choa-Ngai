@@ -17,6 +17,7 @@ import { contactIn, hideContacts, publicText } from '../lib/shop-text.js';
 import { createStorage } from '../lib/storage.js';
 import { render } from '../messages.js';
 import { SHOP_TEXT } from '../../src/data/shop-text.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -79,11 +80,11 @@ describe('what the public sees, and the shop saves', { skip: !ok && 'set DATABAS
   const PHONE = '+66612345999', MAIL = 'secret-shop@example.com';
   /* what one shop typed, each piece with a mark of its own to look for */
   const mark = {}, dirty = (key, words = 'ยินดีต้อนรับ') => { const d = String(10000000 + Object.keys(mark).length * 1111).slice(-8); mark[key] = `08${d}`; return `${words} 08${d[0]}-${d.slice(1, 4)}-${d.slice(4)} ทุกวัน`; };
-  const call = async (path, { token, shop, on = app, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, on = app, ...init } = {}) => {
     const res = await on.request(path.startsWith('/') && !path.startsWith('/api') && !/^\/(th|en|zh)\b/.test(path) ? `/api${path}` : path, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     const text = await res.text(); let json = null; try { json = JSON.parse(text); } catch { /* a page */ }
     return { status: res.status, json, text };
-  };
+  });
   const mine = (path, method = 'GET', body = undefined) => call(`/partner${path}`, { token: owner, shop: shopId, method, body });
   const adm = (path, init) => call(`/admin${path}`, { token: staff, on: admin, ...init });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;

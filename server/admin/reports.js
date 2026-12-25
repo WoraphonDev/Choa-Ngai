@@ -30,7 +30,7 @@ export function mountReports(r, { db, as }) {
       select b.id, b.shop_id, s.city_id, b.status, b.cancelled_by, b.moved_to_booking_id, b.created_at, b.cancelled_at, b.pick_at,
              b.total_amount, b.commission_amount
       from booking.bookings b join shop.shops s on s.id = b.shop_id
-      where b.archived_at is null and b.status <> 'awaiting_payment' and b.created_at >= ${from} and b.created_at < ${to} ${city}
+      where b.archived_at is null and not b.unconfirmed and b.status <> 'awaiting_payment' and b.created_at >= ${from} and b.created_at < ${to} ${city}
         and not (b.status = 'cancelled' and b.cancelled_by = 'platform'
                  and not exists (select 1 from booking.booking_events e where e.booking_id = b.id and e.kind = 'cancelled' and e.actor_type = 'platform'))`;
     const sum = (from, to) => tx`

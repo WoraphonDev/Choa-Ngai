@@ -6,6 +6,7 @@ import { createAdminApp } from '../admin/app.js';
 import { createApp } from '../app.js';
 import { createAuth } from '../better-auth.js';
 import { connect } from '../db.js';
+import { paying } from './pay.js';
 
 const SECRET = 'verify-text-secret-'.padEnd(40, 'x');
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
@@ -17,7 +18,7 @@ describe('names and free text', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKE
     const res = await on.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...headers }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => null) };
   };
-  const call = (path, init) => callOn(app, path, init);
+  const call = paying((path, init) => callOn(app, path, init));
   const adm = (path, init) => callOn(admin, `/admin${path}`, { token: staff, ...init });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
 

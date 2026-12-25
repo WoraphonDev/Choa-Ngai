@@ -8,6 +8,7 @@
 import { shopHome } from './lib/partner-site.js';
 import { ruleLines } from '../src/data/rules.js';
 import { translate } from '../src/i18n/with-dicts.js';
+import { hideContacts } from './lib/shop-text.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
@@ -831,6 +832,22 @@ const TEMPLATES = {
     news: [['ขาด', esc((p.short || []).map((x) => `${x.model} ${x.qty} คัน`).join(', ')), (p.short || []).map((x) => `${x.model} ${x.qty} คัน`).join(', ')],
       ['ต้องจัดการก่อน', `<b>${when(p.deadline)}</b>`, when(p.deadline)]],
   }),
+  /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again, nothing was charged */
+  'email.booking_payment_expired': (raw, { siteUrl }) => {
+    const p = { ...raw, shop: { ...raw.shop, name: hideContacts(raw.shop.name) }, trips: (raw.trips || []).map((t) => hideContacts(t)) };   // never confirmed: no way to reach the shop, not in a name either
+    const L = langOf(p), en = L === 'en', bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
+    const link = `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;
+    const headline = en ? 'The time to pay ran out' : 'หมดเวลาจ่ายค่าจอง';
+    const intro = en ? `We did not receive the booking fee for ${p.ref} in time, so the bikes${p.trips?.length ? ' and the trip seats' : ''} are no longer held. Nothing was charged. You can book again if they are still free.`
+      : `เราไม่ได้รับค่าจองของการจอง ${p.ref} ภายในเวลา จึงปล่อยรถ${p.trips?.length ? 'และที่นั่งทริป' : ''}ที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้`;
+    const facts = [[en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name], [en ? 'Bikes' : 'รถ', bikes], [en ? 'Pick-up' : 'รับรถ', when(p.pickAt, L)], [en ? 'Return' : 'คืนรถ', when(p.returnAt, L)],
+      ...(p.trips || []).map((t) => [en ? 'Trip' : 'ทริป', t]), [en ? 'Payment was due by' : 'ต้องจ่ายก่อน', when(p.expiredAt, L)]].filter(([, v]) => v);
+    const cta = en ? 'Book again' : 'จองใหม่';
+    return { to: p.to, subject: en ? `Payment time ran out: booking ${p.ref}` : `หมดเวลาจ่ายค่าจอง: การจอง ${p.ref}`,
+      html: page({ L, title: headline, preheader: intro, body: row(esc(en ? hiEn(p.name) : hi(p.name))) + row(`<b style="font-size:22px">${esc(headline)}</b><br>${esc(intro)}`, 'padding-bottom:20px') + pairs(facts.map(([k, v]) => [esc(k), esc(v)])) + button(link, cta) }),
+      text: [en ? hiEn(p.name) : hi(p.name), '', intro, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', `${cta}: ${link}`].join('\n') };
+  },
+
   'email.booking_overbooked': (p, ctx) => {
     const en = langOf(p) === 'en';
     return bookingMail(p, ctx, en ? {

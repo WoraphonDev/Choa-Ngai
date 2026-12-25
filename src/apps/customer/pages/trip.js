@@ -5,8 +5,9 @@ import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, iso, addDays, today, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
 import { store, freeUntil, cancelFee, reviewOpen, overbookingOf } from '../../../store.js';
-import { baht, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox, LOCALE } from '../../../ui.js';
+import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, scoreBox, LOCALE } from '../../../ui.js';
 import { STATUS, when } from './trips.js';
+import { unpaid } from '../../../booking-status.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { T } from '../../../i18n.js';
@@ -94,13 +95,13 @@ export default {
       title: fresh ? T('ยืนยันการจองแล้ว') : shop.name,
       sub: `${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${bikesText(b.bikes)} · ${T('จองเมื่อ {date}', { date: dShort(b.createdAt) })}`,
       actions: (['confirmed', 'riding'].includes(b.status) ? C.btn(T('เพิ่มลงปฏิทิน'), { icon: 'calendar', attrs: 'data-cal aria-haspopup="menu"' }) : '')
-        + C.btn(T('พิมพ์ใบยืนยัน'), { icon: 'printer', attrs: 'data-print' }),
+        + (unpaid(b) ? '' : C.btn(T('พิมพ์ใบยืนยัน'), { icon: 'printer', attrs: 'data-print' })),
     };
   },
   headMount: (head, sub, app, route) => {
     head.querySelector('[data-print]')?.addEventListener('click', () => window.print());
     head.querySelector('[data-cal]')?.addEventListener('click', (e) => {
-      const b = current(route); if (b?.status === 'awaiting_payment' || !b) return;
+      const b = current(route); if (!b || unpaid(b)) return;
       const ev = calendarEvent(b, store.shop(b.shopId));
       menu(e.currentTarget, [
         { icon: 'external', label: T('Google ปฏิทิน'), run: () => window.open(googleUrl(ev), '_blank', 'noopener') },
@@ -113,7 +114,8 @@ export default {
     const b = current(route);
     if (needsLogin()) return loginGate(T('การจองนี้'));
     if (!b) return C.empty('search', T('ไม่พบการจองนี้'), T('ตรวจหมายเลขการจองอีกครั้ง หรือดูรายการทั้งหมด'), T('<a class="gk-btn gk-btn--primary" href="#/trips">การจองของฉัน</a>'));
-    if (b.status === 'awaiting_payment') return `<a class="gk-btn gk-btn--primary" href="#/booking-payment/${esc(b.id)}">${T('ชำระเงินค่าจองรถ')}</a>`;
+    /* not paid for: its time, or that it ran out, is on the payment page (the bell links here) */
+    if (unpaid(b)) return `<p>${C.tag(...STATUS[b.status])}</p><a class="gk-btn gk-btn--primary" href="#/booking-payment/${esc(b.id)}">${b.status === 'awaiting_payment' ? T('ไปจ่ายค่าจอง') : T('ดูการจอง')}</a>`;
     const shop = store.shop(b.shopId), city = cityOf(shop.city), [label, tone] = STATUS[b.status];
     const fresh = route.query.get('new'), active = ['confirmed', 'riding'].includes(b.status);
     const until = freeUntil(b, shop), fee = cancelFee(b), locked = b.lines.some((l) => l.plan === 'nonref'), packLocked = b.packageOff > 0;   // a package's trip is on one of these days (0026)
@@ -121,7 +123,7 @@ export default {
     <a class="cn-back" href="#/trips">${icon('chevL')}${T('การจองทั้งหมด')}</a>
     ${store.remote && b.pay === 'now' ? `<a class="gk-btn" href="#/booking-payment/${esc(b.id)}">${T('ดูสถานะการชำระและคืนเงิน')}</a>` : ''}
     ${fresh ? `<div class="cn-done" data-rise><span class="cn-done__tick">${icon('check')}</span><div><b>${T('ขอบคุณ คุณ{name}! การจองของคุณได้รับการยืนยันแล้ว', { name: esc(b.guest.first) })}</b>
-      <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: baht(b.payNow) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
+      <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: baht(b.payNow) })}` : b.feePaid ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(b.feePaid) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
     ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}</span></div>` : ''}
     ${b.status === 'noshow' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('ร้านแจ้งว่าคุณไม่ได้มารับรถ')}</b> ${T('รถของการจองนี้กลับไปให้คนอื่นจองแล้ว ถ้าคิดว่าไม่ถูกต้อง ส่งข้อความถึงร้านได้')}</span></div>` : ''}
     ${overbookingOf(b) ? `<div id="cn-ob" data-rise></div>${overbookingOf(b).late ? `<section class="gk-card cn-alts" data-rise><h2 class="cn-h3">${T('ร้านอื่นที่มีรถว่างวันเดียวกัน')}</h2>
@@ -161,7 +163,7 @@ export default {
       </div>
 
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${b.shopPhone && (active || b.status === 'done') ? `<small>${icon('phone')}<a href="tel:${esc(b.shopPhone)}">${esc(b.shopPhone)}</a></small>` : ''}${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
           ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div></div>
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
@@ -192,7 +194,7 @@ export default {
   },
 
   mount(el, sub, app, route) {
-    const b = current(route); if (b?.status === 'awaiting_payment' || !b) return;
+    const b = current(route); if (!b || unpaid(b)) return;
     const shop = store.shop(b.shopId);
     const tr = C.tracker(el.querySelector('#cn-tracker'), { stages: stages(b), value: STAGE[b.status], finish: true });
     C.bindAll(el.querySelector('.cn-codes'));

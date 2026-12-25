@@ -85,7 +85,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
              count(*) filter (where b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels,
              count(*) filter (where b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
              count(*) filter (where b.status = 'confirmed' and b.pms_status = 'conflict')::int as overbooked
-      from booking.bookings b where b.shop_id = ${id}`;
+      from booking.bookings b where b.shop_id = ${id} and not b.unconfirmed`;   // bookings, not bikes held for a payment that never came (0088)
     const [fleet] = await tx`select count(*)::int as models, coalesce(sum(units), 0)::int as units from shop.fleet_lines where shop_id = ${id} and archived_at is null`;
     const complaints = await tx`select ref_no, title, kind, status, due_at from booking.complaints where shop_id = ${id} and status <> 'closed' and archived_at is null order by due_at limit 5`;
     const expiring = await tx`select plate_no, plate_province, least(insurance_expires_on, tax_expires_on)::text as day,

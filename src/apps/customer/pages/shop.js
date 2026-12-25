@@ -11,7 +11,7 @@ import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms,
 import { T } from '../../../i18n.js';
 import { LANG } from '../../../i18n.js';
 import { publicPath } from '../../../seo-path.js';
-import { REVIEW_BANDS } from '../../../config.js';
+import { SETTINGS, REVIEW_BANDS } from '../../../config.js';
 import { nearbyOf } from '../../../data/nearby.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
@@ -32,7 +32,8 @@ export function cancelWords(shop) {
 const current = (route) => store.shop(route?.params?.shop || '');
 /** how much cheaper the non-refundable plan is at this shop for a model: the shop's own discount (shop.rate_plans) */
 const nonrefPct = (shop, model) => Math.round(shop.fleet.find((l) => l.model === model)?.planPct?.nonref ?? shop.nonrefPct ?? 10);
-const MAX_QTY = 6;
+/* bikes one account may have at a shop on the same days (booking.max_open_bikes_per_shop): the server counts its other bookings too */
+const maxQty = () => SETTINGS['booking.max_open_bikes_per_shop'];
 /* the bar of the page's parts that stays under the top bar, as on a hotel's page: [section id (#cn-<id>), label] */
 const SECTIONS = () => [['overview', T('ภาพรวม')], ['avail', T('รถและราคา')], ['reviews', T('รีวิว')], ['facilities', T('บริการของร้าน')], ['rules', T('กฎของร้าน')], ['where', T('ที่ตั้ง')], ['qa', T('ถาม–ตอบ')], ['faqs', T('คำถามที่พบบ่อย')]];
 /* "booked N times in the last 24 hours" shows from this many (one booking says little) */
@@ -210,7 +211,7 @@ function tableHTML(shop, s, avail, sel, days) {
         <div class="cn-bk__price">
           ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
           ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${priceWords(shop, p.total)}</small></div>
-        <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(MAX_QTY, a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(name) })}</div>
+        <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(maxQty(), a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(name) })}</div>
       </div>`;
     }).join('');
     return `<article class="cn-bk"><div class="cn-bk__body">${side}<div class="cn-bk__plans">
@@ -490,14 +491,14 @@ export default {
     reserveEl.addEventListener('click', (e) => { if (e.target.closest('[data-reserve]')) reserve(); });
 
     /* how many: − and + beside each plan's price; never more of one model than the shop has free across its plans,
-       nor more than MAX_QTY of one plan */
+       nor more than maxQty in all */
     const table = el.querySelector('#cn-table');
     const qtys = [...table.querySelectorAll('[data-qty]')].map((box) => {
       const key = box.dataset.qty, [model] = key.split('|');
       return { key, model, box, q: C.qtyButton(box.querySelector('.gk-qty'), { onChange: (n) => {
         sel.set(key, n);
         box.closest('.cn-bk__plan').classList.toggle('is-on', n > 0);
-        limits(model); paint();
+        limits(); paint();
       } }) };
     });
     /* a plan may take what the other plans of the same model have left */
@@ -505,8 +506,9 @@ export default {
       const a = avail.find((x) => x.model.id === model);
       return a.left - [...sel].filter(([k]) => k.startsWith(`${model}|`) && k !== key).reduce((n, [, v]) => n + v, 0);
     };
-    const limits = (model) => qtys.filter((x) => x.model === model).forEach((x) => x.q?.update({ max: Math.max(sel.get(x.key) || 0, Math.min(MAX_QTY, left(model, x.key))) }));
-    [...new Set(qtys.map((x) => x.model))].forEach(limits);
+    const roomFor = (key) => maxQty() - [...sel].reduce((n, [k, v]) => n + (k === key ? 0 : v), 0);
+    const limits = () => qtys.forEach((x) => x.q?.update({ max: Math.max(sel.get(x.key) || 0, Math.min(roomFor(x.key), left(x.model, x.key))) }));
+    limits();
     off.push(() => qtys.forEach((x) => x.q?.destroy()));
     /* + at the limit: the kit nudges the number; say why (caught before the kit's own click) */
     let said = 0;
@@ -517,7 +519,7 @@ export default {
       if (Date.now() - said < 2500) return;   // one note, not one per press
       said = Date.now();
       const box = b.closest('[data-qty]'), key = box.dataset.qty, [model] = key.split('|'), a = avail.find((x) => x.model.id === model);
-      toast((sel.get(key) || 0) < MAX_QTY ? T('{model} ว่างเพียง {n} คันในวันที่คุณเลือก', { model: a.model.name, n: a.left }) : T('จองได้สูงสุด {n} คันต่อแพ็กเกจ', { n: MAX_QTY }), { warn: true });
+      toast((sel.get(key) || 0) < roomFor(key) ? T('{model} ว่างเพียง {n} คันในวันที่คุณเลือก', { model: a.model.name, n: a.left }) : T('จองร้านเดียวกันได้ไม่เกิน {n} คัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: maxQty() }), { warn: true, duration: 6000 });
     }, true);
 
     /* a closer look at one model */

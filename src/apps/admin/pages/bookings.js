@@ -13,8 +13,8 @@ import { esc, icon } from '../../../ui.js';
 import { openCustomer } from './customers.js';
 import { errorText } from '../../../error-words.js';
 
-const FILTERS = [['all', 'ทั้งหมด'], ['confirmed', 'รอรับรถ'], ['overdue', 'เลยเวลารับรถ'], ['overbooked', 'จองซ้อน'], ['picked_up', 'กำลังเช่า'], ['return_overdue', 'ร้านไม่กดคืนรถ'], ['returned', 'คืนแล้ว'], ['cancelled', 'ยกเลิก'], ['no_show', 'ไม่มา']];
-const EVENT = { created: 'จอง', cancelled: 'ยกเลิก', dates_changed: 'เปลี่ยนวัน', picked_up: 'ส่งมอบรถ', returned: 'คืนรถ', no_show: 'บันทึกว่าไม่มารับรถ',
+const FILTERS = [['all', 'ทั้งหมด'], ['awaiting_payment', 'รอจ่าย'], ['payment_expired', 'หมดเวลาจ่าย'], ['confirmed', 'รอรับรถ'], ['overdue', 'เลยเวลารับรถ'], ['overbooked', 'จองซ้อน'], ['picked_up', 'กำลังเช่า'], ['return_overdue', 'ร้านไม่กดคืนรถ'], ['returned', 'คืนแล้ว'], ['cancelled', 'ยกเลิก'], ['no_show', 'ไม่มา']];
+const EVENT = { created: 'จอง', payment_confirmed: 'จ่ายค่าจองแล้ว ยืนยันการจอง', payment_expired: 'หมดเวลาจ่าย ปล่อยรถ', cancelled: 'ยกเลิก', dates_changed: 'เปลี่ยนวัน', picked_up: 'ส่งมอบรถ', returned: 'คืนรถ', no_show: 'บันทึกว่าไม่มารับรถ',
   pms_sent: 'ส่งเข้า PMS ของร้าน', pms_conflict: 'จองซ้อน: PMS ไม่มีรถว่าง', conflict_settled: 'ร้านจัดการจองซ้อน', conflict_escalated: 'จองซ้อนเกินเวลา แจ้งลูกค้าแล้ว', moved: 'ลูกค้าย้ายไปร้านอื่น' };
 const LICENCE = { th: 'ใบขับขี่รถจักรยานยนต์ไทย', idp: 'ใบขับขี่สากล (IDP) ประเภท A', none: '<b>ยังไม่มีใบขับขี่</b>' };
 const ACTOR = { guest: 'ลูกค้า', shop: 'ร้าน', platform: 'เช่าง่าย', system: 'ระบบ' };

@@ -15,6 +15,7 @@ import { isPrivateIp, checkPmsUrl } from '../pms/guard.js';
 import { publicLookup, safeFetch } from '../pms/safe-fetch.js';
 import { createServer } from 'node:http';
 import { pmsProblem } from '../routes/partner-pms.js';
+import { paying } from './pay.js';
 
 process.env.PMS_LINKS = 'on';   // closed for the launch (lib/switches.js): these tests are of the link itself
 
@@ -87,11 +88,11 @@ describe('PMS on the server', { skip: !ok && 'set DATABASE_URL and DATABASE_WORK
   let sql, worker, app, auth, pms, mock, demo, nimman, saved;
   const offset = 60 + Math.floor(Math.random() * 40);   // 2–3 months ahead: inside every seeded shop's calendar, apart from api.test.js's days
   const from = addDays(todayTh(), offset), to = addDays(from, 2);
-  const call = async (path, { token, shop, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, ...init } = {}) => {
     const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) };
     const res = await app.request(`/api${path}`, { ...init, headers, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
-  };
+  });
   const guest = { firstName: 'Pms', lastName: 'Test', email: 'pms-test@example.com', phone: '+66800000001', countryCode: 'TH', licenceType: 'th' };
   const book = (model, qty = 1, dates = { from, to }) => call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', ...dates, lines: [{ model, plan: 'flex', qty }], guest } });
   const idOf = async (refNo) => (await worker`select id from booking.bookings where ref_no = ${refNo}`)[0].id;
