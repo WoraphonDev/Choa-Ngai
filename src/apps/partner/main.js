@@ -103,7 +103,7 @@ const app = createShell({
       { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร บริการ เวลาเปิดปิด วันหยุด ส่วนเสริม') },
       ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและภาษี'), icon: 'wallet', blurb: T('ผู้ประกอบการ เลขผู้เสียภาษี และ VAT ทีมงานตรวจก่อนใช้') }] : []),
       { id: 'rules', label: T('กฎและแพ็กเกจของร้าน'), icon: 'list', blurb: T('แพ็กเกจ น้ำมัน ระยะทาง อายุ ค่าคืนช้า วิธีรับเงิน ภาษา') },
-      { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ยกเลิกฟรีได้ถึงเมื่อไร และค่าธรรมเนียมหลังจากนั้น') },
+      { id: 'policy', label: T('เงื่อนไขการยกเลิก'), icon: 'file', blurb: T('ลูกค้ายกเลิกฟรีได้ถึงเมื่อไร') },
       ...(canViewTax ? [{ id: 'tax-invoices', label: T('ใบกำกับภาษี'), icon: 'file', blurb: T('คำขอจากลูกค้า และเอกสารที่ร้านออกแล้ว'), count: () => store.taxTodo() }] : []),
       { id: 'team', label: T('พนักงาน'), icon: 'people', blurb: T('เชิญพนักงาน บทบาท และสิทธิ์ของแต่ละคน') },
       { id: 'notify', label: T('การแจ้งเตือน'), icon: 'bell', blurb: T('เลือกเรื่องที่จะได้อีเมลหรือขึ้นที่กระดิ่ง และภาษาของอีเมล') },

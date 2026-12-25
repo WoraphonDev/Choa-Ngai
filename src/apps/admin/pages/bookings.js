@@ -190,6 +190,8 @@ export const bookingPage = {
           ['ค่าคอมมิชชัน', `${satang(b.commissionAmount)} (${Math.round(Number(b.commissionRate) * 100)}%)`],
           b.cancelFee != null && b.status === 'cancelled' && ['ค่ายกเลิกของร้าน', satang(b.cancelFee)],
           s.bookingFee?.paidAt && ['ค่าจองที่จ่ายแล้ว', satang(s.bookingFee.paidAmount)],
+          ...(s.dateChanges || []).map((d) => [{ awaiting_payment: 'รอจ่ายส่วนต่าง', paid: 'จ่ายส่วนต่างแล้ว', expired: 'ส่วนต่างหมดเวลา', cancelled: 'เลิกขอเปลี่ยนวัน' }[d.status],
+            `${satang(d.dueAmount)} <small class="cn-muted">เปลี่ยนเป็น ${when(d.pickAt)} – ${when(d.returnAt)}${d.status === 'awaiting_payment' ? ` · จ่ายก่อน ${when(d.expiresAt)} วันเดิมยังมีผล` : ''}</small>`]),
           s.bookingFee?.paidAt && ['cancelled', 'no_show'].includes(b.status) && ['ค่าจองที่ต้องคืน', b.movedToBookingId ? 'ไปกับการจองใหม่' : s.feeRefund ? `<b>${satang(s.feeRefund.amount)}</b> <small class="cn-muted">(ยังไม่ได้โอน)</small>` : 'ไม่คืน'],
           b.freeCancelUntil && ['ยกเลิกฟรีถึง', when(b.freeCancelUntil)],
         ])}</section>

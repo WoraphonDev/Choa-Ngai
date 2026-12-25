@@ -27,7 +27,7 @@ export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
 /* a person's name as others may see it (reviews, the shop's inbox): no invisible or right-to-left control characters,
    no markup, and not passing for the platform's own team (QA L26) */
 const UNSEEN = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁩﻿]/g;
-const OURS = /เช่าง่าย|ทีมงาน|แอดมิน|easy\s*rent|chou\s*ngang|\badmin\b|\bsupport\b|\bofficial\b|\bmoderator\b/i;
+const OURS = /เช่าง่าย|ทีมงาน|แอดมิน|easy\s*rent|chou\s*ngang|k[\s._-]*i[\s._-]*c[\s._-]*k[\s._-]*r[\s._-]*e[\s._-]*n[\s._-]*t|คิก[\s._-]*เร[้็]?น[ทต]|\badmin\b|\bsupport\b|\bofficial\b|\bmoderator\b/i;
 export const personName = (max = 100) => z.string().transform((x) => x.replace(UNSEEN, '').replace(/\s+/g, ' ').trim())
   .pipe(z.string().max(max).refine((x) => !/[<>]/.test(x), 'name_not_allowed'));
 /** a name or address a shop types that every visitor then reads (its Thai name, its area, its address): cleaned as a

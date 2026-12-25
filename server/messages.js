@@ -213,7 +213,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
 const SW = {
   th: {
     licence: { th: 'ใบขับขี่ไทย', idp: 'ใบขับขี่สากล (IDP)', none: 'ไม่มีใบขับขี่ (แจ้งว่าไม่มี)' },
-    oldTotal: 'ยอดการจองเดิม', feeCharged: 'ค่ายกเลิกที่เรียกเก็บ', noFee: 'ไม่มี (ยกเลิกฟรี)', total: 'ยอดการจอง', paidNow: 'ลูกค้าชำระแล้วตอนจอง',
+    oldTotal: 'ยอดการจองเดิม', feeCharged: 'ค่ายกเลิกที่เรียกเก็บ', noFee: 'ไม่มี', total: 'ยอดการจอง', paidNow: 'ลูกค้าชำระแล้วตอนจอง',
     atShop: 'เก็บที่ร้านตอนรับรถ', deposit: 'มัดจำ (คืนตอนคืนรถ)', commission: 'ค่าคอมมิชชันแพลตฟอร์ม',
     tax: 'ใบกำกับภาษี', taxAsked: 'ลูกค้าขอใบกำกับภาษีเต็มรูป', taxIssued: (no) => `ออกเลขที่ ${no} ไปแล้ว ตรวจกับนักบัญชีว่าต้องออกใบลดหนี้หรือไม่`,
     ref: 'หมายเลขการจอง', rider: 'ผู้ขับขี่ (มารับรถ)', bookedBy: 'จองโดย', customer: 'ลูกค้า', name: 'ชื่อ', tel: 'โทร', email: 'อีเมล', licenceLabel: 'ใบขับขี่', country: 'ประเทศ',
@@ -225,7 +225,7 @@ const SW = {
   },
   en: {
     licence: { th: 'Thai licence', idp: 'International Driving Permit (IDP)', none: 'No licence (customer said so)' },
-    oldTotal: 'Original booking total', feeCharged: 'Cancellation fee charged', noFee: 'None (free cancellation)', total: 'Booking total', paidNow: 'Paid by the customer at booking',
+    oldTotal: 'Original booking total', feeCharged: 'Cancellation fee charged', noFee: 'None', total: 'Booking total', paidNow: 'Paid by the customer at booking',
     atShop: 'Collect at the shop at pick-up', deposit: 'Deposit (returned at drop-off)', commission: 'Platform commission',
     tax: 'Tax invoice', taxAsked: 'The customer wants a full tax invoice', taxIssued: (no) => `${no} was already issued. Ask your accountant whether it needs a credit note`,
     ref: 'Booking number', rider: 'Rider (picks up)', bookedBy: 'Booked by', customer: 'Customer', name: 'Name', tel: 'Phone', email: 'Email', licenceLabel: 'Licence', country: 'country',
@@ -341,6 +341,8 @@ const SHOP_SIGN_IN = {
     odd: 'If this was not you, open the sign-in page of the shop site, remove anything you do not know, and contact our team right away.',
     oddReset: 'If you did not ask for this, contact our team right away.', open: 'Open the sign-in page', setUp: 'Set it up again' },
 };
+/* questions go to the help page, which says how to reach the team: nobody reads what is sent back to these emails (KickRent 3.4) */
+const helpLine = (ctx, L) => (L === 'en' ? `Questions? See how to reach our team: ${ctx.siteUrl}/#/help` : `มีคำถาม ดูวิธีติดต่อทีมงานได้ที่ ${ctx.siteUrl}/#/help`);
 function onboardMail(p, { shopUrl }, { subject, headline, lines, note, noteLabel, cta, link = `${shopUrl}`, team }) {
   const L = langOf(p), w = { ...SW[L], ...(team && { team }) };
   noteLabel ??= w.teamNote; cta ??= w.setUp;
@@ -534,11 +536,14 @@ const TEMPLATES = {
   'email.booking_dates_changed': (p, ctx) => {
     const L = langOf(p), en = L === 'en';
     const was = `${when(p.before.pickAt, L)} – ${when(p.before.returnAt, L)}`, now = `${when(p.pickAt, L)} – ${when(p.returnAt, L)}`;
-    const diff = p.total !== p.before.total && `${baht(p.before.total)} → ${baht(p.total)} (${p.total > p.before.total ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(p.total - p.before.total))})`;
+    /* what they pay in all, as the total below: the rent and the fee really paid, before the difference and with it */
+    const fee = p.bookingFee?.amount ?? 0, sum = p.total + fee, had = p.before.total + fee - (p.topUp || 0);
+    const diff = sum !== had && `${baht(had)} → ${baht(sum)} (${sum > had ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(sum - had))})`;
     const news = [
       [en ? 'Old dates' : 'วันเดิม', `<s>${was}</s>`, was],
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],
       diff && [en ? 'Price' : 'ราคา', diff.replace(/→ (\S+)/, '→ <b>$1</b>'), diff],
+      p.topUp && [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`, en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`],   // to the traveller only (guestOnly)
     ];
     return bookingMail(p, ctx, en ? {
       subject: `Dates changed: booking ${p.ref} · ${p.shop.name} · ${day(p.pickAt, L)}–${day(p.returnAt, L)}`,
@@ -1026,7 +1031,7 @@ const TEMPLATES = {
     headline: 'ยังรับร้านของคุณเข้าร่วมไม่ได้ในตอนนี้',
     lines: [`ขอบคุณที่สนใจร่วมกับเช่าง่าย ทีมงานพิจารณาใบสมัครของ ${p.shopName} แล้ว และยังรับเข้าร่วมไม่ได้ในตอนนี้${p.reasons?.length ? ' เพราะ' : ''}`,
       ...(p.reasons || []).map((x) => `• ${x}`),
-      'ถ้ามีคำถามหรืออยากสมัครใหม่เมื่อพร้อม ตอบกลับอีเมลนี้ได้เลย'],
+      `อยากสมัครใหม่เมื่อพร้อม ส่งใบสมัครได้ที่ ${ctx.shopUrl}#/join`, helpLine(ctx, 'th')],
     note: p.message || null, noteLabel: 'ข้อความจากทีมงาน',
     link: null,
   }),
@@ -1095,7 +1100,7 @@ const TEMPLATES = {
         `${p.shopName} closes once the last booking is over, on ${d(p.closesOn)}. Please make sure every bike comes back on time.`]],
       closed: [`${p.shopName} is closed`, 'Your shop is closed', [
         `${p.shopName} is now closed. It is no longer in search and takes no bookings.`,
-        'You can still open your shop site to see past bookings and reports. Reply to this email if you have questions.']],
+        'You can still open your shop site to see past bookings and reports.', helpLine(ctx, 'en')]],
       label: 'Reason', cta: 'Open your shop site',
     } : {
       closing: [`${p.shopName} หยุดรับจองใหม่ และจะปิดวันที่ ${d(p.closesOn)}`, 'ร้านของคุณกำลังปิด', [
@@ -1105,7 +1110,7 @@ const TEMPLATES = {
         `${p.shopName} จะปิดเมื่อการจองสุดท้ายจบ วันที่ ${d(p.closesOn)} ช่วยดูให้รถทุกคันคืนตรงเวลา`]],
       closed: [`${p.shopName} ปิดแล้ว`, 'ร้านของคุณปิดแล้ว', [
         `${p.shopName} ปิดแล้ว ไม่อยู่ในผลค้นหาและรับจองไม่ได้อีก`,
-        'ยังเข้าเว็บร้านเพื่อดูการจองเก่าและรายงานได้ มีคำถามตอบกลับอีเมลนี้ได้เลย']],
+        'ยังเข้าเว็บร้านเพื่อดูการจองเก่าและรายงานได้', helpLine(ctx, 'th')]],
       label: 'เหตุผล', cta: 'เปิดเว็บร้าน',
     };
     const [subject, headline, lines] = T[p.kind] || T.closed;
@@ -1157,15 +1162,15 @@ const TEMPLATES = {
     subject: `${p.shopName} is suspended for now`,
     headline: 'Your shop is suspended for now',
     lines: [`Our team has suspended ${p.shopName}. Travellers cannot find it in search or open its page, and it takes no new bookings.`,
-      'Bookings you already have stay as they are: hand over and take back the bikes, reply to messages, and cancel if you must, as usual.',
-      'Our team will open the shop again once the matter below is sorted out. Reply to this email if you have questions.'],
+      'Bookings you already have stay as they are: hand over and take back the bikes, and reply to messages as usual. If you have no bike for one of them, say so on its page.',
+      'Our team will open the shop again once the matter below is sorted out.', helpLine(ctx, 'en')],
     note: p.note, noteLabel: 'Reason', cta: 'Open your shop site',
   } : {
     subject: `${p.shopName} ถูกระงับชั่วคราว`,
     headline: 'ร้านของคุณถูกระงับชั่วคราว',
     lines: [`ทีมงานระงับ ${p.shopName} ชั่วคราว ระหว่างนี้ลูกค้าค้นหาร้านและเปิดหน้าร้านไม่ได้ และจองใหม่ไม่ได้`,
-      'การจองที่มีอยู่แล้วยังดูแลได้ตามปกติ: ส่งมอบรถ รับรถคืน ตอบข้อความ และยกเลิกถ้าจำเป็น',
-      'ทีมงานจะเปิดร้านให้อีกครั้งเมื่อเรื่องด้านล่างเรียบร้อย มีคำถามตอบกลับอีเมลนี้ได้เลย'],
+      'การจองที่มีอยู่แล้วยังดูแลได้ตามปกติ: ส่งมอบรถ รับรถคืน และตอบข้อความ ถ้าจัดรถให้การจองไหนไม่ได้ แจ้งในหน้าการจองนั้น',
+      'ทีมงานจะเปิดร้านให้อีกครั้งเมื่อเรื่องด้านล่างเรียบร้อย', helpLine(ctx, 'th')],
     note: p.note, noteLabel: 'เหตุผล', cta: 'เปิดเว็บร้าน',
   }),
   'email.shop_reinstated': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {

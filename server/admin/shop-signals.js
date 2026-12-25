@@ -15,6 +15,7 @@
                                      badge: takes the badge ร้านแนะนำ off (admins, lib/shop-badge.js removeBadge)
    Suspending is the shop page's own button (PUT /shops/:id/status), and shows here as a step too. */
 import { z } from 'zod';
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { removeBadge } from '../lib/shop-badge.js';
@@ -88,7 +89,7 @@ export function mountShopSignals(r, { db, as, audit, tell, ownersOf, shopLang, a
       if (step === 'warn') {
         const owners = await ownersOf(tx, s.id);
         if (!owners.length) fail(409, 'no_owner');
-        for (const o of owners) await tell(tx, o.userId, 'email.shop_warned', { ...shopLang(s), reason }, { title: 'คำเตือนจากทีมงาน', body: reason, link: '/partner/#/overview', shopId: s.id });
+        for (const o of owners) await tell(tx, o.userId, 'email.shop_warned', { ...shopLang(s), reason }, { title: inShopsLanguage(s, { th: 'คำเตือนจากทีมงาน', en: 'A warning from our team' }), body: reason, link: '/partner/#/overview', shopId: s.id });
       }
       await audit(tx, c, { shopId: s.id, action: ACTION[step], entityType: 'shop.shops', entityId: s.id, why: reason, risky: step === 'warn' });
       return c.json({ steps: await stepsOf(tx, s.id) }, 201);

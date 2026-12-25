@@ -4,6 +4,7 @@
    shop on: closes_on follows the last booking still to finish, the owners hear shop_closing.notice_days (7) days before, and once no booking is
    left the shop is 'closed'. */
 import { settingsOf } from './settings.js';
+import { inShopsLanguage } from './shop-lang.js';
 
 /** bookings that keep a shop open while it is closing: being paid for, waiting for pick-up, or out on the road */
 export const LIVE = ['awaiting_payment', 'confirmed', 'picked_up'];
@@ -20,7 +21,8 @@ export const liveOf = async (tx, shopId) => (await tx`
   from booking.bookings where shop_id = ${shopId} and status = any(${LIVE})`)[0];
 
 /** an email to each owner of the shop (in the shop's language) and a line in the bell of its whole team */
-export async function tellShop(tx, shopId, payload, bell) {
+/** words: the bell in both languages (lib/shop-lang.js), { th: (name) => ({ title, body }), en: … }, or null for none */
+export async function tellShop(tx, shopId, payload, words) {
   const [s] = await tx`select name_th, name_en, language from shop.shops where id = ${shopId}`;
   const en = s.language === 'en';
   const to = await tx`select distinct lower(u.email::text) as email from shop.shop_members m join core.users u on u.id = m.user_id
@@ -29,6 +31,7 @@ export async function tellShop(tx, shopId, payload, bell) {
     await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.shop_closing', 'shop.shops', ${shopId},
       ${tx.json({ to: email, ...(en ? { lang: 'en' } : {}), shopName: (en && s.nameEn) || s.nameTh, ...payload })})`;
   }
+  const bell = words && inShopsLanguage(s, words);
   if (bell) await tx`select shop.notify_team(${shopId}, 'system', ${bell.title}, ${bell.body}, '/partner/#/overview', false)`;
   return to.length;
 }
@@ -47,7 +50,8 @@ export async function closeShops(tx, st = null) {
       await tx`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
                values (${s.id}, 'shop.close', 'shop.shops', ${s.id}, 'risky', ${tx.json({ status: 'closing', closesOn: s.closesOn })},
                        ${tx.json({ status: 'closed', by: 'last_booking_over' })}, ${s.closeReason}, 'worker:shops')`;
-      n += await tellShop(tx, s.id, { kind: 'closed', note: s.closeReason }, { title: `${s.nameTh} ปิดแล้ว`, body: 'การจองสุดท้ายจบแล้ว ร้านปิดตามที่ทีมงานแจ้งไว้' });
+      n += await tellShop(tx, s.id, { kind: 'closed', note: s.closeReason }, { th: (x) => ({ title: `${x} ปิดแล้ว`, body: 'การจองสุดท้ายจบแล้ว ร้านปิดตามที่ทีมงานแจ้งไว้' }),
+        en: (x) => ({ title: `${x} is closed`, body: 'The last booking is over. The shop closed as our team told you' }) });
       continue;
     }
     const closesOn = l.lastReturn && l.lastReturn > today ? l.lastReturn : today;

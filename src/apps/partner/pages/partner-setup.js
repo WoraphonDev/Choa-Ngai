@@ -144,9 +144,9 @@ export default {
         try { await call(`/fleet/${encodeURIComponent(li.dataset.model)}`, { method: 'DELETE' }); await load(); } catch (err) { if (!quiet(err)) toast(problem(err), { warn: true }); }
       });
       box.querySelector('[data-submit]').addEventListener('click', async (e) => {
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try { await call('/setup/submit', { method: 'POST' }); toast(T('ส่งให้ทีมตรวจแล้ว'), { icon: 'check' }); await load(); }
-        catch (err) { e.currentTarget.disabled = false; toast(problem(err), { warn: true }); }
+        catch (err) { btn.disabled = false; toast(problem(err), { warn: true }); }
       });
     };
     Promise.all([api('/models').then((r) => { models = r.models; }), load()])

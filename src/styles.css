@@ -4201,3 +4201,10 @@ small { font-size: max(12px, .8333em); }
   .cn-badge__list li { grid-template-columns: 22px minmax(0, 1fr); }
   .cn-badge__have { grid-column: 2; text-align: left; display: flex; gap: 8px; align-items: baseline; }
 }
+.cn-manage__why { margin: -6px 0 0; }
+.cn-datewait { display: grid; gap: 10px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
+.cn-datewait p, .cn-datewait dl, .cn-datewait dd { margin: 0; }
+.cn-datewait dl { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+.cn-datewait dl div { display: flex; justify-content: space-between; gap: 12px; } .cn-datewait dt { flex: none; color: var(--gk-muted); } .cn-datewait dd { text-align: right; }
+.cn-datewait .is-total dd { font-weight: 700; }
+.cn-datewait .cn-small svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
