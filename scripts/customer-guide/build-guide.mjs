@@ -278,7 +278,7 @@ b{font-weight:600}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
 .hero{padding:clamp(28px,5vw,56px) 0 24px;border-bottom:1px solid var(--line)}
 .eyebrow{font:700 14px/1 "Plus Jakarta Sans","Anuphan",sans-serif;letter-spacing:.02em;color:var(--or);margin:0 0 12px}
-h1{font:700 clamp(30px,4.6vw,48px)/1.15 "Anuphan",sans-serif;margin:0 0 12px;text-wrap:balance;max-width:22ch}
+h1{font:700 clamp(30px,4.6vw,48px)/1.4 "Anuphan",sans-serif;margin:0 0 12px;text-wrap:balance;max-width:22ch}
 .hero .lead{font-size:clamp(17px,1.6vw,19px);max-width:62ch}
 .lead{color:var(--mute);margin:0}
 .meta{font-size:14px;color:var(--mute);margin:14px 0 0}
@@ -302,7 +302,7 @@ details.toc-m{border:1px solid var(--line);border-radius:14px;padding:4px 14px;b
 details.toc-m summary{cursor:pointer;font-weight:600;padding:10px 0}
 @media (min-width:1080px){details.toc-m{border:0;padding:0;background:none}details.toc-m summary{display:none}}
 .quick{margin:0 0 40px}
-.quick h2,.part h2{font:700 clamp(22px,2.6vw,28px)/1.25 "Anuphan",sans-serif;margin:0 0 14px}
+.quick h2,.part h2{font:700 clamp(22px,2.6vw,28px)/1.45 "Anuphan",sans-serif;margin:0 0 14px}
 .part{margin:56px 0 8px;padding-top:28px;border-top:2px solid var(--ink)}
 .part:first-of-type{margin-top:8px}
 .part small{display:block;font-weight:700;color:var(--or);font-size:14px}
@@ -319,7 +319,7 @@ tbody th{font-weight:600;min-width:150px}
 .ch{padding:34px 0 10px;border-top:1px solid var(--line);margin-top:26px}
 .ch__head{display:flex;gap:16px;align-items:flex-start;margin-bottom:20px}
 .ch__n{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--or);color:#fff;font:700 18px "Plus Jakarta Sans",sans-serif}
-h3{font:700 clamp(21px,2.3vw,25px)/1.3 "Anuphan",sans-serif;margin:4px 0 4px}
+h3{font:700 clamp(21px,2.3vw,25px)/1.45 "Anuphan",sans-serif;margin:4px 0 4px}
 .ch__pay{margin:8px 0 0;font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:22px;counter-reset:s}
 @media (min-width:760px){.steps{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
@@ -330,7 +330,7 @@ h3{font:700 clamp(21px,2.3vw,25px)/1.3 "Anuphan",sans-serif;margin:4px 0 4px}
 .shot{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;cursor:zoom-in;box-shadow:0 6px 20px -12px rgba(20,22,27,.35)}
 .shot:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
 .shot img{display:block;width:100%;height:auto;aspect-ratio:640/1385;object-fit:cover;object-position:top}
-.st__txt h4{font:700 17px/1.4 "Anuphan",sans-serif;margin:0 0 6px;display:flex;gap:10px}
+.st__txt h4{font:700 17px/1.5 "Anuphan",sans-serif;margin:0 0 6px;display:flex;gap:10px}
 .st__txt h4::before{content:counter(s);flex:none;display:grid;place-items:center;width:26px;height:26px;margin-top:-1px;border-radius:50%;border:2px solid var(--or);color:var(--or);font:700 13px "Plus Jakarta Sans",sans-serif}
 .st__txt p{margin:0 0 8px;font-size:16px}
 .note,.warn{border-radius:12px;padding:10px 14px;font-size:15px !important;line-height:1.6;margin:10px 0 0 !important}
@@ -341,7 +341,7 @@ h3{font:700 clamp(21px,2.3vw,25px)/1.3 "Anuphan",sans-serif;margin:4px 0 4px}
 .checklist li{margin:4px 0;padding-left:4px}
 .checklist li::marker{font-weight:700;color:var(--or)}
 .sub{margin-top:24px;border:1px solid var(--line);border-radius:16px;padding:16px 18px;max-width:80ch}
-.sub h4{margin:0 0 8px;font:700 17px/1.4 "Anuphan",sans-serif}
+.sub h4{margin:0 0 8px;font:700 17px/1.5 "Anuphan",sans-serif}
 .mini{margin:0;padding-left:22px}
 .mini li{margin:4px 0}
 .legend{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mute);margin:16px 0 0}

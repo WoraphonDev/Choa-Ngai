@@ -27,7 +27,7 @@ function heldHTML(d) {
       <div><dt>${T('รถ')}</dt><dd>${bikes} · ${daysText(d.rentalDays)}</dd></div>
       ${d.partOf ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(d.partOf.ref)}</dd></div><div><dt>${T('เริ่มวันที่ต่อ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd><b>${atTh(d.returnAt)} ${T('น.')}</b></dd></div>` : `<div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div>`}
       ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}</dl>
-    <div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100 }, { paid: f.status === 'paid', money: bahtExact })
+    <div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { paid: f.status === 'paid', money: bahtExact })
     : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}
       </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
