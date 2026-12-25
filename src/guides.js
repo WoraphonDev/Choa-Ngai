@@ -5,6 +5,7 @@
    names (src/data/catalog.js, SPOT_EN) and the 'go' places of src/data/nearby.js, the same rows the seed writes; tips
    a shop writes stay in this browser, waiting, as there is no back office to check them.
    Numbers on the pages are worked out from the shops (store.shops()) in both cases, never typed. */
+import { dayPrice, lowest } from './page-words.js';
 import { SHOPS, cityOf, kmBetween, iso, addDays, today } from './data/catalog.js';
 import { NEARBY } from './data/nearby.js';
 import { PLACES, SPOT_EN } from './data/places.js';
@@ -67,7 +68,7 @@ export function guideOf(citySlug) {
 export const subOf = (g, sub) => g?.districts.find((d) => d.slug === sub) || g?.places.find((p) => p.slug === sub) || null;
 
 const bikesOf = (s) => s.fleet.reduce((n, l) => n + (l.closed ? 0 : l.units), 0);
-const fromOf = (s) => { const p = s.fleet.filter((l) => !l.closed && l.units > 0).map((l) => l.price); return p.length ? Math.min(...p) : null; };
+const fromOf = (s) => lowest(s.fleet.filter((l) => !l.closed && l.units > 0));   // one day, booking fee included
 
 /** the shops a district or place page lists, nearest first, each with { km } from its centre */
 export function shopsFor(sub) {
@@ -80,7 +81,7 @@ export const deliversTo = (sub, s) => (sub.kind === 'airport' || sub.kind === 'p
 /** the numbers of a district or place page, from the shops it lists */
 export function subFacts(sub) {
   const near = shopsFor(sub), shops = near.map((x) => x.shop);
-  const prices = shops.map(fromOf).filter((p) => p != null), all = shops.flatMap((s) => s.fleet.filter((l) => !l.closed && l.units > 0).map((l) => l.price));
+  const prices = shops.map(fromOf).filter((p) => p != null), all = shops.flatMap((s) => s.fleet.filter((l) => !l.closed && l.units > 0).map(dayPrice)).filter((p) => p != null);
   const rev = shops.reduce((a, s) => a + s.reviews, 0);
   return {
     near, shops, bikes: shops.reduce((n, s) => n + bikesOf(s), 0),

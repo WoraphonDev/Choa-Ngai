@@ -9,6 +9,7 @@ import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, bikesText, rangeText, dDM, dDMY, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { errorText } from '../../../error-words.js';
 import { LANG } from '../../../i18n.js';
 import { publicPath } from '../../../seo-path.js';
 import { SETTINGS, REVIEW_BANDS } from '../../../config.js';
@@ -17,8 +18,8 @@ import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
 import { mountTourList } from '../tours-ui.js';
 import { mountPackageList } from '../packages-ui.js';
-import { bindPriceWords, priceWords } from '../price-words.js';
-import { cheapest as fromPrice, loadProblem, shopTooShort, tooShort } from '../../../page-words.js';
+import { bindPriceWords, priceWords, savedTag } from '../price-words.js';
+import { cheapest as fromPrice, forOneDay, loadProblem, shopTooShort, tooShort } from '../../../page-words.js';
 
 /** a shop's cancellation terms in words (its own, partner › เงื่อนไขการยกเลิก): { free, after } */
 export function cancelWords(shop) {
@@ -81,7 +82,7 @@ const mapOpts = (shop) => {
       html: shopMini({ img: shopCover(shop), name: shop.name, score: shop.score, lines: [`${esc(shop.area)}, ${esc(cityOf(shop.city).name)}`, `${scoreWord(shop.score)} · ${T('{n} รีวิว', { n: shop.reviews })}`, T('ร้านที่คุณกำลังดู')] }) },
       ...near.map((x) => ({ id: x.id, at: x.at, shape: 'pin', title: x.name, tone: 'soft',
         html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: x.name, score: x.score, lines: [`${esc(x.area)}, ${esc(cityOf(x.city).name)}`, `${scoreWord(x.score)} · ${T('{n} รีวิว', { n: x.reviews })}`],
-          price: fromPrice(x) == null ? '' : `<small>${T('เริ่มต้น')}</small><b>${baht(fromPrice(x))}</b><small>${T('/วัน')}</small>` }) }))],
+          price: fromPrice(x) == null ? '' : `<small>${T('เริ่มต้น')}</small><b>${baht(fromPrice(x))}</b><small>${forOneDay()}</small>` }) }))],
   };
 };
 
@@ -210,7 +211,7 @@ function tableHTML(shop, s, avail, sel, days) {
         <div class="cn-bk__terms"><b>${esc(PLANS[p.id].name)}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-bk__price">
           ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
-          ${p.was ? `<s>${baht(p.was)}</s>` : ''}<b>${baht(p.total)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.perDay), days: daysText(days) })}</small><small>${priceWords(shop, p.total)}</small></div>
+          ${p.payWas ? `<s>${baht(p.payWas)}</s>` : ''}<b>${baht(p.payTotal)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.payPerDay), days: daysText(days) })}</small><small>${priceWords(shop, p.total, p)}</small>${savedTag(p.feeSaved)}</div>
         <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(maxQty(), a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(name) })}</div>
       </div>`;
     }).join('');
@@ -350,7 +351,7 @@ export default {
 
     ${others.length ? `<section class="cn-sec"><h2 class="cn-h2">${T('ร้านอื่นใน{city}', { city: esc(city.name) })}</h2><div class="cn-tops">${others.map((x) => `
       <a class="gk-card cn-top" href="#/search/${x.id}"><img src="${shopCover(x)}" alt="" loading="lazy"><div class="cn-top__body"><b>${esc(x.name)}</b><small>${icon('pin')}${esc(x.area)} · ${x.km} ${T('กม.')}</small>
-        <div class="cn-top__foot">${scoreBox(x.score, x.reviews, { side: 'left', size: 'sm' })}${x.fleet.length ? `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(Math.min(...x.fleet.map((l) => l.price)))}</b><small>${T('/วัน')}</small></span>` : ''}</div></div></a>`).join('')}${adCell('detail')}</div></section>` : adCell('detail') && `<section class="cn-sec"><div class="cn-tops">${adCell('detail')}</div></section>`}
+        <div class="cn-top__foot">${scoreBox(x.score, x.reviews, { side: 'left', size: 'sm' })}${fromPrice(x) != null ? `<span class="cn-top__price"><small>${T('เริ่มต้น')}</small><b>${baht(fromPrice(x))}</b><small class="cn-1day">${forOneDay()}</small></span>` : ''}</div></div></a>`).join('')}${adCell('detail')}</div></section>` : adCell('detail') && `<section class="cn-sec"><div class="cn-tops">${adCell('detail')}</div></section>`}
     <div id="cn-bookbar"></div>`;
   },
 
@@ -422,13 +423,13 @@ export default {
     const open = avail.filter((a) => a.left > 0);
     const shut = closedFor(shop, s);   // the shop is closed on the pick-up or return day, or out of its hours (0056)
     el.querySelector('#cn-avail-lead').innerHTML = shut ? `${rangeText(s)} · <b class="cn-bad">${esc(closedText(shut))}</b>` : open.length
-      ? `${rangeText(s)} · ${daysText(days)} · ${T('มี <b>{open} รุ่น</b>ว่างจาก {all} รุ่น ราคาด้านล่างเป็นราคาต่อคันตลอดการเช่า', { open: open.length, all: avail.length })}`
+      ? `${rangeText(s)} · ${daysText(days)} · ${T('มี <b>{open} รุ่น</b>ว่างจาก {all} รุ่น ราคาด้านล่างรวมค่าจองแล้ว ต่อคันตลอดการเช่า', { open: open.length, all: avail.length })}`
       : `${rangeText(s)} · ${shopTooShort(avail, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(shopTooShort(avail, days)) }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันด้านล่าง')}`;
     el.querySelector('#cn-table').innerHTML = tableHTML(shop, s, avail, sel, days);
     const reserveEl = el.querySelector('#cn-reserve');
     let bar = null;
     const phone = matchMedia('(max-width: 760px)');   // where the site's tab bar holds the foot of the screen (styles.css .cn-lqwrap)
-    const cheapest = open.length ? Math.min(...open.flatMap((a) => a.plans.map((p) => p.perDay))) : 0;
+    const cheapest = open.length ? Math.min(...open.flatMap((a) => a.plans.map((p) => p.payPerDay))) : 0;
 
     const pageStyle = document.documentElement.style;
     const reserveSize = new ResizeObserver(() => {
@@ -451,18 +452,29 @@ export default {
       app.go(`search/${shop.id}/book`);
       return true;
     };
+    let asked = '', unpriced = '', alive = true;   // the selection a price is on its way for; why it did not come
+    off.push(() => { alive = false; });
     const paint = () => {
       const picked = lines(), money = picked.length ? price(shop, s, picked) : null;
+      /* what it costs in all: one bike's is known, several bikes' booking fee is asked of the server (fees do not add up) */
+      const ask = { shopId: shop.id, search: s, lines: picked, addons: [] }, q = money && store.payQuote(ask), now = JSON.stringify(picked);
+      if (money && !q && asked !== now) {
+        asked = now;
+        store.loadPayQuote(ask).then(() => { if (alive && JSON.stringify(lines()) === now) paint(); },
+          (e) => { if (!alive || JSON.stringify(lines()) !== now) return; unpriced = errorText(e) || T('คิดราคาไม่สำเร็จ ลองอีกครั้ง'); paint(); });
+        unpriced = '';
+      }
+      if (q) { asked = ''; unpriced = ''; }
       reserveEl.innerHTML = `<div class="cn-reserve__in">
-        ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p><p class="cn-reserve__total">${baht(money.total)}</p><small>${daysText(days)} · ${priceWords(shop, money.total)}</small>
+        ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p>${q ? `<p class="cn-reserve__total">${baht(q.payTotal)}</p><small>${daysText(days)} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
           ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}` : `<p class="cn-reserve__sum">${T('เลือกจำนวนรถที่ต้องการ แล้วกดจอง')}</p>`}
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
-        <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ไม่มีค่าธรรมเนียมการจอง')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
+        <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ราคารวมค่าจองแล้ว')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
       </div>`;
       /* the bar at the foot: the picked bikes' own price per day and how many; before that, the shop's lowest price */
       bar?.update({
-        total: money ? money.total : null,
-        price: money ? money.lines.reduce((n, l) => n + l.perDay * l.qty, 0) : cheapest,
+        total: q ? q.payTotal : null,
+        price: q ? Math.round(q.payTotal / days) : cheapest,
         words: money ? { per: (unit) => `/ ${unit} · ${bikesText(money.bikes)}` } : null,
       });
       barShows();

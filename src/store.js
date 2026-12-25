@@ -2,8 +2,9 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, rememberPin, forgetPins, pinsFor, SHOP_SIDE, GUEST_SIDE } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, SHOP_SIDE, GUEST_SIDE } from './remote.js';
 import { t, LANG } from './i18n.js';
+import { feeOf, perDayOf } from './data/booking-fee.js';
 import { REVIEW_BANDS, REVIEW_DAYS, REVIEW_TOPICS, SETTINGS, SAMPLE_BID } from './config.js';
 import { sampleQuestions } from './data/questions.js';
 
@@ -34,6 +35,24 @@ export function price(shop, search, lines, addonIds = [], payAll = false) {
   const payNow = payAll ? total : mustPayNow;
   return { days, lines: priced, bikes, addons, rent, extra, total, save: Math.max(0, was - total), payNow, payAtShop: total - payNow, deposit: shop.deposit * bikes };
 }
+
+/* the booking fee on the sample data: the server's formula (src/data/booking-fee.js) on the settings it starts with. Not in the
+   built site, which always has a server (a rate is never sent to a traveller, KickRent 3.4) */
+const SAMPLE_FEE = import.meta.env?.PROD && import.meta.env?.VITE_DATA !== 'local' ? null : { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };
+/** the fee on a rent in baht at a shop, for the sample customer → { fee, feeSaved, payTotal } in baht */
+const sampleFee = (shopId, total) => {
+  const f = feeOf(Math.round(total * 100), SAMPLE_FEE, state.bookings.some((b) => !b.forShop && b.shopId === shopId && b.status === 'done'));
+  return { fee: f.fee / 100, feeSaved: (f.full - f.fee) / 100, payTotal: total + f.fee / 100 };
+};
+/** a sample shop with its lines' prices for one day and for a week a day, fee included, as GET /api/shops gives them */
+const sampleDay = (shop) => {
+  if (REMOTE || !shop) return shop;
+  for (const l of shop.fleet) {
+    const at = (n) => sampleFee(shop.id, Math.min(...shop.plans.map((p) => quote(l, p, n, n > 1 ? shop.deals : []).total))).payTotal;
+    l.oneDay = at(1); l.weekPerDay = perDayOf(at(7) * 100, 7) / 100;
+  }
+  return shop;
+};
 
 /* the demo shop's bookings from other customers: [rider, model, unit (1-based), first day from today, days, country].
    They are real bookings in the demo store (forShop), so the shop's overview, calendar and bookings page show the same
@@ -159,8 +178,8 @@ export const store = {
   days: (s = state.search) => rentalDays(s.from, s.to, s.pick, s.drop),
 
   /* shops, with the partner's own changes (price, units, stop-sell) on top of the catalog */
-  shops: () => SHOPS.map(store.patched),
-  shop: (id) => { const s = shopOf(id); return s && store.patched(s); },
+  shops: () => SHOPS.map((s) => sampleDay(store.patched(s))),
+  shop: (id) => { const s = shopOf(id); return s && sampleDay(store.patched(s)); },
   /* the shop's cancellation terms (partner › เงื่อนไขการยกเลิก): one of CANCEL_PRESETS or its own */
   cancelPolicy: async () => state.partner.policy || policyFrom(shopOf(MY_SHOP)),
   saveCancelPolicy: async (v) => { const t = termsOf(v); state.partner.policy = t; save(); return t; },
@@ -223,9 +242,25 @@ export const store = {
       const booked = state.bookings.filter((b) => b.id !== ignore && b.shopId === shop.id && ACTIVE.includes(b.status) && !(line.pms && b.pmsStatus === 'synced') && overlaps(b, days))
         .reduce((n, b) => n + b.lines.filter((x) => x.model === line.model).reduce((a, x) => a + x.qty, 0), 0);
       const left = Math.max(0, free - booked);
-      return { line, model: MODELS[line.model], left, plans: shop.plans.map((id) => ({ id, ...quote(line, id, days.length, shop.deals) })) };
+      return { line, model: MODELS[line.model], left, plans: shop.plans.map((id) => {
+        const q = quote(line, id, days.length, shop.deals), f = sampleFee(shop.id, q.total);
+        return { id, ...q, ...f, payPerDay: perDayOf(f.payTotal * 100, days.length) / 100, payWas: q.was ? q.was + f.fee : 0 };
+      }) };
     });
   },
+  /**
+   * What a selection costs in all, the booking fee worked out where fees are (on the API: the server; several bikes' fees do
+   * not add up). ask: { shopId, search, lines, addons, package? } → { total (the rent), fee, feeSaved, payTotal } in baht,
+   * or null while it is not known: loadPayQuote asks, then this answers.
+   */
+  payQuote: ({ shopId, search, lines, addons, package: pack }) => {
+    const total = price(store.shop(shopId), search, lines, addons).total - (pack?.off || 0);
+    return { total, ...sampleFee(shopId, total) };
+  },
+  loadPayQuote: async (ask) => store.payQuote(ask),
+  feeOn: (shopId, rent) => sampleFee(shopId, rent).fee,   // the sample data only (its packages' cards)
+  /** prices moved since they were loaded: they are asked for again */
+  forgetPrices: () => {},
 
   /* saved shops */
   saved: () => state.saved,
@@ -253,6 +288,7 @@ export const store = {
       ...m, ...(pack ? { total: m.total - off, payAtShop, payNow: m.total - off - payAtShop, save: m.save + off, packageOff: off, package: { id: pack.id } } : {}),
       status: 'confirmed', pay, guest, stay, arrival: arrival || '', note, createdAt: new Date().toISOString(),
       cancelHours: shop.cancelHours, cancelFeeDays: shop.cancelFeeDays ?? 1, ...(pms || {}) };   // the terms booked on
+    const f = sampleFee(shopId, b.total); Object.assign(b, { bookingFee: f.fee, feePaid: f.fee, feeSaved: f.feeSaved });   // nothing to pay with here: as if paid
     state.bookings.unshift(b); state.guest = asMe(guest); state.cart = null; save();
     return b;
   },
@@ -262,6 +298,7 @@ export const store = {
     const b = store.booking(id), shop = store.shop(b.shopId), avail = checked ? [] : store.avail(shop, search, id);
     for (const l of checked ? [] : b.lines) { if ((avail.find((a) => a.line.model === l.model)?.left || 0) < l.qty) throw Object.assign(new Error('sold out'), { code: 'sold', model: l.model }); }
     Object.assign(b, { from: search.from, to: search.to, pick: search.pick, drop: search.drop }, price(shop, search, b.lines, b.addons.map((a) => a.id), b.payAtShop === 0));
+    if (b.bookingFee != null) Object.assign(b, { bookingFee: sampleFee(b.shopId, b.total).fee });
     save(); return b;
   },
 };
@@ -474,8 +511,8 @@ Object.assign(store, {
   rebookPreview: async (b, next) => {
     const shop = store.shop(b.shopId), avail = store.avail(shop, next, b.id);
     const short = b.lines.find((l) => (avail.find((a) => a.model.id === l.model)?.left || 0) < l.qty);
-    return { short: short?.model || null, total: price(shop, next, b.lines, b.addons.map((a) => a.id), b.payAtShop === 0).total,
-      same: ['from', 'to', 'pick', 'drop'].every((k) => next[k] === b[k]) };
+    const { total } = price(shop, next, b.lines, b.addons.map((a) => a.id), b.payAtShop === 0);
+    return { short: short?.model || null, total, payTotal: b.bookingFee != null ? sampleFee(b.shopId, total).payTotal : total, same: ['from', 'to', 'pick', 'drop'].every((k) => next[k] === b[k]) };
   },
   /** The bell: { id, kind, title, body, link, read, time }, newest first. Sample data: made from the sample bookings. */
   bell: () => {
@@ -583,7 +620,7 @@ if (REMOTE) {
   /* a booking at a shop that is no longer listed (closed, suspended): the shop as the booking knows it, so its pages still open */
   const knowShops = (list) => list.forEach((b) => { if (b.shopCard && !shopOf(b.shopId)) putShop(b.shopCard); });
   const dayOf = (t) => new Date(new Date(t).getTime() + 7 * 36e5).toISOString().slice(0, 10);   // a moment → its day in Thailand
-  const R = { reviews: new Map(), avail: new Map(), pending: new Map(), bookings: [], shopBookings: [], saved: [], threads: {}, threadIds: {}, unread: {}, guests: [], patches: {}, bell: [], bellUnread: 0,
+  const R = { reviews: new Map(), avail: new Map(), quotes: new WeakMap(), pending: new Map(), bookings: [], shopBookings: [], saved: [], threads: {}, threadIds: {}, unread: {}, guests: [], patches: {}, bell: [], bellUnread: 0,
     sponsored: [], promo: null, autoReply: false };
   /* the shop's promotion as the pages use it (bid in baht) from GET/PUT /partner/promote */
   const promoOf = (x) => ({ preferred: x.preferred, ads: x.ads, score: x.score ?? null, minScore: x.minScore ?? null, bid: Math.max(1, Math.round(x.bid / 100) || Math.round(SETTINGS['ads.bid_default'] / 100)), dailyBudget: x.dailyBudget == null ? null : x.dailyBudget / 100, spentToday: (x.spentToday || 0) / 100, commissionRate: x.commissionRate,
@@ -696,6 +733,26 @@ if (REMOTE) {
       const p = store.avail(shop, s).find((a) => a.line.model === model)?.plans.find((x) => x.id === plan);
       return p ? { perDay: p.perDay, total: p.total, was: p.was || 0, save: p.save || 0, deal: p.deal } : null;
     },
+    /* the server's answer for several bikes, add-ons or a package, kept beside the availability it goes with (cleared together).
+       One bike alone is already in it */
+    payQuote: (ask) => {
+      const held = R.avail.get(key(ask.search)); if (!held) return null;
+      const kept = R.quotes.get(held)?.get(JSON.stringify(quoteIn(ask))); if (kept) return kept;
+      const [l, ...more] = ask.lines.filter((x) => x.qty > 0);
+      if (!l || more.length || l.qty !== 1 || ask.addons?.length || ask.package) return null;
+      const p = held.get(ask.shopId)?.find((a) => a.line.model === l.model)?.plans.find((x) => x.id === l.plan);
+      return p ? { total: p.total, fee: p.fee, feeSaved: p.feeSaved, payTotal: p.payTotal } : null;
+    },
+    loadPayQuote: async (ask) => {
+      await store.loadAvail(ask.search);
+      const held = R.avail.get(key(ask.search)), body = quoteIn(ask);
+      const { quote: q } = await api('/bookings/quote', { method: 'POST', body });
+      const out = { total: q.totalAmount / 100, fee: q.bookingFee.amount / 100, feeSaved: q.bookingFee.saved / 100, payTotal: q.payTotal / 100 };
+      if (!R.quotes.has(held)) R.quotes.set(held, new Map());
+      R.quotes.get(held).set(JSON.stringify(body), out);
+      return out;
+    },
+    forgetPrices: () => { R.avail.clear(); },
     /** the overview's numbers as the server counts them (GET /partner/overview), or null */
     partnerOverview: () => R.overview || null,
     vatDeclared: () => !!R.vatDeclared,
@@ -851,7 +908,7 @@ if (REMOTE) {
     findBooking: async (refNo, pin) => {
       const { booking: b } = await api('/bookings/find', { method: 'POST', body: { ref: refNo, pin } });
       const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
-      return { ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays,
+      return { fee: b.bookingFee ? b.bookingFee.amount / 100 : null, payTotal: (b.payTotal ?? b.totalAmount) / 100, ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays,
         bikes: b.items.map((i) => ({ model: i.model, qty: i.quantity })), total: b.totalAmount / 100, payAtShop: b.payAtShopAmount / 100, deposit: b.depositAmount / 100,
         freeUntil: b.freeCancelUntil, shop: { slug: b.shop.slug, name: LANG === 'en' ? b.shop.nameEn || b.shop.nameTh : b.shop.nameTh, area: shopOf(b.shop.slug)?.area || b.shop.area,
           phone: b.shop.phone, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
@@ -870,7 +927,7 @@ if (REMOTE) {
     updateBooking: (id, patch) => { const b = store.booking(id); if (b) Object.assign(b, patch); emit(); return b; },   // only what the API does not keep
     rebookPreview: async (b, next) => {
       const r = await api(`/bookings/${b.id}/change-dates?${qs({ from: next.from, to: next.to, pick: next.pick, drop: next.drop })}`);
-      return { short: r.short[0] || null, total: r.totalAmount / 100, same: r.same };
+      return { short: r.short[0] || null, total: r.totalAmount / 100, payTotal: (r.payTotal ?? r.totalAmount) / 100, same: r.same };
     },
     /** the server moves the bikes to the new days and prices them again, or answers sold_out */
     rebook: async (id, next) => {
@@ -1017,11 +1074,12 @@ if (REMOTE) {
       me = await api('/me').then((r) => (r.user ? r : null));
       pinsFor(me?.user?.id);   // another account than the one that booked: its PINs go (QA-01)
       if (myShop()) MY_SHOP = myShop().slug;
+      R.avail.clear();   // prices are each person's own: the booking fee is lower at a shop they rented from before
       await sync();
       return me;
     },
     login: async (email) => { await api('/auth/dev/sign-in', { method: 'POST', body: { email } }); return store.signedIn(); },   // sample accounts, DEV_LOGIN only
-    logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => {}); forgetPins(); me = null; await sync(); },
+    logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => {}); forgetPins(); me = null; R.avail.clear(); await sync(); },
   });
   liveQuote = store.planQuote;
   await sync();

@@ -444,7 +444,11 @@ export function liveShop(x, shop = {}) {
   }
   if (Array.isArray(x.lines)) {
     for (const l of x.lines) if (!MODELS[l.model]) MODELS[l.model] = liveModel(l);
+    const was = new Map((shop.fleet || []).map((l) => [l.model, l]));
+    /* oneDay: what one bike costs for one day with the booking fee, as the server worked it out (page-words.js cheapest);
+       weekPerDay: a week's price a day, only from GET /api/shops, so a later answer without it keeps it */
     shop.fleet = x.lines.map((l) => ({ model: l.model, units: l.units, price: Number(l.basePricePerDay) / 100,
+      ...(l.oneDay !== undefined ? { oneDay: l.oneDay && l.oneDay.payTotal / 100 } : {}), weekPerDay: l.weekPerDay !== undefined ? num(l.weekPerDay) / 100 : was.get(l.model)?.weekPerDay,
       ...(l.plans && { planPct: Object.fromEntries(l.plans.map((p) => [p.code, Number(p.discountPct) || 0])) }) }));
     const codes = new Set(x.lines.flatMap((l) => (l.plans || []).map((p) => p.code)));
     if (codes.size) shop.plans = PLAN_ORDER.filter((c) => codes.has(c)).concat([...codes].filter((c) => !PLAN_ORDER.includes(c)));

@@ -22,7 +22,7 @@ const resultHTML = (b) => {
       <div><dt>${T('รับรถ')}</dt><dd>${when(b.from)}</dd></div>
       <div><dt>${T('คืนรถ')}</dt><dd>${when(b.to)}${b.days ? ` · ${daysText(b.days)}` : ''}</dd></div>
       <div><dt>${T('รถ')}</dt><dd>${b.bikes.map((x) => `${x.qty} × ${esc(x.model)}`).join(', ')}</dd></div>
-      <div><dt>${T('ยอดรวม')}</dt><dd><b>${baht(b.total)}</b>${b.payAtShop ? ` · ${T('ชำระที่ร้าน {amount}', { amount: baht(b.payAtShop) })}` : ''}</dd></div>
+      <div><dt>${T('ยอดรวม')}</dt><dd><b>${baht(b.payTotal)}</b>${b.payAtShop ? ` · ${T('ชำระที่ร้าน {amount}', { amount: baht(b.payAtShop) })}` : ''}${b.fee ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: baht(b.fee) })}` : ''}</dd></div>
       ${b.deposit ? `<div><dt>${T('มัดจำที่ร้าน')}</dt><dd>${baht(b.deposit)}</dd></div>` : ''}
       ${b.freeUntil && b.status === 'confirmed' ? `<div><dt>${T('ยกเลิกฟรีถึง')}</dt><dd>${when(b.freeUntil)}</dd></div>` : ''}
       ${b.shop.phone ? `<div><dt>${T('โทรหาร้าน')}</dt><dd><a href="tel:${esc(b.shop.phone)}">${esc(b.shop.phone)}</a></dd></div>` : ''}

@@ -2,11 +2,11 @@
    On the real site this is a server-rendered page at /th|en|zh/rent/<slug>; here it shows the same content,
    plus a team panel with the two gates: enough bikes to be indexed, and no [ต้องตรวจ] left before publishing.
    The numbers come from the shops on the marketplace (shops → models → bikes), never typed by hand. */
-import { cheapest } from '../../../page-words.js';
+import { cheapest, dayPrice, forOneDay, lowest } from '../../../page-words.js';
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
 import { baht, icon, esc, shopMini, scoreBox, facList, BRAND, BRAND_TH, BRAND_EN } from '../../../ui.js';
-import { MODELS, TYPES, cityOf, typeLabel, quote, shopCover, placePhoto } from '../../../data/catalog.js';
+import { MODELS, TYPES, cityOf, typeLabel, shopCover, placePhoto } from '../../../data/catalog.js';
 import { placeOf, PLACES, SECTIONS, FAQ, TYPE_NAMES, INDEX_MIN, SITE, spotName } from '../../../data/places.js';
 import { scenePhoto } from '../../../data/art.js';
 import { shopMap, mapFailed } from '../../../map.js';
@@ -31,51 +31,51 @@ const fill = (s, v) => esc(fillText(s, v));
 /* words the page uses around the numbers (zh: drafts, not checked yet) */
 const T = {
   th: {
-    h: 'เช่ามอเตอร์ไซค์{place}', updated: 'อัปเดต', popular: 'รุ่นที่มีให้เช่ามากที่สุด', modelLine: '{n} คัน · {s} ร้าน · เริ่ม {p}/วัน', away: '{km} กม.',
+    h: 'เช่ามอเตอร์ไซค์{place}', updated: 'อัปเดต', popular: 'รุ่นที่มีให้เช่ามากที่สุด', modelLine: '{n} คัน · {s} ร้าน · เริ่มต้น {p} ราคารวมสำหรับ 1 วัน', away: '{km} กม.',
     leadNone: 'ยังไม่มีร้านเช่า{in}{place}ที่เปิดรับจองบน{brand} ราคา จุดรับรถ และรีวิวจริงจะแสดงที่หน้านี้ทันทีที่ร้านแรกเปิด',
     soon: 'แสดงเมื่อมีร้านเปิดรับจอง', noneBody: 'ร้านเช่าในพื้นที่นี้กำลังทยอยเข้าร่วม ลองดูจุดหมายใกล้เคียงด้านล่าง',
-    lead: '{place}มีมอเตอร์ไซค์ให้เช่า {n} คันจาก {shops} ร้านบน{brand} ราคา {min}–{max} ต่อวัน รับรถได้ที่{spots} ทุกการจองยืนยันทันที',
-    kpi: ['คันให้เช่า', 'ร้านเช่า', 'ราคาเริ่มต่อวัน', 'คะแนนรีวิวเฉลี่ย'],
-    prices: 'ราคาตามประเภทรถ', cols: ['ประเภท', 'จำนวนคัน', 'ราคาต่อวัน', 'รายสัปดาห์เริ่ม (ต่อวัน)'],
-    spots: 'จุดรับรถ', spotLine: '{s} ร้าน · {n} คัน · ส่งถึงที่พักฟรี {d} ร้าน', map: 'แผนที่ร้านเช่า', shops: 'ร้านเช่า{in}{place}', from: 'เริ่มต้น', perDay: '/วัน', faq: 'คำถามที่พบบ่อย', nearby: 'พื้นที่ใกล้เคียง', none: 'ยังไม่มีร้าน', count: '{n} ร้าน',
+    lead: '{place}มีมอเตอร์ไซค์ให้เช่า {n} คันจาก {shops} ร้านบน{brand} ราคารวมสำหรับ 1 วัน {min}–{max} รับรถได้ที่{spots} ทุกการจองยืนยันทันที',
+    kpi: ['คันให้เช่า', 'ร้านเช่า', 'เริ่มต้น · ราคารวมสำหรับ 1 วัน', 'คะแนนรีวิวเฉลี่ย'],
+    prices: 'ราคาตามประเภทรถ', cols: ['ประเภท', 'จำนวนคัน', 'ราคารวมสำหรับ 1 วัน', 'เช่า 7 วัน เริ่ม (ต่อวัน)'],
+    spots: 'จุดรับรถ', spotLine: '{s} ร้าน · {n} คัน · ส่งถึงที่พักฟรี {d} ร้าน', map: 'แผนที่ร้านเช่า', shops: 'ร้านเช่า{in}{place}', from: 'เริ่มต้น', perDay: 'ราคารวมสำหรับ 1 วัน', faq: 'คำถามที่พบบ่อย', nearby: 'พื้นที่ใกล้เคียง', none: 'ยังไม่มีร้าน', count: '{n} ร้าน',
     guides: 'ย่านและสถานที่ใน{place}', districts: 'ย่าน', arrive: 'สนามบิน ท่าเรือ และสถานีขนส่ง',
     a: {
-      price: 'ราคาบน{brand}อยู่ที่ {min}–{max} ต่อวัน จากรถ {n} คันใน {shops} ร้าน เช่า 7 วันขึ้นไปเริ่ม {week} ต่อวัน ราคารวมหมวกกันน็อกและภาษีแล้ว',
+      price: 'ราคารวมสำหรับ 1 วันบน{brand}อยู่ที่ {min}–{max} จากรถ {n} คันใน {shops} ร้าน เช่า 7 วันเริ่ม {week} ต่อวัน ราคารวมค่าจอง หมวกกันน็อก และภาษีแล้ว',
       deposit: 'มัดจำ {dmin}–{dmax} ต่อคัน แล้วแต่ร้าน จ่ายที่ร้านตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม มี {np} จาก {shops} ร้านที่ไม่เก็บพาสปอร์ตตัวจริง',
       delivery: 'ได้ มี {d} จาก {shops} ร้านที่ส่งรถถึงที่พักฟรี ร้านอื่นส่งได้โดยมีค่าบริการ เลือกได้ในขั้นตอนจอง',
-      instant: 'ทุกการจองบน{brand}ยืนยันทันทีจากจำนวนรถว่างของร้าน แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {cancel} ชั่วโมง และไม่ต้องชำระล่วงหน้า',
+      instant: 'ทุกการจองบน{brand}ยืนยันทันทีจากจำนวนรถว่างของร้าน แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {cancel} ชั่วโมง จ่ายค่าจองตอนจอง และจ่ายค่าเช่าที่ร้านตอนรับรถ',
     },
   },
   en: {
-    h: 'Rent a motorbike {in} {place}', updated: 'Updated', popular: 'Most available models', modelLine: '{n} bikes · {s} shops · from {p} a day', away: '{km} km',
+    h: 'Rent a motorbike {in} {place}', updated: 'Updated', popular: 'Most available models', modelLine: '{n} bikes · {s} shops · from {p}, total price for 1 day', away: '{km} km',
     leadNone: 'No rental shop {in} {place} takes bookings on {brand} yet. Real prices, pick-up points and reviews appear here as soon as the first shop opens.',
     soon: 'Shown once a shop takes bookings', noneBody: 'Rental shops here are joining. Try a nearby destination below.',
-    lead: '{brand} lists {n} motorbikes for rent {in} {place} from {shops} shops, from {min} to {max} a day. Pick-up points: {spots}. Every booking is confirmed at once.',
-    kpi: ['bikes for rent', 'rental shops', 'per day from', 'average review score'],
-    prices: 'Prices by bike type', cols: ['Type', 'Bikes', 'Per day', 'Weekly from (per day)'],
-    spots: 'Pick-up points', spotLine: '{s} shops · {n} bikes · {d} deliver for free', map: 'Map of rental shops', shops: 'Rental shops {in} {place}', from: 'from', perDay: ' a day', faq: 'FAQ', nearby: 'Nearby', none: 'No shops yet', count: '{n} shops',
+    lead: '{brand} lists {n} motorbikes for rent {in} {place} from {shops} shops. The total price for 1 day is {min} to {max}. Pick-up points: {spots}. Every booking is confirmed at once.',
+    kpi: ['bikes for rent', 'rental shops', 'from · total price for 1 day', 'average review score'],
+    prices: 'Prices by bike type', cols: ['Type', 'Bikes', 'Total price for 1 day', '7 days from (per day)'],
+    spots: 'Pick-up points', spotLine: '{s} shops · {n} bikes · {d} deliver for free', map: 'Map of rental shops', shops: 'Rental shops {in} {place}', from: 'from', perDay: 'total price for 1 day', faq: 'FAQ', nearby: 'Nearby', none: 'No shops yet', count: '{n} shops',
     guides: 'Districts and places {in} {place}', districts: 'Districts', arrive: 'Airports, piers and stations',
     a: {
-      price: 'On {brand}, {n} bikes in {shops} shops cost {min}–{max} a day. Rentals of 7 days or more start at {week} a day. Prices include a helmet and tax.',
+      price: 'On {brand}, {n} bikes in {shops} shops cost {min}–{max} in total for 1 day. Rentals of 7 days start at {week} a day. Prices include the booking fee, a helmet and tax.',
       deposit: 'The deposit is {dmin}–{dmax} per bike, depending on the shop. You pay it at the shop and get it back in full when you return the bike as you got it. {np} of {shops} shops do not keep your passport.',
       delivery: 'Yes. {d} of {shops} shops deliver to where you stay for free; the others deliver for a fee. You choose it when you book.',
-      instant: 'Every booking on {brand} is confirmed at once from the shop\'s free bikes. Flexible rates can be cancelled for free up to {cancel} hours before pick-up, with nothing to pay in advance.',
+      instant: 'Every booking on {brand} is confirmed at once from the shop\'s free bikes. Flexible rates can be cancelled for free up to {cancel} hours before pick-up. You pay the booking fee when you book and the rental at the shop at pick-up.',
     },
   },
   zh: {
-    h: '{place}摩托车租赁', updated: '更新于', popular: '最多可租车型', modelLine: '{n} 辆 · {s} 家车行 · 每天 {p} 起', away: '{km} 公里',
+    h: '{place}摩托车租赁', updated: '更新于', popular: '最多可租车型', modelLine: '{n} 辆 · {s} 家车行 · {p} 起，1 天总价', away: '{km} 公里',
     leadNone: '{place}暂无在{brand}上开放预订的车行。第一家车行开业后，这里会立即显示真实价格、取车地点和评价。',
     soon: '有车行开放预订后显示', noneBody: '本地车行正在陆续加入，可先看看下方的附近地区。',
-    lead: '{brand} 在{place}有 {shops} 家车行共 {n} 辆摩托车出租，每天 {min}–{max}。取车地点：{spots}。预订即时确认。',
-    kpi: ['辆可租', '家车行', '每天起价', '平均评分'],
-    prices: '各车型价格', cols: ['车型', '数量', '每天', '周租起价（每天）'],
-    spots: '取车地点', spotLine: '{s} 家车行 · {n} 辆 · {d} 家免费送车', map: '车行地图', shops: '{place}的车行', from: '起价', perDay: '/天', faq: '常见问题', nearby: '附近地区', none: '暂无车行', count: '{n} 家车行',
+    lead: '{brand} 在{place}有 {shops} 家车行共 {n} 辆摩托车出租，1 天总价 {min}–{max}。取车地点：{spots}。预订即时确认。',
+    kpi: ['辆可租', '家车行', '起价 · 1 天总价', '平均评分'],
+    prices: '各车型价格', cols: ['车型', '数量', '1 天总价', '租 7 天起价（每天）'],
+    spots: '取车地点', spotLine: '{s} 家车行 · {n} 辆 · {d} 家免费送车', map: '车行地图', shops: '{place}的车行', from: '起价', perDay: '1 天总价', faq: '常见问题', nearby: '附近地区', none: '暂无车行', count: '{n} 家车行',
     guides: '{place}的区域与交通站点', districts: '区域', arrive: '机场、码头和车站',
     a: {
-      price: '{brand} 上 {shops} 家车行共有 {n} 辆，每天 {min}–{max}，租 7 天以上每天 {week} 起。价格含头盔和税。',
+      price: '{brand} 上 {shops} 家车行共有 {n} 辆，1 天总价 {min}–{max}，租 7 天每天 {week} 起。价格含预订费、头盔和税。',
       deposit: '押金每辆 {dmin}–{dmax}，视车行而定；到店支付，按原样还车后全额退还。{shops} 家中有 {np} 家不扣留护照原件。',
       delivery: '可以。{shops} 家中有 {d} 家免费送车到住处，其余收取送车费，预订时可选择。',
-      instant: '{brand} 上的预订根据车行的空车数量即时确认。灵活价格可在取车前 {cancel} 小时免费取消，无需预付。',
+      instant: '{brand} 上的预订根据车行的空车数量即时确认。灵活价格可在取车前 {cancel} 小时免费取消。预订时支付预订费，租金在取车时到店支付。',
     },
   },
 };
@@ -84,21 +84,21 @@ const T = {
 function facts(place) {
   const shops = store.shops().filter((s) => s.city === place.city);
   const lines = shops.flatMap((s) => s.fleet.filter((l) => !l.closed && l.units > 0).map((l) => ({ ...l, shop: s, m: MODELS[l.model] })));
-  const n = lines.reduce((a, l) => a + l.units, 0), prices = lines.map((l) => l.price), deps = shops.map((s) => s.deposit);
-  const week = (l) => quote(l, 'flex', 7).perDay;
+  const n = lines.reduce((a, l) => a + l.units, 0), prices = lines.map(dayPrice).filter((p) => p != null), deps = shops.map((s) => s.deposit);
+  const week = (l) => l.weekPerDay ?? Infinity;   // a day of a 7-day rental with the shop's deal, booking fee included (GET /api/shops)
   const spots = [...new Set(shops.map((s) => s.areaTh ?? s.area))].map((a) => {
     const here = shops.filter((s) => (s.areaTh ?? s.area) === a);
     return { name: { th: a, en: spotName(a, 'en'), zh: spotName(a, 'zh') }, s: here.length, n: here.reduce((x, s) => x + s.fleet.reduce((y, l) => y + (l.closed ? 0 : l.units), 0), 0), d: here.filter((s) => s.facilities.includes('delivery')).length };
   }).sort((x, y) => y.n - x.n);
   const types = TYPES.map(([id]) => {
-    const t = lines.filter((l) => l.m.type === id); if (!t.length) return null;
-    return { id, n: t.reduce((a, l) => a + l.units, 0), min: Math.min(...t.map((l) => l.price)), max: Math.max(...t.map((l) => l.price)), week: Math.min(...t.map(week)) };
+    const t = lines.filter((l) => l.m.type === id); if (lowest(t) == null) return null;
+    return { id, n: t.reduce((a, l) => a + l.units, 0), min: lowest(t), max: Math.max(...t.map((l) => dayPrice(l) ?? 0)), week: Math.min(...t.map(week)) };
   }).filter(Boolean);
-  const models = Object.values(lines.reduce((acc, l) => { const m = (acc[l.model] ||= { name: l.m.name, n: 0, s: 0, p: Infinity }); m.n += l.units; m.s++; m.p = Math.min(m.p, l.price); return acc; }, {})).sort((a, b) => b.n - a.n).slice(0, 5);
+  const models = Object.values(lines.reduce((acc, l) => { const m = (acc[l.model] ||= { name: l.m.name, n: 0, s: 0, p: Infinity }); m.n += l.units; m.s++; m.p = Math.min(m.p, dayPrice(l) ?? Infinity); return acc; }, {})).filter((m) => m.p < Infinity).sort((a, b) => b.n - a.n).slice(0, 5);
   const rev = shops.reduce((a, s) => a + s.reviews, 0);
   return {
     shops: [...shops].sort((a, b) => b.score * Math.log(b.reviews + 2) - a.score * Math.log(a.reviews + 2)),
-    n, min: n ? Math.min(...prices) : 0, max: n ? Math.max(...prices) : 0, week: n ? Math.min(...lines.map(week)) : 0,
+    n, min: prices.length ? Math.min(...prices) : 0, max: prices.length ? Math.max(...prices) : 0, week: n ? Math.min(...lines.map(week)) : 0,
     dmin: n ? Math.min(...deps) : 0, dmax: n ? Math.max(...deps) : 0,
     delivery: shops.filter((s) => s.facilities.includes('delivery')).length, nopassport: shops.filter((s) => s.facilities.includes('nopassport')).length,
     cancel: shops.length ? Math.min(...shops.map((s) => s.cancelHours)) : 24,
@@ -232,7 +232,7 @@ function page(place, f, l) {
           <div class="cn-top__body"><b>${esc(l === 'th' ? (s.nameTh ?? s.name) : s.en)}</b><small>${icon('pin')}${esc(spotName(s.areaTh ?? s.area, l))}</small>
             ${l === 'th' ? `<div class="cn-facs">${facList(s.facilities, 2)}</div>` : ''}
             <div class="cn-top__foot">${l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' }) : `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`}
-              ${cheapest(s) == null ? '' : `<span class="cn-top__price"><small>${w.from}</small><b>${baht(cheapest(s))}</b><small>${w.perDay}</small></span>`}</div></div></a>`).join('')}</div>
+              ${cheapest(s) == null ? '' : `<span class="cn-top__price"><small>${w.from}</small><b>${baht(cheapest(s))}</b><small class="cn-1day">${w.perDay}</small></span>`}</div></div></a>`).join('')}</div>
     </section>
 
     <section class="cn-areasec cn-tours" id="cn-area-tours" hidden></section>
@@ -252,7 +252,7 @@ function page(place, f, l) {
 const indexHTML = () => `<div class="cn-dests cn-dests--guide">${PLACES.map((p, i) => { const f = facts(p), c = cityOf(p.city); return `
   <a class="cn-dest" href="#/area/${p.id}">
     <img src="${placePhoto(p.city, 0) ?? scenePhoto(c.scene, { type: i % 3 === 2 ? 'maxi' : 'scooter', color: ['#e23b3b', '#f2b84b', '#3b6fd9', '#0b6e6a'][i % 4], hue: i })}" alt="" loading="lazy">
-    <span class="cn-dest__text"><b>${esc(tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) }))}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}/วัน·1' : '{shops} ร้าน · {n} คัน · {min}–{max}/วัน', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small><em>${esc(c.blurb)}</em></span>
+    <span class="cn-dest__text"><b>${esc(tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) }))}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}·1' : '{shops} ร้าน · {n} คัน · {min}–{max}', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small>${f.n ? `<small class="cn-1day">${forOneDay()}</small>` : ''}<em>${esc(c.blurb)}</em></span>
   </a>`; }).join('')}</div>`;
 
 export default {

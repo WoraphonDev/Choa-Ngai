@@ -11,6 +11,7 @@ import { errorText } from '../../../error-words.js';
 import { bahtExact, daysText, dShort, esc, icon } from '../../../ui.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
+import { feeRows } from '../price-words.js';
 
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const clockTh = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
@@ -24,9 +25,10 @@ function heldHTML(d) {
       <div><dt>${T('ร้าน')}</dt><dd>${esc(shop)}</dd></div>
       <div><dt>${T('รถ')}</dt><dd>${bikes} · ${daysText(d.rentalDays)}</dd></div>
       <div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div>
-      ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}
-      <div><dt>${T('ค่าจอง')}</dt><dd><b>${bahtExact(f.amount / 100)}</b></dd></div>
-      <div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div></dl>`;
+      ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}</dl>
+    <div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100 }, { paid: f.status === 'paid', money: bahtExact })
+    : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}
+      </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
   const again = `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
   if (d.status === 'awaiting_payment') {
     return `<h2 class="cn-h3">${T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>

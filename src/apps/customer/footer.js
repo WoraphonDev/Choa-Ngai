@@ -30,7 +30,7 @@ const html = (signedIn, picks) => {
     <div class="cn-foot__top">
       <div class="cn-foot__about">
         <a class="gk-brand cn-foot__brand" href="#/home" aria-label="${BRAND}"><span class="gk-mark">${icon('moto')}</span><span class="gk-brand__text"><b>${BRAND}</b><small>${T('จองรถเช่า')}</small></span></a>
-        <p>${store.shops().length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที ไม่มีค่าธรรมเนียมการจอง')}</p>
+        <p>${store.shops().length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง')}</p>
         <div class="cn-foot__contact"><b>${supportHours() || T('ติดต่อทีมงาน')}</b><small>${T('ภาษาไทยและอังกฤษ')}</small>
           <ul>${contactItems()}</ul></div>
       </div>
