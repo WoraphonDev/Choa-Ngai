@@ -191,7 +191,7 @@ services:
         condition: service_healthy
     logging: *logs
 
-  # the only way in from the internet (Cloudflare Zero Trust › Networks › Tunnels › the tunnel's token)
+  # the only way in from the internet (Cloudflare › Networking › Tunnels › the tunnel › Overview › Tunnel token)
   tunnel:
     # a fixed version (QA L19): moved on by hand after reading its release notes
     image: cloudflare/cloudflared:2026.12.2
