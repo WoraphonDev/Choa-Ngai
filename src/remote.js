@@ -172,6 +172,10 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
   cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee) } : null,   // what cancelling would do as this was read (0093)
+  /* new dates waiting for the rest of the booking fee (0095). endsAt: on this page's own stopwatch, so a wrong clock counts the same */
+  dateChange: b.dateChange ? { id: b.dateChange.id, from: thaiDay(b.dateChange.pickAt), to: thaiDay(b.dateChange.returnAt), pick: thaiClock(b.dateChange.pickAt), drop: thaiClock(b.dateChange.returnAt), days: b.dateChange.rentalDays,
+    total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate,
+    freeUntilNow: b.dateChange.freeUntilNow } : null,
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
   freeCancelUntil: b.freeCancelUntil,
   bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088

@@ -1,0 +1,22 @@
+/* A change of dates that costs more booking fee (KickRent spec 3.3; 0095_date_changes.sql). The booking stays as it is, days,
+   price and all, while the difference is waited for: booking.hold_minutes, never past the old pick-up time nor past when the new
+   one can still be booked. Only the added days are held. Paid, the request takes effect as it was asked; run out, given up,
+   or the booking itself over or without a bike, the added days are free again, by the database and once (0095).
+   Nobody but the traveller hears of a request: the shop, the emails and the reminders follow the dates once they are real. */
+import { queueAfterChange } from '../pms/queue.js';
+import { queueBookingMail } from '../routes/customer.js';
+import { feeProvider } from './holds.js';
+
+/** the request a booking is waiting on, as its traveller sees it, or null. laterFree: paid after the free time they have now is
+    over, the new dates bring no free cancellation back */
+export async function waitingChange(tx, b) {
+  const [r] = await tx`select id, pick_at, return_at, rental_days, total_amount, due_amount as due, expires_at, free_cancel_until, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds
+    from booking.date_changes where booking_id = ${b.id} and status = 'awaiting_payment'`;
+  return r ? { ...r, freeUntilNow: b.freeCancelUntil, simulate: feeProvider() === 'simulate' } : null;
+}
+
+/** the new dates are real: the shop's system, both emails and bells · before: the booking as it was · topUp: what was paid for it */
+export async function tellDatesChanged(tx, b, { topUp = 0 } = {}) {
+  await queueAfterChange(tx, b.id, 'redeliver');
+  await queueBookingMail(tx, 'dates_changed', b.id, { before: { pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays, total: b.totalAmount }, guestOnly: topUp ? { topUp } : {} });
+}

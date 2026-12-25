@@ -512,6 +512,7 @@ const TEMPLATES = {
       [en ? 'Old dates' : 'วันเดิม', `<s>${was}</s>`, was],
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],
       diff && [en ? 'Price' : 'ราคา', diff.replace(/→ (\S+)/, '→ <b>$1</b>'), diff],
+      p.topUp && [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`, en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`],   // to the traveller only (guestOnly)
     ];
     return bookingMail(p, ctx, en ? {
       subject: `Dates changed: booking ${p.ref} · ${p.shop.name} · ${day(p.pickAt, L)}–${day(p.returnAt, L)}`,

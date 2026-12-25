@@ -491,8 +491,10 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal(await leftOn(addDays(to, 4)), newOnly - 2);              // a new day is taken
     assert.equal((await call(`/bookings/${booking.refNo}/change-dates`, { token: other, method: 'POST', body: { from, to } })).status, 404);
     const back = await call(`/bookings/${booking.refNo}/change-dates`, { token: demo, method: 'POST', body: { from, to } });
-    assert.equal(back.json.booking.rentalDays, 3);
-    assert.equal(back.json.booking.totalAmount, booking.totalAmount);
+    /* fewer days than the booking fee was paid for: cancelled and booked again instead (KickRent 3.3, 0095) */
+    assert.deepEqual([back.status, back.json.error, (await call(`/bookings/${booking.refNo}`, { token: demo })).json.booking.rentalDays], [409, 'fee_lower', 7]);
+    const again = await call(`/bookings/${booking.refNo}/change-dates`, { token: demo, method: 'POST', body: { from, to: addDays(from, 7) } });   // as many days, from the first day
+    assert.deepEqual([again.json.booking?.rentalDays, again.json.booking?.totalAmount], [7, weekly], JSON.stringify(again.json));
     /* each change is emailed: old and new dates and prices; a refused change (another user) is not */
     const mails = await worker`select payload from sys.outbox where event_type = 'email.booking_dates_changed' and aggregate_id = ${booking.id} order by id`;
     assert.equal(mails.length, 2);
@@ -501,7 +503,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal(mails[0].payload.before.total, booking.totalAmount);
     assert.equal(mails[0].payload.total, weekly);
     assert.equal(mails[0].payload.pin, undefined);   // never stored, so never in a later email
-    assert.equal(mails[1].payload.days, 3);
+    assert.equal(mails[1].payload.days, 7);
     const [shopMoves] = await worker`select count(*)::int as n from sys.outbox where event_type = 'email.shop_booking_dates_changed' and aggregate_id = ${booking.id}`;
     assert.equal(shopMoves.n, 2);
   });
@@ -513,7 +515,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     const r = await call(`/bookings/${booking.refNo}/change-dates`, { token: demo, method: 'POST', body: { from: far, to: addDays(far, 1) } });
     assert.equal(r.status, 409);
     assert.equal(r.json.error, 'sold_out');
-    assert.equal((await call(`/bookings/${booking.refNo}`, { token: demo })).json.booking.rentalDays, 3);   // unchanged
+    assert.equal((await call(`/bookings/${booking.refNo}`, { token: demo })).json.booking.rentalDays, 7);   // unchanged
     await call('/partner/inventory', { token: demo, shop: nimman, method: 'PUT', body: { model: 'click125', from: far, to: far, stopSell: false } });
     assert.ok(units > 0);
   });

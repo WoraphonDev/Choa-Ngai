@@ -871,12 +871,14 @@ if (REMOTE) {
     updateBooking: (id, patch) => { const b = store.booking(id); if (b) Object.assign(b, patch); emit(); return b; },   // only what the API does not keep
     rebookPreview: async (b, next) => {
       const r = await api(`/bookings/${b.id}/change-dates?${qs({ from: next.from, to: next.to, pick: next.pick, drop: next.drop })}`);
-      return { short: r.short[0] || null, total: r.totalAmount / 100, same: r.same };
+      return { short: r.short[0] || null, total: r.totalAmount / 100, same: r.same, minDays: r.minDays, closed: r.closed, due: r.due / 100, paid: r.feePaid / 100, lower: r.feeLower, freeEnds: r.freeEnds,
+        terms: { totalAmount: r.totalAmount, due: r.due, freeEnds: r.freeEnds } };
     },
     /** the server moves the bikes to the new days and prices them again, or answers sold_out */
-    rebook: async (id, next) => {
+    /** terms: what rebookPreview said. Something to pay: the booking comes back as it was, with dateChange */
+    rebook: async (id, next, terms) => {
       try {
-        const r = await api(`/bookings/${id}/change-dates`, { method: 'POST', body: { from: next.from, to: next.to, pick: next.pick, drop: next.drop } });
+        const r = await postOnce(`/bookings/${id}/change-dates`, { from: next.from, to: next.to, pick: next.pick, drop: next.drop, ...(terms && { expected: terms }) });
         const b = put(r.booking); R.avail.clear(); sync('bell');
         if (store.canManage(b.shopId)) sync('partner');
         emit(); return b;
@@ -885,6 +887,10 @@ if (REMOTE) {
         throw e;
       }
     },
+
+    /** the difference for new dates, pretended (a test machine), and giving the new dates up */
+    payDates: async (id, change) => { const r = await api(`/bookings/${id}/change-dates/simulate-payment`, { method: 'POST', body: { id: change } }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
+    dropDates: async (id) => { const r = await api(`/bookings/${id}/change-dates/cancel`, { method: 'POST', body: {} }); const b = put(r.booking); R.avail.clear(); emit(); return b; },
 
     saved: () => R.saved,
     isSaved: (id) => R.saved.includes(id),

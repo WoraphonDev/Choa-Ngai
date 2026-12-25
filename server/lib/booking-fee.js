@@ -5,13 +5,16 @@
    whole booking whatever the number of bikes. Add-ons added later are not in it. A traveller who rented from the shop before (and it took the bikes back) gets
    repeat_discount off the rate. A booking keeps the terms it was made with. One with no row is from before the fee
    existed and never gets one.
+   Changing the dates (3.3, 0094, 0095): the fee is worked out again from the new base, on the kept terms, and compared with what was
+   really paid (paid_amount), never with the last amount worked out (fee_amount): booking.fee_change says what is due. Less than
+   change_threshold is not collected; from it on the change waits for the payment (lib/date-change.js).
    Shops never see it (RLS), and nobody outside the team sees a rate: answers carry baht only (feeOut).
    Money is in satang. The table's CHECKs hold the same formula, so an amount that disagrees cannot be saved. */
 
 import { feePaymentOf } from './holds.js';
 
 export const FEE_SETTING = /^booking_fee\./;
-const DEFAULTS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };   // as 0085, should a row be missing
+const DEFAULTS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false, threshold: 3000 };   // as 0085 and 0094, should a row be missing
 
 const SCALE = 10000;   // a rate to four decimals: 0.1234 = 12.34%
 const parts = (x) => Math.round(Number(x) * SCALE);
@@ -34,7 +37,7 @@ export async function feeTerms(tx) {
   const rows = await tx`select key, value from sys.settings where key like 'booking\_fee.%' and archived_at is null`;
   const v = Object.fromEntries(rows.map((r) => [r.key.slice('booking_fee.'.length), r.value]));
   return { rate: parts(v.rate ?? DEFAULTS.rate) / SCALE, min: v.min_amount ?? DEFAULTS.min,
-    repeatDiscount: parts(v.repeat_discount ?? DEFAULTS.repeatDiscount) / SCALE, vatRegistered: v.vat_registered ?? DEFAULTS.vatRegistered };
+    repeatDiscount: parts(v.repeat_discount ?? DEFAULTS.repeatDiscount) / SCALE, vatRegistered: v.vat_registered ?? DEFAULTS.vatRegistered, threshold: v.change_threshold ?? DEFAULTS.threshold };
 }
 
 /** the shops this account rented from through the site and brought the bikes back to → Set of shop ids */
@@ -55,6 +58,10 @@ export const feeOut = (total, { fee, full, vat, net }, vatRegistered) => ({
   bookingFee: { amount: fee, saved: full - fee, ...(vatRegistered ? { vatAmount: vat, netAmount: net } : {}) }, payTotal: Number(total) + fee });
 
 const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, repeatDiscount: row.repeatDiscount, vatRegistered: row.vatRegistered });
+/** an amount paid, split as a fee is */
+export const paidOf = (fee, vatRegistered) => { const vat = vatRegistered ? Number(roundDiv(BigInt(fee) * 7n, 107n)) : 0; return { fee, vat, net: fee - vat }; };
+/** the fee with a new base against what was paid → { fee, paid, due, lower }, or null for a booking without one (booking.fee_change, 0094) */
+export const feeChange = async (tx, bookingId, base) => (await tx`select fee, paid, due, lower from booking.fee_change(${bookingId}, ${base})`)[0] ?? null;
 const COLUMNS = (tx) => tx`base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
   expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 
@@ -66,11 +73,13 @@ export async function feeOfBooking(tx, b) {
   const row = await feeRow(tx, b.id);
   if (!row) return {};
   const { full } = feeOf(row.baseAmount, termsOf(row));
+  /* once paid, the fee is what was paid: a change of dates may have worked out a little more that is not collected (C-0604) */
+  const shown = row.paidAt ? paidOf(row.paidAmount, row.vatRegistered) : { fee: row.feeAmount, vat: row.vatAmount, net: row.netAmount };
   const feePayment = feePaymentOf(b, row);   // paid, or how long there is to pay it (0088)
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation. Owed: nothing has been sent */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
   const [back] = ended ? await tx`select amount from booking.fee_refunds where booking_id = ${b.id}` : [];
-  return { ...feeOut(b.totalAmount, { fee: row.feeAmount, full, vat: row.vatAmount, net: row.netAmount }, row.vatRegistered), ...(feePayment && { feePayment }),
+  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }),
     ...(ended && { feeRefund: { amount: back?.amount ?? 0 } }) };
 }
 
@@ -78,9 +87,9 @@ export async function feeOfBooking(tx, b) {
     set here once and for good (lib/holds.js) */
 export async function saveFee(tx, bookingId, base, terms, repeat, minutes) {
   const f = feeOf(base, terms, repeat);
-  await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount, expires_at)
+  await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount, change_threshold, expires_at)
            values (${bookingId}, ${base}, ${terms.rate}, ${terms.min}, ${terms.repeatDiscount}, ${repeat ? 'repeat' : null}, ${terms.rate}::numeric * (1 - ${repeat ? terms.repeatDiscount : 0}::numeric),
-                   ${f.fee}, ${terms.vatRegistered}, ${f.vat}, ${f.net}, now() + make_interval(mins => ${minutes}))`;
+                   ${f.fee}, ${terms.vatRegistered}, ${f.vat}, ${f.net}, ${terms.threshold}, now() + make_interval(mins => ${minutes}))`;
 }
 
 /** the booking moved to another shop because the first had no bike: the fee goes along as it was, terms, payment and all; none
