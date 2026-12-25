@@ -19,6 +19,7 @@
    Each change: booking.booking_events (actor_type platform) and sys.audit_log, in one transaction with the change. */
 import { z } from 'zod';
 import { inShopsLanguage, shopWords } from '../lib/shop-lang.js';
+import { FIRST, isPart } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
@@ -72,6 +73,18 @@ const feeOf = (b, input) => {
     Nothing when the shop said it has no bike, or in the free time: that is theirs either way */
 const givenBack = async (tx, b, input) => (input.who === 'guest' || b.cancelFree ? 0 : Number((await feeBack(tx, b.id))?.paid) || 0);
 
+/** days past the free ones that had not begun are cancelled (0100): the rental ends when it did before them. The database gave their bikes
+    back, moved the return time and wrote what is owed of their booking fee (never of another's) */
+async function cancelledPart(tx, b, { reason, notifyGuest, notifyShop }) {
+  const back = Number((await feeBack(tx, b.id))?.refund) || 0, extension = { days: b.rentalDays, was: b.returnAt, returnAt: b.pickAt, amount: b.totalAmount, partRef: b.refNo, removed: true };
+  await queueTeamMail(tx, 'part_added', b.rentalId, { guest: notifyGuest, shop: notifyShop, result: 'part_cancelled', cancelReason: reason, extension, guestOnly: { partRefund: back } });
+  const first = await bookingDetail(tx, tx`b.id = ${b.rentalId}`);
+  if (notifyGuest) await guestBell(tx, first, [`ยกเลิกวันที่ต่อที่ ${b.shopName} แล้ว`, `คืนรถ ${when(b.pickAt)} · ${reason}${back ? ` · ค่าจองที่ต้องคืนให้คุณ ${baht(back)}` : ''}`],
+    [`The added days at ${b.shopNameEn || b.shopName} are cancelled`, `Return ${when(b.pickAt, true)}${back ? ` · Booking fee to be refunded ${baht(back)}` : ''}`]);
+  if (notifyShop) await shopBell(tx, first, { th: [`ทีมงานยกเลิกวันที่ต่อของ ${first.refNo}`, `คืนรถ ${when(b.pickAt)} · ${reason}`], en: [`Our team cancelled the added days of ${first.refNo}`, `Return ${when(b.pickAt, true)}`] });
+  return { fee: 0, trips: 0 };
+}
+
 /** cancel a confirmed booking as the team (b: bookingDetail, locked by the caller). The traveller's or the shop's
     asking, or the team's own decision, with the plan's fee or none. Also used when a shop closes for good (shop-close.js),
     which tells the shop once about all of them (notifyShop: false). */
@@ -92,6 +105,7 @@ export async function cancelAsTeam(tx, c, audit, b, { notifyGuest = true, notify
   await tx`select booking.release_inventory(${b.id})`;
   const [{ trips }] = await tx`select count(*)::int as trips from tour.cancel_package_trip(${b.id}, 'platform', ${reason})`;   // the package's trip goes with its bike (0027)
   await queueAfterChange(tx, b.id, 'cancel');
+  if (isPart(b)) return cancelledPart(tx, b, { reason, notifyGuest, notifyShop });   // the rental goes on without it
   await queueTeamMail(tx, 'cancelled', b.id, { guest: notifyGuest, shop: notifyShop,
     cancelFee: fee, cancelReason: reason, cancelledBy: by, byTeam: true, tripsGone: trips });
   if (notifyGuest) {
@@ -107,9 +121,11 @@ const MoveIn = z.object({ shop: z.string().regex(/^[a-z0-9-]{1,80}$/), lines: z.
 
 export function mountBookingActions(r, { db, as, audit, storage, onQueued = () => {} }) {
   /* the booking, locked for the change */
-  const locked = async (tx, c) => {
+  const locked = async (tx, c, { whole = false } = {}) => {
     const refNo = parse(ref, c.req.param('ref'));
-    const [row] = await tx`select id from booking.bookings where ref_no = ${refNo} for update`;
+    /* a part of a rental (0100): its first booking's row first, the order a return and a payment take them in */
+    await tx`select id from booking.bookings where id = ${FIRST(tx, tx`x.ref_no = ${refNo}`)} for update`;
+    const [row] = await tx`select id from booking.bookings where ${whole ? tx`id = ${FIRST(tx, tx`x.ref_no = ${refNo}`)}` : tx`ref_no = ${refNo}`} for update`;
     if (!row) fail(404, 'not_found');
     return bookingDetail(tx, tx`b.id = ${row.id}`);
   };
@@ -133,6 +149,7 @@ export function mountBookingActions(r, { db, as, audit, storage, onQueued = () =
     const input = parse(NoShowIn, await body(c));
     const res = await as(db, c, async (tx) => {
       const b = await locked(tx, c);
+      if (isPart(b)) fail(409, 'part_fixed');   // the bikes are out: there is no pick-up to miss
       if (b.status !== 'confirmed') fail(409, 'wrong_status', { status: b.status });
       await checkNoShow(tx, b);
       await tx`update booking.bookings set status = 'no_show', no_show_at = now() where id = ${b.id}`;
@@ -210,7 +227,7 @@ export function mountBookingActions(r, { db, as, audit, storage, onQueued = () =
     const input = parse(z.object({ reason: text(5, 300) }), await body(c));
     needFresh(c);
     const res = await as(db, c, async (tx) => {
-      const b = await locked(tx, c);
+      const b = await locked(tx, c, { whole: true });   // one return for the whole rental
       await returnAsTeam(tx, c, audit, b, input.reason);
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
     });

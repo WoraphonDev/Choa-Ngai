@@ -117,7 +117,7 @@ export function guestChat(r, { as, storage }) {
     if (sent.recent >= 20 || sent.today >= 200) fail(429, 'too_many_messages');
     let bookingId = null;
     if (booking) {
-      [{ id: bookingId } = {}] = await tx`select id from booking.bookings where ref_no = ${booking} and customer_id = ${uid} and shop_id = ${s.id}`;
+      [{ id: bookingId } = {}] = await tx`select coalesce(rental_id, id) as id from booking.bookings where ref_no = ${booking} and customer_id = ${uid} and shop_id = ${s.id}`;
       if (!bookingId) fail(404, 'unknown_booking');
     }
     const [t] = await tx`insert into msg.threads (shop_id, customer_id, booking_id, last_message_at, shop_unread_count)

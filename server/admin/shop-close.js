@@ -45,7 +45,7 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
       if (input.mode === 'now' || !l.live) {
         if (l.out) fail(409, 'bikes_out', { count: l.out });
         if (l.paying) fail(409, 'paying', { count: l.paying });
-        const ids = await tx`select id from booking.bookings where shop_id = ${s.id} and status = 'confirmed' order by pick_at for update`;
+        const ids = await tx`select id from booking.bookings where shop_id = ${s.id} and status = 'confirmed' and rental_id is null order by pick_at for update`;
         for (const { id } of ids) {
           const b = await bookingDetail(tx, tx`b.id = ${id}`);
           await cancelAsTeam(tx, c, audit, b, { who: 'team', reason: 'shop_closed', detail: nameNow('close_reason', input.reason), fee: 'waive',

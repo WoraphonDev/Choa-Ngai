@@ -108,7 +108,7 @@ export const linesOf = (b) => paperLines([
 export function paperOf(b, { seller, moneyOn, ext = [], later = false }) {
   /* an extension's lines say the days they are for; its price per unit is the booked price per day × those days */
   const more = ext.flatMap((e) => e.lines.map((l) => ({ kind: `${l.kind}_more`, name: l.name, qty: l.qty, price: l.perDay * e.days, amount: l.amount, period: { from: e.fromAt, to: e.returnAt, days: e.days } })));
-  const own = later ? { items: [], discount: 0 } : linesOf(b), sum = (k) => ext.reduce((n, e) => n + Number(e[k]), 0), until = ext.at(-1)?.returnAt ?? b.extension.returnWas ?? b.returnAt;
+  const own = later ? { items: [], discount: 0 } : linesOf(b), sum = (k) => ext.reduce((n, e) => n + Number(e[k]), 0), until = ext.at(-1)?.returnAt ?? b.extension.returnWas ?? b.ownEnd ?? b.returnAt;
   return {
     ref: b.refNo, shopName: b.shopName, seller: seller ?? null, items: [...own.items, ...more], discount: own.discount, total: (later ? 0 : Number(b.totalAmount)) + sum('totalAmount'),
     period: later ? { from: ext[0]?.fromAt ?? b.returnAt, to: until, days: sum('days') } : { from: b.pickAt, to: until, days: b.rentalDays + sum('days') },

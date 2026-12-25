@@ -16,7 +16,7 @@ export const TELL_SHOP_HOURS = 24;
 export const TEAM_LIST_DAYS = 3;
 
 /** the bookings (b) on the back office's list */
-const OPEN = (tx) => tx`(b.status = 'picked_up' or (b.status = 'confirmed' and b.cannot_supply_at is null))`;
+const OPEN = (tx) => tx`b.rental_id is null and (b.status = 'picked_up' or (b.status = 'confirmed' and b.cannot_supply_at is null))`;
 export const onTeamList = (tx) => tx`${OPEN(tx)} and b.return_at <= now() - make_interval(days => ${TEAM_LIST_DAYS})`;
 
 /** one pass (worker connection): tell each shop about the bikes it has not marked as back → how many emails were queued */

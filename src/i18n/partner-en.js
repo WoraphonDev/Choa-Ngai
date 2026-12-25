@@ -2011,4 +2011,12 @@ export default {
   "ราคาของแพ็กเกจ": "Package price",
   "เลือกรถ ทริป และใส่ส่วนลด แล้วราคาของแพ็กเกจจะขึ้นที่นี่": "Choose a bike, a trip and a discount, and the package price shows here",
   "ราคาบนเว็บสูงกว่านี้ เพราะรวมค่าจองที่ลูกค้าจ่ายให้เว็บ": "The price on the site is higher: it includes the booking fee customers pay the site",
+  /* days past the free ones (0100) */
+  'กันรถไว้ให้แล้ว วันคืนรถจะเปลี่ยนเมื่อจ่าย': 'The bikes are held. The return time changes once it is paid',
+  'คืนรถก่อนเริ่ม ไม่เก็บค่าเช่าส่วนนี้': 'returned before they began, nothing to collect',
+  'รอลูกค้าจ่ายค่าจองอีก {days} ถึง {day}': 'Waiting for the customer to pay the booking fee for {days} more, until {day}',
+  'ลูกค้าอยากต่อเกินวันฟรีอีก {days} ถึง {day} {time} น. ส่วนนี้ไม่ต้องตอบ ลูกค้าจองเองหลังร้านยืนยัน': 'They also want {days} past their free days, until {day} {time}. Not part of your answer: they book those once you agree',
+  'วันที่ลูกค้าจองต่อ': 'Days the customer added',
+  'วันที่ลูกค้าจองต่อ {days}': '{days} the customer added',
+  'เช่าต่อจากการจอง {id}': 'Added to booking {id}',
 };

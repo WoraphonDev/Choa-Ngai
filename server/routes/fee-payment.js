@@ -11,6 +11,8 @@ import { newPin } from '../lib/pricing.js';
 import { queueDeliver } from '../pms/queue.js';
 import { bookingDetail, queueBookingMail, travellerDetail } from './customer.js';
 import { tellDatesChanged } from '../lib/date-change.js';
+import { feeOfBooking } from '../lib/booking-fee.js';
+import { isPart } from '../lib/rental-parts.js';
 import { tellTourBooked } from './tours.js';
 
 /** `amount` (satang) came in for this booking → { state: 'confirmed', booking, pin, tourBookings: [{ ref, pin }] }, or only the state
@@ -22,6 +24,8 @@ export async function confirmPaid(worker, { bookingId, customerId, amount, via }
     const pin = newPin();
     const [{ state }] = await tx`select booking.confirm_paid(${bookingId}, ${amount}, ${via}, ${hashPin(pin)}) as state`;
     if (state !== 'confirmed') return { state };
+    const b = await bookingDetail(tx, tx`b.id = ${bookingId}`);
+    if (isPart(b)) { await tellPart(tx, b); return { state, tourBookings: [] }; }   // the rental goes on: no PIN, no hand-over, no "new booking"
     await queueDeliver(tx, bookingId);
     const tourBookings = [];
     for (const { id } of await tx`select id from tour.bookings where bike_booking_id = ${bookingId} and status = 'confirmed' order by id`) {
@@ -33,6 +37,14 @@ export async function confirmPaid(worker, { bookingId, customerId, amount, via }
     await queueBookingMail(tx, 'confirmed', bookingId, { pin });
     return { state, pin, tourBookings };
   });
+}
+
+/** days past the free ones are paid for (0100): both hear that the return time has moved, by the first booking's number */
+async function tellPart(tx, b) {
+  const lines = [...b.items.map((i) => ({ kind: 'bike', name: i.modelName, qty: i.quantity, amount: i.lineAmount })), ...b.addons.map((a) => ({ kind: 'addon', name: a.name, qty: a.quantity, amount: a.lineAmount }))];
+  const first = await bookingDetail(tx, tx`b.id = ${b.rentalId}`), fee = (await feeOfBooking(tx, b)).feePayment?.paidAmount ?? 0;
+  await queueBookingMail(tx, 'part_added', b.rentalId, { result: 'part', guestOnly: { partFee: fee },
+    extension: { days: b.rentalDays, was: b.pickAt, returnAt: b.returnAt, amount: b.totalAmount, lines, partRef: b.refNo, collect: Number(first.totalAmount) + first.extension.amount + first.added.amount } });
 }
 
 /** `amount` (satang) came in for new dates (booking.date_changes) → 'paid', or why nothing changed: 'already', 'amount_mismatch', 'unknown',
@@ -74,6 +86,7 @@ export function mountFeePayments(app, { sql, worker, env, onQueued = () => {} })
     if (paid.state !== 'confirmed') fail(409, 'payment_not_needed', { status: paid.state });
     onQueued();
     const detail = await withCtx(sql, { userId: uid }, (tx) => travellerDetail(tx, tx`b.id = ${b.id}`));
+    if (isPart(detail)) return c.json({ booking: detail, tourBookings: [], emailedTo: detail.guest.email, note: 'the same rental goes on: no new PIN' });
     return c.json({ booking: { ...detail, pin: paid.pin }, tourBookings: paid.tourBookings, emailedTo: detail.guest.email,
       note: 'pin is shown once here, and in the confirmation email; only its hash is kept' });
   });

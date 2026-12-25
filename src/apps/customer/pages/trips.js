@@ -23,13 +23,14 @@ const tripCard = (b) => {
   return `<article class="gk-card cn-trip">
     <a class="cn-trip__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${modelPhoto(first, shop)}" alt="" loading="lazy"></a>
     <div class="cn-trip__main">
-      <p class="cn-trip__top">${C.tag(label, tone)}${when(b) ? `<span>${icon('clock')}${when(b)}</span>` : ''}${b.ext?.waiting ? `<span>${T('รอร้านยืนยันเช่าต่อ')}</span>` : ''}</p>
+      <p class="cn-trip__top">${C.tag(label, tone)}${when(b) ? `<span>${icon('clock')}${when(b)}</span>` : ''}${b.ext?.waiting ? `<span>${T('รอร้านยืนยันเช่าต่อ')}</span>` : b.partWaiting ? `<span>${T('รอจ่ายค่าจองของวันที่ต่อ')}</span>` : ''}</p>
       <h3><a href="${href}">${esc(shop.name)}</a></h3>
       <p class="cn-trip__meta">${icon('pin')}${esc(shop.area)}, ${esc(cityOf(shop.city).name)}</p>
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
       <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
+      ${b.parts?.length ? `<p class="cn-trip__meta">${icon('plus')}${T('จองต่อ {ids}', { ids: b.parts.map((p) => esc(p.id)).join(', ') })}</p>` : ''}
     </div>
-    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(payTotalOf(b) + (b.ext?.amount || 0))}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(thaiClock(b.payBy)) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? (['confirmed', 'riding'].includes(b.status) ? T('ชำระที่ร้าน {amount}', { amount: baht(b.payAtShop + (b.ext?.amount || 0)) }) : T('จ่ายที่ร้าน')) : T('ชำระแล้ว')}</small>
+    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(payTotalOf(b) + (b.more || 0) + (b.partFees || 0))}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(thaiClock(b.payBy)) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? (['confirmed', 'riding'].includes(b.status) ? T('ชำระที่ร้าน {amount}', { amount: baht(b.payAtShop + (b.more || 0)) }) : T('จ่ายที่ร้าน')) : T('ชำระแล้ว')}</small>
       <a class="gk-btn gk-btn--sm ${reviewOpen(b) || waits ? 'gk-btn--primary' : ''}" href="${href}"><span>${waits ? T('ไปจ่ายค่าจอง') : b.status === 'payment_expired' ? T('ดูการจอง') : reviewOpen(b) ? T('ให้คะแนนร้าน') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
   </article>`;
 };

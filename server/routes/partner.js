@@ -8,6 +8,7 @@ import { pinError, tryPin } from '../lib/pin.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
+import { FIRST, notAPart } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
 import { hideContacts, refuseContact } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
@@ -71,7 +72,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   r.get('/overview', (c) => asShop(c, async (tx) => {
     const sid = c.get('shopId');
     /* the rows of รับรถวันนี้ คืนรถวันนี้ การจองที่กำลังจะถึง, as the page draws them (SYSTEM-CHECK ข้อ 1): Thai days */
-    const EXT = tx`(select coalesce(sum(e.days), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')::int as extended_days`;   // beside the days it was booked for (0099)
+    const EXT = tx`((select coalesce(sum(e.days), 0) from booking.extensions e where e.booking_id = b.id and e.status = 'accepted')
+             + (select coalesce(sum(x.rental_days), 0) from booking.bookings x where x.rental_id = b.id and x.status in ('confirmed', 'picked_up', 'returned')))::int as extended_days`;   // beside the days it was booked for (0099)
     const ROW = tx`b.ref_no, b.pick_at, b.return_at, b.bike_count, b.rental_days, ${EXT}, b.total_amount, b.delivery_address,
              to_char((b.pick_at at time zone 'Asia/Bangkok')::date, 'YYYY-MM-DD') as from_day, to_char((b.return_at at time zone 'Asia/Bangkok')::date, 'YYYY-MM-DD') as to_day,
              coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest,
@@ -80,16 +82,16 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const [[money], pickups, returns, [fleet], overbooked, soon, daily, [tax]] = await Promise.all([
       /* a no-show paid nothing at the shop and owes no commission (commission-report.js counts returned bookings):
          left out of the 30-day money as the 14-day chart leaves it out (QA L2) */
-      tx`select count(*) filter (where created_at > now() - interval '30 days')::int as bookings_30d,
+      tx`select count(*) filter (where rental_id is null and created_at > now() - interval '30 days')::int as bookings_30d,
                 coalesce(sum(total_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as revenue_30d,
                 coalesce(sum(commission_amount) filter (where status not in ('cancelled','awaiting_payment','no_show') and pick_at > now() - interval '30 days' and pick_at <= now()), 0) as commission_30d,
                 (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.shop_id = ${sid} and e.status = 'accepted' and e.ended_at > now() - interval '30 days')::bigint as extended_30d,   /* paid at the shop beside the revenue, no commission on it (0099) */
                 coalesce(sum(total_amount - commission_amount) filter (where status not in ('cancelled','awaiting_payment') and pick_at > now()), 0) as upcoming_payout
-         from booking.bookings where shop_id = ${sid} and not unconfirmed`,   /* never one whose booking fee was not paid (0088) */
+         from booking.bookings where shop_id = ${sid} and not unconfirmed and not (rental_id is not null and status = 'returned' and returned_at is null)`,   /* nor days that never began (0100) */   /* never one whose booking fee was not paid (0088) */
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-         where b.shop_id = ${sid} and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date = ${TODAY} order by b.pick_at`,
+         where b.shop_id = ${sid} and b.rental_id is null and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date = ${TODAY} order by b.pick_at`,
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-         where b.shop_id = ${sid} and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
+         where b.shop_id = ${sid} and b.rental_id is null and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
       tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_sold + units_blocked), 0)::int as out
          from shop.inventory_days where shop_id = ${sid} and day = ${TODAY}`,
       tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short, b.cannot_supply_at, b.cannot_supply_reason,
@@ -99,11 +101,11 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and b.pms_status = 'conflict' and b.status = 'confirmed' order by b.overbooking_deadline`,
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-         where b.shop_id = ${sid} and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date > ${TODAY} order by b.pick_at limit 5`,
+         where b.shop_id = ${sid} and b.rental_id is null and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date > ${TODAY} order by b.pick_at limit 5`,
       /* the money of each of the last 14 days by pick-up day, as revenue_30d counts it (กราฟรายได้ 14 วันล่าสุด) */
       tx`select to_char(d, 'YYYY-MM-DD') as day, coalesce(sum(b.total_amount), 0)::bigint as total
          from generate_series(${TODAY} - 13, ${TODAY}, interval '1 day') d
-         left join booking.bookings b on b.shop_id = ${sid} and not b.unconfirmed and b.status not in ('cancelled', 'awaiting_payment', 'no_show')
+         left join booking.bookings b on b.shop_id = ${sid} and not b.unconfirmed and b.status not in ('cancelled', 'awaiting_payment', 'no_show') and not (b.rental_id is not null and b.status = 'returned' and b.returned_at is null)
               and (b.pick_at at time zone 'Asia/Bangkok')::date = d::date
          group by d order by d`,
       /* tax invoices the shop can issue now (0082), as taxState says: asked for, and paid. None for its staff (RLS) */
@@ -184,7 +186,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   /* ---------- bookings ---------- */
   /* bikes held while their booking fee is paid, and those whose time ran out in the last 7 days (0088). A shop reads no such booking
      (RLS): it gets the models, the days and times, and the name the traveller uses in the chat, and nothing to act on */
-  const holdsOf = async (tx, refNo = null) => (await tx`select * from booking.shop_holds(${refNo})`).map((h) => ({ ...h, customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
+  const holdsOf = async (tx, refNo = null) => (await tx`select * from booking.shop_holds(${refNo})`).map(({ continuesRef, ...h }) => ({ ...h, ...(continuesRef && { continuesRef }), customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
   /* ร้านแนะนำพลัส of a booking (0103): what the monthly invoice will have for it once the bikes are back; null with none, or when it never happened */
@@ -192,7 +194,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   r.get('/bookings', (c) => asShop(c, async (tx) => {
     const q = parse(ListQ, c.req.query());
     if (c.req.query('detail') === '1') {   // in full, the way the web app's partner pages use them
-      const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'
+      const ids = await tx`select b.id from booking.bookings b where b.shop_id = ${c.get('shopId')} and b.rental_id is null and not b.unconfirmed and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``} ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``} ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
         order by (b.status in ('confirmed', 'picked_up')) desc,
                  case when b.status in ('confirmed', 'picked_up') then b.pick_at end,
@@ -203,7 +205,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       /* how many each tab of การจอง holds, over every booking of the shop (the page loads them 200 at a time) · Thai days */
       const [counts] = await tx`with b as (select status, (pick_at at time zone 'Asia/Bangkok')::date as d_from, (return_at at time zone 'Asia/Bangkok')::date as d_to,
                                                 (now() at time zone 'Asia/Bangkok')::date as t
-                                         from booking.bookings where shop_id = ${c.get('shopId')} and not unconfirmed and status <> 'awaiting_payment')
+                                         from booking.bookings where shop_id = ${c.get('shopId')} and rental_id is null and not unconfirmed and status <> 'awaiting_payment')
         select count(*) filter (where status = 'confirmed')::int as upcoming,
                count(*) filter (where (status = 'confirmed' and d_from <= t) or (status = 'picked_up' and d_to <= t))::int as today,
                count(*) filter (where status = 'picked_up')::int as riding,
@@ -222,7 +224,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes
       from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
-      where b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'
+      where b.shop_id = ${c.get('shopId')} and b.rental_id is null and not b.unconfirmed and b.status <> 'awaiting_payment'
         ${q.status ? tx`and b.status = ${q.status}` : tx``}
         ${q.from ? tx`and b.return_at >= ${q.from}::date` : tx``}
         ${q.to ? tx`and b.pick_at < (${q.to}::date + 1)` : tx``}
@@ -231,7 +233,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
 
   r.get('/bookings/:ref', (c) => asShop(c, async (tx) => {
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and not b.unconfirmed and b.status <> 'awaiting_payment'`);
-    if (b) return c.json({ booking: { ...forShop(b), plus: await plusOf(tx, b) } });
+    if (b) return c.json({ booking: { ...forShop(b), plus: await plusOf(tx, b), parts: await Promise.all(b.parts.map(async (x) => ({ ...x, plus: await plusOf(tx, x) }))) } });
     const [held] = await holdsOf(tx, c.req.param('ref'));
     return held ? c.json({ booking: { ...held, limited: true } }) : fail(404, 'unknown_booking');
   }));
@@ -267,8 +269,10 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const record = raw == null || step.to === 'no_show' ? null : parse(step.to === 'picked_up' ? PickupIn : ReturnIn, raw);
     if (pin && step.to === 'picked_up') { const v = await checkPin(c, pin); if (!v.ok) pinError(v, fail); }
     return asShop(c, async (tx) => {
-    const [b] = await tx`select id, shop_id, status, pick_at, bike_count, deposit_amount from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
+    const [b] = await tx`select id, shop_id, status, pick_at, bike_count, deposit_amount, rental_id from booking.bookings
+      where ${step.to === 'returned' ? tx`id = ${FIRST(tx, tx`x.ref_no = ${parse(ref, c.req.param('ref'))}`)}` : tx`ref_no = ${parse(ref, c.req.param('ref'))}`} and shop_id = ${c.get('shopId')} for update`;   // a return is the whole rental's, whichever of its numbers is open
     if (!b) fail(404, 'unknown_booking');
+    notAPart(b);
     if (b.status !== step.from) fail(409, 'wrong_status', { status: b.status });
     const was = await bookingDetail(tx, tx`b.id = ${b.id}`);   // read after the lock: its readAt is the time this is judged by
     if (step.to === 'no_show') await checkNoShow(tx, was);
