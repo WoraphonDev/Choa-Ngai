@@ -101,7 +101,7 @@ describe('messages', () => {
     assert.doesNotMatch(fresh.html, /โรงแรม <ดี>/);
     const shopGone = render('email.shop_booking_cancelled', { ...forShop, cancelFee: 0, cancelReason: 'เปลี่ยนแผน' });
     assert.match(shopGone.subject, /ยกเลิกแล้ว 4827\.193\.551 · สมชาย ใจดี/);
-    assert.match(shopGone.text, /เหตุผล: เปลี่ยนแผน[\s\S]*ไม่มี \(ยกเลิกฟรี\)[\s\S]*กลับมาว่างในปฏิทิน/);
+    assert.match(shopGone.text, /เหตุผล: เปลี่ยนแผน[\s\S]*ค่ายกเลิกที่เรียกเก็บ: ไม่มี\n[\s\S]*กลับมาว่างในปฏิทิน/);
     assert.doesNotMatch(shopGone.text, /เก็บที่ร้าน/);
     const shopMoved = render('email.shop_booking_dates_changed', { ...forShop, before: { pickAt: '2026-12-17T03:00:00Z', returnAt: '2026-12-20T03:00:00Z', days: 3, total: 200000 } });
     assert.match(shopMoved.text, /วันเดิม: [^\n]*17 ธ\.ค\.[\s\S]*วันใหม่: [^\n]*18 ธ\.ค\.[\s\S]*ยอด: ฿2,000 → ฿2,130/);
