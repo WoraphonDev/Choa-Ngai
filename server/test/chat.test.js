@@ -208,6 +208,22 @@ describe('contacts by where the booking stands', { skip: SKIP }, () => {
     await say(who, 'สวัสดี'); assert.equal((await shopSees(who)).all.customer, 'สมชาย ใจดี');
   });
 
+  it('C-0881 S-0116 · a title before the name is passed over: the first name is shown, never the title alone while there is one, and no surname', async () => {
+    const names = [['นาย สมชาย ใจดีมาก', 'สมชาย'], ['Mr. John Smith', 'John', 'Smith'], ['MR John Smith', 'John', 'Smith'], ['นางสาว สมหญิง ใจดีมาก', 'สมหญิง'], ['น.ส. สมหญิง ใจดีมาก', 'สมหญิง'], ['นส สมหญิง ใจดีมาก', 'สมหญิง'], ['นาง สมศรี ใจดีมาก', 'สมศรี'],
+      ['ด.ช. ก้อง ใจดีมาก', 'ก้อง'], ['ด.ญ. แก้ว ใจดีมาก', 'แก้ว'], ['คุณ สมชาย ใจดีมาก', 'สมชาย'], ['mrs Jane Smith', 'Jane', 'Smith'], ['Ms. Jane Smith', 'Jane', 'Smith'], ['Miss Jane Smith', 'Jane', 'Smith'], ['Dr. Jane Smith', 'Jane', 'Smith'], ['Mr. Smith John', 'John', 'Smith'],
+      /* nothing but the title is left: as before. Of "Mr. Smith" the one word is more likely a surname nobody told us of */
+      ['นาย ใจดีมาก', 'นาย'], ['นาย', 'นาย'], ['Mr. Smith', 'Mr.', null], ['Mr. & Mrs. Smith', 'Mr.', null],
+      /* no title: a name that only begins like one */
+      ['นายก สมชาย', 'นายก'], ['Drew Barry', 'Drew', 'Barry'], ['นายสมชาย ใจดีมาก', 'นายสมชาย']];
+    for (const [name, shown, surname = 'ใจดีมาก'] of names) {
+      /* the surname is known from a booking here not paid for, not from the account */
+      const who = await w.newUser('title', { name }); await w.hold(shop, who, { guest: w.guest(who, surname ? { lastName: surname } : { lastName: 'สมิท' }) }); await say(who, 'สวัสดี');
+      const s = await shopSees(who); assert.equal(s.all.customer, shown, name); assert.doesNotMatch(s.text, /ใจดีมาก|Smith|Barry/, name);
+    }
+    const { who } = await confirmed('titled'); await w.owner`update core.users set display_name = 'นาย สมชาย ใจดีมาก' where id = ${who.id}`;
+    await say(who, 'สวัสดี'); assert.equal((await shopSees(who)).all.customer, 'นาย สมชาย ใจดีมาก');
+  });
+
   it('C-0879 C-0880 · pictures go through after paying, refused before, and are gone with the booking', async () => {
     const early = await w.newUser('early'); await say(early, 'สวัสดี');
     for (const r of [await upload('/api/me/threads/images', early, { slug: shop.slug }), await upload(`/api/partner/threads/${await thread(early)}/images`, w.boss, { shop: shop.id })]) assert.deepEqual([r.status, (await r.json()).error], [409, 'chat_images_closed']);
