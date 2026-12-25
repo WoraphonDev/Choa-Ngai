@@ -197,14 +197,14 @@ const fleet = {
     <div class="cn-fleetpane" data-pane="bikes" ${fleetTab === 'bikes' ? '' : 'hidden'}></div>
     <div class="cn-fleetpane" data-pane="models" ${fleetTab === 'models' ? '' : 'hidden'}>
     ${mayEdit() ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ดูได้อย่างเดียว เฉพาะเจ้าของหรือผู้จัดการร้านตั้งราคา จำนวนรถ และเปิดปิดการขายได้')}</span></p>`}${linked ? `<p class="cn-busy cn-busy--info">${icon('refresh')}<span><b>${T('เชื่อมต่อ PMS อยู่')}</b> ${pmsPrice ? T('จำนวนรถและราคาของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน') : T('จำนวนรถของรุ่นที่มีป้าย PMS มาจากระบบหลังร้าน')} <a href="#/pms">${T('ตั้งค่า')}</a></span></p>` : ''}${dealsStrip(s, mayEdit())}<div data-bar>${priceBar(store.vatDeclared(), mayEdit())}</div><div class="gk-card cn-fleet" data-rise>
-      <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ลูกค้าเห็น')}</span></div>
+      <div class="cn-fleet__head"><span>${T('รุ่นรถ')}</span><span>${T('ราคาต่อวัน')}</span><span>${T('จำนวนรถ')}</span><span>${T('เปิดขาย')}</span><span>${T('ค่าเช่าที่ลูกค้าจ่าย')}</span></div>
       ${s.fleet.map((l) => { const m = MODELS[l.model]; return `
       <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
         <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${esc(specLine(m))}</small></span></div>
         <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span>'}</div>
         <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div>'}</div>
         <div data-th="${T('เปิดขาย')}">${mayEdit() ? C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale') : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>
-        <div data-th="${T('ลูกค้าเห็น')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) })}</b><small data-week>${l.closed ? '' : tiersText(s, l)}</small></div>
+        <div data-th="${T('ค่าเช่าที่ลูกค้าจ่าย')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) })}</b><small data-week>${l.closed ? '' : tiersText(s, l)}</small></div>
         ${mayEdit() ? `<div class="cn-split" data-gets>${splitHTML(l.price, store.vatDeclared())}</div>` : ''}
       </div>`; }).join('')}
     </div>

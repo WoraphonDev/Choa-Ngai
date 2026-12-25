@@ -839,7 +839,6 @@ export default {
   "ตั้งค่า": "Settings",
   "ราคาต่อวัน": "Price per day",
   "เปิดขาย": "On sale",
-  "ลูกค้าเห็น": "Customers see",
   "ราคามาจาก PMS แก้ที่ระบบของร้าน": "The price comes from the PMS; edit it in your system",
   "จำนวนรถที่พร้อมเช่าใน PMS": "Bikes available in the PMS",
   "เปิดขาย {model}": "Sell {model}",
@@ -1052,7 +1051,6 @@ export default {
   "ทริปของแพ็กเกจนี้ยังไม่ขึ้นเว็บ แพ็กเกจจะขึ้นพร้อมทริป": "This package's trip isn't on the site yet. The package goes live with the trip.",
   "ทีมงานตรวจภายใน 2 วันทำการ แล้วแพ็กเกจจะขึ้นในหน้ากิจกรรมและหน้าร้าน": "Our team checks it within 2 working days, then it shows on the activities page and your shop page",
   "ถอนแพ็กเกจ": "Withdraw package",
-  "เลือกรถ ทริป และใส่ส่วนลด แล้วราคาที่ลูกค้าเห็นจะขึ้นที่นี่": "Pick a bike, a trip and a discount, and the price customers see shows here",
   "ราคาเต็ม": "Full price",
   "{bike} {days} วัน {rent} + ทริป {trip}": "{bike} {days} days {rent} + trip {trip}",
   "ส่วนลดที่ร้านให้": "Your discount",
@@ -1921,4 +1919,7 @@ export default {
   "ส่วนลดหักจากค่าเช่ารถ ทริปลูกค้าจ่ายร้านเต็มราคาในวันเดินทาง": "The discount comes off the bike rental. Customers pay the shop the full trip price on the day",
   "ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน": "Your shop on {brand} at a glance · No commission",
   "ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน แจ้งเมื่อจัดรถให้ไม่ได้": "Look after the bookings you have: hand over, take back, say when you have no bike",
+  "ราคาของแพ็กเกจ": "Package price",
+  "เลือกรถ ทริป และใส่ส่วนลด แล้วราคาของแพ็กเกจจะขึ้นที่นี่": "Choose a bike, a trip and a discount, and the package price shows here",
+  "ราคาบนเว็บสูงกว่านี้ เพราะรวมค่าจองที่ลูกค้าจ่ายให้เว็บ": "The price on the site is higher: it includes the booking fee customers pay the site",
 };

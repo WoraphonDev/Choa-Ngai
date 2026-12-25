@@ -72,11 +72,11 @@ export default {
           <span class="cn-rep__share"><span class="cn-rep__track"><i style="width:${(100 * c.bookings / most).toFixed(1)}%"></i></span><span>${pct(c.bookings, t.bookings)}</span></span></div>`).join('')}</div>`;
     };
     /* the booking fee, apart from the rent: what came in, what is owed back and what is left (KickRent 3.4) */
-    const feeRows = (rows, name) => `<div class="gk-table-wrap"><table class="cn-rep__tbl"><thead><tr><th>${name}</th><th>ค่าเช่า</th><th>ค่าจองที่เก็บได้</th><th>ต้องคืน</th><th>ค่าจองสุทธิ</th></tr></thead>
+    const feeRows = (rows, name) => `<div class="gk-table-wrap"><table class="cn-rep__tbl"><thead><tr><th>${name}</th><th>ค่าเช่า</th><th>เก็บได้</th><th>ต้องคืน</th><th>สุทธิ</th></tr></thead>
       <tbody>${rows.map(([label, value, f]) => `<tr><td><b>${label}</b></td><td>${B(value)}</td><td>${B(f.collected)}</td><td>${f.refunds ? `−${B(f.refunds)}` : B(0)}</td><td><b>${B(f.net)}</b></td></tr>`).join('')}</tbody>
       <tfoot><tr><td>รวม</td><td>${B(d.totals.value)}</td><td>${B(d.totals.fees.collected)}</td><td>${d.totals.fees.refunds ? `−${B(d.totals.fees.refunds)}` : B(0)}</td><td>${B(d.totals.fees.net)}</td></tr></tfoot></table></div>`;
     const feesHTML = () => `<section class="gk-card cn-rep__card" data-fees><header><h2 class="cn-h3">ค่าจองที่ลูกค้าจ่ายให้เว็บ</h2>
-        <p class="cn-muted">แยกจากค่าเช่าที่ลูกค้าจ่ายร้าน · ค่าจองนับตามวันที่จ่าย ค่าเช่านับตามวันที่จอง · ต้องคืน = ยอดที่บันทึกไว้ว่าต้องคืนลูกค้า · การจองที่ย้ายร้านนับค่าจองครั้งเดียวที่ร้านใหม่ · การจองก่อนมีค่าจองนับเป็น 0</p></header>
+        <p class="cn-muted">เก็บได้ ต้องคืน และสุทธิเป็นค่าจอง แยกจากค่าเช่าที่ลูกค้าจ่ายร้าน · ค่าจองนับตามวันที่จ่าย ค่าเช่านับตามวันที่จอง · ต้องคืน = ยอดที่บันทึกไว้ว่าต้องคืนลูกค้า · การจองที่ย้ายร้านนับค่าจองครั้งเดียวที่ร้านใหม่ · การจองก่อนมีค่าจองนับเป็น 0</p></header>
         ${feeRows(d.months.map((m) => [monthOf(m.month, { month: 'short', year: 'numeric' }), m.value, m.fees]), 'เดือน')}
         ${feeRows(d.byCity.map((x) => [esc(x.nameTh), x.value, x.fees]), 'เมือง')}</section>`;
     const overview = () => {

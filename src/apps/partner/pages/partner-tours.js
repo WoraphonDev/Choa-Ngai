@@ -224,7 +224,7 @@ function openPackageForm(p, data, done) {
     minDays: String(p?.minDays || 3), offType: p?.off.type || 'baht', offValue: String(p?.off.value ?? 100), titleTh: p?.title?.th || '', titleEn: p?.title?.en || '' };
   const preview = () => {
     const b = bikes.find((x) => x.model === v.model), t = live.find((x) => x.uuid === v.trip), n = Number(v.offValue);
-    if (!b || !t || !(n > 0)) return `<p class="cn-muted cn-small">${T('เลือกรถ ทริป และใส่ส่วนลด แล้วราคาที่ลูกค้าเห็นจะขึ้นที่นี่')}</p>`;
+    if (!b || !t || !(n > 0)) return `<p class="cn-muted cn-small">${T('เลือกรถ ทริป และใส่ส่วนลด แล้วราคาของแพ็กเกจจะขึ้นที่นี่')}</p>`;
     const f = pkgPrice(b.perDay, Number(v.minDays), t.adult, { type: v.offType, value: n }), max = Math.round((data.maxDiscount || 0.5) * 100);
     const tooBig = (v.offType === 'percent' ? Math.round(f.full * n / 100) : n) > Math.floor(f.full * (data.maxDiscount || 0.5));
     return `<dl class="cn-kv"><div><dt>${T('ราคาเต็ม')}</dt><dd>${T('{bike} {days} วัน {rent} + ทริป {trip}', { bike: esc(bikeName(b.model, bikes)), days: v.minDays, rent: baht(b.perDay * Number(v.minDays)), trip: baht(t.adult) })}</dd></div>
@@ -240,7 +240,7 @@ function openPackageForm(p, data, done) {
       ${C.field(T('ส่วนลด'), C.input({ type: 'number', value: v.offValue, a: `name="offValue" min="1" max="${PACKAGE_LIMITS.baht[1]}" step="1" inputmode="numeric" required` }))}</div>
     ${C.field(T('ชื่อแพ็กเกจ (ไม่บังคับ)'), C.input({ value: v.titleTh, a: 'name="titleTh" maxlength="120"', placeholder: T('เว้นว่าง ระบบตั้งจากชื่อรถและทริป') }))}
     ${C.field(T('ชื่อแพ็กเกจภาษาอังกฤษ (ไม่บังคับ)'), C.input({ value: v.titleEn, a: 'name="titleEn" maxlength="120"' }))}
-    <div class="gk-card cn-pkform__preview"><b>${icon('eye')}${T('ลูกค้าเห็น')}</b><div data-preview>${preview()}</div></div>
+    <div class="gk-card cn-pkform__preview"><b>${icon('eye')}${T('ราคาของแพ็กเกจ')}</b><div data-preview>${preview()}</div></div>
     <p class="cn-muted cn-small">${icon('info')}${needsReview ? T('ส่งแล้วรอทีมงานตรวจ ระหว่างนั้นยังไม่ขึ้นเว็บ แก้แพ็กเกจที่ขายอยู่ก็กลับไปรอตรวจ') : T('บันทึกแล้วขึ้นเว็บทันที ทีมงานเอาออกได้ถ้าไม่ตรงกับกติกา')}</p></form>`;
   return drawer({
     title: p ? T('แก้ไขแพ็กเกจ') : T('เพิ่มแพ็กเกจรถ + ทริป'), sub: T('รถของร้าน + ทริปของร้าน ลดให้เมื่อจองพร้อมกัน'), body: C.raw(body),

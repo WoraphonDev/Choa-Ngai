@@ -48,7 +48,7 @@ export const splitHTML = (price, registered) => {
 };
 
 /** the line above the list: what a price here means, and the calculator for whoever sets prices */
-export const priceBar = (registered, canEdit) => `<div class="cn-pricebar"><p>${registered ? T('ราคาที่ตั้ง<b>รวม VAT แล้ว</b> ลูกค้าจ่ายค่าเช่าที่ร้านเท่านี้') : T('ร้านไม่ได้จด VAT ลูกค้าจ่ายค่าเช่าที่ร้านเท่าราคาที่ตั้ง')}</p>
+export const priceBar = (registered, canEdit) => `<div class="cn-pricebar"><p>${registered ? T('ราคาที่ตั้ง<b>รวม VAT แล้ว</b> ลูกค้าจ่ายค่าเช่าที่ร้านเท่านี้') : T('ร้านไม่ได้จด VAT ลูกค้าจ่ายค่าเช่าที่ร้านเท่าราคาที่ตั้ง')} · ${T('ราคาบนเว็บสูงกว่านี้ เพราะรวมค่าจองที่ลูกค้าจ่ายให้เว็บ')}</p>
   ${canEdit ? (rate() == null ? noRate() : C.btn(T('คำนวณราคา'), { size: 'sm', attrs: 'data-calc aria-haspopup="dialog"' })) : ''}</div>`;
 
 /** "คำนวณราคา": type what the shop wants to be left with, read what to ask. A pop-over by the button; where the keyboard is
