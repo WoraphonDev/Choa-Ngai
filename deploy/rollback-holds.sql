@@ -13,7 +13,12 @@ UPDATE booking.bookings SET cancelled_by = 'platform' WHERE unconfirmed AND stat
 UPDATE tour.bookings SET cancelled_by = 'platform' WHERE unconfirmed AND status = 'cancelled' AND cancel_reason = 'ยังไม่ได้จ่ายค่าจอง (ถอยระบบกลับ)';
 
 -- รายการที่หมดเวลาจ่ายแล้ว: รถคืนไปแล้ว เปลี่ยนแค่สถานะ เพราะโค้ดก่อน 0088 ไม่รู้จัก payment_expired
-UPDATE booking.bookings SET status = 'cancelled', cancelled_at = coalesce(updated_at, now()), cancelled_by = 'platform', cancel_fee = 0, cancel_reason = 'หมดเวลาจ่ายค่าจอง (ถอยระบบกลับ)' WHERE status = 'payment_expired';
+UPDATE booking.bookings SET status = 'cancelled', cancelled_at = coalesce(updated_at, now()), cancelled_by = 'platform', cancel_fee = 0, cancel_reason = 'หมดเวลาจ่ายค่าจอง (ถอยระบบกลับ)' WHERE status = 'payment_expired' AND rental_id IS NULL;
+-- ส่วนที่เกินวันต่อฟรี (0100): bookings_guard_part ไม่ยอมให้สถานะนี้เปลี่ยน จึงปิดตัวเดียวเฉพาะคำสั่งนี้ · อยู่ในธุรกรรม ล้มหรือซ้อมแล้วเปิดเหมือนเดิม
+-- แตะเฉพาะที่ไม่เคยจ่ายและหมดเวลาแล้ว ส่วนที่จ่ายแล้วหรือกำลังเช่าไม่เข้าเงื่อนไข
+ALTER TABLE booking.bookings DISABLE TRIGGER bookings_guard_part;
+UPDATE booking.bookings SET status = 'cancelled', cancelled_at = coalesce(updated_at, now()), cancelled_by = 'platform', cancel_fee = 0, cancel_reason = 'หมดเวลาจ่ายค่าจอง (ถอยระบบกลับ)' WHERE status = 'payment_expired' AND unconfirmed AND rental_id IS NOT NULL;
+ALTER TABLE booking.bookings ENABLE TRIGGER bookings_guard_part;
 UPDATE tour.bookings SET status = 'cancelled', cancelled_at = coalesce(updated_at, now()), cancelled_by = 'platform', cancel_reason = 'หมดเวลาจ่ายค่าจอง (ถอยระบบกลับ)' WHERE status = 'payment_expired';
 
 \pset title 'การจองที่ยังไม่ยืนยัน เปลี่ยนเป็น "ยกเลิก"'
