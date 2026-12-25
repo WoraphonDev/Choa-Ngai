@@ -4176,4 +4176,8 @@ small { font-size: max(12px, .8333em); }
 .cn-terms .is-warn { color: var(--gk-warn-text); }
 .cn-manage__why { margin: -6px 0 0; }
 .cn-datewait { display: grid; gap: 10px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
-.cn-datewait p { margin: 0; } .cn-datewait .cn-small svg { width: 14px; height: 14px; vertical-align: -2px; }
+.cn-datewait p, .cn-datewait dl, .cn-datewait dd { margin: 0; }
+.cn-datewait dl { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }
+.cn-datewait dl div { display: flex; justify-content: space-between; gap: 12px; } .cn-datewait dt { flex: none; color: var(--gk-muted); } .cn-datewait dd { text-align: right; }
+.cn-datewait .is-total dd { font-weight: 700; }
+.cn-datewait .cn-small svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }

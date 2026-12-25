@@ -46,7 +46,7 @@ const secondsLeft = (d) => Math.max(0, Math.ceil((d.endsAt - performance.now()) 
 /** new dates waiting for the rest of the booking fee (0095), where the button to change them was */
 const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-datewait" data-datewait>
   <b>${T('รอจ่ายส่วนต่างเพื่อเปลี่ยนวัน')}</b>
-  <dl class="cn-money__when"><div><dt>${T('วันใหม่')}</dt><dd>${dShort(d.from)} ${d.pick} – ${dShort(d.to)} ${d.drop}</dd></div><div><dt>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')}</dt><dd>${baht(d.total)}</dd></div>
+  <dl><div><dt>${T('วันใหม่')}</dt><dd>${dShort(d.from)} ${d.pick} – ${dShort(d.to)} ${d.drop}</dd></div><div><dt>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')}</dt><dd>${baht(d.total)}</dd></div>
     <div class="is-total"><dt>${T('ส่วนต่างค่าจอง')}</dt><dd>${bahtExact(d.due)}</dd></div></dl>
   <p class="cn-small">${icon('clock')} ${T('เหลือเวลา')} <b class="cn-mono" data-left role="timer">${leftText(secondsLeft(d))}</b> · ${T('จ่ายก่อน {time} น. กันเฉพาะวันที่เพิ่มไว้ให้ การจองเดิมยังอยู่ครบจนกว่าจะจ่าย', { time: thaiClock(d.payBy) })}</p>
   ${new Date(d.freeUntilNow) < new Date(d.payBy) ? `<p class="cn-warnline">${icon('alert')}<span>${T('ถ้าจ่ายหลัง {time} น. ซึ่งเป็นเวลาสิ้นสุดการยกเลิกฟรีเดิม จะเปลี่ยนวันได้ แต่ยกเลิกแล้วไม่ได้ค่าจองคืน', { time: dTime(d.freeUntilNow) })}</span></p>` : ''}
