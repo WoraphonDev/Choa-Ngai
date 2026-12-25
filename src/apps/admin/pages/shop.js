@@ -9,6 +9,7 @@ import { toast, drawer, modal } from '@gecko-ui-kit/overlays';
 import { adm, satang, when, day, tagOf, SHOP, BOOKING, problem, askReason, who, note } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
+import { twoDecimals } from '../../../percent.js';
 import { reviewHTML, businessBody, bindBusiness, partsWaiting, kv } from './shops.js';
 import { openCase, STATUS as CASE } from './cases.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
@@ -407,7 +408,7 @@ export default {
         } catch (x) { err(f, problem(x)); btn.disabled = false; }
       });
     }
-    const rateOf = (f) => { const v = Number(f.rate.value); return Number.isFinite(v) && v >= 0 && v <= 50 && Math.round(v * 100) === v * 100 ? v : null; };
+    const rateOf = (f) => { const v = Number(f.rate.value); return Number.isFinite(v) && v >= 0 && v <= 50 && twoDecimals(v) ? v : null; };
     function bindRate(f, close) {
       C.bindChecks(f);
       const base = Number(s.shop.commissionRate);

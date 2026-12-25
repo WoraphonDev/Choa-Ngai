@@ -22,9 +22,10 @@ import { photosOf } from '../lib/onboarding.js';
 import { liveOf } from '../lib/shop-closing.js';
 import { settingsOf } from '../lib/settings.js';
 import { partStatuses } from '../lib/business.js';
+import { twoDecimals } from '../../src/percent.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
-const percent = z.number().min(0).max(50).refine((n) => Math.round(n * 100) === n * 100, 'two_decimals');
+const percent = z.number().min(0).max(50).refine(twoDecimals, 'two_decimals');
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /* contact channels and close reasons: catalog.choices 'contact_channel', 'close_reason' (0062) */
 const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);

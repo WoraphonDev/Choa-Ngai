@@ -93,6 +93,7 @@ describe('the shop page, commission and application review', { skip: !ok && 'set
     assert.equal((await adm(`/shops/${shopId}/commission`, { token: support, method: 'PUT', body: { rate: 11.5, reason: 'ยอดจองเกิน 40 ต่อเดือน' } })).json.error, 'admin_only');
     assert.equal((await adm(`/shops/${shopId}/commission`, { method: 'PUT', body: { rate: 11.5, reason: 'x' } })).status, 422);
     assert.equal((await adm(`/shops/${shopId}/commission`, { method: 'PUT', body: { rate: 60, reason: 'ยอดดีต่อเนื่อง' } })).status, 422);
+    for (const rate of [1.123, 11.505, -0.01, 50.01]) assert.equal((await adm(`/shops/${shopId}/commission`, { method: 'PUT', body: { rate, reason: 'ละเอียดเกินหรือนอกช่วง' } })).status, 422, String(rate));
     const r = await adm(`/shops/${shopId}/commission`, { method: 'PUT', body: { rate: 11.5, reason: 'ยอดจองเกิน 40 ต่อเดือน', notify: true } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(r.json.commission.now, 0.115);
@@ -204,5 +205,16 @@ describe('the shop page, commission and application review', { skip: !ok && 'set
       assert.equal((await api(`/me/shop-applications/${id}/resend`, { token: late, method: 'POST', body: { bikes: 5, phone: '0812345679' } })).json.error, 'fix_expired');
       assert.equal((await api('/shop-applications', { token: late, method: 'POST', body: { ...input, shopName: 'ร้านส่งช้า รอบสอง' } })).status, 201);   // may apply again
     });
+  });
+
+  it('รล-07 · takes every rate of two decimals: 1.1 and 2.3 were refused, as 1.1 × 100 is 110.00000000000001', async () => {
+    for (const [rate, kept] of [[1.1, 0.011], [2.3, 0.023], [0.55, 0.0055]]) {
+      const r = await adm(`/shops/${shopId}/commission`, { method: 'PUT', body: { rate, reason: 'ทดสอบอัตราทศนิยม', notify: false } });
+      assert.deepEqual([rate, r.status, r.json.commission?.now], [rate, 200, kept]);
+    }
+    const deal = await adm(`/shops/${shopId}/commission-deals`, { method: 'POST', body: { rate: 2.3, startsOn: day(300), endsOn: day(301), reason: 'ทดสอบโปรทศนิยม', notify: false } });
+    assert.equal(deal.status, 201, JSON.stringify(deal.json));
+    await adm(`/shops/${shopId}/commission-deals/${deal.json.commission.deals.find((d) => d.startsOn === day(300) && !d.archivedAt).id}`, { method: 'DELETE', body: { reason: 'test cleanup' } });
+    await adm(`/shops/${shopId}/commission`, { method: 'PUT', body: { rate: Math.round(baseRate * 10000) / 100, reason: 'test cleanup', notify: false } });
   });
 });
