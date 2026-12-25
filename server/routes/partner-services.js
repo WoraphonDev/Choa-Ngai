@@ -12,7 +12,7 @@ import { body, parse } from '../lib/http.js';
 import { mirrorToRules } from './partner-rules.js';
 
 /* the events in the order the page lists them (shop.notify_prefs.event) */
-export const EVENTS = ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'return_overdue', 'tour_booked', 'tour_cancelled',
+export const EVENTS = ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'booking_extension', 'overbooking', 'tax_invoice', 'return_overdue', 'tour_booked', 'tour_cancelled',
   'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice'];
 const REQUIRED = ['overbooking', 'team_notice'];          // the owner and managers cannot turn these off: the shop has to act in time
 const OWNERS_ONLY = ['change_result'];                    // only the owner gets it at all (server/admin/app.js)

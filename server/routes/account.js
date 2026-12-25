@@ -104,7 +104,7 @@ export function accountRoutes(sql, worker) {
       where user_id = ${uid} and archived_at is null order by created_at`;
     const taxInvoices = await tx`select b.ref_no, t.buyer_type, t.buyer_name, t.buyer_tax_id, t.buyer_branch_code, t.house_no, t.moo, t.building, t.soi, t.road, t.subdistrict, t.district, t.province,
         t.postcode, t.email, t.status, t.requested_at, t.doc_no, t.issued_on::text as issued_on, t.total_amount
-      from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
+      from booking.tax_invoices t join booking.bookings b on b.id = coalesce(t.booking_id, t.later_booking_id) where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
     c.header('content-disposition', `attachment; filename="${BRAND.toLowerCase()}-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
@@ -128,7 +128,7 @@ export function accountRoutes(sql, worker) {
       await tx`update core.saved_shops set archived_at = now() where user_id = ${uid} and archived_at is null`;
       /* the buyer's details of a tax invoice never issued go too; an issued one is the shop's paper and stays */
       await tx`update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
-                where b.id = t.booking_id and b.customer_id = ${uid} and t.status <> 'issued' and t.archived_at is null`;
+                where b.id = coalesce(t.booking_id, t.later_booking_id) and b.customer_id = ${uid} and t.status <> 'issued' and t.archived_at is null`;
     });
     await worker.begin(async (tx) => {
       await tx`update core.users set email = ${`deleted-${uid}@deleted.invalid`}, phone = null, first_name = null, last_name = null,

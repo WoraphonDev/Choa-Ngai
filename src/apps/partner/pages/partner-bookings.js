@@ -50,6 +50,7 @@ function row(b, t) {
   const [label, tone] = STATUS[b.status] || [b.status, 'plain'];
   const [todo, mark] = next(b, t);
   const flags = [
+    b.ext?.waiting && `<span class="cn-blist__flag is-warn">${icon('calendar')}${T('ขอเช่าต่อ รอตอบ')}</span>`,
     b.guest?.licence === 'none' && `<span class="cn-blist__flag is-warn" title="${T('ลูกค้าแจ้งว่าไม่มีใบขับขี่')}">${icon('alert')}${T('ไม่มีใบขับขี่')}</span>`,
     b.stay && `<span class="cn-blist__flag" title="${esc(b.stay)}">${icon('pin')}${T('ส่งรถถึงที่')}</span>`,
     b.note && `<span class="cn-blist__flag" title="${esc(b.note)}">${icon('chat')}${T('มีคำขอ')}</span>`,
@@ -58,7 +59,7 @@ function row(b, t) {
     <span class="cn-blist__who"><b>${esc(nameOf(b))}</b><small>${esc(b.id)}${b.guest?.country ? ` · ${esc(b.guest.country)}` : ''}</small></span>
     <span class="cn-blist__what"><b>${esc(bikesOf(b))}</b><small>${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}</small>${flags ? `<span class="cn-blist__flags">${flags}</span>` : ''}</span>
     <span class="cn-blist__state">${C.tag(label, tone)}${todo ? `<small class="${mark}">${todo}</small>` : ''}</span>
-    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}</small></span>
+    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}${b.ext?.usedDays ? ` · ${T('ส่วนต่อ {amount}', { amount: baht(b.ext.amount) })}` : ''}</small></span>
     ${icon('chevR')}
   </a></li>`;
 }

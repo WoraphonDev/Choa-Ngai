@@ -65,7 +65,8 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     if (soon) await worker`update booking.bookings set pick_at = now() + interval '1 hour' where ref_no = ${r.json.booking.refNo}`;
     return r.json.booking.refNo;
   };
-  const bike = (over = {}) => ({ fleetLineId: scoopy, plateNo: `9ทส ${Math.floor(1000 + Math.random() * 8999)}`, plateProvince: 'เชียงใหม่', modelYear: 2024, color: 'ขาว',
+  let plate = 1000;   // one after another: two of the same at random made a run fail now and then
+  const bike = (over = {}) => ({ fleetLineId: scoopy, plateNo: `9ทส ${++plate}`, plateProvince: 'เชียงใหม่', modelYear: 2024, color: 'ขาว',
     odometerKm: 8000, insuranceExpiresOn: day(200), taxExpiresOn: day(200), ...over });
   const files = async () => readdir(join(dir, '.private', 'handovers', shopId)).catch(() => []);
   const mails = (ref, event) => worker`select o.payload from sys.outbox o join booking.bookings b on b.id = o.aggregate_id where b.ref_no = ${ref} and o.event_type = ${event}`;

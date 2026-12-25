@@ -26,9 +26,9 @@ export function commissionPage({ fetchReport, t = (s) => s, allShops = false }) 
           const r = await fetchReport(activeMonth, offset);
           if (id !== sequence) return;
           out.innerHTML = r.rows.length ? `<div class="gk-table-wrap"><table class="gk-table"><thead><tr>
-            ${allShops ? `<th>${t('ร้าน')}</th>` : ''}<th>${t('การจอง')}</th><th>${t('ค่าคอมมิชชัน')}</th><th>${t('ค่าร้านแนะนำพลัส')}</th>
+            ${allShops ? `<th>${t('ร้าน')}</th>` : ''}<th>${t('การจอง')}</th><th>${t('ค่าคอมมิชชัน')}</th><th>${t('ค่าร้านแนะนำพลัส')}</th><th>${t('ค่าเช่าส่วนต่อ (ไม่คิดค่าคอม)')}</th>
             </tr></thead><tbody>${r.rows.map((row) => `<tr>${allShops ? `<td>${esc(row.nameTh)}</td>` : ''}
-            <td>${row.bookings}</td><td>${esc(money(row.commission, row.currency))}</td><td>${esc(money(row.plus, row.currency))}</td></tr>`).join('')}</tbody></table></div>`
+            <td>${row.bookings}</td><td>${esc(money(row.commission, row.currency))}</td><td>${esc(money(row.plus, row.currency))}</td><td>${esc(money(Number(row.extended || 0), row.currency))}</td></tr>`).join('')}</tbody></table></div>`
             : `<p class="cn-muted">${t('ไม่มีการคืนรถในเดือนนี้')}</p>`;
           prev.hidden = offset === 0; next.hidden = offset + r.rows.length >= r.total;
         } catch {
