@@ -529,11 +529,14 @@ const TEMPLATES = {
   'email.booking_dates_changed': (p, ctx) => {
     const L = langOf(p), en = L === 'en';
     const was = `${when(p.before.pickAt, L)} – ${when(p.before.returnAt, L)}`, now = `${when(p.pickAt, L)} – ${when(p.returnAt, L)}`;
-    const diff = p.total !== p.before.total && `${baht(p.before.total)} → ${baht(p.total)} (${p.total > p.before.total ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(p.total - p.before.total))})`;
+    /* what they pay in all, as the total below: the rent and the fee really paid, before the difference and with it */
+    const fee = p.bookingFee?.amount ?? 0, sum = p.total + fee, had = p.before.total + fee - (p.topUp || 0);
+    const diff = sum !== had && `${baht(had)} → ${baht(sum)} (${sum > had ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(sum - had))})`;
     const news = [
       [en ? 'Old dates' : 'วันเดิม', `<s>${was}</s>`, was],
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],
       diff && [en ? 'Price' : 'ราคา', diff.replace(/→ (\S+)/, '→ <b>$1</b>'), diff],
+      p.topUp && [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`, en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`],   // to the traveller only (guestOnly)
     ];
     return bookingMail(p, ctx, en ? {
       subject: `Dates changed: booking ${p.ref} · ${p.shop.name} · ${day(p.pickAt, L)}–${day(p.returnAt, L)}`,

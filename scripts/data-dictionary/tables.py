@@ -913,6 +913,25 @@ table('booking', 'fee_refunds', 'ค่าจองที่ต้องคื�
        F('reason', 'text', '', '', False, 'ทำไมต้องคืน: in_time = ลูกค้ายกเลิกในช่วงฟรี · shop = ร้านจัดรถให้ไม่ได้หรือร้านขอยกเลิก · team = ทีมงานยกเลิก', values=['in_time', 'shop', 'team'])],
       footer='std', uniques=[('booking_id',)], status='มีแล้ว (migration 0093)', rls=False, since='0093_cancel_and_refunds', manual=True)
 
+table('booking', 'date_changes', 'คำขอเปลี่ยนวันที่ต้องจ่ายส่วนต่างค่าจองก่อน (0095) · ค้างได้การจองละ 1 คำขอ · เปลี่ยนวันที่ไม่มีส่วนต่างไม่อยู่ที่นี่ · เขียนผ่านฟังก์ชันเท่านั้น · ร้านอ่านไม่ได้',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเปลี่ยน วันเดิมยังอยู่จนกว่าจะจ่าย', ref='booking.bookings')],
+      [F('status', 'text', '', '', False, 'awaiting_payment = รอจ่าย กันวันที่เพิ่มไว้ · paid = จ่ายแล้ว วันใหม่มีผล · expired = หมดเวลา · cancelled = เลิกขอ หรือการจองจบไปก่อน', values=['awaiting_payment', 'paid', 'expired', 'cancelled'], default="'awaiting_payment'::text"),
+       F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถใหม่'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่'),
+       F('rental_days', 'smallint', '', '', False, 'จำนวนวันเช่าใหม่', check='rental_days >= 1'),
+       F('held_days', 'date[]', '', '', False, 'วันที่เพิ่มจากการจองเดิม ซึ่งกันรถไว้ระหว่างรอจ่าย'),
+       F('prices', 'jsonb', '', '', False, 'ราคาตอนขอ แยกค่าเช่าต่อรายการรถ บริการเสริม และส่วนลด (สตางค์)'),
+       money('total_amount', 'ยอดรวมใหม่ที่จ่ายที่ร้าน (สตางค์)'),
+       F('free_cancel_until', 'timestamptz', '', '', False, 'ยกเลิกฟรีได้ถึงเมื่อไรตามวันใหม่ · จ่ายหลังช่วงฟรีเดิมหมด ใช้เวลาที่เร็วกว่า'),
+       money('fee_base', 'ฐานค่าจองใหม่ (สตางค์) ไม่รวมบริการเสริมที่เพิ่มหลังจอง'),
+       F('due_amount', 'bigint', '', '', False, 'ส่วนต่างค่าจองที่ต้องจ่าย (สตางค์)', money=True, check='due_amount > 0'),
+       F('expires_at', 'timestamptz', '', '', False, 'ต้องจ่ายก่อนเวลานี้ ถึงพอดี = หมดเวลา'),
+       F('paid_at', 'timestamptz', '', '', True, 'จ่ายเมื่อ'),
+       F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง', values=['simulated']),
+       F('ended_at', 'timestamptz', '', '', True, 'คำขอจบเมื่อ (จ่าย หมดเวลา หรือเลิกขอ)')],
+      footer='std', checks=[('period', 'return_at > pick_at', ''), ('paid', "case when status = 'paid' then num_nulls(paid_at, paid_via) = 0 else num_nonnulls(paid_at, paid_via) = 0 end", ''), ('ended', "(status = 'awaiting_payment') = (ended_at is null)", '')],
+      status='มีแล้ว (migration 0095) · unique index: การจองละ 1 คำขอที่ awaiting_payment', rls=False, since='0095_date_changes', manual=True)
+
 table('booking', 'request_keys', 'รหัสกันจองซ้ำของแต่ละคำขอจอง (0089) · ส่งซ้ำได้การจองเดิม รหัสเดิมเนื้อหาต่าง = ปฏิเสธ · ผูกกับบัญชีลูกค้า คนอื่นอ่านไม่ได้ · ลบหลัง 30 วัน (server/reminders.js)',
       [ID(), F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่ส่งคำขอ', ref='core.users')],
       [F('request_key', 'uuid', '', '', False, 'รหัสสุ่มที่เว็บสร้างต่อการกดยืนยัน 1 ครั้ง (header Idempotency-Key)'),
@@ -1285,6 +1304,7 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
 # insert_any: anyone may add a row (events counted from every visitor) · insert_check: anyone may add a row that passes this check
 ACCESS = {
     'content.area_contents': dict(grant='read'),
+    'booking.date_changes': dict(via=('booking.bookings', 'booking_id'), grant='read'),
     'booking.fee_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as booking_fees: never with a shop open
     'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff
     'core.users': dict(self_row=True),
@@ -1328,7 +1348,9 @@ LATER = {
     ('booking', 'booking_fees'): [
         F('expires_at', 'timestamptz', '', '', True, 'ต้องจ่ายก่อนเวลานี้ (เวลาจอง + booking.hold_minutes ณ ตอนจอง) ถึงพอดี = หมดเวลา · แก้ภายหลังไม่ได้ · Null = จองก่อนมีการกันรถระหว่างรอจ่าย', since='0088_payment_holds'),
         F('paid_at', 'timestamptz', '', '', True, 'จ่ายค่าจองเมื่อ · Null = ยังไม่ได้จ่าย', since='0088_payment_holds'),
-        F('paid_amount', 'bigint', '', '', True, 'ยอดที่จ่ายจริง (สตางค์)', money=True, nonneg=True, since='0088_payment_holds'),
+        F('change_threshold', 'bigint', '', '', False, 'เกณฑ์เก็บส่วนต่างเมื่อเปลี่ยนวัน (สตางค์) ณ วันจอง (booking_fee.change_threshold)', money=True, nonneg=True, default='3000', since='0094_fee_change_terms'),
+        F('moved_difference', 'bigint', '', '', True, 'ย้ายมาเพราะร้านเดิมจัดรถให้ไม่ได้: ค่าจองของราคาร้านใหม่ ลบยอดที่จ่ายแล้ว ณ ตอนย้าย (สตางค์ ติดลบได้) · Null = ไม่ได้ย้ายมา', money=True, since='0094_fee_change_terms'),
+        F('paid_amount', 'bigint', '', '', True, 'ยอดที่จ่ายจริงสะสม รวมส่วนต่างตอนเปลี่ยนวัน (สตางค์)', money=True, nonneg=True, since='0088_payment_holds'),
         F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง ไม่มีเงินจริง', values=['simulated'], since='0088_payment_holds')],
     ('tour', 'bookings'): [
         F('unconfirmed', 'boolean', '', '', False, 'true = จองพร้อมรถที่ยังไม่ได้จ่ายค่าจอง จึงยังไม่เคยยืนยัน · กติกาเดียวกับ booking.bookings.unconfirmed', default='false', since='0088_payment_holds')],
