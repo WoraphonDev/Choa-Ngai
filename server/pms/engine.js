@@ -10,6 +10,8 @@
    - bookings: confirmed to the traveller first, then delivered (one reservation per bike). A 409 tries the next free bike;
      none left → overbooking: the shop has pms.overbooking_hours to settle it (and no later than
      pms.overbooking_before_pickup_hours before pick-up). Past that, the traveller is told they can cancel free or move.
+   While PMS links are closed (lib/switches.js) no shop counts as linked: nothing is sent or read, work left in the outbox
+   ends at its next try (a booking still 'pending' becomes 'not_required'), and only overbookings already open run on.
    Work on one booking is serialised with an advisory lock, so a cancel never races its own delivery. */
 import { createPmsClient, ApiError, CHANNEL, MOCK_KEY } from './client.js';
 import { open } from './secrets.js';
@@ -18,6 +20,7 @@ import { z } from 'zod';
 import { CALENDAR_DAYS, todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
+import { pmsOpen } from '../lib/switches.js';
 import { bookingDetail, queueBookingMail } from '../routes/customer.js';
 
 /* what an event from the PMS must hold (docs/PMS-API.md), checked before it is kept (QA-04) */
@@ -41,7 +44,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
   const clientOf = (conn) => createPmsClient({ kind: conn.kind, baseUrl: conn.baseUrl, apiKey: conn.kind === 'mock' ? MOCK_KEY : open(conn.apiKeyRef) },
     { mock, fetch: send });
 
-  const connOf = async (tx, shopId) => (await tx`select * from pms.connections where shop_id = ${shopId} and archived_at is null and status <> 'disconnected'`)[0] ?? null;
+  const connOf = async (tx, shopId) => (!pmsOpen() ? null : (await tx`select * from pms.connections where shop_id = ${shopId} and archived_at is null and status <> 'disconnected'`)[0] ?? null);
   const note = (tx, conn, level, message, meta = null) => tx`
     insert into pms.sync_logs (shop_id, connection_id, level, message, meta) values (${conn.shopId}, ${conn.id}, ${level}, ${message.slice(0, 500)}, ${meta ? tx.json(meta) : null})`;
 
@@ -273,6 +276,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
 
   /** failed events whose wait is over, oldest first; claimed first (retry_at pushed on) so two API copies never try one together → how many applied */
   async function retry() {
+    if (!pmsOpen()) return 0;
     const rows = await worker`update pms.inbound_events e set retry_at = now() + interval '10 minutes'
       where e.id in (select x.id from pms.inbound_events x join pms.connections c on c.id = x.connection_id
                      where x.processed_at is null and x.error is not null and x.retry_at <= now()
@@ -534,6 +538,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
 
   /** connections due for a pull, and a full sync every few hours (fixes what events missed); failed events tried again */
   async function tick() {
+    if (!pmsOpen()) { await escalate(); return; }
     const due = await worker`select shop_id, (last_sync_at is null or last_sync_at < now() - interval '6 hours') as full
       from pms.connections where archived_at is null and status <> 'disconnected' and pull_interval_minutes > 0
         and (last_pull_at is null or last_pull_at < now() - make_interval(mins => pull_interval_minutes))`;

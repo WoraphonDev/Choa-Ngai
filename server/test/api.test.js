@@ -16,6 +16,8 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { createHmac } from 'node:crypto';
 
+process.env.SELL_PLANS = 'full,nonref';   // closed for the launch (lib/switches.js): these tests book a plan with insurance
+
 /** a test photo: w×h of one colour (each colour a different file, so a different hash) */
 const jpeg = (w, h, background = '#3a7') => sharp({ create: { width: w, height: h, channels: 3, background } }).withExif({ IFD0: { Copyright: 'owner name' } }).jpeg().toBuffer();
 

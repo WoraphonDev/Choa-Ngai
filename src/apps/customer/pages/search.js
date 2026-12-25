@@ -23,7 +23,7 @@ const isAdSpot = (n) => n === 2 || (n > 2 && (n - 2) % AD_EVERY === 0);
 const SORTS = [['rec', T('แนะนำ')], ['price', T('ราคาต่ำสุด')], ['score', T('คะแนนสูงสุด')], ['near', T('ใกล้ใจกลาง')]];
 /* the budget slider runs to the dearest bike any shop rents (base price per day), so no bike falls outside it */
 const PRICE = { min: 100, max: Math.max(500, Math.ceil(Math.max(0, ...SHOPS.flatMap((x) => x.fleet.map((l) => l.price))) / 100) * 100), step: 50 };
-const PLAN_F = [['free', T('ยกเลิกฟรี · จ่ายที่ร้าน')], ['full', T('รวมประกันเต็มรูปแบบ')]];
+const PLAN_F = [['free', T('ยกเลิกฟรี · จ่ายที่ร้าน')], ...(store.planOpen('full') ? [['full', T('รวมประกันเต็มรูปแบบ')]] : [])];
 const SCORE_F = [['9', T('ยอดเยี่ยม: 9 ขึ้นไป')], ['8', T('ดีมาก: 8 ขึ้นไป')], ['7', T('ดี: 7 ขึ้นไป')]];
 /* the services travellers filter by most first, then any other the back office added (catalog.facilities) */
 const TOP_FAC = ['delivery', 'nopassport', 'helmet2', 'roadside', 'card', 'port', 'late', 'newbikes'];

@@ -65,7 +65,7 @@ export default {
             <b>${T('ตัวอย่าง: เช่า {d} วัน วันละ ฿{p}', { d: EG.days, p: EG.perDay })}</b>
             <dl data-example></dl>
           </section>
-          <p class="cn-busy cn-busy--info">${icon('info')}<span>${T('แพ็กเกจราคาพิเศษไม่คืนเงิน (จ่ายตอนจอง) ยังเปิดไม่ได้จนกว่าระบบรับชำระเงินออนไลน์จะพร้อม')}</span></p>
+          ${store.planOpen('nonref') ? `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('แพ็กเกจราคาพิเศษไม่คืนเงิน (จ่ายตอนจอง) ยังเปิดไม่ได้จนกว่าระบบรับชำระเงินออนไลน์จะพร้อม')}</span></p>` : ''}
         </aside>
         </div>
         <div class="gk-card cn-prev__acts cn-policy__bar"><span class="cn-muted">${T('บันทึกแล้วมีผลกับการจองใหม่ทันที · ทุกการเปลี่ยนเก็บประวัติไว้')}</span>${C.btn(T('บันทึกเงื่อนไข'), { variant: 'primary', icon: 'check', attrs: 'data-save' })}</div>`;

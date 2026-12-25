@@ -9,6 +9,7 @@ import { connect, withCtx } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { render } from '../messages.js';
 
+process.env.PMS_LINKS = 'on';   // closed for the launch (lib/switches.js): these tests are of who may link one
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 const MGR = 'team-manager@example.test', STAFF = 'team-staff@example.test', GONE = 'team-revoked@example.test';
 

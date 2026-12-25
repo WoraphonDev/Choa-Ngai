@@ -19,7 +19,7 @@ const LABEL = {
   'booking.cancel': 'ยกเลิกการจอง', 'booking.change_dates': 'เปลี่ยนวันเช่า', 'booking.picked_up': 'ส่งมอบรถ', 'booking.returned': 'รับรถคืน',
   'booking.no_show': 'ลูกค้าไม่มารับรถ', 'booking.paid_late': 'เงินเข้าหลังเวลารับรถ ต้องคืนเงิน', 'booking.note': 'บันทึกในการจอง', 'booking.chat_view': 'เปิดดูแชตการจอง',
   'inventory.update': 'แก้วันว่างหรือราคารายวัน', 'inventory.bulk': 'แก้วันว่างหลายวัน', 'long_stay.update': 'แก้ราคาเช่ายาว', 'bike.create': 'เพิ่มรถ',
-  'pms.update': 'แก้การเชื่อมต่อ PMS', 'package.create': 'สร้างแพ็กเกจ', 'package.update': 'แก้แพ็กเกจ', 'package.publish': 'เปิดแพ็กเกจ',
+  'pms.update': 'แก้การเชื่อมต่อ PMS', 'pms.launch_close': 'ตัดการเชื่อมต่อ PMS ทุกร้าน (ก่อนเปิดใช้จริง)', 'pms.launch_close_undo': 'ย้อนการตัดการเชื่อมต่อ PMS', 'package.create': 'สร้างแพ็กเกจ', 'package.update': 'แก้แพ็กเกจ', 'package.publish': 'เปิดแพ็กเกจ',
   'package.paused': 'พักแพ็กเกจ', 'package.withdrawn': 'ถอนแพ็กเกจ', 'tour.create': 'สร้างทริป', 'tour.update': 'แก้ทริป', 'tour.publish': 'ส่งทริปให้ตรวจ',
   'tour.published': 'เปิดทริป', 'tour.paused': 'พักทริป', 'tour.withdrawn': 'ถอนทริป', 'tour.departure_open': 'เปิดรอบทริป', 'tour.departure_close': 'ปิดรอบทริป',
   'tour_booking.cancel': 'ยกเลิกการจองทริป', 'tour_booking.attended': 'ลูกค้ามาร่วมทริป',

@@ -13,6 +13,7 @@ import { checkPmsUrl, UnsafeUrl } from '../pms/guard.js';
 import { needFresh } from '../lib/reauth.js';
 import { createPmsClient, MOCK_KEY } from '../pms/client.js';
 import { queueAfterChange } from '../pms/queue.js';
+import { pmsOpen } from '../lib/switches.js';
 
 const MOCK_URL = 'mock://demo';
 
@@ -27,6 +28,12 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
   const manager = async (tx) => { if (!['owner', 'manager'].includes(await role(tx))) fail(403, 'owner_only'); };
   const conn = async (tx, c) => (await tx`select * from pms.connections where shop_id = ${c.get('shopId')}`)[0] ?? null;
   const hookUrl = (id) => `${siteUrl.replace(/\/+$/, '')}/api/webhooks/pms/${id}`;
+
+  /* closed for every shop (lib/switches.js): no page, no link made, tested, synced or mapped. The calendar page asks for the
+     PMS's bikes first and draws the shop's own when there are none, so that one answers empty. Overbookings already open
+     are settled as before (POST /bookings/:ref/overbooking below) */
+  const whenOpen = (c, next) => (pmsOpen() ? next() : c.req.path.endsWith('/pms/calendar') ? c.json({ units: [], reservations: [] }) : fail(409, 'pms_closed'));
+  r.use('/pms', whenOpen); r.use('/pms/*', whenOpen);
 
   /** what the page shows: the link (no key), the units and how they map, the lines to map to, the latest log */
   r.get('/pms', (c) => asShop(c, async (tx) => {
@@ -256,7 +263,7 @@ async function readCapped(req, max) {
 export function pmsWebhook(app, { worker, pms }) {
   app.post('/api/webhooks/pms/:id', async (c) => {
     const id = c.req.param('id');
-    if (!uuid.safeParse(id).success || !pms) return c.json({ error: 'not_found' }, 404);
+    if (!uuid.safeParse(id).success || !pms || !pmsOpen()) return c.json({ error: 'not_found' }, 404);
     /* at most 256 kB, checked before and while reading: a larger body is never held in memory (QA-06) */
     const MAX = 256 * 1024;
     if (Number(c.req.header('content-length') || 0) > MAX) return c.json({ error: 'too_large' }, 413);
