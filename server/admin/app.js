@@ -29,6 +29,7 @@ import { mountReports } from './reports.js';
 import { mountShopPage } from './shop-page.js';
 import { mountShopTextCheck } from './shop-text.js';
 import { mountShopSignals } from './shop-signals.js';
+import { mountShopBadges } from './shop-badges.js';
 import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
 import { feeRow } from '../lib/booking-fee.js';
@@ -243,7 +244,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       ${like ? tx`and (s.name_th ilike ${like} or s.name_en ilike ${like} or s.slug ilike ${like} or s.phone ilike ${like})` : tx``}
       ${q.business ? tx`and ${partWaiting(tx)}` : tx``}`;
     const rows = await tx`
-      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.review_score, s.review_count, s.is_preferred, ci.name_th as city,
+      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.review_score, s.review_count, s.is_recommended, ci.name_th as city,
         (select u.email from shop.shop_members m join core.users u on u.id = m.user_id where m.shop_id = s.id and m.role = 'owner' and m.archived_at is null limit 1) as owner_email,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.created_at > now() - interval '30 days')::int as bookings_30d,
         (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels_30d,
@@ -564,7 +565,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountAuditSearch(r, { db, as });   // ประวัติการแก้ไข: filters with counts and a search (audit-search.js, 0059)
 
   /* settings and the catalog (server/admin/master.js) */
-  mountMaster(r, { db, as, audit, adminOnly, storage });   // storage: a destination's cover photo (0076)
+  mountMaster(r, { db, as, audit, adminOnly, storage, onQueued });   // storage: a destination's cover photo (0076)
   mountContent(r, { db, as, audit, adminOnly, storage });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
   mountChargeDrafts(r, { db, as, audit, adminOnly: adminRisky });
   mountBookingMoney(r, { db, as, audit, adminOnly: adminRisky, stripeFetch });
@@ -575,6 +576,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountShopTextCheck(r, { db, as, audit, tell, ownersOf, shopLang });   // ข้อความที่มีช่องทางติดต่อ (lib/shop-text.js)
   mountShopSignals(r, { db, as, audit, tell, ownersOf, shopLang });   // สัญญาณร้าน (0097)
+  mountShopBadges(r, { db, as, adminRisky, onQueued });   // ป้ายร้านแนะนำ (0102)
   mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit, storage });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)
   /* tips shops write for the guide pages (server/admin/guides.js) */

@@ -144,7 +144,7 @@ export function quote(line, planId, days, deals = DEALS) {
 /* ---------- shops ---------- */
 const S = (id, name, en, city, area, km, score, reviews, since, hours, flags, fac, deposit, cancelHours, fleet, desc) => ({
   id, name: pickName(name, en), nameTh: name, en, city, area: t(area), areaTh: area, km, score, reviews, since, open: hours[0], close: hours[1],
-  preferred: flags.includes('p'), isNew: flags.includes('n'), plans: flags.includes('x') ? ['flex', 'full'] : ['flex', 'full', 'nonref'],
+  recommended: flags.includes('p'), isNew: flags.includes('n'), plans: flags.includes('x') ? ['flex', 'full'] : ['flex', 'full', 'nonref'],
   facilities: fac, deposit, cancelHours, desc: t(desc),
   fleet: fleet.map(([model, units, price]) => ({ model, units, price })),
 });
@@ -423,12 +423,13 @@ export function liveShop(x, shop = {}) {
   if (x.lat != null) shop.at = [num(x.lat), num(x.lng)];
   if (x.reviewCount !== undefined) { shop.reviews = x.reviewCount ?? 0; shop.score = x.reviewScore == null ? 0 : Number(x.reviewScore); }
   if (x.openTime !== undefined) { shop.open = String(x.openTime).slice(0, 5); shop.close = String(x.closeTime).slice(0, 5); }
-  if (x.isPreferred !== undefined) shop.preferred = !!x.isPreferred;
+  if (x.isRecommended !== undefined) shop.recommended = !!x.isRecommended;   // the badge from its work (0102), as the server says it
+  if (x.isNew !== undefined) shop.isNew = !!x.isNew;
   if (x.vatRegistered !== undefined) shop.vat = !!x.vatRegistered;   // registered for VAT, checked by the team (0081): the words beside its prices
   if (x.depositPerBike !== undefined) shop.deposit = Number(x.depositPerBike) / 100;
   if (x.cancelNoticeHours != null) { shop.cancelHours = x.cancelNoticeHours; shop.cancelFeeDays = x.cancelFeeDays; }
   if (x.cover !== undefined) shop.cover = x.cover || null;
-  if (x.listedAt !== undefined) { shop.since = x.listedAt ? Number(thaiDay(x.listedAt).slice(0, 4)) : null; shop.isNew = !!x.listedAt && Date.now() - Date.parse(x.listedAt) < 90 * 864e5; }
+  if (x.listedAt !== undefined) { shop.since = x.listedAt ? Number(thaiDay(x.listedAt).slice(0, 4)) : null; }
   if (x.establishedYear !== undefined) shop.founded = x.establishedYear || null;
   if (x.descriptionTh !== undefined) shop.desc = pickName(x.descriptionTh || '', x.descriptionEn || '');
   if (x.rules !== undefined) shop.rules = x.rules || null;   // กฎของร้าน (0064) · null: the defaults (rules.js)

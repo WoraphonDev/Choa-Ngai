@@ -8,6 +8,7 @@
    What stands in for a contact is kept in Thai; the pages say it in the reader's language (src/chat-room.js). */
 import { randomUUID } from 'node:crypto';
 import { replyFacts } from '../../src/data/rules.js';
+import { isCourtesy } from '../../src/data/courtesy.js';
 import { HIDDEN_CONTACT, HIDDEN_IMAGE, HIDDEN_LINK } from '../../src/data/chat-words.js';
 import { KINDS, maskContacts } from './contact-mask.js';
 import { fail } from './errors.js';
@@ -45,12 +46,13 @@ export const ownMapOf = async (tx, shopId) => {
 };
 export const pairOpen = async (tx, shopId, customerId) => (await tx`select msg.pair_open(${shopId}, ${customerId}) as open`)[0].open;
 
-/** keep a message: hidden as the state is now, the original apart → the row the page gets */
-export async function saveMessage(tx, { shopId, threadId, type, userId = null, text = '', imageKey = null, key = null, open }) {
+/** keep a message: hidden as the state is now, the original apart → the row the page gets. ack: the automatic "we got your message",
+    which answers nothing; it and a traveller's bare thanks are left out when a shop's answers are timed (0102) */
+export async function saveMessage(tx, { shopId, threadId, type, userId = null, text = '', imageKey = null, key = null, open, ack = false }) {
   const own = type === 'guest' ? null : await ownMapOf(tx, shopId);
   const { text: body, kinds } = hideInChat(text, { open, sender: senderOf(type), own });
-  const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body, contact_open, hidden_kinds, image_key, client_key)
-    values (${shopId}, ${threadId}, ${type}, ${userId}, ${body}, ${open}, ${kinds.length ? kinds : null}, ${imageKey}, ${key})
+  const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body, contact_open, hidden_kinds, image_key, client_key, is_courtesy)
+    values (${shopId}, ${threadId}, ${type}, ${userId}, ${body}, ${open}, ${kinds.length ? kinds : null}, ${imageKey}, ${key}, ${ack || (type === 'guest' && !imageKey && isCourtesy(text))})
     returning id, sender_type, body, created_at, contact_open, hidden_kinds, image_key`;
   if (kinds.length) await tx`select msg.keep_original(${m.id}, ${text})`;
   return shownMessage(m, { open, own });

@@ -70,12 +70,13 @@ const answerFor = async (tx, shopId, threadId, text, open) => {
   const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
   if (!f) return null;
   let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, addons: f.addons, rules, replies, at: f.lat != null ? [f.lat, f.lng] : null }, text, T, money);
-  if (!reply) {
+  const ack = !reply;
+  if (ack) {
     const [recent] = await tx`select 1 from msg.messages where thread_id = ${threadId} and sender_type = 'auto_reply' and created_at > now() - make_interval(hours => ${ACK_HOURS})`;
     if (recent) return null;
     reply = T(AUTO_ACK);
   }
-  const a = await saveMessage(tx, { shopId, threadId, type: 'auto_reply', text: reply, open });   // a ready answer may hold the shop's number: hidden like any message
+  const a = await saveMessage(tx, { shopId, threadId, type: 'auto_reply', text: reply, open, ack });   // a ready answer may hold the shop's number: hidden like any message
   await tx`update msg.threads set last_message_at = now() where id = ${threadId}`;
   return a;
 };

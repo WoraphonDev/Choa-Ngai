@@ -19,7 +19,8 @@ import { metaTags, schema } from '@gecko-ui-kit/components';
 import { translate } from '../src/i18n/with-dicts.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
-import { SHOP_FIELDS } from './routes/public.js';
+import { SHOP_FIELDS, ranked } from './routes/public.js';
+import { byRecommended } from '../src/rank.js';
 import { hoursOf } from './lib/hours.js';
 import { publicText } from './lib/shop-text.js';
 import { tipsWhere } from './routes/guides.js';
@@ -319,7 +320,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
             (select coalesce(sum(f.units), 0)::int from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as bikes
          from shop.shops s join catalog.cities c on c.id = s.city_id
          where s.city_id = ${city.id} and s.status = 'active' and s.archived_at is null
-         order by s.is_preferred desc, s.review_score desc, s.slug`,
+         order by s.slug`,
       tx`select t.code, t.name_th, t.name_en, min(f.base_price_per_day) as from_price, sum(f.units)::int as bikes
          from shop.fleet_lines f join shop.shops s on s.id = f.shop_id
          join catalog.bike_models m on m.id = f.bike_model_id join catalog.bike_types t on t.id = m.bike_type_id
@@ -330,7 +331,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       reach(tx, city.id),
       tipsFor(tx, L, tx`t.city_id = ${city.id} and t.district_id is null and t.place_id is null`),
     ]);
-    const shops = publicText(typed);   // no phone or LINE a shop put in its name (lib/shop-text.js)
+    const shops = byRecommended(publicText(typed), ranked);   // as the search's "แนะนำ"   // no phone or LINE a shop put in its name (lib/shop-text.js)
     const name = inLang(L, city.nameTh, city.nameEn, city.nameZh), centre = inLang(L, city.centreNameTh, city.centreNameEn);
     const cityPhoto = mediaUrl(storage, city.photo);   // a cover the team uploaded may live in a bucket (0076)
     const open = shops.filter((s) => s.fromPrice != null);
@@ -390,7 +391,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       reach(tx, city.id),
       tipsFor(tx, L, district ? tx`t.district_id = ${sub.id}` : tx`t.place_id = ${sub.id}`),
     ]);
-    const shops = publicText(typed);
+    const shops = byRecommended(publicText(typed), ranked);   // as the search's "แนะนำ"
     const near = district ? shops.filter((s) => Number(s.m) <= DISTRICT_KM * 1000) : shops.slice(0, NEAREST_SHOPS);
     const open = near.filter((s) => s.fromPrice != null);
     const kind = PLACE_KINDS[sub.kind];

@@ -30,7 +30,7 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /* contact channels and close reasons: catalog.choices 'contact_channel', 'close_reason' (0062) */
 const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);
 /* what the history of a shop shows, besides the team's own notes */
-const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.signal_talk', 'shop.signal_warn', 'shop.commission',
+const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.signal_talk', 'shop.signal_warn', 'shop.badge_given', 'shop.badge_warned', 'shop.badge_cleared', 'shop.badge_ended', 'shop.badge_removed', 'shop.badge_allowed', 'shop.commission',
   'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'business.identity.approve', 'business.identity.reject', 'business.vat.approve', 'business.vat.reject', 'business.vat.end', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
 const pct = (rate) => Math.round(Number(rate) * 10000) / 100;   // 0.1200 → 12
 
@@ -68,7 +68,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
   r.get('/shops/:id/page', (c) => as(db, c, async (tx) => {
     const id = parse(uuid, c.req.param('id'));
     const [shop] = await tx`
-      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.review_score, s.review_count,
+      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.is_recommended, s.review_score, s.review_count,
              s.open_time, s.close_time, s.deposit_per_bike, s.created_at, s.listed_at, s.open_requested_at, s.review_note, s.commission_rate, s.language,
              s.closing_since, s.closes_on::text, s.closed_at, s.close_reason,
              ci.name_th as city,

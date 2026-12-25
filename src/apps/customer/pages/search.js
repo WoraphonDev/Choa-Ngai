@@ -81,12 +81,12 @@ function compute(s, f) {
     if (offers.length) out.push({ shop, offers, soldOut: false });
   }
   const by = {
-    rec: (a, b) => (b.shop.preferred - a.shop.preferred) || (b.shop.score * Math.log(b.shop.reviews + 2) - a.shop.score * Math.log(a.shop.reviews + 2)),
     price: (a, b) => a.offers[0].best.total - b.offers[0].best.total,
     score: (a, b) => b.shop.score - a.shop.score,
     near: (a, b) => a.shop.km - b.shop.km,
   }[view.sort];
-  return [...out.filter((r) => !r.soldOut).sort(by), ...out.filter((r) => r.soldOut)];
+  const free = out.filter((r) => !r.soldOut);
+  return [...(by ? free.sort(by) : byRecommended(free, (r) => r.shop)), ...out.filter((r) => r.soldOut)];
 }
 /** How many shops would show with one more box ticked (the number next to each filter). */
 const countWith = (s, group, value) => {
@@ -117,7 +117,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
     <div class="cn-res__body">
       <div class="cn-res__head">
         <div class="cn-res__title">
-          <h3><a href="${href}" ${ad ? 'rel="sponsored"' : ''}>${esc(shop.name)}</a>${ad ? `<span class="cn-adtag" data-tip="${T('ร้านนี้จ่ายเงินเพื่อแสดงในตำแหน่งนี้')}">${T('โฆษณา')}</span>` : ''}${shop.isNew ? C.tag(T('ใหม่บน{brand}', { brand: BRAND }), 'accent') : ''}</h3>
+          <h3><a href="${href}" ${ad ? 'rel="sponsored"' : ''}>${esc(shop.name)}</a>${ad ? `<span class="cn-adtag" data-tip="${T('ร้านนี้จ่ายเงินเพื่อแสดงในตำแหน่งนี้')}">${T('โฆษณา')}</span>` : ''}${shop.isNew ? C.tag(T('ร้านใหม่'), 'accent') : ''}</h3>
           <p class="cn-res__where"><button type="button" data-showmap="${shop.id}">${esc(shop.area)}, ${esc(city.name)}</button><button type="button" data-showmap="${shop.id}">${T('แสดงบนแผนที่')}</button><span>${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })}</span></p>
         </div>
         <button type="button" class="cn-res__score" data-showrevs="${shop.id}" aria-label="${T('อ่านรีวิวทั้งหมด')} · ${esc(shop.name)}">${scoreBox(shop.score, shop.reviews)}</button>
