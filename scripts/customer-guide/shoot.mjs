@@ -1,7 +1,7 @@
 // Every screen of the customer guide, from the real site on sample data: its own database, API and web server, started and
 // stopped by make.sh (run that, not this file). GUIDE_DB is that throwaway database: what a shop or the clock would do
 // (hand the bike over, let the time run out) is written straight into it.
-//   node scripts/customer-guide/shoot.mjs [main,pay,change,cancel,shop,review,misc,tours,pkg,signin]     no set = all
+//   node scripts/customer-guide/shoot.mjs [main,pay,extend,change,cancel,shop,review,misc,tours,pkg,signin]     no set = all
 import { launch } from './cdp.mjs';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,11 +13,14 @@ const SITE = process.env.GUIDE_SITE || 'http://localhost:5111';
 const O = `${SITE}/?lang=th`;
 if (!/^postgres:\/\/postgres@localhost:\d+\/chounngang$/.test(process.env.GUIDE_DB || '')) throw new Error('GUIDE_DB must be the throwaway database make.sh starts');
 const sql = postgres(process.env.GUIDE_DB, { max: 2, onnotice: () => {} });
+/* every real shop types its address in; the sample one has none (made up, as the rest of it) */
+await sql`update shop.shops set address = '99/9 ซอยตัวอย่าง ถนนนิมมานเหมินท์ ตำบลสุเทพ อำเภอเมืองเชียงใหม่ เชียงใหม่ 50200' where slug = 'nimman-wheels'`;
 /** one change to the sample data, past the triggers that keep a real booking honest */
 const put = (fn) => sql.begin(async (tx) => { await tx`set local session_replication_role = replica`; await fn(tx); });
 
 /* what a customer never sees is left out of the pictures: the pretend payment of a test machine, and the shop's own shortcuts */
 const HL = `.__hl{outline:3px solid #2563eb !important;outline-offset:4px !important;border-radius:14px;box-shadow:0 0 0 9px rgba(37,99,235,.18) !important;position:relative;z-index:5}
+li.__hl,article.__hl,.gk-lst__item.__hl{outline-offset:-3px !important;box-shadow:none !important} /* in a row that scrolls sideways, a ring outside the card is cut off */
 .cn-sim,.cn-demo,[data-simulate],[data-act=paydates]{display:none !important}
 body.__notab .cn-lqwrap{display:none !important}`;
 
@@ -56,22 +59,25 @@ async function run(name, fn, { signedIn = true } = {}) {
 
 const clickN = async (p, css, text, wait = 800) => { const ok = await p.eval(`const e=[...document.querySelectorAll(${JSON.stringify(css)})].filter(e=>e.getClientRects().length).find(e=>(e.textContent||'').replace(/\\s+/g,' ').includes(${JSON.stringify(text)})); if(!e) return false; e.scrollIntoView({block:'center'}); e.click(); return true;`); if (!ok) throw new Error('no ' + text); await p.sleep(wait); };
 const fill = (p, scope, v) => p.eval(`const d=document.querySelector(${JSON.stringify(scope)}); const set=(n,x)=>{const e=d.querySelector('[name='+n+']'); if(!e) return; e.value=x; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));}; ${Object.entries(v).map(([k, x]) => `set(${JSON.stringify(k)},${JSON.stringify(x)});`).join('')}`);
-const PERSON = { first: 'สมชาย', last: 'ใจดี', email: 'somchai@example.com', phone: '0898765432' };   // not a phone of the shop's team: they may not review their own shop
+const PERSON = { first: 'สมชาย', last: 'ใจดี', email: 'somchai@example.com', phone: '0800000000' };   // plainly nobody's, and not a phone of the shop's team: they may not review their own shop
 const dayIn = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 const atTen = (n) => new Date(`${dayIn(n)}T10:00:00+07:00`);
 /* a shop has a few of each bike, so every set books days of its own */
 const daysFrom = (n) => `from=${dayIn(n)}&to=${dayIn(n + 3)}&pick=10:00&drop=10:00`;
 const DAYS = daysFrom(20);
+/* a pick-up less than a day away, whatever the time this runs: no free cancellation left */
+const soon = (() => { const t = new Date(Date.now() + 7 * 36e5 + 12 * 36e5), late = t.getUTCHours() < 10 || t.getUTCHours() > 17; const d = (n) => new Date(t.getTime() + n * 864e5).toISOString().slice(0, 10);
+  const pick = t.getUTCHours() < 10 ? '10:00' : late ? '17:00' : `${t.getUTCHours()}:00`; return `from=${d(0)}&to=${d(3)}&pick=${pick}&drop=${pick}`; })();
 const agree = (p) => p.eval(`const l=[...document.querySelectorAll('main label')].find(l=>l.innerText.includes('ฉันอ่านและยอมรับ')); const i=l.querySelector('input')||document.getElementById(l.htmlFor); if(!i.checked) i.click();`).then(() => p.sleep(300));
 const lastStep = (p) => p.until(`[...document.querySelectorAll('main label')].some(l=>l.innerText.includes('ฉันอ่านและยอมรับ'))`);
 const ON_PAY = "document.querySelector('[data-booking-payment] [data-left]')";
 
 /** search → shop → the first bike → details → book: up to the page where the booking fee is paid. Returns the booking number. */
-async function hold(p, { shots = false, shop = 'nimman-wheels', days = DAYS } = {}) {
+async function hold(p, { shots = false, late = '', shop = 'nimman-wheels', days = DAYS } = {}) {
   await p.page(`#/search?city=cnx&${days}`, "document.querySelector('.cn-res__price')");   // the search sets the days; the shop's page follows it
   await p.page(`#/search/${shop}`, "document.querySelector('.gk-qty__add')");
   await p.eval(`const b=document.querySelector('.gk-qty__add'); b.scrollIntoView({block:'center'}); window.scrollBy(0, 120);`); await p.sleep(500);
-  if (shots) { await p.hl('.gk-qty__add'); await p.s('m07-plans'); }
+  if (shots) { await p.hl('.gk-qty:has(.gk-qty__add)'); await p.s('m07-plans'); }
   await p.click('.gk-qty__add', null, 1200);
   if (shots) { await p.hl('button, a', 'จอง · '); await p.s('m08-picked'); await p.unhl(); await p.click('#cn-reserve .cn-vatwhy, .cn-vatwhy', null, 700); await p.s('m08b-inside'); await p.esc(); }
   await p.click('button, a', 'จอง · ', 1500); await p.until("document.querySelector('[name=first]')");
@@ -84,6 +90,7 @@ async function hold(p, { shots = false, shop = 'nimman-wheels', days = DAYS } = 
   }
   await p.click('button[type=submit]', 'ถัดไป', 1200); await lastStep(p); await agree(p);
   if (shots) { await p.scrollTo('#cn-money, h2', shots && 'สรุปราคา', 'start', -90); await p.s('m11-price'); await p.scrollTo('h2', 'ตรวจสอบก่อนยืนยัน', 'start', -80); await p.hl('button', 'จองให้เสร็จสมบูรณ์'); await p.s('m11b-submit'); await p.unhl(); }
+  if (late) { await p.until("!document.querySelector('#cn-late').hidden"); await p.scrollTo('#cn-done', null, 'center'); await p.hl('#cn-done'); await p.s(late); await p.unhl(); }
   await p.click('button', 'จองให้เสร็จสมบูรณ์', 1000); await p.until(ON_PAY); await p.sleep(500);
   return p.eval(`return decodeURIComponent(location.hash.split('/')[2].split('?')[0])`);
 }
@@ -93,6 +100,13 @@ async function book(p, o) { const ref = await hold(p, o); await payFee(p); retur
 const setBooking = (ref, cols) => put((tx) => tx`update booking.bookings set ${tx(cols)} where ref_no = ${ref}`);
 /** the free-cancellation time is over, the rental still ahead */
 const freeOver = (ref) => setBooking(ref, { free_cancel_until: new Date(Date.now() - 36e5) });
+/** the shop says yes to the request to rent on, from its own side */
+async function shopSays(ref) {
+  const call = async (path, { token, shop, body } = {}) => { const r = await fetch(`${SITE}/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: SITE, ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw new Error(`${path} ${r.status} ${j.error}`); return j; };
+  const [x] = await sql`select e.id, e.shop_id from booking.extensions e join booking.bookings b on b.id = e.booking_id where b.ref_no = ${ref} and e.status = 'waiting'`;
+  const { token } = await call('/auth/dev/sign-in', { body: { email: 'demo@example.com' } });
+  await call(`/partner/bookings/${ref}/extension/accept`, { token, shop: x.shop_id, body: { id: x.id } });
+}
 const manage = (p) => p.scrollTo('b', 'จัดการการจอง', 'start', -90);
 const POP = '.gk-pop button, dialog button, [role=dialog] button, [role=alertdialog] button';
 
@@ -114,6 +128,7 @@ session('main', async (p) => {
   await p.unhl(); await p.click('button', 'ตัวกรอง', 1000); await p.s('m04b-filters'); await p.esc();
   await p.scrollTo('a', 'ดูรถที่ว่าง', 'center'); await p.hl('a', 'ดูรถที่ว่าง'); await p.s('m04c-card');
   await p.page(`#/search/nimman-wheels?${DAYS}`, "document.querySelector('.gk-qty__add')"); await p.s('m05-shop');
+  await p.until("document.querySelector('.cn-shopaddr')"); await p.scrollTo('#cn-where', null, 'start', -60); await p.sleep(2500); await p.s('m05b-where');
   await p.scrollTo('h2', 'รีวิว', 'start', -130); await p.s('m06-reviews');
   const ref = await hold(p, { shots: true });
   await p.s('p01-pay');
@@ -134,6 +149,29 @@ session('pay', async (p) => {
   const ref = await hold(p, { days: daysFrom(25) });
   await put((tx) => tx`update booking.booking_fees set expires_at = now() - interval '1 second' where booking_id = (select id from booking.bookings where ref_no = ${ref})`);
   await p.page(`#/booking-payment/${ref}`, "document.querySelector('[data-booking-payment] .is-bad')"); await p.s('p02-expired');
+  await hold(p, { days: soon, late: 'm11c-late' });
+  await p.until("!document.querySelector('[data-norefund]').hidden"); await p.scrollTo('[data-norefund]', null, 'center'); await p.s('p01b-late');
+});
+
+/* ---------- renting on: free days, the shop's yes, and days past the free ones ---------- */
+session('extend', async (p) => {
+  const ref = await book(p, { days: daysFrom(77) });
+  /* the bike went out yesterday, and is due back in two days; its days in the shop's calendar move with it */
+  await put(async (tx) => {
+    const move = (n) => tx`update shop.inventory_days d set units_sold = units_sold + ${n}::int from booking.bookings b join booking.booking_items i on i.booking_id = b.id
+      where b.ref_no = ${ref} and d.fleet_line_id = i.fleet_line_id and d.day >= (b.pick_at at time zone 'Asia/Bangkok')::date and d.day < (b.return_at at time zone 'Asia/Bangkok')::date`;
+    await move(-1); await tx`update booking.bookings set status = 'picked_up', picked_up_at = ${atTen(-1)}, pick_at = ${atTen(-1)}, return_at = ${atTen(2)} where ref_no = ${ref}`; await move(1);
+  });
+  const open = async (n) => { await p.click('[data-act=extend]', null, 900); await p.until("document.querySelector('[role=dialog] [data-to]')");
+    await p.eval(`const s=document.querySelector('[role=dialog] [data-to]'); s.value=${JSON.stringify(dayIn(n))}; s.dispatchEvent(new Event('change',{bubbles:true}));`); await p.sleep(700); await p.until("!document.querySelector('[role=dialog] [data-ok]').disabled"); };
+  await p.trip(ref); await p.scrollTo('.cn-manage', null, 'center'); await p.hl('[data-act=extend]'); await p.s('e01-button'); await p.unhl();
+  await open(5); await p.hl('[role=dialog] [data-ok]'); await p.s('e02-free'); await p.unhl();
+  await p.click('[role=dialog] [data-ok]', null, 1500); await p.trip(ref); await p.until("document.querySelector('[data-extwait]')"); await p.scrollTo('.cn-manage', null, 'center'); await p.s('e03-wait');
+  await shopSays(ref); await p.trip(ref); await p.s('e04-new-return');
+  await manage(p); await open(7); await p.hl('[role=dialog] [data-ok]'); await p.s('e05-over'); await p.unhl();
+  await p.click('[role=dialog] [data-ok]', null, 1200); await p.until(ON_PAY); await p.sleep(500); await p.s('e06-over-pay');
+  await p.eval(`document.querySelector('[data-simulate]').click()`); await p.until("location.hash.startsWith('#/trips/')"); await p.trip(ref); await p.until("document.querySelector('[data-parts]')");
+  await p.scrollTo('[data-parts]', null, 'center'); await p.s('e07-added');
 });
 
 /* ---------- 3 · new dates: with a difference to pay, and with a smaller fee ---------- */
