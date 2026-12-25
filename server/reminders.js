@@ -159,7 +159,8 @@ export function createReminders({ worker, storage = null, log = console, every =
     for (const rule of RULES) {
       queued += await worker.begin(async (tx) => {
         const due = await tx`
-          select b.id from booking.bookings b where ${rule.due(tx, st)} and ${tx(rule.done)} is null
+          select b.id from booking.bookings b where b.rental_id is null and ${rule.due(tx, st)}   -- one rental, one reminder: at its first booking, which has the latest return (0100)
+            and ${tx(rule.done)} is null
           order by b.id limit ${batch} for update of b skip locked`;
         let n = 0;
         for (const { id } of due) {

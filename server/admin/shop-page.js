@@ -80,15 +80,15 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     const owners = await tx`select u.id, u.display_name, u.email, u.phone, m.role from shop.shop_members m join core.users u on u.id = m.user_id
                             where m.shop_id = ${id} and m.archived_at is null order by m.role = 'owner' desc, m.created_at`;
     const [k] = await tx`
-      select count(*) filter (where b.created_at > now() - interval '30 days')::int as bookings,
-             count(*) filter (where b.created_at between now() - interval '60 days' and now() - interval '30 days')::int as bookings_before,
+      select count(*) filter (where b.rental_id is null and b.created_at > now() - interval '30 days')::int as bookings,
+             count(*) filter (where b.rental_id is null and b.created_at between now() - interval '60 days' and now() - interval '30 days')::int as bookings_before,
              coalesce(sum(b.total_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as sales,
              coalesce(sum(b.commission_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as commission,
              (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.shop_id = ${id} and e.status = 'accepted' and e.ended_at > now() - interval '30 days')::bigint as extended,   -- beside the sales (0099)
              (select count(*) from shop.own_cancels(array[${id}::uuid], now() - interval '30 days'))::int as shop_cancels,   -- as the badge counts them (0108)
-             count(*) filter (where b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
+             count(*) filter (where b.rental_id is null and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
              count(*) filter (where b.status = 'confirmed' and b.pms_status = 'conflict')::int as overbooked
-      from booking.bookings b where b.shop_id = ${id} and not b.unconfirmed`;   // bookings, not bikes held for a payment that never came (0088)
+      from booking.bookings b where b.shop_id = ${id} and not b.unconfirmed and not (b.rental_id is not null and b.status = 'returned' and b.returned_at is null)`;   // bookings, not bikes held for a payment that never came (0088)
     const [fleet] = await tx`select count(*)::int as models, coalesce(sum(units), 0)::int as units from shop.fleet_lines where shop_id = ${id} and archived_at is null`;
     const complaints = await tx`select ref_no, title, kind, status, due_at from booking.complaints where shop_id = ${id} and status <> 'closed' and archived_at is null order by due_at limit 5`;
     const expiring = await tx`select plate_no, plate_province, least(insurance_expires_on, tax_expires_on)::text as day,

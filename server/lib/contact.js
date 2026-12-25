@@ -31,11 +31,13 @@ export const withShopContact = (b) => {
 const hidden = (guest, why) => ({ ...guest, email: null, phone: null, contactHidden: true, contactWhy: why });
 export const guestForShop = (guest, endAt, now) => (!guest || contactOpen(endAt, now) ? guest : hidden(guest, 'over'));
 /** a booking as the shop may read it: without the platform's own columns. What the traveller typed for it (a request, where to bring
-    the bike) loses its numbers with the rest. Moved to another shop: that it was, never where to */
+    the bike) loses its numbers with the rest. Days past the free ones (0100) are one rental with their first booking: the contacts are
+    there as long as that one has them. Moved to another shop: that it was, never where to */
 export const forShop = (row) => {
   if (!row) return row;
-  const { movedToBookingId, ...rest } = without(row, INTERNAL), b = movedToBookingId ? { ...rest, moved: true, cancelReason: MOVED_AWAY.th } : rest;
-  const guest = !b.guest ? b.guest : !contactShown(b) ? hidden(b.guest, 'status') : b.status === 'returned' ? guestForShop(b.guest, b.returnedAt || b.returnAt) : b.guest;
+  const { movedToBookingId, rentalId, ...rest } = without(row, INTERNAL), b = movedToBookingId ? { ...rest, moved: true, cancelReason: MOVED_AWAY.th } : rest;
+  const whole = rentalId && b.partOf ? { ...b.partOf, unconfirmed: b.unconfirmed } : b;
+  const guest = !b.guest ? b.guest : !contactShown(whole) ? hidden(b.guest, 'status') : whole.status === 'returned' ? guestForShop(b.guest, whole.returnedAt || whole.returnAt) : b.guest;
   if (!guest?.contactHidden) return b;
   const typed = Object.fromEntries(['specialRequest', 'arrivalNote', 'deliveryAddress', 'cancelReason'].filter((k) => b[k]).map((k) => [k, hideContacts(b[k], 'guest')]));
   return { ...b, ...typed, guest };

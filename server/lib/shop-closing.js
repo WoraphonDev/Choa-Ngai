@@ -18,7 +18,7 @@ export const liveOf = async (tx, shopId) => (await tx`
          count(*) filter (where status = 'picked_up')::int as out,
          count(*) filter (where status = 'awaiting_payment')::int as paying,
          max((return_at at time zone 'Asia/Bangkok')::date)::text as last_return
-  from booking.bookings where shop_id = ${shopId} and status = any(${LIVE})`)[0];
+  from booking.bookings where shop_id = ${shopId} and rental_id is null and status = any(${LIVE})`)[0];
 
 /** an email to each owner of the shop (in the shop's language) and a line in the bell of its whole team */
 /** words: the bell in both languages (lib/shop-lang.js), { th: (name) => ({ title, body }), en: … }, or null for none */

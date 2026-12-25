@@ -36,10 +36,10 @@ const like = (s) => `%${s.replace(/[%_\\]/g, '\\$&')}%`;
 export function mountCustomers(r, { db, as, audit, storage, tell, adminRisky }) {
   /* ---------- customers ---------- */
   const stats = (tx) => tx`
-    select count(*) filter (where not b.unconfirmed)::int as bookings,   -- one never paid for is no booking of theirs (0088)
+    select count(*) filter (where not b.unconfirmed and b.rental_id is null)::int as bookings,   -- one never paid for is no booking of theirs (0088)
            count(*) filter (where b.status = 'no_show')::int as no_shows,
-           count(*) filter (where b.status = 'cancelled' and not b.unconfirmed)::int as cancelled,
-           coalesce(sum(b.total_amount) filter (where b.status in ('confirmed', 'picked_up', 'returned')), 0)::bigint as spent,
+           count(*) filter (where b.status = 'cancelled' and not b.unconfirmed and b.rental_id is null)::int as cancelled,
+           coalesce(sum(b.total_amount) filter (where b.status in ('confirmed', 'picked_up', 'returned') and not (b.rental_id is not null and b.status = 'returned' and b.returned_at is null)), 0)::bigint as spent,
            max(b.pick_at) filter (where not b.unconfirmed) as last_pick_at`;
   r.get('/customers', (c) => as(db, c, async (tx) => {
     const q = parse(page.extend({ q: z.string().trim().max(80).optional(), filter: z.enum(['all', 'noshow', 'case', 'blocked']).default('all') }), c.req.query());
@@ -90,7 +90,7 @@ export function mountCustomers(r, { db, as, audit, storage, tell, adminRisky }) 
       tx`${stats(tx)} from booking.bookings b where b.customer_id = ${u.id}`,
       tx`select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, s.name_th as shop,
                 (select string_agg(m.name, ', ' order by m.name) from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as models
-         from booking.bookings b join shop.shops s on s.id = b.shop_id where b.customer_id = ${u.id} order by b.pick_at desc limit 8`,
+         from booking.bookings b join shop.shops s on s.id = b.shop_id where b.customer_id = ${u.id} and b.rental_id is null order by b.pick_at desc limit 8`,
       tx`select k.id, k.reason, k.blocked_at, k.lifted_at, k.lift_reason, bu.display_name as blocked_by, lu.display_name as lifted_by
          from core.customer_blocks k left join core.users bu on bu.id = k.blocked_by left join core.users lu on lu.id = k.lifted_by
          where k.user_id = ${u.id} and k.archived_at is null order by k.blocked_at desc`,

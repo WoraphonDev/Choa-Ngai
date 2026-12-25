@@ -76,12 +76,13 @@ export async function feeOfBooking(tx, b) {
     ...(ended && { feeRefund: { amount: back?.amount ?? 0 } }) };
 }
 
-/** keep the fee of a booking just made (the traveller's own session), and until when it can be paid: `minutes` from now,
+/** keep the fee of a booking just made (the traveller's own session) with why it is less ('repeat', 'extension' or null: one of them, so never
+    both), and until when it can be paid: `minutes` from now,
     set here once and for good (lib/holds.js) */
-export async function saveFee(tx, bookingId, base, terms, repeat, minutes) {
-  const f = feeOf(base, terms, repeat);
+export async function saveFee(tx, bookingId, base, terms, reason, minutes) {
+  const repeat = !!reason, f = feeOf(base, terms, repeat);
   await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount, change_threshold, expires_at)
-           values (${bookingId}, ${base}, ${terms.rate}, ${terms.min}, ${terms.repeatDiscount}, ${repeat ? 'repeat' : null}, ${terms.rate}::numeric * (1 - ${repeat ? terms.repeatDiscount : 0}::numeric),
+           values (${bookingId}, ${base}, ${terms.rate}, ${terms.min}, ${terms.repeatDiscount}, ${reason || null}, ${terms.rate}::numeric * (1 - ${repeat ? terms.repeatDiscount : 0}::numeric),
                    ${f.fee}, ${terms.vatRegistered}, ${f.vat}, ${f.net}, ${terms.threshold}, now() + make_interval(mins => ${minutes}))`;
 }
 
