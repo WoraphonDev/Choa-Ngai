@@ -15,7 +15,8 @@ import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pr
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { checkLead, feeProvider, holdTerms } from '../lib/holds.js';
-import { hideContacts, publicText } from '../lib/shop-text.js';
+import { hideContacts } from '../lib/shop-text.js';
+import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
@@ -29,8 +30,7 @@ import { packageForBooking } from './packages.js';
 import { cancelForShop, settingNow } from '../lib/cancel.js';
 import { packageOff } from '../../src/data/tours.js';
 import { TaxInvoiceIn, buyerOf, requestOf, saveRequest } from '../lib/tax-invoice.js';
-import { autoAnswer, AUTO_ACK } from '../../src/data/auto-reply.js';
-import { translate } from '../../src/i18n/with-dicts.js';
+import { guestChat } from './chat.js';
 
 
 /* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
@@ -43,8 +43,8 @@ export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).fil
 export async function travellerDetail(tx, where) {
   const b = await bookingDetail(tx, where), money = b && await feeOfBooking(tx, b);
   const paid = money?.feePayment?.paidAmount ?? 0;
-  /* the shop's number comes with the confirmation, never before it (spec 3.5): not in the data either, nor in what the shop typed */
-  return b && { ...(b.unconfirmed ? { ...publicText(forTraveller(b)), shopPhone: null } : forTraveller(b)), ...money,
+  /* the shop's contacts come with the confirmation and go when it is cancelled (lib/contact.js) */
+  return b && { ...forTraveller(withShopContact(b)), ...money,
     /* why the shop had no bike, or cancelled: typed by the shop, so without the contacts in it */
     cannotSupplyReason: hideContacts(b.cannotSupplyReason), ...(b.cancelledBy === 'shop' && { cancelReason: hideContacts(b.cancelReason) }),
     /* what cancelling at this moment would do with the booking fee and cost at the shop (lib/cancel.js). The page shows it and
@@ -59,6 +59,7 @@ export async function bookingDetail(tx, where) {
     select b.*, clock_timestamp() as read_at,   -- the database's time as this was read: what a cancellation is judged by
            coalesce(b.shop_rules, shop.rules_json(b.shop_id)) as rules,   -- the shop's rules as booked (0065); older bookings: as they are now
            s.slug as shop_slug, s.name_th as shop_name, s.name_en as shop_name_en, s.area_name, s.phone as shop_phone,
+           s.email as shop_email, s.line_contact as shop_line, s.facebook_url as shop_facebook, s.instagram_url as shop_instagram, s.tiktok_url as shop_tiktok,
            (select u.language from core.users u where u.id = b.customer_id) as customer_language,   -- the emails' language (null when RLS hides it: Thai)
            to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
            (select ci.code from catalog.cities ci where ci.id = s.city_id) as shop_city,   -- the web app shows a shop no longer listed from these
@@ -124,12 +125,12 @@ const QuoteIn = BookingIn.pick({ from: true, to: true, pick: true, drop: true, s
 /** What a booking email needs, kept as it was when the email was queued (server/messages.js writes the email).
     pin only in the confirmation: it is never stored, only its hash. */
 export const mailOf = (b, place, pin) => {
-  const en = b.customerLanguage === 'en';   // the traveller's emails follow their account's language
+  const en = b.customerLanguage === 'en', shown = contactShown(b), typed = shown ? (x) => x : (x) => hideContacts(x);   // the traveller's emails follow their account's language
   return {
     lang: en ? 'en' : 'th',
     to: b.guest.email, name: b.guest.firstName, ref: b.refNo, ...(pin ? { pin } : {}),
     /* the area is what the shop typed, often in Thai: an English email names the city instead (QA L31) */
-    shop: { name: (en && b.shopNameEn) || b.shopName, area: en && /[\u0E00-\u0E7F]/.test(b.areaName || '') ? (b.shopCityEn || b.areaName) : b.areaName, address: place.address, phone: b.shopPhone, open: b.openTime, close: b.closeTime, lat: place.lat, lng: place.lng },
+    shop: { name: typed((en && b.shopNameEn) || b.shopName), area: en && /[\u0E00-\u0E7F]/.test(b.areaName || '') ? (b.shopCityEn || b.areaName) : b.areaName, address: typed(place.address), phone: shown ? b.shopPhone : null, contact: shopContactOf(b), open: b.openTime, close: b.closeTime, lat: place.lat, lng: place.lng },
     pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays,
     items: b.items.map((i) => ({ qty: i.quantity, model: i.modelName, plan: (en && i.planNameEn) || i.planName, amount: i.lineAmount })),
     addons: b.addons.map((a) => ({ name: (en && a.nameEn) || a.name, amount: a.lineAmount })),
@@ -145,10 +146,10 @@ export const mailOf = (b, place, pin) => {
     In the language the shop chose for its emails (shop.shops.language, 0023): place.language. */
 const shopMailOf = (b, place) => {
   const { to, name, pin, ...rest } = mailOf({ ...b, customerLanguage: place.language === 'en' ? 'en' : 'th' }, place);
-  const g = b.guest || {};
-  return { ...rest, guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
+  const g = forShop(b).guest || {};   // no way to reach the traveller of a cancelled booking
+  return { ...rest, ...(contactShown(b) ? {} : { request: hideContacts(rest.request, 'guest'), delivery: hideContacts(rest.delivery, 'guest'), arrival: hideContacts(rest.arrival, 'guest') }), guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
     tax: b.taxInvoice ? { asked: true, docNo: b.taxInvoice.docNo } : null,   // a tax invoice is wanted, or was issued (0082)
-    commission: b.commissionAmount, cancelReason: b.cancelReason ?? null, cancelledBy: b.cancelledBy ?? null };
+    commission: b.commissionAmount, cancelReason: hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
 };
 
 /* each change to a booking: the traveller's email, and the shop's */
@@ -919,59 +920,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return c.json({ saved: false });
   }));
 
-  /* ---------- chats with shops ---------- */
-  r.get('/me/threads', (c) => as(c, async (tx) => {
-    const threads = await tx`
-      select t.id, t.status, t.last_message_at, t.guest_unread_count as unread, s.slug as shop_slug, s.name_th as shop_name, b.ref_no as booking_ref,
-             (select m.body from msg.messages m where m.thread_id = t.id order by m.id desc limit 1) as last_message
-      from msg.threads t join shop.shops s on s.id = t.shop_id left join booking.bookings b on b.id = t.booking_id
-      where t.customer_id = ${c.get('userId')} and t.archived_at is null order by t.last_message_at desc nulls last`;
-    if (c.req.query('messages') === '1') {   // every message too, without marking anything read
-      const msgs = threads.length ? await tx`select id, thread_id, sender_type, body, created_at from msg.messages where thread_id = any(${threads.map((t) => t.id)}::uuid[]) order by id` : [];
-      threads.forEach((t) => { t.messages = msgs.filter((m) => m.threadId === t.id).map(({ threadId, ...m }) => m); });
-    }
-    return c.json({ threads });
-  }));
-
-  r.post('/me/threads/:id/read', (c) => as(c, async (tx) => {
-    const [t] = await tx`update msg.threads set guest_unread_count = 0 where id = ${parse(uuid, c.req.param('id'))} and customer_id = ${c.get('userId')} returning id`;
-    return t ? c.json({ ok: true }) : fail(404, 'unknown_thread');
-  }));
-
-  r.get('/me/threads/:id', (c) => as(c, async (tx) => {
-    const id = parse(uuid, c.req.param('id'));
-    const [t] = await tx`update msg.threads set guest_unread_count = 0 where id = ${id} and customer_id = ${c.get('userId')} returning id, shop_id, booking_id`;
-    if (!t) fail(404, 'unknown_thread');
-    return c.json({ messages: await tx`select id, sender_type, body, created_at from msg.messages where thread_id = ${id} order by id` });
-  }));
-
-  /* write to a shop: the thread for this shop (and booking) is made on the first message */
-  /* ตอบอัตโนมัติ (the shop turned it on): an answer from the shop's own facts, in the language the traveller wrote in
-     (Chinese gets the English), sent as the shop's 'auto_reply' and returned to the page that sent the message, so the
-     traveller sees it at once (it is not counted unread). Anything else gets "a person answers soon", at most once in
-     ACK_HOURS a conversation. The shop still has the traveller's message unread and answers on top. */
-  const ACK_HOURS = 6;
-  const answerFor = async (tx, shopId, threadId, text) => {
-    const [f] = await tx`select deposit_per_bike, cancel_notice_hours, st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng, to_char(open_time, 'HH24:MI') as open, to_char(close_time, 'HH24:MI') as close,
-                                array(select fa.code from shop.shop_facilities sf join catalog.facilities fa on fa.id = sf.facility_id
-                                      where sf.shop_id = s.id and sf.archived_at is null) as facilities,
-                                (select coalesce(json_agg(json_build_object('code', a.code, 'price', a.price::float / 100, 'per', case when a.charge_per = 'day' then 'day' else 'once' end)), '[]'::json)
-                                   from shop.addons a where a.shop_id = s.id and a.is_active and a.archived_at is null) as addons
-                         from shop.shops s where s.id = ${shopId}`;
-    const [{ rules }] = await tx`select shop.rules_json(${shopId}) as rules`;   /* กฎของร้าน (0064, 0065): the defaults when the shop set none */
-    const replies = await tx`select body, keywords from msg.quick_replies where shop_id = ${shopId} and is_auto_reply and archived_at is null order by sort_order, created_at`;   /* ready answers that send themselves (0065) */
-    const lang = /[\u0E00-\u0E7F]/.test(text) ? 'th' : 'en', T = (th, vars) => translate(lang, th, vars);
-    const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-    let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, addons: f.addons, rules, replies, at: f.lat != null ? [f.lat, f.lng] : null }, text, T, money);
-    if (!reply) {
-      const [recent] = await tx`select 1 from msg.messages where thread_id = ${threadId} and sender_type = 'auto_reply' and created_at > now() - make_interval(hours => ${ACK_HOURS})`;
-      if (recent) return null;
-      reply = T(AUTO_ACK);
-    }
-    const [a] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, body) values (${shopId}, ${threadId}, 'auto_reply', ${reply}) returning id, sender_type, body, created_at`;
-    await tx`update msg.threads set last_message_at = now() where id = ${threadId}`;
-    return a;
-  };
+  guestChat(r, { as, storage });   // chats with shops: routes/chat.js
   /* ask a shop a public question (shown on its page once the shop answers); a few open ones per shop, a few a day */
   const QUESTION = (tx) => tx`q.id, q.body, q.language, q.status, q.answer, q.created_at as asked_at, q.answered_at`;
   r.get('/me/questions', (c) => as(c, async (tx) => {
@@ -1029,33 +978,6 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       const [a] = await tx`insert into shop.applications (user_id, shop_name, city_id, bike_count, phone)
                            values (${c.get('userId')}, ${input.shopName}, ${city.id}, ${input.bikes}, ${input.phone}) returning id, status, created_at`;
       return c.json({ application: a }, 201);
-    });
-  });
-
-  r.post('/me/threads', async (c) => {
-    const input = parse(z.object({ shop: slug, booking: ref.optional(), body: z.string().trim().min(1).max(4000) }), await body(c));
-    return as(c, async (tx) => {
-      /* a shop that is closing (0059) still talks with the travellers it has bookings with */
-      const [s] = await tx`select id, auto_reply_enabled from shop.shops where slug = ${input.shop} and (status = 'active' or (status = 'closing' and ${!!input.booking}))`;
-      if (!s) fail(404, 'unknown_shop');
-      /* each message rings the shop's team: a traveller sends at most 20 in 10 minutes and 200 a day (QA L30) */
-      await tx`select pg_advisory_xact_lock(hashtextextended('message:' || ${c.get('userId')}, 0))`;
-      const [sent] = await tx`select count(*) filter (where created_at > now() - interval '10 minutes')::int as recent, count(*)::int as today
-                              from msg.messages where sender_user_id = ${c.get('userId')} and sender_type = 'guest' and created_at > now() - interval '1 day'`;
-      if (sent.recent >= 20 || sent.today >= 200) fail(429, 'too_many_messages');
-      let bookingId = null;
-      if (input.booking) {
-        [{ id: bookingId } = {}] = await tx`select id from booking.bookings where ref_no = ${input.booking} and customer_id = ${c.get('userId')} and shop_id = ${s.id}`;
-        if (!bookingId) fail(404, 'unknown_booking');
-      }
-      const [t] = await tx`insert into msg.threads (shop_id, customer_id, booking_id, last_message_at, shop_unread_count)
-                           values (${s.id}, ${c.get('userId')}, ${bookingId}, now(), 1)
-                           on conflict (shop_id, customer_id, booking_id) do update set last_message_at = now(), shop_unread_count = msg.threads.shop_unread_count + 1, status = 'open'
-                           returning id`;
-      const [m] = await tx`insert into msg.messages (shop_id, thread_id, sender_type, sender_user_id, body) values (${s.id}, ${t.id}, 'guest', ${c.get('userId')}, ${input.body}) returning id, created_at`;
-      await teamBell(tx, s.id, 'message', `ข้อความจาก ${await myShortName(tx)}`, clip(input.body), `/partner/#/inbox?t=${t.id}`, { event: 'message' });   // one row per conversation until read
-      const autoReply = s.autoReplyEnabled ? await answerFor(tx, s.id, t.id, input.body) : null;
-      return c.json({ threadId: t.id, message: m, autoReply }, 201);
     });
   });
 

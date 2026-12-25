@@ -216,9 +216,16 @@ export const bookingPage = {
     const showChat = (messages) => drawer({
       title: 'แชตระหว่างลูกค้ากับร้าน', sub: `${s.booking.refNo} · อ่านอย่างเดียว`,
       body: C.raw(`<p class="cn-busy">${icon('alert')}<span>บันทึกแล้วว่าคุณเปิดดูแชตนี้ พร้อมเหตุผล · ทีมงานส่งข้อความในห้องนี้ไม่ได้</span></p>
-        <div class="cn-bkchat">${messages.length ? messages.map((m) => `<div class="cn-bkchat__m ${m.senderType === 'guest' ? '' : 'is-shop'}">${esc(m.body)}
-          <small>${m.senderType === 'guest' ? 'ลูกค้า' : m.senderType === 'shop' ? esc(s.booking.shopName) : m.senderType === 'auto_reply' ? 'ตอบอัตโนมัติ' : 'ระบบ'} · ${when(m.createdAt)}</small></div>`).join('')
+        <div class="cn-bkchat">${messages.length ? messages.map((m) => `<div class="cn-bkchat__m ${m.senderType === 'guest' ? '' : 'is-shop'}">${m.image ? `<span data-chat-pic="${esc(m.id)}">รูป</span>` : esc(m.body)}
+          <small>${m.hidden ? 'ร้านและลูกค้าไม่เห็นช่องทางติดต่อในข้อความนี้ · ' : ''}${m.senderType === 'guest' ? 'ลูกค้า' : m.senderType === 'shop' ? esc(s.booking.shopName) : m.senderType === 'auto_reply' ? 'ตอบอัตโนมัติ' : 'ระบบ'} · ${when(m.createdAt)}</small></div>`).join('')
           : '<p class="cn-muted">ยังไม่มีข้อความ</p>'}</div>`),
+      onMount: (d) => d.querySelectorAll('[data-chat-pic]').forEach(async (x) => {
+        try {
+          const r = await fetch(`/api/admin/bookings/${encodeURIComponent(s.booking.refNo)}/chat/images/${x.dataset.chatPic}`, { credentials: 'same-origin' });
+          if (!r.ok) throw new Error('picture');
+          x.innerHTML = `<img class="cn-bkchat__pic" src="${URL.createObjectURL(await r.blob())}" alt="รูปในแชต">`;
+        } catch { x.textContent = 'เปิดรูปไม่ได้'; }
+      }),
     });
 
     function bindSide() {

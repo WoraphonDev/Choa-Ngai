@@ -132,7 +132,7 @@ export default function bookingPage({ rate }) {
             <dl class="cn-kv">
               ${g.rider ? `<div><dt>${T('ผู้ขับขี่ (มารับรถ)')}</dt><dd><b>${esc(guestName(b))}</b></dd></div><div><dt>${T('จองโดย')}</dt><dd>${esc(bookerName(b))}</dd></div>`
                 : `<div><dt>${T('ชื่อ·full')}</dt><dd><b>${esc(guestName(b))}</b></dd></div>`}
-              ${g.hidden ? `<div><dt>${T('ติดต่อ')}</dt><dd class="cn-muted">${T('ซ่อนแล้ว การจองจบเกิน 7 วัน')}</dd></div>` : `<div><dt>${T('โทรศัพท์')}</dt><dd>${g.phone ? `<a href="tel:${esc(g.phone)}">${esc(g.phone)}</a>` : '—'}</dd></div>
+              ${g.hidden ? `<div><dt>${T('ติดต่อ')}</dt><dd class="cn-muted">${g.hiddenWhy === 'status' ? T('ซ่อนแล้ว การจองนี้ถูกยกเลิกหรือลูกค้าไม่มารับรถ') : T('ซ่อนแล้ว การจองจบเกิน 7 วัน')}</dd></div>` : `<div><dt>${T('โทรศัพท์')}</dt><dd>${g.phone ? `<a href="tel:${esc(g.phone)}">${esc(g.phone)}</a>` : '—'}</dd></div>
               <div><dt>${T('อีเมล')}</dt><dd>${g.email ? `<a href="mailto:${esc(g.email)}">${esc(g.email)}</a>` : '—'}</dd></div>`}
               <div><dt>${T('ใบขับขี่')}</dt><dd>${g.licence === 'none' ? `<b class="cn-pbk__warn">${LICENCE.none}</b>` : esc(LICENCE[g.licence] || g.licence || '—')}${g.country ? ` · ${esc(g.country)}` : ''}</dd></div>
             </dl>

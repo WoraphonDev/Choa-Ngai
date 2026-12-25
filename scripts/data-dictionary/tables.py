@@ -174,6 +174,10 @@ table('shop', 'shops', 'ร้านเช่า (เทียบได้กั
        F('location', 'geography(Point,4326)', '', '', False, 'พิกัดร้าน ใช้กับแผนที่และระยะทาง'),
        F('phone', 'text', 30, '', False, 'เบอร์โทรร้าน'),
        F('email', 'citext', 254, '', True, 'อีเมลร้าน'),
+       F('line_contact', 'text', 231, '', True, 'LINE ของร้าน: ไอดี หรือลิงก์ line.me (0096) · ลูกค้าเห็นหลังการจองยืนยัน', since='0096_chat_contacts'),
+       F('facebook_url', 'text', 225, '', True, 'หน้า Facebook ของร้าน เฉพาะ facebook.com (0096)', since='0096_chat_contacts'),
+       F('instagram_url', 'text', 86, '', True, 'หน้า Instagram ของร้าน เฉพาะ instagram.com (0096)', since='0096_chat_contacts'),
+       F('tiktok_url', 'text', 84, '', True, 'หน้า TikTok ของร้าน เฉพาะ tiktok.com (0096)', since='0096_chat_contacts'),
        F('open_time', 'time', '', '', False, 'เวลาเปิด'),
        F('close_time', 'time', '', '', False, 'เวลาปิด'),
        F('established_year', 'smallint', '', '', True, 'ปีที่เปิดร้าน (ค.ศ.)'),
@@ -485,9 +489,19 @@ table('msg', 'messages', 'ข้อความในบทสนทนา เ�
       [ID_SEQ(), SHOP(), F('thread_id', 'uuid', '', 'FK', False, 'บทสนทนา', ref='msg.threads')],
       [F('sender_type', 'text', 10, '', False, 'ผู้ส่ง', values=['guest', 'shop', 'auto_reply', 'system']),
        F('sender_user_id', 'uuid', '', 'FK', True, 'ผู้ใช้ที่ส่ง (Null = ระบบหรือตอบอัตโนมัติ)', ref='core.users'),
-       F('body', 'text', 4000, '', False, 'ข้อความ')],
+       F('body', 'text', 4000, '', False, 'ข้อความที่ร้านและลูกค้าเห็น · ส่วนที่ถูกบังเป็นข้อความแทน (0096)'),
+       F('contact_open', 'boolean', '', '', True, 'ตอนส่ง ลูกค้ามีการจองที่ยืนยันกับร้านนี้ไหม (0096) · false = บังช่องทางติดต่อทั้งหมด · true = บังเฉพาะลิงก์ที่ไม่ใช่ Google Maps · Null = ข้อความก่อน 0096 ไม่ถูกบัง', since='0096_chat_contacts'),
+       F('hidden_kinds', 'text[]', '', '', True, 'ชนิดที่ถูกบังตอนส่ง: phone account email link ไม่เก็บเบอร์ (0096) · Null = ไม่ถูกบัง', since='0096_chat_contacts'),
+       F('image_key', 'text', '', '', True, 'รูปที่ส่ง ที่เก็บส่วนตัว (0096) · ส่งและดูได้เมื่อมีการจองที่ยืนยัน', since='0096_chat_contacts'),
+       F('client_key', 'uuid', '', '', True, 'รหัสของการกดส่งครั้งนั้น ส่งซ้ำได้ข้อความเดียว (0096)', since='0096_chat_contacts')],
       footer='log', indexes=[('thread_id', 'created_at')],
       source='thread messages ใน src/store.js')
+
+table('msg', 'message_originals', 'ต้นฉบับของข้อความแชตที่ถูกบัง (0096) · ร้านและลูกค้าอ่านไม่ได้ ทีมงานอ่านกรณีร้องเรียน',
+      [ID_SEQ(), SHOP(), F('message_id', 'bigint', '', 'FK', False, 'ข้อความที่ถูกบัง', ref='msg.messages')],
+      [F('body', 'text', 4000, '', False, 'ข้อความตามที่พิมพ์')],
+      footer='log', uniques=[('message_id',)], indexes=[('shop_id',)], since='0096_chat_contacts', manual=True,
+      source='server/lib/chat.js', note='เปิด RLS ไม่มี policy: เว็บลูกค้าและเว็บร้านอ่านไม่ได้')
 
 table('msg', 'quick_replies', 'คำตอบสำเร็จรูปของร้าน และคำตอบอัตโนมัติ',
       [ID(), SHOP()],
