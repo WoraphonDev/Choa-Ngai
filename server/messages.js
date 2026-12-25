@@ -1408,6 +1408,18 @@ const TEMPLATES = {
       'ช่องที่ต้องแก้:', ...p.fields.map((f) => `• ${f}`), 'ลูกค้าเห็นเบอร์ของร้านเมื่อการจองยืนยันแล้ว'],
     link: `${ctx.shopUrl}#/details`, cta: 'เปิดข้อมูลร้าน',
   }),
+  /* a warning from the team, in their own words (0097, server/admin/shop-signals.js) */
+  'email.shop_warned': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `A warning from our team · ${p.shopName}`,
+    headline: 'Our team has a warning for your shop',
+    lines: ['Please read what our team wrote and put it right. If something in it is wrong, contact our team.'], note: p.reason,
+    link: `${ctx.shopUrl}#/overview`, cta: 'Open my shop',
+  } : {
+    subject: `คำเตือนจากทีมงาน · ${p.shopName}`,
+    headline: 'ทีมงานมีคำเตือนถึงร้านของคุณ',
+    lines: ['อ่านข้อความจากทีมงานด้านล่างแล้วแก้ให้เรียบร้อย ถ้ามีอะไรไม่ตรง ติดต่อทีมงานได้'], note: p.reason,
+    link: `${ctx.shopUrl}#/overview`, cta: 'เปิดเว็บร้าน',
+  }),
   /* a day past the return time and not marked as back (0087, lib/late-return.js) */
   'email.shop_return_overdue': (p, ctx) => {
     const L = langOf(p), due = when(p.returnAt, L), who = [p.guest?.name, p.guest?.phone].filter(Boolean).join(' · ');

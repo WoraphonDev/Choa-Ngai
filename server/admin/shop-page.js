@@ -30,7 +30,7 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /* contact channels and close reasons: catalog.choices 'contact_channel', 'close_reason' (0062) */
 const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);
 /* what the history of a shop shows, besides the team's own notes */
-const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.commission',
+const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.signal_talk', 'shop.signal_warn', 'shop.commission',
   'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'business.identity.approve', 'business.identity.reject', 'business.vat.approve', 'business.vat.reject', 'business.vat.end', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
 const pct = (rate) => Math.round(Number(rate) * 10000) / 100;   // 0.1200 → 12
 

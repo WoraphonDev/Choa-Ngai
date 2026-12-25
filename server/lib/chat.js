@@ -16,14 +16,14 @@ const MAX = 4000;
 const words = { contact: HIDDEN_CONTACT, link: HIDDEN_LINK };
 const senderOf = (type) => (type === 'guest' ? 'guest' : 'shop');
 
-/** text as the other side may read it → { text, kinds }. own: the map link the site itself makes from the shop's place, which
+/** text as the other side may read it → { text, kinds: what was hidden, 'map' for a real Google Maps link (0097) }. own: the map link the site itself makes from the shop's place, which
     a shop may send at any time (its address is public) */
 export function hideInChat(text, { open, sender, own = null }) {
-  const mask = (t) => { const r = maskContacts(t, { mode: open ? 'after' : 'before', words, sender }); return [r.text, r.found.map((x) => x.kind)]; };
+  const mask = (t) => { const r = maskContacts(t, { mode: open ? 'after' : 'before', words, sender }); return [r.text, r.found.map((x) => (x.maps ? 'map' : x.kind))]; };
   const parts = !open && own && sender === 'shop' ? splitOwn(text, own) : [text];
   const done = parts.map((p, i) => (i % 2 ? [p, []] : mask(p)));
   const out = done.map(([t]) => t).join(''), found = new Set(done.flatMap(([, k]) => k));
-  return { text: out.length > MAX ? `${out.slice(0, MAX - 1)}…` : out, kinds: KINDS.filter((k) => found.has(k)) };
+  return { text: out.length > MAX ? `${out.slice(0, MAX - 1)}…` : out, kinds: [...KINDS, 'map'].filter((k) => found.has(k)) };
 }
 /* [before, link, between, link, after]: only the link by itself, never one glued to something longer */
 function splitOwn(text, own) {

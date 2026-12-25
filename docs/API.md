@@ -349,6 +349,8 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | GET | `/shops?status&q` | ทุกร้าน พร้อมคะแนน การจอง 30 วัน ร้านยกเลิก 30 วัน การจองที่รอรับรถ |
 | GET | `/shops/:id/setup` | ร้านใหม่: ข้อมูลทั้งหมด รุ่นรถ เจ้าของ และ `steps` ที่ยังขาด |
 | PUT | `/shops/:id/open` | `{ reason }` เปิดร้านใหม่ (ต้องครบทุกข้อ, `409 not_ready`) เจ้าของได้อีเมล |
+| GET | `/shop-signals` · `/shop-signals/:id` | สัญญาณร้านที่ชวนนัดนอกระบบ 90 วัน (0097): `{ days, median, shops: [{ contacts, auto, booked, cancelled, share, step }] }` · รายร้านมีเลขการจองหรือเลขห้องแชต ไม่มีข้อความหรือเบอร์ · `share: null` = ไม่มีการจอง ไม่อยู่ในค่ากลาง |
+| POST | `/shop-signals/:id/steps` | `{ step: talk\|warn, reason }` บันทึกขั้น · `warn` ส่งเหตุผลถึงเจ้าของร้านทางอีเมลและกระดิ่ง · พักร้านใช้ `PUT /shops/:id/status` |
 | PUT | `/shops/:id/return` | `{ note }` ส่งกลับให้ร้านแก้ ร้านเห็นข้อความในเว็บร้านและอีเมล |
 | DELETE | `/shops/:id` | `{ reason }` **admin** ยกเลิกร้านที่ไม่มีการจองเลย (เก็บไว้ ตั้ง archived_at) |
 | DELETE | `/shops/:id/photos/:photo` | `{ reason }` ซ่อนรูปร้านที่ไม่เหมาะสม (ไฟล์ยังเก็บไว้) · `/shops/:id/setup` ส่ง `photos` ด้วย |

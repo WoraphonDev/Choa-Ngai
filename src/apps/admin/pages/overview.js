@@ -2,7 +2,7 @@
 import { adm, when, note } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 
-const ACTION = { 'shop.contact_text_told': 'แจ้งร้านให้แก้ข้อความ', 'booking.return_for_shop': 'กดคืนรถแทนร้าน', 'shop.suspend': 'ระงับร้าน', 'shop.reinstate': 'เปิดร้านอีกครั้ง', 'review.hide': 'ซ่อนรีวิว', 'review.show': 'แสดงรีวิวอีกครั้ง',
+const ACTION = { 'shop.contact_text_told': 'แจ้งร้านให้แก้ข้อความ', 'shop.signal_talk': 'คุยกับร้านเรื่องสัญญาณ', 'shop.signal_warn': 'เตือนร้าน', 'booking.return_for_shop': 'กดคืนรถแทนร้าน', 'shop.suspend': 'ระงับร้าน', 'shop.reinstate': 'เปิดร้านอีกครั้ง', 'review.hide': 'ซ่อนรีวิว', 'review.show': 'แสดงรีวิวอีกครั้ง',
   'question.hide': 'ซ่อนคำถาม', 'question.show': 'แสดงคำถามอีกครั้ง', 'application.contacted': 'ติดต่อผู้สมัครแล้ว', 'application.approved': 'อนุมัติใบสมัคร',
   'application.rejected': 'ไม่อนุมัติใบสมัคร', 'application.new': 'ย้อนใบสมัครเป็นใหม่', 'application.archive': 'เอาใบสมัครออก (สแปม)',
   'shop.create': 'สร้างร้านจากใบสมัคร', 'shop.open': 'เปิดร้านใหม่', 'shop.return': 'ส่งร้านกลับให้แก้', 'shop.archive': 'ยกเลิกร้านที่ยังไม่เปิด',

@@ -491,7 +491,7 @@ table('msg', 'messages', 'ข้อความในบทสนทนา เ�
        F('sender_user_id', 'uuid', '', 'FK', True, 'ผู้ใช้ที่ส่ง (Null = ระบบหรือตอบอัตโนมัติ)', ref='core.users'),
        F('body', 'text', 4000, '', False, 'ข้อความที่ร้านและลูกค้าเห็น · ส่วนที่ถูกบังเป็นข้อความแทน (0096)'),
        F('contact_open', 'boolean', '', '', True, 'ตอนส่ง ลูกค้ามีการจองที่ยืนยันกับร้านนี้ไหม (0096) · false = บังช่องทางติดต่อทั้งหมด · true = บังเฉพาะลิงก์ที่ไม่ใช่ Google Maps · Null = ข้อความก่อน 0096 ไม่ถูกบัง', since='0096_chat_contacts'),
-       F('hidden_kinds', 'text[]', '', '', True, 'ชนิดที่ถูกบังตอนส่ง: phone account email link ไม่เก็บเบอร์ (0096) · Null = ไม่ถูกบัง', since='0096_chat_contacts'),
+       F('hidden_kinds', 'text[]', '', '', True, 'ชนิดที่ถูกบังตอนส่ง: phone account email link map ไม่เก็บเบอร์ (0096) · map = ลิงก์ Google Maps ก่อนจ่าย ไม่นับเป็นสัญญาณร้าน (0097) · Null = ไม่ถูกบัง', since='0096_chat_contacts'),
        F('image_key', 'text', '', '', True, 'รูปที่ส่ง ที่เก็บส่วนตัว (0096) · ส่งและดูได้เมื่อมีการจองที่ยืนยัน', since='0096_chat_contacts'),
        F('client_key', 'uuid', '', '', True, 'รหัสของการกดส่งครั้งนั้น ส่งซ้ำได้ข้อความเดียว (0096)', since='0096_chat_contacts')],
       footer='log', indexes=[('thread_id', 'created_at')],

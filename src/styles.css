@@ -3151,6 +3151,9 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-cust__open { all: unset; cursor: pointer; display: block; min-width: 0; }
 .cn-cust__open:focus-visible { outline: 2px solid var(--gk-accent); outline-offset: 3px; border-radius: 6px; }
 .cn-cust__state { text-align: end; }
+.cn-sig { display: grid; gap: 22px; } .cn-sig h3 { margin: 0 0 8px; }
+.cn-sig__list { display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--gk-fs-sm); }
+.cn-sig__list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--gk-line); } .cn-sig__list li > span { min-width: 0; overflow-wrap: anywhere; } .cn-sig__list li > small { flex: none; text-align: end; }
 .cn-cust__count { margin: 0; font-size: var(--gk-fs-sm); }
 .cn-cust__count:empty { display: none; }
 .cn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
