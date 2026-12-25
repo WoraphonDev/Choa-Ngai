@@ -12,13 +12,23 @@ const payload = (name) => ({ to: 'a@example.com', name: 'สมชาย', ref: 
   total: 75000, discount: 0, payNow: 0, payAtShop: 75000, deposit: 200000, commission: 0, cancelFee: 0, bookingFee: { amount: 9000 }, fee: { paid: 9000, refund: 9000 }, refund: 9000, amount: 9000, freeCancelUntil: '2099-01-01T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z', expiredAt: at, deadline: at, dueAt: at,
   before: { pickAt: at, returnAt: at, days: 1, total: 25000 }, title: 'ทริป', meeting: 'หน้าร้าน', pricing: 'person', adults: 1, children: 0, start: '09:00', label: '18 ธ.ค.', end: to, handover: { bikes: [], at, docsChecked: [] }, buyer: 'ผู้ซื้อ', seller: 'ผู้ขาย', docNo: 'A-1', issuedOn: '2026-12-18', openToken: 't', tax: null,
   reason: 'tax_id', reasons: ['เอกสารไม่ครบ'], message: 'ข้อความ', note: 'เหตุผล', rate: 12, from: 10, startsOn: '2026-12-18', endsOn: '2027-01-01', kind: 'base', link: '/partner/#/overview', event: 'message', body: 'ข้อความ', closesOn: '2026-12-31', bookings: 1, part: 'identity', role: 'manager', fromRole: 'staff', by: 'ทีมงาน',
-  passkeys: 1, account: 'a@example.com', device: 'Chrome', what: 'reset', inviter: 'สมหญิง', invited: 'c@example.com', fields: ['ชื่อร้าน'], bikes: [{ plate: '1กก 1', kind: 'tax', what: 'tax', day: '2026-12-31', on: '2026-12-31' }], audience: 'customer', outcome: 'refund', failing: [{ name: 'คะแนนรีวิว', need: '8', have: '7' }] });
+  passkeys: 1, account: 'a@example.com', device: 'Chrome', what: 'reset', inviter: 'สมหญิง', invited: 'c@example.com', fields: ['ชื่อร้าน'], bikes: [{ plate: '1กก 1', kind: 'tax', what: 'tax', day: '2026-12-31', on: '2026-12-31' }], extension: { was: to, returnAt: '2026-12-23T03:00:00Z', days: 2, amount: 50000, collect: 125000 }, result: 'accepted', audience: 'customer', outcome: 'refund', failing: [{ name: 'คะแนนรีวิว', need: '8', have: '7' }] });
 /* what changes the words around the shop's name */
-const WAYS = [{}, { byTeam: true }, { byTeam: true, moved: true }, { cannotSupply: true, unanswered: true, cancelledBy: 'shop' }, { cancelledBy: 'shop' }, { paidLate: true }, { movedFrom: true }, { movedFrom: true, byTeam: true }, { self: true }, { role: 'staff' }, { kind: 'deal' }, { audience: 'shop' }, { neverPicked: true }, { topUp: 6000 }];
+const WAYS = [{}, { byTeam: true }, { byTeam: true, moved: true }, { cannotSupply: true, unanswered: true, cancelledBy: 'shop' }, { cancelledBy: 'shop' }, { paidLate: true }, { movedFrom: true }, { movedFrom: true, byTeam: true }, { self: true }, { role: 'staff' }, { kind: 'deal' }, { audience: 'shop' }, { neverPicked: true }, { topUp: 6000 },
+  ...['accepted', 'declined', 'sold_out', 'expired'].map((result) => ({ result }))];   // how a request for more days ended (email.booking_extension)
 
 it('withShopWord adds the word only to a name that does not start with it', () => {
   assert.deepEqual(['นิมมาน วีลส์', 'ร้านทดสอบ', '  ร้านทดสอบ', 'Bike ร้าน'].map((n) => withShopWord(n)), ['ร้านนิมมาน วีลส์', 'ร้านทดสอบ', 'ร้านทดสอบ', 'ร้านBike ร้าน']);
   assert.deepEqual(['นิมมาน วีลส์', 'ร้านทดสอบ'].map((n) => withShopWord(n, ' ')), ['ร้าน นิมมาน วีลส์', 'ร้านทดสอบ']);
+});
+
+it('the emails about more days name the shop once, however the request ended', () => {
+  for (const name of ['ร้านทดสอบ', 'นิมมาน วีลส์']) for (const lang of ['th', 'en']) {
+    const said = ['accepted', 'declined', 'sold_out', 'expired'].map((result) => render('email.booking_extension', { ...payload(name), lang, result }, { siteUrl: 'https://example.test' }).text);
+    assert.equal(new Set(said).size, 4);
+    for (const [i, text] of said.entries()) { assert.doesNotMatch(text, /ร้าน\s*ร้าน|undefined/); if (i !== 2) assert.ok(text.includes(name)); }   // sold_out does not name the shop
+  }
+  for (const event of ['email.shop_extension_asked', 'email.shop_extended']) assert.ok(EVENTS.includes(event));
 });
 
 it('no email reads "ร้านร้าน" for a shop called "ร้านทดสอบ"', () => {
