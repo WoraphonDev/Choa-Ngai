@@ -83,6 +83,19 @@ const answerFor = async (tx, shopId, threadId, text, can) => {
   return a;
 };
 
+/** the one conversation of a shop and a traveller, whoever began it and from which page: the latest there is, or a new one → { id, isNew }.
+    One at a time for the two, so that both writing first at the same moment make one. `about`: the booking a new one is from, or null */
+const conversation = async (tx, shopId, customerId, about = null) => {
+  await tx`select pg_advisory_xact_lock(hashtextextended('conversation:' || ${shopId} || ${customerId}, 0))`;
+  const [old] = await tx`select id from msg.threads where shop_id = ${shopId} and customer_id = ${customerId} and archived_at is null order by last_message_at desc nulls last, id desc limit 1`;
+  if (old) return { id: old.id, isNew: false };
+  const [made] = await tx`insert into msg.threads (shop_id, customer_id, booking_id) values (${shopId}, ${customerId}, ${about})
+                          on conflict (shop_id, customer_id, booking_id) do update set archived_at = null, status = 'open' returning id`;
+  return { id: made.id, isNew: true };
+};
+/** which of these travellers closed their account: nobody reads what is written to them (0111) */
+const closedOf = async (tx, ids) => new Set((await tx`select id from app.closed_customers(${ids}::uuid[]) id`).map((x) => x.id));
+
 /* ---------- the traveller ---------- */
 export function guestChat(r, { as, storage }) {
   const MINE = (tx, c) => tx`t.customer_id = ${c.get('userId')}`;
@@ -105,7 +118,7 @@ export function guestChat(r, { as, storage }) {
     return c.json({ open, sendOpen, messages });
   }));
 
-  /* write to a shop: the thread for this shop (and booking) is made on the first message. A shop that is closing (0059)
+  /* write to a shop: the two have one conversation, made on the first message (`conversation` above). A shop that is closing (0059)
      still talks with the travellers it has bookings with, from its page as from the booking (bug ลค-15) */
   const shopOf = async (tx, s) => (await tx`select * from msg.shop_to_write(${s})`)[0] || fail(404, 'unknown_shop');
   const write = async (c, tx, { shop, booking, text = '', imageKey = null }) => {
@@ -122,10 +135,8 @@ export function guestChat(r, { as, storage }) {
       [{ id: bookingId } = {}] = await tx`select coalesce(rental_id, id) as id from booking.bookings where ref_no = ${booking} and customer_id = ${uid} and shop_id = ${s.id}`;
       if (!bookingId) fail(404, 'unknown_booking');
     }
-    const [t] = await tx`insert into msg.threads (shop_id, customer_id, booking_id, last_message_at, shop_unread_count)
-                         values (${s.id}, ${uid}, ${bookingId}, now(), 1)
-                         on conflict (shop_id, customer_id, booking_id) do update set last_message_at = now(), shop_unread_count = msg.threads.shop_unread_count + 1, status = 'open'
-                         returning id`;
+    const t = await conversation(tx, s.id, uid, bookingId);
+    await tx`update msg.threads set last_message_at = now(), shop_unread_count = shop_unread_count + 1, status = 'open' where id = ${t.id}`;
     const message = await saveMessage(tx, { shopId: s.id, threadId: t.id, type: 'guest', userId: uid, text, imageKey, key, can });
     /* no contact in the bell or its email, paid or not: those stay when the booking is cancelled. Hidden before it is cut short */
     await teamBell(tx, s.id, 'message', `ข้อความจาก ${hideContacts(await myChatName(tx, s.id), 'guest')}`, imageKey ? PICTURE.th : clip(hideContacts(text, 'guest')), `/partner/#/inbox?t=${t.id}`, { event: 'message' });   // one row per conversation until read
@@ -153,10 +164,10 @@ export function shopChat(r, { asShop, storage }) {
       from msg.threads t left join booking.bookings b on b.id = t.booking_id
       where t.shop_id = ${c.get('shopId')} and t.archived_at is null order by t.last_message_at desc nulls last`;
     /* the first name alone until a booking is confirmed and again once its contacts are over (msg.chat_name), and never a number typed as the name then */
-    const names = new Map((await tx`select * from app.shop_customers(${threads.map((t) => t.customerId)}::uuid[])`).map((u) => [u.id, u]));
+    const ids = threads.map((t) => t.customerId), names = new Map((await tx`select * from app.shop_customers(${ids}::uuid[])`).map((u) => [u.id, u])), closed = await closedOf(tx, ids);
     return c.json({ threads: (await withChats(tx, threads, 'shop', c.req.query('messages') === '1')).map(({ customer: id, ...t }) => {
       const u = names.get(id), name = u?.displayName ?? null;
-      return { ...t, customerId: id, customer: t.open ? name : hideContacts(name, 'guest'), country: u?.countryCode ?? null };
+      return { ...t, customerId: id, customer: t.open ? name : hideContacts(name, 'guest'), country: u?.countryCode ?? null, closed: closed.has(id) };
     }) });
   }));
   r.post('/threads/:id/read', (c) => asShop(c, async (tx) => {
@@ -179,6 +190,7 @@ export function shopChat(r, { asShop, storage }) {
     const sid = c.get('shopId'), uid = c.get('userId'), key = keyOf(c); t ??= await threadOf(tx, c);
     const before = await sentBefore(tx, uid, key), can = await contactsOf(tx, sid, t.customerId), said = saidTo('shop', can);
     if (before) return { answer: { message: shownMessage(before, { open: can.pair }), ...said }, used: false };
+    if ((await closedOf(tx, [t.customerId])).size) fail(409, 'customer_gone');
     if (imageKey) mustBeOpen(said.sendOpen);
     await tx`update msg.threads set last_message_at = now(), guest_unread_count = guest_unread_count + 1, status = 'open' where id = ${t.id}`;
     const message = await saveMessage(tx, { shopId: sid, threadId: t.id, type: 'shop', userId: uid, text, imageKey, key, can });
@@ -197,25 +209,21 @@ export function shopChat(r, { asShop, storage }) {
                          where b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and r.shop_id = b.shop_id and not b.unconfirmed`;
     if (!b) fail(404, 'unknown_booking');
     const [t] = await tx`select id from msg.threads where shop_id = ${c.get('shopId')} and customer_id = ${b.customerId} and archived_at is null order by last_message_at desc nulls last, id desc limit 1`;
-    return { ...b, thread: t?.id ?? null, canWrite: contactShown(b) && (b.status !== 'returned' || contactOpen(b.returnedAt || b.returnAt)) };
+    const closed = (await closedOf(tx, [b.customerId])).size > 0;
+    return { ...b, thread: t?.id ?? null, closed, canWrite: !closed && contactShown(b) && (b.status !== 'returned' || contactOpen(b.returnedAt || b.returnAt)) };
   };
   r.get('/bookings/:ref/thread', (c) => asShop(c, async (tx) => {
     const b = await fromBooking(tx, c), can = await contactsOf(tx, c.get('shopId'), b.customerId), said = saidTo('shop', can);
     const [u] = await tx`select display_name from app.shop_customers(${[b.customerId]}::uuid[])`;
-    return c.json({ threadId: b.thread, canWrite: b.canWrite, customer: said.open ? u?.displayName ?? null : hideContacts(u?.displayName ?? null, 'guest'), ...said });
+    return c.json({ threadId: b.thread, canWrite: b.canWrite, closed: b.closed, customer: said.open ? u?.displayName ?? null : hideContacts(u?.displayName ?? null, 'guest'), ...said });
   }));
   r.post('/bookings/:ref/messages', async (c) => {
     const input = parse(z.object({ body: BodyIn }), await body(c));
     return asShop(c, async (tx) => {
-      await tx`select pg_advisory_xact_lock(hashtextextended('first-message:' || ${c.get('shopId')}, 0))`;   // two of the team at once: one conversation
       const b = await fromBooking(tx, c);
+      if (b.closed) fail(409, 'customer_gone');
       if (!b.canWrite) fail(409, 'chat_not_open', { days: contactDays() });
-      let t = b.thread && { id: b.thread, customerId: b.customerId };
-      if (!t) {
-        const [made] = await tx`insert into msg.threads (shop_id, customer_id, booking_id) values (${c.get('shopId')}, ${b.customerId}, ${b.id})
-                                on conflict (shop_id, customer_id, booking_id) do update set archived_at = null, status = 'open' returning id`;
-        t = { id: made.id, customerId: b.customerId, isNew: true };
-      }
+      const t = { ...await conversation(tx, c.get('shopId'), b.customerId, b.id), customerId: b.customerId };
       return c.json({ threadId: t.id, ...(await reply(c, tx, { text: input.body }, t)).answer }, 201);
     });
   });

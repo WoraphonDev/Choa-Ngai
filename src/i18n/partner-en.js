@@ -1945,6 +1945,7 @@ export default {
   "{n} จาก {need} ครั้ง": "{n} of {need}",
   "ร้านยกเลิกเอง": "Cancelled by your shop",
   "ร้านยกเลิก ขอให้ทีมงานยกเลิกแทน หรือแจ้งว่าจัดรถให้ไม่ได้ รวมไม่เกิน {n} ครั้ง หรือไม่เกิน {p} ถ้ามีการจองเกิน {over} ครั้ง": "Cancelled by the shop, by our team at your request, or reported as \"no bike for this booking\": at most {n} time(s) in all, or at most {p} with more than {over} bookings",
+  "ลูกค้าปิดบัญชีแล้ว จึงส่งข้อความไม่ได้": "The customer closed their account, so messages can't be sent",
   "คืนรถเกิน {n} วันแล้ว เบอร์โทร LINE อีเมล และรูปของลูกค้าจึงถูกซ่อน": "It has been more than {n} days since the return, so the customer's phone number, LINE, email and pictures are hidden",
   "{n} ครั้ง จาก {m} การจอง": "{n} of {m} bookings",
   "กดคืนรถทันเวลา": "Returns recorded on time",

@@ -33,9 +33,10 @@ const SAY = { chat_images_closed: () => T('ส่งรูปได้หลั�
 /**
  * chatRoom(el, { me, people, messages: [{ id, from, text, time, image }], time, canSendImages,
  *   send(text, key) → the message as kept { id, text, time }     sendImage(file, key) → the same with image
+ *   closed: why nothing can be sent, in place of the box to write in
  *   imageOf(id) → an object URL, onSent(message) })
  */
-export function chatRoom(el, { me, people, messages, time, canSendImages = false, send, sendImage, imageOf, onSent }) {
+export function chatRoom(el, { me, people, messages, time, canSendImages = false, closed = '', send, sendImage, imageOf, onSent }) {
   const urls = new Set();
   let dead = false, picked = null;   // picked: the picture on its way into the room
   const row = (id) => [...el.querySelectorAll('.gk-chat__row')].find((r) => r.dataset.id === String(id));
@@ -72,7 +73,12 @@ export function chatRoom(el, { me, people, messages, time, canSendImages = false
     },
   });
   messages.forEach(dress);
-  if (canSendImages) {
+  /* nobody reads it any more: what was said stays, and why there is no box to write in */
+  if (closed) {
+    const form = el.querySelector('.gk-chat__compose');
+    form.insertAdjacentHTML('beforebegin', `<p class="cn-chat__safe" data-closed>${icon('info')}<span>${esc(closed)}</span></p>`);
+    form.style.display = 'none';
+  } else if (canSendImages) {
     const form = el.querySelector('.gk-chat__compose'), input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
     form.insertAdjacentHTML('afterbegin', `<button type="button" class="cn-chat__attach" aria-label="${esc(T('ส่งรูป'))}">${icon('image')}</button>`);
     form.append(input);

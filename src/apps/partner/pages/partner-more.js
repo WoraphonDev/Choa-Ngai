@@ -23,7 +23,7 @@ let openGuest = '';   // the conversation on screen; kept while moving around th
 let linked = '';      // ?t=<thread> from the shop's bell: opens that conversation once
 
 /** the conversation that starts with the shop's own message; null when the two have one already */
-const newChat = () => (first && !first.threadId ? { id: '', isNew: true, canWrite: first.canWrite, name: first.customer || T('ลูกค้า'), tone: 'teal', sub: T('การจอง {id}', { id: first.id }), open: first.open, sendOpen: first.sendOpen, messages: [] } : null);
+const newChat = () => (first && !first.threadId ? { id: '', isNew: true, canWrite: first.canWrite, closed: first.closed, name: first.customer || T('ลูกค้า'), tone: 'teal', sub: T('การจอง {id}', { id: first.id }), open: first.open, sendOpen: first.sendOpen, messages: [] } : null);
 let first = null;     // ?b=<booking>: { id, threadId, canWrite, customer, open, sendOpen }, for the message the shop sends before anybody wrote
 
 const inbox = {
@@ -51,9 +51,9 @@ const inbox = {
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
-          ${store.remote ? chatNote('shop', cur) : ''}${cur.isNew && !cur.canWrite ? `<div class="cn-chat__shut">${C.empty('chat', T('ยังไม่มีข้อความ'), T('ร้านส่งข้อความก่อนได้เฉพาะการจองที่ยืนยันแล้ว กำลังเช่า หรือคืนรถไม่เกิน {n} วัน', { n: SETTINGS['booking.contact_days'] }))}</div>`
+          ${store.remote ? chatNote('shop', cur) : ''}${cur.isNew && !cur.canWrite ? `<div class="cn-chat__shut">${C.empty('chat', T('ยังไม่มีข้อความ'), cur.closed ? T('ลูกค้าปิดบัญชีแล้ว จึงส่งข้อความไม่ได้') : T('ร้านส่งข้อความก่อนได้เฉพาะการจองที่ยืนยันแล้ว กำลังเช่า หรือคืนรถไม่เกิน {n} วัน', { n: SETTINGS['booking.contact_days'] }))}</div>`
           : `<div id="cn-chat"></div>
-          <div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`}`
+          ${cur.closed ? '' : `<div class="cn-quick" data-quick aria-label="${T('คำตอบสำเร็จรูป')}"></div>`}`}`
           : C.empty('chat', T('เลือกบทสนทนา'), T('เลือกลูกค้าทางซ้ายเพื่อตอบ'))}
       </section>
     </div>`;
@@ -76,7 +76,7 @@ const inbox = {
       me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
       messages: cur.messages.map((m) => ({ ...m, time: new Date(m.time), status: m.from === 'shop' ? 'read' : undefined })),
       time: (d) => thaiClock(d),
-      canSendImages: store.remote && cur.sendOpen && !cur.isNew, onSent: cur.isNew ? () => { first = null; app.go(`inbox?t=${openGuest}`); } : said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
+      closed: cur.closed ? T('ลูกค้าปิดบัญชีแล้ว จึงส่งข้อความไม่ได้') : '', canSendImages: store.remote && cur.sendOpen && !cur.isNew, onSent: cur.isNew ? () => { first = null; app.go(`inbox?t=${openGuest}`); } : said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
       send: async (text, key) => {
         if (cur.isNew) { const r = await store.writeFirst(first.id, text, key); openGuest = r.threadId; return r.message; }
         if (store.remote) return store.shopReply(cur.id, text, key);
@@ -85,7 +85,7 @@ const inbox = {
       },
     });
     /* ready answers (msg.quick_replies, 0064) with the shop's facts filled in; "จัดการ" edits them in a drawer */
-    const stopQuick = mountQuickReplies(el.querySelector('[data-quick]'), { shop: s, send: (text) => room.send(text) });
+    const stopQuick = cur.closed ? () => {} : mountQuickReplies(el.querySelector('[data-quick]'), { shop: s, send: (text) => room.send(text) });
     return () => { stopQuick(); room?.destroy(); };
   },
 };
