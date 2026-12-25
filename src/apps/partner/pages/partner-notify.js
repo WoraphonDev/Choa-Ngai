@@ -13,7 +13,7 @@ const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 
 const SECTIONS = () => [
-  [T('การจอง·nav'), ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'return_overdue', 'tax_invoice', 'overbooking']],
+  [T('การจอง·nav'), ['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'return_overdue', 'tax_invoice', ...(store.pmsOpen() ? ['overbooking'] : [])]],
   [T('ทริปและกิจกรรม'), ['tour_booked', 'tour_cancelled']],
   [T('ลูกค้า'), ['message', 'review', 'question']],
   [T('รถและร้าน'), ['bike_papers', 'change_result', 'team_notice']],

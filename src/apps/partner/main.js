@@ -110,7 +110,7 @@ const app = createShell({
       ...(canViewCommission ? [{ id: 'commission', label: T('รายงานค่าคอมมิชชัน'), icon: 'file' }] : []),
       { id: 'promote', label: T('โปรโมตร้าน'), icon: 'sparkle', blurb: T('โฆษณาและโปรแกรมร้านแนะนำ') },
       ...(SHOP_SIGN_IN ? [{ id: 'sign-in', label: T('การเข้าสู่ระบบ'), icon: 'lock', blurb: T('passkey, Google Authenticator และรหัสสำรองของบัญชีนี้') }] : []),
-      { id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') },
+      ...(store.pmsOpen() ? [{ id: 'pms', label: T('เชื่อมต่อ PMS'), icon: 'refresh', blurb: T('ระบบหลังร้านของร้าน') }] : []),
     ] },
   ],
   /* no 'join' here once the account has a shop: every menu the kit draws (the sidebar, "เพิ่มเติม" on a phone, ⌘K) shows
@@ -167,7 +167,7 @@ const app = createShell({
     ...(canViewInvoices ? { invoices: page(invoices), 'weekly-transfers': page(weeklyTransfers) } : {}),
     ...(canViewCommission ? { commission: page(commission) } : {}),
     promote: page(pages.promote),
-    pms: page(pages.pms),
+    ...(store.pmsOpen() ? { pms: page(pages.pms) } : {}),
     ...(SHOP_SIGN_IN ? { 'sign-in': page(signIn) } : {}),
     ...JOIN_PAGE,
     'customer-site': goElsewhere(() => linkTo('customer', `search/${shopSlug()}`)),

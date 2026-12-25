@@ -2,6 +2,7 @@
    (shop.inventory_days). Shared by the search, the shop page and booking, so all three always agree. */
 import { quote } from './pricing.js';
 import { settingsOf } from './settings.js';
+import { plansOpen } from './switches.js';
 import { bookingStripe, shopDestination } from './booking-online.js';
 
 const num = (x) => (x == null ? null : Number(x));
@@ -14,9 +15,11 @@ export const PAYMENTS = process.env.PAYMENTS === 'on';
 
 /**
  * Lines of these shops with how many bikes are free on every one of the days, and the price for each plan.
+ * Only the plans on sale (lib/switches.js plansOpen), and `keep`: those a booking already has, which may still move to other
+ * days on them. A line with no plan to sell is not available, whatever bikes are free.
  * → Map shopId → [{ id, model, modelName, type, engineCc, gear, needsBigBikeLicence, photo, units, left, available, plans: [{ ...plan, quote }] }]
  */
-export async function loadOffers(tx, shopIds, days, { models = null } = {}) {
+export async function loadOffers(tx, shopIds, days, { models = null, keep = [] } = {}) {
   if (!shopIds.length) return new Map();
   const [lines, plans, discounts, settings] = await Promise.all([
     tx`
@@ -47,17 +50,18 @@ export async function loadOffers(tx, shopIds, days, { models = null } = {}) {
   ]);
   const out = new Map(shopIds.map((id) => [id, []]));
   const online = !!bookingStripe();
-  const payable = (p) => p.paymentTiming !== 'at_booking' || (online && !!shopDestination(p.shopSlug));
+  const codes = new Set([...plansOpen(), ...keep]);
+  const payable = (p) => codes.has(p.code) && (p.paymentTiming !== 'at_booking' || (online && !!shopDestination(p.shopSlug)));
   for (const l of lines) {
-    const shopPlans = plans.filter((p) => p.shopId === l.shopId);
+    const shopPlans = plans.filter((p) => p.shopId === l.shopId && payable(p));
     const shopDeals = discounts.filter((d) => d.shopId === l.shopId);
     const dayPrices = l.nDays === days.length ? (l.dayPrices || []).map(num) : days.map(() => null);
-    const available = l.nDays === days.length && !l.closed && l.left > 0 && (l.minDays ?? 1) <= days.length;
+    const available = shopPlans.length > 0 && l.nDays === days.length && !l.closed && l.left > 0 && (l.minDays ?? 1) <= days.length;
     out.get(l.shopId).push({
       id: l.id, model: l.model, modelName: l.modelName, type: l.type, engineCc: l.engineCc, gear: l.gear,
       needsBigBikeLicence: l.needsBigBikeLicence, photo: l.photo, units: l.units, basePricePerDay: l.basePricePerDay,
       left: available ? l.left : 0, available, minRentalDays: l.minDays ?? null,
-      plans: shopPlans.filter(payable).map((p) => ({
+      plans: shopPlans.map((p) => ({
         id: p.id, code: p.code, nameTh: p.nameTh, nameEn: p.nameEn, paymentTiming: p.paymentTiming,
         freeCancelHours: p.freeCancelHours, lateCancelFeeDays: p.lateCancelFeeDays, discountPct: p.discountPct, includesInsurance: p.includesInsurance,
         quote: quote({ basePricePerDay: l.basePricePerDay, engineCc: l.engineCc }, p, dayPrices, shopDeals, settings),

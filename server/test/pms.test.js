@@ -16,6 +16,8 @@ import { publicLookup, safeFetch } from '../pms/safe-fetch.js';
 import { createServer } from 'node:http';
 import { pmsProblem } from '../routes/partner-pms.js';
 
+process.env.PMS_LINKS = 'on';   // closed for the launch (lib/switches.js): these tests are of the link itself
+
 describe('PMS errors shown to the shop', () => {
   it('turns a PMS failure into a code, never its own message', () => {
     assert.equal(pmsProblem({ status: 401, message: 'bad key for tenant 42 at 10.0.0.5' }), 'pms_unauthorized');

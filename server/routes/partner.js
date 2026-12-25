@@ -29,6 +29,7 @@ import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../
 import { needFresh } from '../lib/reauth.js';
 import { guestForShop } from '../lib/contact.js';
 import { settingsOf } from '../lib/settings.js';
+import { pmsOpen } from '../lib/switches.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 
 const audit = (tx, c, action, entityType, entityId, before, after, reason = null) => tx`
@@ -275,10 +276,11 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     });
   });
 
-  /* ---------- fleet: units, base price, on sale ---------- */
+  /* ---------- fleet: units, base price, on sale ----------
+     while PMS links are closed (lib/switches.js) a line that came from one is the shop's own to run, as every other */
   r.get('/fleet', (c) => asShop(c, async (tx) => c.json({ vatDeclared: (await tx`select shop.vat_declared(${c.get('shopId')}) as yes`)[0].yes, lines: await tx`
-    select f.id, m.code as model, m.name as model_name, t.code as type, m.engine_cc, f.units, f.base_price_per_day, f.is_on_sale, f.source, f.row_version,
-           (f.source = 'pms' and exists (select 1 from pms.connections c where c.shop_id = f.shop_id and c.archived_at is null and c.price_source = 'pms')) as price_from_pms
+    select f.id, m.code as model, m.name as model_name, t.code as type, m.engine_cc, f.units, f.base_price_per_day, f.is_on_sale, case when ${pmsOpen()} then f.source else 'manual' end as source, f.row_version,
+           (${pmsOpen()} and f.source = 'pms' and exists (select 1 from pms.connections c where c.shop_id = f.shop_id and c.archived_at is null and c.price_source = 'pms')) as price_from_pms
     from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id join catalog.bike_types t on t.id = m.bike_type_id
     where f.shop_id = ${c.get('shopId')} and f.archived_at is null order by f.base_price_per_day` })));
 
@@ -293,7 +295,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
                               where f.shop_id = ${c.get('shopId')} and m.code = ${c.req.param('model')} and f.archived_at is null`;
       if (!line) fail(404, 'unknown_model');
       if (input.rowVersion != null && input.rowVersion !== line.rowVersion) fail(409, 'changed_by_someone_else', { rowVersion: line.rowVersion });
-      if (line.source === 'pms' && input.units != null && input.units !== line.units) fail(409, 'units_from_pms');   // the PMS's bikes are the count
+      if (pmsOpen() && line.source === 'pms' && input.units != null && input.units !== line.units) fail(409, 'units_from_pms');   // the PMS's bikes are the count
       if (input.units != null && input.units !== line.units) {
         const [{ sold }] = await tx`select coalesce(max(units_sold), 0)::int as sold from shop.inventory_days where fleet_line_id = ${line.id} and day >= current_date`;
         if (input.units < sold) fail(409, 'units_below_sold', { sold });
@@ -303,7 +305,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       if (next.isOnSale && next.basePricePerDay < MIN_DAY_PRICE) fail(422, 'price_too_low', { min: MIN_DAY_PRICE });   // a PMS line with no price yet
       const [after] = await tx`update shop.fleet_lines set units = ${next.units}, base_price_per_day = ${next.basePricePerDay}, is_on_sale = ${next.isOnSale}
                                where id = ${line.id} returning units, base_price_per_day, is_on_sale, row_version`;
-      if (line.source === 'pms' && next.basePricePerDay !== line.basePricePerDay) {   // a price set here goes to the PMS too, when the shop chose that (server/pms/engine.js pushRate)
+      if (pmsOpen() && line.source === 'pms' && next.basePricePerDay !== line.basePricePerDay) {   // a price set here goes to the PMS too, when the shop chose that (server/pms/engine.js pushRate)
         await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('pms.rate', 'shop.fleet_lines', ${line.id}, ${tx.json({ shopId: c.get('shopId'), fleetLineId: line.id })})`;
       }
       await audit(tx, c, 'fleet.update', 'shop.fleet_lines', line.id,

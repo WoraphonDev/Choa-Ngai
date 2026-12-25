@@ -560,6 +560,9 @@ Object.assign(store, {
   onNeedLogin: null,   // set by main.js: opens the sign-in dialog
   /** paying online when booking: on sample data always, on the API only once a payment provider is connected */
   payments: () => config.payments !== false,
+  /** closed for every shop unless the server says otherwise (server/lib/switches.js): linking a PMS, and plans besides flex. All open on sample data */
+  pmsOpen: () => !REMOTE || !!config.pms,
+  planOpen: (code) => !REMOTE || code === 'flex' || !!config.plans?.includes(code),
 });
 
 if (REMOTE) {
