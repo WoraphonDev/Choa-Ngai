@@ -215,7 +215,7 @@ POST /api/bookings
 | GET | `/api/partner/invoices/:id/receipts/:receiptId/pdf` | ดาวน์โหลด PDF ใบเสร็จฉบับที่ออกไว้ของร้าน |
 | GET | `/api/partner/invoices/:id/pdf` | ดาวน์โหลด PDF ฉบับที่ออกไว้ของร้านตาม X-Shop-Id |
 | GET | `/api/partner/commission-report?month=YYYY-MM&offset=0` | รายงานค่าคอมมิชชันจากการจองคืนรถแล้วของร้าน ใช้เดือนที่คืนจริงเวลาไทย ผล `{ month, rows, total }` ไม่ใช่ใบแจ้งหนี้ |
-| GET | `/api/partner/overview` | ยอดจองและรายได้ 30 วัน รับรถวันนี้ คืนรถที่ถึงกำหนด รถที่ออกวันนี้ การจองซ้อน |
+| GET | `/api/partner/overview` | ยอดจองและรายได้ 30 วัน รับรถวันนี้ คืนรถที่ถึงกำหนด รถที่ออกวันนี้ การจองซ้อน · `extensionsWaiting: [{ refNo, guest, days, returnAt, answerBy }]` คำขอเช่าต่อที่รอร้านตอบ เรียงตามเวลาที่ต้องตอบก่อน |
 | GET | `/api/partner/bookings?status=&from=&to=&limit=&offset=` | รายการการจอง · `holds: [{ status, pickAt, returnAt, rentalDays, bikeCount, bikes, customer }]` = รถที่กันไว้ระหว่างลูกค้าจ่ายค่าจอง (และที่หมดเวลาใน 7 วัน) เห็นเท่านี้ ไม่มีเลขการจอง นามสกุล หรือเบอร์ (0088) |
 | GET | `/api/partner/bookings/:ref` | รายละเอียดการจอง · ยังไม่จ่ายค่าจองตอบแค่ข้อมูลเดียวกับ `holds` พร้อม `limited: true` |
 | GET | `/api/partner/holds` | `{ holds }` ชุดเดียวกับในรายการการจอง ให้ปฏิทินรถถามซ้ำได้เร็ว · เฉพาะเส้นนี้มี `expiresAt` = เวลาที่การกันรถจะหมด (0109) เฉพาะแถว `awaiting_payment` |

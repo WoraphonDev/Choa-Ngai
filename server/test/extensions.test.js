@@ -376,3 +376,23 @@ T('what a change of dates says was saved is only what renting again saved', asyn
   const shop = await shopAt(), who = await w.newUser('saved'), h = await w.hold(shop, who, { from: day(40), to: day(43) }); await w.pay(h.refNo, who); await w.owner`update shop.inventory_days set price_per_day = 45000 where fleet_line_id = ${shop.line} and day = ${day(50)}`;
   const p = (await w.api(`/bookings/${h.refNo}/change-dates?${new URLSearchParams({ from: day(50), to: day(53), pick: '10:00', drop: '10:00' })}`, { token: who.token })).json; assert.deepEqual([p.totalAmount, p.bookingFee.amount, p.bookingFee.saved, p.due], [95000, 9000, 0, 0]);
 });
+
+T('the overview tells the shop who waits for an answer: its own only, the first to run out first, no phone, and gone once answered', async () => {
+  const shop = await shopAt(3), other = await shopAt(1), waiting = async (s = shop) => { const r = await w.shopApi(s, '/overview'); assert.equal(r.status, 200, r.text); return r.json.extensionsWaiting; };
+  const late = await riding({ shop, back: 2 }), soon = await riding({ shop, back: 1 }), quiet = await riding({ shop, back: 1 });
+  assert.deepEqual(await waiting(), []);
+  const idLate = await asked(late, 2), idSoon = await asked(soon, 1);
+  const list = await waiting();
+  assert.deepEqual(list.map((x) => x.refNo), [soon.ref, late.ref]);
+  assert.ok(!list.some((x) => x.refNo === quiet.ref));
+  const b = (await w.read(soon.ref, soon.who));
+  assert.deepEqual([list[0].days, list[0].answerBy, list[0].returnAt], [b.extension.waiting.days, b.returnAt, b.extension.waiting.returnAt]);
+  assert.equal(list[0].guest, 'สมชาย ใจดีมาก');
+  assert.doesNotMatch(JSON.stringify(list), /0898765432|@example/);
+  assert.deepEqual(await waiting(other), []);
+  /* the same ones the list of bookings marks "ขอเช่าต่อ รอตอบ" */
+  const marked = (await w.shopApi(shop, '/bookings?detail=1')).json.bookings.filter((x) => x.extension?.waiting).map((x) => x.refNo);
+  assert.deepEqual(new Set(marked), new Set(list.map((x) => x.refNo)));
+  assert.equal((await answer(soon, idSoon)).status, 200); assert.deepEqual((await waiting()).map((x) => x.refNo), [late.ref]);
+  assert.equal((await answer(late, idLate, false)).status, 200); assert.deepEqual(await waiting(), []);
+});
