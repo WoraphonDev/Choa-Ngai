@@ -117,8 +117,10 @@ const BookingIn = period.extend({
      for the traveller to confirm. Left out (an older page): booked at the price of the moment, as before */
   expected: z.object({ totalAmount: z.number().int().min(0), bookingFee: z.number().int().min(0) }).optional(),
 });
-/* a price asked for before booking: the same lines, add-ons and package, no names */
-const QuoteIn = BookingIn.pick({ from: true, to: true, pick: true, drop: true, shop: true, lines: true, addons: true, package: true });
+/* a price asked for before booking: the same lines, add-ons and package, no names. The package's trip need not have its day and
+   departure yet: they change no price */
+const QuoteIn = BookingIn.pick({ from: true, to: true, pick: true, drop: true, shop: true, lines: true, addons: true })
+  .extend({ package: BookingIn.shape.package.unwrap().partial({ departureId: true, day: true }).optional() });
 
 /** What a booking email needs, kept as it was when the email was queued (server/messages.js writes the email).
     pin only in the confirmation: it is never stored, only its hash. */
@@ -168,6 +170,13 @@ const MAIL = {
   no_show_undone: ['email.booking_restored', 'email.shop_booking_restored'],   // the team took a no-show back
 };
 
+/** the booking fee a confirmation email names, once it is paid (baht amounts only, no rate). The traveller's email alone: a shop's
+    is made from shopMailOf, which never has it */
+const feePaidOf = async (tx, b) => {
+  const { bookingFee, feePayment } = await feeOfBooking(tx, b);
+  return feePayment?.status === 'paid' ? { bookingFee: { amount: feePayment.paidAmount, saved: bookingFee.saved } } : {};
+};
+
 /* a shop's session does not see the traveller's account: their language comes from booking.customer_language (0007) */
 const inGuestsLanguage = async (tx, b) => (b.customerLanguage ? b : { ...b, customerLanguage: (await tx`select booking.customer_language(${b.id}) as l`)[0].l });
 
@@ -181,7 +190,7 @@ export async function queueBookingMail(tx, kind, bookingId, { pin, bell = true, 
   const [guestEvent, shopEvent] = MAIL[kind];
   const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`));
   const [place] = await tx`select address, st_y(location::geometry) as lat, st_x(location::geometry) as lng, language from shop.shops where id = ${b.shopId}`;
-  if (guest && guestEvent && b.guest?.email) await tx`select booking.queue_guest_mail(${bookingId}, ${guestEvent}, ${tx.json({ ...mailOf(b, place, pin), ...extra, ...guestOnly })})`;
+  if (guest && guestEvent && b.guest?.email) await tx`select booking.queue_guest_mail(${bookingId}, ${guestEvent}, ${tx.json({ ...mailOf(b, place, pin), ...(kind === 'confirmed' && await feePaidOf(tx, b)), ...extra, ...guestOnly })})`;
   if (shopEvent) {
     await tx`select booking.queue_shop_mail(${bookingId}, ${shopEvent}, ${tx.json({ ...shopMailOf(b, place), ...extra })})`;
     await bookingBell(tx, kind, b, extra);   // and the team's bell on /partner/ (lib/shop-bell.js)
@@ -485,7 +494,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const b = await travellerDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (b?.feePayment) {
       const trips = await tx`select t.title_th, t.title_en, tb.day::text as day, tb.total_amount from tour.bookings tb join tour.trips t on t.id = tb.trip_id where tb.bike_booking_id = ${b.id} order by tb.start_at, tb.id`;
-      return c.json({ refNo: b.refNo, status: b.status, feePayment: b.feePayment, payTotal: b.payTotal, payAtShopAmount: b.payAtShopAmount, depositAmount: b.depositAmount,
+      return c.json({ refNo: b.refNo, status: b.status, feePayment: b.feePayment, bookingFee: b.bookingFee, payTotal: b.payTotal, payAtShopAmount: b.payAtShopAmount, depositAmount: b.depositAmount,
         shop: { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn }, pickAt: b.pickAt, returnAt: b.returnAt, rentalDays: b.rentalDays,
         items: b.items.map((i) => ({ model: i.model, modelName: i.modelName, quantity: i.quantity })),
         trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate' });

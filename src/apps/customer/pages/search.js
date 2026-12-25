@@ -1,7 +1,7 @@
 /* ผลการค้นหา — shops with a bike free for the dates: filters down the side, one card per shop with its best offer. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { SHOPS, FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
+import { FACILITIES, TYPES, GEARS, CC_BANDS, ccBand, cityOf, specLine, shopCover, modelPhoto, facLabel, today, iso, addDays, closedFor } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
@@ -11,8 +11,8 @@ import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
-import { bindPriceWords, priceWords } from '../price-words.js';
-import { loadProblem, shopTooShort } from '../../../page-words.js';
+import { bindPriceWords, priceWords, savedTag, savedWords } from '../price-words.js';
+import { dayPrice, loadProblem, shopTooShort } from '../../../page-words.js';
 
 const PAGE = 6;
 const blank = () => ({ price: null, plan: [], types: [], gears: [], cc: [], score: [], fac: [] });
@@ -22,8 +22,8 @@ const AD_EVERY = 4;   // a sponsored place on top of the list, after the second 
 /** n = how many shops are above the place */
 const isAdSpot = (n) => n === 2 || (n > 2 && (n - 2) % AD_EVERY === 0);
 const SORTS = [['rec', T('แนะนำ')], ['price', T('ราคาต่ำสุด')], ['score', T('คะแนนสูงสุด')], ['near', T('ใกล้ใจกลาง')]];
-/* the budget slider runs to the dearest bike any shop rents (base price per day), so no bike falls outside it */
-const PRICE = { min: 100, max: Math.max(500, Math.ceil(Math.max(0, ...SHOPS.flatMap((x) => x.fleet.map((l) => l.price))) / 100) * 100), step: 50 };
+/* the budget slider runs to the dearest bike any shop rents (a day of it, booking fee included, as the cards say it), so no bike falls outside it */
+const PRICE = { min: 100, max: Math.max(500, Math.ceil(Math.max(0, ...store.shops().flatMap((x) => x.fleet.map((l) => dayPrice(l) ?? 0))) / 100) * 100), step: 50 };
 const PLAN_F = [['free', T('ยกเลิกฟรี · จ่ายที่ร้าน')], ...(store.planOpen('full') ? [['full', T('รวมประกันเต็มรูปแบบ')]] : [])];
 const SCORE_F = [['9', T('ยอดเยี่ยม: 9 ขึ้นไป')], ['8', T('ดีมาก: 8 ขึ้นไป')], ['7', T('ดี: 7 ขึ้นไป')]];
 /* the services travellers filter by most first, then any other the back office added (catalog.facilities) */
@@ -57,7 +57,7 @@ function priceBars(s) {
   const bars = Array(11).fill(0), w = (PRICE.max - PRICE.min) / bars.length;
   for (const shop of store.shops().filter((x) => !s.city || x.city === s.city)) for (const a of store.avail(shop, s)) {
     if (!a.left || !a.plans.length) continue;
-    const per = Math.min(...a.plans.map((p) => p.perDay));
+    const per = Math.min(...a.plans.map((p) => p.payPerDay));
     bars[Math.min(bars.length - 1, Math.max(0, Math.floor((per - PRICE.min) / w)))] += a.left;
   }
   return bars;
@@ -75,13 +75,13 @@ function compute(s, f) {
     if (!open.length) { if (!f.price && !f.plan.length) out.push({ shop, offers: [], soldOut: true, minDays: shopTooShort(matched, store.days()) }); continue; }
     const offers = open.map((a) => {
       const plans = a.plans.filter((p) => (!f.plan.includes('free') || p.id !== 'nonref') && (!f.plan.includes('full') || p.id === 'full'));
-      const best = [...plans].sort((x, y) => x.total - y.total)[0];
-      return best && (!f.price || (best.perDay >= f.price[0] && best.perDay <= f.price[1])) ? { ...a, best } : null;
-    }).filter(Boolean).sort((a, b) => a.best.total - b.best.total);
+      const best = [...plans].sort((x, y) => x.payTotal - y.payTotal)[0];
+      return best && (!f.price || (best.payPerDay >= f.price[0] && best.payPerDay <= f.price[1])) ? { ...a, best } : null;
+    }).filter(Boolean).sort((a, b) => a.best.payTotal - b.best.payTotal);
     if (offers.length) out.push({ shop, offers, soldOut: false });
   }
   const by = {
-    price: (a, b) => a.offers[0].best.total - b.offers[0].best.total,
+    price: (a, b) => a.offers[0].best.payTotal - b.offers[0].best.payTotal,
     score: (a, b) => b.shop.score - a.shop.score,
     near: (a, b) => a.shop.km - b.shop.km,
   }[view.sort];
@@ -130,7 +130,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
         : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : minDays ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
         <div class="cn-res__buy">
-          ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b></span><small>${baht(o.best.perDay)}${T('/วัน')} · ${priceWords(shop, o.best.total)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}</div>
+          ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b></span><small>${baht(o.best.payPerDay)}${T('/วัน')} · ${priceWords(shop, o.best.total, o.best)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}${savedTag(o.best.feeSaved)}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`
           : `<a class="gk-btn" href="${href}"><span>${T('ดูร้านนี้')}</span>${icon('chevR')}</a>`}
         </div>
@@ -228,12 +228,12 @@ export default {
       <img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy">
       <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(shop.name)}</b><span class="cn-score__n">${shop.score.toFixed(1)}</span></span>
         <small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${shop.reviews} ${T('รีวิว')}</small>
-        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.was ? `<s>${baht(o.best.was)}</s>` : ''}<b>${baht(o.best.total)}</b><small>${daysText(days)}</small></span>` : minDays ? `<small>${T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays })}</small>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
+        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b><small>${daysText(days)}</small></span>${o.best.feeSaved ? `<small>${savedWords(o.best.feeSaved)}</small>` : ''}` : minDays ? `<small>${T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays })}</small>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
 
     /* the map: one pin per shop; a pin picks the shop's card in the list and opens the same card over the map.
        It stays while filters change (pins are swapped in place); moving it searches the part on screen. */
     const points = () => pins.map((r) => { const o = r.offers[0], sh = r.shop; return {
-      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.total)}` : `${sh.name} (${r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : T('รถเต็ม')})`, tone: o ? '' : 'sold',
+      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.payTotal)}` : `${sh.name} (${r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : T('รถเต็ม')})`, tone: o ? '' : 'sold',
       /* a phone shows the picked shop's card along the lower edge, so a pop-up over the small map would only repeat it */
       html: innerWidth <= 760 ? '' : mini(r),
     }; });

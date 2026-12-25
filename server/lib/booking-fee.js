@@ -6,29 +6,17 @@
    repeat_discount off the rate. A booking keeps the terms it was made with. One with no row is from before the fee
    existed and never gets one.
    Shops never see it (RLS), and nobody outside the team sees a rate: answers carry baht only (feeOut).
-   Money is in satang. The table's CHECKs hold the same formula, so an amount that disagrees cannot be saved. */
+   Money is in satang. The formula is in src/data/booking-fee.js (the sample data uses the same file). The table's CHECKs hold the same formula, so an amount that disagrees cannot be saved. */
 
 import { feePaymentOf } from './holds.js';
+import { feeOf, parts } from '../../src/data/booking-fee.js';
+
+export { feeOf };
 
 export const FEE_SETTING = /^booking_fee\./;
 const DEFAULTS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };   // as 0085, should a row be missing
 
-const SCALE = 10000;   // a rate to four decimals: 0.1234 = 12.34%
-const parts = (x) => Math.round(Number(x) * SCALE);
-const roundDiv = (a, b) => (2n * a + b) / (2n * b);   // half up, for a ≥ 0
-
-/** terms { rate, min, repeatDiscount, vatRegistered }, repeat: the traveller rented here before →
-    { fee, full (without the discount), appliedRate, vat, net }. Whole numbers throughout: 525 × 6% is 31.50 exactly, never 31.49999 */
-export function feeOf(base, terms, repeat = false) {
-  const amount = (off) => {
-    const exact = BigInt(base) * BigInt(parts(terms.rate)) * BigInt(SCALE - off), least = BigInt(terms.min) * BigInt(SCALE * SCALE);
-    return Number(roundDiv(exact > least ? exact : least, BigInt(SCALE * SCALE) * 100n)) * 100;
-  };
-  const off = repeat ? parts(terms.repeatDiscount) : 0, fee = amount(off);
-  const vat = terms.vatRegistered ? Number(roundDiv(BigInt(fee) * 7n, 107n)) : 0;
-  return { fee, full: amount(0), appliedRate: (parts(terms.rate) * (SCALE - off)) / (SCALE * SCALE), vat, net: fee - vat };
-}
-
+const SCALE = 10000;   // rates to four decimals, as the formula reads them
 /** the terms now, straight from the table: the settings' cache is a minute old, and a booking keeps these for good */
 export async function feeTerms(tx) {
   const rows = await tx`select key, value from sys.settings where key like 'booking\_fee.%' and archived_at is null`;

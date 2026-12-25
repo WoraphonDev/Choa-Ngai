@@ -181,9 +181,12 @@ POST /api/bookings
 **กันจองซ้ำ (0089):** ส่ง header `Idempotency-Key: <uuid>` กับ `POST /api/bookings` และ `POST /api/tour-bookings` · ส่งซ้ำด้วยรหัสและเนื้อหาเดิมได้การจองเดิม (201) · รหัสเดิมเนื้อหาต่าง 409 `request_key_used` · รหัสผูกกับบัญชี และคำขอที่ถูกปฏิเสธไม่เก็บรหัส
 
 **ค่าจอง (0085, `server/lib/booking-fee.js`):** ลูกค้าจ่ายให้แพลตฟอร์ม แยกจากค่าเช่าที่จ่ายที่ร้าน · รอบนี้คิดและบันทึก ยังไม่เก็บเงิน · เงินเป็นสตางค์
-- ทุกราคาของรถมี `bookingFee: { amount, saved }` และ `payTotal` (ค่าเช่า + ค่าจอง) ข้างราคาเดิม: แต่ละแพ็กเกจใน `/api/search` (รวม `cheapest`) และ `/api/shops/:slug` เมื่อใส่วันที่ · `saved` = ส่วนลดเช่าซ้ำร้านเดิม (0 = ไม่มี) · จด VAT แล้วมี `vatAmount`, `netAmount` ด้วย · ไม่มีอัตราเป็น % ในคำตอบใด
-- ไม่ใส่วันที่ (`/api/shops`, `/api/shops/:slug`): แต่ละรุ่นมี `oneDay: { totalAmount, bookingFee, payTotal }` ของการเช่า 1 คัน 1 วันที่ราคาปกติ
+- ทุกราคาของรถมี `bookingFee: { amount, saved }`, `payTotal` (ค่าเช่า + ค่าจอง) และ `payPerDay` (`payTotal` หารจำนวนวัน ปัดเป็นบาทเต็ม) ข้างราคาเดิม: แต่ละแพ็กเกจใน `/api/search` (รวม `cheapest`) และ `/api/shops/:slug` เมื่อใส่วันที่ · `saved` = ส่วนลดเช่าซ้ำร้านเดิม (0 = ไม่มี) · จด VAT แล้วมี `vatAmount`, `netAmount` ด้วย · ไม่มีอัตราเป็น % ในคำตอบใด
+- ไม่ใส่วันที่ (`/api/shops`, `/api/shops/:slug`): แต่ละรุ่นมี `oneDay: { totalAmount, bookingFee, payTotal }` ของการเช่า 1 คัน 1 วันที่ราคาปกติ (มีใน `lines` ของผลค้นหาและหน้าร้านที่ใส่วันที่ด้วย) · `/api/shops` มี `weekPerDay` ด้วย = ราคารวมค่าจองต่อวันเมื่อเช่า 7 วัน · หน้าสำหรับ Google ใช้ราคา 1 วันเดียวกัน
 - เป็นราคาต่อ 1 คัน **ห้ามบวกค่าจองของหลายคันเอง** เพราะขั้นต่ำคิดต่อการจอง ใช้ `POST /api/bookings/quote` `{ shop, from, to, pick, drop, lines, addons, package? }` (ไม่ต้องล็อกอิน ไม่จองและไม่กันรถ) → `{ quote: { days, rentAmount, addonsAmount, packageDiscount, totalAmount, payAtShopAmount, depositAmount, bookingFee, payTotal } }` · ผิดพลาดแบบเดียวกับการจอง
+- `maxPerDay` ของ `/api/search` เทียบกับ `payPerDay` ให้ตรงกับราคาที่แสดง · `package` ใน `/api/bookings/quote` ไม่ต้องมี `departureId` และ `day` · `/api/packages` มี `bookingFee` ของราคาเริ่มต้น (ค่าเช่าขั้นต่ำ − ส่วนลด)
+- `POST /api/bookings/find` มี `bookingFee: { amount }` และ `payTotal` เมื่อการจองมีค่าจอง (0098)
+- หน้าเว็บไม่คิดค่าจองเอง: สูตรอยู่ที่ `src/data/booking-fee.js` เซิร์ฟเวอร์และโหมดตัวอย่างใช้ไฟล์เดียวกัน · อีเมลยืนยันถึงลูกค้าบอกค่าเช่า ค่าจองที่จ่ายแล้ว และยอดรวม อีเมลร้านไม่มี
 - `POST /api/bookings` รับ `expected: { totalAmount, bookingFee }` (ไม่บังคับ) = ยอดที่ลูกค้าเห็น ถ้าไม่ตรงตอบ 409 `price_changed` พร้อมยอดใหม่ และยังไม่จอง
 - การจองของลูกค้ามี `bookingFee` และ `payTotal` · ไม่มีสองช่องนี้ = การจองก่อนมีค่าจอง (ไม่มีแถวใน `booking.booking_fees`) · `totalAmount` ยังเป็นค่าเช่า + บริการเสริม − ส่วนลดแพ็กเกจเหมือนเดิม
 - เปลี่ยนวัน (GET และ POST `change-dates`) คิดค่าจองใหม่ด้วยเงื่อนไขของวันที่จอง โดยไม่รวมบริการที่เพิ่มหลังจอง · เพิ่มบริการเสริมและยกเลิกทริปของแพ็กเกจไม่เปลี่ยนค่าจอง · ย้ายร้านพาค่าจองเดิมไป

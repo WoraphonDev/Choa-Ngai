@@ -2,8 +2,14 @@
 import { errorText } from './error-words.js';
 import { T } from './i18n.js';
 
-/** the shop's lowest price a day, or null when it has no model on sale (the least of nothing is Infinity: "฿∞") */
-export const cheapest = (shop) => (shop.fleet.length ? Math.min(...shop.fleet.map((l) => l.price)) : null);
+/** what one bike of a fleet line costs for one day, booking fee included, as the server says it (the sample data works it out
+    with the same formula: store.js); null: the shop sells no plan of it */
+export const dayPrice = (line) => (line.oneDay === undefined ? line.price : line.oneDay);
+/** the lowest of them, or null when nothing is on sale (the least of nothing is Infinity: "฿∞") */
+export const lowest = (lines) => { const p = lines.map(dayPrice).filter((x) => x != null); return p.length ? Math.min(...p) : null; };
+export const cheapest = (shop) => lowest(shop.fleet);
+/** a price on a page that has no dates, from (baht, as text or HTML): always the whole price of one day, and said so */
+export const forOneDay = () => T('ราคารวมสำหรับ 1 วัน');
 
 /** the fewest days a model that cannot be booked asks for, when these dates are too short for it; else null */
 export const tooShort = (a, days) => (!a.left && a.minDays > days ? a.minDays : null);
