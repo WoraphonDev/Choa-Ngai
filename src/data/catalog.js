@@ -7,6 +7,7 @@ import { SETTINGS, insuranceKey } from '../config.js';
 import { t, pickName } from '../i18n.js';   // labels in this visit's language (Thai when the seed script loads this file)
 import { thaiDay } from '../thai-time.js';
 import { REMOTE, api } from '../remote.js';   // on the real backend the lists below come from the API (loadLive at the end)
+import { withShopWord } from './shop-word.js';
 
 /* ---------- dates ('YYYY-MM-DD' is a local day, never shifted by the time zone) ---------- */
 export const iso = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -273,7 +274,7 @@ export const shopCover = (shop) => { if (shop.cover) return shop.cover; const s 
 export function shopPhotos(shop) {
   if (shop.photos?.length) return shop.photos.map((p) => ({ src: p.src, caption: [p.caption, p.author].filter(Boolean).join(' · ') || shop.name }));   // what the shop uploaded
   const cover = coverShot(shop), city = cityOf(shop.city);
-  const out = [cover ? { src: photoSrc(cover), caption: `${shop.area}, ${city.name} · ${photoCredit(cover)}` } : { src: shopFront(shop), caption: `หน้าร้าน ${shop.name}` }];
+  const out = [cover ? { src: photoSrc(cover), caption: `${shop.area}, ${city.name} · ${photoCredit(cover)}` } : { src: shopFront(shop), caption: `หน้า${withShopWord(shop.name, ' ')}` }];
   const lines = shop.fleet.map((l) => MODELS[l.model]);
   for (let v = 0; v < 2; v++) for (const m of lines) {
     const s = shotsOf(m);

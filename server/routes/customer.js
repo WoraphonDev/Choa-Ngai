@@ -34,6 +34,7 @@ import { packageOff } from '../../src/data/tours.js';
 import { TaxInvoiceIn, buyerOf, requestOf, saveRequest } from '../lib/tax-invoice.js';
 import { guestChat } from './chat.js';
 import { customerExtensionRoutes } from './extensions.js';
+import { withShopWord } from '../../src/data/shop-word.js';
 
 
 /* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
@@ -740,7 +741,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       }, { replacing: old.id, env });
       if (made.shopId === old.shopId) fail(422, 'same_shop');
       const [to] = await tx`select name_th from shop.shops s join booking.bookings b on b.shop_id = s.id where b.id = ${made.id}`;
-      const reason = `ย้ายไปจองร้าน ${to.nameTh} (การจอง ${made.refNo}) เพราะร้านจัดรถให้ไม่ได้`;
+      const reason = `ย้ายไปจอง${withShopWord(to.nameTh, ' ')} (การจอง ${made.refNo}) เพราะร้านจัดรถให้ไม่ได้`;
       await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'shop', cancel_reason = ${reason}, cancel_fee = 0,
                  moved_to_booking_id = ${made.id} where id = ${old.id}`;   // the shop's doing; its booking fee went along, so nothing is owed back (0093)
       await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
