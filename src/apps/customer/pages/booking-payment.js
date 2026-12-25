@@ -24,31 +24,32 @@ function heldHTML(d) {
       <div><dt>${T('หมายเลขการจอง')}</dt><dd class="cn-mono">${esc(d.refNo)}</dd></div>
       <div><dt>${T('ร้าน')}</dt><dd>${esc(shop)}</dd></div>
       <div><dt>${T('รถ')}</dt><dd>${bikes} · ${daysText(d.rentalDays)}</dd></div>
-      <div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div>
+      ${d.partOf ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(d.partOf.ref)}</dd></div><div><dt>${T('เริ่มวันที่ต่อ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd><b>${atTh(d.returnAt)} ${T('น.')}</b></dd></div>` : `<div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div>`}
       ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}</dl>
     <div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100 }, { paid: f.status === 'paid', money: bahtExact })
     : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}
       </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
-  const again = `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
+  const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
+  const again = root || `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
   if (d.status === 'awaiting_payment') {
-    return `<h2 class="cn-h3">${T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>
+    return `<h2 class="cn-h3">${d.partOf ? T('จ่ายค่าจองของวันที่ต่อ') : T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>
       <div class="cn-warnbox">${icon('clock')}<span><b>${T('เหลือเวลา')} <span class="cn-mono" data-left role="timer">${left(Math.ceil(f.leftSeconds))}</span></b>
-        ${T('กันรถไว้ให้ถึง {time} น. ถ้าไม่จ่ายภายในเวลานี้ รถจะกลับไปให้คนอื่นจอง', { time: esc(thaiClock(f.expiresAt)) })}</span></div>
+        ${T('กันรถไว้ให้ถึง {time} น. ถ้าไม่จ่ายภายในเวลานี้ รถจะกลับไปให้คนอื่นจอง', { time: esc(thaiClock(f.expiresAt)) })}${d.partOf ? ` ${still}` : ''}</span></div>
       ${facts}
-      <p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>
+      ${d.partOf ? `<p class="cn-warnline">${icon('alert')}<span>${T('จ่ายแล้ววันที่ต่อยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง แม้คืนรถก่อน')}</span></p><p class="cn-muted">${T('จ่ายแล้วใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อน ไม่มี PIN ใหม่')}</p>` : `<p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>`}
       <div class="cn-book__next">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
         : `<p class="cn-muted">${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}</p>`}
-        ${C.btn(T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' })}</div>
+        ${C.btn(d.partOf ? T('ไม่ต่อแล้ว') : T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' })}</div>
       ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}
       <p data-payment-message role="alert"></p>`;
   }
   if (d.status === 'payment_expired') {
-    return `<div class="cn-warnbox is-bad">${icon('clock')}<span><b>${T('หมดเวลาจ่ายแล้ว')}</b> ${T('ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้')}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
+    return `<div class="cn-warnbox is-bad">${icon('clock')}<span><b>${T('หมดเวลาจ่ายแล้ว')}</b> ${T('ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้')}${d.partOf ? ` ${still}` : ''}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
   }
   if (d.status === 'cancelled' && f.status === 'unpaid') {
-    return `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('การจองนี้ถูกยกเลิกแล้ว')}</b> ${T('ยังไม่ได้จ่ายค่าจอง จึงไม่มียอดที่ต้องคืน')}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
+    return `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('การจองนี้ถูกยกเลิกแล้ว')}</b> ${T('ยังไม่ได้จ่ายค่าจอง จึงไม่มียอดที่ต้องคืน')}${d.partOf ? ` ${still}` : ''}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
   }
-  return `<h2 class="cn-h3">${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(f.paidAmount / 100) })}</h2>${facts}<div class="cn-book__next"><a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.refNo)}">${T('ดูการจอง')}</a></div>`;
+  return `<h2 class="cn-h3">${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(f.paidAmount / 100) })}</h2>${facts}<div class="cn-book__next"><a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf?.ref ?? d.refNo)}">${T('ดูการจอง')}</a></div>`;
 }
 
 const oldPaymentHTML = (data, ref) => {
@@ -111,8 +112,8 @@ export default {
       if (pay) {
         busy = pay.disabled = true;
         try {
-          await store.simulatePayment(id);
-          if (open) app.go(`trips/${id}?new=1`);
+          const b = await store.simulatePayment(id);
+          if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`);
         } catch (err) {
           if (!open) return;
           if (err.status === 409) { seen = 'gone'; await load(); toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }

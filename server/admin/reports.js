@@ -32,13 +32,14 @@ export function mountReports(r, { db, as }) {
     /* the bookings of the report, with what the report needs of each */
     const rows = (from, to) => tx`
       select b.id, b.shop_id, s.city_id, b.status, b.cancelled_by, b.moved_to_booking_id, b.created_at, b.cancelled_at, b.pick_at,
-             b.total_amount, b.commission_amount
+             b.total_amount, b.commission_amount, b.rental_id is null as rental   -- days past the free ones add to the money, not to the count (0100)
       from booking.bookings b join shop.shops s on s.id = b.shop_id
       where b.archived_at is null and not b.unconfirmed and b.status <> 'awaiting_payment' and b.created_at >= ${from} and b.created_at < ${to} ${city}
+        and not (b.rental_id is not null and b.status in ('returned', 'cancelled') and b.returned_at is null)   -- never begun, or cancelled: neither
         and not (b.status = 'cancelled' and b.cancelled_by = 'platform'
                  and not exists (select 1 from booking.booking_events e where e.booking_id = b.id and e.kind = 'cancelled' and e.actor_type = 'platform'))`;
     const sum = (from, to) => tx`
-      select count(*)::int as bookings, count(*) filter (where status = 'cancelled')::int as cancelled,
+      select count(*) filter (where rental)::int as bookings, count(*) filter (where status = 'cancelled')::int as cancelled,
              count(*) filter (where status = 'no_show')::int as no_show,
              coalesce(sum(total_amount) filter (where status <> 'cancelled'), 0) / 100 as value,
              coalesce(sum(commission_amount) filter (where status <> 'cancelled'), 0) / 100 as commission
@@ -56,7 +57,7 @@ export function mountReports(r, { db, as }) {
       tx`select city_id as id, ${FEES} from (${paidFees(range.from, range.to)}) x group by 1`]);
     const [[totals], [previous]] = await Promise.all([sum(range.from, range.to), sum(range.prevFrom, range.prevTo)]);
     const months = await tx`
-      select to_char(m, 'YYYY-MM') as month, count(x.id)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
+      select to_char(m, 'YYYY-MM') as month, count(x.id) filter (where x.rental)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
              coalesce(sum(x.total_amount) filter (where x.status <> 'cancelled'), 0) / 100 as value
       from generate_series((${start})::date, (now() at time zone 'Asia/Bangkok')::date, interval '1 month') m
       left join (${rows(range.from, range.to)}) x on date_trunc('month', x.created_at at time zone 'Asia/Bangkok') = m
@@ -64,10 +65,10 @@ export function mountReports(r, { db, as }) {
     const byCity = await tx`
       select ci.id, ci.name_th, ci.name_en,
              (select count(*) from shop.shops s2 where s2.city_id = ci.id and s2.status = 'active' and s2.archived_at is null)::int as shops,
-             count(x.id)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
+             count(x.id) filter (where x.rental)::int as bookings, count(x.id) filter (where x.status = 'cancelled')::int as cancelled,
              coalesce(sum(x.total_amount) filter (where x.status <> 'cancelled'), 0) / 100 as value
       from (${rows(range.from, range.to)}) x join catalog.cities ci on ci.id = x.city_id
-      group by ci.id order by count(x.id) desc, ci.name_th`;
+      group by ci.id order by count(x.id) filter (where x.rental) desc, ci.name_th`;
     const [cancel] = await tx`
       select count(*) filter (where status = 'cancelled' and moved_to_booking_id is null and cancelled_by = 'guest')::int as guest,
              count(*) filter (where status = 'cancelled' and moved_to_booking_id is not null and cancelled_by is distinct from 'shop')::int as moved,
@@ -80,7 +81,7 @@ export function mountReports(r, { db, as }) {
     /* the shops that cancelled most themselves, with how much of their bookings that is */
     const shops = await tx`
       select s.id, s.name_th, ci.name_th as city, count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop')::int as cancelled,
-             count(*)::int as bookings
+             count(*) filter (where x.rental)::int as bookings
       from (${rows(range.from, range.to)}) x join shop.shops s on s.id = x.shop_id left join catalog.cities ci on ci.id = s.city_id
       group by s.id, ci.name_th having count(*) filter (where x.status = 'cancelled' and x.cancelled_by = 'shop') > 0
       order by 4 desc, 5 desc limit 5`;

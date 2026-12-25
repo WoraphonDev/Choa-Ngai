@@ -156,10 +156,20 @@ export const availOf = (l, MODELS) => ({
 /** a booking's extensions (server: src/data/extension.js extensionOf) in baht, with days and clocks as the pages show them */
 const extOf = (x) => {
   if (!x) return null;
-  const one = (e) => e && { id: e.id, status: e.status, days: e.days, amount: baht(e.totalAmount), to: thaiDay(e.returnAt), drop: thaiClock(e.returnAt), wasTo: thaiDay(e.fromAt), wasDrop: thaiClock(e.fromAt), lines: e.lines };
+  const one = (e) => e && { id: e.id, status: e.status, days: e.days, amount: baht(e.totalAmount), to: thaiDay(e.returnAt), drop: thaiClock(e.returnAt), wasTo: thaiDay(e.fromAt), wasDrop: thaiClock(e.fromAt), lines: e.lines, over: e.overDays > 0 ? { days: e.overDays, to: thaiDay(e.overReturnAt), drop: thaiClock(e.overReturnAt) } : null };
   return { freeLeft: x.freeLeft, usedDays: x.usedDays, amount: baht(x.amount), was: x.returnWas ? [thaiDay(x.returnWas), thaiClock(x.returnWas)] : null, waiting: one(x.waiting), last: one(x.last),
     noPaper: x.accepted.filter((e) => !e.onPaper).reduce((n, e) => n + baht(e.totalAmount), 0) };   // on no tax invoice yet
 };
+/** days past the free ones (0100): on a rental's first booking its parts, the one being paid for and the one the shop's yes left to book;
+    on a part, whose it is. more: what was added to this rental, beside its own total */
+const spanOf = (x) => ({ from: thaiDay(x.pickAt), pick: thaiClock(x.pickAt), to: thaiDay(x.returnAt), drop: thaiClock(x.returnAt), days: x.rentalDays });
+const partsIn = (b) => ({
+  partOf: b.partOf ? { id: b.partOf.ref, to: thaiDay(b.partOf.returnAt), drop: thaiClock(b.partOf.returnAt) } : null,
+  parts: (b.parts || []).map((x) => ({ id: x.refNo, ...spanOf(x), total: baht(x.totalAmount), status: STATUS[x.status] || x.status, unused: x.unused, commission: baht(x.commissionAmount), plus: x.plus ? x.plus.amount / 100 : 0 })),
+  added: { days: b.added?.days || 0, amount: baht(b.added?.amount || 0) }, more: baht((b.extension?.amount || 0) + (b.added?.amount || 0)),
+  partWaiting: b.partWaiting ? { id: b.partWaiting.refNo, ...spanOf(b.partWaiting) } : null,
+  partOffer: b.partOffer ? { to: thaiDay(b.partOffer.returnAt), drop: thaiClock(b.partOffer.returnAt), days: b.partOffer.days } : null,
+});
 /** a booking from the API → the store's booking */
 export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
@@ -168,7 +178,8 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   shopPhone: b.shopPhone || '', shopContact: b.shopContact || null,   // only while the booking is confirmed, out or returned
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
-  from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays + (b.extension?.usedDays || 0),
+  from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays + (b.extension?.usedDays || 0) + (b.added?.days || 0),
+  ...partsIn(b),
   bookedDays: b.rentalDays, ext: extOf(b.extension), extendOpen: !!b.extendOpen,   // days: until the return as it is now; every amount below is of the booked ones, and ext.amount beside them (0099)
   lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
   addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),

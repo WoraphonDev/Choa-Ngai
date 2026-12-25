@@ -32,6 +32,8 @@ const SELF = {
     body: `${shopOf(b, en)} · ${b.refNo}${x.cancelFee ? ` · Cancellation fee ${baht(x.cancelFee)}` : ' · No cancellation fee'}${feeWords(x.fee, en)}` }
     : { title: b.cancelledBy === 'shop' ? `${b.shopName} ยกเลิกการจองของคุณ` : 'ยกเลิกการจองแล้ว',
       body: `${b.shopName} · ${b.refNo}${x.cancelFee ? ` · ค่ายกเลิก ${baht(x.cancelFee)}` : ' · ไม่มีค่ายกเลิก'}${feeWords(x.fee, en)}` }),
+  part_added: (b, en, { extension: e }) => (en ? { title: 'Your rental is longer', body: `Return ${when(e.returnAt, en)} · Pay ${baht(e.amount)} more at the shop` }
+    : { title: 'จองวันที่ต่อเพิ่มแล้ว', body: `คืนรถ ${when(e.returnAt)} · จ่ายที่ร้านเพิ่ม ${baht(e.amount)}` }),
   addons_added: (b, en, x) => (en ? { title: 'Add-ons added', body: `${shopOf(b, en)} · ${(x.added || []).map((a) => a.nameEn || a.name).join(', ')} · Pay at the shop ${baht(x.addedAmount || 0)}` }
     : { title: 'เพิ่มบริการเสริมแล้ว', body: `${b.shopName} · ${(x.added || []).map((a) => a.name).join(', ')} · จ่ายที่ร้าน ${baht(x.addedAmount || 0)}` }),
   overbooked: (b, en) => (en ? { title: `${shopOf(b, en)} can't confirm your bike yet`, body: 'Cancel for free, or move to another shop with bikes free, from your booking' }
