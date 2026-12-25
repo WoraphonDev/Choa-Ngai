@@ -19,13 +19,12 @@ const KEPT = {
   'deploy/README.md': /WoraphonDev\/Choa-Ngai\.git/,   // the repo's address, which is not renamed
 };
 /* cannot import brand.js, so the name is typed in them: they must say the same one */
-const TYPED = ['.env.example', 'deploy/.env.example', 'deploy/README.md', 'README.md', 'db/seed/demo.sql'];
-/* the picture guide's page is made by scripts/customer-guide/make.sh together with its pictures: once that has run, drop this line and add the page to TYPED */
-const LATER = /^public\/guide\//;
+const TYPED = ['.env.example', 'deploy/.env.example', 'deploy/README.md', 'README.md', 'db/seed/demo.sql',
+  'public/guide/index.html'];   // the picture guide, written by scripts/customer-guide/make.sh
 
 const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'src', 'server', 'public', 'partner', 'admin', 'index.html', 'mock-pms',
   'db/migrations', 'db/seed', 'scripts/seed', 'scripts/customer-guide', 'vite.config.js', ...TYPED], { cwd: ROOT, encoding: 'utf8' })
-  .split('\0').filter((f) => /\.(m?js|html|css|json|sql|md|svg|txt|webmanifest|example)$/.test(f) && !/(^server\/test\/|\.test\.js$)/.test(f) && !LATER.test(f) && existsSync(ROOT + f));
+  .split('\0').filter((f) => /\.(m?js|html|css|json|sql|md|svg|txt|webmanifest|example)$/.test(f) && !/(^server\/test\/|\.test\.js$)/.test(f) && existsSync(ROOT + f));
 const blank = (s) => s.replace(/[^\n]/g, ' ');   // keeps the line numbers
 /** the file without its comments */
 function shown(f) {

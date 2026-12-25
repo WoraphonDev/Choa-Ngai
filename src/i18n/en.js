@@ -1975,6 +1975,8 @@ export default {
   "<b>วันใหม่พ้นเวลายกเลิกฟรีแล้ว</b> เปลี่ยนแล้วจะเปลี่ยนวันอีกไม่ได้ และยกเลิกแล้วไม่ได้ค่าจองคืน": "<b>Free cancellation is already over for these dates</b> You won't be able to change them again, and the booking fee is not refunded if you cancel",
   "กันวันใหม่ไว้แล้ว จ่ายส่วนต่างเพื่อเปลี่ยนวัน": "We're holding the new days. Pay the difference to change your dates",
   /* the price with the booking fee in it, everywhere (KickRent 3.4) */
+  "ลดค่าจองวันที่ต่อ {n} บาท": "Added days: ฿{n} off the booking fee",
+  "ลดค่าจองวันที่ต่อ {amount}": "Added days: {amount} off the booking fee",
   "ลดค่าจองลูกค้าเดิม {n} บาท": "Returning customer: ฿{n} off the booking fee",
   "ลดค่าจองลูกค้าเดิม {amount}": "Returning customer: {amount} off the booking fee",
   "ค่าเช่า": "Rental",
