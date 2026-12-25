@@ -17,7 +17,7 @@ import { dayPrice, loadProblem, shopTooShort } from '../../../page-words.js';
 const PAGE = 6;
 const blank = () => ({ price: null, plan: [], types: [], gears: [], score: [], fac: [] });   // types: the groups of catalog.js KINDS · gears: ['auto'] or nothing · score: one at most
 /* kept between visits, so coming back from a shop shows the same list */
-const view = { sort: 'rec', page: 1, f: blank(), typeFromLink: '', map: false, follow: true, area: null, moreFac: false };   // area: the part of the map being searched
+const view = { sort: 'rec', page: 1, f: blank(), map: false, follow: true, area: null, moreFac: false };   // area: the part of the map being searched
 const AD_EVERY = 4;   // a sponsored place on top of the list, after the second shop, then after every fourth
 /** n = how many shops are above the place */
 const isAdSpot = (n) => n === 2 || (n > 2 && (n - 2) % AD_EVERY === 0);
@@ -34,6 +34,9 @@ const MORE_FAC = Object.keys(FACILITIES).filter((k) => !TOP_FAC.includes(k));
 const filterName = (g, v) => ({ plan: () => PLAN_F.find(([id]) => id === v)?.[1], types: () => KINDS.find(([id]) => id === v)?.[1], gears: () => T('เฉพาะเกียร์ออโต้'),
   score: () => T('คะแนน {n} ขึ้นไป', { n: v }), fac: () => facLabel(v), price: () => `${baht(view.f.price[0])} – ${baht(view.f.price[1])}` })[g]() ?? v;
 
+/* a link's kinds of bikes are taken once for each time it is opened: the page's place in the browser's history is marked, so coming Back
+   to it from a shop keeps what was picked since, while the same link pressed again, or a reload, filters again */
+const VISIT = Math.random().toString(36).slice(2);
 /** Take the search from the address (a shared link) into the store, once per change. */
 function sync(route) {
   const q = route?.query; if (!q) return;
@@ -43,8 +46,10 @@ function sync(route) {
   if (!/^\d{4}-\d\d-\d\d$/.test(next.from) || next.from < t) next.from = s.from >= t ? s.from : t;
   if (!/^\d{4}-\d\d-\d\d$/.test(next.to) || next.to < next.from) next.to = iso(addDays(next.from, 3));
   if (['city', 'from', 'to', 'pick', 'drop'].some((k) => next[k] !== s[k])) store.setSearch(next);
-  const type = q.get('type') || '';
-  if (type !== view.typeFromLink) { view.typeFromLink = type; if (type) { view.f = { ...blank(), types: kindsFromLink(type) }; view.page = 1; } }
+  if (q.get('type') && history.state?.cnTyped !== VISIT) {
+    history.replaceState({ ...history.state, cnTyped: VISIT }, '');
+    view.f = { ...blank(), types: kindsFromLink(q.get('type')) }; view.page = 1;
+  }
 }
 
 /** Shops for a search and a set of filters → [{ shop, offers: [{ line, model, left, best }], soldOut }] */
@@ -65,10 +70,10 @@ function compute(s, f) {
     if (s.city && shop.city !== s.city) continue;
     if (f.score.length && shop.score < Math.min(...f.score.map(Number))) continue;
     if (f.fac.some((k) => !shop.facilities.includes(k))) continue;
-    const matched = store.avail(shop, s).filter((a) => (!f.types.length || kindsOf(a.model).some((k) => f.types.includes(k))) && (!f.gears.length || f.gears.includes(a.model.gear)));
+    const all = store.avail(shop, s), matched = all.filter((a) => (!f.types.length || kindsOf(a.model).some((k) => f.types.includes(k))) && (!f.gears.length || f.gears.includes(a.model.gear)));
     if (!matched.length) continue;
     const open = matched.filter((a) => a.left > 0);
-    if (!open.length) { if (!f.price && !f.plan.length) out.push({ shop, offers: [], soldOut: true, minDays: shopTooShort(matched, store.days()) }); continue; }
+    if (!open.length) { if (!f.price && !f.plan.length) out.push({ shop, offers: [], soldOut: true, others: all.some((a) => a.left > 0), minDays: shopTooShort(matched, store.days()) }); continue; }   // others: only the bikes asked for are gone
     const offers = open.map((a) => {
       const plans = a.plans.filter((p) => (!f.plan.includes('free') || p.id !== 'nonref') && (!f.plan.includes('full') || p.id === 'full'));
       const best = [...plans].sort((x, y) => x.payTotal - y.payTotal)[0];
@@ -85,6 +90,8 @@ function compute(s, f) {
   return [...(by ? free.sort(by) : byRecommended(free, (r) => r.shop)), ...out.filter((r) => r.soldOut)];
 }
 const free = (s, f) => compute(s, f).filter((r) => !r.soldOut).length;
+/** the best of the nearest destinations for the same days and the same filters; a place with none is left out */
+const nearby = (s) => (PLACES.find((p) => p.city === s.city)?.nearby || []).slice(0, 2).map((n) => ({ n, best: compute({ ...s, city: n.city }, view.f).filter((r) => !r.soldOut).slice(0, 2) })).filter((x) => x.best.length);
 /** How many shops have it among those the other filters leave (the number beside each filter). Groups of bikes and scores are one or
     another, so theirs is counted alone; services add up, so theirs comes on top of the ones picked. */
 const countWith = (s, g, v) => free(s, { ...view.f, [g]: g === 'fac' || g === 'plan' ? [...new Set([...view.f[g], v])] : [v] });
@@ -111,7 +118,7 @@ const pickedHTML = () => { const on = Object.entries(view.f).flatMap(([g, v]) =>
   return on.map(([g, v]) => { const name = esc(filterName(g, v)); return `<button type="button" class="gk-chip" data-off="${g}:${esc(v)}" aria-label="${T('เอาออก: {what}', { what: name })}"><span>${name}</span>${icon('close')}</button>`; }).join(''); };
 
 /* ad: false, or where the sponsored place is ('search_top' above the list, 'search_inline' between shops) */
-function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) {
+function card({ shop, offers, soldOut, others, minDays }, s, days, { ad = false } = {}) {
   const o = offers[0], city = cityOf(shop.city);
   const href = `#/search/${shop.id}`;
   const more = offers.length - 1;
@@ -135,7 +142,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
           <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => esc(facLabel(k))).join(' · ')}</p>
           ${o.left <= 2 ? `<p class="cn-left">${icon('zap')}${T(o.left === 1 ? 'เหลือเพียง {n} คันในราคานี้·1' : 'เหลือเพียง {n} คันในราคานี้', { n: o.left })}</p>` : ''}
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
-        : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : minDays ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
+        : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : minDays && others ? T('รุ่นที่คุณกรองไว้ต้องเช่าอย่างน้อย {n} วันในวันรับรถนี้ ร้านยังมีรุ่นอื่นว่าง', { n: minDays }) : others ? T('รุ่นที่คุณกรองไว้เต็มในวันที่เลือก ร้านยังมีรุ่นอื่นว่าง') : minDays ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
         <div class="cn-res__buy">
           ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b></span><small>${baht(o.best.payPerDay)}${T('/วัน')} · ${priceWords(shop, o.best.total, o.best)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}${savedTag(o.best.feeSaved)}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`
@@ -149,7 +156,7 @@ function card({ shop, offers, soldOut, minDays }, s, days, { ad = false } = {}) 
 /* a drawn stand-in for the map until the real one is asked for (it loads a large library) */
 const MAP_ART = `<svg class="cn-mapcard__art" viewBox="0 0 260 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="260" height="120" fill="#e3ede6"/><path d="M-10 88 C40 70 62 112 122 94 S212 60 270 80 V130 H-10z" fill="#bcdfe9"/><path d="M0 30 L260 52 M40 0 L70 120 M150 0 L132 120 M200 0 L226 120 M0 72 L110 60 L260 18" stroke="#fff" stroke-width="5" fill="none"/><path d="M0 30 L260 52 M150 0 L132 120" stroke="#f3d27a" stroke-width="2" fill="none"/><g style="fill:var(--gk-accent)"><circle cx="92" cy="44" r="7"/><circle cx="176" cy="66" r="7"/><circle cx="214" cy="30" r="5" opacity=".6"/><circle cx="52" cy="80" r="5" opacity=".6"/></g></svg>`;
 
-export const searchParts = { view, blank, compute, countWith, offered, sync, filtersHTML, pickedHTML };   // for search-filters.test.js
+export const searchParts = { view, blank, compute, card, nearby, countWith, offered, sync, filtersHTML, pickedHTML };   // for search-filters.test.js
 
 export default {
   head: (sub, app, route) => {
@@ -218,7 +225,7 @@ export default {
     let pager = null;
     const listEl = el.querySelector('#cn-list'), countEl = el.querySelector('#cn-count'), noteEl = el.querySelector('#cn-note');
     const sliders = new Set();
-    let ads = [], map = null, mapRun = 0, pins = [], watch = null;
+    let ads = [], map = null, mapRun = 0, mapWait = false, pins = [], watch = null;
     const mapEl = el.querySelector('#cn-map'), mapWrap = el.querySelector('#cn-mv'), clearArea = el.querySelector('#cn-area-clear'), miniEl = el.querySelector('#cn-mv-list');
     let mapBackground = [];
     const blockMapBackground = (blocked) => {
@@ -234,16 +241,16 @@ export default {
     off.push(() => { ads.forEach((a) => a?.destroy?.()); watch?.disconnect(); mapRun++; map?.destroy(); view.map = false; view.area = null; blockMapBackground(false); document.documentElement.classList.remove('cn-mapopen'); });
     const pickMini = (id, scroll) => miniEl.querySelectorAll('.cn-mini').forEach((c) => { const on = c.dataset.shop === id; c.classList.toggle('is-picked', on); if (on && scroll) c.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); });
     /* the shops beside the map: small cards, every one of them (no pages here) */
-    const mini = ({ shop, offers, minDays }) => { const o = offers[0]; return `<a class="cn-mini ${o ? '' : 'is-sold'}" href="#/search/${shop.id}" data-shop="${shop.id}">
+    const mini = ({ shop, offers, others, minDays }) => { const o = offers[0]; return `<a class="cn-mini ${o ? '' : 'is-sold'}" href="#/search/${shop.id}" data-shop="${shop.id}">
       <img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy">
-      <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(shop.name)}</b><span class="cn-score__n">${shop.score.toFixed(1)}</span></span>
-        <small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)} · ${shop.reviews} ${T('รีวิว')}</small>
-        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b><small>${daysText(days)}</small></span>${o.best.feeSaved ? `<small>${savedWords(o.best.feeSaved)}</small>` : ''}` : minDays ? `<small>${T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays })}</small>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
+      <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(shop.name)}</b>${shop.reviews ? `<span class="cn-score__n">${shop.score.toFixed(1)}</span>` : scoreBox(0, 0, { size: 'sm' })}</span>
+        <small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)}${shop.reviews ? ` · ${shop.reviews} ${T('รีวิว')}` : ''}</small>
+        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b><small>${daysText(days)}</small></span>${o.best.feeSaved ? `<small>${savedWords(o.best.feeSaved)}</small>` : ''}` : minDays ? `<small>${T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays })}</small>` : others ? `<small>${T('รุ่นที่คุณกรองไว้เต็ม มีรุ่นอื่นว่าง')}</small>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
 
     /* the map: one pin per shop; a pin picks the shop's card in the list and opens the same card over the map.
        It stays while filters change (pins are swapped in place); moving it searches the part on screen. */
     const points = () => pins.map((r) => { const o = r.offers[0], sh = r.shop; return {
-      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.payTotal)}` : `${sh.name} (${r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : T('รถเต็ม')})`, tone: o ? '' : 'sold',
+      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.payTotal)}` : `${sh.name} (${r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : r.others ? T('รุ่นที่กรองไว้เต็ม') : T('รถเต็ม')})`, tone: o ? '' : 'sold',
       /* a phone shows the picked shop's card along the lower edge, so a pop-up over the small map would only repeat it */
       html: innerWidth <= 760 ? '' : mini(r),
     }; });
@@ -251,17 +258,21 @@ export default {
       mapWrap.hidden = !view.map;
       document.documentElement.classList.toggle('cn-mapopen', view.map);
       blockMapBackground(view.map);
-      if (!view.map) { mapRun++; map?.destroy(); map = null; return; }
+      if (!view.map) { mapRun++; mapWait = false; map?.destroy(); map = null; return; }
       const openN = list.filter((r) => !r.soldOut).length, c0 = cityOf(s.city);
       mapWrap.querySelector('#cn-mv-count').innerHTML = `${view.area ? T('บริเวณที่เห็นบนแผนที่') : c0 ? esc(c0.name) : T('ทุกจุดหมาย')}: ${T('{n} ร้านที่มีรถว่าง', { n: `<em>${esc(openN)}</em>` })}`;
       miniEl.innerHTML = list.length ? list.map(mini).join('') : `<p class="cn-mv__empty">${T('ไม่มีร้านในบริเวณนี้ ลองเลื่อนหรือย่อแผนที่')}</p>`;
       if (map) { map.setPoints(points(), { fit: !view.area }); return; }
+      if (!mapWait) startMap();   // on its way: it takes the pins of the moment when it is there
+    };
+    const startMap = () => {
       const run = ++mapRun, city = cityOf(s.city);
-      mapEl.innerHTML = '';
+      mapWait = true; mapEl.innerHTML = '';
       shopMap(mapEl, { points: points(), centre: city ? { at: city.at, name: city.centre } : null, zoom: city ? 12 : 5, cooperative: false, pad: () => (innerWidth <= 760 ? { bottom: 190, left: 40, right: 40 } : {}),
         onPick: (id) => pickMini(id, true),
         onMove: (area) => { if (!view.follow) return; view.area = area; view.page = 1; draw(); } })
-        .then((m) => { if (run !== mapRun) m.destroy(); else { map = m; m.setPoints(points(), { fit: !view.area }); } }).catch(() => run === mapRun && mapFailed(mapEl));
+        .then((m) => { if (run !== mapRun) { m.destroy(); return; } mapWait = false; map = m; m.setPoints(points(), { fit: !view.area }); })
+        .catch(() => { if (run === mapRun) mapFailed(mapEl, startMap); });   // the wait stays on: only its button tries again, not every filter
     };
 
     /* the search box on top: a new search is a new address, so Back returns to the old one */
@@ -325,9 +336,8 @@ export default {
       drawMap();
       /* few shops here: the best of the nearest destinations for the same dates, so the page is not a dead end */
       const nearEl = el.querySelector('#cn-near');
-      const around = !within && s.city && list.length <= 4 && view.page === 1 ? (PLACES.find((p) => p.city === s.city)?.nearby || []).slice(0, 2) : [];
-      nearEl.innerHTML = around.map((n) => {
-        const best = compute({ ...s, city: n.city }, blank()).filter((r) => !r.soldOut).slice(0, 2); if (!best.length) return '';
+      const around = !within && s.city && list.length <= 4 && view.page === 1 ? nearby(s) : [];
+      nearEl.innerHTML = around.map(({ n, best }) => {
         return `<section class="cn-alsonear"><div class="cn-alsonear__head"><h3>${T('ร้านใน{place}สำหรับวันที่เดียวกัน', { place: esc(pickName(n.name.th, n.name.en)) })}</h3><span>${T('ห่างจาก{place} {km} กม.', { place: esc(city.name), km: n.km.toLocaleString('en-US') })}</span><a href="#/search" data-go-city="${n.city}">${T('ดูทั้งหมดใน{place}', { place: esc(pickName(n.name.th, n.name.en)) })}${icon('chevR')}</a></div>
           <div class="cn-list">${best.map((r) => card(r, { ...s, city: n.city }, days)).join('')}</div></section>`;
       }).join('');
@@ -365,13 +375,21 @@ export default {
       box.querySelectorAll('[data-v]').forEach((b) => { const v = b.dataset.v; if (!v) return; b.hidden = v !== now && !offered(s, 'score', v); b.classList.toggle('is-none', ready && v !== now && !countWith(s, 'score', v)); });
       root.querySelectorAll('[data-group]').forEach((x) => { x.hidden = ![...x.querySelectorAll('.cn-chk, [data-score] [data-v]:not([data-v=""])')].some((y) => !y.hidden); });
     };
-    const wireScore = (box) => C.bindSeg(box, (name, v) => { view.f.score = v ? [v] : []; view.page = 1; draw(); });
+    /* a filter pressed far down its column can leave a list that ended above the screen: come up just enough to see its last shop.
+       While any of the list is in sight the page stays where it is. */
+    const redraw = (from) => {
+      view.page = 1; draw();
+      if (!from.closest('.cn-side') || view.map) return;
+      const top = (document.querySelector('.gk-top')?.offsetHeight || 0) + 12, shops = listEl.querySelectorAll('.cn-res'), rows = shops.length ? [...shops] : [...listEl.children], seen = rows.some((x) => { const b = x.getBoundingClientRect(); return Math.min(b.bottom, innerHeight) - Math.max(b.top, top) >= Math.min(120, b.height); });
+      const last = seen ? null : rows.at(-1)?.getBoundingClientRect(); if (last) scrollBy({ top: last.top - top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    };
+    const wireScore = (box) => C.bindSeg(box, (name, v) => { view.f.score = v ? [v] : []; redraw(box); });
 
     /* filters: the same panel in the side column and, on a phone, in a bottom sheet */
     const wire = (root) => {
       const slider = C.rangeSlider(root.querySelector('[data-price]'), {
         ...PRICE, value: view.f.price || [PRICE.min, PRICE.max], minGap: 100, format: baht, label: T('งบประมาณต่อวัน'), histogram: priceBars(s),
-        onChange: ([lo, hi]) => { view.f.price = lo <= PRICE.min && hi >= PRICE.max ? null : [lo, hi]; view.page = 1; draw(); },
+        onChange: ([lo, hi]) => { view.f.price = lo <= PRICE.min && hi >= PRICE.max ? null : [lo, hi]; redraw(root); },
       });
       sliders.add(slider);
       const ac = new AbortController();
@@ -379,19 +397,19 @@ export default {
         const g = e.target.dataset?.g; if (!g) return;
         view.f[g] = e.target.checked ? [...new Set([...view.f[g], e.target.value])] : view.f[g].filter((x) => x !== e.target.value);
         if (g === 'fac' && MORE_FAC.includes(e.target.value)) view.moreFac = true;   // one let go of stays where it is
-        view.page = 1; draw();
+        redraw(root);
       }, { signal: ac.signal });
       root.addEventListener('click', (e) => {
-        if (e.target.closest('[data-clear]')) clear();
+        if (e.target.closest('[data-clear]')) clear(root);
         else if (e.target.closest('[data-more]')) { view.moreFac = !view.moreFac; document.querySelectorAll('.cn-filters__in').forEach(paintCounts); }
       }, { signal: ac.signal });
       wireScore(root.querySelector('[data-score]')); paintCounts(root);
       return () => { ac.abort(); slider?.destroy?.(); sliders.delete(slider); };
     };
-    const clear = () => {
-      view.f = blank(); view.page = 1;
+    const clear = (from = listEl) => {
+      view.f = blank();
       sliders.forEach((sl) => sl?.set?.([PRICE.min, PRICE.max], { silent: true }));
-      draw();
+      redraw(from);
     };
     el.querySelector('#cn-picked').addEventListener('click', (e) => {
       const b = e.target.closest('[data-off]'); if (!b) return;

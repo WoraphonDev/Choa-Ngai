@@ -2117,4 +2117,8 @@ export default {
   'คะแนน {n} ขึ้นไป': 'Rated {n} and up',
   'ตัวกรองที่เลือกอยู่': 'Filters in use',
   'ที่นั่ง': 'Seats',
+  'รุ่นที่คุณกรองไว้เต็มในวันที่เลือก ร้านยังมีรุ่นอื่นว่าง': 'The bikes you filtered for are sold out for your dates. This shop has other models free',
+  'รุ่นที่คุณกรองไว้ต้องเช่าอย่างน้อย {n} วันในวันรับรถนี้ ร้านยังมีรุ่นอื่นว่าง': 'The bikes you filtered for need at least {n} days from this pick-up date. This shop has other models free',
+  'รุ่นที่คุณกรองไว้เต็ม มีรุ่นอื่นว่าง': 'Your filtered bikes are sold out, others free',
+  'รุ่นที่กรองไว้เต็ม': 'Filtered bikes sold out',
 };

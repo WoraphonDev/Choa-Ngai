@@ -103,13 +103,13 @@ const ART = {
 const STUDIO = [['#f4f1ff', '#e3ddff'], ['#fff2e8', '#ffdcc4'], ['#eaf7f2', '#cdeee2'], ['#eef3ff', '#d7e2ff']];
 const PLACE_SCENES = { beach: ['beach', 'studio', 'hills', 'city'], hills: ['hills', 'studio', 'city', 'night'], city: ['city', 'studio', 'night', 'hills'] };
 
-/** The v-th photo of a bike. type: scooter · cub · maxi · sport · naked · adventure · classic */
+/** The v-th photo of a bike. type: scooter · cub · maxi · sport · naked · adventure · classic; any other type (an ATV) gets the place alone, never another kind of bike */
 export function bikePhoto({ type, color, scene = 'city', hue = 0 }, v = 0) {
   const sc = (PLACE_SCENES[scene] || PLACE_SCENES.city)[v % 4];
   const [a, b] = STUDIO[(hue + v) % STUDIO.length];
   const flip = v === 2 ? ' transform="translate(400 0) scale(-1 1)"' : '';
   const zoom = v === 3 ? ' transform="translate(-60 -70) scale(1.3)"' : '';
-  return uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600">${SCENES[sc](a, b)}<g${flip}><g${zoom}>${(ART[type] || ART.scooter)(color)}</g></g></svg>`);
+  return uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600">${SCENES[sc](a, b)}<g${flip}><g${zoom}>${ART[type]?.(color) ?? ''}</g></g></svg>`);
 }
 
 export const bikePhotos = (bike, n = 4) => Array.from({ length: n }, (_, v) => ({ src: bikePhoto(bike, v), alt: v ? '' : bike.model }));
@@ -117,5 +117,5 @@ export const bikePhotos = (bike, n = 4) => Array.from({ length: n }, (_, v) => (
 /** A place rather than a bike: the scene with a small bike parked in it (destination tiles, banners). */
 export function scenePhoto(scene = 'city', { type = 'scooter', color = '#e23b3b', hue = 0 } = {}) {
   const [a, b] = STUDIO[hue % STUDIO.length];
-  return uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600">${(SCENES[scene] || SCENES.city)(a, b)}<g transform="translate(196 150) scale(.42)">${(ART[type] || ART.scooter)(color)}</g></svg>`);
+  return uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="800" height="600">${(SCENES[scene] || SCENES.city)(a, b)}<g transform="translate(196 150) scale(.42)">${ART[type]?.(color) ?? ''}</g></svg>`);
 }

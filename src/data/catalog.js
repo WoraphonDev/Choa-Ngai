@@ -90,7 +90,7 @@ export const bigBike = (m) => !!m.bigLicence || m.cc >= 400;
 export const KINDS = [
   ['small', t('มอเตอร์ไซค์ขนาดเล็ก'), t('ไม่เกิน 125 cc เช่น Scoopy'), 'scoopy'],
   ['mid', t('มอเตอร์ไซค์ขนาดกลาง'), t('126–350 cc เช่น PCX, XMAX'), 'pcx160'],
-  ['big', t('บิ๊กไบค์'), t('เครื่องใหญ่ เช่น Ninja, MT'), 'ninja400'],
+  ['big', t('บิ๊กไบค์'), t('เครื่องใหญ่ เช่น Ninja, MT'), 'mt03'],
   ['offroad', t('วิบาก & แอดเวนเจอร์'), t('ลุยทางดิน ขึ้นดอย เช่น CRF'), 'crf300l'],
   ['atv', 'ATV', '', ''],
 ];   // [code, name, what is in it, the model that pictures it]

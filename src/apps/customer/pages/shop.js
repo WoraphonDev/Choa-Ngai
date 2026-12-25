@@ -91,7 +91,7 @@ export function openShopMap(shop, anchor) {
   modal({ title: shop.name, sub: `${shop.area}, ${cityOf(shop.city).name} · ${T('ห่างจาก{place} {km} กม.', { place: cityOf(shop.city).centre, km: shop.km })}`, size: 'lg', anchor,
     body: C.raw('<div class="cn-mapmodal"></div>'),
     onMount: (el) => { const box = el.querySelector('.cn-mapmodal');
-      shopMap(box, mapOpts(shop)).then((m) => { if (closed) m.destroy(); else { map = m; m.highlight(shop.id); } }).catch(() => box.isConnected && mapFailed(box)); },
+      const start = () => shopMap(box, mapOpts(shop)).then((m) => { if (closed) m.destroy(); else { map = m; m.highlight(shop.id); } }).catch(() => box.isConnected && mapFailed(box, start)); start(); },
     onClose: () => { closed = true; map?.destroy(); } });
 }
 
@@ -627,7 +627,7 @@ export default {
         const io = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       io.disconnect();
-      shopMap(mapBox, mapOpts(shop)).then((m) => { if (gone) m.destroy(); else { map = m; m.highlight(shop.id); } }).catch(() => mapBox.isConnected && mapFailed(mapBox));
+      const start = () => shopMap(mapBox, mapOpts(shop)).then((m) => { if (gone) m.destroy(); else { map = m; m.highlight(shop.id); } }).catch(() => mapBox.isConnected && mapFailed(mapBox, start)); start();
     }, { rootMargin: '300px' });
     io.observe(mapBox); off.push(() => io.disconnect());
 
