@@ -1218,7 +1218,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         /* the person heard about each change of access by email, with the reason; the note-free role change too */
         const sent = await worker`select event_type, payload from sys.outbox where id > ${last} and aggregate_id = ${u.id} and event_type like 'email.staff_%' order by id`;
         assert.deepEqual(sent.map((m) => m.eventType), ['email.staff_added', 'email.staff_role_changed', 'email.staff_removed']);
-        assert.deepEqual([sent[0].payload.to, sent[0].payload.role, sent[0].payload.note, sent[0].payload.by], [EMAIL, 'support', why, 'ทีมงานเช่าง่าย']);
+        assert.deepEqual([sent[0].payload.to, sent[0].payload.role, sent[0].payload.note, sent[0].payload.by], [EMAIL, 'support', why, 'ทีมงาน KickRent']);
         assert.deepEqual([sent[1].payload.fromRole, sent[1].payload.role], ['support', 'admin']);
       } finally {
         await adminDb`update core.platform_staff set archived_at = now() where user_id = ${u.id} and archived_at is null`;   // never left on the team

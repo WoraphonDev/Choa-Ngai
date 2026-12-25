@@ -16,7 +16,7 @@ const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId
 const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${thaiClock(t)}`; };
 const LOG_ICON = { good: 'check', bad: 'alert', warn: 'alert', info: 'refresh' };
 const ERR = {
-  https_only: T('ที่อยู่ PMS ต้องขึ้นต้นด้วย https://'), private_address: T('ที่อยู่นี้เป็นเครือข่ายภายใน เซิร์ฟเวอร์ของ{brand}เรียกไม่ได้ ใช้ที่อยู่สาธารณะของ PMS', { brand: BRAND }),
+  https_only: T('ที่อยู่ PMS ต้องขึ้นต้นด้วย https://'), private_address: T('ที่อยู่นี้เป็นเครือข่ายภายใน เซิร์ฟเวอร์ของ {brand} เรียกไม่ได้ ใช้ที่อยู่สาธารณะของ PMS', { brand: BRAND }),
   bad_url: T('ที่อยู่ไม่ถูกต้อง'), unknown_host: T('ไม่พบโดเมนนี้'), base_url_required: T('ใส่ API Base URL'), api_key_required: T('ใส่ API key'),
   pms_unauthorized: T('API key ไม่ถูกต้อง'), pms_timeout: T('PMS ตอบช้าเกินไป'), pms_unreachable: T('ติดต่อ PMS ที่ที่อยู่นี้ไม่ได้'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'),
   mock_off: T('ระบบทดลองไม่เปิดบนเซิร์ฟเวอร์นี้'), pms_off: T('เซิร์ฟเวอร์นี้ยังไม่เปิดการเชื่อมต่อ PMS'),
@@ -30,7 +30,7 @@ const load = async () => { data = await call('/pms'); return data; };
 
 function statusAlert() {
   const x = data?.connection;
-  if (!x) return { tone: 'info', title: T('ยังไม่ได้เชื่อมต่อ PMS'), body: T('เชื่อมระบบหลังร้าน (PMS) เพื่อให้จำนวนรถ วันไม่ว่าง และราคาบน{brand}ตรงกับที่ร้านตลอดเวลา และส่งการจองเข้าระบบร้านทันทีที่ลูกค้าจอง ลดการจองซ้อนกับลูกค้าหน้าร้าน', { brand: BRAND }) };
+  if (!x) return { tone: 'info', title: T('ยังไม่ได้เชื่อมต่อ PMS'), body: T('เชื่อมระบบหลังร้าน (PMS) เพื่อให้จำนวนรถ วันไม่ว่าง และราคาบน {brand} ตรงกับที่ร้านตลอดเวลา และส่งการจองเข้าระบบร้านทันทีที่ลูกค้าจอง ลดการจองซ้อนกับลูกค้าหน้าร้าน', { brand: BRAND }) };
   const models = new Set(data.units.filter((u) => u.model).map((u) => u.model)).size;
   if (x.status === 'error') return { tone: 'bad', title: T('เชื่อมต่อ PMS มีปัญหา'), body: `${esc(x.lastError || '')} · ${T('ซิงก์ล่าสุด {when}', { when: ago(x.lastSyncAt) })}` };
   return { tone: 'good', title: T('เชื่อมต่อกับ {name} แล้ว', { name: esc(x.propertyName || 'PMS') }), body: `${T('ซิงก์ล่าสุด {when}', { when: ago(x.lastSyncAt) })} · ${T('{units} คันในระบบร้าน ขายเป็น {models} รุ่น', { units: data.units.length, models })} · ${x.pullIntervalMinutes ? T('ดึงอัปเดตทุก {n} นาที', { n: x.pullIntervalMinutes }) : T('ซิงก์ด้วยตัวเอง')}` };
@@ -39,7 +39,7 @@ function statusAlert() {
 function mappingRows() {
   if (!data?.units.length) return C.empty('layers', T('ยังไม่มีรายการรถจาก PMS'), T('กด "เชื่อมต่อ" เพื่อดึงรายการรถ'));
   const can = data.canManage;
-  return `<div class="gk-table-wrap"><table class="gk-table cn-maptable"><thead><tr><th>${T('รถใน PMS')}</th><th>${T('ราคา/วัน')}</th><th>${T('สถานะ')}</th><th>${T('ขายบน{brand}เป็นรุ่น', { brand: BRAND })}</th></tr></thead><tbody>
+  return `<div class="gk-table-wrap"><table class="gk-table cn-maptable"><thead><tr><th>${T('รถใน PMS')}</th><th>${T('ราคา/วัน')}</th><th>${T('สถานะ')}</th><th>${T('ขายบน {brand} เป็นรุ่น', { brand: BRAND })}</th></tr></thead><tbody>
     ${data.units.map((u) => {
       const cur = u.mappingMode === 'ignore' ? 'ignore' : u.mappingMode === 'auto' ? 'auto' : u.model;
       const auto = data.models.find((m) => m.name.toLowerCase() === u.modelName.toLowerCase());
@@ -61,9 +61,9 @@ const formHTML = () => {
     ${C.field(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
     <div data-rest ${mock ? 'hidden' : ''}>
       ${C.field('API Base URL', C.input({ value: x?.baseUrl || '', placeholder: 'https://pms.yourshop.com/api/v1', a: 'name="baseUrl"' }), T('ต้องเป็น https และรองรับ PMS API v1'))}
-      ${C.field('API Key', C.input({ type: 'password', value: '', placeholder: x?.apiKeyHint ? T('ใช้คีย์เดิม (ลงท้าย {hint})', { hint: esc(x.apiKeyHint) }) : 'sk_live_…', a: 'name="apiKey" autocomplete="off"' }), `${T('เก็บแบบเข้ารหัสบนเซิร์ฟเวอร์ของ{brand} ไม่แสดงกลับมาอีก', { brand: BRAND })}${x?.apiKeyHint ? ` · ${T('เว้นว่างเพื่อใช้คีย์เดิม')}` : ''}`)}
+      ${C.field('API Key', C.input({ type: 'password', value: '', placeholder: x?.apiKeyHint ? T('ใช้คีย์เดิม (ลงท้าย {hint})', { hint: esc(x.apiKeyHint) }) : 'sk_live_…', a: 'name="apiKey" autocomplete="off"' }), `${T('เก็บแบบเข้ารหัสบนเซิร์ฟเวอร์ของ {brand} ไม่แสดงกลับมาอีก', { brand: BRAND })}${x?.apiKeyHint ? ` · ${T('เว้นว่างเพื่อใช้คีย์เดิม')}` : ''}`)}
     </div>
-    <p class="cn-small" data-mock ${mock ? '' : 'hidden'}>${T('ระบบทดลองทำงานบนเซิร์ฟเวอร์ของ{brand} เหมือนระบบหลังร้านจริง ไม่ต้องใส่ที่อยู่หรือคีย์', { brand: BRAND })}</p>
+    <p class="cn-small" data-mock ${mock ? '' : 'hidden'}>${T('ระบบทดลองทำงานบนเซิร์ฟเวอร์ของ {brand} เหมือนระบบหลังร้านจริง ไม่ต้องใส่ที่อยู่หรือคีย์', { brand: BRAND })}</p>
     <div class="cn-form__2">
       ${C.field(T('ดึงอัปเดตอัตโนมัติ'), C.select([['0', T('ปิด (ซิงก์เอง)')], ['1', T('ทุก 1 นาที')], ['5', T('ทุก {n} นาที', { n: 5 })], ['15', T('ทุก {n} นาที', { n: 15 })]], String(x?.pullIntervalMinutes ?? 5), 'name="interval"'))}
       ${C.field(T('ราคาหลักมาจาก'), C.select([['pms', T('PMS (แก้ที่ร้าน)')], ['chounngang', T('{brand} (ส่งกลับไป PMS)', { brand: BRAND })]], x?.priceSource || 'pms', 'name="priceSource"'))}
@@ -83,7 +83,7 @@ const hookHTML = () => {
     ${C.field(T('Endpoint URL ที่ต้องใส่ใน PMS'), C.copyField(x.webhookUrl, { label: T('คัดลอก URL') }))}
     ${x.webhookSecret ? C.field('Signing secret (HMAC-SHA256)', C.copyField(x.webhookSecret, { label: T('คัดลอก secret'), mono: true })) : `<p class="cn-muted">${T('Signing secret แสดงเฉพาะเจ้าของหรือผู้จัดการร้าน')}</p>`}
     <p class="cn-small">${T('เหตุการณ์:')} <code>availability.updated</code> <code>unit.updated</code> <code>reservation.cancelled</code><br>
-    ${T('ทุกคำขอมีหัว {header} · ถ้า PMS ส่ง webhook ไม่ได้ {brand}ดึง {events} ตามรอบให้เอง', { header: '<code>X-ChouNgang-Signature</code> + <code>X-ChouNgang-Timestamp</code>', brand: BRAND, events: '<code>GET /events</code>' })}</p></div>`;
+    ${T('ทุกคำขอมีหัว {header} · ถ้า PMS ส่ง webhook ไม่ได้ {brand} ดึง {events} ตามรอบให้เอง', { header: '<code>X-ChouNgang-Signature</code> + <code>X-ChouNgang-Timestamp</code>', brand: BRAND, events: '<code>GET /events</code>' })}</p></div>`;
 };
 
 export default {
@@ -101,10 +101,10 @@ export default {
         ${C.card({ title: T('การเชื่อมต่อ'), sub: T('ใช้ API key ที่ออกจากระบบ PMS ของคุณ'), body: formHTML() })}
         ${C.card({ title: `Webhook (PMS → ${BRAND})`, sub: T('ให้ PMS ส่งเหตุการณ์มาทันทีแทนการรอรอบดึงข้อมูล'), body: hookHTML() })}
       </div>
-      ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน{brand}มาจากตารางนี้', { brand: BRAND }), right: data.connection && data.canManage ? C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' }) : '', body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
+      ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน {brand} มาจากตารางนี้', { brand: BRAND }), right: data.connection && data.canManage ? C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' }) : '', body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
       <div class="cn-pms-grid cn-pms-grid--low">
         ${C.card({ title: T('บันทึกการซิงก์'), right: data.connection ? C.btn(T('โหลดใหม่'), { size: 'sm', icon: 'refresh', attrs: 'data-act="reload"' }) : '', body: `<div id="cn-pms-log">${logsHTML()}</div>` })}
-        ${mock && data.canManage ? C.card({ title: T('ทดลองกับระบบทดลอง'), sub: T('ทำให้ Demo PMS เปลี่ยนข้อมูลเอง แล้วดูว่า{brand}ตามทันไหม', { brand: BRAND }), body: `
+        ${mock && data.canManage ? C.card({ title: T('ทดลองกับระบบทดลอง'), sub: T('ทำให้ Demo PMS เปลี่ยนข้อมูลเอง แล้วดูว่า {brand} ตามทันไหม', { brand: BRAND }), body: `
           <div class="cn-sim2">
             <button type="button" class="cn-simbtn" data-sim="walkin" data-unit="U-201">${icon('people')}<span><b>${T('ลูกค้า walk-in เช่าที่หน้าร้าน')}</b><small>${T('PMS ปิด 2 วันของ Honda Click 125i #1 → รถว่างของรุ่นนี้ในวันนั้นต้องลดลง 1 คัน')}</small></span></button>
             <button type="button" class="cn-simbtn" data-sim="rate" data-unit="U-401">${icon('tag')}<span><b>${T('ร้านปรับราคาใน PMS')}</b><small>${T('ราคา Honda PCX 160 ±10% (มีผลเมื่อเลือก "ราคาหลักมาจาก PMS")')}</small></span></button>
@@ -166,7 +166,7 @@ export default {
         sim.classList.add('is-busy');
         try {
           const r = await call('/pms/simulate', { method: 'POST', body: { kind: sim.dataset.sim, unit: sim.dataset.unit } });
-          toast(sim.dataset.sim === 'drift' ? T('PMS เปลี่ยนแล้วแต่ไม่ส่งเหตุการณ์มา ข้อมูลบน{brand}จึงยังเป็นของเดิม', { brand: BRAND }) : T('{brand}รับ {n} เหตุการณ์จาก PMS แล้ว', { brand: BRAND, n: r.events }), { icon: 'refresh' });
+          toast(sim.dataset.sim === 'drift' ? T('PMS เปลี่ยนแล้วแต่ไม่ส่งเหตุการณ์มา ข้อมูลบน {brand} จึงยังเป็นของเดิม', { brand: BRAND }) : T('{brand} รับ {n} เหตุการณ์จาก PMS แล้ว', { brand: BRAND, n: r.events }), { icon: 'refresh' });
           await reload(); app.refreshCounts();
         } catch (err) { toast(err.code === 'pms_failed' && sim.dataset.sim === 'cancel' ? T('ยังไม่มีการจองใน PMS ให้ยกเลิก') : errText(err), { warn: true }); }
         sim.classList.remove('is-busy');

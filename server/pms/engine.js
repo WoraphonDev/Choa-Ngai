@@ -22,6 +22,7 @@ import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
 import { pmsOpen } from '../lib/switches.js';
 import { queueBookingMail } from '../routes/customer.js';
+import { BRAND } from '../../src/data/brand.js';
 
 /* what an event from the PMS must hold (docs/PMS-API.md), checked before it is kept (QA-04) */
 const ext = z.union([z.string().trim().min(1).max(100), z.number().int().nonnegative()]).transform(String);
@@ -242,7 +243,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
   /* said to the shop in plain words: which booking of ours to check (it knows the PMS number, not ours); the technical
      error stays in the log row's meta, not in the message */
   const gaveUp = (e, tries, ref) => (e.type === 'reservation.cancelled'
-    ? `PMS ยกเลิกการจอง ${e.data?.id ?? ''}${ref ? ` (การจอง ${ref})` : ''} แต่เช่าง่ายยกเลิกตามไม่ได้ (ลอง ${tries} ครั้งแล้ว) · การจองอาจยังยืนยันอยู่ ตรวจสอบและยกเลิกเอง`
+    ? `PMS ยกเลิกการจอง ${e.data?.id ?? ''}${ref ? ` (การจอง ${ref})` : ''} แต่ ${BRAND} ยกเลิกตามไม่ได้ (ลอง ${tries} ครั้งแล้ว) · การจองอาจยังยืนยันอยู่ ตรวจสอบและยกเลิกเอง`
     : `ใช้เหตุการณ์${KIND[e.type] || ''}จาก PMS ไม่ได้ (ลอง ${tries} ครั้งแล้ว) · กด ซิงก์ตอนนี้ เพื่อดึงข้อมูลล่าสุด`);
 
   /** apply a stored event once more; marked used in the same transaction → true when applied */
@@ -315,7 +316,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
         where id = (select id from pms.reservations where shop_id = ${conn.shopId} and external_id = ${String(d.id)} and status <> 'cancelled'
                     order by created_at desc limit 1)
         returning booking_item_id`;
-      if (!r) { await note(tx, conn, 'info', `PMS ยกเลิก ${d.id} (ไม่ใช่การจองจากเช่าง่าย)`, { event: e.id }); return null; }
+      if (!r) { await note(tx, conn, 'info', `PMS ยกเลิก ${d.id} (ไม่ใช่การจองจาก ${BRAND})`, { event: e.id }); return null; }
       const [b] = await tx`select b.id, b.ref_no, b.status from booking.bookings b join booking.booking_items i on i.booking_id = b.id where i.id = ${r.bookingItemId}`;
       await note(tx, conn, 'warn', `PMS ยกเลิกการจอง ${d.id} (การจอง ${b.refNo})`, { event: e.id, booking: b.refNo });
       if (b.status !== 'confirmed') return null;

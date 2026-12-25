@@ -21,7 +21,7 @@ export const loadProblem = (e) => errorText(e) || T('ตรวจการเช
 
 /** when a booking was cancelled and by whom, for the shop (time, brand: in words). The platform is our team or the site itself;
     not known on old and sample bookings, and then not said */
-export const cancelledLine = (b, time, brand) => T({ guest: 'ลูกค้ายกเลิกเมื่อ {time}', shop: 'ร้านยกเลิกเมื่อ {time}', platform: '{brand}ยกเลิกเมื่อ {time}' }[b.cancelledBy] || 'ยกเลิกเมื่อ {time}', { time, brand });
+export const cancelledLine = (b, time, brand) => T({ guest: 'ลูกค้ายกเลิกเมื่อ {time}', shop: 'ร้านยกเลิกเมื่อ {time}', platform: '{brand} ยกเลิกเมื่อ {time}' }[b.cancelledBy] || 'ยกเลิกเมื่อ {time}', { time, brand });
 
 /** what signing in takes: the phone is named only where a code can reach one (there is no SMS sender yet) */
 export const wayIn = (m) => (m.phone ? T('ใช้เบอร์โทรหรืออีเมลที่ใช้จอง ถ้ายังไม่มีบัญชี เราจะสร้างให้ทันที ไม่ต้องตั้งรหัสผ่าน')

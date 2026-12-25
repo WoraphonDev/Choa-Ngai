@@ -11,6 +11,7 @@ import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
 import { travellerDetail } from './customer.js';
 import { wiped } from '../lib/tax-invoice.js';
+import { BRAND } from '../../src/data/brand.js';
 
 const PROFILE = (tx) => tx`id, email, phone, display_name, first_name, last_name, country_code, language, licence_type,
   marketing_opt_in, email_reminders, email_review_requests, email_trip_ideas, created_at`;
@@ -106,7 +107,7 @@ export function accountRoutes(sql, worker) {
       from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
-    c.header('content-disposition', `attachment; filename="chounngang-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    c.header('content-disposition', `attachment; filename="${BRAND.toLowerCase()}-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
     return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, taxInvoices, tourBookings, savedShops: saved, messages,
       questions, notifications, shopApplications: applications });
   }));

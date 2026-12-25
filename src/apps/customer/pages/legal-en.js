@@ -1,16 +1,16 @@
 /* The English terms of use and privacy policy: a translation of the Thai documents in legal.js, section for section.
    When the Thai text changes, change this too (the sections keep the same order and numbers). Same DRAFT status:
    the lawyer who reads the Thai reads this as well, and decides whether the Thai text prevails (the note below). */
-import { BRAND_EN } from '../../../ui.js';
+import { BRAND } from '../../../ui.js';
 
 /** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking */
 export const englishDocs = ({ co, who, payments, recordsYears, keepDays }) => ({
   terms: {
     title: 'Terms of use',
-    sub: `The agreement between you and ${BRAND_EN} when you search for and book a rental`,
+    sub: `The agreement between you and ${BRAND} when you search for and book a rental`,
     sections: [
       ['Who we are', [
-        `${BRAND_EN} (เช่าง่าย) is run by ${who()} ("we"). It is a website where you can search for, compare and book motorbike rentals from rental shops in Thailand.`,
+        `${BRAND} is run by ${who()} ("we"). It is a website where you can search for, compare and book motorbike rentals from rental shops in Thailand.`,
         `We only arrange the booking. <b>We do not rent out bikes ourselves.</b> When you book, the rental contract is between you and the rental shop. The shop is responsible for the bike, its condition, insurance and handing it over.`,
       ]],
       ['Your account', [

@@ -30,6 +30,7 @@ import { STRONG, tokenOf, tokensOf } from './admin/session.js';
 import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
+import { BRAND } from '../src/data/brand.js';
 
 /** Dev only: sign in as an existing user by email, no code. Returns the session token for Bearer use too. */
 const devSignIn = (worker) => ({
@@ -117,7 +118,7 @@ const alwaysAsked = (worker, { forShops = false } = {}) => ({
   },
 });
 const twoStep = ({ forShops = false } = {}) => {
-  const p = twoFactor({ issuer: 'เช่าง่าย', allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 },
+  const p = twoFactor({ issuer: BRAND, allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 },
     /* the shop site's own app and codes (0084): auth."shopTwoFactor" and "user"."shopTwoFactorEnabled" */
     ...(forShops && { schema: { user: { fields: { twoFactorEnabled: 'shopTwoFactorEnabled' } }, twoFactor: { modelName: 'shopTwoFactor' } } }) });
   p.hooks.after = p.hooks.after.map((h) => ({ ...h, matcher: FIRST_STEP(forShops) }));
@@ -202,7 +203,7 @@ export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = con
     }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${s.user.id}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
-      const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
+      const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บ ${BRAND} (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
       await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
                values (${s.user.id}, ${added ? 'staff.passkey_add' : 'staff.passkey_remove'}, 'core.platform_staff', ${s.user.id}, 'risky',
                        ${tx.json({ passkeys: staff.passkeys, signInMethod: s.session.signInMethod ?? null })}, ${why}, 'api:auth')`;
@@ -237,7 +238,7 @@ const noteStaffTwoStep = async (worker, ctx, { siteUrl, log = console }) => {
     }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${userId}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
-      const why = `${on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอน (แอป Authenticator) ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${method ?? 'ไม่ทราบ'})`;
+      const why = `${on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอน (แอป Authenticator) ของบัญชีตัวเองที่เว็บ ${BRAND} (เข้าสู่ระบบด้วย ${method ?? 'ไม่ทราบ'})`;
       await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
                values (${userId}, ${on ? 'staff.two_factor_on' : 'staff.two_factor_off'}, 'core.platform_staff', ${userId}, 'risky',
                        ${tx.json({ twoFactor: on, signInMethod: method ?? null })}, ${why}, 'api:auth')`;
@@ -298,7 +299,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
   if (env.LINE_CHANNEL_ID && env.LINE_CHANNEL_SECRET) social.line = { clientId: env.LINE_CHANNEL_ID, clientSecret: env.LINE_CHANNEL_SECRET };
 
   const auth = betterAuth({
-    appName: 'เช่าง่าย',
+    appName: BRAND,
     baseURL: forShops ? own : baseURL,
     basePath: '/api/auth',
     secret,
@@ -452,9 +453,9 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       /* the shop site's passkeys are its own (0084): a table no other site's sign-in touches, and its host name as the RP ID,
          so a browser offers a shop only the ones made there. A shop's passkey signs in alone, so the device must check who holds
          it (userVerification), and must find it without being told the account (residentKey) */
-      forShops ? passkey({ rpID: new URL(own).hostname, rpName: 'เช่าง่าย สำหรับร้าน', origin: own, schema: { passkey: { modelName: 'shopPasskey' } },
+      forShops ? passkey({ rpID: new URL(own).hostname, rpName: `${BRAND} สำหรับร้าน`, origin: own, schema: { passkey: { modelName: 'shopPasskey' } },
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })
-        : passkey({ rpID, rpName: 'เช่าง่าย', origin: adminOrigin ? [url.origin, adminOrigin] : own }),
+        : passkey({ rpID, rpName: BRAND, origin: adminOrigin ? [url.origin, adminOrigin] : own }),
       alwaysAsked(worker, { forShops }),
       twoStep({ forShops }),
       bearer(),

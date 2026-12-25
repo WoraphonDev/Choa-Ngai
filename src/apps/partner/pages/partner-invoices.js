@@ -1,4 +1,4 @@
-/* The shop's invoices from Easy Rent (owners and managers). "To pay" shows each unpaid invoice as a card with how it adds
+/* The shop's invoices from KickRent (owners and managers). "To pay" shows each unpaid invoice as a card with how it adds
    up and the pay button first, "history" lists the paid ones with their PDFs and receipts. A wide page shows the two side
    by side; a narrow one shows them as two tabs (styles.css switches on the width of .cn-invs). */
 import { api } from '../../../remote.js';

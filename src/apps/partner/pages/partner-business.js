@@ -235,7 +235,7 @@ export default {
           <section class="gk-card cn-biz__card cn-biz__status"><h2 class="cn-h3">${T('การตรวจของทีมงาน')}</h2><ul class="cn-biz__checks" data-checks></ul>
             <p class="cn-muted">${T('ตรวจแยกกันภายใน 1 วันทำการ แจ้งผลทางอีเมล')}</p></section>
           <section class="gk-card cn-biz__card" data-share></section>
-          <p class="cn-muted cn-biz__foot">${icon('lock')}${T('เห็นเฉพาะเจ้าของร้านและทีมงานเช่าง่าย')}</p>
+          <p class="cn-muted cn-biz__foot">${icon('lock')}${T('เห็นเฉพาะเจ้าของร้านและทีมงาน {brand}')}</p>
         </aside>
       </div>`;
       for (const k of KEYS) mountForm(k);

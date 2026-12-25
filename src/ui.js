@@ -14,9 +14,7 @@ const lateDayHint = (m = SETTINGS['booking.late_day_minutes']) => (m
   : t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับ นับเพิ่ม 1 วัน'));
 
 export const LOCALE = LANG_LOCALE;
-export const BRAND_TH = 'เช่าง่าย';     // the Thai name
-export const BRAND_EN = 'Easy Rent';   // the English name (technical ids such as the database and X-ChouNgang-Signature keep ChouNgang)
-export const BRAND = t(BRAND_TH);      // the name people see, in this visit's language
+export { BRAND } from './data/brand.js';   // the site's name, the same in every language
 export const esc = C.esc;
 export const icon = C.icon;
 

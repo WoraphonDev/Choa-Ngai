@@ -46,7 +46,7 @@ export async function creative(place, ctx = {}) {
 /** options every native slot shares: the label and tracking */
 export const adOpts = {
   label: t('ได้รับการสนับสนุน'), fallback: null,
-  words: { ad: t('โฆษณา'), sponsored: t('ได้รับการสนับสนุน'), loading: t('กำลังโหลด'), advertise: t('ลงโฆษณากับ{brand}', { brand: BRAND }), advertiseSub: t('ให้นักเดินทางที่กำลังจะออกทริปเห็นแบรนด์คุณ') },
+  words: { ad: t('โฆษณา'), sponsored: t('ได้รับการสนับสนุน'), loading: t('กำลังโหลด'), advertise: t('ลงโฆษณากับ {brand}', { brand: BRAND }), advertiseSub: t('ให้นักเดินทางที่กำลังจะออกทริปเห็นแบรนด์คุณ') },
   onImpression: (info) => { const k = info.creative; if (!k?.id) return; store.adSeen(k.id, 'views'); store.sponsorSeen(k.sponsor, 'view', k.place, k.city); },
   onClick: (info) => { const k = info.creative; if (!k?.id) return; store.adSeen(k.id, 'clicks'); store.sponsorSeen(k.sponsor, 'click', k.place, k.city); },
 };

@@ -25,7 +25,7 @@ describe('words where there is no plain number (ลค-01 ลค-06 ลค-07 �
     assert.doesNotMatch(wayIn({ email: true, phone: false }), /เบอร์โทร/);
   });
   it('the shop reads who cancelled', () => {
-    const line = (cancelledBy) => cancelledLine({ cancelledBy }, '25 ธ.ค. 10:00', 'เช่าง่าย');
-    assert.deepEqual(['guest', 'shop', 'platform', null].map(line), ['ลูกค้ายกเลิกเมื่อ 25 ธ.ค. 10:00', 'ร้านยกเลิกเมื่อ 25 ธ.ค. 10:00', 'เช่าง่ายยกเลิกเมื่อ 25 ธ.ค. 10:00', 'ยกเลิกเมื่อ 25 ธ.ค. 10:00']);
+    const line = (cancelledBy) => cancelledLine({ cancelledBy }, '25 ธ.ค. 10:00', 'KickRent');
+    assert.deepEqual(['guest', 'shop', 'platform', null].map(line), ['ลูกค้ายกเลิกเมื่อ 25 ธ.ค. 10:00', 'ร้านยกเลิกเมื่อ 25 ธ.ค. 10:00', 'KickRent ยกเลิกเมื่อ 25 ธ.ค. 10:00', 'ยกเลิกเมื่อ 25 ธ.ค. 10:00']);
   });
 });
