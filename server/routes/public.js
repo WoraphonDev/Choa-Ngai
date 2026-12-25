@@ -8,10 +8,11 @@ import { hashPin, legacyHash } from '../lib/pin.js';
 import { body, checkPeriod, parse, period, ref, slug, todayTh } from '../lib/http.js';
 import { limiter } from '../lib/limit.js';
 import { clientIp, networkOf } from '../lib/client-ip.js';
-import { bestPlan, loadOffers } from '../lib/offers.js';
+import { addFees, bestPlan, loadOffers, oneDayOf } from '../lib/offers.js';
 import { daysOf } from '../lib/pricing.js';
 import { REVIEW_BANDS as BANDS, REVIEW_TOPICS as TOPICS } from '../../src/config.js';
 import { settingsOf } from '../lib/settings.js';
+import { FEE_SETTING, feeQuoter } from '../lib/booking-fee.js';
 import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
@@ -43,7 +44,7 @@ export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
 const RANK = {
   rec: (a, b) => (b.isPreferred - a.isPreferred) || (b.reviewScore * Math.log(b.reviewCount + 2) - a.reviewScore * Math.log(a.reviewCount + 2)),
-  price: (a, b) => a.cheapest.quote.total - b.cheapest.quote.total,
+  price: (a, b) => a.cheapest.payTotal - b.cheapest.payTotal,   // with the booking fee, as shown: it differs between a shop rented from before and the others
   score: (a, b) => b.reviewScore - a.reviewScore || b.reviewCount - a.reviewCount,
   near: (a, b) => a.km - b.km,
 };
@@ -53,6 +54,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   const photoUrl = (key) => mediaUrl(storage, key);
   /** A line and its plans, for the API (photos as URLs). */
   const offerOut = (l) => ({ ...l, photo: photoUrl(l.photo), best: bestPlan(l)?.code ?? null });
+  /* prices carry the booking fee, which is lower for someone who rented from the shop before: an answer with prices is that
+     person's own. Signed in it is kept nowhere; else it may be kept (or not) as before, but never for another sign-in */
+  const ownPrices = (c, cache = 'no-store') => { c.header('cache-control', c.get('userId') ? 'no-store' : cache); c.header('vary', 'Cookie, Authorization', { append: true }); };
 
   r.get('/health', async (c) => { await sql`select 1`; return c.json({ ok: true }); });
 
@@ -60,7 +64,8 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
      Nothing secret lives there (0016_settings.sql); a minute in caches, as the server's own copy (server/lib/settings.js) */
   r.get('/settings', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ settings: await settingsOf(tx) });
+    /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4) */
+    return c.json({ settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k))) });
   }));
 
   /* the lists people pick from (catalog.choices, 0062): src/data/choices.js applyChoices. Archived rows come too, marked,
@@ -150,14 +155,14 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const shops = await tx`select ${SHOP_FIELDS(tx)} from shop.shops s join catalog.cities c on c.id = s.city_id
                            where s.status = 'active' and s.archived_at is null order by s.review_score desc nulls last, s.slug`;
     const ids = shops.map((s) => s.id);
-    const [offers, hours, allAddons] = await Promise.all([loadOffers(tx, ids, [todayTh()]), hoursOf(tx, ids),
+    const [offers, hours, feeAt, settings, allAddons] = await Promise.all([loadOffers(tx, ids, [todayTh()]), hoursOf(tx, ids), feeQuoter(tx, c.get('userId')), settingsOf(tx),
       tx`select shop_id, code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = any(${ids}::uuid[]) and is_active and archived_at is null order by price, code`]);
-    c.header('cache-control', 'private, max-age=30');
+    ownPrices(c, 'private, max-age=30');
     return c.json({ shops: shops.map((s) => ({
       ...shopCard(s, photoUrl), hours: hours.get(s.id).week, closures: hours.get(s.id).closures,
       addons: allAddons.filter((a) => a.shopId === s.id).map(({ shopId, ...a }) => a),
       lines: offers.get(s.id).map((l) => ({ model: l.model, modelName: l.modelName, type: l.type, engineCc: l.engineCc, gear: l.gear, units: l.units,
-        basePricePerDay: l.basePricePerDay, photo: photoUrl(l.photo),
+        basePricePerDay: l.basePricePerDay, oneDay: oneDayOf(s.id, l, feeAt, settings), photo: photoUrl(l.photo),
         plans: l.plans.map((p) => ({ code: p.code, nameTh: p.nameTh, nameEn: p.nameEn, paymentTiming: p.paymentTiming, discountPct: Number(p.discountPct), includesInsurance: p.includesInsurance })) })),
     })) });
   }));
@@ -183,8 +188,10 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const shops = await tx`select ${SHOP_FIELDS(tx)} from shop.shops s join catalog.cities c on c.id = s.city_id
                            where ${city ? tx`s.city_id = ${city.id}` : tx`true`} and s.status = 'active' and s.archived_at is null`;
     const ids = shops.map((s) => s.id);
-    const [offers, hours, allAddons] = await Promise.all([loadOffers(tx, ids, days), hoursOf(tx, ids),
+    const [offers, hours, feeAt, allAddons] = await Promise.all([loadOffers(tx, ids, days), hoursOf(tx, ids), feeQuoter(tx, c.get('userId')),
       tx`select shop_id, code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = any(${ids}::uuid[]) and is_active and archived_at is null order by price, code`]);
+    addFees(offers, feeAt);
+    ownPrices(c);
     const types = q.type ? q.type.split(',') : null;
     const facs = q.facilities ? q.facilities.split(',') : [];
     const results = shops.filter((s) => facs.every((f) => s.facilities.includes(f))).map((s) => {
@@ -216,7 +223,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const [shop] = await tx`select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.phone, s.established_year, s.address
                             from shop.shops s join catalog.cities c on c.id = s.city_id where s.slug = ${s} and s.archived_at is null`;
     if (!shop) fail(404, 'unknown_shop');
-    await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
+    const settings = await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const q = c.req.query('from') ? checkPeriod(parse(period, c.req.query())) : null;
     const days = q ? daysOf(q.from, q.to, q.pick, q.drop) : [todayTh()];   // no dates: base prices and plans only, no availability
     const [offers, photos, facilities, addons, aspects, reviews, [recent], topics, hours] = await Promise.all([
@@ -238,7 +245,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
          group by t.topic`,
       hoursOf(tx, [shop.id]).then((m) => m.get(shop.id)),
     ]);
-    const closed = q ? closedFor(hours, q) : null;
+    const closed = q ? closedFor(hours, q) : null, feeAt = await feeQuoter(tx, c.get('userId'));
+    addFees(offers, feeAt);
+    ownPrices(c);
     if (closed) offers.set(shop.id, offers.get(shop.id).map(shut));
     return c.json({
       bookedLast24h: recent.n,
@@ -247,7 +256,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       photos: photos.map((p) => ({ src: photoUrl(p.storageKey), caption: p.caption, author: p.author, licence: p.licence, sourceUrl: p.sourceUrl })),
       facilities, addons, reviewAspects: aspects, reviews, hours: hours.week, closures: hours.closures, closed,
       search: q ? { ...q, days: days.length } : null,
-      lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, plans: l.plans.map(({ quote, ...p }) => p) })),
+      lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, oneDay: oneDayOf(shop.id, l, feeAt, settings), plans: l.plans.map(({ quote, bookingFee, payTotal, ...p }) => p) })),
     });
   }));
 

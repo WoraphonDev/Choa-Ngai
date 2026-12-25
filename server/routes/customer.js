@@ -14,6 +14,7 @@ import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
 import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
+import { copyFee, feeOf, feeOfBooking, feeOut, feeTerms, refee, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { reasonTexts } from '../lib/application-review.js';
 import { choicesOf } from '../lib/choices.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
@@ -32,7 +33,12 @@ import { translate } from '../../src/i18n/with-dicts.js';
 const INTERNAL = ['commissionRate', 'commissionAmount', 'createdBy', 'updatedBy', 'pinFailedCount', 'pinLastFailedAt', 'remark',
   'customerLanguage', 'remindedPickupAt', 'remindedReturnAt', 'reviewAskedAt'];
 export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).filter(([k]) => !INTERNAL.includes(k))) : b);
-const travellerDetail = async (tx, where) => forTraveller(await bookingDetail(tx, where));
+/** a booking as its traveller sees it, with its booking fee in baht (0085: bookingFee, payTotal; neither on a booking from
+    before the fee). bookingDetail itself never has the fee: the shop's pages and emails are made from it */
+export async function travellerDetail(tx, where) {
+  const b = await bookingDetail(tx, where);
+  return b && { ...forTraveller(b), ...await feeOfBooking(tx, b) };
+}
 
 /** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */
 export async function bookingDetail(tx, where) {
@@ -92,7 +98,12 @@ const BookingIn = period.extend({
   /* a package (0026): its trip is booked with the bikes in the same transaction, and its discount comes off the rent */
   package: z.object({ id: uuid, departureId: uuid, day, adults: z.number().int().min(0).max(60), children: z.number().int().min(0).max(60).default(0),
     pickupAddress: note(300).optional() }).optional(),
+  /* what the page showed (satang). When the price is another by now, nothing is booked: 409 price_changed with the new one,
+     for the traveller to confirm. Left out (an older page): booked at the price of the moment, as before */
+  expected: z.object({ totalAmount: z.number().int().min(0), bookingFee: z.number().int().min(0) }).optional(),
 });
+/* a price asked for before booking: the same lines, add-ons and package, no names */
+const QuoteIn = BookingIn.pick({ from: true, to: true, pick: true, drop: true, shop: true, lines: true, addons: true, package: true });
 
 /** What a booking email needs, kept as it was when the email was queued (server/messages.js writes the email).
     pin only in the confirmation: it is never stored, only its hash. */
@@ -194,38 +205,15 @@ async function shopLimit(tx, uid, shopId, { pickAt, returnAt, asking, except = n
   if (here.bikes + asking > max) fail(409, 'too_many_open_bikes_at_shop', { max, open: here.bikes, asking });
 }
 
-/** onQueued: an email was queued (server/outbox.js sends it now rather than at its next look) */
-/** Make a booking in the caller's transaction: price it on the server, take the bikes for every day or fail (sold_out).
-    Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }
-    pack: a package (packageForBooking): its bike must be in the lines for at least its days; its discount, worked out
-    with the rule the pages show (packageOff), comes off what is paid at the shop first, and the commission is on what is left. */
-async function createBooking(tx, uid, input, { pack = null, waiting = false, replacing = null, env = process.env } = {}) {
-    /* blocked by the team (core.customer_blocks, 0055): no new booking anywhere, also not by moving one to another
-       shop (POST /bookings/:ref/move, FIX-20); the ones made stay */
-    const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
-    if (blocked) fail(403, 'customer_blocked');
-    /* a pay-at-shop booking costs nothing to make and holds the bikes until the pick-up day, so one free account could
-       empty a shop's calendar. An account holds at most booking.max_open_bookings of them (confirmed, not picked up
-       yet), with booking.max_open_bikes bikes in all (0072, FIX-06). One whose return time has passed holds no bike any
-       more: a shop that never marks "picked up" or "no-show" must not lock its customer out for good.
-       `replacing`: the booking a move gives up */
-    const asking = input.lines.reduce((n, l) => n + l.qty, 0);
-    if (!waiting) {
-      await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
-      const st = await settingsOf(tx);
-      const maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
-      const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
-        where customer_id = ${uid} and status = 'confirmed' and payment_mode = 'at_shop' and return_at > now() and id is distinct from ${replacing}`;
-      const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
-        : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
-      if (over) fail(409, over[0], { ...over[1], asking });   // the route writes it into the team's history (limitHit)
-    }
+/** What these bikes, add-ons and package cost at this shop on these days: worked out here for a booking and for a price asked
+    for before it (POST /bookings/quote), so the two agree. Fails as a booking would (sold_out, unknown_plan, closed...). */
+async function priceBooking(tx, input, { pack = null, waiting = false, guard = null } = {}) {
     const [shop] = await tx`select id, slug, deposit_per_bike, shop.commission_now(id) as commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;   // a promo rate (0058) while one runs
     if (!shop) fail(404, 'unknown_shop');
     await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const days = daysOf(input.from, input.to, input.pick, input.drop);
     const pickAt = `${input.from} ${input.pick}:00+07`, returnAt = `${input.to} ${input.drop}:00+07`;
-    if (!waiting) await shopLimit(tx, uid, shop.id, { pickAt, returnAt, asking, except: replacing, env });   // ...and at this shop, on these days
+    await guard?.(shop, { pickAt, returnAt });   // booking: the account's limit at this shop, before the bikes are looked at
     const lines = (await loadOffers(tx, [shop.id], days)).get(shop.id);
     const wanted = new Map();
     const items = input.lines.map((l) => {
@@ -259,6 +247,45 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     if (payNow > 0 && !waiting) fail(422, 'payments_not_ready');
     if (waiting && total <= 0) fail(422, 'payments_not_ready');
     const bikes = items.reduce((n, i) => n + i.qty, 0);
+    return { shop, days, pickAt, returnAt, items, addons, rent, addonsAmount, off, total, payNow, payAtShop, refundable, bikes,
+      discount: items.reduce((n, i) => n + i.q.save * i.qty, 0) + off };
+}
+
+/** onQueued: an email was queued (server/outbox.js sends it now rather than at its next look) */
+/** Make a booking in the caller's transaction: price it on the server, take the bikes for every day or fail (sold_out).
+    Used when booking, and when a traveller moves an overbooked booking to another shop. → { id, refNo, pin }
+    pack: a package (packageForBooking): its bike must be in the lines for at least its days; its discount, worked out
+    with the rule the pages show (packageOff), comes off what is paid at the shop first, and the commission is on what is left. */
+async function createBooking(tx, uid, input, { pack = null, waiting = false, replacing = null, env = process.env } = {}) {
+    /* blocked by the team (core.customer_blocks, 0055): no new booking anywhere, also not by moving one to another
+       shop (POST /bookings/:ref/move, FIX-20); the ones made stay */
+    const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
+    if (blocked) fail(403, 'customer_blocked');
+    /* a pay-at-shop booking costs nothing to make and holds the bikes until the pick-up day, so one free account could
+       empty a shop's calendar. An account holds at most booking.max_open_bookings of them (confirmed, not picked up
+       yet), with booking.max_open_bikes bikes in all (0072, FIX-06). One whose return time has passed holds no bike any
+       more: a shop that never marks "picked up" or "no-show" must not lock its customer out for good.
+       `replacing`: the booking a move gives up */
+    const asking = input.lines.reduce((n, l) => n + l.qty, 0);
+    if (!waiting) {
+      await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
+      const st = await settingsOf(tx);
+      const maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
+      const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
+        where customer_id = ${uid} and status = 'confirmed' and payment_mode = 'at_shop' and return_at > now() and id is distinct from ${replacing}`;
+      const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
+        : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
+      if (over) fail(409, over[0], { ...over[1], asking });   // the route writes it into the team's history (limitHit)
+    }
+    const { shop, days, pickAt, returnAt, items, addons, rent, addonsAmount, off, total, payNow, payAtShop, refundable, bikes, discount } = await priceBooking(tx, input, { pack, waiting,
+      guard: waiting ? null : (at, when) => shopLimit(tx, uid, at.id, { ...when, asking, except: replacing, env }) });   // ...and at this shop, on these days
+    /* the booking fee (0085) is on top of the total and never in it: the commission, the shop's papers and what it collects
+       stay on the rent. A move keeps the first booking's; the older pay-online bookings (waiting) have none */
+    const fee = waiting || replacing ? null : { terms: await feeTerms(tx), repeat: (await repeatShops(tx, uid)).has(shop.id) };
+    if (input.expected && fee) {
+      const now = feeOf(total, fee.terms, fee.repeat);
+      if (input.expected.totalAmount !== total || input.expected.bookingFee !== now.fee) fail(409, 'price_changed', { totalAmount: total, ...feeOut(total, now, fee.terms.vatRegistered) });
+    }
     const pin = newPin();
 
     let booking;
@@ -268,7 +295,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
           discount_amount, total_amount, pay_now_amount, pay_at_shop_amount, deposit_amount, payment_mode, free_cancel_until, delivery_address,
           arrival_note, special_request, commission_rate, commission_amount, package_id, package_discount, shop_rules)
         values (${shop.id}, ${uid}, ${newRef()}, ${hashPin(pin)}, ${pickAt}, ${returnAt}, ${days.length}, ${bikes}, ${rent}, ${addonsAmount},
-          ${items.reduce((n, i) => n + i.q.save * i.qty, 0) + off}, ${total}, ${payNow}, ${payAtShop}, ${shop.depositPerBike * bikes},
+          ${discount}, ${total}, ${payNow}, ${payAtShop}, ${shop.depositPerBike * bikes},
           ${payNow > 0 ? 'pay_now' : 'at_shop'},
           ${refundable.length ? tx`${pickAt}::timestamptz - make_interval(hours => ${Math.min(...refundable)})` : null},
           ${input.deliveryAddress || null}, ${(input.deliveryAddress && input.arrivalNote) || null}, ${input.specialRequest || null}, ${shop.commissionRate}, ${Math.round(total * shop.commissionRate)},
@@ -277,6 +304,8 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
         returning id, ref_no, shop_id`;
     }
     if (!booking) fail(503, 'try_again');
+    if (fee) await saveFee(tx, booking.id, total, fee.terms, fee.repeat);
+    if (replacing) await copyFee(tx, replacing, booking.id);
     for (const i of items) {
       await tx`insert into booking.booking_items (shop_id, booking_id, fleet_line_id, bike_model_id, rate_plan_id, rate_plan_code, quantity,
                  price_per_day, was_amount, line_amount, deal_code, insurance_per_day)
@@ -365,6 +394,19 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return res;
   });
 
+  /* what a booking would cost, before booking it: the page's summary. Anyone may ask; signed in, a traveller who rented from
+     the shop before sees their lower fee. Books nothing and holds nothing */
+  r.post('/bookings/quote', async (c) => {
+    const input = checkPeriod(parse(QuoteIn, await body(c)), { book: true });
+    const uid = c.get('userId') ?? null;
+    return withCtx(sql, { userId: uid }, async (tx) => {
+      const p = await priceBooking(tx, input, { pack: input.package ? await packageForBooking(tx, input) : null });
+      const terms = await feeTerms(tx), repeat = (await repeatShops(tx, uid)).has(p.shop.id);
+      return c.json({ quote: { days: p.days.length, rentAmount: p.rent, addonsAmount: p.addonsAmount, packageDiscount: p.off, totalAmount: p.total,
+        payAtShopAmount: p.payAtShop, depositAmount: p.shop.depositPerBike * p.bikes, ...feeOut(p.total, feeOf(p.total, terms, repeat), terms.vatRegistered) } });
+    });
+  });
+
   // Codex: a checkout can be resumed from the pending booking after a network failure.
   r.get('/booking-online/:shop', (c) => c.json({ enabled: !!bookingStripe(env) && !!shopDestination(c.req.param('shop'), env) }));
   r.get('/bookings/:ref/payment', (c) => as(c, async (tx) => {
@@ -410,19 +452,19 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       return c.json({ bookings: await Promise.all(refs.map((x) => travellerDetail(tx, tx`b.id = ${x.id}`))) });
     }
     return c.json({ bookings: await tx`
-      select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.pms_status,
+      select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.bike_count, b.total_amount, b.pay_at_shop_amount, b.pms_status, f.fee_amount as booking_fee_amount,
              s.slug as shop_slug, s.name_th as shop_name, s.area_name,
              (select string_agg(i.quantity || ' × ' || m.name, ', ' order by i.id) from booking.booking_items i
                join catalog.bike_models m on m.id = i.bike_model_id where i.booking_id = b.id) as bikes,
              exists (select 1 from booking.reviews r where r.booking_id = b.id) as reviewed
-      from booking.bookings b join shop.shops s on s.id = b.shop_id
+      from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_fees f on f.booking_id = b.id
       where b.customer_id = ${c.get('userId')} and ${cond}
       order by b.pick_at ${tab === 'upcoming' ? tx`asc` : tx`desc`}` });
   }));
 
   r.get('/bookings/:ref', (c) => as(c, async (tx) => {
-    const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
-    return b ? c.json({ booking: forTraveller(b) }) : fail(404, 'unknown_booking');
+    const b = await travellerDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
+    return b ? c.json({ booking: b }) : fail(404, 'unknown_booking');
   }));
 
   /* cancel a booking still waiting for its online payment: nothing was paid, so no fee and no email. An open Stripe
@@ -554,7 +596,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (out.length >= 8) break;
     }
     out.sort((a, z) => (z.sameBikes - a.sameBikes) || (a.awayKm - z.awayKm));
-    return c.json({ period: p, shops: out });
+    const { bookingFee } = await feeOfBooking(tx, b);
+    return c.json({ period: p, shops: out, ...(bookingFee && { bookingFee }) });   // moving keeps the fee as it is, whatever the other shop costs
   }));
 
   const MoveIn = z.object({ shop: slug, lines: z.array(LineIn).min(1).max(10) });
@@ -623,7 +666,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
            on own.fleet_line_id = i.fleet_line_id
          where i.day = any(${days}::date[]) and i.archived_at is null
          group by i.fleet_line_id`,
-      tx`select a.id, a.unit_price as price, a.charge_per, ad.free_from_days from booking.booking_addons a left join shop.addons ad on ad.id = a.addon_id where a.booking_id = ${b.id}`,
+      tx`select a.id, a.unit_price as price, a.charge_per, ad.free_from_days, a.created_at > bk.created_at as later   -- later: added after booking (the ones booked with it were written in its own transaction, at the same now())
+         from booking.booking_addons a join booking.bookings bk on bk.id = a.booking_id left join shop.addons ad on ad.id = a.addon_id where a.booking_id = ${b.id}`,
     ]);
     const lines = offers.get(b.shopId);
     const items = await tx`select id, fleet_line_id, rate_plan_code, quantity from booking.booking_items where booking_id = ${b.id} order by id`;
@@ -642,14 +686,18 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const addonsAmount = addonLines.reduce((n, a) => n + a.lineAmount, 0);
     const total = rent + addonsAmount;
     const hours = Math.min(...b.items.map((i) => i.freeCancelHours));   // the terms the traveller booked on, not the shop's current ones
-    return { b, days, pickAt, returnAt, priced, addonLines, short, closed, rent, addonsAmount, total, hours,
+    /* on the terms it was booked with, and without the add-ons added since (สเปก 3.3: they never raise the fee, not by a
+       change of dates either) · null: a booking from before the fee, which stays without */
+    const feeBase = total - addonLines.reduce((n, a) => n + (a.later ? a.lineAmount : 0), 0), fee = await refee(tx, b.id, feeBase);
+    return { b, days, pickAt, returnAt, priced, addonLines, short, closed, rent, addonsAmount, total, hours, fee, feeBase,
       discount: priced.reduce((n, i) => n + i.q.save * i.quantity, 0),
       same: new Date(b.pickAt).getTime() === Date.parse(`${p.from}T${p.pick}:00+07:00`) && new Date(b.returnAt).getTime() === Date.parse(`${p.to}T${p.drop}:00+07:00`) };
   }
 
   r.get('/bookings/:ref/change-dates', (c) => as(c, async (tx) => {
     const x = await planChange(tx, c, changeQ(c));
-    return c.json({ available: !x.short.length && !x.closed, short: x.short, closed: x.closed, same: x.same, days: x.days.length, totalAmount: x.total, difference: x.total - x.b.totalAmount });
+    return c.json({ available: !x.short.length && !x.closed, short: x.short, closed: x.closed, same: x.same, days: x.days.length, totalAmount: x.total, difference: x.total - x.b.totalAmount,
+      ...(x.fee && feeOut(x.total, x.fee, x.fee.vatRegistered)) });
   }));
 
   r.post('/bookings/:ref/change-dates', async (c) => {
@@ -678,6 +726,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                  free_cancel_until = ${x.pickAt}::timestamptz - make_interval(hours => ${x.hours}),
                  commission_amount = round(${x.total} * commission_rate)
                where id = ${x.b.id}`;
+      if (x.fee) await updateFee(tx, x.b.id, x.feeBase, x.fee);   // not in the history below: the shop can read its rows
       const after = { pickAt: x.pickAt, returnAt: x.returnAt, rentalDays: x.days.length, totalAmount: x.total };
       await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
                values (${x.b.shopId}, ${x.b.id}, 'dates_changed', 'guest', ${tx.json(before)}, ${tx.json(after)}, ${x.total - x.b.totalAmount})`;

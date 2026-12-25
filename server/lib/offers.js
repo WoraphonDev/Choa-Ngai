@@ -69,3 +69,19 @@ export async function loadOffers(tx, shopIds, days, { models = null } = {}) {
 
 /** The cheapest plan of a line. */
 export const bestPlan = (line) => line.plans.reduce((a, p) => (!a || p.quote.total < a.quote.total ? p : a), null);
+
+/** the booking fee on every plan of loadOffers' lines, for one bike on it (0085): plan.bookingFee and plan.payTotal, for the
+    person feeQuoter was made for. Fees of several bikes do not add up: the minimum is per booking (POST /bookings/quote) */
+export function addFees(offers, feeAt) {
+  for (const [shopId, lines] of offers) for (const l of lines) l.plans = l.plans.map((p) => ({ ...p, ...feeAt(shopId, p.quote.total) }));
+  return offers;
+}
+
+/** one bike of a line for one day at its base price, on its cheapest plan, fee included: what a page without dates can say.
+    null: the shop sells no plan of it */
+export function oneDayOf(shopId, l, feeAt, settings) {
+  const totals = l.plans.map((p) => quote({ basePricePerDay: l.basePricePerDay, engineCc: l.engineCc }, p, [null], [], settings).total);
+  if (!totals.length) return null;
+  const totalAmount = Math.min(...totals);
+  return { totalAmount, ...feeAt(shopId, totalAmount) };
+}
