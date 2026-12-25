@@ -296,7 +296,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       const [{ fee }] = await tx`select coalesce(booking.find_booking_paid(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_paid(${input.ref}, ${legacyHash(input.pin)})) as fee`;
       /* and its extensions (0099), beside its own days and total */
       const [{ extended }] = await tx`select coalesce(booking.find_booking_extended(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_extended(${input.ref}, ${legacyHash(input.pin)})) as extended`;
-      return { b: { ...row.b, ...(extended && { extended }), ...(fee != null && { bookingFee: { amount: Number(fee) }, payTotal: row.b.totalAmount + Number(fee) }) } };
+      /* and the days past the free ones, each with a fee of its own (0100, 0110) */
+      const [{ added }] = await tx`select coalesce(booking.find_booking_added(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_added(${input.ref}, ${legacyHash(input.pin)})) as added`;
+      return { b: { ...row.b, ...(extended && { extended }), ...(added && { added }), ...(fee != null && { bookingFee: { amount: Number(fee) }, payTotal: row.b.totalAmount + Number(fee) }) } };
     });
     if (found.limited) fail(429, 'too_many_tries');
     if (!found.b) fail(404, 'not_found');

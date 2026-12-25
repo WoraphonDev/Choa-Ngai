@@ -11,7 +11,7 @@
      POST /partner/bookings/:ref/extension/accept | decline   { id }: the request's number and nothing else; its days and amount
                                                 are what the traveller agreed to */
 import { z } from 'zod';
-import { shopClosed, extendOpen, planOf } from '../lib/extension.js';
+import { shopClosed, extendOpen, planOf, stopOf } from '../lib/extension.js';
 import { forShop } from '../lib/contact.js';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, time, uuid } from '../lib/http.js';
@@ -46,11 +46,15 @@ export function customerExtensionRoutes(r, { as, env = process.env, onQueued = (
     if (b.status !== 'picked_up') fail(409, 'extension_not_riding', { status: b.status });
     if (b.readAt >= b.returnAt) fail(409, 'extension_too_late');
     const x = await planOf(tx, b.id, p && stamp(p)), { freeDays, usedDays, freeLeft, maxDays, maxAll } = x;
-    const over = x.days > freeLeft && x.days <= maxAll ? await pastFree(tx, b, x, stamp(p)) : null;
-    return { open: await extendOpen(tx), freeDays, usedDays, freeLeft, maxDays, maxAll, returnAt: b.returnAt, until: new Date(b.returnAt.getTime() + maxDays * 864e5), bikes: b.bikeCount,
+    /* the rules of a new booking, and of a change of dates at a shop closing for good. The free days are the shop's to give */
+    const stop = await stopOf(tx, b.id), stopped = !p ? null : stop.last && p.to > stop.last ? { code: 'shop_closes', last: stop.last } : stop.part && x.days > freeLeft ? { code: stop.part } : null;
+    const over = !stopped && x.days > freeLeft && x.days <= maxAll ? await pastFree(tx, b, x, stamp(p)) : null;
+    return { open: await extendOpen(tx), freeDays, usedDays, freeLeft, maxDays, maxAll, returnAt: b.returnAt, until: new Date(b.returnAt.getTime() + maxDays * 864e5), bikes: b.bikeCount, partStop: stop.part, lastDay: stop.last,
       ...(p && (x.days == null ? { later: false } : { later: true, days: x.days, lines: x.lines, rentAmount: x.rent, addonsAmount: x.addons, totalAmount: x.total, bookingFee: 0,
-        shopTotal: Number(b.totalAmount) + b.extension.amount + x.total, closed: await shopClosed(tx, b.shopId, stamp(p)), overFree: x.days > freeLeft, short: x.days > (x.days <= freeLeft ? maxDays : maxAll), ...over })) };
+        shopTotal: Number(b.totalAmount) + b.extension.amount + x.total, closed: await shopClosed(tx, b.shopId, stamp(p)), overFree: x.days > freeLeft, short: x.days > (x.days <= freeLeft ? maxDays : maxAll), stopped, ...over })) };
   };
+  /** what `look` found against it, said as a new booking says it */
+  const mayGo = ({ stopped: s }) => { if (s) fail(s.code === 'customer_blocked' ? 403 : 409, s.code, s.last ? { last: s.last } : {}); };
   /** the two parts of asking past the free days: { free, over }. free: null once they are used */
   const pastFree = async (tx, b, x, at) => {
     const priced = await pricePart(tx, b, { start: addDays(x.start, x.freeLeft), days: x.days - x.freeLeft }), free = x.freeLeft ? await planOf(tx, b.id, x.freeReturn) : null;
@@ -74,6 +78,7 @@ export function customerExtensionRoutes(r, { as, env = process.env, onQueued = (
       if (b.extension.waiting) fail(409, 'extension_waiting');
       if (!x.open) fail(409, 'extension_off');
       if (!x.later) fail(422, 'extension_not_later');
+      mayGo(x);
       if (x.closed) fail(422, x.closed.code, x.closed);
       if (x.overFree && (!expected.over || !x.freeLeft)) fail(409, 'extension_over_free', { freeLeft: x.freeLeft });   // said to be free and it is not
       if (x.short || (x.overFree && !x.over)) fail(409, 'sold_out', { maxDays: x.maxDays });
@@ -101,6 +106,7 @@ export function customerExtensionRoutes(r, { as, env = process.env, onQueued = (
       if (b.extension.waiting) fail(409, 'extension_waiting');
       if (x.freeLeft) fail(409, 'part_free_first', { freeLeft: x.freeLeft });
       if (!x.later) fail(422, 'extension_not_later');
+      mayGo(x);
       if (x.closed) fail(422, x.closed.code, x.closed);
       const blocked = await partsBlocked(tx, b.id);
       if (blocked) fail(409, 'too_many_expired_holds', blocked);

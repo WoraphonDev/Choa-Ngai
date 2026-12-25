@@ -941,7 +941,9 @@ if (REMOTE) {
     findBooking: async (refNo, pin) => {
       const { booking: b } = await api('/bookings/find', { method: 'POST', body: { ref: refNo, pin } });
       const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
-      return { fee: b.bookingFee ? b.bookingFee.amount / 100 : null, payTotal: (b.payTotal ?? b.totalAmount) / 100, ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays + (b.extended?.days || 0), extended: b.extended ? { days: b.extended.days, amount: b.extended.amount / 100 } : null,
+      /* the added days, free ones and past them, as the booking's own page counts them: rent at the shop, fees already paid */
+      const more = { days: (b.extended?.days || 0) + (b.added?.days || 0), amount: ((b.extended?.amount || 0) + (b.added?.amount || 0)) / 100 }, fees = (b.added?.fees || 0) / 100;
+      return { fee: b.bookingFee || fees ? (b.bookingFee?.amount || 0) / 100 + fees : null, payTotal: (b.payTotal ?? b.totalAmount) / 100 + fees, ref: b.refNo, status: STATUS[b.status] || b.status, from: b.pickAt, to: b.returnAt, days: b.rentalDays + more.days, extended: more.days ? more : null,
         bikes: b.items.map((i) => ({ model: i.model, qty: i.quantity })), total: b.totalAmount / 100, payAtShop: b.payAtShopAmount / 100, deposit: b.depositAmount / 100,
         freeUntil: b.freeCancelUntil, shop: { slug: b.shop.slug, name: LANG === 'en' ? b.shop.nameEn || b.shop.nameTh : b.shop.nameTh, area: shopOf(b.shop.slug)?.area || b.shop.area,
           phone: b.shop.phone, contact: b.shop.contact, open: String(b.shop.openTime).slice(0, 5), close: String(b.shop.closeTime).slice(0, 5) }, account: b.account, accountKind: b.accountKind };
