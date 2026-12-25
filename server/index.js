@@ -13,6 +13,7 @@ import { secretKey } from './pms/secrets.js';
 import { pinKey } from './lib/pin.js';
 import { createMockPms } from '../mock-pms/core.js';
 import { listenHost } from './lib/listen-host.js';
+import { adminOriginFrom } from './lib/admin-site.js';
 import { partnerSiteFrom } from './lib/partner-site.js';
 import { proxyHops } from './lib/client-ip.js';
 
@@ -20,6 +21,7 @@ const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
 if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
 proxyHops(env);   // no TRUST_PROXY in production: stop here rather than count every visitor as one address (lib/client-ip.js)
+adminOriginFrom(env);   // no ADMIN_URL in production: stop here rather than sign the team in with sessions of the customer site (lib/admin-site.js)
 const partner = partnerSiteFrom(env);   // no PARTNER_URL in production: stop here rather than open shops with the customer site's sign-in
 /* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
 const storage = storageFromEnv(env);

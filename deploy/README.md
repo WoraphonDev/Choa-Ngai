@@ -115,8 +115,10 @@ for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=
 ```
 แทน `example.com` ทุกที่ด้วยโดเมนจริง:
 - `SITE_HOST`, `ADMIN_HOST`, `PARTNER_HOST`, `PUBLIC_URL`, `BETTER_AUTH_URL`, `ADMIN_URL`, `PARTNER_URL`, `TRUSTED_ORIGINS`
+- `ADMIN_URL` = ที่อยู่หลังบ้าน เช่น `https://admin.โดเมนของคุณ` (ชื่อเดียวกับ `ADMIN_HOST`) ถ้าไม่ใส่ `docker compose` API และหลังบ้านจะไม่เริ่ม เพราะหลังบ้านจะรับการเข้าสู่ระบบของเว็บลูกค้าแทน
 - `PARTNER_URL` = ที่อยู่เว็บร้าน เช่น `https://partner.โดเมนของคุณ` (ชื่อเดียวกับ `PARTNER_HOST` ไม่มี `/` ต่อท้าย) ถ้าไม่ใส่ `docker compose` และ API จะไม่เริ่ม
-- `PASSKEY_RP_ID` = โดเมนหลัก ไม่มี `admin.` หรือ `partner.` นำหน้า passkey เดียวจึงใช้ได้ทั้งสามเว็บ
+- `PASSKEY_RP_ID` = โดเมนหลัก ไม่มี `admin.` นำหน้า passkey เดียวจึงใช้ได้ทั้งเว็บหลักและหลังบ้าน
+  เว็บร้านไม่ใช้ค่านี้: passkey ของร้านต้องตั้งที่เว็บร้าน และผูกกับโดเมนใน `PARTNER_URL` **ห้ามเปลี่ยนโดเมนเว็บร้านหลังมีร้านใช้จริง** passkey ของร้านทุกอันจะใช้ไม่ได้ (คนที่ตั้งแอปยืนยันไว้ยังเข้าได้)
 - ถ้าเปิดปุ่ม Google หรือ LINE ให้เพิ่ม callback ที่ผู้ให้บริการทั้งสองที่อยู่: `https://โดเมนของคุณ/api/auth/callback/google` และ `https://partner.โดเมนของคุณ/api/auth/callback/google` (LINE ลงท้ายด้วย `/line`)
 - `TRUST_PROXY=2` คือจำนวน proxy หน้า API (Cloudflare กับ Caddy) มีมาใน `.env.example` แล้ว **ห้ามลบ** ถ้าไม่ตั้งหรือไม่ใช่เลข 1–5
   API จะไม่เริ่มใน production และบอกวิธีตั้งใน `docker compose logs api` เพราะถ้าไม่รู้ที่อยู่จริงของผู้เข้าชม
@@ -175,6 +177,11 @@ Chromium วาดใบแจ้งหนี้ใน sandbox ของมั�
 
 หลังอัปเดต ร้านทุกร้านต้องเข้าสู่ระบบใหม่หนึ่งครั้งที่โดเมนร้าน ด้วยบัญชีเดิม ลิงก์และบุ๊กมาร์กเดิม (`/partner/#/…`) พาไปหน้าเดิมที่โดเมนใหม่ · webhook ของ PMS และผู้ให้บริการชำระเงินอยู่ที่โดเมนหลักเหมือนเดิม ไม่ต้องแก้
 
+## ร้านเข้าเว็บร้านครั้งแรก และเมื่อร้านเข้าไม่ได้
+- ทุกคนในร้านเข้าครั้งแรกด้วยรหัสทางอีเมล แล้วต้องตั้ง passkey หรือ Google Authenticator ก่อนจึงเห็นข้อมูลร้าน passkey ที่เคยเพิ่มที่เว็บหลักใช้ที่เว็บร้านไม่ได้ · อีเมลต้องส่งได้จริงก่อน (Resend ข้อ 5) ไม่อย่างนั้นร้านเข้าไม่ได้
+- มือถือหายแต่ยังมีรหัสสำรอง: เข้าด้วยรหัสทางอีเมล แล้วใส่รหัสสำรอง จากนั้นย้ายแอปหรือเพิ่ม passkey ใหม่ที่หน้า การเข้าสู่ระบบ
+- ไม่เหลืออะไรเลย: admin ตรวจให้แน่ใจว่าเป็นเจ้าของบัญชี (เช่น โทรกลับเบอร์ร้านที่มีอยู่เดิม และตรวจบัตร ไม่ใช่เชื่ออีเมลอย่างเดียว) แล้วกด **ล้างให้ตั้งใหม่** ที่ หลังบ้าน › ลูกค้า › ชื่อคนนั้น › การเข้าเว็บร้าน
+
 ## อัปเดตเป็นเวอร์ชันใหม่
 ```bash
 cd ~/chounngang && git pull && cd deploy
@@ -221,7 +228,7 @@ docker compose run --rm --entrypoint sh -v chounngang_backups:/restore backup-up
 
 ## ทดลองทั้งชุดในเครื่องก่อนมีโดเมน
 ```bash
-cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk
+cd deploy && cp .env.example .env.local   # ใส่รหัสผ่านและกุญแจตามข้อ 6 · SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · ADMIN_URL=http://admin.localhost:8080 · PARTNER_URL=http://partner.localhost:8080 · STORAGE=disk
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 ```
 เปิด `http://localhost:8080` (เว็บหลัก) `http://partner.localhost:8080` (เว็บร้าน) และ `http://admin.localhost:8080` (หลังบ้าน) · ไม่มี tunnel · `docker-compose.local.yml` บอกค่าที่ต่างจากระบบจริง

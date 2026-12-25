@@ -19,6 +19,7 @@ export const session = (authOf, partner = null) => async (c, next) => {
   const s = got && opens(siteOf(c, partner), got.session.signInApp, c.req.path) ? got : null;
   c.set('userId', s?.user?.id ?? null);
   c.set('authAt', s?.session?.createdAt ?? null);
+  c.set('signInMethod', s?.session?.signInMethod ?? null);   // the shop site takes strong ones only (lib/shop-sign-in.js)
   c.set('userEmail', s?.user?.email?.toLowerCase() ?? null);   // the account's own address: mail to another is limited (QA L16)   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
   await next();
 };
@@ -29,9 +30,11 @@ export function meRoutes(sql, worker, auth, { devLogin = false, siteUrl = 'http:
   /* who is signed in: { user: null } when nobody is (not an error: every page load asks) */
   r.get('/me', (c) => (!c.get('userId') ? c.json({ user: null, shops: [] }) : withCtx(sql, { userId: c.get('userId') }, async (tx) => {
     const [me] = await tx`select id, email, phone, display_name, first_name, last_name, country_code, language, currency, licence_type from core.users where id = ${c.get('userId')}`;
-    const shops = await tx`select * from app.my_shops()`;
-    const invites = await tx`select * from app.my_invites()`;   // shops that invited this email to their team (0030)
-    return c.json({ user: me ?? null, shops, invites });
+    /* on the shop site: how this account signs in there. Signed in with a code alone, it hears only that it has a shop */
+    const signIn = c.get('shopSignIn'), setUpFirst = signIn && !signIn.strong;
+    const shops = setUpFirst ? [] : await tx`select * from app.my_shops()`;
+    const invites = setUpFirst && (signIn.hasShop || signIn.set) ? [] : await tx`select * from app.my_invites()`;   // shops that invited this email to their team (0030)
+    return c.json({ user: me ?? null, shops, invites, ...(signIn && { signIn }) });
   })));
 
   /* an invitation to a shop's team, sent to the signed-in user's email: join it, or say no (0030 app.answer_invite) */

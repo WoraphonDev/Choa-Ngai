@@ -34,6 +34,14 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 
 **เว็บร้านเข้าสู่ระบบแยก** (`PARTNER_URL`, 0083, `server/lib/partner-site.js`): `/api/partner/*`, `/api/shop-applications`, `/api/me/shop-applications/*` และ `/api/me/invites/*` ตอบที่ที่อยู่เว็บร้านเท่านั้น และรับเฉพาะ session ที่เข้าสู่ระบบที่นั่น ที่เว็บหลักได้ 403 `partner_sign_in_required` · session ของเว็บร้านเปิดข้อมูลฝั่งลูกค้าไม่ได้ (401) ยกเว้น `/api/me` และ `/api/me/profile` · ใช้ session ของเว็บหนึ่งกับ `/api/auth/*` ของอีกเว็บได้ 401 `OTHER_SITE_SESSION` · ไม่ตั้ง `PARTNER_URL` (เครื่องพัฒนา) = เว็บเดียว session เดียวเหมือนเดิม
 
+**เว็บร้านรับเฉพาะการเข้าสู่ระบบแบบเข้ม** (0084, `server/lib/shop-sign-in.js`) ใช้กับเจ้าของ ผู้จัดการ และพนักงาน:
+- `/api/partner/*` รับเฉพาะ session ที่ `signInMethod` เป็น `passkey` (ตั้งที่เว็บร้าน) หรือ `totp` (รหัสทางอีเมล แล้วเลขจากแอปหรือรหัสสำรอง) อย่างอื่นได้ 403 `shop_sign_in_setup_required` (ยังไม่ได้ตั้ง) หรือ `shop_strong_sign_in_required` (ตั้งแล้ว ต้องเข้าใหม่) · Google, LINE และ SMS นับเป็นขั้นแรกเหมือนรหัสทางอีเมล
+- `GET /api/me` ที่เว็บร้านมี `signIn: { strong, set, passkeys, app, hasShop? }` · session ที่ยังไม่เข้ม: `shops` ว่างเสมอ · คนที่ยังไม่มีร้านสมัครเปิดร้านและตอบคำเชิญได้ก่อนตั้ง
+- passkey และแอปของเว็บร้านอยู่ในตารางของตัวเอง (`auth."shopPasskey"`, `auth."shopTwoFactor"`) RP ID คือโดเมนเว็บร้าน · ที่ตั้งไว้ที่เว็บลูกค้าใช้ที่นี่ไม่ได้ และปิดแอปที่เว็บลูกค้าไม่กระทบที่นี่
+- ตั้งหรือเปลี่ยนแอป: `POST /api/auth/shop-sign-in/app/start {}` → `{ totpURI }` (ใช้ได้ 10 นาที แอปเดิมยังใช้ได้) แล้ว `POST …/app/confirm { code }` → `{ backupCodes[10] }` · เลิกใช้ `POST …/app/remove {}` · passkey ใช้ `/api/auth/passkey/*` เดิม อันแรกได้ `backupCodes` มาด้วย · รหัสสำรองชุดใหม่ `POST /api/auth/two-factor/generate-backup-codes {}` · `/two-factor/enable`, `disable`, `get-totp-uri` ตอบ 404 ที่เว็บร้าน
+- ทั้งหมดนี้ต้องเข้าสู่ระบบภายใน 10 นาที (`REAUTH_REQUIRED`) และเมื่อตั้งแล้วต้องเป็น session แบบเข้ม (403 `SHOP_STRONG_SIGN_IN_REQUIRED`) · วิธีสุดท้ายลบไม่ได้ (409 `LAST_SHOP_METHOD`) · ทุกการเปลี่ยนส่ง `email.shop_sign_in` ถึงเจ้าของบัญชี
+- เลขหรือรหัสสำรองผิดได้ 5 ครั้งต่อการเข้าหนึ่งครั้ง และ 10 ครั้งติดกันล็อก 15 นาที · เว็บร้านไม่มี "จำเครื่องนี้"
+
 ผู้ใช้ของ Better Auth คือแถวเดียวกับ `core.users` (id เดียวกัน): อีเมลหรือเบอร์ที่มีใน `core.users` อยู่แล้วเข้าสู่ระบบครั้งแรกได้ id เดิม การจองเดิมจึงยังเป็นของคนนั้น และเข้าทางอีเมลหรือเบอร์ของคนเดียวกันก็ได้บัญชีเดียวกัน อีเมลหรือเบอร์ใหม่ได้ผู้ใช้ใหม่ ตารางของ Better Auth อยู่ใน schema `auth` (`db/migrations/0004_better_auth.sql` และคอลัมน์เบอร์โทรใน `0005_phone_sign_in.sql`) และเข้าถึงด้วย role worker เท่านั้น
 
 **อีเมลและ SMS** ทุกข้อความถูกเขียนลง `sys.outbox` ก่อน แล้ว `server/outbox.js` ที่รันอยู่ใน API ส่งออกทันที:

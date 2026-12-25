@@ -112,7 +112,7 @@ const SECTIONS = {
       </section>
       <section class="gk-card cn-acc">
         <div class="cn-acc__head"><h2 class="cn-h3">${T('ยืนยัน 2 ขั้นตอน')}</h2>${A.twoFactor || A.trouble.now ? '' : C.btn(T('เปิดใช้'), { size: 'sm', icon: 'lock', attrs: 'data-2fa-on' })}</div>
-        <p class="cn-muted">${T('เข้าสู่ระบบด้วยรหัสทางอีเมลหรือ SMS แล้ว ต้องใส่เลข 6 หลักจากแอป Authenticator อีกครั้ง คนที่ได้อีเมลของคุณไปก็เข้าบัญชีไม่ได้ (แนะนำสำหรับเจ้าของร้าน)')}</p>
+        <p class="cn-muted">${T('เข้าสู่ระบบด้วยรหัสทางอีเมลหรือ SMS แล้ว ต้องใส่เลข 6 หลักจากแอป Authenticator อีกครั้ง คนที่ได้อีเมลของคุณไปก็เข้าบัญชีไม่ได้')}</p>
         ${A.trouble.now ? notLoaded('now') : row(T('แอป Authenticator'), A.twoFactor ? T('เปิดอยู่ · passkey และ Google ไม่ต้องใส่เลขจากแอป') : T('ยังไม่เปิดใช้'), A.twoFactor ? C.tag(T('เปิดอยู่'), 'good') : '')}
         ${A.twoFactor ? `<div class="cn-acc__actions">${C.btn(T('ขอรหัสสำรองชุดใหม่'), { size: 'sm', icon: 'refresh', attrs: 'data-2fa-codes' })}${C.btn(T('ปิดยืนยัน 2 ขั้นตอน'), { size: 'sm', variant: 'ghost', attrs: 'data-2fa-off' })}</div>` : ''}
       </section>

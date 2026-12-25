@@ -1510,7 +1510,7 @@ export default {
   "เก็บแล้ว เสร็จสิ้น": "I've kept them",
   "เข้าด้วย Google": "Sign in with Google",
   "เข้าด้วยรหัสทางอีเมลหรือ SMS จะไม่ต้องใส่เลขจากแอปอีก คนที่เข้าอีเมลของคุณได้จะเข้าบัญชีนี้ได้": "Email and SMS codes will work without the app's number. Anyone who gets into your email can then get into this account.",
-  "เข้าสู่ระบบด้วยรหัสทางอีเมลหรือ SMS แล้ว ต้องใส่เลข 6 หลักจากแอป Authenticator อีกครั้ง คนที่ได้อีเมลของคุณไปก็เข้าบัญชีไม่ได้ (แนะนำสำหรับเจ้าของร้าน)": "After an email or SMS code, you also type a 6-digit number from an authenticator app, so someone who gets into your email still can't get into your account (recommended for shop owners).",
+  "เข้าสู่ระบบด้วยรหัสทางอีเมลหรือ SMS แล้ว ต้องใส่เลข 6 หลักจากแอป Authenticator อีกครั้ง คนที่ได้อีเมลของคุณไปก็เข้าบัญชีไม่ได้": "After an email or SMS code, you also type a 6-digit number from an authenticator app, so someone who gets into your email still can't get into your account.",
   "เครื่องใหม่? กดแล้วเลือก \"ใช้โทรศัพท์\" เพื่อสแกน QR ด้วยมือถือที่มี passkey": "New computer? Press it and choose \"Use a phone\" to scan a QR code with the phone that has your passkey",
   "เปิดยืนยัน 2 ขั้นตอน": "Turn on two-step sign-in",
   "เปิดยืนยัน 2 ขั้นตอนแล้ว ครั้งหน้าเข้าด้วยรหัสทางอีเมลหรือ SMS จะต้องใส่เลขจากแอปด้วย": "Two-step sign-in is on. Next time, an email or SMS code also needs the app's number",

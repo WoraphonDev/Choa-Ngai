@@ -68,7 +68,8 @@ export function account({ role, extra = [] }) {
   const me = store.me();
   if (!me) return { name: T('ผู้เยี่ยมชม'), role: T('เข้าสู่ระบบหรือสมัครสมาชิก'), tone: 'slate', menu: [{ icon: 'check', label: T('เข้าสู่ระบบ'), run: () => askLogin() }] };   // the account's own pages need a sign-in first
   return { name: me.user.displayName, role: role(me), tone: 'teal',
-    menu: [...extra, { icon: 'key', label: T('เพิ่ม passkey ให้บัญชีนี้'), run: () => addPasskey() },
+    menu: [...extra, PARTNER && config.partnerUrl ? { icon: 'key', label: T('การเข้าสู่ระบบ'), run: () => { location.hash = '#/sign-in'; } }   // the shop site's own ways in (partner-sign-in.js)
+      : { icon: 'key', label: T('เพิ่ม passkey ให้บัญชีนี้'), run: () => addPasskey() },
       { icon: 'close', label: T('ออกจากระบบ'), run: async () => { await store.logout(); location.hash = ''; location.reload(); } }] };
 }
 

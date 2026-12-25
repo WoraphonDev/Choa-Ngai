@@ -34,7 +34,8 @@ import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
 import { completeness, documentsOf, KIND_NAMES } from '../lib/documents.js';
 import { PART_TABLE, businessOf, holdParts, identityOf, partStatuses, partWaiting, payoutOf, pick, vatOf } from '../lib/business.js';
 import { bookFile, bookHeaders, vatFile } from '../routes/partner-business.js';
-import { originOf, ownOrigins, sameOrigin, securityHeaders, sizeLimit } from '../lib/guard.js';
+import { adminOriginFrom } from '../lib/admin-site.js';
+import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from '../lib/guard.js';
 import { requestInfo, currentRequest } from '../lib/request-info.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
@@ -86,13 +87,14 @@ const adminOnly = (c) => { if (c.get('staffRole') !== 'admin') fail(403, 'admin_
 const adminRisky = (c) => { adminOnly(c); if (c.req.method !== 'GET') needFresh(c); };
 
 /* adminUrl (ADMIN_URL): the back office's own address, e.g. https://admin.example.com. Then only its pages may change
-   things here, and only sessions signed in on it get in (session.js). Without it /admin/ is a page of the main site. */
+   things here, and only sessions signed in on it get in (session.js). Without it /admin/ is a page of the main site: a developer's
+   machine only, production stops here (lib/admin-site.js). */
 /* sessionHours (ADMIN_SESSION_HOURS, default 12): how long after signing in a back office session still opens it */
 export function createAdminApp({ db, secret, devLogin = false, log = console, storage = storageFromEnv(), adminUrl = process.env.ADMIN_URL,
   stripeFetch, sessionHours = Number(process.env.ADMIN_SESSION_HOURS) || SESSION_HOURS }) {
   const app = new Hono().basePath('/api/admin');
   const production = process.env.NODE_ENV === 'production';
-  const adminOrigin = originOf(adminUrl);
+  const adminOrigin = adminOriginFrom({ NODE_ENV: process.env.NODE_ENV, ADMIN_URL: adminUrl });
   app.use('*', securityHeaders({ hsts: production }));
   app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
   app.use('*', sizeLimit({ json: 1024 * 1024 }));   // 1 MB (long guides); 20 MB on the routes that take a file (QA audit M2)
@@ -559,7 +561,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountInvoiceReceipts(r, { db, as, audit, adminOnly: adminRisky });
   mountStripeInvoiceWebhook(r, { db, as, audit });
   /* customers and complaints (server/admin/customers.js, 0055) */
-  mountCustomers(r, { db, as, audit, storage });
+  mountCustomers(r, { db, as, audit, storage, tell, adminRisky });
   mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, storage, adminOnly });
   mountShopClose(r, { db, as, audit, adminOnly: adminRisky });   // ปิดร้านถาวร: ทันที หรือหยุดรับจองแล้วปิดเอง (0059)
   mountBookingActions(r, { db, as, audit });   // ยกเลิกแทน ไม่มารับรถ บันทึกทีมงาน เปิดดูแชต (0057)

@@ -294,6 +294,30 @@ function taxMail(p, { subject, headline, intro, facts, link, cta, note }) {
 
 /** The emails of a new shop's way in (0014): applied → approved → set up → opened, or sent back, and the answers to its
     change requests. In the shop's language (payload.lang) once the shop exists; the application's answers stay Thai. */
+const SHOP_SIGN_IN = {
+  th: {
+    passkey_added: ['มีการเพิ่ม passkey สำหรับเข้าเว็บร้าน', 'เพิ่งมีการเพิ่ม passkey ที่ใช้เข้าเว็บสำหรับร้านด้วยบัญชีนี้ได้'],
+    passkey_removed: ['มีการลบ passkey ของเว็บร้าน', 'เพิ่งมีการลบ passkey ที่ใช้เข้าเว็บสำหรับร้านออกจากบัญชีนี้'],
+    app_added: ['เปิดใช้แอปยืนยันของเว็บร้านแล้ว', 'การเข้าเว็บสำหรับร้านด้วยรหัสทางอีเมล ต้องใส่เลข 6 หลักจากแอปในมือถือด้วย'],
+    app_changed: ['มีการเปลี่ยนแอปยืนยันของเว็บร้าน', 'เพิ่งมีการตั้งแอปยืนยันของเว็บสำหรับร้านใหม่ เลขจากแอปเดิมและรหัสสำรองชุดเดิมใช้ไม่ได้แล้ว'],
+    app_removed: ['มีการเลิกใช้แอปยืนยันของเว็บร้าน', 'บัญชีนี้เข้าเว็บสำหรับร้านด้วยเลขจากแอปไม่ได้แล้ว ยังใช้ passkey ได้ตามเดิม'],
+    codes_new: ['มีการขอรหัสสำรองของเว็บร้านชุดใหม่', 'รหัสสำรองชุดเดิมของเว็บสำหรับร้านใช้ไม่ได้แล้ว'],
+    reset: ['ทีมงานล้างวิธีเข้าเว็บร้านของคุณแล้ว', 'ทีมงานล้าง passkey แอปยืนยัน และรหัสสำรองที่ใช้เข้าเว็บสำหรับร้านของบัญชีนี้ และออกจากเว็บร้านทุกเครื่องแล้ว'],
+    next: 'เข้าเว็บร้านด้วยรหัสทางอีเมลอีกครั้ง แล้วตั้ง passkey หรือแอปยืนยันใหม่ทันที',
+    odd: 'ถ้าไม่ใช่คุณ ให้เปิดหน้าการเข้าสู่ระบบของเว็บร้าน ลบสิ่งที่ไม่รู้จัก แล้วติดต่อทีมงานทันที',
+    oddReset: 'ถ้าคุณไม่ได้ขอให้ล้าง ติดต่อทีมงานทันที', open: 'เปิดหน้าการเข้าสู่ระบบ', setUp: 'ตั้งวิธีเข้าใหม่' },
+  en: {
+    passkey_added: ['A passkey was added for the shop site', 'A passkey that opens the shop site was just added to this account.'],
+    passkey_removed: ['A shop site passkey was removed', 'A passkey for the shop site was just removed from this account.'],
+    app_added: ['Your authenticator app is on for the shop site', 'Signing in to the shop site with an emailed code now also takes the 6-digit number from the app on your phone.'],
+    app_changed: ['The authenticator app for the shop site was changed', 'The authenticator app for the shop site was just set up again. Numbers from the old one and the old backup codes no longer work.'],
+    app_removed: ['The authenticator app for the shop site was turned off', 'This account no longer opens the shop site with a number from the app. Your passkey still works.'],
+    codes_new: ['New backup codes were made for the shop site', 'The old backup codes for the shop site no longer work.'],
+    reset: ['Our team cleared how you sign in to the shop site', 'Our team cleared the passkeys, authenticator app and backup codes this account used for the shop site, and signed it out there on every device.'],
+    next: 'Sign in to the shop site with an emailed code, then set up a passkey or an authenticator app right away.',
+    odd: 'If this was not you, open the sign-in page of the shop site, remove anything you do not know, and contact our team right away.',
+    oddReset: 'If you did not ask for this, contact our team right away.', open: 'Open the sign-in page', setUp: 'Set it up again' },
+};
 function onboardMail(p, { shopUrl }, { subject, headline, lines, note, noteLabel, cta, link = `${shopUrl}`, team }) {
   const L = langOf(p), w = { ...SW[L], ...(team && { team }) };
   noteLabel ??= w.teamNote; cta ??= w.setUp;
@@ -1045,6 +1069,13 @@ const TEMPLATES = {
         'ถ้าไม่ใช่คุณ ให้เปิดหน้าความปลอดภัย ลบ passkey ที่ไม่รู้จัก แล้วออกจากระบบทุกอุปกรณ์'],
       cta: 'เปิดหน้าความปลอดภัย', link,
     });
+  },
+  /* how someone signs in to the shop site was changed, by them (server/lib/shop-sign-in.js) or cleared by the team (what: 'reset',
+     server/admin/customers.js) */
+  'email.shop_sign_in': (p, ctx) => {
+    const en = langOf(p) === 'en', link = p.securityUrl || `${shopHome(ctx)}#/sign-in`, W = SHOP_SIGN_IN[en ? 'en' : 'th'], [subject, line] = W[p.what];
+    return onboardMail(p, ctx, { subject, headline: subject, link, cta: p.what === 'reset' ? W.setUp : W.open,
+      lines: [line, p.what === 'reset' ? W.next : null, p.what === 'reset' ? W.oddReset : W.odd].filter(Boolean) });
   },
   /* a team member turned the authenticator app (two-step sign-in) on or off for their own account (server/better-auth.js) */
   'email.staff_two_factor': (p, ctx) => {

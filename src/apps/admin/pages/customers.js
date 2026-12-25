@@ -3,7 +3,7 @@
    bookings, complaints, the team's notes, and blocking them from new bookings with a reason, or lifting it. */
 import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
-import { adm, satang, when, day, tagOf, BOOKING, askReason, problem, pager } from '../lib.js';
+import { adm, satang, when, day, tagOf, BOOKING, askReason, problem, pager, who } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 
 const FILTERS = [['all', 'ทั้งหมด'], ['noshow', 'เคยไม่มา'], ['case', 'มีเรื่องเปิด'], ['blocked', 'ถูกบล็อก']];
@@ -74,7 +74,14 @@ const bookingRow = (b) => `<li><span><b>${day(b.pickAt)}</b> · ${esc(b.shop)}${
 const caseRow = (x) => `<li><span><b>${esc(x.title)}</b><small>${esc(x.refNo)} · ${esc(x.shop)} · ${day(x.createdAt)}</small></span>${tagOf(CASE, x.status)}</li>`;
 const noteRow = (x) => `<li><span><b>${esc(x.author || 'ทีมงาน')}</b> ${esc(x.body)}<small>${when(x.createdAt)}</small></span></li>`;
 
-const customerHTML = ({ customer: c, bookings, blocks, notes, complaints }) => {
+/* how someone of a shop signs in to the shop site, and clearing it for them (0084): an admin's, checked by the server too */
+const ROLE = { owner: 'เจ้าของ', manager: 'ผู้จัดการ', staff: 'พนักงาน' };
+const shopSignInHTML = (s) => `<section><h3 class="cn-draft__h">การเข้าเว็บร้าน</h3>
+      <ul class="cn-lines">${s.shops.map((x) => `<li><span>${esc(ROLE[x.role] || x.role)} · ${esc(x.name)}</span></li>`).join('')}<li><span><b>${s.set ? [s.passkeys && `passkey ${n(s.passkeys)} อัน`, s.app && 'แอปยืนยัน'].filter(Boolean).join(' และ ') || 'เหลือแต่รหัสสำรอง' : 'ยังไม่ได้ตั้ง'}</b>
+        <small>${s.set ? 'รหัสทางอีเมลอย่างเดียวเข้าเว็บร้านไม่ได้' : 'ครั้งต่อไปที่เข้าเว็บร้าน ระบบจะให้ตั้ง passkey หรือแอปยืนยันก่อน'}</small></span>${
+        s.set && who.role === 'admin' ? C.btn('ล้างให้ตั้งใหม่', { size: 'sm', icon: 'refresh', attrs: 'data-shop-reset' }) : ''}</li></ul></section>`;
+
+const customerHTML = ({ customer: c, bookings, blocks, notes, complaints, shopSignIn }) => {
   const block = blocks.find((k) => !k.liftedAt);
   const lifted = blocks.filter((k) => k.liftedAt);
   return `<div class="cn-cust__detail">
@@ -88,6 +95,7 @@ const customerHTML = ({ customer: c, bookings, blocks, notes, complaints }) => {
       <div><small>ยกเลิก</small><b>${n(c.cancelled)}</b></div><div><small>ยอดใช้จ่าย</small><b>${satang(c.spent)}</b></div></div>
     <section><h3 class="cn-draft__h">การจองล่าสุด${c.bookings > bookings.length ? ` <small>(${bookings.length} จาก ${n(c.bookings)})</small>` : ''}</h3>
       ${bookings.length ? `<ul class="cn-lines">${bookings.map(bookingRow).join('')}</ul>` : '<p class="cn-muted">ยังไม่เคยจอง</p>'}</section>
+    ${shopSignIn ? shopSignInHTML(shopSignIn) : ''}
     ${complaints.length ? `<section><h3 class="cn-draft__h">เรื่องร้องเรียน</h3><ul class="cn-lines">${complaints.map(caseRow).join('')}</ul></section>` : ''}
     <section><h3 class="cn-draft__h">บันทึกทีมงาน <small>(ลูกค้าไม่เห็น)</small></h3>
       <form class="cn-cust__note" data-note><textarea class="gk-input" name="body" rows="2" maxlength="1000" required placeholder="เช่น โทรคุยแล้ว ลูกค้าแจ้งว่าเที่ยวบินเลื่อน"></textarea>${C.btn('บันทึก', { size: 'sm', type: 'submit' })}</form>
@@ -121,6 +129,13 @@ export function openCustomer(id, changed) {
             toast('บันทึกแล้ว', { tone: 'good', icon: 'check' });
             load();
           } catch (err) { toast(problem(err), { tone: 'bad' }); }
+        });
+        body.querySelector('[data-shop-reset]')?.addEventListener('click', async () => {
+          const why = await askReason({ title: `ล้างวิธีเข้าเว็บร้านของ ${nameOf(c)}`, ok: 'ล้างให้ตั้งใหม่', danger: true,
+            body: 'ใช้เมื่อเจ้าของบัญชีไม่เหลือทั้งมือถือและรหัสสำรอง ตรวจให้แน่ใจก่อนว่าเป็นเจ้าของบัญชีจริง หลังล้าง คนที่เข้าอีเมลของบัญชีนี้ได้จะตั้งวิธีเข้าเว็บร้านใหม่ได้ ระบบจะออกจากเว็บร้านทุกเครื่องและส่งอีเมลแจ้งเจ้าของบัญชี',
+            placeholder: 'เช่น โทรกลับเบอร์ร้านและตรวจบัตรประชาชนแล้ว มือถือหาย', label: 'เหตุผลและวิธีที่ตรวจตัวตน (บันทึกในประวัติการแก้ไข)' });
+          if (!why) return;
+          try { await adm(`/customers/${id}/shop-sign-in/reset`, { method: 'POST', body: { reason: why } }); toast('ล้างแล้ว และส่งอีเมลแจ้งเจ้าของบัญชีแล้ว', { tone: 'good', icon: 'check' }); load(); } catch (err) { toast(problem(err), { tone: 'bad' }); }
         });
         foot.querySelector('[data-block]')?.addEventListener('click', async () => {
           const why = await askReason({ title: `บล็อก ${nameOf(c)}`, ok: 'บล็อก', danger: true,

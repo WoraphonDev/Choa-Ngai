@@ -34,6 +34,10 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD',
     'ADMIN_S3_SECRET_ACCESS_KEY'], 'in the API container');
   const site = httpsUrl('PUBLIC_URL'), auth = httpsUrl('BETTER_AUTH_URL'), adminUrl = httpsUrl('ADMIN_URL'), partner = httpsUrl('PARTNER_URL');
+  /* the back office too: with the main site's host name it would share the sign-in cookie (server/lib/admin-site.js) */
+  for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth]]) {
+    if (adminUrl && url?.hostname === adminUrl.hostname) errors.push(`ADMIN_URL must have another host name than ${name}: the team signs in apart from customers`);
+  }
   /* the shop site: its own host name (cookies go by it), and the one Caddy answers on (PARTNER_HOST, deploy/.env) */
   if (partner) {
     if (partner.pathname !== '/' || partner.search || partner.hash || env.PARTNER_URL.trim().endsWith('/')) errors.push('PARTNER_URL must end with the host name (https://partner.example.com)');
@@ -54,7 +58,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   }
   if (requireValue('PASSKEY_RP_ID')) {
     const rp = env.PASSKEY_RP_ID.trim().toLowerCase();
-    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl], ['PARTNER_URL', partner]]) {
+    for (const [name, url] of [['PUBLIC_URL', site], ['BETTER_AUTH_URL', auth], ['ADMIN_URL', adminUrl]]) {   // not PARTNER_URL: the shop site's passkeys are tied to its own host name
       if (url && url.hostname !== rp && !url.hostname.endsWith('.' + rp)) errors.push(`PASSKEY_RP_ID must cover ${name}`);
     }
   }

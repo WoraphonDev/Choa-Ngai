@@ -1,7 +1,8 @@
 /* "Confirm it's you" before risky shop work (server/lib/reauth.js): when the API answers 403 reauth_required, a small
    box opens by the button that was just used (a popover; on phones the kit's sheet), the person confirms with a
    passkey or a 6-digit code, and the same request is sent again. Nothing scrolls or changes page.
-   A confirmation is a fresh sign-in of the same account; it holds for 10 minutes. */
+   A confirmation is a fresh sign-in of the same account; it holds for 10 minutes. An account with the authenticator app
+   (always on the shop site's own address, unless it has only a passkey) types its number, or a backup code, after the code. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { popover, modal, toast, config } from '@gecko-ui-kit/overlays';
@@ -44,9 +45,11 @@ const WHAT = [
   [/^\/admin\/settings/, 'PUT', () => 'แก้ค่ากลางที่กระทบเงินหรือเอกสาร (ค่าคอมมิชชัน ราคา มัดจำ ประกัน โฆษณา ข้อมูลบริษัท)'],
   [/^\/admin\/shops\/[^/]+\/commission/, 'any', () => 'แก้ค่าคอมมิชชันของร้าน'],
   [/^\/admin\/bookings\/[^/]+\/cancel$/, 'POST', () => 'ยกเลิกการจองและยกเว้นค่ายกเลิก'],
+  [/^\/admin\/customers\/[^/]+\/shop-sign-in\/reset$/, 'POST', () => 'ล้างวิธีเข้าเว็บร้านของคนนี้'],
   [/^\/admin\/customers\/[^/]+\/block$/, 'POST', () => 'บล็อกลูกค้าไม่ให้จองใหม่'],
   [/^\/partner\/tour-departures\/[^/]+\/close$/, 'POST', () => T('ปิดรอบทริปและยกเลิกการจองของลูกค้าทุกคนในวันนั้น')],
   [/^\/auth\/two-factor\/disable$/, 'POST', () => T('ปิดการยืนยันด้วยแอป')],
+  [/^\/auth\/shop-sign-in\//, 'POST', () => T('เปลี่ยนวิธีเข้าเว็บร้าน')],
   [/^\/auth\/two-factor\/(enable|generate-backup-codes)$/, 'POST', () => T('ตั้งค่าการยืนยันด้วยแอป')],
 ];
 const whatOf = (path, method) => WHAT.find(([re, m]) => (m === method || m === 'any') && re.test(path))?.[2]() || T('งานนี้');
@@ -69,8 +72,8 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
   const via = backOffice() && !m.dev ? null : me.email ? { kind: 'email', to: me.email, shown: mask(me.email) } : me.phone ? { kind: 'phone', to: me.phone, shown: maskPhone(me.phone) } : null;
 
   return new Promise((resolve) => {
-    let settled = false, layer = null;
-    const done = (ok) => { if (settled) return; settled = true; resolve(ok); layer?.close?.(); };
+    let settled = false, layer = null, half = false;   // half: the code was right and the app's number is next. The old session has ended by then
+    const done = (ok) => { if (settled) return; settled = true; resolve(ok); layer?.close?.(); if (!ok && half) setTimeout(() => location.reload(), 300); };
     const phone = typeof innerWidth !== 'undefined' && innerWidth < (config.mobile || 760);
     const pop = !phone && anchor?.isConnected;
     const title = `${C.icon('lock')} ${T('ยืนยันว่าเป็นคุณ')}`;
@@ -90,11 +93,16 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         ${C.btn(T('ยืนยัน'), { variant: 'primary', type: 'submit', block: true })}
         <p class="cn-reauth__alt">${C.btn(T('ส่งรหัสอีกครั้ง'), { variant: 'ghost', size: 'sm', attrs: 'data-resend' })}</p>
       </form>
+      <form data-step="two" hidden novalidate>
+        <p class="cn-reauth__sub" data-two-say></p>
+        ${C.input({ a: 'name="second" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" required aria-label="' + T('เลข 6 หลักจากแอป หรือรหัสสำรอง') + '"' })}
+        ${C.btn(T('ยืนยัน'), { variant: 'primary', type: 'submit', block: true })}
+      </form>
       <p class="cn-reauth__note">${T('ยืนยันครั้งเดียว ทำงานเสี่ยงอื่นต่อได้อีก 10 นาที')}</p>
     </div>`;
 
     const mount = (el) => {
-      const pick = el.querySelector('[data-step="pick"]'), form = el.querySelector('[data-step="code"]');
+      const pick = el.querySelector('[data-step="pick"]'), form = el.querySelector('[data-step="code"]'), two = el.querySelector('[data-step="two"]');
       /* the new session must be the same person: another account's passkey on this device would act as them */
       const same = async () => {
         const now = (await api('/me').catch(() => ({}))).user;
@@ -134,10 +142,30 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         if (!/^\d{6}$/.test(code)) { M.shake(form.elements.code); form.elements.code.focus(); return; }
         const b = form.querySelector('[type=submit]'); busy(b, true);
         try {
-          if (via.kind === 'phone') await api('/auth/phone-number/verify', { method: 'POST', body: { phoneNumber: via.to, code } });
-          else await api('/auth/sign-in/email-otp', { method: 'POST', body: { email: via.to, otp: code } });
+          let r;
+          if (via.kind === 'phone') r = await api('/auth/phone-number/verify', { method: 'POST', body: { phoneNumber: via.to, code } });
+          else r = await api('/auth/sign-in/email-otp', { method: 'POST', body: { email: via.to, otp: code } });
+          if (r?.twoFactorRedirect) {
+            half = true; form.hidden = true; two.hidden = false;
+            two.querySelector('[data-two-say]').textContent = r.twoFactorMethods?.includes('totp') === false ? T('ใส่รหัสสำรองที่เก็บไว้ หรือปิดกล่องนี้แล้วเข้าใหม่ด้วย passkey') : T('ใส่เลข 6 หลักจากแอป หรือรหัสสำรอง');
+            two.elements.second.focus(); return;
+          }
           await same();
         } catch { busy(b, false); M.shake(form.elements.code); toast(T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true }); }
+      });
+      two.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = two.elements.second, code = input.value.trim(), app = /^\d{3}\s?\d{3}$/.test(code);
+        if (!code) { M.shake(input); input.focus(); return; }
+        const b = two.querySelector('[type=submit]'); busy(b, true);
+        try {
+          await api(app ? '/auth/two-factor/verify-totp' : '/auth/two-factor/verify-backup-code', { method: 'POST', body: { code: app ? code.replace(/\s/, '') : code } });
+          await same();
+        } catch (err) {
+          busy(b, false); M.shake(input);
+          toast(err?.code === 'ACCOUNT_TEMPORARILY_LOCKED' ? T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง') : T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true });
+          if (['TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE', 'INVALID_TWO_FACTOR_COOKIE'].includes(err?.code)) done(false);
+        }
       });
     };
 
