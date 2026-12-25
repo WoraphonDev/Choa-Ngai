@@ -172,6 +172,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     hidden: !!b.guest.contactHidden, hiddenWhy: b.guest.contactWhy || null,   // over for more than a week, cancelled or not picked up: the shop does not get the contact (server/lib/contact.js)
     rider: b.guest.riderFirstName ? { first: b.guest.riderFirstName, last: b.guest.riderLastName } : null },   // booked for someone else
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
+  customerPaid: !!b.customerPaid,   // the shop's pages: the booking fee is paid, never how much (0104)
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
   cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee) } : null,   // what cancelling would do as this was read (0093)
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none

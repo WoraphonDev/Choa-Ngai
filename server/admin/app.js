@@ -10,6 +10,7 @@ import { body, parse, ref, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { bookingDetail } from '../routes/customer.js';
 import { staffOnly, SESSION_HOURS } from './session.js';
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { mountMaster } from './master.js';
 import { mountContent } from './content.js';
 import { mountGuides } from './guides.js';
@@ -281,7 +282,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       await audit(tx, c, { shopId: id, action: 'shop.open', entityType: 'shop.shops', entityId: id, before: { status: 'pending' }, after: { status: 'active' }, why: input.reason, risky: true });
       for (const o of await ownersOf(tx, id)) {
         await tell(tx, o.userId, 'email.shop_opened', { ...shopLang(st.shop), slug: st.shop.slug },
-          { title: `${st.shop.nameTh} เปิดรับจองแล้ว`, body: 'ร้านของคุณขึ้นในผลค้นหาแล้ว', link: '/partner/', shopId: id });
+          { ...inShopsLanguage(st.shop, { th: (n) => ({ title: `${n} เปิดรับจองแล้ว`, body: 'ร้านของคุณขึ้นในผลค้นหาแล้ว' }), en: (n) => ({ title: `${n} is open for bookings`, body: 'Your shop is now in search results' }) }), link: '/partner/', shopId: id });
       }
       return c.json({ shop: { id, status: 'active' } });
     });
@@ -298,7 +299,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       await audit(tx, c, { shopId: id, action: 'shop.return', entityType: 'shop.shops', entityId: id, after: { reviewNote: input.note }, why: input.note });
       for (const o of await ownersOf(tx, id)) {
         await tell(tx, o.userId, 'email.shop_returned', { ...shopLang(s), note: input.note },
-          { title: `ทีมงานขอให้แก้ไข ${s.nameTh}`, body: input.note.slice(0, 300), link: '/partner/', shopId: id });
+          { title: inShopsLanguage(s, { th: (n) => `ทีมงานขอให้แก้ไข ${n}`, en: (n) => `Our team asks for changes to ${n}` }), body: input.note.slice(0, 300), link: '/partner/', shopId: id });
       }
       return c.json({ shop: { id, status: 'pending' } });
     });
@@ -335,8 +336,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       /* the shop hears about it: the whole team in the shop's bell, the owners by email too. The reason of a suspension
          is shown to the shop as the team typed it (also in the red bar on its site, 0039 app.my_shops) */
       if (s.status !== after.status) {
-        await tx`select shop.notify_team(${id}, 'system', ${off ? `${s.nameTh} ถูกระงับชั่วคราว` : `${s.nameTh} เปิดรับจองอีกครั้งแล้ว`},
-                 ${off ? input.reason.slice(0, 300) : 'ร้านกลับมาอยู่ในผลค้นหาและรับจองได้ตามปกติ'}, '/partner/#/overview', false)`;
+        const say = inShopsLanguage(s, { th: (n) => (off ? [`${n} ถูกระงับชั่วคราว`] : [`${n} เปิดรับจองอีกครั้งแล้ว`, 'ร้านกลับมาอยู่ในผลค้นหาและรับจองได้ตามปกติ']),
+          en: (n) => (off ? [`${n} is suspended for now`] : [`${n} is open again`, 'Your shop is back in search and takes bookings as before']) });
+        await tx`select shop.notify_team(${id}, 'system', ${say[0]}, ${off ? input.reason.slice(0, 300) : say[1]}, '/partner/#/overview', false)`;
         for (const o of await ownersOf(tx, id)) {
           await tell(tx, o.userId, off ? 'email.shop_suspended' : 'email.shop_reinstated', { ...shopLang(s), ...(off && { note: input.reason }) });
         }
@@ -351,9 +353,12 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
      and tax ID, so those are approved first. Every look at a file and every decision goes into the change history. ---------- */
   const PART_OF = { identity: identityOf, payout: payoutOf, vat: async (tx, id) => { const { open, inForce } = await vatOf(tx, id); return open || inForce; } };
   const PART_SAYS = {
-    identity: { yes: ['ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ใช้ในเอกสารภาษีของร้าน'], no: 'ขอให้แก้ข้อมูลผู้ประกอบการ' },
-    vat: { yes: ['ทะเบียน VAT ผ่านการตรวจแล้ว', 'ร้านออกใบกำกับภาษีให้ลูกค้าได้'], no: 'ขอให้แก้ข้อมูล VAT' },
-    payout: { yes: ['บัญชีรับเงินผ่านการตรวจแล้ว', 'ใช้รับเงินค่าเช่าในรอบโอนถัดไป'], no: 'ขอให้แก้ข้อมูลบัญชีรับเงิน' },
+    th: { identity: { yes: ['ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ใช้ในเอกสารภาษีของร้าน'], no: 'ขอให้แก้ข้อมูลผู้ประกอบการ' },
+      vat: { yes: ['ทะเบียน VAT ผ่านการตรวจแล้ว', 'ร้านออกใบกำกับภาษีให้ลูกค้าได้'], no: 'ขอให้แก้ข้อมูล VAT' },
+      payout: { yes: ['บัญชีรับเงินผ่านการตรวจแล้ว', 'ใช้รับเงินค่าเช่าในรอบโอนถัดไป'], no: 'ขอให้แก้ข้อมูลบัญชีรับเงิน' } },
+    en: { identity: { yes: ['Business details approved', 'They are used on your shop\'s tax papers'], no: 'Please check your business details' },
+      vat: { yes: ['VAT registration approved', 'Your shop can issue tax invoices to customers'], no: 'Please check your VAT details' },
+      payout: { yes: ['Payout account approved', 'It receives the rental money from the next payout'], no: 'Please check your payout account' } },
   };
   r.get('/shops/:id/business', (c) => as(db, c, async (tx) => {
     const id = parse(uuid, c.req.param('id'));
@@ -402,7 +407,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       await audit(tx, c, { shopId: id, action: part === 'payout' ? `business.${verb}` : `business.${part}.${verb}`, entityType: PART_TABLE[part], entityId: before.id,
         before: pick(part, before), after: pick(part, after), why: input.note, risky: ok });
       const [s] = await tx`select name_th, name_en, language from shop.shops where id = ${id}`;
-      const [title, bodyText] = ok ? PART_SAYS[part].yes : [PART_SAYS[part].no, input.note.slice(0, 300)];
+      const said = inShopsLanguage(s, PART_SAYS)[part], [title, bodyText] = ok ? said.yes : [said.no, input.note.slice(0, 300)];
       for (const o of await ownersOf(tx, id)) {
         await tell(tx, o.userId, ok ? 'email.business_approved' : 'email.business_returned', { ...shopLang(s), part, ...(!ok && { note: input.note }) },
           { title, body: bodyText, link: '/partner/#/business', shopId: id });
@@ -461,8 +466,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
         const en = cr.language === 'en', name = en ? ((input.decision === 'approved' && ch.nameEn) || cr.nameEn || shopName) : shopName;
         await tell(tx, o.userId, `email.shop_change_${input.decision}`, { ...(en ? { lang: 'en' } : {}), shopName: name, fields: fieldsOf(ch, en), note: input.note || null },
           input.decision === 'approved'
-            ? w.bell && { title: `แก้ข้อมูล ${shopName} แล้ว`, body: `ทีมงานอนุมัติ: ${fields}`, link: '/partner/#/details', shopId: cr.shopId, event: 'change_result' }
-            : w.bell && { title: `ยังแก้ข้อมูล ${shopName} ไม่ได้`, body: input.note.slice(0, 300), link: '/partner/#/details', shopId: cr.shopId, event: 'change_result' }, { mail: w.mail });
+            ? w.bell && { title: en ? `${name}: details updated` : `แก้ข้อมูล ${shopName} แล้ว`, body: en ? `Approved by our team: ${fieldsOf(ch, en)}` : `ทีมงานอนุมัติ: ${fields}`, link: '/partner/#/details', shopId: cr.shopId, event: 'change_result' }
+            : w.bell && { title: en ? `${name}: details not changed yet` : `ยังแก้ข้อมูล ${shopName} ไม่ได้`, body: input.note.slice(0, 300), link: '/partner/#/details', shopId: cr.shopId, event: 'change_result' }, { mail: w.mail });
       }
       return c.json({ change: { id, status: input.decision } });
     });

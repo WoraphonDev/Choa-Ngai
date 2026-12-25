@@ -18,6 +18,7 @@
                                    kept with who looked and why (booking.staff_notes kind chat_view, and sys.audit_log)
    Each change: booking.booking_events (actor_type platform) and sys.audit_log, in one transaction with the change. */
 import { z } from 'zod';
+import { inShopsLanguage, shopWords } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
@@ -56,7 +57,10 @@ const guestBell = (tx, b, th, en) => {
   const [title, bodyText] = b.customerLanguage === 'en' ? en : th;
   return tx`insert into core.notifications (user_id, kind, title, body, link) values (${b.customerId}, 'booking', ${title}, ${bodyText}, ${`#/trips/${b.refNo}`})`;
 };
-const shopBell = (tx, b, title, bodyText) => tx`select shop.notify_team(${b.shopId}, 'booking', ${title}, ${bodyText}, ${`/partner/#/bookings/${b.refNo}`}, false)`;
+const shopBell = async (tx, b, words, event = null) => {   // words: { th: [title, body], en: [title, body] }, in the shop's language
+  const [title, bodyText] = inShopsLanguage(await shopWords(tx, b.shopId), words);
+  return tx`select shop.notify_team(${b.shopId}, 'booking', ${title}, ${bodyText}, ${`/partner/#/bookings/${b.refNo}`}, false, ${event})`;
+};
 
 /** the fee the plan's terms put on a cancellation now, and what this one would charge: nothing when the shop asked (the
     traveller is not at fault) or when the team waives it. forgiven: money the traveller owed and will not pay */
@@ -95,7 +99,7 @@ export async function cancelAsTeam(tx, c, audit, b, { notifyGuest = true, notify
     await guestBell(tx, b, [`ยกเลิกการจองที่ ${b.shopName} แล้ว`, `${b.refNo} · ${reason}${fee ? ` · ค่ายกเลิก ${baht(fee)}` : ' · ไม่มีค่ายกเลิก'}${feeWords(back, false)}`],
       [`Your booking at ${b.shopNameEn || b.shopName} is cancelled`, `${b.refNo} · ${nameNow('cancel_reason', input.reason, 'en')}${input.detail ? ` · ${input.detail}` : ''}${fee ? ` · Cancellation fee ${baht(fee)}` : ' · No cancellation fee'}${feeWords(back, true)}`]);
   }
-  if (notifyShop) await shopBell(tx, b, `ทีมงานยกเลิกการจอง ${b.refNo}`, reason);
+  if (notifyShop) await shopBell(tx, b, { th: [`ทีมงานยกเลิกการจอง ${b.refNo}`, reason], en: [`Our team cancelled booking ${b.refNo}`, `${nameNow('cancel_reason', input.reason, 'en')}${input.detail ? ` · ${input.detail}` : ''}`] });
   return { fee, trips };
 }
 
@@ -139,7 +143,7 @@ export function mountBookingActions(r, { db, as, audit, storage, onQueued = () =
       await tx`select booking.release_inventory(${b.id})`;
       await guestBell(tx, b, [`บันทึกว่าคุณไม่ได้มารับรถที่ ${b.shopName}`, 'ถ้าไม่ถูกต้อง ส่งข้อความถึงร้านจากหน้าการจองนี้'],
         [`Recorded that you didn't pick up your bike at ${b.shopNameEn || b.shopName}`, 'If this is wrong, message the shop from this booking']);
-      await shopBell(tx, b, `ทีมงานตั้ง ${b.refNo} เป็นไม่มารับรถ`, input.reason);
+      await shopBell(tx, b, { th: [`ทีมงานตั้ง ${b.refNo} เป็นไม่มารับรถ`, input.reason], en: [`Our team recorded ${b.refNo} as not picked up`, input.reason] });
       await queueTeamMail(tx, 'no_show', b.id, { byTeam: true, teamReason: input.reason });
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
     });
@@ -156,7 +160,7 @@ export function mountBookingActions(r, { db, as, audit, storage, onQueued = () =
       await audit(tx, c, { shopId: b.shopId, action: 'booking.undo_no_show', entityType: 'booking.bookings', entityId: b.id, before: { status: 'no_show' }, after: { status: 'confirmed' }, why: input.reason, risky: true });
       await guestBell(tx, b, [`การจองที่ ${b.shopName} กลับมาใช้ได้แล้ว`, `${b.refNo} · ทีมงานแก้รายการไม่มารับรถให้ รับรถ ${when(b.pickAt)}`],
         [`Your booking at ${b.shopNameEn || b.shopName} is back on`, `${b.refNo} · Our team took back the no-show. Pick-up ${when(b.pickAt, true)}`]);
-      await shopBell(tx, b, `ทีมงานแก้ ${b.refNo} กลับเป็นยืนยันแล้ว`, `ลูกค้ายังมารับรถ · ${input.reason}`);
+      await shopBell(tx, b, { th: [`ทีมงานแก้ ${b.refNo} กลับเป็นยืนยันแล้ว`, `ลูกค้ายังมารับรถ · ${input.reason}`], en: [`Our team confirmed ${b.refNo} again`, `The customer is still coming · ${input.reason}`] });
       await queueTeamMail(tx, 'no_show_undone', b.id, { teamReason: input.reason });
       return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
     });
@@ -193,8 +197,9 @@ export function mountBookingActions(r, { db, as, audit, storage, onQueued = () =
       await queueTeamMail(tx, 'confirmed', id, { pin, guestOnly: { movedFrom: { ref: old.refNo, shop: (old.customerLanguage === 'en' && old.shopNameEn) || old.shopName }, byTeam: true } });
       await guestBell(tx, made, [`ทีมงานย้ายการจองไปที่ ${made.shopName} แล้ว`, `${bikes(made)} · รับรถ ${when(made.pickAt)} · ไม่เสียค่าจองเพิ่ม`],
         [`Our team moved your booking to ${made.shopNameEn || made.shopName}`, `${bikes(made)} · Pick-up ${when(made.pickAt, true)} · No new booking fee`]);
-      await shopBell(tx, old, `ร้านยกเลิกการจอง ${old.refNo}`, 'จัดรถให้ไม่ได้ ทีมงานย้ายลูกค้าไปร้านอื่นแล้ว');
-      await tx`select shop.notify_team(${made.shopId}, 'booking', ${`การจองใหม่ · ${bikes(made)}`}, ${`รับรถ ${when(made.pickAt)} · ${baht(made.totalAmount)} · ทีมงานย้ายมาจากร้านอื่น`}, ${`/partner/#/bookings/${refNo}`}, false, 'booking_new')`;
+      await shopBell(tx, old, { th: [`ร้านยกเลิกการจอง ${old.refNo}`, 'จัดรถให้ไม่ได้ ทีมงานย้ายลูกค้าไปร้านอื่นแล้ว'], en: [`Cancelled by your shop: ${old.refNo}`, 'No bike for this booking. Our team moved the customer to another shop'] });
+      await shopBell(tx, made, { th: [`การจองใหม่ · ${bikes(made)}`, `รับรถ ${when(made.pickAt)} · ${baht(made.totalAmount)} · ทีมงานย้ายมาจากร้านอื่น`],
+        en: [`New booking · ${bikes(made)}`, `Pick-up ${when(made.pickAt, true)} · ${baht(made.totalAmount)} · Moved here from another shop by our team`] }, 'booking_new');
       return c.json({ booking: made, from: old.refNo }, 201);
     });
     onQueued();

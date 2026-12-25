@@ -52,7 +52,7 @@ const fromServer = (x) => ({ booking: x.refNo, model: x.model, guest: x.guest ||
 const resRow = (r, what) => `<li class="cn-pres"><img src="${MODELS[r.model] ? modelPhoto(MODELS[r.model], shop()) : ''}" alt=""><span>${r.booking ? `<a href="#/bookings/${r.booking}"><b>${esc(r.guest)}</b></a>` : `<b>${esc(r.guest)}</b>`}<small>${esc(MODELS[r.model]?.name ?? r.model)} · ${daysText(r.days)} · ${dShort(r.start)} – ${dShort(r.end)}</small></span>${C.tag(...SRC[r.src])}<b>${what}</b></li>`;
 
 const overview = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="/#/search/${MY_SHOP}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : !rate() ? T('ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="/#/search/${MY_SHOP}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
   body: () => {
     const s = shop(), t = today(), res = reservations();
     /* on the API the server counts every booking (not only the ones loaded here), by pick-up day in the last 30 days */
@@ -85,8 +85,8 @@ const overview = {
     </div>
     <div class="cn-pgrid">
       ${C.card({ title: T('รายได้ 14 วันล่าสุด'), sub: T('ตามวันที่รับรถ'), body: '<div id="cn-chart" class="cn-chart"></div>' })}
-      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('30 วันล่าสุด ตามวันที่รับรถ'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${baht(ota)}</dd></div><div><dt>${T('ค่าคอมมิชชัน')}</dt><dd>−${baht(fee)}</dd></div><div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${baht(ota - fee)}</dd></div>${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(ota, fee))}</dd></div>` : ''}</dl>
-        <p class="cn-muted">${T('การจองที่ลูกค้าเลือกจ่ายที่ร้าน ร้านเก็บเงินเต็มจำนวน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน')}</p>` })}
+      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('30 วันล่าสุด ตามวันที่รับรถ'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${baht(ota)}</dd></div>${fee ? `<div><dt>${T('ค่าคอมมิชชัน')}</dt><dd>−${baht(fee)}</dd></div>` : ''}<div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${baht(ota - fee)}</dd></div>${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(ota, fee))}</dd></div>` : ''}</dl>
+        <p class="cn-muted">${fee || rate() ? T('การจองที่ลูกค้าเลือกจ่ายที่ร้าน ร้านเก็บเงินเต็มจำนวน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน') : T('ร้านเก็บค่าเช่าเต็มจำนวนที่ร้าน ไม่มีค่าคอมมิชชัน')}</p>` })}
     </div>
     <div class="cn-pgrid cn-pgrid--3">
       ${C.card({ title: T('รับรถวันนี้'), right: C.badge(picks.length), body: picks.length ? `<ul class="cn-preslist">${picks.map((r) => resRow(r, T('ส่งมอบ'))).join('')}</ul>` : `<p class="cn-muted">${T('ไม่มีรายการรับรถวันนี้')}</p>` })}
@@ -208,7 +208,7 @@ const fleet = {
         ${mayEdit() ? `<div class="cn-split" data-gets>${splitHTML(l.price, store.vatDeclared())}</div>` : ''}
       </div>`; }).join('')}
     </div>
-    <p class="cn-muted cn-cal__note">${icon('info')} ${s.plans.includes('nonref') ? `${T('แพ็กเกจไม่คืนเงินถูกกว่าอีก {pct}%', { pct: Math.round(s.fleet.find((l) => l.planPct)?.planPct?.nonref ?? s.nonrefPct ?? 10) })} · ` : ''}${T('ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>
+    <p class="cn-muted cn-cal__note">${icon('info')} ${store.planOpen('nonref') && s.plans.includes('nonref') ? `${T('แพ็กเกจไม่คืนเงินถูกกว่าอีก {pct}%', { pct: Math.round(s.fleet.find((l) => l.planPct)?.planPct?.nonref ?? s.nonrefPct ?? 10) })} · ` : ''}${T('ลองเปลี่ยนราคาแล้วเปิด')} <a href="/#/search/${MY_SHOP}">${T('หน้าร้านแบบลูกค้า')}</a></p>
     </div>`;
   },
   mount(el) {

@@ -40,7 +40,7 @@ function next(b, t) {
 
 /** the line under the total: what is still to collect, or what happened to the money */
 const moneyNote = (b) => {
-  if (b.status === 'cancelled') return b.fee ? T('ค่ายกเลิก {amount}', { amount: baht(b.fee) }) : T('ยกเลิกฟรี');
+  if (b.status === 'cancelled') return b.fee ? T('ค่ายกเลิก {amount}', { amount: baht(b.fee) }) : T('ไม่มีค่ายกเลิก');
   if (b.status === 'noshow') return T('ลูกค้าไม่มารับรถ');
   if (!b.payAtShop) return T('ชำระแล้วตอนจอง');
   return b.status === 'confirmed' ? T('เก็บที่ร้าน {amount}', { amount: baht(b.payAtShop) }) : T('จ่ายที่ร้าน {amount}', { amount: baht(b.payAtShop) });
