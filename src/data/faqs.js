@@ -103,6 +103,18 @@ export const DEMO_FAQS = [
   "sortOrder": 4
  },
  {
+  "code": "extend_rental",
+  "groupCode": "payment",
+  "questionTh": "รับรถแล้ว อยากเช่าต่อทำอย่างไร",
+  "questionEn": "Can I keep the bike longer after pick-up?",
+  "answerTh": "ได้ หลังรับรถและก่อนถึงเวลาคืนรถ เปิดหน้าการจองแล้วกด \"ขอเช่าต่อ\" หน้านั้นบอกจำนวนวันต่อฟรีที่เหลือ ซึ่งไม่เสียค่าจองเพิ่ม เมื่อร้านยืนยันแล้ววันคืนรถจะเปลี่ยนทันที ถ้าต่อเกินวันฟรี จ่ายค่าจองเฉพาะวันที่เกินในเว็บ โดยเห็นยอดก่อนกด วันที่เกินยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง ค่าเช่าของวันที่ต่อทั้งหมดจ่ายที่ร้าน",
+  "answerEn": "Yes, after pick-up and before your return time. Open your booking and choose \"Ask for more days\". It shows how many free extra days you have left, with no extra booking fee. Your return time changes as soon as the shop agrees. To go past the free days, you pay a booking fee here for those days only, and you see the amount first. Those days cannot be cancelled or moved, and their booking fee is not refunded. You pay the rental for all the added days at the shop.",
+  "questionZh": "取车后可以续租吗？",
+  "answerZh": "可以，须在取车后、还车时间之前。打开您的预订并选择续租，页面会显示剩余的免费续租天数，这些天数无需再付预订费。商家同意后，还车时间立即更新。如需超出免费天数，只需在网站上为超出的天数支付预订费，付款前会显示金额。超出的天数不能取消或更改日期，预订费不予退还。所有续租天数的租金均在店内支付。",
+  "showsWhen": null,
+  "sortOrder": 5
+ },
+ {
   "code": "documents",
   "groupCode": "pickup",
   "questionTh": "ต้องใช้เอกสารอะไร",

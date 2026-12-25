@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
+import { notAPart } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
 import { needFresh } from '../lib/reauth.js';
 import { body, day, guestName, note as cleanText, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
@@ -208,9 +209,10 @@ export async function tellTourBooked(tx, id, pin) {
 /** The bike booking a trip is booked with, its row held so it is not paid or let go in between: the traveller's own, still
     on, and rented on the trip's day (bug ลค-12: the first and the last day count). → { id, held } */
 async function bikeFor(tx, uid, refNo, tripDay) {
-  const [b] = await tx`select id, status, unconfirmed, to_char(pick_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as from, to_char(return_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as to
+  const [b] = await tx`select id, status, unconfirmed, rental_id, to_char(pick_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as from, to_char(return_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as to
                        from booking.bookings where ref_no = ${refNo} and customer_id = ${uid} for update`;
   if (!b) fail(404, 'unknown_booking');
+  notAPart(b);   // with the rental's first booking, on any day until the latest return
   const [{ open }] = b.unconfirmed ? await tx`select booking.hold_open(expires_at) as open from booking.booking_fees where booking_id = ${b.id}` : [{ open: true }];
   const status = b.status === 'awaiting_payment' && !open ? 'payment_expired' : b.status;
   if (!['awaiting_payment', 'confirmed', 'picked_up'].includes(status)) fail(409, 'booking_over', { status });

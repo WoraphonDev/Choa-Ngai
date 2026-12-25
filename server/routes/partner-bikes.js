@@ -10,6 +10,7 @@
 import { bodyLimit } from 'hono/body-limit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { FIRST } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, ref, uuid } from '../lib/http.js';
 import { MAX_DOC, cleanDocument } from '../lib/documents.js';
@@ -73,7 +74,7 @@ export function bikesRoutes(r, { asShop, audit, storage, manager }) {
   /* ---------- the hand-over of one booking ---------- */
   const bookingOf = async (tx, c) => {
     const [b] = await tx`select id, status, bike_count, deposit_amount from booking.bookings
-                         where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} and not unconfirmed and status <> 'awaiting_payment'`;
+                         where id = ${FIRST(tx, tx`x.ref_no = ${parse(ref, c.req.param('ref'))}`)} and shop_id = ${c.get('shopId')} and not unconfirmed and status <> 'awaiting_payment'`;
     return b || fail(404, 'unknown_booking');
   };
 

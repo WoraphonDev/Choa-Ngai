@@ -323,6 +323,35 @@ T('not issued yet: one paper with the added days on lines of their own; issued: 
   await assert.rejects(w.owner`insert into booking.tax_invoices (shop_id, later_booking_id, buyer_type, buyer_name, house_no, subdistrict, district, province, postcode, email) values (${b.shop.id}, ${b.id}, 'person', 'ซ้ำ ซ้ำ', '1', 'ก', 'ข', 'ค', '10330', 'a@b.co') returning id`.then(async ([t]) => w.owner`update booking.tax_invoices set status = 'issued', doc_no = 'A-3', issued_on = current_date, issued_at = now(), source = 'form', base_amount = 1, vat_amount = 49999, total_amount = 50000, open_token_hash = repeat('a', 64),
     snapshot = ${w.owner.json({ extensions: [(await w.owner`select id from booking.extensions where booking_id = ${b.id} order by created_at desc limit 1`)[0].id] })} where id = ${t.id}`), /extension_on_paper/);
 });
+/* the rent of the added days in whole baht (0101): the booked price per day is an average after the long-stay discount */
+const priced = (shop, satang) => riding({ shop, before: (b) => w.owner`update booking.booking_items set price_per_day = ${satang} where booking_id = ${b.id}` });
+T('the price per day of added days is whole baht, half a baht up: 7 days for 1,620 then 2 more are 231 × 2 = 462', async () => {
+  const shop = await shopAt(); await w.owner`insert into shop.long_stay_discounts (shop_id, min_days, discount_pct, label_th) values (${shop.id}, 7, 10, 'รายสัปดาห์')`;
+  await w.owner`update shop.inventory_days set price_per_day = 27500 where fleet_line_id = ${shop.line} and day in (${day(45)}::date, ${day(46)}::date)`;   // 5 × 250 + 2 × 275 = 1,800, less 10%
+  const b = await riding({ shop, days: 7 }), own = await w.owner`select b.total_amount, i.price_per_day from booking.bookings b join booking.booking_items i on i.booking_id = b.id where b.id = ${b.id}`; assert.deepEqual([own[0].totalAmount, own[0].pricePerDay], [162000, 23143]);
+  const p = (await look(b, at(2))).json; assert.deepEqual([p.totalAmount, p.rentAmount, p.lines.map((l) => [l.perDay, l.qty, l.amount])], [46200, 46200, [[23100, 1, 46200]]]);
+  code(await post(`/bookings/${b.ref}/extension`, b.who, { ...at(2), expected: { days: 2, totalAmount: 46286 } }), 409, 'extension_terms'); await extended(b, 2);
+  assert.deepEqual([(await read(b)).extension.amount, (await shopRead(b)).extension.amount, (await read(b)).totalAmount], [46200, 46200, 162000]);
+  for (const [satang, perDay] of [[23150, 23200], [23149, 23100], [25000, 25000], [25001, 25000], [24999, 25000]]) { const x = (await look(await priced(await shopAt(), satang), at(3))).json; assert.deepEqual([x.lines[0].perDay, x.totalAmount], [perDay, perDay * 3], String(satang)); }
+});
+T('two models and an add-on by the day: every line is its price × how many × days, on the paper and in the emails too, and the lines add up', async () => {
+  const shop = await vatShop(); await w.owner`update shop.fleet_lines set units = 3 where id = ${shop.line}`; await w.owner`update shop.inventory_days set units_total = 3 where fleet_line_id = ${shop.line}`;
+  const [{ id: two }] = await w.owner`insert into shop.fleet_lines (shop_id, bike_model_id, units, base_price_per_day) select ${shop.id}, id, 2, 30000 from catalog.bike_models where code = 'click125' returning id`; await w.owner`insert into shop.inventory_days (shop_id, fleet_line_id, day, units_total) select ${shop.id}, ${two}, d::date, 2 from generate_series(current_date - 1, current_date + 200, interval '1 day') d`;
+  await w.owner`insert into shop.addons (shop_id, code, name_th, name_en, price, charge_per) values (${shop.id}, 'phone', 'ที่จับมือถือ', 'Phone holder', 4950, 'day')`;
+  const b = await riding({ shop, qty: 2, extra: { addons: ['phone'], lines: [{ model: 'scoopy', plan: 'flex', qty: 2 }, { model: 'click125', plan: 'flex', qty: 1 }] }, before: (x) => w.owner`update booking.booking_items set price_per_day = case when fleet_line_id = ${two} then 30050 else 23143 end where booking_id = ${x.id}` });
+  await put(b); await extended(b, 2);
+  const want = [['bike', 23100, 2, 92400], ['bike', 30100, 1, 60200], ['addon', 5000, 1, 10000]], [e] = await w.owner`select lines, rent_amount, addons_amount, total_amount from booking.extensions where booking_id = ${b.id}`;
+  assert.deepEqual(e.lines.map((l) => [l.kind, l.perDay, l.qty, l.amount]).sort((x, y) => y[3] - x[3]), want); assert.deepEqual([e.rentAmount, e.addonsAmount, e.totalAmount], [152600, 10000, 162600]);
+  const { doc } = (await w.api(`/bookings/${b.ref}/tax-invoice`, { token: b.who.token })).json, more = doc.items.filter((i) => i.kind.endsWith('_more')); assert.deepEqual(more.map((i) => [i.price, i.qty, i.amount]).sort((x, y) => y[2] - x[2]), [[46200, 2, 92400], [60200, 1, 60200], [10000, 1, 10000]]);
+  assert.equal(doc.items.reduce((n, i) => n + i.amount, 0) - (doc.discount || 0), doc.total); assert.equal((await issue(b, 'R-1')).status, 200);
+  const mails = (await w.mails(b.id)).filter((m) => ['email.booking_extension', 'email.shop_extended'].includes(m.eventType)); assert.equal(new Set(mails.map((m) => m.eventType)).size, 2); for (const m of mails) assert.match(render(m.eventType, m.payload, SITE).text, /1,626(?!\.)/, m.eventType);
+});
+T('a request made before the rounding keeps the sum its traveller agreed to when the shop says yes', async () => {
+  const b = await priced(await vatShop(), 23143), id = await asked(b, 2); await put(b);
+  await w.owner`update booking.extensions set lines = jsonb_set(jsonb_set(lines, '{0,perDay}', '23143'), '{0,amount}', '46286'), rent_amount = 46286, total_amount = 46286 where id = ${id}`;
+  assert.equal((await shopRead(b)).extension.waiting.totalAmount, 46286); assert.equal((await answer(b, id)).status, 200); assert.equal((await read(b)).extension.amount, 46286);
+  const paper = await issue(b, 'R-2'); assert.deepEqual([paper.status, paper.json.doc.total, paper.json.doc.items.at(-1).amount], [200, 121286, 46286]);
+});
 T('an extension agreed to while the shop looks at the paper: it is shown again, never issued for another sum', async () => {
   const b = await riding({ shop: await vatShop() }); await put(b); code(await issue(b, 'B-1', { total: 74900 }), 409, 'changed'); await extended(b, 1); code(await issue(b, 'B-1', { total: 75000 }), 409, 'changed'); assert.equal((await issue(b, 'B-1')).status, 200);
   for (let i = 0; i < 4; i++) { const c = await riding({ shop: await vatShop() }); await put(c); const id = await asked(c, 1), [r, a] = await race(c.id, ...flip(i, () => issue(c, `C-${i}`), () => answer(c, id))).then((x) => flip(i, ...x)); assert.equal(a.status, 200, a.text);

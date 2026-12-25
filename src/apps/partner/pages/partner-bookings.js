@@ -57,10 +57,10 @@ function row(b, t) {
     b.note && `<span class="cn-blist__flag" title="${esc(b.note)}">${icon('chat')}${T('มีคำขอ')}</span>`,
   ].filter(Boolean).join('');
   return `<li><a class="cn-blist__row" href="#/bookings/${esc(b.id)}">
-    <span class="cn-blist__who"><b>${esc(nameOf(b))}</b><small>${esc(b.id)}${b.guest?.country ? ` · ${esc(b.guest.country)}` : ''}</small></span>
+    <span class="cn-blist__who"><b>${esc(nameOf(b))}</b><small>${[b.id, ...(b.parts || []).map((p) => p.id)].map(esc).join(' + ')}${b.guest?.country ? ` · ${esc(b.guest.country)}` : ''}</small></span>
     <span class="cn-blist__what"><b>${esc(bikesOf(b))}</b><small>${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}</small>${flags ? `<span class="cn-blist__flags">${flags}</span>` : ''}</span>
     <span class="cn-blist__state">${C.tag(label, tone)}${todo ? `<small class="${mark}">${todo}</small>` : ''}</span>
-    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}${b.ext?.usedDays ? ` · ${T('ส่วนต่อ {amount}', { amount: baht(b.ext.amount) })}` : ''}</small></span>
+    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}${b.more ? ` · ${T('ส่วนต่อ {amount}', { amount: baht(b.more) })}` : ''}</small></span>
     ${icon('chevR')}
   </a></li>`;
 }
@@ -70,7 +70,7 @@ function row(b, t) {
 const holdsHTML = (view) => {
   const list = store.shopHolds().filter((h) => view === 'all' || (view === 'upcoming' && h.status === 'awaiting_payment'));
   return list.length ? `<section class="cn-blist__day" data-holds><h3 class="cn-h4">${T('รถที่กันไว้ รอลูกค้าจ่ายค่าจอง')}</h3>
-    <ul class="cn-blist">${list.map((h) => `<li><div class="cn-blist__row is-held"><span class="cn-blist__who"><b>${esc(h.name)}</b><small>${T('เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว')}</small></span>
+    <ul class="cn-blist">${list.map((h) => `<li><div class="cn-blist__row is-held"><span class="cn-blist__who"><b>${esc(h.name)}</b><small>${h.partOf ? `<a href="#/bookings/${esc(h.partOf)}">${T('เช่าต่อจากการจอง {id}', { id: esc(h.partOf) })}</a>` : T('เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว')}</small></span>
       <span class="cn-blist__what"><b>${h.bikes.map((x) => `${x.quantity} × ${esc(x.modelName)}`).join(', ')}</b><small>${dShort(h.from)} ${hhmm(h.pickAt)} – ${dShort(h.to)} ${hhmm(h.returnAt)} · ${daysText(h.days)}</small></span>
       <span class="cn-blist__state">${C.tag(...STATUS[h.status])}</span></div></li>`).join('')}</ul></section>` : '';
 };

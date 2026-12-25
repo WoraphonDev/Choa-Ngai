@@ -689,7 +689,7 @@ if (REMOTE) {
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt, cannotSupply: !!o.cannotSupplyAt }, supplyReason: o.cannotSupplyReason || '', packageTripDay: o.packageTripDay || null }));
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
-      R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes }));   // bikes held for a payment (0088)
+      R.holds = (bk.holds || []).map((h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes, partOf: h.continuesRef || null }));   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
       R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.sendOpen ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
         open: x.open, sendOpen: x.sendOpen, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
@@ -881,7 +881,7 @@ if (REMOTE) {
       if (g && ((u.email && g.email === u.email) || (u.phone && g.phone === u.phone))) return g;
       return { first: u.firstName || '', last: u.lastName || '', email: u.email || '', phone: u.phone || '', country: u.countryCode || 'TH', licence: u.licenceType || 'th' };
     },
-    bookings: () => R.bookings,
+    bookings: () => R.bookings.filter((b) => !b.partOf),   // one rental, one row: a part (0100) is in its first booking, and opens by its own number
     booking: (id) => R.bookings.find((b) => b.id === id) || R.shopBookings.find((b) => b.id === id),
     shopBookings: () => R.shopBookings,
     shopHolds: () => R.holds || [],
@@ -911,6 +911,7 @@ if (REMOTE) {
     /** a test machine only: the booking fee as if it were paid → the confirmed booking, with the PINs (this tab keeps them) */
     simulatePayment: async (id) => {
       const r = await api(`/bookings/${id}/simulate-payment`, { method: 'POST', body: {} });
+      if (r.booking.partOf) { put(r.booking); R.avail.clear(); await store.refreshBooking(r.booking.partOf.ref).catch(() => {}); sync('bell'); return bookingOf(r.booking); }   // the same rental goes on: no PIN
       rememberPin(r.booking.refNo, r.booking.pin);
       for (const x of r.tourBookings) rememberPin(x.ref, x.pin);
       const b = put(r.booking); if (!R.bookings.includes(b)) R.bookings.unshift(b);
@@ -981,9 +982,15 @@ if (REMOTE) {
     /** more days while the bikes are out (0099): how far it could go (next: null), or what one return time would be; then asked for, taken back */
     extendLook: async (id, next = null) => {
       const r = await api(`/bookings/${id}/extension${next ? `?${qs({ to: next.to, drop: next.drop })}` : ''}`);
-      return { ...r, amount: (r.totalAmount ?? 0) / 100, lines: (r.lines || []).map((l) => ({ ...l, name: LANG === 'en' ? l.nameEn || l.name : l.name, amount: l.amount / 100 })), terms: { days: r.days, totalAmount: r.totalAmount } };
+      const linesOf = (list) => (list || []).map((l) => ({ ...l, name: LANG === 'en' ? l.nameEn || l.name : l.name, amount: l.amount / 100 })), f = r.free || r, o = r.over;
+      return { ...r, amount: (r.totalAmount ?? 0) / 100, lines: linesOf(r.lines), free: r.free && { ...r.free, amount: r.free.totalAmount / 100 }, over: o && { ...o, amount: o.totalAmount / 100, fee: o.bookingFee.amount / 100, lines: linesOf(o.lines) },
+        terms: { days: f.days, totalAmount: f.totalAmount, ...(o && { over: { days: o.days } }) }, partTerms: o && { days: o.days, totalAmount: o.totalAmount, bookingFee: o.bookingFee.amount } };
     },
     askExtend: async (id, next, expected) => { const r = await postOnce(`/bookings/${id}/extension`, { to: next.to, drop: next.drop, expected }); const b = put(r.booking); emit(); return b; },
+    /** days past the free ones: booked and held while their fee is paid → its own booking (0100) */
+    bookPart: async (id, next, expected) => { const r = await postOnce(`/bookings/${id}/parts`, { to: next.to, drop: next.drop, expected }), b = bookingOf(r.booking); R.bookings = [...R.bookings.filter((x) => x.id !== b.id), b]; R.avail.clear(); await store.refreshBooking(id).catch(() => {}); return b; },
+    /** one of the traveller's bookings the list does not have: a part of a rental, opened by its number */
+    loadBooking: async (id) => { const b = bookingOf((await api(`/bookings/${id}`)).booking); R.bookings = [...R.bookings.filter((x) => x.id !== b.id), b]; emit(); return b; },
     dropExtend: async (id, ask) => { const r = await api(`/bookings/${id}/extension/withdraw`, { method: 'POST', body: { id: ask } }); const b = put(r.booking); emit(); return b; },
     /** the shop's answer: the request's number and nothing else */
     answerExtend: async (id, ask, yes) => { await asShop(`/partner/bookings/${id}/extension/${yes ? 'accept' : 'decline'}`, { method: 'POST', body: { id: ask } }); R.avail.clear(); await sync('bookings', 'partner'); return store.shopBooking(id); },

@@ -39,10 +39,17 @@ const bookerName = (b) => `${b.guest?.first ?? ''} ${b.guest?.last ?? ''}`.trim(
 const guestName = (b) => riderName(b) || T('ลูกค้า');
 
 /** the shop has no bike for this booking (0093): why, and what happens now, in a box over the page */
+/* days past the free ones, which the customer books (0100): the same rental, so nothing to hand over and one return at the end */
+const partsCard = (b) => { const wait = store.shopHolds().find((h) => h.partOf === b.id && h.status === 'awaiting_payment'); return b.parts?.length || wait ? `<h3 class="cn-h4">${T('วันที่ลูกค้าจองต่อ')}</h3><ul class="cn-plain" data-parts>
+  ${b.parts.map((p) => `<li>${icon('calendar')}<span><b>${esc(p.id)}</b><br><small class="cn-muted">${dShort(p.from)} ${p.pick} – ${dShort(p.to)} ${p.drop} · ${daysText(p.days)}${p.unused ? ` · ${T('คืนรถก่อนเริ่ม ไม่เก็บค่าเช่าส่วนนี้')}` : ''}</small></span><b>${p.unused ? '' : bahtSatang(p.total)}</b></li>`).join('')}
+  ${wait ? `<li>${icon('clock')}<span>${T('รอลูกค้าจ่ายค่าจองอีก {days} ถึง {day}', { days: daysText(wait.days), day: dShort(wait.to) })}<small class="cn-muted">${T('กันรถไว้ให้แล้ว วันคืนรถจะเปลี่ยนเมื่อจ่าย')}</small></span></li>` : ''}</ul>` : ''; };
+const addedCut = (b) => b.parts.reduce((n, p) => n + (p.unused ? 0 : p.commission), 0), addedPlus = (b) => b.parts.reduce((n, p) => n + (p.unused ? 0 : p.plus), 0);
+
 /* more days asked for, and the whole team answers (0099): what they come to, and what the shop collects with them */
 const extAsk = (b) => { const w = b.ext.waiting; return `<section class="gk-card cn-pbk__hand" data-extask><h2 class="cn-h3">${T('ลูกค้าขอเช่าต่อ {days}', { days: daysText(w.days) })}</h2>
   <dl class="cn-sums"><div><dt>${T('กำหนดคืนตอนนี้')}</dt><dd>${dShort(b.to)} ${b.drop}</dd></div><div><dt>${T('ขอคืนรถ')}</dt><dd><b>${dShort(w.to)} ${w.drop}</b></dd></div>
-    <div><dt>${T('ยอดเดิม')}</dt><dd>${bahtSatang(b.total + b.ext.amount)}</dd></div><div><dt>${T('ค่าเช่าส่วนต่อ เก็บที่ร้าน')}</dt><dd><b>${bahtSatang(w.amount)}</b></dd></div><div class="is-total"><dt>${T('รวมทั้งหมด')}</dt><dd>${bahtSatang(b.total + b.ext.amount + w.amount)}</dd></div></dl>
+    <div><dt>${T('ยอดเดิม')}</dt><dd>${bahtSatang(b.total + b.more)}</dd></div><div><dt>${T('ค่าเช่าส่วนต่อ เก็บที่ร้าน')}</dt><dd><b>${bahtSatang(w.amount)}</b></dd></div><div class="is-total"><dt>${T('รวมทั้งหมด')}</dt><dd>${bahtSatang(b.total + b.more + w.amount)}</dd></div></dl>
+  ${w.over ? `<p class="cn-small">${icon('info')} ${T('ลูกค้าอยากต่อเกินวันฟรีอีก {days} ถึง {day} {time} น. ส่วนนี้ไม่ต้องตอบ ลูกค้าจองเองหลังร้านยืนยัน', { days: daysText(w.over.days), day: dShort(w.over.to), time: w.over.drop })}</p>` : ''}
   <p class="cn-muted cn-small">${T('ไม่คิดค่าคอมมิชชันจากวันที่ต่อ · รถยังไม่ถูกกันไว้จนกว่าจะยืนยัน · ถ้าไม่ตอบก่อน {day} {time} น. คำขอหมดอายุ', { day: dShort(b.to), time: b.drop })}</p>
   <div class="cn-pbk__acts">${C.btn(T('ยืนยันเช่าต่อ'), { variant: 'primary', icon: 'check', attrs: 'data-extend="yes"' })}${C.btn(T('ไม่รับ·extend'), { variant: 'ghost', attrs: 'data-extend="no"' })}</div></section>`; };
 
@@ -91,7 +98,7 @@ export default function bookingPage({ rate }) {
       const [label, tone] = STATUS[b.status] || [b.status, 'plain'];
       const from = new Date(pickTime(b).getTime() + SETTINGS['booking.no_show_hours'] * 36e5), late = b.status === 'confirmed' && from <= new Date();   // when a no-show may be recorded (0093)
       const cant = b.status === 'confirmed' && !!overbookingOf(b)?.cannotSupply, lead = ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);   // as partner.js mayEdit
-      const cut = commission(b);
+      const cut = commission(b) + addedCut(b);
       return `
       <div class="cn-pbk__status" data-rise>${C.tag(label, tone)}<span>${esc(when(b) || (b.status === 'cancelled' && b.cancelledAt ? `${cancelledLine(b, dTime(b.cancelledAt), BRAND)}${b.movedTo ? ` · ${T('ลูกค้าย้ายไปร้านอื่น')}` : ''}` : ''))}</span>
         ${b.createdAt ? `<small class="cn-muted">${T('จองเมื่อ {time}', { time: dTime(b.createdAt) })}</small>` : ''}</div>
@@ -155,6 +162,7 @@ export default function bookingPage({ rate }) {
             <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div>
               <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
+            ${partsCard(b)}
             <h3 class="cn-h4">${T('รถ')}</h3>
             <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? esc(specLine(m)) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
             ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(a.label)}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
@@ -176,12 +184,12 @@ export default function bookingPage({ rate }) {
               ${b.payNow ? `<div><dt>${T('ลูกค้าชำระแล้วตอนจอง')}</dt><dd>${baht(b.payNow)}</dd></div>` : ''}
               ${b.customerPaid ? `<div><dt>${T('ค่าจอง (ลูกค้าจ่ายให้ {brand})', { brand: BRAND })}</dt><dd>${T('จ่ายแล้ว')}</dd></div>` : ''}
               <div class="is-total"><dt>${T('เก็บที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>
-              ${b.ext?.usedDays ? `<div><dt>${T('ค่าเช่าส่วนต่อ {days}', { days: daysText(b.ext.usedDays) })}</dt><dd>${bahtSatang(b.ext.amount)}</dd></div><div class="is-total"><dt>${T('รวมที่ร้านต้องเก็บ')}</dt><dd>${bahtSatang(b.payAtShop + b.ext.amount)}</dd></div>` : ''}
+              ${b.ext?.usedDays ? `<div><dt>${T('ค่าเช่าส่วนต่อ {days}', { days: daysText(b.ext.usedDays) })}</dt><dd>${bahtSatang(b.ext.amount)}</dd></div>` : ''}${b.added?.days ? `<div><dt>${T('วันที่ลูกค้าจองต่อ {days}', { days: daysText(b.added.days) })}</dt><dd>${bahtSatang(b.added.amount)}</dd></div>` : ''}${b.more ? `<div class="is-total"><dt>${T('รวมที่ร้านต้องเก็บ')}</dt><dd>${bahtSatang(b.payAtShop + b.more)}</dd></div>` : ''}
               <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
               ${cut ? `<div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>` : ''}
-              <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total + (b.ext?.amount || 0) - cut)}</b></dd></div>
-              ${b.plus ? `<div><dt>${T('ค่าร้านแนะนำพลัส {p}', { p: `${+(b.plus.rate * 100).toFixed(2)}%` })}</dt><dd>${bahtSatang(b.plus.amount)}</dd></div>` : ''}
-              ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total + (b.ext?.amount || 0), cut))}</dd></div>` : ''}
+              <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total + (b.more || 0) - cut)}</b></dd></div>
+              ${b.plus ? `<div><dt>${T('ค่าร้านแนะนำพลัส {p}', { p: `${+(b.plus.rate * 100).toFixed(2)}%` })}</dt><dd>${bahtSatang(b.plus.amount + addedPlus(b))}</dd></div>` : ''}
+              ${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(b.total + (b.more || 0), cut))}</dd></div>` : ''}
             </dl>
             ${b.plus ? `<p class="cn-muted">${T('ค่าพลัสไม่หักจากยอดนี้ เก็บในใบแจ้งหนี้รายเดือนหลังคืนรถ')}</p>` : ''}
             ${b.payNow && !payoutsOpen() ? '' : `<p class="cn-muted">${b.payNow ? T('ยอดที่ลูกค้าชำระแล้วโอนให้ร้านในรอบจ่ายวันจันทร์ หักค่าคอมมิชชันแล้ว') : cut ? T('ร้านเก็บเงินเต็มจำนวนที่ร้าน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน') : T('ร้านเก็บค่าเช่าเต็มจำนวนที่ร้าน ไม่มีค่าคอมมิชชัน')}</p>`}`}
@@ -199,6 +207,7 @@ export default function bookingPage({ rate }) {
         }
         return;
       }
+      if (b.partOf) { app.go(`bookings/${b.partOf.id}`); return; }   // a part of a rental: its first booking has all of it (0100)
       /* opened straight from an email, the breadcrumb is drawn before the shop's bookings have loaded */
       const crumb = document.querySelector('.gk-crumbs > b:last-child');
       if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });

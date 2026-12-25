@@ -132,10 +132,10 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       (select count(*) from shop.change_requests where status = 'pending' and archived_at is null)::int as changes_to_review,
       (select count(*) from shop.shops where status = 'active' and archived_at is null)::int as shops_active,
       (select count(*) from shop.shops where status = 'suspended' and archived_at is null)::int as shops_suspended,
-      (select count(*) from booking.bookings where not unconfirmed and created_at > now() - interval '7 days')::int as bookings_week,
-      (select count(*) from booking.bookings where status = 'cancelled' and not unconfirmed and cancelled_at > now() - interval '7 days')::int as cancelled_week,
-      (select count(*) from booking.bookings where status = 'confirmed' and pick_at::date = current_date)::int as pickups_today,
-      (select count(*) from booking.bookings where status = 'confirmed' and pick_at < now() - make_interval(hours => ${late}))::int as pickups_overdue,
+      (select count(*) from booking.bookings where not unconfirmed and rental_id is null and created_at > now() - interval '7 days')::int as bookings_week,
+      (select count(*) from booking.bookings where status = 'cancelled' and not unconfirmed and rental_id is null and cancelled_at > now() - interval '7 days')::int as cancelled_week,
+      (select count(*) from booking.bookings where status = 'confirmed' and rental_id is null and pick_at::date = current_date)::int as pickups_today,
+      (select count(*) from booking.bookings where status = 'confirmed' and rental_id is null and pick_at < now() - make_interval(hours => ${late}))::int as pickups_overdue,
       (select count(*) from booking.bookings b where ${onTeamList(tx)})::int as returns_overdue,
       (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict')::int as overbooked,
       (select count(*) from booking.bookings where status = 'confirmed' and pms_status = 'conflict' and overbooking_escalated_at is not null)::int as overbooked_late,
@@ -247,9 +247,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const rows = await tx`
       select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.review_score, s.review_count, s.is_recommended, ci.name_th as city,
         (select u.email from shop.shop_members m join core.users u on u.id = m.user_id where m.shop_id = s.id and m.role = 'owner' and m.archived_at is null limit 1) as owner_email,
-        (select count(*) from booking.bookings b where b.shop_id = s.id and b.created_at > now() - interval '30 days')::int as bookings_30d,
+        (select count(*) from booking.bookings b where b.shop_id = s.id and b.rental_id is null and b.created_at > now() - interval '30 days')::int as bookings_30d,
         (select count(*) from shop.own_cancels(array[s.id], now() - interval '30 days'))::int as shop_cancels_30d,
-        (select count(*) from booking.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
+        (select count(*) from booking.bookings b where b.shop_id = s.id and b.rental_id is null and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
         s.open_requested_at, s.review_note, s.created_at,
         ${partStatuses(tx)}
       from shop.shops s join catalog.cities ci on ci.id = s.city_id
@@ -484,11 +484,12 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
       or g.email ilike ${like} or (g.first_name || ' ' || g.last_name) ilike ${like} or (g.rider_first_name || ' ' || g.rider_last_name) ilike ${like}
       ${digits.length >= 4 ? tx`or regexp_replace(g.phone, '\\D', '', 'g') like ${`%${digits}%`}` : tx``})`;
     const where = tx`${match} ${q.shop ? tx`and s.slug = ${q.shop}` : tx``}
-      ${q.status === 'all' ? tx`` : q.status === 'overdue' ? tx`and b.status = 'confirmed' and b.pick_at < now() - make_interval(hours => ${(await settingsOf(tx))['admin.pickup_overdue_hours']})`
+      ${q.status === 'all' ? tx`` : q.status === 'overdue' ? tx`and b.rental_id is null and b.status = 'confirmed' and b.pick_at < now() - make_interval(hours => ${(await settingsOf(tx))['admin.pickup_overdue_hours']})`
         : q.status === 'return_overdue' ? tx`and ${onTeamList(tx)}`
         : q.status === 'overbooked' ? tx`and b.status = 'confirmed' and b.pms_status = 'conflict'` : tx`and b.status = ${q.status}`}`;
     const rows = await tx`
       select b.ref_no, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.created_at, s.slug as shop_slug, s.name_th as shop,
+             (select f.ref_no from booking.bookings f where f.id = b.rental_id) as part_of,
              b.pms_status, b.overbooking_deadline, b.overbooking_escalated_at, b.cannot_supply_at, s.phone as shop_phone,
              g.first_name || ' ' || g.last_name as guest, g.email, g.phone, g.rider_first_name || ' ' || g.rider_last_name as rider
       from booking.bookings b join shop.shops s on s.id = b.shop_id left join booking.booking_guests g on g.booking_id = b.id
@@ -507,14 +508,14 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const [chat] = await tx`select count(*)::int as messages from msg.messages m join msg.threads t on t.id = m.thread_id
                             where t.shop_id = ${b.shopId} and t.customer_id = ${b.customerId}`;
     const [history] = await tx`select count(*)::int as bookings, count(*) filter (where status = 'no_show')::int as no_shows
-                               from booking.bookings where customer_id = ${b.customerId} and (not unconfirmed or id = ${b.id})`;
+                               from booking.bookings where customer_id = ${b.customerId} and rental_id is null and (not unconfirmed or id = ${b.id})`;
     /* the booking fee with its terms (0085), for the team only · null: booked before the fee */
     /* and what is owed back of it (0093): null: nothing */
     const [refund] = await tx`select amount, reason, created_at from booking.fee_refunds where booking_id = ${b.id}`;
     /* new dates waiting for the rest of the fee, or that did (0095) */
     const dateChanges = await tx`select status, pick_at, return_at, rental_days, total_amount, due_amount, expires_at, paid_at, created_at from booking.date_changes where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
     /* more days asked for, and how each ended (0099); the ones agreed to are in booking.extension too */
-    const extensions = await tx`select status, from_at, return_at, days, rent_amount, addons_amount, total_amount, created_at, ended_at from booking.extensions where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
+    const extensions = await tx`select status, from_at, return_at, days, over_days, over_return_at, rent_amount, addons_amount, total_amount, created_at, ended_at from booking.extensions where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
     return c.json({ booking: b, dateChanges, extensions, bookingFee: collected(await feeRow(tx, b.id)), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
       now: new Date().toISOString() });
