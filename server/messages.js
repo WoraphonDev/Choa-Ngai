@@ -1,10 +1,11 @@
 /* What each outbox event says, written at send time so a wording change reaches messages already queued.
-   render(eventType, payload, { siteUrl }) → email: { to, subject, text, html } · sms: { to, text }
+   render(eventType, payload, { siteUrl, partnerUrl }) → email: { to, subject, text, html } · sms: { to, text }
    Money in the payload is in satang; times are ISO and shown in Thailand's time.
    A traveller's messages are in payload.lang ('th' or 'en': their account's language, or the site's language they
    asked for a sign-in code in); a shop's are in the shop's own choice (shop.shops.language, 0023: Thai unless the shop
    picked English in its details), passed in payload.lang too. */
 
+import { shopHome } from './lib/partner-site.js';
 import { ruleLines } from '../src/data/rules.js';
 import { translate } from '../src/i18n/with-dicts.js';
 
@@ -215,9 +216,9 @@ const SW = {
 
 /** A shop's email about one of its bookings: the news box, who is coming and how to reach them, when and what,
     the money to collect, and a way to the shop's side of the site. */
-function shopMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false }) {
+function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = [], cancelled = false }) {
   const g = p.guest || {}, L = langOf(p), w = SW[L], LICENCE = w.licence;
-  const link = `${siteUrl}/partner/#/bookings/${encodeURIComponent(p.ref)}`;   // the shop's own app
+  const link = `${shopUrl}#/bookings/${encodeURIComponent(p.ref)}`;   // the shop's own app
   const tax = p.tax && (cancelled ? p.tax.docNo && w.taxIssued(p.tax.docNo) : !p.tax.docNo && w.taxAsked);
   const facts = [...news, tax && [w.tax, esc(tax), tax]].filter(Boolean);
   const money = cancelled
@@ -293,7 +294,7 @@ function taxMail(p, { subject, headline, intro, facts, link, cta, note }) {
 
 /** The emails of a new shop's way in (0014): applied → approved → set up → opened, or sent back, and the answers to its
     change requests. In the shop's language (payload.lang) once the shop exists; the application's answers stay Thai. */
-function onboardMail(p, { siteUrl }, { subject, headline, lines, note, noteLabel, cta, link = `${siteUrl}/partner/`, team }) {
+function onboardMail(p, { shopUrl }, { subject, headline, lines, note, noteLabel, cta, link = `${shopUrl}`, team }) {
   const L = langOf(p), w = { ...SW[L], ...(team && { team }) };
   noteLabel ??= w.teamNote; cta ??= w.setUp;
   const text = [headline, '', ...lines, note && '', note && `${noteLabel}: ${note}`, link && '', link && `${cta}: ${link}`, '', w.team]
@@ -336,9 +337,9 @@ const TW = {
     tip: 'Show your booking number and PIN to the organiser, and be at the meeting point 15 minutes early.', reason: 'Reason', guest: 'Guest', email: 'Email', open: 'See the list for this departure' },
 };
 /** p: mailOf in server/routes/tours.js · shop: the organiser's copy (guest details, no PIN) */
-function tourMail(p, { siteUrl }, { subject, headline, intro, cancelled = false, shop = false }) {
+function tourMail(p, { siteUrl, shopUrl }, { subject, headline, intro, cancelled = false, shop = false }) {
   const L = langOf(p), w = TW[L], g = p.pricing === 'group';
-  const link = shop ? `${siteUrl}/partner/#/tours` : `${siteUrl}/#/tours/booking/${encodeURIComponent(p.ref)}`;
+  const link = shop ? `${shopUrl}#/tours` : `${siteUrl}/#/tours/booking/${encodeURIComponent(p.ref)}`;
   const at = `${when(p.startAt, L)}${p.end ? (L === 'th' ? ` ถึง ${p.end} น.` : `–${p.end}`) : ''}${p.label ? ` · ${p.label}` : ''}`;
   const freeCancel = !cancelled && !shop && p.freeCancelUntil && new Date(p.freeCancelUntil) > new Date() ? w.freeUntil(when(p.freeCancelUntil, L)) : null;
   const rows = [[w.when, esc(at)], [w.meet, esc(p.meeting)], p.pickupAddress && [w.pickup, esc(p.pickupAddress)], [w.who, esc(w.people(p.adults, p.children, g))],
@@ -672,12 +673,12 @@ const TEMPLATES = {
       subject: `${p.corrected ? 'Tax invoice details corrected' : 'Tax invoice requested'} · ${p.ref}`,
       headline: p.corrected ? 'The customer corrected the tax invoice details' : 'A customer asked for a tax invoice',
       lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'You have been paid for this booking, so you can issue it now.' : 'You can issue it once the customer has picked up the bike and paid.'],
-      cta: 'Open the request', link: `${ctx.siteUrl}/partner/#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
+      cta: 'Open the request', link: `${ctx.shopUrl}#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
     } : {
       subject: `${p.corrected ? 'ลูกค้าแก้ข้อมูลใบกำกับภาษีแล้ว' : 'ลูกค้าขอใบกำกับภาษี'} · ${p.ref}`,
       headline: p.corrected ? 'ลูกค้าแก้ข้อมูลใบกำกับภาษีแล้ว' : 'ลูกค้าขอใบกำกับภาษี',
       lines: [`${p.guest} · ${p.bikes} · ${baht(p.total)}`, p.ready ? 'ร้านได้รับเงินของการจองนี้แล้ว ออกเอกสารได้เลย' : 'ออกเอกสารได้หลังลูกค้ารับรถและจ่ายเงินแล้ว'],
-      cta: 'เปิดคำขอ', link: `${ctx.siteUrl}/partner/#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
+      cta: 'เปิดคำขอ', link: `${ctx.shopUrl}#/tax-invoices?ref=${encodeURIComponent(p.ref)}`,
     });
   },
 
@@ -834,7 +835,7 @@ const TEMPLATES = {
       ...(p.items || []).map((x) => `• ${x}`),
       `แก้แล้วกดส่งใบสมัครอีกครั้งได้ภายใน ${when(p.dueAt)} ถ้าเกินวันนี้ใบสมัครจะปิดเอง`],
     note: p.message || null, noteLabel: 'ข้อความจากทีมงาน',
-    cta: 'แก้ใบสมัคร', link: `${ctx.siteUrl}/partner/#/join`,
+    cta: 'แก้ใบสมัคร', link: `${ctx.shopUrl}#/join`,
   }),
   /* the team changed the shop's commission (0058, server/admin/shop-page.js): the base rate, a promo for some days, or
      a promo taken back. Bookings made before keep the rate they were made with. */
@@ -852,7 +853,7 @@ const TEMPLATES = {
       keep: 'การจองที่มีอยู่แล้วใช้อัตราตอนจองเหมือนเดิม', label: 'เหตุผล', cta: 'เปิดเว็บร้าน',
     };
     const [subject, headline, line] = T[p.kind] || T.base;
-    return onboardMail(p, ctx, { subject, headline, lines: [line, T.keep], note: p.reason || null, noteLabel: T.label, cta: T.cta, link: `${ctx.siteUrl}/partner/#/overview` });
+    return onboardMail(p, ctx, { subject, headline, lines: [line, T.keep], note: p.reason || null, noteLabel: T.label, cta: T.cta, link: `${ctx.shopUrl}#/overview` });
   },
   /* a shop closing for good (0059, server/admin/shop-close.js and reminders.js closeShops): kind closing (no new
      bookings, closes after the last one on closesOn), reminder (7 days before), closed */
@@ -861,16 +862,16 @@ const TEMPLATES = {
   'email.shop_bell': (p, ctx) => {
     const en = langOf(p) === 'en';
     const WHAT = en ? { message: 'New message', review: 'New review', question: 'New question' } : { message: 'ข้อความใหม่', review: 'รีวิวใหม่', question: 'คำถามใหม่' };
-    const link = p.link && String(p.link).startsWith('/partner/') ? `${ctx.siteUrl}${p.link}` : `${ctx.siteUrl}/partner/`;
+    const link = p.link && String(p.link).startsWith('/partner/') ? `${ctx.shopUrl}${String(p.link).slice('/partner/'.length)}` : `${ctx.shopUrl}`;
     if (p.test) {
       return onboardMail(p, ctx, en ? {
         subject: `Test email from Easy Rent · ${p.shop}`, headline: 'Your emails reach you',
         lines: [`This is a test from ${p.shop}'s notification settings. Emails about the things you ticked will come to this address.`],
-        link: `${ctx.siteUrl}/partner/#/notify`, cta: 'Open notification settings',
+        link: `${ctx.shopUrl}#/notify`, cta: 'Open notification settings',
       } : {
         subject: `อีเมลทดสอบจากเช่าง่าย · ${p.shop}`, headline: 'อีเมลถึงคุณแล้ว',
         lines: [`อีเมลนี้ส่งจากหน้าการแจ้งเตือนของ ${p.shop} เรื่องที่คุณเลือกไว้จะส่งมาที่อีเมลนี้`],
-        link: `${ctx.siteUrl}/partner/#/notify`, cta: 'เปิดหน้าการแจ้งเตือน',
+        link: `${ctx.shopUrl}#/notify`, cta: 'เปิดหน้าการแจ้งเตือน',
       });
     }
     const what = WHAT[p.event] || (en ? 'News' : 'เรื่องใหม่');
@@ -905,7 +906,7 @@ const TEMPLATES = {
       label: 'เหตุผล', cta: 'เปิดเว็บร้าน',
     };
     const [subject, headline, lines] = T[p.kind] || T.closed;
-    return onboardMail(p, ctx, { subject, headline, lines, note: p.kind === 'reminder' ? null : p.note || null, noteLabel: T.label, cta: T.cta, link: `${ctx.siteUrl}/partner/#/overview` });
+    return onboardMail(p, ctx, { subject, headline, lines, note: p.kind === 'reminder' ? null : p.note || null, noteLabel: T.label, cta: T.cta, link: `${ctx.shopUrl}#/overview` });
   },
   'email.shop_returned': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: a few changes before opening`,
@@ -923,7 +924,7 @@ const TEMPLATES = {
   /* the team checked one part of the shop's business details (server/admin/app.js PUT /shops/:id/business/review, 0053,
      0079): identity, vat or payout. A mail queued before the parts were split has none: it is about the payout account */
   'email.business_approved': (p, ctx) => {
-    const url = `${ctx.siteUrl}/partner/#/business`, W = {
+    const url = `${ctx.shopUrl}#/business`, W = {
       identity: { en: ['business details approved', 'Your business details are approved', `We checked the registered name, tax ID and address of ${p.shopName}. They are used on tax papers.`, 'If you change the registered name or the tax ID, our team checks your payout account and VAT registration again.'],
         th: ['ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', 'ข้อมูลผู้ประกอบการผ่านการตรวจแล้ว', `ทีมงานตรวจชื่อตามทะเบียน เลขผู้เสียภาษี และที่อยู่ของ ${p.shopName} แล้ว ข้อมูลนี้ใช้ในเอกสารภาษี`, 'ถ้าแก้ชื่อหรือเลขผู้เสียภาษี ทีมงานจะตรวจบัญชีรับเงินและทะเบียน VAT อีกครั้ง'] },
       vat: { en: ['VAT registration approved', 'Your VAT registration is approved', `We checked the VAT certificate (P.P.20) of ${p.shopName}. Travellers can ask your shop for a full tax invoice, which your shop issues.`, 'Your prices already include VAT. Travellers pay the same price as before.'],
@@ -935,7 +936,7 @@ const TEMPLATES = {
     return onboardMail(p, ctx, { subject: `${p.shopName}: ${subject}`, headline, lines, cta: en ? 'See the details' : 'ดูข้อมูล', link: url });
   },
   'email.business_returned': (p, ctx) => {
-    const url = `${ctx.siteUrl}/partner/#/business`, en = langOf(p) === 'en';
+    const url = `${ctx.shopUrl}#/business`, en = langOf(p) === 'en';
     const what = ({ identity: ['ข้อมูลผู้ประกอบการ', 'business details'], vat: ['ข้อมูล VAT', 'VAT registration'] }[p.part] || ['ข้อมูลบัญชีรับเงิน', 'payout details'])[en ? 1 : 0];
     return onboardMail(p, ctx, en ? {
       subject: `${p.shopName}: please check your ${what}`, headline: `Please check your ${what}`,
@@ -1077,7 +1078,7 @@ const TEMPLATES = {
         p.role === 'manager' ? 'A manager handles bookings, messages, prices, shop details and promotion, and can invite staff.'
           : 'Staff handle bookings, hand-overs and returns, messages, reviews and questions.'],
       cta: 'See the invitation',
-      link: `${ctx.siteUrl}/partner/`,
+      link: `${ctx.shopUrl}`,
     } : {
       subject: `เชิญร่วมทีม ${p.shopName} บนเช่าง่าย`,
       headline: `ร่วมทีมของ ${p.shopName}`,
@@ -1086,7 +1087,7 @@ const TEMPLATES = {
         p.role === 'manager' ? 'ผู้จัดการดูแลการจอง ข้อความ ราคา ข้อมูลร้าน โปรโมต และเชิญพนักงานได้'
           : 'พนักงานดูแลการจอง รับ–คืนรถ ข้อความ รีวิว และคำถามของลูกค้า'],
       cta: 'ดูคำเชิญ',
-      link: `${ctx.siteUrl}/partner/`,
+      link: `${ctx.shopUrl}`,
     });
   },
   /* another owner of the shop invited a manager (server/routes/partner.js, FIX-10) */
@@ -1095,26 +1096,26 @@ const TEMPLATES = {
     headline: 'A new manager was invited to your shop',
     lines: [`${p.inviter || 'Another owner'} invited ${p.invited} to be a manager of ${p.shopName} on Easy Rent.`,
       'A manager handles bookings, prices, shop details and promotion. If you did not expect this, remove the invitation on the shop site under Team.'],
-    cta: 'Open the team page', link: `${ctx.siteUrl}/partner/#/team`,
+    cta: 'Open the team page', link: `${ctx.shopUrl}#/team`,
   } : {
     subject: `${p.shopName}: มีการเชิญผู้จัดการ`,
     headline: 'มีการเชิญผู้จัดการคนใหม่เข้าร้านของคุณ',
     lines: [`${p.inviter ? `คุณ${p.inviter}` : 'เจ้าของอีกคน'}เชิญ ${p.invited} เป็นผู้จัดการของร้าน ${p.shopName} บนเช่าง่าย`,
       'ผู้จัดการดูแลการจอง ราคา ข้อมูลร้าน และโปรโมตได้ ถ้าไม่ได้คาดไว้ ให้ยกเลิกคำเชิญในเว็บร้าน หน้าพนักงาน'],
-    cta: 'เปิดหน้าพนักงาน', link: `${ctx.siteUrl}/partner/#/team`,
+    cta: 'เปิดหน้าพนักงาน', link: `${ctx.shopUrl}#/team`,
   }),
   'email.shop_change_approved': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: your shop details are updated`,
     headline: 'We approved the change to your shop details',
     lines: [`The new details of ${p.shopName} (${p.fields}) are now on your shop page.`],
     cta: 'See shop details',
-    link: `${ctx.siteUrl}/partner/#/details`,
+    link: `${ctx.shopUrl}#/details`,
   } : {
     subject: `${p.shopName}: แก้ข้อมูลร้านแล้ว`,
     headline: 'ทีมงานอนุมัติการแก้ข้อมูลร้านแล้ว',
     lines: [`ข้อมูลใหม่ของ ${p.shopName} (${p.fields}) ขึ้นที่หน้าร้านแล้ว`],
     cta: 'ดูข้อมูลร้าน',
-    link: `${ctx.siteUrl}/partner/#/details`,
+    link: `${ctx.shopUrl}#/details`,
   }),
   'email.shop_change_rejected': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.shopName}: we couldn't change your shop details`,
@@ -1122,14 +1123,14 @@ const TEMPLATES = {
     lines: [`The request to change ${p.fields} of ${p.shopName} wasn't approved, so the current details stay. Read why below; you can send a new request.`],
     note: p.note,
     cta: 'See shop details',
-    link: `${ctx.siteUrl}/partner/#/details`,
+    link: `${ctx.shopUrl}#/details`,
   } : {
     subject: `${p.shopName}: ยังแก้ข้อมูลร้านไม่ได้`,
     headline: 'ทีมงานยังไม่อนุมัติการแก้ข้อมูลร้าน',
     lines: [`คำขอแก้ ${p.fields} ของ ${p.shopName} ยังไม่ผ่าน ข้อมูลเดิมยังแสดงอยู่ อ่านเหตุผลด้านล่าง แล้วส่งคำขอใหม่ได้`],
     note: p.note,
     cta: 'ดูข้อมูลร้าน',
-    link: `${ctx.siteUrl}/partner/#/details`,
+    link: `${ctx.shopUrl}#/details`,
   }),
   /* รถแต่ละคัน (0054, server/reminders.js bikePaperReminders): insurance or road tax runs out within 30 days */
   'email.shop_bike_papers': (p, ctx) => {
@@ -1143,13 +1144,13 @@ const TEMPLATES = {
       headline: 'Insurance or road tax runs out soon',
       lines: ['These bikes need their compulsory insurance (พ.ร.บ.) or road tax renewed within 30 days:', ...p.bikes.map(line),
         'Once a date has passed, the bike cannot be picked at hand-over. Enter the new date on the Bikes tab after renewing.'],
-      link: `${ctx.siteUrl}/partner/#/fleet`, cta: 'Open Bikes',
+      link: `${ctx.shopUrl}#/fleet`, cta: 'Open Bikes',
     } : {
       subject: `${p.shop}: พ.ร.บ./ภาษีรถใกล้หมด ${n} คัน`,
       headline: 'พ.ร.บ. หรือภาษีรถใกล้หมดอายุ',
       lines: ['รถเหล่านี้ต้องต่อ พ.ร.บ. หรือภาษีภายใน 30 วัน:', ...p.bikes.map(line),
         'รถที่เลยวันหมดอายุแล้วจะเลือกตอนส่งมอบไม่ได้ ต่อแล้วใส่วันหมดอายุใหม่ที่แท็บรถแต่ละคัน'],
-      link: `${ctx.siteUrl}/partner/#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
+      link: `${ctx.shopUrl}#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
     });
   },
   /* เรื่องร้องเรียน (0055, server/admin/customers.js): a message from the team, or the outcome, to the traveller or the shop */
@@ -1162,7 +1163,7 @@ const TEMPLATES = {
       : { shop_right: 'ร้านถูกต้อง ไม่คืนเงิน', partial_refund: `คืนเงินลูกค้าบางส่วน ${baht(p.amount || 0)}`, full_refund: `คืนเงินลูกค้าเต็มจำนวน ${baht(p.amount || 0)}`,
           customer_pays: `ลูกค้าจ่ายให้ร้าน ${baht(p.amount || 0)}`, withdrawn: 'ผู้แจ้งถอนเรื่อง' };
     const closed = p.kind === 'closed';
-    const link = shop ? `${ctx.siteUrl}/partner/#/bookings/${encodeURIComponent(p.bookingRef)}` : `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.bookingRef)}`;
+    const link = shop ? `${ctx.shopUrl}#/bookings/${encodeURIComponent(p.bookingRef)}` : `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.bookingRef)}`;
     return onboardMail(p, ctx, en ? {
       subject: closed ? `Case ${p.ref} closed: ${p.title}` : `About case ${p.ref}: ${p.title}`,
       headline: closed ? `Case ${p.ref} is closed` : `A message about case ${p.ref}`,
@@ -1202,5 +1203,5 @@ export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:51
   const t = TEMPLATES[eventType];
   if (!t) throw Object.assign(new Error(`no template for ${eventType}`), { permanent: true });
   if (eventType.startsWith('email.') && !payload.to) throw Object.assign(new Error('no email address'), { permanent: true });
-  return t(payload, ctx);
+  return t(payload, { ...ctx, shopUrl: shopHome(ctx) });
 }

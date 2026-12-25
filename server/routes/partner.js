@@ -36,7 +36,7 @@ const audit = (tx, c, action, entityType, entityId, before, after, reason = null
   values (${c.get('shopId')}, ${c.get('userId')}, ${action}, ${entityType}, ${String(entityId)}, 'normal',
           ${before ? tx.json(before) : null}, ${after ? tx.json(after) : null}, ${reason}, 'api:partner')`;
 
-export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued = () => {}, env = process.env, stripeFetch } = {}) {
+export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerUrl, onQueued = () => {}, env = process.env, stripeFetch } = {}) {
   const r = new Hono();
 
   /* the shop being managed, checked once per request inside the same transaction as the work */
@@ -389,7 +389,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', onQueued
     const [{ role }] = await tx`select app.shop_role() as role`;
     if (!['owner', 'manager'].includes(role)) fail(403, 'owner_only');
   };
-  mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch });
+  mountInvoiceCheckout(r, { asShop, manager, siteUrl, partnerUrl, env, stripeFetch });
   hoursRoutes(r, { asShop, audit, manager });   // เวลาเปิดปิดรายวัน วันหยุด ส่วนเสริม (0056)
   ratesRoutes(r, { asShop, audit, manager });   // ราคาตามวัน: ทุกรุ่น × หลายวัน (S6)
   servicesRoutes(r, { asShop, audit, manager });   // บริการของร้าน (S9) and each person's notifications (S10), 0060

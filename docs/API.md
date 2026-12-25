@@ -32,6 +32,8 @@ npm run test:api        # เทสต์ราคา + เทสต์ API ก�
 
 session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite=Lax, 30 วัน) หรือส่ง `Authorization: Bearer <token>` (token มาใน header `set-auth-token` ของคำตอบตอนเข้าสู่ระบบ)
 
+**เว็บร้านเข้าสู่ระบบแยก** (`PARTNER_URL`, 0083, `server/lib/partner-site.js`): `/api/partner/*`, `/api/shop-applications`, `/api/me/shop-applications/*` และ `/api/me/invites/*` ตอบที่ที่อยู่เว็บร้านเท่านั้น และรับเฉพาะ session ที่เข้าสู่ระบบที่นั่น ที่เว็บหลักได้ 403 `partner_sign_in_required` · session ของเว็บร้านเปิดข้อมูลฝั่งลูกค้าไม่ได้ (401) ยกเว้น `/api/me` และ `/api/me/profile` · ใช้ session ของเว็บหนึ่งกับ `/api/auth/*` ของอีกเว็บได้ 401 `OTHER_SITE_SESSION` · ไม่ตั้ง `PARTNER_URL` (เครื่องพัฒนา) = เว็บเดียว session เดียวเหมือนเดิม
+
 ผู้ใช้ของ Better Auth คือแถวเดียวกับ `core.users` (id เดียวกัน): อีเมลหรือเบอร์ที่มีใน `core.users` อยู่แล้วเข้าสู่ระบบครั้งแรกได้ id เดิม การจองเดิมจึงยังเป็นของคนนั้น และเข้าทางอีเมลหรือเบอร์ของคนเดียวกันก็ได้บัญชีเดียวกัน อีเมลหรือเบอร์ใหม่ได้ผู้ใช้ใหม่ ตารางของ Better Auth อยู่ใน schema `auth` (`db/migrations/0004_better_auth.sql` และคอลัมน์เบอร์โทรใน `0005_phone_sign_in.sql`) และเข้าถึงด้วย role worker เท่านั้น
 
 **อีเมลและ SMS** ทุกข้อความถูกเขียนลง `sys.outbox` ก่อน แล้ว `server/outbox.js` ที่รันอยู่ใน API ส่งออกทันที:
@@ -96,7 +98,7 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | Method | Path | ทำอะไร |
 |---|---|---|
 | GET | `/api/sign-in-methods` | วิธีเข้าสู่ระบบที่เปิดอยู่ `{ email, phone, passkey, google, line, dev, twoFactor, adminGoogle }` (adminGoogle: ปุ่ม Google ในหน้าเข้าหลังบ้าน มีเมื่อมี Google และไม่ได้ตั้ง `ADMIN_URL`) (ไม่ต้องล็อกอิน) |
-| GET | `/api/config` | สิ่งที่เว็บควรเปิดให้ใช้ `{ payments }` (ไม่ต้องล็อกอิน) · `payments` เป็น false จนกว่าจะตั้ง `PAYMENTS=on` เมื่อต่อระบบชำระเงินแล้ว: ระหว่างนั้นไม่มีแพ็กเกจที่ต้องจ่ายตอนจองในผลค้นหาและหน้าร้าน และ `POST /api/bookings` ที่ส่ง `paymentMode: 'pay_now'` ได้ 422 `payments_not_ready` |
+| GET | `/api/config` | สิ่งที่เว็บควรเปิดให้ใช้ `{ payments, partnerUrl?, siteUrl? }` (ไม่ต้องล็อกอิน) · `payments` เป็น false จนกว่าจะตั้ง `PAYMENTS=on` เมื่อต่อระบบชำระเงินแล้ว: ระหว่างนั้นไม่มีแพ็กเกจที่ต้องจ่ายตอนจองในผลค้นหาและหน้าร้าน และ `POST /api/bookings` ที่ส่ง `paymentMode: 'pay_now'` ได้ 422 `payments_not_ready` · `partnerUrl` และ `siteUrl` มีเมื่อเว็บร้านอยู่ที่อยู่ของตัวเอง |
 | POST | `/api/auth/phone-number/send-otp` `{ phoneNumber }` | ส่งรหัสทาง SMS (Better Auth) |
 | POST | `/api/auth/phone-number/verify` `{ phoneNumber, code }` | เข้าสู่ระบบด้วยรหัส SMS ครั้งแรกสร้างผู้ใช้ให้ (Better Auth) |
 | POST | `/api/auth/email-otp/send-verification-otp` `{ email, type: "sign-in" }` | ส่งรหัสทางอีเมล (Better Auth) |

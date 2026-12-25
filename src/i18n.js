@@ -3,18 +3,19 @@
    else → English, as most visitors from abroad read English). Changing it reloads the page: every page and the
    kit's words, dates and numbers are drawn again in the new language. Signed in: it is saved to the account too,
    so the emails follow (server/messages.js). */
+import { ADMIN, PARTNER } from './app-id.js';
 import { translate, missing, useDicts, hasDicts } from './i18n/translate.js';
 
-/* the shop's site (/partner/) keeps its own choice, Thai unless the shop's staff chose English there: a traveller's
+/* the shop's site keeps its own choice, Thai unless the shop's staff chose English there: a traveller's
    choice on the customer site does not switch the shop's site, nor the other way round. The back office is Thai. */
-export const PARTNER = typeof location !== 'undefined' && /^\/partner(\/|$)/.test(location.pathname);
+export { PARTNER };
 const KEY = PARTNER ? 'cn-lang-partner' : 'cn-lang';
 export const LANGS = [['th', 'ไทย', 'TH'], ['en', 'English', 'EN']];
 const ok = (x) => x === 'th' || x === 'en';
 
 function pick() {
   if (typeof window === 'undefined') return 'th';   // the seed script loads the catalog without a browser
-  if (/^\/admin\//.test(location.pathname)) return 'th';   // the back office is Thai
+  if (ADMIN) return 'th';   // the back office is Thai
   if (PARTNER) {
     try {
       const q = new URLSearchParams(location.search).get('lang');
@@ -36,8 +37,9 @@ function pick() {
 }
 
 export const LANG = pick();
-/* the server reads it for sign-in codes and new accounts (server/better-auth.js langFrom); the shop's sites leave it */
-if (typeof document !== 'undefined' && !/^\/(partner|admin)\//.test(location.pathname)) document.cookie = `cn-lang=${LANG}; path=/; max-age=31536000; samesite=lax`;
+/* the server reads it for sign-in codes and new accounts (server/better-auth.js langFrom); the back office leaves it, and the
+   shop's site too while it shares the customer site's address (/partner/): on its own address the cookie is its own */
+if (typeof document !== 'undefined' && !ADMIN && !(PARTNER && /^\/partner\//.test(location.pathname))) document.cookie = `cn-lang=${LANG}; path=/; max-age=31536000; samesite=lax`;
 export const chosen = () => { try { return ok(localStorage.getItem(KEY)); } catch { return false; } };
 /** Intl locale for dates and numbers (Gregorian years in both) */
 export const LOCALE = LANG === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB';
@@ -76,7 +78,7 @@ export async function setLang(lang, { save } = {}) {
 /** signed in: a browser that never chose a language uses the account's; one that chose (the button, ?lang=, an
     /en/… address) tells the account through save(lang), so the emails come in the language the person uses */
 export function followAccount(lang, save) {
-  if (typeof window === 'undefined' || /^\/(partner|admin)\//.test(location.pathname) || !ok(lang) || lang === LANG) return;
+  if (typeof window === 'undefined' || PARTNER || ADMIN || !ok(lang) || lang === LANG) return;
   if (!chosen()) setLang(lang);
   else Promise.resolve(save?.(LANG)).catch(() => {});
 }

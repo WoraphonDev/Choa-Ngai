@@ -1,7 +1,8 @@
 # Caddy inside the VPS (deploy/docker-compose.yml): Cloudflare Tunnel brings every request here over plain HTTP,
-# Cloudflare itself holds the HTTPS certificates. Two sites by host name:
-#   {$SITE_HOST}   the customer site /, the shop site /partner/, the API /api, the pages search engines read
-#   {$ADMIN_HOST}  the back office /admin/, its own API /api/admin (docs/FINANCE-PLAN.md ข้อ 3), sign-in on /api
+# Cloudflare itself holds the HTTPS certificates. Three sites by host name:
+#   {$SITE_HOST}     the customer site /, the API /api, webhooks, the pages search engines read
+#   {$PARTNER_HOST}  the shop site /, its API /api/partner, its own sign-in on /api (server/lib/partner-site.js)
+#   {$ADMIN_HOST}    the back office /admin/, its own API /api/admin (docs/FINANCE-PLAN.md ข้อ 3), sign-in on /api
 {
 	admin off
 	auto_https off
@@ -72,12 +73,56 @@ http://{$SITE_HOST} {
 	handle /admin* {
 		redir https://{$ADMIN_HOST}/admin/ 302
 	}
-	handle /partner/* {
-		try_files {path} /partner/index.html
-		import pages
+	# the shop site's old address: the same page on its own one. The browser keeps the page's #/… across a redirect
+	handle_path /partner/* {
+		redir {$PARTNER_URL}{uri} 302
+	}
+	handle /partner {
+		redir {$PARTNER_URL}/ 302
 	}
 	handle {
 		try_files {path} /index.html
+		import pages
+	}
+}
+
+http://{$PARTNER_HOST} {
+	import safety
+	# here, not only in (pages): @files below looks for the file before any of its handles run
+	root * /srv/dist
+	# the back office API is only on the admin site; a shop's PMS and the payment provider call the main address
+	@elsewhere path /api/admin* /api/webhooks/* /admin* /sitemap.xml
+	handle @elsewhere {
+		respond 404
+	}
+	handle /api/* {
+		reverse_proxy api:8787
+	}
+	handle /uploads/* {
+		reverse_proxy api:8787
+	}
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+"
+	}
+	# links written for the old address (/partner/#/…), here too
+	handle_path /partner/* {
+		redir {$PARTNER_URL}{uri} 302
+	}
+	handle /partner {
+		redir {$PARTNER_URL}/ 302
+	}
+	# the built files (/assets, /boot.js, photos), and the shop's page for everything else: never the customer site's
+	@files {
+		path /assets/* /fonts/* /photos/* /tours/* /boot.js /*.webp
+		file
+	}
+	handle @files {
+		import pages
+	}
+	handle {
+		rewrite * /partner/index.html
 		import pages
 	}
 }

@@ -13,12 +13,14 @@ import { secretKey } from './pms/secrets.js';
 import { pinKey } from './lib/pin.js';
 import { createMockPms } from '../mock-pms/core.js';
 import { listenHost } from './lib/listen-host.js';
+import { partnerSiteFrom } from './lib/partner-site.js';
 import { proxyHops } from './lib/client-ip.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
 if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
 proxyHops(env);   // no TRUST_PROXY in production: stop here rather than count every visitor as one address (lib/client-ip.js)
+const partner = partnerSiteFrom(env);   // no PARTNER_URL in production: stop here rather than open shops with the customer site's sign-in
 /* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
 const storage = storageFromEnv(env);
 const sql = connect(env.DATABASE_URL);
@@ -33,15 +35,16 @@ secretKey(env);   // no PMS_SECRET_KEY in production: stop here rather than at t
 pinKey(env);      // no PIN_HASH_KEY in production: stop here rather than hash booking PINs with the dev key
 const pms = createPmsEngine({ worker, mock: env.NODE_ENV === 'production' ? null : createMockPms(), onQueued: () => outbox?.nudge() });
 senders['pms.'] = pms.sender;
-outbox = createOutbox({ worker, senders, scrub: !devLogin, siteUrl });
-const auth = createAuth({ workerUrl: env.DATABASE_WORKER_URL, worker, baseURL: env.BETTER_AUTH_URL || 'http://localhost:5192', secret: env.BETTER_AUTH_SECRET, devLogin,
-  sms: !!senders['sms.'], onQueued: () => outbox.nudge() });
+outbox = createOutbox({ worker, senders, scrub: !devLogin, siteUrl, partnerUrl: partner?.origin });
+const authOptions = { workerUrl: env.DATABASE_WORKER_URL, worker, baseURL: env.BETTER_AUTH_URL || 'http://localhost:5192', secret: env.BETTER_AUTH_SECRET, devLogin,
+  sms: !!senders['sms.'], onQueued: () => outbox.nudge(), partner };
+const auth = createAuth(authOptions), partnerAuth = partner && createAuth({ ...authOptions, forShops: true });   // the shop site's own sign-in
 /* the day-before and return-day reminders and review requests: queued into the same outbox, so the same switch */
 const reminders = createReminders({ worker, storage, onQueued: () => outbox.nudge() });   // storage: it also clears old application papers (0021)
 if (env.OUTBOX !== 'off') { outbox.start(); reminders.start(); pms.start(); }
 const port = Number(env.PORT || 8787);
 
-const app = createApp({ sql, worker, pms, auth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
+const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
@@ -49,6 +52,6 @@ const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
 }, 60000) : null;
 holdSweep?.unref();
 
-const stop = async () => { clearInterval(holdSweep); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close()]); process.exit(0); };
+const stop = async () => { clearInterval(holdSweep); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

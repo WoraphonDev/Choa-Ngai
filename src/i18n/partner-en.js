@@ -2,6 +2,8 @@
    in the code, {name} for what is filled in, and a "·tag" suffix (e.g. "ยกเลิก·tab") when one Thai word needs two
    English ones. en.js wins when both files have a key, so the customer site's wording never changes from here. */
 export default {
+  /* signing in on the shop site's own address (src/login.js) */
+  "ใช้บัญชีเดิมของเว็บลูกค้าได้ ไม่ต้องสมัครใหม่ เว็บร้านเข้าสู่ระบบแยกเพื่อความปลอดภัย": "Use the same account as on the customer site, no new sign-up. For safety, the shop site has its own sign-in",
   /* รถแต่ละคัน, ส่งมอบรถ / รับรถคืน (0054) */
   "ทะเบียนนี้มีในร้านแล้ว": "This plate is already in your shop",
   "รถคันนี้ออกเช่าอยู่ รับคืนก่อนจึงเอาออกจากรายการได้": "This bike is out on a rental. Take it back before removing it",

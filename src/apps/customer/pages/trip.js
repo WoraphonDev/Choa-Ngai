@@ -10,6 +10,7 @@ import { STATUS, when } from './trips.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { T } from '../../../i18n.js';
+import { linkTo } from '../../shell.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
 import { googleUrl, downloadIcs, directionsUrl } from '../../../calendar.js';
@@ -178,7 +179,7 @@ export default {
           ${b.status === 'confirmed' ? C.btn(T('ยกเลิกการจอง'), { variant: 'ghost', block: true, attrs: 'data-act="cancel"' }) : ''}
           ${store.canManage(b.shopId) ? (store.remote
             /* staff of this shop: the hand-over (with the PIN check) is done in the shop's own app */
-            ? `<div class="cn-sim"><small>${icon('store')}${T('คุณเป็นพนักงานร้านนี้')}</small><a class="gk-btn gk-btn--sm" href="/partner/#/bookings/${esc(b.id)}">${icon('key')}<span>${T('เปิดในเว็บสำหรับร้าน')}</span></a></div>`
+            ? `<div class="cn-sim"><small>${icon('store')}${T('คุณเป็นพนักงานร้านนี้')}</small><a class="gk-btn gk-btn--sm" href="${esc(linkTo('partner', `bookings/${b.id}`))}">${icon('key')}<span>${T('เปิดในเว็บสำหรับร้าน')}</span></a></div>`
             : `<div class="cn-sim"><small>${icon('play')}${T('เดโม: จำลองขั้นถัดไปของการเช่า')}</small>
             ${b.status === 'confirmed' ? C.btn(T('ร้านส่งมอบรถแล้ว'), { size: 'sm', icon: 'key', attrs: 'data-act="pickup"' }) : C.btn(T('คืนรถแล้ว'), { size: 'sm', icon: 'check', attrs: 'data-act="return"' })}</div>`) : ''}
         </div>` : ''}

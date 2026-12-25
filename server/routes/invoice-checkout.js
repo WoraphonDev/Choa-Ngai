@@ -1,9 +1,10 @@
 /* Codex: reserve the balance before creating a Stripe-hosted checkout. */
 import { parse, uuid } from '../lib/http.js';
 import { fail } from '../lib/errors.js';
+import { shopHome } from '../lib/partner-site.js';
 import { checkoutUrl, createCheckout, MIN_CHECKOUT_SECONDS, stripeClientConfig } from '../lib/stripe-checkout.js';
 
-export function mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeFetch }) {
+export function mountInvoiceCheckout(r, { asShop, manager, siteUrl, partnerUrl, env, stripeFetch }) {
   r.post('/invoices/:id/checkout', async (c) => {
     const id = parse(uuid, c.req.param('id')).toLowerCase();
     const config = stripeClientConfig(env);
@@ -33,7 +34,7 @@ export function mountInvoiceCheckout(r, { asShop, manager, siteUrl, env, stripeF
     if (attempt.expiresAt <= Date.now() / 1000) fail(409, 'checkout_pending');
     if (checkoutUrl(attempt.checkoutUrl)) return c.json({ url: attempt.checkoutUrl });
     let session;
-    try { session = await createCheckout(attempt, invoice, siteUrl, config, stripeFetch); }
+    try { session = await createCheckout(attempt, invoice, shopHome({ siteUrl, partnerUrl }), config, stripeFetch); }
     catch { fail(502, 'checkout_unavailable'); }
     await asShop(c, async (tx) => {
       const [bound] = await tx`update pay.invoice_checkouts set session_id = ${session.id}, checkout_url = ${session.url}

@@ -174,7 +174,7 @@ npm run photos   # ดาวน์โหลดรูปถ่ายตาม scr
   | เว็บ | ที่อยู่ | หน้า HTML | โค้ด |
   |---|---|---|---|
   | ลูกค้า | `/` | `index.html` | `src/apps/customer/` (main.js + pages/) |
-  | ร้านเช่า | `/partner/` | `partner/index.html` | `src/apps/partner/` (main.js + pages/) |
+  | ร้านเช่า | `/partner/` ตอนพัฒนา · โดเมนของตัวเองบนระบบจริง (`PARTNER_URL` เข้าสู่ระบบแยกจากเว็บลูกค้า) | `partner/index.html` | `src/apps/partner/` (main.js + pages/) |
   | หลังบ้าน | `/admin/` | `admin/index.html` | `src/apps/admin/` · API ของตัวเอง `server/admin/` (`npm run admin`) |
 - `src/apps/shell.js` — สิ่งที่สามเว็บใช้ร่วมกัน: style ของ kit และภาษาไทย (`setLocale('th', …)`), ตัวห่อหน้า, เมนูบัญชี, footer, `linkTo(app, route)` สำหรับลิงก์ข้ามเว็บ (ข้ามเว็บ = โหลดหน้าใหม่ ไม่ใช่ hash route)
   - ลิงก์เก่า `/#/partner/...` (บุ๊กมาร์ก อีเมลที่ส่งไปแล้ว) เว็บลูกค้าส่งต่อไป `/partner/#/...` ให้เอง

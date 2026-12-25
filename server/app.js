@@ -18,38 +18,47 @@ import { pageTemplate, seoRoutes } from './seo.js';
 import { ratesRoutes } from './rates.js';
 import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
 import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from './lib/guard.js';
+import { mountSites, siteOf } from './lib/partner-site.js';
 import { requestInfo } from './lib/request-info.js';
 import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
 export function createApp({ sql, worker = null, pms = null, auth, devLogin = false, siteUrl, onQueued = () => {}, log = console, template = pageTemplate(), rates = {}, storage = storageFromEnv(),
+  partner = null, partnerAuth = null,   // the shop site on its own address, with its own sign-in (lib/partner-site.js)
   env = process.env, stripeFetch, origins = ownOrigins({ siteUrl, env }) }) {
   const app = new Hono();
-  const production = env.NODE_ENV === 'production';
+  const production = env.NODE_ENV === 'production', partnerUrl = partner?.origin;
+  if (partner && !partnerAuth) throw new Error('the shop site needs its own Better Auth (createAuth forShops)');
+  const authOf = (c) => (siteOf(c, partner) === 'partner' ? partnerAuth : auth);
   /* headers on every answer, and changes signed in by cookie only from our own pages (lib/guard.js) */
   app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || '') }));
   /* for the container's health check and uptime monitors (deploy/docker-compose.yml): up, and the database answers */
   app.get('/api/health', async (c) => { try { await sql`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
   app.use('/api/*', sizeLimit());   // 256 kB, sign-in endpoints included; 20 MB on the routes that take a file (lib/guard.js, FIX-13)
-  app.use('/api/*', sameOrigin({ origins, dev: !production, skip: ['/api/auth/', '/api/webhooks/'] }));
+  /* the shop site takes changes from its own pages only, and the main address none from them: to a browser the two are
+     "same site", so it sends one's cookie with a request made by the other's page */
+  const skip = ['/api/auth/', '/api/webhooks/'];
+  const fromMain = sameOrigin({ origins: origins.filter((o) => o !== partnerUrl), dev: !production, skip }), fromShop = sameOrigin({ origins: [partnerUrl], skip });
+  app.use('/api/*', (c, next) => (siteOf(c, partner) === 'partner' ? fromShop : fromMain)(c, next));
   /* signing in, out, codes, Google, LINE, passkeys: Better Auth's own endpoints */
   /* its rate limits go by the visitor's IP as TRUST_PROXY says (lib/client-ip.js): our own header, written here over
      anything the visitor sent, and the only one Better Auth reads (better-auth.js) */
   app.on(['GET', 'POST'], '/api/auth/*', (c) => {
     const req = new Request(c.req.raw);
     req.headers.set(CLIENT_IP_HEADER, clientIp(c, env));
-    return auth.handler(req);
+    return authOf(c).handler(req);
   });
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
-  app.use('/api/*', session(auth));
+  app.use('/api/*', session(authOf, partner));
+  mountSites(app, partner);   // the shop's API answers on the shop site only
   app.route('/api', publicRoutes(sql, { storage, secret: env.BETTER_AUTH_SECRET }));
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
-  app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl }));
+  app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl, partnerUrl }));
   app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch }));
   app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
-  app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, onQueued, env, stripeFetch }));
+  app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, partnerUrl, onQueued, env, stripeFetch }));
   if (worker) pmsWebhook(app, { worker, pms });   // a shop's PMS tells us of changes (signed; no session)
   app.route('/api', guideRoutes(sql));   // the guide's districts, places and shops' tips (0020): /guides/:city, /partner/guides
   app.route('/api', tourRoutes(sql, { storage, onQueued }));   // trips and activities shops sell (0024): /tours, /tour-bookings, /partner/tours

@@ -2,13 +2,14 @@
    for reading only, at the ECB's daily reference rate (GET /api/rates, server/rates.js), and the booking page and
    booking say what will be paid in baht. The shop's and the back office's sites are always in baht.
    The choice is kept in this browser (cn-cur) and, when signed in, on the account (core.users.currency). */
+import { ADMIN, PARTNER } from './app-id.js';
 import { CURRENCIES } from './currency-list.js';
 import { LOCALE } from './i18n.js';
 
 export { CURRENCIES };
 const KEY = 'cn-cur';
 const browser = typeof window !== 'undefined';
-const shopSide = browser && /^\/(partner|admin)\//.test(location.pathname);
+const shopSide = PARTNER || ADMIN;
 const ok = (c) => CURRENCIES.some(([x]) => x === c);
 const stored = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 

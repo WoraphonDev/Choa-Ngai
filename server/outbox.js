@@ -19,7 +19,7 @@ const LEASE = '2 minutes';
 
 const SECRETS = ['code', 'pin', 'openToken'];   // removed from a row once it is sent or given up
 
-export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost:5192', log = console, batch = 10, every = 2000, scrub = true }) {
+export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost:5192', partnerUrl, log = console, batch = 10, every = 2000, scrub = true }) {
   const prefixes = Object.keys(senders);
   const senderOf = (type) => senders[prefixes.find((p) => type.startsWith(p))];
   let timer = null, running = null, again = false, stopped = true;
@@ -35,7 +35,7 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
     }
     try {
       const send = senderOf(eventType);   // a raw sender (work, not a message: 'pms.') gets the payload as it is
-      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl }), { key: `chounngang-outbox-${id}`, type: eventType });
+      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl, partnerUrl }), { key: `chounngang-outbox-${id}`, type: eventType });
       await done(id, { publishedAt: new Date(), lastError: null, payload: { ...clean(payload), ...(sentId ? { sentId } : {}) } });
       return 'sent';
     } catch (e) {

@@ -6,7 +6,8 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
-import { api } from './remote.js';
+import { api, config } from './remote.js';
+import { PARTNER } from './app-id.js';
 import { store } from './store.js';
 import { T, LANG, followAccount } from './i18n.js';
 import { BRAND } from './ui.js';
@@ -232,7 +233,8 @@ export async function askLogin({ reload = true, anchor } = {}) {
   return new Promise((resolve) => {
     let done = false;
     modal({
-      title: T('เข้าสู่ระบบ'), sub: T('ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางเบอร์โทรหรืออีเมล หรือใช้บัญชีที่มีอยู่แล้ว'), anchor,
+      title: T('เข้าสู่ระบบ'), sub: PARTNER && config.partnerUrl ? T('ใช้บัญชีเดิมของเว็บลูกค้าได้ ไม่ต้องสมัครใหม่ เว็บร้านเข้าสู่ระบบแยกเพื่อความปลอดภัย')
+        : T('ไม่ต้องตั้งรหัสผ่าน: รับรหัสทางเบอร์โทรหรืออีเมล หรือใช้บัญชีที่มีอยู่แล้ว'), anchor,
       body: C.raw(formHTML(m, firstVia(m))),
       onMount: (box, close) => bindForm(box, m, firstVia(m), async () => {
         await signedIn(); done = true; close(); resolve(true);

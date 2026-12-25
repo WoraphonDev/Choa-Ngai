@@ -2,7 +2,7 @@ import bookingPayment from './pages/booking-payment.js';
 /* เช่าง่าย สำหรับลูกค้า (/) — search → shop → pick bikes → your details → confirm, then the traveller's bookings and messages.
    The shop's side is its own app at /partner/, the platform's back office at /admin/ (see ../shell.js). */
 import '../../seo-path.js';   // first: a public address (/en/shop/x) becomes the app's #/route before the shell reads it
-import { linkTo, page, goElsewhere, account, finish } from '../shell.js';
+import { atPartner, linkTo, page, goElsewhere, account, finish } from '../shell.js';
 import { customerFooter } from './footer.js';
 import { createShell } from '@gecko-ui-kit/shell';
 import * as C from '@gecko-ui-kit/components';
@@ -333,7 +333,7 @@ function openInbox(btn) {
           empty: T('ยังไม่มีการแจ้งเตือน'), emptyBody: T('เมื่อจอง เปลี่ยนวัน หรือร้านตอบข้อความ จะแสดงที่นี่'), emptyUnread: T('อ่านครบแล้ว'), emptyUnreadBody: T('ไม่มีอะไรค้างอ่าน'),
           newer: (n) => T('ใหม่ {n} รายการ', { n }), unreadMark: T('ยังไม่อ่าน'), allRead: T('อ่านทั้งหมดแล้ว'), fresh: (x) => T('การแจ้งเตือนใหม่: {title}', { title: x }), failed: T('ทำไม่สำเร็จ ลองอีกครั้ง') },
         items: items(),
-        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); const to = ownLink(item.link); if (to?.path) location.assign(to.path); else if (to) location.hash = to.hash; }   /* '/partner/…': another of our sites; anything that would leave this site is not followed (QA L18, FIX-24) */ },
+        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); const to = ownLink(item.link); if (to?.path) location.assign(atPartner(to.path)); else if (to) location.hash = to.hash; }   /* '/partner/…': another of our sites; anything that would leave this site is not followed (QA L18, FIX-24) */ },
         onChange: (unread) => { app.setBell(unread); if (unread === 0 && store.bellUnread() > 0) store.readBell(); },
       });
     },

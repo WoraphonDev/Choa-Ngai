@@ -16,9 +16,10 @@ export function checkoutExpiry(attemptExpiresAt, now = Date.now()) {
   return attemptExpiresAt >= soonest ? attemptExpiresAt : Math.ceil(soonest / 600) * 600;
 }
 
-export async function createCheckout(attempt, invoice, siteUrl, config, request = fetch, booking = false) {
+/** home: where the page to come back to lives: the customer site for a booking, the shop's pages for an invoice (partner-site.js shopHome) */
+export async function createCheckout(attempt, invoice, home, config, request = fetch, booking = false) {
   const expiresAt = checkoutExpiry(attempt.expiresAt);
-  const returnUrl = new URL(booking ? `/#/booking-payment/${invoice.number}` : '/partner/#/invoices', siteUrl).href;
+  const returnUrl = new URL(booking ? `/#/booking-payment/${invoice.number}` : '#/invoices', home).href;
   const body = new URLSearchParams({
     mode: 'payment',
     success_url: returnUrl,
