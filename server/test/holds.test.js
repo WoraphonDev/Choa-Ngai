@@ -408,6 +408,28 @@ describe('bikes held while the booking fee is paid', { skip: SKIP }, () => {
     });
   });
 
+  it('nothing to reach the shop by before it is paid, not even in what it typed; all of it after (C-0736–C-0774)', async () => {
+    const shop = await w.newShop({ units: 3 }), trip = await w.newTrip(shop), who = await w.newUser('reach', { name: 'โทร 0812345678' });
+    await w.owner`update shop.shops set name_th = 'ร้านเก่า โทร 081-111-2222', name_en = 'Old shop +66 81 111 2222', area_name = 'ไลน์ oldshop99' where id = ${shop.id}`;
+    await w.owner`update tour.trips set title_th = 'ทริปเก่า โทร 081-111-2222', meeting_point_th = 'โทร 081-111-2222' where id = ${trip.id}`;
+    const REACH = /0899999999|111-?2222|111 2222|oldshop99/;
+    const b = await w.hold(shop, who), t = await w.bookTrip(trip, who, { bikeRef: b.refNo }), look = (path) => w.api(path, { token: who.token });
+    const all = [`/bookings/${b.refNo}`, `/bookings/${b.refNo}/payment`, '/me/bookings?tab=all&detail=1', `/tour-bookings/${t.json.booking.ref}`, '/me/tour-bookings'];
+    assert.doesNotMatch(t.text, REACH);
+    for (const path of all) assert.doesNotMatch((await look(path)).text, REACH, path);
+    for (const path of ['/bookings', '/bookings?detail=1', `/bookings/${b.refNo}`]) assert.doesNotMatch((await w.shopApi(shop, path)).text, /0812345678/, path);   // nor the shop the traveller's, typed as a name
+    const late = await w.hold(shop, who); await w.endsIn(late.refNo, 0);
+    assert.doesNotMatch((await look(`/bookings/${late.refNo}`)).text, REACH);
+    const [mail] = await w.mails((await w.row(late.refNo)).id), said = render(mail.eventType, mail.payload);
+    assert.doesNotMatch(said.text + said.html + said.subject, REACH);
+    /* paid: the page of the bikes, the one of the trip, and both emails */
+    await w.pay(b.refNo, who);
+    assert.equal((await look(`/bookings/${b.refNo}`)).json.booking.shopPhone, '0899999999');
+    assert.equal((await look(`/tour-bookings/${t.json.booking.ref}`)).json.booking.shop.phone, '0899999999');
+    const [{ id }] = await w.owner`select id from tour.bookings where ref_no = ${t.json.booking.ref}`;
+    for (const [mails, event] of [[await w.mails((await w.row(b.refNo)).id), 'email.booking_confirmed'], [await w.mails(id), 'email.tour_booked']]) assert.match(render(event, mails.find((m) => m.eventType === event).payload).text, /0899999999/, event);
+  });
+
   describe('booking too close to pick-up', () => {
     /* pick-up tomorrow at 10:00, and a lead of as many hours as are left till then: a minute under and over the line */
     const until = (hhmm, d) => (Date.parse(`${d}T${hhmm}:00+07:00`) - Date.now()) / 36e5;

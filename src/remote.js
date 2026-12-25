@@ -158,6 +158,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
   id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pinOf(b.refNo), shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
+  shopPhone: b.shopPhone || '',   // only once the booking is confirmed
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
   from: dayTh(b.pickAt), to: dayTh(b.returnAt), pick: timeTh(b.pickAt), drop: timeTh(b.returnAt), days: b.rentalDays,

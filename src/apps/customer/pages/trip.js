@@ -163,7 +163,7 @@ export default {
       </div>
 
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${b.shopPhone && (active || b.status === 'done') ? `<small>${icon('phone')}<a href="tel:${esc(b.shopPhone)}">${esc(b.shopPhone)}</a></small>` : ''}${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
           ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div></div>
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>

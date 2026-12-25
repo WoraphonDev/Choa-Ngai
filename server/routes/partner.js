@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
+import { hideContacts, refuseContact } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
@@ -172,7 +173,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   const forShop = (b) => (b ? { ...b, guest: guestForShop(b.guest, b.returnAt) } : b);
   /* bikes held while their booking fee is paid, and those whose time ran out in the last 7 days (0088). A shop reads no such booking
      (RLS): it gets the models, the days and times, and the name the traveller uses in the chat, and nothing to act on */
-  const holdsOf = (tx, refNo = null) => tx`select * from booking.shop_holds(${refNo})`;
+  const holdsOf = async (tx, refNo = null) => (await tx`select * from booking.shop_holds(${refNo})`).map((h) => ({ ...h, customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
   r.get('/bookings', (c) => asShop(c, async (tx) => {
@@ -497,6 +498,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const file = form.file;
     if (!file || typeof file === 'string') fail(422, 'no_file');
     const caption = parse(z.string().trim().max(200).optional(), typeof form.caption === 'string' ? form.caption : undefined);
+    refuseContact('photo_caption', caption);   // before the photo is kept
     const img = await cleanPhoto(Buffer.from(await file.arrayBuffer())).catch((e) => fail(422, e.code || 'not_an_image'));
     const key = `uploads/shops/${c.get('shopId')}/${randomUUID()}.jpg`;
     await storage.put(key, img.bytes);
@@ -853,7 +855,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          where r.shop_id = ${sid} and r.archived_at is null and (${!open} or (r.shop_reply is null and r.status = 'published'))
          order by r.published_at desc, r.id limit ${p.limit} offset ${p.offset}`,
       tx`select count(*)::int as total, count(*) filter (where shop_reply is null and status = 'published')::int as unanswered,
-                round(avg(score) filter (where status = 'published'), 1) as average,
+                round(avg(score) filter (where status = 'published' and counted), 1) as average,
                 (select json_build_object('slug', slug, 'reviewScore', review_score, 'reviewCount', review_count) from shop.shops where id = ${sid}) as shop
          from booking.reviews where shop_id = ${sid} and archived_at is null`,
     ]);

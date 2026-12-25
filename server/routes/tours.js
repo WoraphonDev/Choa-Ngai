@@ -33,6 +33,7 @@ import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
 import { when as whenIn } from '../lib/notify.js';
 import { TOUR_LIMITS as L } from '../../src/data/tours.js';
+import { publicText } from '../lib/shop-text.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { mustChoose } from '../lib/choices.js';   // trip categories: catalog.choices 'tour_category' (0062)
 
@@ -83,7 +84,8 @@ const BOOKING_SQL = (tx) => tx`
          coalesce((select bb.package_discount > 0 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = b.bike_booking_id and p.trip_id = b.trip_id), false) as in_package   -- the trip of a package (0026), not another trip booked with the bike
   from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
   join catalog.cities ci on ci.id = t.city_id join shop.shops s on s.id = b.shop_id`;
-const bookingOut = (b, storage, { shop = false } = {}) => ({
+const bookingOut = (b, storage, how = {}) => (b.unconfirmed ? publicText(bookingShape(b, storage, how)) : bookingShape(b, storage, how));   // not paid for: nothing to reach the shop by, as on its page
+const bookingShape = (b, storage, { shop = false } = {}) => ({
   ref: b.refNo, status: b.status, day: typeof b.day === 'string' ? b.day : new Date(b.day).toISOString().slice(0, 10), start: b.start, end: b.endTime, startAt: b.startAt,
   trip: { id: b.tripSlug, city: b.cityCode, category: b.category, pricing: b.pricing, title: { th: b.titleTh, en: b.titleEn || '' },
     meeting: { th: b.meetingPointTh, en: b.meetingPointEn || '' }, minutes: b.durationMinutes, photo: b.photos?.[0] ? mediaUrl(storage, b.photos[0]) : null },

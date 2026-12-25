@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, uuid } from '../lib/http.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
+import { hideContacts } from '../lib/shop-text.js';
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM');
 const DayIn = z.object({ open: z.boolean(), from: hhmm.nullish(), to: hhmm.nullish() })
@@ -46,7 +47,7 @@ async function conflicts(tx, shopId) {
   const held = await tx`select status, customer as guest, to_char(pick_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as pick_day, to_char(pick_at at time zone 'Asia/Bangkok', 'HH24:MI') as pick_time,
            to_char(return_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as return_day, to_char(return_at at time zone 'Asia/Bangkok', 'HH24:MI') as return_time
     from booking.shop_holds() where status = 'awaiting_payment'`;
-  return [...rows, ...held].flatMap((b) => {
+  return [...rows, ...held.map((h) => ({ ...h, guest: hideContacts(h.guest, 'guest') }))].flatMap((b) => {
     const out = b.status === 'picked_up';   // a bike already out only has its return left
     const why = closedFor(h, { from: out ? b.returnDay : b.pickDay, to: b.returnDay, pick: out ? b.returnTime : b.pickTime, drop: b.returnTime });
     if (!why) return [];

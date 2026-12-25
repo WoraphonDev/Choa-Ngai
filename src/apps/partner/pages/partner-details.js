@@ -27,7 +27,7 @@ const LABEL = { nameTh: T('ชื่อร้าน (ไทย)'), nameEn: T('�
 
 const nowHTML = (s) => `<form class="gk-card cn-setup__card" data-now novalidate>
   <h2 class="cn-h3">${T('ติดต่อและมัดจำ')}</h2>
-  <p class="cn-muted">${T('แก้แล้วขึ้นที่หน้าร้านทันที')}</p>
+  <p class="cn-muted">${T('แก้แล้วใช้ทันที ลูกค้าเห็นเบอร์เมื่อการจองยืนยันแล้ว')}</p>
   <div class="cn-form__2">
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
     ${field(T('อีเมลร้าน (ไม่บังคับ)'), inp('email', s.email, 'type="email" maxlength="254"'), T('อีเมลการจอง ทริป และภาษีรถส่งไปที่อีเมลนี้ด้วย'))}
@@ -75,7 +75,6 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
       <span class="cn-muted">${esc([s.areaName, cityOf(s)].filter(Boolean).join(' · '))}</span>
       <dl class="cn-details__facts">
         <dt>${T('เปิด·time')}</dt><dd data-pv="hours"></dd>
-        <dt>${T('โทร')}</dt><dd data-pv="phone"></dd>
         <dt>${T('มัดจำ')}</dt><dd data-pv="deposit"></dd>
       </dl>
       <div class="cn-details__svc"><small class="cn-muted">${T('บริการของร้าน')}</small><div data-pv="services"></div></div>
@@ -109,8 +108,6 @@ export default {
     seen.observe(box.querySelector('[data-photos] [data-grid]'), { childList: true, subtree: true });
     const preview = () => {
       const now = rest.querySelector('[data-now]'); if (!now) return;
-      const v = (n) => now.elements[n]?.value?.trim() || '—';
-      side.querySelector('[data-pv=phone]').textContent = v('phone');
       side.querySelector('[data-pv=deposit]').textContent = T('฿{n} ต่อคัน', { n: (Number(now.elements.deposit?.value) || 0).toLocaleString(LOCALE) });
     };
     let hoursText = '';

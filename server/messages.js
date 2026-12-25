@@ -8,6 +8,7 @@
 import { shopHome } from './lib/partner-site.js';
 import { ruleLines } from '../src/data/rules.js';
 import { translate } from '../src/i18n/with-dicts.js';
+import { hideContacts } from './lib/shop-text.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
@@ -832,7 +833,8 @@ const TEMPLATES = {
       ['ต้องจัดการก่อน', `<b>${when(p.deadline)}</b>`, when(p.deadline)]],
   }),
   /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again, nothing was charged */
-  'email.booking_payment_expired': (p, { siteUrl }) => {
+  'email.booking_payment_expired': (raw, { siteUrl }) => {
+    const p = { ...raw, shop: { ...raw.shop, name: hideContacts(raw.shop.name) }, trips: (raw.trips || []).map((t) => hideContacts(t)) };   // never confirmed: no way to reach the shop, not in a name either
     const L = langOf(p), en = L === 'en', bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
     const link = `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;
     const headline = en ? 'The time to pay ran out' : 'หมดเวลาจ่ายค่าจอง';
@@ -1254,6 +1256,20 @@ const TEMPLATES = {
       link: `${ctx.shopUrl}#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
     });
   },
+  /* the shop's public text has a phone, LINE, email or link from before the check (server/admin/shop-text.js): the team asks for it out */
+  'email.shop_contact_text': (p, ctx) => onboardMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `Please fix the text on ${p.shopName}'s page`,
+    headline: 'Some of your text has contact details in it',
+    lines: ['Phone numbers, LINE accounts, email addresses and links cannot be in text every customer sees. We hide them for now. The rest of the text still shows.',
+      'Please take them out of:', ...p.fields.map((f) => `• ${f}`), 'Customers see your phone number once their booking is confirmed.'],
+    link: `${ctx.shopUrl}#/details`, cta: 'Open my shop details',
+  } : {
+    subject: `แก้ข้อความในหน้าร้าน ${p.shopName}`,
+    headline: 'ข้อความของร้านมีช่องทางติดต่ออยู่',
+    lines: ['ข้อความที่ลูกค้าทุกคนเห็นใส่เบอร์โทร LINE อีเมล หรือลิงก์ไม่ได้ ตอนนี้เราซ่อนส่วนนั้นไว้ ข้อความส่วนอื่นยังแสดงตามเดิม',
+      'ช่องที่ต้องแก้:', ...p.fields.map((f) => `• ${f}`), 'ลูกค้าเห็นเบอร์ของร้านเมื่อการจองยืนยันแล้ว'],
+    link: `${ctx.shopUrl}#/details`, cta: 'เปิดข้อมูลร้าน',
+  }),
   /* a day past the return time and not marked as back (0087, lib/late-return.js) */
   'email.shop_return_overdue': (p, ctx) => {
     const L = langOf(p), due = when(p.returnAt, L), who = [p.guest?.name, p.guest?.phone].filter(Boolean).join(' · ');

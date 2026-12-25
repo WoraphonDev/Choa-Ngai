@@ -15,6 +15,7 @@ import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pr
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { checkLead, feeProvider, holdTerms } from '../lib/holds.js';
+import { hideContacts, publicText } from '../lib/shop-text.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { copyFee, feeOf, feeOfBooking, feeOut, feeTerms, refee, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { reasonTexts } from '../lib/application-review.js';
@@ -39,8 +40,8 @@ export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).fil
     before the fee). bookingDetail itself never has the fee: the shop's pages and emails are made from it */
 export async function travellerDetail(tx, where) {
   const b = await bookingDetail(tx, where);
-  /* the shop's number comes with the confirmation, never before it (spec 3.5): not in the data either */
-  return b && { ...forTraveller(b), ...(b.unconfirmed && { shopPhone: null }), ...await feeOfBooking(tx, b) };
+  /* the shop's number comes with the confirmation, never before it (spec 3.5): not in the data either, nor in what the shop typed */
+  return b && { ...(b.unconfirmed ? { ...publicText(forTraveller(b)), shopPhone: null } : forTraveller(b)), ...await feeOfBooking(tx, b) };
 }
 
 /** A booking with its shop, bikes, add-ons and main driver, as the traveller (or the shop) sees it. */
@@ -427,7 +428,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       const trips = await tx`select t.title_th, t.title_en, tb.day::text as day, tb.total_amount from tour.bookings tb join tour.trips t on t.id = tb.trip_id where tb.bike_booking_id = ${b.id} order by tb.start_at, tb.id`;
       return c.json({ refNo: b.refNo, status: b.status, feePayment: b.feePayment, payTotal: b.payTotal, payAtShopAmount: b.payAtShopAmount, depositAmount: b.depositAmount,
         shop: { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn }, pickAt: b.pickAt, returnAt: b.returnAt, rentalDays: b.rentalDays,
-        items: b.items.map((i) => ({ model: i.model, modelName: i.modelName, quantity: i.quantity })), trips, simulate: feeProvider(env) === 'simulate' });
+        items: b.items.map((i) => ({ model: i.model, modelName: i.modelName, quantity: i.quantity })),
+        trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate' });
     }
     const [row] = await tx`
       select b.ref_no,b.status,p.amount,p.expires_at,p.paid_at,
@@ -796,6 +798,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (!b) fail(404, 'unknown_booking');
       if (b.status !== 'returned') fail(409, 'not_returned_yet');
       if (b.tooLate) fail(409, 'review_closed');   // reviews are for recent rentals, as on the big booking sites
+      if ((await tx`select booking.review_own_shop(${b.id}) as own`)[0].own) fail(403, 'own_shop_review');   // someone who is, or was, on the shop's team (0092)
       const aspects = Object.entries(input.aspects || {});
       const score = input.score ?? (aspects.length ? Math.round((aspects.reduce((n, [, v]) => n + v, 0) / aspects.length) * 10) / 10 : fail(422, 'score_required'));
       const [rev] = await tx`insert into booking.reviews (shop_id, booking_id, customer_id, score, body, language, published_at)
