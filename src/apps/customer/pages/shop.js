@@ -185,36 +185,36 @@ const faqs = (shop) => [
 const qtyWords = (name) => ({ label: name, less: T('ลดจำนวน'), more: T('เพิ่มจำนวน'), remove: T('เอาออก'),
   count: (n) => T('เลือกแล้ว {n} คัน', { n }), removed: T('เอาออกแล้ว'), max: (n) => T('ได้สูงสุด {n} คัน', { n }) });
 
-/* ---------- ต้นแบบ (กิ่ง proto-bike-cards): two new looks for the bikes, beside the one in use, to try before one is picked ----------
-   '0' as it is · '1' a gallery · '2' long rows. The same buttons, photos, prices and summary; only the look and where things sit */
-const LOOK_KEY = 'cn-proto-bikes', LOOKS = [['0', 'แบบเดิม'], ['1', 'แบบ 1'], ['2', 'แบบ 2']];
+/* ---------- ต้นแบบ (กิ่ง proto-bike-cards): three sizes of the new bike cards, to try before one is picked ----------
+   '1' large photos · 'a' four small cards a row · 'b' two a row, the photo at the side. The same buttons, photos, prices and summary; only sizes and where things sit */
+const LOOK_KEY = 'cn-proto-bikes-size', LOOKS = { 1: 'cn-av--cards', a: 'cn-av--cards cn-av--small', b: 'cn-av--cards cn-av--side' };   // a key of its own: whatever was picked in the first round, all start at 1ก
 let lookNow = null, kept = null;   // kept: what was picked, over a change of look
-const look = () => { if (!lookNow) { try { lookNow = localStorage.getItem(LOOK_KEY); } catch { /* private window */ } } return LOOKS.some(([k]) => k === lookNow) ? lookNow : '1'; };
+const look = () => { if (!lookNow) { try { lookNow = localStorage.getItem(LOOK_KEY); } catch { /* private window */ } } return Object.hasOwn(LOOKS, lookNow || '') ? lookNow : 'a'; };
 /** the new looks have one price a bike: a day with several plans, or not the same one for every bike, keeps the look in use */
-const looksNew = (avail) => { const plans = new Set(avail.flatMap((a) => (a.left ? a.plans.map((p) => p.id) : []))); return look() !== '0' && plans.size <= 1; };
-const switchHTML = () => `<div class="cn-proto" role="group" aria-label="แบบหน้าเลือกรถ (ต้นแบบ)">${LOOKS.map(([k, name]) => `<button type="button" data-look="${k}" aria-pressed="${k === look()}">${name}</button>`).join('')}</div>`;
+const looksNew = (avail) => { const plans = new Set(avail.flatMap((a) => (a.left ? a.plans.map((p) => p.id) : []))); return plans.size <= 1; };
+const switchHTML = () => `<div class="cn-proto" role="group" aria-label="แบบหน้าเลือกรถ (ต้นแบบ)">${[['1', T('1 รูปใหญ่')], ['a', T('1ก')], ['b', T('1ข')]].map(([k, name]) => `<button type="button" data-look="${k}" aria-pressed="${k === look()}">${name}</button>`).join('')}</div>`;
 
 function cardsHTML(shop, s, avail, sel, days) {
   const free = avail.find((a) => a.left), shared = free ? planTerms(free.plans[0].id, shop, s).slice(1) : [];   // the first line, about cancelling, is on each card
   const strip = free ? `<ul class="cn-kstrip">${shared.map((t) => `<li class="is-${t.tone}">${icon(t.icon)}<span>${t.text}</span></li>`).join('')}<li class="is-good">${icon('check')}<span>${T('ราคารวมค่าจองแล้ว')}</span></li></ul>` : '';
   const cards = avail.map((a) => {
-    const m = a.model, shots = modelPhotos(m, shop, 4), [type, ...facts] = specLine(m).split(' · '), p = a.left ? a.plans[0] : null, key = p && `${m.id}|${p.id}`, q = p ? sel.get(key) || 0 : 0;
+    const m = a.model, shots = modelPhotos(m, shop, 4), facts = specLine(m).split(' · ').slice(1), p = a.left ? a.plans[0] : null, key = p && `${m.id}|${p.id}`, q = p ? sel.get(key) || 0 : 0;
     const cancel = p && planTerms(p.id, shop, s)[0], ends = cancel && cancel.tone !== 'good';
     const pic = `<div class="cn-kc__pic" data-gal>
         <div class="cn-kc__car" data-car>${shots.map((src, i) => `<button type="button" class="cn-kc__shot" data-model="${m.id}" aria-label="${T('ดูรูป {name}', { name: esc(m.name) })} ${i + 1}/${shots.length}"><img src="${src}" alt="" loading="lazy"></button>`).join('')}</div>
         ${shots.length > 1 ? `<span class="cn-kc__count" aria-hidden="true"><span data-at>1</span>/${shots.length}</span>` : ''}
         ${a.left > 0 && a.left <= 2 ? `<span class="cn-kc__left">${T('เหลือ {n} คัน', { n: a.left })}</span>` : ''}<span class="cn-kc__tick" aria-hidden="true">${icon('check')}</span></div>`;
     const about = `<div class="cn-kc__in"><h3><button type="button" class="cn-kc__name" data-model="${m.id}">${esc(m.name)}</button></h3>
-        <p class="cn-kc__spec"><span class="cn-kc__type">${esc(type)} · </span>${esc(facts.join(' · '))}${m.tank ? ` · ${T('ถัง {n} ลิตร', { n: m.tank })}` : ''}<span class="cn-kc__seats"> · ${T('{n} ที่นั่ง', { n: m.seats || 2 })}</span></p>
+        <p class="cn-kc__spec">${esc(facts.join(' · '))}${m.tank ? ` · ${T('ถัง {n} ลิตร', { n: m.tank })}` : ''}<span class="cn-kc__seats"> · ${T('{n} ที่นั่ง', { n: m.seats || 2 })}</span></p>
         ${cancel ? `<p class="cn-kc__free${ends ? ' is-warn' : ''}">${ends ? icon('alert') : ''}<span>${cancel.text}</span></p>` : ''}
         ${bigBike(m) ? `<p class="cn-kc__free is-warn">${icon('alert')}<span>${T('ต้องมีใบขับขี่บิ๊กไบค์')}</span></p>` : ''}</div>`;
-    if (!p) return `<article class="cn-kc is-sold">${pic}${about}<p class="cn-kc__sold">${icon('info')}<span>${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : tooShort(a, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(tooShort(a, days)) }) : T('เต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</span></p></article>`;
+    if (!p) return `<article class="cn-kc is-sold">${pic}${about}<p class="cn-kc__sold">${icon('info')}<span>${closedFor(shop, s) ? T('ร้านปิดวันรับหรือคืนรถ เปลี่ยนวันด้านบน') : tooShort(a, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(tooShort(a, days)) }) : T('รถเต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</span></p></article>`;
     const tags = `${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}${savedTag(p.feeSaved)}`;
     return `<article class="cn-kc${q ? ' is-on' : ''}">${pic}${about}<div class="cn-kc__buy">
-        <div class="cn-kc__price">${tags ? `<span class="cn-kc__tags">${tags}</span>` : ''}${p.payWas ? `<s>${baht(p.payWas)}</s>` : ''}<b>${baht(p.payTotal)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.payPerDay), days: daysText(days) })}</small>${p.id === 'full' ? `<small>${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
+        ${tags ? `<div class="cn-kc__tags">${tags}</div>` : ''}<div class="cn-kc__price">${p.payWas ? `<s>${baht(p.payWas)}</s>` : ''}<b>${baht(p.payTotal)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.payPerDay), days: daysText(days) })}</small>${p.id === 'full' ? `<small>${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(maxQty(), a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(T('จำนวน {model} แพ็กเกจ{plan}', { model: esc(m.name), plan: PLANS[p.id].name })) })}</div></div></article>`;
   }).join('');
-  return `<div class="cn-av cn-av--${look() === '2' ? 'rows' : 'cards'}"><div class="cn-kmain">${strip}<div class="cn-ks">${cards}</div></div>
+  return `<div class="cn-av ${LOOKS[look()]}"><div class="cn-kmain">${strip}<div class="cn-ks">${cards}</div></div>
     <aside class="cn-reserve" id="cn-reserve" aria-live="polite"></aside></div>`;
 }
 
@@ -255,7 +255,7 @@ function tableHTML(shop, s, avail, sel, days) {
   return `<div class="cn-av">
     <div class="cn-bks">${cards}</div>
     <aside class="cn-reserve" id="cn-reserve" aria-live="polite"></aside>
-  </div>${switchHTML()}`;
+  </div>`;
 }
 
 export default {

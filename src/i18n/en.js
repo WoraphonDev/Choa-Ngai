@@ -2104,4 +2104,8 @@ export default {
   '{n} ที่นั่ง': '{n} seats',
   'รวม {days}': 'Total for {days}',
   'รวมค่าจองแล้ว': 'Booking fee included',
+  '1 รูปใหญ่': '1 Large photo',
+  '1ก': '1A',
+  '1ข': '1B',
+  'รถเต็มในวันที่คุณเลือก ลองเปลี่ยนวันดู': 'Sold out for your dates. Try different dates.',
 };
