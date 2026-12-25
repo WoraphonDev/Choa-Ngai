@@ -34,7 +34,7 @@ const PAGE = `
 
 let all = [];
 before(async () => { const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', PAGE], { cwd: fileURLToPath(new URL('../../..', import.meta.url)) }); all = JSON.parse(stdout.trim().split('\n').at(-1)); });
-const baht = (s) => Number(s.replace(/[฿,]/g, '')), last = (box) => baht(box.match(/จ่ายจริง (฿[\d,.]+)/)[1]);
+const baht = (s) => Number(s.replace(/[฿,]/g, '')), last = (box) => baht(box.match(/รวม (฿[\d,.]+)/)[1]);
 
 test('the box adds up to the total on the page, every time there is one', () => {
   assert.equal(all.length, 20);
@@ -46,7 +46,7 @@ test('the box adds up to the total on the page, every time there is one', () => 
 
 test('the fees of the added days are a row of their own, in the words of the page, and only when there are some', () => {
   const box = (name, vat = false) => all.find((x) => x.name === name && x.vat === vat).box;
-  assert.match(box('past them once'), /ค่าเช่า \(จ่ายที่ร้าน\) ฿1,750\S* ค่าจอง รวมค่าธรรมเนียมชำระเงินแล้ว \(จ่ายแล้ว\) ฿30\S* ค่าจองของวันที่จองต่อ \(จ่ายแล้ว\) ฿75\S* จ่ายจริง ฿1,855/);
+  assert.match(box('past them once'), /ค่าเช่า \(จ่ายที่ร้าน\) ฿1,750\S* ค่าจอง \(จ่ายแล้ว\) ฿30\S* ค่าจองของวันที่จองต่อ \(จ่ายแล้ว\) ฿75\S* รวม ฿1,855/);
   assert.match(box('past them twice'), /ค่าจองของวันที่จองต่อ \(จ่ายแล้ว\) ฿105/);
   for (const name of ['nothing added', 'free days only']) assert.doesNotMatch(box(name), /ค่าจองของวันที่จองต่อ/);
   assert.match(box('booked before there was a fee'), /ค่าจองของวันที่จองต่อ \(จ่ายแล้ว\) ฿75/); assert.doesNotMatch(box('booked before there was a fee'), /฿0/);
