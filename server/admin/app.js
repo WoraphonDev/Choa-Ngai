@@ -28,6 +28,7 @@ import { mountReports } from './reports.js';
 import { mountShopPage } from './shop-page.js';
 import { rejectReasonsNow, reasonTexts } from '../lib/application-review.js';
 import { settingsOf } from '../lib/settings.js';
+import { feeRow } from '../lib/booking-fee.js';
 import { commissionReport, reportQuery } from '../lib/commission-report.js';
 import { setupOf, freeSlug, photosOf } from '../lib/onboarding.js';
 import { storageFromEnv, PRIVATE_KEY } from '../lib/storage.js';
@@ -66,7 +67,7 @@ const ownersOf = (tx, shopId) => tx`select user_id from shop.shop_members where 
 /* approving an application: a shop for it (not open yet), its owner, and the plan most shops use */
 const createShop = async (tx, c, a) => {
   const [city] = await tx`select code, centre_point from catalog.cities where id = ${a.cityId}`;
-  const st = await settingsOf(tx), rate = st['commission.rate'];   // the platform's rate now (sys.settings); the shop keeps it until changed
+  const st = await settingsOf(tx), rate = st['new_shop.commission_rate'];   // a new shop's rate (0085), 0%: not commission.rate, which the older shops go by; the shop keeps it until changed
   /* hours, deposit and free-cancel notice the shop starts with (หลังบ้าน › ค่าตั้งค่ากลาง › ค่าเริ่มต้นร้านใหม่, 0061); the shop changes them later */
   const [shop] = await tx`insert into shop.shops (slug, name_th, name_en, city_id, area_name, location, phone, open_time, close_time, deposit_per_bike, commission_rate, status)
     values (${await freeSlug(tx, `new shop ${city.code}`)}, ${a.shopName}, '', ${a.cityId}, '', ${city.centrePoint}, ${a.phone}, ${st['new_shop.open_time']}, ${st['new_shop.close_time']}, ${st['new_shop.deposit']}, ${rate}, 'pending')
@@ -495,7 +496,8 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
                             where t.shop_id = ${b.shopId} and t.customer_id = ${b.customerId}`;
     const [history] = await tx`select count(*)::int as bookings, count(*) filter (where status = 'no_show')::int as no_shows
                                from booking.bookings where customer_id = ${b.customerId}`;
-    return c.json({ booking: b, events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
+    /* the booking fee with its terms (0085), for the team only · null: booked before the fee */
+    return c.json({ booking: b, bookingFee: await feeRow(tx, b.id), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
       now: new Date().toISOString() });
   }));

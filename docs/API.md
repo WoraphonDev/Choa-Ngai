@@ -85,7 +85,7 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | Method | Path | ทำอะไร |
 |---|---|---|
 | GET | `/api/health` | ตรวจว่า API และฐานข้อมูลทำงาน |
-| GET | `/api/settings` | ค่าตั้งค่ากลางของแพลตฟอร์ม `{ settings: { 'commission.rate': 0.12, 'insurance.small_per_day': 8000, 'review.days': 30, ... } }` (ตาราง `sys.settings`, ทีมงานแก้ในหลังบ้าน) · เงินเป็นสตางค์ percent เป็น 0–1 · เก็บในแคช 1 นาที ทั้งเบราว์เซอร์และเซิร์ฟเวอร์ (`server/lib/settings.js`) · เว็บโหลดตอนเปิด แล้วส่งให้ `applySettings` ใน `src/config.js` (ค่าในไฟล์นั้นเป็นค่าเริ่มต้นสำหรับเดโมที่ไม่ต่อเซิร์ฟเวอร์) |
+| GET | `/api/settings` | ค่าตั้งค่ากลางของแพลตฟอร์ม `{ settings: { 'commission.rate': 0.12, 'insurance.small_per_day': 8000, 'review.days': 30, ... } }` (ตาราง `sys.settings`, ทีมงานแก้ในหลังบ้าน) · เงินเป็นสตางค์ percent เป็น 0–1 · เก็บในแคช 1 นาที ทั้งเบราว์เซอร์และเซิร์ฟเวอร์ (`server/lib/settings.js`) · เว็บโหลดตอนเปิด แล้วส่งให้ `applySettings` ใน `src/config.js` (ค่าในไฟล์นั้นเป็นค่าเริ่มต้นสำหรับเดโมที่ไม่ต่อเซิร์ฟเวอร์) · **ไม่ส่ง `booking_fee.*`** ลูกค้าเห็นค่าจองเป็นบาทเท่านั้น (0085) |
 | GET | `/api/cities` | จุดหมาย จำนวนร้าน ราคาเริ่มต้น รูป |
 | GET | `/api/models` | ประเภทรถ รุ่น บริการ |
 | GET | `/api/search?city=cnx&from=&to=&pick=10:00&drop=10:00&sort=rec\|price\|score\|near&type=scooter,maxi&facilities=delivery&maxPerDay=30000` | ร้านในจุดหมายพร้อมรุ่นที่ว่างทุกวันและราคาทุกแพ็กเกจ ร้านที่รถเต็มอยู่ท้าย · `sponsored` = ร้านที่ซื้อโฆษณา เรียงตามราคาประมูล |
@@ -156,6 +156,16 @@ POST /api/bookings
 ```
 
 `rider` ใส่เมื่อจองให้คนอื่น (เหมือน "I'm booking for someone else" ของ Booking.com) ไม่ใส่ = ผู้จองขับเอง · `guest` คือผู้จอง ได้อีเมลยืนยันและ PIN และเป็นคนที่ร้านติดต่อ ส่วนผู้ขับขี่ต้องแสดงบัตรและใบขับขี่ของตัวเองที่ร้าน · รายละเอียดการจองตอบ `guest.riderFirstName`, `guest.riderLastName` (null เมื่อผู้จองขับเอง) และรายการการจองของร้านใช้ชื่อผู้ขับขี่เป็น `guest` (`0012_booking_rider.sql`)
+
+**ค่าจอง (0085, `server/lib/booking-fee.js`):** ลูกค้าจ่ายให้แพลตฟอร์ม แยกจากค่าเช่าที่จ่ายที่ร้าน · รอบนี้คิดและบันทึก ยังไม่เก็บเงิน · เงินเป็นสตางค์
+- ทุกราคาของรถมี `bookingFee: { amount, saved }` และ `payTotal` (ค่าเช่า + ค่าจอง) ข้างราคาเดิม: แต่ละแพ็กเกจใน `/api/search` (รวม `cheapest`) และ `/api/shops/:slug` เมื่อใส่วันที่ · `saved` = ส่วนลดเช่าซ้ำร้านเดิม (0 = ไม่มี) · จด VAT แล้วมี `vatAmount`, `netAmount` ด้วย · ไม่มีอัตราเป็น % ในคำตอบใด
+- ไม่ใส่วันที่ (`/api/shops`, `/api/shops/:slug`): แต่ละรุ่นมี `oneDay: { totalAmount, bookingFee, payTotal }` ของการเช่า 1 คัน 1 วันที่ราคาปกติ
+- เป็นราคาต่อ 1 คัน **ห้ามบวกค่าจองของหลายคันเอง** เพราะขั้นต่ำคิดต่อการจอง ใช้ `POST /api/bookings/quote` `{ shop, from, to, pick, drop, lines, addons, package? }` (ไม่ต้องล็อกอิน ไม่จองและไม่กันรถ) → `{ quote: { days, rentAmount, addonsAmount, packageDiscount, totalAmount, payAtShopAmount, depositAmount, bookingFee, payTotal } }` · ผิดพลาดแบบเดียวกับการจอง
+- `POST /api/bookings` รับ `expected: { totalAmount, bookingFee }` (ไม่บังคับ) = ยอดที่ลูกค้าเห็น ถ้าไม่ตรงตอบ 409 `price_changed` พร้อมยอดใหม่ และยังไม่จอง
+- การจองของลูกค้ามี `bookingFee` และ `payTotal` · ไม่มีสองช่องนี้ = การจองก่อนมีค่าจอง (ไม่มีแถวใน `booking.booking_fees`) · `totalAmount` ยังเป็นค่าเช่า + บริการเสริม − ส่วนลดแพ็กเกจเหมือนเดิม
+- เปลี่ยนวัน (GET และ POST `change-dates`) คิดค่าจองใหม่ด้วยเงื่อนไขของวันที่จอง โดยไม่รวมบริการที่เพิ่มหลังจอง · เพิ่มบริการเสริมและยกเลิกทริปของแพ็กเกจไม่เปลี่ยนค่าจอง · ย้ายร้านพาค่าจองเดิมไป
+- ร้านไม่เห็นค่าจองในคำตอบ อีเมล หรือประวัติใด (RLS: 0 แถวเมื่อเปิดร้านอยู่) · หลังบ้าน `GET /api/admin/bookings/:ref` มี `bookingFee` พร้อมเงื่อนไขทั้งหมด (null = ไม่มี)
+- ราคาเป็นของคนที่ถาม: ล็อกอินแล้วคำตอบเป็น `no-store` และมี `Vary: Cookie, Authorization`
 
 **แพ็กเกจรถ + ทริป (0026):** ใส่ `"package": { "id": "<uuid ของแพ็กเกจ>", "departureId", "day", "adults", "children", "pickupAddress"? }` ใน `POST /api/bookings` → จองรถและทริปใน transaction เดียว (ทริปเต็มหรือปิดรอบ = ไม่มีการจองใดเกิดขึ้น) · ตอบ `tourBooking: { ref, pin }` เพิ่ม · ส่วนลด `baht` = จำนวนบาท, `percent` = % ของ (ค่าเช่ารถหนึ่งคันตามวันที่จอง + ค่าทริป) ปัดเป็นบาท · ไม่เกินค่าเช่ารถหนึ่งคันของรุ่นนั้น · หักจากยอดจ่ายที่ร้านก่อน ค่าคอมมิชชันคิดจากยอดหลังหัก · เก็บใน `booking.bookings.package_id`, `package_discount` (`total_amount = rent + addons − package_discount`) · `422 package_too_short { min } | package_bike_missing | package_day_outside` · `404 unknown_package` · `409 package_trip_gone | sold_out | departure_closed` · การจองแพ็กเกจเปลี่ยนวันไม่ได้ (`409 not_changeable { reason: package }`) · ลูกค้ายกเลิกทริปของแพ็กเกจ = ส่วนลดหาย ค่าเช่ารถกลับเป็นราคาปกติ (event `package_dropped`) · ร้านปิดรอบ = ส่วนลดยังอยู่ · การจองทริปมี `inPackage` (เฉพาะทริปของแพ็กเกจ ไม่ใช่ทริปอื่นที่จองพร้อมรถ) · **ยกเลิกการจองรถ** (`POST /api/bookings/:ref/cancel`, ย้ายร้าน, ร้านหรือระบบหลังร้านยกเลิก) ยกเลิกทริปของแพ็กเกจที่ยังยืนยันอยู่ด้วยใน transaction เดียว (0027) ไม่สนเวลายกเลิกฟรีของทริป อีเมล `email.tour_cancelled` มี `withBike: true` · payload อีเมลยกเลิกรถมี `tripsGone`
 

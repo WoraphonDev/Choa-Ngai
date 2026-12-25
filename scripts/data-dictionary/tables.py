@@ -874,6 +874,24 @@ table('shop', 'vat_registrations', 'การจดทะเบียนภา�
        F('review_note', 'text', 1000, '', True, 'เหตุผลที่ทีมงานส่งกลับ (ร้านเห็น) · ล้างเมื่อร้านส่งใหม่')],
       footer='std', opt=['verify'], checks=[('complete', "(((status = 'draft'::text) OR ((registered_on IS NOT NULL) AND (doc_key IS NOT NULL))))", ''), ('doc_all', '((num_nulls(doc_key, doc_name, doc_mime, doc_size, doc_sha256) = ANY (ARRAY[0, 5])))', ''), ('doc_path', "((doc_key ~ (('^private/shops/'::text || (shop_id)::text) || '/[0-9a-f-]{36}\\.(pdf|jpg|png)$'::text)))", ''), ('submitted', "(((status = 'draft'::text) OR (submitted_at IS NOT NULL)))", ''), ('verified', "(((status <> ALL (ARRAY['approved'::text, 'rejected'::text])) OR ((verified_by IS NOT NULL) AND (verified_at IS NOT NULL))))", ''), ('rejected_note', "(((status <> 'rejected'::text) OR (review_note IS NOT NULL)))", '')], status='มีแล้ว (migration 0079)', rls=True, since='0079_shop_vat_payout_parts', manual=True)
 
+table('booking', 'booking_fees', 'ค่าจองที่ลูกค้าจ่ายให้แพลตฟอร์ม การจองละ 1 แถว (0085) · ไม่มีแถว = การจองก่อนมีค่าจอง ใช้กติกาเดิม ห้ามเติมย้อนหลัง · ร้านอ่านไม่ได้ (จึงไม่มี shop_id) · ไม่รวมใน bookings.total_amount',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจอง', ref='booking.bookings')],
+      [money('base_amount', 'ฐานที่ใช้คิด (สตางค์) = bookings.total_amount ตอนคิด หักบริการเสริมที่เพิ่มหลังจอง · ไม่รวมทริปและมัดจำ'),
+       F('rate', 'numeric', '', '', False, 'อัตราค่าจอง ณ วันจอง 0.12 = 12% (booking_fee.rate)', check='rate between 0 and 1'),
+       money('min_amount', 'ค่าจองขั้นต่ำ ณ วันจอง (สตางค์ booking_fee.min_amount)'),
+       F('repeat_discount', 'numeric', '', '', False, 'ส่วนลดเช่าซ้ำร้านเดิม ณ วันจอง 0.5 = ครึ่งหนึ่ง (booking_fee.repeat_discount) · ใช้เมื่อ discount_reason มีค่า', check='repeat_discount between 0 and 1'),
+       F('discount_reason', 'text', '', '', True, 'ได้ส่วนลดเพราะอะไร: repeat = เคยเช่าร้านนี้และร้านกดคืนรถแล้ว · Null = ไม่ได้ส่วนลด', values=['repeat']),
+       F('applied_rate', 'numeric', '', '', False, 'อัตราที่ใช้จริงหลังส่วนลด เช่น 0.06'),
+       money('fee_amount', 'ค่าจอง (สตางค์) = มากกว่าระหว่าง ฐาน × อัตราที่ใช้จริง กับขั้นต่ำ ปัดเป็นบาทเต็มครั้งเดียว ครึ่งบาทปัดขึ้น · รวม VAT แล้วถ้าจด'),
+       F('vat_registered', 'boolean', '', '', False, 'แพลตฟอร์มจด VAT อยู่ ณ วันจอง (booking_fee.vat_registered)'),
+       money('vat_amount', 'VAT ที่ถอดจากค่าจอง (สตางค์) = ค่าจอง × 7/107 · 0 เมื่อไม่จด VAT'),
+       money('net_amount', 'ค่าจองก่อน VAT (สตางค์) = fee_amount − vat_amount')],
+      footer='std', checks=[('applied_rate', 'applied_rate = rate * (1 - case when discount_reason is null then 0 else repeat_discount end)', ''),
+                            ('amount', 'fee_amount = floor(greatest(base_amount * applied_rate, min_amount) / 100 + 0.5) * 100', ''),
+                            ('vat', 'vat_amount = case when vat_registered then round(fee_amount::numeric * 7 / 107) else 0 end', ''),
+                            ('net', 'net_amount = fee_amount - vat_amount', '')],
+      uniques=[('booking_id',)], status='มีแล้ว (migration 0085)', rls=False, since='0085_booking_fees', manual=True)
+
 table('booking', 'tax_invoices', 'คำขอใบกำกับภาษีเต็มรูปของการจอง (0082) · การจองละ 1 คำขอที่ใช้อยู่ · ร้านเป็นผู้ออกเอกสาร ออกแล้วแก้ไม่ได้ · มีได้เฉพาะร้านที่จด VAT และ ภ.พ.20 ผ่านการตรวจ · เห็นเฉพาะลูกค้าเจ้าของการจอง เจ้าของร้าน และผู้จัดการ (พนักงานร้านและทีมงานไม่เห็นข้อมูลผู้ซื้อ)',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'), SHOP(desc='ร้านที่ต้องออกเอกสาร (ตรงกับร้านของการจอง)'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเอกสาร', ref='booking.bookings')],
       [F('buyer_type', 'text', '', '', False, 'person = บุคคลธรรมดา · company = นิติบุคคล', values=['person', 'company']),
@@ -1222,6 +1240,7 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
 # insert_any: anyone may add a row (events counted from every visitor) · insert_check: anyone may add a row that passes this check
 ACCESS = {
     'content.area_contents': dict(grant='read'),
+    'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff
     'core.users': dict(self_row=True),
     'core.notifications': dict(grant='rw'),
     'shop.shops': dict(public="status = 'active' and archived_at is null"),

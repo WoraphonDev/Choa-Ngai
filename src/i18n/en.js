@@ -1758,6 +1758,7 @@ export default {
   "การจองที่จ่ายออนไลน์แล้วเปลี่ยนเองไม่ได้ ติดต่อร้านหรือทีมงาน": "A booking paid online cannot be changed here. Contact the shop or our team",
   "ใส่ที่อยู่ที่ให้ส่งรถก่อน": "Enter where the bike should be delivered",
   "การจองนี้เป็นราคาแบบยกเลิกไม่ได้ จึงเปลี่ยนวันไม่ได้": "This is a non-refundable rate, so the dates cannot change",
+  "ราคาเปลี่ยนแล้ว ตรวจราคาใหม่แล้วกดยืนยันอีกครั้ง": "The price has changed. Check the new price, then confirm again.",
   "วันและเวลาเหมือนเดิม": "The dates and times are the same as before",
   "รีวิวได้หลังคืนรถแล้ว": "You can review once the bike is returned",
   "ให้คะแนนก่อนส่งรีวิว": "Give a score before sending your review",

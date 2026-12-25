@@ -8,7 +8,7 @@ import { fail } from '../lib/errors.js';
 import { body, parse, personName, posesAsTeam, userId } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
-import { bookingDetail, forTraveller } from './customer.js';
+import { travellerDetail } from './customer.js';
 import { wiped } from '../lib/tax-invoice.js';
 
 const PROFILE = (tx) => tx`id, email, phone, display_name, first_name, last_name, country_code, language, licence_type,
@@ -82,7 +82,7 @@ export function accountRoutes(sql, worker) {
     const uid = c.get('userId');
     const [profile] = await tx`select ${PROFILE(tx)} from core.users where id = ${uid}`;
     const ids = await tx`select id from booking.bookings where customer_id = ${uid} order by created_at`;
-    const bookings = (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forTraveller);
+    const bookings = await Promise.all(ids.map((x) => travellerDetail(tx, tx`b.id = ${x.id}`)));
     const saved = await tx`select s.slug, s.name_th, ss.created_at from core.saved_shops ss join shop.shops s on s.id = ss.shop_id where ss.user_id = ${uid} and ss.archived_at is null`;
     const messages = await tx`select t.id as thread_id, s.slug as shop, m.sender_type, m.body, m.created_at
       from msg.threads t join msg.messages m on m.thread_id = t.id join shop.shops s on s.id = t.shop_id

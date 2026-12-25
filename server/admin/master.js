@@ -11,6 +11,7 @@ import { mediaUrl } from '../lib/storage.js';
 import { body, parse, personName, plainName, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { forgetSettings } from '../lib/settings.js';
+import { twoDecimals } from '../../src/percent.js';
 import { forgetChoices } from '../lib/choices.js';
 import { LISTS } from '../../src/data/choices.js';
 
@@ -48,6 +49,7 @@ const valueOf = (s, v) => {
   }
   if (typeof v !== 'number' || !Number.isFinite(v)) fail(422, 'invalid', { issues: [{ path: 'value', message: 'number' }] });
   if (['integer', 'money'].includes(s.valueType) && !Number.isInteger(v)) fail(422, 'invalid', { issues: [{ path: 'value', message: 'integer' }] });
+  if (s.valueType === 'percent' && !twoDecimals(v * 100)) fail(422, 'invalid', { issues: [{ path: 'value', message: 'two_decimals' }] });   // 0.011 is 1.1%: what the columns that keep a rate hold
   if ((s.minValue != null && v < s.minValue) || (s.maxValue != null && v > s.maxValue)) fail(422, 'out_of_range', { min: s.minValue, max: s.maxValue });
   return v;
 };
