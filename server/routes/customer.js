@@ -20,6 +20,7 @@ import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/co
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
+import { INTERNAL, MOVED_AWAY, NOT_FOR_TRAVELLER, without } from '../lib/booking-fields.js';
 import { extendOpen } from '../lib/extension.js';
 import { extensionOf } from '../../src/data/extension.js';
 import { reasonTexts } from '../lib/application-review.js';
@@ -37,11 +38,8 @@ import { customerExtensionRoutes } from './extensions.js';
 import { withShopWord } from '../../src/data/shop-word.js';
 
 
-/* what the traveller's own answers and data export leave out: the platform's commission, staff ids, the PIN guard's
-   counters, the team's remark and the reminders' bookkeeping (QA L24) */
-const INTERNAL = ['unconfirmed', 'customerPaid', 'readAt', 'commissionRate', 'commissionAmount', 'createdBy', 'updatedBy', 'pinFailedCount', 'pinLastFailedAt', 'remark',
-  'customerLanguage', 'remindedPickupAt', 'remindedReturnAt', 'reviewAskedAt'];
-export const forTraveller = (b) => (b ? Object.fromEntries(Object.entries(b).filter(([k]) => !INTERNAL.includes(k))) : b);
+/* what the traveller's own answers and data export leave out (lib/booking-fields.js, QA L24) */
+export const forTraveller = (b) => (b ? without(b, [...INTERNAL, ...NOT_FOR_TRAVELLER]) : b);
 /** a booking as its traveller sees it, with its booking fee in baht (0085: bookingFee, payTotal; neither on a booking from
     before the fee). bookingDetail itself never has the fee: the shop's pages and emails are made from it */
 export async function travellerDetail(tx, where) {
@@ -163,7 +161,7 @@ const shopMailOf = (b, place) => {
   const g = forShop(b).guest || {};   // no way to reach the traveller of a cancelled booking
   return { ...rest, ...(contactShown(b) ? {} : { request: hideContacts(rest.request, 'guest'), delivery: hideContacts(rest.delivery, 'guest'), arrival: hideContacts(rest.arrival, 'guest') }), guest: { name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim(), email: g.email, phone: g.phone, country: g.countryCode, licence: g.licenceType },
     tax: b.taxInvoice ? { asked: true, docNo: b.taxInvoice.docNo } : null,   // a tax invoice is wanted, or was issued (0082)
-    commission: b.commissionAmount, cancelReason: hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
+    commission: b.commissionAmount, cancelReason: b.movedToBookingId ? MOVED_AWAY[place.language === 'en' ? 'en' : 'th'] : hideContacts(b.cancelReason ?? null, 'guest'), cancelledBy: b.cancelledBy ?? null };
 };
 
 /* each change to a booking: the traveller's email, and the shop's */

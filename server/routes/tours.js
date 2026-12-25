@@ -29,6 +29,7 @@ import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { contactShown, forShop, guestForShop, shopContactOf } from '../lib/contact.js';
+import { MOVED_AWAY } from '../lib/booking-fields.js';
 import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
 import { when as whenIn } from '../lib/notify.js';
@@ -82,7 +83,8 @@ const BOOKING_SQL = (tx) => tx`
          s.email as shop_email, s.line_contact as shop_line, s.facebook_url as shop_facebook, s.instagram_url as shop_instagram, s.tiktok_url as shop_tiktok,
          to_char(d.start_time, 'HH24:MI') as start, to_char(d.end_time, 'HH24:MI') as end_time, d.label_th, d.label_en,
          (select bb.ref_no from booking.bookings bb where bb.id = b.bike_booking_id) as bike_ref,
-         coalesce((select bb.package_discount > 0 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = b.bike_booking_id and p.trip_id = b.trip_id), false) as in_package   -- the trip of a package (0026), not another trip booked with the bike
+         coalesce((select bb.package_discount > 0 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = b.bike_booking_id and p.trip_id = b.trip_id), false) as in_package,   -- the trip of a package (0026), not another trip booked with the bike
+         coalesce((select bb.moved_to_booking_id is not null and bb.cancel_reason = b.cancel_reason from booking.bookings bb where bb.id = b.bike_booking_id), false) as bike_moved   -- ended with its bike, by the move to another shop
   from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
   join catalog.cities ci on ci.id = t.city_id join shop.shops s on s.id = b.shop_id`;
 const bookingOut = (b, storage, how = {}) => (how.shop || contactShown(b) ? bookingShape(b, storage, how) : { ...publicText(bookingShape(b, storage, how)), note: b.note });   // not paid for, cancelled, not there: nothing to reach the shop by, as on its page
@@ -93,6 +95,8 @@ const tripForShop = (b) => {
     returnedAt: b.startAt || b.day, deliveryAddress: b.pickupAddress, specialRequest: b.note });
   return { guest: x.guest, pickupAddress: x.deliveryAddress, note: x.specialRequest };
 };
+/** why a trip was cancelled, as its organiser reads it: gone with a bike booking moved to another shop, not which shop (lib/booking-fields.js) */
+const reasonForShop = (b, lang = 'th') => (b.bikeMoved ? MOVED_AWAY[lang === 'en' ? 'en' : 'th'] : b.cancelReason);
 const bookingShape = (b, storage, { shop = false } = {}) => ({
   ref: b.refNo, status: b.status, day: typeof b.day === 'string' ? b.day : new Date(b.day).toISOString().slice(0, 10), start: b.start, end: b.endTime, startAt: b.startAt,
   trip: { id: b.tripSlug, city: b.cityCode, category: b.category, pricing: b.pricing, title: { th: b.titleTh, en: b.titleEn || '' },
@@ -101,7 +105,7 @@ const bookingShape = (b, storage, { shop = false } = {}) => ({
   shop: { slug: b.shopSlug, name: { th: b.shopNameTh, en: b.shopNameEn || b.shopNameTh }, phone: contactShown(b) ? b.shopPhone : null, contact: shopContactOf(b) },   // not before its bike booking is paid (spec 3.5)
   adults: b.adults, children: b.children, units: b.units, adultPrice: Number(b.adultPrice), childPrice: b.childPrice == null ? null : Number(b.childPrice), total: Number(b.totalAmount),
   ...(shop ? tripForShop(b) : { guest: guestOf(b), pickupAddress: b.pickupAddress, note: b.note }), freeCancelUntil: b.freeCancelUntil, bikeRef: b.bikeRef, inPackage: !!b.inPackage,
-  cancelledAt: b.cancelledAt, cancelledBy: b.cancelledBy, cancelReason: b.cancelReason, attendedAt: b.attendedAt, createdAt: b.createdAt,
+  cancelledAt: b.cancelledAt, cancelledBy: b.cancelledBy, cancelReason: shop ? reasonForShop(b) : b.cancelReason, attendedAt: b.attendedAt, createdAt: b.createdAt,
   ...(shop ? { departureId: b.departureId } : {}),
 });
 
@@ -114,7 +118,7 @@ const mailOf = (b, lang, extra = {}) => {
     adults: b.adults, children: b.children, pricing: b.pricing, total: Number(b.totalAmount), freeCancelUntil: b.freeCancelUntil,
     cancelledBy: b.cancelledBy, cancelReason: b.cancelReason, ...extra };
 };
-const shopMailExtra = (b) => { const { guest: g, pickupAddress, note } = tripForShop(b); return { guest: { name: `${b.firstName} ${b.lastName}`.trim(), email: g.email, phone: g.phone, country: b.countryCode }, pickupAddress, note }; };
+const shopMailExtra = (b, lang) => { const { guest: g, pickupAddress, note } = tripForShop(b); return { guest: { name: `${b.firstName} ${b.lastName}`.trim(), email: g.email, phone: g.phone, country: b.countryCode }, pickupAddress, note, cancelReason: reasonForShop(b, lang) }; };
 
 /* ---------- what the shop writes ---------- */
 const text = (max) => z.string().trim().max(max).optional().transform((x) => x || null);
@@ -276,7 +280,7 @@ export async function cancelPackageTrip(tx, bikeBookingId, { by = 'guest', reaso
     const [{ lang }] = await tx`select tour.customer_language(${id}) as lang`;
     const [shop] = await tx`select language from shop.shops where id = ${b.shopId}`;
     await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_cancelled', 'tour.bookings', ${id}, ${tx.json({ ...mailOf(b, lang, { withBike: true }), to: b.email })})`;
-    await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(b, shop?.language, { withBike: true }), ...shopMailExtra(b) })})`;
+    await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(b, shop?.language, { withBike: true }), ...shopMailExtra(b, shop?.language) })})`;
   }
   return rows.length;
 }

@@ -7,6 +7,7 @@
      however late. Booking emails already sent stay as they were.
    How many days: หลังบ้าน › ค่าตั้งค่ากลาง › การจอง (sys.settings booking.contact_days, 0061); the shop's routes read
    the settings when they start (server/routes/partner.js asShop), so the value here is the current one. */
+import { INTERNAL, MOVED_AWAY, without } from './booking-fields.js';
 import { settingNow } from './settings.js';
 import { hideContacts, publicText } from './shop-text.js';
 
@@ -29,9 +30,11 @@ export const withShopContact = (b) => {
 /** the guest as the shop may see it, given when the booking ends · why: 'over', or 'status' (cancelled, not picked up) */
 const hidden = (guest, why) => ({ ...guest, email: null, phone: null, contactHidden: true, contactWhy: why });
 export const guestForShop = (guest, endAt, now) => (!guest || contactOpen(endAt, now) ? guest : hidden(guest, 'over'));
-/** a booking as the shop may read it. What the traveller typed for it (a request, where to bring the bike) loses its numbers with the rest */
-export const forShop = (b) => {
-  if (!b) return b;
+/** a booking as the shop may read it: without the platform's own columns. What the traveller typed for it (a request, where to bring
+    the bike) loses its numbers with the rest. Moved to another shop: that it was, never where to */
+export const forShop = (row) => {
+  if (!row) return row;
+  const { movedToBookingId, ...rest } = without(row, INTERNAL), b = movedToBookingId ? { ...rest, moved: true, cancelReason: MOVED_AWAY.th } : rest;
   const guest = !b.guest ? b.guest : !contactShown(b) ? hidden(b.guest, 'status') : b.status === 'returned' ? guestForShop(b.guest, b.returnedAt || b.returnAt) : b.guest;
   if (!guest?.contactHidden) return b;
   const typed = Object.fromEntries(['specialRequest', 'arrivalNote', 'deliveryAddress', 'cancelReason'].filter((k) => b[k]).map((k) => [k, hideContacts(b[k], 'guest')]));
