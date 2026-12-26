@@ -35,6 +35,8 @@ import { appNumberOnce } from './lib/app-number.js';
 import { LIMITS } from './db.js';
 import { removeWay } from './lib/last-way.js';
 import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js';
+import { noteBusy, orBusy } from './lib/auth-busy.js';
+import { staffWrongCodes } from './lib/staff-wrong-codes.js';
 import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, newCodes, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
@@ -332,7 +334,7 @@ export function authPool(connectionString, log = console) {
   const lost = (e, client) => { if (client && told.has(client)) return; if (client) told.add(client); log.warn?.(`auth: a database connection was closed (${e?.code || 'no code'})`); };
   pool.on('error', lost);   // one that waits: pg-pool takes it out
   pool.on('connect', (client) => {
-    client.on('error', (e) => lost(e, client));
+    client.on('error', (e) => lost(e, client)); noteBusy(client);
     /* told in the middle of a query (57P01, 57P02…), only that query hears of it, and for a moment the connection still looks sound:
        given back then, the next request would be handed it and fail too. Closed as it comes back, the pool drops it */
     client.connection.on('errorMessage', (m) => { if (/^57P/.test(m.code)) cut.add(client); });
@@ -375,6 +377,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     appName: BRAND,
     baseURL: forShops ? own : baseURL,
     basePath: '/api/auth',
+    onAPIError: { throw: true },   // what is no refusal of its own goes to the app (lib/trouble.js), which says it as for any other request
     secret,
     database: pool,
     /* the shop site trusts its own pages alone, and no other site trusts them: subdomains are "same site" to a browser, so a
@@ -537,11 +540,13 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       bearer(),
       ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log }), shopDevices({ worker, shopUrl: own, devLogin, onQueued, log })]
         : [staffPasskeys(worker, { siteUrl: url.origin, secret, log, devLogin, partner }), staffSetup({ worker, devLogin, secure: url.protocol === 'https:', adminUrl: adminOrigin ? `${adminOrigin}/admin/` : null, onQueued })]),
+      staffWrongCodes({ worker, secret, onQueued, log }),
       appNumberOnce({ worker, secret, table: forShops ? 'shopTwoFactor' : 'twoFactor' }),   // after the checks above
       ...(devLogin ? [devSignIn(worker)] : []),
     ],
   });
   auth.methods = { email: true, phone, passkey: true, google: !!social.google, line: !!social.line, dev: devLogin, twoFactor: true };
+  auth.handler = orBusy(auth.handler);
   auth.close = () => pool.end();
   return auth;
 }

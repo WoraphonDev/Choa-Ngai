@@ -829,6 +829,12 @@ table('core', 'staff_setup_codes', 'รหัสตั้งค่าของ�
        F('ticket_until', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าได้ถึงเวลานี้ (30 นาทีหลังใส่รหัสถูก) · ตั้งเสร็จแล้ว = เวลาที่ตั้งเสร็จ')],
       footer='std', checks=[('ticket', '((((used_at IS NULL) = (ticket_hash IS NULL)) AND ((used_at IS NULL) = (ticket_until IS NULL))))', '')],
       status='มีแล้ว (migration 0130)', rls=True, since='0130_staff_setup_code', manual=True)
+table('core', 'staff_wrong_codes', 'การใส่รหัสเข้าสู่ระบบผิดของบัญชีทีมงาน 1 แถวต่อ 1 บัญชี (0140) · ไม่มีรหัสที่ใส่ และไม่มีแถวของคนที่ไม่ใช่ทีมงาน · เขียนผ่าน core.wrong_staff_code เท่านั้น',
+      [ID(), F('user_id', 'uuid', '', 'FK', False, 'บัญชีทีมงานที่ถูกลอง', ref='core.users')],
+      [F('wrong_at', 'timestamptz[]', '', '', False, 'เวลาที่ใส่ผิด 5 ครั้งล่าสุด เฉพาะที่ไม่เกิน 15 นาที', default="'{}'::timestamptz[]", check='cardinality(wrong_at) <= 5'),
+       F('told_at', 'timestamptz', '', '', True, 'บอก admin เมื่อ ในช่วงที่ยังลองต่อเนื่อง · Null = ช่วงนี้ยังไม่ได้บอก')],
+      footer='std', uniques=[('user_id',)],
+      status='มีแล้ว (migration 0140)', rls=True, since='0140_team_alerts', manual=True)
 table('core', 'newest_ways', 'passkey หรือแอปยืนยันที่ใหม่ที่สุดของบัญชีเพิ่มเมื่อไร (0146) · ฐานข้อมูลเขียนเองจาก auth.passkey และ auth."twoFactor" · ลบวิธีเข้าแล้วเวลานี้ไม่ย้อนกลับ · ไม่มีแถว = ไม่เคยมีวิธีเข้า',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
       [F('user_id', 'uuid', '', 'FK', False, 'บัญชีไหน', ref='core.users'),
@@ -1665,7 +1671,7 @@ table('pay', 'undecided', 'เงินที่ผู้ให้บริก�
 
 table('pay', 'team_alerts', 'เรื่องเงินที่ admin ต้องรู้ 1 เรื่อง (0125) · เรื่องเดียวกันมีแถวเดียว จึงแจ้งครั้งเดียว · เกิดในธุรกรรมเดียวกับเรื่องนั้น · อีเมล 1 ฉบับรวมทุกเรื่องชนิดเดียวกันที่ยังไม่ได้ส่ง · ไม่มีข้อมูลลูกค้า · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
-      [F('kind', 'text', '', '', False, 'review = เงินรอตรวจ · money_in = เงินเข้าแล้วแต่ยังตัดสินไม่ได้ (0128) · refund = การคืนที่ต้องให้คนทำ · approval = รออนุมัติ รวมที่ชนเพดาน · paused = พักการส่ง · dispute = ลูกค้าโต้แย้ง · books = เทียบยอดไม่ตรง · unread = เรื่องที่อ่านไม่ออก · stuck = งานเงินค้าง · decided = มีคนตัดสินแล้ว · false_message = การแจ้งปลอม', values=['review', 'refund', 'approval', 'paused', 'dispute', 'books', 'unread', 'stuck', 'decided', 'false_message', 'money_in']),
+      [F('kind', 'text', '', '', False, 'review = เงินรอตรวจ · money_in = เงินเข้าแล้วแต่ยังตัดสินไม่ได้ (0128) · refund = การคืนที่ต้องให้คนทำ · approval = รออนุมัติ รวมที่ชนเพดาน · paused = พักการส่ง · dispute = ลูกค้าโต้แย้ง · books = เทียบยอดไม่ตรง · unread = เรื่องที่อ่านไม่ออก · stuck = งานเงินค้าง · decided = มีคนตัดสินแล้ว · false_message = การแจ้งปลอม · no_result = ส่งคืนแล้วไม่รู้ผลเกิน 1 วัน วันละครั้ง (0140)', values=['review', 'refund', 'approval', 'paused', 'dispute', 'books', 'unread', 'stuck', 'decided', 'false_message', 'money_in', 'no_result']),
        F('what', 'text', '', '', False, 'เรื่องอะไรในชนิดนั้น เป็นรหัส', check="what ~ '^[a-z_]{3,40}$'"),
        F('key', 'text', '', '', False, 'เรื่องไหน ไม่ซ้ำในชนิดเดียวกัน', check='length(key) <= 200'),
        F('times', 'integer', '', '', False, 'กี่ครั้ง (การแจ้งปลอม)', check='times > 0', default='1'),

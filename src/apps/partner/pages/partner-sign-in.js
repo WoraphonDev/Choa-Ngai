@@ -8,7 +8,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { confirm, toast } from '@gecko-ui-kit/overlays';
 import { api, config, me } from '../../../remote.js';
 import { PARTNER } from '../../../app-id.js';
-import { askLogin, authClient, bindCodes, codesHTML } from '../../../login.js';
+import { askLogin, authClient, bindCodes, busySay, codesHTML } from '../../../login.js';
 import { confirmIdentity } from '../../../reauth.js';
 import { icon, esc, dTime, BRAND } from '../../../ui.js';
 import { errorText } from '../../../error-words.js';
@@ -35,7 +35,7 @@ async function makePasskey(again = false) {
   if (r?.error?.code === 'REAUTH_REQUIRED' && !again) return (await confirmIdentity({ what: T('ตั้ง passkey ของเว็บร้าน') })) ? makePasskey(true) : null;
   if (r?.error) {
     if (['ERROR_CEREMONY_ABORTED', 'AUTH_CANCELLED', 'REGISTRATION_CANCELLED'].includes(r.error.code)) return null;
-    toast(SAY[r.error.code] || (r.error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED' ? T('อุปกรณ์นี้มี passkey ของเว็บร้านอยู่แล้ว') : T('ตั้ง passkey ไม่สำเร็จ ลองอีกครั้ง หรือใช้ Google Authenticator แทน')), { warn: true });
+    toast(SAY[r.error.code] || busySay(r.error) || (r.error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED' ? T('อุปกรณ์นี้มี passkey ของเว็บร้านอยู่แล้ว') : T('ตั้ง passkey ไม่สำเร็จ ลองอีกครั้ง หรือใช้ Google Authenticator แทน')), { warn: true });
     return null;
   }
   return r?.data || {};
