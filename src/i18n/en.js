@@ -2205,6 +2205,7 @@ export default {
   'รวมทั้งหมด·pay': 'Total',
   'จ่ายแล้วจะได้ PIN และอีเมลยืนยัน': 'Once paid, you get your PIN and a confirmation email',
   'ถ้าไม่จ่ายก่อน {time} น. รถจะกลับไปให้คนอื่นจอง': 'If it is not paid by {time}, others can book the bikes',
+  'กำลังตรวจว่ามีเงินเข้าหรือไม่ ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำหรือจองใหม่ หน้านี้จะเปลี่ยนเองเมื่อรู้ผล ถ้าปิดหน้านี้ เราจะส่งอีเมลบอกเมื่อมีเงินเข้า': 'We are checking whether a payment came in. If you have paid, do not pay or book again. This page changes by itself once we know. If you close it, we email you when a payment comes in',
   'ถ้าไม่จ่ายก่อน {time} น. จะไม่ได้ต่อวัน': 'If it is not paid by {time}, the days are not added',
   "ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง": "We're not sure whether {trips} was booked. Check My bookings before booking it again",
   "ยังไม่แน่ใจว่าย้ายสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดอีกครั้ง": "We're not sure whether your booking was moved. Check My bookings before pressing again",

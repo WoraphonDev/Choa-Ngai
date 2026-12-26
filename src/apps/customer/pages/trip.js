@@ -478,7 +478,7 @@ const tripPage = {
         const s = secondsLeft(b.dateChange); leftBox.textContent = leftText(s);
         if (s > 0) return;
         clearInterval(waitTimer); el.querySelectorAll('[data-datewait] [data-act]').forEach((x) => { x.disabled = true; });
-        waitTimer = setTimeout(() => store.refreshBooking(b.id).catch(() => {}).finally(redraw), 400);
+        waitTimer = setTimeout(() => store.refreshBooking(b.id).catch(() => {}).finally(() => { if (!b.dateChange.simulate) route.query.set?.('back', 'pay'); redraw(); }), 400);   // paid at the last moment? the page asks what became of it, then looks every few seconds (lookAgain)
       }, 500);
     }
     /* the difference for new dates may have been paid: asked about while it waits, and once on the way back (?back=pay) */

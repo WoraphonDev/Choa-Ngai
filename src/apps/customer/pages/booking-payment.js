@@ -58,7 +58,8 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
   const f = d.feePayment;
   const canPay = d.status === 'awaiting_payment' && phase !== 'review' && !!(d.simulate || d.payHere);   // there is a button to pay with: only then does the page say "pay now"
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
-  const again = root || `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
+  const looking = !!d.feeMoney?.checking;   // the server does not know yet that no money came in: nothing here asks them to book, and pay, again
+  const again = root || `<a class="gk-btn ${looking ? '' : 'gk-btn--primary'}" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
   const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100 };
   const back = d.status !== 'awaiting_payment' && known?.review ? SAYS.review() : moneyBox(money, { asked: false });   // what became of money that came in, before anything else
   if (d.status === 'awaiting_payment') {
@@ -80,6 +81,7 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
     });
   }
   if (d.status === 'payment_expired') {
+    if (looking) return frameHTML(d, { says: known?.review ? back : `${back}${SAYS.over()}${still ? `<p class="cn-muted">${still}</p>` : ''}`, pay: `${costHTML(d)}${again}` });
     const may = d.partOf ? T('ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วต่อวันให้หรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้') : T('ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้');
     return frameHTML(d, { says: `${back}<div class="cn-warnbox is-bad">${icon('clock')}<span><b>${T('หมดเวลาจ่ายแล้ว')}</b> ${!linked ? T('ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้') : back ? T('ปล่อยรถที่กันไว้แล้ว') : `${T('ปล่อยรถที่กันไว้แล้ว')} ${may}`}${d.partOf ? ` ${still}` : ''}</span></div>`, pay: `${costHTML(d)}${again}` });
   }
@@ -145,6 +147,7 @@ export default {
       if (asked === 'pay') stayed = true;
       /* given a way to pay: the money may be in. Asked about while the outcome is open, and only looked up once it is not */
       if (linked) { const ms = performance.now() - began, x = await factsOf(id, { ask: waits || !!d.feeMoney?.checking || (d.status === 'payment_expired' && ms < SLOW_END) }); if (!open || busy) return; facts = x ?? facts; }
+      if (was === 'awaiting_payment' && d.status === 'payment_expired') began = performance.now();   // it ran out while they had it open, and the money may be a moment behind: looked for as if they had just come back
       seen = d.status; unsure = ''; last = d;
       if (asked === 'pay' && d.simulate && f.status === 'paid' && d.status === 'confirmed') { const b = await store.refreshBooking(id).catch(() => null); if (open) paidFor(b); return; }   // it went through
       if (asked) drawn = '';
