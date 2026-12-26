@@ -268,6 +268,25 @@ export const signInAppOf = (headers, adminOrigin) => {
   return adminOrigin && h.get('origin') === adminOrigin ? 'admin' : 'site';
 };
 
+/** Better Auth's own connections: the only ones here through pg (everything else is postgres.js, db.js). The database closing one
+    (a restart, a sleep of the computer) is told to that connection as an 'error', and with nobody listening it ends the whole
+    server. pg listens for the ones that wait, and lets go of the ones in use: each has a listener of its own here, from the moment it opens.
+    - the request on it fails as any other error does; the pool then opens another connection
+    - one line for each connection, with the code alone: the message can carry the address and the user */
+export function authPool(connectionString, log = console) {
+  const pool = new pg.Pool({ connectionString, max: 4, options: '-c search_path=auth' }), told = new WeakSet(), cut = new WeakSet();
+  const lost = (e, client) => { if (client && told.has(client)) return; if (client) told.add(client); log.warn?.(`auth: a database connection was closed (${e?.code || 'no code'})`); };
+  pool.on('error', lost);   // one that waits: pg-pool takes it out
+  pool.on('connect', (client) => {
+    client.on('error', (e) => lost(e, client));
+    /* told in the middle of a query (57P01, 57P02…), only that query hears of it, and for a moment the connection still looks sound:
+       given back then, the next request would be handed it and fail too. Closed as it comes back, the pool drops it */
+    client.connection.on('errorMessage', (m) => { if (/^57P/.test(m.code)) cut.add(client); });
+  });
+  pool.on('release', (_err, client) => { if (cut.has(client)) client.end().catch(() => {}); });
+  return pool;
+}
+
 /**
  * createAuth({ workerUrl, worker (postgres.js, BYPASSRLS), baseURL, secret, devLogin, sms (an SMS sender exists),
  *              onQueued (a code was queued: send now) })
@@ -281,10 +300,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
   /* signing in by phone only where the code can reach someone: an SMS sender, or a test machine that shows the code.
      SMS is left for a later phase, so in production the phone way is hidden and its send endpoint refuses */
   const phone = sms || devLogin;
-  const pool = new pg.Pool({ connectionString: workerUrl, max: 4, options: '-c search_path=auth' });
-  /* the database closing a connection that waits here (a restart, a sleep of the computer) is told to the pool, and with nobody
-     listening it would end the whole server. The pool drops that connection by itself and opens another when one is asked for */
-  pool.on('error', (e) => log.warn?.(`auth: a waiting database connection was closed (${e.code || e.message})`));
+  const pool = authPool(workerUrl, log);
   const url = new URL(baseURL);
   const own = forShops ? partner.origin : url.origin;   // the address this instance answers on
   /* the back office on its own address (ADMIN_URL, e.g. https://admin.example.com, docs/FINANCE-PLAN.md): its pages sign

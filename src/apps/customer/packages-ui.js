@@ -76,7 +76,7 @@ export function openPackage(p, { anchor } = {}) {
   const left = () => st.seats[st.day]?.find((x) => x.departureId === st.dep)?.left ?? 99;
   const money = () => {
     const b = bike(), q = planOf(b);
-    if (!q) return null;
+    if (!q || st.half) return null;   // half: the return day is still to be picked, so there is no price yet
     const rent = q.total, trip = tripTotal(), off = longEnough() ? packageOff(p.off, rent, trip) : 0;
     /* the booking fee is on the rent less the discount: the server's word once the days and the party are known */
     const ask = { shopId: shop.id, search: search(), lines: [{ model: p.model, plan: st.plan, qty: 1 }], addons: [],
@@ -160,7 +160,7 @@ export function openPackage(p, { anchor } = {}) {
       const $ = (sel) => box.querySelector(sel);
       const ready = () => {
         const go = $('[data-go]'), b = bike();
-        go.disabled = !(longEnough() && b && b.left > 0 && planOf(b) && st.day && st.dep && st.adults >= 1);
+        go.disabled = !(!st.half && longEnough() && b && b.left > 0 && planOf(b) && st.day && st.dep && st.adults >= 1);
       };
       let asking = '';
       wantQuote = (ask) => {
@@ -199,7 +199,11 @@ export function openPackage(p, { anchor } = {}) {
       };
       const changed = () => { $('[data-len]').innerHTML = lenHTML(); st.seats = {}; paintTrip(); loadBike(); loadSeats(); };
       dp = C.dateRange($('[data-cal]'), { months: 1, min: today(), max: iso(addDays(today(), TOUR_LIMITS.ahead)), count: 'nights', locale: LOCALE,
-        onChange: (r) => { if (!r?.start || !r?.end || (r.start === st.from && r.end === st.to)) return; st.from = r.start; st.to = r.end; changed(); } });
+        onChange: (r) => {
+          const was = st.half; st.half = !(r?.start && r.end);
+          if (st.half) { $('[data-len]').innerHTML = `<p class="cn-pk__hint is-warn">${icon('alert')}${r?.start ? T('เลือกวันคืนรถ') : T('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</p>`; paintMoney(); return; }
+          if (r.start !== st.from || r.end !== st.to) { st.from = r.start; st.to = r.end; changed(); } else if (was) { $('[data-len]').innerHTML = lenHTML(); paintMoney(); }
+        } });
       dp?.set?.({ start: st.from, end: st.to });
       box.addEventListener('change', (e) => {
         if (e.target.name !== 'pkplan') return;

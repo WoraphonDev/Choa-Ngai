@@ -134,6 +134,7 @@ T('returned once by the shop or our team, before a part begins, during it, or at
     if (how === 'team' && when === 'during') { R.code(await team(p.ref, 'return', { reason: REASON }), 409, 'return_time_not_reached'); await R.step(b, 'return'); } else if (how === 'team') { const r = await team(p.ref, 'return', { reason: REASON }); assert.equal(r.status, 200, r.text); } else assert.equal((await R.step(when === 'during' ? p : b, 'return')).status, 200);
     const [x, y] = [await R.row(b), await R.row(p)]; assert.deepEqual([x.status, y.status, !!y.returnedAt], ['returned', 'returned', when !== 'before'], `${when} ${how}`); assert.equal(await R.out(b.shop), '0000000', `${when} ${how}`);
     assert.deepEqual([await owed(b.id), await owed(p.id), y.cancelledAt], [0, 0, null], 'not cancelled, so nothing is owed back'); R.code(await R.step(b, 'return'), 409, 'wrong_status'); assert.equal(await R.out(b.shop), '0000000');
+    for (const { ref } of [b, p]) assert.equal((await w.adm(`/bookings/${ref}`)).json.returnedByTeam, how === 'team' && when === 'end', `${ref} ${when} ${how}: the back office says who recorded it on either number`);
   }
 });
 T('returned while a part waits for its payment: it is over too, and money that comes after confirms nothing', async () => {

@@ -2136,4 +2136,5 @@ export default {
   'รุ่นที่คุณกรองไว้เต็ม มีรุ่นอื่นว่าง': 'Your filtered bikes are sold out, others free',
   'รุ่นที่กรองไว้เต็ม': 'Filtered bikes sold out',
   'รวมบริการที่เพิ่มหลังจอง': 'including the extras added after booking',
+  'เลือกวันคืนรถ': 'Choose the return date',
 };
