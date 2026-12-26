@@ -42,6 +42,12 @@ test('it asks again by itself, less often as time goes, and stops when the data 
   assert.equal(w.said.filter((s) => s.back).length, 1, 'an ordinary load says nothing');
 });
 
+test('signed out: said, with the time of what is shown, and not asked for again by itself', () => {
+  const w = make();
+  w.live.good(); w.live.bad(err(401, 'unauthenticated'));
+  assert.deepEqual([w.said, w.timers.length], [[{ at: 1000, why: 'signin', back: false }], 0]);
+});
+
 test('never loaded: no time to say; a refusal changes nothing', () => {
   const w = make();
   w.live.bad(err(403, 'not_a_member'));

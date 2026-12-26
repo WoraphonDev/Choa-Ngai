@@ -47,6 +47,13 @@ test('no shops told yet leaves the choice alone; broken or missing storage is no
   chooseShop('u', B, bad);
 });
 
+test('signed out while the page was open: the same person signs in again to the shop that was open', () => {
+  const at = { tab: box(), last: box() };
+  chooseShop('u', B, at);
+  assert.deepEqual(chosenFirst(undefined, [], at).shops, []);
+  assert.deepEqual(chosenFirst('u', ALL, at), { shops: [B, A], gone: null });
+});
+
 test('at most 10 accounts are remembered on a browser', () => {
   const at = { tab: box(), last: box() };
   for (let i = 0; i < 14; i++) chooseShop(`u${i}`, B, at);

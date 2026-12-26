@@ -34,7 +34,7 @@ const online = () => globalThis.navigator?.onLine !== false;
 export async function cannotConnect(why = !online() ? 'offline' : sick ? 'server' : null) {
   const C = await import('@gecko-ui-kit/components');   // only when needed: the seed script loads this file without a browser
   const box = document.getElementById('app') || document.body;
-  box.innerHTML = `<main class="cn-offline">${C.empty('alert', t('เชื่อมต่อระบบไม่ได้ในตอนนี้'), PARTNER && why === 'server' ? t('ระบบของเราขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่ ข้อมูลของร้านยังอยู่ครบ')
+  box.innerHTML = `<main class="cn-offline">${C.empty('alert', t('เชื่อมต่อระบบไม่ได้ในตอนนี้'), why === 'server' ? t(PARTNER ? 'ระบบของเราขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่ ข้อมูลของร้านยังอยู่ครบ' : 'ระบบของเราขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่ ข้อมูลการจองของคุณยังอยู่ครบ')
     : t('ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ'),
     `<button type="button" class="gk-btn gk-btn--primary" data-retry>${t('ลองอีกครั้ง')}</button>`)}</main>`;
   box.querySelector('[data-retry]').addEventListener('click', () => location.reload());
@@ -85,7 +85,7 @@ export async function api(path, { method = 'GET', body, shop, key, again = false
     if (await reauth({ path, method })) return api(path, { method, body, shop, key, again: true });
     throw new ApiError(403, { error: 'reauth_cancelled' });
   }
-  if (!r.ok) { const e = new ApiError(r.status, json); if (noAnswer(e)) unanswered(e); throw e; }
+  if (!r.ok) { const e = new ApiError(r.status, json); if (noAnswer(e) || (r.status === 401 && shop)) unanswered(e); throw e; }
   return json;
 }
 
@@ -136,10 +136,11 @@ if (REMOTE) await Promise.all([api('/settings').then((r) => { applySettings(r.se
     shopGone: this tab showed a shop they are not in the team of any more, and what it was called */
 export const whoAmI = async () => { const r = await api('/me'); return r.user ? inOrder(r) : null; };
 export const inOrder = (m) => { const { shops, gone } = chosenFirst(m.user.id, m.shops, undefined, { keep: PARTNER }); return { ...m, shops, shopGone: gone }; };
-/* the shop site does not take "no answer" for "signed out": it would offer someone with a shop to apply for one */
+/* "no answer" is not "signed out": it would ask someone who is signed in to sign in again, or someone with a shop to apply for one.
+   The back office asks its own server who it is (src/apps/admin/main.js) */
 const meOrStop = async (tries = 2) => {
   try { return await whoAmI(); } catch (e) {
-    if (!PARTNER || !noAnswer(e)) return null;
+    if (ADMIN || !noAnswer(e)) return null;
     if (tries) { await new Promise((ok) => { setTimeout(ok, 1500); }); return meOrStop(tries - 1); }
     await cannotConnect(whyOf(e, online()));
     return new Promise(() => {});

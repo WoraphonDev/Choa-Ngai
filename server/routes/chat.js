@@ -16,6 +16,7 @@ import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
 import { notifyReply } from '../lib/notify.js';
 import { keyOf } from '../lib/request-key.js';
 import { clip, myChatName, teamBell } from '../lib/shop-bell.js';
+import { namesFor } from '../lib/guest-name.js';
 import { hideContacts } from '../lib/shop-text.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
 import { plansOpen } from '../lib/switches.js';
@@ -140,7 +141,7 @@ export function guestChat(r, { as, storage }) {
     await tx`update msg.threads set last_message_at = now(), shop_unread_count = shop_unread_count + 1, status = 'open' where id = ${t.id}`;
     const message = await saveMessage(tx, { shopId: s.id, threadId: t.id, type: 'guest', userId: uid, text, imageKey, key, can });
     /* no contact in the bell or its email, paid or not: those stay when the booking is cancelled. Hidden before it is cut short */
-    await teamBell(tx, s.id, 'message', `ข้อความจาก ${hideContacts(await myChatName(tx, s.id), 'guest')}`, imageKey ? PICTURE.th : clip(hideContacts(text, 'guest')), `/partner/#/inbox?t=${t.id}`, { event: 'message' });   // one row per conversation until read
+    await teamBell(tx, s.id, 'message', `ข้อความจาก ${hideContacts(await myChatName(tx, s.id, c.get('userId')), 'guest')}`, imageKey ? PICTURE.th : clip(hideContacts(text, 'guest')), `/partner/#/inbox?t=${t.id}`, { event: 'message' });   // one row per conversation until read
     const autoReply = s.autoReplyEnabled && text ? await answerFor(tx, s.id, t.id, text, can) : null;
     return { answer: { threadId: t.id, message, autoReply, ...said }, used: true };
   };
@@ -164,11 +165,10 @@ export function shopChat(r, { asShop, storage }) {
       select t.id, t.shop_id, t.customer_id, t.customer_id as customer, t.status, t.last_message_at, t.shop_unread_count as unread, b.ref_no as booking_ref
       from msg.threads t left join booking.bookings b on b.id = t.booking_id
       where t.shop_id = ${c.get('shopId')} and t.archived_at is null order by t.last_message_at desc nulls last`;
-    /* the first name alone until a booking is confirmed and again once its contacts are over (msg.chat_name), and never a number typed as the name then */
-    const ids = threads.map((t) => t.customerId), names = new Map((await tx`select * from app.shop_customers(${ids}::uuid[])`).map((u) => [u.id, u])), closed = await closedOf(tx, ids);
+    /* the first name alone until a booking is confirmed and again once its contacts are over (lib/guest-name.js) */
+    const ids = threads.map((t) => t.customerId), people = new Map((await tx`select * from app.shop_customers(${ids}::uuid[])`).map((u) => [u.id, u])), names = await namesFor(tx, c.get('shopId'), ids), closed = await closedOf(tx, ids);
     return c.json({ threads: (await withChats(tx, threads, 'shop', c.req.query('messages') === '1')).map(({ customer: id, ...t }) => {
-      const u = names.get(id), name = u?.displayName ?? null;
-      return { ...t, customerId: id, customer: t.open ? name : hideContacts(name, 'guest'), country: u?.countryCode ?? null, closed: closed.has(id) };
+      return { ...t, customerId: id, customer: names.get(id) ?? null, country: people.get(id)?.countryCode ?? null, closed: closed.has(id) };
     }) });
   }));
   r.post('/threads/:id/read', (c) => asShop(c, async (tx) => {
@@ -215,8 +215,7 @@ export function shopChat(r, { asShop, storage }) {
   };
   r.get('/bookings/:ref/thread', (c) => asShop(c, async (tx) => {
     const b = await fromBooking(tx, c), can = await contactsOf(tx, c.get('shopId'), b.customerId), said = saidTo('shop', can);
-    const [u] = await tx`select display_name from app.shop_customers(${[b.customerId]}::uuid[])`;
-    return c.json({ threadId: b.thread, canWrite: b.canWrite, closed: b.closed, customer: said.open ? u?.displayName ?? null : hideContacts(u?.displayName ?? null, 'guest'), ...said });
+    return c.json({ threadId: b.thread, canWrite: b.canWrite, closed: b.closed, customer: (await namesFor(tx, c.get('shopId'), [b.customerId])).get(b.customerId) ?? null, ...said });
   }));
   r.post('/bookings/:ref/messages', async (c) => {
     const input = parse(z.object({ body: BodyIn }), await body(c));

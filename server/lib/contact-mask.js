@@ -328,6 +328,15 @@ export function findContacts(text, { sender = 'guest' } = {}) {
   });
 }
 
+/* one word, by itself or with a name written on to it ("ไลน์สมชาย", "line-somchai"). Two letters and a hyphen begin real names (Wa-Ling),
+   and so do the first letters of ไลน์ (ไลนา) */
+const APP_WORD = new RegExp(`^(?:${APP_EN}|${APP_TH})$`), APP_JOINED = new RegExp(`^(?:${APP_TH}(?=[ก-ฮเ-ไa-z0-9])|${APP_EN}[^a-z0-9\\u0e00-\\u0e7f'’](?=.))`), SHORT_JOINED = /^[a-z]{2}-/;
+/** is this word the name of a chat app? 'is', 'joined' (something is written on to it), or '' */
+export function appIn(word) {
+  const { s } = plain(String(word ?? ''));
+  return APP_WORD.test(s) ? 'is' : APP_JOINED.test(s) && !SHORT_JOINED.test(s) ? 'joined' : '';
+}
+
 /** The text with contacts replaced. words: { contact, link }, already in the reader's language: contact stands for everything
     hidden before paying, link for a link hidden after it. Throws on an unknown mode or sender, or missing words rather than let a contact through. */
 export function maskContacts(text, { mode, words, sender } = {}) {
