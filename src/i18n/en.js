@@ -1872,6 +1872,8 @@ export default {
   "ร้าน": "Shop",
   "ต้องจองล่วงหน้าอย่างน้อย {hours} ชั่วโมงก่อนเวลารับรถ·1": "Book at least {hours} hour before pick-up",
   "ต้องจองล่วงหน้าอย่างน้อย {hours} ชั่วโมงก่อนเวลารับรถ": "Book at least {hours} hours before pick-up",
+  "มีเงินเข้ามาแล้วและทีมงานกำลังตรวจสอบ ยังไม่ต้องจ่ายอีก": "We received a payment and our team is checking it. Do not pay again yet",
+  "เปิดหน้าจ่ายเงินไม่ได้ชั่วคราว ยังไม่มีการเก็บเงิน ลองใหม่อีกครั้ง": "The payment page can't be opened right now and nothing was charged. Please try again",
   "ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง": "The booking fee can't be paid right now. Please try again later",
   "หมดเวลาจ่ายค่าจองแล้ว รถถูกปล่อยให้คนอื่นจอง": "The time to pay ran out, and the bikes were released",
   "การจองนี้ไม่ได้รอจ่ายค่าจองแล้ว โหลดหน้าใหม่เพื่อดูสถานะล่าสุด": "This booking is no longer waiting for its booking fee. Reload the page for its latest status",

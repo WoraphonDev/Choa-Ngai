@@ -18,7 +18,7 @@ import { body, day, parse, ref, time, uuid } from '../lib/http.js';
 import { guestReadsEn, when } from '../lib/notify.js';
 import { bookingBell } from '../lib/shop-bell.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
-import { feeProvider } from '../lib/holds.js';
+import { mayCollect } from '../lib/holds.js';
 import { addDays } from '../lib/pricing.js';
 import { createPart, notAPart, partOut, partsBlocked, pricePart } from '../lib/rental-parts.js';
 import { bookingDetail, queueBookingMail, travellerDetail } from './customer.js';
@@ -34,7 +34,7 @@ const stamp = (p) => `${p.to} ${p.drop}:00+07`;
 /** what an email says of a request: e a row of booking.extensions, b the booking after the change */
 const wordsOf = (b, e) => ({ days: e.days, was: e.fromAt, returnAt: e.returnAt, amount: e.totalAmount, lines: e.lines, ...(e.overDays > 0 && { overDays: e.overDays, overReturnAt: e.overReturnAt }), collect: Number(b.totalAmount) + b.extension.amount + (e.status === 'waiting' ? Number(e.totalAmount) : 0) });
 
-export function customerExtensionRoutes(r, { as, env = process.env, onQueued = () => {} }) {
+export function customerExtensionRoutes(r, { as, env = process.env, onQueued = () => {}, pay = null }) {
   const own = async (tx, c, lock = false) => {
     const mine = tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`;
     if (lock) await tx`select b.id from booking.bookings b where ${mine} for update`;
@@ -96,9 +96,9 @@ export function customerExtensionRoutes(r, { as, env = process.env, onQueued = (
   });
 
   r.post('/bookings/:ref/parts', async (c) => {
-    if (!feeProvider(env)) fail(503, 'fee_payments_off');
     const { expected, ...p } = parse(PartIn, await body(c)), key = keyOf(c), refNo = parse(ref, c.req.param('ref'));
     return as(c, async (tx) => {
+      if (!(await mayCollect(tx, { env, pay }))) fail(503, 'fee_payments_off');
       const uid = c.get('userId'), input = { part: refNo, ...p, expected }, before = await madeBefore(tx, uid, key, input);
       if (before) return before.bookingId ? c.json({ booking: await travellerDetail(tx, tx`b.id = ${before.bookingId}`) }) : fail(409, 'request_key_used');
       const b = await own(tx, c, true), x = await look(tx, b, p);   // the first booking's row is held from here: a return, or a second press, waits

@@ -21,9 +21,18 @@ export const feeWords = (fee, en) => (!fee?.paid ? '' : fee.refund ? (en ? ` · 
 export const feeBack = async (tx, bookingId) => (await tx`select f.paid_amount as paid, coalesce(r.amount, 0)::bigint as refund from booking.booking_fees f left join booking.fee_refunds r on r.booking_id = f.booking_id
   where f.booking_id = ${bookingId} and f.paid_at is not null`)[0] ?? null;
 
+/* why a payment is not used, in a few words */
+const RETURNING = {
+  th: { twice: 'มีเงินเข้าซ้ำสำหรับรายการนี้', cancelled: 'การจองนี้ยกเลิกแล้ว', dates: 'ไม่ได้เปลี่ยนวัน การจองเดิมไม่เปลี่ยน', part: 'ไม่ได้ต่อวันเพิ่ม กำหนดคืนรถเหมือนเดิม', late: 'เงินเข้าหลังหมดเวลา ยืนยันการจองให้ไม่ได้' },
+  en: { twice: 'You paid twice for this', cancelled: 'This booking was cancelled', dates: 'The dates were not changed. Your booking is as it was', part: 'No days were added. The return time is as it was', late: 'It came after the time to pay, and the booking could not be confirmed' },
+};
 /** the traveller's own change to a booking (b: bookingDetail) → a row in their bell */
 const SELF = {
-  confirmed: (b, en) => (en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
+  /* a payment came in and is not used for the booking (pay/settle.js): on its way back, never "sent" · x: { amount, why } */
+  fee_returning: (b, en, x) => (en ? { title: 'We received your payment and are refunding it', body: `${b.refNo} · ${baht(x.amount)} in full · ${RETURNING.en[x.why]}` }
+    : { title: 'ได้รับเงินแล้ว กำลังคืนให้คุณ', body: `${b.refNo} · คืนเต็มจำนวน ${baht(x.amount)} · ${RETURNING.th[x.why]}` }),
+  confirmed: (b, en, x) => (x?.late ? (en ? { title: 'We received your payment. Your booking is confirmed', body: `${shopOf(b, en)} · ${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
+    : { title: 'ได้รับเงินแล้ว ยืนยันการจองให้คุณแล้ว', body: `${b.shopName} · ${bikes(b)} · รับรถ ${when(b.pickAt)}` }) : en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: `${b.shopName} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),
   dates_changed: (b, en) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}` }
     : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${b.shopName} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}` }),

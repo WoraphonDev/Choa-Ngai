@@ -75,7 +75,8 @@ export async function feeOfBooking(tx, b) {
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation. Owed: nothing has been sent */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
   const [back] = ended ? await tx`select amount from booking.fee_refunds where booking_id = ${b.id}` : [];
-  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }),
+  const [{ money }] = await tx`select pay.fee_money(${b.id}) as money`;   // money that came in and is not used for this booking (0121)
+  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }),
     ...(ended && { feeRefund: { amount: back?.amount ?? 0 } }) };
 }
 
