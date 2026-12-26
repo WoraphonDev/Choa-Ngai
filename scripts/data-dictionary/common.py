@@ -126,8 +126,9 @@ def specs(t):
 
     # ---- who may do what: the app role's grant, then the row level security policies
     g = grant_of(t)
-    add(type='GRANT', name=f'{name}_grant', text=f'GRANT {GRANTS[g]} ON {fn} TO {APP_ROLE}', grant=GRANTS[g],
-        note='ไม่มี DELETE: ใช้ archived_at แทนการลบ' + (' · ตารางเขียนเพิ่มอย่างเดียว' if g in ('append', 'insert') else ''))
+    if g != 'none':   # none: the app role reaches it in no way
+        add(type='GRANT', name=f'{name}_grant', text=f'GRANT {GRANTS[g]} ON {fn} TO {APP_ROLE}', grant=GRANTS[g],
+            note='ไม่มี DELETE: ใช้ archived_at แทนการลบ' + (' · ตารางเขียนเพิ่มอย่างเดียว' if g in ('append', 'insert') else ''))
     pol = lambda suffix, cmd, using, check, why: add(type='RLS POLICY', name=f'{name}_{suffix}', cmd=cmd, using=using, check=check, note=why,
                                                    text=f'{cmd} USING ({using})' if using else f'{cmd} WITH CHECK ({check})')
     if t['rls']:

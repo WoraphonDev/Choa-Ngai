@@ -929,7 +929,7 @@ table('booking', 'date_changes', 'คำขอเปลี่ยนวันท�
        F('due_amount', 'bigint', '', '', False, 'ส่วนต่างค่าจองที่ต้องจ่าย (สตางค์)', money=True, check='due_amount > 0'),
        F('expires_at', 'timestamptz', '', '', False, 'ต้องจ่ายก่อนเวลานี้ ถึงพอดี = หมดเวลา'),
        F('paid_at', 'timestamptz', '', '', True, 'จ่ายเมื่อ'),
-       F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง', values=['simulated']),
+       F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง · beam = ผ่าน Beam (0120)', values=['simulated', 'beam']),
        F('ended_at', 'timestamptz', '', '', True, 'คำขอจบเมื่อ (จ่าย หมดเวลา หรือเลิกขอ)')],
       footer='std', checks=[('period', 'return_at > pick_at', ''), ('paid', "case when status = 'paid' then num_nulls(paid_at, paid_via) = 0 else num_nonnulls(paid_at, paid_via) = 0 end", ''), ('ended', "(status = 'awaiting_payment') = (ended_at is null)", '')],
       status='มีแล้ว (migration 0095) · unique index: การจองละ 1 คำขอที่ awaiting_payment', rls=False, since='0095_date_changes', manual=True)
@@ -1353,8 +1353,134 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
       footer='std', opt=['verify'], checks=[('baht', "(((discount_type <> 'baht'::text) OR (discount_value <= 10000000)))", ''), ('discount_value', '((discount_value > 0))', ''), ('min_days', '(((min_days >= 1) AND (min_days <= 30)))', ''), ('percent', "(((discount_type <> 'percent'::text) OR ((discount_value >= 1) AND (discount_value <= 90))))", ''), ('rejected_note', "(((status <> 'rejected'::text) OR (review_note IS NOT NULL)))", ''), ('slug', "(((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (length(slug) <= 80)))", ''), ('title_en', '(((length(btrim(title_en)) >= 5) AND (length(btrim(title_en)) <= 120)))', ''), ('title_th', '(((length(btrim(title_th)) >= 5) AND (length(btrim(title_th)) <= 120)))', '')], uniques=[('shop_id', 'slug')], status='มีแล้ว (migration 0026)', rls=True, since='0026_packages', manual=True)
 
 
+# ---------------------------------------------------------------- the ledger of booking fees paid through a provider (0120, written by hand)
+table('pay', 'fee_links', 'ลิงก์จ่ายค่าจอง 1 อัน (0120) · ที่ยังใช้ได้มีทีละ 1 ต่อการจองหรือคำขอเลื่อนวัน · ร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'เลขอ้างอิงของเรา ส่งไปกับลิงก์ จึงจับคู่เงินได้แม้ยังไม่ได้จดเลขของผู้ให้บริการ', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการรับเงิน', values=['beam']),
+       F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('booking_id', 'uuid', '', 'FK', False, 'การจองที่จ่าย', ref='booking.bookings'),
+       F('kind', 'text', '', '', False, 'booking = ค่าจอง · dates = ส่วนต่างตอนเลื่อนวัน · part = ค่าจองของวันที่เกินวันต่อฟรี', values=['booking', 'dates', 'part']),
+       F('change_id', 'uuid', '', 'FK', True, 'คำขอเลื่อนวันที่จ่าย · มีค่าเมื่อ kind = dates เท่านั้น', ref='booking.date_changes'),
+       F('amount', 'bigint', '', '', False, 'ยอดที่ต้องจ่าย (สตางค์) ต้องเท่ากับยอดที่การจองหรือคำขอค้างอยู่ตอนสร้าง', check='amount > 0', money=True),
+       F('idem_key', 'uuid', '', '', False, 'กุญแจกันสร้างลิงก์ซ้ำเมื่อส่งคำขอเดิมอีกครั้ง', default='gen_random_uuid()'),
+       F('expires_at', 'timestamptz', '', '', False, 'ลิงก์หมดอายุเมื่อ ไม่เกินเวลาที่ต้องจ่ายของการจองหรือคำขอ'),
+       F('provider_link_id', 'text', '', '', True, 'เลขลิงก์ของผู้ให้บริการ · Null = ยังไม่รู้', check="provider_link_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('url', 'text', '', '', True, 'หน้าจ่ายเงินของผู้ให้บริการ', check="url ~ '^https?://[^\\s]+$' AND length(url) <= 500"),
+       F('status', 'text', '', '', False, 'creating = จดไว้ก่อนขอลิงก์ · open = จ่ายได้ · closing = กำลังสั่งปิด · paid = จ่ายแล้ว · expired = หมดอายุ · disabled = ปิดแล้ว · failed = สร้างไม่สำเร็จ', values=['creating', 'open', 'closing', 'paid', 'expired', 'disabled', 'failed'], default="'creating'")],
+      footer='std', uniques=[('idem_key',), ('id', 'provider', 'mode')],
+      checks=[('change', "(kind = 'dates') = (change_id IS NOT NULL)", ''), ('open', "status <> 'open' OR num_nulls(provider_link_id, url) = 0", '')],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_links_1_guard')
+
+table('pay', 'fee_charges', 'เงินที่เข้าสำเร็จ 1 ก้อน (0120) · ทุกก้อนจบที่ applied, refund หรือ review · ที่ยังไม่จบ: outcome in (pending, review) · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการรับเงิน', values=['beam']),
+       F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('link_id', 'uuid', '', 'FK', True, 'ลิงก์ที่จ่าย · Null = จับคู่กับลิงก์ของเราไม่ได้ ต้องให้คนตรวจ', ref='pay.fee_links'),
+       F('target_id', 'uuid', '', '', True, 'จ่ายเพื่ออะไร: คำขอเลื่อนวัน หรือการจอง (ค่าจองหรือส่วนที่เกิน) ของลิงก์ · ฐานข้อมูลตั้งเอง · ใช้ได้ (applied) 1 ก้อนต่อเป้าหมาย'),
+       F('charge_id', 'text', '', '', False, 'เลขรายการจ่ายของผู้ให้บริการ ใช้อ้างตอนคืนเงิน', check="charge_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('amount', 'bigint', '', '', False, 'ยอดที่เข้า (สตางค์)', check='amount > 0', money=True),
+       F('method', 'text', '', '', False, 'ช่องทางจ่าย เช่น CARD, QR_PROMPT_PAY · ใช้ดูว่าคืนบางส่วนได้ไหม', check="method ~ '^[A-Z_]{2,40}$'"),
+       F('paid_at', 'timestamptz', '', '', False, 'เวลาที่จ่ายสำเร็จตามผู้ให้บริการ'),
+       F('outcome', 'text', '', '', False, 'pending = ยังไม่ตัดสิน · applied = ใช้กับการจอง · refund = คืนเต็มก้อน · review = รอคนตรวจ', values=['pending', 'applied', 'refund', 'review'], default="'pending'"),
+       F('outcome_reason', 'text', '', '', True, 'ตัดสินแบบนั้นเพราะอะไร เป็นรหัส เช่น late, duplicate, amount_mismatch', check="outcome_reason ~ '^[a-z_]{3,40}$'"),
+       F('decided_at', 'timestamptz', '', '', True, 'ตัดสินเมื่อ · Null = ยังไม่ตัดสิน'),
+       F('refund_amount', 'bigint', '', '', False, 'ยอดคืนรวมของก้อนนี้ (สตางค์) ไม่นับที่ล้มเหลวหรือยกเลิก · ไม่เกินยอดที่เข้า · ฐานข้อมูลปรับเองตามการคืน', default='0', money=True),
+       F('charged_back_at', 'timestamptz', '', '', True, 'ลูกค้าโต้แย้งรายการกับธนาคารเมื่อ · มีค่าแล้วส่งคืนก้อนนี้ไม่ได้')],
+      footer='std', uniques=[('provider', 'mode', 'charge_id'), ('id', 'provider', 'mode')],
+      checks=[('refund_within', 'refund_amount BETWEEN 0 AND amount', ''), ('decided', "(outcome = 'pending') = (decided_at IS NULL)", ''), ('target', '(link_id IS NULL) = (target_id IS NULL)', ''), ('applied', "outcome <> 'applied' OR link_id IS NOT NULL", '')],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_charges_1_guard')
+
+table('pay', 'provider_events', 'เรื่องที่ผู้ให้บริการแจ้ง 1 เรื่อง (0120) · แจ้งซ้ำไม่เกิดแถวใหม่ · เก็บเฉพาะช่องที่ใช้ ไม่เก็บเนื้อหาดิบ · ยังไม่ได้ทำ: processed_at is null · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการที่แจ้ง', values=['beam']),
+       F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('event', 'text', '', '', False, 'ชนิดของเรื่อง เช่น charge.succeeded', check="event ~ '^[a-z_]{2,40}\\.[a-z_]{2,40}$'"),
+       F('resource_id', 'text', '', '', False, 'เลขของรายการที่แจ้ง (ลิงก์ เงินที่เข้า การคืน หรือรายการบัญชี)', check="resource_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('reference_id', 'uuid', '', '', True, 'เลขอ้างอิงของเราที่ส่งกลับมา = pay.fee_links.id · ไม่ผูกเป็น FK เพราะต้องจดได้แม้จับคู่ไม่ได้'),
+       F('source_id', 'text', '', '', True, 'เลขลิงก์ของผู้ให้บริการที่เป็นต้นทาง', check="source_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('resource_status', 'text', '', '', True, 'สถานะของรายการตามที่แจ้ง', check="resource_status ~ '^[A-Z_]{2,40}$'"),
+       F('amount', 'bigint', '', '', True, 'ยอดตามที่แจ้ง (สตางค์)', money=True),
+       F('body_sha256', 'text', '', '', False, 'แฮชของเนื้อหาที่ได้รับ ใช้เทียบว่าเป็นเรื่องเดียวกัน', check="body_sha256 ~ '^[0-9a-f]{64}$'"),
+       F('attempts', 'smallint', '', '', False, 'ลองทำไปแล้วกี่ครั้ง', check='attempts >= 0', default='0'),
+       F('last_error', 'text', '', '', True, 'รหัสของความผิดพลาดครั้งล่าสุด ไม่มีข้อความจากผู้ให้บริการ', check="last_error ~ '^[A-Za-z0-9_]{1,60}$'"),
+       F('processed_at', 'timestamptz', '', '', True, 'ทำเสร็จเมื่อ · Null = ยังไม่ได้ทำ')],
+      footer='std', uniques=[('provider', 'mode', 'event', 'resource_id')],
+      checks=[],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger provider_events_1_guard')
+
+table('pay', 'refund_days', 'ยอดที่ระบบคืนเองใน 1 วันตามเวลาไทย (0120) · pay.reserve_refund ล็อกแถวนี้ก่อนเพิ่มยอด เพดานจึงไม่เกินแม้หลายรายการมาพร้อมกัน · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('mode', 'text', '', '', False, 'เงินจริงกับเงินทดลองนับแยกกัน', values=['mock', 'playground', 'live']),
+       F('day', 'date', '', '', False, 'วันตามเวลาไทย'),
+       F('auto_amount', 'bigint', '', '', False, 'ยอดรวมที่จองไว้ให้คืนเอง (สตางค์) ไม่นับรายการที่ทีมงานอนุมัติ และที่ล้มเหลวหรือยกเลิก', check='auto_amount >= 0', default='0', money=True)],
+      footer='std', uniques=[('mode', 'day')],
+      checks=[],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger refund_days_1_guard')
+
+table('pay', 'fee_refund_sends', 'การคืนเงิน 1 ก้อน 1 ครั้ง (0120) · ชี้ไปที่เงินที่เข้าจริงเสมอ การจองที่จ่ายจำลองจึงไม่มีแถวที่นี่ · ล้มเหลวแล้วลองใหม่ = แถวใหม่ที่ retry_of ชี้แถวเดิม · ลูกค้าเห็นยอดและสถานะของตัวเอง ร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'เลขการคืนของเรา ส่งไปกับคำขอทุกครั้ง ใช้หารายการเดิมเมื่อไม่รู้ผล', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการที่รับเงินก้อนนี้', values=['beam']),
+       F('mode', 'text', '', '', False, 'ต้องตรงกับของเงินที่เข้า', values=['mock', 'playground', 'live']),
+       F('fee_charge_id', 'uuid', '', 'FK', False, 'คืนจากเงินก้อนไหน', ref='pay.fee_charges'),
+       F('booking_id', 'uuid', '', 'FK', True, 'การจองที่ต้องคืน: การจองที่จ่าย หรือการจองที่ย้ายร้านต่อมาจากนั้น · Null = เงินที่จับคู่กับการจองไม่ได้', ref='booking.bookings'),
+       F('fee_refund_id', 'uuid', '', 'FK', True, 'คำตัดสินว่าต้องคืนเมื่อยกเลิก · Null = คืนด้วยเหตุอื่น เช่น จ่ายซ้ำหรือเงินมาช้า', ref='booking.fee_refunds'),
+       F('retry_of', 'uuid', '', 'FK', True, 'ลองใหม่แทนรายการไหนที่ล้มเหลว', ref='pay.fee_refund_sends'),
+       F('reason', 'text', '', '', False, 'คืนเพราะอะไร เป็นรหัส เช่น cancelled, late, duplicate', check="reason ~ '^[a-z_]{3,40}$'"),
+       F('amount', 'bigint', '', '', False, 'ยอดที่คืน (สตางค์) มากกว่า 0 เสมอ', check='amount > 0', money=True),
+       F('status', 'text', '', '', False, 'planned = รอดูเพดานของวัน · needs_approval = รออนุมัติ · ready = ส่งได้ · sending = กำลังส่ง · sent = ผู้ให้บริการรับคำขอแล้ว · succeeded = ผู้ให้บริการส่งคืนแล้ว · failed = ไม่สำเร็จแน่นอน · unknown = ไม่รู้ผล รอคนตรวจ · manual = ทีมงานโอนเอง · cancelled = ไม่ส่งแล้ว', values=['planned', 'needs_approval', 'ready', 'sending', 'sent', 'succeeded', 'failed', 'unknown', 'manual', 'cancelled'], default="'planned'"),
+       F('authorised_via', 'text', '', '', True, 'ส่งได้เพราะ: cap = อยู่ในเพดานของวัน · two_people = แอดมิน 2 คน · wait = แอดมิน 1 คนและรอครบเวลา', values=['cap', 'two_people', 'wait']),
+       F('authorised_at', 'timestamptz', '', '', True, 'ได้สิทธิ์ส่งเมื่อ'),
+       F('cap_day', 'date', '', '', True, 'นับในเพดานของวันไหน (เวลาไทย) · มีค่าเมื่อ authorised_via = cap'),
+       F('queued_at', 'timestamptz', '', '', True, 'เข้าคิวรออนุมัติเมื่อ'),
+       F('idem_key', 'uuid', '', '', False, 'กุญแจกันคืนซ้ำเมื่อส่งคำขอเดิมอีกครั้ง', default='gen_random_uuid()'),
+       F('first_sent_at', 'timestamptz', '', '', True, 'เริ่มส่งครั้งแรกเมื่อ · จดก่อนเรียกผู้ให้บริการ'),
+       F('lease_until', 'timestamptz', '', '', True, 'เครื่องที่กำลังส่งถือรายการนี้ถึงเมื่อไร'),
+       F('attempts', 'smallint', '', '', False, 'ส่งไปแล้วกี่ครั้งด้วยกุญแจเดิม', check='attempts >= 0', default='0'),
+       F('provider_refund_id', 'text', '', '', True, 'เลขการคืนของผู้ให้บริการ', check="provider_refund_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('last_error', 'text', '', '', True, 'รหัสของความผิดพลาดครั้งล่าสุด ไม่มีข้อความจากผู้ให้บริการ', check="last_error ~ '^[A-Za-z0-9_]{1,60}$'"),
+       F('finished_at', 'timestamptz', '', '', True, 'จบเมื่อ (สำเร็จ ล้มเหลว หรือยกเลิก)')],
+      footer='std', uniques=[('retry_of',), ('idem_key',), ('id', 'provider', 'mode'), ('provider', 'mode', 'provider_refund_id')],
+      checks=[('authorised', "(authorised_via IS NULL) = (authorised_at IS NULL) AND (authorised_via IS NOT DISTINCT FROM 'cap') = (cap_day IS NOT NULL)", ''), ('allowed', "CASE WHEN status IN ('planned', 'needs_approval') THEN authorised_via IS NULL WHEN status IN ('manual', 'cancelled') THEN true ELSE authorised_via IS NOT NULL END", ''), ('sent', "status NOT IN ('sending', 'sent', 'succeeded', 'failed', 'unknown') OR first_sent_at IS NOT NULL", ''), ('number', "status NOT IN ('sent', 'succeeded') OR provider_refund_id IS NOT NULL", ''), ('finished', "(status IN ('succeeded', 'failed', 'cancelled')) = (finished_at IS NOT NULL)", '')],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_refund_sends_1_guard')
+
+table('pay', 'fee_refund_approvals', 'แอดมิน 1 คนอนุมัติการคืน 1 รายการ (0120) · คนเดิมอนุมัติซ้ำไม่ได้ · เขียนผ่าน pay.approve_refund เท่านั้น แก้และลบไม่ได้ · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('send_id', 'uuid', '', 'FK', False, 'การคืนที่อนุมัติ', ref='pay.fee_refund_sends'),
+       F('user_id', 'uuid', '', 'FK', False, 'คนที่อนุมัติ = คนที่ล็อกอินอยู่ ณ ตอนกด', ref='core.users', default='app.user_id()')],
+      footer='log', uniques=[('send_id', 'user_id')],
+      checks=[],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_refund_approvals_1_guard')
+
+table('pay', 'provider_transactions', 'รายการบัญชีของผู้ให้บริการ 1 รายการ (0120) · ใช้เทียบยอดรายวันและค่าธรรมเนียม · ที่ยังจับคู่ไม่ได้: fee_charge_id และ send_id เป็น Null ทั้งคู่ · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการ', values=['beam']),
+       F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('transaction_id', 'text', '', '', False, 'เลขรายการของผู้ให้บริการ', check="transaction_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('type', 'text', '', '', False, 'ชนิดตามผู้ให้บริการ เช่น PAYMENT, REFUND, VOID, CHARGEBACK · ชนิดที่ไม่รู้จักจดได้', check="type ~ '^[A-Z_]{2,40}$'"),
+       F('gross_amount', 'bigint', '', '', False, 'ยอดก่อนหักค่าธรรมเนียม (สตางค์)', money=True),
+       F('fee_amount', 'bigint', '', '', False, 'ค่าธรรมเนียม (สตางค์)', money=True),
+       F('vat_amount', 'bigint', '', '', False, 'VAT ของค่าธรรมเนียม (สตางค์)', money=True),
+       F('net_amount', 'bigint', '', '', False, 'ยอดสุทธิ (สตางค์) ตามที่ผู้ให้บริการบอก', money=True),
+       F('reference_id', 'uuid', '', '', True, 'เลขอ้างอิงของเราที่ส่งกลับมา = pay.fee_links.id'),
+       F('source_id', 'text', '', '', True, 'เลขลิงก์ของผู้ให้บริการที่เป็นต้นทาง', check="source_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('transaction_at', 'timestamptz', '', '', False, 'เวลาของรายการตามผู้ให้บริการ'),
+       F('fee_charge_id', 'uuid', '', 'FK', True, 'ตรงกับเงินที่เข้าก้อนไหน', ref='pay.fee_charges'),
+       F('send_id', 'uuid', '', 'FK', True, 'ตรงกับการคืนรายการไหน', ref='pay.fee_refund_sends')],
+      footer='std', uniques=[('provider', 'mode', 'transaction_id', 'type')],
+      checks=[],
+      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger provider_transactions_1_guard')
+
+
+
 # ---------------------------------------------------------------- who may read and write what (role chounngang_app, under RLS)
-# grant:  read = SELECT · append = SELECT, INSERT · rw = SELECT, INSERT, UPDATE · insert = INSERT only
+# grant:  none = nothing · read = SELECT · append = SELECT, INSERT · rw = SELECT, INSERT, UPDATE · insert = INSERT only
 #         (the app role never deletes: rows are archived) · default: catalog/content/pay = read, log footer = append, else rw
 # public: rows anyone may read (search, shop pages) · via: the customer reaches the row through its parent
 # insert_any: anyone may add a row (events counted from every visitor) · insert_check: anyone may add a row that passes this check
@@ -1384,6 +1510,9 @@ ACCESS = {
     'booking.reviews': dict(public="status = 'published' and archived_at is null"),
     'booking.review_scores': dict(via=('booking.reviews', 'review_id'),
                                   public="exists (select 1 from booking.reviews r where r.id = review_id and r.status = 'published')"),
+    'pay.fee_links': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # some columns only, and never with a shop open (0120)
+    'pay.fee_refund_sends': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
+    **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'provider_transactions')},
     'pay.payments': dict(via=('booking.bookings', 'booking_id')),
     'pay.refunds': dict(via=('booking.bookings', 'booking_id')),
     'msg.messages': dict(via=('msg.threads', 'thread_id')),
@@ -1409,7 +1538,7 @@ LATER = {
         F('change_threshold', 'bigint', '', '', False, 'เกณฑ์เก็บส่วนต่างเมื่อเปลี่ยนวัน (สตางค์) ณ วันจอง (booking_fee.change_threshold)', money=True, nonneg=True, default='3000', since='0094_fee_change_terms'),
         F('moved_difference', 'bigint', '', '', True, 'ย้ายมาเพราะร้านเดิมจัดรถให้ไม่ได้: ค่าจองของราคาร้านใหม่ ลบยอดที่จ่ายแล้ว ณ ตอนย้าย (สตางค์ ติดลบได้) · Null = ไม่ได้ย้ายมา', money=True, since='0094_fee_change_terms'),
         F('paid_amount', 'bigint', '', '', True, 'ยอดที่จ่ายจริงสะสม รวมส่วนต่างตอนเปลี่ยนวัน (สตางค์)', money=True, nonneg=True, since='0088_payment_holds'),
-        F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง ไม่มีเงินจริง', values=['simulated'], since='0088_payment_holds')],
+        F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง ไม่มีเงินจริง · beam = ผ่าน Beam (0120)', values=['simulated', 'beam'], since='0088_payment_holds')],
     ('tour', 'bookings'): [
         F('unconfirmed', 'boolean', '', '', False, 'true = จองพร้อมรถที่ยังไม่ได้จ่ายค่าจอง จึงยังไม่เคยยืนยัน · กติกาเดียวกับ booking.bookings.unconfirmed', default='false', since='0088_payment_holds')],
     ('ads', 'sponsors'): [
