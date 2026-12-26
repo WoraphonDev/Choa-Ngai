@@ -200,6 +200,7 @@ export function createReminders({ worker, storage = null, log = console, every =
     await worker.begin((tx) => adClickAlerts(tx)).catch((e) => log.error?.('ad clicks:', e.message));   // a burst of clicks on a sponsored place (FIX-05)
     await worker.begin((tx) => clearOldRequests(tx)).catch((e) => log.error?.('tax invoices:', e.message));   // buyers' details nobody issued a document for (0082)
     await worker.begin((tx) => clearOldKeys(tx)).catch((e) => log.error?.('request keys:', e.message));   // keys of bookings sent long ago (0089)
+    await worker.begin((tx) => tx`delete from sys.rate_counters where expires_at < now()`).catch((e) => log.error?.('rate counters:', e.message));   // how often a network asked: gone when its window is over (0136)
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch, keepDays: st['legal.document_keep_days'] }).catch((e) => log.error?.('documents:', e.message));
     return queued;
