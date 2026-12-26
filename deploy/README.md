@@ -20,7 +20,7 @@ api, admin ─→ R2   รูปและเอกสาร (bucket เดีย
 | `migrate` | รันทุกครั้งที่เริ่ม แล้วจบ: migration ที่ยังไม่เคยรัน, role ที่ API ใช้เข้าฐานข้อมูล, ข้อมูลตั้งต้น (`deploy/migrate.sh`) |
 | `api` | `server/index.js` เว็บลูกค้า เว็บร้าน (เข้าสู่ระบบแยกกัน) การเข้าสู่ระบบ หน้าที่ Google อ่าน ส่งอีเมล |
 | `admin` | `server/admin/index.js` API หลังบ้าน แยก process และ role ฐานข้อมูล |
-| `web` | Caddy เสิร์ฟหน้าเว็บที่ build แล้ว และแยกเส้นทางตามโดเมน (`deploy/Caddyfile`) |
+| `web` | Caddy เสิร์ฟหน้าเว็บที่ build แล้ว และแยกเส้นทางตามโดเมน (`deploy/Caddyfile`) · ที่อยู่ที่ไม่มีในเว็บตอบ 404 เพิ่มหน้าหรือไฟล์ที่มีที่อยู่ของตัวเองต้องให้ไฟล์นี้รู้จักด้วย · ลองกับ Caddy จริง: `CADDY=/ที่อยู่/caddy node --test server/test/site-addresses.test.js` |
 | `tunnel` | cloudflared ทางเข้าทางเดียวจากอินเทอร์เน็ต |
 | `backup`, `backup-upload` | สำรองฐานข้อมูลทุกวัน เก็บในเครื่อง 14 วัน และส่งขึ้น R2 ทุกชั่วโมง |
 

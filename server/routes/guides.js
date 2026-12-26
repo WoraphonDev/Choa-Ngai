@@ -34,6 +34,15 @@ export const tipsWhere = (tx, where) => tx`
   where t.archived_at is null and ${where}
   order by t.verified_at desc nulls first, t.created_at desc`;
 
+/** how far each open shop of a destination is from each of its districts and places, in whole metres: the pages list and count
+    the shops by the database's own distance, as the pages for search engines do (server/seo.js) */
+const distancesOf = (tx, cityId) => tx`
+  select x.slug, s.slug as shop, round(st_distance(s.location, x.pt::geography)::numeric)::int as m
+  from (select d.slug, d.centre_point::text as pt from catalog.districts d where d.city_id = ${cityId} and d.archived_at is null
+        union all select p.slug, p.point::text from catalog.places p where p.city_id = ${cityId} and p.archived_at is null) x
+  join shop.shops s on s.city_id = ${cityId} and s.status = 'active' and s.archived_at is null
+  order by m, s.slug`;
+
 const url = z.string().trim().max(500).refine((x) => { try { return /^https?:$/.test(new URL(x).protocol); } catch { return false; } }, 'url');
 const TipIn = z.object({
   section: z.enum(TIP_SECTIONS),
@@ -56,11 +65,12 @@ export function guideRoutes(sql) {
   r.get(`/guides/:city{${CITY}}`, (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => {
     const [city] = await tx`select id, code, slug, name_th, name_en, name_zh from catalog.cities where slug = ${c.req.param('city')} and archived_at is null`;
     if (!city) fail(404, 'not_found');
-    const [districts, places, tips] = await Promise.all([districtsOf(tx, city.id), placesOf(tx, city.id),
+    const [districts, places, distances, tips] = await Promise.all([districtsOf(tx, city.id), placesOf(tx, city.id), distancesOf(tx, city.id),
       tipsWhere(tx, tx`t.city_id = ${city.id} and t.status = 'published' and s.status = 'active'`)]);
     const { id, ...out } = city;
+    const near = (x) => distances.filter((d) => d.slug === x.slug).map((d) => ({ shop: d.shop, m: d.m }));   // nearest first
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ city: out, districts: districts.map(({ id: _, ...d }) => d), places: places.map(({ id: _, ...p }) => p),
+    return c.json({ city: out, districts: districts.map(({ id: _, ...d }) => ({ ...d, shops: near(d) })), places: places.map(({ id: _, ...p }) => ({ ...p, shops: near(p) })),
       tips: tips.map(({ reviewNote, status, ...t }) => t) });
   }));
 

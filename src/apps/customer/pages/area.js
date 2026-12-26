@@ -5,16 +5,17 @@
 import { cheapest, dayPrice, forOneDay, lowest } from '../../../page-words.js';
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../../store.js';
-import { baht, icon, esc, shopMini, scoreBox, facList, BRAND } from '../../../ui.js';
+import { baht, icon, esc, shopMini, facList, BRAND } from '../../../ui.js';
 import { MODELS, TYPES, cityOf, typeLabel, shopCover, placePhoto } from '../../../data/catalog.js';
 import { placeOf, PLACES, SECTIONS, FAQ, TYPE_NAMES, INDEX_MIN, SITE, spotName } from '../../../data/places.js';
 import { scenePhoto } from '../../../data/art.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
 import { onePlural } from '../../../i18n/translate.js';
+import { cityHead } from '../../../seo-titles.js';
 import { guideOf } from '../../../guides.js';
 import { REMOTE, api } from '../../../remote.js';
-import { subList, tipsCard } from './area-sub.js';
+import { scoreIn, subList, tipsCard } from './area-sub.js';
 import { mountTourList } from '../tours-ui.js';
 import { thaiDate } from '../../../thai-time.js';
 
@@ -231,7 +232,7 @@ function page(place, f, l) {
         <a class="gk-card cn-top" href="#/search/${s.id}"><img src="${shopCover(s)}" alt="" loading="lazy">
           <div class="cn-top__body"><b>${esc(l === 'th' ? (s.nameTh ?? s.name) : s.en)}</b><small>${icon('pin')}${esc(spotName(s.areaTh ?? s.area, l))}</small>
             ${l === 'th' ? `<div class="cn-facs">${facList(s.facilities, 2)}</div>` : ''}
-            <div class="cn-top__foot">${l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' }) : `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`}
+            <div class="cn-top__foot">${scoreIn(s, l)}
               ${cheapest(s) == null ? '' : `<span class="cn-top__price"><small>${w.from}</small><b>${baht(cheapest(s))}</b><small class="cn-1day">${w.perDay}</small></span>`}</div></div></a>`).join('')}</div>
     </section>
 
@@ -255,14 +256,18 @@ const indexHTML = () => `<div class="cn-dests cn-dests--guide">${PLACES.map((p, 
     <span class="cn-dest__text"><b>${esc(tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) }))}</b><small>${!f.n ? tr('ยังไม่มีร้านเปิดรับจอง') : tr(f.shops.length === 1 ? '{shops} ร้าน · {n} คัน · {min}–{max}·1' : '{shops} ร้าน · {n} คัน · {min}–{max}', { shops: f.shops.length, n: f.n, min: baht(f.min), max: baht(f.max) })}</small>${f.n ? `<small class="cn-1day">${forOneDay()}</small>` : ''}<em>${esc(c.blurb)}</em></span>
   </a>`; }).join('')}</div>`;
 
+/* the title and h1 the server sent for this page (server/seo.js), in the page's language */
+const words = (p, f = facts(p), l = pageLang()) => cityHead(l, { city: p.name[l], shops: f.shops.length, from: f.min || null });
+
 export default {
+  meta: (route) => { const p = current(route); return p ? { title: words(p).title } : null; },
   head: (sub, app, route) => {
     const p = current(route);
     const forTeam = team(route);
     if (!p) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('เช่ามอเตอร์ไซค์ที่ไหนดี'), sub: tr('ราคา จุดรับรถ รุ่นยอดนิยม และคำถามที่พบบ่อยของทั้ง {n} จุดหมาย ตัวเลขทุกตัวมาจากร้านบน {brand}', { n: PLACES.length, brand: BRAND }) };
     return {
       eyebrow: tr('คู่มือจุดหมาย'),
-      title: tr('เช่ามอเตอร์ไซค์{place}', { place: pickName(p.name.th, p.name.en) }),
+      title: words(p).h1,
       sub: forTeam ? tr('หน้าที่ให้ Google และ AI ค้นเจอ สร้างจากข้อมูลร้านในระบบทั้งหมด และอัปเดตเองเมื่อราคาหรือจำนวนรถเปลี่ยน')
         : tr('ราคา ร้าน จุดรับรถ และคำถามที่พบบ่อย อัปเดตจากข้อมูลร้านจริง'),
     };
@@ -295,7 +300,7 @@ export default {
       const startMap = () => shopMap(box, {
         centre: { at: city.at, name: lang === 'th' ? city.centre : city.en },
         points: f.shops.map((s) => ({ id: s.id, at: s.at, shape: 'pin', title: lang === 'th' ? (s.nameTh ?? s.name) : s.en,
-          html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.score, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : ''],   // text from the shop: escaped (QA M5)
+          html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.reviews ? s.score : 0, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : ''],   // text from the shop: escaped (QA M5)
             price: cheapest(s) == null ? '' : `<small>${T[lang].from}</small><b>${baht(cheapest(s))}</b><small>${T[lang].perDay}</small>` }) })),
       }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box, startMap)); startMap();
       guides(f);

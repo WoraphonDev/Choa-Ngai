@@ -147,7 +147,7 @@ export default {
         <div class="cn-shp__kpi"><span>จอง 30 วัน</span><b>${k.bookings}</b><small class="${diff > 0 ? 'is-up' : ''}">${diff === 0 ? 'เท่าเดือนก่อน' : `${diff > 0 ? '+' : ''}${diff} จากเดือนก่อน`}</small></div>
         <div class="cn-shp__kpi"><span>ยอดจอง 30 วัน</span><b>${satang(k.sales)}</b><small>ค่าคอม ${satang(k.commission)}${Number(k.extended) ? ` · ค่าเช่าส่วนต่อ ${satang(k.extended)}` : ''}</small></div>
         <div class="cn-shp__kpi"><span>ร้านยกเลิก 30 วัน</span><b>${k.shopCancels}</b><small class="${rate > max ? 'is-bad' : ''}">${rate.toFixed(1)}% · เกณฑ์ไม่เกิน ${+max.toFixed(1)}%</small></div>
-        <div class="cn-shp__kpi"><span>คะแนนรีวิว</span><b>${s.shop.reviewScore == null ? '–' : Number(s.shop.reviewScore).toFixed(1)}</b><small>${s.shop.reviewCount} รีวิว</small></div></div>`;
+        <div class="cn-shp__kpi"><span>คะแนนรีวิว</span><b>${s.shop.reviewScore == null || !s.shop.reviewCount ? '–' : Number(s.shop.reviewScore).toFixed(1)}</b><small>${s.shop.reviewCount} รีวิว</small></div></div>`;
     };
     const noteForm = (where) => `<form class="cn-shp__note" data-form="note" data-where="${where}" novalidate>
       ${C.seg('channel', choicePairs('contact_channel'), firstChannel(), { size: 'sm' })}

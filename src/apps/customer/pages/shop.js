@@ -10,7 +10,10 @@ import { shopMap, mapFailed } from '../../../map.js';
 import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, bikesText, rangeText, dDM, dDMY, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { errorText } from '../../../error-words.js';
-import { LANG } from '../../../i18n.js';
+import { LANG, pageLang } from '../../../i18n.js';
+import { translate } from '../../../i18n/translate.js';
+import { PLACES } from '../../../data/places.js';
+import { shopHead } from '../../../seo-titles.js';
 import { publicPath } from '../../../seo-path.js';
 import { SETTINGS, REVIEW_BANDS } from '../../../config.js';
 import { nearbyOf } from '../../../data/nearby.js';
@@ -30,6 +33,8 @@ export function cancelWords(shop) {
 
 
 const current = (route) => store.shop(route?.params?.shop || '');
+/* the title and h1 the server sent for this shop (server/seo.js), in the page's language */
+const words = (shop, l = pageLang()) => shopHead(l, { name: l === 'th' ? shop.nameTh ?? shop.name : translate('en', shop.en || shop.name), city: PLACES.find((p) => p.city === shop.city)?.name[l] ?? cityOf(shop.city).name });
 /** how much cheaper the non-refundable plan is at this shop for a model: the shop's own discount (shop.rate_plans) */
 const nonrefPct = (shop, model) => Math.round(shop.fleet.find((l) => l.model === model)?.planPct?.nonref ?? shop.nonrefPct ?? 10);
 /* bikes one account may have at a shop on the same days (booking.max_open_bikes_per_shop): the server counts its other bookings too */
@@ -73,14 +78,16 @@ const reviewHTML = (r) => `<li class="cn-rev"><div class="cn-rev__who">${C.av({ 
 const BAND_LABEL = { great: () => T('ยอดเยี่ยม 9+'), good: () => T('ดี 7–8.9'), okay: () => T('พอใช้ 5–6.9'), poor: () => T('ต่ำกว่า 5') };
 const LANG_LABEL = { th: 'ภาษาไทย', en: 'English', zh: '中文' };
 /* the map of the shop and the other shops in town (the "where" section, and the pop-up) */
+/* a shop's score in words, beside its name; nothing of the kind before the first review */
+const reviewed = (x, number = false) => (x.reviews ? `${scoreWord(x.score)}${number ? ` ${x.score.toFixed(1)}` : ''} · ${T('{n} รีวิว', { n: x.reviews.toLocaleString() })}` : T('ยังไม่มีรีวิว'));
 const mapOpts = (shop) => {
   const near = store.shops().filter((x) => x.city === shop.city && x.id !== shop.id);
   return {
     centre: { at: cityOf(shop.city).at, name: cityOf(shop.city).centre }, zoom: 14,
     points: [{ id: shop.id, at: shop.at, shape: 'pin', title: shop.name, tone: 'main',
-      html: shopMini({ img: shopCover(shop), name: shop.name, score: shop.score, lines: [`${esc(shop.area)}, ${esc(cityOf(shop.city).name)}`, `${scoreWord(shop.score)} · ${T('{n} รีวิว', { n: shop.reviews })}`, T('ร้านที่คุณกำลังดู')] }) },
+      html: shopMini({ img: shopCover(shop), name: shop.name, score: shop.reviews ? shop.score : 0, lines: [`${esc(shop.area)}, ${esc(cityOf(shop.city).name)}`, reviewed(shop), T('ร้านที่คุณกำลังดู')] }) },
       ...near.map((x) => ({ id: x.id, at: x.at, shape: 'pin', title: x.name, tone: 'soft',
-        html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: x.name, score: x.score, lines: [`${esc(x.area)}, ${esc(cityOf(x.city).name)}`, `${scoreWord(x.score)} · ${T('{n} รีวิว', { n: x.reviews })}`],
+        html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: x.name, score: x.reviews ? x.score : 0, lines: [`${esc(x.area)}, ${esc(cityOf(x.city).name)}`, reviewed(x)],
           price: fromPrice(x) == null ? '' : `<small>${T('เริ่มต้น')}</small><b>${baht(fromPrice(x))}</b><small>${forOneDay()}</small>` }) }))],
   };
 };
@@ -105,7 +112,7 @@ function allReviews(shop, topic = '') {
   const topicN = store.reviewTopics(shop), topicChoices = Object.entries(TOPIC_LABEL()).filter(([k]) => topicN[k] > 0 || k === topic);
   drawer({
     title: T('รีวิว {shop}', { shop: shop.name }),
-    sub: `${scoreWord(shop.score)} ${shop.score.toFixed(1)} · ${T('{n} รีวิว', { n: shop.reviews.toLocaleString() })}`,
+    sub: reviewed(shop, true),
     /* the filters in groups, each name over its chips; how many and the order on one line under them */
     body: C.raw(`<div class="cn-revf">
         ${topicChoices.length ? `<div class="cn-revf__grp" data-topics><p class="cn-revf__cap">${T('หัวข้อรีวิว')}</p>${C.chips([['', T('ทั้งหมด')], ...topicChoices], view.topic, { name: 'topic' })}</div>` : ''}
@@ -273,7 +280,7 @@ function tableHTML(shop, s, avail, sel, days) {
   </div>`;
 }
 
-export const shopParts = { tableHTML, summaryHTML, faqs, onePlan };   // for shop-cards.test.js
+export const shopParts = { reviewed, tableHTML, summaryHTML, faqs, onePlan };   // for shop-cards.test.js
 
 export default {
   head: (sub, app, route) => {
@@ -282,7 +289,7 @@ export default {
     const city = cityOf(shop.city);
     return {
       eyebrow: `${T('ร้านเช่ามอเตอร์ไซค์')} · ${esc(city.name)}${shop.recommended ? T(' · ร้านแนะนำ') : ''}${shop.plus ? ` (${T('ร้านจ่ายเพื่ออันดับที่ดีขึ้น')})` : ''}${shop.isNew ? T(' · ร้านใหม่') : ''}`,
-      title: shop.name,
+      title: words(shop).h1,
       sub: `${esc(shop.area)}, ${esc(city.name)} · ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })} · <span data-hoursline>${esc(hoursLine(shop))}</span> · <button type="button" class="cn-maplink" data-tomap>${T('ดูแผนที่')}</button>`,
       actions: `${C.btn(T('ทักแชตร้าน'), { icon: 'chat', attrs: 'data-chat' })}${C.likeBtn({ kind: 'heart', pressed: store.isSaved(shop.id), label: T('บันทึก'), onLabel: T('บันทึกแล้ว') })}${shareBtn()}`,
     };
@@ -298,7 +305,11 @@ export default {
     sh && shareButton(sh, { url: location.origin + publicPath(LANG, 'shop', shop.id),   // the address search engines and link previews know (server/seo.js)
       title: `${shop.name} · ${T('เช่ามอเตอร์ไซค์{city}', { city: cityOf(shop.city).name })}`, text: T('เจอร้านเช่ารถน่าสนใจบน {brand}', { brand: BRAND }) });
   },
-  meta: (route) => { const shop = current(route); return shop ? { description: `${T('{shop} ร้านเช่ามอเตอร์ไซค์ย่าน{area} {city} คะแนน {score}/10 จาก {n} รีวิว', { shop: shop.name, area: shop.area, city: cityOf(shop.city).name, score: shop.score, n: shop.reviews })} ${shop.desc}` } : {}; },
+  meta: (route) => {
+    const shop = current(route); if (!shop) return {};
+    const about = { shop: shop.name, area: shop.area, city: cityOf(shop.city).name };
+    return { title: words(shop).title, description: `${shop.reviews ? T('{shop} ร้านเช่ามอเตอร์ไซค์ย่าน{area} {city} คะแนน {score}/10 จาก {n} รีวิว', { ...about, score: shop.score, n: shop.reviews }) : T('{shop} ร้านเช่ามอเตอร์ไซค์ย่าน{area} {city}', about)} ${shop.desc}` };
+  },
 
   body: (sub, app, route) => {
     const shop = current(route);

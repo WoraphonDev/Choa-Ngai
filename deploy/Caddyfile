@@ -1,6 +1,6 @@
 # Caddy inside the VPS (deploy/docker-compose.yml): Cloudflare Tunnel brings every request here over plain HTTP,
 # Cloudflare itself holds the HTTPS certificates. Three sites by host name:
-#   {$SITE_HOST}     the customer site /, the API /api, webhooks, the pages search engines read
+#   {$SITE_HOST}     the customer site /, the API /api, webhooks, the pages search engines read (/ is one)
 #   {$PARTNER_HOST}  the shop site /, its API /api/partner, its own sign-in on /api (server/lib/partner-site.js)
 #   {$ADMIN_HOST}    the back office /admin/, its own API /api/admin (docs/FINANCE-PLAN.md ข้อ 3), sign-in on /api
 {
@@ -15,7 +15,7 @@
 # every answer, pages and API alike: no other site may show ours in a frame (clickjacking, QA M4), browsers keep to
 # HTTPS for a year (Cloudflare holds the certificate), files are taken as the type we say, links tell other sites
 # only our address. "?": only where the answer has none, so the API's own stricter rules (server/lib/guard.js) stay
-(safety) {
+(headers) {
 	header {
 		?Content-Security-Policy "frame-ancestors 'none'"
 		?X-Frame-Options DENY
@@ -25,6 +25,10 @@
 		?Permissions-Policy "camera=(self), geolocation=(self), microphone=()"
 		-Server
 	}
+}
+
+(safety) {
+	import headers
 	# no request larger than the largest upload (a 16 MB document, server/lib/documents.js): the rest is refused here,
 	# before it reaches the API (which has its own, smaller limits: server/lib/guard.js sizeLimit, QA audit M2)
 	request_body {
@@ -32,16 +36,20 @@
 	}
 }
 
-(pages) {
+(files) {
 	root * /srv/dist
-	# built files carry a hash in their name, font files their version: cache them for a year; the HTML pages always fresh
-	@hashed path /assets/* /fonts/*.woff2
-	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	@html path *.html / /partner/ /admin/
-	header @html Cache-Control "no-cache"
 	# what the pages may load, as a header too: written by the build from csp.config.js, the same words as in each page
 	import /srv/dist/csp.caddy
 	encode zstd gzip
+}
+
+(pages) {
+	import files
+	# built files carry a hash in their name, font files their version: cache them for a year; the HTML pages always fresh
+	@hashed path /assets/* /fonts/*.woff2
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@html path *.html / /partner/ /admin/ /guide/
+	header @html Cache-Control "no-cache"
 	file_server {
 		hide csp.caddy
 	}
@@ -64,6 +72,23 @@ http://{$SITE_HOST} {
 	handle @seo {
 		reverse_proxy api:8787
 	}
+	# the home page, in the same way. Without an answer in time (the API or the database is down) the built page is sent
+	# instead: handle_errors below
+	handle / {
+		reverse_proxy api:8787 {
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 5s
+			}
+			@down status 5xx
+			handle_response @down {
+				error 502
+			}
+		}
+	}
+	handle /index.html {
+		redir * / 301
+	}
 	handle /sitemap.xml {
 		reverse_proxy api:8787
 	}
@@ -80,9 +105,46 @@ http://{$SITE_HOST} {
 	handle /partner {
 		redir {$PARTNER_URL}/ 302
 	}
-	handle {
-		try_files {path} /index.html
+	# the picture guide (public/guide/): its one address, for search engines too
+	handle /guide {
+		redir * /guide/ 301
+	}
+	@guide path /guide/ /guide/index.html
+	handle @guide {
+		header Link "<https://{$SITE_HOST}/guide/>; rel=\"canonical\""
 		import pages
+	}
+	handle /404.html {
+		error 404
+	}
+	# the built files, and nothing else: the app's own pages are all at / (/#/…) or at an address above, so any other address
+	# is one that does not exist
+	handle {
+		try_files {path} =404
+		import pages
+	}
+	handle_errors {
+		# an answer made here has none of the site's headers yet
+		import headers
+		header Cache-Control "no-cache"
+		# asked again with "only if it changed", a page with a status of its own would come back empty
+		request_header -If-None-Match
+		request_header -If-Modified-Since
+		@home expression `{http.request.orig_uri.path} == "/" && {err.status_code} >= 500`
+		handle @home {
+			import files
+			rewrite * /index.html
+			file_server {
+				status 200
+			}
+		}
+		@missing expression `{err.status_code} == 404`
+		handle @missing {
+			# not (pages): a script that is gone must not be kept for a year as this page
+			import files
+			rewrite * /404.html
+			file_server
+		}
 	}
 }
 

@@ -14,6 +14,7 @@ import { guideOf, subOf, subFacts } from '../../../guides.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { dayPrice } from '../../../page-words.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
+import { subHead } from '../../../seo-titles.js';
 import { onePlural } from '../../../i18n/translate.js';
 import { thaiDate } from '../../../thai-time.js';
 
@@ -24,7 +25,6 @@ const km1 = (km) => (Math.round(km * 10) / 10).toFixed(1);
 /* the page's own words, in the page's language (zh: drafts, as in server/seo.js) */
 const W = {
   th: {
-    districtH: 'เช่ามอเตอร์ไซค์ย่าน{name} {city}', placeH: 'เช่ามอเตอร์ไซค์ใกล้{name}',
     districtLead: 'ร้านเช่าในรัศมี {km} กม. จาก{name} {shops} ร้าน รถ {bikes} คัน ราคารวมสำหรับ 1 วัน {min}–{max} ส่งรถถึงที่พักฟรี {delivery} ร้าน ทุกการจองยืนยันทันที',
     placeLead: 'ร้านที่ใกล้{name}ที่สุด {shops} ร้าน ร้านที่ใกล้สุดห่าง {nearest} กม. เริ่มต้น {min} ราคารวมสำหรับ 1 วัน',
     straight: 'ระยะทั้งหมดเป็นเส้นตรงจาก{name} ระยะทางบนถนนไกลกว่านี้',
@@ -47,7 +47,6 @@ const W = {
     },
   },
   en: {
-    districtH: 'Motorbike rental in {name}, {city}', placeH: 'Motorbike rental near {name}',
     districtLead: '{shops} rental shops within {km} km of {name} have {bikes} bikes between them, at a total price for 1 day of {min} to {max}. {delivery} deliver to where you stay for free. Every booking is confirmed at once.',
     placeLead: 'The {shops} shops nearest to {name}: the nearest is {nearest} km away. From {min}, total price for 1 day.',
     straight: 'All distances are in a straight line from {name}; by road they are longer.',
@@ -70,7 +69,6 @@ const W = {
     },
   },
   zh: {
-    districtH: '{city}{name}摩托车租赁', placeH: '{name}附近摩托车租赁',
     districtLead: '{name} {km} 公里内有 {shops} 家车行、{bikes} 辆摩托车，1 天总价 {min}–{max}，其中 {delivery} 家免费送车到住处。预订即时确认。',
     placeLead: '距{name}最近的 {shops} 家车行，最近的约 {nearest} 公里，1 天总价 {min} 起。',
     straight: '所有距离均为距{name}的直线距离，实际路程更远。',
@@ -97,6 +95,11 @@ const W = {
 const nameIn = (x, l) => (l === 'th' ? x.th : (l === 'zh' && x.zh) || x.en || x.th);
 const shopName = (s, l) => (l === 'th' ? (s.nameTh ?? s.name) : s.en);
 const fromOf = (s) => { const p = s.fleet.filter((x) => !x.closed && x.units > 0).map(dayPrice).filter((x) => x != null); return p.length ? Math.min(...p) : null; };
+/** a shop's score on its card, in the page's language (which may not be the site's: /zh); no number while nobody has reviewed it */
+const NO_REVIEWS = { en: 'No reviews yet', zh: '暂无评价' };
+export const scoreIn = (s, l) => (l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' })
+  : s.reviews ? `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`
+    : `<span class="cn-score cn-score--left cn-score--none cn-score--sm"><span class="cn-score__text"><b>${NO_REVIEWS[l]}</b></span></span>`);
 const isPort = (sub) => sub.kind === 'airport' || sub.kind === 'pier';
 
 function vars(place, sub, f, l) {
@@ -109,7 +112,9 @@ function vars(place, sub, f, l) {
     names: deliver.map((s) => shopName(s, l)).join(l === 'zh' ? '、' : ', '), dmin: baht(f.dmin), dmax: baht(f.dmax), cancel: f.cancel, brand: BRAND,
   };
 }
-const headline = (sub, v, l) => fill(sub.kind === 'district' ? W[l].districtH : W[l].placeH, v);
+/* the title and h1 the server sent for this page (server/seo.js) */
+const words = (place, sub, f, l) => subHead(l, { district: sub.kind === 'district', name: nameIn(sub.name, l), city: place.name[l],
+  shops: f.shops.length, metres: f.nearest == null ? null : f.nearest * 1000, from: f.min || null });
 const faqOf = (sub, f, l) => {
   const q = W[l].q;
   const ids = sub.kind === 'district' ? ['price', 'delivery', 'deposit', 'cancel'] : ['nearest', ...(isPort(sub) ? [f.deliver ? 'portYes' : 'portNo'] : []), 'price', 'deposit'];
@@ -153,7 +158,7 @@ function page(place, g, sub, f, l) {
   return `
     ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
     <section class="cn-arealead" lang="${hl}">
-      <h2>${esc(headline(sub, v, l))}</h2>
+      <h2>${esc(words(place, sub, f, l).h1)}</h2>
       ${f.shops.length ? `<p class="cn-arealead__answer">${esc(fill(district ? w.districtLead : w.placeLead, v))}</p>` : ''}
       ${!district ? `<small class="cn-muted">${icon('info')} ${esc(fill(w.straight, v))}</small>` : ''}
       <div class="cn-areakpis">${keys.map((k, i) => `<div><b>${values[i]}</b><small>${esc(fill(k, v))}</small></div>`).join('')}</div>
@@ -167,7 +172,7 @@ function page(place, g, sub, f, l) {
             <small>${icon('pin')}${esc(spotName(s.areaTh ?? s.area, l))} · ${esc(fill(w.away, { km: km1(km) }))}</small>
             ${l === 'th' ? `<div class="cn-facs">${facList(s.facilities, 2)}</div>` : ''}
             ${!district && (isPort(sub) ? s.facilities.includes('port') : s.facilities.includes('delivery')) ? `<span>${C.tag(fill(isPort(sub) ? w.port : w.delivery, v), 'good')}</span>` : ''}
-            <div class="cn-top__foot">${l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' }) : `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`}
+            <div class="cn-top__foot">${scoreIn(s, l)}
               ${p != null ? `<span class="cn-top__price"><small>${w.from}</small><b>${baht(p)}</b><small class="cn-1day">${w.perDay}</small></span>` : ''}</div></div></a>`; }).join('')}</div>`
       : C.empty('pin', esc(fill(w.none, v)), esc(fill(w.noneSub, v)), `<a class="gk-btn gk-btn--primary" href="#/area/${place.id}">${esc(pickName(place.name.th, place.name.en))}</a>`)}
     </section>
@@ -196,13 +201,14 @@ const params = (route) => ({ place: placeOf(route?.params?.slug), slug: route?.p
 export default {
   /* the destination's districts, places and tips (the API or the sample data) before the page draws: route.data */
   load: (route) => { const { place } = params(route); return place ? guideOf(place.id) : null; },
+  meta: (route) => { const { place, slug } = params(route), sub = subOf(route.data, slug); return place && sub ? { title: words(place, sub, subFacts(sub), pageLang()).title } : null; },
   head: (s, app, route) => {
     const { place, slug } = params(route), sub = subOf(route.data, slug);
     if (!place || !sub) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('ไม่พบหน้านี้') };
     const city = cityOf(place.city);
     return {
       eyebrow: tr('คู่มือจุดหมาย'),
-      title: nameIn(sub.name, LANG),   // plain text: the shell escapes the title (QA M2)
+      title: words(place, sub, subFacts(sub), pageLang()).h1,   // plain text: the shell escapes the title (QA M2)
       sub: esc(sub.kind === 'district' ? tr('ย่านใน{city} · ร้านในรัศมี {km} กม.', { city: pickName(city.th, city.en), km: DISTRICT_KM })
         : tr('{kind} · {city} · ร้านที่ใกล้ที่สุด', { kind: PLACE_KINDS[sub.kind][LANG], city: pickName(city.th, city.en) })),
     };
@@ -232,7 +238,7 @@ export default {
       points: f.near.map(({ shop: x }) => {
         const p = fromOf(x);
         return { id: x.id, at: x.at, label: p != null ? baht(p) : '–', title: shopName(x, l),
-          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.score, lines: [esc(l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l))],   // text from the shop: escaped (QA M5)
+          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.reviews ? x.score : 0, lines: [esc(l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l))],   // text from the shop: escaped (QA M5)
             price: p != null ? `<small>${W[l].from}</small><b>${baht(p)}</b><small>${W[l].perDay}</small>` : '' }) };
       }),
     }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box, startMap)); startMap();

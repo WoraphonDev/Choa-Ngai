@@ -44,8 +44,10 @@ const keep = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catc
 
 /* ---------- the API's shapes → the ones the pages use ---------- */
 const nameOf = (x) => ({ th: x.nameTh, en: x.nameEn, zh: x.nameZh || null });
-const districtOf = (x, city) => ({ kind: 'district', slug: x.slug, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0 });
-const placeOf = (x, city) => ({ kind: x.kind, slug: x.slug, code: x.code || null, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0 });
+/* metres to each open shop, as the database measures them; not told (an older answer, the shop's own form): worked out here */
+const distOf = (x) => (x.shops ? new Map(x.shops.map((s) => [s.shop, s.m])) : null);
+const districtOf = (x, city) => ({ kind: 'district', slug: x.slug, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0, dist: distOf(x) });
+const placeOf = (x, city) => ({ kind: x.kind, slug: x.slug, code: x.code || null, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0, dist: distOf(x) });
 export const tipOf = (x, city) => ({ id: x.id, section: x.section, scope: x.scope, area: x.area || null, lang: x.language, body: x.body, url: x.sourceUrl || null,
   status: x.status || 'published', note: x.reviewNote || null, city, shop: { id: x.shopSlug, name: { th: x.shopNameTh, en: x.shopNameEn } },
   reviewedAt: x.reviewedAt || null, createdAt: x.createdAt || null });
@@ -72,7 +74,8 @@ const fromOf = (s) => lowest(s.fleet.filter((l) => !l.closed && l.units > 0));  
 
 /** the shops a district or place page lists, nearest first, each with { km } from its centre */
 export function shopsFor(sub) {
-  const all = store.shops().filter((s) => s.city === sub.city).map((s) => ({ shop: s, km: kmBetween(sub.at, s.at) })).sort((a, b) => a.km - b.km);
+  const all = store.shops().filter((s) => s.city === sub.city).map((s) => ({ shop: s, km: sub.dist?.has(s.id) ? sub.dist.get(s.id) / 1000 : kmBetween(sub.at, s.at) }))
+    .sort((a, b) => a.km - b.km || a.shop.id.localeCompare(b.shop.id));
   return sub.kind === 'district' ? all.filter((x) => x.km <= DISTRICT_KM) : all.slice(0, NEAREST_SHOPS);
 }
 /** whether a shop brings bikes to a place: airport and pier pick-up (facility port) there, free delivery to your stay near a station */
