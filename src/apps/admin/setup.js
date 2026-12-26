@@ -5,7 +5,7 @@ import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast } from '@gecko-ui-kit/overlays';
 import { api } from '../../remote.js';
-import { addPasskey, turnOnTwoFactor } from '../../login.js';
+import { addPasskey, busySay, turnOnTwoFactor } from '../../login.js';
 import { icon } from '../../ui.js';
 
 const SAY = {
@@ -15,7 +15,7 @@ const SAY = {
   SETUP_CODE_NONE: 'ไม่มีรหัสที่ใช้ได้ของบัญชีนี้ ขอรหัสใหม่จาก admin',
   EMAIL_SIGN_IN_REQUIRED: 'ต้องเข้าสู่ระบบด้วยรหัสทางอีเมลก่อน แล้วใส่รหัสตั้งค่า',
 };
-const say = (e) => (e?.code === 'SETUP_CODE_WRONG' ? `รหัสไม่ถูกต้อง ใส่ได้อีก ${e.body?.left ?? ''} ครั้ง` : SAY[e?.code] || 'ทำไม่สำเร็จ ลองอีกครั้ง');
+const say = (e) => (e?.code === 'SETUP_CODE_WRONG' ? `รหัสไม่ถูกต้อง ใส่ได้อีก ${e.body?.left ?? ''} ครั้ง` : SAY[e?.code] || busySay(e) || 'ทำไม่สำเร็จ ลองอีกครั้ง');
 
 const emailFirst = () => `<h2 class="cn-h3">เข้าด้วยรหัสทางอีเมลก่อน</h2>
   <p class="cn-muted">บัญชีนี้ยังไม่ได้ตั้งวิธีเข้าหลังบ้าน passkey, Google และ LINE ที่มีอยู่ใช้แทนไม่ได้ ออกจากระบบ แล้วเข้าใหม่ด้วยรหัสทางอีเมล</p>

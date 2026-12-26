@@ -450,7 +450,7 @@ DECLARE
 BEGIN
   PERFORM pay.lock_money(ARRAY[p_send]); SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send;
   IF s.status IS DISTINCT FROM 'failed' OR p_refund IS NULL THEN RETURN NULL; END IF;
-  SELECT * INTO m FROM pay.fee_refund_sends x WHERE x.fee_charge_id = s.fee_charge_id AND x.id <> s.id AND x.amount = s.amount AND (x.fee_refund_id, x.part_refund_id) IS NOT DISTINCT FROM (s.fee_refund_id, s.part_refund_id) AND x.status IN ('manual', 'transferred') ORDER BY x.id DESC LIMIT 1;
+  SELECT * INTO m FROM pay.fee_refund_sends x WHERE x.fee_charge_id = s.fee_charge_id AND x.id <> s.id AND x.amount = s.amount AND x.debt_id = s.debt_id AND x.status IN ('manual', 'transferred') ORDER BY x.id DESC LIMIT 1;
   IF m.id IS NULL THEN RETURN NULL; END IF;
   v_ref := (SELECT ref_no FROM booking.bookings WHERE id = s.booking_id);
   IF p_status = 'SUCCEEDED' AND m.status = 'manual' THEN

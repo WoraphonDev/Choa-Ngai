@@ -19,7 +19,7 @@ npm run test:api        # เทสต์ราคา + เทสต์ API ก�
 - ราคาคำนวณที่ server เสมอ (`server/lib/pricing.js` กฎเดียวกับเดโม) หน้าเว็บส่งแค่รุ่น แพ็กเกจ และจำนวน
 - ทุกคำขอทำงานในธุรกรรมที่บอกฐานข้อมูลว่าใครถาม (`app.user_id`) และร้านไหน (`app.shop_id`) Row Level Security จึงกันข้อมูลให้เองแม้โค้ดจะพลาด
 - ฝั่งร้านส่ง header `X-Shop-Id: <uuid ของร้าน>` (ได้จาก `GET /api/me` หรือ `/api/partner/shops`) ผู้ที่ไม่ใช่พนักงานร้านนั้นได้ 403
-- รอแถวที่คนอื่นถืออยู่ไม่เกิน 4 วินาที และรอคำตอบของฐานข้อมูลไม่เกิน 20 วินาที (หลังบ้าน 60) เกินแล้วตอบ 503 `busy` พร้อม `Retry-After: 3` ธุรกรรมนั้นถูกย้อนทั้งหมด ลองใหม่ด้วย `Idempotency-Key` เดิมได้ (`LIMITS` ใน `server/db.js`) · หน้าเว็บที่เซิร์ฟเวอร์สร้างตอบเป็นหน้า 503 ในภาษาของที่อยู่ (`server/lib/trouble.js`)
+- รอแถวที่คนอื่นถืออยู่ไม่เกิน 4 วินาที และรอคำตอบของฐานข้อมูลไม่เกิน 20 วินาที (หลังบ้าน 60) เกินแล้วตอบ 503 `busy` พร้อม `Retry-After: 3` ธุรกรรมนั้นถูกย้อนทั้งหมด ลองใหม่ด้วย `Idempotency-Key` เดิมได้ (`LIMITS` ใน `server/db.js`) · หน้าเว็บที่เซิร์ฟเวอร์สร้างตอบเป็นหน้า 503 ในภาษาของที่อยู่ (`server/lib/trouble.js`) · `/api/auth/*` ตอบเหมือนกัน มี `code: "busy"` ด้วย และผู้ที่กลับมาจาก Google หรือ LINE ได้หน้าที่บอกให้ลองใหม่
 
 ## การล็อกอิน
 
@@ -54,6 +54,8 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | `sms.sign_in_code` | ขอรหัสทาง SMS | เบอร์นั้น (ยังไม่ส่ง รอเลือกผู้ให้บริการ) |
 | `email.account_two_factor` | ลูกค้าเปิดหรือปิดยืนยัน 2 ขั้นตอน (ทีมงานได้ `email.staff_two_factor`) | เจ้าของบัญชี |
 | `email.staff_new_admin` | มีคนได้เป็น admin: เพิ่มใหม่ เลื่อนจาก support หรือเพิ่มกลับ (0122) | admin ทุกคน |
+| `email.staff_team_change` | เพิ่มทีมงานเป็น support หรือเปลี่ยน admin เป็น support (0140) · ใครทำ กับใคร บทบาทอะไร | admin ทุกคน และกระดิ่ง (กระดิ่งมีทุกบทบาท รวมคนที่ได้เป็น admin) |
+| `email.staff_wrong_codes` | บัญชีทีมงานถูกใส่รหัสเข้าสู่ระบบผิดครบ 5 ครั้งใน 15 นาที (0140) · 1 ครั้งต่อช่วง ลองต่อเนื่องไม่หยุดเตือนอีกวันละครั้ง · บอกบัญชี ไม่บอกรหัสที่ใส่ | admin ทุกคน และกระดิ่ง |
 | `email.booking_fee_checking` | เงินเข้าแล้ว รอคนตรวจ ไม่ต้องจ่ายซ้ำ ครั้งเดียวต่อก้อน (0128) | ลูกค้า |
 | `email.staff_new_owner` | ตั้งหรือเปลี่ยนเจ้าของจากเครื่องเซิร์ฟเวอร์ (0123) | admin ทุกคน |
 | `email.staff_admin_way` | บัญชี admin ไหน (รวมเจ้าของ) มีวิธีเข้าเพิ่มหรือถูกลบ มีคนเข้าด้วยรหัสสำรอง หรือสร้างรหัสสำรองชุดใหม่ (0146) | admin ทุกคน |
@@ -341,7 +343,7 @@ POST /api/bookings
 - วันละรอบตั้งแต่ 4:00 น. เวลาไทย ดึงรายการบัญชีทั้งหมดทีละหน้า จับคู่กับ `pay.fee_charges` และ `pay.fee_refund_sends` ไม่แก้เงินหรือการจองเอง · เงินที่เข้าแต่เราไม่เคยรู้ ไปทางตัดสินปกติ · การโต้แย้งจดที่ก้อนนั้นและหยุดการคืนที่ยังไม่ส่ง · ที่เพิ่งเกิดไม่ถึง 1 ชั่วโมงยังไม่นับว่าขาด
 - `GET /api/admin/money/books` (admin) → `{ runs: [{ day, status, startedAt, finishedAt, unread, error, theirs: { payments, refunds, disputes, fees, vat }, ours: { payments, refunds } }], diffs: [{ id, kind, about, type, ours, theirs, ref, since }], more }` · `theirs` และ `ours` เป็นของวันก่อนวันของรอบ · `kind`: `not_here not_there amount state unread new_type`
 - `GET /api/admin/money/alerts` (admin) → `{ alerts: [{ id, kind, what, times, amount, ref, at, sentAt }] }` 100 เรื่องล่าสุด
-- admin ทุกคนได้ `email.staff_money_alert` และกระดิ่ง: เรื่องแรกของแต่ละชนิดส่งทันที ที่ตามมาใน 10 นาทีรวมเป็นฉบับเดียว (การแจ้งปลอม 1 ชั่วโมง) · `kind`: `review refund approval paused dispute books unread stuck decided false_message money_in` · เรื่องเดียวกันแจ้งครั้งเดียว
+- admin ทุกคนได้ `email.staff_money_alert` และกระดิ่ง: เรื่องแรกของแต่ละชนิดส่งทันที ที่ตามมาใน 10 นาทีรวมเป็นฉบับเดียว (การแจ้งปลอม 1 ชั่วโมง) · `kind`: `review refund approval paused dispute books unread stuck decided false_message money_in no_result` · เรื่องเดียวกันแจ้งครั้งเดียว ยกเว้น `no_result` (0140): ส่งคืนแล้วไม่รู้ผลเกิน 1 วัน วันละฉบับ รวมทุกรายการที่ค้าง · `approval` ที่ชนเพดานบอกยอดที่ระบบคืนเองไปแล้ววันนี้และจำนวนที่รอ
 - **ลูกค้าโต้แย้งกับธนาคาร (0127, `server/pay/disputes.js`):** รู้จากการแจ้ง จากการเทียบยอด หรือตอนตรวจก่อนส่งคืน เป็นเรื่องเดียวและแจ้งครั้งเดียว · `GET /refunds` มี `disputes: [{ id, amount, happenedAt, heardAt, heardBy, payment, refunded, going, refundWaits, ref, shop, mode, can }]` ไม่อยู่ในยอดรวม · `refundWaits` = มีการคืนที่หยุดอยู่ ตัดสินที่รายการนั้น · `POST /money/disputes/:id/done` `{ reason }` จบเรื่องที่ไม่มีการคืนค้าง ไม่มีเงินขยับ · `409 refund_waits | not_waiting`
 - **เงินเข้าแล้วแต่ตัดสินไม่สำเร็จ (0128):** เกิน 2 นาทีจากครั้งแรก แจ้งชนิด `money_in` ครั้งเดียว ระบบยังลองต่อ · เงินที่รอคนตรวจ เจ้าของการจองได้ `email.booking_fee_checking` และกระดิ่ง 1 ครั้ง
 - **เงินที่ผู้ให้บริการไม่มี (0128):** ถามด้วยเลขของก้อนอีกครั้งก่อนสรุป · แจ้ง `not_there_used` หรือ `not_there_refund` ไม่ยกเลิกการจองเอง · การคืนหยุดที่ `not_received` และส่งต่อเองเมื่อพบ
