@@ -17,6 +17,7 @@ import { linkTo } from '../../shell.js';
 import { SETTINGS } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
 import { thaiDate } from '../../../thai-time.js';
+import { chooseShop } from '../../../shop-choice.js';
 
 /* a new shop's own rate, from the back office (ค่าคอมของร้านใหม่, 0085): not commission.rate, which the older shops go by. 0: none.
    What the traveller pays the site beside it is not the shop's to see: no rate, no amount (KickRent 3.4) */
@@ -230,7 +231,7 @@ const bindInvites = (root) => root.addEventListener('click', async (e) => {
       ? `<span class="cn-team__mail" aria-hidden="true">${icon('check')}</span><div class="cn-invite__text"><b>${T('เข้าร่วมทีมของ {shop} แล้ว', { shop: esc(inv?.nameTh || '') })}</b>
          <small>${T('เปิดเว็บสำหรับร้านใหม่เพื่อเริ่มใช้งาน')}</small></div><div class="cn-invite__acts"><a class="gk-btn gk-btn--primary gk-btn--sm" href="./#/overview" data-invite-open>${T('ไปที่ร้าน')}</a></div>`
       : `<div class="cn-invite__text"><small>${T('ไม่รับคำเชิญของ {shop} แล้ว', { shop: esc(inv?.nameTh || '') })}</small></div>`;
-    card.querySelector('[data-invite-open]')?.addEventListener('click', (ev) => { ev.preventDefault(); location.replace('./#/overview'); location.reload(); });
+    card.querySelector('[data-invite-open]')?.addEventListener('click', (ev) => { ev.preventDefault(); chooseShop(store.me()?.user.id, store.me()?.shops.find((s) => s.shopId === inv?.shopId)); location.replace('./#/overview'); location.reload(); });
   } catch (err) {
     card.querySelectorAll('button').forEach((x) => { x.disabled = false; });
     toast({ invite_expired: T('คำเชิญนี้หมดอายุแล้ว ขอให้ร้านส่งใหม่'), unknown_invite: T('คำเชิญนี้ถูกยกเลิกหรือตอบไปแล้ว') }[err.code] || errorText(err) || T('ทำรายการไม่สำเร็จ ลองอีกครั้ง'), { warn: true });

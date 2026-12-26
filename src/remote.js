@@ -14,23 +14,38 @@ import { applySponsors } from './data/sponsors.js';
 import { taxState } from './data/tax-invoice.js';
 import { dataMode } from './data-mode.js';
 import { t, LANG } from './i18n.js';
+import { chosenFirst } from './shop-choice.js';
+import { noAnswer, whyOf } from './shop-live.js';
 
 const BUILT = !!import.meta.env?.PROD, DEMO_BUILD = import.meta.env?.VITE_DATA === 'local';
+let sick = false;   // the server answered the last look, and could not
 async function healthy(ms) {
+  sick = false;
   try {
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), ms);
     const r = await fetch('/api/health', { signal: ctl.signal, credentials: 'same-origin' }); clearTimeout(timer);
+    sick = r.status >= 500;
     return r.ok && (await r.json()).ok === true;
   } catch { return false; }
 }
-/* the built site with no API: said plainly, in place of the page, with a button that tries again */
-async function cannotConnect() {
+/* the built site with no API: said plainly, in place of the page, with a button that tries again. The shop site also comes here when the
+   server answers but the shop's data does not come (store.js): an empty shop would look like one with no bookings. why: shop-live.js */
+const online = () => globalThis.navigator?.onLine !== false;
+export async function cannotConnect(why = !online() ? 'offline' : sick ? 'server' : null) {
   const C = await import('@gecko-ui-kit/components');   // only when needed: the seed script loads this file without a browser
   const box = document.getElementById('app') || document.body;
-  box.innerHTML = `<main class="cn-offline">${C.empty('alert', t('เชื่อมต่อระบบไม่ได้ในตอนนี้'), t('ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ'),
+  box.innerHTML = `<main class="cn-offline">${C.empty('alert', t('เชื่อมต่อระบบไม่ได้ในตอนนี้'), PARTNER && why === 'server' ? t('ระบบของเราขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่ ข้อมูลของร้านยังอยู่ครบ')
+    : t('ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ'),
     `<button type="button" class="gk-btn gk-btn--primary" data-retry>${t('ลองอีกครั้ง')}</button>`)}</main>`;
   box.querySelector('[data-retry]').addEventListener('click', () => location.reload());
   document.title = t('เชื่อมต่อระบบไม่ได้ในตอนนี้');
+  if (PARTNER) setInterval(async () => { if (await healthy(6000)) location.reload(); }, 10_000);   // the server is back: the page opens by itself
+}
+/* the shop site opening while the server hangs: words on the page instead of a white one, and after a while the way to try again */
+if (PARTNER && typeof document !== 'undefined') {
+  const app = () => document.getElementById('app'), empty = () => app() && !app().querySelector('.gk-top, .cn-offline');
+  setTimeout(() => { if (empty()) app().innerHTML = `<main class="cn-offline"><p class="cn-busy"><span>${t('กำลังเปิด…')}</span></p></main>`; }, 1500);
+  setTimeout(() => { if (app() && !app().querySelector('.gk-top, [data-retry]')) cannotConnect(); }, 25_000);
 }
 async function detect() {
   if (typeof location === 'undefined') return false;   // no browser (the seed script loads the store): the sample data
@@ -52,21 +67,25 @@ let reauth = null;
 /** the person closed that box: nothing was done, and there is nothing to tell them */
 export const quiet = (e) => e?.code === 'reauth_cancelled';
 export const onReauth = (fn) => { reauth = fn; };
+/* a request nobody answered (or the server could not): the shop site looks whether the rest of what it shows still loads (store.js) */
+let unanswered = () => {};
+export const onUnanswered = (fn) => { unanswered = fn; };
 
 /** fetch /api/<path> as JSON with the session cookie; errors become ApiError { status, code }.
     403 reauth_required: confirm it is you (src/reauth.js), then the same request once more */
 export async function api(path, { method = 'GET', body, shop, key, again = false } = {}) {
-  const r = await fetch(`/api${path}`, {
+  const sending = fetch(`/api${path}`, {
     method, credentials: 'same-origin',
     headers: { ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }), ...(shop && { 'x-shop-id': shop }), ...(key && { 'idempotency-key': key }) },
     body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,   // a FormData: files (shop photos)
   });
+  const r = await sending.catch((e) => { unanswered(e); throw e; });
   const json = await r.json().catch(() => ({}));
   if (r.status === 403 && json?.error === 'reauth_required' && reauth && !again) {
     if (await reauth({ path, method })) return api(path, { method, body, shop, key, again: true });
     throw new ApiError(403, { error: 'reauth_cancelled' });
   }
-  if (!r.ok) throw new ApiError(r.status, json);
+  if (!r.ok) { const e = new ApiError(r.status, json); if (noAnswer(e)) unanswered(e); throw e; }
   return json;
 }
 
@@ -113,7 +132,20 @@ if (REMOTE) await Promise.all([api('/settings').then((r) => { applySettings(r.se
   api('/choices').then((r) => applyChoices(r.choices), () => {}),
   /* the sponsors showing today (หลังบ้าน › ผู้สนับสนุน): only the customer site shows them; none when the call fails */
   ...(PARTNER || ADMIN ? [] : [api('/sponsors').then((r) => applySponsors(r.sponsors, LANG), () => applySponsors([]))])]);
-export let me = REMOTE ? await api('/me').then((r) => (r.user ? r : null), () => null) : null;
+/** the person as the server knows them, the shop this tab shows first of their shops (shop-choice.js). null: signed out.
+    shopGone: this tab showed a shop they are not in the team of any more, and what it was called */
+export const whoAmI = async () => { const r = await api('/me'); return r.user ? inOrder(r) : null; };
+export const inOrder = (m) => { const { shops, gone } = chosenFirst(m.user.id, m.shops, undefined, { keep: PARTNER }); return { ...m, shops, shopGone: gone }; };
+/* the shop site does not take "no answer" for "signed out": it would offer someone with a shop to apply for one */
+const meOrStop = async (tries = 2) => {
+  try { return await whoAmI(); } catch (e) {
+    if (!PARTNER || !noAnswer(e)) return null;
+    if (tries) { await new Promise((ok) => { setTimeout(ok, 1500); }); return meOrStop(tries - 1); }
+    await cannotConnect(whyOf(e, online()));
+    return new Promise(() => {});
+  }
+};
+export let me = REMOTE ? await meOrStop() : null;
 
 /** which side's signed-in data this page may ask for: both on one address, else only its own (the server refuses the rest) */
 export const SHOP_SIDE = !config.partnerUrl || PARTNER, GUEST_SIDE = !config.partnerUrl || !PARTNER;

@@ -30,6 +30,23 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
   const done = (id, { payload, ...fields }) => worker`update sys.outbox set ${worker({ ...fields, ...(payload ? { payload: worker.json(payload) } : {}) })} where id = ${id}`;
   const clean = (payload) => (scrub ? Object.fromEntries(Object.entries(payload).filter(([k]) => !SECRETS.includes(k))) : payload);
 
+  /* a link to the shop site says which shop it is about, when someone in its team works for another shop too: their page may be open
+     as that one (src/shop-choice.js). Everybody else's links stay as they were */
+  const SHOP_IN = ['booking.bookings', 'tour.bookings', 'booking.complaints', 'shop.shop_invites'];
+  const shopOfRow = async ({ eventType, aggregateType: of, aggregateId: id, payload }) => {
+    if (!eventType.startsWith('email.')) return null;
+    const name = payload.shopName || payload.shop;   // a letter to one person of the team names the shop only by its name
+    const which = of === 'shop.shops' ? worker`s.id = ${id}` : SHOP_IN.includes(of) ? worker`s.id = (select shop_id from ${worker(of)} where id = ${id})`
+      : of === 'core.users' && typeof name === 'string' ? worker`${name} in (s.name_th, s.name_en) and exists (select 1 from shop.shop_members m where m.shop_id = s.id and m.user_id = ${id} and m.archived_at is null)` : null;
+    if (!which) return null;
+    const found = await worker`
+      select s.slug from shop.shops s
+      where ${which}
+        and exists (select 1 from shop.shop_members m join shop.shop_members o on o.user_id = m.user_id and o.shop_id <> m.shop_id and o.archived_at is null
+                    where m.shop_id = s.id and m.archived_at is null)`;
+    return found.length === 1 ? found[0].slug : null;
+  };
+
   async function deliver(row) {
     const { id, eventType, payload, attempts } = row;
     if (payload.expiresAt && new Date(payload.expiresAt) < new Date()) {
@@ -38,7 +55,7 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
     }
     try {
       const send = senderOf(eventType);   // a raw sender (work, not a message: 'pms.') gets the payload as it is
-      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl, partnerUrl }), { key: `chounngang-outbox-${id}`, type: eventType });
+      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl, partnerUrl, shop: await shopOfRow(row) }), { key: `chounngang-outbox-${id}`, type: eventType });
       await done(id, { publishedAt: new Date(), lastError: null, payload: { ...clean(payload), ...(sentId ? { sentId } : {}) } });
       return 'sent';
     } catch (e) {
@@ -65,7 +82,7 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
         for update skip locked)
       update sys.outbox o set attempts = o.attempts + 1, next_attempt_at = now() + ${LEASE}::interval
       from due where o.id = due.id
-      returning o.id, o.event_type, o.payload, o.attempts`;
+      returning o.id, o.event_type, o.payload, o.attempts, o.aggregate_type, o.aggregate_id`;
     const results = await Promise.all(rows.map((r) => deliver(r).then((result) => ({ id: r.id, result }))));
     return results;
   }

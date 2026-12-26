@@ -1267,6 +1267,28 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 /* a suspended shop (src/apps/partner/suspended-bar.js): the kit's banner under the top bar, lined up with the page, and its details window */
 .cn-suspended { padding-inline: 4px calc(28px + var(--gk-safe-r, 0px)); margin-bottom: 8px; }
 .cn-suspended .gk-al__box { border-radius: var(--gk-r-lg); border-width: 1px; flex-wrap: nowrap; padding-inline: 16px; }   /* the icon stays beside the text when it wraps */
+/* the shop site: the shop's data cannot be loaded (live-bar.js). It stays in sight under the top bar */
+.cn-livebar { position: sticky; z-index: 19; }
+:is(.cn-livebar, .cn-otherbar) .gk-al__body .gk-btn { margin-inline-start: 8px; }
+.cn-livebar .gk-al__box { box-shadow: var(--gk-shadow-2, 0 6px 20px rgb(0 0 0 / .08)); }
+/* someone in the teams of two shops or more: the shop that is open, in the top bar; on phones a row of its own under it (shop-switch.js) */
+.cn-shopbtn { order: -1; flex: 0 1 auto; margin-right: auto; min-width: 0; max-width: 260px; height: 44px; padding: 0 12px; gap: 10px; border-radius: 14px; justify-content: flex-start; }
+.cn-shopbtn__txt { display: grid; min-width: 0; text-align: start; line-height: 1.25; }
+.cn-shopbtn__txt :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-shopbtn__txt small { font-size: .75rem; font-weight: 500; color: var(--gk-ink-2); }
+.cn-shopbtn > :is(.gk-ico, i) { flex: none; }
+.cn-shopbtn__more { display: grid; rotate: 90deg; opacity: .6; }
+.cn-shops .cn-pick { max-height: min(60vh, 420px); overflow-y: auto; }
+.cn-pickpop.cn-shops:not(:has(.cn-pick--cur)) { width: min(362px, calc(100vw - 28px)); }
+:is(.cn-otherbar, .cn-livebar) .gk-al__ic { flex: none; min-width: 26px; }
+@media (max-width: 760px) { :is(.cn-livebar, .cn-otherbar) .gk-al__body .gk-btn { display: flex; width: fit-content; margin: 8px 0 0; } }
+@media (max-width: 760px) {
+  .cn-manyshops .gk-top__in { height: auto; flex-wrap: wrap; row-gap: 8px; }
+  .cn-manyshops .gk-top__in .gk-search { flex: 1 1 0; }
+  .cn-shopbtn { order: 9; flex: 1 0 100%; max-width: none; height: 40px; }
+  .cn-shopbtn__txt { flex: 1; display: flex; align-items: baseline; gap: 8px; }
+  .cn-shopbtn__txt small { flex: none; }
+}
 @media (max-width: 760px) { .cn-suspended { padding-inline: calc(14px + var(--gk-safe-l, 0px)) calc(14px + var(--gk-safe-r, 0px)); } }
 .cn-susp { display: grid; gap: 14px; }
 .cn-susp__why { margin: 0; padding: 10px 12px; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); border: 1px solid var(--gk-line); overflow-wrap: anywhere; }
