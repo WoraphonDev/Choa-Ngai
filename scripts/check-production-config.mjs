@@ -2,12 +2,17 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { feeProvider } from '../server/lib/holds.js';
+import { siteKind } from '../server/lib/site-kind.js';
+import { payProblems } from '../server/pay/provider.js';
 
 /* env values the API reads before a setting the team changes in the back office (server/routes/customer.js): the tests
    raise the booking limits with them (scripts/db/test-api.sh). Set in production, a change under หลังบ้าน ›
    ค่าตั้งค่ากลาง would quietly do nothing. server/test/production-config.test.js finds them in the server's source */
 const REPLACES = { BOOKING_MAX_OPEN: 'booking.max_open_bookings', BOOKING_MAX_OPEN_BIKES: 'booking.max_open_bikes',
   BOOKING_MAX_OPEN_BIKES_PER_SHOP: 'booking.max_open_bikes_per_shop' };
+
+/* the payment provider's (server/pay/): the API's alone */
+const BEAM = ['BEAM_MODE', 'BEAM_MERCHANT_ID', 'BEAM_API_KEY', 'BEAM_WEBHOOK_KEY', 'BEAM_WEBHOOK_KEY_OLD'];
 
 /* service: 'all' checks deploy/.env as a whole (the default); 'api' and 'admin' check what one container was given
    (deploy/docker-compose.yml): each must hold its own settings and not the other's (QA M15) */
@@ -26,10 +31,11 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   if (env.NODE_ENV !== 'production') errors.push('NODE_ENV must be production');
   if (env.DEV_LOGIN === '1') errors.push('DEV_LOGIN must be off');
   if (env.OUTBOX === 'off') errors.push('OUTBOX must be enabled');
+  if (siteKind(env) === 'unknown') errors.push('SITE_KIND is empty or trial, and trial never at an address customers use (kickrent.com, www, partner, admin)');
   const notHere = (keys, why) => { for (const key of keys) if (env[key]?.trim()) errors.push(`${key} must not be set ${why}`); };
   if (service === 'admin') {
     notHere(['DATABASE_URL', 'DATABASE_WORKER_URL', 'PMS_SECRET_KEY', 'PIN_HASH_KEY', 'RESEND_API_KEY', 'GOOGLE_CLIENT_SECRET',
-      'LINE_CHANNEL_SECRET', 'STRIPE_CHECKOUT_KEY', 'STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD'], 'in the back office container');
+      'LINE_CHANNEL_SECRET', 'STRIPE_CHECKOUT_KEY', 'STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', ...BEAM], 'in the back office container');
     return adminChecks(env, errors, warnings, httpsUrl, requireValue);
   }
   if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD',
@@ -83,7 +89,9 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   /* closed for the launch (server/lib/switches.js, KickRent spec 3.9, 3.11 and 3.14 no. 17): opening any needs work first */
   for (const key of ['PMS_LINKS', 'SELL_PLANS', 'SHOP_PAYOUTS', 'INVOICE_CHECKOUT']) if (env[key]?.trim()) errors.push(`${key} must not be set: it is not ready for real shops yet`);
   /* nobody to take the booking fee: the API stops at start (server/lib/holds.js feePaymentsFrom). True of every setting until Beam is in */
-  if (!feeProvider({ ...env, NODE_ENV: 'production' })) errors.push('FEE_PAYMENTS names no payment provider that is ready: bookings cannot be paid, so the API will not start (simulate is for test machines only)');
+  if (!feeProvider({ ...env, NODE_ENV: 'production' })) errors.push('FEE_PAYMENTS names no payment provider that is ready: bookings cannot be paid, so the API will not start (simulate and beam-mock are for test machines only)');
+  for (const problem of payProblems(env)) if (!problem.startsWith('SITE_KIND') && !problem.startsWith('FEE_PAYMENTS')) errors.push(problem);   // those two are said above
+  if (BEAM.some((key) => env[key]?.trim()) && env.FEE_PAYMENTS?.trim() !== 'beam') warnings.push('BEAM_* is set and not used: FEE_PAYMENTS is not beam');
   if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');
   stripe(env, errors, [['STRIPE_CHECKOUT_KEY', 'STRIPE_CHECKOUT_MODE'], ['STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_MODE']]);
   for (const [key, setting] of Object.entries(REPLACES)) {   // 0 or not a number: the API takes the setting

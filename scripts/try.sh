@@ -41,6 +41,8 @@ card() {
   เปิดสามฝั่งพร้อมกันคนละแท็บได้ แต่ละฝั่งจำบัญชีของตัวเอง
   ลิงก์หลังบ้านใช้กับ Chrome, Edge หรือ Firefox
 
+  จ่ายค่าจอง: กดจ่ายแล้วจะไปหน้าจ่ายเงินจำลอง เลือกได้ว่าจ่ายผ่าน ไม่ผ่าน หรือจ่ายช้า
+  ยกเลิกแล้วคืนเงิน: คืนจำลองเสร็จเองในไม่กี่วินาที ดูได้ที่หลังบ้าน › เงินที่ต้องคืน
   ไม่มีเงินจริง ไม่มีอีเมลส่งออก · ข้อมูลที่ลองไว้ยังอยู่เมื่อเปิดครั้งหน้า
 ────────────────────────────────────────────────────────────
 MSG
@@ -148,12 +150,17 @@ if ! quietly scripts/db/local-db.sh migrate > "$LOGS/migrate.log" 2>&1; then
   tail -5 "$LOGS/migrate.log" >&2
   stop_with "ปรับฐานข้อมูลให้ตรงกับโค้ดใหม่ไม่ได้ ข้อมูลเดิมยังอยู่ · เริ่มใหม่จากข้อมูลตัวอย่างได้ด้วย:  bash \"$ROOT/scripts/try.sh\" --fresh"
 fi
+# the booking fee is paid on the pretend payment page (mock-beam/page.js): the back office's switches for taking and for giving back start off, and are put on here once, while nobody has
+# ever changed them (updated_at is empty until then). Turned off there later, one stays off
+if ! quietly psql -X -q -v ON_ERROR_STOP=1 -h localhost -p "$DB_PORT" -U postgres -d chounngang -c "update sys.settings set value = 'true' where key in ('money.collect_on', 'money.send_on') and updated_at is null" > "$LOGS/collect.log" 2>&1; then
+  tail -5 "$LOGS/collect.log" >&2; stop_with "เปิดการรับและคืนค่าจองแบบจำลองไม่ได้ · บันทึกอยู่ที่ $LOGS/collect.log"
+fi
 grep -q '^  รัน' "$LOGS/migrate.log" && say "โค้ดใหม่กว่าข้อมูล ปรับฐานข้อมูลให้แล้ว ข้อมูลที่ลองไว้ยังอยู่"
 
 # ---------- เซิร์ฟเวอร์ ----------
 # env -i: nothing set on this computer reaches them, so no real key can. Only what is listed here
 CLEAN=(env -i "PATH=$PATH" "HOME=$HOME" "TMPDIR=${TMPDIR:-/tmp}" LANG=en_US.UTF-8)
-SHARED=(DEV_LOGIN=1 FEE_PAYMENTS=simulate PAYMENTS=off "BETTER_AUTH_URL=http://localhost:$WEB" BETTER_AUTH_SECRET=only-for-trying-the-site-on-this-computer-0000
+SHARED=(DEV_LOGIN=1 FEE_PAYMENTS=beam-mock PAYMENTS=off "BETTER_AUTH_URL=http://localhost:$WEB" BETTER_AUTH_SECRET=only-for-trying-the-site-on-this-computer-0000
   "TRUSTED_ORIGINS=http://127.0.0.1:$WEB,http://admin.localhost:$WEB" "UPLOAD_DIR=$HOME_DIR/uploads"
   "DATABASE_URL=postgres://chounngang_api:dev@localhost:$DB_PORT/chounngang" "DATABASE_WORKER_URL=postgres://chounngang_worker:dev@localhost:$DB_PORT/chounngang"
   "DATABASE_ADMIN_URL=postgres://chounngang_admin:dev@localhost:$DB_PORT/chounngang")

@@ -67,6 +67,10 @@ http://{$SITE_HOST} {
 	handle /uploads/* {
 		reverse_proxy api:8787
 	}
+	# where the payment provider's page sends a traveller, on to the booking's own page (server/routes/pay-link.js)
+	handle /pay/back/* {
+		reverse_proxy api:8787
+	}
 	# the pages search engines and AI read, made by the API from the database (server/seo.js)
 	@seo path_regexp seo ^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+|help))?/?$
 	handle @seo {
@@ -144,6 +148,11 @@ http://{$SITE_HOST} {
 				status 200
 			}
 		}
+		# back from paying while the API is down: the site opens all the same, says so, and tries again
+		@payback expression `{http.request.orig_uri.path}.startsWith("/pay/back/") && {err.status_code} >= 500`
+		handle @payback {
+			redir * /#/trips 302
+		}
 		@missing expression `{err.status_code} == 404`
 		handle @missing {
 			# not (pages): a script that is gone must not be kept for a year as this page
@@ -197,6 +206,10 @@ Disallow: /
 
 http://{$ADMIN_HOST} {
 	import safety
+	# what the payment provider and shops' PMS send goes to the main address
+	handle /api/webhooks/* {
+		respond 404
+	}
 	handle /api/admin/* {
 		reverse_proxy admin:8789
 	}

@@ -21,7 +21,7 @@ export async function world({ storage } = {}) {
   const u = new URL(process.env.DATABASE_URL); u.username = 'postgres'; u.password = '';
   const owner = connect(u.href, { max: 4 });
   const auth = createAuth({ workerUrl: process.env.DATABASE_WORKER_URL, worker, baseURL: 'http://localhost:5192', secret: SECRET, devLogin: true, log: { info: () => {} } });
-  const make = (env = {}) => createApp({ sql, worker, auth, devLogin: true, siteUrl: 'http://localhost:5192', log: quiet, ...(storage && { storage }), env: { ...process.env, ...env } });
+  const make = (env = {}, more = {}) => createApp({ ...more, sql, worker, auth, devLogin: true, siteUrl: 'http://localhost:5192', log: quiet, ...(storage && { storage }), env: { ...process.env, ...env } });
   const app = make(), limited = make(REAL_LIMITS), admin = createAdminApp({ db: adminDb, secret: SECRET, devLogin: true, log: quiet, ...(storage && { storage }) });
   const call = async (a, path, { token, shop, key, ...init } = {}) => {
     const res = await a.request(path, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }), ...(key && { 'idempotency-key': key }) }, body: init.body && JSON.stringify(init.body) });
@@ -84,10 +84,12 @@ export async function world({ storage } = {}) {
     if (s.value !== value) { const r = await adm(`/settings/${key}`, { method: 'PUT', body: { value, reason: 'ทดสอบการกันรถ', rowVersion: s.rowVersion } }); assert.equal(r.status, 200, r.text); }
     return s.value;
   };
+  /** this admin has been one for `days` (0122: only the database sets it, so it is moved past its triggers) */
+  const adminFor = (id, days = 30) => owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update core.platform_staff set admin_since = clock_timestamp() - make_interval(secs => ${days * 86400}) where user_id = ${id} and admin_since is not null`; });
   const close = async () => {
     if (shops.length) await owner`update shop.shops set status = 'closed', closed_at = now() where id = any(${shops}::uuid[])`;
     await Promise.all([sql.end(), worker.end(), adminDb.end(), owner.end()]);
     await auth.close();
   };
-  return { sql, worker, owner, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, close };
+  return { sql, worker, owner, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, adminFor, close };
 }

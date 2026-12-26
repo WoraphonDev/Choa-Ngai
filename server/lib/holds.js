@@ -7,23 +7,34 @@
      and emails     the same function writes the one email about it; createHoldSweep runs it on a quiet site too
      who confirms   booking.confirm_paid, on the worker's connection (routes/fee-payment.js). Nothing else can */
 import { fail } from './errors.js';
+import { payProblems } from '../pay/provider.js';
+import { checkSiteKind, siteKind } from './site-kind.js';
 
 /* ---------- who takes the booking fee ----------
-   FEE_PAYMENTS names it. "simulate" pretends a payment, for a test machine; there is no real one yet (Beam: round 1,
-   part 5), and add its name to REAL when there is. No name, or one that may not run here: null, and nothing can be booked. */
+   FEE_PAYMENTS names it. "simulate" pretends a payment and "beam-mock" a whole provider, both for a developer's machine; the
+   names in REAL take money, and there is none yet: put one there the day it may. No name, one that may not run here, or one whose
+   settings are wrong (pay/provider.js): null, and nothing can be booked. real: for the tests, which must know what happens on that day */
 const REAL = [];
-/** a machine real customers use: said so by NODE_ENV, or known by its address should that be forgotten */
-export const realSite = (env = process.env) => env.NODE_ENV === 'production'
-  || ['PUBLIC_URL', 'BETTER_AUTH_URL', 'PARTNER_URL'].some((k) => { try { return /(^|\.)kickrent\.com$/i.test(new URL(env[k]).hostname); } catch { return false; } });
-export function feeProvider(env = process.env) {
+/** a machine set up as the one real customers use, a trial one included (lib/site-kind.js): nothing is pretended there */
+export const realSite = (env = process.env) => siteKind(env) !== 'dev';
+export function feeProvider(env = process.env, real = REAL) {
   const name = String(env.FEE_PAYMENTS || '').trim();
   if (name === 'simulate') return realSite(env) ? null : 'simulate';
-  return REAL.includes(name) ? name : null;
+  return (name === 'beam-mock' || real.includes(name)) && !payProblems(env).length ? name : null;
+}
+/** can a booking fee be asked for this minute? Asked before any bike is held: with the provider away or the team's stop pressed
+    (money.collect_on) nobody could pay for it. pay: the provider as it was opened at start */
+export async function mayCollect(tx, { env = process.env, pay = null } = {}) {
+  const name = feeProvider(env);
+  if (name === 'simulate') return true;
+  return !!name && !!pay && (await tx`select pay.collecting() as is_on`)[0].isOn;
 }
 /** at start: a real site with nobody to take the fee must not open. It could only hold bikes nobody can pay for, or give
-    bookings away */
-export function feePaymentsFrom(env = process.env) {
-  const name = feeProvider(env);
+    bookings away. Nor one whose provider is set wrong: a developer's machine alone goes on, and takes no fee */
+export function feePaymentsFrom(env = process.env, real = REAL) {
+  checkSiteKind(env);
+  const wrong = payProblems(env), name = feeProvider(env, real);
+  if (wrong.length && realSite(env)) throw new Error(`The payment provider is set wrong: the API does not start on a real or a trial site so. ${wrong.join(' · ')}`);
   if (!name && realSite(env)) {
     throw new Error('No payment provider for the booking fee: the API does not start on a real site without one, because no booking could be paid. '
       + `FEE_PAYMENTS ${String(env.FEE_PAYMENTS || '').trim() === 'simulate' ? 'is "simulate", which only a test machine may use' : 'names none that is ready'}. Round 1 opens with Beam (deploy/README.md)`);

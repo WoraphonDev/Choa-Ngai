@@ -11,5 +11,7 @@ output
 docs
 .claude
 deploy
+# the pretend Beam is for tests and a developer's machine: never in an image
+mock-beam
 **/.DS_Store
 *.log

@@ -9,6 +9,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { toast, drawer } from '@gecko-ui-kit/overlays';
 import { adm, satang, when, day, tagOf, BOOKING, pager, note } from '../lib.js';
+import { REASONS } from './refunds.js';
 import { linkTo } from '../../shell.js';
 import { BRAND, esc, icon } from '../../../ui.js';
 import { openCustomer } from './customers.js';
@@ -86,6 +87,8 @@ const noteLine = (n) => ({ at: n.createdAt, team: true,
   html: `${n.kind === 'chat_view' ? `เปิดดูแชต · เหตุผล: ${esc(n.body)}` : `บันทึก: ${esc(n.body)}`}<small>${esc(n.staff)} (ทีมงาน) · ${when(n.createdAt)}</small>` });
 /* new dates with a lower booking fee, taken without the difference (0114): the shop has no such line */
 const keptLine = (k) => ({ at: k.createdAt, team: false, html: `เลื่อนวันโดยไม่รับส่วนต่างค่าจอง ${satang(k.keptAmount)}<small>${when(k.pickWas)} – ${when(k.returnWas)} → ${when(k.pickAt)} – ${when(k.returnAt)} · จ่ายแล้ว ${satang(k.paidAmount)} คงเดิม · ค่าจองของวันใหม่ ${satang(k.feeAmount)} · ลูกค้าเลือกเอง ร้านไม่เห็น · ${when(k.createdAt)}</small>` });
+/** where a refund of this booking is by now (pay.refund_items): the amounts are for the team, the reasons too */
+const refundParts = (r) => `<small class="cn-muted">${(r.parts?.length ? r.parts : [{ state: 'going', amount: r.amount }]).map((x) => `${{ done: 'ส่งคืนแล้ว', going: 'กำลังคืน', pretend: 'จ่ายจำลอง ไม่มีเงินจริง' }[x.state] ?? `ยังส่งไม่ได้: ${REASONS[x.reason]?.[0] ?? x.reason}`} ${satang(x.amount)}`).join(' · ')}</small>`;
 const historyHTML = (events, notes, kept = []) => [...events.map(eventLine), ...kept.map(keptLine), ...notes.map(noteLine)]
   .sort((x, y) => new Date(x.at) - new Date(y.at))
   .map((l) => `<li class="${l.team ? 'is-team' : ''}"><i aria-hidden="true"></i><div>${l.html}</div></li>`).join('');
@@ -211,7 +214,7 @@ export const bookingPage = {
           ...(s.dateChanges || []).map((d) => [{ awaiting_payment: 'รอจ่ายส่วนต่าง', paid: 'จ่ายส่วนต่างแล้ว', expired: 'ส่วนต่างหมดเวลา', cancelled: 'เลิกขอเปลี่ยนวัน' }[d.status],
             `${satang(d.dueAmount)} <small class="cn-muted">เปลี่ยนเป็น ${when(d.pickAt)} – ${when(d.returnAt)}${d.status === 'awaiting_payment' ? ` · จ่ายก่อน ${when(d.expiresAt)} วันเดิมยังมีผล` : ''}</small>`]),
           ...(s.extensions || []).map((x) => ['คำขอเช่าต่อ', `${EXT[x.status]} · ${satang(x.totalAmount)} <small class="cn-muted">ต่อ ${x.days} วัน${x.overDays ? ` + เกินวันฟรี ${x.overDays} วัน` : ''} กำหนดคืน ${when(x.returnAt)} (เดิม ${when(x.fromAt)}) · ขอเมื่อ ${when(x.createdAt)}${x.endedAt ? ` · จบ ${when(x.endedAt)}` : ''}</small>`]),
-          s.bookingFee?.paidAt && ['cancelled', 'no_show'].includes(b.status) && ['ค่าจองที่ต้องคืน', b.movedToBookingId ? 'ไปกับการจองใหม่' : s.feeRefund ? `<b>${satang(s.feeRefund.amount)}</b> <small class="cn-muted">(ยังไม่ได้โอน)</small>` : 'ไม่คืน'],
+          s.bookingFee?.paidAt && ['cancelled', 'no_show'].includes(b.status) && ['ค่าจองที่ต้องคืน', b.movedToBookingId ? 'ไปกับการจองใหม่' : s.feeRefund ? `<b>${satang(s.feeRefund.amount)}</b> ${refundParts(s.feeRefund)}` : 'ไม่คืน'],
           b.freeCancelUntil && ['ยกเลิกฟรีถึง', when(b.freeCancelUntil)],
         ])}</section>
         <section class="gk-card cn-bk3__hist"><h2 class="cn-h3">ประวัติและบันทึกทีมงาน</h2><ol class="cn-bkhist" data-hist>${historyHTML(events, notes, s.feeKept)}</ol>

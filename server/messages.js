@@ -12,6 +12,7 @@ import { translate } from '../src/i18n/with-dicts.js';
 import { payoutsOpen, plansOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
+import { REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -546,14 +547,14 @@ const TEMPLATES = {
   }) : langOf(p) === 'en' ? {
     subject: `Booking confirmed ${p.ref} · ${p.shop.name} · ${day(p.pickAt, 'en')}–${day(p.returnAt, 'en')}`,
     preheader: `${p.shop.name} · pick-up ${when(p.pickAt, 'en')}`,
-    headline: 'Your booking is confirmed',
-    intro: `${p.shop.name} has your bike ready.`,
+    headline: p.late ? 'We received your payment. Your booking is confirmed' : 'Your booking is confirmed',
+    intro: p.late ? `Your payment came in after the time to pay, and the bikes were still free, so we confirmed your booking at ${p.shop.name}. You do not need to pay the booking fee again.` : `${p.shop.name} has your bike ready.`,
     rules: true, safe: true,
   } : {
     subject: `ยืนยันการจอง ${p.ref} · ${p.shop.name} · ${day(p.pickAt)}–${day(p.returnAt)}`,
     preheader: `${p.shop.name} · รับรถ ${when(p.pickAt)}`,
-    headline: 'การจองของคุณได้รับการยืนยันแล้ว',
-    intro: `${withShopWord(p.shop.name)} เตรียมรถไว้ให้คุณแล้ว`,
+    headline: p.late ? 'ได้รับเงินแล้ว ยืนยันการจองให้คุณแล้ว' : 'การจองของคุณได้รับการยืนยันแล้ว',
+    intro: p.late ? `เงินของคุณเข้าหลังหมดเวลาจ่าย แต่รถยังว่างอยู่ เราจึงยืนยันการจองที่${withShopWord(p.shop.name)}ให้คุณแล้ว ไม่ต้องจ่ายค่าจองอีก` : `${withShopWord(p.shop.name)} เตรียมรถไว้ให้คุณแล้ว`,
     rules: true, safe: true,
   }),
   'email.booking_dates_changed': (p, ctx) => {
@@ -593,7 +594,7 @@ const TEMPLATES = {
       return taxMail(p, {
         subject: en ? `New return time: ${at} · ${shop} · ${p.ref}` : `วันคืนรถใหม่ ${at} · ${shop} · ${p.ref}`,
         headline: en ? 'Your rental is extended' : 'จองวันที่ต่อเพิ่มแล้ว',
-        intro: en ? `You booked ${dy} more at ${shop}. Keep the bike: no need to return it first, and there is no new PIN. The added days cannot be cancelled or refunded.` : `คุณจองต่ออีก ${dy} ที่ ${shop} แล้ว ใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อนและไม่มี PIN ใหม่ วันที่ต่อส่วนนี้ยกเลิกไม่ได้และไม่คืนค่าจอง`,
+        intro: (p.late ? (en ? 'Your payment came in after the time to pay, and the bike was still free. ' : 'เงินของคุณเข้าหลังหมดเวลาจ่าย แต่รถยังว่างอยู่ ') : '') + (en ? `You booked ${dy} more at ${shop}. Keep the bike: no need to return it first, and there is no new PIN. The added days cannot be cancelled or refunded.` : `คุณจองต่ออีก ${dy} ที่ ${shop} แล้ว ใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อนและไม่มี PIN ใหม่ วันที่ต่อส่วนนี้ยกเลิกไม่ได้และไม่คืนค่าจอง`),
         facts: [[en ? 'New return time' : 'คืนรถ (ใหม่)', at], [en ? 'Was' : 'คืนรถ (เดิม)', was], [en ? 'Pay at the shop' : 'จ่ายที่ร้านเพิ่ม', baht(e.amount)], p.partFee && [en ? 'Booking fee paid' : 'ค่าจองที่จ่ายแล้ว', baht(p.partFee)],
           [en ? 'Number of the added days' : 'เลขการจองของวันที่ต่อ', e.partRef], ref, tel].filter(Boolean), link, cta });
     }
@@ -614,7 +615,7 @@ const TEMPLATES = {
     const say = { declined: en ? ['The shop did not agree to more days', `${shop} can't extend your rental. Nothing has changed on your booking.`] : ['ร้านไม่รับคำขอเช่าต่อ', `${shop} ให้เช่าต่อไม่ได้ การจองเดิมไม่เปลี่ยน`],
       sold_out: en ? ['No bike free for the days you asked for', 'Someone booked those days before the shop could answer. Nothing has changed on your booking. You can ask for fewer days.'] : ['รถไม่ว่างในวันที่ขอเช่าต่อ', 'มีคนจองวันนั้นไปก่อนร้านยืนยัน การจองเดิมไม่เปลี่ยน ขอจำนวนวันน้อยลงได้'],
       expired: en ? ['The shop did not answer in time', `${shop} did not answer your request to extend before the return time, so the return time is as it was. Return the bike now or contact the shop.`] : ['ร้านไม่ได้ตอบคำขอเช่าต่อ', `${shop} ไม่ได้ตอบก่อนถึงเวลาคืนรถ กำหนดคืนรถจึงยังเป็นเวลาเดิม คืนรถหรือติดต่อร้าน`],
-      part_expired: en ? ['Payment time ran out for the added days', 'Nothing was charged and the bike is no longer held for the added days. The rest of your rental is as it was. If the bike is still free you can try again on your booking page.'] : ['หมดเวลาจ่ายค่าจองของวันที่ต่อ', 'ยังไม่มีการเก็บเงิน และไม่ได้กันรถของวันที่ต่อไว้แล้ว การเช่าส่วนที่เหลือเหมือนเดิม ถ้ารถยังว่าง กดจองใหม่ได้ในหน้าการจอง'] }[p.result];
+      part_expired: en ? ['Payment time ran out for the added days', `${p.linked ? 'The' : 'Nothing was charged and the'} bike is no longer held for the added days. The rest of your rental is as it was. ${p.linked ? 'If you did pay, we will check it and either add the days or refund you in full.' : 'If the bike is still free you can try again on your booking page.'}`] : ['หมดเวลาจ่ายค่าจองของวันที่ต่อ', `${p.linked ? '' : 'ยังไม่มีการเก็บเงิน และ'}ไม่ได้กันรถของวันที่ต่อไว้แล้ว การเช่าส่วนที่เหลือเหมือนเดิม ${p.linked ? 'ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วต่อวันให้หรือคืนเงินเต็มจำนวน' : 'ถ้ารถยังว่าง กดจองใหม่ได้ในหน้าการจอง'}`] }[p.result];
     return taxMail(p, { subject: `${say[0]} · ${p.ref}`, headline: say[0], intro: say[1], facts: [still, ref, tel].filter(Boolean), link, cta });
   },
   /* byTeam: the platform's team cancelled it (server/admin/booking-actions.js), with the reason they gave */
@@ -642,6 +643,7 @@ const TEMPLATES = {
       });
     }
     const back = feeNews(p, en), shopFee = (fee || !back) && [en ? 'Cancellation fee' : 'ค่ายกเลิก', `<b>${fee || (en ? 'Free' : 'ฟรี')}</b>`, fee || (en ? 'Free' : 'ฟรี')];
+    const time = p.fee?.refund > 0 ? [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', esc(REFUND_TIME[en ? 'en' : 'th']), REFUND_TIME[en ? 'en' : 'th']] : null;   // the same words as before paying and before cancelling
     const lead = back ? `${back[0]} ${back[2]}` : null;
     /* the shop had no bike (0093), or cancelled: not the traveller's doing, and the email says so */
     if (p.cancelledBy === 'shop' && !p.byTeam) return bookingMail(p, ctx, en ? {
@@ -649,13 +651,13 @@ const TEMPLATES = {
       preheader: lead || 'The shop has no bike for you. Nothing to pay',
       headline: 'The shop cancelled this booking',
       intro: `${p.shop.name} could not give you the bike you booked${p.unanswered ? ', and the pick-up time came before you chose another shop' : ''}. You have nothing to pay the shop.`,
-      news: [shopFee, back], cancelled: true,
+      news: [shopFee, back, time], cancelled: true,
     } : {
       subject: `ร้านยกเลิกการจอง ${p.ref} · ${p.shop.name}`,
       preheader: lead || 'ร้านจัดรถให้ไม่ได้ คุณไม่ต้องจ่ายอะไรให้ร้าน',
       headline: 'ร้านเป็นฝ่ายยกเลิกการจองนี้',
       intro: `${withShopWord(p.shop.name)}จัดรถที่คุณจองให้ไม่ได้${p.unanswered ? ' และถึงเวลารับรถแล้วโดยยังไม่ได้เลือกร้านใหม่' : ''} คุณไม่ต้องจ่ายอะไรให้ร้าน`,
-      news: [shopFee, back], cancelled: true,
+      news: [shopFee, back, time], cancelled: true,
     });
     return bookingMail(p, ctx, en ? {
       subject: `Booking ${p.ref} cancelled · ${p.shop.name}`,
@@ -663,7 +665,7 @@ const TEMPLATES = {
       headline: 'Your booking has been cancelled',
       intro: p.byTeam ? `Our team cancelled this booking and told ${p.shop.name}. You don't need to pick up the bike.`
         : `We've told ${p.shop.name}. You don't need to pick up the bike for this booking.`,
-      news: [shopFee, back, ...why],
+      news: [shopFee, back, time, ...why],
       cancelled: true,
     } : {
       subject: `ยกเลิกการจอง ${p.ref} แล้ว · ${p.shop.name}`,
@@ -671,7 +673,7 @@ const TEMPLATES = {
       headline: 'ยกเลิกการจองเรียบร้อยแล้ว',
       intro: p.byTeam ? `ทีมงานยกเลิกการจองนี้ให้และแจ้ง${withShopWord(p.shop.name)}แล้ว คุณไม่ต้องไปรับรถ`
         : `เราแจ้ง${withShopWord(p.shop.name)}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
-      news: [shopFee, back, ...why],
+      news: [shopFee, back, time, ...why],
       cancelled: true,
     });
   },
@@ -1018,20 +1020,42 @@ const TEMPLATES = {
     news: [['ขาด', esc((p.short || []).map((x) => `${x.model} ${x.qty} คัน`).join(', ')), (p.short || []).map((x) => `${x.model} ${x.qty} คัน`).join(', ')],
       ['ต้องจัดการก่อน', `<b>${when(p.deadline)}</b>`, when(p.deadline)]],
   }),
-  /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again, nothing was charged */
+  /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again. linked: they were given a way to pay, so they may have paid (0121) */
   'email.booking_payment_expired': (raw, { siteUrl }) => {
     const p = { ...raw, shop: { ...raw.shop, name: hideContacts(raw.shop.name) }, trips: (raw.trips || []).map((t) => hideContacts(t)) };   // never confirmed: no way to reach the shop, not in a name either
     const L = langOf(p), en = L === 'en', bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
     const link = `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;
     const headline = en ? 'The time to pay ran out' : 'หมดเวลาจ่ายค่าจอง';
-    const intro = en ? `We did not receive the booking fee for ${p.ref} in time, so the bikes${p.trips?.length ? ' and the trip seats' : ''} are no longer held. Nothing was charged. You can book again if they are still free.`
-      : `เราไม่ได้รับค่าจองของการจอง ${p.ref} ภายในเวลา จึงปล่อยรถ${p.trips?.length ? 'และที่นั่งทริป' : ''}ที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้`;
+    const intro = en ? `We did not receive the booking fee for ${p.ref} in time, so the bikes${p.trips?.length ? ' and the trip seats' : ''} are no longer held. ${p.linked ? 'If you did pay, we will check it and either confirm your booking or refund you in full.' : 'Nothing was charged.'} You can book again if they are still free.`
+      : `เราไม่ได้รับค่าจองของการจอง ${p.ref} ภายในเวลา จึงปล่อยรถ${p.trips?.length ? 'และที่นั่งทริป' : ''}ที่กันไว้แล้ว ${p.linked ? 'ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน' : 'ยังไม่มีการเก็บเงิน'} ถ้ายังว่างอยู่ คุณจองใหม่ได้`;
     const facts = [[en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name], [en ? 'Bikes' : 'รถ', bikes], [en ? 'Pick-up' : 'รับรถ', when(p.pickAt, L)], [en ? 'Return' : 'คืนรถ', when(p.returnAt, L)],
       ...(p.trips || []).map((t) => [en ? 'Trip' : 'ทริป', t]), [en ? 'Payment was due by' : 'ต้องจ่ายก่อน', when(p.expiredAt, L)]].filter(([, v]) => v);
     const cta = en ? 'Book again' : 'จองใหม่';
     return { to: p.to, subject: en ? `Payment time ran out: booking ${p.ref}` : `หมดเวลาจ่ายค่าจอง: การจอง ${p.ref}`,
       html: page({ L, title: headline, preheader: intro, body: row(esc(en ? hiEn(p.name) : hi(p.name))) + row(`<b style="font-size:22px">${esc(headline)}</b><br>${esc(intro)}`, 'padding-bottom:20px') + pairs(facts.map(([k, v]) => [esc(k), esc(v)])) + button(link, cta) }),
       text: [en ? hiEn(p.name) : hi(p.name), '', intro, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', `${cta}: ${link}`].join('\n') };
+  },
+
+  /* a payment came in and is not used for the booking (pay/settle.js; routes/customer.js queueFeeReturning): it is going back. Never that it was sent */
+  'email.booking_fee_returning': (p, ctx) => {
+    const en = langOf(p) === 'en', amount = baht(p.amount), link = `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
+    const why = en ? { twice: 'We received more than one payment for this. One was used, and this one is refunded.', cancelled: 'This booking was cancelled before your payment came in, so it stays cancelled.', dates: 'Your payment for the new dates came in after the change had ended. The dates were not changed, and your booking is as it was.',
+      part: 'Your payment for the added days came in after the time to pay, and we could not add them. The return time is as it was.', late: 'Your payment came in after the time to pay, and we could no longer confirm this booking.' }[p.why]
+      : { twice: 'มีเงินเข้ามามากกว่า 1 ครั้งสำหรับรายการนี้ เราใช้ไปแล้ว 1 ครั้ง ส่วนครั้งนี้คืนให้คุณ', cancelled: 'การจองนี้ยกเลิกไปก่อนที่เงินของคุณจะเข้า การจองจึงยังยกเลิกอยู่', dates: 'เงินส่วนต่างของคุณเข้าหลังจากคำขอเปลี่ยนวันจบไปแล้ว จึงไม่ได้เปลี่ยนวัน และการจองเดิมไม่เปลี่ยน',
+        part: 'เงินค่าจองของวันที่ต่อเข้าหลังหมดเวลาจ่าย เราจึงต่อวันให้ไม่ได้ กำหนดคืนรถเหมือนเดิม', late: 'เงินของคุณเข้าหลังหมดเวลาจ่าย และเรายืนยันการจองนี้ให้ไม่ได้แล้ว' }[p.why];
+    return taxMail(p, { subject: en ? `We are refunding ${amount} · booking ${p.ref}` : `กำลังคืนเงิน ${amount} ให้คุณ · การจอง ${p.ref}`,
+      headline: en ? 'We received your payment and are refunding it' : 'ได้รับเงินแล้ว กำลังคืนให้คุณ',
+      intro: en ? `${why} We are refunding the full ${amount}. There is nothing you need to do.` : `${why} เรากำลังคืนเงินเต็มจำนวน ${amount} คุณไม่ต้องทำอะไร`,
+      facts: [[en ? 'Amount being refunded' : 'ยอดที่กำลังคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง' });
+  },
+
+  /* the provider has sent the money back (pay/refunds.js; routes/customer.js queueRefundSent). Sent: their bank has yet to show it, so never that they have it */
+  'email.booking_refund_sent': (p, ctx) => {
+    const en = langOf(p) === 'en', amount = baht(p.amount), link = `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
+    return taxMail(p, { subject: en ? `Refund of ${amount} sent · booking ${p.ref}` : `ส่งเงินคืน ${amount} แล้ว · การจอง ${p.ref}`,
+      headline: en ? 'We sent your refund' : 'ส่งเงินคืนเข้าช่องทางเดิมแล้ว',
+      intro: en ? `We sent your refund of ${amount} to the card or account you paid with. Your bank is processing it.` : `ส่งเงินคืน ${amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ`,
+      facts: [[en ? 'Refund' : 'ยอดที่ส่งคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: REFUND_TIME[en ? 'en' : 'th'] });
   },
 
   /* cannotSupply: the shop said so itself (0093); else its system had no bike and it did not answer in time (server/pms/engine.js) */
@@ -1314,6 +1338,16 @@ const TEMPLATES = {
     subject: `บทบาทของคุณในหลังบ้านเปลี่ยนเป็น ${p.role}`,
     headline: `บทบาทของคุณเปลี่ยนเป็น ${p.role}`,
     lines: [`${p.by} เปลี่ยนบทบาทของบัญชีนี้ในหลังบ้าน ${BRAND} จาก ${p.fromRole} เป็น ${p.role}`],
+  }),
+  /* to every other admin when someone becomes one (0122): two admins can let money out, a week after they became one */
+  'email.staff_new_admin': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.who} is now an admin of the ${BRAND} back office`,
+    headline: 'The back office has a new admin',
+    lines: [`${p.by} ${p.how === 'promoted' ? 'made' : 'added'} ${p.who} (${p.whoEmail})${p.how === 'promoted' ? ' an admin' : ' to the team as an admin'}.`, 'After 7 days they can be one of the two people who approve a refund. If this is not right, take their access away now on the team page.'],
+  } : {
+    subject: `${p.who} เป็น admin ของหลังบ้าน ${BRAND} แล้ว`,
+    headline: 'หลังบ้านมี admin เพิ่ม 1 คน',
+    lines: [`${p.by} ${p.how === 'promoted' ? 'เลื่อน' : 'เพิ่ม'} ${p.who} (${p.whoEmail}) เป็น admin`, 'ครบ 7 วันแล้วคนนี้ร่วมอนุมัติคืนเงินได้ ถ้าไม่ถูกต้อง เอาสิทธิ์ออกทันทีที่หน้าทีมงาน'],
   }),
   'email.staff_removed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: 'Your account was taken off the back office team',
