@@ -18,6 +18,7 @@ export async function handWork(worker, log = console) {
     if (first) await queuePayoutMail(tx, x.failed && x.step === 0 ? 'failed' : 'ask', x.bookingId, { amount: Number(x.amount), step: x.step });
     return first;
   });
+  for (const [{ closed }] of [await again(() => worker`select pay.close_refunded() as closed`)]) n += closed;   // the provider's books say that it went back after all
   await each(await worker`select * from pay.transfers_to_tell()`, async (tx, x) => {
     const [{ first }] = await tx`select pay.transfer_told(${x.transferId}) as first`;
     if (first) await queuePayoutMail(tx, 'done', x.bookingId, { amount: Number(x.amount), bank: x.bank, bankCode: x.bankCode, last4: x.last4, abroad: x.foreignBank });

@@ -74,7 +74,8 @@ export const UPLOADS = [
   /^\/api\/partner\/threads\/[^/]+\/images$/,   // pictures in the chat (0096)
   /^\/api\/admin\/sponsors\/[^/]+\/pictures\/(logo|image)$/,
   /^\/api\/admin\/catalog\/cities\/[^/]+\/photo$/,   // a destination's cover photo (0076)
-  /^\/api\/admin\/catalog\/bike-models\/[^/]+\/photos$/,   // a bike model's photos (0077)
+  /^\/api\/admin\/catalog\/bike-models\/[^/]+\/photos$/,   // a bike model's photos (0077),
+  /^\/api\/admin\/money\/transfers\/[^/]+\/done$/,   // the bank's slip of a refund the team transferred (0148)
 ];
 
 /** How much a request may send, before anything reads it (QA audit M2): `json` bytes for every request, `multipart` for

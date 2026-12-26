@@ -10,6 +10,9 @@
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
      POST /money/transfers/:send/done             multipart: data { account, amount, bankRef, at, reason }, file (the bank's slip: PDF, JPEG or PNG) → { transfer, state }
               422 slip_needed · 409 not_approved | bank_ref_used | account_changed | transfer_time | not_waiting | items_changed
+     GET /money/transfers also has twice: [{ transfer, amount, ref, shop, at, refund, heardAt }]: transferred, and then the provider said that its own refund went through.
+              The traveller may have it twice: a person asks for it back, and then
+     POST /money/transfers/twice/:transfer/done   { reason }           seen to. No money moves
      POST /money/transfers/:send/failed           { account, reason }  the bank would not take it, or it came back after it was written down as done → { state: 'account' }
      GET  /money/transfers/slips/:transfer        the slip. In the history each time
    Satang. A number is never in a list, a log or the history. */
@@ -45,7 +48,9 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
           ${done ? tx`join pay.hand_transfers t on t.send_id = s.id and t.status = 'done' and t.bounced_at is null left join core.users tu on tu.id = t.created_by left join pay.payout_accounts a on a.id = t.account_id where s.status = 'transferred' order by t.transferred_at desc, s.id limit 100`
             : tx`left join pay.payout_accounts a on a.id = pay.hand_account(s.id) where s.status = 'manual' and x.state is not null order by s.manual_at, s.id limit 200`}`;
       const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and s.stop_reason is distinct from 'closed'`;
-      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, need: 2, total: { count: n, amount: Number(total) }, items: rows });
+      const twice = await tx`select t.id as transfer, t.amount, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, t.twice_refund as refund, t.twice_at as heard_at from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id
+          left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where t.twice_at is not null and t.twice_done_at is null order by t.twice_at`;
+      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice });
     });
   });
 
@@ -74,6 +79,12 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     try {
       return await as(db, c, async (tx) => { const [{ id }] = await tx`select pay.record_transfer(${send}, ${x.account}, ${x.amount}, ${x.bankRef}, ${x.at}::timestamptz, ${key}, ${doc.sha256}, ${x.reason}) as id`; return c.json({ transfer: id, state: await state(tx, send) }); });
     } catch (e) { await storage.remove(key).catch(() => {}); throw e; }
+  });
+
+  r.post('/money/transfers/twice/:id/done', async (c) => {
+    adminRisky(c);
+    const id = parse(uuid, c.req.param('id')), x = parse(z.object({ reason }), await body(c));
+    return as(db, c, async (tx) => { await tx`select pay.twice_done(${id}, ${x.reason})`; return c.json({ transfer: id, status: 'done' }); });
   });
 
   r.post('/money/transfers/:send/failed', async (c) => {

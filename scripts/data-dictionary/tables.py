@@ -1620,9 +1620,14 @@ table('pay', 'hand_transfers', 'การโอนคืนโดยทีมง
        F('bounced_at', 'timestamptz', '', '', True, 'เงินเด้งกลับเมื่อ (บันทึกหลังโอนแล้ว)'),
        F('bounced_by', 'uuid', '', 'FK', True, 'ใครบันทึกว่าเงินเด้งกลับ', ref='core.users'),
        F('bounce_reason', 'text', '', '', True, 'เหตุผลที่เงินเด้งกลับ', check='length(bounce_reason) BETWEEN 5 AND 300'),
-       F('told_at', 'timestamptz', '', '', True, 'บอกลูกค้าว่าโอนแล้วเมื่อ ครั้งเดียว')],
+       F('told_at', 'timestamptz', '', '', True, 'บอกลูกค้าว่าโอนแล้วเมื่อ ครั้งเดียว'),
+       F('twice_at', 'timestamptz', '', '', True, 'ผู้ให้บริการแจ้งว่าคืนรายการนี้สำเร็จหลังจากเราโอนไปแล้วเมื่อ: ลูกค้าอาจได้สองทาง คนต้องตรวจ'),
+       F('twice_refund', 'text', '', '', True, 'เลขการคืนของผู้ให้บริการที่แจ้งมา', check="twice_refund ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('twice_done_at', 'timestamptz', '', '', True, 'คนปิดเรื่องได้เงินสองทางเมื่อ'),
+       F('twice_done_by', 'uuid', '', 'FK', True, 'ใครปิดเรื่อง', ref='core.users'),
+       F('twice_reason', 'text', '', '', True, 'ปิดเรื่องเพราะอะไร เช่น ลูกค้าคืนแล้ว', check='length(twice_reason) BETWEEN 5 AND 300')],
       footer='std',
-      checks=[('proof', "CASE WHEN status = 'done' THEN num_nulls(bank_ref, slip_key, slip_sha256, transferred_at) = 0 ELSE num_nonnulls(bank_ref, slip_key, slip_sha256, transferred_at, bounced_at) = 0 END", ''), ('bounced', '(bounced_at IS NULL) = (bounce_reason IS NULL)', '')],
+      checks=[('proof', "CASE WHEN status = 'done' THEN num_nulls(bank_ref, slip_key, slip_sha256, transferred_at) = 0 ELSE num_nonnulls(bank_ref, slip_key, slip_sha256, transferred_at, bounced_at) = 0 END", ''), ('twice', '(twice_at IS NULL) = (twice_refund IS NULL) AND (twice_done_at IS NULL) = (twice_reason IS NULL) AND (twice_done_at IS NULL OR twice_at IS NOT NULL)', ''), ('bounced', '(bounced_at IS NULL) = (bounce_reason IS NULL)', '')],
       status='มีแล้ว (migration 0148)', rls=False, since='0148_hand_transfers', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger hand_transfers_1_guard')
 

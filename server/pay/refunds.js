@@ -96,11 +96,15 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     }
     if (FINAL.includes(s.status)) {
       const known = s.providerRefundId === r.providerRefundId;
+      /* the one in its place was moved to those the team transfers (0148): over, if it has not been; else the team hears that the traveller may have it twice */
+      const [{ hand }] = s.status === 'failed' ? await tx`select pay.refunded_after_all(${s.id}, ${r.providerRefundId}, ${r.status}) as hand` : [{}];
+      if (hand === 'twice' || hand === 'back') return null;
       if (r.status === 'FAILED' ? s.status !== 'succeeded' : known && (r.status === 'PENDING' || s.status === 'succeeded')) return null;   // told again
       /* one that was over has ended the other way, or was taken by the provider after all: its number is kept */
-      if (!known) await tx`update pay.fee_refund_sends set provider_refund_id = ${r.providerRefundId} where id = ${s.id}`;
+      if (!known && hand !== 'closed') await tx`update pay.fee_refund_sends set provider_refund_id = ${r.providerRefundId} where id = ${s.id}`;
       if (r.status !== 'FAILED') await standIns(tx, c, s);
-      return tellTeam(tx, { ...about(s, { was: s.status, said: r.status, refund: r.providerRefundId }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
+      const [b] = await tx`select ref_no from booking.bookings where id = ${s.bookingId}`;
+      return tellTeam(tx, { ...about(s, { was: s.status, said: r.status, refund: r.providerRefundId, ...(b && { booking: b.refNo }) }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
     }
     if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
     const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
@@ -228,7 +232,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return begin(async (tx) => {
       const [c] = await tx`select id from pay.fee_charges where charge_id = ${r.chargeId} and ${mine(tx)}`;
       if (c) await tx`select pay.lock_money('{}', '{}', array[${c.id}]::uuid[])`;
-      if (c) for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown') order by id`) await mismatch(tx, x, { refund: r.providerRefundId });
+      if (c) for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown', 'manual') order by id`) await mismatch(tx, x, { refund: r.providerRefundId });
       await tellTeam(tx, { action: 'payment.refund_not_ours', entityType: 'pay.provider_events', entityId: e.id, after: { refund: r.providerRefundId, amount: Number(r.amount), status: r.status, known: !!c }, reason: 'มีการคืนเงินที่ผู้ให้บริการซึ่งไม่ได้มาจากระบบนี้ ต้องให้คนตรวจ' });
     });
   }

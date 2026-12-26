@@ -133,6 +133,11 @@ CREATE TABLE pay.hand_transfers (
   bounced_by uuid REFERENCES core.users (id) ON DELETE SET NULL,
   bounce_reason text CHECK (length(bounce_reason) BETWEEN 5 AND 300),
   told_at timestamptz,
+  twice_at timestamptz,
+  twice_refund text CHECK (twice_refund ~ '^[A-Za-z0-9_-]{4,100}$'),
+  twice_done_at timestamptz,
+  twice_done_by uuid REFERENCES core.users (id) ON DELETE SET NULL,
+  twice_reason text CHECK (length(twice_reason) BETWEEN 5 AND 300),
   archived_at timestamptz,
   created_by uuid DEFAULT app.user_id() REFERENCES core.users (id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -140,6 +145,7 @@ CREATE TABLE pay.hand_transfers (
   updated_at timestamptz,
   row_version integer NOT NULL DEFAULT 1,
   CONSTRAINT hand_transfers_proof CHECK (CASE WHEN status = 'done' THEN num_nulls(bank_ref, slip_key, slip_sha256, transferred_at) = 0 ELSE num_nonnulls(bank_ref, slip_key, slip_sha256, transferred_at, bounced_at) = 0 END),
+  CONSTRAINT hand_transfers_twice CHECK ((twice_at IS NULL) = (twice_refund IS NULL) AND (twice_done_at IS NULL) = (twice_reason IS NULL) AND (twice_done_at IS NULL OR twice_at IS NOT NULL)),
   CONSTRAINT hand_transfers_bounced CHECK ((bounced_at IS NULL) = (bounce_reason IS NULL))
 );
 CREATE UNIQUE INDEX hand_transfers_ref ON pay.hand_transfers (bank_ref) WHERE bank_ref IS NOT NULL;
@@ -160,6 +166,11 @@ COMMENT ON COLUMN pay.hand_transfers.bounced_at IS 'เงินเด้งก�
 COMMENT ON COLUMN pay.hand_transfers.bounced_by IS 'ใครบันทึกว่าเงินเด้งกลับ';
 COMMENT ON COLUMN pay.hand_transfers.bounce_reason IS 'เหตุผลที่เงินเด้งกลับ';
 COMMENT ON COLUMN pay.hand_transfers.told_at IS 'บอกลูกค้าว่าโอนแล้วเมื่อ ครั้งเดียว';
+COMMENT ON COLUMN pay.hand_transfers.twice_at IS 'ผู้ให้บริการแจ้งว่าคืนรายการนี้สำเร็จหลังจากเราโอนไปแล้วเมื่อ: ลูกค้าอาจได้สองทาง คนต้องตรวจ';
+COMMENT ON COLUMN pay.hand_transfers.twice_refund IS 'เลขการคืนของผู้ให้บริการที่แจ้งมา';
+COMMENT ON COLUMN pay.hand_transfers.twice_done_at IS 'คนปิดเรื่องได้เงินสองทางเมื่อ';
+COMMENT ON COLUMN pay.hand_transfers.twice_done_by IS 'ใครปิดเรื่อง';
+COMMENT ON COLUMN pay.hand_transfers.twice_reason IS 'ปิดเรื่องเพราะอะไร เช่น ลูกค้าคืนแล้ว';
 
 -- ---------- 4) ----------
 CREATE TABLE pay.payout_nudges (
@@ -205,7 +216,7 @@ BEGIN
 END $do$;
 CREATE TRIGGER payout_accounts_1_guard BEFORE UPDATE ON pay.payout_accounts FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', 'replaced_at replaced_why cleared_at', 'sealed', '', '', '');
 CREATE TRIGGER hand_approvals_1_guard BEFORE UPDATE ON pay.hand_approvals FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', '', '', '', '', '');
-CREATE TRIGGER hand_transfers_1_guard BEFORE UPDATE ON pay.hand_transfers FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', 'bounced_at bounced_by bounce_reason told_at', '', '', '', '');
+CREATE TRIGGER hand_transfers_1_guard BEFORE UPDATE ON pay.hand_transfers FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', 'bounced_at bounced_by bounce_reason told_at twice_at twice_refund twice_done_at twice_done_by twice_reason', '', '', '', '');
 CREATE TRIGGER payout_nudges_1_guard BEFORE UPDATE ON pay.payout_nudges FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', '', '', '', '', '');
 /* หลังบ้านอ่านได้ทุกอย่างยกเว้นเลขที่เข้ารหัส ซึ่งเปิดผ่าน pay.open_payout_account ที่ลงประวัติทุกครั้ง */
 GRANT SELECT (id, booking_id, user_id, kind, holder_name, bank_code, bank_name, country, last4, name_match, accepted_at, replaced_at, replaced_why, cleared_at, created_at) ON pay.payout_accounts TO chounngang_admin, chounngang_worker;
@@ -366,7 +377,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
   s pay.fee_refund_sends; a pay.payout_accounts; v_yes timestamptz;
 BEGIN
-  IF num_nonnulls(NEW.bounced_at, NEW.bounced_by, NEW.bounce_reason, NEW.told_at) > 0 THEN RAISE EXCEPTION 'money_first_status' USING ERRCODE = '42501'; END IF;
+  IF num_nonnulls(NEW.bounced_at, NEW.bounced_by, NEW.bounce_reason, NEW.told_at, NEW.twice_at, NEW.twice_done_at) > 0 THEN RAISE EXCEPTION 'money_first_status' USING ERRCODE = '42501'; END IF;
   SELECT * INTO s FROM pay.fee_refund_sends WHERE id = NEW.send_id; SELECT * INTO a FROM pay.payout_accounts WHERE id = NEW.account_id;
   IF s.status <> 'manual' OR NEW.amount <> s.amount OR a.booking_id IS DISTINCT FROM pay.payout_home(s.booking_id) THEN RAISE EXCEPTION 'transfer_other' USING ERRCODE = '23514'; END IF;
   v_yes := pay.hand_yes_at(s.id, a.id);
@@ -428,6 +439,68 @@ BEGIN
   RETURN v_id;
 END $$;
 COMMENT ON FUNCTION pay.transfer_failed(uuid, uuid, text) IS 'admin บันทึกว่าโอนคืนไม่สำเร็จหรือเงินเด้งกลับ กลับไปรอบัญชีใหม่ (0148)';
+
+/* การคืนที่เราคิดว่าไม่ผ่าน ผู้ให้บริการแจ้งผลใหม่ ทั้งที่รายการแทนย้ายมาโอนเองแล้ว (server/pay/refunds.js, pay.close_refunded)
+     SUCCEEDED ยังไม่ได้โอน → closed: รายการเดิมคืนสำเร็จ รายการโอนเองจบ โอนไม่ได้อีก · โอนไปแล้ว → twice: ไม่แก้ผล จดไว้และเตือน ลูกค้าอาจได้สองทาง
+     PENDING → held: หยุดไว้จนรู้ผล · FAILED หลังจากหยุดไว้ → back: กลับไปรอโอนเหมือนเดิม · Null = ไม่มีรายการโอนเองของหนี้เดียวกัน */
+CREATE FUNCTION pay.refunded_after_all(p_send uuid, p_refund text, p_status text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  s pay.fee_refund_sends; m pay.fee_refund_sends; v_transfer uuid; v_ref text;
+BEGIN
+  PERFORM pay.lock_money(ARRAY[p_send]); SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send;
+  IF s.status IS DISTINCT FROM 'failed' OR p_refund IS NULL THEN RETURN NULL; END IF;
+  SELECT * INTO m FROM pay.fee_refund_sends x WHERE x.fee_charge_id = s.fee_charge_id AND x.id <> s.id AND x.amount = s.amount AND (x.fee_refund_id, x.part_refund_id) IS NOT DISTINCT FROM (s.fee_refund_id, s.part_refund_id) AND x.status IN ('manual', 'transferred') ORDER BY x.id DESC LIMIT 1;
+  IF m.id IS NULL THEN RETURN NULL; END IF;
+  v_ref := (SELECT ref_no FROM booking.bookings WHERE id = s.booking_id);
+  IF p_status = 'SUCCEEDED' AND m.status = 'manual' THEN
+    UPDATE pay.fee_refund_sends SET status = 'cancelled', stop_reason = NULL WHERE id = m.id;
+    UPDATE pay.fee_refund_sends SET provider_refund_id = coalesce(provider_refund_id, p_refund), status = 'succeeded' WHERE id = s.id;
+    RETURN 'closed';
+  ELSIF p_status = 'SUCCEEDED' THEN
+    UPDATE pay.hand_transfers SET twice_at = clock_timestamp(), twice_refund = p_refund WHERE send_id = m.id AND status = 'done' AND bounced_at IS NULL AND twice_at IS NULL RETURNING id INTO v_transfer;
+    IF v_transfer IS NOT NULL THEN
+      INSERT INTO sys.audit_log (action, entity_type, entity_id, risk, after, reason, program_name)
+      VALUES ('payment.refund_twice', 'pay.hand_transfers', v_transfer::text, 'risky', jsonb_build_object('amount', m.amount, 'refund', p_refund, 'booking', v_ref), 'ผู้ให้บริการแจ้งว่าคืนสำเร็จ ทั้งที่ทีมงานโอนคืนไปแล้ว ลูกค้าอาจได้เงินสองทาง ต้องให้คนตรวจ', 'worker:payments');
+      PERFORM pay.alert('refund', 'refund_twice', v_transfer || '|refund_twice', m.amount, v_ref);
+    END IF;
+    RETURN 'twice';
+  ELSIF p_status = 'PENDING' AND m.status = 'manual' AND m.stop_reason IN ('over_days', 'cannot') THEN
+    UPDATE pay.fee_refund_sends SET stop_reason = 'mismatch' WHERE id = m.id; RETURN 'held';
+  ELSIF p_status = 'FAILED' AND m.status = 'manual' AND m.stop_reason = 'mismatch' AND s.provider_refund_id = p_refund THEN
+    UPDATE pay.fee_refund_sends SET stop_reason = CASE WHEN m.cannot_at IS NULL THEN 'over_days' ELSE 'cannot' END WHERE id = m.id; RETURN 'back';
+  END IF;
+  RETURN NULL;
+END $$;
+COMMENT ON FUNCTION pay.refunded_after_all(uuid, text, text) IS 'ผู้ให้บริการแจ้งผลของการคืนที่ย้ายมาโอนเองแล้ว: ปิดรายการ หรือเตือนว่าได้สองทาง (0148)';
+
+/* การแจ้งหาย แต่บัญชีรายวันของผู้ให้บริการมีการคืนที่เราคิดว่าไม่ผ่าน (เรื่อง state ใน pay.book_diffs): ผลเดียวกัน */
+CREATE FUNCTION pay.close_refunded() RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  x record; n int := 0;
+BEGIN
+  FOR x IN SELECT d.send_id, d.about FROM pay.book_diffs d JOIN pay.fee_refund_sends s ON s.id = d.send_id AND s.status = 'failed' WHERE d.kind = 'state' AND d.type = 'REFUND' AND d.resolved_at IS NULL AND abs(d.theirs) = s.amount
+      AND EXISTS (SELECT 1 FROM pay.fee_refund_sends m WHERE m.fee_charge_id = s.fee_charge_id AND m.status IN ('manual', 'transferred')) ORDER BY d.send_id LIMIT 50 LOOP
+    IF pay.refunded_after_all(x.send_id, x.about, 'SUCCEEDED') = 'closed' THEN n := n + 1; END IF;
+  END LOOP;
+  RETURN n;
+END $$;
+COMMENT ON FUNCTION pay.close_refunded() IS 'ปิดรายการโอนเองที่บัญชีของผู้ให้บริการบอกว่าคืนสำเร็จแล้ว (0148)';
+
+/* คนตรวจแล้วว่าลูกค้าได้สองทางจริงไหม และจัดการแล้ว · ไม่มีเงินขยับจากตรงนี้ */
+CREATE FUNCTION pay.twice_done(p_transfer uuid, p_reason text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  t pay.hand_transfers;
+BEGIN
+  PERFORM pay.deciding(p_reason);
+  SELECT * INTO t FROM pay.hand_transfers WHERE id = p_transfer FOR UPDATE;
+  IF t.twice_at IS NULL OR t.twice_done_at IS NOT NULL THEN PERFORM pay.no('not_waiting'); END IF;
+  UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = p_transfer;
+  PERFORM pay.decided(t.send_id, 'twice_done', p_reason);
+END $$;
+COMMENT ON FUNCTION pay.twice_done(uuid, text) IS 'admin ปิดเรื่องที่ลูกค้าอาจได้เงินคืนสองทาง (0148)';
 
 -- ---------- งานเบื้องหลัง (server/pay/hand.js) ----------
 /* ลูกค้าที่ยังไม่ใส่บัญชีและถึงรอบบอก: ขั้นล่าสุดที่ถึงแล้วขั้นเดียว · จดก่อนส่งในธุรกรรมเดียวกัน หลายเครื่องจึงส่งครั้งเดียว */
@@ -548,30 +621,39 @@ BEGIN
     (5, 'pay.note_dispute(uuid, text, boolean)', $a$status IN ('sending', 'sent', 'unknown', 'succeeded')$a$, $a$status IN ('sending', 'sent', 'unknown', 'succeeded', 'transferred')$a$),
     (6, 'pay.close_dispute(uuid, uuid, text)', $a$s.status NOT IN ('planned', 'needs_approval', 'ready') THEN$a$, $a$s.status NOT IN ('planned', 'needs_approval', 'ready', 'manual') THEN$a$),
     (7, 'pay.refund_anyway(uuid, uuid, text)', $a$s.status NOT IN ('planned', 'needs_approval', 'ready') THEN$a$, $a$s.status NOT IN ('planned', 'needs_approval', 'ready', 'manual') THEN$a$),
-    (8, 'pay.replace_send(pay.fee_refund_sends, text, text, text[])', $a$IF s.status IN ('planned', 'needs_approval', 'ready') THEN UPDATE$a$, $a$IF s.status IN ('planned', 'needs_approval', 'ready') OR (s.status = 'manual' AND s.stop_reason = 'disputed') THEN UPDATE$a$),
+    (8, 'pay.replace_send(pay.fee_refund_sends, text, text, text[])', $a$IF s.status IN ('planned', 'needs_approval', 'ready') THEN UPDATE$a$, $a$IF s.status IN ('planned', 'needs_approval', 'ready') OR (s.status = 'manual' AND s.stop_reason IN ('disputed', 'mismatch')) THEN UPDATE$a$),
+    /* รอโอนเอง แล้วมีการคืนก้อนนี้ที่ผู้ให้บริการซึ่งไม่ตรงกับของเรา (mismatch): คนตัดสินได้เหมือนการคืนอื่น */
+    (9, 'pay.not_refunded(uuid, uuid, text)', $a$s.status IN ('succeeded', 'failed', 'cancelled', 'manual') OR NOT$a$, $a$s.status IN ('succeeded', 'failed', 'cancelled', 'transferred') OR (s.status = 'manual' AND s.stop_reason IS DISTINCT FROM 'mismatch') OR NOT$a$),
+    (10, 'pay.refund_found(uuid)', $a$s.status IN ('succeeded', 'failed', 'cancelled', 'manual') OR NOT$a$, $a$s.status IN ('succeeded', 'failed', 'cancelled', 'transferred') OR (s.status = 'manual' AND s.stop_reason IS DISTINCT FROM 'mismatch') OR NOT$a$),
+    (11, 'pay.refund_found(uuid)', $a$
+    IF s.status IN ('planned', 'needs_approval', 'ready') THEN UPDATE$a$, $a$
+    IF s.status IN ('planned', 'needs_approval', 'ready', 'manual') THEN UPDATE$a$),
+    (12, 'pay.refund_found(uuid)', $a$
+  IF s.status IN ('planned', 'needs_approval', 'ready') THEN UPDATE$a$, $a$
+  IF s.status IN ('planned', 'needs_approval', 'ready', 'manual') THEN UPDATE$a$),
     /* การโอนเอง (มี account) อนุมัติทางเดียวกับเงินออกอื่น */
-    (9, 'pay.ask_alone(jsonb)', $a$SELECT count(*), count(DISTINCT s.id), sum(s.amount) INTO v_n, v_good, v_total FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint) LEFT JOIN pay.fee_refund_sends s ON s.id = x.id AND s.amount = x.amount AND s.status = 'needs_approval' AND s.stop_reason IS NULL;$a$, $a$SELECT count(*), count(DISTINCT s.id), sum(s.amount) INTO v_n, v_good, v_total FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint, account uuid) LEFT JOIN pay.fee_refund_sends s ON s.id = x.id AND s.amount = x.amount
+    (13, 'pay.ask_alone(jsonb)', $a$SELECT count(*), count(DISTINCT s.id), sum(s.amount) INTO v_n, v_good, v_total FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint) LEFT JOIN pay.fee_refund_sends s ON s.id = x.id AND s.amount = x.amount AND s.status = 'needs_approval' AND s.stop_reason IS NULL;$a$, $a$SELECT count(*), count(DISTINCT s.id), sum(s.amount) INTO v_n, v_good, v_total FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint, account uuid) LEFT JOIN pay.fee_refund_sends s ON s.id = x.id AND s.amount = x.amount
     AND CASE WHEN x.account IS NULL THEN s.status = 'needs_approval' AND s.stop_reason IS NULL ELSE pay.hand_state(s.id) = 'approve' AND pay.hand_account(s.id) = x.account END;$a$),
-    (10, 'pay.ask_alone(jsonb)', $a$SELECT jsonb_agg(jsonb_build_object('id', x.id, 'amount', x.amount) ORDER BY x.id), v_total, clock_timestamp() + interval '5 minutes' FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint)$a$, $a$SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x.id, 'amount', x.amount, 'account', x.account)) ORDER BY x.id), v_total, clock_timestamp() + interval '5 minutes' FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint, account uuid)$a$),
-    (11, 'pay.approve_alone(uuid, text, text)', $a$FOR x IN SELECT i.id, i.amount FROM jsonb_to_recordset(k.items) AS i (id uuid, amount bigint) ORDER BY i.id LOOP$a$, $a$FOR x IN SELECT i.id, i.amount, i.account FROM jsonb_to_recordset(k.items) AS i (id uuid, amount bigint, account uuid) ORDER BY i.id LOOP
+    (14, 'pay.ask_alone(jsonb)', $a$SELECT jsonb_agg(jsonb_build_object('id', x.id, 'amount', x.amount) ORDER BY x.id), v_total, clock_timestamp() + interval '5 minutes' FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint)$a$, $a$SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x.id, 'amount', x.amount, 'account', x.account)) ORDER BY x.id), v_total, clock_timestamp() + interval '5 minutes' FROM jsonb_to_recordset(p_items) AS x (id uuid, amount bigint, account uuid)$a$),
+    (15, 'pay.approve_alone(uuid, text, text)', $a$FOR x IN SELECT i.id, i.amount FROM jsonb_to_recordset(k.items) AS i (id uuid, amount bigint) ORDER BY i.id LOOP$a$, $a$FOR x IN SELECT i.id, i.amount, i.account FROM jsonb_to_recordset(k.items) AS i (id uuid, amount bigint, account uuid) ORDER BY i.id LOOP
     IF x.account IS NOT NULL THEN
       IF pay.yes_by_hand(x.id, x.account, x.amount, k.id, p_reason) <> 'transfer' THEN RAISE EXCEPTION 'items_changed' USING ERRCODE = 'P0001', HINT = 'items_changed'; END IF;
       v_refs := v_refs || (SELECT b.ref_no::text FROM pay.fee_refund_sends s JOIN booking.bookings b ON b.id = s.booking_id WHERE s.id = x.id); n := n + 1; CONTINUE;
     END IF;$a$),
     /* ยอดที่ทีมงานโอนเอง และยอดที่จ่ายจำลอง แยกจากที่คืนเข้าช่องทางเดิม */
-    (12, 'booking.queue_guest_mail(uuid, text, jsonb)', $a$jsonb_build_object('paid', f.paid_amount, 'refund', coalesce(r.amount, 0)))$a$, $a$jsonb_build_object('paid', f.paid_amount, 'refund', coalesce(r.amount, 0)) || CASE WHEN r.id IS NULL THEN '{}'::jsonb ELSE pay.refund_ways(p_booking) END)$a$),
-    (13, 'booking.queue_guest_mail(uuid, text, jsonb)', $a$CASE WHEN f.paid_via = 'simulated' THEN '{"feePretend": true}'::jsonb$a$, $a$CASE WHEN f.paid_via = 'simulated' AND (r.id IS NULL OR (pay.refund_ways(p_booking) ->> 'pretend')::bigint >= r.amount) THEN '{"feePretend": true}'::jsonb$a$),
+    (16, 'booking.queue_guest_mail(uuid, text, jsonb)', $a$jsonb_build_object('paid', f.paid_amount, 'refund', coalesce(r.amount, 0)))$a$, $a$jsonb_build_object('paid', f.paid_amount, 'refund', coalesce(r.amount, 0)) || CASE WHEN r.id IS NULL THEN '{}'::jsonb ELSE pay.refund_ways(p_booking) END)$a$),
+    (17, 'booking.queue_guest_mail(uuid, text, jsonb)', $a$CASE WHEN f.paid_via = 'simulated' THEN '{"feePretend": true}'::jsonb$a$, $a$CASE WHEN f.paid_via = 'simulated' AND (r.id IS NULL OR (pay.refund_ways(p_booking) ->> 'pretend')::bigint >= r.amount) THEN '{"feePretend": true}'::jsonb$a$),
     /* ที่ทีมงานโอนเองแยกออกมา ไม่บอกว่าเข้าช่องทางเดิม */
-    (14, 'pay.fee_money(uuid)', $a$v_checking boolean; v_out bigint;$a$, $a$v_checking boolean; v_hand bigint; v_handed bigint; v_out bigint;$a$),
-    (15, 'pay.fee_money(uuid)', $a$FILTER (WHERE status NOT IN ('succeeded', 'failed', 'cancelled')), 0)$a$, $a$FILTER (WHERE status NOT IN ('succeeded', 'transferred', 'failed', 'cancelled')), 0)$a$),
-    (16, 'pay.fee_money(uuid)', $a$  IF NOT v_checking AND v_out + v_done = 0 THEN RETURN NULL; END IF;$a$, $a$  SELECT coalesce(sum(amount) FILTER (WHERE state <> 'done'), 0), coalesce(sum(amount) FILTER (WHERE state = 'done'), 0) INTO v_hand, v_handed FROM pay.refund_items WHERE booking_id = p_booking AND fee_refund_id IS NULL AND part_refund_id IS NULL AND by_hand;
+    (18, 'pay.fee_money(uuid)', $a$v_checking boolean; v_out bigint;$a$, $a$v_checking boolean; v_hand bigint; v_handed bigint; v_out bigint;$a$),
+    (19, 'pay.fee_money(uuid)', $a$FILTER (WHERE status NOT IN ('succeeded', 'failed', 'cancelled')), 0)$a$, $a$FILTER (WHERE status NOT IN ('succeeded', 'transferred', 'failed', 'cancelled')), 0)$a$),
+    (20, 'pay.fee_money(uuid)', $a$  IF NOT v_checking AND v_out + v_done = 0 THEN RETURN NULL; END IF;$a$, $a$  SELECT coalesce(sum(amount) FILTER (WHERE state <> 'done'), 0), coalesce(sum(amount) FILTER (WHERE state = 'done'), 0) INTO v_hand, v_handed FROM pay.refund_items WHERE booking_id = p_booking AND fee_refund_id IS NULL AND part_refund_id IS NULL AND by_hand;
   v_out := v_out - v_hand;
   IF NOT v_checking AND v_out + v_done + v_hand + v_handed = 0 THEN RETURN NULL; END IF;$a$),
-    (17, 'pay.fee_money(uuid)', $a$AND state = 'stuck' AND reason <> 'review';$a$, $a$AND state = 'stuck' AND reason <> 'review' AND NOT by_hand;$a$),
-    (18, 'pay.fee_money(uuid)', $a$'returned', v_done, 'held', v_held)$a$, $a$'returned', v_done, 'held', v_held) || CASE WHEN v_hand + v_handed > 0 THEN jsonb_build_object('hand', v_hand, 'handed', v_handed) ELSE '{}' END$a$),
-    (19, 'pay.part_state(uuid)', $a$coalesce(sum(i.amount) FILTER (WHERE i.state = 'done'), 0) AS sent, coalesce(sum(i.amount) FILTER (WHERE i.state = 'going'), 0) AS going, coalesce(sum(i.amount) FILTER (WHERE i.state = 'stuck'), 0) AS held$a$, $a$coalesce(sum(i.amount) FILTER (WHERE i.state = 'done' AND NOT i.by_hand), 0) AS sent, coalesce(sum(i.amount) FILTER (WHERE i.state = 'going' AND NOT i.by_hand), 0) AS going, coalesce(sum(i.amount) FILTER (WHERE i.state = 'stuck' AND NOT i.by_hand), 0) AS held,
+    (21, 'pay.fee_money(uuid)', $a$AND state = 'stuck' AND reason <> 'review';$a$, $a$AND state = 'stuck' AND reason <> 'review' AND NOT by_hand;$a$),
+    (22, 'pay.fee_money(uuid)', $a$'returned', v_done, 'held', v_held)$a$, $a$'returned', v_done, 'held', v_held) || CASE WHEN v_hand + v_handed > 0 THEN jsonb_build_object('hand', v_hand, 'handed', v_handed) ELSE '{}' END$a$),
+    (23, 'pay.part_state(uuid)', $a$coalesce(sum(i.amount) FILTER (WHERE i.state = 'done'), 0) AS sent, coalesce(sum(i.amount) FILTER (WHERE i.state = 'going'), 0) AS going, coalesce(sum(i.amount) FILTER (WHERE i.state = 'stuck'), 0) AS held$a$, $a$coalesce(sum(i.amount) FILTER (WHERE i.state = 'done' AND NOT i.by_hand), 0) AS sent, coalesce(sum(i.amount) FILTER (WHERE i.state = 'going' AND NOT i.by_hand), 0) AS going, coalesce(sum(i.amount) FILTER (WHERE i.state = 'stuck' AND NOT i.by_hand), 0) AS held,
                          coalesce(sum(i.amount) FILTER (WHERE i.state <> 'done' AND i.by_hand), 0) AS hand, coalesce(sum(i.amount) FILTER (WHERE i.state = 'done' AND i.by_hand), 0) AS handed$a$),
-    (20, 'pay.part_state(uuid)', $a$'sent', x.sent, 'going', x.going, 'held', x.held)$a$, $a$'sent', x.sent, 'going', x.going, 'held', x.held) || CASE WHEN x.hand + x.handed > 0 THEN jsonb_build_object('hand', x.hand, 'handed', x.handed) ELSE '{}' END$a$)
+    (24, 'pay.part_state(uuid)', $a$'sent', x.sent, 'going', x.going, 'held', x.held)$a$, $a$'sent', x.sent, 'going', x.going, 'held', x.held) || CASE WHEN x.hand + x.handed > 0 THEN jsonb_build_object('hand', x.hand, 'handed', x.handed) ELSE '{}' END$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
@@ -585,7 +667,7 @@ DECLARE
   f regprocedure;
 BEGIN
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'pay'::regnamespace AND p.proname IN ('payout_home', 'payout_sends', 'hand_account', 'hand_yes_at', 'hand_state', 'hold_payouts', 'set_payout_account', 'payout_of', 'refund_ways', 'ways_for_me', 'open_payout_account',
-      'yes_by_hand', 'approve_transfer', 'transfer_rules', 'record_transfer', 'transfer_failed', 'payouts_to_ask', 'payout_asked', 'clear_payout_accounts', 'payout_needed', 'transfers_to_tell', 'transfer_told') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f); END LOOP;
+      'yes_by_hand', 'approve_transfer', 'transfer_rules', 'record_transfer', 'transfer_failed', 'payouts_to_ask', 'payout_asked', 'clear_payout_accounts', 'payout_needed', 'transfers_to_tell', 'transfer_told', 'refunded_after_all', 'close_refunded', 'twice_done') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f); END LOOP;
 END $do$;
 GRANT EXECUTE ON FUNCTION pay.set_payout_account(uuid, text, text, text, text, text, text, text, boolean), pay.payout_of(uuid), pay.ways_for_me(uuid, bigint) TO chounngang_app;
 GRANT EXECUTE ON FUNCTION pay.payout_needed(uuid) TO chounngang_app, chounngang_worker;
@@ -593,7 +675,7 @@ ALTER FUNCTION pay.too_old(timestamptz) SECURITY DEFINER;
 GRANT EXECUTE ON FUNCTION pay.too_old(timestamptz) TO chounngang_admin, chounngang_worker;   -- pay.refund_items ถามด้วยสิทธิ์ของคนอ่าน
 GRANT EXECUTE ON FUNCTION pay.payout_home(uuid) TO chounngang_app, chounngang_admin, chounngang_worker;
 GRANT EXECUTE ON FUNCTION pay.payout_of(uuid), pay.ways_for_me(uuid, bigint), pay.refund_ways(uuid), pay.hand_state(uuid), pay.hand_account(uuid), pay.hand_yes_at(uuid, uuid) TO chounngang_admin, chounngang_worker;
-GRANT EXECUTE ON FUNCTION pay.open_payout_account(uuid), pay.approve_transfer(uuid, uuid, bigint, text), pay.record_transfer(uuid, uuid, bigint, text, timestamptz, text, text, text), pay.transfer_failed(uuid, uuid, text) TO chounngang_admin;
-GRANT EXECUTE ON FUNCTION pay.payouts_to_ask(), pay.payout_asked(uuid, timestamptz, int), pay.clear_payout_accounts(), pay.transfers_to_tell(), pay.transfer_told(uuid) TO chounngang_worker;
+GRANT EXECUTE ON FUNCTION pay.open_payout_account(uuid), pay.approve_transfer(uuid, uuid, bigint, text), pay.record_transfer(uuid, uuid, bigint, text, timestamptz, text, text, text), pay.transfer_failed(uuid, uuid, text), pay.twice_done(uuid, text) TO chounngang_admin;
+GRANT EXECUTE ON FUNCTION pay.payouts_to_ask(), pay.payout_asked(uuid, timestamptz, int), pay.clear_payout_accounts(), pay.transfers_to_tell(), pay.transfer_told(uuid), pay.refunded_after_all(uuid, text, text), pay.close_refunded() TO chounngang_worker;
 
 COMMIT;
