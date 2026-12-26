@@ -12,7 +12,7 @@ import { lineHref } from '../src/data/shop-contact.js';
 import { translate } from '../src/i18n/with-dicts.js';
 import { count } from '../src/i18n/translate.js';
 import { payoutsOpen, plansOpen } from './lib/switches.js';
-import { hideContacts, shopNames } from './lib/shop-text.js';
+import { mailText, shopNames } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
 import { REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
@@ -1056,8 +1056,7 @@ const TEMPLATES = {
       ['ต้องจัดการก่อน', `<b>${when(p.deadline)}</b>`, when(p.deadline)]],
   }),
   /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again. linked: they were given a way to pay, so they may have paid (0121) */
-  'email.booking_payment_expired': (raw, { siteUrl }) => {
-    const p = { ...raw, trips: (raw.trips || []).map((t) => hideContacts(t)) };   // never confirmed: no way to reach the shop, not in a name either
+  'email.booking_payment_expired': (p, { siteUrl }) => {
     const L = langOf(p), en = L === 'en', bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
     const link = `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;
     const headline = en ? 'The time to pay ran out' : 'หมดเวลาจ่ายค่าจอง';
@@ -1846,6 +1845,6 @@ export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:51
   if (!t) throw Object.assign(new Error(`no template for ${eventType}`), { permanent: true });
   if (eventType.startsWith('email.') && !payload.to) throw Object.assign(new Error('no email address'), { permanent: true });
   /* a shop's name as the site shows it (lib/shop-text.js), but its own as typed in what is sent to it */
-  const p = TO_SHOP.test(eventType) || payload.audience === 'shop' ? payload : shopNames(payload, { mail: true });
+  const p = TO_SHOP.test(eventType) || payload.audience === 'shop' ? payload : mailText(shopNames(payload, { mail: true }));
   return t(p, { ...ctx, shopUrl: `${shopHome(ctx)}${ctx.shop ? `?shop=${encodeURIComponent(ctx.shop)}` : ''}` });
 }

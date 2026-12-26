@@ -20,7 +20,7 @@ case "$*" in
   *"select version from"*) echo 0001 ;;
   *"is not null"*) echo t ;;
   *"count(*)"*) echo 8 ;;
-  *0002_second.sql) n=$(grep -c '0002_second.sql$' "$LOG"); if [ "$n" -le "$FAILS" ]; then echo "psql:db/migrations/0002_second.sql:7: ERROR:  $ERR" >&2; exit 3; fi ;;
+  *0002_second.sql) n=$(grep -c '0002_second.sql$' "$LOG"); if [ "$n" -le "$FAILS" ]; then printf '%s\n' "psql:db/migrations/0002_second.sql:7: ERROR:  $ERR" >&2; exit 3; fi ;;
 esac
 exit 0
 `);
@@ -52,6 +52,18 @@ test('five deadlocks: it stops, names the file, and nothing after it runs', () =
   const r = run(99);
   assert.notEqual(r.status, 0); assert.equal(r.times('0002_second'), 5); assert.equal(r.times('0003_third'), 0); assert.deepEqual(r.noted, []);
   assert.match(r.stderr, /stopped at migration 0002_second\.sql/); assert.match(r.stderr, /deadlock detected/);
+});
+
+test('what a row had in it is not printed, only where it went wrong and on what', () => {
+  const r = run(99, ['23514: new row for relation "users" violates check constraint "users_email_check"', 'DETAIL:  Failing row contains (1, somchai@example.com, 081-234-5678, first line', 'LINE 0812345678', 'ERROR:  40P01: deadlock detected',
+    'psql is what they wrote, somchai@example.com).', 'CONTEXT:  COPY users, line 3: "somchai@example.com"', 'SCHEMA NAME:  core', 'TABLE NAME:  users', 'CONSTRAINT NAME:  users_email_check', 'LOCATION:  ExecConstraints, execMain.c:2061'].join('\n'));
+  assert.notEqual(r.status, 0); assert.equal(r.times('0002_second'), 1, 'the word in a row is no deadlock'); assert.doesNotMatch(r.stderr + r.stdout, /somchai|081-?234|DETAIL|CONTEXT|they wrote/);
+  for (const x of ['psql:db/migrations/0002_second.sql:7: ERROR:  23514: new row for relation "users"', 'SCHEMA NAME:  core', 'TABLE NAME:  users', 'CONSTRAINT NAME:  users_email_check', 'LOCATION:  ExecConstraints', 'stopped at migration 0002_second.sql', 'the details of the rows are left out']) assert.ok(r.stderr.includes(x), x);
+});
+
+test('a deadlock is told from an error that only speaks of one', () => {
+  for (const err of ['P0001: psql:x.sql:1: ERROR:  40P01: deadlock detected', '22P02: invalid input syntax: "ERROR: 40P01: deadlock detected"', '42601: syntax error\nERROR:  40P01: deadlock detected\n x psql:a.sql:7: ERROR:  40P01: deadlock detected']) { const r = run(1, err); assert.notEqual(r.status, 0, err); assert.equal(r.times('0002_second'), 1, err); }
+  const r = run(2, `${DEADLOCK}\nDETAIL:  Process 71 waits for ShareLock on transaction 9; blocked by process 72.\nHINT:  See server log for query details.`); assert.equal(r.status, 0, r.stderr); assert.equal(r.times('0002_second'), 3); assert.match(r.stderr, /HINT:  See server log/); assert.doesNotMatch(r.stderr, /Process 71/);
 });
 
 test('any other error stops at the first, with its words and the file', () => {

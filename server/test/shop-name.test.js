@@ -33,7 +33,7 @@ describe('the name, on its own', () => {
     clean(JSON.stringify(bellRow({ title: `${TH} ยกเลิก`, body: `${TH} · 1234.567.890`, link: '#/trips/1' })), 'the bell');
   });
   it('every email that is not a shop\'s own', () => {
-    const at = '2026-12-18T03:00:00Z', name = TH, s = { name, th: TH, en: EN, slug: 'x', open: '08:00', close: '20:00' };
+    const at = '2026-12-18T03:00:00Z', name = TH, s = { name, th: TH, en: EN, slug: 'x', area: TH, open: '08:00', close: '20:00' };
     const p = { to: 'a@example.com', name: 'สมชาย', ref: '4827.193.551', bookingRef: '4827.193.551', code: '1', shopName: TH, pickAt: at, returnAt: at, startAt: at, start: '09:00', at, expiredAt: at, expiresAt: at, dueAt: at, deadline: at, sentAt: at, days: 1, items: [{ qty: 1, model: 'Click', plan: 'x', amount: 1 }], addons: [], total: 1, payAtShop: 1, deposit: 1,
       title: 'ทริป', meeting: 'หน้าร้าน', pricing: 'person', adults: 1, children: 0, handover: { bikes: [], at, docsChecked: [] }, extension: { was: at, returnAt: at, days: 1, amount: 1 }, before: { pickAt: at, returnAt: at }, amount: 1, issuedOn: '2026-12-18', reason: 'tax_id', result: 'accepted', kind: 'message', message: 'x',
       messages: [], count: 1, slug: 'x', trips: [{ title: 'ทริป', shop: TH, price: 1, url: '/' }], openToken: 'x', buyer: 'x', docNo: '1', audience: 'guest', why: 'twice' };
@@ -134,6 +134,31 @@ describe('everywhere a traveller reads it', { skip: SKIP }, () => {
       const { bell, events } = await told(x);
       assert.ok(bell.length >= 4, `${bell.length}`); assert.ok(bell.some((n) => /ตอบคำถามของคุณ/.test(n.title) && /ซ่อนช่องทางติดต่อ/.test(n.title)));
       for (const e of ['email.booking_payment_expired', 'email.tour_booked']) assert.ok(events.has(e), e);
+    }
+  });
+
+  it('and nothing else the shop typed has a way to reach it, before paying, after the time ran out and after cancelling: add-ons, the trip, the package, the address', async () => {
+    const own = await w.newShop({ units: 30 }), t = await w.newTrip(own, { seats: 40 }), mark = {}, dirty = (key, words) => { const n = `08${String(30000000 + Object.keys(mark).length * 1111)}`; mark[key] = n; return `${words} ${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}`; };
+    await w.owner`update shop.shops set address = ${dirty('address', '99 ถนนนิมมาน')}, area_name = ${dirty('area', 'นิมมาน')}, description_th = ${dirty('about', 'ร้านดี')}, listed_at = now() where id = ${own.id}`;
+    await w.owner`insert into shop.addons (shop_id, code, name_th, name_en, price, charge_per, note_th) values (${own.id}, 'x-own', ${dirty('addon', 'กล่องท้าย')}, ${dirty('addon_en', 'Top box')}, 5000, 'rental', ${dirty('addon_note', 'ใส่ของได้')})`;
+    await w.owner`update tour.trips set title_th = ${dirty('title', 'ทริปดำน้ำ')}, title_en = ${dirty('title_en', 'Dive trip')}, summary_th = ${dirty('summary', 'สนุก')}, meeting_point_th = ${dirty('meeting', 'หน้าร้าน')}, meeting_point_en = ${dirty('meeting_en', 'At the shop')}, includes_th = ${dirty('includes', 'อาหาร')} where id = ${t.id}`;
+    await w.owner`update tour.departures set label_th = ${dirty('label', 'เรือเร็ว')}, label_en = ${dirty('label_en', 'Speedboat')} where id = ${t.departureId}`;
+    await w.owner`update tour.packages set title_th = ${dirty('package', 'รถและทริป')}, title_en = ${dirty('package_en', 'Bike and trip')} where id = ${t.packageId}`;
+    const none = (text, where) => { for (const [key, n] of Object.entries(mark)) assert.ok(!plain(text).includes(n), `${where} shows the number in the shop's ${key}`); };
+    for (const language of ['th', 'en']) {
+      const who = await w.newUser('typed', { language }), key = crypto.randomUUID(), x = { who, shop: own.slug, city, trip: t.slug, refs: [], tripRefs: [], key, tripKey: key };
+      x.thread = (await send('/me/threads', x, { shop: own.slug, body: 'มีรถไหม' })).threadId;
+      const pack = (n) => ({ from: day(n), to: day(n + 1), addons: ['x-own'], package: { id: t.packageId, departureId: t.departureId, day: day(n), adults: 1 } });
+      const held = await w.hold(own, who, pack(30), { key }), gone = await w.hold(own, who, pack(40)), paid = await w.hold(own, who, pack(50)); x.ref = held.refNo; x.refs = [held.refNo, gone.refNo, paid.refNo];
+      await w.endsIn(gone.refNo, -1); await w.worker`select booking.expire_due()`;
+      assert.equal((await w.pay(paid.refNo, who)).status, 200); const terms = (await w.read(paid.refNo, who)).cancelNow, before = (await w.owner`select coalesce(max(id), 0)::text as id from sys.outbox`)[0].id;
+      await send(`/bookings/${paid.refNo}/cancel`, x, { expected: { refund: terms.refund, fee: terms.fee } });
+      const trips = await w.owner`select ref_no, id from tour.bookings where customer_id = ${who.id}`; x.tripRefs = trips.map((r) => r.refNo); assert.equal(trips.length, 3);
+      await w.owner`update tour.bookings set cancelled_by = 'shop', cancel_reason = ${dirty(`reason_${language}`, 'เรือเสีย')} where customer_id = ${who.id} and status = 'cancelled'`;
+      await seen(x, none);
+      const mails = await w.owner`select event_type, payload from sys.outbox where payload->>'to' = ${who.email} and event_type like 'email.%' and (id > ${before}::bigint or event_type = 'email.booking_payment_expired')`;
+      for (const m of mails) { const r = render(m.eventType, m.payload, { siteUrl: 'https://example.test' }); none(`${r.subject}\n${r.text}\n${r.html}`, m.eventType); }
+      for (const e of ['email.booking_payment_expired', 'email.booking_cancelled', 'email.tour_cancelled']) assert.ok(mails.some((m) => m.eventType === e), `${e} was sent`);
     }
   });
 

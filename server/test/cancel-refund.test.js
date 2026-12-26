@@ -267,6 +267,13 @@ T('moved on one device, then pressed on another whose page is older: told where 
   const other = await w.newUser('other'); assert.equal((await post(`/bookings/${b.ref}/move`, other, { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }] })).json.error, 'unknown_booking');
   assert.equal((await w.owner`select count(*)::int as n from booking.bookings where customer_id = ${b.who.id}`)[0].n, 2);
 });
+T('moved twice: pressed on the first, it leads to the one that is on now, never to the one in between', async () => {
+  const b = await paid(); assert.equal((await cant(b)).status, 200);
+  const one = await w.newShop(), first = await move(b, one); assert.equal(first.status, 201, first.text); const mid = { ...b, shop: one, ref: first.json.booking.refNo, id: first.json.booking.id };
+  assert.equal((await cant(mid)).status, 200); const second = await move(mid, await w.newShop()); assert.equal(second.status, 201, second.text); const now = second.json.booking.refNo;
+  for (const ref of [b.ref, mid.ref]) for (const r of [await move({ ...b, ref }, await w.newShop()), await w.api(`/bookings/${ref}/alternatives`, { token: b.who.token })]) assert.deepEqual([r.status, r.json], [409, { error: 'already_moved', ref: now }], ref);
+  assert.equal((await w.row(now)).status, 'confirmed');
+});
 
 T('moved to another shop, and again, and then cancelled: one payment, one refund, one email each', async () => {
   const who = await w.newUser('mover', { language: 'en' }), a = await paid({ who }), [s2, s3] = [await w.newShop(), await w.newShop()], { paidAmount } = await w.row(a.ref);
