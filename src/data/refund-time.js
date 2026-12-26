@@ -6,3 +6,9 @@ export const REFUND_TIME = {
   zh: '退款按原支付方式退回。银行卡：在付款当天 20:00 前退款，1–3 个工作日到账；之后为 30–45 个工作日。PromptPay：视银行而定',
   en: 'Refunds go back the way you paid. Card: 1–3 working days if refunded before 20:00 on the day you paid, 30–45 working days after that. PromptPay: it depends on the bank',
 };
+/** the difference of new dates, which goes to the card alone and is a part of what was paid (3.3): not promised any sooner on the day they paid, as the provider has not said that it is */
+export const PART_REFUND_TIME = {
+  th: 'เงินเข้าบัตรใน 30–45 วันทำการ แล้วแต่ธนาคาร',
+  zh: '款项将在 30–45 个工作日内退回银行卡，视银行而定',
+  en: 'It reaches your card in 30–45 working days, depending on your bank',
+};

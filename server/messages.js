@@ -14,7 +14,7 @@ import { count } from '../src/i18n/translate.js';
 import { payoutsOpen, plansOpen } from './lib/switches.js';
 import { mailText, shopNames } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
-import { REFUND_TIME } from '../src/data/refund-time.js';
+import { PART_REFUND_TIME, REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -596,13 +596,15 @@ const TEMPLATES = {
     const L = langOf(p), en = L === 'en';
     const was = `${when(p.before.pickAt, L)} – ${when(p.before.returnAt, L)}`, now = `${when(p.pickAt, L)} – ${when(p.returnAt, L)}`;
     /* what they pay in all, as the total below: the rent and the fee really paid, before the difference and with it */
-    const fee = p.bookingFee?.amount ?? 0, sum = p.total + fee, had = p.before.total + fee - (p.topUp || 0);
+    const fee = p.bookingFee?.amount ?? 0, sum = p.total + fee, back = p.feeBack, had = p.before.total + fee - (p.topUp || 0) + (back?.amount || 0);
     const diff = sum !== had && `${baht(had)} → ${baht(sum)} (${sum > had ? (en ? 'up' : 'เพิ่ม') : (en ? 'down' : 'ลด')} ${baht(Math.abs(sum - had))})`;
     const news = [
       [en ? 'Old dates' : 'วันเดิม', `<s>${was}</s>`, was],
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],
       diff && [en ? 'Price' : 'ราคา', diff.replace(/→ (\S+)/, '→ <b>$1</b>'), diff],
       p.topUp && [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`, en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`],   // to the traveller only (guestOnly)
+      back && [en ? 'Booking fee' : 'ค่าจอง', ...Array(2).fill(en ? `${baht(back.fee)} for the new dates. We are refunding the ${baht(back.amount)} difference to the card you paid with` : `วันใหม่ ${baht(back.fee)} เรากำลังคืนส่วนต่าง ${baht(back.amount)} เข้าบัตรที่คุณจ่าย`)],   // the same (0143)
+      back && [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', PART_REFUND_TIME[en ? 'en' : 'th'], PART_REFUND_TIME[en ? 'en' : 'th']],
       p.feeKept && [en ? 'Booking fee' : 'ค่าจอง', ...Array(2).fill(en ? `${baht(p.feeKept.paid)} paid, unchanged. The ${baht(p.feeKept.spare)} difference is not refunded, as you chose` : `จ่ายแล้ว ${baht(p.feeKept.paid)} คงเดิม ไม่มีการคืนส่วนต่าง ${baht(p.feeKept.spare)} ตามที่คุณเลือก`)],   // the same (0114)
     ];
     return bookingMail(p, ctx, en ? {
@@ -1098,7 +1100,7 @@ const TEMPLATES = {
     return taxMail(p, { subject: en ? `Refund of ${amount} sent · booking ${p.ref}` : `ส่งเงินคืน ${amount} แล้ว · การจอง ${p.ref}`,
       headline: en ? 'We sent your refund' : 'ส่งเงินคืนเข้าช่องทางเดิมแล้ว',
       intro: en ? `We sent your refund of ${amount} to the card or account you paid with. Your bank is processing it.` : `ส่งเงินคืน ${amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ`,
-      facts: [[en ? 'Refund' : 'ยอดที่ส่งคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: REFUND_TIME[en ? 'en' : 'th'] });
+      facts: [[en ? 'Refund' : 'ยอดที่ส่งคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: (p.part ? PART_REFUND_TIME : REFUND_TIME)[en ? 'en' : 'th'] });
   },
 
   /* cannotSupply: the shop said so itself (0093); else its system had no bike and it did not answer in time (server/pms/engine.js) */

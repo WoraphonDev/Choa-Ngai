@@ -43,8 +43,9 @@ const SELF = {
   confirmed: (b, en, x) => (x?.late ? (en ? { title: 'We received your payment. Your booking is confirmed', body: `${shopOf(b, en)} · ${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: 'ได้รับเงินแล้ว ยืนยันการจองให้คุณแล้ว', body: `${shopOf(b)} · ${bikes(b)} · รับรถ ${when(b.pickAt)}` }) : en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: `${shopOf(b)} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),
-  dates_changed: (b, en) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}` }
-    : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${shopOf(b)} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}` }),
+  /* x.feeBack: { amount, fee } when the booking fee came out lower (0143): on its way back, never "sent" */
+  dates_changed: (b, en, x) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}${x?.feeBack ? ` · Booking fee is now ${baht(x.feeBack.fee)}. Refunding ${baht(x.feeBack.amount)} to your card` : ''}` }
+    : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${shopOf(b)} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}${x?.feeBack ? ` · ค่าจองใหม่ ${baht(x.feeBack.fee)} กำลังคืน ${baht(x.feeBack.amount)} เข้าบัตร` : ''}` }),
   /* the booking fee: what is going back (never "sent"), or that it is not · x.fee: { paid, refund, pretend }, null without one */
   cancelled: (b, en, x) => (en ? { title: b.cancelledBy === 'shop' ? `${shopOf(b, en)} cancelled your booking` : 'Your booking is cancelled',
     body: `${shopOf(b, en)} · ${b.refNo}${x.cancelFee ? ` · Cancellation fee ${baht(x.cancelFee)}` : ' · No cancellation fee'}${feeWords(x.fee, en)}` }

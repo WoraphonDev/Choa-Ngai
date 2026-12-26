@@ -149,7 +149,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     const amount = b.amount || left;   // 0, or not said: all that is left
     if (amount > c.amount || amount <= 0) invalid('amount');
     if (method !== 'CARD' && amount !== c.amount) invalid('amount');
-    /* GUESS: an amount that is said is not held against what went back before, so asking twice with two keys pays twice */
+    if (amount > left) invalid('amount');   // GUESS: the code it says so with. A part that still fits goes out, however often it is asked for with new keys
     /* GUESS: what it says when the balance is not enough: the guide names no code for it */
     if (amount > beam.balance) throw new Refuse(...beam.short);
     beam.balance -= amount;

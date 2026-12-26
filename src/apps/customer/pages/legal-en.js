@@ -44,7 +44,7 @@ export const englishDocs = ({ co, who, payments, manyPlans, recordsYears, keepDa
           'Cancelling before the time the shop sets, which the site shows you before you confirm the booking: no fee, and the booking fee is refunded in full.',
           'Cancelling after that: the booking fee is not refunded. The shop charges no cancellation fee (bookings made before this condition keep the terms they were booked with, as shown on the booking page).',
           'The shop cannot provide the bike: you can move to another shop at no extra booking fee, with the better of the two shops\' free cancellation times, or cancel and have the booking fee refunded in full. If you have not chosen by the pick-up time, the system cancels the booking and the booking fee is refunded in full.',
-          'Changing dates: possible when a bike is available on the new dates. The price is recalculated for the new dates and shown to you before you confirm. If the booking fee goes down without fewer rental days, you choose to change now without a refund of the difference, or to cancel and book again.',
+          'Changing dates: possible when a bike is available on the new dates. The price is recalculated for the new dates and shown to you before you confirm. If the booking fee goes down and you paid by card, we refund the difference to your card, up to 3 times per booking. If the difference cannot be refunded by itself, for example when you paid with PromptPay, you can cancel and book again or, without fewer rental days, choose to change now without a refund of the difference.',
           'Not picking up the bike without cancelling: the shop can record a no-show once the set time after pick-up has passed, and the booking fee is not refunded.',
         ]],
       ]],
