@@ -106,16 +106,16 @@ test('done: every booking never paid for is cancelled and its bikes free, parts 
 
 test('a fee paid above the one worked out, a free time that is not the shop’s own, and days given back early (0114): not touched, and still right after it', { skip: SKIP }, async () => {
   const send = (b, path, body) => R.post(`/bookings/${b.ref}/${path}`, b.who, body), cancel = async (b) => { const { refund, fee } = (await w.read(b.ref, b.who)).cancelNow; assert.equal((await send(b, 'cancel', { expected: { refund, fee } })).status, 200); return Number((await w.owner`select amount from booking.fee_refunds where booking_id = ${b.id}`)[0]?.amount ?? 0); };
-  /* 144 paid, new dates worth 90, the difference left */
+  /* 140 paid, new dates worth 90, the difference left */
   const shop = await R.shopAt(1, 400), who = await w.newUser('left'); await w.owner`update shop.inventory_days set price_per_day = 25000 where fleet_line_id = ${shop.line} and day >= ${day(40)}::date`;
-  const h = await w.hold(shop, who, { to: day(33) }); await w.pay(h.refNo, who); const left = { shop, who, ref: h.refNo, id: h.id }; assert.equal((await send(left, 'change-dates', { from: day(40), to: day(43), pick: '10:00', drop: '10:00', expected: { totalAmount: 75000, due: 0, freeEnds: false, keep: 5400 } })).status, 200);
+  const h = await w.hold(shop, who, { to: day(33) }); await w.pay(h.refNo, who); const left = { shop, who, ref: h.refNo, id: h.id }; assert.equal((await send(left, 'change-dates', { from: day(40), to: day(43), pick: '10:00', drop: '10:00', expected: { totalAmount: 75000, due: 0, freeEnds: false, keep: 5000 } })).status, 200);
   /* moved from 24 hours to a shop of 7 days */
   const from = await cant(await paid('free')), to = await w.newShop(); await w.owner`update shop.rate_plans set free_cancel_hours = 168 where shop_id = ${to.id}`; const m = await send(from, 'move', { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }] }); assert.equal(m.status, 201, m.text); const moved = { shop: to, who: from.who, ref: m.json.booking.refNo, id: m.json.booking.id };
   /* back early, one of its days booked by someone else since */
   const back = await R.riding({ back: 3 }); await R.step(back, 'return'); const next = await w.newUser('next'), n = await w.hold(back.shop, next, { from: day(1), to: day(2) }); await w.pay(n.refNo, next);
   const rows = async () => JSON.stringify([await w.owner`select * from booking.bookings where id = any(${[left.id, moved.id, back.id, n.id]}::uuid[]) order by id`, await w.owner`select * from booking.booking_fees where booking_id = any(${[left.id, moved.id]}::uuid[]) order by booking_id`, await w.owner`select * from booking.fee_kept where booking_id = ${left.id}`, await w.owner`select * from shop.inventory_days where shop_id = any(${[shop.id, to.id, back.shop.id]}::uuid[]) order by id`]), was = await rows();
   const r = run('--apply'); assert.equal(r.status, 0, r.stderr + r.stdout); assert.equal(await rows(), was); assert.equal(await R.out(back.shop, 3), '100');
-  const x = await w.row(moved.ref); assert.equal((x.pickAt - x.freeCancelUntil) / 36e5, 24); assert.deepEqual([await cancel(left), await cancel(moved)], [14400, Number(x.paidAmount)]);
+  const x = await w.row(moved.ref); assert.equal((x.pickAt - x.freeCancelUntil) / 36e5, 24); assert.deepEqual([await cancel(left), await cancel(moved)], [14000, Number(x.paidAmount)]);
 });
 
 /* the commands as they stand in the guide */

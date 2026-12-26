@@ -62,7 +62,7 @@ describe('the price with the booking fee in it', { skip: SKIP }, () => {
   it('a package\'s card has the fee on its rent less the discount', async () => {
     for (const p of (await w.api('/packages')).json.packages) {
       const rent = p.perDay * p.minDays, off = p.off.type === 'baht' ? p.off.value : Math.round(((rent + p.trip.adultPrice) * p.off.value) / 10000) * 100;
-      assert.equal(p.bookingFee.amount, Math.max(3000, Math.floor(((rent - Math.min(rent, off)) * 0.12) / 100 + 0.5) * 100), p.id);
+      assert.equal(p.bookingFee.amount, Math.max(3000, Math.floor(((rent - Math.min(rent, off)) * 0.12) / 1000 + 0.5) * 1000), p.id);
     }
   });
 

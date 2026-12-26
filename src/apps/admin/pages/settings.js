@@ -71,6 +71,9 @@ const edit = (s) => new Promise((resolve) => {
       el.querySelector('[data-ok]').addEventListener('click', async (e) => {
         const btn = e.currentTarget, raw = v.value.trim();
         if (!['text', 'boolean'].includes(s.valueType) && (raw === '' || !Number.isFinite(Number(raw)))) { v.setCustomValidity('ใส่ตัวเลข'); v.reportValidity(); return; }
+        const num = ['text', 'boolean'].includes(s.valueType) ? null : fromBox(s, raw);   // the server refuses these too: said beside the box, before it is sent
+        if (s.valueType === 'integer' && !Number.isInteger(num)) { v.setCustomValidity('ใส่เลขจำนวนเต็ม'); v.reportValidity(); return; }
+        if (num != null && ((s.minValue != null && num < s.minValue) || (s.maxValue != null && num > s.maxValue))) { v.setCustomValidity(rangeOf(s)); v.reportValidity(); return; }
         if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
         const value = s.valueType === 'boolean' ? raw === 'true' : fromBox(s, raw);
         btn.disabled = true;

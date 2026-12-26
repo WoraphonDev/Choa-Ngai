@@ -13,11 +13,11 @@ import { feeOf } from '../lib/booking-fee.js';
 import { forgetSettings } from '../lib/settings.js';
 import { paying } from './pay.js';
 
-const TERMS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };
+const TERMS = { rate: 0.12, min: 3000, round: 10, repeatDiscount: 0.5, vatRegistered: false };
 /* baht: [base, fee] · spec ข้อ 5, and SRV-3.1-02 around the minimum and the rounding */
-const FIRST = [[200, 30], [280, 34], [750, 90], [1120, 134], [2500, 300], [3000, 360], [249, 30], [250, 30], [254, 30], [255, 31], [525, 63], [575, 69]];
-/* renting again · 525 → 31.50 and 575 → 34.50 are half a baht, up · 540 → 32, not 33 (rounded once, not twice) */
-const AGAIN = [[280, 30], [500, 30], [508, 30], [509, 31], [540, 32], [525, 32], [575, 35], [750, 45], [1120, 67], [2500, 150]];
+const FIRST = [[200, 30], [280, 30], [750, 90], [1120, 130], [2500, 300], [3000, 360], [250, 30], [291, 30], [292, 40], [374, 40], [375, 50], [450, 50], [525, 60], [575, 70], [660, 80]];
+/* renting again · 750 → 45 is halfway, up · 575 → 34.50 is 30, not 40 (rounded once, never to a baht first) */
+const AGAIN = [[280, 30], [500, 30], [575, 30], [583, 30], [584, 40], [585, 40], [749, 40], [750, 50], [1120, 70], [2500, 150]];
 
 describe('the booking fee, as the spec\'s tables have it', () => {
   it('a first rental', () => { for (const [base, fee] of FIRST) assert.equal(feeOf(base * 100, TERMS).fee, fee * 100, String(base)); });
@@ -26,7 +26,7 @@ describe('the booking fee, as the spec\'s tables have it', () => {
     assert.equal(feeOf(75000, TERMS, true).full, 9000);
   });
   it('the VAT inside it, once the platform is registered', () => {
-    for (const [base, fee, vat, net] of [[200, 3000, 196, 2804], [750, 9000, 589, 8411], [1120, 13400, 877, 12523], [2500, 30000, 1963, 28037]]) {
+    for (const [base, fee, vat, net] of [[200, 3000, 196, 2804], [750, 9000, 589, 8411], [1120, 13000, 850, 12150], [2500, 30000, 1963, 28037]]) {
       const f = feeOf(base * 100, { ...TERMS, vatRegistered: true });
       assert.deepEqual([f.fee, f.vat, f.net], [fee, vat, net], String(base));
     }
@@ -144,13 +144,13 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
       assert.deepEqual([b.bookingFee.amount, b.payTotal, f.appliedRate, f.discountReason], [fee * 100, (base + fee) * 100, 0.06, 'repeat'], String(base));
     }
     await priced(A, 750);
-    assert.equal((await book(u, A)).bookingFee.saved, 4500);   // "ลดค่าจองลูกค้าเดิม 45 บาท"
+    assert.equal((await book(u, A)).bookingFee.saved, 4000);   // "ลดค่าจองลูกค้าเดิม 40 บาท"
   });
 
   it('SRV-3.1-05, 06 · only a rental at this shop, on this account, brought back', async () => {
     await priced(A, 750); await priced(B, 750);
     const after = async (shop, status) => { const u = await newUser(); await setTo((await book(u, shop)).refNo, status); return u; };
-    for (const [who, u, fee] of [['returned here', await after(A, 'returned'), 4500], ['never rented', await newUser(), 9000], ['cancelled', await after(A, 'cancelled'), 9000],
+    for (const [who, u, fee] of [['returned here', await after(A, 'returned'), 5000], ['never rented', await newUser(), 9000], ['cancelled', await after(A, 'cancelled'), 9000],
       ['did not come', await after(A, 'no_show'), 9000], ['out now', await after(A, 'picked_up'), 9000], ['another shop', await after(B, 'returned'), 9000]]) {
       assert.equal((await book(u, A)).bookingFee.amount, fee, who);
     }
@@ -159,7 +159,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     const second = await book(u, A);
     await setTo(first.refNo, 'returned');
     assert.equal((await api(`/bookings/${second.refNo}`, { token: u.token })).json.booking.bookingFee.amount, 9000);
-    assert.equal((await book(u, A)).bookingFee.amount, 4500);
+    assert.equal((await book(u, A)).bookingFee.amount, 5000);
   });
 
   it('several bikes in one booking: one fee on them all (4 bikes, 3 days, ฿250 → ฿360), the minimum once', async () => {
@@ -224,7 +224,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
   it('SRV-3.1-10 · the same price in the search, on the shop\'s page, in the summary and booked, for each person', async () => {
     await priced(A, 750);
     const again = await regular(A), first = await newUser();
-    for (const [u, fee, total] of [[again, 4500, 79500], [first, 9000, 84000], [null, 9000, 84000]]) {
+    for (const [u, fee, total] of [[again, 5000, 80000], [first, 9000, 84000], [null, 9000, 84000]]) {
       const want = wanted(A), q = `from=${want.from}&to=${want.to}&pick=10:00&drop=10:00`, token = u?.token;
       const found = (await api(`/search?${q}&city=cnx`, { token })).json.results.find((s) => s.slug === A.slug);
       const page = (await api(`/shops/${A.slug}?${q}`, { token })).json.lines[0].plans[0];
@@ -273,7 +273,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     await priced(A, 750);
     const u = await newUser(), again = await regular(A), a = await book(u, A), r = await book(again, A);
     await set('booking_fee.rate', 0.1);
-    assert.equal((await book(await newUser(), A)).bookingFee.amount, 7500);
+    assert.equal((await book(await newUser(), A)).bookingFee.amount, 8000);
     await priced(A, 1000);
     const from = day(100), q = { from, to: day(101), pick: '10:00', drop: '10:00' };
     const peek = await api(`/bookings/${a.refNo}/change-dates?${new URLSearchParams(q)}`, { token: u.token });
@@ -283,7 +283,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     assert.deepEqual([moved.json.booking?.totalAmount, moved.json.booking?.bookingFee.amount], [100000, 12000], moved.text);
     assert.deepEqual([(await row(a.refNo)).rate, (await row(a.refNo)).baseAmount], [0.12, 100000]);
     await set('booking_fee.rate', 0.12); await set('booking_fee.min_amount', 5000); await set('booking_fee.repeat_discount', 0);
-    assert.equal((await api(`/bookings/${r.refNo}`, { token: again.token })).json.booking.bookingFee.amount, 4500);
+    assert.equal((await api(`/bookings/${r.refNo}`, { token: again.token })).json.booking.bookingFee.amount, 5000);
     await priced(A, 750);
     assert.equal((await book(again, A)).bookingFee.amount, 9000);
     await priced(A, 200);
@@ -315,7 +315,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     const u = await newUser(), off = await book(u, A);
     assert.deepEqual(Object.keys(off.bookingFee).sort(), ['amount', 'saved']);
     await set('booking_fee.vat_registered', true);
-    for (const [base, fee, vat, net] of [[200, 3000, 196, 2804], [750, 9000, 589, 8411], [1120, 13400, 877, 12523], [2500, 30000, 1963, 28037]]) {
+    for (const [base, fee, vat, net] of [[200, 3000, 196, 2804], [750, 9000, 589, 8411], [1120, 13000, 850, 12150], [2500, 30000, 1963, 28037]]) {
       await priced(A, base);
       assert.deepEqual((await book(await newUser(), A)).bookingFee, { amount: fee, saved: 0, vatAmount: vat, netAmount: net });
     }
@@ -333,9 +333,9 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     const r = await api(`/bookings/${b.refNo}/addons`, { token: u.token, method: 'POST', body: { addons: ['extra'] } });
     assert.deepEqual([r.json.booking?.totalAmount, r.json.booking?.payAtShopAmount, r.json.booking?.bookingFee.amount, r.json.booking?.payTotal], [105000, 105000, 9000, 114000], r.text);
     const with2 = await book(u, A, { addons: ['daily'] });   // 750 + 100
-    assert.equal(with2.bookingFee.amount, 10200);
+    assert.equal(with2.bookingFee.amount, 10000);
     const q = { from: day(150), to: day(152), pick: '10:00', drop: '10:00' };   // two days
-    for (const [ref, total, fee] of [[b.refNo, 180000, 18000], [with2.refNo, 170000, 20400]]) {   // 1,500 of 1,800 · 1,700 of 1,700
+    for (const [ref, total, fee] of [[b.refNo, 180000, 18000], [with2.refNo, 170000, 20000]]) {   // 1,500 of 1,800 · 1,700 of 1,700
       const peek = (await api(`/bookings/${ref}/change-dates?${new URLSearchParams(q)}`, { token: u.token })).json, done = (await api(`/bookings/${ref}/change-dates`, { token: u.token, method: 'POST', body: q })).json.booking;
       for (const x of [peek, done]) assert.deepEqual([x.totalAmount, x.bookingFee.amount, x.payTotal], [total, fee, total + fee]);
     }
@@ -400,7 +400,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
       union all select to_jsonb(n) from core.notifications n where shop_id = ${A.id}`;
     assert.ok(kept.length >= 4);
     /* the traveller's own confirmation and change of dates name it since 3.4 (price-with-fee.test.js, date-changes.test.js); every other email and row stays without */
-    for (const x of [...mails.filter((m) => !['email.booking_confirmed', 'email.booking_dates_changed'].includes(m.eventType)), ...kept]) { const s = JSON.stringify(x); assert.doesNotMatch(s, FEE); assert.doesNotMatch(s, /\b(13500|4500|238600)\b/); }
+    for (const x of [...mails.filter((m) => !['email.booking_confirmed', 'email.booking_dates_changed'].includes(m.eventType)), ...kept]) { const s = JSON.stringify(x); assert.doesNotMatch(s, FEE); assert.doesNotMatch(s, /\b(14000|5000|239000)\b/); }
     /* handed over and back: what the shop's steps answer */
     await worker`update booking.bookings set pick_at = now() - interval '3 hours' where id = ${id}`;
     for (const step of ['pickup', 'return']) { const r = await api(`/partner/bookings/${b.refNo}/${step}`, { ...shop, method: 'POST', body: {} }); assert.equal(r.status, 200, r.text); assert.doesNotMatch(r.text, FEE); }
@@ -438,7 +438,7 @@ describe('the booking fee in bookings', { skip: !ok && 'set DATABASE_URL, DATABA
     }
     assert.doesNotMatch((await api('/bookings/quote', { token: u.token, method: 'POST', body: w })).text, RATE);
     assert.ok('commission.rate' in (await api('/settings')).json.settings);   // the rest is as it was
-    assert.deepEqual([(await adm(`/bookings/${b.refNo}`)).json.bookingFee.appliedRate, (await adm(`/bookings/${b.refNo}`)).json.bookingFee.feeAmount], [0.06, 4500]);   // the team is
+    assert.deepEqual([(await adm(`/bookings/${b.refNo}`)).json.bookingFee.appliedRate, (await adm(`/bookings/${b.refNo}`)).json.bookingFee.feeAmount], [0.06, 5000]);   // the team is
   });
 
   it('SRV-3.1-15 · a shop approved now starts at 0%, the shops here keep theirs', async () => {

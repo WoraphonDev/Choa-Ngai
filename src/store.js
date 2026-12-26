@@ -39,7 +39,7 @@ export function price(shop, search, lines, addonIds = [], payAll = false) {
 
 /* the booking fee on the sample data: the server's formula (src/data/booking-fee.js) on the settings it starts with. Not in the
    built site, which always has a server (a rate is never sent to a traveller, KickRent 3.4) */
-const SAMPLE_FEE = import.meta.env?.PROD && import.meta.env?.VITE_DATA !== 'local' ? null : { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false };
+const SAMPLE_FEE = import.meta.env?.PROD && import.meta.env?.VITE_DATA !== 'local' ? null : { rate: 0.12, min: 3000, round: 10, repeatDiscount: 0.5, vatRegistered: false };
 /** the fee on a rent in baht at a shop, for the sample customer → { fee, feeSaved, payTotal } in baht */
 const sampleFee = (shopId, total) => {
   const f = feeOf(Math.round(total * 100), SAMPLE_FEE, state.bookings.some((b) => !b.forShop && b.shopId === shopId && b.status === 'done'));

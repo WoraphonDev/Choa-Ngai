@@ -28,7 +28,7 @@ describe('the sample data store', () => {
     const { feeOf } = await vite.ssrLoadModule('/src/data/booking-fee.js');
     const iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), search = { city: 'cnx', from: iso(40), to: iso(43), pick: '10:00', drop: '10:00' };
     const shop = store.shops().find((s) => s.city === 'cnx' && !store.bookings().some((b) => b.shopId === s.id && b.status === 'done'));
-    const terms = { rate: 0.12, min: 3000, repeatDiscount: 0.5 };
+    const terms = { rate: 0.12, min: 3000, round: 10, repeatDiscount: 0.5 };
     for (const a of store.avail(shop, search)) for (const p of a.plans) assert.deepEqual([p.fee * 100, p.payTotal], [feeOf(p.total * 100, terms).fee, p.total + p.fee]);
     const lines = [{ model: shop.fleet[0].model, plan: 'flex', qty: 2 }], q = store.payQuote({ shopId: shop.id, search, lines, addons: [] });
     assert.equal(q.fee * 100, feeOf(q.total * 100, terms).fee);   // once on both bikes, not two fees added up
