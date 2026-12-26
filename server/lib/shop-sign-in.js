@@ -70,7 +70,7 @@ export const SHOP_FRESH_ONLY = ['/shop-sign-in/app/start', '/shop-sign-in/app/co
 
 const refuse = (status, code) => { throw new APIError(status, { message: code.toLowerCase(), code }); };
 /* codes as the two-factor plugin makes and reads them: it checks and uses them up (/two-factor/verify-backup-code) */
-const newCodes = () => Array.from({ length: 10 }, () => { const c = generateRandomString(10, 'a-z', '0-9', 'A-Z'); return `${c.slice(0, 5)}-${c.slice(5)}`; });
+export const newCodes = () => Array.from({ length: 10 }, () => { const c = generateRandomString(10, 'a-z', '0-9', 'A-Z'); return `${c.slice(0, 5)}-${c.slice(5)}`; });
 const pendingId = (userId) => `shop-app-${userId}`;
 
 export function shopSignIn({ worker, secret, devLogin = false, shopUrl, onQueued = () => {}, log = console }) {

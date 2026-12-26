@@ -23,6 +23,7 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { REAUTH_MINUTES } from './lib/reauth.js';
 import { setSessionCookie } from 'better-auth/cookies';
+import { symmetricEncrypt } from 'better-auth/crypto';
 import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
@@ -34,7 +35,7 @@ import { appNumberOnce } from './lib/app-number.js';
 import { removeWay } from './lib/last-way.js';
 import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js';
 import { shopDevices } from './lib/shop-devices.js';
-import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
+import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, newCodes, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
 import { BRAND } from '../src/data/brand.js';
 
@@ -216,6 +217,20 @@ const removeKeepingOne = async (worker, ctx, opts) => {
   return ctx.json({ status: true });
 };
 
+/** new backup codes for someone on the team: made here, in place of the plugin's own, so that the codes, the history and the email to every admin are one
+    transaction. What cannot be told of is not made (0146) */
+const newStaffCodes = async (worker, ctx, opts) => {
+  const s = await oneSession(worker, ctx, opts.secret);
+  if (!s || !await staffOf(worker, s.user.id)) return;
+  const backupCodes = newCodes(), sealed = await symmetricEncrypt({ key: ctx.context.secretConfig, data: JSON.stringify(backupCodes) });
+  const made = await worker.begin(async (tx) => {
+    const rows = await tx`update auth."twoFactor" set "backupCodes" = ${sealed} where "userId" = ${s.user.id} and exists (select 1 from auth."user" u where u.id = ${s.user.id} and u."twoFactorEnabled") returning 1`;
+    if (rows.length) await tx`select core.staff_codes_made(${s.user.id}::uuid)`;
+    return rows.length;
+  });
+  if (made) return ctx.json({ status: true, backupCodes });   // no app: the endpoint itself says so
+};
+
 /** after a passkey was added or removed: a team member's goes into the team's history (as their own change) and their email */
 export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = console } = {}) => {
   if (!ctx.context.returned || isAPIError(ctx.context.returned)) return;
@@ -293,7 +308,8 @@ const staffPasskeys = (worker, opts) => ({
   id: 'chounngang-staff-passkeys',
   hooks: {
     before: [{ matcher: (ctx) => GUARDED.has(ctx.path), handler: createAuthMiddleware((ctx) => guardStaffPasskeys(worker, ctx, opts.secret, opts)) },
-      { matcher: (ctx) => ctx.path === '/passkey/delete-passkey' || ctx.path === '/two-factor/disable', handler: createAuthMiddleware((ctx) => removeKeepingOne(worker, ctx, opts)) }],
+      { matcher: (ctx) => ctx.path === '/passkey/delete-passkey' || ctx.path === '/two-factor/disable', handler: createAuthMiddleware((ctx) => removeKeepingOne(worker, ctx, opts)) },
+      { matcher: (ctx) => ctx.path === '/two-factor/generate-backup-codes', handler: createAuthMiddleware((ctx) => newStaffCodes(worker, ctx, opts)) }],
     after: [{ matcher: (ctx) => NOTED.has(ctx.path), handler: createAuthMiddleware((ctx) => noteStaffPasskey(worker, ctx, opts)) }],
   },
 });

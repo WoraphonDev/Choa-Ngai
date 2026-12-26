@@ -55,7 +55,7 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | `email.staff_new_admin` | มีคนได้เป็น admin: เพิ่มใหม่ เลื่อนจาก support หรือเพิ่มกลับ (0122) | admin ทุกคน |
 | `email.booking_fee_checking` | เงินเข้าแล้ว รอคนตรวจ ไม่ต้องจ่ายซ้ำ ครั้งเดียวต่อก้อน (0128) | ลูกค้า |
 | `email.staff_new_owner` | ตั้งหรือเปลี่ยนเจ้าของจากเครื่องเซิร์ฟเวอร์ (0123) | admin ทุกคน |
-| `email.staff_admin_way` | บัญชี admin ไหน (รวมเจ้าของ) มีวิธีเข้าเพิ่มหรือถูกลบ หรือมีคนเข้าด้วยรหัสสำรอง (0146) | admin ทุกคน |
+| `email.staff_admin_way` | บัญชี admin ไหน (รวมเจ้าของ) มีวิธีเข้าเพิ่มหรือถูกลบ มีคนเข้าด้วยรหัสสำรอง หรือสร้างรหัสสำรองชุดใหม่ (0146) | admin ทุกคน |
 | `email.staff_approved_alone` | เจ้าของอนุมัติเงินออกคนเดียว ฉบับเดียวต่อการกด 1 ครั้ง (0123) | admin ทุกคน |
 | `email.staff_money_setting` | แก้ค่าตั้งของเงิน หรือยกเลิกค่าที่รอ (0123) | admin ทุกคน |
 | `email.staff_money_alert` | เรื่องเงินที่ทีมงานต้องรู้ รวมตามชนิด (0125) | admin ทุกคน |

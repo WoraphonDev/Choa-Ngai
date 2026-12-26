@@ -4,7 +4,7 @@
 --   2) เจ้าของอนุมัติคนเดียวได้เมื่อวิธีเข้าใหม่สุดมีอายุครบ 24 ชั่วโมง ไม่ว่าเพิ่มก่อนหรือหลังเป็นเจ้าของ ตรวจตอนขอและตอนอนุมัติ · คำอนุมัติที่ให้ไว้แล้วยังนับ (ต่างจากตอนถูกล้างใน 0132 ซึ่งเหมือนเดิม)
 --      admin อื่นใช้กติกาเดียวกัน: นับเป็น 1 ใน 2 คนได้เมื่อวิธีเข้าใหม่สุดครบ 24 ชั่วโมง เพิ่มจากการเป็น admin มาครบ 7 วัน (approver_waits) · ยังไม่ครบก็สั่งคืนเงินได้ แต่ไม่นับเป็นคนแรก
 --   3) การเข้าด้วยรหัสสำรองของแอป (auth.session."signInMethod" = backup_code) ใช้อนุมัติเงินออกไม่ได้ และไม่ทำให้คนสั่งนับเป็นคนอนุมัติคนแรก
---   4) วิธีเข้าของบัญชี admin ไหน (รวมเจ้าของ) เพิ่มหรือถูกลบ หรือมีคนเข้าด้วยรหัสสำรอง admin ทุกคนได้อีเมลในธุรกรรมเดียวกัน · การล้างทั้งหมดมีอีเมลของตัวเองอยู่แล้ว (0130)
+--   4) วิธีเข้าของบัญชี admin ไหน (รวมเจ้าของ) เพิ่มหรือถูกลบ มีคนเข้าด้วยรหัสสำรอง หรือสร้างรหัสสำรองชุดใหม่ admin ทุกคนได้อีเมลในธุรกรรมเดียวกัน · การล้างทั้งหมดมีอีเมลของตัวเองอยู่แล้ว (0130)
 --   ลำดับการล็อก: 0126 · แถวใน auth ก่อน แล้ว core.newest_ways แล้วอีเมล
 
 BEGIN;
@@ -147,10 +147,20 @@ BEGIN
   END IF;
   RETURN NULL;
 END $$;
+/* สร้างรหัสสำรองชุดใหม่: ลงประวัติและแจ้ง admin ทุกคน เรียกในธุรกรรมเดียวกับที่บันทึกชุดใหม่ (server/better-auth.js) บันทึกไม่ได้ = ไม่ออกรหัส · ไม่ใช่วิธีเข้าใหม่ เวลารอไม่เริ่ม
+   ไม่ทำเป็น trigger เพราะการใช้รหัสสำรอง 1 ตัวแก้คอลัมน์เดียวกัน */
+CREATE FUNCTION core.staff_codes_made(p_user uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM core.platform_staff p WHERE p.user_id = p_user AND p.archived_at IS NULL) THEN RETURN; END IF;
+  INSERT INTO sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, reason, program_name) VALUES (p_user, 'staff.backup_codes_made', 'core.platform_staff', p_user::text, 'risky', 'สร้างรหัสสำรองของแอปยืนยันชุดใหม่', 'api:auth');
+  PERFORM core.tell_admin_way(p_user::text, 'codes_made');
+END $$;
+COMMENT ON FUNCTION core.staff_codes_made(uuid) IS 'ทีมงานสร้างรหัสสำรองของแอปชุดใหม่: ประวัติและอีเมลถึง admin ทุกคน (0146)';
 CREATE TRIGGER session_backup_code AFTER INSERT ON auth.session FOR EACH ROW WHEN (NEW."signInMethod" = 'backup_code') EXECUTE FUNCTION auth.backup_code_used();
 COMMENT ON COLUMN auth.session."signInMethod" IS 'passkey, email, phone, totp (รหัสแล้วตามด้วยเลขจากแอป), backup_code (รหัสแล้วตามด้วยรหัสสำรองของแอป 0146), google, line, dev · หลังบ้านรับ passkey, totp และ backup_code · อนุมัติเงินออกรับ passkey และ totp';
 
-REVOKE ALL ON FUNCTION core.tell_admin_way(text, text), core.way_added(text), auth.way_changed(), auth.passkey_replaced(), core.way_from(uuid), core.owner_alone_from(uuid), core.approves_from(uuid), pay.by_backup_code(), auth.backup_code_used() FROM PUBLIC;
+REVOKE ALL ON FUNCTION core.staff_codes_made(uuid), core.tell_admin_way(text, text), core.way_added(text), auth.way_changed(), auth.passkey_replaced(), core.way_from(uuid), core.owner_alone_from(uuid), core.approves_from(uuid), pay.by_backup_code(), auth.backup_code_used() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION core.staff_codes_made(uuid) TO chounngang_worker;
 GRANT EXECUTE ON FUNCTION core.approves_from(uuid) TO chounngang_admin;
 GRANT EXECUTE ON FUNCTION pay.by_backup_code() TO chounngang_admin, chounngang_worker;
 
