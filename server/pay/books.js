@@ -7,6 +7,7 @@
                 later round does not find it any more. No money and no booking is changed by it
      unknown    a payment that never reached us is decided on as any other (settle.js) */
 import { again } from '../lib/db-again.js';
+import { patiently } from './db.js';
 import { hearDispute } from './disputes.js';
 import { PayError } from './errors.js';
 import { codeOf, tellTeam, waitFor } from './links.js';
@@ -50,11 +51,11 @@ export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
       if (id) await worker`update pay.provider_transactions set fee_charge_id = ${id} where id = ${t.id} and fee_charge_id is null`;
     }
     const unknown = await worker`select transaction_id from pay.provider_transactions t where seen_run_id = ${run.id} and type = 'PAYMENT' and transaction_at < ${run.createdAt}::timestamptz - interval '1 hour' and not exists (select 1 from pay.fee_charges c where c.provider = t.provider and c.mode = t.mode and c.charge_id = t.transaction_id) order by transaction_at`;
-    await again(() => worker`select pay.link_books(${run.id})`);
+    await again(() => patiently(worker, (tx) => tx`select pay.link_books(${run.id})`));
     /* ours and not in their list: late to be written there, perhaps. Asked for by its own number before it is said. No answer: the round waits, and nothing is said yet */
     const there = [];
     for (const c of await worker`select * from pay.books_missing(${run.id})`) if (await cameIn(pay, c.chargeId)) there.push(c.id);
-    await again(() => worker`select pay.match_books(${run.id}, ${there}::uuid[])`);
+    await again(() => patiently(worker, (tx) => tx`select pay.match_books(${run.id}, ${there}::uuid[])`));
     for (const t of unknown) { const x = await pay.readCharge(t.transactionId); if (x.status === 'SUCCEEDED') await take(x); }   // it could not be asked about now: tomorrow's round finds it again
   }
 

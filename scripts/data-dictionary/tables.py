@@ -1676,13 +1676,14 @@ table('pay', 'team_alerts', 'เรื่องเงินที่ admin ต�
       status='มีแล้ว (migration 0125)', rls=False, since='0125_books_and_alerts', manual=True,
       note='ลบไม่ได้ · เขียนผ่าน pay.alert, pay.false_messages และ pay.send_alerts เท่านั้น')
 
-table('pay', 'runner_beats', 'ตัวทำงานเงินทำครบรอบล่าสุดเมื่อไร 1 แถวต่อโหมด นับรวมทุกเครื่อง (0125) · ลูกค้าและร้านอ่านไม่ได้',
+table('pay', 'runner_beats', 'ตัวทำงานเงินทำครบรอบล่าสุดเมื่อไร 1 แถวต่อโหมดต่อชนิดงาน นับรวมทุกเครื่อง (0125, 0138) · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
       [F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('lane', 'text', '', '', False, 'ชนิดงาน เช่น told = รับแจ้ง · stop = หยุดรับเงิน (0138)', check="lane ~ '^[a-z_]{2,30}$'"),
        F('beat_at', 'timestamptz', '', '', False, 'ทำครบรอบล่าสุดเมื่อ', default='clock_timestamp()')],
-      footer='std', uniques=[('mode',)],
+      footer='std', uniques=[('mode', 'lane')],
       checks=[],
-      status='มีแล้ว (migration 0125)', rls=False, since='0125_books_and_alerts', manual=True,
+      status='มีแล้ว (migration 0125, 0138)', rls=False, since='0125_books_and_alerts', manual=True,
       note='ลบไม่ได้')
 
 table('pay', 'provider_transactions', 'รายการบัญชีของผู้ให้บริการ 1 รายการ (0120) · ใช้เทียบยอดรายวันและค่าธรรมเนียม · ที่ยังจับคู่ไม่ได้: fee_charge_id และ send_id เป็น Null ทั้งคู่ · ลูกค้าและร้านอ่านไม่ได้',

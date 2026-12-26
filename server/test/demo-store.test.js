@@ -26,7 +26,7 @@ describe('the sample data store', () => {
 
   it('its prices have the booking fee in them, by the server\'s formula (KickRent 3.1)', async () => {
     const { feeOf } = await vite.ssrLoadModule('/src/data/booking-fee.js');
-    const iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), search = { city: 'cnx', from: iso(40), to: iso(43), pick: '10:00', drop: '10:00' };
+    const iso = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10), search = { city: 'cnx', from: iso(40), to: iso(43), pick: '10:00', drop: '10:00' };
     const shop = store.shops().find((s) => s.city === 'cnx' && !store.bookings().some((b) => b.shopId === s.id && b.status === 'done'));
     const terms = { rate: 0.12, min: 3000, round: 10, repeatDiscount: 0.5 };
     for (const a of store.avail(shop, search)) for (const p of a.plans) assert.deepEqual([p.fee * 100, p.payTotal], [feeOf(p.total * 100, terms).fee, p.total + p.fee]);

@@ -12,6 +12,7 @@
 import { BRAND } from '../../src/data/brand.js';
 import { withCtx } from '../db.js';
 import { again } from '../lib/db-again.js';
+import { busy } from './db.js';
 import { PayError } from './errors.js';
 
 /** how long one asking may take (the provider is given 8 seconds for each request) */
@@ -48,7 +49,7 @@ export function createLinks({ worker, pay, siteUrl, log = console }) {
 
   /** → { state: 'open', link } · 'preparing' · 'make' (this caller asks for it now: make()) · or why there is none: 'off', 'expired',
       'not_needed', 'checking', 'unavailable' */
-  const prepare = async (o) => { let askedAt; const r = await again(() => { askedAt = Date.now(); return prepared(o); }); if (r.link) r.link.askedAt = askedAt; return r; };   // askedAt: when its turn was asked for. A machine that slept on it asks again
+  const prepare = async (o) => { let askedAt; let r; try { r = await again(() => { askedAt = Date.now(); return prepared(o); }); } catch (e) { if (!busy(e)) throw e; return { state: 'preparing' }; } if (r.link) r.link.askedAt = askedAt; return r; };   // askedAt: when its turn was asked for. A machine that slept on it asks again
   const prepared = ({ customerId, bookingId, changeId = null }) => withCtx(worker, { userId: customerId }, async (tx) => {
     const b = await lockDue(tx, bookingId, changeId);
     if (!b || b.customerId !== customerId) return { state: 'not_needed' };
@@ -59,8 +60,9 @@ export function createLinks({ worker, pay, siteUrl, log = console }) {
     if ((await tx`select 1 from pay.fee_charges where target_id = ${changeId ?? bookingId} and outcome in ('pending', 'review') limit 1`).length) return { state: 'checking' };
     const [live] = await tx`select *, work_at > clock_timestamp() as taken from pay.fee_links where ${target(tx, bookingId, changeId)} and status in ('creating', 'open', 'closing') for update`;
     if (live) {
+      if (live.mode !== ours.mode || live.provider !== ours.provider) return { state: 'unavailable' };   // made by another system than the one that takes money now: its address is told to nobody, and it ends with its time
       if (live.status === 'open') return { state: 'open', link: live };
-      if (live.status !== 'creating' || live.taken || live.mode !== ours.mode) return { state: 'preparing' };
+      if (live.status !== 'creating' || live.taken) return { state: 'preparing' };
       const [link] = await tx`update pay.fee_links set work_at = clock_timestamp() + make_interval(secs => ${LEASE}), work_tries = work_tries + 1, asks = asks + 1, doubt_ask = coalesce(doubt_ask, asks + 1) where id = ${live.id} returning *`;
       return { state: 'make', link };
     }

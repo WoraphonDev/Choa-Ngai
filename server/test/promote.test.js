@@ -106,7 +106,7 @@ describe('โปรโมตร้าน and ตอบอัตโนมัต�
     let r = await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { ads: true, bid: 2000 } });
     assert.deepEqual([r.json.ads, r.json.bid], [true, 2000]);
     assert.equal((await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { bid: 5 } })).status, 422);
-    const day = new Date(Date.now() + (60 + 7) * 864e5).toISOString().slice(0, 10);
+    const day = new Date(Date.now() + 7 * 36e5 + (60 + 7) * 864e5).toISOString().slice(0, 10);
     const all = await call(`/search?from=${day}&to=${day}&pick=10:00&drop=18:00&all=1`);
     const city = await call(`/search?city=cnx&from=${day}&to=${day}&pick=10:00&drop=18:00`);
     for (const s of [all, city]) if (s.json.results.some((x) => x.slug === 'nimman-wheels' && !x.soldOut)) assert.equal(s.json.sponsored[0], 'nimman-wheels');   // the highest bid

@@ -20,7 +20,7 @@ const PAGE = `
   for (const [k, m] of Object.entries({ atv: made('atv', 700), adv150: made('adventure', 150), adv400: made('adventure', 400), naked249: made('naked', 249), naked250: made('naked', 250), sport300: made('sport', 300), maxi350: made('maxi', 350), maxi560: made('maxi', 560),
     cc125: made('scooter', 125), cc126: made('scooter', 126), strong: made('classic', 390, { bigLicence: true }), unknown: made('electric', 0) })) { out.made[k] = kindsOf(m); out.big[k] = bigBike(m); }
   for (const w of [...TYPES.map(([id]) => id), 'small', 'mid', 'big', 'offroad', 'atv', 'small,big', 'nothing', '', '<img src=x>']) out.links[w] = kindsFromLink(w);
-  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), s = { ...store.search(), city: '', from: day(20), to: day(23) }, set = (f) => { P.view.f = { ...P.blank(), ...f }; };
+  const day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10), s = { ...store.search(), city: '', from: day(20), to: day(23) }, set = (f) => { P.view.f = { ...P.blank(), ...f }; };
   const shops = (f) => P.compute(s, { ...P.blank(), ...f }).filter((r) => !r.soldOut).map((r) => ({ id: r.shop.id, kinds: [...new Set(r.offers.flatMap((o) => kindsOf(o.model)))], gears: [...new Set(r.offers.map((o) => o.model.gear))], score: r.shop.score }));
   out.small = shops({ types: ['small'] }); out.big1 = shops({ types: ['big'] }); out.both = shops({ types: ['small', 'big'] }); out.auto = shops({ types: ['offroad', 'small'], gears: ['auto'] }); out.nine = shops({ score: ['9'] }); out.all = shops({});
   set({}); out.count.none = Object.fromEntries(['small', 'mid', 'big', 'offroad', 'atv'].map((k) => [k, P.countWith(s, 'types', k)]));

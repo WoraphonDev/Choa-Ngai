@@ -74,7 +74,7 @@ describe('what the owner may send', () => {
     assert.deepEqual(bad({ promptpayId: '' }), ['promptpayId:bad_promptpay']);
     assert.deepEqual(bad({ promptpayId: '12' }), ['promptpayId:bad_promptpay']);
     assert.equal(VatIn.safeParse({ registeredOn: todayTh() }).success, true);
-    const later = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 7 * 36e5 + 3 * 864e5).toISOString().slice(0, 10);
     for (const d of [later, '1991-12-31', '2026-02-30', '']) assert.equal(VatIn.safeParse({ registeredOn: d }).success, false, d);
   });
 
@@ -322,7 +322,7 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
   });
 
   it('prices say whether a shop is registered for VAT, and nothing else of its paper (0081)', async () => {
-    const [nimman] = await worker`select id from shop.shops where slug = 'nimman-wheels'`, demo = await login('demo@example.com'), day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const [nimman] = await worker`select id from shop.shops where slug = 'nimman-wheels'`, demo = await login('demo@example.com'), day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
     const words = async () => {
       const list = (await call('/shops', { shop: null })).json.shops, found = (await call(`/search?city=cnx&from=${day(20)}&to=${day(23)}&pick=10:00&drop=10:00`, { shop: null })).json.results;
       assert.ok(list.length > 1 && [...list, ...found].every((s) => typeof s.vatRegistered === 'boolean'));
