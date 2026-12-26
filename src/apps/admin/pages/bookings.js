@@ -88,7 +88,7 @@ const noteLine = (n) => ({ at: n.createdAt, team: true,
 /* new dates with a lower booking fee, taken without the difference (0114): the shop has no such line */
 const keptLine = (k) => ({ at: k.createdAt, team: false, html: `เลื่อนวันโดยไม่รับส่วนต่างค่าจอง ${satang(k.keptAmount)}<small>${when(k.pickWas)} – ${when(k.returnWas)} → ${when(k.pickAt)} – ${when(k.returnAt)} · จ่ายแล้ว ${satang(k.paidAmount)} คงเดิม · ค่าจองของวันใหม่ ${satang(k.feeAmount)} · ลูกค้าเลือกเอง ร้านไม่เห็น · ${when(k.createdAt)}</small>` });
 /** where a refund of this booking is by now (pay.refund_items): the amounts are for the team, the reasons too */
-const refundParts = (r) => `<small class="cn-muted">${(r.parts?.length ? r.parts : [{ state: 'going', amount: r.amount }]).map((x) => `${{ done: 'ส่งคืนแล้ว', going: 'กำลังคืน', pretend: 'จ่ายจำลอง ไม่มีเงินจริง' }[x.state] ?? `ยังส่งไม่ได้: ${REASONS[x.reason]?.[0] ?? x.reason}`} ${satang(x.amount)}`).join(' · ')}</small>`;
+const refundParts = (r) => `<small class="cn-muted">${(r.parts?.length ? r.parts : [{ state: 'going', amount: r.amount }]).map((x) => `${{ done: 'ส่งคืนแล้ว', going: 'กำลังคืน', pretend: 'จ่ายจำลอง ไม่มีเงินจริง', closed: 'ธนาคารคืนให้แล้ว' }[x.state] ?? `ยังส่งไม่ได้: ${REASONS[x.reason]?.[0] ?? x.reason}`} ${satang(x.amount)}`).join(' · ')}</small>`;
 const historyHTML = (events, notes, kept = []) => [...events.map(eventLine), ...kept.map(keptLine), ...notes.map(noteLine)]
   .sort((x, y) => new Date(x.at) - new Date(y.at))
   .map((l) => `<li class="${l.team ? 'is-team' : ''}"><i aria-hidden="true"></i><div>${l.html}</div></li>`).join('');

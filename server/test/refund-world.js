@@ -40,7 +40,7 @@ export async function refundWorld(o) {
   /** every baht owed is somewhere, and only there: what is owed by the decisions against what the one view says */
   const whole = async () => { const r = await one(w.owner`select (select coalesce(sum(amount), 0) from booking.fee_refunds) + (select coalesce(sum(amount), 0) from pay.fee_charges where outcome in ('refund', 'review'))
       + (select coalesce(sum(s.amount), 0) from pay.fee_refund_sends s join pay.fee_charges c on c.id = s.fee_charge_id where s.fee_refund_id is null and c.outcome = 'applied' and s.status not in ('failed', 'cancelled')) as owed, (select coalesce(sum(amount), 0) from pay.refund_items) as placed,
-      (select count(*) from pay.refund_items where state not in ('done', 'going', 'stuck', 'pretend') or amount <= 0 or (state = 'stuck') <> (reason is not null))::int as odd`); assert.equal(Number(r.placed), Number(r.owed), 'every baht owed is in one place'); assert.equal(r.odd, 0); };
+      (select count(*) from pay.refund_items where state not in ('done', 'going', 'stuck', 'pretend', 'closed') or amount <= 0 or (state = 'stuck') <> (reason is not null))::int as odd`); assert.equal(Number(r.placed), Number(r.owed), 'every baht owed is in one place'); assert.equal(r.odd, 0); };
   const close = async () => { for (const [k, v] of Object.entries(was)) await w.set(k, v); await B.close(); };
   return { ...B, set, one, cancel, paid, owed, owedMany, sends, states, asked, out, turn, run, end, past, hoursLater, paidDaysAgo, items, where, told, history, clear, whole, close };
 }
