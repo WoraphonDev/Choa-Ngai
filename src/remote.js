@@ -250,18 +250,20 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
   customerPaid: !!b.customerPaid,   // the shop's pages: the booking fee is paid, never how much (0104)
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
-  cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee) } : null,   // what cancelling would do as this was read (0093)
+  cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee), hand: baht(b.cancelNow.hand || 0), pretend: baht(b.cancelNow.pretend || 0) } : null,   // what cancelling would do as this was read (0093)
   /* new dates waiting for the rest of the booking fee (0095). endsAt: on this page's own stopwatch, so a wrong clock counts the same */
   dateChange: b.dateChange ? { id: b.dateChange.id, from: thaiDay(b.dateChange.pickAt), to: thaiDay(b.dateChange.returnAt), pick: thaiClock(b.dateChange.pickAt), drop: thaiClock(b.dateChange.returnAt), days: b.dateChange.rentalDays,
     total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate, payHere: !!b.dateChange.payHere, linked: !!b.dateChange.linked,
     freeUntilNow: b.dateChange.freeUntilNow } : null,
-  refundAt: b.feeRefund?.sent != null ? { sent: baht(b.feeRefund.sent), going: baht(b.feeRefund.going), held: baht(b.feeRefund.held) } : null,   // where it is by now (0122); null: only pretended
+  refundAt: b.feeRefund?.sent != null ? { sent: baht(b.feeRefund.sent), going: baht(b.feeRefund.going), held: baht(b.feeRefund.held), hand: baht(b.feeRefund.hand || 0), handed: baht(b.feeRefund.handed || 0), pretend: baht(b.feeRefund.pretend || 0) } : null,   // where it is by now (0122); null: only pretended
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
-  feeParts: (b.feePartRefunds || []).map((x) => ({ amount: baht(x.amount), sent: baht(x.sent), going: baht(x.going), held: baht(x.held) })),   // given back to the card for new dates that cost less, each time by itself (0143)
+  feeParts: (b.feePartRefunds || []).map((x) => ({ amount: baht(x.amount), sent: baht(x.sent), going: baht(x.going), held: baht(x.held), hand: baht(x.hand || 0), handed: baht(x.handed || 0) })),
+  /* a refund the team transfers itself, and the account it goes to: the last 4 (0148) */
+  payout: b.payout ? { ...b.payout, amount: baht(b.payout.amount), done: b.payout.done.map((d) => ({ ...d, amount: baht(d.amount) })) } : null,   // given back to the card for new dates that cost less, each time by itself (0143)
   freeCancelUntil: b.freeCancelUntil,
   bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feeSaved: b.bookingFee ? baht(b.bookingFee.saved) : 0,   // payTotalOf (booking-status.js) is the rent with it
   feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088
-  feeMoney: b.feeMoney ? { checking: b.feeMoney.checking, returning: baht(b.feeMoney.returning), returned: baht(b.feeMoney.returned), held: baht(b.feeMoney.held || 0) } : null, feeLinked: !!b.feePayment?.linked,   // money that came in and is not used for it; given a way to pay at the provider (0121)
+  feeMoney: b.feeMoney ? { checking: b.feeMoney.checking, returning: baht(b.feeMoney.returning), returned: baht(b.feeMoney.returned), held: baht(b.feeMoney.held || 0), hand: baht(b.feeMoney.hand || 0), handed: baht(b.feeMoney.handed || 0) } : null, feeLinked: !!b.feePayment?.linked,   // money that came in and is not used for it; given a way to pay at the provider (0121)
   rules: b.rules || null, rulesAsBooked: !!b.rulesAsBooked,   // the shop's rules as booked (0065): the booking page and the return's charges
   packageOff: baht(b.packageDiscount) || 0, package: b.packageId ? { id: b.packageId } : null,   // booked as a package: its discount (0026)
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */

@@ -35,6 +35,7 @@ const WHAT = [
   [/^\/partner\/fleet\/[^/]+$/, 'DELETE', () => T('ลบรุ่นรถนี้ออกจากร้าน')],
   [/^\/partner\/bookings\/[^/]+\/cannot-supply$/, 'POST', () => T('แจ้งลูกค้าว่าจัดรถให้การจองนี้ไม่ได้')],
   [/\/overbooking$/, 'POST', () => T('ยกเลิกการจองนี้และแจ้งลูกค้า')],
+  [/^\/bookings\/[^/]+\/payout-account$/, 'POST', () => T('ใส่บัญชีรับเงินคืน')],
   [/^\/me\/delete$/, 'POST', () => T('ลบบัญชีของคุณ')],
   [/^\/auth\/passkey\/delete-passkey$/, 'POST', () => T('ลบ passkey ออกจากบัญชีนี้')],
   /* the back office (server/admin/app.js adminRisky) */
@@ -45,7 +46,7 @@ const WHAT = [
   [/^\/admin\/shops\/[^/]+(\/close|\/reopen)?$/, 'any', () => 'ปิดหรือเปิดร้านอีกครั้ง'],
   [/^\/admin\/staff\/[^/]+\/setup-code$/, 'POST', () => 'สร้างรหัสตั้งค่าให้ทีมงาน'],
   [/^\/admin\/staff/, 'any', () => 'เปลี่ยนทีมงานหลังบ้าน'],
-  [/^\/admin\/(booking-money|invoices|charge-drafts)/, 'any', () => 'งานเรื่องเงิน'],
+  [/^\/admin\/(money|approvals|booking-money|invoices|charge-drafts)/, 'any', () => 'งานเรื่องเงิน'],
   [/^\/admin\/settings/, 'PUT', () => 'แก้ค่ากลางที่กระทบเงินหรือเอกสาร (ค่าคอมมิชชัน ราคา มัดจำ ประกัน โฆษณา ข้อมูลบริษัท)'],
   [/^\/admin\/shops\/[^/]+\/commission/, 'any', () => 'แก้ค่าคอมมิชชันของร้าน'],
   [/^\/admin\/bookings\/[^/]+\/cancel$/, 'POST', () => 'ยกเลิกการจองและยกเว้นค่ายกเลิก'],

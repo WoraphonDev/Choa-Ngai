@@ -5,7 +5,7 @@
 import { api } from '../../remote.js';
 import { LANG, T } from '../../i18n.js';
 import { bahtExact, icon } from '../../ui.js';
-import { PART_REFUND_TIME, REFUND_TIME } from '../../data/refund-time.js';
+import { HAND_REFUND_TIME, PART_REFUND_TIME, REFUND_TIME } from '../../data/refund-time.js';
 import { lost } from '../../lost.js';
 
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
@@ -57,16 +57,25 @@ export const moneyBox = (m, { asked = true } = {}) => (!m ? '' : [
   m.returning - (m.held || 0) > 0 ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังคืนให้คุณ'), T('คืนเต็มจำนวน {amount} คุณไม่ต้องทำอะไร', { amount: bahtExact(m.returning - (m.held || 0)) })) : '',
   m.held ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังตรวจสอบการคืนเงิน'), T('ทีมงานกำลังตรวจสอบการคืน {amount} คุณไม่ต้องทำอะไร เราจะส่งอีเมลเมื่อส่งเงินคืนแล้ว', { amount: bahtExact(m.held) })) : '',
   m.returned ? box('is-good', 'wallet', T('ส่งเงินคืนเข้าช่องทางเดิมแล้ว'), T('เต็มจำนวน {amount} ธนาคารกำลังดำเนินการ', { amount: bahtExact(m.returned) })) : '',
+  m.hand ? box('', 'wallet', T('ได้รับเงินแล้ว ทีมงานจะโอนคืนให้'), T('คืนเต็มจำนวน {amount} เข้าบัญชีธนาคารที่คุณใส่', { amount: bahtExact(m.hand) })) : '',
+  m.handed ? box('is-good', 'wallet', T('โอนเงินคืนให้คุณแล้ว'), T('เต็มจำนวน {amount} เข้าบัญชีที่คุณใส่', { amount: bahtExact(m.handed) })) : '',
   m.checking && asked ? box('', 'refresh', T('กำลังตรวจว่ามีเงินเข้าหรือไม่'), T('ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำ ถ้าเราใช้กับการจองนี้ไม่ได้ เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้')) : ''].join(''));
 /** when they have money back, in the words of the cancellation's question and email (data/refund-time.js) */
 export const refundWords = () => `${T('ถ้าได้ค่าจองคืน:')} ${REFUND_TIME[LANG] ?? REFUND_TIME.en}`;
 export const refundTime = ({ hidden = false } = {}) => `<p class="cn-muted cn-small" data-refundtime${hidden ? ' hidden' : ''}>${refundWords()}</p>`;
+/** the same of what the team transfers to a bank account (0148) */
+export const handTime = () => `<p class="cn-muted cn-small" data-handtime>${HAND_REFUND_TIME[LANG] ?? HAND_REFUND_TIME.en}</p>`;
+/** before they press: how much of it the team transfers, as it was paid too long ago to go back the same way. all: every baht of it */
+export const handSays = (hand, all) => (hand > 0 ? (all ? T('ทีมงานจะโอนเข้าบัญชีธนาคารที่คุณใส่') : T('{amount} ทีมงานจะโอนเข้าบัญชีธนาคารที่คุณใส่', { amount: bahtExact(hand) })) : '');
 /** the same of the difference that new dates send back to their card */
 export const partRefundTime = () => `<p class="cn-muted cn-small" data-partrefundtime>${PART_REFUND_TIME[LANG] ?? PART_REFUND_TIME.en}</p>`;
 /** the booking fee of a booking that was cancelled: where it is by now, in a line. No reason of ours, and never that they have it. r: { amount, sent, going, held }, no sent when it was only pretended */
 export const refundLine = (r) => [
   r.sent ? T('ส่งเงินคืน {amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ', { amount: bahtExact(r.sent) }) : '', r.going ? T('กำลังคืนเงิน {amount}', { amount: bahtExact(r.going) }) : '',
-  r.held ? T('กำลังตรวจสอบการคืนเงิน {amount}', { amount: bahtExact(r.held) }) : ''].filter(Boolean).join(' · ');
+  r.held ? T('กำลังตรวจสอบการคืนเงิน {amount}', { amount: bahtExact(r.held) }) : '',
+  r.hand ? T('ทีมงานจะโอนคืน {amount} เข้าบัญชีที่คุณใส่', { amount: bahtExact(r.hand) }) : '', r.handed ? T('โอนเงินคืน {amount} เข้าบัญชีของคุณแล้ว', { amount: bahtExact(r.handed) }) : '',
+  r.pretend ? T('คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)', { amount: bahtExact(r.pretend) }) : '',
+].filter(Boolean).join(' · ');
 /** before they press: where it is paid and with what */
 export const howLine = () => `<p class="cn-muted" data-how><span>${T('จ่ายด้วยบัตรหรือพร้อมเพย์ บนหน้าของผู้ให้บริการชำระเงิน')}</span> <span>${T('เสร็จแล้วกลับมาที่เว็บนี้')}</span></p>`;
 export const offLine = (linked) => `<div class="cn-warnbox" role="status" data-payoff>${icon('info')}<span>${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}${linked ? `${LANG === 'en' ? '.' : ''} ${T('ถ้าคุณจ่ายไปแล้วไม่ต้องจ่ายซ้ำ เราจะตรวจให้')}` : ''}</span></div>`;

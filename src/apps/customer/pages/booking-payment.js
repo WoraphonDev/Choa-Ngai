@@ -66,7 +66,7 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
   const looking = !!d.feeMoney?.checking;   // the server does not know yet that no money came in: nothing here asks them to book, and pay, again
   const again = root || `<a class="gk-btn ${looking ? '' : 'gk-btn--primary'}" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
-  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100 };
+  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100, hand: (d.feeMoney.hand || 0) / 100, handed: (d.feeMoney.handed || 0) / 100 };
   const back = d.status !== 'awaiting_payment' && known?.review ? SAYS.review() : moneyBox(money, { asked: false });   // what became of money that came in, before anything else
   if (d.status === 'awaiting_payment') {
     const provider = !d.simulate, asking = provider && phase === 'checking', review = phase === 'review', until = esc(thaiClock(f.expiresAt));

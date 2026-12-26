@@ -17,7 +17,7 @@ import { errorText } from '../../../error-words.js';
 /* what the account pages have loaded: null until asked, then kept until something changes */
 const A = { profile: null, sessions: null, current: null, twoFactor: false, passkeys: null, accounts: null, security: false, trouble: {}, busy: false, failed: false };
 const LANGS = [['th', T('ไทย')], ['en', 'English']];
-const SAY = { active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), staff_member: T('บัญชีนี้เป็นทีมงานหลังบ้าน ให้ admin เอาออกจากทีมก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
+const SAY = { refund_waiting: T('มีเงินคืนที่ทีมงานรอโอนให้คุณ ใส่บัญชีรับเงินในหน้าการจองก่อน แล้วค่อยปิดบัญชี'), active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), staff_member: T('บัญชีนี้เป็นทีมงานหลังบ้าน ให้ admin เอาออกจากทีมก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
 
 async function load(part) {
   if (part === 'profile' || !A.profile) A.profile = (await api('/me/profile')).profile;
