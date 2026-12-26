@@ -377,6 +377,39 @@ describe('the back office team signs in', { skip: !ok && 'set DATABASE_URL, DATA
     await owner`update auth."shopTwoFactor" set "lastUsedStep" = null where "userId" = ${shop.id}`; assert.equal((await y.post('/auth/two-factor/verify-totp', { code: await numberNow(key) })).status, 200);
   });
 
+  /* ---------- wrong sign-in codes (0140) ---------- */
+  const seen = async (who) => (await owner`select row_version as n, wrong_at, told_at from core.staff_wrong_codes where user_id = ${who.id}`)[0] ?? null;
+  /** counted beside the answer, not before it: until n of them are */
+  const counted = async (who, n) => { for (let i = 0; i < 200; i += 1) { if (((await seen(who))?.n ?? 1) - 1 >= n) break; await new Promise((r) => { setTimeout(r, 10); }); } assert.equal((await seen(who)).n - 1, n); };
+  const warned = async (who) => { const all = (await owner`select u.id, u.email from core.platform_staff p join core.users u on u.id = p.user_id where p.role = 'admin' and p.archived_at is null and u.archived_at is null and u.email is not null order by u.id`), m = await owner`select aggregate_id as id, payload from sys.outbox where event_type = 'email.staff_wrong_codes' and payload->>'whoEmail' = ${who.email} order by id`, b = await owner`select user_id as id, title, body from core.notifications where event = 'team_wrong_codes' and body like ${`${who.email}%`}`;
+    assert.ok(all.length > 0); for (const x of all) assert.equal(b.filter((y) => y.id === x.id).length, m.filter((y) => y.id === x.id).length); assert.equal(m.length % all.length, 0, 'every admin alike'); assert.equal(b.length, m.length); return { times: m.length / all.length, mails: m, bells: b }; };
+  const guess = (who, code = '000000', at = ADMIN) => browser(at).post('/auth/sign-in/email-otp', { email: who.email, otp: code });
+  const ago = (who, gap) => owner`update core.staff_wrong_codes set wrong_at = array(select t - ${gap}::interval from unnest(wrong_at) t order by t), told_at = told_at - ${gap}::interval where user_id = ${who.id}`;
+  it('five wrong codes within 15 minutes on a team account: every admin has one email and one line in the bell, which name the account and not what was typed', async () => {
+    const who = await person('support'); for (let i = 0; i < 4; i += 1) assert.equal((await guess(who, '918273')).code, 'INVALID_OTP'); await counted(who, 4); assert.equal((await warned(who)).times, 0);
+    await guess(who, '918273', SITE); await counted(who, 5); const w = await warned(who); assert.equal(w.times, 1);
+    for (const lang of ['th', 'en']) { const m = render('email.staff_wrong_codes', { ...w.mails[0].payload, lang }, { siteUrl: SITE }); assert.ok(m.text.includes(who.email) && /5/.test(m.subject)); assert.doesNotMatch(m.subject + m.text, /918273|undefined|null/); } assert.doesNotMatch(JSON.stringify([w.mails, w.bells]), /918273/);
+    /* and however many more */
+    await Promise.all(Array.from({ length: 25 }, () => guess(who))); await counted(who, 30); assert.equal((await warned(who)).times, 1); assert.equal((await seen(who)).wrongAt.length, 5);
+  });
+  it('sent all at once: still one', async () => { const who = await person('admin'); await Promise.all(Array.from({ length: 20 }, () => guess(who))); await counted(who, 20); assert.equal((await warned(who)).times, 1); });
+  it('five that took longer than 15 minutes are nothing; quiet for 15 minutes and then five more is another time; without a break, once a day', async () => {
+    const who = await person('support'); for (let i = 0; i < 3; i += 1) await guess(who); await counted(who, 3); await ago(who, '15 minutes'); for (let i = 0; i < 4; i += 1) await guess(who); await owner`select 1`; for (let i = 0; i < 100 && (await seen(who)).wrongAt.length < 4; i += 1) await new Promise((r) => { setTimeout(r, 10); }); assert.equal((await warned(who)).times, 0);
+    await guess(who); for (let i = 0; i < 100 && (await seen(who)).wrongAt.length < 5; i += 1) await new Promise((r) => { setTimeout(r, 10); }); assert.equal((await warned(who)).times, 1);
+    const five = async () => { const { n } = await seen(who); for (let i = 0; i < 5; i += 1) await guess(who); await counted(who, n - 1 + 5); };
+    await ago(who, '14 minutes'); await five(); assert.equal((await warned(who)).times, 1, 'it never stopped'); await ago(who, '15 minutes'); await five(); assert.equal((await warned(who)).times, 2);
+    await owner`update core.staff_wrong_codes set told_at = told_at - interval '24 hours' where user_id = ${who.id}`; await five(); assert.equal((await warned(who)).times, 3);
+  });
+  it('the numbers of the app and the backup codes count too, with the emailed ones; a right code, one used twice and somebody not on the team do not', async () => {
+    const who = await person('support'), b = await inBy(who); assert.equal((await use(b, await code(who))).status, 200); const { secret, r } = await setApp(b); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(await seen(who), null);
+    const x = browser(); assert.equal((await byCode(x, who)).json.twoFactorRedirect, true); const now = await numberNow(secret), bad = now === '000000' ? '111111' : '000000'; await later(); assert.equal(await seen(who), null);
+    for (let i = 0; i < 2; i += 1) assert.equal((await x.post('/auth/two-factor/verify-totp', { code: bad })).code, 'INVALID_CODE'); assert.equal((await x.post('/auth/two-factor/verify-backup-code', { code: 'aaaaa-aaaaa' })).code, 'INVALID_BACKUP_CODE'); await counted(who, 3);
+    await guess(who); await guess(who); await counted(who, 5); assert.equal((await warned(who)).times, 1);
+    const other = await person(); await inBy(other, SITE); const said = await guess(other), staff = await guess(who); assert.deepEqual([said.status, said.json], [staff.status, staff.json], 'the answer does not tell who is on the team'); for (let i = 0; i < 6; i += 1) await guess(other); await guess(who); await counted(who, 7); assert.equal(await seen(other), null); assert.equal((await warned(who)).times, 1);
+    await leave(who); await guess(who); await new Promise((r2) => { setTimeout(r2, 100); }); assert.equal((await seen(who)).n - 1, 7, 'no longer on the team');
+    await assert.rejects(sql`select core.wrong_staff_code(${who.id}::uuid, null, null)`, /permission denied/); await assert.rejects(adminDb`select * from core.staff_wrong_codes`, /permission denied/);
+  });
+
   /* ---------- a test machine ---------- */
   it('with DEV_LOGIN the sample accounts, and anyone added there, get in as before', async () => {
     const who = await person('support'), signIn = async (email) => (await (await dev.request('/api/auth/dev/sign-in', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) })).json()).token;

@@ -13,6 +13,7 @@ import { store } from './store.js';
 import { T, LANG, followAccount } from './i18n.js';
 import { pageAfter } from './next-page.js';
 import { BRAND } from './ui.js';
+import { errorText } from './error-words.js';
 import { confirmIdentity } from './reauth.js';   // it uses this file's authClient, only once something is asked
 
 const SAMPLES = [
@@ -41,7 +42,9 @@ export const toE164 = (raw) => {
   return /^\+[1-9]\d{7,14}$/.test(n) ? n : null;
 };
 const showPhone = (e164) => (e164.startsWith('+66') && e164.length === 12 ? `0${e164.slice(3, 5)}-${e164.slice(5, 8)}-${e164.slice(8)}` : e164);
-const say = (e, fallback) => SAY[e?.code] || SAY[e?.body?.message] || fallback;
+/** the server was too long busy: not a wrong code, and it may be tried again */
+export const busySay = (e) => (e?.code === 'busy' ? errorText(e) : null);
+const say = (e, fallback) => SAY[e?.code] || SAY[e?.body?.message] || busySay(e) || fallback;
 
 let client = null;   // Better Auth's own client, only for passkeys (it carries the WebAuthn browser part)
 export const authClient = async () => {
@@ -213,7 +216,7 @@ function bindForm(box, m, start, finish, { focus = true, admin = false, step } =
   box.querySelectorAll('[data-passkey]').forEach((btn) => btn.addEventListener('click', async (e) => {
     const b = e.currentTarget; busy(b, true);
     const r = await (await authClient()).signIn.passkey().catch((err) => ({ error: err }));
-    if (r?.error) { busy(b, false); if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(SHOP ? T('ใช้ passkey ไม่สำเร็จ ถ้ายังไม่เคยตั้งที่เว็บร้าน ให้รับรหัสทางอีเมลก่อน') : T('ใช้ passkey ไม่สำเร็จ ยังไม่ได้เพิ่ม passkey ให้บัญชีนี้หรือเปล่า'), { warn: true }); return; }
+    if (r?.error) { busy(b, false); if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(busySay(r.error) || (SHOP ? T('ใช้ passkey ไม่สำเร็จ ถ้ายังไม่เคยตั้งที่เว็บร้าน ให้รับรหัสทางอีเมลก่อน') : T('ใช้ passkey ไม่สำเร็จ ยังไม่ได้เพิ่ม passkey ให้บัญชีนี้หรือเปล่า')), { warn: true }); return; }
     await finish();
   }));
   box.querySelectorAll('[data-email]').forEach((b) => b.addEventListener('click', async () => {
@@ -377,7 +380,7 @@ export async function addPasskey({ again = false } = {}) {
     return (await confirmIdentity({ what: T('เพิ่ม passkey ให้บัญชีนี้') })) ? addPasskey({ again: true }) : false;
   }
   /* a back office team member who has a passkey adds another only when signed in with one (server/better-auth.js) */
-  if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(wayRefused(r.error) || T('เพิ่ม passkey ไม่สำเร็จ'), { warn: true }); return false; }
+  if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(wayRefused(r.error) || busySay(r.error) || T('เพิ่ม passkey ไม่สำเร็จ'), { warn: true }); return false; }
   toast(T('เพิ่ม passkey แล้ว ครั้งหน้าเข้าสู่ระบบได้ด้วยลายนิ้วมือหรือใบหน้า'), { icon: 'key' });
   return true;
 }
