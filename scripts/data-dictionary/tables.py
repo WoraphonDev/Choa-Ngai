@@ -68,9 +68,10 @@ table('catalog', 'bike_models', 'รุ่นรถกลางของแพ�
        F('gear', 'text', 10, '', False, 'ระบบเกียร์', values=['auto', 'semi', 'manual']),
        F('tank_litres', 'numeric', '4,1', '', True, 'ความจุถังน้ำมัน (ลิตร)'),
        F('seats', 'smallint', '', '', False, 'จำนวนที่นั่ง', default='2', check='seats between 1 and 3'),
-       F('needs_big_bike_licence', 'boolean', '', '', False, 'ต้องใช้ใบขับขี่บิ๊กไบค์', gen='engine_cc > 400'),
+       F('needs_big_bike_licence', 'boolean', '', '', False, 'ต้องใช้ใบขับขี่บิ๊กไบค์: 400 cc ขึ้นไป หรือ 35 กิโลวัตต์ขึ้นไป (0133)', gen='engine_cc >= 400 OR coalesce(power_kw >= 35, false)'),
        F('description_th', 'text', 500, '', True, 'คำอธิบายรุ่น (ไทย)'),
-       F('description_en', 'text', 500, '', True, 'คำอธิบายรุ่น (อังกฤษ)')],
+       F('description_en', 'text', 500, '', True, 'คำอธิบายรุ่น (อังกฤษ)'),
+       F('power_kw', 'numeric', '5,2', '', True, 'กำลังสูงสุดของเครื่อง (กิโลวัตต์) จากผู้ผลิต · Null = ไม่ทราบ (0133)', check='power_kw > 0 and power_kw <= 300', since='0133_bike_power')],
       source='MODELS ใน src/data/catalog.js', rls=False)
 
 table('catalog', 'bike_model_photos', 'รูปของรุ่นรถ (รูปกลาง ใช้เมื่อร้านไม่มีรูปของตัวเอง)',

@@ -89,10 +89,11 @@ const KINDS = {
   'bike-models': {
     label: 'รุ่นรถ', one: 'รุ่นรถ', usedBy: 'รายการรถของร้าน',
     cols: [['รุ่น', (r) => `<div class="cn-cph__name">${modelThumb(r)}<div><b>${esc(r.name)}</b><br><small class="cn-muted"><code>${esc(r.code)}</code> · ${esc(r.typeName)}</small></div></div>`],
-      ['เครื่อง', (r) => `${r.engineCc} cc · ${esc((GEAR.find(([g]) => g === r.gear) || [, r.gear])[1])}${r.needsBigBikeLicence ? `<br>${C.tag('ใบขับขี่บิ๊กไบค์', 'warn')}` : ''}`],
+      ['เครื่อง', (r) => `${r.engineCc} cc · ${r.powerKw != null ? `${Number(r.powerKw)} กิโลวัตต์ · ` : ''}${esc((GEAR.find(([g]) => g === r.gear) || [, r.gear])[1])}${r.needsBigBikeLicence ? `<br>${C.tag('ใบขับขี่บิ๊กไบค์', 'warn')}` : ''}`],
       ['ถัง · ที่นั่ง', (r) => `${r.tankLitres != null ? `${r.tankLitres} ลิตร` : '—'} · ${r.seats} ที่นั่ง`]],
     form: [['code', 'รหัส เช่น click125', 'text', { fixed: true, pattern: '[a-z0-9][a-z0-9_]{1,29}' }], ['name', 'ชื่อรุ่น เช่น Honda Click 125i', 'text'],
-      ['bikeTypeId', 'ประเภทรถ', 'select'], ['engineCc', 'ขนาดเครื่องยนต์ (cc) · เกิน 400cc ต้องใช้ใบขับขี่บิ๊กไบค์', 'num', { step: 1 }],
+      ['bikeTypeId', 'ประเภทรถ', 'select'], ['engineCc', 'ขนาดเครื่องยนต์ (cc)', 'num', { step: 1 }],
+      ['powerKw', 'กำลังเครื่อง (กิโลวัตต์ ไม่บังคับ)', 'num', { step: 0.01, optional: true, hint: 'ต้องใช้ใบขับขี่บิ๊กไบค์เมื่อ 400 cc ขึ้นไป หรือ 35 กิโลวัตต์ขึ้นไป ระบบคิดให้เองจากสองช่องนี้ · ดูเลขจากเว็บผู้ผลิต ไม่ทราบให้เว้นว่าง · 1 แรงม้า (PS) = 0.7355 กิโลวัตต์' }],
       ['gear', 'ระบบเกียร์', 'select', { options: GEAR }], ['tankLitres', 'ความจุถังน้ำมัน (ลิตร ไม่บังคับ)', 'num', { step: 0.1, optional: true }],
       ['seats', 'จำนวนที่นั่ง', 'num', { step: 1 }], ['descriptionTh', 'คำอธิบาย (ไทย)', 'area', { optional: true }], ['descriptionEn', 'คำอธิบาย (อังกฤษ)', 'area', { optional: true }]],
   },
@@ -156,7 +157,7 @@ const editRow = (span, id, l, k, row, types) => {
   const photo = id === 'cities' || id === 'bike-models';   // the photos beside the fields; a new row gets them once it is saved
   return `<tr class="cn-lists__edit" data-edit-row="${esc(row?.id || '')}"><td colspan="${span}">${photo && row ? `<div class="cn-cph__split"><div class="cn-cph" data-photo>${id === 'cities' ? photoBox(row) : modelBox(row, 0)}</div>` : ''}<form class="cn-cat__form" novalidate>
     ${photo && !row ? `<p class="cn-busy cn-busy--info cn-cat__wide">${icon('image')}<span>${id === 'cities' ? 'เพิ่มจุดหมายก่อน แล้วกด แก้ไข เพื่อใส่รูปปก' : 'เพิ่มรุ่นรถก่อน แล้วกด แก้ไข เพื่อใส่รูป'}</span></p>` : ''}
-    ${fields.map((f) => C.field(f[1], control(f, row ? row[f[0]] : DEFAULTS[f[0]], types), f[3]?.fixed && row ? 'ตั้งตอนสร้าง เปลี่ยนไม่ได้ (โค้ดหรือ URL อ้างอยู่)' : '')).join('')}
+    ${fields.map((f) => C.field(f[1], control(f, row ? row[f[0]] : DEFAULTS[f[0]], types), f[3]?.fixed && row ? 'ตั้งตอนสร้าง เปลี่ยนไม่ได้ (โค้ดหรือ URL อ้างอยู่)' : f[3]?.hint || '')).join('')}
     ${aud}${l?.preview ? `<div class="cn-lists__preview cn-cat__wide"><small>ตัวอย่างที่คนเห็น</small><span data-preview></span></div>` : ''}
     <label class="gk-field cn-cat__why"><span>เหตุผลที่${row ? 'แก้' : 'เพิ่ม'} (บันทึกในประวัติการแก้ไข)</span><input class="gk-input" name="why" maxlength="300" required placeholder="เช่น ลูกค้าถามบ่อย ปรับคำให้เข้าใจง่าย"></label>
     <div class="cn-cat__wide cn-cat__acts">${C.btn('ยกเลิก', { size: 'sm', attrs: 'data-cancel' })}${C.btn(row ? 'บันทึก' : `เพิ่ม${l?.one || k.one}`, { size: 'sm', variant: 'primary', attrs: 'data-save' })}</div>

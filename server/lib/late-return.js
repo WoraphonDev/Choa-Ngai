@@ -10,6 +10,7 @@
 import { bookingDetail, queueTeamMail } from '../routes/customer.js';
 import { fail } from './errors.js';
 import { shortName } from './shop-bell.js';
+import { shownName } from './shop-text.js';
 import { when } from './notify.js';
 
 export const TELL_SHOP_HOURS = 24;
@@ -61,7 +62,7 @@ export async function returnAsTeam(tx, c, audit, b, reason) {
   const en = b.customerLanguage === 'en';
   /* no shop_id: a row with one is the shop's bell, and the traveller's leaves it out (0037) */
   await tx`insert into core.notifications (user_id, kind, title, body, link)
-           values (${b.customerId}, 'review', ${en ? `Our team recorded your return to ${b.shopNameEn || b.shopName}` : `ทีมงานบันทึกว่าคืนรถที่ ${b.shopName} แล้ว`},
+           values (${b.customerId}, 'review', ${en ? `Our team recorded your return to ${shownName(b, true)}` : `ทีมงานบันทึกว่าคืนรถที่ ${shownName(b)} แล้ว`},
                    ${en ? 'You can review the shop now. If your deposit has not come back, message the shop from this booking' : 'ให้คะแนนร้านได้แล้ว · ถ้ายังไม่ได้มัดจำคืน ส่งข้อความถึงร้านจากหน้าการจองนี้'}, ${`#/trips/${b.refNo}`})`;
   await tx`select shop.notify_team(${b.shopId}, 'booking', ${`ทีมงานกดคืนรถ ${b.refNo} แทนร้าน`}, ${reason}, ${`/partner/#/bookings/${b.refNo}`}, false)`;
   await queueTeamMail(tx, 'returned_by_team', b.id, { teamReason: reason });

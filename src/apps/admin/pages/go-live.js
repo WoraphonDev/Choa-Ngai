@@ -44,6 +44,9 @@ const ITEMS = [
     state: ({ accounts: a }) => (a.count
       ? { tone: 'warn', tag: `${n(a.count)} บัญชี`, sub: `ยังมี ${n(a.count)} บัญชีที่ใช้อีเมลทดลอง (example.com) ควรปิดก่อนเปิดให้คนทั่วไป` }
       : { tone: 'good', tag: 'ไม่มีแล้ว', sub: 'ไม่มีบัญชีที่ใช้อีเมลทดลอง' }) },
+  { id: 'shopText', need: true, icon: 'alert', title: 'ข้อความร้านที่มีช่องทางติดต่อ',
+    state: ({ shopText: s }) => (s.shops ? { tone: 'bad', tag: `${n(s.shops)} ร้าน`, sub: `ยังมี ${n(s.shops)} ร้านที่ชื่อหรือข้อความมีเบอร์ LINE อีเมล หรือลิงก์ ให้ร้านแก้ก่อนเปิด` }
+      : { tone: 'good', tag: 'ไม่มีค้าง', sub: 'ไม่มีร้านที่ต้องแก้ชื่อหรือข้อความ' }) },
   { id: 'faq', icon: 'help', title: 'คำถามที่พบบ่อย',
     state: ({ faq: f }) => (!f.published ? { tone: 'warn', tag: 'ยังไม่มี', sub: 'ยังไม่มีคำถามที่เผยแพร่ หน้าช่วยเหลือจะว่าง' }
       : f.missingLang ? { tone: 'warn', tag: `ขาดคำแปล ${n(f.missingLang)}`, sub: `เผยแพร่ ${n(f.published)} คำถาม · ${n(f.missingLang)} คำถามยังไม่มีภาษาอังกฤษหรือจีน` }
@@ -143,6 +146,9 @@ const BODY = {
     ${a.count > a.rows.length ? `<p class="cn-muted">แสดง ${n(a.rows.length)} จาก ${n(a.count)} บัญชี</p>` : ''}
     <div class="cn-gl__links">${link('#/customers', 'เปิดหน้าลูกค้า')}${link('#/staff', 'เปิดหน้าทีมงาน')}</div>`
     : C.empty('check', 'ไม่มีบัญชีทดลองแล้ว', 'ไม่พบบัญชีที่ใช้อีเมล example.com หรือ .test')),
+  shopText: ({ shopText: s }) => (s.shops ? `<p class="cn-muted">ลูกค้าไม่เห็นช่องทางติดต่อเหล่านี้ เว็บซ่อนให้แล้ว แต่ชื่อหรือข้อความของร้านจะอ่านไม่ครบ แจ้งเจ้าของร้านให้แก้ แล้วข้อนี้จะเป็นสีเขียวเอง</p>
+    <div class="cn-gl__stats">${stat('ร้านที่ต้องแก้', n(s.shops), 'bad')}</div>
+    <div class="cn-gl__links">${link('#/shop-text', 'เปิดรายชื่อร้านที่ต้องแก้')}</div>` : C.empty('check', 'ไม่มีร้านที่ต้องแก้แล้ว')),
   faq: ({ faq: f }) => `<div class="cn-gl__stats">${stat('เผยแพร่', n(f.published), f.published ? 'good' : '')}${stat('ขาดคำแปล', n(f.missingLang), f.missingLang ? 'warn' : '')}${stat('ยังไม่เผยแพร่', n(f.drafts))}</div>
     <p class="cn-muted">คำถามที่เผยแพร่ควรมีครบ ไทย อังกฤษ และจีน เพราะหน้าช่วยเหลือแสดงตามภาษาที่ลูกค้าเลือก</p>
     <div class="cn-gl__links">${link('#/faqs', 'เปิดหน้าคำถามที่พบบ่อย')}</div>`,
@@ -160,7 +166,7 @@ const BODY = {
 };
 const EDITS = { company: true, legal: true };
 const SUB = { company: 'แสดงในหน้านโยบายความเป็นส่วนตัว ข้อกำหนดการใช้งาน และท้ายอีเมลถึงลูกค้า', legal: 'ป้าย "ร่าง" บนสองหน้านี้หายเมื่อทนายตรวจแล้ว',
-  mail: 'รหัสเข้าสู่ระบบ การจอง การยกเลิก และข่าวถึงร้าน ส่งทางอีเมลทั้งหมด', accounts: 'บัญชีที่ใช้อีเมลทดลอง', faq: 'หน้าช่วยเหลือของเว็บลูกค้า',
+  mail: 'รหัสเข้าสู่ระบบ การจอง การยกเลิก และข่าวถึงร้าน ส่งทางอีเมลทั้งหมด', accounts: 'บัญชีที่ใช้อีเมลทดลอง', shopText: 'ชื่อและข้อความจากก่อนมีตัวตรวจ ต้องไม่มีร้านค้างก่อนเปิด', faq: 'หน้าช่วยเหลือของเว็บลูกค้า',
   guides: 'เนื้อหาในหน้าจุดหมายแต่ละเมือง', trips: 'ทริปที่เผยแพร่แล้วแต่ยังไม่มีรูปจากร้าน', pay: 'รอเฟสถัดไป', sms: 'รอเฟสถัดไป' };
 
 /* the changes a drawer's form makes, as PUT /settings wants them (only the values that differ) */

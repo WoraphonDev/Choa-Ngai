@@ -4,6 +4,10 @@
                           shop's lists of reviews and questions, are sent has the old ones hidden (SHOWS). Nothing stored changes
      publicText(rows)     the same hiding for the pages search engines read (server/seo.js)
      hideContacts(text)   one text, such as a review in the shop's bell
+     shownName(shop, en)  a shop's name as a traveller reads it. The same everywhere, before and after paying: a phone has a place of its
+                          own on a paid booking. What goes in the traveller's bell is written with it
+     shopNames(value)     the same for every shop's name in an answer or an email: mountShopText does it to everything the API tells a
+                          traveller, a new route too, and messages.js to every email that is not a shop's own
      scanShops(tx)        the shops whose stored text still has one, by field (server/admin/shop-text.js)
    The team sees everything as typed, and a shop its own words where it edits them.
    A new public field goes in three places here: SAVES, KEYS and SCAN (server/test/shop-text.test.js fills every field). */
@@ -47,6 +51,38 @@ export function publicText(value, { keys = KEYS, guest = NONE } = {}) {
   };
   return walk(value, '');
 }
+
+/* ---------- a shop's name, wherever a traveller reads it ---------- */
+/** shop: a row with shopName or shopNameTh or nameTh, and its English one · en: in English when it has one */
+export const shownName = (shop, en = false) => hideContacts((en && (shop.shopNameEn || shop.nameEn)) || shop.shopName || shop.shopNameTh || shop.nameTh);
+
+const NAMES = new Set(['shopName', 'shopNameTh', 'shopNameEn', 'areaName']), IN_SHOP = new Set(['name', 'nameTh', 'nameEn', 'th', 'en']);
+const SHOPS = new Set(['shop', 'shops', 'savedShops']);
+/* what the person typed about a shop of their own, as they typed it */
+const OWN = new Set(['shopApplications']);
+/** a copy with contacts hidden in every shop's name and area: under shopName…, or the name of a `shop`. mail: a `shop` that is a text is its name
+    (in the API it is the shop's address on the site). What has none is not copied */
+export function shopNames(value, { mail = false } = {}) {
+  const walk = (v, key, inShop) => {
+    if (typeof v === 'string') return NAMES.has(key) || (inShop && IN_SHOP.has(key)) || (mail && key === 'shop') ? hideContacts(v) : v;
+    if (!v || typeof v !== 'object' || v instanceof Date || OWN.has(key)) return v;
+    let out = v;
+    for (const k of Object.keys(v)) {
+      const now = Array.isArray(v) ? walk(v[k], key, inShop) : walk(v[k], k, SHOPS.has(k) || SHOPS.has(key) || (inShop && key === 'name'));
+      if (now !== v[k]) { if (out === v) out = Array.isArray(v) ? [...v] : { ...v }; out[k] = now; }
+    }
+    return out;
+  };
+  return walk(value, '', false);
+}
+/* the API's answers to a shop about itself, and to someone about the shop they sign up: as typed */
+const TO_SHOP = /^\/api\/(partner|admin|auth|shop-applications|me\/shop-applications)(\/|$)|^\/api\/me$/;
+
+/** a row of the traveller's bell as they read it. New rows are written this way already; this is for the older ones.
+    A trip's row may say where to meet, with a number to call, and a tax invoice's its number, which may look like a link
+    ("SHOP/001"): their text stays */
+const PAPER = /^(No\.|เลขที่) .+ · (Open it from your booking|เปิดได้ในหน้าการจอง)$/;
+export const bellRow = (x) => ({ ...x, title: hideContacts(x.title), body: x.link?.startsWith('#/tours/') || PAPER.test(x.body ?? '') ? x.body : hideContacts(x.body) });
 
 /* which answers: a path → { keys, guest }. The first that fits */
 const BY_GUEST = new Set(['body', 'reviewer']);
@@ -113,9 +149,12 @@ export function mountShopText(app) {
       const bad = contactIn(method, path, await c.req.json().catch(() => null));
       if (bad) return c.json({ error: 'contact_in_text', ...bad }, 422);
     }
-    const rule = SHOWS.find(([re]) => re.test(path))?.[1];
+    const rule = SHOWS.find(([re]) => re.test(path))?.[1], names = !TO_SHOP.test(path);
     /* every c.json of these routes goes through here, so a route cannot forget (json is a getter in Hono: defined over it) */
-    if (rule) { const { json } = c; Object.defineProperty(c, 'json', { configurable: true, value: (body, ...rest) => json.call(c, publicText(body, rule), ...rest) }); }
+    if (rule || names) {
+      const { json } = c, shown = (body) => { const b = names ? shopNames(body) : body; return rule ? publicText(b, rule) : b; };
+      Object.defineProperty(c, 'json', { configurable: true, value: (body, ...rest) => json.call(c, shown(body), ...rest) });
+    }
     return next();
   });
 }

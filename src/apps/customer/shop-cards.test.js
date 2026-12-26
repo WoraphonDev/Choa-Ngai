@@ -62,7 +62,7 @@ test('big bikes, long rentals and returning customers', () => {
   assert.match(at.big, /is-warn"><svg.*?ต้องมีใบขับขี่บิ๊กไบค์/s); assert.doesNotMatch(at.plain, /บิ๊กไบค์/);
   assert.match(at.less, /<s>฿554<\/s> <span>เช่ายาว −10%<\/span>/); assert.doesNotMatch(at.plain, /<s>/);
   assert.match(text(at.again), /ลูกค้าเดิม ลดค่าจอง ฿20/); assert.equal(count(at.again, /gk-tag\b(?!_)/g) > 0, true); assert.doesNotMatch(at.plain, /ลูกค้าเดิม/);
-  assert.match(at.dear, /<span>฿32,922\/วัน ·<\/span> <span>3 วัน<\/span>/);   // folds between the two, not inside a word
+  assert.match(at.dear, /<span>เฉลี่ย ฿32,922\/วัน ·<\/span> <span>3 วัน<\/span>/);   // folds between the two, not inside a word
 });
 
 test('more than one plan to choose from keeps the wide cards', () => {

@@ -7,7 +7,7 @@ import { PLANS, MODELS, cityOf, specLine, bigBike, shopPhotos, shopCover, modelP
 import { store, price } from '../../../store.js';
 import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed } from '../../../map.js';
-import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, bikesText, rangeText, dDM, dDMY, BRAND, closedText } from '../../../ui.js';
+import { baht, icon, esc, shopMini, searchBox, searchQuery, scoreBox, planTerms, termsHTML, dayRate, daysText, bikesText, rangeText, dDM, dDMY, BRAND, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { errorText } from '../../../error-words.js';
 import { LANG, pageLang } from '../../../i18n.js';
@@ -222,7 +222,7 @@ function cardsHTML(shop, s, avail, sel, days) {
     const off = [p.deal && `${p.deal.label} −${p.deal.pct}%`, p.id === 'nonref' && T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) })].filter(Boolean).join(' · ');
     return `<article class="cn-kc${q ? ' is-on' : ''}">${card}<div class="cn-kc__buy">
         ${p.payWas || off ? `<p class="cn-kc__was">${p.payWas ? `<s>${baht(p.payWas)}</s> ` : ''}${off ? `<span>${esc(off)}</span>` : ''}</p>` : ''}
-        <div class="cn-kc__price"><b>${baht(p.payTotal)}</b><small>${folds(T('{price}/วัน · {days}', { price: baht(p.payPerDay), days: daysText(days) }))}</small>${p.id === 'full' ? `<small>${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
+        <div class="cn-kc__price"><b>${baht(p.payTotal)}</b><small>${folds(`${dayRate(p.payPerDay, days, p.payTotal)} · ${daysText(days)}`)}</small>${p.id === 'full' ? `<small>${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(maxQty(), a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(T('จำนวน {model}', { model: esc(m.name) })) })}</div></div></article>`;
   }).join('');
   return `<div class="cn-av cn-av--cards"><div class="cn-kmain">${strip}<div class="cn-ks">${cards}</div></div>
@@ -267,7 +267,7 @@ function tableHTML(shop, s, avail, sel, days) {
         <div class="cn-bk__terms"><b>${esc(PLANS[p.id].name)}</b>${own.length ? termsHTML(own) : ''}${p.id === 'full' ? `<small class="cn-muted">${T('รวมค่าประกัน {price}/วัน', { price: baht(insurancePerDay(m)) })}</small>` : ''}</div>
         <div class="cn-bk__price">
           ${p.deal || p.id === 'nonref' ? `<span class="cn-bk__tags">${p.deal ? C.tag(`${p.deal.label} −${p.deal.pct}%`, 'good') : ''}${p.id === 'nonref' ? C.tag(T('ถูกกว่า {pct}%', { pct: nonrefPct(shop, m.id) }), 'accent') : ''}</span>` : ''}
-          ${p.payWas ? `<s>${baht(p.payWas)}</s>` : ''}<b>${baht(p.payTotal)}</b><small>${T('{price}/วัน · {days}', { price: baht(p.payPerDay), days: daysText(days) })}</small><small>${priceWords(shop, p.total, p)}</small>${savedTag(p.feeSaved)}</div>
+          ${p.payWas ? `<s>${baht(p.payWas)}</s>` : ''}<b>${baht(p.payTotal)}</b><small class="cn-bk__rate">${folds(`${dayRate(p.payPerDay, days, p.payTotal)} · ${daysText(days)}`)}</small><small>${priceWords(shop, p.total, p)}</small>${savedTag(p.feeSaved)}</div>
         <div class="cn-qty" data-qty="${key}">${C.qtyBtn({ value: q, min: 0, max: Math.min(maxQty(), a.left), label: T('เลือก'), variant: 'soft', words: qtyWords(name) })}</div>
       </div>`;
     }).join('');

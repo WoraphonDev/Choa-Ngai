@@ -15,7 +15,7 @@ import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pr
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
 import { checkLead, feeProvider, holdTerms, mayCollect } from '../lib/holds.js';
-import { hideContacts } from '../lib/shop-text.js';
+import { hideContacts, shownName } from '../lib/shop-text.js';
 import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
 import { keepKey, keyOf, madeBefore, madeWith } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeQuoter, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
@@ -232,7 +232,7 @@ export async function queueFeeReturning(tx, bookingId, { amount, kind, reason })
   const why = { duplicate: 'twice', cancelled: 'cancelled', change_over: 'dates' }[reason] ?? (kind === 'part' ? 'part' : 'late'), ref = b.partOf?.ref ?? b.refNo;   // a part is told of by the number of the rental they know
   /* the shop's name as anyone sees it: of a booking that may never have been confirmed, so no way to reach it */
   if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_fee_returning', 'booking.bookings', ${bookingId},
-    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, why, shop: { name: hideContacts((en && b.shopNameEn) || b.shopName) } })})`;
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, why, shop: { name: shownName(b, en) } })})`;
   await notifySelf(tx, 'fee_returning', { ...b, refNo: ref }, { amount, why });
 }
 
@@ -240,7 +240,7 @@ export async function queueFeeReturning(tx, bookingId, { amount, kind, reason })
 export async function queueRefundSent(tx, bookingId, { amount }) {
   const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
   if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_refund_sent', 'booking.bookings', ${bookingId},
-    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, shop: { name: hideContacts((en && b.shopNameEn) || b.shopName) } })})`;
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, shop: { name: shownName(b, en) } })})`;
   await notifySelf(tx, 'refund_sent', { ...b, refNo: ref }, { amount });
 }
 
@@ -760,6 +760,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
+    if (b.movedToBookingId) fail(409, 'already_moved', { ref: (await tx`select ref_no from booking.bookings where id = ${b.movedToBookingId} and customer_id = ${c.get('userId')}`)[0]?.refNo ?? null });   // by its owner, on another device or this one: where it went
     if (!b.overbooking?.late) fail(409, 'not_overbooked');
     if (b.readAt >= b.pickAt) fail(409, 'choice_over');   // from the pick-up time it is cancelled (lib/cancel.js)
     return b;

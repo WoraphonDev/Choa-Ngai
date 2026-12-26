@@ -10,8 +10,9 @@ import { HIDDEN_CONTACT, HIDDEN_LINK } from '../src/data/chat-words.js';
 import { ruleLines } from '../src/data/rules.js';
 import { lineHref } from '../src/data/shop-contact.js';
 import { translate } from '../src/i18n/with-dicts.js';
+import { count } from '../src/i18n/translate.js';
 import { payoutsOpen, plansOpen } from './lib/switches.js';
-import { hideContacts } from './lib/shop-text.js';
+import { hideContacts, shopNames } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
 import { REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
@@ -413,7 +414,7 @@ const TW = {
     tip: 'แสดงหมายเลขการจองและ PIN กับผู้จัด ไปถึงจุดนัดพบก่อนเวลาออกเดินทาง 15 นาที', reason: 'เหตุผล', guest: 'ลูกค้า', email: 'อีเมล', open: 'ดูรายชื่อของรอบนี้' },
   en: { ref: 'Booking number', pin: 'PIN (give it to the organiser when you start)', when: 'Date and time', meet: 'Meeting point', pickup: 'Pick-up at', who: 'Travellers', note: 'Note to the organiser',
     organiser: 'Organiser', tel: 'Phone', total: 'Pay the organiser on the day', payDay: 'Pay the organiser on the day: nothing to pay now', group: 'Private group',
-    people: (a, c, g) => (g ? `${a + c} people (private)` : `${a} ${a === 1 ? 'adult' : 'adults'}${c ? ` · ${c} ${c === 1 ? 'child' : 'children'}` : ''}`), freeUntil: (w) => `Free cancellation until ${w}; after that, contact the organiser`,
+    people: (a, c, g) => (g ? `${count(a + c, 'person')} (private)` : `${count(a, 'adult')}${c ? ` · ${count(c, 'child')}` : ''}`), freeUntil: (w) => `Free cancellation until ${w}; after that, contact the organiser`,
     view: 'View trip booking', more: 'See other trips', ideas: 'Trips near where you rent', ideasNote: 'Pay the organiser on the day; book on the site', from: 'from', perPerson: '/person', perGroup: '/group',
     tip: 'Show your booking number and PIN to the organiser, and be at the meeting point 15 minutes early.', reason: 'Reason', guest: 'Guest', email: 'Email', open: 'See the list for this departure' },
 };
@@ -464,7 +465,7 @@ function addonIdeas(p, { siteUrl }) {
   const en = langOf(p) === 'en', url = `${siteUrl}/#/trips/${encodeURIComponent(p.ref)}?add=1`;
   const head = en ? 'You can still add' : 'ยังเพิ่มได้ก่อนรับรถ', cta = en ? 'Add extras' : 'เพิ่มบริการเสริม';
   const h = p.addonsCutoffHours ?? 2;   // ค่าตั้งค่ากลาง › การจอง (0061), put in the payload by server/reminders.js
-  const note = en ? `Pay at the shop at pick-up. You can add them until ${h} hours before.` : `จ่ายที่ร้านตอนรับรถ เพิ่มได้ถึง ${h} ชั่วโมงก่อนรับรถ`;
+  const note = en ? `Pay at the shop at pick-up. You can add them until ${count(h, 'hour')} before.` : `จ่ายที่ร้านตอนรับรถ เพิ่มได้ถึง ${h} ชั่วโมงก่อนรับรถ`;
   const price = (a) => (a.price ? `${baht(a.price)}${a.per === 'day' ? (en ? '/day' : '/วัน') : ''}` : (en ? 'free' : 'ฟรี'));
   return {
     html: heading(head) + row(p.extras.map((a) => `<div style="padding:4px 0">${esc(a.name)} <span style="color:${MUTED}">· ${price(a)}</span></div>`).join('')
@@ -507,14 +508,14 @@ const TEMPLATES = {
     if (langOf(p) === 'en') return {
       to: p.to,
       subject: `Your ${BRAND} sign-in code: ${p.code}`,
-      text: `Your ${BRAND} sign-in code is ${p.code}\nIt works for ${mins} minutes.\n\nIf you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`,
+      text: `Your ${BRAND} sign-in code is ${p.code}\nIt works for ${count(mins, 'minute')}.\n\nIf you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`,
       html: page({
         L: 'en',
         title: 'Sign-in code',
         preheader: `Your code is ${p.code}`,
         body: row(`Use this code to sign in to ${BRAND}`, 'padding-bottom:20px')
           + row(`<div style="display:inline-block;font-size:34px;font-weight:800;letter-spacing:10px;padding:14px 22px;border-radius:12px;background:${SOFT};font-family:Menlo,Consolas,monospace">${esc(p.code)}</div>`, 'text-align:center;padding:8px 0 24px')
-          + row(`The code works for ${mins} minutes.<br>If you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`, `font-size:14px;color:${MUTED}`),
+          + row(`The code works for ${count(mins, 'minute')}.<br>If you didn't ask for this code, you don't need to do anything; your account is safe. Never share this code with anyone.`, `font-size:14px;color:${MUTED}`),
       }),
     };
     return {
@@ -1025,7 +1026,7 @@ const TEMPLATES = {
   }),
   /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again. linked: they were given a way to pay, so they may have paid (0121) */
   'email.booking_payment_expired': (raw, { siteUrl }) => {
-    const p = { ...raw, shop: { ...raw.shop, name: hideContacts(raw.shop.name) }, trips: (raw.trips || []).map((t) => hideContacts(t)) };   // never confirmed: no way to reach the shop, not in a name either
+    const p = { ...raw, trips: (raw.trips || []).map((t) => hideContacts(t)) };   // never confirmed: no way to reach the shop, not in a name either
     const L = langOf(p), en = L === 'en', bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
     const link = `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;
     const headline = en ? 'The time to pay ran out' : 'หมดเวลาจ่ายค่าจอง';
@@ -1752,16 +1753,20 @@ const TEMPLATES = {
   }),
 
   'sms.sign_in_code': (p) => ({ to: p.to, text: langOf(p) === 'en'
-    ? `Your ${BRAND} sign-in code is ${p.code}. It works for ${minutesLeft(p, 5)} minutes. Never share this code.`
+    ? `Your ${BRAND} sign-in code is ${p.code}. It works for ${count(minutesLeft(p, 5), 'minute')}. Never share this code.`
     : `รหัสเข้าสู่ระบบ ${BRAND} ${p.code} ใช้ได้ ${minutesLeft(p, 5)} นาที ห้ามบอกรหัสนี้กับใคร` }),
 };
 
 /** every message there is, for a test that reads them all */
 export const EVENTS = Object.keys(TEMPLATES);
 
+const TO_SHOP = /^email\.(shop|staff|business|billing)_/;
+
 export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:5192' }) {
   const t = TEMPLATES[eventType];
   if (!t) throw Object.assign(new Error(`no template for ${eventType}`), { permanent: true });
   if (eventType.startsWith('email.') && !payload.to) throw Object.assign(new Error('no email address'), { permanent: true });
-  return t(payload, { ...ctx, shopUrl: `${shopHome(ctx)}${ctx.shop ? `?shop=${encodeURIComponent(ctx.shop)}` : ''}` });
+  /* a shop's name as the site shows it (lib/shop-text.js), but its own as typed in what is sent to it */
+  const p = TO_SHOP.test(eventType) || payload.audience === 'shop' ? payload : shopNames(payload, { mail: true });
+  return t(p, { ...ctx, shopUrl: `${shopHome(ctx)}${ctx.shop ? `?shop=${encodeURIComponent(ctx.shop)}` : ''}` });
 }

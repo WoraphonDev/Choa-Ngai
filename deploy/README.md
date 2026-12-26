@@ -235,14 +235,17 @@ passkey และแอปที่บัญชีนั้นมีอยู่
 ```bash
 cd ~/chounngang && git rev-parse --short HEAD        # จดเลขนี้ไว้ก่อน: คือ <เวอร์ชันก่อน> ถ้าต้องถอยกลับ
 git pull && cd deploy
-docker compose up -d --build     # migrate รัน migration ใหม่ให้เองก่อน API เริ่ม
+docker compose build             # สร้าง image ให้เสร็จก่อน เว็บเดิมยังรับผู้ใช้อยู่ ถ้าสร้างไม่สำเร็จ หยุดตรงนี้ได้เลย
+docker compose stop api admin    # เว็บหยุดตั้งแต่ตรงนี้
+docker compose up -d             # migrate รัน migration ใหม่ให้เอง แล้ว api กับ admin จึงเริ่ม
 docker compose logs -f --tail=50 migrate api
 ```
+- **ก่อนอัปเดตเครื่องที่ใช้อยู่** ต้องมี admin ที่ตั้ง passkey หรือแอปยืนยันไว้แล้วอย่างน้อย 1 คน ลองเข้าหลังบ้านให้ได้ก่อน เพราะคนที่ไม่มีวิธีใดเลยเข้าหลังบ้านรุ่นใหม่ไม่ได้ ถ้าไม่มี หลังอัปเดตให้รัน `./make-admin.sh อีเมลของ admin` แล้วทำตามข้อ 8
 - เลข migration เว้นได้ และไฟล์เลขต่ำกว่าที่มาทีหลังรันให้เองในครั้งถัดไป เพราะดูจากรายการที่รันแล้วใน `sys.schema_migrations` ไม่ใช่เลขสูงสุด
 - migration เดินหน้าอย่างเดียว ถ้าเวอร์ชันใหม่มีปัญหา: `git checkout <เวอร์ชันก่อน>` แล้ว `docker compose up -d --build`
 - **ถอยจากรอบ 1 ห้ามทำแค่นี้** ทำตามหัวข้อ "ถอยรอบ 1 กลับไปใช้รุ่นก่อนหน้า" ก่อน ไม่อย่างนั้นรถจะถูกกันค้าง
 - ถ้า migration ใหม่เปลี่ยนข้อมูลไปแล้ว ให้กู้ไฟล์สำรองก่อนอัปเดต
-- ระหว่าง build ระบบเก่ายังรับผู้ใช้อยู่ ที่สะดุดจริงคือช่วงสลับบริการ ไม่กี่วินาที
+- เว็บหยุดเฉพาะช่วงที่ migration รันและบริการเริ่ม ไม่ใช่ตลอดเวลาที่สร้าง image · ต้องหยุด `api` กับ `admin` ก่อน เพราะ migration กับคนที่ใช้เว็บอยู่อาจรอกันเอง ถ้ายังเกิด `deadlock detected` `migrate.sh` จะรันไฟล์นั้นใหม่เอง รวมไม่เกิน 5 ครั้ง
 
 ### ถ้า `migrate.sh` หยุดกลางทาง
 
@@ -250,7 +253,7 @@ docker compose logs -f --tail=50 migrate api
 
 ```bash
 cd deploy
-docker compose logs --tail=20 migrate     # บรรทัด "migration <ไฟล์>" สุดท้าย และ ERROR ใต้บรรทัดนั้น
+docker compose logs --tail=20 migrate     # บรรทัด "stopped at migration <ไฟล์>" และ ERROR เหนือบรรทัดนั้น
 docker compose exec -T db psql -U postgres -d chounngang -c "select version, file_name, created_at from sys.schema_migrations order by version desc limit 3"
 ```
 
@@ -259,6 +262,8 @@ docker compose exec -T db psql -U postgres -d chounngang -c "select version, fil
    ```bash
    docker compose exec -T db psql -U postgres -d chounngang -c "select to_regclass('booking.plus_terms') as a_table, to_regprocedure('booking.find_booking_added(text, text)') as a_function"
    ```
+
+   ERROR เป็น `deadlock detected` แปลว่าไฟล์นั้นยังไม่ลง และลองครบ 5 ครั้งแล้ว ตรวจว่า `api` กับ `admin` หยุดอยู่ แล้ว `docker compose up -d` ใหม่
 
    ERROR แบบอื่น หรือของชิ้นสุดท้ายไม่มี แปลว่าไฟล์นั้นยังไม่ลง **ห้ามใส่แถวเอง** แก้สาเหตุแล้วรันใหม่
 2. **ใส่แถวของไฟล์นั้น** (ตัวอย่างคือ 0110 เปลี่ยนทั้งเลขและชื่อไฟล์)
@@ -400,6 +405,8 @@ docker compose exec -T db psql -U postgres -d chounngang -c "select booking.expi
 ต้องเห็น "บันทึกแล้ว · เปิดเซิร์ฟเวอร์รุ่นก่อนหน้าได้" ถ้าเห็น **"ยังทำจริงไม่ได้"** แปลว่ายังมีรายการค้าง และยังไม่มีอะไรเปลี่ยน:
 - **ร้านจัดรถให้ไม่ได้:** `docker compose start admin` ย้ายร้านหรือยกเลิกตามรายชื่อจนเหลือ 0 แล้ว `docker compose stop admin` และสั่งขั้น 6 ใหม่
 - **รอจ่ายส่วนต่าง:** ทำขั้น 5 ซ้ำจนเหลือ 0 แล้วสั่งขั้น 6 ใหม่
+
+**ถ้าย้ายร้านหรือยกเลิกให้ลูกค้าหลังขั้น 4 ให้ทีมงานโทรหรือเขียนบอกลูกค้าทุกคนเอง** ว่าย้ายไปร้านไหนหรือยกเลิกแล้ว และค่าจองเป็นอย่างไร อีเมลของรายการนั้นรุ่นก่อนหน้าเป็นคนส่ง ซึ่งไม่บอกเรื่องย้ายร้านและค่าจอง
 
 แล้วดูว่ามีอีเมลชนิดใหม่ที่เกิดหลังหยุดระบบไหม รายชื่อที่ได้จะไม่ได้รับอีเมล ให้ติดต่อเอง
 

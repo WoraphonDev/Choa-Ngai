@@ -74,6 +74,8 @@ export const addsUp = (each, n, total) => Math.round(shownAmount(each) * n * 100
     different prices, or a discount was rounded). total: for qty bikes */
 export const rateText = (perDay, days, total, qty = 1) => (addsUp(baht(perDay), days * qty, baht(total))
   ? `${baht(perDay)} × ${daysText(days)}${qty > 1 ? ` × ${bikesText(qty)}` : ''}` : `${t(qty > 1 ? 'เฉลี่ยคันละ {price} ต่อวัน' : 'เฉลี่ยวันละ {price}', { price: baht(perDay) })} · ${daysText(days)}${qty > 1 ? ` · ${bikesText(qty)}` : ''}`);
+/** the same beside a total, where the price a day comes first: "฿250/วัน", or "เฉลี่ย ฿298/วัน" when that times the days is not the total shown */
+export const dayRate = (perDay, days, total) => t(addsUp(baht(perDay), days, baht(total)) ? '{price}/วัน' : 'เฉลี่ย {price}/วัน', { price: baht(perDay) });
 export const rangeText = (s) => `${dShort(s.from)} – ${dShort(s.to)}`;
 
 /* ---------- small HTML pieces ---------- */
