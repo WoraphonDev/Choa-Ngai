@@ -55,6 +55,7 @@ export default {
         <aside class="cn-policy__side">
           <section class="gk-card cn-policy__seen"><div class="cn-policy__preview" data-preview aria-live="polite"></div></section>
           <p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ร้านไม่มีค่ายกเลิกแล้ว การจองที่ทำไว้ก่อนหน้านี้ใช้เงื่อนไขเดิมตอนที่ลูกค้าจอง')}</span></p>
+          <p class="cn-busy cn-busy--info">${icon('info')}<span>${T('การจองที่ย้ายมาจากร้านอื่นอาจมีเวลายกเลิกฟรีนานกว่าของร้าน เพราะลูกค้าได้เวลาที่ดีกว่า ดูเวลาจริงในหน้าการจอง')}</span></p>
           ${store.planOpen('nonref') ? `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('แพ็กเกจราคาพิเศษไม่คืนเงิน (จ่ายตอนจอง) ยังเปิดไม่ได้จนกว่าระบบรับชำระเงินออนไลน์จะพร้อม')}</span></p>` : ''}
         </aside>
         </div>

@@ -26,7 +26,7 @@ import { charged, openCalc, priceBar, rate, rateAgain, splitHTML } from './partn
 import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
 import { linkTo } from '../../shell.js';
-import { thaiClock } from '../../../thai-time.js';
+import { thaiClock, thaiDay } from '../../../thai-time.js';
 import { vatDue } from '../../../shop-share.js';
 
 const shop = () => store.shop(MY_SHOP);
@@ -40,7 +40,10 @@ function reservations() {
   const s = shop(), out = [];
   store.shopBookings().filter((b) => b.status !== 'cancelled' && b.status !== 'noshow').forEach((b) => b.lines.forEach((l) => {
     const units = s.fleet.find((f) => f.model === l.model)?.units || 0;
-    for (let k = 0; k < l.qty; k++) out.push({ id: `${b.id}-${l.model}-${k}`, row: rowId(l.model, b.unit && l.qty === 1 ? b.unit : Math.max(1, units - k)), model: l.model, guest: riderName(b), start: b.from, end: b.to, days: b.days, src: 'ota', total: l.total / l.qty, status: b.status === 'done' ? 'done' : b.status === 'riding' ? 'out' : 'booked', own: true, booking: b.id });
+    /* brought back early: free again from that day on (0114), so its bar ends there, and one back on its first day has none */
+    const back = b.status === 'done' && b.returnedAt ? thaiDay(b.returnedAt) : b.to, end = back < b.to ? back : b.to;
+    if (end <= b.from) return;
+    for (let k = 0; k < l.qty; k++) out.push({ id: `${b.id}-${l.model}-${k}`, row: rowId(l.model, b.unit && l.qty === 1 ? b.unit : Math.max(1, units - k)), model: l.model, guest: riderName(b), start: b.from, end, days: b.days, src: 'ota', total: l.total / l.qty, status: b.status === 'done' ? 'done' : b.status === 'riding' ? 'out' : 'booked', own: true, booking: b.id });
   }));
   return out;
 }

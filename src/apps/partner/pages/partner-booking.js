@@ -7,7 +7,7 @@ import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
 import { settleOverbooking } from '../../../api/pms.js';
 import { quiet } from '../../../remote.js';
 import { SETTINGS } from '../../../config.js';
-import { PLANS, MODELS, specLine, modelPhoto } from '../../../data/catalog.js';
+import { PLANS, MODELS, specLine, modelPhoto, iso, addDays } from '../../../data/catalog.js';
 import { store, overbookingOf, riderName } from '../../../store.js';
 import { BRAND, baht, bahtSatang, icon, esc, dShort, dLong, dTime, daysText, bikesText } from '../../../ui.js';
 import { STATUS, when } from '../../../booking-status.js';
@@ -32,6 +32,8 @@ const pinWrong = (e) => {
   const left = e.body?.triesLeft;
   return left == null ? T('PIN ไม่ตรงกับการจองนี้') : left === 0 ? T('PIN ไม่ตรงกับการจองนี้ · ล็อก 15 นาที') : T('PIN ไม่ตรงกับการจองนี้ · เหลืออีก {n} ครั้ง', { n: left });
 };
+/** days as they are read: runs of them, "27 ธ.ค. – 29 ธ.ค., 31 ธ.ค." */
+const spans = (days) => { const runs = []; for (const d of days) { const last = runs.at(-1); if (last && iso(addDays(last[1], 1)) === d) last[1] = d; else runs.push([d, d]); } return runs.map(([a, z]) => (a === z ? dShort(a) : `${dShort(a)} – ${dShort(z)}`)).join(', '); };
 const current = (route) => { const b = store.booking(route?.params?.id || ''); return b && store.canManage(b.shopId) ? b : null; };
 const pickTime = (b) => new Date(`${b.from}T${b.pick || '10:00'}:00+07:00`);
 /* who comes for the bike: the rider when the booking was made for someone else, else the person who booked */
@@ -137,6 +139,7 @@ export default function bookingPage({ rate }) {
               <li>${icon('wallet')}<span>${T('คืนมัดจำ <b>{deposit}</b> ถ้ารถไม่มีความเสียหาย', { deposit: baht(b.deposit) })}</span></li>
             </ul>
             ${store.remote ? `<div class="cn-hand" data-hand><p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p></div>` : ''}
+            <p class="cn-warnline" data-opens hidden></p>
             <div class="cn-pbk__acts">${C.btn(store.remote ? T('บันทึกรับรถคืน') : T('รับรถคืนแล้ว'), { variant: 'primary', icon: 'check', attrs: 'data-step="return"' })}</div>`}
           </section>` : ''}
 
@@ -161,6 +164,7 @@ export default function bookingPage({ rate }) {
             <h2 class="cn-h3">${T('วันและรถ')}</h2>
             <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div>
               <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
+            ${b.status === 'confirmed' && b.freeCancelUntil ? `<p class="cn-muted cn-small" data-freeuntil>${new Date(b.freeCancelUntil) >= new Date() ? T('ลูกค้ายกเลิกฟรีได้ถึง {time} น.', { time: dTime(b.freeCancelUntil) }) : T('เลยเวลายกเลิกฟรีของลูกค้าแล้ว ({time} น.)', { time: dTime(b.freeCancelUntil) })}</p>` : ''}
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
             ${partsCard(b)}
             <h3 class="cn-h4">${T('รถ')}</h3>
@@ -216,6 +220,8 @@ export default function bookingPage({ rate }) {
         onChange: () => store.shopBooking(b.id).catch(() => null).finally(() => { redraw(); store.syncOverview().then(() => app.refreshCounts?.()); }) }));
       const handBox = el.querySelector('[data-hand]');
       const hand = handBox ? mountHandover(handBox, b) : null;
+      /* back before its time: the days that are for others to book the moment this is pressed (0114) */
+      if (hand && b.status === 'riding') hand.ready.then((d) => { const p = el.querySelector('[data-opens]'); if (p && d?.opens?.length) { p.innerHTML = `${icon('alert')}<span>${T('กดแล้ว {days} เปิดให้คนอื่นจองทันที ตรวจว่ารถกลับมาครบแล้วก่อนกด', { days: esc(spans(d.opens)) })}</span>`; p.hidden = false; } });
       if (hand && b.status === 'done') hand.ready.then((d) => { if (d?.handover || d?.teamReturn) handBox.closest('section').hidden = false; });
       const form = el.querySelector('.cn-pbk__pin'), say = el.querySelector('.cn-pbk__pinsay');
       const pinOf = () => form?.elements.pin.value.trim() || '';

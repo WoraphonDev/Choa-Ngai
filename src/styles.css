@@ -733,6 +733,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-redate { display: grid; gap: 12px; }
 .cn-redate__sum { padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
 .cn-redate__sum p { margin: 0; }
+.cn-redate__sum [data-ways] { margin-top: 10px; }
 .cn-redate__sum .is-up { color: var(--gk-warn-text); } .cn-redate__sum .is-down { color: var(--gk-good-text); }
 .cn-reviewform { display: grid; gap: 16px; }
 .cn-reviewform__stars { display: flex; align-items: center; gap: 14px; }

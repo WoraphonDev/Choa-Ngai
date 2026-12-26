@@ -933,6 +933,18 @@ table('booking', 'date_changes', 'คำขอเปลี่ยนวันท�
       footer='std', checks=[('period', 'return_at > pick_at', ''), ('paid', "case when status = 'paid' then num_nulls(paid_at, paid_via) = 0 else num_nonnulls(paid_at, paid_via) = 0 end", ''), ('ended', "(status = 'awaiting_payment') = (ended_at is null)", '')],
       status='มีแล้ว (migration 0095) · unique index: การจองละ 1 คำขอที่ awaiting_payment', rls=False, since='0095_date_changes', manual=True)
 
+table('booking', 'fee_kept', 'ลูกค้าเลื่อนวันแล้วค่าจองถูกลง และเลือกไม่รับส่วนต่าง (0114) · 1 แถวต่อการเลื่อน 1 ครั้ง · เขียนผ่าน booking.keep_fee เท่านั้น · ร้านอ่านไม่ได้ (จึงไม่มี shop_id)',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่เลื่อนวัน', ref='booking.bookings')],
+      [F('paid_amount', 'bigint', '', '', False, 'ค่าจองที่จ่ายจริง ซึ่งคงเดิม (สตางค์)', money=True, check='paid_amount > 0'),
+       money('fee_amount', 'ค่าจองที่คำนวณได้ของวันใหม่ (สตางค์)'),
+       F('kept_amount', 'bigint', '', '', False, 'ส่วนต่างที่ลูกค้าเลือกไม่รับคืน (สตางค์) = paid_amount ลบ fee_amount', money=True, check='kept_amount > 0'),
+       F('pick_was', 'timestamptz', '', '', False, 'วันเวลารับรถเดิม'),
+       F('return_was', 'timestamptz', '', '', False, 'วันเวลาคืนรถเดิม'),
+       F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถใหม่'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่')],
+      footer='std', checks=[('amounts', 'fee_amount + kept_amount = paid_amount', ''), ('period', 'return_at > pick_at and return_was > pick_was', '')],
+      indexes=[('booking_id', 'created_at')], status='มีแล้ว (migration 0114)', rls=False, since='0114_owner_answers', manual=True)
+
 table('booking', 'extensions', 'คำขอเช่าต่อด้วยวันต่อฟรี (0099) · รอร้านได้การจองละ 1 คำขอ · ค่าเช่าส่วนต่อจ่ายที่ร้าน แยกจากยอดของการจอง ไม่คิดค่าคอมและไม่มีค่าจอง · เขียนผ่านฟังก์ชันเท่านั้น',
       [ID(), SHOP(desc='ร้านของการจอง'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเช่าต่อ ต่อได้ทั้งการจองเท่านั้น', ref='booking.bookings')],
       [F('status', 'text', '', '', False, 'waiting = รอร้านตอบ · accepted = ร้านยืนยัน วันคืนรถเปลี่ยนแล้ว · declined = ร้านไม่รับ · sold_out = ร้านกดยืนยันแต่รถไม่พอ · withdrawn = ลูกค้าถอน · expired = ถึงเวลาคืนเดิมโดยร้านไม่ตอบ · closed = คืนรถไปก่อน', default="'waiting'", values=['waiting', 'accepted', 'declined', 'sold_out', 'withdrawn', 'expired', 'closed']),
@@ -1348,6 +1360,7 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
 ACCESS = {
     'content.area_contents': dict(grant='read'),
     'booking.date_changes': dict(via=('booking.bookings', 'booking_id'), grant='read'),
+    'booking.fee_kept': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as date_changes: never with a shop open
     'booking.extensions': dict(via=('booking.bookings', 'booking_id'), grant='read'),
     'booking.fee_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as booking_fees: never with a shop open
     'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff
@@ -1417,7 +1430,7 @@ LATER = {
         F('rider_first_name', 'text', '', '', True, 'ชื่อผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider'),
         F('rider_last_name', 'text', '', '', True, 'นามสกุลผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider')],
     ('booking', 'booking_items'): [
-        F('free_cancel_hours', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง · Null = ไม่คืนเงิน', nonneg=True, since='0022_cancel_policy'),
+        F('free_cancel_hours', 'smallint', '', '', True, 'ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง สำเนาจากแพ็กเกจตอนจอง · ย้ายร้านมา = ของร้านที่ดีกว่าสำหรับลูกค้า (0114) · Null = ไม่คืนเงิน', nonneg=True, since='0022_cancel_policy'),
         F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · 0 = ไม่มีค่ายกเลิกของร้าน (ทุกการจองตั้งแต่ 0093) · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
         F('cancel_terms_at', 'timestamptz', '', '', True, 'เวลาที่คัดลอกเงื่อนไข (ตอน insert)', since='0022_cancel_policy')],
     ('booking', 'tax_invoices'): [

@@ -95,10 +95,10 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "เปลี่ยนวันได้ไหม",
   "questionEn": "Can I change dates?",
-  "answerTh": "ได้ ก่อนรับรถและก่อนหมดเวลายกเลิกฟรี ในหน้าการจองของฉัน เลือก \"เปลี่ยนวันที่\" ระบบจะตรวจรถว่างและบอกราคาใหม่ก่อนยืนยัน ถ้าค่าจองเพิ่ม อาจต้องจ่ายส่วนต่างก่อนวันใหม่มีผล ถ้าค่าจองลดลง ให้ยกเลิกแล้วจองใหม่",
-  "answerEn": "Yes, before pick-up and while you can still cancel for free. In My bookings, choose \"Change dates\". We check availability and show the new price before you confirm. If the booking fee goes up, you may need to pay the difference before the new dates apply. If it goes down, cancel and book again.",
+  "answerTh": "ได้ ก่อนรับรถและก่อนหมดเวลายกเลิกฟรี ในหน้าการจองของฉัน เลือก \"เปลี่ยนวันที่\" ระบบจะตรวจรถว่างและบอกราคาใหม่ก่อนยืนยัน ถ้าค่าจองเพิ่ม อาจต้องจ่ายส่วนต่างก่อนวันใหม่มีผล ถ้าค่าจองลดลงโดยไม่ได้ลดจำนวนวัน เลือกได้ว่าจะเปลี่ยนเลยโดยไม่คืนส่วนต่าง หรือยกเลิกแล้วจองใหม่ ถ้าลดจำนวนวัน ให้ยกเลิกแล้วจองใหม่",
+  "answerEn": "Yes, before pick-up and while you can still cancel for free. In My bookings, choose \"Change dates\". We check availability and show the new price before you confirm. If the booking fee goes up, you may need to pay the difference before the new dates apply. If it goes down and you keep as many days, choose: change now without getting the difference back, or cancel and book again. For fewer days, cancel and book again.",
   "questionZh": "可以改日期吗？",
-  "answerZh": "可以，但须在取车前且仍在免费取消期限内。在“我的预订”中选择“更改日期”。我们会先确认是否有车并显示新价格，再由您确认。如果预订费增加，您可能需要先支付差额，新日期才会生效。如果预订费减少，请取消后重新预订。",
+  "answerZh": "可以，但须在取车前且仍在免费取消期限内。在“我的预订”中选择“更改日期”。我们会先确认是否有车并显示新价格，再由您确认。如果预订费增加，您可能需要先支付差额，新日期才会生效。如果预订费减少而天数没有减少，您可以选择直接改期（差额不退），或取消后重新预订。如果减少天数，请取消后重新预订。",
   "showsWhen": null,
   "sortOrder": 4
  },

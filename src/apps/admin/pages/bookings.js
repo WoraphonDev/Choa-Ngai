@@ -84,7 +84,9 @@ const eventLine = (e) => {
 };
 const noteLine = (n) => ({ at: n.createdAt, team: true,
   html: `${n.kind === 'chat_view' ? `เปิดดูแชต · เหตุผล: ${esc(n.body)}` : `บันทึก: ${esc(n.body)}`}<small>${esc(n.staff)} (ทีมงาน) · ${when(n.createdAt)}</small>` });
-const historyHTML = (events, notes) => [...events.map(eventLine), ...notes.map(noteLine)]
+/* new dates with a lower booking fee, taken without the difference (0114): the shop has no such line */
+const keptLine = (k) => ({ at: k.createdAt, team: false, html: `เลื่อนวันโดยไม่รับส่วนต่างค่าจอง ${satang(k.keptAmount)}<small>${when(k.pickWas)} – ${when(k.returnWas)} → ${when(k.pickAt)} – ${when(k.returnAt)} · จ่ายแล้ว ${satang(k.paidAmount)} คงเดิม · ค่าจองของวันใหม่ ${satang(k.feeAmount)} · ลูกค้าเลือกเอง ร้านไม่เห็น · ${when(k.createdAt)}</small>` });
+const historyHTML = (events, notes, kept = []) => [...events.map(eventLine), ...kept.map(keptLine), ...notes.map(noteLine)]
   .sort((x, y) => new Date(x.at) - new Date(y.at))
   .map((l) => `<li class="${l.team ? 'is-team' : ''}"><i aria-hidden="true"></i><div>${l.html}</div></li>`).join('');
 
@@ -202,13 +204,14 @@ export const bookingPage = {
             ? `<b>${satang(s.bookingFee.feeAmount)}</b> <small class="cn-muted">ยังไม่ได้จ่าย${s.bookingFee.expiresAt ? ` · จ่ายก่อน ${when(s.bookingFee.expiresAt)}` : ''}</small>`
             : `${satang(s.bookingFee.feeAmount)} <small class="cn-muted">ไม่ได้จ่าย ไม่มียอดที่ต้องคืน</small>`],
           s.bookingFee?.paidAt && ['ค่าจองที่จ่ายแล้ว', satang(s.bookingFee.paidAmount)],
+          ...(s.feeKept || []).map((k) => ['ไม่รับส่วนต่าง', `${satang(k.keptAmount)} <small class="cn-muted">เลื่อนจาก ${when(k.pickWas)} เป็น ${when(k.pickAt)} ค่าจองคง ${satang(k.paidAmount)}</small>`]),
           ...(s.dateChanges || []).map((d) => [{ awaiting_payment: 'รอจ่ายส่วนต่าง', paid: 'จ่ายส่วนต่างแล้ว', expired: 'ส่วนต่างหมดเวลา', cancelled: 'เลิกขอเปลี่ยนวัน' }[d.status],
             `${satang(d.dueAmount)} <small class="cn-muted">เปลี่ยนเป็น ${when(d.pickAt)} – ${when(d.returnAt)}${d.status === 'awaiting_payment' ? ` · จ่ายก่อน ${when(d.expiresAt)} วันเดิมยังมีผล` : ''}</small>`]),
           ...(s.extensions || []).map((x) => ['คำขอเช่าต่อ', `${EXT[x.status]} · ${satang(x.totalAmount)} <small class="cn-muted">ต่อ ${x.days} วัน${x.overDays ? ` + เกินวันฟรี ${x.overDays} วัน` : ''} คืน ${when(x.returnAt)} (เดิม ${when(x.fromAt)}) · ขอเมื่อ ${when(x.createdAt)}${x.endedAt ? ` · จบ ${when(x.endedAt)}` : ''}</small>`]),
           s.bookingFee?.paidAt && ['cancelled', 'no_show'].includes(b.status) && ['ค่าจองที่ต้องคืน', b.movedToBookingId ? 'ไปกับการจองใหม่' : s.feeRefund ? `<b>${satang(s.feeRefund.amount)}</b> <small class="cn-muted">(ยังไม่ได้โอน)</small>` : 'ไม่คืน'],
           b.freeCancelUntil && ['ยกเลิกฟรีถึง', when(b.freeCancelUntil)],
         ])}</section>
-        <section class="gk-card cn-bk3__hist"><h2 class="cn-h3">ประวัติและบันทึกทีมงาน</h2><ol class="cn-bkhist" data-hist>${historyHTML(events, notes)}</ol>
+        <section class="gk-card cn-bk3__hist"><h2 class="cn-h3">ประวัติและบันทึกทีมงาน</h2><ol class="cn-bkhist" data-hist>${historyHTML(events, notes, s.feeKept)}</ol>
           ${b.review ? `<p class="cn-adm__note">${icon('star')}<span>รีวิว ${b.review.score}/10 ${b.review.status === 'hidden' ? '(ซ่อนอยู่)' : ''}${b.review.body ? ` · ${esc(b.review.body)}` : ''}</span></p>` : ''}</section>
       </div><aside class="cn-bk3__side"><div data-side>${sideHTML()}</div>${notesHTML}</aside></div>`;
       bindSide();
@@ -223,7 +226,7 @@ export const bookingPage = {
       bindSide();
       if (focus) side.querySelector('[data-form] input:not([type=hidden]), [data-form] select')?.focus();
     };
-    const redrawHistory = () => { box.querySelector('[data-hist]').innerHTML = historyHTML(s.events, s.notes); };
+    const redrawHistory = () => { box.querySelector('[data-hist]').innerHTML = historyHTML(s.events, s.notes, s.feeKept); };
 
     /* the chat, read only, in a drawer (a sheet on phones) */
     const showChat = (messages) => drawer({
@@ -295,6 +298,8 @@ export const bookingPage = {
         const x = picked(); let left = bikes;
         box2.innerHTML = `${x.lines.map((l) => { const p = l.plans.find((k) => k.code === 'flex') || l.plans[0], q = Math.min(left, l.left, x.sameBikes ? l.wanted : left); left -= q;
           return `<label class="gk-field"><span>${esc(l.modelName)} · ${satang(p.total)}/คัน · ว่าง ${l.left}</span><input class="gk-input" type="number" min="0" max="${Math.min(l.left, bikes)}" value="${q}" data-model="${esc(l.model)}" data-plan="${esc(p.code)}" data-total="${p.total}"></label>`; }).join('')}<div class="cn-bkact__sum" data-both></div>`;
+        const plans = x.lines.map((l) => l.plans.find((k) => k.code === 'flex') || l.plans[0]).filter((k) => k.freeCancelUntil), p = plans[0];   // one time for the shop's plans of this kind
+        if (p && s.bookingFee?.paidAt) box2.insertAdjacentHTML('beforeend', p.freeCancelOver ? `<p class="cn-busy" data-freeover>${icon('alert')}<span>เลยเวลายกเลิกฟรีแล้วแม้ใช้ของร้านที่ดีกว่า ย้ายแล้วถ้าลูกค้ายกเลิกทีหลังจะไม่ได้ค่าจองคืน บอกลูกค้าก่อน ตอนนี้ยังยกเลิกโดยได้คืนเต็มได้</span></p>` : `<small class="cn-muted">ย้ายแล้วลูกค้ายกเลิกฟรีได้ถึง ${when(p.freeCancelUntil)}</small>`);
         box2.querySelectorAll('input').forEach((i) => i.addEventListener('input', total)); total();
       };
       f.shop.addEventListener('change', lines); lines();

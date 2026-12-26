@@ -563,6 +563,7 @@ const TEMPLATES = {
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],
       diff && [en ? 'Price' : 'ราคา', diff.replace(/→ (\S+)/, '→ <b>$1</b>'), diff],
       p.topUp && [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`, en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`],   // to the traveller only (guestOnly)
+      p.feeKept && [en ? 'Booking fee' : 'ค่าจอง', ...Array(2).fill(en ? `${baht(p.feeKept.paid)} paid, unchanged. The ${baht(p.feeKept.spare)} difference is not refunded, as you chose` : `จ่ายแล้ว ${baht(p.feeKept.paid)} คงเดิม ไม่มีการคืนส่วนต่าง ${baht(p.feeKept.spare)} ตามที่คุณเลือก`)],   // the same (0114)
     ];
     return bookingMail(p, ctx, en ? {
       subject: `Dates changed: booking ${p.ref} · ${p.shop.name} · ${day(p.pickAt, L)}–${day(p.returnAt, L)}`,
