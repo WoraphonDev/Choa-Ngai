@@ -6,6 +6,7 @@
      POST /approvals/alone  { ask, reason }       after signing in anew with a passkey or the app, by that very sign-in, once → { count }
    items: [{ id, amount }], as they were seen. One that is not so any more, and none of them is approved (409 items_changed). Satang. */
 import { z } from 'zod';
+import { again } from '../lib/db-again.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { tokenOf } from './session.js';
@@ -13,7 +14,8 @@ import { tokenOf } from './session.js';
 const reason = z.string().trim().min(5, 'reason').max(300);
 const items = z.array(z.object({ id: uuid, amount: z.number().int().min(1) })).min(1).max(100).refine((a) => new Set(a.map((x) => x.id)).size === a.length, 'duplicate');
 
-export function mountApprovals(r, { db, as, adminOnly, adminRisky, secret }) {
+export function mountApprovals(r, { db, as: once, adminOnly, adminRisky, secret }) {
+  const as = (...a) => again(() => once(...a));
   r.get('/approvals', (c) => {
     adminOnly(c);
     return as(db, c, async (tx) => {
@@ -33,6 +35,7 @@ export function mountApprovals(r, { db, as, adminOnly, adminRisky, secret }) {
     const input = parse(z.object({ items, reason }), await body(c));
     return as(db, c, async (tx) => {
       const out = [];
+      await tx`select pay.lock_money(${input.items.map((x) => x.id)}::uuid[])`;   // all of them at once, in the one order (0126)
       for (const x of [...input.items].sort((a, b) => (a.id < b.id ? -1 : 1))) {
         const [s] = await tx`select amount from pay.fee_refund_sends where id = ${x.id} and stop_reason is null`;
         if (!s || Number(s.amount) !== x.amount) fail(409, 'items_changed');
