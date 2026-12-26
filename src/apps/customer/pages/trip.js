@@ -493,11 +493,11 @@ function moveTo(b, alt, anchor, app) {
   drawer({
     title: T('จองที่ {shop}', { shop: alt.nameTh || alt.slug }),
     sub: `${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(days)}`,
-    body: C.raw(`<div class="cn-move"><p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ราคาที่เห็นคือค่าเช่าที่จ่ายร้านใหม่ตอนรับรถ')}${b.feePaid ? ` ${T('ค่าจอง {amount} ที่จ่ายแล้วใช้ต่อ ไม่ต้องจ่ายเพิ่ม', { amount: bahtExact(b.feePaid) })}` : ''}</span></p>${alt.lines.map((l) => `<section class="cn-move__line" data-model="${esc(l.model)}">
+    body: C.raw(`<div class="cn-move"><p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ราคาที่เห็นคือค่าเช่าที่จ่ายร้านใหม่ตอนรับรถ')}${b.feePaid ? ` ${T('ค่าจอง {amount} ที่จ่ายแล้วใช้ต่อ ไม่ต้องจ่ายเพิ่ม', { amount: bahtExact(b.feePaid) })}` : ''}</span></p><p class="cn-warnline" data-freeover hidden>${icon('alert')}<span>${T('ร้านนี้เลยเวลายกเลิกฟรีแล้ว ย้ายแล้วถ้ายกเลิกทีหลังจะไม่ได้ค่าจอง {paid} คืน ตอนนี้คุณยังยกเลิกโดยได้คืนเต็มได้', { paid: bahtExact(b.feePaid || 0) })}</span></p>${alt.lines.map((l) => `<section class="cn-move__line" data-model="${esc(l.model)}">
         <div class="cn-move__head"><b>${esc(l.modelName)}</b><small>${T('ว่าง {n} คัน', { n: l.left })}${want.has(l.model) ? ` · ${T('รุ่นเดียวกับที่จองไว้')}` : ''}</small>
           <span class="cn-move__qty" data-qty></span></div>
         <div data-plans></div></section>`).join('')}
-      <p class="cn-warnline" data-freeover hidden>${icon('alert')}<span>${T('ร้านนี้เลยเวลายกเลิกฟรีแล้ว ย้ายแล้วถ้ายกเลิกทีหลังจะไม่ได้ค่าจอง {paid} คืน ตอนนี้คุณยังยกเลิกโดยได้คืนเต็มได้', { paid: bahtExact(b.feePaid || 0) })}</span></p><span data-packtrip></span><p class="cn-muted cn-small">${T('การจองเดิม {ref} ถูกยกเลิกเมื่อย้ายสำเร็จ ชื่อและเบอร์โทรใช้ชุดเดิม', { ref: esc(b.id) })}</p></div>`),
+      <span data-packtrip></span><p class="cn-muted cn-small">${T('การจองเดิม {ref} ถูกยกเลิกเมื่อย้ายสำเร็จ ชื่อและเบอร์โทรใช้ชุดเดิม', { ref: esc(b.id) })}</p></div>`),
     foot: C.raw(`<span class="cn-move__total"><small>${T('ค่าเช่าที่จ่ายร้านใหม่')}</small><b data-total></b></span>${C.btn(T('ย้ายไปจองร้านนี้'), { variant: 'primary', icon: 'check', attrs: 'data-go' })}`),
     onMount: (root, close) => {
       packageTripOf(b).then((pt) => {   // the package was with this shop: moving cancels its trip too (0027)

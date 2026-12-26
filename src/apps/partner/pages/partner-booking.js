@@ -164,7 +164,7 @@ export default function bookingPage({ rate }) {
             <h2 class="cn-h3">${T('วันและรถ')}</h2>
             <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div>
               <div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${daysText(b.days)}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
-            ${b.status === 'confirmed' && b.freeCancelUntil ? `<p class="cn-muted cn-small" data-freeuntil>${icon('clock')} ${new Date(b.freeCancelUntil) >= new Date() ? T('ลูกค้ายกเลิกฟรีได้ถึง {time} น.', { time: dTime(b.freeCancelUntil) }) : T('เลยเวลายกเลิกฟรีของลูกค้าแล้ว ({time} น.)', { time: dTime(b.freeCancelUntil) })}</p>` : ''}
+            ${b.status === 'confirmed' && b.freeCancelUntil ? `<p class="cn-muted cn-small" data-freeuntil>${new Date(b.freeCancelUntil) >= new Date() ? T('ลูกค้ายกเลิกฟรีได้ถึง {time} น.', { time: dTime(b.freeCancelUntil) }) : T('เลยเวลายกเลิกฟรีของลูกค้าแล้ว ({time} น.)', { time: dTime(b.freeCancelUntil) })}</p>` : ''}
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
             ${partsCard(b)}
             <h3 class="cn-h4">${T('รถ')}</h3>
