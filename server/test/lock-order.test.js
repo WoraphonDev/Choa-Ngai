@@ -131,6 +131,18 @@ T(`the same payment told of again while it is planned, sent and replaced, ${ROUN
   await Promise.all(pools.map((p) => p.end())); await new Promise((ok) => { setTimeout(ok, 200); }); assert.equal(await count() - was, 0, 'deadlocks');
 });
 
+T(`the day's books say that a payment and a refund of it are missing, and let go of what was stopped for it, while its refunds are at work, ${ROUNDS} times: no deadlock`, async () => {
+  await R.foreign(); const count = async () => (await w.owner`select deadlocks::int as n from pg_stat_database where datname = current_database()`)[0].n, was = await count(), { connect } = await import('../db.js'), pool = connect(process.env.DATABASE_WORKER_URL, { max: 12 }), all = [];
+  /* each payment has a refund that went through, which the books do not have, and another that is stopped */
+  for (let i = 0; i < 5; i++) { const b = await R.owed(); await plan(b); const s = await last(b), c = await chargeOf(b); await R.past(async (tx) => { await tx`update pay.fee_charges set paid_at = now() - interval '3 hours', created_at = now() - interval '3 hours' where id = ${c.id}`; await tx`update pay.fee_refund_sends set status = 'succeeded', amount = 1000, authorised_via = 'cap', authorised_at = now(), cap_day = current_date, first_sent_at = now() - interval '3 hours', finished_at = now() - interval '2 hours', provider_refund_id = ${no(b)} where id = ${s.id}`;
+      const [n] = await tx`insert into pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, reason, amount) values (${s.provider}, ${s.mode}, ${c.id}, ${b.id}, 'cancelled', 2000) returning id`; all.push({ b, c: c.id, id: n.id }); }); }
+  for (let round = 0; round < ROUNDS; round++) {
+    const day = `${1000 + round}-01-01`, [run] = await R.past((tx) => tx`insert into pay.book_runs (provider, mode, day, status) values ('beam', 'mock', ${day}, 'matching') returning id`); await R.past(async (tx) => { await tx`delete from pay.book_diffs`; await tx`update pay.fee_refund_sends set status = 'planned', stop_reason = ${round % 2 ? 'not_received' : null}, authorised_via = null, authorised_at = null, cap_day = null, first_sent_at = null, attempts = 0, doubt = false, doubt_try = null, updated_at = now() - interval '1 day' where id = any(${all.map((x) => x.id)})`; });
+    const got = await Promise.all([pool`select pay.match_books(${run.id}, '{}')`, pool`select pay.release_received('beam', 'mock')`, ...all.flatMap((x, i) => [pool`select * from pay.begin_refund(${x.id})`, i % 2 ? pool`select pay.note_dispute(${x.c}, ${`x${round}|${i}|1`})` : pool`select pay.refund_too_old(${x.id})`])]); assert.ok(got.length);
+  }
+  await pool.end(); await new Promise((ok) => { setTimeout(ok, 200); }); assert.equal(await count() - was, 0, 'deadlocks');
+});
+
 /* ---------- when two meet all the same ---------- */
 const clash = (code = '40P01') => Object.assign(new Error('deadlock detected'), { code });
 test('again: at once, three times at most, and only for one that the database took back; a broken connection is not that', async () => {

@@ -109,6 +109,27 @@ CREATE FUNCTION pay.books_missing(p_run uuid) RETURNS TABLE (id uuid, charge_id 
    WHERE r.id = p_run AND r.unread = 0 AND NOT EXISTS (SELECT 1 FROM pay.provider_transactions t WHERE t.seen_run_id = r.id AND t.type = 'PAYMENT' AND t.transaction_id = c.charge_id) ORDER BY c.id $$;
 COMMENT ON FUNCTION pay.books_missing(uuid) IS 'เงินที่เข้าของเราที่รอบนี้ไม่เห็นในบัญชีของผู้ให้บริการ (0128)';
 
+/* การคืนที่หยุดเพราะผู้ให้บริการไม่มีเงินก้อนนั้น ส่งต่อได้เมื่อรอบที่อ่านครบและเริ่มหลังหยุด ไม่บอกว่าขาดแล้ว → กี่รายการ · ธุรกรรมของตัวเองหลัง pay.match_books เพราะต้องล็อกการจองก่อนเงินและการคืน (0126)
+   เรียกทุกรอบของงาน (server/pay/books.js) ดับหลังเทียบเสร็จแต่ก่อนถึงตรงนี้จึงไม่ค้าง */
+CREATE INDEX fee_refund_sends_not_received_idx ON pay.fee_refund_sends (id) WHERE stop_reason = 'not_received';
+CREATE FUNCTION pay.release_received(p_provider text, p_mode text) RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  v_ids uuid[]; n int;
+BEGIN
+  SELECT array_agg(s.id) INTO v_ids FROM pay.fee_refund_sends s WHERE s.provider = p_provider AND s.mode = p_mode AND s.stop_reason = 'not_received' AND pay.received_again(s);
+  IF v_ids IS NULL THEN RETURN 0; END IF;
+  PERFORM pay.lock_money(v_ids);
+  UPDATE pay.fee_refund_sends s SET stop_reason = NULL, lease_until = NULL WHERE s.id = ANY (v_ids) AND s.stop_reason = 'not_received' AND pay.received_again(s);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END $$;
+COMMENT ON FUNCTION pay.release_received(text, text) IS 'การคืนที่หยุดเพราะผู้ให้บริการไม่มีเงินก้อนนั้น ส่งต่อเมื่อพบแล้ว (0128)';
+CREATE FUNCTION pay.received_again(s pay.fee_refund_sends) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT s.status NOT IN ('succeeded', 'failed', 'cancelled') AND NOT EXISTS (SELECT 1 FROM pay.book_diffs x WHERE x.fee_charge_id = s.fee_charge_id AND x.kind = 'not_there' AND x.type = 'PAYMENT' AND x.resolved_at IS NULL)
+     AND EXISTS (SELECT 1 FROM pay.book_runs r WHERE r.provider = s.provider AND r.mode = s.mode AND r.status = 'done' AND r.unread = 0 AND r.created_at > coalesce(s.updated_at, s.created_at)) $$;
+COMMENT ON FUNCTION pay.received_again(pay.fee_refund_sends) IS 'รอบเทียบยอดที่อ่านครบและเริ่มหลังการคืนนี้หยุด ไม่บอกว่าเงินก้อนนี้ขาด (0128)';
+
 DO $do$
 DECLARE
   f record; d text; n text;
@@ -134,21 +155,17 @@ BEGIN
   END LOOP;
   /* p_there = ก้อนที่ถามด้วยเลขแล้วผู้ให้บริการยืนยันว่าเข้าแล้ว แม้ยังไม่ลงบัญชี · โค้ดรุ่นก่อนเรียกด้วยค่าเดียวได้เหมือนเดิม */
   d := pg_get_functiondef('pay.match_books(uuid)'::regprocedure);
-  n := replace(replace(replace(replace(replace(d, 'pay.match_books(p_run uuid)', $a$pay.match_books(p_run uuid, p_there uuid[] DEFAULT '{}')$a$),
+  n := replace(replace(replace(replace(d, 'pay.match_books(p_run uuid)', $a$pay.match_books(p_run uuid, p_there uuid[] DEFAULT '{}')$a$),
     $a$AND NOT EXISTS (SELECT 1 FROM theirs t WHERE t.type = 'PAYMENT' AND t.transaction_id = c.charge_id)$a$, $a$AND r.unread = 0 AND c.id <> ALL (p_there) AND NOT EXISTS (SELECT 1 FROM theirs t WHERE t.type = 'PAYMENT' AND t.transaction_id = c.charge_id)$a$),
-    $a$UPDATE pay.book_runs SET status = 'done'$a$, $a$PERFORM pay.lock_money(ARRAY(SELECT s.id FROM pay.fee_refund_sends s WHERE s.provider = r.provider AND s.mode = r.mode AND s.stop_reason = 'not_received' AND s.status NOT IN ('succeeded', 'failed', 'cancelled')));
-  UPDATE pay.fee_refund_sends s SET stop_reason = NULL, lease_until = NULL WHERE s.provider = r.provider AND s.mode = r.mode AND s.stop_reason = 'not_received' AND s.status NOT IN ('succeeded', 'failed', 'cancelled') AND r.unread = 0
-     AND NOT EXISTS (SELECT 1 FROM pay.book_diffs x WHERE x.fee_charge_id = s.fee_charge_id AND x.kind = 'not_there' AND x.type = 'PAYMENT' AND x.resolved_at IS NULL);   -- พบแล้ว: ส่งต่อได้
-  UPDATE pay.book_runs SET status = 'done'$a$),
     $a$AND NOT EXISTS (SELECT 1 FROM theirs t WHERE t.type IN ('REFUND', 'VOID') AND t.transaction_id = s.provider_refund_id)$a$, $a$AND r.unread = 0 AND NOT EXISTS (SELECT 1 FROM theirs t WHERE t.type IN ('REFUND', 'VOID') AND t.transaction_id = s.provider_refund_id)$a$),
     $a$AND resolved_at IS NULL AND last_run_id <> r.id;$a$, $a$AND resolved_at IS NULL AND last_run_id <> r.id AND (r.unread = 0 OR kind = 'unread');$a$);
-  IF position('p_there uuid[]' IN n) = 0 OR position('ALL (p_there)' IN n) = 0 OR position('not_received' IN n) = 0 OR (length(n) - length(replace(n, 'r.unread = 0', ''))) <> 4 * length('r.unread = 0') THEN RAISE EXCEPTION 'pay.match_books is not as expected'; END IF;
+  IF position('p_there uuid[]' IN n) = 0 OR position('ALL (p_there)' IN n) = 0 OR (length(n) - length(replace(n, 'r.unread = 0', ''))) <> 3 * length('r.unread = 0') THEN RAISE EXCEPTION 'pay.match_books is not as expected'; END IF;
   DROP FUNCTION pay.match_books(uuid);
   EXECUTE n;
 END $do$;
 COMMENT ON FUNCTION pay.match_books(uuid, uuid[]) IS 'จดที่บัญชีไม่ตรงกันของรอบนี้ → เรื่องใหม่กี่เรื่อง (0125, 0126, 0128)';
 
-REVOKE ALL ON FUNCTION pay.money_waits(text, text, text, text), pay.tell_undecided(), pay.books_missing(uuid), pay.match_books(uuid, uuid[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pay.money_waits(text, text, text, text), pay.books_missing(uuid), pay.match_books(uuid, uuid[]) TO chounngang_worker;
+REVOKE ALL ON FUNCTION pay.money_waits(text, text, text, text), pay.tell_undecided(), pay.books_missing(uuid), pay.match_books(uuid, uuid[]), pay.release_received(text, text), pay.received_again(pay.fee_refund_sends) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pay.money_waits(text, text, text, text), pay.books_missing(uuid), pay.match_books(uuid, uuid[]), pay.release_received(text, text) TO chounngang_worker;
 
 COMMIT;

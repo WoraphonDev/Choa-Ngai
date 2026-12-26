@@ -60,6 +60,8 @@ export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
 
   /** a little of the day's round */
   async function step() {
+    /* refunds stopped because the provider did not have the payment, and a whole round since has it. Every time, and not only after a round: one that died between the two leaves none behind */
+    await again(() => worker`select pay.release_received(${pay.provider}, ${pay.mode})`);
     await begin();
     const run = await claim();
     if (!run) return;
