@@ -836,7 +836,7 @@ table('core', 'newest_ways', 'passkey หรือแอปยืนยันท
       footer='std', uniques=[('user_id',)],
       checks=[],
       status='มีแล้ว (migration 0146)', rls=False, since='0146_owner_ways', manual=True,
-      note='เขียนโดย trigger ของ auth.passkey และ auth."twoFactor" เท่านั้น · เจ้าของอนุมัติเงินออกคนเดียวได้เมื่อครบ 24 ชั่วโมง (core.owner_alone_from)')
+      note='เขียนโดย trigger ของ auth.passkey และ auth."twoFactor" เท่านั้น · เจ้าของอนุมัติเงินออกคนเดียวได้ และ admin อื่นนับเป็น 1 ใน 2 คนได้ เมื่อครบ 24 ชั่วโมง (core.approves_from)')
 
 table('core', 'platform_owner', 'เจ้าของแพลตฟอร์ม ไม่เกิน 1 แถว (0123) · อนุมัติเงินออกคนเดียวได้ · ไม่มีแถว = ใช้ admin 2 คน · เขียนได้เฉพาะ core.set_platform_owner บนเครื่องเซิร์ฟเวอร์ ไม่มี role ของ API ใดเขียนได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],

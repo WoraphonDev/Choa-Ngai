@@ -264,7 +264,7 @@ describe('signing in to the shop site', { skip: !ok && 'set DATABASE_URL, DATABA
     /* and if such a session were there all the same */
     await worker`update auth.session set "signInMethod" = 'email' where token = ${first.token()}`;
     const id = (await worker`select id from auth."shopPasskey" where "userId" = ${who.id}`)[0].id;
-    for (const [path, method, body] of [['/auth/passkey/generate-register-options', 'GET'], ['/auth/passkey/verify-registration', 'POST', { response: {} }], ['/auth/passkey/delete-passkey', 'POST', { id }], ['/auth/passkey/update-passkey', 'POST', { id, name: 'x' }],
+    for (const [path, method, body] of [['/auth/passkey/generate-register-options', 'GET'], ['/auth/passkey/verify-registration', 'POST', { response: {} }], ['/auth/passkey/delete-passkey', 'POST', { id }],
       ['/auth/two-factor/generate-backup-codes', 'POST', {}], ['/auth/shop-sign-in/app/start', 'POST', {}], ['/auth/shop-sign-in/app/confirm', 'POST', { code: '123456' }], ['/auth/shop-sign-in/app/remove', 'POST', {}]]) {
       const x = await first.call(path, { method, body });
       assert.deepEqual([x.status, x.code], [403, 'SHOP_STRONG_SIGN_IN_REQUIRED'], path);
@@ -273,7 +273,7 @@ describe('signing in to the shop site', { skip: !ok && 'set DATABASE_URL, DATABA
     /* a strong Bearer token beside a weak cookie does not carry it through */
     const strong = browser(SHOP); await useKey(strong, key);
     assert.equal((await first.call('/auth/passkey/generate-register-options', { headers: { authorization: `Bearer ${strong.token()}` } })).code, 'SHOP_STRONG_SIGN_IN_REQUIRED');
-    for (const path of ['/auth/two-factor/enable', '/auth/two-factor/disable', '/auth/two-factor/get-totp-uri']) assert.equal((await strong.post(path)).status, 404, path);
+    for (const path of ['/auth/two-factor/enable', '/auth/two-factor/disable', '/auth/two-factor/get-totp-uri', '/auth/passkey/update-passkey']) assert.equal((await strong.post(path)).status, 404, path);
   });
 
   it('turning the app on, off or over on the customer site changes nothing on the shop site', async () => {

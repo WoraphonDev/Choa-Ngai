@@ -36,5 +36,5 @@ export function teamBrowsers({ sql, worker, adminDb, owner }) {
   const second = async (who, path, code, at) => { const b = browser(at); assert.equal((await byCode(b, who)).json.twoFactorRedirect, true); await later(); const r = await b.post(path, { code: await code() }); assert.equal(r.status, 200, r.text); return b; };
   const byApp = (who, a, at) => second(who, '/auth/two-factor/verify-totp', () => number(a.secret), at), byBackup = (who, a, at) => second(who, '/auth/two-factor/verify-backup-code', () => a.codes.shift(), at);
   const method = async (who) => (await owner`select "signInMethod" as m from auth.session where "userId" = ${who.id} order by "createdAt" desc limit 1`)[0]?.m;
-  return { browser, byCode, startKey, addKey, byKey, startApp, setApp, byApp, byBackup, method, close: () => Promise.all([auth.close(), partnerAuth.close()]) };
+  return { auth, partnerAuth, browser, byCode, startKey, addKey, byKey, startApp, setApp, byApp, byBackup, method, close: () => Promise.all([auth.close(), partnerAuth.close()]) };
 }

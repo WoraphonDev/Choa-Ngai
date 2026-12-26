@@ -1405,14 +1405,17 @@ const TEMPLATES = {
     headline: 'ตั้งเจ้าของแล้ว',
     lines: [`${p.who} (${p.whoEmail}) ถูกตั้งเป็นเจ้าของจากคำสั่งบนเครื่องเซิร์ฟเวอร์`, 'เจ้าของอนุมัติเงินออกคนเดียวได้ ถ้าไม่ถูกต้อง แปลว่ามีคนอื่นเข้าเครื่องเซิร์ฟเวอร์ได้ ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที'],
   }),
-  /* the owner's ways in are what approve money going out: every admin hears when one is added or removed, or a backup code was used (0146, core.tell_owner_way). Never a code or a key */
-  'email.staff_owner_way': (p, ctx) => {
-    const en = langOf(p) === 'en', at = when(p.at, en ? 'en' : 'th'), M = en ? { passkey_added: 'A passkey was added', passkey_removed: 'A passkey was removed', app_added: 'An authenticator app was set up', app_removed: 'The authenticator app was turned off', backup_code: 'A backup code was used to sign in' }
+  /* an admin's ways in are what approve money going out: every admin hears when one is added to or removed from any admin's account, or a backup code was used (0146,
+     core.tell_admin_way). Never a code or a key · role: owner or admin · from: when that account may approve again */
+  'email.staff_admin_way': (p, ctx) => {
+    const en = langOf(p) === 'en', own = p.role === 'owner', at = when(p.at, en ? 'en' : 'th'), M = en ? { passkey_added: 'A passkey was added', passkey_removed: 'A passkey was removed', app_added: 'An authenticator app was set up', app_removed: 'The authenticator app was turned off', backup_code: 'A backup code was used to sign in' }
       : { passkey_added: 'เพิ่ม passkey', passkey_removed: 'ลบ passkey', app_added: 'ตั้งแอปยืนยันใหม่', app_removed: 'ปิดแอปยืนยัน', backup_code: 'เข้าสู่ระบบด้วยรหัสสำรอง' }, what = M[p.what] ?? (en ? 'A way to sign in was changed' : 'วิธีเข้าเปลี่ยน');
-    return staffMail(p, ctx, en ? { subject: `The owner's account: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, headline: what,
-      lines: [`${what} on the account of the owner, ${p.who}, on ${at}.`, ...(p.from ? [`The owner can approve money going out alone from ${when(p.from, 'en')}. Until then two other admins can.`] : []), 'If this was not the owner, stop money going out in the settings now, and clear their ways to sign in on the server.'] }
-      : { subject: `บัญชีเจ้าของ: ${what}`, headline: `บัญชีเจ้าของ: ${what}`,
-        lines: [`${what}ที่บัญชีของเจ้าของ (${p.who}) เมื่อ ${at}`, ...(p.from ? [`เจ้าของอนุมัติเงินออกคนเดียวได้ตั้งแต่ ${when(p.from, 'th')} ระหว่างนี้ใช้ admin อื่น 2 คน`] : []), 'ถ้าเจ้าของไม่ได้ทำเอง ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที แล้วล้างวิธีเข้าของเจ้าของที่เครื่องเซิร์ฟเวอร์'] });
+    return staffMail(p, ctx, en ? { subject: `${own ? `The owner's account` : `The account of admin ${p.who}`}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, headline: what,
+      lines: [`${what} on the account of ${own ? 'the owner' : 'an admin'}, ${p.who}, on ${at}.`, ...(p.from ? [own ? `The owner can approve money going out alone from ${when(p.from, 'en')}. Until then two other admins can.` : `This account counts as one of the two who approve money going out from ${when(p.from, 'en')}.`] : []),
+        `If this was not ${own ? 'the owner' : p.who}, stop money going out in the settings now, and clear their ways to sign in ${own ? 'on the server' : 'on the Team page'}.`] }
+      : { subject: `${own ? 'บัญชีเจ้าของ' : `บัญชี admin ${p.who}`}: ${what}`, headline: `${own ? 'บัญชีเจ้าของ' : 'บัญชี admin'}: ${what}`,
+        lines: [`${what}ที่บัญชีของ${own ? 'เจ้าของ' : ' admin'} (${p.who}) เมื่อ ${at}`, ...(p.from ? [own ? `เจ้าของอนุมัติเงินออกคนเดียวได้ตั้งแต่ ${when(p.from, 'th')} ระหว่างนี้ใช้ admin อื่น 2 คน` : `บัญชีนี้นับเป็น 1 ใน 2 คนที่อนุมัติเงินออกได้ตั้งแต่ ${when(p.from, 'th')}`] : []),
+          `ถ้า${own ? 'เจ้าของ' : ` ${p.who} `}ไม่ได้ทำเอง ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที แล้วล้างวิธีเข้าของบัญชีนี้${own ? 'ที่เครื่องเซิร์ฟเวอร์' : 'ที่หน้าทีมงาน'}`] });
   },
   /* one for all that was approved at once (0123): booking numbers and amounts, nothing of the travellers */
   'email.staff_approved_alone': (p, ctx) => {

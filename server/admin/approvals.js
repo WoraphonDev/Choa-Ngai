@@ -4,7 +4,8 @@
      POST /approvals        { items, reason }     an admin who is not the owner says yes → { items: [{ id, status }] }: ready once two have
      POST /approvals/ask    { items }             the owner, with what they see on the page → { ask, expiresAt, total, count }. Nothing is let out yet:
      POST /approvals/alone  { ask, reason }       after signing in anew with a passkey or the app, by that very sign-in, once → { count }
-   from: the owner may approve alone from then on (their ways in were cleared, or the newest of them is not a day old), null: now. For the owner alone
+   from: when the one who asks may approve, null: now. The owner alone, once their newest way in is a day old and a day after their ways were cleared; another admin as one
+   of two, after a week on the team and once their newest way in is a day old (409 approver_waits)
    A sign-in with one of the app's backup codes approves nothing (403 proof_sign_in_required), and does not count as the first yes of what it asks for (0146)
    items: [{ id, amount }], as they were seen. One that is not so any more, and none of them is approved (409 items_changed). Satang. */
 import { z } from 'zod';
@@ -23,14 +24,14 @@ export function mountApprovals(r, { db, as: once, adminOnly, adminRisky, secret 
   r.get('/approvals', (c) => {
     adminOnly(c);
     return as(db, c, async (tx) => {
-      const [o] = await tx`select user_id, core.owner_alone_from(user_id) as "from" from core.owner_now()`, me = o?.userId === c.get('userId');
+      const [o] = await tx`select user_id from core.owner_now()`, me = o?.userId === c.get('userId'), [{ from }] = await tx`select core.approves_from(${c.get('userId')}) as "from"`;
       const rows = await tx`select s.id, s.amount, s.reason, s.queued_at as since, s.stop_reason is not null as stopped, b.ref_no as ref, sh.name_th as shop,
           coalesce((select json_agg(json_build_object('name', u.display_name, 'at', a.created_at) order by a.created_at) from pay.fee_refund_approvals a join core.users u on u.id = a.user_id
              join core.platform_staff p on p.user_id = a.user_id and p.role = 'admin' and p.archived_at is null and p.admin_since = a.admin_since where a.send_id = s.id and a.owner_since is null and not core.is_platform_owner(a.user_id)), '[]') as by,
           exists (select 1 from pay.fee_refund_approvals a join core.platform_staff p on p.user_id = a.user_id and p.admin_since = a.admin_since where a.send_id = s.id and a.user_id = ${c.get('userId')} and a.owner_since is null) as mine
         from pay.fee_refund_sends s left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where s.status = 'needs_approval' order by s.queued_at, s.id limit 200`;
       c.header('cache-control', 'no-store');
-      return c.json({ owner: { set: !!o, me }, from: me && o.from > new Date() ? o.from : null, need: 2, items: rows });
+      return c.json({ owner: { set: !!o, me }, from: from > new Date() ? from : null, need: 2, items: rows });
     });
   });
 

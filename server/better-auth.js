@@ -128,8 +128,12 @@ const twoStep = ({ forShops = false } = {}) => {
    has a password here, so none of those may run, nor anything a later Better Auth adds. */
 const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/revoke-session', '/revoke-other-sessions', '/list-accounts',
   '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
-const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
-export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops && /^\/(two-factor|shop-sign-in)\//.test(path) ? SHOP_AUTH_PATHS.has(path) : (!forShops && STAFF_SETUP_PATHS.has(path)) || AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p)));
+const AUTH_PREFIXES = ['/callback/'];
+/* of the plugins for passkeys and the authenticator app: what the pages ask, and nothing else. The key of the app is shown once, in the answer of enable */
+const PASSKEY_PATHS = ['/passkey/list-user-passkeys', '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/generate-authenticate-options', '/passkey/verify-authentication', '/passkey/delete-passkey'];
+const APP_PATHS = ['/two-factor/enable', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/two-factor/generate-backup-codes', '/two-factor/disable'];
+const SITE_PATHS = new Set([...AUTH_PATHS, ...PASSKEY_PATHS, ...APP_PATHS, ...STAFF_SETUP_PATHS]), SHOP_PATHS = new Set([...AUTH_PATHS, ...PASSKEY_PATHS, ...SHOP_AUTH_PATHS]);
+export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops ? SHOP_PATHS : SITE_PATHS).has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p));
 /* turning the authenticator app on or off, new backup codes, adding or removing a passkey: only from a sign-in made in
    the last few minutes, as risky shop work (lib/reauth.js), so a session someone took cannot switch them (pentest round
    2, M12). A passkey added from an old session would give a fresh sign-in for every risky step and outlive "sign out
@@ -147,7 +151,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
    Every passkey added to or removed from a team member's account goes into the team's history and is emailed to them. */
 const PASSKEY_CHANGE = new Set(['/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
 /* the same for the authenticator app: turning it on (enable, then the first number), off, or new backup codes */
-const TWO_STEP_CHANGE = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri']);
+const TWO_STEP_CHANGE = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
 const GUARDED = new Set([...PASSKEY_CHANGE, ...TWO_STEP_CHANGE, '/two-factor/verify-totp']);   // verify-totp: signed in, it turns the app on
 const staffOf = async (worker, userId) => (await worker`
   select (select count(*) from auth.passkey k where k."userId" = ${userId})::int as passkeys,
