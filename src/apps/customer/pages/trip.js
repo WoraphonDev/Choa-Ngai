@@ -14,7 +14,8 @@ import { STATUS, when } from './trips.js';
 import { payTotalOf, unpaid } from '../../../booking-status.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
 import { loginGate, needsLogin } from '../../../login.js';
-import { T, pickName } from '../../../i18n.js';
+import { LANG, T, pickName } from '../../../i18n.js';
+import { PAY as WORDS } from '../../../pay-words.js';
 import { linkTo } from '../../shell.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
@@ -219,7 +220,7 @@ const tripPage = {
               : b.guest.rider ? T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริงของ{name}', { name: esc(`${b.guest.rider.first} ${b.guest.rider.last}`) }) : T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง')}</span></li>
             ${b.guest.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</span></li>` : ''}
             <li>${icon('key')}<span>${b.guest.rider ? T('หมายเลขการจองและรหัส PIN ด้านบน ส่งให้ผู้ขับขี่ก่อนวันรับรถ') : T('หมายเลขการจองและรหัส PIN ด้านบน')}</span></li>
-            <li>${icon('wallet')}<span>${T('เงินมัดจำ {amount} (ได้คืนเมื่อคืนรถ)', { amount: baht(b.deposit) })}${b.payAtShop ? ` ${T('และค่าเช่า {amount}', { amount: baht(b.payAtShop) })}` : ''}</span></li>
+            <li>${icon('wallet')}<span>${b.deposit ? `${T('เงินมัดจำ {amount} (ได้คืนเมื่อคืนรถ)', { amount: baht(b.deposit) })}${b.payAtShop ? ` ${T('และค่าเช่า {amount}', { amount: baht(b.payAtShop) })}` : ''}` : [b.payAtShop ? T('ค่าเช่า {amount}', { amount: baht(b.payAtShop) }) : '', WORDS[LANG].noneShop].filter(Boolean).join(' · ')}</span></li>
             <li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับพนักงานก่อนออกจากร้าน')}</span></li></ul>
         </section>`}
         ${b.status === 'cancelled' ? '' : rulesCard(b, shop, city)}
@@ -236,7 +237,7 @@ const tripPage = {
           ${b.bookingFee ? `<dl>${feeRows({ total: b.total, fee: b.bookingFee, feeSaved: b.feeSaved, part: !!b.partOf }, { paid: b.feePaid != null })}${extRow(b)}</dl>` : b.ext?.usedDays || b.added?.days ? `<dl><div><dt>${T('ค่าเช่า (จ่ายที่ร้าน)')}</dt><dd>${baht(b.total)}</dd></div>${extRow(b)}</dl>` : ''}
           <div class="cn-money__total"><span><b>${b.bookingFee ? T('รวม') : T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total + (b.more || 0), b.bookingFee || b.partFees ? { fee: b.bookingFee, feeSaved: b.feeSaved, part: !!b.partOf, paid: b.feePaid != null, partFees: b.partFees } : null)}</small></span><b>${baht(payTotalOf(b) + (b.more || 0) + (b.partFees || 0))}</b></div>
           ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: baht(b.packageOff) })}</p>` : ''}
-          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow + (b.feePaid || 0) + (b.partFees || 0))}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>${b.more ? `<div><dt>${T('จ่ายที่ร้านสำหรับวันที่ต่อ')}</dt><dd>${bahtExact(b.more)}</dd></div>` : ''}<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div></dl>
+          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow + (b.feePaid || 0) + (b.partFees || 0))}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>${b.more ? `<div><dt>${T('จ่ายที่ร้านสำหรับวันที่ต่อ')}</dt><dd>${bahtExact(b.more)}</dd></div>` : ''}${b.deposit ? `<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div>` : ''}</dl>
           ${taxBox(b, shop)}${laterTaxBox(b)}
         </div>
         ${active ? `<div class="gk-card cn-manage">

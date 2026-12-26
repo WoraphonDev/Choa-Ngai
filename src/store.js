@@ -1158,7 +1158,7 @@ if (REMOTE) {
 }
 
 /* ---------- cancellation rules ---------- */
-/** The moment free cancellation ends: the shop's notice (24 or 48 h) before pickup. */
+/** The moment free cancellation ends: the shop's notice, as many hours as it set, before pickup. */
 /** whole days left to review a returned rental: REVIEW_DAYS from the actual return (else the planned one), as the API counts */
 export const reviewDaysLeft = (b) => Math.ceil(REVIEW_DAYS - (Date.now() - new Date(b.returnedAt || `${b.to}T${b.drop}:00+07:00`)) / 864e5);
 /** who comes for the bike: the rider when it was booked for someone else, else the person who booked ('' when unknown) */

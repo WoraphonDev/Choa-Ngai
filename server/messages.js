@@ -739,7 +739,7 @@ const TEMPLATES = {
     const charges = [[en ? 'Fuel' : 'ค่าน้ำมัน', h.fuelCharge], [en ? 'Late return' : 'ค่าคืนช้า', h.lateCharge], [en ? 'Damage' : 'ค่าความเสียหาย', h.damageCharge]].filter(([, v]) => v > 0);
     const rows = [...h.bikes.map((x) => handBike(x, 'in', L)),
       ...charges.map(([k, v]) => [k, baht(v), baht(v)]),
-      [en ? 'Deposit returned' : 'คืนมัดจำ', `<b>${baht(h.depositReturned)}</b>${h.depositAmount ? ` / ${baht(h.depositAmount)}` : ''}`, `${baht(h.depositReturned)}${h.depositAmount ? ` / ${baht(h.depositAmount)}` : ''}`],
+      h.depositAmount > 0 && [en ? 'Deposit returned' : 'คืนมัดจำ', `<b>${baht(h.depositReturned)}</b> / ${baht(h.depositAmount)}`, `${baht(h.depositReturned)} / ${baht(h.depositAmount)}`],
       h.returnNote && [en ? 'Note from the shop' : 'หมายเหตุจากร้าน', esc(h.returnNote), h.returnNote]];
     return bookingMail(p, ctx, en ? {
       subject: `Bike returned · ${p.shop.name} · ${p.ref}`,
