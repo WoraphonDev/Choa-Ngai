@@ -293,3 +293,6 @@ T('the bell and the email lead to a page that has the money on it: a booking, ne
     if (kind === 'booking') assert.equal((await B.get(`/bookings/${ref}/payment`, b.who)).json.feeMoney.returning, c.amount);
   }
 });
+T('new dates that wait say whether their traveller was ever given a way to pay the difference', async () => {
+  const b = await B.dates(), said = async () => (await B.get(`/bookings/${b.ref}`, b.who)).json.booking.dateChange.linked; assert.equal(await said(), false); await B.opened(b); assert.equal(await said(), true);
+});
