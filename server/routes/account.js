@@ -118,10 +118,13 @@ export function accountRoutes(sql, worker) {
     /* new dates with a lower booking fee, where the traveller chose to move without the difference back (0114): what was paid and what was let go, in satang */
     const feeKept = await tx`select b.ref_no, k.paid_amount, k.kept_amount, k.created_at as chosen_at
       from booking.fee_kept k join booking.bookings b on b.id = k.booking_id where b.customer_id = ${uid} and k.archived_at is null order by k.created_at`;
+    /* and where the difference went back to the card (0142) */
+    const feePartRefunds = await tx`select b.ref_no, p.paid_amount, p.fee_amount, p.amount, p.created_at as decided_at
+      from booking.fee_part_refunds p join booking.bookings b on b.id = p.booking_id where b.customer_id = ${uid} and p.archived_at is null order by p.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
     c.header('content-disposition', `attachment; filename="${BRAND.toLowerCase()}-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, feeKept, taxInvoices, tourBookings, savedShops: saved, messages,
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, feeKept, feePartRefunds, taxInvoices, tourBookings, savedShops: saved, messages,
       questions, notifications, shopApplications: applications });
   }));
 

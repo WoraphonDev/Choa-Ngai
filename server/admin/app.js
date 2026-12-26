@@ -524,11 +524,15 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const dateChanges = await tx`select status, pick_at, return_at, rental_days, total_amount, due_amount, expires_at, paid_at, created_at from booking.date_changes where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
     /* new dates with a lower fee, taken without the difference (0114): never in the events, which the shop can read */
     const feeKept = await tx`select paid_amount, fee_amount, kept_amount, pick_was, return_was, pick_at, return_at, created_at from booking.fee_kept where booking_id = ${b.id} order by created_at, id`;
+    /* new dates with a lower fee, and the difference given back to the card (0142): each time, and where it is by now */
+    const feePartRefunds = await tx`select id, paid_amount, fee_amount, amount, pick_was, return_was, pick_at, return_at, created_at,
+        (select json_agg(json_build_object('state', i.state, 'reason', i.reason, 'amount', i.amount) order by i.state, i.id) from pay.refund_items i where i.part_refund_id = p.id) as parts
+      from booking.fee_part_refunds p where booking_id = ${b.id} order by created_at, id`;
     /* more days asked for, and how each ended (0099); the ones agreed to are in booking.extension too */
     const extensions = await tx`select status, from_at, return_at, days, over_days, over_return_at, rent_amount, addons_amount, total_amount, created_at, ended_at from booking.extensions where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
     /* recorded by our team for the shop (0087): one return for the whole rental, so a part of it says so too */
     const [byTeam] = await tx`select 1 from booking.team_returns where booking_id = ${b.rentalId ?? b.id} and archived_at is null`;
-    return c.json({ booking: b, returnedByTeam: !!byTeam, dateChanges, feeKept, extensions, bookingFee: collected(await feeRow(tx, b.id)), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
+    return c.json({ booking: b, returnedByTeam: !!byTeam, dateChanges, feeKept, feePartRefunds, extensions, bookingFee: collected(await feeRow(tx, b.id)), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
       now: new Date().toISOString() });
   }));
