@@ -1491,6 +1491,7 @@ table('pay', 'fee_refund_sends', 'การคืนเงิน 1 ก้อน 
        F('booking_id', 'uuid', '', 'FK', True, 'การจองที่ต้องคืน: การจองที่จ่าย หรือการจองที่ย้ายร้านต่อมาจากนั้น · Null = เงินที่จับคู่กับการจองไม่ได้', ref='booking.bookings'),
        F('fee_refund_id', 'uuid', '', 'FK', True, 'คำตัดสินว่าต้องคืนเมื่อยกเลิก · Null = คืนด้วยเหตุอื่น เช่น จ่ายซ้ำหรือเงินมาช้า', ref='booking.fee_refunds'),
        F('part_refund_id', 'uuid', '', 'FK', True, 'ส่วนต่างที่คืนเพราะเปลี่ยนวันแล้วค่าจองถูกลง (0143) · Null = คืนด้วยเหตุอื่น · รายการที่ลองใหม่ได้ค่านี้ตามรายการเดิมเสมอ · มีพร้อม fee_refund_id ไม่ได้', ref='booking.fee_part_refunds'),
+       F('debt_id', 'uuid', '', '', False, 'หนี้เรื่องไหน (0145) ฐานข้อมูลใส่ให้เสมอ: fee_refund_id หรือ part_refund_id หรือเลขของรายการแรก · รายการที่ลองใหม่ได้ค่าของรายการเดิม · 2 รายการเป็นหนี้เดียวกันเมื่อค่านี้เท่ากันเท่านั้น'),
        F('retry_of', 'uuid', '', 'FK', True, 'ลองใหม่แทนรายการไหนที่ล้มเหลว', ref='pay.fee_refund_sends'),
        F('reason', 'text', '', '', False, 'คืนเพราะอะไร เป็นรหัส เช่น cancelled, late, duplicate, dates_lower', check="reason ~ '^[a-z_]{3,40}$'"),
        F('amount', 'bigint', '', '', False, 'ยอดที่คืน (สตางค์) มากกว่า 0 เสมอ', check='amount > 0', money=True),
