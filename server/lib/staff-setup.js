@@ -15,7 +15,7 @@ const TICKET = 'chounngang.staff_setup', MINUTES = 30;
 /** as people read it out and type it: small letters, spaces, O for 0, I or L for 1 */
 export const plainCode = (x) => String(x).toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
 /** the emailed code comes first: a session by it, or by it and the app. Not Google, LINE or a passkey the account already had */
-export const FIRST_STEP = new Set(['email', 'totp']);
+export const FIRST_STEP = new Set(['email', 'totp', 'backup_code']);
 export const STAFF_SETUP_PATHS = new Set(['/staff-setup/status', '/staff-setup/code']);
 
 const ticketOf = (headers) => headers?.get?.('cookie')?.match(/(?:^|;\s*)chounngang\.staff_setup=([\w-]{43})(?:;|$)/)?.[1] ?? null;

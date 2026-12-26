@@ -15,8 +15,9 @@ run() {
   else (cd "$here" && docker compose exec -T db psql -U postgres -d chounngang "$@"); fi
 }
 run -X -q -v ON_ERROR_STOP=1 -v email="$email" <<'SQL'
-SELECT result, result = 'set' AS made, result = 'same' AS same, coalesce(waits, '') AS waits, waits IS NOT NULL AS must_wait
-  FROM (SELECT core.set_platform_owner(:'email') AS result) x LEFT JOIN LATERAL (SELECT to_char(o.owner_since AT TIME ZONE 'Asia/Bangkok', 'DD/MM/YYYY HH24:MI') AS waits FROM core.platform_owner o WHERE o.owner_since > clock_timestamp() AND x.result <> 'not_admin') w ON true \gset
+SELECT result, result = 'set' AS made, result = 'same' AS same FROM (SELECT core.set_platform_owner(:'email') AS result) x \gset
+SELECT coalesce(max(to_char(t.at AT TIME ZONE 'Asia/Bangkok', 'DD/MM/YYYY HH24:MI')), '') AS waits, count(*) > 0 AND :'result' <> 'not_admin' AS must_wait
+  FROM (SELECT core.owner_alone_from(o.user_id) AS at FROM core.platform_owner o) t WHERE t.at > clock_timestamp() \gset
 \if :made
   \echo ตั้งเป็นเจ้าของแล้ว admin ทุกคนได้อีเมล
 \elif :same
@@ -27,6 +28,6 @@ SELECT result, result = 'set' AS made, result = 'same' AS same, coalesce(waits, 
   DO $$ BEGIN RAISE EXCEPTION 'not a back-office admin'; END $$;
 \endif
 \if :must_wait
-  \echo วิธีเข้าของบัญชีนี้เพิ่งถูกล้าง อนุมัติเงินออกคนเดียวได้ตั้งแต่ :waits น. ก่อนหน้านั้นใช้ admin อื่น 2 คน
+  \echo วิธีเข้าของบัญชีนี้เพิ่งถูกล้างหรือเพิ่งเพิ่ม อนุมัติเงินออกคนเดียวได้ตั้งแต่ :waits น. ก่อนหน้านั้นใช้ admin อื่น 2 คน
 \endif
 SQL

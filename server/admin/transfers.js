@@ -1,6 +1,6 @@
 /* หลังบ้าน › โอนคืนเอง (KickRent spec 3.15; 0148): refunds the provider can no longer send back, transferred by the team to the account the traveller gave.
    Admins alone. The database decides each step on the row as it is then (pay.hand_state): the page shows, it does not judge.
-     GET  /money/transfers ? done=1               → { owner: { set, me }, need, total, items: [{ send, state, amount, why, ref, shop, since, askedSteps, bookedName,
+     GET  /money/transfers ? done=1               → { owner: { set, me }, from, need, total, items: [{ send, state, amount, why, ref, shop, since, askedSteps, bookedName,
               account: { id, kind, name, bank, country, last4, nameMatch, since, readyAt }, by: [{ name, at }], mine, failed: [{ at, reason, bounced }] }] }
               state: account (the traveller has not given one) · wait (24 hours from when it was given) · approve · transfer · held (disputed, or money moved at the
               provider) · no_booking. nameMatch false: another language, compare it with bookedName.
@@ -35,7 +35,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     adminOnly(c); c.header('cache-control', 'no-store');
     const done = c.req.query('done') === '1';
     return as(db, c, async (tx) => {
-      const [o] = await tx`select user_id from core.owner_now()`;
+      const [o] = await tx`select user_id from core.owner_now()`, [{ from }] = await tx`select core.approves_from(${c.get('userId')}) as "from"`;   // when this one may approve (approvals.js)
       const rows = await tx`select s.id as send, x.state, s.amount, s.stop_reason as why, s.manual_at as since, b.ref_no as ref, sh.name_th as shop, g.first_name || ' ' || g.last_name as booked_name,
           (select coalesce(array_agg(n.step order by n.step), '{}') from pay.payout_nudges n where n.booking_id = pay.payout_home(s.booking_id) and n.since >= s.manual_at) as asked_steps,
           case when a.id is not null then json_build_object('id', a.id, 'kind', a.kind, 'name', a.holder_name, 'bank', a.bank_name, 'country', a.country, 'last4', a.last4, 'nameMatch', a.name_match, 'since', a.created_at, 'readyAt', a.created_at + interval '24 hours') end as account,
@@ -50,7 +50,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
       const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and s.stop_reason is distinct from 'closed'`;
       const twice = await tx`select t.id as transfer, t.amount, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, t.twice_refund as refund, t.twice_at as heard_at from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id
           left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where t.twice_at is not null and t.twice_done_at is null order by t.twice_at`;
-      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice });
+      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice });
     });
   });
 

@@ -829,6 +829,15 @@ table('core', 'staff_setup_codes', 'รหัสตั้งค่าของ�
        F('ticket_until', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าได้ถึงเวลานี้ (30 นาทีหลังใส่รหัสถูก) · ตั้งเสร็จแล้ว = เวลาที่ตั้งเสร็จ')],
       footer='std', checks=[('ticket', '((((used_at IS NULL) = (ticket_hash IS NULL)) AND ((used_at IS NULL) = (ticket_until IS NULL))))', '')],
       status='มีแล้ว (migration 0130)', rls=True, since='0130_staff_setup_code', manual=True)
+table('core', 'newest_ways', 'passkey หรือแอปยืนยันที่ใหม่ที่สุดของบัญชีเพิ่มเมื่อไร (0146) · ฐานข้อมูลเขียนเองจาก auth.passkey และ auth."twoFactor" · ลบวิธีเข้าแล้วเวลานี้ไม่ย้อนกลับ · ไม่มีแถว = ไม่เคยมีวิธีเข้า',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('user_id', 'uuid', '', 'FK', False, 'บัญชีไหน', ref='core.users'),
+       F('added_at', 'timestamptz', '', '', False, 'เพิ่มเมื่อ ตามนาฬิกาฐานข้อมูล · บัญชีที่มีแอปอยู่ก่อน 0146 นับจากวันที่รัน 0146', default='clock_timestamp()')],
+      footer='std', uniques=[('user_id',)],
+      checks=[],
+      status='มีแล้ว (migration 0146)', rls=False, since='0146_owner_ways', manual=True,
+      note='เขียนโดย trigger ของ auth.passkey และ auth."twoFactor" เท่านั้น · เจ้าของอนุมัติเงินออกคนเดียวได้ และ admin อื่นนับเป็น 1 ใน 2 คนได้ เมื่อครบ 24 ชั่วโมง (core.approves_from)')
+
 table('core', 'platform_owner', 'เจ้าของแพลตฟอร์ม ไม่เกิน 1 แถว (0123) · อนุมัติเงินออกคนเดียวได้ · ไม่มีแถว = ใช้ admin 2 คน · เขียนได้เฉพาะ core.set_platform_owner บนเครื่องเซิร์ฟเวอร์ ไม่มี role ของ API ใดเขียนได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
       [F('only_one', 'boolean', '', '', False, 'เป็น true เสมอ และไม่ซ้ำ จึงมีได้แถวเดียว', check='only_one', default='true'),

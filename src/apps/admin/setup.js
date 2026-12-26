@@ -45,7 +45,7 @@ export function mountSetup(el, { method, signOut }) {
     }
   };
   const ask = () => {
-    if (!['email', 'totp'].includes(method)) { draw(emailFirst()); return; }
+    if (!['email', 'totp', 'backup_code'].includes(method)) { draw(emailFirst()); return; }
     draw(codeForm());
     const form = el.querySelector('[data-code]'), input = form.elements.code, bad = el.querySelector('[data-bad]');
     input.addEventListener('input', () => { bad.hidden = true; });

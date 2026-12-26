@@ -143,6 +143,13 @@ T('A-0708, A-0709, A-0710: one is not enough; two and a slip: done, one email of
   const file = await w.admin.request(`/api/admin/money/transfers/slips/${r.json.transfer}`, { headers: { authorization: `Bearer ${a.token}` } }); assert.deepEqual([file.status, file.headers.get('content-type'), file.headers.get('cache-control')], [200, 'image/png', 'private, no-store']); assert.equal((await w.adm(`/money/transfers/slips/${r.json.transfer}`, { token: sup.token })).status, 403); await R.whole();
   const c = await owed(); await ready(c); code(await done(c, { bankRef: ref }), 'bank_ref_used'); assert.equal(await state(c), 'transfer');
 });
+T('who approves money going out by hand is held to the same as any other: not in the first week, not in the first day of a new way in, not by a backup code', async () => {
+  const b = await owed(); await given(b); await older(b); const i = await item(b), way = (at) => w.owner`insert into core.newest_ways (user_id, added_at) values (${a.id}, ${at}) on conflict (user_id) do update set added_at = excluded.added_at`;
+  await w.adminFor(a.id, 6); code(await yes(b), 'approver_too_new'); await w.adminFor(a.id, 30); await way(new Date()); code(await yes(b), 'approver_waits'); await way(new Date(Date.now() - 25 * 3600_000));
+  const token = a.token.split('.')[0], [{ was }] = await w.owner`select "signInMethod" as was from auth.session where token = ${token}`; await w.owner`update auth.session set "signInMethod" = 'backup_code' where token = ${token}`; code(await yes(b), 'proof_sign_in_required');
+  await assert.rejects(db.begin(async (tx) => { await tx`select set_config('app.user_id', ${a.id}, true), set_config('app.sign_in', 'backup_code', true)`; await tx`select pay.approve_transfer(${i.id}, ${i.account}, ${i.amount}, 'ตรวจแล้ว คืนได้')`; }), /proof_sign_in_required/);
+  await w.owner`update auth.session set "signInMethod" = ${was} where token = ${token}`; assert.equal((await inList(b)).by.length, 0); assert.equal((await yes(b)).status, 200);
+});
 T('A-0803: the owner alone, signed in anew for it; what was approved is that account and that amount', async () => {
   const b = await owed(); await given(b); await older(b); await w.owner`select core.set_platform_owner(${a.email}, false)`; await R.past((tx) => tx`update core.platform_owner set owner_since = now() - interval '2 days'`);
   const signIn = async () => { const token = (await w.api('/auth/dev/sign-in', { method: 'POST', body: { email: a.email } })).json.token; await w.owner`update auth.session set "signInMethod" = 'passkey' where token = ${token.split('.')[0]}`; return { token }; };

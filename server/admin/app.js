@@ -59,7 +59,7 @@ const page = z.object({ limit: z.coerce.number().int().min(1).max(100).default(2
 /* one transaction as this team member: app.user_id fills updated_by (sys.touch_row) and created_by in the audit log */
 const as = (db, c, fn) => db`select booking.expire_due()`.then(() => db.begin(async (tx) => {   // what ran out unpaid first, as db.js withCtx
   const { ip, ua } = currentRequest();   // the audit log's ip and user_agent (0035)
-  await tx`select set_config('app.user_id', ${c.get('userId')}, true), set_config('app.ip', ${ip}, true),
+  await tx`select set_config('app.user_id', ${c.get('userId')}, true), set_config('app.sign_in', ${c.get('signInMethod') ?? ''}, true), set_config('app.ip', ${ip}, true),
                   set_config('app.user_agent', ${ua}, true), set_config('timezone', 'Asia/Bangkok', true)`;
   return fn(tx);
 }));
