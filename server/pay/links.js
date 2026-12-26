@@ -11,6 +11,7 @@
    work_at is the turn: whoever takes a row moves it on, so two servers do not ask at once and a dead one does not hold it. */
 import { BRAND } from '../../src/data/brand.js';
 import { withCtx } from '../db.js';
+import { again } from '../lib/db-again.js';
 import { PayError } from './errors.js';
 
 /** how long one asking may take (the provider is given 8 seconds for each request) */
@@ -29,7 +30,7 @@ export async function tellTeam(tx, { action, entityType, entityId, after = {}, r
      where not exists (select 1 from sys.audit_log where action = ${action} and entity_type = ${entityType} and entity_id = ${entityId})`;
 }
 
-/** the booking locked in the one order everybody takes it in (0121): the rental's first one, then this. Its fee and its change of dates are only ever
+/** the booking locked in the one order everybody takes it in (0126): the rental's first one, then this. Its fee and its change of dates are only ever
     written with it locked, by the database's own functions → { status, unconfirmed, partOf, due, expiresAt, open, waiting } */
 export async function lockDue(tx, bookingId, changeId = null) {
   await tx`select 1 from booking.bookings where id = (select rental_id from booking.bookings where id = ${bookingId}) for update`;
@@ -47,7 +48,7 @@ export function createLinks({ worker, pay, siteUrl, log = console }) {
 
   /** → { state: 'open', link } · 'preparing' · 'make' (this caller asks for it now: make()) · or why there is none: 'off', 'expired',
       'not_needed', 'checking', 'unavailable' */
-  const prepare = async (o) => { const askedAt = Date.now(), r = await prepared(o); if (r.link) r.link.askedAt = askedAt; return r; };   // askedAt: when its turn was asked for. A machine that slept on it asks again
+  const prepare = async (o) => { let askedAt; const r = await again(() => { askedAt = Date.now(); return prepared(o); }); if (r.link) r.link.askedAt = askedAt; return r; };   // askedAt: when its turn was asked for. A machine that slept on it asks again
   const prepared = ({ customerId, bookingId, changeId = null }) => withCtx(worker, { userId: customerId }, async (tx) => {
     const b = await lockDue(tx, bookingId, changeId);
     if (!b || b.customerId !== customerId) return { state: 'not_needed' };
@@ -82,7 +83,7 @@ export function createLinks({ worker, pay, siteUrl, log = console }) {
     let made = null, wrong = null;
     try { made = await pay.createLink({ reference: link.id, key: link.idemKey, amount: link.amount, expiresAt: link.expiresAt, description: `${BRAND} ${refNo}`, returnUrl: back, asked: link.askedAt }); } catch (e) { wrong = e; }
     if (made?.url.length > 500) { made = null; wrong = { name: 'url_too_long' }; }   // more than its column holds
-    return withCtx(worker, { userId: customerId }, async (tx) => {
+    return again(() => withCtx(worker, { userId: customerId }, async (tx) => {
       const b = await lockDue(tx, link.bookingId, link.changeId), [now] = await tx`select * from pay.fee_links where id = ${link.id} for update`;
       if (made) {
         if (!now.providerLinkId) await tx`update pay.fee_links set provider_link_id = ${made.linkId}, url = ${made.url}, last_error = null, work_at = clock_timestamp(), work_tries = 0 where id = ${link.id}`;
@@ -102,7 +103,7 @@ export function createLinks({ worker, pay, siteUrl, log = console }) {
       }
       await tx`update pay.fee_links set last_error = ${code}, work_at = clock_timestamp() + make_interval(secs => ${waitFor(now.workTries)}) where id = ${link.id}`;
       return { state: 'preparing' };
-    });
+    }));
   }
 
   /** ask for this link to be closed, and what became of it. Only the provider's own word ends it */

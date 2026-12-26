@@ -14,12 +14,14 @@
      POST /money/sends/:id/refund-anyway   { check, reason }           disputed: the dispute came to nothing → { send, status, mayPayTwice }: true while the provider still shows one
    check: of the last ten minutes. Satang. */
 import { z } from 'zod';
+import { again } from '../lib/db-again.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300), amount = z.number().int().min(1);
 
-export function mountMoney(r, { db, as, adminOnly, adminRisky }) {
+export function mountMoney(r, { db, as: once, adminOnly, adminRisky }) {
+  const as = (...a) => again(() => once(...a));
   const does = (path, shape, fn, status = 200) => r.post(path, async (c) => {
     adminRisky(c);
     const input = parse(z.object({ reason, ...shape }), await body(c)), id = c.req.param('id') === undefined ? null : parse(uuid, c.req.param('id'));
