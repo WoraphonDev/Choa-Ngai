@@ -5,6 +5,7 @@ import { createAdminApp } from '../admin/app.js';
 import { createApp } from '../app.js';
 import { createAuth } from '../better-auth.js';
 import { connect } from '../db.js';
+import { unnamed } from '../../src/apps/admin/audit-words.js';
 
 export const ready = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 export const SKIP = !ready && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL';
@@ -86,10 +87,13 @@ export async function world({ storage } = {}) {
   };
   /** this admin has been one for `days` (0122: only the database sets it, so it is moved past its triggers) */
   const adminFor = (id, days = 30) => owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update core.platform_staff set admin_since = clock_timestamp() - make_interval(secs => ${days * 86400}) where user_id = ${id} and admin_since is not null`; });
+  /* what the history shows of all the tests did so far is in Thai: a name with no word goes into src/apps/admin/audit-words.js */
   const close = async () => {
+    const nameless = unnamed(await owner`select distinct action, before, after, program_name from sys.audit_log`);
     if (shops.length) await owner`update shop.shops set status = 'closed', closed_at = now() where id = any(${shops}::uuid[])`;
     await Promise.all([sql.end(), worker.end(), adminDb.end(), owner.end()]);
     await auth.close();
+    assert.deepEqual(nameless, [], 'in sys.audit_log with no word in src/apps/admin/audit-words.js');
   };
   return { sql, worker, owner, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, adminFor, close };
 }

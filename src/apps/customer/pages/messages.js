@@ -40,7 +40,7 @@ export default {
       <nav class="gk-card cn-inbox__list" aria-label="${T('บทสนทนา')}">
         ${list.length ? list.map(({ shop: s, last }) => `<a href="#/messages/${s.id}" class="cn-thread ${s.id === id ? 'is-on' : ''}" data-shop="${s.id}" ${s.id === id ? 'aria-current="true"' : ''}>
           ${C.av(shopPerson(s), '', true)}<span><b>${esc(s.name)}</b><small>${last ? (last.from === 'me' ? T('คุณ: ') : '') + esc(chatPreview(last)) : T('เริ่มบทสนทนา')}</small></span>
-          <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${store.unread(s.id) ? C.badge(store.unread(s.id)) : ''}</span></a>`).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('ทักร้านได้จากหน้าร้านหรือหน้าการจอง'))}
+          <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${s.id !== id && store.unread(s.id) ? C.badge(store.unread(s.id)) : ''}</span></a>`).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('ทักร้านได้จากหน้าร้านหรือหน้าการจอง'))}
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${shop ? `<header class="cn-chat__head"><a class="gk-iconbtn cn-chat__back" href="#/messages" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</a>
@@ -112,7 +112,7 @@ export default {
         imageOf: store.chatPicture, onSent: preview,
       });
     }
-    const keep = store.remote ? keepChat({ store, read: () => ({ ...store.chatOpen(id), messages: store.thread(id) }), sync: () => store.sync('threads'), redraw: () => app.refresh() }) : null;
+    const keep = store.remote ? keepChat({ store, read: () => ({ ...store.chatOpen(id), messages: store.thread(id) }), sync: () => store.sync('threads'), seen: () => store.markRead(id), redraw: () => app.refresh() }) : null;
     return () => { keep?.stop(); clearTimeout(timer); room?.destroy(); };
   },
 };

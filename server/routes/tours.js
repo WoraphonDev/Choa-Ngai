@@ -220,6 +220,9 @@ async function bikeFor(tx, uid, refNo, tripDay) {
   return { id: b.id, held: b.unconfirmed };
 }
 
+/** a trip booking as its traveller reads it, by its id */
+export const tourBookingOut = async (tx, id, storage) => { const [b] = await tx`${BOOKING_SQL(tx)} where b.id = ${id}`; return b ? bookingOut(b, storage) : null; };
+
 /** Book a departure in the caller's transaction (on its own, or with a bike booking: bikeId; a package books both in one):
     the seats for the whole party or nothing (sold_out / departure_closed), the emails and the traveller's bell.
     held: its bike booking waits for its payment, so this waits with it: the seats are taken, nobody is told, and there is no

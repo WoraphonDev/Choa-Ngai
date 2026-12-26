@@ -2024,9 +2024,9 @@ INSERT INTO shop.questions (id, shop_id, customer_id, body, language, status, an
   ('cb5be868-8541-5b32-ab04-13a9bf09d065', '0969ec3f-0022-56a5-9327-65b5ea28d612', '7214fcc8-d998-50d1-a3e1-2a426117c7cd', 'ร้านเปิดกี่โมงคะ รับรถเช้ามากได้ไหม', 'th', 'answered', 'ร้านเปิด 08:30–20:00 น. ค่ะ ถ้าต้องการรับก่อนเวลาเปิด ทักแชตมานัดก่อนได้ค่ะ', ((current_date - 43) + time '11:30') AT TIME ZONE 'Asia/Bangkok', ((current_date - 43) + time '09:00') AT TIME ZONE 'Asia/Bangkok');
 
 -- core.platform_staff: 2 แถว
-INSERT INTO core.platform_staff (user_id, role, note, created_by) VALUES
-  ('c4714e91-0085-5aa3-8126-153dddc87129', 'admin', 'บัญชีตัวอย่าง ใช้บนเครื่องทดลองเท่านั้น', NULL),
-  ('550023a6-8aaf-53d6-a2e7-260046b35783', 'support', 'บัญชีตัวอย่างระดับ support ใช้บนเครื่องทดลองเท่านั้น', 'c4714e91-0085-5aa3-8126-153dddc87129');
+INSERT INTO core.platform_staff (user_id, role, note, created_by, sign_in_ready_at) VALUES
+  ('c4714e91-0085-5aa3-8126-153dddc87129', 'admin', 'บัญชีตัวอย่าง ใช้บนเครื่องทดลองเท่านั้น', NULL, now()),
+  ('550023a6-8aaf-53d6-a2e7-260046b35783', 'support', 'บัญชีตัวอย่างระดับ support ใช้บนเครื่องทดลองเท่านั้น', 'c4714e91-0085-5aa3-8126-153dddc87129', now());
 
 -- shop.applications: 2 แถว
 INSERT INTO shop.applications (id, user_id, shop_name, city_id, bike_count, phone, status, remark, verified_by, verified_at, created_at) VALUES

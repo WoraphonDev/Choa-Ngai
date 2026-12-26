@@ -2,7 +2,9 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, postOnce, forgetOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, postOnce, askMade, madeAfterAll, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE, whoAmI, inOrder, onUnanswered, cannotConnect } from './remote.js';
+import { PARTNER } from './app-id.js';
+import { noAnswer, shopLive } from './shop-live.js';
 import { t, LANG } from './i18n.js';
 import { feeOf, perDayOf } from './data/booking-fee.js';
 import { CANCEL_HOURS, policyOfHours } from './data/cancel-policy.js';
@@ -676,7 +678,10 @@ if (REMOTE) {
       if (!myShop() || !SHOP_SIDE) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; R.vatDeclared = false; return; }
       /* the shop itself from the database: one that is not listed yet (still being set up, suspended) is not in /api/shops */
       if (!shopOf(MY_SHOP)) { const d = await asShop('/partner/details').catch(() => null); if (d) putShop(d.shop); }
-      const [pr, ar] = await Promise.all([asShop('/partner/promote').catch(() => null), asShop('/partner/auto-reply').catch(() => null)]);
+      /* one that is refused leaves its own place empty; one with no answer keeps what is there, and the bar says so in the end (missed) */
+      let missed = null;
+      const none = (e) => { if (noAnswer(e)) missed ||= e; return null; };
+      const [pr, ar] = await Promise.all([asShop('/partner/promote').catch(none), asShop('/partner/auto-reply').catch(none)]);
       if (pr) R.promo = promoOf(pr);
       if (pr?.score != null && shopOf(MY_SHOP)) shopOf(MY_SHOP).score = pr.score;   // the score the customers see, not a sample
       if (ar) R.autoReply = ar.on;
@@ -684,30 +689,49 @@ if (REMOTE) {
         asShop('/partner/reviews?filter=unanswered&limit=1')]);
       R.reviewsOpen = rv.unanswered;
       /* overbookings the shop has to settle (its PMS had no bike), from the overview: any date, not only the bookings loaded above */
-      R.overview = await asShop('/partner/overview').catch(() => null);   // the numbers of the overview, counted by the server over every booking
+      const kept = missed, ov = await asShop('/partner/overview').catch(none);
+      if (ov || kept === missed) R.overview = ov;   // the numbers of the overview, counted by the server over every booking
       R.over = (R.overview?.overbookings || []).map((o) => ({
         id: o.refNo, from: dayOf(o.pickAt), to: dayOf(o.returnAt), status: 'confirmed', pmsStatus: 'conflict',
         guest: { first: o.firstName, last: o.lastName, phone: o.phone, rider: o.riderFirstName ? { first: o.riderFirstName, last: o.riderLastName } : null },
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt, cannotSupply: !!o.cannotSupplyAt }, supplyReason: o.cannotSupplyReason || '', packageTripDay: o.packageTripDay || null }));
-      R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch(() => ({ open: 0 }))).open;
+      R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch((e) => { none(e); return { open: noAnswer(e) ? R.questionsOpen || 0 : 0 }; })).open;
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map(holdOf);   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
       R.guests = guestsOf(th);
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
-      R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
+      R.deals = ((await asShop('/partner/long-stay').catch(none))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
       R.vatDeclared = !!fl.vatDeclared;
       R.fleetOrder = fl.lines.map((l) => l.model);   // the shop's lines as the database has them: every one, on sale or not
       for (const l of fl.lines) if (!MODELS[l.model]) registerModel({ id: l.model, name: l.modelName, type: l.type, cc: l.engineCc });
+      if (missed) throw missed;
     },
   };
   const guestsOf = (th) => th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.sendOpen ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread, open: x.open, sendOpen: x.sendOpen, closed: !!x.closed, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
   const holdOf = (h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes, partOf: h.continuesRef || null, expiresAt: h.expiresAt || null });
+  /* on the shop site: how the shop's own data came, so its pages can say when what they show is old (shop-live.js) */
+  const live = shopLive({ again: () => sync('partner', 'shopBell'), online: () => globalThis.navigator?.onLine !== false });
+  let loading = 0, looked = 0;
   const sync = async (...parts) => {
-    await Promise.all((parts.length ? parts : Object.keys(load)).map((k) => load[k]().catch((e) => console.warn(`sync ${k}:`, e.code || e))));
+    const names = parts.length ? parts : Object.keys(load), shop = PARTNER && myShop() ? names.filter((k) => k === 'partner' || k === 'shopBell') : [];
+    const wrong = [];
+    loading++;
+    try {
+      await Promise.all(names.map((k) => load[k]().catch((e) => { console.warn(`sync ${k}:`, e.code || e); if (shop.includes(k)) wrong.push(e); })));
+    } finally { loading--; }
+    if (wrong.length) { live.bad(wrong.find((e) => e.status === 401) || wrong[0]); if (wrong.some((e) => e.code === 'not_a_member')) store.onNotMember?.(); }
+    else if (shop.includes('partner')) live.good();
     emit();
   };
+  /* any request of a page that got no answer: is it that one, or everything? Loading the shop's data again tells */
+  const look = () => { if (loading || live.now().why || Date.now() - looked < 5000 || !myShop()) return; looked = Date.now(); sync('partner', 'shopBell'); };
+  if (PARTNER && typeof window !== 'undefined') {
+    onUnanswered(() => setTimeout(look, 0));
+    addEventListener('offline', () => { if (myShop()) live.bad(new TypeError('offline')); });
+    addEventListener('online', () => { if (live.now().why) sync('partner', 'shopBell'); });
+  }
   /** a booking's status changed in this tab, and with it who may read whose contacts (server/lib/chat.js): the conversations kept here are
       out of date from this moment, and the message page shows none of them until they have been read again */
   const chatsChanged = () => { R.chatStale = true; sync('threads'); };
@@ -743,6 +767,14 @@ if (REMOTE) {
     remote: true,
     me: () => me,
     sync,
+    /** the shop site: { at, why } of the shop's data (shop-live.js), told when that changes; pulse: is the server there? */
+    live, pulse: () => api('/health').catch(() => {}),
+    onNotMember: null,   // set by the shop site: this person is not in the team of the open shop any more
+    /** the person's other shop this booking is at, or null (the server answers only for shops they work for) */
+    otherShopOf: async (ref) => {
+      const found = await Promise.all((me?.shops || []).slice(1).map((s) => api(`/partner/bookings/${encodeURIComponent(ref)}`, { shop: s.shopId }).then(() => s, (e) => { if (noAnswer(e)) throw e; return null; })));
+      return found.find(Boolean) || null;
+    },
     reset: () => { R.avail.clear(); sync(); },   // the sample data is in the database (scripts/db/local-db.sh reset)
     availReady: (s = state.search) => R.avail.has(key(s)),
     /** what every shop has free for these dates, with prices (one call for all shops) */
@@ -838,7 +870,7 @@ if (REMOTE) {
     invites: () => me?.invites || [],
     answerInvite: async (id, accept) => {
       const r = await api(`/me/invites/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST', body: {} });
-      if (me) Object.assign(me, { shops: r.shops, invites: r.invites });
+      if (me) Object.assign(me, { shops: inOrder({ ...me, shops: r.shops }).shops, invites: r.invites });
       return r;
     },
     cancelPolicy: () => asShop('/partner/policy'),
@@ -901,15 +933,12 @@ if (REMOTE) {
       R.bkLoaded = (R.bkLoaded || 0) + bk.bookings.length; R.bookingCounts = bk.counts || R.bookingCounts; emit();
     },
     canManage: (shopId) => !!myShop() && myShop().slug === shopId,
-    /** book() was sent and no answer came: the booking it made, when the server has it (one this tab did not know, of the same shop, days and
-        bikes) → the booking, or null: it was not made. Throws when the server cannot be asked */
+    /** book() was sent and no answer came: the booking that very press made (remote.js askMade) → the booking, or null: it was not made. Throws when the server cannot be asked */
     findMade: async (args) => {
-      const same = (b) => b.status === 'awaiting_payment' && b.shopId === args.shopId && b.from === args.search.from && b.to === args.search.to && b.pick === args.search.pick && b.drop === args.search.drop
-        && args.lines.filter((l) => l.qty > 0).every((l) => b.lines.some((x) => x.model === l.model && x.plan === l.plan && x.qty === l.qty));
-      const b = (await api('/me/bookings?tab=all&detail=1')).bookings.map((x) => bookingOf(x)).find((x) => same(x) && !R.bookings.some((y) => y.id === x.id));
-      if (!b) return null;
-      forgetOnce('/bookings');
-      R.bookings = [b, ...R.bookings]; R.avail.clear(); state.guest = asMe(args.guest); state.cart = null; save(); emit(); sync('bell');
+      const r = await askMade('/bookings');   // by the key it was sent with, not by what it looks like: another booking may look the same
+      if (!r?.booking) return null;
+      const b = bookingOf(r.booking);
+      R.bookings = [b, ...R.bookings.filter((x) => x.id !== b.id)]; R.avail.clear(); state.guest = asMe(args.guest); state.cart = null; save(); emit(); sync('bell');
       return b;
     },
     book: async (args) => {
@@ -1065,6 +1094,8 @@ if (REMOTE) {
       await asShop('/partner/notifications/read', { method: 'POST', body: ids ? { ids } : {} }).catch(() => {});
     },
     markRead: (id) => {
+      /* the bell's row about this chat is read with it */
+      const rows = R.bell.filter((x) => !x.read && x.kind === 'message' && x.link === `#/messages/${id}`).map((x) => x.id); if (rows.length) store.readBell(rows);
       if (!R.unread[id]) return;
       R.unread[id] = 0; emit();
       (R.threadIds[id] || []).forEach((t) => api(`/me/threads/${t}/read`, { method: 'POST' }).catch(() => {}));
@@ -1123,6 +1154,7 @@ if (REMOTE) {
     },
     questionsOpen: () => R.questionsOpen || 0,
     markPartnerRead: (guestId) => {
+      const rows = (R.shopBell || []).filter((x) => !x.read && x.kind === 'message' && x.link === `/partner/#/inbox?t=${guestId}`).map((x) => x.id); if (rows.length) store.readShopBell(rows);
       const t = R.guests.find((x) => x.id === guestId); if (!t?.unread) return;
       t.unread = 0; emit();
       asShop(`/partner/threads/${guestId}/read`, { method: 'POST' }).catch(() => {});
@@ -1135,8 +1167,9 @@ if (REMOTE) {
     alternatives: async (id) => (await api(`/bookings/${id}/alternatives`)).shops,
     /** freeEnds: they were told no fee comes back after it, and pressed all the same */
     moveBooking: async (id, shop, lines, freeEnds = false) => {
-      const r = await api(`/bookings/${id}/move`, { method: 'POST', body: { shop, lines, ...(freeEnds && { expected: { freeEnds } }) } });
-      rememberPin(r.booking.refNo, r.booking.pin);
+      const path = `/bookings/${id}/move`;
+      const r = await postOnce(path, { shop, lines, ...(freeEnds && { expected: { freeEnds } }) }).catch(async (e) => { if (!noAnswer(e)) throw e; const made = await madeAfterAll(path); if (!made) throw e; return made; });
+      if (r.booking.pin) rememberPin(r.booking.refNo, r.booking.pin);   // an answer that was lost had it: it is in the email
       const b = bookingOf(r.booking); R.bookings.unshift(b); R.avail.clear(); chatsChanged(); await sync('bookings', 'bell'); emit(); return b;
     },
 
@@ -1163,7 +1196,7 @@ if (REMOTE) {
 
     /** after any way of signing in (code, Google, LINE, passkey): who it is now, and their data */
     signedIn: async () => {
-      me = await api('/me').then((r) => (r.user ? r : null));
+      me = await whoAmI();
       pinsFor(me?.user?.id);   // another account than the one that booked: its PINs go (QA-01)
       if (myShop()) MY_SHOP = myShop().slug;
       R.avail.clear();   // prices are each person's own: the booking fee is lower at a shop they rented from before
@@ -1175,6 +1208,8 @@ if (REMOTE) {
   });
   liveQuote = store.planQuote;
   await sync();
+  /* the shop's data never came: said so, not shown as a shop with no bookings (รล-14) */
+  if (PARTNER && myShop() && live.now().why && !live.now().at) { await cannotConnect(live.now().why); await new Promise(() => {}); }
 }
 
 /* ---------- cancellation rules ---------- */

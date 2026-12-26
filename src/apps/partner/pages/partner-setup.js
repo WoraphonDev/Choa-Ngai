@@ -46,11 +46,24 @@ const stepsHTML = (st) => `<ol class="cn-setup__steps">${st.steps.map((x, i) => 
 export const field = (label, input, hint = '') => `<label class="gk-field"><span>${label}</span>${input}${hint ? `<small class="cn-muted">${hint}</small>` : ''}</label>`;
 export const inp = (name, value, attrs = '') => `<input class="gk-input" name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
 
+/** what the English name may have in it, under its box; another letter typed turns it red and is named (partner-details.js too) */
+export const NAME_EN_HINT = `<span data-latin>${T('ใช้ได้เฉพาะ A–Z a–z 0–9 เว้นวรรค และ - & . , ( ) \'')}</span>`;
+export function watchNameEn(form) {
+  const box = form.elements.nameEn, hint = form.querySelector('[data-latin]'), said = hint.innerHTML; if (!box) return;
+  const look = () => {
+    const v = box.value.trim(), odd = [...new Set(v.match(/[^A-Za-z0-9 '&.,()-]+/g))].slice(0, 3).join(' ');
+    const why = odd ? T('ใช้ไม่ได้: {odd} · พิมพ์ชื่อเป็นภาษาอังกฤษ', { odd }) : v && !/^[A-Za-z0-9]/.test(v) ? T('ขึ้นต้นด้วยตัวอักษรอังกฤษหรือตัวเลข') : v.length === 1 ? T('ใส่อย่างน้อย 2 ตัว') : '';
+    box.setCustomValidity(why); hint.classList.toggle('cn-bad', !!why); box.setAttribute('aria-invalid', String(!!why));
+    if (why) hint.textContent = why; else hint.innerHTML = said;
+  };
+  hint.setAttribute('role', 'status'); box.addEventListener('input', look); look();
+}
+
 const profileHTML = (s) => `<form class="gk-card cn-setup__card" data-profile novalidate>
   <h2 class="cn-h3">${T('1. ข้อมูลร้าน และ 2. ที่อยู่')}</h2>
   <div class="cn-form__2">
     ${field(T('ชื่อร้าน (ไทย)'), inp('nameTh', s.nameTh, 'required minlength="2" maxlength="150"'))}
-    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, `required maxlength="150" placeholder="${T('เช่น Nimman Wheels')}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;.,\\(\\)\\-]{1,149}"`), T('ใช้เป็นลิงก์ของร้านด้วย'))}
+    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, `required maxlength="150" placeholder="${T('เช่น Nimman Wheels')}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;.,\\(\\)\\-]{1,149}"`), `${NAME_EN_HINT} · ${T('ใช้เป็นลิงก์ของร้านด้วย')}`)}
     ${field(T('ย่าน'), inp('areaName', s.areaName, `required minlength="2" maxlength="100" placeholder="${T('เช่น นิมมาน, หาดป่าตอง')}"`), T('แสดงใต้ชื่อร้านในผลค้นหา'))}
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
   </div>
@@ -110,6 +123,7 @@ export default {
         found.innerHTML = p ? `${icon('pin')} <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${T('ดูจุดนี้ใน Google Maps')}</a> · ${p.lat}, ${p.lng}` : '';
       };
       form.place.addEventListener('input', showPlace); showPlace();
+      watchNameEn(form);
       form.querySelector('[data-here]').addEventListener('click', () => {
         if (!navigator.geolocation) return toast(T('เครื่องนี้หาตำแหน่งไม่ได้'), { warn: true });
         navigator.geolocation.getCurrentPosition((pos) => { form.place.value = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`; showPlace(); },

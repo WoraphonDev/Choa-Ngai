@@ -3,9 +3,12 @@
                                                             who added them, and the team's changes (sys.audit_log)
      POST   /staff          { email, role, note?, reason }  add an account that already exists (or bring a removed one back)
      PUT    /staff/:userId  { role, note, reason, rowVersion }
+     POST   /staff/:userId/setup-code { reason, clear }     a setup code (0130, server/lib/staff-setup.js) for someone who has no way in
+                                                            yet, on the answer once and nowhere else. clear: true: their passkeys and app are
+                                                            removed and they are signed out everywhere first, for someone who lost them all
      DELETE /staff/:userId  { reason, rowVersion }          removed = archived_at, kept for the history; session.js reads it
                                                             on every request, so the person is out of the back office at once
-   Only admins change it, and never their own role or membership; the last admin can't be demoted or removed. Every
+   Only admins change it, and never their own role, membership or setup code; the last admin can't be demoted or removed. Every
    change goes into sys.audit_log with the reason, in the same transaction. The person hears about it by email when
    their access changes (added, role changed, removed; server/messages.js email.staff_*), reason included, so an access
    given or taken away without them knowing is noticed. Mounted by server/admin/app.js. */
@@ -41,6 +44,8 @@ export function mountStaff(r, { db, as, audit, adminOnly, tell, adminLink = null
              cb.display_name as added_by,
              (select count(*) from auth.passkey k where k."userId" = p.user_id::text)::int as passkeys,
              coalesce((select a."twoFactorEnabled" from auth."user" a where a.id = p.user_id::text), false) as two_factor,
+             p.sign_in_ready_at is not null as ready,
+             (select k.expires_at from core.staff_setup_codes k where k.user_id = p.user_id and k.archived_at is null and k.used_at is null and k.expires_at > now() and k.tries < 5) as code_until,
              (select max(s."createdAt") from auth.session s where s."userId" = p.user_id::text) as last_sign_in
       from core.platform_staff p join core.users u on u.id = p.user_id left join core.users cb on cb.id = p.created_by
       order by p.archived_at is not null, p.archived_at desc, p.role = 'support', u.display_name`;
@@ -98,6 +103,17 @@ export function mountStaff(r, { db, as, audit, adminOnly, tell, adminLink = null
       if (s.role !== row.role) await mail(tx, c, s.userId, 'email.staff_role_changed', { role: row.role, fromRole: s.role, note: input.reason });
       if (s.role !== 'admin' && row.role === 'admin') await tellAdmins(tx, c, s.userId, 'promoted');
       return c.json({ member: row });
+    });
+  });
+
+  /* the database makes the code, keeps its SHA-256 and writes the history and the emails, which do not have it */
+  r.post('/staff/:userId/setup-code', async (c) => {
+    adminOnly(c);
+    const id = parse(uuid, c.req.param('userId')), input = parse(z.object({ reason, clear: z.boolean().default(false) }), await body(c));
+    return as(db, c, async (tx) => {
+      const [made] = await tx`select * from core.new_staff_code(${id}, ${input.clear}, ${input.reason}, ${adminLink})`;
+      c.header('Cache-Control', 'no-store');
+      return c.json({ code: made.code, expiresAt: made.expiresAt }, 201);
     });
   });
 

@@ -1,7 +1,7 @@
 /* Signing in, when the app runs on the API (src/remote.js), through Better Auth (server/better-auth.js):
    a 6-digit code by email or by SMS, Google or LINE (shown only when the server has their keys), or a passkey.
    No passwords. Someone who turned on two-step sign-in types a number from their authenticator app (or a backup code)
-   after the code. The back office's form (admin: true) puts the passkey first, then Google, then an email code that
+   after the code. The back office's form (admin: true) puts the passkey first, then an email code that
    only opens it together with the app. So does the shop site's on its own address (SHOP): a passkey made there, or an
    emailed code and the app (server/lib/shop-sign-in.js, set up on its page #/sign-in). With DEV_LOGIN on the server, the sample accounts sign in at once and the emailed code is shown here. */
 import * as C from '@gecko-ui-kit/components';
@@ -31,6 +31,7 @@ const SAY = {   // Better Auth's codes → Thai
   INVALID_CODE: T('เลขไม่ถูกต้อง ดูเลขล่าสุดในแอปแล้วลองอีกครั้ง'), INVALID_BACKUP_CODE: T('รหัสสำรองไม่ถูกต้อง หรือถูกใช้ไปแล้ว'),
   INVALID_TWO_FACTOR_COOKIE: T('ขั้นตอนนี้หมดเวลาแล้ว (10 นาที) เริ่มเข้าสู่ระบบใหม่'), TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: T('ใส่เลขผิดหลายครั้งเกินไป เริ่มเข้าสู่ระบบใหม่'),
   ACCOUNT_TEMPORARILY_LOCKED: T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง'), TOTP_ALREADY_ENABLED: T('เปิดยืนยัน 2 ขั้นตอนไว้แล้ว'),
+  APP_NUMBER_USED: T('เลขนี้ใช้ไปแล้ว รอเลขถัดไปในแอป (ไม่เกิน 30 วินาที) แล้วใส่ใหม่'),
   TOTP_NOT_ENABLED: T('บัญชีนี้ไม่ได้ตั้งแอปไว้ ใช้ passkey หรือรหัสสำรอง'),
 };
 /** "081 234 5678", "+66 81-234-5678", "66812345678" → "+66812345678" (E.164, Thai numbers without +66 are assumed) */
@@ -57,10 +58,9 @@ export const signInMethods = async () => (methods ||= await api('/sign-in-method
    signup: the same ways (a code makes the account), minus the passkey, which a new account cannot have yet */
 const altHTML = (m, signup) => `${['google', 'line'].filter((p) => m[p]).map((p) => `<button type="button" class="gk-btn gk-btn--block cn-signin__social" data-social="${p}"><span class="cn-signin__logo cn-signin__logo--${p}">${PROVIDER[p][1]}</span><span>${T('ดำเนินการต่อด้วย {name}', { name: PROVIDER[p][0] })}</span></button>`).join('')}
           ${m.passkey && !signup && window.PublicKeyCredential ? C.btn(T('ใช้ passkey (ลายนิ้วมือ ใบหน้า หรือรหัสเครื่อง)'), { block: true, icon: 'key', attrs: 'data-passkey' }) : ''}`.trim();
-/* the back office (mockup A): the passkey first, Google (on one address only: methods.adminGoogle), then the email code */
-const adminTop = (m) => `${window.PublicKeyCredential ? `${C.btn(T('ใช้ passkey'), { variant: 'primary', block: true, icon: 'key', attrs: 'data-passkey' })}
+/* the back office (mockup A): the passkey first, then the email code. Google and LINE do not open it */
+const adminTop = () => `${window.PublicKeyCredential ? `${C.btn(T('ใช้ passkey'), { variant: 'primary', block: true, icon: 'key', attrs: 'data-passkey' })}
           <p class="cn-signin__hint">${T('เครื่องใหม่? กดแล้วเลือก "ใช้โทรศัพท์" เพื่อสแกน QR ด้วยมือถือที่มี passkey')}</p>` : ''}
-          ${m.adminGoogle ? `<button type="button" class="gk-btn gk-btn--block cn-signin__social" data-social="google"><span class="cn-signin__logo cn-signin__logo--google">G</span><span>${T('เข้าด้วย Google')}</span></button>` : ''}
           <div class="cn-signin__or"><span>${T('หรือ')}</span></div>`;
 /* the shop site: the passkey made there first, then a code. What comes after the code is said before it is asked for */
 const shopTop = (m) => `${window.PublicKeyCredential ? `${C.btn(T('เข้าด้วย passkey'), { variant: 'primary', block: true, icon: 'key', attrs: 'data-passkey' })}
@@ -68,7 +68,7 @@ const shopTop = (m) => `${window.PublicKeyCredential ? `${C.btn(T('เข้า�
           ${['google', 'line'].filter((p) => m[p]).map((p) => `<button type="button" class="gk-btn gk-btn--block cn-signin__social" data-social="${p}"><span class="cn-signin__logo cn-signin__logo--${p}">${PROVIDER[p][1]}</span><span>${T('ดำเนินการต่อด้วย {name}', { name: PROVIDER[p][0] })}</span></button>`).join('')}
           <div class="cn-signin__or"><span>${T('หรือ')}</span></div>`;
 const formHTML = (m, via, { signup = false, admin = false, alt = admin || SHOP ? '' : altHTML(m, signup) } = {}) => `<div class="cn-signin">
-        ${admin ? adminTop(m) : SHOP ? shopTop(m) : ''}
+        ${admin ? adminTop() : SHOP ? shopTop(m) : ''}
         <form class="cn-form" data-step="email" novalidate>
           ${m.phone && !admin ? C.seg('via', [['phone', T('เบอร์โทร'), 'phone'], ['email', T('อีเมล'), 'mail']], via, { size: 'sm' }) : ''}
           <div data-via="phone">${C.field(T('เบอร์โทรศัพท์มือถือ'), C.input({ type: 'tel', a: 'name="phone" autocomplete="tel" inputmode="tel" placeholder="081 234 5678"' }), T('เบอร์ไทยพิมพ์ 0 นำหน้าได้เลย ต่างประเทศใส่ + และรหัสประเทศ'))}</div>
@@ -197,7 +197,7 @@ function bindForm(box, m, start, finish, { focus = true, admin = false, step } =
   const restart = () => { twoForm.hidden = true; codeForm.hidden = true; emailForm.hidden = false; showVia(); };
   twoForm.querySelector('[data-restart]').addEventListener('click', restart);
   twoForm.querySelector('[data-swap]').addEventListener('click', () => swapTo(!backup));
-  /* the back office: the passkey and Google buttons above the email form give way to the steps after it */
+  /* the back office: the passkey button above the email form give way to the steps after it */
   if (top.length) new MutationObserver(() => { top.forEach((el) => { el.hidden = emailForm.hidden; }); }).observe(emailForm, { attributes: true, attributeFilter: ['hidden'] });
   codeForm.querySelector('[data-back]').addEventListener('click', () => { codeForm.hidden = true; emailForm.hidden = false; showVia(); });
   codeForm.querySelector('[data-resend]').addEventListener('click', (e) => sendCode(e.currentTarget));
@@ -273,7 +273,7 @@ export async function mountSignIn(el, { next, signup = false, admin = false } = 
 }
 
 /** a back office team member who has a passkey or the app changes either only when signed in a strong way (server/better-auth.js) */
-export const STRONG_FIRST = () => T('บัญชีทีมงานต้องเข้าสู่ระบบด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอปก่อน จึงเปลี่ยนวิธีเข้าสู่ระบบได้');
+export const STRONG_FIRST = () => T('บัญชีทีมงานต้องเข้าสู่ระบบด้วย passkey หรือรหัสทางอีเมลคู่กับแอปก่อน จึงเปลี่ยนวิธีเข้าสู่ระบบได้');
 
 /* the backup codes, shown once: to copy or keep as a text file */
 export const codesHTML = (codes) => `<ol class="cn-twofa__codes">${codes.map((c) => `<li>${C.esc(c)}</li>`).join('')}</ol>
@@ -289,7 +289,10 @@ export const bindCodes = (box, codes) => {
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 };
-const twoFactorSay = (e, fallback) => (e?.code === 'PASSKEY_SESSION_REQUIRED' ? STRONG_FIRST() : say(e, fallback));
+/** changing the ways in is refused: a team member not signed in a strong way or not set up yet, or the last way of someone who must keep one. null: something else */
+export const wayRefused = (e) => ({ PASSKEY_SESSION_REQUIRED: STRONG_FIRST, STAFF_SETUP_CODE_REQUIRED: () => T('บัญชีทีมงานต้องตั้งวิธีเข้าที่หลังบ้านด้วยรหัสตั้งค่าจาก admin ก่อน'),
+  LAST_SIGN_IN_METHOD: () => T('นี่คือวิธีเข้าสู่ระบบวิธีเดียวที่เหลือของบัญชีนี้ เพิ่ม passkey อีกอันหรือตั้งแอปยืนยันก่อน แล้วค่อยเอาวิธีนี้ออก') }[e?.code]?.() ?? null);
+const twoFactorSay = (e, fallback) => wayRefused(e) || say(e, fallback);
 
 /** Turn on two-step sign-in for the signed-in account, in a window over the page: scan the QR code (made here, the secret
     never leaves this page), type the app's first number, then keep the backup codes. Resolves true once it is on. */
@@ -374,7 +377,7 @@ export async function addPasskey({ again = false } = {}) {
     return (await confirmIdentity({ what: T('เพิ่ม passkey ให้บัญชีนี้') })) ? addPasskey({ again: true }) : false;
   }
   /* a back office team member who has a passkey adds another only when signed in with one (server/better-auth.js) */
-  if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(r.error.code === 'PASSKEY_SESSION_REQUIRED' ? STRONG_FIRST() : T('เพิ่ม passkey ไม่สำเร็จ'), { warn: true }); return false; }
+  if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(wayRefused(r.error) || T('เพิ่ม passkey ไม่สำเร็จ'), { warn: true }); return false; }
   toast(T('เพิ่ม passkey แล้ว ครั้งหน้าเข้าสู่ระบบได้ด้วยลายนิ้วมือหรือใบหน้า'), { icon: 'key' });
   return true;
 }

@@ -21,9 +21,11 @@ import { payoutsOpen } from '../../../payouts.js';
 import { vatDue } from '../../../shop-share.js';
 import { openTaxRequest, taxTag } from './partner-tax-invoices.js';
 import { thaiClock } from '../../../thai-time.js';
+import { switchShop } from '../shop-switch.js';
 
 const LICENCE = { th: T('ใบขับขี่ไทย'), idp: T('ใบขับขี่สากล (IDP)'), none: T('ไม่มีใบขับขี่') };
-const tried = new Set();   // bookings already asked of the API, so a missing one is not asked again on every redraw
+const tried = new Map();   // bookings already asked of the API, so a missing one is not asked again on every redraw: 'asking', 'none', 'lost' (no answer), or the shop of theirs it is at
+store.live?.on((s) => { if (s.back) tried.forEach((x, id) => { if (x === 'lost') tried.delete(id); }); });   // the server is back: asked again
 
 /* a PIN that did not pass: wrong (and how many tries are left), or locked after 5 wrong in a row (server/lib/pin.js) */
 const pinWrong = (e) => {
@@ -96,8 +98,10 @@ export default function bookingPage({ rate }) {
     body: (s, app, route) => {
       const b = current(route), id = route?.params?.id || '';
       if (!b) {
-        return store.remote && !tried.has(id)
+        return store.remote && (!tried.has(id) || tried.get(id) === 'asking')
           ? `<p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลดการจอง {id}', { id: esc(id) })}</span></p>`
+          : tried.get(id) === 'lost' ? C.empty('alert', T('โหลดการจองนี้ไม่ได้'), T('ตรวจการเชื่อมต่อแล้วลองอีกครั้ง'), C.btn(T('ลองอีกครั้ง'), { variant: 'primary', attrs: 'data-again' }))
+          : tried.get(id)?.shopId ? C.empty('store', T('การจองนี้เป็นของร้าน {shop}', { shop: esc(tried.get(id).nameTh) }), T('ตอนนี้คุณกำลังดูร้าน {shop}', { shop: esc(store.me().shops[0].nameTh) }), C.btn(T('เปลี่ยนไปร้าน {shop}', { shop: esc(tried.get(id).nameTh) }), { variant: 'primary', attrs: 'data-toshop' }))
           : C.empty('search', T('ไม่พบการจองนี้ในร้านของคุณ'), T('หมายเลขการจองอาจพิมพ์ผิด หรือเป็นการจองของร้านอื่น'), `<a class="gk-btn gk-btn--primary" href="#/overview">${T('กลับภาพรวมร้าน')}</a>`);
       }
       const shop = store.shop(b.shopId), g = b.guest || {};
@@ -210,9 +214,12 @@ export default function bookingPage({ rate }) {
       const b = current(route), id = route?.params?.id || '';
       if (!b) {
         if (store.remote && !tried.has(id)) {
-          tried.add(id);
-          store.shopBooking(id).catch(() => null).finally(() => app.refresh({ swap: true }));
+          tried.set(id, 'asking');
+          store.shopBooking(id).then(() => 'none', (e) => (lost(e) ? 'lost' : store.otherShopOf(id).then((x) => x || 'none', () => 'lost')))
+            .then((x) => { tried.set(id, x); app.refresh({ swap: true }); });
         }
+        el.querySelector('[data-again]')?.addEventListener('click', () => { tried.delete(id); app.refresh({ swap: true }); });
+        el.querySelector('[data-toshop]')?.addEventListener('click', (e) => switchShop(tried.get(id), { anchor: e.currentTarget, to: location.hash }));
         return;
       }
       if (b.partOf) { app.go(`bookings/${b.partOf.id}`); return; }   // a part of a rental: its first booking has all of it (0100)
@@ -285,7 +292,15 @@ export default function bookingPage({ rate }) {
         try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (err) {
           /* no answer: it may be recorded already, so the booking is asked for before anything is said */
           const e = !store.remote || !lost(err) ? err : await askAgain(b.id, (x) => x.status === { pickup: 'riding', return: 'done', 'no-show': 'noshow' }[step], store.shopBooking).then(({ now, done }) => (done ? null : now ? err : { unsure: true }));
-          if (e?.unsure) { keepAsking(b.id, () => { redraw(); app.refreshCounts?.(); }, store.shopBooking); return; }
+          if (e?.unsure) {
+            keepAsking(b.id, (now) => {
+              /* the server never had it: the form stays as it was filled in, to be sent again */
+              if (now && now.status === b.status && btn.isConnected) { btn.disabled = false; toast(T('ยังไม่ได้บันทึก ข้อมูลที่กรอกยังอยู่ กดอีกครั้งได้เลย'), { warn: true }); return; }
+              if (now && now.status !== b.status) toast(T('บันทึกแล้ว'), { icon: 'check' });
+              redraw(); app.refreshCounts?.();
+            }, store.shopBooking);
+            return;
+          }
           if (!e) { toast(T('บันทึกแล้ว'), { icon: 'check' }); redraw(); app.refreshCounts?.(); return; }
           btn.disabled = false;
           const handErr = handSay(e);

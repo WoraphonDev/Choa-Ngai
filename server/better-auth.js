@@ -26,7 +26,13 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
+import { ensureProfile } from './lib/profile.js';
+import { langFrom } from './lib/visitor-lang.js';
+export { langFrom };
 import { STRONG, tokenOf, tokensOf } from './admin/session.js';
+import { appNumberOnce } from './lib/app-number.js';
+import { removeWay } from './lib/last-way.js';
+import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js';
 import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
@@ -60,16 +66,6 @@ const realEmail = (email) => (email && !/\.invalid$/i.test(email) ? email : null
 export const withTrustedEmail = (user) => (user?.email && user.emailVerified !== true && realEmail(user.email) && !user.phoneNumber
   ? { ...user, email: `unconfirmed-${randomUUID()}@social.invalid`, emailVerified: false } : user);
 
-/** The visitor's language for a code or a new account: the site's choice (the cn-lang cookie the web app sets),
-    else the browser's (Thai → th, anything else → en, as the site picks it). */
-export function langFrom(headers) {
-  const h = headers?.get ? headers : new Headers(headers || {});
-  const cookie = /(?:^|;\s*)cn-lang=(th|en)\b/.exec(h.get('cookie') || '')?.[1];
-  if (cookie) return cookie;
-  const accept = (h.get('accept-language') || '').trim().toLowerCase();
-  return !accept || accept.startsWith('th') ? 'th' : 'en';
-}
-
 /* Someone in core.users whose Better Auth row was made the other way (by phone, then by email, or the reverse)
    gets the missing half added to that row first, so Better Auth finds them instead of making a second user. */
 async function linkKnown(worker, { email, phone }) {
@@ -86,10 +82,10 @@ export const signInMethodOf = (path = '', ctx = null) => {
     const p = ctx?.params?.id || ctx?.params?.providerId || ctx?.body?.provider || path.split('/')[2];
     return ['google', 'line'].includes(p) ? p : 'other';
   }
-  return path.startsWith('/passkey/') ? 'passkey' : path === '/sign-in/email-otp' ? 'email' : path.startsWith('/phone-number/') ? 'phone'
+  return path.startsWith('/passkey/') ? 'passkey' : path === '/sign-in/email-otp' || path === '/staff-setup/code' ? 'email' : path.startsWith('/phone-number/') ? 'phone'
     : ['/two-factor/verify-totp', '/two-factor/verify-backup-code', '/shop-sign-in/app/confirm'].includes(path) ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
 };
-/* the ways the back office takes: a passkey, Google, or a code plus the authenticator app (STRONG, server/admin/session.js) */
+/* the ways the back office takes: a passkey, or a code plus the authenticator app (STRONG, server/admin/session.js) */
 
 /* Better Auth's two-factor plugin asks for the second step only after a password sign-in. Here nobody has a password:
    the same step follows a sign-in by email code or SMS code instead, so whoever gets into someone's email still needs
@@ -132,33 +128,34 @@ const twoStep = ({ forShops = false } = {}) => {
 const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/revoke-session', '/revoke-other-sessions', '/list-accounts',
   '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
 const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
-export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops && /^\/(two-factor|shop-sign-in)\//.test(path) ? SHOP_AUTH_PATHS.has(path) : AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p)));
+export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops && /^\/(two-factor|shop-sign-in)\//.test(path) ? SHOP_AUTH_PATHS.has(path) : (!forShops && STAFF_SETUP_PATHS.has(path)) || AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p)));
 /* turning the authenticator app on or off, new backup codes, adding or removing a passkey: only from a sign-in made in
    the last few minutes, as risky shop work (lib/reauth.js), so a session someone took cannot switch them (pentest round
    2, M12). A passkey added from an old session would give a fresh sign-in for every risky step and outlive "sign out
    everywhere" (FIX-01) */
 const FRESH_ONLY = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes',
-  '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey', ...SHOP_FRESH_ONLY]);
+  '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey', '/staff-setup/code', ...SHOP_FRESH_ONLY]);
 /* sign-ins whose answer would carry the new session's token (the browser gets it as a cookie) */
 const SIGNED_IN_BY = new Set(['/sign-in/email-otp', '/phone-number/verify', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/passkey/verify-authentication']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/* A team member's passkeys (the back office opens with a passkey only, server/admin/session.js). Without this, whoever
-   gets into a team member's email could sign in on the site with a code, add a passkey of their own and open the back
-   office with it. So a team member who already has a passkey adds or removes one only from a session signed in with a
-   passkey. Their first one still comes from a code sign-in (how a new member starts, email.staff_added). Every passkey
-   added to or removed from a team member's account goes into the team's history and is emailed to them. */
+/* A team member's ways in are what opens the back office (server/admin/session.js), on whichever site they are changed:
+   - their first one takes the setup code another admin gave them (lib/staff-setup.js). Nothing else adds one before that
+   - after that, adding or removing one takes a sign-in with a passkey, or with a code and the app. Google and LINE do not count
+   - the last one stays (lib/last-way.js)
+   Every passkey added to or removed from a team member's account goes into the team's history and is emailed to them. */
 const PASSKEY_CHANGE = new Set(['/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
 /* the same for the authenticator app: turning it on (enable, then the first number), off, or new backup codes */
 const TWO_STEP_CHANGE = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri']);
-const GUARDED = new Set([...PASSKEY_CHANGE, ...TWO_STEP_CHANGE]);
+const GUARDED = new Set([...PASSKEY_CHANGE, ...TWO_STEP_CHANGE, '/two-factor/verify-totp']);   // verify-totp: signed in, it turns the app on
 const staffOf = async (worker, userId) => (await worker`
   select (select count(*) from auth.passkey k where k."userId" = ${userId})::int as passkeys,
          coalesce((select a."twoFactorEnabled" from auth."user" a where a.id = ${userId}), false) as two_factor,
-         u.email, u.language, u.display_name
+         p.sign_in_ready_at is not null as ready, u.email, u.language, u.display_name
   from core.platform_staff p join core.users u on u.id = p.user_id
   where p.user_id = ${userId}::uuid and p.archived_at is null and u.archived_at is null`)[0] ?? null;
 
+const no = (status, code) => new APIError(status, { message: code.toLowerCase(), code });
 /* the session a request carries, read here (signed cookie or Bearer, as server/admin/session.js reads it): a hook runs
    before Better Auth has turned a Bearer token into a session, and getSessionFromCtx would not see it yet */
 const sessionOf = async (worker, ctx, secret) => {
@@ -167,17 +164,51 @@ const sessionOf = async (worker, ctx, secret) => {
   const [s] = await worker`select "userId" as user_id, "signInMethod" as method from auth.session where token = ${token} and "expiresAt" > now()`;
   return s ? { user: { id: s.userId }, session: { signInMethod: s.method } } : null;
 };
+/* before a way in is changed: every session the request carries (cookies beside a Bearer token) must be the same person's, and the
+   weakest of them is what counts → { user, session }, or null when there is none */
+const oneSession = async (worker, ctx, secret) => {
+  const tokens = ctx.headers ? tokensOf(ctx.headers, secret) : [];
+  const all = tokens.length ? await worker`select "userId" as user_id, "signInMethod" as method from auth.session where token in ${worker(tokens)} and "expiresAt" > now()` : [];
+  if (!all.length) return null;
+  if (new Set(all.map((s) => s.userId)).size > 1) throw no('BAD_REQUEST', 'ONE_SESSION_ONLY');
+  const s = all.find((x) => !STRONG.has(x.method)) ?? all[0];
+  return { user: { id: s.userId }, session: { signInMethod: s.method } };
+};
 
-/** before a passkey or the authenticator app is added or removed: a team member who already has either must be signed
-    in a way the back office takes (passkey, Google, code + app: STRONG), else 403 passkey_session_required */
-export const guardStaffPasskeys = async (worker, ctx, secret) => {
+/** before a passkey or the authenticator app is added or removed: a team member not set up yet needs the setup code's ticket, else 403
+    staff_setup_code_required; one who is must be signed in in a way the back office takes (STRONG), else 403 passkey_session_required.
+    A test machine (devLogin) lets the sample accounts set up without a code, as it lets them in */
+export const guardStaffPasskeys = async (worker, ctx, secret, { devLogin = false } = {}) => {
   if (!GUARDED.has(ctx.path)) return;
-  const s = await sessionOf(worker, ctx, secret);
-  if (!s) return;   // the endpoint itself answers 401
+  const s = await oneSession(worker, ctx, secret);
+  if (!s) return;   // the endpoint itself answers 401 · verify-totp: the second step of a sign-in
   const staff = await staffOf(worker, s.user.id);
-  if ((staff?.passkeys > 0 || staff?.twoFactor) && !STRONG.has(s.session.signInMethod)) {
-    throw new APIError('FORBIDDEN', { message: 'passkey_session_required', code: 'PASSKEY_SESSION_REQUIRED' });
-  }
+  if (!staff) return;
+  const strong = STRONG.has(s.session.signInMethod);
+  if (devLogin) { if ((staff.passkeys > 0 || staff.twoFactor) && !strong && ctx.path !== '/two-factor/verify-totp') throw no('FORBIDDEN', 'PASSKEY_SESSION_REQUIRED'); return; }
+  if (staff.ready) { if (!strong) throw no('FORBIDDEN', 'PASSKEY_SESSION_REQUIRED'); return; }
+  if (!await ticketOpen(worker, ctx.headers, s.user.id)) throw no('FORBIDDEN', 'STAFF_SETUP_CODE_REQUIRED');
+  if (ctx.path === '/passkey/verify-registration') return { context: { body: { ...ctx.body, createSession: true } } };   // go on signed in with it
+};
+
+/** removing a passkey or turning the app off, for someone who must keep one way in: done here (lib/last-way.js), in place of the
+    plugin's own. partner: the shop site has its own ways in, so here only the back office team; without it a shop's team too */
+const removeKeepingOne = async (worker, ctx, opts) => {
+  const s = await oneSession(worker, ctx, opts.secret);
+  if (!s) return;
+  const userId = s.user.id;
+  const [must] = await worker`select 1 from core.platform_staff where user_id = ${userId}::uuid and archived_at is null
+    union all select 1 from shop.shop_members where user_id = ${userId}::uuid and archived_at is null and ${!opts.partner} limit 1`;
+  if (!must) return;
+  const passkey = ctx.path === '/passkey/delete-passkey' ? String(ctx.body?.id ?? '') : null;
+  const done = await removeWay(worker, { site: 'site', userId, passkey, app: async (tx) => {
+    await tx`update auth."user" set "twoFactorEnabled" = false, "updatedAt" = now() where id = ${userId}`; await tx`delete from auth."twoFactor" where "userId" = ${userId}`;
+  } });
+  if (done === 'last') throw no('CONFLICT', 'LAST_SIGN_IN_METHOD');
+  if (done === 'none') return passkey === null ? ctx.json({ status: true }) : undefined;   // not theirs, or gone: the endpoint itself says so
+  ctx.context.returned = { status: true }; ctx.context.session = s;
+  await noteStaffPasskey(worker, ctx, opts);
+  return ctx.json({ status: true });
 };
 
 /** after a passkey was added or removed: a team member's goes into the team's history (as their own change) and their email */
@@ -256,7 +287,8 @@ const NOTED = new Set([...PASSKEY_CHANGE, '/two-factor/verify-totp', '/two-facto
 const staffPasskeys = (worker, opts) => ({
   id: 'chounngang-staff-passkeys',
   hooks: {
-    before: [{ matcher: (ctx) => GUARDED.has(ctx.path), handler: createAuthMiddleware((ctx) => guardStaffPasskeys(worker, ctx, opts.secret)) }],
+    before: [{ matcher: (ctx) => GUARDED.has(ctx.path), handler: createAuthMiddleware((ctx) => guardStaffPasskeys(worker, ctx, opts.secret, opts)) },
+      { matcher: (ctx) => ctx.path === '/passkey/delete-passkey' || ctx.path === '/two-factor/disable', handler: createAuthMiddleware((ctx) => removeKeepingOne(worker, ctx, opts)) }],
     after: [{ matcher: (ctx) => NOTED.has(ctx.path), handler: createAuthMiddleware((ctx) => noteStaffPasskey(worker, ctx, opts)) }],
   },
 });
@@ -410,8 +442,11 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     databaseHooks: {
       /* a session made to replace another (turning the authenticator app on swaps the session) keeps how that one was
          signed in and where: turning the app on is not a sign-in with it */
-      session: { create: { before: async (session, ctx) => ({ data: { ...session,
-        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } }) } },
+      session: { create: { before: async (session, ctx) => {
+        await ensureProfile(worker, session.userId, ctx?.headers);   // whichever way they signed in
+        return { data: { ...session,
+        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
+      } } },
       user: {
         create: {
           /* someone already in core.users keeps their id (and so their bookings) */
@@ -479,13 +514,12 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       twoStep({ forShops }),
       bearer(),
       ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log }), shopDevices({ worker, shopUrl: own, devLogin, onQueued, log })]
-        : [staffPasskeys(worker, { siteUrl: url.origin, secret, log })]),
+        : [staffPasskeys(worker, { siteUrl: url.origin, secret, log, devLogin, partner }), staffSetup({ worker, devLogin, secure: url.protocol === 'https:', adminUrl: adminOrigin ? `${adminOrigin}/admin/` : null, onQueued })]),
+      appNumberOnce({ worker, secret, table: forShops ? 'shopTwoFactor' : 'twoFactor' }),   // after the checks above
       ...(devLogin ? [devSignIn(worker)] : []),
     ],
   });
-  /* adminGoogle: Google opens the back office only on one address. With ADMIN_URL Google comes back to the main site,
-     whose session is not the back office's (signInApp, 0040) */
-  auth.methods = { email: true, phone, passkey: true, google: !!social.google, line: !!social.line, dev: devLogin, twoFactor: true, adminGoogle: !!social.google && !adminOrigin };
+  auth.methods = { email: true, phone, passkey: true, google: !!social.google, line: !!social.line, dev: devLogin, twoFactor: true };
   auth.close = () => pool.end();
   return auth;
 }

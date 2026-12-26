@@ -17,7 +17,7 @@ import { cityHead } from '../../../seo-titles.js';
 import { guideOf } from '../../../guides.js';
 import { REMOTE, api } from '../../../remote.js';
 import { PAY, depositAnswer, payAnswer } from '../../../pay-words.js';
-import { keepWhole, payTrue, scoreIn, subList, tipsCard } from './area-sub.js';
+import { keepWhole, NO_REVIEWS, payTrue, scoreIn, subList, tipsCard } from './area-sub.js';
 import { mountTourList } from '../tours-ui.js';
 import { thaiDate } from '../../../thai-time.js';
 
@@ -305,7 +305,7 @@ export default {
       const startMap = () => shopMap(box, {
         centre: { at: city.at, name: lang === 'th' ? city.centre : city.en },
         points: f.shops.map((s) => ({ id: s.id, at: s.at, shape: 'pin', title: lang === 'th' ? (s.nameTh ?? s.name) : s.en,
-          html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.reviews ? s.score : 0, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : ''],   // text from the shop: escaped (QA M5)
+          html: shopMini({ href: `#/search/${s.id}`, img: shopCover(s), name: lang === 'th' ? (s.nameTh ?? s.name) : s.en, score: s.reviews ? s.score : 0, lines: [lang === 'th' ? esc(`${s.areaTh ?? s.area}, ${city.th}`) : '', s.reviews ? '' : NO_REVIEWS[lang]],   // text from the shop: escaped (QA M5)
             price: cheapest(s) == null ? '' : `<small>${T[lang].from}</small><b>${baht(cheapest(s))}</b><small>${T[lang].perDay}</small>` }) })),
       }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box, startMap)); startMap();
       guides(f);

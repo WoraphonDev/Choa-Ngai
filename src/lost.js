@@ -5,8 +5,7 @@ import { store } from './store.js';
 import { toast } from '@gecko-ui-kit/overlays';
 import { T } from './i18n.js';
 
-/** no answer at all, or none from our server's own rules (those have a code and a status under 500) */
-export const lost = (e) => (e?.status ? e.status >= 500 : !e?.code || e.code === 'network');
+export { noAnswer as lost } from './shop-live.js';
 
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 /** the booking as the server has it now, asked for up to about 4 seconds, or until happened(booking) → { now, done }. now: null when it cannot be reached.
@@ -21,19 +20,36 @@ export async function askAgain(id, happened, read = store.refreshBooking) {
   return { now, done: false };
 }
 
-/** cannot be reached yet: says so, and keeps asking (at once when the connection is back) until it answers, then draws the page again if it is still open */
+/** cannot be reached yet: says so, and keeps asking (at once when the connection is back) until it answers, then draws the page again if it is still open:
+    redraw(now), the booking as the server has it, undefined when it never answered */
 export function keepAsking(id, redraw, read = store.refreshBooking) {
-  toast(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ'), { warn: true });
+  const hush = toast(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ'), { warn: true, duration: 6 * 60_000 });   // stays until it is known, and not a moment longer
   let timer = 0, tries = 0, over = false;
-  const stop = () => { over = true; clearTimeout(timer); removeEventListener('online', ask); };
+  const stop = () => { over = true; hush?.(); clearTimeout(timer); removeEventListener('online', ask); };
   async function ask() {
     clearTimeout(timer);
     if (over) return;
-    try { await read(id); } catch { if (!over) { if (++tries < 60) timer = setTimeout(ask, 5000); else { stop(); if (location.hash.includes(id)) redraw(); } } return; }
+    let now = null; try { now = await read(id); } catch { if (!over) { if (++tries < 60) timer = setTimeout(ask, 5000); else { stop(); if (location.hash.includes(id)) redraw(); } } return; }
     if (over) return;
     stop();
-    if (location.hash.includes(id)) redraw();
+    if (location.hash.includes(id)) redraw(now);
   }
   addEventListener('online', ask);
   timer = setTimeout(ask, 3000);
+}
+
+/** a booking left open on the screen: read again when the tab is looked at, and every 10 seconds while it is, until it is over; drawn again only when
+    something in it is different, and not while busy() (the next look does it): redraw(now), the booking as the server has it. rest(): something else on
+    the page is asking already, so only a return to the tab reads it → stop() */
+export function lookAgain(b, redraw, { over = false, busy = () => false, rest = () => false, read = store.refreshBooking, every = 10_000 } = {}) {
+  let looking = false, here = true;
+  const same = (x) => JSON.stringify(x, (k, v) => (k === 'endsAt' ? undefined : v)), was = same(b);
+  const look = async () => {
+    if (document.visibilityState !== 'visible' || looking) return;
+    looking = true;
+    try { const now = await read(b.id); if (here && same(now) !== was && !busy()) redraw(now); } catch { /* the next look tries again */ } finally { looking = false; }
+  };
+  document.addEventListener('visibilitychange', look);
+  const timer = over ? 0 : setInterval(() => { if (!rest()) look(); }, every);
+  return () => { here = false; clearInterval(timer); document.removeEventListener('visibilitychange', look); };
 }

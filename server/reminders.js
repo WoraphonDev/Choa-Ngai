@@ -20,6 +20,8 @@ import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
 import { dayWord, when } from './lib/notify.js';
 import { extendOpen } from './lib/extension.js';
+import { teamBell } from './lib/shop-bell.js';
+import { inShopsLanguage } from './lib/shop-lang.js';
 
 /* the bell's day: sent from hours.pickup before to 2 hours before, so it may be today (or, set longer, neither) */
 const dayOf = (at, en) => ({ day: dayWord(at, en), at: when(at, en) });
@@ -99,7 +101,8 @@ async function tourReminders(tx, batch, st) {
 }
 
 /* รถแต่ละคัน (0054): the shop's owner, managers and the shop's own address hear once, 30 days ahead, that a bike's
-   compulsory insurance (พ.ร.บ.) or road tax runs out: one email a shop listing its bikes. expiry_reminded_on marks the
+   compulsory insurance (พ.ร.บ.) or road tax runs out: one email a shop listing its bikes, and one row in the bell, each to those
+   who want it that way (การแจ้งเตือน, shop.notify_wants). expiry_reminded_on marks the
    bike told for the date due; when the shop enters a new date the bike can be told again 30 days before that one. Bikes
    already past the date are in it too (once), since they can no longer be handed over. */
 export async function bikePaperReminders(tx, batch = 200) {
@@ -120,6 +123,9 @@ export async function bikePaperReminders(tx, batch = 200) {
     const to = await tx`select email from shop.mail_to(${shopId}, 'bike_papers')`;   // the shop's address and who wants it (0060)
     const en = shop.language === 'en';
     const bikes = due.filter((k) => k.shopId === shopId).map((k) => ({ plate: `${k.plateNo} ${k.plateProvince}`, model: k.model, insurance: k.insurance, tax: k.tax }));
+    const short = bikes.slice(0, 5).map((k) => k.plate).join(', ') + (bikes.length > 5 ? ` +${bikes.length - 5}` : '');
+    await teamBell(tx, shopId, 'system', ...inShopsLanguage(shop, { th: [`พ.ร.บ. หรือภาษีรถใกล้หมด ${bikes.length} คัน`, `${short} · ต่ออายุแล้วใส่วันใหม่ที่ รถแต่ละคัน`],
+      en: [`Insurance or road tax runs out soon: ${bikes.length} ${bikes.length === 1 ? 'bike' : 'bikes'}`, `${short} · Renew, then enter the new date under Bikes`] }), '/partner/#/fleet', { event: 'bike_papers' });
     for (const { email } of to) {
       await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.shop_bike_papers', 'shop.shops', ${shopId}, ${tx.json({
         lang: en ? 'en' : 'th', to: email, shop: (en && shop.nameEn) || shop.nameTh, bikes })})`;

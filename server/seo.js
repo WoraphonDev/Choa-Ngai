@@ -211,7 +211,8 @@ const NO_FREE_PLAN = (tx) => (plansOpen().includes('nonref') ? tx`exists (select
 const depositSaid = (L, text, shops) => depositAnswer(L, text, shops.map((s) => Number(s.depositPerBike)), baht);
 
 /** ' · 9.2 Superb · 31 reviews' after a shop's name; nothing while nobody has reviewed it */
-const ratingOf = (L, s) => (s.reviewCount ? ` · ${esc(fill(W[L].rating, { score: Number(s.reviewScore).toFixed(1), word: scoreWord(Number(s.reviewScore), L), n: s.reviewCount }))}` : '');
+const NO_REVIEWS = { th: 'ยังไม่มีรีวิว', en: 'No reviews yet', zh: '暂无评价' };
+const ratingOf = (L, s) => (s.reviewCount ? ` · ${esc(fill(W[L].rating, { score: Number(s.reviewScore).toFixed(1), word: scoreWord(Number(s.reviewScore), L),  n: s.reviewCount }))}` : ` · ${esc(NO_REVIEWS[L])}`);   // the words of the card in the search results
 
 /** the page every address starts from: the built app in production, the source page under Vite in development */
 export function pageTemplate(file = process.env.SITE_TEMPLATE) {
@@ -551,7 +552,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       <p class="cn-ssr__kind">${esc(w.shopKind)} · ${esc(city)}</p>
       <h1>${esc(h1)}</h1>
       <p class="cn-ssr__muted">${esc(fill(w.shopMeta, { area, city, centre, km: shop.km, open: shop.openTime, close: shop.closeTime }))}</p>
-      ${shop.reviewCount ? `<p><b>${esc(fill(w.rating, { score: score.toFixed(1), word: scoreWord(score, L), n: shop.reviewCount }))}</b></p>` : ''}
+      ${shop.reviewCount ? `<p><b>${esc(fill(w.rating, { score: score.toFixed(1), word: scoreWord(score, L), n: shop.reviewCount }))}</b></p>` : `<p><b>${esc(NO_REVIEWS[L])}</b></p>`}
       <p><a class="cn-ssr__cta" href="#/search/${shop.slug}">${esc(w.book)}</a></p>
       ${cover ? `<img src="${esc(cover)}" alt="${esc(name)}" width="1200" height="630">` : ''}
       ${about ? `<h2>${esc(w.about)}</h2><p>${esc(about)}</p>` : ''}${shop.establishedYear ? `<p class="cn-ssr__muted">${esc(fill(w.since, { year: shop.establishedYear }))}</p>` : ''}

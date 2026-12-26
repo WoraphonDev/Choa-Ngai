@@ -43,6 +43,7 @@ const WHAT = [
   [/^\/admin\/shops\/[^/]+\/open$/, 'PUT', () => 'เปิดร้านให้ลูกค้าเห็น'],
   [/^\/admin\/shops\/[^/]+\/status$/, 'PUT', () => 'เปลี่ยนสถานะร้าน'],
   [/^\/admin\/shops\/[^/]+(\/close|\/reopen)?$/, 'any', () => 'ปิดหรือเปิดร้านอีกครั้ง'],
+  [/^\/admin\/staff\/[^/]+\/setup-code$/, 'POST', () => 'สร้างรหัสตั้งค่าให้ทีมงาน'],
   [/^\/admin\/staff/, 'any', () => 'เปลี่ยนทีมงานหลังบ้าน'],
   [/^\/admin\/(booking-money|invoices|charge-drafts)/, 'any', () => 'งานเรื่องเงิน'],
   [/^\/admin\/settings/, 'PUT', () => 'แก้ค่ากลางที่กระทบเงินหรือเอกสาร (ค่าคอมมิชชัน ราคา มัดจำ ประกัน โฆษณา ข้อมูลบริษัท)'],
@@ -56,6 +57,7 @@ const WHAT = [
   [/^\/partner\/tour-departures\/[^/]+\/close$/, 'POST', () => T('ปิดรอบทริปและยกเลิกการจองของลูกค้าทุกคนในวันนั้น')],
   [/^\/auth\/two-factor\/disable$/, 'POST', () => T('ปิดการยืนยันด้วยแอป')],
   [/^\/auth\/shop-sign-in\//, 'POST', () => T('เปลี่ยนวิธีเข้าเว็บร้าน')],
+  [/^\/auth\/staff-setup\/code$/, 'POST', () => 'ใช้รหัสตั้งค่า'],
   [/^\/auth\/two-factor\/(enable|generate-backup-codes)$/, 'POST', () => T('ตั้งค่าการยืนยันด้วยแอป')],
 ];
 const whatOf = (path, method) => WHAT.find(([re, m]) => (m === method || m === 'any') && re.test(path))?.[2]() || T('งานนี้');
@@ -184,7 +186,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
           await same();
         } catch (err) {
           busy(b, false); M.shake(input);
-          toast(err?.code === 'ACCOUNT_TEMPORARILY_LOCKED' ? T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง') : T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true });
+          toast(err?.code === 'APP_NUMBER_USED' ? T('เลขนี้ใช้ไปแล้ว รอเลขถัดไปในแอป (ไม่เกิน 30 วินาที) แล้วใส่ใหม่') : err?.code === 'ACCOUNT_TEMPORARILY_LOCKED' ? T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง') : T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true });
           if (['TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE', 'INVALID_TWO_FACTOR_COOKIE'].includes(err?.code)) done(false);
         }
       });

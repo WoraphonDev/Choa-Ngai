@@ -30,6 +30,9 @@ import { translate } from '../../i18n/translate.js';
 import { api } from '../../remote.js';
 import { openShopBell } from './shop-bell.js';
 import { suspendedBar, closingBar } from './suspended-bar.js';
+import { shopButton, shopNotes } from './shop-switch.js';
+import { liveBar } from './live-bar.js';
+import { withoutParam } from '../../shop-choice.js';
 import { payoutsOpen } from '../../payouts.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
 
@@ -122,7 +125,7 @@ const app = createShell({
   crumbsRoot: T('{brand} สำหรับร้าน', { brand: BRAND }),
   titleSuffix: ` · ${T('{brand} สำหรับร้าน', { brand: BRAND })}`,
   tabbar: securing || joining || pending ? [] : ['overview', 'bookings', 'inbox', 'calendar'],
-  top: { ...(securing || joining ? {} : { search: { placeholder: T('ค้นหาการจอง ชื่อลูกค้า เบอร์โทร…') } }), html: langButton,
+  top: { ...(securing || joining ? {} : { search: { placeholder: T('ค้นหาการจอง ชื่อลูกค้า เบอร์โทร…') } }), html: `${shopButton()}${langButton}`,
     ...(!securing && !joining && !pending && { bell: { count: store.shopBellUnread(), onClick: (btn) => openShopBell(btn, app) } }) },   // the shop's bell (shop-bell.js)
   /* the palette finds the shop's bookings by name, booking number or phone */
   search: (q) => {
@@ -181,10 +184,22 @@ const app = createShell({
 finish(app, { self: 'partner', sync: ['partner', 'bookings', 'shopBell'] });
 /* back from Google or LINE with the second step to do (server/lib/shop-sign-in.js shopSocialSecondStep): the window opens there */
 const step = new URLSearchParams(location.search).get('signin');
-if (step) { history.replaceState(null, '', location.pathname + location.hash); if (!store.me()) askLogin({ step }); }
+if (step) { history.replaceState(null, '', location.pathname + withoutParam(location.search, 'signin') + location.hash); if (!store.me()) askLogin({ step }); }
 /* the team suspended this shop: a red bar on every page, with the reason one tap away (suspended-bar.js) */
 if (store.remote && store.me()?.shops?.[0]?.status === 'suspended') suspendedBar(store.me().shops[0]);
 /* the team is closing this shop for good, or has closed it (0059): an orange bar, the same way */
 if (store.remote && ['closing', 'closed'].includes(store.me()?.shops?.[0]?.status)) closingBar(store.me().shops[0]);
+if (store.remote && !securing && !joining) {
+  shopNotes();   // a link about another of their shops, or a shop they left (shop-switch.js)
+  liveBar(app);   // the shop's data cannot be loaded (live-bar.js)
+  /* taken out of this shop's team while its page was open: whichever shop is still theirs opens */
+  let leaving = false;
+  store.onNotMember = async () => {
+    if (leaving) return;
+    leaving = true;
+    const now = await api('/me').catch(() => null), here = store.me()?.shops?.[0]?.shopId;
+    if (now?.user && !now.shops.some((s) => s.shopId === here)) location.reload(); else leaving = false;
+  };
+}
 if (!securing && !joining && !pending) store.on(() => app.setBell(store.shopBellUnread()));
 if (!store.remote) startAutoSync();   // the sample PMS in this browser: on the API the server pulls each shop's PMS itself. Keeps pulling the shop's PMS events while the app is open (when one is connected)

@@ -17,6 +17,8 @@ import { generateRandomString, symmetricDecrypt, symmetricEncrypt } from 'better
 import { z } from 'zod';
 import { tokensOf } from '../admin/session.js';
 import { withCtx } from '../db.js';
+import { stepOf } from './app-number.js';
+import { removeWay } from './last-way.js';
 import { siteOf } from './partner-site.js';
 import { BRAND } from '../../src/data/brand.js';
 
@@ -81,14 +83,14 @@ export function shopSignIn({ worker, secret, devLogin = false, shopUrl, onQueued
 
   /** the account now has a way in: from here on a code alone makes no session, and the ones made with a code alone end.
       app: the app's secret, or null to leave the app as it is. → new backup codes, or null when the account keeps its own */
-  const establish = async (ctx, userId, { app = null } = {}) => {
+  const establish = async (ctx, userId, { app = null, step = null } = {}) => {
     const codes = newCodes();
     const [sealedCodes, sealedSecret] = await Promise.all([seal(ctx, JSON.stringify(codes)), seal(ctx, app ?? generateRandomString(32))]);
     return worker.begin(async (tx) => {
       await tx`select 1 from auth."user" where id = ${userId} for update`;
       const made = app
-        ? await tx`insert into auth."shopTwoFactor" (id, secret, "backupCodes", "userId", verified) values (${randomUUID()}, ${sealedSecret}, ${sealedCodes}, ${userId}, true)
-                   on conflict ("userId") do update set secret = excluded.secret, "backupCodes" = excluded."backupCodes", verified = true, "failedVerificationCount" = 0, "lockedUntil" = null returning 1`
+        ? await tx`insert into auth."shopTwoFactor" (id, secret, "backupCodes", "userId", verified, "lastUsedStep") values (${randomUUID()}, ${sealedSecret}, ${sealedCodes}, ${userId}, true, ${step})
+                   on conflict ("userId") do update set secret = excluded.secret, "backupCodes" = excluded."backupCodes", verified = true, "failedVerificationCount" = 0, "lockedUntil" = null, "lastUsedStep" = excluded."lastUsedStep" returning 1`
         : await tx`insert into auth."shopTwoFactor" (id, secret, "backupCodes", "userId", verified) values (${randomUUID()}, ${sealedSecret}, ${sealedCodes}, ${userId}, false)
                    on conflict ("userId") do nothing returning 1`;
       await tx`update auth."user" set "shopTwoFactorEnabled" = true, "updatedAt" = now() where id = ${userId}`;
@@ -125,20 +127,20 @@ export function shopSignIn({ worker, secret, devLogin = false, shopUrl, onQueued
         const pending = await ctx.context.internalAdapter.findVerificationValue(id);
         if (!pending || new Date(pending.expiresAt) <= new Date()) refuse('BAD_REQUEST', 'SETUP_EXPIRED');
         const key = await symmetricDecrypt({ key: ctx.context.secretConfig, data: pending.value });
-        if (!await createOTP(key, { digits: 6, period: 30 }).verify(ctx.body.code)) refuse('BAD_REQUEST', 'INVALID_CODE');
+        const step = await stepOf(key, ctx.body.code);
+        if (step === null) refuse('BAD_REQUEST', 'INVALID_CODE');
         if (!await ctx.context.internalAdapter.consumeVerificationValue(id)) refuse('BAD_REQUEST', 'SETUP_EXPIRED');   // sent twice at once
-        const strong = isStrong(ctx), backupCodes = await establish(ctx, user.id, { app: key });
+        const strong = isStrong(ctx), backupCodes = await establish(ctx, user.id, { app: key, step });
         /* a code signed this session in, and now the app's number is right too: both steps are done, so go on with a new session */
         if (!strong) await setSessionCookie(ctx, { session: await ctx.context.internalAdapter.createSession(user.id), user });
         await tell(user.id, had.app ? 'app_changed' : 'app_added');
         return ctx.json({ backupCodes });
       }),
       shopAppRemove: createAuthEndpoint('/shop-sign-in/app/remove', { method: 'POST', use: [sessionMiddleware] }, async (ctx) => {
-        const { user } = ctx.context.session, has = await shopMethodsOf(worker, user.id);
-        if (!has.passkeys) refuse('CONFLICT', 'LAST_SHOP_METHOD');
-        const sealed = await seal(ctx, generateRandomString(32));
-        const [done] = await worker`update auth."shopTwoFactor" set verified = false, secret = ${sealed} where "userId" = ${user.id} and verified returning 1`;
-        if (done) await tell(user.id, 'app_removed');
+        const { user } = ctx.context.session, sealed = await seal(ctx, generateRandomString(32));
+        const done = await removeWay(worker, { site: 'shop', userId: user.id, app: (tx) => tx`update auth."shopTwoFactor" set verified = false, secret = ${sealed} where "userId" = ${user.id}` });
+        if (done === 'last' || (done === 'none' && !(await shopMethodsOf(worker, user.id)).passkeys)) refuse('CONFLICT', 'LAST_SHOP_METHOD');
+        if (done === 'gone') await tell(user.id, 'app_removed');
         return ctx.json({ status: true });
       }),
     },
@@ -154,19 +156,25 @@ export function shopSignIn({ worker, secret, devLogin = false, shopUrl, onQueued
             return { context: { body: { ...ctx.body, trustDevice: false, disableSession: false } } };
           }
           if (!sessions.length) return;   // the endpoint itself answers 401
-          /* every session the request carries, a cookie's beside a Bearer token's too */
+          /* every session the request carries, a cookie's beside a Bearer token's too: all of one person, and all strong */
+          if (new Set(sessions.map((s) => s.userId)).size > 1) refuse('BAD_REQUEST', 'ONE_SESSION_ONLY');
           const strong = sessions.every((s) => strongForShop(s.method, devLogin)), has = await shopMethodsOf(worker, sessions[0].userId);
           if (!strong && (has.set || ['/two-factor/generate-backup-codes', '/passkey/delete-passkey', '/shop-sign-in/app/remove'].includes(ctx.path))) {
             refuse('FORBIDDEN', 'SHOP_STRONG_SIGN_IN_REQUIRED');
           }
-          if (ctx.path === '/passkey/delete-passkey' && has.passkeys <= 1 && !has.app) refuse('CONFLICT', 'LAST_SHOP_METHOD');
+          if (ctx.path === '/passkey/delete-passkey') {   // removed here, not by the plugin: two at once must leave one (lib/last-way.js)
+            const { userId } = sessions[0], done = await removeWay(worker, { site: 'shop', userId, passkey: String(ctx.body?.id ?? '') });
+            if (done === 'last') refuse('CONFLICT', 'LAST_SHOP_METHOD');
+            if (done === 'none') return;   // the endpoint itself says so
+            await tell(userId, 'passkey_removed'); return ctx.json({ status: true });
+          }
           if (ctx.path === '/two-factor/generate-backup-codes') await establish(ctx, sessions[0].userId);   // a passkey saved whose codes were not (a crash in between)
           /* the first passkey, from a code's session: go on with a new session, signed in with it */
           if (ctx.path === '/passkey/verify-registration') return { context: { body: { ...ctx.body, createSession: !strong } } };
         }),
       }],
       after: [{
-        matcher: (ctx) => ['/passkey/verify-registration', '/passkey/delete-passkey', '/two-factor/generate-backup-codes'].includes(ctx.path),
+        matcher: (ctx) => ['/passkey/verify-registration', '/two-factor/generate-backup-codes'].includes(ctx.path),
         handler: createAuthMiddleware(async (ctx) => {
           const out = ctx.context.returned, userId = ctx.context.session?.user?.id;
           if (!out || out instanceof Response || isAPIError(out) || !userId) return;
@@ -175,7 +183,7 @@ export function shopSignIn({ worker, secret, devLogin = false, shopUrl, onQueued
             await tell(userId, 'passkey_added');
             return ctx.json({ ...out, ...(backupCodes && { backupCodes }) });
           }
-          await tell(userId, ctx.path === '/passkey/delete-passkey' ? 'passkey_removed' : 'codes_new');
+          await tell(userId, 'codes_new');
         }),
       }],
     },

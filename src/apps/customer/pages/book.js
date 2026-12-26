@@ -9,7 +9,7 @@ import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText, planWord, rateText } from '../../../ui.js';
+import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, planWord, rateText } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
 import { LANG, T } from '../../../i18n.js';
 import { lost } from '../../../lost.js';
@@ -19,7 +19,7 @@ import { rulesHTML, cancelWords } from './shop.js';
 import { legalHTML, legalHead, mountLegal } from './legal.js';
 import { toursOf, bookTour, runsOn, daysOfTour, packagePick, setPackagePick, packageOff } from '../../../tours.js';
 import { packageTitle } from '../packages-ui.js';
-import { openTour, pickLine, tx } from '../tours-ui.js';
+import { openTour, pickLine, pickupLine, tx } from '../tours-ui.js';
 import { bindPriceWords, feeRows, priceWords } from '../price-words.js';
 import { errorText } from '../../../error-words.js';
 import { unpaid } from '../../../booking-status.js';
@@ -129,6 +129,9 @@ export default {
       }, (e) => again(errorText(e) || T('คิดราคาไม่สำเร็จ ลองอีกครั้ง')));
       return null;
     };
+    /* where a trip's organiser picks them up: what they answered when picking it. A pick from before it was asked: where the bike is delivered */
+    const pickupOf = (p) => (p.trip.pickup ? (p.pickup ?? (draft.addons.includes('delivery') ? draft.stay : '')) || undefined : undefined);
+    const withPickup = (p) => { const x = pickupLine({ trip: p.trip, pickup: pickupOf(p) }); return `${pickLine(p)}${x ? ` · ${x}` : ''}`; };
     const packWhy = (k) => ({
       short: T('แพ็กเกจนี้ต้องเช่าอย่างน้อย {n} วัน ตอนนี้ {days}', { n: k.pkg.minDays, days: daysText(store.days()) }),
       day: T('วันทริป {day} อยู่นอกวันเช่ารถแล้ว', { day: dShort(k.day) }),
@@ -179,10 +182,10 @@ export default {
         ${m.save ? `<p class="cn-money__save">${icon('tag')}${T('คุณประหยัด {amount} จากดีลในการจองนี้', { amount: baht(m.save) })}</p>` : ''}
         ${m.deposit ? `<dl class="cn-money__when"><div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${bahtExact(m.deposit)}</dd></div></dl>` : ''}
         ${draft.tours.length ? `<div class="cn-money__trips">${draft.tours.map((p) => `<div class="cn-money__trip"><b>${icon('calendar')}${T('ทริปที่เพิ่ม (จองแยก)')}</b>
-          <span>${esc(tx(p.trip.title))}</span><span><small>${pickLine(p)}</small></span>
+          <span>${esc(tx(p.trip.title))}</span><span><small>${withPickup(p)}</small></span>
           <span><small>${T('จ่ายให้ {shop} วันเดินทาง', { shop: esc(tx(p.trip.shop.name)) })}</small><b>${baht(p.total)}</b></span></div>`).join('')}</div>` : ''}
         ${(() => { const k = pack(); return k && !k.why && q ? `<div class="cn-money__trips"><div class="cn-money__trip is-pack"><b>${icon('tag')}${T('ทริปในแพ็กเกจ')}</b>
-          <span>${esc(tx(k.trip.title))}</span><span><small>${pickLine(k)}</small></span>
+          <span>${esc(tx(k.trip.title))}</span><span><small>${withPickup(k)}</small></span>
           <span><small>${T('จ่ายให้ {shop} วันเดินทาง', { shop: esc(tx(k.trip.shop.name)) })}</small><b>${baht(k.tripTotal)}</b></span></div></div>
           <div class="cn-money__total cn-money__all"><span><b>${T('รวมทั้งแพ็กเกจ')}</b><small>${T('รถรวมค่าจอง {rent} + ทริป {trip}', { rent: baht(q.payTotal), trip: baht(k.tripTotal) })}</small></span><b>${baht(q.payTotal + k.tripTotal)}</b></div>` : ''; })()}`;
     };
@@ -250,10 +253,10 @@ export default {
             <div><dt>${T('ใบขับขี่')}</dt><dd>${LICENCES.find(([id]) => id === g.licence)?.[1]}</dd></div>${draft.addons.includes('delivery') && draft.stay ? `<div><dt>${T('ส่งรถที่')}</dt><dd>${esc(draft.stay)}</dd></div>` : ''}${draft.addons.includes('delivery') && draft.arrival ? `<div><dt>${T('มาถึงโดย')}</dt><dd>${esc(draft.arrival)}</dd></div>` : ''}${draft.note ? `<div><dt>${T('คำขอพิเศษ')}</dt><dd>${esc(draft.note)}</dd></div>` : ''}</dl>
         </section>
         ${(() => { const k = pack(); return k && !k.why ? `<section class="gk-card"><h2 class="cn-h3">${T('ทริปในแพ็กเกจ')}</h2>
-          <dl class="cn-kv"><div><dt>${esc(tx(k.trip.title))}</dt><dd>${pickLine(k)} · <b>${baht(k.tripTotal)}</b></dd></div></dl>
+          <dl class="cn-kv"><div><dt>${esc(tx(k.trip.title))}</dt><dd>${withPickup(k)} · <b>${baht(k.tripTotal)}</b></dd></div></dl>
           <p class="cn-muted cn-small">${T('จองพร้อมรถในครั้งเดียว จ่ายที่ผู้จัดในวันเดินทาง ได้เลขการจองและ PIN ของทริปทางอีเมล ยกเลิกทริปภายหลัง ส่วนลดแพ็กเกจหายไป')}</p></section>` : packBox(); })()}
         ${draft.tours.length ? `<section class="gk-card"><div class="cn-rowhead"><h2 class="cn-h3">${T('ทริปที่จองพร้อมกัน')}</h2><button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-step="2">${icon('edit')}<span>${T('แก้ไข')}</span></button></div>
-          <dl class="cn-kv">${draft.tours.map((p) => `<div><dt>${esc(tx(p.trip.title))}</dt><dd>${pickLine(p)} · <b>${baht(p.total)}</b></dd></div>`).join('')}</dl>
+          <dl class="cn-kv">${draft.tours.map((p) => `<div><dt>${esc(tx(p.trip.title))}</dt><dd>${withPickup(p)} · <b>${baht(p.total)}</b></dd></div>`).join('')}</dl>
           <p class="cn-muted cn-small">${T('จองแยกจากรถ จ่ายที่ผู้จัดในวันเดินทาง ได้เลขการจองและ PIN ของแต่ละทริปทางอีเมล')}</p></section>` : ''}
         <section class="gk-card"><h2 class="cn-h3">${T('คุณต้องการชำระเงินอย่างไร')}</h2>
           ${mustPay ? `<p class="cn-muted">${T('แพ็กเกจราคาพิเศษต้องชำระ {amount} ตอนจอง', { amount: baht(mustPay) })}</p>` : ''}
@@ -309,7 +312,7 @@ export default {
         const p = draft.tours.find((x) => x.trip.id === t.id);
         const times = [...new Set(t.departures.map((d) => d.start))].join(', ');
         return `<div class="cn-tup__row${p ? ' is-added' : ''}"><img src="${esc(t.photos[0])}" alt="" loading="lazy">
-          <div><b>${esc(tx(t.title))}</b><small>${p ? `${pickLine(p)} · ${baht(p.total)}` : `${times} · ${baht(t.adult)}/${t.pricing === 'group' ? T('กลุ่ม') : T('คน')} · ${esc(tx(t.shop.name))}`}</small></div>
+          <div><b>${esc(tx(t.title))}</b><small>${p ? `${withPickup(p)} · ${baht(p.total)}` : `${times} · ${baht(t.adult)}/${t.pricing === 'group' ? T('กลุ่ม') : T('คน')} · ${esc(tx(t.shop.name))}`}</small></div>
           <div class="cn-tup__act">${p ? `${C.btn(T('แก้ไข'), { size: 'sm', variant: 'ghost', icon: 'edit', attrs: `data-tpick="${esc(t.id)}"` })}${C.btn(T('เอาออก'), { size: 'sm', variant: 'ghost', icon: 'close', attrs: `data-tdrop="${esc(t.id)}"` })}`
             : C.btn(T('เลือกวัน'), { size: 'sm', variant: 'soft', icon: 'plus', attrs: `data-tpick="${esc(t.id)}"` })}</div></div>`;
       };
@@ -326,7 +329,7 @@ export default {
         if (drop) { draft.tours = draft.tours.filter((p) => p.trip.id !== drop.dataset.tdrop); paint(); paintMoney(); return; }
         if (!pick) return;
         const t = all.find((x) => x.id === pick.dataset.tpick);
-        openTour(t, { mode: 'pick', rent: { from: s.from, to: s.to }, anchor: pick, pick: draft.tours.find((p) => p.trip.id === t.id),
+        openTour(t, { mode: 'pick', rent: { from: s.from, to: s.to }, anchor: pick, pick: draft.tours.find((p) => p.trip.id === t.id), stay: draft.addons.includes('delivery') ? (stepEl.querySelector('[name="stay"]')?.value || draft.stay || '').trim() : '',
           onPick: (sel) => { draft.tours = [...draft.tours.filter((p) => p.trip.id !== t.id), sel]; paint(); paintMoney(); toast(T('เพิ่ม {trip} แล้ว จองพร้อมรถตอนยืนยัน', { trip: tx(t.title) }), { icon: 'check' }); } });
       });
       toursOf({ city: shop.city }).then((list) => {
@@ -369,7 +372,7 @@ export default {
           title: to === 'flex' ? T('เปลี่ยน {model} เป็นแพ็กเกจยืดหยุ่น', { model: name }) : T('ประกันเต็มรูปแบบสำหรับ {model}', { model: name }),
           why: to === 'flex' ? (until > now ? T('ยกเลิกฟรีถึง {time} น. และจ่ายที่ร้านตอนรับรถได้', { time: dTime(until) }) : T('จ่ายที่ร้านตอนรับรถได้ ไม่ต้องจ่ายตอนจอง'))
             : T('รถเสียหายหรือเกิดอุบัติเหตุ ไม่มีค่าเสียหายส่วนแรก แพ็กเกจอื่นจ่ายค่าซ่อมตามจริง'),
-          price: `+${baht(add)}`, sub: to === 'full' ? `${baht(Math.round(add / l.qty / store.days({ ...s, to: draft.extendFrom || s.to })))}${T('/วัน')}${l.qty > 1 ? ` × ${bikesText(l.qty)}` : ''}` : '',
+          price: `+${baht(add)}`, sub: to === 'full' ? ((d) => rateText(add / l.qty / d, d, add, l.qty))(store.days({ ...s, to: draft.extendFrom || s.to })) : '',
           cta: to === 'flex' ? T('เปลี่ยน') : T('เพิ่ม'),
           on: () => draft.up[i] != null && cart.lines[i].plan === to,
           apply: () => { draft.up[i] = from; cart.lines[i].plan = to; store.setCart(cart); },
@@ -531,7 +534,7 @@ export default {
              (not awaited: the traveller does not wait for the shop's system). */
           const toPms = needsPms(shop.id, cart.lines);
           const k = pack(), usePack = k && !k.why ? { id: k.pkg.id, uuid: k.pkg.uuid, departureId: k.departureId, day: k.day, adults: k.adults, children: k.children, off: money().off,
-            pickupAddress: k.trip.pickup && draft.addons.includes('delivery') ? draft.stay : undefined } : null;
+            pickupAddress: pickupOf(k) } : null;
           const tripGuest = { firstName: draft.guest.first, lastName: draft.guest.last, email: draft.guest.email, phone: draft.guest.phone, countryCode: draft.guest.country === 'OTHER' ? null : draft.guest.country };
           /* the sample data: the trip's seats first, so the package is both or nothing here too (the server does it in one transaction) */
           if (usePack && !store.remote) {
@@ -549,12 +552,13 @@ export default {
           if (toPms && !held) deliver(b).catch(() => {});
           if (usePack && !store.remote) await bookTour({ trip: k.trip, departureId: k.departureId, day: k.day, adults: k.adults, children: k.children, bikeRef: b.id, guest: tripGuest, pickupAddress: usePack.pickupAddress });
           setPackagePick(null);
-          const missed = [];
+          const missed = [], unsure = [];
           for (const p of draft.tours) {
             await bookTour({ trip: p.trip, departureId: p.departureId, day: p.day, adults: p.adults, children: p.children, bikeRef: b.id,
               guest: { firstName: draft.guest.first, lastName: draft.guest.last, email: draft.guest.email, phone: draft.guest.phone, countryCode: draft.guest.country === 'OTHER' ? null : draft.guest.country },
-              pickupAddress: p.trip.pickup && draft.addons.includes('delivery') ? draft.stay : undefined }).catch(() => missed.push(tx(p.trip.title)));
+              pickupAddress: pickupOf(p) }).catch((e) => (e?.code === 'unsure' ? unsure : missed).push(tx(p.trip.title)));
           }
+          if (unsure.length) toast(T('ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง', { trips: unsure.join(', ') }), { warn: true, duration: 10000 });
           if (missed.length) toast(held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', { trips: missed.join(', ') }) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', { trips: missed.join(', ') }), { warn: true, duration: 8000 });
           draft = null;
           app.go(unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}?new=1`);   // the bikes are held: pay the booking fee next
