@@ -26,6 +26,7 @@ import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
+import { settled, tellDates } from '../pay-settled.js';
 import { MY_BOOKINGS, noteBy, offNote } from '../../../note.js';
 import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundLine, refundTime, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
@@ -282,6 +283,8 @@ const tripPage = {
       route.query.delete?.('new');   // nor a redraw of this page (app.refresh keeps the route it was opened with)
     }
     const redraw = () => app.refresh({ swap: true });
+    /* the new dates do not wait to be paid any more: what became of them is read, said, and then drawn (?back=pay: the page says it too) */
+    const whatOfDates = (change, code) => tellDates({ id: b.id, change, code, redraw: () => { if (!change.simulate) route.query.set?.('back', 'pay'); redraw(); } });
     /* trips booked with these bikes, and (while the rental is ahead) trips at the destination on its days, opened in place */
     const tBox = el.querySelector('#cn-tbooked');
     let tList = [];
@@ -405,26 +408,29 @@ const tripPage = {
         await openTaxDoc(p.doc, { anchor: btn, file: () => fetch(`/api${taxPath}/later/${id}/file`, { credentials: 'same-origin' }).then((x) => (x.ok ? x.blob() : Promise.reject(new Error('file')))) }).catch(() => toast(T('เปิดไฟล์ไม่ได้ ลองอีกครั้ง'), { warn: true }));
       },
       paydates: async (btn) => {
-        btn.disabled = true;
+        btn.disabled = true; const change = b.dateChange;
         try { await store.payDates(b.id, b.dateChange.id); toast(T('จ่ายส่วนต่างแล้ว วันใหม่มีผล ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); }
         catch (err) {
           if (lost(err)) {
-            const { from, pick, to, drop } = b.dateChange, { now, done } = await askAgain(b.id, (x) => !x.dateChange);
-            if (done) { if (now.from === from && now.pick === pick && now.to === to && now.drop === drop) toast(T('จ่ายส่วนต่างแล้ว วันใหม่มีผล ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); redraw(); return; }
-            if (!now) { keepAsking(b.id, redraw); return; }
+            const { now, done } = await askAgain(b.id, (x) => !x.dateChange);
+            if (done) { await whatOfDates(change); return; }
+            if (!now) { keepAsking(b.id, (x) => (x && !x.dateChange ? whatOfDates(change) : redraw())); return; }
           }
-          if (err.status !== 409) { btn.disabled = false; toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return; }
-          toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); await store.refreshBooking(b.id).catch(() => {});
+          if (settled(err)) { await whatOfDates(change, err.code); return; }
+          btn.disabled = false; toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return;
         }
         redraw();
       },
       /* the difference, on the provider's page: what comes of it is asked for below, by whoever comes back */
       godates: async (btn) => {
-        const say = (t) => { const m = el.querySelector('[data-paymsg]'); if (m) m.textContent = t; }, ready = waiting(btn); say('');
+        const say = (t) => { const m = el.querySelector('[data-paymsg]'); if (m) m.textContent = t; }, change = b.dateChange, ready = waiting(btn); say('');
         try {
-          const how = await goPay({ id: b.id, change: b.dateChange.id, still: () => here });
-          if (how === 'lost') keepAsking(b.id, redraw); else if (how === 'slow') { ready(); say(T('เตรียมหน้าจ่ายเงินนานกว่าปกติ กดจ่ายอีกครั้งได้ ไม่เกิดรายการซ้ำ')); } else if (how === 'gone') setTimeout(() => { if (here) ready(); }, 15_000);
-        } catch (err) { if (!here) return; ready(); toast(errorText(err) || T('เปิดหน้าจ่ายเงินไม่ได้ ลองอีกครั้ง'), { warn: true }); if (err.status === 409) { await store.refreshBooking(b.id).catch(() => {}); redraw(); } }
+          const how = await goPay({ id: b.id, change: change.id, still: () => here });
+          if (how === 'lost') keepAsking(b.id, (x) => (x && !x.dateChange ? whatOfDates(change) : redraw())); else if (how === 'slow') { ready(); say(T('เตรียมหน้าจ่ายเงินนานกว่าปกติ กดจ่ายอีกครั้งได้ ไม่เกิดรายการซ้ำ')); } else if (how === 'gone') setTimeout(() => { if (here) ready(); }, 15_000);
+        } catch (err) {
+          if (settled(err)) { await whatOfDates(change, err.code); return; }   // the button stays off until it is known
+          if (!here) return; ready(); toast(errorText(err) || T('เปิดหน้าจ่ายเงินไม่ได้ ลองอีกครั้ง'), { warn: true }); if (err.status === 409) { await store.refreshBooking(b.id).catch(() => {}); redraw(); }
+        }
       },
       dropdates: async (btn) => {
         btn.disabled = true;
@@ -489,7 +495,7 @@ const tripPage = {
       clearTimeout(payTimer); watching = !!change;
       const x = await factsOf(b.id, change ? { change: change.id, ask: true } : { dates: true }); if (!here) return;
       const ms = performance.now() - began, top = el.querySelector('[data-moneybox]'), btn = el.querySelector('[data-act="godates"]');
-      if (!change) { if (top && x?.review) top.innerHTML = SAYS.review(); else if (top && x?.used && !b.feeMoney) top.innerHTML = SAYS.dates(); return; }
+      if (!change) { if (top && x?.review) top.innerHTML = SAYS.review(); else if (top && x?.used) top.innerHTML = moneyBox(b.feeMoney) + SAYS.dates(); return; }
       if (x?.linked === false) { watching = false; return; }
       if (x) known = x; else if (!known) { payTimer = setTimeout(watch, 5000); return; }   // no answer: asked again
       if (x?.used) { await store.feePaid(b.id).catch(() => {}); if (here) { route.query.set?.('back', 'pay'); redraw(); } return; }   // the new dates are real: said on the page as it is now
