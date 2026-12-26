@@ -66,9 +66,13 @@ export const dTime = (d) => `${F.dm.format(day(thaiDay(d)))} ${thaiClock(d)}`;
 export const daysText = (n) => t(n === 1 ? '{n} วัน·1' : '{n} วัน', { n });
 export const shopsText = (n) => t(n === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n });
 export const bikesText = (n) => t(n === 1 ? '{n} คัน·1' : '{n} คัน', { n });
-/** a price a day and how many days: "฿250 × 3 วัน" only where that is what it comes to, else that the price is an average (days cost
+/** do the amounts as the page shows them, rounded and in the chosen currency, multiply to each other? What is behind them does not count:
+    ฿267.50 is shown as ฿268, and ฿268 × 2 is not ฿535 */
+const shownAmount = (text) => Number(text.replace(/[^\d.]/g, ''));
+export const addsUp = (each, n, total) => Math.round(shownAmount(each) * n * 100) === Math.round(shownAmount(total) * 100);
+/** a price a day and how many days: "฿250 × 3 วัน" only where the two amounts on the page come to each other, else that the price is an average (days cost
     different prices, or a discount was rounded). total: for qty bikes */
-export const rateText = (perDay, days, total, qty = 1) => (Math.round(perDay * days * qty * 100) === Math.round(total * 100)
+export const rateText = (perDay, days, total, qty = 1) => (addsUp(baht(perDay), days * qty, baht(total))
   ? `${baht(perDay)} × ${daysText(days)}${qty > 1 ? ` × ${bikesText(qty)}` : ''}` : `${t(qty > 1 ? 'เฉลี่ยคันละ {price} ต่อวัน' : 'เฉลี่ยวันละ {price}', { price: baht(perDay) })} · ${daysText(days)}${qty > 1 ? ` · ${bikesText(qty)}` : ''}`);
 export const rangeText = (s) => `${dShort(s.from)} – ${dShort(s.to)}`;
 

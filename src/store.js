@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, postOnce, forgetOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE, whoAmI, inOrder, onUnanswered, cannotConnect } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, postOnce, askMade, madeAfterAll, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE, whoAmI, inOrder, onUnanswered, cannotConnect } from './remote.js';
 import { PARTNER } from './app-id.js';
 import { noAnswer, shopLive } from './shop-live.js';
 import { t, LANG } from './i18n.js';
@@ -933,15 +933,12 @@ if (REMOTE) {
       R.bkLoaded = (R.bkLoaded || 0) + bk.bookings.length; R.bookingCounts = bk.counts || R.bookingCounts; emit();
     },
     canManage: (shopId) => !!myShop() && myShop().slug === shopId,
-    /** book() was sent and no answer came: the booking it made, when the server has it (one this tab did not know, of the same shop, days and
-        bikes) → the booking, or null: it was not made. Throws when the server cannot be asked */
+    /** book() was sent and no answer came: the booking that very press made (remote.js askMade) → the booking, or null: it was not made. Throws when the server cannot be asked */
     findMade: async (args) => {
-      const same = (b) => b.status === 'awaiting_payment' && b.shopId === args.shopId && b.from === args.search.from && b.to === args.search.to && b.pick === args.search.pick && b.drop === args.search.drop
-        && args.lines.filter((l) => l.qty > 0).every((l) => b.lines.some((x) => x.model === l.model && x.plan === l.plan && x.qty === l.qty));
-      const b = (await api('/me/bookings?tab=all&detail=1')).bookings.map((x) => bookingOf(x)).find((x) => same(x) && !R.bookings.some((y) => y.id === x.id));
-      if (!b) return null;
-      forgetOnce('/bookings');
-      R.bookings = [b, ...R.bookings]; R.avail.clear(); state.guest = asMe(args.guest); state.cart = null; save(); emit(); sync('bell');
+      const r = await askMade('/bookings');   // by the key it was sent with, not by what it looks like: another booking may look the same
+      if (!r?.booking) return null;
+      const b = bookingOf(r.booking);
+      R.bookings = [b, ...R.bookings.filter((x) => x.id !== b.id)]; R.avail.clear(); state.guest = asMe(args.guest); state.cart = null; save(); emit(); sync('bell');
       return b;
     },
     book: async (args) => {
@@ -1167,8 +1164,9 @@ if (REMOTE) {
     alternatives: async (id) => (await api(`/bookings/${id}/alternatives`)).shops,
     /** freeEnds: they were told no fee comes back after it, and pressed all the same */
     moveBooking: async (id, shop, lines, freeEnds = false) => {
-      const r = await api(`/bookings/${id}/move`, { method: 'POST', body: { shop, lines, ...(freeEnds && { expected: { freeEnds } }) } });
-      rememberPin(r.booking.refNo, r.booking.pin);
+      const path = `/bookings/${id}/move`;
+      const r = await postOnce(path, { shop, lines, ...(freeEnds && { expected: { freeEnds } }) }).catch(async (e) => { if (!noAnswer(e)) throw e; const made = await madeAfterAll(path); if (!made) throw e; return made; });
+      if (r.booking.pin) rememberPin(r.booking.refNo, r.booking.pin);   // an answer that was lost had it: it is in the email
       const b = bookingOf(r.booking); R.bookings.unshift(b); R.avail.clear(); chatsChanged(); await sync('bookings', 'bell'); emit(); return b;
     },
 

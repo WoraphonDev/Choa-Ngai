@@ -101,6 +101,25 @@ export async function postOnce(path, body, as = path) {
   sent.delete(as);
   return r;
 }
+/** the answer never came: what that very request made, asked by its own key (server/lib/request-key.js) → { booking } or { tourBooking }, or null: it
+    made nothing. Throws when the server cannot be asked. as: what it was sent as (postOnce) */
+export async function askMade(as) {
+  const key = sent.get(as)?.key; if (!key) return null;
+  const r = await api(`/me/requests/${key}`);
+  if (!r.booking && !r.tourBooking) return null;
+  sent.delete(as);
+  return r;
+}
+/** the same, asked for up to about 4 seconds: the request may still be on its way. Cannot be asked at all: { code: 'unsure' } is thrown */
+export async function madeAfterAll(as) {
+  let asked = false;
+  for (const wait of [0, 1500, 2500]) {
+    if (wait) await new Promise((ok) => { setTimeout(ok, wait); });
+    try { const r = await askMade(as); if (r) return r; asked = true; } catch { asked = false; }
+  }
+  if (!asked) throw Object.assign(new Error('unsure'), { code: 'unsure' });
+  return null;
+}
 /** the answer never came but the booking says it was done: the same content asked for later is a new request */
 export const forgetOnce = (start) => { for (const k of sent.keys()) if (k.startsWith(start)) sent.delete(k); };
 
