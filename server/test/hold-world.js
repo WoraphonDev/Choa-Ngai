@@ -103,5 +103,5 @@ export async function world({ storage } = {}) {
     assert.deepEqual(nameless, [], 'in sys.audit_log with no word in src/apps/admin/audit-words.js');
     assert.equal(clashed, 0, 'deadlocks: see the order of locks in db/migrations/0126_one_lock_order.sql');
   };
-  return { sql, worker, owner, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, adminFor, close };
+  return { sql, worker, owner, auth, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, adminFor, close };
 }

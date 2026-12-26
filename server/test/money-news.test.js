@@ -11,7 +11,8 @@ import { SKIP } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
 let R, w, mock;
-before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R); });
+before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R);
+  await R.past((tx) => tx`update pay.book_runs set created_at = created_at - interval '1 day'`); });   // rounds other files began, some of them hours from now: over before any refund of this file is stopped
 after(async () => { if (SKIP) return; await R.close(); });
 /* what the tests before left is told of already, and long ago */
 const quiet = () => R.past(async (tx) => { await tx`update pay.team_alerts set sent_at = clock_timestamp() - interval '2 hours'`; await tx`update pay.undecided set told_at = coalesce(told_at, created_at), over_at = coalesce(over_at, created_at)`; });

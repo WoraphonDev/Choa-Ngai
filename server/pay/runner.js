@@ -7,6 +7,8 @@
      refunds   what is owed is given back (refunds.js)
      books     the provider's whole list against ours, once a day (books.js)
      stopped   money.collect_on off: open links are closed. Money that came in already is decided as ever
+   Each kind of work has rounds of its own (JOBS): what is slow or stuck of one kind holds up no other, and least of all what a traveller waits for. `told` and
+   `stopped` have connections of their own as well (front). Each says when it was last through (pay.runner_beats), and the team is told of one that is silent (0138).
    Every row is taken by moving its turn on (work_at, ask_at, next_attempt_at) with SKIP LOCKED: many copies share the work, and what a dead one
    had taken comes up again. One that fails waits longer each time, up to an hour, and the team hears of it: never given up, never in the way. */
 import { createBooks } from './books.js';
@@ -26,46 +28,49 @@ export function nextAsk(expiresAt, now, pending = false) {
   const end = new Date(expiresAt).getTime(), gone = (now - end) / 1000, next = ASKS.find((s) => s > gone + 1) ?? (Math.floor(gone / DAY) + 1) * DAY;
   return next > (pending ? PENDING_DAYS : KEEP_ASKING) * DAY ? null : new Date(end + next * 1000);
 }
+/** what a traveller waits for */
+const FRONT = ['told', 'stop'];
 const HEARD = ['charge.succeeded', 'charge.failed', 'payment_link.paid', 'refund.succeeded', 'refund.failed', 'transaction.created'];
 const BATCH = 10;
 
-export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, every = 5000, log = console, onQueued = () => {} }) {
+/** front: the connections of what cannot wait (pay/db.js) */
+export function createMoneyRunner({ worker, front = worker, pay, siteUrl, env = process.env, every = 5000, log = console, onQueued = () => {} }) {
   const links = createLinks({ worker, pay, siteUrl, log }), mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
-  const refunds = createRefunds({ worker, pay, onQueued });
+  const refunds = createRefunds({ worker, pay, onQueued }), heard = createRefunds({ worker: front, pay, onQueued });
   /** money that came in and could not be dealt with: the team hears of it two minutes after the first time, once, however long the next try is away (pay.tell_undecided) */
-  const waits = (about, e) => (e.waits ? null : (e.waits = worker`select pay.money_waits(${pay.provider}, ${pay.mode}, ${about}, ${codeOf(e)})`.catch(() => {})));
-  const take = async (charge) => { let did; try { did = await settle({ worker, pay, env }, charge); } catch (e) { await waits(charge.chargeId, e); throw e; } if (did !== 'decided') onQueued(); return did; };
+  const waits = (about, e, db) => (e.waits ? null : (e.waits = db`select pay.money_waits(${pay.provider}, ${pay.mode}, ${about}, ${codeOf(e)})`.catch(() => {})));
+  const take = async (charge, db = worker) => { let did; try { did = await settle({ worker: db, pay, env }, charge); } catch (e) { await waits(charge.chargeId, e, db); throw e; } if (did !== 'decided') onQueued(); return did; };
 
   const books = createBooks({ worker, pay, take });
 
   /* ---------- told ---------- */
-  const events = () => worker`update pay.provider_events set attempts = least(attempts + 1, 30000), next_attempt_at = clock_timestamp() + interval '1 minute'
-    where id in (select id from pay.provider_events where processed_at is null and next_attempt_at <= clock_timestamp() and event = any(${HEARD}) and ${mine(worker)} order by next_attempt_at, id limit ${BATCH} for update skip locked) returning *`;
+  const events = () => front`update pay.provider_events set attempts = least(attempts + 1, 30000), next_attempt_at = clock_timestamp() + interval '1 minute'
+    where id in (select id from pay.provider_events where processed_at is null and next_attempt_at <= clock_timestamp() and event = any(${HEARD}) and ${mine(front)} order by next_attempt_at, id limit ${BATCH} for update skip locked) returning *`;
   async function hear(e) {
     try {
       if (e.event !== 'charge.failed') await act(e);   // a try that failed: the link is still there for another
-      await worker`update pay.provider_events set processed_at = clock_timestamp(), last_error = null where id = ${e.id} and processed_at is null`;
+      await front`update pay.provider_events set processed_at = clock_timestamp(), last_error = null where id = ${e.id} and processed_at is null`;
     } catch (x) {
       const code = codeOf(x);
-      if (['charge.succeeded', 'payment_link.paid'].includes(e.event)) await waits(e.resourceId, x);
-      await worker`update pay.provider_events set last_error = ${code}, next_attempt_at = clock_timestamp() + make_interval(secs => ${waitFor(e.attempts)}) where id = ${e.id}`;
-      if (e.attempts >= STUCK) await stuck('pay.provider_events', e.id, { event: e.event, code });
+      if (['charge.succeeded', 'payment_link.paid'].includes(e.event)) await waits(e.resourceId, x, front);
+      await front`update pay.provider_events set last_error = ${code}, next_attempt_at = clock_timestamp() + make_interval(secs => ${waitFor(e.attempts)}) where id = ${e.id}`;
+      if (e.attempts >= STUCK) await stuck('pay.provider_events', e.id, { event: e.event, code }, front);
     }
   }
   async function act(e) {
     const charge = { chargeId: e.resourceId, amount: e.amount, method: e.method, paidAt: e.happenedAt, reference: e.referenceId, linkId: e.sourceId };
-    const [differs] = await worker`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`;
-    if (e.event.startsWith('refund.')) return refunds.hear(e, !!differs);
+    const [differs] = await front`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`;
+    if (e.event.startsWith('refund.')) return heard.hear(e, !!differs);
     /* an entry in their books: of these only a payment taken back through the bank is news (disputes.js). The rest was told of by its own message, and is in the day's books */
-    if (e.event === 'transaction.created') { const own = e.resourceId.startsWith(TAKEN_BACK); return e.resourceStatus === 'CHARGEBACK' ? hearDispute(worker, pay, { transactionId: own ? e.sourceId : e.resourceId, at: e.happenedAt, gross: Number(e.amount), linkId: own ? null : e.sourceId, reference: e.referenceId }, 'message') : null; }
+    if (e.event === 'transaction.created') { const own = e.resourceId.startsWith(TAKEN_BACK); return e.resourceStatus === 'CHARGEBACK' ? hearDispute(front, pay, { transactionId: own ? e.sourceId : e.resourceId, at: e.happenedAt, gross: Number(e.amount), linkId: own ? null : e.sourceId, reference: e.referenceId }, 'message') : null; }
     if (e.event === 'charge.succeeded') {
-      if (!differs && e.amount && e.method && e.happenedAt && await linkOf(worker, pay, charge)) return take(charge);
+      if (!differs && e.amount && e.method && e.happenedAt && await linkOf(front, pay, charge)) return take(charge, front);
     }
     const asked = e.event === 'payment_link.paid' ? { linkId: e.resourceId } : e.sourceId ? { linkId: e.sourceId } : { reference: e.referenceId };
-    if (!asked.linkId && !asked.reference && charge.method && charge.paidAt) return take(charge);   // nothing to ask by: it goes to a person as it is
+    if (!asked.linkId && !asked.reference && charge.method && charge.paidAt) return take(charge, front);   // nothing to ask by: it goes to a person as it is
     const found = (await pay.chargesOf(asked)).charges.filter((c) => c.status === 'SUCCEEDED' && (e.event === 'payment_link.paid' || c.chargeId === e.resourceId));
     if (!found.length) throw Object.assign(new Error('the provider does not show it yet'), { name: 'not_there_yet' });
-    for (const c of found) await take(c);
+    for (const c of found) await take(c, front);
   }
 
   /* ---------- links ---------- */
@@ -77,9 +82,10 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   const closing = async (l) => { if (await links.close(l) === 'closing') await again(l); };
   /** a link that nobody has the number of cannot be closed, and nobody was given its address: it ends by itself */
   const nameless = () => worker`update pay.fee_links set status = 'expired' where id in (select id from pay.fee_links where status = 'closing' and provider_link_id is null and expires_at < clock_timestamp() - interval '1 minute' and ${mine(worker)} limit 100 for update skip locked)`;
-  const stopped = () => worker.begin(async (tx) => {
-    if ((await tx`select pay.switch_on('money.collect_on') as is_on`)[0].isOn) return;
-    await tx`update pay.fee_links set status = 'closing', work_at = clock_timestamp(), work_tries = 0 where id in (select id from pay.fee_links where status in ('creating', 'open') and ${mine(tx)} order by id limit 500 for update skip locked)`;
+  const stopped = async () => { if ((await stopping())?.count) go('close', true); };   // and closed there now, not at the next round
+  const stopping = () => front.begin(async (tx) => {
+    if ((await tx`select pay.switch_on('money.collect_on') as is_on`)[0].isOn) return null;
+    return tx`update pay.fee_links set status = 'closing', work_at = clock_timestamp(), work_tries = 0 where id in (select id from pay.fee_links where status in ('creating', 'open') and ${mine(tx)} order by id limit 500 for update skip locked)`;
   });
 
   /* ---------- asking ---------- */
@@ -106,26 +112,45 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   }
 
   /* ---------- the rounds ---------- */
-  const stuck = (entityType, entityId, after) => worker.begin((tx) => tellTeam(tx, { action: 'payment.stuck', entityType, entityId, after, reason: 'งานเงินทำซ้ำหลายครั้งแล้วยังไม่สำเร็จ ระบบยังลองต่อ ต้องให้คนตรวจ' }));
-  let timer = null, running = null, more = false, ended = false;
-  const safe = async (what, fn) => { try { return await fn(); } catch (e) { log.error?.(`[payments] ${what}:`, codeOf(e)); return null; } };
-  /** all there is of one kind, two at a time: what is slow of one kind holds up no other */
-  const lane = async (what, claim, one, most = 20) => { for (let i = 0; i < most && !ended; i++) { const rows = await safe(what, claim); if (!rows?.length) return; const each = async () => { for (let r = rows.shift(); r; r = rows.shift()) await safe(what, () => one(r)); }; await Promise.all([each(), each()]); } };
-  const round = async () => {
-    await safe('stop', stopped);
-    await safe('plan', refunds.plan);
-    await Promise.all([lane('refund', refunds.toSend, refunds.send, 100), lane('refund sent', refunds.toFollow, refunds.follow), lane('refund lost', refunds.toSearch, refunds.search), lane('asked by the team', refunds.toCheck, refunds.check),
-      lane('message', events, hear), lane('link', () => turn('creating', worker`true`), making), lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), lane('ask', due, ask), safe('nameless', nameless), safe('books', books.step)]);
-    await safe('told', refunds.tell);
-    await safe('alerts', async () => { if ((await worker`select pay.send_alerts() as n`)[0].n) onQueued(); });
-    await safe('beat', () => worker`insert into pay.runner_beats (mode) values (${pay.mode}) on conflict (mode) do update set beat_at = clock_timestamp()`);
+  const stuck = (entityType, entityId, after, db = worker) => db.begin((tx) => tellTeam(tx, { action: 'payment.stuck', entityType, entityId, after, reason: 'งานเงินทำซ้ำหลายครั้งแล้วยังไม่สำเร็จ ระบบยังลองต่อ ต้องให้คนตรวจ' }));
+  let timer = null, running = null, ended = false;
+  const FAILED = Symbol('failed');
+  const safe = async (what, fn) => { try { return await fn(); } catch (e) { log.error?.(`[payments] ${what}:`, codeOf(e)); return FAILED; } };
+  /** through once more: written down at most every quarter of a minute, by whichever copy it was */
+  const beat = (job) => safe('beat', () => (FRONT.includes(job) ? front : worker)`insert into pay.runner_beats (mode, lane) values (${pay.mode}, ${job})
+    on conflict (mode, lane) do update set beat_at = clock_timestamp() where runner_beats.beat_at < clock_timestamp() - interval '15 seconds'`);
+  /** all there is of one kind, a batch at a time, two of it at once. A batch that is through is a round: a long queue is no silence. What could not even be asked for is none */
+  const lane = (what, claim, one, most = 20) => async (through) => {
+    for (let i = 0; i < most && !ended; i++) {
+      const rows = await safe(what, claim); if (rows === FAILED) return;
+      const each = async () => { for (let r = rows.shift(); r; r = rows.shift()) await safe(what, () => one(r)); }, some = rows.length > 0;
+      await Promise.all([each(), each()]); await through(); if (!some) return;
+    }
   };
-  const runOnce = () => (running ??= round().finally(() => { running = null; if (more && !ended) { more = false; runOnce(); } }));
+  const once = (what, fn) => async (through) => { if (await safe(what, fn) !== FAILED) await through(); };
+  const JOBS = {
+    told: lane('message', events, hear), stop: once('stop', stopped),
+    link: lane('link', () => turn('creating', worker`true`), making), close: lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), ask: lane('ask', due, ask), nameless: once('nameless', nameless),
+    plan: once('plan', refunds.plan), refund: lane('refund', refunds.toSend, refunds.send, 100), follow: lane('refund sent', refunds.toFollow, refunds.follow), search: lane('refund lost', refunds.toSearch, refunds.search), check: lane('asked by the team', refunds.toCheck, refunds.check),
+    books: once('books', books.step), tell: once('told', refunds.tell), alerts: once('alerts', async () => { if ((await worker`select pay.send_alerts() as n`)[0].n) onQueued(); }),
+  };
+  const now = new Map(), twice = new Set();
+  /** one kind, never twice at once here · asked for while it runs: once more after it, when `more` */
+  const go = (job, more = false) => {
+    if (now.has(job)) { if (more) twice.add(job); return now.get(job); }
+    const p = JOBS[job](() => beat(job)).finally(() => { now.delete(job); if (twice.delete(job) && !ended) go(job); });
+    now.set(job, p); return p;
+  };
+  const rest = Object.keys(JOBS).filter((j) => !['stop', 'plan', 'tell', 'alerts'].includes(j));
+  /** all of it once, each after what it comes of, for whoever waits for the end (the tests): the rounds of start() wait for nothing */
+  const all = async () => { await go('stop'); await go('plan'); await Promise.all(rest.map((j) => go(j))); await go('tell'); await go('alerts'); };
+  const runOnce = () => (running ??= all().finally(() => { running = null; }));
+  const rounds = () => { if (!ended) for (const job of Object.keys(JOBS)) go(job); };
   return {
-    links, runOnce,
+    links, runOnce, jobs: Object.keys(JOBS),
     /** there is something to do now */
-    nudge() { if (ended) return; if (running) more = true; else runOnce(); },
-    start() { timer = setInterval(runOnce, every); timer.unref?.(); runOnce(); },
-    async stop() { ended = true; clearInterval(timer); await running; },
+    nudge() { if (!ended) for (const job of Object.keys(JOBS)) go(job, true); },
+    start() { timer = setInterval(rounds, every); timer.unref?.(); rounds(); },
+    async stop() { ended = true; clearInterval(timer); await running; await Promise.all(now.values()); },
   };
 }
