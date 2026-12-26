@@ -24,20 +24,23 @@ export const REASONS = {
 const PRETEND = ['จ่ายจำลอง', 'ไม่มีเงินจริง จึงไม่มีอะไรให้คืน', ''];
 const age = (d) => { const h = (Date.now() - new Date(d)) / 36e5; return h < 1 ? 'ไม่ถึง 1 ชม.' : h < 48 ? `${Math.floor(h)} ชม.` : `${Math.floor(h / 24)} วัน`; };
 
+const whole = (t) => esc(t).replaceAll(' ', '\u00a0');   // on one line, on a phone too
+
 export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'เงินที่ต้องคืน', sub: 'ค่าจองที่ต้องคืนลูกค้า และรายการที่ระบบส่งเองไม่ได้' }),
-  body: () => '<div data-refunds><p class="cn-loading">กำลังโหลด…</p></div>',
+  body: () => '<div class="cn-drafts" data-refunds><p class="cn-loading">กำลังโหลด…</p></div>',
   mount(el) {
     const out = el.querySelector('[data-refunds]'); let open = true;
     const load = async () => {
       let d; try { d = await adm('/refunds'); } catch (e) { if (open) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', problem(e), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; }
       if (!open) return;
       const t = d.totals, row = (x) => { const [label, why, tone] = x.state === 'pretend' ? PRETEND : REASONS[x.reason] ?? [x.reason, '', 'bad'];
-        return `<tr><td>${C.tag(label, tone)}<br><small class="cn-muted">${esc(why)}</small></td><td>${satang(x.amount)}</td><td>${age(x.since)}<br><small class="cn-muted">${when(x.since)}</small></td>
-          <td>${x.ref ? `<a href="#/bookings/${esc(x.ref)}" class="cn-mono">${esc(x.ref)}</a><br><small class="cn-muted">${esc(x.shop)}</small>` : '<span class="cn-muted">ไม่รู้ว่าเป็นของการจองไหน</span>'}</td></tr>`; };
+        return `<tr><td>${C.tag(label, tone)}<br><small class="cn-muted">${esc(why)}</small></td>
+          <td><b>${satang(x.amount)}</b><br>${x.ref ? `<a href="#/bookings/${esc(x.ref)}" class="cn-mono">${esc(x.ref)}</a><br><small class="cn-muted">${esc(x.shop)}</small>` : '<span class="cn-muted">ไม่รู้ว่าเป็นของการจองไหน</span>'}</td>
+          <td>${whole(age(x.since))}<br><small class="cn-muted">${whole(when(x.since))}</small></td></tr>`; };
       out.innerHTML = `<div class="gk-kpis">${C.kpi('ต้องคืนทั้งหมด', satang(t.owed))}${C.kpi('คืนแล้ว', satang(t.done))}${C.kpi('กำลังคืน', satang(t.going))}${C.kpi('ยังส่งไม่ได้', satang(t.stuck))}</div>
         ${d.sending ? '' : `<div class="cn-warnbox">${icon('alert')}<span><b>หยุดเงินออกอยู่</b> รายการที่ต้องคืนยังจดไว้ครบแต่ไม่ถูกส่ง · เปิดได้ที่ <a href="#/settings">ค่าตั้งค่ากลาง</a></span></div>`}
-        <section class="gk-card"><h2 class="cn-h3">ยังส่งไม่ได้</h2>${d.items.length ? `<div class="gk-table-wrap"><table class="gk-table"><thead><tr><th>เหตุผล</th><th>ยอด</th><th>ค้างมา</th><th>การจอง</th></tr></thead><tbody>${d.items.map(row).join('')}</tbody></table></div>`
+        <section class="gk-card"><h2 class="cn-h3">ยังส่งไม่ได้</h2>${d.items.length ? `<div class="gk-table-wrap"><table class="gk-table"><thead><tr><th>เหตุผล</th><th>ยอดและการจอง</th><th>ค้างมา</th></tr></thead><tbody>${d.items.map(row).join('')}</tbody></table></div>`
           : C.empty('check', 'ไม่มีรายการค้าง', 'เงินที่ต้องคืนถูกส่งแล้วหรือกำลังส่ง')}
         ${d.more ? `<p class="cn-muted">ยังมีอีก ${d.more} รายการ แสดงที่ค้างนานสุดก่อน</p>` : ''}${t.pretend ? `<p class="cn-muted">ในยอดที่ต้องคืนทั้งหมดมีที่จ่ายจำลอง ${satang(t.pretend)} ไม่มีเงินจริง</p>` : ''}</section>`;
     };
