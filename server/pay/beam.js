@@ -28,7 +28,7 @@ const LINK = ['ACTIVE', 'PAID', 'EXPIRED', 'DISABLED', 'VOIDED', 'REFUNDED'], DO
 /* what can go back (refunds/refunds): part of it for a card only; every other way not named here, not at all */
 const REFUNDABLE = { CARD: 'part', CARD_INSTALLMENTS: 'full', QR_PROMPT_PAY: 'full', ALIPAY: 'full', WECHAT_PAY: 'full' };
 
-const ID = /^[A-Za-z0-9_-]{4,100}$/, UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, CODE = /^[A-Z][A-Z0-9_]{1,59}$/;
+const ID = /^[A-Za-z0-9_-]{4,100}$/, UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, CODE = /^[A-Z][A-Z0-9_]{1,59}$/, EVENT = /^[a-z_]{2,40}\.[a-z_]{2,40}$/;
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const ours = (x) => (typeof x === 'string' && UUID.test(x) ? x : null);   // a reference that is not one of ours is none
@@ -86,11 +86,11 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
   /* ---------- checking what goes out and what comes back ---------- */
   const need = (command, ok, code) => { if (!ok) throw new PayError('refused', code, { command }); };   // stopped here: nothing was sent
   const keyed = (command, key) => need(command, typeof key === 'string' && /^[\x21-\x7e]{16,255}$/.test(key), 'no_key');
-  const is = (command, ok) => { if (!ok) throw new PayError('unknown', 'bad_answer', { command }); };
-  const idOf = (c, x) => { is(c, typeof x === 'string' && ID.test(x)); return x; };
-  const satang = (c, x, least = 1) => { is(c, Number.isSafeInteger(x) && x >= least); return x; };
-  const timeOf = (c, x) => { is(c, typeof x === 'string' && TIME.test(x) && !Number.isNaN(Date.parse(x))); return new Date(x); };
-  const mine = (c, x) => is(c, isObject(x) && x.merchantId === merchantId);
+  const is = (command, ok, why = 'shape') => { if (!ok) throw new PayError('unknown', 'bad_answer', { command, about: { why } }); };   // why: which part of it, in a word of ours
+  const idOf = (c, x) => { is(c, typeof x === 'string' && ID.test(x), 'id'); return x; };
+  const satang = (c, x, least = 1) => { is(c, Number.isSafeInteger(x) && x >= least, 'amount'); return x; };
+  const timeOf = (c, x) => { is(c, typeof x === 'string' && TIME.test(x) && !Number.isNaN(Date.parse(x)), 'time'); return new Date(x); };
+  const mine = (c, x) => { is(c, isObject(x)); is(c, x.merchantId === merchantId, 'merchant'); }, thb = (c, x) => is(c, x === 'THB', 'currency');
   const failure = (x) => (typeof x === 'string' && CODE.test(x) ? x : null);
 
   function payUrl(c, url, linkId) {
@@ -101,26 +101,26 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
   }
   function chargeOf(c, x) {
     mine(c, x);
-    is(c, DONE.includes(x.status) && x.currency === 'THB');
+    is(c, DONE.includes(x.status), 'status'); thb(c, x.currency);
     const method = x.paymentMethod?.paymentMethodType;
-    is(c, typeof method === 'string' && /^[A-Z_]{2,40}$/.test(method));
+    is(c, typeof method === 'string' && /^[A-Z_]{2,40}$/.test(method), 'method');
     return { chargeId: idOf(c, x.chargeId), status: x.status, amount: satang(c, x.amount), reference: ours(x.referenceId), linkId: x.source === 'PAYMENT_LINK' ? idOf(c, x.sourceId) : null,
       method, refundable: Object.hasOwn(REFUNDABLE, method) ? REFUNDABLE[method] : 'none', paidAt: x.status === 'SUCCEEDED' ? timeOf(c, x.transactionTime) : null, failureCode: x.status === 'FAILED' ? failure(x.failureCode) : null };
   }
   function refundOf(c, x) {
     mine(c, x);
-    is(c, DONE.includes(x.status) && x.currency === 'THB');
+    is(c, DONE.includes(x.status), 'status'); thb(c, x.currency);
     const reason = typeof x.refundReason === 'string' && x.refundReason.startsWith(REASON) ? x.refundReason.slice(REASON.length) : null;
     return { providerRefundId: idOf(c, x.refundId), status: x.status, chargeId: idOf(c, x.chargeId), amount: satang(c, x.amount), refundId: ours(reason), failureCode: x.status === 'FAILED' ? failure(x.failureCode) : null };
   }
   function linkOf(c, x) {
     mine(c, x);
-    is(c, LINK.includes(x.status) && isObject(x.order) && x.order.currency === 'THB');
+    is(c, LINK.includes(x.status), 'status'); is(c, isObject(x.order)); thb(c, x.order.currency);
     return { linkId: idOf(c, x.paymentLinkId), status: x.status, amount: satang(c, x.order.netAmount), reference: ours(x.order.referenceId), expiresAt: x.expiresAt == null ? null : timeOf(c, x.expiresAt) };
   }
   function transactionOf(c, x) {
     mine(c, x);
-    is(c, x.currency === 'THB' && typeof x.transactionType === 'string' && /^[A-Z_]{2,40}$/.test(x.transactionType));   // a new type is a row to look at, not trouble
+    thb(c, x.currency); is(c, typeof x.transactionType === 'string' && /^[A-Z_]{2,40}$/.test(x.transactionType), 'type');   // a new type is a row to look at, not trouble
     const n = (v) => satang(c, v, -Number.MAX_SAFE_INTEGER);
     return { transactionId: idOf(c, x.transactionId), type: x.transactionType, gross: n(x.grossAmount), fee: n(x.feeAmount), vat: n(x.vatAmount), net: n(x.netAmount), reference: ours(x.referenceId),
       linkId: x.chargeSource === 'PAYMENT_LINK' ? idOf(c, x.sourceId) : null, at: timeOf(c, x.transactionTime) };
@@ -129,7 +129,7 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
 
   /* ---------- the commands ---------- */
   const webUrl = (x) => { try { return ['https:', 'http:'].includes(new URL(x).protocol); } catch { return false; } };
-  return Object.freeze({
+  const commands = {
     async createLink({ reference, key, amount, expiresAt, description = '', returnUrl } = {}) {
       const c = 'createLink', until = new Date(expiresAt ?? NaN);
       keyed(c, key); need(c, !!ours(reference), 'reference'); need(c, Number.isSafeInteger(amount) && amount >= 100, 'amount');   // 1 baht is the least Beam takes
@@ -154,14 +154,26 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     },
     async chargesOf({ linkId, reference } = {}) {
       const c = 'chargesOf'; need(c, linkId ? ID.test(linkId) : !!ours(reference), 'which');
-      const which = linkId ? { source_in: 'PAYMENT_LINK', sourceId: linkId } : { referenceId: reference }, all = new Map();
-      for (let i = 0; i < PAGES; i++) {
-        const { rows, total } = listOf(c, await ask(c, 'GET', `charges?${new URLSearchParams({ ...which, limit: PAGE, offset: i * PAGE })}`, { want: 200 }), chargeOf);
-        for (const x of rows) { is(c, linkId ? x.linkId === linkId : x.reference === reference); all.set(x.chargeId, x); }
-        if (all.size >= total) return [...all.values()];
-        if (!rows.length) break;
+      const which = linkId ? { source_in: 'PAYMENT_LINK', sourceId: linkId } : { referenceId: reference }, charges = new Map(), odd = new Map();
+      let nameless = 0, pages = 0, whole = false;
+      /* one row that is not right does not hide the others. It is only passed over when it says itself that no money came in by it */
+      const take = (x) => {
+        const id = isObject(x) && typeof x.chargeId === 'string' && ID.test(x.chargeId) ? x.chargeId : null;
+        try { const y = chargeOf(c, x); is(c, linkId ? y.linkId === linkId : y.reference === reference); charges.set(y.chargeId, y); odd.delete(id); } catch {
+          if (id && charges.has(id)) return;
+          const kind = isObject(x) && (x.status === 'PENDING' || x.status === 'FAILED') ? 'unread' : 'doubtful';
+          odd.set(id ?? `nameless ${nameless++}`, kind);
+        }
+      };
+      for (let i = 0; i < PAGES && !whole; i++) {
+        const { data, totalCount } = await ask(c, 'GET', `charges?${new URLSearchParams({ ...which, limit: PAGE, offset: i * PAGE })}`, { want: 200 });
+        is(c, Array.isArray(data) && Number.isSafeInteger(totalCount) && totalCount >= data.length); data.forEach(take);
+        pages++; whole = charges.size + odd.size >= totalCount;
+        if (!data.length) break;
       }
-      throw new PayError('unknown', 'list_not_whole', { command: c });   // half a list would say that a payment is not there
+      if (!whole || (nameless && pages > 1)) throw new PayError('unknown', 'list_not_whole', { command: c });   // half a list would say that a payment is not there. A row with no number, over more than one page, may be one seen twice: the same
+      const count = (kind) => [...odd.values()].filter((k) => k === kind).length, all = [...charges.values()], doubtful = count('doubtful');
+      return { charges: all, paid: all.some((x) => x.status === 'SUCCEEDED') ? 'yes' : doubtful ? 'unknown' : 'no', unread: count('unread'), doubtful };
     },
     async refund({ chargeId, amount, refundId, key } = {}) {
       const c = 'refund'; keyed(c, key); need(c, ID.test(chargeId ?? ''), 'charge_id'); need(c, Number.isSafeInteger(amount) && amount > 0, 'amount'); need(c, !!ours(refundId), 'refund_id');
@@ -179,7 +191,8 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
 
     /** a message from Beam. body: the bytes as they came (Buffer), before anything read them · headers: a Headers. The signature is over
         the body alone: the event's name beside it is not signed, so the body has to bear it out; nor is a time, so an old message
-        can come again and the caller keeps what it has seen. → { event, known, resourceId, bodySha256, … } */
+        can come again and the caller keeps what it has seen. → { event, known, resourceId, bodySha256, … }
+        Signed and not to be read: a PayError with about { event, bodySha256, why }, the event's name only when it looks like one */
     readWebhook({ body, headers } = {}) {
       const c = 'readWebhook', no = (code) => new PayError('refused', code, { command: c });
       if (!keys.length) throw no('no_key');
@@ -190,18 +203,24 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
       for (const key of keys) right = timingSafeEqual(createHmac('sha256', key).update(body).digest(), given) || right;   // every key each time
       if (!right) throw no('bad_signature');
       const event = String(headers.get('x-beam-event') ?? ''), bodySha256 = createHash('sha256').update(body).digest('hex');
-      if (!/^[a-z_]{2,40}\.[a-z_]{2,40}$/.test(event)) throw new PayError('unknown', 'bad_answer', { command: c });
-      let x = null;
-      try { x = JSON.parse(Buffer.from(body).toString('utf8')); } catch { /* seen by the readers below */ }
-      mine(c, x);
-      const says = (status) => is(c, x.status === status), out = (resourceId, more) => ({ event, known: true, resourceId, bodySha256, ...more });
-      switch (event) {
-        case 'charge.succeeded': case 'charge.failed': { says(event === 'charge.succeeded' ? 'SUCCEEDED' : 'FAILED'); const y = chargeOf(c, x); return out(y.chargeId, y); }
-        case 'refund.succeeded': case 'refund.failed': { says(event === 'refund.succeeded' ? 'SUCCEEDED' : 'FAILED'); const y = refundOf(c, x); return out(y.providerRefundId, y); }
-        case 'payment_link.paid': { const y = linkOf(c, x); return out(y.linkId, y); }   // no number of the payment in it: chargesOf has it
-        case 'transaction.created': { const y = transactionOf(c, x); return out(y.transactionId, y); }
-        default: return { event, known: false, bodySha256 };
+      try { return readSigned(c, event, body, bodySha256); } catch (e) {
+        throw new PayError('unknown', 'bad_answer', { command: c, about: { event: EVENT.test(event) ? event : null, bodySha256, why: e.about?.why ?? 'shape' } });
       }
     },
-  });
+  };
+  function readSigned(c, event, body, bodySha256) {
+    is(c, EVENT.test(event), 'event');
+    let x = null;
+    try { x = JSON.parse(Buffer.from(body).toString('utf8')); } catch { /* seen by the readers below */ }
+    mine(c, x);
+    const says = (status) => is(c, x.status === status, 'status'), out = (resourceId, more) => ({ event, known: true, resourceId, bodySha256, ...more });
+    switch (event) {
+      case 'charge.succeeded': case 'charge.failed': { says(event === 'charge.succeeded' ? 'SUCCEEDED' : 'FAILED'); const y = chargeOf(c, x); return out(y.chargeId, y); }
+      case 'refund.succeeded': case 'refund.failed': { says(event === 'refund.succeeded' ? 'SUCCEEDED' : 'FAILED'); const y = refundOf(c, x); return out(y.providerRefundId, y); }
+      case 'payment_link.paid': { const y = linkOf(c, x); return out(y.linkId, y); }   // no number of the payment in it: chargesOf has it
+      case 'transaction.created': { const y = transactionOf(c, x); return out(y.transactionId, y); }
+      default: return { event, known: false, bodySha256 };
+    }
+  }
+  return Object.freeze(Object.defineProperties(commands, { provider: { value: 'beam' }, mode: { value: mode } }));   // whose it is and which money, for what is written down
 }

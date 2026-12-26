@@ -3,11 +3,16 @@
      createLink({ reference, key, amount, expiresAt, description, returnUrl })   → { linkId, url }   url is left out of anything printed
      readLink(linkId)                             → { linkId, status, amount, reference, expiresAt }
      disableLink(linkId, { key })                 → { accepted: true }   asked for: readLink says when it is so
-     chargesOf({ linkId } or { reference })       → every try at paying: [{ chargeId, status, amount, reference, linkId, method, refundable, paidAt, failureCode }]
+     chargesOf({ linkId } or { reference })       → every try at paying: { charges: [{ chargeId, status, amount, reference, linkId, method, refundable, paidAt, failureCode }], paid, unread, doubtful }
+       paid        'yes', 'no', or 'unknown': the only word on whether money came in. "no" is never said while a row is doubtful, so an empty
+                   list of payments alone means nothing
+       doubtful    how many rows say that money came in, or do not say, and cannot be read: with "yes" too there may be more. A person looks
+       unread      how many could not be read and say themselves that nothing came in by them (still waiting, or failed)
      refund({ chargeId, amount, refundId, key })  → { providerRefundId }   asked for, not done
      readRefund(providerRefundId)                 → { providerRefundId, status, chargeId, amount, refundId, failureCode }
      transactions({ reference, offset, limit })   → { rows, total }
      readWebhook({ body, headers })               → { event, … } of a message with a right signature
+   and they carry two words of their own, provider and mode, for what is written down about them.
    Amounts are satang; reference and refundId are our own ids, and come back with what they were sent with.
    key: against doing it twice. The caller makes it and writes it down before asking. No command makes one, and none asks
    twice by itself.

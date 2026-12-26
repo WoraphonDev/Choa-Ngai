@@ -86,6 +86,11 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
     for (const p of ['/guide/', '/guide/index.html']) assert.equal((await get(p)).h.link, `<https://site.localhost:${port}/guide/>; rel="canonical"`);
   });
 
+  it('what the payment provider and a shop’s PMS send is taken at the main address, and not at the shops’ or the back office’s', async () => {
+    const send = (host, path) => new Promise((ok, no) => { http.request({ host: '127.0.0.1', port, path, method: 'POST', headers: { host: `${host}:${port}`, 'content-length': 2 } }, (r) => { let text = ''; r.on('data', (d) => { text += d; }).on('end', () => ok([r.statusCode, text])); }).on('error', no).end('{}'); });
+    for (const p of ['/api/webhooks/payments', '/api/webhooks/pms/x']) { assert.deepEqual(await send('site.localhost', p), [200, `API ${p}`]); for (const h of ['partner.localhost', 'admin.localhost']) assert.deepEqual(await send(h, p), [404, ''], `${h} ${p}`); }
+  });
+
   it('what moved says where to', async () => {
     for (const [p, status, to] of [['/guide', 301, '/guide/'], ['/index.html', 301, '/'], ['/guide?x=1', 301, '/guide/?x=1'], ['/index.html?lang=en&a=1', 301, '/?lang=en&a=1'], ['/partner', 302, 'https://partner.example.com/'], ['/partner/', 302, 'https://partner.example.com/'], ['/admin', 302, `https://admin.localhost:${port}/admin/`], ['/admin/', 302, `https://admin.localhost:${port}/admin/`]]) {
       const r = await get(p);

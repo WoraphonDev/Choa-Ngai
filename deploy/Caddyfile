@@ -197,6 +197,10 @@ Disallow: /
 
 http://{$ADMIN_HOST} {
 	import safety
+	# what the payment provider and shops' PMS send goes to the main address
+	handle /api/webhooks/* {
+		respond 404
+	}
 	handle /api/admin/* {
 		reverse_proxy admin:8789
 	}
