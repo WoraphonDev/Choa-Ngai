@@ -38,7 +38,7 @@ T('two of the same amount: both go, and the number of the first closes the first
   const b = await over(), one = await extra(b, 30), two = await extra(b, 30); await turn(one); await R.end(b); mock.take(); await turn(two); await finish(b); await done(b, 3000, 3000);
   /* neither has its answer; what is there is the first's */
   for (const known of [false, true]) {
-    const c = await over(), x = await extra(c, 30), y = await extra(c, 30); await lost(c, x, 'after'); await R.past((tx) => tx`update pay.fee_refund_sends set status = 'unknown', first_sent_at = now() - interval '13 hours', attempts = 1, doubt = true where id = ${y}`);
+    const c = await over(), x = await extra(c, 30), y = await extra(c, 30); await lost(c, x, 'after'); await R.past((tx) => tx`update pay.fee_refund_sends set status = 'unknown', first_sent_at = now() - interval '13 hours', attempts = 1, doubt = true, doubt_try = 1 where id = ${y}`);
     await R.end(c); mock.take(); const n = number(c, x); assert.ok(n); if (known) { assert.equal((await check(x, { number: n })).outcome, 'found'); }
     assert.equal((await check(y, { number: n })).outcome, 'used'); assert.deepEqual([(await row(x)).status, (await row(x)).providerRefundId, (await row(y)).status, (await row(y)).providerRefundId], ['succeeded', n, 'unknown', null]);
     /* and it does not keep the second from being said not to have gone back */

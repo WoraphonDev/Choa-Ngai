@@ -40,6 +40,17 @@ ALTER TABLE pay.fee_refund_sends ALTER COLUMN debt_id SET NOT NULL,
   ADD CONSTRAINT fee_refund_sends_debt CHECK (debt_id = coalesce(fee_refund_id, part_refund_id, debt_id));
 COMMENT ON COLUMN pay.fee_refund_sends.debt_id IS 'หนี้เรื่องไหน ฐานข้อมูลใส่ให้: fee_refund_id หรือ part_refund_id หรือเลขของรายการแรก · รายการที่ลองใหม่ได้ค่าของรายการเดิม · 2 รายการเป็นหนี้เดียวกันเมื่อค่านี้เท่ากันเท่านั้น';
 
+/* ใส่ให้ทุกแถวที่เพิ่ม ไม่ว่าใครเพิ่มและส่งค่าอะไรมา (ALWAYS) */
+CREATE FUNCTION pay.set_debt() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  NEW.debt_id := coalesce((SELECT o.debt_id FROM pay.fee_refund_sends o WHERE o.id = NEW.retry_of), NEW.fee_refund_id, NEW.part_refund_id, NEW.id);
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION pay.set_debt() FROM PUBLIC;
+COMMENT ON FUNCTION pay.set_debt() IS 'รายการคืนนี้เป็นหนี้เรื่องไหน (0145)';
+CREATE TRIGGER fee_refund_sends_3_debt BEFORE INSERT ON pay.fee_refund_sends FOR EACH ROW EXECUTE FUNCTION pay.set_debt();
+ALTER TABLE pay.fee_refund_sends ENABLE ALWAYS TRIGGER fee_refund_sends_3_debt;
+
 -- ---------- 2) ----------
 /* แก้เฉพาะข้อความที่เกี่ยวบนฉบับที่ใช้อยู่ ไม่ตรงกับที่คาดไว้ก็หยุด (0143) */
 DO $do$
@@ -47,15 +58,8 @@ DECLARE
   f record; d text; n text;
 BEGIN
   FOR f IN SELECT * FROM (VALUES
-    (1, 'pay.refund_rules()', $a$    NEW.part_refund_id := r.part_refund_id;
-$a$, $a$    NEW.part_refund_id := r.part_refund_id; NEW.debt_id := r.debt_id;
-$a$),
-    (2, 'pay.refund_rules()', $a$  IF NEW.retry_of IS NOT NULL THEN
-$a$, $a$  NEW.debt_id := coalesce(NEW.fee_refund_id, NEW.part_refund_id, NEW.id);
-  IF NEW.retry_of IS NOT NULL THEN
-$a$),
-    (3, 'pay.refund_found(uuid)', $a$(x.fee_charge_id, x.amount, x.fee_refund_id, x.part_refund_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.fee_refund_id, s.part_refund_id)$a$, $a$(x.fee_charge_id, x.amount, x.debt_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.debt_id)$a$),
-    (4, 'pay.not_refunded(uuid, uuid, text)', $a$(o.fee_refund_id, o.part_refund_id) IS DISTINCT FROM (s.fee_refund_id, s.part_refund_id)$a$, $a$o.debt_id <> s.debt_id$a$)
+    (1, 'pay.refund_found(uuid)', $a$(x.fee_charge_id, x.amount, x.fee_refund_id, x.part_refund_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.fee_refund_id, s.part_refund_id)$a$, $a$(x.fee_charge_id, x.amount, x.debt_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.debt_id)$a$),
+    (2, 'pay.not_refunded(uuid, uuid, text)', $a$(o.fee_refund_id, o.part_refund_id) IS DISTINCT FROM (s.fee_refund_id, s.part_refund_id)$a$, $a$o.debt_id <> s.debt_id$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
