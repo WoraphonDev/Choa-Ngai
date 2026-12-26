@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { again, clashed } from '../lib/db-again.js';
 import { createRefunds, planRefunds } from '../pay/refunds.js';
 import { settle } from '../pay/settle.js';
-import { SKIP } from './hold-world.js';
+import { SKIP, today } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
 let R, w, mock, db, holder, a, b2;
@@ -18,9 +18,11 @@ const as = (u, fn) => db.begin(async (tx) => { await tx`select set_config('app.u
 const last = async (b) => (await R.sends(b)).at(-1), plan = (b) => w.owner`select pay.plan_refund(id) from booking.fee_refunds where booking_id = ${b.id}`;
 const past = (id, set) => R.past((tx) => tx`update pay.fee_refund_sends set ${tx(set)} where id = ${id}`);
 const chargeOf = async (b) => (await w.owner`select c.* from pay.fee_charges c where c.charge_id = ${b.chargeId}`)[0];
+/** what goes under the cap is counted on its day (pay.reserve_refund): given back from there when it fails */
+const counted = (day, amount) => R.past((tx) => tx`insert into pay.refund_days (mode, day, auto_amount) values ('mock', ${day}, ${amount}) on conflict (mode, day) do update set auto_amount = pay.refund_days.auto_amount + ${amount}`);
 /** a refund of its own in this state */
-const send = (set) => async () => { const b = await R.owed(); await plan(b); const s = await last(b); if (set) await past(s.id, typeof set === 'function' ? set(b) : set); return { b, id: s.id }; };
-const waiting = send({ status: 'needs_approval', queued_at: new Date() }), sending = send({ status: 'sending', attempts: 1, doubt: true, doubt_try: 1, authorised_via: 'cap', authorised_at: new Date(), cap_day: new Date(), first_sent_at: new Date() });
+const send = (set) => async () => { const b = await R.owed(); await plan(b); const s = await last(b); const to = typeof set === 'function' ? set(b) : set; if (to) await past(s.id, to); if (to?.cap_day) await counted(to.cap_day, s.amount); return { b, id: s.id }; };
+const waiting = send({ status: 'needs_approval', queued_at: new Date() }), sending = send(() => ({ status: 'sending', attempts: 1, doubt: true, doubt_try: 1, authorised_via: 'cap', authorised_at: new Date(), cap_day: today(), first_sent_at: new Date() }));
 const stopped = send({ stop_reason: 'failed_three' }), old = async () => { const x = await send()(); await R.paidDaysAgo(x.b, 90); return x; };
 const review = async () => { const b = await R.booking(), id = await R.opened(b); b.chargeId = mock.pay(id); const [m] = mock.take(); await R.send(mock.sign('charge.succeeded', JSON.stringify({ ...JSON.parse(m.body), amount: 2900 }))); await R.runner.runOnce(); assert.equal((await chargeOf(b)).outcome, 'review'); return { b }; };
 const late = async () => { const b = await R.paid(); await w.owner`update booking.bookings set free_cancel_until = now() - interval '1 hour' where id = ${b.id}`; await R.cancel(b); return { b }; };
@@ -41,7 +43,7 @@ const DOES = {
   note_dispute: [send(), async (x) => w.worker`select pay.note_dispute(${(await chargeOf(x.b)).id}, 'x|1|3000')`],
   'the answer of the provider': [sending, async (x) => createRefunds({ worker: w.worker, pay: { ...R.pay, readRefund: async () => ({ providerRefundId: no(x.b), status: 'PENDING', chargeId: x.b.chargeId, amount: 3000, refundId: x.id }) } }).follow({ ...await last(x.b), providerRefundId: no(x.b) })],
   'a refund not of ours': [send(), (x) => createRefunds({ worker: w.worker, pay: R.pay }).hear({ id: null, resourceId: no(x.b), resourceStatus: 'SUCCEEDED', sourceId: x.b.chargeId, amount: 3000, referenceId: '00000000-0000-7000-8000-000000000001' }, false)],
-  'the traveller is told': [send((b) => ({ status: 'succeeded', authorised_via: 'cap', authorised_at: new Date(), cap_day: new Date(), first_sent_at: new Date(), finished_at: new Date(), provider_refund_id: no(b) })), () => createRefunds({ worker: w.worker, pay: R.pay }).tell()],
+  'the traveller is told': [send((b) => ({ status: 'succeeded', authorised_via: 'cap', authorised_at: new Date(), cap_day: today(), first_sent_at: new Date(), finished_at: new Date(), provider_refund_id: no(b) })), () => createRefunds({ worker: w.worker, pay: R.pay }).tell()],
   approve_refund: [waiting, (x) => as(b2, (tx) => tx`select pay.approve_refund(${x.id}, ${WHY})`)],
   approve_alone: [owned, (x) => as(a, (tx) => tx`select pay.approve_alone(${x.ask}, ${x.session}, ${WHY})`)],
   refund_review: [review, async (x) => { const c = await chargeOf(x.b); return as(b2, (tx) => tx`select pay.refund_review(${c.id}, ${c.amount}, ${WHY})`); }],
@@ -134,7 +136,7 @@ T(`the same payment told of again while it is planned, sent and replaced, ${ROUN
 T(`the day's books say that a payment and a refund of it are missing, and let go of what was stopped for it, while its refunds are at work, ${ROUNDS} times: no deadlock`, async () => {
   await R.foreign(); const count = async () => (await w.owner`select deadlocks::int as n from pg_stat_database where datname = current_database()`)[0].n, was = await count(), { connect } = await import('../db.js'), pool = connect(process.env.DATABASE_WORKER_URL, { max: 12 }), all = [];
   /* each payment has a refund that went through, which the books do not have, and another that is stopped */
-  for (let i = 0; i < 5; i++) { const b = await R.owed(); await plan(b); const s = await last(b), c = await chargeOf(b); await R.past(async (tx) => { await tx`update pay.fee_charges set paid_at = now() - interval '3 hours', created_at = now() - interval '3 hours' where id = ${c.id}`; await tx`update pay.fee_refund_sends set status = 'succeeded', amount = 1000, authorised_via = 'cap', authorised_at = now(), cap_day = current_date, first_sent_at = now() - interval '3 hours', finished_at = now() - interval '2 hours', provider_refund_id = ${no(b)} where id = ${s.id}`;
+  for (let i = 0; i < 5; i++) { const b = await R.owed(); await plan(b); const s = await last(b), c = await chargeOf(b); await R.past(async (tx) => { await tx`update pay.fee_charges set paid_at = now() - interval '3 hours', created_at = now() - interval '3 hours' where id = ${c.id}`; await tx`update pay.fee_refund_sends set status = 'succeeded', amount = 1000, authorised_via = 'cap', authorised_at = now(), cap_day = pay.today(), first_sent_at = now() - interval '3 hours', finished_at = now() - interval '2 hours', provider_refund_id = ${no(b)} where id = ${s.id}`;
       const [n] = await tx`insert into pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, reason, amount) values (${s.provider}, ${s.mode}, ${c.id}, ${b.id}, 'cancelled', 2000) returning id`; all.push({ b, c: c.id, id: n.id }); }); }
   for (let round = 0; round < ROUNDS; round++) {
     const day = `${1000 + round}-01-01`, [run] = await R.past((tx) => tx`insert into pay.book_runs (provider, mode, day, status) values ('beam', 'mock', ${day}, 'matching') returning id`); await R.past(async (tx) => { await tx`delete from pay.book_diffs`; await tx`update pay.fee_refund_sends set status = 'planned', stop_reason = ${round % 2 ? 'not_received' : null}, authorised_via = null, authorised_at = null, cap_day = null, first_sent_at = null, attempts = 0, doubt = false, doubt_try = null, updated_at = now() - interval '1 day' where id = any(${all.map((x) => x.id)})`; });

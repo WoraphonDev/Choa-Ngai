@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { SKIP } from './hold-world.js';
+import { SKIP, today } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
 let R, w, mock, db, a, b2, sup, ta, tb, ts;
@@ -128,7 +128,7 @@ T('the runner and a person at the same moment, many times: one of them, and neve
 });
 
 T('the provider is asked only about a refund that waits for it: any other is "not waiting", with a number or without; and an answer with something missing decides nothing', async () => {
-  const b = await R.owed(); await w.worker`select pay.plan_refunds()`; const { id } = await last(b), ask = (body) => post(`/money/sends/${id}/check`, body), asSet = (set) => R.past((tx) => tx`update pay.fee_refund_sends set ${tx(set)} where id = ${id}`), sent = { authorised_via: 'cap', authorised_at: new Date(), cap_day: new Date() };
+  const b = await R.owed(); await w.worker`select pay.plan_refunds()`; const { id } = await last(b), ask = (body) => post(`/money/sends/${id}/check`, body), asSet = (set) => R.past((tx) => tx`update pay.fee_refund_sends set ${tx(set)} where id = ${id}`), sent = { authorised_via: 'cap', authorised_at: new Date(), cap_day: today() };
   for (const [status, set] of [['planned', {}], ['needs_approval', { queued_at: new Date() }], ['ready', sent], ['sending', { ...sent, first_sent_at: new Date(), attempts: 1 }], ['sent', { ...sent, provider_refund_id: `rf${Date.now()}` }], ['planned', { authorised_via: null, authorised_at: null, cap_day: null, stop_reason: 'failed_three' }]]) { await asSet({ status, ...set }); for (const body of [{}, { number: 'rf_someone' }]) code(await ask(body), 'not_waiting'); }
   await R.clear(); const { b: l, s } = await lost(); for (const k of ['unread', 'seen', 'refunds']) { const c = await check(s.id); await R.past((tx) => tx`update pay.money_checks set result = result - ${k}::text where id = ${c.id}`); code(await post(`/money/sends/${s.id}/not-refunded`, { check: c.id }), 'check_unclear'); }
   const d = await disputed(); for (const k of ['unread', 'seen', 'disputes']) { const c = await check(d.s.id); await R.past((tx) => tx`update pay.money_checks set result = result - ${k}::text where id = ${c.id}`); code(await post(`/money/sends/${d.s.id}/refund-anyway`, { check: c.id }), 'check_unclear'); }
