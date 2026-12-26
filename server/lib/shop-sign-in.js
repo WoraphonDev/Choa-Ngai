@@ -60,17 +60,17 @@ export function mountShopSignIn(app, { partner, sql, worker, devLogin = false })
 /* ---------- setting it up and changing it, on the shop site's Better Auth ---------- */
 
 /* what a session signed in with a code alone may still do here: set up the first way in, never touch one already there */
-const CHANGES = new Set(['/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey', '/passkey/update-passkey',
+const CHANGES = new Set(['/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey',
   '/two-factor/generate-backup-codes', '/shop-sign-in/app/start', '/shop-sign-in/app/confirm', '/shop-sign-in/app/remove']);
 const SECOND_STEP = new Set(['/two-factor/verify-totp', '/two-factor/verify-backup-code']);
 /** the endpoints with /two-factor/ and /shop-sign-in/ in front that the shop site answers. The two-factor plugin's own
-    enable, disable and get-totp-uri are not among them: they would swap the app without the checks below */
+    enable and disable are not among them: they would swap the app without the checks below */
 export const SHOP_AUTH_PATHS = new Set([...SECOND_STEP, '/two-factor/generate-backup-codes', '/shop-sign-in/app/start', '/shop-sign-in/app/confirm', '/shop-sign-in/app/remove']);
 export const SHOP_FRESH_ONLY = ['/shop-sign-in/app/start', '/shop-sign-in/app/confirm', '/shop-sign-in/app/remove'];
 
 const refuse = (status, code) => { throw new APIError(status, { message: code.toLowerCase(), code }); };
 /* codes as the two-factor plugin makes and reads them: it checks and uses them up (/two-factor/verify-backup-code) */
-const newCodes = () => Array.from({ length: 10 }, () => { const c = generateRandomString(10, 'a-z', '0-9', 'A-Z'); return `${c.slice(0, 5)}-${c.slice(5)}`; });
+export const newCodes = () => Array.from({ length: 10 }, () => { const c = generateRandomString(10, 'a-z', '0-9', 'A-Z'); return `${c.slice(0, 5)}-${c.slice(5)}`; });
 const pendingId = (userId) => `shop-app-${userId}`;
 
 export function shopSignIn({ worker, secret, devLogin = false, shopUrl, onQueued = () => {}, log = console }) {
