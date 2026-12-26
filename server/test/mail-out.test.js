@@ -9,7 +9,7 @@ import { EVENTS } from '../messages.js';
 import { createOutbox } from '../outbox.js';
 import { resend } from '../senders.js';
 import { SKIP, world } from './hold-world.js';
-import { WAYS, payload } from './mail-payload.js';
+import { OF_TYPE, WAYS, payload } from './mail-payload.js';
 
 const TYPES = `account_passkey account_two_factor billing_account_changed booking_cancelled booking_confirmed booking_dates_changed booking_extension booking_fee_returning
   booking_handover booking_no_show booking_overbooked booking_payment_expired booking_refund_sent booking_reminder_pickup booking_reminder_return booking_restored booking_return_summary
@@ -18,7 +18,7 @@ const TYPES = `account_passkey account_two_factor billing_account_changed bookin
   shop_booking_cancelled shop_booking_dates_changed shop_booking_new shop_booking_no_show shop_booking_restored shop_change_approved shop_change_rejected shop_closing
   shop_commission_changed shop_contact_text shop_extended shop_extension_asked shop_invite shop_manager_invited shop_new_device shop_opened shop_overbooking shop_reinstated
   shop_return_overdue shop_returned shop_returned_by_team shop_sign_in shop_suspended shop_tax_invoice shop_tour_booked shop_tour_cancelled shop_warned sign_in_code staff_added
-  staff_new_admin staff_passkey staff_removed staff_role_changed staff_setup staff_two_factor tax_invoice_fix tax_invoice_issued tour_booked tour_cancelled tour_reminder`.split(/\s+/).map((t) => `email.${t}`).concat('sms.sign_in_code');
+  staff_approved_alone staff_money_alert staff_money_setting staff_new_admin staff_new_owner staff_passkey staff_removed staff_role_changed staff_setup staff_two_factor tax_invoice_fix tax_invoice_issued tour_booked tour_cancelled tour_reminder`.split(/\s+/).map((t) => `email.${t}`).concat('sms.sign_in_code');
 /* names made from a part: what may stand there */
 const MADE = { 'email.shop_change_': ['approved', 'rejected'], 'email.shop_badge_': ['given', 'warned', 'ended', 'removed'] };
 const ROWS = ['ads.rate_card_requests', 'booking.bookings', 'booking.complaints', 'core.users', 'email', 'msg.threads', 'phone', 'shop.shop_invites', 'shop.shops', 'tour.bookings'];
@@ -66,19 +66,19 @@ after(() => w?.close());
 
 T('every type that can be queued is in this test, and has its words', async () => {
   const { names, rows } = await written();
-  assert.deepEqual([...names].filter((n) => !TYPES.includes(n)), [], 'a new type: put it in TYPES, and what it needs in mail-payload.js');
+  assert.deepEqual([...names].filter((n) => !TYPES.includes(n)), [], 'a new type: put it in TYPES, and what it says in mail-payload.js (OF_TYPE when a name is taken)');
   assert.deepEqual(TYPES.filter((n) => !names.has(n)), [], 'nobody writes these any more'); assert.deepEqual([...TYPES].sort(), [...EVENTS].sort());
   assert.deepEqual([...rows].filter((r) => !ROWS.includes(r)), [], 'a new kind of row: put one in ROWS and ids'); assert.deepEqual(Object.keys(ids).sort(), [...ROWS].sort());
 });
 T('each of them goes out, whatever it is about and in either language, by the role the background has', async () => {
   const [{ who }] = await w.worker`select current_user as who`; assert.equal(who, 'chounngang_worker'); assert.equal((await w.worker`select rolsuper from pg_roles where rolname = current_user`)[0].rolsuper, false);
   const soon = new Date(Date.now() + 864e5).toISOString(), rows = [];
-  for (const type of TYPES) for (const of of ROWS) for (const lang of ['th', 'en']) rows.push({ type, of, payload: { ...payload('ร้านทดสอบ'), lang, expiresAt: soon, to: type.startsWith('sms.') ? '+66812345678' : `${type.slice(6)}@example.com` } });
+  for (const type of TYPES) for (const of of ROWS) for (const lang of ['th', 'en']) rows.push({ type, of, payload: { ...payload('ร้านทดสอบ'), ...OF_TYPE[type], lang, expiresAt: soon, to: type.startsWith('sms.') ? '+66812345678' : `${type.slice(6)}@example.com` } });
   await send(rows); assert.equal(heard.length, rows.length); assert.deepEqual(said, []); assert.equal(new Set(heard.filter((m) => !m.sms).map((m) => m.key)).size, heard.filter((m) => !m.sms).length);
   for (const m of heard) { const text = m.sms ? m.text : `${m.subject}\n${m.text}\n${m.html}`; assert.ok(text.length > 20 && (m.sms || (m.to.length === 1 && m.subject && m.text && m.html))); }
 });
 T('and in each way its words can turn', async () => {
-  const rows = TYPES.flatMap((type) => WAYS.map((way) => ({ type, of: 'booking.bookings', payload: { ...payload('ร้านทดสอบ'), expiresAt: new Date(Date.now() + 864e5).toISOString(), ...way, ...(way.movedFrom && { movedFrom: { shop: 'ร้านเดิม', ref: '1111.222.333' } }) } })));
+  const rows = TYPES.flatMap((type) => WAYS.map((way) => ({ type, of: 'booking.bookings', payload: { ...payload('ร้านทดสอบ'), expiresAt: new Date(Date.now() + 864e5).toISOString(), ...way, ...OF_TYPE[type], ...(way.movedFrom && { movedFrom: { shop: 'ร้านเดิม', ref: '1111.222.333' } }) } })));
   await send(rows); assert.equal(heard.length, rows.length); assert.deepEqual(said, []);
 });
 T('a complaint and an invitation, as they are really made: they arrive, and the link says which shop', async () => {
