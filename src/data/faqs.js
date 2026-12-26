@@ -1,9 +1,11 @@
 /* คำถามที่พบบ่อย: on the real backend the help page reads /api/faqs (content.faqs, 0063, edited in หลังบ้าน ›
    คำถามที่พบบ่อย). DEMO_FAQS are the same questions the migration starts with, for the demo without a server.
    An answer may carry links, [words](target) with target partner:<route>, customer:<route>, #/<route> or https://…,
-   and {a setting's key}, shown as its value now (src/config.js SETTINGS). */
+   and {a setting's key}, shown as its value now (src/config.js SETTINGS). {refund.time} is how long a refund takes, in the
+   answer's language, from the one place it is written (refund-time.js). */
 import { SETTINGS } from '../config.js';
 import { choicesOf } from './choices.js';
+import { REFUND_TIME } from './refund-time.js';
 
 export const DEMO_FAQS = [
  {
@@ -59,10 +61,10 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "ต้องจ่ายเงินตอนจองไหม",
   "questionEn": "Do I have to pay when I book?",
-  "answerTh": "จ่ายเฉพาะค่าจองตอนจอง เพื่อยืนยันการจอง ส่วนค่าเช่าจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง)",
-  "answerEn": "Only the booking fee, to confirm the booking. You pay the rental at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop).",
+  "answerTh": "จ่ายเฉพาะค่าจองตอนจอง เพื่อยืนยันการจอง ด้วยบัตรหรือพร้อมเพย์บนหน้าของผู้ให้บริการชำระเงิน เว็บเราไม่เห็นและไม่เก็บเลขบัตร ส่วนค่าเช่าจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง)",
+  "answerEn": "Only the booking fee, to confirm the booking, by card or PromptPay on the payment provider's page. We never see or keep your card number. You pay the rental at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop).",
   "questionZh": "预订时需要付款吗？",
-  "answerZh": "预订时只需支付预订费以确认预订。租金在取车时到店支付（现金、银行转账或 PromptPay，直接付给商家）。",
+  "answerZh": "预订时只需支付预订费以确认预订，在支付服务商的页面上使用银行卡或 PromptPay 付款。我们看不到也不保存您的卡号。租金在取车时到店支付（现金、银行转账或 PromptPay，直接付给商家）。",
   "showsWhen": "payments_on",
   "sortOrder": 1
  },
@@ -71,11 +73,23 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "ต้องจ่ายเงินตอนจองไหม",
   "questionEn": "Do I have to pay when I book?",
-  "answerTh": "จ่ายเฉพาะค่าจองตอนจอง เพื่อยืนยันการจอง ส่วนค่าเช่าจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง)",
-  "answerEn": "Only the booking fee, to confirm the booking. You pay the rental at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop).",
+  "answerTh": "จ่ายเฉพาะค่าจองตอนจอง เพื่อยืนยันการจอง ด้วยบัตรหรือพร้อมเพย์บนหน้าของผู้ให้บริการชำระเงิน เว็บเราไม่เห็นและไม่เก็บเลขบัตร ส่วนค่าเช่าจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง)",
+  "answerEn": "Only the booking fee, to confirm the booking, by card or PromptPay on the payment provider's page. We never see or keep your card number. You pay the rental at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop).",
   "questionZh": "预订时需要付款吗？",
-  "answerZh": "预订时只需支付预订费以确认预订。租金在取车时到店支付（现金、银行转账或 PromptPay，直接付给商家）。",
+  "answerZh": "预订时只需支付预订费以确认预订，在支付服务商的页面上使用银行卡或 PromptPay 付款。我们看不到也不保存您的卡号。租金在取车时到店支付（现金、银行转账或 PromptPay，直接付给商家）。",
   "showsWhen": "payments_off",
+  "sortOrder": 2
+ },
+ {
+  "code": "paid_not_confirmed",
+  "groupCode": "payment",
+  "questionTh": "จ่ายแล้วแต่หน้าเว็บยังไม่ยืนยัน ทำอย่างไร",
+  "questionEn": "I paid, but the page does not say confirmed. What do I do?",
+  "answerTh": "ไม่ต้องจ่ายซ้ำ หน้านั้นจะเปลี่ยนเองเมื่อเงินเข้า และเราส่งอีเมลบอกผล ถ้าเงินเข้าหลังหมดเวลาจ่ายไม่นานและรถยังว่าง เรายืนยันให้ ถ้ายืนยันให้ไม่ได้ เราคืนเงินเต็มจำนวน",
+  "answerEn": "Do not pay again. The page changes by itself when the payment comes in, and we email you the result. If the payment comes in shortly after the time to pay and the bikes are still free, we confirm your booking. If we can't confirm it, we refund you in full.",
+  "questionZh": "已付款但页面仍未显示确认，怎么办？",
+  "answerZh": "请勿重复付款。款项到账后页面会自动更新，我们也会通过电子邮件通知您结果。如果款项在付款时限过后不久到账且车辆仍有空，我们会为您确认预订；如无法确认，我们会全额退款。",
+  "showsWhen": null,
   "sortOrder": 2
  },
  {
@@ -87,6 +101,18 @@ export const DEMO_FAQS = [
   "answerEn": "You can cancel for free up to the time each shop sets before pick-up, and the booking fee is refunded in full. The exact time shows on the shop page and in your confirmation. After that you can still cancel, but the booking fee is not refunded. The shop charges no cancellation fee.",
   "questionZh": "最晚什么时候可以免费取消？",
   "answerZh": "在每家商家设定的取车前截止时间之前可以免费取消，预订费全额退还。具体时间显示在商家页面和您的确认单中。之后仍可取消，但预订费不予退还。商家不收取取消费。",
+  "showsWhen": null,
+  "sortOrder": 3
+ },
+ {
+  "code": "refund_when",
+  "groupCode": "payment",
+  "questionTh": "ได้ค่าจองคืนเมื่อไร",
+  "questionEn": "When do I get my booking fee back?",
+  "answerTh": "{refund.time}",
+  "answerEn": "{refund.time}",
+  "questionZh": "预订费什么时候退回？",
+  "answerZh": "{refund.time}",
   "showsWhen": null,
   "sortOrder": 3
  },
@@ -119,10 +145,10 @@ export const DEMO_FAQS = [
   "groupCode": "pickup",
   "questionTh": "ต้องใช้เอกสารอะไร",
   "questionEn": "What documents do I need?",
-  "answerTh": "บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ประเภท A รถเกิน 400 cc ต้องมีใบขับขี่ที่ตรงกับขนาดรถ",
-  "answerEn": "ID card or passport and an original motorcycle licence. Visitors from abroad need an International Driving Permit (IDP) with category A. Bikes over 400 cc need a licence class that covers them.",
+  "answerTh": "บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ประเภท A รถ 400 cc ขึ้นไป หรือกำลัง 35 กิโลวัตต์ขึ้นไป ต้องมีใบขับขี่บิ๊กไบค์",
+  "answerEn": "ID card or passport and an original motorcycle licence. Visitors from abroad need an International Driving Permit (IDP) with category A. Bikes of 400 cc or more, or 35 kW or more, need a big-bike licence.",
   "questionZh": "需要带哪些证件？",
-  "answerZh": "身份证或护照，以及摩托车驾照原件。外国游客需要持有含 A 类的国际驾照（IDP）。400cc 以上的车需要相应等级的驾照。",
+  "answerZh": "身份证或护照，以及摩托车驾照原件。外国游客需要持有含 A 类的国际驾照（IDP）。排量 400cc 及以上或功率 35 千瓦及以上的摩托车需要大排量摩托车驾照。",
   "showsWhen": null,
   "sortOrder": 1
  },
@@ -173,6 +199,18 @@ export const DEMO_FAQS = [
   "answerZh": "在商家菜单的车辆日历中，可以调整在售车辆数量或关闭某个车型。客人的搜索结果会立即更新。",
   "showsWhen": null,
   "sortOrder": 2
+ },
+ {
+  "code": "shop_payments",
+  "groupCode": "shop",
+  "questionTh": "ลูกค้าจ่ายเงินอย่างไร",
+  "questionEn": "How do customers pay?",
+  "answerTh": "ลูกค้าจ่ายค่าจองกับเว็บตอนจอง และจ่ายค่าเช่าที่ร้านตอนรับรถ ร้านไม่ต้องเก็บหรือคืนค่าจอง และไม่เห็นยอดค่าจอง ถ้าลูกค้าจ่ายค่าจองไม่ทันเวลา รถกลับมาว่างให้คนอื่นจอง ถ้าเงินเข้าช้าและรถยังว่าง การจองอาจกลับมายืนยันได้ ร้านได้รับแจ้งเหมือนการจองใหม่",
+  "answerEn": "Customers pay the booking fee to the website when they book, and the rental at your shop at pick-up. Your shop does not collect or refund the booking fee, and does not see its amount. If a customer does not pay the booking fee in time, the bikes are free for others again. If the payment comes in late and the bikes are still free, the booking may be confirmed after all. You are told as with any new booking.",
+  "questionZh": "客人如何付款？",
+  "answerZh": "客人在预订时向网站支付预订费，取车时到店支付租金。商家无需收取或退还预订费，也看不到预订费金额。如果客人未按时支付预订费，车辆会重新开放给他人预订。如果款项稍后到账且车辆仍有空，预订可能会恢复确认，商家会像收到新预订一样收到通知。",
+  "showsWhen": null,
+  "sortOrder": 3
  }
 ];
 
@@ -189,13 +227,15 @@ export const faqText = (f, lang, k) => (lang === 'th' ? f[`${k}Th`] : (lang === 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const TARGET = /^(https:\/\/\S+|(partner|customer):[A-Za-z0-9/_?=&#.-]*|#\/[A-Za-z0-9/_?=&.-]*)$/;
 
-const filled = (text, settings) => String(text || '').replace(/\{([a-z_]+\.[a-z_.]+)\}/g, (m, key) => (key in settings ? String(settings[key]) : m));
-/** an answer as plain text, for structured data: a link is its words */
-export const answerText = (text, settings = SETTINGS) => filled(text, settings).replace(/\[([^\]\n]{1,80})\]\([^)\s]{1,300}\)/g, '$1').replace(/\s*\n\s*/g, ' ').trim();
+/** what an answer may name that is not a setting: key → (lang) → words */
+export const NAMED = { 'refund.time': (lang) => REFUND_TIME[lang] ?? REFUND_TIME.en };
+const filled = (text, settings, lang) => String(text || '').replace(/\{([a-z_]+\.[a-z_.]+)\}/g, (m, key) => (Object.hasOwn(NAMED, key) ? NAMED[key](lang) : key in settings ? String(settings[key]) : m));
+/** an answer as plain text, for structured data: a link is its words. lang: the answer's own */
+export const answerText = (text, settings = SETTINGS, lang = 'th') => filled(text, settings, lang).replace(/\[([^\]\n]{1,80})\]\([^)\s]{1,300}\)/g, '$1').replace(/\s*\n\s*/g, ' ').trim();
 
 /** an answer as HTML: escaped, its links drawn (linkTo for the other apps), settings filled in, a paragraph per blank line */
-export function answerHtml(text, linkTo, settings = SETTINGS) {
-  return esc(filled(text, settings)).split(/\n{2,}/).map((para) => `<p>${para.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,300})\)/g, (m, words, raw) => {
+export function answerHtml(text, linkTo, settings = SETTINGS, lang = 'th') {
+  return esc(filled(text, settings, lang)).split(/\n{2,}/).map((para) => `<p>${para.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,300})\)/g, (m, words, raw) => {
     const to = raw.replace(/&amp;/g, '&');
     if (!TARGET.test(to)) return words;
     const [, app, route] = to.match(/^(partner|customer):(.*)$/) || [];

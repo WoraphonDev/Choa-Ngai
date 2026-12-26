@@ -65,6 +65,9 @@ test('no tab bar on a phone while paying, and it is back on the next page (seen 
 test('money that is going back, or was sent, is the first thing on the page whatever the booking is', () => {
   for (const [k, html] of Object.entries(at.money)) assert.match(text(html), k === 'sent' ? /^ส่งเงินคืนเข้าช่องทางเดิมแล้ว เต็มจำนวน ฿50/ : /^ได้รับเงินแล้ว กำลังคืนให้คุณ คืนเต็มจำนวน ฿50/, k);
 });
+test('"confirmed, the PIN is in your email" is said until the bikes are picked up, not after', () => {
+  for (const [k, html] of Object.entries(at.settled)) { const said = /ยืนยันการจองแล้ว|จองวันที่ต่อเพิ่มแล้ว|PIN/.test(html); assert.equal(said, ['confirmed', 'part'].includes(k), k); }
+});
 test('a link to a booking that is not paid for opens the page where it is paid; any other opens as it is', () => {
   assert.deepEqual(at.leads, ['#/booking-payment/1.1', '#/booking-payment/1.2', null, null, null, null, null, null]);
 });

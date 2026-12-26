@@ -93,7 +93,7 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
     return frameHTML(d, { says: `${back}<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('การจองนี้ถูกยกเลิกแล้ว')}</b> ${!linked ? T('ยังไม่ได้จ่ายค่าจอง จึงไม่มียอดที่ต้องคืน') : back ? '' : T('ถ้าคุณจ่ายไปแล้ว เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก')}${d.partOf ? ` ${still}` : ''}</span></div>`, pay: `${costHTML(d)}${again}` });
   }
   const off = d.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('การจองนี้ถูกยกเลิกแล้ว')}</b></span></div>` : '';
-  const good = linked && !['cancelled', 'no_show'].includes(d.status) ? SAYS[d.partOf ? 'added' : known?.late ? 'late' : 'confirmed']() : '';
+  const good = linked && d.status === 'confirmed' ? SAYS[d.partOf ? 'added' : known?.late ? 'late' : 'confirmed']() : '';   // until the bikes are picked up: after that, a PIN on its way is no news
   return frameHTML(d, { says: `${back}${good}${off}`, pay: `<h2 class="cn-h3">${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(f.paidAmount / 100) })}</h2>${costHTML(d)}<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf?.ref ?? d.refNo)}">${T('ดูการจอง')}</a>` });
 }
 

@@ -1836,6 +1836,7 @@ export default {
   "ใช้มือถือเครื่องนี้อยู่? กดเพื่อเปิดในแอป": "On this phone now? Tap to open it in the app",
   /* bikes held while the booking fee is paid (0088) */
   "รอลูกค้าจ่ายค่าจอง": "Customer paying the booking fee",
+  "ลูกค้าจ่ายค่าจองกับเว็บ และจ่ายค่าเช่าที่ร้าน ถ้าจ่ายไม่ทันเวลา รถกลับมาว่าง ถ้าเงินเข้าช้าและรถยังว่าง การจองอาจกลับมายืนยันได้": "Customers pay the booking fee to the website and the rental at your shop. If they do not pay in time, the bikes are free again. If the payment comes in late and the bikes are still free, the booking may be confirmed after all",
   "รถที่กันไว้ รอลูกค้าจ่ายค่าจอง": "Held bikes, waiting for the booking fee",
   "เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว": "Full name and phone after payment",
   "รอจ่ายค่าจอง": "Waiting for payment",

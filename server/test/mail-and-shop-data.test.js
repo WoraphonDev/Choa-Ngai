@@ -41,11 +41,11 @@ const BRING = /แสดงหมายเลขการจองและ PIN|
 const SAFE = { th: /จะไม่ขอให้จ่ายเงินหรือกรอกบัตรผ่านแชต/, en: /will never ask you to pay or enter card details in the chat/ };
 
 /* ---------- 1) one story about the money, and only what is still to come ---------- */
-T('the shop has no bike, past free cancellation: the email says all of the fee is owed back, and nothing against it', async () => {
+T('the shop has no bike, past free cancellation: the email says all of the fee is refunded, and nothing against it', async () => {
   for (const lang of LANGS) {
     const b = await paid({ lang }); await freeOver(b); await cant(b);
     for (const s of await mail(b.id, 'booking_overbooked')) {
-      assert.match(s, lang === 'th' ? /สิทธิ์คืนค่าจองเต็มจำนวน/ : /be owed the full/);
+      assert.match(s, lang === 'th' ? /ได้ค่าจองคืนเต็มจำนวน/ : /get the full ฿\S+ booking fee back/);
       for (const no of [CANCEL, CHANGE, BRING]) assert.doesNotMatch(s, no, lang);
       assert.match(s, lang === 'th' ? /ย้ายไปร้านอื่นหรือยกเลิก|ย้ายไปร้านอื่น หรือยกเลิก/ : /Move to another shop,? or cancel/, 'what they can do from the booking');
     }

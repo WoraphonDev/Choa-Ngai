@@ -6,6 +6,7 @@ import { store } from '../../../store.js';
 import { T, pageLang } from '../../../i18n.js';
 import { helpHead } from '../../../seo-titles.js';
 import { REMOTE, api } from '../../../remote.js';
+import { SETTINGS } from '../../../config.js';
 import { DEMO_FAQS, faqGroups, faqText, answerHtml } from '../../../data/faqs.js';
 import { nameOf } from '../../../data/choices.js';
 import { linkTo } from '../../shell.js';
@@ -33,7 +34,7 @@ export default {
       if (!groups.length) { host.innerHTML = C.empty('help', T('ยังไม่มีคำถามที่พบบ่อย'), T('ติดต่อทีมงานได้ตามช่องทางด้านข้าง')); return; }
       host.innerHTML = groups.map(({ group }, i) => `<section><h2 class="cn-h3">${C.esc(nameOf(group, L))}</h2><div data-faq="${i}"></div></section>`).join('');
       all = groups.map(({ items }, i) => C.accordion(host.querySelector(`[data-faq="${i}"]`), {
-        items: items.map((f) => ({ id: `q-${f.code}`, title: faqText(f, L, 'question'), body: answerHtml(faqText(f, L, 'answer'), linkTo) })), look: 'cards' }));
+        items: items.map((f) => ({ id: `q-${f.code}`, title: faqText(f, L, 'question'), body: answerHtml(faqText(f, L, 'answer'), linkTo, SETTINGS, L) })), look: 'cards' }));
       /* #/help?q=<code> (the footer's links): that question arrives open, in view */
       const q = route?.query?.get('q');
       const at = q && groups.findIndex(({ items }) => items.some((f) => f.code === q));

@@ -60,7 +60,7 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
 
 /** what became of the booking fee of a booking that ended */
-const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund && b.refundAt ? refundLine(b.refundAt) : b.feeRefund ? T('ค่าจองที่ต้องคืนให้คุณ {amount} (ยังไม่ได้โอน)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));
+const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund && b.refundAt ? refundLine(b.refundAt) : b.feeRefund ? T('คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));
 
 const current = (route) => store.booking(route?.params?.id || ''), tried = new Set();
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */

@@ -1975,7 +1975,7 @@ export default {
   "<b>ไม่คืนค่าจอง {amount}</b> เพราะพ้นเวลายกเลิกฟรีแล้ว": "<b>The {amount} booking fee is not refunded</b> because free cancellation has ended",
   "disabled data-tip=\"ร้านจัดรถให้ไม่ได้ เลือกร้านอื่นหรือยกเลิกแทน\"": "disabled data-tip=\"The shop has no bike for you. Choose another shop or cancel instead\"",
   "{dates} · ย้ายไปร้านใหม่ไม่เสียค่าจองเพิ่ม จ่ายค่าเช่าตามราคาร้านใหม่": "{dates} · No new booking fee when you move. You pay the new shop's rental price",
-  "ค่าจองที่ต้องคืนให้คุณ {amount} (ยังไม่ได้โอน)": "Booking fee to be refunded {amount} (not sent yet)",
+  "คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)": "Booking fee refund {amount} (pretended, no real money)",
   "ยกเลิกตอนนี้:": "If you cancel now:",
   "ย้ายไป {shop} แล้ว ไม่เสียค่าจองเพิ่ม": "Moved to {shop}. No new booking fee",
   "ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่": "Moved to another shop. The booking fee went with the new booking",

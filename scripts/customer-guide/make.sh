@@ -3,7 +3,7 @@
 #   bash scripts/customer-guide/make.sh                  ถ่ายทุกชุด → public/guide/img/*.webp → public/guide/index.html
 #   bash scripts/customer-guide/make.sh --try [ชุด,ชุด]    ลองถ่ายและสร้างหน้าลงโฟลเดอร์ชั่วคราว ไม่แตะ public/guide (ระบุชุด = ถ่ายภาพดิบอย่างเดียว)
 # ใช้ฐานข้อมูล API และเว็บของตัวเอง (พอร์ต 55411 8711 5111 เปลี่ยนได้ด้วย GUIDE_DB_PORT GUIDE_API_PORT GUIDE_WEB_PORT) จากข้อมูลตัวอย่าง สร้างใหม่ทุกครั้งและปิดให้เมื่อเสร็จ
-# ไม่ใช้ .env และไม่มีเงินจริง (FEE_PAYMENTS=simulate) · ต้องมี PostgreSQL และ Google Chrome ในเครื่อง
+# ไม่ใช้ .env และไม่มีเงินจริง (FEE_PAYMENTS=beam-mock ผู้ให้บริการชำระเงินจำลอง) · ต้องมี PostgreSQL และ Google Chrome ในเครื่อง
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 TRY=0; if [ "${1:-}" = --try ]; then TRY=1; shift; fi
@@ -24,7 +24,9 @@ trap finish EXIT
 echo "สร้างฐานข้อมูลตัวอย่าง…"
 scripts/db/local-db.sh start > "$WORK/db.log" 2>&1 || { tail -5 "$WORK/db.log"; exit 1; }
 export DATABASE_URL="postgres://chounngang_api:dev@localhost:$DB_PORT/chounngang" DATABASE_WORKER_URL="postgres://chounngang_worker:dev@localhost:$DB_PORT/chounngang"
-PORT=$API DEV_LOGIN=1 FEE_PAYMENTS=simulate PAYMENTS=off BETTER_AUTH_URL="http://localhost:$WEB" BETTER_AUTH_SECRET=customer-guide-pictures-0123456789abcdef \
+# taking the booking fee and giving it back start off: on here, at the pretend provider (as scripts/try.sh)
+psql -X -q -v ON_ERROR_STOP=1 -h localhost -p "$DB_PORT" -U postgres -d chounngang -c "update sys.settings set value = 'true' where key in ('money.collect_on', 'money.send_on')"
+PORT=$API DEV_LOGIN=1 FEE_PAYMENTS=beam-mock PAYMENTS=off BETTER_AUTH_URL="http://localhost:$WEB" BETTER_AUTH_SECRET=customer-guide-pictures-0123456789abcdef \
   UPLOAD_DIR="$WORK/uploads" node server/index.js > "$WORK/api.log" 2>&1 & PIDS+=($!)
 API_URL="http://127.0.0.1:$API" node node_modules/vite/bin/vite.js --port $WEB --strictPort > "$WORK/web.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 60); do curl -sf "http://localhost:$WEB/api/shops" >/dev/null && break; sleep 0.5; done

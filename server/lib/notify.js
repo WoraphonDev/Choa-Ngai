@@ -14,11 +14,13 @@ export const dayWord = (at, en = false, now = Date.now()) => {
 };
 const shopOf = (b, en) => (en && b.shopNameEn) || b.shopName;
 
-/** " · ค่าจองที่ต้องคืนให้คุณ ฿72": what became of a paid booking fee, or '' */
-export const feeWords = (fee, en) => (!fee?.paid ? '' : fee.refund ? (en ? ` · Booking fee to be refunded ${baht(fee.refund)}` : ` · ค่าจองที่ต้องคืนให้คุณ ${baht(fee.refund)}`)
+/** " · กำลังคืนค่าจอง ฿72 เข้าช่องทางที่จ่าย": what became of a paid booking fee, or ''. On its way, never "sent": that is a row of its own
+    (refund_sent). fee.pretend: paid on a test machine, there is no money */
+export const feeWords = (fee, en) => (!fee?.paid ? '' : fee.refund ? (fee.pretend ? (en ? ` · Booking fee refund ${baht(fee.refund)} (pretended, no real money)` : ` · คืนค่าจอง ${baht(fee.refund)} (จำลอง ไม่มีเงินจริง)`)
+  : en ? ` · Refunding your ${baht(fee.refund)} booking fee the way you paid` : ` · กำลังคืนค่าจอง ${baht(fee.refund)} เข้าช่องทางที่จ่าย`)
   : (en ? ` · Booking fee ${baht(fee.paid)} not refunded` : ` · ไม่คืนค่าจอง ${baht(fee.paid)}`));
 /** what was paid of a booking's fee and is owed back (null: none, or a shop is asking: RLS) */
-export const feeBack = async (tx, bookingId) => (await tx`select f.paid_amount as paid, coalesce(r.amount, 0)::bigint as refund from booking.booking_fees f left join booking.fee_refunds r on r.booking_id = f.booking_id
+export const feeBack = async (tx, bookingId) => (await tx`select f.paid_amount as paid, coalesce(r.amount, 0)::bigint as refund, f.paid_via = 'simulated' as pretend from booking.booking_fees f left join booking.fee_refunds r on r.booking_id = f.booking_id
   where f.booking_id = ${bookingId} and f.paid_at is not null`)[0] ?? null;
 
 /* why a payment is not used, in a few words */
@@ -38,7 +40,7 @@ const SELF = {
     : { title: `${b.shopName} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),
   dates_changed: (b, en) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}` }
     : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${b.shopName} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}` }),
-  /* the booking fee: what is owed back (never "sent"), or that it is not · x.fee: { paid, refund }, null without one */
+  /* the booking fee: what is going back (never "sent"), or that it is not · x.fee: { paid, refund, pretend }, null without one */
   cancelled: (b, en, x) => (en ? { title: b.cancelledBy === 'shop' ? `${shopOf(b, en)} cancelled your booking` : 'Your booking is cancelled',
     body: `${shopOf(b, en)} · ${b.refNo}${x.cancelFee ? ` · Cancellation fee ${baht(x.cancelFee)}` : ' · No cancellation fee'}${feeWords(x.fee, en)}` }
     : { title: b.cancelledBy === 'shop' ? `${b.shopName} ยกเลิกการจองของคุณ` : 'ยกเลิกการจองแล้ว',

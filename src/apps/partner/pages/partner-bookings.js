@@ -70,6 +70,7 @@ function row(b, t) {
 const holdsHTML = (view) => {
   const list = store.shopHolds().filter((h) => view === 'all' || (view === 'upcoming' && h.status === 'awaiting_payment'));
   return list.length ? `<section class="cn-blist__day" data-holds><h3 class="cn-h4">${T('รถที่กันไว้ รอลูกค้าจ่ายค่าจอง')}</h3>
+    <p class="cn-muted cn-small">${T('ลูกค้าจ่ายค่าจองกับเว็บ และจ่ายค่าเช่าที่ร้าน ถ้าจ่ายไม่ทันเวลา รถกลับมาว่าง ถ้าเงินเข้าช้าและรถยังว่าง การจองอาจกลับมายืนยันได้')}</p>
     <ul class="cn-blist">${list.map((h) => `<li><div class="cn-blist__row is-held"><span class="cn-blist__who"><b>${esc(h.name)}</b><small>${h.partOf ? `<a href="#/bookings/${esc(h.partOf)}">${T('เช่าต่อจากการจอง {id}', { id: esc(h.partOf) })}</a>` : T('เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว')}</small></span>
       <span class="cn-blist__what"><b>${h.bikes.map((x) => `${x.quantity} × ${esc(x.modelName)}`).join(', ')}</b><small>${dShort(h.from)} ${hhmm(h.pickAt)} – ${dShort(h.to)} ${hhmm(h.returnAt)} · ${daysText(h.days)}</small></span>
       <span class="cn-blist__state">${C.tag(...STATUS[h.status])}</span></div></li>`).join('')}</ul></section>` : '';

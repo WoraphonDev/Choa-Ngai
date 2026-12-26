@@ -98,11 +98,11 @@ T('cancelled in the free time: the whole booking fee is owed back, as it was pai
   assert.deepEqual({ ...await refund(b.id) }, { amount: paidAmount, reason: 'in_time' });
   assert.equal((await cancel(b, { expected: { refund: t.refund, fee: 0 } })).status, 409);
   assert.equal(await w.sold(b.shop), 0);
-  /* the traveller's email says owed and not sent; the shop's says nothing of it */
+  /* paid on a test machine: the traveller's email and bell say that no money goes back; the shop's says nothing of it */
   const mails = await w.mails(b.id), mine = mails.find((m) => m.eventType === 'email.booking_cancelled'), theirs = mails.find((m) => m.eventType === 'email.shop_booking_cancelled');
   const text = render(mine.eventType, mine.payload, SITE).text;
-  assert.match(text, /ค่าจองที่ต้องคืนให้คุณ: ฿\d+ \(ยังไม่ได้โอน\)/); assert.doesNotMatch(text, /โอนให้แล้ว|คืนเงินแล้ว/);
-  assert.equal(theirs.payload.fee, undefined); assert.doesNotMatch(render(theirs.eventType, theirs.payload, SITE).text, /ค่าจอง/);
+  assert.match(text, /ค่าจองที่คืนให้คุณ: ฿\d+ \(จำลอง ไม่มีเงินจริง\)/); assert.doesNotMatch(text, /โอนให้แล้ว|คืนเงินแล้ว|กำลังคืน|วันทำการ/); assert.equal(mine.payload.feePretend, true);
+  assert.deepEqual([theirs.payload.fee, theirs.payload.feePretend], [undefined, undefined]); assert.doesNotMatch(render(theirs.eventType, theirs.payload, SITE).text, /ค่าจอง/);
 });
 T('the database allows one refund a booking, never of what was not paid', async () => {
   const b = await paid();

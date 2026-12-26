@@ -11,7 +11,7 @@ import { drawer, toast } from '@gecko-ui-kit/overlays';
 import { adm, problem, askReason, when } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 import { linkTo } from '../../shell.js';
-import { answerHtml } from '../../../data/faqs.js';
+import { NAMED, answerHtml } from '../../../data/faqs.js';
 import { SETTINGS } from '../../../config.js';
 import { SECTIONS } from '../../../data/places.js';
 
@@ -115,7 +115,7 @@ export const faqsPage = {
           /* a {key} that is not a setting shows on the help page as typed: say so under the preview (SYSTEM-CHECK ข้อ 6) */
           const unknownShown = {};
           const warnUnknown = (l, text) => {
-            const keys = [...new Set([...text.matchAll(/\{([a-z_]+\.[a-z_.]+)\}/g)].map((m) => m[1]).filter((k) => !(k in SETTINGS)))];
+            const keys = [...new Set([...text.matchAll(/\{([a-z_]+\.[a-z_.]+)\}/g)].map((m) => m[1]).filter((k) => !(k in SETTINGS) && !Object.hasOwn(NAMED, k)))];
             const box2 = box.querySelector(`[data-unknown="${l}"]`);
             if (!box2 || unknownShown[l] === keys.join()) return;
             unknownShown[l] = keys.join(); box2.innerHTML = '';
@@ -123,7 +123,7 @@ export const faqsPage = {
               body: `${keys.map((k) => `<code>{${esc(k)}}</code>`).join(' ')} จะแสดงเป็นข้อความตามที่พิมพ์ ดูชื่อที่ถูกต้องในหน้าค่าตั้งค่ากลาง` });
           };
           const preview = (l) => { const p = box.querySelector(`[data-preview="${l}"]`), text = val(box, `answer_${l}`);
-            if (p) p.innerHTML = answerHtml(text, linkTo) || '<span class="cn-muted">—</span>'; warnUnknown(l, text || ''); };
+            if (p) p.innerHTML = answerHtml(text, linkTo, SETTINGS, l) || '<span class="cn-muted">—</span>'; warnUnknown(l, text || ''); };
           LANGS.forEach(([l]) => { preview(l); box.querySelector(`[data-answer="${l}"]`)?.addEventListener('input', () => preview(l)); });
           box.querySelectorAll('[data-save]').forEach((b) => b.addEventListener('click', async () => {
             fail(box, '');
