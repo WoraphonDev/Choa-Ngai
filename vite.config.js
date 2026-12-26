@@ -22,7 +22,7 @@ const brandName = () => ({ name: 'brand', transformIndexHtml: { order: 'pre', ha
 
 const API = process.env.API_URL || 'http://127.0.0.1:8787';   // the APIs listen on this computer only (server/lib/listen-host.js)   // API_URL: another API copy (a second one on another port)
 const ADMIN_API = process.env.ADMIN_API_URL || 'http://127.0.0.1:8789';   // the back office's own server (npm run admin; ADMIN_API_URL: another copy); listed before /api so it wins
-const PROXY = { '/api/admin': ADMIN_API, '/api': API, '^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+|help))?/?(\\?.*)?$': API, '/sitemap.xml': API, '/robots.txt': API, '/uploads': API };   // /uploads: photos shops upload
+const PROXY = { '/api/admin': ADMIN_API, '/api': API, '^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+|help))?/?(\\?.*)?$': API, '/sitemap.xml': API, '/robots.txt': API, '/uploads': API, '^/pay/back/': API };   // /uploads: photos shops upload · /pay/back: the way back from the payment page (server/routes/pay-link.js)
 
 export default defineConfig({
   cacheDir: argv.includes('--port') && port ? `node_modules/.vite-${port}` : 'node_modules/.vite',

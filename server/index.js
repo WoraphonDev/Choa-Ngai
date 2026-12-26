@@ -32,7 +32,9 @@ const storage = storageFromEnv(env);
 const feePayments = feePaymentsFrom(env);   // nobody to take the booking fee in production: stop here rather than hold bikes nobody can pay for (lib/holds.js)
 /* the payment provider the settings name. One that cannot be opened stops a real or a trial site here; a developer's machine still starts, without it: no fee
    can be paid, and the address the provider sends its messages to is not there */
-const pay = await payProvider(env).catch((e) => { if (realSite(env)) throw e; console.error(e.message); return null; });
+/* the pretend one, on a developer's machine alone: its pages are ours to serve too. Loaded only then: no other machine has the files */
+const pretend = feePayments === 'beam-mock' ? (await import('../mock-beam/page.js')).createPretend() : null;
+const pay = await payProvider(env, { mock: pretend?.beam }).catch((e) => { if (realSite(env)) throw e; console.error(e.message); return null; });
 const sql = connect(env.DATABASE_URL);
 const worker = connect(env.DATABASE_WORKER_URL, { max: 6 });
 /* email and SMS go out from sys.outbox; every API copy may run the sender (rows are claimed with SKIP LOCKED). OUTBOX=off: not this one */
@@ -56,7 +58,8 @@ const port = Number(env.PORT || 8787);
 
 /* payments that come in, and the links they come by: always, OUTBOX=off or not (pay/runner.js) */
 const money = pay && createMoneyRunner({ worker, pay, siteUrl, env, onQueued: () => outbox.nudge() });
-const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, onQueued: () => outbox.nudge() });
+await pretend?.forgetLost(worker);   // its memory went with the last run
+const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, pretend, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 /* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */

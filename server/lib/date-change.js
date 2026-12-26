@@ -5,14 +5,14 @@
    Nobody but the traveller hears of a request: the shop, the emails and the reminders follow the dates once they are real. */
 import { queueAfterChange } from '../pms/queue.js';
 import { queueBookingMail } from '../routes/customer.js';
-import { feeProvider } from './holds.js';
+import { feeProvider, mayCollect } from './holds.js';
 
 /** the request a booking is waiting on, as its traveller sees it, or null. laterFree: paid after the free time they have now is
     over, the new dates bring no free cancellation back */
 export async function waitingChange(tx, b) {
   const [r] = await tx`select id, pick_at, return_at, rental_days, total_amount, due_amount as due, expires_at, free_cancel_until, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds
     from booking.date_changes where booking_id = ${b.id} and status = 'awaiting_payment'`;
-  return r ? { ...r, freeUntilNow: b.freeCancelUntil, simulate: feeProvider() === 'simulate' } : null;
+  return r ? { ...r, freeUntilNow: b.freeCancelUntil, simulate: feeProvider() === 'simulate', payHere: await mayCollect(tx, { pay: true }) } : null;   // payHere: it can be paid this minute
 }
 
 /** the new dates are real: the shop's system, both emails and bells · before: the booking as it was · topUp: what was paid for it ·

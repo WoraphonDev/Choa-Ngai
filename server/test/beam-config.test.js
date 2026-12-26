@@ -46,7 +46,7 @@ test('Beam itself takes no fee yet; the pretend one does on a developer’s mach
   const uses = js('server').filter((f) => !f.includes('/test/') && !f.includes('/server/pay/')).filter((f) => /pay\/(provider|beam)|mock-beam/.test(readFileSync(f, 'utf8'))); assert.deepEqual(uses.map((f) => f.split('/').slice(-2).join('/')), ['server/index.js', 'lib/holds.js'], 'opened at start and handed on; the settings are looked at before a booking is taken'); assert.doesNotMatch(readFileSync(new URL('server/lib/holds.js', ROOT), 'utf8'), /payProvider|createBeam/);
   for (const f of ['links', 'settle', 'runner', 'webhook']) assert.doesNotMatch(read(`server/pay/${f}.js`), /beam\.js|'beam/i, `${f}: any provider would do`);
   const names = [...js('server').filter((f) => !f.includes('/test/')), ...js('src')].filter((f) => /beamcheckout|x-beam-/i.test(readFileSync(f, 'utf8'))); assert.deepEqual(names.map((f) => f.split('/').slice(-2).join('/')), ['pay/beam.js'], 'one file knows Beam');
-  assert.match(read('scripts/try.sh'), /FEE_PAYMENTS=simulate/);
+  assert.match(read('scripts/try.sh'), /FEE_PAYMENTS=beam-mock/); assert.doesNotMatch(read('scripts/try.sh'), /BEAM_|FEE_PAYMENTS=beam /, 'the owner’s own copy to try: pretended, whatever is set on the computer');
 });
 /* the day Beam may take fees its name is put in REAL (lib/holds.js). These say what happens then; it is not there now */
 test('with Beam allowed to take fees: right settings open, wrong ones stop a real and a trial site, and a developer’s machine goes on without', () => {
@@ -74,6 +74,6 @@ test('only the API’s container is given Beam’s keys, no page is built with t
   const yml = read('deploy/docker-compose.yml'), parts = Object.fromEntries(yml.split(/^ {2}(?=[a-z]+:$)/m).map((p) => [p.match(/^([a-z]+):/)?.[1], p])); assert.ok(parts.api && parts.admin && parts.web && parts.migrate);
   for (const [name, text] of Object.entries(parts)) assert.equal((text.match(/^ +BEAM_[A-Z_]+:/gm) ?? []).length, name === 'api' ? 5 : 0, name); assert.equal((yml.match(/BEAM_[A-Z_]+: /g) ?? []).length, 5); for (const s of ['api', 'admin']) assert.match(parts[s], /SITE_KIND: \$\{SITE_KIND:-\}/);
   const docker = read('Dockerfile'); assert.doesNotMatch(docker, /BEAM_/); assert.ok(!docker.split('\n').some((l) => /^COPY/.test(l) && /mock-beam/.test(l))); assert.match(read('.dockerignore'), /^mock-beam$/m);
-  assert.doesNotMatch(read('server/pay/provider.js'), /^import .*mock-beam/m); assert.match(read('server/pay/provider.js'), /await import\('\.\.\/\.\.\/mock-beam\/core\.js'\)/);
+  assert.doesNotMatch(read('server/pay/provider.js') + read('server/index.js') + read('server/app.js'), /^import .*mock-beam/m); assert.match(read('server/index.js'), /feePayments === 'beam-mock' \? \(await import\('\.\.\/mock-beam\/page\.js'\)\)/); assert.match(read('server/pay/provider.js'), /await import\('\.\.\/\.\.\/mock-beam\/core\.js'\)/);
   for (const f of ['vite.config.js', 'csp.config.js', 'index.html', 'partner/index.html', 'admin/index.html']) assert.doesNotMatch(read(f), /BEAM_|mock-beam/, f); for (const f of ['.env.example', 'deploy/.env.example']) assert.ok([...read(f).matchAll(/^BEAM_[A-Z_]+=(.*)$/gm)].length === 5 && [...read(f).matchAll(/^BEAM_[A-Z_]+=(.*)$/gm)].every((m) => m[1] === ''), `${f}: names, and no values`);
 });

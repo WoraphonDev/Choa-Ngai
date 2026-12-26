@@ -966,6 +966,9 @@ if (REMOTE) {
     },
     /** one of the shop's bookings that is not among those loaded (an old one, or opened from an email before the list came) */
     /** one of the traveller's bookings again from the server (it changes without them: an overbooking past the shop's time) */
+    /** the booking fee, the difference for new dates or days added are paid at the provider: the booking as it is now, and the conversations again,
+        since the shop's phone may be read in them from now on, whatever this tab had read before */
+    feePaid: async (id) => { chatsChanged(); R.avail.clear(); sync('bell'); return store.refreshBooking(id); },
     refreshBooking: async (id) => { const was = R.bookings.find((x) => x.id === id)?.status, r = await api(`/bookings/${id}`), b = put(r.booking); if (was && was !== b.status) chatsChanged(); emit(); return b; },
     shopBooking: async (id) => {
       const { booking } = await asShop(`/partner/bookings/${id}`);

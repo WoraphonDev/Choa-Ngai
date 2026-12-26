@@ -49,6 +49,12 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
       assert.deepEqual([(await get(p)).status, (await get(p)).text], [200, `API ${p}`], p);
   });
 
+  it('back from paying comes from the API, a path with no #; with the API away the site opens all the same', async () => {
+    for (const p of ['/pay/back/1234.567.890', '/pay/back/1234.567.890/dates?x=1']) assert.deepEqual([(await get(p)).status, (await get(p)).text], [200, `API ${p}`], p);
+    mode = 'broken'; try { assert.equal((await get('/pay/back/1234.567.890')).status, 500, 'said by the API itself'); } finally { mode = 'up'; }
+    for (const p of ['/pay', '/pay/', '/pay/other']) assert.equal((await get(p)).status, 404, p);
+  });
+
   it('/ has the same headers as /th', async () => {
     const of = async (p) => { const { date, 'content-length': _, ...h } = (await get(p)).h; return h; };
     assert.deepEqual(await of('/'), await of('/th'));
@@ -64,6 +70,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
       assert.match(r.h['content-security-policy'], /script-src 'self'.*frame-ancestors 'none'/, m);
       if (m !== 'stuck') assert.ok((await get('/th')).status >= 500, 'a page that cannot be made is an error, not another page');
       assert.equal((await get('/nope')).status, 404, 'and an unknown address is still unknown');
+      if (m === 'gone') { const x = await get('/pay/back/1234.567.890'); assert.deepEqual([x.status, x.to], [302, '/#/trips'], 'back from paying: the site opens, says what is wrong, and tries again'); }
       if (m === 'gone') await new Promise((ok) => { api.listen(at, '127.0.0.1', ok); });
     }
     mode = 'up';

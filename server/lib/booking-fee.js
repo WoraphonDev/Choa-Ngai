@@ -75,7 +75,8 @@ export async function feeOfBooking(tx, b) {
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation. Owed: nothing has been sent */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
   const [back] = ended ? await tx`select amount from booking.fee_refunds where booking_id = ${b.id}` : [];
-  const [{ money }] = await tx`select pay.fee_money(${b.id}) as money`;   // money that came in and is not used for this booking (0121)
+  const [{ money, linked }] = await tx`select pay.fee_money(${b.id}) as money, exists (select 1 from pay.fee_links where booking_id = ${b.id} and change_id is null and status <> 'failed') as linked`;   // money that came in and is not used for this booking (0121)
+  if (linked && feePayment) feePayment.linked = true;   // they were given a way to pay: "nothing was charged" is not ours to say any more
   return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }),
     ...(ended && { feeRefund: { amount: back?.amount ?? 0 } }) };
 }

@@ -26,6 +26,7 @@ import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lost } from '../../../lost.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -53,7 +54,7 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
     <div class="is-total"><dt>${T('ส่วนต่างค่าจอง')}</dt><dd>${bahtExact(d.due)}</dd></div></dl>
   <p class="cn-small">${icon('clock')} ${T('เหลือเวลา')} <b class="cn-mono" data-left role="timer">${leftText(secondsLeft(d))}</b> · ${T('จ่ายก่อน {time} น. กันเฉพาะวันที่เพิ่มไว้ให้ การจองเดิมยังอยู่ครบจนกว่าจะจ่าย', { time: thaiClock(d.payBy) })}</p>
   ${new Date(d.freeUntilNow) < new Date(d.payBy) ? `<p class="cn-warnline">${icon('alert')}<span>${T('ถ้าจ่ายหลัง {time} น. ซึ่งเป็นเวลาสิ้นสุดการยกเลิกฟรีเดิม จะเปลี่ยนวันได้ แต่ยกเลิกแล้วไม่ได้ค่าจองคืน', { time: dTime(d.freeUntilNow) })}</span></p>` : ''}
-  ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', block: true, attrs: 'data-act="paydates"' }) : `<p class="cn-muted">${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}</p>`}
+  ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', block: true, attrs: 'data-act="paydates"' }) : `<div data-paybox>${d.payHere ? `${howLine()}${C.btn(T('จ่ายส่วนต่าง {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'card', block: true, attrs: 'data-act="godates"' })}` : offLine(false)}</div><p data-paymsg role="alert" class="cn-small"></p>`}
   ${C.btn(T('ไม่เปลี่ยนวันแล้ว'), { variant: 'ghost', block: true, attrs: 'data-act="dropdates"' })}
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
 
@@ -176,7 +177,7 @@ const tripPage = {
 
   body: (sub, app, route) => {
     const b = current(route);
-    if (needsLogin()) return loginGate(T('การจองนี้'));
+    if (needsLogin()) return loginGate(T('การจองนี้')) + backNote(route);
     if (!b) return C.empty('search', T('ไม่พบการจองนี้'), T('ตรวจหมายเลขการจองอีกครั้ง หรือดูรายการทั้งหมด'), T('<a class="gk-btn gk-btn--primary" href="#/trips">การจองของฉัน</a>'));
     /* not paid for: its time, or that it ran out, is on the payment page (the bell links here) */
     if (unpaid(b)) return `<p>${C.tag(...STATUS[b.status])}</p><a class="gk-btn gk-btn--primary" href="#/booking-payment/${esc(b.id)}">${b.status === 'awaiting_payment' ? T('ไปจ่ายค่าจอง') : T('ดูการจอง')}</a>`;
@@ -189,6 +190,7 @@ const tripPage = {
     ${store.remote && b.pay === 'now' ? `<a class="gk-btn" href="#/booking-payment/${esc(b.id)}">${T('ดูสถานะการชำระและคืนเงิน')}</a>` : ''}
     ${fresh ? `<div class="cn-done" data-rise><span class="cn-done__tick">${icon('check')}</span><div><b>${T('ขอบคุณ คุณ{name}! การจองของคุณได้รับการยืนยันแล้ว', { name: esc(b.guest.first) })}</b>
       <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: baht(b.payNow) })}` : b.feePaid ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(b.feePaid) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
+    <div data-moneybox>${moneyBox(b.feeMoney)}</div>
     ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} ${b.movedTo ? ` · ${T('ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่')}` : b.fee || b.feeRefund == null ? ` · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}` : ''}${b.feeRefund != null ? ` · ${refundSays(b)}` : ''}</span></div>` : ''}
     ${b.status === 'noshow' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('ร้านแจ้งว่าคุณไม่ได้มารับรถ')}</b> ${T('รถของการจองนี้กลับไปให้คนอื่นจองแล้ว ถ้าคิดว่าไม่ถูกต้อง ส่งข้อความถึงร้านได้')}${b.feeRefund != null ? ` · ${refundSays(b)}` : ''}</span></div>` : ''}
     ${overbookingOf(b) ? `<div id="cn-ob" data-rise></div>${overbookingOf(b).late ? `<section class="gk-card cn-alts" data-rise><h2 class="cn-h3">${T('ร้านอื่นที่มีรถว่างวันเดียวกัน')}</h2>
@@ -413,6 +415,14 @@ const tripPage = {
         }
         redraw();
       },
+      /* the difference, on the provider's page: what comes of it is asked for below, by whoever comes back */
+      godates: async (btn) => {
+        const say = (t) => { const m = el.querySelector('[data-paymsg]'); if (m) m.textContent = t; }, ready = waiting(btn); say('');
+        try {
+          const how = await goPay({ id: b.id, change: b.dateChange.id, still: () => here });
+          if (how === 'lost') keepAsking(b.id, redraw); else if (how === 'slow') { ready(); say(T('เตรียมหน้าจ่ายเงินนานกว่าปกติ กดจ่ายอีกครั้งได้ ไม่เกิดรายการซ้ำ')); } else if (how === 'gone') setTimeout(() => { if (here) ready(); }, 15_000);
+        } catch (err) { if (!here) return; ready(); toast(errorText(err) || T('เปิดหน้าจ่ายเงินไม่ได้ ลองอีกครั้ง'), { warn: true }); if (err.status === 409) { await store.refreshBooking(b.id).catch(() => {}); redraw(); } }
+      },
       dropdates: async (btn) => {
         btn.disabled = true;
         try { await store.dropDates(b.id); toast(T('ไม่เปลี่ยนวันแล้ว การจองเดิมยังอยู่ครบ'), { icon: 'check' }); } catch (err) { btn.disabled = false; toast(errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return; }
@@ -476,11 +486,30 @@ const tripPage = {
     const look = async () => {
       if (!store.remote || document.visibilityState !== 'visible' || looking) return;
       looking = true; const was = same(b);
-      try { const now = await store.refreshBooking(b.id); if (here && same(now) !== was && !el.querySelector('[aria-busy]') && ![...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length)) redraw(); } catch { /* the next look tries again */ } finally { looking = false; }
+      try { const now = await store.refreshBooking(b.id); if (b.dateChange && !b.dateChange.simulate && !now.dateChange) route.query.set?.('back', 'pay'); if (here && same(now) !== was && !el.querySelector('[aria-busy]') && ![...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length)) redraw(); } catch { /* the next look tries again */ } finally { looking = false; }
     };
     document.addEventListener('visibilitychange', look);
+    /* the difference for new dates may have been paid: asked about while it waits, and once on the way back (?back=pay) */
+    const change = b.dateChange, came = !!route.query.get('back'); let payTimer = 0, began = performance.now(), known = null;
+    if (came) { history.replaceState(null, '', `#/trips/${b.id}`); route.query.delete?.('back'); }
+    const watch = async () => {
+      clearTimeout(payTimer);
+      const x = await factsOf(b.id, change ? { change: change.id, ask: true } : { dates: true }); if (!here) return;
+      const ms = performance.now() - began, top = el.querySelector('[data-moneybox]'), btn = el.querySelector('[data-act="godates"]');
+      if (!change) { if (top && x?.review) top.innerHTML = SAYS.review(); else if (top && x?.used && !b.feeMoney) top.innerHTML = SAYS.dates(); return; }
+      if (x?.linked === false) return;
+      if (x) known = x; else if (!known) { payTimer = setTimeout(watch, 5000); return; }   // no answer: asked again
+      if (x?.used) { await store.feePaid(b.id).catch(() => {}); if (here) { route.query.set?.('back', 'pay'); redraw(); } return; }   // the new dates are real: said on the page as it is now
+      const phase = phaseOf(x ? known : null, ms), say = phase === 'unpaid' && !change.payHere ? '' : SAYS[phase](esc(thaiClock(change.payBy)));   // "press again" only while it can be paid
+      if (top && top.dataset.phase !== phase) { top.dataset.phase = phase; top.innerHTML = say; }
+      if (btn && !btn.hasAttribute('aria-busy')) { btn.disabled = phase === 'checking'; btn.hidden = phase === 'review'; }
+      const next = nextLook(ms); if (next) payTimer = setTimeout(watch, next);
+    };
+    if (store.remote && (came || (change && !change.simulate))) watch();
+    const shown = (e) => { if (e.persisted) redraw(); }, again = () => { if (document.visibilityState === 'visible' && change && !change.simulate) { began = performance.now(); watch(); } };
+    addEventListener('pageshow', shown); addEventListener('online', again); document.addEventListener('visibilitychange', again);
     const offWords = bindPriceWords(el);
-    return () => { here = false; document.removeEventListener('visibilitychange', look); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
+    return () => { here = false; clearTimeout(payTimer); removeEventListener('pageshow', shown); removeEventListener('online', again); document.removeEventListener('visibilitychange', again); document.removeEventListener('visibilitychange', look); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
   },
 };
 export default tripPage;

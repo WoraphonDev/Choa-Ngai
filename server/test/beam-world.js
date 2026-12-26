@@ -8,12 +8,13 @@ import { PATH } from '../pay/webhook.js';
 import { day, world } from './hold-world.js';
 import { rides } from './riding.js';
 
-export async function beamWorld({ timeoutMs = 400 } = {}) {
-  const w = await world(), R = rides(w), mock = createMockBeam(), said = [], log = Object.fromEntries(['log', 'info', 'warn', 'error'].map((k) => [k, (...a) => said.push(a.map((x) => x?.stack ?? String(x)).join(' '))]));
+/** pretend: the pretend provider with its pages (mock-beam/page.js), its Beam used here */
+export async function beamWorld({ timeoutMs = 400, pretend = null } = {}) {
+  const w = await world(), R = rides(w), mock = pretend?.beam ?? createMockBeam(), said = [], log = Object.fromEntries(['log', 'info', 'warn', 'error'].map((k) => [k, (...a) => said.push(a.map((x) => x?.stack ?? String(x)).join(' '))]));
   const pay = await payProvider({ FEE_PAYMENTS: 'beam-mock' }, { mock, timeoutMs }), env = { ...process.env, FEE_PAYMENTS: 'beam-mock' }, nudged = [];
   /** over: another pay (one that fails), or another worker (one that dies) */
   const runnerWith = (over = {}) => createMoneyRunner({ worker: w.worker, pay, siteUrl: 'https://site.example', env, log, ...over });
-  const appWith = (runner, over = {}) => w.make({ FEE_PAYMENTS: 'beam-mock' }, { pay, money: { links: runner.links, nudge: () => nudged.push(1) }, ...over });
+  const appWith = (runner, over = {}) => w.make({ FEE_PAYMENTS: 'beam-mock' }, { pay, money: { links: runner.links, nudge: () => nudged.push(1) }, ...(pretend && { pretend }), ...over });
   /* two rounds: a link one lane has in its hands is passed over by another until the next */
   const one = runnerWith(), runner = { ...one, runOnce: async () => { await one.runOnce(); await one.runOnce(); } }, app = appWith(runner), was = await w.set('money.collect_on', true);
   /* what other test files left on the way in this database is not this file's pretend Beam's: out of the runner's sight */
