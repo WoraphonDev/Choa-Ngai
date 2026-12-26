@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { meRoutes, session } from './auth.js';
 import { ApiError, fromDb } from './lib/errors.js';
 import { accountRoutes } from './routes/account.js';
+import { adRequestRoutes } from './routes/ad-requests.js';
 import { applicationRoutes } from './routes/applications.js';
 import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js';
 import { customerRoutes } from './routes/customer.js';
@@ -72,6 +73,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   pretend?.mount(app);
   app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
+  if (worker) app.route('/api', adRequestRoutes(worker, { env, onQueued }));   // ขอเรทการ์ดโฆษณา (0119)
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
   app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, partnerUrl, onQueued, env, stripeFetch }));
   if (worker) pmsWebhook(app, { worker, pms });   // a shop's PMS tells us of changes (signed; no session)

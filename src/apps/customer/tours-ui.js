@@ -64,10 +64,17 @@ export function mountTourList(host, { city, shop, title, sub, chips = true, rent
   return () => { alive = false; };
 }
 
+/* ---------- where the organiser picks the traveller up ---------- */
+/** the question, the same wherever a trip is picked: its page, the bike booking and a package. '' for a trip with no pick-up. Left empty: they go to the meeting point themselves */
+export const pickupField = (t, value = '') => (t.pickup ? C.field(T('ชื่อที่พักให้ไปรับ'), C.input({ value, a: 'name="pickup" maxlength="300" autocomplete="off"', placeholder: T('เช่น ชื่อโรงแรม (ไม่ใส่ = ไปเองที่จุดนัดพบ)') })) : '');
+/** a picked trip's answer in words, for the booking's summaries */
+export const pickupLine = (p) => (!p.trip.pickup ? '' : p.pickup ? T('รับที่ {place}', { place: esc(p.pickup) }) : T('ไปเองที่จุดนัดพบ'));
+
 /* ---------- the panel ---------- */
 /** open a trip: read it and book it (mode book), or pick a day and a party to add to a bike booking (mode pick: only the
-    rental days, no contact details, onPick(selection)). rent: { from, to } underlines the rental days. */
-export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick = null } = {}) {
+    rental days, no contact details but where to be picked up, onPick(selection)). rent: { from, to } underlines the rental days.
+    stay: where the bike is delivered, offered as the place to be picked up from. */
+export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick = null, stay = '' } = {}) {
   const first = rent && rent.from >= today() ? rent.from : today();
   const span = mode === 'pick' ? nextDays(first, Math.max(1, Math.min(14, (Date.parse(rent.to) - Date.parse(first)) / 864e5 + 1))) : nextDays(today(), 21);
   const state = { day: pick?.day || null, dep: pick?.departureId || null, adults: pick?.adults || (t.pricing === 'group' ? 2 : 2), children: pick?.children || 0, seats: {} };
@@ -114,8 +121,8 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
     <div class="cn-form__2">${C.field(T('ชื่อ'), C.input({ value: guest.first, a: 'name="first" required maxlength="100" autocomplete="given-name"' }))}${C.field(T('นามสกุล'), C.input({ value: guest.last, a: 'name="last" required maxlength="100" autocomplete="family-name"' }))}</div>
     ${C.field(T('อีเมล'), C.input({ type: 'email', value: guest.email, a: 'name="email" required autocomplete="email"' }), T('เราส่งเลขการจองและ PIN ไปที่อีเมลนี้'))}
     <div class="cn-form__2">${C.field(T('โทรศัพท์มือถือ'), C.input({ type: 'tel', value: guest.phone, a: 'name="phone" required minlength="9" autocomplete="tel" inputmode="tel"' }), T('ผู้จัดใช้ติดต่อวันเดินทาง'))}${C.field(T('ประเทศ/ภูมิภาค'), C.select(COUNTRIES, guest.country, 'name="country"'))}</div>
-    ${t.pickup ? C.field(T('ชื่อที่พักให้ไปรับ'), C.input({ a: 'name="pickup" maxlength="300" autocomplete="off"', placeholder: T('เช่น ชื่อโรงแรม (ไม่ใส่ = ไปเองที่จุดนัดพบ)') })) : ''}
-    ${C.field(T('ฝากถึงผู้จัด'), `<textarea class="gk-input" name="note" rows="2" maxlength="500" placeholder="${T('เช่น แพ้อาหารทะเล ว่ายน้ำไม่เป็น')}"></textarea>`)}</div>` : '';
+    ${pickupField(t)}
+    ${C.field(T('ฝากถึงผู้จัด'), `<textarea class="gk-input" name="note" rows="2" maxlength="500" placeholder="${T('เช่น แพ้อาหารทะเล ว่ายน้ำไม่เป็น')}"></textarea>`)}</div>` : t.pickup ? `<div class="cn-tp__sec cn-tp__form">${pickupField(t, pick ? pick.pickup || '' : stay)}</div>` : '';
 
   const body = `<div class="cn-tp">
     <div class="cn-tp__photos">${t.photos.slice(0, 3).map((p, i) => `<img src="${esc(p)}" alt="" ${i ? 'loading="lazy"' : ''}>`).join('')}</div>
@@ -172,7 +179,7 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
         const dep = t.departures.find((x) => x.id === state.dep);
         if (t.pricing === 'person' && state.adults + state.children > left()) { toast(T('รอบนี้เหลือ {n} ที่', { n: left() }), { warn: true }); return; }
         if (mode === 'pick') {
-          onPick?.({ trip: t, departureId: state.dep, day: state.day, start: dep.start, end: dep.end, label: dep.label, adults: state.adults, children: t.pricing === 'group' ? 0 : state.children, total: total() });
+          onPick?.({ trip: t, departureId: state.dep, day: state.day, start: dep.start, end: dep.end, label: dep.label, adults: state.adults, children: t.pricing === 'group' ? 0 : state.children, total: total(), ...(t.pickup && { pickup: box.querySelector('[name="pickup"]').value.trim() }) });
           close(); return;
         }
         const f = box.querySelector('.cn-tp__form');

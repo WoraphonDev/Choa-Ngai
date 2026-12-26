@@ -5,73 +5,17 @@
 import * as C from '@gecko-ui-kit/components';
 import { drawer } from '@gecko-ui-kit/overlays';
 import { adm, day, problem } from '../lib.js';
-import { actionLabel } from './overview.js';
+import { actionName, fieldName, SOURCE, valueText } from '../audit-words.js';
 import { esc, icon } from '../../../ui.js';
 
 const WHO = { team: 'ทีมงาน', shop: 'ร้าน', customer: 'ลูกค้า', system: 'ระบบ' };
 const KIND = { booking: 'การจอง', fleet: 'รถ ราคา และวันว่าง', shop: 'ข้อมูลร้าน', commission: 'ค่าคอม', status: 'สถานะร้าน', money: 'บัญชีและเงิน',
   complaint: 'ร้องเรียนและลูกค้า', content: 'รีวิว คำถาม และเคล็ดลับ', application: 'ใบสมัคร', team: 'ทีมงานและตั้งค่า' };
 const SINCE = { today: 'วันนี้', 7: '7 วัน', 30: '30 วัน', all: 'ทั้งหมด' };
-const SOURCE = { 'api:admin': 'หลังบ้าน', 'api:partner': 'เว็บร้าน', 'api:customer': 'เว็บลูกค้า', 'api:me': 'บัญชีผู้ใช้', 'api:account': 'บัญชีผู้ใช้',
-  'api:auth': 'เข้าสู่ระบบ', 'worker:pms': 'ระบบ PMS', 'worker:payments': 'ระบบ (รับชำระเงิน)', 'worker:shops': 'ระบบ (อัตโนมัติ)' };
-/* what each action is called here; the rest fall back to the overview's names, then to the action itself */
-const LABEL = {
-  'booking.cancel': 'ยกเลิกการจอง', 'booking.change_dates': 'เปลี่ยนวันเช่า', 'booking.picked_up': 'ส่งมอบรถ', 'booking.returned': 'รับรถคืน',
-  'booking.extension_accepted': 'ยืนยันเช่าต่อ', 'booking.extension_declined': 'ไม่รับเช่าต่อ', 'booking.extension_sold_out': 'กดยืนยันเช่าต่อแต่รถไม่พอ',
-  'booking.no_show': 'ลูกค้าไม่มารับรถ', 'booking.paid_late': 'เงินเข้าหลังเวลารับรถ ต้องคืนเงิน', 'booking.note': 'บันทึกในการจอง', 'booking.chat_view': 'เปิดดูแชตการจอง',
-  'inventory.update': 'แก้วันว่างหรือราคารายวัน', 'inventory.bulk': 'แก้วันว่างหลายวัน', 'long_stay.update': 'แก้ราคาเช่ายาว', 'bike.create': 'เพิ่มรถ',
-  'pms.update': 'แก้การเชื่อมต่อ PMS', 'pms.launch_close': 'ตัดการเชื่อมต่อ PMS ทุกร้าน (ก่อนเปิดใช้จริง)', 'pms.launch_close_undo': 'ย้อนการตัดการเชื่อมต่อ PMS', 'package.create': 'สร้างแพ็กเกจ', 'package.update': 'แก้แพ็กเกจ', 'package.publish': 'เปิดแพ็กเกจ',
-  'package.paused': 'พักแพ็กเกจ', 'package.withdrawn': 'ถอนแพ็กเกจ', 'tour.create': 'สร้างทริป', 'tour.update': 'แก้ทริป', 'tour.publish': 'ส่งทริปให้ตรวจ',
-  'tour.published': 'เปิดทริป', 'tour.paused': 'พักทริป', 'tour.withdrawn': 'ถอนทริป', 'tour.departure_open': 'เปิดรอบทริป', 'tour.departure_close': 'ปิดรอบทริป',
-  'tour_booking.cancel': 'ยกเลิกการจองทริป', 'tour_booking.attended': 'ลูกค้ามาร่วมทริป',
-  'shop.hours': 'ร้านแก้เวลาเปิดปิด', 'shop.language': 'ร้านเปลี่ยนภาษา', 'shop.auto_reply': 'ร้านตั้งข้อความตอบอัตโนมัติ', 'shop.cancel_policy': 'ร้านแก้นโยบายยกเลิก',
-  'shop.addon': 'ร้านแก้ของเสริม', 'shop.closure_add': 'ร้านเพิ่มวันหยุด', 'shop.note': 'บันทึกการติดต่อร้าน', 'shop.promote': 'ตั้งเป็นร้านแนะนำ',
-  'shop.team_invite': 'ร้านชวนคนเข้าทีม', 'shop.team_invite_revoke': 'ร้านยกเลิกคำชวน', 'shop.team_join': 'เข้าร่วมทีมร้าน', 'shop.team_remove': 'ร้านเอาคนออกจากทีม',
-  'shop.team_role': 'ร้านเปลี่ยนบทบาทในทีม', 'shop.commission': 'เปลี่ยนค่าคอม', 'shop.commission_launch': 'ปรับค่าคอมทุกร้านเป็น 0% (วันเปิดใช้จริง)', 'shop.commission_launch_undo': 'ย้อนการปรับค่าคอมวันเปิดใช้จริง', 'shop.commission_deal': 'ตั้งค่าคอมโปร', 'shop.commission_deal_cancel': 'ยกเลิกค่าคอมโปร',
-  'shop.closing': 'หยุดรับจองเพื่อปิดร้าน', 'shop.closing_cancel': 'ยกเลิกการปิดร้าน', 'shop.close': 'ปิดร้านถาวร', 'shop.reopen': 'เปิดร้านที่ปิดแล้ว',
-  'complaint.open': 'เปิดเรื่องร้องเรียน', 'complaint.update': 'แก้เรื่องร้องเรียน', 'complaint.close': 'ปิดเรื่องร้องเรียน', 'complaint.reopen': 'เปิดเรื่องร้องเรียนอีกครั้ง',
-  'shop.sign_in_reset': 'ล้างวิธีเข้าเว็บร้าน', 'customer.block': 'บล็อกลูกค้า', 'customer.unblock': 'เลิกบล็อกลูกค้า', 'review.reply': 'ร้านตอบรีวิว', 'review.reply_removed': 'ร้านลบคำตอบรีวิว',
-  'question.answer': 'ร้านตอบคำถาม', 'question.answer_removed': 'ร้านลบคำตอบ', 'tip.create': 'ร้านเขียนเคล็ดลับ', 'tip.publish': 'เปิดเคล็ดลับ',
-  'tip.unpublish': 'ซ่อนเคล็ดลับ', 'tip.withdraw': 'ร้านถอนเคล็ดลับ', 'application.needs_fix': 'ส่งใบสมัครกลับให้แก้',
-  'catalog.create': 'เพิ่มในรายการกลาง', 'catalog.update': 'แก้รายการกลาง', 'catalog.archive': 'เอาออกจากรายการกลาง', 'catalog.restore': 'คืนในรายการกลาง', 'catalog.photo': 'เปลี่ยนรูปปกจุดหมาย', 'catalog.photo_reset': 'กลับไปใช้รูปเริ่มต้นของจุดหมาย',
-  'catalog.model_photo': 'เพิ่มหรือเปลี่ยนรูปรุ่นรถ', 'catalog.model_photo_remove': 'ลบรูปรุ่นรถ', 'catalog.model_photo_reset': 'กลับไปใช้รูปเริ่มต้นของรุ่นรถ',
-  'setting.change': 'เปลี่ยนการตั้งค่า', 'staff.add': 'เพิ่มทีมงาน', 'staff.change': 'เปลี่ยนสิทธิ์ทีมงาน', 'staff.remove': 'เอาทีมงานออก',
-  'staff.passkey_remove': 'ลบพาสคีย์ทีมงาน', 'staff.setup_made': 'สร้างรหัสตั้งค่าทีมงาน', 'staff.setup_reset': 'ล้างวิธีเข้าทีมงาน', 'staff.setup_used': 'ใช้รหัสตั้งค่า', 'staff.setup_failed': 'ใส่รหัสตั้งค่าผิดครบ',
-  'staff.two_factor_on': 'เปิดยืนยันสองขั้น', 'staff.two_factor_off': 'ปิดยืนยันสองขั้น', 'user.closed': 'ปิดบัญชีผู้ใช้',
-  'business.approve': 'อนุมัติบัญชีรับเงิน', 'business.reject': 'ส่งบัญชีรับเงินกลับให้แก้', 'business.book.view': 'เปิดดูสมุดบัญชีร้าน', 'business.vat.view': 'เปิดดูใบ ภ.พ.20 ของร้าน',
-  'business.identity.save': 'ร้านส่งข้อมูลผู้ประกอบการ', 'business.vat.save': 'ร้านส่งทะเบียน VAT', 'business.payout.save': 'ร้านส่งบัญชีรับเงิน', 'business.vat.end': 'ร้านแจ้งว่าไม่ได้จด VAT แล้ว',
-  'business.vat.recheck': 'ทะเบียน VAT ต้องตรวจใหม่', 'business.payout.recheck': 'บัญชีรับเงินต้องตรวจใหม่',
-  'business.identity.approve': 'อนุมัติผู้ประกอบการ', 'business.identity.reject': 'ส่งข้อมูลผู้ประกอบการกลับให้แก้', 'business.vat.approve': 'อนุมัติทะเบียน VAT', 'business.vat.reject': 'ส่งทะเบียน VAT กลับให้แก้',
-  'invoice.issue': 'ออกใบแจ้งหนี้', 'invoice.record_payment': 'บันทึกรับชำระ', 'charge_draft.create': 'ร่างค่าธรรมเนียม', 'charge_draft.void': 'ยกเลิกร่างค่าธรรมเนียม',
-  'payment.refund_not_planned': 'ยังวางการคืนเงินไม่ได้', 'payment.refund_mismatch': 'ผลการคืนไม่ตรงกับที่ส่ง', 'payment.refund_conflict': 'ผลการคืนที่จบแล้วเปลี่ยนไป', 'payment.refund_unknown': 'คืนเงินแล้วไม่รู้ผล', 'payment.refund_not_ours': 'มีการคืนเงินที่ไม่ได้มาจากระบบ', 'payment.disputed': 'ลูกค้าโต้แย้งรายการกับธนาคาร', 'payment.sending_paused': 'พักการส่งเงินคืน',
-  'payment.review': 'เงินเข้าแล้วรอคนตรวจ', 'payment.refund_planned': 'จดว่าต้องคืนเงินเต็มจำนวน', 'payment.link_refused': 'ผู้ให้บริการไม่รับคำขอสร้างลิงก์จ่ายเงิน', 'payment.doubtful': 'รายการจ่ายที่อ่านไม่ออก', 'payment.stuck': 'งานเงินทำซ้ำแล้วยังไม่สำเร็จ',
-  'payment.message_unread': 'ผู้ให้บริการรับเงินแจ้งเรื่องที่อ่านไม่ออก', 'payment.message_differs': 'ผู้ให้บริการรับเงินแจ้งเรื่องเดิมไม่ตรงกัน',
-};
-const labelOf = (a) => LABEL[a] || (actionLabel(a) !== a ? actionLabel(a) : a);
-const FIELD = { status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
-  cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'กำหนดคืน', days: 'จำนวนวัน',
-  why: 'อ่านไม่ออกที่', mode: 'โหมด', bodySha256: 'แฮชของเนื้อหา', resourceStatus: 'สถานะที่แจ้ง', referenceId: 'เลขอ้างอิงของเรา', sourceId: 'เลขลิงก์',
-  nameTh: 'ชื่อไทย', nameEn: 'ชื่ออังกฤษ', titleTh: 'หัวข้อไทย', titleEn: 'หัวข้ออังกฤษ', title: 'หัวข้อ', areaName: 'ย่าน', address: 'ที่อยู่', lat: 'ละติจูด', lng: 'ลองจิจูด', email: 'อีเมล', language: 'ภาษา',
-  amount: 'ยอดเงิน', total: 'ยอดรวม', deposit: 'มัดจำ', depositPerBike: 'มัดจำต่อคัน', dueAt: 'กำหนดจ่าย', issuedOn: 'วันที่ออก', docNo: 'เลขเอกสาร', from: 'จาก', to: 'ถึง', pickAt: 'เวลารับ', openTime: 'เวลาเปิด', closeTime: 'เวลาปิด',
-  role: 'บทบาท', model: 'รุ่นรถ', plate: 'ทะเบียน', kind: 'ชนิด', code: 'รหัส', note: 'บันทึก', remark: 'หมายเหตุ', services: 'บริการ', rules: 'กฎของร้าน', plans: 'แพ็กเกจราคา', week: 'เวลาแต่ละวัน', deals: 'ราคาเช่ายาว',
-  risky: 'รายการเสี่ยง', hidden: 'ซ่อน', archived: 'เอาออก', active: 'เปิดใช้', on: 'เปิด', enabled: 'เปิดใช้', channel: 'ช่องทาง', event: 'เรื่อง', source: 'ที่มา', refNo: 'เลขการจอง', bookingRef: 'เลขการจอง', ref: 'เลขอ้างอิง',
-  cannotSupply: 'จัดรถให้ไม่ได้', pmsStatus: 'สถานะ PMS', reviewNote: 'เหตุผลที่ส่งกลับ', decision: 'ผลการตรวจ', pinChecked: 'ตรวจ PIN', handover: 'บันทึกส่งมอบ', signInMethod: 'วิธีเข้าสู่ระบบ', twoFactor: 'ยืนยันสองขั้น', passkeys: 'จำนวน passkey',
-  blocked: 'บล็อก', shops: 'จำนวนร้าน', settings: 'ค่าที่ตั้ง', width: 'กว้าง', height: 'สูง', photo: 'รูป', bid: 'ราคาต่อคลิก', dailyBudget: 'งบต่อวัน', minDays: 'จำนวนวันขั้นต่ำ', openRequested: 'ขอเปิดร้าน' };
 const bkk = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const n = (x) => Number(x || 0).toLocaleString('th-TH');
-const VALUE = { active: 'เปิดอยู่', suspended: 'ระงับ', pending: 'รอเปิด', closing: 'กำลังปิด', closed: 'ปิดแล้ว', confirmed: 'ยืนยันแล้ว', picked_up: 'รับรถแล้ว',
-  returned: 'คืนรถแล้ว', cancelled: 'ยกเลิก', no_show: 'ไม่มารับรถ', awaiting_payment: 'รอจ่ายเงิน', payment_expired: 'หมดเวลาจ่าย', new: 'ใหม่', contacted: 'ติดต่อแล้ว', approved: 'อนุมัติ',
-  rejected: 'ไม่อนุมัติ', needs_fix: 'ส่งกลับให้แก้', open: 'เปิด', hidden: 'ซ่อน', published: 'เผยแพร่', shown: 'แสดง' };
-const show = (v) => {
-  if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'string' && VALUE[v]) return VALUE[v];
-  if (typeof v === 'boolean') return v ? 'ใช่' : 'ไม่';
-  if (typeof v === 'object') return JSON.stringify(v).replace(/[{}"]/g, '').replace(/,/g, ', ').replace(/:/g, ': ');
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return day(`${v}T12:00:00+07:00`);
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v)) return `${day(v)} ${hhmm(v)}`;
-  return String(v);
-};
+const show = (v, k) => valueText(v, k, { day: (iso) => day(iso), time: hhmm });
 /* a shop's request to change its details keeps all of them as they were, and only what was asked for after: the rest did not change */
 export const changesOf = (a) => [...new Set([...(/^shop\.change_(approve|reject)$/.test(a.action) ? [] : Object.keys(a.before || {})), ...Object.keys(a.after || {})])]
   .filter((k) => JSON.stringify(a.before?.[k] ?? null) !== JSON.stringify(a.after?.[k] ?? null));
@@ -80,9 +24,9 @@ const summaryOf = (a) => {
   const bits = [];
   if (a.bookingRef) bits.push(`การจอง ${a.bookingRef}`);
   if (a.caseRef) bits.push(`เรื่อง ${a.caseRef}`);
-  if (a.action === 'setting.change' && a.entityId) bits.push(a.entityId);   // which setting
+  if (a.about) bits.push(a.about);   // which setting
   const k = changesOf(a)[0];
-  if (k) bits.push(`${FIELD[k] || k}: ${a.before?.[k] !== undefined ? `${show(a.before[k])} → ` : ''}${show(a.after?.[k])}`);
+  if (k) bits.push(`${fieldName(k)}: ${a.before?.[k] !== undefined ? `${show(a.before[k], k)} → ` : ''}${show(a.after?.[k], k)}`);
   return bits.map(esc).join(' · ');
 };
 
@@ -186,8 +130,8 @@ export default {
     const detail = (a) => {
       const keys = changesOf(a);
       return `<div class="cn-aud__open">${keys.length ? `<div class="cn-aud__ba" role="table"><b role="columnheader">ช่อง</b><b role="columnheader">ก่อน</b><b role="columnheader">หลัง</b>
-          ${keys.map((k) => `<span>${esc(FIELD[k] || k)}</span><s>${esc(show(a.before?.[k]))}</s><ins>${esc(show(a.after?.[k]))}</ins>`).join('')}</div>` : '<small class="cn-muted">ไม่มีค่าก่อนและหลังในรายการนี้</small>'}
-        <small class="cn-muted">${esc(a.action)} · ${esc(a.entityType || '')}${a.entityId ? ` · ${esc(a.entityId)}` : ''} · ${hhmm(a.createdAt)} ${day(a.createdAt)}</small>
+          ${keys.map((k) => `<span>${esc(fieldName(k))}</span><s>${esc(show(a.before?.[k], k))}</s><ins>${esc(show(a.after?.[k], k))}</ins>`).join('')}</div>` : '<small class="cn-muted">ไม่มีค่าก่อนและหลังในรายการนี้</small>'}
+        <small class="cn-muted">${a.entityId && !a.about ? `เลขอ้างอิง ${esc(a.entityId)} · ` : ''}${hhmm(a.createdAt)} ${day(a.createdAt)}</small>
         <div class="cn-aud__acts">${a.shopId ? `<a class="gk-btn gk-btn--sm" href="#/shops/${esc(a.shopId)}">${icon('store')}<span>เปิดหน้าร้าน</span></a>` : ''}
           ${a.bookingRef ? `<a class="gk-btn gk-btn--sm" href="#/bookings/${esc(a.bookingRef)}">${icon('calendar')}<span>เปิดการจอง</span></a>` : ''}
           ${a.shopId && !(f.shops.size === 1 && f.shops.has(a.shopId)) ? C.btn('ประวัติของร้านนี้เท่านั้น', { size: 'sm', variant: 'ghost', attrs: `data-only="${esc(a.shopId)}" data-name="${esc(a.shop || '')}"` }) : ''}</div></div>`;
@@ -196,8 +140,8 @@ export default {
       const on = open.has(a.id), sum = summaryOf(a), shop = f.shops.size === 1 ? '' : a.shop;
       return `<div class="cn-aud__row ${a.who === 'team' ? 'is-team' : ''} ${on ? 'is-open' : ''}" data-row="${a.id}">
         <button type="button" class="cn-aud__head" aria-expanded="${on}"><time>${hhmm(a.createdAt)}</time>
-          <span><b>${esc(labelOf(a.action))}</b>${a.risk === 'risky' ? ` ${C.tag('เสี่ยง', 'warn')}` : ''}${shop ? ` · ${esc(shop)}` : ''}${sum ? ` · ${sum}` : ''}
-          <small>${esc(a.actor || (a.who === 'system' ? 'ระบบ' : '—'))} · ${esc(SOURCE[a.programName] || a.programName || '')}${a.reason ? ` · "${esc(a.reason)}"` : ''}</small></span>
+          <span><b>${esc(actionName(a.action))}</b>${a.risk === 'risky' ? ` ${C.tag('เสี่ยง', 'warn')}` : ''}${shop ? ` · ${esc(shop)}` : ''}${sum ? ` · ${sum}` : ''}
+          <small>${esc(a.actor || (a.who === 'system' ? 'ระบบ' : '—'))} · ${esc(SOURCE[a.programName] || 'ระบบ')}${a.reason ? ` · "${esc(a.reason)}"` : ''}</small></span>
           ${icon(on ? 'down' : 'chevR')}</button>${on ? detail(a) : ''}</div>`;
     };
     const drawRows = () => {

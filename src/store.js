@@ -1094,6 +1094,8 @@ if (REMOTE) {
       await asShop('/partner/notifications/read', { method: 'POST', body: ids ? { ids } : {} }).catch(() => {});
     },
     markRead: (id) => {
+      /* the bell's row about this chat is read with it */
+      const rows = R.bell.filter((x) => !x.read && x.kind === 'message' && x.link === `#/messages/${id}`).map((x) => x.id); if (rows.length) store.readBell(rows);
       if (!R.unread[id]) return;
       R.unread[id] = 0; emit();
       (R.threadIds[id] || []).forEach((t) => api(`/me/threads/${t}/read`, { method: 'POST' }).catch(() => {}));
@@ -1152,6 +1154,7 @@ if (REMOTE) {
     },
     questionsOpen: () => R.questionsOpen || 0,
     markPartnerRead: (guestId) => {
+      const rows = (R.shopBell || []).filter((x) => !x.read && x.kind === 'message' && x.link === `/partner/#/inbox?t=${guestId}`).map((x) => x.id); if (rows.length) store.readShopBell(rows);
       const t = R.guests.find((x) => x.id === guestId); if (!t?.unread) return;
       t.unread = 0; emit();
       asShop(`/partner/threads/${guestId}/read`, { method: 'POST' }).catch(() => {});

@@ -4,9 +4,10 @@
    real ones are in หลังบ้าน › ผู้สนับสนุน. The brands come from the back office (ads.sponsors, 0063), so every text is escaped. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
-import { toast } from '@gecko-ui-kit/overlays';
+import { modal, toast } from '@gecko-ui-kit/overlays';
 import { SPONSORS, ADS, logo, sponsorOf, sponsorCats } from '../../../data/sponsors.js';
-import { REMOTE } from '../../../remote.js';
+import { api, REMOTE } from '../../../remote.js';
+import { errorText } from '../../../error-words.js';
 import { cityOf } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { icon, BRAND } from '../../../ui.js';
@@ -15,6 +16,43 @@ import { T, LANG } from '../../../i18n.js';
 const esc = C.esc;
 /* the code to copy, and the brand's own page when it has one (rel=sponsored) */
 const take = (s) => `${s.code ? C.copyField(s.code, { label: T('คัดลอกโค้ด {code}', { code: s.code }), mono: true }) : ''}${s.url ? `<a class="gk-btn gk-btn--sm" href="${esc(s.url)}" target="_blank" rel="noopener sponsored" data-sp-go>${esc(s.cta)}${icon('arrowR')}</a>` : ''}`;
+
+/* ขอเรทการ์ดโฆษณา: who asks and how to reach them, sent to the team (server/routes/ad-requests.js). "Sent" is said only once the server has it */
+function askRateCard(anchor) {
+  if (!REMOTE) { toast(T('เดโม: ส่งคำขอได้เมื่อเชื่อมต่อระบบ'), { warn: true }); return; }
+  const me = store.me()?.user, input = (name, max, more = '', value = '', type = 'text') => C.input({ type, value, a: `name="${name}" maxlength="${max}" ${more}` });
+  modal({ title: T('ขอเรทการ์ดโฆษณา'), sub: T('ทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ'), anchor,
+    body: C.raw(`<form class="cn-form" novalidate>
+      ${C.field(T('แบรนด์หรือบริษัท'), input('brand', 120, 'required autocomplete="organization"'))}
+      ${C.field(T('ชื่อผู้ติดต่อ'), input('name', 100, 'required autocomplete="name"', [me?.firstName, me?.lastName].filter(Boolean).join(' ')))}
+      ${C.field(T('อีเมล'), input('email', 254, 'required autocomplete="email"', me?.email || '', 'email'))}
+      ${C.field(T('โทรศัพท์ (ไม่บังคับ)'), input('phone', 30, 'autocomplete="tel" inputmode="tel"', me?.phone || '', 'tel'))}
+      ${C.field(T('อยากลงโฆษณาแบบไหน (ไม่บังคับ)'), '<textarea class="gk-input" name="message" rows="3" maxlength="1000"></textarea>')}
+      <p class="cn-bad" data-err role="alert" hidden></p></form>`),
+    foot: C.raw(C.btn(T('ส่งคำขอ'), { variant: 'primary', icon: 'mail', attrs: 'data-send' })),
+    onMount: (root, close) => {
+      const f = root.querySelector('form'), go = root.querySelector('[data-send]'), err = root.querySelector('[data-err]');
+      const say = (text, at) => { err.textContent = text; err.hidden = !text; if (at) { M.shake(f.elements[at].closest('.gk-field') || f.elements[at]); f.elements[at].focus(); } };
+      const send = async () => {
+        if (go.disabled) return;
+        const v = Object.fromEntries(['brand', 'name', 'email', 'phone', 'message'].map((k) => [k, f.elements[k].value.trim()]));
+        if (!v.brand) return say(T('ใส่ชื่อแบรนด์หรือบริษัท'), 'brand');
+        if (!v.name) return say(T('ใส่ชื่อผู้ติดต่อ'), 'name');
+        if (!/^\S+@\S+\.\S+$/.test(v.email)) return say(T('ใส่อีเมลให้ถูกต้อง เช่น name@example.com'), 'email');
+        if (v.phone && !/^\+?[\d\s().-]+$/.test(v.phone)) return say(T('ใส่เบอร์โทรเป็นตัวเลข'), 'phone');
+        say(''); go.disabled = true; go.classList.add('gk-is-busy');
+        try {
+          const r = await api('/ad-requests', { method: 'POST', body: v });
+          close(); toast(r.already ? T('ได้รับคำขอของคุณไปแล้ว ทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ') : T('ส่งคำขอแล้ว ทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ'), { icon: 'check' });
+        } catch (e) {
+          go.disabled = false; go.classList.remove('gk-is-busy');
+          say(e?.code === 'invalid' ? T('ตรวจข้อมูลที่กรอกแล้วส่งอีกครั้ง') : errorText(e) || T('ส่งคำขอไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'));
+        }
+      };
+      go.addEventListener('click', send);
+      f.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+    } });
+}
 
 const PLACE = { feed: T('ผลการค้นหา'), detail: T('หน้าร้าน'), saved: T('ร้านที่บันทึก') };
 
@@ -101,7 +139,7 @@ export default {
     /* seen on this page (counted once an hour per tab), and taken: the code copied or the brand's page opened */
     SPONSORS.forEach((s) => store.sponsorSeen(s.id, 'view', 'page'));
     el.addEventListener('click', (e) => { const sp = e.target.closest('[data-sp]'); if (sp && e.target.closest('[data-sp-go], .gk-copy, button')) store.sponsorSeen(sp.dataset.sp, 'click', 'page'); });
-    el.querySelector('[data-ratecard]')?.addEventListener('click', () => toast(T('ส่งคำขอแล้ว ทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ'), { icon: 'check' }));
+    el.querySelector('[data-ratecard]')?.addEventListener('click', (e) => askRateCard(e.currentTarget));
 
     // opened at #/sponsors/<id> (a link from outside): bring that sponsor into view and light it up
     const id = route?.params?.id, card = id && el.querySelector(`[data-sp="${CSS.escape(id)}"]`);
