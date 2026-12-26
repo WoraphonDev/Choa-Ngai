@@ -5,7 +5,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { toast, bgTask, confirm } from '@gecko-ui-kit/overlays';
 import { MODELS, modelByName, typeLabel, shopOf } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
-import { baht, icon, esc, dShort, bikesText, daysText, BRAND } from '../../../ui.js';
+import { baht, icon, esc, dShort, bikesText, daysText, BRAND, segField } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { createPms, syncAll, pullEvents, retryPending, startAutoSync, MOCK_URL, CHANNEL, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../../../api/pms.js';
 
@@ -55,7 +55,7 @@ const demoPage = {
     <div class="cn-pms-grid">
       ${C.card({ title: T('การเชื่อมต่อ'), sub: T('ใช้ API key ที่ออกจากระบบ PMS ของคุณ'), body: `
         <form id="cn-pms-form" class="cn-form" autocomplete="off">
-          ${C.field(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
+          ${segField(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
           ${C.field('API Base URL', C.input({ value: p.baseUrl || MOCK_URL, placeholder: 'https://pms.yourshop.com/api/v1', a: 'name="baseUrl" required' }), T('ปลายทางที่รองรับ PMS API v1 (ดู docs/PMS-API.md)'))}
           ${C.field('API Key', C.input({ type: 'password', value: p.apiKey || (mock ? 'demo-key' : ''), placeholder: 'sk_live_…', a: 'name="apiKey" required autocomplete="off"' }), mock ? T('ระบบทดลองใช้คีย์ demo-key') : T('เก็บในเครื่องนี้เท่านั้น ใน production ต้องเก็บฝั่งเซิร์ฟเวอร์'))}
           <div class="cn-form__2">

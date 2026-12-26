@@ -9,9 +9,10 @@ import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText, planWord } from '../../../ui.js';
+import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText, planWord, rateText } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
 import { LANG, T } from '../../../i18n.js';
+import { lost } from '../../../lost.js';
 import { PAY as WORDS } from '../../../pay-words.js';
 import { SETTINGS } from '../../../config.js';
 import { rulesHTML, cancelWords } from './shop.js';
@@ -168,7 +169,7 @@ export default {
       const rentWhen = m.payNow ? T('ค่าเช่า (จ่ายตอนจอง {now} ที่ร้าน {later})', { now: baht(m.payNow), later: baht(m.payAtShop) }) : undefined;
       if (last) last.innerHTML = q ? `<dl>${q.fee ? feeRows(q, { rent: rentWhen }) : ''}</dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${baht(q.payTotal)}</b></div>` : `<p class="cn-muted">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</p>`;
       moneyEl.innerHTML = `<b class="cn-bsum__title">${T('สรุปราคา')}</b>
-        <dl>${m.lines.map((l) => `<div><dt>${l.qty} × ${esc(MODELS[l.model].name)}<small>${baht(l.perDay)} × ${daysText(m.days)}${l.qty > 1 ? ` × ${bikesText(l.qty)}` : ''}</small></dt><dd>${baht(l.total)}</dd></div>`).join('')}
+        <dl>${m.lines.map((l) => `<div><dt>${l.qty} × ${esc(MODELS[l.model].name)}<small>${rateText(l.perDay, m.days, l.total, l.qty)}</small></dt><dd>${baht(l.total)}</dd></div>`).join('')}
           ${m.addons.map((a) => `<div><dt>${esc(a.label)}</dt><dd>${a.total ? baht(a.total) : T('ฟรี')}</dd></div>`).join('')}
           ${m.off ? `<div class="cn-money__off"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('{shop} ลดให้ หักจากค่าเช่ารถ', { shop: esc(shop.name) })}</small></dt><dd>−${baht(m.off)}</dd></div>` : ''}</dl>
         ${q ? `${q.fee ? `<dl class="cn-money__when">${feeRows(q, { rent: rentWhen })}</dl>` : ''}
@@ -501,6 +502,23 @@ export default {
       });
       stepEl.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => show(2)));
       const done = stepEl.querySelector('#cn-done');
+      /* sent, and no answer came: the server is asked whether the booking is there before anything is said. While it cannot be asked the
+         button stays off, and the line under it says why. Asked and not there three times over: it was not made (e) */
+      const madeAfterAll = async (args, e) => {
+        let line = null, none = 0;
+        try {
+          for (let n = 0; mounted && n < 60; n++) {
+            if (n) await new Promise((ok) => { const go = () => { clearTimeout(t); removeEventListener('online', go); ok(); }, t = setTimeout(go, none ? 1500 : 5000); addEventListener('online', go); });
+            let b; try { b = await store.findMade(args); } catch {
+              if (!line && mounted) { line = document.createElement('p'); line.className = 'cn-warnline'; line.setAttribute('role', 'status'); line.innerHTML = `${icon('alert')}<span>${T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ระบบกำลังถามให้ ยังไม่ต้องกดซ้ำ')}</span>`; done.after(line); }
+              continue;
+            }
+            if (b) return b;
+            if (++none === 3) throw e;
+          }
+        } finally { line?.remove(); }
+        throw Object.assign(new Error('unsure'), { code: 'unsure' });
+      };
       done.addEventListener('click', async () => {
         if (!agree.checked) { M.shake(agree.closest('.cn-agree')); toast(T('ติ๊กยอมรับเงื่อนไขก่อนยืนยันการจอง'), { warn: true }); agree.focus(); return; }
         if (draft.taxTyped && shop.vat) { M.shake(taxRow); toast(T('ข้อมูลใบกำกับภาษียังไม่ได้บันทึก กด "กรอกต่อ" แล้วบันทึก หรือกด "ไม่รับ"'), { warn: true }); taxRow.querySelector('[data-taxask]').focus({ preventScroll: true }); return; }
@@ -520,7 +538,8 @@ export default {
             const slot = (await daysOfTour(k.trip, k.day, k.day))[k.day]?.find((x) => x.departureId === k.departureId);
             if (!slot || slot.closed || slot.left < (k.trip.pricing === 'group' ? 1 : k.adults + k.children)) throw Object.assign(new Error('trip full'), { code: 'trip_full' });
           }
-          const b = await store.book({ package: usePack, taxInvoice: draft.tax, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', ...(draft.pay === 'shop' && { expected: { total: seen.total, fee: seen.fee } }), stay: draft.addons.includes('delivery') ? draft.stay : '', arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note });
+          const args = { package: usePack, taxInvoice: draft.tax, pms: toPms ? { pmsStatus: 'pending', pmsReservations: [] } : null, shopId: shop.id, search: { ...s }, lines: cart.lines, addons: draft.addons, guest: draft.guest, pay: draft.pay, payAll: draft.pay !== 'shop', ...(draft.pay === 'shop' && { expected: { total: seen.total, fee: seen.fee } }), stay: draft.addons.includes('delivery') ? draft.stay : '', arrival: draft.addons.includes('delivery') ? draft.arrival : '', note: draft.note  };
+          const b = await store.book(args).catch((e) => { if (!store.remote || !lost(e)) throw e; return madeAfterAll(args, e); });
           const held = b.status === 'awaiting_payment';
           if (held && b.pay === 'now') {
             draft = null;
@@ -540,7 +559,9 @@ export default {
           draft = null;
           app.go(unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}?new=1`);   // the bikes are held: pay the booking fee next
         } catch (err) {
+          if (!mounted) return;
           done.disabled = false; done.classList.remove('gk-is-busy');
+          if (err.code === 'unsure') { toast(T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง'), { warn: true, duration: 10000 }); return; }
           /* the shop's price, the fee's terms or who is signed in changed since the page showed it: nothing is booked, the new
              price is drawn in place and confirmed again */
           if (err.code === 'price_changed') {

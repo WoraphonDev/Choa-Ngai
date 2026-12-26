@@ -95,5 +95,41 @@ export function chatRoom(el, { me, people, messages, time, canSendImages = false
     destroy: () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)); room.destroy(); },
   };
 }
+/**
+ * A conversation left open while what may be read in it changes (a booking paid, cancelled, moved; the other side writing): read again
+ * when the tab is looked at and every `every` ms, and drawn again only when something in it is different.
+ *   read() → { open, sendOpen, messages } as kept now, or null · sync(): asks the server · redraw(): draws the page again
+ * → { sending(promise): a message of one's own on its way, which the room draws itself; stop() }
+ * What was typed and not sent stays in its box.
+ */
+export function keepChat({ store, read, sync, redraw, every = 30_000 }) {
+  const snap = () => { const r = read(); return r && { open: !!r.open, sendOpen: !!r.sendOpen, said: new Map(r.messages.map((m) => [m.id, m.text])) }; };
+  let was = snap(), gone = false, busy = 0, asking = false, timer = 0;
+  const box = () => document.querySelector('#cn-chat .gk-chat__compose textarea, #cn-chat .gk-chat__compose input:not([type=file])');
+  const again = () => {
+    const old = box(), typed = old?.value || '', here = !!old && document.activeElement === old;
+    stop(); redraw();
+    const now = box(); if (!now) return;
+    if (typed) { now.value = typed; now.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (here) now.focus({ preventScroll: true });
+  };
+  /* own: only what one has just written is new */
+  const check = (own = false) => {
+    if (gone || busy) return;
+    const now = snap(); if (!was || !now) { was = now; return; }
+    const other = now.open !== was.open || now.sendOpen !== was.sendOpen || [...was.said].some(([id, text]) => now.said.has(id) && now.said.get(id) !== text);
+    if (other || (!own && [...now.said.keys()].some((id) => !was.said.has(id)))) { again(); return; }
+    was = now;
+  };
+  const look = async () => {
+    if (gone || asking || document.visibilityState !== 'visible') return;
+    asking = true; try { await sync(); } catch { /* the next look tries again */ } finally { asking = false; }
+  };
+  const off = store.on(() => check());
+  const stop = () => { gone = true; off?.(); clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+  document.addEventListener('visibilitychange', look);
+  timer = setInterval(look, every); look();
+  return { stop, sending: async (sent) => { busy++; try { return await sent; } finally { setTimeout(() => { busy--; check(true); }, 50); } } };
+}
 const newKey = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
   return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join(''); };

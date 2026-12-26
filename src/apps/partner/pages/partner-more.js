@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
 import { mountQuickReplies } from '../quick-replies.js';
-import { chatNote, chatPreview, chatRoom } from '../../../chat-room.js';
+import { chatNote, chatPreview, chatRoom, keepChat } from '../../../chat-room.js';
 import { store, MY_SHOP } from '../../../store.js';
 import { baht, icon, esc, dShort, dTime } from '../../../ui.js';
 import { COMMISSION, SETTINGS } from '../../../config.js';
@@ -79,14 +79,15 @@ const inbox = {
       closed: cur.closed ? T('ลูกค้าปิดบัญชีแล้ว จึงส่งข้อความไม่ได้') : '', canSendImages: store.remote && cur.sendOpen && !cur.isNew, onSent: cur.isNew ? () => { first = null; app.go(`inbox?t=${openGuest}`); } : said, imageOf: store.shopChatPicture, sendImage: (file, key) => store.sendShopPicture(cur.id, file, key),
       send: async (text, key) => {
         if (cur.isNew) { const r = await store.writeFirst(first.id, text, key); openGuest = r.threadId; return r.message; }
-        if (store.remote) return store.shopReply(cur.id, text, key);
+        if (store.remote) return keep.sending(store.shopReply(cur.id, text, key));
         const m = { id: 's' + Date.now(), text, time: new Date().toISOString() };
         store.shopReply(cur.id, m); return m;
       },
     });
     /* ready answers (msg.quick_replies, 0064) with the shop's facts filled in; "จัดการ" edits them in a drawer */
     const stopQuick = cur.closed ? () => {} : mountQuickReplies(el.querySelector('[data-quick]'), { shop: s, send: (text) => room.send(text) });
-    return () => { stopQuick(); room?.destroy(); };
+    const keep = store.remote && !cur.isNew ? keepChat({ store, read: () => store.guestThreads().find((t) => t.id === cur.id), sync: () => store.syncShopChats(), redraw: () => app.refresh() }) : null;
+    return () => { keep?.stop(); stopQuick(); room?.destroy(); };
   },
 };
 

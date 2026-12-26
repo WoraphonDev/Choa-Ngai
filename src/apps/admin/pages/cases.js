@@ -110,8 +110,8 @@ const stageHTML = (h, stage, photos) => {
   const bikes = h.bikes.map((b) => out
     ? `<span>${esc(b.plate || b.model || `คันที่ ${b.slot + 1}`)} · ไมล์ ${km(b.outKm)} · น้ำมัน ${FUEL[b.outFuel] ?? '—'}${b.outMarks ? `<br><small>รอยเดิม: “${esc(b.outMarks)}”</small>` : ''}</span>`
     : `<span>${esc(b.plate || b.model || `คันที่ ${b.slot + 1}`)} · ไมล์ ${km(b.inKm)} · น้ำมัน ${FUEL[b.inFuel] ?? '—'}${b.inDamage ? `<br><small class="cn-bad">ความเสียหาย: ${esc(b.inDamage)}</small>` : ''}</span>`).join('');
-  const charges = out ? `<span class="cn-muted">มัดจำ${DEPOSIT[h.depositMethod] || ''} ${satang(h.depositAmount)}</span>`
-    : `<span class="cn-muted">คืนมัดจำ ${satang(h.depositReturned)}${[h.damageCharge && `ค่าเสียหาย ${satang(h.damageCharge)}`, h.fuelCharge && `ค่าน้ำมัน ${satang(h.fuelCharge)}`, h.lateCharge && `คืนช้า ${satang(h.lateCharge)}`].filter(Boolean).map((t) => ` · ${t}`).join('')}</span>
+  const charges = out ? `<span class="cn-muted">${Number(h.depositAmount) > 0 ? `มัดจำ${DEPOSIT[h.depositMethod] || ''} ${satang(h.depositAmount)}` : h.depositMethod === 'passport' ? `มัดจำ${DEPOSIT.passport || ''}` : 'ไม่เก็บมัดจำ'}</span>`
+    : `<span class="cn-muted">${Number(h.depositAmount) > 0 ? `คืนมัดจำ ${satang(h.depositReturned)}` : 'ไม่มีมัดจำ'}${[h.damageCharge && `ค่าเสียหาย ${satang(h.damageCharge)}`, h.fuelCharge && `ค่าน้ำมัน ${satang(h.fuelCharge)}`, h.lateCharge && `คืนช้า ${satang(h.lateCharge)}`].filter(Boolean).map((t) => ` · ${t}`).join('')}</span>
        ${h.returnNote ? `<small>“${esc(h.returnNote)}”</small>` : ''}`;
   const mine = photos.filter((x) => x.stage === stage);
   return `<section class="cn-ev"><b>${out ? 'ส่งมอบ' : 'รับคืน'} ${when(out ? h.outAt : h.inAt)}</b>${bikes}${charges}
