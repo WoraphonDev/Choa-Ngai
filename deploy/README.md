@@ -327,6 +327,8 @@ cd deploy
 - สิ่งที่จะเห็น: container `api` เริ่มแล้วหยุดซ้ำ (`docker compose ps` ขึ้น Restarting) และ `docker compose logs api` ขึ้น `No payment provider for the booking fee: the API does not start on a real site without one` · `check-production-config` ขึ้น `FEE_PAYMENTS names no payment provider that is ready` · หลังบ้าน (`admin`) เปิดได้ตามปกติ
 - ถ้าเผลอ deploy: ทำตามหัวข้อถัดไปเพื่อกลับไปใช้ image รุ่นก่อนหน้า ฐานข้อมูลที่รันรอบ 1 แล้วใช้กับโค้ดเดิมได้
 - `FEE_PAYMENTS=simulate` ใช้ได้เฉพาะเครื่องทดลอง บนเครื่องจริงไม่มีเส้นทางจำลองการจ่าย (404) ไม่ว่าจะตั้งอะไร
+- `SITE_KIND=trial` บอกว่าเป็นเครื่องทดลองที่ตั้งเหมือนเครื่องจริง (`server/lib/site-kind.js`) · ใช้กับ kickrent.com, www, partner หรือ admin ไม่ได้ · ค่าอื่นหรือสะกดผิด ทั้ง `api` และ `admin` ไม่เริ่ม · การจำลองการจ่ายใช้บนเครื่องนี้ไม่ได้เหมือนเครื่องจริง
+- กุญแจ `BEAM_*` ส่งให้ `api` เท่านั้น เครื่องจริงใช้ `BEAM_MODE=live` เครื่องทดลองใช้ `playground` ใช้สลับกันไม่ได้
 
 ## ถอยเฉพาะการปัดค่าจองเป็นหลักสิบ (0115)
 
