@@ -90,7 +90,7 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | Method | Path | ทำอะไร |
 |---|---|---|
 | GET | `/api/health` | ตรวจว่า API และฐานข้อมูลทำงาน |
-| GET | `/api/settings` | ค่าตั้งค่ากลางของแพลตฟอร์ม `{ settings: { 'commission.rate': 0.12, 'insurance.small_per_day': 8000, 'review.days': 30, ... } }` (ตาราง `sys.settings`, ทีมงานแก้ในหลังบ้าน) · เงินเป็นสตางค์ percent เป็น 0–1 · เก็บในแคช 1 นาที ทั้งเบราว์เซอร์และเซิร์ฟเวอร์ (`server/lib/settings.js`) · เว็บโหลดตอนเปิด แล้วส่งให้ `applySettings` ใน `src/config.js` (ค่าในไฟล์นั้นเป็นค่าเริ่มต้นสำหรับเดโมที่ไม่ต่อเซิร์ฟเวอร์) · **ไม่ส่ง `booking_fee.*`** ลูกค้าเห็นค่าจองเป็นบาทเท่านั้น (0085) |
+| GET | `/api/settings` | ค่าตั้งค่ากลางของแพลตฟอร์ม `{ settings: { 'commission.rate': 0.12, 'insurance.small_per_day': 8000, 'review.days': 30, ... } }` (ตาราง `sys.settings`, ทีมงานแก้ในหลังบ้าน) · เงินเป็นสตางค์ percent เป็น 0–1 · เก็บในแคช 1 นาที ทั้งเบราว์เซอร์และเซิร์ฟเวอร์ (`server/lib/settings.js`) · เว็บโหลดตอนเปิด แล้วส่งให้ `applySettings` ใน `src/config.js` (ค่าในไฟล์นั้นเป็นค่าเริ่มต้นสำหรับเดโมที่ไม่ต่อเซิร์ฟเวอร์) · **ไม่ส่ง `booking_fee.*`** ลูกค้าเห็นค่าจองเป็นบาทเท่านั้น (0085) · ไม่ส่ง `money.*` การรับและคืนเงิน (0120) |
 | GET | `/api/cities` | จุดหมาย จำนวนร้าน ราคาเริ่มต้น รูป |
 | GET | `/api/models` | ประเภทรถ รุ่น บริการ |
 | GET | `/api/search?city=cnx&from=&to=&pick=10:00&drop=10:00&sort=rec\|price\|score\|near&type=scooter,maxi&facilities=delivery&maxPerDay=30000` | ร้านในจุดหมายพร้อมรุ่นที่ว่างทุกวันและราคาทุกแพ็กเกจ ร้านที่รถเต็มอยู่ท้าย · `sponsored` = ร้านที่ซื้อโฆษณา เรียงตามราคาประมูล |
