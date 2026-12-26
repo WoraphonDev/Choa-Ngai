@@ -78,6 +78,7 @@ services:
       DATABASE_URL: postgres://chounngang_api:${DB_API_PASSWORD}@db:5432/chounngang
       DATABASE_WORKER_URL: postgres://chounngang_worker:${DB_WORKER_PASSWORD}@db:5432/chounngang
       NODE_ENV: ${NODE_ENV:-production}
+      SITE_KIND: ${SITE_KIND:-}   # trial: a machine set up as the real one, with no real money (server/lib/site-kind.js)
       DEV_LOGIN: ${DEV_LOGIN:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
@@ -105,6 +106,12 @@ services:
       LINE_CHANNEL_ID: ${LINE_CHANNEL_ID:-}
       LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
       FEE_PAYMENTS: ${FEE_PAYMENTS:-}   # who takes the booking fee: in production the API does not start without one (server/lib/holds.js)
+      # Beam (server/pay/): the API's alone. Its address is in the code, by mode; no page and no other container gets any of these
+      BEAM_MODE: ${BEAM_MODE:-}
+      BEAM_MERCHANT_ID: ${BEAM_MERCHANT_ID:-}
+      BEAM_API_KEY: ${BEAM_API_KEY:-}
+      BEAM_WEBHOOK_KEY: ${BEAM_WEBHOOK_KEY:-}
+      BEAM_WEBHOOK_KEY_OLD: ${BEAM_WEBHOOK_KEY_OLD:-}
       # online payments: off until docs/FINANCE-PLAN.md starts
       PAYMENTS: ${PAYMENTS:-}
       BOOKING_ONLINE: ${BOOKING_ONLINE:-}
@@ -134,6 +141,7 @@ services:
       ADMIN_PORT: "8789"
       DATABASE_ADMIN_URL: postgres://chounngang_admin:${DB_ADMIN_PASSWORD}@db:5432/chounngang
       NODE_ENV: ${NODE_ENV:-production}
+      SITE_KIND: ${SITE_KIND:-}   # trial: a machine set up as the real one, with no real money (server/lib/site-kind.js)
       DEV_LOGIN: ${DEV_LOGIN:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in deploy/.env}   # the back office's own address and sign-in: in production neither server starts without it

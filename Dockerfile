@@ -36,6 +36,7 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# mock-beam is left out on purpose (.dockerignore): nothing on the real site can pretend a payment
 # the servers import shared code from src/ (choices, trips, money), the pretend PMS (left off in production) and db/
 COPY --from=build /app/server ./server
 COPY --from=build /app/src ./src

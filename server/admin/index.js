@@ -7,9 +7,11 @@ import { createAdminApp } from './app.js';
 import { adminOriginFrom } from '../lib/admin-site.js';
 import { listenHost } from '../lib/listen-host.js';
 import { proxyHops } from '../lib/client-ip.js';
+import { checkSiteKind } from '../lib/site-kind.js';
 import { adminStorageFromEnv } from '../lib/storage.js';
 
 const env = process.env;
+checkSiteKind(env);   // a SITE_KIND that is not one: stop here, as the API does (lib/site-kind.js)
 const devLogin = env.DEV_LOGIN === '1';
 if (devLogin && env.NODE_ENV === 'production') throw new Error('DEV_LOGIN must not be on in production');
 proxyHops(env);   // no TRUST_PROXY in production: the team's history would keep the proxy's address for everyone (lib/client-ip.js)
