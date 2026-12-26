@@ -55,7 +55,7 @@ OPS = {
     'AuthUser': ['signInWithEmailCode()', 'signInWithPasskey()', 'signInWithLine() / Google()'],
 }
 TYPES = {'uuid': 'UUID', 'text': 'String', 'citext': 'Email', 'char': 'Code', 'integer': 'Int', 'smallint': 'Int', 'boolean': 'Boolean',
-         'timestamptz': 'DateTime', 'date': 'Date', 'time': 'Time', 'numeric': 'Decimal', 'jsonb': 'Json', 'text[]': 'String[]',
+         'timestamptz': 'DateTime', 'date': 'Date', 'time': 'Time', 'numeric': 'Decimal', 'jsonb': 'Json', 'text[]': 'String[]', 'uuid[]': 'String[]',
          'geography(Point,4326)': 'Point', 'inet': 'IP'}
 
 

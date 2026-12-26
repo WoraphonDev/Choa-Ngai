@@ -19,9 +19,8 @@ import { PayError } from './errors.js';
 import { codeOf, tellTeam, waitFor } from './links.js';
 
 const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
-/** refusals that may have nothing to do with the refund asked for: our keys, our account, its balance. Several in a row stop them all (pay.refund_trouble) */
-const NOT_ITS_FAULT = ['INVALID_CREDENTIALS_ERROR', 'NO_PERMISSION_ERROR', 'MERCHANT_STATUS_INVALID_ERROR'];
-/** and the one that says for certain that this payment cannot be given back this way */
+/** the refusal that says this payment may not be given back. "Not currently", says the guide, and not what it says when the balance is short: so it is
+    tried again as any other, and only a person says that it never will */
 const CANNOT = ['OPERATION_NOT_ALLOWED_ERROR'];
 const FINAL = ['succeeded', 'failed', 'cancelled'];
 
@@ -81,7 +80,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
     const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
     if (s.status !== status) await tx`update pay.fee_refund_sends set status = ${status}, provider_refund_id = ${r.providerRefundId}, stop_reason = null, last_error = null where id = ${s.id}`;
-    return tx`select pay.refund_fine(${s.id})`;
+    return null;
   };
 
   /** what the provider has written down for this payment: { mine, dispute, foreign, unread }. Throws when it does not answer */
@@ -127,18 +126,18 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     try { got = await pay.refund({ chargeId: c.chargeId, amount: Number(s.amount), refundId: s.id, key: s.idemKey, asked }); } catch (e) { wrong = e; }
     if (got) return worker.begin(async (tx) => {
       const { c: charge, s: now } = await locked(tx, s.id);
+      await tx`select pay.refund_fine(${s.id})`;   // it takes them. A message about one it took before does not say so
       if (now.status !== 'sending') return settle(tx, charge, now, { ...got, status: 'PENDING', chargeId: c.chargeId, amount: s.amount, refundId: s.id });   // changed meanwhile: told already how it ended, or given up on
       await tx`update pay.fee_refund_sends set status = 'sent', provider_refund_id = ${got.providerRefundId}, last_error = null, lease_until = clock_timestamp() + interval '5 seconds' where id = ${s.id}`;
-      await tx`select pay.refund_fine(${s.id})`;
     });
     const kind = wrong instanceof PayError ? wrong.kind : 'unknown', code = codeOf(wrong), wait = code === 'allowed_too_long_ago' ? 5 : Math.max(60, waitFor(attempt));
     return worker.begin(async (tx) => {
       const { s: now } = await locked(tx, s.id);
       if (now.status !== 'sending') return;
-      const shared = kind === 'unknown' || NOT_ITS_FAULT.includes(wrong.code);
       const [{ sure }] = await tx`select pay.refund_answered(${s.id}, ${attempt}, ${kind !== 'unknown'}, ${code}, ${wait}) as sure`;   // sure: neither this asking nor any other, before or after it, can have done it
-      if (shared) await tx`select pay.refund_trouble(${s.id})`;
-      else if (kind === 'refused' && sure) await tx`select pay.refund_again(${s.id}, ${CANNOT.includes(wrong.code) ? 'cannot' : 'refused'}, null, ${attempt})`;
+      /* a no, or no answer, may have nothing to do with this refund: our keys, our account, its balance. Three payments in a row and all of them wait */
+      if (kind === 'unknown' || kind === 'refused') await tx`select pay.refund_trouble(${s.id})`;
+      if (kind === 'refused' && sure) await tx`select pay.refund_again(${s.id}, ${CANNOT.includes(wrong.code) ? 'cannot' : 'refused'}, null, ${attempt})`;
     });
   }
   /** taken by the provider: how did it end? */

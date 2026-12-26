@@ -55,13 +55,13 @@ ALTER TABLE pay.fee_refund_sends
   ADD COLUMN doubt boolean NOT NULL DEFAULT false,
   ADD COLUMN doubt_try smallint,
   ADD COLUMN stop_reason text CHECK (stop_reason IN ('disputed', 'mismatch', 'failed_three', 'over_days', 'cannot')),
-  ADD COLUMN fail_reason text CHECK (fail_reason IN ('failed', 'refused', 'cannot', 'not_sent')),
+  ADD COLUMN fail_reason text CHECK (fail_reason IN ('failed', 'refused', 'cannot', 'shared', 'not_sent')),
   ADD COLUMN told_at timestamptz,
   ADD CONSTRAINT fee_refund_sends_doubt CHECK (doubt = (doubt_try IS NOT NULL));
 COMMENT ON COLUMN pay.fee_refund_sends.doubt IS 'เคยส่งแล้วไม่รู้ผล: อาจคืนไปแล้ว จึงสรุปว่าไม่ได้คืนจากคำปฏิเสธครั้งต่อมาไม่ได้ · ตั้งก่อนส่งทุกครั้ง ดับกลางทางจึงนับว่าไม่รู้ผล · ตั้งและลบได้เฉพาะ pay.begin_refund และ pay.refund_answered';
 COMMENT ON COLUMN pay.fee_refund_sends.doubt_try IS 'ครั้งแรกที่ยังไม่รู้ผล (เลขเดียวกับ attempts) · ลบได้เฉพาะเมื่อผลของครั้งนั้นเองบอกว่าไม่ได้คืน และไม่มีใครเริ่มส่งอีกหลังครั้งนั้น';
-COMMENT ON COLUMN pay.fee_refund_sends.stop_reason IS 'หยุดรอคนเพราะอะไร · disputed = ลูกค้าโต้แย้งกับธนาคาร · mismatch = ผลที่ได้ไม่ตรงกับที่ส่ง · failed_three = ไม่ผ่านครบ 3 ครั้ง · over_days = จ่ายมานานเกินที่คืนผ่านผู้ให้บริการได้ · cannot = ผู้ให้บริการยืนยันว่าคืนไม่ได้ · Null = ระบบทำต่อเอง';
-COMMENT ON COLUMN pay.fee_refund_sends.fail_reason IS 'จบแบบไม่ได้คืนเพราะอะไร · failed = ผู้ให้บริการแจ้งว่าไม่ผ่าน · refused = ไม่รับคำขอ · cannot = ยืนยันว่าคืนไม่ได้ · not_sent = ไม่เคยส่งถึง ไม่นับเป็นครั้งที่ไม่ผ่าน';
+COMMENT ON COLUMN pay.fee_refund_sends.stop_reason IS 'หยุดรอคนเพราะอะไร · disputed = ลูกค้าโต้แย้งกับธนาคาร · mismatch = ผลที่ได้ไม่ตรงกับที่ส่ง · failed_three = ไม่ผ่านครบ 3 ครั้ง · over_days = จ่ายมานานเกินที่คืนผ่านผู้ให้บริการได้ · cannot = ผู้ให้บริการไม่ให้คืนครบ 3 ครั้ง คนต้องยืนยันก่อนว่าคืนไม่ได้จริง · Null = ระบบทำต่อเอง';
+COMMENT ON COLUMN pay.fee_refund_sends.fail_reason IS 'จบแบบไม่ได้คืนเพราะอะไร · failed = ผู้ให้บริการแจ้งว่าไม่ผ่าน · refused = ไม่รับคำขอ · cannot = ไม่รับคำขอ บอกว่ายังไม่ให้คืนรายการนี้ · shared = ไม่รับคำขอระหว่างที่มีปัญหาหลายก้อนติดกัน ไม่นับเป็นครั้งที่ไม่ผ่าน · not_sent = ไม่เคยส่งถึง ไม่นับเป็นครั้งที่ไม่ผ่าน';
 COMMENT ON COLUMN pay.fee_refund_sends.told_at IS 'บอกลูกค้าว่าส่งเงินคืนแล้วเมื่อ · Null = ยังไม่ได้บอก';
 COMMENT ON COLUMN pay.fee_refund_sends.lease_until IS 'ทำต่อได้ตั้งแต่เมื่อไร · เลื่อนออกทุกครั้งที่หยิบไปทำ ดับกลางทางจึงมีคนหยิบต่อ · Null = ทำได้เลย';
 CREATE INDEX fee_refund_sends_turn_idx ON pay.fee_refund_sends (lease_until) WHERE stop_reason IS NULL AND status IN ('planned', 'ready', 'sending', 'sent', 'unknown');
@@ -139,8 +139,7 @@ COMMENT ON FUNCTION pay.too_old(timestamptz) IS 'จ่ายมาเกิน 
 CREATE TABLE pay.refund_pauses (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   mode text NOT NULL UNIQUE CHECK (mode IN ('mock', 'playground', 'live')),
-  in_a_row integer NOT NULL DEFAULT 0 CHECK (in_a_row >= 0),
-  last_send_id uuid REFERENCES pay.fee_refund_sends (id) ON DELETE RESTRICT,
+  charge_ids uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality(charge_ids) <= 3),
   paused_until timestamptz,
   times integer NOT NULL DEFAULT 0 CHECK (times >= 0),
   archived_at timestamptz,
@@ -150,11 +149,10 @@ CREATE TABLE pay.refund_pauses (
   updated_at timestamptz,
   row_version integer NOT NULL DEFAULT 1
 );
-COMMENT ON TABLE pay.refund_pauses IS 'การพักส่งเงินคืนชั่วคราว 1 แถวต่อโหมด (0122) · ผู้ให้บริการไม่รับหรือไม่ตอบ 3 รายการติดกัน เช่น ยอดคงเหลือไม่พอ = พักทั้งหมด แล้วลองทีละรายการ · ลูกค้าและร้านอ่านไม่ได้';
+COMMENT ON TABLE pay.refund_pauses IS 'การพักส่งเงินคืนชั่วคราว 1 แถวต่อโหมด (0122) · ผู้ให้บริการไม่รับหรือไม่ตอบ 3 ก้อนติดกัน เช่น ยอดคงเหลือไม่พอ = พักทั้งหมด แล้วลองทีละรายการ · ลูกค้าและร้านอ่านไม่ได้';
 COMMENT ON COLUMN pay.refund_pauses.id IS 'รหัสแถว (uuidv7)';
 COMMENT ON COLUMN pay.refund_pauses.mode IS 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา';
-COMMENT ON COLUMN pay.refund_pauses.in_a_row IS 'มีปัญหามากี่รายการติดกัน · ส่งได้ 1 รายการ = กลับเป็น 0';
-COMMENT ON COLUMN pay.refund_pauses.last_send_id IS 'รายการล่าสุดที่มีปัญหา รายการเดิมไม่นับซ้ำ';
+COMMENT ON COLUMN pay.refund_pauses.charge_ids IS 'เงินก้อนไหนบ้างที่มีปัญหาติดกัน (pay.fee_charges.id) · ก้อนเดิมลองใหม่ไม่นับซ้ำ · ครบ 3 ก้อน = ถือว่าเป็นปัญหาร่วม จนกว่าผู้ให้บริการจะรับสักก้อน แล้วกลับเป็นว่าง';
 COMMENT ON COLUMN pay.refund_pauses.paused_until IS 'พักถึงเมื่อไร · Null = ไม่ได้พัก';
 COMMENT ON COLUMN pay.refund_pauses.times IS 'พักมาแล้วกี่รอบติดกัน แต่ละรอบนานขึ้น';
 COMMENT ON COLUMN pay.refund_pauses.archived_at IS 'ยังไม่ใช้';
@@ -165,55 +163,55 @@ COMMENT ON COLUMN pay.refund_pauses.updated_at IS 'เวลาที่แก�
 COMMENT ON COLUMN pay.refund_pauses.row_version IS 'เลขรุ่นของแถว';
 CREATE TRIGGER refund_pauses_touch BEFORE UPDATE ON pay.refund_pauses FOR EACH ROW EXECUTE FUNCTION sys.touch_row();
 
-/* ผู้ให้บริการไม่รับหรือไม่ตอบ ด้วยเหตุที่อาจไม่เกี่ยวกับรายการนี้ → true เมื่อเพิ่งพัก · 15 นาที แล้วเท่าตัวทุกรอบ ไม่เกิน 4 ชั่วโมง */
+/* ผู้ให้บริการไม่รับหรือไม่ตอบ ซึ่งอาจไม่ใช่เรื่องของก้อนนี้ → true เมื่อเพิ่งพัก · นับตามก้อนเงิน ก้อนเดียวที่ลองใหม่กี่ครั้งก็นับ 1 จึงไม่พักของคนอื่น
+   ครบ 3 ก้อนพัก 15 นาที แล้วเท่าตัวทุกรอบ ไม่เกิน 4 ชั่วโมง */
 CREATE FUNCTION pay.refund_trouble(p_send uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
-  p pay.refund_pauses; v_mode text; v_times int;
+  p pay.refund_pauses; v_mode text; v_charge uuid;
 BEGIN
-  SELECT mode INTO v_mode FROM pay.fee_refund_sends WHERE id = p_send;
+  SELECT mode, fee_charge_id INTO v_mode, v_charge FROM pay.fee_refund_sends WHERE id = p_send;
   INSERT INTO pay.refund_pauses (mode) VALUES (v_mode) ON CONFLICT (mode) DO NOTHING;
   SELECT * INTO p FROM pay.refund_pauses WHERE mode = v_mode FOR UPDATE;
-  IF p.last_send_id IS DISTINCT FROM p_send THEN p.in_a_row := p.in_a_row + 1; END IF;
-  IF p.in_a_row < 3 OR p.paused_until > clock_timestamp() THEN
-    UPDATE pay.refund_pauses SET in_a_row = p.in_a_row, last_send_id = p_send WHERE mode = v_mode;
+  IF cardinality(p.charge_ids) < 3 AND v_charge <> ALL (p.charge_ids) THEN p.charge_ids := p.charge_ids || v_charge; END IF;
+  IF cardinality(p.charge_ids) < 3 OR p.paused_until > clock_timestamp() THEN
+    UPDATE pay.refund_pauses SET charge_ids = p.charge_ids WHERE mode = v_mode;
     RETURN false;
   END IF;
-  v_times := least(p.times, 4);
-  UPDATE pay.refund_pauses SET in_a_row = p.in_a_row, last_send_id = p_send, paused_until = clock_timestamp() + least(interval '15 minutes' * power(2, v_times), interval '4 hours'), times = p.times + 1 WHERE mode = v_mode;
-  INSERT INTO sys.audit_log (action, entity_type, entity_id, risk, after, reason, program_name) VALUES ('payment.sending_paused', 'pay.refund_pauses', p.id::text, 'risky', jsonb_build_object('mode', v_mode, 'inARow', p.in_a_row, 'times', p.times + 1),
-    'ผู้ให้บริการไม่รับหรือไม่ตอบการคืนหลายรายการติดกัน พักการส่งไว้ชั่วคราว ตรวจว่ายอดคงเหลือพอหรือกุญแจยังใช้ได้', 'worker:payments');
+  UPDATE pay.refund_pauses SET charge_ids = p.charge_ids, paused_until = clock_timestamp() + least(interval '15 minutes' * power(2, least(p.times, 4)), interval '4 hours'), times = p.times + 1 WHERE mode = v_mode;
+  INSERT INTO sys.audit_log (action, entity_type, entity_id, risk, after, reason, program_name) VALUES ('payment.sending_paused', 'pay.refund_pauses', p.id::text, 'risky', jsonb_build_object('mode', v_mode, 'times', p.times + 1),
+    'ผู้ให้บริการไม่รับหรือไม่ตอบการคืนหลายก้อนติดกัน พักการส่งไว้ชั่วคราว ตรวจว่ายอดคงเหลือพอหรือกุญแจยังใช้ได้', 'worker:payments');
   RETURN true;
 END $$;
-COMMENT ON FUNCTION pay.refund_trouble(uuid) IS 'นับปัญหาที่อาจไม่ใช่ของรายการนี้ ครบ 3 รายการติดกันพักการส่งทั้งหมด (0122)';
+COMMENT ON FUNCTION pay.refund_trouble(uuid) IS 'นับก้อนที่ผู้ให้บริการไม่รับหรือไม่ตอบ ครบ 3 ก้อนติดกันพักการส่งทั้งหมด (0122)';
 CREATE FUNCTION pay.refund_fine(p_send uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
-  UPDATE pay.refund_pauses SET in_a_row = 0, last_send_id = NULL, paused_until = NULL, times = 0 WHERE mode = (SELECT mode FROM pay.fee_refund_sends WHERE id = p_send) AND (in_a_row > 0 OR paused_until IS NOT NULL) $$;
+  UPDATE pay.refund_pauses SET charge_ids = '{}', paused_until = NULL, times = 0 WHERE mode = (SELECT mode FROM pay.fee_refund_sends WHERE id = p_send) AND (charge_ids <> '{}' OR paused_until IS NOT NULL) $$;
 COMMENT ON FUNCTION pay.refund_fine(uuid) IS 'ผู้ให้บริการรับรายการนี้แล้ว เลิกพักการส่ง (0122)';
 
 -- ---------- 5) ----------
 /* รายการนี้ไม่ได้คืนแน่นอน: จบ และสร้างรายการแทนในธุรกรรมเดียวกัน → รหัสของรายการแทน · Null = จบไปก่อนแล้ว
-     failed, refused  ลองใหม่ด้วยกุญแจใหม่ นับรวมไม่เกิน 3 ครั้ง ครบแล้วรายการแทนหยุดรอทีมงาน
-     cannot           ผู้ให้บริการยืนยันว่าคืนไม่ได้ รายการแทนรอทีมงานโอนเอง
+     failed, refused, cannot  ลองใหม่ด้วยกุญแจใหม่ นับรวมไม่เกิน 3 ครั้ง ครบแล้วรายการแทนหยุดรอทีมงาน · cannot = ผู้ให้บริการบอกว่ายังไม่ให้คืน ซึ่งอาจเป็นยอดคงเหลือไม่พอ จึงไม่ย้ายไปโอนเองให้
+                      ไม่รับคำขอ (refused, cannot) ระหว่างปัญหาร่วม (pay.refund_pauses ครบ 3 ก้อน) ไม่ใช่ความผิดของก้อนนี้: จดเป็น shared ไม่นับ ลองต่อจนผู้ให้บริการรับ
      not_sent         คำขอไม่เคยถูกรับ ไม่นับเป็นครั้งที่ไม่ผ่าน
    เคยไม่รู้ผลแล้ว หรือมีคนเริ่มส่งอีกหลังครั้งที่ p_try สรุปว่าไม่ได้คืนได้เฉพาะเมื่อผู้ให้บริการแจ้งผลของรายการนั้นเอง (มีเลขการคืน) */
 CREATE FUNCTION pay.refund_again(p_send uuid, p_why text, p_provider_refund text DEFAULT NULL, p_try int DEFAULT NULL) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
-  s pay.fee_refund_sends; v_id uuid; n int;
+  s pay.fee_refund_sends; v_id uuid; n int; v_shared boolean;
 BEGIN
   PERFORM 1 FROM pay.fee_charges WHERE id = (SELECT fee_charge_id FROM pay.fee_refund_sends WHERE id = p_send) FOR UPDATE;
   SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send FOR UPDATE;
   IF s.status IN ('succeeded', 'failed', 'cancelled') THEN RETURN NULL; END IF;
   IF s.status NOT IN ('sending', 'sent', 'unknown') THEN RAISE EXCEPTION 'refund_not_sent' USING ERRCODE = '23514'; END IF;
   IF (s.doubt OR s.status <> 'sending' OR p_try IS DISTINCT FROM s.attempts::int) AND (p_why <> 'failed' OR coalesce(p_provider_refund, s.provider_refund_id) IS NULL) THEN RAISE EXCEPTION 'refund_in_doubt' USING ERRCODE = '23514'; END IF;
-  UPDATE pay.fee_refund_sends SET status = 'failed', fail_reason = p_why, provider_refund_id = coalesce(provider_refund_id, p_provider_refund), stop_reason = NULL WHERE id = p_send;
+  v_shared := p_why IN ('refused', 'cannot') AND EXISTS (SELECT 1 FROM pay.refund_pauses WHERE mode = s.mode AND cardinality(charge_ids) >= 3);
+  UPDATE pay.fee_refund_sends SET status = 'failed', fail_reason = CASE WHEN v_shared THEN 'shared' ELSE p_why END, provider_refund_id = coalesce(provider_refund_id, p_provider_refund), stop_reason = NULL WHERE id = p_send;
   WITH RECURSIVE chain AS (SELECT p_send AS id UNION SELECT x.retry_of FROM chain JOIN pay.fee_refund_sends x ON x.id = chain.id WHERE x.retry_of IS NOT NULL)
-  SELECT count(*) INTO n FROM chain JOIN pay.fee_refund_sends x ON x.id = chain.id WHERE x.fail_reason IN ('failed', 'refused');
+  SELECT count(*) INTO n FROM chain JOIN pay.fee_refund_sends x ON x.id = chain.id WHERE x.fail_reason IN ('failed', 'refused', 'cannot');
   IF EXISTS (SELECT 1 FROM pay.fee_charges WHERE id = s.fee_charge_id AND charged_back_at IS NOT NULL) THEN RETURN NULL; END IF;   -- โต้แย้งแล้ว ไม่คืนซ้ำ: pay.refund_items ยังแสดงว่ารอคนตัดสิน
   INSERT INTO pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, fee_refund_id, retry_of, reason, amount, lease_until, stop_reason)
-  VALUES (s.provider, s.mode, s.fee_charge_id, s.booking_id, s.fee_refund_id, s.id, s.reason, s.amount, clock_timestamp() + CASE p_why WHEN 'not_sent' THEN interval '0' ELSE interval '5 minutes' * n END,
-          CASE WHEN p_why = 'cannot' THEN 'cannot' WHEN n >= 3 THEN 'failed_three' END) RETURNING id INTO v_id;
-  IF p_why = 'cannot' THEN UPDATE pay.fee_refund_sends SET status = 'manual' WHERE id = v_id; END IF;
+  VALUES (s.provider, s.mode, s.fee_charge_id, s.booking_id, s.fee_refund_id, s.id, s.reason, s.amount, clock_timestamp() + CASE p_why WHEN 'not_sent' THEN interval '0' ELSE interval '5 minutes' * greatest(n, 1) END,
+          CASE WHEN v_shared OR n < 3 THEN NULL WHEN p_why = 'cannot' THEN 'cannot' ELSE 'failed_three' END) RETURNING id INTO v_id;
   RETURN v_id;
 END $$;
 COMMENT ON FUNCTION pay.refund_again(uuid, text, text, int) IS 'การคืนที่ไม่ผ่านแน่นอน: จบและสร้างรายการแทน ไม่เกิน 3 ครั้งแล้วรอทีมงาน (0122)';

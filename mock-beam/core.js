@@ -7,7 +7,7 @@
      beam.settle(chargeId)                what was left waiting is paid after all, however late
      beam.chargeback(chargeId)            they took it back through their bank
      beam.finishRefund(id, ok)            a refund ends; by itself it stays PENDING
-     beam.balance = satang                what refunds are taken from
+     beam.balance = satang                what refunds are taken from · beam.short = [status, code]: what it says when that is not enough
      beam.advance(ms)                     its clock
      beam.outbox, beam.take({ … })        the messages it would send: twice, out of order, lost, or with a false signature
      beam.trouble(kind, { on })           the next request goes wrong: see TROUBLE
@@ -55,7 +55,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
   };
   const waysOf = (l) => Object.entries(GROUPS).filter(([g]) => (l.linkSettings ? l.linkSettings[g]?.isEnabled === true : true)).flatMap(([, m]) => m);
   const beam = {
-    settings, balance, outbox, requests,
+    settings, balance, outbox, requests, short: [422, 'MOCK_BALANCE_NOT_ENOUGH'],
     /** what the page of the link offers and asks for */
     page: (linkId) => { const l = links.get(linkId); return { status: statusOf(l), amount: l.order.netAmount, methods: waysOf(l), asksPhone: l.collectPhoneNumber, asksAddress: l.collectDeliveryAddress, back: l.redirectUrl ?? null, cancel: l.cancelUrl ?? null }; },
     label: (linkId) => { const l = links.get(linkId); return { about: l.order.description ?? '', until: l.expiresAt }; },
@@ -141,7 +141,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     if (method !== 'CARD' && amount !== c.amount) invalid('amount');
     /* GUESS: an amount that is said is not held against what went back before, so asking twice with two keys pays twice */
     /* GUESS: what it says when the balance is not enough: the guide names no code for it */
-    if (amount > beam.balance) throw new Refuse(422, 'MOCK_BALANCE_NOT_ENOUGH');
+    if (amount > beam.balance) throw new Refuse(...beam.short);
     beam.balance -= amount;
     const r = { refundId: id('re_'), chargeId: c.chargeId, merchantId: settings.merchantId, referenceId: c.referenceId, amount, currency: 'THB', status: 'PENDING', failureCode: '', refundReason: b.reason ?? '', createdAt: iso(), updatedAt: iso(), transactionTime: null };
     refunds.set(r.refundId, r);

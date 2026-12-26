@@ -56,6 +56,7 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
   ${new Date(d.freeUntilNow) < new Date(d.payBy) ? `<p class="cn-warnline">${icon('alert')}<span>${T('ถ้าจ่ายหลัง {time} น. ซึ่งเป็นเวลาสิ้นสุดการยกเลิกฟรีเดิม จะเปลี่ยนวันได้ แต่ยกเลิกแล้วไม่ได้ค่าจองคืน', { time: dTime(d.freeUntilNow) })}</span></p>` : ''}
   ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', block: true, attrs: 'data-act="paydates"' }) : `<div data-paybox>${d.payHere ? `${howLine()}${C.btn(T('จ่ายส่วนต่าง {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'card', block: true, attrs: 'data-act="godates"' })}` : offLine(false)}</div><p data-paymsg role="alert" class="cn-small"></p>`}
   ${C.btn(T('ไม่เปลี่ยนวันแล้ว'), { variant: 'ghost', block: true, attrs: 'data-act="dropdates"' })}
+  ${!d.simulate && d.payHere && new Date(d.freeUntilNow) > new Date() ? refundTime() : ''}
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
 
 /** what became of the booking fee of a booking that ended */
