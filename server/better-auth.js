@@ -32,6 +32,7 @@ import { langFrom } from './lib/visitor-lang.js';
 export { langFrom };
 import { STRONG, tokenOf, tokensOf } from './admin/session.js';
 import { appNumberOnce } from './lib/app-number.js';
+import { LIMITS } from './db.js';
 import { removeWay } from './lib/last-way.js';
 import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js';
 import { shopDevices } from './lib/shop-devices.js';
@@ -327,7 +328,7 @@ export const signInAppOf = (headers, adminOrigin) => {
     - the request on it fails as any other error does; the pool then opens another connection
     - one line for each connection, with the code alone: the message can carry the address and the user */
 export function authPool(connectionString, log = console) {
-  const pool = new pg.Pool({ connectionString, max: 4, options: '-c search_path=auth' }), told = new WeakSet(), cut = new WeakSet();
+  const pool = new pg.Pool({ connectionString, max: 4, options: ['search_path=auth', ...Object.entries(LIMITS.web).map(([k, v]) => `${k}=${v}`)].map((x) => `-c ${x}`).join(' ') }), told = new WeakSet(), cut = new WeakSet();
   const lost = (e, client) => { if (client && told.has(client)) return; if (client) told.add(client); log.warn?.(`auth: a database connection was closed (${e?.code || 'no code'})`); };
   pool.on('error', lost);   // one that waits: pg-pool takes it out
   pool.on('connect', (client) => {

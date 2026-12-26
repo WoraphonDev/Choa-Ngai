@@ -5,7 +5,8 @@ import { mountBookingMoney } from './booking-money.js';
    Every change goes into sys.audit_log in the same transaction, with the reason the team member gave. */
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ApiError, fail, fromDb } from '../lib/errors.js';
+import { fail } from '../lib/errors.js';
+import { answerTrouble } from '../lib/trouble.js';
 import { body, parse, ref, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
 import { bookingDetail } from '../routes/customer.js';
@@ -619,11 +620,6 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountStaff(r, { db, as, audit, adminOnly: adminRisky, tell, adminLink: adminOrigin ? `${adminOrigin}/admin/` : null });
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
-  app.onError((e, c) => {
-    const err = e instanceof ApiError ? e : fromDb(e);
-    if (err) return c.json({ error: err.code, ...err.extra }, err.status);
-    log.error?.(e);
-    return c.json({ error: 'server_error' }, 500);
-  });
+  app.onError(answerTrouble(log));
   return app;
 }
