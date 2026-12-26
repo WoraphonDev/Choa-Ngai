@@ -341,8 +341,8 @@ T('found by its number and PIN, a rental has every day, the rent and the fees of
   await R.step(b, 'return'); const y = await find(b), after = await R.read(b); assert.deepEqual(y.added, { days: 0, amount: 0, fees: 3000 }); assert.deepEqual([after.added, after.partFees], [{ days: 0, amount: 0 }, 3000]);
   const shop = await withCtx(w.sql, { userId: w.boss.id, shopId: b.shop.id }, (tx) => tx`select booking.find_booking_added(${b.ref}, encode(sha256(${pin}::bytea), 'hex')) as a`); assert.equal(shop[0].a.fees, null, 'a shop is never told the fee');
 });
-T('a booking with none of this is as it was: a return on time or early leaves the calendar alone, and its row says nothing of parts', async () => {
-  const b = await R.riding({ back: 3 }); assert.equal(await R.out(b.shop), '1100000'); await R.step(b, 'return'); assert.equal(await R.out(b.shop), '1100000'); const x = await R.row(b); assert.deepEqual([x.continuesId, x.rentalId, x.heldDays, (await R.read(b)).parts.length], [null, null, null, 0]);
+T('a booking with none of this: back early its days are free again too (0114), and its row says nothing of parts', async () => {
+  const b = await R.riding({ back: 3 }); assert.equal(await R.out(b.shop), '1100000'); await R.step(b, 'return'); assert.equal(await R.out(b.shop), '0000000'); const x = await R.row(b); assert.deepEqual([x.continuesId, x.rentalId, x.heldDays, (await R.read(b)).parts.length], [null, null, null, 0]);
 });
 T('every place says the same money: the booking’s page, the emails after pick-up and the shop’s side; "total" is only said with the fees in it', async () => {
   const b = await R.riding({ days: 1 }), id = (await R.ask(b, R.at(b, 1))).json.booking.extension.waiting.id; assert.equal((await R.answer(b, id)).status, 200);

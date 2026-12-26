@@ -244,7 +244,7 @@ T('back on time, early or by our team: the days left are free again once, the ol
   const next = await w.newUser('next'); assert.equal((await w.book(early.shop, next, { from: day(1), to: day(5) })).status, 201); assert.equal(await out(early.shop), '1111000');
   const team = await riding(); await extended(team, 2); await endsIn(team, -60); assert.equal((await w.adm(`/bookings/${team.ref}/return`, { method: 'POST', body: { reason: 'ร้านไม่กดคืนรถ' } })).status, 200); assert.equal(await out(team.shop), '0000000');
   const waits = await riding(); await asked(waits, 2); await step(waits, 'return'); assert.deepEqual([await status(waits), (await w.row(waits.ref)).status], ['closed', 'returned']); code(await answer(waits, (await w.owner`select id from booking.extensions where booking_id = ${waits.id}`)[0].id), 409, 'extension_answered');
-  const plain = await riding({ back: 3 }); assert.equal(await out(plain.shop), '1100000'); await step(plain, 'return'); assert.equal(await out(plain.shop), '1100000', 'never extended: the calendar at a return is as it always was');
+  const plain = await riding({ back: 3 }); assert.equal(await out(plain.shop), '1100000'); await step(plain, 'return'); assert.equal(await out(plain.shop), '0000000', 'never extended: the days left are free again as well (0114)');
 });
 
 /* ---------- the return time everywhere ---------- */

@@ -84,11 +84,11 @@ GRANT EXECUTE ON FUNCTION booking.keep_fee(uuid, bigint, bigint, timestamptz, ti
 
 -- ---------- 2) คืนรถก่อนกำหนด ----------
 /* วันที่กลับมาว่างถ้าคืนรถตอนนี้: วันนี้ (เวลาไทย) จนถึงวันสุดท้ายที่การเช่ากันไว้ รวมวันที่กดคืน เหมือนวันคืนรถปกติที่คนอื่นจองต่อได้
-   ถึงวันคืนที่ตกลงไว้แล้วหรือเลยไปแล้ว = ไม่มีวันไหน ปฏิทินไม่เปลี่ยน */
+   วันนี้เองว่างเมื่อยังไม่ถึงวันคืนที่ตกลงไว้เท่านั้น: คืนในวันนั้นหรือช้ากว่า ปฏิทินไม่เปลี่ยน แม้การเช่าที่คืนช้ากว่าเวลารับจะกันวันนั้นไว้ */
 CREATE FUNCTION booking.days_left(p_root uuid, p_at timestamptz DEFAULT clock_timestamp()) RETURNS SETOF date
 LANGUAGE sql VOLATILE SET search_path = pg_catalog AS $$
   SELECT d FROM booking.bookings b, LATERAL booking.rental_held(b.id) d
-   WHERE b.id = p_root AND d >= (p_at AT TIME ZONE 'Asia/Bangkok')::date AND (p_at AT TIME ZONE 'Asia/Bangkok')::date < (b.return_at AT TIME ZONE 'Asia/Bangkok')::date ORDER BY d
+   WHERE b.id = p_root AND (d > (p_at AT TIME ZONE 'Asia/Bangkok')::date OR (d = (p_at AT TIME ZONE 'Asia/Bangkok')::date AND d < (b.return_at AT TIME ZONE 'Asia/Bangkok')::date)) ORDER BY d
 $$;
 COMMENT ON FUNCTION booking.days_left(uuid, timestamptz) IS 'วันที่กลับมาว่างถ้าคืนรถก่อนวันที่ตกลงไว้ รวมวันที่กดคืน (0114)';
 
