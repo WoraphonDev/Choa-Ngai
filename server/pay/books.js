@@ -2,17 +2,22 @@
    round in its hands at a time (lease_until), and another goes on with it where it was when that one dies.
      reading    the whole list, a page at a time, every day anew: what came late or was put in between is not missed. When fewer were seen than the provider says there
                 are, something moved while it was read, and it is read once more
-     disputes   taken back through a bank, after we gave it back too: written on the payment, and what of it has not gone back is stopped (pay.note_dispute)
+     disputes   taken back through a bank, after we gave it back too: written on the payment, and what of it has not gone back is stopped (disputes.js)
      matching   pay.match_books: theirs and not ours, ours and not theirs, another amount, one that cannot be read, a kind we do not know. Said once, and over when a
                 later round does not find it any more. No money and no booking is changed by it
      unknown    a payment that never reached us is decided on as any other (settle.js) */
 import { again } from '../lib/db-again.js';
 import { patiently } from './db.js';
+import { hearDispute } from './disputes.js';
+import { PayError } from './errors.js';
 import { codeOf, tellTeam, waitFor } from './links.js';
 
 const PAGE = 100, PAGES_A_ROUND = 3, PASSES = 5, STUCK = 6, FROM_HOUR = 4;   // from four in the morning, Thai time: yesterday is over at the provider's too
-const markOf = (x) => `${x.transactionId}|${x.at.toISOString()}|${x.gross}`;
 
+/** whether the provider has this payment, and that it went through. Throws when it does not say */
+export async function cameIn(pay, chargeId) {
+  try { return (await pay.readCharge(chargeId)).status === 'SUCCEEDED'; } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return false; throw e; }
+}
 export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
   const mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
   const begin = () => worker`insert into pay.book_runs (provider, mode, day) select ${pay.provider}, ${pay.mode}, pay.today() where extract(hour from clock_timestamp() at time zone 'Asia/Bangkok') >= ${hour} on conflict (provider, mode, day) do nothing`;
@@ -40,22 +45,24 @@ export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
     await worker`update pay.book_runs set lease_until = null where id = ${run.id}`;   // the rest at the next round
   }
 
-  /** of which payment of ours: by its number, or by its link when that brought one payment only */
-  const chargeOf = async (t) => (await worker`select id from pay.fee_charges where ${mine(worker)} and charge_id = ${t.transactionId}`)[0]
-    ?? (t.sourceId ? await (async () => { const l = await worker`select c.id from pay.fee_charges c join pay.fee_links l on l.id = c.link_id where l.provider = ${pay.provider} and l.mode = ${pay.mode} and l.provider_link_id = ${t.sourceId}`; return l.length === 1 ? l[0] : null; })() : null);
   async function match(run) {
     for (const t of await worker`select * from pay.provider_transactions where seen_run_id = ${run.id} and type = 'CHARGEBACK' order by transaction_at, id`) {
-      const c = await chargeOf(t);
-      if (c) await again(() => worker.begin(async (tx) => { await tx`select pay.note_dispute(${c.id}, ${markOf({ transactionId: t.transactionId, at: t.transactionAt, gross: t.grossAmount })})`; await tx`update pay.provider_transactions set fee_charge_id = ${c.id} where id = ${t.id} and fee_charge_id is null`; }));
+      const id = await hearDispute(worker, pay, { transactionId: t.transactionId, at: t.transactionAt, gross: t.grossAmount, linkId: t.sourceId, reference: t.referenceId }, 'books');
+      if (id) await worker`update pay.provider_transactions set fee_charge_id = ${id} where id = ${t.id} and fee_charge_id is null`;
     }
     const unknown = await worker`select transaction_id from pay.provider_transactions t where seen_run_id = ${run.id} and type = 'PAYMENT' and transaction_at < ${run.createdAt}::timestamptz - interval '1 hour' and not exists (select 1 from pay.fee_charges c where c.provider = t.provider and c.mode = t.mode and c.charge_id = t.transaction_id) order by transaction_at`;
     await again(() => patiently(worker, (tx) => tx`select pay.link_books(${run.id})`));
-    await again(() => patiently(worker, (tx) => tx`select pay.match_books(${run.id})`));
+    /* ours and not in their list: late to be written there, perhaps. Asked for by its own number before it is said. No answer: the round waits, and nothing is said yet */
+    const there = [];
+    for (const c of await worker`select * from pay.books_missing(${run.id})`) if (await cameIn(pay, c.chargeId)) there.push(c.id);
+    await again(() => patiently(worker, (tx) => tx`select pay.match_books(${run.id}, ${there}::uuid[])`));
     for (const t of unknown) { const x = await pay.readCharge(t.transactionId); if (x.status === 'SUCCEEDED') await take(x); }   // it could not be asked about now: tomorrow's round finds it again
   }
 
   /** a little of the day's round */
   async function step() {
+    /* refunds stopped because the provider did not have the payment, and a whole round since has it. Every time, and not only after a round: one that died between the two leaves none behind */
+    await again(() => worker`select pay.release_received(${pay.provider}, ${pay.mode})`);
     await begin();
     const run = await claim();
     if (!run) return;

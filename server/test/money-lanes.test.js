@@ -61,6 +61,15 @@ T('the books that get no answer, and an alert that cannot be sent: money is used
   await w.owner`insert into pay.team_alerts (kind, what, key) values ('stuck', 'stuck', ${crypto.randomUUID()})`; const free = await holding((tx) => tx`select 1 from pay.team_alerts where sent_at is null for update`);
   try { const b = await B.booking(); await B.opened(b); await paid(b); await working({ pay: never }, async () => { const took = await until(confirmed(b)); assert.ok(took !== null && took < 1500, `confirmed after ${took} ms`); }); } finally { await free(); }
 });
+T('money that came in and cannot be dealt with: the team hears of it in time, whatever else is slow or held', async () => {
+  const b = await B.booking(), gone = await B.booking(); await B.opened(b); await B.opened(gone); await paid(b); const free = await holding((tx) => tx`select 1 from booking.bookings where id = ${b.id} for update`), slow = { ...B.pay, provider: B.pay.provider, mode: B.pay.mode, transactions: () => pause(4000).then(() => { throw new Error('no answer'); }) };
+  const about = (await w.owner`select resource_id as id from pay.provider_events where source_id = ${(await B.link(b)).providerLinkId} and event = 'charge.succeeded'`)[0].id, undecided = async () => (await w.owner`select * from pay.undecided where about = ${about}`)[0], watch = createAlerts({ worker: db(undefined, 1), pay: B.pay, every: 60 });
+  try { await working({ pay: slow }, async (run) => {
+    mock.always('slow', { on: 'charges' }); await B.askNow(gone); run.nudge(); assert.notEqual(await until(async () => !!(await undecided()), 4000), null, 'written down though its booking is held'); watch.start();
+    await w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update pay.undecided set created_at = created_at - interval '2 minutes' where about = ${about}`; await tx`update pay.team_alerts set sent_at = sent_at - interval '2 minutes' where kind = 'money_in'`; });
+    const took = await until(async () => (await w.owner`select sent_at from pay.team_alerts where kind = 'money_in' and key = ${(await undecided()).id}::text`)[0]?.sentAt, 4000); assert.ok(took !== null && took < 1500, `told after ${took} ms`);
+  }); } finally { await watch.stop(); await free(); }
+});
 T('a press while somebody has the booking in hand: being prepared, not an error, and the link a moment later', async () => {
   const b = await B.booking(), app = B.appWith(B.runnerWith({ worker: db() })), free = await holding((tx) => tx`select 1 from booking.bookings where id = ${b.id} for update`); let r;
   try { r = await B.press(b, app); } finally { await free(); } assert.deepEqual([r.status, r.json], [202, { state: 'preparing' }], r.text); assert.equal((await B.press(b, app)).status, 200);

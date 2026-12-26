@@ -11,7 +11,7 @@ import { resend } from '../senders.js';
 import { SKIP, world } from './hold-world.js';
 import { OF_TYPE, WAYS, payload } from './mail-payload.js';
 
-const TYPES = `account_passkey account_two_factor billing_account_changed booking_cancelled booking_confirmed booking_dates_changed booking_extension booking_fee_returning
+const TYPES = `account_passkey account_two_factor billing_account_changed booking_cancelled booking_confirmed booking_dates_changed booking_extension booking_fee_checking booking_fee_returning
   booking_handover booking_no_show booking_overbooked booking_payment_expired booking_refund_sent booking_reminder_pickup booking_reminder_return booking_restored booking_return_summary
   booking_returned_by_team booking_supplied business_approved business_returned chat_unread complaint_update rate_card_request review_request shop_application_approved
   shop_application_needs_fix shop_application_rejected shop_badge_ended shop_badge_given shop_badge_removed shop_badge_warned shop_bell shop_bike_papers shop_booking_addons_added
