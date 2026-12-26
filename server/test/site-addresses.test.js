@@ -87,7 +87,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('what moved says where to', async () => {
-    for (const [p, status, to] of [['/guide', 301, '/guide/'], ['/index.html', 301, '/'], ['/partner', 302, 'https://partner.example.com/'], ['/partner/', 302, 'https://partner.example.com/'], ['/admin', 302, `https://admin.localhost:${port}/admin/`], ['/admin/', 302, `https://admin.localhost:${port}/admin/`]]) {
+    for (const [p, status, to] of [['/guide', 301, '/guide/'], ['/index.html', 301, '/'], ['/guide?x=1', 301, '/guide/?x=1'], ['/index.html?lang=en&a=1', 301, '/?lang=en&a=1'], ['/partner', 302, 'https://partner.example.com/'], ['/partner/', 302, 'https://partner.example.com/'], ['/admin', 302, `https://admin.localhost:${port}/admin/`], ['/admin/', 302, `https://admin.localhost:${port}/admin/`]]) {
       const r = await get(p);
       assert.deepEqual([r.status, r.to], [status, to], p);
     }

@@ -102,12 +102,13 @@ export const upload = (path, form, { progress, signal } = {}) => new Promise((re
 
 export const REMOTE = await detect();
 /** the signed-in user and the shops they work for, or null */
-/** what the server offers: { payments } (paying online when booking) · { partnerUrl, siteUrl } when the shop site has its own
+/** help: the questions the help page has, { codes, en: some are in English } (told with the settings; undefined: not told, all are taken as there).
+    what the server offers: { payments } (paying online when booking) · { partnerUrl, siteUrl } when the shop site has its own
     address and its own sign-in (server/lib/partner-site.js) */
 export const config = REMOTE ? await api('/config').catch(() => ({ payments: false })) : { payments: true };
 /* the platform's settings from the back office (commission, insurance prices, review days...): src/config.js keeps the
    defaults for the demo without a server and for when this call fails */
-if (REMOTE) await Promise.all([api('/settings').then((r) => applySettings(r.settings), () => {}),
+if (REMOTE) await Promise.all([api('/settings').then((r) => { applySettings(r.settings); config.help = r.help; }, () => {}),
   /* and the lists people pick from (src/data/choices.js keeps the starting rows for the same cases) */
   api('/choices').then((r) => applyChoices(r.choices), () => {}),
   /* the sponsors showing today (หลังบ้าน › ผู้สนับสนุน): only the customer site shows them; none when the call fails */

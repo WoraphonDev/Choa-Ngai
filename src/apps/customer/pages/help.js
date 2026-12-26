@@ -37,7 +37,7 @@ export default {
       /* #/help?q=<code> (the footer's links): that question arrives open, in view */
       const q = route?.query?.get('q');
       const at = q && groups.findIndex(({ items }) => items.some((f) => f.code === q));
-      if (at >= 0 && all[at]?.open(`q-${q}`)) setTimeout(() => host.querySelector(`[data-faq="${at}"]`)?.children[groups[at].items.findIndex((f) => f.code === q)]?.scrollIntoView({ block: 'center' }), 60);
+      if (at >= 0 && all[at]?.open(`q-${q}`)) setTimeout(() => [...host.querySelectorAll('.gk-acc__item')].find((x) => x.dataset.id === `q-${q}`)?.scrollIntoView({ block: 'center' }), 60);
     })();
     return () => { gone = true; all.forEach((a) => a?.destroy?.()); };
   },

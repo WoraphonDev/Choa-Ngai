@@ -12,11 +12,12 @@ import { scenePhoto } from '../../../data/art.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
 import { onePlural } from '../../../i18n/translate.js';
+import { dropServerLd } from '../../../seo-path.js';
 import { cityHead } from '../../../seo-titles.js';
 import { guideOf } from '../../../guides.js';
 import { REMOTE, api } from '../../../remote.js';
-import { PAY, payAnswer, rangeOf } from '../../../pay-words.js';
-import { payTrue, scoreIn, subList, tipsCard } from './area-sub.js';
+import { PAY, depositAnswer, payAnswer } from '../../../pay-words.js';
+import { keepWhole, payTrue, scoreIn, subList, tipsCard } from './area-sub.js';
 import { mountTourList } from '../tours-ui.js';
 import { thaiDate } from '../../../thai-time.js';
 
@@ -43,7 +44,8 @@ const T = {
     guides: 'ย่านและสถานที่ใน{place}', districts: 'ย่าน', arrive: 'สนามบิน ท่าเรือ และสถานีขนส่ง',
     a: {
       price: 'ราคารวมสำหรับ 1 วันบน {brand} อยู่ที่ {min}–{max} จากรถ {n} คันใน {shops} ร้าน เช่า 7 วันเริ่ม {week} ต่อวัน ราคารวมค่าจอง หมวกกันน็อก และภาษีแล้ว',
-      deposit: 'มัดจำ {deposit} ต่อคัน แล้วแต่ร้าน จ่ายที่ร้านตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม มี {np} จาก {shops} ร้านที่ไม่เก็บพาสปอร์ตตัวจริง',
+      deposit: 'มัดจำ {deposit} ต่อคัน แล้วแต่ร้าน จ่ายที่ร้านตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม',
+      passport: 'มี {np} จาก {shops} ร้านที่ไม่เก็บพาสปอร์ตตัวจริง',
       delivery: 'ได้ มี {d} จาก {shops} ร้านที่ส่งรถถึงที่พักฟรี ร้านอื่นส่งได้โดยมีค่าบริการ เลือกได้ในขั้นตอนจอง',
     },
   },
@@ -58,7 +60,8 @@ const T = {
     guides: 'Districts and places {in} {place}', districts: 'Districts', arrive: 'Airports, piers and stations',
     a: {
       price: 'On {brand}, {n} bikes in {shops} shops cost {min}–{max} in total for 1 day. Rentals of 7 days start at {week} a day. Prices include the booking fee, a helmet and tax.',
-      deposit: 'The deposit is {deposit} per bike, depending on the shop. You pay it at the shop and get it back in full when you return the bike as you got it. {np} of {shops} shops do not keep your passport.',
+      deposit: 'The deposit is {deposit} per bike, depending on the shop. You pay it at the shop and get it back in full when you return the bike as you got it.',
+      passport: '{np} of {shops} shops do not keep your passport.',
       delivery: 'Yes. {d} of {shops} shops deliver to where you stay for free; the others deliver for a fee. You choose it when you book.',
     },
   },
@@ -73,7 +76,8 @@ const T = {
     guides: '{place}的区域与交通站点', districts: '区域', arrive: '机场、码头和车站',
     a: {
       price: '{brand} 上 {shops} 家车行共有 {n} 辆，1 天总价 {min}–{max}，租 7 天每天 {week} 起。价格含预订费、头盔和税。',
-      deposit: '押金每辆 {deposit}，视车行而定；到店支付，按原样还车后全额退还。{shops} 家中有 {np} 家不扣留护照原件。',
+      deposit: '押金每辆 {deposit}，视车行而定；到店支付，按原样还车后全额退还。',
+      passport: '{shops} 家中有 {np} 家不扣留护照原件。',
       delivery: '可以。{shops} 家中有 {d} 家免费送车到住处，其余收取送车费，预订时可选择。',
     },
   },
@@ -108,7 +112,8 @@ function facts(place) {
 const noBikes = (f) => !f.n;
 const autoFaq = (f) => FAQ.filter((q) => q.auto && (!noBikes(f) || q.id === 'instant'));
 /* a question's answer from the data, as text. Confirming, paying and cancelling: the words of src/pay-words.js, with these shops' hours */
-const answerOf = (q, f, l, v) => (q.id === 'instant' ? [PAY[l].confirmed, ...(payTrue(f.shops) ? [payAnswer(l, f.shops.map((s) => s.cancelHours))] : [])].join(PAY[l].join) : fillText(T[l].a[q.id], v));
+const answerOf = (q, f, l, v) => (q.id === 'instant' ? [PAY[l].confirmed, ...(payTrue(f.shops) ? [payAnswer(l, f.shops.map((s) => s.cancelHours))] : [])].join(PAY[l].join)
+  : q.id === 'deposit' ? [depositAnswer(l, T[l].a.deposit, f.shops.map((s) => s.deposit), baht), fillText(T[l].a.passport, v)].join(PAY[l].join) : fillText(T[l].a[q.id], v));
 const soon = (w) => `<p class="cn-muted">${w.soon}</p>`;
 
 const typeName = (id, l) => (l === 'th' ? typeLabel(id) : TYPE_NAMES[id]?.[l] ?? id);
@@ -128,7 +133,7 @@ function todos(place, l) {
 
 function vars(place, f, l) {
   return {
-    place: place.name[l], brand: BRAND, in: l === 'th' ? (place.island ? tr('บน') : tr('ใน')) : l === 'en' ? (place.island ? 'on' : 'in') : '', n: f.n, shops: f.shops.length, min: baht(f.min), max: baht(f.max), week: baht(f.week), deposit: rangeOf(f.shops.map((s) => s.deposit).filter((d) => d > 0), baht) ?? baht(0),
+    place: place.name[l], brand: BRAND, in: l === 'th' ? (place.island ? tr('บน') : tr('ใน')) : l === 'en' ? (place.island ? 'on' : 'in') : '', n: f.n, shops: f.shops.length, min: baht(f.min), max: baht(f.max), week: baht(f.week),
     d: f.delivery, np: f.nopassport, spots: list3(f.spots.map((s) => s.name[l]), l),
   };
 }
@@ -205,7 +210,7 @@ function page(place, f, l) {
   return `
     ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
     <section class="cn-arealead" lang="${hl}">
-      <h2>${fill(w.h, v)}</h2>
+      ${fillText(w.h, v) === words(place, f, l).h1 ? '' : `<h2>${fill(w.h, v)}</h2>`}
       <p class="cn-arealead__answer">${fill(none ? w.leadNone : w.lead, v)}</p>
       <small class="cn-muted">${icon('refresh')} ${w.updated} ${date}</small>
       <div class="cn-areakpis">${w.kpi.map((k, i) => `<div><b>${kpis[i]}</b><small>${k}</small></div>`).join('')}</div>
@@ -258,10 +263,12 @@ const indexHTML = () => `<div class="cn-dests cn-dests--guide">${PLACES.map((p, 
 const words = (p, f = facts(p), l = pageLang()) => cityHead(l, { city: p.name[l], shops: f.shops.length, from: f.min || null });
 
 export default {
+  headMount: (head, sub, app, route) => { const p = current(route); if (p) keepWhole(head, p.name[pageLang()]); },
   meta: (route) => { const p = current(route); return p ? { title: words(p).title } : null; },
   head: (sub, app, route) => {
     const p = current(route);
     const forTeam = team(route);
+    if (!p && route?.params?.slug) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('ไม่พบหน้านี้') };   // the title of the server's 404 too
     if (!p) return { eyebrow: tr('คู่มือจุดหมาย'), title: tr('เช่ามอเตอร์ไซค์ที่ไหนดี'), sub: tr('ราคา จุดรับรถ รุ่นยอดนิยม และคำถามที่พบบ่อยของทั้ง {n} จุดหมาย ตัวเลขทุกตัวมาจากร้านบน {brand}', { n: PLACES.length, brand: BRAND }) };
     return {
       eyebrow: tr('คู่มือจุดหมาย'),
@@ -274,7 +281,7 @@ export default {
     <a class="cn-back" href="#/area">${icon('chevL')}${tr('จุดหมายทั้งหมด')}</a>
     ${team(route) ? `<div class="cn-areabar" data-rise>${C.seg('lang', LANGS, lang, { size: 'sm' })}<span class="cn-small cn-muted">${tr('ภาษาของหน้า · เว็บจริงอยู่ที่ /th /en /zh')}</span></div>
     <section class="cn-areateam" id="cn-areateam" data-rise></section>` : ''}
-    <div id="cn-area"></div>` : indexHTML()),
+    <div id="cn-area"></div>` : route?.params?.slug ? C.empty('pin', tr('ไม่พบจุดหมายนี้'), tr('อาจเปลี่ยนชื่อไปแล้ว หรือลิงก์พิมพ์ผิด'), `<a class="gk-btn gk-btn--primary" href="#/area">${tr('จุดหมายทั้งหมด')}</a>`) : indexHTML()),
 
   mount(el, sub, app, route) {
     const host = el.querySelector('#cn-area'); if (!host) return;
@@ -283,7 +290,7 @@ export default {
     const city = cityOf(place.city);
     const ld = document.createElement('script'); ld.type = 'application/ld+json'; ld.id = 'cn-ldjson';
     const robots = document.createElement('meta'); robots.name = 'robots';
-    document.head.append(ld, robots);
+    dropServerLd(); document.head.append(ld, robots);
     let map = null, alive = true, tours = null;
 
     const draw = () => {

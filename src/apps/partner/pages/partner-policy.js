@@ -9,13 +9,14 @@ import { icon } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { quiet } from '../../../remote.js';
 import { errorText } from '../../../error-words.js';
+import { inDays } from '../../../pay-words.js';
 
 const HOURS = [
   { value: '0', title: T('จนถึงเวลารับรถ') }, { value: '12', title: T('{h} ชม.', { h: 12 }) }, { value: '24', title: T('{h} ชม.', { h: 24 }) }, { value: '48', title: T('{h} ชม.', { h: 48 }) },
   { value: '72', title: T('{n} วัน', { n: 3 }) }, { value: '168', title: T('{n} วัน', { n: 7 }) }, { value: '336', title: T('{n} วัน', { n: 14 }) },
 ];
 /* what the traveller sees, as two short sentences: "ยกเลิกฟรีก่อนรับรถ 24 ชม." and what comes after */
-const freeWords = (h) => (h === 0 ? T('ยกเลิกฟรีจนถึงเวลารับรถ') : h >= 72 && h % 24 === 0 ? T('ยกเลิกฟรีก่อนรับรถ {n} วัน', { n: h / 24 }) : T('ยกเลิกฟรีก่อนรับรถ {h} ชม.', { h }));
+const freeWords = (h) => (h === 0 ? T('ยกเลิกฟรีจนถึงเวลารับรถ') : inDays(T('ยกเลิกฟรีก่อนรับรถ {h} ชม.', { h })));
 const AFTER = T('หลังจากนั้นไม่คืนค่าจอง ไม่มีค่ายกเลิกอื่น');
 const SAY = { owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้านเปลี่ยนเงื่อนไขได้'), custom_needs_terms: T('เลือกชั่วโมงก่อน') };
 

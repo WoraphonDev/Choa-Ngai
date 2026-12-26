@@ -1135,6 +1135,8 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-areanote { display: flex; align-items: center; gap: 6px; color: var(--gk-warn-text); font-size: var(--gk-fs-sm); margin: 0 0 10px; }
 .cn-areanote svg { width: 16px; height: 16px; }
 .cn-arealead { padding: 24px 26px; border-radius: var(--gk-r-xl); background: var(--gk-accent-soft); border: 1px solid var(--gk-accent-line); margin-bottom: 18px; }
+.cn-whole { display: inline-block; max-width: 100%; }   /* a place's name in a heading (area-sub.js keepWhole) */
+.gk-word:has(.cn-whole) { display: inline; }   /* the kit's box around it would take both lines whole, and push what follows to a third */
 .cn-arealead h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.25; margin: 0 0 10px; letter-spacing: -.01em; }
 .cn-arealead__answer { font-size: var(--gk-fs-md); line-height: 1.7; margin: 0 0 6px; max-width: 70ch; }
 .cn-arealead small { display: inline-flex; align-items: center; gap: 4px; }
