@@ -2,9 +2,11 @@
    missing before the site opens to everyone, every item read from data the system already has, nothing ticked by hand.
      GET /go-live   the company's six settings (sys.settings company.*), whether a lawyer checked the legal pages
                     (legal.reviewed), the email queue's last 7 days (sys.outbox, 0069: no payload), test accounts
-                    (addresses on example.com / .test), the FAQs, destination guides and trips without photos.
+                    (addresses on example.com / .test), the FAQs, destination guides, trips without photos, and
+                    how many shops have text to fix (lib/shop-text.js, the list of GET /shop-text).
    The page decides the tone of each item (src/apps/admin/pages/go-live.js); the edits go through PUT /settings. */
 import { MAX_ATTEMPTS } from '../outbox.js';
+import { scanShops } from '../lib/shop-text.js';
 
 export const COMPANY_KEYS = ['company.name', 'company.reg_no', 'company.address', 'company.email', 'company.phone', 'company.dpo_email'];
 /* addresses no real person has (RFC 2606 / 6761): the sample accounts of the seed and the test machines */
@@ -47,12 +49,14 @@ export function mountGoLive(r, { db, as }) {
       order by s.name_th, t.title_th limit 100`;
     const [{ n: tripCount }] = await tx`select count(*)::int as n from tour.trips where archived_at is null and status = 'published'`;
 
+    const shopText = (await scanShops(tx)).size;
+
     return c.json({
       company,
       legal: { reviewed: byKey['legal.reviewed'] ?? null, updatedOn: byKey['legal.updated_on'] ?? null },
       mail: { days: 7, ...mail, lastSentAt: ever.lastSentAt, errors, stuckMinutes: STUCK_MINUTES },
       accounts: { count: accountCount, rows: accounts },
-      faq,
+      faq, shopText: { shops: shopText },
       guides: { cities },
       trips: { published: tripCount, withoutPhotos: trips.length, rows: trips },
     });

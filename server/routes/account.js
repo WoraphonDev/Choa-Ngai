@@ -8,6 +8,7 @@ import { fail } from '../lib/errors.js';
 import { body, parse, personName, posesAsTeam, userId } from '../lib/http.js';
 import { chatsOf } from '../lib/chat.js';
 import { needFresh } from '../lib/reauth.js';
+import { bellRow } from '../lib/shop-text.js';
 import { CURRENCIES } from '../../src/currency-list.js';
 import { travellerDetail } from './customer.js';
 import { wiped } from '../lib/tax-invoice.js';
@@ -67,7 +68,7 @@ export function accountRoutes(sql, worker) {
     const items = await tx`select id, kind, title, body, link, read_at, created_at from core.notifications
                            where user_id = ${c.get('userId')} and shop_id is null order by created_at desc, id desc limit ${limit}`;
     const [{ n }] = await tx`select count(*)::int as n from core.notifications where user_id = ${c.get('userId')} and shop_id is null and read_at is null`;
-    return c.json({ items: items.map((x) => ({ ...x, id: String(x.id) })), unread: n });
+    return c.json({ items: items.map((x) => ({ ...bellRow(x), id: String(x.id) })), unread: n });
   }));
   /* { ids: [...] } marks those read; no ids marks every one */
   r.post('/me/notifications/read', async (c) => {
@@ -97,7 +98,8 @@ export function accountRoutes(sql, worker) {
        shop applications and the devices signed in (no session keys) */
     const questions = await tx`select s.slug as shop, q.body, q.language, q.status, q.answer, q.answered_at, q.created_at
       from shop.questions q join shop.shops s on s.id = q.shop_id where q.customer_id = ${uid} order by q.created_at`;
-    const notifications = await tx`select kind, title, body, link, read_at, created_at from core.notifications where user_id = ${uid} order by created_at`;
+    const notifications = (await tx`select kind, title, body, link, read_at, created_at, shop_id is null as mine from core.notifications where user_id = ${uid} order by created_at`)
+      .map(({ mine, ...x }) => (mine ? bellRow(x) : x));   // a shop's own bell as it reads there
     const tourBookings = await tx`select b.ref_no, s.slug as shop, b.day, b.start_at, b.adults, b.children, b.total_amount, b.currency, b.first_name, b.last_name,
         b.email, b.phone, b.country_code, b.pickup_address, b.note, b.status, b.cancelled_at, b.cancel_reason, b.created_at
       from tour.bookings b join shop.shops s on s.id = b.shop_id where b.customer_id = ${uid} order by b.created_at`;

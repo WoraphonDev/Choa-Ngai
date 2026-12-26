@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { FIRST, notAPart } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
-import { refuseContact } from '../lib/shop-text.js';
+import { refuseContact, shownName } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
@@ -879,7 +879,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       await audit(tx, c, text ? 'review.reply' : 'review.reply_removed', 'booking.reviews', id, { reply: was.shopReply }, { reply: text });
       if (text && !was.shopReply) {   // the first reply tells the traveller; edits don't ring the bell again
         const [s] = await tx`select name_th, name_en from shop.shops where id = ${c.get('shopId')}`, en = await guestReadsEn(tx, was.bookingId);
-        await tx`select core.notify_customer(${was.bookingId}, null, 'review', ${en ? `${s.nameEn || s.nameTh} replied to your review` : `${s.nameTh} ตอบรีวิวของคุณ`}, ${text.length > 140 ? `${text.slice(0, 139)}…` : text})`;
+        await tx`select core.notify_customer(${was.bookingId}, null, 'review', ${en ? `${shownName(s, en)} replied to your review` : `${shownName(s)} ตอบรีวิวของคุณ`}, ${text.length > 140 ? `${text.slice(0, 139)}…` : text})`;
       }
       const [row] = await tx`select ${REVIEW(tx)} from booking.reviews r join booking.bookings b on b.id = r.booking_id where r.id = ${id}`;
       return c.json({ review: (await named(tx, [row]))[0] });
@@ -926,7 +926,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       const id = parse(uuid, c.req.param('id'));
       const [was] = await tx`select id, answer, status from shop.questions where id = ${id} and shop_id = ${c.get('shopId')} and archived_at is null`;
       if (!was) fail(404, 'unknown_question');
-      await tx`select shop.answer_question(${id}, ${input.body || null}, ${input.hide})`;
+      const [s] = await tx`select name_th from shop.shops where id = ${c.get('shopId')}`;
+      await tx`select shop.answer_question(${id}, ${input.body || null}, ${input.hide}, ${shownName(s)})`;
       const action = input.hide ? 'question.hide' : input.body ? 'question.answer' : 'question.answer_removed';
       await audit(tx, c, action, 'shop.questions', id, { status: was.status, answer: was.answer }, { answer: input.hide ? was.answer : input.body || null });
       const [q] = await tx`select ${QUESTION(tx)} from shop.questions q where q.id = ${id}`;

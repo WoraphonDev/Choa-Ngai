@@ -16,6 +16,7 @@ import { forShop } from '../lib/contact.js';
 import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, time, uuid } from '../lib/http.js';
 import { guestReadsEn, when } from '../lib/notify.js';
+import { shownName } from '../lib/shop-text.js';
 import { bookingBell } from '../lib/shop-bell.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { mayCollect } from '../lib/holds.js';
@@ -132,9 +133,9 @@ export function customerExtensionRoutes(r, { as, env = process.env, onQueued = (
 
 /* the traveller's bell, in their language: how the shop answered */
 const ANSWER = {
-  accepted: (b, e, en) => (en ? [`${b.shopNameEn || b.shopName} agreed to your longer rental`, `Return ${when(e.returnAt, en)} · Pay ฿${(e.totalAmount / 100).toLocaleString('en-US')} more at the shop`]
-    : [`${b.shopName} ยืนยันให้เช่าต่อแล้ว`, `คืนรถ ${when(e.returnAt)} · จ่ายที่ร้านเพิ่ม ฿${(e.totalAmount / 100).toLocaleString('en-US')}`]),
-  declined: (b, e, en) => (en ? [`${b.shopNameEn || b.shopName} can't extend your rental`, `The return time is as it was: ${when(e.fromAt, en)}`] : [`${b.shopName} ไม่รับคำขอเช่าต่อ`, `กำหนดคืนรถยังเป็น ${when(e.fromAt)}`]),
+  accepted: (b, e, en) => (en ? [`${shownName(b, en)} agreed to your longer rental`, `Return ${when(e.returnAt, en)} · Pay ฿${(e.totalAmount / 100).toLocaleString('en-US')} more at the shop`]
+    : [`${shownName(b)} ยืนยันให้เช่าต่อแล้ว`, `คืนรถ ${when(e.returnAt)} · จ่ายที่ร้านเพิ่ม ฿${(e.totalAmount / 100).toLocaleString('en-US')}`]),
+  declined: (b, e, en) => (en ? [`${shownName(b, en)} can't extend your rental`, `The return time is as it was: ${when(e.fromAt, en)}`] : [`${shownName(b)} ไม่รับคำขอเช่าต่อ`, `กำหนดคืนรถยังเป็น ${when(e.fromAt)}`]),
   sold_out: (b, e, en) => (en ? ['No bike free for the longer rental', `Someone booked those days first. Return ${when(e.fromAt, en)}, or ask for fewer days`] : ['รถไม่ว่างสำหรับวันที่ขอเช่าต่อ', `มีคนจองวันนั้นไปก่อน กำหนดคืนรถยังเป็น ${when(e.fromAt)} ลองขอจำนวนวันน้อยลงได้`]),
 };
 
