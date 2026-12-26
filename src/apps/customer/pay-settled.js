@@ -1,7 +1,7 @@
 /* They pressed "pay", and the server says that this does not wait to be paid (any more): it was paid in another tab, its time ran out, it was dropped, or money
    came in that a person looks at. The refusal itself says none of it, and frightens whoever has just paid. So the page reads first, and then says what is so. */
 import { toast } from '@gecko-ui-kit/overlays';
-import { T } from '../../i18n.js';
+import { LANG, T } from '../../i18n.js';
 import { keepAsking } from '../../lost.js';
 import { store } from '../../store.js';
 import { factsOf } from './pay-state.js';
@@ -21,7 +21,8 @@ export function datesSaid(now, facts, change, code) {
   if (on) return null;
   if (m?.checking) return { text: T('กำลังตรวจว่ามีเงินเข้าหรือไม่ ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ'), icon: 'refresh' };
   if (m?.returned) return { text: T('ส่งเงินคืนเข้าช่องทางเดิมแล้ว'), icon: 'wallet' };
-  return { text: now.status === 'cancelled' ? T('การจองนี้ถูกยกเลิกแล้ว') : code === 'change_expired' ? T('หมดเวลาจ่ายส่วนต่างแล้ว การจองเดิมยังอยู่ครบ') : T('ไม่ได้รอจ่ายส่วนต่างแล้ว การจองเดิมยังอยู่ครบ'), icon: 'info' };
+  const paid = facts.linked ? `${LANG === 'en' ? '.' : ''} ${T('ถ้าคุณจ่ายส่วนต่างไปแล้ว ไม่ต้องจ่ายซ้ำ เราจะคืนเงินเต็มจำนวน')}` : '';   // they had a way to pay, and the money may be behind
+  return { text: (now.status === 'cancelled' ? T('การจองนี้ถูกยกเลิกแล้ว') : code === 'change_expired' ? T('หมดเวลาจ่ายส่วนต่างแล้ว การจองเดิมยังอยู่ครบ') : T('ไม่ได้รอจ่ายส่วนต่างแล้ว การจองเดิมยังอยู่ครบ')) + paid, icon: 'info' };
 }
 
 /** reads the booking and the payment, then says it, then draws the page: in that order. No answer: "being checked", as everywhere (lost.js), and asked until there is.
