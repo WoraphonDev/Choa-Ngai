@@ -8,7 +8,7 @@ import { countriesIn } from '../../data/countries.js';
 import { errorText } from '../../error-words.js';
 import { LANG, T } from '../../i18n.js';
 import { api, quiet } from '../../remote.js';
-import { bahtExact, dShort, esc, icon } from '../../ui.js';
+import { bahtExact, dShort, dTime, esc, icon } from '../../ui.js';
 import { handTime } from './pay-state.js';
 
 const bankOf = (a) => { const b = a.bankCode && choiceOf('bank', a.bankCode); return b ? (LANG === 'en' ? b.nameEn : b.nameTh) : a.bank; };
@@ -18,14 +18,14 @@ export const payoutBox = (p) => {
   if (!p) return '';
   const done = p.done.map((d) => `<p data-payoutdone>${icon('check')} ${T('โอนเงินคืน {amount} แล้วเมื่อ {date}', { amount: `<b>${bahtExact(d.amount)}</b>`, date: dShort(d.at) })} · ${ending(d)}</p>`).join('');
   if (p.state === 'done') return `<section class="gk-card cn-payout" data-payout="done"><h2 class="cn-h3">${T('โอนเงินคืนให้คุณแล้ว')}</h2>${done}</section>`;
-  const ask = p.state === 'account', a = p.account;
+  const ask = p.state === 'account', a = p.account, locked = !ask && p.lockedUntil && new Date(p.lockedUntil) > new Date();   // the team has the number open and is transferring
   return `<section class="gk-card cn-payout" data-payout="${p.state}">
     <h2 class="cn-h3">${ask ? T('ใส่บัญชีรับเงินคืน {amount}', { amount: bahtExact(p.amount) }) : T('ทีมงานจะโอนเงินคืน {amount}', { amount: bahtExact(p.amount) })}</h2>
     ${ask && p.failed ? `<p class="cn-warnline">${icon('alert')}<span>${T('โอนเข้าบัญชีเดิมไม่สำเร็จ ตรวจรายละเอียดแล้วใส่อีกครั้ง หรือใส่บัญชีอื่น')}</span></p>` : ''}
-    ${ask ? `<p>${T('ทีมงานจะโอนเข้าบัญชีธนาคารของคุณ ชื่อบัญชีต้องตรงกับชื่อผู้จอง')}</p>` : `<p>${ending(a)} · ${esc(a.name)}</p><p>${p.state === 'transfer' ? T('ตรวจบัญชีแล้ว กำลังโอน') : T('ทีมงานกำลังตรวจบัญชี')}</p>`}
+    ${ask ? `<p>${T('ทีมงานจะโอนเข้าบัญชีธนาคารของคุณ ชื่อบัญชีต้องตรงกับชื่อผู้จอง')}</p>` : `<p>${ending(a)} · ${esc(a.name)}</p><p>${locked ? T('ทีมงานกำลังโอนเข้าบัญชีนี้ เปลี่ยนบัญชีได้หลัง {time} น. (เวลาไทย)', { time: dTime(p.lockedUntil) }) : p.state === 'transfer' ? T('ตรวจบัญชีแล้ว กำลังโอน') : T('ทีมงานกำลังตรวจบัญชี')}</p>`}
     ${handTime()}
-    ${C.btn(ask ? T('ใส่บัญชี') : T('เปลี่ยนบัญชี'), { variant: ask ? 'primary' : '', icon: ask ? 'plus' : 'edit', attrs: 'data-act="payout"' })}
-    ${ask ? '' : `<p class="cn-muted cn-small">${T('เปลี่ยนบัญชีแล้ว ทีมงานต้องตรวจใหม่อย่างน้อย 24 ชั่วโมง')}</p>`}
+    ${locked ? '' : C.btn(ask ? T('ใส่บัญชี') : T('เปลี่ยนบัญชี'), { variant: ask ? 'primary' : '', icon: ask ? 'plus' : 'edit', attrs: 'data-act="payout"' })}
+    ${ask || locked ? '' : `<p class="cn-muted cn-small">${T('เปลี่ยนบัญชีแล้ว ทีมงานต้องตรวจใหม่อย่างน้อย 24 ชั่วโมง')}</p>`}
     ${done}</section>`;
 };
 
@@ -75,6 +75,7 @@ export function openPayout(b, anchor, saved) {
             try { await api(`/bookings/${encodeURIComponent(b.id)}/payout-account`, { method: 'POST', body: accountOf(v) }); return true; } catch (err) {
               if (quiet(err)) return false;
               if (err.code === 'name_mismatch') return { errors: { name: SAY.name_mismatch } };
+              if (err.code === 'account_in_use') { close(); toast(errorText(err), { warn: true }); await saved(); return false; }   // opened while they typed: the page says until when
               const at = Object.fromEntries((err.body?.issues || []).map((i) => [i.path === 'bank' && v.kind === 'foreign' ? 'bankName' : i.path, SAY[i.message] || T('ตรวจช่องนี้อีกครั้ง')]).filter(([k]) => f.elements[k]));
               if (Object.keys(at).length) return { errors: at };
               toast(errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return false;

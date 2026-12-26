@@ -13,6 +13,7 @@ export const WAYS = [{}, { byTeam: true }, { byTeam: true, moved: true }, { cann
 /* what one of them says under a name another uses for something else */
 export const OF_TYPE = {
   'email.booking_payout_ask': { step: 3 }, 'email.booking_payout_account': { amount: undefined, bank: 'Kasikornbank', last4: '7890', changed: true }, 'email.booking_payout_done': { bank: 'Kasikornbank', last4: '7890', abroad: true }, 'email.booking_payout_failed': { step: 0 },
+  'email.staff_hand_transfer': { what: 'old_account', ref: 'CN-1', by: 'สมหญิง', amount: 12000, reason: 'โอนก่อนเห็นว่าเปลี่ยน' },
   'email.staff_admin_way': { who: 'สมหญิง', role: 'admin', what: 'passkey_added', from: '2026-12-19T03:00:00Z' },
   'email.staff_new_owner': { who: 'สมหญิง', whoEmail: 'owner@example.com' }, 'email.staff_approved_alone': { by: 'สมหญิง', items: 3, refs: ['4827.193.551', '4827.193.552'], total: 9000 },
   'email.staff_money_setting': { key: 'money.late_minutes', name: 'เงินมาช้าได้กี่นาที', by: null, what: 'waits', was: 60, value: 90, dropped: null },

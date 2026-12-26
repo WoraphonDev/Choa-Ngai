@@ -255,7 +255,7 @@ export async function queuePayoutMail(tx, kind, bookingId, { bankCode = null, ..
   const more = { ...said, ...(bankCode && { bank: nameNow('bank', bankCode, en ? 'en' : 'th') }) };   // a Thai bank by its name in their language
   if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${PAYOUT_MAIL[kind]}, 'booking.bookings', ${bookingId},
     ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, ...more, shop: { name: shownName(b, en) } })})`;
-  await notifySelf(tx, `payout_${kind}`, { ...b, refNo: ref }, more);
+  if (!said.closed) await notifySelf(tx, `payout_${kind}`, { ...b, refNo: ref }, more);   // closed: their account here is gone, and only the email is left
 }
 
 /** the provider has sent the money back (pay/refunds.js): the traveller's email and bell, once, never the shop's. Sent, and not that they have it: their bank is not done */

@@ -22,8 +22,8 @@ const checkIdle = async (tx, uid) => {
   const [busy] = await tx`select (select count(*) from booking.bookings where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed', 'picked_up'))::int
     + (select count(*) from tour.bookings where customer_id = ${uid} and status = 'confirmed' and start_at > now())::int as n`;
   if (busy.n) fail(409, 'active_bookings', { count: busy.n });
-  const [{ owed }] = await tx`select pay.payout_needed(${uid}) as owed`;   // money waits for an account that only they can give (0148). Given: it is transferred whether they close or not
-  if (owed) fail(409, 'refund_waiting');
+  const [{ owed }] = await tx`select pay.payout_waiting(${uid}) as owed`;   // money the team has still to transfer (0148): closed, they could neither give an account nor another one
+  if (Number(owed)) fail(409, 'refund_waiting', { amount: Number(owed) });
 };
 
 const ProfileIn = z.object({

@@ -17,7 +17,7 @@ import { errorText } from '../../../error-words.js';
 /* what the account pages have loaded: null until asked, then kept until something changes */
 const A = { profile: null, sessions: null, current: null, twoFactor: false, passkeys: null, accounts: null, security: false, trouble: {}, busy: false, failed: false };
 const LANGS = [['th', T('ไทย')], ['en', 'English']];
-const SAY = { refund_waiting: T('มีเงินคืนที่ทีมงานรอโอนให้คุณ ใส่บัญชีรับเงินในหน้าการจองก่อน แล้วค่อยปิดบัญชี'), active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), staff_member: T('บัญชีนี้เป็นทีมงานหลังบ้าน ให้ admin เอาออกจากทีมก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
+const SAY = { active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), staff_member: T('บัญชีนี้เป็นทีมงานหลังบ้าน ให้ admin เอาออกจากทีมก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
 
 async function load(part) {
   if (part === 'profile' || !A.profile) A.profile = (await api('/me/profile')).profile;
@@ -184,7 +184,7 @@ const SECTIONS = {
         <ul class="cn-checks">
           <li>${icon('close')}<span>${T('ลบชื่อ เบอร์โทร ร้านที่บันทึก passkey และออกจากระบบทุกอุปกรณ์ทันที เข้าสู่ระบบด้วยบัญชีนี้ไม่ได้อีก')}</span></li>
           <li>${icon('info')}<span>${T('การจองที่ผ่านมายังอยู่กับร้าน (ชื่อและเบอร์ที่ให้ไว้ตอนจอง) เพราะร้านต้องเก็บเป็นหลักฐานตามกฎหมาย แต่ไม่ผูกกับบัญชีแล้ว')}</span></li>
-          <li>${icon('alert')}<span>${T('ปิดไม่ได้ถ้ายังมีการจองที่ยังไม่จบ')}</span></li>
+          <li>${icon('alert')}<span>${T('ปิดไม่ได้ถ้ายังมีการจองที่ยังไม่จบ หรือมีเงินคืนที่ทีมงานรอโอนให้คุณ')}</span></li>
         </ul>
         ${C.btn(T('ปิดบัญชีของฉัน'), { variant: 'ghost', attrs: 'data-close-account' })}
       </section>`,

@@ -13,11 +13,24 @@ const low = (x) => String(x).normalize('NFKC').toLowerCase().replace(/[ßæœø�
 const ways = (x) => { const a = low(x); return [words(a), words(a.replace(TITLE_TH, '')), words(a, (w) => !TITLE.test(w))].filter(Boolean); };
 const SCRIPTS = [['th', /\p{Script=Thai}/u], ['latin', /\p{Script=Latin}/u], ['han', /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u], ['ko', /\p{Script=Hangul}/u], ['cyr', /\p{Script=Cyrillic}/u], ['ar', /\p{Script=Arabic}/u], ['he', /\p{Script=Hebrew}/u], ['in', /\p{Script=Devanagari}/u]];
 const scriptsOf = (x) => SCRIPTS.filter(([, re]) => re.test(low(x))).map(([k]) => k);
-/** 'same': the booker's name, whatever its case, title and order · 'other_script': written in another language, for the one who approves to compare ·
-    'other': another name */
-export function nameCheck(account, booker) {
-  const b = ways(booker);
+/* near enough for a person to compare: words of one missing in the other (a middle name), or an initial in place of a word (J Smith). Never two different words, one for the other.
+   At least 2 whole words agree, or the whole surname and the first name's initial */
+const letters = (x) => [...words(low(x).replace(TITLE_TH, '').replace(/\./g, ' '), (w) => !TITLE.test(w)).split(' ')].filter(Boolean);
+const initialOf = (a, b) => { const c = [...a.replace(/^[เแโใไ]/, '')], d = b.replace(/^[เแโใไ]/, ''); return c.length === 1 && d.startsWith(c[0]); };
+function near(account, first, last) {
+  const left = letters(account), firsts = letters(first), lasts = letters(last), lead = letters(String(first).trim().split(/\s+/)[0] ?? ''), mine = [...firsts, ...lasts], lost = [];
+  let whole = 0, led = false;
+  for (const w of mine) { const i = left.indexOf(w); if (i >= 0) { left.splice(i, 1); whole++; } else lost.push(w); }
+  const surname = lasts.length > 0 && lasts.every((w) => !lost.includes(w));
+  for (const w of [...lost]) { const i = left.findIndex((x) => initialOf(x, w) || initialOf(w, x)); if (i < 0) continue; left.splice(i, 1); lost.splice(lost.indexOf(w), 1); if (lead.includes(w)) led = true; }
+  return (!left.length || !lost.length) && (whole >= 2 || (surname && led));
+}
+/** 'same': the booker's name, whatever its case, title and order · 'other_script': written in another language, or 'near': a middle name more or
+    less, or initials; both for the one who approves to compare · 'other': another name. last: the surname as they booked, when it is known apart */
+export function nameCheck(account, first, last = '') {
+  const booker = `${first} ${last}`.trim(), b = ways(booker);
   if (ways(account).some((x) => b.includes(x))) return 'same';
+  if (near(account, first, last)) return 'near';
   const [x, y] = [scriptsOf(account), scriptsOf(booker)];
   return x.length && y.length && !x.some((k) => y.includes(k)) ? 'other_script' : 'other';
 }

@@ -15,13 +15,13 @@ export async function handWork(worker, log = console) {
   const each = async (rows, fn) => { for (const x of rows) try { if (await again(() => withCtx(worker, { userId: x.customerId }, (tx) => fn(tx, x)))) n++; } catch (e) { log.error?.('[payments] by hand:', codeOf(e)); } };
   await each(await worker`select *, since::text as mark from pay.payouts_to_ask()`, async (tx, x) => {
     const [{ first }] = await tx`select pay.payout_asked(${x.bookingId}, ${x.mark}::text::timestamptz, ${x.step}) as first`;
-    if (first) await queuePayoutMail(tx, x.failed && x.step === 0 ? 'failed' : 'ask', x.bookingId, { amount: Number(x.amount), step: x.step });
+    if (first) await queuePayoutMail(tx, x.failed && x.step === 0 ? 'failed' : 'ask', x.bookingId, { amount: Number(x.amount), step: x.step, ...(x.closed && { closed: true }) });
     return first;
   });
   for (const [{ closed }] of [await again(() => worker`select pay.close_refunded() as closed`)]) n += closed;   // the provider's books say that it went back after all
   await each(await worker`select * from pay.transfers_to_tell()`, async (tx, x) => {
     const [{ first }] = await tx`select pay.transfer_told(${x.transferId}) as first`;
-    if (first) await queuePayoutMail(tx, 'done', x.bookingId, { amount: Number(x.amount), bank: x.bank, bankCode: x.bankCode, last4: x.last4, abroad: x.foreignBank });
+    if (first) await queuePayoutMail(tx, 'done', x.bookingId, { amount: Number(x.amount), bank: x.bank, bankCode: x.bankCode, last4: x.last4, abroad: x.foreignBank, ...(x.closed && { closed: true }) });
     return first;
   });
   if (Date.now() - cleared > HOUR) { cleared = Date.now(); await worker`select pay.clear_payout_accounts()`; }

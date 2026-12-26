@@ -538,6 +538,10 @@ const waysSaid = (amount, { hand = 0, pretend = 0 } = {}, en) => [amount > hand 
 /** when they have it, for the ways there are */
 const timeOf = (amount, { hand = 0, pretend = 0 } = {}, en, time = REFUND_TIME) => [amount > hand + pretend && time[en ? 'en' : 'th'], hand > 0 && HAND_REFUND_TIME[en ? 'en' : 'th']].filter(Boolean).join(' · ');
 const payoutFacts = (p, en) => [[en ? 'Amount' : 'ยอดที่คืน', p.amount && baht(p.amount)], [en ? 'Account' : 'บัญชี', p.last4 && (en ? `${p.bank}, ending ${p.last4}` : `${p.bank} ลงท้าย ${p.last4}`)], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]].filter(([, v]) => v);
+/* closed: their account here is gone, so they reach the team and not the booking's page */
+const CLOSED_ASK = (en, amount, failed) => (en ? `${failed ? 'The bank did not accept our transfer, so your' : 'Your'} refund of ${amount} is still with us. Your account on our site is closed, so please contact our team through the help page. We will confirm who you are first, and never ask for a password or a code.`
+  : `${failed ? 'ธนาคารไม่รับการโอน ' : ''}เงินคืน ${amount} ของคุณยังอยู่กับเรา บัญชีเว็บของคุณปิดไปแล้ว จึงขอให้ติดต่อทีมงานจากหน้าช่วยเหลือ เราจะยืนยันตัวคุณก่อน และไม่ขอรหัสผ่านหรือรหัสยืนยัน`);
+const payoutWay = (p, ctx, cta, en) => (p.closed ? { link: `${ctx.siteUrl}/#/help`, cta: en ? 'Contact our team' : 'ติดต่อทีมงาน' } : { link: payoutLink(p, ctx), cta });
 const payoutLink = (p, ctx) => `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
 const feeNews = (p, en) => {
   if (!p.fee?.paid) return null;
@@ -1103,31 +1107,33 @@ const TEMPLATES = {
     const en = langOf(p) === 'en', amount = baht(p.amount), again = p.step > 0;
     return taxMail(p, { subject: en ? `${again ? 'Reminder: add' : 'Add'} a bank account for your ${amount} refund · booking ${p.ref}` : `${again ? 'เตือน: ' : ''}ใส่บัญชีรับเงินคืน ${amount} · การจอง ${p.ref}`,
       headline: en ? 'Add a bank account for your refund' : 'ใส่บัญชีรับเงินคืน',
-      intro: en ? `We owe you a refund of ${amount}, and our team will transfer it to your bank account. Add the account on your booking page. The account must be in the name on the booking. We never ask for it by chat, LINE or email.`
+      intro: p.closed ? CLOSED_ASK(en, amount) : en ? `We owe you a refund of ${amount}, and our team will transfer it to your bank account. Add the account on your booking page. The account must be in the name on the booking. We never ask for it by chat, LINE or email.`
         : `เรามีเงินคืนให้คุณ ${amount} ทีมงานจะโอนเข้าบัญชีธนาคารของคุณ ใส่บัญชีได้ที่หน้าการจอง ชื่อบัญชีต้องตรงกับชื่อผู้จอง เราไม่ขอเลขบัญชีทางแชต LINE หรืออีเมล`,
-      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'Add my account' : 'ใส่บัญชี', note: HAND_REFUND_TIME[en ? 'en' : 'th'] });
+      facts: payoutFacts(p, en), ...payoutWay(p, ctx, en ? 'Add my account' : 'ใส่บัญชี', en), note: HAND_REFUND_TIME[en ? 'en' : 'th'] });
   },
   'email.booking_payout_account': (p, ctx) => {
     const en = langOf(p) === 'en';
     return taxMail(p, { subject: en ? `${p.changed ? 'Your refund account was changed' : 'Your refund account is saved'} · booking ${p.ref}` : `${p.changed ? 'เปลี่ยนบัญชีรับเงินคืนแล้ว' : 'บันทึกบัญชีรับเงินคืนแล้ว'} · การจอง ${p.ref}`,
       headline: en ? (p.changed ? 'Your refund account was changed' : 'Your refund account is saved') : p.changed ? 'เปลี่ยนบัญชีรับเงินคืนแล้ว' : 'บันทึกบัญชีรับเงินคืนแล้ว',
-      intro: en ? 'If this was you, there is nothing to do: our team checks it and then transfers your refund. If it was not you, change the account on your booking page now and tell our team from the help page. Nothing is transferred in the first 24 hours.'
+      intro: p.closed ? (en ? 'Your account on our site is closed, so our team saved this bank account for you, as you asked. If you did not ask for it, tell our team from the help page now. Nothing is transferred in the first 24 hours.'
+        : 'บัญชีเว็บของคุณปิดไปแล้ว ทีมงานจึงบันทึกบัญชีธนาคารนี้ให้ตามที่คุณแจ้ง ถ้าคุณไม่ได้แจ้ง ให้บอกทีมงานจากหน้าช่วยเหลือทันที เราไม่โอนเงินใน 24 ชั่วโมงแรก')
+        : en ? 'If this was you, there is nothing to do: our team checks it and then transfers your refund. If it was not you, change the account on your booking page now and tell our team from the help page. Nothing is transferred in the first 24 hours.'
         : 'ถ้าคุณเป็นคนทำ ไม่ต้องทำอะไรเพิ่ม ทีมงานจะตรวจแล้วโอนเงินคืนให้ ถ้าไม่ใช่คุณ ให้เปลี่ยนบัญชีในหน้าการจองทันที แล้วแจ้งทีมงานจากหน้าช่วยเหลือ เราไม่โอนเงินใน 24 ชั่วโมงแรก',
-      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'View booking' : 'ดูการจอง' });
+      facts: payoutFacts(p, en), ...payoutWay(p, ctx, en ? 'View booking' : 'ดูการจอง', en) });
   },
   'email.booking_payout_done': (p, ctx) => {
     const en = langOf(p) === 'en', amount = baht(p.amount);
     return taxMail(p, { subject: en ? `We transferred your ${amount} refund · booking ${p.ref}` : `โอนเงินคืน ${amount} แล้ว · การจอง ${p.ref}`, headline: en ? 'We transferred your refund' : 'โอนเงินคืนให้คุณแล้ว',
       intro: en ? `Our team transferred the full ${amount} to your bank account. We paid the transfer fee.${p.abroad ? ' It may take a few days to arrive, and your bank may charge its own fee to receive it.' : ''}`
         : `ทีมงานโอนเงินคืนเต็มจำนวน ${amount} เข้าบัญชีของคุณแล้ว เราออกค่าโอนให้${p.abroad ? ' อาจใช้เวลาหลายวันกว่าเงินจะถึง และธนาคารปลายทางอาจหักค่ารับโอนเอง' : ''}`,
-      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'View booking' : 'ดูการจอง' });
+      facts: payoutFacts(p, en), ...payoutWay(p, ctx, en ? 'View booking' : 'ดูการจอง', en) });
   },
   'email.booking_payout_failed': (p, ctx) => {
     const en = langOf(p) === 'en', amount = baht(p.amount);
     return taxMail(p, { subject: en ? `The transfer did not go through: add another account · booking ${p.ref}` : `โอนเงินคืนไม่สำเร็จ ขอบัญชีใหม่ · การจอง ${p.ref}`, headline: en ? 'The transfer did not go through' : 'โอนเงินคืนไม่สำเร็จ',
-      intro: en ? `The bank did not accept our transfer to the account you gave, so your ${amount} is still with us. Check the details and add the account again, or another one, on your booking page. We never ask for it by chat, LINE or email.`
+      intro: p.closed ? CLOSED_ASK(en, amount, true) : en ? `The bank did not accept our transfer to the account you gave, so your ${amount} is still with us. Check the details and add the account again, or another one, on your booking page. We never ask for it by chat, LINE or email.`
         : `ธนาคารไม่รับการโอนเข้าบัญชีที่คุณใส่ เงินคืน ${amount} จึงยังอยู่กับเรา ตรวจรายละเอียดแล้วใส่บัญชีอีกครั้งหรือใส่บัญชีอื่นได้ที่หน้าการจอง เราไม่ขอเลขบัญชีทางแชต LINE หรืออีเมล`,
-      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'Add my account' : 'ใส่บัญชี', note: HAND_REFUND_TIME[en ? 'en' : 'th'] });
+      facts: payoutFacts(p, en), ...payoutWay(p, ctx, en ? 'Add my account' : 'ใส่บัญชี', en), note: HAND_REFUND_TIME[en ? 'en' : 'th'] });
   },
 
   /* a payment that a person has to look at first (pay/settle.js; routes/customer.js queueFeeChecking): not why, and nothing of what will come of it */
@@ -1481,6 +1487,17 @@ const TEMPLATES = {
       : { subject: `${own ? 'บัญชีเจ้าของ' : `บัญชี admin ${p.who}`}: ${what}`, headline: `${own ? 'บัญชีเจ้าของ' : 'บัญชี admin'}: ${what}`,
         lines: [`${what}ที่บัญชีของ${own ? 'เจ้าของ' : ' admin'} (${p.who}) เมื่อ ${at}`, ...(p.from ? [own ? `เจ้าของอนุมัติเงินออกคนเดียวได้ตั้งแต่ ${when(p.from, 'th')} ระหว่างนี้ใช้ admin อื่น 2 คน` : `บัญชีนี้นับเป็น 1 ใน 2 คนที่อนุมัติเงินออกได้ตั้งแต่ ${when(p.from, 'th')}`] : []),
           `ถ้า${own ? 'เจ้าของ' : ` ${p.who} `}ไม่ได้ทำเอง ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที แล้วล้างวิธีเข้าของบัญชีนี้${own ? 'ที่เครื่องเซิร์ฟเวอร์' : 'ที่หน้าทีมงาน'}`] });
+  },
+  /* a refund the team transfers, out of the ordinary (0148): written down as gone to an account the traveller had changed since, or an account given for one who closed theirs here.
+     what: old_account, entered · never the number */
+  'email.staff_hand_transfer': (p, ctx) => {
+    const en = langOf(p) === 'en', at = when(p.at, en ? 'en' : 'th'), old = p.what === 'old_account';
+    return staffMail(p, ctx, en ? { subject: old ? `Refund ${p.ref}: transferred to the previous bank account` : `Refund ${p.ref}: ${p.by} added a bank account for the customer`, headline: old ? 'A refund went to the previous bank account' : 'A bank account was added for a customer',
+      lines: [old ? `${p.by} recorded that ${baht(p.amount)} for booking ${p.ref} was transferred on ${at} to the account the customer had before changing it.` : `${p.by} added a bank account for the refund of booking ${p.ref} on ${at}. The customer has closed their account on the site.`,
+        old ? `Note: ${p.reason}` : `How the customer was identified: ${p.reason}`, old ? 'Check the slip against the account that was approved.' : `${p.by} cannot be one of the two people who approve this transfer. If this is not right, do not approve it.`] }
+      : { subject: old ? `การคืนเงิน ${p.ref}: โอนเข้าบัญชีเดิมของลูกค้า` : `การคืนเงิน ${p.ref}: ${p.by} ใส่บัญชีแทนลูกค้า`, headline: old ? 'โอนคืนเข้าบัญชีเดิมของลูกค้า' : 'ใส่บัญชีรับเงินคืนแทนลูกค้า',
+        lines: [old ? `${p.by} บันทึกว่าโอน ${baht(p.amount)} ของการจอง ${p.ref} เมื่อ ${at} เข้าบัญชีที่ลูกค้าใช้ก่อนเปลี่ยน` : `${p.by} ใส่บัญชีรับเงินคืนของการจอง ${p.ref} เมื่อ ${at} เพราะลูกค้าปิดบัญชีเว็บไปแล้ว`,
+          old ? `หมายเหตุ: ${p.reason}` : `ยืนยันตัวลูกค้าโดย: ${p.reason}`, old ? 'ตรวจสลิปกับบัญชีที่อนุมัติไว้' : `${p.by} นับเป็น 1 ใน 2 คนที่อนุมัติรายการนี้ไม่ได้ ถ้าไม่ถูกต้อง อย่าอนุมัติ`] });
   },
   /* one for all that was approved at once (0123): booking numbers and amounts, nothing of the travellers */
   'email.staff_approved_alone': (p, ctx) => {
