@@ -15,8 +15,9 @@ export async function waitingChange(tx, b) {
   return r ? { ...r, freeUntilNow: b.freeCancelUntil, simulate: feeProvider() === 'simulate' } : null;
 }
 
-/** the new dates are real: the shop's system, both emails and bells · before: the booking as it was · topUp: what was paid for it */
-export async function tellDatesChanged(tx, b, { topUp = 0 } = {}) {
+/** the new dates are real: the shop's system, both emails and bells · before: the booking as it was · topUp: what was paid for it ·
+    kept: { paid, spare } when the fee came out lower and they chose not to have the difference back (0114). Both are for the traveller's email alone */
+export async function tellDatesChanged(tx, b, { topUp = 0, kept = null } = {}) {
   await queueAfterChange(tx, b.id, 'redeliver');
-  await queueBookingMail(tx, 'dates_changed', b.id, { before: { pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays, total: b.totalAmount }, guestOnly: topUp ? { topUp } : {} });
+  await queueBookingMail(tx, 'dates_changed', b.id, { before: { pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays, total: b.totalAmount }, guestOnly: { ...(topUp && { topUp }), ...(kept && { feeKept: kept }) } });
 }

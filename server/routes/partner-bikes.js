@@ -80,9 +80,10 @@ export function bikesRoutes(r, { asShop, audit, storage, manager }) {
 
   r.get('/bookings/:ref/handover', (c) => asShop(c, async (tx) => {
     const b = await bookingOf(tx, c);
-    const [handover, photos, teamReturn, bikes] = await Promise.all([handoverOf(tx, b.id), photosOf(tx, b.id), teamReturnOf(tx, b.id),
+    const [handover, photos, teamReturn, opens, bikes] = await Promise.all([handoverOf(tx, b.id), photosOf(tx, b.id), teamReturnOf(tx, b.id), tx`select d::text as day from booking.opens_on_return(${b.id}) d order by 1`,
       b.status === 'confirmed' ? bikesOf(tx, c.get('shopId')) : []]);
-    return c.json({ handover, photos, teamReturn, bikes: bikes.map((k) => ({ ...shownBike(k), why: notReady(k) })) });
+    /* opens: the days others could book the moment the bikes are marked as back (0114) */
+    return c.json({ handover, photos, teamReturn, opens: opens.map((x) => x.day), bikes: bikes.map((k) => ({ ...shownBike(k), why: notReady(k) })) });
   }));
 
   const PhotoIn = z.object({ stage: z.enum(['out', 'in']), slot: z.coerce.number().int().min(0).max(49), side: z.enum(SIDES) });

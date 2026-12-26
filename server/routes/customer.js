@@ -18,7 +18,7 @@ import { checkLead, feeProvider, holdTerms } from '../lib/holds.js';
 import { hideContacts } from '../lib/shop-text.js';
 import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
-import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
+import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeQuoter, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
 import { INTERNAL, MOVED_AWAY, NOT_FOR_TRAVELLER, without } from '../lib/booking-fields.js';
 import { extendOpen, stopOf } from '../lib/extension.js';
@@ -282,6 +282,9 @@ export async function alternativesFor(tx, b, photoUrl = () => null) {
   const offers = await loadOffers(tx, shops.map((s) => s.id), days);
   const want = new Map(b.items.map((i) => [i.model, i.quantity]));
   const types = new Set((await tx`select t.code from catalog.bike_models m join catalog.bike_types t on t.id = m.bike_type_id where m.code = any(${[...want.keys()]}::text[])`).map((x) => x.code));
+  const [{ fee }] = await tx`select exists (select 1 from booking.booking_fees where booking_id = ${b.id} and paid_at is not null) as fee`;
+  /* free cancellation after the move: the later of what this booking has and the other shop's (booking.better_cancel, 0114) */
+  const freeUntil = (hours) => { const all = [hours == null ? null : new Date(b.pickAt).getTime() - hours * 36e5, fee && b.freeCancelUntil ? new Date(b.freeCancelUntil).getTime() : null].filter((x) => x != null); return all.length ? new Date(Math.max(...all)) : null; };
   const out = [];
   for (const s of shops) {
     const lines = (offers.get(s.id) || []).filter((l) => l.available && (want.has(l.model) || types.has(l.type)));
@@ -289,7 +292,7 @@ export async function alternativesFor(tx, b, photoUrl = () => null) {
     const same = [...want].every(([m, q]) => lines.some((l) => l.model === m && l.left >= q));
     out.push({ ...shopCard(s, photoUrl), awayKm: s.awayKm, sameBikes: same,
       lines: lines.map((l) => ({ model: l.model, modelName: l.modelName, type: l.type, left: l.left, photo: photoUrl(l.photo), wanted: want.get(l.model) || 0,
-        plans: l.plans.map((pl) => ({ code: pl.code, nameTh: pl.nameTh, nameEn: pl.nameEn, freeCancelHours: pl.freeCancelHours, total: pl.quote.total, perDay: pl.quote.perDay })) })) });
+        plans: l.plans.map((pl) => ({ code: pl.code, nameTh: pl.nameTh, nameEn: pl.nameEn, freeCancelHours: pl.freeCancelHours, freeCancelUntil: freeUntil(pl.freeCancelHours), freeCancelOver: !(freeUntil(pl.freeCancelHours) >= b.readAt), total: pl.quote.total, perDay: pl.quote.perDay })) })) });
     if (out.length >= 8) break;
   }
   out.sort((a, z) => (z.sameBikes - a.sameBikes) || (a.awayKm - z.awayKm));
@@ -735,7 +738,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return c.json({ ...await alternativesFor(tx, b, photoUrl), ...(bookingFee && { bookingFee }) });   // moving keeps the fee as it is, whatever the other shop costs
   }));
 
-  const MoveIn = z.object({ shop: slug, lines: z.array(LineIn).min(1).max(10) });
+  /* expected.freeEnds: they were told that cancelling after the move gives no booking fee back, and said yes (0114) */
+  const MoveIn = z.object({ shop: slug, lines: z.array(LineIn).min(1).max(10), expected: z.object({ freeEnds: z.boolean() }).optional() });
   r.post('/bookings/:ref/move', async (c) => {
     const input = parse(MoveIn, await body(c));
     const res = await as(c, async (tx) => {
@@ -758,6 +762,11 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       const reason = `ย้ายไปจอง${withShopWord(to.nameTh, ' ')} (การจอง ${made.refNo}) เพราะร้านจัดรถให้ไม่ได้`;
       await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'shop', cancel_reason = ${reason}, cancel_fee = 0,
                  moved_to_booking_id = ${made.id} where id = ${old.id}`;   // the shop's doing; its booking fee went along, so nothing is owed back (0093)
+      /* no free cancellation left even by the better of the two shops (booking.better_cancel has just set it): told first, and moved only with
+         a yes to it. Asked of the new booking itself, so a page left open while the time ran out is told too. Failing undoes all of this */
+      const [end] = await tx`select b.free_cancel_until, f.paid_amount as paid from booking.bookings b join booking.booking_fees f on f.booking_id = b.id and f.paid_at is not null
+        where b.id = ${made.id} and (b.free_cancel_until is null or b.free_cancel_until < clock_timestamp())`;
+      if (end && !input.expected?.freeEnds) fail(409, 'move_terms', { freeEnds: true, freeCancelUntil: end.freeCancelUntil, paid: end.paid });
       await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
                values (${old.shopId}, ${old.id}, 'moved', 'guest', ${tx.json({ status: old.status })}, ${tx.json({ status: 'cancelled', movedTo: made.refNo })}, ${-old.totalAmount})`;
       await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
@@ -839,7 +848,10 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const freeUntil = new Date(Date.parse(`${p.from}T${p.pick}:00+07:00`) - hours * 36e5);
     /* what the page shows before the yes, and sends back with it: the rent, what is due of the booking fee now, and whether the
        new dates leave no free cancellation at all */
-    const terms = { totalAmount: total, due: money?.due ?? 0, freeEnds: freeUntil < b.readAt };
+    const terms = { totalAmount: total, due: money?.due ?? 0, freeEnds: freeUntil < b.readAt,
+      /* the fee came out lower for as many days or more: they may take these dates and leave this much of what they paid (0114). For fewer
+         days there is no such choice: cancel, owed all of it, and book again */
+      keep: money?.lower && days.length >= b.rentalDays ? money.spare : 0 };
     return { terms, money, minDays, freeUntil, b, days, pickAt, returnAt, priced, addonLines, short, closed, rent, addonsAmount, total, hours, fee, feeBase,
       discount: priced.reduce((n, i) => n + i.q.save * i.quantity, 0),
       same: new Date(b.pickAt).getTime() === Date.parse(`${p.from}T${p.pick}:00+07:00`) && new Date(b.returnAt).getTime() === Date.parse(`${p.to}T${p.drop}:00+07:00`) };
@@ -848,14 +860,19 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   const said = (x) => ({ ...x.terms, freeCancelUntil: x.freeUntil, feePaid: x.money?.paid ?? 0, feeLower: !!x.money?.lower });
   r.get('/bookings/:ref/change-dates', (c) => as(c, async (tx) => {
     const x = await planChange(tx, c, changeQ(c));
-    return c.json({ available: !x.short.length && !x.closed && !x.minDays && !x.money?.lower, short: x.short, closed: x.closed, minDays: x.minDays, same: x.same, days: x.days.length, totalAmount: x.total,
+    /* the other way when the fee is lower: cancelled and booked again, at what a new booking pays now */
+    const again = x.money?.lower && await feeQuoter(tx, c.get('userId')).then((q) => q(x.b.shopId, x.total));
+    const trips = await tx`select t.title_th, t.title_en, to_char(tb.start_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as day from tour.bookings tb join tour.trips t on t.id = tb.trip_id
+      where tb.bike_booking_id = ${x.b.id} and tb.status = 'confirmed' order by tb.start_at`;   // they stay on their own day: the page says so
+    return c.json({ ...(again && { again }), trips, available: !x.short.length && !x.closed && !x.minDays && (!x.money?.lower || x.terms.keep > 0), short: x.short, closed: x.closed, minDays: x.minDays, same: x.same, days: x.days.length, totalAmount: x.total,
       difference: x.total - x.b.totalAmount, ...said(x), ...(x.fee && feeOut(x.total, { ...paidOf(x.money ? x.money.paid + x.money.due : x.fee.fee, x.fee.vatRegistered), full: (x.money ? x.money.paid + x.money.due : x.fee.fee) + x.fee.full - x.fee.fee }, x.fee.vatRegistered)) });
   }));
 
   /* expected: what the page showed. Not so any more, or left out by an older page while there is something to pay or the free
      cancellation would be gone: 409 change_terms with what it is now, and nothing is changed.
+     keep: the difference they agreed not to have back. Without it a lower fee is 409 fee_lower and the dates stay.
      200: changed · 202: the difference of the booking fee is to be paid first (booking.dateChange) */
-  const ChangeIn = period.extend({ expected: z.object({ totalAmount: z.number().int().min(0), due: z.number().int().min(0), freeEnds: z.boolean() }).optional() });
+  const ChangeIn = period.extend({ expected: z.object({ totalAmount: z.number().int().min(0), due: z.number().int().min(0), freeEnds: z.boolean(), keep: z.number().int().min(0).default(0) }).optional() });
   /** the traveller gives up new dates they have not paid the difference for: the added days are free again */
   r.post('/bookings/:ref/change-dates/cancel', (c) => as(c, async (tx) => {
     const [b] = await tx`select id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and customer_id = ${c.get('userId')}`;
@@ -875,9 +892,10 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (x.closed) fail(422, x.closed.code, x.closed);
       if (x.minDays) fail(422, 'rental_too_short', { minDays: x.minDays });
       if (x.short.length) fail(409, 'sold_out', { model: x.short[0] });
-      /* part of a fee cannot be given back yet (PromptPay and e-wallets never; cards with Beam): cancel, owed all of it, and book again */
-      if (x.money?.lower) fail(409, 'fee_lower', { paid: x.money.paid, fee: x.money.fee });
-      if (expected ? ['totalAmount', 'due', 'freeEnds'].some((k) => expected[k] !== x.terms[k]) : x.terms.due > 0 || x.terms.freeEnds) fail(409, 'change_terms', said(x));
+      /* part of a fee cannot be given back yet (PromptPay and e-wallets never; cards with Beam): they leave it, saying so, or cancel, owed
+         all of it, and book again. Judged here, after the lock, and once more by the database as it is written down (booking.keep_fee) */
+      if (x.money?.lower && !(x.terms.keep && expected?.keep)) fail(409, 'fee_lower', { paid: x.money.paid, fee: x.money.fee, keep: x.terms.keep });
+      if (expected ? ['totalAmount', 'due', 'freeEnds', 'keep'].some((k) => expected[k] !== x.terms[k]) : x.terms.due > 0 || x.terms.freeEnds) fail(409, 'change_terms', said(x));
       /* not onto the days of another booking of theirs at this shop, past the limit for one shop: two bookings made
          for different weeks and then moved together would hold what one booking may not (FIX-06) */
       await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${c.get('userId')}, 0))`;
@@ -895,6 +913,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
         return c.json({ booking: await travellerDetail(tx, tx`b.id = ${x.b.id}`) }, 202);
       }
       const was = { pickAt: x.b.pickAt, returnAt: x.b.returnAt, rentalDays: x.b.rentalDays, totalAmount: x.b.totalAmount };
+      if (x.terms.keep) await tx`select booking.keep_fee(${x.b.id}, ${x.feeBase}, ${x.terms.keep}, ${x.pickAt}::timestamptz, ${x.returnAt}::timestamptz, ${x.days.length})`;   // where the team sees it and the shop does not
       await tx`select booking.change_dates(${x.b.id}, ${x.pickAt}::timestamptz, ${x.returnAt}::timestamptz, ${x.days.length})`;   // all days or sold_out
       for (const i of x.priced) {
         await tx`update booking.booking_items set price_per_day = ${i.q.perDay}, was_amount = ${i.q.was ? i.q.was * i.quantity : null},
@@ -914,7 +933,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                values (${x.b.shopId}, ${x.b.id}, 'dates_changed', 'guest', ${tx.json(was)}, ${tx.json(after)}, ${x.total - x.b.totalAmount})`;
       await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, program_name)
                values (${x.b.shopId}, ${c.get('userId')}, 'booking.change_dates', 'booking.bookings', ${x.b.id}, 'normal', ${tx.json(was)}, ${tx.json(after)}, 'api:customer')`;
-      await tellDatesChanged(tx, x.b);
+      await tellDatesChanged(tx, x.b, { kept: x.terms.keep ? { paid: x.money.paid, spare: x.terms.keep } : null });
       return c.json({ booking: await travellerDetail(tx, tx`b.id = ${x.b.id}`) });
     }).catch(async (e) => { if (LIMITS.has(e?.code)) await limitHit(c, e); throw e; });
     onQueued();

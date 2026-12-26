@@ -964,7 +964,9 @@ if (REMOTE) {
     rebookPreview: async (b, next) => {
       const r = await api(`/bookings/${b.id}/change-dates?${qs({ from: next.from, to: next.to, pick: next.pick, drop: next.drop })}`);
       return { short: r.short[0] || null, total: r.totalAmount / 100, payTotal: (r.payTotal ?? r.totalAmount) / 100, same: r.same, minDays: r.minDays, closed: r.closed, due: r.due / 100, paid: r.feePaid / 100, lower: r.feeLower, freeEnds: r.freeEnds,
-        terms: { totalAmount: r.totalAmount, due: r.due, freeEnds: r.freeEnds } };
+        keep: (r.keep || 0) / 100, trips: (r.trips || []).map((x) => ({ title: (LANG === 'en' && x.titleEn) || x.titleTh, day: x.day })),   // the difference they would leave, 0: no such choice · trips booked with the bikes: they do not move
+        again: r.again ? { fee: r.again.bookingFee.amount / 100, payTotal: r.again.payTotal / 100 } : null,   // cancelled and booked anew, at what that costs now
+        terms: { totalAmount: r.totalAmount, due: r.due, freeEnds: r.freeEnds, keep: r.keep || 0 } };
     },
     /** the server moves the bikes to the new days and prices them again, or answers sold_out */
     /** terms: what rebookPreview said. Something to pay: the booking comes back as it was, with dateChange */
@@ -1110,8 +1112,9 @@ if (REMOTE) {
     settleOverbooking: async (id, how) => { const r = await asShop(`/partner/bookings/${id}/overbooking`, { method: 'POST', body: { how } }); put(r.booking); R.over = (R.over || []).filter((x) => x.id !== id); R.avail.clear(); emit(); sync('partner'); },
     /** an overbooking past the shop's time: shops with the same bikes free on the same days, and moving there */
     alternatives: async (id) => (await api(`/bookings/${id}/alternatives`)).shops,
-    moveBooking: async (id, shop, lines) => {
-      const r = await api(`/bookings/${id}/move`, { method: 'POST', body: { shop, lines } });
+    /** freeEnds: they were told no fee comes back after it, and pressed all the same */
+    moveBooking: async (id, shop, lines, freeEnds = false) => {
+      const r = await api(`/bookings/${id}/move`, { method: 'POST', body: { shop, lines, ...(freeEnds && { expected: { freeEnds } }) } });
       rememberPin(r.booking.refNo, r.booking.pin);
       const b = bookingOf(r.booking); R.bookings.unshift(b); R.avail.clear(); await sync('bookings', 'bell'); emit(); return b;
     },

@@ -7,7 +7,8 @@
    existed and never gets one.
    Changing the dates (3.3, 0094, 0095): the fee is worked out again from the new base, on the kept terms, and compared with what was
    really paid (paid_amount), never with the last amount worked out (fee_amount): booking.fee_change says what is due. Less than
-   change_threshold is not collected; from it on the change waits for the payment (lib/date-change.js).
+   change_threshold is not collected; from it on the change waits for the payment (lib/date-change.js). Less than was paid, for as many
+   days or more: the traveller may take the new dates and leave the difference (spare; booking.keep_fee, 0114). What was paid stays the fee.
    Shops never see it (RLS), and nobody outside the team sees a rate: answers carry baht only (feeOut).
    Money is in satang. The formula is in src/data/booking-fee.js (the sample data uses the same file). The table's CHECKs hold the same formula, so an amount that disagrees cannot be saved. */
 
@@ -46,8 +47,10 @@ export const feeOut = (total, { fee, full, vat, net }, vatRegistered) => ({
   bookingFee: { amount: fee, saved: full - fee, ...(vatRegistered ? { vatAmount: vat, netAmount: net } : {}) }, payTotal: Number(total) + fee });
 
 const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, repeatDiscount: row.repeatDiscount, vatRegistered: row.vatRegistered });
-/** the fee with a new base against what was paid → { fee, paid, due, lower }, or null for a booking without one (booking.fee_change, 0094) */
-export const feeChange = async (tx, bookingId, base) => (await tx`select fee, paid, due, lower from booking.fee_change(${bookingId}, ${base})`)[0] ?? null;
+/** the fee with a new base against what was paid → { fee, paid, due, lower, spare }, or null for a booking without one (booking.fee_change,
+    0094). spare: what is not given back of it if they take the dates as they are, 0 when there is
+    no choice to make (0114). A booking moved to a cheaper shop has one only when the dates make it lower still */
+export const feeChange = async (tx, bookingId, base) => (await tx`select fee, paid, due, lower, spare from booking.fee_change(${bookingId}, ${base})`)[0] ?? null;
 const COLUMNS = (tx) => tx`base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
   expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 

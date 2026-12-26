@@ -53,5 +53,5 @@ export function rides(w) {
   /** all of them waiting for the first booking's row at the same moment, in the order given: each is let into the queue before the next */
   const race = async (id, ...jobs) => { const release = await holding(id), all = []; for (const j of jobs) { all.push(j()); await new Promise((r) => setTimeout(r, 90)); } await release(); return Promise.all(all); };
   const code = (r, status, error) => assert.deepEqual([r.status, r.json?.error], [status, error], r.text);
-  return { post, shopAt, step, riding, at, look, answer, ask, press, held, paid, read, row, back, is, out, stock, startsIn, mails, holding, race, code };
+  return { th, post, shopAt, step, riding, at, look, answer, ask, press, held, paid, read, row, back, is, out, stock, startsIn, mails, holding, race, code };
 }
