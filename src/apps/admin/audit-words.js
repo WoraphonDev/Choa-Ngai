@@ -56,12 +56,12 @@ export const ACTION = {
   'staff.passkey_add': 'เพิ่ม passkey ทีมงาน', 'tax_invoice.fix': 'ร้านขอให้แก้ข้อมูลใบกำกับภาษี', 'tax_invoice.issue': 'ร้านออกใบกำกับภาษี', 'tip.reject': 'ไม่อนุมัติเคล็ดลับ',
   'tour.unpublish': 'เอาทริปลงจากเว็บ', 'tour.reject': 'ไม่อนุมัติทริป', 'tour.pending': 'ส่งทริปให้ตรวจ', 'tour.photo_add': 'เพิ่มรูปทริป', 'tour.photo_remove': 'ลบรูปทริป', 'tour_booking.no_show': 'ลูกค้าไม่มาร่วมทริป',
   'staff.setup_made': 'สร้างรหัสตั้งค่าทีมงาน', 'staff.setup_reset': 'ล้างวิธีเข้าทีมงาน', 'staff.setup_used': 'ใช้รหัสตั้งค่า', 'staff.setup_failed': 'ใส่รหัสตั้งค่าผิดครบ',
-  'payment.refund_not_planned': 'ยังวางการคืนเงินไม่ได้', 'payment.refund_mismatch': 'ผลการคืนไม่ตรงกับที่ส่ง', 'payment.refund_conflict': 'ผลการคืนที่จบแล้วเปลี่ยนไป', 'payment.refund_unknown': 'คืนเงินแล้วไม่รู้ผล', 'payment.refund_not_ours': 'มีการคืนเงินที่ไม่ได้มาจากระบบ', 'payment.disputed': 'ลูกค้าโต้แย้งรายการกับธนาคาร', 'payment.sending_paused': 'พักการส่งเงินคืน',
+  'payment.refund_not_planned': 'ยังวางการคืนเงินไม่ได้', 'payment.refund_not_received': 'หยุดคืนเงินที่ผู้ให้บริการไม่มี', 'payment.undecided': 'เงินเข้าแล้วแต่ยังตัดสินไม่ได้', 'payment.refund_mismatch': 'ผลการคืนไม่ตรงกับที่ส่ง', 'payment.refund_conflict': 'ผลการคืนที่จบแล้วเปลี่ยนไป', 'payment.refund_unknown': 'คืนเงินแล้วไม่รู้ผล', 'payment.refund_not_ours': 'มีการคืนเงินที่ไม่ได้มาจากระบบ', 'payment.disputed': 'ลูกค้าโต้แย้งรายการกับธนาคาร', 'payment.sending_paused': 'พักการส่งเงินคืน',
   'payment.review': 'เงินเข้าแล้วรอคนตรวจ', 'payment.refund_planned': 'จดว่าต้องคืนเงินเต็มจำนวน', 'payment.link_refused': 'ผู้ให้บริการไม่รับคำขอสร้างลิงก์จ่ายเงิน', 'payment.doubtful': 'รายการจ่ายที่อ่านไม่ออก', 'payment.stuck': 'งานเงินทำซ้ำแล้วยังไม่สำเร็จ',
   'payment.message_unread': 'ผู้ให้บริการรับเงินแจ้งเรื่องที่อ่านไม่ออก', 'payment.message_differs': 'ผู้ให้บริการรับเงินแจ้งเรื่องเดิมไม่ตรงกัน',
 };
 export const FIELD = {
-  owner: 'เจ้าของ', waiting: 'ค่าที่รอมีผล', alone: 'อนุมัติคนเดียว', needs: 'ต้องอนุมัติเพราะ', what: 'ตัดสินว่า', at: 'เมื่อ', payments: 'เงินที่เข้าแต่ละก้อน', refunded: 'คืนไปแล้ว', disputes: 'รายการโต้แย้ง', seen: 'ผู้ให้บริการยืนยันแล้ว',
+  owner: 'เจ้าของ', waiting: 'ค่าที่รอมีผล', alone: 'อนุมัติคนเดียว', needs: 'ต้องอนุมัติเพราะ', what: 'ตัดสินว่า', at: 'เมื่อ', payments: 'เงินที่เข้าแต่ละก้อน', refunded: 'คืนไปแล้ว', disputes: 'รายการโต้แย้ง', seen: 'ผู้ให้บริการยืนยันแล้ว', payment: 'ยอดที่จ่ายเข้ามา', heard: 'รู้เมื่อ', returned: 'คืนเสร็จแล้ว', told: 'แจ้งทีมงานไปแล้ว',
   status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
   cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'กำหนดคืน', days: 'จำนวนวัน',
   nameTh: 'ชื่อไทย', nameEn: 'ชื่ออังกฤษ', titleTh: 'หัวข้อไทย', titleEn: 'หัวข้ออังกฤษ', title: 'หัวข้อ', areaName: 'ย่าน', address: 'ที่อยู่', lat: 'ละติจูด', lng: 'ลองจิจูด', email: 'อีเมล', language: 'ภาษา',
@@ -101,7 +101,7 @@ export const FIELD = {
   rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน (สตางค์)', real: 'คืนเงินจริง (สตางค์)', simulated: 'คืนเงินจำลอง (สตางค์)', times: 'จำนวนครั้งที่พัก', before: 'รายการคืนก่อนหน้า',
 };
 export const VALUE = {
-  reading: 'กำลังดึงรายการ', matching: 'กำลังจับคู่รายการ', done: 'เสร็จแล้ว', no_answer: 'ไม่ได้คำตอบ', check: 'ให้ถามผู้ให้บริการ', number: 'ใส่เลขการคืน', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', cannot: 'คืนผ่านผู้ให้บริการไม่ได้จริง', not_refunded: 'ยังไม่ได้คืน', close: 'ปิดเรื่องโต้แย้งโดยไม่คืน', reopen: 'เปิดเรื่องโต้แย้งกลับ', refund_anyway: 'คืนต่อหลังลูกค้าโต้แย้ง', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง',
+  reading: 'กำลังดึงรายการ', matching: 'กำลังจับคู่รายการ', dispute_done: 'จบเรื่องโต้แย้ง', decided: 'ตัดสินแล้ว', done: 'เสร็จแล้ว', no_answer: 'ไม่ได้คำตอบ', check: 'ให้ถามผู้ให้บริการ', number: 'ใส่เลขการคืน', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', cannot: 'คืนผ่านผู้ให้บริการไม่ได้จริง', not_refunded: 'ยังไม่ได้คืน', close: 'ปิดเรื่องโต้แย้งโดยไม่คืน', reopen: 'เปิดเรื่องโต้แย้งกลับ', refund_anyway: 'คืนต่อหลังลูกค้าโต้แย้ง', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง',
   active: 'เปิดอยู่', suspended: 'ระงับ', pending: 'รอเปิด', closing: 'กำลังปิด', closed: 'ปิดแล้ว', confirmed: 'ยืนยันแล้ว', picked_up: 'รับรถแล้ว',
   returned: 'คืนรถแล้ว', cancelled: 'ยกเลิก', no_show: 'ไม่มารับรถ', awaiting_payment: 'รอจ่ายเงิน', payment_expired: 'หมดเวลาจ่าย', new: 'ใหม่', contacted: 'ติดต่อแล้ว', approved: 'อนุมัติ',
   rejected: 'ไม่อนุมัติ', needs_fix: 'ส่งกลับให้แก้', open: 'เปิด', hidden: 'ซ่อน', published: 'เผยแพร่', shown: 'แสดง',
