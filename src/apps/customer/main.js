@@ -311,7 +311,8 @@ function topNav() {
   document.body.append(wrap);
   const menuTab = wrap.querySelectorAll('.gk-lq__tab')[MENU];
   menuTab.setAttribute('aria-haspopup', 'menu');
-  const tabOf = (r) => { const p = (r?.page || '').split('/')[0], k = TAB.findIndex(([id]) => id === p || (id === 'signin' && p === 'signup')); return k < 0 ? MENU : k; };
+  const IN = { signup: 'signin', 'booking-payment': 'trips' };   // a page that belongs to another's tab: paying for a booking is one of the bookings
+  const tabOf = (r) => { const p = (r?.page || '').split('/')[0], k = TAB.findIndex(([id]) => id === (IN[p] || p)); return k < 0 ? MENU : k; };
   let quiet = false;
   const lq = M.liquidTabs(wrap, {
     onChange: (i) => {

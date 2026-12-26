@@ -2193,4 +2193,6 @@ export default {
   'ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง': 'We are not sure the booking went through. Look in My bookings before you book again',
   'เฉลี่ยวันละ {price}': 'Average {price} a day',
   'เฉลี่ยคันละ {price} ต่อวัน': 'Average {price} a day per bike',
+  'จ่ายตอนนี้': 'Pay now',
+  'รวมทั้งหมด·pay': 'Total',
 };
