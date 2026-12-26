@@ -105,10 +105,13 @@ export function accountRoutes(sql, worker) {
     const taxInvoices = await tx`select b.ref_no, t.buyer_type, t.buyer_name, t.buyer_tax_id, t.buyer_branch_code, t.house_no, t.moo, t.building, t.soi, t.road, t.subdistrict, t.district, t.province,
         t.postcode, t.email, t.status, t.requested_at, t.doc_no, t.issued_on::text as issued_on, t.total_amount
       from booking.tax_invoices t join booking.bookings b on b.id = coalesce(t.booking_id, t.later_booking_id) where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
+    /* new dates with a lower booking fee, where the traveller chose to move without the difference back (0114): what was paid and what was let go, in satang */
+    const feeKept = await tx`select b.ref_no, k.paid_amount, k.kept_amount, k.created_at as chosen_at
+      from booking.fee_kept k join booking.bookings b on b.id = k.booking_id where b.customer_id = ${uid} and k.archived_at is null order by k.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
     c.header('content-disposition', `attachment; filename="${BRAND.toLowerCase()}-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, taxInvoices, tourBookings, savedShops: saved, messages,
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, feeKept, taxInvoices, tourBookings, savedShops: saved, messages,
       questions, notifications, shopApplications: applications });
   }));
 

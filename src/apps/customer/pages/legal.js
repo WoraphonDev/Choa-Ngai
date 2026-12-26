@@ -144,6 +144,8 @@ const DOCS = {
 };
 /* in English: the translation in legal-en.js (built when asked for, since it reads whether payments are on) */
 const english = () => englishDocs({ co, who, payments: store.payments(), recordsYears: BOOKING_RECORDS_YEARS, keepDays: DOCUMENT_KEEP_DAYS });
+/** both languages, for legal.test.js: every section, paragraph and list item of one has its place in the other */
+export const legalTexts = () => Object.fromEntries(Object.keys(DOCS).map((k) => [k, { th: DOCS[k].sections(), en: english()[k].sections }]));
 /* #/legal/:doc → 'terms' | 'privacy' */
 const nameOf = (r) => (r?.params?.doc === 'privacy' ? 'privacy' : 'terms');
 const docOf = (name) => {

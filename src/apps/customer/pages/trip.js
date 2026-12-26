@@ -591,7 +591,7 @@ function changeDates(b, shop, anchor, done, cancel) {
   modal({
     title: T('เปลี่ยนวันที่'), sub: `${shop.name} · ${b.lines.map((l) => `${l.qty} × ${MODELS[l.model].name}`).join(', ')}`, anchor,
     body: C.raw('<div class="cn-redate"><div data-cal></div><div class="cn-redate__sum" aria-live="polite"></div></div>'),
-    foot: C.raw(`${C.btn(T('ยกเลิก'), { attrs: 'data-close' })}${C.btn(T('ยืนยันวันใหม่'), { variant: 'primary', attrs: 'data-ok disabled' })}`),
+    foot: C.raw(`${C.btn(T('ปิด'), { attrs: 'data-close' })}${C.btn(T('ยืนยันวันใหม่'), { variant: 'primary', attrs: 'data-ok disabled' })}`),
     onMount: (box, close) => {
       const sum = box.querySelector('.cn-redate__sum'), ok = box.querySelector('[data-ok]');
       /* free then, and at what price: worked out here on sample data, asked of the server on the API */
@@ -606,8 +606,10 @@ function changeDates(b, shop, anchor, done, cancel) {
         const pays = v.lower && !v.keep && v.again ? v.again.payTotal : v.payTotal;   // fewer days are a new booking, at its own fee
         const diff = pays - payTotalOf(b);   // what they pay in all, before and after: a fee that is not collected is in neither
         seen = v;
-        ok.disabled = v.same || !!v.short || !!v.minDays || !!v.closed || !!v.lower;   // lower: once one of the two ways is picked
-        (ok.querySelector('span') || ok).textContent = v.due ? T('กันวันไว้และไปจ่ายส่วนต่าง {amount}', { amount: bahtExact(v.due) }) : T('ยืนยันวันใหม่');
+        /* a lower fee for fewer days has one way only, cancelling: the button goes there. For as many days or more, one of the two is picked first */
+        const can = !v.same && !v.short && !v.minDays && !v.closed; way = can && v.lower && !v.keep ? 'again' : '';
+        ok.disabled = !can || (!!v.lower && !way);
+        (ok.querySelector('span') || ok).textContent = way ? T('ไปหน้ายกเลิก') : v.due ? T('กันวันไว้และไปจ่ายส่วนต่าง {amount}', { amount: bahtExact(v.due) }) : T('ยืนยันวันใหม่');
         sum.innerHTML = v.minDays ? `<p class="cn-warnline">${icon('alert')}${T('ร้านให้เช่าอย่างน้อย {minDays} วันในช่วงนี้', { minDays: Number(v.minDays) })}</p>` : v.closed ? `<p class="cn-warnline">${icon('alert')}${esc(closedText(v.closed))}</p>` : v.short ? `<p class="cn-warnline">${icon('alert')}${T('{model} ไม่ว่างในช่วง {from} – {to}', { model: esc(MODELS[v.short]?.name ?? v.short), from: dShort(next.from), to: dShort(next.to) })}</p>`
           : `<p><b>${dShort(next.from)} – ${dShort(next.to)}</b> · ${daysText(rentalDays(next.from, next.to, next.pick, next.drop))}</p>${v.keep ? '' : `<p>${T('ยอดรวมใหม่')} <b>${baht(pays)}</b>${v.same ? '' : diff ? ` <span class="${diff > 0 ? 'is-up' : 'is-down'}">(${diff > 0 ? T('เพิ่ม') : T('ลด')} ${baht(Math.abs(diff))})</span>` : T(' (เท่าเดิม)')}</p>`}${v.same || !v.paid || v.keep ? '' : `<p>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} <b>${baht(v.total)}</b></p>`}${v.same || !v.paid ? '' : v.keep ? `<p>${T('ค่าจองของวันใหม่น้อยกว่าที่จ่ายแล้ว เลือกได้ 2 ทาง')}</p><div data-ways></div>` : v.lower
             /* part of a fee cannot be given back yet: what to do instead, and what that risks */

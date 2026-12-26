@@ -191,7 +191,12 @@ session('change', async (p) => {
   await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(n), dayIn(n + 8)); await p.sleep(1200); await p.hl('[role=dialog] [data-ok]'); await p.s('d02-dates'); await p.unhl();
   await p.click('[role=dialog] [data-ok]', null, 1800); await p.trip(ref); await manage(p); await p.s('d03-hold');
   await put((tx) => tx`delete from booking.date_changes where booking_id = (select id from booking.bookings where ref_no = ${ref})`);
-  await p.trip(ref); await manage(p); await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(n), dayIn(n + 1)); await p.sleep(1200); await p.s('d04-less');
+  await p.trip(ref); await manage(p); await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(n), dayIn(n + 1)); await p.sleep(1200); await p.hl('[role=dialog] [data-ok]'); await p.s('d04-less'); await p.unhl();
+  /* as many days, cheaper ones (the shop's price for them is lower): two ways to choose from */
+  await put((tx) => tx`update shop.inventory_days d set price_per_day = 16000 from booking.bookings b join booking.booking_items i on i.booking_id = b.id
+    where b.ref_no = ${ref} and d.fleet_line_id = i.fleet_line_id and d.day >= ${dayIn(n + 4)}::date and d.day < ${dayIn(n + 7)}::date`);
+  await p.trip(ref); await manage(p); await p.click('button', 'เปลี่ยนวันที่', 1500); await pickDays(dayIn(n + 4), dayIn(n + 7)); await p.until("document.querySelector('[role=dialog] [data-ways] [role=radio], [role=dialog] [data-ways] input')"); await p.sleep(600);
+  await p.scrollTo('[role=dialog] [data-ways]', null, 'end'); await p.hl('[role=dialog] [data-ways]'); await p.s('d05-ways'); await p.unhl();
 });
 
 /* ---------- 4 · I cancel: in time, and too late ---------- */
