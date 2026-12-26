@@ -191,7 +191,7 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
         } catch (err) {
           go.disabled = false; go.classList.remove('gk-is-busy'); M.shake(go);
           const msg = { sold_out: T('ที่นั่งรอบนี้เพิ่งเต็ม เลือกรอบหรือวันอื่น'), departure_closed: T('ผู้จัดปิดรอบนี้แล้ว เลือกรอบหรือวันอื่น'), too_late: T('รอบนี้ใกล้ออกเดินทางแล้ว เลือกรอบอื่น'), group_size: T('จำนวนคนเกินที่เรือรับได้') }[err.code];
-          toast(msg || T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(msg || (err.code === 'unsure' ? T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง') : T('จองไม่สำเร็จ ลองอีกครั้ง')), { warn: true });
           if (err.code === 'sold_out' || err.code === 'departure_closed') { state.seats = {}; state.dep = null; load(); }
         }
       });

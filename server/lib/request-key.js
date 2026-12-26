@@ -18,6 +18,13 @@ export async function madeBefore(tx, uid, key, input) {
   if (row && row.bodyHash !== hashOf(input)) fail(409, 'request_key_used');
   return row ?? null;
 }
+/** what the request with this key made, for the page that never got its answer: { bookingId, tourBookingId }, or null when it made nothing.
+    Only the account that sent it is told. It waits for one still being saved, so "nothing" is not said too early */
+export async function madeWith(tx, uid, key) {
+  await tx`select pg_advisory_xact_lock(hashtextextended('request:' || ${uid}, 0))`;
+  const [row] = await tx`select booking_id, tour_booking_id from booking.request_keys where customer_id = ${uid} and request_key = ${key}`;
+  return row ?? null;
+}
 export const keepKey = (tx, uid, key, input, { bookingId = null, tourBookingId = null }) => key && tx`
   insert into booking.request_keys (customer_id, request_key, body_hash, booking_id, tour_booking_id) values (${uid}, ${key}, ${hashOf(input)}, ${bookingId}, ${tourBookingId})`;
 
