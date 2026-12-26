@@ -12,6 +12,8 @@
                  each asking and says so (pay.refund_answered, pay.refund_again)
      late        an answer of an asking that others have overtaken is never dropped: its number is kept, what took its place is stopped, and a
                  person is told. A leave to send is good for seconds by the clock on the wall: a machine that slept on it asks again (beam.js)
+     disputed    taken back through their bank while it was on its way: never sent again, and asked about all the same until it is known (search). Given back after all:
+                 written down so, and the team hears that the traveller may have it twice. Eleven hours without a word, and a person may decide (0154)
      failed      pay.refund_again: a new row with a new key in the same transaction, three times in all, then a person
    locks       pay.lock_money first, always, and all of it at once: the one order is written down in 0126_one_lock_order.sql
    The result is the same whether the provider told us (hear) or we asked (follow), and is checked against the row before it is believed. */
@@ -29,6 +31,7 @@ const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
 const CANNOT = ['OPERATION_NOT_ALLOWED_ERROR'];
 const CLASHES = ['db_40P01', 'db_40001', 'db_0A000'];
 const FINAL = ['succeeded', 'failed', 'cancelled'];
+const GIVE_UP = 11 * 3600;   // as pay.begin_refund and pay.decide_from have it
 
 /** what is owed and not planned yet, and what has waited too long to go through the provider → how many. On every machine, with or without a provider */
 export async function planRefunds(worker, log = console) {
@@ -62,7 +65,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     const { c, s: now } = await locked(tx, s.id);
     for (const m of marks) await tx`select pay.hear_dispute(${pay.provider}, ${pay.mode}, ${c.id}, ${m}, 'look')`;
     await tx`update pay.fee_charges set charged_back_at = coalesce(charged_back_at, clock_timestamp()), disputes = ${[...new Set([...c.disputes, ...marks])]} where id = ${c.id}`;
-    if (!FINAL.includes(now.status)) await tx`update pay.fee_refund_sends set stop_reason = 'disputed' where id = ${s.id}`;
+    if (!FINAL.includes(now.status) && now.status !== 'sent') await tx`update pay.fee_refund_sends set stop_reason = 'disputed' where id = ${s.id}`;
     await tellTeam(tx, { ...about(s), action: 'payment.disputed', reason: 'ลูกค้าโต้แย้งรายการนี้กับธนาคาร ระบบหยุดคืนก้อนนี้เพื่อไม่ให้จ่ายสองต่อ ต้องให้คนตัดสิน' });
   });
 
@@ -136,8 +139,8 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       if (ours && !sameDebt(ours, s)) continue;   // the amount of this one never had that in it (pay.refund_rules)
       seen.foreign = true;
     }
-    /* a person said that it had not gone back: those of before whose number we have are asked about once more, for the list has only what is done */
-    if (s.needsPeople === 'not_refunded') for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and debt_id = ${s.debtId}`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
+    /* a person said that it had not gone back, or to give it back all the same: those of before whose number we have are asked about once more, for the list has only what is done */
+    if (s.needsPeople === 'not_refunded' || (s.needsPeople === 'dispute' && s.retryOf)) for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and debt_id = ${s.debtId}`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
     return seen;
   }
   /** a dispute nobody has decided on: more than what was there when a person said to go on (disputes_ok) */
@@ -157,7 +160,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     }
     let asked, go; try { [go] = await again(() => { asked = Date.now(); return worker`select * from pay.begin_refund(${s.id})`; }); } catch (e) { if (!clashed(e)) throw e; return later(s, 1, codeOf(e)); }   // nobody has been asked yet
     const { step, attempt } = go;   // attempt: which sending this one is. Another may begin while it is on its way
-    if (step === 'stopped' || step === 'paused') return later(s, 300, step);
+    if (step === 'stopped' || step === 'paused' || step === 'day_full') return later(s, 300, step);   // day_full: sent again on another day, whose cap is reached
     if (step === 'waiting') return later(s, 30, step);   // another refund of this payment is on its way, and the provider takes one at a time
     if (!step.startsWith('go')) return onQueued();
     let got = null, wrong = null;
@@ -184,10 +187,13 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     try { await record(s.id, await pay.readRefund(s.providerRefundId)); } catch (e) { return later(s, slowly({ attempts: 3 }), codeOf(e)); }
     return worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + make_interval(secs => ${Math.min(3600, Math.max(10, age / 4))}) where id = ${s.id} and status = 'sent'`;
   }
-  /** never sent again: only looked for */
+  /** never sent again: only looked for. One that is disputed is still `sending` until its eleven hours are over: often at first, then less and less */
   async function search(s) {
-    const c = await chargeOf(s);
-    try { const seen = await look(s, c); if (seen.mine) return record(s.id, seen.mine); if (undecided(s, seen)) return disputed(s, seen.disputes); } catch (e) { return later(s, 3600, codeOf(e)); }
+    const c = await chargeOf(s), age = (Date.now() - s.firstSentAt) / 1000, wait = s.status === 'sending' ? Math.min(3600, Math.max(60, age / 4)) : 3600;
+    try { const seen = await look(s, c); if (seen.mine) return record(s.id, seen.mine); if (undecided(s, seen) && (s.stopReason !== 'disputed' || seen.disputes.some((m) => !c.disputes.includes(m)))) { await disputed(s, seen.disputes); if (s.status !== 'sending') return later(s, 6 * 3600, 'not_found_yet'); } } catch (e) { return later(s, wait, codeOf(e)); }
+    if (s.status === 'sending' && age < GIVE_UP) return later(s, wait, 'not_found_yet');
+    if (s.status === 'sending') await begin(async (tx) => { const { s: now } = await locked(tx, s.id); if (now.status === 'sending') await tx`update pay.fee_refund_sends set status = 'unknown' where id = ${s.id}`; });
+    if (s.stopReason === 'disputed') return later(s, 6 * 3600, 'not_found_yet');   // the team knows of it, and can decide now
     await worker.begin((tx) => tellTeam(tx, { ...about(s), action: 'payment.refund_unknown', reason: 'ส่งคำขอคืนเงินแล้วไม่รู้ผลเกิน 11 ชั่วโมง และยังหารายการที่ผู้ให้บริการไม่พบ ระบบไม่ส่งซ้ำ ต้องให้คนตรวจกับผู้ให้บริการ' }));
     return later(s, 6 * 3600, 'not_found_yet');
   }
@@ -214,10 +220,11 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
         await begin(async (tx) => { const outcome = why ?? (await tx`select pay.refund_found(${k.id}) as outcome`)[0].outcome; await tx`update pay.money_checks set status = 'done', result = ${tx.json({ number: k.number, status: r?.status ?? null })}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`; });
         return onQueued();
       }
-      const { rows, unread, seen } = await movesOf(c), refunds = new Map(), of = async (id) => { if (refunds.has(id)) return; let r = null; try { r = await pay.readRefund(id); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; } if (r?.chargeId === c.chargeId) refunds.set(id, { id, status: r.status, amount: Number(r.amount) }); else if (!r) odd++; };
+      let itself = null; const { rows, unread, seen } = await movesOf(c), refunds = new Map(), of = async (id) => { if (refunds.has(id)) return; let r = null; try { r = await pay.readRefund(id); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; } if (r?.chargeId === c.chargeId && r.refundId === s.id) itself = r; if (r?.chargeId === c.chargeId) refunds.set(id, { id, status: r.status, amount: Number(r.amount) }); else if (!r) odd++; };
       let odd = unread;
       for (const x of rows) if (MONEY_BACK.includes(x.type)) await of(x.transactionId); else if (!['PAYMENT', 'CHARGEBACK'].includes(x.type)) odd++;
       for (const x of await worker`select provider_refund_id as id from pay.fee_refund_sends where fee_charge_id = ${c.id} and provider_refund_id is not null`) await of(x.id);   // the list has only what is done: those on their way are asked for by their numbers
+      if (itself && ['sending', 'unknown'].includes(s.status) && (s.stopReason === 'disputed' || s.stopReason === null && s.status === 'sending')) await record(s.id, itself);   // it had gone back, and we had not heard
       return end('done', { disputes: rows.filter((x) => x.type === 'CHARGEBACK' && ofThis(c, x)).map((x) => ({ mark: markOf(x), at: x.at.toISOString(), amount: Number(x.gross) })), refunds: [...refunds.values()], unread: odd, seen });
     } catch (e) { return end('no_answer', null, codeOf(e).toLowerCase().replace(/[^a-z_]/g, '_').slice(0, 40)); }
   }
@@ -259,12 +266,13 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   };
 
   /* ---------- whose turn ---------- */
-  const claim = (statuses, limit) => worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + interval '2 minutes' where id in (select id from pay.fee_refund_sends where status = any(${statuses}) and stop_reason is null
+  const claim = (statuses, limit, which = worker`status = any(${statuses}) and stop_reason is null`) => worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + interval '2 minutes' where id in (select id from pay.fee_refund_sends where ${which}
     and (lease_until is null or lease_until <= clock_timestamp()) and ${mine(worker)} order by lease_until nulls first, id limit ${limit} for update skip locked) returning *`;
   return {
     /** one at a time: what stops one may be what stops them all */
     toSend: async () => { const [{ open }] = await worker`select pay.switch_on('money.send_on') and not exists (select 1 from pay.refund_pauses where mode = ${pay.mode} and paused_until > clock_timestamp()) as open`; return claim(open ? ['planned', 'ready', 'sending'] : ['sending'], 1); },
-    toFollow: () => claim(['sent'], 10), toSearch: () => claim(['unknown'], 5),
+    toFollow: () => claim(['sent'], 10, worker`status = 'sent' and (stop_reason is null or stop_reason = 'disputed')`),
+    toSearch: () => claim(['unknown'], 5, worker`(status = 'unknown' and stop_reason is null or status in ('sending', 'unknown') and stop_reason = 'disputed')`),
     toCheck, check, send, follow, search, hear, tell, plan: () => planRefunds(worker),
   };
 }
