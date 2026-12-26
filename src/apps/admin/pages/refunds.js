@@ -10,6 +10,7 @@ export const REASONS = {
   paused: ['พักการส่ง', 'ผู้ให้บริการไม่รับหลายรายการติดกัน อาจเป็นเพราะยอดคงเหลือไม่พอ ระบบจะลองใหม่เอง', 'warn'],
   no_answer: ['ส่งแล้วยังไม่ได้คำตอบ', 'ลองมาแล้วอย่างน้อย 3 ครั้ง อาจเป็นเพราะยอดคงเหลือไม่พอ ระบบยังลองต่อ', 'warn'],
   unknown: ['ไม่รู้ผล', 'เกิน 11 ชั่วโมงแล้ว ระบบไม่ส่งซ้ำ ตรวจกับผู้ให้บริการว่าคืนไปแล้วหรือยัง', 'bad'],
+  approval: ['รออนุมัติ', 'คนสั่งคืนแล้ว รอเจ้าของ หรือ admin ครบ 2 คน', 'warn'],
   failed_three: ['ไม่ผ่านครบ 3 ครั้ง', 'ผู้ให้บริการแจ้งว่าคืนไม่ผ่าน ระบบหยุดลองแล้ว', 'bad'],
   over_days: ['รอทีมงานโอนเอง', 'จ่ายมานานเกินที่คืนผ่านผู้ให้บริการได้', 'bad'],
   cannot: ['ผู้ให้บริการไม่ให้คืน', 'ถูกปฏิเสธครบ 3 ครั้ง อาจเป็นเพราะยอดคงเหลือไม่พอ ตรวจกับผู้ให้บริการก่อนโอนเอง', 'bad'],
@@ -21,6 +22,7 @@ export const REASONS = {
   not_planned: ['ยังไม่ได้เตรียมส่ง', 'ระบบยังแตกรายการคืนไม่สำเร็จ ดูประวัติการแก้ไข', 'bad'],
   missing: ['ไม่มีรายการคืน', 'ต้องคืนแต่ไม่มีรายการที่จะส่ง แจ้งผู้พัฒนา', 'bad'],
 };
+const CLOSED = ['ปิดเรื่องแล้ว', 'ลูกค้าได้เงินคืนจากธนาคาร เราไม่คืนอีก', ''];
 const PRETEND = ['จ่ายจำลอง', 'ไม่มีเงินจริง จึงไม่มีอะไรให้คืน', ''];
 const age = (d) => { const h = (Date.now() - new Date(d)) / 36e5; return h < 1 ? 'ไม่ถึง 1 ชม.' : h < 48 ? `${Math.floor(h)} ชม.` : `${Math.floor(h / 24)} วัน`; };
 
@@ -34,7 +36,7 @@ export default {
     const load = async () => {
       let d; try { d = await adm('/refunds'); } catch (e) { if (open) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', problem(e), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; }
       if (!open) return;
-      const t = d.totals, row = (x) => { const [label, why, tone] = x.state === 'pretend' ? PRETEND : REASONS[x.reason] ?? [x.reason, '', 'bad'];
+      const t = d.totals, row = (x) => { const [label, why, tone] = x.state === 'pretend' ? PRETEND : x.state === 'closed' ? CLOSED : REASONS[x.reason] ?? [x.reason, '', 'bad'];
         return `<tr><td>${C.tag(label, tone)}<br><small class="cn-muted">${esc(why)}</small></td>
           <td><b>${satang(x.amount)}</b><br>${x.ref ? `<a href="#/bookings/${esc(x.ref)}" class="cn-mono">${esc(x.ref)}</a><br><small class="cn-muted">${esc(x.shop)}</small>` : '<span class="cn-muted">ไม่รู้ว่าเป็นของการจองไหน</span>'}</td>
           <td>${whole(age(x.since))}<br><small class="cn-muted">${whole(when(x.since))}</small></td></tr>`; };

@@ -11,6 +11,24 @@
 
 BEGIN;
 
+/* ล็อกทุกตารางที่ไฟล์นี้แก้พร้อมกันก่อน ตามลำดับของโค้ดที่ใช้งาน (0126) · รอไม่ถึงเวลาที่ฐานข้อมูลนับว่าชนกัน (1 วินาที) ไม่ได้ก็ปล่อยทั้งหมดแล้วลองใหม่ คำขอที่วิ่งอยู่จึงไม่ถูกยกเลิก */
+DO $lock$
+DECLARE
+  was text := current_setting('lock_timeout');
+BEGIN
+  PERFORM set_config('lock_timeout', '200ms', true);
+  FOR i IN 1..200 LOOP
+    BEGIN
+      LOCK TABLE booking.fee_refunds, core.users IN SHARE ROW EXCLUSIVE MODE;
+      LOCK TABLE pay.fee_refund_sends, pay.fee_refund_approvals, sys.settings, core.platform_staff IN ACCESS EXCLUSIVE MODE;
+      PERFORM set_config('lock_timeout', was, true);
+      RETURN;
+    EXCEPTION WHEN lock_not_available THEN PERFORM pg_sleep(0.05 + random() * 0.2);
+    END;
+  END LOOP;
+  RAISE EXCEPTION 'the tables are in use: run this file again' USING ERRCODE = '55P03';
+END $lock$;
+
 -- ---------- 1) ----------
 INSERT INTO sys.settings (key, group_code, name_th, description_th, value_type, value, default_value, min_value, max_value, unit_th, sort_order) VALUES
   ('money.refund_days', 'booking', 'คืนผ่านผู้ให้บริการได้กี่วัน', 'นับวันตามเวลาไทยจากวันที่ลูกค้าจ่าย แยกแต่ละก้อน · ครบจำนวนวันนี้พอดียังคืนผ่านผู้ให้บริการ เกินแล้วรอทีมงานโอนเอง', 'integer', '60', '60', 1, 365, 'วัน', 24);

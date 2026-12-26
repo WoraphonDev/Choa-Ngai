@@ -33,6 +33,9 @@ export async function mayCollect(tx, { env = process.env, pay = null } = {}) {
     bookings away. Nor one whose provider is set wrong: a developer's machine alone goes on, and takes no fee */
 export function feePaymentsFrom(env = process.env, real = REAL) {
   checkSiteKind(env);
+  if (realSite(env) && String(env.BOOKING_ONLINE || '').trim().toLowerCase() === 'on') {
+    throw new Error('BOOKING_ONLINE=on is the older way of paying online, which takes no booking fee and does not follow the stop in the back office: the API does not start on a real or a trial site with it. Set BOOKING_ONLINE=off');
+  }
   const wrong = payProblems(env), name = feeProvider(env, real);
   if (wrong.length && realSite(env)) throw new Error(`The payment provider is set wrong: the API does not start on a real or a trial site so. ${wrong.join(' · ')}`);
   if (!name && realSite(env)) {

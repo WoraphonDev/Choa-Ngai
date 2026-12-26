@@ -3,10 +3,11 @@
    the booking, the PINs, the emails and what is to be given back are one transaction: all of it or nothing, and then it is done again.
      applied   in time and the right amount, as every way of paying (booking.confirm_paid, booking.pay_dates) · or late, when all that is
                asked of a late one holds: booking.confirm_late, the account's limits, and the shop open on those days
-     refund    booking over, paid twice, too late, no bikes. pay.fee_refund_sends has all of it as `planned`: nothing is sent from here, and the
+     refund    booking over, paid twice, too late, no bikes, or the account closed since. pay.fee_refund_sends has all of it as `planned`: nothing is sent from here, and the
                traveller hears that the money came in and is on its way back, never that it was sent
      review    another amount than asked for, or no link of ours: nothing is confirmed and nothing goes back by itself */
 import { withCtx } from '../db.js';
+import { again } from '../lib/db-again.js';
 import { confirmLate, datesPaid, confirmPaid } from '../routes/fee-payment.js';
 import { queueFeeReturning } from '../routes/customer.js';
 import { lockDue, tellTeam } from './links.js';
@@ -23,23 +24,27 @@ class Again extends Error {}
 
 /** charge: { chargeId, amount, method, paidAt, reference, linkId } → 'applied', 'refund', 'review', or 'decided' when it was before */
 export async function settle({ worker, pay, env = process.env }, charge) {
+  /* told again of one that is decided: nothing to lock. Not decided here yet: asked once more below, with the locks */
+  if ((await worker`select 1 from pay.fee_charges where provider = ${pay.provider} and mode = ${pay.mode} and charge_id = ${charge.chargeId} and outcome <> 'pending'`).length) return 'decided';
   const link = await linkOf(worker, pay, charge);
-  if (!link) return worker.begin((tx) => decide(tx, null, async () => ({ outcome: 'review', reason: 'no_link' })));
+  if (!link) return again(() => worker.begin((tx) => decide(tx, null, async () => ({ outcome: 'review', reason: 'no_link' }))));
   const [{ customerId }] = await worker`select customer_id from booking.bookings where id = ${link.bookingId}`;
   for (let i = 0; ; i++) {
     try {
-      return await withCtx(worker, { userId: customerId }, async (tx) => {
+      return await again(() => withCtx(worker, { userId: customerId }, async (tx) => {   // locks: the order of 0126
         const b = await lockDue(tx, link.bookingId, link.changeId);
-        await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${customerId}, 0))`;   // before the link: the order of 0121
+        await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${customerId}, 0))`;
         await tx`select 1 from pay.fee_links where id = ${link.id} for update`;
         return decide(tx, b, () => use(tx, b));
-      });
+      }));
     } catch (e) { if (!(e instanceof Again) || i >= 3) throw e; }   // the time ran out between withCtx's look and ours: withCtx lets it go first
   }
 
   /** what this payment does, all of it done but the payment's own row */
   async function use(tx, b) {
     if (charge.amount !== link.amount) return { outcome: 'review', reason: 'amount_mismatch' };
+    /* nobody could open the booking or cancel it. The account's lock is held, and closing it takes the same one (routes/account.js) */
+    if (!(await tx`select 1 from core.users where id = ${customerId} and archived_at is null`).length) return { outcome: 'refund', reason: 'account_closed' };
     const paid = { bookingId: link.bookingId, amount: charge.amount, via: pay.provider };
     if (link.changeId) {
       const state = await datesPaid(tx, { ...paid, changeId: link.changeId, customerId });
@@ -57,7 +62,7 @@ export async function settle({ worker, pay, env = process.env }, charge) {
     const mode = pay.mode, provider = pay.provider;
     await tx`insert into pay.fee_charges (provider, mode, link_id, charge_id, amount, method, paid_at) values (${provider}, ${mode}, ${link?.id ?? null}, ${charge.chargeId}, ${charge.amount}, ${charge.method}, ${charge.paidAt})
       on conflict (provider, mode, charge_id) do nothing`;
-    const [c] = await tx`select * from pay.fee_charges where provider = ${provider} and mode = ${mode} and charge_id = ${charge.chargeId} for update`;
+    const [c] = await tx`select * from pay.fee_charges where provider = ${provider} and mode = ${mode} and charge_id = ${charge.chargeId} for no key update`;
     if (c.outcome !== 'pending') return 'decided';
     if (link) {   // paid, whatever is decided: before the booking changes, which would have it closed
       await tx`update pay.fee_links set status = 'paid', last_error = null where id = ${link.id} and status <> 'paid'`;

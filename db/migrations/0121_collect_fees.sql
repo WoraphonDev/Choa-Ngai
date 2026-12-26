@@ -8,6 +8,24 @@
 
 BEGIN;
 
+/* ล็อกทุกตารางที่ไฟล์นี้แก้พร้อมกันก่อน ตามลำดับของโค้ดที่ใช้งาน (0126) · รอไม่ถึงเวลาที่ฐานข้อมูลนับว่าชนกัน (1 วินาที) ไม่ได้ก็ปล่อยทั้งหมดแล้วลองใหม่ คำขอที่วิ่งอยู่จึงไม่ถูกยกเลิก */
+DO $lock$
+DECLARE
+  was text := current_setting('lock_timeout');
+BEGIN
+  PERFORM set_config('lock_timeout', '200ms', true);
+  FOR i IN 1..200 LOOP
+    BEGIN
+      LOCK TABLE booking.bookings, booking.booking_fees, booking.date_changes IN SHARE ROW EXCLUSIVE MODE;
+      LOCK TABLE pay.fee_links, pay.provider_events IN ACCESS EXCLUSIVE MODE;
+      PERFORM set_config('lock_timeout', was, true);
+      RETURN;
+    EXCEPTION WHEN lock_not_available THEN PERFORM pg_sleep(0.05 + random() * 0.2);
+    END;
+  END LOOP;
+  RAISE EXCEPTION 'the tables are in use: run this file again' USING ERRCODE = '55P03';
+END $lock$;
+
 -- ---------- 1) ----------
 ALTER TABLE pay.provider_events ADD COLUMN method text CHECK (method ~ '^[A-Z_]{2,40}$'), ADD COLUMN happened_at timestamptz, ADD COLUMN next_attempt_at timestamptz NOT NULL DEFAULT now();
 COMMENT ON COLUMN pay.provider_events.method IS 'ช่องทางจ่ายตามที่แจ้ง เช่น CARD, QR_PROMPT_PAY · Null = เรื่องนี้ไม่มี หรือได้รับก่อน 0121';

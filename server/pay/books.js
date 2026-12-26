@@ -1,0 +1,69 @@
+/* What the provider's books say against ours, every day (KickRent spec 3.13, 3.15; 0125_books_and_alerts.sql). Run by runner.js, on every copy; one of them has the day's
+   round in its hands at a time (lease_until), and another goes on with it where it was when that one dies.
+     reading    the whole list, a page at a time, every day anew: what came late or was put in between is not missed. When fewer were seen than the provider says there
+                are, something moved while it was read, and it is read once more
+     disputes   taken back through a bank, after we gave it back too: written on the payment, and what of it has not gone back is stopped (pay.note_dispute)
+     matching   pay.match_books: theirs and not ours, ours and not theirs, another amount, one that cannot be read, a kind we do not know. Said once, and over when a
+                later round does not find it any more. No money and no booking is changed by it
+     unknown    a payment that never reached us is decided on as any other (settle.js) */
+import { again } from '../lib/db-again.js';
+import { codeOf, tellTeam, waitFor } from './links.js';
+
+const PAGE = 100, PAGES_A_ROUND = 3, PASSES = 5, STUCK = 6, FROM_HOUR = 4;   // from four in the morning, Thai time: yesterday is over at the provider's too
+const markOf = (x) => `${x.transactionId}|${x.at.toISOString()}|${x.gross}`;
+
+export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
+  const mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
+  const begin = () => worker`insert into pay.book_runs (provider, mode, day) select ${pay.provider}, ${pay.mode}, pay.today() where extract(hour from clock_timestamp() at time zone 'Asia/Bangkok') >= ${hour} on conflict (provider, mode, day) do nothing`;
+  const claim = async () => (await worker`update pay.book_runs set lease_until = clock_timestamp() + interval '2 minutes' where id = (select id from pay.book_runs where status <> 'done' and (lease_until is null or lease_until <= clock_timestamp()) and ${mine(worker)} order by day limit 1 for update skip locked) returning *`)[0];
+
+  async function read(run) {
+    let { nextOffset: offset, pass, unread } = run;
+    for (let i = 0; i < PAGES_A_ROUND; i++) {
+      const page = await pay.transactions({ offset, limit: PAGE }), got = page.rows.length + page.unread;
+      const over = await worker.begin(async (tx) => {
+        for (const x of page.rows) await tx`insert into pay.provider_transactions (provider, mode, transaction_id, type, gross_amount, fee_amount, vat_amount, net_amount, reference_id, source_id, transaction_at, seen_run_id, seen_pass)
+          values (${pay.provider}, ${pay.mode}, ${x.transactionId}, ${x.type}, ${x.gross}, ${x.fee}, ${x.vat}, ${x.net}, ${x.reference}, ${x.linkId}, ${x.at}, ${run.id}, ${pass})
+          on conflict (provider, mode, transaction_id, type, transaction_at, gross_amount) do update set seen_run_id = excluded.seen_run_id, seen_pass = excluded.seen_pass`;
+        offset += got; unread += page.unread;
+        let status = 'reading';
+        if (!got || offset >= page.total) {
+          const [{ n }] = await tx`select count(*)::int as n from pay.provider_transactions where seen_run_id = ${run.id} and seen_pass = ${pass}`, short = page.total - n - unread;
+          if (short > 0 && pass < PASSES) { pass++; offset = 0; unread = 0; } else { status = 'matching'; unread += Math.max(0, short); }   // still not all there: said as rows nobody could read
+        }
+        await tx`update pay.book_runs set status = ${status}, pass = ${pass}, next_offset = ${offset}, total = ${page.total}, unread = ${unread}, tries = 0, last_error = null, lease_until = ${status === 'reading' ? tx`clock_timestamp() + interval '2 minutes'` : null} where id = ${run.id}`;
+        return status !== 'reading';
+      });
+      if (over) return;
+    }
+    await worker`update pay.book_runs set lease_until = null where id = ${run.id}`;   // the rest at the next round
+  }
+
+  /** of which payment of ours: by its number, or by its link when that brought one payment only */
+  const chargeOf = async (t) => (await worker`select id from pay.fee_charges where ${mine(worker)} and charge_id = ${t.transactionId}`)[0]
+    ?? (t.sourceId ? await (async () => { const l = await worker`select c.id from pay.fee_charges c join pay.fee_links l on l.id = c.link_id where l.provider = ${pay.provider} and l.mode = ${pay.mode} and l.provider_link_id = ${t.sourceId}`; return l.length === 1 ? l[0] : null; })() : null);
+  async function match(run) {
+    for (const t of await worker`select * from pay.provider_transactions where seen_run_id = ${run.id} and type = 'CHARGEBACK' order by transaction_at, id`) {
+      const c = await chargeOf(t);
+      if (c) await again(() => worker.begin(async (tx) => { await tx`select pay.note_dispute(${c.id}, ${markOf({ transactionId: t.transactionId, at: t.transactionAt, gross: t.grossAmount })})`; await tx`update pay.provider_transactions set fee_charge_id = ${c.id} where id = ${t.id} and fee_charge_id is null`; }));
+    }
+    const unknown = await worker`select transaction_id from pay.provider_transactions t where seen_run_id = ${run.id} and type = 'PAYMENT' and transaction_at < ${run.createdAt}::timestamptz - interval '1 hour' and not exists (select 1 from pay.fee_charges c where c.provider = t.provider and c.mode = t.mode and c.charge_id = t.transaction_id) order by transaction_at`;
+    await again(() => worker`select pay.link_books(${run.id})`);
+    await again(() => worker`select pay.match_books(${run.id})`);
+    for (const t of unknown) { const x = await pay.readCharge(t.transactionId); if (x.status === 'SUCCEEDED') await take(x); }   // it could not be asked about now: tomorrow's round finds it again
+  }
+
+  /** a little of the day's round */
+  async function step() {
+    await begin();
+    const run = await claim();
+    if (!run) return;
+    try {
+      if (run.status === 'reading') await read(run); else await match(run);
+    } catch (e) {
+      const [r] = await worker`update pay.book_runs set tries = least(tries + 1, 30000), last_error = ${codeOf(e)}, lease_until = clock_timestamp() + make_interval(secs => ${Math.max(60, waitFor(run.tries + 1))}) where id = ${run.id} and status <> 'done' returning tries`;
+      if (r?.tries >= STUCK) await worker.begin((tx) => tellTeam(tx, { action: 'payment.stuck', entityType: 'pay.book_runs', entityId: run.id, after: { status: run.status, code: codeOf(e) }, reason: 'เทียบยอดกับผู้ให้บริการไม่สำเร็จหลายครั้ง ระบบยังลองต่อ ต้องให้คนตรวจ' }));
+    }
+  }
+  return { step };
+}

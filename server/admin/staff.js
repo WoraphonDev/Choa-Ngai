@@ -41,7 +41,7 @@ export function mountStaff(r, { db, as, audit, adminOnly, tell, adminLink = null
   r.get('/staff', (c) => as(db, c, async (tx) => {
     const staff = await tx`
       select p.user_id, u.email, u.phone, u.display_name, p.role, p.note, p.archived_at, p.created_at, p.updated_at, p.row_version,
-             cb.display_name as added_by,
+             cb.display_name as added_by, core.is_platform_owner(p.user_id) as owner,
              (select count(*) from auth.passkey k where k."userId" = p.user_id::text)::int as passkeys,
              coalesce((select a."twoFactorEnabled" from auth."user" a where a.id = p.user_id::text), false) as two_factor,
              p.sign_in_ready_at is not null as ready,

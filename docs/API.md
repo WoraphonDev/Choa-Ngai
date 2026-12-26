@@ -53,6 +53,10 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | `sms.sign_in_code` | ขอรหัสทาง SMS | เบอร์นั้น (ยังไม่ส่ง รอเลือกผู้ให้บริการ) |
 | `email.account_two_factor` | ลูกค้าเปิดหรือปิดยืนยัน 2 ขั้นตอน (ทีมงานได้ `email.staff_two_factor`) | เจ้าของบัญชี |
 | `email.staff_new_admin` | มีคนได้เป็น admin: เพิ่มใหม่ เลื่อนจาก support หรือเพิ่มกลับ (0122) | admin ทุกคน |
+| `email.staff_new_owner` | ตั้งหรือเปลี่ยนเจ้าของจากเครื่องเซิร์ฟเวอร์ (0123) | admin ทุกคน |
+| `email.staff_approved_alone` | เจ้าของอนุมัติเงินออกคนเดียว ฉบับเดียวต่อการกด 1 ครั้ง (0123) | admin ทุกคน |
+| `email.staff_money_setting` | แก้ค่าตั้งของเงิน หรือยกเลิกค่าที่รอ (0123) | admin ทุกคน |
+| `email.staff_money_alert` | เรื่องเงินที่ทีมงานต้องรู้ รวมตามชนิด (0125) | admin ทุกคน |
 | `email.shop_new_device` | คนในร้านเข้าเว็บร้านจากเครื่องใหม่ (0091) | เจ้าของร้านทุกคน คนละฉบับ เฉพาะร้านของตัวเอง · ชื่อบัญชี เวลา อุปกรณ์แบบคร่าวๆ ไม่มี IP |
 | `email.booking_confirmed` | จองสำเร็จ: เขียนใน transaction เดียวกับการจอง จองไม่สำเร็จจึงไม่มีอีเมล | อีเมลผู้ติดต่อที่กรอกตอนจอง · มีหมายเลขการจอง PIN วันเวลา ร้าน (โทร แผนที่) ราคา ยกเลิกฟรีถึงเมื่อไร และลิงก์กลับหน้าการจอง (`PUBLIC_URL`) |
 | `email.booking_dates_changed` | เปลี่ยนวันสำเร็จ | อีเมลผู้ติดต่อ · วันเดิมกับวันใหม่ ราคาเดิมกับราคาใหม่ และรายละเอียดเหมือนอีเมลยืนยัน (ไม่มี PIN เพราะระบบเก็บแค่ hash จึงบอกว่าใช้ชุดเดิม) |
@@ -292,7 +296,7 @@ POST /api/bookings
 - รู้ได้ 2 ทางและได้ผลเหมือนกัน: จากการแจ้ง และจากการถามเอง (1 นาทีก่อนหมดเวลา ตอนหมดเวลา แล้วห่างออกไปจนครบ 7 วัน หรือ 30 วันถ้ามีรายการที่ยังค้าง)
 - ทันเวลาและยอดตรง = ยืนยัน · เข้าหลังหมดเวลา = ยืนยันเมื่อไม่เกิน `money.late_minutes` ยังไม่ถึงเวลารับรถ รถและที่นั่งทริปว่างครบ อยู่ในเพดานของบัญชี ไม่ได้จองใหม่ในวันที่ทับกัน ร้านเปิดและลูกค้าไม่ถูกระงับ ไม่อย่างนั้นคืนเต็มจำนวน · การจองที่ยกเลิก เงินที่จ่ายซ้ำ และส่วนต่างเลื่อนวันที่มาช้า คืนเต็มจำนวนเสมอ · ยอดไม่ตรงหรือจับคู่ไม่ได้ รอคนตรวจ
 - เงินที่ต้องคืนจดเป็น `planned` ใน `pay.fee_refund_sends` แล้วส่งตามหัวข้อถัดไป
-- รายละเอียดการจองของลูกค้ามี `feeMoney: { checking, returning, returned, held }` (สตางค์) เฉพาะเมื่อมีเรื่องต้องบอก: `checking` = จบแล้วแต่ยังไม่รู้ว่ามีเงินเข้าไหม หรือรอคนตรวจ · `returning` = กำลังคืน · `held` = ส่วนของ `returning` ที่รอทีมงาน (ไม่บอกเหตุผล) · `returned` = คืนสำเร็จแล้ว · ไม่รวม `feeRefund` ของการจองที่ยกเลิกหลังจ่าย
+- รายละเอียดการจองของลูกค้ามี `feeMoney: { checking, returning, returned, held }` (สตางค์) เฉพาะเมื่อมีเรื่องต้องบอก: `checking` = จบแล้วแต่ยังไม่รู้ว่ามีเงินเข้าไหม หรือรอคนตรวจ (รวมช่วงที่ผู้ให้บริการยังมีรายการจ่ายที่ไม่จบ) · `returning` = กำลังคืน · `held` = ส่วนของ `returning` ที่รอทีมงาน (ไม่บอกเหตุผล) · `returned` = คืนสำเร็จแล้ว · ไม่รวม `feeRefund` ของการจองที่ยกเลิกหลังจ่าย
 - ปิด `money.collect_on`: `POST /api/bookings`, `.../parts` และ `.../change-dates` ที่มีส่วนต่าง ตอบ `503 fee_payments_off` ก่อนกันรถ ลิงก์ที่เปิดอยู่ถูกปิด เงินที่เข้ามาแล้วยังตัดสินตามปกติ
 
 **ส่งเงินคืน (0122, `server/pay/refunds.js`):** ทำงานคู่กับตัวรับเงิน บน API ทุกเครื่อง
@@ -302,6 +306,32 @@ POST /api/bookings
 - ไม่รู้ผล = ส่งซ้ำด้วยกุญแจเดิมภายใน 11 ชั่วโมง หลังจากนั้นค้นหาอย่างเดียว ไม่พบ = `unknown` รอคน · ไม่ผ่านแน่นอน = แถวใหม่ กุญแจใหม่ รวมไม่เกิน 3 ครั้ง · 3 ก้อนติดกันไม่รับหรือไม่ตอบ = พักทั้งหมด 15 นาที แล้วนานขึ้น จนกว่าจะรับสักก้อน · ถูกปฏิเสธระหว่างนั้นไม่นับเข้า 3 ครั้งของก้อนนั้น
 - เกินเพดานรอ admin 2 คน (`pay.approve_refund`) ที่เป็น admin ต่อเนื่องมาครบ 7 วัน คนที่ถูกถอดก่อนเงินออก คำอนุมัติไม่นับ
 - `GET /api/admin/refunds` (admin เท่านั้น อ่านอย่างเดียว): `{ totals: { owed, done, going, stuck, pretend }, sending, items: [{ id, state: stuck|pretend, reason, amount, since, mode, ref, shop }], more }` (สตางค์) · `owed` = ผลรวมของ 4 ช่องที่เหลือเสมอ · `reason`: `stopped over_cap paused no_answer unknown failed_three over_days cannot disputed mismatch amount review late not_planned missing`
+
+**อนุมัติเงินออก และค่าตั้งของเงิน (0123, `server/admin/approvals.js`, `master.js`):** ฐานข้อมูลเป็นคนตัดสินทุกข้อ
+- ผ่านเมื่อ **เจ้าของคนเดียว** หรือ **admin ที่ไม่ใช่เจ้าของครบ 2 คน** · เจ้าของตั้งได้จาก `deploy/make-owner.sh` เท่านั้น ถอด ลดสิทธิ์ หรือปิดบัญชีจาก API ไม่ได้ (`409 owner_protected`) · ยังไม่ตั้ง = ใช้ 2 คน · ถามซ้ำก่อนส่งเงินจริงว่าคำอนุมัติยังนับได้ · วิธีเข้าของเจ้าของถูกล้าง (จากเครื่องเซิร์ฟเวอร์เท่านั้น 0132) = อนุมัติคนเดียวไม่ได้ 24 ชั่วโมง (`409 owner_waits`) และคำอนุมัติที่ยังไม่ได้ส่งไม่นับ
+- `GET /api/admin/approvals` (admin) → `{ owner: { set, me }, need: 2, items: [{ id, amount, reason, since, stopped, ref, shop, by: [{ name, at }], mine }] }` · `by` = คนที่นับได้แล้ว · `mine` = คนที่ดูอยู่อนุมัติไปแล้ว
+- `POST /api/admin/approvals` `{ items: [{ id, amount }], reason }` admin ที่ไม่ใช่เจ้าของ เข้าสู่ระบบไม่เกิน 10 นาที → `{ items: [{ id, status: needs_approval|ready }] }` · `409 items_changed | already_approved | approver_too_new | not_waiting | owner_needs_proof` · ผิดข้อเดียวไม่อนุมัติเลย
+- เจ้าของ: `POST /api/admin/approvals/ask` `{ items }` → `201 { ask, expiresAt, total, count }` แล้วเข้าสู่ระบบใหม่ด้วย passkey หรือรหัสคู่กับแอป แล้ว `POST /api/admin/approvals/alone` `{ ask, reason }` ด้วยการเข้าสู่ระบบใหม่นั้น → `{ count }` · ใช้ได้ครั้งเดียวใน 5 นาที · `409 not_owner | ask_over | fresh_sign_in_required | items_changed` · admin ทุกคนได้ `email.staff_approved_alone` ฉบับเดียว
+- เพิ่ม `money.refund_day_cap`, `money.refund_days`, `money.late_minutes` มีผลหลัง 24 ชั่วโมง: `GET /settings` มี `value` = ค่าที่ใช้อยู่ และ `next: { value, at, by }` = ค่าที่รอ · ลดหรือปิดมีผลทันที และยกเลิกค่าที่รอ · support ปิด `money.collect_on` และ `money.send_on` ได้ เปิดไม่ได้ · แก้ `money.*` ทุกครั้ง admin ทุกคนได้ `email.staff_money_setting`
+
+**เงินที่รอคนตัดสิน (0124, `server/admin/money.js`):** admin เท่านั้น เข้าสู่ระบบไม่เกิน 10 นาที ใส่ `reason` ทุกคำขอ · `can` ของแต่ละรายการใน `GET /refunds` บอกว่าทำอะไรได้ · ที่ทำให้เงินออกสร้างรายการใหม่ `needs_approval` รออนุมัติตามหัวข้อก่อน admin ที่สั่ง (ไม่ใช่เจ้าของ ครบ 7 วัน) นับเป็นคนแรก
+| วิธี | ที่อยู่ | ทำอะไร |
+|---|---|---|
+| POST | `/money/reviews/:charge/refund` `{ amount, reason }` | เงินรอตรวจ คืนเต็มก้อน → `{ send, status }` |
+| POST | `/money/bookings/:ref/refund` `{ amount, reason }` | คืนนอกกติกา การจองที่จบแล้วและไม่มีสิทธิ์ได้คืน → `{ sends }` · `409 booking_not_over, already_owed, no_real_money, more_than_paid, cannot_split, charge_disputed` |
+| POST | `/money/sends/:id/retry` | ไม่ผ่านครบ 3 ครั้งหรือผู้ให้บริการไม่ให้คืน ลองใหม่ 1 ครั้ง |
+| POST | `/money/sends/:id/cannot` แล้ว `/manual` | ยืนยันกับผู้ให้บริการแล้วว่าคืนไม่ได้จริง แล้วย้ายไปรอโอนเอง (`409 confirm_first` ถ้ายังไม่ยืนยัน) ย้ายแล้วส่งผ่านผู้ให้บริการไม่ได้อีก |
+| POST | `/money/sends/:id/check` `{ reason, number? }` | ให้ระบบถามผู้ให้บริการ → `202 { check }` · `number` = เลขการคืนที่คนพบ เป็นของก้อนนี้ สำเร็จ และเต็มยอด = จดว่าคืนแล้วทันที |
+| GET | `/money/checks/:id` | `{ status: waiting, done, no_answer · outcome, disputes, refunds, unread, seen, checkedAt }` · `outcome` ของการใส่เลข: `found, not_this, not_done, amount, used, changed` |
+| POST | `/money/sends/:id/not-refunded` `{ check, reason }` | ไม่รู้ผลหรือผลไม่ตรง ยืนยันว่ายังไม่ได้คืน · `409 check_first` (ไม่มีคำตอบใน 10 นาที), `check_unclear`, `refund_exists` |
+| POST | `/money/sends/:id/close` `{ check, reason }` | ลูกค้าโต้แย้ง ปิดเรื่องโดยไม่คืน → `status: closed` เมื่อเห็นการโต้แย้งเต็มยอด ไม่อย่างนั้น `needs_approval` · `/reopen` เปิดกลับ |
+| POST | `/money/sends/:id/refund-anyway` `{ check, reason }` | ลูกค้าโต้แย้ง คืนต่อ → `mayPayTwice: true` = ผู้ให้บริการยังแสดงการโต้แย้งอยู่ ต้องเตือนก่อนให้อนุมัติ · มีรายการโต้แย้งใหม่หลังจากนี้ = หยุดอีก |
+
+**เทียบยอดกับผู้ให้บริการ และการเตือน (0125, `server/pay/books.js`, `alerts.js`):**
+- วันละรอบตั้งแต่ 4:00 น. เวลาไทย ดึงรายการบัญชีทั้งหมดทีละหน้า จับคู่กับ `pay.fee_charges` และ `pay.fee_refund_sends` ไม่แก้เงินหรือการจองเอง · เงินที่เข้าแต่เราไม่เคยรู้ ไปทางตัดสินปกติ · การโต้แย้งจดที่ก้อนนั้นและหยุดการคืนที่ยังไม่ส่ง · ที่เพิ่งเกิดไม่ถึง 1 ชั่วโมงยังไม่นับว่าขาด
+- `GET /api/admin/money/books` (admin) → `{ runs: [{ day, status, startedAt, finishedAt, unread, error, theirs: { payments, refunds, disputes, fees, vat }, ours: { payments, refunds } }], diffs: [{ id, kind, about, type, ours, theirs, ref, since }], more }` · `theirs` และ `ours` เป็นของวันก่อนวันของรอบ · `kind`: `not_here not_there amount state unread new_type`
+- `GET /api/admin/money/alerts` (admin) → `{ alerts: [{ id, kind, what, times, amount, ref, at, sentAt }] }` 100 เรื่องล่าสุด
+- admin ทุกคนได้ `email.staff_money_alert` และกระดิ่ง: เรื่องแรกของแต่ละชนิดส่งทันที ที่ตามมาใน 10 นาทีรวมเป็นฉบับเดียว (การแจ้งปลอม 1 ชั่วโมง) · `kind`: `review refund approval paused dispute books unread stuck decided false_message` · เรื่องเดียวกันแจ้งครั้งเดียว
 
 **ยกเลิก ไม่มารับ และร้านจัดรถให้ไม่ได้ (0093, `server/lib/cancel.js`):**
 - รายละเอียดการจองของลูกค้ามี `cancelNow: { paid, refund, fee }` (ถ้ายกเลิกตอนนี้: ค่าจองที่จ่าย ยอดที่ต้องคืน ค่ายกเลิกของร้านสำหรับการจองเดิม) และเมื่อจบแล้ว `feeRefund: { amount }` = ค่าจองที่**ต้องคืน** (0 = ไม่คืน) · มีเงินจริงให้คืน = มี `sent`, `going`, `held` ด้วย (0122 สตางค์): ส่งคืนแล้ว กำลังส่ง และรอทีมงาน
@@ -439,6 +469,7 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | DELETE | `/staff/:userId` | admin: `{ reason, rowVersion }` เอาออก = ตั้ง archived_at (เก็บไว้เป็นประวัติ) หลุดจากหลังบ้านทันที · `409 self` / `409 last_admin` · เพิ่ม เปลี่ยนบทบาท และเอาออก ส่งอีเมลถึงคนนั้นพร้อมเหตุผล (`email.staff_added` / `email.staff_role_changed` / `email.staff_removed`, ลิงก์หลังบ้านจาก `ADMIN_URL`) แก้เฉพาะหมายเหตุไม่ส่ง |
 | GET | `/settings` | ค่าตั้งค่ากลางทั้งหมด (`sys.settings`) พร้อมชนิด ช่วงค่า ค่าเริ่มต้น ผู้แก้ล่าสุด และ `rowVersion` |
 | PUT | `/settings/:key` | `{ value, reason, rowVersion }` **admin** · ค่าต้องตรงชนิด (`percent` 0–1, `money` สตางค์จำนวนเต็ม) และอยู่ในช่วง (`422 out_of_range`) · มีคนแก้ก่อน `409 changed` · บันทึกเป็นรายการเสี่ยง · API ของลูกค้าและร้านใช้ค่าใหม่ภายใน 1 นาที |
+| POST | `/settings/:key/drop-next` | `{ reason }` **admin** ยกเลิกค่าที่รอมีผล (`money.*` เท่านั้น) → `{ setting }` · `409 nothing_waits` |
 | GET | `/catalog/:kind` | `kind`: `cities` `bike-types` `bike-models` `facilities` ทุกแถวรวมที่ปิดใช้งาน พร้อม `used` (จำนวนร้าน รุ่น หรือรายการรถที่ใช้อยู่) · `bike-models` มี `powerKw` (กิโลวัตต์ ว่างได้ ทศนิยม 2 ตำแหน่ง) `needsBigBikeLicence` ฐานข้อมูลคิดเอง: 400 cc ขึ้นไป หรือ 35 กิโลวัตต์ขึ้นไป (0133) |
 | POST | `/catalog/:kind` | `{ ...ฟิลด์, reason }` **admin** เพิ่มแถว (จุดหมายใส่ `lat`, `lng`) · รหัสซ้ำ `409 conflict` |
 | PUT | `/catalog/:kind/:id` | `{ ...ฟิลด์, reason, rowVersion }` **admin** แก้ไข · `code` และ `slug` ของจุดหมายเปลี่ยนไม่ได้ (โค้ดและ URL อ้างอยู่) |

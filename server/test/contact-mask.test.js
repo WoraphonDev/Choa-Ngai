@@ -188,9 +188,9 @@ test('the longest chat message, and ten times that, is read quickly whatever is 
   bits.push('a.com/', 'a.com ', 'a.comก', 'https://a.com/ก');
   before(bits.join(' '));   // warm up
   for (const [size, limit] of [[4000, 250], [40000, 2500]]) for (const b of bits) for (const tail of size > 4000 ? ['!'] : ['', '!', '0812345678', '.com']) {
-    const t = b.repeat(Math.ceil(size / b.length)).slice(0, size - tail.length) + tail, t0 = performance.now();
+    const t = b.repeat(Math.ceil(size / b.length)).slice(0, size - tail.length) + tail, t0 = process.cpuUsage();
     before(t); maskContacts(t, { mode: 'after', words: TH, sender: 'shop' });
-    const ms = performance.now() - t0;
+    const { user, system } = process.cpuUsage(t0), ms = (user + system) / 1000;   // this process's own time: a busy computer does not make the check slow
     assert.ok(ms < limit, `${JSON.stringify(b)} × ${size}: ${Math.round(ms)} ms`);
   }
 });

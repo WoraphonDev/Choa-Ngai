@@ -15,6 +15,26 @@
 
 BEGIN;
 
+/* ล็อกทุกตารางที่ไฟล์นี้แก้พร้อมกันก่อน ตามลำดับของโค้ดที่ใช้งาน (0126) · รอไม่ถึงเวลาที่ฐานข้อมูลนับว่าชนกัน (1 วินาที) ไม่ได้ก็ปล่อยทั้งหมดแล้วลองใหม่ คำขอที่วิ่งอยู่จึงไม่ถูกยกเลิก */
+DO $lock$
+DECLARE
+  was text := current_setting('lock_timeout');
+BEGIN
+  PERFORM set_config('lock_timeout', '200ms', true);
+  FOR i IN 1..200 LOOP
+    BEGIN
+      LOCK TABLE booking.bookings IN SHARE ROW EXCLUSIVE MODE;
+      LOCK TABLE booking.booking_fees, booking.date_changes IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE booking.fee_refunds, core.users IN SHARE ROW EXCLUSIVE MODE;
+      LOCK TABLE sys.settings IN ACCESS EXCLUSIVE MODE;
+      PERFORM set_config('lock_timeout', was, true);
+      RETURN;
+    EXCEPTION WHEN lock_not_available THEN PERFORM pg_sleep(0.05 + random() * 0.2);
+    END;
+  END LOOP;
+  RAISE EXCEPTION 'the tables are in use: run this file again' USING ERRCODE = '55P03';
+END $lock$;
+
 ALTER TABLE booking.booking_fees DROP CONSTRAINT booking_fees_paid_via_check, ADD CONSTRAINT booking_fees_paid_via_check CHECK (paid_via IN ('simulated', 'beam'));
 ALTER TABLE booking.date_changes DROP CONSTRAINT date_changes_paid_via_check, ADD CONSTRAINT date_changes_paid_via_check CHECK (paid_via IN ('simulated', 'beam'));
 COMMENT ON COLUMN booking.booking_fees.paid_via IS 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง ไม่มีเงินจริง · beam = ผ่าน Beam เงินแต่ละก้อนอยู่ที่ pay.fee_charges (0120) · Null = ยังไม่ได้จ่าย (0088)';

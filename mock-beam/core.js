@@ -4,7 +4,7 @@
    FEE_PAYMENTS=beam-mock on a developer's machine (server/pay/provider.js).
      const beam = createMockBeam()        beam.fetch, beam.settings go to createBeam
      beam.pay(linkId, { method })         the traveller pays · succeeds: false = declined, leave: true = a code scanned and left waiting
-     beam.settle(chargeId)                what was left waiting is paid after all, however late
+     beam.settle(chargeId, ok)            what was left waiting is paid after all, however late · ok: false = it ends unpaid
      beam.chargeback(chargeId)            they took it back through their bank
      beam.finishRefund(id, ok)            a refund ends; by itself it stays PENDING
      beam.balance = satang                what refunds are taken from · beam.short = [status, code]: what it says when that is not enough
@@ -74,9 +74,13 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     },
     /* GUESS: a code scanned while the link was open can be paid when it is not any more: run out, closed, or paid another way
        already, so that one link brings two payments. The guide says a very late success is possible, not whether of these */
-    settle(chargeId) { const c = charges.get(chargeId); if (c.status !== 'PENDING') throw new Error(`the charge is ${c.status}`); return succeed(c); },
+    settle(chargeId, ok = true) {
+      const c = charges.get(chargeId); if (c.status !== 'PENDING') throw new Error(`the charge is ${c.status}`);
+      if (ok) return succeed(c);
+      c.status = 'FAILED'; c.failureCode = 'CH_MOCK_NOT_PAID'; c.transactionTime = c.updatedAt = iso(); say('charge.failed', chargeOut(c)); return c.chargeId;
+    },
     /* GUESS: no message comes of it, and its number is the payment's. The type is in the API's list and nowhere in the guide */
-    chargeback(chargeId) { const c = charges.get(chargeId); beam.balance -= c.amount; record('CHARGEBACK', chargeId, c, c.amount); },
+    chargeback(chargeId, amount = null) { const c = charges.get(chargeId), n = amount ?? c.amount; beam.balance -= n; record('CHARGEBACK', chargeId, c, n); },
     finishRefund(refundId, ok = true) {
       const r = refunds.get(refundId), c = charges.get(r.chargeId);
       if (r.status !== 'PENDING') throw new Error(`the refund is ${r.status}`);
@@ -84,6 +88,9 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       if (ok) { c.refunded += r.amount; links.get(c.sourceId).status = 'REFUNDED'; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); }
       else { r.failureCode = 'RE_PROCESSING_FAILED'; beam.balance += r.amount; say('refund.failed', r); }
     },
+    chargeIds: () => [...charges.keys()], moves: () => transactions.map((t) => t.transactionId),
+    /** the links made with this reference of ours, as they are now */
+    linksOf: (reference) => [...links.values()].filter((l) => l.order.referenceId === reference).map((l) => ({ id: l.paymentLinkId, status: statusOf(l) })),
     refundsOf: (chargeId) => [...refunds.values()].filter((r) => r.chargeId === chargeId).map((r) => ({ ...r })),
     /** every request of this kind goes wrong from now on (null: no more): as `trouble`, for longer */
     always(kind, { on = '' } = {}) { if (kind && !TROUBLE.includes(kind)) throw new Error(`no such trouble: ${kind}`); lasting = kind && { kind, on }; },

@@ -21,6 +21,8 @@ export async function world({ storage } = {}) {
   const sql = connect(process.env.DATABASE_URL, { max: 12 }), worker = connect(process.env.DATABASE_WORKER_URL, { max: 8 }), adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 2 });
   const u = new URL(process.env.DATABASE_URL); u.username = 'postgres'; u.password = '';
   const owner = connect(u.href, { max: 4 });
+  /* how often two pieces of work waited for each other for good in this database, ever (a session tells of it when it ends): none may in a test, tried again or not */
+  const clashes = async () => (await owner`select deadlocks::int as n from pg_stat_database where datname = current_database()`)[0].n, clashesBefore = await clashes();
   const auth = createAuth({ workerUrl: process.env.DATABASE_WORKER_URL, worker, baseURL: 'http://localhost:5192', secret: SECRET, devLogin: true, log: { info: () => {} } });
   const make = (env = {}, more = {}) => createApp({ ...more, sql, worker, auth, devLogin: true, siteUrl: 'http://localhost:5192', log: quiet, ...(storage && { storage }), env: { ...process.env, ...env } });
   const app = make(), limited = make(REAL_LIMITS), admin = createAdminApp({ db: adminDb, secret: SECRET, devLogin: true, log: quiet, ...(storage && { storage }) });
@@ -82,7 +84,8 @@ export async function world({ storage } = {}) {
   const shopApi = (shop, path, init) => api(`/partner${path}`, { token: boss.token, shop: shop.id, ...init });
   const set = async (key, value) => {
     const s = (await adm('/settings')).json.settings.find((x) => x.key === key);
-    if (s.value !== value) { const r = await adm(`/settings/${key}`, { method: 'PUT', body: { value, reason: 'ทดสอบการกันรถ', rowVersion: s.rowVersion } }); assert.equal(r.status, 200, r.text); }
+    if (s.value !== value) { const r = await adm(`/settings/${key}`, { method: 'PUT', body: { value, reason: 'ทดสอบการกันรถ', rowVersion: s.rowVersion } }); assert.equal(r.status, 200, r.text);
+      if (r.json.setting.next) await owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update sys.settings set value = next_value, next_at = null, next_value = null, next_by = null where key = ${key}`; }); }   // raised money settings count a day later (0123): the day is over
     return s.value;
   };
   /** this admin has been one for `days` (0122: only the database sets it, so it is moved past its triggers) */
@@ -91,9 +94,12 @@ export async function world({ storage } = {}) {
   const close = async () => {
     const nameless = unnamed(await owner`select distinct action, before, after, program_name from sys.audit_log`);
     if (shops.length) await owner`update shop.shops set status = 'closed', closed_at = now() where id = any(${shops}::uuid[])`;
-    await Promise.all([sql.end(), worker.end(), adminDb.end(), owner.end()]);
+    await Promise.all([sql.end(), worker.end(), adminDb.end()]);
     await auth.close();
+    await new Promise((ok) => { setTimeout(ok, 200); });
+    const clashed = await clashes() - clashesBefore; await owner.end();
     assert.deepEqual(nameless, [], 'in sys.audit_log with no word in src/apps/admin/audit-words.js');
+    assert.equal(clashed, 0, 'deadlocks: see the order of locks in db/migrations/0126_one_lock_order.sql');
   };
   return { sql, worker, owner, app, limited, admin, make, call, api, adm, staff, boss, newUser, newShop, newTrip, guest, want, book, hold, pay, read, bookTrip, endsIn, row, sold, seats, mails, free, shopApi, set, adminFor, close };
 }

@@ -57,6 +57,13 @@ const valueOf = (s, v) => {
   return v;
 };
 
+/* the money settings (0123): raising the day's cap, the days a payment can be given back or the minutes a late one is taken counts a day later. The
+   database decides (sys.money_setting) and writes to every admin; here a row is read as it counts now, and with what waits: { value, at, by } */
+const inForce = (tx) => tx`case when s.next_at <= clock_timestamp() then s.next_value else s.value end`;
+const waiting = (tx) => tx`case when s.next_at > clock_timestamp() then jsonb_build_object('value', s.next_value, 'at', s.next_at, 'by', (select display_name from core.users where id = s.next_by)) end`;
+const later = (after) => (after.next ? { value: after.next.value, from: after.next.at } : null);
+const SWITCHES = ['money.collect_on', 'money.send_on'];
+
 /* ---------- the catalog: what each kind has, which fields may change, and what uses a row ---------- */
 const opt = (max) => z.string().trim().max(max).optional().nullable().transform((x) => x || null);
 /* a name every visitor reads: no < >, invisible and right-to-left marks taken out, as for the names a shop types
@@ -332,19 +339,19 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage, tell, adminL
 
   /* ---------- settings ---------- */
   r.get('/settings', (c) => as(db, c, async (tx) => c.json({ settings: await tx`
-    select s.key, s.group_code, s.name_th, s.description_th, s.value_type, s.value, s.default_value, s.min_value, s.max_value,
+    select s.key, s.group_code, s.name_th, s.description_th, s.value_type, ${inForce(tx)} as value, ${waiting(tx)} as next, s.default_value, s.min_value, s.max_value,
            s.unit_th, s.updated_at, s.row_version, u.display_name as updated_by
     from sys.settings s left join core.users u on u.id = s.updated_by
     where s.archived_at is null order by s.group_code, s.sort_order, s.key` })));
 
   r.put('/settings/:key', async (c) => {
-    adminOnly(c);
-    const key = parse(z.string().regex(/^[a-z][a-z0-9_.]{2,59}$/), c.req.param('key'));
+    const key = parse(z.string().regex(/^[a-z][a-z0-9_.]{2,59}$/), c.req.param('key')), sent = await body(c);
+    if (!(SWITCHES.includes(key) && sent?.value === false)) adminOnly(c);   // anyone on the team may stop the money; starting it again is an admin's (A-0689)
     if (settingNeedsFresh(key)) needFresh(c);
-    const input = parse(z.object({ value: z.unknown(), reason, rowVersion: version }), await body(c));
+    const input = parse(z.object({ value: z.unknown(), reason, rowVersion: version }), sent);
     const out = await as(db, c, async (tx) => {
       if (badgeRule(key)) await holdRule(tx);
-      const [s] = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings where key = ${key} and archived_at is null for update`;
+      const [s] = await tx`select key, value_type, ${inForce(tx)} as value, min_value, max_value, row_version from sys.settings s where key = ${key} and archived_at is null for update`;
       if (!s) fail(404, 'not_found');
       if (s.rowVersion !== input.rowVersion) fail(409, 'changed', { rowVersion: s.rowVersion });   // someone else saved first
       const value = valueOf(s, input.value);
@@ -353,13 +360,28 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage, tell, adminL
         const [p] = await tx`select value, name_th from sys.settings where key = ${PAIRS[key][0]} and archived_at is null`;
         if (p && !inPair(key, value, p.value)) fail(422, 'pair', { other: PAIRS[key][0], otherName: p.nameTh, op: PAIRS[key][1] });
       }
-      const [after] = await tx`update sys.settings set value = ${tx.json(value)} where key = ${key} returning key, value, row_version, updated_at`;
-      await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: key, before: { value: s.value }, after: { value }, why: input.reason, risky: true });
+      await tx`update sys.settings set value = ${tx.json(value)} where key = ${key}`;
+      const [after] = await tx`select key, ${inForce(tx)} as value, ${waiting(tx)} as next, row_version, updated_at from sys.settings s where key = ${key}`;
+      await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: key, before: { value: s.value }, after: later(after) ?? { value }, why: input.reason, risky: true });
       if (badgeRule(key)) await ruleChanged(tx, c.get('userId'));
       await tellBilling(tx, c, { [key]: s.value }, { [key]: value }, input.reason);
       return after;
     });
     forgetSettings();   // this process; the customer and shop API picks it up within a minute (server/lib/settings.js)
+    return c.json({ setting: out });
+  });
+
+  /* what waits to count (0123) is called off, by any admin */
+  r.post('/settings/:key/drop-next', async (c) => {
+    adminOnly(c); needFresh(c);
+    const key = parse(z.string().regex(/^money\.[a-z_]{2,40}$/), c.req.param('key')), input = parse(z.object({ reason }), await body(c));
+    const out = await as(db, c, async (tx) => {
+      const [{ dropped }] = await tx`select sys.drop_next_setting(${key}) as dropped`;
+      if (dropped == null) fail(409, 'nothing_waits');
+      const [after] = await tx`select key, ${inForce(tx)} as value, ${waiting(tx)} as next, row_version, updated_at from sys.settings s where key = ${key}`;
+      await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: key, before: { value: after.value, waiting: dropped }, after: { value: after.value }, why: input.reason, risky: true });
+      return after;
+    });
     return c.json({ setting: out });
   });
 
@@ -372,7 +394,7 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage, tell, adminL
     const rule = input.changes.some((x) => badgeRule(x.key));
     const out = await as(db, c, async (tx) => {
       if (rule) await holdRule(tx);
-      const rows = await tx`select key, value_type, value, min_value, max_value, row_version from sys.settings
+      const rows = await tx`select key, value_type, ${inForce(tx)} as value, min_value, max_value, row_version from sys.settings s
         where key = any(${input.changes.map((x) => x.key)}) and archived_at is null order by key for update`;
       const now = Object.fromEntries(rows.map((s) => [s.key, s]));
       const next = {};
@@ -392,8 +414,9 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage, tell, adminL
       }
       const saved = [];
       for (const ch of changed) {
-        const [after] = await tx`update sys.settings set value = ${tx.json(next[ch.key])} where key = ${ch.key} returning key, value, row_version, updated_at`;
-        await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: ch.key, before: { value: now[ch.key].value }, after: { value: next[ch.key] }, why: input.reason, risky: true });
+        await tx`update sys.settings set value = ${tx.json(next[ch.key])} where key = ${ch.key}`;
+        const [after] = await tx`select key, ${inForce(tx)} as value, ${waiting(tx)} as next, row_version, updated_at from sys.settings s where key = ${ch.key}`;
+        await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: ch.key, before: { value: now[ch.key].value }, after: later(after) ?? { value: next[ch.key] }, why: input.reason, risky: true });
         saved.push(after);
       }
       if (changed.some((x) => badgeRule(x.key))) await ruleChanged(tx, c.get('userId'));

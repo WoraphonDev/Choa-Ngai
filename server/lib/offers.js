@@ -4,7 +4,7 @@ import { perDayOf } from '../../src/data/booking-fee.js';
 import { quote } from './pricing.js';
 import { settingsOf } from './settings.js';
 import { plansOpen } from './switches.js';
-import { bookingStripe, shopDestination } from './booking-online.js';
+import { onlineOffered, shopDestination } from './booking-online.js';
 import { feeQuoter } from './booking-fee.js';
 import { todayTh } from './http.js';
 
@@ -52,7 +52,7 @@ export async function loadOffers(tx, shopIds, days, { models = null, keep = [] }
     settingsOf(tx),
   ]);
   const out = new Map(shopIds.map((id) => [id, []]));
-  const online = !!bookingStripe();
+  const online = onlineOffered();
   const codes = new Set([...plansOpen(), ...keep]);
   const payable = (p) => codes.has(p.code) && (p.paymentTiming !== 'at_booking' || (online && !!shopDestination(p.shopSlug)));
   for (const l of lines) {
