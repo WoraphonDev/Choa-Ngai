@@ -9,9 +9,10 @@
    - the previous period is as long and ends as many months before (the same days a year ago for "year").
    The booking fee (0085) is counted apart from the rent (KickRent 3.4): what came in, what is owed back (booking.fee_refunds,
    0093: not sent yet) and what is left, each by the day it happened, so a month that is over does not change: the fee when it
-   was paid, the difference for new dates when that was (booking.date_changes), what is owed back when it was written down.
+   was paid, the difference for new dates when that was (booking.date_changes), what is owed back when it was written down, all
+   of it (booking.fee_refunds) or the part that new dates made too much (booking.fee_part_refunds, 0142).
    A booking moved to another shop took its fee along, and both rows still say it was paid: the money is counted where it was
-   paid, once. Added up, a booking's money is the paid_amount of the last one in its line. A booking from before the fee has none.
+   paid, once. Added up, what came in less those parts is the paid_amount of the last one in its line. A booking from before the fee has none.
    Who cancelled: guest (by themselves), moved (the shop had no bike, the traveller moved to another shop), shop, team.
    A no-show is not a cancellation and is counted on its own. */
 import { z } from 'zod';
@@ -45,14 +46,16 @@ export function mountReports(r, { db, as }) {
              coalesce(sum(total_amount) filter (where status <> 'cancelled'), 0) / 100 as value,
              coalesce(sum(commission_amount) filter (where status <> 'cancelled'), 0) / 100 as commission
       from (${rows(from, to)}) x`;
-    /* paid_amount grows with each difference paid: what the first payment was is what is left without them. A booking something
+    /* paid_amount grows with each difference paid and goes down with each part given back: what the first payment was is what is left without either. A booking something
        was moved to has its paid_at and amount copied from the one before (booking.move_fee), so only its own differences count */
     const money = (from, to) => tx`
       select m.at, s.city_id, m.paid, m.back from (
-        select f.booking_id, f.paid_at as at, f.paid_amount - coalesce((select sum(d.due_amount) from booking.date_changes d where d.booking_id = f.booking_id and d.status = 'paid'), 0) as paid, 0::numeric as back
+        select f.booking_id, f.paid_at as at, f.paid_amount - coalesce((select sum(d.due_amount) from booking.date_changes d where d.booking_id = f.booking_id and d.status = 'paid'), 0)
+               + coalesce((select sum(p.amount) from booking.fee_part_refunds p where p.booking_id = f.booking_id), 0) as paid, 0::numeric as back
         from booking.booking_fees f where f.paid_at is not null and not exists (select 1 from booking.bookings o where o.moved_to_booking_id = f.booking_id)
         union all select d.booking_id, d.paid_at, d.due_amount, 0 from booking.date_changes d where d.status = 'paid'
-        union all select r.booking_id, r.created_at, 0, r.amount from booking.fee_refunds r where r.archived_at is null) m
+        union all select r.booking_id, r.created_at, 0, r.amount from booking.fee_refunds r where r.archived_at is null
+        union all select p.booking_id, p.created_at, 0, p.amount from booking.fee_part_refunds p) m
       join booking.bookings b on b.id = m.booking_id join shop.shops s on s.id = b.shop_id
       where m.at >= ${from} and m.at < ${to} and b.archived_at is null ${city}`;
     const FEES = tx`coalesce(sum(paid), 0) / 100 as collected, coalesce(sum(back), 0) / 100 as refunds, coalesce(sum(paid - back), 0) / 100 as net`;

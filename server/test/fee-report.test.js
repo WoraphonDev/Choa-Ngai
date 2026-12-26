@@ -54,6 +54,21 @@ describe('booking fees in the report', { skip: SKIP }, () => {
     assert.deepEqual([await grew(home, `&city=${first.cityId}`), await grew(away, `&city=${other.id}`)], [[[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0]]]);
   });
 
+  /* as booking.refund_part leaves it (0143) */
+  const lower = async (b, fee, n) => {
+    const [f] = await w.owner`select paid_amount, pick_at, return_at from booking.booking_fees join booking.bookings b on b.id = booking_id where booking_id = ${b.id}`;
+    await w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`insert into booking.fee_part_refunds (booking_id, paid_amount, fee_amount, amount, pick_was, return_was, pick_at, return_at, created_at) values (${b.id}, ${f.paidAmount}, ${fee}, ${f.paidAmount - fee}, ${f.pickAt}, ${f.returnAt}, ${f.pickAt}, ${f.returnAt}, ${mid(n)})`; });   // pretended here: no refund of a real payment stands behind it
+    await w.owner`update booking.booking_fees set paid_amount = ${fee} where booking_id = ${b.id}`;
+  };
+  it('part of it given back for new dates: the month it was paid in keeps all of it, the part is in the month it was written down (A-0719)', async () => {
+    const was = await report(), b = await booked(await w.newShop({ units: 3 })); await paidIn(b, 2);
+    const c = await longer(b, 30, 5); await changeIn(c, 2); assert.deepEqual(await grew(was), [[150, 0], [0, 0], [0, 0]]);
+    await lower(b, 12000, 1); assert.deepEqual(await grew(was), [[150, 0], [0, 30], [0, 0]], 'the month that is over is as it was');
+    await lower(b, 9000, 0); assert.deepEqual(await grew(was), [[150, 0], [0, 30], [0, 30]]);
+    const now = (await w.read(b.ref, b.who)).cancelNow; assert.equal(now.refund, 9000); assert.equal((await post(`/bookings/${b.ref}/cancel`, b.who, { expected: { refund: now.refund, fee: now.fee } })).status, 200);
+    assert.deepEqual(await grew(was), [[150, 0], [0, 30], [0, 120]], 'all that came in went back, once'); adds(await report());
+  });
+
   it('money for a booking made before the months shown still has its city in the table', async () => {
     const shop = await w.newShop({ units: 3 }), [city] = await w.owner`select c.id from catalog.cities c where c.archived_at is null and not exists (select 1 from shop.shops s join booking.bookings b on b.shop_id = s.id where s.city_id = c.id) limit 1`;
     const b = await booked(shop); await w.owner`update booking.bookings set created_at = now() - interval '200 days' where id = ${b.id}`; if (city) await w.owner`update shop.shops set city_id = ${city.id} where id = ${shop.id}`;
