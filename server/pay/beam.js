@@ -15,7 +15,7 @@ const PLACES = {
 };
 export const MAX_WEBHOOK = 64 * 1024;
 const MAX_ANSWER = 2 * 1024 * 1024, TIMEOUT = 8000, PAGE = 100, PAGES = 10;
-const REASON = 'KickRent refund ';
+const REASON = 'Booking fee refund ';   // never changes: refunds sent before are found by it
 
 /* a refusal is known by its status and its code together (get-started/error). Not here on purpose, so unknown: 412, the key was used for
    another request, and 409, a conflict: what they collided with may have been done */
