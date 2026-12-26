@@ -13,9 +13,10 @@ if (email) {
   await b.goto(`${origin}/`, 1500);
   await b.eval(`const r = await fetch('/api/auth/dev/sign-in', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: ${JSON.stringify(email)} }) }); if (!r.ok) throw new Error('sign-in ' + r.status);`);
 }
-/* text and buttons past the right edge of the screen, or of the card they are in. What sits in a row that scrolls sideways is meant to */
+/* text and buttons past the right edge of the screen, or of the card they are in. What sits in a row that scrolls sideways is meant to,
+   and a heading only screen readers have is in a box of 1 px */
 const LOOK = `
-  const sideways = (e, stop) => { for (let x = e; x && x !== stop; x = x.parentElement) { const s = getComputedStyle(x); if (/auto|scroll/.test(s.overflowX) || s.position === 'fixed' || x.matches('.gk-cr, .gk-lst__track, [aria-hidden=true]')) return true; } return false; };
+  const sideways = (e, stop) => { for (let x = e; x && x !== stop; x = x.parentElement) { const s = getComputedStyle(x); if (x.getBoundingClientRect().width <= 2 || /auto|scroll/.test(s.overflowX) || s.position === 'fixed' || x.matches('.gk-cr, .gk-lst__track, [aria-hidden=true]')) return true; } return false; };
   const out = [], seen = (e, by, what) => out.push(what + ' ' + Math.round(by) + 'px: ' + (e.innerText || e.getAttribute('aria-label') || e.className).replace(/\\s+/g, ' ').slice(0, 60));
   for (const e of document.querySelectorAll('main *, header *')) {
     if (!e.getClientRects().length || !(e.matches('button, a, input, img') || [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))) continue;

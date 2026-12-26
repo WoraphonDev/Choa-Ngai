@@ -13,6 +13,7 @@ import { BRAND, baht, bahtSatang, icon, esc, dShort, dLong, dTime, daysText, bik
 import { STATUS, when } from '../../../booking-status.js';
 import { cancelledLine } from '../../../page-words.js';
 import { LANG, T } from '../../../i18n.js';
+import { askAgain, keepAsking, lost } from '../../../lost.js';
 import { PAY } from '../../../pay-words.js';
 import { mountHandover, handSay } from './partner-handover.js';
 import { errorText } from '../../../error-words.js';
@@ -219,7 +220,11 @@ export default function bookingPage({ rate }) {
       const crumb = document.querySelector('.gk-crumbs > b:last-child');
       if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });
       /* the line under the heading has the days, and the shell draws it only when the page is opened: kept with the booking here */
-      const under = document.querySelector('.page > .gk-phead .gk-phead__text > p'); if (under) under.innerHTML = subOf(b);
+      const text = document.querySelector('.page > .gk-phead .gk-phead__text'), h1 = text?.querySelector('h1');
+      if (h1) {
+        const now = T('การจอง {id}', { id: b.id }); if (h1.dataset.text !== now) { document.title = document.title.replace(h1.dataset.text, () => now); h1.dataset.text = now; h1.textContent = now; }
+        (text.querySelector(':scope > p') || text.appendChild(document.createElement('p'))).innerHTML = subOf(b);   // none yet: the page was opened before the booking was known
+      }
       const redraw = () => app.refresh({ swap: true });
       el.querySelector('[data-taxrequest]')?.addEventListener('click', (e) => openTaxRequest(b.taxInvoice.id, { anchor: e.currentTarget,
         onChange: () => store.shopBooking(b.id).catch(() => null).finally(() => { redraw(); store.syncOverview().then(() => app.refreshCounts?.()); }) }));
@@ -277,7 +282,11 @@ export default function bookingPage({ rate }) {
           body: T('รถของการจองนี้จะกลับมาว่างในปฏิทินทันที ร้านแก้กลับเองไม่ได้ ควรโทรหาลูกค้าก่อน') }))) return;
         if (step === 'pickup' && pin && !store.remote && !(await store.checkPin(b.id, pin)).ok) { toast(T('PIN ไม่ตรงกับการจองนี้'), { warn: true }); bad(); return; }
         btn.disabled = true;
-        try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (e) {
+        try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (err) {
+          /* no answer: it may be recorded already, so the booking is asked for before anything is said */
+          const e = !store.remote || !lost(err) ? err : await askAgain(b.id, (x) => x.status === { pickup: 'riding', return: 'done', 'no-show': 'noshow' }[step], store.shopBooking).then(({ now, done }) => (done ? null : now ? err : { unsure: true }));
+          if (e?.unsure) { keepAsking(b.id, () => { redraw(); app.refreshCounts?.(); }, store.shopBooking); return; }
+          if (!e) { toast(T('บันทึกแล้ว'), { icon: 'check' }); redraw(); app.refreshCounts?.(); return; }
           btn.disabled = false;
           const handErr = handSay(e);
           toast(e.code === 'wrong_pin' || e.code === 'pin_locked' ? pinWrong(e) : e.code === 'pickup_time_not_reached' ? (e.body?.from ? T('กดไม่มารับรถได้ตั้งแต่ {time} น.', { time: dTime(e.body.from) }) : T('ยังไม่ถึงเวลารับรถ')) : handErr || errorText(e) || T('บันทึกไม่สำเร็จ'), { warn: true });

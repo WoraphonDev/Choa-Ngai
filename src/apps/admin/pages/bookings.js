@@ -197,7 +197,7 @@ export const bookingPage = {
         ])}</section>
         <section class="gk-card cn-bk3__money"><h2 class="cn-h3">เงิน</h2>${kv([
           ['ค่าเช่า', satang(b.rentAmount)], b.addonsAmount && ['บริการเสริม', satang(b.addonsAmount)], b.discountAmount && ['ส่วนลด', `−${satang(b.discountAmount)}`],
-          ['รวม', `<b>${satang(b.totalAmount)}</b>`], Number(b.payNowAmount) > 0 && ['จ่ายออนไลน์', satang(b.payNowAmount)], ['ชำระที่ร้าน', satang(b.payAtShopAmount)], ['มัดจำที่ร้าน', satang(b.depositAmount)],
+          ['รวม', `<b>${satang(b.totalAmount)}</b>`], Number(b.payNowAmount) > 0 && ['จ่ายออนไลน์', satang(b.payNowAmount)], ['ชำระที่ร้าน', satang(b.payAtShopAmount)], Number(b.depositAmount) > 0 && ['มัดจำที่ร้าน', satang(b.depositAmount)],
           b.extension.usedDays > 0 && ['ค่าเช่าส่วนต่อ (ที่ร้าน)', `<b>${satang(b.extension.amount)}</b> <small class="cn-muted">แยกจากยอดรวม ไม่คิดค่าคอม</small>`],
           b.added.days > 0 && ['ค่าเช่าส่วนที่เกินวันฟรี (ที่ร้าน)', `<b>${satang(b.added.amount)}</b> <small class="cn-muted">แยกจากยอดรวม ค่าจองและค่าคอมอยู่ในการจองของส่วนนั้น</small>`],
           ['ค่าคอมมิชชัน', `${satang(b.commissionAmount)} (${Math.round(Number(b.commissionRate) * 100)}%)`],

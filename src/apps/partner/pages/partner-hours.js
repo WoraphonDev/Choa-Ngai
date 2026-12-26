@@ -24,6 +24,16 @@ const priceText = (a) => (a.price ? `฿${baht(a.price).toLocaleString(LOCALE)}`
 const perText = (a) => (a.code === 'delivery' ? T('ไป-กลับ') : a.chargePer === 'day' ? T('ต่อวัน') : T('ต่อการเช่า'));
 const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 
+/* a closed day keeps no hours on the server: the ones it had while this page was open, else the ones most of the shop's days have */
+const had = {};
+export const timesOf = (week, i, kept = had) => {
+  const d = week[i]; if (d.open && d.from && d.to) return { from: d.from, to: d.to };
+  if (kept[i]) return kept[i];
+  const n = new Map(); for (const x of week) if (x.open && x.from && x.to) { const k = `${x.from} ${x.to}`; n.set(k, (n.get(k) || 0) + 1); }
+  const [from, to] = ([...n].sort((a, b) => b[1] - a[1])[0]?.[0] || '08:00 18:00').split(' ');
+  return { from, to };
+};
+
 /** The days the shop opens, in a line: "08:00 – 19:00 · ปิดพุธ" (the details page's preview) */
 export function weekLine(week) {
   const open = week.filter((d) => d.open), shut = week.filter((d) => !d.open).map((d) => DAYS[d.weekday - 1]);
@@ -39,8 +49,8 @@ const weekHTML = (s) => `<form class="gk-card cn-setup__card cn-hours__week" dat
   <p class="cn-muted">${T('ลูกค้ารับและคืนรถได้ในเวลาเปิดของวันนั้น วันที่ปิดรับหรือคืนรถไม่ได้ แต่เช่าคร่อมวันปิดได้')}</p>
   <div class="cn-hours__days">${s.week.map((d, i) => `<div class="cn-hours__day ${d.open ? '' : 'is-off'}" data-day="${i}">
     <b>${DAYS[i]}</b>${C.sw(d.open, d.open ? T('เปิด') : T('ปิด'), `data-open="${i}" aria-label="${esc(T('{day} เปิด', { day: DAYS[i] }))}"`)}
-    <span class="cn-hours__times"><input class="gk-input" type="time" name="from${i}" value="${d.from || '08:00'}" aria-label="${esc(T('{day} เวลาเปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}>
-    <span class="cn-muted">–</span><input class="gk-input" type="time" name="to${i}" value="${d.to || '18:00'}" aria-label="${esc(T('{day} เวลาปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}></span>
+    <span class="cn-hours__times"><input class="gk-input" type="time" name="from${i}" value="${timesOf(s.week, i).from}" aria-label="${esc(T('{day} เวลาเปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}>
+    <span class="cn-muted">–</span><input class="gk-input" type="time" name="to${i}" value="${timesOf(s.week, i).to}" aria-label="${esc(T('{day} เวลาปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}></span>
   </div>`).join('')}</div>
   <div class="cn-hours__closures">
     <h3 class="cn-h4">${T('วันหยุดพิเศษ')}</h3>
@@ -97,7 +107,7 @@ export function mountHours(root, call) {
     box.querySelector('[data-conflicts]').innerHTML = conflictsHTML(s.conflicts);
     bind();
   };
-  const take = (r) => { s = r; paint(); root.dispatchEvent(new CustomEvent('cn-hours', { detail: s })); };
+  const take = (r) => { s?.week.forEach((d, i) => { if (d.open && d.from && d.to) had[i] = { from: d.from, to: d.to }; }); s = r; paint(); root.dispatchEvent(new CustomEvent('cn-hours', { detail: s })); };
 
   const bind = () => {
     const form = box.querySelector('[data-week]');

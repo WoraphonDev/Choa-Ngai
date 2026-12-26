@@ -392,10 +392,20 @@
 .cn-gallery { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; height: clamp(240px, 34vw, 420px); border-radius: var(--gk-r-xl); overflow: hidden; }
 .cn-gallery button { position: relative; padding: 0; overflow: hidden; background: var(--gk-card-2); cursor: zoom-in; }
 .cn-gallery button:first-child { grid-row: 1 / -1; }
+/* a shop with fewer than five pictures: no empty places beside them */
+@media (min-width: 701px) { .cn-gallery:has(> button:nth-child(3):last-child) { grid-template-columns: 2fr 1fr; } .cn-gallery > button:nth-child(4):last-child { grid-column: span 2; } }
+.cn-gallery:has(> button:only-child) { grid-template-columns: minmax(0, 1fr); }
+.cn-gallery:has(> button:nth-child(2):last-child) { grid-template-columns: 2fr 1fr; }
+.cn-gallery > button:nth-child(2):last-child { grid-row: 1 / -1; }
 .cn-gallery img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--gk-dur-4) var(--gk-ease); }
 .cn-gallery button:hover img { transform: scale(1.04); }
 .cn-gallery button span { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .5); color: #fff; font-weight: var(--gk-w-bold); }
 @media (max-width: 700px) { .cn-gallery { grid-template-columns: 1fr 1fr; grid-template-rows: 2fr 1fr; height: 300px; } .cn-gallery button:first-child { grid-row: auto; grid-column: 1 / -1; } .cn-gallery button:nth-child(n+4) { display: none; } }
+@media (max-width: 700px) {
+  .cn-gallery:has(> button:only-child) { grid-template-rows: minmax(0, 1fr); }
+  .cn-gallery:has(> button:nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
+  .cn-gallery > button:nth-child(2):last-child { grid-row: auto; }
+}
 
 /* the top of the shop page, as on a hotel's page: the photos, and beside them the score and a small map */
 .cn-shophead { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; margin-bottom: 18px; }
@@ -3990,6 +4000,8 @@ small { font-size: max(11px, .8333em); }
 [data-theme="dark"] .gk-tl__bar.gk-is-out { background: var(--gk-tl-c); color: var(--gk-accent-ink); }
 
 /* QA L44: the back office's bottom bar at 360 px: a long label ("ก่อนเปิดใช้จริง") stays on one line */
+/* the menu open over the page on a phone: the tab bar goes under it, not over its last row (the account, signing out) */
+html.gk-is-sideopen .gk-tabbar { z-index: 20; }
 .gk-tabbar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* QA L34 + L42: small text the kit sets in pixels. Thai marks above and below the line need 12px (11.5px before), and

@@ -5,7 +5,7 @@
    a server, this browser). */
 import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
-import { icon, esc, dDMY } from '../../../ui.js';
+import { icon, esc, dDMY, segField } from '../../../ui.js';
 import { SECTIONS } from '../../../data/places.js';
 import { PLACE_KINDS, LEGAL_SECTIONS, TIP_MIN, TIP_MAX, TIP_PENDING_MAX, officialUrl } from '../../../data/guides.js';
 import { myGuide, writeTip, withdrawTip } from '../../../guides.js';
@@ -41,7 +41,7 @@ const leftText = () => T('{n} ตัวอักษร · อย่างน้�
 const formHTML = (g) => `<form class="cn-guideform" novalidate>
   ${C.field(T('หัวข้อ·topic'), C.select(SECTIONS.map((s) => [s.id, nm(s.title)]), draft.section, 'name="section"'))}
   ${C.field(T('เกี่ยวกับ'), C.select(whereOptions(g), draft.where, 'name="where"'))}
-  ${C.field(T('ภาษาที่เขียน'), C.seg('lang', [['th', T('ไทย·lang')], ['en', 'English']], draft.lang, { size: 'sm' }), T('แสดงในหน้าคู่มือภาษานั้น'))}
+  ${segField(T('ภาษาที่เขียน'), C.seg('lang', [['th', T('ไทย·lang')], ['en', 'English']], draft.lang, { size: 'sm' }), T('แสดงในหน้าคู่มือภาษานั้น'))}
   ${C.field(T('เนื้อหา'), `<textarea class="gk-input" name="body" rows="4" maxlength="${TIP_MAX}" placeholder="${T('เรื่องที่นักเดินทางควรรู้ เช่น ถนนที่ควรระวัง ที่จอดรถ ปั๊มน้ำมัน ช่วงที่ควรจองล่วงหน้า')}">${esc(draft.body)}</textarea>`,
     `<span data-left>${leftText()}</span>`)}
   ${C.field(T('ลิงก์แหล่งข้อมูล'), C.input({ value: draft.url, type: 'url', placeholder: 'https://www.dlt.go.th/…', a: 'name="url" inputmode="url" autocomplete="url"' }),

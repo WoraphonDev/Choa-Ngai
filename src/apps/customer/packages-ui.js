@@ -7,7 +7,7 @@ import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
 import { MODELS, PLANS, specLine, modelPhoto, rentalDays, iso, addDays, cityOf } from '../../data/catalog.js';
-import { baht, icon, esc, dShort, daysText, planWord, LOCALE } from '../../ui.js';
+import { baht, icon, esc, dShort, daysText, planWord, rateText, LOCALE } from '../../ui.js';
 import { T, LANG } from '../../i18n.js';
 import { packagesOf, packageFrom, packageOff, daysOfTour, priceOf, runsOn, setPackagePick, today, TOUR_LIMITS } from '../../tours.js';
 import { tx, catName } from './tours-ui.js';
@@ -84,7 +84,7 @@ export function openPackage(p, { anchor } = {}) {
       ...(off && { package: { id: p.id, uuid: p.uuid, adults: st.adults, children: t.pricing === 'group' ? 0 : st.children, off } }) };
     const pay = store.payQuote(ask);
     if (!pay) wantQuote(ask);
-    return { rent, perDay: q.perDay, trip, off, pay, full: rent + trip + (pay?.fee || 0), total: rent + trip - off + (pay?.fee || 0) };
+    return { rent, perDay: q.perDay, trip, off, pay, full: q.payTotal + trip, total: rent + trip - off + (pay?.fee || 0) };
   };
   let wantQuote = () => {};   // set once the panel is open
 
@@ -129,7 +129,7 @@ export function openPackage(p, { anchor } = {}) {
     if (!x) return `<p class="cn-muted cn-small">${one ? T('เลือกวันเช่า แล้วราคาจะขึ้นที่นี่') : T('เลือกวันเช่าและแพ็กเกจราคารถ แล้วราคาจะขึ้นที่นี่')}</p>`;
     const dep = t.departures.find((d) => d.id === st.dep);
     return `<dl class="cn-pk__sum">
-      <div><dt>${esc(m.name)}${planWord(st.plan) ? ` · ${planWord(st.plan)}` : ''}<small>${baht(x.perDay)} × ${daysText(days())} (${dShort(st.from)} – ${dShort(st.to)})</small></dt><dd>${baht(x.rent)}</dd></div>
+      <div><dt>${esc(m.name)}${planWord(st.plan) ? ` · ${planWord(st.plan)}` : ''}<small>${rateText(x.perDay, days(), x.rent)} (${dShort(st.from)} – ${dShort(st.to)})</small></dt><dd>${baht(x.rent)}</dd></div>
       <div><dt>${esc(tx(t.title))}<small>${st.day ? `${dShort(st.day)}${dep ? ` · ${dep.start}` : ''} · ` : ''}${t.pricing === 'group' ? T('เหมา {n} คน', { n: st.adults }) : `${T('ผู้ใหญ่ {n}', { n: st.adults })}${st.children ? ` · ${T('เด็ก {n}', { n: st.children })}` : ''}`}</small></dt><dd>${baht(x.trip)}</dd></div>
       ${x.off ? `<div class="is-off"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('{shop} ลดให้ หักจากค่าเช่ารถ', { shop: esc(tx(p.shop.name)) })}</small></dt><dd>−${baht(x.off)}</dd></div>`
         : `<div class="is-warn"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('ได้เมื่อเช่าอย่างน้อย {n} วัน', { n: p.minDays })}</small></dt><dd>${baht(0)}</dd></div>`}</dl>

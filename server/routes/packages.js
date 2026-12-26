@@ -113,7 +113,8 @@ export function packageRoutes(sql, { storage = null } = {}) {
     c.header('cache-control', 'no-store'); c.header('vary', 'Cookie, Authorization', { append: true });
     return c.json({ packages: rows.filter((p) => p.perDay != null && trips.has(p.tripId)).map((p) => {
       const out = packageOut(p, trips.get(p.tripId), storage);
-      return { ...out, bookingFee: feeAt(p.shopId, leastRent(out)).bookingFee };
+      const rent = out.perDay * out.minDays;   // payWas: the bike and the trip booked apart, the fee on the rent as it is then
+      return { ...out, bookingFee: feeAt(p.shopId, leastRent(out)).bookingFee, payWas: feeAt(p.shopId, rent).payTotal + out.trip.adultPrice };
     }) });
   }));
 

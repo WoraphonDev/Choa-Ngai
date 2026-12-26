@@ -9,7 +9,7 @@ import { SETTINGS } from '../../config.js';
 import { errorText } from '../../error-words.js';
 import { T } from '../../i18n.js';
 import { store } from '../../store.js';
-import { askAgain, keepAsking, lost } from './lost.js';
+import { askAgain, keepAsking, lost } from '../../lost.js';
 import { TIMES, baht, bahtExact, closedText, dShort, daysText, esc, icon } from '../../ui.js';
 
 const over = (b) => new Date(`${b.to}T${b.drop}:00+07:00`) <= new Date();

@@ -187,7 +187,7 @@ export default {
   "ข้อกำหนดการใช้งาน": "Terms of use",
   "ข้อความ": "Messages",
   "ข้อความของคุณ": "Your message",
-  "ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ": "The Chinese text in this prototype is an AI draft that hasn't been checked yet",
+  "ข้อความภาษาจีนหน้านี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ": "The Chinese text on this page is an AI draft that hasn't been checked yet",
   "ข้อความส่งถึงพนักงานของร้าน ร้านจะตอบกลับในเวลาทำการ": "Messages go to the shop's staff, who reply during opening hours",
   "ข้อมูลของคุณ": "Your details",
   "ข้อมูลจากระบบ (API)": "Live data (API)",
@@ -2152,4 +2152,8 @@ export default {
   'เก็บค่าเช่า <b>{rent}</b>': 'Collect the rental of <b>{rent}</b>',
   'ใช้ passkey ไม่สำเร็จ': "Couldn't use the passkey",
   'ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง': 'Not paid yet. You can press pay again',
+  'ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ระบบกำลังถามให้ ยังไม่ต้องกดซ้ำ': 'We are not sure yet that the booking went through. We are asking for you, so please do not press again',
+  'ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง': 'We are not sure the booking went through. Look in My bookings before you book again',
+  'เฉลี่ยวันละ {price}': 'Average {price} a day',
+  'เฉลี่ยคันละ {price} ต่อวัน': 'Average {price} a day per bike',
 };

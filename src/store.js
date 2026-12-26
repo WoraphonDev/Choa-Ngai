@@ -2,7 +2,7 @@
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
-import { REMOTE, config, me as meAtStart, api, postOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE } from './remote.js';
+import { REMOTE, config, me as meAtStart, api, postOnce, forgetOnce, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE } from './remote.js';
 import { t, LANG } from './i18n.js';
 import { feeOf, perDayOf } from './data/booking-fee.js';
 import { CANCEL_HOURS, policyOfHours } from './data/cancel-policy.js';
@@ -901,6 +901,17 @@ if (REMOTE) {
       R.bkLoaded = (R.bkLoaded || 0) + bk.bookings.length; R.bookingCounts = bk.counts || R.bookingCounts; emit();
     },
     canManage: (shopId) => !!myShop() && myShop().slug === shopId,
+    /** book() was sent and no answer came: the booking it made, when the server has it (one this tab did not know, of the same shop, days and
+        bikes) → the booking, or null: it was not made. Throws when the server cannot be asked */
+    findMade: async (args) => {
+      const same = (b) => b.status === 'awaiting_payment' && b.shopId === args.shopId && b.from === args.search.from && b.to === args.search.to && b.pick === args.search.pick && b.drop === args.search.drop
+        && args.lines.filter((l) => l.qty > 0).every((l) => b.lines.some((x) => x.model === l.model && x.plan === l.plan && x.qty === l.qty));
+      const b = (await api('/me/bookings?tab=all&detail=1')).bookings.map((x) => bookingOf(x)).find((x) => same(x) && !R.bookings.some((y) => y.id === x.id));
+      if (!b) return null;
+      forgetOnce('/bookings');
+      R.bookings = [b, ...R.bookings]; R.avail.clear(); state.guest = asMe(args.guest); state.cart = null; save(); emit(); sync('bell');
+      return b;
+    },
     book: async (args) => {
       try {
         const r = await postOnce('/bookings', bookingIn(args));   // held until the booking fee is paid: no PIN yet (simulatePayment)

@@ -13,7 +13,7 @@ import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
 import { feeRows } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
-import { askAgain, lost } from '../lost.js';
+import { askAgain, lost } from '../../../lost.js';
 
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const atTh = (iso) => `${dShort(iso)} ${thaiClock(iso)}`;

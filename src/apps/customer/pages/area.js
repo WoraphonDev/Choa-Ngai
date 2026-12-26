@@ -1,4 +1,4 @@
-/* หน้าพื้นที่ — #/area/<slug>, a prototype of the public "rent a motorbike in <area>" page. Ported from KheePai's area.js.
+/* หน้าพื้นที่ — #/area/<slug>, the public "rent a motorbike in <area>" page. Ported from KheePai's area.js.
    On the real site this is a server-rendered page at /th|en|zh/rent/<slug>; here it shows the same content,
    plus a team panel with the two gates: enough bikes to be indexed, and no [ต้องตรวจ] left before publishing.
    The numbers come from the shops on the marketplace (shops → models → bikes), never typed by hand. */
@@ -208,7 +208,7 @@ function page(place, f, l) {
   const faq = FAQ.filter((q) => auto.includes(q) || (!q.auto && l !== 'zh' && text[`faq_${q.id}`]));
 
   return `
-    ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
+    ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนหน้านี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
     <section class="cn-arealead" lang="${hl}">
       ${fillText(w.h, v) === words(place, f, l).h1 ? '' : `<h2>${fill(w.h, v)}</h2>`}
       <p class="cn-arealead__answer">${fill(none ? w.leadNone : w.lead, v)}</p>
