@@ -121,7 +121,8 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
   it('/ has the same security headers and caching as /th', async () => {
     const [a, b] = await Promise.all(['/', '/th'].map(async (p) => Object.fromEntries((await app.request(p)).headers)));
     assert.deepEqual(a, b);
-    assert.equal(a['cache-control'], 'public, max-age=300');
+    for (const p of ['/', '/th', '/en', '/th/rent/chiang-mai', '/th/rent/chiang-mai/nimmanhaemin', '/en/rent/chiang-mai/chiang-mai-airport', '/en/shop/nimman-wheels'])
+      assert.equal((await app.request(p)).headers.get('cache-control'), 'no-cache', `${p}: a copy kept past a release would ask for files that are gone`);
     assert.equal(a['x-frame-options'], 'DENY');
   });
 

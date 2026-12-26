@@ -27,7 +27,7 @@ import { dayPrices } from './lib/offers.js';
 import { publicText } from './lib/shop-text.js';
 import { tipsWhere } from './routes/guides.js';
 import { mediaUrl } from './lib/storage.js';
-import { DISTRICT_KM, NEAREST_SHOPS, PLACE_KINDS } from '../src/data/guides.js';
+import { DISTRICT_KM, PLACE_KINDS, nearShops } from '../src/data/guides.js';
 import { BRAND } from '../src/data/brand.js';
 import { TITLES, cityHead, homeHead, kmText as km1, shopHead, subHead } from '../src/seo-titles.js';
 
@@ -248,7 +248,9 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     image: image ? { src: abs(image), alt: title } : { src: abs(OG_IMAGE), width: 1200, height: 630, alt: BRAND }, jsonld,
   })}${noindex || (L === 'zh' && !settings['seo.zh_reviewed']) ? '\n<meta name="robots" content="noindex, follow">' : ''}`;
   const send = (c, L, h, body, status = 200) => {
-    c.header('cache-control', status === 200 ? 'public, max-age=300' : 'no-store');
+    /* asked for again on every visit: the page names the built files (/assets/…-<hash>.js) of the release it was made with, and
+       after the next release those are gone, so a kept copy would open empty */
+    c.header('cache-control', status === 200 ? 'no-cache' : 'no-store');
     return c.html(page(template, { lang: L, head: h, body }), status);
   };
   const missing = (c, L) => send(c, L, metaTags({ title: W[L].notFound, siteName: BRAND, noindex: true }),
@@ -282,12 +284,12 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
         select p.kind, p.id, p.city_id, p.slug, p.name_th, p.name_en, p.name_zh, p.sort_order + 1000, p.point::text
         from catalog.places p where p.archived_at is null)
       select x.kind, x.slug, x.name_th, x.name_en, x.name_zh, ci.slug as city_slug, s.id as shop_id,
-             st_distance(s.location, x.pt::geography) as m,
+             round(st_distance(s.location, x.pt::geography)::numeric)::int as m,
              (select coalesce(sum(f.units), 0)::int from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as bikes
       from subs x join catalog.cities ci on ci.id = x.city_id and ci.archived_at is null
       left join shop.shops s on s.city_id = x.city_id and s.status = 'active' and s.archived_at is null
       where ${cityId ? tx`x.city_id = ${cityId}` : tx`true`}
-      order by x.city_id, x.sort_order, x.slug, m nulls last`;
+      order by x.city_id, x.sort_order, x.slug, m nulls last, s.slug`;
     const out = new Map();
     for (const r of rows) {
       const key = `${r.citySlug}/${r.slug}`;
@@ -295,7 +297,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       if (r.shopId) out.get(key).shops.push(r);
     }
     return [...out.values()].map((x) => {
-      const near = x.kind === 'district' ? x.shops.filter((s) => s.m <= DISTRICT_KM * 1000) : x.shops.slice(0, NEAREST_SHOPS);
+      const near = nearShops(x.kind, x.shops);
       return { ...x, shops: near.length, bikes: near.reduce((n, s) => n + s.bikes, 0), shopIds: near.map((s) => s.shopId) };
     });
   };
@@ -428,7 +430,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     if (!sub) return missing(c, L);
     const point = district ? tx`(select centre_point from catalog.districts where id = ${sub.id})` : tx`(select point from catalog.places where id = ${sub.id})`;
     const [typed, settings, subs, tips] = await Promise.all([
-      tx`select ${SHOP_FIELDS(tx)}, round(st_distance(s.location, ${point})::numeric) as m,
+      tx`select ${SHOP_FIELDS(tx)}, round(st_distance(s.location, ${point})::numeric)::int as m,
             (select coalesce(sum(f.units), 0)::int from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as bikes
          from shop.shops s join catalog.cities c on c.id = s.city_id
          where s.city_id = ${city.id} and s.status = 'active' and s.archived_at is null
@@ -439,7 +441,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     ]);
     const prices = await pricesOf(tx, typed.map((s) => s.id));
     const shops = publicText(typed).map((s) => { const p = prices.of([s.id]); return { ...s, fromPrice: p.from, topPrice: p.top }; });
-    const near = district ? shops.filter((s) => Number(s.m) <= DISTRICT_KM * 1000) : shops.slice(0, NEAREST_SHOPS);
+    const near = nearShops(sub.kind, shops);
     const open = near.filter((s) => s.fromPrice != null);
     const kind = PLACE_KINDS[sub.kind];
     const cityName = inLang(L, city.nameTh, city.nameEn, city.nameZh), subName = inLang(L, sub.nameTh, sub.nameEn, sub.nameZh);

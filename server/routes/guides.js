@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, slug, userId, uuid } from '../lib/http.js';
-import { TIP_SECTIONS, LEGAL_SECTIONS, TIP_MIN, TIP_MAX, TIP_PENDING_MAX, officialUrl } from '../../src/data/guides.js';
+import { TIP_SECTIONS, LEGAL_SECTIONS, TIP_MIN, TIP_MAX, TIP_PENDING_MAX, nearShops, officialUrl } from '../../src/data/guides.js';
 
 const CITY = '[a-z0-9-]{1,60}';
 
@@ -68,9 +68,9 @@ export function guideRoutes(sql) {
     const [districts, places, distances, tips] = await Promise.all([districtsOf(tx, city.id), placesOf(tx, city.id), distancesOf(tx, city.id),
       tipsWhere(tx, tx`t.city_id = ${city.id} and t.status = 'published' and s.status = 'active'`)]);
     const { id, ...out } = city;
-    const near = (x) => distances.filter((d) => d.slug === x.slug).map((d) => ({ shop: d.shop, m: d.m }));   // nearest first
+    const near = (kind, x) => nearShops(kind, distances.filter((d) => d.slug === x.slug)).map((d) => ({ shop: d.shop, m: d.m }));   // only the ones its page lists, nearest first
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ city: out, districts: districts.map(({ id: _, ...d }) => ({ ...d, shops: near(d) })), places: places.map(({ id: _, ...p }) => ({ ...p, shops: near(p) })),
+    return c.json({ city: out, districts: districts.map(({ id: _, ...d }) => ({ ...d, shops: near('district', d) })), places: places.map(({ id: _, ...p }) => ({ ...p, shops: near(p.kind, p) })),
       tips: tips.map(({ reviewNote, status, ...t }) => t) });
   }));
 
