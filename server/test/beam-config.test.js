@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { checkProductionConfig } from '../../scripts/check-production-config.mjs';
-import { feePaymentsFrom, feeProvider } from '../lib/holds.js';
+import { feePaymentsFrom, feeProvider, trialPay } from '../lib/holds.js';
 import { siteKind } from '../lib/site-kind.js';
 import { payProblems, payProvider } from '../pay/provider.js';
 
@@ -41,12 +41,21 @@ test('a word spelt wrong, or a key missing or not a key, opens nothing, and the 
   for (const env of [{}, { FEE_PAYMENTS: '' }, { FEE_PAYMENTS: 'simulate' }]) assert.equal(await payProvider(env), null);
 });
 test('Beam itself takes no fee yet; the pretend one does on a developer’s machine alone, and simulate as before', () => {
-  for (const env of [{ ...LIVE, NODE_ENV: 'production' }, { ...PLAY, ...TRIAL }, PLAY, { ...MOCK, ...TRIAL }, { ...MOCK, NODE_ENV: 'production' }, { ...MOCK, BEAM_MODE: 'live' }]) assert.equal(feeProvider(env), null); assert.equal(feeProvider(MOCK), 'beam-mock'); assert.equal(feeProvider({ FEE_PAYMENTS: 'simulate' }), 'simulate'); assert.equal(feeProvider({ FEE_PAYMENTS: 'simulate', ...TRIAL }), null, 'nothing is pretended on a trial machine'); assert.throws(() => feePaymentsFrom(TRIAL), /No payment provider/);
+  for (const env of [{ ...LIVE, NODE_ENV: 'production' }, { ...PLAY, ...TRIAL }, { ...MOCK, ...TRIAL }, { ...MOCK, NODE_ENV: 'production' }, { ...MOCK, BEAM_MODE: 'live' }]) assert.equal(feeProvider(env), null); assert.equal(feeProvider(PLAY), 'beam', 'its trial system, on a developer’s machine: no real money'); assert.equal(feeProvider(MOCK), 'beam-mock'); assert.equal(feeProvider({ FEE_PAYMENTS: 'simulate' }), 'simulate'); assert.equal(feeProvider({ FEE_PAYMENTS: 'simulate', ...TRIAL }), null, 'nothing is pretended on a trial machine'); assert.throws(() => feePaymentsFrom(TRIAL), /No payment provider/);
   const js = (dir) => readdirSync(new URL(dir, ROOT), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.m?js$/.test(f.name)).map((f) => `${f.parentPath ?? f.path}/${f.name}`);
   const uses = js('server').filter((f) => !f.includes('/test/') && !f.includes('/server/pay/')).filter((f) => /pay\/(provider|beam)|mock-beam/.test(readFileSync(f, 'utf8'))); assert.deepEqual(uses.map((f) => f.split('/').slice(-2).join('/')), ['server/index.js', 'lib/holds.js'], 'opened at start and handed on; the settings are looked at before a booking is taken'); assert.doesNotMatch(readFileSync(new URL('server/lib/holds.js', ROOT), 'utf8'), /payProvider|createBeam/);
   for (const f of ['links', 'settle', 'runner', 'webhook']) assert.doesNotMatch(read(`server/pay/${f}.js`), /beam\.js|'beam/i, `${f}: any provider would do`);
   const names = [...js('server').filter((f) => !f.includes('/test/')), ...js('src')].filter((f) => /beamcheckout|x-beam-/i.test(readFileSync(f, 'utf8'))); assert.deepEqual(names.map((f) => f.split('/').slice(-2).join('/')), ['pay/beam.js'], 'one file knows Beam');
   assert.match(read('scripts/try.sh'), /FEE_PAYMENTS=beam-mock/); assert.doesNotMatch(read('scripts/try.sh'), /BEAM_|FEE_PAYMENTS=beam /, 'the owner’s own copy to try: pretended, whatever is set on the computer');
+});
+test('Beam’s trial system takes fees on a developer’s machine and nowhere else, and nothing real by any setting', async () => {
+  assert.deepEqual([feeProvider(PLAY), feePaymentsFrom(PLAY), trialPay(PLAY)], ['beam', 'beam', true]); const real = [{ NODE_ENV: 'production' }, { PUBLIC_URL: 'https://kickrent.com' }, { BETTER_AUTH_URL: 'https://www.kickrent.com' }, { ADMIN_URL: 'https://admin.kickrent.com' }, { TRUSTED_ORIGINS: 'https://partner.kickrent.com' }];
+  const shut = [...real.map((x) => ({ ...PLAY, ...x })), { ...PLAY, ...TRIAL }, { ...PLAY, SITE_KIND: 'trial' }, { ...PLAY, SITE_KIND: 'dev' }, ...[{}, TRIAL, { SITE_KIND: 'trial' }, ...real].map((x) => ({ ...LIVE, ...x })), ...['', 'Live', 'PLAYGROUND', 'mock', 'play'].map((m) => ({ ...PLAY, BEAM_MODE: m })), ...Object.keys(KEYS).flatMap((k) => ['', 'x'].map((v) => ({ ...PLAY, [k]: v }))), { ...PLAY, FEE_PAYMENTS: 'Beam' }];
+  for (const env of shut) { const what = JSON.stringify({ ...env, ...Object.fromEntries(Object.keys(KEYS).map((k) => [k, !!env[k]])) }); assert.equal(feeProvider(env), null, what); assert.equal(trialPay(env), false, what); }
+  /* keys of the real system, and a page that is not the trial's: asked for at the trial's address alone, and there is no link */
+  const at = [], no = async (url) => { at.push(new URL(url).hostname); return new Response(JSON.stringify({ error: { errorCode: 'INVALID_CREDENTIALS_ERROR' } }), { status: 401 }); }, want = { reference: '01900000-0000-7000-8000-000000000001', key: 'k'.repeat(20), amount: 3000, expiresAt: new Date(Date.now() + 9e5), returnUrl: 'http://localhost/' };
+  await assert.rejects((await payProvider(PLAY, { fetch: no })).createLink(want), { code: 'INVALID_CREDENTIALS_ERROR', kind: 'refused' }); assert.deepEqual(at, ['playground.api.beamcheckout.com']);
+  for (const host of ['pay.beamcheckout.com', 'playground-pay.beamcheckout.com.example.com', 'example.com']) await assert.rejects((await payProvider(PLAY, { fetch: async () => new Response(JSON.stringify({ id: 'linkabc1', url: `https://${host}/m/linkabc1` }), { status: 201 }) })).createLink(want), { code: 'bad_answer' }, host);
 });
 /* the day Beam may take fees its name is put in REAL (lib/holds.js). These say what happens then; it is not there now */
 test('with Beam allowed to take fees: right settings open, wrong ones stop a real and a trial site, and a developer’s machine goes on without', () => {

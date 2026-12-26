@@ -15,13 +15,18 @@ import { checkSiteKind, siteKind } from './site-kind.js';
    names in REAL take money, and there is none yet: put one there the day it may. No name, one that may not run here, or one whose
    settings are wrong (pay/provider.js): null, and nothing can be booked. real: for the tests, which must know what happens on that day */
 const REAL = [];
+/** Beam's trial system (Playground), where no money is real: on a developer's machine alone (scripts/beam-playground). Not on one set up as the site, a trial one included,
+    and never with BEAM_MODE=live */
+const onTrial = (name, env) => name === 'beam' && String(env.BEAM_MODE || '').trim() === 'playground' && siteKind(env) === 'dev';
 /** a machine set up as the one real customers use, a trial one included (lib/site-kind.js): nothing is pretended there */
 export const realSite = (env = process.env) => siteKind(env) !== 'dev';
 export function feeProvider(env = process.env, real = REAL) {
   const name = String(env.FEE_PAYMENTS || '').trim();
   if (name === 'simulate') return realSite(env) ? null : 'simulate';
-  return (name === 'beam-mock' || real.includes(name)) && !payProblems(env).length ? name : null;
+  return (name === 'beam-mock' || real.includes(name) || onTrial(name, env)) && !payProblems(env).length ? name : null;
 }
+/** is what is paid here paid in the provider's trial system? The page says so beside the button */
+export const trialPay = (env = process.env) => feeProvider(env) === 'beam' && String(env.BEAM_MODE || '').trim() === 'playground';
 /** can a booking fee be asked for this minute? Asked before any bike is held: with the provider away or the team's stop pressed
     (money.collect_on) nobody could pay for it. pay: the provider as it was opened at start */
 export async function mayCollect(tx, { env = process.env, pay = null } = {}) {
