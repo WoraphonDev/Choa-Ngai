@@ -9,6 +9,7 @@ export function calmNumbers(root) {
   root.addEventListener('wheel', (e) => {
     const box = e.target;
     if (box?.tagName !== 'INPUT' || box.type !== 'number' || box.readOnly || box !== box.ownerDocument.activeElement) return;
+    free();   // on a busy machine the wheel can reach another box before the timer of the first: that one is let go now, not left read-only
     held = box; box.readOnly = true;
     setTimeout(free, 0);   // after the browser's own answer to this event
   }, { capture: true, passive: true });   // before any other listener, and never in the way of scrolling

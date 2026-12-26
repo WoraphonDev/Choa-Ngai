@@ -25,6 +25,12 @@ test('a key pressed while the wheel still turns is not lost', () => {
   turn(box); assert.equal(box.value, '12000');
 });
 
+test('the wheel on a second box before the timer of the first leaves neither read-only', async () => {
+  const a = input(), b = input({ value: '2000' }); doc.activeElement = a; turn(a); doc.activeElement = b; turn(b);
+  assert.deepEqual([a.readOnly, b.readOnly], [false, true]); await sleep(5);
+  assert.deepEqual([a.readOnly, b.readOnly, a.value, b.value], [false, false, '12000', '2000']);
+});
+
 test('a read-only box stays read-only; other boxes and other fields are left alone', async () => {
   const fixed = input({ readOnly: true }); doc.activeElement = fixed; turn(fixed); await sleep(5); assert.equal(fixed.readOnly, true);
   doc.activeElement = null; const idle = input(); turn(idle); assert.equal(idle.readOnly, false);
