@@ -44,6 +44,7 @@ export const SAYS = {
   unpaid: (until) => box('', 'info', T('ยังไม่มีเงินเข้า'), T('ถ้ายังไม่ได้จ่ายหรือจ่ายไม่ผ่าน กดจ่ายอีกครั้งได้ถึง {time} น. ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ หน้านี้จะเปลี่ยนเองเมื่อเงินเข้า', { time: until })),
   slow: () => box('', 'clock', T('ยังตรวจไม่เสร็จ'), T('ปิดหน้านี้ได้ เราตรวจต่อให้และจะส่งอีเมลบอกผล ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ')),
   review: () => box('', 'info', T('ได้รับเงินแล้ว ทีมงานกำลังตรวจสอบ'), T('ยังไม่ต้องจ่ายอีก ปิดหน้านี้ได้ แล้วกลับมาดูผลที่หน้านี้')),
+  over: () => box('', 'refresh', T('หมดเวลาจ่ายแล้ว'), T('กำลังตรวจว่ามีเงินเข้าหรือไม่ ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำหรือจองใหม่ หน้านี้จะเปลี่ยนเองเมื่อรู้ผล ถ้าปิดหน้านี้ เราจะส่งอีเมลบอกเมื่อมีเงินเข้า')),
   confirmed: () => box('is-good', 'check', T('ยืนยันการจองแล้ว'), T('เราส่งรหัส PIN และใบยืนยันไปที่อีเมลของคุณแล้ว')),
   late: () => box('is-good', 'check', T('ยืนยันการจองแล้ว'), T('เงินของคุณเข้าหลังหมดเวลาจ่าย แต่รถยังว่างอยู่ เราจึงยืนยันให้ และส่งรหัส PIN ไปที่อีเมลของคุณแล้ว')),
   added: () => box('is-good', 'check', T('จองวันที่ต่อเพิ่มแล้ว'), T('ใช้รถคันเดิมต่อได้เลย ไม่มี PIN ใหม่ เราส่งวันคืนรถใหม่ไปที่อีเมลของคุณแล้ว')),
@@ -56,14 +57,15 @@ export const moneyBox = (m, { asked = true } = {}) => (!m ? '' : [
   m.returned ? box('is-good', 'wallet', T('ส่งเงินคืนเข้าช่องทางเดิมแล้ว'), T('เต็มจำนวน {amount} ธนาคารกำลังดำเนินการ', { amount: bahtExact(m.returned) })) : '',
   m.checking && asked ? box('', 'refresh', T('กำลังตรวจว่ามีเงินเข้าหรือไม่'), T('ถ้าคุณจ่ายไปแล้วและเราใช้กับการจองนี้ไม่ได้ เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้')) : ''].join(''));
 /** when they have money back, in the words of the cancellation's question and email (data/refund-time.js) */
-export const refundTime = ({ hidden = false } = {}) => `<p class="cn-muted cn-small" data-refundtime${hidden ? ' hidden' : ''}>${T('ถ้าได้ค่าจองคืน:')} ${REFUND_TIME[LANG] ?? REFUND_TIME.en}</p>`;
+export const refundWords = () => `${T('ถ้าได้ค่าจองคืน:')} ${REFUND_TIME[LANG] ?? REFUND_TIME.en}`;
+export const refundTime = ({ hidden = false } = {}) => `<p class="cn-muted cn-small" data-refundtime${hidden ? ' hidden' : ''}>${refundWords()}</p>`;
 /** the booking fee of a booking that was cancelled: where it is by now, in a line. No reason of ours, and never that they have it. r: { amount, sent, going, held }, no sent when it was only pretended */
 export const refundLine = (r) => [
   r.sent ? T('ส่งเงินคืน {amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ', { amount: bahtExact(r.sent) }) : '', r.going ? T('กำลังคืนเงิน {amount}', { amount: bahtExact(r.going) }) : '',
   r.held ? T('กำลังตรวจสอบการคืนเงิน {amount}', { amount: bahtExact(r.held) }) : ''].filter(Boolean).join(' · ');
 /** before they press: where it is paid and with what */
-export const howLine = () => `<p class="cn-muted" data-how>${T('จ่ายด้วยบัตรหรือพร้อมเพย์ บนหน้าของผู้ให้บริการชำระเงิน เสร็จแล้วกลับมาที่เว็บนี้')}</p>`;
-export const offLine = (linked) => `<p class="cn-muted">${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}${linked ? `${LANG === 'en' ? '.' : ''} ${T('ถ้าคุณจ่ายไปแล้วไม่ต้องจ่ายซ้ำ เราจะตรวจให้')}` : ''}</p>`;
+export const howLine = () => `<p class="cn-muted" data-how><span>${T('จ่ายด้วยบัตรหรือพร้อมเพย์ บนหน้าของผู้ให้บริการชำระเงิน')}</span> <span>${T('เสร็จแล้วกลับมาที่เว็บนี้')}</span></p>`;
+export const offLine = (linked) => `<div class="cn-warnbox" role="status" data-payoff>${icon('info')}<span>${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}${linked ? `${LANG === 'en' ? '.' : ''} ${T('ถ้าคุณจ่ายไปแล้วไม่ต้องจ่ายซ้ำ เราจะตรวจให้')}` : ''}</span></div>`;
 /** signed out on the way back (a bank's app may open another browser): said before they sign in, with nothing of the booking */
 export const backNote = (route) => (route?.query?.get('back') ? `<p class="cn-muted cn-backnote" data-backnote>${T('ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ เข้าสู่ระบบด้วยบัญชีที่ใช้จองเพื่อดูผล ผลจะส่งไปที่อีเมลของคุณด้วย')}</p>` : '');
 /** the button while it is on its way, and as it was. Pressed again it does nothing */

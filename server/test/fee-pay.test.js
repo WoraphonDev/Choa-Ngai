@@ -279,3 +279,17 @@ T('in English too, and never that money was sent back', async () => {
   for (const lang of ['th', 'en']) for (const why of ['twice', 'cancelled', 'dates', 'part', 'late']) { const x = render('email.booking_fee_returning', { to: 'a@example.com', name: 'สมชาย', lang, ref: 'CN-1', amount: 3000, why, shop: { name: 'ร้านทดสอบ' } }, SITE), all = `${x.subject} ${x.text} ${x.html}`; assert.doesNotMatch(all, /undefined|คืนเงินแล้ว|คืนให้แล้ว|refunded you|has been refunded|have refunded/); assert.match(all, lang === 'en' ? /refunding the full ฿30/ : /กำลังคืนเงินเต็มจำนวน ฿30/); }
   const c = await B.booking({ who: await B.person('pay', { language: 'en' }) }); await B.opened(c); await B.expired(c); mock.pay((await B.link(c)).providerLinkId); await B.WAYS.message(c); [m] = await mailsOf(c, 'email.booking_confirmed'); assert.match(render(m.eventType, m.payload, SITE).text, /came in after the time to pay, and the bikes were still free/);
 });
+
+/* ---------- told where the link leads ---------- */
+T('the bell and the email lead to a page that has the money on it: a booking, new dates, days added, in both languages', async () => {
+  const at = (ref) => `#/trips/${ref}`;
+  for (const lang of ['th', 'en']) for (const kind of ['booking', 'dates', 'part']) {
+    const b = await B[kind]();
+    await B.opened(b); await B.expired(b); if (kind !== 'dates') await w.owner`insert into core.customer_blocks (user_id, reason) values (${b.who.id}, 'ทดสอบ')`;
+    mock.pay((await B.link(b)).providerLinkId); await B.WAYS.message(b); const c = (await B.charges(b)).at(-1); assert.equal(c.outcome, 'refund', `${kind} ${c.outcomeReason}`); if (kind !== 'dates') await w.owner`delete from core.customer_blocks where user_id = ${b.who.id}`;
+    const [m] = await mailsOf(b, 'email.booking_fee_returning'), ref = b.first ?? b.ref, out = render(m.eventType, { ...m.payload, lang }, SITE); assert.ok(out.text.includes(`https://example.test/${at(ref)}`), `${kind} ${lang}`);
+    const [n] = await w.owner`select link from core.notifications where user_id = ${b.who.id} and (title like 'ได้รับเงินแล้ว%' or title like 'We received your payment%')`; assert.equal(n.link, at(ref), kind);
+    const page = (await B.get(`/bookings/${ref}`, b.who)).json.booking; assert.deepEqual([page.feeMoney?.returning, page.feeMoney?.returned, page.feeMoney?.checking], [c.amount, 0, false], `${kind}: said where the link leads`);
+    if (kind === 'booking') assert.equal((await B.get(`/bookings/${ref}/payment`, b.who)).json.feeMoney.returning, c.amount);
+  }
+});
