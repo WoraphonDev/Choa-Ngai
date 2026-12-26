@@ -29,7 +29,13 @@ export const englishDocs = ({ co, who, payments, manyPlans, recordsYears, keepDa
         payments
           ? (manyPlans ? 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up on flexible plans, and when you book on special price plans.'
             : 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up.')
-          : 'The booking fee is paid online when you book, and the booking is confirmed once we receive it. The rental is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
+          : 'The booking fee is paid when you book, by card or PromptPay on the payment provider\'s page, and the booking is confirmed once we receive it. The rental is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
+        'You enter your card details with the payment provider directly. We never see or keep your card number.',
+        ['list', [
+          'A payment that comes in after the time to pay: we confirm the booking if it is only a little late and the bikes are still free. If not, we refund it in full.',
+          'Paying more than once: we use one payment for the booking and refund the rest in full.',
+          'Refunds: we refund the way you paid. When you receive it depends on how you paid and on your bank.',
+        ]],
         'The shop may take a deposit at pick-up under its house rules and return it when you bring the bike back in the same condition.',
       ]],
       ['Cancelling, changing dates and not showing up', [
@@ -79,11 +85,12 @@ export const englishDocs = ({ co, who, payments, manyPlans, recordsYears, keepDa
         ['list', [
           '<b>Account:</b> email, phone number, first and last name, display name, country, licence type, language and email settings.',
           '<b>Bookings:</b> shop, dates and times, bikes or trips, the number of people on a trip, prices, the rider details entered when booking, the address for delivery and special requests (the PIN is kept only as a one-way hash).',
+          '<b>Paying the booking fee:</b> the amount, how and when you paid, the payment provider\'s reference numbers, and refunds.',
           '<b>Tax invoice (only if you ask for one):</b> the buyer\'s name, tax ID (for a person, the national ID number, which is optional), address and the email for the document.',
           '<b>Messages and reviews:</b> the messages between you and shops, and the reviews you write.',
           '<b>Sign-ins:</b> device and browser, IP address and times of use, to keep your account secure (see them and sign out under My account › Security).',
         ]],
-        'We do not keep card numbers, and we do not keep copies of renters\' ID cards, passports or licences (the shop checks the originals at pick-up).',
+        'We never see or keep the number of the card you pay with, and we do not keep copies of renters\' ID cards, passports or licences (the shop checks the originals at pick-up).',
         '<b>For shops that apply to join:</b> we keep the documents sent with the application (the owner\'s ID card, the business registration or company certificate, and the bikes\' insurance if any) in storage with no public link, and use them only to check the shop. Location and camera details are removed from photos before they are stored, and every time our team opens one is logged.',
       ]],
       ['What we use it for', [
@@ -100,6 +107,7 @@ export const englishDocs = ({ co, who, payments, manyPlans, recordsYears, keepDa
           '<b>Tax invoice:</b> the owner and managers of the shop you book with see the details you enter, to issue the document. Its other staff do not.',
           '<b>Our team:</b> only people given access, who sign in to the back office with a passkey, see bookings, reviews and questions on shop pages, to look after travellers and shops. The back office has no access to the chat messages between you and a shop, and every change is logged with its reason.',
           '<b>Our service providers:</b> email delivery (Resend), SMS (when enabled), sign-in with Google or LINE (only if you choose it) and <mark class="cn-legal__blank">[server and database provider]</mark>, who use the data only to provide their service to us.',
+          '<b>The payment provider:</b> <mark class="cn-legal__blank">[payment provider]</mark>. We send the amount, the booking number, a reference for the payment and the time to pay by. For a refund, we send the amount and the reference of that payment. We do not send your name, phone number or email. What you enter on the payment page goes to that provider directly.',
           '<b>Government authorities:</b> when the law requires it.',
         ]],
         'Some providers keep data outside Thailand (such as the email service). We send only what is needed and choose providers with data protection standards that meet the PDPA. We do not sell your data.',

@@ -598,11 +598,11 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const groups = [...new Set(faqs.map((f) => f.groupCode))].map((code) => faqs.filter((f) => f.groupCode === code));
     const body = `${crumbs([[BRAND, `/${L}`], [h1]])}
       <h1>${esc(h1)}</h1><p class="cn-ssr__muted">${esc(lead)}</p>
-      ${groups.map((g) => `<h2>${esc(inLang(L, g[0].groupTh, g[0].groupEn, g[0].groupZh))}</h2>${g.map((f) => `<h3>${esc(faqText(f, L, 'question'))}</h3>${answerHtml(faqText(f, L, 'answer'), linkTo, settings)}`).join('')}`).join('')}
+      ${groups.map((g) => `<h2>${esc(inLang(L, g[0].groupTh, g[0].groupEn, g[0].groupZh))}</h2>${g.map((f) => `<h3>${esc(faqText(f, L, 'question'))}</h3>${answerHtml(faqText(f, L, 'answer'), linkTo, settings, L)}`).join('')}`).join('')}
       <p><a href="/${L}">${esc(W[L].backHome)}</a></p>`;
     return send(c, L, head(L, settings, { title, description: lead, path, langs: await helpLangs(tx, langsOf(settings)), jsonld: [
       schema.breadcrumbs([[BRAND, `${site}/${L}`], [h1, url]]),
-      schema.faq(faqs.map((f) => ({ q: faqText(f, L, 'question'), a: answerText(faqText(f, L, 'answer'), settings) }))),
+      schema.faq(faqs.map((f) => ({ q: faqText(f, L, 'question'), a: answerText(faqText(f, L, 'answer'), settings, L) }))),
     ] }), body);
   }));
 

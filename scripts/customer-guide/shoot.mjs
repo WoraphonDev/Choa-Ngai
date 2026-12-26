@@ -95,8 +95,17 @@ async function hold(p, { shots = false, late = '', shop = 'nimman-wheels', days 
   await p.click('button', 'จองให้เสร็จสมบูรณ์', 1000); await p.until(ON_PAY); await p.sleep(500);
   return p.eval(`return decodeURIComponent(location.hash.split('/')[2].split('?')[0])`);
 }
-/** pays the booking fee the way a test machine does (FEE_PAYMENTS=simulate): no real money */
-async function payFee(p) { await p.eval(`document.querySelector('[data-simulate]').click()`); await p.until("document.querySelector('.cn-done') || document.querySelector('.cn-track')"); await p.sleep(1200); }
+/** pays the booking fee on this page at the pretend provider (mock-beam/page.js): no real money. open: then the booking's page, as it is right after */
+async function payFee(p, { open = true } = {}) {
+  const ref = await p.eval(`return decodeURIComponent(location.hash.split('/')[2].split('?')[0])`);
+  await p.eval(`const post = (u, o) => fetch(u, { method: 'POST', ...o }), json = { 'content-type': 'application/json' }, nap = () => new Promise((ok) => setTimeout(ok, 500)); let url;
+    for (let i = 0; i < 20 && !url; i++) { url = (await post('/api/bookings/${ref}/pay', { headers: json, body: '{}' }).then((r) => r.json())).url; if (!url) await nap(); }
+    if (!url) throw new Error('no way to pay ${ref}');
+    await post(url, { headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'do=promptpay' });
+    for (let i = 0; i < 40; i++) { if ((await fetch('/api/bookings/${ref}/payment').then((r) => r.json())).status === 'confirmed') return; await nap(); }
+    throw new Error('paid, and never confirmed: ${ref}');`);
+  if (open) { await p.page(`#/trips/${ref}?new=1`, "document.querySelector('.cn-done') || document.querySelector('.cn-track')"); await p.sleep(500); }
+}
 async function book(p, o) { const ref = await hold(p, o); await payFee(p); return ref; }
 const setBooking = (ref, cols) => put((tx) => tx`update booking.bookings set ${tx(cols)} where ref_no = ${ref}`);
 /** the free-cancellation time is over, the rental still ahead */
@@ -172,7 +181,7 @@ session('extend', async (p) => {
   await shopSays(ref); await p.trip(ref); await p.s('e04-new-return');
   await manage(p); await open(7); await p.hl('[role=dialog] [data-ok]'); await p.s('e05-over'); await p.unhl();
   await p.click('[role=dialog] [data-ok]', null, 1200); await p.until(ON_PAY); await p.sleep(500); await p.s('e06-over-pay');
-  await p.eval(`document.querySelector('[data-simulate]').click()`); await p.until("location.hash.startsWith('#/trips/')"); await p.trip(ref); await p.until("document.querySelector('[data-parts]')");
+  await payFee(p, { open: false }); await p.trip(ref); await p.until("document.querySelector('[data-parts]')");
   await p.scrollTo('[data-parts]', null, 'center'); await p.s('e07-added');
 });
 

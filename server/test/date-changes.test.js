@@ -368,8 +368,8 @@ T('it cancels itself at the pick-up time with new dates given up before: one ref
   await change(b, at(30, 7)); await cant(b); await redate(b, 0, 5); await cancelUnanswered(w.worker);
   assert.deepEqual([(await w.row(b.ref)).status, await refund(b), await states(b)], ['cancelled', 15000, 'paid cancelled']);
 });
-T('C-0583 · the English email of a cancellation says what is owed back, and what is not', async () => {
-  for (const [late, said] of [[false, /Booking fee to be refunded: ฿90 \(not sent yet\)/], [true, /Booking fee: ฿90, not refunded/]]) {
+T('C-0583 · the English email of a cancellation says what is refunded, and what is not', async () => {
+  for (const [late, said] of [[false, /Booking fee refund: ฿90 \(pretended, no real money\)/], [true, /Booking fee: ฿90, not refunded/]]) {
     const b = await booked({ who: await w.newUser('en', { language: 'en' }) }); if (late) await freeIn(b, -1);
     assert.equal((await cancel(b)).status, 200);
     const [m] = await mails(b, 'email.booking_cancelled'), text = render(m.eventType, m.payload, SITE).text;

@@ -77,11 +77,11 @@ const givenBack = async (tx, b, input) => (input.who === 'guest' || b.cancelFree
 /** days past the free ones that had not begun are cancelled (0100): the rental ends when it did before them. The database gave their bikes
     back, moved the return time and wrote what is owed of their booking fee (never of another's) */
 async function cancelledPart(tx, b, { reason, notifyGuest, notifyShop }) {
-  const back = Number((await feeBack(tx, b.id))?.refund) || 0, extension = { days: b.rentalDays, was: b.returnAt, returnAt: b.pickAt, amount: b.totalAmount, partRef: b.refNo, removed: true };
-  await queueTeamMail(tx, 'part_added', b.rentalId, { guest: notifyGuest, shop: notifyShop, result: 'part_cancelled', cancelReason: reason, extension, guestOnly: { partRefund: back } });
+  const fee = await feeBack(tx, b.id), back = Number(fee?.refund) || 0, extension = { days: b.rentalDays, was: b.returnAt, returnAt: b.pickAt, amount: b.totalAmount, partRef: b.refNo, removed: true };
+  await queueTeamMail(tx, 'part_added', b.rentalId, { guest: notifyGuest, shop: notifyShop, result: 'part_cancelled', cancelReason: reason, extension, guestOnly: { partRefund: back, ...(fee?.pretend && { partPretend: true }) } });
   const first = await bookingDetail(tx, tx`b.id = ${b.rentalId}`);
-  if (notifyGuest) await guestBell(tx, first, [`ยกเลิกวันที่ต่อที่ ${shownName(b)} แล้ว`, `คืนรถ ${when(b.pickAt)} · ${reason}${back ? ` · ค่าจองที่ต้องคืนให้คุณ ${baht(back)}` : ''}`],
-    [`The added days at ${shownName(b, true)} are cancelled`, `Return ${when(b.pickAt, true)}${back ? ` · Booking fee to be refunded ${baht(back)}` : ''}`]);
+  if (notifyGuest) await guestBell(tx, first, [`ยกเลิกวันที่ต่อที่ ${shownName(b)} แล้ว`, `คืนรถ ${when(b.pickAt)} · ${reason}${back ? feeWords(fee, false) : ''}`],
+    [`The added days at ${shownName(b, true)} are cancelled`, `Return ${when(b.pickAt, true)}${back ? feeWords(fee, true) : ''}`]);
   if (notifyShop) await shopBell(tx, first, { th: [`ทีมงานยกเลิกวันที่ต่อของ ${first.refNo}`, `คืนรถ ${when(b.pickAt)} · ${reason}`], en: [`Our team cancelled the added days of ${first.refNo}`, `Return ${when(b.pickAt, true)}`] });
   return { fee: 0, trips: 0 };
 }

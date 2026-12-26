@@ -5,6 +5,7 @@ import { createApp } from '../app.js';
 import { connect } from '../db.js';
 import { forgetSettings } from '../lib/settings.js';
 import { PAY } from '../../src/pay-words.js';
+import { REFUND_TIME } from '../../src/data/refund-time.js';
 
 const ok = process.env.DATABASE_URL;
 const SITE = 'https://easyrent.example';
@@ -273,6 +274,8 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
       assert.deepEqual(page.map((q) => q.name).sort(), faqs.map((f) => (L === 'th' ? f.questionTh : f.questionEn)).sort());
       for (const q of page) assert.doesNotMatch(q.acceptedAnswer.text, /\]\(|\{[a-z_.]+\}/, 'no markup, no setting left unfilled');
       assert.equal((text.match(/<h3>/g) || []).length, faqs.length);
+      /* how long a refund takes comes from the one place it is written, in the page and in what search engines read */
+      assert.equal(text.split(REFUND_TIME[L].slice(0, 30)).length, 3, L); assert.ok(page.some((q) => q.acceptedAnswer.text === REFUND_TIME[L]), L);
       assert.doesNotMatch(text, /noindex|\{booking\./);
       assert.match(text, /href="https:\/\/easyrent\.example\/partner\/#\/join"/);
       for (const p of [`/${L}`, `/${L}/rent/chiang-mai`, `/${L}/rent/chiang-mai/old-city`, `/${L}/shop/nimman-wheels`]) assert.match((await get(p)).text, new RegExp(`href="/${L}/help"`), p);
