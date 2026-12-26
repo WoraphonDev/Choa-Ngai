@@ -57,7 +57,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
   mountPaymentWebhook(app, { pay, worker, partner, log, onKept: () => money?.nudge() });   // before any session: the provider signs what it sends
-  app.use('/api/*', session(authOf, partner));
+  app.use('/api/*', session(authOf, partner, { worker, log }));
   mountSites(app, partner);   // the shop's API answers on the shop site only
   mountShopSignIn(app, { partner, sql, worker, devLogin });   // and to a strong sign-in only: a passkey, or a code + the app
   mountShopText(app);   // no phone, LINE, email or link in what travellers see before booking (KickRent 3.6)

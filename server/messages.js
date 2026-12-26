@@ -1684,5 +1684,5 @@ export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:51
   const t = TEMPLATES[eventType];
   if (!t) throw Object.assign(new Error(`no template for ${eventType}`), { permanent: true });
   if (eventType.startsWith('email.') && !payload.to) throw Object.assign(new Error('no email address'), { permanent: true });
-  return t(payload, { ...ctx, shopUrl: shopHome(ctx) });
+  return t(payload, { ...ctx, shopUrl: `${shopHome(ctx)}${ctx.shop ? `?shop=${encodeURIComponent(ctx.shop)}` : ''}` });
 }

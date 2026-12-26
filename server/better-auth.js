@@ -26,6 +26,9 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
+import { ensureProfile } from './lib/profile.js';
+import { langFrom } from './lib/visitor-lang.js';
+export { langFrom };
 import { STRONG, tokenOf, tokensOf } from './admin/session.js';
 import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
@@ -59,16 +62,6 @@ const realEmail = (email) => (email && !/\.invalid$/i.test(email) ? email : null
    (FIX-12). → the user data to create */
 export const withTrustedEmail = (user) => (user?.email && user.emailVerified !== true && realEmail(user.email) && !user.phoneNumber
   ? { ...user, email: `unconfirmed-${randomUUID()}@social.invalid`, emailVerified: false } : user);
-
-/** The visitor's language for a code or a new account: the site's choice (the cn-lang cookie the web app sets),
-    else the browser's (Thai → th, anything else → en, as the site picks it). */
-export function langFrom(headers) {
-  const h = headers?.get ? headers : new Headers(headers || {});
-  const cookie = /(?:^|;\s*)cn-lang=(th|en)\b/.exec(h.get('cookie') || '')?.[1];
-  if (cookie) return cookie;
-  const accept = (h.get('accept-language') || '').trim().toLowerCase();
-  return !accept || accept.startsWith('th') ? 'th' : 'en';
-}
 
 /* Someone in core.users whose Better Auth row was made the other way (by phone, then by email, or the reverse)
    gets the missing half added to that row first, so Better Auth finds them instead of making a second user. */
@@ -410,8 +403,11 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     databaseHooks: {
       /* a session made to replace another (turning the authenticator app on swaps the session) keeps how that one was
          signed in and where: turning the app on is not a sign-in with it */
-      session: { create: { before: async (session, ctx) => ({ data: { ...session,
-        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } }) } },
+      session: { create: { before: async (session, ctx) => {
+        await ensureProfile(worker, session.userId, ctx?.headers);   // whichever way they signed in
+        return { data: { ...session,
+        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
+      } } },
       user: {
         create: {
           /* someone already in core.users keeps their id (and so their bookings) */

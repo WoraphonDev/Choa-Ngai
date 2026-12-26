@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { FIRST, notAPart } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
-import { hideContacts, refuseContact } from '../lib/shop-text.js';
+import { refuseContact } from '../lib/shop-text.js';
 import { body, CALENDAR_DAYS, day, parse, phone, plainName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { diffDays, MIN_DAY_PRICE } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
@@ -33,6 +33,7 @@ import { rulesRoutes } from './partner-rules.js';
 import { PickupIn, ReturnIn, handoverLog, recordPickup, recordReturn } from '../lib/handover.js';
 import { needFresh } from '../lib/reauth.js';
 import { forShop } from '../lib/contact.js';
+import { namesFor } from '../lib/guest-name.js';
 import { myBadge, SHOWN } from '../lib/shop-badge.js';
 import { settingsOf } from '../lib/settings.js';
 import { invoiceCheckoutOpen, pmsOpen } from '../lib/switches.js';
@@ -191,7 +192,10 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   /* ---------- bookings ---------- */
   /* bikes held while their booking fee is paid, and those whose time ran out in the last 7 days (0088). A shop reads no such booking
      (RLS): it gets the models, the days and times, and the name the traveller uses in the chat, and nothing to act on */
-  const holdsOf = async (tx, refNo = null, { ends = false } = {}) => (await tx`select * from booking.shop_holds(${refNo})`).map(({ continuesRef, expiresAt, ...h }) => ({ ...h, ...(continuesRef && { continuesRef }), ...(ends && expiresAt && { expiresAt }), customer: hideContacts(h.customer, 'guest') }));   // a number typed as the name, too
+  const holdsOf = async (tx, refNo = null, { ends = false } = {}) => {
+    const rows = await tx`select * from booking.shop_holds_of(${refNo})`, names = rows.length ? await namesFor(tx, (await tx`select app.shop_id() as id`)[0].id, rows.map((h) => h.customerId)) : null;
+    return rows.map(({ continuesRef, expiresAt, customerId, ...h }) => ({ ...h, ...(continuesRef && { continuesRef }), ...(ends && expiresAt && { expiresAt }), customer: names.get(customerId) ?? null }));
+  };
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
   /* ร้านแนะนำพลัส of a booking (0103): what the monthly invoice will have for it once the bikes are back; null with none, or when it never happened */
@@ -841,8 +845,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     (select coalesce(jsonb_object_agg(rs.aspect, rs.score), '{}') from booking.review_scores rs where rs.review_id = r.id) as aspects`;
   const named = async (tx, rows) => {
     const ids = [...new Set(rows.map((x) => x.customerId))];
-    const people = new Map((ids.length ? await tx`select * from app.shop_customers(${ids})` : []).map((u) => [u.id, u]));
-    return rows.map(({ customerId, ...x }) => ({ ...x, reviewer: people.get(customerId)?.displayName || null, countryCode: people.get(customerId)?.countryCode || null }));
+    const people = new Map((ids.length ? await tx`select * from app.shop_customers(${ids})` : []).map((u) => [u.id, u])), names = ids.length ? await namesFor(tx, (await tx`select app.shop_id() as id`)[0].id, ids) : people;
+    return rows.map(({ customerId, ...x }) => ({ ...x, reviewer: names.get(customerId) || null, countryCode: people.get(customerId)?.countryCode || null }));
   };
   r.get('/reviews', (c) => asShop(c, async (tx) => {
     const p = parse(z.object({ filter: z.enum(['all', 'unanswered']).default('all'),

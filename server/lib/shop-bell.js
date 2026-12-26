@@ -3,6 +3,7 @@
    each row to its owner. The links stay inside the shop's site (the function refuses others). */
 import { baht, bikes, when } from './notify.js';
 import { hideContacts } from './shop-text.js';
+import { namesFor } from './guest-name.js';
 
 /* a review or a question is a traveller's words to everyone: the bell, and its email, show it as the shop's page does */
 const typed = (event, text) => (['review', 'question'].includes(event) ? hideContacts(text, 'guest') : text);
@@ -25,7 +26,7 @@ export const myShortName = async (tx) => {
   return shortName(u?.displayName);
 };
 /** the signed-in traveller as this shop may name them in the chat: "Lin W." once a booking is confirmed, before it the first name alone */
-export const myChatName = async (tx, shopId) => shortName((await tx`select msg.chat_name(${shopId}, app.user_id()) as n`)[0].n);
+export const myChatName = async (tx, shopId, userId) => shortName((await namesFor(tx, shopId, [userId])).get(userId));
 export const clip = (text, n = 140) => (text && text.length > n ? `${text.slice(0, n - 1)}…` : text || '');
 
 /* what happened to a booking (b: bookingDetail after the change), by the same names as the emails (routes/customer.js MAIL) */
