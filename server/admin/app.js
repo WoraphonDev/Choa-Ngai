@@ -582,7 +582,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountAuditSearch(r, { db, as });   // ประวัติการแก้ไข: filters with counts and a search (audit-search.js, 0059)
 
   /* settings and the catalog (server/admin/master.js) */
-  mountMaster(r, { db, as, audit, adminOnly, storage });   // storage: a destination's cover photo (0076)
+  mountMaster(r, { db, as, audit, adminOnly, storage, tell, adminLink: adminOrigin ? `${adminOrigin}/admin/` : null });   // storage: a destination's cover photo (0076)
   mountContent(r, { db, as, audit, adminOnly, storage });   // คำถามที่พบบ่อย คู่มือจุดหมาย ผู้สนับสนุน โฆษณาของร้าน (content.js, 0063)
   mountChargeDrafts(r, { db, as, audit, adminOnly: adminRisky });
   mountBookingMoney(r, { db, as, audit, adminOnly: adminRisky, stripeFetch });

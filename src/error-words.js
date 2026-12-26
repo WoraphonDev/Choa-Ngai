@@ -8,6 +8,8 @@ import { shopTextName } from './data/shop-text.js';
 const thaiWhen = (iso) => (iso ? `${thaiDate(iso, { day: 'numeric', month: 'short' })} ${thaiClock(iso)}` : '');
 
 const WORDS = {
+  too_many_requests: () => T('ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่'),
+  team_unreachable: () => T('ส่งคำขอไม่สำเร็จ ตอนนี้ส่งถึงทีมงานไม่ได้ ลองใหม่ภายหลัง'),
   unavailable: () => T('ระบบขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่'),
   terms_changed: () => T('เงื่อนไขการยกเลิกเปลี่ยนไปแล้ว ยังไม่ได้ยกเลิก ตรวจยอดใหม่แล้วยืนยันอีกครั้ง'),
   choice_over: () => T('ถึงเวลารับรถแล้ว ระบบกำลังยกเลิกการจองนี้และบันทึกค่าจองที่ต้องคืนเต็มจำนวน'),

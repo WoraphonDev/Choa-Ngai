@@ -965,6 +965,17 @@ table('booking', 'extensions', 'คำขอเช่าต่อด้วยว
       footer='std', checks=[('later', 'return_at > from_at', ''), ('days', 'cardinality(held_days) = days and days = ceil(extract(epoch from return_at - from_at) / 86400)', ''), ('total', 'total_amount = rent_amount + addons_amount', ''), ('ended', "(status = 'waiting') = (ended_at is null)", ''), ('paper', "tax_invoice_id is null or status = 'accepted'", ''), ('over', 'case when over_days = 0 then over_return_at is null else over_return_at is not null and over_days = ceil(extract(epoch from over_return_at - return_at) / 86400) end', '')],
       status='มีแล้ว (migration 0099) · unique index: การจองละ 1 คำขอที่ waiting', rls=False, since='0099_extensions', manual=True)
 
+table('ads', 'rate_card_requests', 'คำขอเรทการ์ดโฆษณาจากหน้าสิทธิพิเศษ (0119) · ส่งอีเมลถึงทีมงานพร้อมกับที่เก็บ · ลูกค้าและร้านอ่านไม่ได้',
+      [ID()],
+      [F('user_id', 'uuid', '', 'FK', True, 'บัญชีที่ส่งคำขอ · Null = ไม่ได้เข้าสู่ระบบ', ref='core.users'),
+       F('brand', 'text', '', '', False, 'แบรนด์หรือบริษัท', check='length(btrim(brand)) between 1 and 120'),
+       F('contact_name', 'text', '', '', False, 'ชื่อผู้ติดต่อ', check='length(btrim(contact_name)) between 1 and 100'),
+       F('email', 'text', 254, '', False, 'อีเมลที่ทีมงานใช้ตอบกลับ ตัวพิมพ์เล็ก'),
+       F('phone', 'text', 30, '', True, 'เบอร์โทร (ไม่บังคับ)'),
+       F('message', 'text', 1000, '', True, 'สิ่งที่อยากได้ (ไม่บังคับ)')],
+      footer='std', indexes=[('email', 'created_at'), ('user_id',)],
+      source='server/routes/ad-requests.js', status='มีแล้ว (migration 0119)', rls=True, since='0119_rate_card_requests', manual=True)
+
 table('booking', 'request_keys', 'รหัสกันจองซ้ำของแต่ละคำขอจอง (0089) · ส่งซ้ำได้การจองเดิม รหัสเดิมเนื้อหาต่าง = ปฏิเสธ · ผูกกับบัญชีลูกค้า คนอื่นอ่านไม่ได้ · ลบหลัง 30 วัน (server/reminders.js)',
       [ID(), F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่ส่งคำขอ', ref='core.users')],
       [F('request_key', 'uuid', '', '', False, 'รหัสสุ่มที่เว็บสร้างต่อการกดยืนยัน 1 ครั้ง (header Idempotency-Key)'),
@@ -1457,7 +1468,11 @@ LATER = {
         F('shop_rules', 'jsonb', '', '', True, 'สำเนากฎของร้าน ณ วันจอง (shop.rules_json) ใช้ในอีเมล หน้าการจอง และค่าน้ำมัน/ค่าคืนช้าตอนรับคืน · Null = จองก่อนมีสำเนา ใช้กฎปัจจุบันของร้าน', since='0065_booking_rules'),
         F('arrival_note', 'text', 120, '', True, 'เที่ยวบินหรือเที่ยวเรือที่มาถึง (ไม่บังคับ) ใช้กับการส่งรถถึงที่พัก', since='0025_booking_addons_after')],
     ('core', 'users'): [
+        F('email_messages', 'boolean', '', '', False, 'รับอีเมลเมื่อร้านส่งข้อความในแชตแล้วยังไม่ได้อ่าน · ปิดได้ในบัญชี', default='true', since='0118_chat_mail'),
         F('email_trip_ideas', 'boolean', '', '', False, 'แนะนำทริปในจุดหมายที่เช่ารถ ในอีเมลเตือนก่อนวันรับรถ · ปิดได้ในบัญชี', default='true', since='0024_tours')],
+    ('msg', 'threads'): [
+        F('guest_mail_due', 'timestamptz', '', '', True, 'เวลาที่จะส่งอีเมลบอกลูกค้าถ้ายังไม่อ่าน = ข้อความแรกที่ยังไม่อ่านจากคนในร้าน + 10 นาที · Null = ไม่มีอะไรรอส่ง', since='0118_chat_mail'),
+        F('guest_mailed_at', 'timestamptz', '', '', True, 'ส่งอีเมลบอกลูกค้าแล้วเมื่อ · ไม่ส่งอีกจนกว่าลูกค้าจะเปิดอ่าน ซึ่งล้างช่องนี้', since='0118_chat_mail')],
     ('pms', 'connections'): [
         F('last_pull_at', 'timestamptz', '', '', True, 'ดึง GET /events ล่าสุดเมื่อไร (ใช้นับรอบ pull_interval_minutes)', since='0018_pms_server'),
         F('property_name', 'text', 150, '', True, 'ชื่อร้านในระบบ PMS (จาก GET /health)', since='0018_pms_server'),
