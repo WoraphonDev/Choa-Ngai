@@ -28,7 +28,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
     for (const [f, text] of Object.entries(FILES)) { mkdirSync(join(dir, 'dist', f, '..'), { recursive: true }); writeFileSync(join(dir, 'dist', f), text); }
     writeFileSync(join(dir, 'dist/csp.caddy'), caddyFile(csp({})));
     /* up: says which address it was asked for · broken: 500, as when the database does not answer · stuck: never answers */
-    api = http.createServer((q, r) => { if (mode === 'stuck') return; r.writeHead(mode === 'broken' ? 500 : 200, { 'content-type': 'text/html', 'cache-control': 'public, max-age=300' }); r.end(`API ${q.url}`); });
+    api = http.createServer((q, r) => { if (mode === 'stuck') return; r.writeHead(mode === 'broken' ? 500 : 200, { 'content-type': 'text/html', 'cache-control': 'no-cache', 'x-from': 'api' }); r.end(`API ${q.url}`); });
     await new Promise((ok) => { api.listen(0, '127.0.0.1', ok); });
     port = await freePort();
     writeFileSync(join(dir, 'Caddyfile'), read('deploy/Caddyfile').replaceAll('api:8787', `127.0.0.1:${api.address().port}`).replaceAll('/srv/dist', join(dir, 'dist')));
@@ -45,7 +45,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('/ and the pages for search engines come from the API, with what follows the ?', async () => {
-    for (const p of ['/', '/?lang=en&error=access_denied', '/th', '/en/', '/en/rent/pai/', '/th/rent/chiang-mai/old-city', '/en/shop/x', '/sitemap.xml', '/robots.txt', '/api/auth/callback/google?code=1', '/api/auth/callback/line?code=1', '/uploads/a.jpg'])
+    for (const p of ['/', '/?lang=en&error=access_denied', '/th', '/en/', '/en/rent/pai/', '/th/rent/chiang-mai/old-city', '/en/shop/x', '/th/help', '/en/help/', '/sitemap.xml', '/robots.txt', '/api/auth/callback/google?code=1', '/api/auth/callback/line?code=1', '/uploads/a.jpg'])
       assert.deepEqual([(await get(p)).status, (await get(p)).text], [200, `API ${p}`], p);
   });
 
@@ -71,7 +71,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('an address that is not there is a 404 with a page that leads home', async () => {
-    for (const p of ['/nope', '/th/nope', '/terms', '/en/rent', '/rent/pai', '/guide/nope', '/assets/gone.js', '/assets/', '/photos', '/.env', '/csp.caddy', '/404.html', '/index.php', '/fr']) {
+    for (const p of ['/nope', '/th/nope', '/terms', '/help', '/th/help/x', '/en/rent', '/rent/pai', '/guide/nope', '/assets/gone.js', '/assets/', '/photos', '/.env', '/csp.caddy', '/404.html', '/index.php', '/fr']) {
       const r = await get(p, { 'if-modified-since': new Date(Date.now() + 864e5).toUTCString() });
       assert.deepEqual([r.status, r.text, r.h['x-frame-options'], r.h['cache-control']], [404, 'MISSING', 'DENY', 'no-cache'], p);
     }

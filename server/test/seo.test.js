@@ -4,6 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { createApp } from '../app.js';
 import { connect } from '../db.js';
 import { forgetSettings } from '../lib/settings.js';
+import { PAY } from '../../src/pay-words.js';
 
 const ok = process.env.DATABASE_URL;
 const SITE = 'https://easyrent.example';
@@ -73,6 +74,7 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
       assert.equal(tag(r.text, /<title>([^<]+)/), 'Motorbike rental in Test Town · KickRent');
       assert.match(tag(r.text, /<meta name="description" content="([^"]+)"/), /^Rental shops in Test Town are joining/);
       assert.match(r.text, /No rental shop in Test Town takes bookings yet/);
+      assert.ok(r.text.includes(PAY.en.rule)); assert.doesNotMatch(r.text, /\d+ hours before/, 'no hours without a shop to ask');
       assert.doesNotMatch(r.text, /\b0 shops|from \/day|฿0|<h2>Rental shops in Test Town/);
       assert.match(r.text, /<meta name="robots" content="noindex, follow">/);
       const faq = ld(r.text).find((x) => x['@type'] === 'FAQPage').mainEntity.map((q) => q.name);
@@ -108,7 +110,8 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     for (const L of ['th', 'en']) { assert.match(r.text, new RegExp(`<a href="/${L}">`)); assert.equal((r.text.match(new RegExp(`href="/${L}/rent/`, 'g')) || []).length, 8); }
     assert.doesNotMatch(r.text, /\/zh|noindex/);
     assert.deepEqual(ld(r.text).map((x) => [x['@type'], x.name, x.url]), [['WebSite', 'KickRent', `${SITE}/`], ['Organization', 'KickRent', `${SITE}/`]]);
-    assert.match(r.text, /จ่ายค่าจองออนไลน์ตอนจอง/); assert.match(r.text, /pay the booking fee online/);
+    assert.match(r.text, /จ่ายค่าจองออนไลน์ตอนจอง/); assert.match(r.text, /pay the booking fee online/); assert.match(r.text, /ยืนยันทันทีเมื่อจ่ายค่าจอง/);
+    for (const L of ['th', 'en']) assert.match(r.text, new RegExp(`href="/${L}/help"`));
     assert.match(r.text, /src="\/main\.js"/, 'the app still starts');
     /* the three home pages name each other, and / for everyone else */
     for (const p of ['/', '/th', '/en']) {
@@ -121,7 +124,8 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
   it('/ has the same security headers and caching as /th', async () => {
     const [a, b] = await Promise.all(['/', '/th'].map(async (p) => Object.fromEntries((await app.request(p)).headers)));
     assert.deepEqual(a, b);
-    assert.equal(a['cache-control'], 'public, max-age=300');
+    for (const p of ['/', '/th', '/en', '/th/rent/chiang-mai', '/th/rent/chiang-mai/nimmanhaemin', '/en/rent/chiang-mai/chiang-mai-airport', '/en/shop/nimman-wheels'])
+      assert.equal((await app.request(p)).headers.get('cache-control'), 'no-cache', `${p}: a copy kept past a release would ask for files that are gone`);
     assert.equal(a['x-frame-options'], 'DENY');
   });
 
@@ -163,6 +167,85 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
       await adminDb`update shop.shops set review_score = ${was.reviewScore}, review_count = ${was.reviewCount} where slug = 'nimman-wheels'`;
       await adminDb.end();
     }
+  });
+
+  /* paying and cancelling (KickRent spec 3.3): the wording the team agreed, word for word */
+  const RULE = 'ตอนจองจ่ายออนไลน์เฉพาะค่าจอง ค่าเช่าและมัดจำจ่ายที่ร้านตอนรับรถ ยกเลิกก่อนเวลาที่ร้านกำหนด ได้ค่าจองคืนเต็มจำนวน หลังจากนั้นหรือไม่มารับรถ ไม่คืนค่าจอง ถ้าร้านจัดรถให้ไม่ได้ ย้ายร้านโดยใช้ค่าจองเดิมหรือรับคืนเต็มจำนวนได้';
+  const PAGES = ['/rent/chiang-mai', '/rent/chiang-mai/nimmanhaemin', '/rent/chiang-mai/chiang-mai-airport', '/rent/chiang-mai/arcade-bus-terminal', '/shop/nimman-wheels'];
+
+  it('a destination, a district, a place and a shop say what is paid when and until when the booking fee comes back', async () => {
+    assert.equal(PAY.th.rule, RULE);
+    for (const L of ['th', 'en', 'zh']) for (const p of PAGES) {
+      const { text } = await get(`/${L}${p}`);
+      assert.ok(text.includes(PAY[L].rule), L + p);
+      if (p.startsWith('/rent')) assert.equal(ld(text).find((x) => x['@type'] === 'FAQPage').mainEntity.filter((q) => q.acceptedAnswer.text.includes(PAY[L].rule)).length, 1, L + p);
+      assert.match(text, { th: /มัดจำ ฿[\d,]+/, en: /[Dd]eposit (of )?฿[\d,]+/, zh: /押金 ?฿?[\d,]*|฿[\d,]+ 押金/ }[L], `${L}${p}: the deposit`);
+      assert.doesNotMatch(text, /12 ?%/, 'the rate of the booking fee is not said');
+      /* confirmed only once the booking fee is paid, wherever it is said */
+      assert.doesNotMatch(text, /ยืนยันทันที(?!เมื่อจ่ายค่าจอง)|instant confirmation|confirmed at once|(?<!支付预订费后)即时确认/i, L + p);
+    }
+  });
+
+  it('the free hours are those of the shops on the page: one number when they agree, else from the least to the most', async () => {
+    const owner = asOwner(), before = await owner`select s.id, s.slug, s.cancel_notice_hours as h from shop.shops s join catalog.cities c on c.id = s.city_id where c.slug = 'chiang-mai' and s.status = 'active' and s.archived_at is null`;
+    const set = async (hours) => { for (const s of before) await owner`update shop.shops set cancel_notice_hours = ${hours[s.slug] ?? 24} where id = ${s.id}`; };
+    const says = async (p, words) => assert.ok((await get(p)).text.includes(words), `${p}: ${words}`);
+    try {
+      await set({});
+      await says('/th/rent/chiang-mai', 'ยกเลิกฟรีได้ถึง 24 ชั่วโมงก่อนเวลารับรถ ตอนจองจ่ายออนไลน์');
+      await says('/en/rent/chiang-mai/nimmanhaemin', 'You can cancel for free up to 24 hours before pick-up. When you book');
+      await set({ 'nimman-wheels': 48, 'doi-bigbike': 72 });
+      await says('/th/rent/chiang-mai', 'ยกเลิกฟรีได้ถึง 24–72 ชั่วโมงก่อนเวลารับรถ แล้วแต่ร้าน');
+      await says('/en/rent/chiang-mai/chiang-mai-airport', 'up to 24–72 hours before pick-up, depending on the shop.');
+      await says('/th/rent/chiang-mai/nimmanhaemin', 'ยกเลิกฟรีได้ถึง 24–48 ชั่วโมงก่อนเวลารับรถ แล้วแต่ร้าน');   // the third shop is too far to be on this page
+      await says('/th/shop/nimman-wheels', 'ยกเลิกฟรีได้ถึง 48 ชั่วโมงก่อนเวลารับรถ');
+      await set({ 'nimman-wheels': 0 });
+      await says('/en/shop/nimman-wheels', 'You can cancel for free until the pick-up time.');
+    } finally { for (const s of before) await owner`update shop.shops set cancel_notice_hours = ${s.h} where id = ${s.id}`; await owner.end(); }
+  });
+
+  it('a shop selling a plan without free cancellation, should one be opened again: the text is left out', async () => {
+    const was = process.env.SELL_PLANS;
+    try {
+      process.env.SELL_PLANS = 'nonref';
+      const [shop] = await sql`select s.slug from shop.shops s join shop.rate_plans p on p.shop_id = s.id where p.free_cancel_hours is null and p.is_active and p.archived_at is null and s.status = 'active' limit 1`;
+      assert.ok(shop, 'the demo has such a plan');
+      const { text } = await get(`/th/shop/${shop.slug}`);
+      assert.ok(!text.includes(RULE)); assert.match(text, /แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ \d+ ชั่วโมง/);
+    } finally { if (was === undefined) delete process.env.SELL_PLANS; else process.env.SELL_PLANS = was; }
+  });
+
+  it('the help page has every published question, its own address in each language, and links to it', async () => {
+    const faqs = await sql`select question_th, question_en from content.faqs where status = 'published' and archived_at is null and (shows_when is null or shows_when = 'payments_off')`;
+    for (const [L, other] of [['th', 'en'], ['en', 'th']]) {
+      const { status, text } = await get(`/${L}/help`);
+      assert.equal(status, 200);
+      assert.equal(tag(text, /<link rel="canonical" href="([^"]+)"/), `${SITE}/${L}/help`);
+      assert.ok(text.includes(`hreflang="${other}" href="${SITE}/${other}/help"`));
+      const page = ld(text).find((x) => x['@type'] === 'FAQPage').mainEntity;
+      assert.deepEqual(page.map((q) => q.name).sort(), faqs.map((f) => (L === 'th' ? f.questionTh : f.questionEn)).sort());
+      for (const q of page) assert.doesNotMatch(q.acceptedAnswer.text, /\]\(|\{[a-z_.]+\}/, 'no markup, no setting left unfilled');
+      assert.equal((text.match(/<h3>/g) || []).length, faqs.length);
+      assert.doesNotMatch(text, /noindex|\{booking\./);
+      assert.match(text, /href="https:\/\/easyrent\.example\/partner\/#\/join"/);
+      for (const p of [`/${L}`, `/${L}/rent/chiang-mai`, `/${L}/rent/chiang-mai/old-city`, `/${L}/shop/nimman-wheels`]) assert.match((await get(p)).text, new RegExp(`href="/${L}/help"`), p);
+    }
+    const map = (await get('/sitemap.xml')).text;
+    assert.match(map, /<loc>https:\/\/easyrent\.example\/th\/help<\/loc>/); assert.match(map, /<loc>https:\/\/easyrent\.example\/en\/help<\/loc>/);
+    assert.match((await get('/zh/help')).text, /<meta name="robots" content="noindex, follow">/);
+    assert.equal((await app.request('/en/help/')).headers.get('location'), '/en/help');
+  });
+
+  it('with no published question there is no help page, no link to it and no line in the sitemap; without the database it is an error', async () => {
+    const owner = asOwner(), ids = (await owner`select id from content.faqs where status = 'published' and archived_at is null`).map((x) => x.id);
+    try {
+      await owner`update content.faqs set status = 'draft' where id = any(${ids}::uuid[])`;
+      const r = await get('/th/help');
+      assert.equal(r.status, 404); assert.match(r.text, /noindex/); assert.match(r.text, /<a href="\/th">/);
+      for (const p of ['/', '/th', '/en/rent/chiang-mai', '/sitemap.xml']) assert.doesNotMatch((await get(p)).text, /\/help/, p);
+    } finally { await owner`update content.faqs set status = 'published' where id = any(${ids}::uuid[])`; await owner.end(); }
+    const gone = connect('postgres://nobody@127.0.0.1:1/none', { max: 1 });
+    try { assert.equal((await createApp({ sql: gone, auth: null, siteUrl: SITE, template: TEMPLATE, log: { error: () => {} } }).request('/th/help')).status, 500); } finally { await gone.end({ timeout: 0 }); }
   });
 
   it('every page has a picture for a shared link', async () => {
