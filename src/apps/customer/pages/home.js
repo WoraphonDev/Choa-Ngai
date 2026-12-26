@@ -41,7 +41,7 @@ export default {
   head: () => ({
     eyebrow: T('จองรถมอเตอร์ไซค์เช่า'),
     title: words().h1,
-    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
+    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
   }),
 
   body: () => {
@@ -61,7 +61,7 @@ export default {
         <div class="cn-hero__text">
           <span class="cn-hero__eyebrow">${icon('sparkle')}${T('ขี่เที่ยวแบบคนท้องถิ่น')}</span>
           <h2>${T('เช่ามอเตอร์ไซค์ที่')} <span class="gk-rot gk-rot--pill cn-hero__city" data-words="${(dests.length ? dests : CITIES).map((c) => C.esc(c.name)).join('|')}">${C.esc((dests[0] ?? CITIES[0])?.name || '')}</span><br>${T('ง่ายเหมือนจองที่พัก')}</h2>
-          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง')}</p>
+          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง')}</p>
         </div>
         <div class="cn-hero__stats">${opening ? `
           <div><b>${C.num(CITIES.length)}</b><small>${T('จุดหมาย·n')}</small></div>

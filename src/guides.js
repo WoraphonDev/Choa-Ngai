@@ -93,8 +93,6 @@ export function subFacts(sub) {
     delivery: shops.filter((s) => s.facilities.includes('delivery')).length,
     deliver: shops.filter((s) => deliversTo(sub, s)).length,
     nearest: near[0]?.km ?? null,
-    dmin: shops.length ? Math.min(...shops.map((s) => s.deposit)) : 0, dmax: shops.length ? Math.max(...shops.map((s) => s.deposit)) : 0,
-    cancel: shops.length ? Math.min(...shops.map((s) => s.cancelHours)) : 24,
   };
 }
 

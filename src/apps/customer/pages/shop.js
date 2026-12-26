@@ -237,7 +237,7 @@ function summaryHTML({ shop, s, days, avail, picked, money, q, unpriced }) {
       ${q ? `<b>${baht(q.payTotal)}</b><small>${T('รวมค่าจองแล้ว')} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
       ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}</div>` : ''}
     ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
-    <p class="cn-kr__ok">${icon('check')}${T('ยืนยันทันที')}</p></div>`;
+    <p class="cn-kr__ok">${icon('check')}${T('ยืนยันทันทีเมื่อจ่ายค่าจอง')}</p></div>`;
 }
 
 function tableHTML(shop, s, avail, sel, days) {
@@ -532,7 +532,7 @@ export default {
         ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p>${q ? `<p class="cn-reserve__total">${baht(q.payTotal)}</p><small>${daysText(days)} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
           ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}` : `<p class="cn-reserve__sum">${T('เลือกจำนวนรถที่ต้องการ แล้วกดจอง')}</p>`}
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
-        <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ราคารวมค่าจองแล้ว')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
+        <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันทีเมื่อจ่ายค่าจอง')}</li><li>${icon('check')}${T('ราคารวมค่าจองแล้ว')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
       </div>`;
       /* the bar at the foot: the picked bikes' own price per day and how many; before that, the shop's lowest price */
       bar?.update({
@@ -624,7 +624,7 @@ export default {
     /* phone and tablet: price and Book stay in reach while the summary is not (when: barShows above) */
     if (open.length) {
       bar = C.bookBar(el.querySelector('#cn-bookbar'), {
-        price: cheapest, unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันที'), open: false, below: 1000,
+        price: cheapest, unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันทีเมื่อจ่ายค่าจอง'), open: false, below: 1000,
         format: baht, onDates: () => box.open('dates', document.querySelector('.gk-bkbar__dates')), onBook: () => reserve(),
       });
       off.push(() => bar?.destroy());

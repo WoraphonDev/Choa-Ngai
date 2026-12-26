@@ -68,7 +68,7 @@ http://{$SITE_HOST} {
 		reverse_proxy api:8787
 	}
 	# the pages search engines and AI read, made by the API from the database (server/seo.js)
-	@seo path_regexp seo ^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+))?/?$
+	@seo path_regexp seo ^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+|help))?/?$
 	handle @seo {
 		reverse_proxy api:8787
 	}

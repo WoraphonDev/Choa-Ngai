@@ -84,7 +84,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
       'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" });
   });
   /* the pages search engines read: /, /th|en, /th|en/rent/<city>, /th|en/shop/<shop>, /sitemap.xml, /robots.txt (seo.js) */
-  app.route('/', seoRoutes(sql, { siteUrl, template, storage, log }));
+  app.route('/', seoRoutes(sql, { siteUrl, partnerUrl, template, storage, log }));
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((e, c) => {

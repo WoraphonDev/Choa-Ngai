@@ -5,6 +5,7 @@
      /th|en|zh/rent/<city>/<sub>       a district (shops within 3 km of its centre) or a place people arrive at (airport,
                                        pier, bus or railway station: the nearest shops, in a straight line) (0020)
      /th|en|zh/shop/<shop slug>        a shop: bikes and prices, facilities, what to know, reviews
+     /th|en|zh/help                    the questions people ask, from the database (content.faqs)
      /sitemap.xml  /robots.txt
    Each is the web app's own index.html with the page's <title>, description, canonical, hreflang, Open Graph and
    JSON-LD in <head>, and the page's text inside #app. In a browser the app then opens the same page (src/seo-path.js
@@ -20,7 +21,7 @@ import { metaTags, schema } from '@gecko-ui-kit/components';
 import { translate } from '../src/i18n/with-dicts.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
-import { SHOP_FIELDS, ranked } from './routes/public.js';
+import { SHOP_FIELDS, publishedFaqs, ranked } from './routes/public.js';
 import { byRecommended } from '../src/rank.js';
 import { hoursOf } from './lib/hours.js';
 import { dayPrices } from './lib/offers.js';
@@ -29,7 +30,12 @@ import { tipsWhere } from './routes/guides.js';
 import { mediaUrl } from './lib/storage.js';
 import { DISTRICT_KM, NEAREST_SHOPS, PLACE_KINDS } from '../src/data/guides.js';
 import { BRAND } from '../src/data/brand.js';
-import { TITLES, cityHead, homeHead, kmText as km1, shopHead, subHead } from '../src/seo-titles.js';
+import { PAY, cancelUntil, payAnswer, rangeOf } from '../src/pay-words.js';
+import { answerHtml, answerText, faqText } from '../src/data/faqs.js';
+import { shopHome } from './lib/partner-site.js';
+import { plansOpen } from './lib/switches.js';
+import { PAYMENTS } from './auth.js';
+import { TITLES, cityHead, helpHead, homeHead, kmText as km1, shopHead, subHead } from '../src/seo-titles.js';
 
 const LANGS = ['th', 'en', 'zh'];
 /* the headings of a tip (SECTIONS in src/data/places.js, kept short here so the server needs no client data) */
@@ -71,11 +77,11 @@ const dateIn = (L, d) => new Date(d).toLocaleDateString(LOCALE[L], { day: 'numer
 /* titles and headings are in src/seo-titles.js: the app shows the same ones */
 const W = {
   th: { ...TITLES.th,
-    rootText: 'เปรียบเทียบและจองมอเตอร์ไซค์เช่าจากร้านที่ผ่านการตรวจสอบ เห็นราคารวมก่อนจอง จ่ายค่าจองออนไลน์ตอนจอง และจ่ายค่าเช่าที่ร้านตอนรับรถ',
+    rootText: 'เปรียบเทียบและจองมอเตอร์ไซค์เช่าจากร้านที่ผ่านการตรวจสอบ เห็นราคารวมก่อนจอง จ่ายค่าจองออนไลน์ตอนจอง ยืนยันทันทีเมื่อจ่ายค่าจอง และจ่ายค่าเช่าที่ร้านตอนรับรถ',
     home: 'หน้าแรก',
-    homeDesc: 'เปรียบเทียบและจองมอเตอร์ไซค์เช่าจากร้านที่ผ่านการตรวจสอบใน {places} ยืนยันทันที เห็นราคารวมก่อนจอง',
+    homeDesc: 'เปรียบเทียบและจองมอเตอร์ไซค์เช่าจากร้านที่ผ่านการตรวจสอบใน {places} ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง',
     places: 'จุดหมายยอดนิยม', placeLine: '{shops} ร้าน · เริ่มต้น {from} ราคารวมสำหรับ 1 วัน',
-    areaDesc: 'เปรียบเทียบราคาเช่ามอเตอร์ไซค์{city}จาก {shops} ร้าน รถ {bikes} คัน เริ่มต้น {from}/วัน ดูรีวิวจริง ยืนยันทันที เห็นราคารวมก่อนจอง',
+    areaDesc: 'เปรียบเทียบราคาเช่ามอเตอร์ไซค์{city}จาก {shops} ร้าน รถ {bikes} คัน เริ่มต้น {from}/วัน ดูรีวิวจริง ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง',
     areaLead: '{shops} ร้านใน{city} มีรถให้เช่ารวม {bikes} คัน เริ่มต้น {from} ราคารวมสำหรับ 1 วัน',
     areaDescNone: 'ร้านเช่ามอเตอร์ไซค์ใน{city}กำลังเข้าร่วม เมื่อร้านแรกเปิด หน้านี้จะแสดงราคา จุดรับรถ และรีวิวจริง',
     areaLeadNone: 'ยังไม่มีร้านเช่าใน{city}ที่เปิดรับจอง ราคา จุดรับรถ และรีวิวจริงจะแสดงที่หน้านี้ทันทีที่ร้านแรกเปิด',
@@ -83,11 +89,12 @@ const W = {
     shopLine: '{area} · ห่างจาก{centre} {km} กม. · เริ่มต้น {from} ราคารวมสำหรับ 1 วัน', faq: 'คำถามที่พบบ่อย',
     qPrice: 'เช่ามอเตอร์ไซค์ใน{city}ราคาเท่าไร', aPrice: 'เริ่มต้น {from} เป็นราคารวมสำหรับ 1 วัน รวมค่าจองแล้ว รถสกู๊ตเตอร์ 110–125 ซีซี ถูกที่สุด เช่านานขึ้นได้ส่วนลด ราคาที่เห็นตอนจองคือราคาที่จ่าย',
     qDeposit: 'ต้องวางมัดจำเท่าไร', aDeposit: 'ร้านใน{city}เก็บมัดจำ {deposit} ต่อคันตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม',
+    aDepositNear: 'ร้านในหน้านี้เก็บมัดจำ {deposit} ต่อคันตอนรับรถ และคืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', helpLink: 'คำถามที่พบบ่อย: การจอง การจ่าย การยกเลิก และเอกสารรับรถ',
     qLicence: 'ต้องใช้ใบขับขี่แบบไหน', aLicence: 'ใบขับขี่รถจักรยานยนต์ไทย หรือใบขับขี่สากลประเภท A คู่กับใบขับขี่ตัวจริงจากประเทศของคุณ',
     nearby: 'จุดหมายอื่น',
     shopKind: 'ร้านเช่ามอเตอร์ไซค์',
-    shopDesc: 'เช่ามอเตอร์ไซค์กับ {name} ย่าน{area} {city}: {models} รุ่น เริ่มต้น {from}/วัน คะแนน {score} จาก {reviews} รีวิว จองออนไลน์ ยืนยันทันที',
-    shopDescNew: 'เช่ามอเตอร์ไซค์กับ {name} ย่าน{area} {city}: {models} รุ่น เริ่มต้น {from}/วัน จองออนไลน์ ยืนยันทันที',
+    shopDesc: 'เช่ามอเตอร์ไซค์กับ {name} ย่าน{area} {city}: {models} รุ่น เริ่มต้น {from}/วัน คะแนน {score} จาก {reviews} รีวิว จองออนไลน์ ยืนยันทันทีเมื่อจ่ายค่าจอง',
+    shopDescNew: 'เช่ามอเตอร์ไซค์กับ {name} ย่าน{area} {city}: {models} รุ่น เริ่มต้น {from}/วัน จองออนไลน์ ยืนยันทันทีเมื่อจ่ายค่าจอง',
     shopMeta: '{area}, {city} · ห่างจาก{centre} {km} กม. · เปิด {open}–{close} น.',
     rating: '{score} {word} · {n} รีวิว', book: 'ดูรถที่ว่างและจอง', about: 'เกี่ยวกับร้าน', since: 'เปิดร้านตั้งแต่ปี {year}',
     bikes: 'รุ่นรถและราคา', bikeLine: '{type} · {cc} ซีซี · {n} คัน · เริ่มต้น {from} ราคารวมสำหรับ 1 วัน', facilities: 'บริการของร้าน',
@@ -98,9 +105,9 @@ const W = {
     notFound: 'ไม่พบหน้านี้', notFoundText: 'ร้านหรือจุดหมายนี้อาจปิดไปแล้ว', backHome: 'กลับหน้าแรก',
     /* districts and places (0020) */
     guides: 'ย่านและสถานที่ใน{city}', districts: 'ย่าน', arrive: 'สนามบิน ท่าเรือ และสถานีขนส่ง',
-    districtDesc: 'ร้านเช่ามอเตอร์ไซค์ในรัศมี {km} กม. จาก{district} {city}: {shops} ร้าน รถ {bikes} คัน เริ่มต้น {from}/วัน ดูรีวิวจริง ยืนยันทันที เห็นราคารวมก่อนจอง',
-    districtLead: 'ร้านเช่าในรัศมี {km} กม. จาก{district} {shops} ร้าน รถ {bikes} คัน ราคารวมสำหรับ 1 วัน {min}–{max} ส่งรถถึงที่พักฟรี {delivery} ร้าน ทุกการจองยืนยันทันที',
-    placeDesc: 'ร้านเช่ามอเตอร์ไซค์ที่ใกล้{place}ที่สุด {shops} ร้าน ร้านที่ใกล้สุดห่าง {nearest} กม. เริ่มต้น {from}/วัน ยืนยันทันที เห็นราคารวมก่อนจอง',
+    districtDesc: 'ร้านเช่ามอเตอร์ไซค์ในรัศมี {km} กม. จาก{district} {city}: {shops} ร้าน รถ {bikes} คัน เริ่มต้น {from}/วัน ดูรีวิวจริง ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง',
+    districtLead: 'ร้านเช่าในรัศมี {km} กม. จาก{district} {shops} ร้าน รถ {bikes} คัน ราคารวมสำหรับ 1 วัน {min}–{max} ส่งรถถึงที่พักฟรี {delivery} ร้าน ทุกการจองยืนยันทันทีเมื่อจ่ายค่าจอง',
+    placeDesc: 'ร้านเช่ามอเตอร์ไซค์ที่ใกล้{place}ที่สุด {shops} ร้าน ร้านที่ใกล้สุดห่าง {nearest} กม. เริ่มต้น {from}/วัน ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง',
     placeLead: 'ร้านที่ใกล้{place}ที่สุด {shops} ร้าน ร้านที่ใกล้สุดห่าง {nearest} กม. เริ่มต้น {from} ราคารวมสำหรับ 1 วัน',
     deliverPort: '{n} ร้านมีบริการรับ-ส่งรถที่สนามบินหรือท่าเรือ', deliverStay: '{n} ร้านส่งรถถึงที่พักฟรี',
     straight: 'ระยะทั้งหมดเป็นเส้นตรงจาก{place} ระยะทางบนถนนไกลกว่านี้',
@@ -113,11 +120,11 @@ const W = {
     tipsH: 'เคล็ดลับจากร้านในพื้นที่', tipsLead: 'เขียนโดยร้านในพื้นที่ ทีมงาน {brand} ตรวจแล้ว', tipBy: '{shop} · ตรวจแล้ว {date}', source: 'แหล่งข้อมูล',
   },
   en: { ...TITLES.en,
-    rootText: 'Compare and book motorbike rentals from verified shops, with the total price shown before you book. You pay the booking fee online when you book, and the rental at the shop at pick-up.',
+    rootText: 'Compare and book motorbike rentals from verified shops, with the total price shown before you book. You pay the booking fee online when you book, your booking is confirmed as soon as you pay it, and you pay the rental at the shop at pick-up.',
     home: 'Home',
-    homeDesc: 'Compare and book motorbike rentals from verified shops in {places}. Instant confirmation, total price shown before you book.',
+    homeDesc: 'Compare and book motorbike rentals from verified shops in {places}. Confirmed as soon as you pay the booking fee, total price shown before you book.',
     places: 'Popular destinations', placeLine: '{shops} shops · from {from}, total price for 1 day',
-    areaDesc: 'Compare motorbike rental prices in {city} from {shops} shops and {bikes} bikes, from {from}/day. Real reviews, instant confirmation, total price shown before you book.',
+    areaDesc: 'Compare motorbike rental prices in {city} from {shops} shops and {bikes} bikes, from {from}/day. Real reviews, confirmed as soon as you pay the booking fee, total price shown before you book.',
     areaLead: '{shops} shops in {city} rent out {bikes} bikes between them, from {from} (total price for 1 day).',
     areaDescNone: 'Rental shops in {city} are joining. Once the first one opens, this page shows real prices, pick-up points and reviews.',
     areaLeadNone: 'No rental shop in {city} takes bookings yet. Real prices, pick-up points and reviews appear here as soon as the first shop opens.',
@@ -125,11 +132,12 @@ const W = {
     shopLine: '{area} · {km} km from {centre} · from {from}, total price for 1 day', faq: 'Common questions',
     qPrice: 'How much does it cost to rent a motorbike in {city}?', aPrice: 'From {from}, the total price for 1 day with the booking fee included. 110–125 cc scooters are the cheapest, and longer rentals get a discount. The price you see when you book is the price you pay.',
     qDeposit: 'How much is the deposit?', aDeposit: 'Shops in {city} take a deposit of {deposit} per bike at pick-up and return it in full when you bring the bike back in the same condition.',
+    aDepositNear: 'The shops on this page take a deposit of {deposit} per bike at pick-up and return it in full when you bring the bike back in the same condition.', helpLink: 'Questions and answers: booking, paying, cancelling and documents for pick-up',
     qLicence: 'What licence do I need?', aLicence: 'A Thai motorbike licence, or an International Driving Permit with category A together with your original licence from home.',
     nearby: 'Other destinations',
     shopKind: 'Motorbike rental shop',
-    shopDesc: 'Rent a motorbike from {name} in {area}, {city}: {models} models from {from}/day, rated {score} from {reviews} reviews. Book online with instant confirmation.',
-    shopDescNew: 'Rent a motorbike from {name} in {area}, {city}: {models} models from {from}/day. Book online with instant confirmation.',
+    shopDesc: 'Rent a motorbike from {name} in {area}, {city}: {models} models from {from}/day, rated {score} from {reviews} reviews. Book online, confirmed as soon as you pay the booking fee.',
+    shopDescNew: 'Rent a motorbike from {name} in {area}, {city}: {models} models from {from}/day. Book online, confirmed as soon as you pay the booking fee.',
     shopMeta: '{area}, {city} · {km} km from {centre} · Open {open}–{close}',
     rating: '{score} {word} · {n} reviews', book: 'See available bikes and book', about: 'About the shop', since: 'Open since {year}',
     bikes: 'Bikes and prices', bikeLine: '{type} · {cc} cc · {n} bikes · from {from}, total price for 1 day', facilities: 'What the shop offers',
@@ -139,9 +147,9 @@ const W = {
     reviews: 'Guest reviews', reviewsLead: 'Only from people who booked through {brand} and returned the bike', allShops: 'All shops in {city}',
     notFound: 'Page not found', notFoundText: 'This shop or destination may have closed.', backHome: 'Back to the home page',
     guides: 'Districts and places in {city}', districts: 'Districts', arrive: 'Airports, piers and stations',
-    districtDesc: 'Motorbike rental shops within {km} km of {district}, {city}: {shops} shops and {bikes} bikes from {from}/day. Real reviews, instant confirmation, total price shown before you book.',
-    districtLead: '{shops} rental shops within {km} km of {district} have {bikes} bikes between them, at a total price for 1 day of {min} to {max}. {delivery} deliver to where you stay for free. Every booking is confirmed at once.',
-    placeDesc: 'The {shops} motorbike rental shops nearest to {place}; the nearest is {nearest} km away. From {from}/day, instant confirmation, total price shown before you book.',
+    districtDesc: 'Motorbike rental shops within {km} km of {district}, {city}: {shops} shops and {bikes} bikes from {from}/day. Real reviews, confirmed as soon as you pay the booking fee, total price shown before you book.',
+    districtLead: '{shops} rental shops within {km} km of {district} have {bikes} bikes between them, at a total price for 1 day of {min} to {max}. {delivery} deliver to where you stay for free. Every booking is confirmed as soon as you pay the booking fee.',
+    placeDesc: 'The {shops} motorbike rental shops nearest to {place}; the nearest is {nearest} km away. From {from}/day, confirmed as soon as you pay the booking fee, total price shown before you book.',
     placeLead: 'The {shops} shops nearest to {place}: the nearest is {nearest} km away. From {from}, total price for 1 day.',
     deliverPort: '{n} shops offer airport and pier pick-up', deliverStay: '{n} shops deliver to where you stay for free',
     straight: 'All distances are in a straight line from {place}; by road they are longer.',
@@ -156,9 +164,9 @@ const W = {
   /* Chinese: a draft (machine-made, not checked by a translator yet). The pages stay noindex until seo.zh_reviewed. */
   zh: { ...TITLES.zh,
     home: '首页',
-    homeDesc: '比较并预订{places}经过审核的车行的摩托车，即时确认，预订前即可看到总价。',
+    homeDesc: '比较并预订{places}经过审核的车行的摩托车，支付预订费后即时确认，预订前即可看到总价。',
     places: '热门目的地', placeLine: '{shops} 家车行 · {from} 起，1 天总价',
-    areaDesc: '比较{city} {shops} 家车行、{bikes} 辆摩托车的租金，每天 {from} 起。真实评价，即时确认，预订前即可看到总价。',
+    areaDesc: '比较{city} {shops} 家车行、{bikes} 辆摩托车的租金，每天 {from} 起。真实评价，支付预订费后即时确认，预订前即可看到总价。',
     areaLead: '{city}的 {shops} 家车行共有 {bikes} 辆摩托车出租，1 天总价 {from} 起。',
     areaDescNone: '{city}的车行正在加入。第一家车行开业后，本页将显示真实价格、取车地点和评价。',
     areaLeadNone: '{city}暂无可预订的车行。第一家车行开业后，这里会立即显示真实价格、取车地点和评价。',
@@ -166,11 +174,12 @@ const W = {
     shopLine: '{area} · 距{centre} {km} 公里 · {from} 起，1 天总价', faq: '常见问题',
     qPrice: '在{city}租摩托车多少钱？', aPrice: '1 天总价 {from} 起，已含预订费。110–125cc 踏板车最便宜，租得越久越优惠。预订时看到的价格就是实付价格。',
     qDeposit: '押金多少？', aDeposit: '{city}的车行取车时收取每辆 {deposit} 押金，按原样还车后全额退还。',
+    aDepositNear: '本页车行取车时收取每辆 {deposit} 押金，按原样还车后全额退还。', helpLink: '常见问题：预订、付款、取消和取车证件',
     qLicence: '需要什么驾照？', aLicence: '泰国摩托车驾照，或含摩托车类别（A 类）的国际驾照，并携带本国驾照原件。',
     nearby: '其他目的地',
     shopKind: '摩托车租赁车行',
-    shopDesc: '在{city}{area}向 {name} 租摩托车：{models} 种车型，每天 {from} 起，{reviews} 条评价平均 {score} 分。在线预订，即时确认。',
-    shopDescNew: '在{city}{area}向 {name} 租摩托车：{models} 种车型，每天 {from} 起。在线预订，即时确认。',
+    shopDesc: '在{city}{area}向 {name} 租摩托车：{models} 种车型，每天 {from} 起，{reviews} 条评价平均 {score} 分。在线预订，支付预订费后即时确认。',
+    shopDescNew: '在{city}{area}向 {name} 租摩托车：{models} 种车型，每天 {from} 起。在线预订，支付预订费后即时确认。',
     shopMeta: '{area}，{city} · 距{centre} {km} 公里 · 营业时间 {open}–{close}',
     rating: '{score} {word} · {n} 条评价', book: '查看空车并预订', about: '关于车行', since: '{year} 年开业',
     bikes: '车型与价格', bikeLine: '{type} · {cc}cc · {n} 辆 · {from} 起，1 天总价', facilities: '车行服务',
@@ -180,9 +189,9 @@ const W = {
     reviews: '租客评价', reviewsLead: '仅来自通过 {brand} 预订并已还车的租客', allShops: '{city}的所有车行',
     notFound: '找不到页面', notFoundText: '该车行或目的地可能已关闭。', backHome: '返回首页',
     guides: '{city}的区域与交通站点', districts: '区域', arrive: '机场、码头和车站',
-    districtDesc: '{city}{district} {km} 公里内的摩托车租赁车行：{shops} 家车行、{bikes} 辆车，每天 {from} 起。真实评价，即时确认，预订前即可看到总价。',
-    districtLead: '{district} {km} 公里内有 {shops} 家车行、{bikes} 辆摩托车，1 天总价 {min}–{max}，其中 {delivery} 家免费送车到住处。预订即时确认。',
-    placeDesc: '距{place}最近的 {shops} 家摩托车租赁车行，最近的约 {nearest} 公里。每天 {from} 起，即时确认，预订前即可看到总价。',
+    districtDesc: '{city}{district} {km} 公里内的摩托车租赁车行：{shops} 家车行、{bikes} 辆车，每天 {from} 起。真实评价，支付预订费后即时确认，预订前即可看到总价。',
+    districtLead: '{district} {km} 公里内有 {shops} 家车行、{bikes} 辆摩托车，1 天总价 {min}–{max}，其中 {delivery} 家免费送车到住处。支付预订费后即时确认。',
+    placeDesc: '距{place}最近的 {shops} 家摩托车租赁车行，最近的约 {nearest} 公里。每天 {from} 起，支付预订费后即时确认，预订前即可看到总价。',
     placeLead: '距{place}最近的 {shops} 家车行，最近的约 {nearest} 公里，1 天总价 {from} 起。',
     deliverPort: '{n} 家车行提供机场和码头取还车', deliverStay: '{n} 家车行免费送车到住处',
     straight: '所有距离均为距{place}的直线距离，实际路程更远。',
@@ -195,6 +204,12 @@ const W = {
     tipsH: '当地车行的建议', tipsLead: '由当地车行撰写，{brand} 团队已审核', tipBy: '{shop} · 审核于 {date}', source: '来源',
   },
 };
+
+/** what to say about paying and cancelling at these shops; null where one sells a plan the text is not true of (src/pay-words.js) */
+const payFor = (L, shops) => (shops.some((s) => s.noFreePlan) ? null : [PAY[L].q, payAnswer(L, shops.map((s) => s.cancelNoticeHours))]);
+/** true of a shop that sells a plan without free cancellation: only while such a plan is open (lib/switches.js) */
+const NO_FREE_PLAN = (tx) => (plansOpen().includes('nonref') ? tx`exists (select 1 from shop.rate_plans rp where rp.shop_id = s.id and rp.is_active and rp.archived_at is null and rp.free_cancel_hours is null)` : tx`false`);
+const depositOf = (shops) => rangeOf(shops.map((s) => Number(s.depositPerBike)).filter((d) => d > 0), baht);
 
 /** ' · 9.2 Superb · 31 reviews' after a shop's name; nothing while nobody has reviewed it */
 const ratingOf = (L, s) => (s.reviewCount ? ` · ${esc(fill(W[L].rating, { score: Number(s.reviewScore).toFixed(1), word: scoreWord(Number(s.reviewScore), L), n: s.reviewCount }))}` : '');
@@ -232,7 +247,7 @@ const country = (code, L) => { try { return code ? new Intl.DisplayNames([L], { 
 /** the cover photo of a destination (catalog.cities c) */
 const CITY_PHOTO = (tx) => tx`(select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id where cp.city_id = c.id and cp.archived_at is null and md.archived_at is null order by cp.sort_order, cp.created_at desc limit 1)`;
 
-export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = pageTemplate(), storage = null, log = console } = {}) {
+export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = pageTemplate(), storage = null, log = console, partnerUrl } = {}) {
   const r = new Hono();
   const site = siteUrl.replace(/\/$/, '');
   const abs = (p) => (!p ? undefined : /^https?:\/\//.test(p) ? p : `${site}${p.startsWith('/') ? '' : '/'}${p}`);   // a bucket's address is whole already
@@ -306,6 +321,9 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       <br><span class="cn-ssr__muted">${esc(fill(W[L].tipBy, { shop: inLang(L, t.shopNameTh, t.shopNameEn), date: dateIn(L, t.reviewedAt) }))}</span>`))}`);
   /* every destination, with shops yet or not: its page is there, and says so */
   const cityLink = (L, p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(W[L].rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a>`;
+  /* the questions of the help page that have words in this language, for the way people pay now; none: no page, and no link to one */
+  const faqsIn = async (tx, L) => (await publishedFaqs(tx)).filter((f) => (L === 'th' || f.questionEn || (L === 'zh' && f.questionZh)) && (!f.showsWhen || f.showsWhen === (PAYMENTS ? 'payments_on' : 'payments_off')));
+  const helpLink = async (tx, L) => ((await faqsIn(tx, L)).length ? `<p><a href="/${L}/help">${esc(W[L].helpLink)}</a></p>` : '');
   const subLine = (L, x) => `<a href="/${L}/rent/${x.citySlug}/${x.slug}">${esc(fill(x.kind === 'district' ? W[L].districtH : W[L].placeH,
     { district: inLang(L, x.nameTh, x.nameEn, x.nameZh), place: inLang(L, x.nameTh, x.nameEn, x.nameZh), city: '' }).replace(/[,\s]+$/, ''))}</a>`;   // on a page about the city: its name, and the comma before it, left out
 
@@ -327,8 +345,9 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       return await withCtx(sql, {}, async (tx) => {
         const [all, settings] = await Promise.all([places(tx), settingsOf(tx)]);
         const { title, h1 } = homeHead(null);
+        const help = { th: await helpLink(tx, 'th'), en: await helpLink(tx, 'en') };
         const part = (L) => `<section lang="${HREFLANG[L]}"><h2><a href="/${L}">${esc(TITLES[L].homeTitle)}</a></h2><p>${esc(W[L].rootText)}</p>
-      ${list(all.map((p) => cityLink(L, p)))}</section>`;
+      ${list(all.map((p) => cityLink(L, p)))}${help[L]}</section>`;
         return send(c, 'th', metaTags({ title, siteName: BRAND, description: `${W.th.rootText} ${W.en.rootText}`, canonical: `${site}/`, alternates: alternates('', settings),
           image: { src: abs(OG_IMAGE), width: 1200, height: 630, alt: BRAND }, jsonld: [
             schema.website({ name: BRAND, url: `${site}/` }),
@@ -350,7 +369,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const description = fill(w.homeDesc, { places: names.join(L === 'th' ? ' ' : L === 'zh' ? '、' : ', ') });
     const { title, h1 } = homeHead(L);
     const body = `<h1>${esc(h1)}</h1><p class="cn-ssr__muted">${esc(description)}</p>
-      <h2>${esc(w.places)}</h2>${list(all.map((p) => `${cityLink(L, p)}${p.shops ? ` · ${esc(fill(w.placeLine, { shops: p.shops, from: dayBaht(prices.of(p.shopIds).from) }))}` : ''}`))}`;
+      <h2>${esc(w.places)}</h2>${list(all.map((p) => `${cityLink(L, p)}${p.shops ? ` · ${esc(fill(w.placeLine, { shops: p.shops, from: dayBaht(prices.of(p.shopIds).from) }))}` : ''}`))}${await helpLink(tx, L)}`;
     return send(c, L, head(L, settings, { title, description, path: '' }), body);
   }));
 
@@ -362,7 +381,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       from catalog.cities c where c.slug = ${c.req.param('slug')} and c.archived_at is null`;
     if (!city) return missing(c, L);
     const [typed, types, all, settings, subs, tips] = await Promise.all([
-      tx`select ${SHOP_FIELDS(tx)},
+      tx`select ${SHOP_FIELDS(tx)}, ${NO_FREE_PLAN(tx)} as no_free_plan,
             (select coalesce(sum(f.units), 0)::int from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as bikes
          from shop.shops s join catalog.cities c on c.id = s.city_id
          where s.city_id = ${city.id} and s.status = 'active' and s.archived_at is null
@@ -384,14 +403,13 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const open = shops.filter((s) => s.fromPrice != null);
     const bikes = shops.reduce((n, s) => n + s.bikes, 0);
     const from = open.length ? baht(Math.min(...open.map((s) => Number(s.fromPrice)))) : '';
-    const deposits = shops.map((s) => Number(s.depositPerBike)).filter((d) => d > 0);
-    const deposit = deposits.length ? (Math.min(...deposits) === Math.max(...deposits) ? baht(Math.min(...deposits)) : `${baht(Math.min(...deposits))}–${baht(Math.max(...deposits))}`) : null;
+    const deposit = depositOf(shops);
     const v = { city: name, shops: shops.length, bikes, from, deposit };
     /* no bikes for rent yet (a new destination, or launch day): said once, without "0 shops from /day" */
     const none = !open.length;
     const { title, h1 } = cityHead(L, { city: name, shops: shops.length, from: none ? null : Math.min(...open.map((s) => Number(s.fromPrice))) / 100 });
     const path = `/rent/${city.slug}`, description = fill(none ? w.areaDescNone : w.areaDesc, v);
-    const faq = [...(none ? [] : [[w.qPrice, w.aPrice]]), ...(deposit ? [[w.qDeposit, w.aDeposit]] : []), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
+    const faq = [...(none ? [] : [[w.qPrice, w.aPrice]]), ...(deposit ? [[w.qDeposit, w.aDeposit]] : []), ...[payFor(L, shops)].filter(Boolean), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
     const districts = subs.filter((x) => x.kind === 'district'), arrive = subs.filter((x) => x.kind !== 'district');
     const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, v)]])}
@@ -406,7 +424,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
         ${arrive.length ? `<h3>${esc(w.arrive)}</h3>${list(arrive.map((x) => subLine(L, x)))}` : ''}` : ''}
       ${tipsHtml(L, tips)}
       <h2>${esc(w.faq)}</h2>${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}
-      <h2>${esc(w.nearby)}</h2>${list(all.filter((p) => p.slug !== city.slug && p.shops).map((p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a>`))}`;
+      <h2>${esc(w.nearby)}</h2>${list(all.filter((p) => p.slug !== city.slug && p.shops).map((p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(w.rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a>`))}${await helpLink(tx, L)}`;
     const url = `${site}/${L}${path}`;
     return send(c, L, head(L, settings, { title, description, path, image: cityPhoto, noindex: bikes < settings['seo.index_min'], jsonld: [
       schema.breadcrumbs([[BRAND, `${site}/${L}`], [fill(w.rentIn, v), url]]),
@@ -428,7 +446,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     if (!sub) return missing(c, L);
     const point = district ? tx`(select centre_point from catalog.districts where id = ${sub.id})` : tx`(select point from catalog.places where id = ${sub.id})`;
     const [typed, settings, subs, tips] = await Promise.all([
-      tx`select ${SHOP_FIELDS(tx)}, round(st_distance(s.location, ${point})::numeric) as m,
+      tx`select ${SHOP_FIELDS(tx)}, ${NO_FREE_PLAN(tx)} as no_free_plan, round(st_distance(s.location, ${point})::numeric) as m,
             (select coalesce(sum(f.units), 0)::int from shop.fleet_lines f where f.shop_id = s.id and f.is_on_sale and f.archived_at is null) as bikes
          from shop.shops s join catalog.cities c on c.id = s.city_id
          where s.city_id = ${city.id} and s.status = 'active' and s.archived_at is null
@@ -458,12 +476,13 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const { title, h1 } = subHead(L, { district: !!district, name: subName, city: cityName, shops: near.length, metres: near[0]?.m,
       from: open.length ? Math.min(...open.map((s) => Number(s.fromPrice))) / 100 : null });
     const description = open.length ? fill(district ? w.districtDesc : w.placeDesc, v) : fill(w.noShops, v);
+    const deposit = depositOf(near), money = [...(deposit ? [[w.qDeposit, w.aDepositNear]] : []), payFor(L, near)].filter(Boolean);
     const faq = (district
-      ? [[w.qPriceNear, w.aPriceNear], [w.qDelivery, w.aDelivery], [w.qLicence, w.aLicence]]
+      ? [[w.qPriceNear, w.aPriceNear], ...money, [w.qDelivery, w.aDelivery], [w.qLicence, w.aLicence]]
       : [[w.qNearest, w.aNearest],
          ...(sub.kind === 'airport' || sub.kind === 'pier' ? [[w.qPort, port.length ? w.aPortYes : w.aPortNo]] : []),
-         [w.qPriceNear, w.aPriceNear], [w.qLicence, w.aLicence]])
-      .map(([q, a]) => [fill(q, v), fill(a, { ...v, n: port.length, names: port.map((s) => inLang(L, s.nameTh, s.nameEn)).join(L === 'zh' ? '、' : ', ') })]);
+         [w.qPriceNear, w.aPriceNear], ...money, [w.qLicence, w.aLicence]])
+      .map(([q, a]) => [fill(q, v), fill(a, { ...v, deposit, n: port.length, names: port.map((s) => inLang(L, s.nameTh, s.nameEn)).join(L === 'zh' ? '、' : ', ') })]);
     const others = subs.filter((x) => x.slug !== sub.slug);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
     const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, v), `/${L}/rent/${city.slug}`], [subName]])}
@@ -476,7 +495,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       ${tipsHtml(L, tips)}
       <h2>${esc(w.faq)}</h2>${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}
       ${others.length ? `<h2>${esc(fill(w.guides, v))}</h2>${list(others.map((x) => subLine(L, x)))}` : ''}
-      <p><a href="/${L}/rent/${city.slug}">${esc(fill(w.allShops, v))}</a></p>`;
+      <p><a href="/${L}/rent/${city.slug}">${esc(fill(w.allShops, v))}</a></p>${await helpLink(tx, L)}`;
     /* the place itself: an airport, a pier or a station (schema.org types), or a district (Place) */
     const where = {
       '@context': 'https://schema.org', '@type': kind?.schema || 'Place', '@id': `${site}/rent/${city.slug}/${sub.slug}#place`, name: subName,
@@ -496,7 +515,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
   r.get(`/:lang{th|en|zh}/shop/:slug{${SLUG}}`, (c) => withCtx(sql, {}, async (tx) => {
     const L = c.req.param('lang'), w = W[L];
     const [typed] = await tx`
-      select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.address, s.established_year,
+      select ${SHOP_FIELDS(tx)}, ${NO_FREE_PLAN(tx)} as no_free_plan, s.description_th, s.description_en, s.address, s.established_year,
              c.slug as city_slug, c.name_en as city_name_en, c.name_zh as city_name_zh, c.centre_name_en
       from shop.shops s join catalog.cities c on c.id = s.city_id
       where s.slug = ${c.req.param('slug')} and s.status = 'active' and s.archived_at is null`;
@@ -538,13 +557,13 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       <h2>${esc(w.know)}</h2>
       ${list([
         Number(shop.depositPerBike) > 0 && fill(w.deposit, { deposit: baht(shop.depositPerBike) }),
-        shop.cancelNoticeHours != null && fill(w.cancel, { h: shop.cancelNoticeHours }),
+        ...(shop.noFreePlan ? [fill(w.cancel, { h: shop.cancelNoticeHours })] : [cancelUntil(L, [shop.cancelNoticeHours]), PAY[L].rule]),
         w.allIn, w.docs,
       ].filter(Boolean).map(esc))}
       ${shop.reviewCount ? `<h2>${esc(w.reviews)}</h2><p class="cn-ssr__muted">${esc(fill(w.reviewsLead, { brand: BRAND }))}</p>
         ${list(aspects.map((a) => `${esc(word(L, ASPECT[a.aspect] || a.aspect))}: <b>${Number(a.score).toFixed(1)}</b>`))}
         ${list(reviews.map((rv) => `<b>${esc(rv.reviewer)}</b>${rv.countryCode ? ` · ${esc(country(rv.countryCode, L))}` : ''} · ${Number(rv.score).toFixed(1)}${rv.body ? `<blockquote>${esc(rv.body)}</blockquote>` : ''}`))}` : ''}
-      <p><a href="/${L}/rent/${shop.citySlug}">${esc(fill(w.allShops, { city }))}</a></p>`;
+      <p><a href="/${L}/rent/${shop.citySlug}">${esc(fill(w.allShops, { city }))}</a></p>${await helpLink(tx, L)}`;
     const business = {
       '@context': 'https://schema.org', '@type': 'AutoRental', '@id': `${site}/shop/${shop.slug}#shop`,
       name, alternateName: L === 'th' ? shop.nameEn : shop.nameTh, url, description: about || description,
@@ -562,6 +581,25 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     ] }), body);
   }));
 
+  /* the help page: the published questions of content.faqs (0063) in their groups, the ones the app shows at #/help. With no question in
+     this language there is no such page: a 404, never an empty 200 */
+  r.get(`/:lang{th|en|zh}/help`, (c) => withCtx(sql, {}, async (tx) => {
+    const L = c.req.param('lang');
+    const [faqs, settings] = await Promise.all([faqsIn(tx, L), settingsOf(tx)]);
+    if (!faqs.length) return missing(c, L);
+    const { title, h1, lead } = helpHead(L), path = '/help', url = `${site}/${L}${path}`;
+    const linkTo = (app, route) => (app === 'partner' ? `${shopHome({ siteUrl: site, partnerUrl })}${route ? `#/${route}` : ''}` : `/#/${route}`);
+    const groups = [...new Set(faqs.map((f) => f.groupCode))].map((code) => faqs.filter((f) => f.groupCode === code));
+    const body = `${crumbs([[BRAND, `/${L}`], [h1]])}
+      <h1>${esc(h1)}</h1><p class="cn-ssr__muted">${esc(lead)}</p>
+      ${groups.map((g) => `<h2>${esc(inLang(L, g[0].groupTh, g[0].groupEn, g[0].groupZh))}</h2>${g.map((f) => `<h3>${esc(faqText(f, L, 'question'))}</h3>${answerHtml(faqText(f, L, 'answer'), linkTo, settings)}`).join('')}`).join('')}
+      <p><a href="/${L}">${esc(W[L].backHome)}</a></p>`;
+    return send(c, L, head(L, settings, { title, description: lead, path, jsonld: [
+      schema.breadcrumbs([[BRAND, `${site}/${L}`], [h1, url]]),
+      schema.faq(faqs.map((f) => ({ q: faqText(f, L, 'question'), a: answerText(faqText(f, L, 'answer'), settings) }))),
+    ] }), body);
+  }));
+
   /* the sitemap lists th and en (and zh once seo.zh_reviewed is on), each with its other languages; a destination,
      district or place with fewer bikes than seo.index_min stays out (its page is noindex) */
   r.get('/sitemap.xml', (c) => withCtx(sql, {}, async (tx) => {
@@ -571,7 +609,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       settingsOf(tx),
       reach(tx),
     ]);
-    const langs = langsOf(settings), min = settings['seo.index_min'];
+    const langs = langsOf(settings), help = (await Promise.all(langs.map((L) => faqsIn(tx, L)))).every((x) => x.length), min = settings['seo.index_min'];
     const entry = (path, changed) => langs.map((L) => `<url><loc>${site}/${L}${path}</loc>${changed ? `<lastmod>${new Date(changed).toISOString().slice(0, 10)}</lastmod>` : ''}${
       langs.map((x) => `<xhtml:link rel="alternate" hreflang="${HREFLANG[x]}" href="${site}/${x}${path}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${path ? `${site}/en${path}` : `${site}/`}"/></url>`).join('\n');
     /* / itself, beside the home page of each language; and the picture guide (public/guide/), in Thai only */
@@ -581,7 +619,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     c.header('cache-control', 'public, max-age=3600');
     return c.body(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${[root, entry(''), guide, ...all.filter((p) => p.bikes >= min).map((p) => entry(`/rent/${p.slug}`)),
+${[root, entry(''), guide, ...(help ? [entry('/help')] : []), ...all.filter((p) => p.bikes >= min).map((p) => entry(`/rent/${p.slug}`)),
    ...subs.filter((x) => x.bikes >= min).map((x) => entry(`/rent/${x.citySlug}/${x.slug}`)),
    ...shops.map((s) => entry(`/shop/${s.slug}`, s.changed))].join('\n')}
 </urlset>`);
