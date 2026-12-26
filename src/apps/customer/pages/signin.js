@@ -8,9 +8,10 @@ import { mountSignIn, needsLogin, signInMethods } from '../../../login.js';
 import { wayIn } from '../../../page-words.js';
 import { icon, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { pageAfter } from '../../../next-page.js';
 
 /* only a route inside the app (as signup.js): the link below is HTML */
-const nextOf = (route) => { const n = route?.query?.get('next') || ''; return /^#\/[\w/?=&%.-]*$/.test(n) && !/^#\/sign(in|up)/.test(n) ? n : ''; };
+const nextOf = (route) => pageAfter(route?.query?.get('next'));
 
 export default {
   head: () => ({ title: T('เข้าสู่ระบบ') }),

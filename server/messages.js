@@ -9,7 +9,7 @@ import { shopHome } from './lib/partner-site.js';
 import { ruleLines } from '../src/data/rules.js';
 import { lineHref } from '../src/data/shop-contact.js';
 import { translate } from '../src/i18n/with-dicts.js';
-import { payoutsOpen } from './lib/switches.js';
+import { payoutsOpen, plansOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
 import { withShopWord } from '../src/data/shop-word.js';
@@ -17,6 +17,9 @@ import { withShopWord } from '../src/data/shop-word.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
 const baht = (satang) => `฿${(Number(satang || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`;
+/** a booked bike's plan by name, or '' for the only one sold, as planWord on the pages (src/ui.js): named again once another opens. An email
+    queued before the code was kept with it has the name alone, and says it */
+const planWord = (i) => (i.planCode === 'flex' && plansOpen().length === 1 ? '' : i.plan || '');
 const langOf = (p) => (p?.lang === 'en' ? 'en' : 'th');
 const INTL = { th: 'th-TH-u-ca-gregory', en: 'en-GB' };
 const fmt = (L, o) => new Intl.DateTimeFormat(INTL[L], { timeZone: 'Asia/Bangkok', ...o });
@@ -146,7 +149,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
   /* more days agreed to after pick-up (0099): p.days counts them, the booking's own lines and total do not */
   const extra = p.extended || null, added = p.added || null, sum = p.total + (fee?.amount ?? 0) + (extra?.amount ?? 0) + (added?.amount ?? 0);
   const money = [
-    ...p.items.map((i) => [`${esc(i.qty)} × ${esc(i.model)}<br><span style="font-size:12px">${esc(i.plan)} · ${esc(w.days(extra?.booked ?? p.days - (added?.days ?? 0)))}</span>`, baht(i.amount)]),
+    ...p.items.map((i) => [`${esc(i.qty)} × ${esc(i.model)}<br><span style="font-size:12px">${planWord(i) ? `${esc(planWord(i))} · ` : ''}${esc(w.days(extra?.booked ?? p.days - (added?.days ?? 0)))}</span>`, baht(i.amount)]),
     ...p.addons.map((a) => [esc(a.name), baht(a.amount)]),
     p.discount > 0 && [w.discount, `−${baht(p.discount)}`],
     ...(fee ? [[w.rentAtShop, baht(p.total)], [`${w.feePaid}${saved ? `<br><span style="font-size:12px">${esc(saved)}</span>` : ''}`, baht(fee.amount)]] : []),
@@ -285,7 +288,7 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
     '',
     `${cancelled ? w.pickOld : w.pick}: ${when(p.pickAt, L)}`,
     `${cancelled ? w.retOld : w.ret}: ${when(p.returnAt, L)} (${w.days(p.days)})`,
-    `${w.bikes}: ${p.items.map((i) => `${i.qty} × ${i.model} (${i.plan})`).join(', ')}`,
+    `${w.bikes}: ${p.items.map((i) => `${i.qty} × ${i.model}${planWord(i) ? ` (${planWord(i)})` : ''}`).join(', ')}`,
     ...p.addons.map((x) => `${w.addon}: ${x.name} ${baht(x.amount)}`),
     p.delivery && `${w.deliver}: ${p.delivery}`,
     p.delivery && p.arrival && `${w.arrival}: ${p.arrival}`,
@@ -312,7 +315,7 @@ function shopMail(p, { shopUrl }, { subject, preheader, headline, intro, news = 
         [w.licenceLabel, `${g.licence === 'none' ? `<b style="color:#b3261e">${esc(LICENCE.none)}</b>` : esc(LICENCE[g.licence] || g.licence)}${g.country ? ` · ${esc(g.country)}` : ''}`]])
       + heading(cancelled ? w.headCancelled : w.headWhen)
       + pairs([[w.pick, when(p.pickAt, L)], [w.ret, `${when(p.returnAt, L)} · ${esc(w.days(p.days))}`],
-        ...p.items.map((i) => [w.bikes, `${esc(i.qty)} × ${esc(i.model)}<br><span style="font-size:12px;color:${MUTED}">${esc(i.plan)}</span>`]),
+        ...p.items.map((i) => [w.bikes, `${esc(i.qty)} × ${esc(i.model)}${planWord(i) ? `<br><span style="font-size:12px;color:${MUTED}">${esc(planWord(i))}</span>` : ''}`]),
         ...p.addons.map((x) => [w.addon, `${esc(x.name)} · ${baht(x.amount)}`]),
         p.delivery && [w.deliver, `<b>${esc(p.delivery)}</b>`], p.delivery && p.arrival && [w.arrival, esc(p.arrival)], p.request && [w.request, esc(p.request)]])
       + heading(cancelled ? w.headMoney : w.headCollect)
@@ -736,7 +739,7 @@ const TEMPLATES = {
     const charges = [[en ? 'Fuel' : 'ค่าน้ำมัน', h.fuelCharge], [en ? 'Late return' : 'ค่าคืนช้า', h.lateCharge], [en ? 'Damage' : 'ค่าความเสียหาย', h.damageCharge]].filter(([, v]) => v > 0);
     const rows = [...h.bikes.map((x) => handBike(x, 'in', L)),
       ...charges.map(([k, v]) => [k, baht(v), baht(v)]),
-      [en ? 'Deposit returned' : 'คืนมัดจำ', `<b>${baht(h.depositReturned)}</b>${h.depositAmount ? ` / ${baht(h.depositAmount)}` : ''}`, `${baht(h.depositReturned)}${h.depositAmount ? ` / ${baht(h.depositAmount)}` : ''}`],
+      h.depositAmount > 0 && [en ? 'Deposit returned' : 'คืนมัดจำ', `<b>${baht(h.depositReturned)}</b> / ${baht(h.depositAmount)}`, `${baht(h.depositReturned)} / ${baht(h.depositAmount)}`],
       h.returnNote && [en ? 'Note from the shop' : 'หมายเหตุจากร้าน', esc(h.returnNote), h.returnNote]];
     return bookingMail(p, ctx, en ? {
       subject: `Bike returned · ${p.shop.name} · ${p.ref}`,

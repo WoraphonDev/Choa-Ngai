@@ -21,10 +21,14 @@ export function rentalCalendar(el, { closed = () => false, onChange, ...more } =
     b.dataset.off = says.slice(says.lastIndexOf(','));   // ", not available" in the kit's own words
     b.removeAttribute('aria-disabled'); b.setAttribute('aria-label', says.slice(0, says.lastIndexOf(',')));
   });
-  return C.dateRange(el, {
+  const cal = C.dateRange(el, {
     min: now, max: lastReturn(now), maxDays: MAX_RENTAL_DAYS, count: 'nights', locale: LOCALE,
     disabled: (day) => closed(day) || !inReach(day, now, from),
     ...more,
     onChange: (r, dp) => { from = r?.start && !r.end ? r.start : null; show(); onChange?.(r, dp); },
   });
+  if (!cal) return cal;
+  const set = cal.set;   // set from code to a pick-up alone: its return is still to be chosen, as after a press
+  cal.set = (v, how) => { from = v?.start && !v.end ? v.start : null; const out = set(v, how); show(); return out; };
+  return cal;
 }

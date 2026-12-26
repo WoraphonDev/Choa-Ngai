@@ -54,6 +54,9 @@ T('the shop has no bike, past free cancellation: the email says all of the fee i
 test('the bike is out or back, or the shop has none: nothing of cancelling late, new dates or bringing the PIN', () => {
   const handover = { bikes: [], docsChecked: [], depositAmount: 200000, depositReturned: 200000, depositType: 'cash' };
   for (const lang of LANGS) {
+    /* nothing taken, nothing to give back: no line of ฿0 */
+    const back = (h) => bodies('booking_return_summary', sample({ lang, licence: 'th', handover: { ...handover, ...h } })).join(' ');
+    assert.match(back({}), /คืนมัดจำ|Deposit returned/); assert.doesNotMatch(back({ depositAmount: 0, depositReturned: 0, depositMethod: 'none' }), /คืนมัดจำ|Deposit returned|฿0(?!\d)/);
     for (const [kind, extra] of [['booking_handover', { handover }], ['booking_return_summary', { handover }], ['booking_returned_by_team', {}], ['booking_reminder_return', { extendOpen: true }], ['booking_reminder_return', {}],
       ['booking_overbooked', { cannotSupply: true }], ['booking_overbooked', {}]]) {
       for (const licence of ['th', 'none']) for (const s of bodies(kind, sample({ lang, licence, ...extra }))) for (const no of [CANCEL, CHANGE, BRING]) assert.doesNotMatch(s, no, `${kind} ${lang}`);

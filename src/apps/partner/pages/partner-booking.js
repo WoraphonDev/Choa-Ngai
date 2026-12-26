@@ -7,12 +7,13 @@ import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
 import { settleOverbooking } from '../../../api/pms.js';
 import { quiet } from '../../../remote.js';
 import { SETTINGS } from '../../../config.js';
-import { PLANS, MODELS, specLine, modelPhoto, iso, addDays } from '../../../data/catalog.js';
+import { MODELS, specLine, modelPhoto, iso, addDays } from '../../../data/catalog.js';
 import { store, overbookingOf, riderName } from '../../../store.js';
-import { BRAND, baht, bahtSatang, icon, esc, dShort, dLong, dTime, daysText, bikesText } from '../../../ui.js';
+import { BRAND, baht, bahtSatang, icon, esc, dShort, dLong, dTime, daysText, bikesText, planWord } from '../../../ui.js';
 import { STATUS, when } from '../../../booking-status.js';
 import { cancelledLine } from '../../../page-words.js';
-import { T } from '../../../i18n.js';
+import { LANG, T } from '../../../i18n.js';
+import { PAY } from '../../../pay-words.js';
 import { mountHandover, handSay } from './partner-handover.js';
 import { errorText } from '../../../error-words.js';
 import { payoutsOpen } from '../../../payouts.js';
@@ -77,6 +78,8 @@ function cannotSupply(b, anchor, done) {
     } });
 }
 
+const subOf = (b) => `${esc(guestName(b))} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}`;   // under the heading
+
 /** rate: the shop's commission rate, for bookings on sample data (the API keeps the amount itself) */
 export default function bookingPage({ rate }) {
   const commission = (b) => b.commission ?? Math.round(b.total * rate());
@@ -85,7 +88,7 @@ export default function bookingPage({ rate }) {
     head: (s, app, route) => {
       const b = current(route);
       return { eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: b ? T('การจอง {id}', { id: b.id }) : T('การจอง'),
-        sub: b ? `${esc(guestName(b))} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}` : '',
+        sub: b ? subOf(b) : '',
         actions: `<a class="gk-btn" href="#/bookings">${icon('chevL')}<span>${T('การจองทั้งหมด')}</span></a>` };
     },
 
@@ -118,7 +121,7 @@ export default function bookingPage({ rate }) {
             <ul class="cn-checks">
               <li>${icon('card')}<span>${T('ดูบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริง ชื่อตรงกับ <b>{name}</b>', { name: esc(guestName(b)) })}${g.rider ? ` ${T('({name} จองให้)', { name: esc(bookerName(b)) })}` : ''}</span></li>
               ${g.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ลูกค้าแจ้งตอนจองว่าไม่มีใบขับขี่ ตรวจให้แน่ใจก่อนส่งมอบรถ')}</span></li>` : ''}
-              <li>${icon('wallet')}<span>${b.payAtShop ? T('เก็บค่าเช่า <b>{rent}</b> และมัดจำ <b>{deposit}</b>', { rent: baht(b.payAtShop), deposit: baht(b.deposit) }) : T('เก็บมัดจำ <b>{deposit}</b>', { deposit: baht(b.deposit) })}</span></li>
+              <li>${icon('wallet')}<span>${!b.deposit ? [b.payAtShop ? T('เก็บค่าเช่า <b>{rent}</b>', { rent: baht(b.payAtShop) }) : '', PAY[LANG].noneShop].filter(Boolean).join(' · ') : b.payAtShop ? T('เก็บค่าเช่า <b>{rent}</b> และมัดจำ <b>{deposit}</b>', { rent: baht(b.payAtShop), deposit: baht(b.deposit) }) : T('เก็บมัดจำ <b>{deposit}</b>', { deposit: baht(b.deposit) })}</span></li>
               ${store.remote ? '' : `<li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับลูกค้าก่อนออกจากร้าน')}</span></li>`}
             </ul>
             <form class="cn-pbk__pin" novalidate>
@@ -136,7 +139,7 @@ export default function bookingPage({ rate }) {
             ${!late && pickTime(b) <= new Date() ? `<p class="cn-muted cn-small">${T('กดไม่มารับรถได้ตั้งแต่ {time} น.', { time: dTime(from) })}</p>` : ''}` : `
             <ul class="cn-checks">
               <li>${icon('image')}<span>${T('ตรวจสภาพรถเทียบกับรูปตอนส่งมอบ น้ำมัน และอุปกรณ์ที่ให้ไป')}</span></li>
-              <li>${icon('wallet')}<span>${T('คืนมัดจำ <b>{deposit}</b> ถ้ารถไม่มีความเสียหาย', { deposit: baht(b.deposit) })}</span></li>
+              ${b.deposit ? `<li>${icon('wallet')}<span>${T('คืนมัดจำ <b>{deposit}</b> ถ้ารถไม่มีความเสียหาย', { deposit: baht(b.deposit) })}</span></li>` : ''}
             </ul>
             ${store.remote ? `<div class="cn-hand" data-hand><p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p></div>` : ''}
             <p class="cn-warnline" data-opens hidden></p>
@@ -168,7 +171,7 @@ export default function bookingPage({ rate }) {
             ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('ลูกค้ามาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
             ${partsCard(b)}
             <h3 class="cn-h4">${T('รถ')}</h3>
-            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? esc(specLine(m)) : ''}</small><small>${esc(PLANS[l.plan]?.name ?? l.plan)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+            <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m?.name ?? l.model)}</b><small>${m ? esc(specLine(m)) : ''}</small>${planWord(l.plan) ? `<small>${esc(planWord(l.plan))}</small>` : ''}</span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
             ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(a.label)}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
             ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}
           </section>
@@ -189,7 +192,7 @@ export default function bookingPage({ rate }) {
               ${b.customerPaid ? `<div><dt>${T('ค่าจอง (ลูกค้าจ่ายให้ {brand})', { brand: BRAND })}</dt><dd>${T('จ่ายแล้ว')}</dd></div>` : ''}
               <div class="is-total"><dt>${T('เก็บที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>
               ${b.ext?.usedDays ? `<div><dt>${T('ค่าเช่าส่วนต่อ {days}', { days: daysText(b.ext.usedDays) })}</dt><dd>${bahtSatang(b.ext.amount)}</dd></div>` : ''}${b.added?.days ? `<div><dt>${T('วันที่ลูกค้าจองต่อ {days}', { days: daysText(b.added.days) })}</dt><dd>${bahtSatang(b.added.amount)}</dd></div>` : ''}${b.more ? `<div class="is-total"><dt>${T('รวมที่ร้านต้องเก็บ')}</dt><dd>${bahtSatang(b.payAtShop + b.more)}</dd></div>` : ''}
-              <div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>
+              ${b.deposit ? `<div><dt>${T('มัดจำ (คืนตอนคืนรถ)')}</dt><dd>${baht(b.deposit)}</dd></div>` : ''}
               ${cut ? `<div><dt>${T('ค่าคอมมิชชันแพลตฟอร์ม')}</dt><dd>−${baht(cut)}</dd></div>` : ''}
               <div><dt>${T('ร้านได้รับ')}</dt><dd><b>${baht(b.total + (b.more || 0) - cut)}</b></dd></div>
               ${b.plus ? `<div><dt>${T('ค่าร้านแนะนำพลัส {p}', { p: `${+(b.plus.rate * 100).toFixed(2)}%` })}</dt><dd>${bahtSatang(b.plus.amount + addedPlus(b))}</dd></div>` : ''}
@@ -215,6 +218,8 @@ export default function bookingPage({ rate }) {
       /* opened straight from an email, the breadcrumb is drawn before the shop's bookings have loaded */
       const crumb = document.querySelector('.gk-crumbs > b:last-child');
       if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });
+      /* the line under the heading has the days, and the shell draws it only when the page is opened: kept with the booking here */
+      const under = document.querySelector('.page > .gk-phead .gk-phead__text > p'); if (under) under.innerHTML = subOf(b);
       const redraw = () => app.refresh({ swap: true });
       el.querySelector('[data-taxrequest]')?.addEventListener('click', (e) => openTaxRequest(b.taxInvoice.id, { anchor: e.currentTarget,
         onChange: () => store.shopBooking(b.id).catch(() => null).finally(() => { redraw(); store.syncOverview().then(() => app.refreshCounts?.()); }) }));

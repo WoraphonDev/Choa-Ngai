@@ -10,10 +10,11 @@ import { api } from '../../../remote.js';
 import { mountSignIn, needsLogin } from '../../../login.js';
 import { icon, BRAND } from '../../../ui.js';
 import { T } from '../../../i18n.js';
+import { pageAfter } from '../../../next-page.js';
 import { linkTo } from '../../shell.js';
 
 /* only a route inside the app, never #/signup itself */
-const nextOf = (route) => { const n = route?.query?.get('next') || ''; return /^#\/[\w/?=&%.-]*$/.test(n) && !/^#\/sign(in|up)/.test(n) ? n : ''; };
+const nextOf = (route) => pageAfter(route?.query?.get('next'));
 
 const nameHTML = (me) => `<form class="gk-card cn-signpage__form" data-name novalidate>
     <h2 class="cn-h3">${T('สร้างบัญชีแล้ว')}</h2>

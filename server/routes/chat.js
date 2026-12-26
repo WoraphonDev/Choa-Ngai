@@ -18,6 +18,7 @@ import { keyOf } from '../lib/request-key.js';
 import { clip, myChatName, teamBell } from '../lib/shop-bell.js';
 import { hideContacts } from '../lib/shop-text.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
+import { plansOpen } from '../lib/switches.js';
 import { bookHeaders } from './partner-business.js';
 import { autoAnswer, AUTO_ACK } from '../../src/data/auto-reply.js';
 import { translate } from '../../src/i18n/with-dicts.js';
@@ -71,7 +72,7 @@ const answerFor = async (tx, shopId, threadId, text, can) => {
   const lang = /[\u0E00-\u0E7F]/.test(text) ? 'th' : 'en', T = (th, vars) => translate(lang, th, vars);
   const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
   if (!f) return null;
-  let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, addons: f.addons, rules, replies, at: f.lat != null ? [f.lat, f.lng] : null }, text, T, money);
+  let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, manyPlans: plansOpen().length > 1, addons: f.addons, rules, replies, at: f.lat != null ? [f.lat, f.lng] : null }, text, T, money);
   const ack = !reply;
   if (ack) {
     const [recent] = await tx`select 1 from msg.messages where thread_id = ${threadId} and sender_type = 'auto_reply' and created_at > now() - make_interval(hours => ${ACK_HOURS})`;

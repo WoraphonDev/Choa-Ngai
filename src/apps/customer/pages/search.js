@@ -117,6 +117,10 @@ const filtersHTML = () => `<div class="cn-filters__in">
 const pickedHTML = () => { const on = Object.entries(view.f).flatMap(([g, v]) => (g === 'price' ? (v ? [[g, '']] : []) : v.map((x) => [g, x])));
   return on.map(([g, v]) => { const name = esc(filterName(g, v)); return `<button type="button" class="gk-chip" data-off="${g}:${esc(v)}" aria-label="${T('เอาออก: {what}', { what: esc(filterName(g, v)) })}"><span>${name}</span>${icon('close')}</button>`; }).join(''); };
 
+/** why a shop has no bike to show, in the list and on the map alike */
+const whyNone = ({ shop, others, minDays }, s) => { const shut = closedFor(shop, s);
+  return shut ? esc(closedText(shut)) : minDays && others ? T('รุ่นที่คุณกรองไว้ต้องเช่าอย่างน้อย {n} วันในวันรับรถนี้ ร้านยังมีรุ่นอื่นว่าง', { n: minDays }) : others ? T('รุ่นที่คุณกรองไว้เต็มในวันที่เลือก ร้านยังมีรุ่นอื่นว่าง') : minDays ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู'); };
+
 /* ad: false, or where the sponsored place is ('search_top' above the list, 'search_inline' between shops) */
 function card({ shop, offers, soldOut, others, minDays }, s, days, { ad = false } = {}) {
   const o = offers[0], city = cityOf(shop.city);
@@ -142,7 +146,7 @@ function card({ shop, offers, soldOut, others, minDays }, s, days, { ad = false 
           <p class="cn-res__facs">${shop.facilities.slice(0, 3).map((k) => esc(facLabel(k))).join(' · ')}</p>
           ${o.left <= 2 ? `<p class="cn-left">${icon('zap')}${T(o.left === 1 ? 'เหลือเพียง {n} คันในราคานี้·1' : 'เหลือเพียง {n} คันในราคานี้', { n: o.left })}</p>` : ''}
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
-        : `<p class="cn-res__soldout">${icon('info')}${closedFor(shop, s) ? esc(closedText(closedFor(shop, s))) : minDays && others ? T('รุ่นที่คุณกรองไว้ต้องเช่าอย่างน้อย {n} วันในวันรับรถนี้ ร้านยังมีรุ่นอื่นว่าง', { n: minDays }) : others ? T('รุ่นที่คุณกรองไว้เต็มในวันที่เลือก ร้านยังมีรุ่นอื่นว่าง') : minDays ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันดู')}</p>`}
+        : `<p class="cn-res__soldout">${icon('info')}${whyNone({ shop, others, minDays }, s)}</p>`}
         <div class="cn-res__buy">
           ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b></span><small>${baht(o.best.payPerDay)}${T('/วัน')} · ${priceWords(shop, o.best.total, o.best)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}${savedTag(o.best.feeSaved)}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`
@@ -245,12 +249,12 @@ export default {
       <img src="${o ? modelPhoto(o.model, shop) : shopCover(shop)}" alt="" loading="lazy">
       <span class="cn-mini__body"><span class="cn-mini__top"><b>${esc(shop.name)}</b>${shop.reviews ? `<span class="cn-score__n">${shop.score.toFixed(1)}</span>` : scoreBox(0, 0, { size: 'sm' })}</span>
         <small>${esc(shop.area)}, ${esc(cityOf(shop.city).name)}${shop.reviews ? ` · ${shop.reviews} ${T('รีวิว')}` : ''}</small>
-        ${o ? `<small>${esc(o.model.name)} · ${o.best.id === 'nonref' ? T('ไม่คืนเงิน') : T('ยกเลิกฟรี')}</small><span class="cn-mini__price">${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b><small>${daysText(days)}</small></span>${o.best.feeSaved ? `<small>${savedWords(o.best.feeSaved)}</small>` : ''}` : minDays ? `<small>${T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: minDays })}</small>` : others ? `<small>${T('รุ่นที่คุณกรองไว้เต็ม มีรุ่นอื่นว่าง')}</small>` : T('<small>รถเต็มในวันที่เลือก</small>')}</span></a>`; };
+        ${o ? `<small>${esc(o.model.name)}</small><small class="cn-mini__why">${planTerms(o.best.id, shop, s)[0].text}</small><span class="cn-mini__price">${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b><small>${daysText(days)}</small></span>${o.best.feeSaved ? `<small>${savedWords(o.best.feeSaved)}</small>` : ''}` : `<small class="cn-mini__why">${whyNone({ shop, others, minDays }, s)}</small>`}</span></a>`; };
 
     /* the map: one pin per shop; a pin picks the shop's card in the list and opens the same card over the map.
        It stays while filters change (pins are swapped in place); moving it searches the part on screen. */
     const points = () => pins.map((r) => { const o = r.offers[0], sh = r.shop; return {
-      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.payTotal)}` : `${sh.name} (${r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : r.others ? T('รุ่นที่กรองไว้เต็ม') : T('รถเต็ม')})`, tone: o ? '' : 'sold',
+      id: sh.id, at: sh.at, shape: 'pin', title: o ? `${sh.name} ${baht(o.best.payTotal)}` : `${sh.name} (${closedFor(sh, s) ? T('ร้านปิด') : r.minDays ? T('อย่างน้อย {n} วัน', { n: r.minDays }) : r.others ? T('รุ่นที่กรองไว้เต็ม') : T('รถเต็ม')})`, tone: o ? '' : 'sold',
       /* a phone shows the picked shop's card along the lower edge, so a pop-up over the small map would only repeat it */
       html: innerWidth <= 760 ? '' : mini(r),
     }; });

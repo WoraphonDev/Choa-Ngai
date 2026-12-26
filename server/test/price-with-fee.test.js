@@ -26,6 +26,15 @@ describe('the price with the booking fee in it', { skip: SKIP }, () => {
     assert.equal(l.weekPerDay, Math.round((7 * 25000 * 1.12) / 7 / 100) * 100);
   });
 
+  it('the price struck through is the full price with the fee on that price, and there is none without a discount', async () => {
+    assert.equal((await found()).cheapest.payWas, 0);
+    const S = await w.newShop({ units: 2 }); await w.owner`insert into shop.long_stay_discounts (shop_id, min_days, discount_pct, label_th) values (${S.id}, 7, 25, 'ดีล')`;
+    const l = (await w.api(`/shops/${S.slug}?from=${day(20)}&to=${day(28)}&pick=10:00&drop=10:00`)), p = l.json.lines[0].plans[0];
+    assert.deepEqual([p.quote.was, p.quote.total, p.bookingFee.amount, p.payTotal, p.payWas], [200000, 150000, 18000, 168000, 224000]);   // 2,000 + 240, not 2,000 + 180
+    assert.doesNotMatch(l.text, /"(rate|feeRate|appliedRate)"/);
+    assert.equal('payWas' in (await w.api(`/shops/${S.slug}`)).json.lines[0].plans[0], false);   // no dates, no price of a stay
+  });
+
   it('the budget a day is met by the price as shown', async () => {
     assert.equal((await found('&maxPerDay=28000')).soldOut, false);
     assert.equal((await found('&maxPerDay=27900')).soldOut, true);   // the rent alone (฿250) would have passed
@@ -57,6 +66,21 @@ describe('the price with the booking fee in it', { skip: SKIP }, () => {
     /* the same two proofs under a shop's session answer nothing */
     const [{ n }] = await w.owner.begin(async (tx) => { await tx`select set_config('app.shop_id', ${A.id}, true)`; return tx`select booking.find_booking_fee(${ref}, (select pin_hash from booking.bookings where ref_no = ${ref})) as n`; });
     assert.equal(n, null);
+  });
+
+  it('an email names the bike\'s plan only where there is something to tell it from: another plan is sold, or it is not the usual one', async () => {
+    const b = (await w.book(A, u, { from, to })).json.booking; await w.pay(b.refNo, u);
+    const mails = (await w.mails(b.id)).filter((m) => ['email.booking_confirmed', 'email.shop_booking_new'].includes(m.eventType)), was = process.env.SELL_PLANS;
+    assert.equal(new Set(mails.map((m) => m.eventType)).size, 2); assert.equal(mails[0].payload.items[0].planCode, 'flex');
+    const say = (m, lang, item) => { const r = render(m.eventType, { ...m.payload, lang, items: [{ ...m.payload.items[0], ...item }] }, { siteUrl: 'http://x', partnerUrl: 'http://x/partner', shopUrl: 'http://x/partner' }); return r.text + r.html; };
+    try {
+      for (const m of mails) for (const [lang, flex, full] of [['th', 'ยืดหยุ่น', 'ยืดหยุ่น + ประกันเต็มรูปแบบ'], ['en', 'Flexible', 'Flexible + full insurance']]) {
+        delete process.env.SELL_PLANS;
+        const one = say(m, lang, { plan: flex }); assert.doesNotMatch(one, /ยืดหยุ่น|Flexible/, `${m.eventType} ${lang}`); assert.doesNotMatch(one, /\(\)|\( *undefined|<span[^>]*> *·|<span[^>]*><\/span>/);   // no mark left where the name was
+        assert.ok(say(m, lang, { plan: full, planCode: 'full' }).includes(full)); assert.ok(say(m, lang, { plan: 'NONREF', planCode: 'nonref' }).includes('NONREF'));   // booked on other terms: still said
+        process.env.SELL_PLANS = 'full'; assert.ok(say(m, lang, { plan: flex }).includes(flex));
+      }
+    } finally { if (was === undefined) delete process.env.SELL_PLANS; else process.env.SELL_PLANS = was; }
   });
 
   it('a package\'s card has the fee on its rent less the discount', async () => {

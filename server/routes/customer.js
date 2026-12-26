@@ -155,7 +155,7 @@ export const mailOf = (b, place, pin) => {
     pickAt: b.pickAt, returnAt: b.returnAt, days: b.rentalDays + b.extension.usedDays + b.added.days,
     ...(b.added.days && { added: b.added }),   // 0100: days past the free ones, booked on their own
     ...(b.extension.usedDays && { extended: { days: b.extension.usedDays, booked: b.rentalDays, amount: b.extension.amount, returnWas: b.extension.returnWas } }),   // 0099: beside the booking's own total
-    items: b.items.map((i) => ({ qty: i.quantity, model: i.modelName, plan: (en && i.planNameEn) || i.planName, amount: i.lineAmount })),
+    items: b.items.map((i) => ({ qty: i.quantity, model: i.modelName, plan: (en && i.planNameEn) || i.planName, planCode: i.ratePlanCode, amount: i.lineAmount })),
     addons: b.addons.map((a) => ({ name: (en && a.nameEn) || a.name, amount: a.lineAmount })),
     total: b.totalAmount, discount: b.discountAmount, payNow: b.payNowAmount, payAtShop: b.payAtShopAmount, deposit: b.depositAmount,
     freeCancelUntil: b.freeCancelUntil, delivery: b.deliveryAddress, arrival: b.arrivalNote || null, request: b.specialRequest,

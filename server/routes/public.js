@@ -264,7 +264,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       photos: photos.map((p) => ({ src: photoUrl(p.storageKey), caption: p.caption, author: p.author, licence: p.licence, sourceUrl: p.sourceUrl })),
       facilities, addons, reviewAspects: aspects, reviews, hours: hours.week, closures: hours.closures, closed,
       search: q ? { ...q, days: days.length } : null,
-      lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, plans: l.plans.map(({ quote, bookingFee, payTotal, payPerDay, ...p }) => p) })),
+      lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, plans: l.plans.map(({ quote, bookingFee, payTotal, payPerDay, payWas, ...p }) => p) })),
     });
   }));
 

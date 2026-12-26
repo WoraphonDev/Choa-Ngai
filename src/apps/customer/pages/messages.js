@@ -16,7 +16,7 @@ const TONES = ['teal', 'amber', 'sky', 'rose', 'green', 'violet', 'indigo', 'sla
 export const shopPerson = (shop) => ({ name: shop.name, tone: TONES[[...shop.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length] });
 
 /* what the shop answers in this demo: its own hours, deposit, delivery and cancellation terms (the same list the API answers with) */
-const replyFor = (shop, text) => autoAnswer({ ...shop, addons: addonsOf(shop) }, text, T, baht) ?? T(AUTO_ACK);   // the shop's own add-on prices
+const replyFor = (shop, text) => autoAnswer({ ...shop, addons: addonsOf(shop), manyPlans: store.manyPlans() }, text, T, baht) ?? T(AUTO_ACK);   // the shop's own add-on prices
 
 function threadsList() {
   const t = store.threads();
