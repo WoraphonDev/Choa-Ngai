@@ -5,8 +5,7 @@ import { store } from './store.js';
 import { toast } from '@gecko-ui-kit/overlays';
 import { T } from './i18n.js';
 
-/** no answer at all, or none from our server's own rules (those have a code and a status under 500) */
-export const lost = (e) => (e?.status ? e.status >= 500 : !e?.code || e.code === 'network');
+export { lost } from './remote.js';
 
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 /** the booking as the server has it now, asked for up to about 4 seconds, or until happened(booking) → { now, done }. now: null when it cannot be reached.

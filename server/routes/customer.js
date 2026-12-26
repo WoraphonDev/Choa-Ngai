@@ -17,7 +17,7 @@ import { settingsOf } from '../lib/settings.js';
 import { checkLead, feeProvider, holdTerms } from '../lib/holds.js';
 import { hideContacts } from '../lib/shop-text.js';
 import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
-import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
+import { keepKey, keyOf, madeBefore, madeWith } from '../lib/request-key.js';
 import { copyFee, feeChange, feeOf, feeOfBooking, feeOut, feeQuoter, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
 import { INTERNAL, MOVED_AWAY, NOT_FOR_TRAVELLER, without } from '../lib/booking-fields.js';
@@ -29,7 +29,7 @@ import { choicesOf } from '../lib/choices.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
 import { mediaUrl } from '../lib/storage.js';
 import { queueDeliver, queueAfterChange } from '../pms/queue.js';
-import { insertTourBooking, cancelPackageTrip } from './tours.js';
+import { insertTourBooking, cancelPackageTrip, tourBookingOut } from './tours.js';
 import { packageForBooking } from './packages.js';
 import { cancelForShop, settingNow } from '../lib/cancel.js';
 import { packageOff } from '../../src/data/tours.js';
@@ -569,6 +569,12 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     });
   });
 
+  /* a booking, a move or a trip was sent and the answer never came: what that very request made, by the key it was sent with. Never
+     looked for by its shop, days or bikes: another booking of the same account may have the same (QA end to end, 11f75cb9) */
+  r.get('/me/requests/:key', (c) => as(c, async (tx) => {
+    const made = await madeWith(tx, c.get('userId'), parse(uuid, c.req.param('key')).toLowerCase());
+    return c.json({ booking: made?.bookingId ? await travellerDetail(tx, tx`b.id = ${made.bookingId}`) : null, tourBooking: made?.tourBookingId ? await tourBookingOut(tx, made.tourBookingId, storage) : null });
+  }));
   r.get('/me/bookings', (c) => as(c, async (tx) => {
     const tab = parse(z.enum(['upcoming', 'past', 'cancelled', 'all']).default('upcoming'), c.req.query('tab'));
     const cond = { upcoming: tx`b.status in ('awaiting_payment', 'confirmed', 'picked_up')`, past: tx`b.status in ('returned', 'no_show')`, cancelled: tx`b.status in ('cancelled', 'payment_expired')`, all: tx`true` }[tab];
@@ -741,8 +747,10 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   /* expected.freeEnds: they were told that cancelling after the move gives no booking fee back, and said yes (0114) */
   const MoveIn = z.object({ shop: slug, lines: z.array(LineIn).min(1).max(10), expected: z.object({ freeEnds: z.boolean() }).optional() });
   r.post('/bookings/:ref/move', async (c) => {
-    const input = parse(MoveIn, await body(c));
+    const input = parse(MoveIn, await body(c)), key = keyOf(c), asked0 = { move: parse(ref, c.req.param('ref')), ...input };
     const res = await as(c, async (tx) => {
+      const before = await madeBefore(tx, c.get('userId'), key, asked0);   // sent again: the booking it was moved to
+      if (before) return before.bookingId ? c.json({ booking: await travellerDetail(tx, tx`b.id = ${before.bookingId}`), from: asked0.move }, 201) : fail(409, 'request_key_used');
       const old = await lateOverbooking(tx, c, { lock: true });
       const g = old.guest;
       /* a move takes the bikes the booking had, not more: it is not a way to book more than the limits allow (FIX-20) */
@@ -778,6 +786,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       /* one email each: the first shop's, the new shop's, and the traveller's about where they go now */
       await queueBookingMail(tx, 'cancelled', old.id, { cancelFee: 0, bell: false, guest: false, tripsGone, moved: true });
       await queueBookingMail(tx, 'confirmed', made.id, { pin: made.pin, guestOnly: { movedFrom: { ref: old.refNo, shop: (old.customerLanguage === 'en' && old.shopNameEn) || old.shopName } } });
+      await keepKey(tx, c.get('userId'), key, asked0, { bookingId: made.id });
       return c.json({ booking: { ...(await travellerDetail(tx, tx`b.id = ${made.id}`)), pin: made.pin }, from: old.refNo }, 201);
     });
     onQueued();

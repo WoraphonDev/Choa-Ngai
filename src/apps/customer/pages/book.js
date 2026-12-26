@@ -9,7 +9,7 @@ import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText, planWord, rateText } from '../../../ui.js';
+import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, planWord, rateText } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
 import { LANG, T } from '../../../i18n.js';
 import { lost } from '../../../lost.js';
@@ -369,7 +369,7 @@ export default {
           title: to === 'flex' ? T('เปลี่ยน {model} เป็นแพ็กเกจยืดหยุ่น', { model: name }) : T('ประกันเต็มรูปแบบสำหรับ {model}', { model: name }),
           why: to === 'flex' ? (until > now ? T('ยกเลิกฟรีถึง {time} น. และจ่ายที่ร้านตอนรับรถได้', { time: dTime(until) }) : T('จ่ายที่ร้านตอนรับรถได้ ไม่ต้องจ่ายตอนจอง'))
             : T('รถเสียหายหรือเกิดอุบัติเหตุ ไม่มีค่าเสียหายส่วนแรก แพ็กเกจอื่นจ่ายค่าซ่อมตามจริง'),
-          price: `+${baht(add)}`, sub: to === 'full' ? `${baht(Math.round(add / l.qty / store.days({ ...s, to: draft.extendFrom || s.to })))}${T('/วัน')}${l.qty > 1 ? ` × ${bikesText(l.qty)}` : ''}` : '',
+          price: `+${baht(add)}`, sub: to === 'full' ? ((d) => rateText(add / l.qty / d, d, add, l.qty))(store.days({ ...s, to: draft.extendFrom || s.to })) : '',
           cta: to === 'flex' ? T('เปลี่ยน') : T('เพิ่ม'),
           on: () => draft.up[i] != null && cart.lines[i].plan === to,
           apply: () => { draft.up[i] = from; cart.lines[i].plan = to; store.setCart(cart); },
@@ -549,12 +549,13 @@ export default {
           if (toPms && !held) deliver(b).catch(() => {});
           if (usePack && !store.remote) await bookTour({ trip: k.trip, departureId: k.departureId, day: k.day, adults: k.adults, children: k.children, bikeRef: b.id, guest: tripGuest, pickupAddress: usePack.pickupAddress });
           setPackagePick(null);
-          const missed = [];
+          const missed = [], unsure = [];
           for (const p of draft.tours) {
             await bookTour({ trip: p.trip, departureId: p.departureId, day: p.day, adults: p.adults, children: p.children, bikeRef: b.id,
               guest: { firstName: draft.guest.first, lastName: draft.guest.last, email: draft.guest.email, phone: draft.guest.phone, countryCode: draft.guest.country === 'OTHER' ? null : draft.guest.country },
-              pickupAddress: p.trip.pickup && draft.addons.includes('delivery') ? draft.stay : undefined }).catch(() => missed.push(tx(p.trip.title)));
+              pickupAddress: p.trip.pickup && draft.addons.includes('delivery') ? draft.stay : undefined }).catch((e) => (e?.code === 'unsure' ? unsure : missed).push(tx(p.trip.title)));
           }
+          if (unsure.length) toast(T('ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง', { trips: unsure.join(', ') }), { warn: true, duration: 10000 });
           if (missed.length) toast(held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', { trips: missed.join(', ') }) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', { trips: missed.join(', ') }), { warn: true, duration: 8000 });
           draft = null;
           app.go(unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}?new=1`);   // the bikes are held: pay the booking fee next

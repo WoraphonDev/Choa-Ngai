@@ -2156,4 +2156,6 @@ export default {
   'ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง': 'We are not sure the booking went through. Look in My bookings before you book again',
   'เฉลี่ยวันละ {price}': 'Average {price} a day',
   'เฉลี่ยคันละ {price} ต่อวัน': 'Average {price} a day per bike',
+  "ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง": "We're not sure whether {trips} was booked. Check My bookings before booking it again",
+  "ยังไม่แน่ใจว่าย้ายสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดอีกครั้ง": "We're not sure whether your booking was moved. Check My bookings before pressing again",
 };
