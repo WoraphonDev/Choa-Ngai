@@ -33,6 +33,8 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
   /* a link to the shop site says which shop it is about, when someone in its team works for another shop too: their page may be open
      as that one (src/shop-choice.js). Everybody else's links stay as they were */
   const SHOP_IN = ['booking.bookings', 'tour.bookings', 'booking.complaints', 'shop.shop_invites'];
+  /* the letter matters more than that: when it cannot be told which shop, the link names none and the letter goes all the same */
+  const shopOf = (row) => shopOfRow(row).catch((e) => { log.warn?.(`[outbox] ${row.eventType} #${row.id} shop_not_found ${/^[A-Za-z0-9_]{1,40}$/.test(e?.code ?? '') ? e.code : 'unknown'}`); return null; });
   const shopOfRow = async ({ eventType, aggregateType: of, aggregateId: id, payload }) => {
     if (!eventType.startsWith('email.')) return null;
     const name = payload.shopName || payload.shop;   // a letter to one person of the team names the shop only by its name
@@ -55,7 +57,7 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
     }
     try {
       const send = senderOf(eventType);   // a raw sender (work, not a message: 'pms.') gets the payload as it is
-      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl, partnerUrl, shop: await shopOfRow(row) }), { key: `chounngang-outbox-${id}`, type: eventType });
+      const sentId = await send(send.raw ? payload : render(eventType, payload, { siteUrl, partnerUrl, shop: await shopOf(row) }), { key: `chounngang-outbox-${id}`, type: eventType });
       await done(id, { publishedAt: new Date(), lastError: null, payload: { ...clean(payload), ...(sentId ? { sentId } : {}) } });
       return 'sent';
     } catch (e) {
