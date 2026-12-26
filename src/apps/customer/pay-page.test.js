@@ -20,6 +20,8 @@ const PAGE = `
   const out = { first: heldHTML(d()), pretend: heldHTML(d({ simulate: true })), back: heldHTML(d({}, { linked: true }), { phase: 'unpaid' }), again: heldHTML(d(half, { amount: 2500 })), part: heldHTML(d({ ...part, ...half }, { amount: 2500 })),
     asking: heldHTML(d({}, { linked: true }), { phase: 'checking' }), review: heldHTML(d({}, { linked: true }), { phase: 'review' }), off: heldHTML(d({ payHere: false })), offHalf: heldHTML(d({ ...half, payHere: false }, { amount: 2500 })), paid: heldHTML(d({ status: 'confirmed' }, { status: 'paid', paidAmount: 5000 })), over: heldHTML(d({ status: 'payment_expired' }, { status: 'unpaid' })), gone: heldHTML(d({ status: 'cancelled' }, { status: 'unpaid' })), noRefund: heldHTML(d({ noRefund: true })), money: Object.fromEntries([['awaiting', d(back, { linked: true }), { phase: 'unpaid' }], ['expired', d({ ...back, status: 'payment_expired' }, { status: 'unpaid', linked: true })], ['cancelled', d({ ...back, status: 'cancelled' }, { status: 'unpaid', linked: true })], ['confirmed', d({ ...back, status: 'confirmed' }, { status: 'paid', paidAmount: 5000, linked: true })], ['part', d({ ...back, ...part, status: 'payment_expired' }, { status: 'unpaid', linked: true })], ['sent', d({ feeMoney: { checking: false, returning: 0, returned: 5000, held: 0 }, status: 'payment_expired' }, { status: 'unpaid', linked: true })]].map(([k, x, o]) => [k, heldHTML(x, o)])),
     leads: ['trips/1.1', 'trips/1.2', 'trips/1.3', 'trips/1.4', 'trips/9.9', 'trips/upcoming', 'trips', 'booking-payment/1.1'].map((path) => payPageFor(path, (id) => { const status = { 1.1: 'awaiting_payment', 1.2: 'payment_expired', 1.3: 'confirmed', 1.4: 'cancelled' }[id]; return status ? { id, status } : null; })),
+    settled: Object.fromEntries([['confirmed'], ['part', 'confirmed', { ...part, ...half }], ['picked_up'], ['returned'], ['no_show'], ['cancelled']].map(([k, status = k, x = {}]) => [k, heldHTML(d({ ...x, status }, { status: 'paid', amount: x.bookingFee?.amount ?? 5000, paidAmount: x.bookingFee?.amount ?? 5000, linked: true }))])),
+    looking: heldHTML(d({ status: 'payment_expired', feeMoney: { checking: true, returning: 0, returned: 0, held: 0 } }, { status: 'unpaid', linked: true })),
     titles: [titleOf(d()), titleOf(d(), true), titleOf(d({ status: 'confirmed' })), titleOf(d({ status: 'payment_expired' }))] };
   await vite.close(); process.stdout.write('\\n' + JSON.stringify(out), () => process.exit(0));`;
 let at = {};
@@ -37,12 +39,12 @@ test('waiting to be paid: the amount that stands out is the one on the button, a
 });
 test('the booking fee at half still says what is off it', () => { assert.match(text(box(at.again)), /ลดค่าจองลูกค้าเดิม 25 บาท/); assert.match(text(box(at.part)), /ลดค่าจองวันที่ต่อ 25 บาท/); assert.doesNotMatch(box(at.first), /cn-saved/); });
 test('no button to pay with, while our team looks at the money or paying is closed for now: nothing says "pay now", and the sum is right', () => {
-  for (const k of ['review', 'off', 'offHalf']) { assert.doesNotMatch(at[k], /จ่ายตอนนี้|data-pay\b|data-simulate/, k); assert.equal(at[k].match(/cn-money__total/g).length, 1, k); }
-  for (const k of ['review', 'off']) assert.match(text(at[k]), /ค่าเช่า ฿440 ค่าจอง ฿50 รวม ฿490/, k);
-  assert.match(text(at.offHalf), /ค่าเช่า ฿440 ค่าจอง ลดค่าจองลูกค้าเดิม 25 บาท ฿25 รวม ฿465/);
+  for (const k of ['review', 'off', 'offHalf']) { assert.doesNotMatch(at[k], /จ่ายตอนนี้|data-pay\b|data-simulate/, k); assert.doesNotMatch(at[k], /cn-money__total/, k); }
+  for (const k of ['review', 'off']) assert.match(text(at[k]), /ค่าเช่า ฿440 ค่าจอง ฿50 รวมทั้งหมด ฿490/, k);
+  assert.match(text(at.offHalf), /ค่าเช่า ฿440 ค่าจอง ลดค่าจองลูกค้าเดิม 25 บาท ฿25 รวมทั้งหมด ฿465/);
 });
 test('nothing to pay now: paid, out of time, cancelled or with our team, the page says it as before', () => {
-  for (const k of ['review', 'paid', 'over', 'gone']) { assert.equal(box(at[k]), undefined, k); assert.match(text(at[k]), /รวม ฿490/, k); }
+  for (const k of ['review', 'paid', 'over', 'gone']) { assert.equal(box(at[k]), undefined, k); assert.match(text(at[k]), /รวมทั้งหมด ฿490/, k); }
   for (const k of ['paid', 'over', 'gone']) assert.doesNotMatch(at[k], /data-pay\b|data-simulate|data-left|data-cancel-booking/, k);
 });
 test('paying for a booking is under "bookings" in the bar at the foot of a phone', () => assert.match(readFileSync(new URL('./main.js', import.meta.url), 'utf8'), /IN = \{[^}]*'booking-payment': 'trips'[^}]*\}/));
@@ -65,4 +67,11 @@ test('money that is going back, or was sent, is the first thing on the page what
 });
 test('a link to a booking that is not paid for opens the page where it is paid; any other opens as it is', () => {
   assert.deepEqual(at.leads, ['#/booking-payment/1.1', '#/booking-payment/1.2', null, null, null, null, null, null]);
+});
+test('confirmed: what is still to be paid at the shop stands out; over, looked at or under way: no amount does', () => {
+  const large = (html) => html.match(/<div class="cn-money__total".*?<\/div>/gs)?.map(text) ?? [], { settled } = at;
+  assert.deepEqual([large(settled.confirmed), large(settled.part)], [['จ่ายที่ร้านตอนรับรถ ฿440'], ['ค่าเช่า (จ่ายที่ร้าน) ฿440']]);
+  assert.match(text(settled.confirmed), /฿440 ค่าจอง \(จ่ายแล้ว\) ฿50 รวมทั้งหมด ฿490/); assert.match(text(settled.part), /฿440 ค่าจอง \(จ่ายแล้ว\) ลดค่าจองวันที่ต่อ 25 บาท ฿25 รวมทั้งหมด ฿465/);
+  assert.match(at.part, /คืนรถถ้าจ่ายแล้ว/); assert.doesNotMatch(settled.part, /ถ้าจ่ายแล้ว/, 'it is paid');
+  for (const [k, html] of Object.entries({ over: at.over, gone: at.gone, looking: at.looking, picked_up: settled.picked_up, returned: settled.returned, no_show: settled.no_show, cancelled: settled.cancelled })) { assert.deepEqual(large(html), [], k); assert.match(text(html), /฿440 .*฿50 รวมทั้งหมด ฿490/, k); }
 });

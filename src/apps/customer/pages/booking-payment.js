@@ -14,7 +14,7 @@ import { MODELS, modelPhoto } from '../../../data/catalog.js';
 import { bahtExact, daysText, dShort, esc, icon } from '../../../ui.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
-import { RENT_AT_SHOP, feeRows, savedWords } from '../price-words.js';
+import { RENT_AT_SHOP, feeLabel, savedWords } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
 import { askAgain, lost } from '../../../lost.js';
 import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundWords, waiting } from '../pay-state.js';
@@ -28,10 +28,14 @@ const left = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const toPayHTML = (d) => { const saved = d.bookingFee.saved / 100; return `<div class="cn-money cn-pay__money"><div class="cn-money__total" data-paynow><span><b>${T('จ่ายตอนนี้')}</b><small>${T('ค่าจอง')}</small>${saved ? `<small class="cn-saved">${savedWords(saved, !!d.partOf)}</small>` : ''}</span><b>${bahtExact(d.feePayment.amount / 100)}</b></div>
       <dl class="cn-pay__rows"><div><dt>${d.partOf ? RENT_AT_SHOP() : T('จ่ายที่ร้านตอนรับรถ')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div>
       <div><dt>${T('รวมทั้งหมด·pay')}</dt><dd>${bahtExact(d.payTotal / 100)}</dd></div></dl></div>`; };
-/** nothing to press: what the booking costs, in the words of the summary elsewhere */
-const costHTML = (d) => { const f = d.feePayment; return `<div class="cn-money cn-pay__money"><dl class="cn-pay__rows">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { money: bahtExact, ...(f.status === 'paid' ? { paid: true } : { rent: T('ค่าเช่า'), feeWord: T('ค่าจอง') }) })
-    : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}</dl>
-      <div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`; };
+/** nothing to press: what the booking costs. Once confirmed, what is still to be paid at the shop is what stands out; of any other (out of time,
+    cancelled, looked at, the bikes picked up or never) it is small rows alone: a large amount there reads as one to be paid */
+const costHTML = (d) => {
+  const f = d.feePayment, paid = f.status === 'paid', next = paid && d.status === 'confirmed', row = (word, amount) => `<div><dt>${word}</dt><dd>${bahtExact(amount / 100)}</dd></div>`;
+  const saved = (f.status === 'awaiting' || paid) && d.bookingFee.saved ? `<small class="cn-saved">${savedWords(d.bookingFee.saved / 100, !!d.partOf)}</small>` : '';
+  return `<div class="cn-money cn-pay__money">${next ? `<div class="cn-money__total" data-payshop><span><b>${d.partOf ? RENT_AT_SHOP() : T('จ่ายที่ร้านตอนรับรถ')}</b></span><b>${bahtExact(d.payAtShopAmount / 100)}</b></div>` : ''}
+      <dl class="cn-pay__rows">${next ? '' : row(paid ? RENT_AT_SHOP() : T('ค่าเช่า'), d.payAtShopAmount)}${row(`${paid ? feeLabel(true) : T('ค่าจอง')}${saved}`, f.amount)}${row(T('รวมทั้งหมด·pay'), d.payTotal)}</dl></div>`;
+};
 
 /** the bikes, the shop, the days and the number */
 const whatHTML = (d) => {
@@ -39,7 +43,7 @@ const whatHTML = (d) => {
   const at = (word, iso) => `<div><dt>${word}</dt><dd><b>${dShort(iso)}</b> <span>${thaiClock(iso)} ${T('น.')}</span></dd></div>`;
   return `<section class="cn-pay__card cn-pay__what" aria-label="${T('รายละเอียดการจอง')}">
       <div class="cn-pay__who">${m ? `<img src="${esc(modelPhoto(m, store.shop(d.shop.slug)))}" alt="">` : ''}<div>${d.items.map((i) => `<b>${i.quantity} × ${esc(i.modelName)}</b>`).join('')}<span>${esc(shop)} · ${daysText(d.rentalDays)}</span></div></div>
-      <dl class="cn-pay__dates">${at(part ? T('เริ่มวันที่ต่อ') : T('รับรถ'), d.pickAt)}${icon('chevR')}${at(part ? T('คืนรถถ้าจ่ายแล้ว') : T('คืนรถ'), d.returnAt)}</dl>
+      <dl class="cn-pay__dates">${at(part ? T('เริ่มวันที่ต่อ') : T('รับรถ'), d.pickAt)}${icon('chevR')}${at(part && d.feePayment.status !== 'paid' ? T('คืนรถถ้าจ่ายแล้ว') : T('คืนรถ'), d.returnAt)}</dl>
       <dl class="cn-pay__refs">${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} <span>· ${dShort(t.day)}</span></dd></div>`).join('')}
         <div><dt>${T('หมายเลขการจอง')}</dt><dd class="cn-mono">${esc(d.refNo)}</dd></div>${part ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(part.ref)}</dd></div>` : ''}</dl>
     </section>`;

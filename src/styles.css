@@ -1869,7 +1869,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-pay__money .cn-money__total { margin-inline: 0; align-items: center; }
 .cn-pay__money [data-paynow] small { font-size: var(--gk-fs-sm); color: var(--gk-ink-2); }
 .cn-pay__money [data-paynow] small.cn-saved { color: var(--gk-good-text); }
-.cn-pay__money [data-paynow] > b { font-size: 28px; line-height: 1.1; }
+.cn-pay__money :is([data-paynow], [data-payshop]) > b { font-size: 28px; line-height: 1.1; }
 .cn-money .cn-pay__rows { gap: 6px; padding-inline: 2px; font-size: var(--gk-fs-sm); }
 .cn-pay__rows dt { color: var(--gk-ink-2); }
 .cn-pay__pay .gk-btn { width: 100%; min-height: 50px; justify-content: center; white-space: normal; font-size: var(--gk-fs-md); }
