@@ -28,7 +28,7 @@ import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
 import { settled, tellDates } from '../pay-settled.js';
 import { MY_BOOKINGS, noteBy, offNote } from '../../../note.js';
-import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundLine, refundTime, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, notOpened, offLine, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -56,7 +56,7 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
     <div class="is-total"><dt>${T('ส่วนต่างค่าจอง')}</dt><dd>${bahtExact(d.due)}</dd></div></dl>
   <p class="cn-small">${icon('clock')} ${T('เหลือเวลา')} <b class="cn-mono" data-left role="timer">${leftText(secondsLeft(d))}</b> · ${T('จ่ายก่อน {time} น. กันเฉพาะวันที่เพิ่มไว้ให้ การจองเดิมยังอยู่ครบจนกว่าจะจ่าย', { time: thaiClock(d.payBy) })}</p>
   ${new Date(d.freeUntilNow) < new Date(d.payBy) ? `<p class="cn-warnline">${icon('alert')}<span>${T('ถ้าจ่ายหลัง {time} น. ซึ่งเป็นเวลาสิ้นสุดการยกเลิกฟรีเดิม จะเปลี่ยนวันได้ แต่ยกเลิกแล้วไม่ได้ค่าจองคืน', { time: dTime(d.freeUntilNow) })}</span></p>` : ''}
-  ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', block: true, attrs: 'data-act="paydates"' }) : `<div data-paybox>${d.payHere ? `${howLine()}${C.btn(T('จ่ายส่วนต่าง {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'card', block: true, attrs: 'data-act="godates"' })}` : offLine(false)}</div><p data-paymsg role="alert" class="cn-small"></p>`}
+  ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', block: true, attrs: 'data-act="paydates"' }) : `<div data-paybox>${d.payHere ? `${howLine()}${C.btn(T('จ่ายส่วนต่าง {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'card', block: true, attrs: 'data-act="godates"' })}` : offLine(d.linked)}</div><p data-paymsg role="alert" class="cn-small"></p>`}
   ${C.btn(T('ไม่เปลี่ยนวันแล้ว'), { variant: 'ghost', block: true, attrs: 'data-act="dropdates"' })}
   ${!d.simulate && d.payHere && new Date(d.freeUntilNow) > new Date() ? refundTime() : ''}
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
@@ -180,7 +180,7 @@ const tripPage = {
 
   body: (sub, app, route) => {
     const b = current(route);
-    if (needsLogin()) return loginGate(T('การจองนี้')) + backNote(route);
+    if (needsLogin()) return loginGate(T('การจองนี้')) + backNote(route, { dates: true });
     if (!b) return C.empty('search', T('ไม่พบการจองนี้'), T('ตรวจหมายเลขการจองอีกครั้ง หรือดูรายการทั้งหมด'), T('<a class="gk-btn gk-btn--primary" href="#/trips">การจองของฉัน</a>'));
     if (unpaid(b)) return `<p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p>`;   // not paid for: its page is where it is paid (mount)
     const shop = store.shop(b.shopId), city = cityOf(shop.city), [label, tone] = STATUS[b.status];
@@ -426,10 +426,10 @@ const tripPage = {
         const say = (t) => { const m = el.querySelector('[data-paymsg]'); if (m) m.textContent = t; }, change = b.dateChange, ready = waiting(btn); say('');
         try {
           const how = await goPay({ id: b.id, change: change.id, still: () => here });
-          if (how === 'lost') keepAsking(b.id, (x) => (x && !x.dateChange ? whatOfDates(change) : redraw())); else if (how === 'slow') { ready(); say(T('เตรียมหน้าจ่ายเงินนานกว่าปกติ กดจ่ายอีกครั้งได้ ไม่เกิดรายการซ้ำ')); } else if (how === 'gone') setTimeout(() => { if (here) ready(); }, 15_000);
+          if (how === 'lost') keepAsking(b.id, (x) => (x && !x.dateChange ? whatOfDates(change) : redraw())); else if (how === 'slow') { ready(); say(slowWords()); } else if (how === 'gone') setTimeout(() => { if (here) ready(); }, 15_000);
         } catch (err) {
           if (settled(err)) { await whatOfDates(change, err.code); return; }   // the button stays off until it is known
-          if (!here) return; ready(); toast(errorText(err) || T('เปิดหน้าจ่ายเงินไม่ได้ ลองอีกครั้ง'), { warn: true }); if (err.status === 409) { await store.refreshBooking(b.id).catch(() => {}); redraw(); }
+          if (!here) return; ready(); toast(notOpened(errorText(err), change.linked), { warn: true }); if (err.status === 409) { await store.refreshBooking(b.id).catch(() => {}); redraw(); }
         }
       },
       dropdates: async (btn) => {
@@ -495,11 +495,11 @@ const tripPage = {
       clearTimeout(payTimer); watching = !!change;
       const x = await factsOf(b.id, change ? { change: change.id, ask: true } : { dates: true }); if (!here) return;
       const ms = performance.now() - began, top = el.querySelector('[data-moneybox]'), btn = el.querySelector('[data-act="godates"]');
-      if (!change) { if (top && x?.review) top.innerHTML = SAYS.review(); else if (top && x?.used) top.innerHTML = moneyBox(b.feeMoney) + SAYS.dates(); return; }
+      if (!change) { if (top && x?.review) top.innerHTML = SAYS.review(); else if (top && x?.used) top.innerHTML = moneyBox(b.feeMoney) + SAYS.dates(); else if (top && x?.linked && !b.feeMoney) top.innerHTML = SAYS.datesOver(); return; }
       if (x?.linked === false) { watching = false; return; }
       if (x) known = x; else if (!known) { payTimer = setTimeout(watch, 5000); return; }   // no answer: asked again
       if (x?.used) { await store.feePaid(b.id).catch(() => {}); if (here) { route.query.set?.('back', 'pay'); redraw(); } return; }   // the new dates are real: said on the page as it is now
-      const phase = phaseOf(x ? known : null, ms), say = phase === 'unpaid' && !change.payHere ? '' : SAYS[phase](esc(thaiClock(change.payBy)));   // "press again" only while it can be paid
+      const phase = phaseOf(x ? known : null, ms), say = phase === 'unpaid' && !change.payHere ? '' : SAYS[phase === 'slow' ? 'slowDates' : phase](esc(thaiClock(change.payBy)));   // "press again" only while it can be paid
       if (top && top.dataset.phase !== phase) { top.dataset.phase = phase; top.innerHTML = say; }
       if (btn && !btn.hasAttribute('aria-busy')) { btn.disabled = phase === 'checking'; btn.hidden = phase === 'review'; }
       const next = nextLook(ms); watching = !!next; if (next) payTimer = setTimeout(watch, next);
