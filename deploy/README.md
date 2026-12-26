@@ -228,6 +228,7 @@ git pull && cd deploy
 docker compose up -d --build     # migrate รัน migration ใหม่ให้เองก่อน API เริ่ม
 docker compose logs -f --tail=50 migrate api
 ```
+- เลข migration เว้นได้ และไฟล์เลขต่ำกว่าที่มาทีหลังรันให้เองในครั้งถัดไป เพราะดูจากรายการที่รันแล้วใน `sys.schema_migrations` ไม่ใช่เลขสูงสุด
 - migration เดินหน้าอย่างเดียว ถ้าเวอร์ชันใหม่มีปัญหา: `git checkout <เวอร์ชันก่อน>` แล้ว `docker compose up -d --build`
 - **ถอยจากรอบ 1 ห้ามทำแค่นี้** ทำตามหัวข้อ "ถอยรอบ 1 กลับไปใช้รุ่นก่อนหน้า" ก่อน ไม่อย่างนั้นรถจะถูกกันค้าง
 - ถ้า migration ใหม่เปลี่ยนข้อมูลไปแล้ว ให้กู้ไฟล์สำรองก่อนอัปเดต

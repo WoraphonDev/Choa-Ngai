@@ -75,9 +75,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
      Nothing secret lives there (0016_settings.sql); a minute in caches, as the server's own copy (server/lib/settings.js) */
   r.get('/settings', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4). Nor the account invoices are paid to: shops read it with their invoices */
+    /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4). Nor the account invoices are paid to: shops read it with their invoices. Nor money.*: whether money is taken and sent, and up to how much a day */
     const faqs = await shownFaqs(tx);   // which questions the help page has: the foot of the app links to those only
-    return c.json({ help: { codes: faqs.map((f) => f.code), en: faqs.some((f) => f.questionEn) }, settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k) && !k.startsWith('billing.'))) });
+    return c.json({ help: { codes: faqs.map((f) => f.code), en: faqs.some((f) => f.questionEn) }, settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k) && !/^(billing|money)\./.test(k))) });
   }));
 
   /* the lists people pick from (catalog.choices, 0062): src/data/choices.js applyChoices. Archived rows come too, marked,
