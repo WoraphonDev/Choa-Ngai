@@ -862,6 +862,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const x = await planChange(tx, c, changeQ(c));
     /* the other way when the fee is lower: cancelled and booked again, at what a new booking pays now */
     const again = x.money?.lower && await feeQuoter(tx, c.get('userId')).then((q) => q(x.b.shopId, x.total));
+    if (again) again.laterAddons = x.addonLines.some((a) => a.later && a.lineAmount > 0);   // a new booking's fee counts the add-ons added since; this one's never did: the page says why the two differ
     const trips = await tx`select t.title_th, t.title_en, to_char(tb.start_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as day from tour.bookings tb join tour.trips t on t.id = tb.trip_id
       where tb.bike_booking_id = ${x.b.id} and tb.status = 'confirmed' order by tb.start_at`;   // they stay on their own day: the page says so
     return c.json({ ...(again && { again }), trips, available: !x.short.length && !x.closed && !x.minDays && (!x.money?.lower || x.terms.keep > 0), short: x.short, closed: x.closed, minDays: x.minDays, same: x.same, days: x.days.length, totalAmount: x.total,
