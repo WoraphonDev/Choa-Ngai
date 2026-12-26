@@ -43,6 +43,7 @@ const PAGE = `
     hadSlow: await press({ linked: true, pay: 'slow' }), neverSlow: await press({ linked: false, pay: 'slow' }), hadClosed: await press({ linked: true, pay: 'payment_unavailable' }), neverClosed: await press({ linked: false, pay: 'payment_unavailable' }), deaf: await press({ linked: true, back: true, deaf: true }) };
   Object.assign(globalThis, real); performance.now = clock;
   const part = { partOf: { ref: '9', returnAt: '2027-01-10T03:00:00Z' } };
+  out.trial = [{ trial: true }, {}, { trial: true, payHere: false }].map((x) => heldHTML(d('awaiting_payment', false, x)));
   out.over = [heldHTML(d('payment_expired', true, {}, { status: 'unpaid' })), heldHTML(d('payment_expired', true, part, { status: 'unpaid' })), SAYS.over(), heldHTML(d('awaiting_payment', true, { payHere: false }), { phase: 'unpaid' }), SAYS.unpaid('10:00'), SAYS.checking(), SAYS.slow(), SAYS.slowDates(), SAYS.datesOver(), moneyBox({ checking: true, returning: 0, returned: 0 })];
   const base = store.bookings().find((b) => b.status === 'confirmed'), waits = (x) => { store.booking = () => ({ ...base, dateChange: { id: 'c', from: '2027-02-01', to: '2027-02-05', pick: '10:00', drop: '10:00', total: 900, due: 30, payBy: '2027-01-01T03:00:00Z', freeUntilNow: '2027-01-20T03:00:00Z', endsAt: 1e9, simulate: false, payHere: false, ...x } });
     return trip.body(undefined, null, { params: { id: base.id }, query: new URLSearchParams() }).match(/<div data-paybox>.*?<p data-paymsg/s)[0]; };
@@ -63,6 +64,10 @@ test('the press was lost: "not paid yet" only for whoever had no way to pay befo
 test('the payment page took too long, or could not be opened: whoever may have paid still reads not to pay again', () => {
   for (const k of ['hadSlow', 'hadClosed']) for (const [i, x] of at[k].entries()) { assert.match(all(x), NO_MORE, `${k} ${i}`); assert.doesNotMatch(all(x), new RegExp(NOT_YET), k); }
   assert.match(at.hadSlow[1].message, NO_MORE); assert.match(at.hadSlow.at(-1).says, NO_MORE); assert.match(at.neverSlow[1].message, /ถ้ายังไม่ได้จ่าย กดจ่ายอีกครั้งได้/); assert.match(at.hadClosed[1].message, NO_MORE); assert.doesNotMatch(at.neverClosed[1].message, NO_MORE);
+});
+test('a page that pays in the provider’s trial system says that no money is real, before the button; no other says so', () => {
+  const [is, not, shut] = at.trial, said = /ระบบทดลอง ไม่มีการตัดเงินจริง/; assert.match(is, said); assert.ok(is.search(said) < is.indexOf('data-pay ')); assert.doesNotMatch(not, said); assert.doesNotMatch(shut, said, 'nothing to pay with there');
+  assert.match(readFileSync(new URL('./pages/trip.js', import.meta.url), 'utf8'), /\$\{d\.trial \? `<p class="cn-warnline" data-trial>/, 'and where the difference for new dates is paid');
 });
 test('back from paying and the page cannot be read: "try again" is not to be taken for paying', () => assert.match(at.deaf[0].says, NO_MORE));
 test('whatever it is, while money may be on its way: not to pay again', () => { at.over.forEach((html, i) => assert.match(html, NO_MORE, String(i))); });

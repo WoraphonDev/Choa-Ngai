@@ -15,7 +15,8 @@
     "test:api": "bash scripts/db/test-api.sh",
     "lint": "eslint .",
     "db": "scripts/db/local-db.sh",
-    "try": "bash scripts/try.sh"
+    "try": "bash scripts/try.sh",
+    "beam:playground": "node scripts/beam-playground/run.mjs"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.30",
