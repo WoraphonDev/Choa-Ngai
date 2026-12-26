@@ -31,10 +31,11 @@ export default defineConfig({
      /  for travellers · /partner/  for shops · /admin/  the platform's back office */
   build: {
     chunkSizeWarningLimit: 1200,
-    rollupOptions: { input: { customer: 'index.html', partner: 'partner/index.html', admin: 'admin/index.html' } },
+    rollupOptions: { input: { customer: 'index.html', partner: 'partner/index.html', admin: 'admin/index.html', missing: '404.html' } }   /* 404.html: an address that is not there (deploy/Caddyfile) */,
   },
   /* the API (npm run api) on the same origin, so its session cookie just works */
-  /* and the pages search engines read (server/seo.js): /th|en|zh, /th|en|zh/rent/<city>[/<district or place>], /th|en|zh/shop/<shop>, the sitemap */
+  /* and the pages search engines read (server/seo.js), but for / itself: here it stays Vite's page (live reload, and the sample
+     data when no API runs); on the real site it comes from the API too (deploy/Caddyfile): /th|en|zh, /th|en|zh/rent/<city>[/<district or place>], /th|en|zh/shop/<shop>, the sitemap */
   server: { proxy: PROXY },
   preview: { proxy: PROXY },
 });

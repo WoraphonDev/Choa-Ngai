@@ -11,6 +11,8 @@ const TEMPLATE = () => '<!doctype html>\n<html lang="th">\n<head>\n  <title>old<
 
 describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, app;
+  /* the shops' own tables are closed to the back office's role: as the owner of the test database (as in hold-world.js) */
+  const asOwner = () => { const u = new URL(process.env.DATABASE_ADMIN_URL); u.username = 'postgres'; u.password = ''; return connect(u.href, { max: 1 }); };
   const get = async (path) => { const r = await app.request(path); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; };
   const tag = (html, re) => html.match(re)?.[1];
   const ld = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
@@ -78,6 +80,8 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
       const th = await get('/th/rent/test-empty');
       assert.match(th.text, /ยังไม่มีร้านเช่าในเมืองทดสอบที่เปิดรับจอง/);
       assert.doesNotMatch(th.text, /0 ร้าน/);
+      /* linked from the home pages all the same, so it is found before its first shop */
+      for (const p of ['/', '/th']) assert.match((await get(p)).text, /<li><a href="\/th\/rent\/test-empty">เช่ามอเตอร์ไซค์เมืองทดสอบ<\/a><\/li>/, p);
     } finally {
       await adminDb`update catalog.cities set archived_at = now() where id = ${city.id}`;
       await adminDb.end();
@@ -93,6 +97,86 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     assert.equal(r.status, 200);
     assert.equal(tag(r.text, /<link rel="canonical" href="([^"]+)"/), `${SITE}/th`);
     assert.equal((r.text.match(/href="\/th\/rent\//g) || []).length, 8);
+  });
+
+  it('the address / is a short page in both languages with the way in to every destination, and the site\'s name for Google', async () => {
+    const r = await get('/');
+    assert.equal(r.status, 200);
+    assert.equal((r.text.match(/<h1>/g) || []).length, 1);
+    assert.equal(tag(r.text, /<title>([^<]+)/), 'จองรถมอเตอร์ไซค์เช่าทั่วไทย · Motorbike rentals across Thailand · KickRent');
+    assert.equal(tag(r.text, /<link rel="canonical" href="([^"]+)"/), `${SITE}/`);
+    for (const L of ['th', 'en']) { assert.match(r.text, new RegExp(`<a href="/${L}">`)); assert.equal((r.text.match(new RegExp(`href="/${L}/rent/`, 'g')) || []).length, 8); }
+    assert.doesNotMatch(r.text, /\/zh|noindex/);
+    assert.deepEqual(ld(r.text).map((x) => [x['@type'], x.name, x.url]), [['WebSite', 'KickRent', `${SITE}/`], ['Organization', 'KickRent', `${SITE}/`]]);
+    assert.match(r.text, /จ่ายค่าจองออนไลน์ตอนจอง/); assert.match(r.text, /pay the booking fee online/);
+    assert.match(r.text, /src="\/main\.js"/, 'the app still starts');
+    /* the three home pages name each other, and / for everyone else */
+    for (const p of ['/', '/th', '/en']) {
+      const t = (await get(p)).text;
+      assert.deepEqual([...t.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => m.slice(1)), [['th', `${SITE}/th`], ['en', `${SITE}/en`], ['x-default', `${SITE}/`]], p);
+      if (p !== '/') assert.equal(ld(t).length, 0, 'the site itself is described at / only');
+    }
+  });
+
+  it('/ has the same security headers and caching as /th', async () => {
+    const [a, b] = await Promise.all(['/', '/th'].map(async (p) => Object.fromEntries((await app.request(p)).headers)));
+    assert.deepEqual(a, b);
+    for (const p of ['/', '/th', '/en', '/th/rent/chiang-mai', '/th/rent/chiang-mai/nimmanhaemin', '/en/rent/chiang-mai/chiang-mai-airport', '/en/shop/nimman-wheels'])
+      assert.equal((await app.request(p)).headers.get('cache-control'), 'no-cache', `${p}: a copy kept past a release would ask for files that are gone`);
+    assert.equal(a['x-frame-options'], 'DENY');
+  });
+
+  it('without the database / is still the built page, not kept by anyone; the other pages say there is an error', async () => {
+    const gone = connect('postgres://nobody@127.0.0.1:1/none', { max: 1 });
+    const down = createApp({ sql: gone, auth: null, siteUrl: SITE, template: TEMPLATE, log: { error: () => {} } });
+    try {
+      const r = await down.request('/');
+      assert.deepEqual([r.status, r.headers.get('cache-control'), await r.text()], [200, 'no-cache', TEMPLATE()]);
+      assert.equal((await down.request('/th')).status, 500);
+    } finally { await gone.end({ timeout: 0 }); }
+  });
+
+  it('an address with a / at the end goes to the one without it, for good', async () => {
+    for (const [from, to] of [['/th/', '/th'], ['/en/rent/chiang-mai/', '/en/rent/chiang-mai'], ['/th/rent/chiang-mai/old-city/?a=1', '/th/rent/chiang-mai/old-city?a=1'], ['/en/shop/nimman-wheels//', '/en/shop/nimman-wheels']]) {
+      const r = await app.request(from);
+      assert.deepEqual([r.status, r.headers.get('location')], [301, to], from);
+    }
+    assert.equal((await app.request('/fr/')).status, 404);
+  });
+
+  it('a shop nobody has reviewed has no score anywhere; the others keep theirs', { skip: !process.env.DATABASE_ADMIN_URL && 'set DATABASE_ADMIN_URL' }, async () => {
+    const adminDb = asOwner();
+    const [was] = await adminDb`select review_score, review_count from shop.shops where slug = 'nimman-wheels'`;
+    const line = (html) => html.match(/<li><a href="[^"]*\/shop\/nimman-wheels">.*?<\/li>/s)[0];
+    try {
+      /* never reviewed (null), and a 0 left behind: both are "no reviews" */
+      for (const score of [null, 0]) {
+        await adminDb`update shop.shops set review_score = ${score}, review_count = 0 where slug = 'nimman-wheels'`;
+        for (const [L, words] of [['th', /คะแนน|รีวิว/], ['en', /rated|review/i], ['zh', /评价|分/]]) {
+          for (const p of ['/rent/chiang-mai', '/rent/chiang-mai/nimmanhaemin', '/rent/chiang-mai/chiang-mai-airport']) assert.doesNotMatch(line((await get(`/${L}${p}`)).text), /\b0\.0\b|0 (รีวิว|review|条)/, L + p);
+          const t = (await get(`/${L}/shop/nimman-wheels`)).text;
+          assert.doesNotMatch(tag(t, /<meta name="description" content="([^"]+)"/), words, L);
+          assert.doesNotMatch(t, /\b0\.0\b|aggregateRating/, L);
+        }
+      }
+      assert.match((await get('/en/rent/chiang-mai')).text, /oldcity-riders"><b>[^<]+<\/b><\/a> · \d\.\d /);
+    } finally {
+      await adminDb`update shop.shops set review_score = ${was.reviewScore}, review_count = ${was.reviewCount} where slug = 'nimman-wheels'`;
+      await adminDb.end();
+    }
+  });
+
+  it('every page has a picture for a shared link', async () => {
+    for (const p of ['/', '/th', '/en']) assert.equal(tag((await get(p)).text, /<meta property="og:image" content="([^"]+)"/), `${SITE}/og-home.jpg`, p);
+    for (const p of ['/th/rent/chiang-mai', '/th/rent/chiang-mai/nimmanhaemin', '/en/rent/chiang-mai/chiang-mai-airport']) assert.match(tag((await get(p)).text, /<meta property="og:image" content="([^"]+)"/), /\/photos\/places\/cnx-1\.jpg$/, p);
+  });
+
+  it('links to districts end without a comma, and shops that bring the bike are counted only where there are some', async () => {
+    assert.match((await get('/en/rent/chiang-mai')).text, />Motorbike rental in Nimmanhaemin<\/a>/);
+    for (const p of ['/en/rent/chiang-mai', '/th/rent/chiang-mai', '/zh/rent/chiang-mai', '/en/rent/chiang-mai/old-city']) assert.doesNotMatch((await get(p)).text, /[,，]\s*<\/a>/, p);
+    assert.doesNotMatch((await get('/en/rent/chiang-mai/chiang-mai-airport')).text, /\b0 shops/);   // none there offers it
+    assert.doesNotMatch((await get('/th/rent/chiang-mai/chiang-mai-airport')).text, /<p>0 ร้าน/);
+    assert.match((await get('/en/rent/phuket/phuket-airport')).text, /<p>[1-9]\d* shops? offer/);
   });
 
   it('an unknown shop or destination is a 404 that is not indexed', async () => {
@@ -181,6 +265,8 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
     assert.equal((r.text.match(/<loc>[^<]*\/shop\//g) || []).length, shops * 2);
     assert.match(r.text, /<loc>https:\/\/easyrent\.example\/th\/shop\/nimman-wheels<\/loc>.*hreflang="en" href="https:\/\/easyrent\.example\/en\/shop\/nimman-wheels"/);
     assert.match(r.text, /<loc>https:\/\/easyrent\.example\/en\/rent\/chiang-mai\/chiang-mai-airport<\/loc>/, 'districts and places with enough bikes');
+    assert.match(r.text, /<loc>https:\/\/easyrent\.example\/<\/loc>.*hreflang="x-default" href="https:\/\/easyrent\.example\/"/);
+    assert.match(r.text, /<loc>https:\/\/easyrent\.example\/guide\/<\/loc>/);
     const robots = await get('/robots.txt');
     assert.match(robots.text, /Disallow: \/api\//);
     assert.match(robots.text, /Sitemap: https:\/\/easyrent\.example\/sitemap\.xml/);
