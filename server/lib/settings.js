@@ -10,7 +10,7 @@ let cache = null, at = 0;
 /** { key: value } of every setting. `db` may be a transaction: a failed read fails it, as any other query would. */
 export async function settingsOf(db) {
   if (cache && Date.now() - at < TTL) return cache;
-  const rows = await db`select key, value from sys.settings where archived_at is null`;
+  const rows = await db`select key, case when next_at <= clock_timestamp() then next_value else value end as value from sys.settings where archived_at is null`;   // a raised money setting counts from its time on (0123)
   cache = { ...SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
   at = Date.now();
   return cache;

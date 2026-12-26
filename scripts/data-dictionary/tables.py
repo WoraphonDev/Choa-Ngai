@@ -667,7 +667,10 @@ table('sys', 'settings', 'ค่าตั้งค่ากลางของแ
        F('name_th', 'text', 100, '', False, 'ชื่อที่แสดงในหลังบ้าน'),
        F('description_th', 'text', 500, '', True, 'ค่านี้มีผลกับอะไร'),
        F('value_type', 'text', 10, '', False, 'ชนิดค่า ใช้ตรวจตอนแก้ · percent เก็บเป็นสัดส่วน 0–1 · money เก็บเป็นสตางค์', values=SETTING_TYPES),
-       F('value', 'jsonb', '', '', False, 'ค่าที่ใช้อยู่ (ตัวเลข true/false หรือข้อความ ตาม value_type)'),
+       F('value', 'jsonb', '', '', False, 'ค่าที่ใช้อยู่ (ตัวเลข true/false หรือข้อความ ตาม value_type) · มี next_at ที่ถึงเวลาแล้ว = ใช้ next_value แทน จึงให้อ่านผ่าน sys.setting_now'),
+       F('next_value', 'jsonb', '', '', True, 'ค่าที่รอมีผล (0123) · เฉพาะการเพิ่ม money.refund_day_cap, money.refund_days, money.late_minutes · Null = ไม่มี'),
+       F('next_at', 'timestamptz', '', '', True, 'ค่าที่รอมีผลเมื่อไร ฐานข้อมูลตั้งเอง 24 ชั่วโมงหลังแก้ (0123)'),
+       F('next_by', 'uuid', '', 'FK', True, 'ใครตั้งค่าที่รอ · Null = คำสั่งบนเครื่องเซิร์ฟเวอร์ หรือไม่มีค่าที่รอ (0123)', ref='core.users'),
        F('default_value', 'jsonb', '', '', False, 'ค่าเริ่มต้นจาก migration ใช้กับปุ่ม "คืนค่าเริ่มต้น"'),
        F('min_value', 'numeric', '', '', True, 'ค่าต่ำสุดที่รับ (ชนิดตัวเลข) · Null = ไม่จำกัด'),
        F('max_value', 'numeric', '', '', True, 'ค่าสูงสุดที่รับ (ชนิดตัวเลข) · Null = ไม่จำกัด'),
@@ -811,7 +814,8 @@ table('core', 'platform_staff', 'ทีมงานแพลตฟอร์ม�
       [F('role', 'text', '', '', False, 'บทบาท', values=['support', 'admin'], default="'support'::text"),
        F('note', 'text', 200, '', True, 'หมายเหตุ'),
        F('admin_since', 'timestamptz', '', '', True, 'เป็น admin ต่อเนื่องมาตั้งแต่เมื่อไร (0122) · ฐานข้อมูลตั้งเองเท่านั้น ถอดหรือลดสิทธิ์แล้วเพิ่มกลับนับใหม่ · อนุมัติคืนเงินได้เมื่อครบ 7 วัน · Null = ไม่ใช่ admin ที่ใช้งานอยู่', since='0122_send_refunds'),
-       F('sign_in_ready_at', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าหลังบ้านแล้วเมื่อ (0130) · Null = ต้องใช้รหัสตั้งค่าก่อน · เพิ่มกลับเข้าทีมแล้วกลับเป็น Null', since='0130_staff_setup_code')],
+       F('sign_in_ready_at', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าหลังบ้านแล้วเมื่อ (0130) · Null = ต้องใช้รหัสตั้งค่าก่อน · เพิ่มกลับเข้าทีมแล้วกลับเป็น Null', since='0130_staff_setup_code'),
+       F('ways_cleared_at', 'timestamptz', '', '', True, 'วิธีเข้าหลังบ้านถูกล้างล่าสุดเมื่อ (0132) · เจ้าของอนุมัติเงินออกคนเดียวไม่ได้ 24 ชั่วโมงหลังจากนี้ · ฐานข้อมูลตั้งเองเท่านั้น')],
       footer='std', checks=[('admin_since', "(admin_since IS NOT NULL) = (role = 'admin' AND archived_at IS NULL)", '')],
       status='มีแล้ว (migration 0013, 0122)', rls=True, since='0013_back_office', manual=True)
 
@@ -825,6 +829,14 @@ table('core', 'staff_setup_codes', 'รหัสตั้งค่าของ�
        F('ticket_until', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าได้ถึงเวลานี้ (30 นาทีหลังใส่รหัสถูก) · ตั้งเสร็จแล้ว = เวลาที่ตั้งเสร็จ')],
       footer='std', checks=[('ticket', '((((used_at IS NULL) = (ticket_hash IS NULL)) AND ((used_at IS NULL) = (ticket_until IS NULL))))', '')],
       status='มีแล้ว (migration 0130)', rls=True, since='0130_staff_setup_code', manual=True)
+table('core', 'platform_owner', 'เจ้าของแพลตฟอร์ม ไม่เกิน 1 แถว (0123) · อนุมัติเงินออกคนเดียวได้ · ไม่มีแถว = ใช้ admin 2 คน · เขียนได้เฉพาะ core.set_platform_owner บนเครื่องเซิร์ฟเวอร์ ไม่มี role ของ API ใดเขียนได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('only_one', 'boolean', '', '', False, 'เป็น true เสมอ และไม่ซ้ำ จึงมีได้แถวเดียว', check='only_one', default='true'),
+       F('user_id', 'uuid', '', 'FK', False, 'เจ้าของ ต้องอยู่ในทีมงานและเป็น admin', ref='core.platform_staff'),
+       F('owner_since', 'timestamptz', '', '', False, 'อนุมัติคนเดียวได้ตั้งแต่เมื่อไร · เปลี่ยนเจ้าของ หรือล้างวิธีเข้าของเจ้าของ (อีก 24 ชั่วโมงข้างหน้า) เวลานี้เปลี่ยน คำอนุมัติเดิมจึงไม่นับ', default='clock_timestamp()'),
+       F('dev_sign_in', 'boolean', '', '', False, 'เครื่องพัฒนาเท่านั้น: การเข้าสู่ระบบแบบบัญชีตัวอย่างนับเป็นการยืนยันตัวใหม่ (scripts/try.sh) · เครื่องจริงไม่มีการเข้าสู่ระบบแบบนั้น', default='false')],
+      footer='std', uniques=[('only_one',)],
+      status='มีแล้ว (migration 0123)', rls=True, since='0123_owner_and_money_settings', manual=True)
 
 table('shop', 'applications', 'ร้านที่สมัครเข้าร่วม · new → contacted → approved / rejected (ทีมงานเปลี่ยนในหลังบ้าน) · ส่งกลับให้แก้ได้ (needs_fix, 0058) ผู้สมัครแก้แล้วส่งใหม่ (shop.resend_application) กลับเป็น new · อนุมัติแล้วยังต้องสร้างร้านเอง',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'),
@@ -1467,7 +1479,7 @@ table('pay', 'fee_refund_sends', 'การคืนเงิน 1 ก้อน 
        F('reason', 'text', '', '', False, 'คืนเพราะอะไร เป็นรหัส เช่น cancelled, late, duplicate', check="reason ~ '^[a-z_]{3,40}$'"),
        F('amount', 'bigint', '', '', False, 'ยอดที่คืน (สตางค์) มากกว่า 0 เสมอ', check='amount > 0', money=True),
        F('status', 'text', '', '', False, 'planned = รอดูเพดานของวัน · needs_approval = รออนุมัติ · ready = ส่งได้ · sending = กำลังส่ง · sent = ผู้ให้บริการรับคำขอแล้ว · succeeded = ผู้ให้บริการส่งคืนแล้ว · failed = ไม่สำเร็จแน่นอน · unknown = ไม่รู้ผล รอคนตรวจ · manual = ทีมงานโอนเอง · cancelled = ไม่ส่งแล้ว', values=['planned', 'needs_approval', 'ready', 'sending', 'sent', 'succeeded', 'failed', 'unknown', 'manual', 'cancelled'], default="'planned'"),
-       F('authorised_via', 'text', '', '', True, 'ส่งได้เพราะ: cap = อยู่ในเพดานของวัน · two_people = แอดมิน 2 คน · wait = แอดมิน 1 คนและรอครบเวลา', values=['cap', 'two_people', 'wait']),
+       F('authorised_via', 'text', '', '', True, 'ส่งได้เพราะ: cap = อยู่ในเพดานของวัน · owner = เจ้าของคนเดียว (0123) · two_people = admin ที่ไม่ใช่เจ้าของครบ 2 คน · wait = ไม่ใช้แล้ว', values=['cap', 'two_people', 'owner', 'wait']),
        F('authorised_at', 'timestamptz', '', '', True, 'ได้สิทธิ์ส่งเมื่อ'),
        F('cap_day', 'date', '', '', True, 'นับในเพดานของวันไหน (เวลาไทย) · มีค่าเมื่อ authorised_via = cap'),
        F('queued_at', 'timestamptz', '', '', True, 'เข้าคิวรออนุมัติเมื่อ'),
@@ -1488,15 +1500,30 @@ table('pay', 'fee_refund_sends', 'การคืนเงิน 1 ก้อน 
       status='มีแล้ว (migration 0120, 0122)', rls=False, since='0120_fee_ledger', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_refund_sends_1_guard')
 
-table('pay', 'fee_refund_approvals', 'แอดมิน 1 คนอนุมัติการคืน 1 รายการ (0120) · คนเดิมอนุมัติซ้ำไม่ได้ · เขียนผ่าน pay.approve_refund เท่านั้น แก้และลบไม่ได้ · ลูกค้าและร้านอ่านไม่ได้',
+table('pay', 'fee_refund_approvals', 'แอดมิน 1 คนอนุมัติการคืน 1 รายการ (0120) · คนเดิมอนุมัติซ้ำไม่ได้ · เขียนผ่าน pay.approve_refund และ pay.approve_alone เท่านั้น แก้และลบไม่ได้ · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
       [F('send_id', 'uuid', '', 'FK', False, 'การคืนที่อนุมัติ', ref='pay.fee_refund_sends'),
        F('user_id', 'uuid', '', 'FK', False, 'คนที่อนุมัติ = คนที่ล็อกอินอยู่ ณ ตอนกด', ref='core.users', default='app.user_id()'),
-       F('admin_since', 'timestamptz', '', '', False, 'เป็น admin ตั้งแต่เมื่อไรตอนที่อนุมัติ (0122) · ถูกถอดแล้วเพิ่มกลับ เวลานี้ไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ และอนุมัติใหม่ได้เมื่อครบ 7 วัน')],
-      footer='log', uniques=[('send_id', 'user_id', 'admin_since')],
-      checks=[],
-      status='มีแล้ว (migration 0120, 0122)', rls=False, since='0120_fee_ledger', manual=True,
+       F('admin_since', 'timestamptz', '', '', False, 'เป็น admin ตั้งแต่เมื่อไรตอนที่อนุมัติ (0122) · ถูกถอดแล้วเพิ่มกลับ เวลานี้ไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ และอนุมัติใหม่ได้เมื่อครบ 7 วัน'),
+       F('ask_id', 'uuid', '', 'FK', True, 'เจ้าของอนุมัติคนเดียวด้วยคำขอไหน (0123) · Null = อนุมัติแบบ 2 คน', ref='pay.approval_asks'),
+       F('owner_since', 'timestamptz', '', '', True, 'เป็นเจ้าของตั้งแต่เมื่อไรตอนที่อนุมัติคนเดียว (0123) · เปลี่ยนเจ้าของแล้วไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ')],
+      footer='log', uniques=[('send_id', 'user_id', 'admin_since', 'owner_since')],
+      checks=[('alone', '(ask_id IS NULL) = (owner_since IS NULL)', '')],
+      status='มีแล้ว (migration 0120, 0122, 0123)', rls=False, since='0120_fee_ledger', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_refund_approvals_1_guard')
+
+table('pay', 'approval_asks', 'เจ้าของขออนุมัติเงินออกคนเดียว 1 ครั้ง (0123) · ผูกกับรายการและยอดที่เห็น ใช้ได้ครั้งเดียวภายใน 5 นาที หลังเข้าสู่ระบบใหม่ด้วย passkey หรือแอป · เขียนผ่าน pay.ask_alone และ pay.approve_alone เท่านั้น · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('user_id', 'uuid', '', 'FK', False, 'คนที่ขอ = คนที่ล็อกอินอยู่ ณ ตอนกด', ref='core.users', default='app.user_id()'),
+       F('items', 'jsonb', '', '', False, 'รายการและยอดที่เห็นตอนกด [{ id, amount }] (สตางค์)', check="jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 100"),
+       F('total_amount', 'bigint', '', '', False, 'ยอดรวม (สตางค์)', check='total_amount > 0', money=True),
+       F('expires_at', 'timestamptz', '', '', False, 'ใช้ได้ถึงเมื่อไร'),
+       F('used_at', 'timestamptz', '', '', True, 'ใช้ไปเมื่อ · Null = ยังไม่ได้ใช้'),
+       F('session_sha256', 'text', '', '', True, 'แฮชของการเข้าสู่ระบบที่ใช้ยืนยัน · ไม่ซ้ำ: การยืนยันตัว 1 ครั้งใช้กับคำขอเดียว', check="session_sha256 ~ '^[0-9a-f]{64}$'")],
+      footer='std', uniques=[('session_sha256',)],
+      checks=[('used', '(used_at IS NULL) = (session_sha256 IS NULL)', '')],
+      status='มีแล้ว (migration 0123)', rls=False, since='0123_owner_and_money_settings', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger approval_asks_1_guard')
 
 table('pay', 'fee_refund_plans', 'คำตัดสินว่าต้องคืน 1 รายการ แตกเป็นเงินก้อนไหนบ้าง (0122) · ไม่มีแถว = ยังไม่ได้วาง งานเบื้องหลังหยิบมาวางเอง · เขียนผ่าน pay.plan_refund เท่านั้น · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
@@ -1575,7 +1602,7 @@ ACCESS = {
                                   public="exists (select 1 from booking.reviews r where r.id = review_id and r.status = 'published')"),
     'pay.fee_links': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # some columns only, and never with a shop open (0120)
     'pay.fee_refund_sends': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
-    **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'provider_transactions')},
+    **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'approval_asks', 'provider_transactions')},
     'pay.payments': dict(via=('booking.bookings', 'booking_id')),
     'pay.refunds': dict(via=('booking.bookings', 'booking_id')),
     'msg.messages': dict(via=('msg.threads', 'thread_id')),

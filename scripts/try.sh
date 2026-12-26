@@ -155,6 +155,8 @@ fi
 if ! quietly psql -X -q -v ON_ERROR_STOP=1 -h localhost -p "$DB_PORT" -U postgres -d chounngang -c "update sys.settings set value = 'true' where key in ('money.collect_on', 'money.send_on') and updated_at is null" > "$LOGS/collect.log" 2>&1; then
   tail -5 "$LOGS/collect.log" >&2; stop_with "เปิดการรับและคืนค่าจองแบบจำลองไม่ได้ · บันทึกอยู่ที่ $LOGS/collect.log"
 fi
+# the sample admin is the owner here (0123), once, so that approving a refund alone can be tried; its sample sign-in counts as confirming who they are, which no real server has
+quietly psql -X -q -v ON_ERROR_STOP=1 -h localhost -p "$DB_PORT" -U postgres -d chounngang -c "select core.set_platform_owner('admin@example.com', true) where not exists (select 1 from core.platform_owner)" > "$LOGS/owner.log" 2>&1 || { tail -5 "$LOGS/owner.log" >&2; stop_with "ตั้งเจ้าของของเว็บลองไม่ได้ · บันทึกอยู่ที่ $LOGS/owner.log"; }
 grep -q '^  รัน' "$LOGS/migrate.log" && say "โค้ดใหม่กว่าข้อมูล ปรับฐานข้อมูลให้แล้ว ข้อมูลที่ลองไว้ยังอยู่"
 
 # ---------- เซิร์ฟเวอร์ ----------
