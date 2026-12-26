@@ -7,6 +7,7 @@
                 later round does not find it any more. No money and no booking is changed by it
      unknown    a payment that never reached us is decided on as any other (settle.js) */
 import { again } from '../lib/db-again.js';
+import { patiently } from './db.js';
 import { codeOf, tellTeam, waitFor } from './links.js';
 
 const PAGE = 100, PAGES_A_ROUND = 3, PASSES = 5, STUCK = 6, FROM_HOUR = 4;   // from four in the morning, Thai time: yesterday is over at the provider's too
@@ -48,8 +49,8 @@ export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
       if (c) await again(() => worker.begin(async (tx) => { await tx`select pay.note_dispute(${c.id}, ${markOf({ transactionId: t.transactionId, at: t.transactionAt, gross: t.grossAmount })})`; await tx`update pay.provider_transactions set fee_charge_id = ${c.id} where id = ${t.id} and fee_charge_id is null`; }));
     }
     const unknown = await worker`select transaction_id from pay.provider_transactions t where seen_run_id = ${run.id} and type = 'PAYMENT' and transaction_at < ${run.createdAt}::timestamptz - interval '1 hour' and not exists (select 1 from pay.fee_charges c where c.provider = t.provider and c.mode = t.mode and c.charge_id = t.transaction_id) order by transaction_at`;
-    await again(() => worker`select pay.link_books(${run.id})`);
-    await again(() => worker`select pay.match_books(${run.id})`);
+    await again(() => patiently(worker, (tx) => tx`select pay.link_books(${run.id})`));
+    await again(() => patiently(worker, (tx) => tx`select pay.match_books(${run.id})`));
     for (const t of unknown) { const x = await pay.readCharge(t.transactionId); if (x.status === 'SUCCEEDED') await take(x); }   // it could not be asked about now: tomorrow's round finds it again
   }
 

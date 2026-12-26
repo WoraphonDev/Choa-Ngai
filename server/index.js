@@ -20,7 +20,8 @@ import { createHoldSweep, feePaymentsFrom, realSite } from './lib/holds.js';
 import { cancelUnanswered } from './lib/cancel.js';
 import { mailUnread } from './lib/chat-mail.js';
 import { payProvider } from './pay/provider.js';
-import { tellAdmins } from './pay/alerts.js';
+import { createAlerts } from './pay/alerts.js';
+import { moneyDb } from './pay/db.js';
 import { planRefunds } from './pay/refunds.js';
 import { createMoneyRunner } from './pay/runner.js';
 
@@ -60,15 +61,19 @@ if (env.OUTBOX !== 'off') { outbox.start(); reminders.start(); pms.start(); }
 const port = Number(env.PORT || 8787);
 
 /* payments that come in, and the links they come by: always, OUTBOX=off or not (pay/runner.js) */
-const money = pay && createMoneyRunner({ worker, pay, siteUrl, env, onQueued: () => outbox.nudge() });
+const moneyWork = moneyDb(env.DATABASE_WORKER_URL), moneyFront = moneyDb(env.DATABASE_WORKER_URL, { max: 3 }), moneyWatch = moneyDb(env.DATABASE_WORKER_URL, { max: 1 });   // connections of their own, that wait for nobody for long (pay/db.js)
+const money = pay && createMoneyRunner({ worker: moneyWork, front: moneyFront, pay, siteUrl, env, onQueued: () => outbox.nudge() });
 await pretend?.forgetLost(worker);   // its memory went with the last run
 await pretend?.recall(worker);   // but for what was paid
 const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, pretend, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 /* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */
-const holds = createHoldSweep({ worker, onQueued: () => outbox.nudge(), also: [() => cancelUnanswered(worker), () => mailUnread(worker), () => planRefunds(worker), () => tellAdmins(worker, pay)] });   // and tells travellers of a chat nobody read (0118)
+const holds = createHoldSweep({ worker, onQueued: () => outbox.nudge(), also: [() => cancelUnanswered(worker), () => mailUnread(worker), () => planRefunds(worker)] });   // and tells travellers of a chat nobody read (0118)
 holds.start();
+/* the team hears of money that needs them, the runner's own silence too */
+const alerts = createAlerts({ worker: moneyWatch, pay, onQueued: () => outbox.nudge() });
+alerts.start();
 money?.start();
 if (feePayments && feePayments !== 'simulate') console.log(`ค่าจอง: จ่ายผ่านผู้ให้บริการ (FEE_PAYMENTS=${feePayments}) เมื่อเปิดรับเงินในหลังบ้าน › ตั้งค่า`); else if (!feePayments) console.log('ยังไม่มีผู้รับค่าจอง จึงจองไม่ได้ · เครื่องทดลองตั้ง FEE_PAYMENTS=simulate ใน .env'); else console.log('ค่าจอง: จำลองการจ่าย ไม่มีเงินจริง (FEE_PAYMENTS=simulate)');
 
@@ -77,6 +82,6 @@ const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
 }, 60000) : null;
 holdSweep?.unref();
 
-const stop = async () => { clearInterval(holdSweep); await holds.stop(); await money?.stop(); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
+const stop = async () => { clearInterval(holdSweep); await holds.stop(); await alerts.stop(); await money?.stop(); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), moneyWork.end(), moneyFront.end(), moneyWatch.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
