@@ -13,8 +13,10 @@
    There is no limit on how often: one would hold up the provider's own messages as soon as someone sent false ones. A false one
    costs its bytes and a hash, and is one more in the count that is logged once a minute, and that the team hears of (alerts.js).
    Nobody is told what was wrong, and neither the log nor an error has anything of a message in it. */
+import { createHash } from 'node:crypto';
 import { siteOf } from '../lib/partner-site.js';
 import { countFalse } from './alerts.js';
+import { markOf } from './disputes.js';
 import { PayError } from './errors.js';
 
 export const PATH = '/api/webhooks/payments';
@@ -47,7 +49,13 @@ export function createTally({ log = console, every = LOG_MS } = {}) {
 }
 
 /* the columns that say what a message was about, compared when it comes again */
-const rowOf = (pay, m) => ({ provider: pay.provider, mode: pay.mode, event: m.event, resourceId: m.resourceId, referenceId: m.reference ?? m.refundId ?? null, sourceId: m.linkId ?? (m.refundId !== undefined ? m.chargeId : null) ?? null,   // of a refund: our own number for it, and the payment it gives back
+const rowOf = (pay, m) => {
+  const row = plain(pay, m);
+  /* taken back through the bank: told of by the number of the payment itself, which has had a message of its own when it was paid. So this one goes by a number made of what it says, and has the payment's as its source */
+  return m.type === 'CHARGEBACK' ? { ...row, resourceId: `${TAKEN_BACK}${createHash('sha256').update(markOf(m)).digest('hex').slice(0, 40)}`, sourceId: m.transactionId } : row;
+};
+export const TAKEN_BACK = 'taken-back_';
+const plain = (pay, m) => ({ provider: pay.provider, mode: pay.mode, event: m.event, resourceId: m.resourceId, referenceId: m.reference ?? m.refundId ?? null, sourceId: m.linkId ?? (m.refundId !== undefined ? m.chargeId : null) ?? null,   // of a refund: our own number for it, and the payment it gives back
   resourceStatus: m.status ?? m.type ?? null, amount: m.amount ?? m.gross ?? null, bodySha256: m.bodySha256, method: m.method ?? null, happenedAt: m.paidAt ?? m.at ?? null });
 const SAYS = ['resourceStatus', 'amount', 'referenceId', 'sourceId'];
 const says = (row) => Object.fromEntries(SAYS.map((k) => [k, row[k] === null ? null : k === 'amount' ? Number(row[k]) : row[k]]));

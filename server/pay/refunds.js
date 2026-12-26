@@ -19,6 +19,8 @@ import { withCtx } from '../db.js';
 import { again, clashed } from '../lib/db-again.js';
 import { queueRefundSent } from '../routes/customer.js';
 import { PayError } from './errors.js';
+import { cameIn } from './books.js';
+import { markOf } from './disputes.js';
 import { codeOf, tellTeam, waitFor } from './links.js';
 
 const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
@@ -58,9 +60,17 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   };
   const disputed = (s, marks) => begin(async (tx) => {
     const { c, s: now } = await locked(tx, s.id);
+    for (const m of marks) await tx`select pay.hear_dispute(${pay.provider}, ${pay.mode}, ${c.id}, ${m}, 'look')`;
     await tx`update pay.fee_charges set charged_back_at = coalesce(charged_back_at, clock_timestamp()), disputes = ${[...new Set([...c.disputes, ...marks])]} where id = ${c.id}`;
     if (!FINAL.includes(now.status)) await tx`update pay.fee_refund_sends set stop_reason = 'disputed' where id = ${s.id}`;
     await tellTeam(tx, { ...about(s), action: 'payment.disputed', reason: 'ลูกค้าโต้แย้งรายการนี้กับธนาคาร ระบบหยุดคืนก้อนนี้เพื่อไม่ให้จ่ายสองต่อ ต้องให้คนตัดสิน' });
+  });
+
+  /** the provider has no such payment: money that never came in is not given back. It goes on by itself when the day's books find it (0128) */
+  const never = (s) => begin(async (tx) => {
+    const { s: now } = await locked(tx, s.id); if (FINAL.includes(now.status)) return;
+    await tx`update pay.fee_refund_sends set stop_reason = 'not_received' where id = ${s.id}`;
+    await tellTeam(tx, { ...about(s), action: 'payment.refund_not_received', reason: 'ผู้ให้บริการไม่มีเงินก้อนนี้ ระบบไม่ส่งคืน ต้องให้คนตรวจ' });
   });
 
   /* ---------- what the provider says ---------- */
@@ -97,8 +107,6 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return null;
   };
 
-  /** one entry of a dispute, to know it again by */
-  const markOf = (x) => `${x.transactionId}|${x.at.toISOString()}|${x.gross}`;
   /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so) */
   async function movesOf(c) {
     if (!c.linkId) return pay.movesOf({ chargeId: c.chargeId });
@@ -113,7 +121,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   const ofThis = (c, x) => x.transactionId === c.chargeId || !(c.ofLink.length ? c.ofLink : [c.chargeId]).includes(x.transactionId);   // one that names no payment of ours may be this one
   /** what the provider has written down for this payment: { mine, disputes, foreign, unread }. Throws when it does not answer */
   async function look(s, c) {
-    const { rows, unread, seen: there } = await movesOf(c), seen = { mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there ? 0 : 1) };
+    const { rows, unread, seen: there } = await movesOf(c), seen = { never: !there && !(await cameIn(pay, c.chargeId)), mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there ? 0 : 1) };
     for (const x of rows) {
       if (x.type === 'PAYMENT') continue;
       if (x.type === 'CHARGEBACK') { if (ofThis(c, x)) seen.disputes.push(markOf(x)); continue; }
@@ -140,6 +148,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     const c = await chargeOf(s); let seen;
     try { seen = await look(s, c); } catch (e) { return later(s, slowly({ attempts: s.attempts + 1 }), codeOf(e)); }
     if (seen.mine) return record(s.id, seen.mine);
+    if (seen.never) return never(s);
     if (undecided(s, seen)) return disputed(s, seen.disputes);
     if (seen.foreign) return begin(async (tx) => mismatch(tx, (await locked(tx, s.id)).s, { why: 'another_refund' }));
     if (seen.unread) {

@@ -80,7 +80,8 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       c.status = 'FAILED'; c.failureCode = 'CH_MOCK_NOT_PAID'; c.transactionTime = c.updatedAt = iso(); say('charge.failed', chargeOut(c)); return c.chargeId;
     },
     /* GUESS: no message comes of it, and its number is the payment's. The type is in the API's list and nowhere in the guide */
-    chargeback(chargeId, amount = null) { const c = charges.get(chargeId), n = amount ?? c.amount; beam.balance -= n; record('CHARGEBACK', chargeId, c, n); },
+    /** taken back through their bank · tell: with a message, which the guide does not promise */
+    chargeback(chargeId, amount = null, { tell = false } = {}) { const c = charges.get(chargeId), n = amount ?? c.amount; beam.balance -= n; const t = record('CHARGEBACK', chargeId, c, n); if (tell) say('transaction.created', t); },
     finishRefund(refundId, ok = true) {
       const r = refunds.get(refundId), c = charges.get(r.chargeId);
       if (r.status !== 'PENDING') throw new Error(`the refund is ${r.status}`);
@@ -88,6 +89,8 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       if (ok) { c.refunded += r.amount; links.get(c.sourceId).status = 'REFUNDED'; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); }
       else { r.failureCode = 'RE_PROCESSING_FAILED'; beam.balance += r.amount; say('refund.failed', r); }
     },
+    /** as if it had never been paid: gone from the payments and from the list */
+    forget(chargeId) { const c = charges.get(chargeId), t = transactions.filter((x) => x.transactionId === chargeId); charges.delete(chargeId); for (const x of t) transactions.splice(transactions.indexOf(x), 1); return () => { charges.set(chargeId, c); transactions.unshift(...t); }; },
     chargeIds: () => [...charges.keys()], moves: () => transactions.map((t) => t.transactionId),
     /** the links made with this reference of ours, as they are now */
     linksOf: (reference) => [...links.values()].filter((l) => l.order.referenceId === reference).map((l) => ({ id: l.paymentLinkId, status: statusOf(l) })),

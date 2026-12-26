@@ -1,7 +1,10 @@
 /* หลังบ้าน › เงินที่ต้องคืน (0122): where every baht owed back to travellers is, from the one place that knows (pay.refund_items).
-     GET /refunds   → { totals: { owed, done, going, stuck, pretend, closed }, sending, items: [{ id, state, reason, amount, since, ref, shop, mode, can }], more }
+     GET /refunds   → { totals: { owed, done, going, stuck, pretend, closed }, sending, items: [{ id, state, reason, amount, since, ref, shop, mode, can }], more,
+                      disputes: [{ id, amount, happenedAt, heardAt, heardBy, payment, refunded, going, refundWaits, ref, shop, mode, can }] }
    can: what may be done about it, by the names of money.js and approvals.js (id is the send's, or the payment's for `review`)
    items: what waits for a person, or for the stop to be lifted, the oldest first; then what was only pretended, which has no money in it.
+   disputes: payments taken back through the bank that nobody has seen to yet, the newest first: when it was heard of, how much of it, and what of the payment we
+     have given back, or have on its way. Not money that is owed: in none of the totals. refundWaits: a refund of it is stopped, among the items, and is decided there
    Admins only, as every page about money. It reads: nothing is decided or sent from here. Satang. */
 const LIMIT = 200;
 const LOST = () => ['check', 'number', 'not-refunded'], AGAIN = (confirmed) => ['retry', confirmed ? 'manual' : 'cannot'];
@@ -14,9 +17,14 @@ export function mountRefunds(r, { db, as, adminOnly }) {
           coalesce(sum(amount) filter (where state = 'stuck'), 0) as stuck, coalesce(sum(amount) filter (where state = 'pretend'), 0) as pretend, coalesce(sum(amount) filter (where state = 'closed'), 0) as closed, count(*) filter (where state in ('stuck', 'pretend', 'closed'))::int as n from pay.refund_items`;
       const items = await tx`select i.id, i.state, i.reason, i.amount, i.since, i.mode, q.cannot_at is not null as confirmed, b.ref_no as ref, s.name_th as shop from pay.refund_items i left join pay.fee_refund_sends q on q.id = i.id left join booking.bookings b on b.id = i.booking_id left join shop.shops s on s.id = b.shop_id
         where i.state in ('stuck', 'pretend', 'closed') order by i.state desc, i.since, i.id limit ${LIMIT}`;
+      const disputes = await tx`select d.id, d.amount, d.happened_at, d.heard_at, d.heard_by, d.mode, c.amount as payment, b.ref_no as ref, s.name_th as shop, coalesce(x.refunded, 0) as refunded, coalesce(x.going, 0) as going, coalesce(x.waits, false) as refund_waits
+          from pay.disputes d left join pay.fee_charges c on c.id = d.fee_charge_id left join pay.fee_links l on l.id = c.link_id left join booking.bookings b on b.id = l.booking_id left join shop.shops s on s.id = b.shop_id
+          left join lateral (select sum(q.amount) filter (where q.status = 'succeeded') as refunded, sum(q.amount) filter (where q.status in ('sending', 'sent', 'unknown')) as going, bool_or(q.stop_reason = 'disputed' and q.status not in ('succeeded', 'failed', 'cancelled')) as waits
+             from pay.fee_refund_sends q where q.fee_charge_id = c.id) x on true
+        where d.status = 'open' order by d.heard_at desc, d.id limit ${LIMIT}`;
       const [{ sending }] = await tx`select pay.switch_on('money.send_on') as sending`, { n, ...totals } = t;
       c.header('cache-control', 'no-store');
-      return c.json({ totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, Number(v)])), sending, items: items.map(({ confirmed, ...i }) => ({ ...i, can: i.state === 'closed' ? ['reopen'] : CAN[i.reason]?.(confirmed) ?? [] })), more: Math.max(0, n - items.length) });
+      return c.json({ totals: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, Number(v)])), sending, items: items.map(({ confirmed, ...i }) => ({ ...i, can: i.state === 'closed' ? ['reopen'] : CAN[i.reason]?.(confirmed) ?? [] })), more: Math.max(0, n - items.length) , disputes: disputes.map((d) => ({ ...d, amount: Number(d.amount), payment: d.payment === null ? null : Number(d.payment), refunded: Number(d.refunded), going: Number(d.going), can: d.refundWaits ? [] : ['done'] })) });
     });
   });
 }

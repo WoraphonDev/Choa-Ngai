@@ -236,6 +236,14 @@ export async function queueFeeReturning(tx, bookingId, { amount, kind, reason })
   await notifySelf(tx, 'fee_returning', { ...b, refNo: ref }, { amount, why });
 }
 
+/** a payment that a person has to look at first (pay/settle.js): it came in, and need not be made again. Not why, and not what will come of it */
+export async function queueFeeChecking(tx, bookingId) {
+  const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
+  if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_fee_checking', 'booking.bookings', ${bookingId},
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, shop: { name: shownName(b, en) } })})`;
+  await notifySelf(tx, 'fee_checking', { ...b, refNo: ref });
+}
+
 /** the provider has sent the money back (pay/refunds.js): the traveller's email and bell, once, never the shop's. Sent, and not that they have it: their bank is not done */
 export async function queueRefundSent(tx, bookingId, { amount, part = false }) {   // part: the difference of new dates, which takes its own time to reach them
   const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
