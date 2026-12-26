@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, checkPeriod, day, guestName, note, parse, period, phone, plainName, ref, slug, userId, uuid } from '../lib/http.js';
-import { bookingStripe, shopDestination } from '../lib/booking-online.js';
+import { bookingStripe, onlineOffered, shopDestination } from '../lib/booking-online.js';
 import { checkoutUrl, createCheckout, expireCheckout } from '../lib/stripe-checkout.js';
 import { loadOffers } from '../lib/offers.js';
 import { feeBack, notifySelf } from '../lib/notify.js';
@@ -408,6 +408,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     const asking = input.lines.reduce((n, l) => n + l.qty, 0);
     if (!waiting) {
       await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
+      if (!(await tx`select 1 from core.users where id = ${uid} and archived_at is null`).length) fail(401, 'unauthenticated');   // closed while this was on its way (routes/account.js holds the same lock)
       await openLimits(tx, uid, { asking, except: replacing, env });   // the route writes it into the team's history (limitHit)
       if (!replacing) await checkExpired(tx, uid);
     }
@@ -487,7 +488,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const waiting = input.paymentMode === 'pay_now';
     if (!waiting && !(await mayCollect(sql, { env, pay }))) fail(503, 'fee_payments_off');   // nobody to take the booking fee: no bikes are held, and nothing is confirmed for free
     const destination = waiting && shopDestination(input.shop, env);
-    if (waiting && (!bookingStripe(env) || !destination || input.package)) fail(422, 'payments_not_ready');
+    if (waiting && (!onlineOffered(env) || !destination || input.package)) fail(422, 'payments_not_ready');
     checkPeriod(input, { book: true });
     if (waiting && new Date(`${input.from}T${input.pick}:00+07:00`).getTime() <= Date.now() + 7200000) {
       fail(422, 'online_booking_too_soon');
@@ -547,7 +548,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
   });
 
   // Codex: a checkout can be resumed from the pending booking after a network failure.
-  r.get('/booking-online/:shop', (c) => c.json({ enabled: !!bookingStripe(env) && !!shopDestination(c.req.param('shop'), env) }));
+  r.get('/booking-online/:shop', (c) => c.json({ enabled: onlineOffered(env) && !!shopDestination(c.req.param('shop'), env) }));
   r.get('/bookings/:ref/payment', (c) => as(c, async (tx) => {
     /* the booking fee (0088): how long there is to pay it, and how here. simulate: this machine only pretends */
     const b = await travellerDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);

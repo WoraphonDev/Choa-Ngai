@@ -13,7 +13,7 @@
 import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
-import { bookingStripe, shopDestination } from '../lib/booking-online.js';
+import { onlineOffered, shopDestination } from '../lib/booking-online.js';
 import { plansClosed, plansOpen } from '../lib/switches.js';
 
 export const RULE_DEFAULTS = { fuelPolicy: 'full', fuelPricePerQuarter: null, kmPerDay: null, mayLeaveProvince: true, minAge: 18, minAgeBigBike: 21,
@@ -70,7 +70,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
     const [s] = await tx`select slug from shop.shops where id = ${sid}`;
     const [{ role }] = await tx`select app.shop_role() as role`;
     return { rules: await rulesOf(tx, sid), plans: await plansOf(tx, sid), pctRange: PCT, openPlans: plansOpen(),
-      online: !!bookingStripe(env) && !!shopDestination(s.slug, env), canEdit: role === 'owner' || role === 'manager' };
+      online: onlineOffered(env) && !!shopDestination(s.slug, env), canEdit: role === 'owner' || role === 'manager' };
   };
   r.get('/rules', (c) => asShop(c, async (tx) => c.json(await pageOf(tx, c.get('shopId')))));
 

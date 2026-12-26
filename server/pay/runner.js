@@ -16,6 +16,7 @@ const MIN = 60, HOUR = 3600, DAY = 86400;
 /** when a link is asked about, in seconds from its end; then every day, KEEP_ASKING days, or PENDING_DAYS while a payment is still on its way */
 export const ASKS = [-MIN, 0, MIN, 3 * MIN, 7 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 4 * HOUR, 8 * HOUR, 16 * HOUR, DAY];
 export const KEEP_ASKING = 7, PENDING_DAYS = 30;
+const PENDING = 'payment_pending';
 /** the next time, or null: enough */
 export function nextAsk(expiresAt, now, pending = false) {
   const end = new Date(expiresAt).getTime(), gone = (now - end) / 1000, next = ASKS.find((s) => s > gone + 1) ?? (Math.floor(gone / DAY) + 1) * DAY;
@@ -80,11 +81,13 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
         await worker.begin((tx) => tellTeam(tx, { action: 'payment.doubtful', entityType: 'pay.fee_links', entityId: l.id, after: { rows: said.doubtful }, reason: 'ผู้ให้บริการมีรายการจ่ายของลิงก์นี้ที่ระบบอ่านไม่ออก อาจมีเงินเข้าแล้ว ต้องให้คนตรวจ' }));
         throw Object.assign(new Error('some of the payments cannot be read'), { name: 'doubtful' });   // no answer yet: asked again
       }
-      const next = nextAsk(l.expiresAt, l.now.getTime(), said.charges.some((c) => c.status === 'PENDING'));
-      await worker`update pay.fee_links set answered_at = ${l.asked}::text::timestamptz, ask_at = ${next} where id = ${l.id}`;
+      /* one still on its way is no answer to whether money came in: until it ends the traveller is told that we are looking (pay.fee_money), and nobody asks them to pay again */
+      const pending = said.charges.some((c) => c.status === 'PENDING') && !said.charges.some((c) => c.status === 'SUCCEEDED'), next = nextAsk(l.expiresAt, l.now.getTime(), pending);
+      await worker`update pay.fee_links set answered_at = ${pending ? null : l.asked}::text::timestamptz, last_error = case when ${pending} then ${PENDING} when last_error = ${PENDING} then null else last_error end, ask_at = ${next} where id = ${l.id}`;
+      if (pending && !next) await stuck('pay.fee_links', l.id, { status: l.status, code: PENDING });   // for so long: a person looks
     } catch (e) {
       /* as long again as it has gone unanswered: half a minute at least, an hour at most, and it does not end */
-      const since = (l.now - (l.answeredAt ?? Math.max(l.createdAt, new Date(l.expiresAt).getTime() - MIN * 1000))) / 1000, wait = Math.min(HOUR, Math.max(30, since / 2));
+      const since = (l.now - (l.answeredAt ?? (l.lastError === PENDING ? l.now : Math.max(l.createdAt, new Date(l.expiresAt).getTime() - MIN * 1000)))) / 1000, wait = Math.min(HOUR, Math.max(30, since / 2));
       await worker`update pay.fee_links set ask_at = clock_timestamp() + make_interval(secs => ${wait}), last_error = ${codeOf(e)} where id = ${l.id}`;
       if (wait >= HOUR) await stuck('pay.fee_links', l.id, { status: l.status, code: codeOf(e) });
     }
