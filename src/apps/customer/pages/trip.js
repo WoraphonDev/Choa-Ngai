@@ -598,10 +598,14 @@ function changeDates(b, shop, anchor, done, cancel) {
     onMount: (box, close) => {
       const sum = box.querySelector('.cn-redate__sum'), ok = box.querySelector('[data-ok]');
       /* free then, and at what price: worked out here on sample data, asked of the server on the API */
-      let seq = 0, seen = null, way = '';
+      let seq = 0, seen = null, way = '', half = null;   // half: what the calendar shows while the return is still to be picked
       const paint = async () => {
-        const mine = ++seq;
+        const mine = ++seq;   // an answer about the days before this one no longer counts
         ok.disabled = true; way = '';
+        if (half) {
+          (ok.querySelector('span') || ok).textContent = T('ยืนยันวันใหม่');
+          sum.innerHTML = `<p>${half.start ? `<b>${T('รับรถ')} ${dShort(half.start)}</b> · ${T('เลือกวันคืนรถ')}` : T('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</p>`; return;
+        }
         if (store.remote) sum.innerHTML = T('<p class="cn-muted">กำลังตรวจรถว่างในวันใหม่…</p>');
         let v;
         try { v = await store.rebookPreview(b, next); } catch (e) { if (mine === seq) sum.innerHTML = `<p class="cn-warnline">${icon('alert')}${e.code === 'past_time' ? T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกวันอื่น') : errorText(e) || T('ตรวจวันใหม่ไม่ได้ ลองอีกครั้ง')}</p>`; return; }
@@ -629,7 +633,7 @@ function changeDates(b, shop, anchor, done, cancel) {
         }
       };
       let ready = false;
-      const dp = rentalCalendar(box.querySelector('[data-cal]'), { months: 1, onChange: (r) => { if (!ready || !r?.start || !r?.end) return; next = { ...next, from: r.start, to: r.end }; paint(); } });
+      const dp = rentalCalendar(box.querySelector('[data-cal]'), { months: 1, onChange: (r) => { if (!ready) return; half = r?.start && r.end ? null : { start: r?.start }; if (!half) next = { ...next, from: r.start, to: r.end }; paint(); } });
       dp?.set?.({ start: b.from, end: b.to }); ready = true; paint();
       ok.addEventListener('click', async () => {
         if (way === 'again') { close(); cancel(); return; }   // the cancellation that was always there: it says what comes back before anything happens

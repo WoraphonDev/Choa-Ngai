@@ -521,7 +521,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     const feeKept = await tx`select paid_amount, fee_amount, kept_amount, pick_was, return_was, pick_at, return_at, created_at from booking.fee_kept where booking_id = ${b.id} order by created_at, id`;
     /* more days asked for, and how each ended (0099); the ones agreed to are in booking.extension too */
     const extensions = await tx`select status, from_at, return_at, days, over_days, over_return_at, rent_amount, addons_amount, total_amount, created_at, ended_at from booking.extensions where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
-    return c.json({ booking: b, dateChanges, feeKept, extensions, bookingFee: collected(await feeRow(tx, b.id)), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
+    /* recorded by our team for the shop (0087): one return for the whole rental, so a part of it says so too */
+    const [byTeam] = await tx`select 1 from booking.team_returns where booking_id = ${b.rentalId ?? b.id} and archived_at is null`;
+    return c.json({ booking: b, returnedByTeam: !!byTeam, dateChanges, feeKept, extensions, bookingFee: collected(await feeRow(tx, b.id)), feeRefund: refund ?? null, noShowHours: await settingNow(tx, 'booking.no_show_hours', 2), events, account: account ?? null, notes: await staffNotesOf(tx, b.id), chatMessages: chat.messages,
       customer: history, reasons: (await choicesOf(tx)).cancel_reason.filter((x) => !x.archived).map(({ code, nameTh, audiences }) => ({ code, name: nameTh, audiences })),
       now: new Date().toISOString() });
   }));

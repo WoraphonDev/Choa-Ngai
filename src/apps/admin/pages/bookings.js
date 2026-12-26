@@ -171,7 +171,7 @@ export const bookingPage = {
       const { booking: b, events, account, notes, customer } = s;
       const g = b.guest || {};
       /* when the bike came back, beside when it was due: as the shop, or the team for it, recorded it. Days past the free ones come back with their rental */
-      const backAt = b.status === 'returned' ? b.returnedAt || b.partOf?.returnedAt : null, backBy = events.some((e) => e.kind === 'returned' && e.actorType === 'platform');
+      const backAt = b.status === 'returned' ? b.returnedAt || b.partOf?.returnedAt : null, backBy = s.returnedByTeam;
       const byTeam = [...events].reverse().find((e) => e.kind === 'cancelled' && e.actorType === 'platform' && e.after?.who);   // the team cancelled it for someone
       box.innerHTML = `<div class="cn-pbk__status">${tagOf(BOOKING, b.status)}<span>${esc(b.refNo)} · จองเมื่อ ${when(b.createdAt)} · ${esc(b.shopName)}</span></div>
       <div class="cn-bk3"><div class="cn-bk3__main">
