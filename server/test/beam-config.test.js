@@ -43,7 +43,7 @@ test('a word spelt wrong, or a key missing or not a key, opens nothing, and the 
 test('the booking does not know Beam yet: no name but simulate takes a fee, and simulate as before', () => {
   for (const env of [{ ...LIVE, NODE_ENV: 'production' }, { ...PLAY, ...TRIAL }, PLAY, MOCK]) assert.equal(feeProvider(env), null); assert.equal(feeProvider({ FEE_PAYMENTS: 'simulate' }), 'simulate'); assert.equal(feeProvider({ FEE_PAYMENTS: 'simulate', ...TRIAL }), null, 'nothing is pretended on a trial machine'); assert.throws(() => feePaymentsFrom(TRIAL), /No payment provider/);
   const js = (dir) => readdirSync(new URL(dir, ROOT), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.m?js$/.test(f.name)).map((f) => `${f.parentPath ?? f.path}/${f.name}`);
-  const uses = js('server').filter((f) => !f.includes('/test/') && !f.includes('/server/pay/')).filter((f) => /pay\/(provider|beam)|mock-beam/.test(readFileSync(f, 'utf8'))); assert.deepEqual(uses, [], 'no route and no job uses it');
+  const uses = js('server').filter((f) => !f.includes('/test/') && !f.includes('/server/pay/')).filter((f) => /pay\/(provider|beam)|mock-beam/.test(readFileSync(f, 'utf8'))); assert.deepEqual(uses.map((f) => f.split('/').slice(-2).join('/')), ['server/index.js'], 'opened at start, for its messages to be heard (pay/webhook.js), and used by nothing else');
   const names = [...js('server').filter((f) => !f.includes('/test/')), ...js('src')].filter((f) => /beamcheckout|x-beam-/i.test(readFileSync(f, 'utf8'))); assert.deepEqual(names.map((f) => f.split('/').slice(-2).join('/')), ['pay/beam.js'], 'one file knows Beam');
   assert.match(read('scripts/try.sh'), /FEE_PAYMENTS=simulate/);
 });

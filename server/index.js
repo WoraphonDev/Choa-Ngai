@@ -18,6 +18,7 @@ import { partnerSiteFrom } from './lib/partner-site.js';
 import { proxyHops } from './lib/client-ip.js';
 import { createHoldSweep, feePaymentsFrom } from './lib/holds.js';
 import { cancelUnanswered } from './lib/cancel.js';
+import { payProvider } from './pay/provider.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
@@ -28,6 +29,8 @@ const partner = partnerSiteFrom(env);   // no PARTNER_URL in production: stop he
 /* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
 const storage = storageFromEnv(env);
 const feePayments = feePaymentsFrom(env);   // nobody to take the booking fee in production: stop here rather than hold bikes nobody can pay for (lib/holds.js)
+/* the payment provider the settings name. Set wrong, a developer's machine still starts, without it: the address it sends its messages to is not there */
+const pay = await payProvider(env).catch((e) => { console.error(e.message); return null; });
 const sql = connect(env.DATABASE_URL);
 const worker = connect(env.DATABASE_WORKER_URL, { max: 6 });
 /* email and SMS go out from sys.outbox; every API copy may run the sender (rows are claimed with SKIP LOCKED). OUTBOX=off: not this one */
@@ -49,7 +52,7 @@ const reminders = createReminders({ worker, storage, onQueued: () => outbox.nudg
 if (env.OUTBOX !== 'off') { outbox.start(); reminders.start(); pms.start(); }
 const port = Number(env.PORT || 8787);
 
-const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
+const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 /* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */

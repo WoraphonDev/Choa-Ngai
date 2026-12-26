@@ -8,6 +8,7 @@ import { applicationRoutes } from './routes/applications.js';
 import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js';
 import { customerRoutes } from './routes/customer.js';
 import { mountFeePayments } from './routes/fee-payment.js';
+import { mountPaymentWebhook } from './pay/webhook.js';
 import { partnerRoutes } from './routes/partner.js';
 import { pmsWebhook } from './routes/partner-pms.js';
 import { guideRoutes } from './routes/guides.js';
@@ -28,6 +29,7 @@ import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
 export function createApp({ sql, worker = null, pms = null, auth, devLogin = false, siteUrl, onQueued = () => {}, log = console, template = pageTemplate(), rates = {}, storage = storageFromEnv(),
   partner = null, partnerAuth = null,   // the shop site on its own address, with its own sign-in (lib/partner-site.js)
+  pay = null,   // the payment provider (server/pay/): only its messages are heard so far
   env = process.env, stripeFetch, origins = ownOrigins({ siteUrl, env }) }) {
   const app = new Hono();
   const production = env.NODE_ENV === 'production', partnerUrl = partner?.origin;
@@ -53,6 +55,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   });
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
+  mountPaymentWebhook(app, { pay, worker, partner, log });   // before any session: the provider signs what it sends
   app.use('/api/*', session(authOf, partner));
   mountSites(app, partner);   // the shop's API answers on the shop site only
   mountShopSignIn(app, { partner, sql, worker, devLogin });   // and to a strong sign-in only: a passkey, or a code + the app
