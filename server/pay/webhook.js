@@ -47,7 +47,7 @@ export function createTally({ log = console, every = LOG_MS } = {}) {
 
 /* the columns that say what a message was about, compared when it comes again */
 const rowOf = (pay, m) => ({ provider: pay.provider, mode: pay.mode, event: m.event, resourceId: m.resourceId, referenceId: m.reference ?? null, sourceId: m.linkId ?? null,
-  resourceStatus: m.status ?? m.type ?? null, amount: m.amount ?? m.gross ?? null, bodySha256: m.bodySha256 });
+  resourceStatus: m.status ?? m.type ?? null, amount: m.amount ?? m.gross ?? null, bodySha256: m.bodySha256, method: m.method ?? null, happenedAt: m.paidAt ?? m.at ?? null });
 const SAYS = ['resourceStatus', 'amount', 'referenceId', 'sourceId'];
 const says = (row) => Object.fromEntries(SAYS.map((k) => [k, row[k] === null ? null : k === 'amount' ? Number(row[k]) : row[k]]));
 
@@ -77,8 +77,8 @@ const keepUnread = (worker, pay, { event, bodySha256, why }) => worker.begin(asy
   return 'unread';
 });
 
-/** pay: the provider, or null: then there is no such address */
-export function mountPaymentWebhook(app, { pay = null, worker, partner = null, log = console, maxBody = MAX_BODY, readMs = READ_MS, keepMs = KEEP_MS, logMs = LOG_MS } = {}) {
+/** pay: the provider, or null: then there is no such address · onKept: there is a new one to act on (runner.js) */
+export function mountPaymentWebhook(app, { pay = null, worker, partner = null, log = console, onKept = () => {}, maxBody = MAX_BODY, readMs = READ_MS, keepMs = KEEP_MS, logMs = LOG_MS } = {}) {
   if (!pay || !worker) return;
   const tally = createTally({ log, every: logMs });
   const no = (c, status, what) => { tally(what); if (['too_large', 'slow', 'cut'].includes(what)) c.header('connection', 'close'); return c.json({ error: 'not_accepted' }, status); };   // the rest of the body is not waited for
@@ -98,7 +98,7 @@ export function mountPaymentWebhook(app, { pay = null, worker, partner = null, l
     try {
       const late = new Promise((_, stop) => { timer = setTimeout(() => stop(new NotKept()), keepMs); }), done = work(); done.catch(() => {});   // written after all, later: the next one finds it there
       const what = await Promise.race([done, late]);
-      if (what !== 'kept' && what !== 'again') tally(what);
+      if (what !== 'kept' && what !== 'again') tally(what); else if (what === 'kept') onKept();
       return c.json({ ok: true });
     } catch { return no(c, 503, 'not_kept'); } finally { clearTimeout(timer); }
   });

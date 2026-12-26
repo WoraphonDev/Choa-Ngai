@@ -14,7 +14,7 @@ import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
 import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
-import { checkLead, feeProvider, holdTerms } from '../lib/holds.js';
+import { checkLead, feeProvider, holdTerms, mayCollect } from '../lib/holds.js';
 import { hideContacts } from '../lib/shop-text.js';
 import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
@@ -222,7 +222,18 @@ export async function queueBookingMail(tx, kind, bookingId, { pin, bell = true, 
     await tx`select booking.queue_shop_mail(${bookingId}, ${shopEvent}, ${tx.json({ ...shopMailOf(b, place), ...extra })})`;
     await bookingBell(tx, kind, b, extra);   // and the team's bell on /partner/ (lib/shop-bell.js)
   }
-  if (bell) await notifySelf(tx, kind, b, kind === 'cancelled' ? { ...extra, fee: await feeBack(tx, b.id) } : extra);   // and a row in the traveller's bell (bell: false when someone else acts)
+  if (bell) await notifySelf(tx, kind, b, kind === 'cancelled' ? { ...extra, fee: await feeBack(tx, b.id) } : guestOnly.late ? { ...extra, late: true } : extra);   // and a row in the traveller's bell (bell: false when someone else acts)
+}
+
+/** a payment that is not used for the booking is on its way back (pay/settle.js): the traveller's email and bell, never the shop's. kind: what it was
+    paid for ('booking', 'dates', 'part') · reason: why it could not be used. It says that the money came in, and not that it was sent back */
+export async function queueFeeReturning(tx, bookingId, { amount, kind, reason }) {
+  const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en';
+  const why = { duplicate: 'twice', cancelled: 'cancelled', change_over: 'dates' }[reason] ?? (kind === 'part' ? 'part' : 'late'), ref = b.partOf?.ref ?? b.refNo;   // a part is told of by the number of the rental they know
+  /* the shop's name as anyone sees it: of a booking that may never have been confirmed, so no way to reach it */
+  if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_fee_returning', 'booking.bookings', ${bookingId},
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, why, shop: { name: hideContacts((en && b.shopNameEn) || b.shopName) } })})`;
+  await notifySelf(tx, 'fee_returning', { ...b, refNo: ref }, { amount, why });
 }
 
 /** The same emails when the platform's team changes a booking (server/admin/booking-actions.js). The back office's role
@@ -248,13 +259,24 @@ export async function queueTeamMail(tx, kind, bookingId, { pin, guest = true, sh
   return sent;
 }
 
+/** Fails when `uid` would hold more bookings, or more bikes in all, than one account may, with `asking` bikes more: not counting `except`.
+    The caller holds the account's lock ('booking-open:' || uid) */
+export async function openLimits(tx, uid, { asking, except = null, env = process.env }) {
+  const st = await settingsOf(tx), maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
+  const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
+    where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed') and rental_id is null and return_at > now() and id is distinct from ${except}`;
+  const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
+    : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
+  if (over) fail(409, over[0], { ...over[1], asking });
+}
+
 /** Fails when `uid` would hold more bikes at one shop, on days that overlap pickAt–returnAt, than
     booking.max_open_bikes_per_shop (0075, FIX-06): the account's limits (0072) still let one free account take seven
     bikes of one shop for the same days, which emptied three of its models. Counted: its bookings there,
     confirmed or being paid for (0088), and not over, but `except`; `asking` is what it wants now. Other days and other shops are counted apart.
     alone (changing one booking's dates): a booking with no other in the way may move, whatever its size, as it takes
     no more bikes than it has. The caller holds the account's lock ('booking-open:' || uid). */
-async function shopLimit(tx, uid, shopId, { pickAt, returnAt, asking, except = null, alone = false, env = process.env }) {
+export async function shopLimit(tx, uid, shopId, { pickAt, returnAt, asking, except = null, alone = false, env = process.env }) {
   const max = Number(env.BOOKING_MAX_OPEN_BIKES_PER_SHOP) || (await settingsOf(tx))['booking.max_open_bikes_per_shop'];
   const [here] = await tx`select coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
     where customer_id = ${uid} and shop_id = ${shopId} and status in ('awaiting_payment', 'confirmed') and rental_id is null and return_at > now()   -- not a part: its bikes are with the traveller already (0100)
@@ -378,13 +400,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
     const asking = input.lines.reduce((n, l) => n + l.qty, 0);
     if (!waiting) {
       await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
-      const st = await settingsOf(tx);
-      const maxOpen = Number(env.BOOKING_MAX_OPEN) || st['booking.max_open_bookings'], maxBikes = Number(env.BOOKING_MAX_OPEN_BIKES) || st['booking.max_open_bikes'];
-      const [held] = await tx`select count(*)::int as open, coalesce(sum(bike_count), 0)::int as bikes from booking.bookings
-        where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed') and rental_id is null and return_at > now() and id is distinct from ${replacing}`;
-      const over = held.open >= maxOpen ? ['too_many_open_bookings', { max: maxOpen, open: held.open }]
-        : held.bikes + asking > maxBikes ? ['too_many_open_bikes', { max: maxBikes, open: held.bikes }] : null;
-      if (over) fail(409, over[0], { ...over[1], asking });   // the route writes it into the team's history (limitHit)
+      await openLimits(tx, uid, { asking, except: replacing, env });   // the route writes it into the team's history (limitHit)
       if (!replacing) await checkExpired(tx, uid);
     }
     const { shop, days, pickAt, returnAt, items, addons, rent, addonsAmount, off, total, payNow, payAtShop, refundable, bikes, discount } = await priceBooking(tx, input, { pack, waiting,
@@ -443,7 +459,7 @@ async function createBooking(tx, uid, input, { pack = null, waiting = false, rep
   return { ...booking, pin, total };
 }
 
-export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteUrl, env = process.env, stripeFetch } = {}) {
+export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteUrl, env = process.env, stripeFetch, pay = null } = {}) {
   const photoUrl = (key) => mediaUrl(storage, key);
   const r = new Hono();
   const as = (c, fn) => withCtx(sql, { userId: userId(c) }, fn);
@@ -461,7 +477,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const uid = userId(c);
     const input = parse(BookingIn, await body(c)), key = keyOf(c);
     const waiting = input.paymentMode === 'pay_now';
-    if (!waiting && !feeProvider(env)) fail(503, 'fee_payments_off');   // nobody to take the booking fee: no bikes are held, and nothing is confirmed for free
+    if (!waiting && !(await mayCollect(sql, { env, pay }))) fail(503, 'fee_payments_off');   // nobody to take the booking fee: no bikes are held, and nothing is confirmed for free
     const destination = waiting && shopDestination(input.shop, env);
     if (waiting && (!bookingStripe(env) || !destination || input.package)) fail(422, 'payments_not_ready');
     checkPeriod(input, { book: true });
@@ -533,7 +549,8 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
         shop: { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn }, pickAt: b.pickAt, returnAt: b.returnAt, rentalDays: b.rentalDays, partOf: b.partOf,
         noRefund: b.cancelFree === false && !b.partOf,   // paid now, the fee does not come back: said beside the button (a part of a rental has its own words)
         items: b.items.map((i) => ({ model: i.model, modelName: i.modelName, quantity: i.quantity })),
-        trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate' });
+        trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate',
+        payHere: await mayCollect(tx, { env, pay }), feeMoney: b.feeMoney ?? null });   // payHere: POST /bookings/:ref/pay (or the pretend one) can be asked now
     }
     const [row] = await tx`
       select b.ref_no,b.status,p.amount,p.expires_at,p.paid_at,
@@ -905,6 +922,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       await keepKey(tx, uid, key, input, { bookingId: x.b.id });
       const deal = (i) => (i.q.deal ? (i.q.deal.minDays >= 28 ? 'monthly' : 'weekly') : null);
       if (x.terms.due > 0) {
+        if (!(await mayCollect(tx, { env, pay }))) fail(503, 'fee_payments_off');   // nobody to take the difference: no days are held for it
         await checkExpired(tx, uid);   // it holds bikes too: the same count, for both. Dates with nothing more to pay hold none
         // the booking stays as it is until the difference is paid (lib/date-change.js)
         const { minutes, lead } = await holdTerms(tx);
@@ -990,7 +1008,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     return c.json({ saved: false });
   }));
 
-  customerExtensionRoutes(r, { as, env, onQueued });   // more days while they have the bikes (0099)
+  customerExtensionRoutes(r, { as, env, onQueued, pay });   // more days while they have the bikes (0099)
   guestChat(r, { as, storage });   // chats with shops: routes/chat.js
   /* ask a shop a public question (shown on its page once the shop answers); a few open ones per shop, a few a day */
   const QUESTION = (tx) => tx`q.id, q.body, q.language, q.status, q.answer, q.created_at as asked_at, q.answered_at`;
