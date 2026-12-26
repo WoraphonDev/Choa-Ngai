@@ -1273,7 +1273,7 @@ table('shop', 'shop_invites', 'คำเชิญเข้าร่วมที�
        F('accepted_by', 'uuid', '', 'FK', True, 'ผู้ใช้ที่รับคำเชิญ → core.users.id', ref='core.users')],
       footer='std', checks=[('email', "((email ~ '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'::citext))", '')], status='มีแล้ว (migration 0030)', rls=True, since='0030_shop_team', manual=True)
 
-table('sys', 'rate_counters', 'ตัวนับจำกัดความถี่ (ค้นหาการจองด้วย PIN) ต่อ key ต่อช่วงเวลา ใช้ร่วมกันทุกเครื่อง API',
+table('sys', 'rate_counters', 'ตัวนับจำกัดความถี่ (ค้นหาการจองด้วย PIN, คำขอเรทการ์ดโฆษณา) ต่อ key ต่อช่วงเวลา ใช้ร่วมกันทุกเครื่อง API · key เป็นค่าที่เข้ารหัสทางเดียว ไม่เก็บ IP',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()')],
       [F('key', 'text', 200, '', False, 'สิ่งที่นับ (hash ของเลขการจองหรือ IP ไม่เก็บค่าจริง)'),
        F('bucket_start', 'timestamptz', '', '', False, 'ต้นช่วงเวลาที่นับ'),
