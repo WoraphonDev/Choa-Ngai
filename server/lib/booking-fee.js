@@ -1,6 +1,6 @@
 /* The booking fee (KickRent spec 2 and 3.1; booking.booking_fees, 0085): what the traveller pays the platform on top of
    the rent paid at the shop, before the booking is confirmed (lib/holds.js: how long there is to pay it, and who takes it).
-     fee = the greater of (base × rate) and the minimum, rounded once to whole baht, half a baht up
+     fee = the greater of (base × rate, rounded once to the nearest round_to baht, halfway up) and the minimum
    base: the booking's total_amount (rent + add-ons − the package's discount; no trips, no deposit) when it was made, for the
    whole booking whatever the number of bikes. Add-ons added later are not in it. A traveller who rented from the shop before (and it took the bikes back) gets
    repeat_discount off the rate. A booking keeps the terms it was made with. One with no row is from before the fee
@@ -18,14 +18,14 @@ import { feeOf, paidOf, parts } from '../../src/data/booking-fee.js';
 export { feeOf, paidOf };
 
 export const FEE_SETTING = /^booking_fee\./;
-const DEFAULTS = { rate: 0.12, min: 3000, repeatDiscount: 0.5, vatRegistered: false, threshold: 3000 };   // as 0085 and 0094, should a row be missing
+const DEFAULTS = { rate: 0.12, min: 3000, round: 10, repeatDiscount: 0.5, vatRegistered: false, threshold: 3000 };   // as 0085, 0094 and 0115, should a row be missing
 
 const SCALE = 10000;   // rates to four decimals, as the formula reads them
 /** the terms now, straight from the table: the settings' cache is a minute old, and a booking keeps these for good */
 export async function feeTerms(tx) {
   const rows = await tx`select key, value from sys.settings where key like 'booking\_fee.%' and archived_at is null`;
   const v = Object.fromEntries(rows.map((r) => [r.key.slice('booking_fee.'.length), r.value]));
-  return { rate: parts(v.rate ?? DEFAULTS.rate) / SCALE, min: v.min_amount ?? DEFAULTS.min,
+  return { rate: parts(v.rate ?? DEFAULTS.rate) / SCALE, min: v.min_amount ?? DEFAULTS.min, round: v.round_to ?? DEFAULTS.round,
     repeatDiscount: parts(v.repeat_discount ?? DEFAULTS.repeatDiscount) / SCALE, vatRegistered: v.vat_registered ?? DEFAULTS.vatRegistered, threshold: v.change_threshold ?? DEFAULTS.threshold };
 }
 
@@ -46,12 +46,12 @@ export async function feeQuoter(tx, userId) {
 export const feeOut = (total, { fee, full, vat, net }, vatRegistered) => ({
   bookingFee: { amount: fee, saved: full - fee, ...(vatRegistered ? { vatAmount: vat, netAmount: net } : {}) }, payTotal: Number(total) + fee });
 
-const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, repeatDiscount: row.repeatDiscount, vatRegistered: row.vatRegistered });
+const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, round: row.roundBaht, repeatDiscount: row.repeatDiscount, vatRegistered: row.vatRegistered });
 /** the fee with a new base against what was paid → { fee, paid, due, lower, spare }, or null for a booking without one (booking.fee_change,
     0094). spare: what is not given back of it if they take the dates as they are, 0 when there is
     no choice to make (0114). A booking moved to a cheaper shop has one only when the dates make it lower still */
 export const feeChange = async (tx, bookingId, base) => (await tx`select fee, paid, due, lower, spare from booking.fee_change(${bookingId}, ${base})`)[0] ?? null;
-const COLUMNS = (tx) => tx`base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
+const COLUMNS = (tx) => tx`base_amount, rate, min_amount, round_baht, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
   expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 
 /** a fee row as it is shown or added up: once paid, the fee is what was paid. A change of dates may have worked out a little more
@@ -84,8 +84,8 @@ export async function feeOfBooking(tx, b) {
     set here once and for good (lib/holds.js) */
 export async function saveFee(tx, bookingId, base, terms, reason, minutes) {
   const repeat = !!reason, f = feeOf(base, terms, repeat);
-  await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount, change_threshold, expires_at)
-           values (${bookingId}, ${base}, ${terms.rate}, ${terms.min}, ${terms.repeatDiscount}, ${reason || null}, ${terms.rate}::numeric * (1 - ${repeat ? terms.repeatDiscount : 0}::numeric),
+  await tx`insert into booking.booking_fees (booking_id, base_amount, rate, min_amount, round_baht, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount, change_threshold, expires_at)
+           values (${bookingId}, ${base}, ${terms.rate}, ${terms.min}, ${terms.round}, ${terms.repeatDiscount}, ${reason || null}, ${terms.rate}::numeric * (1 - ${repeat ? terms.repeatDiscount : 0}::numeric),
                    ${f.fee}, ${terms.vatRegistered}, ${f.vat}, ${f.net}, ${terms.threshold}, now() + make_interval(mins => ${minutes}))`;
 }
 

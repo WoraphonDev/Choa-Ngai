@@ -24,26 +24,26 @@ const owed = async (id) => (await w.owner`select amount from booking.fee_refunds
 const run = () => createReminders({ worker: w.worker, log: { error() {} } }).runOnce();
 
 /* ---------- what it costs ---------- */
-T('the table of the spec: 3 days then 4 more are 90 + 30, 1 day then 6 more are 30 + 75, 3 then 2 cost nothing more', async () => {
-  for (const [days, more, freeDays, overDays, first, over] of [[3, 2, 2, 0, 9000, 0], [3, 4, 3, 1, 9000, 3000], [1, 6, 1, 5, 3000, 7500]]) {
+T('the table of the spec: 3 days then 4 more are 90 + 30, 1 day then 6 more are 30 + 80, 3 then 2 cost nothing more', async () => {
+  for (const [days, more, freeDays, overDays, first, over] of [[3, 2, 2, 0, 9000, 0], [3, 4, 3, 1, 9000, 3000], [1, 6, 1, 5, 3000, 8000]]) {
     const b = await R.riding({ days }), p = await R.look(b, R.at(b, more)), f = p.free ?? p;
     assert.deepEqual([f.days, p.over?.days ?? 0, (await feeRow(b.id)).paidAmount, p.over?.bookingFee.amount ?? 0], [freeDays, overDays, first, over]);
-    if (over) assert.deepEqual([p.over.totalAmount, p.over.bookingFee.saved, 'rate' in p.over, first + over], [overDays * 25000, 0, false, days === 3 ? 12000 : 10500]);
+    if (over) assert.deepEqual([p.over.totalAmount, p.over.bookingFee.saved, 'rate' in p.over, first + over], [overDays * 25000, 0, false, days === 3 ? 12000 : 11000]);
   }
 });
-T('half the rate once: 75 on 1,250 for someone who rented here before too, never 38; the reason is kept apart, and only a part may have it', async () => {
+T('half the rate once: 80 on 1,250 (75) for someone who rented here before too, never 40; the reason is kept apart, and only a part may have it', async () => {
   const b = await R.riding({ free: false }); await w.owner`update booking.bookings set status = 'returned', returned_at = now() where id = ${b.id}`;
   const again = await R.riding({ shop: b.shop, who: b.who, free: false }); assert.equal((await feeRow(again.id)).discountReason, 'repeat');
-  const p = await R.held(again, 5), f = await feeRow(p.id); assert.deepEqual([f.baseAmount, f.feeAmount, f.discountReason, Number(f.appliedRate)], [125000, 7500, 'extension', 0.06]);
+  const p = await R.held(again, 5), f = await feeRow(p.id); assert.deepEqual([f.baseAmount, f.feeAmount, f.discountReason, Number(f.appliedRate)], [125000, 8000, 'extension', 0.06]);
   await assert.rejects(w.owner`update booking.booking_fees set discount_reason = 'extension' where booking_id = ${again.id}`, { code: '42501' }); await assert.rejects(w.owner`update booking.booking_fees set discount_reason = 'repeat' where booking_id = ${p.id}`, { code: '42501' });
 });
 T('the shop’s price now for the bikes, the booked one for add-ons by the day, none for those paid once; no least number of days', async () => {
   const shop = await R.shopAt(); await w.owner`insert into shop.addons (shop_id, code, name_th, name_en, price, charge_per) values (${shop.id}, 'phone', 'ที่จับมือถือ', 'Phone holder', 5000, 'day'), (${shop.id}, 'box', 'กล่องท้าย', 'Box', 10000, 'rental')`;
   const b = await R.riding({ shop, free: false, extra: { addons: ['phone', 'box'] } }); assert.deepEqual((({ totalAmount, bookingFee }) => [totalAmount, bookingFee.amount])((await R.look(b, R.at(b, 5))).over), [150000, 9000]);
   await priceOf(shop, 300); await w.owner`update shop.addons set price = 8000 where shop_id = ${shop.id}`; await w.owner`update shop.inventory_days set min_rental_days = 3 where fleet_line_id = ${shop.line}`;
-  assert.deepEqual((({ totalAmount, bookingFee }) => [totalAmount, bookingFee.amount])((await R.look(b, R.at(b, 2))).over), [70000, 4200]);
+  assert.deepEqual((({ totalAmount, bookingFee }) => [totalAmount, bookingFee.amount])((await R.look(b, R.at(b, 2))).over), [70000, 4000]);
   const one = await R.held(b, 1); assert.deepEqual([one.booking.totalAmount, one.booking.bookingFee.amount, one.booking.addons.map((a) => a.lineAmount)], [35000, 3000, [5000]]);
-  const plain = await R.riding({ free: false }); await priceOf(plain.shop, 300); assert.deepEqual((({ totalAmount, bookingFee }) => [totalAmount, bookingFee.amount])((await R.look(plain, R.at(plain, 2))).over), [60000, 3600]);
+  const plain = await R.riding({ free: false }); await priceOf(plain.shop, 300); assert.deepEqual((({ totalAmount, bookingFee }) => [totalAmount, bookingFee.amount])((await R.look(plain, R.at(plain, 2))).over), [60000, 4000]);
   R.code(await R.post(`/bookings/${plain.ref}/parts`, plain.who, { ...R.at(plain, 2), expected: { days: 2, totalAmount: 50000, bookingFee: 3000 } }), 409, 'price_changed'); assert.equal(await states(plain), '');
 });
 
@@ -296,7 +296,7 @@ T('days the shop asked the team to cancel are no booking the shop cancelled: not
 });
 T('the back office’s report has the fee of a part once: the two bookings’ fees together are the total', async () => {
   const sum = async () => { const r = (await w.adm('/reports?range=3')).json; return [r.totals, r.fees ?? r.totals.fees].reduce((o, x) => Object.assign(o, x), {}); }, was = await sum(); const b = await R.riding({ free: false }); await R.paid(b, 5); const now = await sum();
-  assert.equal(now.collected - was.collected, 90 + 75); assert.equal(now.bookings - was.bookings, 1); assert.equal(now.value - was.value, 750 + 1250);
+  assert.equal(now.collected - was.collected, 90 + 80); assert.equal(now.bookings - was.bookings, 1); assert.equal(now.value - was.value, 750 + 1250);
 });
 const vatShop = async () => {
   const shop = await R.shopAt(); await w.owner`insert into shop.business_profiles (shop_id, entity_type, legal_name, tax_id, branch_code, house_no, subdistrict, district, province, postcode) values (${shop.id}, 'company', 'บริษัท ร้านต่อ จำกัด', '0105556012341', '00000', '12', 'สุเทพ', 'เมืองเชียงใหม่', 'เชียงใหม่', '50200')`;
@@ -348,14 +348,14 @@ T('a booking with none of this: back early its days are free again too (0114), a
 T('every place says the same money: the booking’s page, the emails after pick-up and the shop’s side; "total" is only said with the fees in it', async () => {
   const b = await R.riding({ days: 1 }), id = (await R.ask(b, R.at(b, 1))).json.booking.extension.waiting.id; assert.equal((await R.answer(b, id)).status, 200);
   const p = await R.paid(b, 6), x = await R.read(b), rent = x.totalAmount + x.extension.amount + x.added.amount, all = rent + x.bookingFee.amount + x.partFees;
-  assert.deepEqual([rent, x.bookingFee.amount, x.partFees, all], [175000, 3000, 7500, 185500]);
+  assert.deepEqual([rent, x.bookingFee.amount, x.partFees, all], [175000, 3000, 8000, 186000]);
   const s = (await w.shopApi(b.shop, `/bookings/${b.ref}`)).json.booking; assert.equal(s.totalAmount + s.extension.amount + s.added.amount, rent);
-  const part = await R.read(p); assert.deepEqual([part.totalAmount, part.bookingFee.amount, part.payTotal], [x.added.amount, x.partFees, 132500]);
+  const part = await R.read(p); assert.deepEqual([part.totalAmount, part.bookingFee.amount, part.payTotal], [x.added.amount, x.partFees, 133000]);
   const detail = await bookingDetail(w.owner, w.owner`b.id = ${b.id}`), handover = { bikes: [], docsChecked: [], depositAmount: 200000, depositReturned: 200000, depositType: 'cash', fuelCharge: 0, lateCharge: 0, damageCharge: 0 };
   for (const lang of ['th', 'en']) for (const kind of ['reminder_return', 'return_summary', 'returned_by_team']) {
     const m = render(`email.booking_${kind}`, { ...mailOf({ ...detail, customerLanguage: lang }, {}), handover }, SITE);
     assert.match(m.text, lang === 'th' ? /^รวมค่าเช่า ฿1,750/m : /^Rental total ฿1,750/m, kind); assert.match(m.html, lang === 'th' ? />รวมค่าเช่า</ : />Rental total</);
-    assert.doesNotMatch(m.text, lang === 'th' ? /^รวม ฿/m : /^Total ฿/m, `${kind}: "total" is ฿1,855 on the page`);
+    assert.doesNotMatch(m.text, lang === 'th' ? /^รวม ฿/m : /^Total ฿/m, `${kind}: "total" is ฿1,860 on the page`);
   }
   const [made] = await R.mails(b, 'email.booking_confirmed'); assert.match(render('email.booking_confirmed', made.payload, SITE).text, /^รวม ฿280/m);
 });

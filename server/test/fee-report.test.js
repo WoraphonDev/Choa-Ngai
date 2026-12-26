@@ -60,12 +60,12 @@ describe('booking fees in the report', { skip: SKIP }, () => {
     adds(await report());
   });
 
-  it('VAT is of what was paid: 90 paid and 114 worked out is 5.89, for the team as for the traveller; not paid yet, of what is due', async () => {
+  it('VAT is of what was paid: 90 paid and 110 worked out is 5.89, for the team as for the traveller; not paid yet, of what is due', async () => {
     await w.set('booking_fee.vat_registered', true);
     try {
       const shop = await w.newShop({ units: 3 }), b = await booked(shop); await w.owner`update shop.inventory_days set price_per_day = 45000 where fleet_line_id = ${shop.line} and day = ${day(40)}`;
       const seen = async (ref) => { const { feeAmount, vatAmount, netAmount } = (await w.adm(`/bookings/${ref}`)).json.bookingFee; return [feeAmount, vatAmount, netAmount]; };
-      assert.equal(await longer(b, 40, 3), null); const row = await w.row(b.ref); assert.deepEqual([row.feeAmount, row.paidAmount], [11400, 9000]);
+      assert.equal(await longer(b, 40, 3), null); const row = await w.row(b.ref); assert.deepEqual([row.feeAmount, row.paidAmount], [11000, 9000]);
       assert.deepEqual(await seen(b.ref), [9000, 589, 8411]);
       const mine = (await w.read(b.ref, b.who)).bookingFee; assert.deepEqual([mine.amount, mine.vatAmount, mine.netAmount], [9000, 589, 8411]);
       const waiting = await w.hold(shop, await w.newUser('due'), { to: day(33) }); assert.deepEqual(await seen(waiting.refNo), [9000, 589, 8411]);

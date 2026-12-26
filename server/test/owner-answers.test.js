@@ -32,37 +32,37 @@ const change = async (b, to, init) => send(b, to, yes(await look(b, to)), init);
 const kept = (b) => w.owner`select paid_amount, fee_amount, kept_amount from booking.fee_kept where booking_id = ${b.id} order by created_at`.then((r) => r.map((x) => [x.paidAmount, x.feeAmount, x.keptAmount]));
 const cancel = async (b) => { const { refund, fee } = (await w.read(b.ref, b.who)).cancelNow; return post(`/bookings/${b.ref}/cancel`, b.who, { expected: { refund, fee } }); };
 const refund = async (b) => (await w.owner`select amount from booking.fee_refunds where booking_id = ${b.id}`)[0]?.amount ?? null;
-const same = async (b) => { const x = await w.row(b.ref); assert.deepEqual([R.th(x.pickAt), x.totalAmount, x.paidAmount, (await kept(b)).length], [`${day(30)}T10:00`, 120000, 14400, 0]); };
+const same = async (b) => { const x = await w.row(b.ref); assert.deepEqual([R.th(x.pickAt), x.totalAmount, x.paidAmount, (await kept(b)).length], [`${day(30)}T10:00`, 120000, 14000, 0]); };
 
-T('3 days at 400 to 3 at 250: 750 at the shop, 144 stays, 54 is not given back; or 144 back and 90 anew. Nothing without a yes to it', async () => {
+T('3 days at 400 to 3 at 250: 750 at the shop, 140 stays, 50 is not given back; or 140 back and 90 anew. Nothing without a yes to it', async () => {
   const b = await booked(), p = await look(b, at(40, 3));
-  assert.deepEqual([p.available, p.feeLower, p.keep, p.totalAmount, p.feePaid, p.payTotal, p.again.bookingFee.amount, p.again.payTotal, p.due], [true, true, 5400, 75000, 14400, 89400, 9000, 84000, 0]);
+  assert.deepEqual([p.available, p.feeLower, p.keep, p.totalAmount, p.feePaid, p.payTotal, p.again.bookingFee.amount, p.again.payTotal, p.due], [true, true, 5000, 75000, 14000, 89000, 9000, 84000, 0]);
   assert.ok(!/rate|0\.12/.test(JSON.stringify(p)));
-  for (const expected of [null, { totalAmount: 75000, due: 0, freeEnds: false }, { ...yes(p), keep: 0 }]) { const r = await send(b, at(40, 3), expected); assert.deepEqual([r.status, r.json.error, r.json.paid, r.json.fee, r.json.keep, r.json.totalAmount], [409, 'fee_lower', 14400, 9000, 5400, 75000], r.text); await same(b); }
-  const wrong = await send(b, at(40, 3), { ...yes(p), keep: 5300 }); assert.deepEqual([wrong.status, wrong.json.error, wrong.json.keep], [409, 'change_terms', 5400]); await same(b);
-  await price(b.shop, 200, days(40, 8)); const moved = await send(b, at(40, 3), yes(p)); assert.deepEqual([moved.status, moved.json.error, moved.json.totalAmount, moved.json.keep], [409, 'change_terms', 60000, 7200], 'the price changed while they looked'); await same(b);
+  for (const expected of [null, { totalAmount: 75000, due: 0, freeEnds: false }, { ...yes(p), keep: 0 }]) { const r = await send(b, at(40, 3), expected); assert.deepEqual([r.status, r.json.error, r.json.paid, r.json.fee, r.json.keep, r.json.totalAmount], [409, 'fee_lower', 14000, 9000, 5000, 75000], r.text); await same(b); }
+  const wrong = await send(b, at(40, 3), { ...yes(p), keep: 4900 }); assert.deepEqual([wrong.status, wrong.json.error, wrong.json.keep], [409, 'change_terms', 5000]); await same(b);
+  await price(b.shop, 200, days(40, 8)); const moved = await send(b, at(40, 3), yes(p)); assert.deepEqual([moved.status, moved.json.error, moved.json.totalAmount, moved.json.keep], [409, 'change_terms', 60000, 7000], 'the price changed while they looked'); await same(b);
   await price(b.shop, 400, days(40, 8)); const dearer = await send(b, at(40, 3), yes(p)); assert.deepEqual([dearer.status, dearer.json.error, dearer.json.keep], [409, 'change_terms', 0]); await same(b);
   await price(b.shop, 250, days(40, 8)); const r = await send(b, at(40, 3), yes(p)); assert.equal(r.status, 200, r.text);
-  const x = await w.row(b.ref); assert.deepEqual([x.totalAmount, x.paidAmount, x.feeAmount, r.json.booking.bookingFee.amount, r.json.booking.payTotal, r.json.booking.cancelNow.refund, await refund(b), await kept(b)], [75000, 14400, 9000, 14400, 89400, 14400, null, [[14400, 9000, 5400]]]);
+  const x = await w.row(b.ref); assert.deepEqual([x.totalAmount, x.paidAmount, x.feeAmount, r.json.booking.bookingFee.amount, r.json.booking.payTotal, r.json.booking.cancelNow.refund, await refund(b), await kept(b)], [75000, 14000, 9000, 14000, 89000, 14000, null, [[14000, 9000, 5000]]]);
 });
-T('after it: cancelled in time 144 comes back; back to 400 costs nothing; then to 500 it is 36', async () => {
-  const a = await booked(); await change(a, at(40, 3)); assert.equal((await cancel(a)).status, 200); assert.equal(await refund(a), 14400);
-  const b = await booked(); await change(b, at(40, 3)); const home = await change(b, at(30, 3)); assert.deepEqual([home.status, (await w.row(b.ref)).paidAmount, (await kept(b)).length], [200, 14400, 1], home.text);
-  const up = await change(b, at(50, 3)); assert.deepEqual([up.status, up.json.booking.dateChange.due], [202, 3600], up.text);
+T('after it: cancelled in time 140 comes back; back to 400 costs nothing; then to 500 it is 40', async () => {
+  const a = await booked(); await change(a, at(40, 3)); assert.equal((await cancel(a)).status, 200); assert.equal(await refund(a), 14000);
+  const b = await booked(); await change(b, at(40, 3)); const home = await change(b, at(30, 3)); assert.deepEqual([home.status, (await w.row(b.ref)).paidAmount, (await kept(b)).length], [200, 14000, 1], home.text);
+  const up = await change(b, at(50, 3)); assert.deepEqual([up.status, up.json.booking.dateChange.due], [202, 4000], up.text);
   assert.equal((await post(`/bookings/${b.ref}/change-dates/simulate-payment`, b.who, { id: up.json.booking.dateChange.id })).status, 200); assert.equal((await w.row(b.ref)).paidAmount, 18000); await cancel(b); assert.equal(await refund(b), 18000);
   /* straight from 250 to 500: the same 36, never 90 */
-  const c = await booked(); await change(c, at(40, 3)); assert.equal((await look(c, at(50, 3))).due, 3600);
+  const c = await booked(); await change(c, at(40, 3)); assert.equal((await look(c, at(50, 3))).due, 4000);
 });
-T('cancelled and booked again: 144 back, 90 to pay; fewer days have only that way, whatever is sent; as many or more have the choice', async () => {
-  const b = await booked(); await cancel(b); assert.equal(await refund(b), 14400); const h = await w.hold(b.shop, b.who, { from: day(40), to: day(43) }); assert.equal(h.bookingFee.amount, 9000);
-  const c = await booked(), two = await look(c, at(30, 2)); assert.deepEqual([two.available, two.feeLower, two.keep, two.again.bookingFee.amount, two.again.payTotal], [false, true, 0, 9600, 89600]);
-  for (const keep of [4800, 0]) { const r = await send(c, at(30, 2), { ...yes(two), keep }); assert.deepEqual([r.status, r.json.error, r.json.keep], [409, 'fee_lower', 0]); } await same(c);
-  const four = await look(c, at(40, 4)); assert.deepEqual([four.keep, four.totalAmount, four.again.bookingFee.amount], [2400, 100000, 12000]); assert.equal((await change(c, at(40, 4))).status, 200); assert.deepEqual(await kept(c), [[14400, 12000, 2400]]);
+T('cancelled and booked again: 140 back, 90 to pay; fewer days have only that way, whatever is sent; as many or more have the choice', async () => {
+  const b = await booked(); await cancel(b); assert.equal(await refund(b), 14000); const h = await w.hold(b.shop, b.who, { from: day(40), to: day(43) }); assert.equal(h.bookingFee.amount, 9000);
+  const c = await booked(), two = await look(c, at(30, 2)); assert.deepEqual([two.available, two.feeLower, two.keep, two.again.bookingFee.amount, two.again.payTotal], [false, true, 0, 10000, 90000]);
+  for (const keep of [4000, 0]) { const r = await send(c, at(30, 2), { ...yes(two), keep }); assert.deepEqual([r.status, r.json.error, r.json.keep], [409, 'fee_lower', 0]); } await same(c);
+  const four = await look(c, at(40, 4)); assert.deepEqual([four.keep, four.totalAmount, four.again.bookingFee.amount], [2000, 100000, 12000]); assert.equal((await change(c, at(40, 4))).status, 200); assert.deepEqual(await kept(c), [[14000, 12000, 2000]]);
 });
 T('the file of my data lists each time the difference was let go: which booking, what was paid, what was not taken, when; only mine', async () => {
   const mine = async (who) => (await w.api('/me/export', { token: who.token })).json.feeKept, b = await booked(), since = Date.now(); assert.deepEqual(await mine(b.who), []);
   assert.equal((await change(b, at(40, 3))).status, 200); const [x, ...more] = await mine(b.who);
-  assert.deepEqual([Object.keys(x).sort(), x.refNo, x.paidAmount, x.keptAmount, more.length], [['chosenAt', 'keptAmount', 'paidAmount', 'refNo'], b.ref, 14400, 5400, 0]); assert.ok(Math.abs(new Date(x.chosenAt) - since) < 60_000);
+  assert.deepEqual([Object.keys(x).sort(), x.refNo, x.paidAmount, x.keptAmount, more.length], [['chosenAt', 'keptAmount', 'paidAmount', 'refNo'], b.ref, 14000, 5000, 0]); assert.ok(Math.abs(new Date(x.chosenAt) - since) < 60_000);
   assert.deepEqual(await mine(await w.newUser('other')), []);
   await cancel(b); assert.equal((await mine(b.who)).length, 1);   // still what they chose, after the booking is cancelled
 });
@@ -74,42 +74,42 @@ T('pressed in two tabs, or sent again: the dates move once and it is written dow
 });
 T('the database works the difference out itself: not another amount, not for fewer days, not for someone else', async () => {
   const b = await booked(), other = await w.newUser('other'), keep = (who, spare, n = 3) => w.sql.begin(async (tx) => { await tx`select set_config('app.user_id', ${who.id}, true)`; await tx`select booking.keep_fee(${b.id}, 75000, ${spare}, now(), now() + interval '3 days', ${n})`; });
-  await assert.rejects(keep(b.who, 5300), /fee_lower/); await assert.rejects(keep(b.who, 5400, 2), /fee_lower/); await assert.rejects(keep(other, 5400), { code: '42501' }); assert.deepEqual(await kept(b), []);
+  await assert.rejects(keep(b.who, 4900), /fee_lower/); await assert.rejects(keep(b.who, 5000, 2), /fee_lower/); await assert.rejects(keep(other, 5000), { code: '42501' }); assert.deepEqual(await kept(b), []);
 });
 T('moved from a dearer shop: its lower price is no choice to make, only what the days take off is', async () => {
   const a = await booked(), to = await R.shopAt(1, 250); await price(to, 200, days(60, 5)); await R.step(a, 'cannot-supply', { reason: 'รถเสียก่อนวันรับ' });
   const m = await post(`/bookings/${a.ref}/move`, a.who, { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }] }); assert.equal(m.status, 201, m.text); const b = { shop: to, who: a.who, ref: m.json.booking.refNo, id: m.json.booking.id };
-  const p = await look(b, at(40, 3)); assert.deepEqual([p.feeLower, p.keep, p.available, p.payTotal], [false, 0, true, 89400]); assert.equal((await change(b, at(40, 3))).status, 200); assert.deepEqual(await kept(b), []);
-  const less = await look(b, at(60, 3)); assert.deepEqual([less.feeLower, less.keep, less.again.bookingFee.amount], [true, 7200, 7200]);   // asked because the days made it less; the sums are the real ones
-  assert.equal((await change(b, at(60, 3))).status, 200); assert.deepEqual([await kept(b), (await w.row(b.ref)).paidAmount], [[[14400, 7200, 7200]], 14400]);
+  const p = await look(b, at(40, 3)); assert.deepEqual([p.feeLower, p.keep, p.available, p.payTotal], [false, 0, true, 89000]); assert.equal((await change(b, at(40, 3))).status, 200); assert.deepEqual(await kept(b), []);
+  const less = await look(b, at(60, 3)); assert.deepEqual([less.feeLower, less.keep, less.again.bookingFee.amount], [true, 7000, 7000]);   // asked because the days made it less; the sums are the real ones
+  assert.equal((await change(b, at(60, 3))).status, 200); assert.deepEqual([await kept(b), (await w.row(b.ref)).paidAmount], [[[14000, 7000, 7000]], 14000]);
 });
-T('paid 120, moved to 4 × 200 (96): as cheap there asks nothing, 4 × 150 (72) says 48 is not given back, or 120 back and 72 anew', async () => {
+T('paid 120, moved to 4 × 200 (100): as cheap there asks nothing, 4 × 150 (70) says 50 is not given back, or 120 back and 70 anew', async () => {
   const from = await R.shopAt(1, 250), who = await w.newUser('answers'), h = await w.hold(from, who, { to: day(34) }); await w.pay(h.refNo, who); const a = { shop: from, who, ref: h.refNo, id: h.id }; assert.equal((await w.row(a.ref)).paidAmount, 12000);
   const to = await R.shopAt(1, 200); await price(to, 150, days(60, 6)); await R.step(a, 'cannot-supply', { reason: 'รถเสียก่อนวันรับ' }); const m = await post(`/bookings/${a.ref}/move`, who, { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }] }), b = { shop: to, who, ref: m.json.booking.refNo, id: m.json.booking.id };
-  assert.deepEqual([(await look(b, at(40, 4))).keep, (await change(b, at(40, 4))).status], [0, 200]); const p = await look(b, at(60, 4)); assert.deepEqual([p.keep, p.feePaid, p.again.bookingFee.amount, p.totalAmount], [4800, 12000, 7200, 60000]); assert.equal((await change(b, at(60, 4))).status, 200); assert.equal((await w.row(b.ref)).paidAmount, 12000);
+  assert.deepEqual([(await look(b, at(40, 4))).keep, (await change(b, at(40, 4))).status], [0, 200]); const p = await look(b, at(60, 4)); assert.deepEqual([p.keep, p.feePaid, p.again.bookingFee.amount, p.totalAmount], [5000, 12000, 7000, 60000]); assert.equal((await change(b, at(60, 4))).status, 200); assert.equal((await w.row(b.ref)).paidAmount, 12000);
 });
-T('two baht less is asked about too; the least fee is not; half the rate, two bikes, add-ons since and a difference paid before all go by what was paid', async () => {
+T('ten baht less is asked about too, two are not less any more (fee-tens.test.js: before); the least fee is not; half the rate, two bikes, add-ons since and a difference paid before all go by what was paid', async () => {
   const odd = await R.shopAt(1, 250), who = await w.newUser('odd'), h = await w.hold(odd, who, { to: day(33) }); await w.pay(h.refNo, who); const b = { shop: odd, who, ref: h.refNo, id: h.id };
-  await price(odd, 245, days(40, 3)); const p = await look(b, at(40, 3)); assert.deepEqual([p.keep, (await send(b, at(40, 3))).json.keep], [200, 200]);
-  await price(odd, 300, days(50, 2)); await price(odd, 350, [day(52)]); assert.equal((await change(b, at(50, 3))).status, 200); assert.equal((await w.row(b.ref)).feeAmount, 11400); await price(odd, 250, [day(60), day(61)]); await price(odd, 300, [day(62)]); const down = await look(b, at(60, 3)); assert.deepEqual([down.keep, (await change(b, at(60, 3))).status], [0, 200]);   // 114 to 96, 90 paid
+  await price(odd, 230, days(40, 3)); const p = await look(b, at(40, 3)); assert.deepEqual([p.keep, (await send(b, at(40, 3))).json.keep], [1000, 1000]);
+  await price(odd, 300, days(50, 2)); await price(odd, 350, [day(52)]); assert.equal((await change(b, at(50, 3))).status, 200); assert.equal((await w.row(b.ref)).feeAmount, 11000); await price(odd, 250, [day(60), day(61)]); await price(odd, 300, [day(62)]); const down = await look(b, at(60, 3)); assert.deepEqual([down.keep, (await change(b, at(60, 3))).status], [0, 200]);   // 114 to 96, 90 paid
   const least = await R.shopAt(1, 250), l = await w.newUser('least'), k = await w.hold(least, l, { to: day(31) }); await w.pay(k.refNo, l); await price(least, 200, [day(40)]); assert.equal((await change({ shop: least, who: l, ref: k.refNo, id: k.id }, at(40, 1))).status, 200);
-  const twin = await R.shopAt(2, 400), t = await w.newUser('twin'), g = await w.hold(twin, t, { to: day(33), lines: [{ model: twin.model, plan: 'flex', qty: 2 }] }); await w.pay(g.refNo, t); await price(twin, 250, days(40, 3)); assert.equal((await look({ who: t, ref: g.refNo }, at(40, 3))).keep, 10800);
-  const half = await booked(); await w.owner`update booking.booking_fees set discount_reason = 'repeat', applied_rate = rate * 0.5, fee_amount = 7200, net_amount = 7200, paid_amount = 7200 where booking_id = ${half.id}`; assert.equal((await look(half, at(40, 3))).keep, 2700);
-  const more = await booked(); await w.owner`insert into shop.addons (shop_id, code, name_th, name_en, price, charge_per) values (${more.shop.id}, 'topbox', 'กล่อง', 'Box', 20000, 'rental')`; await post(`/bookings/${more.ref}/addons`, more.who, { addons: ['topbox'] }); const m = await look(more, at(40, 3)); assert.deepEqual([m.keep, m.totalAmount, m.again.bookingFee.amount, m.again.laterAddons], [5400, 95000, 11400, true]);   // 144 back and 114 to pay is 30, not 54: the page says the 114 counts what was added since
+  const twin = await R.shopAt(2, 400), t = await w.newUser('twin'), g = await w.hold(twin, t, { to: day(33), lines: [{ model: twin.model, plan: 'flex', qty: 2 }] }); await w.pay(g.refNo, t); await price(twin, 250, days(40, 3)); assert.equal((await look({ who: t, ref: g.refNo }, at(40, 3))).keep, 11000);
+  const half = await booked(); await w.owner`update booking.booking_fees set discount_reason = 'repeat', applied_rate = rate * 0.5, fee_amount = 7000, net_amount = 7000, paid_amount = 7000 where booking_id = ${half.id}`; assert.equal((await look(half, at(40, 3))).keep, 2000);
+  const more = await booked(); await w.owner`insert into shop.addons (shop_id, code, name_th, name_en, price, charge_per) values (${more.shop.id}, 'topbox', 'กล่อง', 'Box', 20000, 'rental')`; await post(`/bookings/${more.ref}/addons`, more.who, { addons: ['topbox'] }); const m = await look(more, at(40, 3)); assert.deepEqual([m.keep, m.totalAmount, m.again.bookingFee.amount, m.again.laterAddons], [5000, 95000, 11000, true]);   // 140 back and 110 to pay is 30, not 50: the page says the 110 counts what was added since
   assert.equal((await look(await booked(), at(40, 3))).again.laterAddons, false);
   const old = await booked(); await w.owner`delete from booking.booking_fees where booking_id = ${old.id}`; const o = await look(old, at(40, 3)); assert.deepEqual([o.keep, o.feeLower, o.again], [0, false, undefined]); assert.equal((await change(old, at(40, 3))).status, 200);
 });
-T('who hears of it: the traveller by email, our team in the history; the shop nowhere. VAT and the report go by the 144', async () => {
+T('who hears of it: the traveller by email, our team in the history; the shop nowhere. VAT and the report go by the 140', async () => {
   const was = await w.set('booking_fee.vat_registered', true), sum = async () => (await w.owner`select coalesce(sum(paid_amount), 0)::bigint as n from booking.booking_fees where paid_at is not null`)[0].n;
   try {
     const b = await booked(), before = await sum(); await change(b, at(40, 3)); assert.equal(await sum(), before);
     const [mine] = (await w.mails(b.id)).filter((m) => m.eventType === 'email.booking_dates_changed'), text = render(mine.eventType, mine.payload, SITE).text;
-    assert.match(text, /ค่าจอง: จ่ายแล้ว ฿144 คงเดิม ไม่มีการคืนส่วนต่าง ฿54/); assert.match(text, /฿1,344 → ฿894/); assert.match(render(mine.eventType, { ...mine.payload, lang: 'en' }, SITE).text, /฿144 paid, unchanged\. The ฿54 difference is not refunded/);
-    const theirs = (await w.mails(b.id)).filter((m) => m.eventType === 'email.shop_booking_dates_changed'); assert.ok(theirs.length); for (const m of theirs) { assert.doesNotMatch(JSON.stringify(m.payload), /kept|booking_?fee|14400|5400/i); assert.doesNotMatch(render(m.eventType, m.payload, SITE).text, /ค่าจอง|฿144|฿54\b/); }
+    assert.match(text, /ค่าจอง: จ่ายแล้ว ฿140 คงเดิม ไม่มีการคืนส่วนต่าง ฿50/); assert.match(text, /฿1,340 → ฿890/); assert.match(render(mine.eventType, { ...mine.payload, lang: 'en' }, SITE).text, /฿140 paid, unchanged\. The ฿50 difference is not refunded/);
+    const theirs = (await w.mails(b.id)).filter((m) => m.eventType === 'email.shop_booking_dates_changed'); assert.ok(theirs.length); for (const m of theirs) { assert.doesNotMatch(JSON.stringify(m.payload), /kept|booking_?fee|\b(14000|5000)\b/i); assert.doesNotMatch(render(m.eventType, m.payload, SITE).text, /ค่าจอง|฿140|฿50\b/); }
     const seen = JSON.stringify([(await w.shopApi(b.shop, `/bookings/${b.ref}`)).json, (await w.shopApi(b.shop, '/bookings')).json, await w.owner`select before, after from booking.booking_events where booking_id = ${b.id}`, await w.owner`select before, after, reason from sys.audit_log where entity_id = ${b.id}`]);
-    assert.doesNotMatch(seen, /feeKept|keptAmount|bookingFee|14400|5400/);
+    assert.doesNotMatch(seen, /feeKept|keptAmount|bookingFee|\b(14000|5000)\b/);
     assert.equal(await w.sql.begin(async (tx) => { await tx`select set_config('app.user_id', ${w.boss.id}, true), set_config('app.shop_id', ${b.shop.id}, true)`; return (await tx`select count(*)::int as n from booking.fee_kept`)[0].n; }), 0);
-    const team = (await w.adm(`/bookings/${b.ref}`)).json; assert.deepEqual(team.feeKept.map((k) => [k.paidAmount, k.feeAmount, k.keptAmount]), [[14400, 9000, 5400]]); assert.deepEqual([team.bookingFee.feeAmount, team.bookingFee.vatAmount, team.bookingFee.netAmount], [14400, 942, 13458]);
+    const team = (await w.adm(`/bookings/${b.ref}`)).json; assert.deepEqual(team.feeKept.map((k) => [k.paidAmount, k.feeAmount, k.keptAmount]), [[14000, 9000, 5000]]); assert.deepEqual([team.bookingFee.feeAmount, team.bookingFee.vatAmount, team.bookingFee.netAmount], [14000, 916, 13084]);
   } finally { await w.set('booking_fee.vat_registered', was); }
 });
 T('a trip booked with the bikes stays on its day, and the page is told', async () => {
