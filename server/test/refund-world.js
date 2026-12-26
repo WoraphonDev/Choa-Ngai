@@ -35,8 +35,8 @@ export async function refundWorld(o) {
   const where = async (b) => (await items(b)).map((i) => `${i.state}${i.reason ? ` ${i.reason}` : ''} ${i.amount}`);
   const told = async (b) => (await w.mails(b.id)).filter((m) => m.eventType === 'email.booking_refund_sent');
   const history = async (b, action) => { const ids = (await sends(b)).map((s) => s.id); return w.owner`select * from sys.audit_log where action = ${action} and entity_id = any(${ids})`; };
-  /** no pause left over from the test before */
-  const clear = () => past((tx) => tx`delete from pay.refund_pauses`);
+  /** no pause left over from the test before, and its refunds left alone: asked about in the next one, they would take the trouble meant for it */
+  const clear = () => past(async (tx) => { await tx`delete from pay.refund_pauses`; await tx`update pay.fee_refund_sends set lease_until = 'infinity' where status not in ('succeeded', 'failed', 'cancelled')`; });
   /** every baht owed is somewhere, and only there: what is owed by the decisions against what the one view says */
   const whole = async () => { const r = await one(w.owner`select (select coalesce(sum(amount), 0) from booking.fee_refunds) + (select coalesce(sum(amount), 0) from pay.fee_charges where outcome in ('refund', 'review'))
       + (select coalesce(sum(s.amount), 0) from pay.fee_refund_sends s join pay.fee_charges c on c.id = s.fee_charge_id where s.fee_refund_id is null and c.outcome = 'applied' and s.status not in ('failed', 'cancelled')) as owed, (select coalesce(sum(amount), 0) from pay.refund_items) as placed,

@@ -345,10 +345,9 @@ sends AS (
 items AS (
   SELECT id, booking_id, fee_refund_id, fee_charge_id, mode, amount, since, why FROM sends
   UNION ALL
-  SELECT r.id, r.booking_id, r.id, NULL, NULL, r.amount, r.created_at, CASE WHEN r.created_at > now() - interval '1 hour' THEN 'going' ELSE 'not_planned' END FROM booking.fee_refunds r
-   WHERE NOT EXISTS (SELECT 1 FROM pay.fee_refund_plans p WHERE p.fee_refund_id = r.id)
-  UNION ALL
-  SELECT p.id, r.booking_id, r.id, NULL, NULL, r.amount, r.created_at, p.state FROM pay.fee_refund_plans p JOIN booking.fee_refunds r ON r.id = p.fee_refund_id WHERE p.state <> 'planned'
+  SELECT coalesce(p.id, r.id), r.booking_id, r.id, NULL, NULL, r.amount - x.live, r.created_at, CASE WHEN p.id IS NOT NULL THEN p.state WHEN r.created_at > now() - interval '1 hour' THEN 'going' ELSE 'not_planned' END
+    FROM booking.fee_refunds r LEFT JOIN pay.fee_refund_plans p ON p.fee_refund_id = r.id, LATERAL (SELECT coalesce(sum(s.amount), 0) AS live FROM pay.fee_refund_sends s WHERE s.fee_refund_id = r.id AND s.status NOT IN ('failed', 'cancelled')) x
+   WHERE (p.id IS NULL OR p.state <> 'planned') AND r.amount > x.live   -- ที่มีรายการคืนอยู่แล้วนับจากรายการนั้น ไม่นับสองครั้ง
   UNION ALL
   SELECT p.id, r.booking_id, r.id, NULL, NULL, p.simulated_amount, r.created_at, 'pretend' FROM pay.fee_refund_plans p JOIN booking.fee_refunds r ON r.id = p.fee_refund_id WHERE p.state = 'planned' AND p.simulated_amount > 0
   UNION ALL
