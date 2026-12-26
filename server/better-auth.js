@@ -33,6 +33,7 @@ import { STRONG, tokenOf, tokensOf } from './admin/session.js';
 import { appNumberOnce } from './lib/app-number.js';
 import { removeWay } from './lib/last-way.js';
 import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js';
+import { staffWrongCodes } from './lib/staff-wrong-codes.js';
 import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
@@ -515,6 +516,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       bearer(),
       ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log }), shopDevices({ worker, shopUrl: own, devLogin, onQueued, log })]
         : [staffPasskeys(worker, { siteUrl: url.origin, secret, log, devLogin, partner }), staffSetup({ worker, devLogin, secure: url.protocol === 'https:', adminUrl: adminOrigin ? `${adminOrigin}/admin/` : null, onQueued })]),
+      staffWrongCodes({ worker, secret, onQueued, log }),
       appNumberOnce({ worker, secret, table: forShops ? 'shopTwoFactor' : 'twoFactor' }),   // after the checks above
       ...(devLogin ? [devSignIn(worker)] : []),
     ],

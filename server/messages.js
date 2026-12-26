@@ -411,6 +411,7 @@ const MONEY_ALERT = {
   unread: [['มีเรื่องจากผู้ให้บริการที่ระบบอ่านไม่ออก', 'ดูรายละเอียดที่ประวัติการแก้ไข'], ['Something from the provider could not be read', 'The details are in the history of changes.']],
   stuck: [['งานเรื่องเงินค้าง', 'ระบบยังลองต่อ ถ้าไม่หายใน 1 ชั่วโมง ให้แจ้งผู้พัฒนา'], ['Payment work is stuck', 'It is still being tried. If it does not clear within an hour, tell the developer.']],
   decided: [['มีการตัดสินเรื่องเงิน', 'ถ้าไม่ถูกต้อง กดหยุดเงินออกในค่าตั้งค่ากลางได้ทันที'], ['A decision about money was made', 'If it is not right, stop money going out in the settings at once.']],
+  no_result: [['ส่งคืนแล้วยังไม่รู้ผลเกิน 1 วัน', 'ระบบยังถามผู้ให้บริการต่อ และไม่ส่งซ้ำ ลูกค้ายังไม่ได้รับอีเมลว่าคืนแล้ว สอบถามผู้ให้บริการได้เลย เราเตือนวันละครั้งจนกว่าจะรู้ผล'], ['No result of a refund for over 1 day', 'The provider is still being asked, and nothing is sent twice. The customers have not been told that it went back. Ask the provider. This comes once a day until the result is known.']],
   money_in: [['เงินเข้าแล้วแต่ระบบยังตัดสินไม่ได้', 'ระบบยังลองต่อ การจองยังไม่เปลี่ยน ถ้าไม่หายใน 10 นาที ให้แจ้งผู้พัฒนา'], ['Money came in and is not dealt with yet', 'It is still being tried, and the booking has not changed. If it does not clear within 10 minutes, tell the developer.']],
   false_message: [['มีการแจ้งปลอมส่งเข้ามา', 'ไม่ต้องทำอะไร ถ้ายังมีต่อเนื่องหลายชั่วโมง ให้แจ้งผู้พัฒนา'], ['False payment messages came in', 'Nothing to do. If they keep coming for hours, tell the developer.']],
 };
@@ -421,7 +422,7 @@ const MONEY_WHAT = {
   refund_not_planned: ['ยอดที่เข้าไม่เท่ากับยอดที่ต้องคืน ต้องหาสาเหตุก่อน', 'What came in is not what is owed: find out why first'], refund_conflict: ['ผลการคืนที่จบแล้วเปลี่ยนไป', 'The end of a refund has changed'], refund_not_ours: ['มีการคืนที่ไม่ได้มาจากระบบ', 'A refund that this system did not make'],
   sending_paused: ['พักการส่งทั้งหมด', 'All of them wait'], before_refund: ['โต้แย้งก่อนเราส่งคืน', 'Disputed before we refunded'], after_refund: ['โต้แย้งทั้งที่คืนไปแล้วหรือกำลังคืน', 'Disputed although refunded, or on its way'], disputed: ['โต้แย้งเงินที่ใช้กับการจองแล้ว', 'Disputed, and used for a booking'], unknown_payment: ['โต้แย้งเงินที่จับคู่กับก้อนของเราไม่ได้', 'Disputed, and of no payment of ours'],
   not_here: ['ผู้ให้บริการมีรายการที่เราไม่มี', 'The provider has one that we do not'], not_there: ['เรามีรายการที่ผู้ให้บริการไม่มี', 'We have one that the provider does not'], not_there_used: ['ใช้กับการจองแล้ว แต่ผู้ให้บริการไม่มีเงินก้อนนี้ การจองยังไม่ถูกยกเลิก', 'Used for a booking, and the provider has no such payment. The booking still stands'], not_there_refund: ['รอคืนลูกค้า แต่ผู้ให้บริการไม่มีเงินก้อนนี้ ระบบหยุดการคืนไว้', 'To be refunded, and the provider has no such payment. The refund is stopped'], not_received: ['หยุดคืน เพราะผู้ให้บริการไม่มีเงินก้อนนี้', 'Stopped: the provider has no such payment'], undecided: ['ลองตัดสินมาเกิน 2 นาทีแล้ว', 'Tried for over 2 minutes'], amount: ['ยอดไม่ตรงกัน', 'Another amount'], state: ['ผู้ให้บริการคืนไปแล้ว แต่เราคิดว่าไม่สำเร็จ', 'Refunded there, and failed by our books'], unread: ['มีรายการบัญชีที่อ่านไม่ออก', 'Entries that could not be read'], new_type: ['รายการบัญชีชนิดใหม่ที่ไม่รู้จัก', 'An entry of a kind we do not know'],
-  doubtful: ['รายการจ่ายที่อ่านไม่ออก', 'A payment that could not be read'], message_unread: ['การแจ้งที่อ่านไม่ออก', 'A message that could not be read'], message_differs: ['แจ้งเรื่องเดิมด้วยข้อมูลที่ต่างไป', 'The same message again, saying something else'], stuck: ['ทำซ้ำหลายครั้งแล้วยังไม่สำเร็จ', 'Tried many times without success'],
+  no_result: ['ส่งคืนไปเกิน 1 วันแล้ว ยังไม่รู้ผล', 'Sent over a day ago, no result yet'], doubtful: ['รายการจ่ายที่อ่านไม่ออก', 'A payment that could not be read'], message_unread: ['การแจ้งที่อ่านไม่ออก', 'A message that could not be read'], message_differs: ['แจ้งเรื่องเดิมด้วยข้อมูลที่ต่างไป', 'The same message again, saying something else'], stuck: ['ทำซ้ำหลายครั้งแล้วยังไม่สำเร็จ', 'Tried many times without success'],
   link_refused: ['สร้างลิงก์จ่ายเงินไม่ได้ ลูกค้าจ่ายค่าจองไม่ได้', 'No payment link could be made: a customer cannot pay'], link_left_open: ['ลิงก์ที่เลิกใช้แล้วยังเปิดอยู่ ระบบสั่งปิดแล้ว', 'A link given up on was open: it is being closed'], runner: ['ตัวทำงานเรื่องเงินหยุดนิ่งเกิน 10 นาที', 'The payment worker has been silent for over 10 minutes'],
   runner_told: ['รับแจ้งเงินเข้าหยุดนิ่งเกิน 2 นาที ลูกค้าที่จ่ายแล้วยังไม่ได้รับการยืนยัน', 'Payments coming in have not been handled for over 2 minutes: customers who paid are not confirmed yet'], runner_stop: ['งานหยุดรับเงินหยุดนิ่งเกิน 2 นาที ปุ่มหยุดรับเงินอาจยังไม่มีผลกับลิงก์ที่เปิดอยู่', 'The stop on taking money has not been looked at for over 2 minutes: open links may still take money'],
   decided_review: ['สั่งคืนเงินที่รอตรวจ', 'To refund money that was being checked'], decided_off_rule: ['สั่งคืนนอกกติกา', 'To refund outside the rules'], decided_retry: ['สั่งลองคืนใหม่', 'To try a refund again'], decided_cannot: ['ยืนยันว่าคืนผ่านผู้ให้บริการไม่ได้', 'Confirmed: cannot be refunded there'], decided_manual: ['ย้ายไปรอทีมงานโอนเอง', "Moved to the team's own transfers"],
@@ -1395,6 +1396,27 @@ const TEMPLATES = {
     headline: 'หลังบ้านมี admin เพิ่ม 1 คน',
     lines: [`${p.by || 'คำสั่งบนเครื่องเซิร์ฟเวอร์'} ${p.how === 'promoted' ? 'เลื่อน' : 'เพิ่ม'} ${p.who} (${p.whoEmail}) เป็น admin`, 'ครบ 7 วันแล้วคนนี้ร่วมอนุมัติคืนเงินได้ ถ้าไม่ถูกต้อง เอาสิทธิ์ออกทันทีที่หน้าทีมงาน'],
   }),
+  /* to every admin when someone joins the team as support, or is no longer an admin (0140, core.tell_team_change). A new admin is staff_new_admin */
+  'email.staff_team_change': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
+    subject: p.fromRole ? `${p.who}: back office role changed to ${p.role}` : `${p.who} joined the ${BRAND} back office as ${p.role}`,
+    headline: p.fromRole ? 'A role on the team was changed' : 'The team has a new member',
+    lines: [p.fromRole ? `${p.by || 'A command on the server'} changed the role of ${p.who} (${p.whoEmail}) from ${p.fromRole} to ${p.role}.` : `${p.by || 'A command on the server'} added ${p.who} (${p.whoEmail}) to the team as ${p.role}.`, 'If this is not right, change it on the team page.'],
+  } : {
+    subject: p.fromRole ? `เปลี่ยนบทบาทของ ${p.who} ในหลังบ้านเป็น ${p.role}` : `${p.who} เข้าทีมงานหลังบ้าน ${BRAND} เป็น ${p.role}`,
+    headline: p.fromRole ? 'มีการเปลี่ยนบทบาทในทีมงาน' : 'ทีมงานมีคนเพิ่ม 1 คน',
+    lines: [p.fromRole ? `${p.by || 'คำสั่งบนเครื่องเซิร์ฟเวอร์'} เปลี่ยนบทบาทของ ${p.who} (${p.whoEmail}) จาก ${p.fromRole} เป็น ${p.role}` : `${p.by || 'คำสั่งบนเครื่องเซิร์ฟเวอร์'} เพิ่ม ${p.who} (${p.whoEmail}) เข้าทีมงาน บทบาท ${p.role}`, 'ถ้าไม่ถูกต้อง แก้ที่หน้าทีมงาน'],
+  }),
+  /* a team member's account and wrong sign-in codes (0140, core.wrong_staff_code): which account, never what was typed */
+  'email.staff_wrong_codes': (p, ctx) => {
+    const en = langOf(p) === 'en', whose = p.whoEmail && p.whoEmail !== p.who ? `${p.who} (${p.whoEmail})` : p.who, at = setupTime(p.at, en);
+    return staffMail(p, ctx, en ? {
+      subject: `Wrong sign-in codes ${p.times} times on the team account of ${p.who}`, headline: 'Someone is typing wrong sign-in codes',
+      lines: [`Wrong sign-in codes were typed ${p.times} times within 15 minutes on the back office account of ${whose}, the last on ${at}.`, 'Ask its owner whether it was them. If not, have them make their email account safe, and check their ways to sign in on the team page.', 'If it goes on without a break, we tell you again once a day.'],
+    } : {
+      subject: `ใส่รหัสเข้าสู่ระบบผิด ${p.times} ครั้งที่บัญชีทีมงาน ${p.who}`, headline: 'มีคนใส่รหัสเข้าสู่ระบบผิดหลายครั้ง',
+      lines: [`มีการใส่รหัสเข้าสู่ระบบผิด ${p.times} ครั้งภายใน 15 นาทีที่บัญชีทีมงาน ${whose} ครั้งล่าสุดเมื่อ ${at}`, 'ถามเจ้าของบัญชีว่าใส่เองไหม ถ้าไม่ใช่ ให้เจ้าของบัญชีดูแลอีเมลของตัวเองให้ปลอดภัย และตรวจวิธีเข้าสู่ระบบที่หน้าทีมงาน', 'ถ้ายังมีต่อเนื่องไม่หยุด เราจะเตือนอีกวันละครั้ง'],
+    });
+  },
   /* the owner is set on the server only (0123, deploy/make-owner.sh) */
   'email.staff_new_owner': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.who} is now the owner of ${BRAND}`,
@@ -1431,7 +1453,7 @@ const TEMPLATES = {
     const en = langOf(p) === 'en', [subject, todo] = MONEY_ALERT[p.kind]?.[en ? 1 : 0] ?? [en ? 'Money needs a look' : 'มีเรื่องเงินที่ต้องดู', ''], n = Number(p.count), word = (w) => MONEY_WHAT[w]?.[en ? 1 : 0] ?? w;
     const items = (p.items ?? []).map((i) => [word(i.what), i.ref && (en ? `booking ${i.ref}` : `การจอง ${i.ref}`), i.amount != null && baht(i.amount)].filter(Boolean).join(' · '));
     const lines = p.kind === 'false_message' ? [en ? `Messages with a wrong signature, all of them refused: ${Number(p.times).toLocaleString('en-US')}. None changed anything.` : `ปฏิเสธการแจ้งที่ลายเซ็นไม่ถูกไป ${Number(p.times).toLocaleString('en-US')} ครั้ง ไม่มีรายการไหนเปลี่ยน`, todo]
-      : [en ? `${count(n, 'new matter')}.` : `มีเรื่องใหม่ ${n} เรื่อง`, ...items, ...(n > items.length ? [en ? `and ${n - items.length} more` : `และอีก ${n - items.length} เรื่อง`] : []), todo];
+      : [en ? `${count(n, 'new matter')}.` : `มีเรื่องใหม่ ${n} เรื่อง`, ...(p.today != null ? [en ? `Refunded automatically today: ${baht(p.today)}. Waiting for approval over the cap: ${Number(p.waiting)}.` : `วันนี้ระบบคืนเองไปแล้ว ${baht(p.today)} · เกินเพดาน รออนุมัติ ${Number(p.waiting)} รายการ`] : []), ...items, ...(n > items.length ? [en ? `and ${n - items.length} more` : `และอีก ${n - items.length} เรื่อง`] : []), todo];
     return staffMail(p, ctx, { subject: n > 1 && p.kind !== 'false_message' ? `${subject} (${n})` : subject, headline: subject, lines: lines.filter(Boolean) });
   },
   'email.staff_removed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
