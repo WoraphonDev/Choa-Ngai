@@ -45,7 +45,7 @@ const LABEL = {
 };
 const labelOf = (a) => LABEL[a] || (actionLabel(a) !== a ? actionLabel(a) : a);
 const FIELD = { status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
-  cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'วันคืนรถ', days: 'จำนวนวัน' };
+  cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'กำหนดคืน', days: 'จำนวนวัน' };
 const bkk = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const n = (x) => Number(x || 0).toLocaleString('th-TH');

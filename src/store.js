@@ -965,7 +965,7 @@ if (REMOTE) {
       const r = await api(`/bookings/${b.id}/change-dates?${qs({ from: next.from, to: next.to, pick: next.pick, drop: next.drop })}`);
       return { short: r.short[0] || null, total: r.totalAmount / 100, payTotal: (r.payTotal ?? r.totalAmount) / 100, same: r.same, minDays: r.minDays, closed: r.closed, due: r.due / 100, paid: r.feePaid / 100, lower: r.feeLower, freeEnds: r.freeEnds,
         keep: (r.keep || 0) / 100, trips: (r.trips || []).map((x) => ({ title: (LANG === 'en' && x.titleEn) || x.titleTh, day: x.day })),   // the difference they would leave, 0: no such choice · trips booked with the bikes: they do not move
-        again: r.again ? { fee: r.again.bookingFee.amount / 100, payTotal: r.again.payTotal / 100 } : null,   // cancelled and booked anew, at what that costs now
+        again: r.again ? { fee: r.again.bookingFee.amount / 100, payTotal: r.again.payTotal / 100, laterAddons: !!r.again.laterAddons } : null,   // cancelled and booked anew, at what that costs now
         terms: { totalAmount: r.totalAmount, due: r.due, freeEnds: r.freeEnds, keep: r.keep || 0 } };
     },
     /** the server moves the bikes to the new days and prices them again, or answers sold_out */

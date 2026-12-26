@@ -14,7 +14,7 @@ import { STATUS, when } from './trips.js';
 import { payTotalOf, unpaid } from '../../../booking-status.js';
 import { cancelInPms, redeliver } from '../../../api/pms.js';
 import { loginGate, needsLogin } from '../../../login.js';
-import { T } from '../../../i18n.js';
+import { T, pickName } from '../../../i18n.js';
 import { linkTo } from '../../shell.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { SETTINGS, REVIEW_DAYS } from '../../../config.js';
@@ -314,7 +314,7 @@ const tripPage = {
     if (altsBox) store.alternatives(b.id).then((list) => {
       alts = list;
       altsBox.innerHTML = list.length ? list.map((x, i) => `<div class="cn-alt"><img src="${altCover(x)}" alt="">
-        <span><b>${esc(x.nameTh || x.slug)}</b><small>${esc(x.areaName || '')}${x.awayKm != null ? ` · ${T('ห่างจากร้านเดิม ~{km} กม.', { km: x.awayKm })}` : ''}</small>
+        <span><b>${esc(altName(x))}</b><small>${esc(x.areaName ? T(x.areaName) : '')}${x.awayKm != null ? ` · ${T('ห่างจากร้านเดิม ~{km} กม.', { km: x.awayKm })}` : ''}</small>
           <small>${esc(x.lines.map((l) => l.modelName).join(', '))}</small>${freeSays(x)}</span>
         <span class="cn-alt__go">${C.tag(x.sameBikes ? T('รุ่นเดียวกันว่าง') : T('รุ่นใกล้เคียงว่าง'), x.sameBikes ? 'good' : 'accent')}${C.btn(T('ดูรถว่าง'), { size: 'sm', variant: 'primary', attrs: `data-alt="${i}"` })}</span></div>`).join('')
         : `<p class="cn-muted">${T('ยังไม่พบร้านอื่นในเมืองนี้ที่มีรถว่างวันเดียวกัน ยกเลิกฟรีได้ หรือส่งข้อความถึงร้าน')}</p>`;
@@ -474,6 +474,9 @@ export default tripPage;
 /* other dates for the same bikes, at today's prices, if the shop still has them free */
 const altCover = (x) => (x.cover ? x.cover : (shopOf(x.slug) ? shopCover(shopOf(x.slug)) : '/photos/places/cnx-1.jpg'));
 
+/** the other shop as every page names it: in English where it has an English name, its area too */
+const altName = (x) => pickName(x.nameTh, x.nameEn) || x.slug;
+
 /** until when a move there could still be cancelled for free: the longest of its plans' */
 const freeSays = (x) => { const all = x.lines.flatMap((l) => l.plans).filter((p) => p.freeCancelUntil), p = all.sort((a, z) => new Date(z.freeCancelUntil) - new Date(a.freeCancelUntil))[0];
   return p ? `<small data-free>${p.freeCancelOver ? T('เลยเวลายกเลิกฟรีแล้ว') : T('ยกเลิกฟรีได้ถึง {time}', { time: dTime(p.freeCancelUntil) })}</small>` : ''; };
@@ -491,7 +494,7 @@ function moveTo(b, alt, anchor, app) {
   const untilOf = (p) => (p.freeCancelUntil && !p.freeCancelOver ? T('ยกเลิกฟรีได้ถึง {time}', { time: dTime(p.freeCancelUntil) }) : p.freeCancelHours == null ? T('ไม่คืนเงิน') : p.freeCancelOver ? T('เลยเวลายกเลิกฟรีแล้ว') : T('ยกเลิกฟรีถึง {h} ชม. ก่อนรับรถ', { h: p.freeCancelHours }));
   const over = () => alt.lines.some((l) => pick[l.model]?.qty > 0 && l.plans.find((x) => x.code === pick[l.model].plan)?.freeCancelOver);
   drawer({
-    title: T('จองที่ {shop}', { shop: alt.nameTh || alt.slug }),
+    title: T('จองที่ {shop}', { shop: altName(alt) }),
     sub: `${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(days)}`,
     body: C.raw(`<div class="cn-move"><p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ราคาที่เห็นคือค่าเช่าที่จ่ายร้านใหม่ตอนรับรถ')}${b.feePaid ? ` ${T('ค่าจอง {amount} ที่จ่ายแล้วใช้ต่อ ไม่ต้องจ่ายเพิ่ม', { amount: bahtExact(b.feePaid) })}` : ''}</span></p><p class="cn-warnline" data-freeover hidden>${icon('alert')}<span>${T('ร้านนี้เลยเวลายกเลิกฟรีแล้ว ย้ายแล้วถ้ายกเลิกทีหลังจะไม่ได้ค่าจอง {paid} คืน ตอนนี้คุณยังยกเลิกโดยได้คืนเต็มได้', { paid: bahtExact(b.feePaid || 0) })}</span></p>${alt.lines.map((l) => `<section class="cn-move__line" data-model="${esc(l.model)}">
         <div class="cn-move__head"><b>${esc(l.modelName)}</b><small>${T('ว่าง {n} คัน', { n: l.left })}${want.has(l.model) ? ` · ${T('รุ่นเดียวกับที่จองไว้')}` : ''}</small>
@@ -520,7 +523,7 @@ function moveTo(b, alt, anchor, app) {
         const lines = Object.entries(pick).filter(([, x]) => x.qty > 0).map(([model, x]) => ({ model, plan: x.plan, qty: x.qty }));
         try {
           const nb = await store.moveBooking(b.id, alt.slug, lines, told());
-          close(); toast(T('ย้ายไป {shop} แล้ว ไม่เสียค่าจองเพิ่ม', { shop: alt.nameTh || alt.slug }), { icon: 'check' });
+          close(); toast(T('ย้ายไป {shop} แล้ว ไม่เสียค่าจองเพิ่ม', { shop: altName(alt) }), { icon: 'check' });
           app.go(`trips/${nb.id}?new=1`);
         } catch (err) {
           btn.disabled = false; btn.classList.remove('gk-is-busy');
@@ -584,7 +587,7 @@ function addAddons(b, shop, anchor, done) {
 /** the fee of the new dates is lower than what was paid, for as many days or more (spec 3.3): theirs to choose, nothing picked for them */
 const lowerCards = (v) => [
   { value: 'keep', title: T('เลื่อนวันเลย'), desc: `${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} ${baht(v.total)} · ${T('ค่าจอง {paid} ที่จ่ายแล้วคงเดิม ไม่คืนส่วนต่าง {spare}', { paid: bahtExact(v.paid), spare: bahtExact(v.keep) })}` },
-  { value: 'again', title: T('ยกเลิกแล้วจองใหม่'), desc: `${T('ได้ค่าจองคืนเต็ม {paid} แล้วจ่ายค่าจองใหม่ {fee}', { paid: bahtExact(v.paid), fee: bahtExact(v.again.fee) })} · ${T('รถคันนี้อาจมีคนอื่นจองไปก่อน และราคาอาจเปลี่ยน')}` }];
+  { value: 'again', title: T('ยกเลิกแล้วจองใหม่'), desc: `${T('ได้ค่าจองคืนเต็ม {paid} แล้วจ่ายค่าจองใหม่ {fee}', { paid: bahtExact(v.paid), fee: bahtExact(v.again.fee) })}${v.again.laterAddons ? ` (${T('รวมบริการที่เพิ่มหลังจอง')})` : ''} · ${T('รถคันนี้อาจมีคนอื่นจองไปก่อน และราคาอาจเปลี่ยน')}` }];
 
 function changeDates(b, shop, anchor, done, cancel) {
   let next = { from: b.from, to: b.to, pick: b.pick, drop: b.drop };
