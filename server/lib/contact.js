@@ -24,7 +24,9 @@ export const shopContactOf = (b) => (contactShown(b) ? { email: b.shopEmail || n
 /** a booking as its traveller may read it: with the shop's contacts, or with none anywhere, what the shop typed included */
 export const withShopContact = (b) => {
   const rest = Object.fromEntries(Object.entries(b).filter(([k]) => !RAW.includes(k)));
-  return contactShown(b) ? { ...rest, shopContact: shopContactOf(b) } : { ...publicText(rest), shopPhone: null, shopContact: null };
+  if (contactShown(b)) return { ...rest, shopContact: shopContactOf(b) };
+  const names = (list) => list?.map((x) => ({ ...x, name: hideContacts(x.name) }));   // an add-on's name, the shop's own
+  return { ...publicText(rest), ...(rest.addons && { addons: names(publicText(rest.addons)) }), shopPhone: null, shopContact: null };
 };
 
 /** the guest as the shop may see it, given when the booking ends · why: 'over', or 'status' (cancelled, not picked up) */

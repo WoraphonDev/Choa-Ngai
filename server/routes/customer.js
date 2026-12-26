@@ -761,7 +761,12 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
-    if (b.movedToBookingId) fail(409, 'already_moved', { ref: (await tx`select ref_no from booking.bookings where id = ${b.movedToBookingId} and customer_id = ${c.get('userId')}`)[0]?.refNo ?? null });   // by its owner, on another device or this one: where it went
+    if (b.movedToBookingId) {   // by its owner, on another device or this one: where it is now, however many times it moved
+      const [now] = await tx`with recursive line as (select id, ref_no, moved_to_booking_id, 1 as n from booking.bookings where id = ${b.movedToBookingId} and customer_id = ${c.get('userId')}
+          union all select x.id, x.ref_no, x.moved_to_booking_id, l.n + 1 from line l join booking.bookings x on x.id = l.moved_to_booking_id and x.customer_id = ${c.get('userId')} where l.n < 50)
+        select ref_no from line order by n desc limit 1`;
+      fail(409, 'already_moved', { ref: now?.refNo ?? null });
+    }
     if (!b.overbooking?.late) fail(409, 'not_overbooked');
     if (b.readAt >= b.pickAt) fail(409, 'choice_over');   // from the pick-up time it is cancelled (lib/cancel.js)
     return b;

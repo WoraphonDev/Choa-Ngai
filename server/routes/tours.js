@@ -35,7 +35,7 @@ import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
 import { when as whenIn } from '../lib/notify.js';
 import { TOUR_LIMITS as L } from '../../src/data/tours.js';
-import { publicText, shownName } from '../lib/shop-text.js';
+import { hideContacts, publicText, shownName } from '../lib/shop-text.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { mustChoose } from '../lib/choices.js';   // trip categories: catalog.choices 'tour_category' (0062)
 
@@ -88,7 +88,7 @@ const BOOKING_SQL = (tx) => tx`
          coalesce((select bb.moved_to_booking_id is not null and bb.cancel_reason = b.cancel_reason from booking.bookings bb where bb.id = b.bike_booking_id), false) as bike_moved   -- ended with its bike, by the move to another shop
   from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
   join catalog.cities ci on ci.id = t.city_id join shop.shops s on s.id = b.shop_id`;
-const bookingOut = (b, storage, how = {}) => (how.shop || contactShown(b) ? bookingShape(b, storage, how) : { ...publicText(bookingShape(b, storage, how)), note: b.note });   // not paid for, cancelled, not there: nothing to reach the shop by, as on its page
+const bookingOut = (b, storage, how = {}) => (how.shop || contactShown(b) ? bookingShape(b, storage, how) : { ...publicText(bookingShape(b, storage, how)), note: b.note, ...(b.cancelledBy === 'shop' && { cancelReason: hideContacts(b.cancelReason) }) });   // not paid for, cancelled, not there: nothing to reach the shop by, as on its page
 const guestOf = (b) => ({ firstName: b.firstName, lastName: b.lastName, email: b.email, phone: b.phone, countryCode: b.countryCode });
 /** what the shop may read of who comes: with their email and phone until a week after the trip, not when it is cancelled or nobody came */
 const tripForShop = (b) => {
