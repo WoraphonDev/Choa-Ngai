@@ -15,7 +15,7 @@ import { taxState } from './data/tax-invoice.js';
 import { dataMode } from './data-mode.js';
 import { t, LANG } from './i18n.js';
 import { chosenFirst } from './shop-choice.js';
-import { noAnswer, whyOf } from './shop-live.js';
+import { noAnswer, nobodyThere, whyOf } from './shop-live.js';
 
 const BUILT = !!import.meta.env?.PROD, DEMO_BUILD = import.meta.env?.VITE_DATA === 'local';
 let sick = false;   // the server answered the last look, and could not
@@ -137,10 +137,11 @@ if (REMOTE) await Promise.all([api('/settings').then((r) => { applySettings(r.se
 export const whoAmI = async () => { const r = await api('/me'); return r.user ? inOrder(r) : null; };
 export const inOrder = (m) => { const { shops, gone } = chosenFirst(m.user.id, m.shops, undefined, { keep: PARTNER }); return { ...m, shops, shopGone: gone }; };
 /* "no answer" is not "signed out": it would ask someone who is signed in to sign in again, or someone with a shop to apply for one.
+   A 500 stops the shop site only: a customer goes on as a visitor, or one account's trouble would close the whole site to them.
    The back office asks its own server who it is (src/apps/admin/main.js) */
 const meOrStop = async (tries = 2) => {
   try { return await whoAmI(); } catch (e) {
-    if (ADMIN || !noAnswer(e)) return null;
+    if (ADMIN || !(PARTNER ? noAnswer : nobodyThere)(e)) return null;
     if (tries) { await new Promise((ok) => { setTimeout(ok, 1500); }); return meOrStop(tries - 1); }
     await cannotConnect(whyOf(e, online()));
     return new Promise(() => {});

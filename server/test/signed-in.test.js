@@ -19,7 +19,7 @@ describe('คนที่เข้าสู่ระบบอยู่', { skip:
   /** a sign-in record with no profile beside it */
   const account = async (over = {}) => {
     const id = crypto.randomUUID(), email = over.email ?? `lone-${Date.now()}-${++n}@example.com`;
-    await w.worker`insert into auth."user" (id, name, email, "emailVerified", "phoneNumber", "createdAt", "updatedAt") values (${id}, ${over.name ?? 'สมหญิง ใจดี'}, ${email}, true, ${over.phone ?? null}, now(), now())`;
+    await w.worker`insert into auth."user" (id, name, email, "emailVerified", "phoneNumber", "createdAt", "updatedAt") values (${id}, ${over.name ?? 'สมหญิง ใจดี'}, ${email}, ${over.verified ?? true}, ${over.phone ?? null}, now(), now())`;
     return { id, email };
   };
   const profile = async (id) => (await w.owner`select id, email, phone, display_name, language, archived_at from core.users where id = ${id}`)[0] ?? null;
@@ -61,6 +61,13 @@ describe('คนที่เข้าสู่ระบบอยู่', { skip:
     await ensureProfile(w.worker, a.id); await ensureProfile(w.worker, b.id);
     assert.deepEqual([(await profile(a.id)).email, (await profile(a.id)).phone, (await profile(b.id)).email, (await profile(b.id)).displayName], [null, null, null, 'ผู้ใช้ใหม่']);
     assert.equal((await profile(other.id)).email, other.email);
+  });
+
+  it('takes an email only when it was confirmed', async () => {
+    const a = await account({ verified: false }), b = await account();
+    await ensureProfile(w.worker, a.id); await ensureProfile(w.worker, b.id);
+    assert.deepEqual([(await profile(a.id)).email, (await profile(b.id)).email], [null, b.email]);
+    assert.equal((await profile(a.id)).displayName, 'สมหญิง ใจดี');
   });
 
   it('a closed account stays closed and a blocked one blocked', async () => {

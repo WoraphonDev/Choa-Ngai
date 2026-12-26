@@ -1,6 +1,6 @@
 -- 0116 ชื่อลูกค้าที่ร้านเห็นก่อนจ่ายค่าจอง เลือกที่เซิร์ฟเวอร์ (server/lib/guest-name.js) ด้วยตัวตรวจเดียวกับแชต
 --   1) msg.name_parts ให้ชื่อบัญชี นามสกุลที่รู้ และร้านเห็นช่องทางติดต่อได้อยู่ไหม · ใช้ในเซิร์ฟเวอร์เท่านั้น ไม่ส่งต่อให้ร้านทั้งแถว
---   2) booking.shop_holds บอกด้วยว่าเป็นลูกค้าคนไหน ที่เหลือเหมือน 0111
+--   2) booking.shop_holds_of เหมือน booking.shop_holds ของ 0111 และบอกด้วยว่าเป็นลูกค้าคนไหน · shop_holds ตอบเหมือนเดิมทุกช่อง โค้ดรุ่นก่อนจึงใช้ต่อได้
 
 BEGIN;
 
@@ -21,8 +21,7 @@ COMMENT ON FUNCTION msg.name_parts(uuid, uuid[]) IS 'ชื่อบัญชี
 REVOKE ALL ON FUNCTION msg.name_parts(uuid, uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION msg.name_parts(uuid, uuid[]) TO chounngang_app;
 
-DROP FUNCTION booking.shop_holds(text);
-CREATE FUNCTION booking.shop_holds(p_ref text DEFAULT NULL)
+CREATE FUNCTION booking.shop_holds_of(p_ref text DEFAULT NULL)
 RETURNS TABLE (status text, pick_at timestamptz, return_at timestamptz, rental_days smallint, bike_count smallint, bikes jsonb, customer text, continues_ref text, expires_at timestamptz, customer_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   SELECT b.status, b.pick_at, b.return_at, b.rental_days::smallint, b.bike_count::smallint,
@@ -38,8 +37,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
      AND (p_ref IS NULL OR b.ref_no = p_ref)
    ORDER BY b.status, b.pick_at, b.id LIMIT 200
 $$;
-COMMENT ON FUNCTION booking.shop_holds(text) IS 'การจองที่ยังไม่ยืนยันของร้านที่เปิดอยู่ เฉพาะรุ่นรถ วันเวลา สถานะ ชื่อในแชต เลขการจองแรกของส่วนที่เกิน เวลาที่การกันรถจะหมด และลูกค้าคนไหน (0088, 0100, 0109, 0116) · แถวเต็มร้านอ่านไม่ได้ (RLS)';
-REVOKE ALL ON FUNCTION booking.shop_holds(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION booking.shop_holds(text) TO chounngang_app;
+COMMENT ON FUNCTION booking.shop_holds_of(text) IS 'การจองที่ยังไม่ยืนยันของร้านที่เปิดอยู่ พร้อมลูกค้าคนไหน (0116) · ใช้ในเซิร์ฟเวอร์เพื่อเลือกชื่อที่ร้านเห็น ไม่ส่งรหัสลูกค้าต่อให้ร้าน · แถวเต็มร้านอ่านไม่ได้ (RLS)';
+REVOKE ALL ON FUNCTION booking.shop_holds_of(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION booking.shop_holds_of(text) TO chounngang_app;
+
+CREATE OR REPLACE FUNCTION booking.shop_holds(p_ref text DEFAULT NULL)
+RETURNS TABLE (status text, pick_at timestamptz, return_at timestamptz, rental_days smallint, bike_count smallint, bikes jsonb, customer text, continues_ref text, expires_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT h.status, h.pick_at, h.return_at, h.rental_days, h.bike_count, h.bikes, h.customer, h.continues_ref, h.expires_at FROM booking.shop_holds_of(p_ref) h
+$$;
 
 COMMIT;

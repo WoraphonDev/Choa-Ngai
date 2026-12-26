@@ -193,7 +193,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   /* bikes held while their booking fee is paid, and those whose time ran out in the last 7 days (0088). A shop reads no such booking
      (RLS): it gets the models, the days and times, and the name the traveller uses in the chat, and nothing to act on */
   const holdsOf = async (tx, refNo = null, { ends = false } = {}) => {
-    const rows = await tx`select * from booking.shop_holds(${refNo})`, names = rows.length ? await namesFor(tx, (await tx`select app.shop_id() as id`)[0].id, rows.map((h) => h.customerId)) : null;
+    const rows = await tx`select * from booking.shop_holds_of(${refNo})`, names = rows.length ? await namesFor(tx, (await tx`select app.shop_id() as id`)[0].id, rows.map((h) => h.customerId)) : null;
     return rows.map(({ continuesRef, expiresAt, customerId, ...h }) => ({ ...h, ...(continuesRef && { continuesRef }), ...(ends && expiresAt && { expiresAt }), customer: names.get(customerId) ?? null }));
   };
   const ListQ = z.object({ status: z.enum(['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show']).optional(), from: day.optional(), to: day.optional(),

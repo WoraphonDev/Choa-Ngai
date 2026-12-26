@@ -21,10 +21,15 @@ const PAGE = (app, status, body) => `
 const open = async (...a) => JSON.parse((await promisify(execFile)(process.execPath, ['--input-type=module', '-e', PAGE(...a)], { cwd: fileURLToPath(new URL('..', import.meta.url)), maxBuffer: 1 << 24 })).stdout.trim().split('\n').at(-1));
 
 test('the sign-in cannot be checked: said so on the customer and the shop site, never taken for signed out', async () => {
-  for (const out of await Promise.all(['', 'partner'].map((app) => open(app, 503, { error: 'unavailable' })))) {
+  for (const out of await Promise.all(['', 'partner'].map((app) => open(app, 503, { error: 'unavailable' })).concat([open('', 502, {}), open('', 504, {})]))) {
     assert.ok(!('me' in out), 'nothing goes on as if nobody were signed in');
     assert.match(out.page, /ระบบของเราขัดข้องชั่วคราว|Our system is having trouble/); assert.match(out.page, /data-retry/);
   }
+});
+test('an answer that something went wrong with this account: a customer goes on as a visitor, the shop site says so', async () => {
+  const [site, shop] = await Promise.all(['', 'partner'].map((app) => open(app, 500, { error: 'server_error' })));
+  assert.equal(site.me, null); assert.doesNotMatch(site.page, /data-retry/);
+  assert.ok(!('me' in shop)); assert.match(shop.page, /data-retry/);
 });
 test('nobody signed in: the page goes on', async () => {
   const out = await open('', 200, { user: null, shops: [] });

@@ -4,6 +4,9 @@
 
 /** no answer at all, or none from our server's own rules (those have a code and a status under 500) */
 export const noAnswer = (e) => (e?.status ? e.status >= 500 : !e?.code || e.code === 'network');
+/** did nobody at all answer for our server: no connection, or what stands in front of it said so (502, 503, 504)? A 500 is an answer: one
+    account's data may be what is wrong, and the rest of the site works */
+export const nobodyThere = (e) => noAnswer(e) && (!e?.status || [502, 503, 504].includes(e.status));
 /** in what way: this device has no connection · our server answered that it is in trouble · nobody answered (either one) · signed out ·
     refused for another reason. null: a refusal that is no trouble with the connection (not this role's, not a member any more) */
 export const whyOf = (e, online = true) => (e?.status === 401 ? 'signin' : e?.status === 403 ? null : !online ? 'offline' : e?.status >= 500 ? 'server' : noAnswer(e) ? 'unreachable' : 'failed');
