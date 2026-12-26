@@ -90,6 +90,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   for (const key of ['PMS_LINKS', 'SELL_PLANS', 'SHOP_PAYOUTS', 'INVOICE_CHECKOUT']) if (env[key]?.trim()) errors.push(`${key} must not be set: it is not ready for real shops yet`);
   /* nobody to take the booking fee: the API stops at start (server/lib/holds.js feePaymentsFrom). True of every setting until Beam is in */
   if (!feeProvider({ ...env, NODE_ENV: 'production' })) errors.push('FEE_PAYMENTS names no payment provider that is ready: bookings cannot be paid, so the API will not start (simulate and beam-mock are for test machines only)');
+  if (env.BOOKING_ONLINE?.trim().toLowerCase() === 'on') errors.push('BOOKING_ONLINE must be off: it is the older way of paying online, and the API does not start with it');
   for (const problem of payProblems(env)) if (!problem.startsWith('SITE_KIND') && !problem.startsWith('FEE_PAYMENTS')) errors.push(problem);   // those two are said above
   if (BEAM.some((key) => env[key]?.trim()) && env.FEE_PAYMENTS?.trim() !== 'beam') warnings.push('BEAM_* is set and not used: FEE_PAYMENTS is not beam');
   if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');

@@ -3,7 +3,7 @@
    the booking, the PINs, the emails and what is to be given back are one transaction: all of it or nothing, and then it is done again.
      applied   in time and the right amount, as every way of paying (booking.confirm_paid, booking.pay_dates) · or late, when all that is
                asked of a late one holds: booking.confirm_late, the account's limits, and the shop open on those days
-     refund    booking over, paid twice, too late, no bikes. pay.fee_refund_sends has all of it as `planned`: nothing is sent from here, and the
+     refund    booking over, paid twice, too late, no bikes, or the account closed since. pay.fee_refund_sends has all of it as `planned`: nothing is sent from here, and the
                traveller hears that the money came in and is on its way back, never that it was sent
      review    another amount than asked for, or no link of ours: nothing is confirmed and nothing goes back by itself */
 import { withCtx } from '../db.js';
@@ -43,6 +43,8 @@ export async function settle({ worker, pay, env = process.env }, charge) {
   /** what this payment does, all of it done but the payment's own row */
   async function use(tx, b) {
     if (charge.amount !== link.amount) return { outcome: 'review', reason: 'amount_mismatch' };
+    /* nobody could open the booking or cancel it. The account's lock is held, and closing it takes the same one (routes/account.js) */
+    if (!(await tx`select 1 from core.users where id = ${customerId} and archived_at is null`).length) return { outcome: 'refund', reason: 'account_closed' };
     const paid = { bookingId: link.bookingId, amount: charge.amount, via: pay.provider };
     if (link.changeId) {
       const state = await datesPaid(tx, { ...paid, changeId: link.changeId, customerId });

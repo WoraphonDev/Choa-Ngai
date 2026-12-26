@@ -4,7 +4,7 @@
    FEE_PAYMENTS=beam-mock on a developer's machine (server/pay/provider.js).
      const beam = createMockBeam()        beam.fetch, beam.settings go to createBeam
      beam.pay(linkId, { method })         the traveller pays · succeeds: false = declined, leave: true = a code scanned and left waiting
-     beam.settle(chargeId)                what was left waiting is paid after all, however late
+     beam.settle(chargeId, ok)            what was left waiting is paid after all, however late · ok: false = it ends unpaid
      beam.chargeback(chargeId)            they took it back through their bank
      beam.finishRefund(id, ok)            a refund ends; by itself it stays PENDING
      beam.balance = satang                what refunds are taken from · beam.short = [status, code]: what it says when that is not enough
@@ -74,7 +74,11 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     },
     /* GUESS: a code scanned while the link was open can be paid when it is not any more: run out, closed, or paid another way
        already, so that one link brings two payments. The guide says a very late success is possible, not whether of these */
-    settle(chargeId) { const c = charges.get(chargeId); if (c.status !== 'PENDING') throw new Error(`the charge is ${c.status}`); return succeed(c); },
+    settle(chargeId, ok = true) {
+      const c = charges.get(chargeId); if (c.status !== 'PENDING') throw new Error(`the charge is ${c.status}`);
+      if (ok) return succeed(c);
+      c.status = 'FAILED'; c.failureCode = 'CH_MOCK_NOT_PAID'; c.transactionTime = c.updatedAt = iso(); say('charge.failed', chargeOut(c)); return c.chargeId;
+    },
     /* GUESS: no message comes of it, and its number is the payment's. The type is in the API's list and nowhere in the guide */
     chargeback(chargeId, amount = null) { const c = charges.get(chargeId), n = amount ?? c.amount; beam.balance -= n; record('CHARGEBACK', chargeId, c, n); },
     finishRefund(refundId, ok = true) {
