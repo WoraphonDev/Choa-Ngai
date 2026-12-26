@@ -19,7 +19,7 @@ export function mountRefunds(r, { db, as, adminOnly }) {
         where i.state in ('stuck', 'pretend', 'closed') order by i.state desc, i.since, i.id limit ${LIMIT}`;
       const disputes = await tx`select d.id, d.amount, d.happened_at, d.heard_at, d.heard_by, d.mode, c.amount as payment, b.ref_no as ref, s.name_th as shop, coalesce(x.refunded, 0) as refunded, coalesce(x.going, 0) as going, coalesce(x.waits, false) as refund_waits
           from pay.disputes d left join pay.fee_charges c on c.id = d.fee_charge_id left join pay.fee_links l on l.id = c.link_id left join booking.bookings b on b.id = l.booking_id left join shop.shops s on s.id = b.shop_id
-          left join lateral (select sum(q.amount) filter (where q.status = 'succeeded') as refunded, sum(q.amount) filter (where q.status in ('sending', 'sent', 'unknown')) as going, bool_or(q.stop_reason = 'disputed' and q.status not in ('succeeded', 'failed', 'cancelled')) as waits
+          left join lateral (select sum(q.amount) filter (where q.status in ('succeeded', 'transferred')) as refunded, sum(q.amount) filter (where q.status in ('sending', 'sent', 'unknown')) as going, bool_or(q.stop_reason = 'disputed' and q.status not in ('succeeded', 'failed', 'cancelled')) as waits
              from pay.fee_refund_sends q where q.fee_charge_id = c.id) x on true
         where d.status = 'open' order by d.heard_at desc, d.id limit ${LIMIT}`;
       const [{ sending }] = await tx`select pay.switch_on('money.send_on') as sending`, { n, ...totals } = t;

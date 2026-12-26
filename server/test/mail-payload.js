@@ -12,6 +12,7 @@ export const WAYS = [{}, { byTeam: true }, { byTeam: true, moved: true }, { cann
   ...['accepted', 'declined', 'sold_out', 'expired'].map((result) => ({ result }))];   // how a request for more days ended (email.booking_extension)
 /* what one of them says under a name another uses for something else */
 export const OF_TYPE = {
+  'email.booking_payout_ask': { step: 3 }, 'email.booking_payout_account': { amount: undefined, bank: 'Kasikornbank', last4: '7890', changed: true }, 'email.booking_payout_done': { bank: 'Kasikornbank', last4: '7890', abroad: true }, 'email.booking_payout_failed': { step: 0 },
   'email.staff_new_owner': { who: 'สมหญิง', whoEmail: 'owner@example.com' }, 'email.staff_approved_alone': { by: 'สมหญิง', items: 3, refs: ['4827.193.551', '4827.193.552'], total: 9000 },
   'email.staff_money_setting': { key: 'money.late_minutes', name: 'เงินมาช้าได้กี่นาที', by: null, what: 'waits', was: 60, value: 90, dropped: null },
   'email.staff_money_alert': { kind: 'review', count: 2, times: 1, items: [{ what: 'review', ref: '4827.193.551', amount: 3000 }] },

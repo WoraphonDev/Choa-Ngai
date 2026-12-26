@@ -54,6 +54,9 @@ const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, round: row.round
 export const feeChange = async (tx, bookingId, base) => (await tx`select fee, paid, due, lower, spare from booking.fee_change(${bookingId}, ${base})`)[0] ?? null;
 /** how much of what was paid goes back to the card for a new base (satang). 0: not lower, or part of it cannot be given back (booking.part_refund, 0143) */
 export const partRefund = async (tx, bookingId, base) => Number((await tx`select booking.part_refund(${bookingId}, ${base}) as n`)[0].n);
+/** which way what is owed back goes: { hand, pretend } (satang), the rest through the provider. hand: paid too long ago, the team transfers it (0148) ·
+    part: only this much of it goes back, for new dates */
+export const waysOf = async (tx, bookingId, part = null) => { const [{ w }] = await tx`select pay.ways_for_me(${bookingId}, ${part}) as w`; return { hand: Number(w?.hand ?? 0), pretend: Number(w?.pretend ?? 0) }; };
 const COLUMNS = (tx) => tx`base_amount, rate, min_amount, round_baht, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
   expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 
@@ -78,11 +81,12 @@ export async function feeOfBooking(tx, b) {
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation, and where it is (0122): sent, going, or held by the team. No state: it was only pretended */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
   const [back] = ended ? await tx`select amount, pay.refund_state(${b.id}) as state from booking.fee_refunds where booking_id = ${b.id}` : [];
-  const [{ given }] = await tx`select pay.part_state(${b.id}) as given`;   // given back for new dates that cost less, each time by itself (0143)
-  const [{ money, linked }] = await tx`select (select jsonb_build_object('checking', bool_or((m ->> 'checking')::boolean), 'returning', sum((m ->> 'returning')::bigint), 'returned', sum((m ->> 'returned')::bigint), 'held', sum((m ->> 'held')::bigint))
+  const [{ given, payout }] = await tx`select pay.part_state(${b.id}) as given, pay.payout_of(${b.id}) as payout`;   // given back for new dates that cost less, each time by itself (0143)
+  const [{ money, linked }] = await tx`select (select jsonb_build_object('checking', bool_or((m ->> 'checking')::boolean), 'returning', sum((m ->> 'returning')::bigint), 'returned', sum((m ->> 'returned')::bigint), 'held', sum((m ->> 'held')::bigint), 'hand', sum((m ->> 'hand')::bigint), 'handed', sum((m ->> 'handed')::bigint))
       from (select pay.fee_money(x.id) as m from booking.bookings x where x.id = ${b.id} or x.rental_id = ${b.id}) s where m is not null having count(*) > 0) as money, exists (select 1 from pay.fee_links where booking_id = ${b.id} and change_id is null and status <> 'failed') as linked`;   // money that came in and is not used for this booking (0121), or for days added to it: the bell and the email tell of those by this number
   if (linked && feePayment) feePayment.linked = true;   // they were given a way to pay: "nothing was charged" is not ours to say any more
-  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }), ...(given && { feePartRefunds: given }),
+  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }), ...(given && { feePartRefunds: given }), ...(payout && { payout }),   // payout: what the team transfers itself, and the account it goes to (0148)
+   
     ...(ended && { feeRefund: { amount: back?.amount ?? 0, ...back?.state } }) };
 }
 

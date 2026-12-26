@@ -14,7 +14,7 @@ import { count } from '../src/i18n/translate.js';
 import { payoutsOpen, plansOpen } from './lib/switches.js';
 import { mailText, shopNames } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
-import { PART_REFUND_TIME, REFUND_TIME } from '../src/data/refund-time.js';
+import { HAND_REFUND_TIME, PART_REFUND_TIME, REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -527,9 +527,19 @@ const handBike = (x, stage, L) => {
    A refund goes out by itself (pay/refunds.js), and another email says when it was sent: here it is on its way, never sent. Pretended
    (payload.feePretend, a test machine): said so, there is no money */
 const refundSaid = (amount, pretend, en) => `${baht(amount)} ${pretend ? (en ? '(pretended, no real money)' : '(จำลอง ไม่มีเงินจริง)') : (en ? '(being refunded the way you paid)' : '(กำลังคืนเข้าช่องทางที่จ่าย)')}`;
+/** each way by itself: what the provider sends back, what the team transfers (hand, 0148) and what was only pretended. "The way you paid" is said of the first alone */
+/** the difference of new dates: to the card, and by the team where that payment is too old for it */
+const partSaid = ({ amount, hand = 0 }, en) => [amount > hand && (en ? `We are refunding the ${baht(amount - hand)} difference to the card you paid with` : `เรากำลังคืนส่วนต่าง ${baht(amount - hand)} เข้าบัตรที่คุณจ่าย`),
+  hand > 0 && (en ? `Our team will transfer ${baht(hand)} to the bank account you give on your booking page` : `ทีมงานจะโอนคืน ${baht(hand)} เข้าบัญชีที่คุณใส่ในหน้าการจอง`)].filter(Boolean).join(' · ');
+const waysSaid = (amount, { hand = 0, pretend = 0 } = {}, en) => [amount > hand + pretend && refundSaid(amount - hand - pretend, false, en),
+  hand > 0 && (en ? `${baht(hand)} (our team transfers it to the bank account you give on your booking page)` : `${baht(hand)} (ทีมงานโอนเข้าบัญชีที่คุณใส่ในหน้าการจอง)`), pretend > 0 && refundSaid(pretend, true, en)].filter(Boolean).join(' · ');
+/** when they have it, for the ways there are */
+const timeOf = (amount, { hand = 0, pretend = 0 } = {}, en, time = REFUND_TIME) => [amount > hand + pretend && time[en ? 'en' : 'th'], hand > 0 && HAND_REFUND_TIME[en ? 'en' : 'th']].filter(Boolean).join(' · ');
+const payoutFacts = (p, en) => [[en ? 'Amount' : 'ยอดที่คืน', p.amount && baht(p.amount)], [en ? 'Account' : 'บัญชี', p.last4 && (en ? `${p.bank}, ending ${p.last4}` : `${p.bank} ลงท้าย ${p.last4}`)], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]].filter(([, v]) => v);
+const payoutLink = (p, ctx) => `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
 const feeNews = (p, en) => {
   if (!p.fee?.paid) return null;
-  const [k, v] = p.fee.refund ? [en ? 'Booking fee refund' : 'ค่าจองที่คืนให้คุณ', refundSaid(p.fee.refund, p.feePretend, en)]
+  const [k, v] = p.fee.refund ? [en ? 'Booking fee refund' : 'ค่าจองที่คืนให้คุณ', p.feePretend ? refundSaid(p.fee.refund, true, en) : waysSaid(p.fee.refund, p.fee, en)]
     : [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.fee.paid)}, not refunded` : `${baht(p.fee.paid)} ไม่คืน`];
   return [k, `<b>${v}</b>`, v];
 };
@@ -604,8 +614,8 @@ const TEMPLATES = {
       [en ? 'New dates' : 'วันใหม่', `<b>${now}</b>`, now],
       diff && [en ? 'Price' : 'ราคา', diff.replace(/→ (\S+)/, '→ <b>$1</b>'), diff],
       p.topUp && [en ? 'Booking fee' : 'ค่าจอง', en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`, en ? `${baht(p.topUp)} more paid` : `จ่ายส่วนต่างแล้ว ${baht(p.topUp)}`],   // to the traveller only (guestOnly)
-      back && [en ? 'Booking fee' : 'ค่าจอง', ...Array(2).fill(en ? `${baht(back.fee)} for the new dates. We are refunding the ${baht(back.amount)} difference to the card you paid with` : `วันใหม่ ${baht(back.fee)} เรากำลังคืนส่วนต่าง ${baht(back.amount)} เข้าบัตรที่คุณจ่าย`)],   // the same (0143)
-      back && [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', PART_REFUND_TIME[en ? 'en' : 'th'], PART_REFUND_TIME[en ? 'en' : 'th']],
+      back && [en ? 'Booking fee' : 'ค่าจอง', ...Array(2).fill(en ? `${baht(back.fee)} for the new dates. ${partSaid(back, en)}` : `วันใหม่ ${baht(back.fee)} ${partSaid(back, en)}`)],   // the same (0143)
+      back && [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', esc(timeOf(back.amount, back, en, PART_REFUND_TIME)), timeOf(back.amount, back, en, PART_REFUND_TIME)],
       p.feeKept && [en ? 'Booking fee' : 'ค่าจอง', ...Array(2).fill(en ? `${baht(p.feeKept.paid)} paid, unchanged. The ${baht(p.feeKept.spare)} difference is not refunded, as you chose` : `จ่ายแล้ว ${baht(p.feeKept.paid)} คงเดิม ไม่มีการคืนส่วนต่าง ${baht(p.feeKept.spare)} ตามที่คุณเลือก`)],   // the same (0114)
     ];
     return bookingMail(p, ctx, en ? {
@@ -640,7 +650,7 @@ const TEMPLATES = {
       subject: en ? `Added days cancelled · return ${when(e.returnAt, L)} · ${p.ref}` : `ยกเลิกวันที่ต่อแล้ว · คืนรถ ${when(e.returnAt, L)} · ${p.ref}`,
       headline: en ? 'The added days are cancelled' : 'ทีมงานยกเลิกวันที่ต่อแล้ว',
       intro: en ? `Our team cancelled the ${W[L].days(e.days)} you added at ${shop}. The rest of your rental is as it was.` : `ทีมงานยกเลิกวันที่ต่อ ${W[L].days(e.days)} ที่ ${shop} การเช่าส่วนที่เหลือเหมือนเดิม`,
-      facts: [[en ? 'Return by' : 'คืนรถภายใน', when(e.returnAt, L)], p.cancelReason && [en ? 'Reason' : 'เหตุผล', p.cancelReason], p.partRefund && [en ? 'Booking fee refund' : 'ค่าจองที่คืนให้คุณ', refundSaid(p.partRefund, p.partPretend, en)], p.partRefund && !p.partPretend && [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', REFUND_TIME[en ? 'en' : 'th']], [en ? 'Number of the added days' : 'เลขการจองของวันที่ต่อ', e.partRef], ref, tel].filter(Boolean), link, cta });
+      facts: [[en ? 'Return by' : 'คืนรถภายใน', when(e.returnAt, L)], p.cancelReason && [en ? 'Reason' : 'เหตุผล', p.cancelReason], p.partRefund && [en ? 'Booking fee refund' : 'ค่าจองที่คืนให้คุณ', p.partPretend ? refundSaid(p.partRefund, true, en) : waysSaid(p.partRefund, { hand: p.partHand }, en)], p.partRefund && !p.partPretend && [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', timeOf(p.partRefund, { hand: p.partHand }, en)], [en ? 'Number of the added days' : 'เลขการจองของวันที่ต่อ', e.partRef], ref, tel].filter(Boolean), link, cta });
     if (p.result === 'accepted') {
       const at = when(e.returnAt, L), dy = W[L].days(e.days);
       return taxMail(p, {
@@ -681,7 +691,7 @@ const TEMPLATES = {
       });
     }
     const back = feeNews(p, en), shopFee = (fee || !back) && [en ? 'Cancellation fee' : 'ค่ายกเลิก', `<b>${fee || (en ? 'Free' : 'ฟรี')}</b>`, fee || (en ? 'Free' : 'ฟรี')];
-    const time = p.fee?.refund > 0 && !p.feePretend ? [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', esc(REFUND_TIME[en ? 'en' : 'th']), REFUND_TIME[en ? 'en' : 'th']] : null;   // the same words as before paying and before cancelling
+    const till = p.fee?.refund > 0 && !p.feePretend ? timeOf(p.fee.refund, p.fee, en) : '', time = till ? [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', esc(till), till] : null;   // the same words as before paying and before cancelling
     const lead = back ? `${back[0]} ${back[2]}` : null;
     /* the shop had no bike (0093), or cancelled: not the traveller's doing, and the email says so */
     if (p.cancelledBy === 'shop' && !p.byTeam) return bookingMail(p, ctx, en ? {
@@ -1084,6 +1094,38 @@ const TEMPLATES = {
       headline: en ? 'We received your payment and are refunding it' : 'ได้รับเงินแล้ว กำลังคืนให้คุณ',
       intro: en ? `${why} We are refunding the full ${amount}. There is nothing you need to do.` : `${why} เรากำลังคืนเงินเต็มจำนวน ${amount} คุณไม่ต้องทำอะไร`,
       facts: [[en ? 'Amount being refunded' : 'ยอดที่กำลังคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: REFUND_TIME[en ? 'en' : 'th'] });
+  },
+
+  /* a refund the team transfers itself (0148; routes/customer.js queuePayoutMail). An account is taken on the booking's page alone: said each time, as others may write and ask for one */
+  'email.booking_payout_ask': (p, ctx) => {
+    const en = langOf(p) === 'en', amount = baht(p.amount), again = p.step > 0;
+    return taxMail(p, { subject: en ? `${again ? 'Reminder: add' : 'Add'} a bank account for your ${amount} refund · booking ${p.ref}` : `${again ? 'เตือน: ' : ''}ใส่บัญชีรับเงินคืน ${amount} · การจอง ${p.ref}`,
+      headline: en ? 'Add a bank account for your refund' : 'ใส่บัญชีรับเงินคืน',
+      intro: en ? `We owe you a refund of ${amount}, and our team will transfer it to your bank account. Add the account on your booking page. The account must be in the name on the booking. We never ask for it by chat, LINE or email.`
+        : `เรามีเงินคืนให้คุณ ${amount} ทีมงานจะโอนเข้าบัญชีธนาคารของคุณ ใส่บัญชีได้ที่หน้าการจอง ชื่อบัญชีต้องตรงกับชื่อผู้จอง เราไม่ขอเลขบัญชีทางแชต LINE หรืออีเมล`,
+      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'Add my account' : 'ใส่บัญชี', note: HAND_REFUND_TIME[en ? 'en' : 'th'] });
+  },
+  'email.booking_payout_account': (p, ctx) => {
+    const en = langOf(p) === 'en';
+    return taxMail(p, { subject: en ? `${p.changed ? 'Your refund account was changed' : 'Your refund account is saved'} · booking ${p.ref}` : `${p.changed ? 'เปลี่ยนบัญชีรับเงินคืนแล้ว' : 'บันทึกบัญชีรับเงินคืนแล้ว'} · การจอง ${p.ref}`,
+      headline: en ? (p.changed ? 'Your refund account was changed' : 'Your refund account is saved') : p.changed ? 'เปลี่ยนบัญชีรับเงินคืนแล้ว' : 'บันทึกบัญชีรับเงินคืนแล้ว',
+      intro: en ? 'If this was you, there is nothing to do: our team checks it and then transfers your refund. If it was not you, change the account on your booking page now and tell our team from the help page. Nothing is transferred in the first 24 hours.'
+        : 'ถ้าคุณเป็นคนทำ ไม่ต้องทำอะไรเพิ่ม ทีมงานจะตรวจแล้วโอนเงินคืนให้ ถ้าไม่ใช่คุณ ให้เปลี่ยนบัญชีในหน้าการจองทันที แล้วแจ้งทีมงานจากหน้าช่วยเหลือ เราไม่โอนเงินใน 24 ชั่วโมงแรก',
+      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'View booking' : 'ดูการจอง' });
+  },
+  'email.booking_payout_done': (p, ctx) => {
+    const en = langOf(p) === 'en', amount = baht(p.amount);
+    return taxMail(p, { subject: en ? `We transferred your ${amount} refund · booking ${p.ref}` : `โอนเงินคืน ${amount} แล้ว · การจอง ${p.ref}`, headline: en ? 'We transferred your refund' : 'โอนเงินคืนให้คุณแล้ว',
+      intro: en ? `Our team transferred the full ${amount} to your bank account. We paid the transfer fee.${p.abroad ? ' It may take a few days to arrive, and your bank may charge its own fee to receive it.' : ''}`
+        : `ทีมงานโอนเงินคืนเต็มจำนวน ${amount} เข้าบัญชีของคุณแล้ว เราออกค่าโอนให้${p.abroad ? ' อาจใช้เวลาหลายวันกว่าเงินจะถึง และธนาคารปลายทางอาจหักค่ารับโอนเอง' : ''}`,
+      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'View booking' : 'ดูการจอง' });
+  },
+  'email.booking_payout_failed': (p, ctx) => {
+    const en = langOf(p) === 'en', amount = baht(p.amount);
+    return taxMail(p, { subject: en ? `The transfer did not go through: add another account · booking ${p.ref}` : `โอนเงินคืนไม่สำเร็จ ขอบัญชีใหม่ · การจอง ${p.ref}`, headline: en ? 'The transfer did not go through' : 'โอนเงินคืนไม่สำเร็จ',
+      intro: en ? `The bank did not accept our transfer to the account you gave, so your ${amount} is still with us. Check the details and add the account again, or another one, on your booking page. We never ask for it by chat, LINE or email.`
+        : `ธนาคารไม่รับการโอนเข้าบัญชีที่คุณใส่ เงินคืน ${amount} จึงยังอยู่กับเรา ตรวจรายละเอียดแล้วใส่บัญชีอีกครั้งหรือใส่บัญชีอื่นได้ที่หน้าการจอง เราไม่ขอเลขบัญชีทางแชต LINE หรืออีเมล`,
+      facts: payoutFacts(p, en), link: payoutLink(p, ctx), cta: en ? 'Add my account' : 'ใส่บัญชี', note: HAND_REFUND_TIME[en ? 'en' : 'th'] });
   },
 
   /* a payment that a person has to look at first (pay/settle.js; routes/customer.js queueFeeChecking): not why, and nothing of what will come of it */

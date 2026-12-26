@@ -23,6 +23,7 @@ import { payProvider } from './pay/provider.js';
 import { createAlerts } from './pay/alerts.js';
 import { moneyDb } from './pay/db.js';
 import { planRefunds } from './pay/refunds.js';
+import { payoutKey } from './pay/payout-secret.js';
 import { createMoneyRunner } from './pay/runner.js';
 
 const env = process.env;
@@ -47,6 +48,7 @@ const senders = sendersFromEnv(env);
 /* shops' PMS (server/pms/): the worker talks to them; work queued with a booking goes through the same outbox ('pms.').
    Outside production a pretend PMS runs in this process, so a shop can try "ระบบทดลอง" end to end */
 let outbox;
+payoutKey(env) ?? console.warn('PAYOUT_SECRET_KEY is not set: no account for a refund that the team transfers can be taken (server/pay/payout-secret.js)');   // set wrongly: stop here
 secretKey(env);   // no PMS_SECRET_KEY in production: stop here rather than at the first shop that connects
 pinKey(env);      // no PIN_HASH_KEY in production: stop here rather than hash booking PINs with the dev key
 const pms = createPmsEngine({ worker, mock: env.NODE_ENV === 'production' ? null : createMockPms(), onQueued: () => outbox?.nudge() });

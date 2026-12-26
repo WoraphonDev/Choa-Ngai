@@ -22,6 +22,8 @@ const checkIdle = async (tx, uid) => {
   const [busy] = await tx`select (select count(*) from booking.bookings where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed', 'picked_up'))::int
     + (select count(*) from tour.bookings where customer_id = ${uid} and status = 'confirmed' and start_at > now())::int as n`;
   if (busy.n) fail(409, 'active_bookings', { count: busy.n });
+  const [{ owed }] = await tx`select pay.payout_needed(${uid}) as owed`;   // money waits for an account that only they can give (0148). Given: it is transferred whether they close or not
+  if (owed) fail(409, 'refund_waiting');
 };
 
 const ProfileIn = z.object({
@@ -122,10 +124,12 @@ export function accountRoutes(sql, worker) {
     /* and where the difference went back to the card (0142) */
     const feePartRefunds = await tx`select b.ref_no, p.paid_amount, p.fee_amount, p.amount, p.created_at as decided_at
       from booking.fee_part_refunds p join booking.bookings b on b.id = p.booking_id where b.customer_id = ${uid} and p.archived_at is null order by p.created_at`;
+    /* the accounts given for refunds the team transfers (0148): the last 4, as everywhere */
+    const payoutAccounts = await worker`select b.ref_no, a.kind, a.holder_name, a.bank_name, a.country, a.last4, a.created_at, a.replaced_at from pay.payout_accounts a join booking.bookings b on b.id = a.booking_id where a.user_id = ${uid} order by a.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
     c.header('content-disposition', `attachment; filename="${BRAND.toLowerCase()}-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, feeKept, feePartRefunds, taxInvoices, tourBookings, savedShops: saved, messages,
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, feeKept, feePartRefunds, payoutAccounts, taxInvoices, tourBookings, savedShops: saved, messages,
       questions, notifications, shopApplications: applications });
   }));
 

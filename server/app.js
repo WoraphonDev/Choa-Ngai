@@ -10,6 +10,7 @@ import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js'
 import { customerRoutes } from './routes/customer.js';
 import { mountFeePayments } from './routes/fee-payment.js';
 import { mountPayBack, mountPayLinks } from './routes/pay-link.js';
+import { mountPayout } from './routes/payout.js';
 import { mountPaymentWebhook } from './pay/webhook.js';
 import { partnerRoutes } from './routes/partner.js';
 import { pmsWebhook } from './routes/partner-pms.js';
@@ -70,6 +71,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   if (worker) mountFeePayments(app, { sql, worker, env, onQueued });   // paying the booking fee: a test machine only pretends
   mountPayLinks(app, { sql, worker, env, pay, money, ...(pretend && { urlOf: pretend.urlOf }) });   // and at the provider
   mountPayBack(app);
+  mountPayout(app, { sql, env, onQueued });   // where a refund goes that the team transfers itself (0148)
   pretend?.mount(app);
   app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
