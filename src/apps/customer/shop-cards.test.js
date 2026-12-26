@@ -13,7 +13,7 @@ const PAGE = `
   const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
   globalThis.location = new URL('http://localhost/?data=local');
   const { store } = await vite.ssrLoadModule('/src/store.js'), { shopParts: P } = await vite.ssrLoadModule('/src/apps/customer/pages/shop.js'), { insideOf } = await vite.ssrLoadModule('/src/apps/customer/price-words.js');
-  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), far = { from: day(30), to: day(33), pick: '10:00', drop: '10:00' };
+  const day = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10), far = { from: day(30), to: day(33), pick: '10:00', drop: '10:00' };
   const week = Array.from({ length: 7 }, (_, i) => ({ weekday: i + 1, open: true, from: '08:00', to: '20:00' })), shop = { ...store.shop('nimman-wheels'), vat: false, plans: ['flex'], week, closures: [] };
   const plan = (x) => ({ id: 'flex', perDay: 150, total: 450, was: 0, save: 0, fee: 54, feeSaved: 0, payTotal: 504, payPerDay: 168, payWas: 0, deal: null, ...x });
   const bike = (id, x = {}, p = {}) => ({ line: { model: id, units: 5 }, model: { id, name: id.toUpperCase(), type: 'scooter', cc: 125, gear: 'auto', tank: 5, note: '' }, left: 5, minDays: 1, plans: [plan(p)], ...x });

@@ -104,7 +104,7 @@ describe('พนักงานร้าน', { skip: !ok && 'set DATABASE_URL a
   });
 
   it('keeps prices, the calendar and cancelling an overbooking to the owner or a manager', async () => {
-    const day = new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10);
+    const day = new Date(Date.now() + 7 * 36e5 + 200 * 864e5).toISOString().slice(0, 10);
     assert.equal((await call('/partner/fleet/scoopy', { token: staff, shop: nimman, method: 'PATCH', body: { basePricePerDay: 15000 } })).json.error, 'owner_only');
     assert.equal((await call('/partner/inventory', { token: staff, shop: nimman, method: 'PUT', body: { model: 'scoopy', from: day, to: day, stopSell: true } })).json.error, 'owner_only');
     assert.equal((await call('/partner/bookings/0000.000.000/overbooking', { token: staff, shop: nimman, method: 'POST', body: { how: 'cancel' } })).json.error, 'owner_only');
@@ -194,7 +194,7 @@ describe('พนักงานร้าน', { skip: !ok && 'set DATABASE_URL a
     assert.ok(g1.firstName, 'the name stays');
     const g2 = (await call(`/partner/bookings/${now.refNo}`, { token: demo, shop: nimman })).json.booking.guest;
     assert.ok(g2.phone && g2.email && !g2.contactHidden);
-    const before = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+    const before = new Date(Date.now() + 7 * 36e5 - 20 * 864e5).toISOString().slice(0, 10);
     const list = (await call(`/partner/bookings?detail=1&status=returned&to=${before}&limit=20`, { token: demo, shop: nimman })).json.bookings;
     /* counted from when the bike really came back: one of long ago whose return was recorded just now is not over yet */
     assert.ok(list.length && list.every((b) => !!b.guest?.contactHidden === new Date(b.returnedAt) < new Date(Date.now() - 7 * 864e5)), 'the list hides them too');
