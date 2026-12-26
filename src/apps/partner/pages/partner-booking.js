@@ -292,7 +292,15 @@ export default function bookingPage({ rate }) {
         try { await store.shopStep(b.id, step, pin || undefined, record || undefined); } catch (err) {
           /* no answer: it may be recorded already, so the booking is asked for before anything is said */
           const e = !store.remote || !lost(err) ? err : await askAgain(b.id, (x) => x.status === { pickup: 'riding', return: 'done', 'no-show': 'noshow' }[step], store.shopBooking).then(({ now, done }) => (done ? null : now ? err : { unsure: true }));
-          if (e?.unsure) { keepAsking(b.id, () => { redraw(); app.refreshCounts?.(); }, store.shopBooking); return; }
+          if (e?.unsure) {
+            keepAsking(b.id, (now) => {
+              /* the server never had it: the form stays as it was filled in, to be sent again */
+              if (now && now.status === b.status && btn.isConnected) { btn.disabled = false; toast(T('ยังไม่ได้บันทึก ข้อมูลที่กรอกยังอยู่ กดอีกครั้งได้เลย'), { warn: true }); return; }
+              if (now && now.status !== b.status) toast(T('บันทึกแล้ว'), { icon: 'check' });
+              redraw(); app.refreshCounts?.();
+            }, store.shopBooking);
+            return;
+          }
           if (!e) { toast(T('บันทึกแล้ว'), { icon: 'check' }); redraw(); app.refreshCounts?.(); return; }
           btn.disabled = false;
           const handErr = handSay(e);

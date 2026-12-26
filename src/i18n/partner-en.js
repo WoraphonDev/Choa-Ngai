@@ -2067,4 +2067,9 @@ export default {
   'หน้านี้ยังเป็นข้อมูลเดิม เพราะมีข้อมูลที่กรอกค้างไว้': "This page still shows the earlier data because you have unsaved changes",
   'แสดงข้อมูลล่าสุด': "Show the latest",
   'ระบบของเราขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่ ข้อมูลของร้านยังอยู่ครบ': "Our system is having trouble. Please try again in a moment. Your shop's data is safe",
+  "ใช้ได้เฉพาะ A–Z a–z 0–9 เว้นวรรค และ - & . , ( ) '": "Only A–Z a–z 0–9, spaces and - & . , ( ) '",
+  "ใช้ไม่ได้: {odd} · พิมพ์ชื่อเป็นภาษาอังกฤษ": "Not allowed: {odd} · Type the name in English",
+  "ขึ้นต้นด้วยตัวอักษรอังกฤษหรือตัวเลข": "Start with an English letter or a number",
+  "ใส่อย่างน้อย 2 ตัว": "Enter at least 2 characters",
+  "ยังไม่ได้บันทึก ข้อมูลที่กรอกยังอยู่ กดอีกครั้งได้เลย": "Not saved yet. What you filled in is still here, press again",
 };

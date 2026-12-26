@@ -25,7 +25,7 @@ import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui
 import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.js';
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
-import { askAgain, keepAsking, lost } from '../../../lost.js';
+import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -469,18 +469,12 @@ const tripPage = {
         waitTimer = setTimeout(() => store.refreshBooking(b.id).catch(() => {}).finally(redraw), 400);
       }, 500);
     }
-    /* left open while the booking changed without them (the shop cannot supply the bike, the team did something): read again when the tab is
-       looked at, and drawn again only when something on it is different and nothing is open over it */
-    let looking = false, here = true;
-    const same = (x) => JSON.stringify(x, (k, v) => (k === 'endsAt' ? undefined : v));
-    const look = async () => {
-      if (!store.remote || document.visibilityState !== 'visible' || looking) return;
-      looking = true; const was = same(b);
-      try { const now = await store.refreshBooking(b.id); if (here && same(now) !== was && !el.querySelector('[aria-busy]') && ![...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length)) redraw(); } catch { /* the next look tries again */ } finally { looking = false; }
-    };
-    document.addEventListener('visibilitychange', look);
+    /* left open while the booking changed without them (the shop cannot supply the bike, the team did something): drawn again when nothing is
+       open over it */
+    const offLook = store.remote ? lookAgain(b, redraw, { over: ['done', 'noshow', 'cancelled'].includes(b.status),
+      busy: () => !!el.querySelector('[aria-busy]') || [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length) }) : null;
     const offWords = bindPriceWords(el);
-    return () => { here = false; document.removeEventListener('visibilitychange', look); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
+    return () => { offLook?.(); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
   },
 };
 export default tripPage;

@@ -8,7 +8,7 @@ import { api } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { PAY } from '../../../pay-words.js';
-import { placeOf, field, inp } from './partner-setup.js';
+import { placeOf, field, inp, NAME_EN_HINT, watchNameEn } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
 import { servicesHTML, mountServices } from './partner-services.js';
@@ -70,7 +70,7 @@ const askHTML = (s, last) => `<form class="gk-card cn-setup__card" data-ask nova
   ${last?.status === 'rejected' ? `<p class="cn-busy">${icon('info')}<span><b>${T('คำขอล่าสุดยังไม่ผ่าน')}</b> ${esc(last.staffNote || '')}</span></p>` : ''}
   <div class="cn-form__2">
     ${field(T('ชื่อร้าน (ไทย)'), inp('nameTh', s.nameTh, 'required minlength="2" maxlength="150"'))}
-    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,\\(\\)\\-]{1,149}"'))}
+    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,\\(\\)\\-]{1,149}"'), NAME_EN_HINT)}
     ${field(T('ย่าน'), inp('areaName', s.areaName, 'required minlength="2" maxlength="100"'))}
   </div>
   ${field(T('ที่อยู่ ({city})', { city: esc(cityOf(s)) }), inp('address', s.address, `minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}
@@ -165,6 +165,7 @@ export default {
         found.innerHTML = p ? `${icon('pin')} <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${T('ดูจุดนี้ใน Google Maps')}</a>` : '';
       };
       ask.place.addEventListener('input', showPlace); showPlace();
+      watchNameEn(ask);
       ask.addEventListener('submit', async (e) => {
         e.preventDefault(); showPlace(); if (!ask.reportValidity()) return;
         const v = Object.fromEntries(new FormData(ask)), p = placeOf(v.place), s = d.shop, body = {};
