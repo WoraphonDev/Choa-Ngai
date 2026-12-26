@@ -66,9 +66,15 @@ export const dTime = (d) => `${F.dm.format(day(thaiDay(d)))} ${thaiClock(d)}`;
 export const daysText = (n) => t(n === 1 ? '{n} วัน·1' : '{n} วัน', { n });
 export const shopsText = (n) => t(n === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n });
 export const bikesText = (n) => t(n === 1 ? '{n} คัน·1' : '{n} คัน', { n });
+/** a price a day and how many days: "฿250 × 3 วัน" only where that is what it comes to, else that the price is an average (days cost
+    different prices, or a discount was rounded). total: for qty bikes */
+export const rateText = (perDay, days, total, qty = 1) => (Math.round(perDay * days * qty * 100) === Math.round(total * 100)
+  ? `${baht(perDay)} × ${daysText(days)}${qty > 1 ? ` × ${bikesText(qty)}` : ''}` : `${t(qty > 1 ? 'เฉลี่ยคันละ {price} ต่อวัน' : 'เฉลี่ยวันละ {price}', { price: baht(perDay) })} · ${daysText(days)}${qty > 1 ? ` · ${bikesText(qty)}` : ''}`);
 export const rangeText = (s) => `${dShort(s.from)} – ${dShort(s.to)}`;
 
 /* ---------- small HTML pieces ---------- */
+/** the kit's field around a row of buttons (C.seg): a group with a name. A <label> would name its first button after all of them, and press it */
+export const segField = (label, control, hint = '') => `<div class="gk-field" role="group" aria-label="${esc(label)}"><span aria-hidden="true">${label}</span>${control}${hint ? `<small class="gk-field__hint">${hint}</small>` : ''}</div>`;
 /** The review score the way booking sites show it: a word, the number of reviews, and the score in a box. */
 /** A shop as a small card: picture, name, score, a line or two, a price. It is what a pin on a map opens
     (as on a booking site's map) and what the map view lists. lines and price are HTML; without href it is not a link. */

@@ -304,13 +304,13 @@ export async function openDeparture(id, day) {
 const pkgFromApi = (p) => ({
   id: p.id, uuid: p.uuid, shopId: p.shopId, shop: p.shop, city: p.city, citySlug: p.citySlug, model: p.model, modelName: p.modelName,
   perDay: baht(p.perDay), minDays: p.minDays, off: { type: p.off.type, value: p.off.type === 'baht' ? baht(p.off.value) : p.off.value },
-  title: p.title, trip: p.trip ? fromApi(p.trip) : null, tripUuid: p.tripUuid || null, fee: p.bookingFee ? baht(p.bookingFee.amount) : null,   // of packageFrom's rent (public packages)
+  title: p.title, trip: p.trip ? fromApi(p.trip) : null, tripUuid: p.tripUuid || null, fee: p.bookingFee ? baht(p.bookingFee.amount) : null, was: p.payWas ? baht(p.payWas) : null,   // of packageFrom's rent (public packages)
   status: p.status || 'published', reviewNote: p.reviewNote || null, booked: p.booked || 0, given: baht(p.given || 0), rowVersion: p.rowVersion,
 });
 const pkgFromSample = (p, trips = sampleAll(), status = local().packageStatus) => {
   const shop = store.shop(p.shopId), line = shop?.fleet.find((f) => f.model === p.model), trip = trips.find((t) => t.id === p.trip && t.shopId === p.shopId);
   const rent = line && trip ? line.price * p.minDays : 0;
-  return { id: p.id, uuid: p.id, shopId: p.shopId, fee: rent ? store.feeOn(p.shopId, rent - packageOff(p.off, rent, trip.adult)) : null, shop: { slug: p.shopId, name: shopName(p.shopId) }, city: p.city, citySlug: citySlugOf(p.city),
+  return { id: p.id, uuid: p.id, shopId: p.shopId, fee: rent ? store.feeOn(p.shopId, rent - packageOff(p.off, rent, trip.adult)) : null, was: rent ? rent + trip.adult + store.feeOn(p.shopId, rent) : null, shop: { slug: p.shopId, name: shopName(p.shopId) }, city: p.city, citySlug: citySlugOf(p.city),
     model: p.model, modelName: null, perDay: line?.price ?? null, minDays: p.minDays, off: p.off, title: p.title || null, trip: trip || null, tripUuid: trip?.id || null,
     status: status[p.id] || p.status || 'published', reviewNote: p.reviewNote || null, createdAt: p.createdAt || null };
 };
@@ -326,7 +326,7 @@ export function packagesOf({ city, shop } = {}) {
 }
 /** a package's price at its minimum: the bike for minDays on its base price, its booking fee (the server's), + the trip for one
     person (or the boat). full: without the shop's discount */
-export const packageFrom = (p) => { const rent = p.perDay * p.minDays, trip = p.trip.adult, off = packageOff(p.off, rent, trip), full = rent + trip + (p.fee || 0); return { full, off, price: full - off }; };
+export const packageFrom = (p) => { const rent = p.perDay * p.minDays, trip = p.trip.adult, off = packageOff(p.off, rent, trip), price = rent + trip - off + (p.fee || 0); return { full: p.was ?? price + off, off, price }; };
 
 /* the package being booked: the panel puts it here and opens the bike booking, which reads it (this tab only) */
 const PICK = 'choungang:package';

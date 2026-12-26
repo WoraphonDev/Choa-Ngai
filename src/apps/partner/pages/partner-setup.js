@@ -50,7 +50,7 @@ const profileHTML = (s) => `<form class="gk-card cn-setup__card" data-profile no
   <h2 class="cn-h3">${T('1. ข้อมูลร้าน และ 2. ที่อยู่')}</h2>
   <div class="cn-form__2">
     ${field(T('ชื่อร้าน (ไทย)'), inp('nameTh', s.nameTh, 'required minlength="2" maxlength="150"'))}
-    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, `required maxlength="150" placeholder="${T('เช่น Nimman Wheels')}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;.,()\\-]{1,149}"`), T('ใช้เป็นลิงก์ของร้านด้วย'))}
+    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, `required maxlength="150" placeholder="${T('เช่น Nimman Wheels')}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;.,\\(\\)\\-]{1,149}"`), T('ใช้เป็นลิงก์ของร้านด้วย'))}
     ${field(T('ย่าน'), inp('areaName', s.areaName, `required minlength="2" maxlength="100" placeholder="${T('เช่น นิมมาน, หาดป่าตอง')}"`), T('แสดงใต้ชื่อร้านในผลค้นหา'))}
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
   </div>

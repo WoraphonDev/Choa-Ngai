@@ -5,7 +5,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
 import { store, freeUntil, cancelTerms, datesLate, reviewOpen, overbookingOf } from '../../../store.js';
-import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, closedText, planWord, scoreBox } from '../../../ui.js';
+import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, closedText, planWord, rateText, scoreBox } from '../../../ui.js';
 import { rentalCalendar } from '../../../rental-calendar.js';
 import { thaiClock } from '../../../thai-time.js';
 import { reachCard } from '../../../shop-reach.js';
@@ -25,7 +25,7 @@ import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui
 import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.js';
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
-import { askAgain, keepAsking, lost } from '../lost.js';
+import { askAgain, keepAsking, lost } from '../../../lost.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -202,7 +202,7 @@ const tripPage = {
           <div class="cn-codes"><div><small>${T('หมายเลขการจอง')}</small>${C.copyField(b.id, { label: T('คัดลอกหมายเลขการจอง'), mono: true })}</div>${b.partOf ? '' : `<div><small>${T('รหัส PIN (แจ้งร้านตอนรับรถ)')}</small>${b.pin ? C.copyField(b.pin, { label: T('คัดลอกรหัส PIN'), mono: true }) : `<p class="cn-muted">${store.remote && b.guest?.email ? T('อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}', { email: esc(b.guest.email) }) : T('แสดงครั้งเดียวตอนจองในเครื่องที่จอง')}</p>`}</div>`}</div>
           <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div><div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${b.stay ? T('ร้านมารับคืน') : T('ที่ร้าน')}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
           <h3 class="cn-h4">${T('รถที่จอง')} · ${daysText(b.bookedDays ?? b.days)}</h3>
-          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${planWord(l.plan) ? `${esc(planWord(l.plan))} · ` : ''}${baht(l.perDay)}${T('/วัน')}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${planWord(l.plan) ? `${esc(planWord(l.plan))} · ` : ''}${rateText(l.perDay, b.bookedDays ?? b.days, l.total, l.qty)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
           ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(T(a.label))}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
           ${partsBox(b)}
           ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('มาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
@@ -528,7 +528,7 @@ function moveTo(b, alt, anchor, app) {
         C.radioCards(sec.querySelector('[data-plans]'), { label: T('แพ็กเกจของ {model}', { model: l.modelName }), hideLabel: true, name: `plan-${l.model}`, value: pick[l.model]?.plan || 'flex', layout: 'grid', min: 150,
           options: l.plans.map((p) => ({ value: p.code, title: planName(p), desc: untilOf(p), price: baht(store.remote ? p.total / 100 : p.total) })),
           onChange: (v) => { (pick[l.model] ||= { plan: v, qty: 0 }).plan = v; paint(); } });
-        C.stepper(sec.querySelector('[data-qty]'), { value: pick[l.model]?.qty || 0, min: 0, max: l.left, unit: T('คัน'), size: 'sm', words: { label: T('จำนวน {model}', { model: l.modelName }) },
+        C.stepper(sec.querySelector('[data-qty]'), { value: pick[l.model]?.qty || 0, min: 0, max: l.left, unit: '', size: 'sm', words: { label: T('จำนวน {model}', { model: l.modelName }) },
           onChange: (n) => { (pick[l.model] ||= { plan: 'flex', qty: 0 }).qty = n; paint(); } });
       });
       paint();

@@ -1084,6 +1084,15 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         assert.equal(await methodOf(strong), 'totp');
         const me = await adm('/me', { token: strong, app: strict });   // production rules: the back office takes it
         assert.deepEqual([me.status, me.json.signInMethod], [200, 'totp']);
+        /* risky work: never by a code alone, however new; by code and app while the sign-in is new, and again after it is asked for (src/reauth.js) */
+        const risky = async (token) => (await adm(`/customers/${u.id}/block`, { token, app: strict, method: 'POST', body: { reason: 'ลองยืนยันตัว' } })).json.error;
+        const single = browser(); await worker`update auth."user" set "twoFactorEnabled" = false where id = ${u.id}`;
+        assert.equal((await single.codeSignIn(EMAIL)).status, 200); await worker`update auth."user" set "twoFactorEnabled" = true where id = ${u.id}`;
+        assert.equal(await risky(sessionToken(single)), 'strong_sign_in_required');
+        assert.notEqual(await risky(strong), 'reauth_required');
+        await worker`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${strong}`; assert.equal(await risky(strong), 'reauth_required');
+        await next.codeSignIn(EMAIL); assert.equal((await next.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI) })).status, 200);
+        assert.ok(!['reauth_required', 'strong_sign_in_required'].includes(await risky(sessionToken(next))));
 
         /* "remember this device" does not skip the app for the team: the next code sign-in on this browser asks again */
         assert.ok([...next.jar.keys()].some((k) => /trust_device/.test(k)), 'the device was remembered');

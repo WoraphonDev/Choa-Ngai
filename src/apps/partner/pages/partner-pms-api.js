@@ -6,7 +6,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { toast, bgTask, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
-import { baht, icon, esc, dShort, bikesText, BRAND } from '../../../ui.js';
+import { baht, icon, esc, dShort, bikesText, BRAND, segField } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { errorText } from '../../../error-words.js';
 import { thaiClock } from '../../../thai-time.js';
@@ -58,7 +58,7 @@ const logsHTML = () => (data?.logs.length ? `<ul class="cn-log">${data.logs.map(
 const formHTML = () => {
   const x = data?.connection, mock = !x || x.kind === 'mock', can = data?.canManage;
   return `<form id="cn-pms-form" class="cn-form" autocomplete="off">
-    ${C.field(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
+    ${segField(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
     <div data-rest ${mock ? 'hidden' : ''}>
       ${C.field('API Base URL', C.input({ value: x?.baseUrl || '', placeholder: 'https://pms.yourshop.com/api/v1', a: 'name="baseUrl"' }), T('ต้องเป็น https และรองรับ PMS API v1'))}
       ${C.field('API Key', C.input({ type: 'password', value: '', placeholder: x?.apiKeyHint ? T('ใช้คีย์เดิม (ลงท้าย {hint})', { hint: esc(x.apiKeyHint) }) : 'sk_live_…', a: 'name="apiKey" autocomplete="off"' }), `${T('เก็บแบบเข้ารหัสบนเซิร์ฟเวอร์ของ {brand} ไม่แสดงกลับมาอีก', { brand: BRAND })}${x?.apiKeyHint ? ` · ${T('เว้นว่างเพื่อใช้คีย์เดิม')}` : ''}`)}

@@ -328,13 +328,13 @@
 .cn-res__facs, .cn-res__more { margin: 2px 0 0; color: var(--gk-muted); font-size: var(--gk-fs-sm); line-height: 1.5; }
 .cn-res__soldout { display: flex; gap: 6px; align-items: center; align-self: flex-start; margin: 0; color: var(--cn-hot); font-size: var(--gk-fs-sm); font-weight: var(--gk-w-semibold); }
 .cn-res__soldout svg { width: 15px; height: 15px; flex: none; }
-.cn-res__buy { display: grid; justify-items: end; gap: 10px; flex: none; text-align: right; max-width: 190px; }
-.cn-res__price { display: grid; justify-items: end; gap: 1px; }
+.cn-res__buy { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; gap: 10px; flex: none; text-align: right; max-width: 190px; }
+.cn-res__price { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; gap: 1px; max-width: 100%; }
 .cn-res__price small { color: var(--gk-muted); font-size: var(--gk-fs-xs); line-height: 1.45; }
 .cn-res__price > span { display: flex; align-items: baseline; gap: 8px; }
 .cn-res__price s { color: var(--cn-hot); font-size: var(--gk-fs-sm); }
 .cn-res__price b { font-size: 22px; font-weight: var(--gk-w-heavy); line-height: 1.25; }
-.cn-res__price .gk-tag { margin-top: 4px; }
+.cn-res__price .gk-tag { margin-top: 4px; height: auto; min-height: 24px; padding-block: 3px; white-space: normal; text-align: start; line-height: 1.35; }
 .cn-res.is-sold .cn-res__photo img { filter: grayscale(.8); opacity: .7; }
 .cn-res.is-picked { border-color: var(--gk-accent); box-shadow: 0 0 0 1px var(--gk-accent), var(--gk-shadow-2); }
 
@@ -392,10 +392,20 @@
 .cn-gallery { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; height: clamp(240px, 34vw, 420px); border-radius: var(--gk-r-xl); overflow: hidden; }
 .cn-gallery button { position: relative; padding: 0; overflow: hidden; background: var(--gk-card-2); cursor: zoom-in; }
 .cn-gallery button:first-child { grid-row: 1 / -1; }
+/* a shop with fewer than five pictures: no empty places beside them */
+@media (min-width: 701px) { .cn-gallery:has(> button:nth-child(3):last-child) { grid-template-columns: 2fr 1fr; } .cn-gallery > button:nth-child(4):last-child { grid-column: span 2; } }
+.cn-gallery:has(> button:only-child) { grid-template-columns: minmax(0, 1fr); }
+.cn-gallery:has(> button:nth-child(2):last-child) { grid-template-columns: 2fr 1fr; }
+.cn-gallery > button:nth-child(2):last-child { grid-row: 1 / -1; }
 .cn-gallery img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--gk-dur-4) var(--gk-ease); }
 .cn-gallery button:hover img { transform: scale(1.04); }
 .cn-gallery button span { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .5); color: #fff; font-weight: var(--gk-w-bold); }
 @media (max-width: 700px) { .cn-gallery { grid-template-columns: 1fr 1fr; grid-template-rows: 2fr 1fr; height: 300px; } .cn-gallery button:first-child { grid-row: auto; grid-column: 1 / -1; } .cn-gallery button:nth-child(n+4) { display: none; } }
+@media (max-width: 700px) {
+  .cn-gallery:has(> button:only-child) { grid-template-rows: minmax(0, 1fr); }
+  .cn-gallery:has(> button:nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
+  .cn-gallery > button:nth-child(2):last-child { grid-row: auto; }
+}
 
 /* the top of the shop page, as on a hotel's page: the photos, and beside them the score and a small map */
 .cn-shophead { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; margin-bottom: 18px; }
@@ -3990,6 +4000,8 @@ small { font-size: max(11px, .8333em); }
 [data-theme="dark"] .gk-tl__bar.gk-is-out { background: var(--gk-tl-c); color: var(--gk-accent-ink); }
 
 /* QA L44: the back office's bottom bar at 360 px: a long label ("ก่อนเปิดใช้จริง") stays on one line */
+/* the menu open over the page on a phone: the tab bar goes under it, not over its last row (the account, signing out) */
+html.gk-is-sideopen .gk-tabbar { z-index: 20; }
 .gk-tabbar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* QA L34 + L42: small text the kit sets in pixels. Thai marks above and below the line need 12px (11.5px before), and
