@@ -95,7 +95,7 @@ const nameIn = (x, l) => (l === 'th' ? x.th : (l === 'zh' && x.zh) || x.en || x.
 const shopName = (s, l) => (l === 'th' ? (s.nameTh ?? s.name) : s.en);
 const fromOf = (s) => { const p = s.fleet.filter((x) => !x.closed && x.units > 0).map(dayPrice).filter((x) => x != null); return p.length ? Math.min(...p) : null; };
 /** a shop's score on its card, in the page's language (which may not be the site's: /zh); no number while nobody has reviewed it */
-const NO_REVIEWS = { en: 'No reviews yet', zh: '暂无评价' };
+export const NO_REVIEWS = { th: 'ยังไม่มีรีวิว', en: 'No reviews yet', zh: '暂无评价' };
 export const scoreIn = (s, l) => (l === 'th' ? scoreBox(s.score, s.reviews, { side: 'left', size: 'sm' })
   : s.reviews ? `<span class="cn-score cn-score--left cn-score--sm"><span class="cn-score__n">${s.score.toFixed(1)}</span></span>`
     : `<span class="cn-score cn-score--left cn-score--none cn-score--sm"><span class="cn-score__text"><b>${NO_REVIEWS[l]}</b></span></span>`);
@@ -256,7 +256,7 @@ export default {
       points: f.near.map(({ shop: x }) => {
         const p = fromOf(x);
         return { id: x.id, at: x.at, label: p != null ? baht(p) : '–', title: shopName(x, l),
-          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.reviews ? x.score : 0, lines: [esc(l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l))],   // text from the shop: escaped (QA M5)
+          html: shopMini({ href: `#/search/${x.id}`, img: shopCover(x), name: shopName(x, l), score: x.reviews ? x.score : 0, lines: [esc(l === 'th' ? `${x.areaTh ?? x.area}, ${city.th}` : spotName(x.areaTh ?? x.area, l)), x.reviews ? '' : NO_REVIEWS[l]],   // text from the shop: escaped (QA M5)
             price: p != null ? `<small>${W[l].from}</small><b>${baht(p)}</b><small>${W[l].perDay}</small>` : '' }) };
       }),
     }).then((m) => { if (alive && box.isConnected) map = m; else m.destroy(); }).catch(() => box.isConnected && mapFailed(box, startMap)); startMap();

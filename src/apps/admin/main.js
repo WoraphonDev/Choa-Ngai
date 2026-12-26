@@ -6,7 +6,8 @@ import { linkTo, page, goElsewhere, account, finish } from '../shell.js';
 import { createShell } from '@gecko-ui-kit/shell';
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../store.js';
-import { mountSignIn, addPasskey, turnOnTwoFactor } from '../../login.js';
+import { mountSignIn } from '../../login.js';
+import { mountSetup } from './setup.js';
 import { BRAND } from '../../ui.js';
 import { adm, who } from './lib.js';
 import overview from './pages/overview.js';
@@ -41,16 +42,16 @@ import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-book
 import '../../reauth.js';   // approving, opening or closing a shop, money and the team ask for a fresh passkey first (server/admin/app.js adminRisky)
 
 /* who may come in: the back office's own server answers /me, or says why not */
-let gate = null, gateHours = 12;
+let gate = null, gateHours = 12, gateMethod = null;
 if (!store.remote) gate = 'offline';
 else {
-  try { Object.assign(who, await adm('/me')); } catch (e) { gate = e.code || 'error'; gateHours = e.body?.hours || 12; }
+  try { Object.assign(who, await adm('/me')); } catch (e) { gate = e.code || 'error'; gateHours = e.body?.hours || 12; gateMethod = e.body?.method; }
 }
 
 const GATES = {
   offline: ['lock', 'หลังบ้านใช้ได้เมื่อต่อเซิร์ฟเวอร์', 'เครื่องนี้เปิดแบบข้อมูลตัวอย่าง ไม่มีหลังบ้าน ให้รัน npm run api และ npm run admin แล้วเปิดใหม่'],
   not_staff: ['lock', `บัญชีนี้ไม่ได้อยู่ในทีมงาน ${BRAND}`, 'หลังบ้านเปิดให้เฉพาะทีมงานที่อยู่ในรายชื่อ ถ้าคุณเป็นทีมงาน ให้ผู้ดูแลเพิ่มบัญชีนี้ก่อน'],
-  strong_sign_in_required: ['key', 'รหัสทางอีเมลอย่างเดียวเข้าหลังบ้านไม่ได้', 'หลังบ้านต้องเข้าด้วย passkey, Google หรือรหัสทางอีเมลคู่กับเลขจากแอป Authenticator ถ้ายังไม่มีวิธีเหล่านี้ เพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย แล้วออกจากระบบและเข้าใหม่'],
+  strong_sign_in_required: ['key', 'รหัสทางอีเมลอย่างเดียวเข้าหลังบ้านไม่ได้', 'ออกจากระบบ แล้วเข้าใหม่ด้วย passkey หรือรหัสทางอีเมลคู่กับเลขจากแอปที่ตั้งไว้ ถ้าหายหมด ให้ admin อีกคนกด "ล้างวิธีเข้าและสร้างรหัสใหม่" ที่หน้าทีมงาน'],
   error: ['info', 'ติดต่อเซิร์ฟเวอร์หลังบ้านไม่ได้', 'ลองใหม่อีกครั้ง ถ้ายังไม่ได้ ให้ตรวจว่า npm run admin ทำงานอยู่'],
 };
 const signOut = async () => { await store.logout(); location.hash = ''; location.reload(); };
@@ -58,7 +59,7 @@ const signOut = async () => { await store.logout(); location.hash = ''; location
    own address does not take (ADMIN_URL, server/admin/session.js): signing in here makes one for the back office */
 const SIGN_IN = ['not_signed_in', 'admin_sign_in_required', 'admin_session_expired'];
 const gatePage = {
-  head: () => ({ eyebrow: 'หลังบ้าน', title: SIGN_IN.includes(gate) ? 'เข้าสู่ระบบหลังบ้าน' : 'ยังเข้าหลังบ้านไม่ได้' }),
+  head: () => ({ eyebrow: 'หลังบ้าน', title: SIGN_IN.includes(gate) ? 'เข้าสู่ระบบหลังบ้าน' : gate === 'staff_setup_required' ? 'ตั้งวิธีเข้าหลังบ้าน' : 'ยังเข้าหลังบ้านไม่ได้' }),
   body: () => {
     if (SIGN_IN.includes(gate)) return `<div class="cn-signpage"><section class="gk-card cn-signpage__form">
       <h2 class="cn-h3">เข้าสู่ระบบด้วยบัญชีทีมงาน</h2><p class="cn-muted">${gate === 'admin_session_expired'
@@ -67,16 +68,16 @@ const gatePage = {
         ? 'บัญชีนี้เข้าสู่ระบบไว้ที่เว็บลูกค้าหรือเว็บร้าน ซึ่งใช้กับหลังบ้านไม่ได้ เข้าสู่ระบบที่หน้านี้อีกครั้ง'
         : `เฉพาะทีมงาน ${BRAND} ที่อยู่ในรายชื่อทีม · การเข้าสู่ระบบที่เว็บลูกค้าหรือเว็บร้านใช้ที่นี่ไม่ได้ ถึงเข้าไว้แล้วก็ต้องเข้าที่หน้านี้อีกครั้ง`}</p>
       <div data-form><p class="cn-loading">กำลังโหลด…</p></div></section></div>`;
+    if (gate === 'staff_setup_required') return '<div class="cn-signpage"><section class="gk-card cn-signpage__form cn-setup" data-setup><p class="cn-loading">กำลังโหลด…</p></section></div>';
     const [ic, title, text] = GATES[gate] || GATES.error;
     return C.empty(ic, title, text, gate === 'strong_sign_in_required'
-      ? `${C.btn('เพิ่ม passkey ให้บัญชีนี้', { icon: 'key', attrs: 'data-addkey' })}${C.btn('เปิดยืนยัน 2 ขั้นตอน', { icon: 'lock', attrs: 'data-2fa' })}${C.btn('ออกจากระบบแล้วเข้าใหม่', { variant: 'primary', attrs: 'data-out' })}`
+      ? `${C.btn('ออกจากระบบแล้วเข้าใหม่', { variant: 'primary', attrs: 'data-out' })}`
       : gate === 'not_staff' ? C.btn('ออกจากระบบ', { attrs: 'data-out' }) : gate === 'offline' ? '' : C.btn('ลองใหม่', { variant: 'primary', attrs: 'data-retry' }));
   },
   mount(el) {
     const form = el.querySelector('[data-form]');
     if (form) mountSignIn(form, { next: '#/overview', admin: true });
-    el.querySelector('[data-addkey]')?.addEventListener('click', () => addPasskey());
-    el.querySelector('[data-2fa]')?.addEventListener('click', () => turnOnTwoFactor());
+    const setup = el.querySelector('[data-setup]'); if (setup) mountSetup(setup, { method: gateMethod, signOut });
     el.querySelector('[data-out]')?.addEventListener('click', signOut);
     el.querySelector('[data-retry]')?.addEventListener('click', () => location.reload());
   },

@@ -10,13 +10,32 @@ import { fail } from './lib/errors.js';
 import { parse } from './lib/http.js';
 import { payoutsOpen, plansOpen, pmsOpen } from './lib/switches.js';
 import { opens, siteOf } from './lib/partner-site.js';
+import { ensureProfile } from './lib/profile.js';
 import { teamBell } from './lib/shop-bell.js';
 import { render } from './messages.js';
 
 /** Middleware: sets c.get('userId') to the signed-in user, or null. authOf(c): the Better Auth of the site the request came
-    to. A session made on the other site, or a route the shop site does not serve, counts as not signed in (lib/partner-site.js) */
-export const session = (authOf, partner = null) => async (c, next) => {
-  const got = await authOf(c).api.getSession({ headers: c.req.raw.headers }).catch(() => null);
+    to. A session made on the other site, or a route the shop site does not serve, counts as not signed in (lib/partner-site.js).
+   When the sign-in cannot be checked (the database is away), nobody is told they are signed out: 503 unavailable, and the cookie
+   stays. What answers alike for everyone goes on. worker: gives an account that has no profile one (lib/profile.js) */
+const FOR_ANYONE = new Set(['/api/health', '/api/config', '/api/sign-in-methods']);
+const CARRIES = /chounngang\.session_token=/;   // a visitor who never signed in needs no looking up
+const refused = (e) => { const status = e?.statusCode ?? (typeof e?.status === 'number' ? e.status : 500); return status >= 400 && status < 500; };
+const KNOWN = 10_000;
+export const session = (authOf, partner = null, { worker = null, log = console } = {}) => { const known = new Set(); return async (c, next) => {
+  let got = null;
+  try {
+    if (CARRIES.test(c.req.header('cookie') || '') || c.req.header('authorization')) got = await authOf(c).api.getSession({ headers: c.req.raw.headers });
+    const id = got?.user?.id;
+    if (id && worker && !known.has(id)) {
+      if (await ensureProfile(worker, id, c.req.raw.headers)) log.warn?.('auth: an account had no profile, made one');
+      if (known.size >= KNOWN) known.clear();
+      known.add(id);
+    }
+  } catch (e) {
+    if (!refused(e) && !FOR_ANYONE.has(c.req.path)) { c.header('retry-after', '5'); return c.json({ error: 'unavailable' }, 503); }
+    got = null;
+  }
   const s = got && opens(siteOf(c, partner), got.session.signInApp, c.req.path) ? got : null;
   c.set('userId', s?.user?.id ?? null);
   c.set('sessionId', s?.session?.id ?? null);
@@ -24,7 +43,7 @@ export const session = (authOf, partner = null) => async (c, next) => {
   c.set('signInMethod', s?.session?.signInMethod ?? null);   // the shop site takes strong ones only (lib/shop-sign-in.js)
   c.set('userEmail', s?.user?.email?.toLowerCase() ?? null);   // the account's own address: mail to another is limited (QA L16)   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
   await next();
-};
+}; };
 
 export function meRoutes(sql, worker, auth, { devLogin = false, siteUrl = 'http://localhost:5192', partnerUrl } = {}) {
   const r = new Hono();

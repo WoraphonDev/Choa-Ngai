@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { meRoutes, session } from './auth.js';
 import { ApiError, fromDb } from './lib/errors.js';
 import { accountRoutes } from './routes/account.js';
+import { adRequestRoutes } from './routes/ad-requests.js';
 import { applicationRoutes } from './routes/applications.js';
 import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js';
 import { customerRoutes } from './routes/customer.js';
@@ -57,7 +58,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('/api/*', requestInfo({ env }));   // IP and user agent for the audit log (lib/request-info.js)
   if (worker) mountBookingPaymentWebhook(app, { worker, env, onQueued });
   mountPaymentWebhook(app, { pay, worker, partner, log, onKept: () => money?.nudge() });   // before any session: the provider signs what it sends
-  app.use('/api/*', session(authOf, partner));
+  app.use('/api/*', session(authOf, partner, { worker, log }));
   mountSites(app, partner);   // the shop's API answers on the shop site only
   mountShopSignIn(app, { partner, sql, worker, devLogin });   // and to a strong sign-in only: a passkey, or a code + the app
   mountShopText(app);   // no phone, LINE, email or link in what travellers see before booking (KickRent 3.6)
@@ -72,6 +73,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   pretend?.mount(app);
   app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
+  if (worker) app.route('/api', adRequestRoutes(worker, { env, onQueued }));   // ขอเรทการ์ดโฆษณา (0119)
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
   app.route('/api/partner', partnerRoutes(sql, { storage, pms, siteUrl, partnerUrl, onQueued, env, stripeFetch }));
   if (worker) pmsWebhook(app, { worker, pms });   // a shop's PMS tells us of changes (signed; no session)

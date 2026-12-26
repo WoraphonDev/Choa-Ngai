@@ -225,7 +225,23 @@ const HARMLESS = /^(admin\.|review\.|seo\.|site\.|support\.|reminder\.|legal\.|s
 export const settingNeedsFresh = (key) => !HARMLESS.test(key);
 /* the badge's criteria (0102): after a change, shops with the badge that fail now are warned in the same transaction */
 const badgeRule = (key) => /^badge\./.test(key) && !['badge.on', 'badge.new_shop_days'].includes(key);
-export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
+/* the account shops pay their invoices to (0103): when it changes, every admin hears who did it, when, and the last four digits of
+   the number before and after, the one who did it too: whoever got into a team member's account cannot do it unseen */
+const BILLING = ['billing.account_no', 'billing.bank_name', 'billing.account_name'];
+const last4 = (no) => String(no ?? '').replace(/\D/g, '').slice(-4);
+const noNumbers = (x) => String(x ?? '').replace(/\d[\d\s-]{5,}\d/g, (n) => `…${last4(n)}`);   // a number typed in the reason or a name is not sent whole either
+
+export function mountMaster(r, { db, as, audit, adminOnly, storage, tell, adminLink = null }) {
+  /** was, now: { key: value } of the settings just changed */
+  const tellBilling = async (tx, c, was, now, why) => {
+    const keys = BILLING.filter((k) => k in now); if (!keys.length) return;
+    const [no] = await tx`select value #>> '{}' as value from sys.settings where key = 'billing.account_no'`, [by] = await tx`select display_name, email from core.users where id = ${c.get('userId')}`;
+    const names = keys.filter((k) => k !== 'billing.account_no').map((k) => ({ what: k.slice(8), from: noNumbers(was[k]), to: noNumbers(now[k]) }));
+    const said = { by: by?.displayName || 'ทีมงาน', byEmail: by?.email ?? null, at: new Date().toISOString(), oldEnd: last4('billing.account_no' in now ? was['billing.account_no'] : no?.value), newEnd: last4(no?.value), number: 'billing.account_no' in now, names, note: noNumbers(why), adminUrl: adminLink };
+    for (const a of await tx`select p.user_id, u.language from core.platform_staff p join core.users u on u.id = p.user_id where p.role = 'admin' and p.archived_at is null order by p.user_id`)
+      await tell(tx, a.userId, 'email.billing_account_changed', { lang: a.language === 'en' ? 'en' : 'th', ...said });
+  };
+
   r.get('/choices', (c) => as(db, c, async (tx) => {
     const rows = await tx`select k.id, k.list_code, k.code, k.name_th, k.name_en, k.name_zh, k.detail_th, k.detail_en, k.audiences, k.is_system,
         k.sort_order, k.archived_at, k.updated_at, k.row_version, u.display_name as updated_by
@@ -340,6 +356,7 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
       const [after] = await tx`update sys.settings set value = ${tx.json(value)} where key = ${key} returning key, value, row_version, updated_at`;
       await audit(tx, c, { action: 'setting.change', entityType: 'sys.settings', entityId: key, before: { value: s.value }, after: { value }, why: input.reason, risky: true });
       if (badgeRule(key)) await ruleChanged(tx, c.get('userId'));
+      await tellBilling(tx, c, { [key]: s.value }, { [key]: value }, input.reason);
       return after;
     });
     forgetSettings();   // this process; the customer and shop API picks it up within a minute (server/lib/settings.js)
@@ -380,6 +397,7 @@ export function mountMaster(r, { db, as, audit, adminOnly, storage }) {
         saved.push(after);
       }
       if (changed.some((x) => badgeRule(x.key))) await ruleChanged(tx, c.get('userId'));
+      await tellBilling(tx, c, Object.fromEntries(changed.map((x) => [x.key, now[x.key].value])), Object.fromEntries(changed.map((x) => [x.key, next[x.key]])), input.reason);
       return saved;
     });
     forgetSettings();

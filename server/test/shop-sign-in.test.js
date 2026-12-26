@@ -89,7 +89,9 @@ describe('signing in to the shop site', { skip: !ok && 'set DATABASE_URL, DATABA
   };
   const byCode = async (b, email) => b.post('/auth/sign-in/email-otp', { email, otp: await codeFor(email) });
   const secretOf = (uri) => new TextDecoder().decode(base32.decode(new URL(uri).searchParams.get('secret')));
-  const numberOf = (secret) => createOTP(secret, { digits: 6, period: 30 }).totp();
+  const numberNow = (secret) => createOTP(secret, { digits: 6, period: 30 }).totp();
+  /** the app's next number: each works once (0131), so as if the 30 seconds of the last one had gone by */
+  const numberOf = async (secret) => { await worker`update auth."shopTwoFactor" set "lastUsedStep" = null`; await worker`update auth."twoFactor" set "lastUsedStep" = null`; return numberNow(secret); };
   const wrong = (number) => String((Number(number) + 123457) % 1000000).padStart(6, '0');
 
   /** a new account that works for the shop nimman-wheels (role), or for none */

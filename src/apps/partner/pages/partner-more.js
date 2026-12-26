@@ -47,7 +47,7 @@ const inbox = {
       <nav class="gk-card cn-inbox__list" aria-label="${T('บทสนทนากับลูกค้า')}">
         ${list.length ? list.map((t) => { const last = t.messages.at(-1); return `<button type="button" class="cn-thread ${t.id === openGuest && !cur?.isNew ? 'is-on' : ''}" data-guest="${t.id}" ${t.id === openGuest && !cur?.isNew ? 'aria-current="true"' : ''}>
           ${C.av({ name: t.name, tone: t.tone })}<span><b>${esc(t.name)}</b><small>${last ? (last.from === 'shop' ? `${T('ร้าน:')} ` : '') + esc(chatPreview(last)) : ''}</small></span>
-          <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${store.partnerUnread(t.id) ? C.badge(store.partnerUnread(t.id)) : ''}</span></button>`; }).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('เมื่อลูกค้าทักมา ข้อความจะอยู่ที่นี่'))}
+          <span class="cn-thread__meta">${last ? `<small>${dShort(last.time)}</small>` : ''}${t.id !== cur?.id && store.partnerUnread(t.id) ? C.badge(store.partnerUnread(t.id)) : ''}</span></button>`; }).join('') : C.empty('chat', T('ยังไม่มีข้อความ'), T('เมื่อลูกค้าทักมา ข้อความจะอยู่ที่นี่'))}
       </nav>
       <section class="gk-card cn-inbox__chat">
         ${cur ? `<header class="cn-chat__head"><button type="button" class="gk-iconbtn cn-chat__back" data-guest="" aria-label="${T('กลับไปรายการข้อความ')}">${icon('chevL')}</button>${C.cell({ name: cur.name, tone: cur.tone }, cur.sub)}</header>
@@ -70,7 +70,7 @@ const inbox = {
       catch (err) { failed(err); app.refresh(); }   // the switch goes back to what is saved
     });
     const cur = newChat() || store.guestThreads().find((t) => t.id === openGuest); if (!cur || (cur.isNew && !cur.canWrite)) return;
-    if (!cur.isNew && store.partnerUnread(cur.id)) { store.markPartnerRead(cur.id); app.refreshCounts(); el.querySelector('.cn-thread.is-on .gk-badge')?.remove(); }
+    if (!cur.isNew) store.markPartnerRead(cur.id);
     const said = (m) => { const sm = el.querySelector('.cn-thread.is-on > span small'); if (sm) sm.textContent = `${T('ร้าน:')} ${chatPreview(m)}`; };
     const room = chatRoom(el.querySelector('#cn-chat'), {
       me: 'shop', people: { shop: { name: s.name, tone: 'teal' }, guest: { name: cur.name, tone: cur.tone } },
@@ -86,7 +86,7 @@ const inbox = {
     });
     /* ready answers (msg.quick_replies, 0064) with the shop's facts filled in; "จัดการ" edits them in a drawer */
     const stopQuick = cur.closed ? () => {} : mountQuickReplies(el.querySelector('[data-quick]'), { shop: s, send: (text) => room.send(text) });
-    const keep = store.remote && !cur.isNew ? keepChat({ store, read: () => store.guestThreads().find((t) => t.id === cur.id), sync: () => store.syncShopChats(), redraw: () => app.refresh() }) : null;
+    const keep = store.remote && !cur.isNew ? keepChat({ store, read: () => store.guestThreads().find((t) => t.id === cur.id), sync: () => store.syncShopChats(), seen: () => store.markPartnerRead(cur.id), redraw: () => app.refresh() }) : null;
     return () => { keep?.stop(); stopQuick(); room?.destroy(); };
   },
 };

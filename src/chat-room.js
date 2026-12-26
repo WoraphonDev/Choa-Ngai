@@ -95,27 +95,39 @@ export function chatRoom(el, { me, people, messages, time, canSendImages = false
     destroy: () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)); room.destroy(); },
   };
 }
+/** what is being written in a box: the text, where the cursor is or what is picked, and whether the keyboard is in it → put(box): the same in the one drawn after it */
+export function writing(box, doc = document) {
+  if (!box) return { put() {} };
+  const { value, selectionStart: from, selectionEnd: to, selectionDirection: way, scrollTop } = box, here = doc.activeElement === box;
+  return { put(now) {
+    if (!now) return;
+    if (value) { now.value = value; now.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (here) now.focus({ preventScroll: true });
+    if (value && from != null) { now.setSelectionRange(from, to, way || 'none'); now.scrollTop = scrollTop; }
+  } };
+}
 /**
  * A conversation left open while what may be read in it changes (a booking paid, cancelled, moved; the other side writing): read again
  * when the tab is looked at and every `every` ms, and drawn again only when something in it is different.
  *   read() → { open, sendOpen, messages } as kept now, or null · sync(): asks the server · redraw(): draws the page again
+ *   seen(): what is in it has been read, told whenever it is looked at with something new in it
  * → { sending(promise): a message of one's own on its way, which the room draws itself; stop() }
- * What was typed and not sent stays in its box.
+ * What was typed and not sent stays in its box with the cursor where it was, and while a word is being put together (Thai, Chinese, Japanese
+ * keyboards) nothing is drawn: it is once the word is done.
  */
-export function keepChat({ store, read, sync, redraw, every = 30_000 }) {
+export function keepChat({ store, read, sync, redraw, seen = () => {}, every = 30_000 }) {
   const snap = () => { const r = read(); return r && { open: !!r.open, sendOpen: !!r.sendOpen, said: new Map(r.messages.map((m) => [m.id, m.text])) }; };
-  let was = snap(), gone = false, busy = 0, asking = false, timer = 0;
+  let was = snap(), gone = false, busy = 0, asking = false, timer = 0, composing = false;
   const box = () => document.querySelector('#cn-chat .gk-chat__compose textarea, #cn-chat .gk-chat__compose input:not([type=file])');
   const again = () => {
-    const old = box(), typed = old?.value || '', here = !!old && document.activeElement === old;
+    const was0 = writing(box());
     stop(); redraw();
-    const now = box(); if (!now) return;
-    if (typed) { now.value = typed; now.dispatchEvent(new Event('input', { bubbles: true })); }
-    if (here) now.focus({ preventScroll: true });
+    was0.put(box());
   };
   /* own: only what one has just written is new */
   const check = (own = false) => {
-    if (gone || busy) return;
+    if (gone || busy || composing) return;
+    if (document.visibilityState === 'visible') seen();
     const now = snap(); if (!was || !now) { was = now; return; }
     const other = now.open !== was.open || now.sendOpen !== was.sendOpen || [...was.said].some(([id, text]) => now.said.has(id) && now.said.get(id) !== text);
     if (other || (!own && [...now.said.keys()].some((id) => !was.said.has(id)))) { again(); return; }
@@ -126,8 +138,10 @@ export function keepChat({ store, read, sync, redraw, every = 30_000 }) {
     asking = true; try { await sync(); } catch { /* the next look tries again */ } finally { asking = false; }
   };
   const off = store.on(() => check());
-  const stop = () => { gone = true; off?.(); clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+  const compose = (e) => { if (e.target !== box()) return; composing = e.type === 'compositionstart'; if (!composing) setTimeout(check); };
+  const stop = () => { gone = true; off?.(); clearInterval(timer); ['compositionstart', 'compositionend'].forEach((k) => document.removeEventListener(k, compose)); document.removeEventListener('visibilitychange', look); };
   document.addEventListener('visibilitychange', look);
+  ['compositionstart', 'compositionend'].forEach((k) => document.addEventListener(k, compose));
   timer = setInterval(look, every); look();
   return { stop, sending: async (sent) => { busy++; try { return await sent; } finally { setTimeout(() => { busy--; check(true); }, 50); } } };
 }

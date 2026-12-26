@@ -13,7 +13,7 @@ const ROLES = {
 };
 const say = (e) => ({
   no_account: `ไม่พบบัญชีที่ใช้อีเมลนี้ ให้คนนั้นเข้าสู่ระบบเว็บ ${BRAND} ด้วยอีเมลนี้ก่อน แล้วเพิ่มอีกครั้ง`,
-  already_staff: 'บัญชีนี้อยู่ในทีมแล้ว', self: 'แก้สิทธิ์ของตัวเองไม่ได้ ให้ admin คนอื่นทำให้',
+  already_staff: 'บัญชีนี้อยู่ในทีมแล้ว', self: 'แก้สิทธิ์ของตัวเองไม่ได้ ให้ admin คนอื่นทำให้', already_set_up: 'คนนี้ตั้งวิธีเข้าแล้ว ถ้าเข้าไม่ได้ให้กด "ล้างวิธีเข้าและสร้างรหัสใหม่"',
   last_admin: 'ต้องมี admin อย่างน้อย 1 คนเสมอ', changed: 'มีคนแก้คนนี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', unchanged: 'ไม่มีอะไรเปลี่ยน',
 }[e?.code] || problem(e));
 
@@ -29,7 +29,7 @@ const stats = (s) => `<div class="cn-adm__stats">
     <span>${icon('clock')} เข้าสู่ระบบล่าสุด <b>${s.lastSignIn ? when(s.lastSignIn) : 'ยังไม่เคย'}</b></span>`}
     <span>${icon('plus')} เพิ่มเมื่อ ${day(s.createdAt)} · ${s.addedBy ? `โดย ${esc(s.addedBy)}` : 'ตอนตั้งระบบ'}</span>
     ${s.note ? `<span>${icon('edit')} ${esc(s.note)}</span>` : ''}</div>
-  ${!s.archivedAt && !s.passkeys && !s.twoFactor ? `<small class="cn-staff__warn">ขึ้นระบบจริงแล้วเข้าหลังบ้านได้ด้วย passkey, Google (อีเมลเดียวกับบัญชีนี้) หรือรหัสทางอีเมลคู่กับแอป Authenticator: ถ้าไม่ใช้ Google ให้เข้าสู่ระบบเว็บ ${BRAND} ด้วยรหัสทางอีเมล แล้วเพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย</small>` : ''}`;
+  ${!s.archivedAt && !s.ready ? `<small class="cn-staff__warn">ยังเข้าหลังบ้านไม่ได้: ${s.codeUntil ? `มีรหัสตั้งค่าที่ยังไม่ได้ใช้ ใช้ได้ถึง ${when(s.codeUntil)}` : 'ต้องมีรหัสตั้งค่าจาก admin ก่อน'}</small>` : ''}`;
 
 /* one line of the history, as people read it */
 const line = (a) => {
@@ -38,6 +38,10 @@ const line = (a) => {
   if (a.action === 'staff.remove') return `${by} เอา ${them} ออกจากทีม`;
   if (a.action === 'staff.passkey_add') return `${them} เพิ่ม passkey (ตอนนี้มี ${Number(n.passkeys) || 0} อัน)`;
   if (a.action === 'staff.passkey_remove') return `${them} ลบ passkey (เหลือ ${Number(n.passkeys) || 0} อัน)`;
+  if (a.action === 'staff.setup_made') return `${by} สร้างรหัสตั้งค่าให้ ${them}`;
+  if (a.action === 'staff.setup_reset') return `${by} ล้างวิธีเข้าของ ${them} และสร้างรหัสตั้งค่าใหม่`;
+  if (a.action === 'staff.setup_used') return `${them} ใช้รหัสตั้งค่า`;
+  if (a.action === 'staff.setup_failed') return `มีคนใส่รหัสตั้งค่าของ ${them} ผิดครบ 5 ครั้ง`;
   if (a.action === 'staff.two_factor_on') return `${them} เปิดยืนยัน 2 ขั้นตอน (แอป Authenticator)`;
   if (a.action === 'staff.two_factor_off') return `${them} ปิดยืนยัน 2 ขั้นตอน`;
   const role = b.role !== n.role ? `เปลี่ยน ${them} จาก ${esc(b.role)} เป็น ${esc(n.role)}` : '';
@@ -48,6 +52,9 @@ const logHTML = (rows, empty) => (rows.length
   ? `<ul class="cn-staff__log">${rows.map((a) => `<li><span>${line(a)}</span><small>${when(a.createdAt)}${a.reason ? ` · ${esc(a.reason)}` : ''}</small></li>`).join('')}</ul>`
   : `<p class="cn-muted">${empty}</p>`);
 
+/* set up already, or with something on the account from before that may stand in the way of the emailed code: clear it first */
+const codeBtn = (s) => `${s.ready ? '' : C.btn('สร้างรหัสตั้งค่า', { size: 'sm', variant: s.codeUntil ? '' : 'primary', icon: 'key', attrs: 'data-code' })}${s.ready || s.passkeys || s.twoFactor ? C.btn('ล้างวิธีเข้าและสร้างรหัสใหม่', { size: 'sm', icon: 'refresh', attrs: 'data-clear' }) : ''}`;
+
 const cardHTML = (s) => {
   const mine = s.userId === data.me, can = admin() && !mine;
   return `<li class="gk-card cn-adm__item ${s.archivedAt ? 'is-hidden' : ''}" data-id="${esc(s.userId)}">
@@ -55,7 +62,7 @@ const cardHTML = (s) => {
   ${stats(s)}
   <div class="cn-staff__acts">${C.btn('รายละเอียดและประวัติ', { size: 'sm', variant: 'ghost', icon: 'down', attrs: 'data-detail' })}
     <span>${s.archivedAt ? (admin() ? C.btn('เพิ่มกลับเข้าทีม', { size: 'sm', icon: 'plus', attrs: 'data-readd' }) : '')
-      : can ? C.btn('เอาออกจากทีม', { size: 'sm', variant: 'danger', attrs: 'data-remove' }) : mine ? '<small class="cn-muted">แก้สิทธิ์ของตัวเองไม่ได้</small>' : ''}</span></div>
+      : can ? `${codeBtn(s)}${C.btn('เอาออกจากทีม', { size: 'sm', variant: 'danger', attrs: 'data-remove' })}` : mine ? '<small class="cn-muted">แก้สิทธิ์ของตัวเองไม่ได้</small>' : ''}</span></div>
 </li>`;
 };
 
@@ -95,6 +102,27 @@ const detail = (s, anchor) => {
   });
 };
 
+/* a setup code for them: asked for with a reason, then shown in this window once. Nothing here or on the server keeps it */
+const makeCode = async (s, clear) => {
+  const name = s.displayName || s.email;
+  const why = await askReason({ title: clear ? `ล้างวิธีเข้าของ ${name}` : `สร้างรหัสตั้งค่าให้ ${name}`, ok: clear ? 'ล้างและสร้างรหัส' : 'สร้างรหัส', danger: clear,
+    placeholder: clear ? 'เช่น มือถือหาย โทรยืนยันกับเจ้าตัวแล้ว' : 'เช่น พนักงานใหม่ เริ่มงานวันนี้', label: 'เหตุผล (บันทึกในประวัติ และส่งให้ admin ทุกคนกับคนนั้นทางอีเมล)',
+    body: C.raw(`<p class="cn-muted">${clear ? 'ลบ passkey แอปยืนยัน และรหัสสำรองทั้งหมดของคนนี้ และออกจากระบบทุกเครื่องทันที โทรหาเจ้าตัวให้แน่ใจก่อน' : `คนนี้ใช้รหัสตั้งค่าคู่กับรหัสทางอีเมล เพื่อตั้งวิธีเข้าหลังบ้านครั้งแรก${s.codeUntil ? ' รหัสเดิมที่ยังไม่ได้ใช้จะใช้ไม่ได้อีก' : ''}`}</p>`) });
+  if (!why) return;
+  let made;
+  try { made = await adm(`/staff/${s.userId}/setup-code`, { method: 'POST', body: { reason: why, clear } }); }
+  catch (err) { toast(say(err), { warn: true }); reload(); return; }
+  modal({
+    title: `รหัสตั้งค่าของ ${name}`, sub: `ใช้ได้ครั้งเดียว ถึง ${when(made.expiresAt)}`,
+    body: C.raw(`<div class="cn-setup__show"><output class="cn-setup__code">${esc(made.code)}</output>
+      <p class="cn-busy">${icon('info')}<span><b>แสดงครั้งเดียว</b> ปิดหน้าต่างนี้แล้วดูอีกไม่ได้ ถ้าหายให้สร้างใหม่</span></p>
+      <ol><li>โทรหาหรือบอก ${esc(name)} ต่อหน้า <b>อย่าส่งทางอีเมลหรือแชต</b></li><li>ให้เปิดหลังบ้าน แล้วเข้าด้วยรหัสทางอีเมล</li><li>ใส่รหัสตั้งค่านี้ แล้วเพิ่ม passkey หรือแอปยืนยัน</li></ol></div>`),
+    foot: C.raw(C.btn('บอกแล้ว ปิดหน้าต่าง', { variant: 'primary', attrs: 'data-close' })),
+    onClose: () => { made = null; },
+  });
+  reload();
+};
+
 const remove = async (s) => {
   const why = await askReason({ title: `เอา ${s.displayName || s.email} ออกจากทีม`, ok: 'เอาออกจากทีม', danger: true, placeholder: 'เช่น ลาออก ย้ายไปทีมอื่น',
     label: 'เหตุผล (บันทึกในประวัติ และส่งให้คนนั้นทางอีเมล)',
@@ -110,7 +138,7 @@ const add = (anchor, back = null) => {
   modal({
     anchor,
     title: back ? `เพิ่ม ${back.displayName || back.email} กลับเข้าทีม` : 'เพิ่มทีมงาน',
-    sub: `ต้องเป็นบัญชี ${BRAND} ที่มีอยู่แล้ว เข้าหลังบ้านได้ด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอป`,
+    sub: `ต้องเป็นบัญชี ${BRAND} ที่มีอยู่แล้ว ครั้งแรกเข้าหลังบ้านด้วยรหัสตั้งค่าที่คุณสร้างให้`,
     body: C.raw(`<form class="cn-staff__form" novalidate>
       ${C.field('อีเมลของบัญชี', `<input class="gk-input" name="email" type="email" maxlength="254" required value="${esc(back?.email || '')}" ${back ? 'readonly' : ''} placeholder="name@example.com">`, `อีเมลที่คนนั้นใช้เข้าสู่ระบบ ${BRAND}`)}
       <div><span class="cn-staff__lbl">บทบาท</span><div data-roles></div></div>
@@ -130,7 +158,7 @@ const add = (anchor, back = null) => {
         const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           await adm('/staff', { method: 'POST', body: { email: email.value.trim(), role: roles?.value || 'support', note: f.elements.note.value.trim(), reason: why.value.trim() } });
-          close(); toast(back ? 'เพิ่มกลับเข้าทีมแล้ว' : 'เพิ่มเข้าทีมแล้ว'); tab = 'on'; reload();
+          close(); toast(`${back ? 'เพิ่มกลับเข้าทีมแล้ว' : 'เพิ่มเข้าทีมแล้ว'} ต่อไปสร้างรหัสตั้งค่าให้คนนี้`); tab = 'on'; reload();
         } catch (err) { btn.disabled = false; toast(say(err), { warn: true }); }
       });
       (back ? why : email).focus();
@@ -138,7 +166,7 @@ const add = (anchor, back = null) => {
   });
 };
 
-const RULES = `<p class="cn-busy cn-busy--info">${icon('info')}<span>ทุกการเปลี่ยนต้องใส่เหตุผลและอยู่ในประวัติการแก้ไข · แก้สิทธิ์ของตัวเองไม่ได้ · ต้องมี admin อย่างน้อย 1 คนเสมอ · เอาออกแล้วหลุดจากหลังบ้านทันที แต่บัญชี ${BRAND} ยังใช้ได้</span></p>`;
+const RULES = `<p class="cn-busy cn-busy--info">${icon('info')}<span>ทุกการเปลี่ยนต้องใส่เหตุผลและอยู่ในประวัติการแก้ไข · แก้สิทธิ์ของตัวเองไม่ได้ · ต้องมี admin อย่างน้อย 1 คนเสมอ · สร้างรหัสตั้งค่าให้ตัวเองไม่ได้ · เอาออกแล้วหลุดจากหลังบ้านทันที แต่บัญชี ${BRAND} ยังใช้ได้</span></p>`;
 
 export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'ทีมงาน',
@@ -173,6 +201,8 @@ export default {
       const s = li && data.staff.find((x) => x.userId === li.dataset.id);
       if (!s) return;
       if (b.matches('[data-detail]')) detail(s, b);
+      else if (b.matches('[data-code]')) makeCode(s, false);
+      else if (b.matches('[data-clear]')) makeCode(s, true);
       else if (b.matches('[data-remove]')) remove(s);
       else if (b.matches('[data-readd]')) add(b, s);
     });

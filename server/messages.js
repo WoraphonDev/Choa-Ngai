@@ -6,6 +6,7 @@
    picked English in its details), passed in payload.lang too. */
 
 import { shopHome } from './lib/partner-site.js';
+import { HIDDEN_CONTACT, HIDDEN_LINK } from '../src/data/chat-words.js';
 import { ruleLines } from '../src/data/rules.js';
 import { lineHref } from '../src/data/shop-contact.js';
 import { translate } from '../src/i18n/with-dicts.js';
@@ -395,6 +396,9 @@ const STW = {
   th: { reason: 'เหตุผล', open: 'เปิดหลังบ้าน', team: `ทีมงาน ${BRAND}`, odd: 'ถ้าคุณไม่ได้คาดว่าจะได้รับอีเมลนี้ แจ้งทีมงานทันที', keys: 'ดู passkey ของบัญชี' },
   en: { reason: 'Reason', open: 'Open the back office', team: `The ${BRAND} team`, odd: 'If you did not expect this email, tell the team at once.', keys: 'See this account\'s passkeys' },
 };
+const setupTime = (at, en) => (at ? new Date(at) : new Date()).toLocaleString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+/* what stands for a contact in a chat, kept in Thai, as an English email says it */
+const HIDDEN_WORDS = [[HIDDEN_CONTACT, '[contact hidden]'], [HIDDEN_LINK, '[link hidden]'], ['[ซ่อนช่องทางติดต่อ]', '[contact hidden]']];
 const staffMail = (p, ctx, { link = p.adminUrl || `${ctx.siteUrl}/admin/`, lines, cta, ...m }) => {
   const w = STW[langOf(p)];
   return onboardMail(p, ctx, { ...m, lines: [...lines, w.odd], note: p.note, noteLabel: w.reason, cta: cta || w.open, link, team: w.team });
@@ -1320,12 +1324,14 @@ const TEMPLATES = {
     subject: `You can now open the ${BRAND} back office (${p.role})`,
     headline: 'You are on the back office team',
     lines: [`${p.by} added this account to the ${BRAND} back office team, as ${p.role}.`,
-      `The back office opens with a passkey only. If you have none yet, sign in on the ${BRAND} site and pick "Add a passkey to this account" in the account menu.`],
+      'The first time, you need a setup code. An admin makes it and tells you by phone or in person. We never send it by email.',
+      'Open the back office, sign in with a code sent to this address, type the setup code, then add a passkey or an authenticator app. Passkeys and apps this account already had are removed then.'],
   } : {
     subject: `คุณเข้าหลังบ้าน ${BRAND} ได้แล้ว (บทบาท ${p.role})`,
     headline: 'คุณอยู่ในทีมงานหลังบ้านแล้ว',
     lines: [`${p.by} เพิ่มบัญชีนี้เข้าทีมงานหลังบ้าน ${BRAND} บทบาท ${p.role}`,
-      `หลังบ้านเข้าได้ด้วย passkey เท่านั้น ถ้ายังไม่มี ให้เข้าสู่ระบบเว็บ ${BRAND} แล้วกด "เพิ่ม passkey ให้บัญชีนี้" ที่เมนูบัญชี`],
+      'ครั้งแรกต้องใช้รหัสตั้งค่า ขอจาก admin ทางโทรศัพท์หรือต่อหน้า เราไม่ส่งรหัสนี้ทางอีเมล',
+      'เปิดหลังบ้าน เข้าด้วยรหัสที่ส่งมาที่อีเมลนี้ ใส่รหัสตั้งค่า แล้วเพิ่ม passkey หรือแอปยืนยัน ตอนนั้น passkey และแอปเดิมของบัญชีนี้จะถูกลบ'],
   }),
   'email.staff_role_changed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: `Your back office role is now ${p.role}`,
@@ -1357,6 +1363,28 @@ const TEMPLATES = {
     lines: [`${p.by} เอาบัญชีนี้ออกจากทีมงานหลังบ้าน ${BRAND}`, `บัญชี ${BRAND} ของคุณยังใช้ได้ตามปกติ`],
     link: null,
   }),
+  /* a team member's setup code (0130): made, used or typed wrong five times, their ways in cleared, and the new one set. To every admin
+     and to the person. The code itself is never in it */
+  'email.staff_setup': (p, ctx) => {
+    const en = langOf(p) === 'en', who = p.self ? (en ? 'your account' : 'บัญชีของคุณ') : `${p.name}${p.account && p.account !== p.name ? ` (${p.account})` : ''}`;
+    const by = p.server ? (en ? 'A command on the server' : 'คำสั่งบนเครื่องเซิร์ฟเวอร์') : p.by || (en ? 'An admin' : 'admin');
+    const way = p.way === 'app' ? (en ? 'an authenticator app' : 'แอปยืนยัน') : 'passkey', at = setupTime(p.at, en);
+    const M = en ? {
+      made: [`A setup code was made for ${who}`, [`${by} made a back office setup code for ${who} on ${at}.`, 'It works once, for 24 hours. The code is not in this email: the admin tells it by phone or in person.']],
+      reset: [`The ways to sign in of ${who} were cleared`, [`${by} removed the passkeys and the authenticator app of ${who}, signed it out everywhere and made a new setup code on ${at}.`, 'The code is not in this email: the admin tells it by phone or in person.']],
+      used: [`The setup code of ${who} was used`, [`The setup code of ${who} was typed correctly on ${at}. The passkeys and the app it had before were removed, and it was signed out everywhere.`]],
+      failed: [`A wrong setup code was typed 5 times for ${who}`, [`Someone who can read the email of ${who} typed a wrong setup code 5 times, the last on ${at}. The code no longer works; an admin has to make a new one.`]],
+      done: [`${p.self ? 'Your account' : p.name} can now open the back office`, [`${p.way === 'app' ? 'An authenticator app' : 'A passkey'} was set up for ${who} on ${at}.`]],
+    } : {
+      made: [`มีการสร้างรหัสตั้งค่าให้${p.self ? '' : ' '}${who}`, [`${by} สร้างรหัสตั้งค่าหลังบ้านให้${p.self ? '' : ' '}${who} เมื่อ ${at}`, 'ใช้ได้ครั้งเดียวใน 24 ชั่วโมง รหัสไม่ได้อยู่ในอีเมลนี้ admin จะบอกทางโทรศัพท์หรือต่อหน้า']],
+      reset: [`วิธีเข้าหลังบ้านของ${p.self ? '' : ' '}${who} ถูกล้าง`, [`${by} ลบ passkey และแอปยืนยันของ${p.self ? '' : ' '}${who} ออกจากระบบทุกเครื่อง และสร้างรหัสตั้งค่าใหม่ เมื่อ ${at}`, 'รหัสไม่ได้อยู่ในอีเมลนี้ admin จะบอกทางโทรศัพท์หรือต่อหน้า']],
+      used: [`รหัสตั้งค่าของ${p.self ? '' : ' '}${who} ถูกใช้แล้ว`, [`มีการใส่รหัสตั้งค่าของ${p.self ? '' : ' '}${who} ถูกต้อง เมื่อ ${at} passkey และแอปเดิมถูกลบ และออกจากระบบทุกเครื่องแล้ว`]],
+      failed: [`ใส่รหัสตั้งค่าของ${p.self ? '' : ' '}${who} ผิดครบ 5 ครั้ง`, [`คนที่อ่านอีเมลของ${p.self ? '' : ' '}${who} ได้ ใส่รหัสตั้งค่าผิดครบ 5 ครั้ง ครั้งสุดท้ายเมื่อ ${at}`, 'รหัสนี้ใช้ไม่ได้แล้ว admin ต้องสร้างใหม่']],
+      done: [`${p.self ? 'บัญชีของคุณ' : p.name} เข้าหลังบ้านได้แล้ว`, [`${who} ตั้ง${p.way === 'app' ? '' : ' '}${way} เมื่อ ${at}`]],
+    };
+    const [subject, lines] = M[p.what];
+    return staffMail({ ...p, note: p.server ? null : p.note }, ctx, { subject, headline: subject, lines });
+  },
   /* a passkey was added to or removed from a team member's account (server/better-auth.js noteStaffPasskey): a passkey
      added without them knowing is how someone else would get into the back office */
   'email.staff_passkey': (p, ctx) => {
@@ -1450,14 +1478,14 @@ const TEMPLATES = {
       headline: p.on ? 'An authenticator app can now open the back office' : 'Two-step sign-in is off',
       lines: [p.on ? `An authenticator app was just set up on this ${BRAND} account. An email code plus a number from that app now opens the back office.`
         : `The authenticator app was just removed from this ${BRAND} account. An email code alone does not open the back office.`,
-        'If this was not you, sign in with a passkey or Google and check your security page now.'],
+        'If this was not you, sign in with a passkey and check your security page now.'],
       link, cta,
     } : {
       subject: p.on ? 'เปิดยืนยัน 2 ขั้นตอนให้บัญชีหลังบ้านของคุณแล้ว' : 'ปิดยืนยัน 2 ขั้นตอนของบัญชีหลังบ้านของคุณแล้ว',
       headline: p.on ? 'แอป Authenticator เปิดหลังบ้านได้แล้ว' : 'ปิดยืนยัน 2 ขั้นตอนแล้ว',
       lines: [p.on ? `เพิ่งมีการตั้งแอป Authenticator ให้บัญชี ${BRAND} นี้ ตอนนี้รหัสทางอีเมลคู่กับเลขจากแอปนี้เปิดหลังบ้านได้`
         : `เพิ่งมีการเอาแอป Authenticator ออกจากบัญชี ${BRAND} นี้ รหัสทางอีเมลอย่างเดียวเปิดหลังบ้านไม่ได้`,
-        'ถ้าไม่ใช่คุณ ให้เข้าสู่ระบบด้วย passkey หรือ Google แล้วตรวจหน้าความปลอดภัยทันที'],
+        'ถ้าไม่ใช่คุณ ให้เข้าสู่ระบบด้วย passkey แล้วตรวจหน้าความปลอดภัยทันที'],
       link, cta,
     });
   },
@@ -1529,6 +1557,36 @@ const TEMPLATES = {
     link: `${ctx.shopUrl}#/details`,
   }),
   /* รถแต่ละคัน (0054, server/reminders.js bikePaperReminders): insurance or road tax runs out within 30 days */
+  /* a shop wrote in the chat and it has not been read (0118, lib/chat-mail.js): the words are already without contacts */
+  'email.chat_unread': (p, ctx) => {
+    const L = langOf(p), en = L === 'en', link = `${ctx.siteUrl}/#/messages/${encodeURIComponent(p.slug)}`, messages = p.messages ?? [], n = p.count ?? messages.length;
+    const said = messages.map((m) => (m.picture ? (en ? 'Sent a picture' : 'ส่งรูป') : en ? HIDDEN_WORDS.reduce((t, [th, x]) => t.replaceAll(th, x), m.text) : m.text));
+    const w = en ? { subject: `New message from ${p.shop}`, headline: `${p.shop} sent you ${n === 1 ? 'a message' : `${n} messages`}`, more: `The latest ${said.length} of ${n}`, cta: 'Read and reply', once: 'We will not email you about this chat again until you have read it.', safe: 'For your safety, phone numbers, links and other contacts are hidden in this email.' }
+      : { subject: `ข้อความใหม่จาก ${p.shop}`, headline: `${p.shop} ส่งข้อความถึงคุณ${n === 1 ? '' : ` ${n} ข้อความ`}`, more: `ล่าสุด ${said.length} จาก ${n} ข้อความ`, cta: 'อ่านและตอบ', once: 'เราจะไม่ส่งอีเมลเรื่องแชตนี้อีกจนกว่าคุณจะเปิดอ่าน', safe: 'เพื่อความปลอดภัย อีเมลนี้ไม่แสดงเบอร์ ลิงก์ และช่องทางติดต่อ' };
+    const off = `${ctx.siteUrl}/#/account/emails`, more = n > said.length;
+    return { to: p.to, subject: w.subject,
+      text: [w.headline, '', ...said, more && `(${w.more})`, '', `${w.cta}: ${link}`, '', w.once, w.safe, '', W[L].optOutText(off)].filter((x) => x !== false).join('\n'),
+      html: page({ title: w.headline, preheader: said.at(-1) ?? w.headline, L,
+        body: row(`<b style="font-size:22px">${esc(w.headline)}</b>`, 'padding-bottom:12px')
+          + said.map((t) => row(`<div style="background:${SOFT};border-radius:12px;padding:12px 16px">${esc(t).replaceAll('\n', '<br>')}</div>`, 'padding-bottom:8px')).join('')
+          + (more ? row(esc(w.more), `font-size:13px;color:${MUTED}`) : '')
+          + button(link, w.cta) + row(`${esc(w.once)}<br>${esc(w.safe)}`, `font-size:13px;color:${MUTED};padding-top:12px`) + optOut(ctx.siteUrl, L) }) };
+  },
+  /* someone asked for the ad rate card (0119, routes/ad-requests.js): to the team, in Thai */
+  'email.rate_card_request': (p, ctx) => onboardMail(p, ctx, {
+    subject: `ขอเรทการ์ดโฆษณา · ${p.brand}`, headline: 'มีคนขอเรทการ์ดโฆษณา',
+    lines: [`แบรนด์: ${p.brand}`, `ผู้ติดต่อ: ${p.contact}`, `อีเมล: ${p.email}`, p.phone && `โทร: ${p.phone}`, p.at && `ส่งเมื่อ: ${when(p.at)}`, 'หน้าเว็บบอกไว้ว่าทีมโฆษณาจะติดต่อกลับภายใน 1 วันทำการ'],
+    note: p.message, noteLabel: 'ข้อความ', link: `mailto:${encodeURIComponent(p.email ?? '').replace('%40', '@')}`, cta: 'ตอบทางอีเมล', team: `ส่งจากหน้าสิทธิพิเศษของ ${BRAND}` }),
+  /* the account shops pay their invoices to was changed (server/admin/master.js): every admin */
+  'email.billing_account_changed': (p, ctx) => {
+    const en = langOf(p) === 'en', NAMES = en ? { bank_name: 'Bank', account_name: 'Account name' } : { bank_name: 'ธนาคาร', account_name: 'ชื่อบัญชี' }, none = en ? 'not set' : 'ยังไม่ได้ตั้ง', end = (x) => (x ? (en ? `ending ${x}` : `ลงท้าย ${x}`) : none);
+    const who = `${p.by}${p.byEmail ? ` (${p.byEmail})` : ''}`, names = (p.names ?? []).map((x) => `${NAMES[x.what] ?? x.what}: ${x.from || none} → ${x.to || none}`);
+    const no = `${en ? 'Account number' : 'เลขบัญชี'}: ${p.number ? `${end(p.oldEnd)} → ` : ''}${end(p.newEnd)}`;
+    return staffMail(p, ctx, en ? { subject: `The account shops pay ${BRAND} to was changed`, headline: 'The account shops pay their invoices to was changed',
+      lines: [`${who} changed it on ${when(p.at, 'en')}.`, no, ...names, 'Every shop now sees the new account on its invoices. If you do not know about this, check with the person by phone, set it back in the settings, and take their access away.'] }
+      : { subject: `เปลี่ยนบัญชีที่ร้านโอนค่าใบแจ้งหนี้ให้ ${BRAND}`, headline: 'บัญชีที่ร้านโอนค่าใบแจ้งหนี้ถูกเปลี่ยน',
+        lines: [`${who} เปลี่ยนเมื่อ ${when(p.at)}`, no, ...names, 'ทุกร้านเห็นบัญชีใหม่ในใบแจ้งหนี้แล้ว ถ้าคุณไม่ทราบเรื่องนี้ โทรถามคนที่แก้ แก้กลับในค่าตั้งค่ากลาง และเอาสิทธิ์ของบัญชีนั้นออก'] });
+  },
   'email.shop_bike_papers': (p, ctx) => {
     const en = langOf(p) === 'en';
     const day = (d) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
@@ -1705,5 +1763,5 @@ export function render(eventType, payload, ctx = { siteUrl: 'http://localhost:51
   const t = TEMPLATES[eventType];
   if (!t) throw Object.assign(new Error(`no template for ${eventType}`), { permanent: true });
   if (eventType.startsWith('email.') && !payload.to) throw Object.assign(new Error('no email address'), { permanent: true });
-  return t(payload, { ...ctx, shopUrl: shopHome(ctx) });
+  return t(payload, { ...ctx, shopUrl: `${shopHome(ctx)}${ctx.shop ? `?shop=${encodeURIComponent(ctx.shop)}` : ''}` });
 }

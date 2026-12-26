@@ -36,7 +36,6 @@ const EVENT = () => ({
   change_result: [T('ผลตรวจการแก้ข้อมูลร้าน'), T('ชื่อ ที่อยู่ ตำแหน่ง')],
   team_notice: [T('เรื่องจากทีมงาน {brand}'), T('ค่าคอม ระงับ หรือปิดร้าน')],
 });
-const NO_BELL = ['bike_papers'];          // an email only: nothing rings for it
 const NO_COUNT = ['bike_papers', 'team_notice'];
 const ROLE = () => ({ owner: T('เจ้าของ'), manager: T('ผู้จัดการ'), staff: T('พนักงาน') });
 const LANGS = () => [['th', 'ไทย'], ['en', 'English']];
@@ -50,7 +49,6 @@ export default {
     let d = null, now = new Map(), busy = false, gone = false;
     const lock = (why) => `<span class="cn-ntf__lock">${icon('lock')}${why === 'owner_only' ? T('เฉพาะเจ้าของ') : T('ต้องรับ')}</span>`;
     const cell = (r, ch, label) => {
-      if (ch === 'bell' && NO_BELL.includes(r.event)) return `<span class="cn-ntf__cell cn-ntf__na"><i class="cn-ntf__lbl">${label}</i>—</span>`;
       const why = ch === 'email' ? r.lockEmail : r.lockBell, on = now.get(r.event)[ch];
       return `<span class="cn-ntf__cell"><i class="cn-ntf__lbl">${label}</i>${C.chk(on, `${EVENT()[r.event][0]} · ${label}`, `data-ev="${r.event}" data-ch="${ch}" ${why ? 'disabled' : ''}`)}</span>`;
     };

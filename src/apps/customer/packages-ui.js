@@ -10,7 +10,7 @@ import { MODELS, PLANS, specLine, modelPhoto, rentalDays, iso, addDays, cityOf }
 import { baht, icon, esc, dShort, daysText, planWord, rateText, LOCALE } from '../../ui.js';
 import { T, LANG } from '../../i18n.js';
 import { packagesOf, packageFrom, packageOff, daysOfTour, priceOf, runsOn, setPackagePick, today, TOUR_LIMITS } from '../../tours.js';
-import { tx, catName } from './tours-ui.js';
+import { tx, catName, pickupField } from './tours-ui.js';
 import { feeLabel, savedWords } from './price-words.js';
 import { inDays } from '../../pay-words.js';
 
@@ -149,7 +149,7 @@ export function openPackage(p, { anchor } = {}) {
       ${sec(one ? T('ค่าเช่ารถ') : T('แพ็กเกจราคารถ'), `<div data-plans>${plansHTML()}</div>`)}
       ${sec(T('ทริปในแพ็กเกจ'), `${tripRow}<div><small class="cn-muted">${T('วันทริป (ในวันที่เช่ารถ)')}</small><div data-days>${dayStrip()}</div></div>
         <div><small class="cn-muted">${T('รอบ')}</small><div class="cn-tp__rounds" data-rounds>${rounds()}</div></div>
-        <div class="cn-tp__qty" data-qtys>${qty()}</div>`)}
+        <div class="cn-tp__qty" data-qtys>${qty()}</div>${t.pickup ? `<div class="cn-tp__form">${pickupField(t)}</div>` : ''}`)}
       ${sec(T('สรุปราคา'), `<div data-sum>${sumHTML()}</div>`)}
       <ul class="cn-tp__pay"><li>${icon('check')}${T('รถและทริปจองพร้อมกัน ถ้าทริปเต็มระหว่างจอง จะไม่มีการจองใดเกิดขึ้น')}</li>
         <li>${icon('check')}${T('ยกเลิกทริปภายหลัง ส่วนลดแพ็กเกจหายไป ค่าเช่ารถกลับเป็นราคาปกติ')}</li>
@@ -230,7 +230,7 @@ export function openPackage(p, { anchor } = {}) {
           store.setSearch(search());
           store.setCart({ shopId: shop.id, lines: [{ model: p.model, plan: st.plan, qty: 1 }] });
           setPackagePick({ pkg: p, departureId: st.dep, day: st.day, start: dep.start, end: dep.end, label: dep.label, adults: st.adults,
-            children: t.pricing === 'group' ? 0 : st.children, tripTotal: tripTotal() });
+            children: t.pricing === 'group' ? 0 : st.children, tripTotal: tripTotal(), ...(t.pickup && { pickup: $('[name="pickup"]').value.trim() }) });
           close();
           location.hash = `#/search/${shop.id}/book`;
         });

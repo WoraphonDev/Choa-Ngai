@@ -25,7 +25,7 @@ import { mountTourList, tourBookingCard, openTourBooking, tx } from '../tours-ui
 import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.js';
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
-import { askAgain, keepAsking, lost } from '../../../lost.js';
+import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
 import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundLine, refundTime, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
@@ -480,37 +480,31 @@ const tripPage = {
         waitTimer = setTimeout(() => store.refreshBooking(b.id).catch(() => {}).finally(redraw), 400);
       }, 500);
     }
-    /* left open while the booking changed without them (the shop cannot supply the bike, the team did something): read again when the tab is
-       looked at, and drawn again only when something on it is different and nothing is open over it */
-    let looking = false, here = true;
-    const same = (x) => JSON.stringify(x, (k, v) => (k === 'endsAt' ? undefined : v));
-    const look = async () => {
-      if (!store.remote || document.visibilityState !== 'visible' || looking) return;
-      looking = true; const was = same(b);
-      try { const now = await store.refreshBooking(b.id); if (b.dateChange && !b.dateChange.simulate && !now.dateChange) route.query.set?.('back', 'pay'); if (here && same(now) !== was && !el.querySelector('[aria-busy]') && ![...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length)) redraw(); } catch { /* the next look tries again */ } finally { looking = false; }
-    };
-    document.addEventListener('visibilitychange', look);
     /* the difference for new dates may have been paid: asked about while it waits, and once on the way back (?back=pay) */
-    const change = b.dateChange, came = !!route.query.get('back'); let payTimer = 0, began = performance.now(), known = null;
+    const change = b.dateChange, came = !!route.query.get('back'); let here = true, payTimer = 0, watching = false, began = performance.now(), known = null;
     if (came) { history.replaceState(null, '', `#/trips/${b.id}`); route.query.delete?.('back'); }
     const watch = async () => {
-      clearTimeout(payTimer);
+      clearTimeout(payTimer); watching = !!change;
       const x = await factsOf(b.id, change ? { change: change.id, ask: true } : { dates: true }); if (!here) return;
       const ms = performance.now() - began, top = el.querySelector('[data-moneybox]'), btn = el.querySelector('[data-act="godates"]');
       if (!change) { if (top && x?.review) top.innerHTML = SAYS.review(); else if (top && x?.used && !b.feeMoney) top.innerHTML = SAYS.dates(); return; }
-      if (x?.linked === false) return;
+      if (x?.linked === false) { watching = false; return; }
       if (x) known = x; else if (!known) { payTimer = setTimeout(watch, 5000); return; }   // no answer: asked again
       if (x?.used) { await store.feePaid(b.id).catch(() => {}); if (here) { route.query.set?.('back', 'pay'); redraw(); } return; }   // the new dates are real: said on the page as it is now
       const phase = phaseOf(x ? known : null, ms), say = phase === 'unpaid' && !change.payHere ? '' : SAYS[phase](esc(thaiClock(change.payBy)));   // "press again" only while it can be paid
       if (top && top.dataset.phase !== phase) { top.dataset.phase = phase; top.innerHTML = say; }
       if (btn && !btn.hasAttribute('aria-busy')) { btn.disabled = phase === 'checking'; btn.hidden = phase === 'review'; }
-      const next = nextLook(ms); if (next) payTimer = setTimeout(watch, next);
+      const next = nextLook(ms); watching = !!next; if (next) payTimer = setTimeout(watch, next);
     };
+    /* left open while the booking changed without them (the shop cannot supply the bike, the team did something): drawn again when nothing is
+       open over it. The new dates it waited for are gone: the page asks what became of the payment. While that is being asked about, this waits */
+    const offLook = store.remote ? lookAgain(b, (now) => { if (change && !change.simulate && !now.dateChange) route.query.set?.('back', 'pay'); redraw(); }, { over: ['done', 'noshow', 'cancelled'].includes(b.status), rest: () => watching,
+      busy: () => !!el.querySelector('[aria-busy]') || [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length) }) : null;
     if (store.remote && (came || (change && !change.simulate))) watch();
     const shown = (e) => { if (e.persisted) redraw(); }, again = () => { if (document.visibilityState === 'visible' && change && !change.simulate) { began = performance.now(); watch(); } };
     addEventListener('pageshow', shown); addEventListener('online', again); document.addEventListener('visibilitychange', again);
     const offWords = bindPriceWords(el);
-    return () => { here = false; clearTimeout(payTimer); removeEventListener('pageshow', shown); removeEventListener('online', again); document.removeEventListener('visibilitychange', again); document.removeEventListener('visibilitychange', look); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
+    return () => { here = false; offLook?.(); clearTimeout(payTimer); removeEventListener('pageshow', shown); removeEventListener('online', again); document.removeEventListener('visibilitychange', again); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
   },
 };
 export default tripPage;
@@ -572,7 +566,7 @@ function moveTo(b, alt, anchor, app) {
         } catch (err) {
           btn.disabled = false; btn.classList.remove('gk-is-busy');
           if (err.code === 'move_terms') { alt.lines.forEach((l) => l.plans.forEach((p) => { p.freeCancelOver = true; })); paint(); }   // the free time ran out while this was open: said now, and pressed again to go on
-          toast(err.code === 'sold_out' || err.code === 'sold' ? T('รถรุ่นนี้เพิ่งถูกจองไป เลือกรุ่นอื่นหรือร้านอื่น') : errorText(err) || T('ย้ายการจองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(err.code === 'sold_out' || err.code === 'sold' ? T('รถรุ่นนี้เพิ่งถูกจองไป เลือกรุ่นอื่นหรือร้านอื่น') : err.code === 'unsure' ? T('ยังไม่แน่ใจว่าย้ายสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดอีกครั้ง') : errorText(err) || T('ย้ายการจองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     },
