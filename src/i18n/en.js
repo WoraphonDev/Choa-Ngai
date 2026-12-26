@@ -2150,4 +2150,6 @@ export default {
   'ค่าเช่า {amount}': 'Rental {amount}',
   'ร้านนี้ไม่เก็บมัดจำค่ะ': 'This shop takes no deposit.',
   'เก็บค่าเช่า <b>{rent}</b>': 'Collect the rental of <b>{rent}</b>',
+  'ใช้ passkey ไม่สำเร็จ': "Couldn't use the passkey",
+  'ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง': 'Not paid yet. You can press pay again',
 };

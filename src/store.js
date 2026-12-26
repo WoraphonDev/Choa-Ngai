@@ -662,7 +662,7 @@ if (REMOTE) {
     threads: async () => {
       if (!me || !GUEST_SIDE) { R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {}; return; }
       const { threads } = await api('/me/threads?messages=1');   // first: with no connection, what is on the screen stays
-      R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {};
+      R.chatStale = false; R.threads = {}; R.threadIds = {}; R.unread = {}; R.chatOpen = {};
       /* the pages keep one conversation per shop: threads with the same shop (about different bookings) are shown together */
       for (const t of threads) {
         (R.threads[t.shopSlug] ||= []).push(...t.messages.map((m) => chatOf(m, 'me', t.shopSlug)));
@@ -693,8 +693,7 @@ if (REMOTE) {
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map(holdOf);   // bikes held for a payment (0088)
       R.bookingCounts = bk.counts || null; R.bkLoaded = bk.bookings.length;   // the tabs' numbers over every booking (D23): this loads the latest 200
-      R.guests = th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.sendOpen ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread,
-        open: x.open, sendOpen: x.sendOpen, closed: !!x.closed, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
+      R.guests = guestsOf(th);
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(() => null))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
       R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
@@ -703,11 +702,15 @@ if (REMOTE) {
       for (const l of fl.lines) if (!MODELS[l.model]) registerModel({ id: l.model, name: l.modelName, type: l.type, cc: l.engineCc });
     },
   };
+  const guestsOf = (th) => th.threads.map((x) => ({ id: x.id, name: x.customer || t('ลูกค้า'), tone: tone(x.customerId), sub: x.bookingRef ? t('การจอง {id}', { id: x.bookingRef }) : x.sendOpen ? t('มีการจองที่ยืนยันแล้ว') : t('ยังไม่ได้จอง'), unread: x.unread, open: x.open, sendOpen: x.sendOpen, closed: !!x.closed, messages: x.messages.map((m) => chatOf(m, 'guest', 'shop')) }));
   const holdOf = (h) => ({ status: h.status, name: h.customer || t('ลูกค้า'), from: dayOf(h.pickAt), to: dayOf(h.returnAt), pickAt: h.pickAt, returnAt: h.returnAt, days: h.rentalDays, bikes: h.bikes, partOf: h.continuesRef || null, expiresAt: h.expiresAt || null });
   const sync = async (...parts) => {
     await Promise.all((parts.length ? parts : Object.keys(load)).map((k) => load[k]().catch((e) => console.warn(`sync ${k}:`, e.code || e))));
     emit();
   };
+  /** a booking's status changed in this tab, and with it who may read whose contacts (server/lib/chat.js): the conversations kept here are
+      out of date from this moment, and the message page shows none of them until they have been read again */
+  const chatsChanged = () => { R.chatStale = true; sync('threads'); };
   /* the chat: one message as the pages keep it, and what came back from sending one */
   const chatOf = (m, guest, shop) => ({ id: String(m.id), from: m.senderType === 'guest' ? guest : shop, text: m.body, time: m.createdAt, ...(m.image && { image: true }) });
   const addTo = (list, m) => { if (!list.some((x) => x.id === m.id)) list.push(m); return m; };   // sent again: it may be there
@@ -914,7 +917,7 @@ if (REMOTE) {
     },
     /** a test machine only: the booking fee as if it were paid → the confirmed booking, with the PINs (this tab keeps them) */
     simulatePayment: async (id) => {
-      const r = await api(`/bookings/${id}/simulate-payment`, { method: 'POST', body: {} });
+      const r = await api(`/bookings/${id}/simulate-payment`, { method: 'POST', body: {} }); chatsChanged();
       if (r.booking.partOf) { put(r.booking); R.avail.clear(); await store.refreshBooking(r.booking.partOf.ref).catch(() => {}); sync('bell'); return bookingOf(r.booking); }   // the same rental goes on: no PIN
       rememberPin(r.booking.refNo, r.booking.pin);
       for (const x of r.tourBookings) rememberPin(x.ref, x.pin);
@@ -923,7 +926,7 @@ if (REMOTE) {
       return b;
     },
     /* terms: what the page showed (cancelTerms). 409 terms_changed: other terms by now, in err.body.terms, and nothing was cancelled */
-    cancelBooking: async (id, terms) => { const r = await api(`/bookings/${id}/cancel`, { method: 'POST', body: terms ? { expected: { refund: satang(terms.refund), fee: satang(terms.fee) } } : {} }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
+    cancelBooking: async (id, terms) => { const r = await api(`/bookings/${id}/cancel`, { method: 'POST', body: terms ? { expected: { refund: satang(terms.refund), fee: satang(terms.fee) } } : {} }); const b = put(r.booking); R.avail.clear(); chatsChanged(); emit(); sync('bell'); return b; },
     addAddons: async (id, { addons, stay, arrival }) => {
       const r = await api(`/bookings/${id}/addons`, { method: 'POST', body: { addons, ...(stay && { deliveryAddress: stay }), ...(arrival && { arrivalNote: arrival }) } });
       const b = put(r.booking); emit(); sync('bell'); return b;
@@ -952,7 +955,7 @@ if (REMOTE) {
     },
     /** one of the shop's bookings that is not among those loaded (an old one, or opened from an email before the list came) */
     /** one of the traveller's bookings again from the server (it changes without them: an overbooking past the shop's time) */
-    refreshBooking: async (id) => { const r = await api(`/bookings/${id}`); const b = put(r.booking); emit(); return b; },
+    refreshBooking: async (id) => { const was = R.bookings.find((x) => x.id === id)?.status, r = await api(`/bookings/${id}`), b = put(r.booking); if (was && was !== b.status) chatsChanged(); emit(); return b; },
     shopBooking: async (id) => {
       const { booking } = await asShop(`/partner/bookings/${id}`);
       if (booking.limited) throw Object.assign(new Error('held'), { code: 'unknown_booking' });   // not paid for yet: there is nothing more to open
@@ -974,7 +977,7 @@ if (REMOTE) {
     rebook: async (id, next, terms) => {
       try {
         const r = await postOnce(`/bookings/${id}/change-dates`, { from: next.from, to: next.to, pick: next.pick, drop: next.drop, ...(terms && { expected: terms }) });
-        const b = put(r.booking); R.avail.clear(); sync('bell');
+        const b = put(r.booking); R.avail.clear(); chatsChanged(); sync('bell');
         if (store.canManage(b.shopId)) sync('partner');
         emit(); return b;
       } catch (e) {
@@ -984,7 +987,7 @@ if (REMOTE) {
     },
 
     /** the difference for new dates, pretended (a test machine), and giving the new dates up */
-    payDates: async (id, change) => { const r = await api(`/bookings/${id}/change-dates/simulate-payment`, { method: 'POST', body: { id: change } }); const b = put(r.booking); R.avail.clear(); emit(); sync('bell'); return b; },
+    payDates: async (id, change) => { const r = await api(`/bookings/${id}/change-dates/simulate-payment`, { method: 'POST', body: { id: change } }); const b = put(r.booking); R.avail.clear(); chatsChanged(); emit(); sync('bell'); return b; },
     dropDates: async (id) => { const r = await api(`/bookings/${id}/change-dates/cancel`, { method: 'POST', body: {} }); const b = put(r.booking); R.avail.clear(); emit(); return b; },
 
     /** more days while the bikes are out (0099): how far it could go (next: null), or what one return time would be; then asked for, taken back */
@@ -1012,6 +1015,9 @@ if (REMOTE) {
     },
 
     threads: () => R.threads,
+    chatsStale: () => !!R.chatStale,
+    /** the shop's conversations again, alone: what may be read in them follows the bookings (the inbox asks while it is open) */
+    syncShopChats: async () => { if (!myShop() || !SHOP_SIDE) return; R.guests = guestsOf(await asShop('/partner/threads?messages=1')); emit(); },
     thread: (id) => (R.threads[id] ||= []),
     /** { open, sendOpen }: may this traveller read the shop's contacts and pictures (once a booking with it is confirmed), and the
         shop theirs (until booking.contact_days after the return). Before the first message there is no conversation to ask about */
@@ -1109,7 +1115,7 @@ if (REMOTE) {
     },
     overbookings: () => R.over || [],
     /** the shop has no bike for this booking (0093): the traveller chooses from now */
-    cannotSupply: async (id, reason) => { const r = await asShop(`/partner/bookings/${id}/cannot-supply`, { method: 'POST', body: { reason } }); put(r.booking); emit(); await store.syncOverview?.()?.catch?.(() => {}); },
+    cannotSupply: async (id, reason) => { const r = await asShop(`/partner/bookings/${id}/cannot-supply`, { method: 'POST', body: { reason } }); put(r.booking); await store.syncShopChats().catch(() => {}); emit(); await store.syncOverview?.()?.catch?.(() => {}); },
     settleOverbooking: async (id, how) => { const r = await asShop(`/partner/bookings/${id}/overbooking`, { method: 'POST', body: { how } }); put(r.booking); R.over = (R.over || []).filter((x) => x.id !== id); R.avail.clear(); emit(); sync('partner'); },
     /** an overbooking past the shop's time: shops with the same bikes free on the same days, and moving there */
     alternatives: async (id) => (await api(`/bookings/${id}/alternatives`)).shops,
@@ -1117,7 +1123,7 @@ if (REMOTE) {
     moveBooking: async (id, shop, lines, freeEnds = false) => {
       const r = await api(`/bookings/${id}/move`, { method: 'POST', body: { shop, lines, ...(freeEnds && { expected: { freeEnds } }) } });
       rememberPin(r.booking.refNo, r.booking.pin);
-      const b = bookingOf(r.booking); R.bookings.unshift(b); R.avail.clear(); await sync('bookings', 'bell'); emit(); return b;
+      const b = bookingOf(r.booking); R.bookings.unshift(b); R.avail.clear(); chatsChanged(); await sync('bookings', 'bell'); emit(); return b;
     },
 
     reviewsReady: (shop) => R.reviews.has(shop.id),

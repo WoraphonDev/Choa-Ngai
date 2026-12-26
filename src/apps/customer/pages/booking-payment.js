@@ -72,7 +72,7 @@ export default {
   mount(el, sub, app, route) {
     const id = route.params.id, ref = encodeURIComponent(id), out = el.querySelector('[data-booking-payment]');
     if (!out) return;
-    let open = true, tick = null, resync = null, busy = false, seen = null;
+    let open = true, tick = null, resync = null, busy = false, seen = null, unsure = '';   // unsure: 'pay' or 'cancel' was pressed and no answer came: the buttons stay off until the server says what it is
     const stop = () => { clearInterval(tick); clearTimeout(resync); tick = resync = null; };
     const say = (text) => { const m = out.querySelector('[data-payment-message]'); if (m) m.textContent = text; };
     const load = async () => {
@@ -90,9 +90,11 @@ export default {
       if (!open) return;
       stop();
       if (!d.feePayment) { out.innerHTML = oldPaymentHTML(d, ref); return; }
-      const was = seen; seen = d.status;
-      if (was !== d.status) { out.innerHTML = heldHTML(d); if (was) store.refreshBooking(id).catch(() => {}); }   // the lists of this tab keep up
+      const was = seen, asked = unsure; seen = d.status; unsure = '';
+      if (asked === 'pay' && d.feePayment.status === 'paid' && d.status === 'confirmed') { const b = await store.refreshBooking(id).catch(() => null); if (open) paidFor(b); return; }   // it went through
+      if (was !== d.status || asked) { out.innerHTML = heldHTML(d); if (was) store.refreshBooking(id).catch(() => {}); }   // the lists of this tab keep up
       if (d.status !== 'awaiting_payment') return;
+      if (asked === 'pay') say(T('ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง'));
       out.querySelector('[data-norefund]').hidden = !d.noRefund;   // the free time can end while this page is open
       const end = performance.now() + d.feePayment.leftSeconds * 1000, box = out.querySelector('[data-left]');
       const paint = () => {
@@ -108,21 +110,23 @@ export default {
       resync ??= setTimeout(load, 30_000);   // a computer that slept stops its stopwatch: asked again now and then
     };
     const back = () => { if (document.visibilityState === 'visible' && seen === 'awaiting_payment' && !busy) { clearTimeout(resync); load(); } };
-    document.addEventListener('visibilitychange', back);
+    document.addEventListener('visibilitychange', back); addEventListener('online', back);
+    const paidFor = (b) => { if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`); };
+    /* no answer yet: the server is asked again at once when the connection is back, else every few seconds */
+    const wait = (what) => { unsure = what; say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); };
     out.addEventListener('click', async (event) => {
       if (event.target.closest('[data-refresh-payment]')) { load(); return; }
       const pay = event.target.closest('[data-simulate]');
       if (pay) {
         busy = pay.disabled = true;
-        const paid = (b) => { if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`); };
-        try { paid(await store.simulatePayment(id)); } catch (err) {
+        try { paidFor(await store.simulatePayment(id)); } catch (err) {
           if (!open) return;
           if (lost(err)) {
             const { now, done } = await askAgain(id, (b) => b.status !== 'awaiting_payment');
             if (!open) return;
-            if (done && now.status === 'confirmed') { paid(now); return; }
+            if (done && now.status === 'confirmed') { paidFor(now); return; }
             if (done) { load(); return; }
-            if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
+            if (!now) { wait('pay'); return; }
           }
           if (err.status === 409) { seen = 'gone'; await load(); toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
           else { pay.disabled = false; say(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง')); }
@@ -145,7 +149,7 @@ export default {
             const { now, done } = await askAgain(id, (b) => b.status !== 'awaiting_payment');
             if (!open) return;
             if (done) { load(); return; }
-            if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
+            if (!now) { wait('cancel'); return; }
           }
           say(err.code === 'payment_in_progress' ? T('การชำระเงินกำลังดำเนินการอยู่ ยกเลิกตอนนี้ไม่ได้ กรุณาตรวจสถานะอีกครั้ง') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'));
           cancel.disabled = false; cancel.removeAttribute('aria-busy'); cancel.innerHTML = words;
@@ -164,6 +168,6 @@ export default {
       }
     });
     load();
-    return () => { open = false; stop(); document.removeEventListener('visibilitychange', back); };
+    return () => { open = false; stop(); document.removeEventListener('visibilitychange', back); removeEventListener('online', back); };
   },
 };

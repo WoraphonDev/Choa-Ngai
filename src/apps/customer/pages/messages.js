@@ -7,7 +7,7 @@ import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, dShort } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { linkTo } from '../../shell.js';
-import { chatNote, chatPreview, chatRoom } from '../../../chat-room.js';
+import { chatNote, chatPreview, chatRoom, keepChat } from '../../../chat-room.js';
 import { autoAnswer, AUTO_ACK } from '../../../data/auto-reply.js';
 import { thaiClock } from '../../../thai-time.js';
 
@@ -29,6 +29,7 @@ export default {
   head: () => ({ title: T('ข้อความ'), sub: T('คุยกับร้านเช่าเรื่องจุดรับรถ เวลา เอกสาร และรายละเอียดอื่นๆ') }),
   body: (sub, app, route) => {
     if (needsLogin()) return loginGate(T('ข้อความของคุณ'));
+    if (store.remote && store.chatsStale()) return `<div data-stale><p class="cn-loading">${T('กำลังโหลด…')}</p></div>`;   // a booking just changed: nothing is shown as it was before
     let id = openId(route);
     if (id && store.shop(id)) store.thread(id);   // a first message to a new shop: the thread exists from now on
     const list = threadsList();
@@ -53,6 +54,18 @@ export default {
     </div>`;
   },
   mount(el, sub, app) {
+    const stale = el.querySelector('[data-stale]');
+    if (stale) {
+      let gone = false;
+      const ask = () => store.sync('threads').then(() => {
+        if (gone) return;
+        if (!store.chatsStale()) { app.refresh(); return; }
+        stale.innerHTML = `<p>${T('โหลดไม่ได้ ลองใหม่อีกครั้ง')}</p>${C.btn(T('ลองอีกครั้ง'), { attrs: 'data-again' })}`;
+      });
+      stale.addEventListener('click', (e) => { if (e.target.closest('[data-again]')) ask(); });
+      ask();
+      return () => { gone = true; };
+    }
     const id = el.querySelector('.cn-thread.is-on')?.dataset.shop; if (!id) return;
     const shop = store.shop(id); store.markRead(id);
     let timer;
@@ -95,10 +108,11 @@ export default {
         me: 'me', people: { me: { name: T('คุณ'), tone: 'indigo' }, [id]: shopPerson(shop) }, canSendImages: store.chatOpen(id).sendOpen,
         messages: store.thread(id).map((m) => ({ ...m, time: new Date(m.time) })),
         time: (d) => thaiClock(d),
-        send: async (text, key) => sent(await store.writeTo(id, text, key)), sendImage: async (file, key) => sent(await store.sendPicture(id, file, key)),
+        send: async (text, key) => sent(await keep.sending(store.writeTo(id, text, key))), sendImage: async (file, key) => sent(await keep.sending(store.sendPicture(id, file, key))),
         imageOf: store.chatPicture, onSent: preview,
       });
     }
-    return () => { clearTimeout(timer); room?.destroy(); };
+    const keep = store.remote ? keepChat({ store, read: () => ({ ...store.chatOpen(id), messages: store.thread(id) }), sync: () => store.sync('threads'), redraw: () => app.refresh() }) : null;
+    return () => { keep?.stop(); clearTimeout(timer); room?.destroy(); };
   },
 };
