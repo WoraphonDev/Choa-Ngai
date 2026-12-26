@@ -56,7 +56,7 @@ export function publicText(value, { keys = KEYS, guest = NONE } = {}) {
 /** shop: a row with shopName or shopNameTh or nameTh, and its English one · en: in English when it has one */
 export const shownName = (shop, en = false) => hideContacts((en && (shop.shopNameEn || shop.nameEn)) || shop.shopName || shop.shopNameTh || shop.nameTh);
 
-const NAMES = new Set(['shopName', 'shopNameTh', 'shopNameEn', 'areaName']), IN_SHOP = new Set(['name', 'nameTh', 'nameEn', 'th', 'en']);
+const NAMES = new Set(['shopName', 'shopNameTh', 'shopNameEn', 'areaName']), IN_SHOP = new Set(['name', 'nameTh', 'nameEn', 'area', 'th', 'en']);
 const SHOPS = new Set(['shop', 'shops', 'savedShops']);
 /* what the person typed about a shop of their own, as they typed it */
 const OWN = new Set(['shopApplications']);
@@ -74,6 +74,16 @@ export function shopNames(value, { mail = false } = {}) {
     return out;
   };
   return walk(value, '', false);
+}
+/** what else the shop typed that an email of a booking or a trip has, hidden while the two may not reach each other (lib/contact.js contactShown): the
+    email then has neither the shop's phone nor its other contacts */
+export function mailText(p) {
+  if (!p.shop || typeof p.shop !== 'object' || p.shop.phone || p.shop.contact) return p;
+  const text = (v) => (typeof v === 'string' ? hideContacts(v) : v), out = { ...p, shop: { ...p.shop, ...(p.shop.address && { address: text(p.shop.address) }) } };
+  for (const k of ['title', 'label', 'meeting', ...(p.cancelledBy === 'shop' ? ['cancelReason'] : [])]) if (out[k]) out[k] = text(out[k]);
+  if (Array.isArray(p.addons)) out.addons = p.addons.map((a) => ({ ...a, name: text(a.name) }));
+  if (Array.isArray(p.trips)) out.trips = p.trips.map(text);
+  return out;
 }
 /* the API's answers to a shop about itself, and to someone about the shop they sign up: as typed */
 const TO_SHOP = /^\/api\/(partner|admin|auth|shop-applications|me\/shop-applications)(\/|$)|^\/api\/me$/;
