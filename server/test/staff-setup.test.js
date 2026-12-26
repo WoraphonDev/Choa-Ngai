@@ -201,8 +201,8 @@ describe('the back office team signs in', { skip: !ok && 'set DATABASE_URL, DATA
     assert.equal(server(who.email).status, 0); assert.deepEqual(await is(who), ['admin', false, true, false]);
     await setUp(who); const third = (await row(who)).adminSince; assert.equal(server('--reset', who.email).status, 0); assert.deepEqual([await is(who), (await row(who)).adminSince], [['admin', false, true, false], third]);
     await leave(who); assert.equal(server(who.email).status, 0); assert.deepEqual(await is(who), ['admin', false, true, false]); assert.ok((await row(who)).adminSince > third);
-    /* every admin hears of a new one from the back office, and of each code (0130) */
-    const told = await owner`select event_type as type, payload->>'to' as to from sys.outbox where aggregate_id = ${boss.id} and event_type = 'email.staff_new_admin' and payload->>'whoEmail' = ${who.email}`; assert.equal(told.length, 3); assert.ok(told.every((x) => x.to === boss.email)); assert.ok((await mails(who, boss)).includes('made'));
+    /* every admin hears of a new one, from the back office (three times) or made on the server (twice, 0132), and of each code (0130) */
+    const told = await owner`select event_type as type, payload->>'to' as to from sys.outbox where aggregate_id = ${boss.id} and event_type = 'email.staff_new_admin' and payload->>'whoEmail' = ${who.email}`; assert.equal(told.length, 5); assert.ok(told.every((x) => x.to === boss.email)); assert.ok((await mails(who, boss)).includes('made'));
   });
 
   /* ---------- the code itself ---------- */
