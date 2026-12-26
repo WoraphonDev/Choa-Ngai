@@ -26,21 +26,24 @@ const APP = `
   const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
   const page = async (p) => (await vite.ssrLoadModule('/src/apps/customer/pages/' + p + '.js')).default;
   const { REMOTE } = await vite.ssrLoadModule('/src/remote.js'), { fullTitle } = await vite.ssrLoadModule('/src/seo-titles.js'), { subFacts, subOf } = await vite.ssrLoadModule('/src/guides.js');
-  const area = await page('area'), areaSub = await page('area-sub'), shop = await page('shop'), home = await page('home');
+  const area = await page('area'), areaSub = await page('area-sub'), shop = await page('shop'), home = await page('home'), help = await page('help');
   const locs = [...(await (await app.request('/sitemap.xml')).text()).matchAll(/<loc>([^<]+)/g)].map((m) => new URL(m[1]).pathname);
   const paths = [...new Set([...locs.filter((p) => p.startsWith('/en/')).map((p) => p.replace('/en/', '/' + L + '/')), '/' + L, ...(L === 'zh' ? [] : ['/']), '/' + L + '/rent/krabi', '/' + L + '/rent/pai'])];
   const out = [];
   for (const path of paths) {
     const [, , kind, slug, sub] = path.split('/');
     globalThis.location = new URL(site + path);
-    const def = !kind ? home : kind === 'shop' ? shop : sub ? areaSub : area, route = { params: kind === 'shop' ? { shop: slug } : { slug, sub }, query: new URLSearchParams() };
+    const def = !kind ? home : kind === 'help' ? help : kind === 'shop' ? shop : sub ? areaSub : area, route = { params: kind === 'shop' ? { shop: slug } : { slug, sub }, query: new URLSearchParams() };
     route.data = await def.load?.(route);
     const server = await sent(path);
     /* the shops a district or place lists, in order (a destination's own page has another order in the app) */
     out.push([path, server, { shops: sub ? subFacts(subOf(route.data, sub)).shops.map((x) => x.id) : server.shops, title: fullTitle(def.meta(route).title), h1: def.head(undefined, null, route).title }]);
   }
+  /* a destination that is not there: the server's 404 and the app both say so */
+  const lost = { params: { slug: 'no-such-city' }, query: new URLSearchParams() }; globalThis.location = new URL(site + '/' + L + '/rent/no-such-city');
+  const gone = { status: (await app.request('/' + L + '/rent/no-such-city')).status, server: (await sent('/' + L + '/rent/no-such-city')).title, app: fullTitle(area.head(undefined, null, lost).title), body: area.body(undefined, null, lost) };
   await vite.close(); await sql.end();
-  process.stdout.write('\\n' + JSON.stringify({ remote: REMOTE, out }), () => process.exit(0));`;
+  process.stdout.write('\\n' + JSON.stringify({ remote: REMOTE, out, gone }), () => process.exit(0));`;
 
 describe('titles, headings and shops: the server and the app say the same', { skip: !process.env.DATABASE_URL && 'set DATABASE_URL (scripts/db/local-db.sh start)' }, () => {
   /* eight more shops in Chiang Mai: more than a place page lists, some outside a district's radius, two at one spot */
@@ -75,9 +78,11 @@ describe('titles, headings and shops: the server and the app say the same', { sk
 
   for (const L of ['th', 'en', 'zh']) it(`/${L}: the home page, every destination, district, place and shop keep their title, h1 and shops in the app`, async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', APP, L], { cwd: fileURLToPath(new URL('../..', import.meta.url)), maxBuffer: 1 << 26 });
-  const { remote, out } = JSON.parse(stdout.trim().split('\n').at(-1));
+  const { remote, out, gone } = JSON.parse(stdout.trim().split('\n').at(-1));
   assert.equal(remote, true, 'on the API, not on sample data');
   assert.ok(out.length > 40, `${out.length} pages`);
   for (const [path, server, app] of out) assert.deepEqual(app, server, path);
+  assert.equal(gone.status, 404); assert.match(gone.body, L === 'th' ? /ไม่พบจุดหมายนี้/ : /Destination not found|ไม่พบจุดหมายนี้/); assert.doesNotMatch(gone.body, /cn-dests/);
+  if (L !== 'zh') assert.equal(gone.app, gone.server);   // the site's own words are Thai or English only
 });
 });

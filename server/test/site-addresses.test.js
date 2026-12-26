@@ -45,7 +45,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('/ and the pages for search engines come from the API, with what follows the ?', async () => {
-    for (const p of ['/', '/?lang=en&error=access_denied', '/th', '/en/', '/en/rent/pai/', '/th/rent/chiang-mai/old-city', '/en/shop/x', '/sitemap.xml', '/robots.txt', '/api/auth/callback/google?code=1', '/api/auth/callback/line?code=1', '/uploads/a.jpg'])
+    for (const p of ['/', '/?lang=en&error=access_denied', '/th', '/en/', '/en/rent/pai/', '/th/rent/chiang-mai/old-city', '/en/shop/x', '/th/help', '/en/help/', '/sitemap.xml', '/robots.txt', '/api/auth/callback/google?code=1', '/api/auth/callback/line?code=1', '/uploads/a.jpg'])
       assert.deepEqual([(await get(p)).status, (await get(p)).text], [200, `API ${p}`], p);
   });
 
@@ -71,7 +71,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('an address that is not there is a 404 with a page that leads home', async () => {
-    for (const p of ['/nope', '/th/nope', '/terms', '/en/rent', '/rent/pai', '/guide/nope', '/assets/gone.js', '/assets/', '/photos', '/.env', '/csp.caddy', '/404.html', '/index.php', '/fr']) {
+    for (const p of ['/nope', '/th/nope', '/terms', '/help', '/th/help/x', '/en/rent', '/rent/pai', '/guide/nope', '/assets/gone.js', '/assets/', '/photos', '/.env', '/csp.caddy', '/404.html', '/index.php', '/fr']) {
       const r = await get(p, { 'if-modified-since': new Date(Date.now() + 864e5).toUTCString() });
       assert.deepEqual([r.status, r.text, r.h['x-frame-options'], r.h['cache-control']], [404, 'MISSING', 'DENY', 'no-cache'], p);
     }
@@ -87,7 +87,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('what moved says where to', async () => {
-    for (const [p, status, to] of [['/guide', 301, '/guide/'], ['/index.html', 301, '/'], ['/partner', 302, 'https://partner.example.com/'], ['/partner/', 302, 'https://partner.example.com/'], ['/admin', 302, `https://admin.localhost:${port}/admin/`], ['/admin/', 302, `https://admin.localhost:${port}/admin/`]]) {
+    for (const [p, status, to] of [['/guide', 301, '/guide/'], ['/index.html', 301, '/'], ['/guide?x=1', 301, '/guide/?x=1'], ['/index.html?lang=en&a=1', 301, '/?lang=en&a=1'], ['/partner', 302, 'https://partner.example.com/'], ['/partner/', 302, 'https://partner.example.com/'], ['/admin', 302, `https://admin.localhost:${port}/admin/`], ['/admin/', 302, `https://admin.localhost:${port}/admin/`]]) {
       const r = await get(p);
       assert.deepEqual([r.status, r.to], [status, to], p);
     }

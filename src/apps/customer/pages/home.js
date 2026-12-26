@@ -7,7 +7,8 @@ import { store } from '../../../store.js';
 import { baht, icon, esc, searchBox, searchQuery, scoreBox, rangeText, daysText, BRAND } from '../../../ui.js';
 import { PLACES } from '../../../data/places.js';
 import { linkTo } from '../../shell.js';
-import { T } from '../../../i18n.js';
+import { T, LANG, chosen } from '../../../i18n.js';
+import { inDays } from '../../../pay-words.js';
 import { homeHead } from '../../../seo-titles.js';
 import { forOneDay, lowest } from '../../../page-words.js';
 import { sponsorBar } from '../sponsor-bar.js';
@@ -34,14 +35,14 @@ const kindPhoto = (kind, like) => { const of = Object.values(MODELS).filter((m) 
 
 /* the title and h1 the server sent for this address (server/seo.js): /th, /en and /zh in their language, / in both. The h1
    is for search engines and screen readers only (styles.css: .cn-hp), what people see is the banner */
-const words = () => homeHead(location.pathname.match(/^\/(th|en|zh)\/?$/)?.[1]);
+const words = () => homeHead(location.pathname.match(/^\/(th|en|zh)\/?$/)?.[1] ?? (chosen() ? LANG : null));   // at /, a visitor who chose a language reads that one
 
 export default {
   meta: () => ({ title: words().title }),
   head: () => ({
     eyebrow: T('จองรถมอเตอร์ไซค์เช่า'),
     title: words().h1,
-    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
+    sub: !store.shops().length ? T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง') : T('เปรียบเทียบราคาจาก <b>{shops} ร้าน</b>ที่ผ่านการตรวจสอบใน <b>{cities} จุดหมาย</b> ยืนยันทันทีเมื่อจ่ายค่าจอง เห็นราคารวมก่อนจอง', { shops: store.shops().length, cities: new Set(store.shops().map((x) => x.city)).size }),
   }),
 
   body: () => {
@@ -61,7 +62,7 @@ export default {
         <div class="cn-hero__text">
           <span class="cn-hero__eyebrow">${icon('sparkle')}${T('ขี่เที่ยวแบบคนท้องถิ่น')}</span>
           <h2>${T('เช่ามอเตอร์ไซค์ที่')} <span class="gk-rot gk-rot--pill cn-hero__city" data-words="${(dests.length ? dests : CITIES).map((c) => C.esc(c.name)).join('|')}">${C.esc((dests[0] ?? CITIES[0])?.name || '')}</span><br>${T('ง่ายเหมือนจองที่พัก')}</h2>
-          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย ยืนยันทันที เห็นราคารวมก่อนจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ ยืนยันทันที เห็นราคารวมก่อนจอง')}</p>
+          <p>${shops.length ? T('เปรียบเทียบราคาจาก {shops} ร้านที่ผ่านการตรวจสอบใน {cities} จุดหมาย เห็นราคารวมก่อนจอง', { shops: shops.length, cities: dests.length }) : T('เปรียบเทียบราคาเช่ามอเตอร์ไซค์จากร้านที่ผ่านการตรวจสอบ เห็นราคารวมก่อนจอง')}</p>
         </div>
         <div class="cn-hero__stats">${opening ? `
           <div><b>${C.num(CITIES.length)}</b><small>${T('จุดหมาย·n')}</small></div>
@@ -143,7 +144,7 @@ export default {
         ['tag', T('ไม่มีค่าใช้จ่ายแอบแฝง'), T('ราคารวมค่าจองและหมวกกันน็อกแล้ว เงินมัดจำแจ้งชัดก่อนจอง')],
         ['refresh', T('เปลี่ยนแผนได้'), cancel ? T('ยกเลิกฟรีก่อนรับรถ {hours} ชม. กับแพ็กเกจยืดหยุ่น หรือเลื่อนวันได้เอง', { hours: esc(cancel) }) : T('เลื่อนวันได้เองในหน้าการจองของฉัน')],   // the notice the shops really ask
         ['phone', T('ช่วยเหลือระหว่างทริป'), T('ทีมงานและร้านพร้อมช่วยเมื่อรถมีปัญหา พูดไทยและอังกฤษ')]]
-        .map(([ic, t, d]) => `<div class="cn-why__item"><span>${icon(ic)}</span><b>${t}</b><p>${d}</p></div>`).join('')}
+        .map(([ic, t, d]) => `<div class="cn-why__item"><span>${icon(ic)}</span><b>${t}</b><p>${inDays(d)}</p></div>`).join('')}
     </section></div>`;
   },
 

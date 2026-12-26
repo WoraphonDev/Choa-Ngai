@@ -16,6 +16,7 @@ import { PLACES } from '../../../data/places.js';
 import { shopHead } from '../../../seo-titles.js';
 import { publicPath } from '../../../seo-path.js';
 import { SETTINGS, REVIEW_BANDS } from '../../../config.js';
+import { PAY, inDays } from '../../../pay-words.js';
 import { nearbyOf } from '../../../data/nearby.js';
 import { ruleLines, BIG_BIKE_CC } from '../../../data/rules.js';
 import { questionsSection, mountQuestions } from './shop-questions.js';
@@ -27,7 +28,7 @@ import { cheapest as fromPrice, forOneDay, loadProblem, shopTooShort, tooShort }
 /** a shop's cancellation terms in words (its own, partner › เงื่อนไขการยกเลิก): { free, after } */
 export function cancelWords(shop) {
   const h = shop.cancelHours ?? 24;
-  const free = h === 0 ? T('ยกเลิกฟรีจนถึงเวลารับรถ') : h >= 72 && h % 24 === 0 ? T('ยกเลิกฟรีก่อนรับรถ {d} วัน', { d: h / 24 }) : T('ยกเลิกฟรีก่อนรับรถ {h} ชม.', { h });
+  const free = h === 0 ? T('ยกเลิกฟรีจนถึงเวลารับรถ') : inDays(T('ยกเลิกฟรีก่อนรับรถ {h} ชม.', { h }));
   return { free, after: T('หลังจากนั้นไม่คืนค่าจอง ไม่มีค่ายกเลิกอื่น') };
 }
 
@@ -170,7 +171,7 @@ function rules(shop) {
     ['clock', T('คืนรถ'), T('ภายใน {time} น.', { time: shop.close })],
     ['refresh', T('การยกเลิก'), `${cancelTerms(shop)}${shop.plans.includes('nonref') ? T(' · แพ็กเกจราคาพิเศษ: ไม่คืนเงิน') : ''}`],
     ['card', T('เอกสารที่ต้องใช้'), `${T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ (ชาวต่างชาติใช้ใบขับขี่สากล)')}${shop.facilities.includes('nopassport') ? T(' · ร้านไม่เก็บพาสปอร์ตตัวจริง ใช้สำเนา') : ''}`],
-    ['wallet', T('เงินมัดจำ'), T('{amount} ต่อคัน เงินสดหรือโอน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(shop.deposit) })],
+    ['wallet', T('เงินมัดจำ'), shop.deposit ? T('{amount} ต่อคัน เงินสดหรือโอน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(shop.deposit) }) : PAY[LANG].noneShop],
     /* the shop's own rules (shop.shop_rules, 0064): fuel, area, age, late return, paying at the shop, languages */
     ...ruleLines(shop, { city: city.name, bigBikes: shop.fleet.some((l) => (MODELS[l.model]?.cc || 0) >= BIG_BIKE_CC) }).map(([ic, t, d]) => [ic, t, esc(d)]),
   ];
@@ -179,7 +180,7 @@ function rules(shop) {
 export const rulesHTML = (shop, { card = true } = {}) => `<dl class="${card ? 'gk-card ' : ''}cn-rules">${rules(shop).map(([ic, t, d]) => `<div><dt>${icon(ic)}${t}</dt><dd>${d}</dd></div>`).join('')}</dl>`;
 const faqs = (shop) => [
   { id: 'licence', title: T('ต้องมีใบขับขี่แบบไหน'), body: `<p>${T('ใบขับขี่รถจักรยานยนต์ที่ยังไม่หมดอายุ ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ที่ระบุประเภท A คู่กับใบขับขี่ประเทศของตน หากไม่มี ประกันอาจไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</p>` },
-  { id: 'deposit', title: T('ต้องวางมัดจำเท่าไร และได้คืนเมื่อไร'), body: `<p>${T('{shop} เก็บมัดจำ {amount} ต่อคัน ตอนรับรถ และคืนทันทีเมื่อคืนรถในสภาพเดิม', { shop: esc(shop.name), amount: baht(shop.deposit) })}${shop.facilities.includes('nopassport') ? T(' ร้านนี้ไม่เก็บพาสปอร์ตตัวจริง') : ''}</p>` },
+  { id: 'deposit', title: T('ต้องวางมัดจำเท่าไร และได้คืนเมื่อไร'), body: `<p>${shop.deposit ? T('{shop} เก็บมัดจำ {amount} ต่อคัน ตอนรับรถ และคืนทันทีเมื่อคืนรถในสภาพเดิม', { shop: esc(shop.name), amount: baht(shop.deposit) }) : PAY[LANG].noneShop}${shop.facilities.includes('nopassport') ? T(' ร้านนี้ไม่เก็บพาสปอร์ตตัวจริง') : ''}</p>` },
   { id: 'cancel', title: T('ยกเลิกหรือเปลี่ยนวันได้ไหม'), body: `<p>${esc(cancelTerms(shop))} ${T('เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่างในวันใหม่')}</p>` },
   { id: 'damage', title: T('ถ้ารถเสียหายหรือเกิดอุบัติเหตุ'), body: `<p>${shop.plans.includes('full') ? T('แพ็กเกจที่รวมประกันเต็มรูปแบบไม่มีค่าเสียหายส่วนแรก แพ็กเกจอื่นจ่ายค่าซ่อมตามจริงตามใบเสนอราคาของศูนย์ ร้านจะถ่ายรูปสภาพรถร่วมกับคุณก่อนรับรถทุกครั้ง')
     : T('คุณจ่ายค่าซ่อมตามจริงตามใบเสนอราคาของศูนย์ ร้านจะถ่ายรูปสภาพรถร่วมกับคุณก่อนรับรถทุกครั้ง')}${shop.facilities.includes('roadside') ? T(' และมีทีมช่วยเหลือบนถนน 24 ชั่วโมง') : ''}</p>` },
@@ -237,7 +238,7 @@ function summaryHTML({ shop, s, days, avail, picked, money, q, unpriced }) {
       ${q ? `<b>${baht(q.payTotal)}</b><small>${T('รวมค่าจองแล้ว')} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
       ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}</div>` : ''}
     ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
-    <p class="cn-kr__ok">${icon('check')}${T('ยืนยันทันที')}</p></div>`;
+    <p class="cn-kr__ok">${icon('check')}${T('ยืนยันทันทีเมื่อจ่ายค่าจอง')}</p></div>`;
 }
 
 function tableHTML(shop, s, avail, sel, days) {
@@ -357,7 +358,7 @@ export default {
           <b>${T('จุดเด่นของร้านนี้')}</b>
           <ul>${demand ? `<li class="cn-points__hot">${demand}</li>` : ''}<li>${icon('pin')}<span>${shop.km <= 1 ? T('ทำเลดีเยี่ยม') : T('ทำเล')}: ${T('ห่างจาก{place} {km} กม.', { place: esc(city.centre), km: shop.km })}</span></li>
           <li>${icon('refresh')}<span>${cancelWords(shop).free}</span></li>
-          <li>${icon('wallet')}<span>${T('มัดจำ {amount} ต่อคัน', { amount: baht(shop.deposit) })}${shop.facilities.includes('nopassport') ? T(' ไม่ยึดพาสปอร์ต') : ''}</span></li></ul>
+          <li>${icon('wallet')}<span>${shop.deposit ? T('มัดจำ {amount} ต่อคัน', { amount: baht(shop.deposit) }) : PAY[LANG].noneShop}${shop.facilities.includes('nopassport') ? T(' ไม่ยึดพาสปอร์ต') : ''}</span></li></ul>
         </div>
       </aside>
     </div>
@@ -532,7 +533,7 @@ export default {
         ${money ? `<p class="cn-reserve__sum"><b>${bikesText(money.bikes)}</b> ${T('ราคา')}</p>${q ? `<p class="cn-reserve__total">${baht(q.payTotal)}</p><small>${daysText(days)} · ${priceWords(shop, q.total, q)}</small>${savedTag(q.feeSaved)}` : `<small role="status">${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small>`}
           ${money.save ? `<span class="cn-reserve__save">${icon('tag')}${T('ประหยัด {amount}', { amount: baht(money.save) })}</span>` : ''}` : `<p class="cn-reserve__sum">${T('เลือกจำนวนรถที่ต้องการ แล้วกดจอง')}</p>`}
         ${C.btn(T('จองเลย'), { variant: 'primary', block: true, attrs: 'data-reserve' })}
-        <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันที')}</li><li>${icon('check')}${T('ราคารวมค่าจองแล้ว')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
+        <ul class="cn-reserve__why"><li>${icon('zap')}${T('ยืนยันทันทีเมื่อจ่ายค่าจอง')}</li><li>${icon('check')}${T('ราคารวมค่าจองแล้ว')}</li><li>${icon('clock')}${T('ใช้เวลาเพียง 2 นาที')}</li></ul>
       </div>`;
       /* the bar at the foot: the picked bikes' own price per day and how many; before that, the shop's lowest price */
       bar?.update({
@@ -624,7 +625,7 @@ export default {
     /* phone and tablet: price and Book stay in reach while the summary is not (when: barShows above) */
     if (open.length) {
       bar = C.bookBar(el.querySelector('#cn-bookbar'), {
-        price: cheapest, unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันที'), open: false, below: 1000,
+        price: cheapest, unit: 'day', dates: `${dDM(s.from)} – ${dDM(s.to)} · ${daysText(days)}`, note: T('ยืนยันทันทีเมื่อจ่ายค่าจอง·bar'), open: false, below: 1000,
         format: baht, onDates: () => box.open('dates', document.querySelector('.gk-bkbar__dates')), onBook: () => reserve(),
       });
       off.push(() => bar?.destroy());

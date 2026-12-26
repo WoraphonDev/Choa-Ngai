@@ -68,7 +68,7 @@ http://{$SITE_HOST} {
 		reverse_proxy api:8787
 	}
 	# the pages search engines and AI read, made by the API from the database (server/seo.js)
-	@seo path_regexp seo ^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+))?/?$
+	@seo path_regexp seo ^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+|help))?/?$
 	handle @seo {
 		reverse_proxy api:8787
 	}
@@ -87,7 +87,10 @@ http://{$SITE_HOST} {
 		}
 	}
 	handle /index.html {
-		redir * / 301
+		route {
+			rewrite * /
+			redir {uri} 301
+		}
 	}
 	handle /sitemap.xml {
 		reverse_proxy api:8787
@@ -105,9 +108,12 @@ http://{$SITE_HOST} {
 	handle /partner {
 		redir {$PARTNER_URL}/ 302
 	}
-	# the picture guide (public/guide/): its one address, for search engines too
+	# the picture guide (public/guide/): its one address (what follows the ? goes along, here and above), for search engines too
 	handle /guide {
-		redir * /guide/ 301
+		route {
+			rewrite * /guide/
+			redir {uri} 301
+		}
 	}
 	@guide path /guide/ /guide/index.html
 	handle @guide {

@@ -12,8 +12,10 @@
      money (baht) → the amount as text
    → the answer, or null when the message asks none of these (the caller then sends AUTO_ACK, or nothing) */
 import { rulesOf, lateLine, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, replyFacts, fillReply } from './rules.js';
+import { inDays } from '../pay-words.js';
 
-export function autoAnswer(shop, text, T, money) {
+export function autoAnswer(shop, text, say, money) {
+  const T = (...a) => inDays(say(...a));   // 168 hours of free cancelling read as 7 days, as on the pages
   const t = String(text).toLowerCase(), has = (k) => (shop.facilities || []).includes(k);
   const addon = (code) => (shop.addons || []).find((a) => a.code === code);   // what the shop charges for it, as it set it (never a typed-in price)
   /* the shop's own answers first, in its order, with its facts in place of the tokens ({มัดจำ}, {ค่าส่งรถ}, …) */
@@ -50,7 +52,7 @@ export function autoAnswer(shop, text, T, money) {
     if (has('helmet2') || (h && !h.price)) return T('มีหมวกกันน็อกให้ 2 ใบฟรีทุกคันค่ะ');
     return h ? T('มีหมวกกันน็อกให้ 1 ใบค่ะ ใบที่สอง {price} เลือกได้ตอนจอง', { price: per(h) }) : T('มีหมวกกันน็อกให้ 1 ใบต่อคันค่ะ');
   }
-  if (/ว่าง|มีรถ|availab/.test(t)) return T('เช็กรถว่างตามวันที่ได้ในหน้าร้านเลยค่ะ จำนวนที่เห็นตรงกับรถที่ร้านมีจริง จองแล้วยืนยันทันที');
+  if (/ว่าง|มีรถ|availab/.test(t)) return T('เช็กรถว่างตามวันที่ได้ในหน้าร้านเลยค่ะ จำนวนที่เห็นตรงกับรถที่ร้านมีจริง จองแล้วยืนยันทันทีเมื่อจ่ายค่าจอง');
   if (/ขอบคุณ|thank/.test(t)) return T('ยินดีค่ะ แล้วพบกันวันรับรถนะคะ 🙏');
   return null;
 }
