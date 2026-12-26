@@ -30,6 +30,8 @@ const PAGE = `
   now = { ...now, status: 'noshow' }; busy = true; document.visibilityState = 'visible'; await wait(50); out.busy = times;
   busy = false; await wait(50); out.changed = times > 0; stop(); await wait(5); n = asked; await wait(50); fire('visibilitychange'); await wait(5); out.stopped = asked - n;
   const off = lookAgain(b, () => {}, { read: ask, every: 10, over: true }); n = asked; await wait(50); out.over = asked - n; off();
+  let resting = true; const got = [], end = lookAgain({ ...now, status: 'confirmed' }, (x) => got.push(x.status), { read: ask, every: 10, rest: () => resting }); n = asked; await wait(50); out.rest = [asked - n];
+  fire('visibilitychange'); await wait(5); out.rest.push(asked - n, got[0]); resting = false; await wait(50); out.rest.push(asked - n > 1); end();
 
   const { watchNameEn, NAME_EN_HINT } = await vite.ssrLoadModule('/src/apps/partner/pages/partner-setup.js');
   const box = { value: '', attr: {}, setCustomValidity(w) { this.why = w; }, setAttribute(k, v) { this.attr[k] = v; }, addEventListener: (k, f) => { box.type = f; } };
@@ -49,6 +51,7 @@ test('a booking left open is asked about while it is looked at, and drawn again 
   assert.deepEqual([out.same, out.hidden, out.busy, out.changed], [[true, 0], 0, 0, true]);
 });
 test('it is not asked about once the page is left or the booking is over', () => assert.deepEqual([out.stopped, out.over], [0, 0]));
+test('while something else on the page asks, only a return to the tab reads it, and what changed is handed on', () => assert.deepEqual(out.rest, [0, 1, 'noshow', true]));
 test('the English name says which letters it takes, and names the ones it does not', () => {
   assert.match(out.hint, /A–Z a–z 0–9/);
   assert.deepEqual(out.names.map(([v, why, red, aria]) => [v, !!why, red, aria]), [['', false], ['Nimman Bikes (Old) & Co.', false], ["Joe's 24-7", false], ['นิม Bikes', true], ['Bikes_24!', true], ['-Bikes', true], ['A', true]].map(([v, bad]) => [v, bad, bad, String(bad)]));
