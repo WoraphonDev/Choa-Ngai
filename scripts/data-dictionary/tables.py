@@ -973,6 +973,18 @@ table('booking', 'fee_kept', 'ลูกค้าเลื่อนวันแ�
       footer='std', checks=[('amounts', 'fee_amount + kept_amount = paid_amount', ''), ('period', 'return_at > pick_at and return_was > pick_was', '')],
       indexes=[('booking_id', 'created_at')], status='มีแล้ว (migration 0114)', rls=False, since='0114_owner_answers', manual=True)
 
+table('booking', 'fee_part_refunds', 'เปลี่ยนวันแล้วค่าจองถูกลง และคืนส่วนต่างเข้าบัตร (0142) · 1 แถวต่อการเปลี่ยน 1 ครั้ง · เขียนผ่าน booking.refund_part เท่านั้น (0143) · ส่งคืนถึงไหนแล้วดู pay.refund_items · ร้านอ่านไม่ได้ (จึงไม่มี shop_id)',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่เปลี่ยนวัน', ref='booking.bookings')],
+      [F('paid_amount', 'bigint', '', '', False, 'ค่าจองที่จ่ายไว้ก่อนเปลี่ยน หักยอดที่คืนไปก่อนหน้าแล้ว (สตางค์)', money=True, check='paid_amount > 0'),
+       money('fee_amount', 'ค่าจองของวันใหม่ ซึ่งเป็น booking_fees.paid_amount หลังเปลี่ยน (สตางค์)'),
+       F('amount', 'bigint', '', '', False, 'ส่วนต่างที่คืน (สตางค์) = paid_amount ลบ fee_amount', money=True, check='amount > 0'),
+       F('pick_was', 'timestamptz', '', '', False, 'วันเวลารับรถเดิม'),
+       F('return_was', 'timestamptz', '', '', False, 'วันเวลาคืนรถเดิม'),
+       F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถใหม่'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่')],
+      footer='std', checks=[('amounts', 'fee_amount + amount = paid_amount', ''), ('period', 'return_at > pick_at and return_was > pick_was', '')],
+      indexes=[('booking_id', 'created_at')], status='มีแล้ว (migration 0142)', rls=False, since='0142_fee_part_refunds', manual=True)
+
 table('booking', 'extensions', 'คำขอเช่าต่อด้วยวันต่อฟรี (0099) · รอร้านได้การจองละ 1 คำขอ · ค่าเช่าส่วนต่อจ่ายที่ร้าน แยกจากยอดของการจอง ไม่คิดค่าคอมและไม่มีค่าจอง · เขียนผ่านฟังก์ชันเท่านั้น',
       [ID(), SHOP(desc='ร้านของการจอง'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเช่าต่อ ต่อได้ทั้งการจองเท่านั้น', ref='booking.bookings')],
       [F('status', 'text', '', '', False, 'waiting = รอร้านตอบ · accepted = ร้านยืนยัน วันคืนรถเปลี่ยนแล้ว · declined = ร้านไม่รับ · sold_out = ร้านกดยืนยันแต่รถไม่พอ · withdrawn = ลูกค้าถอน · expired = ถึงเวลาคืนเดิมโดยร้านไม่ตอบ · closed = คืนรถไปก่อน', default="'waiting'", values=['waiting', 'accepted', 'declined', 'sold_out', 'withdrawn', 'expired', 'closed']),
@@ -1478,8 +1490,9 @@ table('pay', 'fee_refund_sends', 'การคืนเงิน 1 ก้อน 
        F('fee_charge_id', 'uuid', '', 'FK', False, 'คืนจากเงินก้อนไหน', ref='pay.fee_charges'),
        F('booking_id', 'uuid', '', 'FK', True, 'การจองที่ต้องคืน: การจองที่จ่าย หรือการจองที่ย้ายร้านต่อมาจากนั้น · Null = เงินที่จับคู่กับการจองไม่ได้', ref='booking.bookings'),
        F('fee_refund_id', 'uuid', '', 'FK', True, 'คำตัดสินว่าต้องคืนเมื่อยกเลิก · Null = คืนด้วยเหตุอื่น เช่น จ่ายซ้ำหรือเงินมาช้า', ref='booking.fee_refunds'),
+       F('part_refund_id', 'uuid', '', 'FK', True, 'ส่วนต่างที่คืนเพราะเปลี่ยนวันแล้วค่าจองถูกลง (0143) · Null = คืนด้วยเหตุอื่น · รายการที่ลองใหม่ได้ค่านี้ตามรายการเดิมเสมอ · มีพร้อม fee_refund_id ไม่ได้', ref='booking.fee_part_refunds'),
        F('retry_of', 'uuid', '', 'FK', True, 'ลองใหม่แทนรายการไหนที่ล้มเหลว', ref='pay.fee_refund_sends'),
-       F('reason', 'text', '', '', False, 'คืนเพราะอะไร เป็นรหัส เช่น cancelled, late, duplicate', check="reason ~ '^[a-z_]{3,40}$'"),
+       F('reason', 'text', '', '', False, 'คืนเพราะอะไร เป็นรหัส เช่น cancelled, late, duplicate, dates_lower', check="reason ~ '^[a-z_]{3,40}$'"),
        F('amount', 'bigint', '', '', False, 'ยอดที่คืน (สตางค์) มากกว่า 0 เสมอ', check='amount > 0', money=True),
        F('status', 'text', '', '', False, 'planned = รอดูเพดานของวัน · needs_approval = รออนุมัติ · ready = ส่งได้ · sending = กำลังส่ง · sent = ผู้ให้บริการรับคำขอแล้ว · succeeded = ผู้ให้บริการส่งคืนแล้ว · failed = ไม่สำเร็จแน่นอน · unknown = ไม่รู้ผล รอคนตรวจ · manual = ทีมงานโอนเอง · cancelled = ไม่ส่งแล้ว', values=['planned', 'needs_approval', 'ready', 'sending', 'sent', 'succeeded', 'failed', 'unknown', 'manual', 'cancelled'], default="'planned'"),
        F('authorised_via', 'text', '', '', True, 'ส่งได้เพราะ: cap = อยู่ในเพดานของวัน · owner = เจ้าของคนเดียว (0123) · two_people = admin ที่ไม่ใช่เจ้าของครบ 2 คน · outside = คืนไปแล้วนอกระบบ ผู้ให้บริการยืนยันเลขแล้ว (0124) · wait = ไม่ใช้แล้ว', values=['cap', 'two_people', 'owner', 'outside', 'wait']),
@@ -1697,6 +1710,7 @@ ACCESS = {
     'content.area_contents': dict(grant='read'),
     'booking.date_changes': dict(via=('booking.bookings', 'booking_id'), grant='read'),
     'booking.fee_kept': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as date_changes: never with a shop open
+    'booking.fee_part_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
     'booking.extensions': dict(via=('booking.bookings', 'booking_id'), grant='read'),
     'booking.fee_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as booking_fees: never with a shop open
     'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff

@@ -5,7 +5,7 @@
 import { api } from '../../remote.js';
 import { LANG, T } from '../../i18n.js';
 import { bahtExact, icon } from '../../ui.js';
-import { REFUND_TIME } from '../../data/refund-time.js';
+import { PART_REFUND_TIME, REFUND_TIME } from '../../data/refund-time.js';
 import { lost } from '../../lost.js';
 
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
@@ -61,6 +61,8 @@ export const moneyBox = (m, { asked = true } = {}) => (!m ? '' : [
 /** when they have money back, in the words of the cancellation's question and email (data/refund-time.js) */
 export const refundWords = () => `${T('ถ้าได้ค่าจองคืน:')} ${REFUND_TIME[LANG] ?? REFUND_TIME.en}`;
 export const refundTime = ({ hidden = false } = {}) => `<p class="cn-muted cn-small" data-refundtime${hidden ? ' hidden' : ''}>${refundWords()}</p>`;
+/** the same of the difference that new dates send back to their card */
+export const partRefundTime = () => `<p class="cn-muted cn-small" data-partrefundtime>${PART_REFUND_TIME[LANG] ?? PART_REFUND_TIME.en}</p>`;
 /** the booking fee of a booking that was cancelled: where it is by now, in a line. No reason of ours, and never that they have it. r: { amount, sent, going, held }, no sent when it was only pretended */
 export const refundLine = (r) => [
   r.sent ? T('ส่งเงินคืน {amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ', { amount: bahtExact(r.sent) }) : '', r.going ? T('กำลังคืนเงิน {amount}', { amount: bahtExact(r.going) }) : '',

@@ -1,6 +1,7 @@
 /* Giving money back (KickRent spec 3.3, 3.13, 3.15; 0122): what is owed is split into the payments it came in by, sent through the provider, and
    followed until the provider says how it ended. Run by runner.js, on every copy.
-     planned     pay.plan_refund, once for each booking.fee_refunds, whenever it was written. A payment that was only pretended has nothing to send
+     planned     pay.plan_refund, once for each booking.fee_refunds, whenever it was written: what is left of each payment. The difference of new
+                 dates that cost less is written down with them, ready to go (booking.refund_part, 0143), so one payment may go back in parts. A payment that was only pretended has nothing to send
      looked at   before every sending, the first too: the provider's own list of what moved for that payment. Taken back through the bank: never
                  given back by us as well. A refund of ours already there: written down, not sent. No answer, or one that cannot be read: it waits
      may it go   pay.begin_refund answers, each time: the team's stop, the pause, the cap of the day, the age of the payment, the eleven hours. It
@@ -81,8 +82,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     });
     onQueued();
   };
+  /** two refunds of one payment for the same thing owed: one may stand in for the other. Those for something else are owed as well */
+  const sameDebt = (a, b) => a.feeRefundId === b.feeRefundId && a.partRefundId === b.partRefundId;
   /** it was over by our books, and money went back by it, or may have: whatever took its place must not go out as well */
-  const standIns = async (tx, c, s) => { for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown') order by id`) await mismatch(tx, x, { before: s.id }); };
+  const standIns = async (tx, c, s) => { for (const x of (await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown') order by id`).filter((x) => sameDebt(x, s))) await mismatch(tx, x, { before: s.id }); };
   /** both rows locked */
   const settle = async (tx, c, s, r) => {
     const same = r.refundId === s.id && r.chargeId === c.chargeId && Number(r.amount) === Number(s.amount) && (!s.providerRefundId || s.providerRefundId === r.providerRefundId);
@@ -127,13 +130,14 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       try { r = await pay.readRefund(x.transactionId); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
       if (r && r.chargeId !== c.chargeId) continue;   // of another payment by the same link
       if (r?.refundId === s.id) { seen.mine = r; continue; }
-      const [ours] = await worker`select id, status from pay.fee_refund_sends where (id = ${r?.refundId ?? null}::uuid or provider_refund_id = ${x.transactionId}) and ${mine(worker)} order by status = 'succeeded' desc limit 1`;
+      const [ours] = await worker`select id, status, fee_refund_id, part_refund_id from pay.fee_refund_sends where (id = ${r?.refundId ?? null}::uuid or provider_refund_id = ${x.transactionId}) and ${mine(worker)} order by status = 'succeeded' desc limit 1`;
       if (ours?.status === 'succeeded') continue;
-      if (ours) await record(ours.id, r);   // one before this that had been given up on
+      if (ours) await record(ours.id, r);   // one before this that had been given up on, or one for something else that is only now heard of
+      if (ours && !sameDebt(ours, s)) continue;   // the amount of this one never had that in it (pay.refund_rules)
       seen.foreign = true;
     }
     /* a person said that it had not gone back: those of before whose number we have are asked about once more, for the list has only what is done */
-    if (s.needsPeople === 'not_refunded') for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
+    if (s.needsPeople === 'not_refunded') for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and (fee_refund_id, part_refund_id) is not distinct from (${s.feeRefundId}::uuid, ${s.partRefundId}::uuid)`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
     return seen;
   }
   /** a dispute nobody has decided on: more than what was there when a person said to go on (disputes_ok) */
@@ -154,6 +158,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     let asked, go; try { [go] = await again(() => { asked = Date.now(); return worker`select * from pay.begin_refund(${s.id})`; }); } catch (e) { if (!clashed(e)) throw e; return later(s, 1, codeOf(e)); }   // nobody has been asked yet
     const { step, attempt } = go;   // attempt: which sending this one is. Another may begin while it is on its way
     if (step === 'stopped' || step === 'paused') return later(s, 300, step);
+    if (step === 'waiting') return later(s, 30, step);   // another refund of this payment is on its way, and the provider takes one at a time
     if (!step.startsWith('go')) return onQueued();
     let got = null, wrong = null;
     try { got = await pay.refund({ chargeId: c.chargeId, amount: Number(s.amount), refundId: s.id, key: s.idemKey, asked }); } catch (e) { wrong = e; }
@@ -228,16 +233,19 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   }
 
   /* ---------- the traveller ---------- */
-  /** one email and one line in the bell when the provider has said yes to all of it that it will be asked for: two payments of one booking are told of together */
-  const untold = () => worker`select distinct on (coalesce(s.fee_refund_id, s.id)) s.id, s.fee_refund_id, s.booking_id, b.customer_id from pay.fee_refund_sends s join booking.bookings b on b.id = s.booking_id
-    where s.status = 'succeeded' and s.told_at is null and (s.fee_refund_id is null or not exists (select 1 from pay.refund_items i where i.fee_refund_id = s.fee_refund_id and i.state = 'going')) limit 50`;
+  /** one email and one line in the bell when the provider has said yes to all of it that it will be asked for: two payments of one booking are told of together,
+      each difference of new dates by itself */
+  const untold = () => worker`select distinct on (coalesce(s.fee_refund_id, s.part_refund_id, s.id)) s.id, s.fee_refund_id, s.part_refund_id, s.booking_id, b.customer_id from pay.fee_refund_sends s join booking.bookings b on b.id = s.booking_id
+    where s.status = 'succeeded' and s.told_at is null and (s.fee_refund_id is null or not exists (select 1 from pay.refund_items i where i.fee_refund_id = s.fee_refund_id and i.state = 'going'))
+      and (s.part_refund_id is null or not exists (select 1 from pay.refund_items i where i.part_refund_id = s.part_refund_id and i.state = 'going')) limit 50`;
   const tell = async () => {
     for (const u of await untold()) {
+      const these = (tx) => (u.feeRefundId ? tx`fee_refund_id = ${u.feeRefundId}` : u.partRefundId ? tx`part_refund_id = ${u.partRefundId}` : tx`id = ${u.id}`);
       const did = await again(() => withCtx(worker, { userId: u.customerId }, async (tx) => {
-        await tx`select pg_advisory_xact_lock(hashtextextended('refund-told:' || ${u.feeRefundId ?? u.id}, 0))`;
-        await tx`select pay.lock_money(array(select id from pay.fee_refund_sends where status = 'succeeded' and told_at is null and ${u.feeRefundId ? tx`fee_refund_id = ${u.feeRefundId}` : tx`id = ${u.id}`}))`;
-        const rows = await tx`update pay.fee_refund_sends set told_at = clock_timestamp() where status = 'succeeded' and told_at is null and ${u.feeRefundId ? tx`fee_refund_id = ${u.feeRefundId}` : tx`id = ${u.id}`} returning amount`;
-        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0) });
+        await tx`select pg_advisory_xact_lock(hashtextextended('refund-told:' || ${u.feeRefundId ?? u.partRefundId ?? u.id}, 0))`;
+        await tx`select pay.lock_money(array(select id from pay.fee_refund_sends where status = 'succeeded' and told_at is null and ${these(tx)}))`;
+        const rows = await tx`update pay.fee_refund_sends set told_at = clock_timestamp() where status = 'succeeded' and told_at is null and ${these(tx)} returning amount`;
+        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0), part: !!u.partRefundId });
         return rows.length;
       }));
       if (did) onQueued();

@@ -7,8 +7,9 @@
    existed and never gets one.
    Changing the dates (3.3, 0094, 0095): the fee is worked out again from the new base, on the kept terms, and compared with what was
    really paid (paid_amount), never with the last amount worked out (fee_amount): booking.fee_change says what is due. Less than
-   change_threshold is not collected; from it on the change waits for the payment (lib/date-change.js). Less than was paid, for as many
-   days or more: the traveller may take the new dates and leave the difference (spare; booking.keep_fee, 0114). What was paid stays the fee.
+   change_threshold is not collected; from it on the change waits for the payment (lib/date-change.js). Less than was paid: the difference
+   goes back to the card it was paid with (partRefund; booking.refund_part, 0143), and the fee is the new one. Not enough of it was paid by card,
+   or three times already: for as many days or more the traveller may take the new dates and leave the difference (spare; booking.keep_fee, 0114). What was paid stays the fee.
    Shops never see it (RLS), and nobody outside the team sees a rate: answers carry baht only (feeOut).
    Money is in satang. The formula is in src/data/booking-fee.js (the sample data uses the same file). The table's CHECKs hold the same formula, so an amount that disagrees cannot be saved. */
 
@@ -51,6 +52,8 @@ const termsOf = (row) => ({ rate: row.rate, min: row.minAmount, round: row.round
     0094). spare: what is not given back of it if they take the dates as they are, 0 when there is
     no choice to make (0114). A booking moved to a cheaper shop has one only when the dates make it lower still */
 export const feeChange = async (tx, bookingId, base) => (await tx`select fee, paid, due, lower, spare from booking.fee_change(${bookingId}, ${base})`)[0] ?? null;
+/** how much of what was paid goes back to the card for a new base (satang). 0: not lower, or part of it cannot be given back (booking.part_refund, 0143) */
+export const partRefund = async (tx, bookingId, base) => Number((await tx`select booking.part_refund(${bookingId}, ${base}) as n`)[0].n);
 const COLUMNS = (tx) => tx`base_amount, rate, min_amount, round_baht, repeat_discount, discount_reason, applied_rate, fee_amount, vat_registered, vat_amount, net_amount,
   expires_at, paid_at, paid_amount, paid_via, greatest(0, extract(epoch from expires_at - clock_timestamp()))::float8 as left_seconds`;
 
@@ -75,10 +78,11 @@ export async function feeOfBooking(tx, b) {
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation, and where it is (0122): sent, going, or held by the team. No state: it was only pretended */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
   const [back] = ended ? await tx`select amount, pay.refund_state(${b.id}) as state from booking.fee_refunds where booking_id = ${b.id}` : [];
+  const [{ given }] = await tx`select pay.part_state(${b.id}) as given`;   // given back for new dates that cost less, each time by itself (0143)
   const [{ money, linked }] = await tx`select (select jsonb_build_object('checking', bool_or((m ->> 'checking')::boolean), 'returning', sum((m ->> 'returning')::bigint), 'returned', sum((m ->> 'returned')::bigint), 'held', sum((m ->> 'held')::bigint))
       from (select pay.fee_money(x.id) as m from booking.bookings x where x.id = ${b.id} or x.rental_id = ${b.id}) s where m is not null having count(*) > 0) as money, exists (select 1 from pay.fee_links where booking_id = ${b.id} and change_id is null and status <> 'failed') as linked`;   // money that came in and is not used for this booking (0121), or for days added to it: the bell and the email tell of those by this number
   if (linked && feePayment) feePayment.linked = true;   // they were given a way to pay: "nothing was charged" is not ours to say any more
-  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }),
+  return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }), ...(given && { feePartRefunds: given }),
     ...(ended && { feeRefund: { amount: back?.amount ?? 0, ...back?.state } }) };
 }
 

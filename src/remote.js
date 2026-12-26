@@ -257,6 +257,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     freeUntilNow: b.dateChange.freeUntilNow } : null,
   refundAt: b.feeRefund?.sent != null ? { sent: baht(b.feeRefund.sent), going: baht(b.feeRefund.going), held: baht(b.feeRefund.held) } : null,   // where it is by now (0122); null: only pretended
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
+  feeParts: (b.feePartRefunds || []).map((x) => ({ amount: baht(x.amount), sent: baht(x.sent), going: baht(x.going), held: baht(x.held) })),   // given back to the card for new dates that cost less, each time by itself (0143)
   freeCancelUntil: b.freeCancelUntil,
   bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feeSaved: b.bookingFee ? baht(b.bookingFee.saved) : 0,   // payTotalOf (booking-status.js) is the rent with it
   feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088

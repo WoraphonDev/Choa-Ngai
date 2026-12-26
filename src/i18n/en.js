@@ -2047,6 +2047,12 @@ export default {
   /* more days while the bikes are out (0099) */
   'ค่าจองของวันที่จองต่อ (จ่ายแล้ว)': 'Booking fee for those days (paid)',
   /* 26 Dec 2026: a lower fee on new dates, free cancellation after a move */
+  /* paid by card: the difference goes back to it */
+  'ค่าจองใหม่': 'New booking fee',
+  'จ่ายไว้แล้ว {paid}': '{paid} already paid',
+  'คืน {amount} เข้าบัตรที่คุณจ่าย': '{amount} goes back to the card you paid with',
+  'เปลี่ยนวันที่แล้ว กำลังคืน {amount} เข้าบัตรที่คุณจ่าย': 'Dates changed. We are refunding {amount} to the card you paid with',
+  'ส่วนต่างค่าจองจากการเปลี่ยนวัน': 'Booking fee difference from your new dates',
   'เลื่อนวันเลย': 'Change the dates now',
   'ยกเลิกแล้วจองใหม่': 'Cancel and book again',
   'ค่าจอง {paid} ที่จ่ายแล้วคงเดิม ไม่คืนส่วนต่าง {spare}': 'The {paid} booking fee you paid stays as it is. The {spare} difference is not refunded',
