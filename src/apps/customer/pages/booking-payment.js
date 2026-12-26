@@ -30,13 +30,14 @@ const toPayHTML = (d) => { const saved = d.bookingFee.saved / 100; return `<div 
 /** facts, phase: pay-state.js, of a booking that was given a way to pay at the provider */
 export function heldHTML(d, { facts: known = null, phase = null } = {}) {
   const shop = (LANG === 'en' && d.shop.nameEn) || d.shop.nameTh, f = d.feePayment, bikes = d.items.map((i) => `${i.quantity} × ${esc(i.modelName)}`).join(', ');
+  const canPay = d.status === 'awaiting_payment' && phase !== 'review' && !!(d.simulate || d.payHere);   // there is a button to pay with: only then does the page say "pay now"
   const facts = `<dl class="cn-kv">
       <div><dt>${T('หมายเลขการจอง')}</dt><dd class="cn-mono">${esc(d.refNo)}</dd></div>
       <div><dt>${T('ร้าน')}</dt><dd>${esc(shop)}</dd></div>
       <div><dt>${T('รถ')}</dt><dd>${bikes} · ${daysText(d.rentalDays)}</dd></div>
       ${d.partOf ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(d.partOf.ref)}</dd></div><div><dt>${T('เริ่มวันที่ต่อ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd><b>${atTh(d.returnAt)} ${T('น.')}</b></dd></div>` : `<div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถ')}</dt><dd>${atTh(d.returnAt)} ${T('น.')}</dd></div>`}
       ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}</dl>
-    ${d.status === 'awaiting_payment' && phase !== 'review' ? toPayHTML(d) : `<div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { paid: f.status === 'paid', money: bahtExact })
+    ${canPay ? toPayHTML(d) : `<div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { money: bahtExact, ...(f.status === 'paid' ? { paid: true } : { rent: T('ค่าเช่า'), feeWord: T('ค่าจอง') }) })
     : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}
       </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`}`;
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
