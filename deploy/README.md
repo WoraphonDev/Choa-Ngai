@@ -264,6 +264,8 @@ docker compose exec -T db psql -U postgres -d chounngang -c "select version, fil
    docker compose exec -T db psql -U postgres -d chounngang -c "select to_regclass('booking.plus_terms') as a_table, to_regprocedure('booking.find_booking_added(text, text)') as a_function"
    ```
 
+   ข้อความที่พิมพ์มีแค่จุดที่ผิด ไม่มีข้อมูลในแถว ถ้าต้องการดูแถวที่ขัดเงื่อนไข ให้ถามในฐานข้อมูลเอง
+
    ERROR เป็น `deadlock detected` แปลว่าไฟล์นั้นยังไม่ลง และลองครบ 5 ครั้งแล้ว ตรวจว่า `api` กับ `admin` หยุดอยู่ แล้ว `docker compose up -d` ใหม่
 
    ERROR แบบอื่น หรือของชิ้นสุดท้ายไม่มี แปลว่าไฟล์นั้นยังไม่ลง **ห้ามใส่แถวเอง** แก้สาเหตุแล้วรันใหม่

@@ -30,22 +30,28 @@ else
   applied=""
 fi
 
+# what psql said, a line at a time: which file and line, the error, and what it is about. Never the row it was at (DETAIL, CONTEXT and what
+# follows them), which is what people typed: that is left in the database
+SAFE='^(psql:|LINE [0-9]+: |HINT:|LOCATION:|SCHEMA NAME:|TABLE NAME:|COLUMN NAME:|CONSTRAINT NAME:)'
+safe() { printf '%s\n' "$1" | grep -E "$SAFE" || true; }
+
 # one file, all of it or none. 40P01: PostgreSQL ended it to let someone else's transaction through, and nothing of it is left
 run_file() {
   try=1
   while :; do
     if said=$($PSQL -v VERBOSITY=verbose -1 -f "$1" 2>&1); then
-      [ -z "$said" ] || echo "$said"
+      safe "$said"
       return 0
     fi
-    echo "$said" >&2
-    if ! echo "$said" | grep -q 'ERROR: *40P01'; then break; fi
+    safe "$said" >&2
+    if ! printf '%s\n' "$said" | grep -Eq '^psql:[^:]*:[0-9]*: ERROR: *40P01: '; then break; fi
     if [ "$try" -ge 5 ]; then echo "deadlock detected $try times" >&2; break; fi
     echo "$2: deadlock detected, nothing of it was kept, running it again ($((try + 1)) of 5)" >&2
     sleep "${RETRY_WAIT:-$try}"
     try=$((try + 1))
   done
   echo "stopped at migration $2" >&2
+  echo "the details of the rows are left out here: look in the database itself" >&2
   return 1
 }
 
