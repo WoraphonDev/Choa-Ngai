@@ -147,7 +147,7 @@ resend.com › Domains › Add domain (ใช้ subdomain เช่น `mail.�
 # รหัสผ่านฐานข้อมูล 4 ตัว (ไม่ซ้ำกัน)
 for k in DB_OWNER_PASSWORD DB_API_PASSWORD DB_WORKER_PASSWORD DB_ADMIN_PASSWORD; do sed -i "s|^$k=.*|$k=$(openssl rand -hex 24)|" .env; done
 # กุญแจของระบบ (ห้ามเปลี่ยนหลังเปิดใช้)
-for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY; do sed -i "s|^$k=.*|$k=$(openssl rand -base64 32)|" .env; done
+for k in BETTER_AUTH_SECRET PMS_SECRET_KEY PIN_HASH_KEY PAYOUT_SECRET_KEY; do sed -i "s|^$k=.*|$k=$(openssl rand -base64 32)|" .env; done
 ```
 แทน `example.com` ทุกที่ด้วยโดเมนจริง:
 - `SITE_HOST`, `ADMIN_HOST`, `PARTNER_HOST`, `PUBLIC_URL`, `BETTER_AUTH_URL`, `ADMIN_URL`, `PARTNER_URL`, `TRUSTED_ORIGINS`

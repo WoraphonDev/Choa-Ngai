@@ -90,6 +90,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}   # must be set in deploy/.env (2: Cloudflare and Caddy): in production the API does not start without it
       PMS_SECRET_KEY: ${PMS_SECRET_KEY:-}
       PIN_HASH_KEY: ${PIN_HASH_KEY:-}
+      PAYOUT_SECRET_KEY: ${PAYOUT_SECRET_KEY:-}   # bank accounts for refunds the team transfers: sealed here, opened in the back office
       STORAGE: ${STORAGE:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-}
@@ -144,6 +145,7 @@ services:
       SITE_KIND: ${SITE_KIND:-}   # trial: a machine set up as the real one, with no real money (server/lib/site-kind.js)
       DEV_LOGIN: ${DEV_LOGIN:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      PAYOUT_SECRET_KEY: ${PAYOUT_SECRET_KEY:-}   # the same as the API's: opens the account a refund is transferred to
       ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in deploy/.env}   # the back office's own address and sign-in: in production neither server starts without it
       ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
       TRUST_PROXY: ${TRUST_PROXY:-}   # the same number as the api's: the address kept in the team's history. It does not start without it either

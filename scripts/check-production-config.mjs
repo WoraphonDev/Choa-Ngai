@@ -69,6 +69,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
       if (url && url.hostname !== rp && !url.hostname.endsWith('.' + rp)) errors.push(`PASSKEY_RP_ID must cover ${name}`);
     }
   }
+  payoutSecret(env, errors, warnings);
   storage(env, errors, httpsUrl, requireValue);
   if (env.RESEND_API_KEY && !env.MAIL_FROM?.trim()) errors.push('MAIL_FROM is required when RESEND_API_KEY is configured');
   if (!env.RESEND_API_KEY) warnings.push('Email delivery needs RESEND_API_KEY and MAIL_FROM');
@@ -135,6 +136,14 @@ function proxies(env, errors) {
   if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and Caddy)');
 }
 
+/* the accounts travellers give for refunds the team transfers (server/pay/payout-secret.js): the same key in both containers, and no other's */
+function payoutSecret(env, errors, warnings) {
+  const key = env.PAYOUT_SECRET_KEY?.trim();
+  if (!key) { warnings.push('PAYOUT_SECRET_KEY is not set: no bank account can be taken for a refund that the team transfers. It must be set before real payments are taken'); return; }
+  if (Buffer.from(key, 'base64').length !== 32) errors.push('PAYOUT_SECRET_KEY must decode to 32 bytes');
+  if ([env.PMS_SECRET_KEY, env.PIN_HASH_KEY, env.BETTER_AUTH_SECRET].some((x) => x?.trim() === key)) errors.push('PAYOUT_SECRET_KEY must be a key of its own');
+}
+
 /* where files go. Both containers get the same buckets, each with a key of its own: the back office's is ADMIN_S3_* in
    deploy/.env and S3_* inside its container, so a missing one is named both ways there */
 function storage(env, errors, httpsUrl, requireValue, { backOffice = false } = {}) {
@@ -167,6 +176,7 @@ function stripe(env, errors, pairs) {
 
 /* the back office: its own database login, its session length, money keys and the invoice PDF settings */
 function adminChecks(env, errors, warnings, httpsUrl, requireValue, { urls = true } = {}) {
+  if (urls) payoutSecret(env, errors, warnings);   // not twice, when all of deploy/.env is looked at
   if (urls) {
     if (env.NODE_ENV !== 'production') errors.push('NODE_ENV must be production');
     if (env.DEV_LOGIN === '1') errors.push('DEV_LOGIN must be off');

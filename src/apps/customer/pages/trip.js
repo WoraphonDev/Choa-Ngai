@@ -28,15 +28,19 @@ import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
 import { settled, tellDates } from '../pay-settled.js';
 import { MY_BOOKINGS, noteBy, offNote } from '../../../note.js';
-import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, notOpened, offLine, partRefundTime, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, goPay, handSays, handTime, howLine, moneyBox, nextLook, notOpened, offLine, partRefundTime, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
 import { FIX_WORDS, draftDoc, openTaxForm } from '../tax-form.js';
+import { openPayout, payoutBox } from '../payout.js';
 
+/** which way it goes back, each by its amount when there is more than one (C-1361, C-1392) */
+const wayBack = ({ refund, hand, pretend }) => { const same = refund - hand - pretend, one = [same, hand, pretend].filter((x) => x > 0).length < 2;
+  return ` · ${[same > 0 && (one ? T('คืนเข้าช่องทางที่จ่าย') : T('{amount} คืนเข้าช่องทางที่จ่าย', { amount: bahtExact(same) })), handSays(hand, one), pretend > 0 && T('{amount} จำลอง ไม่มีเงินจริง', { amount: bahtExact(pretend) })].filter(Boolean).join(' · ')}`; };
 /** what cancelling does with the money, for the button and the question before it (cancelTerms) → HTML lines */
-const cancelSays = ({ paid, refund, fee }) => [
-  paid ? (refund ? T('<b>ค่าจอง {amount} ต้องคืนให้คุณเต็มจำนวน</b>', { amount: bahtExact(refund) }) : T('<b>ไม่คืนค่าจอง {amount}</b> เพราะพ้นเวลายกเลิกฟรีแล้ว', { amount: bahtExact(paid) })) : '',
+const cancelSays = ({ paid, refund, fee, hand = 0, pretend = 0 }) => [
+  paid ? (refund ? T('<b>ค่าจอง {amount} ต้องคืนให้คุณเต็มจำนวน</b>', { amount: bahtExact(refund) }) + (store.remote ? wayBack({ refund, hand, pretend }) : '') : T('<b>ไม่คืนค่าจอง {amount}</b> เพราะพ้นเวลายกเลิกฟรีแล้ว', { amount: bahtExact(paid) })) : '',
   fee ? `<b>${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: baht(fee) })}</b>` : paid ? '' : T('<b>ยกเลิกฟรี</b> ไม่มีค่าใช้จ่าย'),
 ].filter(Boolean);
 /** why its dates cannot change, in words under the button ('' when they can): a faded button alone does not say (ลค-26) */
@@ -67,6 +71,9 @@ const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund && b.refundAt 
 
 /** new dates that made the booking fee less (0143): what of the difference went back to the card, each time by itself. What is paid above is without it */
 const partBack = (b) => (b.feeParts || []).map(refundLine).filter(Boolean).map((x) => `<p class="cn-small" data-partback>${T('ส่วนต่างค่าจองจากการเปลี่ยนวัน')}: ${x}</p>`).join('');
+
+/** to the shop, to book again; to their bookings instead while money for this one is being looked for or looked at: they might pay twice */
+const againHTML = (b, variant = '') => (b.feeMoney?.checking ? `<a class="gk-btn gk-btn--block${variant && ` gk-btn--${variant}`}" href="#/trips">${T('ดูการจองของฉัน')}</a>` : C.btn(T('จองร้านนี้อีกครั้ง'), { variant, icon: 'refresh', block: true, attrs: 'data-act="again"' }));
 
 const current = (route) => store.booking(route?.params?.id || ''), tried = new Set();
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */
@@ -199,6 +206,7 @@ const tripPage = {
     <div data-moneybox>${moneyBox(b.feeMoney)}</div>
     ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} ${b.movedTo ? ` · ${T('ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่')}` : b.fee || b.feeRefund == null ? ` · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}` : ''}${b.feeRefund != null ? ` · ${refundSays(b)}` : ''}</span></div>` : ''}
     ${b.status === 'noshow' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('ร้านแจ้งว่าคุณไม่ได้มารับรถ')}</b> ${T('รถของการจองนี้กลับไปให้คนอื่นจองแล้ว ถ้าคิดว่าไม่ถูกต้อง ส่งข้อความถึงร้านได้')}${b.feeRefund != null ? ` · ${refundSays(b)}` : ''}</span></div>` : ''}
+    ${payoutBox(b.payout)}
     ${overbookingOf(b) ? `<div id="cn-ob" data-rise></div>${overbookingOf(b).late ? `<section class="gk-card cn-alts" data-rise><h2 class="cn-h3">${T('ร้านอื่นที่มีรถว่างวันเดียวกัน')}</h2>
       <p class="cn-muted">${T('{dates} · ย้ายไปร้านใหม่ไม่เสียค่าจองเพิ่ม จ่ายค่าเช่าตามราคาร้านใหม่', { dates: `${dShort(b.from)} – ${dShort(b.to)}` })}</p><div class="cn-alts__list" data-alts><p class="cn-loading">${T('กำลังหาร้านที่มีรถว่าง…')}</p></div></section>` : ''}` : ''}
     <div class="gk-card cn-track" data-rise><div class="cn-track__head">${C.tag(label, tone)}${when(b) ? `<b>${when(b)}</b>` : ''}<span id="cn-pmsstate">${pmsChip(b)}</span></div><div id="cn-tracker"></div></div>
@@ -237,7 +245,7 @@ const tripPage = {
       </div>
 
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small>${b.feeMoney?.checking ? `<b>${esc(shop.name)}</b>` : `<a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a>`}<small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
           ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div>
           ${reachCard({ phone: b.shopPhone, contact: b.shopContact }, { chat: `<a class="gk-btn gk-btn--sm" href="#/messages/${esc(shop.id)}">${T('ส่งข้อความถึงร้าน')}</a>` })}${active ? `<p class="cn-reach__safe">${icon('lock')}<span>${esc(safePay())}</span></p>` : ''}</div>
         <div class="gk-card cn-money">
@@ -266,8 +274,8 @@ const tripPage = {
         </div>` : ''}
         ${b.status === 'done' && !b.partOf ? `<div class="gk-card cn-manage"><b class="cn-bsum__title">${b.review ? T('รีวิวของคุณ') : T('การเช่าครั้งนี้เป็นอย่างไร')}</b>
           ${b.review ? `<div class="cn-myrev"><span class="cn-score__n">${b.review.score.toFixed(1)}</span><p>${esc(b.review.text || T('ไม่มีข้อความ'))}</p></div>` : !reviewOpen(b) ? `<p class="cn-muted">${T('รีวิวได้ภายใน {n} วันหลังคืนรถ การเช่านี้เลยกำหนดแล้ว', { n: REVIEW_DAYS })}</p>` : `<p class="cn-muted">${T('ให้คะแนน {shop} ช่วยให้นักเดินทางคนอื่นเลือกร้านได้ง่ายขึ้น', { shop: esc(shop.name) })}</p>${C.btn(T('เขียนรีวิว'), { variant: 'primary', icon: 'star', block: true, attrs: 'data-act="review"' })}`}
-          ${C.btn(T('จองร้านนี้อีกครั้ง'), { icon: 'refresh', block: true, attrs: 'data-act="again"' })}</div>` : ''}
-        ${b.status === 'cancelled' || b.status === 'noshow' ? `<div class="gk-card cn-manage">${C.btn(T('จองร้านนี้อีกครั้ง'), { variant: 'primary', icon: 'refresh', block: true, attrs: 'data-act="again"' })}${b.status === 'noshow' ? C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' }) : ''}</div>` : ''}
+          ${againHTML(b)}</div>` : ''}
+        ${b.status === 'cancelled' || b.status === 'noshow' ? `<div class="gk-card cn-manage">${againHTML(b, 'primary')}${b.status === 'noshow' ? C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' }) : ''}</div>` : ''}
       </aside>
     </div>`;
   },
@@ -351,12 +359,13 @@ const tripPage = {
     };
 
     const acts = {
+      payout: (btn) => openPayout(b, btn, async () => { await store.refreshBooking(b.id).catch(() => {}); redraw(); }),
       message: () => app.go(`messages/${shop.id}`),
       cancel: async (btn) => {
         const pt = await packageTripOf(b);   // a package's trip is cancelled with its bike (0027)
         const ask = (end, changed) => confirm({
           title: T('ยกเลิกการจองนี้?'), anchor: btn, danger: true, ok: T('ยกเลิกการจอง'), cancel: T('เก็บการจองไว้'),
-          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${changed ? `<p class="cn-warnline">${icon('alert')}${T('เงื่อนไขเปลี่ยนไปจากที่แสดงก่อนหน้า ยังไม่ได้ยกเลิก ตรวจแล้วยืนยันอีกครั้ง')}</p>` : ''}${cancelSays(end).join('<br>')}${end.refund ? refundTime() : ''}${end.fee && b.payNow > end.fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: baht(b.payNow - end.fee) })}` : ''}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
+          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${changed ? `<p class="cn-warnline">${icon('alert')}${T('เงื่อนไขเปลี่ยนไปจากที่แสดงก่อนหน้า ยังไม่ได้ยกเลิก ตรวจแล้วยืนยันอีกครั้ง')}</p>` : ''}${cancelSays(end).join('<br>')}${end.refund > (end.hand || 0) + (end.pretend || 0) ? refundTime() : ''}${end.hand ? handTime() : ''}${end.fee && b.payNow > end.fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: baht(b.payNow - end.fee) })}` : ''}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
         });
         let end = cancelTerms(b);
         if (!(await ask(end))) return;
@@ -373,8 +382,7 @@ const tripPage = {
                 if (!now) { keepAsking(b.id, redraw); return; }
               }
               if (e.code !== 'terms_changed') { toast(e.code === 'not_cancellable' ? T('การจองนี้ยกเลิกไม่ได้แล้ว') : errorText(e) || T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); redraw(); return; }
-              const t = e.body.terms; end = { paid: t.paid / 100, refund: t.refund / 100, fee: t.fee / 100 };
-              await store.refreshBooking(b.id).catch(() => {}); busy(false);
+              const t = e.body.terms; await store.refreshBooking(b.id).catch(() => {}); busy(false); end = { ...store.booking(b.id)?.cancelNow, paid: t.paid / 100, refund: t.refund / 100, fee: t.fee / 100 };
               if (!(await ask(end, true))) { redraw(); return; }
               again = true;
             }
@@ -678,7 +686,7 @@ function changeDates(b, shop, anchor, done, cancel) {
         sum.innerHTML = v.minDays ? `<p class="cn-warnline">${icon('alert')}${T('ร้านให้เช่าอย่างน้อย {minDays} วันในช่วงนี้', { minDays: Number(v.minDays) })}</p>` : v.closed ? `<p class="cn-warnline">${icon('alert')}${esc(closedText(v.closed))}</p>` : v.short ? `<p class="cn-warnline">${icon('alert')}${T('{model} ไม่ว่างในช่วง {from} – {to}', { model: esc(MODELS[v.short]?.name ?? v.short), from: dShort(next.from), to: dShort(next.to) })}</p>`
           : `<p><b>${dShort(next.from)} – ${dShort(next.to)}</b> · ${daysText(rentalDays(next.from, next.to, next.pick, next.drop))}</p>${v.keep ? '' : `<p>${T('ยอดรวมใหม่')} <b>${baht(pays)}</b>${v.same ? '' : diff ? ` <span class="${diff > 0 ? 'is-up' : 'is-down'}">(${diff > 0 ? T('เพิ่ม') : T('ลด')} ${baht(Math.abs(diff))})</span>` : T(' (เท่าเดิม)')}</p>`}${v.same || !v.paid || v.keep ? '' : `<p>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} <b>${baht(v.total)}</b></p>`}${v.same || !v.paid ? '' : v.keep ? `<p>${T('ค่าจองของวันใหม่น้อยกว่าที่จ่ายแล้ว เลือกได้ 2 ทาง')}</p><div data-ways></div>` : v.back
             /* paid by card: the difference goes back to it, and there is nothing to choose (0143) */
-            ? `<p data-newfee>${T('ค่าจองใหม่')} <b>${bahtExact(v.newFee)}</b> <span class="cn-muted">${T('จ่ายไว้แล้ว {paid}', { paid: bahtExact(v.paid) })}</span></p><p data-back><b>${T('คืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(v.back) })}</b></p>${partRefundTime()}` : v.lower
+            ? `<p data-newfee>${T('ค่าจองใหม่')} <b>${bahtExact(v.newFee)}</b> <span class="cn-muted">${T('จ่ายไว้แล้ว {paid}', { paid: bahtExact(v.paid) })}</span></p>${v.back > v.backByHand ? `<p data-back><b>${T('คืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(v.back - v.backByHand) })}</b></p>${partRefundTime()}` : ''}${v.backByHand ? `<p data-backhand><b>${T('ทีมงานจะโอนคืน {amount} เข้าบัญชีที่คุณใส่', { amount: bahtExact(v.backByHand) })}</b></p>${handTime()}` : ''}` : v.lower
             /* the part that was not paid by card cannot be given back by itself: what to do instead, and what that risks */
             ? `<p class="cn-warnline">${icon('alert')}<span>${T('ค่าจองของวันใหม่น้อยกว่า {paid} ที่จ่ายแล้ว จึงแก้การจองเดิมไม่ได้ ให้ยกเลิก (ค่าจองต้องคืนเต็มจำนวน) แล้วจองใหม่', { paid: bahtExact(v.paid) })} <b>${T('รถคันนี้อาจมีคนอื่นจองไปก่อน และราคาอาจเปลี่ยน')}</b></span></p>`
             : v.due ? `<p>${T('ส่วนต่างค่าจองที่ต้องจ่าย')} <b>${bahtExact(v.due)}</b></p><p class="cn-muted cn-small">${T('มีเวลาจ่ายไม่เกิน {n} นาที ระหว่างนั้นการจองเดิมยังอยู่ครบ', { n: SETTINGS['booking.hold_minutes'] })}</p>`
@@ -702,7 +710,7 @@ function changeDates(b, shop, anchor, done, cancel) {
           const old = b.pmsReservations || [], inPms = !store.remote && !!b.pmsStatus;
           const nb = await store.rebook(b.id, next, store.remote ? seen?.terms : false);   // changed at once, or (on the API) waiting for the rest of the booking fee
           if (inPms) { store.updateBooking(b.id, { pmsStatus: 'pending', pmsReservations: [], pmsShort: [] }); redeliver(b, old).catch(() => {}); }
-          close(); toast(nb?.dateChange ? T('กันวันใหม่ไว้แล้ว จ่ายส่วนต่างเพื่อเปลี่ยนวัน') : seen?.back ? T('เปลี่ยนวันที่แล้ว กำลังคืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(seen.back) }) : T('เปลี่ยนวันที่แล้ว ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); done();
+          close(); toast(nb?.dateChange ? T('กันวันใหม่ไว้แล้ว จ่ายส่วนต่างเพื่อเปลี่ยนวัน') : seen?.backByHand ? T('เปลี่ยนวันที่แล้ว ใส่บัญชีรับเงินคืนได้ที่หน้านี้') : seen?.back ? T('เปลี่ยนวันที่แล้ว กำลังคืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(seen.back) }) : T('เปลี่ยนวันที่แล้ว ร้านได้รับแจ้งเรียบร้อย'), { icon: 'calendar' }); done();
         } catch (e) {
           if (lost(e)) {
             const same = (x) => x && ['from', 'to', 'pick', 'drop'].every((k) => x[k] === next[k]), { now, done: went } = await askAgain(b.id, (x) => same(x) || same(x.dateChange));

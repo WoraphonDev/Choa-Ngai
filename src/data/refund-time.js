@@ -12,3 +12,9 @@ export const PART_REFUND_TIME = {
   zh: '款项将在 30–45 个工作日内退回银行卡，视银行而定',
   en: 'It reaches your card in 30–45 working days, depending on your bank',
 };
+/** what our team transfers to a bank account, as the provider can no longer send it back (3.15, 0148) */
+export const HAND_REFUND_TIME = {
+  th: 'ปกติทีมงานโอนภายใน 5 วันทำการหลังคุณใส่บัญชี ได้เงินครบทุกบาท เราออกค่าโอน บัญชีต่างประเทศ ธนาคารปลายทางอาจหักค่ารับโอนเอง',
+  zh: '通常在您填写账户后 5 个工作日内由我们的团队转账。我们承担转账费，您将收到全额；境外账户的收款银行可能自行收取入账费',
+  en: 'Our team usually transfers it within 5 working days after you add your account. You get the full amount and we pay the transfer fee. A bank abroad may charge its own fee to receive it',
+};
