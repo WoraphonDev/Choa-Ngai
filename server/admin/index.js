@@ -2,7 +2,7 @@
    A process of its own, as docs/FINANCE-PLAN.md asks: the customer and shop API (server/index.js) has no /api/admin, and
    this one has no sign-in, bookings or payments of its own. Signing in happens on the main API (/api/auth), with a passkey. */
 import { serve } from '@hono/node-server';
-import { connect } from '../db.js';
+import { connectFor } from '../db.js';
 import { createAdminApp } from './app.js';
 import { adminOriginFrom } from '../lib/admin-site.js';
 import { listenHost } from '../lib/listen-host.js';
@@ -19,7 +19,7 @@ adminOriginFrom(env);   // no ADMIN_URL in production: stop here rather than tak
 if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) throw new Error('BETTER_AUTH_SECRET must be set (32+ characters)');
 /* the API's storage, or stop here: nothing set in production, or STORAGE=s3 with a setting missing (lib/storage.js) */
 const storage = adminStorageFromEnv(env);
-const db = connect(env.DATABASE_ADMIN_URL, { max: 4 });
+const db = connectFor('admin', env.DATABASE_ADMIN_URL, { max: 4 });
 const app = createAdminApp({ db, secret: env.BETTER_AUTH_SECRET, devLogin, storage });
 const port = Number(env.ADMIN_PORT || 8789);
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`หลังบ้าน API ที่ http://localhost:${info.port}/api/admin${devLogin ? ' · DEV_LOGIN: ไม่บังคับ passkey' : ''}`));

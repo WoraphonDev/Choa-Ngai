@@ -163,8 +163,10 @@ export function createReminders({ worker, storage = null, log = console, every =
   async function runOnce() {
     let queued = 0;
     const st = await worker.begin((tx) => settingsOf(tx)), cutoff = st['booking.addons_cutoff_hours'];
+    /** one that fails holds up none of the others, and its turn comes again at the next pass */
+    const step = (name, fn) => worker.begin(fn).catch((e) => { log.error?.(`${name}:`, e.message); return 0; });
     for (const rule of RULES) {
-      queued += await worker.begin(async (tx) => {
+      queued += await step(`reminder ${rule.key}`, async (tx) => {
         const due = await tx`
           select b.id from booking.bookings b where b.rental_id is null and ${rule.due(tx, st)}   -- one rental, one reminder: at its first booking, which has the latest return (0100)
             and ${tx(rule.done)} is null
@@ -190,9 +192,9 @@ export function createReminders({ worker, storage = null, log = console, every =
         return n;
       });
     }
-    queued += await worker.begin((tx) => tourReminders(tx, batch, st));
-    queued += await worker.begin((tx) => bikePaperReminders(tx));
-    queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
+    queued += await step('trip reminders', (tx) => tourReminders(tx, batch, st));
+    queued += await step('bike papers', (tx) => bikePaperReminders(tx));
+    queued += await step('closing shops', (tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
     queued += await worker.begin((tx) => lateReturnReminders(tx, batch)).catch((e) => { log.error?.('late returns:', e.message); return 0; });   // the shop forgot to mark a bike as back (0087)
     const badges = await badgePass(worker).catch((e) => { log.error?.('badges:', e.message); return {}; });   // ป้ายร้านแนะนำ (0102): its emails go out with the rest
     queued += (badges.given || 0) + (badges.warned || 0) + (badges.ended || 0);

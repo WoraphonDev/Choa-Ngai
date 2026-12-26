@@ -138,23 +138,20 @@ export function accountRoutes(sql, worker) {
     parse(z.object({ confirm: z.literal('DELETE') }), await body(c));
     const uid = userId(c);
     needFresh(c);   // a sign-in in the last few minutes: not from a browser someone else got into (pentest round 2, M11)
-    await as(c, async (tx) => {
+    const [team] = await worker`select 1 from core.platform_staff where user_id = ${uid} and archived_at is null`;
+    await withCtx(worker, { userId: uid }, async (tx) => {   // all of it or none
+      /* the lock that booking (routes/customer.js) and a payment coming in (pay/settle.js) take: nothing is held or paid for by an account that is being closed */
+      await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
       /* a booking still being paid for and a trip still to go on count too: closed, nobody could cancel them any more, and the
          seats would stay taken (bug ลค-16). A trip whose day has passed does not: the shop may never mark who came */
       await checkIdle(tx, uid);
-      const [team] = await worker`select 1 from core.platform_staff where user_id = ${uid} and archived_at is null`;
       if (team) fail(409, 'staff_member');   // another admin takes them off the team first
-      const shops = await tx`select * from app.my_shops()`;
+      const shops = await tx`select s.slug from shop.shop_members m join shop.shops s on s.id = m.shop_id where m.user_id = ${uid} and m.archived_at is null and s.archived_at is null order by s.name_th`;
       if (shops.length) fail(409, 'shop_member', { shops: shops.map((s) => s.slug) });
       await tx`update core.saved_shops set archived_at = now() where user_id = ${uid} and archived_at is null`;
       /* the buyer's details of a tax invoice never issued go too; an issued one is the shop's paper and stays */
       await tx`update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
                 where b.id = coalesce(t.booking_id, t.later_booking_id) and b.customer_id = ${uid} and t.status <> 'issued' and t.archived_at is null`;
-    });
-    await worker.begin(async (tx) => {
-      /* once more, with the lock that booking (routes/customer.js) and a payment coming in (pay/settle.js) take: nothing is held or paid for by an account that is being closed */
-      await tx`select pg_advisory_xact_lock(hashtextextended('booking-open:' || ${uid}, 0))`;
-      await checkIdle(tx, uid);
       await tx`update core.users set email = ${`deleted-${uid}@deleted.invalid`}, phone = null, first_name = null, last_name = null,
                  display_name = 'บัญชีที่ปิดแล้ว', country_code = null, licence_type = null, marketing_opt_in = false,
                  email_reminders = false, email_review_requests = false, email_trip_ideas = false, email_messages = false, archived_at = now() where id = ${uid}`;

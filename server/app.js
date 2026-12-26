@@ -2,7 +2,7 @@
    one on a test database. */
 import { Hono } from 'hono';
 import { meRoutes, session } from './auth.js';
-import { ApiError, fromDb } from './lib/errors.js';
+import { answerTrouble } from './lib/trouble.js';
 import { accountRoutes } from './routes/account.js';
 import { adRequestRoutes } from './routes/ad-requests.js';
 import { applicationRoutes } from './routes/applications.js';
@@ -98,11 +98,6 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.route('/', seoRoutes(sql, { siteUrl, partnerUrl, template, storage, log }));
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
-  app.onError((e, c) => {
-    const err = e instanceof ApiError ? e : fromDb(e);
-    if (err) return c.json({ error: err.code, ...err.extra }, err.status);
-    log.error?.(e);
-    return c.json({ error: 'server_error' }, 500);
-  });
+  app.onError(answerTrouble(log));
   return app;
 }
