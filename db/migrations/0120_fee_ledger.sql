@@ -160,6 +160,7 @@ CREATE TABLE pay.fee_charges (
   provider text NOT NULL CHECK (provider IN ('beam')),
   mode text NOT NULL CHECK (mode IN ('mock', 'playground', 'live')),
   link_id uuid,
+  target_id uuid,
   charge_id text NOT NULL CHECK (charge_id ~ '^[A-Za-z0-9_-]{4,100}$'),
   amount bigint NOT NULL CHECK (amount > 0),
   method text NOT NULL CHECK (method ~ '^[A-Z_]{2,40}$'),
@@ -180,9 +181,10 @@ CREATE TABLE pay.fee_charges (
   CONSTRAINT fee_charges_id_mode UNIQUE (id, provider, mode),
   CONSTRAINT fee_charges_refund_within CHECK (refund_amount BETWEEN 0 AND amount),
   CONSTRAINT fee_charges_decided CHECK ((outcome = 'pending') = (decided_at IS NULL)),
+  CONSTRAINT fee_charges_target CHECK ((link_id IS NULL) = (target_id IS NULL)),
   CONSTRAINT fee_charges_applied CHECK (outcome <> 'applied' OR link_id IS NOT NULL)
 );
-CREATE UNIQUE INDEX fee_charges_one_applied ON pay.fee_charges (link_id) WHERE outcome = 'applied';
+CREATE UNIQUE INDEX fee_charges_one_applied ON pay.fee_charges (target_id) WHERE outcome = 'applied';   -- ข้ามลิงก์: ก้อนที่สองของการจองหรือคำขอเดียวกันใช้ไม่ได้ แม้ตัดสินพร้อมกัน
 CREATE INDEX fee_charges_link_idx ON pay.fee_charges (link_id);
 CREATE INDEX fee_charges_undecided_idx ON pay.fee_charges (created_at) WHERE outcome IN ('pending', 'review');
 COMMENT ON TABLE pay.fee_charges IS 'เงินที่เข้าสำเร็จ 1 ก้อน (0120) · ทุกก้อนจบที่ applied, refund หรือ review · ที่ยังไม่จบ: outcome in (pending, review) · ลูกค้าและร้านอ่านไม่ได้';
@@ -190,6 +192,7 @@ COMMENT ON COLUMN pay.fee_charges.id IS 'รหัสแถว (uuidv7)';
 COMMENT ON COLUMN pay.fee_charges.provider IS 'ผู้ให้บริการรับเงิน';
 COMMENT ON COLUMN pay.fee_charges.mode IS 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา';
 COMMENT ON COLUMN pay.fee_charges.link_id IS 'ลิงก์ที่จ่าย · Null = จับคู่กับลิงก์ของเราไม่ได้ ต้องให้คนตรวจ';
+COMMENT ON COLUMN pay.fee_charges.target_id IS 'จ่ายเพื่ออะไร: คำขอเลื่อนวัน หรือการจอง (ค่าจองหรือส่วนที่เกิน) ของลิงก์ · ฐานข้อมูลตั้งเอง · ใช้ได้ (applied) 1 ก้อนต่อเป้าหมาย';
 COMMENT ON COLUMN pay.fee_charges.charge_id IS 'เลขรายการจ่ายของผู้ให้บริการ ใช้อ้างตอนคืนเงิน';
 COMMENT ON COLUMN pay.fee_charges.amount IS 'ยอดที่เข้า (สตางค์)';
 COMMENT ON COLUMN pay.fee_charges.method IS 'ช่องทางจ่าย เช่น CARD, QR_PROMPT_PAY · ใช้ดูว่าคืนบางส่วนได้ไหม';
@@ -211,6 +214,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.refund_amount <> 0 OR NEW.decided_at IS NOT NULL OR NEW.outcome_reason IS NOT NULL OR NEW.charged_back_at IS NOT NULL THEN RAISE EXCEPTION 'money_first_status' USING ERRCODE = '42501'; END IF;
+    NEW.target_id := (SELECT coalesce(l.change_id, l.booking_id) FROM pay.fee_links l WHERE l.id = NEW.link_id);
     RETURN NEW;
   END IF;
   IF NEW.outcome = OLD.outcome THEN
@@ -221,17 +225,18 @@ BEGIN
   NEW.decided_at := clock_timestamp();
   RETURN NEW;
 END $$;
-COMMENT ON FUNCTION pay.charge_rules() IS 'เงินที่เข้า: ใช้กับการจองได้เมื่อยอดตรงกับลิงก์ และจดเวลาที่ตัดสิน (0120)';
-/* บอกว่าคืน ต้องมีรายการคืนครบทั้งก้อนในธุรกรรมเดียวกัน: ไม่มีเงินที่ถูกบอกว่าคืนแต่ไม่มีใครส่ง */
+COMMENT ON FUNCTION pay.charge_rules() IS 'เงินที่เข้า: ใช้กับการจองได้เมื่อยอดตรงกับลิงก์ และจดเวลาที่ตัดสินกับเป้าหมายของเงิน (0120)';
+/* บอกว่าคืน ต้องมีรายการคืนที่ยังไม่ล้มเหลวและไม่ถูกยกเลิกครบทั้งก้อนเสมอ ตรวจเมื่อ commit ทุกครั้งที่ผลหรือยอดคืนของก้อนเปลี่ยน: ไม่มีเงินที่ถูกบอกว่าคืนแต่ไม่มีใครส่ง
+   ยกเลิกหรือล้มเหลวแล้วต้องสร้างรายการใหม่ในธุรกรรมเดียวกัน · ก้อนที่ลูกค้าโต้แย้งกับธนาคารแล้วไม่ต้องมี เพราะคืนซ้ำไม่ได้ */
 CREATE FUNCTION pay.refund_planned() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pay.fee_charges c WHERE c.id = NEW.id AND c.amount <> (SELECT coalesce(sum(s.amount), 0) FROM pay.fee_refund_sends s WHERE s.fee_charge_id = c.id AND s.retry_of IS NULL AND s.status <> 'cancelled')) THEN
+  IF EXISTS (SELECT 1 FROM pay.fee_charges c WHERE c.id = NEW.id AND c.outcome = 'refund' AND c.charged_back_at IS NULL AND c.refund_amount <> c.amount) THEN
     RAISE EXCEPTION 'refund_not_planned' USING ERRCODE = '23514';
   END IF;
   RETURN NULL;
 END $$;
-COMMENT ON FUNCTION pay.refund_planned() IS 'เงินที่ตัดสินว่าคืน ต้องมีรายการคืนครบทั้งก้อนเมื่อ commit (0120)';
+COMMENT ON FUNCTION pay.refund_planned() IS 'เงินที่ตัดสินว่าคืน ต้องมีรายการคืนที่ยังใช้ได้ครบทั้งก้อนทุกครั้งที่ commit (0120)';
 CREATE TRIGGER fee_charges_1_guard BEFORE INSERT OR UPDATE ON pay.fee_charges FOR EACH ROW EXECUTE FUNCTION pay.guard_row(
   'outcome_reason', 'charged_back_at', 'refund_amount', 'outcome', 'pending', 'pending>applied pending>refund pending>review review>applied review>refund');
 CREATE TRIGGER fee_charges_2_rules BEFORE INSERT OR UPDATE ON pay.fee_charges FOR EACH ROW EXECUTE FUNCTION pay.charge_rules();
@@ -447,8 +452,8 @@ CREATE TRIGGER fee_refund_sends_1_guard BEFORE INSERT OR UPDATE ON pay.fee_refun
 CREATE TRIGGER fee_refund_sends_2_rules BEFORE INSERT ON pay.fee_refund_sends FOR EACH ROW EXECUTE FUNCTION pay.refund_rules();
 CREATE TRIGGER fee_refund_sends_2_steps BEFORE UPDATE OF status ON pay.fee_refund_sends FOR EACH ROW WHEN (OLD.status <> NEW.status) EXECUTE FUNCTION pay.refund_steps();
 CREATE TRIGGER fee_refund_sends_touch BEFORE UPDATE ON pay.fee_refund_sends FOR EACH ROW EXECUTE FUNCTION sys.touch_row();
-CREATE CONSTRAINT TRIGGER fee_charges_refund_planned AFTER UPDATE OF outcome ON pay.fee_charges DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  WHEN (NEW.outcome = 'refund' AND OLD.outcome <> 'refund') EXECUTE FUNCTION pay.refund_planned();
+CREATE CONSTRAINT TRIGGER fee_charges_refund_planned AFTER UPDATE OF outcome, refund_amount ON pay.fee_charges DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (NEW.outcome = 'refund') EXECUTE FUNCTION pay.refund_planned();
 
 /* จองยอดของวันให้การคืน 1 รายการ เรียกก่อนส่ง → ready (ส่งได้) · needs_approval (ทำให้เกินเพดาน) · หรือสถานะปัจจุบันเมื่อไม่ได้รออยู่ (ไม่เปลี่ยนอะไร) · Null = ไม่มีรายการนี้
    ล็อกแถวของวันก่อนอ่านยอดและเพดาน · ที่จองไว้วันก่อนแต่ยังไม่ได้ส่ง ย้ายมานับวันนี้ · ลองใหม่แทนรายการที่ทีมงานอนุมัติแล้ว ใช้คำอนุมัติเดิม */

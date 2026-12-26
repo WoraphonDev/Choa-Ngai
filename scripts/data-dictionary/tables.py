@@ -1377,6 +1377,7 @@ table('pay', 'fee_charges', 'เงินที่เข้าสำเร็จ
       [F('provider', 'text', '', '', False, 'ผู้ให้บริการรับเงิน', values=['beam']),
        F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
        F('link_id', 'uuid', '', 'FK', True, 'ลิงก์ที่จ่าย · Null = จับคู่กับลิงก์ของเราไม่ได้ ต้องให้คนตรวจ', ref='pay.fee_links'),
+       F('target_id', 'uuid', '', '', True, 'จ่ายเพื่ออะไร: คำขอเลื่อนวัน หรือการจอง (ค่าจองหรือส่วนที่เกิน) ของลิงก์ · ฐานข้อมูลตั้งเอง · ใช้ได้ (applied) 1 ก้อนต่อเป้าหมาย'),
        F('charge_id', 'text', '', '', False, 'เลขรายการจ่ายของผู้ให้บริการ ใช้อ้างตอนคืนเงิน', check="charge_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
        F('amount', 'bigint', '', '', False, 'ยอดที่เข้า (สตางค์)', check='amount > 0', money=True),
        F('method', 'text', '', '', False, 'ช่องทางจ่าย เช่น CARD, QR_PROMPT_PAY · ใช้ดูว่าคืนบางส่วนได้ไหม', check="method ~ '^[A-Z_]{2,40}$'"),
@@ -1387,7 +1388,7 @@ table('pay', 'fee_charges', 'เงินที่เข้าสำเร็จ
        F('refund_amount', 'bigint', '', '', False, 'ยอดคืนรวมของก้อนนี้ (สตางค์) ไม่นับที่ล้มเหลวหรือยกเลิก · ไม่เกินยอดที่เข้า · ฐานข้อมูลปรับเองตามการคืน', default='0', money=True),
        F('charged_back_at', 'timestamptz', '', '', True, 'ลูกค้าโต้แย้งรายการกับธนาคารเมื่อ · มีค่าแล้วส่งคืนก้อนนี้ไม่ได้')],
       footer='std', uniques=[('provider', 'mode', 'charge_id'), ('id', 'provider', 'mode')],
-      checks=[('refund_within', 'refund_amount BETWEEN 0 AND amount', ''), ('decided', "(outcome = 'pending') = (decided_at IS NULL)", ''), ('applied', "outcome <> 'applied' OR link_id IS NOT NULL", '')],
+      checks=[('refund_within', 'refund_amount BETWEEN 0 AND amount', ''), ('decided', "(outcome = 'pending') = (decided_at IS NULL)", ''), ('target', '(link_id IS NULL) = (target_id IS NULL)', ''), ('applied', "outcome <> 'applied' OR link_id IS NOT NULL", '')],
       status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_charges_1_guard')
 

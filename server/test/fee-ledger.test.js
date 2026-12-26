@@ -9,7 +9,7 @@ import { day, SKIP, world } from './hold-world.js';
 import { rides } from './riding.js';
 
 let w, R, shop, was = {};
-before(async () => { if (SKIP) return; w = await world(); R = rides(w); shop = await R.shopAt(40, 250); for (const k of ['money.collect_on', 'money.send_on']) was[k] = await w.set(k, true); was['money.refund_day_cap'] = await w.set('money.refund_day_cap', 10000000); });
+before(async () => { if (SKIP) return; w = await world(); R = rides(w); shop = await R.shopAt(90, 250); for (const k of ['money.collect_on', 'money.send_on']) was[k] = await w.set(k, true); was['money.refund_day_cap'] = await w.set('money.refund_day_cap', 10000000); });
 after(async () => { for (const [k, v] of Object.entries(was)) await w.set(k, v); await w?.close(); });
 const T = (name, fn) => test(name, { skip: SKIP }, fn);
 
@@ -121,6 +121,32 @@ T('what is owed for a cancelled booking is planned from its own payments, moved 
   const a = await paid({}), z = await paid({}); await assert.rejects(send(a.c, z.b.id), code(RULE, /other_booking/)); await assert.rejects(send(a.c, null), code(RULE, /other_booking/));
   await w.owner`update booking.bookings set moved_to_booking_id = ${z.b.id} where id = ${a.b.id}`; const owed = await one(w.owner`insert into booking.fee_refunds (booking_id, amount, reason) values (${z.b.id}, ${a.c.amount}, 'shop') returning *`);
   await assert.rejects(send(a.c, a.b.id, { feeRefundId: owed.id }), code(RULE, /over_owed/), 'the decision is of the booking it was moved to'); await send(a.c, z.b.id, { feeRefundId: owed.id, reason: 'shop' }); await assert.rejects(send(z.c, z.b.id, { feeRefundId: owed.id, amount: 1 }), code(RULE, /over_owed/));
+});
+
+const asked = async (b, from = 60) => {   // new dates that cost more: a request waiting for the difference
+  const to = { from: day(from), to: day(from + 4), pick: '10:00', drop: '10:00' }, { totalAmount, due, freeEnds, keep } = (await w.api(`/bookings/${b.ref}/change-dates?${new URLSearchParams(to)}`, { token: b.who.token })).json;
+  const r = await w.api(`/bookings/${b.ref}/change-dates`, { token: b.who.token, method: 'POST', body: { ...to, expected: { totalAmount, due, freeEnds, keep } } }); assert.equal(r.status, 202, r.text); const ch = r.json.booking.dateChange; return { kind: 'dates', changeId: ch.id, amount: due, expiresAt: ch.expiresAt };
+};
+/** two links one after the other for the same thing, each paid */
+const paidTwice = async (b, over) => { const one1 = await link(b, over); await w.worker`update pay.fee_links set status = 'expired' where id = ${one1.id}`; const two = await link(b, over); return [await charge(one1), await charge(two)]; };
+T('paid on two links of one booking, or of one change of dates: the first decided is used, the other cannot be, and goes back whole', async () => {
+  const p = await held(); const first = await paidTwice(p); assert.equal((await w.pay(p.ref, p.who)).status, 200); const change = await asked(p);
+  for (const [a, b] of [first, await paidTwice(p, change)]) { await decide(b, 'applied'); await assert.rejects(decide(a, 'applied'), code(TWICE, /one_applied/)); await w.worker.begin(async (tx) => { await decide(a, 'refund', 'duplicate', tx); await send(a, p.id, { reason: 'duplicate' }, tx); }); assert.deepEqual([(await chargeNow(a)).outcome, (await chargeNow(b)).outcome], ['refund', 'applied']); }
+  const used2 = await w.owner`select target_id from pay.fee_charges c join pay.fee_links l on l.id = c.link_id where l.booking_id = ${p.id} and outcome = 'applied'`; assert.deepEqual(used2.map((x) => x.targetId).sort(), [p.id, change.changeId].sort(), 'the fee and the difference of one booking are both used');
+  await assert.rejects(w.worker`insert into pay.fee_charges ${w.worker({ provider: 'beam', mode: 'mock', linkId: first[0].linkId, targetId: randomUUID(), chargeId: num('ch'), amount: 1, method: 'CARD', paidAt: new Date() })}`, code(FIXED)); assert.equal((await charge({ ...(await one(w.owner`select * from pay.fee_links where id = ${first[0].linkId}`)) }, { targetId: randomUUID() }, w.owner)).targetId, p.id, 'what it was for is the database’s to say');
+});
+T('the two decided at the same moment, on two connections: one is used', async () => {
+  const p = await held(), first = await paidTwice(p); assert.equal((await w.pay(p.ref, p.who)).status, 200);
+  for (const two of [first, await paidTwice(p, await asked(p))]) { const r = await Promise.allSettled(two.map((c) => w.worker.begin(async (tx) => { await decide(c, 'applied', null, tx); await tx`select pg_sleep(0.3)`; }))); assert.deepEqual(r.map((x) => x.status).sort(), ['fulfilled', 'rejected']); code(TWICE, /one_applied/)(r.find((x) => x.status === 'rejected').reason); }
+});
+T('money said to go back always has all of it on its way: called off or failed, another takes its place in the same transaction', async () => {
+  const back = async () => { const b = await held(), c = await charge(await link(b)); let s; await w.worker.begin(async (tx) => { await decide(c, 'refund', 'late', tx); s = await send(c, b.id, { reason: 'late' }, tx); }); return { b, c, s }; };
+  const { b, c, s } = await back(); await assert.rejects(step(s, 'cancelled'), code(RULE, /refund_not_planned/)); assert.equal((await now(s)).status, 'planned');
+  let next; await w.worker.begin(async (tx) => { await step(s, 'cancelled', {}, tx); next = await send(c, b.id, { reason: 'late' }, tx); }); assert.deepEqual([(await now(s)).status, (await chargeNow(c)).refundAmount], ['cancelled', c.amount]);
+  await assert.rejects(w.worker.begin(async (tx) => { await step(next, 'cancelled', {}, tx); await send(c, b.id, { reason: 'late', amount: c.amount - 1 }, tx); }), code(RULE, /refund_not_planned/), 'and all of it');
+  await reserve(next); await step(next, 'sending'); await assert.rejects(step(next, 'failed'), code(RULE, /refund_not_planned/)); await w.worker.begin(async (tx) => { await step(next, 'failed', {}, tx); await send(c, b.id, { reason: 'late', retryOf: next.id }, tx); });
+  const [again] = await w.owner`select * from pay.fee_refund_sends where retry_of = ${next.id}`; await assert.rejects(step(again, 'cancelled'), code(RULE, /refund_not_planned/), 'the one that failed does not stand for it'); assert.equal((await chargeNow(c)).refundAmount, c.amount);
+  const x = await back(); await w.worker`update pay.fee_charges set charged_back_at = now() where id = ${x.c.id}`; await step(x.s, 'cancelled'); assert.deepEqual([(await now(x.s)).status, (await chargeNow(x.c)).refundAmount], ['cancelled', 0], 'taken back through the bank: nothing more to send');
 });
 
 /* ---------- 7: pretended payments ---------- */
