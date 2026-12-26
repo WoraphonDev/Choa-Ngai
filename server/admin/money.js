@@ -7,6 +7,7 @@
      POST /money/sends/:id/cannot          { reason }                  the provider confirmed that it never will: written down
      POST /money/sends/:id/manual          { reason }                  ... and then moved to those the team transfers itself. No way back
      POST /money/sends/:id/check           { reason, number? }         the provider is asked → 202 { check }. number: a refund found there; if it is this one's, done and whole, it is written down as sent back
+     POST /money/disputes/:id/done         { reason }                  disputed after it went back, or of no payment of ours: seen to. No money moves
      GET  /money/checks/:id                                            → { status: waiting | done | no_answer, outcome, disputes, refunds, unread, seen, checkedAt }
      POST /money/sends/:id/not-refunded    { check, reason }           no answer, or one that did not fit: it has not gone back, send it anew → { send, status }
      POST /money/sends/:id/close           { check, reason }           disputed: their bank has given it back, we do not → { send, status: closed | needs_approval }
@@ -45,6 +46,8 @@ export function mountMoney(r, { db, as: once, adminOnly, adminRisky }) {
     const [{ made }] = await tx`select pay.refund_anyway(${id}, ${x.check}, ${x.reason}) as made`, [s] = await tx`select cardinality(disputes_ok) > 0 as twice from pay.fee_refund_sends where id = ${made}`;
     return { ...await now(tx, made), mayPayTwice: s.twice };
   });
+
+  does('/money/disputes/:id/done', {}, async (tx, id, x) => { await tx`select pay.dispute_done(${id}, ${x.reason})`; return { dispute: id, status: 'decided' }; });
 
   r.get('/money/checks/:id', (c) => {
     adminOnly(c);

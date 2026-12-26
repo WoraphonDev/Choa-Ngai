@@ -10,9 +10,11 @@
    Every row is taken by moving its turn on (work_at, ask_at, next_attempt_at) with SKIP LOCKED: many copies share the work, and what a dead one
    had taken comes up again. One that fails waits longer each time, up to an hour, and the team hears of it: never given up, never in the way. */
 import { createBooks } from './books.js';
+import { hearDispute } from './disputes.js';
 import { STUCK, LEASE, codeOf, createLinks, tellTeam, waitFor } from './links.js';
 import { createRefunds } from './refunds.js';
 import { linkOf, settle } from './settle.js';
+import { TAKEN_BACK } from './webhook.js';
 
 const MIN = 60, HOUR = 3600, DAY = 86400;
 /** when a link is asked about, in seconds from its end; then every day, KEEP_ASKING days, or PENDING_DAYS while a payment is still on its way */
@@ -24,13 +26,15 @@ export function nextAsk(expiresAt, now, pending = false) {
   const end = new Date(expiresAt).getTime(), gone = (now - end) / 1000, next = ASKS.find((s) => s > gone + 1) ?? (Math.floor(gone / DAY) + 1) * DAY;
   return next > (pending ? PENDING_DAYS : KEEP_ASKING) * DAY ? null : new Date(end + next * 1000);
 }
-const HEARD = ['charge.succeeded', 'charge.failed', 'payment_link.paid', 'refund.succeeded', 'refund.failed'];   // the others wait, unprocessed, for what adds up
+const HEARD = ['charge.succeeded', 'charge.failed', 'payment_link.paid', 'refund.succeeded', 'refund.failed', 'transaction.created'];
 const BATCH = 10;
 
 export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, every = 5000, log = console, onQueued = () => {} }) {
   const links = createLinks({ worker, pay, siteUrl, log }), mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
   const refunds = createRefunds({ worker, pay, onQueued });
-  const take = async (charge) => { const did = await settle({ worker, pay, env }, charge); if (did !== 'decided') onQueued(); return did; };
+  /** money that came in and could not be dealt with: the team hears of it two minutes after the first time, once, however long the next try is away (pay.tell_undecided) */
+  const waits = (about, e) => (e.waits ? null : (e.waits = worker`select pay.money_waits(${pay.provider}, ${pay.mode}, ${about}, ${codeOf(e)})`.catch(() => {})));
+  const take = async (charge) => { let did; try { did = await settle({ worker, pay, env }, charge); } catch (e) { await waits(charge.chargeId, e); throw e; } if (did !== 'decided') onQueued(); return did; };
 
   const books = createBooks({ worker, pay, take });
 
@@ -43,6 +47,7 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
       await worker`update pay.provider_events set processed_at = clock_timestamp(), last_error = null where id = ${e.id} and processed_at is null`;
     } catch (x) {
       const code = codeOf(x);
+      if (['charge.succeeded', 'payment_link.paid'].includes(e.event)) await waits(e.resourceId, x);
       await worker`update pay.provider_events set last_error = ${code}, next_attempt_at = clock_timestamp() + make_interval(secs => ${waitFor(e.attempts)}) where id = ${e.id}`;
       if (e.attempts >= STUCK) await stuck('pay.provider_events', e.id, { event: e.event, code });
     }
@@ -51,6 +56,8 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
     const charge = { chargeId: e.resourceId, amount: e.amount, method: e.method, paidAt: e.happenedAt, reference: e.referenceId, linkId: e.sourceId };
     const [differs] = await worker`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`;
     if (e.event.startsWith('refund.')) return refunds.hear(e, !!differs);
+    /* an entry in their books: of these only a payment taken back through the bank is news (disputes.js). The rest was told of by its own message, and is in the day's books */
+    if (e.event === 'transaction.created') { const own = e.resourceId.startsWith(TAKEN_BACK); return e.resourceStatus === 'CHARGEBACK' ? hearDispute(worker, pay, { transactionId: own ? e.sourceId : e.resourceId, at: e.happenedAt, gross: Number(e.amount), linkId: own ? null : e.sourceId, reference: e.referenceId }, 'message') : null; }
     if (e.event === 'charge.succeeded') {
       if (!differs && e.amount && e.method && e.happenedAt && await linkOf(worker, pay, charge)) return take(charge);
     }
@@ -94,7 +101,7 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
       /* as long again as it has gone unanswered: half a minute at least, an hour at most, and it does not end */
       const since = (l.now - (l.answeredAt ?? (l.lastError === PENDING ? l.now : Math.max(l.createdAt, new Date(l.expiresAt).getTime() - MIN * 1000)))) / 1000, wait = Math.min(HOUR, Math.max(30, since / 2));
       await worker`update pay.fee_links set ask_at = clock_timestamp() + make_interval(secs => ${wait}), last_error = ${codeOf(e)} where id = ${l.id}`;
-      if (wait >= HOUR) await stuck('pay.fee_links', l.id, { status: l.status, code: codeOf(e) });
+      if (wait >= HOUR && !e.waits) await stuck('pay.fee_links', l.id, { status: l.status, code: codeOf(e) });
     }
   }
 

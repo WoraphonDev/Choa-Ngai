@@ -9,7 +9,7 @@
 import { withCtx } from '../db.js';
 import { again } from '../lib/db-again.js';
 import { confirmLate, datesPaid, confirmPaid } from '../routes/fee-payment.js';
-import { queueFeeReturning } from '../routes/customer.js';
+import { queueFeeChecking, queueFeeReturning } from '../routes/customer.js';
 import { lockDue, tellTeam } from './links.js';
 
 /** the link a payment is of, by our reference and the provider's number: both when both are there. Null: none, or they disagree */
@@ -76,6 +76,7 @@ export async function settle({ worker, pay, env = process.env }, charge) {
       await queueFeeReturning(tx, link.bookingId, { amount: Number(c.amount), kind: link.kind, reason });
       await tellTeam(tx, { ...about, action: 'payment.refund_planned', risk: 'normal', reason: 'เงินที่เข้ามาใช้กับการจองไม่ได้ จดไว้ว่าต้องคืนเต็มจำนวน' });
     }
+    if (outcome === 'review' && link) await queueFeeChecking(tx, link.bookingId);   // whose it is, is known: they need not pay again
     if (outcome === 'review') await tellTeam(tx, { ...about, action: 'payment.review', reason: 'เงินเข้ามาแล้วแต่ยอดไม่ตรงหรือจับคู่กับลิงก์ไม่ได้ ระบบไม่ยืนยันและไม่คืนเอง ต้องให้คนตรวจ' });
     return outcome;
   }
