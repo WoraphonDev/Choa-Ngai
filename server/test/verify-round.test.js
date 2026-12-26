@@ -7,6 +7,7 @@ import { createApp } from '../app.js';
 import { createAuth } from '../better-auth.js';
 import { connect } from '../db.js';
 import { addDays } from '../lib/pricing.js';
+import { paying } from './pay.js';
 
 const SECRET = 'verify-round-secret-'.padEnd(40, 'x');
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -26,7 +27,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
     const res = await on.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...headers }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => null) };
   };
-  const call = (path, init) => callOn(app, path, init);
+  const call = paying((path, init) => callOn(app, path, init));
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
 
   /* a sign-in made that long ago (the token's part before the dot is the session's own) */
@@ -90,7 +91,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
     it('every route that takes a file still takes a 2 MB one', async () => {
       const { Hono } = await import('hono');
       const { UPLOADS, sizeLimit } = await import('../lib/guard.js');
-      const paths = ['/api/me/shop-applications/x/documents', '/api/partner/photos', '/api/partner/business/payout', '/api/partner/business/vat', '/api/partner/tax-invoices/x/issue', '/api/partner/bookings/1.2.3/photos', '/api/partner/tours/x/photos',
+      const paths = ['/api/me/shop-applications/x/documents', '/api/partner/photos', '/api/partner/business/payout', '/api/partner/business/vat', '/api/partner/tax-invoices/x/issue', '/api/partner/bookings/1.2.3/photos', '/api/partner/tours/x/photos', '/api/me/threads/images', '/api/partner/threads/x/images',
         '/api/admin/sponsors/x/pictures/logo', '/api/admin/sponsors/x/pictures/image', '/api/admin/catalog/cities/x/photo', '/api/admin/catalog/bike-models/x/photos'];
       const probe = new Hono(); probe.use('*', sizeLimit()); probe.post('*', async (c) => c.json({ size: (await c.req.parseBody()).file.size }));
       const form = () => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(2 * 1024 * 1024)], { type: 'image/jpeg' }), 'a.jpg'); return f; };
@@ -105,7 +106,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
     it('a route that reads a form is in the list', async () => {
       const { readFileSync, readdirSync } = await import('node:fs');
       const { UPLOADS } = await import('../lib/guard.js');
-      const mounted = { 'routes/applications.js': '/api', 'routes/partner.js': '/api/partner', 'routes/partner-business.js': '/api/partner', 'routes/partner-bikes.js': '/api/partner', 'routes/tax-invoices.js': '/api/partner', 'routes/tours.js': '/api', 'admin/content.js': '/api/admin', 'admin/master.js': '/api/admin' };
+      const mounted = { 'routes/applications.js': '/api', 'routes/partner.js': '/api/partner', 'routes/partner-business.js': '/api/partner', 'routes/partner-bikes.js': '/api/partner', 'routes/tax-invoices.js': '/api/partner', 'routes/tours.js': '/api', 'routes/chat.js': (at) => (at.startsWith('/me/') ? '/api' : '/api/partner'), 'admin/content.js': '/api/admin', 'admin/master.js': '/api/admin' };
       const dir = new URL('../', import.meta.url);
       let found = 0;
       for (const f of ['routes', 'admin'].flatMap((d) => readdirSync(new URL(d, dir)).filter((x) => x.endsWith('.js')).map((x) => `${d}/${x}`))) {
@@ -113,17 +114,18 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
         for (const m of src.matchAll(/parseBody\(/g)) {
           const route = [...src.slice(0, m.index).matchAll(/\br\.(?:post|put|patch)\('([^']+)'/g)].pop()[1];
           assert.ok(mounted[f], `${f} reads a form: say where it is mounted`);
-          const path = mounted[f] + route.replace(/:kind\{logo\|image\}/, 'logo').replace(/:\w+/g, 'x');
+          const path = (typeof mounted[f] === 'function' ? mounted[f](route) : mounted[f]) + route.replace(/:kind\{logo\|image\}/, 'logo').replace(/:\w+/g, 'x');
           assert.ok(UPLOADS.some((u) => u.test(path)), `${path} (${f}) is not in UPLOADS (lib/guard.js)`);
           found += 1;
         }
       }
-      assert.equal(found, 10);
+      assert.equal(found, 12);
     });
   });
 
   describe('3 · a cancel fee let go needs a recent sign-in, whichever way it goes', () => {
-    /* a booking of a new customer whose pick-up is in a few hours: past free cancellation, so there is a fee */
+    /* a booking of a new customer whose pick-up is in a few hours: past free cancellation, on the terms of a
+       booking from before 0093 (spec 3.3: none is made with a fee of the shop's any more), so there is a fee */
     const late = async () => {
       const email = `late-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
       await worker`insert into core.users (email, display_name, first_name) values (${email}, 'Late T.', 'Late')`;
@@ -131,7 +133,8 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       const r = await call('/bookings', { token: await login(email), method: 'POST', body: { shop: 'nimman-wheels', lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], guest: { ...guest, email }, from, to: addDays(from, 2), pick: '10:00', drop: '10:00' } });
       assert.equal(r.status, 201, JSON.stringify(r.json));
       const { refNo } = r.json.booking;
-      await worker`update booking.bookings set pick_at = now() + interval '5 hours', return_at = now() + interval '53 hours' where ref_no = ${refNo}`;
+      await worker`update booking.bookings set pick_at = now() + interval '5 hours', return_at = now() + interval '53 hours', free_cancel_until = now() - interval '19 hours' where ref_no = ${refNo}`;
+      await worker`update booking.booking_items set late_cancel_fee_days = 1 where booking_id = (select id from booking.bookings where ref_no = ${refNo})`;
       return refNo;
     };
     const cancel = (token, refNo, body) => callOn(admin, `/admin/bookings/${refNo}/cancel`, { token, method: 'POST', body: { notifyGuest: false, notifyShop: false, ...body } });
@@ -161,7 +164,7 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
       assert.ok(r.json.cancelFee > 0);
       assert.equal((await historyOf(charged)).risk, 'normal');
       const free = await late();
-      await worker`update booking.bookings set pick_at = now() + interval '30 days', return_at = now() + interval '32 days' where ref_no = ${free}`;
+      await worker`update booking.bookings set pick_at = now() + interval '30 days', return_at = now() + interval '32 days', free_cancel_until = now() + interval '29 days' where ref_no = ${free}`;
       const f = await cancel(old, free, { who: 'shop', reason: 'no_bike', fee: 'terms' });
       assert.deepEqual([f.status, f.json?.cancelFee], [200, 0], JSON.stringify(f.json));
       assert.equal((await historyOf(free)).risk, 'normal');

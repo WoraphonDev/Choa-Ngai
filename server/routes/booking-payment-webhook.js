@@ -26,14 +26,15 @@ async function releasePaidLate(tx, booking) {
   const after = { status: 'cancelled', cancelFee: 0, reasonCode: code, paid: amount };
   await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
     values (${booking.shopId}, ${booking.id}, 'cancelled', 'system', ${tx.json({ status: booking.status })}, ${tx.json(after)})`;
-  const [b] = await tx`select ref_no, customer_id from booking.bookings where id = ${booking.id}`;
-  const baht = `฿${(amount / 100).toLocaleString('th-TH')}`;
+  const [b] = await tx`select ref_no, customer_id, (select language from core.users where id = customer_id) as language from booking.bookings where id = ${booking.id}`;
+  const en = b.language === 'en', baht = `฿${(amount / 100).toLocaleString('th-TH')}`;
   await tx`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
     values (${booking.shopId}, 'booking.paid_late', 'booking.bookings', ${booking.id}::text, 'risky', ${tx.json({ status: booking.status })}, ${tx.json(after)},
             ${`เงิน ${baht} ของการจอง ${b.refNo} เข้าหลังเวลารับรถ ระบบยกเลิกการจองแล้ว ต้องคืนเงินลูกค้าที่หน้า คืนเงินและโอนให้ร้าน`}, 'worker:payments')`;
   await queueTeamMail(tx, 'cancelled', booking.id, { shop: false, cancelFee: 0, paidLate: true, refund: amount });
   await tx`insert into core.notifications (user_id, kind, title, body, link)
-    values (${b.customerId}, 'booking', 'การจองถูกยกเลิก เพราะเงินเข้าหลังเวลารับรถ', ${`${b.refNo} · ทีมงานจะคืนเงิน ${baht} เต็มจำนวน`}, ${`#/trips/${b.refNo}`})`;
+    values (${b.customerId}, 'booking', ${en ? 'Booking cancelled: your payment arrived after the pick-up time' : 'การจองถูกยกเลิก เพราะเงินเข้าหลังเวลารับรถ'},
+            ${en ? `${b.refNo} · We will refund ${baht} in full` : `${b.refNo} · ทีมงานจะคืนเงิน ${baht} เต็มจำนวน`}, ${`#/trips/${b.refNo}`})`;
 }
 
 /* A checkout link is never shown before its session is stored. Unbound holds can expire locally. */

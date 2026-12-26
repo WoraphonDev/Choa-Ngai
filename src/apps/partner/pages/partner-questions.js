@@ -2,11 +2,13 @@
    The shop's answer makes the question and answer public on the shop page (without the traveller's name), and the
    traveller gets a note in their bell the first time. A question that has nothing to do with the shop, or that repeats
    another, can be hidden. "รอตอบ" lists the oldest waiting first; "ทั้งหมด" every question, newest first. */
+import { errorText } from '../../../error-words.js';
 import * as C from '@gecko-ui-kit/components';
 import { toast, modal } from '@gecko-ui-kit/overlays';
 import { store, MY_SHOP } from '../../../store.js';
 import { icon, esc, dDMY } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { LANG, T } from '../../../i18n.js';
+import { withShopWord } from '../../../data/shop-word.js';
 
 const shop = () => store.shop(MY_SHOP);
 const MAX = 1000;
@@ -55,7 +57,7 @@ export default {
         if (!alive) return;
         rows = fresh ? r.list : [...rows, ...r.list]; offset += r.list.length;
         list.innerHTML = rows.map(questionHTML).join('');
-        say(rows.length ? '' : filter === 'open' ? T('ตอบครบทุกคำถามแล้ว') : T('ยังไม่มีคำถาม ลูกค้าถามได้จากหน้าร้าน {shop}', { shop: esc(shop().name) }));
+        say(rows.length ? '' : filter === 'open' ? T('ตอบครบทุกคำถามแล้ว') : T('ยังไม่มีคำถาม ลูกค้าถามได้จากหน้า{shop}', { shop: esc(LANG === 'th' ? withShopWord(shop().name, ' ') : shop().name) }));
         more.hidden = offset >= r.total;
         app.refreshCounts();
       } catch { if (alive) say(T('โหลดคำถามไม่ได้ ลองใหม่อีกครั้ง')); } finally { more.disabled = false; }
@@ -67,8 +69,8 @@ export default {
         Object.assign(q, await store.answerQuestion(q.id, text, { hide }));
         redraw(q); app.refreshCounts();
         toast(hide ? T('ซ่อนคำถามแล้ว') : text ? T('ส่งคำตอบแล้ว แสดงในหน้าร้านแล้ว') : T('ลบคำตอบแล้ว คำถามกลับไปรอตอบ'), { icon: 'check' });
-      } catch {
-        toast(T('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' });
+      } catch (e) {
+        toast(errorText(e) || T('ส่งไม่สำเร็จ ลองใหม่อีกครั้ง'), { tone: 'warn' });
         if (btn) btn.disabled = false;
       }
     };

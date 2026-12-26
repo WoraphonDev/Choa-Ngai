@@ -8,12 +8,15 @@ import { hashPin, legacyHash } from '../lib/pin.js';
 import { body, checkPeriod, parse, period, ref, slug, todayTh } from '../lib/http.js';
 import { limiter } from '../lib/limit.js';
 import { clientIp, networkOf } from '../lib/client-ip.js';
-import { bestPlan, loadOffers } from '../lib/offers.js';
+import { PAYMENTS, addFees, bestPlan, loadOffers, oneDayOf, weekPerDay } from '../lib/offers.js';
 import { daysOf } from '../lib/pricing.js';
 import { REVIEW_BANDS as BANDS, REVIEW_TOPICS as TOPICS } from '../../src/config.js';
 import { settingsOf } from '../lib/settings.js';
+import { FEE_SETTING, feeQuoter } from '../lib/booking-fee.js';
 import { choicesOf } from '../lib/choices.js';
 import { mediaUrl } from '../lib/storage.js';
+import { IS_NEW, PLUS, SHOWN } from '../lib/shop-badge.js';
+import { byRecommended } from '../../src/rank.js';
 import { closedFor, hoursOf } from '../lib/hours.js';
 import { adToken, adTokenAge, visitorHash } from '../lib/ad-token.js';
 
@@ -22,8 +25,8 @@ const shut = (l) => ({ ...l, available: false, left: 0 });
 
 /** A shop as cards show it (search, saved, shop page header). */
 export const SHOP_FIELDS = (tx) => tx`
-  s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, s.is_preferred, s.deposit_per_bike,
-  s.cancel_notice_hours, s.cancel_policy, s.cancel_fee_days, to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
+  s.id, s.slug, s.name_th, s.name_en, s.area_name, s.review_score, s.review_count, ${SHOWN(tx)} as is_recommended, ${PLUS(tx)} as is_plus, ${IS_NEW(tx)} as is_new, s.deposit_per_bike,
+  s.cancel_notice_hours, s.cancel_policy, 0 as cancel_fee_days, to_char(s.open_time, 'HH24:MI') as open_time, to_char(s.close_time, 'HH24:MI') as close_time,
   st_y(s.location::geometry) as lat, st_x(s.location::geometry) as lng,
   round((st_distance(s.location, c.centre_point) / 1000)::numeric, 1) as km,
   c.code as city, c.name_th as city_name_th, c.centre_name_th,
@@ -38,12 +41,21 @@ export const SHOP_FIELDS = (tx) => tx`
           'mayLeaveProvince', r.may_leave_province, 'minAge', r.min_age, 'minAgeBigBike', r.min_age_big_bike, 'lateGraceMinutes', r.late_grace_minutes,
           'lateFeePerHour', r.late_fee_per_hour, 'lateFullDayHours', r.late_full_day_hours, 'payMethods', r.pay_methods, 'languages', r.languages)
      from shop.shop_rules r where r.shop_id = s.id and r.archived_at is null) as rules`;   /* กฎของร้าน (0064) · null = the defaults */
+/** the published questions of the help page (content.faqs, 0063) with their group's name, in the groups' order */
+export const publishedFaqs = (tx) => tx`
+  select f.code, f.group_code, f.question_th, f.question_en, f.question_zh, f.answer_th, f.answer_en, f.answer_zh, f.shows_when, g.name_th as group_th, g.name_en as group_en, g.name_zh as group_zh
+  from content.faqs f join catalog.choices g on g.list_code = 'faq_group' and g.code = f.group_code
+  where f.status = 'published' and f.archived_at is null and g.archived_at is null
+  order by g.sort_order, f.sort_order, f.created_at`;
+/** those of them for the way people pay now */
+export const shownFaqs = async (tx) => (await publishedFaqs(tx)).filter((f) => !f.showsWhen || f.showsWhen === (PAYMENTS ? 'payments_on' : 'payments_off'));
 /** photoUrl: key → address (mediaUrl with the app's storage: an uploaded cover may live in a bucket) */
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
+/** a shop card as src/rank.js reads it */
+export const ranked = (s) => ({ plus: s.isPlus, recommended: s.isRecommended, isNew: s.isNew, score: s.reviewScore, reviews: s.reviewCount });
 const RANK = {
-  rec: (a, b) => (b.isPreferred - a.isPreferred) || (b.reviewScore * Math.log(b.reviewCount + 2) - a.reviewScore * Math.log(a.reviewCount + 2)),
-  price: (a, b) => a.cheapest.quote.total - b.cheapest.quote.total,
+  price: (a, b) => a.cheapest.payTotal - b.cheapest.payTotal,   // with the booking fee, as shown: it differs between a shop rented from before and the others
   score: (a, b) => b.reviewScore - a.reviewScore || b.reviewCount - a.reviewCount,
   near: (a, b) => a.km - b.km,
 };
@@ -53,6 +65,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   const photoUrl = (key) => mediaUrl(storage, key);
   /** A line and its plans, for the API (photos as URLs). */
   const offerOut = (l) => ({ ...l, photo: photoUrl(l.photo), best: bestPlan(l)?.code ?? null });
+  /* prices carry the booking fee, which is lower for someone who rented from the shop before: an answer with prices is that
+     person's own. Signed in it is kept nowhere; else it may be kept (or not) as before, but never for another sign-in */
+  const ownPrices = (c, cache = 'no-store') => { c.header('cache-control', c.get('userId') ? 'no-store' : cache); c.header('vary', 'Cookie, Authorization', { append: true }); };
 
   r.get('/health', async (c) => { await sql`select 1`; return c.json({ ok: true }); });
 
@@ -60,7 +75,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
      Nothing secret lives there (0016_settings.sql); a minute in caches, as the server's own copy (server/lib/settings.js) */
   r.get('/settings', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ settings: await settingsOf(tx) });
+    /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4). Nor the account invoices are paid to: shops read it with their invoices */
+    const faqs = await shownFaqs(tx);   // which questions the help page has: the foot of the app links to those only
+    return c.json({ help: { codes: faqs.map((f) => f.code), en: faqs.some((f) => f.questionEn) }, settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k) && !k.startsWith('billing.'))) });
   }));
 
   /* the lists people pick from (catalog.choices, 0062): src/data/choices.js applyChoices. Archived rows come too, marked,
@@ -73,11 +90,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   /* the help page's questions (content.faqs, 0063): published ones, in their groups' order; the page picks the language */
   r.get('/faqs', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ faqs: await tx`
-      select f.code, f.group_code, f.question_th, f.question_en, f.question_zh, f.answer_th, f.answer_en, f.answer_zh, f.shows_when
-      from content.faqs f join catalog.choices g on g.list_code = 'faq_group' and g.code = f.group_code
-      where f.status = 'published' and f.archived_at is null and g.archived_at is null
-      order by g.sort_order, f.sort_order, f.created_at` });
+    return c.json({ faqs: (await publishedFaqs(tx)).map(({ groupTh, groupEn, groupZh, ...f }) => f) });
   }));
 
   /* the sponsors showing today (ads.sponsors, 0063): src/data/sponsors.js applySponsors; the site shows them only while
@@ -150,14 +163,14 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const shops = await tx`select ${SHOP_FIELDS(tx)} from shop.shops s join catalog.cities c on c.id = s.city_id
                            where s.status = 'active' and s.archived_at is null order by s.review_score desc nulls last, s.slug`;
     const ids = shops.map((s) => s.id);
-    const [offers, hours, allAddons] = await Promise.all([loadOffers(tx, ids, [todayTh()]), hoursOf(tx, ids),
+    const [offers, hours, feeAt, settings, allAddons] = await Promise.all([loadOffers(tx, ids, [todayTh()]), hoursOf(tx, ids), feeQuoter(tx, c.get('userId')), settingsOf(tx),
       tx`select shop_id, code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = any(${ids}::uuid[]) and is_active and archived_at is null order by price, code`]);
-    c.header('cache-control', 'private, max-age=30');
+    ownPrices(c, 'private, max-age=30');
     return c.json({ shops: shops.map((s) => ({
       ...shopCard(s, photoUrl), hours: hours.get(s.id).week, closures: hours.get(s.id).closures,
       addons: allAddons.filter((a) => a.shopId === s.id).map(({ shopId, ...a }) => a),
       lines: offers.get(s.id).map((l) => ({ model: l.model, modelName: l.modelName, type: l.type, engineCc: l.engineCc, gear: l.gear, units: l.units,
-        basePricePerDay: l.basePricePerDay, photo: photoUrl(l.photo),
+        basePricePerDay: l.basePricePerDay, oneDay: oneDayOf(s.id, l, feeAt, settings), weekPerDay: weekPerDay(s.id, l, s.deals, feeAt, settings), photo: photoUrl(l.photo),
         plans: l.plans.map((p) => ({ code: p.code, nameTh: p.nameTh, nameEn: p.nameEn, paymentTiming: p.paymentTiming, discountPct: Number(p.discountPct), includesInsurance: p.includesInsurance })) })),
     })) });
   }));
@@ -168,11 +181,11 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     sort: z.enum(['rec', 'price', 'score', 'near']).default('rec'),
     type: z.string().optional(),                                   // bike types, comma separated
     facilities: z.string().optional(),                             // facility codes, all required, comma separated
-    maxPerDay: z.coerce.number().int().positive().optional(),      // satang
+    maxPerDay: z.coerce.number().int().positive().optional(),      // satang, against the price a day as shown: with the booking fee
     all: z.enum(['0', '1']).default('0'),                         // 1 = also every line of every shop, free or not (the web app's availability)
   });
   r.get('/search', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => {
-    await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
+    const settings = await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const q = checkPeriod(parse(SearchQ, c.req.query()));
     const days = daysOf(q.from, q.to, q.pick, q.drop);
     let city = null;
@@ -183,8 +196,10 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const shops = await tx`select ${SHOP_FIELDS(tx)} from shop.shops s join catalog.cities c on c.id = s.city_id
                            where ${city ? tx`s.city_id = ${city.id}` : tx`true`} and s.status = 'active' and s.archived_at is null`;
     const ids = shops.map((s) => s.id);
-    const [offers, hours, allAddons] = await Promise.all([loadOffers(tx, ids, days), hoursOf(tx, ids),
+    const [offers, hours, feeAt, allAddons] = await Promise.all([loadOffers(tx, ids, days), hoursOf(tx, ids), feeQuoter(tx, c.get('userId')),
       tx`select shop_id, code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = any(${ids}::uuid[]) and is_active and archived_at is null order by price, code`]);
+    addFees(offers, feeAt, days.length, settings);
+    ownPrices(c);
     const types = q.type ? q.type.split(',') : null;
     const facs = q.facilities ? q.facilities.split(',') : [];
     const results = shops.filter((s) => facs.every((f) => s.facilities.includes(f))).map((s) => {
@@ -193,12 +208,12 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       const extra = { hours: h.week, closures: h.closures, closed, addons: allAddons.filter((a) => a.shopId === s.id).map(({ shopId, ...a }) => a) };
       const lines = offers.get(s.id)
         .filter((l) => l.available && (!types || types.includes(l.type)))
-        .filter((l) => !q.maxPerDay || bestPlan(l).quote.perDay <= q.maxPerDay)
+        .filter((l) => !q.maxPerDay || bestPlan(l).payPerDay <= q.maxPerDay)
         .sort((a, b) => bestPlan(a).quote.total - bestPlan(b).quote.total);
       const cheapest = lines[0] ? { model: lines[0].model, modelName: lines[0].modelName, ...bestPlan(lines[0]) } : null;
       return { ...shopCard(s, photoUrl), ...extra, soldOut: !lines.length, cheapest, offers: lines.map(offerOut), ...(q.all === '1' && { lines: offers.get(s.id).map(offerOut) }) };
     });
-    const open = results.filter((s) => !s.soldOut).sort(RANK[q.sort]);
+    const free = results.filter((s) => !s.soldOut), open = q.sort === 'rec' ? byRecommended(free, ranked) : free.sort(RANK[q.sort]);
     const sponsored = new Set((await tx`select s as id from ads.sponsored_shops(${city?.id ?? null}::uuid) s`).map((x) => x.id));   // no city: every destination (0029)
     return c.json({
       city, search: { ...q, days: days.length },
@@ -213,10 +228,10 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   /* a shop's page: everything about it, and the availability table when dates are given */
   r.get('/shops/:slug', (c) => withCtx(sql, { userId: c.get('userId') }, async (tx) => {
     const s = parse(slug, c.req.param('slug'));
-    const [shop] = await tx`select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.phone, s.established_year, s.address
+    const [shop] = await tx`select ${SHOP_FIELDS(tx)}, s.description_th, s.description_en, s.established_year, s.address
                             from shop.shops s join catalog.cities c on c.id = s.city_id where s.slug = ${s} and s.archived_at is null`;
     if (!shop) fail(404, 'unknown_shop');
-    await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
+    const settings = await settingsOf(tx);   // rentalDays reads booking.late_day_minutes (0066) from it
     const q = c.req.query('from') ? checkPeriod(parse(period, c.req.query())) : null;
     const days = q ? daysOf(q.from, q.to, q.pick, q.drop) : [todayTh()];   // no dates: base prices and plans only, no availability
     const [offers, photos, facilities, addons, aspects, reviews, [recent], topics, hours] = await Promise.all([
@@ -227,7 +242,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
          where sf.shop_id = ${shop.id} and sf.archived_at is null order by f.code`,
       tx`select code, name_th, name_en, price, charge_per, free_from_days, note_th, note_en from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null order by price, code`,
       tx`select rs.aspect, round(avg(rs.score)::numeric, 1) as score from booking.review_scores rs join booking.reviews r on r.id = rs.review_id
-         where r.shop_id = ${shop.id} and r.status = 'published' group by rs.aspect order by rs.aspect`,
+         where r.shop_id = ${shop.id} and r.status = 'published' and r.counted group by rs.aspect order by rs.aspect`,
       tx`select * from booking.public_reviews(${shop.id}, 8, 0)`,
       tx`select booking.shop_recent_bookings(${shop.id}, 24) as n`,
       /* how many reviews each topic finds (REVIEW_TOPICS, the same test as the reviews' topic filter): the page offers only topics with some */
@@ -238,7 +253,9 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
          group by t.topic`,
       hoursOf(tx, [shop.id]).then((m) => m.get(shop.id)),
     ]);
-    const closed = q ? closedFor(hours, q) : null;
+    const closed = q ? closedFor(hours, q) : null, feeAt = await feeQuoter(tx, c.get('userId'));
+    addFees(offers, feeAt, days.length, settings);
+    ownPrices(c);
     if (closed) offers.set(shop.id, offers.get(shop.id).map(shut));
     return c.json({
       bookedLast24h: recent.n,
@@ -247,7 +264,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       photos: photos.map((p) => ({ src: photoUrl(p.storageKey), caption: p.caption, author: p.author, licence: p.licence, sourceUrl: p.sourceUrl })),
       facilities, addons, reviewAspects: aspects, reviews, hours: hours.week, closures: hours.closures, closed,
       search: q ? { ...q, days: days.length } : null,
-      lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, plans: l.plans.map(({ quote, ...p }) => p) })),
+      lines: offers.get(shop.id).map((l) => (q ? offerOut(l) : { ...offerOut(l), left: null, available: null, plans: l.plans.map(({ quote, bookingFee, payTotal, payPerDay, payWas, ...p }) => p) })),
     });
   }));
 
@@ -279,8 +296,14 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
       /* keyed hash first; a booking made before 0031 still has a plain SHA-256 until the shop checks its PIN */
       const [row] = await tx`select coalesce(booking.find_booking(${input.ref}, ${hashPin(input.pin)}),
                                              booking.find_booking(${input.ref}, ${legacyHash(input.pin)})) as b`;
-      if (!row?.b) { await count(tx, 'ref', input.ref); await count(tx, 'refDay', input.ref); }
-      return { b: row?.b };
+      if (!row?.b) { await count(tx, 'ref', input.ref); await count(tx, 'refDay', input.ref); return {}; }
+      /* its booking fee, by the same two proofs (0098); none on a booking from before the fee */
+      const [{ fee }] = await tx`select coalesce(booking.find_booking_paid(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_paid(${input.ref}, ${legacyHash(input.pin)})) as fee`;
+      /* and its extensions (0099), beside its own days and total */
+      const [{ extended }] = await tx`select coalesce(booking.find_booking_extended(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_extended(${input.ref}, ${legacyHash(input.pin)})) as extended`;
+      /* and the days past the free ones, each with a fee of its own (0100, 0110) */
+      const [{ added }] = await tx`select coalesce(booking.find_booking_added(${input.ref}, ${hashPin(input.pin)}), booking.find_booking_added(${input.ref}, ${legacyHash(input.pin)})) as added`;
+      return { b: { ...row.b, ...(extended && { extended }), ...(added && { added }), ...(fee != null && { bookingFee: { amount: Number(fee) }, payTotal: row.b.totalAmount + Number(fee) }) } };
     });
     if (found.limited) fail(429, 'too_many_tries');
     if (!found.b) fail(404, 'not_found');

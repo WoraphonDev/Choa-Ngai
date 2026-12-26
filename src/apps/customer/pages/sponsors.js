@@ -69,7 +69,7 @@ export default {
 
     <section class="cn-spad" data-rise>
       <div class="cn-spad__head">
-        <div><h2 class="cn-h2">${T('ลงโฆษณากับ{brand}', { brand: BRAND })}</h2><p class="cn-muted">${T('ให้นักเดินทางที่กำลังจะออกทริปเห็นแบรนด์คุณ')}</p></div>
+        <div><h2 class="cn-h2">${T('ลงโฆษณากับ {brand}', { brand: BRAND })}</h2><p class="cn-muted">${T('ให้นักเดินทางที่กำลังจะออกทริปเห็นแบรนด์คุณ')}</p></div>
         ${C.btn(T('ขอเรทการ์ดโฆษณา'), { variant: 'primary', icon: 'mail', attrs: 'data-ratecard' })}
       </div>
       <ul class="cn-packs cn-packs--row">

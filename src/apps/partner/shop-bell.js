@@ -29,6 +29,7 @@ async function todos() {
   const out = [];
   for (const o of store.overbookings().slice(0, PER_KIND)) {
     const left = new Date(o.overbooking?.deadline) - Date.now();
+    if (o.overbooking?.cannotSupply) { out.push({ key: `over:${o.id}`, kind: 'pms', id: o.id, title: T('จัดรถให้ไม่ได้ {id}', { id: o.id }), body: T('รอลูกค้าย้ายร้านหรือยกเลิก'), acts: [['open', T('ดูการจอง'), 'ghost']] }); continue; }
     out.push({ key: `over:${o.id}`, kind: 'pms', id: o.id, title: T('จองซ้อน {id}', { id: o.id }),
       body: o.overbooking?.late || left <= 0 ? T('เลยเวลาแล้ว ลูกค้ายกเลิกฟรีหรือย้ายร้านได้') : `${T('PMS ไม่มี {bikes} ว่าง', { bikes: models(o) || T('รถ') })} · ${T('เหลือ {t}', { t: span(left) })}`,
       acts: [['found', T('หารถได้แล้ว'), 'primary'], ['open', T('ดูการจอง'), 'ghost']] });

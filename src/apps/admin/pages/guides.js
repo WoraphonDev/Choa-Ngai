@@ -10,6 +10,7 @@ import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
 import { SECTIONS } from '../../../data/places.js';
 import { LEGAL_SECTIONS, officialUrl } from '../../../data/guides.js';
+import { withShopWord } from '../../../data/shop-word.js';
 
 const STATUS = { pending: ['รอตรวจ', 'accent'], published: ['เผยแพร่แล้ว', 'good'], rejected: ['ไม่ผ่าน', ''] };
 const LANG = { th: 'ไทย', en: 'อังกฤษ', zh: 'จีน' };
@@ -62,7 +63,7 @@ export default {
       const li = b.closest('[data-id]'), t = p.rows.find((x) => x.id === li.dataset.id); if (!t) return;
       let body;
       if (b.matches('[data-publish]')) {
-        if (!(await confirm({ title: 'เผยแพร่เคล็ดลับนี้?', body: `ขึ้นในคู่มือ${where(t)}ทันที พร้อมชื่อร้าน ${t.shop} และวันที่ตรวจวันนี้`, ok: 'เผยแพร่', anchor: b }))) return;
+        if (!(await confirm({ title: 'เผยแพร่เคล็ดลับนี้?', body: `ขึ้นในคู่มือ${where(t)}ทันที พร้อมชื่อ${withShopWord(t.shop, ' ')} และวันที่ตรวจวันนี้`, ok: 'เผยแพร่', anchor: b }))) return;
         body = { decision: 'published' };
       } else {
         const note = await askReason({ title: t.status === 'published' ? 'เอาเคล็ดลับนี้ออกจากคู่มือ?' : 'ไม่ผ่านการตรวจ?', ok: t.status === 'published' ? 'เอาออก' : 'ไม่ผ่าน', danger: true,

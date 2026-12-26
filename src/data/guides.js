@@ -7,6 +7,9 @@
 export const DISTRICT_KM = 3;
 /** a place page (airport, pier, station) lists this many shops of its destination, nearest first */
 export const NEAREST_SHOPS = 6;
+/** the shops a district or a place lists, out of all its destination's: [{ m: metres from it, … }], nearest first. The one place
+    this is decided: the pages for search engines, GET /api/guides/:city and the app all ask here */
+export const nearShops = (kind, sorted) => (kind === 'district' ? sorted.filter((x) => x.m <= DISTRICT_KM * 1000) : sorted.slice(0, NEAREST_SHOPS));
 
 /** what a place is: the words for it, its icon (src/data/nearby.js), and its schema.org type (a kind of Place) */
 export const PLACE_KINDS = {

@@ -30,7 +30,7 @@ export const satang = (n) => thb((Number(n) || 0) / 100);
 export const when = (d) => (d ? new Date(d).toLocaleString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
-export const BOOKING = { confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
+export const BOOKING = { awaiting_payment: ['รอจ่ายค่าจอง', 'warn'], payment_expired: ['หมดเวลาจ่าย', ''], confirmed: ['ยืนยันแล้ว', 'accent'], picked_up: ['รับรถแล้ว', 'indigo'], returned: ['คืนรถแล้ว', 'good'], cancelled: ['ยกเลิก', ''], no_show: ['ไม่มารับรถ', 'warn'] };
 export const SHOP = { active: ['เปิดอยู่', 'good'], suspended: ['ระงับ', 'warn'], pending: ['รอเปิด', ''], closing: ['กำลังปิด', 'warn'], closed: ['ปิดแล้ว', ''] };
 export const APPLICATION = { new: ['ใหม่', 'accent'], contacted: ['ติดต่อแล้ว', 'indigo'], needs_fix: ['รอผู้สมัครแก้', 'warn'], approved: ['อนุมัติ', 'good'], rejected: ['ไม่อนุมัติ', ''] };
 export const tagOf = (map, k) => { const [label, tone] = map[k] || [k, '']; return C.tag(label, tone); };
@@ -61,6 +61,8 @@ export const problem = (e) => ({ admin_only: 'เฉพาะผู้ดูแ�
   invalid: 'ข้อมูลไม่ครบหรือไม่ถูกต้อง', strong_sign_in_required: 'ต้องเข้าสู่ระบบด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอป', admin_sign_in_required: 'เข้าสู่ระบบที่หน้าหลังบ้านอีกครั้ง', not_staff: 'บัญชีนี้ไม่ใช่ทีมงาน',
   not_ready: 'ร้านยังกรอกข้อมูลไม่ครบ', not_pending: 'ร้านนี้เปิดไปแล้ว', has_bookings: 'ร้านนี้มีการจองแล้ว ใช้การระงับร้านแทน', already_approved: 'อนุมัติแล้ว ร้านถูกสร้างไปแล้ว',
   shop_sign_in_not_set: 'คนนี้ยังไม่ได้ตั้งวิธีเข้าเว็บร้าน จึงไม่มีอะไรให้ล้าง', self: 'ล้างของตัวเองไม่ได้ ให้ admin อีกคนทำให้',
+  nothing_to_fix: 'ร้านนี้แก้แล้ว ไม่มีช่องที่ต้องแจ้ง', badge_already_removed: 'ทีมงานถอดป้ายร้านนี้ไปแล้ว', badge_not_removed: 'ร้านนี้ไม่ได้ถูกถอดป้ายอยู่',
+  no_owner: 'ร้านนี้ไม่มีเจ้าของในระบบให้แจ้ง',
   note_required: 'ใส่เหตุผลให้ร้านอย่างน้อย 5 ตัวอักษร' }[e?.code] || errorText(e) || 'ทำไม่สำเร็จ ลองอีกครั้ง');
 
 /** A list that loads `limit` at a time: { load(fresh), rows } — fetch(offset) → { rows, total }; draw(rows, total) */

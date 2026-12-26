@@ -24,6 +24,16 @@ const priceText = (a) => (a.price ? `฿${baht(a.price).toLocaleString(LOCALE)}`
 const perText = (a) => (a.code === 'delivery' ? T('ไป-กลับ') : a.chargePer === 'day' ? T('ต่อวัน') : T('ต่อการเช่า'));
 const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 
+/* a closed day keeps no hours on the server: the ones it had while this page was open, else the ones most of the shop's days have */
+const had = {};
+export const timesOf = (week, i, kept = had) => {
+  const d = week[i]; if (d.open && d.from && d.to) return { from: d.from, to: d.to };
+  if (kept[i]) return kept[i];
+  const n = new Map(); for (const x of week) if (x.open && x.from && x.to) { const k = `${x.from} ${x.to}`; n.set(k, (n.get(k) || 0) + 1); }
+  const [from, to] = ([...n].sort((a, b) => b[1] - a[1])[0]?.[0] || '08:00 18:00').split(' ');
+  return { from, to };
+};
+
 /** The days the shop opens, in a line: "08:00 – 19:00 · ปิดพุธ" (the details page's preview) */
 export function weekLine(week) {
   const open = week.filter((d) => d.open), shut = week.filter((d) => !d.open).map((d) => DAYS[d.weekday - 1]);
@@ -39,8 +49,8 @@ const weekHTML = (s) => `<form class="gk-card cn-setup__card cn-hours__week" dat
   <p class="cn-muted">${T('ลูกค้ารับและคืนรถได้ในเวลาเปิดของวันนั้น วันที่ปิดรับหรือคืนรถไม่ได้ แต่เช่าคร่อมวันปิดได้')}</p>
   <div class="cn-hours__days">${s.week.map((d, i) => `<div class="cn-hours__day ${d.open ? '' : 'is-off'}" data-day="${i}">
     <b>${DAYS[i]}</b>${C.sw(d.open, d.open ? T('เปิด') : T('ปิด'), `data-open="${i}" aria-label="${esc(T('{day} เปิด', { day: DAYS[i] }))}"`)}
-    <span class="cn-hours__times"><input class="gk-input" type="time" name="from${i}" value="${d.from || '08:00'}" aria-label="${esc(T('{day} เวลาเปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}>
-    <span class="cn-muted">–</span><input class="gk-input" type="time" name="to${i}" value="${d.to || '18:00'}" aria-label="${esc(T('{day} เวลาปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}></span>
+    <span class="cn-hours__times"><input class="gk-input" type="time" name="from${i}" value="${timesOf(s.week, i).from}" aria-label="${esc(T('{day} เวลาเปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}>
+    <span class="cn-muted">–</span><input class="gk-input" type="time" name="to${i}" value="${timesOf(s.week, i).to}" aria-label="${esc(T('{day} เวลาปิด', { day: DAYS[i] }))}" ${d.open ? '' : 'disabled'}></span>
   </div>`).join('')}</div>
   <div class="cn-hours__closures">
     <h3 class="cn-h4">${T('วันหยุดพิเศษ')}</h3>
@@ -70,7 +80,7 @@ const addonsHTML = (s) => `<section class="gk-card cn-setup__card cn-hours__addo
 
 const conflictsHTML = (list) => (list?.length ? `<div class="cn-hours__warn" role="status">
   <b>${icon('alert')}${T('มี {n} การจองที่รับหรือคืนรถตอนร้านปิด', { n: list.length })}</b>
-  <ul>${list.slice(0, 8).map((x) => `<li>${esc(x.guest || '')} · ${x.at === 'pick' ? T('รับรถ') : T('คืนรถ')} ${dShort(x.day)} ${esc(x.time)} · <a href="#/bookings/${esc(x.ref)}">${esc(x.ref)}</a></li>`).join('')}${list.length > 8 ? `<li>${T('และอีก {n} รายการ', { n: list.length - 8 })}</li>` : ''}</ul>
+  <ul>${list.slice(0, 8).map((x) => `<li>${esc(x.guest || '')} · ${x.at === 'pick' ? T('รับรถ') : T('คืนรถ')} ${dShort(x.day)} ${esc(x.time)} · ${x.ref ? `<a href="#/bookings/${esc(x.ref)}">${esc(x.ref)}</a>` : T('รอลูกค้าจ่ายค่าจอง')}</li>`).join('')}${list.length > 8 ? `<li>${T('และอีก {n} รายการ', { n: list.length - 8 })}</li>` : ''}</ul>
   <span>${T('การจองเดิมไม่ถูกยกเลิก ส่งข้อความนัดเวลาใหม่กับลูกค้า หรือเปิดรับเฉพาะคันนั้น')}</span>
 </div>` : '');
 
@@ -97,7 +107,7 @@ export function mountHours(root, call) {
     box.querySelector('[data-conflicts]').innerHTML = conflictsHTML(s.conflicts);
     bind();
   };
-  const take = (r) => { s = r; paint(); root.dispatchEvent(new CustomEvent('cn-hours', { detail: s })); };
+  const take = (r) => { s?.week.forEach((d, i) => { if (d.open && d.from && d.to) had[i] = { from: d.from, to: d.to }; }); s = r; paint(); root.dispatchEvent(new CustomEvent('cn-hours', { detail: s })); };
 
   const bind = () => {
     const form = box.querySelector('[data-week]');
@@ -129,9 +139,9 @@ export function mountHours(root, call) {
       const from = form.elements.cFrom.value, to = form.elements.cTo.value || from, reason = form.elements.cReason.value.trim();
       if (!from) { form.elements.cFrom.focus(); return toast(T('เลือกวันที่ปิด'), { warn: true }); }
       if (reason.length < 2) { form.elements.cReason.focus(); return toast(T('ใส่เหตุผลที่ลูกค้าจะเห็น'), { warn: true }); }
-      e.currentTarget.disabled = true;
+      const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
       try { take(await call('/closures', { method: 'POST', body: { from, to, reason } })); toast(T('เพิ่มวันปิดแล้ว'), { icon: 'check' }); }
-      catch (err) { toast(problem(err), { warn: true }); e.currentTarget.disabled = false; }
+      catch (err) { toast(problem(err), { warn: true }); btn.disabled = false; }
     });
     form.querySelectorAll('[data-unclose]').forEach((b) => b.addEventListener('click', async () => {
       const k = s.closures.find((x) => x.id === b.dataset.unclose);
@@ -160,11 +170,11 @@ export function mountHours(root, call) {
         const body = { active: f.querySelector('[data-active]').getAttribute('aria-checked') === 'true', nameTh: v.nameTh.trim(), nameEn: v.nameEn.trim(),
           price: Math.round(Number(v.price) * 100), chargePer: per, freeFromDays: v.freeFromDays ? Number(v.freeFromDays) : null,
           noteTh: v.noteTh.trim() || null, noteEn: v.noteEn.trim() || null };
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           const r = a ? await call(`/addons/${a.code}`, { method: 'PUT', body }) : await call('/addons', { method: 'POST', body });
           take(r); close(); toast(T('บันทึกแล้ว ขึ้นในหน้าจองแล้ว'), { icon: 'check' });
-        } catch (err) { toast(problem(err), { warn: true }); e.currentTarget.disabled = false; }
+        } catch (err) { toast(problem(err), { warn: true }); btn.disabled = false; }
       });
       el.querySelector('[data-remove]')?.addEventListener('click', async () => {
         if (!(await confirm({ title: T('ลบ {name}?', { name: a.nameTh }), body: T('ลูกค้าเลือกไม่ได้อีก การจองเดิมที่มีรายการนี้ไม่เปลี่ยน'), ok: T('ลบ') }))) return;

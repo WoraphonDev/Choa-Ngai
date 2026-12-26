@@ -15,6 +15,7 @@ import { createStorage } from '../lib/storage.js';
 import { notReady } from '../lib/handover.js';
 import { bikePaperReminders } from '../reminders.js';
 import { render } from '../messages.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -33,10 +34,10 @@ describe('when a bike may go out', () => {
 
 describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, auth, app, storage, dir, owner, traveller, shopId, scoopy;
-  const call = async (path, { token = owner, shop = shopId, ...init } = {}) => {
+  const call = paying(async (path, { token = owner, shop = shopId, ...init } = {}) => {
     const res = await app.request(`/api${path}`, { ...init, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => ({})), res };
-  };
+  });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email }, token: null, shop: null })).json.token;
   const png = (shade) => sharp({ create: { width: 64, height: 48, channels: 3, background: { r: shade, g: 120, b: 90 } } }).png().toBuffer();
   const photo = async (ref, stage, slot, side, shade = 40) => {
@@ -64,7 +65,8 @@ describe('bikes and hand-overs', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     if (soon) await worker`update booking.bookings set pick_at = now() + interval '1 hour' where ref_no = ${r.json.booking.refNo}`;
     return r.json.booking.refNo;
   };
-  const bike = (over = {}) => ({ fleetLineId: scoopy, plateNo: `9ทส ${Math.floor(1000 + Math.random() * 8999)}`, plateProvince: 'เชียงใหม่', modelYear: 2024, color: 'ขาว',
+  let plate = 1000;   // one after another: two of the same at random made a run fail now and then
+  const bike = (over = {}) => ({ fleetLineId: scoopy, plateNo: `9ทส ${++plate}`, plateProvince: 'เชียงใหม่', modelYear: 2024, color: 'ขาว',
     odometerKm: 8000, insuranceExpiresOn: day(200), taxExpiresOn: day(200), ...over });
   const files = async () => readdir(join(dir, '.private', 'handovers', shopId)).catch(() => []);
   const mails = (ref, event) => worker`select o.payload from sys.outbox o join booking.bookings b on b.id = o.aggregate_id where b.ref_no = ${ref} and o.event_type = ${event}`;

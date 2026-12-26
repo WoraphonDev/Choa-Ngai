@@ -2,6 +2,8 @@
    and throws on failure; an error marked .permanent (the provider refused it, sending again will not help) is not
    retried. Which senders exist depends on the keys in .env (see .env.example). */
 
+import { BRAND } from '../src/data/brand.js';
+
 /** Email through Resend (https://resend.com/docs/api-reference/emails/send-email). key = idempotency key. */
 export const resend = ({ apiKey, from, replyTo, fetch = globalThis.fetch }) => async (msg, { key }) => {
   const res = await fetch('https://api.resend.com/emails', {
@@ -22,7 +24,7 @@ export const resend = ({ apiKey, from, replyTo, fetch = globalThis.fetch }) => a
 export function sendersFromEnv(env = process.env) {
   const senders = {};
   if (env.RESEND_API_KEY) {
-    if (!env.MAIL_FROM) throw new Error('MAIL_FROM must be set with RESEND_API_KEY, e.g. "เช่าง่าย <no-reply@your-domain>"');
+    if (!env.MAIL_FROM) throw new Error(`MAIL_FROM must be set with RESEND_API_KEY, e.g. "${BRAND} <no-reply@your-domain>"`);
     senders['email.'] = resend({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM, replyTo: env.MAIL_REPLY_TO || undefined });
   }
   return senders;

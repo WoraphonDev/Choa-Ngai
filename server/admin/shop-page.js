@@ -13,6 +13,7 @@
    Bookings keep the rate they were made with (booking.bookings.commission_rate): shop.commission_now gives new ones the
    promo while it runs. Every change goes to sys.audit_log with its reason; the shop's owners get an email and the bell. */
 import { z } from 'zod';
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { needFresh } from '../lib/reauth.js';
@@ -21,15 +22,16 @@ import { choicesOf, mustChoose, namesOf } from '../lib/choices.js';
 import { photosOf } from '../lib/onboarding.js';
 import { liveOf } from '../lib/shop-closing.js';
 import { settingsOf } from '../lib/settings.js';
-import { partStatuses } from '../lib/business.js';
+import { auditForTeam, partStatuses } from '../lib/business.js';
+import { twoDecimals } from '../../src/percent.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
-const percent = z.number().min(0).max(50).refine((n) => Math.round(n * 100) === n * 100, 'two_decimals');
+const percent = z.number().min(0).max(50).refine(twoDecimals, 'two_decimals');
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /* contact channels and close reasons: catalog.choices 'contact_channel', 'close_reason' (0062) */
 const live = (all, list) => namesOf({ [list]: all[list].filter((x) => !x.archived) }, list);
 /* what the history of a shop shows, besides the team's own notes */
-const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.commission',
+const HISTORY = ['shop.create', 'shop.open', 'shop.return', 'shop.suspend', 'shop.reinstate', 'shop.archive', 'shop.signal_talk', 'shop.signal_warn', 'shop.badge_given', 'shop.badge_warned', 'shop.badge_cleared', 'shop.badge_ended', 'shop.badge_removed', 'shop.badge_allowed', 'shop.commission',
   'shop.commission_deal', 'shop.commission_deal_cancel', 'business.approve', 'business.reject', 'business.identity.approve', 'business.identity.reject', 'business.vat.approve', 'business.vat.reject', 'business.vat.end', 'photo.hide', 'shop.closing', 'shop.closing_cancel', 'shop.close', 'shop.reopen'];
 const pct = (rate) => Math.round(Number(rate) * 10000) / 100;   // 0.1200 → 12
 
@@ -41,8 +43,9 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     return s;
   };
   /* the owners hear about a new rate: email in the shop's language, and the bell of the whole team */
-  const tellRate = async (tx, s, payload, title, line) => {
+  const tellRate = async (tx, s, payload, says) => {
     for (const o of await ownersOf(tx, s.id)) await tell(tx, o.userId, 'email.shop_commission_changed', { ...shopLang(s), ...payload });
+    const [title, line] = inShopsLanguage(s, says);
     await tx`select shop.notify_team(${s.id}, 'system', ${title}, ${line.slice(0, 300)}, '/partner/#/overview', false)`;
   };
   const commissionOf = async (tx, id) => {
@@ -60,14 +63,14 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       select n.id::text, 'note' as type, n.channel as action, n.body as text, null::jsonb as before, null::jsonb as after, n.created_at, u.display_name as staff
       from shop.contact_notes n left join core.users u on u.id = n.created_by where n.shop_id = ${id} and n.archived_at is null
       union all
-      select a.id::text, 'change', a.action, a.reason, a.before, a.after, a.created_at, u.display_name
+      select a.id::text, 'change', a.action, a.reason, ${auditForTeam(tx, tx`a.before`)}, ${auditForTeam(tx, tx`a.after`)}, a.created_at, u.display_name   -- the payout account's steps are among them (A-0160)
       from sys.audit_log a left join core.users u on u.id = a.actor_user_id where a.shop_id = ${id} and a.action = any(${HISTORY})
     ) x order by created_at desc limit 100`;
 
   r.get('/shops/:id/page', (c) => as(db, c, async (tx) => {
     const id = parse(uuid, c.req.param('id'));
     const [shop] = await tx`
-      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.review_score, s.review_count,
+      select s.id, s.slug, s.name_th, s.name_en, s.status, s.phone, s.email, s.area_name, s.address, s.is_preferred, s.is_recommended, s.review_score, s.review_count,
              s.open_time, s.close_time, s.deposit_per_bike, s.created_at, s.listed_at, s.open_requested_at, s.review_note, s.commission_rate, s.language,
              s.closing_since, s.closes_on::text, s.closed_at, s.close_reason,
              ci.name_th as city,
@@ -77,14 +80,15 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
     const owners = await tx`select u.id, u.display_name, u.email, u.phone, m.role from shop.shop_members m join core.users u on u.id = m.user_id
                             where m.shop_id = ${id} and m.archived_at is null order by m.role = 'owner' desc, m.created_at`;
     const [k] = await tx`
-      select count(*) filter (where b.created_at > now() - interval '30 days')::int as bookings,
-             count(*) filter (where b.created_at between now() - interval '60 days' and now() - interval '30 days')::int as bookings_before,
+      select count(*) filter (where b.rental_id is null and b.created_at > now() - interval '30 days')::int as bookings,
+             count(*) filter (where b.rental_id is null and b.created_at between now() - interval '60 days' and now() - interval '30 days')::int as bookings_before,
              coalesce(sum(b.total_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as sales,
              coalesce(sum(b.commission_amount) filter (where b.created_at > now() - interval '30 days' and b.status <> 'cancelled'), 0)::bigint as commission,
-             count(*) filter (where b.status = 'cancelled' and b.cancelled_by = 'shop' and b.cancelled_at > now() - interval '30 days')::int as shop_cancels,
-             count(*) filter (where b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
+             (select coalesce(sum(e.total_amount), 0) from booking.extensions e where e.shop_id = ${id} and e.status = 'accepted' and e.ended_at > now() - interval '30 days')::bigint as extended,   -- beside the sales (0099)
+             (select count(*) from shop.own_cancels(array[${id}::uuid], now() - interval '30 days'))::int as shop_cancels,   -- as the badge counts them (0108)
+             count(*) filter (where b.rental_id is null and b.status = 'confirmed' and b.pick_at > now())::int as upcoming,
              count(*) filter (where b.status = 'confirmed' and b.pms_status = 'conflict')::int as overbooked
-      from booking.bookings b where b.shop_id = ${id}`;
+      from booking.bookings b where b.shop_id = ${id} and not b.unconfirmed and not (b.rental_id is not null and b.status = 'returned' and b.returned_at is null)`;   // bookings, not bikes held for a payment that never came (0088)
     const [fleet] = await tx`select count(*)::int as models, coalesce(sum(units), 0)::int as units from shop.fleet_lines where shop_id = ${id} and archived_at is null`;
     const complaints = await tx`select ref_no, title, kind, status, due_at from booking.complaints where shop_id = ${id} and status <> 'closed' and archived_at is null order by due_at limit 5`;
     const expiring = await tx`select plate_no, plate_province, least(insurance_expires_on, tax_expires_on)::text as day,
@@ -122,7 +126,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       await audit(tx, c, { shopId: s.id, action: 'shop.commission', entityType: 'shop.shops', entityId: s.id,
         before: { rate: before }, after: { rate: input.rate }, why: input.reason, risky: true });
       if (input.notify) await tellRate(tx, s, { kind: 'base', rate: input.rate, from: before, reason: input.reason },
-        `ค่าคอมของร้านเปลี่ยนเป็น ${input.rate}%`, `ใช้กับการจองใหม่ตั้งแต่ตอนนี้ · ${input.reason}`);
+        { th: () => [`ค่าคอมของร้านเปลี่ยนเป็น ${input.rate}%`, `ใช้กับการจองใหม่ตั้งแต่ตอนนี้ · ${input.reason}`], en: () => [`Your commission is now ${input.rate}%`, `For new bookings from now on · ${input.reason}`] });
       return c.json({ commission: await commissionOf(tx, s.id) });
     });
   });
@@ -144,7 +148,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       await audit(tx, c, { shopId: s.id, action: 'shop.commission_deal', entityType: 'shop.commission_deals', entityId: d.id,
         after: { rate: input.rate, base, startsOn: input.startsOn, endsOn: input.endsOn }, why: input.reason, risky: true });
       if (input.notify) await tellRate(tx, s, { kind: 'deal', rate: input.rate, from: base, startsOn: input.startsOn, endsOn: input.endsOn, reason: input.reason },
-        `ค่าคอมโปร ${input.rate}% ${input.startsOn} ถึง ${input.endsOn}`, `แล้วกลับเป็น ${base}% เอง · ${input.reason}`);
+        { th: () => [`ค่าคอมโปร ${input.rate}% ${input.startsOn} ถึง ${input.endsOn}`, `แล้วกลับเป็น ${base}% เอง · ${input.reason}`], en: () => [`${input.rate}% commission from ${input.startsOn} to ${input.endsOn}`, `Then back to ${base}% by itself · ${input.reason}`] });
       return c.json({ commission: await commissionOf(tx, s.id) }, 201);
     });
   });
@@ -164,7 +168,7 @@ export function mountShopPage(r, { db, as, audit, tell, ownersOf, shopLang, stor
       await audit(tx, c, { shopId: s.id, action: 'shop.commission_deal_cancel', entityType: 'shop.commission_deals', entityId: d.id,
         before: { rate: pct(d.rate), startsOn: d.startsOn, endsOn: d.endsOn }, after: running ? { endsOn: 'yesterday' } : { archived: true }, why: input.reason, risky: true });
       await tellRate(tx, s, { kind: 'deal_cancelled', rate: pct(s.commissionRate), from: pct(d.rate), startsOn: d.startsOn, endsOn: d.endsOn, reason: input.reason },
-        `ยกเลิกค่าคอมโปร ${pct(d.rate)}%`, `การจองใหม่ใช้ ${pct(s.commissionRate)}% · ${input.reason}`);
+        { th: () => [`ยกเลิกค่าคอมโปร ${pct(d.rate)}%`, `การจองใหม่ใช้ ${pct(s.commissionRate)}% · ${input.reason}`], en: () => [`The ${pct(d.rate)}% commission promo has ended`, `New bookings use ${pct(s.commissionRate)}% · ${input.reason}`] });
       return c.json({ commission: await commissionOf(tx, s.id) });
     });
   });

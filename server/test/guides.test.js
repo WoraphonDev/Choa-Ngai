@@ -12,7 +12,7 @@ import { TIP_PENDING_MAX } from '../../src/data/guides.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
-const TEMPLATE = () => '<!doctype html><html lang="th"><head><title>เช่าง่าย</title></head><body><div id="app"></div></body></html>';
+const TEMPLATE = () => '<!doctype html><html lang="th"><head><title>KickRent</title></head><body><div id="app"></div></body></html>';
 
 describe('area guides and tips', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL' }, () => {
   let sql, worker, adminDb, auth, app, admin, demo, other, staff, nimman, demoId;

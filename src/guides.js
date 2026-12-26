@@ -5,10 +5,11 @@
    names (src/data/catalog.js, SPOT_EN) and the 'go' places of src/data/nearby.js, the same rows the seed writes; tips
    a shop writes stay in this browser, waiting, as there is no back office to check them.
    Numbers on the pages are worked out from the shops (store.shops()) in both cases, never typed. */
+import { dayPrice, lowest } from './page-words.js';
 import { SHOPS, cityOf, kmBetween, iso, addDays, today } from './data/catalog.js';
 import { NEARBY } from './data/nearby.js';
 import { PLACES, SPOT_EN } from './data/places.js';
-import { DISTRICT_AT, DISTRICT_KM, NEAREST_SHOPS, KIND_OF_ICON, SAMPLE_TIPS, slugOf, codeOf, TIP_PENDING_MAX, LEGAL_SECTIONS, officialUrl } from './data/guides.js';
+import { DISTRICT_AT, KIND_OF_ICON, nearShops, SAMPLE_TIPS, slugOf, codeOf, TIP_PENDING_MAX, LEGAL_SECTIONS, officialUrl } from './data/guides.js';
 import { REMOTE, api } from './remote.js';
 import { store, MY_SHOP } from './store.js';
 
@@ -43,8 +44,10 @@ const keep = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catc
 
 /* ---------- the API's shapes → the ones the pages use ---------- */
 const nameOf = (x) => ({ th: x.nameTh, en: x.nameEn, zh: x.nameZh || null });
-const districtOf = (x, city) => ({ kind: 'district', slug: x.slug, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0 });
-const placeOf = (x, city) => ({ kind: x.kind, slug: x.slug, code: x.code || null, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0 });
+/* metres to each shop its page lists, as the server chose and measured them; not told (the sample data, the shop's own form): worked out here */
+const distOf = (x) => (x.shops ? new Map(x.shops.map((s) => [s.shop, s.m])) : null);
+const districtOf = (x, city) => ({ kind: 'district', slug: x.slug, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0, dist: distOf(x) });
+const placeOf = (x, city) => ({ kind: x.kind, slug: x.slug, code: x.code || null, city, name: nameOf(x), at: [Number(x.lat), Number(x.lng)], sort: x.sortOrder ?? 0, dist: distOf(x) });
 export const tipOf = (x, city) => ({ id: x.id, section: x.section, scope: x.scope, area: x.area || null, lang: x.language, body: x.body, url: x.sourceUrl || null,
   status: x.status || 'published', note: x.reviewNote || null, city, shop: { id: x.shopSlug, name: { th: x.shopNameTh, en: x.shopNameEn } },
   reviewedAt: x.reviewedAt || null, createdAt: x.createdAt || null });
@@ -67,12 +70,14 @@ export function guideOf(citySlug) {
 export const subOf = (g, sub) => g?.districts.find((d) => d.slug === sub) || g?.places.find((p) => p.slug === sub) || null;
 
 const bikesOf = (s) => s.fleet.reduce((n, l) => n + (l.closed ? 0 : l.units), 0);
-const fromOf = (s) => { const p = s.fleet.filter((l) => !l.closed && l.units > 0).map((l) => l.price); return p.length ? Math.min(...p) : null; };
+const fromOf = (s) => lowest(s.fleet.filter((l) => !l.closed && l.units > 0));   // one day, booking fee included
 
 /** the shops a district or place page lists, nearest first, each with { km } from its centre */
 export function shopsFor(sub) {
-  const all = store.shops().filter((s) => s.city === sub.city).map((s) => ({ shop: s, km: kmBetween(sub.at, s.at) })).sort((a, b) => a.km - b.km);
-  return sub.kind === 'district' ? all.filter((x) => x.km <= DISTRICT_KM) : all.slice(0, NEAREST_SHOPS);
+  const shops = store.shops().filter((s) => s.city === sub.city);
+  const all = sub.dist ? [...sub.dist].map(([id, m]) => ({ shop: shops.find((s) => s.id === id), m })).filter((x) => x.shop)   // in the server's order
+    : shops.map((s) => ({ shop: s, m: Math.round(kmBetween(sub.at, s.at) * 1000) })).sort((a, b) => a.m - b.m);
+  return nearShops(sub.kind, all).map((x) => ({ shop: x.shop, km: x.m / 1000 }));
 }
 /** whether a shop brings bikes to a place: airport and pier pick-up (facility port) there, free delivery to your stay near a station */
 export const deliversTo = (sub, s) => (sub.kind === 'airport' || sub.kind === 'pier' ? s.facilities.includes('port') : s.facilities.includes('delivery'));
@@ -80,7 +85,7 @@ export const deliversTo = (sub, s) => (sub.kind === 'airport' || sub.kind === 'p
 /** the numbers of a district or place page, from the shops it lists */
 export function subFacts(sub) {
   const near = shopsFor(sub), shops = near.map((x) => x.shop);
-  const prices = shops.map(fromOf).filter((p) => p != null), all = shops.flatMap((s) => s.fleet.filter((l) => !l.closed && l.units > 0).map((l) => l.price));
+  const prices = shops.map(fromOf).filter((p) => p != null), all = shops.flatMap((s) => s.fleet.filter((l) => !l.closed && l.units > 0).map(dayPrice)).filter((p) => p != null);
   const rev = shops.reduce((a, s) => a + s.reviews, 0);
   return {
     near, shops, bikes: shops.reduce((n, s) => n + bikesOf(s), 0),
@@ -89,8 +94,6 @@ export function subFacts(sub) {
     delivery: shops.filter((s) => s.facilities.includes('delivery')).length,
     deliver: shops.filter((s) => deliversTo(sub, s)).length,
     nearest: near[0]?.km ?? null,
-    dmin: shops.length ? Math.min(...shops.map((s) => s.deposit)) : 0, dmax: shops.length ? Math.max(...shops.map((s) => s.deposit)) : 0,
-    cancel: shops.length ? Math.min(...shops.map((s) => s.cancelHours)) : 24,
   };
 }
 

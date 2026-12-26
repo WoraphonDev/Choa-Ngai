@@ -18,6 +18,7 @@ import { T, LANG } from '../../../i18n.js';
 import { MODELS } from '../../../data/catalog.js';
 import { myPackages, savePackage, setPackageStatus, packageOff, PACKAGE_LIMITS } from '../../../tours.js';
 import { errorText } from '../../../error-words.js';
+import { inDays } from '../../../pay-words.js';
 import { myTours, saveTour, setTourStatus, addTourPhoto, removeTourPhoto, dayBookings, checkTourPin, markTourBooking, closeDeparture, openDeparture,
   tourCategories, categoryName, CANCEL_CHOICES, TOUR_LIMITS, today } from '../../../tours.js';
 
@@ -40,7 +41,7 @@ let tab = 'day', day = today();
 const bookingRow = (b, started) => {
   const [label, tone] = BSTATUS()[b.status] || [b.status, ''];
   return `<li class="cn-ptb" data-ref="${b.ref}">
-    <div class="cn-ptb__who"><b>${esc(b.guest.firstName)} ${esc(b.guest.lastName)}</b><small>${people(b)} · ${b.guest.phone ? `<a href="tel:${esc(b.guest.phone)}">${esc(b.guest.phone)}</a>` : b.guest.contactHidden ? T('ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)') : '—'}${b.guest.countryCode ? ` · ${esc(b.guest.countryCode)}` : ''}</small>
+    <div class="cn-ptb__who"><b>${esc(b.guest.firstName)} ${esc(b.guest.lastName)}</b><small>${people(b)} · ${b.guest.phone ? `<a href="tel:${esc(b.guest.phone)}">${esc(b.guest.phone)}</a>` : b.guest.contactHidden ? (b.guest.contactWhy === 'status' ? T('ซ่อนเบอร์แล้ว') : T('ซ่อนเบอร์แล้ว (จบเกิน 7 วัน)')) : '—'}${b.guest.countryCode ? ` · ${esc(b.guest.countryCode)}` : ''}</small>
       ${b.pickupAddress ? `<small>${icon('pin')}${T('รับที่ {place}', { place: esc(b.pickupAddress) })}</small>` : ''}${b.note ? `<small>${icon('chat')}${esc(b.note)}</small>` : ''}
       <small class="cn-mono">${b.ref}</small></div>
     <div class="cn-ptb__side"><b>${baht(b.total)}</b>${C.tag(label, tone)}
@@ -48,7 +49,7 @@ const bookingRow = (b, started) => {
   </li>`;
 };
 const departureCard = (d) => {
-  const started = new Date(`${day}T${d.start}:00`) <= new Date();
+  const started = new Date(`${day}T${d.start}:00+07:00`) <= new Date();
   const live = d.bookings.filter((b) => b.status !== 'cancelled'), gone = d.bookings.filter((b) => b.status === 'cancelled');
   return `<section class="gk-card cn-ptdep${d.closed ? ' is-closed' : ''}" data-dep="${d.id}">
     <div class="cn-ptdep__head"><div><b>${d.start}${d.end ? `–${d.end}` : ''} · ${esc(nm(d.title))}</b><small>${nm(d.label) ? `${esc(nm(d.label))} · ` : ''}${d.pricing === 'group' ? T('จองแล้ว {n}/{m} ลำ', { n: d.sold, m: d.seats }) : T('จองแล้ว {n}/{m} ที่', { n: d.sold, m: d.seats })}</small></div>
@@ -98,7 +99,7 @@ const depRow = (d, i) => `<div class="cn-ptform__dep" data-i="${i}">
 
 const formHTML = (f) => `<form class="cn-ptform" novalidate>
   <div class="cn-form__2">${C.field(T('ประเภท'), C.select([...new Set([...tourCategories(), ...(f.category ? [f.category] : [])])].map((c) => [c, categoryName(c, LANG)]), f.category, 'name="category"'))}
-    ${C.field(T('ยกเลิกฟรีก่อนออกเดินทาง'), C.select(CANCEL_CHOICES.map((h) => [String(h), h ? T('{n} ชม.', { n: h }) : T('ถึงเวลาออก')]), String(f.cancelHours), 'name="cancelHours"'))}</div>
+    ${C.field(T('ยกเลิกฟรีก่อนออกเดินทาง'), C.select(CANCEL_CHOICES.map((h) => [String(h), h ? inDays(T('{n} ชม.', { n: h })) : T('ถึงเวลาออก')]), String(f.cancelHours), 'name="cancelHours"'))}</div>
   ${C.field(T('ชื่อทริป'), C.input({ value: f.titleTh, placeholder: T('เช่น ดำน้ำตื้นรอบเกาะ 5 จุด รวมเกาะนางยวน'), a: `name="titleTh" required minlength="${TOUR_LIMITS.title[0]}" maxlength="${TOUR_LIMITS.title[1]}"` }))}
   ${C.field(T('รายละเอียดสั้นๆ'), `<textarea class="gk-input" name="summaryTh" rows="3" maxlength="${TOUR_LIMITS.summary}" placeholder="${T('ไปไหน ทำอะไร เหมาะกับใคร')}">${esc(f.summaryTh)}</textarea>`)}
   ${C.field(T('กำหนดการ'), `<textarea class="gk-input" name="itinerary" rows="4" placeholder="${T('บรรทัดละข้อ เช่น\n09:00 รับจากที่พัก\n12:00 อาหารกลางวันบนเกาะ')}">${esc(f.itinerary)}</textarea>`, T('ไม่เกิน {n} บรรทัด ไม่ใส่ก็ได้', { n: TOUR_LIMITS.itinerary }))}
@@ -224,23 +225,23 @@ function openPackageForm(p, data, done) {
     minDays: String(p?.minDays || 3), offType: p?.off.type || 'baht', offValue: String(p?.off.value ?? 100), titleTh: p?.title?.th || '', titleEn: p?.title?.en || '' };
   const preview = () => {
     const b = bikes.find((x) => x.model === v.model), t = live.find((x) => x.uuid === v.trip), n = Number(v.offValue);
-    if (!b || !t || !(n > 0)) return `<p class="cn-muted cn-small">${T('เลือกรถ ทริป และใส่ส่วนลด แล้วราคาที่ลูกค้าเห็นจะขึ้นที่นี่')}</p>`;
+    if (!b || !t || !(n > 0)) return `<p class="cn-muted cn-small">${T('เลือกรถ ทริป และใส่ส่วนลด แล้วราคาของแพ็กเกจจะขึ้นที่นี่')}</p>`;
     const f = pkgPrice(b.perDay, Number(v.minDays), t.adult, { type: v.offType, value: n }), max = Math.round((data.maxDiscount || 0.5) * 100);
     const tooBig = (v.offType === 'percent' ? Math.round(f.full * n / 100) : n) > Math.floor(f.full * (data.maxDiscount || 0.5));
     return `<dl class="cn-kv"><div><dt>${T('ราคาเต็ม')}</dt><dd>${T('{bike} {days} วัน {rent} + ทริป {trip}', { bike: esc(bikeName(b.model, bikes)), days: v.minDays, rent: baht(b.perDay * Number(v.minDays)), trip: baht(t.adult) })}</dd></div>
-      <div><dt>${T('ส่วนลดที่ร้านให้')}</dt><dd>−${baht(f.cut)}</dd></div><div><dt>${T('ลูกค้าจ่ายเริ่มต้น')}</dt><dd><b>${baht(f.price)}</b> <small class="cn-muted">${T('(ทริป 1 {per})', { per: t.pricing === 'group' ? T('กลุ่ม') : T('คน') })}</small></dd></div></dl>
+      <div><dt>${T('ส่วนลดที่ร้านให้')}</dt><dd>−${baht(f.cut)}</dd></div><div><dt>${T('ลูกค้าจ่ายให้ร้านเริ่มต้น')}</dt><dd><b>${baht(f.price)}</b> <small class="cn-muted">${T('(ทริป 1 {per})', { per: t.pricing === 'group' ? T('กลุ่ม') : T('คน') })}</small></dd></div></dl>
       ${tooBig ? `<p class="cn-warnline">${icon('alert')}${T('ส่วนลดตั้งได้ไม่เกิน {n}% ของราคาเต็ม', { n: esc(max) })}</p>` : ''}
-      <p class="cn-muted cn-small">${T('ส่วนลดหักจากค่าเช่ารถ ค่าคอมมิชชันคิดจากราคาหลังหัก ทริปลูกค้าจ่ายร้านเต็มราคาในวันเดินทาง')}</p>`;
+      <p class="cn-muted cn-small">${T('ส่วนลดหักจากค่าเช่ารถ ทริปลูกค้าจ่ายร้านเต็มราคาในวันเดินทาง')}</p>`;
   };
   const body = `<form class="cn-form cn-pkform" novalidate>
-    ${C.field(T('รุ่นรถ'), C.select(bikes.map((b) => [b.model, `${bikeName(b.model, bikes)} · ${baht(b.perDay)}${T('/วัน')}`]), v.model, 'name="model"'), T('ลูกค้าเลือกแพ็กเกจราคา (ยืดหยุ่น ประกันเต็ม ไม่คืนเงิน) เองตอนจอง'))}
+    ${C.field(T('รุ่นรถ'), C.select(bikes.map((b) => [b.model, `${bikeName(b.model, bikes)} · ${baht(b.perDay)}${T('/วัน')}`]), v.model, 'name="model"'), store.planOpen('full') || store.planOpen('nonref') ? T('ลูกค้าเลือกแพ็กเกจราคา (ยืดหยุ่น ประกันเต็ม ไม่คืนเงิน) เองตอนจอง') : '')}
     ${C.field(T('ทริป'), C.select(live.map((t) => [t.uuid, `${nm(t.title)} · ${baht(t.adult)}/${t.pricing === 'group' ? T('กลุ่ม') : T('คน')}${t.status === 'published' ? '' : ` (${STATUS()[t.status]?.[0] || t.status})`}`]), v.trip, 'name="trip"'), T('ทริปของร้านเท่านั้น แพ็กเกจขึ้นเว็บเมื่อทริปขึ้นเว็บแล้ว'))}
     ${C.field(T('เช่ารถอย่างน้อย'), C.select([1, 2, 3, 4, 5, 6, 7, 10, 14].map((n) => [String(n), T('{n} วัน', { n })]), v.minDays, 'name="minDays"'))}
     <div class="cn-form__2">${C.field(T('ส่วนลดแบบ'), C.select([['baht', T('บาท')], ['percent', T('เปอร์เซ็นต์ (%)')]], v.offType, 'name="offType"'))}
       ${C.field(T('ส่วนลด'), C.input({ type: 'number', value: v.offValue, a: `name="offValue" min="1" max="${PACKAGE_LIMITS.baht[1]}" step="1" inputmode="numeric" required` }))}</div>
     ${C.field(T('ชื่อแพ็กเกจ (ไม่บังคับ)'), C.input({ value: v.titleTh, a: 'name="titleTh" maxlength="120"', placeholder: T('เว้นว่าง ระบบตั้งจากชื่อรถและทริป') }))}
     ${C.field(T('ชื่อแพ็กเกจภาษาอังกฤษ (ไม่บังคับ)'), C.input({ value: v.titleEn, a: 'name="titleEn" maxlength="120"' }))}
-    <div class="gk-card cn-pkform__preview"><b>${icon('eye')}${T('ลูกค้าเห็น')}</b><div data-preview>${preview()}</div></div>
+    <div class="gk-card cn-pkform__preview"><b>${icon('eye')}${T('ราคาของแพ็กเกจ')}</b><div data-preview>${preview()}</div></div>
     <p class="cn-muted cn-small">${icon('info')}${needsReview ? T('ส่งแล้วรอทีมงานตรวจ ระหว่างนั้นยังไม่ขึ้นเว็บ แก้แพ็กเกจที่ขายอยู่ก็กลับไปรอตรวจ') : T('บันทึกแล้วขึ้นเว็บทันที ทีมงานเอาออกได้ถ้าไม่ตรงกับกติกา')}</p></form>`;
   return drawer({
     title: p ? T('แก้ไขแพ็กเกจ') : T('เพิ่มแพ็กเกจรถ + ทริป'), sub: T('รถของร้าน + ทริปของร้าน ลดให้เมื่อจองพร้อมกัน'), body: C.raw(body),

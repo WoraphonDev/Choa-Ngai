@@ -16,6 +16,8 @@ import { listenHost } from './lib/listen-host.js';
 import { adminOriginFrom } from './lib/admin-site.js';
 import { partnerSiteFrom } from './lib/partner-site.js';
 import { proxyHops } from './lib/client-ip.js';
+import { createHoldSweep, feePaymentsFrom } from './lib/holds.js';
+import { cancelUnanswered } from './lib/cancel.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
@@ -25,6 +27,7 @@ adminOriginFrom(env);   // no ADMIN_URL in production: stop here rather than sig
 const partner = partnerSiteFrom(env);   // no PARTNER_URL in production: stop here rather than open shops with the customer site's sign-in
 /* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
 const storage = storageFromEnv(env);
+const feePayments = feePaymentsFrom(env);   // nobody to take the booking fee in production: stop here rather than hold bikes nobody can pay for (lib/holds.js)
 const sql = connect(env.DATABASE_URL);
 const worker = connect(env.DATABASE_WORKER_URL, { max: 6 });
 /* email and SMS go out from sys.outbox; every API copy may run the sender (rows are claimed with SKIP LOCKED). OUTBOX=off: not this one */
@@ -49,11 +52,16 @@ const port = Number(env.PORT || 8787);
 const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
+/* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */
+const holds = createHoldSweep({ worker, onQueued: () => outbox.nudge(), also: [() => cancelUnanswered(worker)] });
+holds.start();
+if (feePayments !== 'simulate') console.log('ยังไม่มีผู้รับค่าจอง จึงจองไม่ได้ · เครื่องทดลองตั้ง FEE_PAYMENTS=simulate ใน .env'); else console.log('ค่าจอง: จำลองการจ่าย ไม่มีเงินจริง (FEE_PAYMENTS=simulate)');
+
 const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
   expireUnboundBookingHolds(worker).catch((error) => console.error('Booking hold sweep failed', error.code || error.name));
 }, 60000) : null;
 holdSweep?.unref();
 
-const stop = async () => { clearInterval(holdSweep); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
+const stop = async () => { clearInterval(holdSweep); await holds.stop(); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

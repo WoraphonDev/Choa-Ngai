@@ -22,15 +22,17 @@ const date = (at) => new Date(at).toLocaleDateString(LOCALE, { day: 'numeric', m
    unable: paid on a day the shop was not registered for VAT, so it never can */
 const STATE = { todo: [T('รอออก'), 'warn'], later: [T('ออกได้เมื่อรับเงิน'), 'plain'], fix: [T('รอลูกค้าแก้ข้อมูล'), 'plain'], done: [T('ออกแล้ว'), 'good'],
   credit: [T('ลูกค้ายกเลิกหลังออก'), 'bad'], gone: [T('ลูกค้ายกเลิก'), 'plain'], unable: [T('ออกให้ไม่ได้'), 'plain'] };
+/* unused: added days whose bikes came back before they began (0110) */
+const stateOf = (t) => (t.unused && t.state === 'gone' ? [T('ไม่ต้องออก'), 'plain'] : STATE[t.state]);
 const TABS = [['todo', T('รอออก'), ['todo']], ['wait', T('ยังออกไม่ได้'), ['later', 'fix']], ['past', T('ประวัติ·tax'), ['done', 'credit', 'gone', 'unable']]];
 const WHY = { tax_id: T('เลขผู้เสียภาษีไม่ถูกต้อง'), name: T('ชื่อไม่ตรงกับทะเบียน'), address: T('ที่อยู่ไม่ครบ') };
 const SAY = { doc_no_missing: T('กรอกเลขที่เอกสาร'), doc_no_taken: T('เลขที่นี้ใช้ไปแล้ว'), before_payment: T('วันที่ออกต้องไม่ก่อนวันที่ลูกค้าจ่าย'), after_today: T('วันที่ออกต้องไม่เกินวันนี้'),
   pdf_only: T('ใช้ได้เฉพาะไฟล์ PDF'), file_too_large: T('ไฟล์ใหญ่เกิน 5 MB'), not_vat_registered: T('ออกให้ยอดนี้ไม่ได้ เพราะวันที่รับเงินไม่อยู่ในช่วงที่ร้านจด VAT หรือยังตรวจ ภ.พ.20 ไม่เสร็จ'),
-  seller_incomplete: T('กรอกข้อมูลผู้ประกอบการในหน้า "ธุรกิจและบัญชีรับเงิน" ให้ครบก่อน'), manager_only: T('เฉพาะเจ้าของร้านและผู้จัดการ'),
+  seller_incomplete: T('กรอกข้อมูลผู้ประกอบการในหน้า "ธุรกิจและภาษี" ให้ครบก่อน'), manager_only: T('เฉพาะเจ้าของร้านและผู้จัดการ'),
   tax_invoice_not_open: T('คำขอนี้เปลี่ยนไปแล้ว โหลดข้อมูลล่าสุดให้แล้ว'), changed: T('ลูกค้าเพิ่งแก้ข้อมูล โหลดข้อมูลล่าสุดให้แล้ว ตรวจอีกครั้ง'), no_storage: T('ตอนนี้แนบไฟล์ไม่ได้ ใช้แบบฟอร์มของเราแทน') };
 const sayOf = (err) => SAY[err.code] || SAY[err.body?.issues?.[0]?.message] || errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
 /** the shop's tax invoice of a booking, for its page: null for staff and for a booking nobody asked one for */
-export const taxTag = (t) => C.tag(...STATE[t.state]);
+export const taxTag = (t) => C.tag(...stateOf(t));
 
 /* ---------- one request, in a panel over the page ---------- */
 const line = (label, shown, copy = shown) => `<div><dt>${label}</dt><dd>${esc(shown) || '–'}</dd>${copy ? C.copyBtn(copy, { iconOnly: true, variant: 'ghost', label: T('คัดลอก{what}', { what: label }) }) : ''}</div>`;
@@ -41,16 +43,16 @@ const buyerHTML = (b) => `<section><h3>${T('ผู้ซื้อ')}</h3>
     ${b.type === 'company' ? line(T('สาขา'), b.branchCode === '00000' ? T('สำนักงานใหญ่ (00000)') : b.branchCode, b.branchCode) : ''}${line(T('ที่อยู่'), addressLine(b.address))}${line(T('อีเมล'), b.email)}</dl>
   <details class="cn-txr__more"><summary>${T('ที่อยู่แยกช่อง')}</summary><dl class="cn-txr__kv">${ADDRESS_KEYS.filter((k) => b.address[k]).map((k) => line(partName(k, b.address), b.address[k])).join('')}</dl></details></section>`;
 const sumHTML = (d) => `<section><h3>${T('ยอดในเอกสาร')}</h3><dl class="cn-sums cn-txr__sum">
-  ${d.items.map((i) => `<div><dt>${i.kind === 'bike' ? `${T('ค่าเช่ารถ')} ${esc(i.name)}<small>${date(d.period.from)} – ${date(d.period.to)} · ${T('{n} คัน', { n: Number(i.qty) })}</small>` : i.kind === 'rent' ? T('ค่าเช่ารถและบริการเสริม') : esc(i.name)}</dt><dd>${amount(i.amount)}</dd></div>`).join('')}
+  ${d.items.map((i) => `<div><dt>${i.kind === 'bike' ? `${T('ค่าเช่ารถ')} ${esc(i.name)}<small>${date((d.booked ?? d.period).from)} – ${date((d.booked ?? d.period).to)} · ${T('{n} คัน', { n: Number(i.qty) })}</small>` : i.kind.endsWith('_more') ? `${i.kind === 'bike_more' ? T('ค่าเช่าส่วนต่อ') : T('บริการเสริมส่วนต่อ')} ${esc(i.name)}<small>${date(i.period.from)} – ${date(i.period.to)}</small>` : i.kind === 'rent' ? T('ค่าเช่ารถและบริการเสริม') : esc(i.name)}</dt><dd>${amount(i.amount)}</dd></div>`).join('')}
   ${d.discount ? `<div><dt>${T('ส่วนลดแพ็กเกจ')}</dt><dd>−${amount(d.discount)}</dd></div>` : ''}
   <div class="is-sub"><dt>${T('ราคาก่อน VAT')}</dt><dd>${amount(d.base)}</dd></div><div class="is-sub"><dt>VAT 7%</dt><dd>${amount(d.vat)}</dd></div><div class="is-total"><dt>${T('รวม')}</dt><dd>${amount(d.total)}</dd></div></dl></section>`;
 const noteOf = (r) => {
   const t = r.doc;
-  return { later: { tone: 'info', title: T('ออกได้หลังรับเงินจากลูกค้า'), body: T('เมื่อกดส่งมอบรถแล้ว คำขอนี้จะย้ายไปที่ "รอออก"') },
+  return { later: { tone: 'info', title: T('ออกได้หลังรับเงินจากลูกค้า'), body: r.booking.starts ? T('วันที่ลูกค้าจองต่อเริ่ม {date} แล้วคำขอนี้จะย้ายไปที่ "รอออก"', { date: date(r.booking.starts) }) : T('เมื่อกดส่งมอบรถแล้ว คำขอนี้จะย้ายไปที่ "รอออก"') },
     fix: { tone: 'warn', title: T('รอลูกค้าแก้ข้อมูล'), body: WHY[r.fixReason] || '' },
     done: { tone: 'good', title: T('ออกแล้ว {no}', { no: t.docNo }), body: t.issuedOn ? T('วันที่ {date} · ส่งไปที่ {email}', { date: date(t.issuedOn), email: r.buyer.email }) : '' },
     credit: { tone: 'warn', title: T('ลูกค้ายกเลิกหลังออกเอกสาร'), body: T('ตรวจกับนักบัญชีว่าต้องออกใบลดหนี้หรือไม่') },
-    gone: { tone: 'info', title: T('ลูกค้ายกเลิกการจอง'), body: T('ไม่ต้องออกเอกสาร') },
+    gone: { tone: 'info', title: r.unused ? T('คืนรถก่อนวันที่ต่อเริ่ม') : T('ลูกค้ายกเลิกการจอง'), body: T('ไม่ต้องออกเอกสาร') },
     unable: { tone: 'info', title: T('ออกให้ยอดนี้ไม่ได้'), body: T('ยอดนี้ไม่ได้อยู่ในช่วงที่ร้านจด VAT · ลูกค้าเห็นข้อความนี้ในหน้าการจองแล้ว') },
     todo: r.mayIssue === false ? { tone: 'warn', title: T('ยังออกไม่ได้'), body: T('ออกได้เมื่อทีมงานตรวจ ภ.พ.20 ของร้านผ่านแล้ว') } : null }[r.state];
 };
@@ -77,7 +79,7 @@ export async function openTaxRequest(id, { anchor, onChange = () => {} } = {}) {
 
       const issueHTML = () => `<form class="cn-txr__issue" novalidate><h3>${T('ออกเอกสาร')}</h3>
         ${C.seg('how', [['form', T('ใช้แบบฟอร์มนี้')], ['file', T('แนบไฟล์ของร้าน')]], form.how, { size: 'sm' })}
-        ${form.how === 'form' && !r.sellerReady ? `<p class="cn-biz__old">${icon('info')}<span>${T('แบบฟอร์มนี้ใช้ชื่อ เลขผู้เสียภาษี และที่อยู่ของร้าน')} ${isOwner() ? `<a href="#/business">${T('กรอกให้ครบก่อน')}</a>` : T('ให้เจ้าของร้านกรอกในหน้า "ธุรกิจและบัญชีรับเงิน" ก่อน')}</span></p>` : `
+        ${form.how === 'form' && !r.sellerReady ? `<p class="cn-biz__old">${icon('info')}<span>${T('แบบฟอร์มนี้ใช้ชื่อ เลขผู้เสียภาษี และที่อยู่ของร้าน')} ${isOwner() ? `<a href="#/business">${T('กรอกให้ครบก่อน')}</a>` : T('ให้เจ้าของร้านกรอกในหน้า "ธุรกิจและภาษี" ก่อน')}</span></p>` : `
         <div class="cn-txr__two">${C.field(T('เลขที่เอกสาร'), C.input({ value: form.docNo, a: `name="docNo" aria-required="true" maxlength="${MAX_DOC_NO}" autocomplete="off"` }))}
           ${C.field(T('วันที่ออก'), C.input({ type: 'date', value: form.issuedOn, a: `name="issuedOn" aria-required="true" min="${r.minOn}" max="${r.maxOn}"` }))}</div>
         ${form.how === 'file' ? `<div class="gk-field" data-filebox><span>${T('ไฟล์ใบกำกับภาษี')}</span><div data-drop></div></div>` : ''}
@@ -105,7 +107,7 @@ export async function openTaxRequest(id, { anchor, onChange = () => {} } = {}) {
             const docNo = form.docNo.trim();
             if (!(await confirm({ title: T('ออกเอกสาร {no}?', { no: docNo }), body: T('ส่งให้ {name} ยอด {amount} ออกแล้วแก้ไม่ได้', { name: r.buyer.name, amount: amount(r.doc.total) }), ok: T('ออกและส่ง'), cancel: T('กลับไปตรวจ'), anchor: submitter }))) return { stopped: true };
             const fd = new FormData();
-            fd.append('data', JSON.stringify({ docNo, issuedOn: form.issuedOn, rowVersion: r.rowVersion }));
+            fd.append('data', JSON.stringify({ docNo, issuedOn: form.issuedOn, rowVersion: r.rowVersion, total: r.doc.total }));
             if (form.how === 'file') fd.append('file', form.file);
             try { return await call(`/${id}/issue`, { method: 'POST', body: fd }); } catch (err) {
               if (quiet(err)) return { stopped: true };
@@ -148,7 +150,7 @@ export async function openTaxRequest(id, { anchor, onChange = () => {} } = {}) {
 /* ---------- the page ---------- */
 let tab = 'todo';
 const rowHTML = (r) => {
-  const [say, tone] = STATE[r.state], todo = r.state === 'todo';
+  const [say, tone] = stateOf(r), todo = r.state === 'todo';
   return `<li class="cn-txs__row"><div class="cn-txs__who"><b>${esc(r.buyerName)}</b><small>${esc(r.refNo)} · ${esc(r.bikes)} · ${r.paymentMode === 'pay_now' ? T('จ่ายออนไลน์') : T('จ่ายที่ร้าน')}</small>
       <small>${r.docNo ? T('เลขที่ {no} · {date}', { no: esc(r.docNo), date: date(r.issuedOn) }) : r.state === 'fix' ? T('ขอให้แก้: {why}', { why: `${WHY[r.fixReason]}` }) : T('ขอเมื่อ {date}', { date: date(r.requestedAt) })}</small></div>
     <div class="cn-txs__sum"><b>${amount(r.total)}</b>${C.tag(say, tone)}</div>

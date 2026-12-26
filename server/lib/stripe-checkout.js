@@ -1,5 +1,6 @@
 /* Codex: Stripe-hosted invoice checkout and signed event validation. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { BRAND } from '../../src/data/brand.js';
 
 export function stripeClientConfig(env, keyName = 'STRIPE_CHECKOUT_KEY', modeName = 'STRIPE_CHECKOUT_MODE') {
   const key = env[keyName];
@@ -29,7 +30,7 @@ export async function createCheckout(attempt, invoice, home, config, request = f
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'thb',
     'line_items[0][price_data][unit_amount]': String(attempt.amount),
-    'line_items[0][price_data][product_data][name]': `Easy Rent ${invoice.number}`,
+    'line_items[0][price_data][product_data][name]': `${BRAND} ${invoice.number}`,
     [booking ? 'metadata[easy_rent_booking_checkout]' : 'metadata[easy_rent_invoice_checkout]']: attempt.id,
   });
   if (!booking) body.set('payment_method_types[1]', 'card');

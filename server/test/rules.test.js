@@ -8,6 +8,7 @@ import { createApp } from '../app.js';
 import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 
+process.env.SELL_PLANS = 'full,nonref';   // closed for the launch (lib/switches.js): these tests turn plans on and off
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 const STAFF = 'rules-staff@example.test';
 

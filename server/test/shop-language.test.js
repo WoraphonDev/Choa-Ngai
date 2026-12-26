@@ -9,6 +9,7 @@ import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { addDays } from '../lib/pricing.js';
 import { render } from '../messages.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -16,11 +17,11 @@ const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10)
 describe('the language of a shop\'s emails', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, app, auth, demo, nimman, saved, ref;
   const from = addDays(todayTh(), 55 + Math.floor(Math.random() * 15)), to = addDays(from, 2);
-  const call = async (path, { token, shop, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, ...init } = {}) => {
     const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) };
     const res = await app.request(`/api${path}`, { ...init, headers, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
-  };
+  });
   const shopMails = (event) => worker`select payload from sys.outbox where event_type = ${event} and payload->>'ref' = ${ref} order by id`;
 
   before(async () => {

@@ -1,7 +1,7 @@
 # Trying the whole set on this machine before there is a domain (deploy/README.md › ทดลองทั้งชุดในเครื่อง):
 #   docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml up -d --build db migrate api admin web
 # .env.local: SITE_HOST=localhost · ADMIN_HOST=admin.localhost · PARTNER_HOST=partner.localhost · the URLs as
-# http://localhost:8080, http://admin.localhost:8080 and http://partner.localhost:8080 (ADMIN_URL and PARTNER_URL are needed) · STORAGE=disk (files in the uploads volume) · TRUST_PROXY=1 (Caddy only, no tunnel)
+# http://localhost:8080, http://admin.localhost:8080 and http://partner.localhost:8080 (ADMIN_URL and PARTNER_URL are needed) · STORAGE=disk (files in the uploads volume) · NODE_ENV=development with FEE_PAYMENTS=simulate (a booking can be "paid"; as production the API does not start without a payment provider) · TRUST_PROXY=1 (Caddy only, no tunnel)
 # What differs from the real thing: no Cloudflare in front, plain HTTP, Caddy's port 80 open on this machine as 8080.
 services:
   web:

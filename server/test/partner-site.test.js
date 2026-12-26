@@ -16,6 +16,7 @@ import { opens, partnerSiteFrom, shopHome } from '../lib/partner-site.js';
 import { addDays } from '../lib/pricing.js';
 import { createCheckout } from '../lib/stripe-checkout.js';
 import { render } from '../messages.js';
+import { paying } from './pay.js';
 
 const SITE = 'https://example.com', SHOP = 'https://partner.example.com', ADMIN = 'https://admin.example.com';
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -105,11 +106,11 @@ describe('signing in on two addresses', { skip: !ok && 'set DATABASE_URL, DATABA
   const partner = { origin: SHOP, host: 'partner.example.com' };
   const env = { ...process.env, NODE_ENV: 'test', ADMIN_URL: ADMIN, PARTNER_URL: SHOP, PASSKEY_RP_ID: 'example.com', TRUSTED_ORIGINS: `${SITE},${SHOP}` };   // the shop's in the list by mistake: still not trusted
   /** a request as that site's page sends it: cookie or Bearer token, its Origin */
-  const call = async (at, path, { cookie, token, shop, origin = at, method = 'GET', body, headers } = {}) => {
+  const call = paying(async (at, path, { cookie, token, shop, origin = at, method = 'GET', body, headers } = {}) => {
     const res = await app.request(`${at}/api${path}`, { method, body: body && JSON.stringify(body), headers: { 'content-type': 'application/json', ...(origin && { origin }),
       ...(cookie && { cookie }), ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }), ...headers } });
     return { status: res.status, json: await res.json().catch(() => null), cookies: res.headers.getSetCookie() };
-  };
+  });
   const signIn = async (at, email, origin = at) => {
     const r = await call(at, '/auth/dev/sign-in', { method: 'POST', body: { email }, origin });
     assert.equal(r.status, 200, JSON.stringify(r.json));

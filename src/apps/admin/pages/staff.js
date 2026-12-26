@@ -5,14 +5,14 @@
 import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
 import { adm, when, day, problem, askReason, who } from '../lib.js';
-import { esc, icon } from '../../../ui.js';
+import { BRAND, esc, icon } from '../../../ui.js';
 
 const ROLES = {
   support: { tone: 'plain', desc: 'ดูแลร้าน การจอง รีวิว คำถาม และเนื้อหา' },
   admin: { tone: 'accent', desc: 'ทุกอย่าง รวมถึงระงับร้าน ตั้งค่ากลาง และจัดการทีมงาน' },
 };
 const say = (e) => ({
-  no_account: 'ไม่พบบัญชีที่ใช้อีเมลนี้ ให้คนนั้นเข้าสู่ระบบเว็บเช่าง่ายด้วยอีเมลนี้ก่อน แล้วเพิ่มอีกครั้ง',
+  no_account: `ไม่พบบัญชีที่ใช้อีเมลนี้ ให้คนนั้นเข้าสู่ระบบเว็บ ${BRAND} ด้วยอีเมลนี้ก่อน แล้วเพิ่มอีกครั้ง`,
   already_staff: 'บัญชีนี้อยู่ในทีมแล้ว', self: 'แก้สิทธิ์ของตัวเองไม่ได้ ให้ admin คนอื่นทำให้',
   last_admin: 'ต้องมี admin อย่างน้อย 1 คนเสมอ', changed: 'มีคนแก้คนนี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', unchanged: 'ไม่มีอะไรเปลี่ยน',
 }[e?.code] || problem(e));
@@ -29,7 +29,7 @@ const stats = (s) => `<div class="cn-adm__stats">
     <span>${icon('clock')} เข้าสู่ระบบล่าสุด <b>${s.lastSignIn ? when(s.lastSignIn) : 'ยังไม่เคย'}</b></span>`}
     <span>${icon('plus')} เพิ่มเมื่อ ${day(s.createdAt)} · ${s.addedBy ? `โดย ${esc(s.addedBy)}` : 'ตอนตั้งระบบ'}</span>
     ${s.note ? `<span>${icon('edit')} ${esc(s.note)}</span>` : ''}</div>
-  ${!s.archivedAt && !s.passkeys && !s.twoFactor ? '<small class="cn-staff__warn">ขึ้นระบบจริงแล้วเข้าหลังบ้านได้ด้วย passkey, Google (อีเมลเดียวกับบัญชีนี้) หรือรหัสทางอีเมลคู่กับแอป Authenticator: ถ้าไม่ใช้ Google ให้เข้าสู่ระบบเว็บเช่าง่ายด้วยรหัสทางอีเมล แล้วเพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย</small>' : ''}`;
+  ${!s.archivedAt && !s.passkeys && !s.twoFactor ? `<small class="cn-staff__warn">ขึ้นระบบจริงแล้วเข้าหลังบ้านได้ด้วย passkey, Google (อีเมลเดียวกับบัญชีนี้) หรือรหัสทางอีเมลคู่กับแอป Authenticator: ถ้าไม่ใช้ Google ให้เข้าสู่ระบบเว็บ ${BRAND} ด้วยรหัสทางอีเมล แล้วเพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย</small>` : ''}`;
 
 /* one line of the history, as people read it */
 const line = (a) => {
@@ -84,11 +84,11 @@ const detail = (s, anchor) => {
         const role = roles?.value || s.role, note = noteBox.value.trim();
         if (role === s.role && note === (s.note || '')) { toast(say({ code: 'unchanged' })); return; }
         if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           await adm(`/staff/${s.userId}`, { method: 'PUT', body: { role, note, reason: why.value.trim(), rowVersion: s.rowVersion } });
           close(); toast('บันทึกแล้ว'); reload();
-        } catch (err) { e.currentTarget.disabled = false; toast(say(err), { warn: true }); }
+        } catch (err) { btn.disabled = false; toast(say(err), { warn: true }); }
       });
       box.querySelector('[data-remove]').addEventListener('click', () => { close(); remove(s); });
     },
@@ -98,7 +98,7 @@ const detail = (s, anchor) => {
 const remove = async (s) => {
   const why = await askReason({ title: `เอา ${s.displayName || s.email} ออกจากทีม`, ok: 'เอาออกจากทีม', danger: true, placeholder: 'เช่น ลาออก ย้ายไปทีมอื่น',
     label: 'เหตุผล (บันทึกในประวัติ และส่งให้คนนั้นทางอีเมล)',
-    body: C.raw('<p class="cn-muted">หลุดจากหลังบ้านทันที บัญชีเช่าง่ายของคนนี้ยังใช้ได้ตามปกติ และเพิ่มกลับเข้าทีมได้ภายหลัง</p>') });
+    body: C.raw(`<p class="cn-muted">หลุดจากหลังบ้านทันที บัญชี ${BRAND} ของคนนี้ยังใช้ได้ตามปกติ และเพิ่มกลับเข้าทีมได้ภายหลัง</p>`) });
   if (!why) return;
   try { await adm(`/staff/${s.userId}`, { method: 'DELETE', body: { reason: why, rowVersion: s.rowVersion } }); toast('เอาออกจากทีมแล้ว'); reload(); }
   catch (err) { toast(say(err), { warn: true }); }
@@ -110,9 +110,9 @@ const add = (anchor, back = null) => {
   modal({
     anchor,
     title: back ? `เพิ่ม ${back.displayName || back.email} กลับเข้าทีม` : 'เพิ่มทีมงาน',
-    sub: 'ต้องเป็นบัญชีเช่าง่ายที่มีอยู่แล้ว เข้าหลังบ้านได้ด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอป',
+    sub: `ต้องเป็นบัญชี ${BRAND} ที่มีอยู่แล้ว เข้าหลังบ้านได้ด้วย passkey, Google หรือรหัสทางอีเมลคู่กับแอป`,
     body: C.raw(`<form class="cn-staff__form" novalidate>
-      ${C.field('อีเมลของบัญชี', `<input class="gk-input" name="email" type="email" maxlength="254" required value="${esc(back?.email || '')}" ${back ? 'readonly' : ''} placeholder="name@example.com">`, 'อีเมลที่คนนั้นใช้เข้าสู่ระบบเช่าง่าย')}
+      ${C.field('อีเมลของบัญชี', `<input class="gk-input" name="email" type="email" maxlength="254" required value="${esc(back?.email || '')}" ${back ? 'readonly' : ''} placeholder="name@example.com">`, `อีเมลที่คนนั้นใช้เข้าสู่ระบบ ${BRAND}`)}
       <div><span class="cn-staff__lbl">บทบาท</span><div data-roles></div></div>
       ${C.field('หมายเหตุ (ไม่บังคับ)', `<input class="gk-input" name="note" maxlength="200" value="${esc(back?.note || '')}" placeholder="เช่น ฝ่ายดูแลลูกค้า กะเช้า">`)}
       <label class="gk-field"><span>เหตุผล (บันทึกในประวัติ และส่งให้คนนั้นทางอีเมล)</span><textarea class="gk-input" name="why" rows="2" maxlength="300" placeholder="เช่น พนักงานใหม่ ฝ่ายดูแลลูกค้า"></textarea></label>
@@ -127,18 +127,18 @@ const add = (anchor, back = null) => {
       box.querySelector('[data-ok]').addEventListener('click', async (e) => {
         if (!email.checkValidity()) { email.setCustomValidity('ใส่อีเมลให้ถูกต้อง'); email.reportValidity(); return; }
         if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try {
           await adm('/staff', { method: 'POST', body: { email: email.value.trim(), role: roles?.value || 'support', note: f.elements.note.value.trim(), reason: why.value.trim() } });
           close(); toast(back ? 'เพิ่มกลับเข้าทีมแล้ว' : 'เพิ่มเข้าทีมแล้ว'); tab = 'on'; reload();
-        } catch (err) { e.currentTarget.disabled = false; toast(say(err), { warn: true }); }
+        } catch (err) { btn.disabled = false; toast(say(err), { warn: true }); }
       });
       (back ? why : email).focus();
     },
   });
 };
 
-const RULES = `<p class="cn-busy cn-busy--info">${icon('info')}<span>ทุกการเปลี่ยนต้องใส่เหตุผลและอยู่ในประวัติการแก้ไข · แก้สิทธิ์ของตัวเองไม่ได้ · ต้องมี admin อย่างน้อย 1 คนเสมอ · เอาออกแล้วหลุดจากหลังบ้านทันที แต่บัญชีเช่าง่ายยังใช้ได้</span></p>`;
+const RULES = `<p class="cn-busy cn-busy--info">${icon('info')}<span>ทุกการเปลี่ยนต้องใส่เหตุผลและอยู่ในประวัติการแก้ไข · แก้สิทธิ์ของตัวเองไม่ได้ · ต้องมี admin อย่างน้อย 1 คนเสมอ · เอาออกแล้วหลุดจากหลังบ้านทันที แต่บัญชี ${BRAND} ยังใช้ได้</span></p>`;
 
 export default {
   head: () => ({ eyebrow: 'หลังบ้าน', title: 'ทีมงาน',

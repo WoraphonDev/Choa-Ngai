@@ -30,9 +30,10 @@ export const inArea = (at, a) => !a || (at[0] >= a.s && at[0] <= a.n && at[1] >=
  *               pad: extra room to keep clear when fitting ({ bottom: 180 } or a function, for things drawn over the map),
  *               onPick(id), onMove(area { w, s, e, n }): after the person drags or zooms the map (not after fit) })
  * → Promise<{ setPoints(points, { fit }), fit(), highlight(id | null), open(id), area(), destroy() }>.
- * Rejects when the map cannot start (no WebGL, no network).
+ * Rejects when the map cannot start (no WebGL, no network, the map's own server not answering).
  */
 export async function shopMap(el, { points = [], centre = null, zoom = 13, interactive = true, cooperative = true, pad = {}, onPick, onMove } = {}) {
+  el.querySelector('.cn-map__fail')?.remove();
   el.classList.add('cn-map', 'is-loading');
   const gl = await load();
   if (!el.isConnected) throw new Error('gone');
@@ -41,6 +42,11 @@ export async function shopMap(el, { points = [], centre = null, zoom = 13, inter
     container: el, style, center: (points[0]?.at || centre?.at || [13.75, 100.5]).slice().reverse(), zoom,
     interactive, attributionControl: { compact: true }, cooperativeGestures: interactive && cooperative, dragRotate: false, pitchWithRotate: false,
   });
+  /* without its style there is nothing to show under the pins: say so, rather than wait for good. A tile that fails later is no matter. */
+  try {
+    await new Promise((ok, no) => { const late = setTimeout(() => no(new Error('map timeout')), 15000), end = (f) => (e) => { clearTimeout(late); f(e?.error || e); }; map.once('style.load', end(ok)); map.once('error', end(no)); });
+  } catch (e) { map.remove(); throw e; }
+  if (!el.isConnected) { map.remove(); throw new Error('gone'); }
   if (interactive) map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
   const markers = new Map();
   let popup = null, dock = null, lit = null, now = [];
@@ -106,7 +112,8 @@ export async function shopMap(el, { points = [], centre = null, zoom = 13, inter
   /* only moves the person made: a fit() or a resize has no originalEvent */
   let touched = false;
   map.on('moveend', (e) => { if (e.originalEvent) { touched = true; onMove?.(area()); } });
-  map.once('load', () => el.classList.remove('is-loading'));
+  const shown = () => el.classList.remove('is-loading');
+  if (map.loaded()) shown(); else { map.once('load', shown); setTimeout(shown, 8000); }   // a slow or missing tile does not hide the pins
   map.on('click', () => dock && shut());   // a tap on the map puts the docked card away (a floating one closes itself)
   /* the map follows the theme when it is switched while the map is open; the pins stay where they are */
   const themeWatch = new MutationObserver(() => { const want = dark() ? STYLE.dark : STYLE.light; if (want !== style) map.setStyle(style = want); });
@@ -116,5 +123,5 @@ export async function shopMap(el, { points = [], centre = null, zoom = 13, inter
   return { setPoints, fit, highlight, open, area, destroy: () => { ro.disconnect(); themeWatch.disconnect(); shut(); map.remove(); el.classList.remove('cn-map', 'is-loading'); } };
 }
 
-/** What to show in a map box when the map cannot start. */
-export const mapFailed = (el) => { el.classList.remove('is-loading'); el.innerHTML = `<p class="cn-map__fail">${t('โหลดแผนที่ไม่ได้ ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง')}</p>`; };
+/** What to show in a map box when the map cannot start; again: starts it once more. */
+export const mapFailed = (el, again) => { el.classList.remove('is-loading'); el.innerHTML = `<div class="cn-map__fail" role="alert"><span>${t('โหลดแผนที่ไม่ได้ ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง')}</span>${again ? `<button type="button" class="gk-btn gk-btn--sm">${t('ลองอีกครั้ง')}</button>` : ''}</div>`; if (again) el.querySelector('.cn-map__fail button').addEventListener('click', again); };

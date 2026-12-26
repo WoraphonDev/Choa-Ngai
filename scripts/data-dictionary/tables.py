@@ -174,6 +174,10 @@ table('shop', 'shops', 'ร้านเช่า (เทียบได้กั
        F('location', 'geography(Point,4326)', '', '', False, 'พิกัดร้าน ใช้กับแผนที่และระยะทาง'),
        F('phone', 'text', 30, '', False, 'เบอร์โทรร้าน'),
        F('email', 'citext', 254, '', True, 'อีเมลร้าน'),
+       F('line_contact', 'text', 231, '', True, 'LINE ของร้าน: ไอดี หรือลิงก์ line.me (0096) · ลูกค้าเห็นหลังการจองยืนยัน', since='0096_chat_contacts'),
+       F('facebook_url', 'text', 225, '', True, 'หน้า Facebook ของร้าน เฉพาะ facebook.com (0096)', since='0096_chat_contacts'),
+       F('instagram_url', 'text', 86, '', True, 'หน้า Instagram ของร้าน เฉพาะ instagram.com (0096)', since='0096_chat_contacts'),
+       F('tiktok_url', 'text', 84, '', True, 'หน้า TikTok ของร้าน เฉพาะ tiktok.com (0096)', since='0096_chat_contacts'),
        F('open_time', 'time', '', '', False, 'เวลาเปิด'),
        F('close_time', 'time', '', '', False, 'เวลาปิด'),
        F('established_year', 'smallint', '', '', True, 'ปีที่เปิดร้าน (ค.ศ.)'),
@@ -182,7 +186,7 @@ table('shop', 'shops', 'ร้านเช่า (เทียบได้กั
        money('deposit_per_bike', 'มัดจำต่อคันที่ร้านเก็บตอนรับรถ'),
        F('cancel_notice_hours', 'smallint', '', '', False, 'ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง (ค่าเริ่มต้นของแพ็กเกจยืดหยุ่น)', default='24', nonneg=True),
        F('commission_rate', 'numeric', '5,4', '', False, 'ค่าคอมมิชชัน 0.1200 = 12%', default='0.1200', check='commission_rate between 0 and 1'),
-       F('is_preferred', 'boolean', '', '', False, 'อยู่ในโปรแกรมร้านแนะนำ (คอมมิชชันสูงกว่า)', default='false'),
+       F('is_preferred', 'boolean', '', '', False, 'อยู่ในโปรแกรมเดิมที่จ่ายค่าคอมสูงกว่า · ไม่มีผลกับป้ายและอันดับแล้ว (0102)', default='false'),
        F('auto_reply_enabled', 'boolean', '', '', False, 'เปิดตอบอัตโนมัติสำหรับคำถามที่พบบ่อย', default='false'),
        F('review_score', 'numeric', '3,1', '', True, 'คะแนนรีวิวเฉลี่ยเต็ม 10 (คำนวณจาก booking.reviews)', check='review_score between 0 and 10'),
        F('review_count', 'integer', '', '', False, 'จำนวนรีวิว', default='0', nonneg=True),
@@ -244,7 +248,7 @@ table('shop', 'rate_plans', 'แพ็กเกจราคาและเงื
        F('name_en', 'text', 100, '', False, 'ชื่อแพ็กเกจ (อังกฤษ)'),
        F('payment_timing', 'text', 12, '', False, 'จ่ายเมื่อไร', values=['at_shop', 'at_booking']),
        F('free_cancel_hours', 'smallint', '', '', True, 'ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง · Null = ไม่คืนเงิน', nonneg=True),
-       F('late_cancel_fee_days', 'smallint', '', '', False, 'ค่ายกเลิกหลังหมดเวลา (จำนวนวันเช่าต่อคัน)', default='1', nonneg=True),
+       F('late_cancel_fee_days', 'smallint', '', '', False, 'เลิกใช้แล้ว (0093) ค่าเดิมคงไว้เพื่อถอยกลับ · เดิมคือค่ายกเลิกหลังหมดเวลา (จำนวนวันเช่าต่อคัน)', default='1', nonneg=True),
        F('discount_pct', 'numeric', '5,2', '', False, 'ส่วนลดจากราคาพื้นฐาน เช่น 10.00', default='0', check='discount_pct between 0 and 100'),
        F('includes_insurance', 'boolean', '', '', False, 'รวมประกันเต็มรูปแบบ', default='false'),
        F('is_active', 'boolean', '', '', False, 'เปิดใช้แพ็กเกจนี้', default='true')],
@@ -308,9 +312,9 @@ table('booking', 'bookings', 'การจอง 1 ครั้ง (1 ร้า�
        F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่จอง (ต้องล็อกอินก่อนจอง)', ref='core.users')],
       [F('ref_no', 'text', 20, 'UK', False, 'หมายเลขการจองที่ลูกค้าเห็น เช่น 5538.622.088'),
        F('pin_hash', 'text', 100, '', False, 'PIN 4 หลัก (แจ้งร้านตอนรับรถ) เก็บแบบ hash'),
-       F('status', 'text', 12, '', False, 'สถานะการจอง', values=['confirmed', 'picked_up', 'returned', 'cancelled', 'no_show'], default="'confirmed'"),
+       F('status', 'text', 20, '', False, 'สถานะการจอง · awaiting_payment = กันรถไว้ รอจ่ายค่าจอง · payment_expired = หมดเวลาจ่าย ปล่อยรถแล้ว (0088)', values=['awaiting_payment', 'payment_expired', 'confirmed', 'picked_up', 'returned', 'cancelled', 'no_show'], default="'confirmed'"),
        F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถ'),
-       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถ'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถล่าสุดของการเช่า · ร้านยืนยันวันต่อฟรี (0099) หรือส่วนที่เกินจ่ายแล้ว (0100) เลื่อนตาม · ของส่วนที่เกิน = เวลาสิ้นสุดส่วนนั้น'),
        F('rental_days', 'smallint', '', '', False, 'จำนวนวันเช่า (รอบ 24 ชม. ตาม rentalDays)', check='rental_days > 0'),
        F('bike_count', 'smallint', '', '', False, 'จำนวนคันรวม', check='bike_count > 0'),
        F('currency', 'char', 3, '', False, 'สกุลเงิน', default="'THB'"),
@@ -333,7 +337,7 @@ table('booking', 'bookings', 'การจอง 1 ครั้ง (1 ร้า�
        F('cancel_reason', 'text', 500, '', True, 'เหตุผลการยกเลิก'),
        F('cancel_fee', 'bigint', '', '', True, 'ค่าธรรมเนียมยกเลิก (สตางค์)', money=True, nonneg=True),
        F('picked_up_at', 'timestamptz', '', '', True, 'รับรถจริงเมื่อ'),
-       F('returned_at', 'timestamptz', '', '', True, 'คืนรถจริงเมื่อ'),
+       F('returned_at', 'timestamptz', '', '', True, 'คืนรถจริงเมื่อ · สถานะ returned แต่ช่องนี้ว่าง = ส่วนที่เกินที่ยังไม่เริ่มตอนคืนรถ ร้านไม่ได้รับค่าเช่าส่วนนี้ (0100)'),
        F('no_show_at', 'timestamptz', '', '', True, 'ร้านแจ้งลูกค้าไม่มารับรถเมื่อ'),
        F('reminded_pickup_at', 'timestamptz', '', '', True, 'ส่งอีเมลเตือนก่อนวันรับรถแล้วเมื่อ (server/reminders.js) ส่งครั้งเดียว'),
        F('reminded_return_at', 'timestamptz', '', '', True, 'ส่งอีเมลเตือนวันคืนรถแล้วเมื่อ'),
@@ -383,7 +387,7 @@ table('booking', 'booking_guests', 'ผู้ขับขี่หลักข�
 
 table('booking', 'booking_events', 'ประวัติของการจอง (สร้าง เปลี่ยนวัน ยกเลิก รับรถ ส่ง PMS) เขียนเพิ่มอย่างเดียว',
       [ID_SEQ(), SHOP(), F('booking_id', 'uuid', '', 'FK', False, 'การจอง', ref='booking.bookings')],
-      [F('kind', 'text', 20, '', False, 'เหตุการณ์', values=['created', 'dates_changed', 'cancelled', 'picked_up', 'returned', 'no_show', 'pms_sent', 'pms_conflict', 'conflict_settled']),
+      [F('kind', 'text', 20, '', False, 'เหตุการณ์', values=['created', 'dates_changed', 'cancelled', 'picked_up', 'returned', 'no_show', 'pms_sent', 'pms_conflict', 'conflict_settled', 'cannot_supply', 'no_show_undone', 'extension_asked', 'extension_ended', 'part_added', 'part_removed']),
        F('actor_type', 'text', 10, '', False, 'ใครทำ', values=['guest', 'shop', 'platform', 'system']),
        F('before', 'jsonb', '', '', True, 'ค่าก่อนเปลี่ยน'),
        F('after', 'jsonb', '', '', True, 'ค่าหลังเปลี่ยน'),
@@ -400,7 +404,8 @@ table('booking', 'reviews', 'รีวิวหลังคืนรถ คะ�
        F('status', 'text', 10, '', False, 'สถานะ', values=['published', 'hidden'], default="'published'"),
        F('published_at', 'timestamptz', '', '', True, 'เผยแพร่เมื่อ'),
        F('shop_reply', 'text', 1000, '', True, 'คำตอบจากร้าน'),
-       F('shop_replied_at', 'timestamptz', '', '', True, 'ร้านตอบเมื่อ')],
+       F('shop_replied_at', 'timestamptz', '', '', True, 'ร้านตอบเมื่อ'),
+       F('counted', 'boolean', '', '', False, 'นับในคะแนนของร้านไหม (0092) · false = เขียนโดยคนที่อยู่หรือเคยอยู่ในทีมของร้าน trigger ตั้งครั้งเดียวตอนเขียน', default='true')],
       opt=['remark'],
       indexes=[('shop_id', 'published_at')],
       source='reviewsOf() ใน src/data/catalog.js + booking.review')
@@ -484,9 +489,20 @@ table('msg', 'messages', 'ข้อความในบทสนทนา เ�
       [ID_SEQ(), SHOP(), F('thread_id', 'uuid', '', 'FK', False, 'บทสนทนา', ref='msg.threads')],
       [F('sender_type', 'text', 10, '', False, 'ผู้ส่ง', values=['guest', 'shop', 'auto_reply', 'system']),
        F('sender_user_id', 'uuid', '', 'FK', True, 'ผู้ใช้ที่ส่ง (Null = ระบบหรือตอบอัตโนมัติ)', ref='core.users'),
-       F('body', 'text', 4000, '', False, 'ข้อความ')],
+       F('body', 'text', 4000, '', False, 'ข้อความที่ร้านและลูกค้าเห็น · ส่วนที่ถูกบังเป็นข้อความแทน (0096)'),
+       F('contact_open', 'boolean', '', '', True, 'ตอนส่ง คนรับเห็นช่องทางติดต่อของคนส่งได้ไหม (0096, 0108) · false = บังช่องทางติดต่อทั้งหมด · true = บังเฉพาะลิงก์ที่ไม่ใช่ Google Maps · Null = ข้อความก่อน 0096 ไม่ถูกบัง', since='0096_chat_contacts'),
+       F('hidden_kinds', 'text[]', '', '', True, 'ชนิดที่ถูกบังตอนส่ง: phone account email link map ไม่เก็บเบอร์ (0096) · map = ลิงก์ Google Maps ก่อนจ่าย ไม่นับเป็นสัญญาณร้าน (0097) · Null = ไม่ถูกบัง', since='0096_chat_contacts'),
+       F('image_key', 'text', '', '', True, 'รูปที่ส่ง ที่เก็บส่วนตัว (0096) · ส่งและดูได้เมื่อมีการจองที่ยืนยัน', since='0096_chat_contacts'),
+       F('client_key', 'uuid', '', '', True, 'รหัสของการกดส่งครั้งนั้น ส่งซ้ำได้ข้อความเดียว (0096)', since='0096_chat_contacts'),
+       F('is_courtesy', 'boolean', '', '', False, 'ไม่นับตอนวัดการตอบแชตของร้าน (0102) ตั้งตอนส่ง · ลูกค้า: มีแค่ขอบคุณ รับทราบ หรืออีโมจิ (src/data/courtesy.js) · ตอบอัตโนมัติ: คำตอบรับทั่วไปว่าได้รับข้อความแล้ว', default='false', since='0102_shop_badge')],
       footer='log', indexes=[('thread_id', 'created_at')],
       source='thread messages ใน src/store.js')
+
+table('msg', 'message_originals', 'ต้นฉบับของข้อความแชตที่ถูกบัง (0096) · ร้านและลูกค้าอ่านไม่ได้ ทีมงานอ่านกรณีร้องเรียน',
+      [ID_SEQ(), SHOP(), F('message_id', 'bigint', '', 'FK', False, 'ข้อความที่ถูกบัง', ref='msg.messages')],
+      [F('body', 'text', 4000, '', False, 'ข้อความตามที่พิมพ์')],
+      footer='log', uniques=[('message_id',)], indexes=[('shop_id',)], since='0096_chat_contacts', manual=True,
+      source='server/lib/chat.js', note='เปิด RLS ไม่มี policy: เว็บลูกค้าและเว็บร้านอ่านไม่ได้')
 
 table('msg', 'quick_replies', 'คำตอบสำเร็จรูปของร้าน และคำตอบอัตโนมัติ',
       [ID(), SHOP()],
@@ -646,7 +662,7 @@ table('sys', 'settings', 'ค่าตั้งค่ากลางของแ
       [ID()],
       [F('key', 'text', 60, 'UK', False, 'รหัสที่โค้ดใช้อ้าง เช่น commission.rate · เพิ่มรหัสใหม่ด้วย migration พร้อมโค้ดที่ใช้',
          check="key ~ '^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$'"),
-       F('group_code', 'text', 20, '', False, 'หมวด ใช้จัดกลุ่มในหน้าตั้งค่า', values=['commission', 'pricing', 'review', 'seo', 'legal', 'booking', 'company', 'site', 'ads', 'new_shop', 'notify', 'backoffice']),
+       F('group_code', 'text', 20, '', False, 'หมวด ใช้จัดกลุ่มในหน้าตั้งค่า', values=['commission', 'pricing', 'review', 'seo', 'legal', 'booking', 'company', 'site', 'ads', 'new_shop', 'notify', 'backoffice', 'badge']),
        F('name_th', 'text', 100, '', False, 'ชื่อที่แสดงในหลังบ้าน'),
        F('description_th', 'text', 500, '', True, 'ค่านี้มีผลกับอะไร'),
        F('value_type', 'text', 10, '', False, 'ชนิดค่า ใช้ตรวจตอนแก้ · percent เก็บเป็นสัดส่วน 0–1 · money เก็บเป็นสตางค์', values=SETTING_TYPES),
@@ -874,8 +890,92 @@ table('shop', 'vat_registrations', 'การจดทะเบียนภา�
        F('review_note', 'text', 1000, '', True, 'เหตุผลที่ทีมงานส่งกลับ (ร้านเห็น) · ล้างเมื่อร้านส่งใหม่')],
       footer='std', opt=['verify'], checks=[('complete', "(((status = 'draft'::text) OR ((registered_on IS NOT NULL) AND (doc_key IS NOT NULL))))", ''), ('doc_all', '((num_nulls(doc_key, doc_name, doc_mime, doc_size, doc_sha256) = ANY (ARRAY[0, 5])))', ''), ('doc_path', "((doc_key ~ (('^private/shops/'::text || (shop_id)::text) || '/[0-9a-f-]{36}\\.(pdf|jpg|png)$'::text)))", ''), ('submitted', "(((status = 'draft'::text) OR (submitted_at IS NOT NULL)))", ''), ('verified', "(((status <> ALL (ARRAY['approved'::text, 'rejected'::text])) OR ((verified_by IS NOT NULL) AND (verified_at IS NOT NULL))))", ''), ('rejected_note', "(((status <> 'rejected'::text) OR (review_note IS NOT NULL)))", '')], status='มีแล้ว (migration 0079)', rls=True, since='0079_shop_vat_payout_parts', manual=True)
 
+table('booking', 'booking_fees', 'ค่าจองที่ลูกค้าจ่ายให้แพลตฟอร์ม การจองละ 1 แถว (0085) · ไม่มีแถว = การจองก่อนมีค่าจอง ใช้กติกาเดิม ห้ามเติมย้อนหลัง · ร้านอ่านไม่ได้ (จึงไม่มี shop_id) · ไม่รวมใน bookings.total_amount',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจอง', ref='booking.bookings')],
+      [money('base_amount', 'ฐานที่ใช้คิด (สตางค์) = bookings.total_amount ตอนคิด หักบริการเสริมที่เพิ่มหลังจอง · ไม่รวมทริปและมัดจำ'),
+       F('rate', 'numeric', '', '', False, 'อัตราค่าจอง ณ วันจอง 0.12 = 12% (booking_fee.rate)', check='rate between 0 and 1'),
+       money('min_amount', 'ค่าจองขั้นต่ำ ณ วันจอง (สตางค์ booking_fee.min_amount)'),
+       F('round_baht', 'integer', '', '', False, 'ปัดค่าจองเป็นหลักกี่บาท ณ วันจอง (booking_fee.round_to) · 1 = บาทเต็ม ใช้กับการจองก่อน 0115 · ไม่เปลี่ยนเมื่อเลื่อนวันหรือย้ายร้าน', check='round_baht >= 1', default='1'),
+       F('repeat_discount', 'numeric', '', '', False, 'ส่วนลดเช่าซ้ำร้านเดิม ณ วันจอง 0.5 = ครึ่งหนึ่ง (booking_fee.repeat_discount) · ใช้เมื่อ discount_reason มีค่า', check='repeat_discount between 0 and 1'),
+       F('discount_reason', 'text', '', '', True, 'ได้ส่วนลดเพราะอะไร: repeat = เคยเช่าร้านนี้และร้านกดคืนรถแล้ว · extension = ส่วนที่เกินวันต่อฟรี ใช้ได้เฉพาะการจองที่ผูกกับการเช่าเดิม (0101) · Null = ไม่ได้ส่วนลด', values=['repeat', 'extension']),
+       F('applied_rate', 'numeric', '', '', False, 'อัตราที่ใช้จริงหลังส่วนลด เช่น 0.06'),
+       money('fee_amount', 'ค่าจอง (สตางค์) = มากกว่าระหว่าง ฐาน × อัตราที่ใช้จริง ปัดเป็นหลัก round_baht บาทครั้งเดียว ครึ่งทางปัดขึ้น กับขั้นต่ำ (0115) · รวม VAT แล้วถ้าจด'),
+       F('vat_registered', 'boolean', '', '', False, 'แพลตฟอร์มจด VAT อยู่ ณ วันจอง (booking_fee.vat_registered)'),
+       money('vat_amount', 'VAT ที่ถอดจากค่าจอง (สตางค์) = ค่าจอง × 7/107 · 0 เมื่อไม่จด VAT'),
+       money('net_amount', 'ค่าจองก่อน VAT (สตางค์) = fee_amount − vat_amount')],
+      footer='std', checks=[('applied_rate', 'applied_rate = rate * (1 - case when discount_reason is null then 0 else repeat_discount end)', ''),
+                            ('amount', 'case when round_baht >= 1 then fee_amount = greatest(floor(base_amount * applied_rate / (round_baht * 100) + 0.5) * (round_baht * 100), floor(min_amount / 100.0 + 0.5) * 100) else false end', ''),
+                            ('vat', 'vat_amount = case when vat_registered then round(fee_amount::numeric * 7 / 107) else 0 end', ''),
+                            ('net', 'net_amount = fee_amount - vat_amount', '')],
+      uniques=[('booking_id',)], status='มีแล้ว (migration 0085)', rls=False, since='0085_booking_fees', manual=True)
+
+table('booking', 'fee_refunds', 'ค่าจองที่ต้องคืนลูกค้า การจองละไม่เกิน 1 แถว (0093) · มีแถว = ต้องคืน ยังไม่ได้โอน (การโอนทำพร้อม Beam) · ไม่มีแถว = ไม่ต้องคืน · trigger ของ booking.bookings สร้างเอง ไม่มี role ใดเขียนได้ · ร้านอ่านไม่ได้',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ยกเลิก', ref='booking.bookings')],
+      [F('amount', 'bigint', '', '', False, 'ยอดที่ต้องคืน (สตางค์) = ค่าจองที่จ่ายจริง (booking_fees.paid_amount)', money=True, check='amount > 0'),
+       F('reason', 'text', '', '', False, 'ทำไมต้องคืน: in_time = ลูกค้ายกเลิกในช่วงฟรี · shop = ร้านจัดรถให้ไม่ได้หรือร้านขอยกเลิก · team = ทีมงานยกเลิก', values=['in_time', 'shop', 'team'])],
+      footer='std', uniques=[('booking_id',)], status='มีแล้ว (migration 0093)', rls=False, since='0093_cancel_and_refunds', manual=True)
+
+table('booking', 'date_changes', 'คำขอเปลี่ยนวันที่ต้องจ่ายส่วนต่างค่าจองก่อน (0095) · ค้างได้การจองละ 1 คำขอ · เปลี่ยนวันที่ไม่มีส่วนต่างไม่อยู่ที่นี่ · เขียนผ่านฟังก์ชันเท่านั้น · ร้านอ่านไม่ได้',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเปลี่ยน วันเดิมยังอยู่จนกว่าจะจ่าย', ref='booking.bookings')],
+      [F('status', 'text', '', '', False, 'awaiting_payment = รอจ่าย กันวันที่เพิ่มไว้ · paid = จ่ายแล้ว วันใหม่มีผล · expired = หมดเวลา · cancelled = เลิกขอ หรือการจองจบไปก่อน', values=['awaiting_payment', 'paid', 'expired', 'cancelled'], default="'awaiting_payment'::text"),
+       F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถใหม่'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่'),
+       F('rental_days', 'smallint', '', '', False, 'จำนวนวันเช่าใหม่', check='rental_days >= 1'),
+       F('held_days', 'date[]', '', '', False, 'วันที่เพิ่มจากการจองเดิม ซึ่งกันรถไว้ระหว่างรอจ่าย'),
+       F('prices', 'jsonb', '', '', False, 'ราคาตอนขอ แยกค่าเช่าต่อรายการรถ บริการเสริม และส่วนลด (สตางค์)'),
+       money('total_amount', 'ยอดรวมใหม่ที่จ่ายที่ร้าน (สตางค์)'),
+       F('free_cancel_until', 'timestamptz', '', '', False, 'ยกเลิกฟรีได้ถึงเมื่อไรตามวันใหม่ · จ่ายหลังช่วงฟรีเดิมหมด ใช้เวลาที่เร็วกว่า'),
+       money('fee_base', 'ฐานค่าจองใหม่ (สตางค์) ไม่รวมบริการเสริมที่เพิ่มหลังจอง'),
+       F('due_amount', 'bigint', '', '', False, 'ส่วนต่างค่าจองที่ต้องจ่าย (สตางค์)', money=True, check='due_amount > 0'),
+       F('expires_at', 'timestamptz', '', '', False, 'ต้องจ่ายก่อนเวลานี้ ถึงพอดี = หมดเวลา'),
+       F('paid_at', 'timestamptz', '', '', True, 'จ่ายเมื่อ'),
+       F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง', values=['simulated']),
+       F('ended_at', 'timestamptz', '', '', True, 'คำขอจบเมื่อ (จ่าย หมดเวลา หรือเลิกขอ)')],
+      footer='std', checks=[('period', 'return_at > pick_at', ''), ('paid', "case when status = 'paid' then num_nulls(paid_at, paid_via) = 0 else num_nonnulls(paid_at, paid_via) = 0 end", ''), ('ended', "(status = 'awaiting_payment') = (ended_at is null)", '')],
+      status='มีแล้ว (migration 0095) · unique index: การจองละ 1 คำขอที่ awaiting_payment', rls=False, since='0095_date_changes', manual=True)
+
+table('booking', 'fee_kept', 'ลูกค้าเลื่อนวันแล้วค่าจองถูกลง และเลือกไม่รับส่วนต่าง (0114) · 1 แถวต่อการเลื่อน 1 ครั้ง · เขียนผ่าน booking.keep_fee เท่านั้น · ร้านอ่านไม่ได้ (จึงไม่มี shop_id)',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่เลื่อนวัน', ref='booking.bookings')],
+      [F('paid_amount', 'bigint', '', '', False, 'ค่าจองที่จ่ายจริง ซึ่งคงเดิม (สตางค์)', money=True, check='paid_amount > 0'),
+       money('fee_amount', 'ค่าจองที่คำนวณได้ของวันใหม่ (สตางค์)'),
+       F('kept_amount', 'bigint', '', '', False, 'ส่วนต่างที่ลูกค้าเลือกไม่รับคืน (สตางค์) = paid_amount ลบ fee_amount', money=True, check='kept_amount > 0'),
+       F('pick_was', 'timestamptz', '', '', False, 'วันเวลารับรถเดิม'),
+       F('return_was', 'timestamptz', '', '', False, 'วันเวลาคืนรถเดิม'),
+       F('pick_at', 'timestamptz', '', '', False, 'วันเวลารับรถใหม่'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่')],
+      footer='std', checks=[('amounts', 'fee_amount + kept_amount = paid_amount', ''), ('period', 'return_at > pick_at and return_was > pick_was', '')],
+      indexes=[('booking_id', 'created_at')], status='มีแล้ว (migration 0114)', rls=False, since='0114_owner_answers', manual=True)
+
+table('booking', 'extensions', 'คำขอเช่าต่อด้วยวันต่อฟรี (0099) · รอร้านได้การจองละ 1 คำขอ · ค่าเช่าส่วนต่อจ่ายที่ร้าน แยกจากยอดของการจอง ไม่คิดค่าคอมและไม่มีค่าจอง · เขียนผ่านฟังก์ชันเท่านั้น',
+      [ID(), SHOP(desc='ร้านของการจอง'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเช่าต่อ ต่อได้ทั้งการจองเท่านั้น', ref='booking.bookings')],
+      [F('status', 'text', '', '', False, 'waiting = รอร้านตอบ · accepted = ร้านยืนยัน วันคืนรถเปลี่ยนแล้ว · declined = ร้านไม่รับ · sold_out = ร้านกดยืนยันแต่รถไม่พอ · withdrawn = ลูกค้าถอน · expired = ถึงเวลาคืนเดิมโดยร้านไม่ตอบ · closed = คืนรถไปก่อน', default="'waiting'", values=['waiting', 'accepted', 'declined', 'sold_out', 'withdrawn', 'expired', 'closed']),
+       F('from_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถตอนขอ คำขอหมดอายุที่เวลานี้พอดี'),
+       F('return_at', 'timestamptz', '', '', False, 'วันเวลาคืนรถใหม่ที่ขอ'),
+       F('days', 'smallint', '', '', False, 'จำนวนวันที่ต่อ นับทีละ 24 ชั่วโมงจาก from_at เศษของวันนับเป็น 1 วัน', check='days >= 1'),
+       F('held_days', 'date[]', '', '', False, 'วันในปฏิทินรถของส่วนต่อ เท่ากับจำนวนวันที่คิดเงิน · ตัดรถเมื่อร้านยืนยัน'),
+       F('over_days', 'smallint', '', '', False, 'วันที่ขอเกินวันฟรี ต่อจาก return_at (0101) · ไม่กันรถ และยังไม่ใช่การจองจนกว่าลูกค้ากดจ่าย', default='0', nonneg=True),
+       F('over_return_at', 'timestamptz', '', '', True, 'วันเวลาคืนรถถ้ารวมส่วนที่เกิน (0101) · Null = ขอไม่เกินวันฟรี'),
+       F('lines', 'jsonb', '', '', False, 'ค่าเช่าส่วนต่อแยกบรรทัด [{ kind, name, nameEn, qty, perDay, amount }] ราคาตอนจอง (สตางค์) · perDay ปัดเป็นบาทเต็มก่อนคูณ ครึ่งบาทปัดขึ้น (0101) · คำขอก่อนหน้านั้นคงยอดเดิม'),
+       money('rent_amount', 'ค่าเช่ารถส่วนต่อ (สตางค์) = ราคาต่อวันตอนจอง × จำนวนคัน × วันที่ต่อ'),
+       money('addons_amount', 'บริการเสริมแบบคิดต่อวันของส่วนต่อ (สตางค์)'),
+       F('total_amount', 'bigint', '', '', False, 'รวมที่จ่ายที่ร้านเพิ่ม (สตางค์)', money=True),
+       F('ended_at', 'timestamptz', '', '', True, 'คำขอจบเมื่อ · accepted = เวลาที่ร้านยืนยัน'),
+       F('answered_by', 'uuid', '', 'FK', True, 'คนของร้านที่ยืนยันหรือไม่รับ', ref='core.users'),
+       F('tax_invoice_id', 'uuid', '', 'FK', True, 'ใบกำกับภาษีที่มีส่วนต่อนี้ อยู่ได้ใบเดียว · Null = ยังไม่เคยออก', ref='booking.tax_invoices')],
+      footer='std', checks=[('later', 'return_at > from_at', ''), ('days', 'cardinality(held_days) = days and days = ceil(extract(epoch from return_at - from_at) / 86400)', ''), ('total', 'total_amount = rent_amount + addons_amount', ''), ('ended', "(status = 'waiting') = (ended_at is null)", ''), ('paper', "tax_invoice_id is null or status = 'accepted'", ''), ('over', 'case when over_days = 0 then over_return_at is null else over_return_at is not null and over_days = ceil(extract(epoch from over_return_at - return_at) / 86400) end', '')],
+      status='มีแล้ว (migration 0099) · unique index: การจองละ 1 คำขอที่ waiting', rls=False, since='0099_extensions', manual=True)
+
+table('booking', 'request_keys', 'รหัสกันจองซ้ำของแต่ละคำขอจอง (0089) · ส่งซ้ำได้การจองเดิม รหัสเดิมเนื้อหาต่าง = ปฏิเสธ · ผูกกับบัญชีลูกค้า คนอื่นอ่านไม่ได้ · ลบหลัง 30 วัน (server/reminders.js)',
+      [ID(), F('customer_id', 'uuid', '', 'FK', False, 'ลูกค้าที่ส่งคำขอ', ref='core.users')],
+      [F('request_key', 'uuid', '', '', False, 'รหัสสุ่มที่เว็บสร้างต่อการกดยืนยัน 1 ครั้ง (header Idempotency-Key)'),
+       F('body_hash', 'text', 64, '', False, 'SHA-256 ของเนื้อหาคำขอ', check="body_hash ~ '^[0-9a-f]{64}$'"),
+       F('booking_id', 'uuid', '', 'FK', True, 'การจองรถที่ได้จากคำขอนี้ · Null = คำขอจองทริป', ref='booking.bookings'),
+       F('tour_booking_id', 'uuid', '', 'FK', True, 'การจองทริปที่ได้จากคำขอนี้ · Null = คำขอจองรถ', ref='tour.bookings')],
+      footer='std', checks=[('one_booking', 'num_nonnulls(booking_id, tour_booking_id) = 1', '')], uniques=[('customer_id', 'request_key')],
+      status='มีแล้ว (migration 0089)', rls=False, since='0089_request_keys', manual=True)
+
 table('booking', 'tax_invoices', 'คำขอใบกำกับภาษีเต็มรูปของการจอง (0082) · การจองละ 1 คำขอที่ใช้อยู่ · ร้านเป็นผู้ออกเอกสาร ออกแล้วแก้ไม่ได้ · มีได้เฉพาะร้านที่จด VAT และ ภ.พ.20 ผ่านการตรวจ · เห็นเฉพาะลูกค้าเจ้าของการจอง เจ้าของร้าน และผู้จัดการ (พนักงานร้านและทีมงานไม่เห็นข้อมูลผู้ซื้อ)',
-      [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'), SHOP(desc='ร้านที่ต้องออกเอกสาร (ตรงกับร้านของการจอง)'), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่ขอเอกสาร', ref='booking.bookings')],
+      [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'), SHOP(desc='ร้านที่ต้องออกเอกสาร (ตรงกับร้านของการจอง)'), F('booking_id', 'uuid', '', 'FK', True, 'Null = ใบเพิ่มเฉพาะส่วนเช่าต่อ ดู later_booking_id · การจองที่ขอเอกสาร', ref='booking.bookings')],
       [F('buyer_type', 'text', '', '', False, 'person = บุคคลธรรมดา · company = นิติบุคคล', values=['person', 'company']),
        F('buyer_name', 'text', 200, '', True, 'ชื่อผู้ซื้อที่ขึ้นในเอกสาร'),
        F('buyer_tax_id', 'text', 13, '', True, 'เลขประจำตัวผู้เสียภาษี 13 หลัก · บังคับเมื่อเป็นนิติบุคคล · API ตรวจหลักสุดท้าย'),
@@ -936,8 +1036,9 @@ table('booking', 'booking_handovers', 'บันทึกส่งมอบแ�
        F('late_charge', 'bigint', '', '', True, 'ค่าคืนช้า (สตางค์)', money=True, nonneg=True),
        F('damage_charge', 'bigint', '', '', True, 'ค่าความเสียหาย (สตางค์) · รายละเอียดอยู่ที่ handover_bikes.in_damage', money=True, nonneg=True),
        F('deposit_returned', 'bigint', '', '', True, 'มัดจำที่คืนให้ลูกค้า (สตางค์) · ไม่เกินมัดจำที่เก็บ · ค่าใช้จ่ายที่เกินมัดจำ ร้านเก็บเพิ่มเอง', money=True, nonneg=True),
-       F('return_note', 'text', 500, '', True, 'หมายเหตุตอนรับคืน (ลูกค้าเห็นในอีเมลสรุป)')],
-      footer='std', checks=[('deposit_back', '((deposit_returned <= deposit_amount))', ''), ('in_after_out', '((in_at >= out_at))', ''),
+       F('return_note', 'text', 500, '', True, 'หมายเหตุตอนรับคืน (ลูกค้าเห็นในอีเมลสรุป)'),
+       F('closed_at', 'timestamptz', '', '', True, 'ทีมงานกดคืนรถแทนเมื่อ (0087): จบโดยไม่มีบันทึกตอนรับคืน · Null = ยังไม่จบ หรือร้านรับคืนเอง (in_at)')],
+      footer='std', checks=[('closed_without_return', '(((closed_at IS NULL) OR (in_at IS NULL)))', ''), ('deposit_back', '((deposit_returned <= deposit_amount))', ''), ('in_after_out', '((in_at >= out_at))', ''),
                             ('returned', '((((in_at IS NULL) AND (in_by IS NULL) AND (fuel_charge IS NULL) AND (late_charge IS NULL) AND (damage_charge IS NULL) AND (deposit_returned IS NULL) AND (return_note IS NULL)) OR ((in_at IS NOT NULL) AND (fuel_charge IS NOT NULL) AND (late_charge IS NOT NULL) AND (damage_charge IS NOT NULL) AND (deposit_returned IS NOT NULL))))', '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
@@ -951,9 +1052,10 @@ table('booking', 'handover_bikes', 'รถแต่ละคันในกา�
        F('out_marks', 'text', 300, '', True, 'รอยเดิมที่เห็นตอนส่งมอบ (ไม่บังคับ)'),
        F('in_odometer_km', 'integer', '', '', True, 'เลขไมล์ตอนรับคืน · Null = ยังไม่รับคืน (รถคันนี้ออกเช่าอยู่)', nonneg=True),
        F('in_fuel', 'smallint', '', '', True, 'น้ำมันตอนรับคืน 0–4'),
-       F('in_damage', 'text', 300, '', True, 'ความเสียหายที่พบตอนรับคืน · Null = ไม่มี')],
+       F('in_damage', 'text', 300, '', True, 'ความเสียหายที่พบตอนรับคืน · Null = ไม่มี'),
+       F('closed_at', 'timestamptz', '', '', True, 'ทีมงานกดคืนรถแทนเมื่อ (0087): รถไม่ได้ออกเช่าแล้ว แม้ไม่มีเลขไมล์และน้ำมันตอนรับคืน · Null = ยังออกเช่าอยู่ หรือร้านรับคืนเอง (in_fuel)')],
       footer='std', uniques=[('handover_id', 'slot')],
-      checks=[('damage_on_return', '(((in_damage IS NULL) OR (in_fuel IS NOT NULL)))', ''), ('in_pair', '(((in_odometer_km IS NULL) = (in_fuel IS NULL)))', ''),
+      checks=[('closed_without_return', '(((closed_at IS NULL) OR (in_fuel IS NULL)))', ''), ('damage_on_return', '(((in_damage IS NULL) OR (in_fuel IS NOT NULL)))', ''), ('in_pair', '(((in_odometer_km IS NULL) = (in_fuel IS NULL)))', ''),
               ('odometer_forward', '((in_odometer_km >= out_odometer_km))', ''), ('plate_of_bike', '(((bike_id IS NULL) OR (plate IS NOT NULL)))', '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
@@ -985,11 +1087,47 @@ table('core', 'customer_notes', 'บันทึกของทีมงาน�
       [F('body', 'text', 1000, '', False, 'ข้อความ เช่น โทรคุยแล้ว ลูกค้าแจ้งว่าเที่ยวบินเลื่อน')],
       footer='std', status='มีแล้ว (migration 0055)', rls=True, since='0055_customers_and_complaints', manual=True)
 
+table('booking', 'plus_terms', 'การจองที่เกิดตอนร้านอยู่ในร้านแนะนำพลัส (0103) · มีแถว = คิดค่าพลัสเมื่อคืนรถแล้ว แม้ร้านออกจากพลัสทีหลัง · ยอด = booking.plus_amount(base_amount, rate) · trigger ของ booking.booking_fees เขียนตอนจอง',
+      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', False, 'การจอง', ref='booking.bookings')],
+      [F('rate', 'numeric', '', '', False, 'อัตราค่าพลัส ณ วันจอง 0.03 = 3% (ค่าตั้ง plus.rate)'),
+       F('base_amount', 'bigint', '', '', False, 'ฐานของค่าพลัส (สตางค์ 0108) = ยอดของการจองที่ร้านนี้เอง ไม่รวมบริการเสริมที่เพิ่มทีหลัง · ไม่เคยย้ายร้าน = ฐานของค่าจอง · ย้ายมา = ยอดที่ร้านใหม่ · เปลี่ยนวันแล้วเป็นฐานของวันใหม่')],
+      footer='std', checks=[('rate', '(((rate > (0)::numeric) AND (rate <= (1)::numeric)))', '')],
+      status='มีแล้ว (migration 0103)', rls=True, since='0103_shop_plus', manual=True)
+
 table('booking', 'staff_notes', 'บันทึกของทีมงานในการจอง (0057) · ลูกค้าและร้านไม่เห็น · ทุกครั้งที่ทีมงานเปิดดูแชตก็บันทึกที่นี่พร้อมเหตุผล · เขียนที่หน้า การจอง ในหลังบ้าน',
       [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่บันทึกถึง', ref='booking.bookings')],
       [F('kind', 'text', '', '', False, 'note บันทึกทีมงาน · chat_view เปิดดูแชต (body = เหตุผล)', values=['note', 'chat_view']),
        F('body', 'text', 1000, '', False, 'ข้อความหรือเหตุผลที่เปิดดูแชต 1–1000 ตัวอักษร')],
       footer='std', status='มีแล้ว (migration 0057)', rls=True, since='0057_admin_booking_actions', manual=True)
+
+table('booking', 'return_reminders', 'เตือนร้านที่ลืมกดคืนรถ (0087) · หนึ่งแถวต่อกำหนดคืนหนึ่งครั้ง: วันคืนเปลี่ยน = กำหนดใหม่ เตือนได้อีกครั้ง · เขียนโดย server/lib/late-return.js',
+      [ID(), F('booking_id', 'uuid', '', 'FK', False, 'การจองที่เลยเวลาคืน', ref='booking.bookings')],
+      [F('due_at', 'timestamptz', '', '', False, 'กำหนดคืนที่เตือนถึง (bookings.return_at ตอนนั้น)'),
+       F('reminded_at', 'timestamptz', '', '', True, 'เตือนร้านเมื่อ · Null = เลยกำหนดก่อนเปิดใช้ระบบนี้ จึงไม่เตือน')],
+      footer='std', uniques=[('booking_id', 'due_at')], status='มีแล้ว (migration 0087)', rls=True, since='0087_late_returns', manual=True)
+
+table('booking', 'team_returns', 'การคืนรถที่ทีมงานกดแทนร้าน (0087) · มีแถว = ทีมงานกด ไม่มีแถว = ร้านกดเอง · เกณฑ์ป้ายร้านนับทุกแถวเป็นการคืนรถช้าของร้าน · ใครกดและเมื่อไรอยู่ที่ created_by, created_at',
+      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', False, 'การจองที่กดคืนรถแทน', ref='booking.bookings')],
+      [F('due_at', 'timestamptz', '', '', False, 'กำหนดคืน (bookings.return_at) ตอนที่กด'),
+       F('reason', 'text', 300, '', False, 'เหตุผล 5–300 ตัวอักษร ร้านเห็น ลูกค้าไม่เห็น')],
+      footer='std', checks=[('after_due', '((created_at >= due_at))', '')],
+      status='มีแล้ว (migration 0087)', rls=True, since='0087_late_returns', manual=True)
+
+table('shop', 'shop_badges', 'ผลตรวจเกณฑ์ป้ายร้านแนะนำล่าสุดของแต่ละร้าน (0102) · 1 ร้าน 1 แถว · เขียนโดย server/lib/shop-badge.js · ประวัติอยู่ใน sys.audit_log',
+      [ID(), F('shop_id', 'uuid', '', 'FK,UK', False, 'ร้าน (1 ร้าน 1 แถว)', ref='shop.shops')],
+      [F('given_at', 'timestamptz', '', '', True, 'ได้ป้ายครั้งล่าสุดเมื่อ'),
+       F('ended_at', 'timestamptz', '', '', True, 'ป้ายครั้งล่าสุดถูกถอดเมื่อ (ตามเกณฑ์หรือทีมงานถอด)'),
+       F('warned_at', 'timestamptz', '', '', True, 'เตือนว่าไม่ผ่านเกณฑ์เมื่อ · Null = ไม่มีคำเตือน'),
+       F('ends_on', 'date', '', '', True, 'วันที่จะถอดถ้ายังไม่ผ่าน: วันที่ 1 แรกที่ครบ 1 เดือนหลังเตือน (เวลาไทย)'),
+       F('failing', 'text[]', '', '', True, 'เกณฑ์ที่ไม่ผ่านตอนตรวจล่าสุด: score rentals cancels returns chat documents'),
+       F('checked_month', 'date', '', '', True, 'รอบวันที่ 1 ของเดือนไหนที่ตรวจแล้ว กันตรวจซ้ำในเดือนเดียวกัน'),
+       F('checked_at', 'timestamptz', '', '', True, 'ตรวจล่าสุดเมื่อ'),
+       F('numbers', 'jsonb', '', '', True, 'ตัวเลขของร้านตอนตรวจล่าสุด (shop.badge_numbers)'),
+       F('removed_at', 'timestamptz', '', '', True, 'ทีมงานถอดป้ายเมื่อ · มีค่า = ไม่ได้ป้ายคืนเองจนกว่าทีมงานจะยกเลิกการถอด'),
+       F('removed_reason', 'text', 300, '', True, 'เหตุผลที่ทีมงานถอด 5–300 ตัวอักษร ร้านเห็น'),
+       F('removed_by', 'uuid', '', 'FK', True, 'ทีมงานที่ถอด ร้านไม่เห็นว่าใคร', ref='core.users')],
+      footer='std', checks=[('warning', '((warned_at IS NULL) = (ends_on IS NULL))', ''), ('removed', '((removed_at IS NULL) = (removed_reason IS NULL))', '')],
+      status='มีแล้ว (migration 0102)', rls=True, since='0102_shop_badge', manual=True)
 
 table('shop', 'contact_notes', 'บันทึกการติดต่อของทีมงานกับร้าน (0058) · ร้านไม่เห็น · เขียนที่หน้าร้านในหลังบ้าน (การ์ดด้านซ้าย และแท็บ บันทึก)',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้านที่ติดต่อ', ref='shop.shops')],
@@ -999,8 +1137,8 @@ table('shop', 'contact_notes', 'บันทึกการติดต่อข
 
 table('shop', 'notify_prefs', 'การแจ้งเตือนที่แต่ละคนในทีมร้านเลือก (0060) · หนึ่งแถวต่อคน ต่อร้าน ต่อเรื่อง · ไม่มีแถว = ค่าเริ่มต้น: กระดิ่งทุกเรื่อง อีเมลเฉพาะเจ้าของและผู้จัดการ (ยกเว้นข้อความ รีวิว คำถาม) · จองซ้อนและเรื่องจากทีมงานปิดไม่ได้ (shop.notify_wants) · แต่ละคนแก้ของตัวเองที่หน้า การแจ้งเตือน ในเว็บร้าน',
       [ID(), F('shop_id', 'uuid', '', 'FK', False, 'ร้าน', ref='shop.shops'), F('user_id', 'uuid', '', 'FK', False, 'คนในทีมร้านเจ้าของการตั้งค่า', ref='core.users')],
-      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · overbooking จองซ้อน · tax_invoice ขอใบกำกับภาษี · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
-         values=['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'tour_booked', 'tour_cancelled', 'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice']),
+      [F('event', 'text', '', '', False, 'เรื่อง: booking_new การจองใหม่ · booking_cancelled ยกเลิก · booking_dates เปลี่ยนวัน · booking_addons เพิ่มส่วนเสริม · booking_extension ขอเช่าต่อ · overbooking จองซ้อน · tax_invoice ขอใบกำกับภาษี · return_overdue ยังไม่ได้กดคืนรถ (0087) · tour_booked จองทริป · tour_cancelled ยกเลิกทริป · message ข้อความ · review รีวิว · question คำถาม · bike_papers ภาษีหรือ พ.ร.บ. ใกล้หมด · change_result ผลตรวจการแก้ข้อมูลร้าน · team_notice เรื่องจากทีมงาน',
+         values=['booking_new', 'booking_cancelled', 'booking_dates', 'booking_addons', 'overbooking', 'tax_invoice', 'return_overdue', 'tour_booked', 'tour_cancelled', 'message', 'review', 'question', 'bike_papers', 'change_result', 'team_notice']),
        F('email', 'boolean', '', '', False, 'ส่งอีเมลเรื่องนี้ถึงคนนี้'),
        F('bell', 'boolean', '', '', False, 'แจ้งในกระดิ่งของเว็บร้าน')],
       footer='std', uniques=[('shop_id', 'user_id', 'event')], status='มีแล้ว (migration 0060)', rls=True, since='0060_shop_services_notify', manual=True)
@@ -1188,7 +1326,7 @@ table('tour', 'bookings', 'การจองทริป 1 รอบ 1 วั�
        F('pickup_address', 'text', 300, '', True, 'ที่อยู่ให้ไปรับ'),
        F('note', 'text', 500, '', True, 'หมายเหตุ'),
        F('free_cancel_until', 'timestamptz', '', '', False, 'ยกเลิกในเว็บได้ถึงเวลานี้ (start_at - tour.trips.cancel_hours ตอนจอง)'),
-       F('status', 'text', '', '', False, 'สถานะ', values=['confirmed', 'attended', 'cancelled', 'no_show'], default="'confirmed'::text"),
+       F('status', 'text', '', '', False, 'สถานะ · awaiting_payment, payment_expired = จองพร้อมรถที่รอจ่ายหรือหมดเวลาจ่ายค่าจอง (0088)', values=['awaiting_payment', 'payment_expired', 'confirmed', 'attended', 'cancelled', 'no_show'], default="'confirmed'::text"),
        F('cancelled_at', 'timestamptz', '', '', True, 'ยกเลิกเมื่อ'),
        F('cancelled_by', 'text', '', '', True, 'ใครยกเลิก (customer, shop, system)', values=['guest', 'shop', 'platform']),
        F('cancel_reason', 'text', 500, '', True, 'เหตุผลที่ยกเลิก'),
@@ -1222,6 +1360,11 @@ table('tour', 'packages', 'แพ็กเกจรถ + ทริปของ�
 # insert_any: anyone may add a row (events counted from every visitor) · insert_check: anyone may add a row that passes this check
 ACCESS = {
     'content.area_contents': dict(grant='read'),
+    'booking.date_changes': dict(via=('booking.bookings', 'booking_id'), grant='read'),
+    'booking.fee_kept': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as date_changes: never with a shop open
+    'booking.extensions': dict(via=('booking.bookings', 'booking_id'), grant='read'),
+    'booking.fee_refunds': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # as booking_fees: never with a shop open
+    'booking.booking_fees': dict(via=('booking.bookings', 'booking_id')),   # and only outside a shop (app.shop_id() is null): never a shop's staff
     'core.users': dict(self_row=True),
     'core.notifications': dict(grant='rw'),
     'shop.shops': dict(public="status = 'active' and archived_at is null"),
@@ -1260,6 +1403,15 @@ for _t in T:
 # ---------------------------------------------------------------- columns added later, by hand-written migrations (F since=…)
 # in the dictionary with the migration that added them; sql.py leaves them out of the CREATE TABLE (sql.py as_created)
 LATER = {
+    ('booking', 'booking_fees'): [
+        F('expires_at', 'timestamptz', '', '', True, 'ต้องจ่ายก่อนเวลานี้ (เวลาจอง + booking.hold_minutes ณ ตอนจอง) ถึงพอดี = หมดเวลา · แก้ภายหลังไม่ได้ · Null = จองก่อนมีการกันรถระหว่างรอจ่าย', since='0088_payment_holds'),
+        F('paid_at', 'timestamptz', '', '', True, 'จ่ายค่าจองเมื่อ · Null = ยังไม่ได้จ่าย', since='0088_payment_holds'),
+        F('change_threshold', 'bigint', '', '', False, 'เกณฑ์เก็บส่วนต่างเมื่อเปลี่ยนวัน (สตางค์) ณ วันจอง (booking_fee.change_threshold)', money=True, nonneg=True, default='3000', since='0094_fee_change_terms'),
+        F('moved_difference', 'bigint', '', '', True, 'ย้ายมาเพราะร้านเดิมจัดรถให้ไม่ได้: ค่าจองของราคาร้านใหม่ ลบยอดที่จ่ายแล้ว ณ ตอนย้าย (สตางค์ ติดลบได้) · Null = ไม่ได้ย้ายมา', money=True, since='0094_fee_change_terms'),
+        F('paid_amount', 'bigint', '', '', True, 'ยอดที่จ่ายจริงสะสม รวมส่วนต่างตอนเปลี่ยนวัน (สตางค์)', money=True, nonneg=True, since='0088_payment_holds'),
+        F('paid_via', 'text', '', '', True, 'จ่ายทางไหน · simulated = จำลองบนเครื่องทดลอง ไม่มีเงินจริง', values=['simulated'], since='0088_payment_holds')],
+    ('tour', 'bookings'): [
+        F('unconfirmed', 'boolean', '', '', False, 'true = จองพร้อมรถที่ยังไม่ได้จ่ายค่าจอง จึงยังไม่เคยยืนยัน · กติกาเดียวกับ booking.bookings.unconfirmed', default='false', since='0088_payment_holds')],
     ('ads', 'sponsors'): [
         F('logo_key', 'text', '', '', True, 'โลโก้ ที่อยู่ไฟล์ในที่เก็บไฟล์ (uploads/sponsors/<id>/<uuid>.webp สี่เหลี่ยมจัตุรัส 512 px พื้นโปร่งใส) · Null = ใช้ไอคอนกับสีแบรนด์',
           check="logo_key ~ '^uploads/sponsors/[0-9a-f-]{36}/[0-9a-f-]{36}\\.webp$'", since='0068_sponsor_images'),
@@ -1279,13 +1431,22 @@ LATER = {
         F('rider_first_name', 'text', '', '', True, 'ชื่อผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider'),
         F('rider_last_name', 'text', '', '', True, 'นามสกุลผู้ขับขี่ เมื่อจองให้คนอื่น (ว่าง = ผู้จองขับเอง)', since='0012_booking_rider')],
     ('booking', 'booking_items'): [
-        F('free_cancel_hours', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง · Null = ไม่คืนเงิน', nonneg=True, since='0022_cancel_policy'),
-        F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาจากแพ็กเกจตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
+        F('free_cancel_hours', 'smallint', '', '', True, 'ยกเลิกฟรีก่อนรับรถกี่ชั่วโมง สำเนาจากแพ็กเกจตอนจอง · ย้ายร้านมา = ของร้านที่ดีกว่าสำหรับลูกค้า (0114) · Null = ไม่คืนเงิน', nonneg=True, since='0022_cancel_policy'),
+        F('late_cancel_fee_days', 'smallint', '', '', True, 'สำเนาตอนจอง: ค่าเช่ากี่วันต่อคันเมื่อยกเลิกช้า · 0 = ไม่มีค่ายกเลิกของร้าน (ทุกการจองตั้งแต่ 0093) · Null = ทั้งหมด', nonneg=True, since='0022_cancel_policy'),
         F('cancel_terms_at', 'timestamptz', '', '', True, 'เวลาที่คัดลอกเงื่อนไข (ตอน insert)', since='0022_cancel_policy')],
+    ('booking', 'tax_invoices'): [
+        F('later_booking_id', 'uuid', '', 'FK', True, 'การจองของใบที่ออกเพิ่มเฉพาะส่วนเช่าต่อ หลังใบแรกออกแล้ว (booking_id เป็น Null) · ค้างได้การจองละ 1 คำขอ', ref='booking.bookings', since='0099_extensions')],
     ('booking', 'bookings'): [
+        F('continues_id', 'uuid', '', 'FK', True, 'ส่วนที่เกินวันต่อฟรี: ต่อจากการจองไหน · ต่อจากรายการหนึ่งได้ 1 รายการที่ยังมีผล · Null = การจองปกติ นับเป็นการเช่า 1 ครั้ง', ref='booking.bookings', since='0100_rental_parts'),
+        F('rental_id', 'uuid', '', 'FK', True, 'ส่วนที่เกินวันต่อฟรี: การจองแรกของการเช่านี้ · Null = การจองปกติ', ref='booking.bookings', since='0100_rental_parts'),
+        F('held_days', 'date[]', '', '', True, 'ส่วนที่เกินวันต่อฟรี: วันในปฏิทินรถของส่วนนี้ เท่ากับ rental_days ต่อจากวันสุดท้ายที่การเช่ากันไว้ · Null = คิดจาก pick_at และ rental_days', since='0100_rental_parts'),
+        F('extend_free_times', 'numeric', '', '', False, 'เพดานวันเช่าต่อฟรี (เท่าของ rental_days) ณ วันจอง · จำนวนวันปัดลง · การจองก่อน 0099 = 1', default='1', nonneg=True, since='0099_extensions'),
+        F('unconfirmed', 'boolean', '', '', False, 'true = ยังไม่เคยยืนยัน เพราะยังไม่ได้จ่ายค่าจอง (awaiting_payment, payment_expired หรือยกเลิกก่อนจ่าย) · ร้านไม่เห็นแถวนี้ (RLS) และไม่นับเป็นการจองในรายงาน · เปลี่ยนเป็น false ได้ทาง booking.confirm_paid เท่านั้น', default='false', since='0088_payment_holds'),
         F('overbooked_at', 'timestamptz', '', '', True, 'PMS ปฏิเสธเมื่อไร (จองซ้อน)', since='0018_pms_server'),
         F('overbooking_deadline', 'timestamptz', '', '', True, 'ร้านต้องจัดการจองซ้อนก่อนเวลานี้ (sys.settings pms.overbooking_*)', since='0018_pms_server'),
         F('overbooking_escalated_at', 'timestamptz', '', '', True, 'เกินเวลาแล้ว แจ้งลูกค้า (ยกเลิกฟรี ย้ายร้านได้) และทีมงานเมื่อไร', since='0018_pms_server'),
+        F('cannot_supply_at', 'timestamptz', '', '', True, 'ร้านแจ้งว่าจัดรถให้ไม่ได้เมื่อ: ลูกค้าย้ายร้านหรือยกเลิกได้ทันที ไม่เลือกจนถึงเวลารับรถ ระบบยกเลิกเอง · ร้านถอนแล้ว = Null', since='0093_cancel_and_refunds'),
+        F('cannot_supply_reason', 'text', 300, '', True, 'เหตุผลที่ร้านพิมพ์ 5–300 ตัวอักษร · ลูกค้าเห็นแบบซ่อนช่องทางติดต่อ', since='0093_cancel_and_refunds'),
         F('overbooking_short', 'jsonb', '', '', True, 'รุ่นที่ PMS ไม่มีให้ [{ model, qty }]', since='0018_pms_server'),
         F('moved_to_booking_id', 'uuid', '', 'FK', True, 'ลูกค้าย้ายไปจองร้านอื่นแทน (หลังจองซ้อนเกินเวลา): การจองใหม่ · index 0038', ref='booking.bookings', since='0018_pms_server'),
         F('package_id', 'uuid', '', 'FK', True, 'จองเป็นแพ็กเกจรถ + ทริป · ทริปของแพ็กเกจคือ tour.bookings ที่ bike_booking_id = การจองนี้', ref='tour.packages', since='0026_packages'),
@@ -1310,13 +1471,15 @@ LATER = {
         F('open_requested_at', 'timestamptz', '', '', True, 'ร้านที่ยังไม่เปิด (pending) กด "ส่งให้ทีมตรวจ" เมื่อไร · Null = ยังตั้งค่าอยู่ หรือทีมส่งกลับให้แก้', since='0014_shop_onboarding'),
         F('review_note', 'text', 1000, '', True, 'ข้อความจากทีมงานถึงร้าน เมื่อส่งกลับให้แก้ก่อนเปิดร้าน (ร้านเห็น)', since='0014_shop_onboarding'),
         F('cancel_policy', 'text', 10, '', False, 'เงื่อนไขการยกเลิกที่ร้านเลือก (ชั่วโมงอยู่ที่ cancel_notice_hours)', values=['free', 'flex24', 'mod48', 'strict7', 'custom'], default="'flex24'", since='0022_cancel_policy'),
-        F('cancel_fee_days', 'smallint', '', '', True, 'ยกเลิกหลังหมดเวลา คิดค่าเช่ากี่วันต่อคัน · Null = ค่าเช่าทั้งหมด', default='1', check='cancel_fee_days between 1 and 30', since='0022_cancel_policy'),
+        F('cancel_fee_days', 'smallint', '', '', True, 'เลิกใช้แล้ว (0093) ร้านไม่มีค่ายกเลิก บันทึกใหม่เก็บ 0 · ค่าเดิมคงไว้เพื่อถอยกลับ', default='1', check='cancel_fee_days between 0 and 30', since='0022_cancel_policy'),
         F('language', 'text', 2, '', False, 'ภาษาของอีเมลที่ส่งถึงร้าน เจ้าของ และผู้จัดการ · ร้านเปลี่ยนเองที่ ข้อมูลร้าน', values=['th', 'en'], default="'th'", since='0023_shop_language'),
         F('closing_since', 'timestamptz', '', '', True, 'เวลาที่ทีมงานสั่งหยุดรับจองเพื่อปิดร้าน (status closing) · Null = ไม่ได้กำลังปิด', since='0059_shop_closing_audit_search'),
         F('closes_on', 'date', '', '', True, 'วันที่คาดว่าร้านจะปิด = วันคืนรถของการจองสุดท้ายที่ยังไม่จบ (เวลาไทย) · งานเบื้องหลังปรับตามการจองที่เหลือ', since='0059_shop_closing_audit_search'),
         F('closed_at', 'timestamptz', '', '', True, 'เวลาที่ร้านปิดถาวร (status closed) · Null เมื่อเปิดคืน', since='0059_shop_closing_audit_search'),
         F('close_reason', 'text', 500, '', True, 'เหตุผลที่ปิดร้าน ส่งให้เจ้าของร้านในอีเมลและแสดงในแถบบนเว็บร้าน', check='length(close_reason) between 5 and 500', since='0059_shop_closing_audit_search'),
-        F('close_reminded_on', 'date', '', '', True, 'วันที่ส่งอีเมลเตือน 7 วันก่อนร้านปิด · กันส่งซ้ำ', since='0059_shop_closing_audit_search')],
+        F('close_reminded_on', 'date', '', '', True, 'วันที่ส่งอีเมลเตือน 7 วันก่อนร้านปิด · กันส่งซ้ำ', since='0059_shop_closing_audit_search'),
+        F('is_recommended', 'boolean', '', '', False, 'ได้ป้ายร้านแนะนำจากผลงาน (0102) ระบบให้และถอดตามเกณฑ์ ทีมงานถอดเองได้ · แสดงเมื่อร้านเปิดรับจองและค่าตั้ง badge.on เปิด', default='false', since='0102_shop_badge'),
+        F('in_plus', 'boolean', '', '', False, 'อยู่ในร้านแนะนำพลัส (0102) เฉพาะร้านที่มีป้าย', default='false', since='0102_shop_badge')],
 }
 for _t in T:
     _t['body'] += LATER.pop((_t['schema'], _t['name']), [])

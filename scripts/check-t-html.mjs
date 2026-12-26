@@ -18,12 +18,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /* kit builders whose argument is written as HTML (README of @gecko-ui-kit/components, "HTML options"); the others
    (tag, iconBtn, sw, select, listingCard…) escape their texts themselves, and the overlays show a plain string as text */
 const HTML_ARGS = { btn: [0], field: [0, 2], empty: [1, 2, 3], chead: [0, 1, 2], kpi: [0, 2], insertAdjacentHTML: [1] };
-const HTML_KEYS = { card: ['title', 'sub', 'right', 'body'] };
+const HTML_KEYS = { card: ['title', 'sub', 'right', 'body'], alert: ['title', 'body'] };
 /* array steps a text passes through unchanged on its way into a template */
 const LIST = new Set(['map', 'flatMap', 'filter', 'join', 'slice', 'concat']);
 
 /* our own formatters: they hand back a number, a date, an amount or our own words, never what somebody typed */
-const FORMAT = new Set(['baht', 'bahtExact', 'thb', 'money', 'dShort', 'dTime', 'dDMY', 'dDM', 'dLong', 'when', 'ago', 'date', 'period', 'pct',
+const FORMAT = new Set(['baht', 'bahtExact', 'thb', 'money', 'dShort', 'dTime', 'thaiDay', 'thaiClock', 'thaiDate', 'dDMY', 'dDM', 'dLong', 'when', 'ago', 'date', 'period', 'pct',
   'daysText', 'bikesText', 'rangeText', 'onDay', 'leftText', 'hours', 'kmText', 'icon', 'num', 'Number', 'daysLeft', 'nonrefPct', 'insurancePerDay']);
 const METHODS = new Set(['toFixed', 'toLocaleString', 'toLocaleTimeString', 'toLocaleDateString', 'reduce']);
 /* names in capitals are our own constants, except these, which hold what the API sent */

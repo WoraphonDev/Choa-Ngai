@@ -10,6 +10,7 @@ import { createAuth } from '../better-auth.js';
 import { addDays } from '../lib/pricing.js';
 import { render } from '../messages.js';
 import { createReminders } from '../reminders.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
@@ -19,11 +20,11 @@ describe('add-ons after booking', { skip: !ok && 'set DATABASE_URL and DATABASE_
   const refs = [];
   const start = addDays(todayTh(), 70 + Math.floor(Math.random() * 60));   // each booking its own days, so none sells the bikes out for the next
   const guest = { firstName: 'Addon', lastName: 'Test', email: 'addon-test@example.com', phone: '+66800000005', countryCode: 'DE', licenceType: 'idp' };
-  const call = async (path, { token, ...init } = {}) => {
+  const call = paying(async (path, { token, ...init } = {}) => {
     const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) };
     const res = await app.request(`/api${path}`, { ...init, headers, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
-  };
+  });
   const book = async (extra = {}) => {
     const from = addDays(start, refs.length * 4), to = addDays(from, 3);
     const b = await call('/bookings', { token: demo, method: 'POST', body: { shop: 'nimman-wheels', from, to, lines: [{ model: 'scoopy', plan: 'flex', qty: 1 }], guest, ...extra } });

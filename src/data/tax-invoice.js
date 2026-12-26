@@ -21,17 +21,21 @@ export const paperLines = (items, discount, total) => (items.reduce((n, i) => n 
 export const FIX_REASONS = ['tax_id', 'name', 'address'];
 export const MAX_DOC_NO = 30, MAX_TAX_PDF = 5 * 1024 * 1024;
 
+/** days past the free ones (0100) are a booking of their own on to a rental: paid at the shop once they begin (0110) */
+const isPart = (b) => !!(b.partOf || b.rentalId);
+/** the bikes came back before they did: nothing was paid, so there is nothing to issue */
+export const neverBegan = (b) => isPart(b) && b.status === 'returned' && !b.returnedAt;
 /** has the shop been paid the rent: online when booking, or at the shop at pick-up */
-const received = (b) => (b.paymentMode === 'pay_now' ? !['awaiting_payment', 'cancelled'].includes(b.status) : !!b.pickedUpAt);
+const received = (b) => (isPart(b) ? b.status === 'picked_up' || (b.status === 'returned' && !!b.returnedAt) : b.paymentMode === 'pay_now' ? !['awaiting_payment', 'payment_expired', 'cancelled'].includes(b.status) : !!b.pickedUpAt);
 /**
- * where a request stands, from its own status and its booking { status, paymentMode, pickedUpAt, taxCan }:
+ * where a request stands, from its own status and its booking { status, paymentMode, pickedUpAt, taxCan, and of a part partOf or rentalId, returnedAt }:
  *   later  not paid yet, so the shop cannot issue it · todo  the shop can issue it · fix  back with the customer
- *   done   issued · credit  issued, then the booking was cancelled · gone  cancelled before it was issued
+ *   done   issued · credit  issued, then the booking was cancelled · gone  cancelled, never paid for or never begun (a part), before it was issued
  *   unable the shop may never issue it: its VAT registration does not cover the day it was paid
  * taxCan: what booking.tax_invoice_can (0082) says, 'yes' | 'wait' (our team checks the registration) | 'no'
  */
 export const taxState = (status, b) => {
-  const off = b.status === 'cancelled' || (b.status === 'no_show' && !received(b));
+  const off = b.status === 'cancelled' || b.status === 'payment_expired' || neverBegan(b) || (b.status === 'no_show' && !received(b));
   if (status === 'issued') return off ? 'credit' : 'done';
   if (off) return 'gone';
   if (b.taxCan === 'no') return 'unable';

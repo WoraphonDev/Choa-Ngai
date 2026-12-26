@@ -6,7 +6,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { confirm, toast } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
-import { icon, esc, dDMY } from '../../../ui.js';
+import { icon, esc, dDMY, segField } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { quiet } from '../../../remote.js';
 import { errorText } from '../../../error-words.js';
@@ -72,7 +72,7 @@ export default {
           ${C.chead(T('เชิญพนักงาน'))}
           <form data-invite novalidate>
             ${C.field(T('อีเมล'), C.input({ type: 'email', placeholder: 'name@gmail.com', a: 'name="email" autocomplete="off" required' }), '<span data-err class="cn-err" aria-live="polite"></span>')}
-            ${mine === 'owner' ? C.field(T('บทบาท'), C.seg('role', [['staff', ROLE.staff], ['manager', ROLE.manager]], role, { size: 'sm' })) : `<p class="cn-small cn-muted">${T('ผู้จัดการเชิญได้เฉพาะพนักงาน')}</p>`}
+            ${mine === 'owner' ? segField(T('บทบาท'), C.seg('role', [['staff', ROLE.staff], ['manager', ROLE.manager]], role, { size: 'sm' })) : `<p class="cn-small cn-muted">${T('ผู้จัดการเชิญได้เฉพาะพนักงาน')}</p>`}
             ${C.btn(T('ส่งคำเชิญ'), { variant: 'primary', block: true, icon: 'mail', type: 'submit' })}
           </form>
           <p class="cn-small cn-muted">${T('เราส่งอีเมลเชิญให้ ผู้รับเข้าสู่ระบบด้วยอีเมลนี้แล้วกด "รับคำเชิญ" ในเว็บสำหรับร้าน คำเชิญเปิด 7 วัน')}</p>

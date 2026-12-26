@@ -3,6 +3,7 @@
    ลูกค้า  /          src/apps/customer   search, book, trips, messages
    ร้าน     /partner/  src/apps/partner    (on its own address: /) the shop's bookings, hand-over, calendar, prices
    หลังบ้าน /admin/    src/apps/admin      the platform's own staff (not built yet; money: docs/FINANCE-PLAN.md) */
+import '../wheel.js';   // scrolling over a number box never changes it
 import '../fonts.css';   // the typefaces, from this site (FIX-34)
 import '@gecko-ui-kit/tokens/style.css';
 import '@gecko-ui-kit/tokens/page.css';
@@ -21,7 +22,7 @@ import * as C from '@gecko-ui-kit/components';
 import { flag } from '../flags.js';
 import { store } from '../store.js';
 import { askLogin, addPasskey } from '../login.js';
-import { BRAND_TH, BRAND_EN } from '../ui.js';
+import { BRAND } from '../ui.js';
 import { config } from '../remote.js';
 import { PARTNER } from '../app-id.js';
 import { T, LANG, LANGS, setLang } from '../i18n.js';
@@ -106,7 +107,7 @@ const DEMO_NOTE = !import.meta.env?.PROD;
 export function footLegal(self, picks = '') {
   const to = (route) => (self === 'customer' ? `#/${route}` : linkTo('customer', route));
   return `<div class="cn-foot__legal">
-    <div class="cn-foot__line"><span>© ${new Date().getFullYear()} ${LANG === 'th' ? `${BRAND_TH} (${BRAND_EN})` : BRAND_EN}</span><a href="${to('legal/terms')}">${T('ข้อกำหนดการใช้งาน')}</a><a href="${to('legal/privacy')}">${T('นโยบายความเป็นส่วนตัว')}</a><a href="${to('help/credits')}">${T('เครดิตรูปภาพ')}</a></div>
+    <div class="cn-foot__line"><span>© ${new Date().getFullYear()} ${BRAND}</span><a href="${to('legal/terms')}">${T('ข้อกำหนดการใช้งาน')}</a><a href="${to('legal/privacy')}">${T('นโยบายความเป็นส่วนตัว')}</a><a href="${to('help/credits')}">${T('เครดิตรูปภาพ')}</a></div>
     ${picks ? `<div class="cn-foot__picks">${picks}</div>` : ''}
     <p class="cn-foot__note">${DEMO_NOTE ? `${T('เดโม ร้านทั้งหมดเป็นชื่อสมมติ')} · ${store.remote ? T('ข้อมูลจากระบบ (API)') : T('ข้อมูลตัวอย่างในเบราว์เซอร์นี้')} · ` : ''}${T('รูปถ่ายจาก Wikimedia Commons ใช้ตามสัญญาอนุญาต Creative Commons')}</p>
   </div>`;

@@ -2,7 +2,10 @@
 import { diffDays, today } from './data/catalog.js';
 import { T } from './i18n.js';
 
-export const STATUS = { awaiting_payment: [T('รอยืนยันการชำระเงิน'), 'warn'],
+/** what a booking costs the traveller in all: the rent and its booking fee (none on one from before the fee) */
+export const payTotalOf = (b) => b.total + (b.bookingFee || 0);
+export const unpaid = (b) => b.status === 'awaiting_payment' || b.status === 'payment_expired';   // held, or let go: its page is #/booking-payment
+export const STATUS = { awaiting_payment: [T('รอจ่ายค่าจอง'), 'warn'], payment_expired: [T('หมดเวลาจ่าย'), 'plain'],
   confirmed: [T('ยืนยันแล้ว'), 'good'], riding: [T('กำลังเช่า'), 'accent'], done: [T('คืนรถแล้ว'), 'plain'], noshow: [T('ไม่มารับรถ'), 'bad'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] };
 
 /** "อีก 6 วันถึงวันรับรถ" and the like */

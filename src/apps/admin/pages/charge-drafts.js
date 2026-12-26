@@ -28,7 +28,7 @@ const plusDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400
 let month = previousMonth();
 let reload = null;
 
-const subtotal = (d) => d.commission + d.advertising;
+const subtotal = (d) => d.commission + d.advertising + d.plusFee;
 /** the draft's state: [label, tag tone] */
 const stateOf = (d) => {
   if (d.status === 'void') return ['ยกเลิก', 'plain'];
@@ -102,7 +102,7 @@ function openPayment(invoice, onRecorded) {
 function openCreate(anchor) {
   modal({
     title: 'สร้างร่างยอดเรียกเก็บ',
-    sub: 'ระบบรวมค่าคอมมิชชันจ่ายที่ร้านและค่าโฆษณาของร้านในเดือนที่เลือก',
+    sub: 'ระบบรวมค่าคอมมิชชันจ่ายที่ร้าน ค่าร้านแนะนำพลัส และค่าโฆษณาของร้านในเดือนที่เลือก',
     anchor,
     body: C.raw(`<form class="cn-form" data-create>
       <label class="gk-field"><span>ร้าน</span><select class="gk-input" name="shop" required><option value="">กำลังโหลดรายชื่อร้าน…</option></select></label>
@@ -143,6 +143,7 @@ const lines = (d, vatBps) => {
   const vatLabel = vatBps == null ? 'ภาษีมูลค่าเพิ่ม' : `ภาษีมูลค่าเพิ่ม ${vatBps / 100}%`;
   return `<dl class="cn-draft__lines">
     <div><dt>ค่าคอมมิชชัน ${d.bookingCount} การจอง</dt><dd>${money(d.commission)}</dd></div>
+    ${d.plusFee ? `<div><dt>ค่าร้านแนะนำพลัส</dt><dd>${money(d.plusFee)}</dd></div>` : ''}
     <div><dt>ค่าโฆษณา</dt><dd>${money(d.advertising)}</dd></div>
     <div><dt>${vatLabel}</dt><dd>${vat == null ? '<span class="cn-muted">คิดตอนออกใบแจ้งหนี้</span>' : money(vat)}</dd></div>
     <div class="cn-draft__total"><dt>${d.invoiceNumber ? 'ยอดตามใบแจ้งหนี้' : vat == null ? 'ยอดก่อน VAT' : 'ยอดที่จะเรียกเก็บ'}</dt><dd>${vat == null ? money(subtotal(d)) : money(subtotal(d) + vat)}</dd></div>
@@ -193,7 +194,7 @@ function openDraft(d, vatBps) {
           }
           if (offset === 0) list.innerHTML = '<ul class="cn-draft__bookings"></ul>';
           list.querySelector('ul').insertAdjacentHTML('beforeend', rows.map((b) => `<li><span>${esc(b.bookingRef)}</span>
-            <span class="cn-muted">${money(b.totalAmount)} × ${percent.format(b.commissionRate)} = <b>${money(b.commissionAmount)}</b></span></li>`).join(''));
+            <span class="cn-muted">${money(b.totalAmount)} × ${percent.format(b.commissionRate)} = <b>${money(b.commissionAmount)}</b>${b.plusRate == null ? '' : `<br>พลัส ${money(b.plusBase)} × ${percent.format(b.plusRate)} = <b>${money(b.plusAmount)}</b>`}</span></li>`).join(''));
           offset += rows.length;
           more.hidden = rows.length === 0 || offset >= bookingCount;
           more.textContent = 'ดูเพิ่ม';
@@ -262,7 +263,7 @@ const table = (drafts) => `<div class="gk-card cn-drafts__card"><div class="gk-t
 </table></div></div>`;
 
 export default {
-  head: () => ({ title: 'ร่างยอดเรียกเก็บ', sub: 'ค่าคอมมิชชันจ่ายที่ร้านและค่าโฆษณาของเดือนที่ปิดแล้ว ตรวจแล้วออกใบแจ้งหนี้',
+  head: () => ({ title: 'ร่างยอดเรียกเก็บ', sub: 'ค่าคอมมิชชันจ่ายที่ร้าน ค่าร้านแนะนำพลัส และค่าโฆษณาของเดือนที่ปิดแล้ว ตรวจแล้วออกใบแจ้งหนี้',
     actions: C.btn('สร้างร่าง', { variant: 'primary', icon: 'plus', attrs: 'data-create-draft' }) }),
   headMount: (el) => el.querySelector('[data-create-draft]')?.addEventListener('click', (e) => openCreate(e.currentTarget)),
   body: () => `<div class="cn-drafts">

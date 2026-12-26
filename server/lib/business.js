@@ -11,6 +11,7 @@ import { ADDRESS_KEYS } from '../../src/data/address.js';
 import { validTaxId } from '../../src/data/tax-invoice.js';
 import { AddressIn } from './address.js';
 import { day, personName, todayTh } from './http.js';
+import { payoutsOpen } from './switches.js';
 
 /* banks: catalog.choices 'bank' (0062, หลังบ้าน › รายการตัวเลือก) · the route checks the code is live (mustChoose) */
 
@@ -92,13 +93,21 @@ export const businessOf = async (tx, shopId) => {
   return { identity: shownIdentity(i), vat: shownVat(v), payout: shownPayout(p) };
 };
 
+/** as the team reads it: while the pages of the payout account are closed (switches.js), that one was sent and where it stands, never
+    whose account or its number. The shop's owner still reads their own */
+export const forTeam = (all) => (payoutsOpen() || !all.payout ? all : { ...all, payout: review(all.payout) });
+const ACCOUNT = ['promptpayId', 'bankCode', 'bankAccountNo', 'accountName', 'payoutMethod', 'bookSha256'];
+/** the same of the change history: a column of sys.audit_log (before or after) without them */
+export const auditForTeam = (tx, col) => (payoutsOpen() ? col : tx`case when jsonb_typeof(${col}) = 'object' then ${col} - ${ACCOUNT}::text[] else ${col} end`);
+
 /* ---------- the back office's lists: `s` is shop.shops ---------- */
 export const PART_TABLE = { identity: 'shop.business_profiles', vat: 'shop.vat_registrations', payout: 'shop.payout_accounts' };
 export const partStatuses = (tx) => tx`
   (select x.status from shop.business_profiles x where x.shop_id = s.id and x.archived_at is null) as identity_status,
   (select x.status from shop.vat_registrations x where x.shop_id = s.id and x.archived_at is null order by x.status = 'approved' limit 1) as vat_status,
   (select x.status from shop.payout_accounts x where x.shop_id = s.id and x.archived_at is null) as payout_status`;
+/* the payout account waits for nobody while its pages are closed (switches.js) */
 export const partWaiting = (tx) => tx`(
   exists (select from shop.business_profiles x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null)
   or exists (select from shop.vat_registrations x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null)
-  or exists (select from shop.payout_accounts x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null))`;
+  or ${payoutsOpen()}::boolean and exists (select from shop.payout_accounts x where x.shop_id = s.id and x.status = 'submitted' and x.archived_at is null))`;

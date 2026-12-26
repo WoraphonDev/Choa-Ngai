@@ -6,6 +6,7 @@
    q looks in what the row says: the shop, who did it, the reason, the ids, the before and after, and the booking's or
    the complaint's number. who and kinds are sys.audit_who / sys.audit_kind (0059). */
 import { z } from 'zod';
+import { auditForTeam } from '../lib/business.js';
 import { parse } from '../lib/http.js';
 
 const list = (re) => z.string().max(2000).optional().transform((s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : []))
@@ -40,9 +41,10 @@ export function mountAuditSearch(r, { db, as }) {
       risky: q.risky === '1' ? tx`x.risk = 'risky'` : null,
     };
     const where = (but) => Object.entries(cond).filter(([k, f]) => f && k !== but).reduce((acc, [, f]) => tx`${acc} and ${f}`, tx`true`);
+    const was = auditForTeam(tx, tx`a.before`), now = auditForTeam(tx, tx`a.after`);   // nor found by an account's number while it is not shown
     const [row] = await tx`
       with x as materialized (
-        select a.id, a.shop_id, a.action, a.entity_type, a.entity_id, a.risk, a.before, a.after, a.reason, a.program_name, a.created_at,
+        select a.id, a.shop_id, a.action, a.entity_type, a.entity_id, a.risk, ${was} as before, ${now} as after, a.reason, a.program_name, a.created_at,
                sys.audit_kind(a.action) as k, sys.audit_who(a.program_name, a.entity_type) as w,
                u.display_name as actor, s.name_th as shop, bk.ref_no as booking_ref, cp.ref_no as case_ref
         from sys.audit_log a
@@ -52,7 +54,7 @@ export function mountAuditSearch(r, { db, as }) {
         left join booking.complaints cp on a.entity_type = 'booking.complaints' and cp.id::text = a.entity_id
         ${like ? tx`where (s.name_th ilike ${like} or s.name_en ilike ${like} or u.display_name ilike ${like} or a.reason ilike ${like}
                     or a.entity_id ilike ${like} or bk.ref_no ilike ${like} or cp.ref_no ilike ${like} or a.action ilike ${like}
-                    or a.before::text ilike ${like} or a.after::text ilike ${like})` : tx``}
+                    or (${was})::text ilike ${like} or (${now})::text ilike ${like})` : tx``}
       )
       select
         (select coalesce(json_agg(e order by e.created_at desc, e.id desc), '[]') from (

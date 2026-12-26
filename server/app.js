@@ -7,6 +7,7 @@ import { accountRoutes } from './routes/account.js';
 import { applicationRoutes } from './routes/applications.js';
 import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js';
 import { customerRoutes } from './routes/customer.js';
+import { mountFeePayments } from './routes/fee-payment.js';
 import { partnerRoutes } from './routes/partner.js';
 import { pmsWebhook } from './routes/partner-pms.js';
 import { guideRoutes } from './routes/guides.js';
@@ -20,6 +21,8 @@ import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
 import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from './lib/guard.js';
 import { mountSites, siteOf } from './lib/partner-site.js';
 import { mountShopSignIn } from './lib/shop-sign-in.js';
+import { mountShopDevices } from './lib/shop-devices.js';
+import { mountShopText } from './lib/shop-text.js';
 import { requestInfo } from './lib/request-info.js';
 import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
@@ -53,10 +56,13 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.use('/api/*', session(authOf, partner));
   mountSites(app, partner);   // the shop's API answers on the shop site only
   mountShopSignIn(app, { partner, sql, worker, devLogin });   // and to a strong sign-in only: a passkey, or a code + the app
+  mountShopText(app);   // no phone, LINE, email or link in what travellers see before booking (KickRent 3.6)
+  mountShopDevices(app, { partner, worker, log });   // browsers signed in before devices were kept (0091)
   app.route('/api', publicRoutes(sql, { storage, secret: env.BETTER_AUTH_SECRET }));
   app.route('/api', ratesRoutes({ log, ...rates }));   // exchange rates for showing prices in other currencies
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl, partnerUrl }));
   app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch }));
+  if (worker) mountFeePayments(app, { sql, worker, env, onQueued });   // paying the booking fee: a test machine only pretends
   app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only
@@ -77,8 +83,8 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
     return c.body(bytes, 200, { 'content-type': contentType(key), 'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" });
   });
-  /* the pages search engines read: /th|en, /th|en/rent/<city>, /th|en/shop/<shop>, /sitemap.xml, /robots.txt (seo.js) */
-  app.route('/', seoRoutes(sql, { siteUrl, template, storage }));
+  /* the pages search engines read: /, /th|en, /th|en/rent/<city>, /th|en/shop/<shop>, /sitemap.xml, /robots.txt (seo.js) */
+  app.route('/', seoRoutes(sql, { siteUrl, partnerUrl, template, storage, log }));
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError((e, c) => {

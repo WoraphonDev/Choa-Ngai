@@ -7,12 +7,15 @@ import { fail } from '../lib/errors.js';
 import { body, day, parse, ref, uuid } from '../lib/http.js';
 import { diffDays } from '../lib/pricing.js';
 import { bookingDetail, queueBookingMail } from './customer.js';
-import { cancelPackageTrip } from './tours.js';
+import { forShop } from '../lib/contact.js';
 import { seal, open, newWebhookSecret, verify } from '../pms/secrets.js';
 import { checkPmsUrl, UnsafeUrl } from '../pms/guard.js';
 import { needFresh } from '../lib/reauth.js';
+import { cancelForShop } from '../lib/cancel.js';
+import { notifyShopSide } from '../lib/notify.js';
 import { createPmsClient, MOCK_KEY } from '../pms/client.js';
-import { queueAfterChange } from '../pms/queue.js';
+import { pmsOpen } from '../lib/switches.js';
+import { hideContacts } from '../lib/shop-text.js';
 
 const MOCK_URL = 'mock://demo';
 
@@ -27,6 +30,12 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
   const manager = async (tx) => { if (!['owner', 'manager'].includes(await role(tx))) fail(403, 'owner_only'); };
   const conn = async (tx, c) => (await tx`select * from pms.connections where shop_id = ${c.get('shopId')}`)[0] ?? null;
   const hookUrl = (id) => `${siteUrl.replace(/\/+$/, '')}/api/webhooks/pms/${id}`;
+
+  /* closed for every shop (lib/switches.js): no page, no link made, tested, synced or mapped. The calendar page asks for the
+     PMS's bikes first and draws the shop's own when there are none, so that one answers empty. Overbookings already open
+     are settled as before (POST /bookings/:ref/overbooking below) */
+  const whenOpen = (c, next) => (pmsOpen() ? next() : c.req.path.endsWith('/pms/calendar') ? c.json({ units: [], reservations: [] }) : fail(409, 'pms_closed'));
+  r.use('/pms', whenOpen); r.use('/pms/*', whenOpen);
 
   /** what the page shows: the link (no key), the units and how they map, the lines to map to, the latest log */
   r.get('/pms', (c) => asShop(c, async (tx) => {
@@ -199,6 +208,32 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
     return c.json({ units, blocks, reservations });
   }));
 
+  /** the shop has no bike for a confirmed booking ("จัดรถให้ไม่ได้", 0093): the one way a shop ends one, the owner's or a manager's,
+      signed in again, with why. Nothing is cancelled here: from now the traveller chooses another shop or their money back,
+      and at the pick-up time it cancels itself (lib/cancel.js). It is an overbooking past its time, so what the
+      traveller and the team have for those works for it; no PMS is asked or told */
+  r.post('/bookings/:ref/cannot-supply', async (c) => {
+    const { reason } = parse(z.object({ reason: z.string().trim().min(5).max(300) }), await body(c));
+    const res = await asShop(c, async (tx) => {
+      await manager(tx); needFresh(c);
+      const at = tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')} and not b.unconfirmed`;
+      await tx`select b.id from booking.bookings b where ${at} for update`;
+      const b = await bookingDetail(tx, at);
+      if (!b) fail(404, 'unknown_booking');
+      if (b.status !== 'confirmed') fail(409, 'wrong_status', { status: b.status });
+      if (b.cannotSupplyAt) fail(409, 'already_told');
+      await tx`select booking.cannot_supply(${b.id}, ${reason})`;   // checks all of it again: this row is one its traveller may write too
+      await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
+               values (${b.shopId}, ${b.id}, 'cannot_supply', 'shop', ${tx.json({ status: b.status })}, ${tx.json({ cannotSupply: true, reason })})`;
+      await audit(tx, c, 'booking.cannot_supply', 'booking.bookings', b.id, { cannotSupply: false }, { cannotSupply: true }, reason);
+      await queueBookingMail(tx, 'cannot_supply', b.id, { bell: false, cannotSupply: true, supplyReason: hideContacts(reason) });
+      await notifyShopSide(tx, 'cannot_supply', b);
+      return c.json({ booking: forShop(await bookingDetail(tx, at)) });
+    });
+    onQueued();
+    return res;
+  });
+
   /** an overbooking settled by the shop: a bike found outside the PMS ('replaced'), or the booking cancelled with no fee ('cancel') */
   r.post('/bookings/:ref/overbooking', async (c) => {
     const how = parse(z.object({ how: z.enum(['replaced', 'cancel']), note: z.string().trim().max(300).optional() }), await body(c));
@@ -206,31 +241,32 @@ export function pmsRoutes(r, { asShop, audit, pms, siteUrl = '', onQueued = () =
       if (how.how === 'cancel') { await manager(tx); needFresh(c); }   // staff may say a bike was found; cancelling a traveller's booking is the owner's or a manager's, confirmed
       /* the row locked first: two presses at once, or a hand-over at the same moment, wait for this one and then see its
          status, so the bikes go back on sale once and a bike handed over is never cancelled (pentest round 2, H5 H6) */
-      await tx`select id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;
+      await tx`select id from booking.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and shop_id = ${c.get('shopId')} for update`;   // one the traveller moved or cancelled meanwhile is no longer theirs to settle
       const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.shop_id = ${c.get('shopId')}`);
       if (!b) fail(404, 'unknown_booking');
       if (b.pmsStatus !== 'conflict' || b.status !== 'confirmed') fail(409, 'not_overbooked');
+      if (b.cannotSupplyAt) {   // said by the owner or a manager: taken back by one, and never cancelled by the shop itself
+        await manager(tx);
+        if (how.how === 'cancel') fail(409, 'traveller_chooses');
+        if (b.readAt >= b.pickAt) fail(409, 'choice_over');   // it is being cancelled
+      }
       if (how.how === 'replaced') {
-        await tx`update booking.bookings set pms_status = 'resolved' where id = ${b.id}`;
+        if (b.cannotSupplyAt) await tx`select booking.supply_again(${b.id})`;
+        else await tx`update booking.bookings set pms_status = 'resolved' where id = ${b.id}`;
         await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
                  values (${b.shopId}, ${b.id}, 'conflict_settled', 'shop', ${tx.json({ pmsStatus: 'conflict' })}, ${tx.json({ pmsStatus: 'resolved', how: 'replaced', note: how.note ?? null })})`;
         if (b.overbookingEscalatedAt) {   // the traveller was told the shop could not: tell them it can now
-          await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${b.shopName} จัดรถให้คุณแล้ว`}, 'การจองของคุณเป็นไปตามเดิม')`;
+          await notifyShopSide(tx, 'supplied', b);
+          await queueBookingMail(tx, 'supplied', b.id, { bell: false });
         }
       } else {
         const reason = how.note || 'ร้านไม่มีรถว่างตามที่จอง';
-        await tx`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'shop', cancel_reason = ${reason}, cancel_fee = 0,
-                   pms_status = 'resolved' where id = ${b.id}`;
-        await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after, amount_change)
-                 values (${b.shopId}, ${b.id}, 'conflict_settled', 'shop', ${tx.json({ status: b.status })}, ${tx.json({ status: 'cancelled', how: 'cancel', cancelFee: 0 })}, ${-b.totalAmount})`;
-        await tx`select booking.release_inventory(${b.id})`;
-        const tripsGone = await cancelPackageTrip(tx, b.id, { by: 'shop', reason });   // a package's trip goes with its bike (0027)
-        await queueAfterChange(tx, b.id, 'cancel');
+        const tripsGone = await cancelForShop(tx, b, { reason, by: 'shop', kind: 'conflict_settled', after: { how: 'cancel' } });
         await queueBookingMail(tx, 'cancelled', b.id, { cancelFee: 0, bell: false, tripsGone });
-        await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${b.shopName} ยกเลิกการจองของคุณ`}, ${`${b.refNo} · ไม่มีค่าธรรมเนียม จองร้านอื่นได้จากหน้าค้นหา`})`;
+        await notifyShopSide(tx, 'cancelled', b);
       }
       await audit(tx, c, 'booking.overbooking', 'booking.bookings', b.id, { pmsStatus: 'conflict' }, how, how.note ?? null);
-      return c.json({ booking: await bookingDetail(tx, tx`b.id = ${b.id}`) });
+      return c.json({ booking: forShop(await bookingDetail(tx, tx`b.id = ${b.id}`)) });
     });
     onQueued();
     return res;
@@ -256,7 +292,7 @@ async function readCapped(req, max) {
 export function pmsWebhook(app, { worker, pms }) {
   app.post('/api/webhooks/pms/:id', async (c) => {
     const id = c.req.param('id');
-    if (!uuid.safeParse(id).success || !pms) return c.json({ error: 'not_found' }, 404);
+    if (!uuid.safeParse(id).success || !pms || !pmsOpen()) return c.json({ error: 'not_found' }, 404);
     /* at most 256 kB, checked before and while reading: a larger body is never held in memory (QA-06) */
     const MAX = 256 * 1024;
     if (Number(c.req.header('content-length') || 0) > MAX) return c.json({ error: 'too_large' }, 413);

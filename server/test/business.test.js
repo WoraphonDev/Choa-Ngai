@@ -140,6 +140,7 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
   };
 
   before(async () => {
+    process.env.SHOP_PAYOUTS = 'on';   // the account is one of the three parts here; closed, the team is not sent it (shop-payouts.test.js)
     sql = connect(process.env.DATABASE_URL, { max: 3 });
     worker = connect(process.env.DATABASE_WORKER_URL, { max: 2 });
     adminDb = connect(process.env.DATABASE_ADMIN_URL, { max: 2 });
@@ -161,6 +162,7 @@ describe('the three parts of a shop\'s business details', { skip: !ok && 'set DA
     manager = m.token;
   });
   after(async () => {
+    delete process.env.SHOP_PAYOUTS;
     if (shopId) await adm(`/shops/${shopId}`, { method: 'DELETE', body: { reason: 'ทดสอบอัตโนมัติ เอาออก' } }).catch(() => {});
     await sql?.end(); await worker?.end(); await adminDb?.end(); await auth?.close();
     if (dir) await rm(dir, { recursive: true, force: true });

@@ -4,6 +4,15 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { checkProductionConfig } from '../../scripts/check-production-config.mjs';
 
+/* until there is a payment provider for the booking fee, no setting of the API is complete (0088, server/lib/holds.js): that one
+   is checked by itself below, and left out here */
+const FEE = /^FEE_PAYMENTS /;
+const others = ({ errors }) => { assert.equal(errors.filter((m) => FEE.test(m)).length, 1); return errors.filter((m) => !FEE.test(m)); };
+test('the booking fee has nobody to take it yet: refused, pretending to pay above all', () => {
+  for (const FEE_PAYMENTS of [undefined, '', 'simulate', 'beam']) assert.equal(checkProductionConfig({ NODE_ENV: 'production', FEE_PAYMENTS }, { service: 'api' }).errors.filter((m) => FEE.test(m)).length, 1);
+  assert.equal(checkProductionConfig({ NODE_ENV: 'production' }, { service: 'admin' }).errors.filter((m) => FEE.test(m)).length, 0);   // the back office takes no bookings
+});
+
 test('development config is rejected without exposing values', () => {
   const result = checkProductionConfig({ NODE_ENV: 'development', DEV_LOGIN: '1', BETTER_AUTH_SECRET: 'secret-value' });
   assert.ok(result.errors.some((s) => s.includes('DEV_LOGIN')));
@@ -18,20 +27,20 @@ test('valid production configuration passes structural checks', () => {
     DATABASE_ADMIN_URL: 'postgres://db/admin', STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com',
     S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private', S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'key',
     UPLOAD_PUBLIC_URL: 'https://files.example.com', TRUST_PROXY: '2', ADMIN_S3_ACCESS_KEY_ID: 'admin-id', ADMIN_S3_SECRET_ACCESS_KEY: 'admin-key' };
-  assert.deepEqual(checkProductionConfig(env).errors, []);
+  assert.deepEqual(others(checkProductionConfig(env)), []);
   assert.ok(checkProductionConfig({ ...env, PASSKEY_RP_ID: 'other.com' }).errors.length);
   const invalidEndpoint = checkProductionConfig({ ...env, S3_ENDPOINT: 'invalid-secret-value' });
   assert.ok(invalidEndpoint.errors.some((message) => message.includes('S3_ENDPOINT')));
   assert.ok(!JSON.stringify(invalidEndpoint).includes('invalid-secret-value'));
   assert.ok(checkProductionConfig({ ...env, S3_ENDPOINT: 'ftp://storage.example.com' }).errors.length);
-  assert.deepEqual(checkProductionConfig({ ...env, S3_ENDPOINT: 'http://storage:9000' }).errors, []);
+  assert.deepEqual(others(checkProductionConfig({ ...env, S3_ENDPOINT: 'http://storage:9000' })), []);
   /* the template of the pages search engines read (CN-56): not set, or a built page of this site */
   assert.ok(checkProductionConfig({ ...env, SITE_TEMPLATE: '/no/such/index.html' }).errors.some((m) => m.includes('SITE_TEMPLATE')));
   assert.ok(checkProductionConfig({ ...env, SITE_TEMPLATE: new URL('../../package.json', import.meta.url).pathname.replaceAll('%20', ' ') }).errors.some((m) => m.includes('id="app"')));
-  assert.deepEqual(checkProductionConfig({ ...env, SITE_TEMPLATE: new URL('../../index.html', import.meta.url).pathname.replaceAll('%20', ' ') }).errors, []);
+  assert.deepEqual(others(checkProductionConfig({ ...env, SITE_TEMPLATE: new URL('../../index.html', import.meta.url).pathname.replaceAll('%20', ' ') })), []);
   const email = { ...env, RESEND_API_KEY: 'test-email-key' };
   assert.ok(checkProductionConfig(email).errors.some((message) => message.includes('MAIL_FROM')));
-  assert.deepEqual(checkProductionConfig({ ...email, MAIL_FROM: 'billing@example.com' }).errors, []);
+  assert.deepEqual(others(checkProductionConfig({ ...email, MAIL_FROM: 'billing@example.com' })), []);
 });
 
 test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice settings, and each container holding only its own', () => {
@@ -42,7 +51,7 @@ test('QA L15 M15 · the proxy count, a private PMS, Stripe keys, invoice setting
     STORAGE: 's3', S3_ENDPOINT: 'https://storage.example.com', S3_BUCKET: 'public', S3_PRIVATE_BUCKET: 'private',
     S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'key', UPLOAD_PUBLIC_URL: 'https://files.example.com', TRUST_PROXY: '2' };
   const has = (e, word, opts) => checkProductionConfig(e, opts).errors.some((m) => m.includes(word));
-  assert.deepEqual(checkProductionConfig(env, { service: 'api' }).errors, []);
+  assert.deepEqual(others(checkProductionConfig(env, { service: 'api' })), []);
   assert.ok(has({ ...env, TRUST_PROXY: '' }, 'TRUST_PROXY', { service: 'api' }));
   assert.ok(has({ ...env, PMS_ALLOW_PRIVATE: '1' }, 'PMS_ALLOW_PRIVATE', { service: 'api' }));
   assert.ok(has({ ...env, DATABASE_ADMIN_URL: 'postgres://db/admin' }, 'DATABASE_ADMIN_URL', { service: 'api' }));
@@ -85,7 +94,7 @@ test('an env value that takes the place of a back-office setting is warned about
     assert.ok(said[0].includes(setting), `${name} names ${setting}`);
     assert.ok(!said[0].includes('100000'));   // the value is not printed
     assert.deepEqual(about({ [name]: '0' }, name + ' '), [], `${name}=0 replaces nothing`);   // the server takes the setting then
-    assert.deepEqual(checkProductionConfig({ ...env, [name]: '100000' }, { service: 'api' }).errors, []);   // a warning, the check still passes
+    assert.deepEqual(others(checkProductionConfig({ ...env, [name]: '100000' }, { service: 'api' })), []);   // a warning, the check still passes
   }
 });
 

@@ -85,7 +85,7 @@ const SECTIONS = {
           toast(T('บันทึกแล้ว'), { icon: 'check' });
         } catch (e) {
           const bad = e?.code === 'name_not_allowed' || e?.body?.issues?.some((x) => x.message === 'name_not_allowed');   // QA L26
-          toast(bad ? T('ใช้ชื่อนี้ไม่ได้ ชื่อต้องไม่มี < > และไม่ใช่ชื่อที่ดูเหมือนทีมงานเช่าง่าย') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(bad ? T('ใช้ชื่อนี้ไม่ได้ ชื่อต้องไม่มี < > และไม่ใช่ชื่อที่ดูเหมือนทีมงาน {brand}') : T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
         btn.disabled = false;
       });
@@ -190,7 +190,7 @@ const SECTIONS = {
     mount(el) {
       el.querySelector('[data-close-account]').addEventListener('click', (e) => modal({
         title: T('ปิดบัญชีถาวร?'), anchor: e.currentTarget,
-        body: C.raw(`<p>${T('ปิดแล้วกู้คืนไม่ได้ ถ้าอยากใช้เช่าง่ายอีก ต้องสมัครใหม่')}</p>${C.field(T('พิมพ์ <b>{word}</b> เพื่อยืนยัน', { word: T('ปิดบัญชี') }), C.input({ a: 'name="sure" autocomplete="off"' }))}`),
+        body: C.raw(`<p>${T('ปิดแล้วกู้คืนไม่ได้ ถ้าอยากใช้ {brand} อีก ต้องสมัครใหม่')}</p>${C.field(T('พิมพ์ <b>{word}</b> เพื่อยืนยัน', { word: T('ปิดบัญชี') }), C.input({ a: 'name="sure" autocomplete="off"' }))}`),
         foot: C.raw(`${C.btn(T('ยังก่อน'), { attrs: 'data-close' })}${C.btn(T('ปิดบัญชีถาวร'), { variant: 'primary', attrs: 'data-ok' })}`),
         onMount: (box, close) => {
           const input = box.querySelector('[name="sure"]'), ok = box.querySelector('[data-ok]');
@@ -199,7 +199,7 @@ const SECTIONS = {
             ok.disabled = true;
             try {
               await api('/me/delete', { method: 'POST', body: { confirm: 'DELETE' } });
-              close(); toast(T('ปิดบัญชีแล้ว ขอบคุณที่ใช้เช่าง่าย'), { icon: 'check' });
+              close(); toast(T('ปิดบัญชีแล้ว ขอบคุณที่ใช้ {brand}'), { icon: 'check' });
               setTimeout(() => { location.hash = '#/home'; location.reload(); }, 1200);
             } catch (err) { ok.disabled = false; toast(SAY[err.code] || errorText(err) || T('ปิดบัญชีไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
           });

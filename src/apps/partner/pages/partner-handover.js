@@ -12,6 +12,7 @@ import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, baht, dTime, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
+import { PAY } from '../../../pay-words.js';
 import { choiceName, choicePairs } from '../../../data/choices.js';
 import { lateCharge, fuelCharge, RULE_DEFAULTS } from '../../../data/rules.js';
 import { errorText } from '../../../error-words.js';
@@ -99,8 +100,8 @@ const outForm = (b, bikes) => {
   ${bikes.length ? '' : `<p class="cn-muted cn-small">${icon('info')} ${T('เพิ่มทะเบียนรถที่')} <a href="#/fleet">${T('รุ่นรถและราคา › รถแต่ละคัน')}</a> ${T('เพื่อเลือกคันและเตือน พ.ร.บ./ภาษี')}</p>`}
   <div class="gk-field"><span>${T('ตรวจเอกสาร')}</span>${C.chips(choicePairs('handover_doc', LANG), docsFor(b.guest || {}), { name: 'docs', multi: true })}</div>
   <div class="cn-hand__row">
-    ${C.field(T('มัดจำ'), C.select(DEPOSIT, b.deposit > 0 ? 'cash' : 'none', 'name="depositMethod"'), T('ไม่แนะนำให้ยึดพาสปอร์ต'))}
-    ${C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="${b.deposit || 0}" value="${b.deposit || 0}">`, T('ไม่เกินมัดจำในการจอง {amount}', { amount: baht(b.deposit || 0) }))}
+    ${C.field(T('มัดจำ'), C.select(b.deposit > 0 ? DEPOSIT : DEPOSIT.filter(([k]) => ['passport', 'none'].includes(k)), b.deposit > 0 ? 'cash' : 'none', 'name="depositMethod"'), b.deposit > 0 ? T('ไม่แนะนำให้ยึดพาสปอร์ต') : `${PAY[LANG].noneShop} · ${T('ไม่แนะนำให้ยึดพาสปอร์ต')}`)}
+    ${!(b.deposit > 0) ? '<input type="hidden" name="depositAmount" value="0">' : C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="${b.deposit || 0}" value="${b.deposit || 0}">`, T('ไม่เกินมัดจำในการจอง {amount}', { amount: baht(b.deposit || 0) }))}
   </div>`;
 };
 
@@ -130,14 +131,18 @@ const inForm = (b, h, photos) => {
     ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`,
       `${late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: esc(late) }) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
     ${C.field(T('ค่าเสียหาย (บาท)'), `<input class="gk-input" name="damageCharge" type="number" inputmode="numeric" min="0" value="0">`)}
-    ${C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${h.depositAmount / 100}" value="${h.depositAmount / 100}">`,
+    ${!h.depositAmount ? '<input type="hidden" name="depositReturned" value="0">' : C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${h.depositAmount / 100}" value="${h.depositAmount / 100}">`,
       `${T('มัดจำที่เก็บไว้')} ${baht(h.depositAmount / 100)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}
   </div>
   ${C.field(T('หมายเหตุถึงลูกค้า'), `<input class="gk-input" name="note" maxlength="500" placeholder="${T('ถ้ามี จะอยู่ในอีเมลสรุปถึงลูกค้า')}">`)}`;
 };
 
+/** who recorded the return when it was not the shop, and why (0087) */
+const teamSays = (r) => (r ? `<p class="cn-busy cn-busy--info">${icon('info')}<span><b>${T('ทีมงานกดคืนรถแทนร้าน')}</b> · ${dTime(r.at)}<br>${T('เหตุผล: {reason}', { reason: esc(r.reason) })}</span></p>` : '');
+
 /** the record once the bike is back (or out, on a booking that is done some other way) */
 export const handoverSummary = (h, photos) => {
+  const none = `<span class="cn-muted">${T('ไม่ได้บันทึก')}</span>`;   // the team recorded the return: nobody wrote the figures down (0087)
   const charges = [[T('ค่าน้ำมัน'), h.fuelCharge], [T('ค่าคืนช้า'), h.lateCharge], [T('ค่าเสียหาย'), h.damageCharge]].filter(([, v]) => v > 0);
   return `<dl class="cn-kv">
     <div><dt>${T('ส่งมอบ')}</dt><dd>${dTime(h.outAt)}${h.outBy ? ` · ${esc(h.outBy)}` : ''}</dd></div>
@@ -149,11 +154,13 @@ export const handoverSummary = (h, photos) => {
     <b>${esc(x.plate || T('คันที่ {n}', { n: x.slot + 1 }))}${x.model ? ` · ${esc(x.model)}` : ''}</b>
     <small>${outLine(x)}</small>
     ${x.inKm != null ? `<small>${T('คืน')} ${km(x.inKm)} ${T('กม.')} (+${km(x.inKm - x.outKm)}) · ${T('น้ำมัน')} ${fuelWord(x.inFuel)}${x.inDamage ? ` · <b class="cn-pbk__warn">${T('เสียหาย: {what}', { what: esc(x.inDamage) })}</b>` : ''}</small>` : ''}
+    ${h.closedAt ? `<small>${T('เลขไมล์และน้ำมันตอนคืน')}: ${none}</small>` : ''}
     ${thumbs(photos, 'out', x.slot)}
   </div>`).join('')}
+  ${h.closedAt ? `<dl class="cn-kv cn-hand__charges"><div><dt>${T('ค่าใช้จ่ายเพิ่ม')}</dt><dd>${none}</dd></div>${h.depositAmount ? `<div><dt>${T('คืนมัดจำ')}</dt><dd>${none}</dd></div>` : ''}</dl>` : ''}
   ${h.inAt ? `<dl class="cn-kv cn-hand__charges">
     ${charges.map(([l, v]) => `<div><dt>${l}</dt><dd>${baht(v / 100)}</dd></div>`).join('') || `<div><dt>${T('ค่าใช้จ่ายเพิ่ม')}</dt><dd>${T('ไม่มี')}</dd></div>`}
-    <div><dt>${T('คืนมัดจำ')}</dt><dd><b>${baht(h.depositReturned / 100)}</b></dd></div>
+    ${h.depositAmount ? `<div><dt>${T('คืนมัดจำ')}</dt><dd><b>${baht(h.depositReturned / 100)}</b></dd></div>` : ''}
   </dl>${h.returnNote ? `<p class="cn-p">${esc(h.returnNote)}</p>` : ''}` : ''}`;
 };
 
@@ -264,7 +271,7 @@ export function mountHandover(box, b) {
     data = d;
     if (b.status === 'confirmed') drawOut();
     else if (b.status === 'riding' && d.handover) drawIn();
-    else if (d.handover) { box.innerHTML = handoverSummary(d.handover, d.photos); fillThumbs(); } else box.innerHTML = '';
+    else if (d.handover) { box.innerHTML = teamSays(d.teamReturn) + handoverSummary(d.handover, d.photos); fillThumbs(); } else box.innerHTML = teamSays(d.teamReturn);
     return d;
   }).catch(() => { box.innerHTML = `<p class="cn-muted">${T('โหลดบันทึกส่งมอบไม่สำเร็จ')}</p>`; return null; });
 

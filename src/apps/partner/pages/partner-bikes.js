@@ -10,13 +10,14 @@ import { icon, esc, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { field } from './partner-setup.js';
 import { errorText } from '../../../error-words.js';
+import { thaiDate } from '../../../thai-time.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 const mayEdit = () => ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
 const todayIso = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 const plusDays = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
-const date = (d) => (d ? new Date(`${d}T12:00:00+07:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const date = (d) => (d ? thaiDate(`${d}T12:00:00+07:00`, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const km = (n) => Number(n || 0).toLocaleString(LOCALE);
 /** an expiry date: red once it is within 30 days (or past) */
 const soon = (d) => d && d <= plusDays(30);

@@ -1,11 +1,13 @@
 /* Codex: reserve the balance before creating a Stripe-hosted checkout. */
 import { parse, uuid } from '../lib/http.js';
 import { fail } from '../lib/errors.js';
+import { invoiceCheckoutOpen } from '../lib/switches.js';
 import { shopHome } from '../lib/partner-site.js';
 import { checkoutUrl, createCheckout, MIN_CHECKOUT_SECONDS, stripeClientConfig } from '../lib/stripe-checkout.js';
 
 export function mountInvoiceCheckout(r, { asShop, manager, siteUrl, partnerUrl, env, stripeFetch }) {
   r.post('/invoices/:id/checkout', async (c) => {
+    if (!invoiceCheckoutOpen(env)) fail(503, 'checkout_disabled');   // by bank transfer until Beam is in (lib/switches.js)
     const id = parse(uuid, c.req.param('id')).toLowerCase();
     const config = stripeClientConfig(env);
     if (!config || !siteUrl) fail(503, 'checkout_disabled');

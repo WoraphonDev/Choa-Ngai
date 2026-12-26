@@ -1,35 +1,37 @@
 /* การจองของฉัน — every booking, grouped as upcoming, past and cancelled. One booking opens at #/trips/<id>. */
 import * as C from '@gecko-ui-kit/components';
 import { MODELS, cityOf, modelPhoto } from '../../../data/catalog.js';
-import { store, reviewOpen } from '../../../store.js';
+import { store, overbookingOf, reviewOpen } from '../../../store.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { baht, icon, esc, dShort, daysText, bikesText } from '../../../ui.js';
-import { STATUS, when } from '../../../booking-status.js';
+import { STATUS, payTotalOf, unpaid, when } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 import { myTourBookings, onTours } from '../../../tours.js';
 import { tourBookingCard, openTourBooking } from '../tours-ui.js';
+import { thaiClock } from '../../../thai-time.js';
 
 export { STATUS, when };
 
-const GROUP = { upcoming: ['awaiting_payment', 'confirmed', 'riding'], past: ['done', 'noshow'], cancelled: ['cancelled'] };
+const GROUP = { upcoming: ['awaiting_payment', 'confirmed', 'riding'], past: ['done', 'noshow'], cancelled: ['cancelled', 'payment_expired'] };
 const mine = (sub) => store.bookings().filter((b) => GROUP[sub].includes(b.status)).sort((a, b) => (sub === 'upcoming' ? a.from.localeCompare(b.from) : b.from.localeCompare(a.from)));
 
 
 const tripCard = (b) => {
   const shop = store.shop(b.shopId); if (!shop) return '';
-  const [label, tone] = STATUS[b.status], first = MODELS[b.lines[0].model];
-  const href = b.status === 'awaiting_payment' ? `#/booking-payment/${b.id}` : `#/trips/${b.id}`;
+  const ob = b.status === 'confirmed' && overbookingOf(b), first = MODELS[b.lines[0].model];
+  const waits = b.status === 'awaiting_payment', href = unpaid(b) ? `#/booking-payment/${b.id}` : `#/trips/${b.id}`;
   return `<article class="gk-card cn-trip">
     <a class="cn-trip__photo" href="${href}" tabindex="-1" aria-hidden="true"><img src="${modelPhoto(first, shop)}" alt="" loading="lazy"></a>
     <div class="cn-trip__main">
-      <p class="cn-trip__top">${C.tag(label, tone)}${when(b) ? `<span>${icon('clock')}${when(b)}</span>` : ''}</p>
+      <p class="cn-trip__top">${C.tag(...(ob?.cannotSupply ? [T('ร้านจัดรถให้ไม่ได้'), 'bad'] : ob?.late ? [T('ร้านยังจัดรถให้ไม่ได้'), 'bad'] : STATUS[b.status]))}${when(b) ? `<span>${icon('clock')}${when(b)}</span>` : ''}${b.ext?.waiting ? `<span>${T('รอร้านยืนยันเช่าต่อ')}</span>` : b.partWaiting ? `<span>${T('รอจ่ายค่าจองของวันที่ต่อ')}</span>` : ''}</p>
       <h3><a href="${href}">${esc(shop.name)}</a></h3>
       <p class="cn-trip__meta">${icon('pin')}${esc(shop.area)}, ${esc(cityOf(shop.city).name)}</p>
       <p class="cn-trip__meta">${icon('calendar')}${dShort(b.from)} ${b.pick} – ${dShort(b.to)} ${b.drop} · ${daysText(b.days)}</p>
       <p class="cn-trip__meta">${icon('moto')}${b.lines.map((l) => `${l.qty} × ${esc(MODELS[l.model].name)}`).join(', ')}</p>
+      ${b.parts?.length ? `<p class="cn-trip__meta">${icon('plus')}${T('จองต่อ {ids}', { ids: b.parts.map((p) => esc(p.id)).join(', ') })}</p>` : ''}
     </div>
-    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(b.total)}</b><small>${bikesText(b.bikes)} · ${b.status === 'awaiting_payment' ? T('รอยืนยันการชำระเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? T('จ่ายที่ร้าน') : T('ชำระแล้ว')}</small>
-      <a class="gk-btn gk-btn--sm ${reviewOpen(b) ? 'gk-btn--primary' : ''}" href="${href}"><span>${reviewOpen(b) ? T('ให้คะแนนร้าน') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
+    <div class="cn-trip__side"><small>${T('หมายเลขการจอง')}</small><span class="cn-mono">${b.id}</span><b>${baht(payTotalOf(b) + (b.more || 0) + (b.partFees || 0))}</b><small>${bikesText(b.bikes)} · ${waits ? (b.payBy ? T('จ่ายก่อน {time} น.', { time: esc(thaiClock(b.payBy)) }) : T('รอยืนยันการชำระเงิน')) : b.status === 'payment_expired' ? T('ไม่มีการเก็บเงิน') : b.status === 'cancelled' && b.pay === 'now' ? T('ดูสถานะการชำระและคืนเงิน') : b.payAtShop ? (['confirmed', 'riding'].includes(b.status) ? T('ชำระที่ร้าน {amount}', { amount: baht(b.payAtShop + (b.more || 0)) }) : T('จ่ายที่ร้าน')) : T('ชำระแล้ว')}</small>
+      <a class="gk-btn gk-btn--sm ${reviewOpen(b) || waits ? 'gk-btn--primary' : ''}" href="${href}"><span>${waits ? T('ไปจ่ายค่าจอง') : b.status === 'payment_expired' ? T('ดูการจอง') : reviewOpen(b) ? T('ให้คะแนนร้าน') : ob?.late || ob?.cannotSupply ? T('เลือกร้านอื่นหรือยกเลิก') : T('จัดการการจอง')}</span>${icon('chevR')}</a></div>
   </article>`;
 };
 
@@ -52,7 +54,7 @@ export default {
   mount(el, sub, app, route) {
     const box = el.querySelector('#cn-trips'); if (!box) return;
     let tours = [];
-    const TOUR_GROUP = { upcoming: ['confirmed'], past: ['attended', 'no_show'], cancelled: ['cancelled'] };
+    const TOUR_GROUP = { upcoming: ['awaiting_payment', 'confirmed'], past: ['attended', 'no_show'], cancelled: ['cancelled', 'payment_expired'] };
     const paint = () => myTourBookings().then((all) => {
       if (!box.isConnected) return;
       tours = all.filter((x) => TOUR_GROUP[sub].includes(x.status)).sort((a, x) => (sub === 'upcoming' ? a.startAt.localeCompare(x.startAt) : x.startAt.localeCompare(a.startAt)));

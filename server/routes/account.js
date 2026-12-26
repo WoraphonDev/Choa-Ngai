@@ -6,10 +6,12 @@ import { z } from 'zod';
 import { withCtx } from '../db.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, personName, posesAsTeam, userId } from '../lib/http.js';
+import { chatsOf } from '../lib/chat.js';
 import { needFresh } from '../lib/reauth.js';
 import { CURRENCIES } from '../../src/currency-list.js';
-import { bookingDetail, forTraveller } from './customer.js';
+import { travellerDetail } from './customer.js';
 import { wiped } from '../lib/tax-invoice.js';
+import { BRAND } from '../../src/data/brand.js';
 
 const PROFILE = (tx) => tx`id, email, phone, display_name, first_name, last_name, country_code, language, licence_type,
   marketing_opt_in, email_reminders, email_review_requests, email_trip_ideas, created_at`;
@@ -82,11 +84,13 @@ export function accountRoutes(sql, worker) {
     const uid = c.get('userId');
     const [profile] = await tx`select ${PROFILE(tx)} from core.users where id = ${uid}`;
     const ids = await tx`select id from booking.bookings where customer_id = ${uid} order by created_at`;
-    const bookings = (await Promise.all(ids.map((x) => bookingDetail(tx, tx`b.id = ${x.id}`)))).map(forTraveller);
+    const bookings = await Promise.all(ids.map((x) => travellerDetail(tx, tx`b.id = ${x.id}`)));
     const saved = await tx`select s.slug, s.name_th, ss.created_at from core.saved_shops ss join shop.shops s on s.id = ss.shop_id where ss.user_id = ${uid} and ss.archived_at is null`;
-    const messages = await tx`select t.id as thread_id, s.slug as shop, m.sender_type, m.body, m.created_at
-      from msg.threads t join msg.messages m on m.thread_id = t.id join shop.shops s on s.id = t.shop_id
-      where t.customer_id = ${uid} order by m.created_at`;
+    /* as the chat shows them now (lib/chat.js): a contact sent while a booking stood is hidden again once none does */
+    const threads = await tx`select t.id, t.shop_id, s.slug as shop from msg.threads t join shop.shops s on s.id = t.shop_id where t.customer_id = ${uid}`;
+    const chats = await chatsOf(tx, threads, 'guest');
+    const messages = threads.flatMap((t) => chats.get(t.id).messages.map((m) => ({ threadId: t.id, shop: t.shop, senderType: m.senderType, body: m.body, createdAt: m.createdAt })))
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     const signIn = await worker`select "providerId" as provider, "createdAt" as linked_at from auth.account where "userId" = ${uid}`;
     /* the rest of what is kept about you (PDPA right of access, QA L25): questions to shops, the bell, trip bookings,
        shop applications and the devices signed in (no session keys) */
@@ -100,11 +104,14 @@ export function accountRoutes(sql, worker) {
       where user_id = ${uid} and archived_at is null order by created_at`;
     const taxInvoices = await tx`select b.ref_no, t.buyer_type, t.buyer_name, t.buyer_tax_id, t.buyer_branch_code, t.house_no, t.moo, t.building, t.soi, t.road, t.subdistrict, t.district, t.province,
         t.postcode, t.email, t.status, t.requested_at, t.doc_no, t.issued_on::text as issued_on, t.total_amount
-      from booking.tax_invoices t join booking.bookings b on b.id = t.booking_id where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
+      from booking.tax_invoices t join booking.bookings b on b.id = coalesce(t.booking_id, t.later_booking_id) where b.customer_id = ${uid} and t.archived_at is null order by t.created_at`;
+    /* new dates with a lower booking fee, where the traveller chose to move without the difference back (0114): what was paid and what was let go, in satang */
+    const feeKept = await tx`select b.ref_no, k.paid_amount, k.kept_amount, k.created_at as chosen_at
+      from booking.fee_kept k join booking.bookings b on b.id = k.booking_id where b.customer_id = ${uid} and k.archived_at is null order by k.created_at`;
     const devices = await worker`select "createdAt" as signed_in_at, "expiresAt" as expires_at, "ipAddress" as ip_address, "userAgent" as user_agent,
         "signInMethod" as method from auth.session where "userId" = ${uid} order by "createdAt"`;
-    c.header('content-disposition', `attachment; filename="chounngang-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, taxInvoices, tourBookings, savedShops: saved, messages,
+    c.header('content-disposition', `attachment; filename="${BRAND.toLowerCase()}-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    return c.json({ exportedAt: new Date().toISOString(), profile, signInMethods: signIn, devices, bookings, feeKept, taxInvoices, tourBookings, savedShops: saved, messages,
       questions, notifications, shopApplications: applications });
   }));
 
@@ -114,14 +121,17 @@ export function accountRoutes(sql, worker) {
     const uid = userId(c);
     needFresh(c);   // a sign-in in the last few minutes: not from a browser someone else got into (pentest round 2, M11)
     await as(c, async (tx) => {
-      const [busy] = await tx`select count(*)::int as n from booking.bookings where customer_id = ${uid} and status in ('confirmed', 'picked_up')`;
+      /* a booking still being paid for and a trip still to go on count too: closed, nobody could cancel them any more, and the
+         seats would stay taken (bug ลค-16). A trip whose day has passed does not: the shop may never mark who came */
+      const [busy] = await tx`select (select count(*) from booking.bookings where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed', 'picked_up'))::int
+        + (select count(*) from tour.bookings where customer_id = ${uid} and status = 'confirmed' and start_at > now())::int as n`;
       if (busy.n) fail(409, 'active_bookings', { count: busy.n });
       const shops = await tx`select * from app.my_shops()`;
       if (shops.length) fail(409, 'shop_member', { shops: shops.map((s) => s.slug) });
       await tx`update core.saved_shops set archived_at = now() where user_id = ${uid} and archived_at is null`;
       /* the buyer's details of a tax invoice never issued go too; an issued one is the shop's paper and stays */
       await tx`update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
-                where b.id = t.booking_id and b.customer_id = ${uid} and t.status <> 'issued' and t.archived_at is null`;
+                where b.id = coalesce(t.booking_id, t.later_booking_id) and b.customer_id = ${uid} and t.status <> 'issued' and t.archived_at is null`;
     });
     await worker.begin(async (tx) => {
       await tx`update core.users set email = ${`deleted-${uid}@deleted.invalid`}, phone = null, first_name = null, last_name = null,

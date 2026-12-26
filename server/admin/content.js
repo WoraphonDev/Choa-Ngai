@@ -93,8 +93,8 @@ export function mountContent(r, { db, as, audit, adminOnly, storage = null }) {
       if ((await tx`select 1 from content.faqs where code = ${input.code}`).length) fail(409, 'code_taken');
       const [{ next }] = await tx`select coalesce(max(sort_order), 0) + 1 as next from content.faqs where group_code = ${input.groupCode} and archived_at is null`;
       const row = { code: input.code, ...pick(input, FAQ_COLS), status: input.publish ? 'published' : 'draft', sortOrder: Math.min(next, 9999) };
-      const [made] = await tx`insert into content.faqs ${tx(row)} returning id, row_version`;
-      if (input.publish) await tx`update content.faqs set published_at = now() where id = ${made.id}`;
+      /* with its time in the same statement: a published row without one is refused (faqs_published_at_check, bug รล-15) */
+      const [made] = await tx`insert into content.faqs ${tx({ ...row, publishedAt: input.publish ? new Date() : null })} returning id, row_version`;
       await audit(tx, c, { action: 'faq.create', entityType: 'content.faqs', entityId: made.id, after: row, why: input.reason });
       return made;
     });

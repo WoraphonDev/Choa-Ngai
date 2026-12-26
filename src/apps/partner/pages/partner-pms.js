@@ -5,11 +5,11 @@ import * as M from '@gecko-ui-kit/motion';
 import { toast, bgTask, confirm } from '@gecko-ui-kit/overlays';
 import { MODELS, modelByName, typeLabel, shopOf } from '../../../data/catalog.js';
 import { store, MY_SHOP } from '../../../store.js';
-import { baht, icon, esc, dShort, bikesText, daysText, BRAND, LOCALE } from '../../../ui.js';
+import { baht, icon, esc, dShort, bikesText, daysText, BRAND, segField } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { createPms, syncAll, pullEvents, retryPending, startAutoSync, MOCK_URL, CHANNEL, SIGNATURE_HEADER, TIMESTAMP_HEADER } from '../../../api/pms.js';
 
-const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`; };
+const ago = (t) => { if (!t) return T('ยังไม่เคย'); const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? T('เมื่อสักครู่') : m < 60 ? T('{n} นาทีที่แล้ว', { n: m }) : `${dShort(t)} ${thaiClock(t)}`; };
 const secret = () => (store.pms().secret ||= 'whsec_' + [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join(''));
 const LOG_ICON = { good: 'check', bad: 'alert', warn: 'alert', info: 'refresh' };
 
@@ -17,13 +17,13 @@ function statusAlert() {
   const p = store.pms();
   if (p.connected && p.status === 'error') return { tone: 'bad', title: T('เชื่อมต่อ PMS มีปัญหา'), body: `${esc(p.error || '')} · ${T('ซิงก์ล่าสุด {when}', { when: ago(p.lastSync) })}` };
   if (p.connected) return { tone: 'good', title: T('เชื่อมต่อกับ {name} แล้ว', { name: esc(p.property?.name || 'PMS') }), body: `${T('ซิงก์ล่าสุด {when}', { when: ago(p.lastSync) })} · ${T('{units} คันในระบบร้าน ขายเป็น {models} รุ่น', { units: (p.units || []).length, models: Object.keys(store.pmsUnitsByModel()).length })} · ${p.interval ? T('ดึงอัปเดตทุก {n} นาที', { n: p.interval }) : T('ซิงก์ด้วยตัวเอง')}` };
-  return { tone: 'info', title: T('ยังไม่ได้เชื่อมต่อ PMS'), body: T('เชื่อมระบบหลังร้าน (PMS) เพื่อให้จำนวนรถ วันไม่ว่าง และราคาบน{brand}ตรงกับที่ร้านตลอดเวลา และส่งการจองเข้าระบบร้านทันทีที่ลูกค้าจอง ลดการจองซ้อนกับลูกค้าหน้าร้าน', { brand: BRAND }) };
+  return { tone: 'info', title: T('ยังไม่ได้เชื่อมต่อ PMS'), body: T('เชื่อมระบบหลังร้าน (PMS) เพื่อให้จำนวนรถ วันไม่ว่าง และราคาบน {brand} ตรงกับที่ร้านตลอดเวลา และส่งการจองเข้าระบบร้านทันทีที่ลูกค้าจอง ลดการจองซ้อนกับลูกค้าหน้าร้าน', { brand: BRAND }) };
 }
 
 function mappingRows() {
   const p = store.pms(), base = shopOf(MY_SHOP).fleet.map((l) => MODELS[l.model]);
   if (!p.units?.length) return C.empty('layers', T('ยังไม่มีรายการรถจาก PMS'), T('กด "ทดสอบการเชื่อมต่อ" หรือ "เชื่อมต่อ" เพื่อดึงรายการรถ'));
-  return `<div class="gk-table-wrap"><table class="gk-table cn-maptable"><thead><tr><th>${T('รถใน PMS')}</th><th>${T('ราคา/วัน')}</th><th>${T('สถานะ')}</th><th>${T('วันไม่ว่าง (120 วัน)')}</th><th>${T('ขายบน{brand}เป็นรุ่น', { brand: BRAND })}</th></tr></thead><tbody>
+  return `<div class="gk-table-wrap"><table class="gk-table cn-maptable"><thead><tr><th>${T('รถใน PMS')}</th><th>${T('ราคา/วัน')}</th><th>${T('สถานะ')}</th><th>${T('วันไม่ว่าง (120 วัน)')}</th><th>${T('ขายบน {brand} เป็นรุ่น', { brand: BRAND })}</th></tr></thead><tbody>
     ${p.units.map((u) => {
       const cur = p.mapping?.[u.id] ?? 'auto', auto = modelByName(u.model);
       return `<tr><td><b>${esc(u.name)}</b><small class="cn-muted">${esc(u.id)} · ${esc(typeLabel(u.type))} ${u.cc} cc</small></td><td>${baht(u.rate)}</td>
@@ -43,6 +43,7 @@ const logsHTML = () => {
 };
 
 import apiPage from './partner-pms-api.js';
+import { thaiClock } from '../../../thai-time.js';
 
 /* in this browser (the demo with no API); on the API the server keeps the link: partner-pms-api.js */
 const demoPage = {
@@ -54,7 +55,7 @@ const demoPage = {
     <div class="cn-pms-grid">
       ${C.card({ title: T('การเชื่อมต่อ'), sub: T('ใช้ API key ที่ออกจากระบบ PMS ของคุณ'), body: `
         <form id="cn-pms-form" class="cn-form" autocomplete="off">
-          ${C.field(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
+          ${segField(T('ประเภทระบบ'), C.seg('kind', [['mock', T('ระบบทดลอง')], ['rest', T('PMS ของร้าน (API)')]], mock ? 'mock' : 'rest', { size: 'sm' }))}
           ${C.field('API Base URL', C.input({ value: p.baseUrl || MOCK_URL, placeholder: 'https://pms.yourshop.com/api/v1', a: 'name="baseUrl" required' }), T('ปลายทางที่รองรับ PMS API v1 (ดู docs/PMS-API.md)'))}
           ${C.field('API Key', C.input({ type: 'password', value: p.apiKey || (mock ? 'demo-key' : ''), placeholder: 'sk_live_…', a: 'name="apiKey" required autocomplete="off"' }), mock ? T('ระบบทดลองใช้คีย์ demo-key') : T('เก็บในเครื่องนี้เท่านั้น ใน production ต้องเก็บฝั่งเซิร์ฟเวอร์'))}
           <div class="cn-form__2">
@@ -74,10 +75,10 @@ const demoPage = {
         <p class="cn-small">${T('เหตุการณ์:')} <code>availability.updated</code> <code>unit.updated</code> <code>reservation.cancelled</code><br>
         ${T('ทุกคำขอมีหัว {header} · ต้องมี backend รับ webhook เวอร์ชันหน้าเว็บนี้จึงดึง {events} ตามรอบแทน', { header: `<code>${SIGNATURE_HEADER}</code> + <code>${TIMESTAMP_HEADER}</code>`, events: '<code>GET /events</code>' })}</p></div>` })}
     </div>
-    ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน{brand}มาจากตารางนี้', { brand: BRAND }), right: `${C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' })}`, body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
+    ${C.card({ title: T('จับคู่รถกับรุ่น'), sub: T('รถแต่ละคันใน PMS นับเป็นรถ 1 คันของรุ่นที่เลือก จำนวนคันและวันว่างบน {brand} มาจากตารางนี้', { brand: BRAND }), right: `${C.btn(T('ซิงก์ตอนนี้'), { variant: 'primary', size: 'sm', icon: 'refresh', attrs: 'data-act="sync"' })}`, body: `<div id="cn-pms-map">${mappingRows()}</div>` })}
     <div class="cn-pms-grid cn-pms-grid--low">
       ${C.card({ title: T('บันทึกการซิงก์'), right: C.btn(T('ดึงเหตุการณ์ล่าสุด'), { size: 'sm', icon: 'download', attrs: 'data-act="pull"' }), body: `<div id="cn-pms-log">${logsHTML()}</div>` })}
-      ${C.card({ title: T('ทดลองกับระบบทดลอง'), sub: T('ทำให้ Demo PMS เปลี่ยนข้อมูลเอง แล้วดูว่า{brand}ตามทันไหม', { brand: BRAND }), body: `
+      ${C.card({ title: T('ทดลองกับระบบทดลอง'), sub: T('ทำให้ Demo PMS เปลี่ยนข้อมูลเอง แล้วดูว่า {brand} ตามทันไหม', { brand: BRAND }), body: `
         <div class="cn-sim2">
           <button type="button" class="cn-simbtn" data-sim="walkin" data-unit="U-201">${icon('people')}<span><b>${T('ลูกค้า walk-in เช่าที่หน้าร้าน')}</b><small>${T('PMS ปิด 2 วันของ Honda Click 125i #1 → รถว่างของรุ่นนี้ในวันนั้นต้องลดลง 1 คัน')}</small></span></button>
           <button type="button" class="cn-simbtn" data-sim="rate" data-unit="U-401">${icon('tag')}<span><b>${T('ร้านปรับราคาใน PMS')}</b><small>${T('ราคา Honda PCX 160 ±10% → ราคาในผลการค้นหาต้องเปลี่ยนตาม')}</small></span></button>
@@ -145,7 +146,7 @@ const demoPage = {
         startAutoSync(); await app.refresh({ swap: true }); runSync(); return;
       }
       if (act === 'disconnect') {
-        if (!(await confirm({ title: T('ตัดการเชื่อมต่อ PMS?'), body: T('จำนวนรถและราคาจะกลับไปใช้ค่าที่ตั้งใน{brand} การจองที่ส่งเข้า PMS แล้วยังอยู่ใน PMS', { brand: BRAND }), ok: T('ตัดการเชื่อมต่อ'), cancel: T('ยกเลิก'), danger: true, anchor: btn }))) return;
+        if (!(await confirm({ title: T('ตัดการเชื่อมต่อ PMS?'), body: T('จำนวนรถและราคาจะกลับไปใช้ค่าที่ตั้งใน {brand} การจองที่ส่งเข้า PMS แล้วยังอยู่ใน PMS', { brand: BRAND }), ok: T('ตัดการเชื่อมต่อ'), cancel: T('ยกเลิก'), danger: true, anchor: btn }))) return;
         store.setPms({ connected: false, status: null }); startAutoSync(); store.pmsLog({ at: new Date().toISOString(), level: 'warn', text: T('ตัดการเชื่อมต่อ PMS') });
         app.refresh({ swap: true }); return;
       }
@@ -163,7 +164,7 @@ const demoPage = {
           await createPms(p).simulate(sim.dataset.sim, sim.dataset.unit);
           await new Promise((r) => setTimeout(r, 300));
           const n = await pullEvents();
-          toast(sim.dataset.sim === 'drift' ? T('PMS เปลี่ยนแล้วแต่ไม่ส่งเหตุการณ์มา ข้อมูลบน{brand}จึงยังเป็นของเดิม', { brand: BRAND }) : T('{brand}รับ {n} เหตุการณ์จาก PMS แล้ว', { brand: BRAND, n }), { icon: 'refresh' }); redraw(); app.refreshCounts();
+          toast(sim.dataset.sim === 'drift' ? T('PMS เปลี่ยนแล้วแต่ไม่ส่งเหตุการณ์มา ข้อมูลบน {brand} จึงยังเป็นของเดิม', { brand: BRAND }) : T('{brand} รับ {n} เหตุการณ์จาก PMS แล้ว', { brand: BRAND, n }), { icon: 'refresh' }); redraw(); app.refreshCounts();
         } catch (err) { toast(err.status === 404 && sim.dataset.sim === 'cancel' ? T('ยังไม่มีการจองใน PMS ให้ยกเลิก') : T('ใช้ได้เฉพาะ Demo PMS: {err}', { err: err.message }), { warn: true }); }
         sim.classList.remove('is-busy');
       }

@@ -17,9 +17,12 @@ export const MAX_ATTEMPTS = 8;
 const BACKOFF = [10, 30, 60, 300, 900, 3600, 3 * 3600, 12 * 3600];   // seconds, after the 1st, 2nd... failure
 const LEASE = '2 minutes';
 
+/* the database is not there, whichever way it is told: refused, cut off, closing or still starting up (postgres.js, Node and PostgreSQL's own codes) */
+const DB_AWAY = new Set(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'CONNECTION_CLOSED', 'CONNECTION_ENDED', 'CONNECTION_DESTROYED', 'CONNECT_TIMEOUT', '57P01', '57P02', '57P03', '08006', '08001']);
+
 const SECRETS = ['code', 'pin', 'openToken'];   // removed from a row once it is sent or given up
 
-export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost:5192', partnerUrl, log = console, batch = 10, every = 2000, scrub = true }) {
+export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost:5192', partnerUrl, log = console, batch = 10, every = 2000, scrub = true, remind = 60_000 }) {
   const prefixes = Object.keys(senders);
   const senderOf = (type) => senders[prefixes.find((p) => type.startsWith(p))];
   let timer = null, running = null, again = false, stopped = true;
@@ -79,13 +82,24 @@ export function createOutbox({ worker, senders = {}, siteUrl = 'http://localhost
   }
   let swept = 0;
 
+  /* while the database is away every look fails: the first is said in full, then one line a minute, and one when it is back.
+     Only what is said changes: the looks go on as often as ever. Any other error is said in full, each time */
+  let away = 0, said = 0;
+  const failed = (tag, e) => {
+    if (!DB_AWAY.has(e?.code)) { log.error?.(tag, e); return; }
+    const now = Date.now();
+    if (!away) { away = said = now; log.error?.(tag, e); return; }
+    if (now - said >= remind) { said = now; log.error?.(`[outbox] ฐานข้อมูลยังไม่กลับมา (${e.code}) ผ่านไป ${Math.round((now - away) / 60_000)} นาที`); }
+  };
+  const well = () => { if (away) { away = 0; (log.info || log.warn)?.call(log, '[outbox] ฐานข้อมูลกลับมาแล้ว'); } };
+
   /* keep going while there is work; otherwise look again every `every` ms, or sooner when nudged */
   async function loop() {
     timer = null;
     if (stopped) return;
     running = (async () => {
-      do { again = false; try { if ((await once()).length === batch) again = true; } catch (e) { log.error?.('[outbox]', e); } } while (again && !stopped);
-      if (scrub && Date.now() - swept > 10 * 60_000) { swept = Date.now(); await sweep().catch((e) => log.error?.('[outbox sweep]', e)); }   // every 10 minutes
+      do { again = false; try { if ((await once()).length === batch) again = true; if (prefixes.length) well(); } catch (e) { failed('[outbox]', e); } } while (again && !stopped);
+      if (scrub && Date.now() - swept > 10 * 60_000) { swept = Date.now(); await sweep().then(well, (e) => failed('[outbox sweep]', e)); }   // every 10 minutes
     })();
     await running; running = null;
     if (!stopped) timer = setTimeout(loop, every);

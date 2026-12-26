@@ -27,6 +27,7 @@ describe('t() written into HTML (A-8)', () => {
     assert.deepEqual(found("x = C.card({ title: T('ทีมของ {shop}', { shop: s.nameTh }), body: '' });"), ['card title: shop: s.nameTh']);
     assert.deepEqual(found("x = C.empty('search', T('ไม่พบ “{q}”', { q: s.q }));"), ['empty(): q: s.q']);
     assert.deepEqual(found("head = () => ({ eyebrow: T('ร้าน'), title: 'x', sub: T('ย่าน{area}', { area: shop.area }) });"), ['page head sub: area: shop.area']);
+    assert.deepEqual(found("C.alert(box, { title: 'x', body: `${b.why ? `${T('ร้านแจ้งว่า: {why}', { why: b.why })} · ` : ''}${T('เลือกร้านอื่น')}` });"), ['alert body: why: b.why']);   // a shop's words in a notice over the traveller's booking (0093)
     /* through a list, a ternary, a + and a template without tags of its own */
     assert.deepEqual(found("x = `<ul>${list.map((m) => T('{name} ว่าง', { name: m.name })).join(', ')}</ul>`;"), ['template: name: m.name']);
     assert.deepEqual(found("x = `<p>${ok ? `${T('ถึง {to}', { to: r.email })} · ` + more : ''}</p>`;"), ['template: to: r.email']);
