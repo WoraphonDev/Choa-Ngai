@@ -13,6 +13,8 @@
      readRefund(providerRefundId)                 → { providerRefundId, status, chargeId, amount, refundId, failureCode }
      transactions({ reference, offset, limit })   → { rows, total, unread }   unread: how many of this page could not be read. With any, nothing may be
                                                   concluded from what is not there
+     movesOf({ chargeId })                        → { rows, unread, seen }   all that moved for one payment that has no link of ours. seen: the payment itself is
+                                                  there; unless it is, nothing may be concluded
      readWebhook({ body, headers })               → { event, … } of a message with a right signature
    and they carry two words of their own, provider and mode, for what is written down about them.
    Amounts are satang; reference and refundId are our own ids, and come back with what they were sent with.
@@ -29,7 +31,7 @@ import { siteKind } from '../lib/site-kind.js';
 import { beamSettings, createBeam } from './beam.js';
 
 export { PayError } from './errors.js';
-export const COMMANDS = ['createLink', 'readLink', 'disableLink', 'chargesOf', 'refund', 'readRefund', 'transactions', 'readWebhook'];
+export const COMMANDS = ['createLink', 'readLink', 'disableLink', 'chargesOf', 'refund', 'readRefund', 'transactions', 'movesOf', 'readWebhook'];
 const NAMES = ['beam', 'beam-mock'];
 const text = (env, key) => String(env[key] || '').trim();
 

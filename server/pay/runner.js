@@ -57,7 +57,8 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   }
 
   /* ---------- links ---------- */
-  const turn = (status, more) => worker`update pay.fee_links set work_tries = least(work_tries + 1, 30000), work_at = clock_timestamp() + make_interval(secs => ${LEASE})
+  const turn = async (status, more) => { const askedAt = Date.now(), rows = await claimed(status, more); for (const l of rows) l.askedAt = askedAt; return rows; };
+  const claimed = (status, more) => worker`update pay.fee_links set work_tries = least(work_tries + 1, 30000), work_at = clock_timestamp() + make_interval(secs => ${LEASE}) ${status === 'creating' ? worker`, asks = asks + 1, doubt_ask = coalesce(doubt_ask, asks + 1)` : worker``}
     where id in (select id from pay.fee_links where status = ${status} and work_at <= clock_timestamp() and ${more} and ${mine(worker)} order by work_at, id limit ${BATCH} for update skip locked) returning *`;
   const again = (l) => (l.workTries >= STUCK ? stuck('pay.fee_links', l.id, { status: l.status, code: l.lastError }) : null);
   const making = async (l) => { if ((await links.make(l)).state === 'preparing') await again(l); };
@@ -99,7 +100,7 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   const round = async () => {
     await safe('stop', stopped);
     await safe('plan', refunds.plan);
-    await Promise.all([lane('refund', refunds.toSend, refunds.send, 100), lane('refund sent', refunds.toFollow, refunds.follow), lane('refund lost', refunds.toSearch, refunds.search),
+    await Promise.all([lane('refund', refunds.toSend, refunds.send, 100), lane('refund sent', refunds.toFollow, refunds.follow), lane('refund lost', refunds.toSearch, refunds.search), lane('asked by the team', refunds.toCheck, refunds.check),
       lane('message', events, hear), lane('link', () => turn('creating', worker`true`), making), lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), lane('ask', due, ask), safe('nameless', nameless)]);
     await safe('told', refunds.tell);
   };

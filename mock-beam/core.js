@@ -76,7 +76,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
        already, so that one link brings two payments. The guide says a very late success is possible, not whether of these */
     settle(chargeId) { const c = charges.get(chargeId); if (c.status !== 'PENDING') throw new Error(`the charge is ${c.status}`); return succeed(c); },
     /* GUESS: no message comes of it, and its number is the payment's. The type is in the API's list and nowhere in the guide */
-    chargeback(chargeId) { const c = charges.get(chargeId); beam.balance -= c.amount; record('CHARGEBACK', chargeId, c, c.amount); },
+    chargeback(chargeId, amount = null) { const c = charges.get(chargeId), n = amount ?? c.amount; beam.balance -= n; record('CHARGEBACK', chargeId, c, n); },
     finishRefund(refundId, ok = true) {
       const r = refunds.get(refundId), c = charges.get(r.chargeId);
       if (r.status !== 'PENDING') throw new Error(`the refund is ${r.status}`);
@@ -84,6 +84,8 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       if (ok) { c.refunded += r.amount; links.get(c.sourceId).status = 'REFUNDED'; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); }
       else { r.failureCode = 'RE_PROCESSING_FAILED'; beam.balance += r.amount; say('refund.failed', r); }
     },
+    /** the links made with this reference of ours, as they are now */
+    linksOf: (reference) => [...links.values()].filter((l) => l.order.referenceId === reference).map((l) => ({ id: l.paymentLinkId, status: statusOf(l) })),
     refundsOf: (chargeId) => [...refunds.values()].filter((r) => r.chargeId === chargeId).map((r) => ({ ...r })),
     /** every request of this kind goes wrong from now on (null: no more): as `trouble`, for longer */
     always(kind, { on = '' } = {}) { if (kind && !TROUBLE.includes(kind)) throw new Error(`no such trouble: ${kind}`); lasting = kind && { kind, on }; },

@@ -44,9 +44,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     }
     await tellTeam(tx, { ...about(s, more), action: 'payment.refund_mismatch', reason: 'ผลการคืนจากผู้ให้บริการไม่ตรงกับที่ระบบส่ง หรือมีการคืนก้อนนี้ที่ไม่ได้มาจากระบบ หยุดไว้ ต้องให้คนตรวจ' });
   };
-  const disputed = (s) => worker.begin(async (tx) => {
+  const disputed = (s, marks) => worker.begin(async (tx) => {
     const { c, s: now } = await locked(tx, s.id);
-    if (!c.chargedBackAt) await tx`update pay.fee_charges set charged_back_at = clock_timestamp() where id = ${c.id}`;
+    await tx`update pay.fee_charges set charged_back_at = coalesce(charged_back_at, clock_timestamp()), disputes = ${[...new Set([...c.disputes, ...marks])]} where id = ${c.id}`;
     if (!FINAL.includes(now.status)) await tx`update pay.fee_refund_sends set stop_reason = 'disputed' where id = ${s.id}`;
     await tellTeam(tx, { ...about(s), action: 'payment.disputed', reason: 'ลูกค้าโต้แย้งรายการนี้กับธนาคาร ระบบหยุดคืนก้อนนี้เพื่อไม่ให้จ่ายสองต่อ ต้องให้คนตัดสิน' });
   });
@@ -83,37 +83,49 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return null;
   };
 
-  /** what the provider has written down for this payment: { mine, dispute, foreign, unread }. Throws when it does not answer */
-  async function look(s, c) {
+  /** one entry of a dispute, to know it again by */
+  const markOf = (x) => `${x.transactionId}|${x.at.toISOString()}|${x.gross}`;
+  /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so) */
+  async function movesOf(c) {
+    if (!c.linkId) return pay.movesOf({ chargeId: c.chargeId });
     const rows = []; let unread = 0;
     for (let i = 0, total = 1; i * PAGE < total; i++) {
       if (i >= PAGES) { unread++; break; }
       const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
       if (!page.rows.length && !page.unread) break;
     }
-    const seen = { mine: null, dispute: false, foreign: false, unread };
+    return { rows, unread, seen: rows.some((x) => x.type === 'PAYMENT' && x.transactionId === c.chargeId) };
+  }
+  const ofThis = (c, x) => x.transactionId === c.chargeId || !(c.ofLink.length ? c.ofLink : [c.chargeId]).includes(x.transactionId);   // one that names no payment of ours may be this one
+  /** what the provider has written down for this payment: { mine, disputes, foreign, unread }. Throws when it does not answer */
+  async function look(s, c) {
+    const { rows, unread, seen: there } = await movesOf(c), seen = { mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there ? 0 : 1) };
     for (const x of rows) {
       if (x.type === 'PAYMENT') continue;
-      if (x.type === 'CHARGEBACK') { if (x.transactionId === c.chargeId || !c.ofLink.includes(x.transactionId)) seen.dispute = true; continue; }   // one that names no payment of ours may be this one
+      if (x.type === 'CHARGEBACK') { if (ofThis(c, x)) seen.disputes.push(markOf(x)); continue; }
       if (!MONEY_BACK.includes(x.type)) { seen.unread++; continue; }   // a kind we do not know
       let r = null;
       try { r = await pay.readRefund(x.transactionId); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
       if (r && r.chargeId !== c.chargeId) continue;   // of another payment by the same link
       if (r?.refundId === s.id) { seen.mine = r; continue; }
-      const [ours] = r?.refundId ? await worker`select id, status from pay.fee_refund_sends where id = ${r.refundId}` : [];
+      const [ours] = await worker`select id, status from pay.fee_refund_sends where (id = ${r?.refundId ?? null}::uuid or provider_refund_id = ${x.transactionId}) and ${mine(worker)} order by status = 'succeeded' desc limit 1`;
       if (ours?.status === 'succeeded') continue;
       if (ours) await record(ours.id, r);   // one before this that had been given up on
       seen.foreign = true;
     }
+    /* a person said that it had not gone back: those of before whose number we have are asked about once more, for the list has only what is done */
+    if (s.needsPeople === 'not_refunded') for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
     return seen;
   }
+  /** a dispute nobody has decided on: more than what was there when a person said to go on (disputes_ok) */
+  const undecided = (s, seen) => seen.disputes.length > 0 && !(s.disputesOk && seen.disputes.every((x) => s.disputesOk.includes(x)));
 
   /* ---------- sending ---------- */
   async function send(s) {
     const c = await chargeOf(s); let seen;
     try { seen = await look(s, c); } catch (e) { return later(s, slowly({ attempts: s.attempts + 1 }), codeOf(e)); }
     if (seen.mine) return record(s.id, seen.mine);
-    if (seen.dispute) return disputed(s);
+    if (undecided(s, seen)) return disputed(s, seen.disputes);
     if (seen.foreign) return worker.begin(async (tx) => mismatch(tx, (await locked(tx, s.id)).s, { why: 'another_refund' }));
     if (seen.unread) {
       await worker.begin((tx) => tellTeam(tx, { ...about(s, { rows: seen.unread }), action: 'payment.doubtful', reason: 'รายการบัญชีของเงินก้อนนี้ที่ผู้ให้บริการมีส่วนที่อ่านไม่ออก จึงยังไม่ส่งคืน ต้องให้คนตรวจ' }));
@@ -149,9 +161,33 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   /** never sent again: only looked for */
   async function search(s) {
     const c = await chargeOf(s);
-    try { const seen = await look(s, c); if (seen.mine) return record(s.id, seen.mine); if (seen.dispute) return disputed(s); } catch (e) { return later(s, 3600, codeOf(e)); }
+    try { const seen = await look(s, c); if (seen.mine) return record(s.id, seen.mine); if (undecided(s, seen)) return disputed(s, seen.disputes); } catch (e) { return later(s, 3600, codeOf(e)); }
     await worker.begin((tx) => tellTeam(tx, { ...about(s), action: 'payment.refund_unknown', reason: 'ส่งคำขอคืนเงินแล้วไม่รู้ผลเกิน 11 ชั่วโมง และยังหารายการที่ผู้ให้บริการไม่พบ ระบบไม่ส่งซ้ำ ต้องให้คนตรวจกับผู้ให้บริการ' }));
     return later(s, 6 * 3600, 'not_found_yet');
+  }
+
+  /* ---------- asked for by the team ---------- */
+  const toCheck = () => worker`update pay.money_checks set lease_until = clock_timestamp() + interval '1 minute' where id in (select id from pay.money_checks where status = 'waiting' and (lease_until is null or lease_until <= clock_timestamp()) order by created_at limit 5 for update skip locked) returning *`;
+  /** what a person is to decide by (0124): the disputes and the refunds of this payment as they are now, or whether a refund whose number they found is this one's.
+      Codes, numbers and amounts only. Not answered: said so, and they may ask again */
+  async function check(k) {
+    const [s] = await worker`select * from pay.fee_refund_sends where id = ${k.sendId} and ${mine(worker)}`;
+    const end = (status, result, outcome = null) => worker`update pay.money_checks set status = ${status}, result = ${result && worker.json(result)}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`;
+    if (!s) return end('no_answer', null, 'other_provider');
+    const c = await chargeOf(s);
+    try {
+      if (k.number) {
+        let r = null; try { r = await pay.readRefund(k.number); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
+        const why = !r || r.chargeId !== c.chargeId ? 'not_this' : r.status !== 'SUCCEEDED' ? 'not_done' : Number(r.amount) !== Number(s.amount) ? 'amount' : null;
+        await worker.begin(async (tx) => { const outcome = why ?? (await tx`select pay.refund_found(${k.id}) as outcome`)[0].outcome; await tx`update pay.money_checks set status = 'done', result = ${tx.json({ number: k.number, status: r?.status ?? null })}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`; });
+        return onQueued();
+      }
+      const { rows, unread, seen } = await movesOf(c), refunds = new Map(), of = async (id) => { if (refunds.has(id)) return; let r = null; try { r = await pay.readRefund(id); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; } if (r?.chargeId === c.chargeId) refunds.set(id, { id, status: r.status, amount: Number(r.amount) }); else if (!r) odd++; };
+      let odd = unread;
+      for (const x of rows) if (MONEY_BACK.includes(x.type)) await of(x.transactionId); else if (!['PAYMENT', 'CHARGEBACK'].includes(x.type)) odd++;
+      for (const x of await worker`select provider_refund_id as id from pay.fee_refund_sends where fee_charge_id = ${c.id} and provider_refund_id is not null`) await of(x.id);   // the list has only what is done: those on their way are asked for by their numbers
+      return end('done', { disputes: rows.filter((x) => x.type === 'CHARGEBACK' && ofThis(c, x)).map((x) => ({ mark: markOf(x), at: x.at.toISOString(), amount: Number(x.gross) })), refunds: [...refunds.values()], unread: odd, seen });
+    } catch (e) { return end('no_answer', null, codeOf(e).toLowerCase().replace(/[^a-z_]/g, '_').slice(0, 40)); }
   }
 
   /* ---------- told ---------- */
@@ -192,6 +228,6 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     /** one at a time: what stops one may be what stops them all */
     toSend: async () => { const [{ open }] = await worker`select pay.switch_on('money.send_on') and not exists (select 1 from pay.refund_pauses where mode = ${pay.mode} and paused_until > clock_timestamp()) as open`; return claim(open ? ['planned', 'ready', 'sending'] : ['sending'], 1); },
     toFollow: () => claim(['sent'], 10), toSearch: () => claim(['unknown'], 5),
-    send, follow, search, hear, tell, plan: () => planRefunds(worker),
+    toCheck, check, send, follow, search, hear, tell, plan: () => planRefunds(worker),
   };
 }

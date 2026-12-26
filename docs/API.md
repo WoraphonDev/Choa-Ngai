@@ -310,6 +310,19 @@ POST /api/bookings
 - เจ้าของ: `POST /api/admin/approvals/ask` `{ items }` → `201 { ask, expiresAt, total, count }` แล้วเข้าสู่ระบบใหม่ด้วย passkey หรือรหัสคู่กับแอป แล้ว `POST /api/admin/approvals/alone` `{ ask, reason }` ด้วยการเข้าสู่ระบบใหม่นั้น → `{ count }` · ใช้ได้ครั้งเดียวใน 5 นาที · `409 not_owner | ask_over | fresh_sign_in_required | items_changed` · admin ทุกคนได้ `email.staff_approved_alone` ฉบับเดียว
 - เพิ่ม `money.refund_day_cap`, `money.refund_days`, `money.late_minutes` มีผลหลัง 24 ชั่วโมง: `GET /settings` มี `value` = ค่าที่ใช้อยู่ และ `next: { value, at, by }` = ค่าที่รอ · ลดหรือปิดมีผลทันที และยกเลิกค่าที่รอ · support ปิด `money.collect_on` และ `money.send_on` ได้ เปิดไม่ได้ · แก้ `money.*` ทุกครั้ง admin ทุกคนได้ `email.staff_money_setting`
 
+**เงินที่รอคนตัดสิน (0124, `server/admin/money.js`):** admin เท่านั้น เข้าสู่ระบบไม่เกิน 10 นาที ใส่ `reason` ทุกคำขอ · `can` ของแต่ละรายการใน `GET /refunds` บอกว่าทำอะไรได้ · ที่ทำให้เงินออกสร้างรายการใหม่ `needs_approval` รออนุมัติตามหัวข้อก่อน admin ที่สั่ง (ไม่ใช่เจ้าของ ครบ 7 วัน) นับเป็นคนแรก
+| วิธี | ที่อยู่ | ทำอะไร |
+|---|---|---|
+| POST | `/money/reviews/:charge/refund` `{ amount, reason }` | เงินรอตรวจ คืนเต็มก้อน → `{ send, status }` |
+| POST | `/money/bookings/:ref/refund` `{ amount, reason }` | คืนนอกกติกา การจองที่จบแล้วและไม่มีสิทธิ์ได้คืน → `{ sends }` · `409 booking_not_over, already_owed, no_real_money, more_than_paid, cannot_split, charge_disputed` |
+| POST | `/money/sends/:id/retry` | ไม่ผ่านครบ 3 ครั้งหรือผู้ให้บริการไม่ให้คืน ลองใหม่ 1 ครั้ง |
+| POST | `/money/sends/:id/cannot` แล้ว `/manual` | ยืนยันกับผู้ให้บริการแล้วว่าคืนไม่ได้จริง แล้วย้ายไปรอโอนเอง (`409 confirm_first` ถ้ายังไม่ยืนยัน) ย้ายแล้วส่งผ่านผู้ให้บริการไม่ได้อีก |
+| POST | `/money/sends/:id/check` `{ reason, number? }` | ให้ระบบถามผู้ให้บริการ → `202 { check }` · `number` = เลขการคืนที่คนพบ เป็นของก้อนนี้ สำเร็จ และเต็มยอด = จดว่าคืนแล้วทันที |
+| GET | `/money/checks/:id` | `{ status: waiting, done, no_answer · outcome, disputes, refunds, unread, seen, checkedAt }` · `outcome` ของการใส่เลข: `found, not_this, not_done, amount, used, changed` |
+| POST | `/money/sends/:id/not-refunded` `{ check, reason }` | ไม่รู้ผลหรือผลไม่ตรง ยืนยันว่ายังไม่ได้คืน · `409 check_first` (ไม่มีคำตอบใน 10 นาที), `check_unclear`, `refund_exists` |
+| POST | `/money/sends/:id/close` `{ check, reason }` | ลูกค้าโต้แย้ง ปิดเรื่องโดยไม่คืน → `status: closed` เมื่อเห็นการโต้แย้งเต็มยอด ไม่อย่างนั้น `needs_approval` · `/reopen` เปิดกลับ |
+| POST | `/money/sends/:id/refund-anyway` `{ check, reason }` | ลูกค้าโต้แย้ง คืนต่อ → `mayPayTwice: true` = ผู้ให้บริการยังแสดงการโต้แย้งอยู่ ต้องเตือนก่อนให้อนุมัติ · มีรายการโต้แย้งใหม่หลังจากนี้ = หยุดอีก |
+
 **ยกเลิก ไม่มารับ และร้านจัดรถให้ไม่ได้ (0093, `server/lib/cancel.js`):**
 - รายละเอียดการจองของลูกค้ามี `cancelNow: { paid, refund, fee }` (ถ้ายกเลิกตอนนี้: ค่าจองที่จ่าย ยอดที่ต้องคืน ค่ายกเลิกของร้านสำหรับการจองเดิม) และเมื่อจบแล้ว `feeRefund: { amount }` = ค่าจองที่**ต้องคืน** (0 = ไม่คืน) · มีเงินจริงให้คืน = มี `sent`, `going`, `held` ด้วย (0122 สตางค์): ส่งคืนแล้ว กำลังส่ง และรอทีมงาน
 - ต้องคืนเต็ม: ลูกค้ายกเลิกไม่เกิน `freeCancelUntil` (ตรงเวลาพอดียังฟรี ตามนาฬิกาฐานข้อมูล) · ร้านจัดรถให้ไม่ได้ · ร้านหรือทีมงานยกเลิก (ลูกค้าขอให้ทีมงานยกเลิก = เหมือนยกเลิกเอง) · ไม่คืน: ยกเลิกช้า ไม่มารับ คืนรถก่อนกำหนด · ฐานข้อมูลบันทึกเองใน `booking.fee_refunds` ร้านอ่านไม่ได้

@@ -61,11 +61,11 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     return Buffer.concat(parts).toString('utf8');
   }
   /** one request, once. want: the status the guide gives for "done". An answer that is anything else is trouble (provider.js) */
-  async function ask(command, method, path, { want, body, key, asked } = {}) {
+  async function ask(command, method, path, { want, body, key, asked, goodFor = FRESH } = {}) {
     const writes = method !== 'GET', bad = (kind, code, status = null) => new PayError(kind, code, { command, status });
     let res, text;
     /* the last thing before it goes: by the clock on the wall, which goes on while a machine sleeps, unlike a timer. One that was put back is no better */
-    if (asked !== undefined) { const since = Date.now() - asked; if (!(since >= 0 && since <= FRESH)) throw bad('retry', 'allowed_too_long_ago'); }
+    if (asked !== undefined) { const since = Date.now() - asked; if (!(since >= 0 && since <= goodFor)) throw bad('retry', 'allowed_too_long_ago'); }
     try {
       res = await fetch(`${place.api}/api/v1/${path}`, { method, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
         headers: { authorization: auth, accept: 'application/json', ...(body && { 'content-type': 'application/json' }), ...(key && { 'x-beam-idempotency-key': key }) }, ...(body && { body: JSON.stringify(body) }) });
@@ -131,12 +131,12 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
   /* ---------- the commands ---------- */
   const webUrl = (x) => { try { return ['https:', 'http:'].includes(new URL(x).protocol); } catch { return false; } };
   const commands = {
-    async createLink({ reference, key, amount, expiresAt, description = '', returnUrl } = {}) {
+    async createLink({ reference, key, amount, expiresAt, description = '', returnUrl, asked } = {}) {
       const c = 'createLink', until = new Date(expiresAt ?? NaN);
       keyed(c, key); need(c, !!ours(reference), 'reference'); need(c, Number.isSafeInteger(amount) && amount >= 100, 'amount');   // 1 baht is the least Beam takes
       need(c, !Number.isNaN(until.getTime()), 'expires_at'); need(c, webUrl(returnUrl), 'return_url'); need(c, typeof description === 'string' && description.length <= 500, 'description');
       const on = { isEnabled: true }, off = { isEnabled: false };
-      const json = await ask(c, 'POST', 'payment-links', { want: 201, key, body: {
+      const json = await ask(c, 'POST', 'payment-links', { want: 201, key, asked, goodFor: 60_000, body: {
         order: { currency: 'THB', netAmount: amount, referenceId: reference, description },
         linkSettings: { card: on, qrPromptPay: on, cardInstallments: off, eWallets: off, mobileBanking: off, buyNowPayLater: off },
         collectPhoneNumber: false, collectDeliveryAddress: false, feeType: 'TRANSACTION_FEE', expiresAt: until.toISOString(),
@@ -183,6 +183,20 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     async readRefund(providerRefundId) {
       const c = 'readRefund'; need(c, ID.test(providerRefundId ?? ''), 'refund_id');
       const r = refundOf(c, await ask(c, 'GET', `refunds/${providerRefundId}`, { want: 200 })); is(c, r.providerRefundId === providerRefundId); return r;
+    },
+    /** all that moved for one payment, found without a link of ours: by the reference the payment itself has, whatever that is, or else through the
+        whole list. seen: the payment itself is in it. Not seen, or not to the end (unread), and nothing may be concluded */
+    async movesOf({ chargeId } = {}) {
+      const c = 'movesOf'; need(c, ID.test(chargeId ?? ''), 'charge_id');
+      const x = await ask(c, 'GET', `charges/${chargeId}`, { want: 200 }); is(c, chargeOf(c, x).chargeId === chargeId);
+      const by = typeof x.referenceId === 'string' && x.referenceId.length <= 100 ? x.referenceId : '', rows = []; let unread = 0, got = 0, total = 1;
+      for (let i = 0; i < PAGES && got < total; i++) {
+        const { data, totalCount } = await ask(c, 'GET', `transactions?${new URLSearchParams({ ...(by && { referenceId: by }), offset: i * PAGE, limit: PAGE })}`, { want: 200 });
+        is(c, Array.isArray(data) && Number.isSafeInteger(totalCount) && totalCount >= data.length); total = totalCount; got += data.length;
+        for (const t of data) try { rows.push(transactionOf(c, t)); } catch { unread++; }
+        if (!data.length) break;
+      }
+      return { rows, unread: unread + (got < total ? 1 : 0), seen: rows.some((r) => r.type === 'PAYMENT' && r.transactionId === chargeId) };
     },
     async transactions({ reference, offset = 0, limit = PAGE } = {}) {
       const c = 'transactions'; need(c, reference === undefined || !!ours(reference), 'reference'); need(c, Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= PAGE, 'page');
