@@ -11,6 +11,8 @@ export const ready = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL
 export const SKIP = !ready && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL';
 /* counted from when the test file began: one still running as midnight passes checks the day it booked, not the next one */
 const BEGAN = Date.now();
+/** today in Thailand as this is asked, and not as the file began: what the database calls today (pay.today) */
+export const today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 export const day = (n) => new Date(BEGAN + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 const SECRET = 'test-secret-'.padEnd(40, 'x');
 const quiet = { error: process.env.SHOW_ERRORS ? console.error : () => {}, info: () => {}, log: () => {} };
