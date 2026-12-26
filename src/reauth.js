@@ -8,7 +8,7 @@ import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { popover, modal, toast, config } from '@gecko-ui-kit/overlays';
 import { api, onReauth } from './remote.js';
-import { authClient, mountSignIn } from './login.js';
+import { authClient, busySay, mountSignIn } from './login.js';
 import { waysOf } from './reauth-ways.js';
 import { store } from './store.js';
 import { T } from './i18n.js';
@@ -128,7 +128,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         const b = e.currentTarget; busy(b, true);
         const r = await (await authClient()).signIn.passkey().catch((err) => ({ error: err }));
         busy(b, false);
-        if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(via ? T('ใช้ passkey ไม่สำเร็จ ลองรับรหัสแทน') : T('ใช้ passkey ไม่สำเร็จ'), { warn: true }); return; }
+        if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(busySay(r.error) || (via ? T('ใช้ passkey ไม่สำเร็จ ลองรับรหัสแทน') : T('ใช้ passkey ไม่สำเร็จ')), { warn: true }); return; }
         await same();
       });
       /* the whole sign-in over the page, as when the back office's 12 hours are up (apps/admin/lib.js): it comes back to this very page */
@@ -151,7 +151,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
             const d = await api(`/dev/last-code?${via.kind === 'phone' ? `phone=${encodeURIComponent(via.to)}` : `email=${encodeURIComponent(via.to)}`}`).catch(() => null);
             const dev = form.querySelector('[data-dev]'); dev.hidden = !d?.code; if (d?.code) dev.textContent = T('เครื่องทดลอง: รหัสคือ {code}', { code: d.code });
           }
-        } catch { toast(T('ส่งรหัสไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+        } catch (err) { toast(busySay(err) || T('ส่งรหัสไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
         busy(b, false);
       };
       el.querySelector('[data-send]')?.addEventListener('click', (e) => send(e.currentTarget));
@@ -174,7 +174,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
             toast('บัญชีนี้ปิดแอป Authenticator แล้ว เข้าสู่ระบบใหม่', { warn: true }); half = true; done(false); return;
           }
           await same();
-        } catch { busy(b, false); M.shake(form.elements.code); toast(T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true }); }
+        } catch (err) { busy(b, false); M.shake(form.elements.code); toast(busySay(err) || T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true }); }
       });
       two.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -186,7 +186,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
           await same();
         } catch (err) {
           busy(b, false); M.shake(input);
-          toast(err?.code === 'APP_NUMBER_USED' ? T('เลขนี้ใช้ไปแล้ว รอเลขถัดไปในแอป (ไม่เกิน 30 วินาที) แล้วใส่ใหม่') : err?.code === 'ACCOUNT_TEMPORARILY_LOCKED' ? T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง') : T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true });
+          toast(err?.code === 'APP_NUMBER_USED' ? T('เลขนี้ใช้ไปแล้ว รอเลขถัดไปในแอป (ไม่เกิน 30 วินาที) แล้วใส่ใหม่') : err?.code === 'ACCOUNT_TEMPORARILY_LOCKED' ? T('ใส่เลขผิดหลายครั้งเกินไป บัญชีถูกล็อกชั่วคราว ลองใหม่ภายหลัง') : busySay(err) || T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true });
           if (['TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE', 'INVALID_TWO_FACTOR_COOKIE'].includes(err?.code)) done(false);
         }
       });
