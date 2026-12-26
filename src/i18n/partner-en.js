@@ -1336,7 +1336,7 @@ export default {
   "ลูกค้าเลือกได้ตอนจอง แตะรายการเพื่อแก้ ราคาใหม่ใช้กับการจองใหม่": "Travellers choose these when booking. Tap one to edit; new prices apply to new bookings",
   "ฟรีเมื่อเช่า {n} วันขึ้นไป": "Free for {n}+ days",
   "ปิดอยู่ ลูกค้าไม่เห็น": "Off · hidden from travellers",
-  "มี {n} การจองที่รับหรือคืนรถตอนร้านปิด": "{n} bookings pick up or return while the shop is closed",
+  "มี {n} การจองที่รับหรือคืนรถตอนร้านปิด": "{n} bookings with pick-up or return while the shop is closed",
   "และอีก {n} รายการ": "and {n} more",
   "การจองเดิมไม่ถูกยกเลิก ส่งข้อความนัดเวลาใหม่กับลูกค้า หรือเปิดรับเฉพาะคันนั้น": "These bookings are not cancelled. Message the traveller to agree a new time, or open just for that bike",
   "ส่วนเสริมของร้าน": "Your own add-on",

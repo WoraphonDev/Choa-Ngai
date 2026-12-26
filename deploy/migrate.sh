@@ -1,13 +1,14 @@
 #!/bin/sh
 # Brings the database up to date, then exits (the "migrate" service in deploy/docker-compose.yml runs it before the
 # servers start, on every start). Safe to run again: it only runs what is missing.
-#   1. db/migrations/*.sql not yet in sys.schema_migrations (0070), in order, each in one transaction
+#   1. db/migrations/*.sql not yet in sys.schema_migrations (0070), in order, each in one transaction. One that the database
+#      ended for a deadlock with someone using the site is run again, 5 times at most; any other error stops here
 #   2. the login roles the servers use, with the passwords from deploy/.env (changing a password there and
 #      starting again changes it in the database too)
 #   3. the base data (db/seed/reference.sql: destinations, bikes, photos), once, while there are no destinations
 # A database built before 0070 (no record of what ran): run once with BASELINE=<its last migration>, e.g. BASELINE=0069.
 set -eu
-cd /work
+cd "${WORK:-/work}"
 PSQL="psql -v ON_ERROR_STOP=1 -q -X"
 q() { psql -X -tA -c "$1"; }
 
@@ -29,12 +30,31 @@ else
   applied=""
 fi
 
+# one file, all of it or none. 40P01: PostgreSQL ended it to let someone else's transaction through, and nothing of it is left
+run_file() {
+  try=1
+  while :; do
+    if said=$($PSQL -v VERBOSITY=verbose -1 -f "$1" 2>&1); then
+      [ -z "$said" ] || echo "$said"
+      return 0
+    fi
+    echo "$said" >&2
+    if ! echo "$said" | grep -q 'ERROR: *40P01'; then break; fi
+    if [ "$try" -ge 5 ]; then echo "deadlock detected $try times" >&2; break; fi
+    echo "$2: deadlock detected, nothing of it was kept, running it again ($((try + 1)) of 5)" >&2
+    sleep "${RETRY_WAIT:-$try}"
+    try=$((try + 1))
+  done
+  echo "stopped at migration $2" >&2
+  return 1
+}
+
 ran=0
 for f in db/migrations/0*.sql; do
   name=$(basename "$f"); v=$(echo "$name" | cut -c1-4)
   if echo "$applied" | grep -qx "$v"; then continue; fi
   echo "migration $name"
-  $PSQL -1 -f "$f"
+  run_file "$f" "$name"
   if [ "$(q "select to_regclass('sys.schema_migrations') is not null")" = t ]; then
     $PSQL -c "insert into sys.schema_migrations (version, file_name) values ('$v', '$name') on conflict (version) do nothing"
   fi

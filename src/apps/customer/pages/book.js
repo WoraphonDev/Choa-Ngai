@@ -13,6 +13,7 @@ import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime,
 import { CUR } from '../../../currency.js';
 import { LANG, T } from '../../../i18n.js';
 import { lost } from '../../../lost.js';
+import { MY_BOOKINGS, noteBy, noteOn, offNote } from '../../../note.js';
 import { PAY as WORDS } from '../../../pay-words.js';
 import { SETTINGS } from '../../../config.js';
 import { rulesHTML, cancelWords } from './shop.js';
@@ -30,6 +31,8 @@ export const COUNTRIES = [['TH', T('ประเทศไทย')], ['CN', T('�
 export const LICENCES = [['th', T('ใบขับขี่รถจักรยานยนต์ไทย')], ['idp', T('ใบขับขี่สากล (IDP) ประเภท A')], ['none', T('ยังไม่มีใบขับขี่รถจักรยานยนต์')]];
 const STEPS = [T('เลือกรถ'), T('ข้อมูลของคุณ'), T('ยืนยันการจอง')];
 
+/* the server's word that a trip's departure cannot be booked: full, closed, not running that day, or leaving too soon. Anything else that went wrong says nothing about it */
+const TRIP_FULL = new Set(['sold_out', 'trip_full', 'departure_closed', 'no_departure', 'too_late']);
 const STAY_MAX = 300;   // as the server takes it (BookingIn.deliveryAddress)
 
 /* what has been typed so far, kept while moving between the steps (and if the page is left and opened again) */
@@ -88,7 +91,7 @@ export default {
     const addons = addonsOf(shop);
     let online = false;
     const onlineAvailable = () => online && !pack() && !draft.tours.length && new Date(`${s.from}T${s.pick}:00+07:00`).getTime() > Date.now() + 7200000;
-    let mounted = true;
+    let mounted = true, hush = null;
     if (store.remote) api(`/booking-online/${encodeURIComponent(shop.id)}`).then(({enabled}) => {
       if (!mounted) return;
       online = enabled;
@@ -522,9 +525,12 @@ export default {
         } finally { line?.remove(); }
         throw Object.assign(new Error('unsure'), { code: 'unsure' });
       };
+      /* one thing said at a time: gone when it is pressed again, and when the page is left, so it never lies over the next page's button */
+      const say = (...a) => { hush?.(); hush = toast(...a); };
       done.addEventListener('click', async () => {
-        if (!agree.checked) { M.shake(agree.closest('.cn-agree')); toast(T('ติ๊กยอมรับเงื่อนไขก่อนยืนยันการจอง'), { warn: true }); agree.focus(); return; }
-        if (draft.taxTyped && shop.vat) { M.shake(taxRow); toast(T('ข้อมูลใบกำกับภาษียังไม่ได้บันทึก กด "กรอกต่อ" แล้วบันทึก หรือกด "ไม่รับ"'), { warn: true }); taxRow.querySelector('[data-taxask]').focus({ preventScroll: true }); return; }
+        if (!agree.checked) { M.shake(agree.closest('.cn-agree')); say(T('ติ๊กยอมรับเงื่อนไขก่อนยืนยันการจอง'), { warn: true }); agree.focus(); return; }
+        if (draft.taxTyped && shop.vat) { M.shake(taxRow); say(T('ข้อมูลใบกำกับภาษียังไม่ได้บันทึก กด "กรอกต่อ" แล้วบันทึก หรือกด "ไม่รับ"'), { warn: true }); taxRow.querySelector('[data-taxask]').focus({ preventScroll: true }); return; }
+        hush?.(); hush = null; offNote(done);   // what was said about the press before this one
         const seen = shown; if (!seen) return;   // the price on the page is the one confirmed: signing in may change it
         if (needsLogin() && !(await askLogin({ reload: false, anchor: done }))) return;   // on the API a booking belongs to a signed-in user
         done.disabled = true; done.classList.add('gk-is-busy');
@@ -552,20 +558,23 @@ export default {
           if (toPms && !held) deliver(b).catch(() => {});
           if (usePack && !store.remote) await bookTour({ trip: k.trip, departureId: k.departureId, day: k.day, adults: k.adults, children: k.children, bikeRef: b.id, guest: tripGuest, pickupAddress: usePack.pickupAddress });
           setPackagePick(null);
-          const missed = [], unsure = [];
+          const full = [], missed = [], unsure = [];
           for (const p of draft.tours) {
             await bookTour({ trip: p.trip, departureId: p.departureId, day: p.day, adults: p.adults, children: p.children, bikeRef: b.id,
               guest: { firstName: draft.guest.first, lastName: draft.guest.last, email: draft.guest.email, phone: draft.guest.phone, countryCode: draft.guest.country === 'OTHER' ? null : draft.guest.country },
-              pickupAddress: pickupOf(p) }).catch((e) => (e?.code === 'unsure' ? unsure : missed).push(tx(p.trip.title)));
+              pickupAddress: pickupOf(p) }).catch((e) => (e?.code === 'unsure' ? unsure : TRIP_FULL.has(e?.code) ? full : missed).push(tx(p.trip.title)));
           }
-          if (unsure.length) toast(T('ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง', { trips: unsure.join(', ') }), { warn: true, duration: 10000 });
-          if (missed.length) toast(held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', { trips: missed.join(', ') }) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', { trips: missed.join(', ') }), { warn: true, duration: 8000 });
+          const names = (list) => ({ trips: list.join(', ') }), to = unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}`;
+          const notes = [unsure.length && [T('ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง', names(unsure)), MY_BOOKINGS()],
+            full.length && [held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', names(full)) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', names(full))],
+            missed.length && [held ? T('กันรถไว้แล้ว แต่จองทริป {trips} ไม่สำเร็จ จองใหม่ได้จากคู่มือจุดหมาย', names(missed)) : T('จองรถแล้ว แต่จองทริป {trips} ไม่สำเร็จ จองใหม่ได้จากคู่มือจุดหมาย', names(missed))]].filter(Boolean);
+          if (notes.length) noteOn(to, notes);
           draft = null;
-          app.go(unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}?new=1`);   // the bikes are held: pay the booking fee next
+          app.go(unpaid(b) ? to : `${to}?new=1`);   // the bikes are held: pay the booking fee next
         } catch (err) {
           if (!mounted) return;
           done.disabled = false; done.classList.remove('gk-is-busy');
-          if (err.code === 'unsure') { toast(T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง'), { warn: true, duration: 10000 }); return; }
+          if (err.code === 'unsure') { noteBy(done, T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง'), MY_BOOKINGS()); return; }
           /* the shop's price, the fee's terms or who is signed in changed since the page showed it: nothing is booked, the new
              price is drawn in place and confirmed again */
           if (err.code === 'price_changed') {
@@ -577,25 +586,26 @@ export default {
             return;
           }
           if (err.code === 'booking_payment_pending' && err.body?.ref) { app.go(`booking-payment/${err.body.ref}`); return; }
-          if (err.code === 'past_time') { M.shake(done); toast(T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกเวลาที่ช้ากว่านี้ หรือรับรถวันอื่น'), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'shop_closed' || err.code === 'outside_hours') { M.shake(done); toast(closedText(err.body || err), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'too_many_open_bookings') { M.shake(done); toast(T('คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม', { n: err.body?.open ?? '' }), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'too_many_open_bikes') { M.shake(done); toast(T('จองรถค้างไว้ได้รวมไม่เกิน {n} คัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'too_many_open_bikes_at_shop') { M.shake(done); toast(T('จองร้านเดียวกันได้ไม่เกิน {n} คันในช่วงวันเดียวกัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'too_many_bookings') { M.shake(done); toast(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'customer_blocked') { M.shake(done); toast(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงาน {brand} ทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); toast(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }
-          if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { askTax(err.body.issues.filter((i) => i.path.startsWith('taxInvoice'))); toast(T('ข้อมูลใบกำกับภาษีบางช่องไม่ถูกต้อง แก้แล้วกดจองอีกครั้ง'), { warn: true }); return; }
+          if (err.code === 'past_time') { M.shake(done); say(T('เวลารับรถวันนี้ผ่านไปแล้ว เลือกเวลาที่ช้ากว่านี้ หรือรับรถวันอื่น'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'shop_closed' || err.code === 'outside_hours') { M.shake(done); say(closedText(err.body || err), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bookings') { M.shake(done); say(T('คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม', { n: err.body?.open ?? '' }), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bikes') { M.shake(done); say(T('จองรถค้างไว้ได้รวมไม่เกิน {n} คัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_open_bikes_at_shop') { M.shake(done); say(T('จองร้านเดียวกันได้ไม่เกิน {n} คันในช่วงวันเดียวกัน ให้เพื่อนจองคันที่เหลือจากบัญชีของตัวเองได้', { n: err.body?.max ?? '' }), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'too_many_bookings') { M.shake(done); say(T('วันนี้จองให้อีเมลอื่นหลายครั้งแล้ว ใช้อีเมลของบัญชีนี้ หรือลองใหม่พรุ่งนี้'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'customer_blocked') { M.shake(done); say(T('บัญชีนี้จองใหม่ไม่ได้ในตอนนี้ ติดต่อทีมงาน {brand} ทางอีเมลที่ได้รับจากเราเพื่อสอบถาม'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'tax_invoice_unavailable') { M.shake(taxRow); setTax(null); say(T('ตอนนี้ขอใบกำกับภาษีจากร้านนี้ผ่านเว็บไม่ได้ เอาคำขอออกแล้ว กดจองอีกครั้งได้เลย'), { warn: true, duration: 8000 }); return; }
+          if (err.code === 'invalid' && err.body?.issues?.some((i) => i.path.startsWith('taxInvoice'))) { askTax(err.body.issues.filter((i) => i.path.startsWith('taxInvoice'))); say(T('ข้อมูลใบกำกับภาษีบางช่องไม่ถูกต้อง แก้แล้วกดจองอีกครั้ง'), { warn: true }); return; }
           /* the place to bring the bike to, said at its own field, not as if the rider's details were wrong (bug ลค-05) */
           if (err.code === 'invalid' && err.body?.issues?.some((i) => /^(deliveryAddress|package\.pickupAddress)/.test(i.path))) {
             show(2); const f = stepEl.querySelector('[name="stay"]'); f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); M.shake(f);
-            toast(T('ชื่อที่พักยาวเกินไป ใส่ได้ไม่เกิน {n} ตัวอักษร', { n: STAY_MAX }), { warn: true }); return;
+            say(T('ชื่อที่พักยาวเกินไป ใส่ได้ไม่เกิน {n} ตัวอักษร', { n: STAY_MAX }), { warn: true }); return;
           }
           if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
-          else if (['trip_full', 'departure_closed', 'no_departure', 'too_late', 'package_trip_gone', 'unknown_package'].includes(err.code)) {
-            M.shake(done); toast(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });
+          else if (TRIP_FULL.has(err.code)) {
+            M.shake(done); say(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });
           }
-          else { M.shake(done); toast(err.code === 'invalid' ? T('ข้อมูลผู้ขับขี่ไม่ครบหรือไม่ถูกต้อง ตรวจอีกครั้ง') : errorText(err) || T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+          else if (['package_trip_gone', 'unknown_package'].includes(err.code)) { M.shake(done); say(T('แพ็กเกจนี้ไม่ได้ขายแล้ว ยังไม่มีการจองใดเกิดขึ้น กด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 }); }
+          else { M.shake(done); say(err.code === 'invalid' ? T('ข้อมูลผู้ขับขี่ไม่ครบหรือไม่ถูกต้อง ตรวจอีกครั้ง') : errorText(err) || T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
         }
       });
     };
@@ -603,6 +613,6 @@ export default {
     show(draft.step);
     const offWords = bindPriceWords(moneyEl);
     moneyEl.addEventListener('click', (e) => { if (e.target.closest('[data-reprice]')) { asked = ''; paintMoney(); } });
-    return () => { mounted = false; form?.destroy?.(); pay?.destroy?.(); offWords(); };
+    return () => { mounted = false; hush?.(); form?.destroy?.(); pay?.destroy?.(); offWords(); };
   },
 };

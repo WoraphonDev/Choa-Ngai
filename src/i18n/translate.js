@@ -26,14 +26,21 @@ export function translate(lang, th, vars) {
 }
 
 /* "1 shops · 1 deliver for free" → "1 shop · 1 delivers for free": an English text written for many, filled with 1
-   (QA M17). Only the words the site counts; "1.5 days" or "21 shops" stay as they are */
-const NOUNS = 'shop|bike|motorbike|day|night|review|trip|booking|model|seat|person|place|photo|guest|minute|hour|week|month|traveller|rental|question|answer|unit';
-const ONE = new RegExp(`(^|[^\\d.,])1 (${NOUNS})s\\b`, 'g');
+   (QA M17). Only the words the site counts; "1.5 days" or "21 shops" stay as they are. A new word is added here:
+   plurals.test.js fills every English text with 1 and finds the ones left */
+const NOUNS = 'adult|bike|boat|booking|character|day|destination|event|guest|hour|hr|line|message|minute|model|month|motorbike|night|overbooking|passkey|person|photo|place|question|answer|rental|review|seat|service|shop|spot|tier|time|tip|topic|traveller|trip|unit|week';
+const ODD = { children: 'child', people: 'person', tries: 'try', activities: 'activity' };
+const WHICH = 'extra |free |free extra |more |new |other |upcoming |verified |pay-at-shop |of your ';   // what may stand between the number and the word
+const ALONE = '(^|[^\\d.,])1((?:</b>)? (?:' + WHICH.split(' |').map((w) => w.trim()).filter(Boolean).map((w) => `${w} `).join('|') + ')?)';
+const ONE = new RegExp(`${ALONE}(${NOUNS})s\\b`, 'g'), ODD_ONE = new RegExp(`${ALONE}(${Object.keys(ODD).join('|')})\\b`, 'g');
+const THEY = { are: 'is', were: 'was', have: 'has', 'do not': 'does not', pick: 'picks', go: 'goes', get: 'gets' };
+const ONE_IS = new RegExp(`(^|[^\\d.,])(1(?: of \\d+ [a-z]+| (?:${NOUNS}|${Object.values(ODD).join('|')}))?) (${Object.keys(THEY).join('|')})\\b`, 'g');
 export function onePlural(text) {
   return String(text)
-    .replace(ONE, '$11 $2')
-    .replace(/(^|[^\d.,])1 people\b/g, '$11 person')
+    .replace(ONE, '$11$2$3')
+    .replace(ODD_ONE, (_, before, which, word) => `${before}1${which}${ODD[word]}`)
     .replace(/(^|[^\d.,])(1(?: of \d+ [a-z]+)?) (deliver|keep|take|offer|accept)\b/g, '$1$2 $3s')
-    .replace(/(^|[^\d.,])(1(?: of \d+ [a-z]+)?) do not\b/g, '$1$2 does not')
-    .replace(/(^|[^\d.,])(1(?: of \d+ [a-z]+)?) are\b/g, '$1$2 is');
+    .replace(ONE_IS, (_, before, who, does) => `${before}${who} ${THEY[does]}`);
 }
+/** a number and its word in English, for the texts written in the code itself: count(1, 'day') → "1 day", count(2, 'child') → "2 children" */
+export const count = (n, word) => `${n} ${Number(n) === 1 ? word : Object.keys(ODD).find((many) => ODD[many] === word) ?? `${word}s`}`;

@@ -26,6 +26,7 @@ import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
+import { MY_BOOKINGS, noteBy, offNote } from '../../../note.js';
 import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundLine, refundTime, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
@@ -323,7 +324,7 @@ const tripPage = {
           <small>${esc(x.lines.map((l) => l.modelName).join(', '))}</small>${freeSays(x)}</span>
         <span class="cn-alt__go">${C.tag(x.sameBikes ? T('รุ่นเดียวกันว่าง') : T('รุ่นใกล้เคียงว่าง'), x.sameBikes ? 'good' : 'accent')}${C.btn(T('ดูรถว่าง'), { size: 'sm', variant: 'primary', attrs: `data-alt="${i}"` })}</span></div>`).join('')
         : `<p class="cn-muted">${T('ยังไม่พบร้านอื่นในเมืองนี้ที่มีรถว่างวันเดียวกัน ยกเลิกฟรีได้ หรือส่งข้อความถึงร้าน')}</p>`;
-    }).catch(() => { altsBox.innerHTML = `<p class="cn-muted">${T('โหลดร้านอื่นไม่ได้ ลองใหม่อีกครั้ง')}</p>`; });
+    }).catch((e) => { const to = e?.code === 'already_moved' ? movedLink(e) : null; altsBox.innerHTML = to ? `<p class="cn-muted">${MOVED()} <a href="${esc(to.href)}">${esc(to.text)}</a></p>` : `<p class="cn-muted">${T('โหลดร้านอื่นไม่ได้ ลองใหม่อีกครั้ง')}</p>`; });
     altsBox?.addEventListener('click', (e) => { const btn = e.target.closest('[data-alt]'); if (btn) moveTo(b, alts[+btn.dataset.alt], btn, app); });
     /* the delivery to the shop's system finishes a moment after the page shows */
     const unsub = store.on(() => { const chip = el.querySelector('#cn-pmsstate'), now = store.booking(b.id); if (chip && now) { chip.innerHTML = pmsChip(now); } });
@@ -520,9 +521,13 @@ const altName = (x) => pickName(x.nameTh, x.nameEn) || x.slug;
 const freeSays = (x) => { const all = x.lines.flatMap((l) => l.plans).filter((p) => p.freeCancelUntil), p = all.sort((a, z) => new Date(z.freeCancelUntil) - new Date(a.freeCancelUntil))[0];
   return p ? `<small data-free>${p.freeCancelOver ? T('เลยเวลายกเลิกฟรีแล้ว') : T('ยกเลิกฟรีได้ถึง {time}', { time: dTime(p.freeCancelUntil) })}</small>` : ''; };
 
+/* moved before, from another device or tab: said with where it went */
 /** an overbooked booking moved to another shop: its free bikes on the same days in a drawer (the page stays), pick, book */
+const MOVED = () => T('การจองนี้ย้ายไปร้านอื่นแล้ว');
+const movedLink = (e) => ({ href: `#/trips/${encodeURIComponent(e.body?.ref ?? '')}`, text: T('ดูการจองใหม่ {ref}', { ref: e.body?.ref ?? '' }) });
 function moveTo(b, alt, anchor, app) {
   if (!alt) return;
+  let hush = null;
   const days = b.days, want = new Map(b.lines.map((l) => [l.model, l.qty]));
   const pick = {};   // model → { plan, qty }
   alt.lines.forEach((l) => { if (l.wanted) pick[l.model] = { plan: (l.plans.find((p) => p.code === 'flex') || l.plans[0]).code, qty: Math.min(l.wanted, l.left) }; });
@@ -558,7 +563,7 @@ function moveTo(b, alt, anchor, app) {
       });
       paint();
       root.querySelector('[data-go]').addEventListener('click', async (e) => {
-        const btn = e.currentTarget; btn.disabled = true; btn.classList.add('gk-is-busy');
+        const btn = e.currentTarget; btn.disabled = true; btn.classList.add('gk-is-busy'); hush?.(); hush = null; offNote(btn);
         const lines = Object.entries(pick).filter(([, x]) => x.qty > 0).map(([model, x]) => ({ model, plan: x.plan, qty: x.qty }));
         try {
           const nb = await store.moveBooking(b.id, alt.slug, lines, told());
@@ -567,7 +572,9 @@ function moveTo(b, alt, anchor, app) {
         } catch (err) {
           btn.disabled = false; btn.classList.remove('gk-is-busy');
           if (err.code === 'move_terms') { alt.lines.forEach((l) => l.plans.forEach((p) => { p.freeCancelOver = true; })); paint(); }   // the free time ran out while this was open: said now, and pressed again to go on
-          toast(err.code === 'sold_out' || err.code === 'sold' ? T('รถรุ่นนี้เพิ่งถูกจองไป เลือกรุ่นอื่นหรือร้านอื่น') : err.code === 'unsure' ? T('ยังไม่แน่ใจว่าย้ายสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดอีกครั้ง') : errorText(err) || T('ย้ายการจองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          if (err.code === 'unsure') { noteBy(btn, T('ยังไม่แน่ใจว่าย้ายสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดอีกครั้ง'), MY_BOOKINGS()); return; }
+          if (err.code === 'already_moved') { btn.disabled = true; noteBy(btn, MOVED(), movedLink(err)); return; }   // moved from another device: nothing more to press here
+          hush = toast(err.code === 'sold_out' || err.code === 'sold' ? T('รถรุ่นนี้เพิ่งถูกจองไป เลือกรุ่นอื่นหรือร้านอื่น') : errorText(err) || T('ย้ายการจองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     },

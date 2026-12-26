@@ -84,8 +84,8 @@ insert('catalog.places', ['id', 'city_id', 'slug', 'kind', 'code', 'name_th', 'n
   cat.CITIES.flatMap((c) => guides.samplePlaces(c.id).map((p) => [placeId(c.id, p.slug), uid('city', c.id), p.slug, p.kind, p.code, p.name.th, p.name.en, p.name.zh, `POINT(${p.at[1]} ${p.at[0]})`, p.sort])));
 insert('catalog.bike_types', ['id', 'code', 'name_th', 'name_en', 'icon', 'sort_order'],
   cat.TYPES.map(([id, th, icon], i) => [uid('type', id), id, th, TYPE_EN[id], icon, i]));
-insert('catalog.bike_models', ['id', 'code', 'name', 'bike_type_id', 'engine_cc', 'gear', 'tank_litres', 'seats', 'description_th'],
-  Object.values(cat.MODELS).map((m) => [uid('model', m.id), m.id, m.name, uid('type', m.type), m.cc, m.gear, m.tank, 2, m.note || null]));
+insert('catalog.bike_models', ['id', 'code', 'name', 'bike_type_id', 'engine_cc', 'power_kw', 'gear', 'tank_litres', 'seats', 'description_th'],
+  Object.values(cat.MODELS).map((m) => [uid('model', m.id), m.id, m.name, uid('type', m.type), m.cc, m.kw, m.gear, m.tank, 2, m.note || null]));
 insert('catalog.facilities', ['id', 'code', 'name_th', 'name_en', 'icon'],
   Object.entries(cat.FACILITIES).map(([k, [th, icon]]) => [uid('facility', k), k, th, FAC_EN[k] ?? th, icon]));
 

@@ -4,7 +4,7 @@
    take different ones. What it carries is what the bell does: no contact, paid or not, since it stays in the inbox after a
    cancellation. Not to an account that is closed or blocked, has no address, or turned these off (บัญชีของฉัน › อีเมลแจ้งเตือน). */
 import { clip } from './shop-bell.js';
-import { hideContacts } from './shop-text.js';
+import { hideContacts, shownName } from './shop-text.js';
 
 const SHOWN = 3;   // the latest of them; the email says how many there are
 
@@ -27,7 +27,7 @@ export const mailUnread = (db, { batch = 50 } = {}) => {
       if (!said.length) continue;
       const en = t.language === 'en';
       await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.chat_unread', 'msg.threads', ${t.id}, ${tx.json({
-        lang: en ? 'en' : 'th', to: t.email, shop: hideContacts((en && t.nameEn) || t.nameTh), slug: t.slug, count: said.length,
+        lang: en ? 'en' : 'th', to: t.email, shop: shownName(t, en), slug: t.slug, count: said.length,
         messages: said.slice(0, SHOWN).reverse().map((m) => (m.picture ? { picture: true } : { text: clip(hideContacts(m.body), 300) })) })})`;
       n++;
     }

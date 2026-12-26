@@ -259,6 +259,15 @@ T('the traveller cancels a booking the shop cannot supply: the shop\'s doing, ev
   const m = (await w.mails(b.id)).find((x) => x.eventType === 'email.booking_cancelled');
   assert.match(render(m.eventType, m.payload, SITE).text, /ร้านเป็นฝ่ายยกเลิก/);
 });
+T('moved on one device, then pressed on another whose page is older: told where it went, the owner alone', async () => {
+  const b = await paid(); assert.equal((await cant(b)).status, 200);
+  const to = await w.newShop(), moved = await move(b, to); assert.equal(moved.status, 201, moved.text);
+  const ref = moved.json.booking.refNo, again = await move(b, await w.newShop()), look = await w.api(`/bookings/${b.ref}/alternatives`, { token: b.who.token });
+  for (const r of [again, look]) assert.deepEqual([r.status, r.json], [409, { error: 'already_moved', ref }]);
+  const other = await w.newUser('other'); assert.equal((await post(`/bookings/${b.ref}/move`, other, { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }] })).json.error, 'unknown_booking');
+  assert.equal((await w.owner`select count(*)::int as n from booking.bookings where customer_id = ${b.who.id}`)[0].n, 2);
+});
+
 T('moved to another shop, and again, and then cancelled: one payment, one refund, one email each', async () => {
   const who = await w.newUser('mover', { language: 'en' }), a = await paid({ who }), [s2, s3] = [await w.newShop(), await w.newShop()], { paidAmount } = await w.row(a.ref);
   await cant(a);

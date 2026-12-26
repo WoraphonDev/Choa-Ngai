@@ -19,6 +19,7 @@ import { lateReturnReminders } from './lib/late-return.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
 import { dayWord, when } from './lib/notify.js';
+import { shownName } from './lib/shop-text.js';
 import { extendOpen } from './lib/extension.js';
 import { teamBell } from './lib/shop-bell.js';
 import { inShopsLanguage } from './lib/shop-lang.js';
@@ -33,7 +34,7 @@ export const RULES = [
                     and b.created_at < now() - interval '2 hours'
                     and not (b.pms_status = 'conflict' and b.overbooking_escalated_at is not null)`,   // just booked: the confirmation says it all · the shop has no bike: nothing to come for
     bell: (b) => {
-      const en = b.customerLanguage === 'en', { day, at } = dayOf(b.pickAt, en), shop = (en && b.shopNameEn) || b.shopName;
+      const en = b.customerLanguage === 'en', { day, at } = dayOf(b.pickAt, en), shop = shownName(b, en);
       return en ? { title: `Pick up at ${shop}${day ? ` ${day}` : ''}`, body: `${at} · Bring your ID card or passport, licence and PIN` }
         : { title: `${day}รับรถที่ ${shop}`, body: `${at} · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` };
     } },

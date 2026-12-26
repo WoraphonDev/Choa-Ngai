@@ -55,25 +55,26 @@ export const cityOf = (id) => CITIES.find((c) => c.id === id);
 export const rainyOn = (cityId, day) => !!cityOf(cityId)?.rainy?.includes(Number(String(day).slice(5, 7)));
 
 /* ---------- bike models (the "room types") ---------- */
-const M = (id, name, type, cc, gear, color, tank, note) => ({ id, name, type, cc, gear, color, tank, note: t(note) });
+/* kw: the power its maker gives on its own site, where one was found (0133) */
+const M = (id, name, type, cc, gear, color, tank, note, kw = null) => ({ id, name, type, cc, gear, color, tank, note: t(note), kw });
 export const MODELS = Object.fromEntries([
   M('scoopy', 'Honda Scoopy i', 'scooter', 110, 'auto', '#f2b84b', 4.2, 'เบา คล่อง เหมาะกับมือใหม่และขี่ในเมือง'),
   M('click125', 'Honda Click 125i', 'scooter', 125, 'auto', '#e23b3b', 5.5, 'รุ่นยอดนิยม ประหยัดน้ำมัน ใต้เบาะใส่หมวกได้'),
   M('click160', 'Honda Click 160', 'scooter', 160, 'auto', '#2c2f3a', 5.5, 'แรงขึ้น ขึ้นเขาสบาย มี ABS'),
   M('filano', 'Yamaha Grand Filano', 'scooter', 125, 'auto', '#8fb7a8', 4.4, 'เบาะกว้าง นั่งสบาย ทรงเรโทร'),
   M('zoomerx', 'Honda Zoomer-X', 'scooter', 110, 'auto', '#3d6fd9', 4.5, 'ทรงสตรีท ที่วางของด้านหน้า'),
-  M('pcx160', 'Honda PCX 160', 'maxi', 160, 'auto', '#f4f4f2', 8.1, 'นั่งสบาย 2 คน ใต้เบาะกว้าง กุญแจรีโมต'),
-  M('nmax155', 'Yamaha NMAX 155', 'maxi', 155, 'auto', '#3b4a63', 7.1, 'ช่วงล่างนุ่ม เบรก ABS หน้า-หลัง'),
-  M('adv160', 'Honda ADV 160', 'maxi', 160, 'auto', '#b3502c', 8.1, 'ยกสูง ลุยทางขรุขระได้ ชิลด์ปรับระดับ'),
-  M('xmax300', 'Yamaha XMAX 300', 'maxi', 300, 'auto', '#2f3640', 13, 'ทัวร์ริ่งทางไกล ใต้เบาะใส่หมวกเต็มใบ 2 ใบ'),
-  M('forza350', 'Honda Forza 350', 'maxi', 350, 'auto', '#7a8794', 11.7, 'ชิลด์ไฟฟ้า แรงพอสำหรับทางหลวง'),
+  M('pcx160', 'Honda PCX 160', 'maxi', 160, 'auto', '#f4f4f2', 8.1, 'นั่งสบาย 2 คน ใต้เบาะกว้าง กุญแจรีโมต', 12),
+  M('nmax155', 'Yamaha NMAX 155', 'maxi', 155, 'auto', '#3b4a63', 7.1, 'ช่วงล่างนุ่ม เบรก ABS หน้า-หลัง', 11.1),
+  M('adv160', 'Honda ADV 160', 'maxi', 160, 'auto', '#b3502c', 8.1, 'ยกสูง ลุยทางขรุขระได้ ชิลด์ปรับระดับ', 12),
+  M('xmax300', 'Yamaha XMAX 300', 'maxi', 300, 'auto', '#2f3640', 13, 'ทัวร์ริ่งทางไกล ใต้เบาะใส่หมวกเต็มใบ 2 ใบ', 20.6),
+  M('forza350', 'Honda Forza 350', 'maxi', 350, 'auto', '#7a8794', 11.7, 'ชิลด์ไฟฟ้า แรงพอสำหรับทางหลวง', 21.5),
   M('wave110', 'Honda Wave 110i', 'cub', 110, 'semi', '#2e7bd6', 4, 'ประหยัดที่สุด ซ่อมง่ายทุกที่'),
   M('supercub', 'Honda Super Cub', 'cub', 110, 'semi', '#6fae8a', 4, 'คลาสสิกตลอดกาล ถ่ายรูปสวย'),
   M('vespa', 'Vespa Sprint 150', 'classic', 150, 'auto', '#f08a8a', 8, 'ทรงอิตาเลียน สำหรับขี่ชมเมือง'),
-  M('xsr155', 'Yamaha XSR 155', 'classic', 155, 'manual', '#c9cdd3', 10, 'นีโอเรโทร 6 เกียร์ คลัตช์มือ'),
-  M('mt03', 'Yamaha MT-03', 'naked', 321, 'manual', '#3c5bd8', 14, '2 สูบ ขี่สนุก ต้องมีใบขับขี่บิ๊กไบค์'),
-  M('ninja400', 'Kawasaki Ninja 400', 'sport', 399, 'manual', '#56b947', 14, 'สปอร์ตเต็มแฟริ่ง ท่านั่งไม่ก้มมาก'),
-  M('crf300l', 'Honda CRF300L', 'adventure', 286, 'manual', '#d23a2f', 7.8, 'วิบาก ทางดินทางลูกรัง ขึ้นดอยได้ทุกเส้น'),
+  M('xsr155', 'Yamaha XSR 155', 'classic', 155, 'manual', '#c9cdd3', 10, 'นีโอเรโทร 6 เกียร์ คลัตช์มือ', 14.2),
+  M('mt03', 'Yamaha MT-03', 'naked', 321, 'manual', '#3c5bd8', 14, '2 สูบ ขี่สนุก', 30.9),
+  M('ninja400', 'Kawasaki Ninja 400', 'sport', 399, 'manual', '#56b947', 14, 'สปอร์ตเต็มแฟริ่ง ท่านั่งไม่ก้มมาก', 35),
+  M('crf300l', 'Honda CRF300L', 'adventure', 286, 'manual', '#d23a2f', 7.8, 'วิบาก ทางดินทางลูกรัง ขึ้นดอยได้ทุกเส้น', 20.1),
   M('cb500x', 'Honda CB500X', 'adventure', 471, 'manual', '#a63a2e', 17.7, 'ทัวร์ริ่ง 2 สูบ บรรทุกสัมภาระได้เยอะ'),
 ].map((m) => [m.id, m]));
 export const modelOf = (id) => MODELS[id];
@@ -81,9 +82,9 @@ export const modelOf = (id) => MODELS[id];
 export const registerModel = (m) => { MODELS[m.id] = { tank: 5, note: '', color: '#8c8f9b', gear: 'auto', type: 'scooter', cc: 125, ...m }; return MODELS[m.id]; };
 export const modelByName = (name) => Object.values(MODELS).find((m) => m.name.toLowerCase() === String(name || '').trim().toLowerCase());
 export const specLine = (m) => `${typeLabel(m.type)} · ${m.cc} cc · ${gearLabel(m.gear)}`;
-/** Big bikes need the big-bike licence class in Thailand: 400 cc and up, or 35 kW and up. The back office's word on a model
-    (catalog.bike_models.needs_big_bike_licence) counts too; it is worked out there from more than 400 cc, so 400 cc itself is said here. */
-export const bigBike = (m) => !!m.bigLicence || m.cc >= 400;
+/** Big bikes need the big-bike licence class in Thailand: 400 cc and up, or 35 kW and up. The database works it out the same way
+    from what the back office keeps on the model (catalog.bike_models.needs_big_bike_licence, 0133). */
+export const bigBike = (m) => !!m.bigLicence || m.cc >= 400 || m.kw >= 35;
 
 /* ---------- the bikes as travellers choose them: five groups, for the search page's filter and the home page ----------
    A model's own type (TYPES) still names it on its card and on the pages for Google. */

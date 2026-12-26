@@ -26,6 +26,7 @@ import { fail } from '../lib/errors.js';
 import { body, day, parse, personName, ref, todayTh, userId, uuid } from '../lib/http.js';
 import { bikes } from '../lib/notify.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
+import { shownName } from '../lib/shop-text.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
 import { TaxInvoiceIn, buyerOf, docOf, holdBooking, newToken, laterOf, paperOf, requestOf, saveRequest, scopeOf, suggestNo, tokenHash, wiped } from '../lib/tax-invoice.js';
 import { bookingDetail } from './customer.js';
@@ -209,8 +210,8 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
       if (x.t.rowVersion !== v.rowVersion) fail(409, 'changed');
       await tx`update booking.tax_invoices set status = 'fix', fix_reason = ${v.reason} where id = ${x.t.id}`;
       await audit(tx, c, 'tax_invoice.fix', 'booking.tax_invoices', x.t.id, { status: x.t.status }, { status: 'fix', reason: v.reason });
-      await tellTraveller(tx, x.b, 'email.tax_invoice_fix', x.b.guest?.email, [`${x.b.shopName} ขอให้แก้ข้อมูลใบกำกับภาษี`, `${REASON_TH[v.reason]} · แก้ได้ในหน้าการจอง`],
-        [`${x.b.shopNameEn || x.b.shopName} asks you to fix your tax invoice details`, `${REASON_EN[v.reason]} · Fix them in your booking`], { reason: v.reason, name: x.b.guest?.firstName });
+      await tellTraveller(tx, x.b, 'email.tax_invoice_fix', x.b.guest?.email, [`${shownName(x.b)} ขอให้แก้ข้อมูลใบกำกับภาษี`, `${REASON_TH[v.reason]} · แก้ได้ในหน้าการจอง`],
+        [`${shownName(x.b, true)} asks you to fix your tax invoice details`, `${REASON_EN[v.reason]} · Fix them in your booking`], { reason: v.reason, name: x.b.guest?.firstName });
       return c.json(await shown(tx, sid, await one(tx, c, sid)));
     });
     onQueued();
@@ -252,8 +253,8 @@ export function shopTaxInvoiceRoutes(r, { asShop, audit, storage, onQueued = () 
           openTokenHash: hash, ...(doc ? { fileKey: key, fileName: cleanName(f.name, 'pdf'), fileMime: doc.mime, fileSize: doc.bytes.length, fileSha256: doc.sha256 } : {}) })},
           issued_at = now(), snapshot = ${tx.json(paper)} where id = ${t.id}`.catch((e) => { if (e.code === '23505') fail(409, 'doc_no_taken'); throw e; });   // its extensions are tied to it by the database, or it is not issued (0099)
         await audit(tx, c, 'tax_invoice.issue', 'booking.tax_invoices', t.id, { status: t.status }, { status: 'issued', docNo: v.docNo, issuedOn: v.issuedOn, total, source: doc ? 'file' : 'form', ref: b.refNo });
-        await tellTraveller(tx, b, 'email.tax_invoice_issued', t.email, [`${b.shopName} ออกใบกำกับภาษีแล้ว`, `เลขที่ ${v.docNo} · เปิดได้ในหน้าการจอง`],
-          [`${b.shopNameEn || b.shopName} issued your tax invoice`, `No. ${v.docNo} · Open it from your booking`],
+        await tellTraveller(tx, b, 'email.tax_invoice_issued', t.email, [`${shownName(b)} ออกใบกำกับภาษีแล้ว`, `เลขที่ ${v.docNo} · เปิดได้ในหน้าการจอง`],
+          [`${shownName(b, true)} issued your tax invoice`, `No. ${v.docNo} · Open it from your booking`],
           { openToken: token, buyer: t.buyerName, docNo: v.docNo, issuedOn: v.issuedOn, total, seller: seller?.name ?? null });
         return c.json(await shown(tx, sid, await one(tx, c, sid)));
       });

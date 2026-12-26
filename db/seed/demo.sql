@@ -71,25 +71,25 @@ INSERT INTO catalog.bike_types (id, code, name_th, name_en, icon, sort_order) VA
   ('c05f34a8-d089-5e56-99d7-87cc3ef33fd8', 'adventure', 'แอดเวนเจอร์', 'Adventure', 'globe', 6);
 
 -- catalog.bike_models: 18 แถว
-INSERT INTO catalog.bike_models (id, code, name, bike_type_id, engine_cc, gear, tank_litres, seats, description_th) VALUES
-  ('b67eabab-03f7-566d-b2f7-36cd545a6d6c', 'scoopy', 'Honda Scoopy i', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 110, 'auto', 4.2, 2, 'เบา คล่อง เหมาะกับมือใหม่และขี่ในเมือง'),
-  ('52cce3b8-602f-5267-80db-47b57a0d613b', 'click125', 'Honda Click 125i', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 125, 'auto', 5.5, 2, 'รุ่นยอดนิยม ประหยัดน้ำมัน ใต้เบาะใส่หมวกได้'),
-  ('1fc67bee-a077-5a53-8545-2a8753011caa', 'click160', 'Honda Click 160', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 160, 'auto', 5.5, 2, 'แรงขึ้น ขึ้นเขาสบาย มี ABS'),
-  ('d5b48a0c-2fc4-5fa3-b23c-129fb651c210', 'filano', 'Yamaha Grand Filano', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 125, 'auto', 4.4, 2, 'เบาะกว้าง นั่งสบาย ทรงเรโทร'),
-  ('1e985d2a-a375-565a-9dfe-00ccdddb4ebb', 'zoomerx', 'Honda Zoomer-X', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 110, 'auto', 4.5, 2, 'ทรงสตรีท ที่วางของด้านหน้า'),
-  ('2bf26337-c21a-5b43-9f40-acf59a09c382', 'pcx160', 'Honda PCX 160', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 160, 'auto', 8.1, 2, 'นั่งสบาย 2 คน ใต้เบาะกว้าง กุญแจรีโมต'),
-  ('c71f1e21-5c84-5fd7-84a8-7091cdfbf772', 'nmax155', 'Yamaha NMAX 155', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 155, 'auto', 7.1, 2, 'ช่วงล่างนุ่ม เบรก ABS หน้า-หลัง'),
-  ('a2488296-2b8f-5576-9991-fc72bdcbae0e', 'adv160', 'Honda ADV 160', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 160, 'auto', 8.1, 2, 'ยกสูง ลุยทางขรุขระได้ ชิลด์ปรับระดับ'),
-  ('71a94b77-bc0c-5f85-bb87-cbd1435b11b0', 'xmax300', 'Yamaha XMAX 300', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 300, 'auto', 13, 2, 'ทัวร์ริ่งทางไกล ใต้เบาะใส่หมวกเต็มใบ 2 ใบ'),
-  ('d39e9aff-b0e1-575b-84f2-32d55101caae', 'forza350', 'Honda Forza 350', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 350, 'auto', 11.7, 2, 'ชิลด์ไฟฟ้า แรงพอสำหรับทางหลวง'),
-  ('22338bda-389b-57cb-897a-daa2a31dff41', 'wave110', 'Honda Wave 110i', 'fe3942ae-fb0f-5301-8693-4db0edb39a55', 110, 'semi', 4, 2, 'ประหยัดที่สุด ซ่อมง่ายทุกที่'),
-  ('41847816-cd4d-5bac-96dd-c30cd588dc9f', 'supercub', 'Honda Super Cub', 'fe3942ae-fb0f-5301-8693-4db0edb39a55', 110, 'semi', 4, 2, 'คลาสสิกตลอดกาล ถ่ายรูปสวย'),
-  ('1084a08f-73f1-56c7-bc11-1bf2f0cec8cb', 'vespa', 'Vespa Sprint 150', 'a186eb55-71da-5a19-941a-4d29d5c3fa53', 150, 'auto', 8, 2, 'ทรงอิตาเลียน สำหรับขี่ชมเมือง'),
-  ('464db249-6f82-5f71-8e78-471823431e43', 'xsr155', 'Yamaha XSR 155', 'a186eb55-71da-5a19-941a-4d29d5c3fa53', 155, 'manual', 10, 2, 'นีโอเรโทร 6 เกียร์ คลัตช์มือ'),
-  ('3a2ebc11-0094-5c93-a95b-ffd81e0e900d', 'mt03', 'Yamaha MT-03', '07cd285c-66c6-5e43-ac15-8a0dcc4564a2', 321, 'manual', 14, 2, '2 สูบ ขี่สนุก ต้องมีใบขับขี่บิ๊กไบค์'),
-  ('e872949e-30c3-5c58-a479-d0451dde1be1', 'ninja400', 'Kawasaki Ninja 400', '405664d3-0169-5662-b130-545d2919c1bc', 399, 'manual', 14, 2, 'สปอร์ตเต็มแฟริ่ง ท่านั่งไม่ก้มมาก'),
-  ('d0757a0f-c579-5adb-9d6a-13f51fb2b1bc', 'crf300l', 'Honda CRF300L', 'c05f34a8-d089-5e56-99d7-87cc3ef33fd8', 286, 'manual', 7.8, 2, 'วิบาก ทางดินทางลูกรัง ขึ้นดอยได้ทุกเส้น'),
-  ('e1f41ccf-8987-53ed-af56-16e87f23db85', 'cb500x', 'Honda CB500X', 'c05f34a8-d089-5e56-99d7-87cc3ef33fd8', 471, 'manual', 17.7, 2, 'ทัวร์ริ่ง 2 สูบ บรรทุกสัมภาระได้เยอะ');
+INSERT INTO catalog.bike_models (id, code, name, bike_type_id, engine_cc, power_kw, gear, tank_litres, seats, description_th) VALUES
+  ('b67eabab-03f7-566d-b2f7-36cd545a6d6c', 'scoopy', 'Honda Scoopy i', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 110, NULL, 'auto', 4.2, 2, 'เบา คล่อง เหมาะกับมือใหม่และขี่ในเมือง'),
+  ('52cce3b8-602f-5267-80db-47b57a0d613b', 'click125', 'Honda Click 125i', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 125, NULL, 'auto', 5.5, 2, 'รุ่นยอดนิยม ประหยัดน้ำมัน ใต้เบาะใส่หมวกได้'),
+  ('1fc67bee-a077-5a53-8545-2a8753011caa', 'click160', 'Honda Click 160', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 160, NULL, 'auto', 5.5, 2, 'แรงขึ้น ขึ้นเขาสบาย มี ABS'),
+  ('d5b48a0c-2fc4-5fa3-b23c-129fb651c210', 'filano', 'Yamaha Grand Filano', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 125, NULL, 'auto', 4.4, 2, 'เบาะกว้าง นั่งสบาย ทรงเรโทร'),
+  ('1e985d2a-a375-565a-9dfe-00ccdddb4ebb', 'zoomerx', 'Honda Zoomer-X', '158c900d-fd42-5ca8-b4af-27b190a13e5c', 110, NULL, 'auto', 4.5, 2, 'ทรงสตรีท ที่วางของด้านหน้า'),
+  ('2bf26337-c21a-5b43-9f40-acf59a09c382', 'pcx160', 'Honda PCX 160', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 160, 12, 'auto', 8.1, 2, 'นั่งสบาย 2 คน ใต้เบาะกว้าง กุญแจรีโมต'),
+  ('c71f1e21-5c84-5fd7-84a8-7091cdfbf772', 'nmax155', 'Yamaha NMAX 155', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 155, 11.1, 'auto', 7.1, 2, 'ช่วงล่างนุ่ม เบรก ABS หน้า-หลัง'),
+  ('a2488296-2b8f-5576-9991-fc72bdcbae0e', 'adv160', 'Honda ADV 160', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 160, 12, 'auto', 8.1, 2, 'ยกสูง ลุยทางขรุขระได้ ชิลด์ปรับระดับ'),
+  ('71a94b77-bc0c-5f85-bb87-cbd1435b11b0', 'xmax300', 'Yamaha XMAX 300', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 300, 20.6, 'auto', 13, 2, 'ทัวร์ริ่งทางไกล ใต้เบาะใส่หมวกเต็มใบ 2 ใบ'),
+  ('d39e9aff-b0e1-575b-84f2-32d55101caae', 'forza350', 'Honda Forza 350', 'e1e16fa5-a702-5e47-bd26-00273cfa9127', 350, 21.5, 'auto', 11.7, 2, 'ชิลด์ไฟฟ้า แรงพอสำหรับทางหลวง'),
+  ('22338bda-389b-57cb-897a-daa2a31dff41', 'wave110', 'Honda Wave 110i', 'fe3942ae-fb0f-5301-8693-4db0edb39a55', 110, NULL, 'semi', 4, 2, 'ประหยัดที่สุด ซ่อมง่ายทุกที่'),
+  ('41847816-cd4d-5bac-96dd-c30cd588dc9f', 'supercub', 'Honda Super Cub', 'fe3942ae-fb0f-5301-8693-4db0edb39a55', 110, NULL, 'semi', 4, 2, 'คลาสสิกตลอดกาล ถ่ายรูปสวย'),
+  ('1084a08f-73f1-56c7-bc11-1bf2f0cec8cb', 'vespa', 'Vespa Sprint 150', 'a186eb55-71da-5a19-941a-4d29d5c3fa53', 150, NULL, 'auto', 8, 2, 'ทรงอิตาเลียน สำหรับขี่ชมเมือง'),
+  ('464db249-6f82-5f71-8e78-471823431e43', 'xsr155', 'Yamaha XSR 155', 'a186eb55-71da-5a19-941a-4d29d5c3fa53', 155, 14.2, 'manual', 10, 2, 'นีโอเรโทร 6 เกียร์ คลัตช์มือ'),
+  ('3a2ebc11-0094-5c93-a95b-ffd81e0e900d', 'mt03', 'Yamaha MT-03', '07cd285c-66c6-5e43-ac15-8a0dcc4564a2', 321, 30.9, 'manual', 14, 2, '2 สูบ ขี่สนุก'),
+  ('e872949e-30c3-5c58-a479-d0451dde1be1', 'ninja400', 'Kawasaki Ninja 400', '405664d3-0169-5662-b130-545d2919c1bc', 399, 35, 'manual', 14, 2, 'สปอร์ตเต็มแฟริ่ง ท่านั่งไม่ก้มมาก'),
+  ('d0757a0f-c579-5adb-9d6a-13f51fb2b1bc', 'crf300l', 'Honda CRF300L', 'c05f34a8-d089-5e56-99d7-87cc3ef33fd8', 286, 20.1, 'manual', 7.8, 2, 'วิบาก ทางดินทางลูกรัง ขึ้นดอยได้ทุกเส้น'),
+  ('e1f41ccf-8987-53ed-af56-16e87f23db85', 'cb500x', 'Honda CB500X', 'c05f34a8-d089-5e56-99d7-87cc3ef33fd8', 471, NULL, 'manual', 17.7, 2, 'ทัวร์ริ่ง 2 สูบ บรรทุกสัมภาระได้เยอะ');
 
 -- catalog.facilities: 12 แถว
 INSERT INTO catalog.facilities (id, code, name_th, name_en, icon) VALUES
@@ -637,7 +637,7 @@ INSERT INTO shop.addons (id, shop_id, code, name_th, name_en, price, charge_per)
 
 -- ads.shop_promotions: 16 แถว
 INSERT INTO ads.shop_promotions (id, shop_id, preferred_enabled, preferred_since, ads_enabled, bid_per_click, daily_budget) VALUES
-  ('3f23e07b-a960-5367-904f-ec64486c1c0f', 'a76aa96d-4a44-5d8d-9ec0-6b22d815a1cd', true, now() - interval '180 days', false, 400, 30000),
+  ('3f23e07b-a960-5367-904f-ec64486c1c0f', 'a76aa96d-4a44-5d8d-9ec0-6b22d815a1cd', false, NULL, false, 400, 30000),
   ('78455078-77ec-54f4-a4fd-0683ab26144c', '0cc2f9e8-1d3a-512f-9cd1-674651d043d6', false, NULL, true, 300, NULL),
   ('3bf43859-0408-5bce-a3f5-275174af9636', '9128936d-5112-5d4b-8816-27a976cf1332', false, NULL, false, 0, NULL),
   ('0ef6df4b-8037-547b-ba1e-944485ee7e38', '18fac26f-908d-5cd3-b528-9b344501b2b9', false, NULL, true, 300, NULL),

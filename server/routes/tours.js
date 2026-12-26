@@ -35,7 +35,7 @@ import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
 import { when as whenIn } from '../lib/notify.js';
 import { TOUR_LIMITS as L } from '../../src/data/tours.js';
-import { publicText } from '../lib/shop-text.js';
+import { publicText, shownName } from '../lib/shop-text.js';
 import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { mustChoose } from '../lib/choices.js';   // trip categories: catalog.choices 'tour_category' (0062)
 
@@ -202,7 +202,7 @@ export async function tellTourBooked(tx, id, pin) {
   const en = me?.language === 'en';
   await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
            values (${b.customerId}, 'booking', ${en ? `Trip booked: ${b.titleEn || b.titleTh}` : `จองทริปแล้ว: ${b.titleTh}`},
-                   ${en ? `${whenIn(b.startAt, en)} · ${b.shopNameEn || b.shopNameTh} · Pay the organiser on the day` : `${when(b.startAt)} · ${b.shopNameTh} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${b.customerId})`;
+                   ${en ? `${whenIn(b.startAt, en)} · ${shownName(b, en)} · Pay the organiser on the day` : `${when(b.startAt)} · ${shownName(b)} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${b.customerId})`;
   return b;
 }
 

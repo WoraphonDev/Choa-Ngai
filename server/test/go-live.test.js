@@ -54,6 +54,7 @@ describe('ก่อนเปิดใช้จริง', { skip: !ok && 'set DA
     const [{ n }] = await adminDb`select count(*)::int as n from core.users where archived_at is null and email::text ~* '@example\\.(com|org|net)$'`;
     assert.ok(d.accounts.count >= n && d.accounts.count >= 1, 'the sample accounts count as test accounts');
     assert.ok(d.accounts.rows.every((u) => /@(example\.(com|org|net)|[^@]+\.(test|invalid|localhost))$/i.test(u.email)));
+    assert.equal(d.shopText.shops, (await adm('/shop-text')).json.shops.length, 'the shops of the list with text to fix');
     assert.ok(Number.isInteger(d.faq.published) && Number.isInteger(d.faq.missingLang));
     assert.ok(d.guides.cities.length >= 1 && d.guides.cities.every((c) => typeof c.nameTh === 'string' && Number.isInteger(c.published)));
     assert.ok(d.trips.withoutPhotos <= d.trips.published && d.trips.rows.length === d.trips.withoutPhotos);

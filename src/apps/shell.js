@@ -26,6 +26,7 @@ import { BRAND } from '../ui.js';
 import { config } from '../remote.js';
 import { PARTNER } from '../app-id.js';
 import { T, LANG, LANGS, setLang } from '../i18n.js';
+import { drawNote } from '../note.js';
 
 /* the kit's own words, dates and numbers: Thai, or its English defaults with British dates */
 if (LANG === 'th') setLocale('th', th, thOverlays, thShell); else setLocale('en-GB');
@@ -53,7 +54,7 @@ export const page = (def, sub) => ({
   meta: def.meta,
   load: def.load,   // the page's data first (route.data), e.g. the guide below a destination (area-sub.js)
   body: (s, app, r) => def.body(sub ?? s, app, r),
-  mount: (el, s, app, r) => { leave?.(); leave = null; const off = def.mount?.(el, sub ?? s, app, r); leave = typeof off === 'function' ? off : null; },
+  mount: (el, s, app, r) => { leave?.(); leave = null; const off = def.mount?.(el, sub ?? s, app, r); leave = typeof off === 'function' ? off : null; drawNote(el, r?.path ?? ''); },
 });
 
 /** A route that only sends the browser to another app (the nav cannot hold an outside link). */
