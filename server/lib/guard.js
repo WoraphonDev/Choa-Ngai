@@ -70,6 +70,8 @@ export const UPLOADS = [
   /^\/api\/partner\/tax-invoices\/[^/]+\/issue$/,   // the shop's own tax invoice (0082)
   /^\/api\/partner\/bookings\/[^/]+\/photos$/,
   /^\/api\/partner\/tours\/[^/]+\/photos$/,
+  /^\/api\/me\/threads\/images$/,
+  /^\/api\/partner\/threads\/[^/]+\/images$/,   // pictures in the chat (0096)
   /^\/api\/admin\/sponsors\/[^/]+\/pictures\/(logo|image)$/,
   /^\/api\/admin\/catalog\/cities\/[^/]+\/photo$/,   // a destination's cover photo (0076)
   /^\/api\/admin\/catalog\/bike-models\/[^/]+\/photos$/,   // a bike model's photos (0077)

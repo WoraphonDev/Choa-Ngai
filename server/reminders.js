@@ -7,22 +7,34 @@
    The same pass also clears the papers shops sent with their applications once they are not needed (given storage):
    files the applicant took out, and every file 90 days after the team decided (lib/documents.js purgeDocuments).
    And it tells shops 30 days ahead when a bike's insurance or road tax runs out (bikePaperReminders, 0054), and closes a
-   closing shop once its last booking is over (lib/shop-closing.js closeShops, 0059). */
+   closing shop once its last booking is over (lib/shop-closing.js closeShops, 0059).
+   A shop that has not marked a bike as back a day after its return time is told once (lib/late-return.js, 0087). */
 import { bookingDetail, mailOf } from './routes/customer.js';
 import { purgeDocuments } from './lib/documents.js';
 import { clearOldRequests } from './lib/tax-invoice.js';
+import { clearOldKeys } from './lib/request-key.js';
 import { closeShops } from './lib/shop-closing.js';
+import { badgePass } from './lib/shop-badge.js';
+import { lateReturnReminders } from './lib/late-return.js';
 import { settingsOf } from './lib/settings.js';
 import { topUpCalendar } from './lib/calendar.js';
+import { dayWord, when } from './lib/notify.js';
+import { extendOpen } from './lib/extension.js';
 
-const WHEN = new Intl.DateTimeFormat('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+/* the bell's day: sent from hours.pickup before to 2 hours before, so it may be today (or, set longer, neither) */
+const dayOf = (at, en) => ({ day: dayWord(at, en), at: when(at, en) });
 
 export const RULES = [
   { key: 'pickup', done: 'reminded_pickup_at', event: 'email.booking_reminder_pickup', pref: 'email_reminders',
     /* how far ahead and after: หลังบ้าน › ค่าตั้งค่ากลาง › อีเมลเตือน (sys.settings reminder.*, 0061) */
     due: (tx, st) => tx`b.status = 'confirmed' and b.pick_at > now() + interval '2 hours' and b.pick_at <= now() + make_interval(hours => ${st['reminder.pickup_hours']})
-                    and b.created_at < now() - interval '2 hours'`,   // just booked: the confirmation says it all
-    bell: (b) => ({ title: `พรุ่งนี้รับรถที่ ${b.shopName}`, body: `${WHEN.format(new Date(b.pickAt))} น. · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` }) },
+                    and b.created_at < now() - interval '2 hours'
+                    and not (b.pms_status = 'conflict' and b.overbooking_escalated_at is not null)`,   // just booked: the confirmation says it all · the shop has no bike: nothing to come for
+    bell: (b) => {
+      const en = b.customerLanguage === 'en', { day, at } = dayOf(b.pickAt, en), shop = (en && b.shopNameEn) || b.shopName;
+      return en ? { title: `Pick up at ${shop}${day ? ` ${day}` : ''}`, body: `${at} · Bring your ID card or passport, licence and PIN` }
+        : { title: `${day}รับรถที่ ${shop}`, body: `${at} · นำบัตรประชาชนหรือพาสปอร์ต ใบขับขี่ และ PIN ไปด้วย` };
+    } },
   { key: 'return', done: 'reminded_return_at', event: 'email.booking_reminder_return', pref: 'email_reminders',
     due: (tx, st) => tx`b.status = 'picked_up' and b.return_at > now() + interval '1 hour' and b.return_at <= now() + make_interval(hours => ${st['reminder.return_hours']})` },
   { key: 'review', done: 'review_asked_at', event: 'email.review_request', pref: 'email_review_requests',
@@ -72,10 +84,11 @@ async function tourReminders(tx, batch, st) {
       from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
       join shop.shops s on s.id = b.shop_id join core.users u on u.id = b.customer_id where b.id = ${id}`;
     if (b.gone) continue;
+    const en = b.language === 'en', { day, at } = dayOf(b.startAt, en);
     await tx`insert into core.notifications (user_id, kind, title, body, link)
-             values (${b.customerId}, 'booking', ${`พรุ่งนี้ไปทริป: ${b.titleTh}`}, ${`${WHEN.format(new Date(b.startAt))} น. · ${b.meetingPointTh}`}, ${`#/tours/booking/${b.refNo}`})`;
+             values (${b.customerId}, 'booking', ${en ? `Your trip${day ? ` ${day}` : ''}: ${b.titleEn || b.titleTh}` : `${day}ไปทริป: ${b.titleTh}`},
+                     ${`${at} · ${(en && b.meetingPointEn) || b.meetingPointTh}`}, ${`#/tours/booking/${b.refNo}`})`;
     if (!b.emailReminders) continue;
-    const en = b.language === 'en';
     await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_reminder', 'tour.bookings', ${id}, ${tx.json({
       lang: en ? 'en' : 'th', to: b.email, ref: b.refNo, name: b.firstName, title: (en && b.titleEn) || b.titleTh, shop: { name: (en && b.shopEn) || b.shopTh, phone: b.shopPhone },
       startAt: b.startAt, start: b.start, end: b.endTime, label: (en ? b.labelEn : b.labelTh) || null, meeting: (en && b.meetingPointEn) || b.meetingPointTh,
@@ -146,7 +159,8 @@ export function createReminders({ worker, storage = null, log = console, every =
     for (const rule of RULES) {
       queued += await worker.begin(async (tx) => {
         const due = await tx`
-          select b.id from booking.bookings b where ${rule.due(tx, st)} and ${tx(rule.done)} is null
+          select b.id from booking.bookings b where b.rental_id is null and ${rule.due(tx, st)}   -- one rental, one reminder: at its first booking, which has the latest return (0100)
+            and ${tx(rule.done)} is null
           order by b.id limit ${batch} for update of b skip locked`;
         let n = 0;
         for (const { id } of due) {
@@ -163,7 +177,7 @@ export function createReminders({ worker, storage = null, log = console, every =
           const trips = rule.key === 'pickup' ? await tripIdeas(tx, b) : [];
           const extras = rule.key === 'pickup' && new Date(b.pickAt) - Date.now() > cutoff * 36e5 ? await addonIdeas(tx, b) : [];   // still in time to add (booking.addons_cutoff_hours)
           await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
-                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras, addonsCutoffHours: cutoff } : {}) })})`;
+                   values (${rule.event}, 'booking.bookings', ${id}, ${tx.json({ ...mailOf(b, place), ...(rule.key === 'return' && { extendOpen: await extendOpen(tx) }), ...(trips.length ? { trips } : {}), ...(extras.length ? { extras, addonsCutoffHours: cutoff } : {}) })})`;
           n++;
         }
         return n;
@@ -172,9 +186,13 @@ export function createReminders({ worker, storage = null, log = console, every =
     queued += await worker.begin((tx) => tourReminders(tx, batch, st));
     queued += await worker.begin((tx) => bikePaperReminders(tx));
     queued += await worker.begin((tx) => closeShops(tx, st));   // closing shops: the day moves with the last booking, then closed (0059)
+    queued += await worker.begin((tx) => lateReturnReminders(tx, batch)).catch((e) => { log.error?.('late returns:', e.message); return 0; });   // the shop forgot to mark a bike as back (0087)
+    const badges = await badgePass(worker).catch((e) => { log.error?.('badges:', e.message); return {}; });   // ป้ายร้านแนะนำ (0102): its emails go out with the rest
+    queued += (badges.given || 0) + (badges.warned || 0) + (badges.ended || 0);
     await worker.begin((tx) => topUpCalendar(tx)).catch((e) => log.error?.('calendar:', e.message));   // every bike bookable CALENDAR_DAYS ahead (FIX-02)
     await worker.begin((tx) => adClickAlerts(tx)).catch((e) => log.error?.('ad clicks:', e.message));   // a burst of clicks on a sponsored place (FIX-05)
     await worker.begin((tx) => clearOldRequests(tx)).catch((e) => log.error?.('tax invoices:', e.message));   // buyers' details nobody issued a document for (0082)
+    await worker.begin((tx) => clearOldKeys(tx)).catch((e) => log.error?.('request keys:', e.message));   // keys of bookings sent long ago (0089)
     if (queued) onQueued();
     if (storage) await purgeDocuments({ worker, storage, log, batch, keepDays: st['legal.document_keep_days'] }).catch((e) => log.error?.('documents:', e.message));
     return queued;

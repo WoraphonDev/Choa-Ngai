@@ -1,5 +1,6 @@
+import { cheapest, forOneDay } from '../../page-words.js';
 import bookingPayment from './pages/booking-payment.js';
-/* เช่าง่าย สำหรับลูกค้า (/) — search → shop → pick bikes → your details → confirm, then the traveller's bookings and messages.
+/* KickRent สำหรับลูกค้า (/) — search → shop → pick bikes → your details → confirm, then the traveller's bookings and messages.
    The shop's side is its own app at /partner/, the platform's back office at /admin/ (see ../shell.js). */
 import '../../seo-path.js';   // first: a public address (/en/shop/x) becomes the app's #/route before the shell reads it
 import { atPartner, linkTo, page, goElsewhere, account, finish } from '../shell.js';
@@ -36,6 +37,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { SPONSORS } from '../../data/sponsors.js';
 import { THIRD_PARTY_SPONSORS } from '../../config.js';
 import { T, LANG, LANGS, setLang, followAccount } from '../../i18n.js';
+import { pageAfter } from '../../next-page.js';
 import { api } from '../../remote.js';
 import { CUR, CURRENCIES, setCurrency, followAccountCurrency, symbolOf } from '../../currency.js';
 import { flag } from '../../flags.js';
@@ -99,6 +101,9 @@ const me = account({ extra: [['profile', 'user', T('ข้อมูลส่ว�
    JOIN_PAGE in the shop's main.js) */
 const SIGNUP = signedIn ? { 'signup/*': page(signupPage) } : { signup: page(signupPage) };
 
+/* the pages of an account that signed-out menus do not have, so the router does not know them then */
+const OWN_PAGES = /^(trips(\/(upcoming|past|cancelled))?|saved|reviews|messages|account(\/[^/]+)?|tours\/booking\/[^/]+)$/;
+
 const app = createShell({
   mount: '#app',
   storageKey: 'choungang',
@@ -144,14 +149,22 @@ const app = createShell({
   },
   /* pages that are in the menu only signed out (or only signed in): the router knows menu pages only, so a stale link
      (a bookmark, another tab that signed in) goes where it makes sense instead of "page not found" */
-  redirects: signedIn ? { signin: 'trips/upcoming', find: 'trips/upcoming' } : Object.fromEntries(['trips', 'trips/upcoming', 'trips/past', 'trips/cancelled', 'saved', 'reviews', 'messages', 'account', 'account/:tab', 'tours/booking/:ref'].map((k) => [k, 'signin'])),
+  redirects: signedIn ? { find: 'trips/upcoming' } : {},
+  /* an account's page opened signed out (a bookmark, a link in an email): sign in first, then that very page. Signed in already (another
+     tab did, or back from Google or LINE), the sign-in page goes straight to the one it was asked for */
+  beforeEach: (to) => {
+    if (signedIn) return to.path === 'signin' ? pageAfter(to.query.get('next')) || '#/trips/upcoming' : true;
+    if (!OWN_PAGES.test(to.path)) return true;
+    const q = to.query.toString(), next = pageAfter(`#/${to.path}${q ? `?${q}` : ''}`);
+    return `#/signin${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+  },
   search: (q) => {
     const s = q.trim().toLowerCase(); if (!s) return [];
     const cities = CITIES.filter((c) => `${c.name} ${c.en}`.toLowerCase().includes(s));
     const shops = store.shops().filter((x) => `${x.name} ${x.en} ${x.area} ${cityOf(x.city).name}`.toLowerCase().includes(s)).slice(0, 6);
     return [
       ...(cities.length ? [{ label: T('จุดหมาย'), items: cities.map((c) => ({ title: T('รถเช่าใน{city}', { city: c.name }), sub: c.blurb, icon: 'pin', run: () => { store.setSearch({ city: c.id }); app.go(`search?${searchQuery()}`); } })) }] : []),
-      ...(shops.length ? [{ label: T('ร้านเช่า'), items: shops.map((x) => ({ title: x.name, sub: `${x.area}, ${cityOf(x.city).name} · ${T('คะแนน {s} · เริ่ม {price}/วัน', { s: x.score.toFixed(1), price: baht(Math.min(...x.fleet.map((l) => l.price))) })}`, icon: 'store', run: () => app.go(`search/${x.id}`) })) }] : []),
+      ...(shops.length ? [{ label: T('ร้านเช่า'), items: shops.map((x) => ({ title: x.name, sub: `${x.area}, ${cityOf(x.city).name} · ${[x.reviews ? T('คะแนน {s}', { s: x.score.toFixed(1) }) : T('ยังไม่มีรีวิว'), ...(cheapest(x) == null ? [] : [T('เริ่มต้น {price}', { price: baht(cheapest(x)) }), forOneDay()])].join(' · ')}`, icon: 'store', run: () => app.go(`search/${x.id}`) })) }] : []),
     ];
   },
   pages: {

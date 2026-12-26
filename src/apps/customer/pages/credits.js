@@ -13,7 +13,7 @@ const row = (p, what) => `<li class="cn-credit">
     <small>${T('ภาพโดย {author}', { author: esc(p.author) })} · ${p.licenseUrl ? `<a href="${esc(p.licenseUrl)}" target="_blank" rel="noopener license external">${esc(p.license)}</a>` : esc(p.license)} · <a href="${esc(p.page)}" target="_blank" rel="noopener external">${T('ต้นฉบับบน Wikimedia Commons')}</a></small></div></li>`;
 
 export default {
-  head: () => ({ eyebrow: T('ช่วยเหลือ'), title: T('เครดิตรูปภาพ'), sub: T('รูปถ่ายใน{brand}มาจาก Wikimedia Commons และใช้ตามสัญญาอนุญาตของแต่ละรูป ขอบคุณช่างภาพทุกท่าน', { brand: BRAND }) }),
+  head: () => ({ eyebrow: T('ช่วยเหลือ'), title: T('เครดิตรูปภาพ'), sub: T('รูปถ่ายใน {brand} มาจาก Wikimedia Commons และใช้ตามสัญญาอนุญาตของแต่ละรูป ขอบคุณช่างภาพทุกท่าน', { brand: BRAND }) }),
   body: () => {
     const { models, places } = allShots();
     const n = [...Object.values(models), ...Object.values(places)].flat().length;

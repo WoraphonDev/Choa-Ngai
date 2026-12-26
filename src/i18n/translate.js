@@ -4,6 +4,7 @@
    A Thai text with no English yet stays Thai (and is listed in window.cnMissing in the browser, to fill in en.js). */
 /* The dictionaries are handed in, not imported here: the server loads them at once (./with-dicts.js), a browser only on
    an English page (src/i18n.js), so a Thai visit does not download the ~240 kB of English (QA L51). */
+import { BRAND } from '../data/brand.js';
 const DICTS = {};
 /** the words of `lang`: later dictionaries win where two have a text (the customer site's wording over the shop's) */
 export const useDicts = (lang, ...dicts) => { DICTS[lang] = Object.assign({}, ...dicts); };
@@ -20,7 +21,7 @@ export function translate(lang, th, vars) {
     const d = DICTS[lang]?.[th];
     if (d == null) missing.add(th); else s = d;
   }
-  const out = vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m)) : s;
+  const out = s.includes('{') ? s.replace(/\{(\w+)\}/g, (m, k) => vars?.[k] ?? (k === 'brand' ? BRAND : m)) : s;   // {brand}: the site's name (src/data/brand.js), no need to hand it in
   return lang === 'en' && vars ? onePlural(out) : out;
 }
 

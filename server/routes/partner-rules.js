@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { bookingStripe, shopDestination } from '../lib/booking-online.js';
+import { plansClosed, plansOpen } from '../lib/switches.js';
 
 export const RULE_DEFAULTS = { fuelPolicy: 'full', fuelPricePerQuarter: null, kmPerDay: null, mayLeaveProvince: true, minAge: 18, minAgeBigBike: 21,
   lateGraceMinutes: 60, lateFeePerHour: null, lateFullDayHours: null, payMethods: ['cash', 'transfer'], languages: ['th'] };
@@ -60,7 +61,7 @@ const rulesOf = async (tx, sid) => {
 };
 const plansOf = async (tx, sid) => {
   const rows = await tx`select code, is_active, discount_pct from shop.rate_plans where shop_id = ${sid} and archived_at is null`;
-  const has = (code) => rows.find((p) => p.code === code);
+  const closed = plansClosed(), has = (code) => rows.find((p) => p.code === code && !closed.includes(code));   // a closed one reads as off
   return { flex: true, full: !!has('full')?.isActive, nonref: !!has('nonref')?.isActive, nonrefPct: Number(has('nonref')?.discountPct ?? 10) };
 };
 
@@ -68,7 +69,7 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
   const pageOf = async (tx, sid) => {
     const [s] = await tx`select slug from shop.shops where id = ${sid}`;
     const [{ role }] = await tx`select app.shop_role() as role`;
-    return { rules: await rulesOf(tx, sid), plans: await plansOf(tx, sid), pctRange: PCT,
+    return { rules: await rulesOf(tx, sid), plans: await plansOf(tx, sid), pctRange: PCT, openPlans: plansOpen(),
       online: !!bookingStripe(env) && !!shopDestination(s.slug, env), canEdit: role === 'owner' || role === 'manager' };
   };
   r.get('/rules', (c) => asShop(c, async (tx) => c.json(await pageOf(tx, c.get('shopId')))));
@@ -88,16 +89,20 @@ export function rulesRoutes(r, { asShop, audit, manager, env = process.env }) {
       if (rowVersion == null) await tx`insert into shop.shop_rules ${tx(cols)}`;
       else await tx`update shop.shop_rules set ${tx(cols, Object.keys(cols).filter((k) => k !== 'shop_id'))} where shop_id = ${sid}`;
 
-      /* packages: ยืดหยุ่น always sells; the other two are turned on and off (a first "on" creates the shop's row) */
-      const [shop] = await tx`select cancel_notice_hours, cancel_fee_days from shop.shops where id = ${sid}`;
-      for (const code of ['full', 'nonref']) {
+      /* packages: ยืดหยุ่น always sells; the other two are turned on and off (a first "on" creates the shop's row);
+         one closed for every shop (lib/switches.js) cannot be turned on, and its row stays as it is: bookings already made
+         on it still read their terms from there, and move to other days on it */
+      const [shop] = await tx`select cancel_notice_hours from shop.shops where id = ${sid}`;
+      const closed = plansClosed();
+      if (closed.some((code) => plans[code])) fail(409, 'plan_closed');
+      for (const code of ['full', 'nonref'].filter((x) => !closed.includes(x))) {
         const on = plans[code], [row] = await tx`select id from shop.rate_plans where shop_id = ${sid} and code = ${code} and archived_at is null`;
         const pct = code === 'nonref' ? plans.nonrefPct : 0;
         if (row) await tx`update shop.rate_plans set is_active = ${on}, discount_pct = ${pct} where id = ${row.id}`;
         else if (on) {
           await tx`insert into shop.rate_plans (shop_id, code, name_th, name_en, payment_timing, free_cancel_hours, late_cancel_fee_days, discount_pct, includes_insurance)
                    values (${sid}, ${code}, ${PLAN_NAMES[code][0]}, ${PLAN_NAMES[code][1]}, ${code === 'nonref' ? 'at_booking' : 'at_shop'},
-                           ${code === 'nonref' ? null : shop.cancelNoticeHours}, ${code === 'nonref' ? 1 : shop.cancelFeeDays}, ${pct}, ${code === 'full'})`;
+                           ${code === 'nonref' ? null : shop.cancelNoticeHours}, ${code === 'nonref' ? 1 : 0}, ${pct}, ${code === 'full'})`;
         }
       }
       await mirrorToServices(tx, sid, rules);

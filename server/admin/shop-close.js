@@ -9,6 +9,7 @@
      POST   /shops/:id/reopen   { reason }  a closed shop opens again ('active')
    Each one: sys.audit_log, the owners by email (unless notify is off) and the shop team's bell. */
 import { z } from 'zod';
+import { inShopsLanguage } from '../lib/shop-lang.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { bookingDetail } from '../routes/customer.js';
@@ -44,7 +45,7 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
       if (input.mode === 'now' || !l.live) {
         if (l.out) fail(409, 'bikes_out', { count: l.out });
         if (l.paying) fail(409, 'paying', { count: l.paying });
-        const ids = await tx`select id from booking.bookings where shop_id = ${s.id} and status = 'confirmed' order by pick_at for update`;
+        const ids = await tx`select id from booking.bookings where shop_id = ${s.id} and status = 'confirmed' and rental_id is null order by pick_at for update`;
         for (const { id } of ids) {
           const b = await bookingDetail(tx, tx`b.id = ${id}`);
           await cancelAsTeam(tx, c, audit, b, { who: 'team', reason: 'shop_closed', detail: nameNow('close_reason', input.reason), fee: 'waive',
@@ -55,7 +56,7 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
                  where id = ${s.id}`;
         await audit(tx, c, { shopId: s.id, action: 'shop.close', entityType: 'shop.shops', entityId: s.id, before: { status: s.status },
           after: { status: 'closed', cancelled, notified: input.notify, reasonCode: input.reason }, why: reason, risky: true });
-        if (input.notify) await tellShop(tx, s.id, { kind: 'closed', note: reason }, { title: `${s.nameTh} ปิดแล้ว`, body: reason });
+        if (input.notify) await tellShop(tx, s.id, { kind: 'closed', note: reason }, { th: (n) => ({ title: `${n} ปิดแล้ว`, body: reason }), en: (n) => ({ title: `${n} is closed`, body: reason }) });
       } else {
         const today = (await tx`select (now() at time zone 'Asia/Bangkok')::date::text as d`)[0].d;
         const closesOn = l.lastReturn > today ? l.lastReturn : today;
@@ -64,7 +65,8 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
         await audit(tx, c, { shopId: s.id, action: 'shop.closing', entityType: 'shop.shops', entityId: s.id, before: { status: s.status },
           after: { status: 'closing', closesOn, bookings: l.live, notified: input.notify, reasonCode: input.reason }, why: reason, risky: true });
         if (input.notify) await tellShop(tx, s.id, { kind: 'closing', closesOn, bookings: l.live, note: reason },
-          { title: `${s.nameTh} หยุดรับจองใหม่แล้ว`, body: `การจองที่มีอยู่ ${l.live} รายการเดินต่อ ร้านปิดหลังคืนรถคันสุดท้าย · ${reason}` });
+          { th: (n) => ({ title: `${n} หยุดรับจองใหม่แล้ว`, body: `การจองที่มีอยู่ ${l.live} รายการเดินต่อ ร้านปิดหลังคืนรถคันสุดท้าย · ${reason}` }),
+            en: (n) => ({ title: `${n} takes no new bookings`, body: `${l.live} bookings go ahead. The shop closes once the last bike is back · ${reason}` }) });
       }
       return c.json({ shop: await shopOut(tx, s.id), cancelled });
     });
@@ -115,6 +117,7 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
       await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.shop_reinstated', 'shop.shops', ${s.id},
         ${tx.json({ to: email, ...(en ? { lang: 'en' } : {}), shopName: (en && x.nameEn) || x.nameTh })})`;
     }
-    await tx`select shop.notify_team(${s.id}, 'system', ${`${s.nameTh} เปิดรับจองอีกครั้งแล้ว`}, 'ร้านกลับมาอยู่ในผลค้นหาและรับจองได้ตามปกติ', '/partner/#/overview', false)`;
+    const [title, line] = inShopsLanguage(x, { th: (n) => [`${n} เปิดรับจองอีกครั้งแล้ว`, 'ร้านกลับมาอยู่ในผลค้นหาและรับจองได้ตามปกติ'], en: (n) => [`${n} is open again`, 'Your shop is back in search and takes bookings as before'] });
+    await tx`select shop.notify_team(${s.id}, 'system', ${title}, ${line}, '/partner/#/overview', false)`;
   };
 }

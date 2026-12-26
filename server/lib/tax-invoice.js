@@ -32,6 +32,28 @@ export const buyerOf = (t) => ({ type: t.buyerType, name: t.buyerName, taxId: t.
 /** the request in use of a booking, all of it (the traveller's own, or the shop's owner and managers) */
 export const requestOf = async (tx, bookingId) => (await tx`
   select t.*, t.issued_on::text as issued_on from booking.tax_invoices t where t.booking_id = ${bookingId} and t.archived_at is null`)[0] ?? null;
+/** the papers asked for after that one was issued, each for extensions alone (0099), oldest first: at most the last is not issued yet */
+export const laterOf = (tx, bookingId) => tx`
+  select t.*, t.issued_on::text as issued_on from booking.tax_invoices t where t.later_booking_id = ${bookingId} and t.archived_at is null order by t.status <> 'issued', t.created_at`;
+
+const dayTh = (t) => new Date(new Date(t).getTime() + 7 * 36e5).toISOString().slice(0, 10);
+/** the extensions of booking b (bookingDetail) that go on the next paper: agreed to, on none yet, and the shop registered for VAT
+    on the day it said yes → with that day, and can: 'yes' | 'wait' (our team checks the registration) */
+export async function extensionsFor(tx, b) {
+  const out = [];
+  for (const e of b.extension.accepted.filter((x) => !x.onPaper)) {
+    const day = dayTh(e.endedAt), [{ can }] = await tx`select booking.tax_can_on(${b.id}, ${day}::date) as can`;
+    if (can !== 'no') out.push({ ...e, day, can });
+  }
+  return out;
+}
+/** what a request t of booking b is for: ext from extensionsFor, all of the booking too when it is the first (t.bookingId, or no t)
+    → { ext, later, taxCan, minOn }: may the shop issue it (as taxState reads it), and the first day it may carry */
+export async function scopeOf(tx, b, t, moneyOn) {
+  const later = !!t?.laterBookingId, ext = await extensionsFor(tx, b), waits = ext.some((e) => e.can === 'wait');
+  return { ext, later, taxCan: later ? (!ext.length ? 'no' : waits ? 'wait' : 'yes') : b.taxCan === 'yes' && waits ? 'wait' : b.taxCan,
+    minOn: [later ? null : moneyOn, ...ext.map((e) => e.day)].filter(Boolean).sort().at(-1) ?? moneyOn };
+}
 
 /** one at a time: the traveller and the shop both take the booking's row first. Not the request's own: a lock on it obeys the
     rules for changing it, so an issued one would look as if there were none */
@@ -42,35 +64,38 @@ export const holdBooking = (tx, bookingId) => tx`select id from booking.bookings
     dropped and asked again is news too, up to NEWS_A_DAY for a booking: the shop's list has it anyway, its mailbox is not
     there to be filled. The caller holds the booking (holdBooking), so the shop does not issue it in between */
 export const NEWS_A_DAY = 3;
-export async function saveRequest(tx, b, v) {
-  const [old] = await tx`select id, status from booking.tax_invoices where booking_id = ${b.id} and archived_at is null`;
-  if (old?.status === 'issued') fail(409, 'tax_invoice_issued');
+export async function saveRequest(tx, b, v, { later = false } = {}) {
+  const [first] = await tx`select id, status from booking.tax_invoices where booking_id = ${b.id} and archived_at is null`;
+  if (!later && first?.status === 'issued') fail(409, 'tax_invoice_issued');
+  if (later && (first?.status !== 'issued' || !b.ext.length)) fail(409, 'tax_invoice_nothing_new');   // until the first is issued an extension goes on it
+  const [old] = later ? await tx`select id, status from booking.tax_invoices where later_booking_id = ${b.id} and archived_at is null and status <> 'issued'` : [first];
+  const own = later ? tx`later_booking_id` : tx`booking_id`, saved = async () => (later ? (await laterOf(tx, b.id)).at(-1) : requestOf(tx, b.id));
   if (old) {
     const at = taxState(old.status, b);
     if (at === 'gone') fail(409, 'tax_invoice_closed');
     if (at === 'unable') fail(409, 'tax_invoice_unable');
     await tx`update booking.tax_invoices set ${tx(columnsOf(v))}, status = 'requested', fix_reason = null, requested_at = now() where id = ${old.id}`;
-    return { row: await requestOf(tx, b.id), news: old.status === 'fix' ? 'corrected' : null };
+    return { row: await saved(), news: old.status === 'fix' ? 'corrected' : null };
   }
   const [{ ok }] = await tx`select shop.vat_registered(${b.shopId}) as ok`;
   if (!ok) fail(409, 'tax_invoice_unavailable');
   if (b.taxCan === 'no') fail(409, 'tax_invoice_unable');   // registered now, but not on the day it was paid
   if (!mayAskTax(b)) fail(409, 'tax_invoice_closed');
-  await tx`insert into booking.tax_invoices ${tx({ shopId: b.shopId, bookingId: b.id, ...columnsOf(v) })}`;
-  const [{ asked }] = await tx`select count(*)::int as asked from booking.tax_invoices where booking_id = ${b.id} and created_at > now() - interval '1 day'`;   // the dropped ones too
-  return { row: await requestOf(tx, b.id), news: asked > NEWS_A_DAY ? null : 'asked' };
+  await tx`insert into booking.tax_invoices ${tx({ shopId: b.shopId, [later ? 'laterBookingId' : 'bookingId']: b.id, ...columnsOf(v) })}`;
+  const [{ asked }] = await tx`select count(*)::int as asked from booking.tax_invoices where ${own} = ${b.id} and created_at > now() - interval '1 day'`;   // the dropped ones too
+  return { row: await saved(), news: asked > NEWS_A_DAY ? null : 'asked' };
 }
 
 /* closing a request takes the buyer's details out of the row: nothing needs them any more */
 export const wiped = (tx) => tx`status = 'requested', fix_reason = null, archived_at = now(), buyer_name = null, buyer_tax_id = null, house_no = null, moo = null, building = null,
   soi = null, road = null, subdistrict = null, district = null, province = null, postcode = null, email = null`;
 /** requests never issued, 90 days after the booking was cancelled or the bikes were back (or due back, when the shop never
-    said they were): the buyer's details go (server/reminders.js, on the worker) */
+    said they were; of added days that never began, after its rental was), and one never paid for from the day it was made (0088): the buyer's details go (server/reminders.js, on the worker) */
 export const KEEP_DAYS = 90;
 export const clearOldRequests = (tx, days = KEEP_DAYS) => tx`
   update booking.tax_invoices t set ${wiped(tx)} from booking.bookings b
-   where b.id = t.booking_id and t.archived_at is null and t.status <> 'issued'
-     and coalesce(b.cancelled_at, b.no_show_at, b.returned_at, b.return_at) < now() - make_interval(days => ${days})
+   where b.id = coalesce(t.booking_id, t.later_booking_id) and t.archived_at is null and t.status <> 'issued'
+     and coalesce(case when b.unconfirmed then b.created_at end, b.cancelled_at, b.no_show_at, b.returned_at, (select r.returned_at from booking.bookings r where r.id = b.rental_id), b.return_at) < now() - make_interval(days => ${days})
   returning t.id`;
 
 /* ---------- the paper ---------- */
@@ -80,13 +105,21 @@ export const linesOf = (b) => paperLines([
   ...b.addons.filter((a) => Number(a.lineAmount) > 0).map((a) => ({ kind: 'addon', name: a.name, qty: 1, price: Number(a.lineAmount), amount: Number(a.lineAmount) })),
 ], Number(b.packageDiscount) || 0, Number(b.totalAmount));
 /** the seller, the lines and the payment as they are now: shown before it is issued, and kept in it from then on */
-export const paperOf = (b, { seller, moneyOn }) => ({
-  ref: b.refNo, shopName: b.shopName, seller: seller ?? null, ...linesOf(b),
-  period: { from: b.pickAt, to: b.returnAt, days: b.rentalDays }, paid: { by: b.paymentMode === 'pay_now' ? 'online' : 'shop', on: moneyOn ?? null }, deposit: Number(b.depositAmount) || 0,
-});
+export function paperOf(b, { seller, moneyOn, ext = [], later = false }) {
+  /* an extension's lines say the days they are for; its price per unit is the booked price per day × those days */
+  const more = ext.flatMap((e) => e.lines.map((l) => ({ kind: `${l.kind}_more`, name: l.name, qty: l.qty, price: l.perDay * e.days, amount: l.amount, period: { from: e.fromAt, to: e.returnAt, days: e.days } })));
+  const own = later ? { items: [], discount: 0 } : linesOf(b), sum = (k) => ext.reduce((n, e) => n + Number(e[k]), 0), until = ext.at(-1)?.returnAt ?? b.extension.returnWas ?? b.ownEnd ?? b.returnAt;
+  return {
+    ref: b.refNo, shopName: b.shopName, seller: seller ?? null, items: [...own.items, ...more], discount: own.discount, total: (later ? 0 : Number(b.totalAmount)) + sum('totalAmount'),
+    period: later ? { from: ext[0]?.fromAt ?? b.returnAt, to: until, days: sum('days') } : { from: b.pickAt, to: until, days: b.rentalDays + sum('days') },
+    paid: later ? { by: 'shop', on: ext.at(-1)?.day ?? null } : { by: b.paymentMode === 'pay_now' ? 'online' : 'shop', on: moneyOn ?? null }, deposit: later ? 0 : Number(b.depositAmount) || 0,
+    ...(ext.length && !later && { booked: { from: b.pickAt, to: ext[0].fromAt, days: b.rentalDays } }),   // the booking's own lines are for these days, not the whole period
+    ...(ext.length && { extensions: ext.map((e) => e.id) }),   // the database ties each to the one paper it is on (0099)
+  };
+}
 /** a request → what src/tax-doc.js draws · paper: its own snapshot once issued, else paperOf */
 export function docOf(t, paper) {
-  const p = t.status === 'issued' ? t.snapshot : paper, total = t.status === 'issued' ? t.totalAmount : paper.total;
+  const { extensions, ...p } = t.status === 'issued' ? t.snapshot : paper, total = t.status === 'issued' ? t.totalAmount : paper.total;
   return { ...p, total, ...(t.status === 'issued' ? { base: t.baseAmount, vat: t.vatAmount } : splitVat(total)), buyer: buyerOf(t),
     docNo: t.docNo, issuedOn: t.issuedOn, issued: t.status === 'issued', source: t.source, file: t.fileKey ? { name: t.fileName, size: t.fileSize } : null };
 }

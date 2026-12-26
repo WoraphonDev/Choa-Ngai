@@ -9,7 +9,9 @@ import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { adm, when, day, pager, problem, askReason, who } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
+import { inDays } from '../../../pay-words.js';
 import { choiceName } from '../../../data/choices.js';
+import { withShopWord } from '../../../data/shop-word.js';
 
 const STATUS = { pending: ['รอตรวจ', 'accent'], published: ['ขายอยู่', 'good'], rejected: ['ไม่ผ่าน', ''], paused: ['ร้านพักขาย', 'warn'] };
 const RULES = 'ผ่านเมื่อเป็นทริปจริงที่ถูกกฎหมาย (เรือและดำน้ำต้องเป็นผู้ประกอบการที่มีใบอนุญาต) ราคาเป็นราคาจริงทั้งหมด ค่าใช้จ่ายวันเดินทางระบุใน "ไม่รวม" และข้อความกับรูปตรงกับทริป';
@@ -31,7 +33,7 @@ const itemHTML = (t) => `<li class="gk-card cn-adm__item cn-tourcheck" data-id="
     <div><dt>จุดนัดพบ</dt><dd>${esc(t.meetingPointTh)}${t.pickup ? ` · รับจากที่พัก${t.pickupNoteTh ? ` (${esc(t.pickupNoteTh)})` : ''}` : ''}</dd></div>
     ${t.includesTh ? `<div><dt>รวม</dt><dd>${esc(t.includesTh)}</dd></div>` : ''}
     <div><dt>ไม่รวม</dt><dd>${t.excludesTh ? esc(t.excludesTh) : '<span class="cn-muted">ไม่ได้ระบุ</span>'}</dd></div>
-    <div><dt>ยกเลิกฟรี</dt><dd>${t.cancelHours ? `ก่อนออก ${t.cancelHours} ชม.` : 'ถึงเวลาออก'}</dd></div>
+    <div><dt>ยกเลิกฟรี</dt><dd>${t.cancelHours ? inDays(`ก่อนออก ${t.cancelHours} ชม.`) : 'ถึงเวลาออก'}</dd></div>
     ${t.itinerary?.length ? `<div><dt>กำหนดการ</dt><dd>${t.itinerary.map((x) => `${x.time ? `${esc(x.time)} ` : ''}${esc(x.th)}`).join('<br>')}</dd></div>` : ''}
   </dl>
   ${t.reviewNote ? `<p class="cn-adm__note">${icon('chat')}<span><b>ข้อความถึงร้าน</b> ${esc(t.reviewNote)}</span></p>` : ''}
@@ -86,8 +88,8 @@ export default {
       const li = b.closest('[data-id]'), t = p.rows.find((x) => x.id === li.dataset.id); if (!t) return;
       let body;
       if (b.matches('[data-publish]')) {
-        if (kind === 'packages') { if (!(await confirm({ title: 'เผยแพร่แพ็กเกจนี้?', body: `${pkgTitle(t)} ขึ้นในหน้ากิจกรรมและหน้าร้าน ${t.shop} ทันที`, ok: 'เผยแพร่', cancel: 'ยังก่อน', anchor: b }))) return; }
-        else if (!(await confirm({ title: 'เผยแพร่ทริปนี้?', body: `${t.titleTh} ขึ้นในคู่มือจุดหมาย หน้าร้าน ${t.shop} และตอนลูกค้าจองรถทันที`, ok: 'เผยแพร่', anchor: b }))) return;
+        if (kind === 'packages') { if (!(await confirm({ title: 'เผยแพร่แพ็กเกจนี้?', body: `${pkgTitle(t)} ขึ้นในหน้ากิจกรรมและหน้า${withShopWord(t.shop, ' ')} ทันที`, ok: 'เผยแพร่', cancel: 'ยังก่อน', anchor: b }))) return; }
+        else if (!(await confirm({ title: 'เผยแพร่ทริปนี้?', body: `${t.titleTh} ขึ้นในคู่มือจุดหมาย หน้า${withShopWord(t.shop, ' ')} และตอนลูกค้าจองรถทันที`, ok: 'เผยแพร่', anchor: b }))) return;
         body = { decision: 'published' };
       } else {
         const off = t.status !== 'pending', what = kind === 'packages' ? 'แพ็กเกจ' : 'ทริป';

@@ -10,14 +10,18 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { icon, esc, BRAND, LOCALE, bikesText } from '../../../ui.js';
+import { icon, esc, BRAND, bikesText } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { CITIES } from '../../../data/catalog.js';
 import { linkTo } from '../../shell.js';
-import { COMMISSION } from '../../../config.js';
+import { SETTINGS } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
+import { thaiDate } from '../../../thai-time.js';
 
-const rate = () => `${Math.round(COMMISSION * 100)}%`;   // a new shop's rate, from the back office (config.js commission.rate)
+/* a new shop's own rate, from the back office (ค่าคอมของร้านใหม่, 0085): not commission.rate, which the older shops go by. 0: none.
+   What the traveller pays the site beside it is not the shop's to see: no rate, no amount (KickRent 3.4) */
+const newRate = () => SETTINGS['new_shop.commission_rate'];
+const rate = () => `${+(newRate() * 100).toFixed(2)}%`;
 
 const STATUS = {
   new: [T('ส่งใบสมัครแล้ว รอทีมโทรกลับ'), T('ทีมพาร์ตเนอร์จะโทรหาเบอร์ที่ให้ไว้ภายใน 1 วันทำการ เพื่อนัดตรวจร้าน')],
@@ -25,13 +29,13 @@ const STATUS = {
   needs_fix: [T('ทีมงานขอให้แก้ใบสมัครอีกนิด'), T('แก้ตามรายการด้านล่าง แล้วกดส่งใบสมัครอีกครั้ง')],
   rejected: [T('ใบสมัครครั้งก่อนยังไม่ผ่าน'), T('ทีมงานจะโทรแจ้งเหตุผล แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง')],
 };
-const when = (d) => new Date(d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+const when = (d) => thaiDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
 const cityName = (id) => { const c = CITIES.find((x) => x.id === id); return (LANG === 'th' ? c?.name : c?.en || c?.name) || id; };
 
 const PERKS = [
-  ['moto', T('ลูกค้าจากทั่วโลก'), T('นักเดินทางค้นหาและจองรถของร้านบน{brand} ได้ทั้งภาษาไทยและอังกฤษ', { brand: BRAND })],
+  ['moto', T('ลูกค้าจากทั่วโลก'), T('นักเดินทางค้นหาและจองรถของร้านบน {brand} ได้ทั้งภาษาไทยและอังกฤษ', { brand: BRAND })],
   ['calendar', T('จัดการการจองบนมือถือ'), T('ดูรับรถ คืนรถวันนี้ ส่งมอบรถ และตอบข้อความลูกค้าได้ในที่เดียว')],
-  ['refresh', T('เชื่อมต่อระบบหลังร้าน (PMS)'), T('ใช้ระบบเดิมของร้านได้ จำนวนรถว่างอัปเดตให้เอง ลดการจองซ้อน')],
+  ...(store.pmsOpen() ? [['refresh', T('เชื่อมต่อระบบหลังร้าน (PMS)'), T('ใช้ระบบเดิมของร้านได้ จำนวนรถว่างอัปเดตให้เอง ลดการจองซ้อน')]] : []),
   ['star', T('รีวิวจากลูกค้าจริง'), T('เฉพาะลูกค้าที่จองและคืนรถแล้วเท่านั้นที่รีวิวได้')],
 ];
 const STEPS = [
@@ -59,7 +63,7 @@ const formHTML = (me) => `<form class="gk-card cn-join__form" data-join novalida
 
 /* ---------- the papers (0021): kind, title, hint, required ---------- */
 const DOCS = [
-  ['id', T('บัตรประชาชนเจ้าของร้าน'), T('หน้าบัตร ชัดทุกตัวอักษร · ขีดคร่อม "ใช้สมัครร้านกับ{brand}เท่านั้น"', { brand: BRAND }), true],
+  ['id', T('บัตรประชาชนเจ้าของร้าน'), T('หน้าบัตร ชัดทุกตัวอักษร · ขีดคร่อม "ใช้สมัครร้านกับ {brand} เท่านั้น"', { brand: BRAND }), true],
   ['business', T('ทะเบียนพาณิชย์ หรือหนังสือรับรองบริษัท'), T('ชื่อร้านหรือบริษัทตรงกับใบสมัคร'), true],
   ['insurance', T('ตัวอย่างประกันภัยรถ (พ.ร.บ. หรือประกันชั้น 1)'), T('อย่างน้อย 1 คันจากรถที่จะให้เช่า'), false],
 ];
@@ -74,7 +78,7 @@ const SAY = { not_a_document: T('ไฟล์นี้ไม่ใช่ JPG, PN
   type: T('ใช้ได้เฉพาะไฟล์ JPG, PNG หรือ PDF'), size: T('ไฟล์ใหญ่เกิน 10 MB') };
 const FINAL = new Set(['not_a_document', 'file_too_large', 'empty_file', 'application_closed', 'too_many_uploads', 'unknown_application', 'invalid']);
 const sayErr = (e) => SAY[e?.code] || errorText(e) || T('ส่งไฟล์ไม่สำเร็จ ลองอีกครั้ง');
-const at = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const at = (d) => thaiDate(d, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /** the line on top: where the application is, and whether the required papers are in */
 const statusLine = (a, d) => {
@@ -113,10 +117,11 @@ const fixHTML = (a) => `<div class="cn-join__fix">
       ${C.btn(T('ส่งใบสมัครอีกครั้ง'), { variant: 'primary', block: true, type: 'submit', icon: 'send' })}
     </form></div>`;
 /* turned down (0058): the reasons the team picked, and its message */
-const rejectedHTML = (a) => (a?.rejectReasons?.length || a?.reviewMessage
+const rejectedHTML = (a) => (a?.expired ? `<div class="cn-busy" data-expired>${icon('info')}<span><b>${T('เลยกำหนดแก้แล้ว')}</b> ${a.fixDueAt ? T('ใบสมัครของ {shop} ต้องแก้ภายใน {date}', { shop: esc(a.shopName), date: when(a.fixDueAt) }) : ''}
+      ${a.fixItems?.length ? `<br>${T('สิ่งที่ต้องแก้')}<ul class="cn-join__why">${a.fixItems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<br>'}${a.reviewMessage ? `<small>${esc(a.reviewMessage)}</small><br>` : ''}${T('ส่งใบสมัครใหม่ได้ด้านล่าง')}</span></div>`
+  : a?.rejectReasons?.length || a?.reviewMessage
   ? `<div class="cn-busy">${icon('info')}<span><b>${STATUS.rejected[0]}</b>${a.rejectReasons?.length ? `<br>${T('เหตุผลจากทีมงาน')}<ul class="cn-join__why">${a.rejectReasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${a.reviewMessage ? `<small>${esc(a.reviewMessage)}</small><br>` : ''}${T('แก้ไขแล้วส่งใบสมัครใหม่ได้ด้านล่าง')}</span></div>`
-  : a?.expired ? `<p class="cn-busy">${icon('info')}<span><b>${T('ใบสมัครครั้งก่อนเลยกำหนดแก้แล้ว')}</b> ${T('ส่งใบสมัครใหม่ได้ด้านล่าง')}</span></p>`
   : `<p class="cn-busy">${icon('info')}<span><b>${STATUS.rejected[0]}</b> ${STATUS.rejected[1]}</span></p>`);
 
 const statusHTML = (a, d) => `<section class="gk-card cn-join__form">
@@ -133,7 +138,8 @@ const statusHTML = (a, d) => `<section class="gk-card cn-join__form">
   </section>`;
 
 const sideHTML = () => `<aside class="cn-join__side">
-    <div class="cn-join__price"><b>${rate()}</b><span>${T('ค่าคอมมิชชันต่อการจองที่เกิดขึ้นจริงเท่านั้น<br>ไม่มีค่าแรกเข้า ไม่มีค่ารายเดือน')}</span></div>
+    <div class="cn-join__price">${newRate() ? `<b>${rate()}</b><span>${T('ค่าคอมมิชชันต่อการจองที่เกิดขึ้นจริงเท่านั้น<br>ไม่มีค่าแรกเข้า ไม่มีค่ารายเดือน')}</span>`
+    : `<b>${T('ฟรี')}</b><span>${T('ไม่มีค่าแรกเข้า ค่ารายเดือน และค่าคอมมิชชัน<br>ร้านได้ค่าเช่าเต็มราคาที่ตั้ง ลูกค้าจ่ายค่าจองให้เว็บเอง')}</span>`}</div>
     <h3 class="cn-h4">${T('ร้านได้อะไร')}</h3>
     <ul class="cn-join__perks">${PERKS.map(([ic, h, p]) => `<li>${icon(ic)}<span><b>${h}</b><small>${p}</small></span></li>`).join('')}</ul>
     <h3 class="cn-h4">${T('ขั้นตอน')}</h3>
@@ -232,7 +238,7 @@ const bindInvites = (root) => root.addEventListener('click', async (e) => {
 });
 
 export default {
-  head: () => ({ eyebrow: T('สำหรับร้านเช่ารถ'), title: T('ลงทะเบียนร้านเช่ากับ{brand}', { brand: BRAND }), sub: T('ไม่มีค่าแรกเข้า จ่ายค่าคอมมิชชัน {pct} เมื่อมีการจองที่เกิดขึ้นจริงเท่านั้น', { pct: esc(rate()) }) }),
+  head: () => ({ eyebrow: T('สำหรับร้านเช่ารถ'), title: T('ลงทะเบียนร้านเช่ากับ {brand}', { brand: BRAND }), sub: newRate() ? T('ไม่มีค่าแรกเข้า จ่ายค่าคอมมิชชัน {pct} เมื่อมีการจองที่เกิดขึ้นจริงเท่านั้น', { pct: esc(rate()) }) : T('ไม่มีค่าแรกเข้า ค่ารายเดือน และค่าคอมมิชชัน ร้านได้ค่าเช่าเต็มราคาที่ตั้ง') }),
   body: () => {
     if (store.remote && store.me()?.shops?.length) {
       return C.empty('store', T('บัญชีนี้มีร้านกับเราแล้ว'), `${esc(store.me().shops[0].nameTh)}`, `<a class="gk-btn gk-btn--primary" href="#/overview">${T('ไปที่ร้านของคุณ')}</a>`);
@@ -287,7 +293,7 @@ export default {
         } catch (err) {
           b.disabled = false;
           if (err.code === 'already_applied') { toast(T('บัญชีนี้ส่งใบสมัครไว้แล้ว'), { warn: true }); draw(); return; }
-          toast(T('ส่งใบสมัครไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(errorText(err) || T('ส่งใบสมัครไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
         }
       });
     };

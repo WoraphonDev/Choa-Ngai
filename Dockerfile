@@ -1,4 +1,4 @@
-# The image for both servers of เช่าง่าย (deploy/README.md): the main API (customer and shop sites) and the back office
+# The image for both servers of KickRent (deploy/README.md): the main API (customer and shop sites) and the back office
 # API, plus the built web pages that Caddy serves. One image, two commands (deploy/docker-compose.yml).
 #   docker build --build-arg VITE_SITE_URL=https://example.com --build-arg UPLOAD_PUBLIC_URL=https://img.example.com -t chounngang .
 # VITE_SITE_URL: the main site's address, for the back office's link to it (it lives on its own admin. domain).

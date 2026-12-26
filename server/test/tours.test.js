@@ -12,7 +12,7 @@ import { render } from '../messages.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
-const TEMPLATE = () => '<!doctype html><html lang="th"><head><title>เช่าง่าย</title></head><body><div id="app"></div></body></html>';
+const TEMPLATE = () => '<!doctype html><html lang="th"><head><title>KickRent</title></head><body><div id="app"></div></body></html>';
 const thDay = (n) => new Date(Date.now() + 7 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 
 describe('trips and activities', { skip: !ok && 'set DATABASE_URL, DATABASE_WORKER_URL and DATABASE_ADMIN_URL' }, () => {
@@ -135,7 +135,11 @@ describe('trips and activities', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     assert.equal((await api(`/tours/cnx/${trip.id}/days?from=${thDay(3)}&to=${thDay(3)}`)).json.days[thDay(3)][0].left, 4);
   });
 
-  it('the shop checks a traveller in, and closes a departure for the weather', async () => {
+  it('the shop checks a traveller in, and closes a departure for the weather', async (t) => {
+    /* the bell is in the account's language, and other files switch this account's: said here, and put back after */
+    const [{ language: was }] = await worker`select language from core.users where email = 'reviewer1@example.com'`;
+    t.after(() => worker`update core.users set language = ${was} where email = 'reviewer1@example.com'`);
+    await worker`update core.users set language = 'en' where email = 'reviewer1@example.com'`;
     const a = (await book({ day: thDay(4), adults: 1 })).json.booking;
     assert.equal((await shopApi(`/tour-bookings/${a.ref}/attended`, { method: 'POST', body: { pin: a.pin } })).json.booking.status, 'attended');
     assert.equal((await api(`/tour-bookings/${a.ref}/cancel`, { token: other, method: 'POST', body: {} })).status, 409);
@@ -150,7 +154,7 @@ describe('trips and activities', { skip: !ok && 'set DATABASE_URL, DATABASE_WORK
     const [mail] = await worker`select payload from sys.outbox where event_type = 'email.tour_cancelled' and aggregate_id = (select id from tour.bookings where ref_no = ${b.ref})`;
     assert.equal(mail.payload.cancelReason, 'คลื่นลมแรง');
     const [bell] = await worker`select title from core.notifications where link = ${`#/tours/booking/${b.ref}`} order by id desc limit 1`;
-    assert.match(bell.title, /ยกเลิกรอบ/);
+    assert.match(bell.title, /^The organiser cancelled /);   // this account reads English, like its email (ลค-10)
     assert.equal((await book({ day: thDay(5), adults: 1 })).status, 409);   // departure_closed
     assert.equal((await shopApi(`/tour-departures/${trip.departures[0].id}/open`, { method: 'POST', body: { day: thDay(5) } })).status, 200);
 

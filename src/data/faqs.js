@@ -11,10 +11,10 @@ export const DEMO_FAQS = [
   "groupCode": "booking",
   "questionTh": "จองแล้วได้รถแน่นอนไหม",
   "questionEn": "Is my bike guaranteed once I book?",
-  "answerTh": "ได้ ทุกการจองยืนยันทันทีจากจำนวนรถว่างของร้าน คุณจะได้หมายเลขการจองและรหัส PIN ไว้แจ้งร้านตอนรับรถ",
-  "answerEn": "Yes. Every booking is confirmed instantly from the shop's live availability. You get a booking number and a PIN to give the shop at pick-up.",
+  "answerTh": "ได้ เมื่อจ่ายค่าจองแล้ว การจองยืนยันทันทีจากจำนวนรถว่างของร้าน ระบบกันรถไว้ให้ {booking.hold_minutes} นาทีระหว่างที่คุณจ่าย แล้วคุณจะได้หมายเลขการจองและรหัส PIN ไว้แจ้งร้านตอนรับรถ ถ้าร้านจัดรถให้ไม่ได้ คุณย้ายไปร้านอื่นได้โดยไม่เสียค่าจองเพิ่ม หรือยกเลิกและได้ค่าจองคืนเต็มจำนวน",
+  "answerEn": "Yes. Once you pay the booking fee, your booking is confirmed at once from the shop's live availability. We hold the bikes for {booking.hold_minutes} minutes while you pay, and then you get a booking number and a PIN to give the shop at pick-up. If the shop can't provide the bike, you can move to another shop with no extra booking fee, or cancel and get the booking fee back in full.",
   "questionZh": "预订后一定有车吗？",
-  "answerZh": "是的。每笔预订都按商家的实时库存即时确认。您会收到预订编号和一个 PIN 码，取车时交给商家。",
+  "answerZh": "是的。支付预订费后，预订会按商家的实时库存立即确认。付款期间我们为您保留车辆 {booking.hold_minutes} 分钟，付款后您会收到预订编号和一个 PIN 码，取车时交给商家。如果商家无法提供车辆，您可以换到其他商家而无需再付预订费，或取消并获得预订费全额退款。",
   "showsWhen": null,
   "sortOrder": 1
  },
@@ -23,10 +23,10 @@ export const DEMO_FAQS = [
   "groupCode": "booking",
   "questionTh": "ราคาที่เห็นรวมอะไรบ้าง",
   "questionEn": "What's included in the price?",
-  "answerTh": "รวมค่าเช่า หมวกกันน็อก 1 ใบ ประกัน พ.ร.บ. ภาษี และค่าธรรมเนียมทั้งหมด ไม่มีค่าธรรมเนียมการจอง เงินมัดจำจ่ายที่ร้านและได้คืนเมื่อคืนรถ",
-  "answerEn": "Includes the rental, one helmet, compulsory insurance, taxes and all fees. No booking fee. The deposit is paid at the shop and refunded when you return the bike.",
+  "answerTh": "รวมค่าเช่า ค่าจอง (รวมค่าธรรมเนียมชำระเงินแล้ว) หมวกกันน็อก 1 ใบ ประกัน พ.ร.บ. และภาษี ค่าจองจ่ายออนไลน์ตอนจอง ค่าเช่าจ่ายที่ร้าน ส่วนเงินมัดจำจ่ายที่ร้านและได้คืนเมื่อคืนรถ",
+  "answerEn": "Includes the rental, the booking fee (payment charges included), one helmet, compulsory insurance and taxes. You pay the booking fee online when you book and the rental at the shop. The deposit is paid at the shop and refunded when you return the bike.",
   "questionZh": "价格包含哪些？",
-  "answerZh": "包含租金、一顶头盔、强制保险、税费及所有费用。无预订手续费。押金在店里支付，还车时退还。",
+  "answerZh": "包含租金、预订费（已含支付手续费）、一顶头盔、强制保险和税费。预订费在预订时在线支付，租金到店支付。押金在店里支付，还车时退还。",
   "showsWhen": null,
   "sortOrder": 2
  },
@@ -59,10 +59,10 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "ต้องจ่ายเงินตอนจองไหม",
   "questionEn": "Do I have to pay when I book?",
-  "answerTh": "แพ็กเกจยืดหยุ่นไม่ต้องจ่ายล่วงหน้า จ่ายที่ร้านตอนรับรถ ส่วนแพ็กเกจราคาพิเศษ (ถูกกว่าตามที่ร้านตั้ง เห็นในหน้าร้าน) ต้องชำระตอนจองและไม่คืนเงิน",
-  "answerEn": "The flexible package needs nothing up front: pay at the shop when you pick up. The special-price package (cheaper by what the shop sets, shown on its page) is paid when you book and is non-refundable",
+  "answerTh": "จ่ายเฉพาะค่าจองตอนจอง เพื่อยืนยันการจอง ส่วนค่าเช่าจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง)",
+  "answerEn": "Only the booking fee, to confirm the booking. You pay the rental at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop).",
   "questionZh": "预订时需要付款吗？",
-  "answerZh": "灵活套餐无需预付，取车时在店里付款。特价套餐（优惠幅度由商家设定，显示在商家页面）在预订时付款，且不可退款。",
+  "answerZh": "预订时只需支付预订费以确认预订。租金在取车时到店支付（现金、银行转账或 PromptPay，直接付给商家）。",
   "showsWhen": "payments_on",
   "sortOrder": 1
  },
@@ -71,10 +71,10 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "ต้องจ่ายเงินตอนจองไหม",
   "questionEn": "Do I have to pay when I book?",
-  "answerTh": "ไม่ต้อง ตอนนี้ทุกการจองจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง) การชำระเงินออนไลน์จะเปิดเร็วๆ นี้",
-  "answerEn": "No. For now every booking is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). Online payment is coming soon.",
+  "answerTh": "จ่ายเฉพาะค่าจองตอนจอง เพื่อยืนยันการจอง ส่วนค่าเช่าจ่ายที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง)",
+  "answerEn": "Only the booking fee, to confirm the booking. You pay the rental at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop).",
   "questionZh": "预订时需要付款吗？",
-  "answerZh": "不需要。目前所有预订都在取车时到店付款（现金、银行转账或 PromptPay，直接付给商家）。在线支付即将推出。",
+  "answerZh": "预订时只需支付预订费以确认预订。租金在取车时到店支付（现金、银行转账或 PromptPay，直接付给商家）。",
   "showsWhen": "payments_off",
   "sortOrder": 2
  },
@@ -83,10 +83,10 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "ยกเลิกฟรีถึงเมื่อไร",
   "questionEn": "Until when can I cancel for free?",
-  "answerTh": "แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถตามที่แต่ละร้านตั้ง เวลาที่แน่นอนและค่าธรรมเนียมหลังจากนั้นแสดงใต้แพ็กเกจในหน้าร้านและในใบยืนยัน",
-  "answerEn": "The flexible package cancels free up to a time each shop sets before pick-up. The exact time, and the fee after it, show under the package on the shop page and in your confirmation",
+  "answerTh": "ยกเลิกฟรีได้จนถึงเวลาที่แต่ละร้านตั้งไว้ก่อนรับรถ และได้ค่าจองคืนเต็มจำนวน เวลาที่แน่นอนแสดงในหน้าร้านและในใบยืนยัน หลังจากนั้นยกเลิกได้แต่ไม่คืนค่าจอง ร้านไม่คิดค่ายกเลิก",
+  "answerEn": "You can cancel for free up to the time each shop sets before pick-up, and the booking fee is refunded in full. The exact time shows on the shop page and in your confirmation. After that you can still cancel, but the booking fee is not refunded. The shop charges no cancellation fee.",
   "questionZh": "最晚什么时候可以免费取消？",
-  "answerZh": "灵活套餐可在取车前商家设定的时间之前免费取消。具体时间及之后的费用，显示在商家页面的套餐下方和您的确认单中。",
+  "answerZh": "在每家商家设定的取车前截止时间之前可以免费取消，预订费全额退还。具体时间显示在商家页面和您的确认单中。之后仍可取消，但预订费不予退还。商家不收取取消费。",
   "showsWhen": null,
   "sortOrder": 3
  },
@@ -95,12 +95,24 @@ export const DEMO_FAQS = [
   "groupCode": "payment",
   "questionTh": "เปลี่ยนวันได้ไหม",
   "questionEn": "Can I change dates?",
-  "answerTh": "ได้ ในหน้าการจองของฉัน เลือก \"เปลี่ยนวันที่\" ระบบจะตรวจรถว่างและคำนวณราคาใหม่ให้ก่อนยืนยัน",
-  "answerEn": "Yes. In My bookings, choose \"Change dates\". We check availability and work out the new price before you confirm.",
+  "answerTh": "ได้ ก่อนรับรถและก่อนหมดเวลายกเลิกฟรี ในหน้าการจองของฉัน เลือก \"เปลี่ยนวันที่\" ระบบจะตรวจรถว่างและบอกราคาใหม่ก่อนยืนยัน ถ้าค่าจองเพิ่ม อาจต้องจ่ายส่วนต่างก่อนวันใหม่มีผล ถ้าค่าจองลดลงโดยไม่ได้ลดจำนวนวัน เลือกได้ว่าจะเปลี่ยนเลยโดยไม่คืนส่วนต่าง หรือยกเลิกแล้วจองใหม่ ถ้าลดจำนวนวัน ให้ยกเลิกแล้วจองใหม่",
+  "answerEn": "Yes, before pick-up and while you can still cancel for free. In My bookings, choose \"Change dates\". We check availability and show the new price before you confirm. If the booking fee goes up, you may need to pay the difference before the new dates apply. If it goes down and you keep as many days, choose: change now without getting the difference back, or cancel and book again. For fewer days, cancel and book again.",
   "questionZh": "可以改日期吗？",
-  "answerZh": "可以。在“我的预订”中选择“更改日期”。我们会先确认是否有车并算出新价格，再由您确认。",
+  "answerZh": "可以，但须在取车前且仍在免费取消期限内。在“我的预订”中选择“更改日期”。我们会先确认是否有车并显示新价格，再由您确认。如果预订费增加，您可能需要先支付差额，新日期才会生效。如果预订费减少而天数没有减少，您可以选择直接改期（差额不退），或取消后重新预订。如果减少天数，请取消后重新预订。",
   "showsWhen": null,
   "sortOrder": 4
+ },
+ {
+  "code": "extend_rental",
+  "groupCode": "payment",
+  "questionTh": "รับรถแล้ว อยากเช่าต่อทำอย่างไร",
+  "questionEn": "Can I keep the bike longer after pick-up?",
+  "answerTh": "ได้ หลังรับรถและก่อนถึงเวลาคืนรถ เปิดหน้าการจองแล้วกด \"ขอเช่าต่อ\" หน้านั้นบอกจำนวนวันต่อฟรีที่เหลือ ซึ่งไม่เสียค่าจองเพิ่ม เมื่อร้านยืนยันแล้ววันคืนรถจะเปลี่ยนทันที ถ้าต่อเกินวันฟรี จ่ายค่าจองเฉพาะวันที่เกินในเว็บ โดยเห็นยอดก่อนกด วันที่เกินยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง ค่าเช่าของวันที่ต่อทั้งหมดจ่ายที่ร้าน",
+  "answerEn": "Yes, after pick-up and before your return time. Open your booking and choose \"Ask for more days\". It shows how many free extra days you have left, with no extra booking fee. Your return time changes as soon as the shop agrees. To go past the free days, you pay a booking fee here for those days only, and you see the amount first. Those days cannot be cancelled or moved, and their booking fee is not refunded. You pay the rental for all the added days at the shop.",
+  "questionZh": "取车后可以续租吗？",
+  "answerZh": "可以，须在取车后、还车时间之前。打开您的预订并选择续租，页面会显示剩余的免费续租天数，这些天数无需再付预订费。商家同意后，还车时间立即更新。如需超出免费天数，只需在网站上为超出的天数支付预订费，付款前会显示金额。超出的天数不能取消或更改日期，预订费不予退还。所有续租天数的租金均在店内支付。",
+  "showsWhen": null,
+  "sortOrder": 5
  },
  {
   "code": "documents",
@@ -177,10 +189,13 @@ export const faqText = (f, lang, k) => (lang === 'th' ? f[`${k}Th`] : (lang === 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const TARGET = /^(https:\/\/\S+|(partner|customer):[A-Za-z0-9/_?=&#.-]*|#\/[A-Za-z0-9/_?=&.-]*)$/;
 
+const filled = (text, settings) => String(text || '').replace(/\{([a-z_]+\.[a-z_.]+)\}/g, (m, key) => (key in settings ? String(settings[key]) : m));
+/** an answer as plain text, for structured data: a link is its words */
+export const answerText = (text, settings = SETTINGS) => filled(text, settings).replace(/\[([^\]\n]{1,80})\]\([^)\s]{1,300}\)/g, '$1').replace(/\s*\n\s*/g, ' ').trim();
+
 /** an answer as HTML: escaped, its links drawn (linkTo for the other apps), settings filled in, a paragraph per blank line */
-export function answerHtml(text, linkTo) {
-  const filled = String(text || '').replace(/\{([a-z_]+\.[a-z_.]+)\}/g, (m, key) => (key in SETTINGS ? String(SETTINGS[key]) : m));
-  return esc(filled).split(/\n{2,}/).map((para) => `<p>${para.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,300})\)/g, (m, words, raw) => {
+export function answerHtml(text, linkTo, settings = SETTINGS) {
+  return esc(filled(text, settings)).split(/\n{2,}/).map((para) => `<p>${para.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,300})\)/g, (m, words, raw) => {
     const to = raw.replace(/&amp;/g, '&');
     if (!TARGET.test(to)) return words;
     const [, app, route] = to.match(/^(partner|customer):(.*)$/) || [];

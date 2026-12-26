@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { fail } from './errors.js';
 import { addDays, diffDays, rentalDays } from './pricing.js';
+import { BOOK_AHEAD_DAYS, MAX_RENTAL_DAYS } from '../../src/data/rental-limits.js';
 
 /** Parse input or answer 422 { error: 'invalid', issues: [{ path, message }] }. */
 export function parse(schema, data) {
@@ -26,7 +27,7 @@ export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
 /* a person's name as others may see it (reviews, the shop's inbox): no invisible or right-to-left control characters,
    no markup, and not passing for the platform's own team (QA L26) */
 const UNSEEN = /[\u0000-\u001f\u007f­​-‏‪-‮⁠-⁩﻿]/g;
-const OURS = /เช่าง่าย|ทีมงาน|แอดมิน|easy\s*rent|chou\s*ngang|\badmin\b|\bsupport\b|\bofficial\b|\bmoderator\b/i;
+const OURS = /เช่าง่าย|ทีมงาน|แอดมิน|easy\s*rent|chou\s*ngang|k[\s._-]*i[\s._-]*c[\s._-]*k[\s._-]*r[\s._-]*e[\s._-]*n[\s._-]*t|คิก[\s._-]*เร[้็]?น[ทต]|\badmin\b|\bsupport\b|\bofficial\b|\bmoderator\b/i;
 export const personName = (max = 100) => z.string().transform((x) => x.replace(UNSEEN, '').replace(/\s+/g, ' ').trim())
   .pipe(z.string().max(max).refine((x) => !/[<>]/.test(x), 'name_not_allowed'));
 /** a name or address a shop types that every visitor then reads (its Thai name, its area, its address): cleaned as a
@@ -60,7 +61,8 @@ export const nowTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(1
     still be ahead (a search for today may show what is free all the same). Pentest round 2, B1 */
 export const period = z.object({ from: day, to: day, pick: time.default('10:00'), drop: time.default('10:00') });
 /** how far ahead a pick-up may be, the longest rental, and so the days of calendar every bike needs (lib/calendar.js) */
-export const BOOK_AHEAD_DAYS = 365, MAX_RENTAL_DAYS = 90, CALENDAR_DAYS = BOOK_AHEAD_DAYS + MAX_RENTAL_DAYS + 1;
+export { BOOK_AHEAD_DAYS, MAX_RENTAL_DAYS };
+export const CALENDAR_DAYS = BOOK_AHEAD_DAYS + MAX_RENTAL_DAYS + 1;
 export function checkPeriod(p, { book = false } = {}) {
   if (p.from < todayTh()) fail(422, 'past_date');
   if (book && p.from === todayTh() && p.pick <= nowTh()) fail(422, 'past_time');

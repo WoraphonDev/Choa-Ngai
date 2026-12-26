@@ -46,7 +46,7 @@ export function mountChargeDrafts(r, { db, as, audit, adminOnly }) {
       const [draft] = await tx`select has_booking_snapshot, booking_count from pay.shop_charge_drafts where id = ${id}`;
       if (!draft) fail(404, 'not_found');
       const rows = await tx`
-        select booking_ref, total_amount, commission_rate, commission_amount
+        select booking_ref, total_amount, commission_rate, commission_amount, plus_base, plus_rate, plus_amount
         from pay.shop_charge_draft_bookings where draft_id = ${id}
         order by booking_ref limit 100 offset ${offset}`;
       return c.json({ ...draft, rows });
@@ -85,14 +85,17 @@ export function mountChargeDrafts(r, { db, as, audit, adminOnly }) {
       if (!draft.shopAddress?.trim()) fail(422, 'missing_shop_billing_address');
       const { issuedOn, number } = await nextInvoiceNumber(tx);
       if (dueOn < issuedOn) fail(422, 'bad_invoice_due_date');
-      const subtotal = draft.commission + draft.advertising;
+      const subtotal = draft.commission + draft.advertising + draft.plusFee;
       const vat = Number((BigInt(subtotal) * BigInt(config.vatBps) + 5000n) / 10000n);
       const commissionLines = await tx`
         select commission_rate as rate, count(*)::int as bookings, sum(total_amount)::bigint as basis,
           sum(commission_amount)::bigint as amount
         from pay.shop_charge_draft_bookings where draft_id = ${id}
         group by commission_rate order by commission_rate`;
-      const pdf = await invoicePdf({ ...draft, commissionLines, subtotal, vat, number, issuedOn, dueOn }, config);
+      const plusLines = await tx`
+        select plus_rate as rate, count(*)::int as bookings, sum(plus_base)::bigint as basis, sum(plus_amount)::bigint as amount
+        from pay.shop_charge_draft_bookings where draft_id = ${id} and plus_rate is not null group by plus_rate order by plus_rate`;
+      const pdf = await invoicePdf({ ...draft, commissionLines, plusLines, subtotal, vat, number, issuedOn, dueOn }, config);
       const [invoice] = await tx`
         insert into pay.shop_invoices (draft_id, shop_id, number, period_month, issued_on, due_on, subtotal, vat, pdf, issued_by)
         values (${id}, ${draft.shopId}, ${number}, ${draft.month + '-01'}, ${issuedOn}, ${dueOn}, ${subtotal}, ${vat}, ${pdf}, ${c.get('userId')})

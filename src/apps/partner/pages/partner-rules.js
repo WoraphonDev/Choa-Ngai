@@ -8,7 +8,8 @@ import { store, MY_SHOP } from '../../../store.js';
 import { MODELS, PLANS, insurancePerDay, cityOf } from '../../../data/catalog.js';
 import { FUEL_POLICIES, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, ruleLines } from '../../../data/rules.js';
 import { icon, esc, baht } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { LANG, T } from '../../../i18n.js';
+import { PAY } from '../../../pay-words.js';
 import { quiet } from '../../../remote.js';
 import { errorText } from '../../../error-words.js';
 
@@ -36,8 +37,8 @@ function formHTML(cur, { online, pctRange, canEdit }) {
     <h2 class="cn-rl__h">${T('แพ็กเกจ')}</h2>
     <div class="gk-card cn-rl__card">
       ${plan('flex', 'calendar', T('ยกเลิกตามเงื่อนไขการยกเลิกของร้าน'))}
-      ${plan('full', 'lock', T('บวกค่าประกันต่อวันตามขนาดรถ (ทีมงานเช่าง่ายตั้ง){eg}', { eg: l ? ` · ${esc(MODELS[l.model].name)} +${baht(insurancePerDay(MODELS[l.model]))}${T('/วัน')}` : '' }))}
-      ${plan('nonref', 'tag', T('ลูกค้าจ่ายออนไลน์ตอนจอง ยกเลิกแล้วไม่คืนเงิน'), `<div class="cn-rl__ex">
+      ${!store.planOpen('full') ? '' : plan('full', 'lock', T('บวกค่าประกันต่อวันตามขนาดรถ (ทีมงาน {brand} ตั้ง){eg}', { eg: l ? ` · ${esc(MODELS[l.model].name)} +${baht(insurancePerDay(MODELS[l.model]))}${T('/วัน')}` : '' }))}
+      ${!store.planOpen('nonref') ? '' : plan('nonref', 'tag', T('ลูกค้าจ่ายออนไลน์ตอนจอง ยกเลิกแล้วไม่คืนเงิน'), `<div class="cn-rl__ex">
           <label class="cn-rl__inline"><span class="cn-muted">${T('ลดจากราคาปกติ')}</span>${num(p.nonrefPct, '%', `name="nonrefPct" min="${pctRange[0]}" max="${pctRange[1]}" step="1" ${lock}`)}<small class="cn-muted">(${pctRange[0]}–${pctRange[1]}%)</small></label>
           <span class="cn-muted" data-eg></span>
           ${online ? '' : `<p class="cn-busy cn-busy--info">${icon('info')}<span>${T('ตอนนี้เว็บยังไม่รับชำระเงินออนไลน์ แพ็กเกจนี้จึงยังไม่แสดงให้ลูกค้า ตั้งไว้ก่อนได้ จะขายเองเมื่อเปิดรับชำระ')}</span></p>`}
@@ -80,7 +81,7 @@ function previewHTML(v, online) {
   const sh = { ...store.shop(MY_SHOP), rules: v.rules }, l = egLine(sh), m = l && MODELS[l.model];
   const bigBikes = sh.fleet.some((x) => (MODELS[x.model]?.cc || 0) >= BIG_BIKE_CC);
   const lines = ruleLines(sh, { city: cityOf(sh.city)?.name || '', bigBikes });
-  const deposit = ['wallet', T('เงินมัดจำ'), T('{amount} ต่อคัน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(sh.deposit) })];
+  const deposit = ['wallet', T('เงินมัดจำ'), sh.deposit ? T('{amount} ต่อคัน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(sh.deposit) }) : PAY[LANG].noneShop];
   const base = l ? l.price * EG_DAYS : 0;
   const plans = [['flex', base, T('จ่ายที่ร้าน')], ...(v.plans.full ? [['full', m ? base + insurancePerDay(m) * EG_DAYS : 0, T('จ่ายที่ร้าน · รวมประกัน')]] : []),
     ...(v.plans.nonref ? [['nonref', Math.round(base * (1 - v.plans.nonrefPct / 100)), online ? T('จ่ายตอนจอง · ถูกกว่า {pct}%', { pct: v.plans.nonrefPct }) : T('ยังไม่แสดง (รอเปิดรับชำระออนไลน์)')]] : [])];
@@ -102,7 +103,7 @@ export default {
     const box = el.querySelector('[data-rules]');
     let gone = false, page = null;
     const q = (s) => box.querySelector(s);
-    const val = (name) => { const x = q(`[name="${name}"]`); return x.value === '' ? null : Number(x.value); };
+    const val = (name) => { const x = q(`[name="${name}"]`); return !x || x.value === '' ? null : Number(x.value); };
     const on = (k) => q(`[data-on="${k}"]`)?.getAttribute('aria-checked') === 'true';
     const segOf = (k) => q(`[data-seg="${k}"] [aria-pressed="true"]`)?.dataset.v;
     const chipsOf = (k) => [...box.querySelectorAll(`[data-chips="${k}"] [aria-pressed="true"]`)].map((b) => b.dataset.v);
@@ -126,9 +127,11 @@ export default {
       q('[data-fullday]').hidden = v.lateFeePerHour == null;
       q('[data-leave-word]').textContent = v.mayLeaveProvince ? T('ได้ แจ้งร้านก่อน') : T('ไม่ได้ ใช้ในจังหวัดเท่านั้น');
       const sh = store.shop(MY_SHOP), l = egLine(sh);
-      q('[data-eg]').innerHTML = l ? T('ตัวอย่าง {model} {n} วัน {was} → {now}', { model: esc(MODELS[l.model].name), n: EG_DAYS,
-        was: `<s>${baht(l.price * EG_DAYS)}</s>`, now: `<b class="cn-rl__now">${baht(Math.round(l.price * EG_DAYS * (1 - (v.plans.nonrefPct || 0) / 100)))}</b>` }) : '';
-      q('[data-plan="nonref"] .cn-rl__ex').hidden = !v.plans.nonref;
+      if (q('[data-plan="nonref"]')) {   // not there while the plan is closed for every shop
+        q('[data-eg]').innerHTML = l ? T('ตัวอย่าง {model} {n} วัน {was} → {now}', { model: esc(MODELS[l.model].name), n: EG_DAYS,
+          was: `<s>${baht(l.price * EG_DAYS)}</s>`, now: `<b class="cn-rl__now">${baht(Math.round(l.price * EG_DAYS * (1 - (v.plans.nonrefPct || 0) / 100)))}</b>` }) : '';
+        q('[data-plan="nonref"] .cn-rl__ex').hidden = !v.plans.nonref;
+      }
       box.querySelector('[data-preview]').innerHTML = previewHTML({ rules: { ...page.rules, ...v, payMethods: v.payMethods.length ? v.payMethods : page.rules.payMethods,
         languages: v.languages.length ? v.languages : page.rules.languages, minAge: v.minAge ?? page.rules.minAge, minAgeBigBike: v.minAgeBigBike ?? page.rules.minAgeBigBike }, plans: v.plans }, page.online);
     };

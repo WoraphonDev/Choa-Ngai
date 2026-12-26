@@ -28,7 +28,7 @@ const rules = {
   'no-dupe-keys': 'error', 'no-dupe-args': 'error', 'no-unreachable': 'error', 'no-const-assign': 'error', 'valid-typeof': 'error', 'no-unsafe-negation': 'error', 'no-self-assign': 'error',
 };
 export default [
-  { ignores: ['dist/', 'node_modules/', 'vendor/', 'output/', 'mockups/', 'docs/', 'uploads/', '.local-db/', 'public/photos/', '**/.vite*/'] },
+  { ignores: ['dist/', 'node_modules/', 'vendor/', 'output/', 'mockups/', 'docs/', 'uploads/', '.local-db/', '.try/', 'public/photos/', '**/.vite*/'] },
   { files: ['**/*.{js,mjs}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node, ...globals.browser } }, linterOptions: { reportUnusedDisableDirectives: 'off' }, rules },
   { files: ['public/*.js'], languageOptions: { sourceType: 'script', globals: globals.browser } },
   { files: ['src/**/*.js'], languageOptions: { globals: { ...globals.browser, process: 'readonly' } }, plugins: { cn: { rules: { 'unescaped-name': unescapedName } } }, rules: { 'cn/unescaped-name': 'error' } },

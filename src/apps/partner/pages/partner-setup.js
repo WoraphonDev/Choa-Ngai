@@ -6,15 +6,16 @@ import * as C from '@gecko-ui-kit/components';
 import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../../store.js';
 import { api, quiet } from '../../../remote.js';
-import { icon, esc, LOCALE, bikesText } from '../../../ui.js';
+import { icon, esc, bikesText } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { errorText } from '../../../error-words.js';
+import { thaiDate } from '../../../thai-time.js';
 
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 const baht = (satang) => Math.round((Number(satang) || 0) / 100);
-const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (d) => thaiDate(d, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const STEPS = { profile: [T('ข้อมูลร้าน'), T('ชื่อร้านภาษาไทยและอังกฤษ ย่าน เบอร์โทร เวลาเปิดปิด')], location: [T('ที่อยู่และตำแหน่งบนแผนที่'), T('ให้นักเดินทางหาร้านเจอ และใช้คำนวณระยะทางในผลค้นหา')],
   bikes: [T('รุ่นรถและราคา'), T('อย่างน้อย 1 รุ่น พร้อมจำนวนคันและราคาต่อวัน')] };
@@ -49,7 +50,7 @@ const profileHTML = (s) => `<form class="gk-card cn-setup__card" data-profile no
   <h2 class="cn-h3">${T('1. ข้อมูลร้าน และ 2. ที่อยู่')}</h2>
   <div class="cn-form__2">
     ${field(T('ชื่อร้าน (ไทย)'), inp('nameTh', s.nameTh, 'required minlength="2" maxlength="150"'))}
-    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, `required maxlength="150" placeholder="${T('เช่น Nimman Wheels')}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;.,()\\-]{1,149}"`), T('ใช้เป็นลิงก์ของร้านด้วย'))}
+    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, `required maxlength="150" placeholder="${T('เช่น Nimman Wheels')}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;.,\\(\\)\\-]{1,149}"`), T('ใช้เป็นลิงก์ของร้านด้วย'))}
     ${field(T('ย่าน'), inp('areaName', s.areaName, `required minlength="2" maxlength="100" placeholder="${T('เช่น นิมมาน, หาดป่าตอง')}"`), T('แสดงใต้ชื่อร้านในผลค้นหา'))}
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
   </div>
@@ -143,9 +144,9 @@ export default {
         try { await call(`/fleet/${encodeURIComponent(li.dataset.model)}`, { method: 'DELETE' }); await load(); } catch (err) { if (!quiet(err)) toast(problem(err), { warn: true }); }
       });
       box.querySelector('[data-submit]').addEventListener('click', async (e) => {
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;   // kept: the event lets go of it once something is awaited (รล-16)
         try { await call('/setup/submit', { method: 'POST' }); toast(T('ส่งให้ทีมตรวจแล้ว'), { icon: 'check' }); await load(); }
-        catch (err) { e.currentTarget.disabled = false; toast(problem(err), { warn: true }); }
+        catch (err) { btn.disabled = false; toast(problem(err), { warn: true }); }
       });
     };
     Promise.all([api('/models').then((r) => { models = r.models; }), load()])

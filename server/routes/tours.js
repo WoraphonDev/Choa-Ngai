@@ -22,16 +22,21 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { withCtx } from '../db.js';
+import { notAPart } from '../lib/rental-parts.js';
 import { fail } from '../lib/errors.js';
 import { needFresh } from '../lib/reauth.js';
 import { body, day, guestName, note as cleanText, parse, phone, ref, slug, time, todayTh, userId, uuid } from '../lib/http.js';
 import { newPin, newRef } from '../lib/pricing.js';
 import { mediaUrl } from '../lib/storage.js';
 import { cleanPhoto, MAX_UPLOAD } from '../lib/images.js';
-import { guestForShop } from '../lib/contact.js';
+import { contactShown, forShop, guestForShop, shopContactOf } from '../lib/contact.js';
+import { MOVED_AWAY } from '../lib/booking-fields.js';
 import { settingsOf } from '../lib/settings.js';
 import { shortName, teamBell } from '../lib/shop-bell.js';
+import { when as whenIn } from '../lib/notify.js';
 import { TOUR_LIMITS as L } from '../../src/data/tours.js';
+import { publicText } from '../lib/shop-text.js';
+import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { mustChoose } from '../lib/choices.js';   // trip categories: catalog.choices 'tour_category' (0062)
 
 const CITY = '[a-z0-9-]{1,60}';
@@ -76,23 +81,32 @@ export const daysOf = (tx, tripId, from, to) => tx`
 const BOOKING_SQL = (tx) => tx`
   select b.*, t.slug as trip_slug, t.title_th, t.title_en, t.category, t.pricing, t.meeting_point_th, t.meeting_point_en, t.duration_minutes, t.photos,
          ci.code as city_code, s.slug as shop_slug, s.name_th as shop_name_th, s.name_en as shop_name_en, s.phone as shop_phone,
+         s.email as shop_email, s.line_contact as shop_line, s.facebook_url as shop_facebook, s.instagram_url as shop_instagram, s.tiktok_url as shop_tiktok,
          to_char(d.start_time, 'HH24:MI') as start, to_char(d.end_time, 'HH24:MI') as end_time, d.label_th, d.label_en,
          (select bb.ref_no from booking.bookings bb where bb.id = b.bike_booking_id) as bike_ref,
-         coalesce((select bb.package_discount > 0 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = b.bike_booking_id and p.trip_id = b.trip_id), false) as in_package   -- the trip of a package (0026), not another trip booked with the bike
+         coalesce((select bb.package_discount > 0 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = b.bike_booking_id and p.trip_id = b.trip_id), false) as in_package,   -- the trip of a package (0026), not another trip booked with the bike
+         coalesce((select bb.moved_to_booking_id is not null and bb.cancel_reason = b.cancel_reason from booking.bookings bb where bb.id = b.bike_booking_id), false) as bike_moved   -- ended with its bike, by the move to another shop
   from tour.bookings b join tour.trips t on t.id = b.trip_id join tour.departures d on d.id = b.departure_id
   join catalog.cities ci on ci.id = t.city_id join shop.shops s on s.id = b.shop_id`;
-const bookingOut = (b, storage, { shop = false } = {}) => ({
+const bookingOut = (b, storage, how = {}) => (how.shop || contactShown(b) ? bookingShape(b, storage, how) : { ...publicText(bookingShape(b, storage, how)), note: b.note });   // not paid for, cancelled, not there: nothing to reach the shop by, as on its page
+const guestOf = (b) => ({ firstName: b.firstName, lastName: b.lastName, email: b.email, phone: b.phone, countryCode: b.countryCode });
+/** what the shop may read of who comes: with their email and phone until a week after the trip, not when it is cancelled or nobody came */
+const tripForShop = (b) => {
+  const x = forShop({ status: b.status === 'attended' ? 'returned' : b.status, unconfirmed: b.unconfirmed, guest: b.status === 'confirmed' ? guestForShop(guestOf(b), b.startAt || b.day) : guestOf(b),
+    returnedAt: b.startAt || b.day, deliveryAddress: b.pickupAddress, specialRequest: b.note });
+  return { guest: x.guest, pickupAddress: x.deliveryAddress, note: x.specialRequest };
+};
+/** why a trip was cancelled, as its organiser reads it: gone with a bike booking moved to another shop, not which shop (lib/booking-fields.js) */
+const reasonForShop = (b, lang = 'th') => (b.bikeMoved ? MOVED_AWAY[lang === 'en' ? 'en' : 'th'] : b.cancelReason);
+const bookingShape = (b, storage, { shop = false } = {}) => ({
   ref: b.refNo, status: b.status, day: typeof b.day === 'string' ? b.day : new Date(b.day).toISOString().slice(0, 10), start: b.start, end: b.endTime, startAt: b.startAt,
   trip: { id: b.tripSlug, city: b.cityCode, category: b.category, pricing: b.pricing, title: { th: b.titleTh, en: b.titleEn || '' },
     meeting: { th: b.meetingPointTh, en: b.meetingPointEn || '' }, minutes: b.durationMinutes, photo: b.photos?.[0] ? mediaUrl(storage, b.photos[0]) : null },
   label: { th: b.labelTh || '', en: b.labelEn || '' },
-  shop: { slug: b.shopSlug, name: { th: b.shopNameTh, en: b.shopNameEn || b.shopNameTh }, phone: b.shopPhone },
+  shop: { slug: b.shopSlug, name: { th: b.shopNameTh, en: b.shopNameEn || b.shopNameTh }, phone: contactShown(b) ? b.shopPhone : null, contact: shopContactOf(b) },   // not before its bike booking is paid (spec 3.5)
   adults: b.adults, children: b.children, units: b.units, adultPrice: Number(b.adultPrice), childPrice: b.childPrice == null ? null : Number(b.childPrice), total: Number(b.totalAmount),
-  /* the shop: email and phone only until a week after the trip (lib/contact.js) */
-  guest: (shop ? guestForShop : (g) => g)({ firstName: b.firstName, lastName: b.lastName, email: b.email, phone: b.phone, countryCode: b.countryCode },
-    b.startAt || b.day),
-  pickupAddress: b.pickupAddress, note: b.note, freeCancelUntil: b.freeCancelUntil, bikeRef: b.bikeRef, inPackage: !!b.inPackage,
-  cancelledAt: b.cancelledAt, cancelledBy: b.cancelledBy, cancelReason: b.cancelReason, attendedAt: b.attendedAt, createdAt: b.createdAt,
+  ...(shop ? tripForShop(b) : { guest: guestOf(b), pickupAddress: b.pickupAddress, note: b.note }), freeCancelUntil: b.freeCancelUntil, bikeRef: b.bikeRef, inPackage: !!b.inPackage,
+  cancelledAt: b.cancelledAt, cancelledBy: b.cancelledBy, cancelReason: shop ? reasonForShop(b) : b.cancelReason, attendedAt: b.attendedAt, createdAt: b.createdAt,
   ...(shop ? { departureId: b.departureId } : {}),
 });
 
@@ -100,12 +114,12 @@ const bookingOut = (b, storage, { shop = false } = {}) => ({
 const mailOf = (b, lang, extra = {}) => {
   const en = lang === 'en';
   return { lang: en ? 'en' : 'th', ref: b.refNo, name: b.firstName, title: (en && b.titleEn) || b.titleTh, category: b.category,
-    shop: { name: (en && b.shopNameEn) || b.shopNameTh, phone: b.shopPhone }, startAt: b.startAt, start: b.start, end: b.endTime,
+    shop: { name: (en && b.shopNameEn) || b.shopNameTh, phone: contactShown(b) ? b.shopPhone : null, contact: shopContactOf(b) }, startAt: b.startAt, start: b.start, end: b.endTime,
     label: (en ? b.labelEn : b.labelTh) || null, meeting: (en && b.meetingPointEn) || b.meetingPointTh, pickupAddress: b.pickupAddress, note: b.note,
     adults: b.adults, children: b.children, pricing: b.pricing, total: Number(b.totalAmount), freeCancelUntil: b.freeCancelUntil,
     cancelledBy: b.cancelledBy, cancelReason: b.cancelReason, ...extra };
 };
-const shopMailExtra = (b) => ({ guest: { name: `${b.firstName} ${b.lastName}`.trim(), email: b.email, phone: b.phone, country: b.countryCode } });
+const shopMailExtra = (b, lang) => { const { guest: g, pickupAddress, note } = tripForShop(b); return { guest: { name: `${b.firstName} ${b.lastName}`.trim(), email: g.email, phone: g.phone, country: b.countryCode }, pickupAddress, note, cancelReason: reasonForShop(b, lang) }; };
 
 /* ---------- what the shop writes ---------- */
 const text = (max) => z.string().trim().max(max).optional().transform((x) => x || null);
@@ -174,10 +188,47 @@ export function partyPrice(t, adults, children = 0) {
   return { units: adults + children, total: adults * Number(t.adultPrice) + children * Number(t.childPrice || 0) };
 }
 
+/** a booked trip told to the traveller (email with its PIN, bell) and to the shop: when it is confirmed, never while the bike
+    booking it came with waits for its payment */
+export async function tellTourBooked(tx, id, pin) {
+  const [b] = await tx`${BOOKING_SQL(tx)} where b.id = ${id}`;
+  const [me] = await tx`select language from core.users where id = ${b.customerId}`;
+  await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+           values ('email.tour_booked', 'tour.bookings', ${id}, ${tx.json({ ...mailOf(b, me?.language, { pin }), to: b.email })})`;
+  const [shop] = await tx`select language from shop.shops where id = ${b.shopId}`;
+  await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_booked', ${tx.json({ ...mailOf(b, shop?.language), ...shopMailExtra(b) })})`;
+  await teamBell(tx, b.shopId, 'booking', `จองทริปใหม่ · ${shortName(b.firstName, b.lastName)}`,
+    `${b.titleTh} · ${when(b.startAt)} · ${b.adults + (b.children || 0)} คน`, '/partner/#/tours/day', { event: 'tour_booked' });
+  const en = me?.language === 'en';
+  await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
+           values (${b.customerId}, 'booking', ${en ? `Trip booked: ${b.titleEn || b.titleTh}` : `จองทริปแล้ว: ${b.titleTh}`},
+                   ${en ? `${whenIn(b.startAt, en)} · ${b.shopNameEn || b.shopNameTh} · Pay the organiser on the day` : `${when(b.startAt)} · ${b.shopNameTh} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${b.customerId})`;
+  return b;
+}
+
+/** The bike booking a trip is booked with, its row held so it is not paid or let go in between: the traveller's own, still
+    on, and rented on the trip's day (bug ลค-12: the first and the last day count). → { id, held } */
+async function bikeFor(tx, uid, refNo, tripDay) {
+  const [b] = await tx`select id, status, unconfirmed, rental_id, to_char(pick_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as from, to_char(return_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as to
+                       from booking.bookings where ref_no = ${refNo} and customer_id = ${uid} for update`;
+  if (!b) fail(404, 'unknown_booking');
+  notAPart(b);   // with the rental's first booking, on any day until the latest return
+  const [{ open }] = b.unconfirmed ? await tx`select booking.hold_open(expires_at) as open from booking.booking_fees where booking_id = ${b.id}` : [{ open: true }];
+  const status = b.status === 'awaiting_payment' && !open ? 'payment_expired' : b.status;
+  if (!['awaiting_payment', 'confirmed', 'picked_up'].includes(status)) fail(409, 'booking_over', { status });
+  if (tripDay < b.from || tripDay > b.to) fail(422, 'trip_outside_rental', { from: b.from, to: b.to });
+  return { id: b.id, held: b.unconfirmed };
+}
+
+/** a trip booking as its traveller reads it, by its id */
+export const tourBookingOut = async (tx, id, storage) => { const [b] = await tx`${BOOKING_SQL(tx)} where b.id = ${id}`; return b ? bookingOut(b, storage) : null; };
+
 /** Book a departure in the caller's transaction (on its own, or with a bike booking: bikeId; a package books both in one):
     the seats for the whole party or nothing (sold_out / departure_closed), the emails and the traveller's bell.
+    held: its bike booking waits for its payment, so this waits with it: the seats are taken, nobody is told, and there is no
+    PIN yet (0088: confirmed or let go together).
     input: { departureId, day, adults, children, guest, pickupAddress, note } → { id, pin, b } */
-export async function insertTourBooking(tx, uid, t, input, { bikeId = null } = {}) {
+export async function insertTourBooking(tx, uid, t, input, { bikeId = null, held = false } = {}) {
   /* blocked by the team (core.customer_blocks, 0055): no trips either, as no bikes (server/routes/customer.js) (QA M7) */
   const [blocked] = await tx`select 1 from core.customer_blocks where user_id = ${uid} and lifted_at is null and archived_at is null`;
   if (blocked) fail(403, 'customer_blocked');
@@ -196,23 +247,15 @@ export async function insertTourBooking(tx, uid, t, input, { bikeId = null } = {
   for (let tries = 0; !id; tries++) {
     try {
       [{ id }] = await tx`insert into tour.bookings (ref_no, pin_hash, trip_id, departure_id, shop_id, customer_id, bike_booking_id, day, start_at, adults, children, units,
-                            adult_price, child_price, total_amount, first_name, last_name, email, phone, country_code, pickup_address, note, free_cancel_until)
+                            adult_price, child_price, total_amount, first_name, last_name, email, phone, country_code, pickup_address, note, free_cancel_until, status, unconfirmed)
         values (${newRef()}, ${hashPin(pin)}, ${t.id}, ${dep.id}, ${t.shopId}, ${uid}, ${bikeId}, ${input.day}, ${startAt}, ${input.adults}, ${input.children || 0}, ${units},
                 ${t.adultPrice}, ${t.childPrice}, ${total}, ${input.guest.firstName}, ${input.guest.lastName}, ${input.guest.email.toLowerCase()}, ${input.guest.phone},
-                ${input.guest.countryCode || null}, ${input.pickupAddress || null}, ${input.note || null}, ${freeUntil}) returning id`;
+                ${input.guest.countryCode || null}, ${input.pickupAddress || null}, ${input.note || null}, ${freeUntil}, ${held ? 'awaiting_payment' : 'confirmed'}, ${held}) returning id`;
     } catch (e) { if (e.code === '23505' && e.constraint_name === 'bookings_ref_no_key' && tries < 3) continue; throw e; }
   }
   await tx`select tour.take_seats(${id})`;   // seats for the whole party, or sold_out / departure_closed
-  const [b] = await tx`${BOOKING_SQL(tx)} where b.id = ${id}`;
-  const [me] = await tx`select language from core.users where id = ${uid}`;
-  await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
-           values ('email.tour_booked', 'tour.bookings', ${id}, ${tx.json({ ...mailOf(b, me?.language, { pin }), to: b.email })})`;
-  const [shop] = await tx`select language from shop.shops where id = ${t.shopId}`;
-  await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_booked', ${tx.json({ ...mailOf(b, shop?.language), ...shopMailExtra(b) })})`;
-  await teamBell(tx, t.shopId, 'booking', `จองทริปใหม่ · ${shortName(b.firstName, b.lastName)}`,
-    `${b.titleTh} · ${when(b.startAt)} · ${b.adults + (b.children || 0)} คน`, '/partner/#/tours/day', { event: 'tour_booked' });
-  await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
-           values (${uid}, 'booking', ${`จองทริปแล้ว: ${b.titleTh}`}, ${`${when(b.startAt)} · ${b.shopNameTh} · จ่ายที่ผู้จัดวันเดินทาง`}, ${`#/tours/booking/${b.refNo}`}, ${uid})`;
+  if (held) { const [b] = await tx`${BOOKING_SQL(tx)} where b.id = ${id}`; return { id, pin: null, b }; }
+  const b = await tellTourBooked(tx, id, pin);
   return { id, pin, b };
 }
 
@@ -242,7 +285,7 @@ export async function cancelPackageTrip(tx, bikeBookingId, { by = 'guest', reaso
     const [{ lang }] = await tx`select tour.customer_language(${id}) as lang`;
     const [shop] = await tx`select language from shop.shops where id = ${b.shopId}`;
     await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_cancelled', 'tour.bookings', ${id}, ${tx.json({ ...mailOf(b, lang, { withBike: true }), to: b.email })})`;
-    await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(b, shop?.language, { withBike: true }), ...shopMailExtra(b) })})`;
+    await tx`select tour.queue_shop_mail(${id}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(b, shop?.language, { withBike: true }), ...shopMailExtra(b, shop?.language) })})`;
   }
   return rows.length;
 }
@@ -261,7 +304,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       order by t.verified_at desc nulls last, t.slug limit 100`;
     /* bookings made in the last 7 days (not cancelled): the activities page's "popular now" (src/apps/customer/pages/activities.js) */
     const week = rows.length ? await tx`select trip_id, count(*)::int as n from tour.bookings
-      where trip_id in ${tx(rows.map((t) => t.id))} and status <> 'cancelled' and created_at > now() - interval '7 days' group by trip_id` : [];
+      where trip_id in ${tx(rows.map((t) => t.id))} and status <> 'cancelled' and not unconfirmed and created_at > now() - interval '7 days' group by trip_id` : [];
     c.header('cache-control', 'public, max-age=60');
     return c.json({ tours: rows.map((t) => ({ ...tripOut(t, storage), bookedWeek: week.find((x) => x.tripId === t.id)?.n || 0 })) });
   }));
@@ -289,20 +332,21 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
   /* ---------- the traveller ---------- */
   r.post('/tour-bookings', async (c) => {
     const uid = userId(c);
-    const input = parse(BookingIn, await body(c));
+    const input = parse(BookingIn, await body(c)), key = keyOf(c);
     const today = todayTh();
     if (input.day < today || input.day > addDays(today, L.ahead)) fail(422, 'bad_day');
     const res = await as(c, async (tx) => {
+      const before = await madeBefore(tx, uid, key, input);   // sent again: the trip booking it made (bug ลค-08)
+      if (before) {
+        const [b] = before.tourBookingId ? await tx`${BOOKING_SQL(tx)} where b.id = ${before.tourBookingId}` : fail(409, 'request_key_used');
+        return c.json({ booking: bookingOut(b, storage) }, 201);
+      }
       const t = await tripBy(tx, input.city, input.trip);
       if (!t) fail(404, 'not_found');
-      let bikeId = null;
-      if (input.bikeRef) {
-        const [bb] = await tx`select id from booking.bookings where ref_no = ${input.bikeRef} and customer_id = ${uid}`;
-        if (!bb) fail(404, 'unknown_booking');
-        bikeId = bb.id;
-      }
-      const { b, pin } = await insertTourBooking(tx, uid, t, input, { bikeId });
-      return c.json({ booking: { ...bookingOut(b, storage), pin }, note: 'pin is shown once here, and in the confirmation email; only its hash is kept' }, 201);
+      const bike = input.bikeRef ? await bikeFor(tx, uid, input.bikeRef, input.day) : null;
+      const { id, b, pin } = await insertTourBooking(tx, uid, t, input, { bikeId: bike?.id ?? null, held: !!bike?.held });
+      await keepKey(tx, uid, key, input, { tourBookingId: id });
+      return c.json({ booking: { ...bookingOut(b, storage), ...(pin && { pin }) }, note: pin ? 'pin is shown once here, and in the confirmation email; only its hash is kept' : 'confirmed, with its PIN and email, when the bike booking is paid' }, 201);
     });
     onQueued();
     return res;
@@ -321,8 +365,19 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
   r.post('/tour-bookings/:ref/cancel', async (c) => {
     const res = await as(c, async (tx) => {
       const reason = parse(z.object({ reason: text(500) }), await c.req.json().catch(() => ({}))).reason;
-      const [b] = await tx`select id, status, free_cancel_until, shop_id from tour.bookings where ref_no = ${parse(ref, c.req.param('ref'))} and customer_id = ${c.get('userId')}`;   // no FOR UPDATE: RLS would hide a booking past cancelling (only confirmed ones may change)
+      const [b] = await tx`select tb.id, tb.status, tb.unconfirmed, tb.free_cancel_until, tb.shop_id, tb.bike_booking_id,
+          exists (select 1 from booking.bookings bb join tour.packages p on p.id = bb.package_id where bb.id = tb.bike_booking_id and p.trip_id = tb.trip_id) as of_package from tour.bookings tb where ref_no = ${parse(ref, c.req.param('ref'))} and customer_id = ${c.get('userId')}`;   // no FOR UPDATE: RLS would hide a booking past cancelling (only confirmed ones may change)
       if (!b) fail(404, 'unknown_booking');
+      if (b.unconfirmed) {   // still waiting with its bike: the seats go back, nobody was told of it so nobody is now
+        /* a package's trip goes with its bike: taking it off alone would change what is being paid for */
+        if (b.status !== 'awaiting_payment' || b.ofPackage) fail(409, 'not_cancellable', { status: b.status });
+        await tx`select id from booking.bookings where id = ${b.bikeBookingId} for update`;   // not while it is being paid or let go
+        const [done] = await tx`update tour.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'guest', cancel_reason = ${reason} where id = ${b.id} and status = 'awaiting_payment' returning id`;
+        if (!done) fail(409, 'not_cancellable');
+        await tx`select tour.release_seats(${b.id})`;
+        const [after] = await tx`${BOOKING_SQL(tx)} where b.id = ${b.id}`;
+        return c.json({ booking: bookingOut(after, storage) });
+      }
       if (b.status !== 'confirmed') fail(409, 'not_cancellable', { status: b.status });
       if (new Date(b.freeCancelUntil) <= new Date()) fail(409, 'too_late_to_cancel');
       const [done] = await tx`update tour.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'guest', cancel_reason = ${reason} where id = ${b.id} and status = 'confirmed' returning id`;
@@ -468,9 +523,9 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       left join tour.departure_days dd on dd.departure_id = d.id and dd.day = ${d}
       where d.shop_id = ${c.get('shopId')} and t.archived_at is null
         and ((d.archived_at is null and t.status in ('published', 'paused') and extract(dow from ${d}::date)::smallint = any (d.weekdays))
-             or exists (select 1 from tour.bookings b where b.departure_id = d.id and b.day = ${d}))
+             or exists (select 1 from tour.bookings b where b.departure_id = d.id and b.day = ${d} and not b.unconfirmed))
       order by d.start_time, t.slug`;
-    const rows = await tx`${BOOKING_SQL(tx)} where b.shop_id = ${c.get('shopId')} and b.day = ${d} order by b.created_at`;
+    const rows = await tx`${BOOKING_SQL(tx)} where b.shop_id = ${c.get('shopId')} and b.day = ${d} and not b.unconfirmed order by b.created_at`;
     return c.json({ day: d, departures: deps.map((x) => ({ id: x.id, trip: x.trip, title: { th: x.titleTh, en: x.titleEn || '' }, pricing: x.pricing, start: x.start, end: x.endTime,
       label: { th: x.labelTh || '', en: x.labelEn || '' }, seats: x.seats, sold: x.sold, closed: !!x.closedAt, closeReason: x.closeReason,
       bookings: rows.filter((b) => b.departureId === x.id).map((b) => bookingOut(b, storage, { shop: true })) })) });
@@ -494,7 +549,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       const { pin } = parse(z.object({ pin: z.string().regex(/^\d{4,8}$/).optional() }), await c.req.json().catch(() => ({})));
       if (pin) { const v = await checkTourPin(c, pin); if (!v.ok) pinError(v, fail); }
       return asShop(c, async (tx) => {
-        const [b] = await tx`select tb.id, tb.status, tb.start_at, t.title_th from tour.bookings tb join tour.trips t on t.id = tb.trip_id
+        const [b] = await tx`select tb.id, tb.status, tb.start_at, t.title_th, t.title_en from tour.bookings tb join tour.trips t on t.id = tb.trip_id
                              where tb.ref_no = ${parse(ref, c.req.param('ref'))} and tb.shop_id = ${c.get('shopId')}`;   // no FOR UPDATE: RLS would hide one already settled
         if (!b) fail(404, 'unknown_booking');
         if (b.status !== 'confirmed') fail(409, 'not_confirmed', { status: b.status });
@@ -502,7 +557,11 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
         const [done] = await tx`update tour.bookings set status = ${status}, ${status === 'attended' ? tx`attended_at` : tx`no_show_at`} = now() where id = ${b.id} and status = 'confirmed' returning id`;
         if (!done) fail(409, 'not_confirmed');
         await audit(tx, c, `tour_booking.${status}`, 'tour.bookings', b.id, { status: 'confirmed' }, { status, pinChecked: !!pin });
-        if (status === 'no_show') await tx`select tour.notify_customer(${b.id}, ${`ผู้จัดบันทึกว่าคุณไม่ได้มา: ${b.titleTh}`}, 'ถ้าไม่ถูกต้อง ติดต่อผู้จัดจากหน้าการจองทริป')`;
+        if (status === 'no_show') {
+          const [{ en }] = await tx`select tour.customer_language(${b.id}) = 'en' as en`;
+          await tx`select tour.notify_customer(${b.id}, ${en ? `The organiser recorded that you didn't come: ${b.titleEn || b.titleTh}` : `ผู้จัดบันทึกว่าคุณไม่ได้มา: ${b.titleTh}`},
+                   ${en ? 'If this is wrong, contact the organiser from your trip booking' : 'ถ้าไม่ถูกต้อง ติดต่อผู้จัดจากหน้าการจองทริป'})`;
+        }
         const [after] = await tx`${BOOKING_SQL(tx)} where b.id = ${b.id}`;
         return c.json({ booking: bookingOut(after, storage, { shop: true }) });
       });
@@ -522,6 +581,7 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
       await tx`insert into tour.departure_days (departure_id, day, shop_id) values (${id}, ${input.day}, ${c.get('shopId')}) on conflict do nothing`;
       const [dd] = await tx`update tour.departure_days set closed_at = now(), close_reason = ${input.reason} where departure_id = ${id} and day = ${input.day} and closed_at is null returning departure_id`;
       if (!dd) fail(409, 'already_closed');
+      await tx`select tour.drop_held(${id}, ${input.day}, ${input.reason})`;   // those waiting for a bike booking's payment, which the shop never sees
       const list = await tx`select id from tour.bookings where departure_id = ${id} and day = ${input.day} and status = 'confirmed' for update`;
       const [shop] = await tx`select language from shop.shops where id = ${c.get('shopId')}`;
       for (const { id: bid } of list) {
@@ -531,7 +591,8 @@ export function tourRoutes(sql, { storage = null, onQueued = () => {} } = {}) {
         const [{ lang }] = await tx`select tour.customer_language(${bid}) as lang`;
         await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.tour_cancelled', 'tour.bookings', ${bid}, ${tx.json({ ...mailOf(b, lang), to: b.email })})`;
         await tx`select tour.queue_shop_mail(${bid}, 'email.shop_tour_cancelled', ${tx.json({ ...mailOf(b, shop?.language), ...shopMailExtra(b) })})`;
-        await tx`select tour.notify_customer(${bid}, ${`ผู้จัดยกเลิกรอบ ${when(b.startAt)}: ${b.titleTh}`}, ${`เหตุผล: ${input.reason} · ไม่มีค่าใช้จ่าย`})`;
+        await tx`select tour.notify_customer(${bid}, ${lang === 'en' ? `The organiser cancelled ${whenIn(b.startAt, true)}: ${b.titleEn || b.titleTh}` : `ผู้จัดยกเลิกรอบ ${when(b.startAt)}: ${b.titleTh}`},
+                 ${lang === 'en' ? `Reason: ${input.reason} · Nothing to pay` : `เหตุผล: ${input.reason} · ไม่มีค่าใช้จ่าย`})`;
       }
       await audit(tx, c, 'tour.departure_close', 'tour.departure_days', `${id}:${input.day}`, null, { cancelled: list.length }, input.reason);
       return c.json({ closed: true, cancelled: list.length });

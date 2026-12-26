@@ -40,7 +40,8 @@ function next(b, t) {
 
 /** the line under the total: what is still to collect, or what happened to the money */
 const moneyNote = (b) => {
-  if (b.status === 'cancelled') return b.fee ? T('ค่ายกเลิก {amount}', { amount: baht(b.fee) }) : T('ยกเลิกฟรี');
+  if (b.status === 'cancelled' && b.movedTo) return T('ย้ายไปร้านอื่น');
+  if (b.status === 'cancelled') return b.fee ? T('ค่ายกเลิก {amount}', { amount: baht(b.fee) }) : T('ไม่มีค่ายกเลิก');
   if (b.status === 'noshow') return T('ลูกค้าไม่มารับรถ');
   if (!b.payAtShop) return T('ชำระแล้วตอนจอง');
   return b.status === 'confirmed' ? T('เก็บที่ร้าน {amount}', { amount: baht(b.payAtShop) }) : T('จ่ายที่ร้าน {amount}', { amount: baht(b.payAtShop) });
@@ -50,18 +51,30 @@ function row(b, t) {
   const [label, tone] = STATUS[b.status] || [b.status, 'plain'];
   const [todo, mark] = next(b, t);
   const flags = [
+    b.ext?.waiting && `<span class="cn-blist__flag is-warn">${icon('calendar')}${T('ขอเช่าต่อ รอตอบ')}</span>`,
     b.guest?.licence === 'none' && `<span class="cn-blist__flag is-warn" title="${T('ลูกค้าแจ้งว่าไม่มีใบขับขี่')}">${icon('alert')}${T('ไม่มีใบขับขี่')}</span>`,
     b.stay && `<span class="cn-blist__flag" title="${esc(b.stay)}">${icon('pin')}${T('ส่งรถถึงที่')}</span>`,
     b.note && `<span class="cn-blist__flag" title="${esc(b.note)}">${icon('chat')}${T('มีคำขอ')}</span>`,
   ].filter(Boolean).join('');
   return `<li><a class="cn-blist__row" href="#/bookings/${esc(b.id)}">
-    <span class="cn-blist__who"><b>${esc(nameOf(b))}</b><small>${esc(b.id)}${b.guest?.country ? ` · ${esc(b.guest.country)}` : ''}</small></span>
+    <span class="cn-blist__who"><b>${esc(nameOf(b))}</b><small>${[b.id, ...(b.parts || []).map((p) => p.id)].map(esc).join(' + ')}${b.guest?.country ? ` · ${esc(b.guest.country)}` : ''}</small></span>
     <span class="cn-blist__what"><b>${esc(bikesOf(b))}</b><small>${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}</small>${flags ? `<span class="cn-blist__flags">${flags}</span>` : ''}</span>
     <span class="cn-blist__state">${C.tag(label, tone)}${todo ? `<small class="${mark}">${todo}</small>` : ''}</span>
-    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}</small></span>
+    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}${b.more ? ` · ${T('ส่วนต่อ {amount}', { amount: baht(b.more) })}` : ''}</small></span>
     ${icon('chevR')}
   </a></li>`;
 }
+
+/* bikes held while a customer pays the booking fee, and those let go in the last days (0088): the shop gets the models, the days
+   and the chat's name, so these open nothing */
+const holdsHTML = (view) => {
+  const list = store.shopHolds().filter((h) => view === 'all' || (view === 'upcoming' && h.status === 'awaiting_payment'));
+  return list.length ? `<section class="cn-blist__day" data-holds><h3 class="cn-h4">${T('รถที่กันไว้ รอลูกค้าจ่ายค่าจอง')}</h3>
+    <ul class="cn-blist">${list.map((h) => `<li><div class="cn-blist__row is-held"><span class="cn-blist__who"><b>${esc(h.name)}</b><small>${h.partOf ? `<a href="#/bookings/${esc(h.partOf)}">${T('เช่าต่อจากการจอง {id}', { id: esc(h.partOf) })}</a>` : T('เห็นชื่อและเบอร์เมื่อลูกค้าจ่ายแล้ว')}</small></span>
+      <span class="cn-blist__what"><b>${h.bikes.map((x) => `${x.quantity} × ${esc(x.modelName)}`).join(', ')}</b><small>${dShort(h.from)} ${hhmm(h.pickAt)} – ${dShort(h.to)} ${hhmm(h.returnAt)} · ${daysText(h.days)}</small></span>
+      <span class="cn-blist__state">${C.tag(...STATUS[h.status])}</span></div></li>`).join('')}</ul></section>` : '';
+};
+const hhmm = (iso) => new Date(new Date(iso).getTime() + 7 * 36e5).toISOString().slice(11, 16);   // Thai time
 
 export default function bookingsPage() {
   const state = (route) => {
@@ -109,13 +122,13 @@ export default function bookingsPage() {
           <div class="cn-blist__views">${C.seg('view', Object.entries(VIEWS).map(([k, v]) => [k, v.label, '', counts[k] || '']), s.view, { size: 'sm' })}</div>
           <label class="cn-blist__search">${icon('search')}<input type="search" name="q" value="${esc(s.q)}" placeholder="${T('ค้นหาชื่อ หมายเลขการจอง เบอร์โทร')}" aria-label="${T('ค้นหาการจอง')}" autocomplete="off"></label>
         </div>
-        <div class="cn-blist__out" aria-live="polite">${listHTML(s)}</div>`;
+        <div class="cn-blist__out" aria-live="polite">${s.q ? '' : holdsHTML(s.view)}${listHTML(s)}</div>`;
     },
 
     mount(el, sub, app, route) {
       const s = state(route), out = el.querySelector('.cn-blist__out');
       const draw = () => {
-        out.innerHTML = listHTML(s);
+        out.innerHTML = (s.q ? '' : holdsHTML(s.view)) + listHTML(s);
         const n = countsNow();   // the tabs keep up with bookings that came in or changed while the page is open
         el.querySelectorAll('.cn-blist__views [data-v]').forEach((b) => {
           let c = b.querySelector('.gk-seg__count');

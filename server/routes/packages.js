@@ -16,7 +16,8 @@ import { fail } from '../lib/errors.js';
 import { body, parse, slug, userId, uuid } from '../lib/http.js';
 import { settingsOf } from '../lib/settings.js';
 import { TRIP_SQL, tripOut, partyPrice } from './tours.js';
-import { PACKAGE_LIMITS as L } from '../../src/data/tours.js';
+import { feeQuoter } from '../lib/booking-fee.js';
+import { PACKAGE_LIMITS as L, packageOff } from '../../src/data/tours.js';
 
 const PACKAGE_SQL = (tx) => tx`
   select p.*, m.code as model, m.name as model_name, s.slug as shop_slug, s.name_th as shop_name_th, s.name_en as shop_name_en,
@@ -45,6 +46,9 @@ const packageOut = (p, trip, storage, { mine = false, counts = null } = {}) => (
     booked: counts?.booked || 0, given: Number(counts?.given || 0) } : {}),
 });
 
+/** the rent of a package at its least, its discount taken off (what the booking fee is on): the card's price has that fee */
+const leastRent = (p) => { const rent = p.perDay * p.minDays; return rent - packageOff(p.off, rent, p.trip.adultPrice, 100); };
+
 /** The package a booking asks for: published, of the shop booked, the trip still on sale, its day within the rental, the
     party priced here. The bike being in the lines and the days being enough are checked where the bikes are priced
     (createBooking). → { pkg, trip, tripTotal } */
@@ -52,7 +56,7 @@ export async function packageForBooking(tx, input) {
   const want = input.package;
   const [pkg] = await tx`${PACKAGE_SQL(tx)} where p.id = ${want.id} and p.status = 'published' and p.archived_at is null`;
   if (!pkg || pkg.shopSlug !== input.shop) fail(404, 'unknown_package');
-  if (want.day < input.from || want.day > input.to) fail(422, 'package_day_outside', { from: input.from, to: input.to });
+  if (want.day && (want.day < input.from || want.day > input.to)) fail(422, 'package_day_outside', { from: input.from, to: input.to });
   const [trip] = await tx`${TRIP_SQL(tx)} where t.id = ${pkg.tripId} and t.status = 'published' and t.archived_at is null`;
   if (!trip) fail(409, 'package_trip_gone');
   const { total } = partyPrice(trip, want.adults, want.children || 0);
@@ -104,7 +108,14 @@ export function packageRoutes(sql, { storage = null } = {}) {
       ${q.city ? tx`and (ci.code = ${q.city} or ci.slug = ${q.city})` : tx``} ${q.shop ? tx`and s.slug = ${q.shop}` : tx``}
       order by p.verified_at desc nulls last, p.created_at desc limit 200`;
     const trips = await tripsOf(tx, rows);
-    return c.json({ packages: rows.filter((p) => p.perDay != null && trips.has(p.tripId)).map((p) => packageOut(p, trips.get(p.tripId), storage)) });
+    const feeAt = await feeQuoter(tx, c.get('userId'));   // one read for them all
+    /* a signed-in traveller's fees are their own (lower where they rented before) */
+    c.header('cache-control', 'no-store'); c.header('vary', 'Cookie, Authorization', { append: true });
+    return c.json({ packages: rows.filter((p) => p.perDay != null && trips.has(p.tripId)).map((p) => {
+      const out = packageOut(p, trips.get(p.tripId), storage);
+      const rent = out.perDay * out.minDays;   // payWas: the bike and the trip booked apart, the fee on the rent as it is then
+      return { ...out, bookingFee: feeAt(p.shopId, leastRent(out)).bookingFee, payWas: feeAt(p.shopId, rent).payTotal + out.trip.adultPrice };
+    }) });
   }));
 
   /* ---------- the shop ---------- */
@@ -130,7 +141,7 @@ export function packageRoutes(sql, { storage = null } = {}) {
     const sid = c.get('shopId');
     const [rows, counts, bikes, trips, settings] = await Promise.all([
       tx`${PACKAGE_SQL(tx)} where p.shop_id = ${sid} and p.archived_at is null and p.status <> 'withdrawn' order by p.created_at desc`,
-      tx`select package_id, count(*) filter (where status <> 'cancelled')::int as booked, coalesce(sum(package_discount) filter (where status <> 'cancelled'), 0)::bigint as given
+      tx`select package_id, count(*) filter (where status <> 'cancelled' and not unconfirmed)::int as booked, coalesce(sum(package_discount) filter (where status <> 'cancelled' and not unconfirmed), 0)::bigint as given
          from booking.bookings where shop_id = ${sid} and package_id is not null group by package_id`,
       tx`select m.code as model, m.name, min(f.base_price_per_day) as per_day, sum(f.units)::int as units from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id
          where f.shop_id = ${sid} and f.archived_at is null group by m.id order by min(f.base_price_per_day), m.name`,

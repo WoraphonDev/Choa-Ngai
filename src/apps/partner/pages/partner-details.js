@@ -7,11 +7,15 @@ import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
+import { PAY } from '../../../pay-words.js';
 import { placeOf, field, inp } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
 import { servicesHTML, mountServices } from './partner-services.js';
 import { errorText } from '../../../error-words.js';
+import { linkTo } from '../../shell.js';
+import { CONTACT_FIELDS } from '../../../data/shop-contact.js';
+import { thaiDate } from '../../../thai-time.js';
 
 /** the city in the page's language: "Address (Chiang Mai)" on the English page, not "(เชียงใหม่)" (QA L33) */
 const cityOf = (s) => (LANG === 'th' ? s.cityName : s.cityNameEn || s.cityName);
@@ -19,18 +23,26 @@ const cityOf = (s) => (LANG === 'th' ? s.cityName : s.cityNameEn || s.cityName);
 const shopId = () => store.me()?.shops?.[0]?.shopId;
 const call = (path, opts = {}) => api(`/partner${path}`, { ...opts, shop: shopId() });
 const baht = (satang) => Math.round((Number(satang) || 0) / 100);
-const when = (d) => new Date(d).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const when = (d) => thaiDate(d, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const SAY = { latin: T('ชื่อภาษาอังกฤษใช้ตัวอักษรอังกฤษ ตัวเลข และ - & . , ( ) เท่านั้น'), close_before_open: T('เวลาปิดต้องหลังเวลาเปิด'), no_change: T('ยังไม่ได้แก้อะไร'),
   change_pending: T('มีคำขอที่รอทีมงานอยู่แล้ว'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้าน'), shop_pending: T('ร้านยังไม่เปิด แก้ได้ที่หน้าตั้งค่าร้าน') };
 const problem = (e) => SAY[e.code] || SAY[e.body?.issues?.[0]?.message] || (e.body?.issues ? T('ข้อมูลบางช่องไม่ถูกต้อง') : errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'));
 const LABEL = { nameTh: T('ชื่อร้าน (ไทย)'), nameEn: T('ชื่อร้าน (อังกฤษ)'), areaName: T('ย่าน'), address: T('ที่อยู่'), lat: T('ตำแหน่งบนแผนที่') };
 
+const BAD_LINK = { line: T('ใส่ไอดี LINE เช่น @myshop หรือลิงก์ line.me'), facebook: T('ใส่ลิงก์หน้าร้านใน facebook.com'), instagram: T('ใส่ลิงก์หน้าร้านใน instagram.com'), tiktok: T('ใส่ลิงก์หน้าร้านใน tiktok.com') };
+
 const nowHTML = (s) => `<form class="gk-card cn-setup__card" data-now novalidate>
   <h2 class="cn-h3">${T('ติดต่อและมัดจำ')}</h2>
-  <p class="cn-muted">${T('แก้แล้วขึ้นที่หน้าร้านทันที')}</p>
+  <p class="cn-muted">${T('แก้แล้วใช้ทันที ลูกค้าเห็นเบอร์ อีเมล LINE และโซเชียลเมื่อการจองยืนยันแล้ว')}</p>
   <div class="cn-form__2">
     ${field(T('เบอร์โทรร้าน'), inp('phone', s.phone, 'type="tel" required minlength="6" maxlength="30"'))}
     ${field(T('อีเมลร้าน (ไม่บังคับ)'), inp('email', s.email, 'type="email" maxlength="254"'), T('อีเมลการจอง ทริป และภาษีรถส่งไปที่อีเมลนี้ด้วย'))}
+  </div>
+  <div class="cn-form__2">
+    ${field(T('LINE (ไม่บังคับ)'), inp('line', s.line || '', `maxlength="300" autocomplete="off" placeholder="@myshop"`), T('ไอดี หรือลิงก์ line.me'))}
+    ${field(T('Facebook (ไม่บังคับ)'), inp('facebook', s.facebook || '', `maxlength="300" autocomplete="off" placeholder="facebook.com/myshop"`))}
+    ${field(T('Instagram (ไม่บังคับ)'), inp('instagram', s.instagram || '', `maxlength="300" autocomplete="off" placeholder="instagram.com/myshop"`))}
+    ${field(T('TikTok (ไม่บังคับ)'), inp('tiktok', s.tiktok || '', `maxlength="300" autocomplete="off" placeholder="tiktok.com/@myshop"`))}
   </div>
   <div class="cn-form__2">
     ${field(T('มัดจำต่อคัน (บาท)'), inp('deposit', baht(s.depositPerBike), 'type="number" min="0" max="50000" step="100" required inputmode="numeric"'), T('ใช้กับการจองใหม่ การจองเดิมไม่เปลี่ยน'))}
@@ -58,7 +70,7 @@ const askHTML = (s, last) => `<form class="gk-card cn-setup__card" data-ask nova
   ${last?.status === 'rejected' ? `<p class="cn-busy">${icon('info')}<span><b>${T('คำขอล่าสุดยังไม่ผ่าน')}</b> ${esc(last.staffNote || '')}</span></p>` : ''}
   <div class="cn-form__2">
     ${field(T('ชื่อร้าน (ไทย)'), inp('nameTh', s.nameTh, 'required minlength="2" maxlength="150"'))}
-    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,()\\-]{1,149}"'))}
+    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,\\(\\)\\-]{1,149}"'))}
     ${field(T('ย่าน'), inp('areaName', s.areaName, 'required minlength="2" maxlength="100"'))}
   </div>
   ${field(T('ที่อยู่ ({city})', { city: esc(cityOf(s)) }), inp('address', s.address, `minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}
@@ -75,11 +87,10 @@ const sideHTML = (s, ch) => `<section class="gk-card cn-details__preview">
       <span class="cn-muted">${esc([s.areaName, cityOf(s)].filter(Boolean).join(' · '))}</span>
       <dl class="cn-details__facts">
         <dt>${T('เปิด·time')}</dt><dd data-pv="hours"></dd>
-        <dt>${T('โทร')}</dt><dd data-pv="phone"></dd>
         <dt>${T('มัดจำ')}</dt><dd data-pv="deposit"></dd>
       </dl>
       <div class="cn-details__svc"><small class="cn-muted">${T('บริการของร้าน')}</small><div data-pv="services"></div></div>
-      <a class="gk-btn" href="/#/search/${encodeURIComponent(s.slug || '')}" target="_blank" rel="noopener">${icon('external')}<span>${T('เปิดหน้าร้าน')}</span></a>
+      <a class="gk-btn" href="${esc(linkTo('customer', `search/${encodeURIComponent(s.slug || '')}`))}" target="_blank" rel="noopener">${icon('external')}<span>${T('เปิดหน้าร้าน')}</span></a>
     </div>
   </section>
   ${ch ? `<section class="gk-card cn-details__ask">
@@ -109,9 +120,7 @@ export default {
     seen.observe(box.querySelector('[data-photos] [data-grid]'), { childList: true, subtree: true });
     const preview = () => {
       const now = rest.querySelector('[data-now]'); if (!now) return;
-      const v = (n) => now.elements[n]?.value?.trim() || '—';
-      side.querySelector('[data-pv=phone]').textContent = v('phone');
-      side.querySelector('[data-pv=deposit]').textContent = T('฿{n} ต่อคัน', { n: (Number(now.elements.deposit?.value) || 0).toLocaleString(LOCALE) });
+      side.querySelector('[data-pv=deposit]').textContent = Number(now.elements.deposit?.value) ? T('฿{n} ต่อคัน', { n: Number(now.elements.deposit.value).toLocaleString(LOCALE) }) : PAY[LANG].noneShop;
     };
     let hoursText = '';
     const paintHours = () => { const dd = side.querySelector('[data-pv=hours]'); if (dd) dd.textContent = hoursText; };
@@ -130,12 +139,16 @@ export default {
     };
     const bind = (d) => {
       const now = rest.querySelector('[data-now]');
+      now.addEventListener('input', (e) => e.target.setCustomValidity?.(''));
       now.addEventListener('submit', async (e) => {
-        e.preventDefault(); if (!now.reportValidity()) return;
+        e.preventDefault();
+        for (const [k, read] of Object.entries(CONTACT_FIELDS)) now.elements[k].setCustomValidity(read(now.elements[k].value) === null ? BAD_LINK[k] : '');
+        if (!now.reportValidity()) return;
         const v = Object.fromEntries(new FormData(now)), b = now.querySelector('[type=submit]'); b.disabled = true;
         try {
-          await call('/details', { method: 'PUT', body: { phone: v.phone.trim(), email: v.email.trim(),
+          const { shop } = await call('/details', { method: 'PUT', body: { phone: v.phone.trim(), email: v.email.trim(), line: v.line, facebook: v.facebook, instagram: v.instagram, tiktok: v.tiktok,
             depositPerBike: Math.round(Number(v.deposit) * 100), descriptionTh: v.descriptionTh.trim(), descriptionEn: v.descriptionEn.trim(), establishedYear: d.shop.establishedYear ?? null } });
+          for (const k of Object.keys(CONTACT_FIELDS)) now.elements[k].value = shop[k] || '';   // as it is kept: the page's address alone
           toast(T('บันทึกแล้ว ขึ้นที่หน้าร้านแล้ว'), { icon: 'check' });
         } catch (err) { toast(problem(err), { warn: true }); }
         b.disabled = false;

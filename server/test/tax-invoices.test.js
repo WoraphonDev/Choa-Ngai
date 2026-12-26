@@ -16,6 +16,7 @@ import { todayTh } from '../lib/http.js';
 import { TaxInvoiceIn, clearOldRequests, linesOf, suggestNo } from '../lib/tax-invoice.js';
 import { render } from '../messages.js';
 import { defaultWants, rowsFor } from '../routes/partner-services.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -68,11 +69,11 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
   const SHOP = 'doi-bigbike', env = { ...process.env, BOOKING_ONLINE: 'on', STRIPE_BOOKING_MODE: 'test', STRIPE_BOOKING_CHECKOUT_KEY: 'rk_test_x', STRIPE_BOOKING_SHOPS: JSON.stringify({ [SHOP]: 'acct_test' }) };
   let sql, worker, adminDb, auth, app, admin, storage, dir, staffTeam, shopId, line, owner, manager, staff, traveller, other;
   const users = [];
-  const call = async (path, { token, shop, form, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, form, ...init } = {}) => {
     const res = await app.request(`/api${path}`, { ...init, headers: { ...(form ? {} : { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) }, body: form ?? (init.body && JSON.stringify(init.body)) });
     const type = res.headers.get('content-type') || '';
     return { status: res.status, json: type.includes('json') ? await res.json() : null, bytes: type.includes('json') ? null : Buffer.from(await res.arrayBuffer()), headers: res.headers };
-  };
+  });
   const guest = (path, init) => call(path, { token: traveller, ...init });
   const shop = (path, init = {}) => call(`/partner${path}`, { token: owner, shop: shopId, ...init });
   const adm = (path, init = {}) => admin.request(`/api/admin${path}`, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${staffTeam}` }, body: init.body && JSON.stringify(init.body) });
@@ -262,12 +263,12 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
     assert.deepEqual([r.json.state, r.json.fixReason], ['fix', 'tax_id']);
     assert.equal((await mails(b.refNo, 'email.tax_invoice_fix'))[0].payload.to, 'traveller@example.com');
     const [bell] = await worker`select title, link from core.notifications where user_id = ${users[3]} order by created_at desc limit 1`;
-    assert.match(bell.title, /แก้ข้อมูลใบกำกับภาษี/);
+    assert.match(bell.title, /asks you to fix your tax invoice details/);   // this account reads English (ลค-10)
     assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.request.state, 'later');
     assert.equal((await mails(b.refNo, 'email.shop_tax_invoice')).at(-1).payload.corrected, true);
     /* the traveller reads both emails in their own language, though the shop sends them and cannot see their account */
     assert.equal((await mails(b.refNo, 'email.tax_invoice_fix'))[0].payload.lang, 'en');
-    assert.equal((await shop(`/bookings/${b.refNo}`)).json.booking.customerLanguage, null);
+    assert.equal('customerLanguage' in (await shop(`/bookings/${b.refNo}`)).json.booking, false);
     /* changed again while it waits: no second email */
     const n = (await mails(b.refNo, 'email.shop_tax_invoice')).length;
     await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: { ...PERSON, name: 'สมหญิง ใจดี' } });
@@ -351,8 +352,10 @@ describe('tax invoices of bookings', { skip: !ok && 'set DATABASE_URL, DATABASE_
   });
 
   it('cancelled long ago and never issued: the details are cleared', async () => {
-    const b = await booked(COMPANY);
+    const b = await booked(COMPANY), mail = (await open(b)).buyer.email;
+    assert.ok(mail);
     assert.equal((await guest(`/bookings/${b.refNo}/cancel`, { method: 'POST', body: {} })).status, 200);
+    assert.ok(!JSON.stringify(await open(b)).includes(mail), 'no way to reach the traveller of a cancelled booking (0096)');
     assert.equal((await row(b)).state, 'gone');
     assert.equal((await guest(`/bookings/${b.refNo}/tax-invoice`, { method: 'PUT', body: PERSON })).json.error, 'tax_invoice_closed');
     await worker.begin((tx) => clearOldRequests(tx));

@@ -1,6 +1,7 @@
 /* Codex, 2026-12-15. Local configuration check. Never prints secret values or contacts services. */
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { feeProvider } from '../server/lib/holds.js';
 
 /* env values the API reads before a setting the team changes in the back office (server/routes/customer.js): the tests
    raise the booking limits with them (scripts/db/test-api.sh). Set in production, a change under หลังบ้าน ›
@@ -79,6 +80,10 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   else if (template && !/<div id="app">/.test(readFileSync(template, 'utf8'))) errors.push('SITE_TEMPLATE is not a page of this site: it has no <div id="app"> (use the built dist/index.html)');
   /* a shop's PMS address may point inside the VPS only on a developer's machine */
   if (env.PMS_ALLOW_PRIVATE === '1') errors.push('PMS_ALLOW_PRIVATE must be off');
+  /* closed for the launch (server/lib/switches.js, KickRent spec 3.9, 3.11 and 3.14 no. 17): opening any needs work first */
+  for (const key of ['PMS_LINKS', 'SELL_PLANS', 'SHOP_PAYOUTS', 'INVOICE_CHECKOUT']) if (env[key]?.trim()) errors.push(`${key} must not be set: it is not ready for real shops yet`);
+  /* nobody to take the booking fee: the API stops at start (server/lib/holds.js feePaymentsFrom). True of every setting until Beam is in */
+  if (!feeProvider({ ...env, NODE_ENV: 'production' })) errors.push('FEE_PAYMENTS names no payment provider that is ready: bookings cannot be paid, so the API will not start (simulate is for test machines only)');
   if (env.HOST && !['0.0.0.0', '::'].includes(env.HOST.trim())) warnings.push('HOST is set: the API must listen where Caddy reaches it');
   stripe(env, errors, [['STRIPE_CHECKOUT_KEY', 'STRIPE_CHECKOUT_MODE'], ['STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_MODE']]);
   for (const [key, setting] of Object.entries(REPLACES)) {   // 0 or not a number: the API takes the setting

@@ -27,8 +27,10 @@ import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
 import { STRONG, tokenOf, tokensOf } from './admin/session.js';
+import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
+import { BRAND } from '../src/data/brand.js';
 
 /** Dev only: sign in as an existing user by email, no code. Returns the session token for Bearer use too. */
 const devSignIn = (worker) => ({
@@ -116,7 +118,7 @@ const alwaysAsked = (worker, { forShops = false } = {}) => ({
   },
 });
 const twoStep = ({ forShops = false } = {}) => {
-  const p = twoFactor({ issuer: 'เช่าง่าย', allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 },
+  const p = twoFactor({ issuer: BRAND, allowPasswordless: true, backupCodeOptions: { amount: 10, length: 10 },
     /* the shop site's own app and codes (0084): auth."shopTwoFactor" and "user"."shopTwoFactorEnabled" */
     ...(forShops && { schema: { user: { fields: { twoFactorEnabled: 'shopTwoFactorEnabled' } }, twoFactor: { modelName: 'shopTwoFactor' } } }) });
   p.hooks.after = p.hooks.after.map((h) => ({ ...h, matcher: FIRST_STEP(forShops) }));
@@ -201,7 +203,7 @@ export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = con
     }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${s.user.id}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
-      const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
+      const why = `${added ? 'เพิ่ม' : 'ลบ'} passkey ของบัญชีตัวเองที่เว็บ ${BRAND} (เข้าสู่ระบบด้วย ${s.session.signInMethod ?? 'ไม่ทราบ'})`;   // a risky entry needs one
       await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
                values (${s.user.id}, ${added ? 'staff.passkey_add' : 'staff.passkey_remove'}, 'core.platform_staff', ${s.user.id}, 'risky',
                        ${tx.json({ passkeys: staff.passkeys, signInMethod: s.session.signInMethod ?? null })}, ${why}, 'api:auth')`;
@@ -214,7 +216,8 @@ export const noteStaffPasskey = async (worker, ctx, { siteUrl, secret, log = con
   } catch (e) { log.error?.(`staff passkey note: ${e.message}`); }   // the passkey itself is already saved
 };
 
-/* the authenticator app turned on or off by a team member: the same history entry and email as a passkey. It is on once
+/* the authenticator app turned on or off: a team member's in the history and their email, as a passkey's; anyone else's in
+   their email. It is on once
    the first number from the app is right (verify-totp from a signed-in session, which then gets a new session), so a
    sign-in (verify-totp with no session) or a number checked again while it is on writes nothing */
 const noteStaffTwoStep = async (worker, ctx, { siteUrl, log = console }) => {
@@ -224,10 +227,18 @@ const noteStaffTwoStep = async (worker, ctx, { siteUrl, log = console }) => {
   const method = on ? ctx.context.newSession.session.signInMethod : ctx.context.session.session.signInMethod;
   try {
     const staff = await staffOf(worker, userId);
-    if (!staff) return;
+    if (!staff) {
+      const [u] = await worker`select email, language from core.users where id = ${userId}::uuid and archived_at is null`;
+      if (u?.email && !/\.invalid$/i.test(u.email)) {
+        await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
+                     values ('email.account_two_factor', 'core.users', ${userId},
+                             ${worker.json({ to: u.email, lang: u.language === 'en' ? 'en' : 'th', on, securityUrl: siteUrl ? `${siteUrl}/#/account/security` : null })})`;
+      }
+      return;
+    }
     await worker.begin(async (tx) => {
       await tx`select set_config('app.user_id', ${userId}, true), set_config('app.user_agent', ${ctx.headers?.get('user-agent') ?? ''}, true)`;
-      const why = `${on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอน (แอป Authenticator) ของบัญชีตัวเองที่เว็บเช่าง่าย (เข้าสู่ระบบด้วย ${method ?? 'ไม่ทราบ'})`;
+      const why = `${on ? 'เปิด' : 'ปิด'}ยืนยัน 2 ขั้นตอน (แอป Authenticator) ของบัญชีตัวเองที่เว็บ ${BRAND} (เข้าสู่ระบบด้วย ${method ?? 'ไม่ทราบ'})`;
       await tx`insert into sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
                values (${userId}, ${on ? 'staff.two_factor_on' : 'staff.two_factor_off'}, 'core.platform_staff', ${userId}, 'risky',
                        ${tx.json({ twoFactor: on, signInMethod: method ?? null })}, ${why}, 'api:auth')`;
@@ -257,6 +268,25 @@ export const signInAppOf = (headers, adminOrigin) => {
   return adminOrigin && h.get('origin') === adminOrigin ? 'admin' : 'site';
 };
 
+/** Better Auth's own connections: the only ones here through pg (everything else is postgres.js, db.js). The database closing one
+    (a restart, a sleep of the computer) is told to that connection as an 'error', and with nobody listening it ends the whole
+    server. pg listens for the ones that wait, and lets go of the ones in use: each has a listener of its own here, from the moment it opens.
+    - the request on it fails as any other error does; the pool then opens another connection
+    - one line for each connection, with the code alone: the message can carry the address and the user */
+export function authPool(connectionString, log = console) {
+  const pool = new pg.Pool({ connectionString, max: 4, options: '-c search_path=auth' }), told = new WeakSet(), cut = new WeakSet();
+  const lost = (e, client) => { if (client && told.has(client)) return; if (client) told.add(client); log.warn?.(`auth: a database connection was closed (${e?.code || 'no code'})`); };
+  pool.on('error', lost);   // one that waits: pg-pool takes it out
+  pool.on('connect', (client) => {
+    client.on('error', (e) => lost(e, client));
+    /* told in the middle of a query (57P01, 57P02…), only that query hears of it, and for a moment the connection still looks sound:
+       given back then, the next request would be handed it and fail too. Closed as it comes back, the pool drops it */
+    client.connection.on('errorMessage', (m) => { if (/^57P/.test(m.code)) cut.add(client); });
+  });
+  pool.on('release', (_err, client) => { if (cut.has(client)) client.end().catch(() => {}); });
+  return pool;
+}
+
 /**
  * createAuth({ workerUrl, worker (postgres.js, BYPASSRLS), baseURL, secret, devLogin, sms (an SMS sender exists),
  *              onQueued (a code was queued: send now) })
@@ -270,7 +300,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
   /* signing in by phone only where the code can reach someone: an SMS sender, or a test machine that shows the code.
      SMS is left for a later phase, so in production the phone way is hidden and its send endpoint refuses */
   const phone = sms || devLogin;
-  const pool = new pg.Pool({ connectionString: workerUrl, max: 4, options: '-c search_path=auth' });
+  const pool = authPool(workerUrl, log);
   const url = new URL(baseURL);
   const own = forShops ? partner.origin : url.origin;   // the address this instance answers on
   /* the back office on its own address (ADMIN_URL, e.g. https://admin.example.com, docs/FINANCE-PLAN.md): its pages sign
@@ -288,7 +318,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
   if (env.LINE_CHANNEL_ID && env.LINE_CHANNEL_SECRET) social.line = { clientId: env.LINE_CHANNEL_ID, clientSecret: env.LINE_CHANNEL_SECRET };
 
   const auth = betterAuth({
-    appName: 'เช่าง่าย',
+    appName: BRAND,
     baseURL: forShops ? own : baseURL,
     basePath: '/api/auth',
     secret,
@@ -442,13 +472,13 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       /* the shop site's passkeys are its own (0084): a table no other site's sign-in touches, and its host name as the RP ID,
          so a browser offers a shop only the ones made there. A shop's passkey signs in alone, so the device must check who holds
          it (userVerification), and must find it without being told the account (residentKey) */
-      forShops ? passkey({ rpID: new URL(own).hostname, rpName: 'เช่าง่าย สำหรับร้าน', origin: own, schema: { passkey: { modelName: 'shopPasskey' } },
+      forShops ? passkey({ rpID: new URL(own).hostname, rpName: `${BRAND} สำหรับร้าน`, origin: own, schema: { passkey: { modelName: 'shopPasskey' } },
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })
-        : passkey({ rpID, rpName: 'เช่าง่าย', origin: adminOrigin ? [url.origin, adminOrigin] : own }),
+        : passkey({ rpID, rpName: BRAND, origin: adminOrigin ? [url.origin, adminOrigin] : own }),
       alwaysAsked(worker, { forShops }),
       twoStep({ forShops }),
       bearer(),
-      ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log })]
+      ...(forShops ? [shopSocialSecondStep(own), shopSignIn({ worker, secret, devLogin, shopUrl: own, onQueued, log }), shopDevices({ worker, shopUrl: own, devLogin, onQueued, log })]
         : [staffPasskeys(worker, { siteUrl: url.origin, secret, log })]),
       ...(devLogin ? [devSignIn(worker)] : []),
     ],

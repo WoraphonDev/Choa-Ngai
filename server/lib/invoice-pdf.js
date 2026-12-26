@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { BRAND } from '../../src/data/brand.js';
 
 const run = promisify(execFile);
 const currencies = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -57,13 +58,16 @@ export function invoicePdf(invoice, config) {
   const commissionRows = invoice.commissionLines.map((line) => `<tr>
 <td>ค่าคอมมิชชันการจอง · ${line.bookings} รายการ<br><small>ฐาน ${money(line.basis)} บาท · อัตรา ${percent.format(line.rate)}</small></td>
 <td>${money(line.amount)}</td></tr>`).join('');
-  return renderPdf(`<header><span>เช่าง่าย · Easy Rent</span><h1>ใบแจ้งหนี้</h1></header>
+  const plusRows = (invoice.plusLines ?? []).map((line) => `<tr>
+<td>ค่าร้านแนะนำพลัส · ${line.bookings} รายการ<br><small>ฐาน ${money(line.basis)} บาท · อัตรา ${percent.format(line.rate)} คิดเป็นรายการจอง</small></td>
+<td>${money(line.amount)}</td></tr>`).join('');
+  return renderPdf(`<header><span>${BRAND}</span><h1>ใบแจ้งหนี้</h1></header>
 <div>เลขที่ <strong>${escape(invoice.number)}</strong> · รอบบริการ ${escape(invoice.month)}</div>
 <div>วันที่ออก ${escape(invoice.issuedOn)} · ครบกำหนด ${escape(invoice.dueOn)}</div>
 <div class="parties"><section><h2>ผู้ออกใบแจ้งหนี้</h2>${escape(config.issuerName)}<br>${escape(config.issuerAddress)}<br>เลขผู้เสียภาษี ${escape(config.issuerTaxId)}</section>
 <section><h2>ผู้รับใบแจ้งหนี้</h2>${escape(invoice.shopName)}<br>${escape(invoice.shopAddress)}</section></div>
 <table><thead><tr><th>รายการ</th><th>บาท</th></tr></thead><tbody>
-${commissionRows}
+${commissionRows}${plusRows}
 <tr><td>ค่าโฆษณา</td><td>${money(invoice.advertising)}</td></tr>
 <tr><td>รวมค่าบริการ</td><td>${money(invoice.subtotal)}</td></tr>
 <tr><td>ภาษีมูลค่าเพิ่ม ${config.vatBps / 100}%</td><td>${money(invoice.vat)}</td></tr></tbody>
@@ -73,7 +77,7 @@ ${commissionRows}
 
 export function receiptPdf(receipt, config) {
   const channel = { transfer: 'โอนเงิน', cash: 'เงินสด', stripe: 'Stripe Checkout' }[receipt.channel];
-  return renderPdf(`<header><span>เช่าง่าย · Easy Rent</span><h1>ใบเสร็จรับเงิน</h1></header>
+  return renderPdf(`<header><span>${BRAND}</span><h1>ใบเสร็จรับเงิน</h1></header>
 <div>เลขที่ <strong>${escape(receipt.number)}</strong> · ใบแจ้งหนี้ ${escape(receipt.invoiceNumber)}</div>
 <div>วันที่ออก ${escape(receipt.issuedOn)} · วันที่รับเงิน ${escape(receipt.paidOn)}</div>
 <div class="parties"><section><h2>ผู้รับเงิน</h2>${escape(config.issuerName)}<br>${escape(config.issuerAddress)}<br>เลขผู้เสียภาษี ${escape(config.issuerTaxId)}</section>

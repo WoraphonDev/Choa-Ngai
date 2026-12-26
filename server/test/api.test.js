@@ -15,6 +15,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createHmac } from 'node:crypto';
+import { paying } from './pay.js';
+
+process.env.SELL_PLANS = 'full,nonref';   // closed for the launch (lib/switches.js): these tests book a plan with insurance
 
 /** a test photo: w×h of one colour (each colour a different file, so a different hash) */
 const jpeg = (w, h, background = '#3a7') => sharp({ create: { width: w, height: h, channels: 3, background } }).withExif({ IFD0: { Copyright: 'owner name' } }).jpeg().toBuffer();
@@ -26,11 +29,11 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
   let sql, worker, app, auth, uploads;
   const offset = 120 + Math.floor(Math.random() * 40);   // a few days somewhere 4–5 months ahead
   const from = addDays(todayTh(), offset), to = addDays(from, 3);
-  const call = async (path, { token, shop, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, ...init } = {}) => {
     const headers = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }) };
     const res = await app.request(`/api${path}`, { ...init, headers, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json() };
-  };
+  });
   const login = async (email) => (await call('/auth/dev/sign-in', { method: 'POST', body: { email } })).json.token;
   let demo, other, nimman, oldcity, booking, promos = [];
 
@@ -288,7 +291,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal(w.status, 201, JSON.stringify(w.json));
     const inbox = (await call('/partner/threads', { token: demo, shop: nimman })).json.threads.find((t) => t.id === w.json.threadId);
     assert.ok(inbox.unread >= 1);
-    assert.equal(inbox.customer, 'Leon M.');
+    assert.equal(inbox.customer, inbox.open ? 'Leon M.' : 'Leon');   // the seed's booking came back 7 days ago: over by the afternoon (0108)
     await call(`/partner/threads/${w.json.threadId}/messages`, { token: demo, shop: nimman, method: 'POST', body: { body: 'มีครับ' } });
     const mine = (await call('/me/threads', { token: other })).json.threads.find((t) => t.id === w.json.threadId);
     assert.equal(mine.unread, 1);
@@ -488,8 +491,10 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal(await leftOn(addDays(to, 4)), newOnly - 2);              // a new day is taken
     assert.equal((await call(`/bookings/${booking.refNo}/change-dates`, { token: other, method: 'POST', body: { from, to } })).status, 404);
     const back = await call(`/bookings/${booking.refNo}/change-dates`, { token: demo, method: 'POST', body: { from, to } });
-    assert.equal(back.json.booking.rentalDays, 3);
-    assert.equal(back.json.booking.totalAmount, booking.totalAmount);
+    /* fewer days than the booking fee was paid for: cancelled and booked again instead (KickRent 3.3, 0095) */
+    assert.deepEqual([back.status, back.json.error, (await call(`/bookings/${booking.refNo}`, { token: demo })).json.booking.rentalDays], [409, 'fee_lower', 7]);
+    const again = await call(`/bookings/${booking.refNo}/change-dates`, { token: demo, method: 'POST', body: { from, to: addDays(from, 7) } });   // as many days, from the first day
+    assert.deepEqual([again.json.booking?.rentalDays, again.json.booking?.totalAmount], [7, weekly], JSON.stringify(again.json));
     /* each change is emailed: old and new dates and prices; a refused change (another user) is not */
     const mails = await worker`select payload from sys.outbox where event_type = 'email.booking_dates_changed' and aggregate_id = ${booking.id} order by id`;
     assert.equal(mails.length, 2);
@@ -498,7 +503,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     assert.equal(mails[0].payload.before.total, booking.totalAmount);
     assert.equal(mails[0].payload.total, weekly);
     assert.equal(mails[0].payload.pin, undefined);   // never stored, so never in a later email
-    assert.equal(mails[1].payload.days, 3);
+    assert.equal(mails[1].payload.days, 7);
     const [shopMoves] = await worker`select count(*)::int as n from sys.outbox where event_type = 'email.shop_booking_dates_changed' and aggregate_id = ${booking.id}`;
     assert.equal(shopMoves.n, 2);
   });
@@ -510,7 +515,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     const r = await call(`/bookings/${booking.refNo}/change-dates`, { token: demo, method: 'POST', body: { from: far, to: addDays(far, 1) } });
     assert.equal(r.status, 409);
     assert.equal(r.json.error, 'sold_out');
-    assert.equal((await call(`/bookings/${booking.refNo}`, { token: demo })).json.booking.rentalDays, 3);   // unchanged
+    assert.equal((await call(`/bookings/${booking.refNo}`, { token: demo })).json.booking.rentalDays, 7);   // unchanged
     await call('/partner/inventory', { token: demo, shop: nimman, method: 'PUT', body: { model: 'click125', from: far, to: far, stopSell: false } });
     assert.ok(units > 0);
   });
@@ -740,7 +745,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     await r.runOnce();
     assert.equal((await sent()).length, 1);   // once
     const bell = (await call('/me/notifications', { token: other })).json.items;
-    assert.ok(bell.some((n) => n.link === `#/trips/${b.json.booking.refNo}` && /พรุ่งนี้รับรถ/.test(n.title)));
+    assert.ok(bell.some((n) => n.link === `#/trips/${b.json.booking.refNo}` && /(วันนี้|พรุ่งนี้)รับรถ/.test(n.title)));   // 20 hours ahead is today just after midnight
 
     /* turned off: marked done, no email */
     await call('/me/profile', { token: other, method: 'PATCH', body: { emailReviewRequests: false } });
@@ -1079,6 +1084,15 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         assert.equal(await methodOf(strong), 'totp');
         const me = await adm('/me', { token: strong, app: strict });   // production rules: the back office takes it
         assert.deepEqual([me.status, me.json.signInMethod], [200, 'totp']);
+        /* risky work: never by a code alone, however new; by code and app while the sign-in is new, and again after it is asked for (src/reauth.js) */
+        const risky = async (token) => (await adm(`/customers/${u.id}/block`, { token, app: strict, method: 'POST', body: { reason: 'ลองยืนยันตัว' } })).json.error;
+        const single = browser(); await worker`update auth."user" set "twoFactorEnabled" = false where id = ${u.id}`;
+        assert.equal((await single.codeSignIn(EMAIL)).status, 200); await worker`update auth."user" set "twoFactorEnabled" = true where id = ${u.id}`;
+        assert.equal(await risky(sessionToken(single)), 'strong_sign_in_required');
+        assert.notEqual(await risky(strong), 'reauth_required');
+        await worker`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${strong}`; assert.equal(await risky(strong), 'reauth_required');
+        await next.codeSignIn(EMAIL); assert.equal((await next.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI) })).status, 200);
+        assert.ok(!['reauth_required', 'strong_sign_in_required'].includes(await risky(sessionToken(next))));
 
         /* "remember this device" does not skip the app for the team: the next code sign-in on this browser asks again */
         assert.ok([...next.jar.keys()].some((k) => /trust_device/.test(k)), 'the device was remembered');
@@ -1213,7 +1227,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         /* the person heard about each change of access by email, with the reason; the note-free role change too */
         const sent = await worker`select event_type, payload from sys.outbox where id > ${last} and aggregate_id = ${u.id} and event_type like 'email.staff_%' order by id`;
         assert.deepEqual(sent.map((m) => m.eventType), ['email.staff_added', 'email.staff_role_changed', 'email.staff_removed']);
-        assert.deepEqual([sent[0].payload.to, sent[0].payload.role, sent[0].payload.note, sent[0].payload.by], [EMAIL, 'support', why, 'ทีมงานเช่าง่าย']);
+        assert.deepEqual([sent[0].payload.to, sent[0].payload.role, sent[0].payload.note, sent[0].payload.by], [EMAIL, 'support', why, 'ทีมงาน KickRent']);
         assert.deepEqual([sent[1].payload.fromRole, sent[1].payload.role], ['support', 'admin']);
       } finally {
         await adminDb`update core.platform_staff set archived_at = now() where user_id = ${u.id} and archived_at is null`;   // never left on the team
@@ -1365,7 +1379,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       try {
         assert.equal((await P('/details', { method: 'PUT', body: { ...keep, closeTime: '07:00' } })).json.error, 'close_before_open');
         assert.equal((await P('/details', { method: 'PUT', body: { ...keep, phone: '0899999999' } })).json.shop.phone, '0899999999');
-        assert.equal((await call('/shops/nimman-wheels')).json.shop.phone, '0899999999');
+        assert.ok(!('phone' in (await call('/shops/nimman-wheels')).json.shop));   // not for everyone: once a booking is confirmed (KickRent 3.5)
       } finally { await P('/details', { method: 'PUT', body: keep }); }
 
       assert.equal((await P('/details/change', { method: 'POST', body: { nameEn: s.nameEn } })).json.error, 'no_change');

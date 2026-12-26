@@ -1,16 +1,16 @@
 /* The English terms of use and privacy policy: a translation of the Thai documents in legal.js, section for section.
    When the Thai text changes, change this too (the sections keep the same order and numbers). Same DRAFT status:
    the lawyer who reads the Thai reads this as well, and decides whether the Thai text prevails (the note below). */
-import { BRAND_EN } from '../../../ui.js';
+import { BRAND } from '../../../ui.js';
 
-/** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking */
-export const englishDocs = ({ co, who, payments, commission, recordsYears, keepDays }) => ({
+/** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking; manyPlans: is more than one kind of price sold */
+export const englishDocs = ({ co, who, payments, manyPlans, recordsYears, keepDays }) => ({
   terms: {
     title: 'Terms of use',
-    sub: `The agreement between you and ${BRAND_EN} when you search for and book a rental`,
+    sub: `The agreement between you and ${BRAND} when you search for and book a rental`,
     sections: [
       ['Who we are', [
-        `${BRAND_EN} (เช่าง่าย) is run by ${who()} ("we"). It is a website where you can search for, compare and book motorbike rentals from rental shops in Thailand.`,
+        `${BRAND} is run by ${who()} ("we"). It is a website where you can search for, compare and book motorbike rentals from rental shops in Thailand.`,
         `We only arrange the booking. <b>We do not rent out bikes ourselves.</b> When you book, the rental contract is between you and the rental shop. The shop is responsible for the bike, its condition, insurance and handing it over.`,
       ]],
       ['Your account', [
@@ -19,25 +19,27 @@ export const englishDocs = ({ co, who, payments, commission, recordsYears, keepD
         'You can close your account at any time under My account › Privacy.',
       ]],
       ['Bookings', [
-        'A booking is complete when the website shows a booking number and we send you a confirmation email. The price shown when you book is the price you pay, including any discounts and the extras you chose.',
-        `We do not charge you a booking fee. Rental shops pay us a commission (currently ${Math.round(commission * 100)}% of completed bookings), which is not added to the price you see.`,
+        'A booking is complete when the website shows a booking number and we send you a confirmation email. The total shown before you confirm is the price you pay, including the booking fee, any discounts and the extras you chose.',
+        'You pay us a booking fee once per booking, when you book. We always show it as an amount before you confirm, with payment charges included. You pay the rental directly to the shop. The booking fee is not part of the rental or the deposit.',
         'Each shop has house rules (such as the deposit, accepted licences and delivery), shown on the shop page before you book. By booking you accept that shop\'s house rules.',
         'The PIN in your confirmation email proves who you are at pick-up. Don\'t share it with anyone except the shop you booked with.',
         'Trips and activities (such as snorkelling or island boat trips) are run by the shop that sells them. The contract is between you and the organiser, and you pay the organiser on the day. You can cancel free of charge until the time shown on the booking page. If the organiser closes a departure (for example because of the weather), your booking for it is cancelled at no cost and we email you the reason.',
       ]],
       ['Payment', [
         payments
-          ? 'Flexible plans are paid at the shop at pick-up. Special price plans are paid when you book, through our payment provider.'
-          : 'At the moment every booking is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
+          ? (manyPlans ? 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up on flexible plans, and when you book on special price plans.'
+            : 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up.')
+          : 'The booking fee is paid online when you book, and the booking is confirmed once we receive it. The rental is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
         'The shop may take a deposit at pick-up under its house rules and return it when you bring the bike back in the same condition.',
       ]],
       ['Cancelling, changing dates and not showing up', [
         'You can cancel or change dates under My bookings. The conditions depend on the plan you chose and are always shown on the booking page before you confirm:',
         ['list', [
-          'Cancelling before the plan\'s free cancellation deadline (24 or 48 hours before pick-up, depending on the shop): no fee.',
-          'Cancelling after that: a fee as shown on the booking page, no more than the rent for the number of days stated in the plan.',
-          'Changing dates: possible when a bike is available on the new dates. The price is recalculated for the new dates and shown to you before you confirm.',
-          'Not picking up the bike without cancelling: the shop records a no-show after the pick-up time and may charge the late cancellation fee.',
+          'Cancelling before the time the shop sets, which the site shows you before you confirm the booking: no fee, and the booking fee is refunded in full.',
+          'Cancelling after that: the booking fee is not refunded. The shop charges no cancellation fee (bookings made before this condition keep the terms they were booked with, as shown on the booking page).',
+          'The shop cannot provide the bike: you can move to another shop at no extra booking fee, with the better of the two shops\' free cancellation times, or cancel and have the booking fee refunded in full. If you have not chosen by the pick-up time, the system cancels the booking and the booking fee is refunded in full.',
+          'Changing dates: possible when a bike is available on the new dates. The price is recalculated for the new dates and shown to you before you confirm. If the booking fee goes down without fewer rental days, you choose to change now without a refund of the difference, or to cancel and book again.',
+          'Not picking up the bike without cancelling: the shop can record a no-show once the set time after pick-up has passed, and the booking fee is not refunded.',
         ]],
       ]],
       ['Pick-up day and during the rental', [

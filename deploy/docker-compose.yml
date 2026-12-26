@@ -1,4 +1,4 @@
-# เช่าง่าย on one VPS (deploy/README.md). Nothing listens on the internet: Cloudflare Tunnel (cloudflared) reaches
+# KickRent on one VPS (deploy/README.md). Nothing listens on the internet: Cloudflare Tunnel (cloudflared) reaches
 # out to Cloudflare and brings requests to Caddy, which serves the pages and passes /api to the servers.
 #   cd deploy && docker compose up -d --build
 # Settings: deploy/.env (copy deploy/.env.example). Uploaded files live in Cloudflare R2 (STORAGE=s3).
@@ -104,6 +104,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       LINE_CHANNEL_ID: ${LINE_CHANNEL_ID:-}
       LINE_CHANNEL_SECRET: ${LINE_CHANNEL_SECRET:-}
+      FEE_PAYMENTS: ${FEE_PAYMENTS:-}   # who takes the booking fee: in production the API does not start without one (server/lib/holds.js)
       # online payments: off until docs/FINANCE-PLAN.md starts
       PAYMENTS: ${PAYMENTS:-}
       BOOKING_ONLINE: ${BOOKING_ONLINE:-}

@@ -8,6 +8,7 @@ import { createApp } from '../app.js';
 import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { createAdminApp } from '../admin/app.js';
+import { paying } from './pay.js';
 
 const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL && process.env.DATABASE_ADMIN_URL;
 const SECRET = 'test-secret-'.padEnd(40, 'x');
@@ -22,7 +23,7 @@ describe('รายงานหลังบ้าน', { skip: !ok && 'set DATAB
     const text = await res.text();
     return { status: res.status, json: /^\s*[{[]/.test(text) ? JSON.parse(text) : null };
   };
-  const api = (path, init) => call(app, `/api${path}`, init);
+  const api = paying((path, init) => call(app, `/api${path}`, init));
   const report = async (query = '', token = staff) => call(admin, `/api/admin/reports${query}`, { token });
   const login = async (who) => (await api('/auth/dev/sign-in', { method: 'POST', body: { email: who } })).json.token;
   const sumOf = (rows, k) => rows.reduce((a, x) => a + x[k], 0);

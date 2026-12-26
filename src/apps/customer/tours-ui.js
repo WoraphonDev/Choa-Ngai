@@ -5,6 +5,7 @@
    Trips have no reviews yet, so no score shows for them anywhere. Pay the organiser on the day: nothing is charged. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
+import { reachRows } from '../../shop-reach.js';
 import { drawer, toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
 import { askLogin, needsLogin } from '../../login.js';
@@ -13,6 +14,7 @@ import { T, LANG, pickName } from '../../i18n.js';
 import { toursOf, daysOfTour, bookTour, cancelTourBooking, cancellable, dropsPackage, priceOf, runsOn, nextDays, today, categoryName } from '../../tours.js';
 import { COUNTRIES } from './pages/book.js';
 import { errorText } from '../../error-words.js';
+import { inDays } from '../../pay-words.js';
 
 export const tx = (o) => (o ? pickName(o.th, o.en) : '');
 const CATS = () => [['all', T('ทั้งหมด')], ['snorkel', T('ดำน้ำตื้น')], ['dive', T('ดำน้ำลึก')], ['island', T('เที่ยวเกาะ ล่องเรือ')], ['fishing', T('ตกปลา ตกหมึก')], ['land', T('เที่ยวบนบก')]];
@@ -128,7 +130,7 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
       <div class="cn-tp__total" data-total>${totalHTML()}</div>
       ${contact}
       <ul class="cn-tp__pay"><li>${icon('check')}${T('ยังไม่ตัดเงิน จ่ายเงินสดหรือโอนให้ {shop} ในวันเดินทาง แสดง PIN ยืนยันตัว', { shop: esc(tx(t.shop.name)) })}</li>
-        <li>${icon('check')}${t.cancelHours ? T('ยกเลิกฟรีก่อนออกเดินทาง {n} ชม.', { n: t.cancelHours }) : T('ยกเลิกฟรีได้จนถึงเวลาออกเดินทาง')}</li>
+        <li>${icon('check')}${t.cancelHours ? inDays(T('ยกเลิกฟรีก่อนออกเดินทาง {n} ชม.', { n: t.cancelHours })) : T('ยกเลิกฟรีได้จนถึงเวลาออกเดินทาง')}</li>
         <li>${icon('check')}${T('ถ้าคลื่นลมแรงหรือผู้จัดปิดรอบ การจองถูกยกเลิกให้และแจ้งทางอีเมล ไม่มีค่าใช้จ่าย')}</li></ul>
     </div></div>`;
   const foot = `<div class="cn-tp__foot">${C.btn(mode === 'pick' ? (pick ? T('บันทึกการเปลี่ยนแปลง') : T('เพิ่มในการจอง')) : T('จองทริปนี้'), { variant: 'primary', block: true, icon: mode === 'pick' ? 'plus' : 'calendar', attrs: 'data-go disabled' })}</div>`;
@@ -189,7 +191,7 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
         } catch (err) {
           go.disabled = false; go.classList.remove('gk-is-busy'); M.shake(go);
           const msg = { sold_out: T('ที่นั่งรอบนี้เพิ่งเต็ม เลือกรอบหรือวันอื่น'), departure_closed: T('ผู้จัดปิดรอบนี้แล้ว เลือกรอบหรือวันอื่น'), too_late: T('รอบนี้ใกล้ออกเดินทางแล้ว เลือกรอบอื่น'), group_size: T('จำนวนคนเกินที่เรือรับได้') }[err.code];
-          toast(msg || T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
+          toast(msg || (err.code === 'unsure' ? T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง') : T('จองไม่สำเร็จ ลองอีกครั้ง')), { warn: true });
           if (err.code === 'sold_out' || err.code === 'departure_closed') { state.seats = {}; state.dep = null; load(); }
         }
       });
@@ -210,11 +212,12 @@ const tourFacts = (b) => `<dl class="cn-kv cn-tbooked__kv">
   <div><dt>${T('วันและเวลา')}</dt><dd>${dLong(b.day)} · ${b.start}${b.end ? `–${b.end}` : ''}${tx(b.label) ? ` · ${esc(tx(b.label))}` : ''}</dd></div>
   <div><dt>${T('จุดนัดพบ')}</dt><dd>${b.pickupAddress ? T('รับที่ {place}', { place: esc(b.pickupAddress) }) : esc(tx(b.trip.meeting))}</dd></div>
   <div><dt>${T('ผู้เดินทาง')}</dt><dd>${people(b)}</dd></div>
-  <div><dt>${T('ผู้จัด')}</dt><dd>${esc(tx(b.shop.name))}${b.shop.phone ? ` · <a href="tel:${esc(b.shop.phone)}">${esc(b.shop.phone)}</a>` : ''}</dd></div>
+  <div><dt>${T('ผู้จัด')}</dt><dd>${esc(tx(b.shop.name))}</dd></div>
+  ${reachRows(b.shop).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
   <div><dt>${T('จ่ายวันเดินทาง')}</dt><dd><b>${baht(b.total)}</b></dd></div></dl>`;
 
 /* ---------- trip bookings in การจองของฉัน ---------- */
-const STATUS = () => ({ confirmed: [T('ยืนยันแล้ว'), 'good'], attended: [T('ไปแล้ว'), ''], no_show: [T('ไม่ได้ไป'), 'warn'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] });
+const STATUS = () => ({ awaiting_payment: [T('รอจ่ายค่าจอง'), 'warn'], payment_expired: [T('หมดเวลาจ่าย'), ''], confirmed: [T('ยืนยันแล้ว'), 'good'], attended: [T('ไปแล้ว'), ''], no_show: [T('ไม่ได้ไป'), 'warn'], cancelled: [T('ยกเลิกแล้ว'), 'bad'] });
 /** a trip booking as a card in the bookings list: opens its panel */
 export const tourBookingCard = (b) => {
   const [label, tone] = STATUS()[b.status] || [b.status, ''];

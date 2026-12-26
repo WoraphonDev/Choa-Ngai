@@ -7,6 +7,7 @@ import { connect } from '../db.js';
 import { createAuth } from '../better-auth.js';
 import { CLIENT_IP_HEADER } from '../lib/client-ip.js';
 import { addDays } from '../lib/pricing.js';
+import { paying } from './pay.js';
 
 const todayTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 const nowTh = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
@@ -17,11 +18,11 @@ const ok = process.env.DATABASE_URL && process.env.DATABASE_WORKER_URL;
 describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (scripts/db/local-db.sh start)' }, () => {
   let sql, worker, app, auth, demo;
   const refs = [];
-  const call = async (path, { token, shop, headers = {}, ...init } = {}) => {
+  const call = paying(async (path, { token, shop, headers = {}, ...init } = {}) => {
     const h = { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...(shop && { 'x-shop-id': shop }), ...headers };
     const res = await app.request(`/api${path}`, { ...init, headers: h, body: init.body && JSON.stringify(init.body) });
     return { status: res.status, json: await res.json().catch(() => null) };
-  };
+  });
 
   before(async () => {
     sql = connect(process.env.DATABASE_URL, { max: 4 });
@@ -81,7 +82,7 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
     assert.deepEqual([peek.status, peek.json.error], [422, 'past_time']);
   });
 
-  it('S2 · past free cancellation the dates cannot move, so the late fee cannot be skipped', async () => {
+  it('S2 · past free cancellation the dates cannot move, so the booking fee cannot be had back', async () => {
     /* a pick-up within the next 24 hours (the plans' free cancellation), in opening hours (08:00–20:00): late now */
     const at = Date.now() + 7 * 36e5, slots = [];
     for (const d of [todayTh(), addDays(todayTh(), 1)]) for (let m = 8 * 60; m < 20 * 60; m += 30) slots.push({ from: d, pick: `${String(m / 60 | 0).padStart(2, '0')}:${m % 60 ? '30' : '00'}` });
@@ -93,17 +94,17 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
     }
     assert.equal(b?.status, 201, JSON.stringify(b?.json));
     const ref = b.json.booking.refNo; refs.push(ref);
-    const fee = (await call(`/bookings/${ref}`, { token: demo })).json.booking.cancelFeeNow;
-    assert.ok(fee > 0, `a fee now: ${fee}`);
+    const terms = (await call(`/bookings/${ref}`, { token: demo })).json.booking.cancelNow;   // what is at stake since 0093 (spec 3.3): the booking fee, not a fee of the shop's
+    assert.ok(terms.paid > 0 && terms.refund === 0 && terms.fee === 0, JSON.stringify(terms));
     const later = addDays(todayTh(), 260 + Math.floor(Math.random() * 30));
     const peek = await call(`/bookings/${ref}/change-dates?from=${later}&to=${addDays(later, 2)}`, { token: demo });
     assert.deepEqual([peek.status, peek.json.error, peek.json.reason], [409, 'not_changeable', 'late']);
     const move = await call(`/bookings/${ref}/change-dates`, { token: demo, method: 'POST', body: { from: later, to: addDays(later, 2) } });
     assert.deepEqual([move.status, move.json.reason], [409, 'late']);
-    /* cancelling still costs the fee it would have */
-    const cancel = await call(`/bookings/${ref}/cancel`, { token: demo, method: 'POST', body: { reason: 'test' } });
+    /* cancelling still costs what it would have */
+    const cancel = await call(`/bookings/${ref}/cancel`, { token: demo, method: 'POST', body: { reason: 'test', expected: { refund: 0, fee: 0 } } });
     assert.equal(cancel.status, 200); refs.pop();
-    assert.equal(cancel.json.booking.cancelFee, fee);
+    assert.deepEqual(cancel.json.booking.feeRefund, { amount: 0 });
   });
 
   describe('H3 M11–M13 · accounts', () => {
@@ -395,17 +396,17 @@ describe('pentest round 2', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER
       const who = 'reviewer7@example.com';
       const token = (await call('/auth/dev/sign-in', { method: 'POST', body: { email: who } })).json.token;
       const made = [], from = addDays(todayTh(), 150);
-      const post = async (app, path, body) => {
+      const post = paying(async (app, path, { body }) => {
         const res = await app.request(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
         return { status: res.status, json: await res.json().catch(() => null) };
-      };
+      });
       /* three days from `start`, 10:00 to 10:00 */
       const bookAt = async (shop, bikes, start = from, app = two) => {
-        const r = await post(app, '/bookings', { shop, lines: bikes.map(([model, qty]) => ({ model, plan: 'flex', qty })), guest: { ...guest, email: who }, from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' });
+        const r = await post(app, '/bookings', { method: 'POST', body: { shop, lines: bikes.map(([model, qty]) => ({ model, plan: 'flex', qty })), guest: { ...guest, email: who }, from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' } });
         if (r.status === 201) made.push(r.json.booking.refNo);
         return r;
       };
-      const move = (ref, start) => post(two, `/bookings/${ref}/change-dates`, { from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' });
+      const move = (ref, start) => post(two, `/bookings/${ref}/change-dates`, { body: { from: start, to: addDays(start, 3), pick: '10:00', drop: '10:00' } });
       const refused = (r) => [r.status, r.json?.error, r.json?.max, r.json?.open, r.json?.asking];
       const cancel = (ref) => call(`/bookings/${ref}/cancel`, { token, method: 'POST', body: { reason: 'test' } });
       try {

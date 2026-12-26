@@ -8,6 +8,7 @@
 
 import { ADMIN, PARTNER } from './app-id.js';
 import { applySettings } from './config.js';
+import { thaiClock, thaiDay } from './thai-time.js';
 import { applyChoices } from './data/choices.js';
 import { applySponsors } from './data/sponsors.js';
 import { taxState } from './data/tax-invoice.js';
@@ -54,20 +55,56 @@ export const onReauth = (fn) => { reauth = fn; };
 
 /** fetch /api/<path> as JSON with the session cookie; errors become ApiError { status, code }.
     403 reauth_required: confirm it is you (src/reauth.js), then the same request once more */
-export async function api(path, { method = 'GET', body, shop, again = false } = {}) {
+export async function api(path, { method = 'GET', body, shop, key, again = false } = {}) {
   const r = await fetch(`/api${path}`, {
     method, credentials: 'same-origin',
-    headers: { ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }), ...(shop && { 'x-shop-id': shop }) },
+    headers: { ...(body !== undefined && !(body instanceof FormData) && { 'content-type': 'application/json' }), ...(shop && { 'x-shop-id': shop }), ...(key && { 'idempotency-key': key }) },
     body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,   // a FormData: files (shop photos)
   });
   const json = await r.json().catch(() => ({}));
   if (r.status === 403 && json?.error === 'reauth_required' && reauth && !again) {
-    if (await reauth({ path, method })) return api(path, { method, body, shop, again: true });
+    if (await reauth({ path, method })) return api(path, { method, body, shop, key, again: true });
     throw new ApiError(403, { error: 'reauth_cancelled' });
   }
   if (!r.ok) throw new ApiError(r.status, json);
   return json;
 }
+
+/* a booking sent twice is made once (bug ลค-08; server/lib/request-key.js): the same content sent again, because the answer
+   never came, carries the key it had. Another content, or the next booking after one that was made, gets a new one */
+const sent = new Map();
+const randomKey = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;   // a UUID, also where crypto.randomUUID is not (a page over plain http)
+  return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join(''); };
+export async function postOnce(path, body, as = path) {
+  const text = JSON.stringify(body);
+  if (sent.get(as)?.text !== text) sent.set(as, { text, key: randomKey() });
+  const r = await api(path, { method: 'POST', body, key: sent.get(as).key });
+  sent.delete(as);
+  return r;
+}
+/** no answer at all, or none from our server's own rules (those have a code and a status under 500) */
+export const lost = (e) => (e?.status ? e.status >= 500 : !e?.code || e.code === 'network');
+/** the answer never came: what that very request made, asked by its own key (server/lib/request-key.js) → { booking } or { tourBooking }, or null: it
+    made nothing. Throws when the server cannot be asked. as: what it was sent as (postOnce) */
+export async function askMade(as) {
+  const key = sent.get(as)?.key; if (!key) return null;
+  const r = await api(`/me/requests/${key}`);
+  if (!r.booking && !r.tourBooking) return null;
+  sent.delete(as);
+  return r;
+}
+/** the same, asked for up to about 4 seconds: the request may still be on its way. Cannot be asked at all: { code: 'unsure' } is thrown */
+export async function madeAfterAll(as) {
+  let asked = false;
+  for (const wait of [0, 1500, 2500]) {
+    if (wait) await new Promise((ok) => { setTimeout(ok, wait); });
+    try { const r = await askMade(as); if (r) return r; asked = true; } catch { asked = false; }
+  }
+  if (!asked) throw Object.assign(new Error('unsure'), { code: 'unsure' });
+  return null;
+}
+/** the answer never came but the booking says it was done: the same content asked for later is a new request */
+export const forgetOnce = (start) => { for (const k of sent.keys()) if (k.startsWith(start)) sent.delete(k); };
 
 /** POST a FormData (a file) to /api/<path> with upload progress (fetch has none): progress(0…1), signal aborts.
     Resolves the JSON answer; errors become ApiError { status, code } as with api(). */
@@ -86,12 +123,13 @@ export const upload = (path, form, { progress, signal } = {}) => new Promise((re
 
 export const REMOTE = await detect();
 /** the signed-in user and the shops they work for, or null */
-/** what the server offers: { payments } (paying online when booking) · { partnerUrl, siteUrl } when the shop site has its own
+/** help: the questions the help page has, { codes, en: some are in English } (told with the settings; undefined: not told, all are taken as there).
+    what the server offers: { payments } (paying online when booking) · { partnerUrl, siteUrl } when the shop site has its own
     address and its own sign-in (server/lib/partner-site.js) */
 export const config = REMOTE ? await api('/config').catch(() => ({ payments: false })) : { payments: true };
 /* the platform's settings from the back office (commission, insurance prices, review days...): src/config.js keeps the
    defaults for the demo without a server and for when this call fails */
-if (REMOTE) await Promise.all([api('/settings').then((r) => applySettings(r.settings), () => {}),
+if (REMOTE) await Promise.all([api('/settings').then((r) => { applySettings(r.settings); config.help = r.help; }, () => {}),
   /* and the lists people pick from (src/data/choices.js keeps the starting rows for the same cases) */
   api('/choices').then((r) => applyChoices(r.choices), () => {}),
   /* the sponsors showing today (หลังบ้าน › ผู้สนับสนุน): only the customer site shows them; none when the call fails */
@@ -102,12 +140,9 @@ export let me = REMOTE ? await api('/me').then((r) => (r.user ? r : null), () =>
 export const SHOP_SIDE = !config.partnerUrl || PARTNER, GUEST_SIDE = !config.partnerUrl || !PARTNER;
 
 export const baht = (satang) => (satang == null ? null : satang / 100);
-const satang = (b) => Math.round(b * 100);
+export const satang = (b) => Math.round(b * 100);
 
 /* ---------- shapes: the API's → the ones the pages were written for ---------- */
-const TH = 7 * 36e5;
-const dayTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(0, 10);
-const timeTh = (iso) => new Date(new Date(iso).getTime() + TH).toISOString().slice(11, 16);
 const STATUS = { confirmed: 'confirmed', picked_up: 'riding', returned: 'done', no_show: 'noshow', cancelled: 'cancelled' };
 const PINS = 'choungang:pins';   // the PIN is shown once by the API (it keeps only a hash): this tab remembers its own
 /* kept for this tab's session only (sessionStorage), and for the account that booked: { who: user id, pins: { ref: pin } }.
@@ -135,45 +170,85 @@ pinsFor(me?.user?.id);
 export const availOf = (l, MODELS) => ({
   line: { model: l.model, units: l.units, price: baht(l.basePricePerDay), id: l.id },
   model: MODELS[l.model] || { id: l.model, name: l.modelName, type: l.type, cc: l.engineCc, gear: l.gear, tank: 5, note: '', color: '#8c8f9b' },
-  left: l.left,
+  left: l.left, minDays: l.minRentalDays || 1,
+  /* total, perDay, was: the rent. payTotal: with the booking fee, for one bike; payPerDay and payWas go beside it */
   plans: l.plans.map((p) => ({ id: p.code, perDay: baht(p.quote.perDay), total: baht(p.quote.total), was: baht(p.quote.was), save: baht(p.quote.save),
+    fee: baht(p.bookingFee.amount), feeSaved: baht(p.bookingFee.saved), payTotal: baht(p.payTotal), payPerDay: baht(p.payPerDay), payWas: baht(p.payWas) || 0,
     deal: p.quote.deal ? { pct: p.quote.deal.discountPct, label: t(p.quote.deal.labelTh) } : null })),
 });
 
+/** a booking's extensions (server: src/data/extension.js extensionOf) in baht, with days and clocks as the pages show them */
+const extOf = (x) => {
+  if (!x) return null;
+  const one = (e) => e && { id: e.id, status: e.status, days: e.days, amount: baht(e.totalAmount), to: thaiDay(e.returnAt), drop: thaiClock(e.returnAt), wasTo: thaiDay(e.fromAt), wasDrop: thaiClock(e.fromAt), lines: e.lines, over: e.overDays > 0 ? { days: e.overDays, to: thaiDay(e.overReturnAt), drop: thaiClock(e.overReturnAt) } : null };
+  return { freeLeft: x.freeLeft, usedDays: x.usedDays, amount: baht(x.amount), was: x.returnWas ? [thaiDay(x.returnWas), thaiClock(x.returnWas)] : null, waiting: one(x.waiting), last: one(x.last),
+    noPaper: x.accepted.filter((e) => !e.onPaper).reduce((n, e) => n + baht(e.totalAmount), 0) };   // on no tax invoice yet
+};
+/** days past the free ones (0100): on a rental's first booking its parts, the one being paid for and the one the shop's yes left to book;
+    on a part, whose it is. more: what was added to this rental, beside its own total */
+const spanOf = (x) => ({ from: thaiDay(x.pickAt), pick: thaiClock(x.pickAt), to: thaiDay(x.returnAt), drop: thaiClock(x.returnAt), days: x.rentalDays });
+const partsIn = (b) => ({
+  partOf: b.partOf ? { id: b.partOf.ref, to: thaiDay(b.partOf.returnAt), drop: thaiClock(b.partOf.returnAt) } : null,
+  parts: (b.parts || []).map((x) => ({ id: x.refNo, ...spanOf(x), total: baht(x.totalAmount), status: STATUS[x.status] || x.status, unused: x.unused, commission: baht(x.commissionAmount), plus: x.plus ? x.plus.amount / 100 : 0 })),
+  added: { days: b.added?.days || 0, amount: baht(b.added?.amount || 0) }, more: baht((b.extension?.amount || 0) + (b.added?.amount || 0)), partFees: baht(b.partFees || 0),
+  partWaiting: b.partWaiting ? { id: b.partWaiting.refNo, ...spanOf(b.partWaiting) } : null,
+  partOffer: b.partOffer ? { to: thaiDay(b.partOffer.returnAt), drop: thaiClock(b.partOffer.returnAt), days: b.partOffer.days } : null,
+});
 /** a booking from the API → the store's booking */
 export const bookingOf = (b, { shop = false } = {}) => ({
   /* the shop's view never shows a PIN this browser kept: the traveller tells it to the shop at pick-up (QA-01) */
   id: b.refNo, uuid: b.id, pin: shop ? null : b.pin || pinOf(b.refNo), shopId: b.shopSlug,
   /* the shop as the booking knows it: the pages show a shop that is no longer listed (closed, suspended) from this */
+  shopPhone: b.shopPhone || '', shopContact: b.shopContact || null,   // only while the booking is confirmed, out or returned
   shopCard: b.shopName ? { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn, areaName: b.areaName, city: b.shopCity, lat: b.shopLat, lng: b.shopLng,
     openTime: b.openTime, closeTime: b.closeTime } : null,
-  from: dayTh(b.pickAt), to: dayTh(b.returnAt), pick: timeTh(b.pickAt), drop: timeTh(b.returnAt), days: b.rentalDays,
+  from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays + (b.extension?.usedDays || 0) + (b.added?.days || 0),
+  ...partsIn(b),
+  bookedDays: b.rentalDays, ext: extOf(b.extension), extendOpen: !!b.extendOpen, extendStop: b.extendStop || { part: null, last: null },   // days: until the return as it is now; every amount below is of the booked ones, and ext.amount beside them (0099)
   lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
   addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)
   bikes: b.bikeCount, rent: baht(b.rentAmount), extra: baht(b.addonsAmount), total: baht(b.totalAmount), save: baht(b.discountAmount),
   payNow: baht(b.payNowAmount), payAtShop: baht(b.payAtShopAmount), deposit: baht(b.depositAmount), commission: baht(b.commissionAmount),
+  ...(b.plus && { plus: { rate: b.plus.rate, amount: baht(b.plus.amount) } }),   // ร้านแนะนำพลัส, on the shop's side only (0103)
   status: STATUS[b.status] || b.status, apiStatus: b.status, pay: b.paymentMode === 'pay_now' ? 'now' : 'shop',
   guest: b.guest && { first: b.guest.firstName, last: b.guest.lastName, email: b.guest.email || '', phone: b.guest.phone || '', country: b.guest.countryCode, licence: b.guest.licenceType,
-    hidden: !!b.guest.contactHidden,   // over for more than a week: the shop no longer gets the contact (server/lib/contact.js)
+    hidden: !!b.guest.contactHidden, hiddenWhy: b.guest.contactWhy || null,   // over for more than a week, cancelled or not picked up: the shop does not get the contact (server/lib/contact.js)
     rider: b.guest.riderFirstName ? { first: b.guest.riderFirstName, last: b.guest.riderLastName } : null },   // booked for someone else
   stay: b.deliveryAddress || '', arrival: b.arrivalNote || '', note: b.specialRequest || '', createdAt: b.createdAt,
+  customerPaid: !!b.customerPaid,   // the shop's pages: the booking fee is paid, never how much (0104)
   cancelledAt: b.cancelledAt, fee: baht(b.cancelFee) ?? 0, cancelFeeNow: baht(b.cancelFeeNow),
+  cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee) } : null,   // what cancelling would do as this was read (0093)
+  /* new dates waiting for the rest of the booking fee (0095). endsAt: on this page's own stopwatch, so a wrong clock counts the same */
+  dateChange: b.dateChange ? { id: b.dateChange.id, from: thaiDay(b.dateChange.pickAt), to: thaiDay(b.dateChange.returnAt), pick: thaiClock(b.dateChange.pickAt), drop: thaiClock(b.dateChange.returnAt), days: b.dateChange.rentalDays,
+    total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate,
+    freeUntilNow: b.dateChange.freeUntilNow } : null,
+  feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
   freeCancelUntil: b.freeCancelUntil,
+  bookingFee: b.bookingFee ? baht(b.bookingFee.amount) : null, feeSaved: b.bookingFee ? baht(b.bookingFee.saved) : 0,   // payTotalOf (booking-status.js) is the rent with it
+  feePaid: b.feePayment?.status === 'paid' ? baht(b.feePayment.paidAmount) : null, payBy: b.feePayment?.status === 'awaiting' ? b.feePayment.expiresAt : null,   // 0088
   rules: b.rules || null, rulesAsBooked: !!b.rulesAsBooked,   // the shop's rules as booked (0065): the booking page and the return's charges
   packageOff: baht(b.packageDiscount) || 0, package: b.packageId ? { id: b.packageId } : null,   // booked as a package: its discount (0026)
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */
-  pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId ? true : null,
+  pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId || b.moved ? true : null,   // moved: all the first shop is told
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
-  overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late } : null,
+  overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late, cannotSupply: !!b.overbooking.cannotSupply } : null, supplyReason: b.cannotSupplyReason || '',
   taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details
+  laterTax: (b.laterTaxInvoices || []).map((t) => ({ ...t, state: t.status === 'issued' ? 'done' : t.status === 'fix' ? 'fix' : 'todo' })),   // for extensions agreed to after the first was issued (0099)
   taxCan: b.taxCan || null,
   review: b.review && { score: Number(b.review.score), text: b.review.body || '', at: b.review.publishedAt, hidden: b.review.status !== 'published',
     reply: b.review.shopReply || '', repliedAt: b.review.shopRepliedAt || null },
 });
 
-/** what the booking page sends → POST /api/bookings */
-export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, arrival, note, package: pack, taxInvoice }) => ({
+/** the bikes, add-ons and package a price is asked for → POST /api/bookings/quote */
+export const quoteIn = ({ shopId, search, lines, addons, package: pack }) => ({
+  shop: shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
+  lines: lines.filter((l) => l.qty > 0).map((l) => ({ model: l.model, plan: l.plan, qty: l.qty })), addons: addons || [],
+  ...(pack && { package: { id: pack.uuid, adults: pack.adults, children: pack.children || 0, ...(pack.departureId && { departureId: pack.departureId }), ...(pack.day && { day: pack.day }) } }),
+});
+
+/** what the booking page sends → POST /api/bookings. expected: the price the traveller saw (baht); another by now → 409 price_changed */
+export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, arrival, note, package: pack, taxInvoice, expected }) => ({
   shop: shopId, from: search.from, to: search.to, pick: search.pick, drop: search.drop,
   lines: lines.filter((l) => l.qty > 0).map((l) => ({ model: l.model, plan: l.plan, qty: l.qty })),
   addons: addons || [],
@@ -182,8 +257,9 @@ export const bookingIn = ({ shopId, search, lines, addons, guest, payAll, stay, 
   ...(guest.rider && { rider: { firstName: guest.rider.first, lastName: guest.rider.last } }),
   paymentMode: payAll ? 'pay_now' : 'at_shop',
   ...(stay && { deliveryAddress: stay }), ...(stay && arrival && { arrivalNote: arrival }), ...(note && { specialRequest: note }),
+  ...(expected && { expected: { totalAmount: satang(expected.total), bookingFee: satang(expected.fee) } }),
   ...(taxInvoice && { taxInvoice }),   // the buyer, for a full tax invoice (0082)
   /* a package (0026): the server books its trip in the same transaction and prices the discount itself */
   ...(pack && { package: { id: pack.uuid, departureId: pack.departureId, day: pack.day, adults: pack.adults, children: pack.children || 0, ...(pack.pickupAddress && { pickupAddress: pack.pickupAddress }) } }),
 });
-export { satang };
+

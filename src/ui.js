@@ -1,20 +1,20 @@
 /* Shared helpers: money and date formats, the review score box, rate-plan terms and the search box. */
 import * as C from '@gecko-ui-kit/components';
-import { popover } from '@gecko-ui-kit/overlays';
-import { CITIES, cityOf, scoreWord, facLabel, facIcon, day, iso, addDays, today, rentalDays, closedAt } from './data/catalog.js';
+import { popover, toast } from '@gecko-ui-kit/overlays';
+import { CITIES, PLANS, cityOf, scoreWord, facLabel, facIcon, day, today, rentalDays, closedAt } from './data/catalog.js';
+import { thaiClock, thaiDay } from './thai-time.js';
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
 import { money, thb, thbSatang } from './currency.js';
 import { COMPANY, SETTINGS } from './config.js';
+import { rentalCalendar } from './rental-calendar.js';
 /* how a return later than the pickup time is counted (ค่าตั้งค่ากลาง booking.late_day_minutes, 0066) */
 const lateDayHint = (m = SETTINGS['booking.late_day_minutes']) => (m
   ? t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับเกิน {late} นับเพิ่ม 1 วัน', { late: m % 60 ? t('{n} นาที', { n: m }) : t('{n} ชม.', { n: m / 60 }) })
   : t('คิดค่าเช่าเป็นรอบ 24 ชม. คืนช้ากว่าเวลารับ นับเพิ่ม 1 วัน'));
 
 export const LOCALE = LANG_LOCALE;
-export const BRAND_TH = 'เช่าง่าย';     // the Thai name
-export const BRAND_EN = 'Easy Rent';   // the English name (technical ids such as the database and X-ChouNgang-Signature keep ChouNgang)
-export const BRAND = t(BRAND_TH);      // the name people see, in this visit's language
+export { BRAND } from './data/brand.js';   // the site's name, the same in every language
 export const esc = C.esc;
 export const icon = C.icon;
 
@@ -43,7 +43,8 @@ const F = {
   dm: fmt({ day: 'numeric', month: 'short' }),
   dmy: fmt({ day: 'numeric', month: 'short', year: 'numeric' }),
 };
-const asDate = (d) => (typeof d === 'string' && d.length === 10 ? day(d) : new Date(d));
+/* a day ('YYYY-MM-DD') as it is, a moment ('…T…Z') as its day in Thailand, a Date the pages made of a day (day, addDays) as it is */
+const asDate = (d) => (typeof d === 'string' ? day(d.length === 10 ? d : thaiDay(d)) : new Date(d));
 /** "จ. 14 ธ.ค." */
 export const dShort = (d) => F.short.format(asDate(d));
 /** "วันจันทร์ที่ 14 ธันวาคม 2026" (Western years: LOCALE) */
@@ -60,14 +61,24 @@ export function monthOptions(last, value = last, count = 36) {
   if (value && value <= last && !months.includes(value)) months.push(value);
   return months.map((ym) => `<option value="${ym}"${ym === value ? ' selected' : ''}>${name.format(new Date(`${ym}-01T00:00:00Z`))}</option>`).join('');
 }
-/** "14 ธ.ค. 10:00" for a moment */
-export const dTime = (d) => `${F.dm.format(new Date(d))} ${String(new Date(d).getHours()).padStart(2, '0')}:${String(new Date(d).getMinutes()).padStart(2, '0')}`;
+/** "14 ธ.ค. 10:00" for a moment, in Thailand */
+export const dTime = (d) => `${F.dm.format(day(thaiDay(d)))} ${thaiClock(d)}`;
 export const daysText = (n) => t(n === 1 ? '{n} วัน·1' : '{n} วัน', { n });
 export const shopsText = (n) => t(n === 1 ? '{n} ร้าน·1' : '{n} ร้าน', { n });
 export const bikesText = (n) => t(n === 1 ? '{n} คัน·1' : '{n} คัน', { n });
+/** do the amounts as the page shows them, rounded and in the chosen currency, multiply to each other? What is behind them does not count:
+    ฿267.50 is shown as ฿268, and ฿268 × 2 is not ฿535 */
+const shownAmount = (text) => Number(text.replace(/[^\d.]/g, ''));
+export const addsUp = (each, n, total) => Math.round(shownAmount(each) * n * 100) === Math.round(shownAmount(total) * 100);
+/** a price a day and how many days: "฿250 × 3 วัน" only where the two amounts on the page come to each other, else that the price is an average (days cost
+    different prices, or a discount was rounded). total: for qty bikes */
+export const rateText = (perDay, days, total, qty = 1) => (addsUp(baht(perDay), days * qty, baht(total))
+  ? `${baht(perDay)} × ${daysText(days)}${qty > 1 ? ` × ${bikesText(qty)}` : ''}` : `${t(qty > 1 ? 'เฉลี่ยคันละ {price} ต่อวัน' : 'เฉลี่ยวันละ {price}', { price: baht(perDay) })} · ${daysText(days)}${qty > 1 ? ` · ${bikesText(qty)}` : ''}`);
 export const rangeText = (s) => `${dShort(s.from)} – ${dShort(s.to)}`;
 
 /* ---------- small HTML pieces ---------- */
+/** the kit's field around a row of buttons (C.seg): a group with a name. A <label> would name its first button after all of them, and press it */
+export const segField = (label, control, hint = '') => `<div class="gk-field" role="group" aria-label="${esc(label)}"><span aria-hidden="true">${label}</span>${control}${hint ? `<small class="gk-field__hint">${hint}</small>` : ''}</div>`;
 /** The review score the way booking sites show it: a word, the number of reviews, and the score in a box. */
 /** A shop as a small card: picture, name, score, a line or two, a price. It is what a pin on a map opens
     (as on a booking site's map) and what the map view lists. lines and price are HTML; without href it is not a link. */
@@ -91,6 +102,9 @@ export const scoreBox = (score, reviews, { side = 'right', size = '' } = {}) => 
 
 export const facList = (keys, max = 99) => keys.slice(0, max).map((k) => `<span class="cn-fac">${icon(facIcon(k))}${esc(facLabel(k))}</span>`).join('');
 
+/** a plan's name, or '' for the only one sold: there is nothing to tell it from (it is named again once another opens) */
+export const planWord = (id) => (id !== 'flex' || store.manyPlans() ? PLANS[id]?.name || '' : '');
+
 /** The terms of a rate plan for a pickup day, as lines to show under a price. */
 export function planTerms(planId, shop, s) {
   const until = freeUntil({ from: s.from, pick: s.pick || '10:00' }, shop);
@@ -100,8 +114,8 @@ export function planTerms(planId, shop, s) {
   } else {
     out.push(until > new Date()
       ? { icon: 'check', tone: 'good', text: t('<b>ยกเลิกฟรี</b>ก่อน {time} น.', { time: dTime(until) }) }
-      : { icon: 'info', tone: 'muted', text: t('ยกเลิกได้ มีค่าธรรมเนียม 1 วัน') });
-    out.push({ icon: 'check', tone: 'good', text: t('<b>ไม่ต้องชำระล่วงหน้า</b> จ่ายที่ร้านตอนรับรถ') });
+      : { icon: 'info', tone: 'muted', text: t('พ้นเวลายกเลิกฟรีแล้ว ยกเลิกจะไม่ได้ค่าจองคืน') });
+    out.push({ icon: 'check', tone: 'good', text: t('<b>จ่ายค่าเช่าที่ร้าน</b>ตอนรับรถ') });
   }
   out.push(planId === 'full'
     ? { icon: 'lock', tone: 'good', text: t('<b>ประกันเต็มรูปแบบ</b> ไม่มีค่าเสียหายส่วนแรก') }
@@ -119,7 +133,7 @@ export const closedText = (c) => {
 };
 
 /* ---------- the search box: where · dates · times · Search ---------- */
-const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
+export const TIMES = Array.from({ length: 31 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);   // 07:00 – 22:00
 /** a pick-up today cannot be at a time already gone (the server refuses it too: server/lib/http.js past_time) */
 const gone = (k, v, x) => k === 'pick' && v.from === today() && x <= new Date(Date.now() + 7 * 36e5).toISOString().slice(11, 16);
 
@@ -129,7 +143,8 @@ const gone = (k, v, x) => k === 'pick' && v.from === today() && x <= new Date(Da
  */
 export function searchBox(el, { value = store.search(), city = true, compact = false, cta = t('ค้นหา'), onSearch, shop = null } = {}) {
   let v = { ...value };
-  let layer = null;
+  let layer = null, half = null;   // half: a new pick-up day whose return day is still to be picked; nothing is searched until it is
+  const unfinished = () => (half ? t('เลือกวันคืนรถ') : '');
   el.classList.add('cn-sboxhost');   // the box lays itself out by its own width (styles.css)
   el.innerHTML = `<form class="cn-sbox ${compact ? 'cn-sbox--compact' : ''}" role="search" aria-label="${t('ค้นหารถเช่า')}">
     ${city ? `<button type="button" class="cn-sbox__f" data-f="city" aria-haspopup="dialog">${icon('pin')}<span><small>${t('จุดหมาย')}</small><b data-out="city"></b></span></button>` : ''}
@@ -141,7 +156,8 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
   const out = (k) => form.querySelector(`[data-out="${k}"]`);
   const paint = () => {
     if (city) out('city').textContent = v.city ? cityOf(v.city)?.name : t('ทุกจุดหมายในไทย');
-    out('dates').textContent = `${rangeText(v)} · ${daysText(rentalDays(v.from, v.to, v.pick, v.drop))}`;
+    out('dates').textContent = half ? `${dShort(half)} – ${unfinished()}` : `${rangeText(v)} · ${daysText(rentalDays(v.from, v.to, v.pick, v.drop))}`;
+    form.querySelector('[data-f="dates"]').classList.toggle('is-half', !!half); form.querySelector('.cn-sbox__go').disabled = !!half;
     out('time').textContent = `${v.pick} – ${v.drop}`;
   };
   paint();
@@ -154,18 +170,27 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
       label: t('จุดหมาย'), align: 'start',
       onMount: (box, close) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-city]'); if (!b) return; v.city = b.dataset.city || ''; paint(); close(); }),
     }),
-    dates: (btn, now) => popover(btn, C.raw(`<div class="cn-pop cn-pop--dates ${innerWidth >= 1100 ? '' : 'cn-pop--dates1'}"><div data-cal></div><p class="cn-pop__hint">${t('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</p></div>`), {
+    dates: (btn, now) => popover(btn, C.raw(`<div class="cn-pop cn-pop--dates ${innerWidth >= 1100 ? '' : 'cn-pop--dates1'}"><div data-cal></div><p class="cn-pop__hint" data-dayhint aria-live="polite"></p></div>`), {
       label: t('วันรับรถและวันคืนรถ'), align: 'start',
+      /* opened from somewhere else on the page, the change applies at once or not at all: closed half-way, the days stay as the page shows them */
+      onClose: () => { if (!now || !half) return; half = null; paint(); toast(t('ยังไม่ได้เปลี่ยนวัน เพราะยังไม่ได้เลือกวันคืนรถ'), { warn: true }); },
       onMount: (box, close) => {
         let ready = false;
-        const dp = C.dateRange(box.querySelector('[data-cal]'), {
-          months: innerWidth >= 1100 ? 2 : 1, min: today(), max: iso(addDays(today(), 240)), count: 'nights', locale: LOCALE,
+        const hint = () => { box.querySelector('[data-dayhint]').innerHTML = `<span>${half ? `<b>${t('รับรถ')} ${dShort(half)}</b> · ${unfinished()}` : t('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</span>`; };
+        hint();
+        const dp = rentalCalendar(box.querySelector('[data-cal]'), {
+          months: innerWidth >= 1100 ? 2 : 1,
           /* on a shop's page: its closed days cannot be a pick-up or return day, but a rental may run across them (0056) */
-          ...(shop?.week && { disabled: (d) => closedAt(shop, d)?.code === 'shop_closed', blockSpan: false }),
+          ...(shop?.week && { closed: (d) => closedAt(shop, d)?.code === 'shop_closed', blockSpan: false }),
           presets: [{ label: t('สุดสัปดาห์นี้'), days: 3 }, { label: t('1 สัปดาห์'), days: 8 }, { label: t('1 เดือน'), days: 31 }],
-          onChange: (r) => { if (!ready || !r?.start || !r?.end) return; v.from = r.start; v.to = r.end; paint(); setTimeout(() => { close(); if (now) onSearch?.({ ...v }); }, 260); },
+          onChange: (r) => {
+            if (!ready) return;
+            half = r?.start && !r.end ? r.start : null; hint();
+            if (!r?.start || !r.end) { paint(); return; }
+            v.from = r.start; v.to = r.end; paint(); setTimeout(() => { close(); if (now) onSearch?.({ ...v }); }, 260);
+          },
         });
-        dp?.set?.({ start: v.from, end: v.to });
+        dp?.set?.(half ? { start: half, end: null } : { start: v.from, end: v.to });
         ready = true;
       },
     }),
@@ -190,11 +215,11 @@ export function searchBox(el, { value = store.search(), city = true, compact = f
      pressed, and the change applies at once (no scrolling to the box) */
   const open = (f, at) => { const btn = at || form.querySelector(`[data-f="${f}"]`); if (btn) layer = openers[f](btn, !!at); };
   form.addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) open(b.dataset.f); });
-  form.addEventListener('submit', (e) => { e.preventDefault(); onSearch?.({ ...v }); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); if (half) { open('dates'); return; } onSearch?.({ ...v }); });
 
   return {
     get value() { return { ...v }; },
-    set: (nv) => { v = { ...v, ...nv }; paint(); },
+    set: (nv) => { v = { ...v, ...nv }; if (nv.from) half = null; paint(); },
     open,
     destroy: () => { layer?.close?.(); el.innerHTML = ''; },
   };

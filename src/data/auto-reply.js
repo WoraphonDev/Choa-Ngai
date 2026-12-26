@@ -2,7 +2,7 @@
    deposit, delivery, licence, cancellation and helmet terms, worked out from the shop's facts. One list for both sides:
    the API answers with it when a traveller writes (server/routes/customer.js POST /me/threads), and the sample-data
    chat (src/apps/customer/pages/messages.js) answers the same way.
-     shop  { facilities: [codes], deposit (baht), open 'HH:MM', close 'HH:MM', cancelHours,
+     shop  { facilities: [codes], deposit (baht), open 'HH:MM', close 'HH:MM', cancelHours, manyPlans: more than one kind of price is sold, so the one with free cancellation is named,
              addons: [{ code, price (baht), per: 'day'|'once' }] the shop's own add-ons (shop.addons), for what delivery and a second helmet cost,
              rules: the shop's rules (shop.shop_rules, src/data/rules.js; money in satang), for fuel, distance, age, late returns,
                     ways to pay and languages; null = the defaults,
@@ -12,8 +12,10 @@
      money (baht) → the amount as text
    → the answer, or null when the message asks none of these (the caller then sends AUTO_ACK, or nothing) */
 import { rulesOf, lateLine, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, replyFacts, fillReply } from './rules.js';
+import { inDays } from '../pay-words.js';
 
-export function autoAnswer(shop, text, T, money) {
+export function autoAnswer(shop, text, say, money) {
+  const T = (...a) => inDays(say(...a));   // 168 hours of free cancelling read as 7 days, as on the pages
   const t = String(text).toLowerCase(), has = (k) => (shop.facilities || []).includes(k);
   const addon = (code) => (shop.addons || []).find((a) => a.code === code);   // what the shop charges for it, as it set it (never a typed-in price)
   /* the shop's own answers first, in its order, with its facts in place of the tokens ({มัดจำ}, {ค่าส่งรถ}, …) */
@@ -41,16 +43,16 @@ export function autoAnswer(shop, text, T, money) {
   if (/จ่าย|ชำระ|บัตร|เครดิต|เงินสด|โอน|พร้อมเพย์|card|cash|transfer|alipay|wechat|\bpay/.test(t) && !/มัดจำ|deposit/.test(t)) {
     return T('ที่ร้านรับ {ways} ค่ะ', { ways: list(PAY_METHODS(T), r.payMethods) });
   }
-  if (/มัดจำ|พาสปอร์ต|passport|deposit/.test(t)) return `${T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถค่ะ', { amount: money(shop.deposit) })}${has('nopassport') ? T(' ร้านไม่เก็บพาสปอร์ตตัวจริง ใช้สำเนาได้') : ''}`;
+  if (/มัดจำ|พาสปอร์ต|passport|deposit/.test(t)) return `${Number(shop.deposit) ? T('มัดจำ {amount} ต่อคัน คืนเต็มจำนวนตอนคืนรถค่ะ', { amount: money(shop.deposit) }) : T('ร้านนี้ไม่เก็บมัดจำค่ะ')}${has('nopassport') ? T(' ร้านไม่เก็บพาสปอร์ตตัวจริง ใช้สำเนาได้') : ''}`;
   if (/เปิด|ปิด|กี่โมง|เวลา|open|close/.test(t)) return `${T('ร้านเปิด {open}–{close} น. ค่ะ ดูวันหยุดของร้านได้ในหน้าร้าน', { open: shop.open, close: shop.close })}${has('late') ? T(' นัดรับหรือคืนนอกเวลาได้ แจ้งล่วงหน้านะคะ') : ''}`;
   if (/ใบขับขี่|licen/.test(t)) return T('ใช้ใบขับขี่รถจักรยานยนต์ตัวจริงค่ะ ชาวต่างชาติใช้ใบขับขี่สากล (IDP) ประเภท A คู่กับใบขับขี่ประเทศของตน');
-  if (/ยกเลิก|เลื่อน|เปลี่ยนวัน|cancel|change/.test(t)) return T('แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {h} ชั่วโมงค่ะ เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่าง', { h: shop.cancelHours });
+  if (/ยกเลิก|เลื่อน|เปลี่ยนวัน|cancel|change/.test(t)) return T(shop.manyPlans ? 'แพ็กเกจยืดหยุ่นยกเลิกฟรีก่อนเวลารับรถ {h} ชั่วโมงค่ะ เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่าง' : 'ยกเลิกฟรีก่อนเวลารับรถ {h} ชั่วโมงค่ะ เปลี่ยนวันได้เองในหน้า "การจองของฉัน" ถ้ารถยังว่าง', { h: shop.cancelHours });
   if (/หมวก|helmet/.test(t)) {
     const h = addon('helmet2');
     if (has('helmet2') || (h && !h.price)) return T('มีหมวกกันน็อกให้ 2 ใบฟรีทุกคันค่ะ');
     return h ? T('มีหมวกกันน็อกให้ 1 ใบค่ะ ใบที่สอง {price} เลือกได้ตอนจอง', { price: per(h) }) : T('มีหมวกกันน็อกให้ 1 ใบต่อคันค่ะ');
   }
-  if (/ว่าง|มีรถ|availab/.test(t)) return T('เช็กรถว่างตามวันที่ได้ในหน้าร้านเลยค่ะ จำนวนที่เห็นตรงกับรถที่ร้านมีจริง จองแล้วยืนยันทันที');
+  if (/ว่าง|มีรถ|availab/.test(t)) return T('เช็กรถว่างตามวันที่ได้ในหน้าร้านเลยค่ะ จำนวนที่เห็นตรงกับรถที่ร้านมีจริง จองแล้วยืนยันทันทีเมื่อจ่ายค่าจอง');
   if (/ขอบคุณ|thank/.test(t)) return T('ยินดีค่ะ แล้วพบกันวันรับรถนะคะ 🙏');
   return null;
 }

@@ -97,7 +97,7 @@ describe('บริการและการแจ้งเตือนขอ�
     assert.equal(own.me.role, 'owner');
     assert.equal(own.canSetLanguage, true);
     const row = (r, e) => r.rows.find((x) => x.event === e);
-    assert.equal(own.rows.length, 14);
+    assert.equal(own.rows.length, 16);   // return_overdue is the 15th (0087), booking_extension the 16th (0099)
     assert.deepEqual(row(own, 'overbooking'), { event: 'overbooking', email: true, bell: true, lockEmail: 'required', lockBell: 'required' });
     assert.equal(row(own, 'question').email, false);
     assert.equal(typeof own.counts, 'object');

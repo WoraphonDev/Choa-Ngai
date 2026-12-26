@@ -8,6 +8,7 @@ import { PHONE } from './better-auth.js';
 import { withCtx } from './db.js';
 import { fail } from './lib/errors.js';
 import { parse } from './lib/http.js';
+import { payoutsOpen, plansOpen, pmsOpen } from './lib/switches.js';
 import { opens, siteOf } from './lib/partner-site.js';
 import { teamBell } from './lib/shop-bell.js';
 import { render } from './messages.js';
@@ -18,6 +19,7 @@ export const session = (authOf, partner = null) => async (c, next) => {
   const got = await authOf(c).api.getSession({ headers: c.req.raw.headers }).catch(() => null);
   const s = got && opens(siteOf(c, partner), got.session.signInApp, c.req.path) ? got : null;
   c.set('userId', s?.user?.id ?? null);
+  c.set('sessionId', s?.session?.id ?? null);
   c.set('authAt', s?.session?.createdAt ?? null);
   c.set('signInMethod', s?.session?.signInMethod ?? null);   // the shop site takes strong ones only (lib/shop-sign-in.js)
   c.set('userEmail', s?.user?.email?.toLowerCase() ?? null);   // the account's own address: mail to another is limited (QA L16)   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
@@ -57,8 +59,9 @@ export function meRoutes(sql, worker, auth, { devLogin = false, siteUrl = 'http:
   /* the ways to sign in this server offers (Google and LINE only when their keys are set) */
   r.get('/sign-in-methods', (c) => c.json(auth.methods));
   /* what the web app should offer: paying online when booking (off until a payment provider is connected) · partnerUrl: the shop
-     site has its own address and sign-in, and siteUrl is the way back (src/apps/shell.js) */
-  r.get('/config', (c) => c.json({ payments: PAYMENTS, ...(partnerUrl && { partnerUrl, siteUrl: siteUrl.replace(/\/+$/, '') }) }));
+     site has its own address and sign-in, and siteUrl is the way back (src/apps/shell.js) · pms, plans: only when open
+     (lib/switches.js), so a page that is told nothing hides them */
+  r.get('/config', (c) => c.json({ payments: PAYMENTS, ...(pmsOpen() && { pms: true }), ...(payoutsOpen() && { payouts: true }), ...(plansOpen().length > 1 && { plans: plansOpen() }), ...(partnerUrl && { partnerUrl, siteUrl: siteUrl.replace(/\/+$/, '') }) }));
 
   /* dev only: the last sign-in code for an email (?email=) or a phone (?phone=+66...), since nothing is sent yet */
   r.get('/dev/last-code', async (c) => {

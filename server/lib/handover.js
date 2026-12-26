@@ -1,6 +1,6 @@
 /* รถแต่ละคัน (shop.bikes) และบันทึกส่งมอบ/รับคืน (booking.booking_handovers, handover_bikes, handover_photos), 0054.
    Travellers still book "model × count"; the shop picks the actual bikes at hand-over. A bike is out while a hand-over of
-   it has not come back (in_fuel is null): the database lets a bike be out on one booking at a time. A bike in repair, or
+   it has not come back (in_fuel is null, and the team has not closed it: closed_at, 0087): the database lets a bike be out on one booking at a time. A bike in repair, or
    whose insurance (พ.ร.บ.) or road tax has run out, cannot be handed over. */
 import { z } from 'zod';
 import { fail } from './errors.js';
@@ -38,7 +38,7 @@ export const bikesOf = (tx, shopId, where = tx`true`) => tx`
                                            where hb.bike_id = k.id and hb.archived_at is null), 0)) as km,
          k.odometer_km, k.insurance_expires_on::text, k.tax_expires_on::text, k.status, k.status_note, k.row_version,
          (select b.ref_no from booking.handover_bikes hb join booking.booking_handovers h on h.id = hb.handover_id join booking.bookings b on b.id = h.booking_id
-           where hb.bike_id = k.id and hb.in_fuel is null and hb.archived_at is null limit 1) as out_ref
+           where hb.bike_id = k.id and hb.in_fuel is null and hb.closed_at is null and hb.archived_at is null limit 1) as out_ref
   from shop.bikes k join shop.fleet_lines f on f.id = k.fleet_line_id join catalog.bike_models m on m.id = f.bike_model_id
   where k.shop_id = ${shopId} and k.archived_at is null and ${where}
   order by m.name, k.plate_no`;
@@ -138,7 +138,7 @@ export async function recordReturn(tx, b, r) {
 export async function handoverOf(tx, bookingId) {
   const [h] = await tx`
     select h.id, h.docs_checked, h.deposit_method, h.deposit_amount, h.out_at, h.in_at, h.fuel_charge, h.late_charge, h.damage_charge,
-           h.deposit_returned, h.return_note, ou.display_name as out_by_name, iu.display_name as in_by_name
+           h.deposit_returned, h.return_note, h.closed_at, ou.display_name as out_by_name, iu.display_name as in_by_name
     from booking.booking_handovers h left join core.users ou on ou.id = h.out_by left join core.users iu on iu.id = h.in_by
     where h.booking_id = ${bookingId} and h.archived_at is null`;
   if (!h) return null;
@@ -149,7 +149,8 @@ export async function handoverOf(tx, bookingId) {
     where hb.handover_id = ${h.id} and hb.archived_at is null order by hb.slot`;
   const num = (v) => (v == null ? null : Number(v));
   return { docsChecked: h.docsChecked, depositMethod: h.depositMethod, depositAmount: num(h.depositAmount), outAt: h.outAt, outBy: h.outByName ?? null,
-    inAt: h.inAt, inBy: h.inByName ?? null, fuelCharge: num(h.fuelCharge), lateCharge: num(h.lateCharge), damageCharge: num(h.damageCharge),
+    inAt: h.inAt, inBy: h.inByName ?? null, closedAt: h.closedAt,   // closedAt: the team recorded the return, no figures (0087)
+    fuelCharge: num(h.fuelCharge), lateCharge: num(h.lateCharge), damageCharge: num(h.damageCharge),
     depositReturned: num(h.depositReturned), returnNote: h.returnNote,
     bikes: bikes.map((x) => ({ slot: x.slot, bikeId: x.bikeId, plate: x.plate, model: x.modelName ?? null, outKm: x.outOdometerKm, outFuel: x.outFuel,
       outMarks: x.outMarks, inKm: x.inOdometerKm, inFuel: x.inFuel, inDamage: x.inDamage })) };

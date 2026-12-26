@@ -6,15 +6,22 @@ import { modal, toast } from '@gecko-ui-kit/overlays';
 import { adm, when, problem, who } from '../lib.js';
 import { esc, icon } from '../../../ui.js';
 import { thb } from '../../../currency.js';
+import { wouldText } from './badges.js';
 
 /* in this order on the page; a text left empty means "not set": the sites show nothing for it (0061) */
 const GROUPS = { company: 'บริษัทและติดต่อ', site: 'เว็บไซต์และข้อกำหนด', commission: 'ค่าคอมมิชชัน', pricing: 'ราคา', ads: 'โฆษณาของร้าน',
-  booking: 'การจองและ PMS', new_shop: 'ค่าเริ่มต้นร้านใหม่', notify: 'อีเมลเตือน', review: 'รีวิว', backoffice: 'เกณฑ์หลังบ้าน', seo: 'การค้นหา (SEO)', legal: 'ข้อกฎหมาย' };
+  booking: 'การจองและ PMS', new_shop: 'ค่าเริ่มต้นร้านใหม่', notify: 'อีเมลเตือน', review: 'รีวิว', backoffice: 'เกณฑ์หลังบ้าน', badge: 'ป้ายร้านแนะนำ', seo: 'การค้นหา (SEO)', legal: 'ข้อกฎหมาย' };
+
+/* text settings that are one of a few: value → its name */
+const ONE_OF = { 'badge.stage': { launch: 'ช่วงเปิดตัว', later: 'ภายหลัง' } };
+/* the badge's criteria (0102): how many shops would fail is shown before the change is saved */
+const badgeRule = (key) => /^badge\./.test(key) && !['badge.on', 'badge.new_shop_days'].includes(key);
 
 /* a value as people read it, and as the edit box takes it: percent as 12 (%), money in baht */
 const shown = (s, v) => s.valueType === 'percent' ? `${+(v * 100).toFixed(2)}%`
   : s.valueType === 'money' ? thb(v / 100)
   : s.valueType === 'boolean' ? (v ? 'เปิด' : 'ปิด')
+  : ONE_OF[s.key] ? esc(ONE_OF[s.key][v] || v)
   : s.valueType === 'text' && v === '' ? '<small class="cn-muted">ยังไม่ได้ตั้ง</small>'
   : `${typeof v === 'number' ? v.toLocaleString('th-TH') : esc(v)}${s.unitTh ? ` ${esc(s.unitTh)}` : ''}`;
 const toBox = (s, v) => s.valueType === 'percent' ? +(v * 100).toFixed(4) : s.valueType === 'money' ? v / 100 : v;
@@ -28,7 +35,7 @@ const rangeOf = (s) => {
   return `รับค่า ${s.minValue != null ? f(s.minValue) : '…'} ถึง ${s.maxValue != null ? f(s.maxValue) : '…'}`;
 };
 
-const FORMAT = { email: 'ใส่อีเมลให้ถูกรูปแบบ เช่น help@example.com', phone: 'ใส่เบอร์โทรเป็นตัวเลข เช่น 02 123 4567', time: 'ใส่เวลาแบบ 08:00', date: 'ใส่วันที่แบบ 2026-12-31' };
+const FORMAT = { two_decimals: 'ใส่เปอร์เซ็นต์ ทศนิยมไม่เกิน 2 ตำแหน่ง', email: 'ใส่อีเมลให้ถูกรูปแบบ เช่น help@example.com', account_no: 'ใส่เลขบัญชี 10–15 หลัก มีขีดคั่นได้', phone: 'ใส่เบอร์โทรเป็นตัวเลข เช่น 02 123 4567', time: 'ใส่เวลาแบบ 08:00', date: 'ใส่วันที่แบบ 2026-12-31' };
 const PAIR = { '<': 'ต้องก่อน', '>': 'ต้องหลัง', '<=': 'ต้องไม่มากกว่า', '>=': 'ต้องไม่น้อยกว่า' };
 const say = (e) => (e?.code === 'invalid' && FORMAT[e.body?.issues?.[0]?.message]) || (e?.code === 'pair' && `${PAIR[e.body?.op] || 'ต้องสอดคล้องกับ'} "${e.body?.otherName}"`)
   || ({ changed: 'มีคนแก้ค่านี้ไปก่อนแล้ว โหลดหน้าใหม่แล้วลองอีกครั้ง', out_of_range: 'ค่าอยู่นอกช่วงที่รับ', unchanged: 'ค่าเดิม ไม่มีอะไรเปลี่ยน' }[e?.code] || problem(e));
@@ -45,6 +52,7 @@ const itemHTML = (s, admin) => `<li class="gk-card cn-adm__item" data-key="${esc
 const edit = (s) => new Promise((resolve) => {
   let saved = null;
   const box = s.valueType === 'boolean' ? C.select([['true', 'เปิด'], ['false', 'ปิด']], String(s.value), 'name="v"')
+    : ONE_OF[s.key] ? C.select(Object.entries(ONE_OF[s.key]), s.value, 'name="v"')
     : s.valueType === 'text' ? `<input class="gk-input" name="v" maxlength="500" value="${esc(s.value)}" placeholder="ว่าง = ยังไม่ได้ตั้ง (เว็บไม่แสดง)">`
     : `<span class="cn-set__box"><input class="gk-input" name="v" type="number" inputmode="decimal" required step="${['integer'].includes(s.valueType) ? 1 : 'any'}" value="${toBox(s, s.value)}">${unitOf(s) ? `<span>${esc(unitOf(s))}</span>` : ''}</span>`;
   modal({
@@ -54,6 +62,7 @@ const edit = (s) => new Promise((resolve) => {
       ${C.field('ค่าใหม่', box, [rangeOf(s), `ตอนนี้ ${shown(s, s.value)} · ค่าเริ่มต้น ${shown(s, s.defaultValue)}`].filter(Boolean).join(' · '))}
       <label class="gk-field"><span>เหตุผล (บันทึกในประวัติการแก้ไข)</span><textarea class="gk-input" name="why" rows="2" maxlength="300" placeholder="เช่น ปรับตามสัญญาใหม่กับร้าน ตามที่ประชุมเมื่อ…"></textarea></label>
       <p class="cn-busy cn-busy--info">${icon('info')}<span>มีผลกับเว็บลูกค้าและเว็บร้านภายใน 1 นาที</span></p>
+      <div data-would hidden></div>
     </form>`),
     foot: C.raw(`${C.btn('คืนค่าเริ่มต้น', { variant: 'ghost', attrs: 'data-reset' })}${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('บันทึก', { variant: 'primary', attrs: 'data-ok' })}`),
     onMount: (el, close) => {
@@ -62,9 +71,21 @@ const edit = (s) => new Promise((resolve) => {
       el.querySelector('[data-ok]').addEventListener('click', async (e) => {
         const btn = e.currentTarget, raw = v.value.trim();
         if (!['text', 'boolean'].includes(s.valueType) && (raw === '' || !Number.isFinite(Number(raw)))) { v.setCustomValidity('ใส่ตัวเลข'); v.reportValidity(); return; }
+        const num = ['text', 'boolean'].includes(s.valueType) ? null : fromBox(s, raw);   // the server refuses these too: said beside the box, before it is sent
+        if (s.valueType === 'integer' && !Number.isInteger(num)) { v.setCustomValidity('ใส่เลขจำนวนเต็ม'); v.reportValidity(); return; }
+        if (num != null && ((s.minValue != null && num < s.minValue) || (s.maxValue != null && num > s.maxValue))) { v.setCustomValidity(rangeOf(s)); v.reportValidity(); return; }
         if (why.value.trim().length < 5) { why.setCustomValidity('อย่างน้อย 5 ตัวอักษร'); why.reportValidity(); return; }
         const value = s.valueType === 'boolean' ? raw === 'true' : fromBox(s, raw);
         btn.disabled = true;
+        const would = el.querySelector('[data-would]'), asked = JSON.stringify(value);
+        if (badgeRule(s.key) && would.dataset.for !== asked) {   // first press: what it would do; the second saves it
+          try {
+            const { shops } = await adm('/badges/preview', { method: 'POST', body: { changes: { [s.key]: value } } });
+            would.innerHTML = wouldText(shops); would.dataset.for = asked; would.hidden = false;
+            btn.querySelector('span').textContent = 'ยืนยันบันทึก';
+          } catch (err) { toast(say(err), { warn: true }); }
+          btn.disabled = false; return;
+        }
         try {
           saved = (await adm(`/settings/${s.key}`, { method: 'PUT', body: { value, reason: why.value.trim(), rowVersion: s.rowVersion } })).setting;
           close();

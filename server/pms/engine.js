@@ -10,6 +10,8 @@
    - bookings: confirmed to the traveller first, then delivered (one reservation per bike). A 409 tries the next free bike;
      none left → overbooking: the shop has pms.overbooking_hours to settle it (and no later than
      pms.overbooking_before_pickup_hours before pick-up). Past that, the traveller is told they can cancel free or move.
+   While PMS links are closed (lib/switches.js) no shop counts as linked: nothing is sent or read, work left in the outbox
+   ends at its next try (a booking still 'pending' becomes 'not_required'), and only overbookings already open run on.
    Work on one booking is serialised with an advisory lock, so a cancel never races its own delivery. */
 import { createPmsClient, ApiError, CHANNEL, MOCK_KEY } from './client.js';
 import { open } from './secrets.js';
@@ -18,7 +20,9 @@ import { z } from 'zod';
 import { CALENDAR_DAYS, todayTh } from '../lib/http.js';
 import { cancelPackageTrip } from '../routes/tours.js';
 import { settingsOf } from '../lib/settings.js';
-import { bookingDetail, queueBookingMail } from '../routes/customer.js';
+import { pmsOpen } from '../lib/switches.js';
+import { queueBookingMail } from '../routes/customer.js';
+import { BRAND } from '../../src/data/brand.js';
 
 /* what an event from the PMS must hold (docs/PMS-API.md), checked before it is kept (QA-04) */
 const ext = z.union([z.string().trim().min(1).max(100), z.number().int().nonnegative()]).transform(String);
@@ -41,7 +45,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
   const clientOf = (conn) => createPmsClient({ kind: conn.kind, baseUrl: conn.baseUrl, apiKey: conn.kind === 'mock' ? MOCK_KEY : open(conn.apiKeyRef) },
     { mock, fetch: send });
 
-  const connOf = async (tx, shopId) => (await tx`select * from pms.connections where shop_id = ${shopId} and archived_at is null and status <> 'disconnected'`)[0] ?? null;
+  const connOf = async (tx, shopId) => (!pmsOpen() ? null : (await tx`select * from pms.connections where shop_id = ${shopId} and archived_at is null and status <> 'disconnected'`)[0] ?? null);
   const note = (tx, conn, level, message, meta = null) => tx`
     insert into pms.sync_logs (shop_id, connection_id, level, message, meta) values (${conn.shopId}, ${conn.id}, ${level}, ${message.slice(0, 500)}, ${meta ? tx.json(meta) : null})`;
 
@@ -141,7 +145,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
       with ours as materialized (
         select r.unit_id, d as day from pms.reservations r
           join booking.booking_items i on i.id = r.booking_item_id join booking.bookings b on b.id = i.booking_id,
-          lateral booking.rental_dates(b.pick_at, b.rental_days) d
+          lateral booking.held_dates(b.id) d
         where r.shop_id = ${shopId} and r.status = 'sent' and b.status in ('confirmed', 'picked_up')),
       blocked as (
         select u.fleet_line_id, k.day, count(distinct u.id)::int as n
@@ -239,7 +243,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
   /* said to the shop in plain words: which booking of ours to check (it knows the PMS number, not ours); the technical
      error stays in the log row's meta, not in the message */
   const gaveUp = (e, tries, ref) => (e.type === 'reservation.cancelled'
-    ? `PMS ยกเลิกการจอง ${e.data?.id ?? ''}${ref ? ` (การจอง ${ref})` : ''} แต่เช่าง่ายยกเลิกตามไม่ได้ (ลอง ${tries} ครั้งแล้ว) · การจองอาจยังยืนยันอยู่ ตรวจสอบและยกเลิกเอง`
+    ? `PMS ยกเลิกการจอง ${e.data?.id ?? ''}${ref ? ` (การจอง ${ref})` : ''} แต่ ${BRAND} ยกเลิกตามไม่ได้ (ลอง ${tries} ครั้งแล้ว) · การจองอาจยังยืนยันอยู่ ตรวจสอบและยกเลิกเอง`
     : `ใช้เหตุการณ์${KIND[e.type] || ''}จาก PMS ไม่ได้ (ลอง ${tries} ครั้งแล้ว) · กด ซิงก์ตอนนี้ เพื่อดึงข้อมูลล่าสุด`);
 
   /** apply a stored event once more; marked used in the same transaction → true when applied */
@@ -273,6 +277,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
 
   /** failed events whose wait is over, oldest first; claimed first (retry_at pushed on) so two API copies never try one together → how many applied */
   async function retry() {
+    if (!pmsOpen()) return 0;
     const rows = await worker`update pms.inbound_events e set retry_at = now() + interval '10 minutes'
       where e.id in (select x.id from pms.inbound_events x join pms.connections c on c.id = x.connection_id
                      where x.processed_at is null and x.error is not null and x.retry_at <= now()
@@ -311,7 +316,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
         where id = (select id from pms.reservations where shop_id = ${conn.shopId} and external_id = ${String(d.id)} and status <> 'cancelled'
                     order by created_at desc limit 1)
         returning booking_item_id`;
-      if (!r) { await note(tx, conn, 'info', `PMS ยกเลิก ${d.id} (ไม่ใช่การจองจากเช่าง่าย)`, { event: e.id }); return null; }
+      if (!r) { await note(tx, conn, 'info', `PMS ยกเลิก ${d.id} (ไม่ใช่การจองจาก ${BRAND})`, { event: e.id }); return null; }
       const [b] = await tx`select b.id, b.ref_no, b.status from booking.bookings b join booking.booking_items i on i.booking_id = b.id where i.id = ${r.bookingItemId}`;
       await note(tx, conn, 'warn', `PMS ยกเลิกการจอง ${d.id} (การจอง ${b.refNo})`, { event: e.id, booking: b.refNo });
       if (b.status !== 'confirmed') return null;
@@ -345,12 +350,12 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
    */
   async function deliver(bookingId) {
     return serial(`booking:${bookingId}`, async () => {
-      const [b] = await worker`select b.id, b.ref_no, b.shop_id, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.bike_count, b.pms_status,
+      const [b] = await worker`select b.id, b.ref_no, b.shop_id, b.status, b.pick_at, b.return_at, b.rental_days, b.total_amount, b.bike_count, b.pms_status, b.cannot_supply_at,
           to_char(b.pick_at at time zone 'Asia/Bangkok', 'HH24:MI') as pick, to_char(b.return_at at time zone 'Asia/Bangkok', 'HH24:MI') as drop,
           (b.pick_at at time zone 'Asia/Bangkok')::date::text as from_day, (b.return_at at time zone 'Asia/Bangkok')::date::text as to_day,
           coalesce(g.rider_first_name || ' ' || g.rider_last_name, g.first_name || ' ' || g.last_name) as guest, g.phone
         from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id where b.id = ${bookingId}`;
-      if (!b || !['confirmed', 'picked_up'].includes(b.status) || ['synced', 'resolved'].includes(b.pmsStatus)) return null;
+      if (!b || !['confirmed', 'picked_up'].includes(b.status) || b.cannotSupplyAt || ['synced', 'resolved'].includes(b.pmsStatus)) return null;   // cannotSupplyAt: the shop has no bike, and the traveller is choosing (0093)
       const conn = await connOf(worker, b.shopId);
       if (!conn) { await worker`update booking.bookings set pms_status = 'not_required' where id = ${b.id}`; return null; }
       const pms = clientOf(conn);
@@ -424,7 +429,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
           const [x] = await tx`update pms.reservations set status = 'cancelled', cancelled_at = now() where id = ${r.id} returning unit_id`;
           if (x?.unitId) await tx`delete from pms.unit_blocks k using booking.booking_items i join booking.bookings b on b.id = i.booking_id
                                   where i.booking_id = ${bookingId} and k.unit_id = ${x.unitId}
-                                    and k.day = any(array(select booking.rental_dates(b.pick_at, b.rental_days)))`;
+                                    and k.day = any(array(select booking.held_dates(b.id)))`;
           await note(tx, conn, 'info', `ยกเลิก ${r.externalId || 'reservation'} ใน PMS แล้ว`);
         });
       }
@@ -486,10 +491,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
         if (!b) return;
         await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, after) values (${b.shopId}, ${id}, 'conflict_escalated', 'system', ${tx.json({ freeCancel: true })})`;
         await asCustomer(tx, id, async () => {
-          await queueBookingMail(tx, 'overbooked', id, { bell: false });
-          const d = await bookingDetail(tx, tx`b.id = ${id}`);
-          await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
-                   values (app.user_id(), 'booking', ${`${d.shopName} ยังยืนยันรถให้ไม่ได้`}, 'ยกเลิกฟรี หรือย้ายไปร้านอื่นที่มีรถว่างได้จากหน้าการจอง', ${`#/trips/${d.refNo}`}, app.user_id())`;
+          await queueBookingMail(tx, 'overbooked', id);   // and their bell, in their language (lib/notify.js)
         });
         await tx`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, after, reason, program_name)
                  values (${b.shopId}, 'booking.overbooking_escalated', 'booking.bookings', ${id}, 'risky', ${tx.json({ ref: b.refNo })},
@@ -534,6 +536,7 @@ export function createPmsEngine({ worker, mock = null, log = console, onQueued =
 
   /** connections due for a pull, and a full sync every few hours (fixes what events missed); failed events tried again */
   async function tick() {
+    if (!pmsOpen()) { await escalate(); return; }
     const due = await worker`select shop_id, (last_sync_at is null or last_sync_at < now() - interval '6 hours') as full
       from pms.connections where archived_at is null and status <> 'disconnected' and pull_interval_minutes > 0
         and (last_pull_at is null or last_pull_at < now() - make_interval(mins => pull_interval_minutes))`;

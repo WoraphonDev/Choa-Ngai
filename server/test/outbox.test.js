@@ -18,10 +18,10 @@ describe('messages', () => {
     assert.match(m.html, /<html lang="th">[\s\S]*482913/);
   });
   it('the back office team emails (0041): who did it, the reason, the back office link (none once removed), in their language', () => {
-    const p = { to: 'a@example.com', by: 'ทีมงานเช่าง่าย', role: 'admin', fromRole: 'support', note: 'ดูแลการระงับร้าน' };
+    const p = { to: 'a@example.com', by: 'ทีมงาน KickRent', role: 'admin', fromRole: 'support', note: 'ดูแลการระงับร้าน' };
     const added = render('email.staff_added', { ...p, adminUrl: 'https://admin.example.com/admin/' });
     assert.match(added.subject, /หลังบ้าน.*admin/);
-    assert.match(added.text, /ทีมงานเช่าง่าย เพิ่มบัญชีนี้[\s\S]*passkey[\s\S]*ไม่ได้คาดว่า[\s\S]*เหตุผล: ดูแลการระงับร้าน[\s\S]*https:\/\/admin\.example\.com\/admin\//);
+    assert.match(added.text, /ทีมงาน KickRent เพิ่มบัญชีนี้[\s\S]*passkey[\s\S]*ไม่ได้คาดว่า[\s\S]*เหตุผล: ดูแลการระงับร้าน[\s\S]*https:\/\/admin\.example\.com\/admin\//);
     assert.match(render('email.staff_role_changed', p).text, /จาก support เป็น admin[\s\S]*http:\/\/localhost:5192\/admin\//);   // no ADMIN_URL: the main site's /admin/
     const gone = render('email.staff_removed', { ...p, lang: 'en' });
     assert.match(gone.subject, /taken off/);
@@ -101,7 +101,7 @@ describe('messages', () => {
     assert.doesNotMatch(fresh.html, /โรงแรม <ดี>/);
     const shopGone = render('email.shop_booking_cancelled', { ...forShop, cancelFee: 0, cancelReason: 'เปลี่ยนแผน' });
     assert.match(shopGone.subject, /ยกเลิกแล้ว 4827\.193\.551 · สมชาย ใจดี/);
-    assert.match(shopGone.text, /เหตุผล: เปลี่ยนแผน[\s\S]*ไม่มี \(ยกเลิกฟรี\)[\s\S]*กลับมาว่างในปฏิทิน/);
+    assert.match(shopGone.text, /เหตุผล: เปลี่ยนแผน[\s\S]*ค่ายกเลิกที่เรียกเก็บ: ไม่มี\n[\s\S]*กลับมาว่างในปฏิทิน/);
     assert.doesNotMatch(shopGone.text, /เก็บที่ร้าน/);
     const shopMoved = render('email.shop_booking_dates_changed', { ...forShop, before: { pickAt: '2026-12-17T03:00:00Z', returnAt: '2026-12-20T03:00:00Z', days: 3, total: 200000 } });
     assert.match(shopMoved.text, /วันเดิม: [^\n]*17 ธ\.ค\.[\s\S]*วันใหม่: [^\n]*18 ธ\.ค\.[\s\S]*ยอด: ฿2,000 → ฿2,130/);
@@ -140,13 +140,13 @@ describe('messages', () => {
     assert.match(ok.text, /PIN \(give it to the shop at pick-up\): 7302/);
     assert.match(ok.text, /Pick-up: Fri, 18 Dec 2026, 10:00/);
     assert.match(ok.text, /Return: Mon, 21 Dec 2026, 10:00 \(3 days\)/);
-    assert.match(ok.html, /<html lang="en">[\s\S]*Easy Rent[\s\S]*Deposit at the shop \(refunded on return\)/);
+    assert.match(ok.html, /<html lang="en">[\s\S]*KickRent[\s\S]*Deposit at the shop \(refunded on return\)/);
     assert.doesNotMatch(ok.text, /รับรถ|ยกเลิก|มัดจำ/);
     assert.match(render('email.booking_cancelled', { ...p, cancelFee: 0 }, ctx).text, /Cancellation fee: Free/);
     assert.match(render('email.booking_dates_changed', { ...p, total: 120000, before: { pickAt: '2026-12-17T03:00:00Z', returnAt: '2026-12-20T03:00:00Z', total: 99000 } }, ctx).text, /Old dates: [^\n]*17 Dec[\s\S]*Price: ฿990 → ฿1,200 \(up ฿210\)/);
     assert.match(render('email.review_request', p, ctx).html, /Write a review[\s\S]*Turn them off in My account/);
-    assert.match(render('email.sign_in_code', { to: 'a@example.com', code: '123456', lang: 'en' }).subject, /^Your Easy Rent sign-in code: 123456$/);
-    assert.match(render('sms.sign_in_code', { to: '+66811112222', code: '123456', lang: 'en' }).text, /^Your Easy Rent sign-in code is 123456/);
+    assert.match(render('email.sign_in_code', { to: 'a@example.com', code: '123456', lang: 'en' }).subject, /^Your KickRent sign-in code: 123456$/);
+    assert.match(render('sms.sign_in_code', { to: '+66811112222', code: '123456', lang: 'en' }).text, /^Your KickRent sign-in code is 123456/);
     assert.match(render('email.booking_confirmed', { ...p, lang: undefined }, ctx).subject, /^ยืนยันการจอง/);   // no language: Thai
   });
 
@@ -170,7 +170,7 @@ describe('Resend', () => {
   const fake = (status, body) => {
     const calls = [];
     const fetch = async (url, init) => { calls.push({ url, init }); return new Response(JSON.stringify(body), { status }); };
-    return { calls, send: resend({ apiKey: 're_test', from: 'เช่าง่าย <no-reply@example.com>', replyTo: 'help@example.com', fetch }) };
+    return { calls, send: resend({ apiKey: 're_test', from: 'KickRent <no-reply@example.com>', replyTo: 'help@example.com', fetch }) };
   };
   const msg = { to: 'a@example.com', subject: 's', text: 't', html: '<p>h</p>' };
 
@@ -181,7 +181,7 @@ describe('Resend', () => {
     assert.equal(url, 'https://api.resend.com/emails');
     assert.equal(init.headers.authorization, 'Bearer re_test');
     assert.equal(init.headers['idempotency-key'], 'chounngang-outbox-7');
-    assert.deepEqual(JSON.parse(init.body), { from: 'เช่าง่าย <no-reply@example.com>', to: ['a@example.com'], subject: 's', text: 't', html: '<p>h</p>', reply_to: 'help@example.com' });
+    assert.deepEqual(JSON.parse(init.body), { from: 'KickRent <no-reply@example.com>', to: ['a@example.com'], subject: 's', text: 't', html: '<p>h</p>', reply_to: 'help@example.com' });
   });
   it('a refusal (bad address, bad key) is not retried; busy or down is', async () => {
     await assert.rejects(fake(422, { message: 'invalid to' }).send(msg, { key: 'k' }), (e) => e.permanent === true && /422/.test(e.message));

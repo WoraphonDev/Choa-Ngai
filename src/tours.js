@@ -8,7 +8,8 @@
 import { SHOPS, iso, addDays, today } from './data/catalog.js';
 import { PLACES } from './data/places.js';
 import { SAMPLE_TOURS, SAMPLE_PACKAGES, TOUR_LIMITS, PACKAGE_LIMITS, packageOff, tourPhotos } from './data/tours.js';
-import { REMOTE, api, pinOf, rememberPin } from './remote.js';
+import { REMOTE, api, madeAfterAll, postOnce, pinOf, rememberPin } from './remote.js';
+import { lost } from './lost.js';
 import { store, MY_SHOP } from './store.js';
 import { SETTINGS } from './config.js';
 
@@ -42,7 +43,8 @@ const fromApi = (t) => ({
   status: t.status || 'published', reviewNote: t.reviewNote || null, upcoming: t.upcoming || 0, bookedWeek: t.bookedWeek || 0, rowVersion: t.rowVersion,
 });
 /* shop: the shop's own list never shows a PIN this browser kept, the traveller tells it on the day (as bookingOf in remote.js, QA-01) */
-const bookingFromApi = (b, { shop = false } = {}) => ({ ...b, adultPrice: baht(b.adultPrice), childPrice: baht(b.childPrice), total: baht(b.total), pin: shop ? null : b.pin || pinOf(b.ref) });
+/* a trip whose shop has put up no photo gets its kind's picture, as on its card */
+const bookingFromApi = (b, { shop = false } = {}) => ({ ...b, trip: { ...b.trip, photo: b.trip.photo || tourPhotos(b.trip)[0] }, adultPrice: baht(b.adultPrice), childPrice: baht(b.childPrice), total: baht(b.total), pin: shop ? null : b.pin || pinOf(b.ref) });
 
 /* ---------- the sample data: every trip there is, the shop's own included ---------- */
 const sampleAll = () => {
@@ -102,9 +104,11 @@ export async function daysOfTour(t, from, to) {
 export async function bookTour(input) {
   const t = input.trip;
   if (REMOTE) {
-    const r = await api('/tour-bookings', { method: 'POST', body: { city: t.city, trip: t.id, departureId: input.departureId, day: input.day, adults: input.adults,
-      children: input.children || 0, guest: input.guest, pickupAddress: input.pickupAddress || undefined, note: input.note || undefined, bikeRef: input.bikeRef || undefined } });
-    rememberPin(r.booking.ref, r.booking.pin);
+    const as = `/tour-bookings/${t.uuid}/${input.day}`;
+    const r = await postOnce('/tour-bookings', { city: t.city, trip: t.id, departureId: input.departureId, day: input.day, adults: input.adults,
+      children: input.children || 0, guest: input.guest, pickupAddress: input.pickupAddress || undefined, note: input.note || undefined, bikeRef: input.bikeRef || undefined }, as)
+      .catch(async (e) => { if (!lost(e)) throw e; const made = await madeAfterAll(as); if (!made) throw e; return { booking: made.tourBooking }; });   // no answer: what this very request made, if anything
+    if (r.booking.pin) rememberPin(r.booking.ref, r.booking.pin);   // none while it waits with its bike
     changed();
     return bookingFromApi(r.booking);
   }
@@ -303,12 +307,13 @@ export async function openDeparture(id, day) {
 const pkgFromApi = (p) => ({
   id: p.id, uuid: p.uuid, shopId: p.shopId, shop: p.shop, city: p.city, citySlug: p.citySlug, model: p.model, modelName: p.modelName,
   perDay: baht(p.perDay), minDays: p.minDays, off: { type: p.off.type, value: p.off.type === 'baht' ? baht(p.off.value) : p.off.value },
-  title: p.title, trip: p.trip ? fromApi(p.trip) : null, tripUuid: p.tripUuid || null,
+  title: p.title, trip: p.trip ? fromApi(p.trip) : null, tripUuid: p.tripUuid || null, fee: p.bookingFee ? baht(p.bookingFee.amount) : null, was: p.payWas ? baht(p.payWas) : null,   // of packageFrom's rent (public packages)
   status: p.status || 'published', reviewNote: p.reviewNote || null, booked: p.booked || 0, given: baht(p.given || 0), rowVersion: p.rowVersion,
 });
 const pkgFromSample = (p, trips = sampleAll(), status = local().packageStatus) => {
   const shop = store.shop(p.shopId), line = shop?.fleet.find((f) => f.model === p.model), trip = trips.find((t) => t.id === p.trip && t.shopId === p.shopId);
-  return { id: p.id, uuid: p.id, shopId: p.shopId, shop: { slug: p.shopId, name: shopName(p.shopId) }, city: p.city, citySlug: citySlugOf(p.city),
+  const rent = line && trip ? line.price * p.minDays : 0;
+  return { id: p.id, uuid: p.id, shopId: p.shopId, fee: rent ? store.feeOn(p.shopId, rent - packageOff(p.off, rent, trip.adult)) : null, was: rent ? rent + trip.adult + store.feeOn(p.shopId, rent) : null, shop: { slug: p.shopId, name: shopName(p.shopId) }, city: p.city, citySlug: citySlugOf(p.city),
     model: p.model, modelName: null, perDay: line?.price ?? null, minDays: p.minDays, off: p.off, title: p.title || null, trip: trip || null, tripUuid: trip?.id || null,
     status: status[p.id] || p.status || 'published', reviewNote: p.reviewNote || null, createdAt: p.createdAt || null };
 };
@@ -322,8 +327,9 @@ export function packagesOf({ city, shop } = {}) {
   if (!pkgCache.has(q)) pkgCache.set(q, api(`/packages?${q}`).then((r) => r.packages.map(pkgFromApi)).catch((e) => { pkgCache.delete(q); throw e; }));
   return pkgCache.get(q);
 }
-/** a package's price at its minimum: the bike for minDays on its base price + the trip for one person (or the boat) */
-export const packageFrom = (p) => { const rent = p.perDay * p.minDays, trip = p.trip.adult, off = packageOff(p.off, rent, trip); return { full: rent + trip, off, price: rent + trip - off }; };
+/** a package's price at its minimum: the bike for minDays on its base price, its booking fee (the server's), + the trip for one
+    person (or the boat). full: without the shop's discount */
+export const packageFrom = (p) => { const rent = p.perDay * p.minDays, trip = p.trip.adult, off = packageOff(p.off, rent, trip), price = rent + trip - off + (p.fee || 0); return { full: p.was ?? price + off, off, price }; };
 
 /* the package being booked: the panel puts it here and opens the bike booking, which reads it (this tab only) */
 const PICK = 'choungang:package';

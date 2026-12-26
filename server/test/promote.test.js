@@ -1,4 +1,4 @@
-/* โปรโมตร้าน and ตอบอัตโนมัติ on the server (0029_promote_auto_reply.sql): the Preferred programme and its commission,
+/* โปรโมตร้าน and ตอบอัตโนมัติ on the server (0029_promote_auto_reply.sql): the old Preferred programme, which shops can only leave,
    sponsored places (bid, the search's sponsored list, views and clicks counted once per tab), and the inbox answering a
    traveller from the shop's facts. The demo shop is put back as it was at the end.
    Skipped without DATABASE_URL and DATABASE_WORKER_URL. */
@@ -19,6 +19,9 @@ describe('the automatic answers', () => {
     assert.match(autoAnswer(shop, 'What time do you open?', T, money), /08:00–20:00/);
     assert.match(autoAnswer(shop, 'deliver to my hotel?', T, money), /ฟรี/);
     assert.equal(autoAnswer(shop, 'สวัสดีครับ', T, money), null);
+    assert.equal(autoAnswer({ ...shop, deposit: 0, facilities: [] }, 'มัดจำเท่าไหร่คะ', T, money), 'ร้านนี้ไม่เก็บมัดจำค่ะ');
+    /* one kind of price: it has no name; several: the one with free cancellation is named */
+    assert.match(autoAnswer(shop, 'ยกเลิกได้ไหม', T, money), /^ยกเลิกฟรีก่อนเวลารับรถ 24 ชั่วโมง/); assert.match(autoAnswer({ ...shop, manyPlans: true }, 'ยกเลิกได้ไหม', T, money), /^แพ็กเกจยืดหยุ่นยกเลิกฟรี/);
     assert.ok(AUTO_ACK.length > 10);
   });
   it('answers fuel, distance, age, late returns, payment and languages from the shop\'s rules (defaults when it set none)', () => {
@@ -74,34 +77,28 @@ describe('โปรโมตร้าน and ตอบอัตโนมัต�
     const r = await call('/partner/promote', { token: demo, shop: nimman });
     assert.equal(r.status, 200);
     assert.equal(typeof r.json.preferred, 'boolean');
-    assert.ok(r.json.minScore > 0 && r.json.stats.days === 30);
+    assert.ok(r.json.plusRate > 0 && r.json.stats.days === 30);
     assert.equal((await call('/partner/promote', { token: guest, shop: nimman })).status, 403);
   });
 
-  it('leaves and joins the Preferred programme, with the commission of the platform\'s settings', async () => {
+  it('leaves the old Preferred programme for the platform\'s usual commission, and nobody joins it any more (0103)', async () => {
     let r = await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { preferred: false } });
     assert.equal(r.status, 200);
     assert.equal(r.json.preferred, false);
     assert.equal(r.json.commissionRate, 0.12);
     r = await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { preferred: true } });
-    assert.equal(r.json.preferred, true);
-    assert.equal(r.json.commissionRate, 0.15);
+    assert.deepEqual([r.status, r.json.error], [409, 'programme_closed']);
     const [s] = await worker`select s.is_preferred, s.commission_rate, p.preferred_enabled from shop.shops s join ads.shop_promotions p on p.shop_id = s.id where s.id = ${nimman}`;
-    assert.deepEqual([s.isPreferred, Number(s.commissionRate), s.preferredEnabled], [true, 0.15, true]);
+    assert.deepEqual([s.isPreferred, Number(s.commissionRate), s.preferredEnabled], [false, 0.12, false]);
     const [a] = await worker`select after from sys.audit_log where shop_id = ${nimman} and action = 'shop.promote' order by created_at desc limit 1`;
-    assert.equal(a.after.preferred, true);
+    assert.equal(a.after.preferred, false);
   });
 
-  it('refuses the programme below the minimum score, and the shop cannot set its commission another way', async () => {
-    await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { preferred: false } });
-    await worker`update shop.shops set review_score = 7.0 where id = ${nimman}`;
-    const r = await call('/partner/promote', { token: demo, shop: nimman, method: 'PUT', body: { preferred: true } });
-    assert.deepEqual([r.status, r.json.error], [409, 'score_too_low']);
-    await worker`update shop.shops set review_score = ${saved.reviewScore} where id = ${nimman}`;
+  it('the shop cannot set its commission another way', async () => {
     /* the database refuses too, past the API */
     await assert.rejects(sql.begin(async (tx) => {
       await tx`select set_config('app.user_id', (select id::text from core.users where email = 'reviewer1@example.com'), true), set_config('app.shop_id', ${nimman}, true)`;
-      await tx`select ads.set_preferred(true)`;
+      await tx`select ads.set_preferred(false)`;
     }));
   });
 

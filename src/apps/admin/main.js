@@ -1,4 +1,4 @@
-/* เช่าง่าย หลังบ้าน (/admin/) — the platform's own team: shops that applied, every shop and booking, reviews and questions,
+/* KickRent หลังบ้าน (/admin/) — the platform's own team: shops that applied, every shop and booking, reviews and questions,
    the change history. Its API is a server of its own (server/admin/, npm run admin) on its own database role, with no
    access to payments (docs/FINANCE-PLAN.md). Only people on the team list (core.platform_staff) get in, and only after
    signing in with a passkey (a test machine with DEV_LOGIN lets the sample accounts in too). Payouts are not here yet. */
@@ -16,6 +16,9 @@ import applications from './pages/applications.js';
 import shops from './pages/shops.js';
 import shopPage from './pages/shop.js';
 import changes from './pages/changes.js';
+import shopText from './pages/shop-text.js';
+import shopSignals from './pages/shop-signals.js';
+import badges from './pages/badges.js';
 import { bookingsPage, bookingPage } from './pages/bookings.js';
 import customers from './pages/customers.js';
 import cases from './pages/cases.js';
@@ -32,6 +35,7 @@ import staff from './pages/staff.js';
 import chargeDrafts from './pages/charge-drafts.js';
 import outstandingInvoices from './pages/outstanding-invoices.js';
 import bookingMoney from './pages/booking-money.js';
+import { payoutsOpen } from '../../payouts.js';
 import { weeklyBookingTransfersPage, weeklyTransfersQuery } from '../weekly-booking-transfers.js';
 import '../../reauth.js';   // approving, opening or closing a shop, money and the team ask for a fresh passkey first (server/admin/app.js adminRisky)
 
@@ -44,7 +48,7 @@ else {
 
 const GATES = {
   offline: ['lock', 'หลังบ้านใช้ได้เมื่อต่อเซิร์ฟเวอร์', 'เครื่องนี้เปิดแบบข้อมูลตัวอย่าง ไม่มีหลังบ้าน ให้รัน npm run api และ npm run admin แล้วเปิดใหม่'],
-  not_staff: ['lock', 'บัญชีนี้ไม่ได้อยู่ในทีมงานเช่าง่าย', 'หลังบ้านเปิดให้เฉพาะทีมงานที่อยู่ในรายชื่อ ถ้าคุณเป็นทีมงาน ให้ผู้ดูแลเพิ่มบัญชีนี้ก่อน'],
+  not_staff: ['lock', `บัญชีนี้ไม่ได้อยู่ในทีมงาน ${BRAND}`, 'หลังบ้านเปิดให้เฉพาะทีมงานที่อยู่ในรายชื่อ ถ้าคุณเป็นทีมงาน ให้ผู้ดูแลเพิ่มบัญชีนี้ก่อน'],
   strong_sign_in_required: ['key', 'รหัสทางอีเมลอย่างเดียวเข้าหลังบ้านไม่ได้', 'หลังบ้านต้องเข้าด้วย passkey, Google หรือรหัสทางอีเมลคู่กับเลขจากแอป Authenticator ถ้ายังไม่มีวิธีเหล่านี้ เพิ่ม passkey หรือเปิดยืนยัน 2 ขั้นตอนที่หน้าความปลอดภัย แล้วออกจากระบบและเข้าใหม่'],
   error: ['info', 'ติดต่อเซิร์ฟเวอร์หลังบ้านไม่ได้', 'ลองใหม่อีกครั้ง ถ้ายังไม่ได้ ให้ตรวจว่า npm run admin ทำงานอยู่'],
 };
@@ -60,7 +64,7 @@ const gatePage = {
         ? `เข้าหลังบ้านครบ ${gateHours} ชั่วโมงแล้ว เพื่อความปลอดภัย เข้าสู่ระบบอีกครั้ง`
         : gate === 'admin_sign_in_required'
         ? 'บัญชีนี้เข้าสู่ระบบไว้ที่เว็บลูกค้าหรือเว็บร้าน ซึ่งใช้กับหลังบ้านไม่ได้ เข้าสู่ระบบที่หน้านี้อีกครั้ง'
-        : 'เฉพาะทีมงานเช่าง่ายที่อยู่ในรายชื่อทีม'}</p>
+        : `เฉพาะทีมงาน ${BRAND} ที่อยู่ในรายชื่อทีม · การเข้าสู่ระบบที่เว็บลูกค้าหรือเว็บร้านใช้ที่นี่ไม่ได้ ถึงเข้าไว้แล้วก็ต้องเข้าที่หน้านี้อีกครั้ง`}</p>
       <div data-form><p class="cn-loading">กำลังโหลด…</p></div></section></div>`;
     const [ic, title, text] = GATES[gate] || GATES.error;
     return C.empty(ic, title, text, gate === 'strong_sign_in_required'
@@ -85,11 +89,11 @@ const weeklyTransfers = weeklyBookingTransfersPage({
 
 const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview', label: 'เข้าสู่ระบบ', icon: 'lock' }] }] : [
   { label: 'หลังบ้าน', items: [{ id: 'overview', label: 'ภาพรวม', icon: 'home' }, { id: 'go-live', label: 'ก่อนเปิดใช้จริง', icon: 'check', count: () => goLive.left }, { id: 'applications', label: 'ร้านที่สมัคร', icon: 'mail' },
-    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }, { id: 'reports', label: 'รายงาน', icon: 'layers' }] },
+    { id: 'shops', label: 'ร้านเช่า', icon: 'store' }, { id: 'changes', label: 'คำขอแก้ข้อมูลร้าน', icon: 'edit' }, { id: 'shop-text', label: 'ข้อความที่มีช่องทางติดต่อ', icon: 'phone' }, { id: 'shop-signals', label: 'สัญญาณร้าน', icon: 'alert' }, { id: 'badges', label: 'ป้ายร้านแนะนำ', icon: 'sparkle' }, { id: 'bookings', label: 'การจองทุกร้าน', icon: 'calendar' }, { id: 'customers', label: 'ลูกค้า', icon: 'people' }, { id: 'cases', label: 'เรื่องร้องเรียน', icon: 'flag' }, { id: 'commission', label: 'รายงานค่าคอมมิชชัน', icon: 'file' }, { id: 'reports', label: 'รายงาน', icon: 'layers' }] },
   { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'area-guides', label: 'คู่มือจุดหมาย', icon: 'book' },
     { id: 'faqs', label: 'คำถามที่พบบ่อย', icon: 'list' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
   { label: 'โฆษณา', items: [{ id: 'sponsors', label: 'ผู้สนับสนุน', icon: 'tag' }, { id: 'shop-ads', label: 'โฆษณาของร้าน', icon: 'zap' }] },
-  ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }, { id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] }] : []),
+  ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }, ...(payoutsOpen() ? [{ id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] : [])] }] : []),
   { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'รายการตัวเลือก', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
   { label: 'ทีมและการตรวจสอบ', items: [{ id: 'staff', label: 'ทีมงาน', icon: 'people' }, { id: 'audit', label: 'ประวัติการแก้ไข', icon: 'book' }] },
 ];
@@ -115,7 +119,10 @@ const app = createShell({
     shops: page(shops),
     'shops/:id': page(shopPage),
     changes: page(changes),
-    ...(who.role === 'admin' ? { 'charge-drafts': page(chargeDrafts), 'outstanding-invoices': page(outstandingInvoices), 'booking-money': page(bookingMoney), 'weekly-transfers': page(weeklyTransfers) } : {}),
+    'shop-text': page(shopText),
+    'shop-signals': page(shopSignals),
+    badges: page(badges),
+    ...(who.role === 'admin' ? { 'charge-drafts': page(chargeDrafts), 'outstanding-invoices': page(outstandingInvoices), 'booking-money': page(bookingMoney), ...(payoutsOpen() && { 'weekly-transfers': page(weeklyTransfers) }) } : {}),
     commission: page(commission),
     bookings: page(bookingsPage),
     'bookings/:ref': page(bookingPage),
