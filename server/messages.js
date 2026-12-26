@@ -1404,6 +1404,15 @@ const TEMPLATES = {
     headline: 'ตั้งเจ้าของแล้ว',
     lines: [`${p.who} (${p.whoEmail}) ถูกตั้งเป็นเจ้าของจากคำสั่งบนเครื่องเซิร์ฟเวอร์`, 'เจ้าของอนุมัติเงินออกคนเดียวได้ ถ้าไม่ถูกต้อง แปลว่ามีคนอื่นเข้าเครื่องเซิร์ฟเวอร์ได้ ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที'],
   }),
+  /* the owner's ways in are what approve money going out: every admin hears when one is added or removed, or a backup code was used (0146, core.tell_owner_way). Never a code or a key */
+  'email.staff_owner_way': (p, ctx) => {
+    const en = langOf(p) === 'en', at = when(p.at, en ? 'en' : 'th'), M = en ? { passkey_added: 'A passkey was added', passkey_removed: 'A passkey was removed', app_added: 'An authenticator app was set up', app_removed: 'The authenticator app was turned off', backup_code: 'A backup code was used to sign in' }
+      : { passkey_added: 'เพิ่ม passkey', passkey_removed: 'ลบ passkey', app_added: 'ตั้งแอปยืนยันใหม่', app_removed: 'ปิดแอปยืนยัน', backup_code: 'เข้าสู่ระบบด้วยรหัสสำรอง' }, what = M[p.what] ?? (en ? 'A way to sign in was changed' : 'วิธีเข้าเปลี่ยน');
+    return staffMail(p, ctx, en ? { subject: `The owner's account: ${what.charAt(0).toLowerCase()}${what.slice(1)}`, headline: what,
+      lines: [`${what} on the account of the owner, ${p.who}, on ${at}.`, ...(p.from ? [`The owner can approve money going out alone from ${when(p.from, 'en')}. Until then two other admins can.`] : []), 'If this was not the owner, stop money going out in the settings now, and clear their ways to sign in on the server.'] }
+      : { subject: `บัญชีเจ้าของ: ${what}`, headline: `บัญชีเจ้าของ: ${what}`,
+        lines: [`${what}ที่บัญชีของเจ้าของ (${p.who}) เมื่อ ${at}`, ...(p.from ? [`เจ้าของอนุมัติเงินออกคนเดียวได้ตั้งแต่ ${when(p.from, 'th')} ระหว่างนี้ใช้ admin อื่น 2 คน`] : []), 'ถ้าเจ้าของไม่ได้ทำเอง ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที แล้วล้างวิธีเข้าของเจ้าของที่เครื่องเซิร์ฟเวอร์'] });
+  },
   /* one for all that was approved at once (0123): booking numbers and amounts, nothing of the travellers */
   'email.staff_approved_alone': (p, ctx) => {
     const en = langOf(p) === 'en', refs = (p.refs ?? []).join(', '), more = p.items - (p.refs ?? []).length;

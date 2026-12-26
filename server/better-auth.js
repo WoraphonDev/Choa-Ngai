@@ -76,14 +76,15 @@ async function linkKnown(worker, { email, phone }) {
 }
 
 /** the way a new session was signed in, from the endpoint that made it (and for Google or LINE, which of the two):
-    passkey, email, phone, totp (a code, then the authenticator app or a backup code), google, line, dev, other */
-export const signInMethodOf = (path = '', ctx = null) => {
+    passkey, email, phone, totp (a code, then the authenticator app), backup_code (a code, then one of the app's backup codes: it opens the back office, and approves
+    no money going out, 0146), google, line, dev, other. The shop site has codes of its own, which are its totp as they were */
+export const signInMethodOf = (path = '', ctx = null, { forShops = false } = {}) => {
   if (path.startsWith('/callback/') || path.startsWith('/sign-in/social')) {
     const p = ctx?.params?.id || ctx?.params?.providerId || ctx?.body?.provider || path.split('/')[2];
     return ['google', 'line'].includes(p) ? p : 'other';
   }
   return path.startsWith('/passkey/') ? 'passkey' : path === '/sign-in/email-otp' || path === '/staff-setup/code' ? 'email' : path.startsWith('/phone-number/') ? 'phone'
-    : ['/two-factor/verify-totp', '/two-factor/verify-backup-code', '/shop-sign-in/app/confirm'].includes(path) ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
+    : path === '/two-factor/verify-backup-code' && !forShops ? 'backup_code' : ['/two-factor/verify-totp', '/two-factor/verify-backup-code', '/shop-sign-in/app/confirm'].includes(path) ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
 };
 /* the ways the back office takes: a passkey, or a code plus the authenticator app (STRONG, server/admin/session.js) */
 
@@ -445,7 +446,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       session: { create: { before: async (session, ctx) => {
         await ensureProfile(worker, session.userId, ctx?.headers);   // whichever way they signed in
         return { data: { ...session,
-        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
+        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx, { forShops }), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
       } } },
       user: {
         create: {

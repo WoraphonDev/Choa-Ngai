@@ -18,7 +18,7 @@ const TYPES = `account_passkey account_two_factor billing_account_changed bookin
   shop_booking_cancelled shop_booking_dates_changed shop_booking_new shop_booking_no_show shop_booking_restored shop_change_approved shop_change_rejected shop_closing
   shop_commission_changed shop_contact_text shop_extended shop_extension_asked shop_invite shop_manager_invited shop_new_device shop_opened shop_overbooking shop_reinstated
   shop_return_overdue shop_returned shop_returned_by_team shop_sign_in shop_suspended shop_tax_invoice shop_tour_booked shop_tour_cancelled shop_warned sign_in_code staff_added
-  staff_approved_alone staff_money_alert staff_money_setting staff_new_admin staff_new_owner staff_passkey staff_removed staff_role_changed staff_setup staff_two_factor tax_invoice_fix tax_invoice_issued tour_booked tour_cancelled tour_reminder`.split(/\s+/).map((t) => `email.${t}`).concat('sms.sign_in_code');
+  staff_approved_alone staff_money_alert staff_money_setting staff_new_admin staff_new_owner staff_owner_way staff_passkey staff_removed staff_role_changed staff_setup staff_two_factor tax_invoice_fix tax_invoice_issued tour_booked tour_cancelled tour_reminder`.split(/\s+/).map((t) => `email.${t}`).concat('sms.sign_in_code');
 /* names made from a part: what may stand there */
 const MADE = { 'email.shop_change_': ['approved', 'rejected'], 'email.shop_badge_': ['given', 'warned', 'ended', 'removed'] };
 const ROWS = ['ads.rate_card_requests', 'booking.bookings', 'booking.complaints', 'core.users', 'email', 'msg.threads', 'phone', 'shop.shop_invites', 'shop.shops', 'tour.bookings'];
