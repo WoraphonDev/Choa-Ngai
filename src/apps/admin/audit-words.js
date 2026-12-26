@@ -97,7 +97,7 @@ export const FIELD = {
   subtotal: 'ยอดก่อน VAT', taglineEn: 'คำอธิบายสั้นอังกฤษ', taglineTh: 'คำอธิบายสั้นไทย', tankLitres: 'ความจุถัง (ลิตร)', taxExpiresOn: 'ภาษีรถหมดอายุ', taxId: 'เลขประจำตัวผู้เสียภาษี', tier: 'ระดับ', tiktok: 'TikTok', totalAmount: 'ยอดรวม',
   unitsTotal: 'จำนวนคัน', until: 'จนถึง', url: 'ลิงก์', vat: 'VAT', vatRegistered: 'จด VAT', waiveReason: 'เหตุผลที่ยกเว้น', waived: 'ยกเว้น', was: 'สถานะเดิม', weekday: 'วันในสัปดาห์',
   bodySha256: 'แฮชของเนื้อหา', resourceStatus: 'สถานะที่แจ้ง', referenceId: 'เลขอ้างอิงของเรา', sourceId: 'เลขลิงก์', why: 'เพราะ', said: 'สถานะที่แจ้ง', refund: 'เลขการคืนเงิน', known: 'รู้จักเงินก้อนนี้',
-  rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน (สตางค์)', real: 'คืนเงินจริง (สตางค์)', simulated: 'คืนเงินจำลอง (สตางค์)', times: 'จำนวนครั้งที่พัก',
+  rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน (สตางค์)', real: 'คืนเงินจริง (สตางค์)', simulated: 'คืนเงินจำลอง (สตางค์)', times: 'จำนวนครั้งที่พัก', before: 'รายการคืนก่อนหน้า',
 };
 export const VALUE = {
   active: 'เปิดอยู่', suspended: 'ระงับ', pending: 'รอเปิด', closing: 'กำลังปิด', closed: 'ปิดแล้ว', confirmed: 'ยืนยันแล้ว', picked_up: 'รับรถแล้ว',

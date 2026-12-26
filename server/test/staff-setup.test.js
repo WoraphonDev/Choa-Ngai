@@ -185,6 +185,26 @@ describe('the back office team signs in', { skip: !ok && 'set DATABASE_URL, DATA
     assert.deepEqual(await has(who), [1, false]); const again = browser(); await useKey(again, key); assert.equal(await me(again), 'support');
   });
 
+  it('in and out of the team, up and down, in any order: since when someone is an admin (0122) and whether they are set up (0130) each keep their own count', async () => {
+    const row = async (w) => (await owner`select role, archived_at, admin_since, sign_in_ready_at, row_version from core.platform_staff where user_id = ${w.id}`)[0];
+    const is = async (w) => { const r = await row(w); return [r.role, !!r.archivedAt, !!r.adminSince, !!r.signInReadyAt]; }, role = async (w, to) => { const r = await boss.b.call(`/admin/staff/${w.id}`, { method: 'PUT', body: { role: to, note: null, reason: WHY, rowVersion: (await row(w)).rowVersion } }); assert.equal(r.status, 200, JSON.stringify(r.json)); };
+    const setUp = async (w) => { const b = await inBy(w); assert.equal((await use(b, await code(w))).status, 200); assert.equal((await addKey(b)).r.status, 200); return b; };
+    const who = await person('support'); assert.deepEqual(await is(who), ['support', false, false, false]);
+    await role(who, 'admin'); assert.deepEqual(await is(who), ['admin', false, true, false]); const since = (await row(who)).adminSince;
+    const b = await setUp(who); assert.deepEqual([await is(who), (await row(who)).adminSince], [['admin', false, true, true], since]);   // setting up does not start the week again
+    await role(who, 'support'); assert.deepEqual(await is(who), ['support', false, false, true]); assert.equal(await me(b), 'support');
+    await role(who, 'admin'); assert.deepEqual(await is(who), ['admin', false, true, true]); assert.ok((await row(who)).adminSince > since); assert.equal(await me(b), 'admin');
+    const second = (await row(who)).adminSince; await leave(who); assert.deepEqual(await is(who), ['admin', true, false, false]); assert.equal(await me(b), 'not_staff');
+    await join(who, 'admin'); assert.deepEqual(await is(who), ['admin', false, true, false]); assert.ok((await row(who)).adminSince > second);
+    await leave(who); await join(who, 'support'); assert.deepEqual(await is(who), ['support', false, false, false]);
+    /* the same from the server: made an admin, back after leaving, and cleared, which leaves the week as it is */
+    assert.equal(server(who.email).status, 0); assert.deepEqual(await is(who), ['admin', false, true, false]);
+    await setUp(who); const third = (await row(who)).adminSince; assert.equal(server('--reset', who.email).status, 0); assert.deepEqual([await is(who), (await row(who)).adminSince], [['admin', false, true, false], third]);
+    await leave(who); assert.equal(server(who.email).status, 0); assert.deepEqual(await is(who), ['admin', false, true, false]); assert.ok((await row(who)).adminSince > third);
+    /* every admin hears of a new one from the back office, and of each code (0130) */
+    const told = await owner`select event_type as type, payload->>'to' as to from sys.outbox where aggregate_id = ${boss.id} and event_type = 'email.staff_new_admin' and payload->>'whoEmail' = ${who.email}`; assert.equal(told.length, 3); assert.ok(told.every((x) => x.to === boss.email)); assert.ok((await mails(who, boss)).includes('made'));
+  });
+
   /* ---------- the code itself ---------- */
   it('five wrong ones and the right one is refused too; four, and it still works; a slip in its length does not count', async () => {
     const a = await person('support'), b = await inBy(a), c = await code(a);
