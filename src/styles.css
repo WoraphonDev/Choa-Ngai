@@ -2088,7 +2088,8 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-set__box .gk-input { max-width: 180px; }
 .cn-cat__form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cn-cat__form .cn-cat__why, .cn-cat__form label:has(textarea) { grid-column: 1 / -1; }
-.cn-cat__form .gk-input[readonly] { background: var(--gk-bg-2); color: var(--gk-muted); }
+/* not a number box: src/wheel.js makes it read-only for a moment at each turn of the wheel, and it would blink grey */
+.cn-cat__form .gk-input[readonly]:not([type="number"]) { background: var(--gk-bg-2); color: var(--gk-muted); }
 .cn-cat__table tr.is-off td { color: var(--gk-muted); }
 .cn-cat__acts { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
 .cn-cat__foot { display: flex; align-items: center; gap: 6px; font-size: .85rem; }

@@ -55,7 +55,7 @@ esac
 
 # ---------- ของที่ต้องมีก่อน ----------
 command -v node >/dev/null || stop_with "ยังไม่มี Node.js ในเครื่อง · ติดตั้งด้วยคำสั่ง:  brew install node@22  แล้วเปิดใหม่"
-for x in psql pg_ctl initdb createdb; do
+for x in psql pg_ctl pg_isready initdb createdb; do
   command -v "$x" >/dev/null || stop_with "ยังไม่มี PostgreSQL ในเครื่อง · ติดตั้งด้วยคำสั่ง:  brew install postgresql@18  แล้วเปิดใหม่"
 done
 [ -f node_modules/vite/bin/vite.js ] && [ -d node_modules/hono ] && [ -d node_modules/postgres ] || stop_with "ยังไม่ได้ลงส่วนประกอบของเว็บ (node_modules) · เปิด Terminal แล้วสั่ง:
@@ -92,12 +92,14 @@ fi
 echo $$ > "$RUN/pid"
 
 export CN_DB_DIR="$DB_DIR" CN_DB_PORT="$DB_PORT"
-CLOSED=0
+CLOSED=0 DB_JOB=''
 finish() {
   [ $CLOSED = 1 ] && return; CLOSED=1
   trap '' INT TERM HUP
   { echo; echo "กำลังปิด…"; } 2>/dev/null
   local f p
+  # the database on its way up again (watch_db): let it get there, then it is closed below like any other time
+  if [ -n "$DB_JOB" ]; then for _ in $(seq 60); do alive "$DB_JOB" || break; sleep 0.25; done; fi
   for f in "$RUN"/*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
     p=0; for f in "$RUN"/*.pid; do [ -f "$f" ] && alive "$(cat "$f")" && p=1; done
@@ -163,7 +165,32 @@ SHARED=(DEV_LOGIN=1 FEE_PAYMENTS=simulate PAYMENTS=off "BETTER_AUTH_URL=http://l
 
 NAMES="api admin web"
 for n in $NAMES; do began "$(cat "$RUN/$n.pid")" > "$RUN/$n.began"; done   # for the next start, should this one be forced off
-check() { local n; for n in $NAMES; do alive "$(cat "$RUN/$n.pid")" || { tail -8 "$LOGS/$n.log" >&2; stop_with "เว็บหยุดทำงาน ($n) · บันทึกอยู่ที่ $LOGS/$n.log · ลองปิดแล้วเปิดใหม่"; }; done; }
+# the database can stop by itself (the computer slept): the pages then open with nothing in them, and the servers do not say so.
+# Opened again on the same data; never made anew, never deleted. Three times without a round in which it is well: give up and say how to go on
+DB_FAILS=0 DB_SILENT=0
+db_answers() { pg_isready -q -h localhost -p "$DB_PORT" -t 2 >/dev/null 2>&1; [ $? != 2 ]; }   # 2 = nobody there; 1 = there, still getting ready
+watch_db() {
+  if db_up; then
+    db_answers && { DB_FAILS=0 DB_SILENT=0; return 0; }
+    DB_SILENT=$((DB_SILENT + 1)); [ $DB_SILENT -lt 3 ] && return 0   # just awake, or busy: give it a few rounds
+  fi
+  if [ -f "$DB_DIR/data/PG_VERSION" ]; then
+    if [ $DB_FAILS -lt 3 ]; then
+      # Ctrl-C reaches everything in this window: the start does not hear it, so it is never left half way (finish waits for it)
+      ( trap '' INT TERM HUP; exec scripts/db/local-db.sh start ) >> "$LOGS/db.log" 2>&1 < /dev/null & DB_JOB=$!
+      DB_FAILS=$((DB_FAILS + 1))
+      if wait "$DB_JOB"; then DB_JOB=''; DB_SILENT=0; say "  ฐานข้อมูลหยุดไปเอง เปิดให้ใหม่แล้ว ข้อมูลที่ลองไว้ยังอยู่"; return 0; fi
+      DB_JOB=''; [ $DB_FAILS -lt 3 ] && return 0
+    fi
+    tail -5 "$LOGS/db.log" >&2
+    stop_with "ฐานข้อมูลหยุดไปเอง และเปิดใหม่ 3 ครั้งแล้วไม่สำเร็จ · ข้อมูลที่ลองไว้ยังอยู่ ไม่ได้ลบอะไร
+  1. เปิดใหม่ด้วย:  bash \"$ROOT/scripts/try.sh\"
+  2. ถ้ายังไม่ได้ ปิดเครื่องแล้วเปิดใหม่ แล้วทำข้อ 1 อีกครั้ง
+  บันทึกอยู่ที่ $LOGS/db.log"
+  fi
+  stop_with "ไม่พบข้อมูลของฐานข้อมูลที่ $DB_DIR/data จึงเปิดต่อไม่ได้ · ถ้าย้ายหรือลบโฟลเดอร์นี้ไป ให้นำกลับมาแล้วเปิดใหม่ · หรือเริ่มใหม่จากข้อมูลตัวอย่างด้วย:  bash \"$ROOT/scripts/try.sh\" --fresh"
+}
+check() { watch_db; local n; for n in $NAMES; do alive "$(cat "$RUN/$n.pid")" || { tail -8 "$LOGS/$n.log" >&2; stop_with "เว็บหยุดทำงาน ($n) · บันทึกอยู่ที่ $LOGS/$n.log · ลองปิดแล้วเปิดใหม่"; }; done; }
 ok() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$1" 2>/dev/null; }
 say "เปิดเว็บ…"
 up=0

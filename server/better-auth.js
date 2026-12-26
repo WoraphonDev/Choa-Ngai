@@ -282,6 +282,9 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
      SMS is left for a later phase, so in production the phone way is hidden and its send endpoint refuses */
   const phone = sms || devLogin;
   const pool = new pg.Pool({ connectionString: workerUrl, max: 4, options: '-c search_path=auth' });
+  /* the database closing a connection that waits here (a restart, a sleep of the computer) is told to the pool, and with nobody
+     listening it would end the whole server. The pool drops that connection by itself and opens another when one is asked for */
+  pool.on('error', (e) => log.warn?.(`auth: a waiting database connection was closed (${e.code || e.message})`));
   const url = new URL(baseURL);
   const own = forShops ? partner.origin : url.origin;   // the address this instance answers on
   /* the back office on its own address (ADMIN_URL, e.g. https://admin.example.com, docs/FINANCE-PLAN.md): its pages sign
