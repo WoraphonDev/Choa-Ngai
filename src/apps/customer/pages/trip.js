@@ -71,6 +71,9 @@ const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund && b.refundAt 
 /** new dates that made the booking fee less (0143): what of the difference went back to the card, each time by itself. What is paid above is without it */
 const partBack = (b) => (b.feeParts || []).map(refundLine).filter(Boolean).map((x) => `<p class="cn-small" data-partback>${T('ส่วนต่างค่าจองจากการเปลี่ยนวัน')}: ${x}</p>`).join('');
 
+/** to the shop, to book again; to their bookings instead while money for this one is being looked for or looked at: they might pay twice */
+const againHTML = (b, variant = '') => (b.feeMoney?.checking ? `<a class="gk-btn gk-btn--block${variant && ` gk-btn--${variant}`}" href="#/trips">${T('ดูการจองของฉัน')}</a>` : C.btn(T('จองร้านนี้อีกครั้ง'), { variant, icon: 'refresh', block: true, attrs: 'data-act="again"' }));
+
 const current = (route) => store.booking(route?.params?.id || ''), tried = new Set();
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */
 const pickTime = (b) => new Date(`${b.from}T${b.pick}:00+07:00`);
@@ -241,7 +244,7 @@ const tripPage = {
       </div>
 
       <aside class="cn-book__side">
-        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small><a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a><small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
+        <div class="gk-card cn-bshop"><img src="${shopCover(shop)}" alt=""><div><small>${T('ร้านเช่ามอเตอร์ไซค์')}</small>${b.feeMoney?.checking ? `<b>${esc(shop.name)}</b>` : `<a href="#/search/${shop.id}"><b>${esc(shop.name)}</b></a>`}<small>${icon('pin')}${esc(shop.area)}, ${esc(city.name)}</small><small>${icon('clock')}${esc(hoursLine(shop))}</small>${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'sm' })}
           ${shop.at && !b.stay && active ? `<a class="gk-btn gk-btn--sm cn-bshop__go" href="${directionsUrl(shop.at)}" target="_blank" rel="noopener">${icon('pin')}<span>${T('นำทางไปร้าน')}</span></a>` : ''}</div>
           ${reachCard({ phone: b.shopPhone, contact: b.shopContact }, { chat: `<a class="gk-btn gk-btn--sm" href="#/messages/${esc(shop.id)}">${T('ส่งข้อความถึงร้าน')}</a>` })}${active ? `<p class="cn-reach__safe">${icon('lock')}<span>${esc(safePay())}</span></p>` : ''}</div>
         <div class="gk-card cn-money">
@@ -270,8 +273,8 @@ const tripPage = {
         </div>` : ''}
         ${b.status === 'done' && !b.partOf ? `<div class="gk-card cn-manage"><b class="cn-bsum__title">${b.review ? T('รีวิวของคุณ') : T('การเช่าครั้งนี้เป็นอย่างไร')}</b>
           ${b.review ? `<div class="cn-myrev"><span class="cn-score__n">${b.review.score.toFixed(1)}</span><p>${esc(b.review.text || T('ไม่มีข้อความ'))}</p></div>` : !reviewOpen(b) ? `<p class="cn-muted">${T('รีวิวได้ภายใน {n} วันหลังคืนรถ การเช่านี้เลยกำหนดแล้ว', { n: REVIEW_DAYS })}</p>` : `<p class="cn-muted">${T('ให้คะแนน {shop} ช่วยให้นักเดินทางคนอื่นเลือกร้านได้ง่ายขึ้น', { shop: esc(shop.name) })}</p>${C.btn(T('เขียนรีวิว'), { variant: 'primary', icon: 'star', block: true, attrs: 'data-act="review"' })}`}
-          ${C.btn(T('จองร้านนี้อีกครั้ง'), { icon: 'refresh', block: true, attrs: 'data-act="again"' })}</div>` : ''}
-        ${b.status === 'cancelled' || b.status === 'noshow' ? `<div class="gk-card cn-manage">${C.btn(T('จองร้านนี้อีกครั้ง'), { variant: 'primary', icon: 'refresh', block: true, attrs: 'data-act="again"' })}${b.status === 'noshow' ? C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' }) : ''}</div>` : ''}
+          ${againHTML(b)}</div>` : ''}
+        ${b.status === 'cancelled' || b.status === 'noshow' ? `<div class="gk-card cn-manage">${againHTML(b, 'primary')}${b.status === 'noshow' ? C.btn(T('ส่งข้อความถึงร้าน'), { icon: 'chat', block: true, attrs: 'data-act="message"' }) : ''}</div>` : ''}
       </aside>
     </div>`;
   },

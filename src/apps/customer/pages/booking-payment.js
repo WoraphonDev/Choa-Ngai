@@ -59,13 +59,16 @@ const timeHTML = (s) => `<span class="cn-pay__time" role="timer">${icon('clock')
 /** the page's title, for what the booking is: nobody is told to pay for one that is paid or over */
 export const titleOf = (d, review = false) => (d.status === 'awaiting_payment' && !review ? T('จ่ายค่าจอง') : T('ค่าจอง'));
 
+/** in the place of "book again" while money may be on its way: they would pay twice */
+const MY_LINK = () => `<a class="gk-btn gk-btn--primary" href="#/trips">${T('ดูการจองของฉัน')}</a>`;
+
 /** facts, phase: pay-state.js, of a booking that was given a way to pay at the provider */
 export function heldHTML(d, { facts: known = null, phase = null } = {}) {
   const f = d.feePayment;
   const canPay = d.status === 'awaiting_payment' && phase !== 'review' && !!(d.simulate || d.payHere);   // there is a button to pay with: only then does the page say "pay now"
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
-  const looking = !!d.feeMoney?.checking;   // the server does not know yet that no money came in: nothing here asks them to book, and pay, again
-  const again = root || `<a class="gk-btn ${looking ? '' : 'gk-btn--primary'}" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
+  const looking = !!d.feeMoney?.checking || !!known?.review;   // the server does not know yet that no money came in, or a person looks at it: nothing here asks them to book, and pay, again
+  const again = root || (looking ? MY_LINK() : `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`);
   const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100, hand: (d.feeMoney.hand || 0) / 100, handed: (d.feeMoney.handed || 0) / 100 };
   const back = d.status !== 'awaiting_payment' && known?.review ? SAYS.review() : moneyBox(money, { asked: false });   // what became of money that came in, before anything else
   if (d.status === 'awaiting_payment') {

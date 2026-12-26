@@ -47,6 +47,8 @@ const PAGE = `
   const base = store.bookings().find((b) => b.status === 'confirmed'), waits = (x) => { store.booking = () => ({ ...base, dateChange: { id: 'c', from: '2027-02-01', to: '2027-02-05', pick: '10:00', drop: '10:00', total: 900, due: 30, payBy: '2027-01-01T03:00:00Z', freeUntilNow: '2027-01-20T03:00:00Z', endsAt: 1e9, simulate: false, payHere: false, ...x } });
     return trip.body(undefined, null, { params: { id: base.id }, query: new URLSearchParams() }).match(/<div data-paybox>.*?<p data-paymsg/s)[0]; };
   out.closed = { had: waits({ linked: true }), never: waits({ linked: false }) };
+  /* the booking's own page, whatever became of it, with the difference for new dates being looked for or not */
+  out.trips = ['confirmed', 'riding', 'done', 'cancelled', 'noshow'].flatMap((status) => [true, false].map((checking) => { store.booking = () => ({ ...base, status, cancelledAt: '2026-12-20T03:00:00Z', feeMoney: checking ? { checking, returning: 0, returned: 0, held: 0, hand: 0, handed: 0 } : null }); return { status, checking, html: trip.body(undefined, null, { params: { id: base.id }, query: new URLSearchParams() }) }; }));
   out.dates = [true, false].map((linked) => ['change_expired', 'payment_not_needed'].map((code) => datesSaid({ status: 'confirmed', from: 'x', feeMoney: null, dateChange: null }, { linked }, { from: 'y' }, code).text));
   out.mail = { slowDates: SAYS.slowDates(), datesOver: SAYS.datesOver(), backDates: backNote({ query: new URLSearchParams('back=pay') }, { dates: true }), back: backNote({ query: new URLSearchParams('back=pay') }) };
   await vite.close(); process.stdout.write('\\n' + JSON.stringify(out), () => process.exit(0));`;
@@ -55,6 +57,9 @@ before(async () => { at = JSON.parse((await promisify(execFile)(process.execPath
 
 const NOT_YET = 'ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง', NO_MORE = /ไม่ต้องจ่ายซ้ำ/, all = ({ says, message }) => `${says} ${message}`;
 
+test('the booking’s page has no way to the shop while money for it is looked for, and has it again after', () => {
+  for (const { status, checking, html } of at.trips) { if (checking) assert.doesNotMatch(html, /#\/search|data-act="again"/, status); else assert.match(html, /#\/search\//, status); if (['done', 'cancelled', 'noshow'].includes(status)) assert.equal(/ดูการจองของฉัน/.test(html), checking, status); }
+});
 test('the press was lost: "not paid yet" only for whoever had no way to pay before it', () => {
   assert.equal(at.never.at(-1).message, NOT_YET); assert.equal(at.twice.at(-1).message, NOT_YET, 'nor before the second, never having left');
   for (const k of ['had', 'stale']) { assert.match(at[k].at(-1).says, NO_MORE, k); assert.doesNotMatch(all(at[k].at(-1)), new RegExp(NOT_YET), k); }

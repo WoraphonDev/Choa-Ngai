@@ -1071,13 +1071,13 @@ const TEMPLATES = {
   /* the booking fee was not paid in time (0088; written by booking.expire_one): the bikes are free again. linked: they were given a way to pay, so they may have paid (0121) */
   'email.booking_payment_expired': (p, { siteUrl }) => {
     const L = langOf(p), en = L === 'en', bikes = p.items.map((i) => `${i.qty} × ${i.model}`).join(', ');
-    const link = `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;
+    const link = p.linked ? `${siteUrl}/#/booking-payment/${encodeURIComponent(p.ref)}` : `${siteUrl}/#/search/${encodeURIComponent(p.shop.slug)}`;   // they had a way to pay: to what became of it, and not to book, and pay, again
     const headline = en ? 'The time to pay ran out' : 'หมดเวลาจ่ายค่าจอง';
-    const intro = en ? `We did not receive the booking fee for ${p.ref} in time, so the bikes${p.trips?.length ? ' and the trip seats' : ''} are no longer held. ${p.linked ? 'If you did pay, do not pay or book again: we will check it and either confirm your booking or refund you in full. If you did not pay, you can book again if they are still free.' : 'Nothing was charged. You can book again if they are still free.'}`
-      : `เราไม่ได้รับค่าจองของการจอง ${p.ref} ภายในเวลา จึงปล่อยรถ${p.trips?.length ? 'และที่นั่งทริป' : ''}ที่กันไว้แล้ว ${p.linked ? 'ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำหรือจองใหม่ เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน ถ้ายังไม่ได้จ่ายและรถยังว่าง คุณจองใหม่ได้' : 'ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้'}`;
+    const intro = en ? `We did not receive the booking fee for ${p.ref} in time, so the bikes${p.trips?.length ? ' and the trip seats' : ''} are no longer held. ${p.linked ? 'If you did pay, do not pay or book again: we will check it and either confirm your booking or refund you in full. See the latest status on your booking page.' : 'Nothing was charged. You can book again if they are still free.'}`
+      : `เราไม่ได้รับค่าจองของการจอง ${p.ref} ภายในเวลา จึงปล่อยรถ${p.trips?.length ? 'และที่นั่งทริป' : ''}ที่กันไว้แล้ว ${p.linked ? 'ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำหรือจองใหม่ เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน ดูสถานะล่าสุดได้ที่หน้าการจอง' : 'ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้'}`;
     const facts = [[en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name], [en ? 'Bikes' : 'รถ', bikes], [en ? 'Pick-up' : 'รับรถ', when(p.pickAt, L)], [en ? 'Return' : 'คืนรถ', when(p.returnAt, L)],
       ...(p.trips || []).map((t) => [en ? 'Trip' : 'ทริป', t]), [en ? 'Payment was due by' : 'ต้องจ่ายก่อน', when(p.expiredAt, L)]].filter(([, v]) => v);
-    const cta = en ? 'Book again' : 'จองใหม่';
+    const cta = p.linked ? (en ? 'See the status' : 'ดูสถานะการจอง') : en ? 'Book again' : 'จองใหม่';
     return { to: p.to, subject: en ? `Payment time ran out: booking ${p.ref}` : `หมดเวลาจ่ายค่าจอง: การจอง ${p.ref}`,
       html: page({ L, title: headline, preheader: intro, body: row(esc(en ? hiEn(p.name) : hi(p.name))) + row(`<b style="font-size:22px">${esc(headline)}</b><br>${esc(intro)}`, 'padding-bottom:20px') + pairs(facts.map(([k, v]) => [esc(k), esc(v)])) + button(link, cta) }),
       text: [en ? hiEn(p.name) : hi(p.name), '', intro, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', `${cta}: ${link}`].join('\n') };
