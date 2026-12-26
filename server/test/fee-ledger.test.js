@@ -160,7 +160,7 @@ T('a pretended payment has nothing here to give back: no link can be made for it
 /* ---------- 8: who says yes ---------- */
 T('over the cap two admins say yes, each as who is signed in and once; one is not enough, and support is none', async () => {
   const first = (await w.owner`select user_id from core.platform_staff p join core.users u on u.id = p.user_id where u.email = 'admin@example.com'`)[0].userId, support = (await w.owner`select id from core.users where email = 'support@example.com'`)[0].id, second = await w.newUser('admin2'), left = await w.newUser('admin3');
-  await w.owner`insert into core.platform_staff (user_id, role) values (${second.id}, 'admin'), (${left.id}, 'admin')`;
+  await w.owner`insert into core.platform_staff (user_id, role) values (${second.id}, 'admin'), (${left.id}, 'admin')`; for (const id of [first, second.id, left.id]) await w.adminFor(id);   // 0122: a new one cannot approve yet
   const db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 2 });
   const yes = (s, user, on = db) => on.begin(async (tx) => { await tx`select set_config('app.user_id', ${user ?? ''}, true)`; return (await one(tx`select pay.approve_refund(${s.id}) as r`)).r; });
   try {
@@ -182,7 +182,8 @@ T('over the cap two admins say yes, each as who is signed in and once; one is no
 T('a row of money is never deleted, and its amount and numbers never change, not even by the owner of the database', async () => {
   const { b, l, c } = await paid({}), s = await send(c, b.id); await reserve(s); await step(s, 'sending'); await step(s, 'sent', { providerRefundId: num('re') });
   await w.worker`insert into pay.provider_events ${w.worker({ provider: 'beam', mode: 'mock', event: 'refund.succeeded', resourceId: num('re'), bodySha256: 'd'.repeat(64) })}`; await w.worker`insert into pay.provider_transactions ${w.worker({ provider: 'beam', mode: 'mock', transactionId: num('ch'), type: 'PAYMENT', grossAmount: 1, feeAmount: 0, vatAmount: 0, netAmount: 1, transactionAt: new Date() })}`;
-  await w.owner.begin(async (tx) => { await tx`select set_config('app.user_id', ${b.who.id}, true)`; await tx`insert into pay.fee_refund_approvals (send_id) values (${s.id})`; });   // a row in every table: a delete of none says nothing
+  const boss = (await one(w.owner`select p.user_id from core.platform_staff p join core.users u on u.id = p.user_id where u.email = 'admin@example.com'`)).userId; await w.adminFor(boss);
+  await w.owner.begin(async (tx) => { await tx`select set_config('app.user_id', ${boss}, true)`; await tx`insert into pay.fee_refund_approvals (send_id) values (${s.id})`; });   // a row in every table: a delete of none says nothing
   for (const t of TABLES) for (const on of [w.worker, w.owner]) { await assert.rejects(on`delete from pay.${on(t)}`, code(FIXED), t); await assert.rejects(on.unsafe(`truncate pay.${t} cascade`), code(FIXED), t); }
   const change = [['fee_links', l, { amount: 1 }], ['fee_links', l, { bookingId: s.bookingId, expiresAt: new Date(0) }], ['fee_links', l, { idemKey: randomUUID() }], ['fee_charges', c, { amount: 1 }], ['fee_charges', c, { chargeId: num('ch') }], ['fee_charges', c, { paidAt: new Date(0) }], ['fee_charges', c, { outcomeReason: 'changed' }],
     ['fee_refund_sends', s, { amount: 1 }], ['fee_refund_sends', s, { providerRefundId: num('re') }], ['fee_refund_sends', s, { idemKey: randomUUID() }], ['fee_refund_sends', s, { feeChargeId: randomUUID() }], ['fee_refund_sends', s, { firstSentAt: new Date(0) }]];
@@ -211,7 +212,7 @@ T('pressed while one is being sent: the stop waits for it, and nothing starts af
 });
 T('stopped to start with; never below nothing, only by an admin just signed in, with the change in the history, and not told to the site', async () => {
   const all = async () => Object.fromEntries((await w.adm('/settings')).json.settings.filter((s) => s.key.startsWith('money.')).map((s) => [s.key, s])), s = await all();
-  assert.deepEqual(Object.values(s).map((x) => [x.key, x.defaultValue, x.minValue]).sort(), [['money.collect_on', false, null], ['money.late_minutes', 60, 0], ['money.refund_day_cap', 300000, 0], ['money.send_on', false, null]]);
+  assert.deepEqual(Object.values(s).map((x) => [x.key, x.defaultValue, x.minValue]).sort(), [['money.collect_on', false, null], ['money.late_minutes', 60, 0], ['money.refund_day_cap', 300000, 0], ['money.refund_days', 60, 1], ['money.send_on', false, null]]);
   const put = (key, value, init = {}) => w.adm(`/settings/${key}`, { method: 'PUT', body: { value, reason: 'ทดสอบค่าของเงิน', rowVersion: s[key].rowVersion }, ...init });
   for (const [key, bad] of [['money.refund_day_cap', [-1, 0.5, '300000', 10000001, null]], ['money.late_minutes', [-1, 1.5, 1441, 'x']], ['money.collect_on', ['true', 1, null]], ['money.send_on', [0]]]) for (const v of bad) { const r = await put(key, v); assert.equal(r.status, 422, `${key} ${v} ${r.text}`); }
   for (const [key, v] of [['money.refund_day_cap', '-1'], ['money.refund_day_cap', '1.5'], ['money.late_minutes', '-5'], ['money.send_on', '"true"'], ['money.collect_on', '1']]) await assert.rejects(w.owner`update sys.settings set value = ${v}::text::jsonb where key = ${key}`, code(RULE), `${key} ${v}`);

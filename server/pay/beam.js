@@ -15,7 +15,7 @@ const PLACES = {
 };
 export const MAX_WEBHOOK = 64 * 1024;
 const MAX_ANSWER = 2 * 1024 * 1024, TIMEOUT = 8000, PAGE = 100, PAGES = 10;
-const REASON = 'Booking fee refund ';   // never changes: refunds sent before are found by it
+export const REASON = 'Booking fee refund ';   // never changes: refunds sent before are found by it
 
 /* a refusal is known by its status and its code together (get-started/error). Not here on purpose, so unknown: 412, the key was used for
    another request, and 409, a conflict: what they collided with may have been done */
@@ -125,7 +125,6 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     return { transactionId: idOf(c, x.transactionId), type: x.transactionType, gross: n(x.grossAmount), fee: n(x.feeAmount), vat: n(x.vatAmount), net: n(x.netAmount), reference: ours(x.referenceId),
       linkId: x.chargeSource === 'PAYMENT_LINK' ? idOf(c, x.sourceId) : null, at: timeOf(c, x.transactionTime) };
   }
-  const listOf = (c, json, one) => { is(c, Array.isArray(json.data) && Number.isSafeInteger(json.totalCount) && json.totalCount >= json.data.length); return { rows: json.data.map((x) => one(c, x)), total: json.totalCount }; };
 
   /* ---------- the commands ---------- */
   const webUrl = (x) => { try { return ['https:', 'http:'].includes(new URL(x).protocol); } catch { return false; } };
@@ -185,8 +184,12 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     },
     async transactions({ reference, offset = 0, limit = PAGE } = {}) {
       const c = 'transactions'; need(c, reference === undefined || !!ours(reference), 'reference'); need(c, Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= PAGE, 'page');
-      const out = listOf(c, await ask(c, 'GET', `transactions?${new URLSearchParams({ ...(reference && { referenceId: reference }), offset, limit })}`, { want: 200 }), transactionOf);
-      is(c, !reference || out.rows.every((x) => x.reference === reference)); return out;
+      const { data, totalCount: total } = await ask(c, 'GET', `transactions?${new URLSearchParams({ ...(reference && { referenceId: reference }), offset, limit })}`, { want: 200 });
+      is(c, Array.isArray(data) && Number.isSafeInteger(total) && total >= data.length);
+      /* one that is not right does not hide the others, and is counted: a movement of money that nobody can read */
+      const rows = []; let unread = 0;
+      for (const x of data) try { const y = transactionOf(c, x); is(c, !reference || y.reference === reference); rows.push(y); } catch { unread++; }
+      return { rows, total, unread };
     },
 
     /** a message from Beam. body: the bytes as they came (Buffer), before anything read them · headers: a Headers. The signature is over

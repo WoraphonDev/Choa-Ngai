@@ -36,7 +36,7 @@ function heldHTML(d, { facts: known = null, phase = null } = {}) {
       </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
   const again = root || `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
-  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100 };
+  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100 };
   if (d.status === 'awaiting_payment') {
     const provider = !d.simulate, asking = provider && phase === 'checking', review = phase === 'review';
     return `<h2 class="cn-h3">${d.partOf ? T('จ่ายค่าจองของวันที่ต่อ') : T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>

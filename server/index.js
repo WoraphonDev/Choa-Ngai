@@ -19,6 +19,7 @@ import { proxyHops } from './lib/client-ip.js';
 import { createHoldSweep, feePaymentsFrom, realSite } from './lib/holds.js';
 import { cancelUnanswered } from './lib/cancel.js';
 import { payProvider } from './pay/provider.js';
+import { planRefunds } from './pay/refunds.js';
 import { createMoneyRunner } from './pay/runner.js';
 
 const env = process.env;
@@ -59,11 +60,12 @@ const port = Number(env.PORT || 8787);
 /* payments that come in, and the links they come by: always, OUTBOX=off or not (pay/runner.js) */
 const money = pay && createMoneyRunner({ worker, pay, siteUrl, env, onQueued: () => outbox.nudge() });
 await pretend?.forgetLost(worker);   // its memory went with the last run
+await pretend?.recall(worker);   // but for what was paid
 const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, pretend, onQueued: () => outbox.nudge() });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 /* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */
-const holds = createHoldSweep({ worker, onQueued: () => outbox.nudge(), also: [() => cancelUnanswered(worker)] });
+const holds = createHoldSweep({ worker, onQueued: () => outbox.nudge(), also: [() => cancelUnanswered(worker), () => planRefunds(worker)] });
 holds.start();
 money?.start();
 if (feePayments && feePayments !== 'simulate') console.log(`ค่าจอง: จ่ายผ่านผู้ให้บริการ (FEE_PAYMENTS=${feePayments}) เมื่อเปิดรับเงินในหลังบ้าน › ตั้งค่า`); else if (!feePayments) console.log('ยังไม่มีผู้รับค่าจอง จึงจองไม่ได้ · เครื่องทดลองตั้ง FEE_PAYMENTS=simulate ใน .env'); else console.log('ค่าจอง: จำลองการจ่าย ไม่มีเงินจริง (FEE_PAYMENTS=simulate)');

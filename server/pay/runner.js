@@ -4,10 +4,12 @@
      asking    each link is asked about whether or not a message came, from a minute before its end: ASKS. It never stops at a question that
                was not answered. A link whose number we never got is asked about by our reference
      links     those with no answer yet are asked for again, and those that are over are closed until the provider says so
+     refunds   what is owed is given back (refunds.js)
      stopped   money.collect_on off: open links are closed. Money that came in already is decided as ever
    Every row is taken by moving its turn on (work_at, ask_at, next_attempt_at) with SKIP LOCKED: many copies share the work, and what a dead one
    had taken comes up again. One that fails waits longer each time, up to an hour, and the team hears of it: never given up, never in the way. */
 import { STUCK, LEASE, codeOf, createLinks, tellTeam, waitFor } from './links.js';
+import { createRefunds } from './refunds.js';
 import { linkOf, settle } from './settle.js';
 
 const MIN = 60, HOUR = 3600, DAY = 86400;
@@ -19,11 +21,12 @@ export function nextAsk(expiresAt, now, pending = false) {
   const end = new Date(expiresAt).getTime(), gone = (now - end) / 1000, next = ASKS.find((s) => s > gone + 1) ?? (Math.floor(gone / DAY) + 1) * DAY;
   return next > (pending ? PENDING_DAYS : KEEP_ASKING) * DAY ? null : new Date(end + next * 1000);
 }
-const HEARD = ['charge.succeeded', 'charge.failed', 'payment_link.paid'];   // the others wait, unprocessed, for what gives money back and what adds up
+const HEARD = ['charge.succeeded', 'charge.failed', 'payment_link.paid', 'refund.succeeded', 'refund.failed'];   // the others wait, unprocessed, for what adds up
 const BATCH = 10;
 
 export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, every = 5000, log = console, onQueued = () => {} }) {
   const links = createLinks({ worker, pay, siteUrl, log }), mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
+  const refunds = createRefunds({ worker, pay, onQueued });
   const take = async (charge) => { const did = await settle({ worker, pay, env }, charge); if (did !== 'decided') onQueued(); return did; };
 
   /* ---------- told ---------- */
@@ -41,8 +44,9 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   }
   async function act(e) {
     const charge = { chargeId: e.resourceId, amount: e.amount, method: e.method, paidAt: e.happenedAt, reference: e.referenceId, linkId: e.sourceId };
+    const [differs] = await worker`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`;
+    if (e.event.startsWith('refund.')) return refunds.hear(e, !!differs);
     if (e.event === 'charge.succeeded') {
-      const [differs] = await worker`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`;
       if (!differs && e.amount && e.method && e.happenedAt && await linkOf(worker, pay, charge)) return take(charge);
     }
     const asked = e.event === 'payment_link.paid' ? { linkId: e.resourceId } : e.sourceId ? { linkId: e.sourceId } : { reference: e.referenceId };
@@ -91,10 +95,13 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   let timer = null, running = null, more = false, ended = false;
   const safe = async (what, fn) => { try { return await fn(); } catch (e) { log.error?.(`[payments] ${what}:`, codeOf(e)); return null; } };
   /** all there is of one kind, two at a time: what is slow of one kind holds up no other */
-  const lane = async (what, claim, one) => { for (let i = 0; i < 20 && !ended; i++) { const rows = await safe(what, claim); if (!rows?.length) return; const each = async () => { for (let r = rows.shift(); r; r = rows.shift()) await safe(what, () => one(r)); }; await Promise.all([each(), each()]); } };
+  const lane = async (what, claim, one, most = 20) => { for (let i = 0; i < most && !ended; i++) { const rows = await safe(what, claim); if (!rows?.length) return; const each = async () => { for (let r = rows.shift(); r; r = rows.shift()) await safe(what, () => one(r)); }; await Promise.all([each(), each()]); } };
   const round = async () => {
     await safe('stop', stopped);
-    await Promise.all([lane('message', events, hear), lane('link', () => turn('creating', worker`true`), making), lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), lane('ask', due, ask), safe('nameless', nameless)]);
+    await safe('plan', refunds.plan);
+    await Promise.all([lane('refund', refunds.toSend, refunds.send, 100), lane('refund sent', refunds.toFollow, refunds.follow), lane('refund lost', refunds.toSearch, refunds.search),
+      lane('message', events, hear), lane('link', () => turn('creating', worker`true`), making), lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), lane('ask', due, ask), safe('nameless', nameless)]);
+    await safe('told', refunds.tell);
   };
   const runOnce = () => (running ??= round().finally(() => { running = null; if (more && !ended) { more = false; runOnce(); } }));
   return {

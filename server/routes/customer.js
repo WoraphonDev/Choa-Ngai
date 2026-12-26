@@ -236,6 +236,14 @@ export async function queueFeeReturning(tx, bookingId, { amount, kind, reason })
   await notifySelf(tx, 'fee_returning', { ...b, refNo: ref }, { amount, why });
 }
 
+/** the provider has sent the money back (pay/refunds.js): the traveller's email and bell, once, never the shop's. Sent, and not that they have it: their bank is not done */
+export async function queueRefundSent(tx, bookingId, { amount }) {
+  const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
+  if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_refund_sent', 'booking.bookings', ${bookingId},
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, shop: { name: hideContacts((en && b.shopNameEn) || b.shopName) } })})`;
+  await notifySelf(tx, 'refund_sent', { ...b, refNo: ref }, { amount });
+}
+
 /** The same emails when the platform's team changes a booking (server/admin/booking-actions.js). The back office's role
     writes sys.outbox itself: booking.queue_shop_mail lets only the traveller or the shop's own staff call it.
     guest / shop: who gets one (the team chooses). The shop's go to the shop and its owners and managers, as there. */

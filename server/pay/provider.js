@@ -10,7 +10,8 @@
        unread      how many could not be read and say themselves that nothing came in by them (still waiting, or failed)
      refund({ chargeId, amount, refundId, key })  → { providerRefundId }   asked for, not done
      readRefund(providerRefundId)                 → { providerRefundId, status, chargeId, amount, refundId, failureCode }
-     transactions({ reference, offset, limit })   → { rows, total }
+     transactions({ reference, offset, limit })   → { rows, total, unread }   unread: how many of this page could not be read. With any, nothing may be
+                                                  concluded from what is not there
      readWebhook({ body, headers })               → { event, … } of a message with a right signature
    and they carry two words of their own, provider and mode, for what is written down about them.
    Amounts are satang; reference and refundId are our own ids, and come back with what they were sent with.

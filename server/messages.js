@@ -12,6 +12,7 @@ import { translate } from '../src/i18n/with-dicts.js';
 import { payoutsOpen, plansOpen } from './lib/switches.js';
 import { hideContacts } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
+import { REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -641,6 +642,7 @@ const TEMPLATES = {
       });
     }
     const back = feeNews(p, en), shopFee = (fee || !back) && [en ? 'Cancellation fee' : 'ค่ายกเลิก', `<b>${fee || (en ? 'Free' : 'ฟรี')}</b>`, fee || (en ? 'Free' : 'ฟรี')];
+    const time = p.fee?.refund > 0 ? [en ? 'When you have it' : 'ได้เงินคืนเมื่อไร', esc(REFUND_TIME[en ? 'en' : 'th']), REFUND_TIME[en ? 'en' : 'th']] : null;   // the same words as before paying and before cancelling
     const lead = back ? `${back[0]} ${back[2]}` : null;
     /* the shop had no bike (0093), or cancelled: not the traveller's doing, and the email says so */
     if (p.cancelledBy === 'shop' && !p.byTeam) return bookingMail(p, ctx, en ? {
@@ -648,13 +650,13 @@ const TEMPLATES = {
       preheader: lead || 'The shop has no bike for you. Nothing to pay',
       headline: 'The shop cancelled this booking',
       intro: `${p.shop.name} could not give you the bike you booked${p.unanswered ? ', and the pick-up time came before you chose another shop' : ''}. You have nothing to pay the shop.`,
-      news: [shopFee, back], cancelled: true,
+      news: [shopFee, back, time], cancelled: true,
     } : {
       subject: `ร้านยกเลิกการจอง ${p.ref} · ${p.shop.name}`,
       preheader: lead || 'ร้านจัดรถให้ไม่ได้ คุณไม่ต้องจ่ายอะไรให้ร้าน',
       headline: 'ร้านเป็นฝ่ายยกเลิกการจองนี้',
       intro: `${withShopWord(p.shop.name)}จัดรถที่คุณจองให้ไม่ได้${p.unanswered ? ' และถึงเวลารับรถแล้วโดยยังไม่ได้เลือกร้านใหม่' : ''} คุณไม่ต้องจ่ายอะไรให้ร้าน`,
-      news: [shopFee, back], cancelled: true,
+      news: [shopFee, back, time], cancelled: true,
     });
     return bookingMail(p, ctx, en ? {
       subject: `Booking ${p.ref} cancelled · ${p.shop.name}`,
@@ -662,7 +664,7 @@ const TEMPLATES = {
       headline: 'Your booking has been cancelled',
       intro: p.byTeam ? `Our team cancelled this booking and told ${p.shop.name}. You don't need to pick up the bike.`
         : `We've told ${p.shop.name}. You don't need to pick up the bike for this booking.`,
-      news: [shopFee, back, ...why],
+      news: [shopFee, back, time, ...why],
       cancelled: true,
     } : {
       subject: `ยกเลิกการจอง ${p.ref} แล้ว · ${p.shop.name}`,
@@ -670,7 +672,7 @@ const TEMPLATES = {
       headline: 'ยกเลิกการจองเรียบร้อยแล้ว',
       intro: p.byTeam ? `ทีมงานยกเลิกการจองนี้ให้และแจ้ง${withShopWord(p.shop.name)}แล้ว คุณไม่ต้องไปรับรถ`
         : `เราแจ้ง${withShopWord(p.shop.name)}ให้แล้ว คุณไม่ต้องไปรับรถตามการจองนี้`,
-      news: [shopFee, back, ...why],
+      news: [shopFee, back, time, ...why],
       cancelled: true,
     });
   },
@@ -1046,6 +1048,15 @@ const TEMPLATES = {
       facts: [[en ? 'Amount being refunded' : 'ยอดที่กำลังคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง' });
   },
 
+  /* the provider has sent the money back (pay/refunds.js; routes/customer.js queueRefundSent). Sent: their bank has yet to show it, so never that they have it */
+  'email.booking_refund_sent': (p, ctx) => {
+    const en = langOf(p) === 'en', amount = baht(p.amount), link = `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
+    return taxMail(p, { subject: en ? `Refund of ${amount} sent · booking ${p.ref}` : `ส่งเงินคืน ${amount} แล้ว · การจอง ${p.ref}`,
+      headline: en ? 'We sent your refund' : 'ส่งเงินคืนเข้าช่องทางเดิมแล้ว',
+      intro: en ? `We sent your refund of ${amount} to the card or account you paid with. Your bank is processing it.` : `ส่งเงินคืน ${amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ`,
+      facts: [[en ? 'Refund' : 'ยอดที่ส่งคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: REFUND_TIME[en ? 'en' : 'th'] });
+  },
+
   /* cannotSupply: the shop said so itself (0093); else its system had no bike and it did not answer in time (server/pms/engine.js) */
   'email.booking_overbooked': (p, ctx) => {
     const en = langOf(p) === 'en', L = langOf(p), by = when(p.pickAt, L), paid = p.fee?.paid ? baht(p.fee.paid) : null;
@@ -1324,6 +1335,16 @@ const TEMPLATES = {
     subject: `บทบาทของคุณในหลังบ้านเปลี่ยนเป็น ${p.role}`,
     headline: `บทบาทของคุณเปลี่ยนเป็น ${p.role}`,
     lines: [`${p.by} เปลี่ยนบทบาทของบัญชีนี้ในหลังบ้าน ${BRAND} จาก ${p.fromRole} เป็น ${p.role}`],
+  }),
+  /* to every other admin when someone becomes one (0122): two admins can let money out, a week after they became one */
+  'email.staff_new_admin': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.who} is now an admin of the ${BRAND} back office`,
+    headline: 'The back office has a new admin',
+    lines: [`${p.by} ${p.how === 'promoted' ? 'made' : 'added'} ${p.who} (${p.whoEmail})${p.how === 'promoted' ? ' an admin' : ' to the team as an admin'}.`, 'After 7 days they can be one of the two people who approve a refund. If this is not right, take their access away now on the team page.'],
+  } : {
+    subject: `${p.who} เป็น admin ของหลังบ้าน ${BRAND} แล้ว`,
+    headline: 'หลังบ้านมี admin เพิ่ม 1 คน',
+    lines: [`${p.by} ${p.how === 'promoted' ? 'เลื่อน' : 'เพิ่ม'} ${p.who} (${p.whoEmail}) เป็น admin`, 'ครบ 7 วันแล้วคนนี้ร่วมอนุมัติคืนเงินได้ ถ้าไม่ถูกต้อง เอาสิทธิ์ออกทันทีที่หน้าทีมงาน'],
   }),
   'email.staff_removed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: 'Your account was taken off the back office team',

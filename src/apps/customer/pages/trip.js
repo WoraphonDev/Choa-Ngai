@@ -26,7 +26,7 @@ import { feeRows, bindPriceWords, partFeeRow, priceWords } from '../price-words.
 import { askExtend, extendBox } from '../extend.js';
 import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lost } from '../../../lost.js';
-import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundLine, refundTime, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -59,7 +59,7 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
 
 /** what became of the booking fee of a booking that ended */
-const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund ? T('ค่าจองที่ต้องคืนให้คุณ {amount} (ยังไม่ได้โอน)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));
+const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund && b.refundAt ? refundLine(b.refundAt) : b.feeRefund ? T('ค่าจองที่ต้องคืนให้คุณ {amount} (ยังไม่ได้โอน)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));
 
 const current = (route) => store.booking(route?.params?.id || ''), tried = new Set();
 /* add-ons can be added to a confirmed booking until 2 hours before pick-up (paid at the shop) */
@@ -345,7 +345,7 @@ const tripPage = {
         const pt = await packageTripOf(b);   // a package's trip is cancelled with its bike (0027)
         const ask = (end, changed) => confirm({
           title: T('ยกเลิกการจองนี้?'), anchor: btn, danger: true, ok: T('ยกเลิกการจอง'), cancel: T('เก็บการจองไว้'),
-          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${changed ? `<p class="cn-warnline">${icon('alert')}${T('เงื่อนไขเปลี่ยนไปจากที่แสดงก่อนหน้า ยังไม่ได้ยกเลิก ตรวจแล้วยืนยันอีกครั้ง')}</p>` : ''}${cancelSays(end).join('<br>')}${end.fee && b.payNow > end.fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: baht(b.payNow - end.fee) })}` : ''}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
+          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${changed ? `<p class="cn-warnline">${icon('alert')}${T('เงื่อนไขเปลี่ยนไปจากที่แสดงก่อนหน้า ยังไม่ได้ยกเลิก ตรวจแล้วยืนยันอีกครั้ง')}</p>` : ''}${cancelSays(end).join('<br>')}${end.refund ? refundTime() : ''}${end.fee && b.payNow > end.fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: baht(b.payNow - end.fee) })}` : ''}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
         });
         let end = cancelTerms(b);
         if (!(await ask(end))) return;

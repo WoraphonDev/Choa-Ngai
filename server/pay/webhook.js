@@ -46,7 +46,7 @@ export function createTally({ log = console, every = LOG_MS } = {}) {
 }
 
 /* the columns that say what a message was about, compared when it comes again */
-const rowOf = (pay, m) => ({ provider: pay.provider, mode: pay.mode, event: m.event, resourceId: m.resourceId, referenceId: m.reference ?? null, sourceId: m.linkId ?? null,
+const rowOf = (pay, m) => ({ provider: pay.provider, mode: pay.mode, event: m.event, resourceId: m.resourceId, referenceId: m.reference ?? m.refundId ?? null, sourceId: m.linkId ?? (m.refundId !== undefined ? m.chargeId : null) ?? null,   // of a refund: our own number for it, and the payment it gives back
   resourceStatus: m.status ?? m.type ?? null, amount: m.amount ?? m.gross ?? null, bodySha256: m.bodySha256, method: m.method ?? null, happenedAt: m.paidAt ?? m.at ?? null });
 const SAYS = ['resourceStatus', 'amount', 'referenceId', 'sourceId'];
 const says = (row) => Object.fromEntries(SAYS.map((k) => [k, row[k] === null ? null : k === 'amount' ? Number(row[k]) : row[k]]));

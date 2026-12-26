@@ -1,0 +1,183 @@
+/* Giving money back (KickRent spec 3.3, 3.13, 3.15; 0122): what is owed is split into the payments it came in by, sent through the provider, and
+   followed until the provider says how it ended. Run by runner.js, on every copy.
+     planned     pay.plan_refund, once for each booking.fee_refunds, whenever it was written. A payment that was only pretended has nothing to send
+     looked at   before every sending, the first too: the provider's own list of what moved for that payment. Taken back through the bank: never
+                 given back by us as well. A refund of ours already there: written down, not sent. No answer, or one that cannot be read: it waits
+     may it go   pay.begin_refund answers, each time: the team's stop, the pause, the cap of the day, the age of the payment, the eleven hours. It
+                 is written down as sent, and in doubt, and committed; only then is the provider asked, with nothing locked
+     no answer   the same request with the same key, for eleven hours (the provider remembers a key for twelve). After that nothing is ever sent
+                 for that row again: found by our number, or left for a person. Not found does not mean not refunded
+     refused     speaks of this asking alone. After one that ended in doubt it proves nothing
+     failed      pay.refund_again: a new row with a new key in the same transaction, three times in all, then a person
+   The result is the same whether the provider told us (hear) or we asked (follow), and is checked against the row before it is believed. */
+import { withCtx } from '../db.js';
+import { queueRefundSent } from '../routes/customer.js';
+import { PayError } from './errors.js';
+import { codeOf, tellTeam, waitFor } from './links.js';
+
+const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
+/** refusals that may have nothing to do with the refund asked for: our keys, our account, its balance. Several in a row stop them all (pay.refund_trouble) */
+const NOT_ITS_FAULT = ['INVALID_CREDENTIALS_ERROR', 'NO_PERMISSION_ERROR', 'MERCHANT_STATUS_INVALID_ERROR'];
+/** and the one that says for certain that this payment cannot be given back this way */
+const CANNOT = ['OPERATION_NOT_ALLOWED_ERROR'];
+const FINAL = ['succeeded', 'failed', 'cancelled'];
+
+/** what is owed and not planned yet, and what has waited too long to go through the provider → how many. On every machine, with or without a provider */
+export const planRefunds = async (worker) => (await worker`select pay.plan_refunds() as n`)[0].n;
+
+export function createRefunds({ worker, pay, onQueued = () => {} }) {
+  const mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
+  const chargeOf = async (s) => (await worker`select c.*, array(select x.charge_id from pay.fee_charges x where x.link_id = c.link_id) as of_link from pay.fee_charges c where c.id = ${s.feeChargeId}`)[0];
+  const later = (s, seconds, code) => worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + make_interval(secs => ${seconds}), last_error = ${code ?? null} where id = ${s.id} and status not in ('succeeded', 'failed', 'cancelled')`;
+  const slowly = (s) => Math.max(60, waitFor(s.attempts || 1));   // a minute, two, four ... an hour
+  const about = (s, more = {}) => ({ entityType: 'pay.fee_refund_sends', entityId: s.id, after: { amount: Number(s.amount), mode: s.mode, ...more } });
+  /** the payment, then the refund: the order of 0120 */
+  const locked = async (tx, id) => { const [c] = await tx`select * from pay.fee_charges where id = (select fee_charge_id from pay.fee_refund_sends where id = ${id}) for update`, [s] = await tx`select * from pay.fee_refund_sends where id = ${id} for update`; return { c, s }; };
+
+  /* ---------- for a person ---------- */
+  const mismatch = async (tx, s, more) => {
+    if (!FINAL.includes(s.status)) {
+      if (s.status === 'sending') await tx`update pay.fee_refund_sends set status = 'unknown' where id = ${s.id}`;
+      await tx`update pay.fee_refund_sends set stop_reason = 'mismatch' where id = ${s.id}`;
+    }
+    await tellTeam(tx, { ...about(s, more), action: 'payment.refund_mismatch', reason: 'ผลการคืนจากผู้ให้บริการไม่ตรงกับที่ระบบส่ง หรือมีการคืนก้อนนี้ที่ไม่ได้มาจากระบบ หยุดไว้ ต้องให้คนตรวจ' });
+  };
+  const disputed = (s) => worker.begin(async (tx) => {
+    const { c, s: now } = await locked(tx, s.id);
+    if (!c.chargedBackAt) await tx`update pay.fee_charges set charged_back_at = clock_timestamp() where id = ${c.id}`;
+    if (!FINAL.includes(now.status)) await tx`update pay.fee_refund_sends set stop_reason = 'disputed' where id = ${s.id}`;
+    await tellTeam(tx, { ...about(s), action: 'payment.disputed', reason: 'ลูกค้าโต้แย้งรายการนี้กับธนาคาร ระบบหยุดคืนก้อนนี้เพื่อไม่ให้จ่ายสองต่อ ต้องให้คนตัดสิน' });
+  });
+
+  /* ---------- what the provider says ---------- */
+  /** a refund as the provider has it: { providerRefundId, status, chargeId, amount, refundId }, for our row `id` */
+  const record = async (id, r) => {
+    await worker.begin(async (tx) => {
+      const { c, s } = await locked(tx, id);
+      const same = r.refundId === s.id && r.chargeId === c.chargeId && Number(r.amount) === Number(s.amount) && (!s.providerRefundId || s.providerRefundId === r.providerRefundId);
+      if (!same || ['planned', 'needs_approval', 'ready', 'manual'].includes(s.status)) return mismatch(tx, s, { said: r.status, refund: r.providerRefundId });
+      if (FINAL.includes(s.status)) {
+        if ((s.status === 'succeeded') === (r.status === 'SUCCEEDED') || r.status === 'PENDING') return null;   // told again
+        /* one that was over has ended the other way: what took its place must not go out */
+        if (r.status === 'SUCCEEDED') for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown')`) await mismatch(tx, x, { before: s.id });
+        return tellTeam(tx, { ...about(s, { was: s.status, said: r.status }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
+      }
+      if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
+      const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
+      if (s.status !== status) await tx`update pay.fee_refund_sends set status = ${status}, provider_refund_id = ${r.providerRefundId}, stop_reason = null, last_error = null where id = ${s.id}`;
+      return tx`select pay.refund_fine(${s.id})`;
+    });
+    onQueued();
+  };
+
+  /** what the provider has written down for this payment: { mine, dispute, foreign, unread }. Throws when it does not answer */
+  async function look(s, c) {
+    const rows = []; let unread = 0;
+    for (let i = 0, total = 1; i * PAGE < total; i++) {
+      if (i >= PAGES) { unread++; break; }
+      const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
+      if (!page.rows.length && !page.unread) break;
+    }
+    const seen = { mine: null, dispute: false, foreign: false, unread };
+    for (const x of rows) {
+      if (x.type === 'PAYMENT') continue;
+      if (x.type === 'CHARGEBACK') { if (x.transactionId === c.chargeId || !c.ofLink.includes(x.transactionId)) seen.dispute = true; continue; }   // one that names no payment of ours may be this one
+      if (!MONEY_BACK.includes(x.type)) { seen.unread++; continue; }   // a kind we do not know
+      let r = null;
+      try { r = await pay.readRefund(x.transactionId); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
+      if (r && r.chargeId !== c.chargeId) continue;   // of another payment by the same link
+      if (r?.refundId === s.id) { seen.mine = r; continue; }
+      const [ours] = r?.refundId ? await worker`select id, status from pay.fee_refund_sends where id = ${r.refundId}` : [];
+      if (ours?.status === 'succeeded') continue;
+      if (ours) await record(ours.id, r);   // one before this that had been given up on
+      seen.foreign = true;
+    }
+    return seen;
+  }
+
+  /* ---------- sending ---------- */
+  async function send(s) {
+    const c = await chargeOf(s); let seen;
+    try { seen = await look(s, c); } catch (e) { return later(s, slowly({ attempts: s.attempts + 1 }), codeOf(e)); }
+    if (seen.mine) return record(s.id, seen.mine);
+    if (seen.dispute) return disputed(s);
+    if (seen.foreign) return worker.begin(async (tx) => mismatch(tx, (await locked(tx, s.id)).s, { why: 'another_refund' }));
+    if (seen.unread) {
+      await worker.begin((tx) => tellTeam(tx, { ...about(s, { rows: seen.unread }), action: 'payment.doubtful', reason: 'รายการบัญชีของเงินก้อนนี้ที่ผู้ให้บริการมีส่วนที่อ่านไม่ออก จึงยังไม่ส่งคืน ต้องให้คนตรวจ' }));
+      return later(s, 3600, 'unread_rows');
+    }
+    const [{ step }] = await worker`select pay.begin_refund(${s.id}) as step`;
+    if (step === 'stopped' || step === 'paused') return later(s, 300, step);
+    if (!step.startsWith('go')) return onQueued();
+    let got = null, wrong = null;
+    try { got = await pay.refund({ chargeId: c.chargeId, amount: Number(s.amount), refundId: s.id, key: s.idemKey }); } catch (e) { wrong = e; }
+    if (got) return worker.begin(async (tx) => {
+      await locked(tx, s.id);
+      await tx`update pay.fee_refund_sends set status = 'sent', provider_refund_id = ${got.providerRefundId}, last_error = null, lease_until = clock_timestamp() + interval '5 seconds' where id = ${s.id} and status = 'sending'`;   // told already how it ended? it stays so
+      await tx`select pay.refund_fine(${s.id})`;
+    });
+    const kind = wrong instanceof PayError ? wrong.kind : 'unknown', code = codeOf(wrong), before = step === 'go_doubt', wait = Math.max(60, waitFor(s.attempts + 1));
+    return worker.begin(async (tx) => {
+      const { s: now } = await locked(tx, s.id);
+      if (now.status !== 'sending') return;
+      const sure = kind !== 'unknown' && !before, shared = kind === 'unknown' || NOT_ITS_FAULT.includes(wrong.code);   // sure: neither this asking nor any before it can have done it
+      await tx`update pay.fee_refund_sends set last_error = ${code}, doubt = ${!sure}, lease_until = clock_timestamp() + make_interval(secs => ${wait}) where id = ${s.id}`;
+      if (shared) await tx`select pay.refund_trouble(${s.id})`;
+      else if (kind === 'refused' && sure) await tx`select pay.refund_again(${s.id}, ${CANNOT.includes(wrong.code) ? 'cannot' : 'refused'})`;
+    });
+  }
+  /** taken by the provider: how did it end? */
+  async function follow(s) {
+    const age = (Date.now() - s.firstSentAt) / 1000;
+    try { await record(s.id, await pay.readRefund(s.providerRefundId)); } catch (e) { return later(s, slowly({ attempts: 3 }), codeOf(e)); }
+    return worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + make_interval(secs => ${Math.min(3600, Math.max(10, age / 4))}) where id = ${s.id} and status = 'sent'`;
+  }
+  /** never sent again: only looked for */
+  async function search(s) {
+    const c = await chargeOf(s);
+    try { const seen = await look(s, c); if (seen.mine) return record(s.id, seen.mine); if (seen.dispute) return disputed(s); } catch (e) { return later(s, 3600, codeOf(e)); }
+    await worker.begin((tx) => tellTeam(tx, { ...about(s), action: 'payment.refund_unknown', reason: 'ส่งคำขอคืนเงินแล้วไม่รู้ผลเกิน 11 ชั่วโมง และยังหารายการที่ผู้ให้บริการไม่พบ ระบบไม่ส่งซ้ำ ต้องให้คนตรวจกับผู้ให้บริการ' }));
+    return later(s, 6 * 3600, 'not_found_yet');
+  }
+
+  /* ---------- told ---------- */
+  /** a message of a refund (webhook.js): the number, ours, the payment and the amount are in it, unless it is from before they were kept */
+  async function hear(e, differs) {
+    let r = { providerRefundId: e.resourceId, status: e.resourceStatus, chargeId: e.sourceId, amount: e.amount, refundId: e.referenceId };
+    if (differs || !r.chargeId || !r.refundId || !r.amount) r = await pay.readRefund(e.resourceId);
+    const [s] = await worker`select * from pay.fee_refund_sends where (id = ${r.refundId}::uuid or provider_refund_id = ${r.providerRefundId}) and ${mine(worker)} order by id = ${r.refundId}::uuid desc nulls last limit 1`;
+    if (s) return record(s.id, r);
+    /* not one of ours: made by hand at the provider. What we would still send of that payment waits for a person */
+    return worker.begin(async (tx) => {
+      const [c] = await tx`select * from pay.fee_charges where charge_id = ${r.chargeId} and ${mine(tx)} for update`;
+      if (c) for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown')`) await mismatch(tx, x, { refund: r.providerRefundId });
+      await tellTeam(tx, { action: 'payment.refund_not_ours', entityType: 'pay.provider_events', entityId: e.id, after: { refund: r.providerRefundId, amount: Number(r.amount), status: r.status, known: !!c }, reason: 'มีการคืนเงินที่ผู้ให้บริการซึ่งไม่ได้มาจากระบบนี้ ต้องให้คนตรวจ' });
+    });
+  }
+
+  /* ---------- the traveller ---------- */
+  /** one email and one line in the bell when the provider has said yes to all of it that it will be asked for: two payments of one booking are told of together */
+  const untold = () => worker`select distinct on (coalesce(s.fee_refund_id, s.id)) s.id, s.fee_refund_id, s.booking_id, b.customer_id from pay.fee_refund_sends s join booking.bookings b on b.id = s.booking_id
+    where s.status = 'succeeded' and s.told_at is null and (s.fee_refund_id is null or not exists (select 1 from pay.refund_items i where i.fee_refund_id = s.fee_refund_id and i.state = 'going')) limit 50`;
+  const tell = async () => {
+    for (const u of await untold()) {
+      const did = await withCtx(worker, { userId: u.customerId }, async (tx) => {
+        await tx`select pg_advisory_xact_lock(hashtextextended('refund-told:' || ${u.feeRefundId ?? u.id}, 0))`;
+        const rows = await tx`update pay.fee_refund_sends set told_at = clock_timestamp() where status = 'succeeded' and told_at is null and ${u.feeRefundId ? tx`fee_refund_id = ${u.feeRefundId}` : tx`id = ${u.id}`} returning amount`;
+        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0) });
+        return rows.length;
+      });
+      if (did) onQueued();
+    }
+  };
+
+  /* ---------- whose turn ---------- */
+  const claim = (statuses, limit) => worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + interval '2 minutes' where id in (select id from pay.fee_refund_sends where status = any(${statuses}) and stop_reason is null
+    and (lease_until is null or lease_until <= clock_timestamp()) and ${mine(worker)} order by lease_until nulls first, id limit ${limit} for update skip locked) returning *`;
+  return {
+    /** one at a time: what stops one may be what stops them all */
+    toSend: async () => { const [{ open }] = await worker`select pay.switch_on('money.send_on') and not exists (select 1 from pay.refund_pauses where mode = ${pay.mode} and paused_until > clock_timestamp()) as open`; return claim(open ? ['planned', 'ready', 'sending'] : ['sending'], 1); },
+    toFollow: () => claim(['sent'], 10), toSearch: () => claim(['unknown'], 5),
+    send, follow, search, hear, tell, plan: () => planRefunds(worker),
+  };
+}
