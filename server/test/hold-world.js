@@ -82,7 +82,8 @@ export async function world({ storage } = {}) {
   const shopApi = (shop, path, init) => api(`/partner${path}`, { token: boss.token, shop: shop.id, ...init });
   const set = async (key, value) => {
     const s = (await adm('/settings')).json.settings.find((x) => x.key === key);
-    if (s.value !== value) { const r = await adm(`/settings/${key}`, { method: 'PUT', body: { value, reason: 'ทดสอบการกันรถ', rowVersion: s.rowVersion } }); assert.equal(r.status, 200, r.text); }
+    if (s.value !== value) { const r = await adm(`/settings/${key}`, { method: 'PUT', body: { value, reason: 'ทดสอบการกันรถ', rowVersion: s.rowVersion } }); assert.equal(r.status, 200, r.text);
+      if (r.json.setting.next) await owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update sys.settings set value = next_value, next_at = null, next_value = null, next_by = null where key = ${key}`; }); }   // raised money settings count a day later (0123): the day is over
     return s.value;
   };
   /** this admin has been one for `days` (0122: only the database sets it, so it is moved past its triggers) */

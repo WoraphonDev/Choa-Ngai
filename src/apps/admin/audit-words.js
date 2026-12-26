@@ -35,7 +35,7 @@ export const ACTION = {
   'tip.unpublish': 'ซ่อนเคล็ดลับ', 'tip.withdraw': 'ร้านถอนเคล็ดลับ', 'application.needs_fix': 'ส่งใบสมัครกลับให้แก้',
   'catalog.create': 'เพิ่มในรายการกลาง', 'catalog.update': 'แก้รายการกลาง', 'catalog.archive': 'เอาออกจากรายการกลาง', 'catalog.restore': 'คืนในรายการกลาง', 'catalog.photo': 'เปลี่ยนรูปปกจุดหมาย', 'catalog.photo_reset': 'กลับไปใช้รูปเริ่มต้นของจุดหมาย',
   'catalog.model_photo': 'เพิ่มหรือเปลี่ยนรูปรุ่นรถ', 'catalog.model_photo_remove': 'ลบรูปรุ่นรถ', 'catalog.model_photo_reset': 'กลับไปใช้รูปเริ่มต้นของรุ่นรถ',
-  'setting.change': 'เปลี่ยนการตั้งค่า', 'staff.add': 'เพิ่มทีมงาน', 'staff.change': 'เปลี่ยนสิทธิ์ทีมงาน', 'staff.remove': 'เอาทีมงานออก',
+  'setting.change': 'เปลี่ยนการตั้งค่า', 'staff.add': 'เพิ่มทีมงาน', 'staff.change': 'เปลี่ยนสิทธิ์ทีมงาน', 'staff.remove': 'เอาทีมงานออก', 'staff.owner_set': 'ตั้งเจ้าของ', 'payment.refund_approved': 'อนุมัติเงินออก',
   'staff.passkey_remove': 'ลบพาสคีย์ทีมงาน', 'staff.two_factor_on': 'เปิดยืนยันสองขั้น', 'staff.two_factor_off': 'ปิดยืนยันสองขั้น', 'user.closed': 'ปิดบัญชีผู้ใช้',
   'business.approve': 'อนุมัติบัญชีรับเงิน', 'business.reject': 'ส่งบัญชีรับเงินกลับให้แก้', 'business.book.view': 'เปิดดูสมุดบัญชีร้าน', 'business.vat.view': 'เปิดดูใบ ภ.พ.20 ของร้าน',
   'business.identity.save': 'ร้านส่งข้อมูลผู้ประกอบการ', 'business.vat.save': 'ร้านส่งทะเบียน VAT', 'business.payout.save': 'ร้านส่งบัญชีรับเงิน', 'business.vat.end': 'ร้านแจ้งว่าไม่ได้จด VAT แล้ว',
@@ -61,6 +61,7 @@ export const ACTION = {
   'payment.message_unread': 'ผู้ให้บริการรับเงินแจ้งเรื่องที่อ่านไม่ออก', 'payment.message_differs': 'ผู้ให้บริการรับเงินแจ้งเรื่องเดิมไม่ตรงกัน',
 };
 export const FIELD = {
+  owner: 'เจ้าของ', waiting: 'ค่าที่รอมีผล', alone: 'อนุมัติคนเดียว', needs: 'ต้องอนุมัติเพราะ', what: 'ตัดสินว่า', at: 'เมื่อ', payments: 'เงินที่เข้าแต่ละก้อน', refunded: 'คืนไปแล้ว', disputes: 'รายการโต้แย้ง', seen: 'ผู้ให้บริการยืนยันแล้ว',
   status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
   cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'กำหนดคืน', days: 'จำนวนวัน',
   nameTh: 'ชื่อไทย', nameEn: 'ชื่ออังกฤษ', titleTh: 'หัวข้อไทย', titleEn: 'หัวข้ออังกฤษ', title: 'หัวข้อ', areaName: 'ย่าน', address: 'ที่อยู่', lat: 'ละติจูด', lng: 'ลองจิจูด', email: 'อีเมล', language: 'ภาษา',
@@ -100,6 +101,7 @@ export const FIELD = {
   rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน (สตางค์)', real: 'คืนเงินจริง (สตางค์)', simulated: 'คืนเงินจำลอง (สตางค์)', times: 'จำนวนครั้งที่พัก', before: 'รายการคืนก่อนหน้า',
 };
 export const VALUE = {
+  reading: 'กำลังดึงรายการ', matching: 'กำลังจับคู่รายการ', done: 'เสร็จแล้ว', no_answer: 'ไม่ได้คำตอบ', check: 'ให้ถามผู้ให้บริการ', number: 'ใส่เลขการคืน', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', cannot: 'คืนผ่านผู้ให้บริการไม่ได้จริง', not_refunded: 'ยังไม่ได้คืน', close: 'ปิดเรื่องโต้แย้งโดยไม่คืน', reopen: 'เปิดเรื่องโต้แย้งกลับ', refund_anyway: 'คืนต่อหลังลูกค้าโต้แย้ง', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง',
   active: 'เปิดอยู่', suspended: 'ระงับ', pending: 'รอเปิด', closing: 'กำลังปิด', closed: 'ปิดแล้ว', confirmed: 'ยืนยันแล้ว', picked_up: 'รับรถแล้ว',
   returned: 'คืนรถแล้ว', cancelled: 'ยกเลิก', no_show: 'ไม่มารับรถ', awaiting_payment: 'รอจ่ายเงิน', payment_expired: 'หมดเวลาจ่าย', new: 'ใหม่', contacted: 'ติดต่อแล้ว', approved: 'อนุมัติ',
   rejected: 'ไม่อนุมัติ', needs_fix: 'ส่งกลับให้แก้', open: 'เปิด', hidden: 'ซ่อน', published: 'เผยแพร่', shown: 'แสดง',
@@ -127,6 +129,7 @@ export const VALUE = {
 };
 /** where it was done from (program_name) */
 export const SOURCE = {
+  'server:make-owner': 'คำสั่งบนเครื่องเซิร์ฟเวอร์',
   'api:admin': 'หลังบ้าน', 'api:partner': 'เว็บร้าน', 'api:customer': 'เว็บลูกค้า', 'api:me': 'บัญชีผู้ใช้', 'api:account': 'บัญชีผู้ใช้',
   'api:auth': 'เข้าสู่ระบบ', 'worker:pms': 'ระบบ PMS', 'worker:payments': 'ระบบ (รับชำระเงิน)', 'worker:shops': 'ระบบ (อัตโนมัติ)',
   'worker:reminders': 'ระบบ (อัตโนมัติ)', 'worker:badge': 'ระบบ (ป้ายร้านแนะนำ)', 'worker:cannot-supply': 'ระบบ (อัตโนมัติ)', 'deploy:launch-commission': 'สคริปต์ก่อนเปิดใช้จริง', 'deploy:launch-pms': 'สคริปต์ก่อนเปิดใช้จริง',

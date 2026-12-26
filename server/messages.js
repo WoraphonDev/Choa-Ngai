@@ -400,7 +400,10 @@ const STW = {
 const setupTime = (at, en) => (at ? new Date(at) : new Date()).toLocaleString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 /* what stands for a contact in a chat, kept in Thai, as an English email says it */
 const HIDDEN_WORDS = [[HIDDEN_CONTACT, '[contact hidden]'], [HIDDEN_LINK, '[link hidden]'], ['[ซ่อนช่องทางติดต่อ]', '[contact hidden]']];
-const staffMail = (p, ctx, { link = p.adminUrl || `${ctx.siteUrl}/admin/`, lines, cta, ...m }) => {
+const MONEY_SETTING = { 'money.collect_on': 'Taking booking fees', 'money.send_on': 'Sending refunds', 'money.refund_day_cap': 'Automatic refunds a day', 'money.refund_days': 'Days a payment can be refunded through the provider', 'money.late_minutes': 'Minutes a late payment is still taken' };
+/* the emails the database writes itself (sys.tell_admins, 0123) do not carry the back office's address */
+const backOffice = (ctx) => (process.env.ADMIN_URL ? `${process.env.ADMIN_URL.replace(/\/+$/, '')}/admin/` : `${ctx.siteUrl}/admin/`);
+const staffMail = (p, ctx, { link = p.adminUrl || backOffice(ctx), lines, cta, ...m }) => {
   const w = STW[langOf(p)];
   return onboardMail(p, ctx, { ...m, lines: [...lines, w.odd], note: p.note, noteLabel: w.reason, cta: cta || w.open, link, team: w.team });
 };
@@ -1349,12 +1352,42 @@ const TEMPLATES = {
   'email.staff_new_admin': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: `${p.who} is now an admin of the ${BRAND} back office`,
     headline: 'The back office has a new admin',
-    lines: [`${p.by} ${p.how === 'promoted' ? 'made' : 'added'} ${p.who} (${p.whoEmail})${p.how === 'promoted' ? ' an admin' : ' to the team as an admin'}.`, 'After 7 days they can be one of the two people who approve a refund. If this is not right, take their access away now on the team page.'],
+    lines: [`${p.by || 'A command on the server'} ${p.how === 'promoted' ? 'made' : 'added'} ${p.who} (${p.whoEmail})${p.how === 'promoted' ? ' an admin' : ' to the team as an admin'}.`, 'After 7 days they can be one of the two people who approve a refund. If this is not right, take their access away now on the team page.'],
   } : {
     subject: `${p.who} เป็น admin ของหลังบ้าน ${BRAND} แล้ว`,
     headline: 'หลังบ้านมี admin เพิ่ม 1 คน',
-    lines: [`${p.by} ${p.how === 'promoted' ? 'เลื่อน' : 'เพิ่ม'} ${p.who} (${p.whoEmail}) เป็น admin`, 'ครบ 7 วันแล้วคนนี้ร่วมอนุมัติคืนเงินได้ ถ้าไม่ถูกต้อง เอาสิทธิ์ออกทันทีที่หน้าทีมงาน'],
+    lines: [`${p.by || 'คำสั่งบนเครื่องเซิร์ฟเวอร์'} ${p.how === 'promoted' ? 'เลื่อน' : 'เพิ่ม'} ${p.who} (${p.whoEmail}) เป็น admin`, 'ครบ 7 วันแล้วคนนี้ร่วมอนุมัติคืนเงินได้ ถ้าไม่ถูกต้อง เอาสิทธิ์ออกทันทีที่หน้าทีมงาน'],
   }),
+  /* the owner is set on the server only (0123, deploy/make-owner.sh) */
+  'email.staff_new_owner': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
+    subject: `${p.who} is now the owner of ${BRAND}`,
+    headline: 'The owner has been set',
+    lines: [`${p.who} (${p.whoEmail}) was set as the owner by a command on the server.`, 'The owner can approve money going out alone. If this is not right, someone else can reach the server: stop money going out in the settings now.'],
+  } : {
+    subject: `${p.who} เป็นเจ้าของ ${BRAND} แล้ว`,
+    headline: 'ตั้งเจ้าของแล้ว',
+    lines: [`${p.who} (${p.whoEmail}) ถูกตั้งเป็นเจ้าของจากคำสั่งบนเครื่องเซิร์ฟเวอร์`, 'เจ้าของอนุมัติเงินออกคนเดียวได้ ถ้าไม่ถูกต้อง แปลว่ามีคนอื่นเข้าเครื่องเซิร์ฟเวอร์ได้ ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที'],
+  }),
+  /* one for all that was approved at once (0123): booking numbers and amounts, nothing of the travellers */
+  'email.staff_approved_alone': (p, ctx) => {
+    const en = langOf(p) === 'en', refs = (p.refs ?? []).join(', '), more = p.items - (p.refs ?? []).length;
+    return staffMail(p, ctx, en ? { subject: `${p.by} approved ${baht(p.total)} going out, alone`, headline: 'The owner approved money going out',
+      lines: [`${p.by} approved ${count(p.items, 'refund')}, ${baht(p.total)} in all, without a second person.`, ...(refs ? [`Bookings: ${refs}${more > 0 ? ` and ${more} more` : ''}`] : [])] }
+      : { subject: `${p.by} อนุมัติเงินออก ${baht(p.total)} คนเดียว`, headline: 'เจ้าของอนุมัติเงินออกแล้ว',
+        lines: [`${p.by} อนุมัติการคืนเงิน ${p.items} รายการ รวม ${baht(p.total)} โดยไม่มีคนที่สอง`, ...(refs ? [`การจอง: ${refs}${more > 0 ? ` และอีก ${more} รายการ` : ''}`] : [])] });
+  },
+  /* any money setting changed, whoever did it and however (0123, sys.money_setting_told) · what: now, waits (counts at p.at), dropped (what waited is called off) */
+  'email.staff_money_setting': (p, ctx) => {
+    const en = langOf(p) === 'en', L = en ? 'en' : 'th', name = (en && MONEY_SETTING[p.key]) || p.name, by = p.by || (en ? 'A command on the server' : 'คำสั่งบนเครื่องเซิร์ฟเวอร์');
+    const say = (v) => (typeof v === 'boolean' ? (en ? (v ? 'on' : 'off') : v ? 'เปิด' : 'ปิด') : p.key === 'money.refund_day_cap' ? baht(v) : p.key === 'money.refund_days' ? (en ? count(v, 'day') : `${v} วัน`) : en ? count(v, 'minute') : `${v} นาที`);
+    const was = say(p.was), value = say(p.value), gone = p.dropped == null ? [] : [en ? `The change to ${say(p.dropped)} that was waiting is called off.` : `ค่าที่รออยู่ (${say(p.dropped)}) ถูกยกเลิก`];
+    return staffMail(p, ctx, en ? { subject: p.what === 'dropped' ? `${name}: the waiting change is called off` : `${name}: ${was} to ${value}`, headline: 'A money setting was changed',
+      lines: [p.what === 'now' ? `${by} changed "${name}" from ${was} to ${value}. It counts from now.` : p.what === 'waits' ? `${by} raised "${name}" from ${was} to ${value}. It counts from ${when(p.at, L)}. Until then it stays ${was}, and any admin can call it off.`
+        : `${by} called off the change of "${name}" to ${value}. It stays ${was}.`, ...gone] }
+      : { subject: p.what === 'dropped' ? `${name}: ยกเลิกค่าที่รออยู่แล้ว` : `${name}: ${was} เป็น ${value}`, headline: 'มีการแก้ค่าตั้งเรื่องเงิน',
+        lines: [p.what === 'now' ? `${by} แก้ "${name}" จาก ${was} เป็น ${value} มีผลแล้ว` : p.what === 'waits' ? `${by} เพิ่ม "${name}" จาก ${was} เป็น ${value} มีผล ${when(p.at, L)} ระหว่างนี้ยังใช้ ${was} และ admin คนไหนก็ยกเลิกได้`
+          : `${by} ยกเลิกการเปลี่ยน "${name}" เป็น ${value} ค่ายังเป็น ${was}`, ...gone] });
+  },
   'email.staff_removed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: 'Your account was taken off the back office team',
     headline: 'You can no longer open the back office',
