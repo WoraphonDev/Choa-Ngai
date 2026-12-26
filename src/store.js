@@ -245,7 +245,7 @@ export const store = {
       const left = Math.max(0, free - booked);
       return { line, model: MODELS[line.model], left, plans: shop.plans.map((id) => {
         const q = quote(line, id, days.length, shop.deals), f = sampleFee(shop.id, q.total);
-        return { id, ...q, ...f, payPerDay: perDayOf(f.payTotal * 100, days.length) / 100, payWas: q.was ? q.was + f.fee : 0 };
+        return { id, ...q, ...f, payPerDay: perDayOf(f.payTotal * 100, days.length) / 100, payWas: q.was ? sampleFee(shop.id, q.was).payTotal : 0 };
       }) };
     });
   },
@@ -604,6 +604,7 @@ Object.assign(store, {
   pmsOpen: () => !REMOTE || !!config.pms,
   taxTodo: () => 0,   // the sample data has no tax invoices to issue, and its shop has not said it charges VAT (the server's own answers replace both)
   vatDeclared: () => false,
+  manyPlans: () => store.planOpen('full') || store.planOpen('nonref'),   // more than one kind of price is sold, so each is called by its name
   planOpen: (code) => !REMOTE || code === 'flex' || !!config.plans?.includes(code),
 });
 

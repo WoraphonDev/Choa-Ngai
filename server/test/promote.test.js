@@ -19,6 +19,8 @@ describe('the automatic answers', () => {
     assert.match(autoAnswer(shop, 'What time do you open?', T, money), /08:00–20:00/);
     assert.match(autoAnswer(shop, 'deliver to my hotel?', T, money), /ฟรี/);
     assert.equal(autoAnswer(shop, 'สวัสดีครับ', T, money), null);
+    /* one kind of price: it has no name; several: the one with free cancellation is named */
+    assert.match(autoAnswer(shop, 'ยกเลิกได้ไหม', T, money), /^ยกเลิกฟรีก่อนเวลารับรถ 24 ชั่วโมง/); assert.match(autoAnswer({ ...shop, manyPlans: true }, 'ยกเลิกได้ไหม', T, money), /^แพ็กเกจยืดหยุ่นยกเลิกฟรี/);
     assert.ok(AUTO_ACK.length > 10);
   });
   it('answers fuel, distance, age, late returns, payment and languages from the shop\'s rules (defaults when it set none)', () => {

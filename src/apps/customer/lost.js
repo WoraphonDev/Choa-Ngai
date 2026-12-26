@@ -28,7 +28,7 @@ export function keepAsking(id, redraw) {
   async function ask() {
     clearTimeout(timer);
     if (over) return;
-    try { await store.refreshBooking(id); } catch { if (!over) { if (++tries < 60) timer = setTimeout(ask, 5000); else stop(); } return; }
+    try { await store.refreshBooking(id); } catch { if (!over) { if (++tries < 60) timer = setTimeout(ask, 5000); else { stop(); if (location.hash.includes(id)) redraw(); } } return; }
     if (over) return;
     stop();
     if (location.hash.includes(id)) redraw();

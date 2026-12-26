@@ -7,7 +7,7 @@ import * as C from '@gecko-ui-kit/components';
 import { drawer, toast } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
 import { MODELS, PLANS, specLine, modelPhoto, rentalDays, iso, addDays, cityOf } from '../../data/catalog.js';
-import { baht, icon, esc, dShort, daysText, LOCALE } from '../../ui.js';
+import { baht, icon, esc, dShort, daysText, planWord, LOCALE } from '../../ui.js';
 import { T, LANG } from '../../i18n.js';
 import { packagesOf, packageFrom, packageOff, daysOfTour, priceOf, runsOn, setPackagePick, today, TOUR_LIMITS } from '../../tours.js';
 import { tx, catName } from './tours-ui.js';
@@ -92,19 +92,22 @@ export function openPackage(p, { anchor } = {}) {
   const lenHTML = () => (longEnough()
     ? `<p class="cn-pk__hint is-good">${icon('check')}${T('{days} ครบขั้นต่ำของแพ็กเกจ', { days: daysText(days()) })}</p>`
     : `<p class="cn-pk__hint is-warn">${icon('alert')}${T('แพ็กเกจนี้เช่าอย่างน้อย {n} วัน ตอนนี้ {days}', { n: p.minDays, days: daysText(days()) })}</p>`);
+  const one = !store.manyPlans();   // one kind of price is sold: it has no name of its own
   const plansHTML = () => {
+    if (st.half) return `<p class="cn-muted cn-small">${T('เลือกวันคืนรถก่อน แล้วราคาจะขึ้นที่นี่')}</p>`;
     const b = bike();
     if (b === undefined) return `<p class="cn-loading">${T('กำลังตรวจรถว่าง…')}</p>`;
     if (!b || b.left < 1) return `<p class="cn-pk__hint is-warn">${icon('alert')}${T('{model} ไม่ว่างในวันที่เลือก ลองวันอื่น', { model: esc(m.name) })}</p>`;
     return `<div class="cn-pk__plans">${b.plans.map((q) => `<label class="cn-pk__plan${q.id === st.plan ? ' is-on' : ''}"><input type="radio" name="pkplan" value="${q.id}" ${q.id === st.plan ? 'checked' : ''}>
-      <span><b>${PLANS[q.id]?.name || q.id}</b><small>${q.id === 'nonref' ? T('จ่ายตอนจอง ยกเลิกแล้วไม่คืนเงิน') : q.id === 'full' ? T('ประกันเต็มรูปแบบ ยกเลิกฟรีตามเงื่อนไขร้าน') : T('ยกเลิกฟรีตามเงื่อนไขร้าน จ่ายที่ร้าน')}</small></span>
+      <span><b>${one && q.id === 'flex' ? daysText(days()) : PLANS[q.id]?.name || q.id}</b><small>${q.id === 'nonref' ? T('จ่ายตอนจอง ยกเลิกแล้วไม่คืนเงิน') : q.id === 'full' ? T('ประกันเต็มรูปแบบ ยกเลิกฟรีตามเงื่อนไขร้าน') : T('ยกเลิกฟรีตามเงื่อนไขร้าน จ่ายที่ร้าน')}</small></span>
       <b>${baht(q.total)}</b></label>`).join('')}</div>`;
   };
-  const dayStrip = () => `<div class="cn-tp__days" role="listbox" aria-label="${T('เลือกวันทริป')}">${span().map((d) => {
+  const dayStrip = () => (st.half ? `<p class="cn-muted cn-small">${T('เลือกวันคืนรถก่อน แล้วเลือกวันทริป')}</p>` : `<div class="cn-tp__days" role="listbox" aria-label="${T('เลือกวันทริป')}">${span().map((d) => {
     const runs = t.departures.some((x) => runsOn(x, d)), slots = st.seats[d], open = slots?.some((x) => !x.closed && x.left > 0), off = !runs || (slots && !open);
     return `<button type="button" role="option" class="cn-tp__day is-rent${d === st.day ? ' is-on' : ''}${off ? ' is-off' : ''}" data-day="${d}" aria-selected="${d === st.day}" ${off ? 'disabled' : ''}>
-      <small>${DOW()[new Date(`${d}T00:00:00`).getDay()]}</small><b>${Number(d.slice(8))}</b><small>${MON(d)}</small></button>`; }).join('')}</div>`;
+      <small>${DOW()[new Date(`${d}T00:00:00`).getDay()]}</small><b>${Number(d.slice(8))}</b><small>${MON(d)}</small></button>`; }).join('')}</div>`);
   const rounds = () => {
+    if (st.half) return `<p class="cn-muted cn-small">–</p>`;
     if (!span().some((d) => t.departures.some((x) => runsOn(x, d)))) return `<p class="cn-pk__hint is-warn">${icon('alert')}${T('ทริปนี้ไม่มีรอบในวันที่เช่ารถ เลือกวันเช่าใหม่')}</p>`;
     if (!st.day) return `<p class="cn-muted cn-small">${T('เลือกวันก่อน แล้วเลือกรอบ')}</p>`;
     const slots = st.seats[st.day];
@@ -122,10 +125,10 @@ export function openPackage(p, { anchor } = {}) {
       ${t.child != null ? `<div><span><b>${T('เด็ก {a}–{b} ปี', { a: t.childAges[0], b: t.childAges[1] })}</b><small>${T('{price} ต่อคน', { price: baht(t.child) })}</small></span><div data-q="children">${C.qtyBtn({ value: st.children, min: 0, max: Math.max(0, Math.min(20, left() - st.adults)), variant: 'soft', words: { label: T('เด็ก') } })}</div></div>` : ''}`);
   const sumHTML = () => {
     const x = money();
-    if (!x) return `<p class="cn-muted cn-small">${T('เลือกวันเช่าและแพ็กเกจราคารถ แล้วราคาจะขึ้นที่นี่')}</p>`;
+    if (!x) return `<p class="cn-muted cn-small">${one ? T('เลือกวันเช่า แล้วราคาจะขึ้นที่นี่') : T('เลือกวันเช่าและแพ็กเกจราคารถ แล้วราคาจะขึ้นที่นี่')}</p>`;
     const dep = t.departures.find((d) => d.id === st.dep);
     return `<dl class="cn-pk__sum">
-      <div><dt>${esc(m.name)} · ${PLANS[st.plan]?.name || ''}<small>${baht(x.perDay)} × ${daysText(days())} (${dShort(st.from)} – ${dShort(st.to)})</small></dt><dd>${baht(x.rent)}</dd></div>
+      <div><dt>${esc(m.name)}${planWord(st.plan) ? ` · ${planWord(st.plan)}` : ''}<small>${baht(x.perDay)} × ${daysText(days())} (${dShort(st.from)} – ${dShort(st.to)})</small></dt><dd>${baht(x.rent)}</dd></div>
       <div><dt>${esc(tx(t.title))}<small>${st.day ? `${dShort(st.day)}${dep ? ` · ${dep.start}` : ''} · ` : ''}${t.pricing === 'group' ? T('เหมา {n} คน', { n: st.adults }) : `${T('ผู้ใหญ่ {n}', { n: st.adults })}${st.children ? ` · ${T('เด็ก {n}', { n: st.children })}` : ''}`}</small></dt><dd>${baht(x.trip)}</dd></div>
       ${x.off ? `<div class="is-off"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('{shop} ลดให้ หักจากค่าเช่ารถ', { shop: esc(tx(p.shop.name)) })}</small></dt><dd>−${baht(x.off)}</dd></div>`
         : `<div class="is-warn"><dt>${T('ส่วนลดแพ็กเกจ')}<small>${T('ได้เมื่อเช่าอย่างน้อย {n} วัน', { n: p.minDays })}</small></dt><dd>${baht(0)}</dd></div>`}</dl>
@@ -142,7 +145,7 @@ export function openPackage(p, { anchor } = {}) {
       <p class="cn-pk__lead">${T('เช่า {model} กับ {shop} อย่างน้อย {n} วัน แล้วไปทริปของร้านในวันที่เช่ารถอยู่ จองพร้อมกันครั้งเดียว ร้านลดให้เมื่อจองพร้อมกัน', { model: esc(m.name), shop: esc(tx(p.shop.name)), n: p.minDays })}</p>
       ${sec(T('รถในแพ็กเกจ'), bikeRow)}
       ${sec(T('วันรับรถ – คืนรถ'), `<div class="cn-pk__cal" data-cal></div><div data-len>${lenHTML()}</div><p class="cn-muted cn-small">${T('รับรถ {pick} น. · คืนรถ {drop} น. เปลี่ยนเวลาได้ในขั้นตอนจอง', { pick: st.pick, drop: st.drop })}</p>`)}
-      ${sec(T('แพ็กเกจราคารถ'), `<div data-plans>${plansHTML()}</div>`)}
+      ${sec(one ? T('ค่าเช่ารถ') : T('แพ็กเกจราคารถ'), `<div data-plans>${plansHTML()}</div>`)}
       ${sec(T('ทริปในแพ็กเกจ'), `${tripRow}<div><small class="cn-muted">${T('วันทริป (ในวันที่เช่ารถ)')}</small><div data-days>${dayStrip()}</div></div>
         <div><small class="cn-muted">${T('รอบ')}</small><div class="cn-tp__rounds" data-rounds>${rounds()}</div></div>
         <div class="cn-tp__qty" data-qtys>${qty()}</div>`)}
@@ -156,11 +159,11 @@ export function openPackage(p, { anchor } = {}) {
     title: packageTitle(p), sub: T('แพ็กเกจรถ + ทริป · {shop}', { shop: tx(p.shop.name) }), anchor, body: C.raw(body),
     foot: C.raw(`<div class="cn-tp__foot cn-pk__foot" data-foot>${footHTML()}</div>`),
     onMount: (box, close) => {
-      let qs = [], dp = null, seq = 0;
+      let qs = [], dp = null, seq = 0, seatRun = 0;
       const $ = (sel) => box.querySelector(sel);
       const ready = () => {
         const go = $('[data-go]'), b = bike();
-        go.disabled = !(!st.half && longEnough() && b && b.left > 0 && planOf(b) && st.day && st.dep && st.adults >= 1);
+        go.disabled = !(!st.half && longEnough() && b && b.left > 0 && planOf(b) && span().includes(st.day) && st.seats[st.day]?.some((x) => x.departureId === st.dep && !x.closed && x.left > 0) && st.adults >= 1);
       };
       let asking = '';
       wantQuote = (ask) => {
@@ -177,7 +180,7 @@ export function openPackage(p, { anchor } = {}) {
       const paintTrip = () => { $('[data-days]').innerHTML = dayStrip(); $('[data-rounds]').innerHTML = rounds(); paintQty(); };
       /* the bike: free on these days, and its plans' prices (on the API: one call for every shop, then from memory) */
       const loadBike = async () => {
-        const mine = ++seq;
+        const mine = ++seq;   // every change of days counts it on, the return still to be picked too
         $('[data-plans]').innerHTML = plansHTML();
         if (!store.availReady(search())) {
           try { await store.loadAvail(search()); } catch { if (mine === seq) $('[data-plans]').innerHTML = `<p class="cn-pk__hint is-warn">${icon('alert')}${T('ตรวจรถว่างไม่สำเร็จ ลองอีกครั้ง')}</p>`; return; }
@@ -189,20 +192,20 @@ export function openPackage(p, { anchor } = {}) {
       };
       /* the trip: seats left on the rental days that are not over */
       const loadSeats = async () => {
-        const d = span(); if (!d.length) { paintTrip(); paintMoney(); return; }
-        try { const got = await daysOfTour(t, d[0], d[d.length - 1]); for (const x of d) st.seats[x] = got[x] || []; }
-        catch { toast(T('ดูที่ว่างไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+        const run = ++seatRun, d = span(); if (!d.length) { paintTrip(); paintMoney(); return; }
+        try { const got = await daysOfTour(t, d[0], d[d.length - 1]); if (run !== seatRun) return; for (const x of d) st.seats[x] = got[x] || []; }   // the days changed since: only the last answer counts
+        catch { if (run !== seatRun) return; toast(T('ดูที่ว่างไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
         if (!box.isConnected) return;
         if (!st.day || !d.includes(st.day)) st.day = d.find((x) => st.seats[x]?.some((y) => !y.closed && y.left > 0)) || null;
         if (st.day && !st.seats[st.day]?.some((y) => y.departureId === st.dep && !y.closed && y.left > 0)) st.dep = st.seats[st.day]?.find((y) => !y.closed && y.left > 0)?.departureId || null;
         paintTrip(); paintMoney();
       };
-      const changed = () => { $('[data-len]').innerHTML = lenHTML(); st.seats = {}; paintTrip(); loadBike(); loadSeats(); };
+      const changed = () => { $('[data-len]').innerHTML = lenHTML(); st.seats = {}; if (!span().includes(st.day)) st.day = st.dep = null; paintTrip(); paintMoney(); loadBike(); loadSeats(); };
       dp = C.dateRange($('[data-cal]'), { months: 1, min: today(), max: iso(addDays(today(), TOUR_LIMITS.ahead)), count: 'nights', locale: LOCALE,
         onChange: (r) => {
           const was = st.half; st.half = !(r?.start && r.end);
-          if (st.half) { $('[data-len]').innerHTML = `<p class="cn-pk__hint is-warn">${icon('alert')}${r?.start ? T('เลือกวันคืนรถ') : T('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</p>`; paintMoney(); return; }
-          if (r.start !== st.from || r.end !== st.to) { st.from = r.start; st.to = r.end; changed(); } else if (was) { $('[data-len]').innerHTML = lenHTML(); paintMoney(); }
+          if (st.half) { seq++; seatRun++; $('[data-len]').innerHTML = `<p class="cn-pk__hint is-warn">${icon('alert')}${r?.start ? T('เลือกวันคืนรถ') : T('เลือกวันรับรถ แล้วเลือกวันคืนรถ')}</p>`; $('[data-plans]').innerHTML = plansHTML(); paintTrip(); paintMoney(); return; }
+          if (was || r.start !== st.from || r.end !== st.to) { st.from = r.start; st.to = r.end; changed(); }
         } });
       dp?.set?.({ start: st.from, end: st.to });
       box.addEventListener('change', (e) => {

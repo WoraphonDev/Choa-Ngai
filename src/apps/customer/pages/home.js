@@ -141,7 +141,7 @@ export default {
     <section class="cn-sec cn-why" data-rise>
       ${[['lock', T('ร้านผ่านการตรวจสอบ'), T('ตรวจทะเบียนพาณิชย์ สภาพรถ และประกัน พ.ร.บ. ทุกร้านก่อนขึ้นระบบ')],
         ['tag', T('ไม่มีค่าใช้จ่ายแอบแฝง'), T('ราคารวมค่าจองและหมวกกันน็อกแล้ว เงินมัดจำแจ้งชัดก่อนจอง')],
-        ['refresh', T('เปลี่ยนแผนได้'), cancel ? T('ยกเลิกฟรีก่อนรับรถ {hours} ชม. กับแพ็กเกจยืดหยุ่น หรือเลื่อนวันได้เอง', { hours: esc(cancel) }) : T('เลื่อนวันได้เองในหน้าการจองของฉัน')],   // the notice the shops really ask
+        ['refresh', T('เปลี่ยนแผนได้'), cancel ? T(store.manyPlans() ? 'ยกเลิกฟรีก่อนรับรถ {hours} ชม. กับแพ็กเกจยืดหยุ่น หรือเลื่อนวันได้เอง' : 'ยกเลิกฟรีก่อนรับรถ {hours} ชม. หรือเลื่อนวันได้เอง', { hours: esc(cancel) }) : T('เลื่อนวันได้เองในหน้าการจองของฉัน')],   // the notice the shops really ask
         ['phone', T('ช่วยเหลือระหว่างทริป'), T('ทีมงานและร้านพร้อมช่วยเมื่อรถมีปัญหา พูดไทยและอังกฤษ')]]
         .map(([ic, t, d]) => `<div class="cn-why__item"><span>${icon(ic)}</span><b>${t}</b><p>${d}</p></div>`).join('')}
     </section></div>`;
@@ -151,7 +151,14 @@ export default {
     const go = (patch) => { store.setSearch(patch); app.go(`search?${searchQuery()}`); };
     const box = searchBox(el.querySelector('#cn-search'), { onSearch: (s) => go(s) });
     el.querySelectorAll('[data-city]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go({ city: a.dataset.city }); }));
-    el.querySelectorAll('[data-type]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); store.setSearch({ city: '' }); app.go(`search?${searchQuery()}&type=${a.dataset.type}`); }));
+    /* a second kind pressed while this page is still on its way out takes the first one's place in the browser's history, so one Back is
+       enough; the place is new to the search page, which then filters by it */
+    let left = false;
+    el.querySelectorAll('[data-type]').forEach((a) => a.addEventListener('click', (e) => {
+      e.preventDefault(); store.setSearch({ city: '' });
+      if (left) history.replaceState({ ...history.state, cnTyped: null }, '');
+      app.go(`search?${searchQuery()}&type=${a.dataset.type}`, { replace: left }); left = true;
+    }));
     el.querySelectorAll('[data-days]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); const from = store.search().from; go({ city: '', to: iso(addDays(from, +a.dataset.days)) }); }));
     el.querySelector('[data-forget]')?.addEventListener('click', (e) => { store.forgetViewed(); e.currentTarget.closest('.cn-sec').remove(); });
     el.querySelectorAll('[data-recent]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(store.recent()[+a.dataset.recent]); }));

@@ -282,6 +282,8 @@ function tableHTML(shop, s, avail, sel, days) {
 
 export const shopParts = { reviewed, tableHTML, summaryHTML, faqs, onePlan };   // for shop-cards.test.js
 
+let carried = null;   // the bikes picked when other days were asked for, until the page has the new days' bikes
+
 export default {
   head: (sub, app, route) => {
     const shop = current(route);
@@ -479,7 +481,15 @@ export default {
     /* the selection: "model|plan" → how many. A selection made earlier for this shop comes back. */
     const sel = new Map();
     const cart = store.cart();
-    if (cart?.shopId === shop.id) cart.lines.forEach((l) => { const a = avail.find((x) => x.model.id === l.model); if (a?.left && a.plans.some((p) => p.id === l.plan)) sel.set(`${l.model}|${l.plan}`, Math.min(l.qty, a.left)); });
+    /* other days were picked on this page: the bikes stay picked, as many as are free then, and what had to go is said */
+    const moved = carried?.shopId === shop.id ? carried : null, fewer = []; carried = null;
+    if (moved || cart?.shopId === shop.id) (moved || cart).lines.forEach((l) => {
+      const a = avail.find((x) => x.model.id === l.model), taken = [...sel].reduce((n, [k, v]) => n + (k.startsWith(`${l.model}|`) ? v : 0), 0);
+      const n = a?.plans.some((p) => p.id === l.plan) ? Math.max(0, Math.min(l.qty, a.left - taken)) : 0;
+      if (n) sel.set(`${l.model}|${l.plan}`, n);
+      if (moved && n < l.qty) fewer.push(n ? T('{model} เหลือ {n} คัน (เดิมเลือก {was} คัน)', { model: a.model.name, n, was: l.qty }) : T('{model} ไม่ว่าง', { model: a?.model.name || MODELS[l.model]?.name || l.model }));
+    });
+    if (fewer.length) toast(`${T('วันใหม่มีรถไม่พอ')}: ${fewer.join(', ')}`, { warn: true, duration: 8000 });
     const lines = () => [...sel].filter(([, q]) => q > 0).map(([k, qty]) => { const [model, plan] = k.split('|'); return { model, plan, qty }; });
 
     const open = avail.filter((a) => a.left > 0);
@@ -618,7 +628,7 @@ export default {
     });
 
     /* other dates for this shop */
-    const box = searchBox(el.querySelector('#cn-search'), { city: false, compact: true, shop, cta: T('เปลี่ยนวันที่'), onSearch: (v) => { store.setSearch(v); app.refresh(); setTimeout(() => goTo('avail'), 60); } });
+    const box = searchBox(el.querySelector('#cn-search'), { city: false, compact: true, shop, cta: T('เปลี่ยนวันที่'), onSearch: (v) => { carried = { shopId: shop.id, lines: lines() }; store.setSearch(v); app.refresh(); setTimeout(() => goTo('avail'), 60); } });
     off.push(() => box.destroy());
 
     /* phone and tablet: price and Book stay in reach while the summary is not (when: barShows above) */

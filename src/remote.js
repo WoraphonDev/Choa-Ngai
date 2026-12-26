@@ -151,7 +151,7 @@ export const availOf = (l, MODELS) => ({
   left: l.left, minDays: l.minRentalDays || 1,
   /* total, perDay, was: the rent. payTotal: with the booking fee, for one bike; payPerDay and payWas go beside it */
   plans: l.plans.map((p) => ({ id: p.code, perDay: baht(p.quote.perDay), total: baht(p.quote.total), was: baht(p.quote.was), save: baht(p.quote.save),
-    fee: baht(p.bookingFee.amount), feeSaved: baht(p.bookingFee.saved), payTotal: baht(p.payTotal), payPerDay: baht(p.payPerDay), payWas: p.quote.was ? baht(p.quote.was + p.bookingFee.amount) : 0,
+    fee: baht(p.bookingFee.amount), feeSaved: baht(p.bookingFee.saved), payTotal: baht(p.payTotal), payPerDay: baht(p.payPerDay), payWas: baht(p.payWas) || 0,
     deal: p.quote.deal ? { pct: p.quote.deal.discountPct, label: t(p.quote.deal.labelTh) } : null })),
 });
 

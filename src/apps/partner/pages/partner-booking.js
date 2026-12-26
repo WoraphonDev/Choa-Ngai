@@ -77,6 +77,8 @@ function cannotSupply(b, anchor, done) {
     } });
 }
 
+const subOf = (b) => `${esc(guestName(b))} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}`;   // under the heading
+
 /** rate: the shop's commission rate, for bookings on sample data (the API keeps the amount itself) */
 export default function bookingPage({ rate }) {
   const commission = (b) => b.commission ?? Math.round(b.total * rate());
@@ -85,7 +87,7 @@ export default function bookingPage({ rate }) {
     head: (s, app, route) => {
       const b = current(route);
       return { eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: b ? T('การจอง {id}', { id: b.id }) : T('การจอง'),
-        sub: b ? `${esc(guestName(b))} · ${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}` : '',
+        sub: b ? subOf(b) : '',
         actions: `<a class="gk-btn" href="#/bookings">${icon('chevL')}<span>${T('การจองทั้งหมด')}</span></a>` };
     },
 
@@ -215,6 +217,8 @@ export default function bookingPage({ rate }) {
       /* opened straight from an email, the breadcrumb is drawn before the shop's bookings have loaded */
       const crumb = document.querySelector('.gk-crumbs > b:last-child');
       if (crumb) crumb.textContent = T('การจอง {id}', { id: b.id });
+      /* the line under the heading has the days, and the shell draws it only when the page is opened: kept with the booking here */
+      const under = document.querySelector('.page > .gk-phead .gk-phead__text > p'); if (under) under.innerHTML = subOf(b);
       const redraw = () => app.refresh({ swap: true });
       el.querySelector('[data-taxrequest]')?.addEventListener('click', (e) => openTaxRequest(b.taxInvoice.id, { anchor: e.currentTarget,
         onChange: () => store.shopBooking(b.id).catch(() => null).finally(() => { redraw(); store.syncOverview().then(() => app.refreshCounts?.()); }) }));

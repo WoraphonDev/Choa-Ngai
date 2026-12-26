@@ -37,6 +37,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { SPONSORS } from '../../data/sponsors.js';
 import { THIRD_PARTY_SPONSORS } from '../../config.js';
 import { T, LANG, LANGS, setLang, followAccount } from '../../i18n.js';
+import { pageAfter } from '../../next-page.js';
 import { api } from '../../remote.js';
 import { CUR, CURRENCIES, setCurrency, followAccountCurrency, symbolOf } from '../../currency.js';
 import { flag } from '../../flags.js';
@@ -100,6 +101,9 @@ const me = account({ extra: [['profile', 'user', T('ข้อมูลส่ว�
    JOIN_PAGE in the shop's main.js) */
 const SIGNUP = signedIn ? { 'signup/*': page(signupPage) } : { signup: page(signupPage) };
 
+/* the pages of an account that signed-out menus do not have, so the router does not know them then */
+const OWN_PAGES = /^(trips(\/(upcoming|past|cancelled))?|saved|reviews|messages|account(\/[^/]+)?|tours\/booking\/[^/]+)$/;
+
 const app = createShell({
   mount: '#app',
   storageKey: 'choungang',
@@ -145,7 +149,15 @@ const app = createShell({
   },
   /* pages that are in the menu only signed out (or only signed in): the router knows menu pages only, so a stale link
      (a bookmark, another tab that signed in) goes where it makes sense instead of "page not found" */
-  redirects: signedIn ? { signin: 'trips/upcoming', find: 'trips/upcoming' } : Object.fromEntries(['trips', 'trips/upcoming', 'trips/past', 'trips/cancelled', 'saved', 'reviews', 'messages', 'account', 'account/:tab', 'tours/booking/:ref'].map((k) => [k, 'signin'])),
+  redirects: signedIn ? { find: 'trips/upcoming' } : {},
+  /* an account's page opened signed out (a bookmark, a link in an email): sign in first, then that very page. Signed in already (another
+     tab did, or back from Google or LINE), the sign-in page goes straight to the one it was asked for */
+  beforeEach: (to) => {
+    if (signedIn) return to.path === 'signin' ? pageAfter(to.query.get('next')) || '#/trips/upcoming' : true;
+    if (!OWN_PAGES.test(to.path)) return true;
+    const q = to.query.toString(), next = pageAfter(`#/${to.path}${q ? `?${q}` : ''}`);
+    return `#/signin${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+  },
   search: (q) => {
     const s = q.trim().toLowerCase(); if (!s) return [];
     const cities = CITIES.filter((c) => `${c.name} ${c.en}`.toLowerCase().includes(s));

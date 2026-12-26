@@ -70,7 +70,11 @@
 .cn-sbox__f b { font-weight: var(--gk-w-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cn-sbox__f [data-out="dates"] { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .cn-sbox__go.gk-btn { height: auto; min-height: 52px; padding-inline: 26px; border-radius: 12px; font-size: var(--gk-fs-md); }
+.cn-sbox__go.gk-btn:disabled { opacity: 1; background: color-mix(in srgb, var(--gk-accent) 45%, var(--gk-card)); }   /* solid: it lies across the banner's edge */
+.cn-sbox__f.is-half b { color: var(--gk-accent-text-2); }
 .cn-sbox--compact .cn-sbox__f { padding-block: 7px; }
+/* the kit's count over a day ("3 nights") is hidden by its opacity alone, which a quick press or reduced motion leaves on: it goes with its class */
+.gk-rp__tip:not(.gk-is-on) { visibility: hidden; }
 .cn-sbox--compact .cn-sbox__go.gk-btn { min-height: 46px; }
 /* the box follows its own width, not the screen's: next to the side menu, or in a narrow column, it has less room
    than the screen suggests. With the place field: one row from 820px, then place / dates + time / button, then
@@ -658,6 +662,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-bshop small svg { width: 13px; height: 13px; }
 .cn-bshop .cn-score { margin-top: 4px; }
 .cn-bsum, .cn-money, .cn-bnote, .cn-manage { display: grid; gap: 12px; }
+.cn-bnote[hidden] { display: none; }
 .cn-bsum__title { font-size: var(--gk-fs-md); }
 .cn-bsum__dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cn-bsum__dates > div { display: grid; gap: 2px; align-content: start; }
@@ -1450,6 +1455,7 @@ html.gk-is-rail .cn-foot .gk-brand__text { display: flex; }   /* the kit hides t
 .cn-mini .cn-score--none { flex: none; } .cn-mini .cn-score--none b { color: var(--gk-ink); font-size: var(--gk-fs-sm); }
 .cn-mini .cn-score__n { min-width: 30px; height: 30px; font-size: var(--gk-fs-sm); flex: none; }
 .cn-mini small { color: var(--gk-muted); font-size: var(--gk-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cn-mini .cn-mini__why { white-space: normal; }
 .cn-mini__price { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .cn-mini__price s { color: var(--cn-hot); font-size: var(--gk-fs-xs); }
 .cn-mini__price b { font-size: var(--gk-fs-lg); font-weight: var(--gk-w-heavy); }

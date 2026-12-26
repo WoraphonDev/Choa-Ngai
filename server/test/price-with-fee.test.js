@@ -26,6 +26,15 @@ describe('the price with the booking fee in it', { skip: SKIP }, () => {
     assert.equal(l.weekPerDay, Math.round((7 * 25000 * 1.12) / 7 / 100) * 100);
   });
 
+  it('the price struck through is the full price with the fee on that price, and there is none without a discount', async () => {
+    assert.equal((await found()).cheapest.payWas, 0);
+    const S = await w.newShop({ units: 2 }); await w.owner`insert into shop.long_stay_discounts (shop_id, min_days, discount_pct, label_th) values (${S.id}, 7, 25, 'ดีล')`;
+    const l = (await w.api(`/shops/${S.slug}?from=${day(20)}&to=${day(28)}&pick=10:00&drop=10:00`)), p = l.json.lines[0].plans[0];
+    assert.deepEqual([p.quote.was, p.quote.total, p.bookingFee.amount, p.payTotal, p.payWas], [200000, 150000, 18000, 168000, 224000]);   // 2,000 + 240, not 2,000 + 180
+    assert.doesNotMatch(l.text, /"(rate|feeRate|appliedRate)"/);
+    assert.equal('payWas' in (await w.api(`/shops/${S.slug}`)).json.lines[0].plans[0], false);   // no dates, no price of a stay
+  });
+
   it('the budget a day is met by the price as shown', async () => {
     assert.equal((await found('&maxPerDay=28000')).soldOut, false);
     assert.equal((await found('&maxPerDay=27900')).soldOut, true);   // the rent alone (฿250) would have passed

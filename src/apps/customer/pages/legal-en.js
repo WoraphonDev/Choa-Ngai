@@ -3,8 +3,8 @@
    the lawyer who reads the Thai reads this as well, and decides whether the Thai text prevails (the note below). */
 import { BRAND } from '../../../ui.js';
 
-/** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking */
-export const englishDocs = ({ co, who, payments, recordsYears, keepDays }) => ({
+/** co(key, blank) and who() fill in the company or a highlighted blank; payments: does the site take payment at booking; manyPlans: is more than one kind of price sold */
+export const englishDocs = ({ co, who, payments, manyPlans, recordsYears, keepDays }) => ({
   terms: {
     title: 'Terms of use',
     sub: `The agreement between you and ${BRAND} when you search for and book a rental`,
@@ -27,7 +27,8 @@ export const englishDocs = ({ co, who, payments, recordsYears, keepDays }) => ({
       ]],
       ['Payment', [
         payments
-          ? 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up on flexible plans, and when you book on special price plans.'
+          ? (manyPlans ? 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up on flexible plans, and when you book on special price plans.'
+            : 'The booking fee is paid when you book, through our payment provider. The rental is paid at the shop at pick-up.')
           : 'The booking fee is paid online when you book, and the booking is confirmed once we receive it. The rental is paid at the shop at pick-up (cash, bank transfer or PromptPay, directly to the shop). We do not collect rental payments on the shop\'s behalf.',
         'The shop may take a deposit at pick-up under its house rules and return it when you bring the bike back in the same condition.',
       ]],

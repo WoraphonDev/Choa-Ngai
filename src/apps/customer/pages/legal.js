@@ -37,7 +37,8 @@ const TERMS = () => [
   ]],
   ['การชำระเงิน', [
     store.payments()
-      ? 'ค่าจองชำระตอนจองผ่านผู้ให้บริการชำระเงิน ค่าเช่าของแพ็กเกจยืดหยุ่นชำระที่ร้านตอนรับรถ ค่าเช่าของแพ็กเกจราคาพิเศษชำระตอนจอง'
+      ? (store.manyPlans() ? 'ค่าจองชำระตอนจองผ่านผู้ให้บริการชำระเงิน ค่าเช่าของแพ็กเกจยืดหยุ่นชำระที่ร้านตอนรับรถ ค่าเช่าของแพ็กเกจราคาพิเศษชำระตอนจอง'
+        : 'ค่าจองชำระตอนจองผ่านผู้ให้บริการชำระเงิน ค่าเช่าชำระที่ร้านตอนรับรถ')
       : 'ค่าจองชำระออนไลน์ตอนจอง การจองยืนยันเมื่อเราได้รับค่าจอง ค่าเช่าชำระที่ร้านตอนรับรถ (เงินสด โอน หรือพร้อมเพย์ให้ร้านโดยตรง) เราไม่รับเงินค่าเช่าแทนร้าน',
     'ร้านอาจเก็บเงินมัดจำตอนรับรถตามกฎของร้าน และคืนให้เมื่อคืนรถในสภาพเดิม',
   ]],
@@ -143,7 +144,7 @@ const DOCS = {
   privacy: { title: 'นโยบายความเป็นส่วนตัว', sub: 'ข้อมูลอะไรที่เราเก็บ ใช้ทำอะไร ใครเห็น และสิทธิของคุณตาม PDPA', sections: PRIVACY },
 };
 /* in English: the translation in legal-en.js (built when asked for, since it reads whether payments are on) */
-const english = () => englishDocs({ co, who, payments: store.payments(), recordsYears: BOOKING_RECORDS_YEARS, keepDays: DOCUMENT_KEEP_DAYS });
+const english = () => englishDocs({ co, who, payments: store.payments(), manyPlans: store.manyPlans(), recordsYears: BOOKING_RECORDS_YEARS, keepDays: DOCUMENT_KEEP_DAYS });
 /** both languages, for legal.test.js: every section, paragraph and list item of one has its place in the other */
 export const legalTexts = () => Object.fromEntries(Object.keys(DOCS).map((k) => [k, { th: DOCS[k].sections(), en: english()[k].sections }]));
 /* #/legal/:doc → 'terms' | 'privacy' */

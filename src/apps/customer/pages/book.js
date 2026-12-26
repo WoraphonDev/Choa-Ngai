@@ -3,13 +3,13 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast, reader } from '@gecko-ui-kit/overlays';
-import { PLANS, MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, addonTotal, addonSub, bigBike, longStay, rainyOn, today } from '../../../data/catalog.js';
+import { MODELS, cityOf, specLine, shopCover, modelPhoto, addonsOf, addonTotal, addonSub, bigBike, longStay, rainyOn, today } from '../../../data/catalog.js';
 import { closedText } from '../../../ui.js';
 import { api } from '../../../remote.js';
 import { store, price, freeUntil } from '../../../store.js';
 import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
-import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText } from '../../../ui.js';
+import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText, planWord } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
 import { T } from '../../../i18n.js';
 import { SETTINGS } from '../../../config.js';
@@ -67,7 +67,7 @@ export default {
           <div class="cn-bsum__dates" id="cn-bdates">${datesHTML(s)}</div>
           <p class="cn-bsum__len"><small>${T('ระยะเวลาเช่า')}</small><b id="cn-blen">${daysText(store.days())}</b></p>
           <div class="cn-bsum__sel"><small>${T('คุณเลือก')}</small>
-            ${cart.lines.map((l, i) => { const m = MODELS[l.model]; return `<div class="cn-bline"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small data-planof="${i}">${esc(PLANS[l.plan].name)}</small></span></div>`; }).join('')}
+            ${cart.lines.map((l, i) => { const m = MODELS[l.model]; return `<div class="cn-bline"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small data-planof="${i}">${esc(planWord(l.plan))}</small></span></div>`; }).join('')}
             <a href="#/search/${shop.id}">${T('เปลี่ยนการเลือก')}</a></div>
         </div>
         <div class="gk-card cn-money" id="cn-money" aria-live="polite"></div>
@@ -352,7 +352,7 @@ export default {
         const had = draft.tours.length; dropOutside();
         syncPay(); paintMoney(); paintPolicy(); if (draft.tours.length < had) paintTrips();   // the extra day went, and a trip on it
         const pb = stepEl.querySelector('#cn-pack'); if (pb) { pb.innerHTML = packBox(); pb.querySelectorAll('[data-nopack]').forEach((b) => b.addEventListener('click', () => { setPackagePick(null); pick0Gone(); show(draft.step); })); }
-        cart.lines.forEach((l, i) => { const x = el.querySelector(`[data-planof="${i}"]`); if (x) x.textContent = PLANS[l.plan].name; });
+        cart.lines.forEach((l, i) => { const x = el.querySelector(`[data-planof="${i}"]`); if (x) x.textContent = planWord(l.plan); });
         el.querySelector('#cn-bdates').innerHTML = datesHTML(s); el.querySelector('#cn-blen').textContent = daysText(store.days());
         paintRecs();
       };

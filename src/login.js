@@ -11,6 +11,7 @@ import { api, config } from './remote.js';
 import { PARTNER } from './app-id.js';
 import { store } from './store.js';
 import { T, LANG, followAccount } from './i18n.js';
+import { pageAfter } from './next-page.js';
 import { BRAND } from './ui.js';
 import { confirmIdentity } from './reauth.js';   // it uses this file's authClient, only once something is asked
 
@@ -223,8 +224,9 @@ function bindForm(box, m, start, finish, { focus = true, admin = false, step } =
 }
 
 /* signed in: the account's details, its language, then a reload (or the page asked for) */
-async function signedIn() {
+async function signedIn({ to } = {}) {
   await store.signedIn();
+  if (to) history.replaceState(history.state, '', to);   // before the account's language, which may load the page again at once; and Back does not come to signing in
   toast(T('เข้าสู่ระบบเป็น {name} แล้ว', { name: store.me()?.user?.displayName || store.me()?.user?.email || store.me()?.user?.phone || '' }), { icon: 'check' });
   /* reloads in the account's language if this browser never chose one, else gives the account this browser's */
   followAccount(store.me()?.user?.language, store.remote ? (l) => api('/me/profile', { method: 'PATCH', body: { language: l } }) : null);
@@ -266,8 +268,8 @@ export async function mountSignIn(el, { next, signup = false, admin = false } = 
   const m = await signInMethods();
   if (!el.isConnected) return;
   el.innerHTML = formHTML(m, firstVia(m), { signup, admin });
-  const to = /^#\/[\w/?=&%.-]*$/.test(next || '') && !/^#\/signin/.test(next) ? next : '#/home';   // only a route inside the app
-  bindForm(el, m, firstVia(m), async () => { await signedIn(); setTimeout(() => { location.hash = to; location.reload(); }, 300); }, { admin });
+  const to = pageAfter(next) || (signup && next) || '#/home';   // only a page of this app; signing up goes on to its own second step (signup.js)
+  bindForm(el, m, firstVia(m), async () => { await signedIn({ to }); setTimeout(() => location.reload(), 300); }, { admin });
 }
 
 /** a back office team member who has a passkey or the app changes either only when signed in a strong way (server/better-auth.js) */

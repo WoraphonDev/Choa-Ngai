@@ -5,7 +5,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
 import { store, freeUntil, cancelTerms, datesLate, reviewOpen, overbookingOf } from '../../../store.js';
-import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, closedText, scoreBox } from '../../../ui.js';
+import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, closedText, planWord, scoreBox } from '../../../ui.js';
 import { rentalCalendar } from '../../../rental-calendar.js';
 import { thaiClock } from '../../../thai-time.js';
 import { reachCard } from '../../../shop-reach.js';
@@ -201,7 +201,7 @@ const tripPage = {
           <div class="cn-codes"><div><small>${T('หมายเลขการจอง')}</small>${C.copyField(b.id, { label: T('คัดลอกหมายเลขการจอง'), mono: true })}</div>${b.partOf ? '' : `<div><small>${T('รหัส PIN (แจ้งร้านตอนรับรถ)')}</small>${b.pin ? C.copyField(b.pin, { label: T('คัดลอกรหัส PIN'), mono: true }) : `<p class="cn-muted">${store.remote && b.guest?.email ? T('อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}', { email: esc(b.guest.email) }) : T('แสดงครั้งเดียวตอนจองในเครื่องที่จอง')}</p>`}</div>`}</div>
           <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div><div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${b.stay ? T('ร้านมารับคืน') : T('ที่ร้าน')}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
           <h3 class="cn-h4">${T('รถที่จอง')} · ${daysText(b.bookedDays ?? b.days)}</h3>
-          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${esc(PLANS[l.plan].name)} · ${baht(l.perDay)}${T('/วัน')}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
+          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${planWord(l.plan) ? `${esc(planWord(l.plan))} · ` : ''}${baht(l.perDay)}${T('/วัน')}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
           ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(T(a.label))}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
           ${partsBox(b)}
           ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('มาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
@@ -346,9 +346,12 @@ const tripPage = {
         });
         let end = cancelTerms(b);
         if (!(await ask(end))) return;
+        /* said on the button at once: an answer that is lost on the way takes seconds to find out about */
+        const busyBtn = el.querySelector('[data-act="cancel"]') || btn, word = busyBtn.querySelector('span') || busyBtn, words = word.textContent;
+        const busy = (on) => { busyBtn.disabled = on; if (on) busyBtn.setAttribute('aria-busy', 'true'); else busyBtn.removeAttribute('aria-busy'); word.textContent = on ? T('กำลังยกเลิก…') : words; };
         if (store.remote) {   // on the API: the server works out the money again. Not as shown any more: it says so, and they are asked again
           for (let again = true; again;) {
-            again = false;
+            again = false; busy(true);
             try { await store.cancelBooking(b.id, end); } catch (e) {
               if (lost(e)) {
                 const { now, done } = await askAgain(b.id, (x) => x.status === 'cancelled');
@@ -357,7 +360,7 @@ const tripPage = {
               }
               if (e.code !== 'terms_changed') { toast(e.code === 'not_cancellable' ? T('การจองนี้ยกเลิกไม่ได้แล้ว') : errorText(e) || T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); redraw(); return; }
               const t = e.body.terms; end = { paid: t.paid / 100, refund: t.refund / 100, fee: t.fee / 100 };
-              await store.refreshBooking(b.id).catch(() => {});
+              await store.refreshBooking(b.id).catch(() => {}); busy(false);
               if (!(await ask(end, true))) { redraw(); return; }
               again = true;
             }
@@ -465,8 +468,18 @@ const tripPage = {
         waitTimer = setTimeout(() => store.refreshBooking(b.id).catch(() => {}).finally(redraw), 400);
       }, 500);
     }
+    /* left open while the booking changed without them (the shop cannot supply the bike, the team did something): read again when the tab is
+       looked at, and drawn again only when something on it is different and nothing is open over it */
+    let looking = false, here = true;
+    const same = (x) => JSON.stringify(x, (k, v) => (k === 'endsAt' ? undefined : v));
+    const look = async () => {
+      if (!store.remote || document.visibilityState !== 'visible' || looking) return;
+      looking = true; const was = same(b);
+      try { const now = await store.refreshBooking(b.id); if (here && same(now) !== was && !el.querySelector('[aria-busy]') && ![...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((x) => x.getClientRects().length)) redraw(); } catch { /* the next look tries again */ } finally { looking = false; }
+    };
+    document.addEventListener('visibilitychange', look);
     const offWords = bindPriceWords(el);
-    return () => { offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
+    return () => { here = false; document.removeEventListener('visibilitychange', look); offTours(); offIdeas?.(); unsub(); offWords(); el.removeEventListener('click', onClick); tr?.destroy?.(); clearTimeout(obTimer); clearInterval(waitTimer); clearTimeout(waitTimer); obAlert?.destroy?.(); };
   },
 };
 export default tripPage;

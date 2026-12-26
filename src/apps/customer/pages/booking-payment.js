@@ -25,7 +25,7 @@ function heldHTML(d) {
       <div><dt>${T('หมายเลขการจอง')}</dt><dd class="cn-mono">${esc(d.refNo)}</dd></div>
       <div><dt>${T('ร้าน')}</dt><dd>${esc(shop)}</dd></div>
       <div><dt>${T('รถ')}</dt><dd>${bikes} · ${daysText(d.rentalDays)}</dd></div>
-      ${d.partOf ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(d.partOf.ref)}</dd></div><div><dt>${T('เริ่มวันที่ต่อ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd><b>${atTh(d.returnAt)} ${T('น.')}</b></dd></div>` : `<div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div>`}
+      ${d.partOf ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(d.partOf.ref)}</dd></div><div><dt>${T('เริ่มวันที่ต่อ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd><b>${atTh(d.returnAt)} ${T('น.')}</b></dd></div>` : `<div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถ')}</dt><dd>${atTh(d.returnAt)} ${T('น.')}</dd></div>`}
       ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}</dl>
     <div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { paid: f.status === 'paid', money: bahtExact })
     : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}
@@ -134,7 +134,7 @@ export default {
         const ok = await confirm({ title: T('ยกเลิกการจองนี้?'), anchor: cancel, danger: true, ok: T('ยกเลิกการจอง'), cancel: T('เก็บการจองไว้'),
           body: T('ยังไม่มีการตัดเงิน รถจะกลับไปให้คนอื่นจองได้') });
         if (!ok || !open) return;
-        cancel.disabled = true;
+        const words = cancel.innerHTML; cancel.disabled = true; cancel.setAttribute('aria-busy', 'true'); cancel.textContent = T('กำลังยกเลิก…');   // at once: an answer that is lost takes seconds to find
         try {
           await store.cancelBooking(id);
           if (open) load();
@@ -148,7 +148,7 @@ export default {
             if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
           }
           say(err.code === 'payment_in_progress' ? T('การชำระเงินกำลังดำเนินการอยู่ ยกเลิกตอนนี้ไม่ได้ กรุณาตรวจสถานะอีกครั้ง') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'));
-          cancel.disabled = false;
+          cancel.disabled = false; cancel.removeAttribute('aria-busy'); cancel.innerHTML = words;
         }
         return;
       }

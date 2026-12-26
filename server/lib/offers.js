@@ -79,12 +79,13 @@ export async function loadOffers(tx, shopIds, days, { models = null, keep = [] }
 export const bestPlan = (line) => line.plans.reduce((a, p) => (!a || p.quote.total < a.quote.total ? p : a), null);
 
 /** the booking fee on every plan of loadOffers' lines, for one bike on it for `days` days (0085): plan.bookingFee,
-    plan.payTotal and plan.payPerDay (payTotal over the days, in whole baht), for the person feeQuoter was made for, and each
+    plan.payTotal, plan.payPerDay (payTotal over the days, in whole baht) and plan.payWas (what it would be in all without the
+    shop's discount, with the fee on that price; 0 for none), for the person feeQuoter was made for, and each
     line's oneDay. Fees of several bikes do not add up: the minimum is per booking (POST /bookings/quote) */
 export function addFees(offers, feeAt, days, settings) {
   for (const [shopId, lines] of offers) for (const l of lines) {
     l.oneDay = oneDayOf(shopId, l, feeAt, settings);
-    l.plans = l.plans.map((p) => { const f = feeAt(shopId, p.quote.total); return { ...p, ...f, payPerDay: perDayOf(f.payTotal, days) }; });
+    l.plans = l.plans.map((p) => { const f = feeAt(shopId, p.quote.total); return { ...p, ...f, payPerDay: perDayOf(f.payTotal, days), payWas: p.quote.was ? feeAt(shopId, p.quote.was).payTotal : 0 }; });
   }
   return offers;
 }
