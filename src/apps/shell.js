@@ -3,6 +3,7 @@
    ลูกค้า  /          src/apps/customer   search, book, trips, messages
    ร้าน     /partner/  src/apps/partner    (on its own address: /) the shop's bookings, hand-over, calendar, prices
    หลังบ้าน /admin/    src/apps/admin      the platform's own staff (not built yet; money: docs/FINANCE-PLAN.md) */
+import '../wheel.js';   // scrolling over a number box never changes it
 import '../fonts.css';   // the typefaces, from this site (FIX-34)
 import '@gecko-ui-kit/tokens/style.css';
 import '@gecko-ui-kit/tokens/page.css';
