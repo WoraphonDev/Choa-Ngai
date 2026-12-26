@@ -496,7 +496,7 @@ export default {
     const open = avail.filter((a) => a.left > 0);
     const shut = closedFor(shop, s);   // the shop is closed on the pick-up or return day, or out of its hours (0056)
     el.querySelector('#cn-avail-lead').innerHTML = shut ? `${rangeText(s)} · <b class="cn-bad">${esc(closedText(shut))}</b>` : open.length
-      ? `${rangeText(s)} · ${daysText(days)} · ${T('มี <b>{open} รุ่น</b>ว่างจาก {all} รุ่น ราคาด้านล่างรวมค่าจองแล้ว ต่อคันตลอดการเช่า', { open: open.length, all: avail.length })}`
+      ? `${rangeText(s)} · ${daysText(days)} · ${T('มี <b>{open} รุ่น</b>ว่างจาก {all} รุ่น ราคาด้านล่างคือราคาเมื่อเช่า 1 คัน รวมค่าจองแล้ว', { open: open.length, all: avail.length })}`
       : `${rangeText(s)} · ${shopTooShort(avail, days) ? T('วันรับรถนี้ต้องเช่าอย่างน้อย {n} วัน', { n: esc(shopTooShort(avail, days)) }) : T('รถเต็มทุกรุ่นในวันที่คุณเลือก ลองเปลี่ยนวันด้านล่าง')}`;
     el.querySelector('#cn-table').innerHTML = tableHTML(shop, s, avail, sel, days);
     const reserveEl = el.querySelector('#cn-reserve');

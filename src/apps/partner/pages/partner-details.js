@@ -7,6 +7,7 @@ import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, LOCALE } from '../../../ui.js';
 import { T, LANG } from '../../../i18n.js';
+import { PAY } from '../../../pay-words.js';
 import { placeOf, field, inp } from './partner-setup.js';
 import { photosHTML, photos } from './partner-photos.js';
 import { hoursHTML, mountHours, weekLine } from './partner-hours.js';
@@ -119,7 +120,7 @@ export default {
     seen.observe(box.querySelector('[data-photos] [data-grid]'), { childList: true, subtree: true });
     const preview = () => {
       const now = rest.querySelector('[data-now]'); if (!now) return;
-      side.querySelector('[data-pv=deposit]').textContent = T('฿{n} ต่อคัน', { n: (Number(now.elements.deposit?.value) || 0).toLocaleString(LOCALE) });
+      side.querySelector('[data-pv=deposit]').textContent = Number(now.elements.deposit?.value) ? T('฿{n} ต่อคัน', { n: Number(now.elements.deposit.value).toLocaleString(LOCALE) }) : PAY[LANG].noneShop;
     };
     let hoursText = '';
     const paintHours = () => { const dd = side.querySelector('[data-pv=hours]'); if (dd) dd.textContent = hoursText; };

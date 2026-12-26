@@ -11,7 +11,8 @@ import { needsPms, deliver } from '../../../api/pms.js';
 import { askLogin, needsLogin } from '../../../login.js';
 import { baht, bahtExact, bahtSatang, icon, esc, scoreBox, dLong, dShort, dTime, daysText, bikesText, planWord } from '../../../ui.js';
 import { CUR } from '../../../currency.js';
-import { T } from '../../../i18n.js';
+import { LANG, T } from '../../../i18n.js';
+import { PAY as WORDS } from '../../../pay-words.js';
 import { SETTINGS } from '../../../config.js';
 import { rulesHTML, cancelWords } from './shop.js';
 import { legalHTML, legalHead, mountLegal } from './legal.js';
@@ -175,7 +176,7 @@ export default {
         ${CUR !== 'THB' ? `<p class="cn-money__thb">${icon('info')}${T('จ่ายจริงเป็นบาท: {amount} ราคาใน {cur} เป็นราคาโดยประมาณ', { amount: q.fee ? `${bahtExact(q.payTotal)} (${T('ค่าเช่า')} ${bahtExact(q.total)} + ${T('ค่าจอง')} ${bahtExact(q.fee)})` : bahtExact(q.payTotal), cur: CUR })}</p>` : ''}`
           : `<div class="cn-money__total" role="status"><span><b>${T('รวม')}</b><small>${unpriced ? esc(unpriced) : T('กำลังคิดราคา…')}</small></span>${unpriced ? `<button type="button" class="gk-btn gk-btn--sm" data-reprice>${T('ลองอีกครั้ง')}</button>` : ''}</div>`}
         ${m.save ? `<p class="cn-money__save">${icon('tag')}${T('คุณประหยัด {amount} จากดีลในการจองนี้', { amount: baht(m.save) })}</p>` : ''}
-        <dl class="cn-money__when"><div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${bahtExact(m.deposit)}</dd></div></dl>
+        ${m.deposit ? `<dl class="cn-money__when"><div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${bahtExact(m.deposit)}</dd></div></dl>` : ''}
         ${draft.tours.length ? `<div class="cn-money__trips">${draft.tours.map((p) => `<div class="cn-money__trip"><b>${icon('calendar')}${T('ทริปที่เพิ่ม (จองแยก)')}</b>
           <span>${esc(tx(p.trip.title))}</span><span><small>${pickLine(p)}</small></span>
           <span><small>${T('จ่ายให้ {shop} วันเดินทาง', { shop: esc(tx(p.trip.shop.name)) })}</small><b>${baht(p.total)}</b></span></div>`).join('')}</div>` : ''}
@@ -264,7 +265,7 @@ export default {
               ? (g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ตของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ตมาในวันรับรถ'))
               : g.rider ? T('{name} นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงของตัวเองมาในวันรับรถ', { name: esc(`${g.rider.first} ${g.rider.last}`) }) : T('นำบัตรประชาชนหรือพาสปอร์ต และใบขับขี่ตัวจริงมาในวันรับรถ')}</span></li>
             ${g.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</span></li>` : ''}
-            <li>${icon('wallet')}<span>${T('เตรียมเงินมัดจำ {amount} ที่ร้าน (ได้คืนเมื่อคืนรถ)', { amount: baht(money().deposit) })}</span></li>
+            <li>${icon('wallet')}<span>${money().deposit ? T('เตรียมเงินมัดจำ {amount} ที่ร้าน (ได้คืนเมื่อคืนรถ)', { amount: baht(money().deposit) }) : WORDS[LANG].noneShop}</span></li>
             ${cart.lines.some((l) => bigBike(MODELS[l.model])) ? `<li class="is-warn">${icon('alert')}<span>${T('รถที่เลือกมีรุ่นที่ต้องใช้ใบขับขี่บิ๊กไบค์')}</span></li>` : ''}</ul>
           <label class="cn-agree"><input type="checkbox" id="cn-agree" ${draft.agree ? 'checked' : ''}><span>${T('ฉันอ่านและยอมรับ{rules} {terms} และ{privacy}', { rules: `<a href="#/search/${esc(shop.id)}?show=rules" data-doc="rules">${T('กฎของร้าน')}</a>`, terms: `<a href="#/legal/terms" data-doc="terms">${T('ข้อกำหนดการใช้งาน')}</a>`, privacy: `<a href="#/legal/privacy" data-doc="privacy">${T('นโยบายความเป็นส่วนตัว')}</a>` })}</span></label>
         </section>

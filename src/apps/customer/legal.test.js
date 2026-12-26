@@ -34,3 +34,8 @@ test('the one kind of price sold is not called by a name, and is again once anot
   assert.equal(docs.one[0], ''); assert.ok(docs.one[1]); assert.doesNotMatch(docs.one[2], /ยืดหยุ่น|ราคาพิเศษ/); assert.doesNotMatch(docs.one[3], /flexible|special price/); assert.match(docs.one[2], /ค่าเช่าชำระที่ร้านตอนรับรถ/);
   assert.equal(docs.many[0], 'ยืดหยุ่น'); assert.match(docs.many[2], /แพ็กเกจยืดหยุ่นชำระที่ร้าน/); assert.match(docs.many[3], /flexible plans/);
 });
+
+test('the terms name no number of hours for free cancellation: each shop sets its own', () => {
+  for (const L of ['th', 'en']) assert.doesNotMatch(JSON.stringify(docs.terms[L][4]), /\d+ *(ชั่วโมง|ชม|hours?)/, L);
+  assert.match(docs.terms.th[4][1][1][1][0], /ก่อนเวลาที่ร้านกำหนด ซึ่งเว็บแสดงให้เห็นก่อนยืนยันการจอง/);
+});

@@ -8,7 +8,8 @@ import { store, MY_SHOP } from '../../../store.js';
 import { MODELS, PLANS, insurancePerDay, cityOf } from '../../../data/catalog.js';
 import { FUEL_POLICIES, PAY_METHODS, LANGUAGES, BIG_BIKE_CC, ruleLines } from '../../../data/rules.js';
 import { icon, esc, baht } from '../../../ui.js';
-import { T } from '../../../i18n.js';
+import { LANG, T } from '../../../i18n.js';
+import { PAY } from '../../../pay-words.js';
 import { quiet } from '../../../remote.js';
 import { errorText } from '../../../error-words.js';
 
@@ -80,7 +81,7 @@ function previewHTML(v, online) {
   const sh = { ...store.shop(MY_SHOP), rules: v.rules }, l = egLine(sh), m = l && MODELS[l.model];
   const bigBikes = sh.fleet.some((x) => (MODELS[x.model]?.cc || 0) >= BIG_BIKE_CC);
   const lines = ruleLines(sh, { city: cityOf(sh.city)?.name || '', bigBikes });
-  const deposit = ['wallet', T('เงินมัดจำ'), T('{amount} ต่อคัน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(sh.deposit) })];
+  const deposit = ['wallet', T('เงินมัดจำ'), sh.deposit ? T('{amount} ต่อคัน คืนเต็มจำนวนเมื่อคืนรถในสภาพเดิม', { amount: baht(sh.deposit) }) : PAY[LANG].noneShop];
   const base = l ? l.price * EG_DAYS : 0;
   const plans = [['flex', base, T('จ่ายที่ร้าน')], ...(v.plans.full ? [['full', m ? base + insurancePerDay(m) * EG_DAYS : 0, T('จ่ายที่ร้าน · รวมประกัน')]] : []),
     ...(v.plans.nonref ? [['nonref', Math.round(base * (1 - v.plans.nonrefPct / 100)), online ? T('จ่ายตอนจอง · ถูกกว่า {pct}%', { pct: v.plans.nonrefPct }) : T('ยังไม่แสดง (รอเปิดรับชำระออนไลน์)')]] : [])];
