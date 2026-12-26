@@ -4,9 +4,13 @@ export class ApiError extends Error {
 }
 export const fail = (status, code, extra) => { throw new ApiError(status, code, extra); };
 
+/* it waited too long for a row or for an answer, or was one of two that waited for each other (db.js LIMITS): all of it is taken back, and it may be asked again */
+const BUSY = new Set(['55P03', '57014', '25P03', '40P01', '40001']);
+
 /** A database error as an API error: what the client did wrong, never the SQL. */
 export function fromDb(e) {
   if (e instanceof ApiError) return e;
+  if (BUSY.has(e?.code)) return new ApiError(503, 'busy');
   if (e?.code === 'P0001' && e.message === 'sold_out') return new ApiError(409, 'sold_out', { fleetLineId: e.detail });
   if (e?.code === 'P0001' && /^[a-z_]{3,40}$/.test(e.hint || '')) return new ApiError(409, e.hint);   // a function's own refusal, named in HINT
   if (e?.code === '42501') return new ApiError(403, 'forbidden');                       // no grant, or a row RLS refused
