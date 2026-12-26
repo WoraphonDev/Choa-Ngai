@@ -75,7 +75,8 @@ export async function feeOfBooking(tx, b) {
   /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation, and where it is (0122): sent, going, or held by the team. No state: it was only pretended */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
   const [back] = ended ? await tx`select amount, pay.refund_state(${b.id}) as state from booking.fee_refunds where booking_id = ${b.id}` : [];
-  const [{ money, linked }] = await tx`select pay.fee_money(${b.id}) as money, exists (select 1 from pay.fee_links where booking_id = ${b.id} and change_id is null and status <> 'failed') as linked`;   // money that came in and is not used for this booking (0121)
+  const [{ money, linked }] = await tx`select (select jsonb_build_object('checking', bool_or((m ->> 'checking')::boolean), 'returning', sum((m ->> 'returning')::bigint), 'returned', sum((m ->> 'returned')::bigint), 'held', sum((m ->> 'held')::bigint))
+      from (select pay.fee_money(x.id) as m from booking.bookings x where x.id = ${b.id} or x.rental_id = ${b.id}) s where m is not null having count(*) > 0) as money, exists (select 1 from pay.fee_links where booking_id = ${b.id} and change_id is null and status <> 'failed') as linked`;   // money that came in and is not used for this booking (0121), or for days added to it: the bell and the email tell of those by this number
   if (linked && feePayment) feePayment.linked = true;   // they were given a way to pay: "nothing was charged" is not ours to say any more
   return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }),
     ...(ended && { feeRefund: { amount: back?.amount ?? 0, ...back?.state } }) };

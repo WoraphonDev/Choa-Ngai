@@ -154,7 +154,7 @@ function syncHead(app, route) {
 const tripPage = {
   head: (sub, app, route) => {
     const b = current(route);
-    if (!b) return { title: T('ไม่พบการจองนี้') };
+    if (!b) return { title: needsLogin() ? T('การจองของฉัน') : T('ไม่พบการจองนี้') };
     const shop = store.shop(b.shopId), fresh = justMade(b, route);
     return {
       eyebrow: T('หมายเลขการจอง {ref}', { ref: esc(b.id) }),
@@ -180,8 +180,7 @@ const tripPage = {
     const b = current(route);
     if (needsLogin()) return loginGate(T('การจองนี้')) + backNote(route);
     if (!b) return C.empty('search', T('ไม่พบการจองนี้'), T('ตรวจหมายเลขการจองอีกครั้ง หรือดูรายการทั้งหมด'), T('<a class="gk-btn gk-btn--primary" href="#/trips">การจองของฉัน</a>'));
-    /* not paid for: its time, or that it ran out, is on the payment page (the bell links here) */
-    if (unpaid(b)) return `<p>${C.tag(...STATUS[b.status])}</p><a class="gk-btn gk-btn--primary" href="#/booking-payment/${esc(b.id)}">${b.status === 'awaiting_payment' ? T('ไปจ่ายค่าจอง') : T('ดูการจอง')}</a>`;
+    if (unpaid(b)) return `<p class="cn-busy">${icon('clock')}<span>${T('กำลังโหลด…')}</span></p>`;   // not paid for: its page is where it is paid (mount)
     const shop = store.shop(b.shopId), city = cityOf(shop.city), [label, tone] = STATUS[b.status];
     const fresh = justMade(b, route), active = !b.partOf && ['confirmed', 'riding'].includes(b.status);   // a part is managed at its rental's first booking (0100)
     const until = freeUntil(b, shop), end = cancelTerms(b), late = datesLate(b), noDates = whyNoDates(b);
@@ -269,7 +268,9 @@ const tripPage = {
   mount(el, sub, app, route) {
     const b = current(route), asked = route?.params?.id || '';
     if (!b && store.remote && !needsLogin() && !tried.has(asked)) { tried.add(asked); store.loadBooking(asked).then(() => app.refresh({ swap: true }), () => {}); }   // a part of a rental is not in the list: opened by its number, it is asked for
-    if (!b || unpaid(b)) return;
+    /* known only now, or it changed while this page was open; a link to it goes there at once (main.js beforeEach) */
+    if (b && unpaid(b)) { const t = setTimeout(() => app.go(`booking-payment/${b.id}`, { replace: true })); return () => clearTimeout(t); }
+    if (!b) return;
     const shop = store.shop(b.shopId);
     syncHead(app, route);
     const tr = C.tracker(el.querySelector('#cn-tracker'), { stages: stages(b), value: STAGE[b.status], finish: true });

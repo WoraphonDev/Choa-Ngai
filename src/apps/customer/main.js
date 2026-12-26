@@ -9,6 +9,7 @@ import { createShell } from '@gecko-ui-kit/shell';
 import * as C from '@gecko-ui-kit/components';
 import { popover, menu, modal } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
+import { payPageFor } from '../../booking-status.js';
 import { BRAND, baht, searchQuery } from '../../ui.js';
 import { CITIES, cityOf } from '../../data/catalog.js';
 import home from './pages/home.js';
@@ -153,7 +154,7 @@ const app = createShell({
   /* an account's page opened signed out (a bookmark, a link in an email): sign in first, then that very page. Signed in already (another
      tab did, or back from Google or LINE), the sign-in page goes straight to the one it was asked for */
   beforeEach: (to) => {
-    if (signedIn) return to.path === 'signin' ? pageAfter(to.query.get('next')) || '#/trips/upcoming' : true;
+    if (signedIn) return to.path === 'signin' ? pageAfter(to.query.get('next')) || '#/trips/upcoming' : payPageFor(to.path, store.booking) || true;   // in its place, so going back does not come here again
     if (!OWN_PAGES.test(to.path)) return true;
     const q = to.query.toString(), next = pageAfter(`#/${to.path}${q ? `?${q}` : ''}`);
     return `#/signin${next ? `?next=${encodeURIComponent(next)}` : ''}`;
@@ -240,7 +241,11 @@ function topNav() {
   const more = el('button', 'cn-tnav__more', `<span>${T('เพิ่มเติม')}</span>${C.icon('down')}`);
   more.type = 'button'; more.hidden = true; more.setAttribute('aria-haspopup', 'menu');
   nav.append(more);
-  bar.prepend(brand, nav);
+  /* where the booking fee is paid a phone has only the way back and the logo on top, and no tab bar (styles.css: html.cn-paying) */
+  const back = el('a', 'cn-tback', `${C.icon('chevL')}<span>${T('การจองของฉัน')}</span>`); back.href = '#/trips/upcoming';
+  bar.prepend(back, brand, nav);
+  const paying = (r) => root.classList.toggle('cn-paying', (r?.page || '').split('/')[0] === 'booking-payment');
+  app.on('route', paying); paying(app.route());
 
   /* "list your shop": a plain outline button (no magnetic motion), first on the right */
   const join = el('a', 'gk-btn gk-btn--sm cn-tjoin', `${C.icon('store')}<span>${T('ลงทะเบียนร้านเช่า')}</span>`);
@@ -335,6 +340,12 @@ function topNav() {
 /* the bell: what happened to my bookings and replies from shops (core.notifications on the API) */
 const BELL_ICON = { booking: 'calendar', message: 'chat', review: 'star', question: 'help', system: 'info', pms: 'refresh' };
 const BELL_TONE = { booking: 'accent', message: 'indigo', review: 'amber', question: 'teal' };
+/* a booking the bell tells of may have changed since this tab read it: read again first, for a moment at most */
+async function openOwn(hash) {
+  const ref = store.remote && /^#\/trips\/([\d.]+)/.exec(hash)?.[1];
+  if (ref) await Promise.race([store.refreshBooking(ref).catch(() => {}), new Promise((ok) => { setTimeout(ok, 1500); })]);
+  if (location.hash === hash) app.refresh({ swap: true }); else location.hash = hash;
+}
 function openInbox(btn) {
   if (store.remote && !store.me()) { store.onNeedLogin?.(); return; }
   popover(btn, C.raw('<div class="cn-nf"></div>'), {
@@ -347,7 +358,7 @@ function openInbox(btn) {
           empty: T('ยังไม่มีการแจ้งเตือน'), emptyBody: T('เมื่อจอง เปลี่ยนวัน หรือร้านตอบข้อความ จะแสดงที่นี่'), emptyUnread: T('อ่านครบแล้ว'), emptyUnreadBody: T('ไม่มีอะไรค้างอ่าน'),
           newer: (n) => T('ใหม่ {n} รายการ', { n }), unreadMark: T('ยังไม่อ่าน'), allRead: T('อ่านทั้งหมดแล้ว'), fresh: (x) => T('การแจ้งเตือนใหม่: {title}', { title: x }), failed: T('ทำไม่สำเร็จ ลองอีกครั้ง') },
         items: items(),
-        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); const to = ownLink(item.link); if (to?.path) location.assign(atPartner(to.path)); else if (to) location.hash = to.hash; }   /* '/partner/…': another of our sites; anything that would leave this site is not followed (QA L18, FIX-24) */ },
+        onOpen: (item) => { store.readBell([item.id]); if (item.link) { close?.(); const to = ownLink(item.link); if (to?.path) location.assign(atPartner(to.path)); else if (to) openOwn(to.hash); }   /* '/partner/…': another of our sites; anything that would leave this site is not followed (QA L18, FIX-24) */ },
         onChange: (unread) => { app.setBell(unread); if (unread === 0 && store.bellUnread() > 0) store.readBell(); },
       });
     },
