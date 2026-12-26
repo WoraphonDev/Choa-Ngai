@@ -53,6 +53,10 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | `sms.sign_in_code` | ขอรหัสทาง SMS | เบอร์นั้น (ยังไม่ส่ง รอเลือกผู้ให้บริการ) |
 | `email.account_two_factor` | ลูกค้าเปิดหรือปิดยืนยัน 2 ขั้นตอน (ทีมงานได้ `email.staff_two_factor`) | เจ้าของบัญชี |
 | `email.staff_new_admin` | มีคนได้เป็น admin: เพิ่มใหม่ เลื่อนจาก support หรือเพิ่มกลับ (0122) | admin ทุกคน |
+| `email.staff_new_owner` | ตั้งหรือเปลี่ยนเจ้าของจากเครื่องเซิร์ฟเวอร์ (0123) | admin ทุกคน |
+| `email.staff_approved_alone` | เจ้าของอนุมัติเงินออกคนเดียว ฉบับเดียวต่อการกด 1 ครั้ง (0123) | admin ทุกคน |
+| `email.staff_money_setting` | แก้ค่าตั้งของเงิน หรือยกเลิกค่าที่รอ (0123) | admin ทุกคน |
+| `email.staff_money_alert` | เรื่องเงินที่ทีมงานต้องรู้ รวมตามชนิด (0125) | admin ทุกคน |
 | `email.shop_new_device` | คนในร้านเข้าเว็บร้านจากเครื่องใหม่ (0091) | เจ้าของร้านทุกคน คนละฉบับ เฉพาะร้านของตัวเอง · ชื่อบัญชี เวลา อุปกรณ์แบบคร่าวๆ ไม่มี IP |
 | `email.booking_confirmed` | จองสำเร็จ: เขียนใน transaction เดียวกับการจอง จองไม่สำเร็จจึงไม่มีอีเมล | อีเมลผู้ติดต่อที่กรอกตอนจอง · มีหมายเลขการจอง PIN วันเวลา ร้าน (โทร แผนที่) ราคา ยกเลิกฟรีถึงเมื่อไร และลิงก์กลับหน้าการจอง (`PUBLIC_URL`) |
 | `email.booking_dates_changed` | เปลี่ยนวันสำเร็จ | อีเมลผู้ติดต่อ · วันเดิมกับวันใหม่ ราคาเดิมกับราคาใหม่ และรายละเอียดเหมือนอีเมลยืนยัน (ไม่มี PIN เพราะระบบเก็บแค่ hash จึงบอกว่าใช้ชุดเดิม) |
@@ -322,6 +326,12 @@ POST /api/bookings
 | POST | `/money/sends/:id/not-refunded` `{ check, reason }` | ไม่รู้ผลหรือผลไม่ตรง ยืนยันว่ายังไม่ได้คืน · `409 check_first` (ไม่มีคำตอบใน 10 นาที), `check_unclear`, `refund_exists` |
 | POST | `/money/sends/:id/close` `{ check, reason }` | ลูกค้าโต้แย้ง ปิดเรื่องโดยไม่คืน → `status: closed` เมื่อเห็นการโต้แย้งเต็มยอด ไม่อย่างนั้น `needs_approval` · `/reopen` เปิดกลับ |
 | POST | `/money/sends/:id/refund-anyway` `{ check, reason }` | ลูกค้าโต้แย้ง คืนต่อ → `mayPayTwice: true` = ผู้ให้บริการยังแสดงการโต้แย้งอยู่ ต้องเตือนก่อนให้อนุมัติ · มีรายการโต้แย้งใหม่หลังจากนี้ = หยุดอีก |
+
+**เทียบยอดกับผู้ให้บริการ และการเตือน (0125, `server/pay/books.js`, `alerts.js`):**
+- วันละรอบตั้งแต่ 4:00 น. เวลาไทย ดึงรายการบัญชีทั้งหมดทีละหน้า จับคู่กับ `pay.fee_charges` และ `pay.fee_refund_sends` ไม่แก้เงินหรือการจองเอง · เงินที่เข้าแต่เราไม่เคยรู้ ไปทางตัดสินปกติ · การโต้แย้งจดที่ก้อนนั้นและหยุดการคืนที่ยังไม่ส่ง · ที่เพิ่งเกิดไม่ถึง 1 ชั่วโมงยังไม่นับว่าขาด
+- `GET /api/admin/money/books` (admin) → `{ runs: [{ day, status, startedAt, finishedAt, unread, error, theirs: { payments, refunds, disputes, fees, vat }, ours: { payments, refunds } }], diffs: [{ id, kind, about, type, ours, theirs, ref, since }], more }` · `theirs` และ `ours` เป็นของวันก่อนวันของรอบ · `kind`: `not_here not_there amount state unread new_type`
+- `GET /api/admin/money/alerts` (admin) → `{ alerts: [{ id, kind, what, times, amount, ref, at, sentAt }] }` 100 เรื่องล่าสุด
+- admin ทุกคนได้ `email.staff_money_alert` และกระดิ่ง: เรื่องแรกของแต่ละชนิดส่งทันที ที่ตามมาใน 10 นาทีรวมเป็นฉบับเดียว (การแจ้งปลอม 1 ชั่วโมง) · `kind`: `review refund approval paused dispute books unread stuck decided false_message` · เรื่องเดียวกันแจ้งครั้งเดียว
 
 **ยกเลิก ไม่มารับ และร้านจัดรถให้ไม่ได้ (0093, `server/lib/cancel.js`):**
 - รายละเอียดการจองของลูกค้ามี `cancelNow: { paid, refund, fee }` (ถ้ายกเลิกตอนนี้: ค่าจองที่จ่าย ยอดที่ต้องคืน ค่ายกเลิกของร้านสำหรับการจองเดิม) และเมื่อจบแล้ว `feeRefund: { amount }` = ค่าจองที่**ต้องคืน** (0 = ไม่คืน) · มีเงินจริงให้คืน = มี `sent`, `going`, `held` ด้วย (0122 สตางค์): ส่งคืนแล้ว กำลังส่ง และรอทีมงาน

@@ -1569,6 +1569,66 @@ table('pay', 'refund_pauses', 'การพักส่งเงินคืน�
       status='มีแล้ว (migration 0122)', rls=False, since='0122_send_refunds', manual=True,
       note='ลบไม่ได้ · เขียนผ่าน pay.refund_trouble และ pay.refund_fine เท่านั้น')
 
+table('pay', 'book_runs', 'การเทียบยอดกับผู้ให้บริการ 1 รอบของ 1 วันตามเวลาไทย (0125) · ดึงรายการทั้งหมดทุกรอบ รายการที่มาช้าจึงไม่พลาด · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการ', values=['beam']),
+       F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('day', 'date', '', '', False, 'รอบของวันไหน (เวลาไทย)'),
+       F('status', 'text', '', '', False, 'reading = กำลังดึงรายการ · matching = ดึงครบแล้ว กำลังจับคู่ · done = เสร็จ', values=['reading', 'matching', 'done'], default="'reading'"),
+       F('pass', 'smallint', '', '', False, 'ดึงครบทั้งรายการมาแล้วกี่เที่ยว · มีรายการแทรกระหว่างดึงจนนับไม่ครบ = ดึงใหม่อีกเที่ยว', check='pass BETWEEN 1 AND 30000', default='1'),
+       F('next_offset', 'integer', '', '', False, 'หน้าถัดไปเริ่มที่รายการไหน ดับกลางทางทำต่อจากตรงนี้', check='next_offset >= 0', default='0'),
+       F('total', 'integer', '', '', True, 'ผู้ให้บริการบอกว่ามีทั้งหมดกี่รายการ ตามหน้าล่าสุด', check='total >= 0'),
+       F('unread', 'integer', '', '', False, 'กี่แถวที่อ่านไม่ออกในเที่ยวนี้', check='unread >= 0', default='0'),
+       F('tries', 'smallint', '', '', False, 'ถามไม่ได้ติดกันกี่ครั้ง', check='tries >= 0', default='0'),
+       F('last_error', 'text', '', '', True, 'รหัสของความผิดพลาดครั้งล่าสุด ไม่มีข้อความจากผู้ให้บริการ', check="last_error ~ '^[A-Za-z0-9_]{1,60}$'"),
+       F('lease_until', 'timestamptz', '', '', True, 'เครื่องที่กำลังทำถือไว้ถึงเมื่อไร'),
+       F('finished_at', 'timestamptz', '', '', True, 'เสร็จเมื่อ')],
+      footer='std', uniques=[('provider', 'mode', 'day')],
+      checks=[('finished', "(status = 'done') = (finished_at IS NOT NULL)", '')],
+      status='มีแล้ว (migration 0125)', rls=False, since='0125_books_and_alerts', manual=True,
+      note='ลบไม่ได้ · เขียนโดยงานเบื้องหลัง')
+
+table('pay', 'book_diffs', 'เรื่องที่บัญชีของเรากับของผู้ให้บริการไม่ตรงกัน (0125) · เรื่องเดิมที่ยังอยู่ = แถวเดิม · รอบต่อมาไม่พบแล้ว = resolved_at · ระบบไม่แก้เงินเอง · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('provider', 'text', '', '', False, 'ผู้ให้บริการ', values=['beam']),
+       F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('kind', 'text', '', '', False, 'not_here = ผู้ให้บริการมี เราไม่มี · not_there = เรามี ผู้ให้บริการไม่มี · amount = ยอดไม่ตรง · state = เขามีการคืนที่เราคิดว่าไม่สำเร็จ · unread = มีแถวที่อ่านไม่ออก · new_type = ชนิดที่ไม่รู้จัก', values=['not_here', 'not_there', 'amount', 'state', 'unread', 'new_type']),
+       F('about', 'text', '', '', False, 'เลขรายการที่ไม่ตรง (ของผู้ให้บริการ) หรือวันที่ของรอบ เมื่อเป็นเรื่องแถวที่อ่านไม่ออก', check='length(about) <= 140'),
+       F('type', 'text', '', '', True, 'ชนิดของรายการตามผู้ให้บริการ เช่น PAYMENT, REFUND, CHARGEBACK', check="type ~ '^[A-Z_]{2,40}$'"),
+       F('ours', 'bigint', '', '', True, 'ยอดของเรา (สตางค์) · Null = ไม่มี', money=True),
+       F('theirs', 'bigint', '', '', True, 'ยอดของผู้ให้บริการ (สตางค์) · Null = ไม่มี', money=True),
+       F('fee_charge_id', 'uuid', '', 'FK', True, 'เงินที่เข้าก้อนไหนของเรา', ref='pay.fee_charges'),
+       F('send_id', 'uuid', '', 'FK', True, 'การคืนรายการไหนของเรา', ref='pay.fee_refund_sends'),
+       F('last_run_id', 'uuid', '', 'FK', False, 'พบล่าสุดในรอบไหน', ref='pay.book_runs'),
+       F('resolved_at', 'timestamptz', '', '', True, 'รอบไหนไม่พบแล้ว เมื่อ · Null = ยังไม่ตรงอยู่')],
+      footer='std', uniques=[],
+      checks=[],
+      status='มีแล้ว (migration 0125)', rls=False, since='0125_books_and_alerts', manual=True,
+      note='ลบไม่ได้ · เขียนผ่าน pay.match_books เท่านั้น · เรื่องที่ยังไม่จบไม่ซ้ำ: (provider, mode, kind, about) เมื่อ resolved_at เป็น Null')
+
+table('pay', 'team_alerts', 'เรื่องเงินที่ admin ต้องรู้ 1 เรื่อง (0125) · เรื่องเดียวกันมีแถวเดียว จึงแจ้งครั้งเดียว · เกิดในธุรกรรมเดียวกับเรื่องนั้น · อีเมล 1 ฉบับรวมทุกเรื่องชนิดเดียวกันที่ยังไม่ได้ส่ง · ไม่มีข้อมูลลูกค้า · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('kind', 'text', '', '', False, 'review = เงินรอตรวจ · refund = การคืนที่ต้องให้คนทำ · approval = รออนุมัติ รวมที่ชนเพดาน · paused = พักการส่ง · dispute = ลูกค้าโต้แย้ง · books = เทียบยอดไม่ตรง · unread = เรื่องที่อ่านไม่ออก · stuck = งานเงินค้าง · decided = มีคนตัดสินแล้ว · false_message = การแจ้งปลอม', values=['review', 'refund', 'approval', 'paused', 'dispute', 'books', 'unread', 'stuck', 'decided', 'false_message']),
+       F('what', 'text', '', '', False, 'เรื่องอะไรในชนิดนั้น เป็นรหัส', check="what ~ '^[a-z_]{3,40}$'"),
+       F('key', 'text', '', '', False, 'เรื่องไหน ไม่ซ้ำในชนิดเดียวกัน', check='length(key) <= 200'),
+       F('times', 'integer', '', '', False, 'กี่ครั้ง (การแจ้งปลอม)', check='times > 0', default='1'),
+       F('amount', 'bigint', '', '', True, 'ยอด (สตางค์) · Null = ไม่มี', money=True),
+       F('booking_ref', 'text', '', '', True, 'เลขการจอง · Null = ไม่รู้หรือไม่เกี่ยว'),
+       F('sent_at', 'timestamptz', '', '', True, 'อยู่ในอีเมลที่ส่งเมื่อ · Null = ยังไม่ได้ส่ง')],
+      footer='std', uniques=[('kind', 'key')],
+      checks=[],
+      status='มีแล้ว (migration 0125)', rls=False, since='0125_books_and_alerts', manual=True,
+      note='ลบไม่ได้ · เขียนผ่าน pay.alert, pay.false_messages และ pay.send_alerts เท่านั้น')
+
+table('pay', 'runner_beats', 'ตัวทำงานเงินทำครบรอบล่าสุดเมื่อไร 1 แถวต่อโหมด นับรวมทุกเครื่อง (0125) · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('mode', 'text', '', '', False, 'live = เงินจริง · playground = ระบบทดลองของผู้ให้บริการ · mock = ตัวจำลองของเรา', values=['mock', 'playground', 'live']),
+       F('beat_at', 'timestamptz', '', '', False, 'ทำครบรอบล่าสุดเมื่อ', default='clock_timestamp()')],
+      footer='std', uniques=[('mode',)],
+      checks=[],
+      status='มีแล้ว (migration 0125)', rls=False, since='0125_books_and_alerts', manual=True,
+      note='ลบไม่ได้')
+
 table('pay', 'provider_transactions', 'รายการบัญชีของผู้ให้บริการ 1 รายการ (0120) · ใช้เทียบยอดรายวันและค่าธรรมเนียม · ที่ยังจับคู่ไม่ได้: fee_charge_id และ send_id เป็น Null ทั้งคู่ · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
       [F('provider', 'text', '', '', False, 'ผู้ให้บริการ', values=['beam']),
@@ -1583,10 +1643,12 @@ table('pay', 'provider_transactions', 'รายการบัญชีขอ�
        F('source_id', 'text', '', '', True, 'เลขลิงก์ของผู้ให้บริการที่เป็นต้นทาง', check="source_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
        F('transaction_at', 'timestamptz', '', '', False, 'เวลาของรายการตามผู้ให้บริการ'),
        F('fee_charge_id', 'uuid', '', 'FK', True, 'ตรงกับเงินที่เข้าก้อนไหน', ref='pay.fee_charges'),
-       F('send_id', 'uuid', '', 'FK', True, 'ตรงกับการคืนรายการไหน', ref='pay.fee_refund_sends')],
-      footer='std', uniques=[('provider', 'mode', 'transaction_id', 'type')],
+       F('send_id', 'uuid', '', 'FK', True, 'ตรงกับการคืนรายการไหน', ref='pay.fee_refund_sends'),
+       F('seen_run_id', 'uuid', '', 'FK', True, 'เห็นล่าสุดในรอบไหน (0125)', ref='pay.book_runs'),
+       F('seen_pass', 'smallint', '', '', True, 'เห็นในเที่ยวที่เท่าไรของรอบนั้น (0125)')],
+      footer='std', uniques=[('provider', 'mode', 'transaction_id', 'type', 'transaction_at', 'gross_amount')],
       checks=[],
-      status='มีแล้ว (migration 0120)', rls=False, since='0120_fee_ledger', manual=True,
+      status='มีแล้ว (migration 0120, 0125)', rls=False, since='0120_fee_ledger', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger provider_transactions_1_guard')
 
 
@@ -1624,7 +1686,7 @@ ACCESS = {
                                   public="exists (select 1 from booking.reviews r where r.id = review_id and r.status = 'published')"),
     'pay.fee_links': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # some columns only, and never with a shop open (0120)
     'pay.fee_refund_sends': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
-    **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'approval_asks', 'money_checks', 'provider_transactions')},
+    **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'approval_asks', 'money_checks', 'book_runs', 'book_diffs', 'team_alerts', 'runner_beats', 'provider_transactions')},
     'pay.payments': dict(via=('booking.bookings', 'booking_id')),
     'pay.refunds': dict(via=('booking.bookings', 'booking_id')),
     'msg.messages': dict(via=('msg.threads', 'thread_id')),

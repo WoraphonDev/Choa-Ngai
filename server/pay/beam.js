@@ -184,6 +184,10 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
       const c = 'readRefund'; need(c, ID.test(providerRefundId ?? ''), 'refund_id');
       const r = refundOf(c, await ask(c, 'GET', `refunds/${providerRefundId}`, { want: 200 })); is(c, r.providerRefundId === providerRefundId); return r;
     },
+    async readCharge(chargeId) {
+      const c = 'readCharge'; need(c, ID.test(chargeId ?? ''), 'charge_id');
+      const x = chargeOf(c, await ask(c, 'GET', `charges/${chargeId}`, { want: 200 })); is(c, x.chargeId === chargeId); return x;
+    },
     /** all that moved for one payment, found without a link of ours: by the reference the payment itself has, whatever that is, or else through the
         whole list. seen: the payment itself is in it. Not seen, or not to the end (unread), and nothing may be concluded */
     async movesOf({ chargeId } = {}) {
