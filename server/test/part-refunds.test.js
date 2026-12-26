@@ -133,6 +133,14 @@ T('S-0665: the shop sees the new days and the rent, and nothing of the fee or of
   const bells = await w.owner`select title, body from core.notifications where shop_id = ${b.shop.id}`; assert.doesNotMatch(JSON.stringify([...bells]), /ค่าจอง|฿(30|90|120)\b/);
   const seen = await w.sql.begin(async (tx) => { await tx`select set_config('app.user_id', ${w.boss.id}, true), set_config('app.shop_id', ${b.shop.id}, true)`; return [(await tx`select 1 from booking.fee_part_refunds`).length, (await tx`select pay.part_state(${b.id}) as s, booking.part_refund(${b.id}, 50000) as n`)[0]]; }); assert.deepEqual([seen[0], seen[1].s, Number(seen[1].n)], [0, null, 0]);
 });
+T('the traveller’s email and bell say the new fee and what is on its way; sent, the words as ever with this time’s amount', async () => {
+  const b = await booked(4); await changed(b, at(3)); const m = (await w.mails(b.id)).find((x) => x.eventType === 'email.booking_dates_changed');
+  const th = render(m.eventType, m.payload, SITE).text, en = render(m.eventType, { ...m.payload, lang: 'en' }, SITE).text;
+  assert.match(th, /ค่าจอง: วันใหม่ ฿90 เรากำลังคืนส่วนต่าง ฿30 เข้าบัตรที่คุณจ่าย/); assert.match(th, /฿1,120 → ฿840 \(ลด ฿280\)/); assert.match(en, /฿90 for the new dates\. We are refunding the ฿30 difference to the card you paid with/);
+  assert.ok((await R.bells(b)).some((x) => /ค่าจองใหม่ ฿90 กำลังคืน ฿30 เข้าบัตร$/.test(x))); await all(b);
+  const [s] = await R.told(b); assert.match(render(s.eventType, s.payload, SITE).text, /ส่งเงินคืน ฿30 เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ/); assert.equal((await R.bells(b)).filter((x) => x.includes('฿30 · ธนาคารกำลังดำเนินการ')).length, 1);
+});
+
 /* ---------- going out ---------- */
 T('30 is still on its way when it is cancelled: the 90 waits its turn, as Beam takes one at a time, and both go out once', async () => {
   const b = await booked(4); await changed(b, at(3)); await R.run(b); assert.deepEqual(await R.states(b), ['sent']); await R.cancel(b); for (let i = 0; i < 3; i++) await R.run(b);
