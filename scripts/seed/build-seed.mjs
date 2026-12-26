@@ -260,8 +260,8 @@ for (const g of store.guestThreads().filter((x) => x.id !== 'me')) {
   g.messages.forEach((m) => messages.push([shopId('nimman-wheels'), tid, m.from === 'guest' ? 'guest' : 'shop', m.from === 'guest' ? u.id : null, m.text, ago(m.time)]));
 }
 /* ---------- the back office (0013): a sample team member, and shops that applied through "ลงทะเบียนร้านเช่า" ---------- */
-insert('core.platform_staff', ['user_id', 'role', 'note', 'created_by'], [[STAFF, 'admin', 'บัญชีตัวอย่าง ใช้บนเครื่องทดลองเท่านั้น', null],
-  [SUPPORT, 'support', 'บัญชีตัวอย่างระดับ support ใช้บนเครื่องทดลองเท่านั้น', STAFF]]);
+insert('core.platform_staff', ['user_id', 'role', 'note', 'created_by', 'sign_in_ready_at'], [[STAFF, 'admin', 'บัญชีตัวอย่าง ใช้บนเครื่องทดลองเท่านั้น', null, raw('now()')],   // set up already (0130): no setup code asked
+  [SUPPORT, 'support', 'บัญชีตัวอย่างระดับ support ใช้บนเครื่องทดลองเท่านั้น', STAFF, raw('now()')]]);
 {
   const [a, b] = [...reviewers.values()].filter((u) => u.language === 'th');
   insert('shop.applications', ['id', 'user_id', 'shop_name', 'city_id', 'bike_count', 'phone', 'status', 'remark', 'verified_by', 'verified_at', 'created_at'], [

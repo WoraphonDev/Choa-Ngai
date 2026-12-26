@@ -808,8 +808,20 @@ table('content', 'area_tips', 'เคล็ดลับที่ร้านเ�
 table('core', 'platform_staff', 'ทีมงานแพลตฟอร์มที่เข้าหลังบ้านได้ · support: ดูและช่วยลูกค้า ซ่อนรีวิว · admin: ทุกอย่างรวมถึงระงับร้าน · archived_at = ไม่มีสิทธิ์แล้ว',
       [F('user_id', 'uuid', '', 'PK', False, 'ผู้ใช้', ref='core.users')],
       [F('role', 'text', '', '', False, 'บทบาท', values=['support', 'admin'], default="'support'::text"),
-       F('note', 'text', 200, '', True, 'หมายเหตุ')],
+       F('note', 'text', 200, '', True, 'หมายเหตุ'),
+       F('sign_in_ready_at', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าหลังบ้านแล้วเมื่อ (0130) · Null = ต้องใช้รหัสตั้งค่าก่อน · เพิ่มกลับเข้าทีมแล้วกลับเป็น Null', since='0130_staff_setup_code')],
       footer='std', status='มีแล้ว (migration 0013)', rls=True, since='0013_back_office', manual=True)
+
+table('core', 'staff_setup_codes', 'รหัสตั้งค่าของทีมงานหลังบ้าน (0130) · คนละไม่เกิน 1 รหัสที่ยังไม่ปิด · เก็บเฉพาะค่าที่เข้ารหัสทางเดียว · เขียนผ่านฟังก์ชันของฐานข้อมูลเท่านั้น',
+      [ID(), F('user_id', 'uuid', '', 'FK', False, 'ทีมงานที่ใช้รหัสนี้ได้', ref='core.users')],
+      [F('code_hash', 'text', '', '', False, 'SHA-256 ของรหัส · ไม่มีรหัสตัวจริงอยู่ที่ไหนในระบบ', check="code_hash ~ '^[0-9a-f]{64}$'"),
+       F('expires_at', 'timestamptz', '', '', False, 'ใช้ได้ถึงเวลานี้ (24 ชั่วโมงหลังสร้าง)'),
+       F('tries', 'integer', '', '', False, 'ใส่ผิดไปแล้วกี่ครั้ง ครบ 5 ใช้ไม่ได้อีก', default='0', check='tries between 0 and 5'),
+       F('used_at', 'timestamptz', '', '', True, 'ใส่ถูกเมื่อ · Null = ยังไม่ได้ใช้'),
+       F('ticket_hash', 'text', '', '', True, 'SHA-256 ของตั๋วในเบราว์เซอร์ที่ใส่รหัสถูก', check="ticket_hash ~ '^[0-9a-f]{64}$'"),
+       F('ticket_until', 'timestamptz', '', '', True, 'ตั้งวิธีเข้าได้ถึงเวลานี้ (30 นาทีหลังใส่รหัสถูก) · ตั้งเสร็จแล้ว = เวลาที่ตั้งเสร็จ')],
+      footer='std', checks=[('ticket', '((((used_at IS NULL) = (ticket_hash IS NULL)) AND ((used_at IS NULL) = (ticket_until IS NULL))))', '')],
+      status='มีแล้ว (migration 0130)', rls=True, since='0130_staff_setup_code', manual=True)
 
 table('shop', 'applications', 'ร้านที่สมัครเข้าร่วม · new → contacted → approved / rejected (ทีมงานเปลี่ยนในหลังบ้าน) · ส่งกลับให้แก้ได้ (needs_fix, 0058) ผู้สมัครแก้แล้วส่งใหม่ (shop.resend_application) กลับเป็น new · อนุมัติแล้วยังต้องสร้างร้านเอง',
       [F('id', 'uuid', '', 'PK', False, 'Primary key', default='uuidv7()'),

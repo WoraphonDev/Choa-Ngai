@@ -875,7 +875,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       } finally { await owner.end(); }
     });
 
-    it('lets in only the team, signed in with a passkey, Google or a code plus the app', async () => {
+    it('lets in only the team, signed in with a passkey or a code plus the app', async () => {
       assert.equal((await adm('/me')).json.error, 'not_signed_in');
       assert.equal((await adm('/me', { token: other })).json.error, 'not_staff');
       assert.equal((await adm('/me', { token: demo })).status, 403);   // a shop owner is not the platform's team
@@ -1031,6 +1031,8 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
     };
     const methodOf = async (token) => (await worker`select "signInMethod" as m from auth.session where token = ${token}`)[0]?.m;
     const sessionToken = (b) => decodeURIComponent(b.jar.get('chounngang.session_token') || '').split('.')[0] || null;
+    /** the app's next number: each works once (0131), so as if the 30 seconds of the last one had gone by */
+    const next30 = async (uri) => { await worker`update auth."twoFactor" set "lastUsedStep" = null`; return totp(uri); };
     const offTwoStep = (email) => worker`with u as (select a.id from auth."user" a where a.email = ${email})
       , d as (delete from auth."twoFactor" t using u where t."userId" = u.id) update auth."user" a set "twoFactorEnabled" = false from u where a.id = u.id`;
 
@@ -1057,7 +1059,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         assert.equal(on.json.backupCodes.length, 10);
         assert.equal((await worker`select "twoFactorEnabled" as on from auth."user" where id = ${u.id}`)[0].on, false);
         assert.equal((await plain.send('/auth/two-factor/verify-totp', { code: '000000' === totp(on.json.totpURI) ? '111111' : '000000' })).status, 401);
-        const ok = await plain.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI) });
+        const ok = await plain.send('/auth/two-factor/verify-totp', { code: await next30(on.json.totpURI) });
         assert.equal(ok.status, 200, JSON.stringify(ok.json));
         assert.equal((await worker`select "twoFactorEnabled" as on from auth."user" where id = ${u.id}`)[0].on, true);
         /* turning it on swaps the session, which keeps the way it was signed in: setting up the app is not a sign-in with it */
@@ -1078,7 +1080,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         assert.deepEqual(step.json.twoFactorMethods, ['totp']);
         assert.equal(sessionToken(next), null);
         assert.equal((await next.send('/auth/two-factor/verify-totp', { code: '12345' })).status, 401);   // a wrong number: no session
-        const done = await next.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI), trustDevice: true });
+        const done = await next.send('/auth/two-factor/verify-totp', { code: await next30(on.json.totpURI), trustDevice: true });
         assert.equal(done.status, 200, JSON.stringify(done.json));
         const strong = sessionToken(next);
         assert.equal(await methodOf(strong), 'totp');
@@ -1091,7 +1093,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         assert.equal(await risky(sessionToken(single)), 'strong_sign_in_required');
         assert.notEqual(await risky(strong), 'reauth_required');
         await worker`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${strong}`; assert.equal(await risky(strong), 'reauth_required');
-        await next.codeSignIn(EMAIL); assert.equal((await next.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI) })).status, 200);
+        await next.codeSignIn(EMAIL); assert.equal((await next.send('/auth/two-factor/verify-totp', { code: await next30(on.json.totpURI) })).status, 200);
         assert.ok(!['reauth_required', 'strong_sign_in_required'].includes(await risky(sessionToken(next))));
 
         /* "remember this device" does not skip the app for the team: the next code sign-in on this browser asks again */
@@ -1113,12 +1115,17 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         const blocked = await plain.send('/auth/two-factor/disable', {});
         assert.deepEqual([blocked.status, blocked.json.code], [403, 'PASSKEY_SESSION_REQUIRED']);
         assert.equal((await plain.send('/auth/two-factor/generate-backup-codes', {})).status, 403);
-        const off = await lost.send('/auth/two-factor/disable', {});   // signed in with a backup code: allowed
+        /* signed in with a backup code: allowed, but never the last way in (0130). With a passkey beside it, it goes */
+        const last1 = await lost.send('/auth/two-factor/disable', {});
+        assert.deepEqual([last1.status, last1.json.code], [409, 'LAST_SIGN_IN_METHOD']);
+        await worker`insert into auth.passkey (id, name, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp", "createdAt") values ('beside-the-app', 'test', 'x', ${u.id}, 'beside-the-app', 0, 'singleDevice', false, now())`;
+        const off = await lost.send('/auth/two-factor/disable', {});
         assert.equal(off.status, 200, JSON.stringify(off.json));
         assert.equal((await worker`select "twoFactorEnabled" as on from auth."user" where id = ${u.id}`)[0].on, false);
         const [offLog] = await worker`select action from sys.audit_log where entity_type = 'core.platform_staff' and entity_id = ${u.id} and created_at >= ${since} order by id desc limit 1`;
         assert.equal(offLog?.action, 'staff.two_factor_off');
       } finally {
+        await worker`delete from auth.passkey where id = 'beside-the-app'`;
         await offTwoStep(EMAIL);
       }
     });
@@ -1130,10 +1137,10 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         const b = browser();
         await b.codeSignIn(EMAIL);
         const on = await b.send('/auth/two-factor/enable', {});
-        assert.equal((await b.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI) })).status, 200);
+        assert.equal((await b.send('/auth/two-factor/verify-totp', { code: await next30(on.json.totpURI) })).status, 200);
         const c = browser();
         assert.equal((await c.codeSignIn(EMAIL)).json.twoFactorRedirect, true);
-        assert.equal((await c.send('/auth/two-factor/verify-totp', { code: totp(on.json.totpURI), trustDevice: true })).status, 200);
+        assert.equal((await c.send('/auth/two-factor/verify-totp', { code: await next30(on.json.totpURI), trustDevice: true })).status, 200);
         await c.send('/auth/sign-out', {});
         const remembered = await c.codeSignIn(EMAIL);   // remembered for 30 days: straight in
         assert.equal(remembered.json.twoFactorRedirect, undefined, JSON.stringify(remembered.json));
@@ -1153,7 +1160,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
       const t = await login('support@example.com');
       const [u] = await worker`select id from core.users where email = 'support@example.com'`;
       const [o] = await worker`select id from core.users where email = 'reviewer1@example.com'`;
-      const KEY = `test-passkey-${Date.now()}`, OTHER = `${KEY}-other`;
+      const KEY = `test-passkey-${Date.now()}`, OTHER = `${KEY}-other`, LAST = `${KEY}-last`;
       const key = (id, userId) => worker`insert into auth.passkey (id, name, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp", "createdAt")
                                          values (${id}, 'test', 'x', ${userId}, ${id}, 0, 'singleDevice', false, now())`;
       const options = (token) => call('/auth/passkey/generate-register-options', { token });
@@ -1171,17 +1178,20 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         await key(OTHER, o.id);   // someone not on the team keeps the usual way back in: a code sign-in, a new passkey
         assert.equal((await options(other)).status, 200);
         await worker`update auth.session set "signInMethod" = 'passkey' where token = ${t.split('.')[0]}`;
-        const gone = await remove(t, KEY);   // signed in with a passkey: allowed, and the team and the person hear about it
+        const only = await remove(t, KEY);   // signed in with a passkey, but it is the last way in: it stays (0130)
+        assert.deepEqual([only.status, only.json.code], [409, 'LAST_SIGN_IN_METHOD']);
+        await key(LAST, u.id);
+        const gone = await remove(t, KEY);   // one of two: allowed, and the team and the person hear about it
         assert.equal(gone.status, 200, JSON.stringify(gone.json));
         const [log] = await worker`select action, after, program_name from sys.audit_log where entity_type = 'core.platform_staff'
                                    and entity_id = ${u.id} and created_at >= ${since} order by id desc limit 1`;
-        assert.deepEqual([log?.action, log?.after?.passkeys, log?.programName], ['staff.passkey_remove', 0, 'api:auth']);
+        assert.deepEqual([log?.action, log?.after?.passkeys, log?.programName], ['staff.passkey_remove', 1, 'api:auth']);
         const [mail] = await worker`select payload from sys.outbox where id > ${last} and event_type = 'email.staff_passkey'`;
         assert.deepEqual([mail?.payload.to, mail?.payload.added], ['support@example.com', false]);
         const team = await adm('/audit?who=team', { token: staff });   // on the change history's team list
         assert.ok(team.json.entries.some((e) => e.action === 'staff.passkey_remove'));
       } finally {
-        await worker`delete from auth.passkey where id in (${KEY}, ${OTHER})`;
+        await worker`delete from auth.passkey where id in (${KEY}, ${OTHER}, ${LAST})`;
       }
     });
 

@@ -7,7 +7,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { confirm, modal, toast } from '@gecko-ui-kit/overlays';
 import { api } from '../../../remote.js';
 import { store } from '../../../store.js';
-import { loginGate, needsLogin, addPasskey, STRONG_FIRST, turnOnTwoFactor, turnOffTwoFactor, newBackupCodes } from '../../../login.js';
+import { loginGate, needsLogin, addPasskey, wayRefused, turnOnTwoFactor, turnOffTwoFactor, newBackupCodes } from '../../../login.js';
 import { icon, esc, dTime } from '../../../ui.js';
 import { COUNTRIES, LICENCES } from './book.js';
 import { T } from '../../../i18n.js';
@@ -17,7 +17,7 @@ import { errorText } from '../../../error-words.js';
 /* what the account pages have loaded: null until asked, then kept until something changes */
 const A = { profile: null, sessions: null, current: null, twoFactor: false, passkeys: null, accounts: null, security: false, trouble: {}, busy: false, failed: false };
 const LANGS = [['th', T('ไทย')], ['en', 'English']];
-const SAY = { active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
+const SAY = { active_bookings: T('ยังมีการจองที่ยังไม่จบ ยกเลิกหรือรอให้คืนรถก่อน แล้วค่อยปิดบัญชี'), staff_member: T('บัญชีนี้เป็นทีมงานหลังบ้าน ให้ admin เอาออกจากทีมก่อน แล้วค่อยปิดบัญชี'), shop_member: T('บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาคุณออกจากร้านก่อน (หรือโอนร้านให้คนอื่น ถ้าคุณเป็นเจ้าของ)') };
 
 async function load(part) {
   if (part === 'profile' || !A.profile) A.profile = (await api('/me/profile')).profile;
@@ -139,7 +139,7 @@ const SECTIONS = {
       el.querySelectorAll('[data-del-key]').forEach((b) => b.addEventListener('click', async () => {
         if (!(await confirm({ title: T('ลบ passkey นี้?'), body: T('อุปกรณ์นี้จะเข้าสู่ระบบด้วย passkey ไม่ได้อีก ยังใช้รหัสทางอีเมลหรือ SMS ได้ตามเดิม'), ok: T('ลบ passkey'), cancel: T('ยังก่อน'), danger: true, anchor: b }))) return;
         try { await api('/auth/passkey/delete-passkey', { method: 'POST', body: { id: b.dataset.delKey } }); toast(T('ลบ passkey แล้ว'), { icon: 'check' }); again(); }
-        catch (e) { toast(e?.code === 'PASSKEY_SESSION_REQUIRED' ? STRONG_FIRST() : errorText(e) || T('ลบไม่สำเร็จ ลองออกแล้วเข้าสู่ระบบใหม่ก่อน'), { warn: true }); }
+        catch (e) { toast(wayRefused(e) || errorText(e) || T('ลบไม่สำเร็จ ลองออกแล้วเข้าสู่ระบบใหม่ก่อน'), { warn: true }); }
       }));
       el.querySelectorAll('[data-out]').forEach((b) => b.addEventListener('click', async () => {
         try { await api('/auth/revoke-session', { method: 'POST', body: { token: b.dataset.out } }); toast(T('ออกจากระบบอุปกรณ์นั้นแล้ว'), { icon: 'check' }); again(); }

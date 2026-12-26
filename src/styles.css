@@ -1935,6 +1935,16 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-staff__warn { color: var(--gk-warn-text); font-weight: 600; }
 .cn-staff__acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
 .cn-staff__acts > span { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.cn-setup [name="code"] { font-size: 1.15rem; letter-spacing: .08em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.cn-setup__bad { margin: 0; color: var(--gk-bad-text, var(--gk-warn-text)); font-weight: 600; font-size: .9rem; }
+.cn-setup__way { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--gk-line); border-radius: 12px; }
+.cn-setup__way > b { display: flex; align-items: center; gap: 8px; }
+.cn-setup__way > b small { color: var(--gk-muted); font-weight: 500; }
+.cn-setup__way > span { color: var(--gk-ink-2); font-size: .9rem; }
+.cn-setup__show { display: grid; gap: 14px; }
+.cn-setup__show ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.cn-setup__show p { margin: 0; }
+.cn-setup__code { display: block; padding: 18px 8px; border-radius: 12px; background: var(--gk-bg-2); text-align: center; font: 700 clamp(1.35rem, 6.4vw, 2rem)/1.2 ui-monospace, Menlo, monospace; letter-spacing: .06em; white-space: nowrap; user-select: all; }
 .cn-staff__detail, .cn-staff__form { display: grid; gap: 14px; }
 .cn-staff__detail h4 { margin: 0 0 6px; font-size: .9rem; }
 .gk-modal:has(.cn-staff__detail) .gk-modal__head > div { min-width: 0; overflow-wrap: anywhere; }

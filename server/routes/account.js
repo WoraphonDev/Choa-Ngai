@@ -126,6 +126,8 @@ export function accountRoutes(sql, worker) {
       const [busy] = await tx`select (select count(*) from booking.bookings where customer_id = ${uid} and status in ('awaiting_payment', 'confirmed', 'picked_up'))::int
         + (select count(*) from tour.bookings where customer_id = ${uid} and status = 'confirmed' and start_at > now())::int as n`;
       if (busy.n) fail(409, 'active_bookings', { count: busy.n });
+      const [team] = await worker`select 1 from core.platform_staff where user_id = ${uid} and archived_at is null`;
+      if (team) fail(409, 'staff_member');   // another admin takes them off the team first
       const shops = await tx`select * from app.my_shops()`;
       if (shops.length) fail(409, 'shop_member', { shops: shops.map((s) => s.slug) });
       await tx`update core.saved_shops set archived_at = now() where user_id = ${uid} and archived_at is null`;

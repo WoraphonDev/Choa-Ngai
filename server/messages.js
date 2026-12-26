@@ -394,6 +394,7 @@ const STW = {
   th: { reason: 'เหตุผล', open: 'เปิดหลังบ้าน', team: `ทีมงาน ${BRAND}`, odd: 'ถ้าคุณไม่ได้คาดว่าจะได้รับอีเมลนี้ แจ้งทีมงานทันที', keys: 'ดู passkey ของบัญชี' },
   en: { reason: 'Reason', open: 'Open the back office', team: `The ${BRAND} team`, odd: 'If you did not expect this email, tell the team at once.', keys: 'See this account\'s passkeys' },
 };
+const setupTime = (at, en) => (at ? new Date(at) : new Date()).toLocaleString(en ? 'en-GB' : 'th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const staffMail = (p, ctx, { link = p.adminUrl || `${ctx.siteUrl}/admin/`, lines, cta, ...m }) => {
   const w = STW[langOf(p)];
   return onboardMail(p, ctx, { ...m, lines: [...lines, w.odd], note: p.note, noteLabel: w.reason, cta: cta || w.open, link, team: w.team });
@@ -1296,12 +1297,14 @@ const TEMPLATES = {
     subject: `You can now open the ${BRAND} back office (${p.role})`,
     headline: 'You are on the back office team',
     lines: [`${p.by} added this account to the ${BRAND} back office team, as ${p.role}.`,
-      `The back office opens with a passkey only. If you have none yet, sign in on the ${BRAND} site and pick "Add a passkey to this account" in the account menu.`],
+      'The first time, you need a setup code. An admin makes it and tells you by phone or in person. We never send it by email.',
+      'Open the back office, sign in with a code sent to this address, type the setup code, then add a passkey or an authenticator app. Passkeys and apps this account already had are removed then.'],
   } : {
     subject: `คุณเข้าหลังบ้าน ${BRAND} ได้แล้ว (บทบาท ${p.role})`,
     headline: 'คุณอยู่ในทีมงานหลังบ้านแล้ว',
     lines: [`${p.by} เพิ่มบัญชีนี้เข้าทีมงานหลังบ้าน ${BRAND} บทบาท ${p.role}`,
-      `หลังบ้านเข้าได้ด้วย passkey เท่านั้น ถ้ายังไม่มี ให้เข้าสู่ระบบเว็บ ${BRAND} แล้วกด "เพิ่ม passkey ให้บัญชีนี้" ที่เมนูบัญชี`],
+      'ครั้งแรกต้องใช้รหัสตั้งค่า ขอจาก admin ทางโทรศัพท์หรือต่อหน้า เราไม่ส่งรหัสนี้ทางอีเมล',
+      'เปิดหลังบ้าน เข้าด้วยรหัสที่ส่งมาที่อีเมลนี้ ใส่รหัสตั้งค่า แล้วเพิ่ม passkey หรือแอปยืนยัน ตอนนั้น passkey และแอปเดิมของบัญชีนี้จะถูกลบ'],
   }),
   'email.staff_role_changed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: `Your back office role is now ${p.role}`,
@@ -1323,6 +1326,28 @@ const TEMPLATES = {
     lines: [`${p.by} เอาบัญชีนี้ออกจากทีมงานหลังบ้าน ${BRAND}`, `บัญชี ${BRAND} ของคุณยังใช้ได้ตามปกติ`],
     link: null,
   }),
+  /* a team member's setup code (0130): made, used or typed wrong five times, their ways in cleared, and the new one set. To every admin
+     and to the person. The code itself is never in it */
+  'email.staff_setup': (p, ctx) => {
+    const en = langOf(p) === 'en', who = p.self ? (en ? 'your account' : 'บัญชีของคุณ') : `${p.name}${p.account && p.account !== p.name ? ` (${p.account})` : ''}`;
+    const by = p.server ? (en ? 'A command on the server' : 'คำสั่งบนเครื่องเซิร์ฟเวอร์') : p.by || (en ? 'An admin' : 'admin');
+    const way = p.way === 'app' ? (en ? 'an authenticator app' : 'แอปยืนยัน') : 'passkey', at = setupTime(p.at, en);
+    const M = en ? {
+      made: [`A setup code was made for ${who}`, [`${by} made a back office setup code for ${who} on ${at}.`, 'It works once, for 24 hours. The code is not in this email: the admin tells it by phone or in person.']],
+      reset: [`The ways to sign in of ${who} were cleared`, [`${by} removed the passkeys and the authenticator app of ${who}, signed it out everywhere and made a new setup code on ${at}.`, 'The code is not in this email: the admin tells it by phone or in person.']],
+      used: [`The setup code of ${who} was used`, [`The setup code of ${who} was typed correctly on ${at}. The passkeys and the app it had before were removed, and it was signed out everywhere.`]],
+      failed: [`A wrong setup code was typed 5 times for ${who}`, [`Someone who can read the email of ${who} typed a wrong setup code 5 times, the last on ${at}. The code no longer works; an admin has to make a new one.`]],
+      done: [`${p.self ? 'Your account' : p.name} can now open the back office`, [`${p.way === 'app' ? 'An authenticator app' : 'A passkey'} was set up for ${who} on ${at}.`]],
+    } : {
+      made: [`มีการสร้างรหัสตั้งค่าให้${p.self ? '' : ' '}${who}`, [`${by} สร้างรหัสตั้งค่าหลังบ้านให้${p.self ? '' : ' '}${who} เมื่อ ${at}`, 'ใช้ได้ครั้งเดียวใน 24 ชั่วโมง รหัสไม่ได้อยู่ในอีเมลนี้ admin จะบอกทางโทรศัพท์หรือต่อหน้า']],
+      reset: [`วิธีเข้าหลังบ้านของ${p.self ? '' : ' '}${who} ถูกล้าง`, [`${by} ลบ passkey และแอปยืนยันของ${p.self ? '' : ' '}${who} ออกจากระบบทุกเครื่อง และสร้างรหัสตั้งค่าใหม่ เมื่อ ${at}`, 'รหัสไม่ได้อยู่ในอีเมลนี้ admin จะบอกทางโทรศัพท์หรือต่อหน้า']],
+      used: [`รหัสตั้งค่าของ${p.self ? '' : ' '}${who} ถูกใช้แล้ว`, [`มีการใส่รหัสตั้งค่าของ${p.self ? '' : ' '}${who} ถูกต้อง เมื่อ ${at} passkey และแอปเดิมถูกลบ และออกจากระบบทุกเครื่องแล้ว`]],
+      failed: [`ใส่รหัสตั้งค่าของ${p.self ? '' : ' '}${who} ผิดครบ 5 ครั้ง`, [`คนที่อ่านอีเมลของ${p.self ? '' : ' '}${who} ได้ ใส่รหัสตั้งค่าผิดครบ 5 ครั้ง ครั้งสุดท้ายเมื่อ ${at}`, 'รหัสนี้ใช้ไม่ได้แล้ว admin ต้องสร้างใหม่']],
+      done: [`${p.self ? 'บัญชีของคุณ' : p.name} เข้าหลังบ้านได้แล้ว`, [`${who} ตั้ง${p.way === 'app' ? '' : ' '}${way} เมื่อ ${at}`]],
+    };
+    const [subject, lines] = M[p.what];
+    return staffMail({ ...p, note: p.server ? null : p.note }, ctx, { subject, headline: subject, lines });
+  },
   /* a passkey was added to or removed from a team member's account (server/better-auth.js noteStaffPasskey): a passkey
      added without them knowing is how someone else would get into the back office */
   'email.staff_passkey': (p, ctx) => {
@@ -1416,14 +1441,14 @@ const TEMPLATES = {
       headline: p.on ? 'An authenticator app can now open the back office' : 'Two-step sign-in is off',
       lines: [p.on ? `An authenticator app was just set up on this ${BRAND} account. An email code plus a number from that app now opens the back office.`
         : `The authenticator app was just removed from this ${BRAND} account. An email code alone does not open the back office.`,
-        'If this was not you, sign in with a passkey or Google and check your security page now.'],
+        'If this was not you, sign in with a passkey and check your security page now.'],
       link, cta,
     } : {
       subject: p.on ? 'เปิดยืนยัน 2 ขั้นตอนให้บัญชีหลังบ้านของคุณแล้ว' : 'ปิดยืนยัน 2 ขั้นตอนของบัญชีหลังบ้านของคุณแล้ว',
       headline: p.on ? 'แอป Authenticator เปิดหลังบ้านได้แล้ว' : 'ปิดยืนยัน 2 ขั้นตอนแล้ว',
       lines: [p.on ? `เพิ่งมีการตั้งแอป Authenticator ให้บัญชี ${BRAND} นี้ ตอนนี้รหัสทางอีเมลคู่กับเลขจากแอปนี้เปิดหลังบ้านได้`
         : `เพิ่งมีการเอาแอป Authenticator ออกจากบัญชี ${BRAND} นี้ รหัสทางอีเมลอย่างเดียวเปิดหลังบ้านไม่ได้`,
-        'ถ้าไม่ใช่คุณ ให้เข้าสู่ระบบด้วย passkey หรือ Google แล้วตรวจหน้าความปลอดภัยทันที'],
+        'ถ้าไม่ใช่คุณ ให้เข้าสู่ระบบด้วย passkey แล้วตรวจหน้าความปลอดภัยทันที'],
       link, cta,
     });
   },
