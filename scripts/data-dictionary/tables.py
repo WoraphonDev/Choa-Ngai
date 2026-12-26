@@ -1506,7 +1506,7 @@ table('pay', 'fee_refund_sends', 'การคืนเงิน 1 ก้อน 
        F('booking_id', 'uuid', '', 'FK', True, 'การจองที่ต้องคืน: การจองที่จ่าย หรือการจองที่ย้ายร้านต่อมาจากนั้น · Null = เงินที่จับคู่กับการจองไม่ได้', ref='booking.bookings'),
        F('fee_refund_id', 'uuid', '', 'FK', True, 'คำตัดสินว่าต้องคืนเมื่อยกเลิก · Null = คืนด้วยเหตุอื่น เช่น จ่ายซ้ำหรือเงินมาช้า', ref='booking.fee_refunds'),
        F('part_refund_id', 'uuid', '', 'FK', True, 'ส่วนต่างที่คืนเพราะเปลี่ยนวันแล้วค่าจองถูกลง (0143) · Null = คืนด้วยเหตุอื่น · รายการที่ลองใหม่ได้ค่านี้ตามรายการเดิมเสมอ · มีพร้อม fee_refund_id ไม่ได้', ref='booking.fee_part_refunds'),
-       F('debt_id', 'uuid', '', '', False, 'หนี้เรื่องไหน (0145) ฐานข้อมูลใส่ให้เสมอ: fee_refund_id หรือ part_refund_id หรือเลขของรายการแรก · รายการที่ลองใหม่ได้ค่าของรายการเดิม · 2 รายการเป็นหนี้เดียวกันเมื่อค่านี้เท่ากันเท่านั้น'),
+       F('debt_id', 'uuid', '', '', False, 'หนี้เรื่องไหน (0145) ฐานข้อมูลใส่ให้เสมอ: fee_refund_id หรือ part_refund_id หรือเลขของรายการแรก · รายการที่ลองใหม่ได้ค่าของรายการเดิม · 2 รายการเป็นหนี้เดียวกันเมื่อค่านี้เท่ากันเท่านั้น · คืนนอกกติกาที่กลายเป็นส่วนหนึ่งของการคืนเต็มยังใช้ค่าเดิม (0153)'),
        F('retry_of', 'uuid', '', 'FK', True, 'ลองใหม่แทนรายการไหนที่ล้มเหลว', ref='pay.fee_refund_sends'),
        F('reason', 'text', '', '', False, 'คืนเพราะอะไร เป็นรหัส เช่น cancelled, late, duplicate, dates_lower', check="reason ~ '^[a-z_]{3,40}$'"),
        F('amount', 'bigint', '', '', False, 'ยอดที่คืน (สตางค์) มากกว่า 0 เสมอ', check='amount > 0', money=True),
@@ -1662,6 +1662,16 @@ table('pay', 'payout_nudges', 'อีเมลขอให้ลูกค้า�
       footer=None, uniques=[('booking_id', 'since', 'step')],
       status='มีแล้ว (migration 0148)', rls=False, since='0148_hand_transfers', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger payout_nudges_1_guard')
+
+table('pay', 'charge_disputes', 'ธนาคารดึงเงินกลับเพราะลูกค้าโต้แย้ง ครั้งละ 1 แถว (0153) · ฐานข้อมูลเพิ่มเองเมื่อ pay.fee_charges.disputes มีรายการใหม่ · รายงานนับวันที่เรารู้ จึงไม่เปลี่ยนย้อนหลัง · ลูกค้าและร้านอ่านไม่ได้',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('fee_charge_id', 'uuid', '', 'FK', False, 'เงินที่เข้าก้อนไหน', ref='pay.fee_charges'),
+       F('mark', 'text', '', '', False, 'เลข|เวลา|ยอด ตามบัญชีของผู้ให้บริการ เหมือนใน fee_charges.disputes'),
+       F('amount', 'bigint', '', '', False, 'ยอดที่ถูกดึงกลับ (สตางค์) รวมทุกครั้งไม่เกินยอดของก้อน', check='amount >= 0', money=True),
+       F('heard_at', 'timestamptz', '', '', False, 'เรารู้เมื่อไร', default='clock_timestamp()')],
+      footer='log', uniques=[('fee_charge_id', 'mark')],
+      status='มีแล้ว (migration 0153)', rls=False, since='0153_off_rule_refunds', manual=True,
+      note='แก้และลบไม่ได้ · เขียนโดย trigger pay.dispute_heard เท่านั้น')
 
 table('pay', 'refund_pauses', 'การพักส่งเงินคืนชั่วคราว 1 แถวต่อโหมด (0122) · ผู้ให้บริการไม่รับหรือไม่ตอบ 3 ก้อนติดกัน เช่น ยอดคงเหลือไม่พอ = พักทั้งหมด แล้วลองทีละรายการ · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
@@ -1829,6 +1839,7 @@ ACCESS = {
     'pay.payout_accounts': dict(grant='none'),
     'pay.hand_approvals': dict(grant='none'),
     'pay.hand_transfers': dict(grant='none'),
+    'pay.charge_disputes': dict(grant='none'),
     'pay.payout_nudges': dict(grant='none'),
     'pay.fee_refund_sends': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
     **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'approval_asks', 'money_checks', 'book_runs', 'book_diffs', 'team_alerts', 'runner_beats', 'provider_transactions')},

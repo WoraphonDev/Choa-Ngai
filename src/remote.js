@@ -256,6 +256,8 @@ export const bookingOf = (b, { shop = false } = {}) => ({
     total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate, payHere: !!b.dateChange.payHere, linked: !!b.dateChange.linked,
     freeUntilNow: b.dateChange.freeUntilNow } : null,
   refundAt: b.feeRefund?.sent != null ? { sent: baht(b.feeRefund.sent), going: baht(b.feeRefund.going), held: baht(b.feeRefund.held), hand: baht(b.feeRefund.hand || 0), handed: baht(b.feeRefund.handed || 0), pretend: baht(b.feeRefund.pretend || 0) } : null,   // where it is by now (0122); null: only pretended
+  /* given back by the team though the rules did not ask for it, once it is agreed (0153): the same shape as refundAt */
+  feeGiven: b.feeGiven ? { amount: baht(b.feeGiven.amount), sent: baht(b.feeGiven.sent), going: baht(b.feeGiven.going), held: baht(b.feeGiven.held), hand: baht(b.feeGiven.hand || 0), handed: baht(b.feeGiven.handed || 0) } : null,
   feeRefund: b.feeRefund ? baht(b.feeRefund.amount) : null,   // cancelled after the booking fee was paid: what is owed back, 0 for none
   feeParts: (b.feePartRefunds || []).map((x) => ({ amount: baht(x.amount), sent: baht(x.sent), going: baht(x.going), held: baht(x.held), hand: baht(x.hand || 0), handed: baht(x.handed || 0) })),
   /* a refund the team transfers itself, and the account it goes to: the last 4 (0148) */

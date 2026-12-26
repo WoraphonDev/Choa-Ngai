@@ -28,7 +28,7 @@ import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
 import { settled, tellDates } from '../pay-settled.js';
 import { MY_BOOKINGS, noteBy, offNote } from '../../../note.js';
-import { SAYS, backNote, factsOf, goPay, handSays, handTime, howLine, moneyBox, nextLook, notOpened, offLine, partRefundTime, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, givenSays, goPay, handSays, handTime, howLine, moneyBox, nextLook, notOpened, offLine, partRefundTime, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -65,8 +65,8 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
   ${!d.simulate && d.payHere && new Date(d.freeUntilNow) > new Date() ? refundTime() : ''}
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
 
-/** what became of the booking fee of a booking that ended */
-const refundSays = (b) => (b.feeRefund == null ? '' : b.feeRefund && b.refundAt ? refundLine(b.refundAt) : b.feeRefund ? T('คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));
+/** what became of the booking fee of a booking that ended: one thing, said once */
+const refundSays = (b) => (b.feeGiven ? givenSays(b.feeGiven) : b.feeRefund == null ? '' : b.feeRefund && b.refundAt ? refundLine(b.refundAt) : b.feeRefund ? T('คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));
 
 /** new dates that made the booking fee less (0143): what of the difference went back to the card, each time by itself. What is paid above is without it */
 const partBack = (b) => (b.feeParts || []).map(refundLine).filter(Boolean).map((x) => `<p class="cn-small" data-partback>${T('ส่วนต่างค่าจองจากการเปลี่ยนวัน')}: ${x}</p>`).join('');
@@ -203,8 +203,9 @@ const tripPage = {
     ${fresh ? `<div class="cn-done" data-rise><span class="cn-done__tick">${icon('check')}</span><div><b>${T('ขอบคุณ คุณ{name}! การจองของคุณได้รับการยืนยันแล้ว', { name: esc(b.guest.first) })}</b>
       <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: baht(b.payNow) })}` : b.feePaid ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(b.feePaid) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
     <div data-moneybox>${moneyBox(b.feeMoney)}</div>
-    ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} ${b.movedTo ? ` · ${T('ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่')}` : b.fee || b.feeRefund == null ? ` · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}` : ''}${b.feeRefund != null ? ` · ${refundSays(b)}` : ''}</span></div>` : ''}
-    ${b.status === 'noshow' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('ร้านแจ้งว่าคุณไม่ได้มารับรถ')}</b> ${T('รถของการจองนี้กลับไปให้คนอื่นจองแล้ว ถ้าคิดว่าไม่ถูกต้อง ส่งข้อความถึงร้านได้')}${b.feeRefund != null ? ` · ${refundSays(b)}` : ''}</span></div>` : ''}
+    ${b.feeGiven && !['cancelled', 'noshow'].includes(b.status) ? `<div class="cn-warnbox" data-given>${icon('wallet')}<span>${givenSays(b.feeGiven)}</span></div>` : ''}
+    ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} ${b.movedTo ? ` · ${T('ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่')}` : b.fee || b.feeRefund == null ? ` · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}` : ''}${refundSays(b) && ` · ${refundSays(b)}`}</span></div>` : ''}
+    ${b.status === 'noshow' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('ร้านแจ้งว่าคุณไม่ได้มารับรถ')}</b> ${T('รถของการจองนี้กลับไปให้คนอื่นจองแล้ว ถ้าคิดว่าไม่ถูกต้อง ส่งข้อความถึงร้านได้')}${refundSays(b) && ` · ${refundSays(b)}`}</span></div>` : ''}
     ${payoutBox(b.payout)}
     ${overbookingOf(b) ? `<div id="cn-ob" data-rise></div>${overbookingOf(b).late ? `<section class="gk-card cn-alts" data-rise><h2 class="cn-h3">${T('ร้านอื่นที่มีรถว่างวันเดียวกัน')}</h2>
       <p class="cn-muted">${T('{dates} · ย้ายไปร้านใหม่ไม่เสียค่าจองเพิ่ม จ่ายค่าเช่าตามราคาร้านใหม่', { dates: `${dShort(b.from)} – ${dShort(b.to)}` })}</p><div class="cn-alts__list" data-alts><p class="cn-loading">${T('กำลังหาร้านที่มีรถว่าง…')}</p></div></section>` : ''}` : ''}
