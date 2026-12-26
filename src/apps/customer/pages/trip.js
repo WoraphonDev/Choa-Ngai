@@ -28,7 +28,7 @@ import { errorText } from '../../../error-words.js';
 import { askAgain, keepAsking, lookAgain, lost } from '../../../lost.js';
 import { settled, tellDates } from '../pay-settled.js';
 import { MY_BOOKINGS, noteBy, offNote } from '../../../note.js';
-import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, notOpened, offLine, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, notOpened, offLine, partRefundTime, phaseOf, refundLine, refundTime, slowWords, waiting } from '../pay-state.js';
 import { api } from '../../../remote.js';
 import { mayAskTax } from '../../../data/tax-invoice.js';
 import { openTaxDoc } from '../../../tax-doc.js';
@@ -677,7 +677,7 @@ function changeDates(b, shop, anchor, done, cancel) {
         sum.innerHTML = v.minDays ? `<p class="cn-warnline">${icon('alert')}${T('ร้านให้เช่าอย่างน้อย {minDays} วันในช่วงนี้', { minDays: Number(v.minDays) })}</p>` : v.closed ? `<p class="cn-warnline">${icon('alert')}${esc(closedText(v.closed))}</p>` : v.short ? `<p class="cn-warnline">${icon('alert')}${T('{model} ไม่ว่างในช่วง {from} – {to}', { model: esc(MODELS[v.short]?.name ?? v.short), from: dShort(next.from), to: dShort(next.to) })}</p>`
           : `<p><b>${dShort(next.from)} – ${dShort(next.to)}</b> · ${daysText(rentalDays(next.from, next.to, next.pick, next.drop))}</p>${v.keep ? '' : `<p>${T('ยอดรวมใหม่')} <b>${baht(pays)}</b>${v.same ? '' : diff ? ` <span class="${diff > 0 ? 'is-up' : 'is-down'}">(${diff > 0 ? T('เพิ่ม') : T('ลด')} ${baht(Math.abs(diff))})</span>` : T(' (เท่าเดิม)')}</p>`}${v.same || !v.paid || v.keep ? '' : `<p>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} <b>${baht(v.total)}</b></p>`}${v.same || !v.paid ? '' : v.keep ? `<p>${T('ค่าจองของวันใหม่น้อยกว่าที่จ่ายแล้ว เลือกได้ 2 ทาง')}</p><div data-ways></div>` : v.back
             /* paid by card: the difference goes back to it, and there is nothing to choose (0143) */
-            ? `<p data-newfee>${T('ค่าจองใหม่')} <b>${bahtExact(v.newFee)}</b> <span class="cn-muted">${T('จ่ายไว้แล้ว {paid}', { paid: bahtExact(v.paid) })}</span></p><p data-back><b>${T('คืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(v.back) })}</b></p>${refundTime({ sure: true })}` : v.lower
+            ? `<p data-newfee>${T('ค่าจองใหม่')} <b>${bahtExact(v.newFee)}</b> <span class="cn-muted">${T('จ่ายไว้แล้ว {paid}', { paid: bahtExact(v.paid) })}</span></p><p data-back><b>${T('คืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(v.back) })}</b></p>${partRefundTime()}` : v.lower
             /* the part that was not paid by card cannot be given back by itself: what to do instead, and what that risks */
             ? `<p class="cn-warnline">${icon('alert')}<span>${T('ค่าจองของวันใหม่น้อยกว่า {paid} ที่จ่ายแล้ว จึงแก้การจองเดิมไม่ได้ ให้ยกเลิก (ค่าจองต้องคืนเต็มจำนวน) แล้วจองใหม่', { paid: bahtExact(v.paid) })} <b>${T('รถคันนี้อาจมีคนอื่นจองไปก่อน และราคาอาจเปลี่ยน')}</b></span></p>`
             : v.due ? `<p>${T('ส่วนต่างค่าจองที่ต้องจ่าย')} <b>${bahtExact(v.due)}</b></p><p class="cn-muted cn-small">${T('มีเวลาจ่ายไม่เกิน {n} นาที ระหว่างนั้นการจองเดิมยังอยู่ครบ', { n: SETTINGS['booking.hold_minutes'] })}</p>`

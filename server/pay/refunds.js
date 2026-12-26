@@ -236,7 +236,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
         await tx`select pg_advisory_xact_lock(hashtextextended('refund-told:' || ${u.feeRefundId ?? u.partRefundId ?? u.id}, 0))`;
         await tx`select pay.lock_money(array(select id from pay.fee_refund_sends where status = 'succeeded' and told_at is null and ${these(tx)}))`;
         const rows = await tx`update pay.fee_refund_sends set told_at = clock_timestamp() where status = 'succeeded' and told_at is null and ${these(tx)} returning amount`;
-        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0) });
+        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0), part: !!u.partRefundId });
         return rows.length;
       }));
       if (did) onQueued();

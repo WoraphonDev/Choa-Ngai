@@ -48,11 +48,12 @@ END $$;
 COMMENT ON FUNCTION pay.paid_for(uuid) IS 'ค่าจองที่จ่ายไว้มาจากไหนบ้าง: การจองที่ต่อกันมา สิ่งที่จ่ายให้ ส่วนต่างสุทธิหลังก้อนแรก และยอดจำลอง (0143)';
 
 /* คืน p_amount เข้าบัตรจากก้อนไหนเท่าไร ใหม่ก่อน · ไม่พอทั้งยอด = ไม่มีแถว
-   ก้อนที่โต้แย้งกับธนาคารหรือรอคนตรวจไม่นับ · จ่ายมานานเกินไปยังนับ เพราะทีมงานโอนให้ · ยอดที่เหลือทุกก้อนต้องตรงกับที่จ่ายสุทธิ ไม่ตรง = ไม่คืนเอง */
+   ก้อนที่โต้แย้งกับธนาคาร รอคนตรวจ หรือผู้ให้บริการไม่มีในบัญชี (เรื่อง not_there ที่ค้างอยู่) ไม่นับ · จ่ายมานานเกินไปยังนับ เพราะทีมงานโอนให้ · ยอดที่เหลือทุกก้อนต้องตรงกับที่จ่ายสุทธิ ไม่ตรง = ไม่คืนเอง */
 CREATE FUNCTION pay.card_parts(p_booking uuid, p_amount bigint) RETURNS TABLE (fee_charge_id uuid, amount bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   WITH p AS (SELECT * FROM pay.paid_for(p_booking)),
-  c AS (SELECT x.id, x.paid_at, x.method, x.amount - x.refund_amount AS left_over, x.charged_back_at IS NULL AND x.disputes = '{}' AS sound FROM pay.fee_charges x, p WHERE x.target_id = ANY (p.targets) AND x.outcome = 'applied'),
+  c AS (SELECT x.id, x.paid_at, x.method, x.amount - x.refund_amount AS left_over, x.charged_back_at IS NULL AND x.disputes = '{}'
+             AND NOT EXISTS (SELECT 1 FROM pay.book_diffs q WHERE q.fee_charge_id = x.id AND q.kind = 'not_there' AND q.type = 'PAYMENT' AND q.resolved_at IS NULL) AS sound FROM pay.fee_charges x, p WHERE x.target_id = ANY (p.targets) AND x.outcome = 'applied'),
   cards AS (SELECT c.id, c.left_over, coalesce(sum(c.left_over) OVER (ORDER BY c.paid_at DESC, c.id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS before FROM c WHERE c.method = 'CARD' AND c.sound AND c.left_over > 0)
   SELECT cards.id, least(cards.left_over, p_amount - cards.before)::bigint FROM cards, p
    WHERE p_amount > 0 AND cards.before < p_amount AND (SELECT sum(left_over) FROM cards) >= p_amount
@@ -124,206 +125,63 @@ COMMENT ON FUNCTION pay.part_kept() IS 'ส่วนต่างที่จด�
 CREATE CONSTRAINT TRIGGER fee_part_refunds_planned AFTER INSERT ON booking.fee_part_refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pay.part_kept();
 CREATE CONSTRAINT TRIGGER fee_refund_sends_part_kept AFTER INSERT OR UPDATE OF status ON pay.fee_refund_sends DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.part_refund_id IS NOT NULL) EXECUTE FUNCTION pay.part_kept();
 
--- ---------- 3) ----------
-
-/* เหมือน 0126 และรายการคืนของส่วนต่าง: ของการจองเดียวกัน รวมไม่เกินส่วนต่างนั้น · ลองใหม่ = ของส่วนต่างเดิมเสมอ */
-CREATE OR REPLACE FUNCTION pay.refund_rules() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+-- ---------- 3) และ 4) ----------
+/* แก้บนฉบับที่ใช้อยู่ ไม่เขียนทับทั้งตัว ของที่ไฟล์ก่อนหน้าเพิ่มไว้จึงยังอยู่ · ไม่เจอข้อความที่คาดไว้พอดี 1 แห่ง = หยุดทั้งไฟล์ */
+DO $do$
 DECLARE
-  c pay.fee_charges; r pay.fee_refund_sends; v_from uuid; v_ours boolean; v_owed bigint;
+  f record; d text; n text;
 BEGIN
-  IF num_nonnulls(NEW.authorised_via, NEW.first_sent_at, NEW.provider_refund_id, NEW.finished_at, NEW.queued_at) > 0 THEN RAISE EXCEPTION 'money_first_status' USING ERRCODE = '42501'; END IF;
-  PERFORM pay.lock_money('{}', array_remove(ARRAY[NEW.fee_refund_id], NULL), ARRAY[NEW.fee_charge_id], array_remove(ARRAY[NEW.booking_id], NULL));
-  SELECT * INTO c FROM pay.fee_charges WHERE id = NEW.fee_charge_id;
-  IF c.outcome IN ('pending', 'review') THEN RAISE EXCEPTION 'charge_undecided' USING ERRCODE = '23514'; END IF;
-  IF c.charged_back_at IS NOT NULL AND NEW.stop_reason IS DISTINCT FROM 'disputed' AND NEW.disputes_ok IS NULL THEN RAISE EXCEPTION 'charged_back' USING ERRCODE = '23514'; END IF;
-  SELECT l.booking_id INTO v_from FROM pay.fee_links l WHERE l.id = c.link_id;
-  v_ours := CASE WHEN v_from IS NULL THEN NEW.booking_id IS NULL ELSE EXISTS (
-    WITH RECURSIVE line AS (SELECT v_from AS id UNION SELECT b.moved_to_booking_id FROM line JOIN booking.bookings b ON b.id = line.id WHERE b.moved_to_booking_id IS NOT NULL)
-    SELECT 1 FROM line WHERE line.id = NEW.booking_id) END;
-  IF NOT v_ours THEN
-    RAISE EXCEPTION 'refund_other_booking' USING ERRCODE = '23514';
-  END IF;
-  IF NEW.retry_of IS NOT NULL THEN
-    SELECT * INTO r FROM pay.fee_refund_sends WHERE id = NEW.retry_of;
-    NEW.part_refund_id := r.part_refund_id;
-    IF r.status IS NULL OR r.status NOT IN ('failed', 'cancelled') OR (r.fee_charge_id, r.amount, r.reason) IS DISTINCT FROM (NEW.fee_charge_id, NEW.amount, NEW.reason)
-       OR r.booking_id IS DISTINCT FROM NEW.booking_id OR r.fee_refund_id IS DISTINCT FROM NEW.fee_refund_id THEN RAISE EXCEPTION 'refund_retry' USING ERRCODE = '23514'; END IF;
-  END IF;
-  IF NEW.fee_refund_id IS NOT NULL THEN
-    SELECT f.amount INTO v_owed FROM booking.fee_refunds f WHERE f.id = NEW.fee_refund_id AND f.booking_id = NEW.booking_id;
-    IF v_owed IS NULL OR v_owed < NEW.amount + (SELECT coalesce(sum(s.amount), 0) FROM pay.fee_refund_sends s WHERE s.fee_refund_id = NEW.fee_refund_id AND s.status NOT IN ('failed', 'cancelled')) THEN
-      RAISE EXCEPTION 'refund_over_owed' USING ERRCODE = '23514';
-    END IF;
-  END IF;
-  IF NEW.part_refund_id IS NOT NULL THEN
+  FOR f IN SELECT * FROM (VALUES
+    /* รายการคืนของส่วนต่าง: ของการจองเดียวกัน รวมไม่เกินส่วนต่างนั้น · ลองใหม่ = ของส่วนต่างเดิมเสมอ */
+    (1, 'pay.refund_rules()', $a$    IF r.status IS NULL OR r.status NOT IN$a$, $a$    NEW.part_refund_id := r.part_refund_id;
+    IF r.status IS NULL OR r.status NOT IN$a$),
+    (2, 'pay.refund_rules()', $a$  UPDATE pay.fee_charges SET refund_amount$a$, $a$  IF NEW.part_refund_id IS NOT NULL THEN
     SELECT p.amount INTO v_owed FROM booking.fee_part_refunds p WHERE p.id = NEW.part_refund_id AND p.booking_id = NEW.booking_id;
     IF v_owed IS NULL OR v_owed < NEW.amount + (SELECT coalesce(sum(s.amount), 0) FROM pay.fee_refund_sends s WHERE s.part_refund_id = NEW.part_refund_id AND s.status NOT IN ('failed', 'cancelled')) THEN
       RAISE EXCEPTION 'refund_over_owed' USING ERRCODE = '23514';
     END IF;
   END IF;
-  UPDATE pay.fee_charges SET refund_amount = refund_amount + NEW.amount WHERE id = NEW.fee_charge_id;
-  RETURN NEW;
-END $$;
-
-/* เหมือน 0126 แต่วางเฉพาะยอดที่เหลือของแต่ละก้อน หลังหักส่วนต่างที่คืนตอนเปลี่ยนวัน · คืนไปด้วยเหตุอื่น หรือยอดรวมไม่ตรง ยังหยุดให้คนหาสาเหตุ */
-CREATE OR REPLACE FUNCTION pay.plan_refund(p_refund uuid) RETURNS text
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
-DECLARE
-  r booking.fee_refunds; c pay.fee_charges; v_targets uuid[]; v_back bigint; v_pretend bigint; v_real bigint := 0; v_state text := 'planned';
-BEGIN
-  SELECT * INTO r FROM booking.fee_refunds WHERE id = p_refund;
-  IF r.id IS NULL THEN RETURN NULL; END IF;
-  SELECT state INTO v_state FROM pay.fee_refund_plans WHERE fee_refund_id = p_refund;
-  IF FOUND THEN RETURN v_state; END IF;
-  SELECT p.targets INTO v_targets FROM pay.paid_for(r.booking_id) p;
-  PERFORM pay.lock_money('{}', ARRAY[p_refund], ARRAY(SELECT x.id FROM pay.fee_charges x WHERE x.target_id = ANY (v_targets) AND x.outcome = 'applied'));   -- การจองจบแล้ว ไม่มีก้อนใหม่ที่ใช้กับการจองนี้ได้อีก
-  SELECT state INTO v_state FROM pay.fee_refund_plans WHERE fee_refund_id = p_refund;
-  IF FOUND THEN RETURN v_state; END IF;
-  v_state := 'planned';
-  SELECT p.pretend INTO v_pretend FROM pay.paid_for(r.booking_id) p;
-  FOR c IN SELECT * FROM pay.fee_charges WHERE target_id = ANY (v_targets) AND outcome = 'applied' ORDER BY id LOOP
-    SELECT coalesce(sum(s.amount), 0) INTO v_back FROM pay.fee_refund_sends s WHERE s.fee_charge_id = c.id AND s.part_refund_id IS NOT NULL AND s.status NOT IN ('failed', 'cancelled');
+  UPDATE pay.fee_charges SET refund_amount$a$),
+    /* วางเฉพาะยอดที่เหลือของแต่ละก้อน หลังหักส่วนต่างที่คืนตอนเปลี่ยนวัน · คืนไปด้วยเหตุอื่น หรือยอดรวมไม่ตรง ยังหยุดให้คนหาสาเหตุ */
+    (3, 'pay.plan_refund(uuid)', $a$  SELECT * INTO f FROM booking.booking_fees WHERE booking_id = r.booking_id;
+  SELECT coalesce(sum(due_amount), 0), coalesce(sum(due_amount) FILTER (WHERE paid_via = 'simulated'), 0) INTO v_later, v_pretend FROM booking.date_changes WHERE booking_id = ANY (v_line) AND status = 'paid';
+  IF f.paid_via = 'simulated' THEN v_pretend := v_pretend + f.paid_amount - v_later; END IF;   -- ก้อนแรก = ที่จ่ายรวม ลบส่วนต่างที่จ่ายทีหลัง
+$a$, $a$  SELECT p.pretend INTO v_pretend FROM pay.paid_for(r.booking_id) p;
+$a$),
+    (4, 'pay.plan_refund(uuid)', $a$  WITH RECURSIVE line AS (SELECT r.booking_id AS id UNION SELECT b.id FROM line JOIN booking.bookings b ON b.moved_to_booking_id = line.id) SELECT array_agg(id) INTO v_line FROM line;
+  v_targets := v_line || ARRAY(SELECT id FROM booking.date_changes WHERE booking_id = ANY (v_line));
+$a$, $a$  SELECT p.targets INTO v_targets FROM pay.paid_for(r.booking_id) p;
+$a$),
+    (5, 'pay.plan_refund(uuid)', $a$f booking.booking_fees; c pay.fee_charges; v_line uuid[]; v_targets uuid[]; v_later bigint; v_pretend$a$, $a$c pay.fee_charges; v_targets uuid[]; v_back bigint; v_pretend$a$),
+    (6, 'pay.plan_refund(uuid)', $a$    v_real := v_real + c.amount;
+    IF c.refund_amount <> 0 THEN$a$, $a$    SELECT coalesce(sum(s.amount), 0) INTO v_back FROM pay.fee_refund_sends s WHERE s.fee_charge_id = c.id AND s.part_refund_id IS NOT NULL AND s.status NOT IN ('failed', 'cancelled');
     v_real := v_real + c.amount - c.refund_amount;
-    IF c.refund_amount <> v_back THEN v_state := 'amount'; END IF;
-  END LOOP;
-  IF v_state = 'planned' AND (v_pretend < 0 OR v_real + v_pretend <> r.amount) THEN v_state := 'amount'; END IF;
-  INSERT INTO pay.fee_refund_plans (fee_refund_id, state, real_amount, simulated_amount) VALUES (p_refund, v_state, v_real, greatest(v_pretend, 0));
-  IF v_state = 'planned' THEN
-    INSERT INTO pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, fee_refund_id, reason, amount, stop_reason)
-    SELECT x.provider, x.mode, x.id, r.booking_id, r.id, 'cancelled', x.amount - x.refund_amount, CASE WHEN x.charged_back_at IS NOT NULL THEN 'disputed' END FROM pay.fee_charges x WHERE x.target_id = ANY (v_targets) AND x.outcome = 'applied' AND x.refund_amount < x.amount ORDER BY x.id;
-  ELSE
-    INSERT INTO sys.audit_log (action, entity_type, entity_id, risk, after, reason, program_name)
-    VALUES ('payment.refund_not_planned', 'booking.fee_refunds', r.id::text, 'risky', jsonb_build_object('why', v_state, 'owed', r.amount, 'real', v_real, 'simulated', v_pretend, 'booking', (SELECT ref_no FROM booking.bookings WHERE id = r.booking_id),
-              'payments', (SELECT jsonb_agg(jsonb_build_object('amount', x.amount, 'refunded', x.refund_amount, 'at', x.paid_at) ORDER BY x.id) FROM pay.fee_charges x WHERE x.target_id = ANY (v_targets) AND x.outcome = 'applied')),
-            'ยอดเงินที่เข้าไม่ตรงกับยอดที่ต้องคืน ระบบไม่ส่งคืนเอง ต้องหาสาเหตุในสมุดบัญชีก่อน', 'worker:payments');
-  END IF;
-  RETURN v_state;
-END $$;
-
-/* เหมือน 0121 บวกส่วนต่างที่คืนไปแล้วกลับเข้ายอดของก้อนแรก */
-CREATE OR REPLACE FUNCTION pay.paid_for_real() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
-DECLARE
-  v_ok boolean;
-BEGIN
-  IF TG_TABLE_NAME = 'date_changes' THEN
-    SELECT EXISTS (SELECT 1 FROM pay.fee_charges c WHERE c.target_id = d.id AND c.outcome = 'applied' AND c.amount = d.due_amount AND c.provider = d.paid_via) INTO v_ok
-      FROM booking.date_changes d WHERE d.id = NEW.id AND d.paid_via <> 'simulated';
-  ELSE
-    WITH RECURSIVE line AS (SELECT NEW.booking_id AS id UNION SELECT b.id FROM line JOIN booking.bookings b ON b.moved_to_booking_id = line.id)
-    SELECT EXISTS (SELECT 1 FROM pay.fee_charges c JOIN line ON c.target_id = line.id WHERE c.outcome = 'applied' AND c.provider = f.paid_via
-                    AND c.amount = f.paid_amount - coalesce((SELECT sum(d.due_amount) FROM booking.date_changes d JOIN line l ON d.booking_id = l.id WHERE d.status = 'paid'), 0)
-                                 + coalesce((SELECT sum(p.amount) FROM booking.fee_part_refunds p JOIN line l ON p.booking_id = l.id), 0)) INTO v_ok
-      FROM booking.booking_fees f WHERE f.booking_id = NEW.booking_id AND f.paid_via <> 'simulated';
-  END IF;
-  IF v_ok IS FALSE THEN RAISE EXCEPTION 'paid_without_money' USING ERRCODE = '23514', DETAIL = TG_TABLE_NAME; END IF;
-  RETURN NULL;
-END $$;
-
-/* เหมือน 0124 แต่ส่วนต่างของการเปลี่ยนวันไม่ใช่เงินที่ไม่ได้ใช้กับการจอง (ลูกค้าเห็นผ่าน pay.part_state) */
-CREATE OR REPLACE FUNCTION pay.fee_money(p_booking uuid) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
-DECLARE
-  v_checking boolean; v_out bigint; v_done bigint; v_held bigint;
-BEGIN
-  IF app.shop_id() IS NOT NULL OR NOT EXISTS (SELECT 1 FROM booking.bookings WHERE id = p_booking AND customer_id = app.user_id()) THEN RETURN NULL; END IF;
-  SELECT coalesce(bool_or(c.outcome IN ('pending', 'review') OR (c.id IS NULL AND l.status NOT IN ('creating', 'open', 'failed') AND (l.answered_at IS NULL OR l.answered_at < l.expires_at)
-           AND CASE WHEN l.change_id IS NULL THEN b.status <> 'awaiting_payment' AND f.paid_at IS NULL ELSE d.status NOT IN ('awaiting_payment', 'paid') END)), false) INTO v_checking
-    FROM pay.fee_links l JOIN booking.bookings b ON b.id = l.booking_id LEFT JOIN booking.booking_fees f ON f.booking_id = b.id LEFT JOIN booking.date_changes d ON d.id = l.change_id LEFT JOIN pay.fee_charges c ON c.link_id = l.id
-   WHERE l.booking_id = p_booking;
-  SELECT coalesce(sum(amount) FILTER (WHERE status NOT IN ('succeeded', 'failed', 'cancelled')), 0), coalesce(sum(amount) FILTER (WHERE status = 'succeeded'), 0) INTO v_out, v_done
-    FROM pay.fee_refund_sends WHERE booking_id = p_booking AND fee_refund_id IS NULL AND part_refund_id IS NULL AND stop_reason IS DISTINCT FROM 'closed';
-  IF NOT v_checking AND v_out + v_done = 0 THEN RETURN NULL; END IF;
-  SELECT coalesce(sum(amount), 0) INTO v_held FROM pay.refund_items WHERE booking_id = p_booking AND fee_refund_id IS NULL AND part_refund_id IS NULL AND state = 'stuck' AND reason <> 'review';
-  RETURN jsonb_build_object('checking', v_checking, 'returning', v_out, 'returned', v_done, 'held', v_held);
-END $$;
-
-/* เหมือน 0126 แต่ก้อนเดียวกันมีได้หลายหนี้ที่ยอดเท่ากัน: เลขของส่วนต่างครั้งก่อนไม่ใช่คำตอบของรายการนี้ */
-CREATE OR REPLACE FUNCTION pay.refund_found(p_check uuid) RETURNS text
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
-DECLARE
-  k pay.money_checks; s pay.fee_refund_sends; x pay.fee_refund_sends; v_id uuid;
-BEGIN
-  SELECT * INTO k FROM pay.money_checks WHERE id = p_check;
-  s := pay.hold_send(k.send_id);
-  IF k.number IS NULL OR s.status IN ('succeeded', 'failed', 'cancelled', 'manual') OR NOT (s.status = 'unknown' OR s.stop_reason IS NOT DISTINCT FROM 'mismatch') THEN RETURN 'changed'; END IF;
-  SELECT * INTO x FROM pay.fee_refund_sends WHERE provider = s.provider AND mode = s.mode AND provider_refund_id = k.number AND id <> s.id;
-  IF x.id IS NOT NULL THEN   -- รายการก่อนหน้าของก้อนเดียวกันที่ระบบคิดว่าไม่ผ่าน คืนไปแล้วจริง
-    IF x.status <> 'failed' OR (x.fee_charge_id, x.amount, x.fee_refund_id, x.part_refund_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.fee_refund_id, s.part_refund_id) THEN RETURN 'used'; END IF;
-    IF s.status IN ('planned', 'needs_approval', 'ready') THEN UPDATE pay.fee_refund_sends SET status = 'cancelled', stop_reason = NULL WHERE id = s.id; ELSE UPDATE pay.fee_refund_sends SET status = 'failed', fail_reason = 'told', stop_reason = NULL WHERE id = s.id; END IF;
-    UPDATE pay.fee_refund_sends SET status = 'succeeded' WHERE id = x.id;
-    RETURN 'found';
-  END IF;
-  IF s.status IN ('sent', 'unknown') AND (s.provider_refund_id IS NULL OR s.provider_refund_id = k.number) THEN
-    UPDATE pay.fee_refund_sends SET status = 'succeeded', provider_refund_id = k.number, stop_reason = NULL, last_error = NULL WHERE id = s.id;
-    RETURN 'found';
-  END IF;
-  IF s.status IN ('planned', 'needs_approval', 'ready') THEN UPDATE pay.fee_refund_sends SET status = 'cancelled', stop_reason = NULL WHERE id = s.id; ELSE UPDATE pay.fee_refund_sends SET status = 'failed', fail_reason = 'told', stop_reason = NULL WHERE id = s.id; END IF;
-  INSERT INTO pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, fee_refund_id, retry_of, reason, amount, disputes_ok) VALUES (s.provider, s.mode, s.fee_charge_id, s.booking_id, s.fee_refund_id, s.id, s.reason, s.amount, coalesce(s.disputes_ok, '{}')) RETURNING id INTO v_id;
-  UPDATE pay.fee_refund_sends SET status = 'succeeded', provider_refund_id = k.number, authorised_via = 'outside', authorised_at = clock_timestamp() WHERE id = v_id;
-  RETURN 'found';
-END $$;
-
-/* เหมือน 0124 แต่การคืนอื่นของก้อนเดียวกันที่เรารู้จักและไปถึงผู้ให้บริการแล้ว ไม่ใช่เหตุให้สงสัยว่ารายการนี้คืนไปแล้ว */
-CREATE OR REPLACE FUNCTION pay.not_refunded(p_send uuid, p_check uuid, p_reason text) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
-DECLARE
-  s pay.fee_refund_sends; k jsonb; v_id uuid;
-BEGIN
-  PERFORM pay.deciding(p_reason); s := pay.hold_send(p_send);
-  IF s.status IN ('succeeded', 'failed', 'cancelled', 'manual') OR NOT (s.status = 'unknown' OR s.stop_reason IS NOT DISTINCT FROM 'mismatch') THEN PERFORM pay.no('not_waiting'); END IF;
-  k := pay.fresh_check(p_check, p_send);
-  IF (k ->> 'unread')::int > 0 OR NOT (k ->> 'seen')::boolean THEN PERFORM pay.no('check_unclear'); END IF;
-  IF EXISTS (SELECT 1 FROM jsonb_array_elements(k -> 'refunds') x WHERE x ->> 'status' IS DISTINCT FROM 'FAILED'
+    IF c.refund_amount <> v_back THEN$a$),
+    (7, 'pay.plan_refund(uuid)', $a$r.id, 'cancelled', x.amount, CASE$a$, $a$r.id, 'cancelled', x.amount - x.refund_amount, CASE$a$),
+    (8, 'pay.plan_refund(uuid)', $a$AND x.outcome = 'applied' ORDER BY x.id;$a$, $a$AND x.outcome = 'applied' AND x.refund_amount < x.amount ORDER BY x.id;$a$),
+    /* บวกส่วนต่างที่คืนไปแล้วกลับเข้ายอดของก้อนแรก */
+    (9, 'pay.paid_for_real()', $a$WHERE d.status = 'paid'), 0)) INTO v_ok$a$, $a$WHERE d.status = 'paid'), 0)
+                                 + coalesce((SELECT sum(p.amount) FROM booking.fee_part_refunds p JOIN line l ON p.booking_id = l.id), 0)) INTO v_ok$a$),
+    /* ส่วนต่างของการเปลี่ยนวันไม่ใช่เงินที่ไม่ได้ใช้กับการจอง (ลูกค้าเห็นผ่าน pay.part_state) */
+    (10, 'pay.fee_money(uuid)', $a$WHERE booking_id = p_booking AND fee_refund_id IS NULL AND stop_reason$a$, $a$WHERE booking_id = p_booking AND fee_refund_id IS NULL AND part_refund_id IS NULL AND stop_reason$a$),
+    (11, 'pay.fee_money(uuid)', $a$WHERE booking_id = p_booking AND fee_refund_id IS NULL AND state$a$, $a$WHERE booking_id = p_booking AND fee_refund_id IS NULL AND part_refund_id IS NULL AND state$a$),
+    /* ก้อนเดียวกันมีได้หลายหนี้ที่ยอดเท่ากัน: เลขของส่วนต่างครั้งก่อนไม่ใช่คำตอบของรายการนี้ */
+    (12, 'pay.refund_found(uuid)', $a$(x.fee_charge_id, x.amount, x.fee_refund_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.fee_refund_id)$a$, $a$(x.fee_charge_id, x.amount, x.fee_refund_id, x.part_refund_id) IS DISTINCT FROM (s.fee_charge_id, s.amount, s.fee_refund_id, s.part_refund_id)$a$),
+    /* การคืนอื่นของก้อนเดียวกันที่เรารู้จักและไปถึงผู้ให้บริการแล้ว ไม่ใช่เหตุให้สงสัยว่ารายการนี้คืนไปแล้ว */
+    (13, 'pay.not_refunded(uuid, uuid, text)', $a$  IF jsonb_path_exists(k, '$.refunds[*] ? (@.status != "FAILED")') THEN$a$, $a$  IF EXISTS (SELECT 1 FROM jsonb_array_elements(k -> 'refunds') x WHERE x ->> 'status' IS DISTINCT FROM 'FAILED'
        AND NOT EXISTS (SELECT 1 FROM pay.fee_refund_sends o WHERE o.provider = s.provider AND o.mode = s.mode AND o.fee_charge_id = s.fee_charge_id AND o.id <> s.id AND o.provider_refund_id = x ->> 'id' AND o.status IN ('sent', 'succeeded')
-                        AND (o.fee_refund_id, o.part_refund_id) IS DISTINCT FROM (s.fee_refund_id, s.part_refund_id))) THEN PERFORM pay.no('refund_exists'); END IF;
-  v_id := pay.replace_send(s, 'not_refunded', p_reason); PERFORM pay.decided(v_id, 'not_refunded', p_reason);
-  RETURN v_id;
-END $$;
-
--- ---------- 4) ----------
-/* เหมือน 0126 เพิ่ม waiting: การคืนอีกรายการของก้อนเดียวกันอยู่ที่ผู้ให้บริการและยังไม่จบ · ที่ไม่รู้ผลแล้วไม่ต้องรอ เพราะรวมทุกรายการไม่เกินยอดที่เข้าอยู่แล้ว */
-CREATE OR REPLACE FUNCTION pay.begin_refund(p_send uuid, OUT step text, OUT attempt integer) RETURNS record
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
-DECLARE
-  c pay.fee_charges; s pay.fee_refund_sends;
-BEGIN
-  PERFORM pay.lock_money(ARRAY[p_send]);
-  SELECT * INTO c FROM pay.fee_charges WHERE id = (SELECT fee_charge_id FROM pay.fee_refund_sends WHERE id = p_send);
-  SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send FOR UPDATE;
-  IF s.id IS NULL OR s.status NOT IN ('planned', 'ready', 'sending') OR s.stop_reason IS NOT NULL OR s.needs_people IS NOT DISTINCT FROM 'close' THEN step := 'held'; RETURN; END IF;
-  IF s.status = 'sending' AND clock_timestamp() > s.first_sent_at + interval '11 hours' THEN
-    IF NOT s.doubt THEN PERFORM pay.refund_again(p_send, 'not_sent', NULL, s.attempts::int); step := 'again'; RETURN; END IF;
-    UPDATE pay.fee_refund_sends SET status = 'unknown' WHERE id = p_send;
-    step := 'unknown'; RETURN;
-  END IF;
-  IF pay.dispute_open(c.id, s.disputes_ok) THEN
-    UPDATE pay.fee_refund_sends SET stop_reason = 'disputed' WHERE id = p_send;
-    step := 'disputed'; RETURN;
-  END IF;
-  IF s.status <> 'sending' AND pay.too_old(c.paid_at) THEN
-    UPDATE pay.fee_refund_sends SET status = 'manual', stop_reason = 'over_days' WHERE id = p_send;
-    step := 'manual'; RETURN;
-  END IF;
-  PERFORM 1 FROM sys.settings WHERE key IN ('money.refund_day_cap', 'money.send_on') ORDER BY key FOR SHARE;
-  IF NOT pay.switch_on('money.send_on') THEN step := 'stopped'; RETURN; END IF;
-  IF EXISTS (SELECT 1 FROM pay.refund_pauses WHERE mode = s.mode AND paused_until > clock_timestamp()) THEN step := 'paused'; RETURN; END IF;
-  IF s.status <> 'sending' THEN
-    IF s.status = 'planned' AND s.needs_people IS NOT NULL
-       OR (s.status = 'ready' AND s.authorised_via <> 'cap' OR s.status = 'planned' AND EXISTS (SELECT 1 FROM pay.fee_refund_sends o WHERE o.id = s.retry_of AND o.status = 'failed' AND o.authorised_via <> 'cap')) AND NOT pay.still_approved(p_send) THEN
-      UPDATE pay.fee_refund_sends SET status = 'needs_approval', authorised_via = NULL, authorised_at = NULL, cap_day = NULL, queued_at = clock_timestamp() WHERE id = p_send;
-      step := 'needs_approval'; RETURN;
-    END IF;
-    IF EXISTS (SELECT 1 FROM pay.fee_refund_sends o WHERE o.fee_charge_id = c.id AND o.id <> s.id AND o.status IN ('sending', 'sent') AND o.stop_reason IS NULL) THEN step := 'waiting'; RETURN; END IF;
-    step := pay.reserve_refund(p_send);
-    IF step <> 'ready' THEN RETURN; END IF;
-    UPDATE pay.fee_refund_sends SET status = 'sending', doubt = true, attempts = attempts + 1, doubt_try = attempts + 1 WHERE id = p_send RETURNING attempts INTO attempt;
-    step := 'go'; RETURN;
-  END IF;
-  UPDATE pay.fee_refund_sends SET doubt = true, attempts = attempts + 1, doubt_try = coalesce(doubt_try, attempts + 1) WHERE id = p_send RETURNING attempts INTO attempt;
-  step := CASE WHEN s.doubt THEN 'go_doubt' ELSE 'go' END;
-END $$;
+                        AND (o.fee_refund_id, o.part_refund_id) IS DISTINCT FROM (s.fee_refund_id, s.part_refund_id))) THEN$a$),
+    /* waiting: การคืนอีกรายการของก้อนเดียวกันอยู่ที่ผู้ให้บริการและยังไม่จบ ผู้ให้บริการรับทีละรายการ · ที่ไม่รู้ผลแล้วไม่ต้องรอ เพราะรวมทุกรายการไม่เกินยอดที่เข้าอยู่แล้ว */
+    (14, 'pay.begin_refund(uuid)', $a$    step := pay.reserve_refund(p_send);$a$, $a$    IF EXISTS (SELECT 1 FROM pay.fee_refund_sends o WHERE o.fee_charge_id = c.id AND o.id <> s.id AND o.status IN ('sending', 'sent') AND o.stop_reason IS NULL) THEN step := 'waiting'; RETURN; END IF;
+    step := pay.reserve_refund(p_send);$a$)
+  ) AS x (no, name, was, now) ORDER BY no LOOP
+    d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
+    IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
+    EXECUTE n;
+  END LOOP;
+  /* view เขียนใหม่ทั้งตัว จึงต้องเป็นฉบับของ 0124 ที่ลอกมา */
+  IF md5(regexp_replace(pg_get_viewdef('pay.refund_items'::regclass), '\s', '', 'g')) <> 'cebed6904f875de648a3df7d95612cbe' THEN RAISE EXCEPTION 'pay.refund_items is not the one of 0124'; END IF;
+END $do$;
 
 /* เหมือน 0124 เพิ่มส่วนต่างของการเปลี่ยนวัน (part_refund_id) */
 CREATE OR REPLACE VIEW pay.refund_items AS

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { PART_REFUND_TIME, REFUND_TIME } from '../../src/data/refund-time.js';
 import { render } from '../messages.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
@@ -84,6 +85,13 @@ T('a payment they took back through their bank, or one a person has yet to look 
   /* what we have on the way and what came in no longer add up: nothing goes by itself */
   const d = await booked(4); await R.past((tx) => tx`update booking.booking_fees set paid_amount = 13000 where booking_id = ${d.id}`); assert.equal((await look(d, at(3))).refund, 0); await R.past((tx) => tx`update booking.booking_fees set paid_amount = 12000 where booking_id = ${d.id}`);
 });
+T('a payment that the provider does not have in its books is not there to be given back: the older one instead, or none, until it is found', async () => {
+  const gone = async (id) => { const [c] = await w.owner`select id from pay.fee_charges where charge_id = ${id}`, [r] = await w.owner`insert into pay.book_diffs (provider, mode, kind, about, type, ours, fee_charge_id, last_run_id) select 'beam', 'mock', 'not_there', ${id}, 'PAYMENT', amount, id, (select id from pay.book_runs order by created_at desc limit 1) from pay.fee_charges where id = ${c.id} returning id`; return r.id; };
+  if (!(await w.owner`select 1 from pay.book_runs limit 1`).length) await w.owner`insert into pay.book_runs (provider, mode, day) values ('beam', 'mock', '2020-01-01')`;
+  const b = await booked(4), diff = await gone(b.chargeId), p = await look(b, at(3)); assert.deepEqual([p.available, p.refund], [false, 0]); assert.equal((await change(b, at(3))).json.error, 'fee_lower'); assert.deepEqual([(await row(b)).paidAmount, await R.states(b)], [12000, []], 'the fee is not made less for money that would wait for good');
+  await w.owner`update pay.book_diffs set resolved_at = clock_timestamp() where id = ${diff}`; assert.equal((await look(b, at(3))).refund, 3000);
+  const c = await booked(3), late = await longer(c, at(5)), other = await gone(late); await changed(c, at(3)); await all(c, late); assert.deepEqual([await R.out(c.chargeId), await R.out(late)], [6000, 0]); await w.owner`update pay.book_diffs set resolved_at = clock_timestamp() where id = ${other}`;
+});
 T('moved to another shop first: back only when the dates make it less, and then what is really too much', async () => {
   /* 4 days at 250 paid 120, moved to 150 a day: worked out at 70, nothing back. New dates as dear: still nothing. Fewer: all of what is too much */
   const b = await move(await booked(4), 150); assert.deepEqual([(await row(b)).paidAmount, (await look(b, at(4, 40))).refund], [12000, 0]); await changed(b, at(4, 40)); assert.equal((await parts(b)).length, 0);
@@ -139,6 +147,9 @@ T('the traveller’s email and bell say the new fee and what is on its way; sent
   assert.match(th, /ค่าจอง: วันใหม่ ฿90 เรากำลังคืนส่วนต่าง ฿30 เข้าบัตรที่คุณจ่าย/); assert.match(th, /฿1,120 → ฿840 \(ลด ฿280\)/); assert.match(en, /฿90 for the new dates\. We are refunding the ฿30 difference to the card you paid with/);
   assert.ok((await R.bells(b)).some((x) => /ค่าจองใหม่ ฿90 กำลังคืน ฿30 เข้าบัตร$/.test(x))); await all(b);
   const [s] = await R.told(b); assert.match(render(s.eventType, s.payload, SITE).text, /ส่งเงินคืน ฿30 เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ/); assert.equal((await R.bells(b)).filter((x) => x.includes('฿30 · ธนาคารกำลังดำเนินการ')).length, 1);
+  /* when they have it: what holds for a part, and nothing of PromptPay or of the day they paid; all of it, the words for all of it */
+  const says = (x, time, not) => { for (const lang of ['th', 'en']) { const text = render(x.eventType, { ...x.payload, lang }, SITE).text; assert.ok(text.includes(time[lang]), text); assert.ok(!text.includes(not[lang]), text); if (time === PART_REFUND_TIME) assert.doesNotMatch(text, /พร้อมเพย์: |PromptPay: |20:00/); } };
+  says(m, PART_REFUND_TIME, REFUND_TIME); says(s, PART_REFUND_TIME, REFUND_TIME); await R.cancel(b); await all(b); says((await R.told(b))[1], REFUND_TIME, PART_REFUND_TIME);
 });
 
 /* ---------- going out ---------- */
