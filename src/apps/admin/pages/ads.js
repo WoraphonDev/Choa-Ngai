@@ -113,7 +113,7 @@ export const sponsorsPage = {
         body: (`<form class="cn-cms__form" data-form novalidate>
           <div class="cn-cms__face" data-face>${face(s || { name: 'แบรนด์', color: '#f2542d', icon: 'sparkle' })}</div>
           <div class="cn-spimg" data-pics>${pics(s, ro)}</div>
-          ${isNew ? `<div class="cn-cms__two">${input('code', 'รหัส (ใช้ในลิงก์ #/sponsors/รหัส)', '', 'pattern="[a-z][a-z0-9-]{1,39}" maxlength="40" placeholder="เช่น saferide"')}
+          ${isNew ? `<div class="cn-cms__two">${input('code', 'รหัส (ใช้ในลิงก์ #/sponsors/รหัส)', '', 'pattern="[a-z][a-z0-9\\-]{1,39}" maxlength="40" placeholder="เช่น saferide"')}
             ${input('name', 'ชื่อแบรนด์', '', 'maxlength="60" data-live')}</div>` : input('name', 'ชื่อแบรนด์', s.name, `maxlength="60" data-live ${dis}`)}
           <div class="cn-cms__three">${C.field('ระดับ', C.select(TIERS, s?.tier || 'gold', `name="tier" ${dis}`))}
             ${C.field('หมวดข้อเสนอ', C.select(liveCats.map((c) => [c.code, c.name]), s?.categoryCode || liveCats[0]?.code, `name="categoryCode" ${dis}`))}

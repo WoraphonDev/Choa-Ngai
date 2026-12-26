@@ -70,7 +70,7 @@ const askHTML = (s, last) => `<form class="gk-card cn-setup__card" data-ask nova
   ${last?.status === 'rejected' ? `<p class="cn-busy">${icon('info')}<span><b>${T('คำขอล่าสุดยังไม่ผ่าน')}</b> ${esc(last.staffNote || '')}</span></p>` : ''}
   <div class="cn-form__2">
     ${field(T('ชื่อร้าน (ไทย)'), inp('nameTh', s.nameTh, 'required minlength="2" maxlength="150"'))}
-    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,()\\-]{1,149}"'))}
+    ${field(T('ชื่อร้าน (อังกฤษ)'), inp('nameEn', s.nameEn, 'required maxlength="150" pattern="[A-Za-z0-9][A-Za-z0-9 \'&amp;.,\\(\\)\\-]{1,149}"'))}
     ${field(T('ย่าน'), inp('areaName', s.areaName, 'required minlength="2" maxlength="100"'))}
   </div>
   ${field(T('ที่อยู่ ({city})', { city: esc(cityOf(s)) }), inp('address', s.address, `minlength="5" maxlength="500" placeholder="${T('บ้านเลขที่ ถนน ซอย ตำบล')}"`))}

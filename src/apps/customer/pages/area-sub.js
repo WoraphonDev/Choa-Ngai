@@ -160,7 +160,7 @@ function page(place, g, sub, f, l) {
   const others = [...g.districts, ...g.places].filter((x) => x.slug !== sub.slug);
   const faq = faqOf(sub, f, l);
   return `
-    ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
+    ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนหน้านี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
     <section class="cn-arealead" lang="${hl}">
       ${f.shops.length ? `<p class="cn-arealead__answer">${esc(fill(district ? w.districtLead : w.placeLead, v))}</p>` : ''}
       ${!district ? `<small class="cn-muted">${icon('info')} ${esc(fill(w.straight, v))}</small>` : ''}

@@ -2,12 +2,14 @@
    box opens by the button that was just used (a popover; on phones the kit's sheet), the person confirms with a
    passkey or a 6-digit code, and the same request is sent again. Nothing scrolls or changes page.
    A confirmation is a fresh sign-in of the same account; it holds for 10 minutes. An account with the authenticator app
-   (always on the shop site's own address, unless it has only a passkey) types its number, or a backup code, after the code. */
+   (always on the shop site's own address, unless it has only a passkey) types its number, or a backup code, after the code.
+   The back office takes no code alone: reauth-ways.js says what each account is offered there. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { popover, modal, toast, config } from '@gecko-ui-kit/overlays';
 import { api, onReauth } from './remote.js';
-import { authClient } from './login.js';
+import { authClient, mountSignIn } from './login.js';
+import { waysOf } from './reauth-ways.js';
 import { store } from './store.js';
 import { T } from './i18n.js';
 
@@ -72,8 +74,10 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
   const me = store.me?.()?.user || (await api('/me').catch(() => ({}))).user;
   if (!me) return false;
   const m = await methodsOf();
-  const passkey = !!(m.passkey && window.PublicKeyCredential);
-  const via = backOffice() && !m.dev ? null : me.email ? { kind: 'email', to: me.email, shown: mask(me.email) } : me.phone ? { kind: 'phone', to: me.phone, shown: maskPhone(me.phone) } : null;
+  const admin = backOffice(), [keys, now] = admin ? await Promise.all(['/auth/passkey/list-user-passkeys', '/auth/get-session'].map((p) => api(p).catch(() => null))) : [];
+  const ways = waysOf({ admin, canPasskey: !!(m.passkey && window.PublicKeyCredential), passkeys: Array.isArray(keys) ? keys.length : null, app: !!now?.user?.twoFactorEnabled, email: me.email, phone: me.phone });
+  const passkey = ways.passkey;
+  const via = ways.code === 'email' ? { kind: 'email', to: me.email, shown: mask(me.email) } : ways.code === 'phone' ? { kind: 'phone', to: me.phone, shown: maskPhone(me.phone) } : null;
 
   return new Promise((resolve) => {
     let settled = false, layer = null, half = false;   // half: the code was right and the app's number is next. The old session has ended by then
@@ -89,6 +93,10 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         ${via ? (passkey
           ? `<p class="cn-reauth__alt">${T('ไม่มี passkey?')} ${C.btn(via.kind === 'email' ? T('รับรหัสทางอีเมล') : T('รับรหัสทาง SMS'), { variant: 'ghost', size: 'sm', attrs: 'data-send' })}</p>`
           : C.btn(T('ส่งรหัสไปที่ {to}', { to: C.esc(via.shown) }), { variant: 'primary', icon: via.kind === 'email' ? 'mail' : 'phone', block: true, attrs: 'data-send' })) : ''}
+        ${via && ways.second ? '<p class="cn-reauth__alt">แล้วใส่เลขจากแอป Authenticator หรือรหัสสำรอง</p>' : ''}
+        ${ways.again ? `<p class="cn-reauth__alt">${passkey ? 'ใช้ passkey บนเครื่องนี้ไม่ได้?' : 'บัญชีนี้ยังไม่มี passkey หรือแอป Authenticator ให้เข้าสู่ระบบใหม่ แล้วจะกลับมาหน้านี้'}</p>
+          ${C.btn('เข้าสู่ระบบใหม่', { variant: passkey ? '' : 'primary', block: true, icon: 'lock', attrs: 'data-again' })}
+          ${passkey ? '' : '<p class="cn-reauth__alt">แนะนำให้เพิ่ม passkey ที่เมนูชื่อของคุณ ครั้งต่อไปจะยืนยันได้ในกล่องนี้โดยไม่ต้องออกจากหน้า</p>'}` : ''}
       </div>
       <form data-step="code" hidden novalidate>
         <p class="cn-reauth__sub" data-sent></p>
@@ -102,7 +110,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         ${C.input({ a: 'name="second" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" required aria-label="' + T('เลข 6 หลักจากแอป หรือรหัสสำรอง') + '"' })}
         ${C.btn(T('ยืนยัน'), { variant: 'primary', type: 'submit', block: true })}
       </form>
-      <p class="cn-reauth__note">${T('ยืนยันครั้งเดียว ทำงานเสี่ยงอื่นต่อได้อีก 10 นาที')}</p>
+      <p class="cn-reauth__note" ${passkey || via ? '' : 'hidden'}>${T('ยืนยันครั้งเดียว ทำงานเสี่ยงอื่นต่อได้อีก 10 นาที')}</p>
     </div>`;
 
     const mount = (el) => {
@@ -118,8 +126,14 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         const b = e.currentTarget; busy(b, true);
         const r = await (await authClient()).signIn.passkey().catch((err) => ({ error: err }));
         busy(b, false);
-        if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(T('ใช้ passkey ไม่สำเร็จ ลองรับรหัสแทน'), { warn: true }); return; }
+        if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(via ? T('ใช้ passkey ไม่สำเร็จ ลองรับรหัสแทน') : T('ใช้ passkey ไม่สำเร็จ'), { warn: true }); return; }
         await same();
+      });
+      /* the whole sign-in over the page, as when the back office's 12 hours are up (apps/admin/lib.js): it comes back to this very page */
+      el.querySelector('[data-again]')?.addEventListener('click', () => {
+        done(false);
+        modal({ title: 'เข้าสู่ระบบใหม่', sub: 'แล้วกลับมาทำงานต่อที่หน้านี้', body: C.raw('<div data-form><p class="cn-loading">กำลังโหลด…</p></div>'),
+          onMount: (box) => mountSignIn(box.querySelector('[data-form]'), { next: location.hash || '#/overview', admin: true }) });
       });
       const send = async (b) => {
         busy(b, true);
@@ -153,6 +167,9 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
             half = true; form.hidden = true; two.hidden = false;
             two.querySelector('[data-two-say]').textContent = r.twoFactorMethods?.includes('totp') === false ? T('ใส่รหัสสำรองที่เก็บไว้ หรือปิดกล่องนี้แล้วเข้าใหม่ด้วย passkey') : T('ใส่เลข 6 หลักจากแอป หรือรหัสสำรอง');
             two.elements.second.focus(); return;
+          }
+          if (ways.second) {   // the app was turned off meanwhile: this session is by a code alone, which the back office does not take
+            toast('บัญชีนี้ปิดแอป Authenticator แล้ว เข้าสู่ระบบใหม่', { warn: true }); half = true; done(false); return;
           }
           await same();
         } catch { busy(b, false); M.shake(form.elements.code); toast(T('รหัสไม่ถูกต้องหรือหมดอายุ'), { warn: true }); }

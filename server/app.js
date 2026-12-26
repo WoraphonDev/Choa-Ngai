@@ -8,7 +8,7 @@ import { applicationRoutes } from './routes/applications.js';
 import { mountBookingPaymentWebhook } from './routes/booking-payment-webhook.js';
 import { customerRoutes } from './routes/customer.js';
 import { mountFeePayments } from './routes/fee-payment.js';
-import { mountPayLinks } from './routes/pay-link.js';
+import { mountPayBack, mountPayLinks } from './routes/pay-link.js';
 import { mountPaymentWebhook } from './pay/webhook.js';
 import { partnerRoutes } from './routes/partner.js';
 import { pmsWebhook } from './routes/partner-pms.js';
@@ -30,7 +30,7 @@ import { CLIENT_IP_HEADER, clientIp } from './lib/client-ip.js';
 
 export function createApp({ sql, worker = null, pms = null, auth, devLogin = false, siteUrl, onQueued = () => {}, log = console, template = pageTemplate(), rates = {}, storage = storageFromEnv(),
   partner = null, partnerAuth = null,   // the shop site on its own address, with its own sign-in (lib/partner-site.js)
-  pay = null, money = null,   // the payment provider and what is done about its payments with nobody waiting (server/pay/)
+  pay = null, money = null, pretend = null,   // the payment provider and what is done about its payments with nobody waiting (server/pay/) · pretend: the pretend provider's own pages, on a developer's machine
   env = process.env, stripeFetch, origins = ownOrigins({ siteUrl, env }) }) {
   const app = new Hono();
   const production = env.NODE_ENV === 'production', partnerUrl = partner?.origin;
@@ -67,7 +67,9 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   app.route('/api', meRoutes(sql, worker, auth, { devLogin, siteUrl, partnerUrl }));
   app.route('/api', customerRoutes(sql, { onQueued, storage, siteUrl, env, stripeFetch, pay: money && pay }));
   if (worker) mountFeePayments(app, { sql, worker, env, onQueued });   // paying the booking fee: a test machine only pretends
-  mountPayLinks(app, { sql, worker, env, pay, money });   // and at the provider
+  mountPayLinks(app, { sql, worker, env, pay, money, ...(pretend && { urlOf: pretend.urlOf }) });   // and at the provider
+  mountPayBack(app);
+  pretend?.mount(app);
   app.route('/api', taxInvoiceRoutes(sql, { storage, onQueued }));   // the full tax invoice a traveller asks a shop for (0082)
   app.route('/api', accountRoutes(sql, worker));
   app.route('/api', applicationRoutes(sql, { storage }));   // papers a shop sends with its application (0021): private storage only

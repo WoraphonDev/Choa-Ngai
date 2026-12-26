@@ -58,6 +58,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     settings, balance, outbox, requests,
     /** what the page of the link offers and asks for */
     page: (linkId) => { const l = links.get(linkId); return { status: statusOf(l), amount: l.order.netAmount, methods: waysOf(l), asksPhone: l.collectPhoneNumber, asksAddress: l.collectDeliveryAddress, back: l.redirectUrl ?? null, cancel: l.cancelUrl ?? null }; },
+    label: (linkId) => { const l = links.get(linkId); return { about: l.order.description ?? '', until: l.expiresAt }; },
     pay(linkId, { method = 'CARD', succeeds = true, leave = false, refundEnds = null } = {}) {
       const l = links.get(linkId);
       if (statusOf(l) !== 'ACTIVE') throw new Error(`the link is ${statusOf(l)}`);

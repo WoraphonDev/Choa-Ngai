@@ -48,7 +48,13 @@ const LABEL = {
 const labelOf = (a) => LABEL[a] || (actionLabel(a) !== a ? actionLabel(a) : a);
 const FIELD = { status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
   cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'กำหนดคืน', days: 'จำนวนวัน',
-  event: 'ชนิดของเรื่อง', why: 'อ่านไม่ออกที่', mode: 'โหมด', bodySha256: 'แฮชของเนื้อหา', resourceStatus: 'สถานะที่แจ้ง', referenceId: 'เลขอ้างอิงของเรา', sourceId: 'เลขลิงก์' };
+  why: 'อ่านไม่ออกที่', mode: 'โหมด', bodySha256: 'แฮชของเนื้อหา', resourceStatus: 'สถานะที่แจ้ง', referenceId: 'เลขอ้างอิงของเรา', sourceId: 'เลขลิงก์',
+  nameTh: 'ชื่อไทย', nameEn: 'ชื่ออังกฤษ', titleTh: 'หัวข้อไทย', titleEn: 'หัวข้ออังกฤษ', title: 'หัวข้อ', areaName: 'ย่าน', address: 'ที่อยู่', lat: 'ละติจูด', lng: 'ลองจิจูด', email: 'อีเมล', language: 'ภาษา',
+  amount: 'ยอดเงิน', total: 'ยอดรวม', deposit: 'มัดจำ', depositPerBike: 'มัดจำต่อคัน', dueAt: 'กำหนดจ่าย', issuedOn: 'วันที่ออก', docNo: 'เลขเอกสาร', from: 'จาก', to: 'ถึง', pickAt: 'เวลารับ', openTime: 'เวลาเปิด', closeTime: 'เวลาปิด',
+  role: 'บทบาท', model: 'รุ่นรถ', plate: 'ทะเบียน', kind: 'ชนิด', code: 'รหัส', note: 'บันทึก', remark: 'หมายเหตุ', services: 'บริการ', rules: 'กฎของร้าน', plans: 'แพ็กเกจราคา', week: 'เวลาแต่ละวัน', deals: 'ราคาเช่ายาว',
+  risky: 'รายการเสี่ยง', hidden: 'ซ่อน', archived: 'เอาออก', active: 'เปิดใช้', on: 'เปิด', enabled: 'เปิดใช้', channel: 'ช่องทาง', event: 'เรื่อง', source: 'ที่มา', refNo: 'เลขการจอง', bookingRef: 'เลขการจอง', ref: 'เลขอ้างอิง',
+  cannotSupply: 'จัดรถให้ไม่ได้', pmsStatus: 'สถานะ PMS', reviewNote: 'เหตุผลที่ส่งกลับ', decision: 'ผลการตรวจ', pinChecked: 'ตรวจ PIN', handover: 'บันทึกส่งมอบ', signInMethod: 'วิธีเข้าสู่ระบบ', twoFactor: 'ยืนยันสองขั้น', passkeys: 'จำนวน passkey',
+  blocked: 'บล็อก', shops: 'จำนวนร้าน', settings: 'ค่าที่ตั้ง', width: 'กว้าง', height: 'สูง', photo: 'รูป', bid: 'ราคาต่อคลิก', dailyBudget: 'งบต่อวัน', minDays: 'จำนวนวันขั้นต่ำ', openRequested: 'ขอเปิดร้าน' };
 const bkk = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const n = (x) => Number(x || 0).toLocaleString('th-TH');
@@ -64,7 +70,8 @@ const show = (v) => {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v)) return `${day(v)} ${hhmm(v)}`;
   return String(v);
 };
-const changesOf = (a) => [...new Set([...Object.keys(a.before || {}), ...Object.keys(a.after || {})])]
+/* a shop's request to change its details keeps all of them as they were, and only what was asked for after: the rest did not change */
+export const changesOf = (a) => [...new Set([...(/^shop\.change_(approve|reject)$/.test(a.action) ? [] : Object.keys(a.before || {})), ...Object.keys(a.after || {})])]
   .filter((k) => JSON.stringify(a.before?.[k] ?? null) !== JSON.stringify(a.after?.[k] ?? null));
 /* the line next to the action: what it was about */
 const summaryOf = (a) => {

@@ -1,7 +1,8 @@
 /* Paying the booking fee (#/booking-payment/<ref>): the bikes are held while the time on this page runs. The time left comes
    from the server and is counted here on the browser's own stopwatch, so a phone whose clock is wrong shows the same. When
    it runs out the server is asked again, and it alone says what the booking is.
-   On a test machine a button pretends the payment (server/routes/fee-payment.js); there is nothing real to pay with yet.
+   It is paid on the payment provider's own page, and what is said once they are back is the server's word (../pay-state.js). On a test
+   machine without one a button pretends the payment (server/routes/fee-payment.js).
    A booking from the older pay-online trial (Stripe) still opens its own status here (oldPayment). */
 import * as C from '@gecko-ui-kit/components';
 import { confirm, toast } from '@gecko-ui-kit/overlays';
@@ -13,13 +14,16 @@ import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
 import { feeRows } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
-import { askAgain, lost } from '../lost.js';
+import { askAgain, lost } from '../../../lost.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, waiting } from '../pay-state.js';
 
+const SLOW_END = 60_000;   // how long a booking that just ran out is still asked about from this page
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const atTh = (iso) => `${dShort(iso)} ${thaiClock(iso)}`;
 const left = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function heldHTML(d) {
+/** facts, phase: pay-state.js, of a booking that was given a way to pay at the provider */
+function heldHTML(d, { facts: known = null, phase = null } = {}) {
   const shop = (LANG === 'en' && d.shop.nameEn) || d.shop.nameTh, f = d.feePayment, bikes = d.items.map((i) => `${i.quantity} × ${esc(i.modelName)}`).join(', ');
   const facts = `<dl class="cn-kv">
       <div><dt>${T('หมายเลขการจอง')}</dt><dd class="cn-mono">${esc(d.refNo)}</dd></div>
@@ -32,26 +36,33 @@ function heldHTML(d) {
       </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
   const again = root || `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
+  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100 };
   if (d.status === 'awaiting_payment') {
+    const provider = !d.simulate, asking = provider && phase === 'checking', review = phase === 'review';
     return `<h2 class="cn-h3">${d.partOf ? T('จ่ายค่าจองของวันที่ต่อ') : T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>
-      <div class="cn-warnbox">${icon('clock')}<span><b>${T('เหลือเวลา')} <span class="cn-mono" data-left role="timer">${left(Math.ceil(f.leftSeconds))}</span></b>
+      ${provider && phase && (phase !== 'unpaid' || d.payHere) ? SAYS[phase](esc(thaiClock(f.expiresAt))) : ''}
+      <div class="cn-warnbox" ${review ? 'hidden' : ''}>${icon('clock')}<span><b>${T('เหลือเวลา')} <span class="cn-mono" data-left role="timer">${left(Math.ceil(f.leftSeconds))}</span></b>
         ${T('กันรถไว้ให้ถึง {time} น. ถ้าไม่จ่ายภายในเวลานี้ รถจะกลับไปให้คนอื่นจอง', { time: esc(thaiClock(f.expiresAt)) })}${d.partOf ? ` ${still}` : ''}</span></div>
       ${facts}
-      ${d.partOf ? `<p class="cn-warnline">${icon('alert')}<span>${T('จ่ายแล้ววันที่ต่อยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง แม้คืนรถก่อน')}</span></p><p class="cn-muted">${T('จ่ายแล้วใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อน ไม่มี PIN ใหม่')}</p>` : `<p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>`}
+      ${d.partOf ? `<p class="cn-warnline">${icon('alert')}<span>${T('จ่ายแล้ววันที่ต่อยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง แม้คืนรถก่อน')}</span></p><p class="cn-muted">${T('จ่ายแล้วใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อน ไม่มี PIN ใหม่')}</p>` : review ? '' : `<p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>`}
       <p class="cn-warnline cn-nofee" data-norefund ${d.noRefund ? '' : 'hidden'}>${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้าจ่ายแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></p>
+      ${provider && !review && d.payHere ? howLine() : ''}
       <div class="cn-book__next">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
-        : `<p class="cn-muted">${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}</p>`}
+        : review ? '' : d.payHere ? `${C.btn(T('จ่ายค่าจอง {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'card', attrs: `data-pay ${asking ? 'disabled' : ''}` })}` : offLine(linked)}
         ${C.btn(d.partOf ? T('ไม่ต่อแล้ว') : T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' })}</div>
       ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}
       <p data-payment-message role="alert"></p>`;
   }
+  const back = known?.review ? SAYS.review() : moneyBox(money, { asked: false });   // what became of money that came in, before anything else
   if (d.status === 'payment_expired') {
-    return `<div class="cn-warnbox is-bad">${icon('clock')}<span><b>${T('หมดเวลาจ่ายแล้ว')}</b> ${T('ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้')}${d.partOf ? ` ${still}` : ''}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
+    const may = d.partOf ? T('ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วต่อวันให้หรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้') : T('ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้');
+    return `${back}<div class="cn-warnbox is-bad">${icon('clock')}<span><b>${T('หมดเวลาจ่ายแล้ว')}</b> ${!linked ? T('ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้') : back ? T('ปล่อยรถที่กันไว้แล้ว') : `${T('ปล่อยรถที่กันไว้แล้ว')} ${may}`}${d.partOf ? ` ${still}` : ''}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
   }
   if (d.status === 'cancelled' && f.status === 'unpaid') {
-    return `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('การจองนี้ถูกยกเลิกแล้ว')}</b> ${T('ยังไม่ได้จ่ายค่าจอง จึงไม่มียอดที่ต้องคืน')}${d.partOf ? ` ${still}` : ''}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
+    return `${back}<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('การจองนี้ถูกยกเลิกแล้ว')}</b> ${!linked ? T('ยังไม่ได้จ่ายค่าจอง จึงไม่มียอดที่ต้องคืน') : back ? '' : T('ถ้าคุณจ่ายไปแล้ว เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก')}${d.partOf ? ` ${still}` : ''}</span></div>${facts}<div class="cn-book__next">${again}</div>`;
   }
-  return `<h2 class="cn-h3">${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(f.paidAmount / 100) })}</h2>${facts}<div class="cn-book__next"><a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf?.ref ?? d.refNo)}">${T('ดูการจอง')}</a></div>`;
+  const good = linked && !['cancelled', 'no_show'].includes(d.status) ? SAYS[d.partOf ? 'added' : known?.late ? 'late' : 'confirmed']() : '';
+  return `${good}${back}<h2 class="cn-h3">${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(f.paidAmount / 100) })}</h2>${facts}<div class="cn-book__next"><a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf?.ref ?? d.refNo)}">${T('ดูการจอง')}</a></div>`;
 }
 
 const oldPaymentHTML = (data, ref) => {
@@ -68,71 +79,108 @@ const oldPaymentHTML = (data, ref) => {
 
 export default {
   head: () => ({ title: T('จ่ายค่าจอง') }),
-  body: () => (needsLogin() ? loginGate(T('การจองนี้')) : `<section class="gk-card cn-setup__card" data-booking-payment><p class="cn-loading">${T('กำลังโหลด…')}</p></section>`),
+  body: (sub, app, route) => (needsLogin() ? loginGate(T('การจองนี้')) + backNote(route) : `<section class="gk-card cn-setup__card" data-booking-payment><p class="cn-loading">${T('กำลังโหลด…')}</p></section>`),
   mount(el, sub, app, route) {
     const id = route.params.id, ref = encodeURIComponent(id), out = el.querySelector('[data-booking-payment]');
     if (!out) return;
-    let open = true, tick = null, resync = null, busy = false, seen = null;
+    let open = true, tick = null, resync = null, busy = false, seen = null, unsure = '';   // unsure: 'pay' or 'cancel' was pressed and no answer came: the buttons stay off until the server says what it is
+    let drawn = '', last = null, began = performance.now(), facts = null, given = false, stayed = false;   // given: a way to pay was asked for on this page · stayed: and they never left it, so nothing was paid since
     const stop = () => { clearInterval(tick); clearTimeout(resync); tick = resync = null; };
     const say = (text) => { const m = out.querySelector('[data-payment-message]'); if (m) m.textContent = text; };
+    const draw = () => {
+      const d = last, linked = !!d.feePayment.linked && !d.simulate, phase = d.status !== 'awaiting_payment' || !linked ? null : stayed ? (facts?.review ? 'review' : null) : phaseOf(facts, performance.now() - began);
+      const key = JSON.stringify([d.status, phase, d.payHere, linked, d.feeMoney ?? null, !!facts?.review, !!facts?.late]);
+      if (drawn !== key) { drawn = key; out.innerHTML = heldHTML(d, { facts, phase }); }
+    };
     const load = async () => {
       let d;
       try { d = await api(`/bookings/${ref}/payment`); }
       catch (err) {
         if (!open) return;
         /* no answer: what is shown stays, the time keeps running, and it asks again */
-        if (seen) { resync = setTimeout(load, 5000); return; }
+        if (seen) { if (last && !unsure && !busy) draw(); resync = setTimeout(load, 5000); return; }
         stop();
-        out.innerHTML = err.status === 404 ? C.empty('search', T('ไม่พบการจองนี้'), '', `<a class="gk-btn gk-btn--primary" href="#/trips">${T('การจองของฉัน')}</a>`)
+        out.innerHTML = err.status === 404 ? C.empty('search', T('ไม่พบการจองนี้'), route.query.get('back') ? T('อาจเข้าสู่ระบบด้วยบัญชีอื่น ลองบัญชีที่ใช้จอง ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ') : '', `<a class="gk-btn gk-btn--primary" href="#/trips">${T('การจองของฉัน')}</a>`)
           : `<p>${T('โหลดสถานะการชำระเงินไม่สำเร็จ')}</p>${C.btn(T('ลองอีกครั้ง'), { attrs: 'data-refresh-payment' })}`;
         return;
       }
       if (!open) return;
       stop();
       if (!d.feePayment) { out.innerHTML = oldPaymentHTML(d, ref); return; }
-      const was = seen; seen = d.status;
-      if (was !== d.status) { out.innerHTML = heldHTML(d); if (was) store.refreshBooking(id).catch(() => {}); }   // the lists of this tab keep up
-      if (d.status !== 'awaiting_payment') return;
+      const f = d.feePayment, was = seen, asked = unsure, waits = d.status === 'awaiting_payment', linked = !!f.linked && !d.simulate; given ||= linked;
+      if (asked === 'pay') stayed = true;
+      /* given a way to pay: the money may be in. Asked about while the outcome is open, and only looked up once it is not */
+      if (linked) { const ms = performance.now() - began, x = await factsOf(id, { ask: waits || !!d.feeMoney?.checking || (d.status === 'payment_expired' && ms < SLOW_END) }); if (!open || busy) return; facts = x ?? facts; }
+      seen = d.status; unsure = ''; last = d;
+      if (asked === 'pay' && d.simulate && f.status === 'paid' && d.status === 'confirmed') { const b = await store.refreshBooking(id).catch(() => null); if (open) paidFor(b); return; }   // it went through
+      if (asked) drawn = '';
+      draw();
+      /* what this tab keeps (its lists, and the conversations, which show the shop's phone from now on) is as the server has it */
+      const kept = was && was !== 'gone' ? was : store.booking(id)?.apiStatus;
+      if ((kept && kept !== d.status) || (!was && linked && f.status === 'paid' && route.query.get('back'))) (linked && f.status === 'paid' ? store.feePaid : store.refreshBooking)(d.partOf?.ref ?? id).catch(() => {});
+      const ms = performance.now() - began, again = linked && (waits || d.feeMoney?.checking || d.status === 'payment_expired') ? nextLook(ms) : null;
+      if (!waits) { if (again) resync = setTimeout(load, again); return; }
+      if (asked === 'pay') say(T('ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง'));
       out.querySelector('[data-norefund]').hidden = !d.noRefund;   // the free time can end while this page is open
-      const end = performance.now() + d.feePayment.leftSeconds * 1000, box = out.querySelector('[data-left]');
+      const end = performance.now() + d.feePayment.leftSeconds * 1000;
       const paint = () => {
         const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));
-        box.textContent = left(s);
+        const box = out.querySelector('[data-left]'); if (box) box.textContent = left(s);   // looked for each time: the page may have been drawn again with no answer from the server
         if (s > 0) return;
         clearInterval(tick);
-        out.querySelectorAll('[data-simulate], [data-cancel-booking]').forEach((b) => { b.disabled = true; });
+        out.querySelectorAll('[data-simulate], [data-pay], [data-cancel-booking]').forEach((b) => { b.disabled = true; });
         resync = setTimeout(load, 300);   // the server's word on it
       };
       paint();
       if (d.feePayment.leftSeconds > 0) tick = setInterval(paint, 500);
-      resync ??= setTimeout(load, 30_000);   // a computer that slept stops its stopwatch: asked again now and then
+      resync ??= setTimeout(load, again ?? 30_000);   // a computer that slept stops its stopwatch: asked again now and then
     };
-    const back = () => { if (document.visibilityState === 'visible' && seen === 'awaiting_payment' && !busy) { clearTimeout(resync); load(); } };
-    document.addEventListener('visibilitychange', back);
+    const look = () => { began = performance.now(); stayed = false; clearTimeout(resync); load(); };   // looked at again: as if just opened
+    const back = () => { if (document.visibilityState === 'visible' && (seen === 'awaiting_payment' || given || !last) && !busy) { if (unsure) { clearTimeout(resync); load(); } else look(); } };
+    /* back by the browser's own button: some keep this page as it was left, on its way to the provider's */
+    const shown = (e) => { if (e.persisted) { busy = false; drawn = ''; look(); } };
+    document.addEventListener('visibilitychange', back); addEventListener('online', back); addEventListener('pageshow', shown);
+    const paidFor = (b) => { if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`); };
+    /* no answer yet: the server is asked again at once when the connection is back, else every few seconds */
+    const wait = (what) => { unsure = what; say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); };
     out.addEventListener('click', async (event) => {
       if (event.target.closest('[data-refresh-payment]')) { load(); return; }
       const pay = event.target.closest('[data-simulate]');
       if (pay) {
         busy = pay.disabled = true;
-        const paid = (b) => { if (open && b?.partOf) { app.go(`trips/${b.partOf.id}`); toast(T('จ่ายแล้ว คืนรถใหม่ {when} น.', { when: `${dShort(b.to)} ${b.drop}` }), { icon: 'check' }); } else if (open) app.go(`trips/${id}?new=1`); };
-        try { paid(await store.simulatePayment(id)); } catch (err) {
+        try { paidFor(await store.simulatePayment(id)); } catch (err) {
           if (!open) return;
           if (lost(err)) {
             const { now, done } = await askAgain(id, (b) => b.status !== 'awaiting_payment');
             if (!open) return;
-            if (done && now.status === 'confirmed') { paid(now); return; }
+            if (done && now.status === 'confirmed') { paidFor(now); return; }
             if (done) { load(); return; }
-            if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
+            if (!now) { wait('pay'); return; }
           }
-          if (err.status === 409) { seen = 'gone'; await load(); toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
+          if (err.status === 409) { seen = 'gone'; drawn = ''; await load(); toast(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); }
           else { pay.disabled = false; say(errorText(err) || T('จ่ายไม่สำเร็จ ลองอีกครั้ง')); }
         } finally { busy = false; }
+        return;
+      }
+      const go = event.target.closest('[data-pay]');
+      if (go) {
+        if (busy) return;
+        busy = given = true; clearTimeout(resync); const ready = waiting(go), stopped = () => { busy = false; ready(); }; say('');
+        try {
+          const how = await goPay({ id, still: () => open });
+          if (how === 'lost') { busy = false; go.removeAttribute('aria-busy'); out.querySelector('[data-cancel-booking]').disabled = true; wait('pay'); }   // the button stays off until the server answers
+          else if (how === 'slow') { stopped(); stayed = true; say(T('เตรียมหน้าจ่ายเงินนานกว่าปกติ กดจ่ายอีกครั้งได้ ไม่เกิดรายการซ้ำ')); resync = setTimeout(load, 5000); }
+          else if (how === 'gone') setTimeout(() => { if (open && busy) stopped(); }, 15_000);   // the provider's page never opened
+        } catch (err) {
+          if (!open) return;
+          stopped(); drawn = ''; await load(); say(errorText(err) || T('เปิดหน้าจ่ายเงินไม่ได้ ลองอีกครั้ง'));
+        }
         return;
       }
       const cancel = event.target.closest('[data-cancel-booking]');
       if (cancel) {
         const ok = await confirm({ title: T('ยกเลิกการจองนี้?'), anchor: cancel, danger: true, ok: T('ยกเลิกการจอง'), cancel: T('เก็บการจองไว้'),
-          body: T('ยังไม่มีการตัดเงิน รถจะกลับไปให้คนอื่นจองได้') });
+          body: given ? T('รถจะกลับไปให้คนอื่นจองได้ ถ้าคุณจ่ายไปแล้ว เราจะคืนเงินเต็มจำนวน') : T('ยังไม่มีการตัดเงิน รถจะกลับไปให้คนอื่นจองได้') });
         if (!ok || !open) return;
         const words = cancel.innerHTML; cancel.disabled = true; cancel.setAttribute('aria-busy', 'true'); cancel.textContent = T('กำลังยกเลิก…');   // at once: an answer that is lost takes seconds to find
         try {
@@ -145,7 +193,7 @@ export default {
             const { now, done } = await askAgain(id, (b) => b.status !== 'awaiting_payment');
             if (!open) return;
             if (done) { load(); return; }
-            if (!now) { say(T('ยังไม่ได้รับคำตอบ รายการอาจสำเร็จแล้ว ระบบกำลังตรวจให้ ยังไม่ต้องกดซ้ำ')); clearTimeout(resync); resync = setTimeout(load, 3000); return; }
+            if (!now) { wait('cancel'); return; }
           }
           say(err.code === 'payment_in_progress' ? T('การชำระเงินกำลังดำเนินการอยู่ ยกเลิกตอนนี้ไม่ได้ กรุณาตรวจสถานะอีกครั้ง') : T('ยกเลิกไม่สำเร็จ ลองอีกครั้ง'));
           cancel.disabled = false; cancel.removeAttribute('aria-busy'); cancel.innerHTML = words;
@@ -164,6 +212,6 @@ export default {
       }
     });
     load();
-    return () => { open = false; stop(); document.removeEventListener('visibilitychange', back); };
+    return () => { open = false; stop(); document.removeEventListener('visibilitychange', back); removeEventListener('online', back); removeEventListener('pageshow', shown); };
   },
 };

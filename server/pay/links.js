@@ -75,7 +75,7 @@ export function createLinks({ worker, pay, siteUrl, log = console }) {
     try { return await ask(link); } catch (e) { log.error?.('[payments] link:', codeOf(e)); return { state: 'preparing' }; }   // asked for, and not written down: the same again at its next turn. A code only: the database's own words may hold the row
   }
   async function ask(link) {
-    const { customerId, refNo } = await whose(link), back = `${siteUrl}/#/${link.kind === 'dates' ? 'trips' : 'booking-payment'}/${encodeURIComponent(refNo)}`;
+    const { customerId, refNo } = await whose(link), back = `${siteUrl}/pay/back/${encodeURIComponent(refNo)}${link.kind === 'dates' ? '/dates' : ''}`;   // routes/pay-link.js
     let made = null, wrong = null;
     try { made = await pay.createLink({ reference: link.id, key: link.idemKey, amount: link.amount, expiresAt: link.expiresAt, description: `${BRAND} ${refNo}`, returnUrl: back }); } catch (e) { wrong = e; }
     if (made?.url.length > 500) { made = null; wrong = { name: 'url_too_long' }; }   // more than its column holds
