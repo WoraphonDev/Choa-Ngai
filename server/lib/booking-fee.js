@@ -72,13 +72,13 @@ export async function feeOfBooking(tx, b) {
   const { full } = feeOf(row.baseAmount, termsOf(row));
   const { feeAmount: fee, vatAmount: vat, netAmount: net } = collected(row), shown = { fee, vat, net };
   const feePayment = feePaymentOf(b, row);   // paid, or how long there is to pay it (0088)
-  /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation. Owed: nothing has been sent */
+  /* cancelled after it was paid: what is owed back (0093), 0 for a late cancellation, and where it is (0122): sent, going, or held by the team. No state: it was only pretended */
   const ended = ['cancelled', 'no_show'].includes(b.status) && row.paidAt && !b.movedToBookingId;
-  const [back] = ended ? await tx`select amount from booking.fee_refunds where booking_id = ${b.id}` : [];
+  const [back] = ended ? await tx`select amount, pay.refund_state(${b.id}) as state from booking.fee_refunds where booking_id = ${b.id}` : [];
   const [{ money, linked }] = await tx`select pay.fee_money(${b.id}) as money, exists (select 1 from pay.fee_links where booking_id = ${b.id} and change_id is null and status <> 'failed') as linked`;   // money that came in and is not used for this booking (0121)
   if (linked && feePayment) feePayment.linked = true;   // they were given a way to pay: "nothing was charged" is not ours to say any more
   return { ...feeOut(b.totalAmount, { ...shown, full: shown.fee + full - row.feeAmount }, row.vatRegistered), ...(feePayment && { feePayment }), ...(money && { feeMoney: money }),
-    ...(ended && { feeRefund: { amount: back?.amount ?? 0 } }) };
+    ...(ended && { feeRefund: { amount: back?.amount ?? 0, ...back?.state } }) };
 }
 
 /** keep the fee of a booking just made (the traveller's own session) with why it is less ('repeat', 'extension' or null: one of them, so never

@@ -7,7 +7,7 @@
      beam.settle(chargeId)                what was left waiting is paid after all, however late
      beam.chargeback(chargeId)            they took it back through their bank
      beam.finishRefund(id, ok)            a refund ends; by itself it stays PENDING
-     beam.balance = satang                what refunds are taken from
+     beam.balance = satang                what refunds are taken from · beam.short = [status, code]: what it says when that is not enough
      beam.advance(ms)                     its clock
      beam.outbox, beam.take({ … })        the messages it would send: twice, out of order, lost, or with a false signature
      beam.trouble(kind, { on })           the next request goes wrong: see TROUBLE
@@ -21,13 +21,13 @@ const GROUPS = { card: ['CARD'], cardInstallments: ['CARD_INSTALLMENTS'], qrProm
   mobileBanking: ['KRUNGTHAI_NEXT', 'KRUNGSRI_APP', 'SCB_EASY'], buyNowPayLater: ['SPAY_LATER'] };
 const REFUNDS = ['CARD', 'CARD_INSTALLMENTS', 'QR_PROMPT_PAY', 'ALIPAY', 'WECHAT_PAY'];
 /* before: the request never got there · after: it was done, and the answer was lost · the rest: an answer that is no use */
-const TROUBLE = ['before', 'after', 'server_error', 'server_error_after', 'busy', 'strange_code', 'not_json', 'redirect', 'slow'];
+const TROUBLE = ['before', 'after', 'server_error', 'server_error_after', 'busy', 'strange_code', 'not_json', 'redirect', 'slow', 'bad_key', 'bad_request'];
 const id = (prefix) => `${prefix}${randomBytes(14).toString('hex')}`;
 
 export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
   /* made anew each time: there is no key to know, and none that looks like a real one */
   const settings = { merchantId: 'mock-merchant', apiKey: `mock-api-${randomBytes(12).toString('hex')}`, webhookKeys: [randomBytes(32).toString('base64')] };
-  let ahead = 0, trouble = null;
+  let ahead = 0, trouble = null, lasting = null;
   const now = () => clock() + ahead, iso = (t = now()) => new Date(t).toISOString();
   const links = new Map(), charges = new Map(), refunds = new Map(), transactions = [], keys = new Map(), outbox = [], requests = [];
   const answer = (status, body, headers = {}) => new Response(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -55,7 +55,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
   };
   const waysOf = (l) => Object.entries(GROUPS).filter(([g]) => (l.linkSettings ? l.linkSettings[g]?.isEnabled === true : true)).flatMap(([, m]) => m);
   const beam = {
-    settings, balance, outbox, requests,
+    settings, balance, outbox, requests, short: [422, 'MOCK_BALANCE_NOT_ENOUGH'],
     /** what the page of the link offers and asks for */
     page: (linkId) => { const l = links.get(linkId); return { status: statusOf(l), amount: l.order.netAmount, methods: waysOf(l), asksPhone: l.collectPhoneNumber, asksAddress: l.collectDeliveryAddress, back: l.redirectUrl ?? null, cancel: l.cancelUrl ?? null }; },
     label: (linkId) => { const l = links.get(linkId); return { about: l.order.description ?? '', until: l.expiresAt }; },
@@ -83,6 +83,18 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       r.status = ok ? 'SUCCEEDED' : 'FAILED'; r.transactionTime = r.updatedAt = iso();
       if (ok) { c.refunded += r.amount; links.get(c.sourceId).status = 'REFUNDED'; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); }
       else { r.failureCode = 'RE_PROCESSING_FAILED'; beam.balance += r.amount; say('refund.failed', r); }
+    },
+    refundsOf: (chargeId) => [...refunds.values()].filter((r) => r.chargeId === chargeId).map((r) => ({ ...r })),
+    /** every request of this kind goes wrong from now on (null: no more): as `trouble`, for longer */
+    always(kind, { on = '' } = {}) { if (kind && !TROUBLE.includes(kind)) throw new Error(`no such trouble: ${kind}`); lasting = kind && { kind, on }; },
+    /** the refunds still on their way, and since when */
+    waitingRefunds: () => [...refunds.values()].filter((r) => r.status === 'PENDING').map((r) => ({ refundId: r.refundId, since: Date.parse(r.createdAt) })),
+    /** a payment of before this memory began, with what was given back of it, as the site has it written down (page.js recall) */
+    recall({ linkId, reference, amount, about, chargeId, method, paidAt, refunds: back = [] }) {
+      if (!links.has(linkId)) links.set(linkId, { paymentLinkId: linkId, merchantId: settings.merchantId, url: `${PAY}/${settings.merchantId}/${linkId}`, status: 'PAID', order: { currency: 'THB', netAmount: amount, referenceId: reference, description: about }, linkSettings: null, expiresAt: null });
+      const at = new Date(paidAt).toISOString(), c = { chargeId, merchantId: settings.merchantId, referenceId: reference, status: 'SUCCEEDED', currency: 'THB', amount, source: 'PAYMENT_LINK', sourceId: linkId, transactionTime: at, paymentMethod: { paymentMethodType: method }, failureCode: '', createdAt: at, updatedAt: at, refunded: 0, refundEnds: null };
+      charges.set(chargeId, c); record('PAYMENT', chargeId, c, amount);
+      for (const r of back) { refunds.set(r.refundId, { refundId: r.refundId, chargeId, merchantId: settings.merchantId, referenceId: reference, amount: r.amount, currency: 'THB', status: r.status, failureCode: r.status === 'FAILED' ? 'RE_PROCESSING_FAILED' : '', refundReason: r.reason, createdAt: iso(), updatedAt: iso(), transactionTime: null }); if (r.status === 'SUCCEEDED') { c.refunded += r.amount; record('REFUND', r.refundId, c, r.amount); } }
     },
     advance(ms) { ahead += ms; },
     trouble(kind, { on = '' } = {}) { if (!TROUBLE.includes(kind)) throw new Error(`no such trouble: ${kind}`); trouble = { kind, on }; },
@@ -129,7 +141,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     if (method !== 'CARD' && amount !== c.amount) invalid('amount');
     /* GUESS: an amount that is said is not held against what went back before, so asking twice with two keys pays twice */
     /* GUESS: what it says when the balance is not enough: the guide names no code for it */
-    if (amount > beam.balance) throw new Refuse(422, 'MOCK_BALANCE_NOT_ENOUGH');
+    if (amount > beam.balance) throw new Refuse(...beam.short);
     beam.balance -= amount;
     const r = { refundId: id('re_'), chargeId: c.chargeId, merchantId: settings.merchantId, referenceId: c.referenceId, amount, currency: 'THB', status: 'PENDING', failureCode: '', refundReason: b.reason ?? '', createdAt: iso(), updatedAt: iso(), transactionTime: null };
     refunds.set(r.refundId, r);
@@ -163,11 +175,13 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     const u = new URL(url), h = new Headers(headers), path = u.pathname.replace(/^\/api\/v1\//, '');
     if (u.origin !== API) throw new Error('the pretend Beam is asked at its own address only');
     requests.push({ method, path, search: u.search, key: h.get('x-beam-idempotency-key'), body: body ? JSON.parse(body) : null });
-    const t = trouble && path.startsWith(trouble.on) ? trouble : null; if (t) trouble = null;
+    const t = trouble && path.startsWith(trouble.on) ? trouble : lasting && path.startsWith(lasting.on) ? lasting : null; if (t && t === trouble) trouble = null;
     if (t?.kind === 'before') throw new TypeError('fetch failed');
     if (t?.kind === 'slow') return new Promise((_, no) => { const open = setTimeout(() => {}, 60_000); signal.addEventListener('abort', () => { clearTimeout(open); no(signal.reason); }); });   // a connection held open, as a real one is: the signal's own timer does not keep a process alive
     if (t?.kind === 'server_error') return answer(503, 'upstream');
     if (t?.kind === 'busy') return error(429, 'TOO_MANY_REQUESTS_ERROR');
+    if (t?.kind === 'bad_key') return error(401, 'INVALID_CREDENTIALS_ERROR');
+    if (t?.kind === 'bad_request') return error(400, 'API_VALIDATION_ERROR');
     if (t?.kind === 'strange_code') return error(422, 'SOMETHING_NEW_ERROR');
     if (t?.kind === 'redirect') return answer(302, undefined, { location: 'https://elsewhere.invalid/' });
     if (h.get('authorization') !== `Basic ${Buffer.from(`${settings.merchantId}:${settings.apiKey}`).toString('base64')}`) return error(401, 'INVALID_CREDENTIALS_ERROR');

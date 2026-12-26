@@ -14,8 +14,8 @@ const PLACES = {
   mock: { api: 'https://api.beam-mock.invalid', pay: 'pay.beam-mock.invalid' },
 };
 export const MAX_WEBHOOK = 64 * 1024;
-const MAX_ANSWER = 2 * 1024 * 1024, TIMEOUT = 8000, PAGE = 100, PAGES = 10;
-const REASON = 'Booking fee refund ';   // never changes: refunds sent before are found by it
+const MAX_ANSWER = 2 * 1024 * 1024, TIMEOUT = 8000, FRESH = 10_000, PAGE = 100, PAGES = 10;
+export const REASON = 'Booking fee refund ';   // never changes: refunds sent before are found by it
 
 /* a refusal is known by its status and its code together (get-started/error). Not here on purpose, so unknown: 412, the key was used for
    another request, and 409, a conflict: what they collided with may have been done */
@@ -61,9 +61,11 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     return Buffer.concat(parts).toString('utf8');
   }
   /** one request, once. want: the status the guide gives for "done". An answer that is anything else is trouble (provider.js) */
-  async function ask(command, method, path, { want, body, key } = {}) {
+  async function ask(command, method, path, { want, body, key, asked } = {}) {
     const writes = method !== 'GET', bad = (kind, code, status = null) => new PayError(kind, code, { command, status });
     let res, text;
+    /* the last thing before it goes: by the clock on the wall, which goes on while a machine sleeps, unlike a timer. One that was put back is no better */
+    if (asked !== undefined) { const since = Date.now() - asked; if (!(since >= 0 && since <= FRESH)) throw bad('retry', 'allowed_too_long_ago'); }
     try {
       res = await fetch(`${place.api}/api/v1/${path}`, { method, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
         headers: { authorization: auth, accept: 'application/json', ...(body && { 'content-type': 'application/json' }), ...(key && { 'x-beam-idempotency-key': key }) }, ...(body && { body: JSON.stringify(body) }) });
@@ -125,7 +127,6 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     return { transactionId: idOf(c, x.transactionId), type: x.transactionType, gross: n(x.grossAmount), fee: n(x.feeAmount), vat: n(x.vatAmount), net: n(x.netAmount), reference: ours(x.referenceId),
       linkId: x.chargeSource === 'PAYMENT_LINK' ? idOf(c, x.sourceId) : null, at: timeOf(c, x.transactionTime) };
   }
-  const listOf = (c, json, one) => { is(c, Array.isArray(json.data) && Number.isSafeInteger(json.totalCount) && json.totalCount >= json.data.length); return { rows: json.data.map((x) => one(c, x)), total: json.totalCount }; };
 
   /* ---------- the commands ---------- */
   const webUrl = (x) => { try { return ['https:', 'http:'].includes(new URL(x).protocol); } catch { return false; } };
@@ -175,9 +176,9 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
       const count = (kind) => [...odd.values()].filter((k) => k === kind).length, all = [...charges.values()], doubtful = count('doubtful');
       return { charges: all, paid: all.some((x) => x.status === 'SUCCEEDED') ? 'yes' : doubtful ? 'unknown' : 'no', unread: count('unread'), doubtful };
     },
-    async refund({ chargeId, amount, refundId, key } = {}) {
+    async refund({ chargeId, amount, refundId, key, asked } = {}) {
       const c = 'refund'; keyed(c, key); need(c, ID.test(chargeId ?? ''), 'charge_id'); need(c, Number.isSafeInteger(amount) && amount > 0, 'amount'); need(c, !!ours(refundId), 'refund_id');
-      const json = await ask(c, 'POST', 'refunds', { want: 201, key, body: { chargeId, amount, reason: REASON + refundId } }); return { providerRefundId: idOf(c, json.refundId) };
+      const json = await ask(c, 'POST', 'refunds', { want: 201, key, asked, body: { chargeId, amount, reason: REASON + refundId } }); return { providerRefundId: idOf(c, json.refundId) };
     },
     async readRefund(providerRefundId) {
       const c = 'readRefund'; need(c, ID.test(providerRefundId ?? ''), 'refund_id');
@@ -185,8 +186,12 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     },
     async transactions({ reference, offset = 0, limit = PAGE } = {}) {
       const c = 'transactions'; need(c, reference === undefined || !!ours(reference), 'reference'); need(c, Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= PAGE, 'page');
-      const out = listOf(c, await ask(c, 'GET', `transactions?${new URLSearchParams({ ...(reference && { referenceId: reference }), offset, limit })}`, { want: 200 }), transactionOf);
-      is(c, !reference || out.rows.every((x) => x.reference === reference)); return out;
+      const { data, totalCount: total } = await ask(c, 'GET', `transactions?${new URLSearchParams({ ...(reference && { referenceId: reference }), offset, limit })}`, { want: 200 });
+      is(c, Array.isArray(data) && Number.isSafeInteger(total) && total >= data.length);
+      /* one that is not right does not hide the others, and is counted: a movement of money that nobody can read */
+      const rows = []; let unread = 0;
+      for (const x of data) try { const y = transactionOf(c, x); is(c, !reference || y.reference === reference); rows.push(y); } catch { unread++; }
+      return { rows, total, unread };
     },
 
     /** a message from Beam. body: the bytes as they came (Buffer), before anything read them · headers: a Headers. The signature is over

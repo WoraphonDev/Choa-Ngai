@@ -5,6 +5,7 @@
 import { api } from '../../remote.js';
 import { LANG, T } from '../../i18n.js';
 import { bahtExact, icon } from '../../ui.js';
+import { REFUND_TIME } from '../../data/refund-time.js';
 import { lost } from '../../lost.js';
 
 const nap = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
@@ -50,9 +51,16 @@ export const SAYS = {
 };
 /** money that came in and is not used for the booking (feeMoney, baht), or that may have: HTML, '' when there is nothing to say */
 export const moneyBox = (m, { asked = true } = {}) => (!m ? '' : [
-  m.returning ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังคืนให้คุณ'), T('คืนเต็มจำนวน {amount} คุณไม่ต้องทำอะไร', { amount: bahtExact(m.returning) })) : '',
+  m.returning - (m.held || 0) > 0 ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังคืนให้คุณ'), T('คืนเต็มจำนวน {amount} คุณไม่ต้องทำอะไร', { amount: bahtExact(m.returning - (m.held || 0)) })) : '',
+  m.held ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังตรวจสอบการคืนเงิน'), T('ทีมงานกำลังตรวจสอบการคืน {amount} คุณไม่ต้องทำอะไร เราจะส่งอีเมลเมื่อส่งเงินคืนแล้ว', { amount: bahtExact(m.held) })) : '',
   m.returned ? box('is-good', 'wallet', T('ส่งเงินคืนเข้าช่องทางเดิมแล้ว'), T('เต็มจำนวน {amount} ธนาคารกำลังดำเนินการ', { amount: bahtExact(m.returned) })) : '',
   m.checking && asked ? box('', 'refresh', T('กำลังตรวจว่ามีเงินเข้าหรือไม่'), T('ถ้าคุณจ่ายไปแล้วและเราใช้กับการจองนี้ไม่ได้ เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้')) : ''].join(''));
+/** when they have money back, in the words of the cancellation's question and email (data/refund-time.js) */
+export const refundTime = ({ hidden = false } = {}) => `<p class="cn-muted cn-small" data-refundtime${hidden ? ' hidden' : ''}>${T('ถ้าได้ค่าจองคืน:')} ${REFUND_TIME[LANG] ?? REFUND_TIME.en}</p>`;
+/** the booking fee of a booking that was cancelled: where it is by now, in a line. No reason of ours, and never that they have it. r: { amount, sent, going, held }, no sent when it was only pretended */
+export const refundLine = (r) => [
+  r.sent ? T('ส่งเงินคืน {amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ', { amount: bahtExact(r.sent) }) : '', r.going ? T('กำลังคืนเงิน {amount}', { amount: bahtExact(r.going) }) : '',
+  r.held ? T('กำลังตรวจสอบการคืนเงิน {amount}', { amount: bahtExact(r.held) }) : ''].filter(Boolean).join(' · ');
 /** before they press: where it is paid and with what */
 export const howLine = () => `<p class="cn-muted" data-how>${T('จ่ายด้วยบัตรหรือพร้อมเพย์ บนหน้าของผู้ให้บริการชำระเงิน เสร็จแล้วกลับมาที่เว็บนี้')}</p>`;
 export const offLine = (linked) => `<p class="cn-muted">${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}${linked ? `${LANG === 'en' ? '.' : ''} ${T('ถ้าคุณจ่ายไปแล้วไม่ต้องจ่ายซ้ำ เราจะตรวจให้')}` : ''}</p>`;

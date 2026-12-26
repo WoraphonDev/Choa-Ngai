@@ -7,7 +7,7 @@ import en from '../../i18n/en.js';
 
 /* the pages' own files name their data as the build reads it */
 registerHooks({ load: (url, ctx, next) => (url.endsWith('.json') ? { format: 'json', shortCircuit: true, source: readFileSync(new URL(url)) } : next(url, ctx)), resolve: (s, ctx, next) => (s.endsWith('.json') ? { ...next(s, { ...ctx, importAttributes: { type: 'json' } }), importAttributes: { type: 'json' } } : next(s, ctx)) });
-const { SAYS, TRY_FOR, goPay, moneyBox, nextLook, payable, phaseOf } = await import('./pay-state.js');
+const { SAYS, TRY_FOR, goPay, howLine, moneyBox, nextLook, payable, phaseOf, refundTime } = await import('./pay-state.js');
 
 const real = globalThis.fetch; afterEach(() => { globalThis.fetch = real; });
 /** the server's answers, one after another, the last for ever */
@@ -48,4 +48,7 @@ test('the connection drops, as they press or once they are back: both pages list
 test('confirmed by a payment at the provider: the conversations are read again, or the shop’s phone stays hidden in this tab', () => {
   const store = readFileSync(new URL('../../store.js', import.meta.url), 'utf8'), page = readFileSync(new URL('./pages/booking-payment.js', import.meta.url), 'utf8'), trip = readFileSync(new URL('./pages/trip.js', import.meta.url), 'utf8');
   assert.match(store, /feePaid: async \(id\) => \{ chatsChanged\(\);/); assert.match(page, /store\.feePaid/); assert.match(trip, /x\?\.used\) \{ await store\.feePaid\(b\.id\)/);
+});
+test('when money comes back is a line of its own, that a page can hide, and not part of how it is paid', () => {
+  assert.match(refundTime(), /<p [^>]*data-refundtime>/); assert.match(refundTime({ hidden: true }), /<p [^>]*data-refundtime hidden>/); assert.match(refundTime({ hidden: false }), /data-refundtime>/); assert.doesNotMatch(howLine(), /data-refundtime/);
 });

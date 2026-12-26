@@ -31,6 +31,8 @@ const SELF = {
   /* a payment came in and is not used for the booking (pay/settle.js): on its way back, never "sent" · x: { amount, why } */
   fee_returning: (b, en, x) => (en ? { title: 'We received your payment and are refunding it', body: `${b.refNo} · ${baht(x.amount)} in full · ${RETURNING.en[x.why]}` }
     : { title: 'ได้รับเงินแล้ว กำลังคืนให้คุณ', body: `${b.refNo} · คืนเต็มจำนวน ${baht(x.amount)} · ${RETURNING.th[x.why]}` }),
+  refund_sent: (b, en, x) => (en ? { title: 'We sent your refund', body: `${b.refNo} · ${baht(x.amount)} to the card or account you paid with. Your bank is processing it` }
+    : { title: 'ส่งเงินคืนเข้าช่องทางเดิมแล้ว', body: `${b.refNo} · ${baht(x.amount)} · ธนาคารกำลังดำเนินการ` }),
   confirmed: (b, en, x) => (x?.late ? (en ? { title: 'We received your payment. Your booking is confirmed', body: `${shopOf(b, en)} · ${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: 'ได้รับเงินแล้ว ยืนยันการจองให้คุณแล้ว', body: `${b.shopName} · ${bikes(b)} · รับรถ ${when(b.pickAt)}` }) : en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: `${b.shopName} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),

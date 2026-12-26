@@ -17,6 +17,7 @@ import { mountGuides } from './guides.js';
 import { mountTours } from './tours.js';
 import { mountGoLive } from './go-live.js';
 import { mountStaff } from './staff.js';
+import { mountRefunds } from './refunds.js';
 import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-invoice-webhook.js';
 import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
@@ -515,6 +516,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
     /* the booking fee with its terms (0085), for the team only · null: booked before the fee */
     /* and what is owed back of it (0093): null: nothing */
     const [refund] = await tx`select amount, reason, created_at from booking.fee_refunds where booking_id = ${b.id}`;
+    if (refund) refund.parts = await tx`select state, reason, sum(amount)::bigint as amount from pay.refund_items where booking_id = ${b.id} and fee_refund_id is not null group by state, reason order by state`;   // where it is by now (0122)
     /* new dates waiting for the rest of the fee, or that did (0095) */
     const dateChanges = await tx`select status, pick_at, return_at, rental_days, total_amount, due_amount, expires_at, paid_at, created_at from booking.date_changes where booking_id = ${b.id} order by created_at desc, id desc limit 20`;
     /* new dates with a lower fee, taken without the difference (0114): never in the events, which the shop can read */
@@ -587,6 +589,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountChargeDrafts(r, { db, as, audit, adminOnly: adminRisky });
   mountBookingMoney(r, { db, as, audit, adminOnly: adminRisky, stripeFetch });
   mountInvoiceReceipts(r, { db, as, audit, adminOnly: adminRisky });
+  mountRefunds(r, { db, as, adminOnly });   // เงินที่ต้องคืน: อ่านอย่างเดียว (0122)
   mountStripeInvoiceWebhook(r, { db, as, audit });
   /* customers and complaints (server/admin/customers.js, 0055) */
   mountCustomers(r, { db, as, audit, storage, tell, adminRisky });

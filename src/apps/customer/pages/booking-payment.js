@@ -15,7 +15,7 @@ import { LANG, T } from '../../../i18n.js';
 import { feeRows } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
 import { askAgain, lost } from '../../../lost.js';
-import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundTime, waiting } from '../pay-state.js';
 
 const SLOW_END = 60_000;   // how long a booking that just ran out is still asked about from this page
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
@@ -36,7 +36,7 @@ function heldHTML(d, { facts: known = null, phase = null } = {}) {
       </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
   const again = root || `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
-  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100 };
+  const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100 };
   if (d.status === 'awaiting_payment') {
     const provider = !d.simulate, asking = provider && phase === 'checking', review = phase === 'review';
     return `<h2 class="cn-h3">${d.partOf ? T('จ่ายค่าจองของวันที่ต่อ') : T('จ่ายค่าจองเพื่อยืนยันการจอง')}</h2>
@@ -50,6 +50,7 @@ function heldHTML(d, { facts: known = null, phase = null } = {}) {
       <div class="cn-book__next">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
         : review ? '' : d.payHere ? `${C.btn(T('จ่ายค่าจอง {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'card', attrs: `data-pay ${asking ? 'disabled' : ''}` })}` : offLine(linked)}
         ${C.btn(d.partOf ? T('ไม่ต่อแล้ว') : T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' })}</div>
+      ${provider && !review && d.payHere && !d.partOf ? refundTime({ hidden: d.noRefund }) : ''}
       ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}
       <p data-payment-message role="alert"></p>`;
   }
@@ -122,6 +123,7 @@ export default {
       if (!waits) { if (again) resync = setTimeout(load, again); return; }
       if (asked === 'pay') say(T('ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง'));
       out.querySelector('[data-norefund]').hidden = !d.noRefund;   // the free time can end while this page is open
+      out.querySelector('[data-refundtime]')?.toggleAttribute('hidden', !!d.noRefund);
       const end = performance.now() + d.feePayment.leftSeconds * 1000;
       const paint = () => {
         const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));

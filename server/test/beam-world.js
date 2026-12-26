@@ -64,7 +64,8 @@ export async function beamWorld({ timeoutMs = 400, pretend = null } = {}) {
   const state = async (b) => (b.change ? (await w.owner`select status from booking.date_changes where id = ${b.change}`)[0].status : (await w.row(b.ref)).status);
   /** what must hold whatever happened: no payment undecided or twice, all of a refund planned, nothing sent, nothing confirmed without money */
   const sane = async (b, { stock = true } = {}) => {
-    for (const c of await charges(b)) { assert.notEqual(c.outcome, 'pending'); assert.equal(c.sends.reduce((n, s) => n + s.amount, 0), c.outcome === 'refund' ? c.amount : 0, 'all of it, or none'); assert.ok(c.sends.every((s) => s.status === 'planned')); }
+    const back = !b.change && (await w.owner`select 1 from booking.fee_refunds where booking_id = ${b.id}`).length > 0;   // used, and the booking cancelled since: planned too (0122)
+    for (const c of await charges(b)) { assert.notEqual(c.outcome, 'pending'); assert.equal(c.sends.reduce((n, s) => n + s.amount, 0), c.outcome === 'refund' || (back && c.sends.length) ? c.amount : 0, 'all of it, or none'); assert.ok(c.sends.every((s) => s.status === 'planned')); }
     const [{ n }] = await w.owner`select count(*)::int as n from (select f.booking_id from booking.booking_fees f where f.paid_via = 'beam' and f.booking_id = ${b.id} and not exists (select 1 from pay.fee_charges c where c.target_id = f.booking_id and c.outcome = 'applied' and c.amount = f.paid_amount)) x`; assert.equal(n, 0, 'confirmed without money');
     if (stock) await R.stock(b.shop);
   };

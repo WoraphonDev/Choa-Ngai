@@ -42,6 +42,7 @@ card() {
   ลิงก์หลังบ้านใช้กับ Chrome, Edge หรือ Firefox
 
   จ่ายค่าจอง: กดจ่ายแล้วจะไปหน้าจ่ายเงินจำลอง เลือกได้ว่าจ่ายผ่าน ไม่ผ่าน หรือจ่ายช้า
+  ยกเลิกแล้วคืนเงิน: คืนจำลองเสร็จเองในไม่กี่วินาที ดูได้ที่หลังบ้าน › เงินที่ต้องคืน
   ไม่มีเงินจริง ไม่มีอีเมลส่งออก · ข้อมูลที่ลองไว้ยังอยู่เมื่อเปิดครั้งหน้า
 ────────────────────────────────────────────────────────────
 MSG
@@ -149,10 +150,10 @@ if ! quietly scripts/db/local-db.sh migrate > "$LOGS/migrate.log" 2>&1; then
   tail -5 "$LOGS/migrate.log" >&2
   stop_with "ปรับฐานข้อมูลให้ตรงกับโค้ดใหม่ไม่ได้ ข้อมูลเดิมยังอยู่ · เริ่มใหม่จากข้อมูลตัวอย่างได้ด้วย:  bash \"$ROOT/scripts/try.sh\" --fresh"
 fi
-# the booking fee is paid on the pretend payment page (mock-beam/page.js): the back office's switch for it starts off, and is put on here once, while nobody has
-# ever changed it (updated_at is empty until then). Turned off there later, it stays off
-if ! quietly psql -X -q -v ON_ERROR_STOP=1 -h localhost -p "$DB_PORT" -U postgres -d chounngang -c "update sys.settings set value = 'true' where key = 'money.collect_on' and updated_at is null" > "$LOGS/collect.log" 2>&1; then
-  tail -5 "$LOGS/collect.log" >&2; stop_with "เปิดการรับค่าจองแบบจำลองไม่ได้ · บันทึกอยู่ที่ $LOGS/collect.log"
+# the booking fee is paid on the pretend payment page (mock-beam/page.js): the back office's switches for taking and for giving back start off, and are put on here once, while nobody has
+# ever changed them (updated_at is empty until then). Turned off there later, one stays off
+if ! quietly psql -X -q -v ON_ERROR_STOP=1 -h localhost -p "$DB_PORT" -U postgres -d chounngang -c "update sys.settings set value = 'true' where key in ('money.collect_on', 'money.send_on') and updated_at is null" > "$LOGS/collect.log" 2>&1; then
+  tail -5 "$LOGS/collect.log" >&2; stop_with "เปิดการรับและคืนค่าจองแบบจำลองไม่ได้ · บันทึกอยู่ที่ $LOGS/collect.log"
 fi
 grep -q '^  รัน' "$LOGS/migrate.log" && say "โค้ดใหม่กว่าข้อมูล ปรับฐานข้อมูลให้แล้ว ข้อมูลที่ลองไว้ยังอยู่"
 

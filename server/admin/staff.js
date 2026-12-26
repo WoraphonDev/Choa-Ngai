@@ -29,6 +29,12 @@ export function mountStaff(r, { db, as, audit, adminOnly, tell, adminLink = null
     await tell(tx, userId, event, { lang: u?.language === 'en' ? 'en' : 'th', by: by?.displayName || 'ทีมงาน', adminUrl: adminLink, ...extra });
   };
 
+  /* whoever becomes an admin may, a week later, be one of the two who let money out (0122): every admin hears of it, those who were and the one who did it */
+  const tellAdmins = async (tx, c, userId, how) => {
+    const [who] = await tx`select display_name, email from core.users where id = ${userId}`;
+    for (const { userId: to } of await tx`select user_id from core.platform_staff where role = 'admin' and archived_at is null and user_id <> ${userId} order by user_id`) await mail(tx, c, to, 'email.staff_new_admin', { who: who.displayName || who.email, whoEmail: who.email, how });
+  };
+
   r.get('/staff', (c) => as(db, c, async (tx) => {
     const staff = await tx`
       select p.user_id, u.email, u.phone, u.display_name, p.role, p.note, p.archived_at, p.created_at, p.updated_at, p.row_version,
@@ -58,6 +64,7 @@ export function mountStaff(r, { db, as, audit, adminOnly, tell, adminLink = null
         : await tx`insert into core.platform_staff (user_id, role, note) values (${u.id}, ${input.role}, ${input.note}) returning user_id, role, note, archived_at, row_version`;
       await audit(tx, c, { action: 'staff.add', entityType: ENTITY, entityId: u.id, before: had ? snap(had) : null, after: snap(row), why: input.reason, risky: true });
       await mail(tx, c, u.id, 'email.staff_added', { role: row.role, note: input.reason });
+      if (row.role === 'admin') await tellAdmins(tx, c, u.id, 'added');
       return c.json({ member: row }, 201);
     });
   });
@@ -89,6 +96,7 @@ export function mountStaff(r, { db, as, audit, adminOnly, tell, adminLink = null
                              returning user_id, role, note, archived_at, row_version`;
       await audit(tx, c, { action: 'staff.change', entityType: ENTITY, entityId: s.userId, before: snap(s), after: snap(row), why: input.reason, risky: s.role !== row.role });
       if (s.role !== row.role) await mail(tx, c, s.userId, 'email.staff_role_changed', { role: row.role, fromRole: s.role, note: input.reason });
+      if (s.role !== 'admin' && row.role === 'admin') await tellAdmins(tx, c, s.userId, 'promoted');
       return c.json({ member: row });
     });
   });
