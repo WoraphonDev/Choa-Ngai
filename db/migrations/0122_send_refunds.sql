@@ -53,10 +53,13 @@ CREATE TRIGGER fee_refund_plans_touch BEFORE UPDATE ON pay.fee_refund_plans FOR 
 -- ---------- 3) ----------
 ALTER TABLE pay.fee_refund_sends
   ADD COLUMN doubt boolean NOT NULL DEFAULT false,
+  ADD COLUMN doubt_try smallint,
   ADD COLUMN stop_reason text CHECK (stop_reason IN ('disputed', 'mismatch', 'failed_three', 'over_days', 'cannot')),
   ADD COLUMN fail_reason text CHECK (fail_reason IN ('failed', 'refused', 'cannot', 'not_sent')),
-  ADD COLUMN told_at timestamptz;
-COMMENT ON COLUMN pay.fee_refund_sends.doubt IS 'เคยส่งแล้วไม่รู้ผล: อาจคืนไปแล้ว จึงสรุปว่าไม่ได้คืนจากคำปฏิเสธครั้งต่อมาไม่ได้ · ตั้งก่อนส่งทุกครั้ง ดับกลางทางจึงนับว่าไม่รู้ผล';
+  ADD COLUMN told_at timestamptz,
+  ADD CONSTRAINT fee_refund_sends_doubt CHECK (doubt = (doubt_try IS NOT NULL));
+COMMENT ON COLUMN pay.fee_refund_sends.doubt IS 'เคยส่งแล้วไม่รู้ผล: อาจคืนไปแล้ว จึงสรุปว่าไม่ได้คืนจากคำปฏิเสธครั้งต่อมาไม่ได้ · ตั้งก่อนส่งทุกครั้ง ดับกลางทางจึงนับว่าไม่รู้ผล · ตั้งและลบได้เฉพาะ pay.begin_refund และ pay.refund_answered';
+COMMENT ON COLUMN pay.fee_refund_sends.doubt_try IS 'ครั้งแรกที่ยังไม่รู้ผล (เลขเดียวกับ attempts) · ลบได้เฉพาะเมื่อผลของครั้งนั้นเองบอกว่าไม่ได้คืน และไม่มีใครเริ่มส่งอีกหลังครั้งนั้น';
 COMMENT ON COLUMN pay.fee_refund_sends.stop_reason IS 'หยุดรอคนเพราะอะไร · disputed = ลูกค้าโต้แย้งกับธนาคาร · mismatch = ผลที่ได้ไม่ตรงกับที่ส่ง · failed_three = ไม่ผ่านครบ 3 ครั้ง · over_days = จ่ายมานานเกินที่คืนผ่านผู้ให้บริการได้ · cannot = ผู้ให้บริการยืนยันว่าคืนไม่ได้ · Null = ระบบทำต่อเอง';
 COMMENT ON COLUMN pay.fee_refund_sends.fail_reason IS 'จบแบบไม่ได้คืนเพราะอะไร · failed = ผู้ให้บริการแจ้งว่าไม่ผ่าน · refused = ไม่รับคำขอ · cannot = ยืนยันว่าคืนไม่ได้ · not_sent = ไม่เคยส่งถึง ไม่นับเป็นครั้งที่ไม่ผ่าน';
 COMMENT ON COLUMN pay.fee_refund_sends.told_at IS 'บอกลูกค้าว่าส่งเงินคืนแล้วเมื่อ · Null = ยังไม่ได้บอก';
@@ -65,9 +68,10 @@ CREATE INDEX fee_refund_sends_turn_idx ON pay.fee_refund_sends (lease_until) WHE
 CREATE INDEX fee_refund_sends_untold_idx ON pay.fee_refund_sends (finished_at) WHERE status = 'succeeded' AND told_at IS NULL;
 DROP TRIGGER fee_refund_sends_1_guard ON pay.fee_refund_sends;
 CREATE TRIGGER fee_refund_sends_1_guard BEFORE INSERT OR UPDATE ON pay.fee_refund_sends FOR EACH ROW EXECUTE FUNCTION pay.guard_row(
-  'lease_until attempts last_error doubt stop_reason', 'provider_refund_id told_at fail_reason', 'authorised_via authorised_at cap_day queued_at', 'status', 'planned',
+  'lease_until attempts last_error doubt doubt_try stop_reason', 'provider_refund_id told_at fail_reason', 'authorised_via authorised_at cap_day queued_at', 'status', 'planned',
   'planned!needs_approval planned!ready needs_approval!ready ready!needs_approval ready>sending sending>sent sending>succeeded sending>failed sending>unknown sent>succeeded sent>failed unknown>sent unknown>succeeded unknown!failed planned>cancelled needs_approval>cancelled ready>cancelled planned>manual needs_approval>manual ready>manual');
-GRANT UPDATE (doubt, stop_reason, told_at) ON pay.fee_refund_sends TO chounngang_worker;
+GRANT UPDATE (stop_reason, told_at) ON pay.fee_refund_sends TO chounngang_worker;
+REVOKE UPDATE (attempts) ON pay.fee_refund_sends FROM chounngang_worker;   -- เลขครั้งเป็นของฐานข้อมูล
 
 /* วางการคืนของ 1 คำตัดสิน → planned · amount · disputed · Null = ไม่มีรายการนี้ · เรียกซ้ำหรือพร้อมกันได้ผลเดิม
    เงินอยู่กับการจองที่จ่าย การจองที่ย้ายร้านจึงเดินย้อนกลับไปทั้งสาย · ส่วนที่เกินวันต่อฟรีเป็นการจองของตัวเอง ไม่อยู่ในสาย
@@ -191,8 +195,8 @@ COMMENT ON FUNCTION pay.refund_fine(uuid) IS 'ผู้ให้บริกา�
      failed, refused  ลองใหม่ด้วยกุญแจใหม่ นับรวมไม่เกิน 3 ครั้ง ครบแล้วรายการแทนหยุดรอทีมงาน
      cannot           ผู้ให้บริการยืนยันว่าคืนไม่ได้ รายการแทนรอทีมงานโอนเอง
      not_sent         คำขอไม่เคยถูกรับ ไม่นับเป็นครั้งที่ไม่ผ่าน
-   เคยไม่รู้ผลแล้ว สรุปว่าไม่ได้คืนได้เฉพาะเมื่อผู้ให้บริการแจ้งผลของรายการนั้นเอง (มีเลขการคืน) */
-CREATE FUNCTION pay.refund_again(p_send uuid, p_why text, p_provider_refund text DEFAULT NULL) RETURNS uuid
+   เคยไม่รู้ผลแล้ว หรือมีคนเริ่มส่งอีกหลังครั้งที่ p_try สรุปว่าไม่ได้คืนได้เฉพาะเมื่อผู้ให้บริการแจ้งผลของรายการนั้นเอง (มีเลขการคืน) */
+CREATE FUNCTION pay.refund_again(p_send uuid, p_why text, p_provider_refund text DEFAULT NULL, p_try int DEFAULT NULL) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
   s pay.fee_refund_sends; v_id uuid; n int;
@@ -201,7 +205,7 @@ BEGIN
   SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send FOR UPDATE;
   IF s.status IN ('succeeded', 'failed', 'cancelled') THEN RETURN NULL; END IF;
   IF s.status NOT IN ('sending', 'sent', 'unknown') THEN RAISE EXCEPTION 'refund_not_sent' USING ERRCODE = '23514'; END IF;
-  IF (s.doubt OR s.status <> 'sending') AND (p_why <> 'failed' OR coalesce(p_provider_refund, s.provider_refund_id) IS NULL) THEN RAISE EXCEPTION 'refund_in_doubt' USING ERRCODE = '23514'; END IF;
+  IF (s.doubt OR s.status <> 'sending' OR p_try IS DISTINCT FROM s.attempts::int) AND (p_why <> 'failed' OR coalesce(p_provider_refund, s.provider_refund_id) IS NULL) THEN RAISE EXCEPTION 'refund_in_doubt' USING ERRCODE = '23514'; END IF;
   UPDATE pay.fee_refund_sends SET status = 'failed', fail_reason = p_why, provider_refund_id = coalesce(provider_refund_id, p_provider_refund), stop_reason = NULL WHERE id = p_send;
   WITH RECURSIVE chain AS (SELECT p_send AS id UNION SELECT x.retry_of FROM chain JOIN pay.fee_refund_sends x ON x.id = chain.id WHERE x.retry_of IS NOT NULL)
   SELECT count(*) INTO n FROM chain JOIN pay.fee_refund_sends x ON x.id = chain.id WHERE x.fail_reason IN ('failed', 'refused');
@@ -212,49 +216,67 @@ BEGIN
   IF p_why = 'cannot' THEN UPDATE pay.fee_refund_sends SET status = 'manual' WHERE id = v_id; END IF;
   RETURN v_id;
 END $$;
-COMMENT ON FUNCTION pay.refund_again(uuid, text, text) IS 'การคืนที่ไม่ผ่านแน่นอน: จบและสร้างรายการแทน ไม่เกิน 3 ครั้งแล้วรอทีมงาน (0122)';
+COMMENT ON FUNCTION pay.refund_again(uuid, text, text, int) IS 'การคืนที่ไม่ผ่านแน่นอน: จบและสร้างรายการแทน ไม่เกิน 3 ครั้งแล้วรอทีมงาน (0122)';
+
+/* คำตอบของการส่งครั้งที่ p_try ที่ไม่ใช่การรับคำขอ → true เมื่อรายการนี้ไม่ได้คืนแน่นอน
+   p_not_done = คำตอบบอกว่าครั้งนั้นไม่ได้ทำ · แน่นอนทั้งรายการได้เฉพาะเมื่อครั้งนั้นเป็นครั้งแรกที่ยังไม่รู้ผล และไม่มีใครเริ่มส่งอีกหลังจากนั้น
+   ครั้งอื่นที่ยังไม่รู้ผลจึงไม่ถูกลบด้วยคำตอบของครั้งนี้ ไม่ว่าคำตอบจะมาช้าแค่ไหน */
+CREATE FUNCTION pay.refund_answered(p_send uuid, p_try int, p_not_done boolean, p_error text, p_wait int) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  s pay.fee_refund_sends; v_sure boolean;
+BEGIN
+  PERFORM 1 FROM pay.fee_charges WHERE id = (SELECT fee_charge_id FROM pay.fee_refund_sends WHERE id = p_send) FOR UPDATE;
+  SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send FOR UPDATE;
+  IF s.id IS NULL OR s.status <> 'sending' THEN RETURN false; END IF;
+  v_sure := coalesce(p_not_done AND p_try = s.attempts AND p_try = s.doubt_try, false);
+  UPDATE pay.fee_refund_sends SET last_error = p_error, doubt = NOT v_sure, doubt_try = CASE WHEN NOT v_sure THEN coalesce(s.doubt_try, s.attempts) END,
+         lease_until = CASE WHEN p_try = s.attempts THEN clock_timestamp() + make_interval(secs => p_wait) ELSE s.lease_until END WHERE id = p_send;
+  RETURN v_sure;
+END $$;
+COMMENT ON FUNCTION pay.refund_answered(uuid, int, boolean, text, int) IS 'จดคำตอบของการส่ง 1 ครั้ง และบอกว่ารายการนี้ไม่ได้คืนแน่นอนไหม (0122)';
 
 -- ---------- 4) ----------
 /* ถามก่อนส่งทุกครั้ง หลังดูรายการบัญชีของก้อนนั้นแล้ว · จดว่ากำลังส่งก่อนตอบ ผู้เรียก commit แล้วจึงเรียกผู้ให้บริการ
-     go              ส่งได้ (กุญแจของแถว) · go_doubt = ส่งซ้ำของที่เคยไม่รู้ผล
+     go              ส่งได้ (กุญแจของแถว) · go_doubt = ส่งซ้ำของที่เคยไม่รู้ผล · attempt = เลขครั้ง ใช้จดคำตอบของครั้งนี้ (pay.refund_answered)
      stopped         กดหยุดเงินออกอยู่ · paused = พักชั่วคราว · needs_approval = เกินเพดานของวัน
      manual          จ่ายมานานเกินไป · disputed = ลูกค้าโต้แย้งแล้ว · held = รอคน หรือจบไปแล้ว
      unknown         ไม่รู้ผลมาเกิน 11 ชั่วโมง ห้ามส่งอีก (ผู้ให้บริการจำกุญแจ 12 ชั่วโมง) · again = ไม่เคยถูกรับเลยจนครบเวลา สร้างรายการแทนแล้ว */
-CREATE FUNCTION pay.begin_refund(p_send uuid) RETURNS text
+CREATE FUNCTION pay.begin_refund(p_send uuid, OUT step text, OUT attempt int)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
-  c pay.fee_charges; s pay.fee_refund_sends; v_step text;
+  c pay.fee_charges; s pay.fee_refund_sends;
 BEGIN
   SELECT * INTO c FROM pay.fee_charges WHERE id = (SELECT fee_charge_id FROM pay.fee_refund_sends WHERE id = p_send) FOR UPDATE;
   SELECT * INTO s FROM pay.fee_refund_sends WHERE id = p_send FOR UPDATE;
-  IF s.id IS NULL OR s.status NOT IN ('planned', 'ready', 'sending') OR s.stop_reason IS NOT NULL THEN RETURN 'held'; END IF;
+  IF s.id IS NULL OR s.status NOT IN ('planned', 'ready', 'sending') OR s.stop_reason IS NOT NULL THEN step := 'held'; RETURN; END IF;
   IF s.status = 'sending' AND clock_timestamp() > s.first_sent_at + interval '11 hours' THEN
-    IF NOT s.doubt THEN PERFORM pay.refund_again(p_send, 'not_sent'); RETURN 'again'; END IF;
+    IF NOT s.doubt THEN PERFORM pay.refund_again(p_send, 'not_sent', NULL, s.attempts::int); step := 'again'; RETURN; END IF;
     UPDATE pay.fee_refund_sends SET status = 'unknown' WHERE id = p_send;
-    RETURN 'unknown';
+    step := 'unknown'; RETURN;
   END IF;
   IF c.charged_back_at IS NOT NULL THEN
     UPDATE pay.fee_refund_sends SET stop_reason = 'disputed' WHERE id = p_send;
-    RETURN 'disputed';
+    step := 'disputed'; RETURN;
   END IF;
   IF s.status <> 'sending' AND pay.too_old(c.paid_at) THEN
     UPDATE pay.fee_refund_sends SET status = 'manual', stop_reason = 'over_days' WHERE id = p_send;
-    RETURN 'manual';
+    step := 'manual'; RETURN;
   END IF;
-  IF NOT pay.switch_on('money.send_on') THEN RETURN 'stopped'; END IF;
-  IF EXISTS (SELECT 1 FROM pay.refund_pauses WHERE mode = s.mode AND paused_until > clock_timestamp()) THEN RETURN 'paused'; END IF;
+  IF NOT pay.switch_on('money.send_on') THEN step := 'stopped'; RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM pay.refund_pauses WHERE mode = s.mode AND paused_until > clock_timestamp()) THEN step := 'paused'; RETURN; END IF;
   IF s.status <> 'sending' THEN
     IF (s.status = 'ready' AND s.authorised_via = 'two_people' OR s.status = 'planned' AND EXISTS (SELECT 1 FROM pay.fee_refund_sends o WHERE o.id = s.retry_of AND o.authorised_via = 'two_people')) AND NOT pay.still_approved(p_send) THEN
       UPDATE pay.fee_refund_sends SET status = 'needs_approval', authorised_via = NULL, authorised_at = NULL, cap_day = NULL, queued_at = clock_timestamp() WHERE id = p_send;
-      RETURN 'needs_approval';
+      step := 'needs_approval'; RETURN;
     END IF;
-    v_step := pay.reserve_refund(p_send);
-    IF v_step <> 'ready' THEN RETURN v_step; END IF;
-    UPDATE pay.fee_refund_sends SET status = 'sending', doubt = true, attempts = attempts + 1 WHERE id = p_send;
-    RETURN 'go';
+    step := pay.reserve_refund(p_send);
+    IF step <> 'ready' THEN RETURN; END IF;
+    UPDATE pay.fee_refund_sends SET status = 'sending', doubt = true, attempts = attempts + 1, doubt_try = attempts + 1 WHERE id = p_send RETURNING attempts INTO attempt;
+    step := 'go'; RETURN;
   END IF;
-  UPDATE pay.fee_refund_sends SET doubt = true, attempts = least(attempts + 1, 30000) WHERE id = p_send;
-  RETURN CASE WHEN s.doubt THEN 'go_doubt' ELSE 'go' END;
+  UPDATE pay.fee_refund_sends SET doubt = true, attempts = attempts + 1, doubt_try = coalesce(doubt_try, attempts + 1) WHERE id = p_send RETURNING attempts INTO attempt;
+  step := CASE WHEN s.doubt THEN 'go_doubt' ELSE 'go' END;
 END $$;
 COMMENT ON FUNCTION pay.begin_refund(uuid) IS 'ส่งการคืนนี้ตอนนี้ได้ไหม และจดว่ากำลังส่ง ถามทุกครั้งรวมส่งซ้ำ (0122)';
 
@@ -396,8 +418,8 @@ BEGIN
     EXECUTE format('GRANT SELECT ON pay.%I TO chounngang_worker, chounngang_admin', t);
   END LOOP;
 END $$;
-REVOKE ALL ON FUNCTION pay.plan_refund(uuid), pay.plan_refunds(), pay.too_old(timestamptz), pay.refund_trouble(uuid), pay.refund_fine(uuid), pay.refund_again(uuid, text, text), pay.begin_refund(uuid), pay.still_approved(uuid), pay.plan_kept(), pay.refund_state(uuid), core.admin_clock() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pay.plan_refund(uuid), pay.plan_refunds(), pay.refund_trouble(uuid), pay.refund_fine(uuid), pay.refund_again(uuid, text, text), pay.begin_refund(uuid) TO chounngang_worker;
+REVOKE ALL ON FUNCTION pay.plan_refund(uuid), pay.plan_refunds(), pay.too_old(timestamptz), pay.refund_trouble(uuid), pay.refund_fine(uuid), pay.refund_again(uuid, text, text, int), pay.refund_answered(uuid, int, boolean, text, int), pay.begin_refund(uuid), pay.still_approved(uuid), pay.plan_kept(), pay.refund_state(uuid), core.admin_clock() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pay.plan_refund(uuid), pay.plan_refunds(), pay.refund_trouble(uuid), pay.refund_fine(uuid), pay.refund_again(uuid, text, text, int), pay.refund_answered(uuid, int, boolean, text, int), pay.begin_refund(uuid) TO chounngang_worker;
 GRANT EXECUTE ON FUNCTION pay.refund_state(uuid) TO chounngang_app, chounngang_worker, chounngang_admin;
 
 COMMIT;

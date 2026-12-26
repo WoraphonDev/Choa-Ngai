@@ -8,7 +8,8 @@
                    list of payments alone means nothing
        doubtful    how many rows say that money came in, or do not say, and cannot be read: with "yes" too there may be more. A person looks
        unread      how many could not be read and say themselves that nothing came in by them (still waiting, or failed)
-     refund({ chargeId, amount, refundId, key })  → { providerRefundId }   asked for, not done
+     refund({ chargeId, amount, refundId, key, asked })  → { providerRefundId }   asked for, not done. asked: when leave to send it was asked for
+                                                  (Date.now()): more than seconds ago by the time it would go, and it does not go: retry, allowed_too_long_ago
      readRefund(providerRefundId)                 → { providerRefundId, status, chargeId, amount, refundId, failureCode }
      transactions({ reference, offset, limit })   → { rows, total, unread }   unread: how many of this page could not be read. With any, nothing may be
                                                   concluded from what is not there

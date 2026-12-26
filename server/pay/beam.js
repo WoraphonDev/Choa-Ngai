@@ -14,7 +14,7 @@ const PLACES = {
   mock: { api: 'https://api.beam-mock.invalid', pay: 'pay.beam-mock.invalid' },
 };
 export const MAX_WEBHOOK = 64 * 1024;
-const MAX_ANSWER = 2 * 1024 * 1024, TIMEOUT = 8000, PAGE = 100, PAGES = 10;
+const MAX_ANSWER = 2 * 1024 * 1024, TIMEOUT = 8000, FRESH = 10_000, PAGE = 100, PAGES = 10;
 export const REASON = 'Booking fee refund ';   // never changes: refunds sent before are found by it
 
 /* a refusal is known by its status and its code together (get-started/error). Not here on purpose, so unknown: 412, the key was used for
@@ -61,9 +61,11 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
     return Buffer.concat(parts).toString('utf8');
   }
   /** one request, once. want: the status the guide gives for "done". An answer that is anything else is trouble (provider.js) */
-  async function ask(command, method, path, { want, body, key } = {}) {
+  async function ask(command, method, path, { want, body, key, asked } = {}) {
     const writes = method !== 'GET', bad = (kind, code, status = null) => new PayError(kind, code, { command, status });
     let res, text;
+    /* the last thing before it goes: by the clock on the wall, which goes on while a machine sleeps, unlike a timer. One that was put back is no better */
+    if (asked !== undefined) { const since = Date.now() - asked; if (!(since >= 0 && since <= FRESH)) throw bad('retry', 'allowed_too_long_ago'); }
     try {
       res = await fetch(`${place.api}/api/v1/${path}`, { method, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
         headers: { authorization: auth, accept: 'application/json', ...(body && { 'content-type': 'application/json' }), ...(key && { 'x-beam-idempotency-key': key }) }, ...(body && { body: JSON.stringify(body) }) });
@@ -174,9 +176,9 @@ export function createBeam({ mode, merchantId, apiKey, webhookKeys = [], fetch =
       const count = (kind) => [...odd.values()].filter((k) => k === kind).length, all = [...charges.values()], doubtful = count('doubtful');
       return { charges: all, paid: all.some((x) => x.status === 'SUCCEEDED') ? 'yes' : doubtful ? 'unknown' : 'no', unread: count('unread'), doubtful };
     },
-    async refund({ chargeId, amount, refundId, key } = {}) {
+    async refund({ chargeId, amount, refundId, key, asked } = {}) {
       const c = 'refund'; keyed(c, key); need(c, ID.test(chargeId ?? ''), 'charge_id'); need(c, Number.isSafeInteger(amount) && amount > 0, 'amount'); need(c, !!ours(refundId), 'refund_id');
-      const json = await ask(c, 'POST', 'refunds', { want: 201, key, body: { chargeId, amount, reason: REASON + refundId } }); return { providerRefundId: idOf(c, json.refundId) };
+      const json = await ask(c, 'POST', 'refunds', { want: 201, key, asked, body: { chargeId, amount, reason: REASON + refundId } }); return { providerRefundId: idOf(c, json.refundId) };
     },
     async readRefund(providerRefundId) {
       const c = 'readRefund'; need(c, ID.test(providerRefundId ?? ''), 'refund_id');

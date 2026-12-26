@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { render } from '../messages.js';
+import { PayError } from '../pay/errors.js';
 import { createPretend } from '../../mock-beam/page.js';
 import { REFUND_TIME } from '../../src/data/refund-time.js';
 import { SKIP, day } from './hold-world.js';
@@ -108,6 +109,36 @@ T('refused after one that ended in doubt: not taken for "not refunded"; refused 
   const b = await R.owed(); mock.trouble('after', { on: 'refunds' }); await R.run(b); mock.trouble('bad_request', { on: 'refunds' }); await R.run(b); assert.deepEqual(await R.states(b), ['sending']); assert.equal((await R.sends(b)).length, 1); assert.equal((await R.sends(b))[0].doubt, true); await R.run(b); assert.equal(await R.out(b.chargeId), 3000); assert.equal(mock.refundsOf(b.chargeId).length, 1);
   await assert.rejects(w.worker`select pay.refund_again(${(await R.sends(await (async () => { const x = await R.owed(); mock.trouble('before', { on: 'refunds' }); await R.run(x); return x; })()))[0].id}, 'refused')`, /refund_in_doubt/);
   const c = await R.owed(); mock.always('bad_request', { on: 'refunds' }); for (let i = 0; i < 6; i++) await R.run(c); mock.always(null); assert.deepEqual(await R.states(c), ['failed', 'failed', 'failed', 'planned failed_three']); assert.equal(R.asked(c).length, 3); assert.deepEqual(await R.where(c), ['stuck failed_three 3000']); await R.run(c); assert.equal(R.asked(c).length, 3);
+});
+/** the first copy to send b does `meanwhile` between its leave to send and the provider's answer, which is what `meanwhile` returns or throws */
+const overtaken = async (b, meanwhile) => { let first = true; await R.turn(b); await R.runnerWith({ pay: same({ refund: async (x) => { if (!first) return R.pay.refund(x); first = false; return meanwhile(x); } }) }).runOnce(); };
+const once = async (b) => { for (let i = 0; i < 3; i++) { await R.run(b); await R.end(b); } await R.run(b); assert.equal(await R.out(b.chargeId), 3000); assert.equal(mock.refundsOf(b.chargeId).length, 1); assert.deepEqual(await R.states(b), ['succeeded']); };
+T('one copy is told no while another, begun after it, is still asking: that proves nothing, and the money goes out once', async () => {
+  for (const [kind, code] of [['refused', 'API_VALIDATION_ERROR'], ['refused', 'OPERATION_NOT_ALLOWED_ERROR'], ['retry', 'TOO_MANY_REQUESTS_ERROR'], ['waiting', 'REFUND_PENDING']]) for (const lost of [false, true]) {
+    await R.clear(); const b = await R.owed(); let made, open, second; const done = new Promise((ok) => { made = ok; }), gate = new Promise((ok) => { open = ok; });
+    await overtaken(b, async () => { await R.turn(b); second = R.runnerWith({ pay: same({ refund: async (x) => { const got = await R.pay.refund(x); made(); await gate; if (lost) throw new PayError('unknown', 'no_answer'); return got; } }) }).runOnce(); await done; throw new PayError(kind, code); });
+    const what = `${code} ${lost}`, [s] = await R.sends(b); assert.deepEqual(await R.states(b), ['sending'], what); assert.deepEqual([s.doubt, s.doubtTry, s.attempts], [true, 1, 2], what); open(); await second; assert.deepEqual(await R.states(b), [lost ? 'sending' : 'sent'], what); await once(b);
+  }
+});
+T('a copy that slept on its leave to send, or whose clock was put back, does not send: another has given the money back meanwhile, or nobody has', async () => {
+  const at = (ms, fn) => { const real = Date.now; Date.now = () => real() + ms; try { return fn(); } finally { Date.now = real; } };   // what the clock on the wall says as the request would leave
+  for (const ms of [13 * 3600_000, 11_000, -3600_000]) {
+    await R.clear(); const b = await R.owed(); await overtaken(b, async (x) => { await R.run(b); await R.end(b); if (ms > 0) await R.hoursLater(b, ms / 3600_000); return at(ms, () => R.pay.refund(x)); }); assert.equal(R.asked(b).length, 1, String(ms)); await once(b);
+    await R.clear(); const alone = await R.owed(); await overtaken(alone, (x) => at(ms, () => R.pay.refund(x))); const [s] = await R.sends(alone); assert.deepEqual([s.status, s.doubt, s.lastError, R.asked(alone).length], ['sending', false, 'allowed_too_long_ago', 0]); await once(alone); assert.equal(R.asked(alone).length, 1);
+    await R.clear(); const both = await R.owed(); await overtaken(both, async (x) => { mock.trouble('after', { on: 'refunds' }); await R.run(both); return at(ms, () => R.pay.refund(x)); }); assert.equal((await R.sends(both))[0].doubt, true, 'the other’s doubt stays'); await once(both);
+  }
+});
+T('taken by the provider after the row had been given up on: its number is kept, what took its place does not go out, a person is told', async () => {
+  for (const ok of [true, false]) {
+    await R.clear(); const b = await R.owed(); await overtaken(b, async (x) => { const got = await R.pay.refund(x); await R.past((tx) => tx`update pay.fee_refund_sends set doubt = false, doubt_try = null where id = ${x.refundId}`); await w.worker`select pay.refund_again(${x.refundId}, 'refused', null, 1)`; return got; });
+    const [old, next] = await R.sends(b); assert.deepEqual(await R.states(b), ['failed', 'planned mismatch']); assert.equal(old.providerRefundId, mock.refundsOf(b.chargeId)[0].refundId); assert.equal(next.retryOf, old.id); const [note] = await R.history(b, 'payment.refund_conflict'); assert.equal(note.after.refund, old.providerRefundId);
+    await R.end(b, ok); await R.hear(); for (let i = 0; i < 3; i++) await R.run(b); assert.deepEqual(await R.states(b), ['failed', 'planned mismatch']); assert.equal(R.asked(b).length, 1); assert.equal(await R.out(b.chargeId), ok ? 3000 : 0); assert.deepEqual(await R.where(b), ['stuck mismatch 3000']);
+  }
+});
+T('the database numbers the sendings itself: "not done" is taken of the last one alone, and the worker cannot write the number or the doubt', async () => {
+  const b = await R.owed(); mock.trouble('busy', { on: 'refunds' }); await R.run(b); mock.trouble('busy', { on: 'refunds' }); await R.run(b); const [s] = await R.sends(b); assert.deepEqual([s.attempts, s.doubt, s.doubtTry], [2, false, null]);
+  for (const n of [1, 3, null]) await assert.rejects(w.worker`select pay.refund_again(${s.id}, 'refused', null, ${n})`, /refund_in_doubt/); for (const set of [{ doubt: false }, { doubtTry: null }, { attempts: 1 }]) await assert.rejects(w.worker`update pay.fee_refund_sends set ${w.worker(set)} where id = ${s.id}`, /permission denied/);
+  await w.worker`select * from pay.begin_refund(${s.id})`; await w.worker`select * from pay.begin_refund(${s.id})`; for (const n of [3, 4, 5]) assert.equal((await w.worker`select pay.refund_answered(${s.id}, ${n}, true, 'x', 60) as sure`)[0].sure, false, String(n)); const [t] = await R.sends(b); assert.deepEqual([t.attempts, t.doubt, t.doubtTry], [4, true, 3]); await assert.rejects(w.worker`select pay.refund_again(${s.id}, 'refused', null, 4)`, /refund_in_doubt/); await once(b);
 });
 T('failed for certain: a new row, a new key, in the same moment; three in all and then the team; a later one that goes through is the only money out', async () => {
   const b = await R.owed({ refundEnds: 'fails' }); for (let i = 0; i < 8; i++) { await R.run(b); await R.hear(); } assert.deepEqual(await R.states(b), ['failed', 'failed', 'failed', 'planned failed_three']); const s = await R.sends(b); assert.equal(new Set(s.map((x) => x.idemKey)).size, 4); assert.deepEqual(s.slice(1).map((x) => x.retryOf), s.slice(0, 3).map((x) => x.id)); assert.equal(R.asked(b).length, 3); assert.equal(await R.out(b.chargeId), 0); assert.equal((await R.get(`/bookings/${b.ref}`, b.who)).json.booking.feeRefund.held, 3000); assert.equal((await R.told(b)).length, 0);

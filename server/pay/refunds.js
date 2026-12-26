@@ -7,7 +7,10 @@
                  is written down as sent, and in doubt, and committed; only then is the provider asked, with nothing locked
      no answer   the same request with the same key, for eleven hours (the provider remembers a key for twelve). After that nothing is ever sent
                  for that row again: found by our number, or left for a person. Not found does not mean not refunded
-     refused     speaks of this asking alone. After one that ended in doubt it proves nothing
+     refused     speaks of this asking alone. After one that ended in doubt, or with another begun since, it proves nothing: the database numbers
+                 each asking and says so (pay.refund_answered, pay.refund_again)
+     late        an answer of an asking that others have overtaken is never dropped: its number is kept, what took its place is stopped, and a
+                 person is told. A leave to send is good for seconds by the clock on the wall: a machine that slept on it asks again (beam.js)
      failed      pay.refund_again: a new row with a new key in the same transaction, three times in all, then a person
    The result is the same whether the provider told us (hear) or we asked (follow), and is checked against the row before it is believed. */
 import { withCtx } from '../db.js';
@@ -54,20 +57,31 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   const record = async (id, r) => {
     await worker.begin(async (tx) => {
       const { c, s } = await locked(tx, id);
-      const same = r.refundId === s.id && r.chargeId === c.chargeId && Number(r.amount) === Number(s.amount) && (!s.providerRefundId || s.providerRefundId === r.providerRefundId);
-      if (!same || ['planned', 'needs_approval', 'ready', 'manual'].includes(s.status)) return mismatch(tx, s, { said: r.status, refund: r.providerRefundId });
-      if (FINAL.includes(s.status)) {
-        if ((s.status === 'succeeded') === (r.status === 'SUCCEEDED') || r.status === 'PENDING') return null;   // told again
-        /* one that was over has ended the other way: what took its place must not go out */
-        if (r.status === 'SUCCEEDED') for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown')`) await mismatch(tx, x, { before: s.id });
-        return tellTeam(tx, { ...about(s, { was: s.status, said: r.status }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
-      }
-      if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
-      const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
-      if (s.status !== status) await tx`update pay.fee_refund_sends set status = ${status}, provider_refund_id = ${r.providerRefundId}, stop_reason = null, last_error = null where id = ${s.id}`;
-      return tx`select pay.refund_fine(${s.id})`;
+      return settle(tx, c, s, r);
     });
     onQueued();
+  };
+  /** it was over by our books, and money went back by it, or may have: whatever took its place must not go out as well */
+  const standIns = async (tx, c, s) => { for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown')`) await mismatch(tx, x, { before: s.id }); };
+  /** both rows locked */
+  const settle = async (tx, c, s, r) => {
+    const same = r.refundId === s.id && r.chargeId === c.chargeId && Number(r.amount) === Number(s.amount) && (!s.providerRefundId || s.providerRefundId === r.providerRefundId);
+    if (!same || ['planned', 'needs_approval', 'ready', 'manual'].includes(s.status)) {
+      if (FINAL.includes(s.status) && r.refundId === s.id && r.status !== 'FAILED') await standIns(tx, c, s);
+      return mismatch(tx, s, { said: r.status, refund: r.providerRefundId });
+    }
+    if (FINAL.includes(s.status)) {
+      const known = s.providerRefundId === r.providerRefundId;
+      if (r.status === 'FAILED' ? s.status !== 'succeeded' : known && (r.status === 'PENDING' || s.status === 'succeeded')) return null;   // told again
+      /* one that was over has ended the other way, or was taken by the provider after all: its number is kept */
+      if (!known) await tx`update pay.fee_refund_sends set provider_refund_id = ${r.providerRefundId} where id = ${s.id}`;
+      if (r.status !== 'FAILED') await standIns(tx, c, s);
+      return tellTeam(tx, { ...about(s, { was: s.status, said: r.status, refund: r.providerRefundId }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
+    }
+    if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
+    const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
+    if (s.status !== status) await tx`update pay.fee_refund_sends set status = ${status}, provider_refund_id = ${r.providerRefundId}, stop_reason = null, last_error = null where id = ${s.id}`;
+    return tx`select pay.refund_fine(${s.id})`;
   };
 
   /** what the provider has written down for this payment: { mine, dispute, foreign, unread }. Throws when it does not answer */
@@ -106,24 +120,25 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       await worker.begin((tx) => tellTeam(tx, { ...about(s, { rows: seen.unread }), action: 'payment.doubtful', reason: 'รายการบัญชีของเงินก้อนนี้ที่ผู้ให้บริการมีส่วนที่อ่านไม่ออก จึงยังไม่ส่งคืน ต้องให้คนตรวจ' }));
       return later(s, 3600, 'unread_rows');
     }
-    const [{ step }] = await worker`select pay.begin_refund(${s.id}) as step`;
+    const asked = Date.now(), [{ step, attempt }] = await worker`select * from pay.begin_refund(${s.id})`;   // attempt: which sending this one is. Another may begin while it is on its way
     if (step === 'stopped' || step === 'paused') return later(s, 300, step);
     if (!step.startsWith('go')) return onQueued();
     let got = null, wrong = null;
-    try { got = await pay.refund({ chargeId: c.chargeId, amount: Number(s.amount), refundId: s.id, key: s.idemKey }); } catch (e) { wrong = e; }
+    try { got = await pay.refund({ chargeId: c.chargeId, amount: Number(s.amount), refundId: s.id, key: s.idemKey, asked }); } catch (e) { wrong = e; }
     if (got) return worker.begin(async (tx) => {
-      await locked(tx, s.id);
-      await tx`update pay.fee_refund_sends set status = 'sent', provider_refund_id = ${got.providerRefundId}, last_error = null, lease_until = clock_timestamp() + interval '5 seconds' where id = ${s.id} and status = 'sending'`;   // told already how it ended? it stays so
+      const { c: charge, s: now } = await locked(tx, s.id);
+      if (now.status !== 'sending') return settle(tx, charge, now, { ...got, status: 'PENDING', chargeId: c.chargeId, amount: s.amount, refundId: s.id });   // changed meanwhile: told already how it ended, or given up on
+      await tx`update pay.fee_refund_sends set status = 'sent', provider_refund_id = ${got.providerRefundId}, last_error = null, lease_until = clock_timestamp() + interval '5 seconds' where id = ${s.id}`;
       await tx`select pay.refund_fine(${s.id})`;
     });
-    const kind = wrong instanceof PayError ? wrong.kind : 'unknown', code = codeOf(wrong), before = step === 'go_doubt', wait = Math.max(60, waitFor(s.attempts + 1));
+    const kind = wrong instanceof PayError ? wrong.kind : 'unknown', code = codeOf(wrong), wait = code === 'allowed_too_long_ago' ? 5 : Math.max(60, waitFor(attempt));
     return worker.begin(async (tx) => {
       const { s: now } = await locked(tx, s.id);
       if (now.status !== 'sending') return;
-      const sure = kind !== 'unknown' && !before, shared = kind === 'unknown' || NOT_ITS_FAULT.includes(wrong.code);   // sure: neither this asking nor any before it can have done it
-      await tx`update pay.fee_refund_sends set last_error = ${code}, doubt = ${!sure}, lease_until = clock_timestamp() + make_interval(secs => ${wait}) where id = ${s.id}`;
+      const shared = kind === 'unknown' || NOT_ITS_FAULT.includes(wrong.code);
+      const [{ sure }] = await tx`select pay.refund_answered(${s.id}, ${attempt}, ${kind !== 'unknown'}, ${code}, ${wait}) as sure`;   // sure: neither this asking nor any other, before or after it, can have done it
       if (shared) await tx`select pay.refund_trouble(${s.id})`;
-      else if (kind === 'refused' && sure) await tx`select pay.refund_again(${s.id}, ${CANNOT.includes(wrong.code) ? 'cannot' : 'refused'})`;
+      else if (kind === 'refused' && sure) await tx`select pay.refund_again(${s.id}, ${CANNOT.includes(wrong.code) ? 'cannot' : 'refused'}, null, ${attempt})`;
     });
   }
   /** taken by the provider: how did it end? */
