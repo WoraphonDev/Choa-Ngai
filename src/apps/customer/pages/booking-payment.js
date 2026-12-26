@@ -18,9 +18,10 @@ import { RENT_AT_SHOP, feeLabel, savedWords } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
 import { askAgain, lost } from '../../../lost.js';
 import { settled } from '../pay-settled.js';
-import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundWords, waiting } from '../pay-state.js';
+import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, notOpened, offLine, phaseOf, refundWords, slowWords, waiting } from '../pay-state.js';
 
 const SLOW_END = 60_000;   // how long a booking that just ran out is still asked about from this page
+const KNOWN = 45_000;   // how old what the server said may be, for "they never had a way to pay": it is asked every 30 seconds
 const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' });
 const atTh = (iso) => `${dShort(iso)} ${thaiClock(iso)}`;
 const left = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -87,7 +88,7 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
   }
   if (d.status === 'payment_expired') {
     if (looking) return frameHTML(d, { says: known?.review ? back : `${back}${SAYS.over()}${still ? `<p class="cn-muted">${still}</p>` : ''}`, pay: `${costHTML(d)}${again}` });
-    const may = d.partOf ? T('ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วต่อวันให้หรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้') : T('ถ้าคุณจ่ายไปแล้ว เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้');
+    const may = d.partOf ? T('ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำ เราจะตรวจสอบ แล้วต่อวันให้หรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้') : T('ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำหรือจองใหม่ เราจะตรวจสอบ แล้วยืนยันการจองหรือคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้');
     return frameHTML(d, { says: `${back}<div class="cn-warnbox is-bad">${icon('clock')}<span><b>${T('หมดเวลาจ่ายแล้ว')}</b> ${!linked ? T('ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้') : back ? T('ปล่อยรถที่กันไว้แล้ว') : `${T('ปล่อยรถที่กันไว้แล้ว')} ${may}`}${d.partOf ? ` ${still}` : ''}</span></div>`, pay: `${costHTML(d)}${again}` });
   }
   if (d.status === 'cancelled' && f.status === 'unpaid') {
@@ -120,8 +121,8 @@ export default {
     const id = route.params.id, ref = encodeURIComponent(id), out = el.querySelector('[data-booking-payment]');
     if (!out) return;
     const head = el.parentElement.querySelector('.gk-phead');   // the page's title, and beside it the time where the page is one column (the box has it on a computer)
-    let open = true, tick = null, resync = null, busy = false, seen = null, unsure = '', heard = false;   // heard: the last load() had an answer · unsure: 'pay' or 'cancel' was pressed and no answer came, or 'look', it does not wait to be paid and is to be read: the buttons stay off until the server says what it is
-    let drawn = '', last = null, began = performance.now(), facts = null, given = false, stayed = false;   // given: a way to pay was asked for on this page · stayed: and they never left it, so nothing was paid since
+    let open = true, tick = null, resync = null, busy = false, seen = null, unsure = '', heard = false, heardAt = -Infinity;   // heardAt: when the server last said what the booking is · heard: the last load() had an answer · unsure: 'pay' or 'cancel' was pressed and no answer came, or 'look', it does not wait to be paid and is to be read: the buttons stay off until the server says what it is
+    let drawn = '', last = null, began = performance.now(), facts = null, given = false, stayed = false, first = false;   // given: they were given a way to pay, as far as this page knows · first: they had none before the press that is on its way · stayed: that press was the first, and they never left the page since: nothing can be paid
     const stop = () => { clearInterval(tick); clearTimeout(resync); tick = resync = null; };
     const say = (text) => { const m = out.querySelector('[data-payment-message]'); if (m) m.textContent = text; };
     const draw = () => {
@@ -135,21 +136,21 @@ export default {
     };
     const load = async () => {
       let d; heard = false;
-      try { d = await api(`/bookings/${ref}/payment`); heard = true; }
+      try { d = await api(`/bookings/${ref}/payment`); heard = true; heardAt = performance.now(); }
       catch (err) {
         if (!open) return;
         /* no answer: what is shown stays, the time keeps running, and it asks again */
         if (seen) { if (last && !unsure && !busy) draw(); resync = setTimeout(load, 5000); return; }
         stop();
         out.innerHTML = oneCard(err.status === 404 ? C.empty('search', T('ไม่พบการจองนี้'), route.query.get('back') ? T('อาจเข้าสู่ระบบด้วยบัญชีอื่น ลองบัญชีที่ใช้จอง ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ') : '', `<a class="gk-btn gk-btn--primary" href="#/trips">${T('การจองของฉัน')}</a>`)
-          : `<p>${T('โหลดสถานะการชำระเงินไม่สำเร็จ')}</p>${C.btn(T('ลองอีกครั้ง'), { attrs: 'data-refresh-payment' })}`);
+          : `<p>${T('โหลดสถานะการชำระเงินไม่สำเร็จ')}${route.query.get('back') ? ` · ${T('ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ')}` : ''}</p>${C.btn(T('ลองอีกครั้ง'), { attrs: 'data-refresh-payment' })}`);
         return;
       }
       if (!open) return;
       stop();
       if (!d.feePayment) { out.innerHTML = oldPaymentHTML(d, ref); return; }
       const f = d.feePayment, was = seen, asked = unsure, waits = d.status === 'awaiting_payment', linked = !!f.linked && !d.simulate; given ||= linked;
-      if (asked === 'pay') stayed = true;
+      if (asked === 'pay') stayed = first;
       /* given a way to pay: the money may be in. Asked about while the outcome is open, and only looked up once it is not */
       if (linked) { const ms = performance.now() - began, x = await factsOf(id, { ask: waits || !!d.feeMoney?.checking || (d.status === 'payment_expired' && ms < SLOW_END) }); if (!open || busy) return; facts = x ?? facts; }
       if (was === 'awaiting_payment' && d.status === 'payment_expired') began = performance.now();   // it ran out while they had it open, and the money may be a moment behind: looked for as if they had just come back
@@ -162,7 +163,7 @@ export default {
       if ((kept && kept !== d.status) || (!was && linked && f.status === 'paid' && route.query.get('back'))) (linked && f.status === 'paid' ? store.feePaid : store.refreshBooking)(d.partOf?.ref ?? id).catch(() => {});
       const ms = performance.now() - began, again = linked && (waits || d.feeMoney?.checking || d.status === 'payment_expired') ? nextLook(ms) : null;
       if (!waits) { if (again) resync = setTimeout(load, again); return; }
-      if (asked === 'pay' && !facts?.review) say(T('ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง'));
+      if (asked === 'pay' && (stayed || d.simulate) && !facts?.review) say(T('ยังไม่ได้จ่าย กดจ่ายได้อีกครั้ง'));
       out.querySelector('[data-norefund]').hidden = !d.noRefund;   // the free time can end while this page is open
       out.querySelector('[data-refundtime]')?.toggleAttribute('hidden', !!d.noRefund);
       const end = performance.now() + d.feePayment.leftSeconds * 1000;
@@ -210,16 +211,18 @@ export default {
       const go = event.target.closest('[data-pay]');
       if (go) {
         if (busy) return;
+        /* what this page read a while ago does not count: they may have paid in another tab since */
+        first = performance.now() - heardAt < KNOWN && (stayed || !given); const had = given;
         busy = given = true; clearTimeout(resync); const ready = waiting(go), stopped = () => { busy = false; ready(); }; say('');
         try {
           const how = await goPay({ id, still: () => open });
           if (how === 'lost') { busy = false; go.removeAttribute('aria-busy'); out.querySelector('[data-cancel-booking]').disabled = true; wait('pay'); }   // the button stays off until the server answers
-          else if (how === 'slow') { stopped(); stayed = true; say(T('เตรียมหน้าจ่ายเงินนานกว่าปกติ กดจ่ายอีกครั้งได้ ไม่เกิดรายการซ้ำ')); resync = setTimeout(load, 5000); }
+          else if (how === 'slow') { stopped(); stayed = first; say(slowWords()); resync = setTimeout(load, 5000); }
           else if (how === 'gone') setTimeout(() => { if (open && busy) stopped(); }, 15_000);   // the provider's page never opened
         } catch (err) {
           if (!open) return;
           if (settled(err)) { busy = false; go.removeAttribute('aria-busy'); out.querySelector('[data-cancel-booking]').disabled = true; await readIt('look'); return; }   // the buttons stay off until it is known
-          stopped(); drawn = ''; await load(); say(errorText(err) || T('เปิดหน้าจ่ายเงินไม่ได้ ลองอีกครั้ง'));
+          stopped(); drawn = ''; await load(); say(notOpened(errorText(err), had));
         }
         return;
       }
