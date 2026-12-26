@@ -12,6 +12,7 @@ export const WAYS = [{}, { byTeam: true }, { byTeam: true, moved: true }, { cann
   ...['accepted', 'declined', 'sold_out', 'expired'].map((result) => ({ result }))];   // how a request for more days ended (email.booking_extension)
 /* what one of them says under a name another uses for something else */
 export const OF_TYPE = {
+  'email.staff_admin_way': { who: 'สมหญิง', role: 'admin', what: 'passkey_added', from: '2026-12-19T03:00:00Z' },
   'email.staff_new_owner': { who: 'สมหญิง', whoEmail: 'owner@example.com' }, 'email.staff_approved_alone': { by: 'สมหญิง', items: 3, refs: ['4827.193.551', '4827.193.552'], total: 9000 },
   'email.staff_money_setting': { key: 'money.late_minutes', name: 'เงินมาช้าได้กี่นาที', by: null, what: 'waits', was: 60, value: 90, dropped: null },
   'email.staff_team_change': { who: 'สมหญิง', whoEmail: 'new@example.com', role: 'support', fromRole: null, by: 'สมชาย' }, 'email.staff_wrong_codes': { who: 'สมหญิง', whoEmail: 'new@example.com', times: 5 },

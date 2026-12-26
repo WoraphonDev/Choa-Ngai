@@ -1106,7 +1106,7 @@ describe('API', { skip: !ok && 'set DATABASE_URL and DATABASE_WORKER_URL (script
         await lost.codeSignIn(EMAIL);
         const backup = await lost.send('/auth/two-factor/verify-backup-code', { code: on.json.backupCodes[0] });
         assert.equal(backup.status, 200, JSON.stringify(backup.json));
-        assert.equal(await methodOf(sessionToken(lost)), 'totp');
+        assert.equal(await methodOf(sessionToken(lost)), 'backup_code');
         const again = browser();
         await again.codeSignIn(EMAIL);
         assert.equal((await again.send('/auth/two-factor/verify-backup-code', { code: on.json.backupCodes[0] })).status, 401);

@@ -23,6 +23,7 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { REAUTH_MINUTES } from './lib/reauth.js';
 import { setSessionCookie } from 'better-auth/cookies';
+import { symmetricEncrypt } from 'better-auth/crypto';
 import { bearer, emailOTP, phoneNumber, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { originOf } from './lib/guard.js';
@@ -37,7 +38,7 @@ import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js'
 import { noteBusy, orBusy } from './lib/auth-busy.js';
 import { staffWrongCodes } from './lib/staff-wrong-codes.js';
 import { shopDevices } from './lib/shop-devices.js';
-import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
+import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, newCodes, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
 import { z } from 'zod';
 import { BRAND } from '../src/data/brand.js';
 
@@ -79,14 +80,15 @@ async function linkKnown(worker, { email, phone }) {
 }
 
 /** the way a new session was signed in, from the endpoint that made it (and for Google or LINE, which of the two):
-    passkey, email, phone, totp (a code, then the authenticator app or a backup code), google, line, dev, other */
-export const signInMethodOf = (path = '', ctx = null) => {
+    passkey, email, phone, totp (a code, then the authenticator app), backup_code (a code, then one of the app's backup codes: it opens the back office, and approves
+    no money going out, 0146), google, line, dev, other. The shop site has codes of its own, which are its totp as they were */
+export const signInMethodOf = (path = '', ctx = null, { forShops = false } = {}) => {
   if (path.startsWith('/callback/') || path.startsWith('/sign-in/social')) {
     const p = ctx?.params?.id || ctx?.params?.providerId || ctx?.body?.provider || path.split('/')[2];
     return ['google', 'line'].includes(p) ? p : 'other';
   }
   return path.startsWith('/passkey/') ? 'passkey' : path === '/sign-in/email-otp' || path === '/staff-setup/code' ? 'email' : path.startsWith('/phone-number/') ? 'phone'
-    : ['/two-factor/verify-totp', '/two-factor/verify-backup-code', '/shop-sign-in/app/confirm'].includes(path) ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
+    : path === '/two-factor/verify-backup-code' && !forShops ? 'backup_code' : ['/two-factor/verify-totp', '/two-factor/verify-backup-code', '/shop-sign-in/app/confirm'].includes(path) ? 'totp' : path === '/dev/sign-in' ? 'dev' : 'other';
 };
 /* the ways the back office takes: a passkey, or a code plus the authenticator app (STRONG, server/admin/session.js) */
 
@@ -130,8 +132,12 @@ const twoStep = ({ forShops = false } = {}) => {
    has a password here, so none of those may run, nor anything a later Better Auth adds. */
 const AUTH_PATHS = new Set(['/get-session', '/sign-out', '/list-sessions', '/revoke-session', '/revoke-other-sessions', '/list-accounts',
   '/sign-in/social', '/sign-in/email-otp', '/email-otp/send-verification-otp', '/phone-number/send-otp', '/phone-number/verify', '/dev/sign-in', '/ok', '/error']);
-const AUTH_PREFIXES = ['/callback/', '/two-factor/', '/passkey/'];
-export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops && /^\/(two-factor|shop-sign-in)\//.test(path) ? SHOP_AUTH_PATHS.has(path) : (!forShops && STAFF_SETUP_PATHS.has(path)) || AUTH_PATHS.has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p)));
+const AUTH_PREFIXES = ['/callback/'];
+/* of the plugins for passkeys and the authenticator app: what the pages ask, and nothing else. The key of the app is shown once, in the answer of enable */
+const PASSKEY_PATHS = ['/passkey/list-user-passkeys', '/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/generate-authenticate-options', '/passkey/verify-authentication', '/passkey/delete-passkey'];
+const APP_PATHS = ['/two-factor/enable', '/two-factor/verify-totp', '/two-factor/verify-backup-code', '/two-factor/generate-backup-codes', '/two-factor/disable'];
+const SITE_PATHS = new Set([...AUTH_PATHS, ...PASSKEY_PATHS, ...APP_PATHS, ...STAFF_SETUP_PATHS]), SHOP_PATHS = new Set([...AUTH_PATHS, ...PASSKEY_PATHS, ...SHOP_AUTH_PATHS]);
+export const authPathAllowed = (path = '', { forShops = false } = {}) => (forShops ? SHOP_PATHS : SITE_PATHS).has(path) || AUTH_PREFIXES.some((p) => path.startsWith(p));
 /* turning the authenticator app on or off, new backup codes, adding or removing a passkey: only from a sign-in made in
    the last few minutes, as risky shop work (lib/reauth.js), so a session someone took cannot switch them (pentest round
    2, M12). A passkey added from an old session would give a fresh sign-in for every risky step and outlive "sign out
@@ -149,7 +155,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
    Every passkey added to or removed from a team member's account goes into the team's history and is emailed to them. */
 const PASSKEY_CHANGE = new Set(['/passkey/generate-register-options', '/passkey/verify-registration', '/passkey/delete-passkey']);
 /* the same for the authenticator app: turning it on (enable, then the first number), off, or new backup codes */
-const TWO_STEP_CHANGE = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes', '/two-factor/get-totp-uri']);
+const TWO_STEP_CHANGE = new Set(['/two-factor/enable', '/two-factor/disable', '/two-factor/generate-backup-codes']);
 const GUARDED = new Set([...PASSKEY_CHANGE, ...TWO_STEP_CHANGE, '/two-factor/verify-totp']);   // verify-totp: signed in, it turns the app on
 const staffOf = async (worker, userId) => (await worker`
   select (select count(*) from auth.passkey k where k."userId" = ${userId})::int as passkeys,
@@ -212,6 +218,20 @@ const removeKeepingOne = async (worker, ctx, opts) => {
   ctx.context.returned = { status: true }; ctx.context.session = s;
   await noteStaffPasskey(worker, ctx, opts);
   return ctx.json({ status: true });
+};
+
+/** new backup codes for someone on the team: made here, in place of the plugin's own, so that the codes, the history and the email to every admin are one
+    transaction. What cannot be told of is not made (0146) */
+const newStaffCodes = async (worker, ctx, opts) => {
+  const s = await oneSession(worker, ctx, opts.secret);
+  if (!s || !await staffOf(worker, s.user.id)) return;
+  const backupCodes = newCodes(), sealed = await symmetricEncrypt({ key: ctx.context.secretConfig, data: JSON.stringify(backupCodes) });
+  const made = await worker.begin(async (tx) => {
+    const rows = await tx`update auth."twoFactor" set "backupCodes" = ${sealed} where "userId" = ${s.user.id} and exists (select 1 from auth."user" u where u.id = ${s.user.id} and u."twoFactorEnabled") returning 1`;
+    if (rows.length) await tx`select core.staff_codes_made(${s.user.id}::uuid)`;
+    return rows.length;
+  });
+  if (made) return ctx.json({ status: true, backupCodes });   // no app: the endpoint itself says so
 };
 
 /** after a passkey was added or removed: a team member's goes into the team's history (as their own change) and their email */
@@ -291,7 +311,8 @@ const staffPasskeys = (worker, opts) => ({
   id: 'chounngang-staff-passkeys',
   hooks: {
     before: [{ matcher: (ctx) => GUARDED.has(ctx.path), handler: createAuthMiddleware((ctx) => guardStaffPasskeys(worker, ctx, opts.secret, opts)) },
-      { matcher: (ctx) => ctx.path === '/passkey/delete-passkey' || ctx.path === '/two-factor/disable', handler: createAuthMiddleware((ctx) => removeKeepingOne(worker, ctx, opts)) }],
+      { matcher: (ctx) => ctx.path === '/passkey/delete-passkey' || ctx.path === '/two-factor/disable', handler: createAuthMiddleware((ctx) => removeKeepingOne(worker, ctx, opts)) },
+      { matcher: (ctx) => ctx.path === '/two-factor/generate-backup-codes', handler: createAuthMiddleware((ctx) => newStaffCodes(worker, ctx, opts)) }],
     after: [{ matcher: (ctx) => NOTED.has(ctx.path), handler: createAuthMiddleware((ctx) => noteStaffPasskey(worker, ctx, opts)) }],
   },
 });
@@ -449,7 +470,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
       session: { create: { before: async (session, ctx) => {
         await ensureProfile(worker, session.userId, ctx?.headers);   // whichever way they signed in
         return { data: { ...session,
-        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
+        signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx, { forShops }), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
       } } },
       user: {
         create: {

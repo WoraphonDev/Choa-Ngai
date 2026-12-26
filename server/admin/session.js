@@ -42,7 +42,9 @@ export const tokenOf = (headers, secret) => tokensOf(headers, secret)[0] ?? null
 export const SESSION_HOURS = 12;
 /** the ways of signing in that open the back office (the same list as server/better-auth.js STRONG, kept here so this
     server does not load Better Auth) */
-export const STRONG = new Set(['passkey', 'totp']);
+export const STRONG = new Set(['passkey', 'totp', 'backup_code']);
+/** the ways that approve money going out (0146): not a backup code */
+export const PROOF = new Set(['passkey', 'totp']);
 
 /** Middleware: c.get('userId'), c.get('staffRole'), or 401 not_signed_in / 401 admin_session_expired /
     403 admin_sign_in_required / 403 not_staff / 403 staff_setup_required / 403 strong_sign_in_required. */
