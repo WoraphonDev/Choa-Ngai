@@ -115,7 +115,7 @@ const filtersHTML = () => `<div class="cn-filters__in">
 </div>`;
 /** the picked filters, above the list: a press takes one off */
 const pickedHTML = () => { const on = Object.entries(view.f).flatMap(([g, v]) => (g === 'price' ? (v ? [[g, '']] : []) : v.map((x) => [g, x])));
-  return on.map(([g, v]) => { const name = esc(filterName(g, v)); return `<button type="button" class="gk-chip" data-off="${g}:${esc(v)}" aria-label="${T('เอาออก: {what}', { what: name })}"><span>${name}</span>${icon('close')}</button>`; }).join(''); };
+  return on.map(([g, v]) => { const name = esc(filterName(g, v)); return `<button type="button" class="gk-chip" data-off="${g}:${esc(v)}" aria-label="${T('เอาออก: {what}', { what: esc(filterName(g, v)) })}"><span>${name}</span>${icon('close')}</button>`; }).join(''); };
 
 /* ad: false, or where the sponsored place is ('search_top' above the list, 'search_inline' between shops) */
 function card({ shop, offers, soldOut, others, minDays }, s, days, { ad = false } = {}) {

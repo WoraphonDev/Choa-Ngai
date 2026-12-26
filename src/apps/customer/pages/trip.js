@@ -614,7 +614,7 @@ function changeDates(b, shop, anchor, done, cancel) {
             ? `<p class="cn-warnline">${icon('alert')}<span>${T('ค่าจองของวันใหม่น้อยกว่า {paid} ที่จ่ายแล้ว จึงแก้การจองเดิมไม่ได้ ให้ยกเลิก (ค่าจองต้องคืนเต็มจำนวน) แล้วจองใหม่', { paid: bahtExact(v.paid) })} <b>${T('รถคันนี้อาจมีคนอื่นจองไปก่อน และราคาอาจเปลี่ยน')}</b></span></p>`
             : v.due ? `<p>${T('ส่วนต่างค่าจองที่ต้องจ่าย')} <b>${bahtExact(v.due)}</b></p><p class="cn-muted cn-small">${T('มีเวลาจ่ายไม่เกิน {n} นาที ระหว่างนั้นการจองเดิมยังอยู่ครบ', { n: SETTINGS['booking.hold_minutes'] })}</p>`
               : `<p class="cn-muted cn-small">${T('ไม่ต้องจ่ายค่าจองเพิ่ม')}</p>`}
-          ${!v.same && v.trips?.length ? `<p class="cn-warnline" data-tripstay>${icon('info')}<span>${T('ทริปที่จองพร้อมรถยังอยู่วันเดิม: {trips}', { trips: v.trips.map((x) => `${esc(x.title)} ${dShort(x.day)}`).join(', ') })}</span></p>` : ''}
+          ${!v.same && v.trips?.length ? `<p class="cn-warnline" data-tripstay>${icon('info')}<span>${T('ทริปที่จองพร้อมรถยังอยู่วันเดิม: {trips}', { trips: esc(v.trips.map((x) => `${x.title} ${dShort(x.day)}`).join(', ')) })}</span></p>` : ''}
           ${!v.same && (!v.lower || v.keep) && v.freeEnds ? `<p class="cn-warnline">${icon('alert')}<span>${T('<b>วันใหม่พ้นเวลายกเลิกฟรีแล้ว</b> เปลี่ยนแล้วจะเปลี่ยนวันอีกไม่ได้ และยกเลิกแล้วไม่ได้ค่าจองคืน')}</span></p>` : ''}`;
         const ways = sum.querySelector('[data-ways]');
         if (ways) {

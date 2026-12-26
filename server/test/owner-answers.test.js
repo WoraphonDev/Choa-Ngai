@@ -38,7 +38,7 @@ T('3 days at 400 to 3 at 250: 750 at the shop, 144 stays, 54 is not given back; 
   const b = await booked(), p = await look(b, at(40, 3));
   assert.deepEqual([p.available, p.feeLower, p.keep, p.totalAmount, p.feePaid, p.payTotal, p.again.bookingFee.amount, p.again.payTotal, p.due], [true, true, 5400, 75000, 14400, 89400, 9000, 84000, 0]);
   assert.ok(!/rate|0\.12/.test(JSON.stringify(p)));
-  for (const expected of [null, { totalAmount: 75000, due: 0, freeEnds: false }, { ...yes(p), keep: 0 }]) { const r = await send(b, at(40, 3), expected); assert.deepEqual([r.status, r.json.error, r.json.paid, r.json.fee, r.json.keep], [409, 'fee_lower', 14400, 9000, 5400], r.text); await same(b); }
+  for (const expected of [null, { totalAmount: 75000, due: 0, freeEnds: false }, { ...yes(p), keep: 0 }]) { const r = await send(b, at(40, 3), expected); assert.deepEqual([r.status, r.json.error, r.json.paid, r.json.fee, r.json.keep, r.json.totalAmount], [409, 'fee_lower', 14400, 9000, 5400, 75000], r.text); await same(b); }
   const wrong = await send(b, at(40, 3), { ...yes(p), keep: 5300 }); assert.deepEqual([wrong.status, wrong.json.error, wrong.json.keep], [409, 'change_terms', 5400]); await same(b);
   await price(b.shop, 200, days(40, 8)); const moved = await send(b, at(40, 3), yes(p)); assert.deepEqual([moved.status, moved.json.error, moved.json.totalAmount, moved.json.keep], [409, 'change_terms', 60000, 7200], 'the price changed while they looked'); await same(b);
   await price(b.shop, 400, days(40, 8)); const dearer = await send(b, at(40, 3), yes(p)); assert.deepEqual([dearer.status, dearer.json.error, dearer.json.keep], [409, 'change_terms', 0]); await same(b);

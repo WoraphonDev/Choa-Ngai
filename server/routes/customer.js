@@ -894,7 +894,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       if (x.short.length) fail(409, 'sold_out', { model: x.short[0] });
       /* part of a fee cannot be given back yet (PromptPay and e-wallets never; cards with Beam): they leave it, saying so, or cancel, owed
          all of it, and book again. Judged here, after the lock, and once more by the database as it is written down (booking.keep_fee) */
-      if (x.money?.lower && !(x.terms.keep && expected?.keep)) fail(409, 'fee_lower', { paid: x.money.paid, fee: x.money.fee, keep: x.terms.keep });
+      if (x.money?.lower && !(x.terms.keep && expected?.keep)) fail(409, 'fee_lower', { paid: x.money.paid, fee: x.money.fee, keep: x.terms.keep, totalAmount: x.total });
       if (expected ? ['totalAmount', 'due', 'freeEnds', 'keep'].some((k) => expected[k] !== x.terms[k]) : x.terms.due > 0 || x.terms.freeEnds) fail(409, 'change_terms', said(x));
       /* not onto the days of another booking of theirs at this shop, past the limit for one shop: two bookings made
          for different weeks and then moved together would hold what one booking may not (FIX-06) */
