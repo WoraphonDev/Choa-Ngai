@@ -5,9 +5,11 @@
                was not answered. A link whose number we never got is asked about by our reference
      links     those with no answer yet are asked for again, and those that are over are closed until the provider says so
      refunds   what is owed is given back (refunds.js)
+     books     the provider's whole list against ours, once a day (books.js)
      stopped   money.collect_on off: open links are closed. Money that came in already is decided as ever
    Every row is taken by moving its turn on (work_at, ask_at, next_attempt_at) with SKIP LOCKED: many copies share the work, and what a dead one
    had taken comes up again. One that fails waits longer each time, up to an hour, and the team hears of it: never given up, never in the way. */
+import { createBooks } from './books.js';
 import { STUCK, LEASE, codeOf, createLinks, tellTeam, waitFor } from './links.js';
 import { createRefunds } from './refunds.js';
 import { linkOf, settle } from './settle.js';
@@ -28,6 +30,8 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
   const links = createLinks({ worker, pay, siteUrl, log }), mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
   const refunds = createRefunds({ worker, pay, onQueued });
   const take = async (charge) => { const did = await settle({ worker, pay, env }, charge); if (did !== 'decided') onQueued(); return did; };
+
+  const books = createBooks({ worker, pay, take });
 
   /* ---------- told ---------- */
   const events = () => worker`update pay.provider_events set attempts = least(attempts + 1, 30000), next_attempt_at = clock_timestamp() + interval '1 minute'
@@ -101,8 +105,10 @@ export function createMoneyRunner({ worker, pay, siteUrl, env = process.env, eve
     await safe('stop', stopped);
     await safe('plan', refunds.plan);
     await Promise.all([lane('refund', refunds.toSend, refunds.send, 100), lane('refund sent', refunds.toFollow, refunds.follow), lane('refund lost', refunds.toSearch, refunds.search), lane('asked by the team', refunds.toCheck, refunds.check),
-      lane('message', events, hear), lane('link', () => turn('creating', worker`true`), making), lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), lane('ask', due, ask), safe('nameless', nameless)]);
+      lane('message', events, hear), lane('link', () => turn('creating', worker`true`), making), lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), lane('ask', due, ask), safe('nameless', nameless), safe('books', books.step)]);
     await safe('told', refunds.tell);
+    await safe('alerts', async () => { if ((await worker`select pay.send_alerts() as n`)[0].n) onQueued(); });
+    await safe('beat', () => worker`insert into pay.runner_beats (mode) values (${pay.mode}) on conflict (mode) do update set beat_at = clock_timestamp()`);
   };
   const runOnce = () => (running ??= round().finally(() => { running = null; if (more && !ended) { more = false; runOnce(); } }));
   return {

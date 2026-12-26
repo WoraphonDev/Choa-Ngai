@@ -84,6 +84,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       if (ok) { c.refunded += r.amount; links.get(c.sourceId).status = 'REFUNDED'; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); }
       else { r.failureCode = 'RE_PROCESSING_FAILED'; beam.balance += r.amount; say('refund.failed', r); }
     },
+    chargeIds: () => [...charges.keys()], moves: () => transactions.map((t) => t.transactionId),
     /** the links made with this reference of ours, as they are now */
     linksOf: (reference) => [...links.values()].filter((l) => l.order.referenceId === reference).map((l) => ({ id: l.paymentLinkId, status: statusOf(l) })),
     refundsOf: (chargeId) => [...refunds.values()].filter((r) => r.chargeId === chargeId).map((r) => ({ ...r })),

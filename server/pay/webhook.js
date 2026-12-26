@@ -11,9 +11,10 @@
                 kind, why, and the hash of its bytes, once for each. It is no work to be done, so it is not among the events
    The two stops (money.collect_on, money.send_on) are not asked: what already happened is written down either way.
    There is no limit on how often: one would hold up the provider's own messages as soon as someone sent false ones. A false one
-   costs its bytes and a hash, and is one more in the count that is logged once a minute.
+   costs its bytes and a hash, and is one more in the count that is logged once a minute, and that the team hears of (alerts.js).
    Nobody is told what was wrong, and neither the log nor an error has anything of a message in it. */
 import { siteOf } from '../lib/partner-site.js';
+import { countFalse } from './alerts.js';
 import { PayError } from './errors.js';
 
 export const PATH = '/api/webhooks/payments';
@@ -80,7 +81,7 @@ const keepUnread = (worker, pay, { event, bodySha256, why }) => worker.begin(asy
 /** pay: the provider, or null: then there is no such address · onKept: there is a new one to act on (runner.js) */
 export function mountPaymentWebhook(app, { pay = null, worker, partner = null, log = console, onKept = () => {}, maxBody = MAX_BODY, readMs = READ_MS, keepMs = KEEP_MS, logMs = LOG_MS } = {}) {
   if (!pay || !worker) return;
-  const tally = createTally({ log, every: logMs });
+  const tally = createTally({ log, every: logMs }), isFalse = countFalse(worker, { log });
   const no = (c, status, what) => { tally(what); if (['too_large', 'slow', 'cut'].includes(what)) c.header('connection', 'close'); return c.json({ error: 'not_accepted' }, status); };   // the rest of the body is not waited for
   app.post(PATH, async (c) => {
     if (siteOf(c, partner) === 'partner') return c.json({ error: 'not_found' }, 404);   // at the main address only (deploy/Caddyfile says the same)
@@ -91,7 +92,7 @@ export function mountPaymentWebhook(app, { pay = null, worker, partner = null, l
       const m = pay.readWebhook({ body, headers: c.req.raw.headers });
       work = m.known ? () => keep(worker, rowOf(pay, m)) : () => keepUnread(worker, pay, { event: m.event, bodySha256: m.bodySha256, why: 'new_kind' });
     } catch (e) {
-      if (!(e instanceof PayError) || !e.about?.bodySha256) return no(c, 401, 'refused');
+      if (!(e instanceof PayError) || !e.about?.bodySha256) { isFalse(); return no(c, 401, 'refused'); }
       work = () => keepUnread(worker, pay, e.about);
     }
     let timer;
