@@ -68,6 +68,21 @@ describe('the price with the booking fee in it', { skip: SKIP }, () => {
     assert.equal(n, null);
   });
 
+  it('an email names the bike\'s plan only where there is something to tell it from: another plan is sold, or it is not the usual one', async () => {
+    const b = (await w.book(A, u, { from, to })).json.booking; await w.pay(b.refNo, u);
+    const mails = (await w.mails(b.id)).filter((m) => ['email.booking_confirmed', 'email.shop_booking_new'].includes(m.eventType)), was = process.env.SELL_PLANS;
+    assert.equal(new Set(mails.map((m) => m.eventType)).size, 2); assert.equal(mails[0].payload.items[0].planCode, 'flex');
+    const say = (m, lang, item) => { const r = render(m.eventType, { ...m.payload, lang, items: [{ ...m.payload.items[0], ...item }] }, { siteUrl: 'http://x', partnerUrl: 'http://x/partner', shopUrl: 'http://x/partner' }); return r.text + r.html; };
+    try {
+      for (const m of mails) for (const [lang, flex, full] of [['th', 'ยืดหยุ่น', 'ยืดหยุ่น + ประกันเต็มรูปแบบ'], ['en', 'Flexible', 'Flexible + full insurance']]) {
+        delete process.env.SELL_PLANS;
+        const one = say(m, lang, { plan: flex }); assert.doesNotMatch(one, /ยืดหยุ่น|Flexible/, `${m.eventType} ${lang}`); assert.doesNotMatch(one, /\(\)|\( *undefined|<span[^>]*> *·|<span[^>]*><\/span>/);   // no mark left where the name was
+        assert.ok(say(m, lang, { plan: full, planCode: 'full' }).includes(full)); assert.ok(say(m, lang, { plan: 'NONREF', planCode: 'nonref' }).includes('NONREF'));   // booked on other terms: still said
+        process.env.SELL_PLANS = 'full'; assert.ok(say(m, lang, { plan: flex }).includes(flex));
+      }
+    } finally { if (was === undefined) delete process.env.SELL_PLANS; else process.env.SELL_PLANS = was; }
+  });
+
   it('a package\'s card has the fee on its rent less the discount', async () => {
     for (const p of (await w.api('/packages')).json.packages) {
       const rent = p.perDay * p.minDays, off = p.off.type === 'baht' ? p.off.value : Math.round(((rent + p.trip.adultPrice) * p.off.value) / 10000) * 100;
