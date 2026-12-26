@@ -3,7 +3,7 @@ import { expireUnboundBookingHolds } from './routes/booking-payment-webhook.js';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { createAuth } from './better-auth.js';
-import { connect } from './db.js';
+import { connect, connectFor } from './db.js';
 import { createOutbox } from './outbox.js';
 import { createReminders } from './reminders.js';
 import { sendersFromEnv } from './senders.js';
@@ -39,49 +39,53 @@ const feePayments = feePaymentsFrom(env);   // nobody to take the booking fee in
 /* the pretend one, on a developer's machine alone: its pages are ours to serve too. Loaded only then: no other machine has the files */
 const pretend = feePayments === 'beam-mock' ? (await import('../mock-beam/page.js')).createPretend() : null;
 const pay = await payProvider(env, { mock: pretend?.beam }).catch((e) => { if (realSite(env)) throw e; console.error(e.message); return null; });
-const sql = connect(env.DATABASE_URL);
-const worker = connect(env.DATABASE_WORKER_URL, { max: 6 });
+/* each kind of work on connections of its own (db.js LIMITS): one that is held up keeps no other waiting, and a letter least of all */
+const sql = connectFor('web', env.DATABASE_URL), worker = connectFor('web', env.DATABASE_WORKER_URL, { max: 6 });
+const jobs = connectFor('jobs', env.DATABASE_WORKER_URL, { max: 4 }), mail = connectFor('mail', env.DATABASE_WORKER_URL, { max: 2 });
+const pmsDb = connect(env.DATABASE_WORKER_URL, { max: 4 });   // takes turns by a lock it may wait for as long as another shop's system takes (pms/engine.js serial)
 /* email and SMS go out from sys.outbox; every API copy may run the sender (rows are claimed with SKIP LOCKED). OUTBOX=off: not this one */
 const siteUrl = env.PUBLIC_URL || env.BETTER_AUTH_URL || 'http://localhost:5192';   // for links in emails
 const senders = sendersFromEnv(env);
 /* shops' PMS (server/pms/): the worker talks to them; work queued with a booking goes through the same outbox ('pms.').
    Outside production a pretend PMS runs in this process, so a shop can try "ระบบทดลอง" end to end */
-let outbox;
+let outbox, toShops;
+const send = () => { outbox?.nudge(); toShops?.nudge(); };   // something was queued
 secretKey(env);   // no PMS_SECRET_KEY in production: stop here rather than at the first shop that connects
 pinKey(env);      // no PIN_HASH_KEY in production: stop here rather than hash booking PINs with the dev key
-const pms = createPmsEngine({ worker, mock: env.NODE_ENV === 'production' ? null : createMockPms(), onQueued: () => outbox?.nudge() });
-senders['pms.'] = pms.sender;
-outbox = createOutbox({ worker, senders, scrub: !devLogin, siteUrl, partnerUrl: partner?.origin });
+const pms = createPmsEngine({ worker: pmsDb, mock: env.NODE_ENV === 'production' ? null : createMockPms(), onQueued: send });
+/* what goes to a shop's system has a queue of its own: a slow one holds up no letter */
+toShops = createOutbox({ worker: mail, senders: { 'pms.': pms.sender }, scrub: false, siteUrl });
+outbox = createOutbox({ worker: mail, senders, scrub: !devLogin, siteUrl, partnerUrl: partner?.origin });
 const authOptions = { workerUrl: env.DATABASE_WORKER_URL, worker, baseURL: env.BETTER_AUTH_URL || 'http://localhost:5192', secret: env.BETTER_AUTH_SECRET, devLogin,
-  sms: !!senders['sms.'], onQueued: () => outbox.nudge(), partner };
+  sms: !!senders['sms.'], onQueued: send, partner };
 const auth = createAuth(authOptions), partnerAuth = partner && createAuth({ ...authOptions, forShops: true });   // the shop site's own sign-in
 /* the day-before and return-day reminders and review requests: queued into the same outbox, so the same switch */
-const reminders = createReminders({ worker, storage, onQueued: () => outbox.nudge() });   // storage: it also clears old application papers (0021)
-if (env.OUTBOX !== 'off') { outbox.start(); reminders.start(); pms.start(); }
+const reminders = createReminders({ worker: jobs, storage, onQueued: send });   // storage: it also clears old application papers (0021)
+if (env.OUTBOX !== 'off') { outbox.start(); toShops.start(); reminders.start(); pms.start(); }
 const port = Number(env.PORT || 8787);
 
 /* payments that come in, and the links they come by: always, OUTBOX=off or not (pay/runner.js) */
 const moneyWork = moneyDb(env.DATABASE_WORKER_URL), moneyFront = moneyDb(env.DATABASE_WORKER_URL, { max: 3 }), moneyWatch = moneyDb(env.DATABASE_WORKER_URL, { max: 1 });   // connections of their own, that wait for nobody for long (pay/db.js)
-const money = pay && createMoneyRunner({ worker: moneyWork, front: moneyFront, pay, siteUrl, env, onQueued: () => outbox.nudge() });
+const money = pay && createMoneyRunner({ worker: moneyWork, front: moneyFront, pay, siteUrl, env, onQueued: send });
 await pretend?.forgetLost(worker);   // its memory went with the last run
 await pretend?.recall(worker);   // but for what was paid
-const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, pretend, onQueued: () => outbox.nudge() });
+const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, pretend, onQueued: send });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 /* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */
-const holds = createHoldSweep({ worker, onQueued: () => outbox.nudge(), also: [() => cancelUnanswered(worker), () => mailUnread(worker), () => planRefunds(worker)] });   // and tells travellers of a chat nobody read (0118)
+const holds = createHoldSweep({ worker: jobs, onQueued: send, also: [() => cancelUnanswered(jobs), () => mailUnread(jobs), () => planRefunds(jobs)] });   // and tells travellers of a chat nobody read (0118)
 holds.start();
 /* the team hears of money that needs them, the runner's own silence too */
-const alerts = createAlerts({ worker: moneyWatch, pay, onQueued: () => outbox.nudge() });
+const alerts = createAlerts({ worker: moneyWatch, pay, onQueued: send });
 alerts.start();
 money?.start();
 if (feePayments && feePayments !== 'simulate') console.log(`ค่าจอง: จ่ายผ่านผู้ให้บริการ (FEE_PAYMENTS=${feePayments}) เมื่อเปิดรับเงินในหลังบ้าน › ตั้งค่า`); else if (!feePayments) console.log('ยังไม่มีผู้รับค่าจอง จึงจองไม่ได้ · เครื่องทดลองตั้ง FEE_PAYMENTS=simulate ใน .env'); else console.log('ค่าจอง: จำลองการจ่าย ไม่มีเงินจริง (FEE_PAYMENTS=simulate)');
 
 const holdSweep = env.BOOKING_ONLINE === 'on' ? setInterval(() => {
-  expireUnboundBookingHolds(worker).catch((error) => console.error('Booking hold sweep failed', error.code || error.name));
+  expireUnboundBookingHolds(jobs).catch((error) => console.error('Booking hold sweep failed', error.code || error.name));
 }, 60000) : null;
 holdSweep?.unref();
 
-const stop = async () => { clearInterval(holdSweep); await holds.stop(); await alerts.stop(); await money?.stop(); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await Promise.all([sql.end(), worker.end(), moneyWork.end(), moneyFront.end(), moneyWatch.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
+const stop = async () => { clearInterval(holdSweep); await holds.stop(); await alerts.stop(); await money?.stop(); server.close(); await pms.stop(); await reminders.stop(); await outbox.stop(); await toShops.stop(); await Promise.all([sql.end(), worker.end(), jobs.end(), mail.end(), pmsDb.end(), moneyWork.end(), moneyFront.end(), moneyWatch.end(), auth.close(), partnerAuth?.close()]); process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

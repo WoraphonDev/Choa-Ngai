@@ -1717,6 +1717,7 @@ export default {
   "คุณมีการจองที่ยังไม่รับรถ {n} รายการแล้ว รับรถหรือยกเลิกรายการเดิมก่อนจองเพิ่ม": "You already have {n} bookings not picked up yet. Pick one up or cancel it before booking more.",
   "ร้านนี้จองค้างไว้ได้ไม่เกิน {n} คันในช่วงวันเดียวกัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง": "You can hold at most {n} bikes at this shop for the same days. For a bigger group, contact the shop directly.",
   "จองรถค้างไว้ได้รวมไม่เกิน {n} คัน กลุ่มใหญ่กว่านี้ติดต่อร้านโดยตรง": "You can hold at most {n} bikes in open bookings. For a bigger group, contact the shop directly.",
+  'ระบบใช้เวลานานกว่าปกติ ลองอีกครั้งในอีกสักครู่': 'This is taking longer than usual. Please try again in a moment.',
   "ระบบขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่": "Our system is having trouble. Please try again in a moment",
   "ระบบของเราขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่ ข้อมูลการจองของคุณยังอยู่ครบ": "Our system is having trouble. Please try again in a moment. Your bookings are safe",
   "เชื่อมต่อระบบไม่ได้ในตอนนี้": "We can't connect right now",
