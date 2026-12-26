@@ -60,6 +60,7 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
     <div class="is-total"><dt>${T('ส่วนต่างค่าจอง')}</dt><dd>${bahtExact(d.due)}</dd></div></dl>
   <p class="cn-small">${icon('clock')} ${T('เหลือเวลา')} <b class="cn-mono" data-left role="timer">${leftText(secondsLeft(d))}</b> · ${T('จ่ายก่อน {time} น. กันเฉพาะวันที่เพิ่มไว้ให้ การจองเดิมยังอยู่ครบจนกว่าจะจ่าย', { time: thaiClock(d.payBy) })}</p>
   ${new Date(d.freeUntilNow) < new Date(d.payBy) ? `<p class="cn-warnline">${icon('alert')}<span>${T('ถ้าจ่ายหลัง {time} น. ซึ่งเป็นเวลาสิ้นสุดการยกเลิกฟรีเดิม จะเปลี่ยนวันได้ แต่ยกเลิกแล้วไม่ได้ค่าจองคืน', { time: dTime(d.freeUntilNow) })}</span></p>` : ''}
+  ${d.trial ? `<p class="cn-warnline" data-trial>${icon('alert')}<span>${T('<b>ระบบทดลอง ไม่มีการตัดเงินจริง</b> ใช้บัตรทดลองเท่านั้น')}</span></p>` : ''}
   ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', block: true, attrs: 'data-act="paydates"' }) : `<div data-paybox>${d.payHere ? `${howLine()}${C.btn(T('จ่ายส่วนต่าง {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'card', block: true, attrs: 'data-act="godates"' })}` : offLine(d.linked)}</div><p data-paymsg role="alert" class="cn-small"></p>`}
   ${C.btn(T('ไม่เปลี่ยนวันแล้ว'), { variant: 'ghost', block: true, attrs: 'data-act="dropdates"' })}
   ${!d.simulate && d.payHere && new Date(d.freeUntilNow) > new Date() ? refundTime() : ''}

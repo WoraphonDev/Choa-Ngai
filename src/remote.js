@@ -253,7 +253,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   cancelNow: b.cancelNow ? { paid: baht(b.cancelNow.paid), refund: baht(b.cancelNow.refund), fee: baht(b.cancelNow.fee), hand: baht(b.cancelNow.hand || 0), pretend: baht(b.cancelNow.pretend || 0) } : null,   // what cancelling would do as this was read (0093)
   /* new dates waiting for the rest of the booking fee (0095). endsAt: on this page's own stopwatch, so a wrong clock counts the same */
   dateChange: b.dateChange ? { id: b.dateChange.id, from: thaiDay(b.dateChange.pickAt), to: thaiDay(b.dateChange.returnAt), pick: thaiClock(b.dateChange.pickAt), drop: thaiClock(b.dateChange.returnAt), days: b.dateChange.rentalDays,
-    total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate, payHere: !!b.dateChange.payHere, linked: !!b.dateChange.linked,
+    total: baht(b.dateChange.totalAmount), due: baht(b.dateChange.due), payBy: b.dateChange.expiresAt, endsAt: performance.now() + b.dateChange.leftSeconds * 1000, simulate: b.dateChange.simulate, trial: !!b.dateChange.trial, payHere: !!b.dateChange.payHere, linked: !!b.dateChange.linked,
     freeUntilNow: b.dateChange.freeUntilNow } : null,
   refundAt: b.feeRefund?.sent != null ? { sent: baht(b.feeRefund.sent), going: baht(b.feeRefund.going), held: baht(b.feeRefund.held), hand: baht(b.feeRefund.hand || 0), handed: baht(b.feeRefund.handed || 0), pretend: baht(b.feeRefund.pretend || 0) } : null,   // where it is by now (0122); null: only pretended
   /* given back by the team though the rules did not ask for it, once it is agreed (0153): the same shape as refundAt */
