@@ -12,7 +12,7 @@ import { errorText } from '../../../error-words.js';
 import { bahtExact, daysText, dShort, esc, icon } from '../../../ui.js';
 import { loginGate, needsLogin } from '../../../login.js';
 import { LANG, T } from '../../../i18n.js';
-import { feeRows } from '../price-words.js';
+import { RENT_AT_SHOP, feeRows, savedWords } from '../price-words.js';
 import { thaiClock } from '../../../thai-time.js';
 import { askAgain, lost } from '../../../lost.js';
 import { SAYS, backNote, factsOf, goPay, howLine, moneyBox, nextLook, offLine, phaseOf, refundTime, waiting } from '../pay-state.js';
@@ -22,18 +22,24 @@ const money = new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB
 const atTh = (iso) => `${dShort(iso)} ${thaiClock(iso)}`;
 const left = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+/** what is to be paid on this page is what stands out: the booking fee. The rent, paid at the shop, and the two together are the small rows above it */
+const toPayHTML = (d) => { const saved = d.bookingFee.saved / 100; return `<div class="cn-money"><dl class="cn-money__when"><div><dt>${RENT_AT_SHOP()}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div>
+      <div><dt>${T('รวมทั้งหมด·pay')}</dt><dd>${bahtExact(d.payTotal / 100)}</dd></div></dl>
+      <div class="cn-money__total" data-paynow><span><b>${T('จ่ายตอนนี้')}</b><small>${T('ค่าจอง')}</small>${saved ? `<small class="cn-saved">${savedWords(saved, !!d.partOf)}</small>` : ''}</span><b>${bahtExact(d.feePayment.amount / 100)}</b></div></div>`; };
+
 /** facts, phase: pay-state.js, of a booking that was given a way to pay at the provider */
-function heldHTML(d, { facts: known = null, phase = null } = {}) {
+export function heldHTML(d, { facts: known = null, phase = null } = {}) {
   const shop = (LANG === 'en' && d.shop.nameEn) || d.shop.nameTh, f = d.feePayment, bikes = d.items.map((i) => `${i.quantity} × ${esc(i.modelName)}`).join(', ');
+  const canPay = d.status === 'awaiting_payment' && phase !== 'review' && !!(d.simulate || d.payHere);   // there is a button to pay with: only then does the page say "pay now"
   const facts = `<dl class="cn-kv">
       <div><dt>${T('หมายเลขการจอง')}</dt><dd class="cn-mono">${esc(d.refNo)}</dd></div>
       <div><dt>${T('ร้าน')}</dt><dd>${esc(shop)}</dd></div>
       <div><dt>${T('รถ')}</dt><dd>${bikes} · ${daysText(d.rentalDays)}</dd></div>
       ${d.partOf ? `<div><dt>${T('ต่อจากการจอง')}</dt><dd class="cn-mono">${esc(d.partOf.ref)}</dd></div><div><dt>${T('เริ่มวันที่ต่อ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd><b>${atTh(d.returnAt)} ${T('น.')}</b></dd></div>` : `<div><dt>${T('รับรถ')}</dt><dd>${atTh(d.pickAt)} ${T('น.')}</dd></div><div><dt>${T('คืนรถ')}</dt><dd>${atTh(d.returnAt)} ${T('น.')}</dd></div>`}
       ${d.trips.map((t) => `<div><dt>${T('ทริป')}</dt><dd>${esc((LANG === 'en' && t.titleEn) || t.titleTh)} · ${dShort(t.day)}</dd></div>`).join('')}</dl>
-    <div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { paid: f.status === 'paid', money: bahtExact })
+    ${canPay ? toPayHTML(d) : `<div class="cn-money"><dl class="cn-money__when">${f.status === 'awaiting' || f.status === 'paid' ? feeRows({ total: d.payAtShopAmount / 100, fee: f.amount / 100, feeSaved: d.bookingFee.saved / 100, part: !!d.partOf }, { money: bahtExact, ...(f.status === 'paid' ? { paid: true } : { rent: T('ค่าเช่า'), feeWord: T('ค่าจอง') }) })
     : `<div><dt>${T('ค่าเช่า')}</dt><dd>${bahtExact(d.payAtShopAmount / 100)}</dd></div><div><dt>${T('ค่าจอง')}</dt><dd>${bahtExact(f.amount / 100)}</dd></div>`}
-      </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`;
+      </dl><div class="cn-money__total"><span><b>${T('รวม')}</b></span><b>${bahtExact(d.payTotal / 100)}</b></div></div>`}`;
   const root = d.partOf && `<a class="gk-btn gk-btn--primary" href="#/trips/${esc(d.partOf.ref)}">${T('กลับไปการเช่านี้')}</a>`, still = d.partOf && T('ต้องคืนรถ {when} น. เหมือนเดิม', { when: esc(atTh(d.partOf.returnAt)) });
   const again = root || `<a class="gk-btn gk-btn--primary" href="#/search/${esc(d.shop.slug)}">${T('จองร้านนี้อีกครั้ง')}</a>`;
   const linked = !!f.linked, money = d.feeMoney && { checking: d.feeMoney.checking, returning: d.feeMoney.returning / 100, returned: d.feeMoney.returned / 100, held: (d.feeMoney.held || 0) / 100 };
@@ -47,7 +53,7 @@ function heldHTML(d, { facts: known = null, phase = null } = {}) {
       ${d.partOf ? `<p class="cn-warnline">${icon('alert')}<span>${T('จ่ายแล้ววันที่ต่อยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง แม้คืนรถก่อน')}</span></p><p class="cn-muted">${T('จ่ายแล้วใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อน ไม่มี PIN ใหม่')}</p>` : review ? '' : `<p class="cn-muted">${T('ยังไม่ยืนยันจนกว่าจะได้รับค่าจอง จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')}</p>`}
       <p class="cn-warnline cn-nofee" data-norefund ${d.noRefund ? '' : 'hidden'}>${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้าจ่ายแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></p>
       ${provider && !review && d.payHere ? howLine() : ''}
-      <div class="cn-book__next">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
+      <div class="cn-book__next cn-paynext">${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
         : review ? '' : d.payHere ? `${C.btn(T('จ่ายค่าจอง {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'card', attrs: `data-pay ${asking ? 'disabled' : ''}` })}` : offLine(linked)}
         ${C.btn(d.partOf ? T('ไม่ต่อแล้ว') : T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' })}</div>
       ${provider && !review && d.payHere && !d.partOf ? refundTime({ hidden: d.noRefund }) : ''}

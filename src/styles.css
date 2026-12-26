@@ -1810,6 +1810,8 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-warnline[hidden] { display: none; }
 .cn-nofee { padding: 10px 14px; border-radius: var(--gk-r-lg); background: var(--gk-warn-soft); }
 .cn-nofee + .cn-book__next { margin-top: 10px; }
+/* paying the booking fee on a phone: the button is as wide as the card, letting the booking go is under it */
+@media (max-width: 760px) { .cn-paynext { flex-direction: column; align-items: stretch; gap: 8px; } .cn-paynext .gk-btn { justify-content: center; } }
 
 .cn-money__thb { display: flex; gap: 8px; align-items: start; margin: 6px 0 0; font-size: .82rem; color: var(--gk-ink-2); }
 .cn-money__thb .gk-ico { flex: none; margin-top: 2px; }
