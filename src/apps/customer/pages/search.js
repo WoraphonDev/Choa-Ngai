@@ -7,7 +7,7 @@ import { nativeAd, adCell } from '../../../ads.js';
 import { shopMap, mapFailed, inArea } from '../../../map.js';
 import { byRecommended } from '../../../rank.js';
 import { PLACES } from '../../../data/places.js';
-import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML, daysText, rangeText, closedText } from '../../../ui.js';
+import { baht, icon, esc, searchBox, searchQuery, scoreBox, planTerms, termsHTML, dayRate, daysText, rangeText, closedText } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pickName } from '../../../i18n.js';
 import { openShopMap, openReviews } from './shop.js';
@@ -148,7 +148,7 @@ function card({ shop, offers, soldOut, others, minDays }, s, days, { ad = false 
           ${more > 0 ? `<p class="cn-res__more">${T(more === 1 ? 'และอีก {n} รุ่นที่ว่าง·1' : 'และอีก {n} รุ่นที่ว่าง', { n: esc(more) })}</p>` : ''}</div>`
         : `<p class="cn-res__soldout">${icon('info')}${whyNone({ shop, others, minDays }, s)}</p>`}
         <div class="cn-res__buy">
-          ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b></span><small>${baht(o.best.payPerDay)}${T('/วัน')} · ${priceWords(shop, o.best.total, o.best)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}${savedTag(o.best.feeSaved)}</div>
+          ${o ? `<div class="cn-res__price"><small>${daysText(days)} ${T('· 1 คัน')}</small><span>${o.best.payWas ? `<s>${baht(o.best.payWas)}</s>` : ''}<b>${baht(o.best.payTotal)}</b></span><small>${dayRate(o.best.payPerDay, days, o.best.payTotal)} · ${priceWords(shop, o.best.total, o.best)}</small>${o.best.deal ? C.tag(`${o.best.deal.label} −${o.best.deal.pct}%`, 'good') : ''}${savedTag(o.best.feeSaved)}</div>
             <a class="gk-btn gk-btn--primary" href="${href}"><span>${T('ดูรถที่ว่าง')}</span>${icon('chevR')}</a>`
           : `<a class="gk-btn" href="${href}"><span>${T('ดูร้านนี้')}</span>${icon('chevR')}</a>`}
         </div>

@@ -5,6 +5,7 @@
    Trips have no reviews yet, so no score shows for them anywhere. Pay the organiser on the day: nothing is charged. */
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
+import { MY_BOOKINGS, noteBy, offNote } from '../../note.js';
 import { reachRows } from '../../shop-reach.js';
 import { drawer, toast, confirm } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
@@ -77,6 +78,7 @@ export const pickupLine = (p) => (!p.trip.pickup ? '' : p.pickup ? T('รับ�
 export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick = null, stay = '' } = {}) {
   const first = rent && rent.from >= today() ? rent.from : today();
   const span = mode === 'pick' ? nextDays(first, Math.max(1, Math.min(14, (Date.parse(rent.to) - Date.parse(first)) / 864e5 + 1))) : nextDays(today(), 21);
+  let hush = null;   // what was said of the press before
   const state = { day: pick?.day || null, dep: pick?.departureId || null, adults: pick?.adults || (t.pricing === 'group' ? 2 : 2), children: pick?.children || 0, seats: {} };
   const inRent = (d) => rent && d >= rent.from && d <= rent.to;
   const g = { ...(store.guest() || {}) };
@@ -186,6 +188,7 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
         const v = Object.fromEntries([...f.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim()]));
         const bad = !v.first ? 'first' : !v.last ? 'last' : !/^\S+@\S+\.\S+$/.test(v.email) ? 'email' : v.phone.replace(/\D/g, '').length < 9 ? 'phone' : null;
         if (bad) { const i = f.querySelector(`[name="${bad}"]`); M.shake(i.closest('.gk-field') || i); i.focus(); toast(T('กรอกชื่อ อีเมล และเบอร์โทรให้ครบ'), { warn: true }); return; }
+        hush?.(); hush = null; offNote(go);
         if (needsLogin() && !(await askLogin({ reload: false, anchor: go }))) return;
         go.disabled = true; go.classList.add('gk-is-busy');
         try {
@@ -198,7 +201,8 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
         } catch (err) {
           go.disabled = false; go.classList.remove('gk-is-busy'); M.shake(go);
           const msg = { sold_out: T('ที่นั่งรอบนี้เพิ่งเต็ม เลือกรอบหรือวันอื่น'), departure_closed: T('ผู้จัดปิดรอบนี้แล้ว เลือกรอบหรือวันอื่น'), too_late: T('รอบนี้ใกล้ออกเดินทางแล้ว เลือกรอบอื่น'), group_size: T('จำนวนคนเกินที่เรือรับได้') }[err.code];
-          toast(msg || (err.code === 'unsure' ? T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง') : T('จองไม่สำเร็จ ลองอีกครั้ง')), { warn: true });
+          if (err.code === 'unsure') noteBy(go, T('ยังไม่แน่ใจว่าจองสำเร็จหรือยัง ดูที่การจองของฉันก่อนกดจองอีกครั้ง'), MY_BOOKINGS());
+          else hush = toast(msg || T('จองไม่สำเร็จ ลองอีกครั้ง'), { warn: true });
           if (err.code === 'sold_out' || err.code === 'departure_closed') { state.seats = {}; state.dep = null; load(); }
         }
       });

@@ -438,7 +438,7 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | DELETE | `/staff/:userId` | admin: `{ reason, rowVersion }` เอาออก = ตั้ง archived_at (เก็บไว้เป็นประวัติ) หลุดจากหลังบ้านทันที · `409 self` / `409 last_admin` · เพิ่ม เปลี่ยนบทบาท และเอาออก ส่งอีเมลถึงคนนั้นพร้อมเหตุผล (`email.staff_added` / `email.staff_role_changed` / `email.staff_removed`, ลิงก์หลังบ้านจาก `ADMIN_URL`) แก้เฉพาะหมายเหตุไม่ส่ง |
 | GET | `/settings` | ค่าตั้งค่ากลางทั้งหมด (`sys.settings`) พร้อมชนิด ช่วงค่า ค่าเริ่มต้น ผู้แก้ล่าสุด และ `rowVersion` |
 | PUT | `/settings/:key` | `{ value, reason, rowVersion }` **admin** · ค่าต้องตรงชนิด (`percent` 0–1, `money` สตางค์จำนวนเต็ม) และอยู่ในช่วง (`422 out_of_range`) · มีคนแก้ก่อน `409 changed` · บันทึกเป็นรายการเสี่ยง · API ของลูกค้าและร้านใช้ค่าใหม่ภายใน 1 นาที |
-| GET | `/catalog/:kind` | `kind`: `cities` `bike-types` `bike-models` `facilities` ทุกแถวรวมที่ปิดใช้งาน พร้อม `used` (จำนวนร้าน รุ่น หรือรายการรถที่ใช้อยู่) |
+| GET | `/catalog/:kind` | `kind`: `cities` `bike-types` `bike-models` `facilities` ทุกแถวรวมที่ปิดใช้งาน พร้อม `used` (จำนวนร้าน รุ่น หรือรายการรถที่ใช้อยู่) · `bike-models` มี `powerKw` (กิโลวัตต์ ว่างได้ ทศนิยม 2 ตำแหน่ง) `needsBigBikeLicence` ฐานข้อมูลคิดเอง: 400 cc ขึ้นไป หรือ 35 กิโลวัตต์ขึ้นไป (0133) |
 | POST | `/catalog/:kind` | `{ ...ฟิลด์, reason }` **admin** เพิ่มแถว (จุดหมายใส่ `lat`, `lng`) · รหัสซ้ำ `409 conflict` |
 | PUT | `/catalog/:kind/:id` | `{ ...ฟิลด์, reason, rowVersion }` **admin** แก้ไข · `code` และ `slug` ของจุดหมายเปลี่ยนไม่ได้ (โค้ดและ URL อ้างอยู่) |
 | PUT | `/catalog/:kind/:id/archived` | `{ archived, reason }` **admin** ปิดใช้งานหรือเปิดกลับ (ไม่ลบจริง) · ยังมีร้านใช้อยู่ `409 in_use { used }` |

@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { metaTags, schema } from '@gecko-ui-kit/components';
 import { translate } from '../src/i18n/with-dicts.js';
+import { onePlural } from '../src/i18n/translate.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
 import { SHOP_FIELDS, ranked, shownFaqs } from './routes/public.js';
@@ -52,7 +53,7 @@ const LOCALE = { th: 'th-TH-u-ca-gregory', en: 'en-GB', zh: 'zh-CN' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* {name} filled from v; "1 shops" becomes "1 shop" (the Thai has no plural, so this touches English only) */
-const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m).replace(/\b1 (shop|bike|model|review)s\b/g, '1 $1');
+const fill = (s, v) => onePlural(s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m));
 /** satang → ฿1,234 */
 const baht = (satang) => `฿${Math.round(Number(satang) / 100).toLocaleString('en-US')}`;
 /** a price of one day, or a dash when the shops sell no plan of the bike */

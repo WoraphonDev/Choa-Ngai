@@ -760,6 +760,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
+    if (b.movedToBookingId) fail(409, 'already_moved', { ref: (await tx`select ref_no from booking.bookings where id = ${b.movedToBookingId} and customer_id = ${c.get('userId')}`)[0]?.refNo ?? null });   // by its owner, on another device or this one: where it went
     if (!b.overbooking?.late) fail(409, 'not_overbooked');
     if (b.readAt >= b.pickAt) fail(409, 'choice_over');   // from the pick-up time it is cancelled (lib/cancel.js)
     return b;

@@ -66,7 +66,7 @@ export function mountShopClose(r, { db, as, audit, adminOnly, onQueued = () => {
           after: { status: 'closing', closesOn, bookings: l.live, notified: input.notify, reasonCode: input.reason }, why: reason, risky: true });
         if (input.notify) await tellShop(tx, s.id, { kind: 'closing', closesOn, bookings: l.live, note: reason },
           { th: (n) => ({ title: `${n} หยุดรับจองใหม่แล้ว`, body: `การจองที่มีอยู่ ${l.live} รายการเดินต่อ ร้านปิดหลังคืนรถคันสุดท้าย · ${reason}` }),
-            en: (n) => ({ title: `${n} takes no new bookings`, body: `${l.live} bookings go ahead. The shop closes once the last bike is back · ${reason}` }) });
+            en: (n) => ({ title: `${n} takes no new bookings`, body: `${l.live === 1 ? '1 booking goes' : `${l.live} bookings go`} ahead. The shop closes once the last bike is back · ${reason}` }) });
       }
       return c.json({ shop: await shopOut(tx, s.id), cancelled });
     });
