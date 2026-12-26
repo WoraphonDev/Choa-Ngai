@@ -22,7 +22,7 @@ const brandName = () => ({ name: 'brand', transformIndexHtml: { order: 'pre', ha
 
 const API = process.env.API_URL || 'http://127.0.0.1:8787';   // the APIs listen on this computer only (server/lib/listen-host.js)   // API_URL: another API copy (a second one on another port)
 const ADMIN_API = process.env.ADMIN_API_URL || 'http://127.0.0.1:8789';   // the back office's own server (npm run admin; ADMIN_API_URL: another copy); listed before /api so it wins
-const PROXY = { '/api/admin': ADMIN_API, '/api': API, '^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+))?/?(\\?.*)?$': API, '/sitemap.xml': API, '/robots.txt': API, '/uploads': API };   // /uploads: photos shops upload
+const PROXY = { '/api/admin': ADMIN_API, '/api': API, '^/(th|en|zh)(/(rent/[a-z0-9-]+(/[a-z0-9-]+)?|shop/[a-z0-9-]+|help))?/?(\\?.*)?$': API, '/sitemap.xml': API, '/robots.txt': API, '/uploads': API };   // /uploads: photos shops upload
 
 export default defineConfig({
   cacheDir: argv.includes('--port') && port ? `node_modules/.vite-${port}` : 'node_modules/.vite',
@@ -31,10 +31,11 @@ export default defineConfig({
      /  for travellers · /partner/  for shops · /admin/  the platform's back office */
   build: {
     chunkSizeWarningLimit: 1200,
-    rollupOptions: { input: { customer: 'index.html', partner: 'partner/index.html', admin: 'admin/index.html' } },
+    rollupOptions: { input: { customer: 'index.html', partner: 'partner/index.html', admin: 'admin/index.html', missing: '404.html' } }   /* 404.html: an address that is not there (deploy/Caddyfile) */,
   },
   /* the API (npm run api) on the same origin, so its session cookie just works */
-  /* and the pages search engines read (server/seo.js): /th|en|zh, /th|en|zh/rent/<city>[/<district or place>], /th|en|zh/shop/<shop>, the sitemap */
+  /* and the pages search engines read (server/seo.js), but for / itself: here it stays Vite's page (live reload, and the sample
+     data when no API runs); on the real site it comes from the API too (deploy/Caddyfile): /th|en|zh, /th|en|zh/rent/<city>[/<district or place>], /th|en|zh/shop/<shop>, the sitemap */
   server: { proxy: PROXY },
   preview: { proxy: PROXY },
 });

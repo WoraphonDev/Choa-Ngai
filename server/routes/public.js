@@ -41,6 +41,12 @@ export const SHOP_FIELDS = (tx) => tx`
           'mayLeaveProvince', r.may_leave_province, 'minAge', r.min_age, 'minAgeBigBike', r.min_age_big_bike, 'lateGraceMinutes', r.late_grace_minutes,
           'lateFeePerHour', r.late_fee_per_hour, 'lateFullDayHours', r.late_full_day_hours, 'payMethods', r.pay_methods, 'languages', r.languages)
      from shop.shop_rules r where r.shop_id = s.id and r.archived_at is null) as rules`;   /* กฎของร้าน (0064) · null = the defaults */
+/** the published questions of the help page (content.faqs, 0063) with their group's name, in the groups' order */
+export const publishedFaqs = (tx) => tx`
+  select f.code, f.group_code, f.question_th, f.question_en, f.question_zh, f.answer_th, f.answer_en, f.answer_zh, f.shows_when, g.name_th as group_th, g.name_en as group_en, g.name_zh as group_zh
+  from content.faqs f join catalog.choices g on g.list_code = 'faq_group' and g.code = f.group_code
+  where f.status = 'published' and f.archived_at is null and g.archived_at is null
+  order by g.sort_order, f.sort_order, f.created_at`;
 /** photoUrl: key → address (mediaUrl with the app's storage: an uploaded cover may live in a bucket) */
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
@@ -81,11 +87,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   /* the help page's questions (content.faqs, 0063): published ones, in their groups' order; the page picks the language */
   r.get('/faqs', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
-    return c.json({ faqs: await tx`
-      select f.code, f.group_code, f.question_th, f.question_en, f.question_zh, f.answer_th, f.answer_en, f.answer_zh, f.shows_when
-      from content.faqs f join catalog.choices g on g.list_code = 'faq_group' and g.code = f.group_code
-      where f.status = 'published' and f.archived_at is null and g.archived_at is null
-      order by g.sort_order, f.sort_order, f.created_at` });
+    return c.json({ faqs: (await publishedFaqs(tx)).map(({ groupTh, groupEn, groupZh, ...f }) => f) });
   }));
 
   /* the sponsors showing today (ads.sponsors, 0063): src/data/sponsors.js applySponsors; the site shows them only while

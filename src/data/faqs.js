@@ -189,10 +189,13 @@ export const faqText = (f, lang, k) => (lang === 'th' ? f[`${k}Th`] : (lang === 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const TARGET = /^(https:\/\/\S+|(partner|customer):[A-Za-z0-9/_?=&#.-]*|#\/[A-Za-z0-9/_?=&.-]*)$/;
 
+const filled = (text, settings) => String(text || '').replace(/\{([a-z_]+\.[a-z_.]+)\}/g, (m, key) => (key in settings ? String(settings[key]) : m));
+/** an answer as plain text, for structured data: a link is its words */
+export const answerText = (text, settings = SETTINGS) => filled(text, settings).replace(/\[([^\]\n]{1,80})\]\([^)\s]{1,300}\)/g, '$1').replace(/\s*\n\s*/g, ' ').trim();
+
 /** an answer as HTML: escaped, its links drawn (linkTo for the other apps), settings filled in, a paragraph per blank line */
-export function answerHtml(text, linkTo) {
-  const filled = String(text || '').replace(/\{([a-z_]+\.[a-z_.]+)\}/g, (m, key) => (key in SETTINGS ? String(SETTINGS[key]) : m));
-  return esc(filled).split(/\n{2,}/).map((para) => `<p>${para.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,300})\)/g, (m, words, raw) => {
+export function answerHtml(text, linkTo, settings = SETTINGS) {
+  return esc(filled(text, settings)).split(/\n{2,}/).map((para) => `<p>${para.replace(/\[([^\]\n]{1,80})\]\(([^)\s]{1,300})\)/g, (m, words, raw) => {
     const to = raw.replace(/&amp;/g, '&');
     if (!TARGET.test(to)) return words;
     const [, app, route] = to.match(/^(partner|customer):(.*)$/) || [];

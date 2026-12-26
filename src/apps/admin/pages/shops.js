@@ -36,7 +36,7 @@ const pendingLine = (s) => s.openRequestedAt
 const rowHTML = (s) => `<li class="gk-card cn-adm__item ${s.openRequestedAt ? 'is-ask' : ''}" data-id="${esc(s.id)}">
   <div class="cn-adm__row"><span><a class="cn-adm__name" href="#/shops/${esc(s.id)}"><b>${esc(s.nameTh)}</b></a> <small class="cn-muted">${esc(s.nameEn || '')} · ${esc(s.city)}</small></span>${tagOf(SHOP, s.status)}</div>
   <div class="cn-adm__stats">${s.status === 'pending' ? pendingLine(s) : `
-    <span>คะแนน <b>${s.reviewScore == null ? '–' : Number(s.reviewScore).toFixed(1)}</b> (${s.reviewCount})</span>
+    <span>คะแนน <b>${s.reviewScore == null || !s.reviewCount ? '–' : Number(s.reviewScore).toFixed(1)}</b> (${s.reviewCount})</span>
     <span>จอง 30 วัน <b>${s.bookings30d}</b></span>
     <span class="${s.shopCancels30d ? 'is-warn' : ''}">ร้านยกเลิก 30 วัน <b>${s.shopCancels30d}</b></span>
     <span>จองที่รอรับรถ <b>${s.upcoming}</b></span>

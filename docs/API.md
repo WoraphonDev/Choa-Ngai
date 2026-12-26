@@ -104,7 +104,7 @@ session อยู่ใน cookie `chounngang.session_token` (httpOnly, SameSite
 | GET | `/api/tours/:city/:slug` | ทริปเดียว พร้อมรอบ (`departures: [{ id, start, end, days (0 = อาทิตย์), label, seats }]`) |
 | GET | `/api/tours/:city/:slug/days?from=&to=` | ที่ว่างแต่ละวัน (ไม่เกิน 62 วัน) `{ from, to, days: { 'YYYY-MM-DD': [{ departureId, start, left, closed }] } }` · รอบที่ใกล้ออกเกินไปไม่แสดง |
 | GET | `/api/packages?city=&shop=` | แพ็กเกจรถ + ทริปที่ขายอยู่ (0026) ของร้านที่เปิด และทริปที่ขึ้นเว็บแล้ว `{ packages: [{ id, uuid, shopId, shop, city, model, modelName, perDay, minDays, off: { type: baht\|percent, value (สตางค์ หรือ %) }, title, trip }] }` · `perDay` เป็นสตางค์ (ราคาฐานต่ำสุดของรุ่นในร้าน) |
-| GET | `/api/guides/:city` | คู่มือของจุดหมาย (`catalog.cities.slug`, 0020): `{ city, districts: [{ slug, nameTh, nameEn, nameZh, lat, lng }], places: [{ slug, kind: airport\|pier\|bus\|train, code, ... }], tips }` · `tips` เฉพาะที่เผยแพร่ของร้านที่เปิดอยู่ (`section, scope: city\|district\|place, area, language, body, sourceUrl, reviewedAt, shopSlug, shopNameTh, shopNameEn`) · cache 60 วินาที |
+| GET | `/api/guides/:city` | คู่มือของจุดหมาย (`catalog.cities.slug`, 0020): `{ city, districts: [{ slug, nameTh, nameEn, nameZh, lat, lng, shops }], places: [{ slug, kind: airport\|pier\|bus\|train, code, ... , shops }], tips }` · `shops: [{ shop, m }]` เฉพาะร้านที่หน้านั้นแสดง (ย่าน: ในรัศมี 3 กม. · สถานที่: 6 ร้านแรก, `nearShops` ใน `src/data/guides.js`) ใกล้สุดก่อน ระยะเส้นตรงเป็นเมตรจากฐานข้อมูล (ตัวเลขเดียวกับหน้าใน `server/seo.js`) · `tips` เฉพาะที่เผยแพร่ของร้านที่เปิดอยู่ (`section, scope: city\|district\|place, area, language, body, sourceUrl, reviewedAt, shopSlug, shopNameTh, shopNameEn`) · cache 60 วินาที |
 
 ### ผู้ใช้ที่ล็อกอิน
 
@@ -324,16 +324,22 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 
 | GET | ที่อยู่ | หน้า |
 |---|---|---|
-| GET | `/th`, `/en`, `/zh` | หน้าแรกของแต่ละภาษา: ทุกจุดหมายพร้อมจำนวนร้านและราคาเริ่มต้น |
+| GET | `/` | หน้าแรกสองภาษา: ลิงก์ไป `/th` `/en` และทุกจุดหมาย · JSON-LD `WebSite`, `Organization` (Google อ่านชื่อเว็บจากหน้านี้เท่านั้น) · API หรือฐานข้อมูลไม่ตอบ = Caddy ส่ง `dist/index.html` แทน · ตอนพัฒนา Vite ตอบเอง ไม่ผ่าน API |
+| GET | `/th`, `/en`, `/zh` | หน้าแรกของแต่ละภาษา: ทุกจุดหมาย (มีร้านแล้วหรือยัง) พร้อมจำนวนร้านและราคาเริ่มต้น |
 | GET | `/th\|en\|zh/rent/:city` | จุดหมาย (`catalog.cities.slug`): ร้านทั้งหมด ราคาตามประเภทรถ คำถามที่พบบ่อย · รถน้อยกว่า `INDEX_MIN` คัน = `noindex, follow` |
 | GET | `/th\|en\|zh/rent/:city/:sub` | ย่าน (`catalog.districts`: ร้านในรัศมี 3 กม.) หรือสนามบิน ท่าเรือ สถานีรถ (`catalog.places`: ร้านที่ใกล้ที่สุด 6 ร้านตามระยะเส้นตรง และจำนวนร้านที่ส่งรถถึง) พร้อมเคล็ดลับที่เผยแพร่ คำถามที่พบบ่อย ย่านและสถานที่อื่นในเมือง · JSON-LD `BreadcrumbList`, `Place` / `Airport` (`iataCode`) / `BoatTerminal` / `BusStation` / `TrainStation`, `ItemList`, `FAQPage` · รถน้อยกว่า `INDEX_MIN` คัน = `noindex, follow` |
 | GET | `/th\|en\|zh/shop/:slug` | ร้าน: รุ่นรถและราคา บริการ สิ่งที่ควรรู้ คะแนนแต่ละด้าน และรีวิวล่าสุด 4 รายการ · JSON-LD `AutoRental` |
-| GET | `/sitemap.xml` | หน้าแรก จุดหมาย ย่าน และสถานที่ที่ index ได้ และทุกร้าน ในภาษาไทยและอังกฤษ พร้อม `xhtml:link` hreflang (จีนเพิ่มเมื่อ `seo.zh_reviewed` เป็นจริง) |
+| GET | `/th\|en\|zh/help` | คำถามที่พบบ่อยที่เผยแพร่ (`content.faqs`) ตามหมวด ชุดเดียวกับ `#/help` · JSON-LD `FAQPage` · ไม่มีคำถามในภาษานั้น = 404 และไม่มีลิงก์หรือบรรทัดใน sitemap |
+| GET | `/sitemap.xml` | หน้าแรก คู่มือลูกค้า (`/guide/`) จุดหมาย ย่าน และสถานที่ที่ index ได้ และทุกร้าน ในภาษาไทยและอังกฤษ พร้อม `xhtml:link` hreflang (จีนเพิ่มเมื่อ `seo.zh_reviewed` เป็นจริง) |
 | GET | `/robots.txt` | ห้าม `/api/`, `/partner/`, `/admin/` และบอกที่อยู่ sitemap |
 
 **ภาษาจีน:** หน้า `/zh/...` (`<html lang="zh-Hans">`) เป็นร่างจาก AI ได้ `noindex, follow` ไม่อยู่ใน hreflang ของหน้าภาษาอื่น และไม่อยู่ใน sitemap จนกว่าตั้งค่า `seo.zh_reviewed` (sys.settings) เป็น `true` จากนั้น hreflang ใช้ `zh-Hans`
 
-ร้านหรือจุดหมายที่ไม่มีหรือปิดไปแล้วตอบ 404 พร้อม `noindex` · host ของหน้าเว็บต้องส่งที่อยู่เหล่านี้มาที่ API (ตอนพัฒนา Vite ทำให้: `vite.config.js`)
+**เรื่องจ่ายและยกเลิก** ใช้ข้อความจาก `src/pay-words.js` ที่เดียว ทั้งหน้าเหล่านี้และหน้าเมือง ย่าน สถานที่ในแอป ชั่วโมงยกเลิกฟรีมาจาก `shops.cancel_notice_hours` ของร้านในหน้านั้น · ถ้าเปิดขายแพ็กเกจที่ยกเลิกฟรีไม่ได้ (`SELL_PLANS=nonref`) หน้าที่มีร้านขายแพ็กเกจนั้นจะไม่แสดงข้อความนี้ ต้องเขียนข้อความใหม่ก่อน
+
+**ชื่อหน้าและ h1** อยู่ที่ `src/seo-titles.js` ที่เดียว ทั้งเซิร์ฟเวอร์และแอปใช้ร่วมกัน หลังโหลดเสร็จจึงไม่เปลี่ยน · ที่อยู่ที่มี `/` ท้าย ตอบ 301 ไปที่อยู่จริง
+
+ที่อยู่อื่นที่ไม่มีในเว็บ Caddy ตอบ 404 พร้อม `404.html` · ร้านหรือจุดหมายที่ไม่มีหรือปิดไปแล้วตอบ 404 พร้อม `noindex` · host ของหน้าเว็บต้องส่งที่อยู่เหล่านี้มาที่ API (ตอนพัฒนา Vite ทำให้: `vite.config.js`)
 
 ## หน้าเว็บกับ API
 

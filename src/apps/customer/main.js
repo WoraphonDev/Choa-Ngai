@@ -152,7 +152,7 @@ const app = createShell({
     const shops = store.shops().filter((x) => `${x.name} ${x.en} ${x.area} ${cityOf(x.city).name}`.toLowerCase().includes(s)).slice(0, 6);
     return [
       ...(cities.length ? [{ label: T('จุดหมาย'), items: cities.map((c) => ({ title: T('รถเช่าใน{city}', { city: c.name }), sub: c.blurb, icon: 'pin', run: () => { store.setSearch({ city: c.id }); app.go(`search?${searchQuery()}`); } })) }] : []),
-      ...(shops.length ? [{ label: T('ร้านเช่า'), items: shops.map((x) => ({ title: x.name, sub: `${x.area}, ${cityOf(x.city).name} · ${cheapest(x) == null ? T('คะแนน {s}', { s: x.score.toFixed(1) }) : `${T('คะแนน {s} · เริ่มต้น {price}', { s: x.score.toFixed(1), price: baht(cheapest(x)) })} · ${forOneDay()}`}`, icon: 'store', run: () => app.go(`search/${x.id}`) })) }] : []),
+      ...(shops.length ? [{ label: T('ร้านเช่า'), items: shops.map((x) => ({ title: x.name, sub: `${x.area}, ${cityOf(x.city).name} · ${[x.reviews ? T('คะแนน {s}', { s: x.score.toFixed(1) }) : T('ยังไม่มีรีวิว'), ...(cheapest(x) == null ? [] : [T('เริ่มต้น {price}', { price: baht(cheapest(x)) }), forOneDay()])].join(' · ')}`, icon: 'store', run: () => app.go(`search/${x.id}`) })) }] : []),
     ];
   },
   pages: {
