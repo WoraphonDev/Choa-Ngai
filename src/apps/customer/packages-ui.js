@@ -12,6 +12,7 @@ import { T, LANG } from '../../i18n.js';
 import { packagesOf, packageFrom, packageOff, daysOfTour, priceOf, runsOn, setPackagePick, today, TOUR_LIMITS } from '../../tours.js';
 import { tx, catName } from './tours-ui.js';
 import { feeLabel, savedWords } from './price-words.js';
+import { inDays } from '../../pay-words.js';
 
 export const bikeName = (p) => MODELS[p.model]?.name || p.modelName || p.model;
 export const packageTitle = (p) => (p.title ? tx(p.title) : `${bikeName(p)} + ${tx(p.trip.title)}`);
@@ -149,7 +150,7 @@ export function openPackage(p, { anchor } = {}) {
       ${sec(T('สรุปราคา'), `<div data-sum>${sumHTML()}</div>`)}
       <ul class="cn-tp__pay"><li>${icon('check')}${T('รถและทริปจองพร้อมกัน ถ้าทริปเต็มระหว่างจอง จะไม่มีการจองใดเกิดขึ้น')}</li>
         <li>${icon('check')}${T('ยกเลิกทริปภายหลัง ส่วนลดแพ็กเกจหายไป ค่าเช่ารถกลับเป็นราคาปกติ')}</li>
-        <li>${icon('check')}${t.cancelHours ? T('ทริปยกเลิกฟรีก่อนออกเดินทาง {n} ชม.', { n: t.cancelHours }) : T('ทริปยกเลิกฟรีได้จนถึงเวลาออกเดินทาง')}</li></ul>
+        <li>${icon('check')}${t.cancelHours ? inDays(T('ทริปยกเลิกฟรีก่อนออกเดินทาง {n} ชม.', { n: t.cancelHours })) : T('ทริปยกเลิกฟรีได้จนถึงเวลาออกเดินทาง')}</li></ul>
     </div></div>`;
 
   return drawer({

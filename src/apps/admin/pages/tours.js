@@ -9,6 +9,7 @@ import { toast, confirm } from '@gecko-ui-kit/overlays';
 import { adm, when, day, pager, problem, askReason, who } from '../lib.js';
 import { linkTo } from '../../shell.js';
 import { esc, icon } from '../../../ui.js';
+import { inDays } from '../../../pay-words.js';
 import { choiceName } from '../../../data/choices.js';
 import { withShopWord } from '../../../data/shop-word.js';
 
@@ -32,7 +33,7 @@ const itemHTML = (t) => `<li class="gk-card cn-adm__item cn-tourcheck" data-id="
     <div><dt>จุดนัดพบ</dt><dd>${esc(t.meetingPointTh)}${t.pickup ? ` · รับจากที่พัก${t.pickupNoteTh ? ` (${esc(t.pickupNoteTh)})` : ''}` : ''}</dd></div>
     ${t.includesTh ? `<div><dt>รวม</dt><dd>${esc(t.includesTh)}</dd></div>` : ''}
     <div><dt>ไม่รวม</dt><dd>${t.excludesTh ? esc(t.excludesTh) : '<span class="cn-muted">ไม่ได้ระบุ</span>'}</dd></div>
-    <div><dt>ยกเลิกฟรี</dt><dd>${t.cancelHours ? `ก่อนออก ${t.cancelHours} ชม.` : 'ถึงเวลาออก'}</dd></div>
+    <div><dt>ยกเลิกฟรี</dt><dd>${t.cancelHours ? inDays(`ก่อนออก ${t.cancelHours} ชม.`) : 'ถึงเวลาออก'}</dd></div>
     ${t.itinerary?.length ? `<div><dt>กำหนดการ</dt><dd>${t.itinerary.map((x) => `${x.time ? `${esc(x.time)} ` : ''}${esc(x.th)}`).join('<br>')}</dd></div>` : ''}
   </dl>
   ${t.reviewNote ? `<p class="cn-adm__note">${icon('chat')}<span><b>ข้อความถึงร้าน</b> ${esc(t.reviewNote)}</span></p>` : ''}

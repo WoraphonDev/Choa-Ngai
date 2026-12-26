@@ -21,16 +21,16 @@ import { metaTags, schema } from '@gecko-ui-kit/components';
 import { translate } from '../src/i18n/with-dicts.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
-import { SHOP_FIELDS, publishedFaqs, ranked } from './routes/public.js';
+import { SHOP_FIELDS, ranked, shownFaqs } from './routes/public.js';
 import { byRecommended } from '../src/rank.js';
 import { hoursOf } from './lib/hours.js';
-import { PAYMENTS, dayPrices } from './lib/offers.js';
+import { dayPrices } from './lib/offers.js';
 import { publicText } from './lib/shop-text.js';
 import { tipsWhere } from './routes/guides.js';
 import { mediaUrl } from './lib/storage.js';
 import { DISTRICT_KM, PLACE_KINDS, nearShops } from '../src/data/guides.js';
 import { BRAND } from '../src/data/brand.js';
-import { PAY, cancelUntil, payAnswer, rangeOf } from '../src/pay-words.js';
+import { PAY, cancelUntil, depositAnswer, inDays, payAnswer } from '../src/pay-words.js';
 import { answerHtml, answerText, faqText } from '../src/data/faqs.js';
 import { shopHome } from './lib/partner-site.js';
 import { plansOpen } from './lib/switches.js';
@@ -208,7 +208,7 @@ const W = {
 const payFor = (L, shops) => (shops.some((s) => s.noFreePlan) ? null : [PAY[L].q, payAnswer(L, shops.map((s) => s.cancelNoticeHours))]);
 /** true of a shop that sells a plan without free cancellation: only while such a plan is open (lib/switches.js) */
 const NO_FREE_PLAN = (tx) => (plansOpen().includes('nonref') ? tx`exists (select 1 from shop.rate_plans rp where rp.shop_id = s.id and rp.is_active and rp.archived_at is null and rp.free_cancel_hours is null)` : tx`false`);
-const depositOf = (shops) => rangeOf(shops.map((s) => Number(s.depositPerBike)).filter((d) => d > 0), baht);
+const depositSaid = (L, text, shops) => depositAnswer(L, text, shops.map((s) => Number(s.depositPerBike)), baht);
 
 /** ' · 9.2 Superb · 31 reviews' after a shop's name; nothing while nobody has reviewed it */
 const ratingOf = (L, s) => (s.reviewCount ? ` · ${esc(fill(W[L].rating, { score: Number(s.reviewScore).toFixed(1), word: scoreWord(Number(s.reviewScore), L), n: s.reviewCount }))}` : '');
@@ -252,13 +252,14 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
   const abs = (p) => (!p ? undefined : /^https?:\/\//.test(p) ? p : `${site}${p.startsWith('/') ? '' : '/'}${p}`);   // a bucket's address is whole already
   /* the same page in other languages: Chinese only once a translator has checked it (seo.zh_reviewed) */
   const langsOf = (settings) => (settings['seo.zh_reviewed'] ? LANGS : LANGS.filter((x) => x !== 'zh'));
-  const alternates = (path, settings) => ({
-    ...Object.fromEntries(langsOf(settings).map((x) => [HREFLANG[x], `${site}/${x}${path}`])), 'x-default': path ? `${site}/en${path}` : `${site}/`,   // the home page: / itself, in both languages
+  const defaultOf = (langs) => (langs.includes('en') ? 'en' : langs[0]);   // for everyone else: English where the page has it
+  const alternates = (path, settings, langs = langsOf(settings)) => ({
+    ...Object.fromEntries(langs.map((x) => [HREFLANG[x], `${site}/${x}${path}`])), 'x-default': path ? `${site}/${defaultOf(langs)}${path}` : `${site}/`,   // the home page: / itself, in both languages
   });
   /* noindex here is "noindex, follow": a thin destination stays out of results, but crawlers still reach its shops.
      A Chinese page is noindex until the Chinese is checked. */
-  const head = (L, settings, { title, description, path, image, noindex, jsonld }) => `${metaTags({
-    title, siteName: BRAND, description, canonical: `${site}/${L}${path}`, alternates: alternates(path, settings),
+  const head = (L, settings, { title, description, path, image, noindex, jsonld, langs }) => `${metaTags({
+    title, siteName: BRAND, description, canonical: `${site}/${L}${path}`, alternates: alternates(path, settings, langs),
     image: image ? { src: abs(image), alt: title } : { src: abs(OG_IMAGE), width: 1200, height: 630, alt: BRAND }, jsonld,
   })}${noindex || (L === 'zh' && !settings['seo.zh_reviewed']) ? '\n<meta name="robots" content="noindex, follow">' : ''}`;
   const send = (c, L, h, body, status = 200) => {
@@ -323,7 +324,9 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
   /* every destination, with shops yet or not: its page is there, and says so */
   const cityLink = (L, p) => `<a href="/${L}/rent/${p.slug}">${esc(fill(W[L].rentIn, { city: inLang(L, p.nameTh, p.nameEn, p.nameZh) }))}</a>`;
   /* the questions of the help page that have words in this language, for the way people pay now; none: no page, and no link to one */
-  const faqsIn = async (tx, L) => (await publishedFaqs(tx)).filter((f) => (L === 'th' || f.questionEn || (L === 'zh' && f.questionZh)) && (!f.showsWhen || f.showsWhen === (PAYMENTS ? 'payments_on' : 'payments_off')));
+  const faqsIn = async (tx, L) => (await shownFaqs(tx)).filter((f) => L === 'th' || f.questionEn || (L === 'zh' && f.questionZh));
+  /** the languages the help page is there in, out of these */
+  const helpLangs = async (tx, langs) => { const has = await Promise.all(langs.map((L) => faqsIn(tx, L))); return langs.filter((_, i) => has[i].length); };
   const helpLink = async (tx, L) => ((await faqsIn(tx, L)).length ? `<p><a href="/${L}/help">${esc(W[L].helpLink)}</a></p>` : '');
   const subLine = (L, x) => `<a href="/${L}/rent/${x.citySlug}/${x.slug}">${esc(fill(x.kind === 'district' ? W[L].districtH : W[L].placeH,
     { district: inLang(L, x.nameTh, x.nameEn, x.nameZh), place: inLang(L, x.nameTh, x.nameEn, x.nameZh), city: '' }).replace(/[,\s]+$/, ''))}</a>`;   // on a page about the city: its name, and the comma before it, left out
@@ -404,13 +407,12 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const open = shops.filter((s) => s.fromPrice != null);
     const bikes = shops.reduce((n, s) => n + s.bikes, 0);
     const from = open.length ? baht(Math.min(...open.map((s) => Number(s.fromPrice)))) : '';
-    const deposit = depositOf(shops);
-    const v = { city: name, shops: shops.length, bikes, from, deposit };
+    const v = { city: name, shops: shops.length, bikes, from };
     /* no bikes for rent yet (a new destination, or launch day): said once, without "0 shops from /day" */
     const none = !open.length;
     const { title, h1 } = cityHead(L, { city: name, shops: shops.length, from: none ? null : Math.min(...open.map((s) => Number(s.fromPrice))) / 100 });
     const path = `/rent/${city.slug}`, description = fill(none ? w.areaDescNone : w.areaDesc, v);
-    const faq = [...(none ? [] : [[w.qPrice, w.aPrice]]), ...(deposit ? [[w.qDeposit, w.aDeposit]] : []), ...[payFor(L, shops)].filter(Boolean), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
+    const faq = [...(none ? [] : [[w.qPrice, w.aPrice]]), ...(shops.length ? [[w.qDeposit, depositSaid(L, w.aDeposit, shops)]] : []), ...[payFor(L, shops)].filter(Boolean), [w.qLicence, w.aLicence]].map(([q, a]) => [fill(q, v), fill(a, v)]);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
     const districts = subs.filter((x) => x.kind === 'district'), arrive = subs.filter((x) => x.kind !== 'district');
     const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, v)]])}
@@ -477,13 +479,14 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     const { title, h1 } = subHead(L, { district: !!district, name: subName, city: cityName, shops: near.length, metres: near[0]?.m,
       from: open.length ? Math.min(...open.map((s) => Number(s.fromPrice))) / 100 : null });
     const description = open.length ? fill(district ? w.districtDesc : w.placeDesc, v) : fill(w.noShops, v);
-    const deposit = depositOf(near), money = [...(deposit ? [[w.qDeposit, w.aDepositNear]] : []), payFor(L, near)].filter(Boolean);
+    const money = [...(near.length ? [[w.qDeposit, depositSaid(L, w.aDepositNear, near)]] : []), payFor(L, near)].filter(Boolean);
+    const some = (...qa) => (open.length ? qa : []);   // no bike with a price here: an answer made of numbers would say "–" or "0 bikes"
     const faq = (district
-      ? [[w.qPriceNear, w.aPriceNear], ...money, [w.qDelivery, w.aDelivery], [w.qLicence, w.aLicence]]
-      : [[w.qNearest, w.aNearest],
-         ...(sub.kind === 'airport' || sub.kind === 'pier' ? [[w.qPort, port.length ? w.aPortYes : w.aPortNo]] : []),
-         [w.qPriceNear, w.aPriceNear], ...money, [w.qLicence, w.aLicence]])
-      .map(([q, a]) => [fill(q, v), fill(a, { ...v, deposit, n: port.length, names: port.map((s) => inLang(L, s.nameTh, s.nameEn)).join(L === 'zh' ? '、' : ', ') })]);
+      ? [...some([w.qPriceNear, w.aPriceNear]), ...money, ...some([w.qDelivery, w.aDelivery]), [w.qLicence, w.aLicence]]
+      : [...some([w.qNearest, w.aNearest]),
+         ...(open.length && (sub.kind === 'airport' || sub.kind === 'pier') ? [[w.qPort, port.length ? w.aPortYes : w.aPortNo]] : []),
+         ...some([w.qPriceNear, w.aPriceNear]), ...money, [w.qLicence, w.aLicence]])
+      .map(([q, a]) => [fill(q, v), fill(a, { ...v, n: port.length, names: port.map((s) => inLang(L, s.nameTh, s.nameEn)).join(L === 'zh' ? '、' : ', ') })]);
     const others = subs.filter((x) => x.slug !== sub.slug);
     const shopName = (s) => inLang(L, s.nameTh, s.nameEn);
     const body = `${crumbs([[BRAND, `/${L}`], [fill(w.rentIn, v), `/${L}/rent/${city.slug}`], [subName]])}
@@ -557,8 +560,8 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       ${facilities.length ? `<h2>${esc(w.facilities)}</h2>${list(facilities.map((f) => esc(inLang(L, f.nameTh, f.nameEn))))}` : ''}
       <h2>${esc(w.know)}</h2>
       ${list([
-        Number(shop.depositPerBike) > 0 && fill(w.deposit, { deposit: baht(shop.depositPerBike) }),
-        ...(shop.noFreePlan ? [fill(w.cancel, { h: shop.cancelNoticeHours })] : [cancelUntil(L, [shop.cancelNoticeHours]), PAY[L].rule]),
+        Number(shop.depositPerBike) > 0 ? fill(w.deposit, { deposit: baht(shop.depositPerBike) }) : PAY[L].noneShop,
+        ...(shop.noFreePlan ? [inDays(fill(w.cancel, { h: shop.cancelNoticeHours }))] : [cancelUntil(L, [shop.cancelNoticeHours]), PAY[L].rule]),
         w.allIn, w.docs,
       ].filter(Boolean).map(esc))}
       ${shop.reviewCount ? `<h2>${esc(w.reviews)}</h2><p class="cn-ssr__muted">${esc(fill(w.reviewsLead, { brand: BRAND }))}</p>
@@ -595,7 +598,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       <h1>${esc(h1)}</h1><p class="cn-ssr__muted">${esc(lead)}</p>
       ${groups.map((g) => `<h2>${esc(inLang(L, g[0].groupTh, g[0].groupEn, g[0].groupZh))}</h2>${g.map((f) => `<h3>${esc(faqText(f, L, 'question'))}</h3>${answerHtml(faqText(f, L, 'answer'), linkTo, settings)}`).join('')}`).join('')}
       <p><a href="/${L}">${esc(W[L].backHome)}</a></p>`;
-    return send(c, L, head(L, settings, { title, description: lead, path, jsonld: [
+    return send(c, L, head(L, settings, { title, description: lead, path, langs: await helpLangs(tx, langsOf(settings)), jsonld: [
       schema.breadcrumbs([[BRAND, `${site}/${L}`], [h1, url]]),
       schema.faq(faqs.map((f) => ({ q: faqText(f, L, 'question'), a: answerText(faqText(f, L, 'answer'), settings) }))),
     ] }), body);
@@ -610,9 +613,9 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
       settingsOf(tx),
       reach(tx),
     ]);
-    const langs = langsOf(settings), help = (await Promise.all(langs.map((L) => faqsIn(tx, L)))).every((x) => x.length), min = settings['seo.index_min'];
-    const entry = (path, changed) => langs.map((L) => `<url><loc>${site}/${L}${path}</loc>${changed ? `<lastmod>${new Date(changed).toISOString().slice(0, 10)}</lastmod>` : ''}${
-      langs.map((x) => `<xhtml:link rel="alternate" hreflang="${HREFLANG[x]}" href="${site}/${x}${path}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${path ? `${site}/en${path}` : `${site}/`}"/></url>`).join('\n');
+    const langs = langsOf(settings), help = await helpLangs(tx, langs), min = settings['seo.index_min'];
+    const entry = (path, changed, langs = langsOf(settings)) => langs.map((L) => `<url><loc>${site}/${L}${path}</loc>${changed ? `<lastmod>${new Date(changed).toISOString().slice(0, 10)}</lastmod>` : ''}${
+      langs.map((x) => `<xhtml:link rel="alternate" hreflang="${HREFLANG[x]}" href="${site}/${x}${path}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${path ? `${site}/${defaultOf(langs)}${path}` : `${site}/`}"/></url>`).join('\n');
     /* / itself, beside the home page of each language; and the picture guide (public/guide/), in Thai only */
     const root = `<url><loc>${site}/</loc>${langs.map((x) => `<xhtml:link rel="alternate" hreflang="${HREFLANG[x]}" href="${site}/${x}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${site}/"/></url>`;
     const guide = `<url><loc>${site}/guide/</loc></url>`;
@@ -620,7 +623,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
     c.header('cache-control', 'public, max-age=3600');
     return c.body(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${[root, entry(''), guide, ...(help ? [entry('/help')] : []), ...all.filter((p) => p.bikes >= min).map((p) => entry(`/rent/${p.slug}`)),
+${[root, entry(''), guide, ...(help.length ? [entry('/help', null, help)] : []), ...all.filter((p) => p.bikes >= min).map((p) => entry(`/rent/${p.slug}`)),
    ...subs.filter((x) => x.bikes >= min).map((x) => entry(`/rent/${x.citySlug}/${x.slug}`)),
    ...shops.map((s) => entry(`/shop/${s.slug}`, s.changed))].join('\n')}
 </urlset>`);

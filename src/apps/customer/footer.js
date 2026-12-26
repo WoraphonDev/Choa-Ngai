@@ -6,6 +6,7 @@ import * as C from '@gecko-ui-kit/components';
 import { cityOf } from '../../data/catalog.js';
 import { PLACES } from '../../data/places.js';
 import { THIRD_PARTY_SPONSORS } from '../../config.js';
+import { config } from '../../remote.js';
 import { store } from '../../store.js';
 import { icon, esc, BRAND, contactItems, supportHours } from '../../ui.js';
 import { T, LANG } from '../../i18n.js';
@@ -16,12 +17,13 @@ const href = (to) => (/^(\/|https?:)/.test(to) ? to : `#/${to}`);   // another a
 const list = (items) => `<ul class="cn-foot__links">${items.map(([to, label, full]) => `<li><a href="${href(to)}"${full ? ` aria-label="${full}"` : ''}>${label}</a></li>`).join('')}</ul>`;
 
 /* the help page opens the question the link names (help.js: ?q=<group>-<question>) */
+const asked = ([to]) => !config.help || !to.startsWith('help?q=') || config.help.codes.includes(to.slice(7));   // only questions that are published
 const groups = (signedIn) => [
   [T('นักเดินทาง'), [['search', T('ค้นหารถเช่า')], signedIn ? ['trips/upcoming', T('การจองของฉัน')] : ['find', T('หาการจองของฉัน')], ['area', T('คู่มือจุดหมาย')],
     ...(THIRD_PARTY_SPONSORS ? [['sponsors', T('สิทธิพิเศษ')]] : []), ...(signedIn ? [] : [['signup', T('สมัครสมาชิก')]])]],
   [T('จุดหมายยอดนิยม'), PLACES.map((p) => { const city = esc(cityOf(p.city).name); return [`area/${p.id}`, city, T('เช่ามอเตอร์ไซค์{city}', { city })]; })],
-  [T('ช่วยเหลือ'), [[`/${LANG}/help`, T('คำถามที่พบบ่อย')], ['help?q=cancel_free', T('ยกเลิกและเปลี่ยนวัน')], ['help?q=documents', T('เอกสารที่ใช้รับรถ')], ['help?q=passport', T('ร้านที่ไม่ยึดพาสปอร์ต')], ['help?q=breakdown', T('รถมีปัญหาระหว่างทาง')]]],
-  [T('สำหรับร้านเช่า'), [[linkTo('partner', 'join'), T('ลงทะเบียนร้านเช่า')], [linkTo('partner'), T('จัดการร้าน')], ['help?q=shop_fee', T('คำถามของร้านเช่า')]]],
+  ...(config.help?.codes.length === 0 ? [] : [[T('ช่วยเหลือ'), [[LANG === 'en' && config.help && !config.help.en ? 'help' : `/${LANG}/help`, T('คำถามที่พบบ่อย')], ['help?q=cancel_free', T('ยกเลิกและเปลี่ยนวัน')], ['help?q=documents', T('เอกสารที่ใช้รับรถ')], ['help?q=passport', T('ร้านที่ไม่ยึดพาสปอร์ต')], ['help?q=breakdown', T('รถมีปัญหาระหว่างทาง')]].filter(asked)]]),
+  [T('สำหรับร้านเช่า'), [[linkTo('partner', 'join'), T('ลงทะเบียนร้านเช่า')], [linkTo('partner'), T('จัดการร้าน')], ['help?q=shop_fee', T('คำถามของร้านเช่า')]].filter(asked)],
 ];
 
 const html = (signedIn, picks) => {

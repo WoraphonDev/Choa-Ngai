@@ -14,8 +14,9 @@ import { guideOf, subOf, subFacts } from '../../../guides.js';
 import { shopMap, mapFailed } from '../../../map.js';
 import { dayPrice } from '../../../page-words.js';
 import { T as tr, LANG, pageLang, pickName } from '../../../i18n.js';
+import { dropServerLd } from '../../../seo-path.js';
 import { subHead } from '../../../seo-titles.js';
-import { PAY, payAnswer, rangeOf } from '../../../pay-words.js';
+import { PAY, depositAnswer, payAnswer } from '../../../pay-words.js';
 import { onePlural } from '../../../i18n/translate.js';
 import { thaiDate } from '../../../thai-time.js';
 
@@ -109,7 +110,7 @@ function vars(place, sub, f, l) {
     name: nameIn(sub.name, l), city: l === 'th' ? city.th : l === 'zh' ? place.name.zh || city.en : city.en, kind: kind ? kind[l] : '',
     km: DISTRICT_KM, shops: f.shops.length, bikes: f.bikes, min: baht(f.min), max: baht(f.max), from: f.near[0] ? baht(fromOf(f.near[0].shop) ?? f.min) : '',
     delivery: f.delivery, deliver: f.deliver, nearest: f.nearest != null ? km1(f.nearest) : '–', shop: f.near[0] ? shopName(f.near[0].shop, l) : '',
-    names: deliver.map((s) => shopName(s, l)).join(l === 'zh' ? '、' : ', '), deposit: rangeOf(f.shops.map((s) => s.deposit).filter((d) => d > 0), baht) ?? baht(0), brand: BRAND,
+    names: deliver.map((s) => shopName(s, l)).join(l === 'zh' ? '、' : ', '), brand: BRAND,
   };
 }
 /* the title and h1 the server sent for this page (server/seo.js) */
@@ -118,7 +119,10 @@ const words = (place, sub, f, l) => subHead(l, { district: sub.kind === 'distric
 const faqOf = (sub, f, l) => {
   const q = W[l].q;
   const ids = sub.kind === 'district' ? ['price', 'delivery', 'deposit'] : ['nearest', ...(isPort(sub) ? [f.deliver ? 'portYes' : 'portNo'] : []), 'price', 'deposit'];
-  return [...(f.shops.length ? ids.map((id) => q[id]) : []), ...(payTrue(f.shops) ? [[PAY[l].q, payAnswer(l, f.shops.map((s) => s.cancelHours))]] : [])];
+  /* no bike with a price here: the answers made of numbers would say nothing */
+  const numbers = f.min ? ids : ids.filter((id) => id === 'deposit');
+  const said = (id) => (id === 'deposit' ? [q.deposit[0], depositAnswer(l, q.deposit[1], f.shops.map((s) => s.deposit), baht)] : q[id]);
+  return [...(f.shops.length ? numbers.map(said) : []), ...(payTrue(f.shops) ? [[PAY[l].q, payAnswer(l, f.shops.map((s) => s.cancelHours))]] : [])];
 };
 
 /* schema.org: the same facts the server gives crawlers (server/seo.js) */
@@ -158,7 +162,6 @@ function page(place, g, sub, f, l) {
   return `
     ${l === 'zh' ? `<p class="cn-areanote">${icon('alert')}${tr('ข้อความภาษาจีนในต้นแบบนี้เป็นร่างจาก AI ยังไม่ผ่านการตรวจ')}</p>` : ''}
     <section class="cn-arealead" lang="${hl}">
-      <h2>${esc(words(place, sub, f, l).h1)}</h2>
       ${f.shops.length ? `<p class="cn-arealead__answer">${esc(fill(district ? w.districtLead : w.placeLead, v))}</p>` : ''}
       ${!district ? `<small class="cn-muted">${icon('info')} ${esc(fill(w.straight, v))}</small>` : ''}
       <div class="cn-areakpis">${keys.map((k, i) => `<div><b>${values[i]}</b><small>${esc(fill(k, v))}</small></div>`).join('')}</div>
@@ -196,6 +199,20 @@ export const subList = (place, subs, l) => `<ul class="cn-spots">${subs.map((x) 
     <a class="cn-areanear" href="#/area/${place.id}/${x.slug}" aria-label="${esc(nameIn(x.name, l))}">${icon('arrowR')}</a></li>`).join('')}</ul>`;
 const subLine = (x) => { const f = subFacts(x); return f.shops.length ? tr('{shops} ร้าน · เริ่มต้น {min} ราคารวมสำหรับ 1 วัน', { shops: f.shops.length, min: baht(f.min) }) : tr('ยังไม่มีร้านในรัศมี 3 กม.'); };
 
+/** the name in a page's heading stays in one piece: it goes to a line of its own when it fits there, and is not cut in the middle
+    (Thai has no spaces to break at). The kit may have split the heading into letters by now, so it is found across elements */
+export function keepWhole(head, name) {
+  const h1 = head.querySelector('h1'), at = h1?.textContent.indexOf(name) ?? -1;
+  if (at < 0) return;
+  const walk = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n = 0, x; (x = walk.nextNode()); n += x.length) {
+    const letter = x.parentElement.closest('.gk-ch');   // taken whole, so no empty one stays behind
+    if (at >= n && at < n + x.length) { if (letter) range.setStartBefore(letter); else range.setStart(x, at - n); }
+    if (at + name.length > n && at + name.length <= n + x.length) { if (letter) range.setEndAfter(letter); else range.setEnd(x, at + name.length - n); break; }
+  }
+  const box = document.createElement('span');
+  box.className = 'cn-whole'; box.append(range.extractContents()); range.insertNode(box);
+}
 const params = (route) => ({ place: placeOf(route?.params?.slug), slug: route?.params?.sub });
 
 export default {
@@ -213,6 +230,7 @@ export default {
         : tr('{kind} · {city} · ร้านที่ใกล้ที่สุด', { kind: PLACE_KINDS[sub.kind][LANG], city: pickName(city.th, city.en) })),
     };
   },
+  headMount: (head, s, app, route) => { const { place, slug } = params(route), sub = subOf(route.data, slug); if (place && sub) keepWhole(head, nameIn(sub.name, pageLang())); },
   body: (s, app, route) => {
     const { place, slug } = params(route), sub = subOf(route.data, slug);
     if (!place || !sub) return C.empty('pin', tr('ไม่พบย่านหรือสถานที่นี้'), tr('อาจเปลี่ยนชื่อไปแล้ว ดูย่านและสถานที่ทั้งหมดในหน้าจุดหมาย'),
@@ -230,7 +248,7 @@ export default {
     ] });
     const ld = document.createElement('script'); ld.type = 'application/ld+json'; ld.id = 'cn-ldjson'; ld.textContent = JSON.stringify(jsonLd(place, sub, f, l));
     const robots = document.createElement('meta'); robots.name = 'robots'; robots.content = f.bikes >= INDEX_MIN ? 'index,follow' : 'noindex,follow';
-    document.head.append(ld, robots);
+    dropServerLd(); document.head.append(ld, robots);
     let map = null, alive = true;
     const box = host.querySelector('#cn-area-map');
     const startMap = () => shopMap(box, {

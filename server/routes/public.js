@@ -8,7 +8,7 @@ import { hashPin, legacyHash } from '../lib/pin.js';
 import { body, checkPeriod, parse, period, ref, slug, todayTh } from '../lib/http.js';
 import { limiter } from '../lib/limit.js';
 import { clientIp, networkOf } from '../lib/client-ip.js';
-import { addFees, bestPlan, loadOffers, oneDayOf, weekPerDay } from '../lib/offers.js';
+import { PAYMENTS, addFees, bestPlan, loadOffers, oneDayOf, weekPerDay } from '../lib/offers.js';
 import { daysOf } from '../lib/pricing.js';
 import { REVIEW_BANDS as BANDS, REVIEW_TOPICS as TOPICS } from '../../src/config.js';
 import { settingsOf } from '../lib/settings.js';
@@ -47,6 +47,8 @@ export const publishedFaqs = (tx) => tx`
   from content.faqs f join catalog.choices g on g.list_code = 'faq_group' and g.code = f.group_code
   where f.status = 'published' and f.archived_at is null and g.archived_at is null
   order by g.sort_order, f.sort_order, f.created_at`;
+/** those of them for the way people pay now */
+export const shownFaqs = async (tx) => (await publishedFaqs(tx)).filter((f) => !f.showsWhen || f.showsWhen === (PAYMENTS ? 'payments_on' : 'payments_off'));
 /** photoUrl: key → address (mediaUrl with the app's storage: an uploaded cover may live in a bucket) */
 export const shopCard = (s, photoUrl) => ({ ...s, cover: photoUrl(s.cover) });
 
@@ -74,7 +76,8 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   r.get('/settings', (c) => withCtx(sql, {}, async (tx) => {
     c.header('cache-control', 'public, max-age=60');
     /* but the booking fee's: a traveller sees the fee in baht, never its rate (KickRent 3.4). Nor the account invoices are paid to: shops read it with their invoices */
-    return c.json({ settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k) && !k.startsWith('billing.'))) });
+    const faqs = await shownFaqs(tx);   // which questions the help page has: the foot of the app links to those only
+    return c.json({ help: { codes: faqs.map((f) => f.code), en: faqs.some((f) => f.questionEn) }, settings: Object.fromEntries(Object.entries(await settingsOf(tx)).filter(([k]) => !FEE_SETTING.test(k) && !k.startsWith('billing.'))) });
   }));
 
   /* the lists people pick from (catalog.choices, 0062): src/data/choices.js applyChoices. Archived rows come too, marked,

@@ -18,6 +18,7 @@ import { T, LANG } from '../../../i18n.js';
 import { MODELS } from '../../../data/catalog.js';
 import { myPackages, savePackage, setPackageStatus, packageOff, PACKAGE_LIMITS } from '../../../tours.js';
 import { errorText } from '../../../error-words.js';
+import { inDays } from '../../../pay-words.js';
 import { myTours, saveTour, setTourStatus, addTourPhoto, removeTourPhoto, dayBookings, checkTourPin, markTourBooking, closeDeparture, openDeparture,
   tourCategories, categoryName, CANCEL_CHOICES, TOUR_LIMITS, today } from '../../../tours.js';
 
@@ -98,7 +99,7 @@ const depRow = (d, i) => `<div class="cn-ptform__dep" data-i="${i}">
 
 const formHTML = (f) => `<form class="cn-ptform" novalidate>
   <div class="cn-form__2">${C.field(T('ประเภท'), C.select([...new Set([...tourCategories(), ...(f.category ? [f.category] : [])])].map((c) => [c, categoryName(c, LANG)]), f.category, 'name="category"'))}
-    ${C.field(T('ยกเลิกฟรีก่อนออกเดินทาง'), C.select(CANCEL_CHOICES.map((h) => [String(h), h ? T('{n} ชม.', { n: h }) : T('ถึงเวลาออก')]), String(f.cancelHours), 'name="cancelHours"'))}</div>
+    ${C.field(T('ยกเลิกฟรีก่อนออกเดินทาง'), C.select(CANCEL_CHOICES.map((h) => [String(h), h ? inDays(T('{n} ชม.', { n: h })) : T('ถึงเวลาออก')]), String(f.cancelHours), 'name="cancelHours"'))}</div>
   ${C.field(T('ชื่อทริป'), C.input({ value: f.titleTh, placeholder: T('เช่น ดำน้ำตื้นรอบเกาะ 5 จุด รวมเกาะนางยวน'), a: `name="titleTh" required minlength="${TOUR_LIMITS.title[0]}" maxlength="${TOUR_LIMITS.title[1]}"` }))}
   ${C.field(T('รายละเอียดสั้นๆ'), `<textarea class="gk-input" name="summaryTh" rows="3" maxlength="${TOUR_LIMITS.summary}" placeholder="${T('ไปไหน ทำอะไร เหมาะกับใคร')}">${esc(f.summaryTh)}</textarea>`)}
   ${C.field(T('กำหนดการ'), `<textarea class="gk-input" name="itinerary" rows="4" placeholder="${T('บรรทัดละข้อ เช่น\n09:00 รับจากที่พัก\n12:00 อาหารกลางวันบนเกาะ')}">${esc(f.itinerary)}</textarea>`, T('ไม่เกิน {n} บรรทัด ไม่ใส่ก็ได้', { n: TOUR_LIMITS.itinerary }))}

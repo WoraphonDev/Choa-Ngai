@@ -195,13 +195,60 @@ describe('pages for search engines', { skip: !ok && 'set DATABASE_URL (scripts/d
       await says('/th/rent/chiang-mai', 'ยกเลิกฟรีได้ถึง 24 ชั่วโมงก่อนเวลารับรถ ตอนจองจ่ายออนไลน์');
       await says('/en/rent/chiang-mai/nimmanhaemin', 'You can cancel for free up to 24 hours before pick-up. When you book');
       await set({ 'nimman-wheels': 48, 'doi-bigbike': 72 });
-      await says('/th/rent/chiang-mai', 'ยกเลิกฟรีได้ถึง 24–72 ชั่วโมงก่อนเวลารับรถ แล้วแต่ร้าน');
-      await says('/en/rent/chiang-mai/chiang-mai-airport', 'up to 24–72 hours before pick-up, depending on the shop.');
+      await says('/th/rent/chiang-mai', 'ยกเลิกฟรีได้ถึง 24 ชั่วโมง – 3 วันก่อนเวลารับรถ แล้วแต่ร้าน');
+      await says('/en/rent/chiang-mai/chiang-mai-airport', 'up to 24 hours – 3 days before pick-up, depending on the shop.');
       await says('/th/rent/chiang-mai/nimmanhaemin', 'ยกเลิกฟรีได้ถึง 24–48 ชั่วโมงก่อนเวลารับรถ แล้วแต่ร้าน');   // the third shop is too far to be on this page
       await says('/th/shop/nimman-wheels', 'ยกเลิกฟรีได้ถึง 48 ชั่วโมงก่อนเวลารับรถ');
       await set({ 'nimman-wheels': 0 });
       await says('/en/shop/nimman-wheels', 'You can cancel for free until the pick-up time.');
     } finally { for (const s of before) await owner`update shop.shops set cancel_notice_hours = ${s.h} where id = ${s.id}`; await owner.end(); }
+  });
+
+  it('the deposit where some shops take none, or none does: on a destination, a district, a place and a shop', async () => {
+    const owner = asOwner(), before = await owner`select s.id, s.slug, s.deposit_per_bike as d from shop.shops s join catalog.cities c on c.id = s.city_id where c.slug = 'chiang-mai' and s.status = 'active' and s.archived_at is null`;
+    const set = async (d) => { for (const s of before) await owner`update shop.shops set deposit_per_bike = ${d[s.slug] ?? 0} where id = ${s.id}`; };
+    const pages = ['/rent/chiang-mai', '/rent/chiang-mai/nimmanhaemin', '/rent/chiang-mai/chiang-mai-airport'];
+    const about = (html) => ld(html).find((x) => x['@type'] === 'FAQPage').mainEntity.find((q) => /มัดจำเท่าไร|the deposit|押金多少/.test(q.name)).acceptedAnswer.text;
+    try {
+      await set({ 'nimman-wheels': 150000 });
+      for (const p of pages) {
+        assert.match(about((await get(`/th${p}`)).text), /เก็บมัดจำไม่เกิน ฿1,500 ต่อคัน.* บางร้านไม่เก็บมัดจำ$/, p);
+        assert.match(about((await get(`/en${p}`)).text), /deposit of up to ฿1,500 per bike.* Some shops take no deposit\.$/, p);
+        assert.match(about((await get(`/zh${p}`)).text), /最高 ฿1,500.*部分车行不收押金。$/, p);
+      }
+      await set({});
+      for (const p of pages) assert.deepEqual([about((await get(`/th${p}`)).text), about((await get(`/en${p}`)).text)], [PAY.th.none, PAY.en.none], p);
+      assert.ok((await get('/th/shop/nimman-wheels')).text.includes(PAY.th.noneShop));
+    } finally { for (const s of before) await owner`update shop.shops set deposit_per_bike = ${s.d} where id = ${s.id}`; await owner.end(); }
+  });
+
+  it('a place or district without a shop keeps only the answers that need none', async () => {
+    const owner = asOwner(), ids = (await owner`select s.id from shop.shops s join catalog.cities c on c.id = s.city_id where c.slug = 'krabi' and s.status = 'active' and s.archived_at is null`).map((x) => x.id);
+    try {
+      await owner`update shop.shops set status = 'suspended' where id = any(${ids}::uuid[])`;
+      for (const p of ['/rent/krabi/krabi-airport', '/rent/krabi/ao-nang']) for (const L of ['th', 'en', 'zh']) {
+        const faq = ld((await get(`/${L}${p}`)).text).find((x) => x['@type'] === 'FAQPage').mainEntity;
+        assert.equal(faq.length, 2, `${L}${p}: paying and cancelling, and the licence`);
+        for (const q of faq) assert.doesNotMatch(q.acceptedAnswer.text, /–|\b0\b|\{/, `${L}${p}`);
+      }
+    } finally { await owner`update shop.shops set status = 'active' where id = any(${ids}::uuid[])`; await owner.end(); }
+  });
+
+  it('questions in Thai only: /th/help is found and points to no English page; the foot of the app is told', async () => {
+    const owner = asOwner(), rows = await owner`select id, question_en, answer_en, question_zh, answer_zh from content.faqs where status = 'published' and archived_at is null`;
+    const api = createApp({ sql, auth: { api: { getSession: async () => null } }, siteUrl: SITE, template: TEMPLATE, log: { error: () => {} } });
+    const help = async () => (await (await api.request('/api/settings')).json()).help;
+    try {
+      assert.equal((await help()).en, true); assert.ok((await help()).codes.includes('passport'));
+      await owner`update content.faqs set question_en = null, answer_en = null, question_zh = null, answer_zh = null where id = any(${rows.map((x) => x.id)}::uuid[])`;
+      const { status, text } = await get('/th/help'), map = (await get('/sitemap.xml')).text;
+      assert.equal(status, 200); assert.equal((await get('/en/help')).status, 404);
+      assert.deepEqual([...text.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => m.slice(1)), [['th', `${SITE}/th/help`], ['x-default', `${SITE}/th/help`]]);
+      assert.match(map, /<loc>https:\/\/easyrent\.example\/th\/help<\/loc>/); assert.doesNotMatch(map, /\/en\/help/);
+      assert.equal((await help()).en, false);
+      await owner`update content.faqs set status = 'draft' where id = any(${rows.map((x) => x.id)}::uuid[])`;
+      assert.deepEqual(await help(), { codes: [], en: false });
+    } finally { for (const x of rows) await owner`update content.faqs set status = 'published', question_en = ${x.questionEn}, answer_en = ${x.answerEn}, question_zh = ${x.questionZh}, answer_zh = ${x.answerZh} where id = ${x.id}`; await owner.end(); }
   });
 
   it('a shop selling a plan without free cancellation, should one be opened again: the text is left out', async () => {

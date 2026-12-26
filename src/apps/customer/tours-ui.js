@@ -14,6 +14,7 @@ import { T, LANG, pickName } from '../../i18n.js';
 import { toursOf, daysOfTour, bookTour, cancelTourBooking, cancellable, dropsPackage, priceOf, runsOn, nextDays, today, categoryName } from '../../tours.js';
 import { COUNTRIES } from './pages/book.js';
 import { errorText } from '../../error-words.js';
+import { inDays } from '../../pay-words.js';
 
 export const tx = (o) => (o ? pickName(o.th, o.en) : '');
 const CATS = () => [['all', T('ทั้งหมด')], ['snorkel', T('ดำน้ำตื้น')], ['dive', T('ดำน้ำลึก')], ['island', T('เที่ยวเกาะ ล่องเรือ')], ['fishing', T('ตกปลา ตกหมึก')], ['land', T('เที่ยวบนบก')]];
@@ -129,7 +130,7 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
       <div class="cn-tp__total" data-total>${totalHTML()}</div>
       ${contact}
       <ul class="cn-tp__pay"><li>${icon('check')}${T('ยังไม่ตัดเงิน จ่ายเงินสดหรือโอนให้ {shop} ในวันเดินทาง แสดง PIN ยืนยันตัว', { shop: esc(tx(t.shop.name)) })}</li>
-        <li>${icon('check')}${t.cancelHours ? T('ยกเลิกฟรีก่อนออกเดินทาง {n} ชม.', { n: t.cancelHours }) : T('ยกเลิกฟรีได้จนถึงเวลาออกเดินทาง')}</li>
+        <li>${icon('check')}${t.cancelHours ? inDays(T('ยกเลิกฟรีก่อนออกเดินทาง {n} ชม.', { n: t.cancelHours })) : T('ยกเลิกฟรีได้จนถึงเวลาออกเดินทาง')}</li>
         <li>${icon('check')}${T('ถ้าคลื่นลมแรงหรือผู้จัดปิดรอบ การจองถูกยกเลิกให้และแจ้งทางอีเมล ไม่มีค่าใช้จ่าย')}</li></ul>
     </div></div>`;
   const foot = `<div class="cn-tp__foot">${C.btn(mode === 'pick' ? (pick ? T('บันทึกการเปลี่ยนแปลง') : T('เพิ่มในการจอง')) : T('จองทริปนี้'), { variant: 'primary', block: true, icon: mode === 'pick' ? 'plus' : 'calendar', attrs: 'data-go disabled' })}</div>`;
