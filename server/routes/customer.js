@@ -14,7 +14,7 @@ import { bookingBell, clip, myShortName, teamBell } from '../lib/shop-bell.js';
 import { addonAmount, daysOf, newPin, newRef, bookingCancelFee } from '../lib/pricing.js';
 import { checkOpen, closedFor, hoursOf } from '../lib/hours.js';
 import { settingsOf } from '../lib/settings.js';
-import { checkLead, feeProvider, holdTerms, mayCollect } from '../lib/holds.js';
+import { checkLead, feeProvider, holdTerms, mayCollect, trialPay } from '../lib/holds.js';
 import { hideContacts, shownName } from '../lib/shop-text.js';
 import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
 import { keepKey, keyOf, madeBefore, madeWith } from '../lib/request-key.js';
@@ -566,7 +566,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
         shop: { slug: b.shopSlug, nameTh: b.shopName, nameEn: b.shopNameEn }, pickAt: b.pickAt, returnAt: b.returnAt, rentalDays: b.rentalDays, partOf: b.partOf,
         noRefund: b.cancelFree === false && !b.partOf,   // paid now, the fee does not come back: said beside the button (a part of a rental has its own words)
         items: b.items.map((i) => ({ model: i.model, modelName: i.modelName, quantity: i.quantity })),
-        trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate',
+        trips: trips.map((t) => ({ ...t, titleTh: hideContacts(t.titleTh), titleEn: hideContacts(t.titleEn) })), simulate: feeProvider(env) === 'simulate', ...(trialPay(env) && { trial: true }),
         payHere: await mayCollect(tx, { env, pay }), feeMoney: b.feeMoney ?? null });   // payHere: POST /bookings/:ref/pay (or the pretend one) can be asked now
     }
     const [row] = await tx`

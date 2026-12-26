@@ -1931,6 +1931,7 @@ export default {
   "เหลือเวลา": "Time left",
   "ค่าจอง": "Booking fee",
   "จำลองว่าจ่ายแล้ว {amount}": "Pretend {amount} is paid",
+  "<b>ระบบทดลอง ไม่มีการตัดเงินจริง</b> ใช้บัตรทดลองเท่านั้น": "<b>Trial system: no real money is taken.</b> Use test cards only",
   "เครื่องทดลอง: ไม่มีการตัดเงินจริง": "Test machine: no real money is taken",
   "หมดเวลาจ่ายแล้ว": "The time to pay ran out",
   "ปล่อยรถที่กันไว้แล้ว ยังไม่มีการเก็บเงิน ถ้ายังว่างอยู่ คุณจองใหม่ได้": "The bikes are no longer held and nothing was charged. You can book again if they are still free",
