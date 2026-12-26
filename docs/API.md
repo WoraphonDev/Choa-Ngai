@@ -329,10 +329,13 @@ API สร้างหน้าเหล่านี้จากฐานข้�
 | GET | `/th\|en\|zh/rent/:city` | จุดหมาย (`catalog.cities.slug`): ร้านทั้งหมด ราคาตามประเภทรถ คำถามที่พบบ่อย · รถน้อยกว่า `INDEX_MIN` คัน = `noindex, follow` |
 | GET | `/th\|en\|zh/rent/:city/:sub` | ย่าน (`catalog.districts`: ร้านในรัศมี 3 กม.) หรือสนามบิน ท่าเรือ สถานีรถ (`catalog.places`: ร้านที่ใกล้ที่สุด 6 ร้านตามระยะเส้นตรง และจำนวนร้านที่ส่งรถถึง) พร้อมเคล็ดลับที่เผยแพร่ คำถามที่พบบ่อย ย่านและสถานที่อื่นในเมือง · JSON-LD `BreadcrumbList`, `Place` / `Airport` (`iataCode`) / `BoatTerminal` / `BusStation` / `TrainStation`, `ItemList`, `FAQPage` · รถน้อยกว่า `INDEX_MIN` คัน = `noindex, follow` |
 | GET | `/th\|en\|zh/shop/:slug` | ร้าน: รุ่นรถและราคา บริการ สิ่งที่ควรรู้ คะแนนแต่ละด้าน และรีวิวล่าสุด 4 รายการ · JSON-LD `AutoRental` |
+| GET | `/th\|en\|zh/help` | คำถามที่พบบ่อยที่เผยแพร่ (`content.faqs`) ตามหมวด ชุดเดียวกับ `#/help` · JSON-LD `FAQPage` · ไม่มีคำถามในภาษานั้น = 404 และไม่มีลิงก์หรือบรรทัดใน sitemap |
 | GET | `/sitemap.xml` | หน้าแรก คู่มือลูกค้า (`/guide/`) จุดหมาย ย่าน และสถานที่ที่ index ได้ และทุกร้าน ในภาษาไทยและอังกฤษ พร้อม `xhtml:link` hreflang (จีนเพิ่มเมื่อ `seo.zh_reviewed` เป็นจริง) |
 | GET | `/robots.txt` | ห้าม `/api/`, `/partner/`, `/admin/` และบอกที่อยู่ sitemap |
 
 **ภาษาจีน:** หน้า `/zh/...` (`<html lang="zh-Hans">`) เป็นร่างจาก AI ได้ `noindex, follow` ไม่อยู่ใน hreflang ของหน้าภาษาอื่น และไม่อยู่ใน sitemap จนกว่าตั้งค่า `seo.zh_reviewed` (sys.settings) เป็น `true` จากนั้น hreflang ใช้ `zh-Hans`
+
+**เรื่องจ่ายและยกเลิก** ใช้ข้อความจาก `src/pay-words.js` ที่เดียว ทั้งหน้าเหล่านี้และหน้าเมือง ย่าน สถานที่ในแอป ชั่วโมงยกเลิกฟรีมาจาก `shops.cancel_notice_hours` ของร้านในหน้านั้น · ถ้าเปิดขายแพ็กเกจที่ยกเลิกฟรีไม่ได้ (`SELL_PLANS=nonref`) หน้าที่มีร้านขายแพ็กเกจนั้นจะไม่แสดงข้อความนี้ ต้องเขียนข้อความใหม่ก่อน
 
 **ชื่อหน้าและ h1** อยู่ที่ `src/seo-titles.js` ที่เดียว ทั้งเซิร์ฟเวอร์และแอปใช้ร่วมกัน หลังโหลดเสร็จจึงไม่เปลี่ยน · ที่อยู่ที่มี `/` ท้าย ตอบ 301 ไปที่อยู่จริง
 
