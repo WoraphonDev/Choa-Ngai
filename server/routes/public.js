@@ -113,7 +113,7 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
     const input = parse(z.object({ sponsor: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), kind: z.enum(['view', 'click']),
       placement: z.enum(['bar', 'page', 'feed', 'detail', 'saved']), city: z.string().regex(/^[a-z]{2,10}$/).nullish(),
       session: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) }), await body(c));
-    const ip = ipOf(c);
+    const ip = networkOf(ipOf(c));
     if (!perIpSponsor.ok(ip)) fail(429, 'too_many_tries');
     perIpSponsor.hit(ip);
     const hash = createHash('sha256').update(`sponsor:${input.session}`).digest('hex');
@@ -273,16 +273,16 @@ export function publicRoutes(sql, { storage = null, secret = process.env.BETTER_
   /* find a booking without signing in: booking number + PIN (both in the confirmation email) give a read-only summary
      and the account it belongs to, to sign in with. A wrong number and a wrong PIN answer the same. The PIN has 4
      digits, so wrong tries are capped per booking number (5 in 15 minutes, 10 a day) and per address. */
-  /* counted in Postgres (0034), so every API copy shares them and a restart forgets nothing; keys are hashes */
+  /* counted in Postgres (0034), so every API copy shares them and a restart forgets nothing; keys are keyed hashes */
   const RULES = { ref: [15 * 60, 5], refDay: [24 * 3600, 10], ip: [15 * 60, 30] };
-  const keyOf = (kind, v) => `find:${kind}:${createHash('sha256').update(String(v)).digest('hex').slice(0, 32)}`;
+  const keyOf = (kind, v) => `find:${kind}:${visitorHash(secret, `find-${kind}`, v).slice(0, 32)}`;
   const under = (tx, kind, v) => tx`select sys.rate_ok(${keyOf(kind, v)}, ${RULES[kind][0]}, ${RULES[kind][1]}) as ok`.then(([x]) => x.ok);
   const count = (tx, kind, v) => tx`select sys.rate_hit(${keyOf(kind, v)}, ${RULES[kind][0]})`;
   const ipOf = (c) => clientIp(c);
   r.post('/bookings/find', async (c) => {
     const input = parse(z.object({ ref: z.string().trim().transform((x) => x.replace(/\D/g, '').replace(/^(\d{4})(\d{3})(\d{3})$/, '$1.$2.$3')).pipe(ref),
       pin: z.string().trim().regex(/^\d{4}$/, 'pin') }), await body(c));
-    const ip = ipOf(c);
+    const ip = networkOf(ipOf(c));   // an IPv6 visitor is their whole /64
     /* the check, the counts and the look-up are one transaction, and it ends before the answer is decided below: a wrong
        try is counted though the answer is an error, because nothing in here throws */
     const found = await withCtx(sql, {}, async (tx) => {
