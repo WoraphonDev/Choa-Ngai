@@ -34,10 +34,11 @@ export const englishDocs = ({ co, who, payments, recordsYears, keepDays }) => ({
       ['Cancelling, changing dates and not showing up', [
         'You can cancel or change dates under My bookings. The conditions depend on the plan you chose and are always shown on the booking page before you confirm:',
         ['list', [
-          'Cancelling before the plan\'s free cancellation deadline (24 or 48 hours before pick-up, depending on the shop): no fee.',
-          'Cancelling after that: a fee as shown on the booking page, no more than the rent for the number of days stated in the plan.',
-          'Changing dates: possible when a bike is available on the new dates. The price is recalculated for the new dates and shown to you before you confirm.',
-          'Not picking up the bike without cancelling: the shop records a no-show after the pick-up time and may charge the late cancellation fee.',
+          'Cancelling before the plan\'s free cancellation deadline (24 or 48 hours before pick-up, depending on the shop): no fee, and the booking fee is refunded in full.',
+          'Cancelling after that: the booking fee is not refunded. The shop charges no cancellation fee (bookings made before this condition keep the terms they were booked with, as shown on the booking page).',
+          'The shop cannot provide the bike: you can move to another shop at no extra booking fee, with the better of the two shops\' free cancellation times, or cancel and have the booking fee refunded in full. If you have not chosen by the pick-up time, the system cancels the booking and the booking fee is refunded in full.',
+          'Changing dates: possible when a bike is available on the new dates. The price is recalculated for the new dates and shown to you before you confirm. If the booking fee goes down without fewer rental days, you choose to change now without a refund of the difference, or to cancel and book again.',
+          'Not picking up the bike without cancelling: the shop can record a no-show once the set time after pick-up has passed, and the booking fee is not refunded.',
         ]],
       ]],
       ['Pick-up day and during the rental', [

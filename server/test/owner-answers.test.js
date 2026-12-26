@@ -59,6 +59,13 @@ T('cancelled and booked again: 144 back, 90 to pay; fewer days have only that wa
   for (const keep of [4800, 0]) { const r = await send(c, at(30, 2), { ...yes(two), keep }); assert.deepEqual([r.status, r.json.error, r.json.keep], [409, 'fee_lower', 0]); } await same(c);
   const four = await look(c, at(40, 4)); assert.deepEqual([four.keep, four.totalAmount, four.again.bookingFee.amount], [2400, 100000, 12000]); assert.equal((await change(c, at(40, 4))).status, 200); assert.deepEqual(await kept(c), [[14400, 12000, 2400]]);
 });
+T('the file of my data lists each time the difference was let go: which booking, what was paid, what was not taken, when; only mine', async () => {
+  const mine = async (who) => (await w.api('/me/export', { token: who.token })).json.feeKept, b = await booked(), since = Date.now(); assert.deepEqual(await mine(b.who), []);
+  assert.equal((await change(b, at(40, 3))).status, 200); const [x, ...more] = await mine(b.who);
+  assert.deepEqual([Object.keys(x).sort(), x.refNo, x.paidAmount, x.keptAmount, more.length], [['chosenAt', 'keptAmount', 'paidAmount', 'refNo'], b.ref, 14400, 5400, 0]); assert.ok(Math.abs(new Date(x.chosenAt) - since) < 60_000);
+  assert.deepEqual(await mine(await w.newUser('other')), []);
+  await cancel(b); assert.equal((await mine(b.who)).length, 1);   // still what they chose, after the booking is cancelled
+});
 T('pressed in two tabs, or sent again: the dates move once and it is written down once', async () => {
   const b = await booked(), p = yes(await look(b, at(40, 3))), both = await R.race(b.id, () => send(b, at(40, 3), p), () => send(b, at(40, 3), p));
   assert.deepEqual(both.map((r) => [r.status, r.json.error]), [[200, undefined], [422, 'same_dates']]); assert.equal((await kept(b)).length, 1);
