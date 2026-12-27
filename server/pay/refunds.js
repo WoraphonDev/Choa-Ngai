@@ -23,6 +23,7 @@ import { queueRefundSent } from '../routes/customer.js';
 import { PayError } from './errors.js';
 import { cameIn } from './books.js';
 import { markOf } from './disputes.js';
+import { handWork } from './hand.js';
 import { codeOf, tellTeam, waitFor } from './links.js';
 
 const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
@@ -30,7 +31,7 @@ const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
     tried again as any other, and only a person says that it never will */
 const CANNOT = ['OPERATION_NOT_ALLOWED_ERROR'];
 const CLASHES = ['db_40P01', 'db_40001', 'db_0A000'];
-const FINAL = ['succeeded', 'failed', 'cancelled'];
+const FINAL = ['succeeded', 'failed', 'cancelled', 'transferred'];
 const GIVE_UP = 11 * 3600;   // as pay.begin_refund and pay.decide_from have it
 
 /** what is owed and not planned yet, and what has waited too long to go through the provider → how many. On every machine, with or without a provider */
@@ -39,14 +40,14 @@ export async function planRefunds(worker, log = console) {
   for (const x of await worker`select * from pay.refunds_to_plan()`) {   // each in a transaction of its own: one that cannot be planned holds up no other
     try { n += await again(async () => (x.refundId ? (await worker`select pay.plan_refund(${x.refundId}) as state`).length : (await worker`select pay.refund_too_old(${x.sendId}) as n`)[0].n)); } catch (e) { log.error?.('[payments] plan:', codeOf(e)); }
   }
-  return n;
+  return n + await handWork(worker, log);   // those that the team transfers itself: asked for an account, told, and cleared
 }
 
 export function createRefunds({ worker, pay, onQueued = () => {} }) {
   const mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
   const chargeOf = async (s) => (await worker`select c.*, array(select x.charge_id from pay.fee_charges x where x.link_id = c.link_id) as of_link from pay.fee_charges c where c.id = ${s.feeChargeId}`)[0];
   /** its turn again in so many seconds · one that lost to another at the database: at once, it was not looked at */
-  const later = (s, seconds, code) => worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + make_interval(secs => ${CLASHES.includes(code) ? 1 : seconds}), last_error = ${code ?? null} where id = ${s.id} and status not in ('succeeded', 'failed', 'cancelled')`;
+  const later = (s, seconds, code) => worker`update pay.fee_refund_sends set lease_until = clock_timestamp() + make_interval(secs => ${CLASHES.includes(code) ? 1 : seconds}), last_error = ${code ?? null} where id = ${s.id} and status not in ('succeeded', 'failed', 'cancelled', 'transferred')`;
   const slowly = (s) => Math.max(60, waitFor(s.attempts || 1));   // a minute, two, four ... an hour
   const about = (s, more = {}) => ({ entityType: 'pay.fee_refund_sends', entityId: s.id, after: { amount: Number(s.amount), mode: s.mode, ...more } });
   /** all that is about this refund, in the one order (0126) */
@@ -98,11 +99,15 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     }
     if (FINAL.includes(s.status)) {
       const known = s.providerRefundId === r.providerRefundId;
+      /* the one in its place was moved to those the team transfers (0148): over, if it has not been; else the team hears that the traveller may have it twice */
+      const [{ hand }] = s.status === 'failed' ? await tx`select pay.refunded_after_all(${s.id}, ${r.providerRefundId}, ${r.status}) as hand` : [{}];
+      if (hand === 'twice' || hand === 'back') return null;
       if (r.status === 'FAILED' ? s.status !== 'succeeded' : known && (r.status === 'PENDING' || s.status === 'succeeded')) return null;   // told again
       /* one that was over has ended the other way, or was taken by the provider after all: its number is kept */
-      if (!known) await tx`update pay.fee_refund_sends set provider_refund_id = ${r.providerRefundId} where id = ${s.id}`;
+      if (!known && hand !== 'closed') await tx`update pay.fee_refund_sends set provider_refund_id = ${r.providerRefundId} where id = ${s.id}`;
       if (r.status !== 'FAILED') await standIns(tx, c, s);
-      return tellTeam(tx, { ...about(s, { was: s.status, said: r.status, refund: r.providerRefundId }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
+      const [b] = await tx`select ref_no from booking.bookings where id = ${s.bookingId}`;
+      return tellTeam(tx, { ...about(s, { was: s.status, said: r.status, refund: r.providerRefundId, ...(b && { booking: b.refNo }) }), action: 'payment.refund_conflict', reason: 'ผู้ให้บริการแจ้งผลการคืนที่จบไปแล้วเปลี่ยนไปจากเดิม ต้องให้คนตรวจ' });
     }
     if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
     const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
@@ -240,7 +245,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return begin(async (tx) => {
       const [c] = await tx`select id from pay.fee_charges where charge_id = ${r.chargeId} and ${mine(tx)}`;
       if (c) await tx`select pay.lock_money('{}', '{}', array[${c.id}]::uuid[])`;
-      if (c) for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown') order by id`) await mismatch(tx, x, { refund: r.providerRefundId });
+      if (c) for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown', 'manual') order by id`) await mismatch(tx, x, { refund: r.providerRefundId });
       await tellTeam(tx, { action: 'payment.refund_not_ours', entityType: 'pay.provider_events', entityId: e.id, after: { refund: r.providerRefundId, amount: Number(r.amount), status: r.status, known: !!c }, reason: 'มีการคืนเงินที่ผู้ให้บริการซึ่งไม่ได้มาจากระบบนี้ ต้องให้คนตรวจ' });
     });
   }

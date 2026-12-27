@@ -22,6 +22,7 @@ import { mountApprovals } from './approvals.js';
 import { mountBooks } from './books.js';
 import { mountMoney } from './money.js';
 import { mountRefunds } from './refunds.js';
+import { mountTransfers } from './transfers.js';
 import { mountStripeInvoiceWebhook, stripeInvoiceWebhookPath } from './stripe-invoice-webhook.js';
 import { mountInvoiceReceipts } from './invoice-receipts.js';
 import { mountChargeDrafts } from './charge-drafts.js';
@@ -598,6 +599,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   mountBookingMoney(r, { db, as, audit, adminOnly: adminRisky, stripeFetch });
   mountInvoiceReceipts(r, { db, as, audit, adminOnly: adminRisky });
   mountApprovals(r, { db, as, adminOnly, adminRisky, secret });   // อนุมัติเงินออก: เจ้าของคนเดียว หรือ admin อื่น 2 คน (0123)
+  mountTransfers(r, { db, as, audit, storage, adminOnly, adminRisky });   // ทีมงานโอนคืนเอง (0148)
   mountMoney(r, { db, as, adminOnly, adminRisky });   // เงินที่รอคนตัดสิน (0124)
   mountBooks(r, { db, as, adminOnly });   // เทียบยอด และเรื่องที่แจ้งทีมงาน (0125)
   mountRefunds(r, { db, as, adminOnly });   // เงินที่ต้องคืน: อ่านอย่างเดียว (0122)

@@ -9,8 +9,8 @@ import { day, world } from './hold-world.js';
 import { rides } from './riding.js';
 
 /** pretend: the pretend provider with its pages (mock-beam/page.js), its Beam used here */
-export async function beamWorld({ timeoutMs = 400, pretend = null } = {}) {
-  const w = await world(), R = rides(w), mock = pretend?.beam ?? createMockBeam(), said = [], log = Object.fromEntries(['log', 'info', 'warn', 'error'].map((k) => [k, (...a) => said.push(a.map((x) => x?.stack ?? String(x)).join(' '))]));
+export async function beamWorld({ timeoutMs = 400, pretend = null, storage } = {}) {
+  const w = await world({ storage }), R = rides(w), mock = pretend?.beam ?? createMockBeam(), said = [], log = Object.fromEntries(['log', 'info', 'warn', 'error'].map((k) => [k, (...a) => said.push(a.map((x) => x?.stack ?? String(x)).join(' '))]));
   const pay = await payProvider({ FEE_PAYMENTS: 'beam-mock' }, { mock, timeoutMs }), env = { ...process.env, FEE_PAYMENTS: 'beam-mock' }, nudged = [];
   /** over: another pay (one that fails), or another worker (one that dies) */
   const runnerWith = (over = {}) => createMoneyRunner({ worker: w.worker, pay, siteUrl: 'https://site.example', env, log, ...over });
