@@ -167,7 +167,8 @@ const calendar = {
 
     const off = mountWalkIns(app), id = route?.params?.id;
     if (id && !linked.has(route)) {   // the bell's link: opened once. The address goes back to the calendar's own, so the same row of the bell opens it again, and loading the page anew does not
-      linked.add(route); history.replaceState(history.state, '', `${location.pathname}${location.search}#/calendar`); openLinked(id, app);
+      linked.add(route); route.path = 'calendar';   // the router opens an address only when it is another one than this
+      history.replaceState(history.state, '', `${location.pathname}${location.search}#/calendar`); openLinked(id, app);
     }
     if (store.remote) {   // on the API: each bike of the shop's PMS with its closed days and our bookings on it (when it is connected)
       let tl = null, gone = false;
