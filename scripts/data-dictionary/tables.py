@@ -1732,7 +1732,7 @@ table('pay', 'late_refunds', 'การคืนที่จดว่าไม�
        F('done_by', 'uuid', '', 'FK', True, 'ใครปิดเรื่อง', ref='core.users'),
        F('done_reason', 'text', '', '', True, 'ปิดเรื่องเพราะอะไร เช่น ลูกค้าคืนแล้ว', check='length(done_reason) BETWEEN 5 AND 300')],
       footer='log', uniques=[('send_id',)],
-      checks=[('done', '(done_at IS NULL) = (done_reason IS NULL) AND (done_at IS NULL OR transfer_id IS NOT NULL)', ''), ('of', 'num_nonnulls(send_id, fee_charge_id) = 1', '')],
+      checks=[('done', '(done_at IS NULL) = (done_reason IS NULL)', ''), ('of', 'num_nonnulls(send_id, fee_charge_id) = 1', '')],
       status='มีแล้ว (migration 0168)', rls=False, since='0168_equal_parts', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger late_refunds_1_guard')
 
