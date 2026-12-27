@@ -10,7 +10,7 @@ export const TRIAL_WORDS = {
 };
 const MARK = 'data-site="trial"';
 /** was this page built for a trial machine? */
-export const isTrialPage = (html) => html.includes(MARK);
+export const isTrialPage = (html) => /<html [^>]*data-site="trial"/.test(html) && html.includes('<div class="trial-bar"');
 
 /* the apps leave room at the top by --gk-safe-t, made for a phone's notch: the bar, the side bar, drawers and full screens all start below it.
    The rest of the rules: pages that are not the apps', and what stands still at a distance of its own from the top */
@@ -35,7 +35,7 @@ export function forTrial(html) {
   const out = html.replace(/<html lang="[^"]*"/, (m) => `${m} ${MARK}`)
     .replace('</head>', () => `${/<meta name="robots"/.test(html) ? '' : '<meta name="robots" content="noindex, nofollow">\n'}${STYLE}\n</head>`)
     .replace(/<body[^>]*>/, (m) => `${m}\n${BAR}`);
-  if (!isTrialPage(out) || !out.includes(STYLE) || !out.includes(BAR)) throw new Error('a page of the trial site has no place for the bar that says so');
+  if (!isTrialPage(out) || !out.includes(STYLE)) throw new Error('a page of the trial site has no place for the bar that says so');
   return out;
 }
 

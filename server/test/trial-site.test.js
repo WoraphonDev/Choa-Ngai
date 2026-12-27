@@ -94,10 +94,10 @@ describe('a letter that may not go', { skip: !process.env.DATABASE_WORKER_URL &&
   test('is given up at once, the row says why, and the sign-in code in it is gone', async () => {
     const worker = connect(process.env.DATABASE_WORKER_URL, { max: 2 }), sent = [], kinds = `email.sign_in_code`;
     try {
-      const put = async (to) => (await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${kinds}, 'core.users', ${to}, ${worker.json({ to, code: '482913', expiresAt: new Date(Date.now() + 6e5).toISOString() })}) returning id`)[0].id;
+      const put = async (to) => (await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${kinds}, 'core.users', ${crypto.randomUUID()}, ${worker.json({ to, code: '482913', expiresAt: new Date(Date.now() + 6e5).toISOString() })}) returning id`)[0].id;
       const no = await put('trial-no@example.net'), yes = await put('trial-yes@example.com'); await worker`update sys.outbox set next_attempt_at = 'infinity' where published_at is null and id <> all(${[no, yes]})`;
       const box = createOutbox({ worker, log: quiet, batch: 50, senders: trialSenders({ 'email.': async (m) => { sent.push(m.to); return 'id'; } }, { ...TRIAL, TRIAL_MAIL_TO: '@example.com' }) }); await box.once(); await box.once();
-      const [n] = await worker`select published_at, attempts, last_error, payload from sys.outbox where id = ${no}`, [y] = await worker`select published_at from sys.outbox where id = ${yes}`; assert.deepEqual(sent, ['trial-yes@example.com']); assert.ok(y.publishedAt); assert.deepEqual([n.publishedAt, n.attempts, 'code' in n.payload], [null, MAX_ATTEMPTS, false]); assert.match(n.lastError, /^not sent: a trial machine/);
+      assert.equal(sent.length, 1); const [n] = await worker`select published_at, attempts, last_error, payload from sys.outbox where id = ${no}`, [y] = await worker`select published_at from sys.outbox where id = ${yes}`; assert.deepEqual(sent, ['trial-yes@example.com']); assert.ok(y.publishedAt); assert.deepEqual([n.publishedAt, n.attempts, 'code' in n.payload], [null, MAX_ATTEMPTS, false]); assert.match(n.lastError, /^not sent: a trial machine/);
       await worker`update sys.outbox set next_attempt_at = now() where next_attempt_at = 'infinity'`;
     } finally { await worker.end(); }
   });
