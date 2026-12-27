@@ -2053,6 +2053,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__link:hover { border-color: var(--gk-accent); }
 .cn-adm__row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .cn-adm__row > span { min-width: 0; }
+.cn-adm__row b + .gk-tag { margin-inline-start: 4px; }
 .cn-adm__booking-head { align-items: start; flex-wrap: wrap; gap: 6px 12px; }
 .cn-adm__booking-head > span:first-child { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .cn-adm__booking-tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -2089,17 +2090,17 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
    Narrower: the side column next to the first cards; a phone: one column, the actions right after วันและรถ */
 [data-booking] { container-type: inline-size; }
 .cn-bk3 { display: grid; gap: 16px; margin-top: 14px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
-.cn-bk3__main { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "trip guest" "money hist"; }
+.cn-bk3__main { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "trip guest" "money paid" "hist hist"; }
 .cn-bk3 .gk-card { padding: 16px 18px; }
 .cn-bk3 .cn-h3 { margin: 0; }
-.cn-bk3__trip { grid-area: trip; } .cn-bk3__guest { grid-area: guest; } .cn-bk3__money { grid-area: money; } .cn-bk3__hist { grid-area: hist; }
+.cn-bk3__trip { grid-area: trip; } .cn-bk3__guest { grid-area: guest; } .cn-bk3__money { grid-area: money; } .cn-bk3__paid { grid-area: paid; } .cn-bk3__hist { grid-area: hist; }
 .cn-bk3__side { display: grid; gap: 16px; align-content: start; }
 @container (max-width: 1060px) {
   .cn-bk3 { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
-  .cn-bk3__main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "trip" "guest" "money" "hist"; }
+  .cn-bk3__main { grid-template-columns: minmax(0, 1fr); grid-template-areas: "trip" "guest" "money" "paid" "hist"; }
 }
 @container (max-width: 680px) {
-  .cn-bk3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "trip" "side" "guest" "money" "hist"; }
+  .cn-bk3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "trip" "side" "guest" "money" "paid" "hist"; }
   .cn-bk3__main { display: contents; }
   .cn-bk3__side { grid-area: side; }
 }
@@ -3099,6 +3100,43 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-inv__row .cn-inv__receipts { grid-column: 1 / -1; }
 
 /* back office charge drafts (src/apps/admin/pages/charge-drafts.js): a month's table, details in a drawer */
+/* หลังบ้าน › เงิน (apps/admin/money-acts.js, pages/approvals.js, refunds.js, money-books.js) */
+[data-barbox] { position: sticky; top: var(--gk-top-h, 64px); z-index: 2; }
+.cn-mny__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; }
+.cn-mny__foot { flex: 1 1 14rem; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cn-mny__bar [data-sum] { flex: 1 1 10rem; font-weight: var(--gk-w-semibold); font-variant-numeric: tabular-nums; }
+.cn-mny__pick { display: flex; gap: 12px; align-items: flex-start; }
+.cn-mny__pick .gk-check { flex: none; margin-top: 2px; }
+.cn-adm__item.is-picked { border-color: var(--gk-accent); background: var(--gk-accent-soft); }
+.cn-mny__age { flex: none; text-align: right; }
+.cn-mny__list, .cn-mny__in, .cn-mny__back { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cn-mny__list { margin: 10px 0; max-height: 14rem; overflow-y: auto; }
+.cn-mny__list li { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.cn-mny__in { margin-top: 10px; }
+.cn-mny__in > li { display: grid; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--gk-line); }
+.cn-mny__in > li:last-child { border-bottom: 0; }
+.cn-mny__back { padding-left: 12px; border-left: 2px solid var(--gk-line); }
+.cn-bk3__paid .cn-prev__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cn-mny__ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0; }
+.cn-mny__said { padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-bg-2); margin-bottom: 14px; overflow-wrap: anywhere; }
+.cn-mny__said ul { margin: 6px 0 0; padding-left: 18px; } .cn-mny__said p { margin: 6px 0 0; }
+.cn-mny__ways { display: grid; gap: 12px; margin-top: 12px; }
+.cn-mny__way { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); }
+.cn-mny__way .cn-warnbox { margin: 0; }
+.cn-mny__form { margin-top: 12px; }
+.cn-mny__ref { color: var(--gk-accent-text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.cn-mny__yes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; margin-bottom: 14px; }
+@media (max-width: 760px) {   /* what is picked stays in sight, above the phone's tab bar */
+  .cn-mny__bar:not(.is-on) .cn-mny__foot { flex: 1 1 0; } .cn-mny__bar:not(.is-on) .cn-mny__foot .gk-btn { display: none; }   /* one line, picked or not: the button comes with the sum */
+  .cn-mny__bar.is-on .cn-mny__foot { position: fixed; inset: auto 12px calc(84px + var(--gk-safe-b, 0px)); z-index: 5; padding: 12px 16px; background: var(--gk-card); border: 1px solid var(--gk-line); border-radius: var(--gk-r-card, 14px); box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
+  [data-barbox]:has(.is-on) ~ .cn-adm__list { padding-bottom: 130px; }
+}
+.cn-mny__number { display: grid; gap: 8px; justify-items: start; margin-top: 14px; } .cn-mny__number .gk-field { width: 100%; }
+.cn-mny__two { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 4px 14px; margin: 0; font-variant-numeric: tabular-nums; }
+.cn-mny__two dt { color: var(--gk-muted); } .cn-mny__two dd { margin: 0; }
+.cn-set__next { align-items: center; flex-wrap: wrap; margin: 0; } .cn-set__next > span { flex: 1 1 12rem; } .cn-set__next svg { margin-top: 0; }
+@media (min-width: 1000px) { .cn-mny__runs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 .cn-drafts { display: grid; gap: 16px; }
 .cn-drafts .gk-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
 .cn-drafts__bar { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }

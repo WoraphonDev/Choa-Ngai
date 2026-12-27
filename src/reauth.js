@@ -46,7 +46,8 @@ const WHAT = [
   [/^\/admin\/shops\/[^/]+(\/close|\/reopen)?$/, 'any', () => 'ปิดหรือเปิดร้านอีกครั้ง'],
   [/^\/admin\/staff\/[^/]+\/setup-code$/, 'POST', () => 'สร้างรหัสตั้งค่าให้ทีมงาน'],
   [/^\/admin\/staff/, 'any', () => 'เปลี่ยนทีมงานหลังบ้าน'],
-  [/^\/admin\/(money|approvals|booking-money|invoices|charge-drafts)/, 'any', () => 'งานเรื่องเงิน'],
+  [/^\/admin\/(booking-money|invoices|charge-drafts|money)/, 'any', () => 'งานเรื่องเงิน'],
+  [/^\/admin\/approvals/, 'POST', () => 'อนุมัติเงินออก'],
   [/^\/admin\/settings/, 'PUT', () => 'แก้ค่ากลางที่กระทบเงินหรือเอกสาร (ค่าคอมมิชชัน ราคา มัดจำ ประกัน โฆษณา ข้อมูลบริษัท)'],
   [/^\/admin\/shops\/[^/]+\/commission/, 'any', () => 'แก้ค่าคอมมิชชันของร้าน'],
   [/^\/admin\/bookings\/[^/]+\/cancel$/, 'POST', () => 'ยกเลิกการจองและยกเว้นค่ายกเลิก'],
@@ -72,8 +73,8 @@ const busy = (btn, on) => { if (!btn) return; btn.disabled = on; btn.classList.t
 let methods = null;
 const methodsOf = async () => (methods ??= await api('/sign-in-methods').catch(() => ({})));
 
-/** opens the box; resolves true once the same account has signed in again, false if closed */
-export async function confirmIdentity({ what, anchor = last } = {}) {
+/** opens the box; resolves true once the same account has signed in again, false if closed · once: it is good for this alone, and the box does not say otherwise */
+export async function confirmIdentity({ what, anchor = last, once = false } = {}) {
   const me = store.me?.()?.user || (await api('/me').catch(() => ({}))).user;
   if (!me) return false;
   const m = await methodsOf();
@@ -113,7 +114,7 @@ export async function confirmIdentity({ what, anchor = last } = {}) {
         ${C.input({ a: 'name="second" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" required aria-label="' + T('เลข 6 หลักจากแอป หรือรหัสสำรอง') + '"' })}
         ${C.btn(T('ยืนยัน'), { variant: 'primary', type: 'submit', block: true })}
       </form>
-      <p class="cn-reauth__note" ${passkey || via ? '' : 'hidden'}>${T('ยืนยันครั้งเดียว ทำงานเสี่ยงอื่นต่อได้อีก 10 นาที')}</p>
+      <p class="cn-reauth__note" ${(passkey || via) && !once ? '' : 'hidden'}>${T('ยืนยันครั้งเดียว ทำงานเสี่ยงอื่นต่อได้อีก 10 นาที')}</p>
     </div>`;
 
     const mount = (el) => {

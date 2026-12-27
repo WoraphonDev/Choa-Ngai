@@ -25,7 +25,10 @@ class Again extends Error {}
 /** charge: { chargeId, amount, method, paidAt, reference, linkId } → 'applied', 'refund', 'review', or 'decided' when it was before */
 export async function settle({ worker, pay, env = process.env }, charge) {
   /* told again of one that is decided: nothing to lock. Not decided here yet: asked once more below, with the locks */
-  if ((await worker`select 1 from pay.fee_charges where provider = ${pay.provider} and mode = ${pay.mode} and charge_id = ${charge.chargeId} and outcome <> 'pending'`).length) return 'decided';
+  if ((await worker`select 1 from pay.fee_charges where provider = ${pay.provider} and mode = ${pay.mode} and charge_id = ${charge.chargeId} and outcome <> 'pending'`).length) {
+    await again(() => worker`select pay.payment_came(${pay.provider}, ${pay.mode}, ${charge.chargeId})`);   // a refund of it that was closed because the provider never had it (0152)
+    return 'decided';
+  }
   const link = await linkOf(worker, pay, charge);
   if (!link) return again(() => worker.begin((tx) => decide(tx, null, async () => ({ outcome: 'review', reason: 'no_link' }))));
   const [{ customerId }] = await worker`select customer_id from booking.bookings where id = ${link.bookingId}`;

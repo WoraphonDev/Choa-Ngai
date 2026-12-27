@@ -1544,10 +1544,11 @@ table('pay', 'fee_refund_approvals', 'แอดมิน 1 คนอนุมั
        F('user_id', 'uuid', '', 'FK', False, 'คนที่อนุมัติ = คนที่ล็อกอินอยู่ ณ ตอนกด', ref='core.users', default='app.user_id()'),
        F('admin_since', 'timestamptz', '', '', False, 'เป็น admin ตั้งแต่เมื่อไรตอนที่อนุมัติ (0122) · ถูกถอดแล้วเพิ่มกลับ เวลานี้ไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ และอนุมัติใหม่ได้เมื่อครบ 7 วัน'),
        F('ask_id', 'uuid', '', 'FK', True, 'เจ้าของอนุมัติคนเดียวด้วยคำขอไหน (0123) · Null = อนุมัติแบบ 2 คน', ref='pay.approval_asks'),
-       F('owner_since', 'timestamptz', '', '', True, 'เป็นเจ้าของตั้งแต่เมื่อไรตอนที่อนุมัติคนเดียว (0123) · เปลี่ยนเจ้าของแล้วไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ')],
-      footer='log', uniques=[('send_id', 'user_id', 'admin_since', 'owner_since')],
+       F('owner_since', 'timestamptz', '', '', True, 'เป็นเจ้าของตั้งแต่เมื่อไรตอนที่อนุมัติคนเดียว (0123) · เปลี่ยนเจ้าของแล้วไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ'),
+       F('ways_cleared_at', 'timestamptz', '', '', True, 'ค่าของ core.platform_staff ณ ตอนอนุมัติ (0152) · ไม่ตรงกับค่าปัจจุบัน = ไม่นับ ต้องอนุมัติใหม่')],
+      footer='log', uniques=[('send_id', 'user_id', 'admin_since', 'owner_since', 'ways_cleared_at')],
       checks=[('alone', '(ask_id IS NULL) = (owner_since IS NULL)', '')],
-      status='มีแล้ว (migration 0120, 0122, 0123)', rls=False, since='0120_fee_ledger', manual=True,
+      status='มีแล้ว (migration 0120, 0122, 0123, 0152)', rls=False, since='0120_fee_ledger', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_refund_approvals_1_guard')
 
 table('pay', 'money_checks', 'admin ให้ระบบถามผู้ให้บริการเรื่องเงิน 1 ก้อนก่อนตัดสิน (0124) · หลังบ้านไม่มีกุญแจของผู้ให้บริการ งานเบื้องหลังเป็นคนถามและจดผล · ใส่เลขการคืนมาด้วย = ถามว่าคืนไปแล้วจริงไหม ใช่แล้วจดว่าคืนแล้วเลย · ลูกค้าและร้านอ่านไม่ได้',
