@@ -1,5 +1,6 @@
 /* A refund that is split because a part of it had gone back by hand (KickRent spec 3.15; 0163, 0168), and the parts are of the same amount: what is left is money of its own.
-   Whatever becomes of its transfer, the traveller has the 120 that was owed, once, and nothing is left waiting. With the pretend Beam; 120 paid 61 days ago. */
+   Whatever becomes of its transfer, the traveller has the 120 that was owed, once, and nothing is left waiting. And a refund outside the rules that is a part of the full one
+   (0153): gone through after all once the full one is transferred, they have that much beyond it, and no more. With the pretend Beam; 120 paid 61 days ago. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -81,4 +82,49 @@ T('sent through Beam, refused three times and moved to the team: Beam says that 
 });
 T('past the API: the function is for the back office alone, and says what stands for what', async () => {
   const b = await split('thirds'), all = await R.sends(b), of = async (id) => (await w.owner`select id from pay.stand_ins(${id})`).map((x) => x.id); for (const s of all) assert.deepEqual(await of(s.id), [s.id]); assert.equal(all.filter((s) => Number(s.amount) === 4000).length, 3); for (const on of [w.sql, w.worker]) await assert.rejects(on`select * from pay.stand_ins(${all[0].id})`, /permission denied/);
+});
+
+/* ---------- a part of the full refund that went through late ---------- */
+/** 120 paid and not picked up; so much given outside the rules, each refused as far as we hear; then all of it is owed, and the team is to transfer it → [the booking, what Beam has of them] */
+const late = async (...amounts) => {
+  const b = await R.paid({}, { extra: at(4) }), theirs = []; await w.owner`update booking.bookings set free_cancel_until = now() - interval '1 hour' where id = ${b.id}`; await R.past((tx) => tx`update booking.bookings set status = 'no_show', no_show_at = now() where id = ${b.id}`); const rest = () => R.past((tx) => tx`update pay.fee_refund_sends set lease_until = now() + interval '1 hour' where booking_id = ${b.id} and status = 'planned'`);
+  for (const amount of amounts) {
+    const had = new Set(mock.refundsOf(b.chargeId).map((r) => r.refundId)), id = ok(await adm(`/money/bookings/${b.ref}/refund`, { amount })).json.sends[0].id; ok(await adm('/approvals', { items: [{ id, amount }] }, b2)); await R.past((tx) => tx`update pay.fee_refund_sends set lease_until = null where id = ${id}`); await R.runner.runOnce();
+    const r = mock.refundsOf(b.chargeId).find((x) => !had.has(x.refundId)); assert.ok(r); await R.send(mock.sign('refund.failed', JSON.stringify({ ...r, status: 'FAILED', failureCode: 'RE_PROCESSING_FAILED' }))); await R.runner.runOnce(); assert.equal((await R.sends(b)).find((s) => s.id === id).status, 'failed'); await rest(); mock.finishRefund(r.refundId); mock.take(); theirs.push({ id, amount, number: r.refundId });
+  }
+  await R.past((tx) => tx`update booking.bookings set status = 'confirmed', no_show_at = null where id = ${b.id}`); await w.owner`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'shop', cancel_reason = 'x', cancel_fee = 0 where id = ${b.id}`; await R.paidDaysAgo(b, 61); for (let i = 0; i < 2; i++) await w.worker`select pay.plan_refunds()`.then(() => R.run(b));
+  const s = await last(b); assert.deepEqual([s.status, Number(s.amount)], ['manual', 12000], `${s.stopReason}`); return [b, theirs];
+};
+const hears = (b, x, status = 'SUCCEEDED') => createRefunds({ worker: w.worker, pay: R.pay }).hear({ id: null, resourceId: x.number, resourceStatus: status, sourceId: b.chargeId, amount: x.amount, referenceId: x.id }, false);
+/** opened when nothing of it was known: the answer of a moment ago was that it may go */
+const opened = async (b) => { await ready(b); const s = await last(b); await R.past((tx) => tx`insert into pay.money_checks (send_id, reason, for_transfer, status, outcome, result, checked_at) values (${s.id}, 'ระบบถามก่อนเปิดเลขบัญชีไปโอน', true, 'done', 'clear', '{}', clock_timestamp())`); ok(await open(b)); };
+const twice = async (b) => (await w.adm('/money/transfers', { token: a.token })).json.twice.filter((x) => x.ref === b.ref), told = async (b) => (await w.owner`select amount from pay.team_alerts where booking_ref = ${b.ref} and what = 'refund_twice' order by created_at`).map((x) => Number(x.amount));
+const closes = async (b, id) => adm(`/money/transfers/twice/${id}/done`);
+
+T('the full one transferred, and then a part of it went through after all: they have that part beyond it, heard once or more; closed as any other', async () => {
+  const [b, [x]] = await late(3000); await opened(b); const { transfer } = ok(await done(b)).json; assert.deepEqual(await twice(b), []); for (let i = 0; i < 3; i++) await hears(b, x); const [t, ...more] = await twice(b); assert.deepEqual([more.length, t.transfer, Number(t.amount), Number(t.transferred), t.refund, !!t.heardAt], [0, transfer, 3000, 12000, x.number, true]); assert.deepEqual(await told(b), [3000]);
+  assert.equal((await last(b)).status, 'transferred'); ok(await closes(b, transfer)); assert.deepEqual(await twice(b), []); assert.equal((await closes(b, transfer)).json.error, 'not_waiting'); await hears(b, x); assert.deepEqual([await twice(b), await told(b)], [[], [3000]]); await R.whole();
+  assert.equal((await R.one(w.owner`select after from sys.audit_log where action = 'payment.decided' and after ->> 'what' = 'twice_done' and entity_id = ${(await last(b)).id}`)).after.amount, 3000);
+});
+T('two parts, one after the other: 50 in all; and one that comes once the first was closed is said by itself', async () => {
+  const [b, [x, y]] = await late(3000, 2000); await opened(b); const { transfer } = ok(await done(b)).json; await hears(b, x); await hears(b, y); await hears(b, x); assert.deepEqual((await twice(b)).map((t) => Number(t.amount)), [5000]); assert.deepEqual(await told(b), [3000, 2000]); ok(await closes(b, transfer)); assert.deepEqual(await twice(b), []);
+  const [c, [p, q]] = await late(3000, 2000); await opened(c); const z = ok(await done(c)).json.transfer; await hears(c, p); ok(await closes(c, z)); await hears(c, q); assert.deepEqual((await twice(c)).map((t) => [Number(t.amount), t.refund]), [[2000, q.number]]); ok(await closes(c, z)); assert.deepEqual(await twice(c), []); await R.whole();
+});
+T('with all of the transfer beyond what was owed as well: both are counted, neither in place of the other', async () => {
+  const [b, [x]] = await late(3000); await opened(b); const id = (await R.one(w.owner`select id from pay.fee_charges where charge_id = ${b.chargeId}`)).id; await w.worker`select pay.note_dispute(${id}, ${`${b.chargeId}|2026-01-01T00:00:00.000Z|12000`})`; const why = (await done(b)).json.why; assert.deepEqual(why, ['disputed']); const { transfer } = ok(await done(b, { confirmed: why })).json;
+  assert.deepEqual((await twice(b)).map((t) => Number(t.amount)), [12000]); await hears(b, x); assert.deepEqual((await twice(b)).map((t) => Number(t.amount)), [15000]); ok(await closes(b, transfer)); assert.deepEqual(await twice(b), []);
+});
+T('heard while the number is open: asked about when it is written down, and it is that part beyond, not all of it', async () => {
+  const [b, [x]] = await late(3000); await opened(b); await hears(b, x); assert.equal((await last(b)).stopReason, 'mismatch'); assert.deepEqual(await twice(b), []); const r = await done(b); assert.deepEqual([r.json.error, r.json.why], ['confirm_needed', ['refunded']]); ok(await done(b, { confirmed: r.json.why })); assert.deepEqual((await twice(b)).map((t) => [Number(t.amount), t.refund]), [[3000, x.number]]); assert.deepEqual(await told(b), [3000]); await R.whole();
+});
+T('the transfer comes back: they have the part alone, so the full one stops for its number, and only what is left is transferred: 120', async () => {
+  const [b, [x]] = await late(3000); await opened(b); const { transfer } = ok(await done(b)).json; await hears(b, x); ok(await failed(b, transfer)); assert.deepEqual([await twice(b), (await last(b)).stopReason, await state(b)], [[], 'mismatch', 'held']);
+  const k = await adm(`/money/sends/${(await last(b)).id}/check`, { number: x.number }); assert.equal(k.status, 202, k.text); await R.runner.runOnce(); assert.equal((await w.adm(`/money/checks/${k.json.check}`, { token: a.token })).json.outcome, 'part'); assert.equal(Number((await last(b)).amount), 9000); await ready(b, '222-2-22222-2'); ok(await open(b)); ok(await done(b)); await exact(b);
+});
+T('its message lost, and the day’s books say it: the same', async () => {
+  const [b, [x]] = await late(3000); await opened(b); ok(await done(b)); const [run] = await R.past((tx) => tx`insert into pay.book_runs (provider, mode, day, status, finished_at) values ('beam', 'mock', '1998-01-01', 'done', now()) returning id`), s = (await R.sends(b)).find((y) => y.id === x.id);
+  await R.past((tx) => tx`insert into pay.book_diffs (provider, mode, kind, about, type, ours, theirs, fee_charge_id, send_id, last_run_id) values ('beam', 'mock', 'state', ${x.number}, 'REFUND', 3000, 3000, ${s.feeChargeId}, ${s.id}, ${run.id})`); for (let i = 0; i < 2; i++) await w.worker`select pay.close_refunded()`; assert.deepEqual((await twice(b)).map((t) => Number(t.amount)), [3000]); assert.deepEqual(await told(b), [3000]); await R.past((tx) => tx`update pay.book_diffs set resolved_at = now() where send_id = ${s.id}`);
+});
+T('past the API: nobody writes such a row, and none is taken away', async () => {
+  for (const on of [w.sql, w.worker]) for (const q of [() => on`select * from pay.late_refunds`, () => on`update pay.late_refunds set amount = 1`]) await assert.rejects(q(), /permission denied/); await assert.rejects(w.owner`delete from pay.late_refunds`); await assert.rejects(w.owner`update pay.late_refunds set amount = 1 where id = (select id from pay.late_refunds limit 1)`, /money_row_fixed/);
 });

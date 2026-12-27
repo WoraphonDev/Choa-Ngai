@@ -40,8 +40,9 @@
               not_received (the provider does not have the payment). What the day's books have found counts too, also when no message came. What they now have beyond what was owed is in `twice`
      POST /money/transfers/:send/account          the account as the traveller gives it (routes/payout.js) and reason: how they were known to be the customer. Only when they closed
               their account here, for as long as money waits; else 409 customer_gives_it. Every admin has an email; 24 hours and approval as ever → { state }
-     GET /money/transfers also has twice: [{ transfer, amount, ref, shop, at, refund, heardAt }]: transferred, and they have it another way as well
-              (refund: the provider's, if that is how). The traveller may have it twice: a person asks for it back, and then
+     GET /money/transfers also has twice: [{ transfer, amount, transferred, ref, shop, at, refund, heardAt }]: transferred, and they have it another way as well
+              (refund: the provider's, if that is how). amount is what they have beyond what was owed: all of the transfer, or less, when a refund outside the rules that was
+              part of it went through after all (0168); every reason not seen to yet together. transferred: the transfer itself. The traveller may have it twice: a person asks for it back, and then
      POST /money/transfers/twice/:transfer/done   { reason }           seen to. No money moves
      POST /money/transfers/:send/failed           { account, reason, transfer?, forOthers? } → { state }. Without transfer: the one on its way did not go through; what is written down as
               transferred is never touched. transfer (transfer.batch of ?done=1): the money of that one came back, for every refund in it. Another account is asked for once
@@ -101,8 +102,9 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
           ${done ? tx`join pay.hand_transfers t on t.send_id = s.id and t.status = 'done' and not t.extra and t.bounced_at is null left join core.users tu on tu.id = t.created_by left join pay.payout_accounts a on a.id = t.account_id where s.status = 'transferred' order by t.transferred_at desc, s.id limit 100`
             : tx`left join pay.payout_accounts a on a.id = pay.hand_account(s.id) where s.status = 'manual' and x.state is not null order by s.manual_at, s.id limit ${limit}`}`;
       const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and coalesce(s.stop_reason, '') not in ('closed', 'never_came')`;
-      const twice = await tx`select t.id as transfer, t.amount, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, t.twice_refund as refund, t.twice_at as heard_at from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id
-          left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where t.twice_at is not null and t.twice_done_at is null order by t.twice_at`;
+      const twice = await tx`select t.id as transfer, (case when x.whole then t.amount else 0 end + coalesce(l.amount, 0))::bigint as amount, t.amount as transferred, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, coalesce(case when x.whole then t.twice_refund end, l.refunds[1]) as refund, least(case when x.whole then t.twice_at end, l.at) as heard_at
+          from pay.hand_transfers t cross join lateral (select t.twice_at is not null and t.twice_done_at is null as whole) x cross join lateral (select sum(r.amount) as amount, min(r.created_at) as at, array_agg(r.refund_id order by r.created_at, r.id) as refunds from pay.late_refunds r where r.transfer_id = t.id and r.done_at is null) l join pay.fee_refund_sends s on s.id = t.send_id
+          left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where x.whole or l.amount is not null order by heard_at, t.id`;
       return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows.map(({ n: all, ...x }) => x), more: done ? 0 : Math.max(0, (rows[0]?.n ?? 0) - rows.length), twice, unanswered });
     });
   });
