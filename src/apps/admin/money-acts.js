@@ -15,8 +15,9 @@ const once = async (b, fn) => { if (b.disabled) return; b.disabled = true; b.cla
 /** what became of it, in a word */
 const said = (r) => toast(r?.status === 'needs_approval' ? 'ส่งไปรออนุมัติแล้ว' : r?.status === 'ready' ? 'อนุมัติครบแล้ว ระบบกำลังส่ง' : r?.status === 'closed' ? 'ปิดเรื่องแล้ว' : r?.status === 'cancelled' ? 'ถอนคำขอแล้ว' : 'บันทึกแล้ว', { icon: 'check' });
 /** somebody has an account's number open to transfer this very refund, and has not said what came of it: that is said first, on the page of the team's own transfers */
+export const answerFirstHTML = ({ by, at } = {}) => `${warn(`${by ? `<b>${esc(by)}</b> ` : 'มีคน'}เปิดเลขบัญชีไปโอนแล้ว${at ? `เมื่อ ${when(at)} น.` : ''} และยังไม่บอกผล`)}<p>เงินอาจออกจากธนาคารไปแล้ว บอกก่อนว่าโอนแล้ว โอนไม่สำเร็จ หรือยังไม่ได้โอน แล้วค่อยกลับมาทำรายการนี้</p>`;
 export const answerFirst = (e) => modal({
-  title: 'ต้องบอกผลการโอนก่อน', body: C.raw(`${warn(`${e.body?.by ? `<b>${esc(e.body.by)}</b> ` : 'มีคน'}เปิดเลขบัญชีไปโอนแล้ว${e.body?.at ? `เมื่อ ${when(e.body.at)}` : ''} และยังไม่บอกผล`)}<p>เงินอาจออกจากธนาคารไปแล้ว บอกก่อนว่าโอนแล้ว โอนไม่สำเร็จ หรือยังไม่ได้โอน แล้วค่อยกลับมาทำรายการนี้</p>`),
+  title: 'ต้องบอกผลการโอนก่อน', body: C.raw(answerFirstHTML(e.body)),
   foot: C.raw(`${C.btn('ปิด', { attrs: 'data-close' })}<a class="gk-btn gk-btn--primary" href="#/refunds?show=opened" data-close><span>ไปบอกผลการโอน</span></a>`),
 });
 const refused = (e) => (e.code === 'answer_first' ? answerFirst(e) : toast(problem(e), { warn: true }));
@@ -54,6 +55,9 @@ async function answerOf(id, body) {
 /** from when it can be decided: the time alone when it is today */
 export const from = (d) => { const t = new Date(d), day = (x) => new Date(x).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }); return `ตั้งแต่ ${day(t) === day(Date.now()) ? t.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : when(t)} น.`; };
 const NUMBER = { found: null, not_this: 'เลขนี้ไม่ใช่การคืนของเงินก้อนนี้', not_done: 'การคืนนี้ยังไม่สำเร็จ', amount: 'ยอดของการคืนนี้ไม่เท่ากับรายการ', used: 'เลขนี้ใช้กับรายการอื่นแล้ว', changed: 'รายการนี้เปลี่ยนไปแล้ว โหลดหน้าใหม่' };
+/** what a number that was looked for came to, when something was written down: all of it had gone back, or a part, and what is left is a refund of its own that waits for a yes (0163). The amounts are the
+    server's. '' = nothing was written down: NUMBER says why */
+export const numberSay = (k) => (k?.outcome === 'found' ? 'บันทึกว่าคืนแล้ว' : k?.outcome === 'part' && k.part ? `คืนไปแล้ว ${satang(k.part.back)} เหลือ ${satang(k.part.left)} รออนุมัติ` : '');
 /** the box for a refund with no sure end, or one that the customer disputes. Resolves true when something was decided */
 const decide = (x) => new Promise((resolve) => {
   const disputed = x.reason === 'disputed', missing = x.can.includes('never-came'); let done = false, k = null;
@@ -101,7 +105,7 @@ const decide = (x) => new Promise((resolve) => {
       out.addEventListener('submit', (e) => {
         e.preventDefault(); const f = e.target, number = f.elements.number.value.trim(), err = out.querySelector('[data-err]'), b = f.querySelector('[data-number]'); err.hidden = true;
         if (!/^[A-Za-z0-9_-]{4,100}$/.test(number)) { f.elements.number.setCustomValidity('ใส่เลขการคืนให้ครบ'); f.elements.number.reportValidity(); return; }
-        once(b, async () => { try { const r = await answerOf(x.id, { number, reason: 'ใส่เลขการคืนที่พบ' }); if (r?.outcome === 'found') { toast('บันทึกว่าคืนแล้ว', { icon: 'check' }); finish(); return; } err.textContent = NUMBER[r?.outcome] ?? 'ผู้ให้บริการไม่ตอบ ลองใหม่อีกครั้ง'; } catch (e2) { if (e2.code === 'answer_first') { answerFirst(e2); return; } err.textContent = problem(e2); } err.hidden = false; });
+        once(b, async () => { try { const r = await answerOf(x.id, { number, reason: 'ใส่เลขการคืนที่พบ' }); const told = numberSay(r); if (told) { toast(told, { icon: 'check' }); finish(); return; } err.textContent = NUMBER[r?.outcome] ?? 'ผู้ให้บริการไม่ตอบ ลองใหม่อีกครั้ง'; } catch (e2) { if (e2.code === 'answer_first') { answerFirst(e2); return; } err.textContent = problem(e2); } err.hidden = false; });
       });
     },
     onClose: () => resolve(done),

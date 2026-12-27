@@ -8,7 +8,7 @@ import { confirmIdentity } from '../../reauth.js';
 import { esc, icon } from '../../ui.js';
 
 /* why a person has to say yes */
-export const NEEDS = { review: 'คืนเงินที่รอตรวจ', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', not_refunded: 'ยังไม่ได้คืน ส่งใหม่', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง', close: 'ปิดเรื่องโต้แย้ง ไม่คืน' };
+export const NEEDS = { review: 'คืนเงินที่รอตรวจ', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', not_refunded: 'ยังไม่ได้คืน ส่งใหม่', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง', close: 'ปิดเรื่องโต้แย้ง ไม่คืน', split: 'ส่วนที่เหลือ หลังพบว่าคืนไปแล้วบางส่วน' };
 /** the server takes so many at once (approvals.js) */
 export const AT_ONCE = 100;
 /* what was asked for, over a sign-in that loads the page again, and only over that: { page, size, ask, reason, user, items: [{ id, amount, account? }], until }. Read once: whatever is said then, it is gone.
