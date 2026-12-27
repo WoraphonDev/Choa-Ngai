@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const read = (url) => readFileSync(url, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');   // the code, without what the comments say
+const read = (url) => readFileSync(url, 'utf8').replace(/(^|[\s({,;])\/\*[\s\S]*?\*\//gm, '$1').replace(/(^|\s)\/\/.*$/gm, '$1');   // the code, without what the comments say; the /* in 'partner/*' starts none
 const escaped = (s) => s.replace(/\$/g, '\\$');
 /** what is written at the top of a file under this name, to its end */
 const block = (code, start) => { if (start < 0) return ''; const rest = code.slice(start), first = rest.split('\n', 1)[0]; if (/;\s*$/.test(first)) return first; const end = rest.search(/\n[})\]].*/); return end < 0 ? rest : rest.slice(0, end + 2); };
