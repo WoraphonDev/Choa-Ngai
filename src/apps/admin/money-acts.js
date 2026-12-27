@@ -55,6 +55,8 @@ async function answerOf(id, body) {
 /** from when it can be decided: the time alone when it is today */
 export const from = (d) => { const t = new Date(d), day = (x) => new Date(x).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }); return `ตั้งแต่ ${day(t) === day(Date.now()) ? t.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : when(t)} น.`; };
 const NUMBER = { found: null, not_this: 'เลขนี้ไม่ใช่การคืนของเงินก้อนนี้', not_done: 'การคืนนี้ยังไม่สำเร็จ', amount: 'ยอดของการคืนนี้ไม่เท่ากับรายการ', used: 'เลขนี้ใช้กับรายการอื่นแล้ว', changed: 'รายการนี้เปลี่ยนไปแล้ว โหลดหน้าใหม่' };
+/** a refund's number, to be looked for at the provider: pressed, or Enter */
+export const numberForm = (id = '') => `<form class="cn-mny__number" novalidate><label class="gk-field"><span>พบว่าคืนไปแล้ว ใส่เลขการคืน</span><input class="gk-input cn-mono" name="number" maxlength="100" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(id)}" placeholder="เลขการคืนจากผู้ให้บริการ"></label>${C.btn('ตรวจเลขนี้', { type: 'submit', attrs: 'data-number' })}</form><p class="cn-bad" data-err hidden></p>`;
 /** what a number that was looked for came to, when something was written down: all of it had gone back, or a part, and what is left is a refund of its own that waits for a yes (0163). The amounts are the
     server's. '' = nothing was written down: NUMBER says why */
 export const numberSay = (k) => (k?.outcome === 'found' ? 'บันทึกว่าคืนแล้ว' : k?.outcome === 'part' && k.part ? `คืนไปแล้ว ${satang(k.part.back)} เหลือ ${satang(k.part.left)} รออนุมัติ` : '');
@@ -62,7 +64,7 @@ export const numberSay = (k) => (k?.outcome === 'found' ? 'บันทึกว
 const decide = (x) => new Promise((resolve) => {
   const disputed = x.reason === 'disputed', missing = x.can.includes('never-came'); let done = false, k = null;
   const reasonBox = `<label class="gk-field"><span>${WHY.label}</span><textarea class="gk-input" name="why" rows="2" maxlength="300" placeholder="${disputed ? 'เช่น ธนาคารคืนให้ลูกค้าแล้ว' : missing ? 'เช่น ผู้ให้บริการยืนยันว่าไม่มีรายการนี้' : 'เช่น ผู้ให้บริการยืนยันว่าไม่มีรายการคืน'}"></textarea></label>`;
-  const byNumber = (going) => (x.can.includes('number') ? `<form class="cn-mny__number" novalidate><label class="gk-field"><span>พบว่าคืนไปแล้ว ใส่เลขการคืน</span><input class="gk-input cn-mono" name="number" maxlength="100" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(going[0]?.id ?? '')}" placeholder="เลขการคืนจากผู้ให้บริการ"></label>${C.btn('ตรวจเลขนี้', { attrs: 'data-number' })}</form><p class="cn-bad" data-err hidden></p>` : '');
+  const byNumber = (going) => (x.can.includes('number') ? numberForm(going[0]?.id) : '');
   const answer = () => {
     if (!k) return '';
     if (k.status !== 'done') return warn('ผู้ให้บริการไม่ตอบ ลองถามใหม่อีกครั้ง');
