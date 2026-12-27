@@ -822,6 +822,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-fleet__model span { display: grid; min-width: 0; }
 .cn-fleet__model small, .cn-fleet__see small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
 .cn-fleet__price { display: inline-flex; align-items: baseline; gap: 2px; font-weight: var(--gk-w-bold); font-size: var(--gk-fs-md); }
+.cn-fleet__saving { display: block; min-height: 1.4em; color: var(--gk-muted); font-size: var(--gk-fs-xs); line-height: 1.4; }
 .cn-fleet__see { display: grid; }
 .cn-fleet__row.is-closed .cn-fleet__model, .cn-fleet__row.is-closed .cn-fleet__see b { opacity: .5; }
 /* The columns, gaps, and padding need 822px inside the card, after the sidebar. */
