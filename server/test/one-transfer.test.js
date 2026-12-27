@@ -131,6 +131,7 @@ T('several changes at once are all said; one more since they were seen is asked 
 });
 T('what comes back of a transfer beyond what was owed is seen to, and the refund itself stays as it was', async () => {
   const b = await owed(); await ready(b); await open(b); await open(b, b2, { again: true }); await done(b); const r = await doneAll(b, {}, b2); assert.equal(r.status, 200, r.text); const [t] = await twice(b); assert.equal((await adm(`/money/transfers/twice/${t.transfer}/done`)).status, 200); assert.deepEqual([(await send(b)).status, await twice(b)], ['transferred', []]); assert.equal((await R.one(w.owner`select coalesce(sum(amount), 0)::int as n from pay.money_back where booking_id = ${b.id}`)).n, 12000, 'the report: what was owed, once');
+  const c = await owed(); await ready(c); await open(c); await open(c, b2, { again: true }); await done(c); assert.equal((await doneAll(c, {}, b2)).status, 200); await dispute(c); assert.equal((await R.one(w.owner`select coalesce(sum(amount), 0)::int as n from pay.money_back where booking_id = ${c.id}`)).n, 24000, 'the report: what was owed and what the bank took, and not what the team is asking back');
 });
 
 /* ---------- moved to another shop ---------- */
