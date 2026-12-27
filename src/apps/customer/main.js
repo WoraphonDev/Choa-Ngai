@@ -205,7 +205,7 @@ const app = createShell({
     'account/emails': page(accountPage, 'emails'),
     'account/privacy': page(accountPage, 'privacy'),
     help: page(help),
-    'help/:doc': page(credits),
+    'help/credits/*': page(credits),   // a pattern, as the router opens a plain page only if a menu lists it
     404: { head: () => ({ title: T('ไม่พบหน้านี้') }), body: () => C.empty('search', T('ไม่พบหน้าที่คุณเปิด'), T('ลิงก์อาจเก่าหรือพิมพ์ผิด'), `<a class="gk-btn gk-btn--primary" href="#/home">${T('กลับหน้าแรก')}</a>`) },
   },
 });

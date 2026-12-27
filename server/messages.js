@@ -517,7 +517,8 @@ const CLOSED_ASK = (en, amount, failed) => (en ? `${failed ? 'The bank did not a
 const payoutWay = (p, ctx, cta, en) => (p.closed ? { link: `${ctx.siteUrl}/#/help`, cta: en ? 'Contact our team' : 'ติดต่อทีมงาน' } : { link: payoutLink(p, ctx), cta });
 /** what had changed of a refund when its transfer was written down (pay.transfer_why, 0157) */
 const TRANSFER_WHY = { account_changed: ['ลูกค้าเปลี่ยนบัญชีแล้ว', 'the customer had changed the account'], said_failed: ['เคยบันทึกว่าโอนไม่สำเร็จ', 'it had been recorded as failed'], approval_lapsed: ['คำอนุมัติเลิกนับแล้ว', 'its approval no longer counted'],
-  disputed: ['ลูกค้าโต้แย้งกับธนาคาร', 'the customer disputed the payment'], refunded: ['คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', 'the provider had refunded it, or was doing so'], transferred: ['มีคนบันทึกว่าโอนไปแล้ว', 'a transfer had already been recorded'], cancelled: ['รายการถูกยกเลิกแล้ว', 'it had been called off'] };
+  disputed: ['ลูกค้าโต้แย้งกับธนาคาร', 'the customer disputed the payment'], refunded: ['คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', 'the provider had refunded it, or was doing so'], transferred: ['มีคนบันทึกว่าโอนไปแล้ว', 'a transfer had already been recorded'], cancelled: ['รายการถูกยกเลิกแล้ว', 'it had been called off'],
+  not_received: ['ผู้ให้บริการไม่มีเงินก้อนนี้', 'the provider does not have the payment'] };
 const payoutLink = (p, ctx) => `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
 const feeNews = (p, en) => {
   if (!p.fee?.paid) return null;

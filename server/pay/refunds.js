@@ -124,7 +124,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so).
       unread: how many cannot be read, those the provider says there are and does not give too: with any, nothing is sent and nobody decides by it */
   async function movesOf(c) {
-    if (!c.linkId) return pay.movesOf({ chargeId: c.chargeId });
+    if (!c.linkId) try { return await pay.movesOf({ chargeId: c.chargeId }); } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return { rows: [], unread: 0, seen: false }; throw e; }   // no such payment there: that is an answer
     const rows = []; let unread = 0, total = 1;
     for (let i = 0; i * PAGE < total && i < PAGES; i++) {
       const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
@@ -134,9 +134,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return { rows, unread, seen: rows.some((x) => x.type === 'PAYMENT' && x.transactionId === c.chargeId) };
   }
   const ofThis = (c, x) => x.transactionId === c.chargeId || !(c.ofLink.length ? c.ofLink : [c.chargeId]).includes(x.transactionId);   // one that names no payment of ours may be this one
-  /** what the provider has written down for this payment: { mine, disputes, foreign, unread }. Throws when it does not answer */
-  async function look(s, c) {
-    const { rows, unread, seen: there } = await movesOf(c), seen = { never: !there && !(await cameIn(pay, c.chargeId)), mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there ? 0 : 1) };
+  /** what the provider has written down for this payment: { mine, disputes, foreign, unread }. Throws when it does not answer
+      came: our own books have seen the payment, so it is no doubt that it is not shown there any more (0165) */
+  async function look(s, c, came = false) {
+    const { rows, unread, seen: there } = await movesOf(c), seen = { never: !there && !(await cameIn(pay, c.chargeId)), mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there || came ? 0 : 1) };
     for (const x of rows) {
       if (x.type === 'PAYMENT') continue;
       if (x.type === 'CHARGEBACK') { if (ofThis(c, x)) seen.disputes.push(markOf(x)); continue; }
@@ -211,7 +212,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   }
 
   /* ---------- asked for by the team ---------- */
-  const toCheck = () => worker`update pay.money_checks set lease_until = clock_timestamp() + interval '1 minute' where id in (select id from pay.money_checks where status = 'waiting' and (lease_until is null or lease_until <= clock_timestamp()) order by created_at limit 5 for update skip locked) returning *`;
+  const toCheck = () => worker`update pay.money_checks set lease_until = clock_timestamp() + interval '1 minute' where id in (select id from pay.money_checks where status = 'waiting' and (lease_until is null or lease_until <= clock_timestamp()) order by for_transfer desc, created_at limit 5 for update skip locked) returning *`;   // one that somebody waits for on the page first
   /** the number is of another refund of ours, by the name it was sent with: written down there, whether we knew its number or not. For something else owed, it says nothing of this one */
   const another = async (s, r) => {
     const [o] = r.refundId && r.refundId !== s.id ? await worker`select id, debt_id, status, reason, fee_refund_id from pay.fee_refund_sends where id = ${r.refundId}::uuid and ${mine(worker)}` : [];
@@ -220,12 +221,28 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   };
   /** what a person is to decide by (0124): the disputes and the refunds of this payment as they are now, or whether a refund whose number they found is this one's.
       Codes, numbers and amounts only. Not answered: said so, and they may ask again */
+  /** before the team transfers one itself: the same look as before a sending (send), and it stops for the same reasons, told of as those are. Clear: the account may be opened (0165).
+      A payment of long ago may not be shown there any more: our own books have seen it, and miss it now for nothing (pay.came_before) */
+  async function beforeTransfer(s, c, end) {
+    const STILL = (x) => x.status === 'manual' && (x.stopReason === null || ['over_days', 'cannot'].includes(x.stopReason));
+    if (STILL(s)) {
+      const [{ came }] = await worker`select pay.came_before(${c.id}) as came`, seen = await look(s, c, came);
+      if (seen.mine) await record(s.id, seen.mine);
+      else if (seen.never && !came) await never(s);
+      else if (undecided(s, seen)) await disputed(s, seen.disputes);
+      else if (seen.foreign) await begin(async (tx) => { const { s: now } = await locked(tx, s.id); if (!FINAL.includes(now.status) && now.stopReason !== 'mismatch') await mismatch(tx, now, { why: 'another_refund' }); });   // over already, by what was heard while asking: nothing is wrong with it
+      else if (seen.unread) return end('no_answer', null, 'unclear');
+    }
+    const [now] = await worker`select status, stop_reason from pay.fee_refund_sends where id = ${s.id}`;
+    return STILL(now) ? end('done', {}, 'clear') : end('done', { why: now.stopReason ?? now.status }, 'stopped');
+  }
   async function check(k) {
     const [s] = await worker`select * from pay.fee_refund_sends where id = ${k.sendId} and ${mine(worker)}`;
     const end = (status, result, outcome = null) => worker`update pay.money_checks set status = ${status}, result = ${result && worker.json(result)}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`;
     if (!s) return end('no_answer', null, 'other_provider');
     const c = await chargeOf(s);
     try {
+      if (k.forTransfer) return await beforeTransfer(s, c, end);
       if (k.number) {
         let r = null; try { r = await pay.readRefund(k.number); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
         /* less than ours, which has never been sent: a part of it went back by hand. The database splits it, or says why not (0163) */

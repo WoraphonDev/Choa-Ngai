@@ -39,7 +39,7 @@ const STEP = { planned: 'รอส่ง', ready: 'รอส่ง', sending: '�
 /* one that the team transfers itself: at which step it is (server/admin/transfers.js) */
 const HAND = { account: 'รอลูกค้าใส่บัญชี', wait: 'ลูกค้าใส่บัญชีแล้ว รอครบ 24 ชั่วโมง', approve: 'รออนุมัติการโอน', transfer: 'อนุมัติครบแล้ว รอโอน', held: 'หยุดไว้ ต้องตรวจก่อน', no_booking: 'ไม่รู้ว่าเป็นของการจองไหน' };
 const HEARD = { message: 'ผู้ให้บริการแจ้ง', books: 'เทียบยอดรายวัน', look: 'ตรวจก่อนส่งคืน' };
-const labelOf = (x) => (x.state === 'pretend' ? PRETEND : x.state === 'closed' ? (x.neverCame ? NEVER : CLOSED) : x.state === 'done' ? [x.step === 'transferred' ? 'ทีมงานโอนคืนแล้ว' : 'คืนแล้ว', '', 'good'] : x.state === 'going' ? [STEP[x.step] ?? 'กำลังคืน', '', 'accent'] : x.hand && !['mismatch', 'disputed'].includes(x.reason) ? ['รอทีมงานโอนเอง', HAND[x.hand] ?? '', 'warn', true] : REASONS[x.reason] ?? ['ต้องให้คนตรวจ', '', 'bad']);
+const labelOf = (x) => (x.state === 'pretend' ? PRETEND : x.state === 'closed' ? (x.neverCame ? NEVER : CLOSED) : x.state === 'done' ? [x.step === 'transferred' ? 'ทีมงานโอนคืนแล้ว' : 'คืนแล้ว', '', 'good'] : x.state === 'going' ? [STEP[x.step] ?? 'กำลังคืน', '', 'accent'] : x.hand && !['mismatch', 'disputed', 'not_received'].includes(x.reason) ? ['รอทีมงานโอนเอง', HAND[x.hand] ?? '', 'warn', true] : REASONS[x.reason] ?? ['ต้องให้คนตรวจ', '', 'bad']);
 
 /* sent already when it was disputed: from when it can be decided, in place of a button that the server refuses */
 const todo = (x) => (x.reason === 'disputed' && x.decideFrom && new Date(x.decideFrom) > Date.now() ? `<span class="cn-muted">ตัดสินได้${from(x.decideFrom)}</span>` : buttons(x));

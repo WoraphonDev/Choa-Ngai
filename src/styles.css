@@ -166,6 +166,8 @@
 .cn-hero__stats small { display: block; opacity: .9; font-size: var(--gk-fs-sm); line-height: 1.35; }
 @media (max-width: 1000px) { .cn-hero__top { grid-template-columns: minmax(0, 1fr); } .cn-hero__stats { max-width: 520px; } }
 @media (max-width: 760px) { .cn-hero__art img { top: 0; width: min(420px, 100%); opacity: .35; } .cn-hero__stats div { padding: 10px 12px; } .cn-hero__stats b { font-size: 20px; } .cn-hero__stats small { font-size: var(--gk-fs-xs); } }
+/* three boxes across a 320px phone: "destinations" is the longest word that cannot break */
+@media (max-width: 380px) { .cn-hero__stats { gap: 6px; } .cn-hero__stats div { padding: 10px 7px; } .cn-hero__stats small { font-size: 11px; overflow-wrap: anywhere; } }
 .cn-hero p { margin: 10px 0 0; opacity: .92; max-width: 620px; line-height: 1.6; font-size: var(--gk-fs-md); }
 .cn-hero #cn-search { position: relative; margin-bottom: -30px; }   /* the search box sits across the banner's lower edge */
 .cn-usp { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--gk-ink-2); font-size: var(--gk-fs-sm); }
@@ -820,6 +822,7 @@ body { padding-bottom: var(--gk-bookbar-h, 0px); }
 .cn-fleet__model span { display: grid; min-width: 0; }
 .cn-fleet__model small, .cn-fleet__see small { color: var(--gk-muted); font-size: var(--gk-fs-xs); }
 .cn-fleet__price { display: inline-flex; align-items: baseline; gap: 2px; font-weight: var(--gk-w-bold); font-size: var(--gk-fs-md); }
+.cn-fleet__saving { display: block; min-height: 1.4em; color: var(--gk-muted); font-size: var(--gk-fs-xs); line-height: 1.4; }
 .cn-fleet__see { display: grid; }
 .cn-fleet__row.is-closed .cn-fleet__model, .cn-fleet__row.is-closed .cn-fleet__see b { opacity: .5; }
 /* The columns, gaps, and padding need 822px inside the card, after the sidebar. */
