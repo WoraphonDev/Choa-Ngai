@@ -2154,6 +2154,7 @@ export default {
   "บันทึกของร้าน (ไม่บังคับ)": "Shop's note (optional)",
   "เลือกคันที่คืนอย่างน้อย 1 คัน": "Choose at least one bike that is back",
   "รถยังไม่คืน": "Bike not back",
+  "จดรายการแรกไปแล้ว ค่าที่แก้ทีหลังยังไม่ได้บันทึก แก้ที่รายการนี้": "The first one was already saved. Your later changes were not. Change this one instead",
   "คืน·walkin": "Return",
   "รับคืน·walkin": "Take back",
   "คัน·1": "bike",

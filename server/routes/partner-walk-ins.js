@@ -1,7 +1,8 @@
 /* เช่าหน้าร้าน (/partner/#/calendar, 0160, lib/walk-ins.js): the whole team's work, staff too.
      GET    /partner/walk-ins                 those booked, out, or back in the last week; one past its return time says whom it clashes with
      GET    /partner/walk-ins/free?from&to    bikes free of each model on each day
-     POST   /partner/walk-ins                 { model, quantity, from, to, note, key }: written down · key: the same press sent again gives the same one
+     POST   /partner/walk-ins                 { model, quantity, from, to, note, key }: written down · key: the same press sent again gives the same one,
+                                              or 409 walk_in_saved_already { walkIn } when it asks for something else than the one saved
      GET    /partner/walk-ins/:id             with its hand-over, photos and returns, and the bikes that can go out
      PATCH  /partner/walk-ins/:id             { from, to } before it is out
      POST   /partner/walk-ins/:id/out         { handover } as a booking's, without a PIN
@@ -65,11 +66,13 @@ export function walkInRoutes(r, { asShop, audit, storage }) {
     return change(c, line, async (tx) => {
       const id = await line(tx);
       if (!id) fail(404, 'unknown_model');
-      const [had] = v.key ? await tx`select 1 from shop.walk_ins where shop_id = ${c.get('shopId')} and request_key = ${v.key}` : [];
       const [made] = await tx`select shop.walk_in_add(${id}, ${v.quantity}, ${v.from}, ${v.to}, ${v.note ?? null}, ${v.key ?? null}) as id`;
-      const now = await one(tx, c, made.id);
-      if (!had) await audit(tx, c, 'walk_in.add', 'shop.walk_ins', made.id, null, { model: v.model, ...kept(now) });
-      return c.json({ walkIn: now }, had ? 200 : 201);
+      const now = await one(tx, c, made.id), [{ fresh }] = await tx`select created_at = now() as fresh from shop.walk_ins where id = ${made.id}`;
+      /* saved by an earlier press whose answer never came. Asked for something else since: that first one is what is written down, and the shop is told so */
+      const asked = { model: v.model, quantity: v.quantity, fromDay: v.from, toDay: v.to, note: v.note || null };
+      if (!fresh && Object.keys(asked).some((k) => now[k] !== asked[k])) return c.json({ error: 'walk_in_saved_already', walkIn: now }, 409);
+      if (fresh) await audit(tx, c, 'walk_in.add', 'shop.walk_ins', made.id, null, { model: v.model, ...kept(now) });
+      return c.json({ walkIn: now }, fresh ? 201 : 200);
     });
   });
   r.get('/walk-ins/:id', (c) => asShop(c, async (tx) => {

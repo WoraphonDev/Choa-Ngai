@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createStorage } from '../lib/storage.js';
+import { closeShops } from '../lib/shop-closing.js';
 import { walkInReminders } from '../lib/walk-ins.js';
 import { SKIP, day, world } from './hold-world.js';
 
@@ -92,7 +93,51 @@ T('the same press sent twice is written down once', async () => {
   const s = await shopOf(2), key = crypto.randomUUID();
   const a = await made(s, 1, 2, 1, { key }), b = ok(await add(s, 1, 2, 1, { key })).walkIn;
   assert.equal(a.id, b.id); assert.deepEqual(await free(s, [1]), [1]);
+  /* the answer was lost and the form changed before the next press: never "saved" for what was not */
+  for (const [from, to, qty, more] of [[1, 2, 2, {}], [1, 3, 1, {}], [2, 3, 1, {}], [1, 2, 1, { note: 'โทรมา' }]]) {
+    const r = no(await add(s, from, to, qty, { key, ...more }), 409, 'walk_in_saved_already'); assert.deepEqual([r.walkIn.id, r.walkIn.quantity, r.walkIn.toDay], [a.id, 1, day(2)]);
+  }
+  const line2 = (await w.owner`insert into shop.fleet_lines (shop_id, bike_model_id, units, base_price_per_day) select ${s.id}, id, 1, 25000 from catalog.bike_models where code = 'pcx160' returning id`)[0].id;
+  await w.owner`insert into shop.inventory_days (shop_id, fleet_line_id, day, units_total) values (${s.id}, ${line2}, ${day(1)}, 1)`; no(await add(s, 1, 2, 1, { key, model: 'pcx160' }), 409, 'walk_in_saved_already');
+  assert.deepEqual(await free(s, [1, 2]), [1, 2]);
+  /* both presses on their way at once: one is written, and the other is told of it or asks again */
+  const k2 = crypto.randomUUID(), both = await Promise.all([add(s, 5, 6, 1, { key: k2 }), add(s, 5, 6, 1, { key: k2 })]);
+  assert.ok(both.some((r) => r.status === 201) && both.every((r) => [200, 201].includes(r.status)), both.map((r) => r.text).join()); assert.deepEqual(await free(s, [5]), [1]);
   assert.equal((await w.owner`select count(*)::int as n from sys.audit_log where entity_id = ${a.id} and action = 'walk_in.add'`)[0].n, 1);
+});
+
+T('the lock takes every day asked for, not the first alone', async () => {
+  const s = await shopOf(1), days = [3, 4, 5, 6, 7]; let go; const held = new Promise((r) => { go = r; }); let locked; const ready = new Promise((r) => { locked = r; });
+  const one = w.owner.begin(async (tx) => { await tx`select shop.walk_in_lock_days(${s.line}, ${days.map(day)}::date[])`; locked(); await held; });
+  await ready; const open = await w.owner`select day::text from shop.inventory_days where fleet_line_id = ${s.line} and day between ${day(2)} and ${day(9)} order by day for update skip locked`; go(); await one;
+  assert.deepEqual(open.map((x) => x.day), [day(2), day(8), day(9)]);
+});
+
+T('several days that meet on the last one only: whoever is first keeps it, the shop or a traveller, and two of the staff too', async () => {
+  const s = await shopOf(1);
+  /* the first holds its days open while the second asks · who: what the second is told */
+  const after1 = async (first, second) => { let go; const held = new Promise((r) => { go = r; }); let there; const ready = new Promise((r) => { there = r; });
+    const one = w.owner.begin(async (tx) => { await tx`select set_config('app.user_id', ${clerk.id}, true), set_config('app.shop_id', ${s.id}, true)`; await first(tx); there(); await held; });
+    await ready; const two = second(); await new Promise((r) => { setTimeout(r, 300); }); go(); await one; return two; };
+  const counter = (a, b) => (tx) => tx`select shop.walk_in_add(${s.line}, 1, ${day(a)}, ${day(b)}, null)`;
+  no(await after1(counter(10, 14), () => w.book(s, guest, { from: day(13), to: day(17) })), 409, 'sold_out'); assert.deepEqual(await free(s, [12, 13, 14, 15]), [0, 0, 1, 1]);
+  const web = (tx) => tx`update shop.inventory_days set units_sold = 1 where fleet_line_id = ${s.line} and day between ${day(23)} and ${day(26)}`;
+  assert.deepEqual(no(await after1(web, () => add(s, 20, 24)), 409, 'walk_in_short').days, [{ day: day(23), left: 0 }]); assert.deepEqual(await free(s, [20, 21, 22, 23]), [1, 1, 1, 0]);
+  assert.deepEqual(no(await after1(counter(30, 34), () => add(s, 33, 36)), 409, 'walk_in_short').days, [{ day: day(33), left: 0 }]); assert.deepEqual(await free(s, [32, 33, 34]), [0, 0, 1]);
+  for (let i = 0; i < 12; i += 1) {   // and with nobody held back: the real calls, several days, meeting at either end
+    const d = 40 + i * 9, pair = [() => add(s, d, d + 4), i % 3 ? () => add(s, d + 3, d + 7, 1, { key: crypto.randomUUID() }) : () => w.book(s, guest, { from: day(d + 3), to: day(d + 7) })];
+    const r = await Promise.all((i % 2 ? pair.reverse() : pair).map((f) => f())); assert.deepEqual(r.map((x) => x.status).sort(), [201, 409], r.map((x) => x.text).join());
+    assert.equal(Math.min(...await free(s, [d, d + 1, d + 2, d + 3, d + 4, d + 5, d + 6])), 0);
+    const web2 = r.find((x) => x.status === 201 && x.json.booking); if (web2) await w.api(`/bookings/${web2.json.booking.refNo}/cancel`, { token: guest.token, method: 'POST', body: {} });
+  }
+});
+
+T('a shop closed for good with a bike still out at the counter: its people take it back all the same', async () => {
+  const s = await shopOf(1), x = await out(s, await made(s, 0, 1));
+  await w.owner`update shop.shops set status = 'closing', closing_since = now(), closes_on = current_date, close_reason = 'ทดสอบ' where id = ${s.id}`;
+  await w.worker.begin((tx) => closeShops(tx)); assert.equal((await w.owner`select status from shop.shops where id = ${s.id}`)[0].status, 'closed');
+  assert.ok((await w.api('/me', { token: clerk.token })).json.shops.some((y) => y.shopId === s.id && y.status === 'closed'));
+  assert.equal(ok(await at(s, '/walk-ins')).walkIns[0].open, 1); assert.equal(ok(await back(s, x)).walkIn.status, 'returned');
 });
 
 T('the last bike, the shop and a traveller at the same moment: one of them gets it, every time', async () => {

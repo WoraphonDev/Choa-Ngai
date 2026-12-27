@@ -140,11 +140,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 COMMENT ON FUNCTION shop.late_units(uuid, date) IS 'รถรุ่นนี้ที่เลยเวลาคืนและยังไม่ได้กดรับคืน กันไว้วันนี้และพรุ่งนี้ตามเวลาไทย คิดสดทุกครั้ง (0160)';
 
+/* ถามทุกวันของทุกรุ่นในหน้าค้นหา จึงต้องให้ Postgres ฝังสูตรลงในคิวรีได้ ไม่เรียกฟังก์ชันทีละแถว: ฟังก์ชันที่มี SET ฝังไม่ได้ · ตัวฟังก์ชันเป็นแบบ RETURN ซึ่งผูกชื่อไว้ตั้งแต่สร้าง search_path ของผู้เรียกจึงเปลี่ยนความหมายไม่ได้
+   late_units ถูกเรียกเฉพาะแถวของวันนี้และพรุ่งนี้ */
 CREATE FUNCTION shop.units_free(d shop.inventory_days) RETURNS int
-LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
-  SELECT d.units_total - d.units_sold - d.units_blocked - d.units_walkin
-       - CASE WHEN d.day - (now() AT TIME ZONE 'Asia/Bangkok')::date IN (0, 1) THEN shop.late_units(d.fleet_line_id, d.day) ELSE 0 END
-$$;
+LANGUAGE sql STABLE
+RETURN d.units_total - d.units_sold - d.units_blocked - d.units_walkin
+       - CASE WHEN d.day - (now() AT TIME ZONE 'Asia/Bangkok')::date IN (0, 1) THEN shop.late_units(d.fleet_line_id, d.day) ELSE 0 END;
 COMMENT ON FUNCTION shop.units_free(shop.inventory_days) IS 'วันนั้นรุ่นนี้ว่างกี่คัน: ทุกที่ที่ค้นหา แสดง หรือจองต้องถามที่นี่ (0160) · ติดลบได้เมื่อจองซ้อน';
 REVOKE ALL ON FUNCTION shop.walk_in_open(uuid), shop.late_units(uuid, date), shop.units_free(shop.inventory_days) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION shop.late_units(uuid, date), shop.units_free(shop.inventory_days) TO chounngang_app, chounngang_worker, chounngang_admin;
@@ -223,11 +224,17 @@ BEGIN
     RAISE EXCEPTION 'unknown_model' USING ERRCODE = 'P0001', HINT = 'unknown_model';
   END IF;
   SELECT id INTO v_id FROM shop.walk_ins WHERE shop_id = app.shop_id() AND request_key = p_key;
-  IF v_id IS NOT NULL THEN RETURN v_id; END IF;
+  IF v_id IS NOT NULL THEN RETURN v_id; END IF;   -- ผู้เรียกเทียบเองว่าตรงกับที่ส่งมาไหม (server/routes/partner-walk-ins.js)
   PERFORM shop.walk_in_days_ok(p_from, p_to);
   v_days := shop.days_between(p_from, p_to);
   PERFORM shop.walk_in_lock_days(p_line, v_days);
-  INSERT INTO shop.walk_ins (shop_id, fleet_line_id, quantity, from_day, to_day, note, request_key) VALUES (app.shop_id(), p_line, p_quantity, p_from, p_to, nullif(btrim(p_note), ''), p_key) RETURNING id INTO v_id;
+  BEGIN
+    INSERT INTO shop.walk_ins (shop_id, fleet_line_id, quantity, from_day, to_day, note, request_key) VALUES (app.shop_id(), p_line, p_quantity, p_from, p_to, nullif(btrim(p_note), ''), p_key) RETURNING id INTO v_id;
+  EXCEPTION WHEN unique_violation THEN   -- กดซ้ำขณะครั้งแรกยังบันทึกไม่เสร็จ: รอจนเสร็จแล้วได้รายการนั้น
+    SELECT id INTO v_id FROM shop.walk_ins WHERE shop_id = app.shop_id() AND request_key = p_key;
+    IF v_id IS NULL THEN RAISE; END IF;
+    RETURN v_id;
+  END;
   PERFORM shop.walk_in_sync(p_line, v_days);
   PERFORM shop.walk_in_fits(v_id, v_days);
   RETURN v_id;

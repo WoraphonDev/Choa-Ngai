@@ -245,7 +245,7 @@ POST /api/bookings
 | POST | `/api/partner/bookings/:ref/pickup` · `/return` · `/no-show` | ลูกค้ารับรถ คืนรถ ไม่มารับ (ไม่มารับ = คืนรถเข้าระบบ) · pickup รับ `{ pin }` ได้: PIN ผิดตอบ 422 `wrong_pin` ไม่มี PIN = ร้านตรวจบัตรแทน บันทึก `pinChecked` ใน booking_events |
 | GET | `/api/partner/walk-ins` | เช่าหน้าร้าน (0160, สเปก 3.16) ทั้งร้านใช้ได้ รวมพนักงาน · `{ walkIns: [{ id, model, quantity, fromDay, toDay, status, note, outAt, returnAt, open, late, bikes, clash, createdBy, outBy }] }` ที่จดไว้ ส่งรถแล้ว และที่คืนใน 7 วัน · `late` = เลยเวลาคืนแล้วยังไม่กดรับคืน `clash: { days, bookings }` = วันนี้หรือพรุ่งนี้รถไม่พอ และการจองที่จ่ายแล้วของวันนั้น |
 | GET | `/api/partner/walk-ins/free?from&to` | จำนวนที่ว่างของทุกรุ่น รายวัน |
-| POST | `/api/partner/walk-ins` `{ model, quantity, from, to, note?, key? }` | จดรายการ · วันนี้ถึงอีก 365 วัน ไม่เกิน 90 วัน · รถไม่พอ → 409 `walk_in_short` `{ days: [{ day, left }], bookings }` ไม่บันทึกอะไร · `key` (uuid) เดิมส่งซ้ำ → รายการเดิม |
+| POST | `/api/partner/walk-ins` `{ model, quantity, from, to, note?, key? }` | จดรายการ · วันนี้ถึงอีก 365 วัน ไม่เกิน 90 วัน · รถไม่พอ → 409 `walk_in_short` `{ days: [{ day, left }], bookings }` ไม่บันทึกอะไร · `key` (uuid) เดิมส่งซ้ำ → รายการเดิม · ค่าไม่ตรงกับที่จดไว้ → 409 `walk_in_saved_already` `{ walkIn }` |
 | GET | `/api/partner/walk-ins/:id` | รายการเดียว พร้อมบันทึกส่งมอบ รูป การรับคืนแต่ละครั้ง และรถที่เลือกส่งได้ |
 | PATCH | `/api/partner/walk-ins/:id` `{ from, to }` | แก้วันก่อนส่งรถ |
 | POST | `/api/partner/walk-ins/:id/out` `{ handover }` | ส่งรถ ฟอร์มเดียวกับการจอง ไม่มี PIN ไม่มีเพดานมัดจำ · กำหนดคืน = วันคืน เวลาเดียวกับตอนส่งรถ |

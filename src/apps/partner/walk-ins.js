@@ -123,6 +123,9 @@ export function openAdd(anchor, app) {
           if (out) openOut(w, null, app); else toast(T('จดแล้ว {model} {bikes} คืน {day}', { model: nameOf(w), bikes: bikesText(w.quantity), day: dDM(w.toDay) }), { icon: 'check' });
         } catch (e) {
           busy = false; btn.classList.remove('gk-is-busy');
+          if (e.code === 'walk_in_saved_already') {   // the first press was saved though its answer never came: that one is opened, to be changed there
+            close(); await store.syncWalkIns(); app.refresh(); toast(T('จดรายการแรกไปแล้ว ค่าที่แก้ทีหลังยังไม่ได้บันทึก แก้ที่รายการนี้'), { warn: true, duration: 9000 }); openWalkIn(e.body.walkIn.id, null, app); return;
+          }
           if (e.code === 'walk_in_short') { who = e.body?.bookings; await load(); q('[data-short]').scrollIntoView({ block: 'nearest' }); } else toast(say(e), { warn: true });
           paint();
         }
