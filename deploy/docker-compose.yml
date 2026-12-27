@@ -15,6 +15,7 @@ x-app: &app
     args:
       VITE_SITE_URL: https://${SITE_HOST:?set SITE_HOST in deploy/.env}
       UPLOAD_PUBLIC_URL: ${UPLOAD_PUBLIC_URL:-}   # the pages' CSP takes pictures from this address (vite.config.js)
+      SITE_KIND: ${SITE_KIND:-}   # trial: the pages say so at their top (src/trial-site.js)
   image: chounngang-app
   restart: unless-stopped
   volumes:
@@ -104,6 +105,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      TRIAL_MAIL_TO: ${TRIAL_MAIL_TO:-}   # a trial machine writes to these addresses alone; on the real site the API does not start with it (server/lib/trial.js)
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       LINE_CHANNEL_ID: ${LINE_CHANNEL_ID:-}
@@ -148,6 +150,7 @@ services:
       DEV_LOGIN: ${DEV_LOGIN:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       PAYOUT_SECRET_KEY: ${PAYOUT_SECRET_KEY:-}   # the same as the API's: opens the account a refund is transferred to
+      FEE_PAYMENTS: ${FEE_PAYMENTS:-}   # with beam it does not start without the key above. It has none of the provider's own
       ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL in deploy/.env}   # the back office's own address and sign-in: in production neither server starts without it
       ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-12}
       TRUST_PROXY: ${TRUST_PROXY:-}   # the same number as the api's: the address kept in the team's history. It does not start without it either
@@ -187,6 +190,7 @@ services:
       args:
         VITE_SITE_URL: https://${SITE_HOST}
         UPLOAD_PUBLIC_URL: ${UPLOAD_PUBLIC_URL:-}
+        SITE_KIND: ${SITE_KIND:-}
     image: chounngang-web
     restart: unless-stopped
     environment:

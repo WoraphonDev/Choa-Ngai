@@ -25,6 +25,8 @@
 		?Permissions-Policy "camera=(self), geolocation=(self), microphone=()"
 		-Server
 	}
+	# a trial machine (SITE_KIND=trial): no search engine keeps any of it. The build writes the file only then (src/trial-site.js)
+	import /srv/dist/trial*.caddy
 }
 
 (safety) {
@@ -51,7 +53,7 @@
 	@html path *.html / /partner/ /admin/ /guide/
 	header @html Cache-Control "no-cache"
 	file_server {
-		hide csp.caddy
+		hide csp.caddy trial.caddy
 	}
 }
 
