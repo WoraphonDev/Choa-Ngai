@@ -7,6 +7,8 @@
               done=1: the last 100 that were transferred, with transfer: { id, bankRef, at, by, reason }
               nameMatch false: also a middle name more or less, or initials. account.enteredBy, enteredReason: an admin gave it for the traveller; that admin's yes is
               not one of the two (mayApprove false). canEnter: an account may be given for them now, as below
+              because, canWithdraw: what it is given back for, and whether it is outside the rules and may be called off (money.js) · ?limit= the oldest first, 200 unless more are asked for; more: how
+              many are left out
      POST /money/payout-accounts/:id/open         409 open_after_yes until it is approved in full: who approves sees the name, the bank and the last 4 alone. Opened: the
               traveller cannot change it for an hour → { number, swift, address, name, bank, country }. In the history each time it is opened
               Opened is on the way to being transferred, until somebody says what came of it (0157): done, failed or not-sent, below. Until then account.opened: { by, at, mine, others: [{ by, at }] } (one's own first), else null;
@@ -17,8 +19,9 @@
               that a transfer did not go through to is not given up
               After an hour with no word every admin has an email, once. unanswered: how many openings wait for word (rows of ?opened=1)
      GET  /money/transfers ? opened=1             → { unanswered, items: [{ send, ref, shop, amount, account: { id, name, bank, last4 }, opened: { by, at, mine }, outcome, endedBy, endedAt,
-              reason, state }] }: every opening of the last 90 days, those with no word yet first and for as long as it takes. outcome: sent | failed | not_sent | null. Each may still be
+              reason, state, bounced: { at, reason } | null }] }: every opening of the last 90 days, those with no word yet first and for as long as it takes, the longest first; then those answered, the latest answer first. outcome: sent | failed | not_sent | null. Each may still be
               answered, or its transfer written down, whatever became of the refund. state: as above, or refunded (by the provider) · refunding · closed · cancelled
+              bounced: of one answered `sent`, when the money of that very transfer came back, and why
               The provider is asked first, every time, about each refund that waits to be transferred to it, unless it has answered in the last ten minutes (0165). It takes a few
               seconds, and the request waits for it: 503 provider_no_answer, nothing has changed, try again · 409 refund_stopped { items: [{ send, amount, why }] }: these are not to
               be transferred now, and wait for a person. why: not_received | disputed | mismatch, or what became of it
@@ -53,6 +56,7 @@ import { MAX_DOC, cleanDocument } from '../lib/documents.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
 import { PRIVATE_KEY, contentType } from '../lib/storage.js';
+import { limitOf } from './refunds.js';
 import { openAccount, payoutKey } from '../pay/payout-secret.js';
 import { AccountIn } from '../lib/payout.js';
 import { queuePayoutMail } from '../routes/customer.js';
@@ -71,18 +75,20 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
   const as = (...a) => again(() => once(...a)), state = async (tx, id) => (await tx`select pay.hand_state(${id}) as s`)[0].s;
   r.get('/money/transfers', (c) => {
     adminOnly(c); c.header('cache-control', 'no-store');
-    const done = c.req.query('done') === '1';
+    const done = c.req.query('done') === '1', { limit } = parse(z.object({ limit: limitOf }), c.req.query());
     return as(db, c, async (tx) => {
       const [{ unanswered }] = await tx`select count(*)::int as unanswered from pay.hand_openings where ended_at is null`;
       if (c.req.query('opened') === '1') {
         const items = await tx`select o.send_id as send, b.ref_no as ref, sh.name_th as shop, o.amount, json_build_object('id', a.id, 'name', a.holder_name, 'bank', a.bank_name, 'last4', a.last4) as account,
-            json_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at, 'mine', o.created_by is not distinct from ${c.get('userId')}::uuid) as opened, o.outcome, coalesce(e.display_name, e.email) as ended_by, o.ended_at, o.reason, pay.opening_state(o.send_id) as state
+            json_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at, 'mine', o.created_by is not distinct from ${c.get('userId')}::uuid) as opened, o.outcome, coalesce(e.display_name, e.email) as ended_by, o.ended_at, o.reason, pay.opening_state(o.send_id) as state,
+            case when o.outcome = 'sent' then (select case when t.bounced_at is not null then json_build_object('at', t.bounced_at, 'reason', t.bounce_reason) end from pay.fee_refund_sends s join pay.fee_refund_sends m on m.debt_id = s.debt_id and m.fee_charge_id = s.fee_charge_id and m.amount = s.amount
+              join pay.hand_transfers t on t.send_id = m.id and t.account_id = o.account_id and t.status = 'done' and t.created_at <= o.ended_at where s.id = o.send_id order by t.created_at desc, t.id desc limit 1) end as bounced
           from pay.hand_openings o join pay.payout_accounts a on a.id = o.account_id join booking.bookings b on b.id = a.booking_id join shop.shops sh on sh.id = b.shop_id left join core.users u on u.id = o.created_by left join core.users e on e.id = o.ended_by
-          where o.ended_at is null or o.created_at > now() - interval '90 days' order by o.ended_at is not null, case when o.ended_at is null then o.created_at end, o.created_at desc, o.id`;
+          where o.ended_at is null or o.created_at > now() - interval '90 days' order by o.ended_at is not null, case when o.ended_at is null then o.created_at end, o.ended_at desc, o.created_at desc, o.id`;
         return c.json({ unanswered, items: items.map((x) => ({ ...x, amount: Number(x.amount) })) });
       }
       const [o] = await tx`select user_id from core.owner_now()`, [{ from }] = await tx`select core.approves_from(${c.get('userId')}) as "from"`;   // when this one may approve (approvals.js)
-      const rows = await tx`select s.id as send, x.state, s.amount, s.stop_reason as why, s.manual_at as since, b.ref_no as ref, sh.name_th as shop, g.first_name || ' ' || g.last_name as booked_name,
+      const rows = await tx`select count(*) over ()::int as n, s.id as send, s.reason as because, s.reason = 'off_rule' and s.fee_refund_id is null and s.stop_reason is distinct from 'closed' and s.stop_reason is distinct from 'mismatch' and s.status = 'manual' as can_withdraw, x.state, s.amount, s.stop_reason as why, s.manual_at as since, b.ref_no as ref, sh.name_th as shop, g.first_name || ' ' || g.last_name as booked_name,
           (select coalesce(array_agg(n.step order by n.step), '{}') from pay.payout_nudges n where n.booking_id = pay.payout_home(s.booking_id) and n.since >= s.manual_at) as asked_steps,
           case when a.id is not null then json_build_object('id', a.id, 'kind', a.kind, 'name', a.holder_name, 'bank', a.bank_name, 'country', a.country, 'last4', a.last4, 'nameMatch', a.name_match, 'since', a.created_at, 'readyAt', a.created_at + interval '24 hours',
             'enteredBy', (select u.display_name from core.users u where u.id = a.entered_by), 'enteredReason', a.entered_reason, 'mayApprove', a.entered_by is distinct from ${c.get('userId')}::uuid, 'opened', pay.opened_now(a.id)) end as account,
@@ -93,11 +99,11 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
           ${done ? tx`, json_build_object('id', t.id, 'batch', t.batch_id, 'total', (select sum(o.amount) from pay.hand_transfers o where o.batch_id = t.batch_id), 'oldAccount', t.old_account, 'confirmed', t.confirmed, 'bankRef', t.bank_ref, 'at', t.transferred_at, 'by', tu.display_name, 'reason', t.reason) as transfer` : tx``}
         from pay.fee_refund_sends s cross join lateral (select pay.hand_state(s.id) as state) x left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id left join booking.booking_guests g on g.booking_id = pay.payout_home(s.booking_id)
           ${done ? tx`join pay.hand_transfers t on t.send_id = s.id and t.status = 'done' and not t.extra and t.bounced_at is null left join core.users tu on tu.id = t.created_by left join pay.payout_accounts a on a.id = t.account_id where s.status = 'transferred' order by t.transferred_at desc, s.id limit 100`
-            : tx`left join pay.payout_accounts a on a.id = pay.hand_account(s.id) where s.status = 'manual' and x.state is not null order by s.manual_at, s.id limit 200`}`;
+            : tx`left join pay.payout_accounts a on a.id = pay.hand_account(s.id) where s.status = 'manual' and x.state is not null order by s.manual_at, s.id limit ${limit}`}`;
       const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and coalesce(s.stop_reason, '') not in ('closed', 'never_came')`;
       const twice = await tx`select t.id as transfer, t.amount, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, t.twice_refund as refund, t.twice_at as heard_at from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id
           left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where t.twice_at is not null and t.twice_done_at is null order by t.twice_at`;
-      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice, unanswered });
+      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows.map(({ n: all, ...x }) => x), more: done ? 0 : Math.max(0, (rows[0]?.n ?? 0) - rows.length), twice, unanswered });
     });
   });
 

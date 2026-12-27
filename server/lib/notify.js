@@ -2,13 +2,14 @@
    them); what the shop does to a booking or a reply from the shop goes through core.notify_customer (db/migrations/0007),
    which only reaches the customer of that shop's own booking or conversation and sets the link itself.
    The traveller's rows are in their account's language, like their emails; the shop's bell (shop-bell.js) is Thai. */
+import { exactBaht } from '../../src/data/baht.js';
 import { shownName } from './shop-text.js';
 
 const fmt = (locale) => new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
 const WHEN = fmt('th-TH'), WHEN_EN = fmt('en-GB');
 export const when = (d, en = false) => (en ? WHEN_EN.format(new Date(d)) : `${WHEN.format(new Date(d))} น.`);
 export const bikes = (b) => (b.items || []).map((i) => `${i.quantity > 1 ? `${i.quantity}× ` : ''}${i.modelName}`).join(', ');
-export const baht = (satang) => `฿${(Number(satang) / 100).toLocaleString('th-TH')}`;
+export const baht = (satang) => exactBaht(Number(satang) / 100);
 /** "วันนี้" / "พรุ่งนี้" by the calendar in Thailand, or '' for another day: a reminder may go out on the day itself */
 export const dayWord = (at, en = false, now = Date.now()) => {
   const d = (t) => Math.floor((new Date(t).getTime() + 7 * 36e5) / 864e5), n = d(at) - d(now);

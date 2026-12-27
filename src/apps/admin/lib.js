@@ -3,7 +3,7 @@
 import * as C from '@gecko-ui-kit/components';
 import { modal } from '@gecko-ui-kit/overlays';
 import { api } from '../../remote.js';
-import { thb } from '../../currency.js';
+import { exactBaht } from '../../data/baht.js';
 import { icon } from '../../ui.js';
 import { mountSignIn } from '../../login.js';
 import { errorText } from '../../error-words.js';
@@ -25,8 +25,8 @@ const signInAgain = (hours = 12) => {
     onClose: () => { asking = false; },
   });
 };
-/** satang → "฿1,234" */
-export const satang = (n) => thb((Number(n) || 0) / 100);
+/** satang → "฿1,234", or "฿1,234.50" when it is not whole baht: what is paid, given back or transferred is never rounded */
+export const satang = (n) => exactBaht((Number(n) || 0) / 100);
 export const when = (d) => (d ? new Date(d).toLocaleString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 export const day = (d) => (d ? new Date(d).toLocaleDateString('th-TH-u-ca-gregory', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 

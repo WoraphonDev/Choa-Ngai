@@ -5,7 +5,8 @@ import { CITIES, PLANS, cityOf, scoreWord, facLabel, facIcon, day, today, rental
 import { thaiClock, thaiDay } from './thai-time.js';
 import { store, freeUntil } from './store.js';
 import { t, LOCALE as LANG_LOCALE } from './i18n.js';
-import { money, thb, thbSatang } from './currency.js';
+import { CUR, money, thbSatang } from './currency.js';
+import { exactBaht } from './data/baht.js';
 import { COMPANY, SETTINGS } from './config.js';
 import { rentalCalendar } from './rental-calendar.js';
 /* how a return later than the pickup time is counted (ค่าตั้งค่ากลาง booking.late_day_minutes, 0066) */
@@ -33,7 +34,9 @@ if (typeof document !== 'undefined') {
 }
 /* prices: in the currency the traveller picked (a conversion for reading, see currency.js); bahtExact is what is paid */
 export const baht = money;
-export const bahtExact = thb;
+export const bahtExact = exactBaht;
+/** a total and the lines that make it, side by side: as it is paid when the page is in baht, a conversion for reading when it is not */
+export const bahtSum = (n) => (CUR === 'THB' ? exactBaht(n) : money(n));
 export const bahtSatang = thbSatang;
 
 const fmt = (opt) => new Intl.DateTimeFormat(LOCALE, opt);

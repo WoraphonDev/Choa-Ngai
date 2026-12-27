@@ -321,3 +321,19 @@ T('written past the functions: no transfer without a yes, a slip, the right amou
   for (const on of [w.worker, w.sql, db]) for (const q of [() => put({}, on), () => on`insert into pay.hand_approvals (send_id, account_id, amount) values (${i.id}, ${i.account}, 12000)`, () => on`update pay.payout_accounts set last4 = '0000'`]) await assert.rejects(q(), /permission denied/);
   await assert.rejects(w.owner`delete from pay.payout_accounts where id = ${i.account}`); await assert.rejects(w.owner`update pay.payout_accounts set holder_name = 'x' where id = ${i.account}`, /money_row_fixed/);
 });
+T('more wait than are shown: the oldest first, how many are left out is said, and all of them can be asked for', async () => {
+  for (let i = 0; i < 3; i++) await owed(); const get = async (q) => (await w.adm(`/money/transfers${q}`, { token: a.token })).json, all = await get('?limit=5000'), few = await get('?limit=2'); assert.equal(all.more, 0); assert.ok(all.items.length >= 3);
+  assert.deepEqual([few.items.map((x) => x.send), few.more], [all.items.slice(0, 2).map((x) => x.send), all.items.length - 2]); assert.deepEqual(few.total, all.total); assert.equal(few.items[0].n, undefined); for (const bad of ['0', '5001', 'x']) assert.equal((await w.adm(`/money/transfers?limit=${bad}`, { token: a.token })).status, 422, bad);
+});
+T('answered as transferred, and the money of that transfer came back: said beside that answer, with when and why; of a later transfer that holds, and of any other answer, nothing', async () => {
+  const b = await owed(); await ready(b); const i = await item(b), rows = async () => (await list('?opened=1')).filter((x) => x.ref === b.ref); assert.equal((await open(b)).status, 200); assert.equal((await rows())[0].bounced, null);
+  assert.equal((await done(b)).status, 200); assert.deepEqual((await rows()).map((x) => [x.outcome, x.bounced]), [['sent', null]]); const r = await adm(`/money/transfers/${i.id}/failed`, { account: i.account, transfer: await batchOf(i.id), reason: 'ธนาคารคืนเงินกลับมา' }); assert.equal(r.status, 200, r.text);
+  const [x] = await rows(); assert.deepEqual([x.outcome, x.bounced.reason, x.state], ['sent', 'ธนาคารคืนเงินกลับมา', 'account']); assert.ok(new Date(x.bounced.at) >= new Date(x.endedAt));
+  await ready(b, { ...KBANK, number: '5555555555' }); assert.equal((await open(b)).status, 200); assert.equal((await done(b)).status, 200); const all = await rows(); assert.deepEqual(all.map((y) => [y.account.last4, !!y.bounced]).sort(), [['5555', false], ['6578', true]]);
+  const c = await owed(); await ready(c); const k = await item(c); assert.equal((await open(c)).status, 200); assert.equal((await adm(`/money/payout-accounts/${k.account}/not-sent`)).status, 200); assert.equal((await list('?opened=1')).find((y) => y.ref === c.ref).bounced, null);
+});
+T('every opening: those with no word yet first, the longest first; then those answered, the latest answer first, whenever they were opened', async () => {
+  const x = [], no = async (b) => adm(`/money/payout-accounts/${(await account(b)).id}/not-sent`); for (let i = 0; i < 4; i++) { const b = await owed(); await ready(b); assert.equal((await open(b)).status, 200); x.push(b); }
+  for (const i of [2, 0]) assert.equal((await no(x[i])).status, 200); const refs = x.map((b) => b.ref), all = await list('?opened=1'), at0 = (l) => l.filter((r) => refs.includes(r.ref)).map((r) => refs.indexOf(r.ref)); assert.deepEqual(at0(all), [1, 3, 0, 2]);
+  const said = all.filter((r) => r.outcome).map((r) => +new Date(r.endedAt)); assert.deepEqual(said, [...said].sort((a1, b1) => b1 - a1)); assert.ok(all.findIndex((r) => r.outcome) >= all.filter((r) => !r.outcome).length); for (const i of [1, 3]) await no(x[i]);
+});

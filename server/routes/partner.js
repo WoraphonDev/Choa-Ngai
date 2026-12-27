@@ -1,3 +1,4 @@
+import { exactBaht } from '../../src/data/baht.js';
 import { weeklyBookingTransfers } from '../lib/weekly-booking-transfers.js';
 import { mountInvoiceCheckout } from './invoice-checkout.js';
 import { stripeClientConfig } from '../lib/stripe-checkout.js';
@@ -313,8 +314,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     /* part of the deposit kept: the traveller's bell says how much and for what (the return email lists it too, FIX-07) */
     if (step.to === 'returned' && handover && Number(handover.depositAmount) > Number(handover.depositReturned)) {
       const en = await guestReadsEn(tx, b.id), kept = (Number(handover.depositAmount) - Number(handover.depositReturned)) / 100;
-      const why = [[handover.fuelCharge, en ? 'Fuel' : 'ค่าน้ำมัน'], [handover.lateCharge, en ? 'Late return' : 'ค่าคืนรถช้า'], [handover.damageCharge, en ? 'Damage' : 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ฿${(Number(n) / 100).toLocaleString('en-US')}`).join(' · ');
-      await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${en ? 'The shop kept from your deposit:' : 'ร้านหักมัดจำ'} ฿${kept.toLocaleString('en-US')}`}, ${why || (en ? 'See the details in your booking' : 'ดูรายละเอียดในหน้าการจอง')})`;
+      const why = [[handover.fuelCharge, en ? 'Fuel' : 'ค่าน้ำมัน'], [handover.lateCharge, en ? 'Late return' : 'ค่าคืนรถช้า'], [handover.damageCharge, en ? 'Damage' : 'ค่าเสียหาย']].filter(([n]) => Number(n) > 0).map(([n, t]) => `${t} ${exactBaht(Number(n) / 100)}`).join(' · ');
+      await tx`select core.notify_customer(${b.id}, null, 'booking', ${`${en ? 'The shop kept from your deposit:' : 'ร้านหักมัดจำ'} ${exactBaht(kept)}`}, ${why || (en ? 'See the details in your booking' : 'ดูรายละเอียดในหน้าการจอง')})`;
     }
     if (step.to === 'no_show') await queueBookingMail(tx, 'no_show', b.id, { bell: false });
     if (handover) await queueBookingMail(tx, step.to === 'picked_up' ? 'handover' : 'return_summary', b.id, { bell: false, handover });   // the traveller's own copy

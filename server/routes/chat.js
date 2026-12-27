@@ -21,6 +21,7 @@ import { hideContacts } from '../lib/shop-text.js';
 import { PRIVATE_KEY } from '../lib/storage.js';
 import { plansOpen } from '../lib/switches.js';
 import { bookHeaders } from './partner-business.js';
+import { exactBaht } from '../../src/data/baht.js';
 import { autoAnswer, AUTO_ACK } from '../../src/data/auto-reply.js';
 import { translate } from '../../src/i18n/with-dicts.js';
 
@@ -71,7 +72,7 @@ const answerFor = async (tx, shopId, threadId, text, can) => {
   const [{ rules }] = await tx`select shop.rules_json(${shopId}) as rules`;   /* กฎของร้าน (0064, 0065): the defaults when the shop set none */
   const replies = await tx`select body, keywords from msg.quick_replies where shop_id = ${shopId} and is_auto_reply and archived_at is null order by sort_order, created_at`;   /* ready answers that send themselves (0065) */
   const lang = /[\u0E00-\u0E7F]/.test(text) ? 'th' : 'en', T = (th, vars) => translate(lang, th, vars);
-  const money = (n) => `฿${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const money = exactBaht;
   if (!f) return null;
   let reply = autoAnswer({ facilities: f.facilities, deposit: Number(f.depositPerBike) / 100, open: f.open, close: f.close, cancelHours: f.cancelNoticeHours, manyPlans: plansOpen().length > 1, addons: f.addons, rules, replies, at: f.lat != null ? [f.lat, f.lng] : null }, text, T, money);
   const ack = !reply;

@@ -22,6 +22,7 @@ import { keepKey, keyOf, madeBefore } from '../lib/request-key.js';
 import { mayCollect } from '../lib/holds.js';
 import { addDays } from '../lib/pricing.js';
 import { createPart, notAPart, partOut, partsBlocked, pricePart } from '../lib/rental-parts.js';
+import { exactBaht } from '../../src/data/baht.js';
 import { bookingDetail, queueBookingMail, travellerDetail } from './customer.js';
 
 const At = z.object({ to: day, drop: time });
@@ -133,8 +134,8 @@ export function customerExtensionRoutes(r, { as, env = process.env, onQueued = (
 
 /* the traveller's bell, in their language: how the shop answered */
 const ANSWER = {
-  accepted: (b, e, en) => (en ? [`${shownName(b, en)} agreed to your longer rental`, `Return ${when(e.returnAt, en)} · Pay ฿${(e.totalAmount / 100).toLocaleString('en-US')} more at the shop`]
-    : [`${shownName(b)} ยืนยันให้เช่าต่อแล้ว`, `คืนรถ ${when(e.returnAt)} · จ่ายที่ร้านเพิ่ม ฿${(e.totalAmount / 100).toLocaleString('en-US')}`]),
+  accepted: (b, e, en) => (en ? [`${shownName(b, en)} agreed to your longer rental`, `Return ${when(e.returnAt, en)} · Pay ${exactBaht(e.totalAmount / 100)} more at the shop`]
+    : [`${shownName(b)} ยืนยันให้เช่าต่อแล้ว`, `คืนรถ ${when(e.returnAt)} · จ่ายที่ร้านเพิ่ม ${exactBaht(e.totalAmount / 100)}`]),
   declined: (b, e, en) => (en ? [`${shownName(b, en)} can't extend your rental`, `The return time is as it was: ${when(e.fromAt, en)}`] : [`${shownName(b)} ไม่รับคำขอเช่าต่อ`, `กำหนดคืนรถยังเป็น ${when(e.fromAt)}`]),
   sold_out: (b, e, en) => (en ? ['No bike free for the longer rental', `Someone booked those days first. Return ${when(e.fromAt, en)}, or ask for fewer days`] : ['รถไม่ว่างสำหรับวันที่ขอเช่าต่อ', `มีคนจองวันนั้นไปก่อน กำหนดคืนรถยังเป็น ${when(e.fromAt)} ลองขอจำนวนวันน้อยลงได้`]),
 };

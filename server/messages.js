@@ -17,10 +17,11 @@ import { mailText, shopNames } from './lib/shop-text.js';
 import { BRAND } from '../src/data/brand.js';
 import { HAND_REFUND_TIME, PART_REFUND_TIME, REFUND_TIME } from '../src/data/refund-time.js';
 import { withShopWord } from '../src/data/shop-word.js';
+import { exactBaht } from '../src/data/baht.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const minutesLeft = (p, fallback) => (p.expiresAt ? Math.max(1, Math.round((new Date(p.expiresAt) - Date.now()) / 60000)) : fallback);
-const baht = (satang) => `฿${(Number(satang || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`;
+const baht = (satang) => exactBaht(Number(satang || 0) / 100);
 /** a booked bike's plan by name, or '' for the only one sold, as planWord on the pages (src/ui.js): named again once another opens. An email
     queued before the code was kept with it has the name alone, and says it */
 const planWord = (i) => (i.planCode === 'flex' && plansOpen().length === 1 ? '' : i.plan || '');
@@ -1872,7 +1873,6 @@ const TEMPLATES = {
   /* เรื่องร้องเรียน (0055, server/admin/customers.js): a message from the team, or the outcome, to the traveller or the shop */
   'email.complaint_update': (p, ctx) => {
     const en = langOf(p) === 'en', shop = p.audience === 'shop';
-    const baht = (n) => `฿${Math.round(n / 100).toLocaleString('en-US')}`;
     const OUT = en
       ? { shop_right: 'The shop was right: no refund', partial_refund: `Partial refund of ${baht(p.amount || 0)} to the traveller`, full_refund: `Full refund of ${baht(p.amount || 0)} to the traveller`,
           customer_pays: `The traveller pays the shop ${baht(p.amount || 0)}`, withdrawn: 'The case was withdrawn' }

@@ -10,7 +10,7 @@ import { errorText } from '../../error-words.js';
 import { T } from '../../i18n.js';
 import { store } from '../../store.js';
 import { askAgain, keepAsking, lost } from '../../lost.js';
-import { TIMES, baht, bahtExact, closedText, dShort, daysText, esc, icon } from '../../ui.js';
+import { TIMES, bahtSum, bahtExact, closedText, dShort, daysText, esc, icon } from '../../ui.js';
 
 const over = (b) => new Date(`${b.to}T${b.drop}:00+07:00`) <= new Date();
 const ENDED = { declined: () => T('ร้านไม่รับคำขอเช่าต่อ วันคืนรถเหมือนเดิม'), sold_out: () => T('รถไม่ว่างในวันที่ขอเช่าต่อ วันคืนรถเหมือนเดิม ลองขอจำนวนวันน้อยลงได้'), expired: () => T('ร้านไม่ได้ตอบคำขอเช่าต่อก่อนเวลาคืนรถ วันคืนรถเหมือนเดิม') };
@@ -24,7 +24,7 @@ export const extendBox = (b) => {
   if (!store.remote || b.status !== 'riding' || !b.ext) return '';
   const { waiting: w, last, freeLeft, usedDays } = b.ext, stop = b.extendStop;
   if (w) return `<section class="cn-datewait" data-extwait><b>${T('รอร้านยืนยันเช่าต่อ')}</b>
-    <dl><div><dt>${T('ขอคืนรถ')}</dt><dd>${dShort(w.to)} ${w.drop} (+${daysText(w.days)})</dd></div><div><dt>${T('จ่ายที่ร้านเพิ่ม')}</dt><dd>${bahtExact(w.amount)}</dd></div><div><dt>${T('ค่าจองเพิ่ม')}</dt><dd>${baht(0)}</dd></div>${w.over ? `<div><dt>${T('แล้วจองต่ออีก')}</dt><dd>${daysText(w.over.days)} (${dShort(w.over.to)} ${w.over.drop})</dd></div>` : ''}</dl>
+    <dl><div><dt>${T('ขอคืนรถ')}</dt><dd>${dShort(w.to)} ${w.drop} (+${daysText(w.days)})</dd></div><div><dt>${T('จ่ายที่ร้านเพิ่ม')}</dt><dd>${bahtExact(w.amount)}</dd></div><div><dt>${T('ค่าจองเพิ่ม')}</dt><dd>${bahtSum(0)}</dd></div>${w.over ? `<div><dt>${T('แล้วจองต่ออีก')}</dt><dd>${daysText(w.over.days)} (${dShort(w.over.to)} ${w.over.drop})</dd></div>` : ''}</dl>
     ${w.over ? `<p class="cn-small">${icon('info')} ${T('เมื่อร้านยืนยันวันต่อฟรี คุณจึงจ่ายค่าจองและจองวันที่เกินได้')}</p>` : ''}
     <p class="cn-small">${icon('clock')} ${T('ตอนนี้ยังต้องคืนรถ {day} {time} น. เหมือนเดิม ถ้าร้านไม่ตอบก่อนเวลานี้ คำขอหมดอายุ ระหว่างรอรถยังไม่ถูกกันไว้ให้', { day: dShort(b.to), time: b.drop })}</p>
     ${C.btn(T('ถอนคำขอ'), { variant: 'ghost', block: true, attrs: 'data-act="dropextend"' })}</section>`;
@@ -96,7 +96,7 @@ export async function askExtend(b, shop, anchor, done, app) {
         if (v.over) { sum.innerHTML = overHTML(v, next, b); return; }
         sum.innerHTML = `<p><b>${T('คืนรถ {day} {time} น.', { day: dShort(next.to), time: next.drop })}</b> · ${T('ต่ออีก {days}', { days: daysText(v.days) })}</p>
           <dl class="cn-sums">${v.lines.length > 1 ? v.lines.map((l) => `<div class="is-sub"><dt>${l.kind === 'bike' ? `${Number(l.qty)} × ${esc(l.name)}` : esc(T(l.name))}</dt><dd>${bahtExact(l.amount)}</dd></div>`).join('') : ''}
-            <div><dt>${T('ค่าเช่าเพิ่ม จ่ายที่ร้าน')}</dt><dd><b>${bahtExact(v.amount)}</b></dd></div><div><dt>${T('ค่าจองเพิ่ม')}</dt><dd>${baht(0)}</dd></div></dl>
+            <div><dt>${T('ค่าเช่าเพิ่ม จ่ายที่ร้าน')}</dt><dd><b>${bahtExact(v.amount)}</b></dd></div><div><dt>${T('ค่าจองเพิ่ม')}</dt><dd>${bahtSum(0)}</dd></div></dl>
           <p class="cn-muted cn-small">${T('เศษของวันนับเป็น 1 วัน · ร้านต้องยืนยันก่อน วันคืนรถจึงเปลี่ยน ระหว่างรอรถยังไม่ถูกกันไว้ให้')}</p>`;
       };
       box.querySelector('[data-to]').addEventListener('change', (e) => { next.to = e.target.value; paint(); });
