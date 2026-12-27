@@ -12,12 +12,12 @@ import { handWork } from '../pay/hand.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
-let R, w, mock, db, dir, a, b2, c3, sup, slip;
+let people = 0, R, w, mock, db, dir, a, b2, c3, sup, slip;
 const SITE = { siteUrl: 'https://example.test', partnerUrl: 'https://example.test/partner/', shopUrl: 'https://example.test/partner/' };
 before(async () => {
   if (SKIP) return;
   dir = mkdtempSync(join(tmpdir(), 'slips-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 4 }); await noOwner();
-  const team = async (role) => { const u = await w.newUser('one'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; if (role === 'admin') await w.adminFor(u.id, 30); return u; };
+  const team = async (role) => { const u = await w.newUser('one', { name: `คนที่ ${++people}` }); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; if (role === 'admin') await w.adminFor(u.id, 30); return u; };
   a = await team('admin'); b2 = await team('admin'); c3 = await team('admin'); sup = await team('support'); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
   /* what other files left waiting is not this one's */
   await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`);
@@ -46,7 +46,8 @@ const item = async (b) => { const s = await send(b); return { id: s.id, amount: 
 const yes = async (b, who = a, x) => adm('/approvals', { items: [x ?? await item(b)] }, who);
 const ready = async (b, x) => { await given(b, x); await older(b); for (const u of [a, b2]) { const r = await yes(b, u); assert.equal(r.status, 200, r.text); } assert.equal(await state(b), 'transfer'); return b; };
 let refs = 0; const newRef = () => `T${Date.now()}${++refs}`;
-const done = async (b, over = {}, who = a, file = slip) => {
+const done = (b, over = {}, who = a, file = slip) => sure((more) => done1(b, { ...over, ...more }, who, file));
+const done1 = async (b, over = {}, who = a, file = slip) => {
   const i = await item(b), f = new FormData(), { amount = i.amount, ...more } = over; f.set('data', JSON.stringify({ items: [{ send: i.id, amount }], total: amount, account: i.account, bankRef: newRef(), at: new Date().toISOString(), ...why, ...more })); if (file) f.set('file', new File([file], 'slip.png', { type: 'image/png' }));
   const res = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${who.token}` }, body: f }), text = await res.text(); return { status: res.status, text, json: JSON.parse(text) };
 };
@@ -55,7 +56,10 @@ const work = () => handWork(w.worker), mails = async (b, kind) => (await w.mails
 const text = (m, lang = 'th') => render(m.eventType, { ...m.payload, lang }, SITE).text;
 
 const opened = async (b, who = a, x = {}, id = null) => adm(`/money/payout-accounts/${id ?? (await account(b)).id}/open`, x, who), open = async (...x) => { const r = await opened(...x); assert.equal(r.status, 200, r.text); return r; };
-const notSent = async (b, who = b2, id = null) => adm(`/money/payout-accounts/${id ?? (await account(b)).id}/not-sent`, { reason: 'ธนาคารปิดปรับปรุง ยังไม่ได้โอน' }, who), failed = async (b, i = null, who = a) => { const x = i ?? await item(b); return adm(`/money/transfers/${x.id}/failed`, { account: x.account }, who); };
+/** as pressed once, and the same after confirming whom it is for, if it is for somebody else (0162) */
+const notSent1 = async (b, who = b2, id = null, more = {}) => adm(`/money/payout-accounts/${id ?? (await account(b)).id}/not-sent`, { reason: 'ธนาคารปิดปรับปรุง ยังไม่ได้โอน', ...more }, who), failed1 = async (b, i = null, who = a, more = {}) => { const x = i ?? await item(b); return adm(`/money/transfers/${x.id}/failed`, { account: x.account, ...more }, who); };
+const sure = async (go) => { const r = await go({}); return r.json?.error === 'answer_for' ? go({ forOthers: r.json.opened }) : r; };
+const notSent = (b, who, id) => sure((more) => notSent1(b, who, id, more)), failed = (b, i, who) => sure((more) => failed1(b, i, who, more));
 const back = (b, m) => R.past(async (tx) => { await tx`update pay.hand_openings set created_at = created_at - make_interval(mins => ${m}) where account_id in (select id from pay.payout_accounts where booking_id = pay.payout_home(${b.id}))`; await tx`update pay.payout_accounts set opened_at = opened_at - make_interval(mins => ${m}) where booking_id = pay.payout_home(${b.id})`; await tx`update pay.hand_approvals set created_at = created_at - make_interval(mins => ${m + 1}) where send_id in (select id from pay.fee_refund_sends where booking_id = ${b.id})`; });
 const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(), told = async (what, b) => (await w.owner`select payload from sys.outbox where event_type = 'email.staff_hand_transfer' and payload ->> 'what' = ${what} and payload ->> 'ref' = ${b.ref} order by id`).map((x) => x.payload);
 const admins = async () => (await w.owner`select u.email from core.platform_staff p join core.users u on u.id = p.user_id where p.role = 'admin' and p.archived_at is null and u.archived_at is null`).map((x) => x.email).sort(), twice = async (b) => (await w.adm('/money/transfers', { token: a.token })).json.twice.filter((x) => x.ref === b.ref);
@@ -135,6 +139,46 @@ T('every opening is in a list of its own: answered, or written down, from there,
   const r = await doneAll(b, { items: [{ send: x.send, amount: x.amount }], total: x.amount, account: x.account.id }, b2); assert.deepEqual([r.status, r.why], [200, ['transferred']], r.text); assert.equal((await twice(b)).length, 1); assert.equal(await written(b), 24000); assert.equal(await unanswered(), n);
   const c = await moved(); await ready(c); await open(c); await saysNow(c); await notSent(c); const [z] = await opens(c); assert.deepEqual([z.outcome, z.state], ['not_sent', 'refunded']); assert.equal((await doneAll(c, { items: [{ send: z.send, amount: z.amount }], total: z.amount, account: z.account.id })).status, 200); assert.equal((await twice(c)).length, 1); assert.equal((await w.adm('/money/transfers?opened=1', { token: sup.token })).status, 403);
   const d = await owed(); await ready(d); await open(d); await back(d, 91 * 24 * 60); assert.equal((await opens(d)).length, 1, 'with no word: for as long as it takes'); await notSent(d); assert.equal((await opens(d)).length, 0); const all = (await w.adm('/money/transfers?opened=1', { token: a.token })).json.items.map((q) => q.outcome === null); assert.deepEqual(all, [...all].sort((p, q) => q - p));
+});
+
+/* ---------- answered for somebody else (0162) ---------- */
+const WAYS = { not_sent: (b, i, who, more) => notSent1(b, who, i.account, more), failed: (b, i, who, more) => failed1(b, i, who, more), sent: (b, i, who, more) => done1(b, more, who) }, pending = async (b) => (await opens(b)).filter((x) => x.outcome === null).length;
+const history = async (b) => w.owner`select actor_user_id, after, reason from sys.audit_log where action = 'payment.answered_for' and after ->> 'booking' = ${b.ref} order by id`;
+T('for somebody else: whom it is for is asked first, and nothing has changed; confirmed, it is done, every admin has one email, theirs too, and the history says for whom', async () => {
+  const names = Object.fromEntries((await w.owner`select id, coalesce(display_name, email) as n from core.users where id in ${w.owner([a.id, b2.id, c3.id])}`).map((x) => [x.id, x.n]));
+  for (const [how, go] of Object.entries(WAYS)) {
+    const b = await owed(); await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); const was = await state(b), r = await go(b, i, c3); assert.deepEqual([r.status, r.json.error, r.json.opened.map((o) => o.by), r.json.opened.every((o) => o.at)], [409, 'answer_for', [names[a.id], names[b2.id]], true], r.text); assert.doesNotMatch(r.text, /6578/);
+    assert.deepEqual([await pending(b), await state(b), await written(b), (await send(b)).status, (await account(b)).replacedAt, (await told('answered_for', b)).length, (await history(b)).length], [2, was, 0, 'manual', null, 0, 0], how); assert.equal(Number((await R.one(w.owner`select count(*) as n from pay.hand_transfers where send_id = ${i.id}`)).n), 0);
+    const x = await go(b, i, c3, { forOthers: r.json.opened }); assert.equal(x.status, 200, x.text); assert.equal(await pending(b), 0); const m = await told('answered_for', b); assert.deepEqual(m.map((z) => z.to).sort(), await admins()); assert.ok(m.some((z) => z.to === a.email));
+    const [h, ...more] = await history(b); assert.deepEqual([more.length, h.actorUserId, h.after.outcome, h.after.insteadOf, Number(h.after.amount), !!h.reason], [0, c3.id, how === 'sent' ? 'transferred' : how, [names[a.id], names[b2.id]], 12000, true]);
+    for (const lang of ['th', 'en']) { const t = render('email.staff_hand_transfer', { ...m[0], lang }, SITE); for (const y of [names[a.id], names[b2.id], names[c3.id], b.ref, '฿120', { th: { not_sent: 'ตอบว่ายังไม่ได้โอน', failed: 'ตอบว่าโอนไม่สำเร็จ', sent: 'ตอบว่าโอนแล้ว' }, en: { not_sent: 'it was not transferred', failed: 'did not go through', sent: 'it was transferred' } }[lang][how], lang === 'th' ? 'ถ้าโอนไปแล้ว ให้บันทึกที่หน้าโอนคืนเอง มุมมองเปิดเลขไว้ทันที และอย่าโอนซ้ำ' : 'do not transfer it again']) assert.ok(t.text.includes(y), `${how} ${lang}: ${y}\n${t.text}`); assert.doesNotMatch(t.subject + t.text, /undefined|null|6578/); }
+    await work(); await R.whole();
+  }
+});
+T('for herself: not asked, and no email; the same when another has it open too, whose opening stays, and when she presses twice', async () => {
+  for (const go of Object.values(WAYS)) for (const two of [false, true]) { const b = await owed(); await ready(b); const i = await item(b); await open(b); if (two) await open(b, b2, { again: true }); const r = await go(b, i, a); assert.equal(r.status, 200, r.text); assert.equal(await pending(b), two ? 1 : 0); assert.notEqual((await go(b, i, a)).json.error, 'answer_for'); assert.equal(await pending(b), two ? 1 : 0); assert.deepEqual([(await told('answered_for', b)).length, (await history(b)).length], [0, 0]); }
+});
+T('answered for herself more than a minute ago, and again for the one who still has it open: that is for somebody else, and is asked', async () => {
+  const b = await owed(); await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); assert.equal((await notSent1(b, a)).status, 200); await R.past((tx) => tx`update pay.hand_openings set ended_at = ended_at - interval '2 minutes' where account_id = ${i.account} and ended_at is not null`); const r = await notSent1(b, a); code(r, 'answer_for'); assert.equal(r.json.opened.length, 1); assert.equal(await pending(b), 1);
+});
+T('the list has changed since it was seen: asked again, and nothing done; a list of nobody, or of others, is no answer', async () => {
+  for (const go of Object.values(WAYS)) {
+    const b = await owed(); await ready(b); const i = await item(b); await open(b); const seen = (await go(b, i, c3)).json.opened; assert.equal(seen.length, 1); await open(b, b2, { again: true }); const r = await go(b, i, c3, { forOthers: seen }); code(r, 'answer_for'); assert.equal(r.json.opened.length, 2);
+    for (const forOthers of [[r.json.opened[1]], [r.json.opened[0], r.json.opened[0]], r.json.opened.map((o) => ({ ...o, by: 'คนอื่น' })), r.json.opened.map((o) => ({ ...o, at: ago(5) }))]) code(await go(b, i, c3, { forOthers }), 'answer_for'); for (const forOthers of [[], true]) assert.equal((await go(b, i, c3, { forOthers })).status, 400);
+    assert.equal(await pending(b), 2); assert.equal((await told('answered_for', b)).length, 0); assert.equal((await go(b, i, c3, { forOthers: [...r.json.opened].reverse() })).status, 200, 'in any order'); assert.equal(await pending(b), 0);
+  }
+});
+T('asked whom it is for before what has changed; and what has changed is asked after', async () => {
+  const b = await owed(); await ready(b); await open(b); await dispute(b); const r = await done1(b, {}, c3); code(r, 'answer_for'); const x = await done1(b, { forOthers: r.json.opened }, c3); assert.deepEqual([x.json.error, x.json.why], ['confirm_needed', ['disputed']]); assert.equal(await pending(b), 1); assert.equal((await told('answered_for', b)).length, 0); code(await done1(b, { confirmed: x.json.why }, c3), 'answer_for');
+  const y = await done1(b, { forOthers: r.json.opened, confirmed: x.json.why }, c3); assert.equal(y.status, 200, y.text); assert.equal((await told('answered_for', b)).length, (await admins()).length); await R.whole();
+});
+T('two answer for them at the same moment: once, and one email to each admin', async () => {
+  for (const [how, go] of Object.entries(WAYS)) for (let k = 0; k < 3; k++) { const b = await owed(); await ready(b); const i = await item(b); await open(b); const { opened: forOthers } = (await go(b, i, c3)).json, rs = await Promise.all([go(b, i, c3, { forOthers }), go(b, i, b2, { forOthers })]); assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409], `${how}: ${rs.map((r) => r.text)}`); assert.equal((await told('answered_for', b)).length, (await admins()).length); assert.equal((await history(b)).length, 1); }
+});
+T('past the API: the database asks as well, and the answers of others are ended by nothing else', async () => {
+  const b = await owed(); await ready(b); const i = await item(b); await open(b); const as = (who, f) => w.owner.begin(async (tx) => { await tx`select set_config('app.user_id', ${who.id}, true)`; return f(tx); });
+  assert.equal((await as(c3, (tx) => tx`select pay.answers_for(${i.account}, null) as x`))[0].x.length, 1); for (const how of ['not_sent', 'failed', 'sent']) await assert.rejects(as(c3, (tx) => tx`select pay.end_openings(${i.account}, null, ${how}, null, 'ทดสอบ')`), /answer_for/);
+  for (const on of [w.worker, w.sql, db]) for (const q of [() => on`select pay.end_openings(${i.account}, null, 'not_sent', null, 'ทดสอบ')`, () => on`select pay.answers_for(${i.account}, null)`]) await assert.rejects(q(), /permission denied/); assert.equal(await pending(b), 1);
 });
 
 /* ---------- Beam says it went back meanwhile ---------- */
