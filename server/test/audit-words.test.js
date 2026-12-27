@@ -27,3 +27,12 @@ test('a changed setting is told by its name', { skip: SKIP }, async () => {
   assert.ok((await w.adm(`/audit?limit=5&q=${encodeURIComponent('เบอร์โทรทีมงาน')}`)).json.total > 0);
   await w.set('company.phone', old);
 });
+
+test('whose account a row about the team is of, by name, and the owner too; a setting kept in satang says that it is money', { skip: SKIP }, async () => {
+  const one = await w.newUser('said', { name: `ทดสอบเจ้าของเดิม ${Date.now()}` }), two = await w.newUser('said', { name: `ทดสอบเจ้าของใหม่ ${Date.now()}` }), why = `ทดสอบชื่อในประวัติ ${Date.now()}`, name = async (u) => (await w.owner`select display_name from core.users where id = ${u.id}`)[0].displayName;
+  for (const [action, before, after] of [['staff.owner_set', { owner: one.id }, { owner: two.id }], ['staff.remove', { role: 'support' }, { role: 'support' }]]) await w.owner`insert into sys.audit_log (action, entity_type, entity_id, risk, before, after, reason, program_name) values (${action}, 'core.platform_staff', ${two.id}, 'risky', ${w.owner.json(before)}, ${w.owner.json(after)}, ${why}, 'api:admin')`;
+  const r = await w.adm(`/audit?limit=5&q=${encodeURIComponent(why)}`); assert.equal(r.status, 200, r.text); const [a, b] = ['staff.owner_set', 'staff.remove'].map((x) => r.json.entries.find((e) => e.action === x));
+  assert.deepEqual([a.about, a.before.owner, a.after.owner, b.about, b.after.role, a.programName, !!a.createdAt], [await name(two), await name(one), await name(two), await name(two), 'support', 'api:admin', true]);
+  await w.owner`insert into sys.audit_log (action, entity_type, entity_id, risk, before, after, reason, program_name) values ('setting.change', 'sys.settings', 'money.refund_day_cap', 'risky', ${w.owner.json({ value: 0 })}, ${w.owner.json({ value: 100000 })}, ${`${why} เงิน`}, 'api:admin')`;
+  const [m] = (await w.adm(`/audit?limit=5&q=${encodeURIComponent(`${why} เงิน`)}`)).json.entries; assert.deepEqual([m.money, typeof m.after.value], [true, 'number']);
+});

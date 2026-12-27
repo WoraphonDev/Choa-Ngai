@@ -740,7 +740,7 @@ export default {
   "อีเมลไม่ถูกต้อง": "Invalid email",
   "อุปกรณ์ที่เข้าสู่ระบบอยู่": "Signed-in devices",
   "อุปกรณ์นี้": "This device",
-  "อุปกรณ์นี้จะเข้าสู่ระบบด้วย passkey ไม่ได้อีก ยังใช้รหัสทางอีเมลหรือ SMS ได้ตามเดิม": "This device won't be able to sign in with a passkey anymore. You can still use a code by email or SMS.",
+  "อุปกรณ์นี้จะเข้าสู่ระบบด้วย passkey ไม่ได้อีก ยังเข้าเว็บนี้ด้วยรหัสทางอีเมลหรือ SMS ได้ตามเดิม": "This device won't be able to sign in with a passkey anymore. You can still sign in to this site with a code by email or SMS.",
   "อุปกรณ์นี้ยังเข้าสู่ระบบอยู่ อุปกรณ์อื่นต้องเข้าสู่ระบบใหม่": "This device stays signed in. Other devices will need to sign in again.",
   "อ่านครบแล้ว": "All read",
   "อ่านทั้งหมดแล้ว": "All caught up",

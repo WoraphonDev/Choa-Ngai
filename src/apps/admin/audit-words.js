@@ -161,7 +161,7 @@ export function valueName(v, key = '') {
   return Object.hasOwn(VALUE, v) ? VALUE[v] : null;
 }
 /* what is kept in satang: shown as money. `refund` is the number of a refund as well, which is text */
-const MONEY = new Set(['amount', 'total', 'totalAmount', 'subtotal', 'deposit', 'depositAmount', 'depositPerBike', 'depositReturned', 'basePricePerDay', 'pricePerDay', 'price', 'fee', 'cancelFee', 'cost', 'bid', 'dailyBudget', 'fuelCharge', 'lateCharge', 'damageCharge', 'fuelPricePerQuarter', 'lateFeePerHour', 'owed', 'real', 'simulated', 'twice', 'refund', 'refunded', 'paid']);
+const MONEY = new Set(['amount', 'total', 'totalAmount', 'subtotal', 'deposit', 'depositAmount', 'depositPerBike', 'depositReturned', 'basePricePerDay', 'pricePerDay', 'price', 'fee', 'cancelFee', 'cost', 'bid', 'dailyBudget', 'fuelCharge', 'lateCharge', 'damageCharge', 'fuelPricePerQuarter', 'lateFeePerHour', 'owed', 'real', 'simulated', 'twice', 'refund', 'refunded', 'paid', 'back', 'left', 'payment', 'returned', 'balanceAfter', 'vat']);
 export const isMoney = (k) => MONEY.has(camel(k));
 /** any value as the history shows it: words for ours, days and times, and an object field by field. at: { day(iso), time(iso) } */
 export function valueText(v, key = '', at = { day: String, time: String }) {

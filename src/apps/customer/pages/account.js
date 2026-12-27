@@ -137,7 +137,7 @@ const SECTIONS = {
       el.querySelector('[data-2fa-off]')?.addEventListener('click', async () => { if (await turnOffTwoFactor()) again(); });
       el.querySelector('[data-2fa-codes]')?.addEventListener('click', () => newBackupCodes());
       el.querySelectorAll('[data-del-key]').forEach((b) => b.addEventListener('click', async () => {
-        if (!(await confirm({ title: T('ลบ passkey นี้?'), body: T('อุปกรณ์นี้จะเข้าสู่ระบบด้วย passkey ไม่ได้อีก ยังใช้รหัสทางอีเมลหรือ SMS ได้ตามเดิม'), ok: T('ลบ passkey'), cancel: T('ยังก่อน'), danger: true, anchor: b }))) return;
+        if (!(await confirm({ title: T('ลบ passkey นี้?'), body: T('อุปกรณ์นี้จะเข้าสู่ระบบด้วย passkey ไม่ได้อีก ยังเข้าเว็บนี้ด้วยรหัสทางอีเมลหรือ SMS ได้ตามเดิม'), ok: T('ลบ passkey'), cancel: T('ยังก่อน'), danger: true, anchor: b }))) return;
         try { await api('/auth/passkey/delete-passkey', { method: 'POST', body: { id: b.dataset.delKey } }); toast(T('ลบ passkey แล้ว'), { icon: 'check' }); again(); }
         catch (e) { toast(wayRefused(e) || errorText(e) || T('ลบไม่สำเร็จ ลองออกแล้วเข้าสู่ระบบใหม่ก่อน'), { warn: true }); }
       }));

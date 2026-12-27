@@ -62,7 +62,7 @@ export function mountAuditSearch(r, { db, as }) {
         (select coalesce(json_agg(e order by e.created_at desc, e.id desc), '[]') from (
            select x.id, x.shop_id, x.action, x.entity_type, x.entity_id, x.risk,
                   case when x.action = 'staff.owner_set' then jsonb_build_object('owner', (select coalesce(u.display_name, u.email) from core.users u where u.id::text = x.before ->> 'owner')) else x.before end as before,
-                  case when x.action = 'staff.owner_set' then jsonb_build_object('owner', x.about) else x.after end as after, x.reason,   -- the owner by name x.program_name, x.created_at,
+                  case when x.action = 'staff.owner_set' then jsonb_build_object('owner', x.about) else x.after end as after, x.reason, x.program_name, x.created_at,   -- the owner by name
                   x.k as kind, x.w as who, x.actor, x.shop, x.booking_ref, x.case_ref, x.about, x.money
            from x where ${where()} order by x.created_at desc, x.id desc limit ${q.limit} offset ${q.offset}) e) as entries,
         (select count(*) from x where ${where()})::int as total,

@@ -51,6 +51,9 @@ const holding = async (id) => { let go; const gate = new Promise((r) => { go = r
   const done = w.owner.begin(async (tx) => { await tx`select 1 from booking.bookings where id = ${id} for update`; locked(); await gate; }); await got; return async () => { go(); await done; }; };
 const race = async (id, ...jobs) => { const release = await holding(id); const all = jobs.map((j) => j()); await new Promise((r) => setTimeout(r, 150)); await release(); return Promise.all(all); };
 
+T('what it costs now is said with the new price, as the booking itself has it: a page left open compares with that', async () => {
+  const b = await booked(); const r = await look(b, { from: day(60), to: day(66), pick: '23:50', drop: '23:50' }), { booking } = (await w.api(`/bookings/${b.ref}`, { token: b.who.token })).json; assert.equal(r.now, booking.payTotal); assert.ok(r.now > booking.totalAmount, 'with its booking fee');
+});
 T('a shop closing for good: no later than the day it closes, or than the booking ends already; the page says which', async () => {
   const b = await booked(), closing = (n) => w.owner`update shop.shops set status = 'closing', closes_on = ${day(n)} where id = ${b.shop.id}`;
   const ask = (to) => w.api(`/bookings/${b.ref}/change-dates?${new URLSearchParams(to)}`, { token: b.who.token }), send = (to) => post(`/bookings/${b.ref}/change-dates`, b.who, to);
