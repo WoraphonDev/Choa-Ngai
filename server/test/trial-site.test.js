@@ -62,12 +62,16 @@ describe('the API', { skip: !process.env.DATABASE_URL && 'set DATABASE_URL' }, (
 
 /* ---------- at start ---------- */
 const start = (file, env) => spawnSync(process.execPath, [join(ROOT, file)], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH, TRUST_PROXY: '2', STORAGE: 'disk', PARTNER_URL: 'https://partner.example.com', ADMIN_URL: 'https://admin.example.com', BETTER_AUTH_SECRET: 'x'.repeat(40), SITE_TEMPLATE: join(built.trial, 'index.html'), ...env } });
-const BOTH = ['server/index.js', 'server/admin/index.js'];
+const NOWHERE = 'postgres://x:x@127.0.0.1:9/x', BOTH = ['server/index.js', 'server/admin/index.js'];
 test('where the fee is taken at Beam neither server starts without PAYOUT_SECRET_KEY, and says which setting is missing; the check before a deploy says so too', () => {
   const play = { ...TRIAL, ...BEAM, BEAM_MODE: 'playground' }, live = { ...REAL, ...BEAM, BEAM_MODE: 'live' };
   for (const [file, env] of [[BOTH[0], play], [BOTH[1], play], [BOTH[1], live]]) { const r = start(file, env); assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /PAYOUT_SECRET_KEY must be set where FEE_PAYMENTS=beam/, file); }
   const said = (env, service) => checkProductionConfig(env, { service }).errors.filter((m) => /PAYOUT/.test(m)); for (const env of [play, live]) for (const s of ['api', 'admin', 'all']) { assert.equal(said(env, s).length, 1, s); assert.deepEqual(said({ ...env, PAYOUT_SECRET_KEY: KEY }, s), []); } assert.deepEqual(said(REAL, 'api'), []);
   assert.match(read('deploy/docker-compose.yml').split(/^ {2}admin:$/m)[1].split(/^ {2}web:$/m)[0], /FEE_PAYMENTS: /, 'the back office is told who takes the fee');
+});
+test('PAYOUT_SECRET_KEY set wrongly: neither server starts, and it is named without its value; the back office opens without one', () => {
+  for (const file of BOTH) for (const bad of ['canary-not-a-key', Buffer.alloc(16, 9).toString('base64')]) { const r = start(file, { ...TRIAL, ...BEAM, BEAM_MODE: 'playground', PMS_SECRET_KEY: Buffer.alloc(32, 6).toString('base64'), PIN_HASH_KEY: Buffer.alloc(32, 7).toString('base64'), DATABASE_URL: NOWHERE, DATABASE_WORKER_URL: NOWHERE, DATABASE_ADMIN_URL: NOWHERE, PAYOUT_SECRET_KEY: bad }), said = r.stderr + r.stdout; assert.equal(r.status, 1, `${file}: ${said}`); assert.match(said, /PAYOUT_SECRET_KEY must be 32 bytes/, file); assert.ok(!said.includes(bad), file); }
+  for (const more of [{}, { PAYOUT_SECRET_KEY: '' }]) { const r = spawnSync(process.execPath, [join(ROOT, BOTH[1])], { encoding: 'utf8', timeout: 4000, env: { PATH: process.env.PATH, TRUST_PROXY: '2', ADMIN_URL: 'https://admin.example.com', BETTER_AUTH_SECRET: 'x'.repeat(40), STORAGE: 'disk', DATABASE_ADMIN_URL: NOWHERE, ADMIN_PORT: '0', ...REAL, ...more } }); assert.match(r.stdout, /หลังบ้าน API/, r.stderr); }
 });
 test('the real site still does not start with Beam, whatever is set', () => {
   assert.match(read('server/lib/holds.js'), /^const REAL = \[\];$/m); const all = { ...REAL, ...BEAM, BEAM_MODE: 'live', PAYOUT_SECRET_KEY: KEY, PMS_SECRET_KEY: Buffer.alloc(32, 6).toString('base64'), PIN_HASH_KEY: Buffer.alloc(32, 7).toString('base64'), SITE_TEMPLATE: join(built.plain, 'index.html') };

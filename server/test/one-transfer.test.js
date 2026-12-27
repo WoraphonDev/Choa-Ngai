@@ -163,6 +163,13 @@ T('for herself: not asked, and no email; the same when another has it open too, 
 T('answered for herself more than a minute ago, and again for the one who still has it open: that is for somebody else, and is asked', async () => {
   const b = await owed(); await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); assert.equal((await notSent1(b, a)).status, 200); await R.past((tx) => tx`update pay.hand_openings set ended_at = ended_at - interval '2 minutes' where account_id = ${i.account} and ended_at is not null`); const r = await notSent1(b, a); code(r, 'answer_for'); assert.equal(r.json.opened.length, 1); assert.equal(await pending(b), 1);
 });
+T('answered for herself, and then another answer within the minute, while somebody else has it open: that is for them, and is asked; confirmed, every admin hears', async () => {
+  for (const [first, then] of [['not_sent', 'sent'], ['failed', 'sent'], ['not_sent', 'failed'], ['failed', 'not_sent']]) {
+    const b = await owed(), how = `${first}, ${then}`; await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); assert.equal((await WAYS[first](b, i, a)).status, 200, how); const r = await WAYS[then](b, i, a); code(r, 'answer_for'); assert.equal(r.json.opened.length, 1, how);
+    assert.deepEqual([await pending(b), await written(b), (await told('answered_for', b)).length, (await history(b)).length], [1, 0, 0, 0], how); assert.notEqual((await WAYS[first](b, i, a)).json.error, 'answer_for', `${how}: the same one again is not asked`); assert.equal(await pending(b), 1);
+    const x = await WAYS[then](b, i, a, { forOthers: r.json.opened }); assert.equal(x.status, 200, `${how}: ${x.text}`); assert.equal(await pending(b), 0); assert.deepEqual((await told('answered_for', b)).map((m) => m.to).sort(), await admins()); assert.equal((await history(b)).length, 1); await R.whole();
+  }
+});
 T('the list has changed since it was seen: asked again, and nothing done; a list of nobody, or of others, is no answer', async () => {
   for (const go of Object.values(WAYS)) {
     const b = await owed(); await ready(b); const i = await item(b); await open(b); const seen = (await go(b, i, c3)).json.opened; assert.equal(seen.length, 1); await open(b, b2, { again: true }); const r = await go(b, i, c3, { forOthers: seen }); code(r, 'answer_for'); assert.equal(r.json.opened.length, 2);
@@ -179,8 +186,8 @@ T('two answer for them at the same moment: once, and one email to each admin', a
 });
 T('past the API: the database asks as well, and the answers of others are ended by nothing else', async () => {
   const b = await owed(); await ready(b); const i = await item(b); await open(b); const as = (who, f) => w.owner.begin(async (tx) => { await tx`select set_config('app.user_id', ${who.id}, true)`; return f(tx); });
-  assert.equal((await as(c3, (tx) => tx`select pay.answers_for(${i.account}, null) as x`))[0].x.length, 1); for (const how of ['not_sent', 'failed', 'sent']) await assert.rejects(as(c3, (tx) => tx`select pay.end_openings(${i.account}, null, ${how}, null, 'ทดสอบ')`), /answer_for/);
-  for (const on of [w.worker, w.sql, db]) for (const q of [() => on`select pay.end_openings(${i.account}, null, 'not_sent', null, 'ทดสอบ')`, () => on`select pay.answers_for(${i.account}, null)`]) await assert.rejects(q(), /permission denied/); assert.equal(await pending(b), 1);
+  assert.equal((await as(c3, (tx) => tx`select pay.answers_for(${i.account}, null, 'not_sent') as x`))[0].x.length, 1); for (const how of ['not_sent', 'failed', 'sent']) await assert.rejects(as(c3, (tx) => tx`select pay.end_openings(${i.account}, null, ${how}, null, 'ทดสอบ')`), /answer_for/);
+  for (const on of [w.worker, w.sql, db]) for (const q of [() => on`select pay.end_openings(${i.account}, null, 'not_sent', null, 'ทดสอบ')`, () => on`select pay.answers_for(${i.account}, null, 'not_sent')`]) await assert.rejects(q(), /permission denied/); assert.equal(await pending(b), 1);
 });
 
 /* ---------- Beam says it went back meanwhile ---------- */

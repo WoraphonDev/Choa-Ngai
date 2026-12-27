@@ -2,7 +2,7 @@
    one on a test database. */
 import { Hono } from 'hono';
 import { meRoutes, session } from './auth.js';
-import { answerTrouble } from './lib/trouble.js';
+import { answerTrouble, signInAgain } from './lib/trouble.js';
 import { accountRoutes } from './routes/account.js';
 import { adRequestRoutes } from './routes/ad-requests.js';
 import { applicationRoutes } from './routes/applications.js';
@@ -53,6 +53,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   /* its rate limits go by the visitor's IP as TRUST_PROXY says (lib/client-ip.js): our own header, written here over
      anything the visitor sent, and the only one Better Auth reads (better-auth.js) */
   app.on(['GET', 'POST'], '/api/auth/*', (c) => {
+    const over = signInAgain(c, siteOf(c, partner) === 'partner' ? '/' : '/#/signin'); if (over) return over;   // the shop site opens at its sign-in
     const req = new Request(c.req.raw);
     req.headers.set(CLIENT_IP_HEADER, clientIp(c, env));
     return authOf(c).handler(req);
