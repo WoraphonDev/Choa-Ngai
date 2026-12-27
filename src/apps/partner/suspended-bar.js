@@ -3,6 +3,7 @@
    suspending in the back office (0039 app.my_shops: suspendedAt, suspendedReason), what the shop can still do and what
    stops. The shop keeps its whole site: bookings it already has go on as usual. Opened again by the team only. */
 import * as C from '@gecko-ui-kit/components';
+import { store } from '../../store.js';
 import { modal } from '@gecko-ui-kit/overlays';
 import { COMPANY } from '../../config.js';
 import { T } from '../../i18n.js';
@@ -49,8 +50,11 @@ export function suspendedBar(shop) {
    last one on closesOn) or has closed sees an orange bar the same way, with the reason and what it can still do */
 const onDay = (iso) => new Date(`${iso}T12:00:00+07:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
 
+/* a closed shop's bikes rented at the counter that are not back yet (0160): the one thing it still has to do */
+const outAtCounter = () => store.walkIns().filter((w) => w.status === 'out').reduce((n, w) => n + w.open, 0);
+
 function closingDetails(shop, anchor) {
-  const closing = shop.status === 'closing';
+  const closing = shop.status === 'closing', out = closing ? 0 : outAtCounter();
   const contactHTML = [COMPANY.email && `<a href="mailto:${esc(COMPANY.email)}">${esc(COMPANY.email)}</a>`, COMPANY.phone && `<a href="tel:${esc(COMPANY.phone.replace(/\s/g, ''))}">${esc(COMPANY.phone)}</a>`].filter(Boolean);
   modal({
     anchor,
@@ -61,6 +65,7 @@ function closingDetails(shop, anchor) {
       <div class="cn-susp__lists">
         <div class="is-ok"><b>${C.icon('check')} ${T('ยังทำได้')}</b><ul>
           ${closing ? `<li>${T('ดูแลการจองที่มีอยู่: ส่งมอบรถ รับรถคืน แจ้งเมื่อจัดรถให้ไม่ได้')}</li><li>${T('ตอบข้อความของลูกค้าที่จองไว้')}</li>` : ''}
+          ${out ? `<li><a href="#/calendar" data-close>${T('รับคืนรถเช่าหน้าร้านที่ยังไม่กลับ {n} คัน ในปฏิทินรถ', { n: Number(out) })}</a></li>` : ''}
           <li>${T('ดูการจองเก่าและรายงาน')}</li></ul></div>
         <div class="is-no"><b>${C.icon('close')} ${closing ? T('ระหว่างกำลังปิด') : T('หลังปิดร้าน')}</b><ul>
           <li>${T('ร้านไม่ขึ้นในผลค้นหา และเปิดหน้าร้านไม่ได้')}</li>
@@ -80,8 +85,14 @@ export function closingBar(shop) {
   box.className = 'cn-suspended';
   top.after(box);
   const closing = shop.status === 'closing';
-  C.alert(box, { tone: closing ? 'warn' : 'bad', icon: 'lock', look: 'banner',
+  let said = -1;
+  const draw = () => {   // again when a bike comes back
+    const out = closing ? 0 : outAtCounter(); if (out === said) return; said = out;
+    box.replaceChildren();
+    C.alert(box, { tone: closing ? 'warn' : 'bad', icon: 'lock', look: 'banner',
     title: closing ? T('ร้านกำลังปิด · {day}', { day: onDay(shop.closesOn) }) : T('ร้านปิดแล้ว'),
-    body: `${closing ? T('ไม่รับจองใหม่แล้ว การจองที่มีอยู่ดูแลได้ตามปกติจนคืนรถคันสุดท้าย') : T('ร้านไม่อยู่ในผลค้นหาและรับจองไม่ได้ ยังดูการจองเก่าและรายงานได้')} ${C.btn(T('ดูรายละเอียด'), { size: 'sm', variant: 'primary', attrs: 'data-susp-more' })}` });
+    body: `${closing ? T('ไม่รับจองใหม่แล้ว การจองที่มีอยู่ดูแลได้ตามปกติจนคืนรถคันสุดท้าย') : out ? T('ร้านไม่อยู่ในผลค้นหาและรับจองไม่ได้ ยังมีรถเช่าหน้าร้านไม่กลับ {n} คัน กดรับคืนได้ในปฏิทินรถ', { n: Number(out) }) : T('ร้านไม่อยู่ในผลค้นหาและรับจองไม่ได้ ยังดูการจองเก่าและรายงานได้')} ${C.btn(T('ดูรายละเอียด'), { size: 'sm', variant: 'primary', attrs: 'data-susp-more' })}` });
+  };
+  draw(); store.on(draw);
   box.addEventListener('click', (e) => { const b = e.target.closest('[data-susp-more]'); if (b) closingDetails(shop, b); });
 }

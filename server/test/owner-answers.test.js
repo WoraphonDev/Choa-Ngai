@@ -139,12 +139,12 @@ T('the day is Thailand’s: half past midnight there is still the evening before
   const b = await R.riding({ back: 2 }), left = (at) => w.owner`select d::text as d from booking.days_left(${b.id}, ${at}::timestamptz) d`.then((r) => r.map((x) => x.d));
   assert.deepEqual(await left(`${day(0)} 23:59:59+07`), [day(0), day(1)]); assert.deepEqual(await left(`${day(1)} 00:30+07`), [day(1)]); assert.deepEqual(await left(`${day(2)} 00:00+07`), [], 'the day agreed: as it always was');
 });
-T('on the day agreed, or late: the calendar stays as it is, and nothing is said to open, a return later in the day than the pick-up too', async () => {
+T('on the day agreed, or late: the calendar stays as it is; what opens is what being late held, today and tomorrow (0161), a return later in the day than the pick-up too', async () => {
   const drop = await R.riding({ back: 0 }); await w.owner.begin(async (tx) => { await tx`update booking.bookings set return_at = ${`${day(0)} 23:00+07`}, rental_days = 4 where id = ${drop.id}`; await tx`update shop.inventory_days set units_sold = 1 where fleet_line_id = ${drop.shop.line} and day = ${day(0)}`; });
   assert.deepEqual(await opens(drop), []); await R.step(drop, 'return'); assert.equal(await w.sold(drop.shop, day(0)), 1);
   for (const back of [0, -2]) {
     const b = await R.riding({ back }), all = () => w.owner`select day::text, units_sold from shop.inventory_days where fleet_line_id = ${b.shop.line} order by day`, was = await all();
-    assert.deepEqual(await opens(b), []); assert.equal((await R.step(b, 'return')).status, 200); assert.deepEqual(await all(), was, String(back));
+    const late = (await R.row(b)).returnAt <= new Date(); assert.deepEqual(await opens(b), late ? [day(0), day(1)] : []); assert.equal((await R.step(b, 'return')).status, 200); assert.deepEqual(await all(), was, String(back));
   }
   const t = await R.riding({ back: -1 }), was = await R.out(t.shop); assert.equal((await w.adm(`/bookings/${t.ref}/return`, { method: 'POST', body: { reason: REASON } })).status, 200); assert.equal(await R.out(t.shop), was);
 });
