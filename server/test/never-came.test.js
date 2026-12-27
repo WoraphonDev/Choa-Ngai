@@ -12,6 +12,7 @@ import { refundWorld } from './refund-world.js';
 
 let R, w, mock, db, a, sup;
 before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R); db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 4 }); await R.foreign();
+  await R.past((tx) => tx`update pay.book_runs set created_at = created_at - interval '1 day'`);   // rounds other files began, some of them hours from now: over before any refund of this file is stopped
   const team = async (role) => { const u = await w.newUser('never'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; if (role === 'admin') await w.adminFor(u.id, 30); return u; }; a = await team('admin'); sup = await team('support'); });
 after(async () => { if (SKIP) return; await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, sup.id])}`; await db.end(); await R.close(); });
 const quiet = () => R.past((tx) => tx`update pay.team_alerts set sent_at = clock_timestamp() - interval '2 hours'`), T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); mock.take(); await quiet(); await fn(); });
