@@ -11,7 +11,7 @@ before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R
 after(async () => { if (SKIP) return; await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner(ids)}`; await R.close(); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); mock.take(); await fn(); });
 const post = (path, body = {}, token = ta) => w.adm(path, { method: 'POST', token, body: { reason: 'ตรวจกับผู้ให้บริการแล้ว', ...body } }), says = (r) => [r.status, r.json.error ?? r.json.status];
-const last = async (b) => (await R.sends(b)).at(-1), item = async (b) => { const s = await last(b); return (await w.adm('/refunds', { token: ta })).json.items.find((i) => i.id === s.id); };
+const last = async (b) => (await R.sends(b)).at(-1), item = async (b) => { const s = await last(b); return (await w.adm(`/refunds?q=${b.ref}`, { token: ta })).json.items.find((i) => i.id === s.id); };
 const yes = async (id) => { const [s] = await w.owner`select amount from pay.fee_refund_sends where id = ${id}`; const r = await post('/approvals', { items: [{ id, amount: Number(s.amount) }] }, tb); assert.equal(r.json.items?.[0].status, 'ready', r.text); };
 const check = async (b, body = {}) => { const r = await post(`/money/sends/${(await last(b)).id}/check`, body); assert.equal(r.status, 202, r.text); await R.runner.runOnce(); return { id: r.json.check, ...(await w.adm(`/money/checks/${r.json.check}`, { token: ta })).json }; };
 const alerts = async (b) => (await w.owner`select what from pay.team_alerts where booking_ref = ${b.ref} and kind = 'dispute' order by created_at`).map((x) => x.what);
