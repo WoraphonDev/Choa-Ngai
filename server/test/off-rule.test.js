@@ -75,7 +75,7 @@ T('until it is agreed the traveller sees nothing of it; then that the team gives
   const shop = await w.shopApi(b.shop, `/bookings/${b.ref}`); assert.doesNotMatch(shop.text, /feeGiven/); assert.equal((await R.get(`/bookings/${b.ref}`, await R.person())).status, 404); await R.whole();
 });
 T('paid 61 days ago: no account is asked for before it is agreed, and they may close their account here meanwhile; agreed, it is asked for', async () => {
-  const b = await missed(); await R.paidDaysAgo(b, 61); const id = await ask(b); await R.run(b); await R.run(b); assert.deepEqual([await R.states(b), (await mine(b)).payout], [['needs_approval'], undefined]); assert.equal(Number((await R.one(w.worker`select pay.payout_waiting(${b.who.id}) as n`)).n), 0); assert.equal((await w.mails(b.id)).filter((m) => m.eventType === 'email.booking_payout_ask').length, 0);
+  const b = await missed(); await R.paidDaysAgo(b, 61); const id = await ask(b); await R.run(b); await R.run(b); assert.equal((await R.one(w.worker`select pay.refund_too_old(${id}) as n`)).n, 0); assert.deepEqual([await R.states(b), (await mine(b)).payout], [['needs_approval'], undefined]); assert.equal(Number((await R.one(w.worker`select pay.payout_waiting(${b.who.id}) as n`)).n), 0); assert.equal((await w.mails(b.id)).filter((m) => m.eventType === 'email.booking_payout_ask').length, 0);
   await yes(id); await R.run(b); await R.run(b); const z = await mine(b); assert.deepEqual([z.payout.state, z.payout.amount, z.feeGiven.hand, z.feeGiven.amount], ['account', 1000, 1000, 1000]);
 });
 
@@ -99,7 +99,8 @@ T('the report: what was given outside the rules counts the day it went; owed in 
   const was = await report(), b = await missed(), id = await given(b); assert.deepEqual((await grew(was)).at(-1), [3000, 0, 0], 'not before it went'); await settle(b); assert.deepEqual((await grew(was)).at(-1), [3000, 1000, 0]);
   await monthAgo((tx, at) => tx`update pay.fee_refund_sends set finished_at = ${at} where id = ${id}`); assert.deepEqual((await grew(was)).slice(-2), [[0, 1000, 0], [3000, 0, 0]]); await owedNow(b); await settle(b); assert.deepEqual((await grew(was)).slice(-2), [[0, 1000, 0], [3000, 2000, 0]]);
 });
-T('the report: agreed, and owed in full before it went: 30, once', async () => { const was = await report(), b = await missed(); await given(b); await R.run(b); await owedNow(b); await settle(b); assert.deepEqual((await grew(was)).at(-1), [3000, 3000, 0]); });
+T('the report: agreed, and owed in full before it went: 30, once', async () => { const was = await report(), b = await missed(); await given(b); await R.run(b); await owedNow(b); await settle(b); assert.deepEqual((await grew(was)).at(-1), [3000, 3000, 0]);
+  await monthAgo((tx, at) => tx`update booking.fee_refunds set created_at = ${at} where booking_id = ${b.id}`); assert.deepEqual((await grew(was)).slice(-2), [[0, 3000, 0], [3000, 0, 0]], 'the day it was owed, wherever the money was by then'); });
 T('the report: a bank took it back: the day we heard, said apart; the same money is not counted twice, but what truly went out twice is', async () => {
   const dispute = async (b, n = 3000) => { const c = await R.one(w.owner`select id from pay.fee_charges where charge_id = ${b.chargeId}`); assert.equal((await w.worker`select pay.note_dispute(${c.id}, ${`${b.chargeId}|2026-01-01T00:00:00.000Z|${n}`}) as x`)[0].x, true); return c.id; };
   let was = await report(); const kept = await missed(); await dispute(kept); assert.deepEqual((await grew(was)).at(-1), [3000, 3000, 3000]); was = await report(); const owed = await R.paid(); await R.cancel(owed); await w.worker`select pay.plan_refunds()`; await dispute(owed); assert.deepEqual((await grew(was)).at(-1), [3000, 3000, 0], 'owed and never sent: the bank did it');
