@@ -2,6 +2,7 @@
    A page's own SAY / ERR list comes first, it knows what the person was doing. server/test/error-words.test.js reads every
    fail(…) in server/ and asks for a code to be here, in a page, or in its list of codes nobody sees. */
 import { LANG, T } from './i18n.js';
+import { exactBaht } from './data/baht.js';
 import { thaiClock, thaiDate } from './thai-time.js';
 import { shopTextName } from './data/shop-text.js';
 
@@ -22,7 +23,7 @@ const WORDS = {
   too_many_expired_holds: (v) => T('คุณกันรถแล้วไม่ได้จ่ายครบ {max} ครั้งใน 24 ชั่วโมง จองได้อีกครั้ง {when} น. (เวลาไทย)', { ...v, when: thaiWhen(v?.until) }),
   no_payout_waiting: () => T('ไม่มีเงินคืนที่รอโอนของการจองนี้แล้ว'),
   account_in_use: (v) => (v?.until ? T('ทีมงานกำลังโอนเข้าบัญชีนี้ เปลี่ยนบัญชีได้หลัง {when} น. (เวลาไทย)', { when: thaiWhen(v.until) }) : T('ทีมงานกำลังโอนเข้าบัญชีนี้ เปลี่ยนบัญชีได้หลังจากนี้ 1 ชั่วโมง')),
-  refund_waiting: (v) => T('ยังมีเงินคืน {amount} ที่ทีมงานต้องโอนให้คุณ ปิดบัญชีได้หลังโอนแล้ว ถ้ายังไม่ได้ใส่บัญชีธนาคาร ให้ใส่ในหน้าการจอง', { amount: `฿${((v?.amount ?? 0) / 100).toLocaleString('en-US')}` }),
+  refund_waiting: (v) => T('ยังมีเงินคืน {amount} ที่ทีมงานต้องโอนให้คุณ ปิดบัญชีได้หลังโอนแล้ว ถ้ายังไม่ได้ใส่บัญชีธนาคาร ให้ใส่ในหน้าการจอง', { amount: exactBaht((v?.amount ?? 0) / 100) }),
   too_many_accounts: () => T('วันนี้เปลี่ยนบัญชีหลายครั้งแล้ว ลองใหม่พรุ่งนี้'),
   /* the back office: a refund the team transfers (server/admin/transfers.js) */
   slip_needed: () => 'แนบสลิปการโอนก่อนบันทึก',

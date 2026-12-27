@@ -24,4 +24,4 @@ test('a transfer to be answered for first: by whom and when, or without them whe
   assert.match(text(at.all), /^นภา เปิดเลขบัญชีไปโอนแล้วเมื่อ .+ น\. และยังไม่บอกผล/); for (const h of at.bare) { assert.match(text(h), /^มีคนเปิดเลขบัญชีไปโอนแล้ว และยังไม่บอกผล/); assert.doesNotMatch(h, /undefined|null|NaN|Invalid|—| {2}/); }
 });
 test('the button by the number sends it, as Enter does', () => { for (const h of at.form) { assert.match(h, /^<form/); assert.match(h.match(/<button[^>]*data-number[^>]*>/)[0], /type="submit"/); } assert.match(at.form[0], /value=""/); assert.match(at.form[1], /value="re_1&quot;"/); });
-test('an amount is never rounded: satang are shown when there are any', () => assert.deepEqual(at.amounts, ['฿30', '฿30.50', '฿30.05', '฿1,250', '฿0', '฿0', '฿99.99', '−฿1.50']));
+test('an amount is never rounded: satang are shown when there are any', () => assert.deepEqual(at.amounts, ['฿30', '฿30.50', '฿30.05', '฿1,250', '฿0', '฿0', '฿99.99', '฿-1.50']));

@@ -31,5 +31,5 @@ test('the two amounts are multiplied as they are shown: rounded ones that do not
   assert.deepEqual(at.shown, ['เฉลี่ยวันละ ฿268 · 2 วัน', 'เฉลี่ยคันละ ฿268 ต่อวัน · 2 วัน · 2 คัน', 'เฉลี่ยวันละ ฿134 · 4 วัน', 'เฉลี่ยวันละ ฿250 · 2 วัน', 'เฉลี่ยวันละ ฿250 · 2 วัน', '฿1,250 × 3 วัน', '฿0 × 1 วัน']));
 test('no page writes a price times days or bikes by itself', () => {
   const files = readdirSync(new URL('.', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js') && !f.startsWith('i18n') && f !== 'ui.js');
-  assert.deepEqual(files.flatMap((f) => readFileSync(new URL(f, import.meta.url), 'utf8').split('\n').flatMap((l, i) => (/(baht|bahtExact|bahtSatang|money|thb)\([^\n]{0,160}?\)\}[^`]{0,20} × (?!\$\{percent)|× \$\{(daysText|bikesText)/.test(l) ? [`${f}:${i + 1}`] : []))), []);
+  assert.deepEqual(files.flatMap((f) => readFileSync(new URL(f, import.meta.url), 'utf8').split('\n').flatMap((l, i) => (/(baht|bahtExact|bahtSatang|bahtSum|money|thb)\([^\n]{0,160}?\)\}[^`]{0,20} × (?!\$\{percent)|× \$\{(daysText|bikesText)/.test(l) ? [`${f}:${i + 1}`] : []))), []);
 });
