@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 const SENDS = /type:\s*'submit'|type="submit"/, click = 'its button has its own click', outside = 'a submit button outside it, by form=', enter = 'a search box: Enter';
 const OTHERWISE = {
-  'apps/admin/hand-transfers.js cn-mny__form': click, 'apps/admin/money-acts.js cn-mny__form': click, 'apps/admin/pages/ads.js cn-cms__form': click, 'apps/admin/pages/applications.js cn-rv__form': click,
+  'apps/admin/hand-transfers.js cn-mny__form': click, 'apps/admin/hand-transfers.js cn-refuse': outside, 'apps/admin/money-acts.js cn-mny__form': click, 'apps/admin/pages/ads.js cn-cms__form': click, 'apps/admin/pages/applications.js cn-rv__form': click,
   'apps/admin/pages/bookings.js cn-adm__search': enter, 'apps/admin/pages/bookings.js cn-bkact__box': click, 'apps/admin/pages/bookings.js cn-bkact__note': click, 'apps/admin/pages/cases.js cn-cust__search': enter, 'apps/admin/pages/cases.js cn-newcase': click,
   'apps/admin/pages/catalog.js cn-cat__form': click, 'apps/admin/pages/content.js cn-cms__form': click, 'apps/admin/pages/customers.js cn-cust__search': enter, 'apps/admin/pages/go-live.js cn-gl__form': click, 'apps/admin/pages/refunds.js cn-adm__search': enter,
   'apps/admin/pages/settings.js cn-set__form': click, 'apps/admin/pages/shop.js cn-shp__note': click, 'apps/admin/pages/shop.js cn-shp__deal': click, 'apps/admin/pages/shop.js cn-rv__form': click, 'apps/admin/pages/shops.js cn-adm__search': enter, 'apps/admin/pages/staff.js cn-staff__form': click,

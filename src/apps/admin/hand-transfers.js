@@ -33,12 +33,44 @@ const openedBy = (o) => `${o.mine ? 'คุณ' : esc(o.by ?? 'ทีมงา�
 const openers = (l) => { const mine = l.some((o) => o.mine), more = l.length > 1; return `<p class="cn-warnline">${icon('clock')}<span>${l.map(openedBy).join('<br>')}${more ? '<br><b>เปิดไว้มากกว่า 1 คน ถามกันก่อน อย่าโอนซ้ำ</b>' : ''}<br><small>${mine ? (more ? 'คำตอบของคุณนับเฉพาะของคุณ คนอื่นต้องตอบเอง' : '') : 'คำตอบของคุณนับแทนทุกคนที่เปิดไว้ ถามเขาก่อนตอบ'}</small></span></p>`; };
 const listOf = (o) => (o ? [o, ...(o.others ?? []).map((x) => ({ ...x, mine: false }))] : []);
 
-/** what goes in one transfer: of one booking, to one account, at the same step */
+/** what goes in one transfer: of one booking, to one account, at the same step. An account that somebody has open is one card, with all that is of it at whatever step: what is said of it is said of the account */
 export function together(items) {
-  const out = new Map(); for (const x of items) { const key = x.account && ['approve', 'transfer'].includes(x.state) ? `${x.account.id} ${x.state} ${x.before?.id ?? ''} ${x.canWithdraw ? x.send : ''}` : x.send; if (out.has(key)) out.get(key).items.push(x); else out.set(key, { ...x, key, items: [x] }); }
+  const out = new Map(); for (const x of items) { const key = x.account?.opened && !x.before ? `${x.account.id} open` : x.account && ['approve', 'transfer'].includes(x.state) ? `${x.account.id} ${x.state} ${x.before?.id ?? ''} ${x.canWithdraw ? x.send : ''}` : x.send; if (out.has(key)) out.get(key).items.push(x); else out.set(key, { ...x, key, items: [x] }); }
+  for (const g of out.values()) if (g.items.length > 1) g.state = ['transfer', ...ON_THE_WAY].find((k) => g.items.some((x) => x.state === k)) ?? g.state;
   return [...out.values()];
 }
 const btn = (label, act, o = {}) => C.btn(label, { size: 'sm', attrs: `data-hand="${act}"`, ...o });
+/* ---------- an account that is not taken ---------- */
+const REFUSE = { name: 'ชื่อบัญชีไม่ตรงกับผู้จอง', not_theirs: 'ลูกค้าแจ้งว่าไม่ได้ใส่บัญชีนี้เอง', other: 'อื่นๆ' };
+/** may be sent back: before anything is transferred to it, and with nobody at it */
+const mayRefuse = (g) => !!g.account && !g.account.opened && ['wait', 'approve', 'transfer'].includes(g.state);
+/** all that waits for this account, on whichever card it is: it is refused for all of them */
+export const ofAccount = (items, id) => items.filter((x) => x.account?.id === id && ['wait', 'approve', 'transfer'].includes(x.state));
+/** what is missing from it, by field */
+export const refuseLacks = ({ why, reason }) => ({ ...(!REFUSE[why] && { why: 'เลือก 1 ข้อ' }), ...(String(reason ?? '').trim().length < 5 && { reason: 'อย่างน้อย 5 ตัวอักษร' }) });
+/** → true when it was sent back, false when they did not. A refusal that is about the list, and not about what they filled in, is thrown */
+const refuseBox = (g, items) => new Promise((resolve, reject) => {
+  const a = g.account; let did = false, bad = null;
+  modal({ title: 'ไม่รับบัญชีนี้', body: C.raw(`${kv([['บัญชี', whose(a)], ['ผู้จอง', esc(g.bookedName)], [items.length > 1 ? 'รายการที่ใช้บัญชีนี้' : 'ยอด', `<b>${items.map((x) => satang(x.amount)).join(' + ')}</b>`]])}
+      <form class="cn-refuse" id="cn-refuseform" novalidate><fieldset><legend>เหตุผล</legend>${Object.entries(REFUSE).map(([k, t]) => `<label class="cn-refuse__opt"><input type="radio" name="why" value="${k}"><span>${t}</span></label>`).join('')}<p class="cn-bad" data-lacks="why" role="alert" hidden></p></fieldset>
+      <label class="gk-field"><span>รายละเอียด (อยู่ในประวัติการแก้ไข ลูกค้าไม่เห็นข้อความนี้)</span><textarea class="gk-input" name="reason" rows="2" maxlength="300" placeholder="เช่น โทรถามแล้ว ลูกค้าใส่บัญชีของเพื่อน"></textarea></label><p class="cn-bad" data-lacks="reason" role="alert" hidden></p></form>
+      <p class="cn-muted">ลูกค้าจะได้อีเมลขอบัญชีใหม่ บัญชีใหม่ต้องรอ 24 ชั่วโมงและอนุมัติใหม่</p>`),
+    foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('ไม่รับบัญชีนี้', { variant: 'primary', type: 'submit', attrs: 'form="cn-refuseform"' })}`),
+    onMount: (box, close) => {
+      const f = box.querySelector('#cn-refuseform'), send = box.querySelector('[form="cn-refuseform"]'), lacks = (l) => box.querySelectorAll('[data-lacks]').forEach((p) => { const t = l[p.dataset.lacks]; p.hidden = !t; p.textContent = t ?? ''; });
+      f.addEventListener('input', () => lacks({}));
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault(); if (send.disabled) return; const x = { why: f.elements.why.value, reason: f.elements.reason.value.trim() }, l = refuseLacks(x); lacks(l); if (Object.keys(l).length) { (l.why ? f.querySelector('[name="why"]') : f.elements.reason).focus(); return; }
+        send.disabled = true; send.classList.add('gk-is-busy');
+        try { await adm(`/money/payout-accounts/${a.id}/refuse`, { method: 'POST', body: x }); did = true; toast('ไม่รับบัญชีนี้แล้ว ลูกค้าจะได้อีเมลขอบัญชีใหม่', { icon: 'check' }); close(); } catch (err) {
+          if (['not_waiting', 'no_account'].includes(err.code)) { bad = { code: 'items_changed' }; close(); } else if (err.code === 'answer_first') { bad = err; close(); }
+          else if (err.code !== 'reauth_cancelled') lacks({ [(err.body?.issues ?? []).some((i) => i.path === 'why') ? 'why' : 'reason']: err.status === 422 ? 'ตรวจช่องนี้อีกครั้ง' : problem(err) });
+        }
+        send.disabled = false; send.classList.remove('gk-is-busy');
+      });
+    },
+    onClose: () => (bad ? reject(bad) : resolve(did)) });
+});
 /** what they are given back for, each once */
 const whyOf = (items) => [...new Set(items.map((x) => because(x.because)).filter(Boolean))].join(' · ');
 /** those of it that are not to be transferred: given back another way, or stopped for a person to check */
@@ -46,36 +78,46 @@ const stopHTML = (l) => {
   const k = [...new Set(l.map((x) => STOP[x.state]).filter(Boolean))];
   return `${k.length ? warn(`<b>อย่าโอนอีก</b> ${k.join(' และ ')} ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว`, 'is-bad') : ''}${l.some((x) => x.state === 'held') ? warn('<b>อย่าเพิ่งโอน</b> รายการนี้หยุดรอคนตรวจ ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว', 'is-bad') : ''}`;
 };
+/** why it is not to be transferred now, in words · for one of ?opened=1, of what came with the number (apart), or of the list, whose why may be what brought it here */
+const notNow = (x) => { const why = ['over_days', 'cannot'].includes(x.why) ? null : x.why; return STOP[x.state] ?? (why || !STATE[x.state] || ON_THE_WAY.includes(x.state) ? problem({ code: 'refund_stopped', body: { items: [{ ...x, why }] } }) : STATE[x.state][0]); };
+/** what may be transferred of them; when none may, all of it */
+const amountOf = (items) => { const now = items.filter((x) => x.state === 'transfer'); return sum(now.length ? now : items); };
+/** each refund of an open account in a line of its own: its amount, its step and why. What is stopped is in red · failed: what became of it before */
+const rowsHTML = (items) => `<ul class="cn-mny__rows">${items.map((x) => { const stop = !ON_THE_WAY.includes(x.state), [label, tone] = stateOf(x.state, x.state === 'transfer');
+  return `<li data-row="${esc(x.send)}"${stop ? ' class="is-bad"' : ''}><div><b>${satang(x.amount)}</b> ${C.tag(label, tone)}</div>${stop ? `<p><b>อย่าโอนรายการนี้</b> ${esc(notNow(x))}</p>` : ''}${x.because && because(x.because) ? `<small class="cn-muted">${because(x.because)}</small>` : ''}${x.canWithdraw ? '<small class="cn-muted">คืนนอกกติกา ถอนคำขอได้หลังบอกผลแล้ว</small>' : ''}${(x.failed ?? []).map(failedSay).join('')}</li>`; }).join('')}</ul>${items.some((x) => !ON_THE_WAY.includes(x.state)) ? '<p class="cn-muted">รายการที่ห้ามโอน ถ้าโอนไปแล้ว ให้เลือกตอนบันทึกว่าโอนแล้ว</p>' : ''}`;
+const failedSay = (f) => `<small class="cn-muted">${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}</small>`;
 /** the three answers, of this account and no other · open: who has it open. For another's transfer none of them stands out */
 const answers = (old, open) => `<div class="cn-prev__acts" data-of="${old ? 'before' : 'now'}">${btn('โอนแล้ว', 'done', { variant: open.some((o) => o.mine) ? 'primary' : '' })}${btn('โอนไม่สำเร็จ', 'failed')}${btn('ยังไม่ได้โอน', 'not-sent')}</div>`;
+/** who may not approve yet may not open a number either (0169): from when they may. What they opened before is still answered */
+const mayOpenFrom = (from) => (from ? `คุณเปิดเลขบัญชีได้ตั้งแต่ ${when(from)}` : 'คุณยังเปิดเลขบัญชีไม่ได้');
 export const groupHTML = (g, d) => {
-  const a = g.account, missing = 2 - g.by.length, waits = !!g.before, opened = a?.opened, [label, tone] = stateOf(g.state, waits || !!opened);
-  const step = waits ? '' : g.state === 'account' ? `<p class="cn-muted">${g.askedSteps.length ? `ส่งอีเมลขอบัญชีแล้ว ${g.askedSteps.length} ครั้ง` : 'ระบบกำลังส่งอีเมลขอบัญชีให้ลูกค้า'}</p>`
-    : g.state === 'wait' ? `<p class="cn-muted">อนุมัติได้ตั้งแต่ ${when(a.readyAt)}</p>`
-      : g.state === 'approve' ? `<p class="cn-muted">${g.by.length ? `อนุมัติแล้ว: ${g.by.map((p) => `${esc(p.name ?? 'ทีมงาน')} ${when(p.at)}`).join(', ')} · ขาดอีก ${missing} คน${d.owner.set ? ' หรือเจ้าของ' : ''}` : `ยังไม่มีใครอนุมัติ · ต้องการ${d.owner.set ? 'เจ้าของ หรือ' : ''} admin 2 คน`}</p>` : '';
-  const cannot = waits || g.state !== 'approve' ? '' : a.mayApprove === false ? 'คุณเป็นคนใส่บัญชีนี้แทนลูกค้า ต้องให้ admin คนอื่นอนุมัติ' : d.from ? `คุณอนุมัติได้ตั้งแต่ ${when(d.from)}` : g.mine && !d.owner.me ? 'คุณอนุมัติแล้ว' : '';
+  const a = g.account, waits = !!g.before, opened = a?.opened, [label, tone] = stateOf(g.state, waits || !!opened), many = g.items.length > 1, rows = many && !!opened && !waits;
+  const has = (state) => (waits ? undefined : g.items.find((x) => x.state === state)), toYes = has('approve'), toSend = has('transfer'), missing = 2 - (toYes?.by.length ?? 0);
+  const step = [has('account') && `<p class="cn-muted">${g.askedSteps.length ? `ส่งอีเมลขอบัญชีแล้ว ${g.askedSteps.length} ครั้ง` : 'ระบบกำลังส่งอีเมลขอบัญชีให้ลูกค้า'}</p>`, has('wait') && `<p class="cn-muted">อนุมัติได้ตั้งแต่ ${when(a.readyAt)}</p>`,
+    toYes && `<p class="cn-muted">${toYes.by.length ? `อนุมัติแล้ว: ${toYes.by.map((p) => `${esc(p.name ?? 'ทีมงาน')} ${when(p.at)}`).join(', ')} · ขาดอีก ${missing} คน${d.owner.set ? ' หรือเจ้าของ' : ''}` : `ยังไม่มีใครอนุมัติ · ต้องการ${d.owner.set ? 'เจ้าของ หรือ' : ''} admin 2 คน`}</p>`].filter(Boolean).join('');
+  const noYes = !toYes ? '' : a.mayApprove === false ? 'คุณเป็นคนใส่บัญชีนี้แทนลูกค้า ต้องให้ admin คนอื่นอนุมัติ' : d.from ? `คุณอนุมัติได้ตั้งแต่ ${when(d.from)}` : toYes.mine && !d.owner.me ? 'คุณอนุมัติแล้ว' : '', cannot = [noYes, toSend && d.from && mayOpenFrom(d.from)].filter(Boolean).join('<br>');
   /* what may be done about it, in one row: the first of them alone stands out. The answers for an account from before are in a box of their own */
-  const acts = waits ? '' : [g.state === 'approve' && !cannot && btn('อนุมัติการโอน', 'approve', { variant: 'primary' }), g.state === 'transfer' && btn(opened ? 'เปิดเลขบัญชีอีกครั้ง' : 'เปิดเลขบัญชีไปโอน', 'open', { variant: opened ? '' : 'primary', icon: 'eye' }),
-    !opened && g.canEnter && btn('ใส่บัญชีแทนลูกค้า', 'enter'), !opened && g.canWithdraw && btn('ถอนคำขอ', 'withdraw')].filter(Boolean).join('');
-  return `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}"><div class="cn-adm__row"><span><b>${satang(sum(g.items))}</b> ${C.tag(label, tone)}<br>${g.ref ? `${refLink(g.ref)} <small class="cn-muted">${esc(g.shop ?? '')}</small>` : ''}${whyOf(g.items) ? `<br><small class="cn-muted">${whyOf(g.items)}</small>` : ''}</span>${g.since ? `<small class="cn-muted cn-mny__age">ย้ายมาเมื่อ<br>${when(g.since)}</small>` : ''}</div>
-    ${g.items.length > 1 ? `<p class="cn-muted">รวม ${g.items.length} รายการ: ${g.items.map((x) => satang(x.amount)).join(' + ')} โอนครั้งเดียว</p>` : ''}
+  const acts = [toYes && !noYes && btn('อนุมัติการโอน', 'approve', { variant: opened && many ? '' : 'primary' }), toSend && !d.from && btn(opened ? 'เปิดเลขบัญชีอีกครั้ง' : 'เปิดเลขบัญชีไปโอน', 'open', { variant: opened ? '' : 'primary', icon: 'eye' }),
+    !waits && !opened && g.canEnter && btn('ใส่บัญชีแทนลูกค้า', 'enter'), mayRefuse(g) && btn('ไม่รับบัญชีนี้', 'refuse'), !waits && !opened && g.canWithdraw && btn('ถอนคำขอ', 'withdraw')].filter(Boolean).join('');
+  return `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}"><div class="cn-adm__row"><span><b>${satang(rows ? amountOf(g.items) : sum(g.items))}</b> ${C.tag(label, tone)}<br>${g.ref ? `${refLink(g.ref)} <small class="cn-muted">${esc(g.shop ?? '')}</small>` : ''}${!rows && whyOf(g.items) ? `<br><small class="cn-muted">${whyOf(g.items)}</small>` : ''}</span>${g.since ? `<small class="cn-muted cn-mny__age">ย้ายมาเมื่อ<br>${when(g.since)}</small>` : ''}</div>
+    ${rows ? rowsHTML(g.items) : many ? `<p class="cn-muted">รวม ${g.items.length} รายการ: ${g.items.map((x) => satang(x.amount)).join(' + ')} โอนครั้งเดียว</p>` : ''}
     ${g.before ? `<div class="cn-mny__before"><b>ตอบเรื่องบัญชีเดิมก่อน</b><p>${whose(g.before)}</p>${openers(listOf(g.before.opened))}<p>ปุ่ม 3 ปุ่มนี้เป็นของ<b>บัญชีเดิม</b> ตอบแล้วจึงเปิดเลขบัญชีใหม่ได้</p>${answers(true, listOf(g.before.opened))}</div>` : ''}
     ${a ? `<p>${waits ? 'บัญชีใหม่: ' : ''}${whose(a)}</p>` : ''}${a && !a.nameMatch ? warn(`ชื่อบัญชีไม่ตรงกับชื่อผู้จองทุกตัว ผู้จองชื่อ <b>${esc(g.bookedName)}</b> เทียบก่อนอนุมัติ`) : ''}${a?.enteredBy ? `<p class="cn-muted">${esc(a.enteredBy)} ใส่แทนลูกค้า: ${esc(a.enteredReason)}</p>` : ''}
-    ${step}${opened && !waits ? `${stopHTML([g])}${openers(listOf(opened))}${answers(false, listOf(opened))}` : ''}${g.failed.length ? `<p class="cn-muted">${g.failed.map((f) => `${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}`).join('<br>')}</p>` : ''}${cannot ? `<p class="cn-muted">${cannot}</p>` : ''}${acts ? `<div class="cn-prev__acts" data-acts>${acts}</div>` : ''}</li>`;
+    ${step}${opened && !waits ? `${rows ? '' : stopHTML([g])}${openers(listOf(opened))}${answers(false, listOf(opened))}` : ''}${g.refused?.length ? `<p class="cn-muted">${g.refused.map((r) => `ไม่รับบัญชี ${when(r.at)}: ${REFUSE[r.why] ?? 'ไม่ได้บอกเหตุผล'}${r.reason ? ` · ${esc(r.reason)}` : ''}${r.by ? ` (${esc(r.by)})` : ''}`).join('<br>')}</p>` : ''}${!rows && g.failed.length ? `<p class="cn-muted">${g.failed.map((f) => `${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}`).join('<br>')}</p>` : ''}${cannot ? `<p class="cn-muted">${cannot}</p>` : ''}${acts ? `<div class="cn-prev__acts" data-acts>${acts}</div>` : ''}</li>`;
 };
 
 /* ---------- what the server asks to be sure of (409 confirm_needed): every reason, in words ---------- */
 const TWICE = ['disputed', 'refunded', 'transferred'];
 /** who wrote down that it did not go through, and when: from the openings, or null when it is not there */
 const whoFailed = async (account, sends) => { try { const { items } = await adm('/money/transfers?opened=1'); return items.filter((x) => x.account.id === account && sends.includes(x.send) && x.outcome === 'failed' && x.endedAt).sort((a, b) => new Date(b.endedAt) - new Date(a.endedAt))[0] ?? null; } catch { return null; } };
-/** said in red with words of their own, and not as one that they may have twice: the words are the server's (TRANSFER_WHY), or these until it has them */
-const RED = { not_received: '' };
-const wordOf = (w) => TRANSFER_WHY[w] || RED[w] || '';
+/** said in red with words of their own, and not as one that they may have twice: the words are the server's (TRANSFER_WHY) */
+const RED = ['not_received', 'account_refused', 'slip_used'];
+const wordOf = (w) => TRANSFER_WHY[w] || '';
 /** what is asked: every reason once. The money may have gone twice, and what stands in red on its own, are both said when both are so */
 export const sureHTML = (why, failed = null) => {
-  const list = why.filter((w) => !(w in RED) || !wordOf(w)), red = why.filter((w) => w in RED && wordOf(w));
+  const list = why.filter((w) => !RED.includes(w) || !wordOf(w)), red = why.filter((w) => RED.includes(w) && wordOf(w));
   return `${list.length ? `<p>รายการนี้เปลี่ยนไปจากตอนเปิดเลขบัญชี</p><ul class="cn-mny__why">${list.map((w) => `<li data-why="${esc(w)}">${esc(wordOf(w) || 'เปลี่ยนไปด้วยเหตุที่หน้านี้ยังไม่รู้จัก แจ้งผู้พัฒนาก่อนบันทึก')}${w === 'said_failed' && failed ? ` โดย ${esc(failed.endedBy ?? 'ทีมงาน')} เมื่อ ${when(failed.endedAt)}` : ''}</li>`).join('')}</ul>` : ''}
-      ${why.some((w) => TWICE.includes(w)) ? warn('<b>ลูกค้าอาจได้เงินสองครั้ง</b> บันทึกแล้วรายการนี้จะขึ้นให้ติดตามขอเงินคืน', 'is-bad') : ''}${red.map((w) => warn(`<b data-why="${esc(w)}">${esc(wordOf(w))}</b>`, 'is-bad')).join('')}<p>เงินออกจากธนาคารไปแล้วจริงใช่ไหม ถ้าใช่ บันทึกได้ และ admin ทุกคนจะได้อีเมล</p>`;
+      ${why.some((w) => TWICE.includes(w)) ? warn('<b>ลูกค้าอาจได้เงินสองครั้ง หรือได้เกินบางส่วน</b> บันทึกแล้วยอดที่เกินจะขึ้นให้ติดตามขอเงินคืน', 'is-bad') : ''}${red.map((w) => warn(`<b data-why="${esc(w)}">${esc(wordOf(w))}</b>`, 'is-bad')).join('')}<p>เงินออกจากธนาคารไปแล้วจริงใช่ไหม ถ้าใช่ บันทึกได้ และ admin ทุกคนจะได้อีเมล</p>`;
 };
 /** why: what they are shown → that very list when they say yes to it, or null */
 const sureOf = (why, failed) => new Promise((resolve) => {
@@ -117,27 +159,29 @@ const record = (body, file, seen) => sendAsked(({ others: o, confirmed }) => {
 /** the list is not as it was: it is read again, and said */
 const STALE = ['items_changed', 'answer_first'];
 const local = (d) => { const t = new Date(new Date(d).getTime() + 7 * 36e5).toISOString(); return t.slice(0, 16); };
-/** of several, those that are stopped are put in by hand */
-export const startOut = (items) => { const way = (x) => !x.state || ON_THE_WAY.includes(x.state); return items.some(way) ? items.filter((x) => !way(x)).map((x) => x.send) : []; };
-const doneBox = (items, account, seen = null) => new Promise((resolve, reject) => {
+/** of several, what is not in it before anybody chooses: all but what waits to be transferred · ticked: what the server gave to be transferred with the number */
+export const startOut = (items, ticked = null) => (items.length < 2 ? [] : items.filter((x) => (ticked ? !ticked.includes(x.send) : x.state !== 'transfer')).map((x) => x.send));
+/** those that are not in this transfer: still to be answered, said before it is written down and after */
+export const leftSay = (left) => (left.length ? `อีก ${left.length} รายการ ${satang(sum(left))} ยังรอบอกผล` : '');
+const doneBox = (items, account, seen = null, ticked = null) => new Promise((resolve, reject) => {
   let failed = null;
-  const many = items.length > 1, out = new Set(startOut(items)); let did = false; const inIt = () => items.filter((x) => !out.has(x.send));
+  const many = items.length > 1, out = new Set(startOut(items, ticked)); let did = false; const inIt = () => items.filter((x) => !out.has(x.send)), rest = () => items.filter((x) => out.has(x.send)), restSay = () => (rest().length ? `ไม่ได้เลือก: ${leftSay(rest())} บันทึกแล้วต้องกลับมาตอบ` : '');
   modal({ title: 'บันทึกว่าโอนแล้ว',
-    body: C.raw(`${kv([['บัญชีที่โอนเข้า', whose(account)], ['ยอดที่โอนครั้งนี้', `<b data-total>${satang(sum(inIt()))}</b>`]])}${many ? `<div class="cn-mny__in"><p class="cn-muted">การโอนครั้งนี้รวมรายการไหนบ้าง</p>${items.map((x) => `<label class="cn-bkact__agree">${C.chk(!out.has(x.send), `รวม ${satang(x.amount)}`, `data-in="${esc(x.send)}"`)}<span>${satang(x.amount)}${STATE[x.state] && !ON_THE_WAY.includes(x.state) ? ` <small class="cn-muted">${STATE[x.state][0]}</small>` : ''}</span></label>`).join('')}</div>` : ''}<form class="cn-mny__form" novalidate>
+    body: C.raw(`${kv([['บัญชีที่โอนเข้า', whose(account)], ['ยอดที่โอนครั้งนี้', `<b data-total>${satang(sum(inIt()))}</b>`]])}${many ? `<div class="cn-mny__in"><p class="cn-muted">การโอนครั้งนี้รวมรายการไหนบ้าง</p>${items.map((x) => `<label class="cn-bkact__agree">${C.chk(!out.has(x.send), `รวม ${satang(x.amount)}`, `data-in="${esc(x.send)}"`)}<span>${satang(x.amount)}${STATE[x.state] && !ON_THE_WAY.includes(x.state) ? ` <small class="cn-muted">${STATE[x.state][0]}</small>` : ''}</span></label>`).join('')}<p class="cn-muted" data-rest role="status">${restSay()}</p></div>` : ''}<form class="cn-mny__form" novalidate>
       <label class="gk-field"><span>เลขอ้างอิงจากธนาคาร</span><input class="gk-input cn-mono" name="ref" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
       <label class="gk-field"><span>โอนเมื่อ (เวลาไทย)</span><input class="gk-input" name="at" type="datetime-local" max="${local(Date.now() + 6e4)}" value="${local(Date.now())}"></label>
       <label class="gk-field"><span>สลิป (PDF, JPG หรือ PNG)</span><input class="gk-input" name="file" type="file" accept="application/pdf,image/jpeg,image/png"></label>
       <label class="gk-field"><span>หมายเหตุ (อยู่ในประวัติการแก้ไข)</span><textarea class="gk-input" name="why" rows="2" maxlength="300" placeholder="เช่น โอนจากบัญชีบริษัทแล้ว"></textarea></label><p class="cn-bad" role="alert" data-err hidden></p></form>`),
-    foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('บันทึกว่าโอนแล้ว', { variant: 'primary', attrs: 'data-ok' })}`),
+    foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('บันทึกว่าโอนแล้ว', { variant: 'primary', attrs: `data-ok${inIt().length ? '' : ' disabled'}` })}`),
     onMount: (box, close) => {
       const f = box.querySelector('form'), { ref, at: time, file, why } = f.elements, ok = box.querySelector('[data-ok]'), err = box.querySelector('[data-err]'); f.addEventListener('submit', (e) => e.preventDefault()); f.addEventListener('input', (e) => { e.target.setCustomValidity(''); err.hidden = true; });
-      if (many) C.bindChecks(box, (b, on) => { if (on) out.delete(b.dataset.in); else out.add(b.dataset.in); box.querySelector('[data-total]').textContent = satang(sum(inIt())); ok.disabled = !inIt().length; });
+      if (many) C.bindChecks(box, (b, on) => { if (on) out.delete(b.dataset.in); else out.add(b.dataset.in); box.querySelector('[data-total]').textContent = satang(sum(inIt())); box.querySelector('[data-rest]').textContent = restSay(); ok.disabled = !inIt().length; });
       const no = (el, say) => { el.setCustomValidity(say); el.reportValidity(); return true; };
       ok.addEventListener('click', async () => {
         if (ok.disabled) return; const bank = ref.value.replace(/\s/g, '').toUpperCase(), reason = why.value.trim();
         if ((!/^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$/.test(bank) && no(ref, 'ใส่เลขอ้างอิงตามสลิป')) || (!time.value && no(time, 'ใส่เวลาที่โอน')) || (!file.files[0] && no(file, 'แนบสลิปก่อนบันทึก')) || (reason.length < 5 && no(why, 'อย่างน้อย 5 ตัวอักษร'))) return;
         ok.disabled = true; ok.classList.add('gk-is-busy');
-        try { const r = await record({ items: inIt().map((x) => ({ send: x.send, amount: Number(x.amount) })), total: sum(inIt()), account: account.id, bankRef: bank, at: `${time.value}:00+07:00`, reason }, file.files[0], seen); if (r) { did = true; toast('บันทึกว่าโอนแล้ว ลูกค้าจะได้อีเมล', { icon: 'check' }); close(); } }
+        try { const r = await record({ items: inIt().map((x) => ({ send: x.send, amount: Number(x.amount) })), total: sum(inIt()), account: account.id, bankRef: bank, at: `${time.value}:00+07:00`, reason }, file.files[0], seen); if (r) { did = true; toast(`บันทึกว่าโอนแล้ว ลูกค้าจะได้อีเมล${rest().length ? ` · ${leftSay(rest())}` : ''}`, { icon: 'check' }); close(); } }
         catch (e) { if (STALE.includes(e.code)) { failed = e; close(); return; } err.textContent = problem(e); err.hidden = false; }
         ok.disabled = false; ok.classList.remove('gk-is-busy');
       });
@@ -147,6 +191,8 @@ const doneBox = (items, account, seen = null) => new Promise((resolve, reject) =
 /** what one of these two answers is of: every refund that they have this account open for, or that anybody has when they have none (transfers.js). Each once */
 export const answeredBy = (rows, account) => { const l = rows.filter((x) => !x.outcome && x.account.id === account), mine = l.filter((x) => x.opened.mine), out = new Map(); for (const x of mine.length ? mine : l) if (!out.has(x.send)) out.set(x.send, x); return [...out.values()]; };
 /** all of them, each with its amount, before it is said of all */
+/** what may be written down of an account: every refund that anybody has it open for, as it is now. Each once */
+export const openOf = (rows, account) => { const out = new Map(); for (const x of rows) if (!x.outcome && x.account.id === account && !out.has(x.send)) out.set(x.send, x); return [...out.values()]; };
 export const answeredHTML = (l) => (l.length > 1 ? `<div class="cn-mny__in"><p>คำตอบนี้นับทั้ง ${l.length} รายการที่เปิดเลขไว้กับบัญชีนี้</p><ul class="cn-mny__why">${l.map((x) => `<li><b>${satang(x.amount)}</b>${STATE[x.state] && !ON_THE_WAY.includes(x.state) ? ` <small class="cn-muted">${STATE[x.state][0]}</small>` : ''}</li>`).join('')}</ul></div>` : '');
 /** the bank would not take it, it was not done, or (transfer: the one) its money came back: with why → true when it was written down */
 const say = async (kind, items, account, transfer = null, seen = null) => {
@@ -166,38 +212,63 @@ const say = async (kind, items, account, transfer = null, seen = null) => {
 export const saysHowMuch = (x) => Array.isArray(x?.items) && x.items.length > 0 && x.items.every((i) => i?.send && Number.isInteger(i.amount) && i.amount > 0) && sum(x.items) === x.total;
 /** what is not to be transferred with it (apart): in red, each with why. Not said: that it is not */
 export const apartHTML = (l) => (!Array.isArray(l) ? warn('โหลดรายการที่คุณเปิดค้างไว้ไม่สำเร็จ ยอดข้างบนถูกต้อง ดูรายการที่เหลือในแท็บรอบอกผล') : !l.length ? ''
-  : warn(`<b>อย่าโอนรายการนี้</b><ul class="cn-mny__why">${l.map((x) => `<li data-apart><b>${satang(x.amount)}</b>${x.ref ? ` <span class="cn-mono">${esc(x.ref)}</span>` : ''} ${esc(STOP[x.state] ?? (x.why || !STATE[x.state] || ON_THE_WAY.includes(x.state) ? problem({ code: 'refund_stopped', body: { items: [x] } }) : STATE[x.state][0]))}</li>`).join('')}</ul>คุณเปิดเลขไว้ก่อนหน้านี้ จึงยังต้องบอกผล`, 'is-bad'));
-/** x: the server's answer: the number, and with it the amount and the refunds that it is for (items, total) */
-export const numberHTML = (x) => `<div data-number>${kv([['ธนาคาร', esc(x.bank)], ['ชื่อบัญชี', `${esc(x.name)}<strong class="cn-mny__check">เทียบชื่อที่แอปธนาคารแสดงกับชื่อนี้ก่อนกดยืนยัน ไม่ตรงอย่าโอน</strong>`], ['เลขบัญชี', `<b class="cn-mono cn-mny__no">${esc(x.number)}</b>`], x.swift && ['SWIFT', `<span class="cn-mono">${esc(x.swift)}</span>`], x.address && ['ที่อยู่', esc(x.address)], x.country && x.country !== 'TH' && ['ประเทศ', esc(x.country)],
-    ['ยอดที่ต้องโอน', `<b data-pay>${satang(x.total)}</b>${x.items.length > 1 ? ` <small class="cn-muted">รวม ${x.items.length} รายการ: ${x.items.map((i) => satang(i.amount)).join(' + ')}</small>` : ''}`]])}</div>${apartHTML(x.apart)}
-      <p class="cn-muted">โอนเสร็จแล้วกลับมาตอบที่นี่ ปิดกล่องนี้แล้วเลขบัญชีหายไป เปิดใหม่ได้และอยู่ในประวัติทุกครั้ง</p>`;
-/** the whole number, in this box alone → what they say became of it, or null: closed with no answer yet */
-const numberBox = (x) => new Promise((resolve) => {
-  let out = null;
-  modal({ title: `โอน ${satang(x.total)}`, body: C.raw(numberHTML(x)),
+  : warn(`<b>อย่าโอนรายการนี้</b><ul class="cn-mny__why">${l.map((x) => `<li data-apart><b>${satang(x.amount)}</b>${x.ref ? ` <span class="cn-mono">${esc(x.ref)}</span>` : ''} ${esc(notNow(x))}</li>`).join('')}</ul>คุณเปิดเลขไว้ก่อนหน้านี้ จึงยังต้องบอกผล`, 'is-bad'));
+/** how long a number is shown, since it was asked for */
+export const SHOWN = 10 * 60_000;
+/** a moment, by two clocks: one may be put back, and the other may stand still while the computer sleeps. What has passed is the more of the two */
+const moment = () => ({ at: Date.now(), tick: performance.now() }), passed = (since, now) => Math.max(now.at - since.at, now.tick - since.tick);
+/** shown for so long and no longer. Looked at every second, and as soon as the page is seen again: out of sight it is not on the page at all, so that nothing of it is seen before the time is.
+    show(), hide(): it is, or is not, on the page · over(): the time is up, once → { end }: the box is closed */
+export function lasting({ since, show, hide, over, ms = SHOWN, now = moment, page = document, win = window, wait = setTimeout, drop = clearTimeout }) {
+  let timer = null, on = null, ended = false;
+  const end = () => { ended = true; drop(timer); page.removeEventListener('visibilitychange', look); for (const k of ['focus', 'pageshow']) win.removeEventListener(k, look); };
+  function look() {
+    if (ended) return; drop(timer); const left = ms - passed(since, now()); if (left <= 0) { end(); over(); return; }
+    if (on !== !page.hidden) { on = !page.hidden; (on ? show : hide)(); } timer = wait(look, Math.min(1000, left));
+  }
+  page.addEventListener('visibilitychange', look); for (const k of ['focus', 'pageshow']) win.addEventListener(k, look); look();
+  return { end };
+}
+/** x: the server's answer: the number, and with it the amount and the refunds that it is for (items, total) · as: 'shown', 'hidden' while the page is out of sight, or 'over' when its time is up */
+export const numberHTML = (x, as = 'shown') => { const on = as === 'shown'; return `<div data-number="${as}">${as === 'over' ? warn('<b>หมดเวลาแสดงเลขบัญชี</b> เลขซ่อนเมื่อครบ 10 นาที ยังไม่ได้โอนให้เปิดเลขใหม่ โอนแล้วบอกผลได้เลย') : ''}${kv([['ธนาคาร', esc(x.bank)], ['ชื่อบัญชี', `${esc(x.name)}${as === 'over' ? '' : '<strong class="cn-mny__check">เทียบชื่อที่แอปธนาคารแสดงกับชื่อนี้ก่อนกดยืนยัน ไม่ตรงอย่าโอน</strong>'}`], as !== 'over' && ['เลขบัญชี', on ? `<b class="cn-mono cn-mny__no">${esc(x.number)}</b>` : 'ซ่อนอยู่'], on && x.swift && ['SWIFT', `<span class="cn-mono">${esc(x.swift)}</span>`], on && x.address && ['ที่อยู่', esc(x.address)], x.country && x.country !== 'TH' && ['ประเทศ', esc(x.country)],
+    [as === 'over' ? 'ยอดของครั้งนี้' : 'ยอดที่ต้องโอน', `<b data-pay>${satang(x.total)}</b>${x.items.length > 1 ? ` <small class="cn-muted">รวม ${x.items.length} รายการ: ${x.items.map((i) => satang(i.amount)).join(' + ')}</small>` : ''}`]])}</div>${apartHTML(x.apart)}
+      <p class="cn-muted">${as === 'over' ? 'การเปิดเลขทุกครั้งอยู่ในประวัติ' : 'โอนเสร็จแล้วกลับมาตอบที่นี่ ปิดกล่องนี้หรือครบ 10 นาทีหลังกดขอ เลขบัญชีหายไป เปิดใหม่ได้และอยู่ในประวัติทุกครั้ง'}</p>`; };
+/** nothing of the number is left in what the server gave; what it was for stays */
+export const forget = (x) => { x.number = x.swift = x.address = null; };
+/** the whole number, in this box alone, for ten minutes since it was asked for → what they say became of it, 'open': they want it anew, or null: closed with no answer yet */
+const numberBox = (x, since) => new Promise((resolve) => {
+  let out = null, time = null;
+  modal({ title: `โอน ${satang(x.total)}`, body: C.raw('<div data-numberbox></div>'),
     foot: C.raw(`${C.btn('ยังไม่ได้โอน', { attrs: 'data-say="not-sent"' })}${C.btn('โอนไม่สำเร็จ', { attrs: 'data-say="failed"' })}${C.btn('โอนแล้ว', { variant: 'primary', attrs: 'data-say="done"' })}`),
-    onMount: (box, close) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) { out = b.dataset.say; close(); } }), onClose: () => { resolve(out); } });
+    onMount: (box, close) => {
+      const at = box.querySelector('[data-numberbox]'), put = (as) => { at.innerHTML = numberHTML(x, as); };
+      time = lasting({ since, show: () => put('shown'), hide: () => put('hidden'), over: () => { forget(x); put('over'); at.insertAdjacentHTML('beforeend', `<div class="cn-prev__acts">${C.btn('เปิดเลขบัญชีใหม่', { size: 'sm', icon: 'eye', attrs: 'data-say="open"' })}</div>`); } });
+      box.addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) { out = b.dataset.say; close(); } });
+    }, onClose: () => { time?.end(); forget(x); resolve(out); } });
 });
 /* ---------- the number is asked for ---------- */
+const EARLY = ['approver_too_new', 'approver_waits', 'owner_waits'];
 /** what became of asking for it, from the server's refusal: `busy` another has it open, and it may be opened all the same · `again` nothing has happened, it may be asked for once more · `stopped` not to be
-    transferred now · `odd` a number that does not say what is to be transferred, and is not shown · `unsure` no answer came: it may be open or not, and is never asked for again by itself · `quiet` they did not confirm who they are · else `refused` */
-export const openedAs = (e) => (e?.code === 'reauth_cancelled' ? 'quiet' : e?.code === 'being_transferred' ? 'busy' : e?.code === 'provider_no_answer' ? 'again' : e?.code === 'refund_stopped' ? 'stopped' : e?.code === 'no_amount' ? 'odd' : !e?.code || /^http_5/.test(e.code) ? 'unsure' : 'refused');
+    transferred now · `early` they may not open one yet · `odd` a number that does not say what is to be transferred, and is not shown · `unsure` no answer came: it may be open or not, and is never asked for again by itself · `quiet` they did not confirm who they are · else `refused` */
+export const openedAs = (e) => (e?.code === 'reauth_cancelled' ? 'quiet' : e?.code === 'being_transferred' ? 'busy' : e?.code === 'provider_no_answer' ? 'again' : e?.code === 'refund_stopped' ? 'stopped' : EARLY.includes(e?.code) ? 'early' : e?.code === 'no_amount' ? 'odd' : !e?.code || /^http_5/.test(e.code) ? 'unsure' : 'refused');
 /** which of them are stopped, each with why, when there is more than one in the transfer. The words are the server's own (error-words.js) */
 export const stoppedHTML = (e, many) => { const l = e.body?.items ?? []; return many && l.length ? `<ul class="cn-mny__why">${l.map((x) => `<li><b>${satang(x.amount)}</b> ${esc(problem({ ...e, code: e.code, body: { ...e.body, items: [x] } }))}</li>`).join('')}</ul>` : esc(problem(e)); };
+/** they may not open a number yet: from when, as the server says it */
+export const earlyHTML = (e) => `<b>${esc(mayOpenFrom(e.body?.from))}</b> ให้ admin คนอื่นเปิดเลขแทนได้ เลขที่คุณเปิดไว้ก่อนแล้วยังบอกผลได้`;
 const inHand = new Set();   // the accounts that are being asked for: once at a time, also when the box was closed meanwhile
 /** asking for one number, without the box around it. send(again) → the number · show(as, e): what the box says now · done({ x } | { error } | {}): the box is over · still(): the page is there · reload(): the list
     is read again. Pressed while it is on its way: nothing. Left meanwhile: what comes is dropped, and the list read again, for the server may have opened it. Never sent again by itself */
 export function asking({ id, send, show, done, still, reload, again = false, held = inHand }) {
   let here = true;
   return { leave() { here = false; }, async press() {
-    if (!here || held.has(id)) return; held.add(id); show('asking');
+    if (!here || held.has(id)) return; held.add(id); show('asking'); const since = moment();
     let x = null, bad = null; try { x = await send(again); if (!x?.number || !saysHowMuch(x)) { bad = x?.number ? { code: 'no_amount' } : {}; x = null; } } catch (e) { bad = e; }
     held.delete(id); if (!here || !still()) { x = null; if (here) done({}); reload(); return; }
-    if (x) { done({ x }); x = null; return; }
-    const as = openedAs(bad); if (as === 'busy') again = true; if (['stopped', 'unsure', 'odd'].includes(as)) reload(); if (as === 'refused') done({ error: bad }); else show(as, bad);
+    if (x) { done({ x, since }); x = null; return; }
+    const as = openedAs(bad); if (as === 'busy') again = true; if (['stopped', 'early', 'unsure', 'odd'].includes(as)) reload(); if (as === 'refused') done({ error: bad }); else show(as, bad);
   } };
 }
-/** one box from the question to the number: the server asks the provider before it gives it, for up to 12 seconds. first: what is asked before anything is sent, null: nothing → { x }, { error } to be told of
+/** one box from the question to the number: the server asks the provider before it gives it, for up to 12 seconds. first: what is asked before anything is sent, null: nothing → { x, since: when it was asked for }, { error } to be told of
     outside, or {} */
 const askNumber = (g, first, { still, reload }) => new Promise((resolve) => {
   const id = g.account.id; let out = {}, ask = null;
@@ -207,6 +278,7 @@ const askNumber = (g, first, { still, reload }) => new Promise((resolve) => {
       const ok = box.querySelector('[data-ok]'), now = box.querySelector('[data-now]'), word = (t) => { (ok.querySelector('span') ?? ok).textContent = t; };
       const SAY = { asking: () => '<p class="cn-loading">กำลังถามผู้ให้บริการว่ายังต้องโอนรายการนี้อยู่ไหม</p>', quiet: () => '', busy: (e) => { box.querySelector('[data-asknumber]').innerHTML = busyHTML([{ by: e.body?.by, at: e.body?.at }]); word('ถามแล้ว เปิดเลขบัญชี'); ok.classList.replace('gk-btn--primary', 'gk-btn--danger'); return ''; },
         again: (e) => { word('ลองใหม่'); return warn(esc(problem(e))); }, stopped: (e) => { ok.hidden = true; return warn(stoppedHTML(e, g.items.length > 1), 'is-bad'); },
+        early: (e) => { ok.hidden = true; return warn(earlyHTML(e)); },
         odd: () => { ok.hidden = true; return warn('<b>ยังโอนไม่ได้</b> ระบบไม่ได้บอกยอดที่ต้องโอนมาครบ จึงไม่แสดงเลขบัญชี โหลดรายการใหม่ให้แล้ว เปิดเลขอีกครั้ง'); },
         unsure: () => { ok.hidden = true; return warn('<b>ไม่รู้ว่าเปิดเลขบัญชีได้หรือยัง</b> การเชื่อมต่อขาดก่อนได้คำตอบ โหลดรายการใหม่ให้แล้ว ถ้าขึ้นว่าคุณเปิดเลขไว้ ให้เปิดอีกครั้งหรือบอกผล'); } };
       ask = asking({ id, still, reload, again: !!first?.again, send: (sure) => adm(`/money/payout-accounts/${id}/open`, { method: 'POST', body: sure ? { again: true } : {} }), done: (o) => { out = o; close(); },
@@ -221,20 +293,24 @@ async function openNumber(g, page) {
   const now = g.account.opened, others = listOf(now).filter((o) => !o.mine);
   const first = others.length ? { title: 'คนอื่นอาจกำลังโอนอยู่', html: busyHTML(others), ok: 'ถามแล้ว เปิดเลขบัญชี', danger: true, again: !now.mine } : now ? null
     : { html: `<p>${whose(g.account)}</p><p class="cn-muted">ยอดที่ต้องโอนแสดงพร้อมเลขบัญชี · เปิดแล้วลูกค้าเปลี่ยนบัญชีไม่ได้ 1 ชั่วโมง โอนเสร็จแล้วต้องกลับมาบอกผล · การเปิดทุกครั้งอยู่ในประวัติ</p>`, ok: 'เปิดเลขบัญชี' };
-  let { x = null, error } = await askNumber(g, first, page); if (error) throw error; if (!x) return false;
-  const { items, apart } = x, said = await numberBox(x); x = null;   // gone with the box
-  if (said === 'done') await doneBox(items, g.account); else if (said) await say(said, [...items, ...(apart ?? [])], g.account);
+  const { x = null, since, error } = await askNumber(g, first, page); if (error) throw error; if (!x) return false;
+  const { items } = x, apart = x.apart ?? [], said = await numberBox(x, since);   // the number is gone with the box
+  /* the time was up: asked for once more, by the same way */
+  if (said === 'open') { await openNumber({ ...g, account: { ...g.account, opened: { by: null, at: new Date().toISOString(), mine: true, others: others.map(({ by, at: when }) => ({ by, at: when })) } } }, page); return true; }
+  if (said === 'done') await doneBox([...items, ...apart], g.account, null, items.map((i) => i.send)); else if (said) await say(said, [...items, ...apart], g.account);
   return true;
 }
 /** does it → true when the list is to be read again */
 async function act(kind, g, d, old, anchor, page) {
   const account = old ? g.before : g.account;
-  if (kind === 'approve') return approveMoney({ rows: g.items.map((x) => ({ id: x.send, amount: Number(x.amount), ref: x.ref, reason: x.because, account: x.account.id, to: whose(x.account) })), owner: d.owner.me, anchor, page: 'hand', size: d.size, busy: () => history.replaceState(history.state, '', '#/refunds?show=hand') });
+  if (kind === 'approve') return approveMoney({ rows: g.items.filter((x) => x.state === 'approve').map((x) => ({ id: x.send, amount: Number(x.amount), ref: x.ref, reason: x.because, account: x.account.id, to: whose(x.account) })), owner: d.owner.me, anchor, page: 'hand', size: d.size, busy: () => history.replaceState(history.state, '', '#/refunds?show=hand') });
   if (kind === 'open') return openNumber(g, page);
   /* open with others and not with them: they are asked first, before anything is filled in */
   const open = g.outcome ? [] : old ? listOf(g.before.opened) : Array.isArray(g.by) && g.opened ? g.by : listOf(g.account?.opened); let seen = null;
   if (ASKED[kind] && open.length && !open.some((o) => o.mine)) { seen = await askFor(kind, open); if (!seen) return false; }
-  if (kind === 'done') return doneBox(g.items, account, seen);
+  if (kind === 'done' && g.outcome) return doneBox(g.items, account, seen);
+  if (kind === 'done') { const items = openOf((await adm('/money/transfers?opened=1')).items, account.id); if (!items.length) { toast('ตอบไปแล้ว', { icon: 'check' }); return true; } return doneBox(items, account, seen); }
+  if (kind === 'refuse') return refuseBox(g, ofAccount(d.items, account.id));
   if (kind === 'withdraw') return withdraw({ ...g.items[0], id: g.send }, true);
   if (kind === 'enter') { openPayout({ id: g.ref, guest: { first: g.bookedName, last: '' }, payout: { amount: sum(g.items) / 100, account: null } }, anchor, async () => { document.dispatchEvent(new CustomEvent('cn-hand')); }, { to: `/admin/money/transfers/${g.send}/account`, why: 'รู้ได้อย่างไรว่าเป็นลูกค้าคนนี้', accept: 'ลูกค้ายอมรับให้คืนเงินเข้าบัญชีนี้แทนช่องทางที่จ่าย' }); return false; }
   return say(kind, g.items, account, null, seen);
@@ -243,8 +319,26 @@ async function act(kind, g, d, old, anchor, page) {
 const slip = async (id) => { const r = await fetch(`/api/admin/money/transfers/slips/${encodeURIComponent(id)}`, { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) throw Object.assign(new Error('slip'), { code: (await r.json().catch(() => null))?.error }); const url = URL.createObjectURL(await r.blob()), pdf = r.headers.get('content-type') === 'application/pdf';
   if (pdf) { const a = document.createElement('a'); a.href = url; a.download = 'slip.pdf'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000); return; }
   modal({ title: 'สลิปการโอน', body: C.raw(`<img class="cn-mny__slip" src="${url}" alt="สลิปการโอน">`), onClose: () => URL.revokeObjectURL(url) }); };
-const twiceHTML = (x) => `<li class="gk-card cn-adm__item" data-twice="${esc(x.transfer)}"><div class="cn-adm__row"><span><b>${satang(x.amount)}</b> ${C.tag('อาจได้เงินสองครั้ง', 'bad')}<br>${x.ref ? `${refLink(x.ref)} <small class="cn-muted">${esc(x.shop ?? '')}</small>` : ''}</span></div>
-    <p>เราโอนไปเมื่อ ${when(x.at)} แล้วผู้ให้บริการแจ้งเมื่อ ${when(x.heardAt)} ว่าคืนสำเร็จด้วย ติดต่อลูกค้าขอเงินคืน 1 ทาง</p><div class="cn-prev__acts">${btn('จบเรื่อง', 'twice')}</div></li>`;
+/** what they have beyond what was owed (amount, 0168): a part of what was transferred, all of it, or more. Asked back is that amount and no other · transferred: the transfer itself, when the server says it */
+export const twiceHTML = (x) => {
+  const over = Number(x.amount), sent = Number(x.transferred) || 0, part = over < sent, we = `เราโอนไป${sent ? ` ${satang(sent)}` : ''} เมื่อ ${when(x.at)}`, heard = when(x.heardAt);
+  const how = part ? `${we} แล้วผู้ให้บริการแจ้งเมื่อ ${heard} ว่าการคืน ${satang(over)} ที่เคยไม่ผ่านกลับสำเร็จ ติดต่อลูกค้าขอคืนเฉพาะ <b>${satang(over)}</b>`
+    : sent && over > sent ? `${we} แล้วพบตั้งแต่ ${heard} ว่าลูกค้าได้ทางอื่นด้วยมากกว่า 1 ยอด รวมที่เกิน ${satang(over)} ติดต่อลูกค้าขอคืน <b>${satang(over)}</b>`
+      : `${we} แล้วผู้ให้บริการแจ้งเมื่อ ${heard} ว่าคืนสำเร็จด้วย ติดต่อลูกค้าขอคืน <b>${satang(over)}</b>`;
+  return `<li class="gk-card cn-adm__item" data-twice="${esc(x.transfer)}"><div class="cn-adm__row"><span><b>${satang(over)}</b> ${C.tag(part ? 'อาจได้เงินเกินบางส่วน' : 'อาจได้เงินสองครั้ง', 'bad')}<br>${x.ref ? `${refLink(x.ref)} <small class="cn-muted">${esc(x.shop ?? '')}</small>` : ''}</span></div>
+    <p>${how}</p><div class="cn-prev__acts">${btn('จบเรื่อง', 'twice')}</div></li>`;
+};
+/** it is over: of how much, in the box that asks why */
+export const overHTML = (x) => `${kv([x.ref && ['การจอง', `<span class="cn-mono">${esc(x.ref)}</span>`], ['ยอดที่ต้องขอคืน', `<b>${satang(x.amount)}</b>`]])}<p class="cn-muted">ไม่มีเงินขยับ กดเมื่อได้เงิน ${satang(x.amount)} คืนจากลูกค้าหรือตกลงกันแล้ว</p>`;
+/** it is over, of the amount that was shown and no other (409 items_changed: nothing is, and it is not sent again by itself) → true when the list is to be read again */
+export async function endTwice(x, { ask, send, say }) {
+  const reason = await ask(x); if (!reason) return false;
+  try { await send({ amount: Number(x.amount), reason }); say('จบเรื่องแล้ว', { icon: 'check' }); } catch (e) {
+    if (e.code === 'items_changed') say('ยอดที่เกินเปลี่ยนไปแล้ว ยังไม่ได้จบเรื่อง โหลดรายการใหม่ให้แล้ว ตรวจยอดอีกครั้ง', { warn: true }); else if (e.code === 'not_waiting') say('เรื่องนี้จบไปแล้ว', { icon: 'check' }); else throw e;
+  }
+  return true;
+}
+export const twiceTitle = (l) => `ลูกค้าอาจได้เงินเกิน รวม ${satang(sum(l))}`;
 const doneHTML = (x) => `<li class="gk-card cn-adm__item" data-key="${esc(x.key)}"><div class="cn-adm__row"><span><b>${satang(x.amount)}</b> ${C.tag('โอนแล้ว', 'good')}<br>${x.ref ? `${refLink(x.ref)} <small class="cn-muted">${esc(x.shop ?? '')}</small>` : ''}</span><small class="cn-muted">${when(x.transfer.at)}</small></div>
     <p>${x.account ? whose(x.account) : ''}</p><small class="cn-muted">เลขอ้างอิง <span class="cn-mono">${esc(x.transfer.bankRef)}</span> · บันทึกโดย ${esc(x.transfer.by ?? 'ทีมงาน')}${Number(x.transfer.total) > Number(x.amount) ? ` · โอนรวม ${satang(x.transfer.total)}` : ''}</small>${x.transfer.confirmed?.length ? `<p class="cn-muted">ยืนยันตอนบันทึก: ${x.transfer.confirmed.map((w) => esc(TRANSFER_WHY[w] ?? w)).join(' · ')}</p>` : ''}<div class="cn-prev__acts">${C.btn('ดูสลิป', { size: 'sm', icon: 'image', attrs: `data-slip="${esc(x.transfer.id)}"` })}${x.account ? btn('เงินเด้งกลับ', 'bounced') : ''}</div></li>`;
 
@@ -257,8 +351,8 @@ export function waiting(items) {
 }
 const headOf = (x, amount, tags) => `<div class="cn-adm__row"><span><b>${satang(amount)}</b> ${tags}<br>${x.ref ? `${refLink(x.ref)} <small class="cn-muted">${esc(x.shop ?? '')}</small>` : ''}</span>`;
 const stateTag = (x) => C.tag(...stateOf(x.state, !x.outcome));
-export const waitHTML = (g) => `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}">${headOf(g, sum(g.items), g.items.length > 1 ? C.tag(`${g.items.length} รายการ`, '') : stateTag(g))}</div>
-    ${g.items.length > 1 ? `<ul class="cn-mny__why">${g.items.map((x) => `<li>${satang(x.amount)} ${stateTag(x)}</li>`).join('')}</ul>` : ''}<p>${whose(g.account)}</p>${stopHTML(g.items)}${openers(g.by)}${answers(false, g.by)}</li>`;
+export const waitHTML = (g) => `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}">${headOf(g, amountOf(g.items), g.items.length > 1 ? C.tag(`${g.items.length} รายการ`, '') : stateTag(g))}</div>
+    ${g.items.length > 1 ? rowsHTML(g.items) : ''}<p>${whose(g.account)}</p>${g.items.length > 1 ? '' : stopHTML(g.items)}${openers(g.by)}${answers(false, g.by)}</li>`;
 export const saidHTML = (x) => `<li class="gk-card cn-adm__item" data-key="${esc(x.key)}">${headOf(x, x.amount, C.tag(...(x.bounced ? BOUNCED : OUTCOME[x.outcome])))}<small class="cn-muted cn-mny__age">${when(x.endedAt)}</small></div>
     <p>${whose(x.account)}</p><small class="cn-muted">${x.opened.mine ? 'คุณ' : esc(x.opened.by ?? 'ทีมงาน')}เปิดเลขเมื่อ ${when(x.opened.at)} · ${esc(x.endedBy ?? 'ทีมงาน')} บอกผล${x.reason ? `: ${esc(x.reason)}` : ''}${x.bounced ? ` · เงินเด้งกลับเมื่อ ${when(x.bounced.at)}${x.bounced.reason ? `: ${esc(x.bounced.reason)}` : ''}` : ''} · ตอนนี้: ${STATE[x.state]?.[0] ?? 'ต้องให้คนตรวจ'}</small>
     ${x.outcome === 'sent' ? '' : `${STOP[x.state] ? stopHTML([x]) : ''}<div class="cn-prev__acts">${btn('ที่จริงโอนไปแล้ว', 'done')}</div>`}</li>`;
@@ -269,19 +363,19 @@ export function handTransfers(out, app, view = 'now') {
   const PATH = { now: () => `/money/transfers?limit=${size}`, opened: () => '/money/transfers?opened=1', done: () => '/money/transfers?done=1' }, SHOWN = { now: 'hand', opened: 'opened', done: 'transferred' };
   const go = (v) => { view = v; size = STEP_OF; history.replaceState(history.state, '', `#/refunds?show=${SHOWN[v]}`); return load(); };
   const nowHTML = () => `${d.unanswered ? `<div class="gk-card cn-mny__yes"><span>เปิดเลขบัญชีไปแล้วยังไม่บอกผล <b>${d.unanswered.toLocaleString('th-TH')} รายการ</b></span>${C.btn('ไปบอกผล', { size: 'sm', variant: 'primary', attrs: 'data-go="opened"' })}</div>` : ''}
-      ${d.from ? warn(d.owner.me ? `วิธีเข้าของคุณเพิ่งเพิ่มหรือเพิ่งถูกล้าง อนุมัติคนเดียวได้ตั้งแต่ ${when(d.from)}` : `คุณยังอนุมัติไม่ได้จนถึง ${when(d.from)}`) : ''}
+      ${d.from ? warn(d.owner.me ? `วิธีเข้าของคุณเพิ่งเพิ่มหรือเพิ่งถูกล้าง อนุมัติคนเดียวและเปิดเลขบัญชีได้ตั้งแต่ ${when(d.from)}` : `คุณยังอนุมัติและเปิดเลขบัญชีไม่ได้จนถึง ${when(d.from)}`) : ''}
       ${groups.length ? `<ul class="cn-adm__list">${groups.map((g) => groupHTML(g, d)).join('')}</ul>${d.more ? moreHTML(d.more, 'รายการ', 'แสดงที่ค้างนานสุดก่อน') : ''}` : C.empty('check', 'ไม่มีรายการที่ต้องโอนเอง', '')}`;
   const openedHTML = () => { const w = groups.filter((g) => !g.outcome), s = groups.filter((g) => g.outcome); return `${w.length ? `<ul class="cn-adm__list" data-kind="waiting">${w.map(waitHTML).join('')}</ul>` : C.empty('check', 'บอกผลครบทุกรายการแล้ว', '')}${s.length ? `<h2 class="cn-h3">บอกผลแล้วใน 90 วัน</h2><ul class="cn-adm__list" data-kind="said">${s.map(saidHTML).join('')}</ul>` : ''}`; };
   const draw = () => {
     groups = view === 'now' ? together(d.items) : view === 'opened' ? [...waiting(d.items), ...d.items.filter((x) => x.outcome).map((x, i) => ({ ...x, key: `said-${i}`, items: [x] }))] : d.items.map((x) => ({ ...x, key: x.send, items: [x] }));
     const count = (n) => (n ? ` ${n.toLocaleString('th-TH')}` : '');
     out.innerHTML = `<div class="cn-prev__acts cn-mny__sub">${C.seg('hand', [['now', 'รอโอน'], ['opened', `รอบอกผล${count(d.unanswered)}`], ['done', 'โอนแล้ว']], view, { size: 'sm' })}</div>
-      ${d.twice?.length ? `<h2 class="cn-h3">ลูกค้าอาจได้เงินสองครั้ง</h2><ul class="cn-adm__list">${d.twice.map(twiceHTML).join('')}</ul><h2 class="cn-h3">รายการโอน</h2>` : ''}
+      ${d.twice?.length ? `<h2 class="cn-h3">${twiceTitle(d.twice)}</h2><ul class="cn-adm__list">${d.twice.map(twiceHTML).join('')}</ul><h2 class="cn-h3">รายการโอน</h2>` : ''}
       ${view === 'now' ? nowHTML() : view === 'opened' ? openedHTML() : groups.length ? `<ul class="cn-adm__list">${groups.map(doneHTML).join('')}</ul>${groups.length >= 100 ? '<p class="cn-muted">แสดง 100 รายการล่าสุด รายการเก่ากว่านี้ค้นด้วยเลขการจอง</p>' : ''}` : C.empty('check', 'ยังไม่เคยโอนเอง', '')}`;
     C.bindSeg(out, (_, v) => go(v));
   };
   const load = async (quiet = false, anyway = false) => { const n = ++turn; let r; try { r = await adm(PATH[view]()); r.size = size; } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return false; } if (open && n === turn && !(quiet && busy && !anyway)) { d = r; tellLeft(d.unanswered, app); draw(); } return open && n === turn; };
-  const twiceDone = async (id) => { const reason = await askReason({ title: 'จบเรื่องนี้', label: 'เหตุผล (อยู่ในประวัติการแก้ไข)', body: 'ไม่มีเงินขยับ กดเมื่อได้เงินคืนจากลูกค้าหรือตกลงกันแล้ว', ok: 'จบเรื่อง', placeholder: 'เช่น ลูกค้าโอนคืนมาแล้ว' }); if (!reason) return false; await adm(`/money/transfers/twice/${id}/done`, { method: 'POST', body: { reason } }); toast('จบเรื่องแล้ว', { icon: 'check' }); return true; };
+  const twiceDone = async (id) => { const x = d.twice.find((t) => t.transfer === id); return !x || endTwice(x, { ask: (y) => askReason({ title: 'จบเรื่องนี้', label: 'เหตุผล (อยู่ในประวัติการแก้ไข)', body: C.raw(overHTML(y)), ok: 'จบเรื่อง', placeholder: 'เช่น ลูกค้าโอนคืนมาแล้ว' }), send: (body) => adm(`/money/transfers/twice/${id}/done`, { method: 'POST', body }), say: toast }); };
   /** what the server refuses, said once, and the list read again */
   const refused = async (e) => { if (e.code === 'answer_first') answerFirst(e); else toast(e.code === 'items_changed' ? 'รายการเปลี่ยนแล้ว โหลดรายการใหม่ให้แล้ว' : problem(e), { warn: true }); await load(true); };
   const click = async (e) => {

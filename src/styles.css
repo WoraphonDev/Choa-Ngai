@@ -3135,7 +3135,18 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-mny__before { padding: 12px 14px; border: 1px solid var(--gk-warn, #d08700); border-radius: 12px; display: grid; gap: 6px; }
 .cn-mny__no { font-size: 20px; letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }
 .cn-mny__why + p { margin-top: 12px; }
+.cn-mny__rows { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.cn-mny__rows > li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--gk-line); border-radius: 12px; }
+.cn-mny__rows > li.is-bad { border-color: var(--gk-bad-text); }
+.cn-mny__rows > li.is-bad p { margin: 0; color: var(--gk-bad-text); }
+[role="dialog"] :is([data-number], .cn-kv, .cn-mny__in, .cn-warnbox) + :is(p, .cn-warnbox, .cn-mny__in) { margin-top: 14px; }
+[role="dialog"] .cn-warnbox + .cn-kv { margin-top: 14px; }
 .cn-adm__row .gk-tag { height: auto; white-space: normal; text-align: start; }
+.cn-refuse { display: grid; gap: 12px; margin: 14px 0 12px; }
+.cn-refuse fieldset { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; }
+.cn-refuse legend { margin-bottom: 4px; font-weight: 700; }
+.cn-refuse__opt { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.cn-refuse__opt input { width: 18px; height: 18px; accent-color: var(--gk-accent); }
 .cn-mny__now:not(:empty) { margin-top: 12px; }
 .cn-mny__now .cn-warnbox { margin: 0; }
 .cn-mny__check { display: block; margin-top: 4px; color: var(--gk-bad-text); font-weight: 700; }
