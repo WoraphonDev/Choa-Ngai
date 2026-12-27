@@ -13,7 +13,7 @@ before(async () => { if (SKIP) return; w = await world(); R = rides(w); shop = a
 after(async () => { for (const [k, v] of Object.entries(was)) await w.set(k, v);
   /* the decisions made up here are nobody's debts: left behind, they would fill the team's list, which other files read */
   await w?.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; const ids = (await tx`select id from booking.fee_refunds where amount = ${ROOM}`).map((x) => x.id);
-    await tx`delete from pay.fee_refund_plans where fee_refund_id = any(${ids})`; 
+    await tx`delete from pay.fee_refund_plans where fee_refund_id = any(${ids})`;
     await tx`with recursive line as (select id, id as root from pay.fee_refund_sends where fee_refund_id = any(${ids}) and retry_of is null union all select s.id, l.root from line l join pay.fee_refund_sends s on s.retry_of = l.id)
       update pay.fee_refund_sends s set fee_refund_id = null, debt_id = l.root from line l where s.id = l.id`;
     await tx`delete from booking.fee_refunds where id = any(${ids})`; });
