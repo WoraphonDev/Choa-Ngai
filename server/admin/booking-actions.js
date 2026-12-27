@@ -78,7 +78,7 @@ const givenBack = async (tx, b, input) => (input.who === 'guest' || b.cancelFree
     back, moved the return time and wrote what is owed of their booking fee (never of another's) */
 async function cancelledPart(tx, b, { reason, notifyGuest, notifyShop }) {
   const fee = await feeBack(tx, b.id), back = Number(fee?.refund) || 0, extension = { days: b.rentalDays, was: b.returnAt, returnAt: b.pickAt, amount: b.totalAmount, partRef: b.refNo, removed: true };
-  await queueTeamMail(tx, 'part_added', b.rentalId, { guest: notifyGuest, shop: notifyShop, result: 'part_cancelled', cancelReason: reason, extension, guestOnly: { partRefund: back, ...(fee?.pretend && { partPretend: true }) } });
+  await queueTeamMail(tx, 'part_added', b.rentalId, { guest: notifyGuest, shop: notifyShop, result: 'part_cancelled', cancelReason: reason, extension, guestOnly: { partRefund: back, ...(Number(fee?.pretend) > 0 && { partPretend: true }), ...(Number(fee?.hand) > 0 && { partHand: Number(fee.hand) }) } });
   const first = await bookingDetail(tx, tx`b.id = ${b.rentalId}`);
   if (notifyGuest) await guestBell(tx, first, [`ยกเลิกวันที่ต่อที่ ${shownName(b)} แล้ว`, `คืนรถ ${when(b.pickAt)} · ${reason}${back ? feeWords(fee, false) : ''}`],
     [`The added days at ${shownName(b, true)} are cancelled`, `Return ${when(b.pickAt, true)}${back ? feeWords(fee, true) : ''}`]);

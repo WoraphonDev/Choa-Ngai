@@ -22,6 +22,9 @@ const PAGE = `
     leads: ['trips/1.1', 'trips/1.2', 'trips/1.3', 'trips/1.4', 'trips/9.9', 'trips/upcoming', 'trips', 'booking-payment/1.1'].map((path) => payPageFor(path, (id) => { const status = { 1.1: 'awaiting_payment', 1.2: 'payment_expired', 1.3: 'confirmed', 1.4: 'cancelled' }[id]; return status ? { id, status } : null; })),
     settled: Object.fromEntries([['confirmed'], ['part', 'confirmed', { ...part, ...half }], ['picked_up'], ['returned'], ['no_show'], ['cancelled']].map(([k, status = k, x = {}]) => [k, heldHTML(d({ ...x, status }, { status: 'paid', amount: x.bookingFee?.amount ?? 5000, paidAmount: x.bookingFee?.amount ?? 5000, linked: true }))])),
     looking: heldHTML(d({ status: 'payment_expired', feeMoney: { checking: true, returning: 0, returned: 0, held: 0 } }, { status: 'unpaid', linked: true })),
+    /* every state of a booking that was given a way to pay, while money is looked for, or a person looks at it, and once it is known that none came */
+    states: ['awaiting_payment', 'payment_expired', 'cancelled'].flatMap((status) => [{}, part].flatMap((x) => [['checking', { checking: true, returning: 0, returned: 0, held: 0 }, null], ['review', { checking: true, returning: 0, returned: 0, held: 0 }, { review: true }], ['review, not said by the booking', null, { review: true }], ['known', null, null]]
+      .map(([how, feeMoney, facts]) => ({ how, status, part: !!x.partOf, html: heldHTML(d({ ...x, status, feeMoney }, { status: status === 'awaiting_payment' ? 'awaiting' : 'unpaid', linked: true }), { facts, phase: status !== 'awaiting_payment' ? null : facts?.review ? 'review' : 'checking' }) })))),
     titles: [titleOf(d()), titleOf(d(), true), titleOf(d({ status: 'confirmed' })), titleOf(d({ status: 'payment_expired' }))] };
   await vite.close(); process.stdout.write('\\n' + JSON.stringify(out), () => process.exit(0));`;
 let at = {};
@@ -67,6 +70,12 @@ test('money that is going back, or was sent, is the first thing on the page what
 });
 test('"confirmed, the PIN is in your email" is said until the bikes are picked up, not after', () => {
   for (const [k, html] of Object.entries(at.settled)) { const said = /ยืนยันการจองแล้ว|จองวันที่ต่อเพิ่มแล้ว|PIN/.test(html); assert.equal(said, ['confirmed', 'part'].includes(k), k); }
+});
+test('while money is looked for or looked at, no way to the shop or to the search, where they would pay again; back by itself when none came', () => {
+  assert.equal(at.states.length, 24);
+  for (const { how, status, part, html } of at.states) { const k = `${status} ${how} ${part}`, over = status !== 'awaiting_payment';
+    if (how !== 'known') { assert.doesNotMatch(html, /#\/search|จองร้านนี้อีกครั้ง/, k); if (over) assert.match(html, part ? /กลับไปการเช่านี้/ : /<a [^>]*href="#\/trips">ดูการจองของฉัน<\/a>/, k); }
+    else if (over && !part) assert.match(html, /<a [^>]*href="#\/search\/s">จองร้านนี้อีกครั้ง<\/a>/, k); }
 });
 test('a link to a booking that is not paid for opens the page where it is paid; any other opens as it is', () => {
   assert.deepEqual(at.leads, ['#/booking-payment/1.1', '#/booking-payment/1.2', null, null, null, null, null, null]);

@@ -17,12 +17,14 @@ export const dayWord = (at, en = false, now = Date.now()) => {
 const shopOf = shownName;   // never a phone, LINE or link a shop put in its name
 
 /** " · กำลังคืนค่าจอง ฿72 เข้าช่องทางที่จ่าย": what became of a paid booking fee, or ''. On its way, never "sent": that is a row of its own
-    (refund_sent). fee.pretend: paid on a test machine, there is no money */
-export const feeWords = (fee, en) => (!fee?.paid ? '' : fee.refund ? (fee.pretend ? (en ? ` · Booking fee refund ${baht(fee.refund)} (pretended, no real money)` : ` · คืนค่าจอง ${baht(fee.refund)} (จำลอง ไม่มีเงินจริง)`)
-  : en ? ` · Refunding your ${baht(fee.refund)} booking fee the way you paid` : ` · กำลังคืนค่าจอง ${baht(fee.refund)} เข้าช่องทางที่จ่าย`)
+    (refund_sent). Each way by itself: hand, what the team transfers (0148) · pretend, what was paid on a test machine: there is no money */
+export const feeWords = (fee, en) => (!fee?.paid ? '' : fee.refund ? [
+  fee.refund > (fee.hand || 0) + (fee.pretend || 0) && (en ? ` · Refunding your ${baht(fee.refund - (fee.hand || 0) - (fee.pretend || 0))} booking fee the way you paid` : ` · กำลังคืนค่าจอง ${baht(fee.refund - (fee.hand || 0) - (fee.pretend || 0))} เข้าช่องทางที่จ่าย`),
+  fee.hand > 0 && (en ? ` · Our team will transfer ${baht(fee.hand)} to the bank account you give on your booking page` : ` · ทีมงานจะโอนคืนค่าจอง ${baht(fee.hand)} เข้าบัญชีที่คุณใส่ในหน้าการจอง`),
+  fee.pretend > 0 && (en ? ` · Booking fee refund ${baht(fee.pretend)} (pretended, no real money)` : ` · คืนค่าจอง ${baht(fee.pretend)} (จำลอง ไม่มีเงินจริง)`)].filter(Boolean).join('')
   : (en ? ` · Booking fee ${baht(fee.paid)} not refunded` : ` · ไม่คืนค่าจอง ${baht(fee.paid)}`));
 /** what was paid of a booking's fee and is owed back (null: none, or a shop is asking: RLS) */
-export const feeBack = async (tx, bookingId) => (await tx`select f.paid_amount as paid, coalesce(r.amount, 0)::bigint as refund, f.paid_via = 'simulated' as pretend from booking.booking_fees f left join booking.fee_refunds r on r.booking_id = f.booking_id
+export const feeBack = async (tx, bookingId) => (await tx`select f.paid_amount as paid, coalesce(r.amount, 0)::bigint as refund, coalesce((pay.ways_for_me(f.booking_id) ->> 'hand')::bigint, 0) as hand, coalesce((pay.ways_for_me(f.booking_id) ->> 'pretend')::bigint, 0) as pretend from booking.booking_fees f left join booking.fee_refunds r on r.booking_id = f.booking_id
   where f.booking_id = ${bookingId} and f.paid_at is not null`)[0] ?? null;
 
 /* why a payment is not used, in a few words */
@@ -30,6 +32,9 @@ const RETURNING = {
   th: { twice: 'มีเงินเข้าซ้ำสำหรับรายการนี้', cancelled: 'การจองนี้ยกเลิกแล้ว', dates: 'ไม่ได้เปลี่ยนวัน การจองเดิมไม่เปลี่ยน', part: 'ไม่ได้ต่อวันเพิ่ม กำหนดคืนรถเหมือนเดิม', late: 'เงินเข้าหลังหมดเวลา ยืนยันการจองให้ไม่ได้' },
   en: { twice: 'You paid twice for this', cancelled: 'This booking was cancelled', dates: 'The dates were not changed. Your booking is as it was', part: 'No days were added. The return time is as it was', late: 'It came after the time to pay, and the booking could not be confirmed' },
 };
+/** the difference of new dates: { amount, hand }, to the card, and by the team where the payment is too old for that (0148) */
+const backWords = ({ amount, hand = 0 }, en) => [amount > hand && (en ? `Refunding ${baht(amount - hand)} to your card` : `กำลังคืน ${baht(amount - hand)} เข้าบัตร`),
+  hand > 0 && (en ? `Our team will transfer ${baht(hand)} to the bank account you give on your booking page` : `ทีมงานจะโอนคืน ${baht(hand)} เข้าบัญชีที่คุณใส่ในหน้าการจอง`)].filter(Boolean).join(' · ');
 /** the traveller's own change to a booking (b: bookingDetail) → a row in their bell */
 const SELF = {
   /* a payment came in and is not used for the booking (pay/settle.js): on its way back, never "sent" · x: { amount, why } */
@@ -40,12 +45,21 @@ const SELF = {
     : { title: 'ได้รับเงินแล้ว กำลังตรวจสอบ', body: `${b.refNo} · ไม่ต้องจ่ายซ้ำ เราจะส่งอีเมลบอกผล` }),
   refund_sent: (b, en, x) => (en ? { title: 'We sent your refund', body: `${b.refNo} · ${baht(x.amount)} to the card or account you paid with. Your bank is processing it` }
     : { title: 'ส่งเงินคืนเข้าช่องทางเดิมแล้ว', body: `${b.refNo} · ${baht(x.amount)} · ธนาคารกำลังดำเนินการ` }),
+  /* a refund the team transfers (0148; routes/customer.js queuePayoutMail) */
+  payout_ask: (b, en, x) => (en ? { title: 'Add a bank account for your refund', body: `${b.refNo} · We will transfer ${baht(x.amount)} to it` }
+    : { title: 'ใส่บัญชีรับเงินคืน', body: `${b.refNo} · ทีมงานจะโอนคืน ${baht(x.amount)} เข้าบัญชีที่คุณใส่` }),
+  payout_account: (b, en, x) => (en ? { title: x.changed ? 'Your refund account was changed' : 'Your refund account is saved', body: `${b.refNo} · ${x.bank}, ending ${x.last4}. Not you? Change it on your booking page now and contact us` }
+    : { title: x.changed ? 'เปลี่ยนบัญชีรับเงินคืนแล้ว' : 'บันทึกบัญชีรับเงินคืนแล้ว', body: `${b.refNo} · ${x.bank} ลงท้าย ${x.last4} · ถ้าไม่ใช่คุณ เปลี่ยนบัญชีในหน้าการจองทันที แล้วแจ้งทีมงาน` }),
+  payout_done: (b, en, x) => (en ? { title: 'We transferred your refund', body: `${b.refNo} · ${baht(x.amount)} to ${x.bank}, ending ${x.last4}` }
+    : { title: 'โอนเงินคืนให้คุณแล้ว', body: `${b.refNo} · ${baht(x.amount)} เข้า ${x.bank} ลงท้าย ${x.last4}` }),
+  payout_failed: (b, en, x) => (en ? { title: 'The transfer did not go through', body: `${b.refNo} · Add another bank account so we can transfer ${baht(x.amount)}` }
+    : { title: 'โอนเงินคืนไม่สำเร็จ', body: `${b.refNo} · ใส่บัญชีใหม่เพื่อให้ทีมงานโอนคืน ${baht(x.amount)}` }),
   confirmed: (b, en, x) => (x?.late ? (en ? { title: 'We received your payment. Your booking is confirmed', body: `${shopOf(b, en)} · ${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: 'ได้รับเงินแล้ว ยืนยันการจองให้คุณแล้ว', body: `${shopOf(b)} · ${bikes(b)} · รับรถ ${when(b.pickAt)}` }) : en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: `${shopOf(b)} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),
   /* x.feeBack: { amount, fee } when the booking fee came out lower (0143): on its way back, never "sent" */
-  dates_changed: (b, en, x) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}${x?.feeBack ? ` · Booking fee is now ${baht(x.feeBack.fee)}. Refunding ${baht(x.feeBack.amount)} to your card` : ''}` }
-    : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${shopOf(b)} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}${x?.feeBack ? ` · ค่าจองใหม่ ${baht(x.feeBack.fee)} กำลังคืน ${baht(x.feeBack.amount)} เข้าบัตร` : ''}` }),
+  dates_changed: (b, en, x) => (en ? { title: 'Your booking dates are changed', body: `${shopOf(b, en)} · Pick-up ${when(b.pickAt, en)} · Return ${when(b.returnAt, en)}${x?.feeBack ? ` · Booking fee is now ${baht(x.feeBack.fee)}. ${backWords(x.feeBack, true)}` : ''}` }
+    : { title: 'เปลี่ยนวันที่การจองแล้ว', body: `${shopOf(b)} · รับรถ ${when(b.pickAt)} · คืนรถ ${when(b.returnAt)}${x?.feeBack ? ` · ค่าจองใหม่ ${baht(x.feeBack.fee)} ${backWords(x.feeBack, false)}` : ''}` }),
   /* the booking fee: what is going back (never "sent"), or that it is not · x.fee: { paid, refund, pretend }, null without one */
   cancelled: (b, en, x) => (en ? { title: b.cancelledBy === 'shop' ? `${shopOf(b, en)} cancelled your booking` : 'Your booking is cancelled',
     body: `${shopOf(b, en)} · ${b.refNo}${x.cancelFee ? ` · Cancellation fee ${baht(x.cancelFee)}` : ' · No cancellation fee'}${feeWords(x.fee, en)}` }

@@ -50,6 +50,15 @@ T('to be given back all the same, and only then the first one is heard of: it do
   const b = await disputed('after', { unknown: true }), r = await decide(b, 'refund-anyway', await check(b)); assert.deepEqual(says(r), [200, 'needs_approval'], r.text); await R.end(b); mock.take(); await yes(r.json.send); for (let i = 0; i < 3; i++) await R.run(b); assert.equal(await R.out(b.chargeId), 3000); assert.equal(R.asked(b).length, 1); assert.deepEqual((await R.states(b)).at(-1), 'ready mismatch'); assert.equal((await check(b, { number: mock.refundsOf(b.chargeId)[0].refundId })).outcome, 'found'); assert.deepEqual((await R.sends(b)).map((s) => s.status), ['succeeded', 'cancelled']); assert.equal(await R.out(b.chargeId), 3000);
 });
 
+/** to be given back all the same, two said so, and by then it is one for the team to transfer (0148) */
+const byHand = async () => { const b = await disputed('after', { unknown: true }), r = await decide(b, 'refund-anyway', await check(b)); await yes(r.json.send); await R.paidDaysAgo(b, 61); await R.run(b); await R.run(b); assert.equal((await last(b)).status, 'manual'); return b; };
+T('given back all the same, and it is the team that is to transfer it: the first one is heard of after all, and there is nothing left to transfer', async () => {
+  const b = await byHand(); assert.deepEqual((await item(b)).can, []); assert.equal((await item(b)).decideFrom, null); await R.end(b); await R.hear(); await R.runner.runOnce(); assert.deepEqual((await R.sends(b)).map((s) => s.status), ['succeeded', 'cancelled']); assert.equal(await R.out(b.chargeId), 3000); assert.equal(R.asked(b).length, 1); await R.whole();
+});
+T('disputed while the team is to transfer it: that is decided on as before, with no hours to wait for', async () => {
+  const b = await R.owed({}, {}); await R.paidDaysAgo(b, 61); await R.run(b); await R.run(b); assert.equal((await last(b)).status, 'manual'); mock.chargeback(b.chargeId, null, { tell: true }); await R.hear(); await R.runner.runOnce(); const i = await item(b); assert.deepEqual([i.reason, i.can, i.decideFrom], ['disputed', ['check', ...DECIDE], null]); const r = await decide(b, 'close', await check(b)); assert.deepEqual(says(r), [200, 'closed'], r.text); assert.equal(await R.out(b.chargeId), 0);
+});
+
 /* ---------- the day's cap ---------- */
 const cap = async (n, fn) => { const was = await R.set('money.refund_day_cap', n); await R.past((tx) => tx`delete from pay.refund_days`); try { await fn(); } finally { await w.set('money.refund_day_cap', was); } };
 const days = async () => (await w.owner`select pay.today() - day as ago, auto_amount from pay.refund_days where mode = 'mock' order by day`).map((d) => [d.ago, Number(d.autoAmount)]);

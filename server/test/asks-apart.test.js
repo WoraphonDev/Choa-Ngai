@@ -21,6 +21,7 @@ const silent = async (fn) => { const asked = [], pay = with_(Object.fromEntries(
   const run = R.runnerWith({ pay, worker: db(6), front: db(3), every: 100 }); run.start(); try { return await fn(run, asked); } finally { await run.stop(); } };
 const events = (id) => w.owner`select event, to_ask, processed_at is not null as done, last_error from pay.provider_events where resource_id = ${id} or source_id = ${id}`;
 
+const past = (fn) => R.past(fn);
 T('the provider answers nothing: forty who pay at once are all confirmed as fast as ever, and nothing is asked for them', async () => {
   const all = await Promise.all(Array.from({ length: 40 }, () => R.booking())); for (const b of all) b.link = await R.opened(b);
   await silent(async (run, asked) => {
@@ -45,8 +46,14 @@ T('a refund that came again saying something else is asked about, in that lane, 
   const b = await R.owed(); await R.run(b); await R.end(b); const [m] = mock.take(), body = JSON.parse(m.body); await R.send(m); await R.send(mock.sign(m.headers.get('x-beam-event'), JSON.stringify({ ...body, amount: 1 }))); await silent(async () => { await pause(500); }); assert.deepEqual(await R.states(b), ['sent']); await R.due(); await R.runner.runOnce(); assert.deepEqual(await R.states(b), ['succeeded']);
 });
 
+T('a refund we had given up on, whose place the team has taken to transfer it: told in a way that must be asked about, it is asked, and the transfer is over', async () => {
+  const b = await R.owed(); mock.trouble('after', { on: 'refunds' }); await R.run(b); await R.hoursLater(b, 13); await R.run(b); await R.run(b); const [s] = await R.sends(b); assert.equal(s.status, 'unknown');
+  await past(async (tx) => { await tx`update pay.fee_refund_sends set status = 'failed', fail_reason = 'told', finished_at = now() where id = ${s.id}`; await tx`insert into pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, fee_refund_id, retry_of, reason, amount, status, stop_reason, manual_at) values (${s.provider}, ${s.mode}, ${s.feeChargeId}, ${s.bookingId}, ${s.feeRefundId}, ${s.id}, ${s.reason}, ${s.amount}, 'manual', 'over_days', now())`; });
+  await R.end(b); const [m] = mock.take(), body = JSON.parse(m.body); await R.send(mock.sign('refund.succeeded', JSON.stringify({ ...body, refundReason: '' }))); await silent(async (run, asked) => { await pause(500); assert.ok(asked.includes('readRefund')); }); assert.deepEqual((await R.sends(b)).map((x) => x.status), ['failed', 'manual']); await R.due(); await R.runner.runOnce(); assert.deepEqual((await R.sends(b)).map((x) => x.status), ['succeeded', 'cancelled']); assert.equal(await R.out(b.chargeId), 3000);
+});
+
 /* ---------- silence ---------- */
-const past = (fn) => R.past(fn), beats = (min) => past((tx) => tx`update pay.runner_beats set beat_at = clock_timestamp() - make_interval(mins => ${min}) where mode = 'mock'`), watch = (seen, up = '-infinity') => past((tx) => tx`update pay.runner_watch set seen_at = clock_timestamp() - make_interval(mins => ${seen}), up_since = ${up}::timestamptz, down_from = null where mode = 'mock'`);
+const beats = (min) => past((tx) => tx`update pay.runner_beats set beat_at = clock_timestamp() - make_interval(mins => ${min}) where mode = 'mock'`), watch = (seen, up = '-infinity') => past((tx) => tx`update pay.runner_watch set seen_at = clock_timestamp() - make_interval(mins => ${seen}), up_since = ${up}::timestamptz, down_from = null where mode = 'mock'`);
 const quiet = () => past((tx) => tx`update pay.team_alerts set sent_at = clock_timestamp() - interval '2 hours'`), alerts = async (from) => (await w.owner`select what, times from pay.team_alerts where created_at >= ${from} and (what like 'runner%' or kind = 'back') order by created_at, id`).map((x) => (x.what === 'back' ? `back ${x.times}` : x.what)), look = () => tellAdmins(w.worker, R.pay);
 const start = async () => { await R.runner.runOnce(); await look(); await quiet(); return (await w.owner`select clock_timestamp() as t`)[0].t; };
 T('switched off for a while and on again: nobody is told that work is stuck; for over fifteen minutes, they hear once for how long, when it works again', async () => {

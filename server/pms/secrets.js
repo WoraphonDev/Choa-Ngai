@@ -5,15 +5,15 @@ import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEq
 
 const PREFIX = 'enc:v1:';
 
-/** the master key from env; a dev default only outside production, so local work needs no setup */
-export function secretKey(env = process.env) {
-  const raw = env.PMS_SECRET_KEY;
+/** the master key from env (name: which one, server/pay/payout-secret.js has its own); a dev default only outside production, so local work needs no setup */
+export function secretKey(env = process.env, name = 'PMS_SECRET_KEY', dev = 7) {
+  const raw = env[name];
   if (!raw) {
-    if (env.NODE_ENV === 'production') throw new Error('PMS_SECRET_KEY must be set (32 bytes, base64): openssl rand -base64 32');
-    return Buffer.alloc(32, 7);   // dev only: fixed, so a restart can still read what was saved
+    if (env.NODE_ENV === 'production') throw new Error(`${name} must be set (32 bytes, base64): openssl rand -base64 32`);
+    return Buffer.alloc(32, dev);   // dev only: fixed, so a restart can still read what was saved
   }
   const key = Buffer.from(raw, 'base64');
-  if (key.length !== 32) throw new Error('PMS_SECRET_KEY must be 32 bytes in base64 (openssl rand -base64 32)');
+  if (key.length !== 32) throw new Error(`${name} must be 32 bytes in base64 (openssl rand -base64 32)`);
   return key;
 }
 

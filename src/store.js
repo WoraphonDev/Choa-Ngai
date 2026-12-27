@@ -1011,6 +1011,7 @@ if (REMOTE) {
     rebookPreview: async (b, next) => {
       const r = await api(`/bookings/${b.id}/change-dates?${qs({ from: next.from, to: next.to, pick: next.pick, drop: next.drop })}`);
       return { short: r.short[0] || null, total: r.totalAmount / 100, payTotal: (r.payTotal ?? r.totalAmount) / 100, same: r.same, minDays: r.minDays, closed: r.closed, due: r.due / 100, paid: r.feePaid / 100, lower: r.feeLower, freeEnds: r.freeEnds,
+        backByHand: (r.refundByHand || 0) / 100,   // the part of it that the team transfers (0148)
         back: (r.refund || 0) / 100, newFee: r.bookingFee ? r.bookingFee.amount / 100 : 0,   // the difference that goes back to the card, and the fee it leaves (0143)
         keep: (r.keep || 0) / 100, trips: (r.trips || []).map((x) => ({ title: (LANG === 'en' && x.titleEn) || x.titleTh, day: x.day })),   // the difference they would leave, 0: no such choice · trips booked with the bikes: they do not move
         again: r.again ? { fee: r.again.bookingFee.amount / 100, payTotal: r.again.payTotal / 100, laterAddons: !!r.again.laterAddons } : null,   // cancelled and booked anew, at what that costs now

@@ -18,14 +18,14 @@ import { checkLead, feeProvider, holdTerms, mayCollect, trialPay } from '../lib/
 import { hideContacts, shownName } from '../lib/shop-text.js';
 import { contactShown, forShop, shopContactOf, withShopContact } from '../lib/contact.js';
 import { keepKey, keyOf, madeBefore, madeWith } from '../lib/request-key.js';
-import { copyFee, feeChange, partRefund, feeOf, feeOfBooking, feeOut, feeQuoter, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
+import { copyFee, feeChange, partRefund, waysOf, feeOf, feeOfBooking, feeOut, feeQuoter, feeTerms, refee, paidOf, repeatShops, saveFee, updateFee } from '../lib/booking-fee.js';
 import { tellDatesChanged, waitingChange } from '../lib/date-change.js';
 import { INTERNAL, MOVED_AWAY, NOT_FOR_TRAVELLER, without } from '../lib/booking-fields.js';
 import { extendOpen, stopOf } from '../lib/extension.js';
 import { extensionOf, partsOf } from '../../src/data/extension.js';
 import { FIRST, isPart, notAPart } from '../lib/rental-parts.js';
 import { reasonTexts } from '../lib/application-review.js';
-import { choicesOf } from '../lib/choices.js';
+import { choicesOf, nameNow } from '../lib/choices.js';
 import { SHOP_FIELDS, shopCard } from './public.js';
 import { mediaUrl } from '../lib/storage.js';
 import { queueDeliver, queueAfterChange } from '../pms/queue.js';
@@ -39,6 +39,8 @@ import { customerExtensionRoutes } from './extensions.js';
 import { withShopWord } from '../../src/data/shop-word.js';
 
 
+/** what is said of the ways a refund goes: only when the team transfers some of it, or some of it was pretended and some not */
+const mixedWays = async (tx, id, paid) => { const w = await waysOf(tx, id); return (w.hand > 0 || (w.pretend > 0 && w.pretend < paid)) && w; };
 /* what the traveller's own answers and data export leave out (lib/booking-fields.js, QA L24) */
 export const forTraveller = (b) => (b ? without(b, [...INTERNAL, ...NOT_FOR_TRAVELLER]) : b);
 /** a booking as its traveller sees it, with its booking fee in baht (0085: bookingFee, payTotal; neither on a booking from
@@ -56,7 +58,7 @@ export async function travellerDetail(tx, where) {
     /* what cancelling at this moment would do with the booking fee and cost at the shop (lib/cancel.js). The page shows it and
        sends it back with the cancellation, which goes through only while it is still so */
     ...(b.status === 'confirmed' && { dateChange: await waitingChange(tx, b),   // new dates waiting for the rest of the booking fee (0095); null: none
-      cancelNow: { paid, refund: b.cancelFree ? paid : 0, fee: b.cancelFeeNow } }),
+      cancelNow: { paid, refund: b.cancelFree ? paid : 0, fee: b.cancelFeeNow, ...(b.cancelFree && paid > 0 && await mixedWays(tx, b.id, paid)) } }),   // and which way it goes: transferred by the team when it was paid too long ago (0148)
     ...(isPart(b) && { cancelNow: undefined, cancelFeeNow: null, cancelFree: false }),   // never cancelled by its traveller (0100)
     ...(b.status === 'picked_up' && !isPart(b) && { extendOpen: await extendOpen(tx), partOffer: (await tx`select return_at, days from booking.part_offer(${b.id})`)[0] ?? null, extendStop: await stopOf(tx, b.id) }) };   // may they ask for more days (0099); one already asked goes on either way
 }
@@ -242,6 +244,18 @@ export async function queueFeeChecking(tx, bookingId) {
   if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_fee_checking', 'booking.bookings', ${bookingId},
     ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, shop: { name: shownName(b, en) } })})`;
   await notifySelf(tx, 'fee_checking', { ...b, refNo: ref });
+}
+
+/** a refund the team transfers itself (0148): the traveller's email and bell, never the shop's. ask: they are to give an account (step: after how many days) ·
+    account: one was given, or changed: it says what to do if that was not them · done: transferred · failed: it did not go through, another account is needed.
+    Never that it goes to their card or the way they paid, and of the number the last 4 alone */
+const PAYOUT_MAIL = { ask: 'email.booking_payout_ask', account: 'email.booking_payout_account', done: 'email.booking_payout_done', failed: 'email.booking_payout_failed' };
+export async function queuePayoutMail(tx, kind, bookingId, { bankCode = null, ...said }) {
+  const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
+  const more = { ...said, ...(bankCode && { bank: nameNow('bank', bankCode, en ? 'en' : 'th') }) };   // a Thai bank by its name in their language
+  if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${PAYOUT_MAIL[kind]}, 'booking.bookings', ${bookingId},
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, ...more, shop: { name: shownName(b, en) } })})`;
+  if (!said.closed) await notifySelf(tx, `payout_${kind}`, { ...b, refNo: ref }, more);   // closed: their account here is gone, and only the email is left
 }
 
 /** the provider has sent the money back (pay/refunds.js): the traveller's email and bell, once, never the shop's. Sent, and not that they have it: their bank is not done */
@@ -903,14 +917,15 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
       /* the fee came out lower for as many days or more: they may take these dates and leave this much of what they paid (0114). For fewer
          days there is no such choice: cancel, owed all of it, and book again */
       keep: money?.lower && !refund && days.length >= b.rentalDays ? money.spare : 0 };
-    return { terms, money, minDays, freeUntil, b, days, pickAt, returnAt, priced, addonLines, short, closed, rent, addonsAmount, total, hours, fee, feeBase,
+    const byHand = refund ? (await waysOf(tx, b.id, refund)).hand : 0;   // the part of it that the team transfers: that payment is too old to go back to the card (0148)
+    return { terms, byHand, money, minDays, freeUntil, b, days, pickAt, returnAt, priced, addonLines, short, closed, rent, addonsAmount, total, hours, fee, feeBase,
       discount: priced.reduce((n, i) => n + i.q.save * i.quantity, 0),
       same: new Date(b.pickAt).getTime() === Date.parse(`${p.from}T${p.pick}:00+07:00`) && new Date(b.returnAt).getTime() === Date.parse(`${p.to}T${p.drop}:00+07:00`) };
   }
 
   /** what will have been paid of the fee with the new dates */
   const feeThen = (x) => (x.money ? x.money.paid + x.money.due - x.terms.refund : x.fee.fee);
-  const said = (x) => ({ ...x.terms, freeCancelUntil: x.freeUntil, feePaid: x.money?.paid ?? 0, feeLower: !!x.money?.lower });
+  const said = (x) => ({ ...x.terms, refundByHand: x.byHand, freeCancelUntil: x.freeUntil, feePaid: x.money?.paid ?? 0, feeLower: !!x.money?.lower });
   r.get('/bookings/:ref/change-dates', (c) => as(c, async (tx) => {
     const x = await planChange(tx, c, changeQ(c));
     /* the other way when the fee is lower: cancelled and booked again, at what a new booking pays now */
@@ -990,7 +1005,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
                values (${x.b.shopId}, ${x.b.id}, 'dates_changed', 'guest', ${tx.json(was)}, ${tx.json(after)}, ${x.total - x.b.totalAmount})`;
       await tx`insert into sys.audit_log (shop_id, actor_user_id, action, entity_type, entity_id, risk, before, after, program_name)
                values (${x.b.shopId}, ${c.get('userId')}, 'booking.change_dates', 'booking.bookings', ${x.b.id}, 'normal', ${tx.json(was)}, ${tx.json(after)}, 'api:customer')`;
-      await tellDatesChanged(tx, x.b, { kept: x.terms.keep ? { paid: x.money.paid, spare: x.terms.keep } : null, back: x.terms.refund ? { amount: x.terms.refund, fee: x.money.fee } : null });
+      await tellDatesChanged(tx, x.b, { kept: x.terms.keep ? { paid: x.money.paid, spare: x.terms.keep } : null, back: x.terms.refund ? { amount: x.terms.refund, fee: x.money.fee, ...(x.byHand && { hand: x.byHand }) } : null });
       return c.json({ booking: await travellerDetail(tx, tx`b.id = ${x.b.id}`) });
     }).catch(async (e) => { if (LIMITS.has(e?.code)) await limitHit(c, e); throw e; });
     onQueued();

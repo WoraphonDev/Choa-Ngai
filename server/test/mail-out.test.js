@@ -12,13 +12,13 @@ import { SKIP, world } from './hold-world.js';
 import { OF_TYPE, WAYS, payload } from './mail-payload.js';
 
 const TYPES = `account_passkey account_two_factor billing_account_changed booking_cancelled booking_confirmed booking_dates_changed booking_extension booking_fee_checking booking_fee_returning
-  booking_handover booking_no_show booking_overbooked booking_payment_expired booking_refund_sent booking_reminder_pickup booking_reminder_return booking_restored booking_return_summary
+  booking_handover booking_no_show booking_overbooked booking_payment_expired booking_payout_account booking_payout_ask booking_payout_done booking_payout_failed booking_refund_sent booking_reminder_pickup booking_reminder_return booking_restored booking_return_summary
   booking_returned_by_team booking_supplied business_approved business_returned chat_unread complaint_update rate_card_request review_request shop_application_approved
   shop_application_needs_fix shop_application_rejected shop_badge_ended shop_badge_given shop_badge_removed shop_badge_warned shop_bell shop_bike_papers shop_booking_addons_added
   shop_booking_cancelled shop_booking_dates_changed shop_booking_new shop_booking_no_show shop_booking_restored shop_change_approved shop_change_rejected shop_closing
   shop_commission_changed shop_contact_text shop_extended shop_extension_asked shop_invite shop_manager_invited shop_new_device shop_opened shop_overbooking shop_reinstated
   shop_return_overdue shop_returned shop_returned_by_team shop_sign_in shop_suspended shop_tax_invoice shop_tour_booked shop_tour_cancelled shop_warned sign_in_code staff_added
-  staff_admin_way staff_approved_alone staff_money_alert staff_money_setting staff_new_admin staff_new_owner staff_passkey staff_removed staff_role_changed staff_setup staff_team_change staff_two_factor staff_wrong_codes tax_invoice_fix tax_invoice_issued tour_booked tour_cancelled tour_reminder`.split(/\s+/).map((t) => `email.${t}`).concat('sms.sign_in_code');
+  staff_admin_way staff_approved_alone staff_hand_transfer staff_money_alert staff_money_setting staff_new_admin staff_new_owner staff_passkey staff_removed staff_role_changed staff_setup staff_team_change staff_two_factor staff_wrong_codes tax_invoice_fix tax_invoice_issued tour_booked tour_cancelled tour_reminder`.split(/\s+/).map((t) => `email.${t}`).concat('sms.sign_in_code');
 /* names made from a part: what may stand there */
 const MADE = { 'email.shop_change_': ['approved', 'rejected'], 'email.shop_badge_': ['given', 'warned', 'ended', 'removed'] };
 const ROWS = ['ads.rate_card_requests', 'booking.bookings', 'booking.complaints', 'core.users', 'email', 'msg.threads', 'phone', 'shop.shop_invites', 'shop.shops', 'tour.bookings'];
