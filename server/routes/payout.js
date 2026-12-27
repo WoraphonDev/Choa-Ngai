@@ -11,6 +11,7 @@ import { body, parse, ref, userId } from '../lib/http.js';
 import { AccountIn, nameCheck } from '../lib/payout.js';
 import { needFresh } from '../lib/reauth.js';
 import { payoutKey, sealAccount } from '../pay/payout-secret.js';
+import { again } from '../lib/db-again.js';
 import { withCtx } from '../db.js';
 import { queuePayoutMail } from './customer.js';
 
@@ -26,7 +27,7 @@ export async function readyAccount(tx, x, booker, env) {
 export function mountPayout(app, { sql, env = process.env, onQueued = () => {} }) {
   app.post('/api/bookings/:ref/payout-account', async (c) => {
     const uid = userId(c), refNo = parse(ref, c.req.param('ref')); c.header('cache-control', 'no-store');
-    const as = (fn) => withCtx(sql, { userId: uid }, fn);
+    const as = (fn) => again(() => withCtx(sql, { userId: uid }, fn));
     const [b] = await as((tx) => tx`select b.id, g.first_name, g.last_name, pay.payout_of(b.id) ->> 'lockedUntil' as locked from booking.bookings b left join booking.booking_guests g on g.booking_id = pay.payout_home(b.id) where b.ref_no = ${refNo} and b.customer_id = ${uid}`);
     if (!b) fail(404, 'unknown_booking');
     needFresh(c);
