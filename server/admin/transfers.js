@@ -22,13 +22,17 @@
      POST /money/payout-accounts/:id/not-sent     { reason, forOthers? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
      POST /approvals { items: [{ id, amount, account }], reason }      an admin who is not the owner says yes → status 'transfer' once two have, else 'approve'
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
+     POST /money/payout-accounts/:id/refuse       { why: name | not_theirs | other, reason }  one admin does not take the account they gave, before anything is transferred to it (0166): it is
+              no longer used, no yes to it counts, and another is asked for, taken at once and 24 hours old before it is approved → { account, status: 'refused' }. The traveller is
+              told which why, and never the reason typed; every admin has an email. 409 answer_first { account, by, at }: somebody has its number open · not_waiting | no_account
+              refused in the list: [{ at, why, reason, by }], the accounts of that booking that were not taken, the first one first
      POST /money/transfers/done                   multipart: data { items: [{ send, amount }], total, account, bankRef, at, reason, confirmed?, forOthers? }, file (the bank's slip: PDF, JPEG or
               PNG) → { transfer, state }. One transfer at the bank, for one refund or several of the same booking to the same account: all are written down, or none
               422 slip_needed · 409 not_approved | wrong_total | bank_ref_used | transfer_time | not_waiting | items_changed | never_opened
               409 answer_first { account, by, at }: to an account never opened, while the one before has no word yet
               409 answer_for comes before confirm_needed
               Money that has left the bank can always be written down, when the number was opened for it before: 409 confirm_needed { why: [...] } says what has changed since, and
-              the same again with confirmed: [what of why was seen] writes it down; every admin has an email. why: account_changed · said_failed · approval_lapsed · disputed ·
+              the same again with confirmed: [what of why was seen] writes it down; every admin has an email. why: account_changed · account_refused · said_failed · approval_lapsed · disputed ·
               refunded (at the provider) · transferred (somebody wrote one down already) · cancelled. What they now have beyond what was owed is in `twice`
      POST /money/transfers/:send/account          the account as the traveller gives it (routes/payout.js) and reason: how they were known to be the customer. Only when they closed
               their account here, for as long as money waits; else 409 customer_gives_it. Every admin has an email; 24 hours and approval as ever → { state }
@@ -57,7 +61,7 @@ const reason = z.string().trim().min(5, 'reason').max(300);
 /** whom this answer is for, as 409 answer_for said: sent back as it came */
 const forOthers = z.array(z.object({ by: z.string().max(200).nullable(), at: z.string().datetime({ offset: true }) })).min(1).max(50).optional();
 const mustSayFor = (o) => { if (o.for) fail(409, 'answer_for', { opened: o.for }); };
-const DoneIn = z.object({ forOthers, items: z.array(z.object({ send: uuid, amount: z.number().int().min(1) })).min(1).max(50).refine((a) => new Set(a.map((x) => x.send)).size === a.length, 'duplicate'), total: z.number().int().min(1), account: uuid, confirmed: z.array(z.enum(['account_changed', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled'])).max(7).default([]), bankRef: z.string().trim().transform((s) => s.replace(/\s/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$/, 'bank_ref')), at: z.string().datetime({ offset: true }), reason });
+const DoneIn = z.object({ forOthers, items: z.array(z.object({ send: uuid, amount: z.number().int().min(1) })).min(1).max(50).refine((a) => new Set(a.map((x) => x.send)).size === a.length, 'duplicate'), total: z.number().int().min(1), account: uuid, confirmed: z.array(z.enum(['account_changed', 'account_refused', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled'])).max(8).default([]), bankRef: z.string().trim().transform((s) => s.replace(/\s/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$/, 'bank_ref')), at: z.string().datetime({ offset: true }), reason });
 
 export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adminRisky, env = process.env }) {
   const as = (...a) => again(() => once(...a)), state = async (tx, id) => (await tx`select pay.hand_state(${id}) as s`)[0].s;
@@ -82,6 +86,9 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
           coalesce((select json_agg(json_build_object('name', u.display_name, 'at', y.at) order by y.at) from pay.hand_yes(s.id, a.id) y join core.users u on u.id = y.user_id), '[]') as by,
           exists (select 1 from pay.hand_yes(s.id, a.id) y where y.user_id = ${c.get('userId')}) as mine,
           coalesce((select json_agg(json_build_object('at', coalesce(f.bounced_at, f.created_at), 'reason', coalesce(f.bounce_reason, f.reason), 'bounced', f.bounced_at is not null) order by f.created_at) from pay.hand_transfers f where f.send_id = s.id and (f.status = 'failed' or f.bounced_at is not null)), '[]') as failed
+          , coalesce((select json_agg(json_build_object('at', w.replaced_at, 'why', w.refused_why, 'reason', l.reason, 'by', l.by) order by w.replaced_at) from pay.payout_accounts w
+              left join lateral (select g.reason, coalesce(u.display_name, u.email) as by from sys.audit_log g left join core.users u on u.id = g.actor_user_id where g.entity_type = 'pay.payout_accounts' and g.entity_id = w.id::text and g.action = 'payment.payout_refused' limit 1) l on true
+              where w.booking_id = pay.payout_home(s.booking_id) and w.replaced_why = 'refused'), '[]') as refused
           ${done ? tx`, json_build_object('id', t.id, 'batch', t.batch_id, 'total', (select sum(o.amount) from pay.hand_transfers o where o.batch_id = t.batch_id), 'oldAccount', t.old_account, 'confirmed', t.confirmed, 'bankRef', t.bank_ref, 'at', t.transferred_at, 'by', tu.display_name, 'reason', t.reason) as transfer` : tx``}
         from pay.fee_refund_sends s cross join lateral (select pay.hand_state(s.id) as state) x left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id left join booking.booking_guests g on g.booking_id = pay.payout_home(s.booking_id)
           ${done ? tx`join pay.hand_transfers t on t.send_id = s.id and t.status = 'done' and not t.extra and t.bounced_at is null left join core.users tu on tu.id = t.created_by left join pay.payout_accounts a on a.id = t.account_id where s.status = 'transferred' order by t.transferred_at desc, s.id limit 100`
@@ -113,6 +120,16 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     adminRisky(c);
     const id = parse(uuid, c.req.param('id')), x = parse(z.object({ reason, forOthers }), await body(c));
     return as(db, c, async (tx) => { const [{ o }] = await tx`select pay.not_sent(${id}, ${x.forOthers ? tx.json(x.forOthers) : null}, ${x.reason}) as o`; mustSayFor(o); return c.json({ account: id, status: 'not_sent' }); });
+  });
+
+  r.post('/money/payout-accounts/:id/refuse', async (c) => {
+    adminRisky(c);
+    const id = parse(uuid, c.req.param('id')), x = parse(z.object({ why: z.enum(['name', 'not_theirs', 'other']), reason }), await body(c));
+    return as(db, c, async (tx) => {
+      const [{ o }] = await tx`select pay.refuse_account(${id}, ${x.why}, ${x.reason}) as o`; if (o.answer) fail(409, 'answer_first', o.answer);
+      await queuePayoutMail(tx, 'refused', o.home, { amount: Number(o.amount), why: x.why, ...(o.closed && { closed: true }) });
+      return c.json({ account: id, status: 'refused' });
+    });
   });
 
   r.post('/money/transfers/done', bodyLimit({ maxSize: MAX_DOC + 64 * 1024, onError: (c) => c.json({ error: 'file_too_large' }, 413) }), async (c) => {

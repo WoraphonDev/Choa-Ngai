@@ -249,7 +249,7 @@ export async function queueFeeChecking(tx, bookingId) {
 /** a refund the team transfers itself (0148): the traveller's email and bell, never the shop's. ask: they are to give an account (step: after how many days) ·
     account: one was given, or changed: it says what to do if that was not them · done: transferred · failed: it did not go through, another account is needed.
     Never that it goes to their card or the way they paid, and of the number the last 4 alone */
-const PAYOUT_MAIL = { ask: 'email.booking_payout_ask', account: 'email.booking_payout_account', done: 'email.booking_payout_done', failed: 'email.booking_payout_failed' };
+const PAYOUT_MAIL = { ask: 'email.booking_payout_ask', account: 'email.booking_payout_account', done: 'email.booking_payout_done', failed: 'email.booking_payout_failed', refused: 'email.booking_payout_refused' };
 export async function queuePayoutMail(tx, kind, bookingId, { bankCode = null, ...said }) {
   const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
   const more = { ...said, ...(bankCode && { bank: nameNow('bank', bankCode, en ? 'en' : 'th') }) };   // a Thai bank by its name in their language

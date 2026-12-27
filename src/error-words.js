@@ -8,7 +8,7 @@ import { shopTextName } from './data/shop-text.js';
 const thaiWhen = (iso) => (iso ? `${thaiDate(iso, { day: 'numeric', month: 'short' })} ${thaiClock(iso)}` : '');
 
 /** what had changed of a refund the team transfers (server/admin/transfers.js confirm_needed) */
-export const TRANSFER_WHY = { account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', refunded: 'คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', transferred: 'มีคนบันทึกว่าโอนไปแล้ว', cancelled: 'รายการถูกยกเลิกแล้ว' };
+export const TRANSFER_WHY = { account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', account_refused: 'ทีมงานไม่รับบัญชีนี้แล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', refunded: 'คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', transferred: 'มีคนบันทึกว่าโอนไปแล้ว', cancelled: 'รายการถูกยกเลิกแล้ว' };
 const WORDS = {
   too_many_requests: () => T('ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่'),
   team_unreachable: () => T('ส่งคำขอไม่สำเร็จ ตอนนี้ส่งถึงทีมงานไม่ได้ ลองใหม่ภายหลัง'),
