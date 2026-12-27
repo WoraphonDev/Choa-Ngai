@@ -193,10 +193,10 @@ export const DEMO_FAQS = [
   "groupCode": "shop",
   "questionTh": "กันรถซ้อนกับลูกค้าหน้าร้านอย่างไร",
   "questionEn": "How do you avoid double-booking with walk-in customers?",
-  "answerTh": "ใช้ปฏิทินรถในเมนูจัดการร้าน ปรับจำนวนรถที่เปิดขายหรือปิดการขายรุ่นใดก็ได้ ผลการค้นหาของลูกค้าเปลี่ยนตามทันที",
-  "answerEn": "Use the bike calendar in the shop menu to change how many bikes are on sale or close any model. Customers' search results update immediately.",
+  "answerTh": "กดปุ่ม \"เช่าหน้าร้าน\" ในเว็บร้าน เลือกรุ่น จำนวนคัน และวันรับ-คืน ลูกค้าในเว็บจะเห็นรถว่างลดลงเฉพาะวันนั้นทันที เมื่อรถกลับมาให้กดรับคืน ถ้าเลยกำหนดแล้วยังไม่กด ระบบกันรถคันนั้นไว้วันนี้และพรุ่งนี้ไปเรื่อยๆ จนกว่าร้านจะกดรับคืนหรือเช่าต่อ ไม่มีค่าใช้จ่าย และไม่ต้องใส่ชื่อหรือเบอร์ลูกค้า",
+  "answerEn": "Press \"Walk-in rental\" on the shop site and choose the model, how many bikes, and the pick-up and return days. Online customers see fewer bikes for those days right away. When a bike comes back, record its return. If it is overdue and not recorded, we keep holding it for today and tomorrow until you record the return or extend the rental. It is free, and you do not need to enter the customer's name or phone number.",
   "questionZh": "如何避免与到店客人重复订车？",
-  "answerZh": "在商家菜单的车辆日历中，可以调整在售车辆数量或关闭某个车型。客人的搜索结果会立即更新。",
+  "answerZh": "在商家网站点击“到店租车”，选择车型、数量以及取车和还车日期，网上客人看到的可租数量会立即减少，且只影响这些日期。车辆归还后请点击确认还车。如果已过还车时间仍未确认，系统会一直为该车保留今天和明天，直到您确认还车或续租。此功能免费，无需填写客人的姓名或电话。",
   "showsWhen": null,
   "sortOrder": 2
  },

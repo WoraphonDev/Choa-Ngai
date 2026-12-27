@@ -43,7 +43,7 @@ export const ACTION = {
   'business.identity.approve': 'อนุมัติผู้ประกอบการ', 'business.identity.reject': 'ส่งข้อมูลผู้ประกอบการกลับให้แก้', 'business.vat.approve': 'อนุมัติทะเบียน VAT', 'business.vat.reject': 'ส่งทะเบียน VAT กลับให้แก้',
   'invoice.issue': 'ออกใบแจ้งหนี้', 'invoice.record_payment': 'บันทึกรับชำระ', 'charge_draft.create': 'ร่างค่าธรรมเนียม', 'charge_draft.void': 'ยกเลิกร่างค่าธรรมเนียม',
   'ads.click_spike': 'คลิกโฆษณาพุ่งผิดปกติ', 'area_content.create': 'เขียนคู่มือจุดหมาย', 'area_content.update': 'แก้คู่มือจุดหมาย', 'area_content.draft': 'เก็บคู่มือจุดหมายเป็นร่าง', 'area_content.reviewed': 'ตรวจคู่มือจุดหมายแล้ว', 'area_content.published': 'เผยแพร่คู่มือจุดหมาย',
-  'bike.update': 'แก้ข้อมูลรถ', 'bike.archive': 'เอารถออก', 'booking.cannot_supply': 'ร้านแจ้งว่าจัดรถให้ไม่ได้', 'booking.undo_no_show': 'แก้กลับจากไม่มารับรถ', 'booking.limit_hit': 'จองค้างถึงขีดจำกัด',
+  'bike.update': 'แก้ข้อมูลรถ', 'bike.archive': 'เอารถออก', 'walk_in.add': 'จดเช่าหน้าร้าน', 'walk_in.dates': 'แก้วันเช่าหน้าร้าน', 'walk_in.out': 'ส่งรถเช่าหน้าร้าน', 'walk_in.extend': 'เช่าต่อหน้าร้าน', 'walk_in.return': 'รับคืนรถเช่าหน้าร้าน', 'walk_in.cancel': 'ยกเลิกเช่าหน้าร้าน', 'booking.cannot_supply': 'ร้านแจ้งว่าจัดรถให้ไม่ได้', 'booking.undo_no_show': 'แก้กลับจากไม่มารับรถ', 'booking.limit_hit': 'จองค้างถึงขีดจำกัด',
   'booking.fee_refund_recorded': 'บันทึกคืนค่าจอง', 'booking.holds_rollback': 'ยกเลิกการกันรถที่ค้าง (ถอยรุ่น)', 'booking_money.create': 'สร้างรายการเงินของการจอง', 'booking_money.reconcile': 'ตรวจรายการเงินกับผู้ให้บริการ', 'booking_money.approve': 'อนุมัติรายการเงินของการจอง', 'booking_money.send': 'ส่งรายการเงินไปผู้ให้บริการ', 'booking_money.result': 'ผลรายการเงินจากผู้ให้บริการ',
   'choice.create': 'เพิ่มตัวเลือก', 'choice.update': 'แก้ตัวเลือก', 'choice.order': 'เรียงตัวเลือกใหม่', 'choice.archive': 'เอาตัวเลือกออก', 'choice.restore': 'คืนตัวเลือก',
   'faq.create': 'เพิ่มคำถามที่พบบ่อย', 'faq.update': 'แก้คำถามที่พบบ่อย', 'faq.publish': 'เผยแพร่คำถามที่พบบ่อย', 'faq.unpublish': 'เลิกเผยแพร่คำถามที่พบบ่อย', 'faq.order': 'เรียงคำถามที่พบบ่อยใหม่', 'faq.archive': 'เอาคำถามที่พบบ่อยออก', 'faq.restore': 'คืนคำถามที่พบบ่อย',
@@ -62,6 +62,7 @@ export const ACTION = {
   'payment.payout_account': 'ลูกค้าใส่บัญชีรับเงินคืน', 'payment.payout_opened': 'เปิดดูเลขบัญชีของลูกค้า', 'payment.transfer_approved': 'อนุมัติให้โอนคืนเอง', 'payment.transfer_done': 'บันทึกว่าโอนคืนแล้ว', 'payment.transfer_failed': 'บันทึกว่าโอนคืนไม่สำเร็จ', 'payment.slip_opened': 'เปิดดูสลิปโอนคืน', 'payment.refund_twice': 'ลูกค้าอาจได้เงินคืนสองทาง', 'payment.payout_entered': 'ใส่บัญชีรับเงินคืนแทนลูกค้า', 'payment.off_rule_over': 'คืนนอกกติกากลายเป็นการคืนเต็ม',
 };
 export const FIELD = {
+  quantity: 'จำนวนคัน', outWalkIn: 'ออกเช่าหน้าร้าน',
   owner: 'เจ้าของ', waiting: 'ค่าที่รอมีผล', alone: 'อนุมัติคนเดียว', needs: 'ต้องอนุมัติเพราะ', what: 'ตัดสินว่า', at: 'เมื่อ', payments: 'เงินที่เข้าแต่ละก้อน', refunded: 'คืนไปแล้ว', disputes: 'รายการโต้แย้ง', seen: 'ผู้ให้บริการยืนยันแล้ว', payment: 'ยอดที่จ่ายเข้ามา', heard: 'รู้เมื่อ', returned: 'คืนเสร็จแล้ว', told: 'แจ้งทีมงานไปแล้ว',
   status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
   cancelFee: 'ค่ายกเลิก', who: 'ใครขอ', bookings: 'การจอง', cancelled: 'ยกเลิก', notified: 'แจ้งแล้ว', name: 'ชื่อ', phone: 'เบอร์', value: 'ค่า', returnAt: 'กำหนดคืน', days: 'จำนวนวัน',
@@ -104,7 +105,7 @@ export const FIELD = {
 };
 export const VALUE = {
   reading: 'กำลังดึงรายการ', matching: 'กำลังจับคู่รายการ', dispute_done: 'จบเรื่องโต้แย้ง', decided: 'ตัดสินแล้ว', done: 'เสร็จแล้ว', no_answer: 'ไม่ได้คำตอบ', check: 'ให้ถามผู้ให้บริการ', number: 'ใส่เลขการคืน', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', cannot: 'คืนผ่านผู้ให้บริการไม่ได้จริง', not_refunded: 'ยังไม่ได้คืน', never_came: 'ปิดเรื่องโดยไม่คืน เงินไม่เคยเข้า', dates_lower: 'คืนส่วนต่างเพราะเปลี่ยนวัน', after_review: 'เงินที่รอตรวจ', close: 'ปิดเรื่องโต้แย้งโดยไม่คืน', reopen: 'เปิดเรื่องโต้แย้งกลับ', refund_anyway: 'คืนต่อหลังลูกค้าโต้แย้ง', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง',
-  active: 'เปิดอยู่', suspended: 'ระงับ', pending: 'รอเปิด', closing: 'กำลังปิด', closed: 'ปิดแล้ว', confirmed: 'ยืนยันแล้ว', picked_up: 'รับรถแล้ว',
+  active: 'เปิดอยู่', suspended: 'ระงับ', pending: 'รอเปิด', closing: 'กำลังปิด', closed: 'ปิดแล้ว', confirmed: 'ยืนยันแล้ว', picked_up: 'รับรถแล้ว', booked: 'จดไว้', out: 'ส่งรถแล้ว',
   returned: 'คืนรถแล้ว', cancelled: 'ยกเลิก', no_show: 'ไม่มารับรถ', awaiting_payment: 'รอจ่ายเงิน', payment_expired: 'หมดเวลาจ่าย', new: 'ใหม่', contacted: 'ติดต่อแล้ว', approved: 'อนุมัติ',
   rejected: 'ไม่อนุมัติ', needs_fix: 'ส่งกลับให้แก้', open: 'เปิด', hidden: 'ซ่อน', published: 'เผยแพร่', shown: 'แสดง',
   paid: 'จ่ายแล้ว', sent: 'ส่งแล้ว', maintenance: 'ซ่อมบำรุง', draft: 'ร่าง', reviewed: 'ตรวจแล้ว', in_review: 'กำลังตรวจ', waiting_shop: 'รอร้านตอบ', waiting_customer: 'รอลูกค้าตอบ', answered: 'ตอบแล้ว', attended: 'มาแล้ว', accepted: 'ยืนยันแล้ว', declined: 'ไม่รับ',

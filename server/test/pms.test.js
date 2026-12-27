@@ -247,6 +247,14 @@ describe('PMS on the server', { skip: !ok && 'set DATABASE_URL and DATABASE_WORK
     const [d] = await worker`select i.units_blocked from shop.inventory_days i join shop.fleet_lines f on f.id = i.fleet_line_id
                              join catalog.bike_models m on m.id = f.bike_model_id where f.shop_id = ${nimman} and m.code = 'scoopy' and i.day = ${addDays(from, 10)}::date`;
     assert.equal(d.unitsBlocked, 1);
+    /* a bike rented at the counter (0160) has a count of its own: the PMS writing its blocked days again, twice over, leaves it alone */
+    const counter = await call('/partner/walk-ins', { token: demo, shop: nimman, method: 'POST', body: { model: 'scoopy', quantity: 1, from: addDays(from, 10), to: addDays(from, 11) } });
+    assert.equal(counter.status, 201, JSON.stringify(counter.json));
+    const both = async () => (await worker`select i.units_blocked, i.units_walkin, i.units_total - i.units_sold - shop.units_free(i) as off from shop.inventory_days i join shop.fleet_lines f on f.id = i.fleet_line_id
+      join catalog.bike_models m on m.id = f.bike_model_id where f.shop_id = ${nimman} and m.code = 'scoopy' and i.day = ${addDays(from, 10)}::date`)[0];
+    for (let n = 0; n < 2; n += 1) { await pms.refresh(nimman); assert.deepEqual({ ...(await both()) }, { unitsBlocked: 1, unitsWalkin: 1, off: 2 }); }
+    assert.equal((await call(`/partner/walk-ins/${counter.json.walkIn.id}/cancel`, { token: demo, shop: nimman, method: 'POST', body: {} })).status, 200);
+    assert.deepEqual({ ...(await both()) }, { unitsBlocked: 1, unitsWalkin: 0, off: 1 });
     /* each answer means what it says (QA-04, QA-05, QA-06) */
     const send = (obj) => { const body = typeof obj === 'string' ? obj : JSON.stringify(obj);
       return app.request(`/api/webhooks/pms/${c.id}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-chounngang-signature': sign(open(c.webhookSecretRef), body, now), 'x-chounngang-timestamp': String(now) }, body }); };
