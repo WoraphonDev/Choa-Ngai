@@ -164,7 +164,7 @@ T('answered for herself more than a minute ago, and again for the one who still 
 T('the list has changed since it was seen: asked again, and nothing done; a list of nobody, or of others, is no answer', async () => {
   for (const go of Object.values(WAYS)) {
     const b = await owed(); await ready(b); const i = await item(b); await open(b); const seen = (await go(b, i, c3)).json.opened; assert.equal(seen.length, 1); await open(b, b2, { again: true }); const r = await go(b, i, c3, { forOthers: seen }); code(r, 'answer_for'); assert.equal(r.json.opened.length, 2);
-    for (const forOthers of [[r.json.opened[1]], [r.json.opened[0], r.json.opened[0]], r.json.opened.map((o) => ({ ...o, by: 'คนอื่น' })), r.json.opened.map((o) => ({ ...o, at: ago(5) }))]) code(await go(b, i, c3, { forOthers }), 'answer_for'); for (const forOthers of [[], true]) assert.equal((await go(b, i, c3, { forOthers })).status, 400);
+    for (const forOthers of [[r.json.opened[1]], [r.json.opened[0], r.json.opened[0]], r.json.opened.map((o) => ({ ...o, by: 'คนอื่น' })), r.json.opened.map((o) => ({ ...o, at: ago(5) }))]) code(await go(b, i, c3, { forOthers }), 'answer_for'); for (const forOthers of [[], true]) assert.equal((await go(b, i, c3, { forOthers })).status, 422);
     assert.equal(await pending(b), 2); assert.equal((await told('answered_for', b)).length, 0); assert.equal((await go(b, i, c3, { forOthers: [...r.json.opened].reverse() })).status, 200, 'in any order'); assert.equal(await pending(b), 0);
   }
 });
