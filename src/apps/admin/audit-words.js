@@ -62,6 +62,7 @@ export const ACTION = {
   'payment.payout_account': 'ลูกค้าใส่บัญชีรับเงินคืน', 'payment.payout_opened': 'เปิดดูเลขบัญชีของลูกค้า', 'payment.transfer_approved': 'อนุมัติให้โอนคืนเอง', 'payment.transfer_done': 'บันทึกว่าโอนคืนแล้ว', 'payment.transfer_failed': 'บันทึกว่าโอนคืนไม่สำเร็จ', 'payment.slip_opened': 'เปิดดูสลิปโอนคืน', 'payment.refund_twice': 'ลูกค้าอาจได้เงินคืนสองทาง', 'payment.payout_entered': 'ใส่บัญชีรับเงินคืนแทนลูกค้า', 'payment.off_rule_over': 'คืนนอกกติกากลายเป็นการคืนเต็ม', 'payment.payout_not_sent': 'เปิดเลขบัญชีแล้วแต่ยังไม่ได้โอน', 'payment.answered_for': 'ตอบแทนคนที่เปิดเลขบัญชีไปโอน', 'payment.refund_while_open': 'ผู้ให้บริการแจ้งว่าคืนแล้วระหว่างโอนเอง',
 };
 export const FIELD = {
+  back: 'คืนไปแล้ว', left: 'เหลือที่ต้องคืน',
   quantity: 'จำนวนคัน', outWalkIn: 'ออกเช่าหน้าร้าน',
   owner: 'เจ้าของ', waiting: 'ค่าที่รอมีผล', alone: 'อนุมัติคนเดียว', needs: 'ต้องอนุมัติเพราะ', what: 'ตัดสินว่า', at: 'เมื่อ', payments: 'เงินที่เข้าแต่ละก้อน', refunded: 'คืนไปแล้ว', disputes: 'รายการโต้แย้ง', seen: 'ผู้ให้บริการยืนยันแล้ว', payment: 'ยอดที่จ่ายเข้ามา', heard: 'รู้เมื่อ', returned: 'คืนเสร็จแล้ว', told: 'แจ้งทีมงานไปแล้ว',
   status: 'สถานะ', rate: 'อัตรา', reason: 'เหตุผล', startsOn: 'ตั้งแต่', endsOn: 'ถึง', closesOn: 'วันปิด', price: 'ราคา', units: 'จำนวนคัน',
