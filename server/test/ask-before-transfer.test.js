@@ -72,6 +72,17 @@ T('a dispute that an admin has decided on, to give it back all the same: it open
   assert.equal((await adm('/approvals', { items: [{ id: r.json.send, amount: 12000 }] }, b2)).status, 200); await R.run(b); assert.equal((await last(b)).status, 'manual'); await ready(b); await opens(b); assert.equal(await R.out(b.chargeId), 0);
 });
 
+/** to be given back all the same after a dispute, and the refund before it had this number */
+const anyway = async (number) => {
+  const b = await waiting(); mock.chargeback(b.chargeId); await shut(b, await open(b), 409, 'refund_stopped'); const s = await last(b), k = await adm(`/money/sends/${s.id}/check`); await R.runner.runOnce(); const r = await adm(`/money/sends/${s.id}/refund-anyway`, { check: k.json.check }); assert.equal(r.status, 200, r.text); assert.equal((await adm('/approvals', { items: [{ id: r.json.send, amount: 12000 }] }, b2)).status, 200); await R.run(b); await ready(b);
+  const id = await number(b, s); await R.past((tx) => tx`update pay.fee_refund_sends set provider_refund_id = ${id} where id = ${s.id}`); return b;
+};
+const none = async () => `re_none${randomUUID().slice(0, 8)}`;
+T('the number of a refund before it: not there, it opens; on its way, it stops; no answer, or a refusal that says something else, and it is asked about again', async () => {
+  await opens(await anyway(none)); const p = await anyway(async (b, s) => { await R.pay.refund({ chargeId: b.chargeId, amount: 12000, refundId: s.id, key: randomUUID() }); return mock.refundsOf(b.chargeId).at(-1).refundId; }), r = await open(p); await shut(p, r, 409, 'refund_stopped'); assert.equal(r.json.items[0].why, 'mismatch');
+  const b = await anyway(none); for (const [kind, code] of [['retry', 'timeout'], ['refused', 'UNAUTHORIZED_ERROR'], ['unknown', 'NOT_FOUND_ERROR']]) { await shut(b, await open(b, { pay: same({ readRefund: async () => { throw new PayError(kind, code, { command: 'readRefund' }); } }) }), 503, 'provider_no_answer'); assert.equal(await state(await last(b)), 'transfer'); } await opens(b);
+});
+
 /* ---------- it may not ---------- */
 T('disputed, or given back at the provider, all of it or a part, and no message came: no number; it stops for a person, and they are told why', async () => {
   for (const [what, why] of [[(b) => mock.chargeback(b.chargeId), 'disputed'], [(b) => by(b, 12000), 'mismatch'], [(b) => by(b, 3000), 'mismatch']]) {

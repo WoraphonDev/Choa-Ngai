@@ -2,6 +2,7 @@
    As in money.test.js, what counts is what went out of the pretend Beam, and it is never more than what was owed. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { PayError } from '../pay/errors.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
@@ -48,6 +49,24 @@ T('given back by hand at the provider, or a list that cannot be read: nobody may
 });
 T('to be given back all the same, and only then the first one is heard of: it does not go twice', async () => {
   const b = await disputed('after', { unknown: true }), r = await decide(b, 'refund-anyway', await check(b)); assert.deepEqual(says(r), [200, 'needs_approval'], r.text); await R.end(b); mock.take(); await yes(r.json.send); for (let i = 0; i < 3; i++) await R.run(b); assert.equal(await R.out(b.chargeId), 3000); assert.equal(R.asked(b).length, 1); assert.deepEqual((await R.states(b)).at(-1), 'ready mismatch'); assert.equal((await check(b, { number: mock.refundsOf(b.chargeId)[0].refundId })).outcome, 'found'); assert.deepEqual((await R.sends(b)).map((s) => s.status), ['succeeded', 'cancelled']); assert.equal(await R.out(b.chargeId), 3000);
+});
+
+/* ---------- the number of the one before ---------- */
+/** nobody knew whether the first went; a person said that it had not, or to give it back all the same, and two said yes: the second is ready. The first had this number → [the booking, how often Beam was asked] */
+const numbered = async (what, number) => {
+  let b; if (what === 'refund-anyway') b = await disputed('before', { unknown: true }); else { await lift(); b = await R.owed(); mock.trouble('before', { on: 'refunds' }); await R.run(b); await R.hoursLater(b, 12); await R.run(b); await R.run(b); assert.deepEqual(await R.states(b), ['unknown']); }
+  const first = await last(b), r = await decide(b, what, await check(b)); assert.deepEqual(says(r), [200, 'needs_approval'], r.text); await yes(r.json.send); const id = await number(b, first); await R.past((tx) => tx`update pay.fee_refund_sends set provider_refund_id = ${id} where id = ${first.id}`); return [b, R.asked(b).length];
+};
+const none = async () => `re_none${crypto.randomUUID().slice(0, 8)}`, pending = async (b, first) => { await R.pay.refund({ chargeId: b.chargeId, amount: 3000, refundId: first.id, key: crypto.randomUUID() }); return mock.refundsOf(b.chargeId).at(-1).refundId; };
+const says1 = (kind, code) => ({ ...R.pay, provider: R.pay.provider, mode: R.pay.mode, readRefund: async () => { throw new PayError(kind, code, { command: 'readRefund' }); } });
+T('Beam has nothing of the number of the one before: it did not go by it, and the second is sent, once', async () => {
+  for (const what of ['not-refunded', 'refund-anyway']) { const [b, n] = await numbered(what, none); for (let i = 0; i < 3; i++) { await R.run(b); await R.end(b); } await R.run(b); assert.equal(R.asked(b).length, n + 1, what); assert.equal(await R.out(b.chargeId), 3000); assert.equal((await last(b)).status, 'succeeded'); await R.whole(); }
+});
+T('the one before is on its way there: the second is not sent, and stops for a person', async () => {
+  for (const what of ['not-refunded', 'refund-anyway']) { const [b, n] = await numbered(what, pending); for (let i = 0; i < 2; i++) await R.run(b); assert.equal(R.asked(b).length, n, what); assert.equal(await R.out(b.chargeId), 3000); assert.equal((await R.states(b)).at(-1), 'ready mismatch'); }
+});
+T('no answer about the one before, or a refusal that says something else: not sent, and asked about again', async () => {
+  for (const what of ['not-refunded', 'refund-anyway']) { const [b, n] = await numbered(what, none); for (const pay of [says1('retry', 'timeout'), says1('refused', 'UNAUTHORIZED_ERROR'), says1('unknown', 'NOT_FOUND_ERROR')]) { await R.run(b, R.runnerWith({ pay })); assert.equal(R.asked(b).length, n, what); assert.equal((await R.states(b)).at(-1), 'ready'); } assert.equal(await R.out(b.chargeId), 0); await R.run(b); assert.equal(R.asked(b).length, n + 1); }
 });
 
 /** to be given back all the same, two said so, and by then it is one for the team to transfer (0148) */

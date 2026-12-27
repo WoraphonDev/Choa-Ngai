@@ -31,6 +31,8 @@ const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
     tried again as any other, and only a person says that it never will */
 const CANNOT = ['OPERATION_NOT_ALLOWED_ERROR'];
 const CLASHES = ['db_40P01', 'db_40001', 'db_0A000'];
+/** the provider says that it has nothing of this number: an answer, unlike any other refusal or none */
+const noSuch = (e) => e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR';
 const FINAL = ['succeeded', 'failed', 'cancelled', 'transferred'];
 const GIVE_UP = 11 * 3600;   // as pay.begin_refund and pay.decide_from have it
 
@@ -124,7 +126,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so).
       unread: how many cannot be read, those the provider says there are and does not give too: with any, nothing is sent and nobody decides by it */
   async function movesOf(c) {
-    if (!c.linkId) try { return await pay.movesOf({ chargeId: c.chargeId }); } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return { rows: [], unread: 0, seen: false }; throw e; }   // no such payment there: that is an answer
+    if (!c.linkId) try { return await pay.movesOf({ chargeId: c.chargeId }); } catch (e) { if (noSuch(e)) return { rows: [], unread: 0, seen: false }; throw e; }   // no such payment there: that is an answer
     const rows = []; let unread = 0, total = 1;
     for (let i = 0; i * PAGE < total && i < PAGES; i++) {
       const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
@@ -152,8 +154,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       if (ours && !sameDebt(ours, s) && !(within(ours, s) && r?.status !== 'FAILED')) continue;   // the amount of this one never had that in it (pay.refund_rules)
       seen.foreign = true;
     }
-    /* a person said that it had not gone back, or to give it back all the same: those of before whose number we have are asked about once more, for the list has only what is done */
-    if (s.needsPeople === 'not_refunded' || (s.needsPeople === 'dispute' && s.retryOf)) for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and debt_id = ${s.debtId}`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
+    /* a person said that it had not gone back, or to give it back all the same: those of before whose number we have are asked about once more, for the list has only what is done.
+       A number that is not there: nothing went back by it */
+    if (s.needsPeople === 'not_refunded' || (s.needsPeople === 'dispute' && s.retryOf)) for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and debt_id = ${s.debtId}`) try { if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true; } catch (e) { if (!noSuch(e)) throw e; }
     return seen;
   }
   /** a dispute nobody has decided on: more than what was there when a person said to go on (disputes_ok) */
