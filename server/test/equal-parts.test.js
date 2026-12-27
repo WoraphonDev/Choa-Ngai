@@ -7,15 +7,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import sharp from 'sharp';
 import { createStorage } from '../lib/storage.js';
 import { createRefunds } from '../pay/refunds.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
-let R, w, mock, dir, a, b2, slip;
+let R, w, mock, dir, a, b2;
 before(async () => {
-  if (SKIP) return; dir = mkdtempSync(join(tmpdir(), 'equal-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
+  if (SKIP) return; dir = mkdtempSync(join(tmpdir(), 'equal-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R);
   const admin = async () => { const u = await w.newUser('equal'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await admin(); b2 = await admin(); await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`);
 });
 after(async () => { if (SKIP) return; await R.past((tx) => tx`update pay.fee_refund_sends set status = 'transferred', finished_at = clock_timestamp() where status = 'manual' and manual_at <> 'infinity'`); await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id])}`; await R.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -37,7 +36,7 @@ const ready = async (b, number = '731-4-82657-8') => {
 const yes = async (b) => { const { id } = await account(b), s = await last(b); for (const u of [a, b2]) ok(await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount), account: id }] }, u)); assert.equal(await state(b), 'transfer'); };
 const open = async (b, who = a, body = {}) => { const { id } = await account(b); return R.answering(() => adm(`/money/payout-accounts/${id}/open`, body, who)); };
 const done = async (b, { account: to, send, ...over } = {}, who = a) => {
-  const s = send ?? await last(b), f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: s.id, amount: Number(s.amount) }], total: Number(s.amount), account: to ?? (await account(b)).id, bankRef: `T${randomUUID()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', ...over })); f.set('file', new File([slip, randomUUID()], 'slip.png', { type: 'image/png' }));
+  const s = send ?? await last(b), f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: s.id, amount: Number(s.amount) }], total: Number(s.amount), account: to ?? (await account(b)).id, bankRef: `T${randomUUID()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', ...over })); f.set('file', new File([await R.newSlip()], 'slip.png', { type: 'image/png' }));
   const x = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${who.token}` }, body: f }), text = await x.text(); return { status: x.status, text, json: JSON.parse(text) };
 };
 const failed = async (b, transfer, to) => adm(`/money/transfers/${(await last(b)).id}/failed`, { account: to ?? (await account(b)).id, ...(transfer && { transfer }) }), openings = async (b) => (await w.adm('/money/transfers?opened=1', { token: a.token })).json.items.filter((x) => x.ref === b.ref);
