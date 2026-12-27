@@ -23,7 +23,7 @@ const HTML_KEYS = { card: ['title', 'sub', 'right', 'body'], alert: ['title', 'b
 const LIST = new Set(['map', 'flatMap', 'filter', 'join', 'slice', 'concat']);
 
 /* our own formatters: they hand back a number, a date, an amount or our own words, never what somebody typed */
-const FORMAT = new Set(['baht', 'bahtExact', 'thb', 'money', 'dShort', 'dTime', 'thaiDay', 'thaiClock', 'thaiDate', 'dDMY', 'dDM', 'dLong', 'when', 'ago', 'date', 'period', 'pct',
+const FORMAT = new Set(['baht', 'bahtExact', 'bahtSum', 'thb', 'money', 'dShort', 'dTime', 'thaiDay', 'thaiClock', 'thaiDate', 'dDMY', 'dDM', 'dLong', 'when', 'ago', 'date', 'period', 'pct',
   'daysText', 'bikesText', 'nearDay', 'dueText', 'rangeText', 'onDay', 'leftText', 'hours', 'kmText', 'icon', 'num', 'Number', 'daysLeft', 'nonrefPct', 'insurancePerDay']);
 const METHODS = new Set(['toFixed', 'toLocaleString', 'toLocaleTimeString', 'toLocaleDateString', 'reduce']);
 /* names in capitals are our own constants, except these, which hold what the API sent */
