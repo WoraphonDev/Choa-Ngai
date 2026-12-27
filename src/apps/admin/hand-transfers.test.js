@@ -95,3 +95,6 @@ test('what has changed: that they may have it twice is in red, and so is what th
   assert.equal(red(at.sure.twice).length, 1); assert.match(red(at.sure.twice)[0], /สองครั้ง/); assert.equal(red(at.sure.own).length, 1); assert.doesNotMatch(text(at.sure.own), /สองครั้ง/); assert.match(red(at.sure.own)[0], /ผู้ให้บริการไม่มีเงินก้อนนี้/); assert.doesNotMatch(at.sure.own, /<ul/);
   assert.equal(red(at.sure.both).length, 2); assert.equal((at.sure.both.match(/<li /g) ?? []).length, 2); assert.deepEqual(red(at.sure.plain), []); assert.deepEqual(red(at.sure.new), []); assert.doesNotMatch(text(at.sure.new), /brand_new/);
 });
+test('stopped for a person to check, and somebody has its number open: not to be transferred yet, in both lists; with nobody at it, nothing is said of that', () => {
+  const YET = /^ ?อย่าเพิ่งโอน รายการนี้หยุดรอคนตรวจ ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว/; for (const h of [at.heldOpen, at.states.held]) { assert.equal(red(h).length, 1); assert.match(red(h)[0], YET); } for (const h of [at.held, at.theirs, at.ready]) assert.doesNotMatch(text(h), /อย่าเพิ่งโอน/); for (const k of ['refunded', 'refunding']) assert.doesNotMatch(text(at.states[k]), /อย่าเพิ่งโอน/);
+});

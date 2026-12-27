@@ -41,6 +41,11 @@ export function together(items) {
 const btn = (label, act, o = {}) => C.btn(label, { size: 'sm', attrs: `data-hand="${act}"`, ...o });
 /** what they are given back for, each once */
 const whyOf = (items) => [...new Set(items.map((x) => because(x.because)).filter(Boolean))].join(' · ');
+/** those of it that are not to be transferred: given back another way, or stopped for a person to check */
+const stopHTML = (l) => {
+  const k = [...new Set(l.map((x) => STOP[x.state]).filter(Boolean))];
+  return `${k.length ? warn(`<b>อย่าโอนอีก</b> ${k.join(' และ ')} ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว`, 'is-bad') : ''}${l.some((x) => x.state === 'held') ? warn('<b>อย่าเพิ่งโอน</b> รายการนี้หยุดรอคนตรวจ ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว', 'is-bad') : ''}`;
+};
 /** the three answers, of this account and no other · open: who has it open. For another's transfer none of them stands out */
 const answers = (old, open) => `<div class="cn-prev__acts" data-of="${old ? 'before' : 'now'}">${btn('โอนแล้ว', 'done', { variant: open.some((o) => o.mine) ? 'primary' : '' })}${btn('โอนไม่สำเร็จ', 'failed')}${btn('ยังไม่ได้โอน', 'not-sent')}</div>`;
 export const groupHTML = (g, d) => {
@@ -54,7 +59,7 @@ export const groupHTML = (g, d) => {
     ${g.items.length > 1 ? `<p class="cn-muted">รวม ${g.items.length} รายการ: ${g.items.map((x) => satang(x.amount)).join(' + ')} โอนครั้งเดียว</p>` : ''}
     ${g.before ? `<div class="cn-mny__before"><b>ตอบเรื่องบัญชีเดิมก่อน</b><p>${whose(g.before)}</p>${openers(listOf(g.before.opened))}<p>ปุ่ม 3 ปุ่มนี้เป็นของ<b>บัญชีเดิม</b> ตอบแล้วจึงเปิดเลขบัญชีใหม่ได้</p>${answers(true, listOf(g.before.opened))}</div>` : ''}
     ${a ? `<p>${waits ? 'บัญชีใหม่: ' : ''}${whose(a)}</p>` : ''}${a && !a.nameMatch ? warn(`ชื่อบัญชีไม่ตรงกับชื่อผู้จองทุกตัว ผู้จองชื่อ <b>${esc(g.bookedName)}</b> เทียบก่อนอนุมัติ`) : ''}${a?.enteredBy ? `<p class="cn-muted">${esc(a.enteredBy)} ใส่แทนลูกค้า: ${esc(a.enteredReason)}</p>` : ''}
-    ${step}${opened && !waits ? `${openers(listOf(opened))}${answers(false, listOf(opened))}` : ''}${g.failed.length ? `<p class="cn-muted">${g.failed.map((f) => `${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}`).join('<br>')}</p>` : ''}${acts}
+    ${step}${opened && !waits ? `${stopHTML([g])}${openers(listOf(opened))}${answers(false, listOf(opened))}` : ''}${g.failed.length ? `<p class="cn-muted">${g.failed.map((f) => `${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}`).join('<br>')}</p>` : ''}${acts}
     ${(g.canEnter || g.canWithdraw) && !waits && !opened ? `<div class="cn-prev__acts">${g.canEnter ? btn('ใส่บัญชีแทนลูกค้า', 'enter') : ''}${g.canWithdraw ? btn('ถอนคำขอ', 'withdraw') : ''}</div>` : ''}</li>`;
 };
 
@@ -236,14 +241,13 @@ export function waiting(items) {
   for (const g of out.values()) { const last = new Map(); for (const o of g.by) if (!last.has(o.by) || new Date(o.at) < new Date(last.get(o.by).at)) last.set(o.by, o); g.by = [...last.values()].sort((a, b) => b.mine - a.mine); }   // each of them once, since when they first had it
   return [...out.values()];
 }
-const stopHTML = (l) => { const k = [...new Set(l.map((x) => STOP[x.state]).filter(Boolean))]; return k.length ? warn(`<b>อย่าโอนอีก</b> ${k.join(' และ ')} ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว`, 'is-bad') : ''; };
 const headOf = (x, amount, tags) => `<div class="cn-adm__row"><span><b>${satang(amount)}</b> ${tags}<br>${x.ref ? `${refLink(x.ref)} <small class="cn-muted">${esc(x.shop ?? '')}</small>` : ''}</span>`;
 const stateTag = (x) => C.tag(...stateOf(x.state, !x.outcome));
 export const waitHTML = (g) => `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}">${headOf(g, sum(g.items), g.items.length > 1 ? C.tag(`${g.items.length} รายการ`, '') : stateTag(g))}</div>
     ${g.items.length > 1 ? `<ul class="cn-mny__why">${g.items.map((x) => `<li>${satang(x.amount)} ${stateTag(x)}</li>`).join('')}</ul>` : ''}<p>${whose(g.account)}</p>${stopHTML(g.items)}${openers(g.by)}${answers(false, g.by)}</li>`;
 export const saidHTML = (x) => `<li class="gk-card cn-adm__item" data-key="${esc(x.key)}">${headOf(x, x.amount, C.tag(...(x.bounced ? BOUNCED : OUTCOME[x.outcome])))}<small class="cn-muted cn-mny__age">${when(x.endedAt)}</small></div>
     <p>${whose(x.account)}</p><small class="cn-muted">${x.opened.mine ? 'คุณ' : esc(x.opened.by ?? 'ทีมงาน')}เปิดเลขเมื่อ ${when(x.opened.at)} · ${esc(x.endedBy ?? 'ทีมงาน')} บอกผล${x.reason ? `: ${esc(x.reason)}` : ''}${x.bounced ? ` · เงินเด้งกลับเมื่อ ${when(x.bounced.at)}${x.bounced.reason ? `: ${esc(x.bounced.reason)}` : ''}` : ''} · ตอนนี้: ${STATE[x.state]?.[0] ?? 'ต้องให้คนตรวจ'}</small>
-    ${x.outcome === 'sent' ? '' : `${stopHTML([x])}<div class="cn-prev__acts">${btn('ที่จริงโอนไปแล้ว', 'done')}</div>`}</li>`;
+    ${x.outcome === 'sent' ? '' : `${STOP[x.state] ? stopHTML([x]) : ''}<div class="cn-prev__acts">${btn('ที่จริงโอนไปแล้ว', 'done')}</div>`}</li>`;
 
 /** the three lists, in `out` → { load, close } · view: which of them first */
 export function handTransfers(out, app, view = 'now') {

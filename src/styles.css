@@ -2053,7 +2053,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__link:hover { border-color: var(--gk-accent); }
 .cn-adm__row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .cn-adm__row > span { min-width: 0; }
-.cn-adm__row b + .gk-tag { margin-inline-start: 4px; }
+.cn-adm__row b:has(+ .gk-tag) { margin-inline-end: 4px; }   /* before it, so that a label on a line of its own starts where the amount does */
 .cn-adm__booking-head { align-items: start; flex-wrap: wrap; gap: 6px 12px; }
 .cn-adm__booking-head > span:first-child { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .cn-adm__booking-tags { display: flex; flex-wrap: wrap; gap: 4px; }
