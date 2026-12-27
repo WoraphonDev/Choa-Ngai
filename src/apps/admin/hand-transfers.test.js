@@ -108,3 +108,7 @@ test('on the card: each account that was not taken, when, why and by whom; a why
 test('not taken any more, or a slip that was used: in red with words of their own, beside that they may have it twice when that is so too', () => {
   assert.match(red(at.sure.refused).join(), /ไม่รับ/); assert.match(red(at.sure.slip).join(), /สลิปไฟล์นี้เคยใช้กับการโอนอื่น/); for (const k of ['refused', 'slip']) { assert.equal(red(at.sure[k]).length, 1); assert.doesNotMatch(text(at.sure[k]), /สองครั้ง/); } assert.equal(red(at.sure.slipTwice).length, 2); assert.match(red(at.sure.slipTwice).join(), /สองครั้ง/);
 });
+test('what may be done about it is in one row, with one that stands out at the most; the answers for an account from before are apart from it', () => {
+  const rows = (h) => [...h.matchAll(/<div class="cn-prev__acts"[^>]*>([\s\S]*?)<\/div>/g)].map((m) => presses(m[1])); assert.deepEqual(rows(at.ready), [['open', 'refuse']]); assert.deepEqual(rows(at.approve), [['approve', 'refuse']]); assert.deepEqual(rows(at.off), [['open', 'refuse', 'withdraw']]);
+  assert.deepEqual(rows(at.old), [ANSWERS, ['refuse']]); assert.deepEqual(rows(at.held), []); for (const h of [at.ready, at.approve, at.off]) assert.equal((h.match(/gk-btn--primary/g) ?? []).length, 1);
+});
