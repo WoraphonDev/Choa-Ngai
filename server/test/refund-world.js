@@ -43,6 +43,9 @@ export async function refundWorld(o) {
       (select count(*) from pay.refund_items where state not in ('done', 'going', 'stuck', 'pretend', 'closed') or amount <= 0 or (state = 'stuck') <> (reason is not null))::int as odd`); assert.equal(Number(r.placed), Number(r.owed), 'every baht owed is in one place'); assert.equal(r.odd, 0); };
   /** what other test files left in this database is of another pretend Beam: out of the books' sight, as another mode's */
   const foreign = () => past(async (tx) => { await tx`update pay.fee_charges set mode = 'playground' where mode = 'mock' and not (charge_id = any(${mock.chargeIds()}))`; await tx`update pay.fee_refund_sends s set mode = c.mode from pay.fee_charges c where c.id = s.fee_charge_id and c.mode <> s.mode`; await tx`update pay.provider_transactions set mode = 'playground' where mode = 'mock' and not (transaction_id = any(${mock.moves()}))`; });
-  const close = async () => { for (const [k, v] of Object.entries(was)) await w.set(k, v); await B.close(); };
+  /** what is left waiting here is over when the file is: the list of what waits shows 200, and the files after this one look for their own in it */
+  const over = () => past((tx) => tx`update pay.fee_refund_sends s set status = 'succeeded', stop_reason = null, finished_at = clock_timestamp(), told_at = coalesce(told_at, clock_timestamp()), first_sent_at = coalesce(first_sent_at, clock_timestamp()), provider_refund_id = coalesce(provider_refund_id, 're_over_' || s.id),
+      authorised_via = coalesce(authorised_via, 'outside'), authorised_at = coalesce(authorised_at, clock_timestamp()) from pay.fee_charges c where c.id = s.fee_charge_id and c.charge_id = any(${mock.chargeIds()}) and s.status not in ('succeeded', 'failed', 'cancelled', 'transferred')`);
+  const close = async () => { await over(); for (const [k, v] of Object.entries(was)) await w.set(k, v); await B.close(); };
   return { ...B, set, one, cancel, paid, owed, owedMany, sends, states, asked, out, turn, run, end, past, hoursLater, paidDaysAgo, items, where, told, history, clear, whole, foreign, close };
 }
