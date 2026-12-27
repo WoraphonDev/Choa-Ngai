@@ -92,7 +92,7 @@ export async function api(path, { method = 'GET', body, shop, key, again = false
 /* a booking sent twice is made once (bug ลค-08; server/lib/request-key.js): the same content sent again, because the answer
    never came, carries the key it had. Another content, or the next booking after one that was made, gets a new one */
 const sent = new Map();
-const randomKey = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;   // a UUID, also where crypto.randomUUID is not (a page over plain http)
+export const randomKey = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;   // a UUID, also where crypto.randomUUID is not (a page over plain http)
   return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join(''); };
 export async function postOnce(path, body, as = path) {
   const text = JSON.stringify(body);

@@ -2,6 +2,7 @@
    and prices / units / stop-sell per model. Changes made here show at once in what travellers can book. */
 import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
+import { switchKnob } from '@gecko-ui-kit/motion';
 import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays } from '../../../data/catalog.js';
 import { store, MY_SHOP, riderName } from '../../../store.js';
 import { loginGate } from '../../../login.js';
@@ -22,15 +23,33 @@ import { settleOverbooking } from '../../../api/pms.js';
 import { confirm } from '@gecko-ui-kit/overlays';
 /* prices, bike counts and cancelling an overbooking are the owner's or a manager's (the API says owner_only to staff) */
 const mayEdit = () => !store.remote || ['owner', 'manager'].includes(store.me()?.shops?.[0]?.role);
+import { lineSaves } from '../line-saves.js';
 import { charged, openCalc, priceBar, rate, rateAgain, splitHTML } from './partner-share.js';
 import { COMMISSION } from '../../../config.js';
 import { errorText } from '../../../error-words.js';
 import { linkTo } from '../../shell.js';
+import { noAnswer } from '../../../shop-live.js';
 import { thaiClock, thaiDay } from '../../../thai-time.js';
 import { vatDue } from '../../../shop-share.js';
 import { lateBookings, lateWalkIns, mountWalkIns, openWalkIn, walkInBars, walkInButton, walkInLegend, walkInsHTML, walkInsKey } from '../walk-ins.js';
 
 const shop = () => store.shop(MY_SHOP);
+
+/* a price, a count, the switch: what is said once the server has answered, on whichever page they are by then */
+const lineNow = (model) => { const l = shop()?.fleet.find((x) => x.model === model); return l && { price: l.price, units: l.units, closed: !!l.closed }; };
+const saves = lineSaves({ now: lineNow, send: (model, patch) => store.patchLine(model, patch), read: () => store.readLines(),
+  tell: ({ model, field, value, ok, error }) => {
+    const name = MODELS[model]?.name ?? model;
+    if (ok) {
+      if (field === 'price') toast(T('ตั้งราคา {model} เป็น {price}/วัน แล้ว', { model: name, price: baht(value) }), { icon: 'tag' });
+      if (field === 'closed') toast(value ? T('ปิดการขาย {model} ชั่วคราว', { model: name }) : T('เปิดขาย {model} แล้ว', { model: name }), { icon: value ? 'pause' : 'check' });
+      return;
+    }
+    if (quiet(error)) return;
+    const why = noAnswer(error) ? T('เน็ตหลุดหรือเซิร์ฟเวอร์ไม่ตอบ ลองอีกครั้ง') : errorText(error) || T('ลองอีกครั้ง'), at = lineNow(model);
+    toast(`${field === 'closed' ? (at?.closed ? T('ยังไม่ได้บันทึก {model} ยังปิดการขายอยู่', { model: name }) : T('ยังไม่ได้บันทึก {model} ยังเปิดขายอยู่', { model: name }))
+      : field === 'price' ? T('ยังไม่ได้บันทึกราคา {model} ยังเป็น {price}/วัน', { model: name, price: baht(at?.price ?? 0) }) : T('ยังไม่ได้บันทึกจำนวน {model} ยังเป็น {bikes}', { model: name, bikes: bikesText(at?.units ?? 0) })} · ${why}`, { warn: true });
+  } });
 
 const PLATE = ['1กท', '2ขจ', '3คน', '4งย', '5จม', '6ฉพ'];
 const rowId = (model, unit) => `${model}#${unit}`;
@@ -297,9 +316,9 @@ const fleet = {
       ${s.fleet.map((l) => { const m = MODELS[l.model]; return `
       <div class="cn-fleet__row ${l.closed ? 'is-closed' : ''}" data-model="${l.model}">
         <div class="cn-fleet__model"><img src="${modelPhoto(m, s)}" alt=""><span><b>${esc(m.name)}</b><small>${esc(specLine(m))}</small></span></div>
-        <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span>'}</div>
-        <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div>'}</div>
-        <div data-th="${T('เปิดขาย')}">${mayEdit() ? C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale') : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>
+        <div data-th="${T('ราคาต่อวัน')}">${l.pms && pmsPrice ? `<span class="cn-fleet__price">${baht(l.price)}</span><span class="cn-pmschip" data-tip="${T('ราคามาจาก PMS แก้ที่ระบบของร้าน')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<span class="cn-fleet__price">${baht(l.price)}</span>` : '<span class="cn-fleet__price">฿<span data-price></span></span><small class="cn-fleet__saving" role="status" data-saving="price"></small>'}</div>
+        <div data-th="${T('จำนวนรถ')}">${l.pms ? `<b>${bikesText(l.units)}</b><span class="cn-pmschip" data-tip="${T('จำนวนรถที่พร้อมเช่าใน PMS')}">${icon('refresh')}PMS</span>` : !mayEdit() ? `<b>${bikesText(l.units)}</b>` : '<div data-units></div><small class="cn-fleet__saving" role="status" data-saving="units"></small>'}</div>
+        <div data-th="${T('เปิดขาย')}">${mayEdit() ? `${C.sw(!l.closed, T('เปิดขาย {model}', { model: m.name }), 'data-sale')}<small class="cn-fleet__saving" role="status" data-saving="closed"></small>` : C.tag(l.closed ? T('ปิดการขาย') : T('เปิดขาย'), l.closed ? 'plain' : 'good')}</div>
         <div data-th="${T('ค่าเช่าที่ลูกค้าจ่าย')}" class="cn-fleet__see"><b data-see>${l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) })}</b><small data-week>${l.closed ? '' : tiersText(s, l)}</small></div>
         ${mayEdit() ? `<div class="cn-split" data-gets>${splitHTML(l.price, store.vatDeclared())}</div>` : ''}
       </div>`; }).join('')}
@@ -335,31 +354,39 @@ const fleet = {
     mountDeals(models, shop, () => { models.querySelector('[data-deals]').outerHTML = dealsStrip(shop(), mayEdit()); sees.forEach((f) => f()); });
     el.querySelectorAll('.cn-fleet__row').forEach((row) => {
       const model = row.dataset.model, m = MODELS[model];
-      const line = () => shop().fleet.find((l) => l.model === model);
+      const line = () => shop().fleet.find((l) => l.model === model); let ed = null;
       const split = (price) => { const box = row.querySelector('[data-gets]'); if (box) box.innerHTML = splitHTML(price, store.vatDeclared()); };
-      const see = () => { const l = line(); row.classList.toggle('is-closed', !!l.closed); row.querySelector('[data-see]').textContent = l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) }); split(l.price); row.querySelector('[data-week]').textContent = l.closed ? '' : tiersText(shop(), l); };
+      const see = () => { const l = line(); if (!l) return; row.classList.toggle('is-closed', !!l.closed); row.querySelector('[data-see]').textContent = l.closed ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) }); if (!ed?.editing) split(l.price); row.querySelector('[data-week]').textContent = l.closed ? '' : tiersText(shop(), l); };
       sees.push(see);
-      const ed = row.querySelector('[data-price]') && C.inlineEdit(row.querySelector('[data-price]'), {
+      ed = row.querySelector('[data-price]') && C.inlineEdit(row.querySelector('[data-price]'), {
         value: String(line().price), label: T('ราคาต่อวันของ {model}', { model: m.name }), maxLength: 5,
         validate: (v) => (/^\d{2,5}$/.test(v.trim()) && +v >= 50 ? '' : T('ใส่ราคาเป็นตัวเลข 50 บาทขึ้นไป')),
         onCancel: () => split(line().price),
+        /* the field spins until the server has answered; not saved: it closes on the price there is, and the toast says why */
+        onSave: async (v) => { const r = await saves.set(model, 'price', +v); if (!r.ok) setTimeout(() => ed.cancel(), 0); return r.ok; },
         onChange: (v) => {
-          store.patchLine(model, { price: +v }); see(); toast(T('ตั้งราคา {model} เป็น {price}/วัน แล้ว', { model: m.name, price: baht(+v) }), { icon: 'tag' });
           if (!store.remote && line().pms && store.pms().priceSource === CHANNEL) pushRate(model, +v).then((sent) => sent && toast(T('ส่งราคาใหม่ไป PMS แล้ว'), { icon: 'refresh' })).catch((e) => toast(T('ส่งราคาไป PMS ไม่สำเร็จ: {err}', { err: e.message }), { warn: true }));
         },
       });
       /* what the shop gets follows the price while it is typed */
       row.querySelector('[data-price]')?.addEventListener('input', (e) => { const v = e.target.value.trim(); if (/^\d{2,5}$/.test(v)) split(+v); });
-      const st = row.querySelector('[data-units]') && C.stepper(row.querySelector('[data-units]'), { value: line().units, min: 1, max: 999, unit: T('คัน'), size: 'sm', onChange: (n) => { store.patchLine(model, { units: n }); } });
-      off.push(() => ed?.destroy?.(), () => st?.destroy?.());
+      const st = row.querySelector('[data-units]') && C.stepper(row.querySelector('[data-units]'), { value: line().units, min: 1, max: 999, unit: T('คัน'), size: 'sm', onChange: (n) => { saves.set(model, 'units', n); } });
+      /* what is being saved, else what the server has */
+      const sale = row.querySelector('[data-sale]');
+      const draw = () => {
+        const at = saves.shown(model); if (!line()) return;
+        if (st && st.value !== at.units) st.set(at.units, { silent: true });
+        if (ed && !ed.editing && ed.value !== String(at.price)) ed.set(at.price);
+        if (sale && (sale.getAttribute('aria-checked') === 'true') === !!at.closed) { sale.setAttribute('aria-checked', !at.closed); switchKnob(sale, !at.closed); }
+        row.querySelectorAll('[data-saving]').forEach((x) => { const on = saves.saving(model, x.dataset.saving), words = on ? T('กำลังบันทึก…') : ''; if (x.textContent !== words) x.textContent = words; });
+        see();
+      };
+      draw();
+      off.push(saves.on(draw), store.on(draw), () => ed?.destroy?.(), () => st?.destroy?.());
     });
     C.bindSwitches(el, (btn, on) => {
       const row = btn?.closest?.('.cn-fleet__row'); if (!row) return;
-      const model = row.dataset.model;
-      store.patchLine(model, { closed: !on });
-      const l = shop().fleet.find((x) => x.model === model);
-      row.classList.toggle('is-closed', !on); row.querySelector('[data-see]').textContent = !on ? T('ปิดการขาย') : T('{price}/วัน', { price: baht(charged(l.price)) }); row.querySelector('[data-week]').textContent = !on ? '' : tiersText(shop(), l);
-      toast(on ? T('เปิดขาย {model} แล้ว', { model: MODELS[model]?.name ?? model }) : T('ปิดการขาย {model} ชั่วคราว', { model: MODELS[model]?.name ?? model }), { icon: on ? 'check' : 'pause' });
+      saves.set(row.dataset.model, 'closed', !on);
     });
     return () => off.forEach((f) => f());
   },

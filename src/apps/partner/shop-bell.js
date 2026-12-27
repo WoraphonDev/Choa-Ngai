@@ -7,7 +7,7 @@ import * as C from '@gecko-ui-kit/components';
 import { config, modal, popover, toast } from '@gecko-ui-kit/overlays';
 import { store } from '../../store.js';
 import { settleOverbooking } from '../../api/pms.js';
-import { quiet } from '../../remote.js';
+import { quiet, randomKey } from '../../remote.js';
 import { T } from '../../i18n.js';
 import { errorText } from '../../error-words.js';
 
@@ -140,14 +140,15 @@ export function openShopBell(btn, app) {
       try {
         if (t.kind === 'question') await store.answerQuestion(t.id, text);
         else {
-          store.shopReply(t.id, { id: `s${Date.now()}`, text, time: new Date().toISOString() });
+          form.dataset.key ||= randomKey();   // pressed again after no answer: the same message, once
+          await store.shopReply(t.id, store.remote ? text : { id: `s${Date.now()}`, text, time: new Date().toISOString() }, form.dataset.key);
           store.markPartnerRead(t.id);
           const rows = store.shopBell().filter((n) => !n.read && n.link?.endsWith(`?t=${t.id}`)).map((n) => n.id);
           if (rows.length) { store.readShopBell(rows); rows.forEach((id) => feed?.read(id)); }
         }
       } catch (err) {
         send.classList.remove('gk-is-busy'); send.disabled = false;
-        if (!quiet(err)) toast(T('ส่งไม่สำเร็จ ลองอีกครั้ง'), { tone: 'bad' });
+        if (!quiet(err)) toast(errorText(err) || T('ส่งไม่สำเร็จ ลองอีกครั้ง'), { tone: 'bad' });
         return;
       }
       finish(li, t.kind === 'question' ? T('ตอบแล้ว คำตอบขึ้นในหน้าร้าน') : T('ส่งคำตอบแล้ว'), wrap);
