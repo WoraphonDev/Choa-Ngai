@@ -177,3 +177,24 @@ T('it ends while the provider is asked, for the first asking had gone back after
   const pay = same({ transactions: async (o) => { const p = await R.pay.transactions(o); return { ...p, rows: [...p.rows, { transactionId: first.providerRefundId, type: 'REFUND', gross: 12000, fee: 0, vat: 0, net: 12000, reference: o.reference, linkId: null, at: new Date() }], total: p.total + 1 }; }, readRefund: async (id) => { const r = await R.pay.readRefund(id); return id === first.providerRefundId ? { ...r, status: 'SUCCEEDED' } : r; } });
   await shut(b, await open(b, { pay }), 409, 'refund_stopped'); assert.deepEqual([(await last(b)).status, (await R.sends(b))[0].status], ['cancelled', 'succeeded']); assert.equal((await w.owner`select 1 from sys.audit_log where action = 'payment.refund_mismatch' and entity_id = ${s.id}`).length, 0); assert.equal((await w.owner`select 1 from pay.team_alerts where booking_ref = ${b.ref} and what = 'mismatch'`).length, 0);
 });
+
+/* ---------- who may open it (0169) ---------- */
+/** the newest way in of this one is so many hours old */
+const way = (u, hours) => R.past((tx) => tx`insert into core.newest_ways (user_id, added_at) values (${u.id}, clock_timestamp() - make_interval(secs => ${hours * 3600})) on conflict (user_id) do update set added_at = excluded.added_at`), noWay = (u) => R.past((tx) => tx`delete from core.newest_ways where user_id = ${u.id}`);
+/** refused, with from when they may; nobody was asked and nothing written down */
+const early = async (b, who, code, from, before = 0) => { const n = (await asks(b)).length, log = async () => (await w.owner`select 1 from sys.audit_log where action = 'payment.payout_opened' and entity_id = ${(await account(b)).id}`).length, was = await log(), r = await open(b, { who }); await shut(b, r, 409, code, before); assert.ok(Math.abs(new Date(r.json.from) - Date.now() - from * 3600_000) < 60_000, r.json.from); assert.deepEqual([(await asks(b)).length, await log()], [n, was]); };
+/** one more admin, who has said yes to nothing: their days may change and no yes with them */
+const third = async (fn) => { const c = await w.newUser('asked'); await w.owner`insert into core.platform_staff (user_id, role) values (${c.id}, 'admin')`; await w.adminFor(c.id, 30); try { await fn(c); } finally { await w.owner`update core.platform_staff set archived_at = now() where user_id = ${c.id}`; } };
+T('an admin who may not approve yet may not open a number: of 6 days, or with a way in of today; once they may, they can', () => third(async (c) => {
+  const b = await waiting(); await w.adminFor(c.id, 6); await early(b, c, 'approver_too_new', 24); await w.adminFor(c.id, 30); await way(c, 1); await early(b, c, 'approver_waits', 23); await way(c, 25); await opens(b, { who: c });
+}));
+T('the owner: by the time of an owner, whatever days they were an admin', () => third(async (c) => {
+  const b = await waiting(); await R.past((tx) => tx`insert into core.platform_owner (user_id, owner_since) values (${c.id}, clock_timestamp() - interval '30 days')`); try { await way(c, 2); await early(b, c, 'owner_waits', 22); await w.adminFor(c.id, 6); await way(c, 25); await opens(b, { who: c }); } finally { await R.past((tx) => tx`delete from core.platform_owner`); }
+}));
+T('opened before, and a way in added since: each of the three answers can be given, and it cannot be opened again', async () => {
+  for (const how of ['done', 'failed', 'not-sent']) { const b = await waiting(), { id } = await account(b), s = await last(b); await opens(b); try { await way(a, 0); await early(b, a, 'approver_waits', 24, 1); const r = how === 'done' ? await done(b) : how === 'failed' ? await adm(`/money/transfers/${s.id}/failed`, { account: id }) : await adm(`/money/payout-accounts/${id}/not-sent`); assert.equal(r.status, 200, `${how} ${JSON.stringify(r.json)}`); } finally { await noWay(a); } }
+});
+T('past the API: the database refuses it as well, with the answer of the provider there or not', async () => {
+  const b = await waiting(), { id } = await account(b), as = (again) => db.begin(async (tx) => { await w.signedIn(tx, b2.id); return (await tx`select pay.open_payout_account(${id}, ${again}) as o`)[0].o; }); await opens(b); await adm(`/money/payout-accounts/${id}/not-sent`); const n = await openings(b);
+  try { await way(b2, 1); for (const again of [false, true]) { const o = await as(again); assert.deepEqual([Object.keys(o), o.wait.why], [['wait'], 'approver_waits']); } assert.equal(await openings(b), n); await way(b2, 25); assert.ok((await as(false)).sealed); } finally { await noWay(b2); }
+});

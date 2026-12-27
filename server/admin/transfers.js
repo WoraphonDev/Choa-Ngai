@@ -25,6 +25,8 @@
               The provider is asked first, every time, about each refund that waits to be transferred to it, unless it has answered in the last ten minutes (0165). It takes a few
               seconds, and the request waits for it: 503 provider_no_answer, nothing has changed, try again · 409 refund_stopped { items: [{ send, amount, why }] }: these are not to
               be transferred now, and wait for a person. why: not_received | disputed | mismatch, or what became of it
+              409 approver_too_new | approver_waits | owner_waits { from }: who may not approve money going out yet may not open a number either, until then (0169). Nothing is asked and
+              nothing written down; what was opened before can still be answered
      POST /money/payout-accounts/:id/not-sent     { reason, forOthers? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
      POST /approvals { items: [{ id, amount, account }], reason }      an admin who is not the owner says yes → status 'transfer' once two have, else 'approve'
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
@@ -116,7 +118,8 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     const { again: sure } = parse(z.object({ again: z.boolean().default(false) }), await body(c));
     /* → the answer, or null when the provider has to be asked first */
     const open = () => as(db, c, async (tx) => {
-      const [{ sealed, busy, answer, ask }] = (await tx`select pay.open_payout_account(${id}, ${sure}) as o`).map((x) => x.o);
+      const [{ sealed, busy, answer, ask, wait }] = (await tx`select pay.open_payout_account(${id}, ${sure}) as o`).map((x) => x.o);
+      if (wait) fail(409, wait.why, { from: wait.from });   // who may not approve yet
       if (busy) fail(409, 'being_transferred', busy);
       if (answer) fail(409, 'answer_first', answer);
       if (ask) return null;
