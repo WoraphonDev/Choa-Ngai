@@ -62,6 +62,13 @@ T('the traveller: one email and one bell, the page says the kind of reason, and 
     await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = manual_at - interval '3 days 1 hour' where booking_id = ${b.id} and status = 'manual'`); await work(); assert.equal((await mails(b, 'ask')).length, asked + 1); await given(b, OTHER); const now = await mine(b); assert.deepEqual([now.refused, now.state], [null, 'checking']);
   }
 });
+T('one they had changed already is not refused, and the one they use now stays', async () => {
+  const b = await owed(); await given(b); const old = (await account(b)).id; await given(b, OTHER); code(await refuse(b, 'name', a, old), 'not_waiting'); const [x, y] = await accounts(b); assert.deepEqual([x.replacedWhy, x.refusedWhy, y.replacedAt], ['changed', null, null]); assert.equal(await state(b), 'wait'); assert.equal((await mails(b, 'refused')).length, 0);
+});
+T('the days until the next reminder are counted from when it was refused, not from when they were first asked', async () => {
+  const b = await owed(); await work(); const go = (days) => R.past(async (tx) => { await tx`update pay.fee_refund_sends set manual_at = manual_at - make_interval(secs => ${days * 86400}) where booking_id = ${b.id} and status = 'manual'`; await tx`update pay.payout_nudges set since = since - make_interval(secs => ${days * 86400}) where booking_id = ${b.id}`; }), asks = async () => (await mails(b, 'ask')).length;
+  await go(2); await given(b); await refuse(b); const was = await asks(); await go(2); await work(); assert.equal(await asks(), was, '4 days after the first, 2 after this'); await go(1.1); await work(); assert.equal(await asks(), was + 1);
+});
 T('the team: every admin has one email, the list and the history say who and why', async () => {
   const b = await owed(); await given(b); const id = (await account(b)).id; await refuse(b, 'not_theirs'); const m = await told(b); assert.deepEqual(m.map((x) => x.to).sort(), await admins());
   for (const lang of ['th', 'en']) { const t = render('email.staff_hand_transfer', { ...m[0], lang }, SITE); assert.match(t.text, /4821/); assert.match(t.text, /ผู้ดูแลที่/); assert.doesNotMatch(t.subject + t.text, /undefined|null|6578/); }
