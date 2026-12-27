@@ -59,7 +59,7 @@ export const ACTION = {
   'payment.refund_not_planned': 'ยังวางการคืนเงินไม่ได้', 'payment.refund_not_received': 'หยุดคืนเงินที่ผู้ให้บริการไม่มี', 'payment.undecided': 'เงินเข้าแล้วแต่ยังตัดสินไม่ได้', 'payment.refund_mismatch': 'ผลการคืนไม่ตรงกับที่ส่ง', 'payment.refund_conflict': 'ผลการคืนที่จบแล้วเปลี่ยนไป', 'payment.refund_unknown': 'คืนเงินแล้วไม่รู้ผล', 'payment.refund_not_ours': 'มีการคืนเงินที่ไม่ได้มาจากระบบ', 'payment.disputed': 'ลูกค้าโต้แย้งรายการกับธนาคาร', 'payment.sending_paused': 'พักการส่งเงินคืน',
   'payment.review': 'เงินเข้าแล้วรอคนตรวจ', 'payment.refund_planned': 'จดว่าต้องคืนเงินเต็มจำนวน', 'payment.link_refused': 'ผู้ให้บริการไม่รับคำขอสร้างลิงก์จ่ายเงิน', 'payment.doubtful': 'รายการจ่ายที่อ่านไม่ออก', 'payment.stuck': 'งานเงินทำซ้ำแล้วยังไม่สำเร็จ',
   'payment.message_unread': 'ผู้ให้บริการรับเงินแจ้งเรื่องที่อ่านไม่ออก', 'payment.message_differs': 'ผู้ให้บริการรับเงินแจ้งเรื่องเดิมไม่ตรงกัน',
-  'payment.payout_account': 'ลูกค้าใส่บัญชีรับเงินคืน', 'payment.payout_opened': 'เปิดดูเลขบัญชีของลูกค้า', 'payment.transfer_approved': 'อนุมัติให้โอนคืนเอง', 'payment.transfer_done': 'บันทึกว่าโอนคืนแล้ว', 'payment.transfer_failed': 'บันทึกว่าโอนคืนไม่สำเร็จ', 'payment.slip_opened': 'เปิดดูสลิปโอนคืน', 'payment.refund_twice': 'ลูกค้าอาจได้เงินคืนสองทาง', 'payment.payout_entered': 'ใส่บัญชีรับเงินคืนแทนลูกค้า', 'payment.off_rule_over': 'คืนนอกกติกากลายเป็นการคืนเต็ม',
+  'payment.payout_account': 'ลูกค้าใส่บัญชีรับเงินคืน', 'payment.payout_opened': 'เปิดดูเลขบัญชีของลูกค้า', 'payment.transfer_approved': 'อนุมัติให้โอนคืนเอง', 'payment.transfer_done': 'บันทึกว่าโอนคืนแล้ว', 'payment.transfer_failed': 'บันทึกว่าโอนคืนไม่สำเร็จ', 'payment.slip_opened': 'เปิดดูสลิปโอนคืน', 'payment.refund_twice': 'ลูกค้าอาจได้เงินคืนสองทาง', 'payment.payout_entered': 'ใส่บัญชีรับเงินคืนแทนลูกค้า', 'payment.off_rule_over': 'คืนนอกกติกากลายเป็นการคืนเต็ม', 'payment.payout_not_sent': 'เปิดเลขบัญชีแล้วแต่ยังไม่ได้โอน', 'payment.refund_while_open': 'ผู้ให้บริการแจ้งว่าคืนแล้วระหว่างโอนเอง',
 };
 export const FIELD = {
   owner: 'เจ้าของ', waiting: 'ค่าที่รอมีผล', alone: 'อนุมัติคนเดียว', needs: 'ต้องอนุมัติเพราะ', what: 'ตัดสินว่า', at: 'เมื่อ', payments: 'เงินที่เข้าแต่ละก้อน', refunded: 'คืนไปแล้ว', disputes: 'รายการโต้แย้ง', seen: 'ผู้ให้บริการยืนยันแล้ว', payment: 'ยอดที่จ่ายเข้ามา', heard: 'รู้เมื่อ', returned: 'คืนเสร็จแล้ว', told: 'แจ้งทีมงานไปแล้ว',
@@ -100,7 +100,7 @@ export const FIELD = {
   unitsTotal: 'จำนวนคัน', until: 'จนถึง', url: 'ลิงก์', vat: 'VAT', vatRegistered: 'จด VAT', waiveReason: 'เหตุผลที่ยกเว้น', waived: 'ยกเว้น', was: 'สถานะเดิม', weekday: 'วันในสัปดาห์',
   bodySha256: 'แฮชของเนื้อหา', resourceStatus: 'สถานะที่แจ้ง', referenceId: 'เลขอ้างอิงของเรา', sourceId: 'เลขลิงก์', why: 'เพราะ', said: 'สถานะที่แจ้ง', refund: 'เลขการคืนเงิน', known: 'รู้จักเงินก้อนนี้',
   rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน (สตางค์)', real: 'คืนเงินจริง (สตางค์)', simulated: 'คืนเงินจำลอง (สตางค์)', times: 'จำนวนครั้งที่พัก', before: 'รายการคืนก่อนหน้า',
-  changed: 'เปลี่ยนจากบัญชีเดิม', enough: 'อนุมัติครบแล้ว', bankRef: 'เลขอ้างอิงธนาคาร', slip: 'แฮชของสลิป', approvedBy: 'ผู้อนุมัติ', bounced: 'เงินเด้งกลับหลังโอน', oldAccount: 'โอนเข้าบัญชีเดิมของลูกค้า',
+  changed: 'เปลี่ยนจากบัญชีเดิม', enough: 'อนุมัติครบแล้ว', bankRef: 'เลขอ้างอิงธนาคาร', slip: 'แฮชของสลิป', approvedBy: 'ผู้อนุมัติ', bounced: 'เงินเด้งกลับหลังโอน', oldAccount: 'โอนเข้าบัญชีเดิมของลูกค้า', confirmed: 'สิ่งที่เปลี่ยนไปและยืนยันแล้ว', twice: 'ลูกค้าอาจได้เกิน (สตางค์)', again: 'เปิดซ้ำจากคนอื่น',
 };
 export const VALUE = {
   reading: 'กำลังดึงรายการ', matching: 'กำลังจับคู่รายการ', dispute_done: 'จบเรื่องโต้แย้ง', decided: 'ตัดสินแล้ว', done: 'เสร็จแล้ว', no_answer: 'ไม่ได้คำตอบ', check: 'ให้ถามผู้ให้บริการ', number: 'ใส่เลขการคืน', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', cannot: 'คืนผ่านผู้ให้บริการไม่ได้จริง', not_refunded: 'ยังไม่ได้คืน', close: 'ปิดเรื่องโต้แย้งโดยไม่คืน', reopen: 'เปิดเรื่องโต้แย้งกลับ', refund_anyway: 'คืนต่อหลังลูกค้าโต้แย้ง', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง',
@@ -128,7 +128,7 @@ export const VALUE = {
   booking: 'การจอง', dates: 'เปลี่ยนวัน', part: 'วันที่ต่อ', late: 'เงินเข้าหลังหมดเวลา', duplicate: 'จ่ายซ้ำ', no_link: 'หาลิงก์จ่ายเงินไม่พบ', shop_closed: 'ร้านปิด', limits: 'การจองค้างครบจำนวน', change_over: 'การเปลี่ยนวันจบไปแล้ว', amount_mismatch: 'ยอดไม่ตรง', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', another_refund: 'มีการคืนที่ไม่ได้มาจากระบบ',
   shape: 'รูปแบบไม่ตรง', new_kind: 'เรื่องชนิดใหม่', amount: 'ยอดเงิน', currency: 'สกุลเงิน', event: 'ชื่อเรื่อง', merchant: 'ร้านค้าของเรา', method: 'วิธีจ่าย', status: 'สถานะ', time: 'เวลา', type: 'ชนิด',
   SUCCEEDED: 'สำเร็จ', FAILED: 'ไม่สำเร็จ', PENDING: 'รอผล', PAID: 'จ่ายแล้ว', ACTIVE: 'เปิดอยู่', EXPIRED: 'หมดอายุ', DISABLED: 'ปิดแล้ว', VOIDED: 'ยกเลิก', REFUNDED: 'คืนเงินแล้ว',
-  transferred: 'ทีมงานโอนคืนแล้ว', twice_done: 'จัดการเรื่องได้เงินสองทางแล้ว', withdrawn: 'ถอนคำขอคืนนอกกติกา',
+  transferred: 'ทีมงานโอนคืนแล้ว', twice_done: 'จัดการเรื่องได้เงินสองทางแล้ว', off_rule_withdrawn: 'ถอนคำขอคืนนอกกติกา', account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว',
 };
 /** where it was done from (program_name) */
 export const SOURCE = {

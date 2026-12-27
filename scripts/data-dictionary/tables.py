@@ -1633,11 +1633,13 @@ table('pay', 'hand_transfers', 'การโอนคืนโดยทีมง
        F('account_id', 'uuid', '', 'FK', False, 'โอนเข้าบัญชีไหน', ref='pay.payout_accounts'),
        F('amount', 'bigint', '', '', False, 'ยอดที่โอน (สตางค์) เท่ากับที่ต้องคืนเสมอ ค่าโอนเราออก', check='amount > 0', money=True),
        F('status', 'text', '', '', False, 'done = โอนแล้ว · failed = โอนไม่ได้', values=['done', 'failed']),
-       F('bank_ref', 'text', '', '', True, 'เลขอ้างอิงของธนาคาร ตัวพิมพ์ใหญ่ ไม่มีช่องว่าง ซ้ำกับการโอนครั้งอื่นไม่ได้ แม้บัญชีเดียวกัน', check="bank_ref ~ '^[A-Z0-9-]{4,60}$'"),
+       F('bank_ref', 'text', '', '', True, 'เลขอ้างอิงของธนาคาร ตัวพิมพ์ใหญ่ ไม่มีช่องว่าง ซ้ำกับการโอนครั้งอื่นไม่ได้ แม้บัญชีเดียวกัน', check="bank_ref ~ '^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$'"),
        F('slip_key', 'text', '', '', True, 'ไฟล์สลิปในที่เก็บส่วนตัว เปิดได้เฉพาะ admin', check="slip_key ~ '^private/slips/[0-9a-f-]{36}/[0-9a-f-]{36}[.](pdf|jpg|png)$'"),
        F('slip_sha256', 'text', '', '', True, 'แฮชของไฟล์สลิป', check="slip_sha256 ~ '^[0-9a-f]{64}$'"),
        F('transferred_at', 'timestamptz', '', '', True, 'โอนเมื่อ ตามสลิป'),
        F('old_account', 'boolean', '', '', False, 'โอนเข้าบัญชีที่ลูกค้าเปลี่ยนไปแล้วตอนบันทึก admin ยืนยันว่าโอนไปจริง และ admin ทุกคนได้อีเมล', default='false'),
+       F('extra', 'boolean', '', '', False, 'โอนออกไปจริง แต่ลูกค้าได้เงินก้อนนี้ทางอื่นแล้ว ไม่นับในยอดคืน ขึ้นเป็นเรื่องได้เงินสองทาง (0157)', default='false'),
+       F('confirmed', 'text[]', '', '', False, 'รายการเปลี่ยนไปอย่างไรตอนบันทึก ซึ่ง admin เห็นและยืนยัน · ว่าง = ตามปกติ (0157)', default="'{}'"),
        F('reason', 'text', '', '', False, 'หมายเหตุของคนที่บันทึก', check='length(reason) BETWEEN 5 AND 300'),
        F('bounced_at', 'timestamptz', '', '', True, 'เงินเด้งกลับเมื่อ (บันทึกหลังโอนแล้ว)'),
        F('bounced_by', 'uuid', '', 'FK', True, 'ใครบันทึกว่าเงินเด้งกลับ', ref='core.users'),
@@ -1649,7 +1651,7 @@ table('pay', 'hand_transfers', 'การโอนคืนโดยทีมง
        F('twice_done_by', 'uuid', '', 'FK', True, 'ใครปิดเรื่อง', ref='core.users'),
        F('twice_reason', 'text', '', '', True, 'ปิดเรื่องเพราะอะไร เช่น ลูกค้าคืนแล้ว', check='length(twice_reason) BETWEEN 5 AND 300')],
       footer='std',
-      checks=[('proof', "CASE WHEN status = 'done' THEN num_nulls(bank_ref, slip_key, slip_sha256, transferred_at) = 0 ELSE num_nonnulls(bank_ref, slip_key, slip_sha256, transferred_at, bounced_at) = 0 END", ''), ('twice', '(twice_at IS NULL) = (twice_refund IS NULL) AND (twice_done_at IS NULL) = (twice_reason IS NULL) AND (twice_done_at IS NULL OR twice_at IS NOT NULL)', ''), ('bounced', '(bounced_at IS NULL) = (bounce_reason IS NULL)', '')],
+      checks=[('proof', "CASE WHEN status = 'done' THEN num_nulls(bank_ref, slip_key, slip_sha256, transferred_at) = 0 ELSE num_nonnulls(bank_ref, slip_key, slip_sha256, transferred_at, bounced_at) = 0 END", ''), ('twice', '(twice_refund IS NULL OR twice_at IS NOT NULL) AND (twice_done_at IS NULL) = (twice_reason IS NULL) AND (twice_done_at IS NULL OR twice_at IS NOT NULL)', ''), ('bounced', '(bounced_at IS NULL) = (bounce_reason IS NULL)', '')],
       status='มีแล้ว (migration 0148)', rls=False, since='0148_hand_transfers', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger hand_transfers_1_guard')
 
@@ -1662,6 +1664,23 @@ table('pay', 'payout_nudges', 'อีเมลขอให้ลูกค้า�
       footer=None, uniques=[('booking_id', 'since', 'step')],
       status='มีแล้ว (migration 0148)', rls=False, since='0148_hand_transfers', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger payout_nudges_1_guard')
+
+table('pay', 'hand_openings', 'admin เปิดเลขบัญชีเต็มไปโอนรายการไหน และผล (0157) · ครั้งละ 1 แถวต่อรายการที่อนุมัติครบแล้วตอนเปิด · ยังไม่บอกผล = อาจกำลังโอนอยู่ · แถวที่จบแล้วยังเป็นหลักฐานว่าเปิดเลขก่อนโอน · เขียนผ่านฟังก์ชันของฐานข้อมูลเท่านั้น',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('account_id', 'uuid', '', 'FK', False, 'บัญชีที่เปิด', ref='pay.payout_accounts'),
+       F('send_id', 'uuid', '', 'FK', False, 'การคืนที่อนุมัติครบแล้วและรอโอนเข้าบัญชีนี้ตอนเปิด', ref='pay.fee_refund_sends'),
+       F('amount', 'bigint', '', '', False, 'ยอดที่อนุมัติไว้ (สตางค์)', check='amount > 0', money=True),
+       F('ended_at', 'timestamptz', '', '', True, 'บอกผลเมื่อ · Null = ยังไม่บอก'),
+       F('ended_by', 'uuid', '', 'FK', True, 'ใครบอกผล', ref='core.users'),
+       F('outcome', 'text', '', '', True, 'sent = โอนแล้ว · failed = โอนไม่สำเร็จ · not_sent = ยังไม่ได้โอน', values=['sent', 'failed', 'not_sent']),
+       F('reason', 'text', '', '', True, 'เหตุผลหรือหมายเหตุของคนที่บอกผล', check='length(reason) BETWEEN 5 AND 300'),
+       F('warned_at', 'timestamptz', '', '', True, 'เตือน admin ทุกคนว่ายังไม่บอกผลเมื่อ ครั้งเดียว'),
+       F('refund_id', 'text', '', '', True, 'ผู้ให้บริการแจ้งว่าคืนรายการนี้สำเร็จระหว่างที่ยังไม่บอกผล: เลขการคืน', check="refund_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('refunded_send_id', 'uuid', '', 'FK', True, 'รายการคืนเดิมที่ผู้ให้บริการแจ้งผลใหม่', ref='pay.fee_refund_sends')],
+      footer='log',
+      checks=[('ended', 'num_nonnulls(ended_at, outcome, reason) IN (0, 3)', ''), ('refunded', '(refund_id IS NULL) = (refunded_send_id IS NULL)', '')],
+      status='มีแล้ว (migration 0157)', rls=False, since='0157_one_transfer', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger hand_openings_1_guard')
 
 table('pay', 'charge_disputes', 'ธนาคารดึงเงินกลับเพราะลูกค้าโต้แย้ง ครั้งละ 1 แถว (0153) · ฐานข้อมูลเพิ่มเองเมื่อ pay.fee_charges.disputes มีรายการใหม่ · รายงานนับวันที่เรารู้ จึงไม่เปลี่ยนย้อนหลัง · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
@@ -1840,6 +1859,7 @@ ACCESS = {
     'pay.hand_approvals': dict(grant='none'),
     'pay.hand_transfers': dict(grant='none'),
     'pay.charge_disputes': dict(grant='none'),
+    'pay.hand_openings': dict(grant='none'),
     'pay.payout_nudges': dict(grant='none'),
     'pay.fee_refund_sends': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
     **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'approval_asks', 'money_checks', 'book_runs', 'book_diffs', 'team_alerts', 'runner_beats', 'provider_transactions')},
