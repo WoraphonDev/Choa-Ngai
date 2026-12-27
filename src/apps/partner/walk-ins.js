@@ -25,7 +25,7 @@ const photo = (model) => (MODELS[model] ? `<img src="${esc(modelPhoto(MODELS[mod
 const link = (b) => `#/bookings/${encodeURIComponent(b.refNo)}`;
 
 const SAY = {
-  walk_in_short: () => T('รถไม่พอบางวัน'), unknown_walk_in: () => T('ไม่พบรายการนี้'), wrong_status: () => T('รายการนี้เปลี่ยนไปแล้ว โหลดข้อมูลล่าสุดให้แล้ว'), bad_period: () => T('เลือกวันรับและวันคืนใหม่'),
+  walk_in_short: () => T('รถไม่พอบางวัน'), unknown_walk_in: () => T('ไม่พบรายการเช่าหน้าร้านนี้ในร้านนี้'), wrong_status: () => T('รายการนี้เปลี่ยนไปแล้ว โหลดข้อมูลล่าสุดให้แล้ว'), bad_period: () => T('เลือกวันรับและวันคืนใหม่'),
   walk_in_over: () => T('เลยวันที่จดไว้แล้ว แก้วันก่อนส่งรถ'), too_early_for_pickup: () => T('ยังไม่ถึงวันรับ แก้วันก่อนส่งรถ'), bike_back_already: () => T('คันนี้รับคืนไปแล้ว'),
 };
 const say = (e) => SAY[e.code]?.() || handSay(e) || errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
@@ -234,6 +234,8 @@ export async function openWalkIn(id, anchor, app) {
       close(); act(b.dataset.do, w, null, app);
     }) });
 }
+/** from a link (#/calendar/:id): one that is not this shop's, or no rental at all, is said to be so */
+export const openLinked = (id, app) => (store.remote && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? openWalkIn(id, null, app) : toast(SAY.unknown_walk_in(), { warn: true }));
 const act = (what, w, anchor, app) => ({ out: openOut, back: openBack, dates: openDates, extend: openExtend, cancel: cancelWalkIn, open: (x, a, ap) => openWalkIn(x.id, a, ap) })[what]?.(w, anchor, app);
 
 /* ---------- what waits, on ภาพรวม: late, and written down but never handed over ---------- */

@@ -2078,7 +2078,7 @@ export default {
   "เมื่อวาน {day}": "Yesterday {day}",
   "{day} {time} น.": "{day} {time}",
   "รถไม่พอบางวัน": "Not enough bikes on some days",
-  "ไม่พบรายการนี้": "This rental was not found",
+  "ไม่พบรายการเช่าหน้าร้านนี้ในร้านนี้": "This counter rental was not found in this shop",
   "รายการนี้เปลี่ยนไปแล้ว โหลดข้อมูลล่าสุดให้แล้ว": "This rental has changed. The latest is loaded",
   "เลือกวันรับและวันคืนใหม่": "Choose other pick-up and return days",
   "เลยวันที่จดไว้แล้ว แก้วันก่อนส่งรถ": "Its days are over. Change the days before handing over",
