@@ -52,10 +52,11 @@ T('to be given back all the same, and only then the first one is heard of: it do
 });
 
 /* ---------- the number of the one before ---------- */
-/** nobody knew whether the first went; a person said that it had not, or to give it back all the same, and two said yes: the second is ready. The first had this number → [the booking, how often Beam was asked] */
+/** nobody knows whether it went, disputed since or not */
+const unsure = async (what) => { if (what === 'refund-anyway') return disputed('before', { unknown: true }); await lift(); const b = await R.owed(); mock.trouble('before', { on: 'refunds' }); await R.run(b); await R.hoursLater(b, 12); await R.run(b); await R.run(b); assert.deepEqual(await R.states(b), ['unknown']); return b; };
+/** of such a one a person said that it had not, or to give it back all the same, and two said yes: the second is ready. The first had this number → [the booking, how often Beam was asked] */
 const numbered = async (what, number) => {
-  let b; if (what === 'refund-anyway') b = await disputed('before', { unknown: true }); else { await lift(); b = await R.owed(); mock.trouble('before', { on: 'refunds' }); await R.run(b); await R.hoursLater(b, 12); await R.run(b); await R.run(b); assert.deepEqual(await R.states(b), ['unknown']); }
-  const first = await last(b), r = await decide(b, what, await check(b)); assert.deepEqual(says(r), [200, 'needs_approval'], r.text); await yes(r.json.send); const id = await number(b, first); await R.past((tx) => tx`update pay.fee_refund_sends set provider_refund_id = ${id} where id = ${first.id}`); return [b, R.asked(b).length];
+  const b = await unsure(what), first = await last(b), r = await decide(b, what, await check(b)); assert.deepEqual(says(r), [200, 'needs_approval'], r.text); await yes(r.json.send); const id = await number(b, first); await R.past((tx) => tx`update pay.fee_refund_sends set provider_refund_id = ${id} where id = ${first.id}`); return [b, R.asked(b).length];
 };
 const none = async () => `re_none${crypto.randomUUID().slice(0, 8)}`, pending = async (b, first) => { await R.pay.refund({ chargeId: b.chargeId, amount: 3000, refundId: first.id, key: crypto.randomUUID() }); return mock.refundsOf(b.chargeId).at(-1).refundId; };
 const says1 = (kind, code) => ({ ...R.pay, provider: R.pay.provider, mode: R.pay.mode, readRefund: async () => { throw new PayError(kind, code, { command: 'readRefund' }); } });
@@ -67,6 +68,17 @@ T('the one before is on its way there: the second is not sent, and stops for a p
 });
 T('no answer about the one before, or a refusal that says something else: not sent, and asked about again', async () => {
   for (const what of ['not-refunded', 'refund-anyway']) { const [b, n] = await numbered(what, none); for (const pay of [says1('retry', 'timeout'), says1('refused', 'UNAUTHORIZED_ERROR'), says1('unknown', 'NOT_FOUND_ERROR')]) { await R.run(b, R.runnerWith({ pay })); assert.equal(R.asked(b).length, n, what); assert.equal((await R.states(b)).at(-1), 'ready'); } assert.equal(await R.out(b.chargeId), 0); await R.run(b); assert.equal(R.asked(b).length, n + 1); }
+});
+
+T('asked about by a person, and Beam has nothing of the number that we have: it can be decided on, and the money goes once', async () => {
+  for (const what of ['not-refunded', 'refund-anyway']) {
+    const b = await unsure(what), s = await last(b), id = await none(), n = R.asked(b).length; await R.past((tx) => tx`update pay.fee_refund_sends set provider_refund_id = ${id} where id = ${s.id}`);
+    /* no answer, a refusal that says something else, or a number of their own list that they do not have: not by that */
+    const by = async (pay) => { const r = await post(`/money/sends/${s.id}/check`); await R.past((tx) => tx`update pay.fee_refund_sends set lease_until = 'infinity' where id = ${s.id}`); await R.runnerWith({ pay }).runOnce(); return decide(b, what, { id: r.json.check }); };
+    assert.deepEqual(says(await by(says1('retry', 'timeout'))), [409, 'check_first'], what); assert.deepEqual(says(await by(says1('refused', 'UNAUTHORIZED_ERROR'))), [409, 'check_unclear'], what);
+    const listed = { ...says1('refused', 'NOT_FOUND_ERROR'), transactions: async (o) => { const p = await R.pay.transactions(o); return { ...p, rows: [...p.rows, { transactionId: id, type: 'REFUND', gross: 3000, fee: 0, vat: 0, net: 3000, reference: o.reference, linkId: null, at: new Date() }], total: p.total + 1 }; } }; assert.deepEqual(says(await by(listed)), [409, 'check_unclear'], what);
+    const k = await check(b); assert.deepEqual([k.unread, k.refunds], [0, []]); const r = await decide(b, what, k); assert.deepEqual(says(r), [200, 'needs_approval'], r.text); await yes(r.json.send); for (let i = 0; i < 3; i++) { await R.run(b); await R.end(b); } await R.run(b); assert.equal(R.asked(b).length, n + 1, what); assert.equal(await R.out(b.chargeId), 3000); assert.equal((await last(b)).status, 'succeeded'); await R.whole();
+  }
 });
 
 /** to be given back all the same, two said so, and by then it is one for the team to transfer (0148) */
