@@ -97,7 +97,7 @@ BEGIN
   IF s.id IS NULL OR s.reason <> 'off_rule' OR s.fee_refund_id IS NOT NULL OR s.stop_reason IN ('closed', 'mismatch') OR s.status NOT IN ('planned', 'needs_approval', 'ready', 'manual') THEN PERFORM pay.no('not_waiting'); END IF;   -- mismatch: เงินอาจออกไปแล้ว ต้องหาคำตอบก่อน
   IF s.status = 'manual' AND pay.payout_locked(pay.payout_home(s.booking_id)) IS NOT NULL THEN PERFORM pay.no('being_transferred'); END IF;
   UPDATE pay.fee_refund_sends SET status = 'cancelled' WHERE id = p_send;
-  PERFORM pay.decided(p_send, 'withdrawn', p_reason);
+  PERFORM pay.decided(p_send, 'off_rule_withdrawn', p_reason);
 END $$;
 COMMENT ON FUNCTION pay.withdraw_off_rule(uuid, text) IS 'admin ถอนคำขอคืนนอกกติกาก่อนเงินออก ไม่มีเงินขยับ ขอใหม่ได้ (0153)';
 

@@ -82,7 +82,7 @@ T('paid 61 days ago: no account is asked for before it is agreed, and they may c
 /* ---------- called off ---------- */
 T('any admin calls it off before the money goes, and says why: nothing goes, it is in the history, and it may be asked for again', async () => {
   for (const agreed of [false, true]) { const b = await missed(), id = agreed ? await given(b) : await ask(b), off = (body, who = b2) => adm(`/money/sends/${id}/withdraw`, body, who); assert.equal((await off({ reason: '' })).status, 422); code(await off({}, sup), 'admin_only'); const r = await off({ reason: 'ไม่เข้าเงื่อนไขที่ตกลงกัน' }); assert.deepEqual([r.status, r.json.status], [200, 'cancelled'], r.text);
-    await settle(b); assert.equal(await R.out(b.chargeId), 0); assert.equal((await mine(b)).feeGiven, undefined); const log = (await R.history(b, 'payment.decided')).find((l) => l.after.what === 'withdrawn'); assert.deepEqual([log.actorUserId, log.reason], [b2.id, 'ไม่เข้าเงื่อนไขที่ตกลงกัน']); code(await off({}), 'not_waiting');
+    await settle(b); assert.equal(await R.out(b.chargeId), 0); assert.equal((await mine(b)).feeGiven, undefined); const log = (await R.history(b, 'payment.decided')).find((l) => l.after.what === 'off_rule_withdrawn'); assert.deepEqual([log.actorUserId, log.reason], [b2.id, 'ไม่เข้าเงื่อนไขที่ตกลงกัน']); code(await off({}), 'not_waiting');
     assert.ok(!(await list()).some((x) => x.id === id)); await given(b, 2000); await settle(b); assert.equal(await R.out(b.chargeId), 2000); await R.whole(); }
 });
 T('not once it was sent, nor what is not outside the rules; at the same moment as it is sent: one or the other', async () => {
