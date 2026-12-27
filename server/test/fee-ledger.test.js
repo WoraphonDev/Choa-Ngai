@@ -10,7 +10,14 @@ import { rides } from './riding.js';
 
 let w, R, shop, was = {};
 before(async () => { if (SKIP) return; w = await world(); R = rides(w); shop = await R.shopAt(90, 250); for (const k of ['money.collect_on', 'money.send_on']) was[k] = await w.set(k, true); was['money.refund_day_cap'] = await w.set('money.refund_day_cap', 10000000); });
-after(async () => { for (const [k, v] of Object.entries(was)) await w.set(k, v); await w?.close(); });
+after(async () => { for (const [k, v] of Object.entries(was)) await w.set(k, v);
+  /* the decisions made up here are nobody's debts: left behind, they would fill the team's list, which other files read */
+  await w?.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; const ids = (await tx`select id from booking.fee_refunds where amount = ${ROOM}`).map((x) => x.id);
+    await tx`delete from pay.fee_refund_plans where fee_refund_id = any(${ids})`;
+    await tx`with recursive line as (select id, id as root from pay.fee_refund_sends where fee_refund_id = any(${ids}) and retry_of is null union all select s.id, l.root from line l join pay.fee_refund_sends s on s.retry_of = l.id)
+      update pay.fee_refund_sends s set fee_refund_id = null, debt_id = l.root from line l where s.id = l.id`;
+    await tx`delete from booking.fee_refunds where id = any(${ids})`; });
+  await w?.close(); });
 const T = (name, fn) => test(name, { skip: SKIP }, fn);
 
 const num = (p) => `${p}_${randomBytes(12).toString('hex')}`, one = async (q) => (await q)[0];
@@ -21,7 +28,15 @@ const until = (id) => one(w.owner`select fee_amount as amount, expires_at from b
 const link = async (b, over = {}, on = w.worker) => { const f = await until(b.id); return one(on`insert into pay.fee_links ${on({ provider: 'beam', mode: 'mock', bookingId: b.id, kind: 'booking', amount: f.amount, expiresAt: f.expiresAt, ...over })} returning *`); };
 const charge = (l, over = {}, on = w.worker) => one(on`insert into pay.fee_charges ${on({ provider: 'beam', mode: l?.mode ?? 'mock', linkId: l?.id ?? null, chargeId: num('ch'), amount: l?.amount ?? 3000, method: 'CARD', paidAt: new Date(), ...over })} returning *`);
 const decide = (c, outcome, reason = null, on = w.worker) => on`update pay.fee_charges set outcome = ${outcome}, outcome_reason = ${reason} where id = ${c.id}`;
-const send = (c, bookingId, over = {}, on = w.worker) => one(on`insert into pay.fee_refund_sends ${on({ provider: 'beam', mode: c.mode, feeChargeId: c.id, bookingId, reason: 'cancelled', amount: c.amount, ...over })} returning *`);
+/** money used for a booking goes back for a decision written down (0155): one with room for whatever the test sends, or that of the refund it is sent again for */
+const ROOM = 1000000;
+const decision = async (c, bookingId, { feeRefundId, retryOf }) => {
+  if (feeRefundId) return { feeRefundId }; if (retryOf) return { feeRefundId: (await one(w.owner`select fee_refund_id from pay.fee_refund_sends where id = ${retryOf}`)).feeRefundId };
+  if (!(await w.owner`select 1 from pay.fee_charges c join pay.fee_links l on l.id = c.link_id where c.id = ${c.id} and c.outcome = 'applied' and l.booking_id = ${bookingId}`).length) return {};
+  const there = async () => (await w.owner`select id from booking.fee_refunds where booking_id = ${bookingId}`)[0]?.id;
+  return { feeRefundId: await there() ?? ((await w.owner`insert into booking.fee_refunds (booking_id, amount, reason) values (${bookingId}, ${ROOM}, 'shop') on conflict do nothing`), await there()) };
+};
+const send = async (c, bookingId, over = {}, on = w.worker) => { const by = await decision(c, bookingId, over); return one(on`insert into pay.fee_refund_sends ${on({ provider: 'beam', mode: c.mode, feeChargeId: c.id, bookingId, reason: 'cancelled', amount: c.amount, ...over, ...by })} returning *`); };
 const reserve = async (s, on = w.worker) => (await one(on`select pay.reserve_refund(${s.id}) as r`)).r;
 const step = (s, status, more = {}, on = w.worker) => on`update pay.fee_refund_sends set ${on({ status, ...more })} where id = ${s.id}`;
 const now = (s) => one(w.owner`select * from pay.fee_refund_sends where id = ${s.id}`), chargeNow = (c) => one(w.owner`select * from pay.fee_charges where id = ${c.id}`);
@@ -162,7 +177,7 @@ T('over the cap two admins say yes, each as who is signed in and once; one is no
   const first = (await w.owner`select user_id from core.platform_staff p join core.users u on u.id = p.user_id where u.email = 'admin@example.com'`)[0].userId, support = (await w.owner`select id from core.users where email = 'support@example.com'`)[0].id, second = await w.newUser('admin2'), left = await w.newUser('admin3');
   await w.owner`insert into core.platform_staff (user_id, role) values (${second.id}, 'admin'), (${left.id}, 'admin')`; for (const id of [first, second.id, left.id]) await w.adminFor(id);   // 0122: a new one cannot approve yet
   const db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 2 });
-  const yes = (s, user, on = db) => on.begin(async (tx) => { await tx`select set_config('app.user_id', ${user ?? ''}, true)`; return (await one(tx`select pay.approve_refund(${s.id}) as r`)).r; });
+  const yes = (s, user, on = db) => on.begin(async (tx) => { await w.signedIn(tx, user); return (await one(tx`select pay.approve_refund(${s.id}) as r`)).r; });
   try {
     await w.set('money.refund_day_cap', 0); const wait = async () => { const { b, c } = await paid({}), s = await send(c, b.id); assert.equal(await reserve(s), 'needs_approval'); assert.ok((await now(s)).queuedAt); return s; }, s = await wait();
     await assert.rejects(step(s, 'ready'), code(FIXED, /status_order/)); await assert.rejects(yes(s, support), code(FIXED)); await assert.rejects(yes(s, null), code(FIXED)); await assert.rejects(yes(s, first, w.worker), code(FIXED));
@@ -183,7 +198,7 @@ T('a row of money is never deleted, and its amount and numbers never change, not
   const { b, l, c } = await paid({}), s = await send(c, b.id); await reserve(s); await step(s, 'sending'); await step(s, 'sent', { providerRefundId: num('re') });
   await w.worker`insert into pay.provider_events ${w.worker({ provider: 'beam', mode: 'mock', event: 'refund.succeeded', resourceId: num('re'), bodySha256: 'd'.repeat(64) })}`; await w.worker`insert into pay.provider_transactions ${w.worker({ provider: 'beam', mode: 'mock', transactionId: num('ch'), type: 'PAYMENT', grossAmount: 1, feeAmount: 0, vatAmount: 0, netAmount: 1, transactionAt: new Date() })}`;
   const boss = (await one(w.owner`select p.user_id from core.platform_staff p join core.users u on u.id = p.user_id where u.email = 'admin@example.com'`)).userId; await w.adminFor(boss);
-  await w.owner.begin(async (tx) => { await tx`select set_config('app.user_id', ${boss}, true)`; await tx`insert into pay.fee_refund_approvals (send_id) values (${s.id})`; });   // a row in every table: a delete of none says nothing
+  await w.owner.begin(async (tx) => { await w.signedIn(tx, boss); await tx`insert into pay.fee_refund_approvals (send_id) values (${s.id})`; });   // a row in every table: a delete of none says nothing
   for (const t of TABLES) for (const on of [w.worker, w.owner]) { await assert.rejects(on`delete from pay.${on(t)}`, code(FIXED), t); await assert.rejects(on.unsafe(`truncate pay.${t} cascade`), code(FIXED), t); }
   const change = [['fee_links', l, { amount: 1 }], ['fee_links', l, { bookingId: s.bookingId, expiresAt: new Date(0) }], ['fee_links', l, { idemKey: randomUUID() }], ['fee_charges', c, { amount: 1 }], ['fee_charges', c, { chargeId: num('ch') }], ['fee_charges', c, { paidAt: new Date(0) }], ['fee_charges', c, { outcomeReason: 'changed' }],
     ['fee_refund_sends', s, { amount: 1 }], ['fee_refund_sends', s, { providerRefundId: num('re') }], ['fee_refund_sends', s, { idemKey: randomUUID() }], ['fee_refund_sends', s, { feeChargeId: randomUUID() }], ['fee_refund_sends', s, { firstSentAt: new Date(0) }]];

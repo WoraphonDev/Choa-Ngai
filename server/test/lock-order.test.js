@@ -14,7 +14,7 @@ before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R
   await R.past((tx) => tx`delete from core.platform_owner`); const team = async () => { const u = await w.newUser('order'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await team(); b2 = await team(); });
 after(async () => { if (SKIP) return; await R.past((tx) => tx`delete from core.platform_owner`); await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id])}`; await Promise.all([db.end(), holder.end()]); await R.close(); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); await fn(); });
-const as = (u, fn) => db.begin(async (tx) => { await tx`select set_config('app.user_id', ${u.id}, true)`; return fn(tx); });
+const as = (u, fn) => db.begin(async (tx) => { await w.signedIn(tx, u.id); return fn(tx); });
 const last = async (b) => (await R.sends(b)).at(-1), plan = (b) => w.owner`select pay.plan_refund(id) from booking.fee_refunds where booking_id = ${b.id}`;
 const past = (id, set) => R.past((tx) => tx`update pay.fee_refund_sends set ${tx(set)} where id = ${id}`);
 const chargeOf = async (b) => (await w.owner`select c.* from pay.fee_charges c where c.charge_id = ${b.chargeId}`)[0];

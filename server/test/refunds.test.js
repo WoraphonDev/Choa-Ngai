@@ -15,7 +15,7 @@ before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R
 after(async () => { await R?.close(); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); await fn(); });
 const SITE = { siteUrl: 'https://example.test', partnerUrl: 'https://example.test/partner/', shopUrl: 'https://example.test/partner/' };
-const pause = (ms) => new Promise((ok) => { setTimeout(ok, ms); }), asAdmin = async (user, fn) => { const db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 1 }); try { return await db.begin(async (tx) => { await tx`select set_config('app.user_id', ${user}, true)`; return fn(tx); }); } finally { await db.end(); } };
+const pause = (ms) => new Promise((ok) => { setTimeout(ok, ms); }), asAdmin = async (user, fn) => { const db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 1 }); try { return await db.begin(async (tx) => { await w.signedIn(tx, user); return fn(tx); }); } finally { await db.end(); } };
 const pauses = async () => R.one(w.owner`select * from pay.refund_pauses where mode = 'mock'`), used = async () => Number((await R.one(w.owner`select auto_amount from pay.refund_days where mode = 'mock' and day = pay.today()`))?.autoAmount ?? 0);
 const same = (over) => ({ ...R.pay, provider: R.pay.provider, mode: R.pay.mode, ...over });
 

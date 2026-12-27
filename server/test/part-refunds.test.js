@@ -172,7 +172,7 @@ T('a person says that the 30 never went out: the 90 that did is no reason to dou
   const s = (await R.sends(b)).find((x) => x.status === 'unknown');
   const known = mock.refundsOf(b.chargeId).map((r) => ({ id: r.refundId, status: r.status, amount: r.amount }));
   const { connect } = await import('../db.js'), admin = connect(process.env.DATABASE_ADMIN_URL, { max: 1 }), decide = async (refunds) => { const [k] = await w.owner`insert into pay.money_checks (send_id, reason) values (${s.id}, 'ตรวจกับผู้ให้บริการ') returning id`; await w.owner`update pay.money_checks set status = 'done', checked_at = clock_timestamp(), result = ${w.owner.json({ disputes: [], refunds, unread: 0, seen: true })} where id = ${k.id}`;
-    return admin.begin(async (tx) => { await tx`select set_config('app.user_id', (select id::text from core.users where email = 'admin@example.com'), true)`; return tx`select pay.not_refunded(${s.id}, ${k.id}, 'ตรวจกับผู้ให้บริการแล้ว')`; }); };
+    return admin.begin(async (tx) => { await w.signedIn(tx, (await w.owner`select id from core.users where email = 'admin@example.com'`)[0].id); return tx`select pay.not_refunded(${s.id}, ${k.id}, 'ตรวจกับผู้ให้บริการแล้ว')`; }); };
   await assert.rejects(decide([...known, { id: 're_somebody_elses', status: 'SUCCEEDED', amount: 3000 }]), /refund_exists/); await decide(known); await admin.end(); assert.deepEqual((await sums(b)), [3000, 9000]); const n = (await R.sends(b)).find((x) => x.retryOf === s.id); assert.deepEqual([n.amount, n.status, n.partRefundId === s.partRefundId, n.partRefundId != null], [3000, 'needs_approval', true, true]);
 });
 T('the number of one 30 is not taken for another 30 of the same payment', async () => {
