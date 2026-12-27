@@ -16,7 +16,7 @@
               422 slip_needed · 409 not_approved | wrong_total | bank_ref_used | transfer_time | not_waiting | items_changed | account_failed
               409 account_changed: the traveller has given another since. It did go to this one: again with oldAccount: true, and every admin has an email
      POST /money/transfers/:send/account          the account as the traveller gives it (routes/payout.js) and reason: how they were known to be the customer. Only when they closed
-              their account here and a transfer came back; else 409 customer_gives_it. Every admin has an email; 24 hours and approval as ever → { state }
+              their account here, for as long as money waits; else 409 customer_gives_it. Every admin has an email; 24 hours and approval as ever → { state }
      GET /money/transfers also has twice: [{ transfer, amount, ref, shop, at, refund, heardAt }]: transferred, and then the provider said that its own refund went through.
               The traveller may have it twice: a person asks for it back, and then
      POST /money/transfers/twice/:transfer/done   { reason }           seen to. No money moves

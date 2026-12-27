@@ -411,6 +411,7 @@ const MONEY_ALERT = {
   unread: [['มีเรื่องจากผู้ให้บริการที่ระบบอ่านไม่ออก', 'ดูรายละเอียดที่ประวัติการแก้ไข'], ['Something from the provider could not be read', 'The details are in the history of changes.']],
   stuck: [['งานเรื่องเงินค้าง', 'ระบบยังลองต่อ ถ้าไม่หายใน 1 ชั่วโมง ให้แจ้งผู้พัฒนา'], ['Payment work is stuck', 'It is still being tried. If it does not clear within an hour, tell the developer.']],
   decided: [['มีการตัดสินเรื่องเงิน', 'ถ้าไม่ถูกต้อง กดหยุดเงินออกในค่าตั้งค่ากลางได้ทันที'], ['A decision about money was made', 'If it is not right, stop money going out in the settings at once.']],
+  back: [['งานเรื่องเงินกลับมาทำงานแล้ว', 'ไม่ต้องทำอะไร ระบบกำลังตามงานที่ค้างระหว่างนั้นเอง'], ['Payment work is running again', 'Nothing to do. What was waiting meanwhile is being caught up with.']],
   no_result: [['ส่งคืนแล้วยังไม่รู้ผลเกิน 1 วัน', 'ระบบยังถามผู้ให้บริการต่อ และไม่ส่งซ้ำ ลูกค้ายังไม่ได้รับอีเมลว่าคืนแล้ว สอบถามผู้ให้บริการได้เลย เราเตือนวันละครั้งจนกว่าจะรู้ผล'], ['No result of a refund for over 1 day', 'The provider is still being asked, and nothing is sent twice. The customers have not been told that it went back. Ask the provider. This comes once a day until the result is known.']],
   money_in: [['เงินเข้าแล้วแต่ระบบยังตัดสินไม่ได้', 'ระบบยังลองต่อ การจองยังไม่เปลี่ยน ถ้าไม่หายใน 10 นาที ให้แจ้งผู้พัฒนา'], ['Money came in and is not dealt with yet', 'It is still being tried, and the booking has not changed. If it does not clear within 10 minutes, tell the developer.']],
   false_message: [['มีการแจ้งปลอมส่งเข้ามา', 'ไม่ต้องทำอะไร ถ้ายังมีต่อเนื่องหลายชั่วโมง ให้แจ้งผู้พัฒนา'], ['False payment messages came in', 'Nothing to do. If they keep coming for hours, tell the developer.']],
@@ -533,10 +534,10 @@ const refundSaid = (amount, pretend, en) => `${baht(amount)} ${pretend ? (en ? '
 /** the difference of new dates: to the card, and by the team where that payment is too old for it */
 const partSaid = ({ amount, hand = 0 }, en) => [amount > hand && (en ? `We are refunding the ${baht(amount - hand)} difference to the card you paid with` : `เรากำลังคืนส่วนต่าง ${baht(amount - hand)} เข้าบัตรที่คุณจ่าย`),
   hand > 0 && (en ? `Our team will transfer ${baht(hand)} to the bank account you give on your booking page` : `ทีมงานจะโอนคืน ${baht(hand)} เข้าบัญชีที่คุณใส่ในหน้าการจอง`)].filter(Boolean).join(' · ');
-const waysSaid = (amount, { hand = 0, pretend = 0 } = {}, en) => [amount > hand + pretend && refundSaid(amount - hand - pretend, false, en),
+const waysSaid = (amount, { hand = 0, pretend = 0, back = 0 } = {}, en) => [back > 0 && `${baht(back)} ${en ? '(already refunded)' : '(คืนไปแล้ว)'}`, amount > hand + pretend + back && refundSaid(amount - hand - pretend - back, false, en),
   hand > 0 && (en ? `${baht(hand)} (our team transfers it to the bank account you give on your booking page)` : `${baht(hand)} (ทีมงานโอนเข้าบัญชีที่คุณใส่ในหน้าการจอง)`), pretend > 0 && refundSaid(pretend, true, en)].filter(Boolean).join(' · ');
 /** when they have it, for the ways there are */
-const timeOf = (amount, { hand = 0, pretend = 0 } = {}, en, time = REFUND_TIME) => [amount > hand + pretend && time[en ? 'en' : 'th'], hand > 0 && HAND_REFUND_TIME[en ? 'en' : 'th']].filter(Boolean).join(' · ');
+const timeOf = (amount, { hand = 0, pretend = 0, back = 0 } = {}, en, time = REFUND_TIME) => [amount > hand + pretend + back && time[en ? 'en' : 'th'], hand > 0 && HAND_REFUND_TIME[en ? 'en' : 'th']].filter(Boolean).join(' · ');
 const payoutFacts = (p, en) => [[en ? 'Amount' : 'ยอดที่คืน', p.amount && baht(p.amount)], [en ? 'Account' : 'บัญชี', p.last4 && (en ? `${p.bank}, ending ${p.last4}` : `${p.bank} ลงท้าย ${p.last4}`)], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]].filter(([, v]) => v);
 /* closed: their account here is gone, so they reach the team and not the booking's page */
 const CLOSED_ASK = (en, amount, failed) => (en ? `${failed ? 'The bank did not accept our transfer, so your' : 'Your'} refund of ${amount} is still with us. Your account on our site is closed, so please contact our team through the help page. We will confirm who you are first, and never ask for a password or a code.`
@@ -1524,9 +1525,10 @@ const TEMPLATES = {
   'email.staff_money_alert': (p, ctx) => {
     const en = langOf(p) === 'en', [subject, todo] = MONEY_ALERT[p.kind]?.[en ? 1 : 0] ?? [en ? 'Money needs a look' : 'มีเรื่องเงินที่ต้องดู', ''], n = Number(p.count), word = (w) => MONEY_WHAT[w]?.[en ? 1 : 0] ?? w;
     const items = (p.items ?? []).map((i) => [word(i.what), i.ref && (en ? `booking ${i.ref}` : `การจอง ${i.ref}`), i.amount != null && baht(i.amount)].filter(Boolean).join(' · '));
-    const lines = p.kind === 'false_message' ? [en ? `Messages with a wrong signature, all of them refused: ${Number(p.times).toLocaleString('en-US')}. None changed anything.` : `ปฏิเสธการแจ้งที่ลายเซ็นไม่ถูกไป ${Number(p.times).toLocaleString('en-US')} ครั้ง ไม่มีรายการไหนเปลี่ยน`, todo]
+    const lines = p.kind === 'back' ? [en ? `It was not running for ${Number(p.times).toLocaleString('en-US')} minutes, and is working again now.` : `หยุดทำงานไป ${Number(p.times).toLocaleString('en-US')} นาที ตอนนี้กลับมาทำงานแล้ว`, todo]
+      : p.kind === 'false_message' ? [en ? `Messages with a wrong signature, all of them refused: ${Number(p.times).toLocaleString('en-US')}. None changed anything.` : `ปฏิเสธการแจ้งที่ลายเซ็นไม่ถูกไป ${Number(p.times).toLocaleString('en-US')} ครั้ง ไม่มีรายการไหนเปลี่ยน`, todo]
       : [en ? `${count(n, 'new matter')}.` : `มีเรื่องใหม่ ${n} เรื่อง`, ...(p.today != null ? [en ? `Refunded automatically today: ${baht(p.today)}. Waiting for approval over the cap: ${Number(p.waiting)}.` : `วันนี้ระบบคืนเองไปแล้ว ${baht(p.today)} · เกินเพดาน รออนุมัติ ${Number(p.waiting)} รายการ`] : []), ...items, ...(n > items.length ? [en ? `and ${n - items.length} more` : `และอีก ${n - items.length} เรื่อง`] : []), todo];
-    return staffMail(p, ctx, { subject: n > 1 && p.kind !== 'false_message' ? `${subject} (${n})` : subject, headline: subject, lines: lines.filter(Boolean) });
+    return staffMail(p, ctx, { subject: n > 1 && !['false_message', 'back'].includes(p.kind) ? `${subject} (${n})` : subject, headline: subject, lines: lines.filter(Boolean) });
   },
   'email.staff_removed': (p, ctx) => staffMail(p, ctx, langOf(p) === 'en' ? {
     subject: 'Your account was taken off the back office team',
