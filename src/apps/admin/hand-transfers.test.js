@@ -98,3 +98,7 @@ test('what has changed: that they may have it twice is in red, and so is what th
 test('stopped for a person to check, and somebody has its number open: not to be transferred yet, in both lists; with nobody at it, nothing is said of that', () => {
   const YET = /^ ?อย่าเพิ่งโอน รายการนี้หยุดรอคนตรวจ ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว/; for (const h of [at.heldOpen, at.states.held]) { assert.equal(red(h).length, 1); assert.match(red(h)[0], YET); } for (const h of [at.held, at.theirs, at.ready]) assert.doesNotMatch(text(h), /อย่าเพิ่งโอน/); for (const k of ['refunded', 'refunding']) assert.doesNotMatch(text(at.states[k]), /อย่าเพิ่งโอน/);
 });
+test('what may be done about it is in one row, with one that stands out at the most; the answers for an account from before are apart from it', () => {
+  const rows = (h) => [...h.matchAll(/<div class="cn-prev__acts"[^>]*>([\s\S]*?)<\/div>/g)].map((m) => presses(m[1])); assert.deepEqual(rows(at.ready), [['open']]); assert.deepEqual(rows(at.approve), [['approve']]); assert.deepEqual(rows(at.off), [['open', 'withdraw']]);
+  assert.deepEqual(rows(at.old), [ANSWERS]); assert.deepEqual(rows(at.held), []); for (const h of [at.ready, at.approve, at.off]) assert.equal((h.match(/gk-btn--primary/g) ?? []).length, 1);
+});
