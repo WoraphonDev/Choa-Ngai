@@ -149,7 +149,7 @@ T('stopped for that, and the payment is found by the books: it waits for the tea
   for (const [why, closed] of [['over_days', false], ['cannot', false], ['over_days', true], ['cannot', true]]) {
     const b = await waiting(), s = await last(b); await old(b); if (why === 'cannot') await R.past((tx) => tx`update pay.fee_refund_sends set stop_reason = 'cannot', cannot_at = clock_timestamp() where id = ${s.id}`); const back = mock.forget(b.chargeId); await shut(b, await open(b), 409, 'refund_stopped'); assert.deepEqual(await shown(b), [['stuck', 'not_received', 'held', false, ['check', 'never-came']]]);
     if (closed) { await round(); assert.equal(await never(b), 'closed'); assert.deepEqual([(await last(b)).stopReason, await state(s), await shown(b)], ['never_came', null, [['closed', null, null, true, []]]]); assert.ok(!(await w.adm('/money/transfers', { token: a.token })).json.items.some((i) => i.send === s.id)); }
-    back(); await round(); const now = await last(b); assert.deepEqual([now.status, now.stopReason, await state(now)], ['manual', why, 'transfer']); await opens(b);
+    back(); await round(); const now = await last(b); assert.deepEqual([now.status, now.stopReason, await state(now)], ['manual', why, 'transfer']); await opens(b); assert.equal((await asks(b)).filter((k) => k.forTransfer).length, 2, 'asked anew: the answer of a moment ago was that it may not go');
   }
 });
 T('it cannot be closed while somebody has the number open and has not said what came of it', async () => {
