@@ -1726,6 +1726,7 @@ export default {
 
   // what the server's error codes mean (src/error-words.js)
   "ลูกค้าโต้แย้งรายการนี้กับธนาคาร": "The customer disputed this payment with their bank.",
+  "ถ้าโอนรายการนี้ จะเกินเงินที่เข้ามาหรือเกินที่ต้องคืน": "This transfer would be more than was paid in, or more than is owed.",
   "มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว": "The provider already shows a refund of this payment.",
   "ผู้ให้บริการไม่มีเงินก้อนนี้": "The provider does not have this payment.",
   "รายการนี้เปลี่ยนไปแล้ว": "This item has changed.",

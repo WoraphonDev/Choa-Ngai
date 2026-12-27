@@ -15,8 +15,8 @@
                                                                        → { payments: [{ id, amount, method, paidAt, for, partRef, used, why, pretend, refunds: [{ id, amount, state, step, reason, because, at }] }], offRule: { left, card } | null }
                                                                        offRule: what an admin may still give back outside the rules, or null · card: a part of it may be
      POST /money/disputes/:id/done         { reason }                  disputed after it went back, or of no payment of ours: seen to. No money moves
-     GET  /money/checks/:id                                            → { status: waiting | done | no_answer, outcome, disputes, refunds, unread, seen, there, checkedAt, part: { back, left, send } | null }
-                                                                       outcome, of a number: found | part | not_this | not_done | amount | used | changed · part: how much had gone back, how much is left, and the refund it is now
+     GET  /money/checks/:id                                            → { status: waiting | done | no_answer, outcome, disputes, refunds, unread, seen, there, checkedAt, part: { back, left, send } | null, over }
+                                                                       outcome, of a number: found | part | not_this | not_done | amount | used | changed · part: how much had gone back, how much is left, and the refund it is now · over: how much more went back than this refund could take, or 0 (0170)
      POST /money/sends/:id/not-refunded    { check, reason }           no answer, or one that did not fit: it has not gone back, send it anew → { send, status }
      POST /money/sends/:id/close           { check, reason }           disputed: their bank has given it back, we do not → { send, status: closed | needs_approval }
      POST /money/sends/:id/reopen          { reason }
@@ -86,7 +86,7 @@ export function mountMoney(r, { db, as: once, adminOnly, adminRisky }) {
       const [k] = await tx`select status, outcome, result, checked_at from pay.money_checks where id = ${parse(uuid, c.req.param('id'))}`;
       if (!k) fail(404, 'not_found');
       c.header('cache-control', 'no-store');
-      return c.json({ status: k.status, outcome: k.outcome, checkedAt: k.checkedAt, disputes: (k.result?.disputes ?? []).map(({ at, amount: n }) => ({ at, amount: n })), refunds: k.result?.refunds ?? [], unread: k.result?.unread ?? 0, seen: k.result?.seen ?? null, there: k.result?.there ?? null, part: k.outcome === 'part' ? { back: k.result.back, left: k.result.left, send: k.result.send } : null });
+      return c.json({ status: k.status, outcome: k.outcome, checkedAt: k.checkedAt, disputes: (k.result?.disputes ?? []).map(({ at, amount: n }) => ({ at, amount: n })), refunds: k.result?.refunds ?? [], unread: k.result?.unread ?? 0, seen: k.result?.seen ?? null, there: k.result?.there ?? null, part: k.outcome === 'part' ? { back: k.result.back, left: k.result.left, send: k.result.send } : null, over: k.result?.over ?? 0 });
     });
   });
 }

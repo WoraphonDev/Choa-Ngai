@@ -26,7 +26,8 @@
               bounced: of one answered `sent`, when the money of that very transfer came back, and why
               The provider is asked first, every time, about each refund that waits to be transferred to it, unless it has answered in the last ten minutes (0165). It takes a few
               seconds, and the request waits for it: 503 provider_no_answer, nothing has changed, try again · 409 refund_stopped { items: [{ send, amount, why }] }: these are not to
-              be transferred now, and wait for a person. why: not_received | disputed | mismatch, or what became of it
+              be transferred now, and wait for a person. why: not_received | disputed | mismatch | over (with what has gone out by every way it would be more than came
+              in, or more than is owed: 0170), or what became of it
               409 approver_too_new | approver_waits | owner_waits { from }: who may not approve money going out yet may not open a number either, until then (0169). Nothing is asked and
               nothing written down; what was opened before can still be answered
      POST /money/payout-accounts/:id/not-sent     { reason, forOthers?, sends? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
@@ -136,7 +137,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
             : tx`left join pay.payout_accounts a on a.id = pay.hand_account(s.id) where s.status = 'manual' and x.state is not null order by s.manual_at, s.id limit ${limit}`}`;
       const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and coalesce(s.stop_reason, '') not in ('closed', 'never_came')`;
       const twice = await tx`select t.id as transfer, (case when x.whole then t.amount else 0 end + coalesce(l.amount, 0))::bigint as amount, t.amount as transferred, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, coalesce(case when x.whole then t.twice_refund end, l.refunds[1]) as refund, least(case when x.whole then t.twice_at end, l.at) as heard_at
-          from pay.hand_transfers t cross join lateral (select t.twice_at is not null and t.twice_done_at is null as whole) x cross join lateral (select sum(r.amount) as amount, min(r.created_at) as at, array_agg(r.refund_id order by r.created_at, r.id) as refunds from pay.late_refunds r where r.transfer_id = t.id and r.done_at is null) l join pay.fee_refund_sends s on s.id = t.send_id
+          from pay.hand_transfers t cross join lateral (select t.twice_at is not null and t.twice_done_at is null as whole) x cross join lateral (select sum(r.amount - r.covered) as amount, min(r.created_at) as at, array_agg(r.refund_id order by r.created_at, r.id) as refunds from pay.late_refunds r where r.transfer_id = t.id and r.done_at is null) l join pay.fee_refund_sends s on s.id = t.send_id
           left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where x.whole or l.amount is not null order by heard_at, t.id`;
       return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows.map(({ n: all, ...x }) => x), more: done ? 0 : Math.max(0, (rows[0]?.n ?? 0) - rows.length), twice, unanswered });
     });
@@ -149,17 +150,18 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     const { again: sure } = parse(z.object({ again: z.boolean().default(false) }), await body(c));
     /* → the answer, or null when the provider has to be asked first */
     const open = () => as(db, c, async (tx) => {
-      const [{ sealed, busy, answer, ask, wait }] = (await tx`select pay.open_payout_account(${id}, ${sure}) as o`).map((x) => x.o);
+      const [{ sealed, busy, answer, ask, wait, stopped }] = (await tx`select pay.open_payout_account(${id}, ${sure}) as o`).map((x) => x.o);
       if (wait) fail(409, wait.why, { from: wait.from });   // who may not approve yet
       if (busy) fail(409, 'being_transferred', busy);
       if (answer) fail(409, 'answer_first', answer);
       if (ask) return null;
+      if (stopped) return { stopped };   // kept: said once this is written down
       const [a] = await tx`select holder_name as name, bank_name as bank, country, last4 from pay.payout_accounts where id = ${id}`;
       let x; try { x = openAccount(sealed, key); } catch { fail(409, 'account_unreadable'); }   // sealed with another key: the traveller gives it again
       if (x.number.slice(-4) !== a.last4) fail(409, 'account_unreadable');
       return c.json({ number: x.number, swift: x.swift, address: x.address, name: a.name, bank: a.bank, country: a.country, ...await toTransfer(tx, id, c.get('userId')) });
     });
-    const now = await open(); if (now) return now;
+    const said1 = (x) => (x?.stopped ? fail(409, 'refund_stopped', { items: x.stopped }) : x), now = said1(await open()); if (now) return now;
     const checks = await as(db, c, async (tx) => (await tx`select pay.ask_before_transfer(${id}) as ids`)[0].ids), until = Date.now() + ASKING.wait; let said;
     for (;;) {   // nothing is held meanwhile: no transaction, no lock
       said = await db`select k.status, k.outcome, k.result ->> 'why' as why, k.send_id as send, s.amount from pay.money_checks k join pay.fee_refund_sends s on s.id = k.send_id where k.id = any(${checks}::uuid[]) order by k.send_id`;
@@ -169,7 +171,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     const stopped = said.filter((k) => k.outcome === 'stopped');
     if (stopped.length) fail(409, 'refund_stopped', { items: stopped.map((k) => ({ send: k.send, amount: Number(k.amount), why: k.why })) });
     if (said.some((k) => k.outcome !== 'clear')) fail(503, 'provider_no_answer');
-    return await open() ?? fail(503, 'provider_no_answer');
+    return said1(await open()) ?? fail(503, 'provider_no_answer');
   });
 
   r.post('/money/payout-accounts/:id/not-sent', async (c) => {

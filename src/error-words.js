@@ -11,7 +11,7 @@ const thaiWhen = (iso) => (iso ? `${thaiDate(iso, { day: 'numeric', month: 'shor
 /** what had changed of a refund the team transfers (server/admin/transfers.js confirm_needed) */
 export const TRANSFER_WHY = { account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', account_refused: 'ทีมงานไม่รับบัญชีนี้แล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', refunded: 'คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', transferred: 'มีคนบันทึกว่าโอนไปแล้ว', cancelled: 'รายการถูกยกเลิกแล้ว', not_received: 'ผู้ให้บริการไม่มีเงินก้อนนี้', slip_used: 'สลิปไฟล์นี้เคยใช้กับการโอนครั้งอื่นแล้ว' };
 /** why a refund that the team was about to transfer stopped (refund_stopped) */
-const STOPPED_WHY = { disputed: () => T('ลูกค้าโต้แย้งรายการนี้กับธนาคาร'), mismatch: () => T('มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว'), not_received: () => T('ผู้ให้บริการไม่มีเงินก้อนนี้') };
+const STOPPED_WHY = { disputed: () => T('ลูกค้าโต้แย้งรายการนี้กับธนาคาร'), mismatch: () => T('มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว'), not_received: () => T('ผู้ให้บริการไม่มีเงินก้อนนี้'), over: () => T('ถ้าโอนรายการนี้ จะเกินเงินที่เข้ามาหรือเกินที่ต้องคืน') };
 const WORDS = {
   too_many_requests: () => T('ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่'),
   team_unreachable: () => T('ส่งคำขอไม่สำเร็จ ตอนนี้ส่งถึงทีมงานไม่ได้ ลองใหม่ภายหลัง'),

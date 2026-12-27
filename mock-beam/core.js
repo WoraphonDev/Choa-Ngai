@@ -89,6 +89,11 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       if (ok) { c.refunded += r.amount; links.get(c.sourceId).status = 'REFUNDED'; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); }
       else { r.failureCode = 'RE_PROCESSING_FAILED'; beam.balance += r.amount; say('refund.failed', r); }
     },
+    /** it said that this one had failed, and it goes through after all · false: not as much is left of the payment, or it had not failed */
+    goesAfterAll(refundId) {
+      const r = refunds.get(refundId), c = charges.get(r.chargeId); if (r.status !== 'FAILED' || r.amount > c.amount - c.refunded) return false;
+      r.status = 'SUCCEEDED'; r.failureCode = ''; r.transactionTime = r.updatedAt = iso(); c.refunded += r.amount; beam.balance -= r.amount; say('refund.succeeded', r); say('transaction.created', record('REFUND', refundId, c, r.amount)); return true;
+    },
     /** as if it had never been paid: gone from the payments and from the list */
     forget(chargeId) { const c = charges.get(chargeId), t = transactions.filter((x) => x.transactionId === chargeId); charges.delete(chargeId); for (const x of t) transactions.splice(transactions.indexOf(x), 1); return () => { charges.set(chargeId, c); transactions.unshift(...t); }; },
     chargeIds: () => [...charges.keys()], moves: () => transactions.map((t) => t.transactionId),
