@@ -1,0 +1,45 @@
+/* The team's own transfers, as the back office shows them: every state has its words, the answers say whose they are, and what must not be transferred again says so. */
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const PAGE = `
+  import { createServer } from 'vite';
+  globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
+  globalThis.location = new URL('http://localhost/?data=local');
+  const { groupHTML, saidHTML, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
+  const T = '2026-12-01T03:05:00Z', acc = (id = 'a1', o = {}) => ({ id, name: 'สมชาย ใจดี', bank: 'กสิกรไทย', last4: '1234', nameMatch: true, readyAt: T, opened: null, ...o }), by = (name, o = {}) => ({ by: name, at: T, mine: false, ...o });
+  const x = (send, o = {}) => ({ send, state: 'transfer', amount: 3000, ref: '1234.567.890', shop: 'ร้าน', since: T, askedSteps: [], bookedName: 'สมชาย ใจดี', account: acc(), before: null, by: [], mine: false, failed: [], ...o }), d = { owner: { set: true, me: false }, from: null };
+  const row = (send, o = {}) => ({ send, ref: '1234.567.890', shop: 'ร้าน', amount: 3000, account: acc(), opened: by('นภา'), outcome: null, endedBy: null, endedAt: null, reason: null, state: 'transfer', ...o }), one = (o) => together([x('s1', o)]).map((g) => groupHTML(g, d)).join('');
+  const out = {
+    ready: one(), mine: one({ account: acc('a1', { opened: { ...by('ฉัน', { mine: true }), others: [by('นภา')] } }) }), theirs: one({ account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }), old: one({ account: acc('a2'), before: { ...acc('a1', { last4: '9999' }), opened: { ...by('นภา'), others: [] } } }),
+    entered: one({ state: 'approve', account: acc('a1', { mayApprove: false, enteredBy: 'ฉัน', enteredReason: 'โทรคุยแล้ว' }) }), approve: one({ state: 'approve' }), off: one({ canWithdraw: true }), offOpen: one({ canWithdraw: true, account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }),
+    two: together([x('s1'), x('s2', { amount: 2000 }), x('s3', { account: acc('a9') }), x('s4', { state: 'approve' })]).map((g) => g.items.map((i) => i.send)),
+    waits: waiting([row('s1'), row('s2', { amount: 2000 }), row('s1', { opened: by('ฉัน', { mine: true }) }), row('s3', { account: acc('a9') }), row('s4', { outcome: 'sent' })]).map((g) => ({ sends: g.items.map((i) => i.send), who: g.by.map((o) => o.by), html: waitHTML(g) })),
+    states: Object.fromEntries(['account', 'wait', 'approve', 'transfer', 'held', 'no_booking', 'done', 'refunded', 'refunding', 'closed', 'cancelled'].map((state) => [state, waiting([row('s1', { state })]).map(waitHTML).join('')])),
+    said: Object.fromEntries(['sent', 'failed', 'not_sent'].map((outcome) => [outcome, saidHTML({ ...row('s1', { outcome, endedBy: 'นภา', endedAt: T, reason: 'ธนาคารไม่รับ', state: 'refunded' }), key: 'k' })])) };
+  await vite.close(); process.stdout.write('\\n' + JSON.stringify(out), () => process.exit(0));`;
+let at = {};
+before(async () => { const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', PAGE], { cwd: fileURLToPath(new URL('../../..', import.meta.url)), maxBuffer: 1 << 24 }); at = JSON.parse(stdout.trim().split('\n').at(-1)); });
+const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), presses = (html) => [...html.matchAll(/data-hand="([a-z-]+)"/g)].map((m) => m[1]);
+const ANSWERS = ['done', 'failed', 'not-sent'];
+
+test('one transfer is of one account, at one step', () => { assert.deepEqual(at.two, [['s1', 's2'], ['s3'], ['s4']]); });
+test('approved in full: its number may be opened; opened, the three answers are there, and who has it open is said', () => {
+  assert.deepEqual(presses(at.ready), ['open']); assert.deepEqual(presses(at.theirs), [...ANSWERS, 'open']); assert.match(text(at.theirs), /นภาเปิดเลขไปโอนเมื่อ .* ยังไม่ได้บอกผล.*นับแทนทุกคนที่เปิดไว้/);
+  assert.match(text(at.mine), /คุณเปิดเลขไปโอน.*นภาเปิดเลขไปโอน.*อย่าโอนซ้ำ.*นับเฉพาะของคุณ/);
+});
+test('an account from before with no word yet: its own three answers, and the new one is not opened', () => { assert.deepEqual(presses(at.old), ANSWERS); assert.match(at.old, /data-of="before"/); assert.match(text(at.old), /ตอบเรื่องบัญชีเดิมก่อน.*9999.*บัญชีเดิม.*บัญชีใหม่: .*1234/); });
+test('who gave the account for the traveller does not approve it: said, with no button', () => { assert.deepEqual(presses(at.entered), []); assert.match(text(at.entered), /ต้องให้ admin คนอื่นอนุมัติ/); assert.deepEqual(presses(at.approve), ['approve']); });
+test('outside the rules: may be called off, but not while its number is open', () => { assert.deepEqual(presses(at.off), ['open', 'withdraw']); assert.ok(!presses(at.offOpen).includes('withdraw')); });
+test('those with no word yet: one card for an account, each refund and each person once', () => {
+  assert.deepEqual(at.waits.map((g) => [g.sends, g.who]), [[['s1', 's2'], ['ฉัน', 'นภา']], [['s3'], ['นภา']]]); assert.match(text(at.waits[0].html), /฿50 2 รายการ/); for (const g of at.waits) assert.deepEqual(presses(g.html), ANSWERS);
+});
+test('every state has words of its own; given back by the provider, or on its way: not to be transferred again', () => {
+  const words = Object.values(at.states).map((h) => text(h).match(/^฿30 (.+?) 1234\.567\.890/)[1]); assert.equal(new Set(words).size, words.length); assert.ok(!words.includes('ต้องให้คนตรวจ'));
+  for (const [k, h] of Object.entries(at.states)) assert.equal(/อย่าโอนอีก/.test(h), ['refunded', 'refunding'].includes(k), k);
+});
+test('answered: what was said, by whom, and it may still be written down as transferred', () => { for (const [k, w] of [['sent', 'โอนแล้ว'], ['failed', 'โอนไม่สำเร็จ'], ['not_sent', 'ยังไม่ได้โอน']]) { assert.ok(text(at.said[k]).startsWith(`฿30 ${w}`), k); assert.match(text(at.said[k]), /นภา บอกผล: ธนาคารไม่รับ/); assert.deepEqual(presses(at.said[k]), k === 'sent' ? [] : ['done']); } });

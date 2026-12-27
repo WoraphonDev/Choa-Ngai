@@ -2,6 +2,7 @@
    (money-acts.js); what is on its way; and all there is of one booking. For admins, as the other pages about money. */
 import * as C from '@gecko-ui-kit/components';
 import { adm, problem, satang, when } from '../lib.js';
+import { VIEWS, countUnsaid, handTransfers, unsaid } from '../hand-transfers.js';
 import { act, because, buttons, from, refLink } from '../money-acts.js';
 import { valueName } from '../audit-words.js';
 import { methodName } from '../../../data/money-words.js';
@@ -38,12 +39,12 @@ const STEP = { planned: 'รอส่ง', ready: 'รอส่ง', sending: '�
 /* one that the team transfers itself: at which step it is (server/admin/transfers.js) */
 const HAND = { account: 'รอลูกค้าใส่บัญชี', wait: 'ลูกค้าใส่บัญชีแล้ว รอครบ 24 ชั่วโมง', approve: 'รออนุมัติการโอน', transfer: 'อนุมัติครบแล้ว รอโอน', held: 'หยุดไว้ ต้องตรวจก่อน', no_booking: 'ไม่รู้ว่าเป็นของการจองไหน' };
 const HEARD = { message: 'ผู้ให้บริการแจ้ง', books: 'เทียบยอดรายวัน', look: 'ตรวจก่อนส่งคืน' };
-const labelOf = (x) => (x.state === 'pretend' ? PRETEND : x.state === 'closed' ? (x.neverCame ? NEVER : CLOSED) : x.state === 'done' ? [x.step === 'transferred' ? 'ทีมงานโอนคืนแล้ว' : 'คืนแล้ว', '', 'good'] : x.state === 'going' ? [STEP[x.step] ?? 'กำลังคืน', '', 'accent'] : x.hand && !['mismatch', 'disputed'].includes(x.reason) ? ['รอทีมงานโอนเอง', HAND[x.hand] ?? '', 'warn'] : REASONS[x.reason] ?? ['ต้องให้คนตรวจ', '', 'bad']);
+const labelOf = (x) => (x.state === 'pretend' ? PRETEND : x.state === 'closed' ? (x.neverCame ? NEVER : CLOSED) : x.state === 'done' ? [x.step === 'transferred' ? 'ทีมงานโอนคืนแล้ว' : 'คืนแล้ว', '', 'good'] : x.state === 'going' ? [STEP[x.step] ?? 'กำลังคืน', '', 'accent'] : x.hand && !['mismatch', 'disputed'].includes(x.reason) ? ['รอทีมงานโอนเอง', HAND[x.hand] ?? '', 'warn', true] : REASONS[x.reason] ?? ['ต้องให้คนตรวจ', '', 'bad']);
 
 /* sent already when it was disputed: from when it can be decided, in place of a button that the server refuses */
 const todo = (x) => (x.reason === 'disputed' && x.decideFrom && new Date(x.decideFrom) > Date.now() ? `<span class="cn-muted">ตัดสินได้${from(x.decideFrom)}</span>` : buttons(x));
 const itemHTML = (x) => {
-  const [label, why, tone] = labelOf(x), acts = todo(x);
+  const [label, why, tone, byHand] = labelOf(x), acts = byHand ? `<button type="button" class="gk-btn gk-btn--sm" data-tohand><span>ไปที่โอนเอง</span></button>` : todo(x);
   return `<li class="gk-card cn-adm__item" data-id="${esc(x.id)}">
     <div class="cn-adm__row"><span><b>${satang(x.amount)}</b> ${C.tag(label, tone)}<br>${x.ref ? `${refLink(x.ref)} <small class="cn-muted">${esc(x.shop ?? '')}</small>` : '<small class="cn-muted">ไม่รู้ว่าเป็นของการจองไหน</small>'}</span>
       <small class="cn-muted cn-mny__age">${['stuck', 'going'].includes(x.state) ? `${whole(age(x.since))}<br>` : ''}${whole(when(x.since))}</small></div>
@@ -60,18 +61,22 @@ const disputeHTML = (d, sent) => `<li class="gk-card cn-adm__item" data-id="${es
     ${sent.map((i) => `<div class="cn-prev__acts">${sent.length > 1 ? `<span>${satang(i.amount)}</span>` : ''}${todo(i)}</div>`).join('')}${d.can.length && !sent.length ? `<div class="cn-prev__acts">${buttons(d)}</div>` : ''}</li>`;
 
 /** how many more at a time, of any list about money (server/admin/refunds.js LIMIT) */
-export const STEP_OF = 200;
+export const STEP_OF = 200, MOST = 5000;
 /** what is not shown is said, with the way to it */
 export const moreHTML = (n, what, how) => `<div class="cn-mny__more"><p class="cn-muted">ยังมีอีก ${n.toLocaleString('th-TH')} ${what} · ${how}</p>${C.btn('ดูต่อ', { size: 'sm', attrs: 'data-more' })}</div>`;
+
+const tabOf = (route) => { const v = route?.query?.get('show'); return VIEWS[v] ? 'hand' : v === 'going' ? v : 'waiting'; };
+const handTab = () => `โอนเอง${unsaid.left ? ` (รอบอกผล ${unsaid.left})` : ''}`;
+const tabs = (on) => C.seg('show', [['waiting', 'ต้องให้คนทำ'], ['going', 'กำลังส่ง'], ['hand', handTab()]], on, { size: 'sm' });
 
 export default {
   head: () => ({ eyebrow: 'การเงิน', title: 'เงินที่ต้องคืน', sub: 'ค่าจองที่ต้องคืนลูกค้า และรายการที่ต้องให้คนตัดสิน' }),
   body: (sub, app, route) => `<div class="cn-drafts"><div data-top></div>
     <div class="cn-prevbar cn-adm__bar"><form class="cn-adm__search" role="search"><input class="gk-input" type="search" name="q" inputmode="numeric" maxlength="20" value="${esc(route?.query?.get('q') || '')}" placeholder="หมายเลขการจอง เช่น 4495.577.808" aria-label="ค้นหาด้วยหมายเลขการจอง"></form>
-      <div data-show>${C.seg('show', [['waiting', 'ต้องให้คนทำ'], ['going', 'กำลังส่ง']], 'waiting', { size: 'sm' })}</div></div>
+      <div data-show>${tabs(tabOf(route))}</div></div>
     <div data-refunds aria-live="polite"><p class="cn-loading">กำลังโหลด…</p></div></div>`,
   mount(el, sub, app, route) {
-    const top = el.querySelector('[data-top]'), out = el.querySelector('[data-refunds]'), form = el.querySelector('.cn-adm__search'); let open = true, q = route?.query?.get('q') || '', show = 'waiting', d = null, turn = 0, size = STEP_OF;
+    const top = el.querySelector('[data-top]'), out = el.querySelector('[data-refunds]'), form = el.querySelector('.cn-adm__search'); let open = true, q = route?.query?.get('q') || '', show = tabOf(route), d = null, turn = 0, size = STEP_OF, hand = null, view = VIEWS[route?.query?.get('show')] ?? 'now';
     const draw = () => {
       const t = d.totals, found = !!q.replace(/\D/g, '');
       top.innerHTML = `<div class="gk-kpis">${C.kpi('ต้องคืนทั้งหมด', satang(t.owed - t.closed))}${C.kpi('คืนแล้ว', satang(t.done))}${C.kpi('กำลังคืน', satang(t.going))}${C.kpi('ยังส่งไม่ได้', satang(t.stuck))}</div>
@@ -84,18 +89,23 @@ export default {
         ${d.more ? moreHTML(d.more, 'รายการ', show === 'waiting' && !found ? 'แสดงที่ต้องตัดสินก่อน เรียงจากที่ค้างนานสุด' : 'แสดงที่ค้างนานสุดก่อน') : ''}${t.pretend && !found ? `<p class="cn-muted">ในยอดที่ต้องคืนทั้งหมดมีที่จ่ายจำลอง ${satang(t.pretend)} ไม่มีเงินจริง</p>` : ''}${t.closed && !found ? `<p class="cn-muted">ปิดเรื่องโดยไม่คืนแล้ว ${satang(t.closed)} ไม่นับในยอดที่ต้องคืน</p>` : ''}`;
     };
     const load = async (quiet = false) => {
-      const n = ++turn; let r; try { r = await adm(`/refunds?q=${encodeURIComponent(q.replace(/[^\d. ]/g, ''))}&show=${show}&limit=${size}`); } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; }
+      if (show === 'hand' && !q.replace(/\D/g, '')) { ++turn; if (hand) hand.load(quiet); else { top.innerHTML = ''; el.querySelector('[data-show]').hidden = false; hand = handTransfers(out, app, view); } return; }
+      hand?.close(); hand = null; const n = ++turn; let r; try { r = await adm(`/refunds?q=${encodeURIComponent(q.replace(/[^\d. ]/g, ''))}&show=${show}&limit=${size}`); } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; }
       if (open && n === turn) { d = r; draw(); }
     };
-    const fresh = () => { size = STEP_OF; out.innerHTML = '<p class="cn-loading">กำลังโหลด…</p>'; load(); };
+    const fresh = () => { size = STEP_OF; hand?.close(); hand = null; out.innerHTML = '<p class="cn-loading">กำลังโหลด…</p>'; load(); };
     form.addEventListener('submit', (e) => { e.preventDefault(); q = form.q.value.trim(); fresh(); }); form.q.addEventListener('search', () => { if (q !== form.q.value.trim()) { q = form.q.value.trim(); fresh(); } });
-    C.bindSeg(el.querySelector('[data-show]'), (k, v) => { show = v; fresh(); });
+    C.bindSeg(el.querySelector('[data-show]'), (k, v) => { show = v; view = 'now'; history.replaceState(history.state, '', `#/refunds${v === 'waiting' ? '' : `?show=${v}`}`); fresh(); });
     out.addEventListener('click', async (e) => {
       if (e.target.closest('[data-again]')) { fresh(); return; }
+      if (hand) return;
+      if (e.target.closest('[data-tohand]')) { q = ''; form.q.value = ''; el.querySelector('[data-show]').hidden = false; el.querySelectorAll('[data-show] button')[2].click(); return; }
       const m = e.target.closest('[data-more]'); if (m) { m.disabled = true; size += STEP_OF; await load(); return; }
       const b = e.target.closest('[data-act]'); if (!b) return; const x = [...d.items, ...d.disputes].find((i) => i.id === b.dataset.id); if (x && await act(b.dataset.act, x)) load();
     });
-    load(); const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('[role="dialog"]')) load(true); }, 30_000);
-    return () => { open = false; clearInterval(timer); };
+    const onTab = () => { const b = el.querySelectorAll('[data-show] button')[2]; if (b) (b.querySelector('span') ?? b).textContent = handTab(); }; document.addEventListener('cn-unsaid', onTab); countUnsaid(app);
+    load();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('[role="dialog"]')) load(true); }, 30_000);
+    return () => { open = false; hand?.close(); document.removeEventListener('cn-unsaid', onTab); clearInterval(timer); };
   },
 };

@@ -32,7 +32,7 @@ export const payoutBox = (p) => {
 const SAY = { too_short: T('กรอกช่องนี้ให้ครบ'), bad_account: T('เลขบัญชีไม่ถูกต้อง'), bad_iban: T('เลข IBAN ไม่ถูกต้อง ตรวจอีกครั้ง'), bad_swift: T('รหัส SWIFT มี 8 หรือ 11 ตัว'), bad_country: T('เลือกประเทศ'),
   name_mismatch: T('ชื่อบัญชีต้องตรงกับชื่อผู้จอง'), accept: T('ติ๊กเพื่อยอมรับก่อนบันทึก') };
 const text = (name, value, more = '') => C.input({ value: value || '', a: `name="${name}" autocomplete="off" required ${more}` });
-const formHTML = (v) => `
+const formHTML = (v, team) => `
   ${C.seg('payoutkind', [['thai', T('บัญชีธนาคารไทย')], ['foreign', T('บัญชีต่างประเทศ')]], v.kind, { size: 'sm' })}
   <div class="cn-biz__grid">
     ${C.field(T('ชื่อบัญชี'), text('name', v.name, 'maxlength="100"'), T('ตรงกับชื่อผู้จอง'))}
@@ -44,16 +44,17 @@ const formHTML = (v) => `
     ${C.field(T('เลขบัญชีหรือ IBAN'), text('number', v.number, 'maxlength="50" autocapitalize="characters"'))}
     ${C.field(T('ที่อยู่ของเจ้าของบัญชี'), text('address', v.address, 'maxlength="300"'), T('ธนาคารต่างประเทศต้องใช้'))}`}
   </div>
-  <label class="cn-agree"><input type="checkbox" name="accept" ${v.accept ? 'checked' : ''}><span>${T('ฉันยอมรับการคืนเงินเข้าบัญชีนี้แทนช่องทางที่จ่าย')}</span></label>
+  <label class="cn-agree"><input type="checkbox" name="accept" ${v.accept ? 'checked' : ''}><span>${team?.accept ?? T('ฉันยอมรับการคืนเงินเข้าบัญชีนี้แทนช่องทางที่จ่าย')}</span></label>
+  ${team ? C.field(team.why, text('reason', v.reason, 'maxlength="300"')) : ''}
   <p class="cn-err" data-accepterr role="alert" hidden></p>`;
 const tight = (s) => String(s ?? '').replace(/[\s.-]/g, '');
 /** what is sent */
 export const accountOf = (v) => (v.kind === 'thai' ? { kind: 'thai', name: v.name.trim(), bank: v.bank, number: tight(v.number), accept: v.accept }
   : { kind: 'foreign', name: v.name.trim(), bank: v.bankName.trim(), country: v.country, swift: tight(v.swift).toUpperCase(), number: tight(v.number).toUpperCase(), address: v.address.trim(), accept: v.accept });
 
-/** b: the booking · saved(): the page is read and drawn again */
-export function openPayout(b, anchor, saved) {
-  const v = { kind: b.payout?.account?.kind ?? 'thai', name: `${b.guest?.first ?? ''} ${b.guest?.last ?? ''}`.trim(), bank: '', bankName: '', country: '', swift: '', number: '', address: '', accept: false }; let wired = null;
+/** b: the booking · saved(): the page is read and drawn again · team: given by our team for one who closed their account here (admin/hand-transfers.js): { to, why, accept } */
+export function openPayout(b, anchor, saved, team = null) {
+  const v = { kind: b.payout?.account?.kind ?? 'thai', name: `${b.guest?.first ?? ''} ${b.guest?.last ?? ''}`.trim(), bank: '', bankName: '', country: '', swift: '', number: '', address: '', accept: false, reason: '' }; let wired = null;
   modal({
     title: b.payout?.account ? T('เปลี่ยนบัญชีรับเงินคืน') : T('บัญชีรับเงินคืน'), sub: T('ทีมงานจะโอนเงินคืน {amount}', { amount: bahtExact(b.payout.amount) }), anchor,
     body: C.raw('<form class="cn-taxform" id="cn-payoutform" novalidate></form>'),
@@ -63,16 +64,16 @@ export function openPayout(b, anchor, saved) {
       const need = (min = 1) => (x) => String(x || '').trim().length < min && SAY.too_short;
       const accepted = () => { const e = f.querySelector('[data-accepterr]'); e.hidden = v.accept; e.textContent = v.accept ? '' : SAY.accept; return v.accept; };
       const draw = () => {
-        wired?.destroy(); f.innerHTML = formHTML(v);
+        wired?.destroy(); f.innerHTML = formHTML(v, team);
         C.bindSeg(f, (_, kind) => { if (v.kind === kind) return; v.kind = kind; v.number = ''; draw(); f.querySelector('[data-seg="payoutkind"] [aria-pressed="true"]')?.focus({ preventScroll: true }); });
         wired = C.form(f, {
           /* only of the fields there are: a check of one that is not would stop the form with nothing to see */
-          checks: { name: need(2), ...(v.kind === 'thai' ? { bank: need() } : { bankName: need(2), country: (x) => !x && SAY.bad_country, address: need(5), swift: (x) => !/^[A-Za-z]{6}[A-Za-z0-9]{2}([A-Za-z0-9]{3})?$/.test(tight(x)) && SAY.bad_swift }),
+          checks: { name: need(2), ...(team && { reason: need(5) }), ...(v.kind === 'thai' ? { bank: need() } : { bankName: need(2), country: (x) => !x && SAY.bad_country, address: need(5), swift: (x) => !/^[A-Za-z]{6}[A-Za-z0-9]{2}([A-Za-z0-9]{3})?$/.test(tight(x)) && SAY.bad_swift }),
             number: (x) => !(v.kind === 'thai' ? /^\d{10,15}$/ : /^[A-Za-z0-9]{4,34}$/).test(tight(x)) && SAY.bad_account },
           submit: async () => {
             if (!accepted()) return false;
             send.disabled = true; send.classList.add('gk-is-busy');
-            try { await api(`/bookings/${encodeURIComponent(b.id)}/payout-account`, { method: 'POST', body: accountOf(v) }); return true; } catch (err) {
+            try { await api(team?.to ?? `/bookings/${encodeURIComponent(b.id)}/payout-account`, { method: 'POST', body: { ...accountOf(v), ...(team && { reason: v.reason.trim() }) } }); return true; } catch (err) {
               if (quiet(err)) return false;
               if (err.code === 'name_mismatch') return { errors: { name: SAY.name_mismatch } };
               if (err.code === 'account_in_use') { close(); toast(errorText(err), { warn: true }); await saved(); return false; }   // opened while they typed: the page says until when
@@ -81,7 +82,7 @@ export function openPayout(b, anchor, saved) {
               toast(errorText(err) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง'), { warn: true }); return false;
             } finally { send.disabled = false; send.classList.remove('gk-is-busy'); }
           },
-          onSuccess: async (r) => { if (!r) return; close(); toast(T('บันทึกบัญชีแล้ว เราส่งอีเมลยืนยันให้คุณ'), { icon: 'check' }); await saved(); },
+          onSuccess: async (r) => { if (!r) return; close(); toast(team ? 'บันทึกบัญชีแล้ว' : T('บันทึกบัญชีแล้ว เราส่งอีเมลยืนยันให้คุณ'), { icon: 'check' }); await saved(); },
         });
       };
       draw();

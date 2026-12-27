@@ -318,3 +318,7 @@ T('written past the functions: no transfer without a yes, a slip, the right amou
   for (const on of [w.worker, w.sql, db]) for (const q of [() => put({}, on), () => on`insert into pay.hand_approvals (send_id, account_id, amount) values (${i.id}, ${i.account}, 12000)`, () => on`update pay.payout_accounts set last4 = '0000'`]) await assert.rejects(q(), /permission denied/);
   await assert.rejects(w.owner`delete from pay.payout_accounts where id = ${i.account}`); await assert.rejects(w.owner`update pay.payout_accounts set holder_name = 'x' where id = ${i.account}`, /money_row_fixed/);
 });
+T('more wait than are shown: the oldest first, how many are left out is said, and all of them can be asked for', async () => {
+  for (let i = 0; i < 3; i++) await owed(); const get = async (q) => (await w.adm(`/money/transfers${q}`, { token: a.token })).json, all = await get('?limit=5000'), few = await get('?limit=2'); assert.equal(all.more, 0); assert.ok(all.items.length >= 3);
+  assert.deepEqual([few.items.map((x) => x.send), few.more], [all.items.slice(0, 2).map((x) => x.send), all.items.length - 2]); assert.deepEqual(few.total, all.total); assert.equal(few.items[0].n, undefined); for (const bad of ['0', '5001', 'x']) assert.equal((await w.adm(`/money/transfers?limit=${bad}`, { token: a.token })).status, 422, bad);
+});
