@@ -75,6 +75,7 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
       pay: `${review ? '' : timeHTML(Math.ceil(f.leftSeconds))}${canPay ? toPayHTML(d) : costHTML(d)}
         ${d.partOf ? `<p class="cn-warnline cn-nofee">${icon('alert')}<span>${T('จ่ายแล้ววันที่ต่อยกเลิกหรือเปลี่ยนวันไม่ได้ และไม่คืนค่าจอง แม้คืนรถก่อน')}</span></p>` : ''}
         <p class="cn-warnline cn-nofee" data-norefund ${d.noRefund ? '' : 'hidden'}>${icon('alert')}<span>${T('<b>พ้นเวลายกเลิกฟรีแล้ว</b> ถ้าจ่ายแล้วยกเลิก หรือไม่มารับรถ จะไม่ได้ค่าจองคืน')}</span></p>
+        ${canPay && d.trial ? `<p class="cn-warnline" data-trial>${icon('alert')}<span>${T('<b>ระบบทดลอง ไม่มีการตัดเงินจริง</b> ใช้บัตรทดลองเท่านั้น')}</span></p>` : ''}
         ${!canPay ? '' : d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'check', attrs: 'data-simulate' })
           : C.btn(T('จ่ายค่าจอง {amount}', { amount: bahtExact(f.amount / 100) }), { variant: 'primary', icon: 'card', attrs: `data-pay ${asking ? 'disabled' : ''}` })}
         <p data-payment-message role="alert"></p>

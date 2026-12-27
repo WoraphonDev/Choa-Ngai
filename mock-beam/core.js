@@ -59,7 +59,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
     /** what the page of the link offers and asks for */
     page: (linkId) => { const l = links.get(linkId); return { status: statusOf(l), amount: l.order.netAmount, methods: waysOf(l), asksPhone: l.collectPhoneNumber, asksAddress: l.collectDeliveryAddress, back: l.redirectUrl ?? null, cancel: l.cancelUrl ?? null }; },
     label: (linkId) => { const l = links.get(linkId); return { about: l.order.description ?? '', until: l.expiresAt }; },
-    pay(linkId, { method = 'CARD', succeeds = true, leave = false, refundEnds = null } = {}) {
+    pay(linkId, { method = 'CARD', succeeds = true, leave = false, refundEnds = null, failure = 'CH_CARD_DECLINED' } = {}) {
       const l = links.get(linkId);
       if (statusOf(l) !== 'ACTIVE') throw new Error(`the link is ${statusOf(l)}`);
       if (!waysOf(l).includes(method)) throw new Error(`the link does not take ${method}`);
@@ -69,7 +69,7 @@ export function createMockBeam({ balance = 10_000_00, clock = Date.now } = {}) {
       charges.set(c.chargeId, c);
       if (leave) return c.chargeId;
       if (succeeds) return succeed(c);
-      c.status = 'FAILED'; c.failureCode = 'CH_CARD_DECLINED'; c.transactionTime = iso(); say('charge.failed', chargeOut(c));   // the link stays open: they may try again
+      c.status = 'FAILED'; c.failureCode = failure; c.transactionTime = iso(); say('charge.failed', chargeOut(c));   // the link stays open: they may try again
       return c.chargeId;
     },
     /* GUESS: a code scanned while the link was open can be paid when it is not any more: run out, closed, or paid another way
