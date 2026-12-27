@@ -77,7 +77,7 @@ T('the difference that goes back is of the dates and the rent the booking has wh
 });
 T('an add-on asked for since is not in the rent the fee is of: the difference still goes back', async () => {
   const b = await R.paid({}, { extra: at(4) }); await R.past(async (tx) => { const [x] = await tx`select id, shop_id from booking.bookings where id = ${b.id}`, [ad] = await tx`select id from shop.addons limit 1`;
-    await tx`insert into booking.booking_addons (shop_id, booking_id, addon_id, name_snapshot, unit_price, charge_per, quantity, line_amount) values (${x.shopId}, ${b.id}, ${ad.id}, 'x', 5000, 'booking', 1, 5000)`; await tx`update booking.bookings set addons_amount = 5000, total_amount = total_amount + 5000, pay_at_shop_amount = pay_at_shop_amount + 5000 where id = ${b.id}`; });
+    await tx`insert into booking.booking_addons (shop_id, booking_id, addon_id, name_snapshot, unit_price, charge_per, quantity, line_amount) values (${x.shopId}, ${b.id}, ${ad.id}, 'x', 5000, 'rental', 1, 5000)`; await tx`update booking.bookings set addons_amount = 5000, total_amount = total_amount + 5000, pay_at_shop_amount = pay_at_shop_amount + 5000 where id = ${b.id}`; });
   const q = (await R.get(`/bookings/${b.ref}/change-dates?${new URLSearchParams(at(3))}`, b.who)).json, { totalAmount, due, freeEnds, refund, keep } = q, r = await R.post(`/bookings/${b.ref}/change-dates`, b.who, { ...at(3), expected: { totalAmount, due, freeEnds, refund, keep } }); assert.equal(r.status, 200, r.text);
   const [f] = await w.owner`select base_amount from booking.booking_fees where booking_id = ${b.id}`; assert.ok(totalAmount - f.baseAmount > 0); assert.equal(refund, 3000);
 });
@@ -94,5 +94,5 @@ T('the traveller’s side cancels as the traveller and the shop’s as the shop'
 T('a traveller whose shop said it has no bike moves, or cancels, as the shop’s doing; without that word there is no moving', async () => {
   const [from, to] = shops, move = (b) => R.post(`/bookings/${b.ref}/move`, b.who, { shop: to.slug, lines: [{ model: to.model, plan: 'flex', qty: 1 }], expected: { freeEnds: true } }), said = async (b) => { const r = await w.shopApi(b.shop, `/bookings/${b.ref}/cannot-supply`, { method: 'POST', body: { reason: 'รถเสียก่อนวันรับ' } }); assert.equal(r.status, 200, r.text); };
   const x = await R.paid({}, { shop: from, extra: at(2, 40) }); assert.equal((await move(x)).status, 409); await said(x); const r = await move(x); assert.equal(r.status, 201, r.text); assert.equal((await w.row(x.ref)).cancelledBy, 'shop');
-  const y = await R.paid({}, { shop: from, extra: at(2, 50) }); await said(y); await R.cancel(y); assert.equal((await w.row(y.ref)).cancelledBy, 'shop'); await R.run(y); assert.equal(await R.out(y.chargeId), 3000);
+  const y = await R.paid({}, { shop: from, extra: at(2, 50) }); await said(y); await R.cancel(y); assert.equal((await w.row(y.ref)).cancelledBy, 'shop'); await R.run(y); assert.equal(await R.out(y.chargeId), 6000, 'all of it: two days');
 });

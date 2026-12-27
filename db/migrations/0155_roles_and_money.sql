@@ -37,7 +37,7 @@ BEGIN
 END $$;
 COMMENT ON FUNCTION booking.part_fits() IS 'ส่วนต่างที่คืนตอนเปลี่ยนวัน: วันและค่าเช่าของการจองต้องเป็นตามที่คิดไว้ (0155)';
 REVOKE ALL ON FUNCTION booking.part_fits() FROM PUBLIC;
-CREATE CONSTRAINT TRIGGER fee_part_refunds_fits AFTER INSERT ON booking.fee_part_refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION booking.part_fits();
+CREATE CONSTRAINT TRIGGER fee_part_refunds_then_fits AFTER INSERT ON booking.fee_part_refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION booking.part_fits();
 
 -- ---------- 5) ----------
 /* session_user: ฟังก์ชันที่ทำงานแทนก็ยังนับเป็นผู้เรียก · ยกเว้นเฉพาะงานเบื้องหลัง ทีมงาน และเจ้าของตาราง ชื่ออื่นทุกชื่ออยู่ในกติกานี้ */
