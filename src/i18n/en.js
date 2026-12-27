@@ -2060,7 +2060,7 @@ export default {
   'ทีมงานจะโอนเข้าบัญชีธนาคารของคุณ ชื่อบัญชีต้องตรงกับชื่อผู้จอง': 'Our team will transfer it to your bank account. The account must be in the name on the booking',
   'ตรวจบัญชีแล้ว กำลังโอน': 'Account checked. The transfer is on its way',
   'ทีมงานกำลังตรวจบัญชี': 'Our team is checking the account',
-  'ค่าจองนี้ไม่ได้คืนตามเงื่อนไข ทีมงานคืนให้ {amount}': 'This booking fee was not refundable. Our team is giving you {amount} back',
+  'ตามเงื่อนไขค่าจองนี้ไม่คืน แต่ทีมงานคืนให้ {amount}': 'This booking fee was not refundable. Our team is giving you {amount} back',
   'ใส่บัญชี': 'Add an account',
   'เปลี่ยนบัญชี': 'Change the account',
   'เปลี่ยนบัญชีแล้ว ทีมงานต้องตรวจใหม่อย่างน้อย 24 ชั่วโมง': 'If you change it, our team checks it again, which takes at least 24 hours',

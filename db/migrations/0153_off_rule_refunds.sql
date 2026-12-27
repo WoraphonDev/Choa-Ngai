@@ -77,13 +77,14 @@ CREATE FUNCTION pay.is_off_rule(p_send uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$ SELECT EXISTS (SELECT 1 FROM pay.fee_refund_sends s WHERE s.id = p_send AND s.reason = 'off_rule' AND s.fee_refund_id IS NULL) $$;
 COMMENT ON FUNCTION pay.is_off_rule(uuid) IS 'การคืนนี้เป็นการคืนนอกกติกาไหม (0153)';
 
-/* เงินที่ทีมงานคืนให้นอกกติกา ตามที่เจ้าของการจองเห็น · Null = ไม่มี ยังไม่อนุมัติครบ หรือถอนไปแล้ว */
+/* เงินที่ทีมงานคืนให้นอกกติกา ตามที่เจ้าของการจองเห็น · Null = ไม่มี ยังไม่อนุมัติครบ ถอนไปแล้ว หรือลูกค้ามีสิทธิ์ได้คืนเต็มแล้ว ซึ่งบอกเรื่องคืนเต็มอย่างเดียว (pay.refund_state) */
 CREATE FUNCTION pay.given_back(p_booking uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   SELECT jsonb_build_object('amount', sum(i.amount), 'sent', coalesce(sum(i.amount) FILTER (WHERE i.state = 'done' AND NOT i.by_hand), 0), 'going', coalesce(sum(i.amount) FILTER (WHERE i.state = 'going' AND NOT i.by_hand), 0), 'held', coalesce(sum(i.amount) FILTER (WHERE i.state = 'stuck' AND NOT i.by_hand), 0))
          || CASE WHEN bool_or(i.by_hand) THEN jsonb_build_object('hand', coalesce(sum(i.amount) FILTER (WHERE i.state <> 'done' AND i.by_hand), 0), 'handed', coalesce(sum(i.amount) FILTER (WHERE i.state = 'done' AND i.by_hand), 0)) ELSE '{}' END
     FROM booking.bookings b JOIN pay.refund_items i ON i.booking_id = b.id JOIN pay.fee_refund_sends s ON s.id = i.id
-   WHERE b.id = p_booking AND app.shop_id() IS NULL AND b.customer_id = app.user_id() AND s.reason = 'off_rule' AND s.fee_refund_id IS NULL AND i.state <> 'closed' AND pay.off_rule_agreed(s.debt_id) HAVING count(*) > 0 $$;
+   WHERE b.id = p_booking AND app.shop_id() IS NULL AND b.customer_id = app.user_id() AND s.reason = 'off_rule' AND s.fee_refund_id IS NULL AND i.state <> 'closed' AND pay.off_rule_agreed(s.debt_id)
+     AND NOT EXISTS (WITH RECURSIVE line AS (SELECT p_booking AS id UNION SELECT x.moved_to_booking_id FROM line JOIN booking.bookings x ON x.id = line.id WHERE x.moved_to_booking_id IS NOT NULL) SELECT 1 FROM booking.fee_refunds r JOIN line ON line.id = r.booking_id) HAVING count(*) > 0 $$;
 COMMENT ON FUNCTION pay.given_back(uuid) IS 'ค่าจองที่ทีมงานคืนให้นอกกติกา ตามที่เจ้าของการจองเห็น (0153)';
 
 -- ---------- 3) ----------
@@ -151,10 +152,10 @@ SELECT x.id, x.mark, greatest(least(x.took, x.amount - x.before), 0), x.charged_
      ต้องคืน (owed): เต็มจำนวนเมื่อบันทึกว่าต้องคืน · ส่วนต่างของการเปลี่ยนวัน · คืนนอกกติกาเมื่อคืนสำเร็จหรือทีมงานโอนแล้ว (เงินเด้งกลับหักวันที่เด้ง) และหักออกจากการคืนเต็มที่ตามมา
      การจองที่ธนาคารดึงเงินกลับ: ไม่นับเงินเดียวกันสองครั้ง = ค่าที่มากกว่าระหว่าง ที่ต้องคืน กับ ที่ออกไปแล้วจริง (คืนสำเร็จ + ธนาคารดึงกลับ) ณ แต่ละวัน */
 CREATE VIEW pay.money_back AS
-WITH RECURSIVE went AS (   -- การคืนที่ออกไปจริง และที่เด้งกลับ
-  SELECT s.id, s.booking_id, s.fee_charge_id, s.fee_refund_id, s.reason, s.finished_at AS at, s.amount FROM pay.fee_refund_sends s WHERE s.status = 'succeeded'
-  UNION ALL SELECT s.id, s.booking_id, s.fee_charge_id, s.fee_refund_id, s.reason, t.created_at, t.amount FROM pay.hand_transfers t JOIN pay.fee_refund_sends s ON s.id = t.send_id WHERE t.status = 'done'
-  UNION ALL SELECT s.id, s.booking_id, s.fee_charge_id, s.fee_refund_id, s.reason, t.bounced_at, -t.amount FROM pay.hand_transfers t JOIN pay.fee_refund_sends s ON s.id = t.send_id WHERE t.status = 'done' AND t.bounced_at IS NOT NULL),
+WITH RECURSIVE went AS (   -- การคืนที่ออกไปจริง และที่เด้งกลับ · เฉพาะของเงินที่ใช้กับการจอง: จ่ายซ้ำหรือมาช้าแล้วคืนไป ไม่เคยนับเป็นเงินที่เก็บได้ จึงไม่นับว่าคืน
+  SELECT s.id, s.booking_id, s.fee_charge_id, s.fee_refund_id, s.reason, s.finished_at AS at, s.amount FROM pay.fee_refund_sends s JOIN pay.fee_charges c ON c.id = s.fee_charge_id AND c.outcome = 'applied' WHERE s.status = 'succeeded'
+  UNION ALL SELECT s.id, s.booking_id, s.fee_charge_id, s.fee_refund_id, s.reason, t.created_at, t.amount FROM pay.hand_transfers t JOIN pay.fee_refund_sends s ON s.id = t.send_id JOIN pay.fee_charges c ON c.id = s.fee_charge_id AND c.outcome = 'applied' WHERE t.status = 'done'
+  UNION ALL SELECT s.id, s.booking_id, s.fee_charge_id, s.fee_refund_id, s.reason, t.bounced_at, -t.amount FROM pay.hand_transfers t JOIN pay.fee_refund_sends s ON s.id = t.send_id JOIN pay.fee_charges c ON c.id = s.fee_charge_id AND c.outcome = 'applied' WHERE t.status = 'done' AND t.bounced_at IS NOT NULL),
 given AS (SELECT w.*, r.created_at AS owed_at FROM went w LEFT JOIN booking.fee_refunds r ON r.id = w.fee_refund_id WHERE w.reason = 'off_rule' AND (r.id IS NULL OR w.at < r.created_at)),
 owed AS (
   SELECT r.booking_id, r.created_at AS at, r.amount FROM booking.fee_refunds r WHERE r.archived_at IS NULL
