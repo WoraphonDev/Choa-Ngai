@@ -8,13 +8,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createStorage } from '../lib/storage.js';
+import { createBooks } from '../pay/books.js';
+import { PayError } from '../pay/errors.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
 let R, w, mock, dir, a, b2;
 before(async () => {
   if (SKIP) return; dir = mkdtempSync(join(tmpdir(), 'never-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R);
-  const admin = async () => { const u = await w.newUser('never'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await admin(); b2 = await admin(); await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`);
+  const admin = async () => { const u = await w.newUser('never'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await admin(); b2 = await admin(); await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`); await R.foreign(); await R.past((tx) => tx`update pay.book_runs set created_at = created_at - interval '1 day'`);
 });
 after(async () => { if (SKIP) return; await R.past((tx) => tx`update pay.fee_refund_sends set status = 'transferred', finished_at = clock_timestamp() where status = 'manual' and manual_at <> 'infinity'`); await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id])}`; await R.close(); rmSync(dir, { recursive: true, force: true }); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); await R.past((tx) => tx`delete from core.platform_owner`); await fn(); });
@@ -29,7 +31,12 @@ const fewer = async (b, days) => { const q = (await R.get(`/bookings/${b.ref}/ch
 const noShow = async (b) => { await w.owner`update booking.bookings set free_cancel_until = now() - interval '1 hour' where id = ${b.id}`; await R.past((tx) => tx`update booking.bookings set status = 'no_show', no_show_at = now() where id = ${b.id}`); };
 const allOwed = async (b) => { await R.past((tx) => tx`update booking.bookings set status = 'confirmed', no_show_at = null where id = ${b.id}`); await w.owner`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'shop', cancel_reason = 'x', cancel_fee = 0 where id = ${b.id}`; await w.worker`select pay.plan_refunds()`; };
 const outside = async (b, amount) => { const r = await adm(`/money/bookings/${b.ref}/refund`, { amount }); if (r.status === 200) for (const s of r.json.sends) await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount ?? amount) }] }, b2); return r; };
-const quiet = (b) => R.past((tx) => tx`update pay.fee_refund_sends set lease_until = now() + interval '1 hour' where booking_id = ${b.id}`), tick = async (b) => { await R.run(b); await quiet(b); };
+const quiet = (b) => R.past((tx) => tx`update pay.fee_refund_sends set lease_until = now() + interval '1 hour' where booking_id = ${b.id}`), tick = async (b, pay) => { await R.past((tx) => tx`delete from pay.refund_pauses`); await R.run(b, pay ? R.runnerWith({ pay }) : R.runner); await quiet(b); };
+/** asked, and no answer comes · there: it was done all the same */
+const silent = (there) => ({ ...R.pay, provider: R.pay.provider, mode: R.pay.mode, refund: async (x) => { if (there) await R.pay.refund(x); throw new PayError('unknown', 'timeout', { command: 'refund' }); } });
+/** a day's round of the books, to its end */
+const books = async (b) => { await R.past(async (tx) => { await tx`update pay.provider_transactions set seen_run_id = null, seen_pass = null where mode = 'mock'`; await tx`update pay.book_runs set status = 'done', finished_at = coalesce(finished_at, clock_timestamp()) where status <> 'done'`; await tx`update pay.book_runs set day = day - 1000 - (select count(*) from pay.book_runs)::int where day > current_date - 900`; });
+  const x = createBooks({ worker: w.worker, pay: R.pay, hour: 0, take: async () => 'decided' }); for (let i = 0; i < 60; i++) { await x.step(); await R.past((tx) => tx`update pay.book_runs set lease_until = null`); if ((await R.one(w.owner`select status from pay.book_runs where day > current_date - 900`))?.status === 'done') { await x.step(); await w.worker`select pay.close_refunded()`; await quiet(b); return; } } assert.fail('the round does not end'); };
 /** what is on its way at the provider ends · heard: with its message */
 const ends = async (b, good, heard = true) => { const p = mock.refundsOf(b.chargeId).find((r) => r.status === 'PENDING'); if (!p) return null; mock.finishRefund(p.refundId, good); if (heard) await R.hear(); else mock.take(); await R.runner.runOnce(); await quiet(b); return p.refundId; };
 /** one that had failed goes through after all */
@@ -42,7 +49,8 @@ const ready = async (b) => {
   if (!(await account(b)) || (await account(b)).replacedAt) { const r = await R.post(`/bookings/${b.ref}/payout-account`, b.who, { kind: 'thai', name: 'สมชาย ใจดีมาก', bank: 'kbank', number: '731-4-82657-8', accept: true }); if (r.status !== 200) return r; await R.past((tx) => tx`update pay.payout_accounts set created_at = created_at - interval '25 hours' where booking_id = ${b.id}`); }
   const { id } = await account(b); for (const s of await waiting(b)) if (s.status === 'manual' && await stateOf(s) === 'approve') for (const u of [a, b2]) await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount), account: id }] }, u); return null;
 };
-const open = async (b, who = a) => { await R.past((tx) => tx`update pay.money_checks set checked_at = checked_at - interval '11 minutes' where for_transfer and send_id in (select id from pay.fee_refund_sends where booking_id = ${b.id})`); const { id } = await account(b); return R.answering(() => adm(`/money/payout-accounts/${id}/open`, {}, who)); };
+/** fresh: by an answer of a moment ago, if there is one */
+const open = async (b, { fresh = false } = {}) => { if (!fresh) await R.past((tx) => tx`update pay.money_checks set checked_at = checked_at - interval '11 minutes' where for_transfer and send_id in (select id from pay.fee_refund_sends where booking_id = ${b.id})`); const { id } = await account(b); return R.answering(() => adm(`/money/payout-accounts/${id}/open`)); };
 /** the transfer of these written down, once what is asked was seen */
 const done = async (b, items, to) => {
   const post = async (confirmed) => { const f = new FormData(); f.set('data', JSON.stringify({ items: items.map((s) => ({ send: s.send ?? s.id, amount: Number(s.amount) })), total: items.reduce((n, s) => n + Number(s.amount), 0), account: to ?? (await account(b)).id, bankRef: `T${randomUUID()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', confirmed })); f.set('file', new File([await R.newSlip()], 'slip.png', { type: 'image/png' }));
@@ -91,24 +99,46 @@ T('the database asks for itself, at both ways out, with nothing said by the prov
   const [c, y] = await leftFailed(), g = (await rows(c)).find((q) => q.providerRefundId === y); await old(c); await ready(c); const { id: acc } = await account(c), z = await last(c); await R.past((tx) => tx`insert into pay.late_refunds (send_id, refund_id, amount) values (${g.id}, ${y}, 3000)`); await R.past((tx) => tx`insert into pay.money_checks (send_id, reason, for_transfer, status, outcome, result, checked_at) values (${z.id}, 'ระบบถามก่อนเปิดเลขบัญชีไปโอน', true, 'done', 'clear', '{}', clock_timestamp())`); await over(c, await adm(`/money/payout-accounts/${acc}/open`), 7000); assert.equal((await last(c)).stopReason, 'mismatch', 'and it is kept');
 });
 
+T('the answer of a moment ago does not do once the day’s books have found something since: asked anew; with nothing found it does', async () => {
+  const asks = async (b) => (await w.owner`select 1 from pay.money_checks k join pay.fee_refund_sends s on s.id = k.send_id where s.booking_id = ${b.id} and k.for_transfer`).length, b = await paid(4); await R.cancel(b); await old(b); await ready(b); ok(await open(b)); ok(await notSent(b)); await books(b); ok(await open(b, { fresh: true })); assert.equal(await asks(b), 1); ok(await notSent(b));
+  assert.ok(await byHand(b, 3000, false)); await books(b); const r = await open(b, { fresh: true }); assert.deepEqual([r.json.error, r.json.items?.[0].why], ['refund_stopped', 'mismatch'], r.text); assert.equal(await asks(b), 2);
+  /* and it counts as gone out, whatever the provider says by then */
+  const c = await paid(4); await R.cancel(c); await old(c); await ready(c); assert.ok(await byHand(c, 3000, false)); await books(c); const s = await last(c); await R.past((tx) => tx`insert into pay.money_checks (send_id, reason, for_transfer, status, outcome, result, checked_at) values (${s.id}, 'ระบบถามก่อนเปิดเลขบัญชีไปโอน', true, 'done', 'clear', '{}', clock_timestamp())`); await over(c, await open(c, { fresh: true }), 12000);
+});
+/** 90 owed, and 30 of it is on its way by hand at the provider when ours is asked for */
+const crossed = async () => { const b = await paid(3); await R.cancel(b); await R.pay.refund({ chargeId: b.chargeId, amount: 3000, refundId: randomUUID(), key: randomUUID() }); mock.take(); return [b, mock.refundsOf(b.chargeId)[0].refundId]; }, rest = async (b, number) => { const s = await last(b), k = await check(b, s.id, { number }); assert.deepEqual([k.outcome, k.part?.left], ['part', 6000], `${JSON.stringify(k)} ${await shows(b)}`); const l = await last(b); for (const u of [a, b2]) await adm('/approvals', { items: [{ id: l.id, amount: 6000 }] }, u); await tick(b); await ends(b, true); assert.equal(await beam(b), 9000); assert.deepEqual(await waiting(b), []); await R.whole(); };
+T('a part goes by hand while ours is asked for, and ours is refused, once or three times: its number, and the rest goes: 90', async () => {
+  for (const times of [1, 3]) { const [b, n] = await crossed(); for (let i = 0; i < times; i++) await tick(b); assert.ok(R.asked(b).length > times); mock.finishRefund(n); await R.hear(); await R.runner.runOnce(); await quiet(b); assert.equal((await last(b)).stopReason, 'mismatch', String(await shows(b))); await rest(b, n); }
+});
+T('the same, and one asking had no answer: not split until eleven hours are over and it is not to be found; and if it had gone, it is found', async () => {
+  const b = await paid(3); await R.cancel(b); await tick(b, silent(false)); assert.equal((await last(b)).status, 'sending', String(await shows(b))); const n = await byHand(b, 3000); assert.equal((await last(b)).stopReason, 'mismatch'); assert.equal((await check(b, (await last(b)).id, { number: n })).outcome, 'amount'); assert.equal((await rows(b)).length, 1); await R.hoursLater(b, 12); await rest(b, n);
+  /* no word of the part, and nobody looks: the search says so */
+  const c = await paid(3); await R.cancel(c); await tick(c, silent(false)); const m = await byHand(c, 3000, false); await R.hoursLater(c, 12); for (let i = 0; i < 2; i++) await tick(c); assert.deepEqual(await shows(c), ['unknown mismatch 9000']); await rest(c, m);
+});
+
 /* ---------- in any order ---------- */
 const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 /** what is owed by now, by the decisions alone */
 const owes = async (b) => Number((await R.one(w.owner`select coalesce((select sum(amount) from booking.fee_part_refunds where booking_id = ${b.id}), 0) + coalesce((select amount from booking.fee_refunds where booking_id = ${b.id}), (select coalesce(sum(s.amount), 0) from pay.fee_refund_sends s where s.booking_id = ${b.id} and s.reason = 'off_rule' and s.id = s.debt_id), 0) as n`)).n);
 const story = async (seed) => {
-  const rand = rng(seed), pick = (l) => l[Math.floor(rand() * l.length)], b = await paid(pick([4, 5])), steps = [], S = { opened: [], bank: [], back: 0, told: new Set(), failed: [], over: false, noShow: false, owed: false, old: false, disputed: false };
+  const rand = rng(seed), pick = (l) => l[Math.floor(rand() * l.length)], b = await paid(pick([4, 5])), steps = [], S = { opened: [], bank: [], back: 0, failed: [], hand: new Set(), over: false, noShow: false, owed: false, old: false, disputed: false };
   /** what has gone out, as the provider would say and as the team has said: no word yet of a number that was opened is as good as gone */
-  const out = async (but = []) => (await beam(b)) + S.bank.filter((t) => t.alive).reduce((n, t) => n + t.amount, 0) - S.back + S.opened.filter((o) => !but.includes(o.send)).reduce((n, o) => n + o.amount, 0);
+  const out = async (but = []) => (await beam(b)) - mock.refundsOf(b.chargeId).filter((x) => x.status === 'PENDING' && S.hand.has(x.refundId)).reduce((n, x) => n + x.amount, 0) + S.bank.filter((t) => t.alive).reduce((n, t) => n + t.amount, 0) - S.back + S.opened.filter((o) => !but.includes(o.send)).reduce((n, o) => n + o.amount, 0);
   const may = async (n, but, what) => { const gone = await out(but), most = Math.min(b.fee, await owes(b)); assert.ok(gone + n <= most, `${what}: ${gone} is out, ${n} more, and the most is ${most}`); };
+  const sends = async (pay) => { const before = R.asked(b).length, had = new Set(mock.refundsOf(b.chargeId).map((x) => x.refundId)), gone = await out(), was = (await rows(b)).filter((x) => ['sending', 'unknown'].includes(x.status)).map((x) => x.id); await tick(b, pay); const made = mock.refundsOf(b.chargeId).filter((x) => !had.has(x.refundId)), most = Math.min(b.fee, await owes(b));
+    if (made.length) assert.ok(gone + made[0].amount <= most, `sent: ${gone} is out, ${made[0].amount} more, and the most is ${most}`); assert.ok(made.length < 2); return made.length ? made[0].amount : R.asked(b).length > before ? `asked${was.length ? ' again' : ''}` : 'nothing'; };
   const ops = {
     fewer: async () => { if (S.noShow || S.owed || S.fewer) return null; S.fewer = true; return (await fewer(b, 3)).status; },
     cancel: async () => { if (S.owed || S.noShow) return null; S.owed = true; await R.cancel(b); await w.worker`select pay.plan_refunds()`; await quiet(b); return 'owed'; },
     outside: async () => { if (S.owed) return null; if (!S.noShow) { await noShow(b); S.noShow = true; } return (await outside(b, pick([2000, 3000, 5000]))).json.error ?? 'asked'; },
     allOwed: async () => { if (!S.noShow || S.owed) return null; S.owed = true; await allOwed(b); await quiet(b); return 'owed'; },
-    send: async () => { const before = R.asked(b).length, had = new Set(mock.refundsOf(b.chargeId).map((r) => r.refundId)), gone = await out(); await tick(b); const more = R.asked(b).slice(before), made = mock.refundsOf(b.chargeId).filter((r) => !had.has(r.refundId)); if (!more.length) return 'nothing'; assert.equal(more.length, 1); const n = more[0].body.amount, most = Math.min(b.fee, await owes(b)); assert.ok(gone + n <= most, `sent: ${gone} is out, ${n} more, and the most is ${most}`); return `${n} ${made.length ? 'taken' : 'refused'}`; },
+    send: () => sends(), silent: async () => (rand() < 0.5 ? sends(silent(rand() < 0.5)) : null),
     ends: async () => { const good = rand() < 0.45, id = await ends(b, good, rand() < 0.7); if (id && !good) S.failed.push(id); return id && (good ? 'went' : 'failed'); },
     late: async () => { const id = pick(S.failed); return id ? after1(b, id, rand() < 0.6) : null; },
     byHand: async () => (await byHand(b, pick([1000, 2000, 3000]), rand() < 0.6)) && 'by hand',
+    handBegins: async () => { const had = new Set(mock.refundsOf(b.chargeId).map((x) => x.refundId)); try { await R.pay.refund({ chargeId: b.chargeId, amount: pick([1000, 3000]), refundId: randomUUID(), key: randomUUID() }); } catch { return null; } S.hand.add(mock.refundsOf(b.chargeId).find((x) => !had.has(x.refundId)).refundId); return 'on its way by hand'; },
+    books: async () => { if (rand() < 0.5) return null; await books(b); return 'a round'; },
+    hours: async () => { if (!(await rows(b)).some((x) => ['sending', 'unknown'].includes(x.status))) return null; await R.hoursLater(b, 12); await tick(b); return 'twelve hours'; },
     number: async () => { const s = (await waiting(b)).find((x) => x.stopReason === 'mismatch'), id = pick(mock.refundsOf(b.chargeId).filter((r) => r.status === 'SUCCEEDED'))?.refundId; if (!s || !id) return null; const k = await check(b, s.id, { number: id }); return k.error ?? k.outcome; },
     yes: async () => { for (const s of await waiting(b)) if (s.status === 'needs_approval') for (const u of [a, b2]) await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount) }] }, u); if (S.old) await ready(b); return 'yes'; },
     old: async () => { if (S.old) return null; S.old = true; await old(b); await ready(b); return 'old'; },
@@ -120,16 +150,32 @@ const story = async (seed) => {
     dispute: async () => { if (S.disputed || rand() < 0.6) return null; S.disputed = true; mock.chargeback(b.chargeId, 1000); mock.take(); return 'disputed'; },
     decide: async () => { const s = (await waiting(b)).find((x) => x.stopReason === 'disputed'); if (!s) return null; const k = await check(b, s.id); if (k.error) return k.error; const r = await adm(`/money/sends/${s.id}/refund-anyway`, { check: k.id }); return r.json.error ?? r.json.status; },
   };
+  /** all that waits for somebody has a button that is not refused before it is pressed, or a step of the team's own */
+  const ways = async () => { for (const i of (await w.adm(`/refunds?q=${b.ref}`, { token: a.token })).json.items) if (i.state === 'stuck') assert.ok(i.can.length || ['account', 'wait', 'approve', 'transfer'].includes(i.hand) || ['approval', 'over_cap', 'no_answer', 'paused', 'late'].includes(i.reason), `no way on: ${i.reason} ${i.hand} ${i.step} ${i.amount}`); };
+  /** a person goes on with all that is left, by what the page has, until nothing waits */
+  const LIVE = ['planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown', 'manual'], finish = async () => {
+    const live = async () => (await rows(b)).filter((x) => LIVE.includes(x.status) && x.stopReason !== 'closed');
+    for (let k = 0; k < 16 && (await live()).length; k++) {
+      if (S.opened.length) { await notSent(b); S.opened = []; } await ends(b, true); if ((await live()).some((x) => ['sending', 'unknown'].includes(x.status))) await R.hoursLater(b, 12); await tick(b); await ends(b, true); for (const t of await twice(b)) { const r = await closes(b, t); if (r.status === 200) S.back += Number(t.amount); }
+      for (const x of await live()) {
+        if (x.stopReason === 'disputed') { const c = await check(b, x.id); steps.push(`. disputed: ${c.error ?? (await adm(`/money/sends/${x.id}/refund-anyway`, { check: c.id })).json.error ?? 'goes on'}`); }
+        else if (x.stopReason === 'mismatch' || (x.status === 'unknown' && !x.stopReason)) { let did = null; for (const m of mock.refundsOf(b.chargeId).filter((y) => y.status === 'SUCCEEDED')) { const c = await check(b, x.id, { number: m.refundId }); if (['found', 'part'].includes(c.outcome)) { did = c.outcome; break; } did = c.outcome ?? c.error; } if (!['found', 'part'].includes(did)) { const c = await check(b, x.id); did = `${did}, ${c.error ?? (await adm(`/money/sends/${x.id}/not-refunded`, { check: c.id })).json.error ?? 'not refunded'}`; } steps.push(`. number: ${did}`); }
+        else if (x.status === 'planned' && x.stopReason) for (const what of ['cannot', 'manual']) await adm(`/money/sends/${x.id}/${what}`);
+      }
+      await ops.yes(); const l = await waiting(b); if (l.some((x) => x.status === 'manual')) { S.old = true; await ready(b); if (await account(b)) { steps.push(`. open: ${await ops.open()}`); if (S.opened.length) steps.push(`. sent: ${await ops.sent()}`); } }
+    }
+    assert.deepEqual((await live()).map((x) => `${x.status} ${x.stopReason} ${x.amount}`), [], 'what waits could not be brought to an end'); const has = (await beam(b)) + S.bank.filter((t) => t.alive).reduce((n, t) => n + t.amount, 0) - S.back; assert.ok(has >= await owes(b), `they have ${has} of ${await owes(b)}`);
+  };
   const names = [...Object.keys(ops), 'send', 'send', 'ends', 'ends', 'late', 'late', 'open', 'sent', 'number', 'yes'];
   try {
     await ops[pick(['fewer', 'outside', 'cancel'])](); for (let i = 0; i < 30 && steps.length < 10 + (seed % 6); i++) {
-      const name = pick(names), r = await ops[name](); if (r === null || r === false) continue; steps.push(`${name}: ${r}`);
+      const name = pick(names), r = await ops[name](); if (r === null || r === false) continue; steps.push(`${name}: ${r}`); await ways();
       /* more than was owed, and we have been told so: the team was told as well */
       const has = (await beam(b)) + S.bank.filter((t) => t.alive).reduce((n, t) => n + t.amount, 0) - S.back; if (has > await owes(b)) { await R.run(b, R.runner); await quiet(b); await w.worker`select pay.plan_refunds()`; const l = await alerts(b); S.over ||= l.some((x) => ['refund_twice', 'refund_conflict', 'mismatch', 'refund_not_ours', 'refund_mismatch'].includes(x.what)); if (!S.over) S.quiet = `${name}: they have ${has} of ${await owes(b)}, and nobody was told: ${l.map((x) => x.what)}`; else S.quiet = null; }
     }
     /* told by the day's books at the latest: whatever is seen at the provider now */
     if (S.quiet) { for (const r of mock.refundsOf(b.chargeId)) if (r.status === 'SUCCEEDED') await R.send(mock.sign('refund.succeeded', JSON.stringify(r))); await R.runner.runOnce(); assert.ok((await alerts(b)).some((x) => ['refund_twice', 'refund_conflict', 'mismatch', 'refund_not_ours'].includes(x.what)), S.quiet); }
-    assert.equal((await R.items(b)).reduce((n, i) => n + Number(i.amount), 0), await owes(b), 'every baht owed is in one place, once');
+    await finish(); assert.equal((await R.items(b)).reduce((n, i) => n + Number(i.amount), 0), await owes(b), 'every baht owed is in one place, once');
   } catch (e) { e.message = `seed ${seed}\n  ${steps.join('\n  ')}\n  rows: ${(await shows(b)).join(', ')}\n${e.message}`; throw e; }
   return steps.length;
 };

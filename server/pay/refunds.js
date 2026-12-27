@@ -121,7 +121,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     }
     if (r.status === 'FAILED') return tx`select pay.refund_again(${s.id}, 'failed', ${r.providerRefundId})`;
     const status = r.status === 'SUCCEEDED' ? 'succeeded' : 'sent';
-    if (s.status !== status) await tx`update pay.fee_refund_sends set status = ${status}, provider_refund_id = ${r.providerRefundId}, stop_reason = null, last_error = null where id = ${s.id}`;
+    if (s.status !== status) { await tx`update pay.fee_refund_sends set status = ${status}, provider_refund_id = ${r.providerRefundId}, stop_reason = null, last_error = null where id = ${s.id}`; await tx`select pay.keep_within(${s.id})`; }
     return null;
   };
 
@@ -208,11 +208,12 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   }
   /** never sent again: only looked for. One that is disputed is still `sending` until its eleven hours are over: often at first, then less and less */
   async function search(s) {
-    const c = await chargeOf(s), age = (Date.now() - s.firstSentAt) / 1000, wait = s.status === 'sending' ? Math.min(3600, Math.max(60, age / 4)) : 3600;
-    try { const seen = await look(s, c); if (seen.mine) return record(s.id, seen.mine); if (undecided(s, seen) && (s.stopReason !== 'disputed' || seen.disputes.some((m) => !c.disputes.includes(m)))) { await disputed(s, seen.disputes); if (s.status !== 'sending') return later(s, 6 * 3600, 'not_found_yet'); } } catch (e) { return later(s, wait, codeOf(e)); }
+    const c = await chargeOf(s), age = (Date.now() - s.firstSentAt) / 1000, wait = s.status === 'sending' ? Math.min(3600, Math.max(60, age / 4)) : 3600; let foreign = false;
+    try { const seen = await look(s, c); foreign = seen.foreign; if (seen.mine) return record(s.id, seen.mine); if (undecided(s, seen) && (s.stopReason !== 'disputed' || seen.disputes.some((m) => !c.disputes.includes(m)))) { await disputed(s, seen.disputes); if (s.status !== 'sending') return later(s, 6 * 3600, 'not_found_yet'); } } catch (e) { return later(s, wait, codeOf(e)); }
     if (s.status === 'sending' && age < GIVE_UP) return later(s, wait, 'not_found_yet');
     if (s.status === 'sending') await begin(async (tx) => { const { s: now } = await locked(tx, s.id); if (now.status === 'sending') await tx`update pay.fee_refund_sends set status = 'unknown' where id = ${s.id}`; });
     if (s.stopReason === 'disputed') return later(s, 6 * 3600, 'not_found_yet');   // the team knows of it, and can decide now
+    if (foreign) return begin(async (tx) => { const { s: now } = await locked(tx, s.id); if (now.status === 'unknown' && !now.stopReason) await mismatch(tx, now, { why: 'another_refund' }); });   // a part of it went by hand there: its number is what a person goes on with (0170)
     await worker.begin((tx) => tellTeam(tx, { ...about(s), action: 'payment.refund_unknown', reason: 'ส่งคำขอคืนเงินแล้วไม่รู้ผลเกิน 11 ชั่วโมง และยังหารายการที่ผู้ให้บริการไม่พบ ระบบไม่ส่งซ้ำ ต้องให้คนตรวจกับผู้ให้บริการ' }));
     return later(s, 6 * 3600, 'not_found_yet');
   }
@@ -253,7 +254,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       if (k.number) {
         let r = null; try { r = await pay.readRefund(k.number); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
         /* less than ours, which has never been sent: a part of it went back by hand. The database splits it, or says why not (0163) */
-        const part = !!r && Number(r.amount) < Number(s.amount) && !s.firstSentAt && s.stopReason === 'mismatch', o = r && r.chargeId === c.chargeId && r.status === 'SUCCEEDED' ? await another(s, r) : null;
+        /* a part of it: also of one that was sent, once nobody can have it by that: every asking was refused, or eleven hours are over and it is not to be found (pay.may_split, 0170) */
+        const mayBe = !!s.firstSentAt && s.doubt, over11 = mayBe && Date.now() - s.firstSentAt >= GIVE_UP * 1000; if (mayBe && over11 && s.stopReason === 'mismatch') { const seen = await look(s, c); if (seen.mine) { await record(s.id, seen.mine); return end('done', { number: k.number, status: r?.status ?? null }, 'changed'); } if (seen.unread) return end('no_answer', null, 'unclear'); }
+        const part = !!r && Number(r.amount) < Number(s.amount) && (!mayBe || over11) && s.stopReason === 'mismatch', o = r && r.chargeId === c.chargeId && r.status === 'SUCCEEDED' ? await another(s, r) : null;
         /* one of ours that had failed as far as we knew, and is not just what this one took the place of: as much of it as this one can take is written down as a part of this (0170) */
         const late = o?.status === 'failed' && !(sameDebt(o, s) && Number(o.amount) === Number(s.amount)) && !(within(o, s) && Number(o.amount) <= Number(s.amount));
         const why = !r || r.chargeId !== c.chargeId ? 'not_this' : r.status !== 'SUCCEEDED' ? 'not_done' : late ? null : Number(r.amount) !== Number(s.amount) && !part ? 'amount' : o && o.status !== 'failed' && !sameDebt(o, s) ? 'used' : null;
@@ -262,6 +265,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
           await tx`update pay.money_checks set status = 'done', result = ${tx.json({ number: k.number, status: r?.status ?? null, ...(outcome === 'part' && { back: Number(x.back ?? r.amount), left: Number(s.amount) - Number(x.back ?? r.amount), send: x.left }), ...(Number(x.over) > 0 && { over: Number(x.over) }) })}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`;
           return x.left ?? null;
         });
+        await again(() => worker`select pay.keep_within(${s.id})`);   // what stopped because too much had gone out may fit now, by what the number was found to be
         /* another by hand, beside this one: what is left stops at once, for its number too. No answer: it is looked at again before it is sent */
         if (left) try { const [rest] = await worker`select * from pay.fee_refund_sends where id = ${left}`; if ((await look(rest, c)).foreign) await begin(async (tx) => { const { s: now } = await locked(tx, left); if (['needs_approval', 'manual'].includes(now.status) && now.stopReason !== 'disputed') await mismatch(tx, now, { why: 'another_refund' }); }); } catch { /* as above */ }
         return onQueued();
