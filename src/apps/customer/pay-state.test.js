@@ -23,6 +23,12 @@ test('the last change of dates, once nothing waits: over without being paid is s
   assert.equal(datesSay(f({ ended: 30 }), null), SAYS.datesOver()); assert.equal(datesSay(f({ ended: 90_000 }), null), ''); assert.equal(datesSay(f({ ended: 90_000 }), null, true), SAYS.datesOver(), 'back from paying'); assert.equal(datesSay(f({ ended: 30 }), { ...M, returning: 0, checking: true }), '', 'its own words are there');
   assert.equal(datesSay(f({ linked: false, ended: 30 }), null), ''); assert.equal(datesSay(f({ used: true }), null), ''); assert.equal(datesSay(f({ used: true }), null, true), SAYS.dates()); assert.equal(datesSay(f({ used: true }), M), moneyBox(M) + SAYS.dates(), 'paid twice: the first one counts'); assert.equal(datesSay(f({ review: true }), null), SAYS.review());
 });
+test('"in full" is said only of all there is: with some of it still to come, what was sent and what is left', () => {
+  const M = { checking: false, returning: 0, returned: 0, held: 0, hand: 0, handed: 0 }, text = (m) => moneyBox({ ...M, ...m }).replace(/<[^>]+>/g, '');
+  for (const one of [{ returning: 120 }, { returned: 120 }, { hand: 120 }, { handed: 120 }]) { assert.match(text(one), /เต็มจำนวน ฿120/); assert.doesNotMatch(text(one), /ยังเหลือ/); }
+  for (const rest of [{ returning: 80 }, { returning: 80, held: 80 }, { hand: 80 }]) { const t = text({ returned: 40, ...rest }); assert.doesNotMatch(t, /เต็มจำนวน/, JSON.stringify(rest)); assert.match(t, /ส่งแล้ว ฿40 [^฿]*ยังเหลืออีก ฿80/); }
+  const over = text({ returned: 40, handed: 80 }); assert.doesNotMatch(over, /เต็มจำนวน|ยังเหลือ/); assert.match(over, /฿40/); assert.match(over, /โอนแล้ว ฿80/);
+});
 test('only the provider over https, or a page of this site, is opened', () => {
   for (const u of ['https://pay.example.com/m/1', '/api/mock-pay/ab12']) assert.ok(payable(u), u); for (const u of ['http://pay.example.com/', '//evil.example/', '/\\evil.example', 'javascript:alert(1)', 'data:text/html,x', '', null, undefined, 'https://']) assert.ok(!payable(u), String(u));
 });

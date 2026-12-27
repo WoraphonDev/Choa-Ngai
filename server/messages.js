@@ -1141,8 +1141,8 @@ const TEMPLATES = {
     const en = langOf(p) === 'en', amount = baht(p.amount), link = `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
     return taxMail(p, { subject: en ? `Refund of ${amount} sent · booking ${p.ref}` : `ส่งเงินคืน ${amount} แล้ว · การจอง ${p.ref}`,
       headline: en ? 'We sent your refund' : 'ส่งเงินคืนเข้าช่องทางเดิมแล้ว',
-      intro: en ? `We sent your refund of ${amount} to the card or account you paid with. Your bank is processing it.` : `ส่งเงินคืน ${amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ`,
-      facts: [[en ? 'Refund' : 'ยอดที่ส่งคืน', amount], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: (p.part ? PART_REFUND_TIME : REFUND_TIME)[en ? 'en' : 'th'] });
+      intro: en ? `We sent ${p.rest ? '' : 'your refund of '}${amount} to the card or account you paid with. Your bank is processing it.${p.rest ? ` ${baht(p.rest)} is still to come. See where it is on your booking page.` : ''}` : `ส่งเงินคืน ${amount} เข้าช่องทางเดิมแล้ว ธนาคารกำลังดำเนินการ${p.rest ? ` ยังเหลืออีก ${baht(p.rest)} ดูสถานะได้ที่หน้าการจอง` : ''}`,
+      facts: [[en ? 'Refund' : 'ยอดที่ส่งคืน', amount], ...(p.rest ? [[en ? 'Still to come' : 'ยังเหลือ', baht(p.rest)]] : []), [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]], link, cta: en ? 'View booking' : 'ดูการจอง', note: (p.part ? PART_REFUND_TIME : REFUND_TIME)[en ? 'en' : 'th'] });
   },
 
   /* cannotSupply: the shop said so itself (0093); else its system had no bike and it did not answer in time (server/pms/engine.js) */

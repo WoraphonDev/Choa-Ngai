@@ -301,7 +301,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
         await tx`select pg_advisory_xact_lock(hashtextextended('refund-told:' || ${u.feeRefundId ?? u.partRefundId ?? u.id}, 0))`;
         await tx`select pay.lock_money(array(select id from pay.fee_refund_sends where status = 'succeeded' and told_at is null and ${these(tx)}))`;
         const rows = await tx`update pay.fee_refund_sends set told_at = clock_timestamp() where status = 'succeeded' and told_at is null and ${these(tx)} returning amount`;
-        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0), part: !!u.partRefundId });
+        /* of the same refund, or of the same payment that was not used: what is still to come, whichever way it goes */
+        const [{ rest }] = await tx`select coalesce(sum(i.amount), 0) as rest from pay.refund_items i where i.booking_id = ${u.bookingId} and i.state in ('going', 'stuck')
+          and ${u.feeRefundId ? tx`i.fee_refund_id = ${u.feeRefundId}` : u.partRefundId ? tx`i.part_refund_id = ${u.partRefundId}` : tx`i.fee_refund_id is null and i.part_refund_id is null and i.fee_charge_id = (select fee_charge_id from pay.fee_refund_sends where id = ${u.id})`}`;
+        if (rows.length) await queueRefundSent(tx, u.bookingId, { amount: rows.reduce((n, x) => n + Number(x.amount), 0), part: !!u.partRefundId, rest: Number(rest) });
         return rows.length;
       }));
       if (did) onQueued();

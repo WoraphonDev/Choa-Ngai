@@ -266,10 +266,10 @@ export async function queuePayoutMail(tx, kind, bookingId, { bankCode = null, ..
 }
 
 /** the provider has sent the money back (pay/refunds.js): the traveller's email and bell, once, never the shop's. Sent, and not that they have it: their bank is not done */
-export async function queueRefundSent(tx, bookingId, { amount, part = false }) {   // part: the difference of new dates, which takes its own time to reach them
+export async function queueRefundSent(tx, bookingId, { amount, part = false, rest = 0 }) {   // part: the difference of new dates, which takes its own time to reach them
   const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
   if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.booking_refund_sent', 'booking.bookings', ${bookingId},
-    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, ...(part && { part }), shop: { name: shownName(b, en) } })})`;
+    ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, amount, ...(part && { part }), ...(rest > 0 && { rest }), shop: { name: shownName(b, en) } })})`;
   await notifySelf(tx, 'refund_sent', { ...b, refNo: ref }, { amount });
 }
 

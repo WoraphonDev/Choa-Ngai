@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { createBooks } from '../pay/books.js';
+import { render } from '../messages.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
@@ -156,4 +157,9 @@ T('the difference of new dates of the same payment is owed as well: it does not 
     const o = await failedThenOwed(b); await itWent(o, true); assert.deepEqual([(await now(part.id)).status, (await now(part.id)).stopReason, (await now(o.full)).stopReason], ['needs_approval', null, 'mismatch']); await approved(part.id); await finish(b); assert.equal((await now(part.id)).status, 'succeeded', 'looked at before it went, and sent');
     const left = await settled(b, o); await approved(left.id); await finish(b);
   } finally { await w.set('money.refund_day_cap', cap); } assert.equal(await R.out(b.chargeId), 15000); const z = await mine(b); assert.deepEqual([z.feeRefund.sent, z.feePartRefunds[0].sent], [9000, 6000]); await R.whole();
+});
+T('the email of what was sent says what is still to come, in both languages; and the one of the last of it says nothing more', async () => {
+  const b = await ninety(); await R.cancel(b); const id = await byHand(b, 3000); await R.run(b); assert.equal((await check((await last(b)).id, { number: id })).outcome, 'part'); await R.run(b);
+  const say = (m, lang) => render(m.eventType, { ...m.payload, lang }, { siteUrl: 'https://example.test' }).text, one = (await R.told(b)).at(-1); assert.deepEqual([Number(one.payload.amount), Number(one.payload.rest)], [3000, 6000]); assert.match(say(one, 'th'), /฿30 [\s\S]*ยังเหลืออีก ฿60/); assert.match(say(one, 'en'), /฿30 [\s\S]*฿60 is still to come/);
+  await approved((await last(b)).id); await finish(b); await R.run(b); const end = (await R.told(b)).at(-1); assert.notEqual(end.payload, one.payload); assert.deepEqual([Number(end.payload.amount), end.payload.rest], [6000, undefined]); for (const lang of ['th', 'en']) assert.doesNotMatch(say(end, lang), /เหลือ|to come|undefined/);
 });

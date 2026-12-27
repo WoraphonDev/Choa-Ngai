@@ -57,13 +57,19 @@ export const SAYS = {
 export const datesSay = (x, money, came = false) => (x.review ? SAYS.review() : x.used ? (came || money?.returning || money?.returned ? moneyBox(money) + SAYS.dates() : '')
   : x.linked && !money && (came || (x.ended != null && x.ended < 86_400)) ? SAYS.datesOver() : '');
 /** money that came in and is not used for the booking (feeMoney, baht), or that may have: HTML, '' when there is nothing to say */
-export const moneyBox = (m, { asked = true } = {}) => (!m ? '' : [
-  m.returning - (m.held || 0) > 0 ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังคืนให้คุณ'), T('คืนเต็มจำนวน {amount} คุณไม่ต้องทำอะไร', { amount: bahtExact(m.returning - (m.held || 0)) })) : '',
-  m.held ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังตรวจสอบการคืนเงิน'), T('ทีมงานกำลังตรวจสอบการคืน {amount} คุณไม่ต้องทำอะไร เราจะส่งอีเมลเมื่อส่งเงินคืนแล้ว', { amount: bahtExact(m.held) })) : '',
-  m.returned ? box('is-good', 'wallet', T('ส่งเงินคืนเข้าช่องทางเดิมแล้ว'), T('เต็มจำนวน {amount} ธนาคารกำลังดำเนินการ', { amount: bahtExact(m.returned) })) : '',
-  m.hand ? box('', 'wallet', T('ได้รับเงินแล้ว ทีมงานจะโอนคืนให้'), T('คืนเต็มจำนวน {amount} เข้าบัญชีธนาคารที่คุณใส่', { amount: bahtExact(m.hand) })) : '',
-  m.handed ? box('is-good', 'wallet', T('โอนเงินคืนให้คุณแล้ว'), T('เต็มจำนวน {amount} เข้าบัญชีที่คุณใส่', { amount: bahtExact(m.handed) })) : '',
-  m.checking && asked ? box('', 'refresh', T('กำลังตรวจว่ามีเงินเข้าหรือไม่'), T('ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำ ถ้าเราใช้กับการจองนี้ไม่ได้ เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้')) : ''].join(''));
+export const moneyBox = (m, { asked = true } = {}) => {
+  if (!m) return '';
+  /* "in full" only of all there is: with some of it elsewhere, each says its own amount, and what was sent says what is left */
+  const held = m.held || 0, going = m.returning - held, hand = m.hand || 0, handed = m.handed || 0, all = [going, held, m.returned, hand, handed].filter((x) => x > 0).length < 2, rest = going + held + hand;
+  const said = (amount, whole, part) => T(all ? whole : part, { amount: bahtExact(amount) }), left = rest > 0 ? ` · ${T('ยังเหลืออีก {amount}', { amount: bahtExact(rest) })}` : '';
+  return [
+  going > 0 ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังคืนให้คุณ'), said(going, 'คืนเต็มจำนวน {amount} คุณไม่ต้องทำอะไร', 'กำลังคืน {amount} คุณไม่ต้องทำอะไร')) : '',
+  held ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังตรวจสอบการคืนเงิน'), T('ทีมงานกำลังตรวจสอบการคืน {amount} คุณไม่ต้องทำอะไร เราจะส่งอีเมลเมื่อส่งเงินคืนแล้ว', { amount: bahtExact(held) })) : '',
+  m.returned ? box('is-good', 'wallet', T('ส่งเงินคืนเข้าช่องทางเดิมแล้ว'), said(m.returned, 'เต็มจำนวน {amount} ธนาคารกำลังดำเนินการ', 'ส่งแล้ว {amount} ธนาคารกำลังดำเนินการ') + left) : '',
+  hand ? box('', 'wallet', T('ได้รับเงินแล้ว ทีมงานจะโอนคืนให้'), said(hand, 'คืนเต็มจำนวน {amount} เข้าบัญชีธนาคารที่คุณใส่', 'โอนคืน {amount} เข้าบัญชีธนาคารที่คุณใส่')) : '',
+  handed ? box('is-good', 'wallet', T('โอนเงินคืนให้คุณแล้ว'), said(handed, 'เต็มจำนวน {amount} เข้าบัญชีที่คุณใส่', 'โอนแล้ว {amount} เข้าบัญชีที่คุณใส่') + left) : '',
+  m.checking && asked ? box('', 'refresh', T('กำลังตรวจว่ามีเงินเข้าหรือไม่'), T('ถ้าคุณจ่ายไปแล้ว ไม่ต้องจ่ายซ้ำ ถ้าเราใช้กับการจองนี้ไม่ได้ เราจะคืนเงินเต็มจำนวน และส่งอีเมลบอก ปิดหน้านี้ได้')) : ''].join('');
+};
 /** when they have money back, in the words of the cancellation's question and email (data/refund-time.js) */
 export const refundWords = () => `${T('ถ้าได้ค่าจองคืน:')} ${REFUND_TIME[LANG] ?? REFUND_TIME.en}`;
 export const refundTime = ({ hidden = false } = {}) => `<p class="cn-muted cn-small" data-refundtime${hidden ? ' hidden' : ''}>${refundWords()}</p>`;
