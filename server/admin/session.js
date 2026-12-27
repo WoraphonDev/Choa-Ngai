@@ -1,6 +1,6 @@
 /* Who is asking the back office, read with the back office's own database role (chounngang_admin), so this server
    needs neither the worker role nor Better Auth itself: the session cookie Better Auth set on sign-in (on the main
-   API) is checked here with the same secret, then looked up in auth.session.
+   API) is checked here with the same secret, then looked up with auth.session_by (0155): one code asked, its own row answered.
    Only the platform's team (core.platform_staff) gets in, and only from a session signed in with a passkey, or an email
    code followed by the authenticator app (auth.session."signInMethod" passkey, totp: 0013, 0043). An email or SMS code
    alone is not enough, nor are Google and LINE. And only once they have set that way in up with a setup code
@@ -50,9 +50,7 @@ export const PROOF = new Set(['passkey', 'totp']);
     403 admin_sign_in_required / 403 not_staff / 403 staff_setup_required / 403 strong_sign_in_required. */
 export const staffOnly = (db, { secret, devLogin = false, adminOrigin = null, maxHours = SESSION_HOURS }) => async (c, next) => {
   const token = tokenOf(c.req.raw.headers, secret);
-  const [s] = token ? await db`select s."userId" as user_id, s."signInMethod" as method, s."signInApp" as app,
-                                      s."createdAt" + ${maxHours} * interval '1 hour' as ends_at, s."createdAt" as auth_at
-                               from auth.session s where s.token = ${token} and s."expiresAt" > now()` : [];
+  const [s] = token ? await db`select user_id, method, app, auth_at + ${maxHours} * interval '1 hour' as ends_at, auth_at from auth.session_by(${token})` : [];
   if (!s) return c.json({ error: 'not_signed_in' }, 401);
   if (s.app === 'partner' || (adminOrigin && s.app !== 'admin')) return c.json({ error: 'admin_sign_in_required' }, 403);   // signed in on another site
   if (new Date(s.endsAt) <= new Date()) return c.json({ error: 'admin_session_expired', hours: maxHours }, 401);
@@ -62,6 +60,7 @@ export const staffOnly = (db, { secret, devLogin = false, adminOrigin = null, ma
   if (!staff.signInReadyAt && !devLogin) return c.json({ error: 'staff_setup_required', method: s.method }, 403);
   if (!STRONG.has(s.method) && !devLogin) return c.json({ error: 'strong_sign_in_required', method: s.method }, 403);
   c.set('userId', s.userId); c.set('staffRole', staff.role); c.set('signInMethod', s.method); c.set('sessionEndsAt', s.endsAt);
+  c.set('sessionToken', token);   // the database checks it too before it takes an approval (0155)
   c.set('authAt', s.authAt);   // when this sign-in happened: risky work wants a recent one (lib/reauth.js)
   await next();
 };

@@ -13,7 +13,7 @@ after(async () => { if (SKIP) return; await w.owner`update core.platform_staff s
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); await fn(); });
 const why = { reason: 'ตรวจกับผู้ให้บริการแล้ว' }, post = (path, body, token = ta) => w.adm(path, { method: 'POST', token, body: { ...why, ...body } }), code = (r, c) => assert.equal(r.json.error, c, r.text);
 const last = async (b) => (await R.sends(b)).at(-1), yes = async (id, token = tb) => { const [s] = await w.owner`select amount from pay.fee_refund_sends where id = ${id}`; const r = await post('/approvals', { items: [{ id, amount: Number(s.amount) }] }, token); assert.equal(r.status, 200, r.text); return r.json.items[0].status; };
-const as = (u, fn) => db.begin(async (tx) => { await tx`select set_config('app.user_id', ${u.id}, true)`; return fn(tx); });
+const as = (u, fn) => db.begin(async (tx) => { await w.signedIn(tx, u.id); return fn(tx); });
 /** the provider is asked, as a person has it asked → what it said */
 const check = async (id, body = {}, token = ta) => { const r = await post(`/money/sends/${id}/check`, body, token); assert.equal(r.status, 202, r.text); await R.runner.runOnce(); const k = (await w.adm(`/money/checks/${r.json.check}`, { token })).json; return { id: r.json.check, ...k }; };
 const same = (over) => ({ ...R.pay, provider: R.pay.provider, mode: R.pay.mode, ...over }), finish = async (b, n = 3) => { for (let i = 0; i < n; i++) { await R.run(b); await R.end(b); } await R.run(b); };
