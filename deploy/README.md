@@ -409,7 +409,7 @@ docker compose run --rm --no-deps api node scripts/check-production-config.mjs -
 docker compose run --rm --no-deps admin node scripts/check-production-config.mjs --service=admin
 docker compose up -d
 ./trial-data.sh             # ใส่ร้าน รถ ทริป และการจองสมมติ ทำได้ครั้งเดียวตอนยังไม่มีร้าน
-./launch-commission.sh            # ซ้อม: ดูว่าร้านตัวอย่างจะเปลี่ยนจากค่าคอม 15% เป็น 0% อย่างไร ยังไม่บันทึก
+./launch-commission.sh            # ซ้อม: ดูว่าร้านตัวอย่างจะเปลี่ยนจากค่าคอม 12% และ 15% เป็น 0% อย่างไร ยังไม่บันทึก
 ./launch-commission.sh --apply    # ทำจริง เหมือนที่จะสั่งในวันเปิดใช้จริง
 ```
 ถ้า `api` เริ่มแล้วหยุดซ้ำ ดูว่าขาดอะไรที่ `docker compose logs --tail=20 api`
