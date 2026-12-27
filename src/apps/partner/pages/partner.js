@@ -28,7 +28,7 @@ import { errorText } from '../../../error-words.js';
 import { linkTo } from '../../shell.js';
 import { thaiClock, thaiDay } from '../../../thai-time.js';
 import { vatDue } from '../../../shop-share.js';
-import { lateBookings, lateWalkIns, mountWalkIns, openWalkIn, walkInBars, walkInButton, walkInLegend, walkInsHTML, walkInsKey } from '../walk-ins.js';
+import { lateBookings, lateWalkIns, mountWalkIns, openLinked, openWalkIn, walkInBars, walkInButton, walkInLegend, walkInsHTML, walkInsKey } from '../walk-ins.js';
 
 const shop = () => store.shop(MY_SHOP);
 
@@ -153,21 +153,23 @@ const overview = {
   },
 };
 
-let linked = null;
+const linked = new WeakSet();   // the visits whose rental was opened: a page that draws itself anew is the same visit, the same route
 const calendar = {
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ปฏิทินรถ'), sub: T('รถทุกคันกับการจองของแต่ละวัน กดแถบเพื่อเปิดการจองนั้น'), actions: walkInButton() }),
   body: () => `${walkInLegend()}<div class="gk-card cn-cal" data-rise><div id="cn-timeline"></div></div>
     <p class="cn-muted cn-cal__note">${icon('info')} ${store.remote ? T('กำลังโหลด') : T('วันที่มีแถบคือวันที่รถไม่ว่าง ระบบจะไม่ขายรถคันนั้นซ้ำ · ข้อมูลตัวอย่าง')}</p>`,
-  mount(el, sub, app) {
+  mount(el, sub, app, route) {
     /* a bar one day wide shows only a letter or two of the name on a phone: hovering or pressing shows the whole of it
        (the kit's aria-label: bike, guest, dates, days), on every bar and whenever the calendar draws again (FIX-33) */
     const box = el.querySelector('#cn-timeline');
     const tips = () => box.querySelectorAll('.gk-tl__bar[aria-label]').forEach((b) => { if (b.title !== b.getAttribute('aria-label')) b.title = b.getAttribute('aria-label'); });
     new MutationObserver(tips).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });   // gone with the page's own element
 
-    const stop = mountWalkIns(app), off = () => { stop(); if (!location.hash.startsWith('#/calendar/')) linked = null; };
-    if (sub && store.remote && linked !== sub) openWalkIn(sub, null, app);   // the bell's link: opened once, not again when the page draws itself anew
-    linked = sub || null;
+    const off = mountWalkIns(app), id = route?.params?.id;
+    if (id && !linked.has(route)) {   // the bell's link: opened once. The address goes back to the calendar's own, so the same row of the bell opens it again, and loading the page anew does not
+      linked.add(route); route.path = 'calendar';   // the router opens an address only when it is another one than this
+      history.replaceState(history.state, '', `${location.pathname}${location.search}#/calendar`); openLinked(id, app);
+    }
     if (store.remote) {   // on the API: each bike of the shop's PMS with its closed days and our bookings on it (when it is connected)
       let tl = null, gone = false;
       const from = iso(addDays(today(), -3)), to = iso(addDays(today(), 40));
