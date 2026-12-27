@@ -59,6 +59,11 @@ const disputeHTML = (d, sent) => `<li class="gk-card cn-adm__item" data-id="${es
     <small class="cn-muted">${HEARD[d.heardBy]}${sent.some((i) => i.decideFrom) ? ' · ส่งคำขอคืนไปแล้ว ยังไม่รู้ผล ระบบถามให้อยู่' : sent.length ? ' · หยุดคืนไว้เพื่อไม่ให้จ่ายสองต่อ' : d.refundWaits ? ' · ค้นด้วยเลขการจองเพื่อตัดสินรายการคืน' : d.refunded ? ' · ส่งหลักฐานการคืนให้ผู้ให้บริการ ระบบไม่คืนเพิ่ม' : ''}</small>
     ${sent.map((i) => `<div class="cn-prev__acts">${sent.length > 1 ? `<span>${satang(i.amount)}</span>` : ''}${todo(i)}</div>`).join('')}${d.can.length && !sent.length ? `<div class="cn-prev__acts">${buttons(d)}</div>` : ''}</li>`;
 
+/** how many more at a time, of any list about money (server/admin/refunds.js LIMIT) */
+export const STEP_OF = 200;
+/** what is not shown is said, with the way to it */
+export const moreHTML = (n, what, how) => `<div class="cn-mny__more"><p class="cn-muted">ยังมีอีก ${n.toLocaleString('th-TH')} ${what} · ${how}</p>${C.btn('ดูต่อ', { size: 'sm', attrs: 'data-more' })}</div>`;
+
 export default {
   head: () => ({ eyebrow: 'การเงิน', title: 'เงินที่ต้องคืน', sub: 'ค่าจองที่ต้องคืนลูกค้า และรายการที่ต้องให้คนตัดสิน' }),
   body: (sub, app, route) => `<div class="cn-drafts"><div data-top></div>
@@ -66,7 +71,7 @@ export default {
       <div data-show>${C.seg('show', [['waiting', 'ต้องให้คนทำ'], ['going', 'กำลังส่ง']], 'waiting', { size: 'sm' })}</div></div>
     <div data-refunds aria-live="polite"><p class="cn-loading">กำลังโหลด…</p></div></div>`,
   mount(el, sub, app, route) {
-    const top = el.querySelector('[data-top]'), out = el.querySelector('[data-refunds]'), form = el.querySelector('.cn-adm__search'); let open = true, q = route?.query?.get('q') || '', show = 'waiting', d = null, turn = 0;
+    const top = el.querySelector('[data-top]'), out = el.querySelector('[data-refunds]'), form = el.querySelector('.cn-adm__search'); let open = true, q = route?.query?.get('q') || '', show = 'waiting', d = null, turn = 0, size = STEP_OF;
     const draw = () => {
       const t = d.totals, found = !!q.replace(/\D/g, '');
       top.innerHTML = `<div class="gk-kpis">${C.kpi('ต้องคืนทั้งหมด', satang(t.owed - t.closed))}${C.kpi('คืนแล้ว', satang(t.done))}${C.kpi('กำลังคืน', satang(t.going))}${C.kpi('ยังส่งไม่ได้', satang(t.stuck))}</div>
@@ -74,19 +79,20 @@ export default {
       el.querySelector('[data-show]').hidden = found;
       const withDispute = new Map(), left = new Map(d.items.map((i) => [i.id, i])); for (const x of d.disputes) withDispute.set(x.id, (x.sends ?? []).filter((id) => left.has(id)).map((id) => { const i = left.get(id); left.delete(id); return i; }));
       const list = show === 'going' && !found ? d.items : [...left.values()], yes = d.approvals, none = found ? ['search', 'ไม่พบเงินที่ต้องคืนของการจองนี้', 'ตรวจหมายเลขการจองอีกครั้ง หรือการจองนี้ไม่มีเงินที่ต้องคืน'] : show === 'going' ? ['check', 'ไม่มีรายการที่กำลังส่ง', ''] : ['check', 'ไม่มีเรื่องที่ต้องตัดสิน', ''];
-      out.innerHTML = `${yes.count && !found && show === 'waiting' ? `<div class="gk-card cn-mny__yes"><span>รออนุมัติ <b>${yes.count.toLocaleString('th-TH')} รายการ</b> รวม <b>${satang(yes.total)}</b></span><a class="gk-btn gk-btn--sm gk-btn--primary" href="#/approvals"><span>ไปหน้ารออนุมัติ</span></a></div>` : ''}${d.disputes.length && (found || show === 'waiting') ? `<h2 class="cn-h3">ลูกค้าโต้แย้งกับธนาคาร</h2><ul class="cn-adm__list" data-kind="disputes">${d.disputes.map((x) => disputeHTML(x, withDispute.get(x.id))).join('')}</ul>${list.length || !found ? '<h2 class="cn-h3">รายการคืน</h2>' : ''}` : ''}
+      out.innerHTML = `${yes.count && !found && show === 'waiting' ? `<div class="gk-card cn-mny__yes"><span>รออนุมัติ <b>${yes.count.toLocaleString('th-TH')} รายการ</b> รวม <b>${satang(yes.total)}</b></span><a class="gk-btn gk-btn--sm gk-btn--primary" href="#/approvals"><span>ไปหน้ารออนุมัติ</span></a></div>` : ''}${d.disputes.length && (found || show === 'waiting') ? `<h2 class="cn-h3">ลูกค้าโต้แย้งกับธนาคาร</h2><ul class="cn-adm__list" data-kind="disputes">${d.disputes.map((x) => disputeHTML(x, withDispute.get(x.id))).join('')}</ul>${d.moreDisputes ? moreHTML(d.moreDisputes, 'เรื่องโต้แย้ง', 'แสดงที่รู้ล่าสุดก่อน') : ''}${list.length || !found ? '<h2 class="cn-h3">รายการคืน</h2>' : ''}` : ''}
         ${list.length ? `<ul class="cn-adm__list" data-kind="items">${list.map(itemHTML).join('')}</ul>` : found && d.disputes.length ? '' : C.empty(...none)}
-        ${d.more ? `<p class="cn-muted">ยังมีอีก ${d.more} รายการ แสดงที่ค้างนานสุดก่อน</p>` : ''}${t.pretend && !found ? `<p class="cn-muted">ในยอดที่ต้องคืนทั้งหมดมีที่จ่ายจำลอง ${satang(t.pretend)} ไม่มีเงินจริง</p>` : ''}${t.closed && !found ? `<p class="cn-muted">ปิดเรื่องโดยไม่คืนแล้ว ${satang(t.closed)} ไม่นับในยอดที่ต้องคืน</p>` : ''}`;
+        ${d.more ? moreHTML(d.more, 'รายการ', show === 'waiting' && !found ? 'แสดงที่ต้องตัดสินก่อน เรียงจากที่ค้างนานสุด' : 'แสดงที่ค้างนานสุดก่อน') : ''}${t.pretend && !found ? `<p class="cn-muted">ในยอดที่ต้องคืนทั้งหมดมีที่จ่ายจำลอง ${satang(t.pretend)} ไม่มีเงินจริง</p>` : ''}${t.closed && !found ? `<p class="cn-muted">ปิดเรื่องโดยไม่คืนแล้ว ${satang(t.closed)} ไม่นับในยอดที่ต้องคืน</p>` : ''}`;
     };
     const load = async (quiet = false) => {
-      const n = ++turn; let r; try { r = await adm(`/refunds?q=${encodeURIComponent(q.replace(/[^\d. ]/g, ''))}&show=${show}`); } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; }
+      const n = ++turn; let r; try { r = await adm(`/refunds?q=${encodeURIComponent(q.replace(/[^\d. ]/g, ''))}&show=${show}&limit=${size}`); } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; }
       if (open && n === turn) { d = r; draw(); }
     };
-    const fresh = () => { out.innerHTML = '<p class="cn-loading">กำลังโหลด…</p>'; load(); };
+    const fresh = () => { size = STEP_OF; out.innerHTML = '<p class="cn-loading">กำลังโหลด…</p>'; load(); };
     form.addEventListener('submit', (e) => { e.preventDefault(); q = form.q.value.trim(); fresh(); }); form.q.addEventListener('search', () => { if (q !== form.q.value.trim()) { q = form.q.value.trim(); fresh(); } });
     C.bindSeg(el.querySelector('[data-show]'), (k, v) => { show = v; fresh(); });
     out.addEventListener('click', async (e) => {
       if (e.target.closest('[data-again]')) { fresh(); return; }
+      const m = e.target.closest('[data-more]'); if (m) { m.disabled = true; size += STEP_OF; await load(); return; }
       const b = e.target.closest('[data-act]'); if (!b) return; const x = [...d.items, ...d.disputes].find((i) => i.id === b.dataset.id); if (x && await act(b.dataset.act, x)) load();
     });
     load(); const timer = setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('[role="dialog"]')) load(true); }, 30_000);

@@ -4,6 +4,7 @@ import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
 import { adm, problem, satang, when, who } from '../lib.js';
 import { because, refLink, warn, withdraw } from '../money-acts.js';
+import { STEP_OF, moreHTML } from './refunds.js';
 import { confirmIdentity } from '../../../reauth.js';
 import { esc, icon } from '../../../ui.js';
 
@@ -11,7 +12,7 @@ import { esc, icon } from '../../../ui.js';
 const NEEDS = { review: 'คืนเงินที่รอตรวจ', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', not_refunded: 'ยังไม่ได้คืน ส่งใหม่', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง', close: 'ปิดเรื่องโต้แย้ง ไม่คืน' };
 /* what was asked for, over a sign-in that loads the page again, and only over that: { ask, reason, user, items: [{ id, amount }], until }. Read once: whatever is said then, it is gone.
    Nothing is approved by it alone: they are asked once more (stillSure) */
-const ASK = 'cn-approve-ask';
+const ASK = 'cn-approve-ask', AT_ONCE = 100;   // the server takes so many at once (approvals.js)
 const keep = (k) => { try { sessionStorage.setItem(ASK, JSON.stringify(k)); } catch { /* no storage: they ask for it again */ } }, forget = () => { try { sessionStorage.removeItem(ASK); } catch { /* there is none */ } };
 const kept = () => { try { const k = JSON.parse(sessionStorage.getItem(ASK) || 'null'); forget(); return k && k.user === who.user?.id && k.until > Date.now() ? k : null; } catch { return null; } };
 const itemHTML = (x, owner, open, picked) => {
@@ -61,19 +62,24 @@ export default {
   head: () => ({ eyebrow: 'การเงิน', title: 'รออนุมัติ', sub: 'เงินออกที่ต้องมีคนอนุมัติก่อนส่ง' }),
   body: () => '<div class="cn-drafts" data-approvals><p class="cn-loading">กำลังโหลด…</p></div>',
   mount(el) {
-    const out = el.querySelector('[data-approvals]'), picked = new Set(); let open = true, d = null, busy = false;
+    const out = el.querySelector('[data-approvals]'), picked = new Set(); let open = true, d = null, busy = false, size = STEP_OF;
     const rows = () => d.items.filter((x) => picked.has(x.id)), total = (a) => a.reduce((n, x) => n + x.amount, 0);
     const bar = () => { const a = rows(), b = out.querySelector('[data-bar]'); if (!b) return; b.querySelector('[data-sum]').textContent = a.length ? `เลือก ${a.length} รายการ รวม ${satang(total(a))}` : 'เลือกรายการที่จะอนุมัติ'; b.querySelector('[data-ok]').disabled = !a.length || busy; if (a.length && !b.classList.contains('is-on')) b.style.minHeight = `${b.offsetHeight}px`; b.classList.toggle('is-on', a.length > 0); /* its place is kept: nothing moves when it goes to the foot of a phone */ };
     const draw = () => {
       const may = !d.from, can = d.items.filter((x) => may && !x.stopped && (d.owner.me || !x.mine)); for (const id of [...picked]) if (!can.some((x) => x.id === id)) picked.delete(id);
       out.innerHTML = `${!may ? warn(d.owner.me ? `วิธีเข้าของคุณเพิ่งเพิ่มหรือเพิ่งถูกล้าง อนุมัติคนเดียวได้ตั้งแต่ ${when(d.from)} ระหว่างนี้ให้ admin อื่นอนุมัติให้ครบ 2 คน` : `คุณยังอนุมัติไม่ได้ เพราะเป็น admin ไม่ครบ 7 วัน หรือวิธีเข้าเพิ่งเพิ่มไม่ครบ 24 ชั่วโมง อนุมัติได้ตั้งแต่ ${when(d.from)}`) : ''}
-        ${can.length ? `<div data-barbox><div class="gk-card cn-mny__bar" data-bar><label class="cn-bkact__agree">${C.chk(can.every((x) => picked.has(x.id)), 'เลือกทั้งหมด', 'data-all')}<span>เลือกทั้งหมด</span></label><div class="cn-mny__foot"><span data-sum></span>${C.btn('อนุมัติที่เลือก', { variant: 'primary', icon: 'check', attrs: 'data-ok' })}</div></div></div>` : ''}
-        ${d.items.length ? `<ul class="cn-adm__list">${d.items.map((x) => itemHTML(x, d.owner, may, picked.has(x.id))).join('')}</ul>` : C.empty('check', 'ไม่มีรายการรออนุมัติ', 'รายการที่เกินเพดานของวัน หรือที่ทีมงานสั่งคืน จะมาอยู่ที่นี่')}`;
+        ${can.length ? `<div data-barbox><div class="gk-card cn-mny__bar" data-bar><label class="cn-bkact__agree">${C.chk(can.slice(0, AT_ONCE).every((x) => picked.has(x.id)), can.length > AT_ONCE ? `เลือก ${AT_ONCE} รายการแรก` : 'เลือกทั้งหมด', 'data-all')}<span>${can.length > AT_ONCE ? `เลือก ${AT_ONCE} รายการแรก` : 'เลือกทั้งหมด'}</span></label><div class="cn-mny__foot"><span data-sum></span>${C.btn('อนุมัติที่เลือก', { variant: 'primary', icon: 'check', attrs: 'data-ok' })}</div></div></div>` : ''}
+        ${d.items.length ? `<ul class="cn-adm__list">${d.items.map((x) => itemHTML(x, d.owner, may, picked.has(x.id))).join('')}</ul>${d.more ? moreHTML(d.more, 'รายการ', 'แสดงที่รอนานสุดก่อน') : ''}` : C.empty('check', 'ไม่มีรายการรออนุมัติ', 'รายการที่เกินเพดานของวัน หรือที่ทีมงานสั่งคืน จะมาอยู่ที่นี่')}`;
       const mark = (b, on) => { const li = b.closest('[data-id]'); b.setAttribute('aria-checked', String(on)); li.classList.toggle('is-picked', on); if (on) picked.add(li.dataset.id); else picked.delete(li.dataset.id); };
-      C.bindChecks(out, (b, on) => { const every = out.querySelector('[data-all]'), each = [...out.querySelectorAll('[data-pick]')]; if (b === every) for (const x of each) mark(x, on); else { mark(b, on); every.setAttribute('aria-checked', String(each.every((x) => x.getAttribute('aria-checked') === 'true'))); } bar(); });
+      C.bindChecks(out, (b, on) => {
+        const every = out.querySelector('[data-all]'), each = [...out.querySelectorAll('[data-pick]')], first = each.slice(0, AT_ONCE);
+        if (b === every) each.forEach((x, i) => mark(x, on && i < AT_ONCE));
+        else if (on && picked.size >= AT_ONCE) { mark(b, false); toast(`อนุมัติได้ครั้งละไม่เกิน ${AT_ONCE} รายการ`, { warn: true }); } else mark(b, on);
+        every.setAttribute('aria-checked', String(first.every((x) => x.getAttribute('aria-checked') === 'true'))); bar();
+      });
       bar();
     };
-    const load = async (quiet = false) => { let r; try { r = await adm('/approvals'); } catch (e) { if (open && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; } if (open && !busy) { d = r; draw(); } };
+    const load = async (quiet = false) => { let r; try { r = await adm(`/approvals?limit=${size}`); } catch (e) { if (open && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; } if (open && !busy) { d = r; draw(); } };
     const alone = async (ask, reason) => { const { count } = await adm('/approvals/alone', { method: 'POST', body: { ask, reason } }); toast(`อนุมัติแล้ว ${count} รายการ`, { icon: 'check' }); picked.clear(); };
     const asOwner = async (items, reason, anchor) => {
       const { ask, expiresAt } = await adm('/approvals/ask', { method: 'POST', body: { items } }), k = { ask, reason, user: who.user?.id, items, until: new Date(expiresAt).getTime() };
@@ -89,7 +95,7 @@ export default {
       } catch (e) { toast(problem(e), { warn: true }); }
       busy = false; await load();
     };
-    out.addEventListener('click', (e) => { if (e.target.closest('[data-again]')) load(); const b = e.target.closest('[data-ok]'); if (b && !busy) approve(b); const w = e.target.closest('[data-withdraw]'); if (w && !busy) withdraw(d.items.find((x) => x.id === w.closest('[data-id]').dataset.id)).then((did) => did && load()); });
+    out.addEventListener('click', (e) => { if (e.target.closest('[data-again]')) load(); const m = e.target.closest('[data-more]'); if (m && !busy) { m.disabled = true; size += STEP_OF; load(); } const b = e.target.closest('[data-ok]'); if (b && !busy) approve(b); const w = e.target.closest('[data-withdraw]'); if (w && !busy) withdraw(d.items.find((x) => x.id === w.closest('[data-id]').dataset.id)).then((did) => did && load()); });
     /* back from signing in anew: asked once more, for what still waits. As it was asked for, that sign-in approves it; anything else needs another */
     const was = kept(); (async () => {
       await load(); if (!was || !open || !d?.owner.me) return;
