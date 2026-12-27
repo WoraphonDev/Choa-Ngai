@@ -1,7 +1,7 @@
 /* What the provider's books say against ours, every day (KickRent spec 3.13, 3.15; 0125_books_and_alerts.sql). Run by runner.js, on every copy; one of them has the day's
    round in its hands at a time (lease_until), and another goes on with it where it was when that one dies.
      reading    the whole list, a page at a time, every day anew: what came late or was put in between is not missed. When fewer were seen than the provider says there
-                are, something moved while it was read, and it is read once more
+                are, or one that an earlier round saw is not there (nothing is ever taken from such a list), it is not all of it, and it is read once more
      disputes   taken back through a bank, after we gave it back too: written on the payment, and what of it has not gone back is stopped (disputes.js)
      matching   pay.match_books: theirs and not ours, ours and not theirs, another amount, one that cannot be read, a kind we do not know. Said once, and over when a
                 later round does not find it any more. No money and no booking is changed by it
@@ -17,6 +17,10 @@ const PAGE = 100, PAGES_A_ROUND = 3, PASSES = 5, STUCK = 6, FROM_HOUR = 4;   // 
 /** whether the provider has this payment, and that it went through. Throws when it does not say */
 export async function cameIn(pay, chargeId) {
   try { return (await pay.readCharge(chargeId)).status === 'SUCCEEDED'; } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return false; throw e; }
+}
+/** whether the provider has this refund of this payment, and that it went through */
+async function wentBack(pay, { refundId, chargeId }) {
+  try { const r = await pay.readRefund(refundId); return r.status === 'SUCCEEDED' && r.chargeId === chargeId; } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return false; throw e; }
 }
 export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
   const mine = (tx) => tx`provider = ${pay.provider} and mode = ${pay.mode}`;
@@ -34,7 +38,7 @@ export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
         offset += got; unread += page.unread;
         let status = 'reading';
         if (!got || offset >= page.total) {
-          const [{ n }] = await tx`select count(*)::int as n from pay.provider_transactions where seen_run_id = ${run.id} and seen_pass = ${pass}`, short = page.total - n - unread;
+          const [{ n }] = await tx`select count(*)::int as n from pay.provider_transactions where seen_run_id = ${run.id} and seen_pass = ${pass}`, [{ lost }] = await tx`select pay.books_lost(${run.id}, ${pass}) as lost`, short = Math.max(page.total - n - unread, lost - unread);
           if (short > 0 && pass < PASSES) { pass++; offset = 0; unread = 0; } else { status = 'matching'; unread += Math.max(0, short); }   // still not all there: said as rows nobody could read
         }
         await tx`update pay.book_runs set status = ${status}, pass = ${pass}, next_offset = ${offset}, total = ${page.total}, unread = ${unread}, tries = 0, last_error = null, lease_until = ${status === 'reading' ? tx`clock_timestamp() + interval '2 minutes'` : null} where id = ${run.id}`;
@@ -55,6 +59,7 @@ export function createBooks({ worker, pay, take, hour = FROM_HOUR }) {
     /* ours and not in their list: late to be written there, perhaps. Asked for by its own number before it is said. No answer: the round waits, and nothing is said yet */
     const there = [];
     for (const c of await worker`select * from pay.books_missing(${run.id})`) if (await cameIn(pay, c.chargeId)) there.push(c.id);
+    for (const s of await worker`select * from pay.books_missing_refunds(${run.id})`) if (await wentBack(pay, s)) there.push(s.id);
     await again(() => patiently(worker, (tx) => tx`select pay.match_books(${run.id}, ${there}::uuid[])`));
     for (const t of unknown) { const x = await pay.readCharge(t.transactionId); if (x.status === 'SUCCEEDED') await take(x); }   // it could not be asked about now: tomorrow's round finds it again
   }

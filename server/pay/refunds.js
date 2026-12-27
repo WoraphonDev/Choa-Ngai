@@ -231,6 +231,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
 
   /* ---------- told ---------- */
   /** a message of a refund (webhook.js): the number, ours, the payment and the amount are in it, unless it is from before they were kept */
+  const whole = (e) => !!(e.sourceId && e.referenceId && e.amount);
   async function hear(e, differs) {
     let r = { providerRefundId: e.resourceId, status: e.resourceStatus, chargeId: e.sourceId, amount: e.amount, refundId: e.referenceId };
     if (differs || !r.chargeId || !r.refundId || !r.amount) r = await pay.readRefund(e.resourceId);
@@ -273,6 +274,6 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     toSend: async () => { const [{ open }] = await worker`select pay.switch_on('money.send_on') and not exists (select 1 from pay.refund_pauses where mode = ${pay.mode} and paused_until > clock_timestamp()) as open`; return claim(open ? ['planned', 'ready', 'sending'] : ['sending'], 1); },
     toFollow: () => claim(['sent'], 10, worker`status = 'sent' and (stop_reason is null or stop_reason = 'disputed')`),
     toSearch: () => claim(['unknown'], 5, worker`(status = 'unknown' and stop_reason is null or status in ('sending', 'unknown') and stop_reason = 'disputed')`),
-    toCheck, check, send, follow, search, hear, tell, plan: () => planRefunds(worker),
+    toCheck, check, send, follow, search, hear, whole, tell, plan: () => planRefunds(worker),
   };
 }

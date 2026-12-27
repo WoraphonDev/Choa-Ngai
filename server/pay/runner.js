@@ -1,6 +1,8 @@
 /* What is done about booking fees with nobody waiting (KickRent spec 3.13): on every copy of the API, always, OUTBOX=off or not.
      told      the provider's messages (webhook.js) are acted on. One that is signed is enough to decide by, so this works with the
-               provider's own API down. Not when it came again saying something else, or no link of ours fits it: then it is asked first
+               provider's own API down, and never asks it anything
+     told_ask  those it is not enough for: come again saying something else, no link of ours fits it, a link paid and no payment heard of. The provider is asked
+               first, in a lane of their own, so that an answer that is slow to come keeps nobody waiting whose money can be used at once (0156)
      asking    each link is asked about whether or not a message came, from a minute before its end: ASKS. It never stops at a question that
                was not answered. A link whose number we never got is asked about by our reference
      links     those with no answer yet are asked for again, and those that are over are closed until the provider says so
@@ -22,7 +24,7 @@ const MIN = 60, HOUR = 3600, DAY = 86400;
 /** when a link is asked about, in seconds from its end; then every day, KEEP_ASKING days, or PENDING_DAYS while a payment is still on its way */
 export const ASKS = [-MIN, 0, MIN, 3 * MIN, 7 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 4 * HOUR, 8 * HOUR, 16 * HOUR, DAY];
 export const KEEP_ASKING = 7, PENDING_DAYS = 30;
-const PENDING = 'payment_pending';
+const PENDING = 'payment_pending', ASK = Symbol('to be asked about');
 /** the next time, or null: enough */
 export function nextAsk(expiresAt, now, pending = false) {
   const end = new Date(expiresAt).getTime(), gone = (now - end) / 1000, next = ASKS.find((s) => s > gone + 1) ?? (Math.floor(gone / DAY) + 1) * DAY;
@@ -44,33 +46,47 @@ export function createMoneyRunner({ worker, front = worker, pay, siteUrl, env = 
   const books = createBooks({ worker, pay, take });
 
   /* ---------- told ---------- */
-  const events = () => front`update pay.provider_events set attempts = least(attempts + 1, 30000), next_attempt_at = clock_timestamp() + interval '1 minute'
-    where id in (select id from pay.provider_events where processed_at is null and next_attempt_at <= clock_timestamp() and event = any(${HEARD}) and ${mine(front)} order by next_attempt_at, id limit ${BATCH} for update skip locked) returning *`;
-  async function hear(e) {
+  /** ask: those that the provider must be asked about, or those that need nothing but what was told */
+  const events = (ask, db) => () => db`update pay.provider_events set attempts = least(attempts + 1, 30000), next_attempt_at = clock_timestamp() + interval '1 minute'
+    where id in (select id from pay.provider_events where processed_at is null and next_attempt_at <= clock_timestamp() and event = any(${HEARD}) and to_ask = ${ask} and ${mine(db)} order by next_attempt_at, id limit ${BATCH} for update skip locked) returning *`;
+  async function hear(e, db = front) {
     try {
-      if (e.event !== 'charge.failed') await act(e);   // a try that failed: the link is still there for another
-      await front`update pay.provider_events set processed_at = clock_timestamp(), last_error = null where id = ${e.id} and processed_at is null`;
+      if (e.event !== 'charge.failed' && await (e.toAsk ? asking : act)(e) === ASK) {   // charge.failed: a try that failed, the link is still there for another
+        await db`update pay.provider_events set to_ask = true, attempts = 0, next_attempt_at = clock_timestamp() where id = ${e.id} and processed_at is null`; if (timer) go('told_ask', true); return;
+      }
+      await db`update pay.provider_events set processed_at = clock_timestamp(), last_error = null where id = ${e.id} and processed_at is null`;
     } catch (x) {
+      if (await decided(e, db).catch(() => false)) { await db`update pay.provider_events set processed_at = clock_timestamp(), last_error = null where id = ${e.id} and processed_at is null`; return; }   // while the provider was thinking
       const code = codeOf(x);
-      if (['charge.succeeded', 'payment_link.paid'].includes(e.event)) await waits(e.resourceId, x, front);
-      await front`update pay.provider_events set last_error = ${code}, next_attempt_at = clock_timestamp() + make_interval(secs => ${waitFor(e.attempts)}) where id = ${e.id}`;
-      if (e.attempts >= STUCK) await stuck('pay.provider_events', e.id, { event: e.event, code }, front);
+      if (['charge.succeeded', 'payment_link.paid'].includes(e.event)) await waits(e.resourceId, x, db);
+      await db`update pay.provider_events set last_error = ${code}, next_attempt_at = clock_timestamp() + make_interval(secs => ${waitFor(e.attempts)}) where id = ${e.id}`;
+      if (e.attempts >= STUCK) await stuck('pay.provider_events', e.id, { event: e.event, code }, db);
     }
   }
+  const chargeOf = (e) => ({ chargeId: e.resourceId, amount: e.amount, method: e.method, paidAt: e.happenedAt, reference: e.referenceId, linkId: e.sourceId });
+  const waysTo = (e) => (e.event === 'payment_link.paid' ? { linkId: e.resourceId } : e.sourceId ? { linkId: e.sourceId } : { reference: e.referenceId });
+  const differsOf = async (e, db) => (await db`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`).length > 0;
+  /** the payment by this link is dealt with: the message says nothing new */
+  const decided = async (e, db) => e.event === 'payment_link.paid' && (await db`select 1 from pay.fee_charges c join pay.fee_links l on l.id = c.link_id where l.provider = ${pay.provider} and l.mode = ${pay.mode} and l.provider_link_id = ${e.resourceId} and c.outcome <> 'pending' limit 1`).length > 0;
+  /** from what was told alone → ASK when that is not enough. Nothing here may wait for the provider */
   async function act(e) {
-    const charge = { chargeId: e.resourceId, amount: e.amount, method: e.method, paidAt: e.happenedAt, reference: e.referenceId, linkId: e.sourceId };
-    const [differs] = await front`select 1 from sys.audit_log where action = 'payment.message_differs' and entity_type = 'pay.provider_events' and entity_id = ${e.id}`;
-    if (e.event.startsWith('refund.')) return heard.hear(e, !!differs);
+    const charge = chargeOf(e), differs = await differsOf(e, front);
+    if (e.event.startsWith('refund.')) return differs || !heard.whole(e) ? ASK : heard.hear(e, false);
     /* an entry in their books: of these only a payment taken back through the bank is news (disputes.js). The rest was told of by its own message, and is in the day's books */
     if (e.event === 'transaction.created') { const own = e.resourceId.startsWith(TAKEN_BACK); return e.resourceStatus === 'CHARGEBACK' ? hearDispute(front, pay, { transactionId: own ? e.sourceId : e.resourceId, at: e.happenedAt, gross: Number(e.amount), linkId: own ? null : e.sourceId, reference: e.referenceId }, 'message') : null; }
     if (e.event === 'charge.succeeded') {
       if (!differs && e.amount && e.method && e.happenedAt && await linkOf(front, pay, charge)) return take(charge, front);
     }
-    const asked = e.event === 'payment_link.paid' ? { linkId: e.resourceId } : e.sourceId ? { linkId: e.sourceId } : { reference: e.referenceId };
-    if (!asked.linkId && !asked.reference && charge.method && charge.paidAt) return take(charge, front);   // nothing to ask by: it goes to a person as it is
-    const found = (await pay.chargesOf(asked)).charges.filter((c) => c.status === 'SUCCEEDED' && (e.event === 'payment_link.paid' || c.chargeId === e.resourceId));
+    const asked = waysTo(e); if (!asked.linkId && !asked.reference && charge.method && charge.paidAt) return take(charge, front);   // nothing to ask by: it goes to a person as it is
+    return await decided(e, front) ? null : ASK;
+  }
+  /** the provider is asked, and then it is dealt with */
+  async function asking(e) {
+    if (e.event.startsWith('refund.')) return refunds.hear(e, await differsOf(e, worker));
+    if (await decided(e, worker)) return null;   // heard of meanwhile
+    const asked = waysTo(e), found = (await pay.chargesOf(asked)).charges.filter((c) => c.status === 'SUCCEEDED' && (e.event === 'payment_link.paid' || c.chargeId === e.resourceId));
     if (!found.length) throw Object.assign(new Error('the provider does not show it yet'), { name: 'not_there_yet' });
-    for (const c of found) await take(c, front);
+    for (const c of found) await take(c); return null;
   }
 
   /* ---------- links ---------- */
@@ -129,7 +145,7 @@ export function createMoneyRunner({ worker, front = worker, pay, siteUrl, env = 
   };
   const once = (what, fn) => async (through) => { if (await safe(what, fn) !== FAILED) await through(); };
   const JOBS = {
-    told: lane('message', events, hear), stop: once('stop', stopped),
+    told: lane('message', events(false, front), hear), told_ask: lane('message to ask about', events(true, worker), (e) => hear(e, worker)), stop: once('stop', stopped),
     link: lane('link', () => turn('creating', worker`true`), making), close: lane('close', () => turn('closing', worker`provider_link_id is not null`), closing), ask: lane('ask', due, ask), nameless: once('nameless', nameless),
     plan: once('plan', refunds.plan), refund: lane('refund', refunds.toSend, refunds.send, 100), follow: lane('refund sent', refunds.toFollow, refunds.follow), search: lane('refund lost', refunds.toSearch, refunds.search), check: lane('asked by the team', refunds.toCheck, refunds.check),
     books: once('books', books.step), tell: once('told', refunds.tell), alerts: once('alerts', async () => { if ((await worker`select pay.send_alerts() as n`)[0].n) onQueued(); }),
@@ -141,9 +157,9 @@ export function createMoneyRunner({ worker, front = worker, pay, siteUrl, env = 
     const p = JOBS[job](() => beat(job)).finally(() => { now.delete(job); if (twice.delete(job) && !ended) go(job); });
     now.set(job, p); return p;
   };
-  const rest = Object.keys(JOBS).filter((j) => !['stop', 'plan', 'tell', 'alerts'].includes(j));
+  const rest = Object.keys(JOBS).filter((j) => !['stop', 'plan', 'told', 'told_ask', 'tell', 'alerts'].includes(j));
   /** all of it once, each after what it comes of, for whoever waits for the end (the tests): the rounds of start() wait for nothing */
-  const all = async () => { await go('stop'); await go('plan'); await Promise.all(rest.map((j) => go(j))); await go('tell'); await go('alerts'); };
+  const all = async () => { await go('stop'); await go('plan'); await Promise.all([go('told').then(() => go('told_ask')), ...rest.map((j) => go(j))]); await go('tell'); await go('alerts'); };
   const runOnce = () => (running ??= all().finally(() => { running = null; }));
   const rounds = () => { if (!ended) for (const job of Object.keys(JOBS)) go(job); };
   return {
