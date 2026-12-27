@@ -2,7 +2,7 @@
    the change history. Its API is a server of its own (server/admin/, npm run admin) on its own database role, with no
    access to payments (docs/FINANCE-PLAN.md). Only people on the team list (core.platform_staff) get in, and only after
    signing in with a passkey (a test machine with DEV_LOGIN lets the sample accounts in too). Payouts are not here yet. */
-import { linkTo, page, goElsewhere, account, finish } from '../shell.js';
+import { linkTo, page, goElsewhere, account, finish, signOut } from '../shell.js';
 import { createShell } from '@gecko-ui-kit/shell';
 import * as C from '@gecko-ui-kit/components';
 import { store } from '../../store.js';
@@ -57,7 +57,6 @@ const GATES = {
   strong_sign_in_required: ['key', 'รหัสทางอีเมลอย่างเดียวเข้าหลังบ้านไม่ได้', 'ออกจากระบบ แล้วเข้าใหม่ด้วย passkey หรือรหัสทางอีเมลคู่กับเลขจากแอปที่ตั้งไว้ ถ้าหายหมด ให้ admin อีกคนกด "ล้างวิธีเข้าและสร้างรหัสใหม่" ที่หน้าทีมงาน'],
   error: ['info', 'ติดต่อเซิร์ฟเวอร์หลังบ้านไม่ได้', 'ลองใหม่อีกครั้ง ถ้ายังไม่ได้ ให้ตรวจว่า npm run admin ทำงานอยู่'],
 };
-const signOut = async () => { await store.logout(); location.hash = ''; location.reload(); };
 /* the sign-in form: nobody signed in, or signed in on the customer or shop site, whose session the back office on its
    own address does not take (ADMIN_URL, server/admin/session.js): signing in here makes one for the back office */
 const SIGN_IN = ['not_signed_in', 'admin_sign_in_required', 'admin_session_expired'];

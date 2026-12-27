@@ -78,7 +78,7 @@ describe('addresses of the main site', { skip: !has && 'set CADDY (the caddy pro
   });
 
   it('an address that is not there is a 404 with a page that leads home', async () => {
-    for (const p of ['/nope', '/th/nope', '/terms', '/help', '/th/help/x', '/en/rent', '/rent/pai', '/guide/nope', '/assets/gone.js', '/assets/', '/photos', '/.env', '/csp.caddy', '/404.html', '/index.php', '/fr']) {
+    for (const p of ['/nope', '/th/nope', '/terms', '/help', '/th/help/x', '/en/rent', '/rent/pai', '/guide/nope', '/assets/gone.js', '/assets/', '/photos', '/.env', '/csp.caddy', '/trial.caddy', '/404.html', '/index.php', '/fr']) {
       const r = await get(p, { 'if-modified-since': new Date(Date.now() + 864e5).toUTCString() });
       assert.deepEqual([r.status, r.text, r.h['x-frame-options'], r.h['cache-control']], [404, 'MISSING', 'DENY', 'no-cache'], p);
     }

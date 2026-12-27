@@ -718,6 +718,8 @@ export default {
   "อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}": "In the booking confirmation email sent to {email}",
   "อยู่ในอีเมลยืนยันการจอง": "In your booking confirmation email",
   "ออกจากระบบ": "Sign out",
+  "ยังออกจากระบบไม่สำเร็จ คุณยังเข้าสู่ระบบอยู่ ลองอีกครั้ง": "You are still signed in. Signing out did not go through, please try again",
+  "รหัสสำรองใช้ตอนเข้าสู่ระบบเท่านั้น รหัสนี้ยังไม่ถูกใช้": "Backup codes only work while signing in. This one has not been used",
   "ออกจากระบบอุปกรณ์นั้นแล้ว": "Signed out that device",
   "ออกจากระบบอุปกรณ์อื่น": "Sign out other devices",
   "ออกจากระบบอุปกรณ์อื่นทั้งหมด": "Sign out all other devices",

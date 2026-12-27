@@ -14,6 +14,9 @@ ENV VITE_SITE_URL=$VITE_SITE_URL
 # the bucket photos load from: the pages' CSP lets pictures come from this site and this address only (vite.config.js)
 ARG UPLOAD_PUBLIC_URL=
 ENV UPLOAD_PUBLIC_URL=$UPLOAD_PUBLIC_URL
+# trial: every page says at its top that this is a trial site, and search engines keep none of it (src/trial-site.js). Empty: the real site
+ARG SITE_KIND=
+ENV SITE_KIND=$SITE_KIND
 RUN npm run build && npm prune --omit=dev --no-audit --no-fund
 
 # the web server: Caddy with the built pages (deploy/Caddyfile is mounted at run time)

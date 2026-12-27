@@ -51,6 +51,7 @@ import { PART_TABLE, businessOf, forTeam, holdParts, identityOf, partStatuses, p
 import { bookFile, bookHeaders, vatFile } from '../routes/partner-business.js';
 import { adminOriginFrom } from '../lib/admin-site.js';
 import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from '../lib/guard.js';
+import { siteKind } from '../lib/site-kind.js';
 import { requestInfo, currentRequest } from '../lib/request-info.js';
 
 const reason = z.string().trim().min(5, 'reason').max(300);
@@ -112,7 +113,7 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   const app = new Hono().basePath('/api/admin');
   const production = process.env.NODE_ENV === 'production';
   const adminOrigin = adminOriginFrom({ NODE_ENV: process.env.NODE_ENV, ADMIN_URL: adminUrl });
-  app.use('*', securityHeaders({ hsts: production }));
+  app.use('*', securityHeaders({ hsts: production, hidden: siteKind() === 'trial' }));
   app.use('*', requestInfo());   // IP and user agent for the audit log (lib/request-info.js)
   app.use('*', sizeLimit({ json: 1024 * 1024 }));   // 1 MB (long guides); 20 MB on the routes that take a file (QA audit M2)
   app.use('*', sameOrigin({ origins: adminOrigin ? [adminOrigin] : ownOrigins({ env: process.env }), dev: !production }));
