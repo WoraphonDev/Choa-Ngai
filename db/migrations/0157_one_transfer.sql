@@ -272,11 +272,11 @@ BEGIN
   SELECT * INTO a FROM pay.payout_accounts WHERE id = p_account AND booking_id = v_home; v_booking := (SELECT ref_no FROM booking.bookings WHERE id = v_home);
   FOR x IN SELECT i.send, i.amount AS said, s.amount, s.booking_id FROM jsonb_to_recordset(p_items) AS i (send uuid, amount bigint) LEFT JOIN pay.fee_refund_sends s ON s.id = i.send ORDER BY i.send LOOP
     v_opened := pay.opened_to_send(x.send, p_account, p_at); v_state := pay.hand_state(x.send);
+    IF v_opened IS NULL AND pay.opened_to_send(x.send, p_account, 'infinity') IS NOT NULL THEN PERFORM pay.no('transfer_time'); END IF;   -- เปิดเลขหลังเวลานี้
     IF v_opened IS NULL AND (v_state IS NULL OR v_state IN ('done', 'held', 'no_booking')) THEN PERFORM pay.no('not_waiting'); END IF;
     IF a.id IS NULL OR x.said IS DISTINCT FROM x.amount OR pay.payout_home(x.booking_id) IS DISTINCT FROM v_home THEN PERFORM pay.no('items_changed'); END IF;
     v_yes := pay.hand_yes_at(x.send, p_account);
     IF v_opened IS NULL THEN
-      IF pay.opened_to_send(x.send, p_account, 'infinity') IS NOT NULL THEN PERFORM pay.no('transfer_time'); END IF;   -- เปิดเลขหลังเวลานี้
       IF v_yes IS NULL THEN PERFORM pay.no('not_approved'); END IF;
       IF a.replaced_at IS NOT NULL THEN PERFORM pay.no('never_opened'); END IF;
       IF p_at IS NULL OR p_at < date_trunc('minute', v_yes) THEN PERFORM pay.no('transfer_time'); END IF;

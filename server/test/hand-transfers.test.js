@@ -121,7 +121,7 @@ T('C-1363: not another traveller, not the shop, not signed in, not signed in lon
   await w.owner`update auth.session set "createdAt" = now() - interval '11 minutes' where token = ${b.who.token.split('.')[0]}`; code(await give(b), 'reauth_required'); assert.equal(await account(b), undefined);
   const shop = await w.shopApi(b.shop, `/bookings/${b.ref}`); assert.doesNotMatch(shop.text, /payout|feeRefund/);
   await w.sql.begin(async (tx) => { await tx`select set_config('app.user_id', ${b.who.id ?? ''}, true)`; await assert.rejects(tx.savepoint((sp) => sp`select * from pay.payout_accounts`), /permission denied/); });
-  await db.begin(async (tx) => { await assert.rejects(tx.savepoint((sp) => sp`select sealed from pay.payout_accounts`), /permission denied/); await assert.rejects(tx.savepoint((sp) => sp`select pay.open_payout_account(gen_random_uuid())`), /forbidden/); });
+  await db.begin(async (tx) => { await assert.rejects(tx.savepoint((sp) => sp`select sealed from pay.payout_accounts`), /permission denied/); await assert.rejects(tx.savepoint((sp) => sp`select pay.open_payout_account(gen_random_uuid(), false)`), /forbidden/); });
 });
 T('C-1364: another name is refused and said why; in another language it is taken, and the team is told to compare; with no key nothing is taken', async () => {
   const b = await owed(), r = await give(b, { ...KBANK, name: 'มะลิ รักดี' }); assert.deepEqual([r.status, r.json.error], [422, 'name_mismatch']); assert.equal(await account(b), undefined); await given(b, ABROAD); assert.equal((await inList(b)).account.nameMatch, false); assert.equal((await inList(b)).bookedName, 'สมชาย ใจดีมาก');
