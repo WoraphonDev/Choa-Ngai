@@ -121,13 +121,18 @@ describe('with the real psql', { skip: !url && 'set DATABASE_URL' }, () => {
     const fine = one("select email from core.users; do $$ begin raise notice '%', (select email from core.users); end $$;"); assert.equal(fine.status, 0, fine.stderr); only(fine);
   });
   test('a deadlock PostgreSQL itself ends a file for is run again, up to five times', () => { const r = one("do $$ begin raise exception 'somchai' using errcode = '40P01'; end $$;"); assert.equal(r.tries, 4); assert.ok(r.stopped); only(r); });
+  test('a database that speaks another language: the code is seen all the same, and a deadlock is run again', () => {
+    const seen = join(dir, 'seen'), bin = join(dir, 'spoken'), found = spawnSync('sh', ['-c', 'command -v psql'], { encoding: 'utf8' }).stdout.trim(); mkdirSync(bin, { recursive: true }); writeFileSync(join(bin, 'psql'), `#!/bin/sh\ncase "$*" in *' -f '*) "${found}" -X -tA -c 'show lc_messages' >> "${seen}" ;; esac\nexec "${found}" "$@"\n`); chmodSync(join(bin, 'psql'), 0o755);
+    psql('postgres', `do $$ begin execute 'alter database ${NAME} set lc_messages = ''de_DE.UTF-8'''; exception when others then execute 'alter database ${NAME} set lc_messages = ''POSIX'''; end $$`);   // a machine without that language: another word for C, which is told from it as well
+    try { process.env.PATH = `${bin}:${process.env.PATH}`; const r = one("do $$ begin raise exception 'somchai' using errcode = '40P01'; end $$;"); assert.equal(r.tries, 4, r.stderr); only(r); assert.deepEqual([...new Set(readFileSync(seen, 'utf8').trim().split('\n'))], ['C']); } finally { process.env.PATH = process.env.PATH.slice(bin.length + 1); psql('postgres', `alter database ${NAME} reset lc_messages`); }
+  });
   test('the connection is cut in the middle: it stops and says so', () => { const r = one('select pg_terminate_backend(pg_backend_pid());\nselect 1;'); assert.notEqual(r.status, 0); assert.ok(r.stopped); assert.equal(r.tries, 0); only(r); });
   test('a password that cannot be set: that is all it says, and the database’s log does not have the statement', () => {
     const at = psql('postgres', "select current_setting('data_directory') || '/../log'"), size = existsSync(at) ? statSync(at).size : 0, bin = join(dir, 'other'), found = spawnSync('sh', ['-c', 'command -v psql'], { encoding: 'utf8' }).stdout.trim(); mkdirSync(bin, { recursive: true });
     /* the same psql, as a login that may not change the others: each of the three statements fails with the password in it */
     psql('postgres', `create role ${NAME} login`); writeFileSync(join(bin, 'psql'), `#!/bin/sh\ncase "$*" in *'-f -') echo "$PGOPTIONS" > "${dir}/options"; exec "${found}" -c "set role ${NAME}" "$@" ;; *) exec "${found}" "$@" ;; esac\n`); chmodSync(join(bin, 'psql'), 0o755);
     try {
-      const r = go({ PATH: `${bin}:${process.env.PATH}`, DB_API_PASSWORD: 'secret-somchai' }); assert.notEqual(r.status, 0); assert.match(r.stderr, /the passwords of the login roles could not be set\npsql:<stdin>:\d+: ERROR:  42501/); only(r); assert.match(readFileSync(join(dir, 'options'), 'utf8'), /log_min_error_statement=panic/);
+      const r = go({ PATH: `${bin}:${process.env.PATH}`, DB_API_PASSWORD: 'secret-somchai' }); assert.notEqual(r.status, 0); assert.match(r.stderr, /the passwords of the login roles could not be set\npsql:<stdin>:\d+: ERROR:  42501/); only(r); assert.match(readFileSync(join(dir, 'options'), 'utf8'), /lc_messages=C .*log_min_error_statement=panic/);
       if (existsSync(at)) { const said = readFileSync(at).subarray(size).toString('utf8'); assert.match(said, /permission denied/); assert.doesNotMatch(said, /secret-somchai/); }
     } finally { psql('postgres', `drop role ${NAME}`); }
   });
