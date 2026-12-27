@@ -196,6 +196,7 @@ T('opened before, and a way in added since: each of the three answers can be giv
 T('past the API: the database refuses it as well, with the answer of the provider there or not', async () => {
   const b = await waiting(), { id } = await account(b), as = (again) => db.begin(async (tx) => { await w.signedIn(tx, b2.id); return (await tx`select pay.open_payout_account(${id}, ${again}) as o`)[0].o; }); await opens(b); await adm(`/money/payout-accounts/${id}/not-sent`); const n = await openings(b);
   try { await way(b2, 1); for (const again of [false, true]) { const o = await as(again); assert.deepEqual([Object.keys(o), o.wait.why], [['wait'], 'approver_waits']); } assert.equal(await openings(b), n); await way(b2, 25); assert.ok((await as(false)).sealed); } finally { await noWay(b2); }
+});
 
 /* ---------- how much, with the number ---------- */
 /** 120 paid: 30 to go back for fewer days, and the 90 that is left for a cancellation → both waiting to be transferred to the one account */
