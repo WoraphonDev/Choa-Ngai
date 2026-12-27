@@ -31,6 +31,8 @@ const PAGE = 100, PAGES = 10, MONEY_BACK = ['REFUND', 'VOID'];
     tried again as any other, and only a person says that it never will */
 const CANNOT = ['OPERATION_NOT_ALLOWED_ERROR'];
 const CLASHES = ['db_40P01', 'db_40001', 'db_0A000'];
+/** the provider says that it has nothing of this number: an answer, unlike any other refusal or none */
+const noSuch = (e) => e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR';
 const FINAL = ['succeeded', 'failed', 'cancelled', 'transferred'];
 const GIVE_UP = 11 * 3600;   // as pay.begin_refund and pay.decide_from have it
 
@@ -124,7 +126,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so).
       unread: how many cannot be read, those the provider says there are and does not give too: with any, nothing is sent and nobody decides by it */
   async function movesOf(c) {
-    if (!c.linkId) try { return await pay.movesOf({ chargeId: c.chargeId }); } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return { rows: [], unread: 0, seen: false }; throw e; }   // no such payment there: that is an answer
+    if (!c.linkId) try { return await pay.movesOf({ chargeId: c.chargeId }); } catch (e) { if (noSuch(e)) return { rows: [], unread: 0, seen: false }; throw e; }   // no such payment there: that is an answer
     const rows = []; let unread = 0, total = 1;
     for (let i = 0; i * PAGE < total && i < PAGES; i++) {
       const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
@@ -152,8 +154,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       if (ours && !sameDebt(ours, s) && !(within(ours, s) && r?.status !== 'FAILED')) continue;   // the amount of this one never had that in it (pay.refund_rules)
       seen.foreign = true;
     }
-    /* a person said that it had not gone back, or to give it back all the same: those of before whose number we have are asked about once more, for the list has only what is done */
-    if (s.needsPeople === 'not_refunded' || (s.needsPeople === 'dispute' && s.retryOf)) for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and debt_id = ${s.debtId}`) if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true;
+    /* a person said that it had not gone back, or to give it back all the same: those of before whose number we have are asked about once more, for the list has only what is done.
+       A number that is not there: nothing went back by it */
+    if (s.needsPeople === 'not_refunded' || (s.needsPeople === 'dispute' && s.retryOf)) for (const x of await worker`select id, provider_refund_id from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status <> 'succeeded' and provider_refund_id is not null and debt_id = ${s.debtId}`) try { if ((await pay.readRefund(x.providerRefundId)).status !== 'FAILED') seen.foreign = true; } catch (e) { if (!noSuch(e)) throw e; }
     return seen;
   }
   /** a dispute nobody has decided on: more than what was there when a person said to go on (disputes_ok) */
@@ -257,10 +260,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
         if (left) try { const [rest] = await worker`select * from pay.fee_refund_sends where id = ${left}`; if ((await look(rest, c)).foreign) await begin(async (tx) => { const { s: now } = await locked(tx, left); if (['needs_approval', 'manual'].includes(now.status) && now.stopReason !== 'disputed') await mismatch(tx, now, { why: 'another_refund' }); }); } catch { /* as above */ }
         return onQueued();
       }
-      let itself = null; const { rows, unread, seen } = await movesOf(c), refunds = new Map(), of = async (id) => { if (refunds.has(id)) return; let r = null; try { r = await pay.readRefund(id); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; } if (r?.chargeId === c.chargeId && r.refundId === s.id) itself = r; if (r?.chargeId === c.chargeId) refunds.set(id, { id, status: r.status, amount: Number(r.amount) }); else if (!r) odd++; };
+      let itself = null; const { rows, unread, seen } = await movesOf(c), refunds = new Map(), of = async (id, ours = false) => { if (refunds.has(id)) return; let r = null; try { r = await pay.readRefund(id); } catch (e) { if (ours && noSuch(e)) return; if (!(e instanceof PayError && e.kind === 'refused')) throw e; } if (r?.chargeId === c.chargeId && r.refundId === s.id) itself = r; if (r?.chargeId === c.chargeId) refunds.set(id, { id, status: r.status, amount: Number(r.amount) }); else if (!r) odd++; };
       let odd = unread;
       for (const x of rows) if (MONEY_BACK.includes(x.type)) await of(x.transactionId); else if (!['PAYMENT', 'CHARGEBACK'].includes(x.type)) odd++;
-      for (const x of await worker`select provider_refund_id as id from pay.fee_refund_sends where fee_charge_id = ${c.id} and provider_refund_id is not null`) await of(x.id);   // the list has only what is done: those on their way are asked for by their numbers
+      for (const x of await worker`select provider_refund_id as id from pay.fee_refund_sends where fee_charge_id = ${c.id} and provider_refund_id is not null`) await of(x.id, true);   // the list has only what is done: those on their way are asked for by their numbers. One that we have and they do not: nothing went back by it. One of their own list that they do not have: they contradict themselves, and nobody decides by that
       if (itself && ['sending', 'unknown'].includes(s.status) && (s.stopReason === 'disputed' || s.stopReason === null && s.status === 'sending')) await record(s.id, itself);   // it had gone back, and we had not heard
       const there = seen || await cameIn(pay, c.chargeId);   // by its own number: the list may be late, or never have it
       return end('done', { disputes: rows.filter((x) => x.type === 'CHARGEBACK' && ofThis(c, x)).map((x) => ({ mark: markOf(x), at: x.at.toISOString(), amount: Number(x.gross) })), refunds: [...refunds.values()], unread: odd, seen, there });
