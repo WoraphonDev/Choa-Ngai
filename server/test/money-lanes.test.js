@@ -76,7 +76,7 @@ T('a press while somebody has the booking in hand: being prepared, not an error,
 });
 
 /* ---------- silence ---------- */
-const quiet = (lanes, min) => w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update pay.runner_beats set beat_at = clock_timestamp() - make_interval(mins => ${min}) where mode = 'mock' and lane = any(${lanes})`; });
+const quiet = (lanes, min) => w.owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update pay.runner_beats set beat_at = clock_timestamp() - make_interval(mins => ${min}) where mode = 'mock' and lane = any(${lanes})`; await tx`update pay.runner_watch set up_since = up_since - make_interval(mins => ${min}) where mode = 'mock'`; });   // silent with the system up all the while (0156)
 const alerts = async () => (await w.owner`select what from pay.team_alerts where kind = 'stuck' and what like 'runner%' order by created_at, id`).map((x) => x.what);
 T('told of within two minutes for messages and the stop, ten for the rest, once for each time, and by a watch that needs no runner', async () => {
   const { jobs } = B.runnerWith(), rest = jobs.filter((j) => !['told', 'stop'].includes(j)); await B.runner.runOnce(); await tellAdmins(w.worker, B.pay); const from = (await alerts()).length, since = async () => (await alerts()).slice(from), watch = createAlerts({ worker: db(undefined, 1), pay: B.pay });
