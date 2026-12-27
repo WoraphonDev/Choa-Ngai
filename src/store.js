@@ -1,5 +1,6 @@
 /* All app state in one place, kept in localStorage. Replace these functions with API calls for a real backend:
    search → GET /search, avail → GET /shops/:id/availability, book → POST /bookings, and so on. */
+import { lineBook } from './apps/partner/line-saves.js';
 import { rulesOf, DEFAULT_REPLIES } from './data/rules.js';
 import { SHOPS, MODELS, shopOf, putShop, quote, daysOf, rentalDays, freeUnits, addonsOf, addonTotal, registerModel, modelByName, iso, addDays, today, day, reviewsOf, aspectsOf } from './data/catalog.js';
 import { REMOTE, config, me as meAtStart, api, postOnce, askMade, madeAfterAll, upload, availOf, bookingOf, bookingIn, quoteIn, rememberPin, forgetPins, pinsFor, satang, SHOP_SIDE, GUEST_SIDE, whoAmI, inOrder, onUnanswered, cannotConnect } from './remote.js';
@@ -229,7 +230,9 @@ export const store = {
       ...(state.partner.rules ? { rules: state.partner.rules } : {}),
       ...(pl ? { plans: ['flex', ...(pl.full ? ['full'] : []), ...(pl.nonref ? ['nonref'] : [])], nonrefPct: pl.nonrefPct } : {}) };
   },
-  patchLine: (model, patch) => { state.partner.patches[model] = { ...(state.partner.patches[model] || {}), ...patch }; save(); },
+  /** → a promise: done when it is saved (src/apps/partner/line-saves.js) */
+  patchLine: async (model, patch) => { state.partner.patches[model] = { ...(state.partner.patches[model] || {}), ...patch }; save(); },
+  readLines: async () => {},
   /* the shop's long-rental discounts [{ minDays, pct }]: kept in this browser in the demo */
   saveLongStay: async (deals) => { state.partner.deals = deals.map(({ minDays, pct }) => ({ minDays, pct })); save(); return state.partner.deals; },
 
@@ -630,6 +633,10 @@ if (REMOTE) {
   const dayOf = (t) => new Date(new Date(t).getTime() + 7 * 36e5).toISOString().slice(0, 10);   // a moment → its day in Thailand
   const R = { reviews: new Map(), avail: new Map(), quotes: new WeakMap(), pending: new Map(), bookings: [], shopBookings: [], saved: [], threads: {}, threadIds: {}, unread: {}, guests: [], patches: {}, bell: [], bellUnread: 0,
     sponsored: [], promo: null, autoReply: false };
+  /* the shop's own prices, units and stop-sell, as the server last said they are (src/apps/partner/line-saves.js) */
+  const lineAs = (l) => ({ price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale });
+  const book = lineBook({ put: (model, l) => { R.patches[model] = { ...R.patches[model], ...lineAs(l) }; },
+    all: (fl, newer) => { R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { ...(newer(l.model) && R.patches[l.model] ? R.patches[l.model] : lineAs(l)), pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }])); } });
   /* the shop's promotion as the pages use it (bid in baht) from GET/PUT /partner/promote */
   const promoOf = (x) => ({ preferred: x.preferred, recommended: !!x.recommended, plus: !!x.plus, plusRate: x.plusRate ?? SETTINGS['plus.rate'], ads: x.ads, score: x.score ?? null, minScore: x.minScore ?? null, bid: Math.max(1, Math.round(x.bid / 100) || Math.round(SETTINGS['ads.bid_default'] / 100)), dailyBudget: x.dailyBudget == null ? null : x.dailyBudget / 100, spentToday: (x.spentToday || 0) / 100, commissionRate: x.commissionRate,
     stats: { views: x.stats.views, clicks: x.stats.clicks, cost: x.stats.cost / 100, days: x.stats.days } });
@@ -685,7 +692,7 @@ if (REMOTE) {
       if (pr) R.promo = promoOf(pr);
       if (pr?.score != null && shopOf(MY_SHOP)) shopOf(MY_SHOP).score = pr.score;   // the score the customers see, not a sample
       if (ar) R.autoReply = ar.on;
-      const [bk, th, fl, rv] = await Promise.all([asShop('/partner/bookings?detail=1&limit=200'), asShop('/partner/threads?messages=1'), asShop('/partner/fleet'),
+      const [bk, th, fl, rv] = await Promise.all([asShop('/partner/bookings?detail=1&limit=200'), asShop('/partner/threads?messages=1'), book.list(() => asShop('/partner/fleet')),
         asShop('/partner/reviews?filter=unanswered&limit=1')]);
       R.reviewsOpen = rv.unanswered;
       /* overbookings the shop has to settle (its PMS had no bike), from the overview: any date, not only the bookings loaded above */
@@ -703,7 +710,6 @@ if (REMOTE) {
       R.guests = guestsOf(th);
       /* the shop's own prices, units and stop-sell, as the database has them, over the catalog */
       R.deals = ((await asShop('/partner/long-stay').catch(none))?.discounts || null)?.map((d) => ({ minDays: d.minDays, pct: d.discountPct })) ?? R.deals;
-      R.patches = Object.fromEntries(fl.lines.map((l) => [l.model, { price: l.basePricePerDay / 100, units: l.units, closed: !l.isOnSale, pms: l.source === 'pms', pmsPrice: !!l.priceFromPms }]));
       R.vatDeclared = !!fl.vatDeclared;
       R.fleetOrder = fl.lines.map((l) => l.model);   // the shop's lines as the database has them: every one, on sale or not
       for (const l of fl.lines) if (!MODELS[l.model]) registerModel({ id: l.model, name: l.modelName, type: l.type, cc: l.engineCc });
@@ -901,14 +907,14 @@ if (REMOTE) {
       R.deals = r.discounts.map((d) => ({ minDays: d.minDays, pct: d.discountPct })); R.avail.clear(); emit();
       return R.deals;
     },
-    patchLine: (model, patch) => {
-      R.patches[model] = { ...(R.patches[model] || {}), ...patch }; R.avail.clear(); emit();
+    patchLine: async (model, patch) => {
       const body = {};
       if ('price' in patch) body.basePricePerDay = Math.round(patch.price * 100);
       if ('units' in patch) body.units = patch.units;
       if ('closed' in patch) body.isOnSale = !patch.closed;
-      asShop(`/partner/fleet/${model}`, { method: 'PATCH', body }).catch((e) => { console.warn('fleet:', e.code); sync('partner'); });
+      await book.change(model, async () => (await asShop(`/partner/fleet/${model}`, { method: 'PATCH', body })).line); R.avail.clear(); emit();
     },
+    readLines: async () => { await book.list(() => asShop('/partner/fleet')); R.avail.clear(); emit(); },
 
     /* the booking form's details: the ones last typed in this browser only when they belong to this account (same
        email or phone), else the account's own. Details left from the sample data or from someone else who booked on

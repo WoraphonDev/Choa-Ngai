@@ -351,7 +351,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       }
       const next = { units: input.units ?? line.units, basePricePerDay: input.basePricePerDay ?? line.basePricePerDay, isOnSale: input.isOnSale ?? line.isOnSale };
       if (next.isOnSale && next.basePricePerDay < MIN_DAY_PRICE) fail(422, 'price_too_low', { min: MIN_DAY_PRICE });   // a PMS line with no price yet
-      const [after] = await tx`update shop.fleet_lines set units = ${next.units}, base_price_per_day = ${next.basePricePerDay}, is_on_sale = ${next.isOnSale}
+      /* only what was asked for: a count and the switch saved at the same moment do not undo each other */
+      const [after] = await tx`update shop.fleet_lines set units = coalesce(${input.units ?? null}::int, units), base_price_per_day = coalesce(${input.basePricePerDay ?? null}::bigint, base_price_per_day), is_on_sale = coalesce(${input.isOnSale ?? null}::boolean, is_on_sale)
                                where id = ${line.id} returning units, base_price_per_day, is_on_sale, row_version`;
       if (pmsOpen() && line.source === 'pms' && next.basePricePerDay !== line.basePricePerDay) {   // a price set here goes to the PMS too, when the shop chose that (server/pms/engine.js pushRate)
         await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('pms.rate', 'shop.fleet_lines', ${line.id}, ${tx.json({ shopId: c.get('shopId'), fleetLineId: line.id })})`;
