@@ -235,8 +235,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   }
 
   /* ---------- told ---------- */
-  /** a message of a refund (webhook.js): the number, ours, the payment and the amount are in it, unless it is from before they were kept */
+  /** all that is needed to act on a message without asking */
   const whole = (e) => !!(e.sourceId && e.referenceId && e.amount);
+  /** a message of a refund (webhook.js): the number, ours, the payment and the amount are in it, unless it is from before they were kept */
   async function hear(e, differs) {
     let r = { providerRefundId: e.resourceId, status: e.resourceStatus, chargeId: e.sourceId, amount: e.amount, refundId: e.referenceId };
     if (differs || !r.chargeId || !r.refundId || !r.amount) r = await pay.readRefund(e.resourceId);

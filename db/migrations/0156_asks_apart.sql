@@ -86,12 +86,15 @@ CREATE FUNCTION pay.books_missing_refunds(p_run uuid) RETURNS TABLE (id uuid, re
   SELECT s.id, s.provider_refund_id, c.charge_id FROM pay.book_runs r JOIN pay.fee_refund_sends s ON s.provider = r.provider AND s.mode = r.mode AND s.status = 'succeeded' AND s.finished_at < r.created_at - interval '1 hour' JOIN pay.fee_charges c ON c.id = s.fee_charge_id
    WHERE r.id = p_run AND r.unread = 0 AND s.provider_refund_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pay.provider_transactions t WHERE t.seen_run_id = r.id AND t.type IN ('REFUND', 'VOID') AND t.transaction_id = s.provider_refund_id) ORDER BY s.id $$;
 COMMENT ON FUNCTION pay.books_missing_refunds(uuid) IS 'การคืนที่สำเร็จแล้วแต่รอบนี้ไม่เห็นในบัญชีของผู้ให้บริการ ถามด้วยเลขการคืนก่อนเตือน (0156)';
-/* แถวที่รอบก่อนหน้าเคยเห็น นับจากรอบล่าสุดที่อ่านครบ แล้วรอบนี้ยังไม่เห็น: บัญชีมีแต่เพิ่ม จึงแปลว่ารอบนี้อ่านไม่ครบ */
+/* แถวที่รอบก่อนหน้าเคยเห็น นับจากรอบล่าสุดที่อ่านครบ แล้วรอบนี้ยังไม่เห็น แปลว่ารอบนี้อ่านไม่ครบ
+   ไม่นับที่เก่ากว่ารายการเก่าสุดที่รอบนี้เห็น (หลุดจากช่วงที่ผู้ให้บริการแสดง) และที่รอบนี้เห็นเลขกับชนิดเดียวกันด้วยเวลาหรือยอดอื่น (เขาแก้รายการนั้น): สองแบบนี้จะไม่กลับมาอีก รอบต่อไปต้องยังครบได้ */
 CREATE FUNCTION pay.books_lost(p_run uuid, p_pass int) RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   WITH r AS (SELECT * FROM pay.book_runs WHERE id = p_run),
-  whole AS (SELECT x.id, x.created_at FROM pay.book_runs x, r WHERE x.provider = r.provider AND x.mode = r.mode AND x.id <> r.id AND x.status = 'done' AND x.unread = 0 ORDER BY x.created_at DESC, x.id DESC LIMIT 1)
+  whole AS (SELECT x.id, x.created_at FROM pay.book_runs x, r WHERE x.provider = r.provider AND x.mode = r.mode AND x.id <> r.id AND x.status = 'done' AND x.unread = 0 ORDER BY x.created_at DESC, x.id DESC LIMIT 1),
+  seen AS (SELECT t.transaction_id, t.type, t.transaction_at FROM pay.provider_transactions t, r WHERE t.seen_run_id = r.id AND t.seen_pass = p_pass)
   SELECT count(*)::int FROM pay.provider_transactions t, r WHERE t.provider = r.provider AND t.mode = r.mode
-     AND (t.seen_run_id = r.id AND t.seen_pass < p_pass OR t.seen_run_id IN (SELECT x.id FROM pay.book_runs x, whole w WHERE x.provider = r.provider AND x.mode = r.mode AND x.id <> r.id AND (x.created_at, x.id) >= (w.created_at, w.id))) $$;
+     AND (t.seen_run_id = r.id AND t.seen_pass < p_pass OR t.seen_run_id IN (SELECT x.id FROM pay.book_runs x, whole w WHERE x.provider = r.provider AND x.mode = r.mode AND x.id <> r.id AND (x.created_at, x.id) >= (w.created_at, w.id)))
+     AND t.transaction_at >= coalesce((SELECT min(s.transaction_at) FROM seen s), '-infinity') AND NOT EXISTS (SELECT 1 FROM seen s WHERE s.transaction_id = t.transaction_id AND s.type = t.type) $$;
 COMMENT ON FUNCTION pay.books_lost(uuid, int) IS 'กี่แถวที่เคยเห็นในบัญชีของผู้ให้บริการแล้วรอบนี้หายไป (0156)';
 REVOKE ALL ON FUNCTION pay.books_missing_refunds(uuid), pay.books_lost(uuid, int) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pay.books_missing_refunds(uuid), pay.books_lost(uuid, int) TO chounngang_worker;

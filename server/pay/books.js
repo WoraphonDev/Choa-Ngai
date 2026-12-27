@@ -1,7 +1,7 @@
 /* What the provider's books say against ours, every day (KickRent spec 3.13, 3.15; 0125_books_and_alerts.sql). Run by runner.js, on every copy; one of them has the day's
    round in its hands at a time (lease_until), and another goes on with it where it was when that one dies.
      reading    the whole list, a page at a time, every day anew: what came late or was put in between is not missed. When fewer were seen than the provider says there
-                are, or one that an earlier round saw is not there (nothing is ever taken from such a list), it is not all of it, and it is read once more
+                are, or one that an earlier round saw is missing from among them (pay.books_lost), it is not all of it, and it is read once more
      disputes   taken back through a bank, after we gave it back too: written on the payment, and what of it has not gone back is stopped (disputes.js)
      matching   pay.match_books: theirs and not ours, ours and not theirs, another amount, one that cannot be read, a kind we do not know. Said once, and over when a
                 later round does not find it any more. No money and no booking is changed by it
