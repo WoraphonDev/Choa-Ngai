@@ -1,5 +1,5 @@
 -- 0157 เปิดเลขบัญชีไปโอนแล้วต้องบอกผล และเงินที่ออกไปแล้วบันทึกได้เสมอ (KickRent รอบ 2 · สเปกข้อ 3.15)
---   1) เปิดเลขบัญชี = กำลังโอน (pay.hand_openings 1 แถวต่อรายการที่อนุมัติครบแล้วตอนเปิด) จบได้ 3 ทาง: โอนแล้ว โอนไม่สำเร็จ ยังไม่ได้โอน
+--   1) เปิดเลขบัญชี = กำลังโอน (pay.hand_openings 1 แถวต่อรายการที่อนุมัติครบแล้วตอนเปิด) จบได้ 3 ทาง: โอนแล้ว โอนไม่สำเร็จ ยังไม่ได้โอน · คนที่เปิดไว้ตอบเฉพาะของตัวเอง คนที่ไม่ได้เปิดตอบแทนทุกคน
 --      ยังไม่บอกผล: คนอื่นเปิดซ้ำต้องยืนยัน · บัญชีใหม่เปิดไม่ได้ · ไม่มีคำสั่งไหนจบรายการนั้นได้ · ผู้ให้บริการแจ้งว่าคืนสำเร็จ หยุดรอคำตอบ · ครบ 1 ชั่วโมงเตือน admin ทุกคนครั้งเดียว
 --   2) มีหลักฐานว่าเปิดเลขก่อนโอน: บันทึกการโอนได้เสมอ ไม่ว่ารายการเปลี่ยนไปอย่างไร (pay.transfer_why) admin ยืนยันสิ่งที่เปลี่ยน และ admin ทุกคนได้อีเมล
 --      เทียบเวลาที่โอนกับการเปิดเลขครั้งแรก ไม่ใช่คำอนุมัติล่าสุด · ลูกค้าได้เกินที่ต้องคืน: แถว extra ขึ้นเป็นเรื่องได้เงินสองทาง ไม่นับในยอดคืน
@@ -73,11 +73,25 @@ GRANT SELECT ON pay.hand_openings TO chounngang_admin;
 CREATE FUNCTION pay.opening_of(p_send uuid) RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$ SELECT o.account_id FROM pay.hand_openings o WHERE o.send_id = p_send AND o.ended_at IS NULL ORDER BY o.id LIMIT 1 $$;
 COMMENT ON FUNCTION pay.opening_of(uuid) IS 'บัญชีที่เปิดเลขไปโอนรายการนี้และยังไม่บอกผล (0157)';
-/* การเปิดที่ยังไม่บอกผลของบัญชีนี้ ครั้งล่าสุด ตามที่หลังบ้านเห็น */
+/* ใครเปิดเลขบัญชีนี้ไปโอนและยังไม่บอกผล: ของคนที่ถามก่อน ไม่มีก็คนล่าสุด · others = คนอื่นที่ยังเปิดค้างอยู่ */
 CREATE FUNCTION pay.opened_now(p_account uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
-  SELECT jsonb_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at, 'mine', o.created_by IS NOT DISTINCT FROM app.user_id()) FROM pay.hand_openings o LEFT JOIN core.users u ON u.id = o.created_by WHERE o.account_id = p_account AND o.ended_at IS NULL ORDER BY o.id DESC LIMIT 1 $$;
+  WITH p AS (SELECT o.created_by, min(o.created_at) AS at FROM pay.hand_openings o WHERE o.account_id = p_account AND o.ended_at IS NULL GROUP BY o.created_by),
+  n AS (SELECT coalesce(u.display_name, u.email) AS name, p.at, p.created_by IS NOT DISTINCT FROM app.user_id() AS mine, row_number() OVER (ORDER BY p.created_by IS NOT DISTINCT FROM app.user_id() DESC, p.at DESC) AS no FROM p LEFT JOIN core.users u ON u.id = p.created_by)
+  SELECT jsonb_build_object('by', n.name, 'at', n.at, 'mine', n.mine, 'others', (SELECT coalesce(jsonb_agg(jsonb_build_object('by', x.name, 'at', x.at) ORDER BY x.no), '[]') FROM n x WHERE x.no > 1)) FROM n WHERE n.no = 1 $$;
 COMMENT ON FUNCTION pay.opened_now(uuid) IS 'ใครเปิดเลขบัญชีนี้ไปโอนและยังไม่บอกผล (0157)';
+/* บัญชีเดิมของลูกค้าที่เปิดเลขไปโอนแล้วและยังไม่บอกผล ต้องบอกก่อนใช้บัญชีนี้ · Null = ไม่มี */
+CREATE FUNCTION pay.answer_due(p_account uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT pay.opened_now(o.account_id) - 'mine' - 'others' || jsonb_build_object('account', o.account_id) FROM pay.payout_accounts a JOIN pay.payout_accounts x ON x.booking_id = a.booking_id AND x.id <> a.id JOIN pay.hand_openings o ON o.account_id = x.id AND o.ended_at IS NULL WHERE a.id = p_account ORDER BY o.id LIMIT 1 $$;
+COMMENT ON FUNCTION pay.answer_due(uuid) IS 'บัญชีอื่นของการจองเดียวกันที่ยังไม่บอกผลการโอน (0157)';
+/* ตอนนี้การคืนนี้เป็นอะไร รวมที่จบไปแล้วทางอื่น */
+CREATE FUNCTION pay.opening_state(p_send uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT CASE WHEN s.status = 'manual' THEN coalesce(pay.hand_state(s.id), 'closed') WHEN 'transferred' = ANY (d.all_of) THEN 'done' WHEN 'succeeded' = ANY (d.all_of) THEN 'refunded' WHEN d.waiting IS NOT NULL THEN coalesce(pay.hand_state(d.waiting), 'closed')
+      WHEN d.all_of && ARRAY['planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown'] THEN 'refunding' ELSE 'cancelled' END
+    FROM pay.fee_refund_sends s, LATERAL (SELECT array_agg(o.status) AS all_of, (array_agg(o.id) FILTER (WHERE o.status = 'manual'))[1] AS waiting FROM pay.fee_refund_sends o WHERE o.debt_id = s.debt_id AND o.fee_charge_id = s.fee_charge_id AND o.amount = s.amount) d WHERE s.id = p_send $$;
+COMMENT ON FUNCTION pay.opening_state(uuid) IS 'การคืนที่เคยเปิดเลขไปโอน ตอนนี้อยู่ขั้นไหน: ขั้นของ pay.hand_state หรือ refunded, refunding, closed, cancelled (0157)';
 /* หลักฐาน: เปิดเลขบัญชีนี้เพื่อโอนหนี้เรื่องนี้ ก่อนเวลาที่โอน ครั้งแรกเมื่อไร · สลิปไม่มีวินาที */
 CREATE FUNCTION pay.opened_to_send(p_send uuid, p_account uuid, p_at timestamptz) RETURNS timestamptz
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -85,16 +99,33 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
    WHERE s.id = p_send AND o.account_id = p_account AND date_trunc('minute', o.created_at) <= p_at $$;
 COMMENT ON FUNCTION pay.opened_to_send(uuid, uuid, timestamptz) IS 'อนุมัติครบและเปิดเลขบัญชีเพื่อโอนก่อนเวลานี้ ครั้งแรกเมื่อไร Null = ไม่มีหลักฐาน (0157)';
 
-/* จดผลของการเปิดเลข · เงินไม่ได้ออก และผู้ให้บริการแจ้งไว้ว่าคืนสำเร็จระหว่างนั้น: ปิดรายการเป็นคืนผ่านผู้ให้บริการ */
+/* บัญชีที่โอนไม่ผ่านหรือเงินเด้งกลับเลิกใช้ เมื่อไม่มีใครเปิดเลขค้างอยู่แล้ว และหลังจากนั้นไม่มีใครโอนเข้าบัญชีนี้สำเร็จ */
+CREATE FUNCTION pay.settle_account(p_account uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  v_bad timestamptz; v_good timestamptz; v_sends uuid[];
+BEGIN
+  IF pay.opened_now(p_account) IS NOT NULL OR NOT EXISTS (SELECT 1 FROM pay.payout_accounts WHERE id = p_account AND replaced_at IS NULL) THEN RETURN; END IF;
+  SELECT max(greatest(t.created_at, t.bounced_at)), array_agg(DISTINCT s.id) INTO v_bad, v_sends FROM pay.hand_transfers t JOIN pay.fee_refund_sends s ON s.id = t.send_id AND s.status = 'manual' WHERE t.account_id = p_account AND NOT t.extra AND (t.status = 'failed' OR t.bounced_at IS NOT NULL);
+  SELECT max(t.created_at) INTO v_good FROM pay.hand_transfers t WHERE t.account_id = p_account AND t.status = 'done' AND t.bounced_at IS NULL;
+  IF v_bad IS NULL OR v_good > v_bad THEN RETURN; END IF;
+  UPDATE pay.payout_accounts SET replaced_at = clock_timestamp(), replaced_why = 'failed' WHERE id = p_account;
+  UPDATE pay.fee_refund_sends SET manual_at = clock_timestamp() WHERE id = ANY (v_sends);   -- เริ่มนับวันขอบัญชีใหม่
+END $$;
+COMMENT ON FUNCTION pay.settle_account(uuid) IS 'เลิกใช้บัญชีที่โอนไม่ผ่าน เมื่อทุกคนที่เปิดเลขบอกผลครบแล้ว (0157)';
+
+/* จดผลของการเปิดเลข: คนตอบเปิดบัญชีนี้ไว้เอง = เฉพาะของตัวเอง · ไม่ได้เปิดไว้ = แทนทุกคน · เพิ่งตอบของตัวเองไปไม่ถึง 1 นาที (กดซ้ำ) = ไม่ตอบแทนคนอื่น → จบกี่แถว
+   ทุกคนบอกผลครบ เงินไม่ได้ออก และผู้ให้บริการแจ้งไว้ว่าคืนสำเร็จระหว่างนั้น: ปิดรายการเป็นคืนผ่านผู้ให้บริการ */
 CREATE FUNCTION pay.end_openings(p_account uuid, p_sends uuid[], p_outcome text, p_reason text) RETURNS int
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
-  v_ids uuid[] := ARRAY(SELECT o.id FROM pay.hand_openings o WHERE o.account_id = p_account AND o.ended_at IS NULL AND (p_sends IS NULL OR o.send_id = ANY (p_sends)) ORDER BY o.id); x record;
+  v_own boolean := EXISTS (SELECT 1 FROM pay.hand_openings o WHERE o.account_id = p_account AND o.ended_at IS NULL AND o.created_by = app.user_id()); v_ids uuid[]; x record;
 BEGIN
+  IF NOT v_own AND pay.opened_now(p_account) IS NOT NULL AND EXISTS (SELECT 1 FROM pay.hand_openings o WHERE o.account_id = p_account AND o.created_by = app.user_id() AND o.ended_by = app.user_id() AND o.ended_at > clock_timestamp() - interval '1 minute') THEN RETURN 0; END IF;
+  v_ids := ARRAY(SELECT o.id FROM pay.hand_openings o WHERE o.account_id = p_account AND o.ended_at IS NULL AND (p_sends IS NULL OR o.send_id = ANY (p_sends)) AND (NOT v_own OR o.created_by = app.user_id()) ORDER BY o.id);
   UPDATE pay.hand_openings SET ended_at = clock_timestamp(), ended_by = app.user_id(), outcome = p_outcome, reason = trim(p_reason) WHERE id = ANY (v_ids);
-  IF p_outcome <> 'sent' THEN
-    FOR x IN SELECT DISTINCT o.refunded_send_id, o.refund_id, o.send_id FROM pay.hand_openings o WHERE o.id = ANY (v_ids) AND o.refund_id IS NOT NULL AND pay.opening_of(o.send_id) IS NULL LOOP PERFORM pay.refunded_after_all(x.refunded_send_id, x.refund_id, 'SUCCEEDED'); END LOOP;
-  END IF;
+  FOR x IN SELECT DISTINCT o.refunded_send_id, o.refund_id, o.send_id FROM pay.hand_openings o JOIN pay.fee_refund_sends s ON s.id = o.send_id AND s.status = 'manual' WHERE o.id = ANY (v_ids) AND o.refund_id IS NOT NULL AND pay.opening_of(o.send_id) IS NULL LOOP PERFORM pay.refunded_after_all(x.refunded_send_id, x.refund_id, 'SUCCEEDED'); END LOOP;
+  PERFORM pay.settle_account(p_account);
   RETURN cardinality(v_ids);
 END $$;
 COMMENT ON FUNCTION pay.end_openings(uuid, uuid[], text, text) IS 'จดผลของการเปิดเลขบัญชีไปโอน (0157)';
@@ -151,11 +182,12 @@ BEGIN
   IF a.id IS NULL THEN PERFORM pay.no('no_account'); END IF;
   IF a.sealed IS NULL THEN PERFORM pay.no('account_cleared'); END IF;
   IF a.replaced_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM pay.payout_sends(a.booking_id) s WHERE pay.hand_state(s.id) = 'transfer') THEN PERFORM pay.no('open_after_yes'); END IF;
-  SELECT pay.opened_now(o.account_id) - 'mine' || jsonb_build_object('account', o.account_id) INTO v_other FROM pay.hand_openings o JOIN pay.payout_accounts x ON x.id = o.account_id WHERE x.booking_id = a.booking_id AND x.id <> a.id AND o.ended_at IS NULL ORDER BY o.id LIMIT 1;
+  v_other := pay.answer_due(a.id);
   IF v_other IS NOT NULL THEN RETURN jsonb_build_object('answer', v_other); END IF;
-  SELECT jsonb_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at) INTO v_other FROM pay.hand_openings o LEFT JOIN core.users u ON u.id = o.created_by WHERE o.account_id = a.id AND o.ended_at IS NULL AND o.created_by IS DISTINCT FROM app.user_id() ORDER BY o.id DESC LIMIT 1;
-  IF v_other IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pay.hand_openings o WHERE o.account_id = a.id AND o.ended_at IS NULL AND o.created_by = app.user_id()) THEN
-    IF p_again IS NOT TRUE THEN RETURN jsonb_build_object('busy', v_other); END IF;
+  v_other := pay.opened_now(a.id);
+  IF (v_other ->> 'mine')::boolean THEN v_other := NULL; END IF;
+  IF v_other IS NOT NULL THEN
+    IF p_again IS NOT TRUE THEN RETURN jsonb_build_object('busy', v_other - 'mine' - 'others'); END IF;
     PERFORM sys.tell_admins('email.staff_hand_transfer', jsonb_build_object('what', 'opened_again', 'ref', v_ref, 'by', sys.who(), 'first', v_other ->> 'by', 'firstAt', v_other -> 'at', 'at', clock_timestamp()));
   END IF;
   UPDATE pay.payout_accounts SET opened_at = clock_timestamp() WHERE id = a.id;
@@ -167,7 +199,7 @@ BEGIN
 END $$;
 COMMENT ON FUNCTION pay.open_payout_account(uuid, boolean) IS 'admin เปิดเลขบัญชีเต็มไปโอน หลังอนุมัติครบ ลงประวัติทุกครั้ง และต้องบอกผล (0148, 0157)';
 
-/* เปิดเลขแล้วแต่ยังไม่ได้โอน: ทำต่อได้ ลูกค้าเปลี่ยนบัญชีได้ */
+/* เปิดเลขแล้วแต่ยังไม่ได้โอน: ไม่มีใครเปิดค้างอยู่แล้ว ลูกค้าเปลี่ยนบัญชีได้ */
 CREATE FUNCTION pay.not_sent(p_account uuid, p_reason text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
@@ -175,8 +207,8 @@ DECLARE
 BEGIN
   PERFORM pay.deciding(p_reason); PERFORM pay.hold_payouts(v_home);
   IF pay.opened_now(p_account) IS NULL THEN PERFORM pay.no('not_waiting'); END IF;
-  PERFORM pay.end_openings(p_account, NULL, 'not_sent', p_reason);
-  UPDATE pay.payout_accounts SET opened_at = NULL WHERE id = p_account AND opened_at IS NOT NULL;
+  IF pay.end_openings(p_account, NULL, 'not_sent', p_reason) = 0 THEN PERFORM pay.no('not_waiting'); END IF;
+  UPDATE pay.payout_accounts SET opened_at = NULL WHERE id = p_account AND opened_at IS NOT NULL AND pay.opened_now(p_account) IS NULL;   -- ยังมีคนอื่นเปิดค้างอยู่ = อาจกำลังโอน
   INSERT INTO sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
   VALUES (app.user_id(), 'payment.payout_not_sent', 'pay.payout_accounts', p_account::text, 'risky', jsonb_build_object('booking', (SELECT ref_no FROM booking.bookings WHERE id = v_home)), trim(p_reason), 'api:admin');
 END $$;
@@ -199,12 +231,15 @@ END $$;
 COMMENT ON FUNCTION pay.warn_openings() IS 'เตือนว่าเปิดเลขบัญชีไปโอนแล้วยังไม่บอกผล (0157)';
 
 -- ---------- 2) ----------
-ALTER TABLE pay.hand_transfers ADD COLUMN extra boolean NOT NULL DEFAULT false, ADD COLUMN confirmed text[] NOT NULL DEFAULT '{}' CHECK (confirmed <@ ARRAY['account_changed', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled']),
+ALTER TABLE pay.hand_transfers ADD COLUMN extra boolean NOT NULL DEFAULT false, ADD COLUMN counts_from timestamptz, ADD COLUMN confirmed text[] NOT NULL DEFAULT '{}' CHECK (confirmed <@ ARRAY['account_changed', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled']),
   DROP CONSTRAINT hand_transfers_twice, ADD CONSTRAINT hand_transfers_twice CHECK ((twice_refund IS NULL OR twice_at IS NOT NULL) AND (twice_done_at IS NULL) = (twice_reason IS NULL) AND (twice_done_at IS NULL OR twice_at IS NOT NULL)),
   DROP CONSTRAINT hand_transfers_bank_ref_check, ADD CONSTRAINT hand_transfers_bank_ref_check CHECK (bank_ref ~ '^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$');
 DROP INDEX pay.hand_transfers_one;
 CREATE UNIQUE INDEX hand_transfers_one ON pay.hand_transfers (send_id) WHERE status = 'done' AND NOT extra AND bounced_at IS NULL;
+DROP TRIGGER hand_transfers_1_guard ON pay.hand_transfers;
+CREATE TRIGGER hand_transfers_1_guard BEFORE UPDATE ON pay.hand_transfers FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', 'bounced_at bounced_by bounce_reason told_at twice_at twice_refund twice_done_at twice_done_by twice_reason counts_from', 'extra', '', '', '');
 COMMENT ON COLUMN pay.hand_transfers.extra IS 'โอนออกไปจริง แต่ลูกค้าได้เงินก้อนนี้ทางอื่นแล้ว: ไม่ใช่การคืนที่ต้องคืน ไม่นับในยอดคืน ขึ้นเป็นเรื่องได้เงินสองทาง (twice) (0157)';
+COMMENT ON COLUMN pay.hand_transfers.counts_from IS 'เคยเป็นส่วนเกิน แล้วกลายเป็นการคืนรายการนี้เมื่อไร เพราะการโอนอีกครั้งเด้งกลับ · รายงานนับวันนี้ เดือนที่จบแล้วจึงไม่เปลี่ยน · Null = นับวันที่บันทึก (0157)';
 COMMENT ON COLUMN pay.hand_transfers.confirmed IS 'รายการเปลี่ยนไปอย่างไรตอนบันทึก ซึ่ง admin เห็นและยืนยัน (pay.transfer_why) · ว่าง = ตามปกติ (0157)';
 COMMENT ON COLUMN pay.hand_transfers.twice_at IS 'รู้เมื่อไรว่าลูกค้าอาจได้เงินก้อนนี้สองทาง: ผู้ให้บริการแจ้งว่าคืนสำเร็จ ธนาคารดึงกลับ หรือโอนซ้ำ · คนต้องตรวจ';
 COMMENT ON COLUMN pay.hand_transfers.old_account IS 'โอนเข้าบัญชีที่เลิกใช้แล้วตอนบันทึก admin ยืนยันว่าโอนไปจริง และ admin ทุกคนได้อีเมล';
@@ -258,7 +293,7 @@ COMMENT ON FUNCTION pay.transfer_rules() IS 'การโอนคืนต้�
 
 DROP FUNCTION pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, boolean, text);
 /* โอนแล้ว 1 ครั้ง ของการคืน 1 รายการขึ้นไปในการจองเดียวกัน p_items = [{ send, amount }] · บันทึกได้ทุกรายการหรือไม่บันทึกเลย → { id } ของแถวแรก (batch_id)
-   รายการเปลี่ยนไปจากตอนเปิดเลข → { confirm: [เหตุ] } และไม่บันทึก จนกว่าจะส่งเหตุที่เห็นครบใน p_confirmed · ปฏิเสธเฉพาะที่ข้อมูลผิดจริง: ไม่มีสลิป ยอดหรือบัญชีไม่ตรง เลขอ้างอิงซ้ำ เวลาเป็นอนาคตหรือก่อนเปิดเลข ไม่เคยเปิดเลขและรายการไม่ได้รอโอน */
+   บัญชีเดิมของลูกค้ายังไม่บอกผล และบัญชีนี้ไม่เคยเปิดเลข → { answer } เหมือนการเปิดเลข · รายการเปลี่ยนไปจากตอนเปิดเลข → { confirm: [เหตุ] } และไม่บันทึก จนกว่าจะส่งเหตุที่เห็นครบใน p_confirmed · ปฏิเสธเฉพาะที่ข้อมูลผิดจริง: ไม่มีสลิป ยอดหรือบัญชีไม่ตรง เลขอ้างอิงซ้ำ เวลาเป็นอนาคตหรือก่อนเปิดเลข ไม่เคยเปิดเลขและรายการไม่ได้รอโอน */
 CREATE FUNCTION pay.record_transfer(p_items jsonb, p_account uuid, p_total bigint, p_ref text, p_at timestamptz, p_slip text, p_sha256 text, p_confirmed text[], p_reason text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
@@ -279,6 +314,7 @@ BEGIN
     IF v_opened IS NULL THEN
       IF v_yes IS NULL THEN PERFORM pay.no('not_approved'); END IF;
       IF a.replaced_at IS NOT NULL THEN PERFORM pay.no('never_opened'); END IF;
+      IF pay.answer_due(p_account) IS NOT NULL THEN RETURN jsonb_build_object('answer', pay.answer_due(p_account)); END IF;   -- บัญชีเดิมเปิดค้างอยู่ และบัญชีนี้ไม่เคยเปิดเลข
       IF p_at IS NULL OR p_at < date_trunc('minute', v_yes) THEN PERFORM pay.no('transfer_time'); END IF;
     ELSE v_all := v_all || pay.transfer_why(x.send, p_account); END IF;
   END LOOP;
@@ -311,38 +347,46 @@ EXCEPTION WHEN unique_violation THEN PERFORM pay.no('bank_ref_used'); RETURN NUL
 END $$;
 COMMENT ON FUNCTION pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, text[], text) IS 'admin บันทึกว่าโอนคืนแล้ว 1 ครั้ง ครอบได้หลายรายการ พร้อมสลิปและเลขอ้างอิง · รายการเปลี่ยนไปแล้วต้องยืนยัน (0148, 0157)';
 
-CREATE OR REPLACE FUNCTION pay.transfer_failed(p_send uuid, p_account uuid, p_reason text) RETURNS uuid
+DROP FUNCTION pay.transfer_failed(uuid, uuid, text);
+/* p_transfer = เงินของการโอนครั้งนั้น (batch_id) เด้งกลับ: ทุกรายการของครั้งนั้น · Null = ครั้งที่กำลังโอนอยู่ไม่ผ่าน ไม่แตะการโอนที่บันทึกแล้ว
+   บัญชีเลิกใช้และขอบัญชีใหม่เมื่อทุกคนที่เปิดเลขบอกผลครบแล้ว (pay.settle_account) */
+CREATE FUNCTION pay.transfer_failed(p_send uuid, p_account uuid, p_transfer uuid, p_reason text) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
-  s pay.fee_refund_sends; t pay.hand_transfers; v_home uuid; v_state text; v_id uuid; v_total bigint := 0; v_n int := 0;
+  s pay.fee_refund_sends; t pay.hand_transfers; e pay.hand_transfers; v_home uuid; v_state text; v_id uuid; v_total bigint := 0; v_n int := 0;
 BEGIN
   PERFORM pay.deciding(p_reason); v_home := (SELECT pay.payout_home(booking_id) FROM pay.fee_refund_sends WHERE id = p_send); PERFORM pay.hold_payouts(v_home); s := pay.hold_send(p_send);
   v_state := pay.hand_state(p_send);
-  IF v_state = 'done' THEN
-    v_id := (SELECT batch_id FROM pay.hand_transfers WHERE send_id = p_send AND account_id = p_account AND status = 'done' AND NOT extra AND bounced_at IS NULL);
-    IF v_id IS NULL THEN PERFORM pay.no('items_changed'); END IF;
-    FOR t IN SELECT * FROM pay.hand_transfers WHERE batch_id = v_id ORDER BY send_id LOOP
+  IF p_transfer IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM pay.hand_transfers WHERE batch_id = p_transfer AND send_id = p_send AND account_id = p_account AND status = 'done' AND bounced_at IS NULL) THEN PERFORM pay.no('items_changed'); END IF;
+    v_id := p_transfer;
+    FOR t IN SELECT * FROM pay.hand_transfers WHERE batch_id = p_transfer ORDER BY send_id LOOP
       UPDATE pay.hand_transfers SET bounced_at = clock_timestamp(), bounced_by = app.user_id(), bounce_reason = trim(p_reason) WHERE id = t.id;
+      UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = t.id AND twice_at IS NOT NULL AND twice_done_at IS NULL;   -- เงินกลับมาแล้ว ไม่ได้สองทาง
       v_total := v_total + t.amount; v_n := v_n + 1;
-      IF t.extra THEN UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = t.id AND twice_done_at IS NULL; CONTINUE; END IF;   -- ส่วนเกินกลับมาแล้ว
+      CONTINUE WHEN t.extra;
       UPDATE pay.fee_refund_sends SET status = 'manual' WHERE id = t.send_id;
-      IF t.twice_at IS NOT NULL AND t.twice_refund IS NOT NULL AND t.twice_done_at IS NULL THEN
-        IF pay.refunded_after_all((SELECT x.id FROM pay.fee_refund_sends x JOIN pay.fee_refund_sends m ON m.id = t.send_id AND x.debt_id = m.debt_id AND x.fee_charge_id = m.fee_charge_id AND x.amount = m.amount WHERE x.status = 'failed' ORDER BY x.provider_refund_id = t.twice_refund DESC NULLS LAST, x.id DESC LIMIT 1), t.twice_refund, 'SUCCEEDED') = 'closed' THEN
-          UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = t.id;
-        END IF;
+      SELECT * INTO e FROM pay.hand_transfers x WHERE x.send_id = t.send_id AND x.extra AND x.status = 'done' AND x.bounced_at IS NULL ORDER BY x.id LIMIT 1;
+      IF e.id IS NOT NULL THEN   -- โอนไว้สองครั้ง กลับมาครั้งเดียว: อีกครั้งคือการคืนรายการนี้ ไม่ใช่ส่วนเกินแล้ว
+        UPDATE pay.hand_transfers SET extra = false, counts_from = clock_timestamp() WHERE id = e.id;
+        UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = e.id AND twice_refund IS NULL AND twice_done_at IS NULL AND NOT confirmed && ARRAY['disputed', 'refunded'];
+        UPDATE pay.fee_refund_sends SET status = 'transferred' WHERE id = t.send_id;
+      ELSIF t.twice_refund IS NOT NULL AND t.twice_done_at IS NULL THEN
+        PERFORM pay.refunded_after_all((SELECT x.id FROM pay.fee_refund_sends x JOIN pay.fee_refund_sends m ON m.id = t.send_id AND x.debt_id = m.debt_id AND x.fee_charge_id = m.fee_charge_id AND x.amount = m.amount WHERE x.status = 'failed' ORDER BY x.provider_refund_id = t.twice_refund DESC NULLS LAST, x.id DESC LIMIT 1), t.twice_refund, 'SUCCEEDED');
       END IF;
     END LOOP;
-  ELSIF s.status = 'manual' AND (v_state = 'transfer' AND pay.hand_account(p_send) = p_account OR EXISTS (SELECT 1 FROM pay.hand_openings o WHERE o.send_id = p_send AND o.account_id = p_account AND o.ended_at IS NULL)) THEN   -- เปิดเลขไปแล้วบอกผลได้เสมอ
+    PERFORM pay.settle_account(p_account);
+  ELSE
+    IF NOT (EXISTS (SELECT 1 FROM pay.hand_openings o WHERE o.send_id = p_send AND o.account_id = p_account AND o.ended_at IS NULL) OR coalesce(v_state = 'transfer' AND pay.hand_account(p_send) = p_account, false)) THEN PERFORM pay.no(CASE WHEN v_state = 'transfer' THEN 'items_changed' ELSE 'not_waiting' END); END IF;
     v_total := s.amount; v_n := 1;
-    INSERT INTO pay.hand_transfers (send_id, account_id, amount, status, old_account, reason) VALUES (p_send, p_account, s.amount, 'failed', EXISTS (SELECT 1 FROM pay.payout_accounts WHERE id = p_account AND replaced_at IS NOT NULL), trim(p_reason)) RETURNING id INTO v_id;
-    UPDATE pay.fee_refund_sends SET manual_at = clock_timestamp() WHERE id = p_send;
-  ELSE PERFORM pay.no(CASE WHEN v_state = 'transfer' THEN 'items_changed' ELSE 'not_waiting' END); END IF;
-  UPDATE pay.payout_accounts SET replaced_at = clock_timestamp(), replaced_why = 'failed' WHERE id = p_account AND replaced_at IS NULL;
-  PERFORM pay.end_openings(p_account, NULL, 'failed', p_reason);
+    IF s.status = 'manual' THEN INSERT INTO pay.hand_transfers (send_id, account_id, amount, status, old_account, reason) VALUES (p_send, p_account, s.amount, 'failed', EXISTS (SELECT 1 FROM pay.payout_accounts WHERE id = p_account AND replaced_at IS NOT NULL), trim(p_reason)) RETURNING id INTO v_id; END IF;
+    IF pay.end_openings(p_account, NULL, 'failed', p_reason) = 0 AND pay.opened_now(p_account) IS NOT NULL THEN PERFORM pay.no('not_waiting'); END IF;   -- กดซ้ำ
+  END IF;
   INSERT INTO sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
-  VALUES (app.user_id(), 'payment.transfer_failed', 'pay.hand_transfers', v_id::text, 'risky', jsonb_build_object('amount', v_total, 'items', v_n, 'booking', (SELECT ref_no FROM booking.bookings WHERE id = s.booking_id), 'bounced', v_state = 'done'), trim(p_reason), 'api:admin');
+  VALUES (app.user_id(), 'payment.transfer_failed', CASE WHEN v_id IS NULL THEN 'pay.fee_refund_sends' ELSE 'pay.hand_transfers' END, coalesce(v_id, p_send)::text, 'risky', jsonb_build_object('amount', v_total, 'items', v_n, 'booking', (SELECT ref_no FROM booking.bookings WHERE id = s.booking_id), 'bounced', p_transfer IS NOT NULL), trim(p_reason), 'api:admin');
   RETURN v_id;
 END $$;
+COMMENT ON FUNCTION pay.transfer_failed(uuid, uuid, uuid, text) IS 'admin บันทึกว่าการโอนที่กำลังทำไม่ผ่าน หรือเงินของการโอนที่ระบุเด้งกลับ (0148, 0157)';
 
 CREATE OR REPLACE FUNCTION pay.refunded_after_all(p_send uuid, p_refund text, p_status text) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -410,12 +454,14 @@ $a$, $a$$a$)
   /* ส่วนเกินไม่ใช่การคืนที่ต้องคืน */
   d := pg_get_viewdef('pay.money_back'::regclass); n := replace(d, $a$(t.status = 'done'::text)$a$, $a$((t.status = 'done'::text) AND (NOT t.extra))$a$);
   IF length(n) - length(d) <> 2 * length(' AND (NOT t.extra))(') THEN RAISE EXCEPTION 'pay.money_back is not as expected: %', length(n) - length(d); END IF;
+  d := n; n := replace(d, $a$t.created_at$a$, $a$COALESCE(t.counts_from, t.created_at)$a$);
+  IF length(n) - length(d) <> length('COALESCE(t.counts_from, )') THEN RAISE EXCEPTION 'pay.money_back is not as expected: %', length(n) - length(d); END IF;
   EXECUTE 'CREATE OR REPLACE VIEW pay.money_back AS ' || n;
 END $do$;
 
-REVOKE ALL ON FUNCTION pay.opening_of(uuid), pay.opened_now(uuid), pay.opened_to_send(uuid, uuid, timestamptz), pay.end_openings(uuid, uuid[], text, text), pay.answer_first(), pay.payout_follows(uuid), pay.payout_moved(), pay.open_payout_account(uuid, boolean), pay.not_sent(uuid, text), pay.warn_openings(),
+REVOKE ALL ON FUNCTION pay.answer_due(uuid), pay.opening_state(uuid), pay.settle_account(uuid), pay.transfer_failed(uuid, uuid, uuid, text), pay.opening_of(uuid), pay.opened_now(uuid), pay.opened_to_send(uuid, uuid, timestamptz), pay.end_openings(uuid, uuid[], text, text), pay.answer_first(), pay.payout_follows(uuid), pay.payout_moved(), pay.open_payout_account(uuid, boolean), pay.not_sent(uuid, text), pay.warn_openings(),
   pay.transfer_for(uuid), pay.transfer_why(uuid, uuid), pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, text[], text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pay.opened_now(uuid), pay.open_payout_account(uuid, boolean), pay.not_sent(uuid, text), pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, text[], text) TO chounngang_admin;
+GRANT EXECUTE ON FUNCTION pay.opening_state(uuid), pay.transfer_failed(uuid, uuid, uuid, text), pay.opened_now(uuid), pay.open_payout_account(uuid, boolean), pay.not_sent(uuid, text), pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, text[], text) TO chounngang_admin;
 GRANT EXECUTE ON FUNCTION pay.warn_openings() TO chounngang_worker;
 
 COMMIT;

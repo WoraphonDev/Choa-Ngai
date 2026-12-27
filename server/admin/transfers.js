@@ -9,16 +9,22 @@
               not one of the two (mayApprove false). canEnter: an account may be given for them now, as below
      POST /money/payout-accounts/:id/open         409 open_after_yes until it is approved in full: who approves sees the name, the bank and the last 4 alone. Opened: the
               traveller cannot change it for an hour → { number, swift, address, name, bank, country }. In the history each time it is opened
-              Opened is on the way to being transferred, until somebody says what came of it (0157): done, failed or not-sent, below. Until then account.opened: { by, at, mine }, else null;
+              Opened is on the way to being transferred, until somebody says what came of it (0157): done, failed or not-sent, below. Until then account.opened: { by, at, mine, others: [{ by, at }] } (one's own first), else null;
               and before: { id, name, bank, last4, opened } where it is the account they had before they gave this one: said first, with that id
               409 being_transferred { by, at }: another has it open. { again: true } opens it all the same, and every admin has an email · 409 answer_first { account, by, at }: `before`
-              After an hour with no word every admin has an email, once
+              Who has it open answers for themselves alone; who has not, for everybody. While somebody still has it open the traveller cannot change it (for the hour), and an account
+              that a transfer did not go through to is not given up
+              After an hour with no word every admin has an email, once. unanswered: how many openings wait for word (rows of ?opened=1)
+     GET  /money/transfers ? opened=1             → { unanswered, items: [{ send, ref, shop, amount, account: { id, name, bank, last4 }, opened: { by, at, mine }, outcome, endedBy, endedAt,
+              reason, state }] }: every opening of the last 90 days, those with no word yet first and for as long as it takes. outcome: sent | failed | not_sent | null. Each may still be
+              answered, or its transfer written down, whatever became of the refund. state: as above, or refunded (by the provider) · refunding · closed · cancelled
      POST /money/payout-accounts/:id/not-sent     { reason }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
      POST /approvals { items: [{ id, amount, account }], reason }      an admin who is not the owner says yes → status 'transfer' once two have, else 'approve'
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
      POST /money/transfers/done                   multipart: data { items: [{ send, amount }], total, account, bankRef, at, reason, confirmed? }, file (the bank's slip: PDF, JPEG or
               PNG) → { transfer, state }. One transfer at the bank, for one refund or several of the same booking to the same account: all are written down, or none
               422 slip_needed · 409 not_approved | wrong_total | bank_ref_used | transfer_time | not_waiting | items_changed | never_opened
+              409 answer_first { account, by, at }: to an account never opened, while the one before has no word yet
               Money that has left the bank can always be written down, when the number was opened for it before: 409 confirm_needed { why: [...] } says what has changed since, and
               the same again with confirmed: [what of why was seen] writes it down; every admin has an email. why: account_changed · said_failed · approval_lapsed · disputed ·
               refunded (at the provider) · transferred (somebody wrote one down already) · cancelled. What they now have beyond what was owed is in `twice`
@@ -27,8 +33,9 @@
      GET /money/transfers also has twice: [{ transfer, amount, ref, shop, at, refund, heardAt }]: transferred, and they have it another way as well
               (refund: the provider's, if that is how). The traveller may have it twice: a person asks for it back, and then
      POST /money/transfers/twice/:transfer/done   { reason }           seen to. No money moves
-     POST /money/transfers/:send/failed           { account, reason }  the bank would not take it, or it came back after it was written down as done: then
-              every refund of that transfer → { state: 'account' }
+     POST /money/transfers/:send/failed           { account, reason, transfer? } → { state }. Without transfer: the one on its way did not go through; what is written down as
+              transferred is never touched. transfer (transfer.batch of ?done=1): the money of that one came back, for every refund in it. Another account is asked for once
+              everybody who has the number open has answered
      GET  /money/transfers/slips/:transfer        the slip. In the history each time
    Satang. A number is never in a list, a log or the history. */
 import { randomUUID } from 'node:crypto';
@@ -53,6 +60,14 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     adminOnly(c); c.header('cache-control', 'no-store');
     const done = c.req.query('done') === '1';
     return as(db, c, async (tx) => {
+      const [{ unanswered }] = await tx`select count(*)::int as unanswered from pay.hand_openings where ended_at is null`;
+      if (c.req.query('opened') === '1') {
+        const items = await tx`select o.send_id as send, b.ref_no as ref, sh.name_th as shop, o.amount, json_build_object('id', a.id, 'name', a.holder_name, 'bank', a.bank_name, 'last4', a.last4) as account,
+            json_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at, 'mine', o.created_by is not distinct from ${c.get('userId')}::uuid) as opened, o.outcome, coalesce(e.display_name, e.email) as ended_by, o.ended_at, o.reason, pay.opening_state(o.send_id) as state
+          from pay.hand_openings o join pay.payout_accounts a on a.id = o.account_id join booking.bookings b on b.id = a.booking_id join shop.shops sh on sh.id = b.shop_id left join core.users u on u.id = o.created_by left join core.users e on e.id = o.ended_by
+          where o.ended_at is null or o.created_at > now() - interval '90 days' order by o.ended_at is not null, case when o.ended_at is null then o.created_at end, o.created_at desc, o.id`;
+        return c.json({ unanswered, items: items.map((x) => ({ ...x, amount: Number(x.amount) })) });
+      }
       const [o] = await tx`select user_id from core.owner_now()`, [{ from }] = await tx`select core.approves_from(${c.get('userId')}) as "from"`;   // when this one may approve (approvals.js)
       const rows = await tx`select s.id as send, x.state, s.amount, s.stop_reason as why, s.manual_at as since, b.ref_no as ref, sh.name_th as shop, g.first_name || ' ' || g.last_name as booked_name,
           (select coalesce(array_agg(n.step order by n.step), '{}') from pay.payout_nudges n where n.booking_id = pay.payout_home(s.booking_id) and n.since >= s.manual_at) as asked_steps,
@@ -69,7 +84,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
       const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and s.stop_reason is distinct from 'closed'`;
       const twice = await tx`select t.id as transfer, t.amount, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, t.twice_refund as refund, t.twice_at as heard_at from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id
           left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where t.twice_at is not null and t.twice_done_at is null order by t.twice_at`;
-      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice });
+      return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice, unanswered });
     });
   });
 
@@ -106,7 +121,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     const doc = await cleanDocument(Buffer.from(await f.arrayBuffer())).catch((e) => fail(e.code === 'file_too_large' ? 413 : 422, e.code || 'not_a_document')), send = x.items[0].send, key = `private/slips/${send}/${randomUUID()}.${doc.ext}`;
     await storage.put(key, doc.bytes);   // before the row that names it: a row without its file could not be proved
     try {
-      return await as(db, c, async (tx) => { const [{ o }] = await tx`select pay.record_transfer(${tx.json(x.items)}, ${x.account}, ${x.total}, ${x.bankRef}, ${x.at}::timestamptz, ${key}, ${doc.sha256}, ${x.confirmed}::text[], ${x.reason}) as o`; if (o.confirm) fail(409, 'confirm_needed', { why: o.confirm }); return c.json({ transfer: o.id, state: await state(tx, send) }); });
+      return await as(db, c, async (tx) => { const [{ o }] = await tx`select pay.record_transfer(${tx.json(x.items)}, ${x.account}, ${x.total}, ${x.bankRef}, ${x.at}::timestamptz, ${key}, ${doc.sha256}, ${x.confirmed}::text[], ${x.reason}) as o`; if (o.answer) fail(409, 'answer_first', o.answer); if (o.confirm) fail(409, 'confirm_needed', { why: o.confirm }); return c.json({ transfer: o.id, state: await state(tx, send) }); });
     } catch (e) { await storage.remove(key).catch(() => {}); throw e; }
   });
 
@@ -118,8 +133,8 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
 
   r.post('/money/transfers/:send/failed', async (c) => {
     adminRisky(c);
-    const send = parse(uuid, c.req.param('send')), x = parse(z.object({ account: uuid, reason }), await body(c));
-    return as(db, c, async (tx) => { await tx`select pay.transfer_failed(${send}, ${x.account}, ${x.reason})`; return c.json({ state: await state(tx, send) }); });
+    const send = parse(uuid, c.req.param('send')), x = parse(z.object({ account: uuid, reason, transfer: uuid.optional() }), await body(c));
+    return as(db, c, async (tx) => { await tx`select pay.transfer_failed(${send}, ${x.account}, ${x.transfer ?? null}, ${x.reason})`; return c.json({ state: await state(tx, send) }); });
   });
 
   r.post('/money/transfers/:send/account', async (c) => {

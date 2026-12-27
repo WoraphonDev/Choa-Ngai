@@ -12,20 +12,20 @@ import { handWork } from '../pay/hand.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
-let R, w, mock, db, dir, a, b2, sup, slip;
+let R, w, mock, db, dir, a, b2, c3, sup, slip;
 const SITE = { siteUrl: 'https://example.test', partnerUrl: 'https://example.test/partner/', shopUrl: 'https://example.test/partner/' };
 before(async () => {
   if (SKIP) return;
   dir = mkdtempSync(join(tmpdir(), 'slips-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 4 }); await noOwner();
   const team = async (role) => { const u = await w.newUser('one'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; if (role === 'admin') await w.adminFor(u.id, 30); return u; };
-  a = await team('admin'); b2 = await team('admin'); sup = await team('support'); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
+  a = await team('admin'); b2 = await team('admin'); c3 = await team('admin'); sup = await team('support'); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
   /* what other files left waiting is not this one's */
   await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`);
 });
 after(async () => { if (SKIP) return; await noOwner();
   /* what is left waiting here would fill the back office's list, which other files read: over, as if transferred */
   await R.past((tx) => tx`update pay.fee_refund_sends set status = 'transferred', finished_at = clock_timestamp() where status = 'manual' and manual_at <> 'infinity'`);
-  await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id, sup.id])}`; await db.end(); await R.close(); rmSync(dir, { recursive: true, force: true }); });
+  await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id, c3.id, sup.id])}`; await db.end(); await R.close(); rmSync(dir, { recursive: true, force: true }); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); await noOwner(); await fn(); });
 const noOwner = () => R.past((tx) => tx`delete from core.platform_owner`);
 const at = (days, from = 30) => ({ from: day(from), to: day(from + days), pick: '10:00', drop: '10:00' });
@@ -60,6 +60,8 @@ const back = (b, m) => R.past(async (tx) => { await tx`update pay.hand_openings 
 const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(), told = async (what, b) => (await w.owner`select payload from sys.outbox where event_type = 'email.staff_hand_transfer' and payload ->> 'what' = ${what} and payload ->> 'ref' = ${b.ref} order by id`).map((x) => x.payload);
 const admins = async () => (await w.owner`select u.email from core.platform_staff p join core.users u on u.id = p.user_id where p.role = 'admin' and p.archived_at is null and u.archived_at is null`).map((x) => x.email).sort(), twice = async (b) => (await w.adm('/money/transfers', { token: a.token })).json.twice.filter((x) => x.ref === b.ref);
 /** what left the bank by the slips, against what is written down of it */
+/** the openings of this booking, those with no word first */
+const opens = async (b, who = a) => (await w.adm('/money/transfers?opened=1', { token: who.token })).json.items.filter((x) => x.ref === b.ref), unanswered = async () => (await w.adm('/money/transfers', { token: a.token })).json.unanswered;
 const written = async (b) => Number((await R.one(w.owner`select coalesce(sum(t.amount), 0) as n from pay.hand_transfers t join pay.payout_accounts x on x.id = t.account_id where x.booking_id = pay.payout_home(${b.id}) and t.status = 'done'`)).n);
 /** written down once what has changed was seen */
 const doneAll = async (b, over = {}, who = a) => { const r = await done(b, over, who); if (r.json?.error !== 'confirm_needed') return { ...r, why: [] }; const x = await done(b, { ...over, confirmed: r.json.why }, who); return { ...x, why: r.json.why }; };
@@ -73,7 +75,7 @@ const clearWays = () => R.past((tx) => tx`update core.platform_staff set ways_cl
 T('opened: the list says by whom and when; another who opens it is told so, and may after confirming, which every admin hears; the same one opens it again at once', async () => {
   const b = await owed(); await ready(b); assert.equal((await inList(b)).account.opened, null); await open(b); const x = (await inList(b)).account.opened, y = (await inList(b, '')) && (await list('', b2)).find((z) => z.ref === b.ref).account.opened; assert.deepEqual([x.mine, y.mine, !!x.by, !!x.at], [true, false, true, true]); await open(b);
   const r = await opened(b, b2); assert.deepEqual([r.status, r.json.error, r.json.by, new Date(r.json.at) - new Date(x.at)], [409, 'being_transferred', x.by, 0]); assert.doesNotMatch(r.text, /6578/); assert.deepEqual(await told('opened_again', b), []); await open(b, b2, { again: true }); const m = await told('opened_again', b); assert.deepEqual(m.map((z) => z.to).sort(), await admins()); for (const lang of ['th', 'en']) assert.doesNotMatch(render('email.staff_hand_transfer', { ...m[0], lang }, SITE).text, /undefined|null|6578/);
-  assert.equal((await done(b)).status, 200); assert.equal(Number((await R.one(w.owner`select count(*) as n from pay.hand_openings where send_id = ${(await send(b)).id} and ended_at is null`)).n), 0, 'said of it for both');
+  const z = (await inList(b)).account.opened; assert.deepEqual([z.mine, z.others.length, !!z.others[0].by, !!z.others[0].at], [true, 1, true, true]); assert.equal((await done(b)).status, 200); assert.deepEqual((await opens(b)).map((o) => o.outcome).sort(), [null, 'sent'], 'for herself alone'); assert.equal((await notSent(b)).status, 200);
 });
 T('A-0880: two open it at the same moment: one of them, over and over; and it is transferred once, or both transfers are written down', async () => {
   for (let i = 0; i < 8; i++) { const b = await owed(); await ready(b); const rs = await Promise.all([opened(b), opened(b, b2)]); assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]); assert.equal(rs.find((r) => r.status === 409).json.error, 'being_transferred'); }
@@ -93,6 +95,38 @@ T('changed by the traveller with no word of the one before: the new number is no
 });
 T('nothing else ends a refund with no word of it: not called off, nor sent another way', async () => {
   const b = await owed(); await ready(b); await open(b); await dispute(b); const s = await send(b), k = await R.one(w.owner`select 1 as x`); assert.ok(k); await assert.rejects(w.owner`update pay.fee_refund_sends set status = 'cancelled' where id = ${s.id}`, /answer_first/); assert.equal((await inList(b)).state, 'held'); assert.equal((await notSent(b)).status, 200); await w.owner.begin(async (tx) => { await tx`update pay.fee_refund_sends set status = 'cancelled' where id = ${s.id}`; throw new Error('back'); }).catch((e) => assert.equal(e.message, 'back'));
+});
+
+T('did not go through, says one, when another had transferred it and written it down: that transfer stays, whether the first has it open or not', async () => {
+  for (const alsoOpen of [true, false]) { const b = await owed(); await ready(b); const i = await item(b); await open(b); if (alsoOpen) await open(b, b2, { again: true }); assert.equal((await done(b)).status, 200); const r = await failed(b, i, b2); if (alsoOpen) assert.deepEqual([r.status, r.json.state], [200, 'done'], r.text); else code(r, 'not_waiting');
+    assert.equal((await send(b)).status, 'transferred'); assert.equal((await account(b)).replacedAt, null); assert.equal(Number((await R.one(w.owner`select count(*) as n from pay.hand_transfers where send_id = ${i.id} and status = 'done' and bounced_at is null`)).n), 1); await work(); assert.equal((await mails(b, 'failed')).length, 0); code(await failed(b, i, b2), 'not_waiting'); await R.whole(); }
+});
+T('the money of one transfer comes back: that one is named, and it alone; transferred twice, the other is then the refund, and nothing is owed again', async () => {
+  const b = await owed(); await ready(b); const i = await item(b), back1 = (transfer, who = a) => adm(`/money/transfers/${i.id}/failed`, { account: i.account, transfer }, who); await open(b); await open(b, b2, { again: true }); const x = await done(b), y = await doneAll(b, {}, b2); assert.equal(y.status, 200, y.text); assert.equal((await twice(b)).length, 1); code(await back1(i.id), 'items_changed');
+  const r = await back1(x.json.transfer); assert.deepEqual([r.status, r.json.state], [200, 'done'], r.text); assert.deepEqual([await twice(b), (await account(b)).replacedAt], [[], null]); assert.equal((await inList(b, '?done=1')).transfer.id, y.json.transfer); code(await back1(x.json.transfer), 'items_changed'); assert.equal((await back1(y.json.transfer)).json.state, 'account'); await R.whole();
+  const c = await owed(); await ready(c); await open(c); await open(c, b2, { again: true }); const j = await item(c); await done(c); const extra = await doneAll(c, {}, b2); const z = await adm(`/money/transfers/${j.id}/failed`, { account: j.account, transfer: extra.json.transfer }); assert.deepEqual([z.status, z.json.state], [200, 'done'], z.text); assert.deepEqual([await twice(c), (await account(c)).replacedAt], [[], null]);
+});
+T('two have it open, and one answers: for herself alone. The other still has it: a third is told, the traveller cannot change it, and the hour is asked about', async () => {
+  for (const how of ['not_sent', 'failed']) {
+    const b = await owed(); await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); const r = how === 'failed' ? await failed(b, i) : await notSent(b, a); assert.equal(r.status, 200, r.text); assert.equal(await state(b), 'transfer'); assert.equal((await account(b)).replacedAt, null); const o = (await inList(b)).account.opened; assert.deepEqual([o.mine, o.others], [false, []]);
+    const again = how === 'failed' ? await failed(b, i) : await notSent(b, a); code(again, 'not_waiting'); assert.equal((await opened(b, c3)).json.error, 'being_transferred'); code(await give(b), 'account_in_use'); await back(b, 61); await work(); assert.equal((await told('no_answer', b)).length, (await admins()).length);
+    assert.equal((await notSent(b)).status, 200); assert.equal((await inList(b)).account?.opened ?? null, null); assert.equal(await state(b), how === 'failed' ? 'account' : 'transfer', 'all have answered: what did not go through is given up now'); if (how === 'failed') { await work(); assert.equal((await mails(b, 'failed')).length, 1); } await R.whole();
+  }
+});
+T('one who has it not open answers for everybody', async () => {
+  for (const how of ['not_sent', 'failed']) { const b = await owed(); await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); const r = how === 'failed' ? await failed(b, i, c3) : await notSent(b, c3); assert.equal(r.status, 200, r.text); assert.deepEqual((await opens(b)).map((x) => [x.outcome, !!x.endedBy]), [[how, true], [how, true]]); assert.equal(await state(b), how === 'failed' ? 'account' : 'transfer'); if (how === 'not_sent') assert.equal((await give(b)).status, 200); }
+});
+T('it did not go through for one, and did for the other: the account is kept, and it is over', async () => {
+  const b = await owed(); await ready(b); const i = await item(b); await open(b); await open(b, b2, { again: true }); await failed(b, i); const r = await doneAll(b, {}, b2); assert.equal(r.status, 200, r.text); assert.deepEqual([(await send(b)).status, (await account(b)).replacedAt, await twice(b)], ['transferred', null, []]); await work(); assert.deepEqual([(await mails(b, 'done')).length, (await mails(b, 'failed')).length], [1, 0]); await R.whole();
+});
+T('written down for the new account, whose number nobody opened, with no word of the one before: that is said first', async () => {
+  const b = await owed(); await ready(b); const i = await item(b); await open(b); await back(b, 61); await given(b, { ...KBANK, number: '5555555555' }); await older(b); for (const u of [a, b2]) await yes(b, u); const r = await done(b); assert.deepEqual([r.status, r.json.error, r.json.account, !!r.json.by, !!r.json.at], [409, 'answer_first', i.account, true, true]); assert.equal(await state(b), 'transfer'); assert.equal((await doneAll(b, { account: i.account })).status, 200, 'the one opened, always'); await R.whole();
+});
+T('every opening is in a list of its own: answered, or written down, from there, whatever has become of the refund', async () => {
+  const n = await unanswered(), b = await owed(); await ready(b); await open(b); await open(b, b2, { again: true }); assert.equal(await unanswered(), n + 2); await done(b); assert.equal(await unanswered(), n + 1); assert.equal((await list()).some((x) => x.ref === b.ref), false); const [x, y] = await opens(b, b2); assert.deepEqual([x.outcome, x.opened.mine, x.state, x.account.last4, x.amount, y.outcome, y.opened.mine, !!y.endedBy], [null, true, 'done', '6578', 12000, 'sent', false, true]); assert.doesNotMatch(JSON.stringify([x, y]), /enc:v1|7314826578/);
+  const r = await doneAll(b, { items: [{ send: x.send, amount: x.amount }], total: x.amount, account: x.account.id }, b2); assert.deepEqual([r.status, r.why], [200, ['transferred']], r.text); assert.equal((await twice(b)).length, 1); assert.equal(await written(b), 24000); assert.equal(await unanswered(), n);
+  const c = await moved(); await ready(c); await open(c); await saysNow(c); await notSent(c); const [z] = await opens(c); assert.deepEqual([z.outcome, z.state], ['not_sent', 'refunded']); assert.equal((await doneAll(c, { items: [{ send: z.send, amount: z.amount }], total: z.amount, account: z.account.id })).status, 200); assert.equal((await twice(c)).length, 1); assert.equal((await w.adm('/money/transfers?opened=1', { token: sup.token })).status, 403);
+  const d = await owed(); await ready(d); await open(d); await back(d, 91 * 24 * 60); assert.equal((await opens(d)).length, 1, 'with no word: for as long as it takes'); await notSent(d); assert.equal((await opens(d)).length, 0); const all = (await w.adm('/money/transfers?opened=1', { token: a.token })).json.items.map((q) => q.outcome === null); assert.deepEqual(all, [...all].sort((p, q) => q - p));
 });
 
 /* ---------- Beam says it went back meanwhile ---------- */
@@ -154,7 +188,7 @@ T('given while the move is under way and not yet done: it waits, and lands on th
 });
 T('whatever the order of it all: every transfer that left the bank after the number was opened is written down', async () => {
   const steps = { change: async (b) => { await back(b, 61); await give(b, { ...KBANK, number: '5555555555' }); }, dispute, beam: saysNow, failed: async (b, i) => failed(b, i), notSent: async (b, i) => notSent(b, b2, i.account), lapse: clearWays, other: async (b) => { await opened(b, b2, { again: true }); await doneAll(b, {}, b2); } }, names = Object.keys(steps), was = await R.one(w.owner`select ways_cleared_at as c, sign_in_ready_at as r from core.platform_staff where user_id = ${a.id}`);
-  try { for (const one of names) for (const two of names.filter((x) => x !== one)) { const b = await moved(); await ready(b); const i = await item(b); await open(b); const when = new Date().toISOString(); for (const n of [one, two]) await steps[n](b, i); const before = await written(b), x = { items: [{ send: i.id, amount: i.amount }], total: i.amount, account: i.account, at: when }, r = await doneAll(b, x); assert.equal(r.status, 200, `${one}, ${two}: ${r.text}`); assert.equal(await written(b), before + 12000, `${one}, ${two}`); await work(); assert.equal(Number((await R.one(w.owner`select count(*) as n from pay.hand_transfers where send_id = any(${(await R.sends(b)).map((s) => s.id)}) and status = 'done' and not extra and bounced_at is null`)).n) <= 1, true); } await R.whole(); }
+  try { for (const pair of [false, true]) for (const one of names) for (const two of names.filter((x) => x !== one)) { const b = await moved(); await ready(b); const i = await item(b); await open(b); if (pair) await open(b, b2, { again: true }); const when = new Date().toISOString(); for (const n of [one, two]) await steps[n](b, i); const before = await written(b), x = { items: [{ send: i.id, amount: i.amount }], total: i.amount, account: i.account, at: when }, r = await doneAll(b, x); assert.equal(r.status, 200, `${one}, ${two}, ${pair}: ${r.text}`); assert.equal(await written(b), before + 12000, `${one}, ${two}, ${pair}`); if (pair) { const y = await doneAll(b, x, b2); assert.equal(y.status, 200, `the other: ${one}, ${two}: ${y.text}`); assert.equal(await written(b), before + 24000); assert.ok((await twice(b)).length > 0); } await work(); assert.equal(Number((await R.one(w.owner`select count(*) as n from pay.hand_transfers where send_id = any(${(await R.sends(b)).map((s) => s.id)}) and status = 'done' and not extra and bounced_at is null`)).n) <= 1, true); } await R.whole(); }
   finally { await R.past((tx) => tx`update core.platform_staff set ways_cleared_at = ${was.c}, sign_in_ready_at = ${was.r} where user_id = ${a.id}`); }
 });
 T('written past the functions: no openings, answers or money beyond what was owed by anybody else', async () => {
