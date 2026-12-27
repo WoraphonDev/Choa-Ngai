@@ -31,7 +31,8 @@ const SAY = {
 const say = (e) => SAY[e.code]?.() || handSay(e) || errorText(e) || T('บันทึกไม่สำเร็จ ลองอีกครั้ง');
 
 export const walkInsOn = () => !!store.remote && !['pending', undefined].includes(store.me()?.shops?.[0]?.status);
-export const walkInButton = () => (walkInsOn() ? C.btn(T('เช่าหน้าร้าน'), { variant: 'primary', size: 'lg', icon: 'plus', cls: 'cn-wk__open', attrs: 'data-walkin aria-haspopup="dialog"' }) : '');
+/* a shop closed for good rents nothing more, though it still takes back what is out */
+export const walkInButton = () => (walkInsOn() && store.me().shops[0].status !== 'closed' ? C.btn(T('เช่าหน้าร้าน'), { variant: 'primary', size: 'lg', icon: 'plus', cls: 'cn-wk__open', attrs: 'data-walkin aria-haspopup="dialog"' }) : '');
 
 /* ---------- too few bikes: which days, and whose booking is in the way ---------- */
 const bookingLinks = (list) => (list?.length ? `<div class="cn-wk__who">${list.slice(0, 5).map((b) => `<a class="gk-btn" href="${link(b)}" data-close>${icon('eye')}<span>${T('ดูการจองของ {name}', { name: esc(b.guest) })}</span></a>`).join('')}</div>` : '');
@@ -213,7 +214,7 @@ export async function cancelWalkIn(w, anchor, app) {
 /* ---------- one of them ---------- */
 const TAG = (w) => (w.late ? C.tag(T('เลยกำหนด ยังไม่รับคืน'), 'bad') : w.status === 'booked' ? C.tag(T('จดไว้ ยังไม่ส่งรถ'), 'warn') : w.status === 'out' ? C.tag(w.open < w.quantity ? T('คืนแล้ว {n} จาก {all} คัน', { n: w.quantity - w.open, all: w.quantity }) : T('ส่งรถแล้ว'), 'good')
   : C.tag(w.status === 'returned' ? T('รับคืนแล้ว') : T('ยกเลิกแล้ว'), 'plain'));
-const clashText = (w) => (w.clash ? `<p class="cn-wk__clash">${icon('alert')}<span>${w.clash.bookings.length ? `${T('ชนกับการจองเว็บที่จ่ายแล้ว')}: ${w.clash.bookings.map((b) => T('{name} รับ {when}', { name: esc(b.guest), when: dTime(b.pickAt) })).join(', ')}` : T('รถรุ่นนี้ไม่พอ {days}', { days: w.clash.days.map((d) => nearDay(d)).join(', ') })} · ${T('รุ่นนี้ไม่มีคันอื่นว่าง เช่าต่อไม่ได้')}</span></p>` : '');
+const clashText = (w, extend = true) => (w.clash ? `<p class="cn-wk__clash">${icon('alert')}<span>${w.clash.bookings.length ? `${T('ชนกับการจองเว็บที่จ่ายแล้ว')}: ${w.clash.bookings.map((b) => T('{name} รับ {when}', { name: esc(b.guest), when: dTime(b.pickAt) })).join(', ')}` : T('รถรุ่นนี้ไม่พอ {days}', { days: w.clash.days.map((d) => nearDay(d)).join(', ') })} · ${extend ? T('รุ่นนี้ไม่มีคันอื่นว่าง เช่าต่อไม่ได้') : T('รุ่นนี้ไม่มีคันอื่นว่าง')}</span></p>` : '');
 export async function openWalkIn(id, anchor, app) {
   let d;
   try { d = await store.walkIn(id); } catch (e) { toast(say(e), { warn: true }); return; }
@@ -238,14 +239,18 @@ const act = (what, w, anchor, app) => ({ out: openOut, back: openBack, dates: op
 /* ---------- what waits, on ภาพรวม: late, and written down but never handed over ---------- */
 export const lateWalkIns = () => (walkInsOn() ? store.walkIns().filter((w) => w.late) : []);
 export const missedWalkIns = () => (walkInsOn() ? store.walkIns().filter((w) => w.status === 'booked' && w.fromDay < today() && w.toDay >= today()) : []);
+/** the bookings made on the site that are late: the same rule (0161) · answered on the booking itself */
+export const lateBookings = () => (walkInsOn() ? (store.partnerOverview()?.returnsDue ?? []).filter((b) => b.late) : []);
 /** changes when what is said here would */
-export const walkInsKey = () => JSON.stringify([...lateWalkIns(), ...missedWalkIns()].map((w) => [w.id, w.rowVersion, w.open, w.toDay, w.clash]));
+export const walkInsKey = () => JSON.stringify([[...lateWalkIns(), ...missedWalkIns()].map((w) => [w.id, w.rowVersion, w.open, w.toDay, w.clash]), lateBookings().map((b) => [b.refNo, b.returnAt, b.clash])]);
 export function walkInsHTML() {
-  const late = lateWalkIns(), missed = missedWalkIns(), n = late.reduce((a, w) => a + w.open, 0);
+  const late = lateWalkIns(), web = lateBookings(), missed = missedWalkIns(), n = late.reduce((a, w) => a + w.open, 0) + web.reduce((a, b) => a + b.bikeCount, 0);
   const row = (w, body, acts) => `<div class="cn-over__row" data-wk="${esc(w.id)}"><span><button type="button" class="cn-wk__name" data-do="open"><b>${esc([nameOf(w), plates(w) || bikesText(w.open)].join(' · '))}</b></button>${body}</span><span class="cn-over__acts cn-wk__lateacts">${acts}</span></div>`;
-  return `${late.length ? `<section class="cn-over" data-rise data-walkins role="alert"><div class="cn-over__head">${icon('alert')}<span><b>${T('เลยกำหนด ยังไม่รับคืน {bikes}', { bikes: bikesText(n) })}</b><small>${T('รถยังไม่ว่าง จนกว่าร้านจะกดรับคืน')}</small></span></div>
+  const booked = (b) => `<div class="cn-over__row"><span><a href="${link(b)}"><b>${esc([MODELS[b.model]?.name ?? b.model, b.guest || T('ลูกค้า')].join(' · '))}</b></a><small>${T('การจอง {id}', { id: esc(b.refNo) })} · ${T('กำหนดคืน {when}', { when: dueText(b) })}</small>
+    ${b.clash ? clashText(b, false) : `<small>${T('เว็บไม่ขายคันนี้วันนี้และพรุ่งนี้')}</small>`}</span><span class="cn-over__acts cn-wk__lateacts"><a class="gk-btn gk-btn--primary" href="${link(b)}">${icon('check')}<span>${T('ไปรับคืน')}</span></a>${bookingLinks(b.clash?.bookings)}</span></div>`;
+  return `${late.length || web.length ? `<section class="cn-over" data-rise data-walkins role="alert"><div class="cn-over__head">${icon('alert')}<span><b>${T('เลยกำหนด ยังไม่รับคืน {bikes}', { bikes: bikesText(n) })}</b><small>${T('รถยังไม่ว่าง จนกว่าร้านจะกดรับคืน')}</small></span></div>
     ${late.map((w) => row(w, `<small>${T('เช่าหน้าร้าน')} · ${T('กำหนดคืน {when}', { when: dueText(w) })}</small>${w.clash ? clashText(w) : `<small>${T('เว็บไม่ขายคันนี้วันนี้และพรุ่งนี้')}</small>`}`,
-      `${C.btn(T('รับคืน·walkin'), { variant: 'primary', icon: 'check', attrs: 'data-do="back"' })}${C.btn(T('เช่าต่อ'), { icon: 'calendar', attrs: `data-do="extend" ${w.clash ? 'disabled' : ''}` })}${bookingLinks(w.clash?.bookings)}`)).join('')}</section>` : ''}
+      `${C.btn(T('รับคืน·walkin'), { variant: 'primary', icon: 'check', attrs: 'data-do="back"' })}${C.btn(T('เช่าต่อ'), { icon: 'calendar', attrs: `data-do="extend" ${w.clash ? 'disabled' : ''}` })}${bookingLinks(w.clash?.bookings)}`)).join('')}${web.map(booked).join('')}</section>` : ''}
   ${missed.length ? `<section class="cn-over cn-wk__missed" data-rise data-walkins><div class="cn-over__head">${icon('clock')}<span><b>${T('เลยวันรับแล้ว ยังไม่ส่งรถ {n} รายการ', { n: missed.length })}</b><small>${T('ลูกค้ามารับ กดส่งรถ ถ้าไม่มา กดยกเลิก รถจะได้ว่าง')}</small></span></div>
     ${missed.map((w) => row(w, `<small>${T('เช่าหน้าร้าน')} · ${T('รับ {from} คืน {to}', { from: nearDay(w.fromDay), to: nearDay(w.toDay) })}</small>${w.note ? `<small>${esc(w.note)}</small>` : ''}`,
       `${C.btn(T('ส่งรถ'), { variant: 'primary', icon: 'moto', attrs: 'data-do="out"' })}${C.btn(T('ยกเลิก'), { cls: 'cn-wk__no', attrs: 'data-do="cancel"' })}`)).join('')}</section>` : ''}`;
@@ -275,4 +280,4 @@ export function walkInBars(rowOf) {
       late && { ...bar, id: `wl-${w.id}-${slot}`, start: t, end: plus(t, w.clash ? 1 : 2), label: T('คืนช้า'), note: T('ครบ {day}', { day: dDM(thaiDay(w.returnAt)) }), status: 'booked' }].filter(Boolean);
   }).flat());
 }
-export const walkInLegend = () => (walkInsOn() ? `<div class="cn-wk__legend"><span><i></i>${T('จองผ่านเว็บ')}</span><span><i class="is-walk"></i>${T('เช่าหน้าร้าน')}</span><span><i class="is-hold"></i>${T('รอลูกค้าจ่าย')}</span>${lateWalkIns().length ? `<span><i class="is-late"></i>${T('คืนช้า ยังไม่รับคืน')}</span>` : ''}</div>` : '');
+export const walkInLegend = () => (walkInsOn() ? `<div class="cn-wk__legend"><span><i></i>${T('จองผ่านเว็บ')}</span><span><i class="is-walk"></i>${T('เช่าหน้าร้าน')}</span><span><i class="is-hold"></i>${T('รอลูกค้าจ่าย')}</span>${lateWalkIns().length || lateBookings().length ? `<span><i class="is-late"></i>${T('คืนช้า ยังไม่รับคืน')}</span>` : ''}</div>` : '');

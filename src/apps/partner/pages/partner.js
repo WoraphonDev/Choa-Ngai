@@ -5,7 +5,7 @@ import { toast } from '@gecko-ui-kit/overlays';
 import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays } from '../../../data/catalog.js';
 import { store, MY_SHOP, riderName } from '../../../store.js';
 import { loginGate } from '../../../login.js';
-import { baht, bahtSatang, icon, esc, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
+import { baht, bahtSatang, icon, esc, dDM, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pushRate, CHANNEL } from '../../../api/pms.js';
 import { api, quiet } from '../../../remote.js';
@@ -28,7 +28,7 @@ import { errorText } from '../../../error-words.js';
 import { linkTo } from '../../shell.js';
 import { thaiClock, thaiDay } from '../../../thai-time.js';
 import { vatDue } from '../../../shop-share.js';
-import { lateWalkIns, mountWalkIns, openWalkIn, walkInBars, walkInButton, walkInLegend, walkInsHTML, walkInsKey } from '../walk-ins.js';
+import { lateBookings, lateWalkIns, mountWalkIns, openWalkIn, walkInBars, walkInButton, walkInLegend, walkInsHTML, walkInsKey } from '../walk-ins.js';
 
 const shop = () => store.shop(MY_SHOP);
 
@@ -239,7 +239,8 @@ function settle(rows, bars) {
   const out = [], free = (row, b) => !out.some((x) => x.row === row && x.start < b.end && b.start < x.end);
   for (const b of [...bars].sort((a, c) => (c.fixed ? 1 : 0) - (a.fixed ? 1 : 0))) {
     const mine = rows.filter((r) => r.id.startsWith(`${b.model}#`)).map((r) => r.id);
-    out.push({ ...b, row: b.fixed && b.row ? b.row : [b.row, ...mine].find((r) => r && free(r, b)) ?? b.row ?? mine[0] });
+    const main = b.with && out.find((x) => x.id === b.with);
+    out.push({ ...b, row: main ? main.row : b.fixed && b.row ? b.row : [b.row, ...mine].find((r) => r && free(r, b)) ?? b.row ?? mine[0] });
   }
   return out;
 }
@@ -254,10 +255,13 @@ function sampleTimeline(el, app, bikes = null) {
     const rows = s.fleet.flatMap((l, i) => Array.from({ length: Math.max(l.units, bikes ? bikes.filter((b) => b.model === l.model).length : 0) }, (_, u) => ({ id: rowId(l.model, u + 1), label: label(l, i, u), sub: MODELS[l.model]?.name ?? l.model })));
     /* a booking's days and bike change on the booking itself, not by dragging */
     const web = res.map((r) => ({ id: r.id, model: r.model, row: r.row, start: r.start, end: r.end, label: r.guest, status: r.status, edit: false, booking: r.booking }));
-    const late = lateWalkIns(), clash = new Set(late.flatMap((w) => (w.clash?.bookings ?? []).map((b) => b.refNo)));
+    const due = new Map(lateBookings().map((b) => [b.refNo, b])), clash = new Set([...lateWalkIns(), ...due.values()].flatMap((w) => (w.clash?.bookings ?? []).map((b) => b.refNo)));
     web.forEach((b) => { if (clash.has(b.booking)) { b.id = `clash-${b.id}`; b.note = T('รถยังไม่คืน'); } });
+    /* a booking that is late: its own days, and the ones it holds until the shop records the return (0161), on the same row */
+    const now = today(), held = web.flatMap((b) => { const d = due.get(b.booking); if (!d || b.status !== 'out') return []; const from = b.end > now ? b.end : now, to = iso(addDays(now, d.clash ? 1 : 2));
+      b.end = b.end > now ? b.end : now; return from < to ? [{ ...b, id: `wl-${b.id}`, with: b.id, start: from, end: to, label: T('คืนช้า'), note: T('ครบ {day}', { day: dDM(thaiDay(d.returnAt)) }), status: 'booked' }] : []; });
     const bikeRow = (model, bikeId) => { const i = bikeId ? (bikes ?? []).filter((b) => b.model === model).findIndex((b) => b.id === bikeId) : -1; return i < 0 ? null : rowId(model, i + 1); };
-    const bars = settle(rows, [...walkInBars(bikeRow), ...web]);
+    const bars = settle(rows, [...walkInBars(bikeRow), ...web, ...held]);
     /* a bike that is late comes first, with the days it was due in sight */
     const on = new Set(bars.filter((b) => b.id.startsWith('wl-')).map((b) => b.row));
     if (on.size) rows.sort((a, b) => on.has(b.id) - on.has(a.id));
@@ -272,7 +276,7 @@ function sampleTimeline(el, app, bikes = null) {
         const h = holds.find((x) => x.id === item.id)?.hold;
         if (h) { toast(`${h.name} · ${h.bikes.map((x) => `${x.quantity} × ${x.modelName}`).join(', ')} · ${dShort(h.from)} ${thaiClock(h.pickAt)} – ${dShort(h.to)} ${thaiClock(h.returnAt)} · ${T('รอลูกค้าจ่าย ถึง {time} น.', { time: thaiClock(h.expiresAt) })}${h.partOf ? ` · ${T('ต่อจากการจอง {id}', { id: h.partOf })}` : ''}`, { icon: 'clock' }); return; }
         const w = bars.find((x) => x.id === item.id)?.walkIn; if (w) { openWalkIn(w, box.querySelector(`[data-id="${CSS.escape(item.id)}"]`), app); return; }
-        const r = res.find((x) => x.id === item.id.replace(/^clash-/, '')); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
+        const r = res.find((x) => x.id === item.id.replace(/^(wl-)?(clash-)?/, '')); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
     });
     if (tl) tl.setHolds = () => { const was = key(); holds = holdBars(rows, bars); if (key() !== was) tl.setItems([...bars, ...holds]); };
     return tl;
