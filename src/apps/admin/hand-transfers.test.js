@@ -10,7 +10,7 @@ const PAGE = `
   globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
   globalThis.location = new URL('http://localhost/?data=local');
-  const { groupHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
+  const { askedSay, groupHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
   const T = '2026-12-01T03:05:00Z', acc = (id = 'a1', o = {}) => ({ id, name: 'สมชาย ใจดี', bank: 'กสิกรไทย', last4: '1234', nameMatch: true, readyAt: T, opened: null, ...o }), by = (name, o = {}) => ({ by: name, at: T, mine: false, ...o });
   const x = (send, o = {}) => ({ send, state: 'transfer', amount: 3000, ref: '1234.567.890', shop: 'ร้าน', since: T, askedSteps: [], bookedName: 'สมชาย ใจดี', account: acc(), before: null, by: [], mine: false, failed: [], ...o }), d = { owner: { set: true, me: false }, from: null };
   const row = (send, o = {}) => ({ send, ref: '1234.567.890', shop: 'ร้าน', amount: 3000, account: acc(), opened: by('นภา'), outcome: null, endedBy: null, endedAt: null, reason: null, state: 'transfer', ...o }), one = (o) => together([x('s1', o)]).map((g) => groupHTML(g, d)).join('');
@@ -22,6 +22,7 @@ const PAGE = `
     other: await sendAsked(async () => { throw { code: 'items_changed' }; }, { ask: () => 1, sure: () => 1 }).catch((e) => e.code),
     ready: one(), mine: one({ account: acc('a1', { opened: { ...by('ฉัน', { mine: true }), others: [by('นภา')] } }) }), theirs: one({ account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }), old: one({ account: acc('a2'), before: { ...acc('a1', { last4: '9999' }), opened: { ...by('นภา'), others: [] } } }),
     entered: one({ state: 'approve', account: acc('a1', { mayApprove: false, enteredBy: 'ฉัน', enteredReason: 'โทรคุยแล้ว' }) }), approve: one({ state: 'approve' }), off: one({ canWithdraw: true }), offOpen: one({ canWithdraw: true, account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }),
+    said1: ['done', 'failed', 'not-sent'].map((k) => [askedSay(k, [by('นภา')]), askedSay(k, two)]), since: [one(), one({ since: null })], back: saidHTML({ ...row('s1', { outcome: 'sent', endedBy: 'นภา', endedAt: T, reason: 'โอนแล้ว', state: 'account', bounced: { at: T, reason: 'ธนาคารคืนเงิน' } }), key: 'k' }),
     reasons: together([x('s1', { because: 'cancelled' }), x('s2', { because: 'dates_lower' }), x('s3', { because: 'cancelled' })]).map((g) => groupHTML(g, d)).join(''),
     two: together([x('s1'), x('s2', { amount: 2000 }), x('s3', { account: acc('a9') }), x('s4', { state: 'approve' })]).map((g) => g.items.map((i) => i.send)),
     waits: waiting([row('s1'), row('s2', { amount: 2000 }), row('s1', { opened: by('ฉัน', { mine: true }) }), row('s3', { account: acc('a9') }), row('s4', { outcome: 'sent' })]).map((g) => ({ sends: g.items.map((i) => i.send), who: g.by.map((o) => o.by), html: waitHTML(g) })),
@@ -58,3 +59,6 @@ test('somebody else has it open by then: asked again for all of them, before it 
   assert.deepEqual(at.later.log.filter((l) => l.asked).map((l) => l.asked), [['นภา'], ['นภา', 'ชัย']]); assert.equal(at.later.r, 'ok'); assert.deepEqual(at.later.log.at(-1).sent, { others: ['นภา', 'ชัย'], confirmed: ['refunded'] });
 });
 test('closed without a yes: nothing more is sent; any other refusal is passed on', () => { assert.deepEqual([at.no.r, at.no.log.filter((l) => l.sent).length], [null, 1]); assert.deepEqual([at.unsure.r, at.unsure.log.filter((l) => l.sent).length], [null, 2]); assert.equal(at.other, 'items_changed'); });
+test('transferred, and its money came back: not shown as transferred alone, with when and why', () => { const t = text(at.back); assert.match(t, /^฿30 โอนแล้ว เงินเด้งกลับ .*เงินเด้งกลับเมื่อ .*: ธนาคารคืนเงิน/); assert.doesNotMatch(at.back, /gk-tag--good/); assert.match(at.said.sent, /gk-tag--good/); assert.doesNotMatch(text(at.said.sent), /เด้งกลับ/); });
+test('what is ticked is of one, or of all who have it open', () => assert.deepEqual(at.said1, [['ถามแล้วว่าเป็นคนโอนรายการนี้', 'ถามครบทุกคนแล้ว มีคนโอนรายการนี้ไปแล้ว'], ['ถามแล้วว่าโอนไม่สำเร็จ', 'ถามครบทุกคนแล้วว่าโอนไม่สำเร็จ'], ['ถามแล้วว่ายังไม่ได้โอน', 'ถามครบทุกคนแล้วว่ายังไม่ได้โอน']]));
+test('when it was moved here is said only when it is known', () => { assert.match(text(at.since[0]), /ย้ายมาเมื่อ/); assert.doesNotMatch(text(at.since[1]), /ย้ายมาเมื่อ|—/); });

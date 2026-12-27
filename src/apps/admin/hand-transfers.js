@@ -14,7 +14,7 @@ import { esc, icon } from '../../ui.js';
 const STATE = { account: ['รอลูกค้าใส่บัญชี', ''], wait: ['ลูกค้าใส่บัญชีแล้ว รอครบ 24 ชั่วโมง', 'warn'], approve: ['รออนุมัติการโอน', 'warn'], transfer: ['อนุมัติครบแล้ว รอโอน', 'accent'], held: ['หยุดไว้ ต้องตรวจก่อน', 'bad'], no_booking: ['ไม่รู้ว่าเป็นของการจองไหน', 'bad'], done: ['โอนแล้ว', 'good'],
   refunded: ['คืนผ่านผู้ให้บริการแล้ว', 'bad'], refunding: ['กำลังคืนผ่านผู้ให้บริการ', 'bad'], closed: ['ปิดเรื่องแล้ว ไม่คืน', ''], cancelled: ['ยกเลิกแล้ว', ''] };
 const STOP = { refunded: 'คืนผ่านผู้ให้บริการแล้ว', refunding: 'กำลังคืนผ่านผู้ให้บริการ' };   // transferred as well, they would have it twice
-const OUTCOME = { sent: ['โอนแล้ว', 'good'], failed: ['โอนไม่สำเร็จ', 'bad'], not_sent: ['ยังไม่ได้โอน', ''] };
+const OUTCOME = { sent: ['โอนแล้ว', 'good'], failed: ['โอนไม่สำเร็จ', 'bad'], not_sent: ['ยังไม่ได้โอน', ''] }, BOUNCED = ['โอนแล้ว เงินเด้งกลับ', 'bad'];
 /** ?show= of the page → which of the three lists */
 export const VIEWS = { hand: 'now', opened: 'opened', transferred: 'done' };
 /** how many openings wait for word, for the menu and the tab */
@@ -47,7 +47,7 @@ export const groupHTML = (g, d) => {
       : g.state === 'approve' ? `<p class="cn-muted">${g.by.length ? `อนุมัติแล้ว: ${g.by.map((p) => `${esc(p.name ?? 'ทีมงาน')} ${when(p.at)}`).join(', ')} · ขาดอีก ${missing} คน${d.owner.set ? ' หรือเจ้าของ' : ''}` : `ยังไม่มีใครอนุมัติ · ต้องการ${d.owner.set ? 'เจ้าของ หรือ' : ''} admin 2 คน`}</p>` : '';
   const acts = waits ? '' : g.state === 'approve' ? (a.mayApprove === false ? '<p class="cn-muted">คุณเป็นคนใส่บัญชีนี้แทนลูกค้า ต้องให้ admin คนอื่นอนุมัติ</p>' : d.from ? `<p class="cn-muted">คุณอนุมัติได้ตั้งแต่ ${when(d.from)}</p>` : g.mine && !d.owner.me ? '<p class="cn-muted">คุณอนุมัติแล้ว</p>' : `<div class="cn-prev__acts">${btn('อนุมัติการโอน', 'approve', { variant: 'primary' })}</div>`)
     : g.state === 'transfer' ? `${opened ? `${openers(listOf(opened))}${answers(false)}` : ''}<div class="cn-prev__acts">${btn(opened ? 'เปิดเลขบัญชีอีกครั้ง' : 'เปิดเลขบัญชีไปโอน', 'open', { variant: opened ? '' : 'primary', icon: 'eye' })}</div>` : '';
-  return `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}"><div class="cn-adm__row"><span><b>${satang(sum(g.items))}</b> ${C.tag(label, tone)}<br>${g.ref ? `${refLink(g.ref)} <small class="cn-muted">${esc(g.shop ?? '')}</small>` : ''}${whyOf(g.items) ? `<br><small class="cn-muted">${whyOf(g.items)}</small>` : ''}</span><small class="cn-muted cn-mny__age">ย้ายมาเมื่อ<br>${when(g.since)}</small></div>
+  return `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}"><div class="cn-adm__row"><span><b>${satang(sum(g.items))}</b> ${C.tag(label, tone)}<br>${g.ref ? `${refLink(g.ref)} <small class="cn-muted">${esc(g.shop ?? '')}</small>` : ''}${whyOf(g.items) ? `<br><small class="cn-muted">${whyOf(g.items)}</small>` : ''}</span>${g.since ? `<small class="cn-muted cn-mny__age">ย้ายมาเมื่อ<br>${when(g.since)}</small>` : ''}</div>
     ${g.items.length > 1 ? `<p class="cn-muted">รวม ${g.items.length} รายการ: ${g.items.map((x) => satang(x.amount)).join(' + ')} โอนครั้งเดียว</p>` : ''}
     ${g.before ? `<div class="cn-mny__before"><b>ตอบเรื่องบัญชีเดิมก่อน</b><p>${whose(g.before)}</p>${openers(listOf(g.before.opened))}<p>ปุ่ม 3 ปุ่มนี้เป็นของ<b>บัญชีเดิม</b> ตอบแล้วจึงเปิดเลขบัญชีใหม่ได้</p>${answers(true)}</div>` : ''}
     ${a ? `<p>${waits ? 'บัญชีใหม่: ' : ''}${whose(a)}</p>` : ''}${a && !a.nameMatch ? warn(`ชื่อบัญชีไม่ตรงกับชื่อผู้จองทุกตัว ผู้จองชื่อ <b>${esc(g.bookedName)}</b> เทียบก่อนอนุมัติ`) : ''}${a?.enteredBy ? `<p class="cn-muted">${esc(a.enteredBy)} ใส่แทนลูกค้า: ${esc(a.enteredReason)}</p>` : ''}
@@ -71,12 +71,14 @@ const sureOf = (why, failed) => new Promise((resolve) => {
 /** the very list that the server gave, sent back as it came: never put together here */
 const forOthers = (opened) => (opened ? { forOthers: opened } : {});
 const sameOpeners = (a, b) => { const k = (l) => l.map((o) => `${o.by} ${new Date(o.at).getTime()}`).sort().join('|'); return k(a) === k(b); };
-const ASKED = { done: 'ถามแล้วว่าเป็นคนโอนรายการนี้', failed: 'ถามแล้วว่าโอนไม่สำเร็จ', 'not-sent': 'ถามแล้วว่ายังไม่ได้โอน' };
+const ASKED = { done: ['ถามแล้วว่าเป็นคนโอนรายการนี้', 'ถามครบทุกคนแล้ว มีคนโอนรายการนี้ไปแล้ว'], failed: ['ถามแล้วว่าโอนไม่สำเร็จ', 'ถามครบทุกคนแล้วว่าโอนไม่สำเร็จ'], 'not-sent': ['ถามแล้วว่ายังไม่ได้โอน', 'ถามครบทุกคนแล้วว่ายังไม่ได้โอน'] };
+/** what is ticked: of one, or of all of them */
+export const askedSay = (kind, opened) => ASKED[kind][opened.length > 1 ? 1 : 0];
 /** opened: everybody who has it open and has not answered · anew: the server named them, after the page did or in its place → that very list once it is ticked, or null */
 const askFor = (kind, opened, anew = false) => new Promise((resolve) => {
   let out = null;
   modal({ title: 'ถามคนที่เปิดเลขไว้ก่อน', body: C.raw(`${anew ? '<p>รายชื่อคนที่เปิดเลขไว้เปลี่ยนไปหรือยังไม่ได้ยืนยัน ตรวจแล้วติ๊กใหม่</p>' : ''}${warn(esc(errorText({ code: 'answer_for', body: { opened } })))}
-      <label class="cn-bkact__agree">${C.chk(false, ASKED[kind], 'data-asked')}<span>${ASKED[kind]}</span></label><p class="cn-muted">บันทึกแล้ว admin ทุกคนจะได้อีเมล</p>`),
+      <label class="cn-bkact__agree">${C.chk(false, askedSay(kind, opened), 'data-asked')}<span>${askedSay(kind, opened)}</span></label><p class="cn-muted">บันทึกแล้ว admin ทุกคนจะได้อีเมล</p>`),
     foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('ต่อไป', { variant: 'primary', attrs: 'data-for disabled' })}`),
     onMount: (box, close) => { const ok = box.querySelector('[data-for]'); C.bindChecks(box, (b, on) => { ok.disabled = !on; }); ok.addEventListener('click', () => { out = opened; close(); }); }, onClose: () => resolve(out) });
 });
@@ -191,8 +193,8 @@ const headOf = (x, amount, tags) => `<div class="cn-adm__row"><span><b>${satang(
 const stateTag = (x) => { const [label, tone] = STATE[x.state] ?? ['ต้องให้คนตรวจ', 'bad']; return C.tag(label, tone); };
 export const waitHTML = (g) => `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}">${headOf(g, sum(g.items), g.items.length > 1 ? C.tag(`${g.items.length} รายการ`, '') : stateTag(g))}</div>
     ${g.items.length > 1 ? `<ul class="cn-mny__why">${g.items.map((x) => `<li>${satang(x.amount)} ${stateTag(x)}</li>`).join('')}</ul>` : ''}<p>${whose(g.account)}</p>${stopHTML(g.items)}${openers(g.by)}${answers(false)}</li>`;
-export const saidHTML = (x) => `<li class="gk-card cn-adm__item" data-key="${esc(x.key)}">${headOf(x, x.amount, C.tag(...OUTCOME[x.outcome]))}<small class="cn-muted cn-mny__age">${when(x.endedAt)}</small></div>
-    <p>${whose(x.account)}</p><small class="cn-muted">${x.opened.mine ? 'คุณ' : esc(x.opened.by ?? 'ทีมงาน')}เปิดเลขเมื่อ ${when(x.opened.at)} · ${esc(x.endedBy ?? 'ทีมงาน')} บอกผล${x.reason ? `: ${esc(x.reason)}` : ''} · ตอนนี้: ${STATE[x.state]?.[0] ?? 'ต้องให้คนตรวจ'}</small>
+export const saidHTML = (x) => `<li class="gk-card cn-adm__item" data-key="${esc(x.key)}">${headOf(x, x.amount, C.tag(...(x.bounced ? BOUNCED : OUTCOME[x.outcome])))}<small class="cn-muted cn-mny__age">${when(x.endedAt)}</small></div>
+    <p>${whose(x.account)}</p><small class="cn-muted">${x.opened.mine ? 'คุณ' : esc(x.opened.by ?? 'ทีมงาน')}เปิดเลขเมื่อ ${when(x.opened.at)} · ${esc(x.endedBy ?? 'ทีมงาน')} บอกผล${x.reason ? `: ${esc(x.reason)}` : ''}${x.bounced ? ` · เงินเด้งกลับเมื่อ ${when(x.bounced.at)}${x.bounced.reason ? `: ${esc(x.bounced.reason)}` : ''}` : ''} · ตอนนี้: ${STATE[x.state]?.[0] ?? 'ต้องให้คนตรวจ'}</small>
     ${x.outcome === 'sent' ? '' : `${stopHTML([x])}<div class="cn-prev__acts">${btn('ที่จริงโอนไปแล้ว', 'done')}</div>`}</li>`;
 
 /** the three lists, in `out` → { load, close } · view: which of them first */

@@ -19,8 +19,9 @@
               that a transfer did not go through to is not given up
               After an hour with no word every admin has an email, once. unanswered: how many openings wait for word (rows of ?opened=1)
      GET  /money/transfers ? opened=1             → { unanswered, items: [{ send, ref, shop, amount, account: { id, name, bank, last4 }, opened: { by, at, mine }, outcome, endedBy, endedAt,
-              reason, state }] }: every opening of the last 90 days, those with no word yet first and for as long as it takes. outcome: sent | failed | not_sent | null. Each may still be
+              reason, state, bounced: { at, reason } | null }] }: every opening of the last 90 days, those with no word yet first and for as long as it takes. outcome: sent | failed | not_sent | null. Each may still be
               answered, or its transfer written down, whatever became of the refund. state: as above, or refunded (by the provider) · refunding · closed · cancelled
+              bounced: of one answered `sent`, when the money of that very transfer came back, and why
      POST /money/payout-accounts/:id/not-sent     { reason, forOthers? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
      POST /approvals { items: [{ id, amount, account }], reason }      an admin who is not the owner says yes → status 'transfer' once two have, else 'approve'
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
@@ -71,7 +72,9 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
       const [{ unanswered }] = await tx`select count(*)::int as unanswered from pay.hand_openings where ended_at is null`;
       if (c.req.query('opened') === '1') {
         const items = await tx`select o.send_id as send, b.ref_no as ref, sh.name_th as shop, o.amount, json_build_object('id', a.id, 'name', a.holder_name, 'bank', a.bank_name, 'last4', a.last4) as account,
-            json_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at, 'mine', o.created_by is not distinct from ${c.get('userId')}::uuid) as opened, o.outcome, coalesce(e.display_name, e.email) as ended_by, o.ended_at, o.reason, pay.opening_state(o.send_id) as state
+            json_build_object('by', coalesce(u.display_name, u.email), 'at', o.created_at, 'mine', o.created_by is not distinct from ${c.get('userId')}::uuid) as opened, o.outcome, coalesce(e.display_name, e.email) as ended_by, o.ended_at, o.reason, pay.opening_state(o.send_id) as state,
+            case when o.outcome = 'sent' then (select case when t.bounced_at is not null then json_build_object('at', t.bounced_at, 'reason', t.bounce_reason) end from pay.fee_refund_sends s join pay.fee_refund_sends m on m.debt_id = s.debt_id and m.fee_charge_id = s.fee_charge_id and m.amount = s.amount
+              join pay.hand_transfers t on t.send_id = m.id and t.account_id = o.account_id and t.status = 'done' and t.created_at <= o.ended_at where s.id = o.send_id order by t.created_at desc, t.id desc limit 1) end as bounced
           from pay.hand_openings o join pay.payout_accounts a on a.id = o.account_id join booking.bookings b on b.id = a.booking_id join shop.shops sh on sh.id = b.shop_id left join core.users u on u.id = o.created_by left join core.users e on e.id = o.ended_by
           where o.ended_at is null or o.created_at > now() - interval '90 days' order by o.ended_at is not null, case when o.ended_at is null then o.created_at end, o.created_at desc, o.id`;
         return c.json({ unanswered, items: items.map((x) => ({ ...x, amount: Number(x.amount) })) });
