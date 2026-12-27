@@ -9,6 +9,8 @@
 # A database built before 0070 (no record of what ran): run once with BASELINE=<its last migration>, e.g. BASELINE=0069.
 set -eu
 cd "${WORK:-/work}"
+# the database says ERROR and not a word of another language, whatever it is set to: that is what is looked for below
+export PGOPTIONS="${PGOPTIONS:-} -c lc_messages=C"
 PSQL="psql -v ON_ERROR_STOP=1 -q -X"
 q() { psql -X -tA -c "$1"; }
 
@@ -98,7 +100,7 @@ echo "migrations: $ran run, database at $(q "select max(version) from sys.schema
 # psql reads the passwords from its environment, so they are in no list of what is running; and should one of these fail, the database does not write the
 # statement, which has the password in it, into its log
 logins() {
-  PGOPTIONS='-c log_min_error_statement=panic' $PSQL -v VERBOSITY=sqlstate -f - <<'SQL'
+  PGOPTIONS="$PGOPTIONS -c log_min_error_statement=panic" $PSQL -v VERBOSITY=sqlstate -f - <<'SQL'
 \getenv api DB_API_PASSWORD
 \getenv worker DB_WORKER_PASSWORD
 \getenv admin DB_ADMIN_PASSWORD
