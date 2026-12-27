@@ -35,7 +35,8 @@ import { appNumberOnce } from './lib/app-number.js';
 import { LIMITS } from './db.js';
 import { removeWay } from './lib/last-way.js';
 import { STAFF_SETUP_PATHS, staffSetup, ticketOpen } from './lib/staff-setup.js';
-import { noteBusy, orBusy } from './lib/auth-busy.js';
+import { ifBusy, noteBusy, orBusy, told } from './lib/auth-busy.js';
+import { keepCode } from './lib/code-kept.js';
 import { staffWrongCodes } from './lib/staff-wrong-codes.js';
 import { shopDevices } from './lib/shop-devices.js';
 import { SHOP_AUTH_PATHS, SHOP_FRESH_ONLY, newCodes, shopSignIn, shopSocialSecondStep } from './lib/shop-sign-in.js';
@@ -410,6 +411,11 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
           const [other] = tokens.length ? await worker`select 1 from auth.session where token in ${worker(tokens)} and ("signInApp" = 'partner') <> ${forShops}` : [];
           if (other) throw new APIError('UNAUTHORIZED', { message: 'other_site_session', code: 'OTHER_SITE_SESSION' });
         }
+        /* signing out is done here: Better Auth's own answers "signed out" also when the session could not be deleted. It fails here, and the session,
+           its cookie and what the page says all stay (src/sign-out.js) */
+        if (ctx.path === '/sign-out') { const mine = ctx.headers ? tokensOf(ctx.headers, secret) : []; if (mine.length) await worker`delete from auth.session where token in ${worker(mine)}`; }
+        /* a backup code is for signing in, and for nothing else: from a session it would be used up with no sign-in to show for it */
+        if (ctx.path === '/two-factor/verify-backup-code' && await sessionOf(worker, ctx, secret)) throw no('BAD_REQUEST', 'BACKUP_CODE_SIGNS_IN');
         if (FRESH_ONLY.has(ctx.path)) {
           /* the session by its cookie or Bearer token (this runs before the bearer plugin turns one into the other) */
           const tokens = ctx.headers ? tokensOf(ctx.headers, secret) : [];
@@ -442,6 +448,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
           if (n.minute) throw new APIError('TOO_MANY_REQUESTS', { message: 'wait_before_resend', code: 'WAIT_BEFORE_RESEND' });
           if (n.hour >= 6) throw new APIError('TOO_MANY_REQUESTS', { message: 'too_many_codes', code: 'TOO_MANY_CODES' });
         }
+        const undo = await keepCode(worker, ctx, forShops ? 'shopTwoFactor' : 'twoFactor'); if (undo) ifBusy(undo);
       }),
       /* a session's token is what signs the browser in: it never goes out in an answer, only in its cookie. The device
          list and the current session show the session id instead (pentest round 2, M13 and L28) */
@@ -467,15 +474,15 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     databaseHooks: {
       /* a session made to replace another (turning the authenticator app on swaps the session) keeps how that one was
          signed in and where: turning the app on is not a sign-in with it */
-      session: { create: { before: async (session, ctx) => {
+      session: { create: { before: told(async (session, ctx) => {
         await ensureProfile(worker, session.userId, ctx?.headers);   // whichever way they signed in
         return { data: { ...session,
         signInMethod: session.signInMethod || signInMethodOf(ctx?.path, ctx, { forShops }), signInApp: forShops ? 'partner' : session.signInApp || signInAppOf(ctx?.headers, adminOrigin) } };
-      } } },
+      }) } },
       user: {
         create: {
           /* someone already in core.users keeps their id (and so their bookings) */
-          before: async (given) => {
+          before: told(async (given) => {
             const user = withTrustedEmail(given);   // an address the provider did not confirm is not used (FIX-12)
             const email = realEmail(user.email), phone = user.phoneNumber || null;
             const [known] = await worker`select u.id, exists (select 1 from auth."user" a where a.id = u.id::text) as taken
@@ -485,13 +492,13 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
             if (known?.taken) return false;   // already a Better Auth user, reached another way (see linkKnown)
             if (known) return { data: { ...user, id: known.id } };
             if (user !== given) return { data: user };
-          },
-          after: async (user, ctx) => {
+          }),
+          after: told(async (user, ctx) => {
             const email = realEmail(user.email), phone = user.phoneNumber || null;
             await worker`insert into core.users (id, email, phone, display_name, language)
                          values (${user.id}, ${email}, ${phone}, ${user.name || (email ? email.split('@')[0] : phone ? `ผู้ใช้ ${phone.slice(-4)}` : 'ผู้ใช้ใหม่')}, ${langFrom(ctx?.headers)})
                          on conflict (id) do update set phone = coalesce(core.users.phone, excluded.phone)`;
-          },
+          }),
         },
       },
     },
@@ -517,10 +524,10 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
         signUpOnVerification: { getTempEmail: phoneMail, getTempName: (phone) => `ผู้ใช้ ${phone.slice(-4)}` },
         /* a verified number is the profile's number too (core.users.phone), also when it is added to an account later
            (updatePhoneNumber): the sign-in record and the profile agree (QA L27). Not when another account already has it */
-        async callbackOnVerification({ phoneNumber: to, user }) {
+        callbackOnVerification: told(async ({ phoneNumber: to, user }) => {
           await worker`update core.users set phone = ${to}, updated_at = now() where id = ${user.id} and phone is distinct from ${to}
                        and not exists (select 1 from core.users o where o.phone = ${to} and o.id <> ${user.id})`;
-        },
+        }),
         async sendOTP({ phoneNumber: to, code }, ctx) {
           await worker`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload)
                        values ('sms.sign_in_code', 'phone', ${randomUUID()},
@@ -546,7 +553,7 @@ export function createAuth({ workerUrl, worker, baseURL, secret, devLogin = fals
     ],
   });
   auth.methods = { email: true, phone, passkey: true, google: !!social.google, line: !!social.line, dev: devLogin, twoFactor: true };
-  auth.handler = orBusy(auth.handler);
+  auth.handler = orBusy(auth.handler, log);
   auth.close = () => pool.end();
   return auth;
 }
