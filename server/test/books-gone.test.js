@@ -9,7 +9,7 @@ import { SKIP } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
 let R, w, mock, a, ago = 0;
-const asleep = () => R.past((tx) => tx`update pay.provider_transactions set mode = 'playground' where mode = 'mock'`);   // what a test before this one had in its list is not in this one's
+const asleep = () => R.past((tx) => tx`delete from pay.provider_transactions where mode = 'mock'`);   // what a test before this one had in its list is not in this one's
 before(async () => { if (SKIP) return; R = await refundWorld(); ({ w, mock } = R); await R.past((tx) => tx`delete from core.platform_owner`); await R.past((tx) => tx`update pay.book_runs set created_at = created_at - interval '1 day'`);
   a = await w.newUser('gone'); await w.owner`insert into core.platform_staff (user_id, role) values (${a.id}, 'admin')`; await w.adminFor(a.id, 30); });
 after(async () => { if (SKIP) return; await w.owner`update core.platform_staff set archived_at = now() where user_id = ${a.id}`; await R.close(); });
@@ -31,7 +31,8 @@ const whole = async () => { const r = await round(); assert.equal(r.unread, 0); 
 
 /* ---------- asked for by its number ---------- */
 T('a payment that is gone for good: said once and which one it is, and every round after it is whole', async () => {
-  const [b, c] = [await paid(), await paid()]; await whole(); assert.deepEqual(await open(), []); mock.forget(b.chargeId); for (let i = 0; i < 3; i++) { const r = await round(); assert.equal(r.unread, 0, `round ${i + 1}`); assert.deepEqual(await open(), [{ kind: 'not_there', about: b.chargeId, type: 'PAYMENT', ours: 3000 }]); }
+  const [c, b] = [await paid(), await paid()]; await whole(); assert.deepEqual(await open(), []);   // c: one before it, for the oldest of a list may drop out of it (0156)
+  mock.forget(b.chargeId); for (let i = 0; i < 3; i++) { const r = await round(); assert.equal(r.unread, 0, `round ${i + 1}`); assert.deepEqual(await open(), [{ kind: 'not_there', about: b.chargeId, type: 'PAYMENT', ours: 3000 }]); }
   assert.deepEqual(await rowsGone(), [b.chargeId]); assert.deepEqual(await told(), [['not_there', b.ref, 3000]]); assert.equal(await R.state(b), 'confirmed', 'the booking is as it was'); assert.equal(await R.state(c), 'confirmed');
 });
 T('a refund that is gone for good, and the payment it was of is there', async () => {
