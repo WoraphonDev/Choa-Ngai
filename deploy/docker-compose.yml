@@ -33,6 +33,8 @@ services:
   db:
     image: ${POSTGIS_IMAGE:-postgis/postgis:18-3.6}
     restart: unless-stopped
+    # the log says what went wrong and not the row it was at (DETAIL, CONTEXT), which is what people typed
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: chounngang
       POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in deploy/.env}
