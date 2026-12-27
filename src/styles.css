@@ -3132,6 +3132,11 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-mny__no { font-size: 20px; letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }
 .cn-mny__why + p { margin-top: 12px; }
 .cn-adm__row .gk-tag { height: auto; white-space: normal; text-align: start; }
+.cn-refuse { display: grid; gap: 12px; margin: 14px 0 12px; }
+.cn-refuse fieldset { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; }
+.cn-refuse legend { margin-bottom: 4px; font-weight: 700; }
+.cn-refuse__opt { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.cn-refuse__opt input { width: 18px; height: 18px; accent-color: var(--gk-accent); }
 .cn-mny__now:not(:empty) { margin-top: 12px; }
 .cn-mny__now .cn-warnbox { margin: 0; }
 .cn-mny__check { display: block; margin-top: 4px; color: var(--gk-bad-text); font-weight: 700; }

@@ -39,6 +39,35 @@ export function together(items) {
   return [...out.values()];
 }
 const btn = (label, act, o = {}) => C.btn(label, { size: 'sm', attrs: `data-hand="${act}"`, ...o });
+/* ---------- an account that is not taken ---------- */
+const REFUSE = { name: 'ชื่อบัญชีไม่ตรงกับผู้จอง', not_theirs: 'ลูกค้าแจ้งว่าไม่ได้ใส่บัญชีนี้เอง', other: 'อื่นๆ' };
+/** may be sent back: before anything is transferred to it, and with nobody at it */
+const mayRefuse = (g) => !!g.account && !g.account.opened && ['wait', 'approve', 'transfer'].includes(g.state);
+/** what is missing from it, by field */
+export const refuseLacks = ({ why, reason }) => ({ ...(!REFUSE[why] && { why: 'เลือก 1 ข้อ' }), ...(String(reason ?? '').trim().length < 5 && { reason: 'อย่างน้อย 5 ตัวอักษร' }) });
+/** → true when it was sent back, false when they did not. A refusal that is about the list, and not about what they filled in, is thrown */
+const refuseBox = (g) => new Promise((resolve, reject) => {
+  const a = g.account; let did = false, bad = null;
+  modal({ title: 'ไม่รับบัญชีนี้', body: C.raw(`${kv([['บัญชี', whose(a)], ['ผู้จอง', esc(g.bookedName)], [g.items.length > 1 ? 'รายการที่ใช้บัญชีนี้' : 'ยอด', `<b>${g.items.map((x) => satang(x.amount)).join(' + ')}</b>`]])}
+      <form class="cn-refuse" id="cn-refuseform" novalidate><fieldset><legend>เหตุผล</legend>${Object.entries(REFUSE).map(([k, t]) => `<label class="cn-refuse__opt"><input type="radio" name="why" value="${k}"><span>${t}</span></label>`).join('')}<p class="cn-bad" data-lacks="why" role="alert" hidden></p></fieldset>
+      <label class="gk-field"><span>รายละเอียด (อยู่ในประวัติการแก้ไข ลูกค้าไม่เห็นข้อความนี้)</span><textarea class="gk-input" name="reason" rows="2" maxlength="300" placeholder="เช่น โทรถามแล้ว ลูกค้าใส่บัญชีของเพื่อน"></textarea></label><p class="cn-bad" data-lacks="reason" role="alert" hidden></p></form>
+      <p class="cn-muted">ลูกค้าจะได้อีเมลขอบัญชีใหม่ บัญชีใหม่ต้องรอ 24 ชั่วโมงและอนุมัติใหม่</p>`),
+    foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn('ไม่รับบัญชีนี้', { variant: 'primary', type: 'submit', attrs: 'form="cn-refuseform"' })}`),
+    onMount: (box, close) => {
+      const f = box.querySelector('#cn-refuseform'), send = box.querySelector('[form="cn-refuseform"]'), lacks = (l) => box.querySelectorAll('[data-lacks]').forEach((p) => { const t = l[p.dataset.lacks]; p.hidden = !t; p.textContent = t ?? ''; });
+      f.addEventListener('input', () => lacks({}));
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault(); if (send.disabled) return; const x = { why: f.elements.why.value, reason: f.elements.reason.value.trim() }, l = refuseLacks(x); lacks(l); if (Object.keys(l).length) { (l.why ? f.querySelector('[name="why"]') : f.elements.reason).focus(); return; }
+        send.disabled = true; send.classList.add('gk-is-busy');
+        try { await adm(`/money/payout-accounts/${a.id}/refuse`, { method: 'POST', body: x }); did = true; toast('ไม่รับบัญชีนี้แล้ว ลูกค้าจะได้อีเมลขอบัญชีใหม่', { icon: 'check' }); close(); } catch (err) {
+          if (['not_waiting', 'no_account'].includes(err.code)) { bad = { code: 'items_changed' }; close(); } else if (err.code === 'answer_first') { bad = err; close(); }
+          else if (err.code !== 'reauth_cancelled') lacks({ [(err.body?.issues ?? []).some((i) => i.path === 'why') ? 'why' : 'reason']: err.status === 422 ? 'ตรวจช่องนี้อีกครั้ง' : problem(err) });
+        }
+        send.disabled = false; send.classList.remove('gk-is-busy');
+      });
+    },
+    onClose: () => (bad ? reject(bad) : resolve(did)) });
+});
 /** what they are given back for, each once */
 const whyOf = (items) => [...new Set(items.map((x) => because(x.because)).filter(Boolean))].join(' · ');
 /** those of it that are not to be transferred: given back another way, or stopped for a person to check */
@@ -59,8 +88,8 @@ export const groupHTML = (g, d) => {
     ${g.items.length > 1 ? `<p class="cn-muted">รวม ${g.items.length} รายการ: ${g.items.map((x) => satang(x.amount)).join(' + ')} โอนครั้งเดียว</p>` : ''}
     ${g.before ? `<div class="cn-mny__before"><b>ตอบเรื่องบัญชีเดิมก่อน</b><p>${whose(g.before)}</p>${openers(listOf(g.before.opened))}<p>ปุ่ม 3 ปุ่มนี้เป็นของ<b>บัญชีเดิม</b> ตอบแล้วจึงเปิดเลขบัญชีใหม่ได้</p>${answers(true, listOf(g.before.opened))}</div>` : ''}
     ${a ? `<p>${waits ? 'บัญชีใหม่: ' : ''}${whose(a)}</p>` : ''}${a && !a.nameMatch ? warn(`ชื่อบัญชีไม่ตรงกับชื่อผู้จองทุกตัว ผู้จองชื่อ <b>${esc(g.bookedName)}</b> เทียบก่อนอนุมัติ`) : ''}${a?.enteredBy ? `<p class="cn-muted">${esc(a.enteredBy)} ใส่แทนลูกค้า: ${esc(a.enteredReason)}</p>` : ''}
-    ${step}${opened && !waits ? `${stopHTML([g])}${openers(listOf(opened))}${answers(false, listOf(opened))}` : ''}${g.failed.length ? `<p class="cn-muted">${g.failed.map((f) => `${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}`).join('<br>')}</p>` : ''}${acts}
-    ${(g.canEnter || g.canWithdraw) && !waits && !opened ? `<div class="cn-prev__acts">${g.canEnter ? btn('ใส่บัญชีแทนลูกค้า', 'enter') : ''}${g.canWithdraw ? btn('ถอนคำขอ', 'withdraw') : ''}</div>` : ''}</li>`;
+    ${step}${opened && !waits ? `${stopHTML([g])}${openers(listOf(opened))}${answers(false, listOf(opened))}` : ''}${g.refused?.length ? `<p class="cn-muted">${g.refused.map((r) => `ไม่รับบัญชี ${when(r.at)}: ${REFUSE[r.why] ?? 'ไม่ได้บอกเหตุผล'}${r.reason ? ` · ${esc(r.reason)}` : ''}${r.by ? ` (${esc(r.by)})` : ''}`).join('<br>')}</p>` : ''}${g.failed.length ? `<p class="cn-muted">${g.failed.map((f) => `${f.bounced ? 'เงินเด้งกลับ' : 'โอนไม่สำเร็จ'} ${when(f.at)}: ${esc(f.reason)}`).join('<br>')}</p>` : ''}${acts}
+    ${mayRefuse(g) ? `<div class="cn-prev__acts">${btn('ไม่รับบัญชีนี้', 'refuse')}</div>` : ''}${(g.canEnter || g.canWithdraw) && !waits && !opened ? `<div class="cn-prev__acts">${g.canEnter ? btn('ใส่บัญชีแทนลูกค้า', 'enter') : ''}${g.canWithdraw ? btn('ถอนคำขอ', 'withdraw') : ''}</div>` : ''}</li>`;
 };
 
 /* ---------- what the server asks to be sure of (409 confirm_needed): every reason, in words ---------- */
@@ -68,7 +97,7 @@ const TWICE = ['disputed', 'refunded', 'transferred'];
 /** who wrote down that it did not go through, and when: from the openings, or null when it is not there */
 const whoFailed = async (account, sends) => { try { const { items } = await adm('/money/transfers?opened=1'); return items.filter((x) => x.account.id === account && sends.includes(x.send) && x.outcome === 'failed' && x.endedAt).sort((a, b) => new Date(b.endedAt) - new Date(a.endedAt))[0] ?? null; } catch { return null; } };
 /** said in red with words of their own, and not as one that they may have twice: the words are the server's (TRANSFER_WHY), or these until it has them */
-const RED = { not_received: '' };
+const RED = { not_received: '', account_refused: 'บัญชีนี้ทีมงานไม่รับไปแล้ว', slip_used: 'สลิปไฟล์นี้เคยใช้กับการโอนอื่น' };
 const wordOf = (w) => TRANSFER_WHY[w] || RED[w] || '';
 /** what is asked: every reason once. The money may have gone twice, and what stands in red on its own, are both said when both are so */
 export const sureHTML = (why, failed = null) => {
@@ -221,6 +250,7 @@ async function act(kind, g, d, old, anchor, page) {
   const open = g.outcome ? [] : old ? listOf(g.before.opened) : Array.isArray(g.by) && g.opened ? g.by : listOf(g.account?.opened); let seen = null;
   if (ASKED[kind] && open.length && !open.some((o) => o.mine)) { seen = await askFor(kind, open); if (!seen) return false; }
   if (kind === 'done') return doneBox(g.items, account, seen);
+  if (kind === 'refuse') return refuseBox(g);
   if (kind === 'withdraw') return withdraw({ ...g.items[0], id: g.send }, true);
   if (kind === 'enter') { openPayout({ id: g.ref, guest: { first: g.bookedName, last: '' }, payout: { amount: sum(g.items) / 100, account: null } }, anchor, async () => { document.dispatchEvent(new CustomEvent('cn-hand')); }, { to: `/admin/money/transfers/${g.send}/account`, why: 'รู้ได้อย่างไรว่าเป็นลูกค้าคนนี้', accept: 'ลูกค้ายอมรับให้คืนเงินเข้าบัญชีนี้แทนช่องทางที่จ่าย' }); return false; }
   return say(kind, g.items, account, null, seen);

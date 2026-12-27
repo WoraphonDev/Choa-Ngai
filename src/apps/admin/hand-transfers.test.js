@@ -10,7 +10,7 @@ const PAGE = `
   globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
   globalThis.location = new URL('http://localhost/?data=local');
-  const { askedSay, asking, groupHTML, openedAs, stoppedHTML, sureHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
+  const { askedSay, asking, groupHTML, openedAs, refuseLacks, stoppedHTML, sureHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
   const T = '2026-12-01T03:05:00Z', acc = (id = 'a1', o = {}) => ({ id, name: 'สมชาย ใจดี', bank: 'กสิกรไทย', last4: '1234', nameMatch: true, readyAt: T, opened: null, ...o }), by = (name, o = {}) => ({ by: name, at: T, mine: false, ...o });
   const x = (send, o = {}) => ({ send, state: 'transfer', amount: 3000, ref: '1234.567.890', shop: 'ร้าน', since: T, askedSteps: [], bookedName: 'สมชาย ใจดี', account: acc(), before: null, by: [], mine: false, failed: [], ...o }), d = { owner: { set: true, me: false }, from: null };
   const row = (send, o = {}) => ({ send, ref: '1234.567.890', shop: 'ร้าน', amount: 3000, account: acc(), opened: by('นภา'), outcome: null, endedBy: null, endedAt: null, reason: null, state: 'transfer', ...o }), one = (o) => together([x('s1', o)]).map((g) => groupHTML(g, d)).join('');
@@ -27,7 +27,9 @@ const PAGE = `
     retry: await asked([noAnswer, number], async (a, answer) => { a.press(); await answer(); a.press(); await answer(); }), busy: await asked([err('being_transferred', 409), noAnswer, number], async (a, answer) => { for (let i = 0; i < 3; i++) { a.press(); await answer(); } }), stopped: await asked([stopped('disputed')], async (a, answer) => { a.press(); await answer(); }),
     unsure: await asked([gone], async (a, answer) => { a.press(); await answer(); }), empty: await asked([{ odd: true }], async (a, answer) => { a.press(); await answer(); }), other: await asked([err('open_after_yes', 409)], async (a, answer) => { a.press(); await answer(); }), quiet: await asked([err('reauth_cancelled', 403), number], async (a, answer) => { a.press(); await answer(); a.press(); await answer(); }) };
   const two = [by('นภา'), by('ชัย')], out = {
-    sure: Object.fromEntries([['twice', ['refunded']], ['own', ['not_received']], ['both', ['transferred', 'not_received', 'account_changed']], ['plain', ['account_changed']], ['new', ['brand_new']]].map(([k, w]) => [k, sureHTML(w)])),
+    sure: Object.fromEntries([['twice', ['refunded']], ['own', ['not_received']], ['both', ['transferred', 'not_received', 'account_changed']], ['plain', ['account_changed']], ['new', ['brand_new']], ['refused', ['account_refused']], ['slip', ['slip_used']], ['slipTwice', ['slip_used', 'refunded']]].map(([k, w]) => [k, sureHTML(w)])),
+    refuse: { ...Object.fromEntries(['account', 'wait', 'approve', 'transfer', 'held'].map((state) => [state, one({ state, ...(state === 'account' && { account: null }) })])), open: one({ account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }) }, was: one({ state: 'account', account: null, refused: [{ at: T, why: 'name', reason: 'ชื่อเพื่อน', by: 'นภา' }, { at: T, why: 'new_code', reason: null, by: null }] }),
+    lacks: [{}, { why: 'name', reason: ' 1234 ' }, { reason: 'ห้าตัว ขึ้นไป' }, { why: 'x', reason: 'ห้าตัว ขึ้นไป' }, { why: 'other', reason: 'ห้าตัว ขึ้นไป' }].map((x) => Object.keys(refuseLacks(x))),
     plays, as: [err('http_502', 502), err('http_504', 504), err('busy', 503), {}].map(openedAs), why: Object.fromEntries(['disputed', 'mismatch', 'not_received', 'brand_new_code'].map((w) => [w, stoppedHTML(stopped(w), false)])), many: stoppedHTML(stopped('disputed', 'brand_new_code'), true),
     both: await both({ opened: two, why: ['refunded'] }), known: await both({ opened: two, seen: [two[1], { ...two[0], mine: false, others: [] }] }), more: await both({ opened: two, seen: [by('นภา')] }), again: await both({ opened: two, seen: two.map((o) => ({ ...o, at: '2026-12-01T03:06:00Z' })) }), later: await both({ opened: [by('นภา')], why: ['refunded'], later: two }), no: await both({ opened: two, ask: () => null }), unsure: await both({ opened: two, why: ['refunded'], sure: () => null }),
     other: await sendAsked(async () => { throw { code: 'items_changed' }; }, { ask: () => 1, sure: () => 1 }).catch((e) => e.code),
@@ -49,12 +51,12 @@ const ANSWERS = ['done', 'failed', 'not-sent'];
 
 test('one transfer is of one account, at one step', () => { assert.deepEqual(at.two, [['s1', 's2'], ['s3'], ['s4']]); assert.match(text(at.reasons), /ยกเลิกการจอง · คืนส่วนต่างเพราะเปลี่ยนวัน ย้ายมา/, 'what each is given back for, once'); });
 test('approved in full: its number may be opened; opened, the three answers are there, and who has it open is said', () => {
-  assert.deepEqual(presses(at.ready), ['open']); assert.deepEqual(presses(at.theirs), [...ANSWERS, 'open']); assert.match(text(at.theirs), /นภาเปิดเลขไปโอนเมื่อ .* ยังไม่ได้บอกผล.*นับแทนทุกคนที่เปิดไว้/);
+  assert.deepEqual(presses(at.ready), ['open', 'refuse']); assert.deepEqual(presses(at.theirs), [...ANSWERS, 'open']); assert.match(text(at.theirs), /นภาเปิดเลขไปโอนเมื่อ .* ยังไม่ได้บอกผล.*นับแทนทุกคนที่เปิดไว้/);
   assert.match(text(at.mine), /คุณเปิดเลขไปโอน.*นภาเปิดเลขไปโอน.*อย่าโอนซ้ำ.*นับเฉพาะของคุณ/);
 });
-test('an account from before with no word yet: its own three answers, and the new one is not opened', () => { assert.deepEqual(presses(at.old), ANSWERS); assert.match(at.old, /data-of="before"/); assert.match(text(at.old), /ตอบเรื่องบัญชีเดิมก่อน.*9999.*บัญชีเดิม.*บัญชีใหม่: .*1234/); });
-test('who gave the account for the traveller does not approve it: said, with no button', () => { assert.deepEqual(presses(at.entered), []); assert.match(text(at.entered), /ต้องให้ admin คนอื่นอนุมัติ/); assert.deepEqual(presses(at.approve), ['approve']); });
-test('outside the rules: may be called off, but not while its number is open', () => { assert.deepEqual(presses(at.off), ['open', 'withdraw']); assert.ok(!presses(at.offOpen).includes('withdraw')); });
+test('an account from before with no word yet: its own three answers, and the new one is not opened', () => { assert.deepEqual(presses(at.old), [...ANSWERS, 'refuse']); assert.match(at.old, /data-of="before"/); assert.match(text(at.old), /ตอบเรื่องบัญชีเดิมก่อน.*9999.*บัญชีเดิม.*บัญชีใหม่: .*1234/); });
+test('who gave the account for the traveller does not approve it: said, with no button', () => { assert.deepEqual(presses(at.entered), ['refuse']); assert.match(text(at.entered), /ต้องให้ admin คนอื่นอนุมัติ/); assert.deepEqual(presses(at.approve), ['approve', 'refuse']); });
+test('outside the rules: may be called off, but not while its number is open', () => { assert.deepEqual(presses(at.off), ['open', 'refuse', 'withdraw']); assert.ok(!presses(at.offOpen).includes('withdraw')); });
 test('those with no word yet: one card for an account, each refund and each person once', () => {
   assert.deepEqual(at.waits.map((g) => [g.sends, g.who]), [[['s1', 's2'], ['ฉัน', 'นภา']], [['s3'], ['นภา']]]); assert.match(text(at.waits[0].html), /฿50 2 รายการ/); for (const g of at.waits) assert.deepEqual(presses(g.html), ANSWERS);
 });
@@ -97,4 +99,12 @@ test('what has changed: that they may have it twice is in red, and so is what th
 });
 test('stopped for a person to check, and somebody has its number open: not to be transferred yet, in both lists; with nobody at it, nothing is said of that', () => {
   const YET = /^ ?อย่าเพิ่งโอน รายการนี้หยุดรอคนตรวจ ถ้าโอนไปแล้ว ให้บันทึกว่าโอนแล้ว/; for (const h of [at.heldOpen, at.states.held]) { assert.equal(red(h).length, 1); assert.match(red(h)[0], YET); } for (const h of [at.held, at.theirs, at.ready]) assert.doesNotMatch(text(h), /อย่าเพิ่งโอน/); for (const k of ['refunded', 'refunding']) assert.doesNotMatch(text(at.states[k]), /อย่าเพิ่งโอน/);
+});
+test('an account may be sent back while it waits, is to be approved or is to be transferred, and nobody has it open; the button does not stand out', () => {
+  for (const [k, h] of Object.entries(at.refuse)) assert.equal(presses(h).includes('refuse'), ['wait', 'approve', 'transfer'].includes(k), k); assert.doesNotMatch(at.refuse.wait.match(/<button[^>]*data-hand="refuse"[^>]*>/)[0], /gk-btn--(primary|danger)/);
+});
+test('sent back with one why and five letters at the least', () => assert.deepEqual(at.lacks, [['why', 'reason'], ['reason'], ['why'], ['why'], []]));
+test('on the card: each account that was not taken, when, why and by whom; a why that the page does not know is never shown as a code', () => { const t = text(at.was); assert.match(t, /ไม่รับบัญชี .+: ชื่อบัญชีไม่ตรงกับผู้จอง · ชื่อเพื่อน \(นภา\)/); assert.equal(t.match(/ไม่รับบัญชี /g).length, 2); assert.doesNotMatch(t, /new_code|null|undefined/); });
+test('not taken any more, or a slip that was used: in red with words of their own, beside that they may have it twice when that is so too', () => {
+  assert.match(red(at.sure.refused).join(), /ไม่รับ/); assert.match(red(at.sure.slip).join(), /สลิปไฟล์นี้เคยใช้กับการโอนอื่น/); for (const k of ['refused', 'slip']) { assert.equal(red(at.sure[k]).length, 1); assert.doesNotMatch(text(at.sure[k]), /สองครั้ง/); } assert.equal(red(at.sure.slipTwice).length, 2); assert.match(red(at.sure.slipTwice).join(), /สองครั้ง/);
 });
