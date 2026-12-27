@@ -123,6 +123,10 @@ describe('deploy/trial-data.sh', { skip: !url && 'set DATABASE_URL' }, () => {
     assert.equal(ask("select count(*) from shop.shops where name_th not like '%(ทดลอง)' or name_en not like '%(Test)'"), '0'); assert.equal(ask('select count(*) from core.platform_staff'), '0'); assert.equal(ask("select count(*) from core.users where email !~ '@example\\.com$'"), '0');
     const phones = ask('select phone from shop.shops union select phone from core.users union select phone from shop.applications union select phone from booking.booking_guests').split('\n').filter(Boolean); assert.ok(phones.length > 20); for (const p of phones) assert.match(p, /^(\+661|01)\d+$/);
   });
+  test('and then the command of the opening day, as the guide has it: looked at first, then every shop at 0%, and the bookings as they were', () => {
+    const run = (...args) => spawnSync('sh', [join(ROOT, 'deploy/launch-commission.sh'), ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, DATABASE_OWNER_URL: owner + NAME, PGOPTIONS: '-c client_min_messages=error' } }), rates = () => ask('select distinct commission_rate::float8 from shop.shops order by 1'), booked = ask('select md5(string_agg(id::text || commission_rate, chr(44) order by id)) from booking.bookings'), was = rates();
+    assert.notEqual(was, '0'); let r = run(); assert.equal(r.status, 0, r.stderr); assert.equal(rates(), was, 'nothing is kept of a rehearsal'); r = run('--apply'); assert.equal(r.status, 0, r.stderr); assert.equal(rates(), '0'); assert.equal(ask('select md5(string_agg(id::text || commission_rate, chr(44) order by id)) from booking.bookings'), booked); assert.notEqual(run('--apply').status, 0, 'once');
+  });
 });
 
 /* ---------- Caddy ---------- */
