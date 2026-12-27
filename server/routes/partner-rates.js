@@ -36,8 +36,8 @@ export function ratesRoutes(r, { asShop, audit, manager }) {
       tx`select f.id, m.code as model, m.name, f.units, f.base_price_per_day as base_price, f.is_on_sale as on_sale
          from shop.fleet_lines f join catalog.bike_models m on m.id = f.bike_model_id
          where f.shop_id = ${sid} and f.archived_at is null order by f.base_price_per_day, m.name`,
-      tx`select fleet_line_id, day::text as day, price_per_day, stop_sell, min_rental_days, (units_total - units_sold - units_blocked)::int as left
-         from shop.inventory_days where shop_id = ${sid} and day between ${q.from}::date and ${q.to}::date and archived_at is null`,
+      tx`select fleet_line_id, day::text as day, price_per_day, stop_sell, min_rental_days, shop.units_free(i) as left
+         from shop.inventory_days i where shop_id = ${sid} and day between ${q.from}::date and ${q.to}::date and archived_at is null`,
       hoursOf(tx, [sid]),
     ]);
     const h = hours.get(sid), days = daysBetween(q.from, q.to);

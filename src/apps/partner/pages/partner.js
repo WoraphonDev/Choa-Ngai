@@ -28,6 +28,7 @@ import { errorText } from '../../../error-words.js';
 import { linkTo } from '../../shell.js';
 import { thaiClock, thaiDay } from '../../../thai-time.js';
 import { vatDue } from '../../../shop-share.js';
+import { lateWalkIns, mountWalkIns, openWalkIn, walkInBars, walkInButton, walkInLegend, walkInsHTML, walkInsKey } from '../walk-ins.js';
 
 const shop = () => store.shop(MY_SHOP);
 
@@ -65,16 +66,15 @@ const asksHTML = (list) => (list?.length ? `<section class="cn-over" data-rise d
 /** left open all day, the overview asks again each minute, and draws itself again only when who waits has changed */
 function keepAsks(app) {
   let timer = 0, gone = false;
-  const asking = () => store.partnerOverview()?.extensionsWaiting ?? [], key = () => JSON.stringify(asking().map((x) => [x.refNo, x.answerBy, x.days])), was = key();
+  const asking = () => store.partnerOverview()?.extensionsWaiting ?? [], key = () => JSON.stringify(asking().map((x) => [x.refNo, x.answerBy, x.days])) + walkInsKey(), was = key();
   const look = async () => {
     if (gone) return;
     clearTimeout(timer);
-    if (document.visibilityState === 'visible') await store.syncOverview();
+    if (document.visibilityState === 'visible') await Promise.all([store.syncOverview(), store.syncWalkIns()]);
     if (gone) return;
     if (key() !== was) {   // and the bookings themselves, loaded before they asked: the page a row opens has the answer buttons
       await Promise.all(asking().map((x) => store.shopBooking(x.refNo).catch(() => null)));
-      if (!gone) app.refresh();
-      return;
+      if (!gone && !document.querySelector('.gk-modal')) { app.refresh(); app.refreshCounts(); return; }   // not under a form somebody is filling in
     }
     clearTimeout(timer);   // another look may have set one while this one was asking
     timer = setTimeout(look, 60_000);
@@ -85,7 +85,7 @@ function keepAsks(app) {
 }
 
 const overview = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : !rate() ? T('ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `<a class="gk-btn" href="${linkTo('customer', `search/${MY_SHOP}`)}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: shop().name, sub: rate() == null ? T('ภาพรวมร้านของคุณบน {brand}', { brand: BRAND }) : !rate() ? T('ภาพรวมร้านของคุณบน {brand} · ไม่มีค่าคอมมิชชัน', { brand: BRAND }) : T('ภาพรวมร้านของคุณบน {brand} · ค่าคอมมิชชัน {pct}% เฉพาะการจองผ่านแพลตฟอร์ม', { brand: BRAND, pct: Math.round(rate() * 100) }), actions: `${walkInButton()}<a class="gk-btn" href="${linkTo('customer', `search/${MY_SHOP}`)}">${icon('eye')}<span>${T('ดูหน้าร้านแบบลูกค้า')}</span></a>` }),
   body: () => {
     const s = shop(), t = today(), res = reservations();
     /* on the API the server counts every booking (not only the ones loaded here), by pick-up day in the last 30 days */
@@ -102,7 +102,7 @@ const overview = {
     const soon = ov?.soon ? ov.soon.map(fromServer) : res.filter((r) => r.start > t).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
     const over = store.overbookings(), told = over.filter((b) => b.overbooking?.cannotSupply), pms = over.length > told.length;   // told: the shop said it has no bike and the traveller is choosing (0093)
     return `
-    ${asksHTML(ov?.extensionsWaiting)}${over.length ? `<section class="cn-over" data-rise role="alert">
+    ${walkInsHTML()}${asksHTML(ov?.extensionsWaiting)}${over.length ? `<section class="cn-over" data-rise role="alert">
       <div class="cn-over__head">${icon('alert')}<span><b>${pms ? T('จองซ้อน {n} รายการ ต้องจัดการ', { n: over.length }) : T('จัดรถให้ไม่ได้ {n} รายการ', { n: over.length })}</b><small>${!pms ? T('แจ้งลูกค้าแล้วว่าจัดรถให้ไม่ได้ รอลูกค้าย้ายร้านหรือยกเลิก ถ้าจัดรถให้ได้แล้ว ถอนได้ก่อนลูกค้าเลือก') : T('การจองเหล่านี้ยืนยันกับลูกค้าแล้ว แต่ระบบหลังร้าน (PMS) ไม่มีรถว่างให้ หารถให้ลูกค้าแล้วกด "จัดรถทดแทนแล้ว" หรือยกเลิกและแจ้งลูกค้า ภายในเวลาที่กำหนด ถ้าเกินเวลา ลูกค้ายกเลิกฟรีหรือย้ายไปร้านอื่นได้ และทีมงานจะโทรหาร้าน')}</small></span></div>
       ${over.map((b) => `<div class="cn-over__row"><span><a href="#/bookings/${b.id}"><b>${esc(riderName(b))}</b></a><small>${T('การจอง {id}', { id: esc(b.id) })} · ${dShort(b.from)} – ${dShort(b.to)} · ${T('โทร {phone}', { phone: esc(b.guest.phone) })}</small>
           <small class="cn-over__miss">${b.overbooking?.cannotSupply ? T('เหตุผลที่แจ้ง: {reason}', { reason: esc(b.supplyReason) }) : T('ขาด: {list}', { list: (b.pmsShort || []).map((x) => `${esc(MODELS[x.model]?.name ?? x.model)} ${bikesText(x.qty)}`).join(', ') })}</small>
@@ -148,14 +148,15 @@ const overview = {
       /* walk-in rentals are not recorded anywhere: only the bookings, never a made-up second line */
       series: [{ name: T('ผ่าน {brand}', { brand: BRAND }), data: sum('ota'), tone: 'accent' }],
     });
-    const stop = store.remote ? keepAsks(app) : null;
-    return () => { stop?.(); chart?.destroy?.(); };
+    const stop = store.remote ? keepAsks(app) : null, off = mountWalkIns(app);
+    return () => { stop?.(); off(); chart?.destroy?.(); };
   },
 };
 
+let linked = null;
 const calendar = {
-  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ปฏิทินรถ'), sub: T('รถทุกคันกับการจองของแต่ละวัน กดแถบเพื่อเปิดการจองนั้น') }),
-  body: () => `<div class="gk-card cn-cal" data-rise><div id="cn-timeline"></div></div>
+  head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('ปฏิทินรถ'), sub: T('รถทุกคันกับการจองของแต่ละวัน กดแถบเพื่อเปิดการจองนั้น'), actions: walkInButton() }),
+  body: () => `${walkInLegend()}<div class="gk-card cn-cal" data-rise><div id="cn-timeline"></div></div>
     <p class="cn-muted cn-cal__note">${icon('info')} ${store.remote ? T('กำลังโหลด') : T('วันที่มีแถบคือวันที่รถไม่ว่าง ระบบจะไม่ขายรถคันนั้นซ้ำ · ข้อมูลตัวอย่าง')}</p>`,
   mount(el, sub, app) {
     /* a bar one day wide shows only a letter or two of the name on a phone: hovering or pressing shows the whole of it
@@ -164,6 +165,9 @@ const calendar = {
     const tips = () => box.querySelectorAll('.gk-tl__bar[aria-label]').forEach((b) => { if (b.title !== b.getAttribute('aria-label')) b.title = b.getAttribute('aria-label'); });
     new MutationObserver(tips).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });   // gone with the page's own element
 
+    const stop = mountWalkIns(app), off = () => { stop(); if (!location.hash.startsWith('#/calendar/')) linked = null; };
+    if (sub && store.remote && linked !== sub) openWalkIn(sub, null, app);   // the bell's link: opened once, not again when the page draws itself anew
+    linked = sub || null;
     if (store.remote) {   // on the API: each bike of the shop's PMS with its closed days and our bookings on it (when it is connected)
       let tl = null, gone = false;
       const from = iso(addDays(today(), -3)), to = iso(addDays(today(), 40));
@@ -188,10 +192,10 @@ const calendar = {
           onOpen: (item) => { const x = r.reservations.find((y) => `res-${y.unitId}-${y.refNo}` === item.id); if (x) app.go(`bookings/${x.refNo}`); else toast(T('วันที่ PMS ปิดไว้ แก้ที่ระบบของร้าน'), { icon: 'info' }); },
         });
       }).catch(() => { if (!gone) bikeTimeline(el, app).then((x) => { if (gone) x?.destroy?.(); else tl = x; }); });
-      return () => { gone = true; tl?.destroy?.(); };
+      return () => { gone = true; off(); tl?.destroy?.(); };
     }
     const tl = sampleTimeline(el, app);
-    return () => tl?.destroy?.();
+    return () => { off(); tl?.destroy?.(); };
   },
 };
 
@@ -230,6 +234,15 @@ function holdBars(rows, items) {
   }));
   return out;
 }
+/** two bars never lie on each other while a bike of the model has room: a bike that is out keeps its own row, the others stay where they are if they can */
+function settle(rows, bars) {
+  const out = [], free = (row, b) => !out.some((x) => x.row === row && x.start < b.end && b.start < x.end);
+  for (const b of [...bars].sort((a, c) => (c.fixed ? 1 : 0) - (a.fixed ? 1 : 0))) {
+    const mine = rows.filter((r) => r.id.startsWith(`${b.model}#`)).map((r) => r.id);
+    out.push({ ...b, row: b.fixed && b.row ? b.row : [b.row, ...mine].find((r) => r && free(r, b)) ?? b.row ?? mine[0] });
+  }
+  return out;
+}
 /** the shop's bikes by model, with its bookings (and, in the demo, sample reservations) */
 function sampleTimeline(el, app, bikes = null) {
     const s = shop(), res = reservations();
@@ -240,18 +253,26 @@ function sampleTimeline(el, app, bikes = null) {
     };
     const rows = s.fleet.flatMap((l, i) => Array.from({ length: Math.max(l.units, bikes ? bikes.filter((b) => b.model === l.model).length : 0) }, (_, u) => ({ id: rowId(l.model, u + 1), label: label(l, i, u), sub: MODELS[l.model]?.name ?? l.model })));
     /* a booking's days and bike change on the booking itself, not by dragging */
-    const bars = res.map((r) => ({ id: r.id, row: r.row, start: r.start, end: r.end, label: r.guest, status: r.status, edit: false, booking: r.booking }));
+    const web = res.map((r) => ({ id: r.id, model: r.model, row: r.row, start: r.start, end: r.end, label: r.guest, status: r.status, edit: false, booking: r.booking }));
+    const late = lateWalkIns(), clash = new Set(late.flatMap((w) => (w.clash?.bookings ?? []).map((b) => b.refNo)));
+    web.forEach((b) => { if (clash.has(b.booking)) { b.id = `clash-${b.id}`; b.note = T('รถยังไม่คืน'); } });
+    const bikeRow = (model, bikeId) => { const i = bikeId ? (bikes ?? []).filter((b) => b.model === model).findIndex((b) => b.id === bikeId) : -1; return i < 0 ? null : rowId(model, i + 1); };
+    const bars = settle(rows, [...walkInBars(bikeRow), ...web]);
+    /* a bike that is late comes first, with the days it was due in sight */
+    const on = new Set(bars.filter((b) => b.id.startsWith('wl-')).map((b) => b.row));
+    if (on.size) rows.sort((a, b) => on.has(b.id) - on.has(a.id));
     let holds = holdBars(rows, bars);
     const key = () => holds.map((x) => `${x.id}|${x.row}|${x.start}|${x.end}|${x.label}|${x.hold.expiresAt}`).join();
-    const tl = C.timeline(el.querySelector('#cn-timeline'), {
-      rows, days: 14, title: T('ปฏิทินรถ'), locale: LOCALE,
-      sub: (item, n) => (item.hold ? `${T('ถึง {time} น.', { time: thaiClock(item.hold.expiresAt) })} · ${daysText(n)}` : daysText(n)),
+    const box = el.querySelector('#cn-timeline'), tl = C.timeline(box, {
+      rows, days: 14, ...(on.size ? { from: iso(addDays(today(), -2)) } : {}), title: T('ปฏิทินรถ'), locale: LOCALE,
+      sub: (item, n) => (item.note ? item.note : item.hold ? `${T('ถึง {time} น.', { time: thaiClock(item.hold.expiresAt) })} · ${daysText(n)}` : daysText(n)),
       items: [...bars, ...holds],
       onChange: (item) => toast(T('ย้ายการจองของ {name} แล้ว', { name: item.label }), { icon: 'calendar' }),
       onOpen: (item) => {
         const h = holds.find((x) => x.id === item.id)?.hold;
         if (h) { toast(`${h.name} · ${h.bikes.map((x) => `${x.quantity} × ${x.modelName}`).join(', ')} · ${dShort(h.from)} ${thaiClock(h.pickAt)} – ${dShort(h.to)} ${thaiClock(h.returnAt)} · ${T('รอลูกค้าจ่าย ถึง {time} น.', { time: thaiClock(h.expiresAt) })}${h.partOf ? ` · ${T('ต่อจากการจอง {id}', { id: h.partOf })}` : ''}`, { icon: 'clock' }); return; }
-        const r = res.find((x) => x.id === item.id); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
+        const w = bars.find((x) => x.id === item.id)?.walkIn; if (w) { openWalkIn(w, box.querySelector(`[data-id="${CSS.escape(item.id)}"]`), app); return; }
+        const r = res.find((x) => x.id === item.id.replace(/^clash-/, '')); if (r?.booking) { app.go(`bookings/${r.booking}`); return; } if (r) toast(`${r.guest} · ${MODELS[r.model]?.name ?? r.model} · ${dShort(r.start)} – ${dShort(r.end)} · ${baht(r.total)}`, { icon: 'info' }); },
     });
     if (tl) tl.setHolds = () => { const was = key(); holds = holdBars(rows, bars); if (key() !== was) tl.setItems([...bars, ...holds]); };
     return tl;

@@ -151,6 +151,27 @@ T('what another admin approved before a way was added still counts, and is asked
   const [s] = await waiting(); await R.past((tx) => tx`update pay.fee_refund_sends set status = 'planned', stop_reason = 'failed_three', queued_at = null where id = ${s.id}`); const again = await (await B.byKey(two)).post(`/admin/money/sends/${s.id}/retry`, { reason: WHY }); assert.deepEqual([again.status, again.json.status], [200, 'needs_approval'], again.text); assert.equal(await count(again.json.send), 0);
   await aged(p, 24.1, true); const c = await late(), now = await (await B.byKey(two)).post(`/admin/money/bookings/${c.ref}/refund`, { amount: 3000, reason: WHY }); assert.equal(await count(now.json.sends[0].id), 1, 'a day old: the first of the two');
 });
+T('a yes of another admin counts while what was written down with it still stands; else it is given again, and is one yes', async () => {
+  const p = await admin(), q = await admin(), r = await admin(), [x, y, z] = await waiting(3), shown = async (u, s) => (await (await B.byKey(u.key)).call('/admin/approvals')).json.items.find((i) => i.id === s.id); await yes(await B.byKey(p.key), [x, y, z]); await yes(await B.byKey(q.key), [z]); await w.set('money.send_on', false); assert.equal((await yes(await B.byKey(q.key), [y])).json.items[0].status, 'ready'); assert.deepEqual([(await shown(q, x)).by.length, (await shown(p, x)).mine], [1, true]);
+  const since = async () => (await R.one(w.owner`select admin_since as t from core.platform_staff where user_id = ${p.id}`)).t.getTime(), was = await since(), n = sh('make-admin.sh', '--reset', p.email); assert.equal(n.status, 0, n.stderr); assert.equal(await since(), was, 'as long an admin as before'); await w.set('money.send_on', true); for (const s of [x, y, z]) assert.equal(await out(s), 0);
+  for (const s of [x, y, z]) assert.equal(await state(s), 'needs_approval'); assert.deepEqual([(await shown(q, x)).by.length, (await shown(q, y)).by.length], [0, 1], 'the other’s yes stands');
+  assert.equal((await yes(await B.byKey(q.key), [x])).json.items[0].status, 'needs_approval', 'one of the two is missing again'); assert.equal(await out(x), 0);
+  /* past the API, with nothing set up again */
+  const direct = (u, s) => db.begin(async (tx) => { await tx`select set_config('app.user_id', ${u.id}, true)`; return tx`select pay.approve_refund(${s.id})`; }); await assert.rejects(direct(p, x), /approver_waits/);
+  const b = B.browser(); await B.byCode(b, p); assert.equal((await b.post('/auth/staff-setup/code', { code: n.stdout.match(/\w{4}-\w{4}-\w{4}/)[0] })).status, 200); p.key = await B.addKey(b); assert.equal((await yes(await B.byKey(p.key), [x])).code, 'approver_waits'); assert.equal((await shown(p, x)).mine, false); assert.ok(hoursTo(await until(p)) > 23.9);
+  await aged(p, 25); assert.equal(await until(p), null);
+  const again = Object.fromEntries((await yes(await B.byKey(p.key), [x, y])).json.items.map((i) => [i.id, i.status])); assert.deepEqual(again, { [x.id]: 'ready', [y.id]: 'ready' }); for (const s of [x, y]) assert.equal(await out(s), 3000);
+  /* one person is one yes, however often */
+  assert.equal((await yes(await B.byKey(p.key), [z])).json.items[0].status, 'ready'); const [t] = await waiting(); await yes(await B.byKey(p.key), [t]); const clear = () => w.owner`select core.make_admin_on_server(${p.email}, true)`; await clear(); await R.past((tx) => tx`update core.platform_staff set sign_in_ready_at = now() where user_id = ${p.id}`); await aged(p, 25); await direct(p, t); assert.equal((await w.owner`select 1 from pay.fee_refund_approvals where send_id = ${t.id} and user_id = ${p.id}`).length, 2, 'both are kept'); await assert.rejects(direct(p, t), /already_approved/); assert.equal(await state(t), 'needs_approval'); assert.equal((await shown(q, t)).by.length, 1); assert.equal(await out(t), 0); assert.equal((await yes(await B.byKey(r.key), [t])).json.items[0].status, 'ready'); assert.equal(await out(t), 3000);
+});
+T('approvals asked again as the money goes, many times at once: it goes out once, or not at all and waits for approval again', async () => {
+  const p = await admin(), q = await admin(), list = await waiting(16), direct = (u, s) => db.begin(async (tx) => { await tx`select set_config('app.user_id', ${u.id}, true)`; await tx`select pay.approve_refund(${s.id})`; }); let went = 0;
+  for (const s of list) {
+    await R.past((tx) => tx`update core.platform_staff set ways_cleared_at = null, sign_in_ready_at = now() where user_id = ${p.id}`); await aged(p, 48, true); await w.set('money.send_on', false); await direct(p, s); await direct(q, s); assert.equal(await state(s), 'ready'); await w.set('money.send_on', true);
+    await Promise.all([R.run(s.b), R.runnerWith().runOnce(), w.owner`select core.make_admin_on_server(${p.email}, true)`]); await R.run(s.b); const n = await R.out(s.b.chargeId); assert.ok([0, 3000].includes(n), String(n)); if (n) went++; else assert.equal(await state(s), 'needs_approval'); assert.equal(R.asked(s.b).length, n ? 1 : 0);
+  }
+  assert.ok(went <= list.length);
+});
 T('no role of the site or the back office writes when a way was added', async () => {
   const o = await owner(); for (const on of [db, w.worker, w.sql]) { await assert.rejects(on`update core.newest_ways set added_at = now() - interval '3 days' where user_id = ${o.id}`, /permission denied/); await assert.rejects(on`delete from core.newest_ways`, /permission denied/); } await assert.rejects(w.sql`select 1 from core.newest_ways`, /permission denied/);
 });

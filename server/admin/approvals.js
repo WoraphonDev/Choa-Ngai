@@ -1,6 +1,9 @@
 /* Letting money out that the system will not send by itself (KickRent spec 3.13, 3.15; 0123): the owner alone, or two other admins. The database
    decides who counts, and it is asked again just before the money goes (pay.begin_refund).
-     GET  /approvals                              → { owner: { set, me }, from, need, items: [{ id, amount, reason, since, ref, shop, by: [{ name, at }], mine }] }
+     GET  /approvals                              → { owner: { set, me }, from, need, items: [{ id, amount, reason, needs, since, ref, shop, by: [{ name, at }], mine, asked: { by, reason }, mayPayTwice, canWithdraw }], more }
+                                                    ?limit= the oldest first, 200 unless more are asked for; more: how many are left out
+                                                    needs: why a person has to (null: over the day's cap) · asked: who decided on it, and why
+                                                    mayPayTwice: the provider still showed the customer's dispute when it was decided on
      POST /approvals        { items, reason }     an admin who is not the owner says yes → { items: [{ id, status }] }: ready once two have
      POST /approvals/ask    { items }             the owner, with what they see on the page → { ask, expiresAt, total, count }. Nothing is let out yet:
      POST /approvals/alone  { ask, reason }       after signing in anew with a passkey or the app, by that very sign-in, once → { count }
@@ -13,6 +16,7 @@ import { z } from 'zod';
 import { again } from '../lib/db-again.js';
 import { fail } from '../lib/errors.js';
 import { body, parse, uuid } from '../lib/http.js';
+import { limitOf } from './refunds.js';
 import { PROOF, STRONG, tokenOf } from './session.js';
 
 /** a way in that the back office takes and that approves nothing. (The others it does not take at all, but on a test machine: session.js) */
@@ -23,16 +27,17 @@ const items = z.array(z.object({ id: uuid, amount: z.number().int().min(1), acco
 export function mountApprovals(r, { db, as: once, adminOnly, adminRisky, secret }) {
   const as = (...a) => again(() => once(...a));
   r.get('/approvals', (c) => {
-    adminOnly(c);
+    adminOnly(c); const { limit } = parse(z.object({ limit: limitOf }), c.req.query());
     return as(db, c, async (tx) => {
-      const [o] = await tx`select user_id from core.owner_now()`, me = o?.userId === c.get('userId'), [{ from }] = await tx`select core.approves_from(${c.get('userId')}) as "from"`;
-      const rows = await tx`select s.id, s.amount, s.reason, s.queued_at as since, s.stop_reason is not null as stopped, b.ref_no as ref, sh.name_th as shop,
+      const [o] = await tx`select user_id from core.owner_now()`, isOwner = o?.userId === c.get('userId'), [{ from }] = await tx`select core.approves_from(${c.get('userId')}) as "from"`;
+      const rows = await tx`select count(*) over ()::int as n, s.id, s.amount, s.reason, s.queued_at as since, s.stop_reason is not null as stopped, s.needs_people as needs, s.reason = 'off_rule' and s.fee_refund_id is null and s.stop_reason is distinct from 'closed' and s.stop_reason is distinct from 'mismatch' as can_withdraw, coalesce(cardinality(s.disputes_ok), 0) > 0 and s.needs_people = 'dispute' as may_pay_twice, b.ref_no as ref,
+          (select json_build_object('by', coalesce(u.display_name, 'ทีมงาน'), 'reason', a.reason) from sys.audit_log a left join core.users u on u.id = a.actor_user_id where a.action = 'payment.decided' and a.entity_type = 'pay.fee_refund_sends' and a.entity_id = s.id::text order by a.created_at desc limit 1) as asked, sh.name_th as shop,
           coalesce((select json_agg(json_build_object('name', u.display_name, 'at', a.created_at) order by a.created_at) from pay.fee_refund_approvals a join core.users u on u.id = a.user_id
-             join core.platform_staff p on p.user_id = a.user_id and p.role = 'admin' and p.archived_at is null and p.admin_since = a.admin_since where a.send_id = s.id and a.owner_since is null and not core.is_platform_owner(a.user_id)), '[]') as by,
-          exists (select 1 from pay.fee_refund_approvals a join core.platform_staff p on p.user_id = a.user_id and p.admin_since = a.admin_since where a.send_id = s.id and a.user_id = ${c.get('userId')} and a.owner_since is null) as mine
-        from pay.fee_refund_sends s left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where s.status = 'needs_approval' order by s.queued_at, s.id limit 200`;
+             join core.platform_staff p on p.user_id = a.user_id and p.role = 'admin' and p.archived_at is null and p.admin_since = a.admin_since and p.ways_cleared_at is not distinct from a.ways_cleared_at where a.send_id = s.id and a.owner_since is null and not core.is_platform_owner(a.user_id)), '[]') as by,
+          exists (select 1 from pay.fee_refund_approvals a join core.platform_staff p on p.user_id = a.user_id and p.admin_since = a.admin_since and p.ways_cleared_at is not distinct from a.ways_cleared_at where a.send_id = s.id and a.user_id = ${c.get('userId')} and a.owner_since is null) as mine
+        from pay.fee_refund_sends s left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where s.status = 'needs_approval' order by s.queued_at, s.id limit ${limit}`;
       c.header('cache-control', 'no-store');
-      return c.json({ owner: { set: !!o, me }, from: from > new Date() ? from : null, need: 2, items: rows });
+      return c.json({ owner: { set: !!o, me: isOwner }, from: from && from > new Date() ? from : null, need: 2, items: rows.map(({ n, ...r }) => ({ ...r, amount: Number(r.amount) })), more: Math.max(0, (rows[0]?.n ?? 0) - rows.length) });
     });
   });
 

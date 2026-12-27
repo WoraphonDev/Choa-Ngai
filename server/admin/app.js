@@ -129,7 +129,9 @@ export function createAdminApp({ db, secret, devLogin = false, log = console, st
   /* who is signed in to the back office */
   r.get('/me', (c) => as(db, c, async (tx) => {
     const [u] = await tx`select id, email, display_name from core.users where id = ${c.get('userId')}`;
-    return c.json({ user: u, role: c.get('staffRole'), signInMethod: c.get('signInMethod'), sessionEndsAt: c.get('sessionEndsAt') });
+    /* the payments taken before the booking fees were: their page is in the menu while there is any (booking-money.js) */
+    const [{ old }] = c.get('staffRole') === 'admin' ? await tx`select exists (select 1 from pay.booking_checkouts p join booking.bookings b on b.id = p.booking_id where p.paid_at is not null and b.status in ('cancelled', 'returned', 'no_show')) as old` : [{ old: false }];
+    return c.json({ user: u, role: c.get('staffRole'), oldMoney: old, signInMethod: c.get('signInMethod'), sessionEndsAt: c.get('sessionEndsAt') });
   }));
 
   /* what needs the team today */

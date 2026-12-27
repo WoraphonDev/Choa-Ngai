@@ -234,13 +234,14 @@ table('shop', 'inventory_days', 'รถว่างและราคารา�
        F('day', 'date', '', '', False, 'วันที่ (Transaction Date)')],
       [F('units_total', 'integer', '', '', False, 'จำนวนคันที่เปิดขายวันนั้น', nonneg=True),
        F('units_sold', 'integer', '', '', False, 'จองผ่านเช่าง่ายแล้ว', default='0', nonneg=True),
-       F('units_blocked', 'integer', '', '', False, 'ไม่ว่างจาก PMS หรือขายหน้าร้าน', default='0', nonneg=True),
+       F('units_blocked', 'integer', '', '', False, 'ไม่ว่างจาก PMS · การซิงก์เขียนทับทั้งช่อง รถหน้าร้านจึงอยู่ที่ units_walkin (0160)', default='0', nonneg=True),
+       F('units_walkin', 'integer', '', '', False, 'เช่าหน้าร้าน (0160) · คิดจาก shop.walk_ins ด้วย shop.walk_in_sync เท่านั้น', default='0', nonneg=True),
        F('price_per_day', 'bigint', '', '', True, 'ราคาของวันนั้น (สตางค์) · Null = ใช้ base_price_per_day', money=True, nonneg=True),
        F('stop_sell', 'boolean', '', '', False, 'ปิดขายวันนั้น', default='false'),
        F('min_rental_days', 'smallint', '', '', True, 'เช่าขั้นต่ำถ้ารับรถวันนี้', check='min_rental_days > 0')],
       uniques=[('fleet_line_id', 'day')], indexes=[('shop_id', 'day')],
       source='outOn() ใน src/data/catalog.js (ข้อมูลตัวอย่าง) + store.avail', status=NEW_FEATURE,
-      note='ตอนจอง: UPDATE ... SET units_sold = units_sold + n WHERE units_total - units_sold - units_blocked >= n ถ้าไม่ได้ครบทุกวัน ให้ rollback (ไม่ใส่เป็น CHECK เพราะ PMS ปิดรถหลังขายแล้วได้ = จองซ้อน)')
+      note='ตอนจอง: UPDATE ... SET units_sold = units_sold + n WHERE shop.units_free(d) >= n ถ้าไม่ได้ครบทุกวัน ให้ rollback · shop.units_free หักรถหน้าร้านและคันที่คืนช้าด้วย (0160) (ไม่ใส่เป็น CHECK เพราะ PMS ปิดรถหลังขายแล้วได้ = จองซ้อน)')
 
 table('shop', 'rate_plans', 'แพ็กเกจราคาและเงื่อนไขการยกเลิกของร้าน (ยืดหยุ่น / รวมประกัน / ไม่คืนเงิน)',
       [ID(), SHOP()],
@@ -1088,8 +1089,38 @@ table('shop', 'bikes', 'รถแต่ละคันของร้าน (005
        F('expiry_reminded_on', 'date', '', '', True, 'วันที่ส่งอีเมลเตือนร้านว่า พ.ร.บ./ภาษีใกล้หมด · เตือนอีกครั้งเมื่อมีวันหมดอายุใหม่ที่ใกล้ถึง (server/reminders.js)')],
       footer='std', opt=['remark'], uniques=[('shop_id', 'plate_no', 'plate_province')], status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
+table('shop', 'walk_ins', 'เช่าหน้าร้าน (0160): ร้านจดรถที่ปล่อยหน้าร้านเพื่อไม่ให้เว็บขายซ้ำ · ไม่เก็บชื่อหรือเบอร์ลูกค้าและค่าเช่า · ไม่นับในรายได้ ใบแจ้งหนี้ รีวิว ป้ายร้าน และค่าตอบแทน',
+      [ID(), SHOP(), F('fleet_line_id', 'uuid', '', 'FK', False, 'รุ่นรถของร้าน', ref='shop.fleet_lines')],
+      [F('quantity', 'smallint', '', '', False, 'จำนวนคัน', check='quantity BETWEEN 1 AND 50'),
+       F('from_day', 'date', '', '', False, 'วันรับ (วันไทย)'),
+       F('to_day', 'date', '', '', False, 'วันคืน (วันไทย) · วันคืนไม่ได้กันรถไว้ เหมือนการจองผ่านเว็บ'),
+       F('status', 'text', '', '', False, 'booked = จดไว้ ยังไม่ส่งรถ · out = ส่งรถแล้ว · returned = รับคืนครบทุกคัน · cancelled = ยกเลิกก่อนส่งรถ', values=['booked', 'out', 'returned', 'cancelled'], default="'booked'"),
+       F('note', 'text', 200, '', True, 'บันทึกย่อของร้าน เช่น ลูกค้าโทรมา (ไม่บังคับ) · หน้าจอบอกว่าไม่ต้องใส่ชื่อหรือเบอร์ลูกค้า'),
+       F('out_at', 'timestamptz', '', '', True, 'ส่งรถเมื่อ'),
+       F('return_at', 'timestamptz', '', '', True, 'กำหนดคืน: วันคืน เวลาเดียวกับตอนส่งรถ · Null = ยังไม่ส่งรถ'),
+       F('returned_at', 'timestamptz', '', '', True, 'รับคืนครบเมื่อ'),
+       F('cancelled_at', 'timestamptz', '', '', True, 'ยกเลิกเมื่อ'),
+       F('reminded_on', 'date', '', '', True, 'วันที่เตือนร้านล่าสุด (วันไทย) · เตือนไม่เกินวันละครั้ง (server/lib/walk-ins.js)'),
+       F('request_key', 'uuid', '', 'UK', True, 'รหัสที่หน้าจอสร้างต่อการกดบันทึก 1 ครั้ง · ส่งซ้ำเพราะเน็ตหลุดได้รายการเดิม ไม่จดซ้ำ')],
+      footer='std', indexes=[('shop_id', 'from_day')], checks=[('days', 'to_day > from_day', ''),
+              ('out', "(status IN ('out', 'returned')) = (out_at IS NOT NULL) AND (out_at IS NULL) = (return_at IS NULL)", ''),
+              ('returned', "(status = 'returned') = (returned_at IS NOT NULL)", ''), ('cancelled', "(status = 'cancelled') = (cancelled_at IS NOT NULL)", '')],
+      status='มีแล้ว (migration 0160)', rls=True, since='0160_walk_ins', manual=True,
+      note='เขียนผ่านฟังก์ชัน shop.walk_in_* เท่านั้น บทบาทของเว็บอ่านได้อย่างเดียว')
+
+table('shop', 'walk_in_returns', 'การรับคืนแต่ละครั้งของเช่าหน้าร้าน (0160) · รับคืนทีละคันได้ · เขียนครั้งเดียวไม่แก้ · ยอดรวมทั้งรายการอยู่ที่ booking.booking_handovers เมื่อคืนครบ',
+      [ID(), SHOP(), F('walk_in_id', 'uuid', '', 'FK', False, 'เช่าหน้าร้าน', ref='shop.walk_ins')],
+      [F('slots', 'smallint[]', '', '', False, 'คันที่คืนครั้งนี้ (handover_bikes.slot)', check='cardinality(slots) BETWEEN 1 AND 50'),
+       F('fuel_charge', 'bigint', '', '', False, 'ค่าน้ำมันที่ขาด (สตางค์)', default='0', money=True, nonneg=True),
+       F('late_charge', 'bigint', '', '', False, 'ค่าคืนช้า (สตางค์)', default='0', money=True, nonneg=True),
+       F('damage_charge', 'bigint', '', '', False, 'ค่าเสียหาย (สตางค์)', default='0', money=True, nonneg=True),
+       F('deposit_returned', 'bigint', '', '', False, 'มัดจำที่คืนครั้งนี้ (สตางค์) · รวมทุกครั้งไม่เกินมัดจำที่เก็บ', default='0', money=True, nonneg=True),
+       F('note', 'text', 500, '', True, 'บันทึกของร้าน')],
+      footer='log', status='มีแล้ว (migration 0160)', rls=True, since='0160_walk_ins', manual=True)
+
 table('booking', 'booking_handovers', 'บันทึกส่งมอบและรับคืนรถ (0054) · หนึ่งครั้งต่อการจอง · รายละเอียดแต่ละคันอยู่ที่ handover_bikes · ลูกค้าได้สรุปทางอีเมลทั้งตอนส่งมอบและรับคืน',
-      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', False, 'การจอง', ref='booking.bookings')],
+      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK,UK', True, 'การจอง · Null = ของเช่าหน้าร้าน (walk_in_id)', ref='booking.bookings'),
+       F('walk_in_id', 'uuid', '', 'FK,UK', True, 'เช่าหน้าร้านที่ส่งมอบ (0160) · มีช่องนี้หรือ booking_id อย่างใดอย่างหนึ่ง', ref='shop.walk_ins')],
       [F('docs_checked', 'text[]', '', '', False, 'เอกสารตัวจริงที่ร้านตรวจ 1–5 อย่าง: id_card บัตรประชาชน · passport พาสปอร์ต · licence_th ใบขับขี่ไทย · licence_intl ใบขับขี่สากล (IDP) · licence_home ใบขับขี่ประเทศของลูกค้า · รหัสใน catalog.choices รายการ handover_doc (0062)'),
        F('deposit_method', 'text', '', '', False, 'วิธีเก็บมัดจำ: cash เงินสด · transfer โอน · passport ยึดพาสปอร์ต (ไม่แนะนำ) · none ไม่เก็บ', values=['cash', 'transfer', 'passport', 'none']),
        F('deposit_amount', 'bigint', '', '', False, 'มัดจำที่เก็บจริง (สตางค์) · ปกติเท่ากับ bookings.deposit_amount · 0 เมื่อยึดพาสปอร์ตหรือไม่เก็บ', default='0', money=True, nonneg=True),
@@ -1103,7 +1134,7 @@ table('booking', 'booking_handovers', 'บันทึกส่งมอบแ�
        F('deposit_returned', 'bigint', '', '', True, 'มัดจำที่คืนให้ลูกค้า (สตางค์) · ไม่เกินมัดจำที่เก็บ · ค่าใช้จ่ายที่เกินมัดจำ ร้านเก็บเพิ่มเอง', money=True, nonneg=True),
        F('return_note', 'text', 500, '', True, 'หมายเหตุตอนรับคืน (ลูกค้าเห็นในอีเมลสรุป)'),
        F('closed_at', 'timestamptz', '', '', True, 'ทีมงานกดคืนรถแทนเมื่อ (0087): จบโดยไม่มีบันทึกตอนรับคืน · Null = ยังไม่จบ หรือร้านรับคืนเอง (in_at)')],
-      footer='std', checks=[('closed_without_return', '(((closed_at IS NULL) OR (in_at IS NULL)))', ''), ('deposit_back', '((deposit_returned <= deposit_amount))', ''), ('in_after_out', '((in_at >= out_at))', ''),
+      footer='std', checks=[('owner', '(num_nonnulls(booking_id, walk_in_id) = 1)', ''), ('closed_without_return', '(((closed_at IS NULL) OR (in_at IS NULL)))', ''), ('deposit_back', '((deposit_returned <= deposit_amount))', ''), ('in_after_out', '((in_at >= out_at))', ''),
                             ('returned', '((((in_at IS NULL) AND (in_by IS NULL) AND (fuel_charge IS NULL) AND (late_charge IS NULL) AND (damage_charge IS NULL) AND (deposit_returned IS NULL) AND (return_note IS NULL)) OR ((in_at IS NOT NULL) AND (fuel_charge IS NOT NULL) AND (late_charge IS NOT NULL) AND (damage_charge IS NOT NULL) AND (deposit_returned IS NOT NULL))))', '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
@@ -1125,7 +1156,8 @@ table('booking', 'handover_bikes', 'รถแต่ละคันในกา�
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
 table('booking', 'handover_photos', 'รูปสภาพรถตอนส่งมอบ (บังคับ 4 ด้านต่อคัน) และตอนรับคืน (ไม่บังคับ) (0054) · อัปโหลดก่อนกดบันทึก ผูกด้วย (การจอง ขั้น คันที่ ด้าน) · ถ่ายใหม่ = แถวเดิมถูกเก็บถาวร ไฟล์เดิมถูกลบ',
-      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK', False, 'การจอง', ref='booking.bookings')],
+      [ID(), SHOP(), F('booking_id', 'uuid', '', 'FK', True, 'การจอง · Null = ของเช่าหน้าร้าน (walk_in_id)', ref='booking.bookings'),
+       F('walk_in_id', 'uuid', '', 'FK', True, 'เช่าหน้าร้านที่ถ่ายรูป (0160) · มีช่องนี้หรือ booking_id อย่างใดอย่างหนึ่ง', ref='shop.walk_ins')],
       [F('stage', 'text', '', '', False, 'out = ตอนส่งมอบ · in = ตอนรับคืน', values=['out', 'in']),
        F('slot', 'smallint', '', '', False, 'คันที่เท่าไรของการจอง ตรงกับ handover_bikes.slot'),
        F('side', 'text', '', '', False, 'ด้านของรถ: front หน้า · back หลัง · left ซ้าย · right ขวา', values=['front', 'back', 'left', 'right']),
@@ -1133,7 +1165,7 @@ table('booking', 'handover_photos', 'รูปสภาพรถตอนส่�
        F('file_mime', 'text', '', '', False, 'ชนิดไฟล์ (image/jpeg, image/png)', values=['image/jpeg', 'image/png']),
        F('file_size', 'integer', '', '', False, 'ขนาดไฟล์ที่เก็บจริง ไม่เกิน 10 MB (รูปถูกเขียนใหม่โดยไม่มีข้อมูลในไฟล์เดิม)'),
        F('file_sha256', 'text', '', '', False, 'hash ของไฟล์ที่เก็บ')],
-      footer='std', checks=[('key', "((file_key ~ (('^private/handovers/'::text || (shop_id)::text) || '/[0-9a-f-]{36}\\.(jpg|png)$'::text)))", '')],
+      footer='std', checks=[('owner', '(num_nonnulls(booking_id, walk_in_id) = 1)', ''), ('key', "((file_key ~ (('^private/handovers/'::text || (shop_id)::text) || '/[0-9a-f-]{36}\\.(jpg|png)$'::text)))", '')],
       status='มีแล้ว (migration 0054)', rls=True, since='0054_bikes_and_handovers', manual=True)
 
 table('core', 'customer_blocks', 'การบล็อกลูกค้าแต่ละครั้ง (0055) · บล็อกอยู่ = จองใหม่ไม่ได้ทั้งเว็บ (POST /api/bookings ตอบ customer_blocked) การจองเดิมยังอยู่ · ปลดแล้วแถวยังอยู่เป็นประวัติ · ทีมงานบล็อกและปลดที่หน้า ลูกค้า ในหลังบ้าน',
@@ -1544,10 +1576,11 @@ table('pay', 'fee_refund_approvals', 'แอดมิน 1 คนอนุมั
        F('user_id', 'uuid', '', 'FK', False, 'คนที่อนุมัติ = คนที่ล็อกอินอยู่ ณ ตอนกด', ref='core.users', default='app.user_id()'),
        F('admin_since', 'timestamptz', '', '', False, 'เป็น admin ตั้งแต่เมื่อไรตอนที่อนุมัติ (0122) · ถูกถอดแล้วเพิ่มกลับ เวลานี้ไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ และอนุมัติใหม่ได้เมื่อครบ 7 วัน'),
        F('ask_id', 'uuid', '', 'FK', True, 'เจ้าของอนุมัติคนเดียวด้วยคำขอไหน (0123) · Null = อนุมัติแบบ 2 คน', ref='pay.approval_asks'),
-       F('owner_since', 'timestamptz', '', '', True, 'เป็นเจ้าของตั้งแต่เมื่อไรตอนที่อนุมัติคนเดียว (0123) · เปลี่ยนเจ้าของแล้วไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ')],
-      footer='log', uniques=[('send_id', 'user_id', 'admin_since', 'owner_since')],
+       F('owner_since', 'timestamptz', '', '', True, 'เป็นเจ้าของตั้งแต่เมื่อไรตอนที่อนุมัติคนเดียว (0123) · เปลี่ยนเจ้าของแล้วไม่ตรงกับปัจจุบัน คำอนุมัติเดิมจึงไม่นับ'),
+       F('ways_cleared_at', 'timestamptz', '', '', True, 'ค่าของ core.platform_staff ณ ตอนอนุมัติ (0152) · ไม่ตรงกับค่าปัจจุบัน = ไม่นับ ต้องอนุมัติใหม่')],
+      footer='log', uniques=[('send_id', 'user_id', 'admin_since', 'owner_since', 'ways_cleared_at')],
       checks=[('alone', '(ask_id IS NULL) = (owner_since IS NULL)', '')],
-      status='มีแล้ว (migration 0120, 0122, 0123)', rls=False, since='0120_fee_ledger', manual=True,
+      status='มีแล้ว (migration 0120, 0122, 0123, 0152)', rls=False, since='0120_fee_ledger', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์และลำดับสถานะที่ระบุใน trigger fee_refund_approvals_1_guard')
 
 table('pay', 'money_checks', 'admin ให้ระบบถามผู้ให้บริการเรื่องเงิน 1 ก้อนก่อนตัดสิน (0124) · หลังบ้านไม่มีกุญแจของผู้ให้บริการ งานเบื้องหลังเป็นคนถามและจดผล · ใส่เลขการคืนมาด้วย = ถามว่าคืนไปแล้วจริงไหม ใช่แล้วจดว่าคืนแล้วเลย · ลูกค้าและร้านอ่านไม่ได้',

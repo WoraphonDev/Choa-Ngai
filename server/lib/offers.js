@@ -31,7 +31,7 @@ export async function loadOffers(tx, shopIds, days, { models = null, keep = [] }
              (select md.storage_key from catalog.bike_model_photos bp join content.media md on md.id = bp.media_id
                where bp.bike_model_id = m.id and bp.archived_at is null and md.archived_at is null order by bp.sort_order, bp.created_at limit 1) as photo,
              count(i.day)::int as n_days,
-             coalesce(min(i.units_total - i.units_sold - i.units_blocked), 0)::int as left,
+             coalesce(min(shop.units_free(i)), 0)::int as left,
              coalesce(bool_or(i.stop_sell), false) as closed,
              max(i.min_rental_days) filter (where i.day = ${days[0]}::date) as min_days,
              array_agg(i.price_per_day order by i.day) filter (where i.day is not null) as day_prices
