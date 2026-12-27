@@ -141,7 +141,7 @@ T('a round of the books after the number was opened: what it found is asked abou
   const b = await waiting(); await old(b); await opens(b); await round(); assert.equal((await done(b)).status, 200, 'nothing found: nothing asked');
 });
 T('moved to those the team transfers before the provider was ever looked at: it stops when the number is to be opened', async () => {
-  for (const [why, what] of Object.entries(LOST)) { if (why === 'disputed') continue; const b = await paid(); await what(b); mock.take(); await R.cancel(b); for (let i = 0; i < 2; i++) await planRefunds(w.worker); assert.deepEqual([(await last(b)).status, (await last(b)).stopReason, R.asked(b).length], ['manual', 'over_days', 0], why); await ready(b); await shut(b, await open(b), 409, 'refund_stopped'); }
+  for (const [why, what] of Object.entries(LOST)) { if (why === 'disputed') continue; const b = await paid(); await what(b); mock.take(); await R.cancel(b); for (let i = 0; i < 2; i++) await planRefunds(w.worker); assert.deepEqual([(await last(b)).status, (await last(b)).stopReason, (await last(b)).attempts], ['manual', 'over_days', 0], why); await ready(b); await shut(b, await open(b), 409, 'refund_stopped'); }
 });
 
 /* ---------- the provider does not have the payment ---------- */
@@ -156,7 +156,7 @@ T('it cannot be closed while somebody has the number open and has not said what 
   const b = await waiting(), { id } = await account(b); await old(b); await opens(b); mock.forget(b.chargeId); const s = await last(b); await R.past((tx) => tx`update pay.money_checks set checked_at = checked_at - interval '11 minutes' where send_id = ${s.id}`); await shut(b, await open(b), 409, 'refund_stopped', 1); await round(); assert.equal(await never(b), 'answer_first'); assert.equal((await adm(`/money/payout-accounts/${id}/not-sent`)).status, 200); assert.equal(await never(b), 'closed');
 });
 T('a payment with no link of ours that is not shown there any more: our books have seen it, and it opens; they have not, and it stops', async () => {
-  for (const seen of [true, false]) { const b = await waiting(); await R.past((tx) => tx`update pay.fee_charges set link_id = null where charge_id = ${b.chargeId}`); mock.forget(b.chargeId); if (seen) { await books(b); await opens(b); } else { const r = await open(b); await shut(b, r, 409, 'refund_stopped'); assert.equal(r.json.items[0].why, 'not_received'); } }
+  for (const seen of [true, false]) { const b = await waiting(); await R.past((tx) => tx`update pay.fee_charges set link_id = null, target_id = null, outcome = 'refund', outcome_reason = 'after_review' where charge_id = ${b.chargeId}`); mock.forget(b.chargeId); if (seen) { await books(b); await opens(b); } else { const r = await open(b); await shut(b, r, 409, 'refund_stopped'); assert.equal(r.json.items[0].why, 'not_received'); } }
 });
 T('it ends while the provider is asked, for the first asking had gone back after all: no number, and nobody is told that something is wrong with it', async () => {
   const b = await R.paid({ refundEnds: 'fails' }, { extra: at(4) }); await R.cancel(b); for (let i = 0; i < 6; i++) { await R.run(b); await R.hear(); } for (const x of ['cannot', 'manual']) assert.equal((await adm(`/money/sends/${(await last(b)).id}/${x}`)).status, 200); await ready(b); const [first] = await R.sends(b), s = await last(b);
