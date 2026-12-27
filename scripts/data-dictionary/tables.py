@@ -1722,7 +1722,8 @@ table('pay', 'hand_openings', 'admin เปิดเลขบัญชีเต�
 
 table('pay', 'late_refunds', 'การคืนที่จดว่าไม่ผ่านแล้วผู้ให้บริการบอกภายหลังว่าสำเร็จ (0168, 0170) · 1 แถวต่อการคืน 1 รายการ · นับเป็นเงินที่ออกไปแล้วจนกว่าจะจดเป็นส่วนของรายการอื่นหรือคนปิดเรื่อง · เขียนผ่านฟังก์ชันของฐานข้อมูลเท่านั้น',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
-      [F('send_id', 'uuid', '', 'FK', False, 'การคืนที่สำเร็จภายหลัง', ref='pay.fee_refund_sends'),
+      [F('send_id', 'uuid', '', 'FK', True, 'การคืนของเราที่สำเร็จภายหลัง · Null = คนคืนเองที่ผู้ให้บริการ (fee_charge_id)', ref='pay.fee_refund_sends'),
+       F('fee_charge_id', 'uuid', '', 'FK', True, 'คนคืนเองที่ผู้ให้บริการมากกว่ารายการที่รอ: ของเงินก้อนไหน (0170) · Null = เป็นรายการของเรา', ref='pay.fee_charges'),
        F('refund_id', 'text', '', '', False, 'เลขการคืนของผู้ให้บริการ', check="refund_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
        F('amount', 'bigint', '', '', False, 'ยอดของการคืนนั้น (สตางค์)', check='amount > 0', money=True),
        F('covered', 'bigint', '', '', False, 'จดเป็นส่วนที่คืนแล้วของรายการอื่นไปเท่าไร (สตางค์) · ที่เหลือคือส่วนที่ยังไม่รู้ว่าเป็นของเรื่องไหน (0170)', default='0', check='covered BETWEEN 0 AND amount', money=True),
@@ -1731,7 +1732,7 @@ table('pay', 'late_refunds', 'การคืนที่จดว่าไม�
        F('done_by', 'uuid', '', 'FK', True, 'ใครปิดเรื่อง', ref='core.users'),
        F('done_reason', 'text', '', '', True, 'ปิดเรื่องเพราะอะไร เช่น ลูกค้าคืนแล้ว', check='length(done_reason) BETWEEN 5 AND 300')],
       footer='log', uniques=[('send_id',)],
-      checks=[('done', '(done_at IS NULL) = (done_reason IS NULL) AND (done_at IS NULL OR transfer_id IS NOT NULL)', '')],
+      checks=[('done', '(done_at IS NULL) = (done_reason IS NULL) AND (done_at IS NULL OR transfer_id IS NOT NULL)', ''), ('of', 'num_nonnulls(send_id, fee_charge_id) = 1', '')],
       status='มีแล้ว (migration 0168)', rls=False, since='0168_equal_parts', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger late_refunds_1_guard')
 

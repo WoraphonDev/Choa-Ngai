@@ -151,7 +151,10 @@ case "${1:-start}" in
     T="${DB}_test"
     "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS $T WITH (FORCE)" 2>/dev/null
     createdb -h localhost -p "$PORT" -U postgres "$T"
-    build "$T" 2>&1 | grep -v -e NOTICE -e 'transaction in progress' -e '^$' -e 'shops_seeded' -e '^-*$' -e '^ *[0-9]* *$' -e '^([0-9]* rows\?)$' || true
+    # a file that fails stops here, and with it whoever asked for the database: tests on half of one say nothing
+    log=$(mktemp); set +e; (set -e; build "$T") > "$log" 2>&1; rc=$?; set -e
+    grep -v -e NOTICE -e 'transaction in progress' -e '^$' -e 'shops_seeded' -e '^-*$' -e '^ *[0-9]* *$' -e '^([0-9]* rows\?)$' "$log" >&2 || true; rm -f "$log"
+    if [ "$rc" != 0 ]; then echo "หยุด: สร้าง $T ไม่สำเร็จ ไฟล์ฐานข้อมูลข้างบนผิด" >&2; exit 1; fi
     envs "$T"
     ;;
   *) echo "ใช้: $0 start|migrate|stop|reset|env|test" >&2; exit 1 ;;

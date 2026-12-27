@@ -4,6 +4,7 @@
 --                  · การคืนที่รอบเทียบยอดเห็นและไม่ตรงกับรายการของเรา · ไม่นับส่วนเกินที่คนปิดเรื่องแล้ว
 --   เกิน = หยุดรอคน (mismatch, last_error = over_paid_in) บอกทีมงาน ไม่ส่งและไม่ให้เลข (pay.stop_over) · กลับมาพอแล้ว = รอต่อเหมือนเดิมเอง (pay.release_over)
 --   คนใส่เลขของครั้งนั้นกับรายการที่หยุดได้: เท่ากับที่รอ = ปิด · น้อยกว่า = แยก · มากกว่า = ปิด และบอกทีมงานว่าเกินเท่าไร (pay.late_found) เลขเดียวกันจึงอยู่ได้หลายส่วน
+--   คนคืนเองที่ผู้ให้บริการมากกว่าที่รอ (pay.hand_found) ใช้ทางเดียวกัน ส่วนที่ยังไม่ได้จดเป็นของรายการไหน ยังนับเป็นเงินที่ออกไปแล้วของเงินก้อนนั้น
 --   คำตอบของผู้ให้บริการที่ว่าโอนได้ (0165) ใช้ไม่ได้ เมื่อรอบเทียบยอดพบเรื่องของเงินก้อนนั้นหลังคำตอบ: ถามใหม่ก่อนให้เลข
 --   ใส่เลขของส่วนที่คืนแล้วได้แม้รายการนั้นเคยส่ง เมื่อทุกครั้งที่ส่งถูกปฏิเสธชัดเจน หรือไม่รู้ผลจนครบ 11 ชั่วโมงและถามแล้วไม่พบ (pay.may_split)
 --   ลำดับการล็อก: 0126
@@ -12,13 +13,16 @@ BEGIN;
 
 ALTER TABLE pay.late_refunds ADD COLUMN covered bigint NOT NULL DEFAULT 0, ADD CONSTRAINT late_refunds_covered CHECK (covered BETWEEN 0 AND amount);
 COMMENT ON TABLE pay.late_refunds IS 'การคืนที่จดว่าไม่ผ่านแล้วผู้ให้บริการบอกภายหลังว่าสำเร็จ (0168, 0170) · 1 แถวต่อการคืน 1 รายการ · นับเป็นเงินที่ออกไปแล้วจนกว่าจะจดเป็นส่วนของรายการอื่นหรือคนปิดเรื่อง · เขียนผ่านฟังก์ชันของฐานข้อมูลเท่านั้น';
-COMMENT ON COLUMN pay.late_refunds.send_id IS 'การคืนที่สำเร็จภายหลัง';
 COMMENT ON COLUMN pay.late_refunds.amount IS 'ยอดของการคืนนั้น (สตางค์)';
 COMMENT ON COLUMN pay.late_refunds.transfer_id IS 'การโอนที่ทำให้ลูกค้าได้เกิน · Null = ยังไม่มีการโอนที่เกินเพราะรายการนี้';
 COMMENT ON COLUMN pay.late_refunds.covered IS 'จดเป็นส่วนที่คืนแล้วของรายการอื่นไปเท่าไร (สตางค์) · ที่เหลือคือส่วนที่ยังไม่รู้ว่าเป็นของเรื่องไหน (0170)';
 DROP TRIGGER late_refunds_1_guard ON pay.late_refunds;
 CREATE TRIGGER late_refunds_1_guard BEFORE UPDATE ON pay.late_refunds FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', 'done_at done_by done_reason', 'transfer_id covered', '', '', '');
 COMMENT ON COLUMN pay.fee_refund_sends.last_error IS 'รหัสของความผิดพลาดครั้งล่าสุด ไม่มีข้อความจากผู้ให้บริการ · over_paid_in = หยุดเพราะออกแล้วจะเกินเงินที่เข้ามาหรือเกินที่ต้องคืน (0170)';
+ALTER TABLE pay.late_refunds ALTER COLUMN send_id DROP NOT NULL, ADD COLUMN fee_charge_id uuid REFERENCES pay.fee_charges (id) ON DELETE RESTRICT, ADD CONSTRAINT late_refunds_of CHECK (num_nonnulls(send_id, fee_charge_id) = 1);
+COMMENT ON COLUMN pay.late_refunds.send_id IS 'การคืนของเราที่สำเร็จภายหลัง · Null = คนคืนเองที่ผู้ให้บริการ (fee_charge_id)';
+COMMENT ON COLUMN pay.late_refunds.fee_charge_id IS 'คนคืนเองที่ผู้ให้บริการมากกว่ารายการที่รอ: ของเงินก้อนไหน (0170) · Null = เป็นรายการของเรา';
+CREATE UNIQUE INDEX late_refunds_hand_key ON pay.late_refunds (fee_charge_id, refund_id) WHERE fee_charge_id IS NOT NULL;
 CREATE INDEX late_refunds_number_idx ON pay.late_refunds (refund_id);
 
 /* เลขการคืนของผู้ให้บริการ: รายการที่ระบบส่งมีเลขของตัวเอง · ส่วนที่จดจากเลขที่คนใส่ (outside) ใช้เลขเดียวกันได้หลายส่วน และซ้ำกับครั้งที่จดว่าไม่ผ่านได้ */
@@ -59,7 +63,8 @@ CREATE FUNCTION pay.over_by(p_sends uuid[], p_about uuid[]) RETURNS bigint LANGU
       WHERE s.fee_charge_id IN (SELECT id FROM charges) OR s.fee_charge_id IN (SELECT x.fee_charge_id FROM pay.fee_refund_sends x JOIN keys k ON k.full_id = x.fee_refund_id))
   SELECT greatest(0, max(x.over))::bigint FROM (
     SELECT (SELECT coalesce(sum(s.amount), 0) FROM sends s WHERE s.fee_charge_id = c.id) - c.amount
-           + CASE WHEN (SELECT count(*) FROM pay.fee_charges o WHERE o.link_id = (SELECT q.link_id FROM pay.fee_charges q WHERE q.id = c.id)) = 1 THEN (SELECT coalesce(sum(abs(t.gross_amount)), 0) FROM pay.not_ours(c.id) t) ELSE 0 END AS over FROM charges c
+           + CASE WHEN (SELECT count(*) FROM pay.fee_charges o WHERE o.link_id = (SELECT q.link_id FROM pay.fee_charges q WHERE q.id = c.id)) = 1 THEN (SELECT coalesce(sum(abs(t.gross_amount)), 0) FROM pay.not_ours(c.id) t) ELSE 0 END
+           + (SELECT coalesce(sum(l.amount - l.covered), 0) FROM pay.late_refunds l WHERE l.fee_charge_id = c.id AND l.done_at IS NULL) AS over FROM charges c
     UNION ALL
     /* นอกกติกาที่ยังไม่ได้รวม นับในการคืนเต็มของเงินก้อนเดียวกัน */
     SELECT (SELECT coalesce(sum(s.amount), 0) FROM sends s WHERE s.key = k.key OR (k.full_id IS NOT NULL AND s.reason = 'off_rule' AND s.fee_refund_id IS NULL)) - k.amount FROM keys k WHERE k.amount IS NOT NULL) x $$;
@@ -127,7 +132,8 @@ CREATE OR REPLACE FUNCTION pay.within_full(x pay.fee_refund_sends, s pay.fee_ref
 /* ที่ยังไม่ผูกกับการโอนไหน และทำให้การโอนรายการนี้เกิน */
 CREATE OR REPLACE FUNCTION pay.late_for(p_send uuid) RETURNS SETOF pay.late_refunds LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   SELECT l.* FROM pay.fee_refund_sends s JOIN pay.fee_refund_sends x ON x.fee_charge_id = s.fee_charge_id AND x.status = 'failed' JOIN pay.late_refunds l ON l.send_id = x.id
-   WHERE s.id = p_send AND l.transfer_id IS NULL AND l.done_at IS NULL AND l.covered < l.amount AND pay.over_by('{}', ARRAY[s.id]) > 0 $$;
+   WHERE s.id = p_send AND l.transfer_id IS NULL AND l.done_at IS NULL AND l.covered < l.amount AND pay.over_by('{}', ARRAY[s.id]) > 0
+  UNION ALL SELECT l.* FROM pay.fee_refund_sends s JOIN pay.late_refunds l ON l.fee_charge_id = s.fee_charge_id WHERE s.id = p_send AND l.transfer_id IS NULL AND l.done_at IS NULL AND l.covered < l.amount AND pay.over_by('{}', ARRAY[s.id]) > 0 $$;
 COMMENT ON FUNCTION pay.late_for(uuid) IS 'การคืนที่สำเร็จภายหลัง ยังไม่ผูกกับการโอน และทำให้รายการนี้ที่โอนไปแล้วเกิน (0168, 0170)';
 /* → twice = ขึ้นเป็นเรื่องของการโอนแล้ว · Null = ไม่มีการโอนที่เกิน */
 CREATE OR REPLACE FUNCTION pay.late_heard(s pay.fee_refund_sends, p_refund text) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
@@ -157,10 +163,10 @@ BEGIN
   s := pay.hold_send(k.send_id);
   IF k.number IS NULL OR s.status NOT IN ('planned', 'needs_approval', 'ready', 'manual', 'unknown') OR s.stop_reason IS DISTINCT FROM 'mismatch' OR s.needs_people IS NOT DISTINCT FROM 'close' THEN outcome := 'changed'; RETURN; END IF;
   SELECT y.* INTO x FROM pay.fee_refund_sends y WHERE y.provider = s.provider AND y.mode = s.mode AND y.fee_charge_id = s.fee_charge_id AND y.provider_refund_id = k.number AND y.status = 'failed';
-  SELECT * INTO l FROM pay.late_refunds WHERE send_id = x.id;
+  SELECT * INTO l FROM pay.late_refunds y WHERE y.send_id = x.id OR (x.id IS NULL AND y.fee_charge_id = s.fee_charge_id AND y.refund_id = k.number);
   IF l.id IS NULL OR NOT pay.may_split(s) THEN outcome := 'amount'; RETURN; END IF;
   /* จดครบแล้ว กำลังตามเงินคืนจากลูกค้า หรือหนี้เรื่องของเลขนั้นยังมีรายการรออยู่เอง */
-  IF l.done_at IS NOT NULL OR l.transfer_id IS NOT NULL OR l.covered >= l.amount OR (pay.owed_as(x) <> pay.owed_as(s) AND NOT pay.within_full(x, s)
+  IF l.done_at IS NOT NULL OR l.transfer_id IS NOT NULL OR l.covered >= l.amount OR (x.id IS NOT NULL AND pay.owed_as(x) <> pay.owed_as(s) AND NOT coalesce(pay.within_full(x, s), false)
       AND EXISTS (SELECT 1 FROM pay.fee_refund_sends y WHERE y.fee_charge_id = s.fee_charge_id AND pay.owed_as(y) = pay.owed_as(x) AND y.status IN ('planned', 'needs_approval', 'ready', 'manual') AND coalesce(y.stop_reason, '') NOT IN ('closed', 'never_came'))) THEN outcome := 'used'; RETURN; END IF;
   p_back := least(l.amount - l.covered, s.amount); p_over := l.amount - l.covered - p_back;
   v_open := pay.dispute_open(s.fee_charge_id, s.disputes_ok); v_ref := (SELECT b.ref_no FROM booking.bookings b WHERE b.id = s.booking_id);
@@ -179,13 +185,29 @@ BEGIN
   END IF;
   IF p_over > 0 THEN
     INSERT INTO sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
-    VALUES (k.created_by, 'payment.refund_twice', 'pay.fee_refund_sends', x.id::text, 'risky', jsonb_build_object('amount', p_over, 'refund', k.number, 'booking', v_ref), 'ผู้ให้บริการคืนไปแล้วมากกว่าที่เหลือต้องคืน ลูกค้าได้เกินเท่ายอดนี้ ต้องให้คนตรวจ', 'worker:payments');
-    PERFORM pay.alert('refund', 'refund_twice', x.id || '|refund_twice|' || p_over, p_over, v_ref);
+    VALUES (k.created_by, 'payment.refund_twice', 'pay.fee_refund_sends', coalesce(x.id, s.id)::text, 'risky', jsonb_build_object('amount', p_over, 'refund', k.number, 'booking', v_ref), 'ผู้ให้บริการคืนไปแล้วมากกว่าที่เหลือต้องคืน ลูกค้าได้เกินเท่ายอดนี้ ต้องให้คนตรวจ', 'worker:payments');
+    PERFORM pay.alert('refund', 'refund_twice', l.id || '|refund_twice|' || p_over, p_over, v_ref);
   END IF;
   PERFORM pay.stop_over(ARRAY[s.fee_charge_id]); PERFORM pay.release_over(ARRAY[s.fee_charge_id]);
   outcome := CASE WHEN p_left IS NULL THEN 'found' ELSE 'part' END;
 END $$;
 COMMENT ON FUNCTION pay.late_found(uuid) IS 'เลขที่คนใส่เป็นของครั้งที่จดว่าไม่ผ่าน: จดเป็นส่วนที่คืนแล้วของรายการที่หยุดอยู่ (0170)';
+
+/* เลขของการคืนที่คนทำเองที่ผู้ให้บริการ: มากกว่ารายการที่รอ หรือยังมีส่วนที่ไม่ได้จดเป็นของรายการไหน → เหมือน pay.late_found · Null = ไม่ใช่แบบนั้น */
+CREATE FUNCTION pay.hand_found(p_check uuid, p_amount bigint, OUT outcome text, OUT p_back bigint, OUT p_left uuid, OUT p_over bigint) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  k pay.money_checks; s pay.fee_refund_sends;
+BEGIN
+  SELECT * INTO k FROM pay.money_checks WHERE id = p_check AND status = 'waiting';
+  s := pay.hold_send(k.send_id);
+  IF NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.fee_charge_id = s.fee_charge_id AND l.refund_id = k.number) THEN
+    IF k.number IS NULL OR s.stop_reason IS DISTINCT FROM 'mismatch' OR s.needs_people IS NOT DISTINCT FROM 'close' OR NOT pay.may_split(s) OR p_amount IS NULL OR p_amount <= s.amount
+       OR EXISTS (SELECT 1 FROM pay.fee_refund_sends o WHERE o.provider = s.provider AND o.mode = s.mode AND o.provider_refund_id = k.number) THEN RETURN; END IF;
+    INSERT INTO pay.late_refunds (fee_charge_id, refund_id, amount) VALUES (s.fee_charge_id, k.number, p_amount);
+  END IF;
+  SELECT f.outcome, f.p_back, f.p_left, f.p_over INTO outcome, p_back, p_left, p_over FROM pay.late_found(p_check) f;
+END $$;
+COMMENT ON FUNCTION pay.hand_found(uuid, bigint) IS 'คนคืนเองที่ผู้ให้บริการมากกว่ารายการที่รอ: ปิดรายการนั้น และจำส่วนที่เกินไว้ (0170)';
 
 CREATE OR REPLACE FUNCTION pay.close_refunded() RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
@@ -215,8 +237,8 @@ BEGIN
   PERFORM pay.release_over(ARRAY(SELECT s.fee_charge_id FROM pay.fee_refund_sends s WHERE s.id = t.send_id));   -- ลูกค้าคืนส่วนเกินแล้ว: รายการที่หยุดเพราะเกินไปต่อได้
 END $$;
 
-REVOKE ALL ON FUNCTION pay.owed_as(pay.fee_refund_sends), pay.gone_out(pay.fee_refund_sends), pay.over_by(uuid[], uuid[]), pay.stop_over(uuid[]), pay.release_over(uuid[]), pay.keep_within(uuid), pay.late_found(uuid), pay.not_ours(uuid), pay.books_since(uuid, timestamptz), pay.may_split(pay.fee_refund_sends), pay.end_replaced(pay.fee_refund_sends) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pay.keep_within(uuid), pay.late_found(uuid) TO chounngang_worker;
+REVOKE ALL ON FUNCTION pay.owed_as(pay.fee_refund_sends), pay.gone_out(pay.fee_refund_sends), pay.over_by(uuid[], uuid[]), pay.stop_over(uuid[]), pay.release_over(uuid[]), pay.keep_within(uuid), pay.late_found(uuid), pay.hand_found(uuid, bigint), pay.not_ours(uuid), pay.books_since(uuid, timestamptz), pay.may_split(pay.fee_refund_sends), pay.end_replaced(pay.fee_refund_sends) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pay.keep_within(uuid), pay.late_found(uuid), pay.hand_found(uuid, bigint) TO chounngang_worker;
 
 -- ---------- 3) ทุกทางที่เงินออก ----------
 /* แก้บนฉบับที่ใช้อยู่ ไม่เจอข้อความที่คาดไว้พอดี 1 แห่ง = หยุดทั้งไฟล์ (0143) */
@@ -289,7 +311,8 @@ $a$),
     /* เลขในรอบเทียบยอด */
     (22, 'pay.link_books(uuid)', $a$AND s.provider_refund_id = t.transaction_id;$a$, $a$AND s.id = (SELECT y.id FROM pay.fee_refund_sends y WHERE y.provider = t.provider AND y.mode = t.mode AND y.provider_refund_id = t.transaction_id ORDER BY y.amount = abs(t.gross_amount) DESC, y.status = 'failed', y.id LIMIT 1);$a$),
     (23, 'pay.match_books(uuid, uuid[])', $a$AND t.send_status IN ('failed', 'cancelled')$a$, $a$AND t.send_status IN ('failed', 'cancelled') AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.send_id = t.send_id AND l.covered >= l.amount)$a$),
-    (24, 'pay.books_say(uuid)', $a$AND t.reference_id = c.link_id AND$a$, $a$AND t.reference_id = c.link_id AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id) AND$a$)
+    (24, 'pay.match_books(uuid, uuid[])', $a$WHERE t.type IN ('REFUND', 'VOID') AND t.sent <> abs(t.gross_amount)$a$, $a$WHERE t.type IN ('REFUND', 'VOID') AND t.sent <> abs(t.gross_amount) AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id)$a$),
+    (25, 'pay.books_say(uuid)', $a$AND t.reference_id = c.link_id AND$a$, $a$AND t.reference_id = c.link_id AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id) AND$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;

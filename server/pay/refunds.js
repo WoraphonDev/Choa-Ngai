@@ -261,7 +261,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
         const late = o?.status === 'failed' && !(sameDebt(o, s) && Number(o.amount) === Number(s.amount)) && !(within(o, s) && Number(o.amount) <= Number(s.amount));
         const why = !r || r.chargeId !== c.chargeId ? 'not_this' : r.status !== 'SUCCEEDED' ? 'not_done' : late ? null : Number(r.amount) !== Number(s.amount) && !part ? 'amount' : o && o.status !== 'failed' && !sameDebt(o, s) ? 'used' : null;
         const left = await begin(async (tx) => {
-          const [x] = why ? [{ outcome: why }] : late ? await tx`select outcome, p_back as back, p_left as "left", p_over as over from pay.late_found(${k.id})` : part ? await tx`select outcome, p_left as "left" from pay.refund_part_found(${k.id}, ${Number(r.amount)})` : await tx`select pay.refund_found(${k.id}) as outcome`, { outcome } = x;
+          /* made by hand there, and more than waits here, or not all of it written down yet (0170) */
+          const [hand] = r && !o && r.chargeId === c.chargeId && r.status === 'SUCCEEDED' && (!mayBe || over11) ? await tx`select outcome, p_back as back, p_left as "left", p_over as over from pay.hand_found(${k.id}, ${Number(r.amount)})` : [];
+          const [x] = hand?.outcome ? [hand] : why ? [{ outcome: why }] : late ? await tx`select outcome, p_back as back, p_left as "left", p_over as over from pay.late_found(${k.id})` : part ? await tx`select outcome, p_left as "left" from pay.refund_part_found(${k.id}, ${Number(r.amount)})` : await tx`select pay.refund_found(${k.id}) as outcome`, { outcome } = x;
           await tx`update pay.money_checks set status = 'done', result = ${tx.json({ number: k.number, status: r?.status ?? null, ...(outcome === 'part' && { back: Number(x.back ?? r.amount), left: Number(s.amount) - Number(x.back ?? r.amount), send: x.left }), ...(Number(x.over) > 0 && { over: Number(x.over) }) })}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`;
           return x.left ?? null;
         });
