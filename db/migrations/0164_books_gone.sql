@@ -55,8 +55,9 @@ DECLARE
   f record; d text; n text;
 BEGIN
   FOR f IN SELECT * FROM (VALUES
-    /* เงินเข้าและการคืนที่หาย ขึ้นเป็น not_there จากของเราอยู่แล้ว · ชนิดอื่นไม่มีของเรา: ขึ้นจากแถวที่หาย ชื่อมีชนิดต่อท้าย เพราะการโต้แย้งใช้เลขเดียวกับเงินที่เข้า */
-    (1, 'pay.match_books(uuid, uuid[])', $a$    UNION ALL SELECT 'unread', to_char$a$, $a$    UNION ALL SELECT 'not_there', t.transaction_id || ':' || t.type, t.type, abs(t.gross_amount), NULL, t.fee_charge_id, NULL FROM pay.provider_transactions t WHERE t.provider = r.provider AND t.mode = r.mode AND t.gone_at IS NOT NULL AND t.type NOT IN ('PAYMENT', 'REFUND', 'VOID')
+    /* เงินเข้าและการคืนที่หาย ขึ้นเป็น not_there จากของเราอยู่แล้ว · ชนิดอื่นไม่มีของเรา: ขึ้นจากแถวที่หาย ชื่อมีชนิดต่อท้าย เพราะการโต้แย้งใช้เลขเดียวกับเงินที่เข้า
+       ขึ้น 30 วันแล้วเรื่องจบเอง: แถวนั้นไม่กลับมา และไม่มีอะไรให้คนทำในหน้านี้ · สถานะโต้แย้งของเงินก้อนนั้นไม่เปลี่ยน */
+    (1, 'pay.match_books(uuid, uuid[])', $a$    UNION ALL SELECT 'unread', to_char$a$, $a$    UNION ALL SELECT 'not_there', t.transaction_id || ':' || t.type, t.type, abs(t.gross_amount), NULL, t.fee_charge_id, NULL FROM pay.provider_transactions t WHERE t.provider = r.provider AND t.mode = r.mode AND t.gone_at > clock_timestamp() - interval '30 days' AND t.type NOT IN ('PAYMENT', 'REFUND', 'VOID')
        AND NOT EXISTS (SELECT 1 FROM theirs x WHERE x.type = t.type AND x.transaction_id = t.transaction_id)
     UNION ALL SELECT 'unread', to_char$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
