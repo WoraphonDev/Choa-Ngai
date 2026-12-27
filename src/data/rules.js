@@ -20,15 +20,13 @@ export const rulesOf = (shop) => shop?.rules ? { ...RULE_DEFAULTS, ...shop.rules
 
 const word = (list, k) => list.find(([id]) => id === k)?.[1] || k;
 const hours = (min, t = T) => (min % 60 ? t('{n} นาที', { n: min }) : t('{n} ชม.', { n: min / 60 }));
-/** a length of time as people say it: 1 ชม. 30 นาที */
-const span = (min) => [Math.floor(min / 60) ? T('{n} ชม.', { n: Math.floor(min / 60) }) : '', min % 60 ? T('{n} นาที', { n: min % 60 }) : ''].filter(Boolean).join(' ');
 
-/** the late-return rule in a line ("ผ่อนผัน 1 ชม. จากนั้น ฿50/ชม. เกิน 4 ชม. คิด 1 วัน") */
+/** the late-return rule in a line ("ผ่อนผัน 1 ชม. จากนั้น ฿50/ชม. เกิน 4 ชม. คิดเป็น 1 วัน และคิดต่อทุกวันที่ช้า"): it goes on for as long as the bike is late, and says so */
 export function lateLine(r, { T: t = T, money: m = money } = {}) {   // T and money given: the API's auto-reply, in the traveller's language
-  if (r.lateFeePerHour == null) return r.lateGraceMinutes ? t('คืนช้ากว่าเวลาที่จองเกิน {grace} คิดเพิ่ม 1 วัน', { grace: hours(r.lateGraceMinutes, t) }) : t('คืนช้ากว่าเวลาที่จองคิดเพิ่ม 1 วัน');
+  if (r.lateFeePerHour == null) return r.lateGraceMinutes ? t('คืนช้ากว่าเวลาที่จองเกิน {grace} คิดค่าเช่าเพิ่มตามจำนวนวันที่ช้า นับทุก 24 ชม.', { grace: hours(r.lateGraceMinutes, t) }) : t('คืนช้ากว่าเวลาที่จองคิดค่าเช่าเพิ่มตามจำนวนวันที่ช้า นับทุก 24 ชม.');
   const fee = t('{fee}/ชม.', { fee: m(r.lateFeePerHour / 100) });
   return [r.lateGraceMinutes ? t('ผ่อนผัน {grace} จากนั้น {fee}', { grace: hours(r.lateGraceMinutes, t), fee }) : fee,
-    r.lateFullDayHours ? t('เกิน {n} ชม. คิด 1 วัน', { n: r.lateFullDayHours }) : ''].filter(Boolean).join(' · ');
+    r.lateFullDayHours ? t('เกิน {n} ชม. คิดเป็น 1 วัน และคิดต่อทุกวันที่ช้า', { n: r.lateFullDayHours }) : ''].filter(Boolean).join(' · ');
 }
 
 /** what the shop page lists under "ก่อนเช่า", from the rules ([icon, title, text]) · bigBikes: the shop rents 300 cc and up
@@ -51,15 +49,18 @@ export function ruleLines(shop, { city = '', bigBikes = false, T: t = T, money: 
   ];
 }
 
-/** the late charge at the return: { amount (baht), why } · late: minutes after the booked time · dayPrice: one day of the bikes (baht) */
+/** the late charge at the return: { amount (baht), why } · late: minutes after the booked time · dayPrice: one day of the bikes (baht)
+    Every 24 hours late is a day (spec 3.16). What is left over goes by the shop's rule as the first day does: nothing within the free time, then a day,
+    or by the hour and a day past lateFullDayHours. With an hourly fee and no such limit it is by the hour all the way. */
 export function lateCharge(r, late, dayPrice) {
-  const over = late - r.lateGraceMinutes;
-  if (over <= 0) return { amount: 0, why: '' };
-  const day = { amount: dayPrice, why: T('ช้า {late} เกินผ่อนผัน คิด 1 วัน', { late: span(late) }) };
-  if (r.lateFeePerHour == null) return dayPrice ? day : { amount: 0, why: '' };
-  const h = Math.ceil(over / 60), fee = r.lateFeePerHour / 100;
-  if (r.lateFullDayHours && Math.ceil(late / 60) > r.lateFullDayHours && dayPrice) return { ...day, why: T('ช้าเกิน {n} ชม. คิด 1 วัน', { n: r.lateFullDayHours }) };
-  return { amount: h * fee, why: T('{h} ชม. × {fee}', { h, fee: money(fee) }) };
+  const none = { amount: 0, why: '' }, hourly = r.lateFeePerHour != null, fee = hourly ? r.lateFeePerHour / 100 : 0;
+  if (late <= r.lateGraceMinutes) return none;
+  const byHour = (min) => { const h = Math.ceil((min - r.lateGraceMinutes) / 60); return h > 0 ? { amount: h * fee, why: T('{h} ชม. × {fee}', { h, fee: money(fee) }) } : none; };
+  if (hourly && !(r.lateFullDayHours && dayPrice)) return byHour(late);
+  if (!dayPrice) return none;
+  const over = late % 1440, asDay = over > r.lateGraceMinutes && (!hourly || Math.ceil(over / 60) > r.lateFullDayHours);
+  const days = Math.floor(late / 1440) + (asDay ? 1 : 0), rest = hourly && !asDay ? byHour(over) : none;
+  return { amount: days * dayPrice + rest.amount, why: [days ? T('คิด {days} × {price}', { days: T(days === 1 ? '{n} วัน·1' : '{n} วัน', { n: days }), price: money(dayPrice) }) : '', rest.why].filter(Boolean).join(' + ') };
 }
 
 /** the fuel charge at the return: { amount (baht), why } · short: quarters of a tank missing, all bikes together */
