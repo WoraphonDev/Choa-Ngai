@@ -4,6 +4,7 @@
 --   2) ลูกค้าเห็นการคืนนอกกติกาเมื่ออนุมัติครบแล้วเท่านั้น และเห็นที่เดียว (pay.given_back) แยกจากเงินที่ไม่ได้ใช้กับการจอง (pay.fee_money) · จ่ายมานานเกินที่ผู้ให้บริการคืนได้ ขอบัญชีหลังอนุมัติครบ
 --   3) admin คนไหนก็ถอนคำขอได้ก่อนเงินออก พร้อมเหตุผล (pay.withdraw_off_rule)
 --   4) pay.money_back: เงินค่าจองที่ออกจากเรา ตามวันที่เกิด ให้รายงานใช้ · pay.charge_disputes: ธนาคารดึงเงินกลับเท่าไร เรารู้เมื่อไร
+--   5) admin ใส่บัญชีแทนลูกค้าที่ปิดบัญชีเว็บไปแล้วได้ทุกครั้งที่ยังมีเงินรอโอน (pay.may_enter_account)
 --   ลำดับการล็อก: 0126 · แก้ของเดิมด้วยการแทนข้อความบนฉบับที่ใช้อยู่ ไม่ตรงกับที่คาดไว้ก็หยุดทั้งไฟล์ (0143)
 
 BEGIN;
@@ -178,6 +179,7 @@ REVOKE ALL ON pay.money_back FROM PUBLIC;
 GRANT SELECT ON pay.money_back TO chounngang_admin;
 
 -- ---------- ของเดิม ----------
+COMMENT ON FUNCTION pay.may_enter_account(uuid) IS 'admin ใส่บัญชีแทนลูกค้าของการจองนี้ได้ไหม: ลูกค้าปิดบัญชีเว็บแล้ว (0148, 0153)';
 DO $do$
 DECLARE
   f record; d text; n text;
@@ -202,7 +204,11 @@ BEGIN
     (10, 'pay.refund_ways(uuid)', $a$SELECT sum(c.amount - c.refund_amount) FROM$a$, $a$SELECT sum(c.amount - c.refund_amount + (SELECT coalesce(sum(s.amount), 0) FROM pay.fee_refund_sends s WHERE s.fee_charge_id = c.id AND s.reason = 'off_rule' AND s.status IN ('planned', 'needs_approval', 'ready', 'manual'))) FROM$a$),
     (11, 'pay.refund_ways(uuid)', $a$'pretend', greatest(p.pretend, 0))$a$, $a$'pretend', greatest(p.pretend, 0)) || (SELECT CASE WHEN sum(s.amount) > 0 THEN jsonb_build_object('back', sum(s.amount)) ELSE '{}' END FROM pay.fee_refund_sends s JOIN pay.fee_charges c ON c.id = s.fee_charge_id
       WHERE c.target_id = ANY (p.targets) AND c.outcome = 'applied' AND s.reason = 'off_rule' AND s.status IN ('succeeded', 'transferred'))$a$),
-    (12, 'pay.refund_state(uuid)', $a$jsonb_build_object('sent', 0, 'going', greatest(r.amount - (r.ways ->> 'hand')::bigint - (r.ways ->> 'pretend')::bigint, 0), 'held', 0)$a$, $a$jsonb_build_object('sent', coalesce((r.ways ->> 'back')::bigint, 0), 'going', greatest(r.amount - (r.ways ->> 'hand')::bigint - (r.ways ->> 'pretend')::bigint - coalesce((r.ways ->> 'back')::bigint, 0), 0), 'held', 0)$a$)
+    (12, 'pay.refund_state(uuid)', $a$jsonb_build_object('sent', 0, 'going', greatest(r.amount - (r.ways ->> 'hand')::bigint - (r.ways ->> 'pretend')::bigint, 0), 'held', 0)$a$, $a$jsonb_build_object('sent', coalesce((r.ways ->> 'back')::bigint, 0), 'going', greatest(r.amount - (r.ways ->> 'hand')::bigint - (r.ways ->> 'pretend')::bigint - coalesce((r.ways ->> 'back')::bigint, 0), 0), 'held', 0)$a$),
+    /* ปิดบัญชีเว็บแล้วใส่หรือเปลี่ยนเองไม่ได้ ไม่ว่าเงินมารอโอนด้วยเหตุไหน */
+    (13, 'pay.may_enter_account(uuid)', $a$
+    AND EXISTS (SELECT 1 FROM pay.payout_accounts a WHERE a.booking_id = p_home AND a.replaced_why = 'failed')
+    AND NOT EXISTS (SELECT 1 FROM pay.payout_accounts a WHERE a.booking_id = p_home AND a.replaced_at IS NULL AND a.entered_by IS NULL)$a$, $a$$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
