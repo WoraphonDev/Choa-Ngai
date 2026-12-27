@@ -50,6 +50,8 @@ const PAGE = `
   out.closed = { had: waits({ linked: true }), never: waits({ linked: false }) };
   /* the booking's own page, whatever became of it, with the difference for new dates being looked for or not */
   out.trips = ['confirmed', 'riding', 'done', 'cancelled', 'noshow'].flatMap((status) => [true, false].map((checking) => { store.booking = () => ({ ...base, status, cancelledAt: '2026-12-20T03:00:00Z', feeMoney: checking ? { checking, returning: 0, returned: 0, held: 0, hand: 0, handed: 0 } : null }); return { status, checking, html: trip.body(undefined, null, { params: { id: base.id }, query: new URLSearchParams() }) }; }));
+  /* given some of it back though the rules did not ask for it (0153) */
+  out.given = ['done', 'cancelled', 'noshow'].map((status) => { store.booking = () => ({ ...base, status, cancelledAt: '2026-12-20T03:00:00Z', feeRefund: status === 'done' ? null : 0, refundAt: null, feeMoney: null, feeGiven: { amount: 10, sent: 10, going: 0, held: 0, hand: 0, handed: 0 } }); return trip.body(undefined, null, { params: { id: base.id }, query: new URLSearchParams() }); });
   out.dates = [true, false].map((linked) => ['change_expired', 'payment_not_needed'].map((code) => datesSaid({ status: 'confirmed', from: 'x', feeMoney: null, dateChange: null }, { linked }, { from: 'y' }, code).text));
   out.mail = { slowDates: SAYS.slowDates(), datesOver: SAYS.datesOver(), backDates: backNote({ query: new URLSearchParams('back=pay') }, { dates: true }), back: backNote({ query: new URLSearchParams('back=pay') }) };
   await vite.close(); process.stdout.write('\\n' + JSON.stringify(out), () => process.exit(0));`;
@@ -81,4 +83,7 @@ test('new dates that ended: whoever was given a way to pay reads what becomes of
 test('no email is promised for new dates that run out: the bell alone tells of them', () => {
   for (const k of ['slowDates', 'datesOver', 'backDates']) { assert.match(at.mail[k], NO_MORE, k); assert.doesNotMatch(at.mail[k], /อีเมล/, k); } assert.match(at.mail.slowDates, /กระดิ่ง/); assert.match(at.mail.back, /อีเมล/);
   const src = readFileSync(new URL('./pages/trip.js', import.meta.url), 'utf8'); assert.match(src, /SAYS\[phase === 'slow' \? 'slowDates' : phase\]/); assert.match(src, /x\?\.linked && !b\.feeMoney\) top\.innerHTML = SAYS\.datesOver\(\)/); assert.match(src, /backNote\(route, \{ dates: true \}\)/); assert.match(src, /say\(slowWords\(\)\)/); assert.match(src, /notOpened\(errorText\(err\), change\.linked\)/);
+});
+test('some of it given back outside the rules: said once, how much and where it is; never "in full", and never next to "not refunded"', () => {
+  for (const html of at.given) { assert.equal(html.split('ตามเงื่อนไขค่าจองนี้ไม่คืน แต่ทีมงานคืนให้').length, 2); assert.match(html, /ทีมงานคืนให้ <b>฿10<\/b> · ส่งเงินคืน ฿10 เข้าช่องทางเดิมแล้ว/); assert.equal(html.split('ส่งเงินคืน').length, 2); assert.doesNotMatch(html, /เต็มจำนวน|· ไม่คืนค่าจอง/); }
 });

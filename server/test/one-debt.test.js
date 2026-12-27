@@ -78,5 +78,6 @@ T('the database writes it, whoever asks: never empty, never another, never chang
   for (const by of [w.worker, w.sql]) await assert.rejects(by`update pay.fee_refund_sends set debt_id = ${randomUUID()} where id = ${id}`, /permission denied/);
   await assert.rejects(R.past((tx) => tx`update pay.fee_refund_sends set debt_id = null where id = ${id}`), /null value/);
   let made; await assert.rejects(w.owner.begin(async (tx) => { [made] = await tx`insert into pay.fee_refund_sends (provider, mode, fee_charge_id, booking_id, reason, amount, needs_people, debt_id) values (${s.provider}, ${s.mode}, ${s.feeChargeId}, ${s.bookingId}, 'off_rule', 100, 'off_rule', ${randomUUID()}) returning id, debt_id`; throw new Error('back'); }), /back/); assert.equal(made.debtId, made.id);
-  assert.equal((await R.one(w.owner`select count(*)::int as n from pay.fee_refund_sends s left join pay.fee_refund_sends o on o.id = s.retry_of where s.debt_id <> coalesce(s.fee_refund_id, s.part_refund_id, o.debt_id, s.id)`)).n, 0);
+  assert.equal((await R.one(w.owner`select count(*)::int as n from pay.fee_refund_sends s left join pay.fee_refund_sends o on o.id = s.retry_of where s.debt_id <> coalesce(s.fee_refund_id, s.part_refund_id, o.debt_id, s.id)
+    and not (s.reason = 'off_rule' and s.fee_refund_id is not null and s.debt_id = coalesce(o.debt_id, s.id))`)).n, 0);   // outside the rules, and then a part of what is owed in full: still a debt of its own (0153)
 });
