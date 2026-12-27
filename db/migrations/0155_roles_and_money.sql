@@ -40,12 +40,12 @@ REVOKE ALL ON FUNCTION booking.part_fits() FROM PUBLIC;
 CREATE CONSTRAINT TRIGGER fee_part_refunds_fits AFTER INSERT ON booking.fee_part_refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION booking.part_fits();
 
 -- ---------- 5) ----------
-/* session_user: ฟังก์ชันที่ทำงานแทนก็ยังนับเป็นเว็บ · งานเบื้องหลังและทีมงานไม่อยู่ในข้อนี้ */
+/* session_user: ฟังก์ชันที่ทำงานแทนก็ยังนับเป็นผู้เรียก · ยกเว้นเฉพาะงานเบื้องหลัง ทีมงาน และเจ้าของตาราง ชื่ออื่นทุกชื่ออยู่ในกติกานี้ */
 CREATE FUNCTION booking.cancelled_by_whom() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
   v_no_bike boolean := OLD.cannot_supply_at IS NOT NULL OR (OLD.pms_status = 'conflict' AND OLD.overbooking_escalated_at IS NOT NULL);
 BEGIN
-  IF session_user <> 'chounngang_app' THEN RETURN NEW; END IF;
+  IF session_user IN ('chounngang_worker', 'chounngang_admin') OR session_user = (SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = TG_RELID) THEN RETURN NEW; END IF;
   IF NEW.cancelled_by IS DISTINCT FROM OLD.cancelled_by AND NEW.cancelled_by IS NOT NULL
      AND NOT (CASE WHEN app.shop_id() IS NOT NULL THEN NEW.cancelled_by = 'shop' ELSE NEW.cancelled_by = 'guest' OR (NEW.cancelled_by = 'shop' AND v_no_bike) END) THEN
     RAISE EXCEPTION 'cancelled_by' USING ERRCODE = '42501';
