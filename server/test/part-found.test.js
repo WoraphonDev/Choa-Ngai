@@ -114,3 +114,37 @@ T('the same number put in twice at once is one part', async () => {
   for (let i = 0; i < 4; i++) { const b = await ninety(); await R.cancel(b); const id = await byHand(b, 3000); await R.run(b); const s = await last(b), asks = await Promise.all([1, 2].map(() => post(`/money/sends/${s.id}/check`, { number: id }))); assert.ok(asks.every((r) => r.status === 202)); const runners = [R.runner, R.runnerWith({})]; await Promise.all(runners.map((r) => r.runOnce())); await R.runner.runOnce();
     const said = await Promise.all(asks.map(async (r) => (await w.adm(`/money/checks/${r.json.check}`, { token: a.token })).json.outcome)); assert.equal(said.filter((o) => o === 'part').length, 1, said.join()); assert.deepEqual((await rows(b)).map((r) => r[2]), [9000, 3000, 6000]); await R.whole(); }
 });
+
+/* ---------- outside the rules, failed, and gone back after all ---------- */
+/** paid 90 and not picked up; n given outside the rules and sent; we are told that it failed; then all 90 is owed and planned. The provider still has it on its way → its number there */
+const failedThenOwed = async (b, n = 3000) => {
+  await w.owner`update booking.bookings set free_cancel_until = now() - interval '1 hour' where id = ${b.id}`; await R.past((tx) => tx`update booking.bookings set status = 'no_show', no_show_at = now() where id = ${b.id}`); const had = new Set(mock.refundsOf(b.chargeId).map((r) => r.refundId)), r = await post(`/money/bookings/${b.ref}/refund`, { amount: n }), id = r.json.sends[0].id; assert.equal(await yes(id, b2), 'ready');
+  await R.run(b); const theirs = mock.refundsOf(b.chargeId).find((x) => !had.has(x.refundId)); assert.ok(theirs); await R.send(mock.sign('refund.failed', JSON.stringify({ ...theirs, status: 'FAILED', failureCode: 'RE_PROCESSING_FAILED' }))); await R.past((tx) => tx`update pay.fee_refund_sends set lease_until = now() + interval '1 hour' where booking_id = ${b.id}`); await R.runner.runOnce();
+  const x = (await R.sends(b)).find((s) => s.id === id); assert.equal(x.status, 'failed'); await R.past((tx) => tx`update booking.bookings set status = 'confirmed', no_show_at = null where id = ${b.id}`); await w.owner`update booking.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'shop', cancel_reason = 'x', cancel_fee = 0 where id = ${b.id}`;
+  await w.worker`select pay.plan_refunds()`; await R.past((tx) => tx`update pay.fee_refund_sends set lease_until = now() + interval '1 hour' where booking_id = ${b.id} and status = 'planned'`); const full = (await R.sends(b)).find((s) => s.feeRefundId && s.status === 'planned'); assert.equal(Number(full.amount), 9000); return { id, number: theirs.refundId, full: full.id };
+};
+const itWent = async (o, heard) => { mock.finishRefund(o.number); if (heard) { await R.hear(); await R.runner.runOnce(); } else mock.take(); };
+const now = (id) => R.one(w.owner`select * from pay.fee_refund_sends where id = ${id}`);
+/** the number is put in, the rest is approved: 90 in all, and it is all of the one refund that is owed */
+const settled = async (b, o, full = o.full) => { const k = await check(full, { number: o.number }); assert.deepEqual([k.outcome, k.part.back, k.part.left], ['part', 3000, 6000]); const x = await now(o.id), left = await now(k.part.send); assert.deepEqual([x.status, x.feeRefundId, (await now(full)).status], ['succeeded', left.feeRefundId, 'cancelled']); return left; };
+T('given outside the rules and failed, all of it owed since, and then it went back after all: what is owed in full stops before it is sent, told of it or not; 90 in all', async () => {
+  for (const heard of [true, false]) { const b = await ninety(), o = await failedThenOwed(b); await itWent(o, heard); await R.run(b); const f = await now(o.full); assert.deepEqual([f.status, f.stopReason], ['planned', 'mismatch'], `heard ${heard}`); assert.equal(R.asked(b).filter((r) => r.body.amount === 9000).length, 0);
+    const left = await settled(b, o); await finish(b); assert.equal(await R.out(b.chargeId), 3000); await approved(left.id); await finish(b); await all90(b); }
+});
+T('the same once the provider has refused all of it, or the team is to transfer it', async () => {
+  const b = await ninety(), o = await failedThenOwed(b); mock.finishRefund(o.number); const kept = mock.take(), hides = same({ transactions: async (x) => { const p = await R.pay.transactions(x), rows = p.rows.filter((r) => r.type !== 'REFUND'); return { ...p, rows, total: p.total - (p.rows.length - rows.length) }; } });
+  for (let i = 0; i < 6; i++) { await R.clear(); await R.run(b, R.runnerWith({ pay: hides })); } const f = (await R.sends(b)).filter((s) => s.feeRefundId).at(-1); assert.ok(['failed_three', 'cannot'].includes(f.stopReason), f.stopReason); assert.equal(await R.out(b.chargeId), 3000); await R.clear(); for (const m of kept) await R.send(m); await R.runner.runOnce(); assert.equal((await now(f.id)).stopReason, 'mismatch');
+  const left = await settled(b, o, f.id); await approved(left.id); await finish(b); await all90(b);
+  const c = await ninety(), q = await failedThenOwed(c); await R.paidDaysAgo(c, 61); await R.run(c); assert.equal((await now(q.full)).status, 'manual'); await itWent(q, true); assert.deepEqual([(await now(q.full)).status, (await now(q.full)).stopReason], ['manual', 'mismatch'], 'nobody transfers 90'); const rest = await settled(c, q); assert.deepEqual([rest.status, rest.stopReason, Number(rest.amount)], ['manual', 'over_days', 6000]);
+  const v = (await mine(c)).feeRefund; assert.deepEqual([v.amount, v.sent, v.hand], [9000, 3000, 6000]); await finish(c); assert.equal(await R.out(c.chargeId), 3000); await R.whole();
+});
+T('all of it was given outside the rules: its number is the whole refund', async () => {
+  const b = await ninety(), o = await failedThenOwed(b, 9000); await itWent(o, true); assert.equal((await now(o.full)).stopReason, 'mismatch'); assert.equal((await check(o.full, { number: o.number })).outcome, 'found'); assert.deepEqual([(await now(o.full)).status, (await now(o.id)).status], ['cancelled', 'succeeded']); await finish(b); await all90(b);
+});
+T('the difference of new dates of the same payment is owed as well: it does not stop for it', async () => {
+  const b = await R.paid({}, { extra: at(5) }), cap = await w.set('money.refund_day_cap', 0); try {
+    const { totalAmount, due, freeEnds, refund, keep } = (await R.get(`/bookings/${b.ref}/change-dates?${new URLSearchParams(at(3))}`, b.who)).json; assert.equal((await R.post(`/bookings/${b.ref}/change-dates`, b.who, { ...at(3), expected: { totalAmount, due, freeEnds, refund, keep } })).status, 200); await R.run(b); const [part] = await R.sends(b); assert.deepEqual([part.status, Number(part.amount)], ['needs_approval', 6000]);
+    const o = await failedThenOwed(b); await itWent(o, true); assert.deepEqual([(await now(part.id)).status, (await now(part.id)).stopReason, (await now(o.full)).stopReason], ['needs_approval', null, 'mismatch']); await approved(part.id); await finish(b); assert.equal((await now(part.id)).status, 'succeeded', 'looked at before it went, and sent');
+    const left = await settled(b, o); await approved(left.id); await finish(b);
+  } finally { await w.set('money.refund_day_cap', cap); } assert.equal(await R.out(b.chargeId), 15000); const z = await mine(b); assert.deepEqual([z.feeRefund.sent, z.feePartRefunds[0].sent], [9000, 6000]); await R.whole();
+});

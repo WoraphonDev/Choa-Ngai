@@ -89,8 +89,12 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   };
   /** two refunds of one payment for the same thing owed (debt_id, written by the database: 0145): one may stand in for the other. Those for something else are owed as well */
   const sameDebt = (a, b) => a.debtId === b.debtId;
+  /** a: outside the rules, and it had failed when all of the fee became owed, so b, which is that, has its amount in it too (0153). Gone back after all, it is a part of b */
+  const within = (a, b) => a.reason === 'off_rule' && a.status === 'failed' && !a.feeRefundId && !!b.feeRefundId;
   /** it was over by our books, and money went back by it, or may have: whatever took its place must not go out as well */
-  const standIns = async (tx, c, s) => { for (const x of (await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown') order by id`).filter((x) => sameDebt(x, s))) await mismatch(tx, x, { before: s.id }); };
+  const standIns = async (tx, c, s, which = (x) => (x.status !== 'manual' && sameDebt(x, s)) || within(s, x)) => {
+    for (const x of (await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and id <> ${s.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown', 'manual') order by id`).filter(which)) await mismatch(tx, x, { before: s.id });
+  };
   /** both rows locked */
   const settle = async (tx, c, s, r) => {
     const same = r.refundId === s.id && r.chargeId === c.chargeId && Number(r.amount) === Number(s.amount) && (!s.providerRefundId || s.providerRefundId === r.providerRefundId);
@@ -103,6 +107,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       /* the one in its place was moved to those the team transfers (0148): over, if it has not been; else the team hears that the traveller may have it twice */
       const [{ hand }] = s.status === 'failed' ? await tx`select pay.refunded_after_all(${s.id}, ${r.providerRefundId}, ${r.status}) as hand` : [{}];
       if (hand === 'twice' || hand === 'back') return null;
+      if (known && r.status === 'PENDING') await standIns(tx, c, s, (x) => within(s, x));
       if (r.status === 'FAILED' ? s.status !== 'succeeded' : known && (r.status === 'PENDING' || s.status === 'succeeded')) return null;   // told again
       /* one that was over has ended the other way, or was taken by the provider after all: its number is kept */
       if (!known && hand !== 'closed') await tx`update pay.fee_refund_sends set provider_refund_id = ${r.providerRefundId} where id = ${s.id}`;
@@ -140,10 +145,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       try { r = await pay.readRefund(x.transactionId); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
       if (r && r.chargeId !== c.chargeId) continue;   // of another payment by the same link
       if (r?.refundId === s.id) { seen.mine = r; continue; }
-      const [ours] = await worker`select id, status, debt_id from pay.fee_refund_sends where (id = ${r?.refundId ?? null}::uuid or provider_refund_id = ${x.transactionId}) and ${mine(worker)} order by status = 'succeeded' desc limit 1`;
+      const [ours] = await worker`select id, status, debt_id, reason, fee_refund_id from pay.fee_refund_sends where (id = ${r?.refundId ?? null}::uuid or provider_refund_id = ${x.transactionId}) and ${mine(worker)} order by status = 'succeeded' desc limit 1`;
       if (ours?.status === 'succeeded') continue;
       if (ours) await record(ours.id, r);   // one before this that had been given up on, or one for something else that is only now heard of
-      if (ours && !sameDebt(ours, s)) continue;   // the amount of this one never had that in it (pay.refund_rules)
+      if (ours && !sameDebt(ours, s) && !(within(ours, s) && r?.status !== 'FAILED')) continue;   // the amount of this one never had that in it (pay.refund_rules)
       seen.foreign = true;
     }
     /* a person said that it had not gone back, or to give it back all the same: those of before whose number we have are asked about once more, for the list has only what is done */
@@ -209,9 +214,9 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   const toCheck = () => worker`update pay.money_checks set lease_until = clock_timestamp() + interval '1 minute' where id in (select id from pay.money_checks where status = 'waiting' and (lease_until is null or lease_until <= clock_timestamp()) order by created_at limit 5 for update skip locked) returning *`;
   /** the number is of another refund of ours, by the name it was sent with: written down there, whether we knew its number or not. For something else owed, it says nothing of this one */
   const another = async (s, r) => {
-    const [o] = r.refundId && r.refundId !== s.id ? await worker`select id, debt_id from pay.fee_refund_sends where id = ${r.refundId}::uuid and ${mine(worker)}` : [];
+    const [o] = r.refundId && r.refundId !== s.id ? await worker`select id, debt_id, status, reason, fee_refund_id from pay.fee_refund_sends where id = ${r.refundId}::uuid and ${mine(worker)}` : [];
     if (o) await record(o.id, r);
-    return !!o && !sameDebt(o, s);
+    return !!o && !sameDebt(o, s) && !within(o, s);
   };
   /** what a person is to decide by (0124): the disputes and the refunds of this payment as they are now, or whether a refund whose number they found is this one's.
       Codes, numbers and amounts only. Not answered: said so, and they may ask again */
