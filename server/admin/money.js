@@ -9,7 +9,8 @@
      POST /money/sends/:id/cannot          { reason }                  the provider confirmed that it never will: written down
      POST /money/sends/:id/manual          { reason }                  ... and then moved to those the team transfers itself. No way back
      POST /money/sends/:id/check           { reason, number? }         the provider is asked → 202 { check }. number: a refund found there; if it is this one's, done and whole, it is written down as sent back. Less than the refund, which was never sent: that part is written
-                                                                       down as sent back, and what is left is a refund of its own that waits for approval; the next number is given to that one
+                                                                       down as sent back, and what is left is a refund of its own that waits for approval; the next number is given to that one.
+                                                                       409 answer_first: with a number, while somebody has the account open to transfer it and has not said what came of it
      GET  /bookings/:ref/money                                         every payment that came in for this rental: the booking, new dates, days added, paid twice. For all who may open the booking
                                                                        → { payments: [{ id, amount, method, paidAt, for, partRef, used, why, pretend, refunds: [{ id, amount, state, step, reason, because, at }] }], offRule: { left, card } | null }
                                                                        offRule: what an admin may still give back outside the rules, or null · card: a part of it may be

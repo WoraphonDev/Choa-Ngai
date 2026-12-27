@@ -66,7 +66,10 @@ BEGIN
     (6, 'pay.refund_found(uuid)', $a$s.reason, s.amount, coalesce(s.disputes_ok$a$, $a$s.reason, s.amount, s.needs_people, coalesce(s.disputes_ok$a$),
     /* คืนนอกกติกา: ส่วนที่คืนไปแล้วลูกค้าเห็นได้ ส่วนที่เหลือเห็นเมื่ออนุมัติครบ (0153) */
     (7, 'pay.off_rule_agreed(uuid)', $a$o.authorised_via IS NOT NULL$a$, $a$o.authorised_via <> 'outside'$a$),
-    (8, 'pay.given_back(uuid)', $a$pay.off_rule_agreed(s.debt_id)$a$, $a$(s.authorised_via IS NOT DISTINCT FROM 'outside' OR pay.off_rule_agreed(s.debt_id))$a$)
+    (8, 'pay.given_back(uuid)', $a$pay.off_rule_agreed(s.debt_id)$a$, $a$(s.authorised_via IS NOT DISTINCT FROM 'outside' OR pay.off_rule_agreed(s.debt_id))$a$),
+    /* มีคนเปิดเลขบัญชีไปโอนและยังไม่บอกผล: บอกตั้งแต่ตอนใส่เลข ไม่ใช่ตอนได้คำตอบแล้ว (0157) · ถามเฉยๆ ได้เหมือนเดิม */
+    (9, 'pay.ask_provider(uuid, text, text)', $a$  INSERT INTO pay.money_checks$a$, $a$  IF p_number IS NOT NULL AND pay.opening_of(p_send) IS NOT NULL THEN PERFORM pay.no('answer_first'); END IF;
+  INSERT INTO pay.money_checks$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
