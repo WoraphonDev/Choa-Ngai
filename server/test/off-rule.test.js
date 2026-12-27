@@ -95,7 +95,7 @@ T('not once it was sent, nor what is not outside the rules; at the same moment a
 });
 
 /* ---------- the report ---------- */
-const report = async () => { const r = await w.adm('/reports?range=3', { token: a.token }); assert.equal(r.status, 200, r.text); return r.json; }, B = (n) => Math.round(n * 100);
+const report = async () => { await new Promise((ok) => { setTimeout(ok, 5); }); /* it counts up to its own millisecond, and what was just written may be of the same one */ const r = await w.adm('/reports?range=3', { token: a.token }); assert.equal(r.status, 200, r.text); return r.json; }, B = (n) => Math.round(n * 100);
 /** by how much the months grew since: [[collected, refunds, pulled] …], this month last */
 const grew = async (was) => { const now = await report(); for (const k of ['collected', 'refunds', 'net']) assert.equal(B(now.months.reduce((n, m) => n + m.fees[k], 0)), B(now.totals.fees[k]), k); return now.months.map((m, i) => ['collected', 'refunds', 'pulled'].map((k) => B((m.fees[k] ?? 0) - (was.months[i].fees[k] ?? 0)))); };
 const monthAgo = (q) => R.past((tx) => q(tx, tx`date_trunc('month', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok' - interval '10 days'`));
