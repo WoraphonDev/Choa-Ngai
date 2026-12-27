@@ -67,9 +67,9 @@ const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-dat
   ${d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : ''}</section>`; };
 
 /** the same at the top of the page: the time runs, so what waits, how long there is and the button are on the first screen */
-const waitTop = (b) => { const d = b.dateChange; if (!d || b.status !== 'confirmed') return ''; const amount = { amount: bahtExact(d.due) };
-  return `<section class="cn-waittop" data-datetop><p>${icon('clock')}<span><b>${T('รอจ่ายส่วนต่าง {amount} เพื่อเปลี่ยนวัน', amount)}</b> <span>${T('เหลือเวลา')} <b class="cn-mono" data-left>${leftText(secondsLeft(d))}</b></span></span></p>
-    ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', amount), { variant: 'primary', icon: 'check', attrs: 'data-act="paydates"' }) : d.payHere ? C.btn(T('จ่ายส่วนต่าง {amount}', amount), { variant: 'primary', icon: 'card', attrs: 'data-act="godates"' }) : `<small>${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว')}</small>`}<p data-paymsg role="alert" class="cn-small"></p></section>`; };
+const waitTop = (b) => { const d = b.dateChange; if (!d || b.status !== 'confirmed') return '';
+  return `<section class="cn-waittop" data-datetop><p>${icon('clock')}<span><b>${T('รอจ่ายส่วนต่าง {amount} เพื่อเปลี่ยนวัน', { amount: bahtExact(d.due) })}</b> <span>${T('เหลือเวลา')} <b class="cn-mono" data-left>${leftText(secondsLeft(d))}</b></span></span></p>
+    ${d.simulate ? C.btn(T('จำลองว่าจ่ายแล้ว {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'check', attrs: 'data-act="paydates"' }) : d.payHere ? C.btn(T('จ่ายส่วนต่าง {amount}', { amount: bahtExact(d.due) }), { variant: 'primary', icon: 'card', attrs: 'data-act="godates"' }) : `<small>${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว')}</small>`}<p data-paymsg role="alert" class="cn-small"></p></section>`; };
 
 /** what became of the booking fee of a booking that ended: one thing, said once */
 const refundSays = (b) => (b.feeGiven ? givenSays(b.feeGiven) : b.feeRefund == null ? '' : b.feeRefund && b.refundAt ? refundLine(b.refundAt) : b.feeRefund ? T('คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)', { amount: bahtExact(b.feeRefund) }) : T('ไม่คืนค่าจอง'));

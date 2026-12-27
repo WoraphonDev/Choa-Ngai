@@ -133,7 +133,7 @@ const inForm = (b, h, photos) => {
   <div class="cn-hand__money">
     ${C.field(T('ค่าน้ำมัน (บาท)'), `<input class="gk-input" name="fuelCharge" type="number" inputmode="numeric" min="0" value="0">`, '<span class="cn-hand__auto" data-why="fuel"></span>')}
     ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`,
-      `${late > 0 ? (min % 60 ? T('เกินเวลาคืน {n} ชม. {m} นาที', { n: late, m: min % 60 }) : T('เกินเวลาคืน {n} ชม.', { n: late })) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
+      `${late > 0 ? (min % 60 ? T('เกินเวลาคืน {n} ชม. {m} นาที', { n: Number(late), m: Number(min % 60) }) : T('เกินเวลาคืน {n} ชม.', { n: Number(late) })) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
     ${C.field(T('ค่าเสียหาย (บาท)'), `<input class="gk-input" name="damageCharge" type="number" inputmode="numeric" min="0" value="0">`)}
     ${!h.depositAmount ? '<input type="hidden" name="depositReturned" value="0">' : C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${held}" value="${held}">`,
       `${T('มัดจำที่เก็บไว้')} ${bahtSum(held)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}

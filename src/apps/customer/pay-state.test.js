@@ -54,7 +54,7 @@ test('every word of it is there in English', () => {
 test('the connection drops, as they press or once they are back: both pages listen for it to return, keep the button off till the server answers, and end', () => {
   const page = readFileSync(new URL('./pages/booking-payment.js', import.meta.url), 'utf8'), trip = readFileSync(new URL('./pages/trip.js', import.meta.url), 'utf8');
   assert.match(page, /how === 'lost'\) \{[^\n]*wait\('pay'\)/); assert.match(page, /addEventListener\('online', back\)/); assert.match(page, /removeEventListener\('online', back\)/); assert.match(page, /if \(last && !unsure && !busy\) draw\(\);/, 'back and offline: "still checking" comes by itself');
-  assert.match(trip, /how === 'lost'\) keepAsking\(b\.id, /); assert.match(trip, /addEventListener\('online', again\)/); assert.match(trip, /removeEventListener\('online', again\)/);
+  assert.match(trip, /how === 'lost'\) \{ ready\(false\); keepAsking\(b\.id, /, 'its words are back, and it stays off'); assert.match(trip, /addEventListener\('online', again\)/); assert.match(trip, /removeEventListener\('online', again\)/);
 });
 test('confirmed by a payment at the provider: the conversations are read again, or the shop’s phone stays hidden in this tab', () => {
   const store = readFileSync(new URL('../../store.js', import.meta.url), 'utf8'), page = readFileSync(new URL('./pages/booking-payment.js', import.meta.url), 'utf8'), trip = readFileSync(new URL('./pages/trip.js', import.meta.url), 'utf8');

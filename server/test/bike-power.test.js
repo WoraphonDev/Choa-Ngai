@@ -26,7 +26,7 @@ describe('the power of a bike, and the licence it asks for', { skip: SKIP }, () 
     for (const bad of [0, -1, 301, 'x', 12.345]) assert.equal((await put(bad)).status, 422, String(bad));
   });
   it('a booking with one of them: the confirmation asks for that licence in both languages, and the traveller and the shop are told on its page; another says nothing of it', async () => {
-    const s = await w.newShop(), who = await w.newUser('power'), [was] = await w.owner`select power_kw from catalog.bike_models where code = ${s.model}`, says = [/ใบขับขี่บิ๊กไบค์/, /big-bike licence/];
+    const s = await w.newShop({ units: 2 }), who = await w.newUser('power'), [was] = await w.owner`select power_kw from catalog.bike_models where code = ${s.model}`, says = [/ใบขับขี่บิ๊กไบค์/, /big-bike licence/];
     try {
       for (const powerKw of [35, 34.99]) {
         await w.owner`update catalog.bike_models set power_kw = ${powerKw} where code = ${s.model}`; const h = await w.hold(s, who); assert.equal((await w.pay(h.refNo, who)).status, 200); const mail = (await w.mails(h.id)).find((m) => m.eventType === 'email.booking_confirmed');
