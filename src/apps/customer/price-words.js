@@ -4,7 +4,7 @@
    and the booking fee when it has one (KickRent 3.4). Mockup B in mockups/payment-method (vat.js). */
 import * as C from '@gecko-ui-kit/components';
 import { popover } from '@gecko-ui-kit/overlays';
-import { baht, bahtSatang, icon } from '../../ui.js';
+import { baht, bahtSatang, bahtSum, icon } from '../../ui.js';
 import { CUR } from '../../currency.js';
 import { vatIn } from '../../shop-share.js';
 import { T } from '../../i18n.js';
@@ -17,9 +17,9 @@ export const savedTag = (saved) => (saved ? C.tag(savedWords(saved), 'good') : '
 export const RENT_AT_SHOP = () => T('ค่าเช่า (จ่ายที่ร้าน)');
 export const feeLabel = (paid = false) => (paid ? T('ค่าจอง (จ่ายแล้ว)') : T('ค่าจอง (จ่ายตอนนี้)'));
 /** what was paid here for the days past the free ones (0100), a row of its own beside the first booking's fee: the page and the box say it alike */
-export const partFeeRow = (fees, money = baht) => (fees ? `<div><dt>${T('ค่าจองของวันที่จองต่อ (จ่ายแล้ว)')}</dt><dd>${money(fees)}</dd></div>` : '');
+export const partFeeRow = (fees, money = bahtSum) => (fees ? `<div><dt>${T('ค่าจองของวันที่จองต่อ (จ่ายแล้ว)')}</dt><dd>${money(fees)}</dd></div>` : '');
 /** the rent and the booking fee as the rows of a <dl>, before the total; q: { total (the rent), fee, feeSaved, part } */
-export const feeRows = (q, { paid = false, rent = RENT_AT_SHOP(), feeWord = feeLabel(paid), money = baht } = {}) => `<div><dt>${rent}</dt><dd>${money(q.total)}</dd></div>
+export const feeRows = (q, { paid = false, rent = RENT_AT_SHOP(), feeWord = feeLabel(paid), money = bahtSum } = {}) => `<div><dt>${rent}</dt><dd>${money(q.total)}</dd></div>
   <div><dt>${feeWord}${q.feeSaved ? `<small class="cn-saved">${savedWords(q.feeSaved, q.part)}</small>` : ''}</dt><dd>${money(q.fee)}</dd></div>`;
 
 /** shop: whose price it is; a shop only known from a booking (closed since) does not say, so neither do we · rent: in baht ·

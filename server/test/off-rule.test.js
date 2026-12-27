@@ -88,6 +88,11 @@ T('any admin calls it off before the money goes, and says why: nothing goes, it 
     await settle(b); assert.equal(await R.out(b.chargeId), 0); assert.equal((await mine(b)).feeGiven, undefined); const log = (await R.history(b, 'payment.decided')).find((l) => l.after.what === 'off_rule_withdrawn'); assert.deepEqual([log.actorUserId, log.reason], [b2.id, 'ไม่เข้าเงื่อนไขที่ตกลงกัน']); code(await off({}), 'not_waiting');
     assert.ok(!(await list()).some((x) => x.id === id)); await given(b, 2000); await settle(b); assert.equal(await R.out(b.chargeId), 2000); await R.whole(); }
 });
+T('one the team transfers itself: among its transfers it is said what it is given back for, and that it may be called off; another refund may not', async () => {
+  const b = await missed(), id = await given(b); await R.paidDaysAgo(b, 61); await R.run(b); await R.run(b); assert.equal((await R.states(b))[0], 'manual over_days'); const o = await R.owed(); await R.paidDaysAgo(o, 61); await R.run(o); await R.run(o);
+  const all = async () => (await w.adm('/money/transfers?limit=5000', { token: a.token })).json.items, of = async (x) => (await all()).find((i) => i.ref === x.ref); const [x, y] = [await of(b), await of(o)]; assert.deepEqual([x.send, x.because, x.canWithdraw], [id, 'off_rule', true]); assert.equal(y.canWithdraw, false); assert.notEqual(y.because, 'off_rule');
+  assert.equal((await adm(`/money/sends/${id}/withdraw`)).status, 200); assert.equal(await of(b), undefined); assert.equal((await adm(`/money/sends/${y.send}/withdraw`)).json.error, 'not_waiting');
+});
 T('not once it was sent, nor what is not outside the rules; at the same moment as it is sent: one or the other', async () => {
   const b = await missed(), id = await given(b); await R.run(b); code(await adm(`/money/sends/${id}/withdraw`), 'not_waiting'); await settle(b); code(await adm(`/money/sends/${id}/withdraw`), 'not_waiting'); const o = await R.owed(); await w.worker`select pay.plan_refunds()`; code(await adm(`/money/sends/${(await R.sends(o))[0].id}/withdraw`), 'not_waiting');
   for (let i = 0; i < 8; i++) { const x = await missed(), y = await given(x), [r] = await Promise.all([adm(`/money/sends/${y}/withdraw`), R.run(x)]); await settle(x); assert.equal(await R.out(x.chargeId), r.status === 200 ? 0 : 1000, r.text); }

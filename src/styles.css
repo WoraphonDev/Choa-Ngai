@@ -2057,7 +2057,7 @@ body:has(.gk-modal, .gk-drawer) .gk-toasts { top: calc(12px + var(--gk-safe-t, 0
 .cn-adm__link:hover { border-color: var(--gk-accent); }
 .cn-adm__row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .cn-adm__row > span { min-width: 0; }
-.cn-adm__row b + .gk-tag { margin-inline-start: 4px; }
+.cn-adm__row b:has(+ .gk-tag) { margin-inline-end: 4px; }   /* before it, so that a label on a line of its own starts where the amount does */
 .cn-adm__booking-head { align-items: start; flex-wrap: wrap; gap: 6px 12px; }
 .cn-adm__booking-head > span:first-child { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .cn-adm__booking-tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -3127,9 +3127,21 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-mny__ways { display: grid; gap: 12px; margin-top: 12px; }
 .cn-mny__way { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); }
 .cn-mny__way .cn-warnbox { margin: 0; }
-.cn-mny__form { margin-top: 12px; }
+[role="dialog"] :is(.cn-kv, .cn-mny__anew, .cn-mny__why) + .cn-warnbox { margin-top: 12px; }
 .cn-mny__more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0; }
 .cn-mny__more p { margin: 0; }
+.cn-mny__form { margin-top: 12px; display: grid; gap: 12px; }
+.cn-mny__sub { justify-content: flex-start; margin: 0 0 12px; }
+.cn-mny__before { padding: 12px 14px; border: 1px solid var(--gk-warn, #d08700); border-radius: 12px; display: grid; gap: 6px; }
+.cn-mny__no { font-size: 20px; letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }
+.cn-mny__why + p { margin-top: 12px; }
+.cn-adm__row .gk-tag { height: auto; white-space: normal; text-align: start; }
+.cn-mny__now:not(:empty) { margin-top: 12px; }
+.cn-mny__now .cn-warnbox { margin: 0; }
+.cn-mny__check { display: block; margin-top: 4px; color: var(--gk-bad-text); font-weight: 700; }
+.cn-mny__in { display: grid; gap: 8px; margin-top: 12px; }
+.cn-mny__why { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.cn-mny__slip { display: block; max-width: 100%; height: auto; margin-inline: auto; }
 .cn-mny__ref { color: var(--gk-accent-text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .cn-mny__yes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; margin-bottom: 14px; }
 @media (max-width: 760px) {   /* what is picked stays in sight, above the phone's tab bar */

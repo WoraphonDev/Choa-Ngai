@@ -14,7 +14,14 @@ const WHY = { label: 'เหตุผล (อยู่ในประวัต�
 const once = async (b, fn) => { if (b.disabled) return; b.disabled = true; b.classList.add('gk-is-busy'); try { await fn(); } finally { b.disabled = false; b.classList.remove('gk-is-busy'); } };
 /** what became of it, in a word */
 const said = (r) => toast(r?.status === 'needs_approval' ? 'ส่งไปรออนุมัติแล้ว' : r?.status === 'ready' ? 'อนุมัติครบแล้ว ระบบกำลังส่ง' : r?.status === 'closed' ? 'ปิดเรื่องแล้ว' : r?.status === 'cancelled' ? 'ถอนคำขอแล้ว' : 'บันทึกแล้ว', { icon: 'check' });
-const send = async (path, body) => { try { const r = await adm(path, { method: 'POST', body }); said(r); return true; } catch (e) { toast(problem(e), { warn: true }); return false; } };
+/** somebody has an account's number open to transfer this very refund, and has not said what came of it: that is said first, on the page of the team's own transfers */
+export const answerFirstHTML = ({ by, at } = {}) => `${warn(`${by ? `<b>${esc(by)}</b> ` : 'มีคน'}เปิดเลขบัญชีไปโอนแล้ว${at ? `เมื่อ ${when(at)} น.` : ''} และยังไม่บอกผล`)}<p>เงินอาจออกจากธนาคารไปแล้ว บอกก่อนว่าโอนแล้ว โอนไม่สำเร็จ หรือยังไม่ได้โอน แล้วค่อยกลับมาทำรายการนี้</p>`;
+export const answerFirst = (e) => modal({
+  title: 'ต้องบอกผลการโอนก่อน', body: C.raw(answerFirstHTML(e.body)),
+  foot: C.raw(`${C.btn('ปิด', { attrs: 'data-close' })}<a class="gk-btn gk-btn--primary" href="#/refunds?show=opened" data-close><span>ไปบอกผลการโอน</span></a>`),
+});
+const refused = (e) => (e.code === 'answer_first' ? answerFirst(e) : toast(problem(e), { warn: true }));
+const send = async (path, body) => { try { const r = await adm(path, { method: 'POST', body }); said(r); return true; } catch (e) { refused(e); return false; } };
 
 /** what it is given back for, in a word (pay.fee_refund_sends.reason) · '' when the team's own list of names has it, or nobody knows */
 export const because = (code) => (code ? esc(code === 'cancelled' ? 'ยกเลิกการจอง' : valueName(code, 'outcome_reason') ?? '') : '');
@@ -33,8 +40,8 @@ const PLAIN = {
 };
 const plain = async (kind, x) => { const p = PLAIN[kind], reason = await askReason({ ...WHY, title: p.title, body: C.raw(`${facts(x)}<p class="cn-muted">${p.body}</p>${p.more ? `<p>${p.more(x)}</p>` : ''}`), ok: p.ok, placeholder: p.placeholder }); return reason ? send(`/money/sends/${x.id}/${kind}`, { reason }) : false; };
 const review = async (x) => { const reason = await askReason({ ...WHY, title: 'คืนเงินก้อนนี้เต็มจำนวน', body: C.raw(`${facts(x)}<p class="cn-muted">ต้องอนุมัติก่อนส่ง การจองไม่เปลี่ยน</p>`), ok: 'ส่งไปรออนุมัติ', placeholder: 'เช่น โทรคุยกับลูกค้าแล้ว จ่ายผิดยอด' }); return reason ? send(`/money/reviews/${x.id}/refund`, { amount: x.amount, reason }) : false; };
-/** a refund outside the rules is called off before it is approved: no money moves, and it may be asked for again */
-export const withdraw = async (x) => { const reason = await askReason({ ...WHY, title: 'ถอนคำขอคืนนอกกติกา', body: C.raw(`${facts(x)}<p class="cn-muted">ยังไม่มีเงินออก ถอนแล้วขอใหม่ได้จากหน้าการจอง</p>`), ok: 'ถอนคำขอ', placeholder: 'เช่น ใส่ยอดผิด' }); return reason ? send(`/money/sends/${x.id}/withdraw`, { reason }) : false; };
+/** a refund outside the rules is called off before any money went, and it may be asked for again · seen: the traveller has been told of it and asked for an account */
+export const withdraw = async (x, seen = false) => { const reason = await askReason({ ...WHY, title: 'ถอนคำขอคืนนอกกติกา', body: C.raw(`${facts(x)}${seen ? warn('<b>ลูกค้าเห็นแล้วว่าจะได้เงินคืน</b> ถอนแล้วต้องแจ้งลูกค้าเอง') : ''}<p class="cn-muted">ยังไม่มีเงินออก ถอนแล้วขอใหม่ได้จากหน้าการจอง</p>`), ok: 'ถอนคำขอ', placeholder: 'เช่น ใส่ยอดผิด' }); return reason ? send(`/money/sends/${x.id}/withdraw`, { reason }) : false; };
 export const disputeDone = async (d) => { const reason = await askReason({ ...WHY, title: 'จบเรื่องโต้แย้งนี้', body: C.raw(`${facts({ ...d, amount: d.amount })}<p class="cn-muted">ไม่มีเงินขยับ ${d.refunded ? 'ส่งหลักฐานการคืนให้ผู้ให้บริการก่อนกด' : ''}</p>`), ok: 'จบเรื่อง', placeholder: 'เช่น ส่งหลักฐานการคืนให้ผู้ให้บริการแล้ว' }); return reason ? send(`/money/disputes/${d.id}/done`, { reason }) : false; };
 
 /* ---------- those decided by what the provider says now ---------- */
@@ -48,11 +55,16 @@ async function answerOf(id, body) {
 /** from when it can be decided: the time alone when it is today */
 export const from = (d) => { const t = new Date(d), day = (x) => new Date(x).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }); return `ตั้งแต่ ${day(t) === day(Date.now()) ? t.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : when(t)} น.`; };
 const NUMBER = { found: null, not_this: 'เลขนี้ไม่ใช่การคืนของเงินก้อนนี้', not_done: 'การคืนนี้ยังไม่สำเร็จ', amount: 'ยอดของการคืนนี้ไม่เท่ากับรายการ', used: 'เลขนี้ใช้กับรายการอื่นแล้ว', changed: 'รายการนี้เปลี่ยนไปแล้ว โหลดหน้าใหม่' };
+/** a refund's number, to be looked for at the provider: pressed, or Enter */
+export const numberForm = (id = '') => `<form class="cn-mny__number" novalidate><label class="gk-field"><span>พบว่าคืนไปแล้ว ใส่เลขการคืน</span><input class="gk-input cn-mono" name="number" maxlength="100" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(id)}" placeholder="เลขการคืนจากผู้ให้บริการ"></label>${C.btn('ตรวจเลขนี้', { type: 'submit', attrs: 'data-number' })}</form><p class="cn-bad" data-err hidden></p>`;
+/** what a number that was looked for came to, when something was written down: all of it had gone back, or a part, and what is left is a refund of its own that waits for a yes (0163). The amounts are the
+    server's. '' = nothing was written down: NUMBER says why */
+export const numberSay = (k) => (k?.outcome === 'found' ? 'บันทึกว่าคืนแล้ว' : k?.outcome === 'part' && k.part ? `คืนไปแล้ว ${satang(k.part.back)} เหลือ ${satang(k.part.left)} รออนุมัติ` : '');
 /** the box for a refund with no sure end, or one that the customer disputes. Resolves true when something was decided */
 const decide = (x) => new Promise((resolve) => {
   const disputed = x.reason === 'disputed', missing = x.can.includes('never-came'); let done = false, k = null;
   const reasonBox = `<label class="gk-field"><span>${WHY.label}</span><textarea class="gk-input" name="why" rows="2" maxlength="300" placeholder="${disputed ? 'เช่น ธนาคารคืนให้ลูกค้าแล้ว' : missing ? 'เช่น ผู้ให้บริการยืนยันว่าไม่มีรายการนี้' : 'เช่น ผู้ให้บริการยืนยันว่าไม่มีรายการคืน'}"></textarea></label>`;
-  const byNumber = (going) => (x.can.includes('number') ? `<form class="cn-mny__number" novalidate><label class="gk-field"><span>พบว่าคืนไปแล้ว ใส่เลขการคืน</span><input class="gk-input cn-mono" name="number" maxlength="100" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(going[0]?.id ?? '')}" placeholder="เลขการคืนจากผู้ให้บริการ"></label>${C.btn('ตรวจเลขนี้', { attrs: 'data-number' })}</form><p class="cn-bad" data-err hidden></p>` : '');
+  const byNumber = (going) => (x.can.includes('number') ? numberForm(going[0]?.id) : '');
   const answer = () => {
     if (!k) return '';
     if (k.status !== 'done') return warn('ผู้ให้บริการไม่ตอบ ลองถามใหม่อีกครั้ง');
@@ -64,7 +76,8 @@ const decide = (x) => new Promise((resolve) => {
       return `${said}${reasonBox}<div class="cn-mny__ways"><div class="cn-mny__way"><b>ปิดเรื่อง ไม่คืน</b><small class="cn-muted">รอบเทียบยอดล่าสุดก็ไม่พบ · ถ้าพบภายหลัง ระบบเปิดเรื่องเองและแจ้ง admin ทุกคน</small>${C.btn('ปิดเรื่อง ไม่คืน', { variant: 'primary', attrs: 'data-do="never-came"' })}</div></div>`;
     }
     const clear = k.seen && !k.unread, going = k.refunds.filter((r) => r.status !== 'FAILED'), list = [...k.refunds.map((r) => `<li>${REFUND[r.status] ?? 'ไม่รู้ผล'} ${satang(r.amount)} <small class="cn-mono">${esc(r.id)}</small></li>`), ...k.disputes.map((d) => `<li>ลูกค้าโต้แย้ง ${satang(Math.abs(d.amount))} <small class="cn-muted">${when(d.at)}</small></li>`)];
-    const facts2 = `<div class="cn-mny__said"><b>ผู้ให้บริการตอบเมื่อ ${when(k.checkedAt)}</b>${list.length ? `<ul>${list.join('')}</ul>` : `<p class="cn-muted">${disputed ? 'ไม่พบการคืนที่จบแล้ว และไม่พบการโต้แย้ง' : 'ไม่พบการคืนที่จบแล้ว รายการที่ยังไม่จบอาจไม่ขึ้น ระบบตรวจซ้ำอีกครั้งก่อนส่ง'}</p>`}</div>`;
+    const none = k.refunds.length ? '' : `<p class="cn-muted">${disputed && !k.disputes.length ? 'ไม่พบการคืนที่จบแล้ว และไม่พบการโต้แย้ง' : 'ไม่พบการคืนที่จบแล้ว'} รายการที่ยังไม่จบอาจไม่ขึ้น${disputed ? '' : ' ระบบตรวจซ้ำอีกครั้งก่อนส่ง'}</p>`;   // the provider lists a refund only once it is over
+    const facts2 = `<div class="cn-mny__said"><b>ผู้ให้บริการตอบเมื่อ ${when(k.checkedAt)}</b>${list.length ? `<ul>${list.join('')}</ul>` : ''}${none}</div>`;
     if (!clear) return facts2 + warn('คำตอบไม่ครบ ยังตัดสินจากคำตอบนี้ไม่ได้ ลองถามใหม่อีกครั้ง');
     if (disputed && !x.can.includes('refund-anyway')) return `${facts2}${x.decideFrom && new Date(x.decideFrom) > Date.now() ? warn(`ส่งคำขอคืนไปแล้ว ตัดสินได้${from(x.decideFrom)}`) : warn(going.length ? 'มีการคืนที่อาจเป็นของรายการนี้ จึงยังปิดเรื่องหรือคืนต่อไม่ได้' : 'ส่งคำขอคืนไปแล้ว ระบบกำลังถามผลให้ ยังตัดสินไม่ได้')}${byNumber(going)}`;
     if (disputed) {
@@ -94,7 +107,7 @@ const decide = (x) => new Promise((resolve) => {
       out.addEventListener('submit', (e) => {
         e.preventDefault(); const f = e.target, number = f.elements.number.value.trim(), err = out.querySelector('[data-err]'), b = f.querySelector('[data-number]'); err.hidden = true;
         if (!/^[A-Za-z0-9_-]{4,100}$/.test(number)) { f.elements.number.setCustomValidity('ใส่เลขการคืนให้ครบ'); f.elements.number.reportValidity(); return; }
-        once(b, async () => { try { const r = await answerOf(x.id, { number, reason: 'ใส่เลขการคืนที่พบ' }); if (r?.outcome === 'found') { toast('บันทึกว่าคืนแล้ว', { icon: 'check' }); finish(); return; } err.textContent = NUMBER[r?.outcome] ?? 'ผู้ให้บริการไม่ตอบ ลองใหม่อีกครั้ง'; } catch (e2) { err.textContent = problem(e2); } err.hidden = false; });
+        once(b, async () => { try { const r = await answerOf(x.id, { number, reason: 'ใส่เลขการคืนที่พบ' }); const told = numberSay(r); if (told) { toast(told, { icon: 'check' }); finish(); return; } err.textContent = NUMBER[r?.outcome] ?? 'ผู้ให้บริการไม่ตอบ ลองใหม่อีกครั้ง'; } catch (e2) { if (e2.code === 'answer_first') { answerFirst(e2); return; } err.textContent = problem(e2); } err.hidden = false; });
       });
     },
     onClose: () => resolve(done),

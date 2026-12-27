@@ -6,7 +6,7 @@ import * as C from '@gecko-ui-kit/components';
 import { toast } from '@gecko-ui-kit/overlays';
 import { MODELS, today } from '../../../data/catalog.js';
 import { store, riderName } from '../../../store.js';
-import { baht, icon, esc, dShort, dLong, daysText, bikesText } from '../../../ui.js';
+import { bahtSum, icon, esc, dShort, dLong, daysText, bikesText } from '../../../ui.js';
 import { STATUS } from '../../../booking-status.js';
 import { T } from '../../../i18n.js';
 
@@ -41,10 +41,10 @@ function next(b, t) {
 /** the line under the total: what is still to collect, or what happened to the money */
 const moneyNote = (b) => {
   if (b.status === 'cancelled' && b.movedTo) return T('ย้ายไปร้านอื่น');
-  if (b.status === 'cancelled') return b.fee ? T('ค่ายกเลิก {amount}', { amount: baht(b.fee) }) : T('ไม่มีค่ายกเลิก');
+  if (b.status === 'cancelled') return b.fee ? T('ค่ายกเลิก {amount}', { amount: bahtSum(b.fee) }) : T('ไม่มีค่ายกเลิก');
   if (b.status === 'noshow') return T('ลูกค้าไม่มารับรถ');
   if (!b.payAtShop) return T('ชำระแล้วตอนจอง');
-  return b.status === 'confirmed' ? T('เก็บที่ร้าน {amount}', { amount: baht(b.payAtShop) }) : T('จ่ายที่ร้าน {amount}', { amount: baht(b.payAtShop) });
+  return b.status === 'confirmed' ? T('เก็บที่ร้าน {amount}', { amount: bahtSum(b.payAtShop) }) : T('จ่ายที่ร้าน {amount}', { amount: bahtSum(b.payAtShop) });
 };
 
 function row(b, t) {
@@ -60,7 +60,7 @@ function row(b, t) {
     <span class="cn-blist__who"><b>${esc(nameOf(b))}</b><small>${[b.id, ...(b.parts || []).map((p) => p.id)].map(esc).join(' + ')}${b.guest?.country ? ` · ${esc(b.guest.country)}` : ''}</small></span>
     <span class="cn-blist__what"><b>${esc(bikesOf(b))}</b><small>${dShort(b.from)} – ${dShort(b.to)} · ${daysText(b.days)}</small>${flags ? `<span class="cn-blist__flags">${flags}</span>` : ''}</span>
     <span class="cn-blist__state">${C.tag(label, tone)}${todo ? `<small class="${mark}">${todo}</small>` : ''}</span>
-    <span class="cn-blist__money"><b>${baht(b.total)}</b><small>${moneyNote(b)}${b.more ? ` · ${T('ส่วนต่อ {amount}', { amount: baht(b.more) })}` : ''}</small></span>
+    <span class="cn-blist__money"><b>${bahtSum(b.total)}</b><small>${moneyNote(b)}${b.more ? ` · ${T('ส่วนต่อ {amount}', { amount: bahtSum(b.more) })}` : ''}</small></span>
     ${icon('chevR')}
   </a></li>`;
 }

@@ -6,6 +6,7 @@ import { uuid } from '../lib/http.js';
 import { hashPin } from '../lib/pin.js';
 import { newPin } from '../lib/pricing.js';
 import { signedStripeEvent } from '../lib/stripe-checkout.js';
+import { exactBaht } from '../../src/data/baht.js';
 import { queueDeliver } from '../pms/queue.js';
 import { queueBookingMail, queueTeamMail } from './customer.js';
 
@@ -27,7 +28,7 @@ async function releasePaidLate(tx, booking) {
   await tx`insert into booking.booking_events (shop_id, booking_id, kind, actor_type, before, after)
     values (${booking.shopId}, ${booking.id}, 'cancelled', 'system', ${tx.json({ status: booking.status })}, ${tx.json(after)})`;
   const [b] = await tx`select ref_no, customer_id, (select language from core.users where id = customer_id) as language from booking.bookings where id = ${booking.id}`;
-  const en = b.language === 'en', baht = `฿${(amount / 100).toLocaleString('th-TH')}`;
+  const en = b.language === 'en', baht = exactBaht(amount / 100);
   await tx`insert into sys.audit_log (shop_id, action, entity_type, entity_id, risk, before, after, reason, program_name)
     values (${booking.shopId}, 'booking.paid_late', 'booking.bookings', ${booking.id}::text, 'risky', ${tx.json({ status: booking.status })}, ${tx.json(after)},
             ${`เงิน ${baht} ของการจอง ${b.refNo} เข้าหลังเวลารับรถ ระบบยกเลิกการจองแล้ว ต้องคืนเงินลูกค้าที่หน้า คืนเงินและโอนให้ร้าน`}, 'worker:payments')`;

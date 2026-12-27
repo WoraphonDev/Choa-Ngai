@@ -37,6 +37,7 @@ import chargeDrafts from './pages/charge-drafts.js';
 import outstandingInvoices from './pages/outstanding-invoices.js';
 import bookingMoney from './pages/booking-money.js';
 import refunds from './pages/refunds.js';
+import { countUnsaid, unsaid } from './hand-transfers.js';
 import approvals from './pages/approvals.js';
 import moneyBooks from './pages/money-books.js';
 import { payoutsOpen } from '../../payouts.js';
@@ -96,7 +97,7 @@ const NAV = gate ? [{ label: 'หลังบ้าน', items: [{ id: 'overview
   { label: 'ดูแลเนื้อหา', items: [{ id: 'reviews', label: 'รีวิว', icon: 'star' }, { id: 'questions', label: 'คำถาม', icon: 'help' }, { id: 'guides', label: 'เคล็ดลับในคู่มือ', icon: 'pin' }, { id: 'area-guides', label: 'คู่มือจุดหมาย', icon: 'book' },
     { id: 'faqs', label: 'คำถามที่พบบ่อย', icon: 'list' }, { id: 'tours', label: 'ทริปและกิจกรรม', icon: 'sparkle' }] },
   { label: 'โฆษณา', items: [{ id: 'sponsors', label: 'ผู้สนับสนุน', icon: 'tag' }, { id: 'shop-ads', label: 'โฆษณาของร้าน', icon: 'zap' }] },
-  ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'approvals', label: 'รออนุมัติ', icon: 'check' }, { id: 'refunds', label: 'เงินที่ต้องคืน', icon: 'refresh' }, { id: 'money-books', label: 'เทียบยอด', icon: 'book' }, ...(who.oldMoney ? [{ id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }] : []), ...(payoutsOpen() ? [{ id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] : [])] }] : []),
+  ...(who.role === 'admin' ? [{ label: 'การเงิน', items: [{ id: 'charge-drafts', label: 'ร่างยอดเรียกเก็บ', icon: 'file' }, { id: 'outstanding-invoices', label: 'ใบแจ้งหนี้ค้างชำระ', icon: 'clock' }, { id: 'approvals', label: 'รออนุมัติ', icon: 'check' }, { id: 'refunds', label: 'เงินที่ต้องคืน', icon: 'refresh', count: () => unsaid.left }, { id: 'money-books', label: 'เทียบยอด', icon: 'book' }, ...(who.oldMoney ? [{ id: 'booking-money', label: 'คืนเงินและโอนให้ร้าน', icon: 'file' }] : []), ...(payoutsOpen() ? [{ id: 'weekly-transfers', label: 'รายงานรอบจ่ายรายสัปดาห์', icon: 'calendar' }] : [])] }] : []),
   { label: 'ข้อมูลกลาง', items: [{ id: 'catalog', label: 'รายการตัวเลือก', icon: 'layers' }, { id: 'settings', label: 'ค่าตั้งค่ากลาง', icon: 'sliders' }] },
   { label: 'ทีมและการตรวจสอบ', items: [{ id: 'staff', label: 'ทีมงาน', icon: 'people' }, { id: 'audit', label: 'ประวัติการแก้ไข', icon: 'book' }] },
 ];
@@ -150,4 +151,5 @@ const app = createShell({
 });
 
 finish(app, { self: 'admin' });
+if (!gate && who.role === 'admin') countUnsaid(app);   // the number on เงินที่ต้องคืน: accounts opened to transfer to, with no word yet (hand-transfers.js)
 if (!gate) countGoLive(app);   // the number on ก่อนเปิดใช้จริง: what is still needed before opening (pages/go-live.js)

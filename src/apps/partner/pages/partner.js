@@ -6,7 +6,7 @@ import { switchKnob } from '@gecko-ui-kit/motion';
 import { MODELS, specLine, modelPhoto, iso, addDays, today, diffDays } from '../../../data/catalog.js';
 import { store, MY_SHOP, riderName } from '../../../store.js';
 import { loginGate } from '../../../login.js';
-import { baht, bahtSatang, icon, esc, dDM, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
+import { baht, bahtSatang, bahtSum, icon, esc, dDM, dShort, daysText, bikesText, BRAND, LOCALE } from '../../../ui.js';
 import { T } from '../../../i18n.js';
 import { pushRate, CHANNEL } from '../../../api/pms.js';
 import { api, quiet } from '../../../remote.js';
@@ -137,7 +137,7 @@ const overview = {
     </div>
     <div class="cn-pgrid">
       ${C.card({ title: T('รายได้ 14 วันล่าสุด'), sub: T('ตามวันที่รับรถ'), body: '<div id="cn-chart" class="cn-chart"></div>' })}
-      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('30 วันล่าสุด ตามวันที่รับรถ'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${baht(ota)}</dd></div>${fee ? `<div><dt>${T('ค่าคอมมิชชัน')}</dt><dd>−${baht(fee)}</dd></div>` : ''}<div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${baht(ota - fee)}</dd></div>${Number(ov?.extended30d) ? `<div><dt>${T('ค่าเช่าส่วนต่อ (แยกจากยอดจอง ไม่คิดค่าคอม)')}</dt><dd>${baht(Number(ov.extended30d) / 100)}</dd></div>` : ''}${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(ota, fee))}</dd></div>` : ''}</dl>
+      ${C.card({ title: T('ยอดที่จะได้รับ'), sub: T('30 วันล่าสุด ตามวันที่รับรถ'), body: `<dl class="cn-kv cn-kv--money"><div><dt>${T('ยอดจองผ่าน {brand}', { brand: BRAND })}</dt><dd>${bahtSum(ota)}</dd></div>${fee ? `<div><dt>${T('ค่าคอมมิชชัน')}</dt><dd>−${bahtSum(fee)}</dd></div>` : ''}<div class="is-total"><dt>${T('ร้านได้รับ')}</dt><dd>${bahtSum(ota - fee)}</dd></div>${Number(ov?.extended30d) ? `<div><dt>${T('ค่าเช่าส่วนต่อ (แยกจากยอดจอง ไม่คิดค่าคอม)')}</dt><dd>${bahtSum(Number(ov.extended30d) / 100)}</dd></div>` : ''}${store.vatDeclared() ? `<div><dt>${T('VAT ที่ร้านต้องนำส่ง')}</dt><dd>${bahtSatang(vatDue(ota, fee))}</dd></div>` : ''}</dl>
         <p class="cn-muted">${fee || rate() ? T('การจองที่ลูกค้าเลือกจ่ายที่ร้าน ร้านเก็บเงินเต็มจำนวน แล้วเราเรียกเก็บค่าคอมมิชชันปลายเดือน') : T('ร้านเก็บค่าเช่าเต็มจำนวนที่ร้าน ไม่มีค่าคอมมิชชัน')}</p>` })}
     </div>
     <div class="cn-pgrid cn-pgrid--3">

@@ -5,7 +5,7 @@ import * as M from '@gecko-ui-kit/motion';
 import { modal, confirm, toast, menu, drawer } from '@gecko-ui-kit/overlays';
 import { PLANS, MODELS, cityOf, specLine, modelPhoto, shopCover, rentalDays, shopOf, addonsOf, addonTotal, addonSub, hoursLine, rainyOn } from '../../../data/catalog.js';
 import { store, freeUntil, cancelTerms, datesLate, reviewOpen, overbookingOf } from '../../../store.js';
-import { baht, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, closedText, planWord, rateText, scoreBox } from '../../../ui.js';
+import { bahtSum, bahtExact, icon, esc, dShort, dLong, dTime, daysText, bikesText, closedText, planWord, rateText, scoreBox } from '../../../ui.js';
 import { rentalCalendar } from '../../../rental-calendar.js';
 import { thaiClock } from '../../../thai-time.js';
 import { reachCard } from '../../../shop-reach.js';
@@ -41,7 +41,7 @@ const wayBack = ({ refund, hand, pretend }) => { const same = refund - hand - pr
 /** what cancelling does with the money, for the button and the question before it (cancelTerms) → HTML lines */
 const cancelSays = ({ paid, refund, fee, hand = 0, pretend = 0 }) => [
   paid ? (refund ? T('<b>ค่าจอง {amount} ต้องคืนให้คุณเต็มจำนวน</b>', { amount: bahtExact(refund) }) + (store.remote ? wayBack({ refund, hand, pretend }) : '') : T('<b>ไม่คืนค่าจอง {amount}</b> เพราะพ้นเวลายกเลิกฟรีแล้ว', { amount: bahtExact(paid) })) : '',
-  fee ? `<b>${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: baht(fee) })}</b>` : paid ? '' : T('<b>ยกเลิกฟรี</b> ไม่มีค่าใช้จ่าย'),
+  fee ? `<b>${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: bahtSum(fee) })}</b>` : paid ? '' : T('<b>ยกเลิกฟรี</b> ไม่มีค่าใช้จ่าย'),
 ].filter(Boolean);
 /** why its dates cannot change, in words under the button ('' when they can): a faded button alone does not say (ลค-26) */
 const whyNoDates = (b) => (store.remote && b.pay === 'now' ? T('การจองที่จ่ายออนไลน์แล้วเปลี่ยนเองไม่ได้ ติดต่อร้านหรือทีมงาน')
@@ -56,7 +56,7 @@ const secondsLeft = (d) => Math.max(0, Math.ceil((d.endsAt - performance.now()) 
 /** new dates waiting for the rest of the booking fee (0095), where the button to change them was */
 const waitHTML = (b) => { const d = b.dateChange; return `<section class="cn-datewait" data-datewait>
   <b>${T('รอจ่ายส่วนต่างเพื่อเปลี่ยนวัน')}</b>
-  <dl><div><dt>${T('วันใหม่')}</dt><dd>${dShort(d.from)} ${d.pick} – ${dShort(d.to)} ${d.drop}</dd></div><div><dt>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')}</dt><dd>${baht(d.total)}</dd></div>
+  <dl><div><dt>${T('วันใหม่')}</dt><dd>${dShort(d.from)} ${d.pick} – ${dShort(d.to)} ${d.drop}</dd></div><div><dt>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')}</dt><dd>${bahtSum(d.total)}</dd></div>
     <div class="is-total"><dt>${T('ส่วนต่างค่าจอง')}</dt><dd>${bahtExact(d.due)}</dd></div></dl>
   <p class="cn-small">${icon('clock')} ${T('เหลือเวลา')} <b class="cn-mono" data-left role="timer">${leftText(secondsLeft(d))}</b> · ${T('จ่ายก่อน {time} น. กันเฉพาะวันที่เพิ่มไว้ให้ การจองเดิมยังอยู่ครบจนกว่าจะจ่าย', { time: thaiClock(d.payBy) })}</p>
   ${new Date(d.freeUntilNow) < new Date(d.payBy) ? `<p class="cn-warnline">${icon('alert')}<span>${T('ถ้าจ่ายหลัง {time} น. ซึ่งเป็นเวลาสิ้นสุดการยกเลิกฟรีเดิม จะเปลี่ยนวันได้ แต่ยกเลิกแล้วไม่ได้ค่าจองคืน', { time: dTime(d.freeUntilNow) })}</span></p>` : ''}
@@ -202,10 +202,10 @@ const tripPage = {
     ${b.partOf ? `<div class="cn-warnbox" data-partof>${icon('info')}<span><b>${T('วันที่ต่อของการจอง {id}', { id: esc(b.partOf.id) })}</b> ${T('เป็นการเช่าเดียวกัน ใช้รถคันเดิมต่อ ไม่มี PIN ใหม่ ยกเลิกหรือเปลี่ยนวันไม่ได้')}</span></div>` : ''}
     ${store.remote && b.pay === 'now' ? `<a class="gk-btn" href="#/booking-payment/${esc(b.id)}">${T('ดูสถานะการชำระและคืนเงิน')}</a>` : ''}
     ${fresh ? `<div class="cn-done" data-rise><span class="cn-done__tick">${icon('check')}</span><div><b>${T('ขอบคุณ คุณ{name}! การจองของคุณได้รับการยืนยันแล้ว', { name: esc(b.guest.first) })}</b>
-      <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: baht(b.payNow) })}` : b.feePaid ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(b.feePaid) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
+      <p>${T('{shop} เตรียมรถไว้ให้คุณแล้ว เราส่งใบยืนยันไปที่ {email}', { shop: esc(shop.name), email: `<b>${esc(b.guest.email)}</b>` })}${b.payNow ? ` · ${T('ชำระแล้ว {amount}', { amount: bahtSum(b.payNow) })}` : b.feePaid ? ` · ${T('จ่ายค่าจองแล้ว {amount}', { amount: bahtExact(b.feePaid) })}` : T(' · ยังไม่มีการเรียกเก็บเงิน')}</p></div></div>` : ''}
     <div data-moneybox>${moneyBox(b.feeMoney)}</div>
     ${b.feeGiven && !['cancelled', 'noshow'].includes(b.status) ? `<div class="cn-warnbox" data-given>${icon('wallet')}<span>${givenSays(b.feeGiven)}</span></div>` : ''}
-    ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} ${b.movedTo ? ` · ${T('ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่')}` : b.fee || b.feeRefund == null ? ` · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? baht(b.fee) : T('ไม่มี') })}` : ''}${refundSays(b) && ` · ${refundSays(b)}`}</span></div>` : ''}
+    ${b.status === 'cancelled' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${b.cancelledBy === 'shop' ? T('ร้านยกเลิกการจองนี้') : T('การจองนี้ถูกยกเลิกแล้ว')}</b>${b.cancelledAt ? ` ${T('เมื่อ {date}', { date: dShort(b.cancelledAt) })}` : ''} ${b.movedTo ? ` · ${T('ย้ายไปร้านอื่นแล้ว ค่าจองไปกับการจองใหม่')}` : b.fee || b.feeRefund == null ? ` · ${T('ค่าธรรมเนียมการยกเลิก {fee}', { fee: b.fee ? bahtSum(b.fee) : T('ไม่มี') })}` : ''}${refundSays(b) && ` · ${refundSays(b)}`}</span></div>` : ''}
     ${b.status === 'noshow' ? `<div class="cn-warnbox is-bad">${icon('close')}<span><b>${T('ร้านแจ้งว่าคุณไม่ได้มารับรถ')}</b> ${T('รถของการจองนี้กลับไปให้คนอื่นจองแล้ว ถ้าคิดว่าไม่ถูกต้อง ส่งข้อความถึงร้านได้')}${refundSays(b) && ` · ${refundSays(b)}`}</span></div>` : ''}
     ${payoutBox(b.payout)}
     ${overbookingOf(b) ? `<div id="cn-ob" data-rise></div>${overbookingOf(b).late ? `<section class="gk-card cn-alts" data-rise><h2 class="cn-h3">${T('ร้านอื่นที่มีรถว่างวันเดียวกัน')}</h2>
@@ -219,8 +219,8 @@ const tripPage = {
           <div class="cn-codes"><div><small>${T('หมายเลขการจอง')}</small>${C.copyField(b.id, { label: T('คัดลอกหมายเลขการจอง'), mono: true })}</div>${b.partOf ? '' : `<div><small>${T('รหัส PIN (แจ้งร้านตอนรับรถ)')}</small>${b.pin ? C.copyField(b.pin, { label: T('คัดลอกรหัส PIN'), mono: true }) : `<p class="cn-muted">${store.remote && b.guest?.email ? T('อยู่ในอีเมลยืนยันการจองที่ส่งไปที่ {email}', { email: esc(b.guest.email) }) : T('แสดงครั้งเดียวตอนจองในเครื่องที่จอง')}</p>`}</div>`}</div>
           <div class="cn-bsum__dates"><div><small>${T('รับรถ')}</small><b>${dLong(b.from)}</b><span>${T('{time} น.', { time: b.pick })} · ${b.stay ? T('ส่งที่ {place}', { place: esc(b.stay) }) : T('ที่ร้าน')}</span></div><div><small>${T('คืนรถ')}</small><b>${dLong(b.to)}</b><span>${T('{time} น.', { time: b.drop })} · ${b.stay ? T('ร้านมารับคืน') : T('ที่ร้าน')}</span>${b.ext?.was ? `<small class="cn-muted">${T('เดิม {day} {time} น. · เช่าต่อ {days}', { day: dShort(b.ext.was[0]), time: esc(b.ext.was[1]), days: daysText(b.ext.usedDays) })}</small>` : ''}</div></div>
           <h3 class="cn-h4">${T('รถที่จอง')} · ${daysText(b.bookedDays ?? b.days)}</h3>
-          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${planWord(l.plan) ? `${esc(planWord(l.plan))} · ` : ''}${rateText(l.perDay, b.bookedDays ?? b.days, l.total, l.qty)}</small></span><b>${baht(l.total)}</b></div>`; }).join('')}</div>
-          ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(T(a.label))}</span><b>${a.total ? baht(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
+          <div class="cn-blines">${b.lines.map((l) => { const m = MODELS[l.model]; return `<div class="cn-bline cn-bline--lg"><img src="${modelPhoto(m, shop)}" alt=""><span><b>${l.qty} × ${esc(m.name)}</b><small>${esc(specLine(m))}</small><small>${planWord(l.plan) ? `${esc(planWord(l.plan))} · ` : ''}${rateText(l.perDay, b.bookedDays ?? b.days, l.total, l.qty)}</small></span><b>${bahtSum(l.total)}</b></div>`; }).join('')}</div>
+          ${b.addons.length ? `<h3 class="cn-h4">${T('บริการเสริม')}</h3><ul class="cn-plain">${b.addons.map((a) => `<li>${icon('check')}<span>${esc(T(a.label))}</span><b>${a.total ? bahtSum(a.total) : T('ฟรี')}</b></li>`).join('')}</ul>` : ''}
           ${partsBox(b)}
           ${b.stay && b.arrival ? `<p class="cn-muted cn-small">${icon('plane')} ${T('มาถึงโดย {what}', { what: esc(b.arrival) })}</p>` : ''}
           ${b.note ? `<h3 class="cn-h4">${T('คำขอพิเศษ')}</h3><p class="cn-p">${esc(b.note)}</p>` : ''}
@@ -237,7 +237,7 @@ const tripPage = {
               : b.guest.rider ? T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริงของ{name}', { name: esc(`${b.guest.rider.first} ${b.guest.rider.last}`) }) : T('บัตรประชาชนหรือพาสปอร์ต และใบขับขี่รถจักรยานยนต์ตัวจริง')}</span></li>
             ${b.guest.licence === 'none' ? `<li class="is-warn">${icon('alert')}<span>${T('ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ')}</span></li>` : ''}
             <li>${icon('key')}<span>${b.guest.rider ? T('หมายเลขการจองและรหัส PIN ด้านบน ส่งให้ผู้ขับขี่ก่อนวันรับรถ') : T('หมายเลขการจองและรหัส PIN ด้านบน')}</span></li>
-            <li>${icon('wallet')}<span>${b.deposit ? `${T('เงินมัดจำ {amount} (ได้คืนเมื่อคืนรถ)', { amount: baht(b.deposit) })}${b.payAtShop ? ` ${T('และค่าเช่า {amount}', { amount: baht(b.payAtShop) })}` : ''}` : [b.payAtShop ? T('ค่าเช่า {amount}', { amount: baht(b.payAtShop) }) : '', WORDS[LANG].noneShop].filter(Boolean).join(' · ')}</span></li>
+            <li>${icon('wallet')}<span>${b.deposit ? `${T('เงินมัดจำ {amount} (ได้คืนเมื่อคืนรถ)', { amount: bahtSum(b.deposit) })}${b.payAtShop ? ` ${T('และค่าเช่า {amount}', { amount: bahtSum(b.payAtShop) })}` : ''}` : [b.payAtShop ? T('ค่าเช่า {amount}', { amount: bahtSum(b.payAtShop) }) : '', WORDS[LANG].noneShop].filter(Boolean).join(' · ')}</span></li>
             <li>${icon('image')}<span>${T('ถ่ายรูปสภาพรถรอบคันร่วมกับพนักงานก่อนออกจากร้าน')}</span></li></ul>
         </section>`}
         ${b.status === 'cancelled' ? '' : rulesCard(b, shop, city)}
@@ -251,10 +251,10 @@ const tripPage = {
           ${reachCard({ phone: b.shopPhone, contact: b.shopContact }, { chat: `<a class="gk-btn gk-btn--sm" href="#/messages/${esc(shop.id)}">${T('ส่งข้อความถึงร้าน')}</a>` })}${active ? `<p class="cn-reach__safe">${icon('lock')}<span>${esc(safePay())}</span></p>` : ''}</div>
         <div class="gk-card cn-money">
           <b class="cn-bsum__title">${T('การชำระเงิน')}</b>
-          ${b.bookingFee ? `<dl>${feeRows({ total: b.total, fee: b.bookingFee, feeSaved: b.feeSaved, part: !!b.partOf }, { paid: b.feePaid != null })}${extRow(b)}</dl>` : b.ext?.usedDays || b.added?.days ? `<dl><div><dt>${T('ค่าเช่า (จ่ายที่ร้าน)')}</dt><dd>${baht(b.total)}</dd></div>${extRow(b)}</dl>` : ''}
-          <div class="cn-money__total"><span><b>${b.bookingFee ? T('รวม') : T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total + (b.more || 0), b.bookingFee || b.partFees ? { fee: b.bookingFee, feeSaved: b.feeSaved, part: !!b.partOf, paid: b.feePaid != null, partFees: b.partFees } : null)}</small></span><b>${baht(payTotalOf(b) + (b.more || 0) + (b.partFees || 0))}</b></div>
-          ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: baht(b.packageOff) })}</p>` : ''}
-          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${baht(b.payNow + (b.feePaid || 0) + (b.partFees || 0))}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop)}</dd></div>${b.more ? `<div><dt>${T('จ่ายที่ร้านสำหรับวันที่ต่อ')}</dt><dd>${bahtExact(b.more)}</dd></div>` : ''}${b.deposit ? `<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${baht(b.deposit)}</dd></div>` : ''}</dl>
+          ${b.bookingFee ? `<dl>${feeRows({ total: b.total, fee: b.bookingFee, feeSaved: b.feeSaved, part: !!b.partOf }, { paid: b.feePaid != null })}${extRow(b)}</dl>` : b.ext?.usedDays || b.added?.days ? `<dl><div><dt>${T('ค่าเช่า (จ่ายที่ร้าน)')}</dt><dd>${bahtSum(b.total)}</dd></div>${extRow(b)}</dl>` : ''}
+          <div class="cn-money__total"><span><b>${b.bookingFee ? T('รวม') : T('ยอดรวม')}</b><small>${priceWords(active ? shop : null /* over: the shop may have registered since */, b.total + (b.more || 0), b.bookingFee || b.partFees ? { fee: b.bookingFee, feeSaved: b.feeSaved, part: !!b.partOf, paid: b.feePaid != null, partFees: b.partFees } : null)}</small></span><b>${bahtSum(payTotalOf(b) + (b.more || 0) + (b.partFees || 0))}</b></div>
+          ${b.packageOff ? `<p class="cn-money__save">${icon('tag')}${T('รวมส่วนลดแพ็กเกจรถ + ทริป {amount} แล้ว', { amount: bahtSum(b.packageOff) })}</p>` : ''}
+          <dl class="cn-money__when"><div><dt>${T('ชำระแล้ว')}${b.payNow ? ` (${PAY[b.pay] ?? ''})` : ''}</dt><dd>${bahtSum(b.payNow + (b.feePaid || 0) + (b.partFees || 0))}</dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${bahtSum(b.payAtShop)}</dd></div>${b.more ? `<div><dt>${T('จ่ายที่ร้านสำหรับวันที่ต่อ')}</dt><dd>${bahtExact(b.more)}</dd></div>` : ''}${b.deposit ? `<div><dt>${T('เงินมัดจำที่ร้าน (ได้คืน)')}</dt><dd>${bahtSum(b.deposit)}</dd></div>` : ''}</dl>
           ${partBack(b)}
           ${taxBox(b, shop)}${laterTaxBox(b)}
         </div>
@@ -366,7 +366,7 @@ const tripPage = {
         const pt = await packageTripOf(b);   // a package's trip is cancelled with its bike (0027)
         const ask = (end, changed) => confirm({
           title: T('ยกเลิกการจองนี้?'), anchor: btn, danger: true, ok: T('ยกเลิกการจอง'), cancel: T('เก็บการจองไว้'),
-          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${changed ? `<p class="cn-warnline">${icon('alert')}${T('เงื่อนไขเปลี่ยนไปจากที่แสดงก่อนหน้า ยังไม่ได้ยกเลิก ตรวจแล้วยืนยันอีกครั้ง')}</p>` : ''}${cancelSays(end).join('<br>')}${end.refund > (end.hand || 0) + (end.pretend || 0) ? refundTime() : ''}${end.hand ? handTime() : ''}${end.fee && b.payNow > end.fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: baht(b.payNow - end.fee) })}` : ''}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
+          body: C.raw(`${esc(shop.name)} · ${dShort(b.from)} – ${dShort(b.to)}<br>${changed ? `<p class="cn-warnline">${icon('alert')}${T('เงื่อนไขเปลี่ยนไปจากที่แสดงก่อนหน้า ยังไม่ได้ยกเลิก ตรวจแล้วยืนยันอีกครั้ง')}</p>` : ''}${cancelSays(end).join('<br>')}${end.refund > (end.hand || 0) + (end.pretend || 0) ? refundTime() : ''}${end.hand ? handTime() : ''}${end.fee && b.payNow > end.fee ? ` · ${T('ยอดที่ต้องคืน {amount}', { amount: bahtSum(b.payNow - end.fee) })}` : ''}${pt ? `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>` : ''}`),
         });
         let end = cancelTerms(b);
         if (!(await ask(end))) return;
@@ -572,11 +572,11 @@ function moveTo(b, alt, anchor, app) {
         slot.outerHTML = `<p class="cn-warnline">${icon('alert')}${T('ทริป {title} วันที่ {day} ในแพ็กเกจของร้านเดิมจะถูกยกเลิกด้วย', { title: esc(tx(pt.trip.title)), day: dShort(pt.day) })}</p>`;
       });
       const told = () => !!b.feePaid && over(), goText = root.querySelector('[data-go] span') || root.querySelector('[data-go]');
-      const paint = () => { root.querySelector('[data-freeover]').hidden = !told(); goText.textContent = told() ? T('รับทราบ ย้ายไปจองร้านนี้') : T('ย้ายไปจองร้านนี้'); root.querySelector('[data-total]').textContent = baht(total()); root.querySelector('[data-go]').disabled = !Object.values(pick).some((x) => x.qty > 0); };
+      const paint = () => { root.querySelector('[data-freeover]').hidden = !told(); goText.textContent = told() ? T('รับทราบ ย้ายไปจองร้านนี้') : T('ย้ายไปจองร้านนี้'); root.querySelector('[data-total]').textContent = bahtSum(total()); root.querySelector('[data-go]').disabled = !Object.values(pick).some((x) => x.qty > 0); };
       alt.lines.forEach((l) => {
         const sec = root.querySelector(`[data-model="${CSS.escape(l.model)}"]`);
         C.radioCards(sec.querySelector('[data-plans]'), { label: T('แพ็กเกจของ {model}', { model: l.modelName }), hideLabel: true, name: `plan-${l.model}`, value: pick[l.model]?.plan || 'flex', layout: 'grid', min: 150,
-          options: l.plans.map((p) => ({ value: p.code, title: planName(p), desc: untilOf(p), price: baht(store.remote ? p.total / 100 : p.total) })),
+          options: l.plans.map((p) => ({ value: p.code, title: planName(p), desc: untilOf(p), price: bahtSum(store.remote ? p.total / 100 : p.total) })),
           onChange: (v) => { (pick[l.model] ||= { plan: v, qty: 0 }).plan = v; paint(); } });
         C.stepper(sec.querySelector('[data-qty]'), { value: pick[l.model]?.qty || 0, min: 0, max: l.left, unit: '', size: 'sm', words: { label: T('จำนวน {model}', { model: l.modelName }) },
           onChange: (n) => { (pick[l.model] ||= { plan: 'flex', qty: 0 }).qty = n; paint(); } });
@@ -613,7 +613,7 @@ function addAddons(b, shop, anchor, done) {
     title: T('เพิ่มบริการเสริม'), sub: `${T('การจอง {id}', { id: b.id })} · ${shop.name}`, anchor,
     body: C.raw(`<div class="cn-addmore"><p class="cn-muted">${T('เพิ่มได้ถึง {h} ชั่วโมงก่อนรับรถ จ่ายที่ร้านตอนรับรถ ร้านได้รับแจ้งทันที', { h: SETTINGS['booking.addons_cutoff_hours'] })}</p>
       <div class="cn-addons">${list.map((a) => { const n = lineOf(a); return `<label class="cn-addon"><input type="checkbox" name="more" value="${a.id}"><span>${esc(a.label)}${tip(a) ? `<small class="cn-addon__tip">${esc(tip(a))}</small>` : ''}${addonSub(a) ? `<small class="cn-addon__note">${esc(addonSub(a))}</small>` : ''}</span>
-        <b class="${n ? '' : 'is-free'}">${n ? `${baht(a.price)}${a.per === 'day' ? T('/วัน') : ''}` : T('ฟรี')}${n && a.per === 'day' ? `<small>${baht(n)}</small>` : ''}</b></label>`; }).join('')}</div>
+        <b class="${n ? '' : 'is-free'}">${n ? `${bahtSum(a.price)}${a.per === 'day' ? T('/วัน') : ''}` : T('ฟรี')}${n && a.per === 'day' ? `<small>${bahtSum(n)}</small>` : ''}</b></label>`; }).join('')}</div>
       <div data-where hidden><div class="cn-form">
         ${C.field(T('ชื่อที่พักที่ให้ส่งรถ'), C.input({ value: b.stay || '', placeholder: T('เช่น ชื่อโรงแรม หรือที่อยู่'), a: 'name="stay" maxlength="300" autocomplete="off"' }), T('ร้านส่งรถเวลา {pick} น. และมารับคืนเวลา {drop} น.', { pick: b.pick, drop: b.drop }))}
         ${C.field(T('เที่ยวบินหรือเที่ยวเรือที่มาถึง (ไม่บังคับ)'), C.input({ value: b.arrival || '', placeholder: T('เช่น TG 225 หรือเรือ 08:00 จากชุมพร'), a: 'name="arrival" maxlength="120" autocomplete="off"' }), T('ร้านดูเวลามาถึงจริงถ้าเครื่องบินหรือเรือล่าช้า'))}
@@ -626,9 +626,9 @@ function addAddons(b, shop, anchor, done) {
       const paint = () => {
         const ids = picked(), more = list.filter((a) => ids.includes(a.id)).reduce((n, a) => n + lineOf(a), 0);
         where.hidden = !ids.includes('delivery');
-        sum.innerHTML = `<div><dt>${T('เพิ่มครั้งนี้')}</dt><dd>${baht(more)}</dd></div><div><dt>${T('ยอดรวมใหม่')}</dt><dd><b>${baht(payTotalOf(b) + more)}</b></dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${baht(b.payAtShop + more)}</dd></div>`;
+        sum.innerHTML = `<div><dt>${T('เพิ่มครั้งนี้')}</dt><dd>${bahtSum(more)}</dd></div><div><dt>${T('ยอดรวมใหม่')}</dt><dd><b>${bahtSum(payTotalOf(b) + more)}</b></dd></div><div><dt>${T('ชำระที่ร้านตอนรับรถ')}</dt><dd>${bahtSum(b.payAtShop + more)}</dd></div>`;
         go.disabled = !ids.length;
-        go.querySelector('span').textContent = ids.length ? (more ? T('เพิ่มในการจอง +{amount}', { amount: baht(more) }) : T('เพิ่มในการจอง')) : T('เลือกบริการที่จะเพิ่ม');
+        go.querySelector('span').textContent = ids.length ? (more ? T('เพิ่มในการจอง +{amount}', { amount: bahtSum(more) }) : T('เพิ่มในการจอง')) : T('เลือกบริการที่จะเพิ่ม');
       };
       root.addEventListener('change', (e) => { if (e.target.name === 'more') { paint(); if (e.target.value === 'delivery' && e.target.checked && !b.stay) where.querySelector('[name="stay"]').focus(); } });
       paint();
@@ -652,7 +652,7 @@ function addAddons(b, shop, anchor, done) {
 
 /** the fee of the new dates is lower than what was paid, for as many days or more (spec 3.3): theirs to choose, nothing picked for them */
 const lowerCards = (v) => [
-  { value: 'keep', title: T('เลื่อนวันเลย'), desc: `${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} ${baht(v.total)} · ${T('ค่าจอง {paid} ที่จ่ายแล้วคงเดิม ไม่คืนส่วนต่าง {spare}', { paid: bahtExact(v.paid), spare: bahtExact(v.keep) })}` },
+  { value: 'keep', title: T('เลื่อนวันเลย'), desc: `${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} ${bahtSum(v.total)} · ${T('ค่าจอง {paid} ที่จ่ายแล้วคงเดิม ไม่คืนส่วนต่าง {spare}', { paid: bahtExact(v.paid), spare: bahtExact(v.keep) })}` },
   { value: 'again', title: T('ยกเลิกแล้วจองใหม่'), desc: `${T('ได้ค่าจองคืนเต็ม {paid} แล้วจ่ายค่าจองใหม่ {fee}', { paid: bahtExact(v.paid), fee: bahtExact(v.again.fee) })}${v.again.laterAddons ? ` (${T('รวมบริการที่เพิ่มหลังจอง')})` : ''} · ${T('รถคันนี้อาจมีคนอื่นจองไปก่อน และราคาอาจเปลี่ยน')}` }];
 
 function changeDates(b, shop, anchor, done, cancel) {
@@ -685,7 +685,7 @@ function changeDates(b, shop, anchor, done, cancel) {
         ok.disabled = !can || (!!v.keep && !way);
         (ok.querySelector('span') || ok).textContent = way ? T('ไปหน้ายกเลิก') : v.due ? T('กันวันไว้และไปจ่ายส่วนต่าง {amount}', { amount: bahtExact(v.due) }) : T('ยืนยันวันใหม่');
         sum.innerHTML = v.minDays ? `<p class="cn-warnline">${icon('alert')}${T('ร้านให้เช่าอย่างน้อย {minDays} วันในช่วงนี้', { minDays: Number(v.minDays) })}</p>` : v.closed ? `<p class="cn-warnline">${icon('alert')}${esc(closedText(v.closed))}</p>` : v.short ? `<p class="cn-warnline">${icon('alert')}${T('{model} ไม่ว่างในช่วง {from} – {to}', { model: esc(MODELS[v.short]?.name ?? v.short), from: dShort(next.from), to: dShort(next.to) })}</p>`
-          : `<p><b>${dShort(next.from)} – ${dShort(next.to)}</b> · ${daysText(rentalDays(next.from, next.to, next.pick, next.drop))}</p>${v.keep ? '' : `<p>${T('ยอดรวมใหม่')} <b>${baht(pays)}</b>${v.same ? '' : diff ? ` <span class="${diff > 0 ? 'is-up' : 'is-down'}">(${diff > 0 ? T('เพิ่ม') : T('ลด')} ${baht(Math.abs(diff))})</span>` : T(' (เท่าเดิม)')}</p>`}${v.same || !v.paid || v.keep ? '' : `<p>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} <b>${baht(v.total)}</b></p>`}${v.same || !v.paid ? '' : v.keep ? `<p>${T('ค่าจองของวันใหม่น้อยกว่าที่จ่ายแล้ว เลือกได้ 2 ทาง')}</p><div data-ways></div>` : v.back
+          : `<p><b>${dShort(next.from)} – ${dShort(next.to)}</b> · ${daysText(rentalDays(next.from, next.to, next.pick, next.drop))}</p>${v.keep ? '' : `<p>${T('ยอดรวมใหม่')} <b>${bahtSum(pays)}</b>${v.same ? '' : diff ? ` <span class="${diff > 0 ? 'is-up' : 'is-down'}">(${diff > 0 ? T('เพิ่ม') : T('ลด')} ${bahtSum(Math.abs(diff))})</span>` : T(' (เท่าเดิม)')}</p>`}${v.same || !v.paid || v.keep ? '' : `<p>${T('ค่าเช่าใหม่ จ่ายที่ร้าน')} <b>${bahtSum(v.total)}</b></p>`}${v.same || !v.paid ? '' : v.keep ? `<p>${T('ค่าจองของวันใหม่น้อยกว่าที่จ่ายแล้ว เลือกได้ 2 ทาง')}</p><div data-ways></div>` : v.back
             /* paid by card: the difference goes back to it, and there is nothing to choose (0143) */
             ? `<p data-newfee>${T('ค่าจองใหม่')} <b>${bahtExact(v.newFee)}</b> <span class="cn-muted">${T('จ่ายไว้แล้ว {paid}', { paid: bahtExact(v.paid) })}</span></p>${v.back > v.backByHand ? `<p data-back><b>${T('คืน {amount} เข้าบัตรที่คุณจ่าย', { amount: bahtExact(v.back - v.backByHand) })}</b></p>${partRefundTime()}` : ''}${v.backByHand ? `<p data-backhand><b>${T('ทีมงานจะโอนคืน {amount} เข้าบัญชีที่คุณใส่', { amount: bahtExact(v.backByHand) })}</b></p>${handTime()}` : ''}` : v.lower
             /* the part that was not paid by card cannot be given back by itself: what to do instead, and what that risks */
