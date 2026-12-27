@@ -141,6 +141,14 @@ T('handed over with the booking’s form and no PIN: four photos, the papers, th
   assert.deepEqual(await free(s, [0, 1, 2]), [1, 1, 2]);   // still its own days, once each
 });
 
+T('a photo from a phone is several MB: taken for a rental at the counter as for a booking', async () => {
+  const s = await shopOf(1), x = await made(s, 0, 1), fd = new FormData(), noise = Buffer.from(Array.from({ length: 1300 * 1000 * 3 }, () => Math.floor(Math.random() * 256)));
+  const big = await sharp(noise, { raw: { width: 1300, height: 1000, channels: 3 } }).png().toBuffer(); assert.ok(big.length > 2_000_000);
+  fd.append('file', new Blob([big], { type: 'image/png' }), 'a.png'); fd.append('stage', 'out'); fd.append('slot', '0'); fd.append('side', 'front');
+  const r = await w.app.request(`/api/partner/walk-ins/${x.id}/photos`, { method: 'POST', body: fd, headers: { authorization: `Bearer ${clerk.token}`, 'x-shop-id': s.id } });
+  assert.equal(r.status, 201, await r.text());
+});
+
 T('late: today and tomorrow are held with no job run, day after day, the later days stay on sale, and the return frees them at once', async () => {
   const s = await shopOf(2), x = await out(s, await made(s, 0, 2));
   for (const n of [2, 1, 5]) {   // due today a minute ago, then yesterday, then six days ago

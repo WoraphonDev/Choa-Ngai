@@ -2154,5 +2154,8 @@ export default {
   "บันทึกของร้าน (ไม่บังคับ)": "Shop's note (optional)",
   "เลือกคันที่คืนอย่างน้อย 1 คัน": "Choose at least one bike that is back",
   "รถยังไม่คืน": "Bike not back",
+  "คืน·walkin": "Return",
+  "รับคืน·walkin": "Take back",
+  "คัน·1": "bike",
   "ออกเช่าหน้าร้าน": "Out, walk-in",
 };
