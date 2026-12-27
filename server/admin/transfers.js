@@ -10,7 +10,9 @@
               because, canWithdraw: what it is given back for, and whether it is outside the rules and may be called off (money.js) · ?limit= the oldest first, 200 unless more are asked for; more: how
               many are left out
      POST /money/payout-accounts/:id/open         409 open_after_yes until it is approved in full: who approves sees the name, the bank and the last 4 alone. Opened: the
-              traveller cannot change it for an hour → { number, swift, address, name, bank, country }. In the history each time it is opened
+              traveller cannot change it for an hour → { number, swift, address, name, bank, country, items: [{ send, amount, ref }], total, apart: [{ send, amount, ref, state, why }] }. In the history each time
+              items, total: what is to be transferred to it, read together with the number: the page uses these. apart: what this one has opened it for and is not to be transferred with it: state as of
+              ?opened=1, why it is stopped (disputed | mismatch | not_received) or null. It is still to be answered
               Opened is on the way to being transferred, until somebody says what came of it (0157): done, failed or not-sent, below. Until then account.opened: { by, at, mine, others: [{ by, at }] } (one's own first), else null;
               and before: { id, name, bank, last4, opened } where it is the account they had before they gave this one: said first, with that id
               409 being_transferred { by, at }: another has it open. { again: true } opens it all the same, and every admin has an email · 409 answer_first { account, by, at }: `before`
@@ -25,7 +27,8 @@
               The provider is asked first, every time, about each refund that waits to be transferred to it, unless it has answered in the last ten minutes (0165). It takes a few
               seconds, and the request waits for it: 503 provider_no_answer, nothing has changed, try again · 409 refund_stopped { items: [{ send, amount, why }] }: these are not to
               be transferred now, and wait for a person. why: not_received | disputed | mismatch, or what became of it
-     POST /money/payout-accounts/:id/not-sent     { reason, forOthers? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
+     POST /money/payout-accounts/:id/not-sent     { reason, forOthers?, sends? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
+              This and failed answer every opening of the account that is one's own, or everybody's when none is. sends: those that were shown: other than what is answered, 409 items_changed and nothing is
      POST /approvals { items: [{ id, amount, account }], reason }      an admin who is not the owner says yes → status 'transfer' once two have, else 'approve'
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
      POST /money/payout-accounts/:id/refuse       { why: name | not_theirs | other, reason }  one admin does not take the account they gave, before anything is transferred to it (0166): it is
@@ -47,7 +50,7 @@
      GET /money/transfers also has twice: [{ transfer, amount, ref, shop, at, refund, heardAt }]: transferred, and they have it another way as well
               (refund: the provider's, if that is how). The traveller may have it twice: a person asks for it back, and then
      POST /money/transfers/twice/:transfer/done   { reason }           seen to. No money moves
-     POST /money/transfers/:send/failed           { account, reason, transfer?, forOthers? } → { state }. Without transfer: the one on its way did not go through; what is written down as
+     POST /money/transfers/:send/failed           { account, reason, transfer?, forOthers?, sends? } → { state }. Without transfer: the one on its way did not go through; what is written down as
               transferred is never touched. transfer (transfer.batch of ?done=1): the money of that one came back, for every refund in it. Another account is asked for once
               everybody who has the number open has answered
      GET  /money/transfers/slips/:transfer        the slip. In the history each time
@@ -70,6 +73,24 @@ const reason = z.string().trim().min(5, 'reason').max(300);
 /** whom this answer is for, as 409 answer_for said: sent back as it came */
 const forOthers = z.array(z.object({ by: z.string().max(200).nullable(), at: z.string().datetime({ offset: true }) })).min(1).max(50).optional();
 const mustSayFor = (o) => { if (o.for) fail(409, 'answer_for', { opened: o.for }); };
+/** the refunds that an answer was shown to be of */
+const sends = z.array(uuid).min(1).max(200).optional();
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+/** what is to be transferred to this account, and its amount: read in the transaction that gives the number, which holds every refund of the booking (pay.hold_payouts). The same as the opening wrote down, or
+    there is no number */
+async function toTransfer(tx, id, userId) {
+  const mine = await tx`select o.send_id as send, s.amount, o.amount as opened, b.ref_no as ref, pay.hand_state(s.id) = 'transfer' and pay.hand_account(s.id) = o.account_id as now, pay.opening_state(s.id) as state,
+      case when s.stop_reason not in ('over_days', 'cannot') then s.stop_reason when pay.dispute_open(s.fee_charge_id, s.disputes_ok) then 'disputed' end as why
+    from pay.hand_openings o join pay.fee_refund_sends s on s.id = o.send_id left join booking.bookings b on b.id = s.booking_id where o.account_id = ${id} and o.ended_at is null and o.created_by = ${userId} order by o.send_id`;
+  const waiting = await tx`select s.id from pay.fee_refund_sends s where s.status = 'manual' and pay.hand_account(s.id) = ${id} and pay.hand_state(s.id) = 'transfer'`;
+  const now = mine.filter((x) => x.now); if (!now.length || now.some((x) => Number(x.amount) !== Number(x.opened)) || !sameSet(now.map((x) => x.send), waiting.map((x) => x.id))) fail(409, 'items_changed');
+  return { items: now.map((x) => ({ send: x.send, amount: Number(x.amount), ref: x.ref })), total: now.reduce((n, x) => n + Number(x.amount), 0), apart: mine.filter((x) => !x.now).map((x) => ({ send: x.send, amount: Number(x.amount), ref: x.ref, state: x.state, why: x.why })) };
+}
+/** what this answer has just ended is what was shown, no more and no less; else nothing is written down */
+async function asShown(tx, account, userId, shown) {
+  if (!shown) return; const ended = await tx`select distinct send_id as send from pay.hand_openings where account_id = ${account} and ended_by = ${userId} and ended_at >= transaction_timestamp()`;
+  if (!sameSet([...new Set(shown)], ended.map((x) => x.send))) fail(409, 'items_changed');
+}
 /** what may have changed of a refund since its account's number was opened, or be odd about the slip: each has to be seen and sent back before the transfer is written down (0157, 0165, 0166).
     The database takes the same ones, and each has its words in src/error-words.js, server/messages.js and src/apps/admin/audit-words.js (server/test/transfer-why.test.js) */
 export const CONFIRM = ['account_changed', 'account_refused', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled', 'not_received', 'slip_used'];
@@ -131,7 +152,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
       const [a] = await tx`select holder_name as name, bank_name as bank, country, last4 from pay.payout_accounts where id = ${id}`;
       let x; try { x = openAccount(sealed, key); } catch { fail(409, 'account_unreadable'); }   // sealed with another key: the traveller gives it again
       if (x.number.slice(-4) !== a.last4) fail(409, 'account_unreadable');
-      return c.json({ number: x.number, swift: x.swift, address: x.address, name: a.name, bank: a.bank, country: a.country });
+      return c.json({ number: x.number, swift: x.swift, address: x.address, name: a.name, bank: a.bank, country: a.country, ...await toTransfer(tx, id, c.get('userId')) });
     });
     const now = await open(); if (now) return now;
     const checks = await as(db, c, async (tx) => (await tx`select pay.ask_before_transfer(${id}) as ids`)[0].ids), until = Date.now() + ASKING.wait; let said;
@@ -148,8 +169,8 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
 
   r.post('/money/payout-accounts/:id/not-sent', async (c) => {
     adminRisky(c);
-    const id = parse(uuid, c.req.param('id')), x = parse(z.object({ reason, forOthers }), await body(c));
-    return as(db, c, async (tx) => { const [{ o }] = await tx`select pay.not_sent(${id}, ${x.forOthers ? tx.json(x.forOthers) : null}, ${x.reason}) as o`; mustSayFor(o); return c.json({ account: id, status: 'not_sent' }); });
+    const id = parse(uuid, c.req.param('id')), x = parse(z.object({ reason, forOthers, sends }), await body(c));
+    return as(db, c, async (tx) => { const [{ o }] = await tx`select pay.not_sent(${id}, ${x.forOthers ? tx.json(x.forOthers) : null}, ${x.reason}) as o`; mustSayFor(o); await asShown(tx, id, c.get('userId'), x.sends); return c.json({ account: id, status: 'not_sent' }); });
   });
 
   r.post('/money/payout-accounts/:id/refuse', async (c) => {
@@ -190,8 +211,8 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
 
   r.post('/money/transfers/:send/failed', async (c) => {
     adminRisky(c);
-    const send = parse(uuid, c.req.param('send')), x = parse(z.object({ account: uuid, reason, transfer: uuid.optional(), forOthers }), await body(c));
-    return as(db, c, async (tx) => { const [{ o }] = await tx`select pay.transfer_failed(${send}, ${x.account}, ${x.transfer ?? null}, ${x.forOthers ? tx.json(x.forOthers) : null}, ${x.reason}) as o`; mustSayFor(o); return c.json({ state: await state(tx, send) }); });
+    const send = parse(uuid, c.req.param('send')), x = parse(z.object({ account: uuid, reason, transfer: uuid.optional(), forOthers, sends }), await body(c));
+    return as(db, c, async (tx) => { const [{ o }] = await tx`select pay.transfer_failed(${send}, ${x.account}, ${x.transfer ?? null}, ${x.forOthers ? tx.json(x.forOthers) : null}, ${x.reason}) as o`; mustSayFor(o); if (!x.transfer) await asShown(tx, x.account, c.get('userId'), x.sends); return c.json({ state: await state(tx, send) }); });
   });
 
   r.post('/money/transfers/:send/account', async (c) => {
