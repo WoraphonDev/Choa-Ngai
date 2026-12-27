@@ -3,7 +3,7 @@
 --   ส่วนที่จดว่าคืนแล้วตอนแยกรายการ (0163) ไม่แทนรายการอื่น และไม่มีรายการอื่นแทน
 --   เงื่อนไขนี้อยู่ที่ pay.stand_ins ที่เดียว ทุกที่ที่ถามว่ารายการไหนแทนกันใช้ฟังก์ชันนี้
 --   การคืนนอกกติกาที่ไม่ผ่านไปแล้วและผู้ให้บริการบอกภายหลังว่าสำเร็จ (0163) ขณะที่ทีมงานโอนการคืนเต็มไปแล้ว: ลูกค้าได้เกินเท่ายอดนอกกติกานั้น ไม่ใช่ทั้งยอดที่โอน
---     จดแยกไว้ที่ pay.late_refunds ก้อนละ 1 แถว · ขึ้นเป็นเรื่องได้เงินสองทางของการโอนนั้นรวมกันทุกก้อนที่ยังไม่ปิด · ปิดด้วย pay.twice_done เดิม
+--     จดแยกไว้ที่ pay.late_refunds ก้อนละ 1 แถว · ขึ้นเป็นเรื่องได้เงินสองทางของการโอนนั้นรวมกันทุกก้อนที่ยังไม่ปิด · ปิดด้วยยอดที่เห็น (pay.twice_done)
 --     การโอนนั้นเด้งกลับ: การคืนเต็มหยุดรอคนใส่เลขที่คืนไปแล้ว จึงไม่โอนเต็มยอดอีก
 
 BEGIN;
@@ -74,6 +74,27 @@ END $$;
 COMMENT ON FUNCTION pay.late_heard(pay.fee_refund_sends, text) IS 'การคืนนอกกติกาที่ไม่ผ่านไปแล้วสำเร็จภายหลัง: จดยอดที่ลูกค้าได้เกินไว้ที่การโอนการคืนเต็ม (0168)';
 REVOKE ALL ON FUNCTION pay.late_for(uuid), pay.late_heard(pay.fee_refund_sends, text) FROM PUBLIC;
 
+/* ปิดเรื่องด้วยยอดที่เห็น: p_amount = ยอดที่เกินและยังไม่ปิดทั้งหมดของการโอนนี้ ไม่ตรง = ไม่ปิดอะไรเลย · ล็อกเดียวกับที่จดยอดใหม่ (pay.lock_money) */
+DROP FUNCTION pay.twice_done(uuid, text);
+CREATE FUNCTION pay.twice_done(p_transfer uuid, p_amount bigint, p_reason text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+  t pay.hand_transfers; v_whole boolean; v_open bigint;
+BEGIN
+  PERFORM pay.deciding(p_reason);
+  PERFORM pay.lock_money(ARRAY(SELECT x.send_id FROM pay.hand_transfers x WHERE x.id = p_transfer));
+  SELECT * INTO t FROM pay.hand_transfers WHERE id = p_transfer FOR UPDATE;
+  v_whole := coalesce(t.twice_at IS NOT NULL AND t.twice_done_at IS NULL, false);
+  v_open := (SELECT coalesce(sum(l.amount), 0) FROM pay.late_refunds l WHERE l.transfer_id = p_transfer AND l.done_at IS NULL) + CASE WHEN v_whole THEN t.amount ELSE 0 END;
+  IF v_open = 0 THEN PERFORM pay.no('not_waiting'); END IF;
+  IF p_amount IS DISTINCT FROM v_open THEN PERFORM pay.no('items_changed'); END IF;
+  UPDATE pay.late_refunds SET done_at = clock_timestamp(), done_by = app.user_id(), done_reason = trim(p_reason) WHERE transfer_id = p_transfer AND done_at IS NULL;
+  UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = p_transfer AND v_whole;
+  PERFORM pay.decided(t.send_id, 'twice_done', p_reason, jsonb_build_object('amount', v_open));
+END $$;
+COMMENT ON FUNCTION pay.twice_done(uuid, bigint, text) IS 'admin ปิดเรื่องที่ลูกค้าอาจได้เงินคืนสองทาง ด้วยยอดที่เห็น (0148, 0168)';
+REVOKE ALL ON FUNCTION pay.twice_done(uuid, bigint, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pay.twice_done(uuid, bigint, text) TO chounngang_admin;
+
 /* แก้บนฉบับที่ใช้อยู่ ไม่เจอข้อความที่คาดไว้พอดี 1 แห่ง = หยุดทั้งไฟล์ (0143) */
 DO $do$
 DECLARE
@@ -104,16 +125,7 @@ BEGIN
     /* เด้งกลับ: ยังโอนอีกครั้งอยู่ = เรื่องย้ายไปที่ครั้งนั้น · ไม่มีแล้ว = ผู้ให้บริการคืนไปแล้วบางส่วน ต้องใส่เลขก่อนโอนส่วนที่เหลือ */
     (13, 'pay.transfer_failed(uuid, uuid, uuid, jsonb, text)', $a$      IF e.id IS NOT NULL THEN   -- $a$, $a$      UPDATE pay.late_refunds SET transfer_id = e.id WHERE transfer_id = t.id AND done_at IS NULL;
       IF FOUND AND e.id IS NULL THEN UPDATE pay.fee_refund_sends SET stop_reason = 'mismatch' WHERE id = t.send_id; END IF;
-      IF e.id IS NOT NULL THEN   -- $a$),
-    /* ปิดเรื่อง: ทุกยอดที่ยังไม่ปิดของการโอนนี้ */
-    (14, 'pay.twice_done(uuid, text)', $a$  t pay.hand_transfers;$a$, $a$  t pay.hand_transfers; v_whole boolean; v_late bigint;$a$),
-    (15, 'pay.twice_done(uuid, text)', $a$  IF t.twice_at IS NULL OR t.twice_done_at IS NOT NULL THEN PERFORM pay.no('not_waiting'); END IF;
-  UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = p_transfer;
-  PERFORM pay.decided(t.send_id, 'twice_done', p_reason);$a$, $a$  v_whole := t.twice_at IS NOT NULL AND t.twice_done_at IS NULL;
-  WITH d AS (UPDATE pay.late_refunds SET done_at = clock_timestamp(), done_by = app.user_id(), done_reason = trim(p_reason) WHERE transfer_id = p_transfer AND done_at IS NULL RETURNING amount) SELECT coalesce(sum(amount), 0) INTO v_late FROM d;
-  IF NOT coalesce(v_whole, false) AND v_late = 0 THEN PERFORM pay.no('not_waiting'); END IF;
-  UPDATE pay.hand_transfers SET twice_done_at = clock_timestamp(), twice_done_by = app.user_id(), twice_reason = trim(p_reason) WHERE id = p_transfer AND v_whole;
-  PERFORM pay.decided(t.send_id, 'twice_done', p_reason, jsonb_build_object('amount', v_late + CASE WHEN v_whole THEN t.amount ELSE 0 END));$a$)
+      IF e.id IS NOT NULL THEN   -- $a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;

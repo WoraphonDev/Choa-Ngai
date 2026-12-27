@@ -49,7 +49,7 @@
      GET /money/transfers also has twice: [{ transfer, amount, transferred, ref, shop, at, refund, heardAt }]: transferred, and they have it another way as well
               (refund: the provider's, if that is how). amount is what they have beyond what was owed: all of the transfer, or less, when a refund outside the rules that was
               part of it went through after all (0168); every reason not seen to yet together. transferred: the transfer itself. The traveller may have it twice: a person asks for it back, and then
-     POST /money/transfers/twice/:transfer/done   { reason }           seen to. No money moves
+     POST /money/transfers/twice/:transfer/done   { amount, reason }   seen to, by the amount that was seen: twice[].amount. Another by now: 409 items_changed, and nothing is closed. No money moves
      POST /money/transfers/:send/failed           { account, reason, transfer?, forOthers? } → { state }. Without transfer: the one on its way did not go through; what is written down as
               transferred is never touched. transfer (transfer.batch of ?done=1): the money of that one came back, for every refund in it. Another account is asked for once
               everybody who has the number open has answered
@@ -189,8 +189,8 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
 
   r.post('/money/transfers/twice/:id/done', async (c) => {
     adminRisky(c);
-    const id = parse(uuid, c.req.param('id')), x = parse(z.object({ reason }), await body(c));
-    return as(db, c, async (tx) => { await tx`select pay.twice_done(${id}, ${x.reason})`; return c.json({ transfer: id, status: 'done' }); });
+    const id = parse(uuid, c.req.param('id')), x = parse(z.object({ amount: z.number().int().min(1), reason }), await body(c));
+    return as(db, c, async (tx) => { await tx`select pay.twice_done(${id}, ${x.amount}, ${x.reason})`; return c.json({ transfer: id, status: 'done' }); });
   });
 
   r.post('/money/transfers/:send/failed', async (c) => {
