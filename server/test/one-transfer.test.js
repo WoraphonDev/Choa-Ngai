@@ -55,7 +55,7 @@ const list = async (q = '', who = a) => (await w.adm(`/money/transfers${q}`, { t
 const work = () => handWork(w.worker), mails = async (b, kind) => (await w.mails(b.id)).filter((m) => m.eventType === `email.booking_payout_${kind}`), mine = async (b) => (await R.get(`/bookings/${b.ref}`, b.who)).json.booking;
 const text = (m, lang = 'th') => render(m.eventType, { ...m.payload, lang }, SITE).text;
 
-const opened = async (b, who = a, x = {}, id = null) => adm(`/money/payout-accounts/${id ?? (await account(b)).id}/open`, x, who), open = async (...x) => { const r = await opened(...x); assert.equal(r.status, 200, r.text); return r; };
+const opened = async (b, who = a, x = {}, id = null) => { const path = `/money/payout-accounts/${id ?? (await account(b)).id}/open`; return R.answering(() => adm(path, x, who)); }, open = async (...x) => { const r = await opened(...x); assert.equal(r.status, 200, r.text); return r; };
 /** as pressed once, and the same after confirming whom it is for, if it is for somebody else (0162) */
 const notSent1 = async (b, who = b2, id = null, more = {}) => adm(`/money/payout-accounts/${id ?? (await account(b)).id}/not-sent`, { reason: 'ธนาคารปิดปรับปรุง ยังไม่ได้โอน', ...more }, who), failed1 = async (b, i = null, who = a, more = {}) => { const x = i ?? await item(b); return adm(`/money/transfers/${x.id}/failed`, { account: x.account, ...more }, who); };
 const sure = async (go) => { const r = await go({}); return r.json?.error === 'answer_for' ? go({ forOthers: r.json.opened }) : r; };

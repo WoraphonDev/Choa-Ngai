@@ -19,6 +19,9 @@
      GET  /money/transfers ? opened=1             → { unanswered, items: [{ send, ref, shop, amount, account: { id, name, bank, last4 }, opened: { by, at, mine }, outcome, endedBy, endedAt,
               reason, state }] }: every opening of the last 90 days, those with no word yet first and for as long as it takes. outcome: sent | failed | not_sent | null. Each may still be
               answered, or its transfer written down, whatever became of the refund. state: as above, or refunded (by the provider) · refunding · closed · cancelled
+              The provider is asked first, every time, about each refund that waits to be transferred to it, unless it has answered in the last ten minutes (0165). It takes a few
+              seconds, and the request waits for it: 503 provider_no_answer, nothing has changed, try again · 409 refund_stopped { items: [{ send, amount, why }] }: these are not to
+              be transferred now, and wait for a person. why: not_received | disputed | mismatch, or what became of it
      POST /money/payout-accounts/:id/not-sent     { reason, forOthers? }  opened, and not transferred after all: any admin says so → { account, status: 'not_sent' }
      POST /approvals { items: [{ id, amount, account }], reason }      an admin who is not the owner says yes → status 'transfer' once two have, else 'approve'
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
@@ -59,6 +62,9 @@ const forOthers = z.array(z.object({ by: z.string().max(200).nullable(), at: z.s
 const mustSayFor = (o) => { if (o.for) fail(409, 'answer_for', { opened: o.for }); };
 const DoneIn = z.object({ forOthers, items: z.array(z.object({ send: uuid, amount: z.number().int().min(1) })).min(1).max(50).refine((a) => new Set(a.map((x) => x.send)).size === a.length, 'duplicate'), total: z.number().int().min(1), account: uuid, confirmed: z.array(z.enum(['account_changed', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled'])).max(7).default([]), bankRef: z.string().trim().transform((s) => s.replace(/\s/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$/, 'bank_ref')), at: z.string().datetime({ offset: true }), reason });
 
+/** how long the page waits for the provider's answer, which the runner of the API brings (pay/refunds.js), and how often it is looked for */
+export const ASKING = { wait: 12_000, every: 300 };
+
 export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adminRisky, env = process.env }) {
   const as = (...a) => again(() => once(...a)), state = async (tx, id) => (await tx`select pay.hand_state(${id}) as s`)[0].s;
   r.get('/money/transfers', (c) => {
@@ -98,15 +104,28 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     const id = parse(uuid, c.req.param('id')), key = payoutKey(env);
     if (!key) fail(503, 'payout_off');
     const { again: sure } = parse(z.object({ again: z.boolean().default(false) }), await body(c));
-    return as(db, c, async (tx) => {
-      const [{ sealed, busy, answer }] = (await tx`select pay.open_payout_account(${id}, ${sure}) as o`).map((x) => x.o);
+    /* → the answer, or null when the provider has to be asked first */
+    const open = () => as(db, c, async (tx) => {
+      const [{ sealed, busy, answer, ask }] = (await tx`select pay.open_payout_account(${id}, ${sure}) as o`).map((x) => x.o);
       if (busy) fail(409, 'being_transferred', busy);
       if (answer) fail(409, 'answer_first', answer);
+      if (ask) return null;
       const [a] = await tx`select holder_name as name, bank_name as bank, country, last4 from pay.payout_accounts where id = ${id}`;
       let x; try { x = openAccount(sealed, key); } catch { fail(409, 'account_unreadable'); }   // sealed with another key: the traveller gives it again
       if (x.number.slice(-4) !== a.last4) fail(409, 'account_unreadable');
       return c.json({ number: x.number, swift: x.swift, address: x.address, name: a.name, bank: a.bank, country: a.country });
     });
+    const now = await open(); if (now) return now;
+    const checks = await as(db, c, async (tx) => (await tx`select pay.ask_before_transfer(${id}) as ids`)[0].ids), until = Date.now() + ASKING.wait; let said;
+    for (;;) {   // nothing is held meanwhile: no transaction, no lock
+      said = await db`select k.status, k.outcome, k.result ->> 'why' as why, k.send_id as send, s.amount from pay.money_checks k join pay.fee_refund_sends s on s.id = k.send_id where k.id = any(${checks}::uuid[]) order by k.send_id`;
+      if (said.every((k) => k.status !== 'waiting') || Date.now() >= until) break;
+      await new Promise((ok) => { setTimeout(ok, ASKING.every); });
+    }
+    const stopped = said.filter((k) => k.outcome === 'stopped');
+    if (stopped.length) fail(409, 'refund_stopped', { items: stopped.map((k) => ({ send: k.send, amount: Number(k.amount), why: k.why })) });
+    if (said.some((k) => k.outcome !== 'clear')) fail(503, 'provider_no_answer');
+    return await open() ?? fail(503, 'provider_no_answer');
   });
 
   r.post('/money/payout-accounts/:id/not-sent', async (c) => {

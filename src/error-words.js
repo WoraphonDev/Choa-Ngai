@@ -9,6 +9,8 @@ const thaiWhen = (iso) => (iso ? `${thaiDate(iso, { day: 'numeric', month: 'shor
 
 /** what had changed of a refund the team transfers (server/admin/transfers.js confirm_needed) */
 export const TRANSFER_WHY = { account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', refunded: 'คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', transferred: 'มีคนบันทึกว่าโอนไปแล้ว', cancelled: 'รายการถูกยกเลิกแล้ว' };
+/** why a refund that the team was about to transfer stopped (refund_stopped) */
+const STOPPED_WHY = { disputed: () => T('ลูกค้าโต้แย้งรายการนี้กับธนาคาร'), mismatch: () => T('มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว'), not_received: () => T('ผู้ให้บริการไม่มีเงินก้อนนี้') };
 const WORDS = {
   too_many_requests: () => T('ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่'),
   team_unreachable: () => T('ส่งคำขอไม่สำเร็จ ตอนนี้ส่งถึงทีมงานไม่ได้ ลองใหม่ภายหลัง'),
@@ -32,6 +34,8 @@ const WORDS = {
   confirm_needed: (v) => `รายการนี้เปลี่ยนไปจากตอนเปิดเลขบัญชี: ${(v?.why ?? []).map((k) => TRANSFER_WHY[k] ?? k).join(' · ')} ถ้าโอนไปแล้วจริง ให้ยืนยันแล้วบันทึกอีกครั้ง`,
   never_opened: () => 'ไม่มีประวัติว่าเปิดเลขบัญชีนี้เพื่อโอนหลังอนุมัติครบ จึงบันทึกไม่ได้',
   open_after_yes: () => 'เปิดเลขบัญชีเต็มได้หลังอนุมัติครบและรอโอนเท่านั้น',
+  provider_no_answer: () => T('ผู้ให้บริการยังไม่ตอบ จึงยังเปิดเลขบัญชีไม่ได้ ลองใหม่ในอีกสักครู่'),
+  refund_stopped: (v) => T('ยังโอนไม่ได้: {why} รายการนี้หยุดรอคนตรวจแล้ว', { why: [...new Set((v?.items ?? []).map((x) => (STOPPED_WHY[x.why] ?? (() => T('รายการนี้เปลี่ยนไปแล้ว')))()))].join(' · ') || T('รายการนี้เปลี่ยนไปแล้ว') }),
   wrong_total: () => 'ยอดที่โอนต้องเท่ากับผลรวมของทุกรายการ',
   being_transferred: (v) => (v?.by ? `${v.by} เปิดเลขบัญชีนี้ไปโอนเมื่อ ${thaiWhen(v.at)} น. และยังไม่บอกผล ถามก่อนว่าโอนไปแล้วหรือยัง` : 'มีคนเปิดเลขบัญชีนี้ไปโอนแล้วและยังไม่บอกผล'),
   answer_for: (v) => `${(v?.opened ?? []).map((o) => `${o.by ?? 'admin'} เปิดเลขบัญชีไว้เมื่อ ${thaiWhen(o.at)} น.`).join(' · ')} และยังไม่บอกผล ถามก่อนว่าโอนไปแล้วหรือยัง ถ้าแน่ใจแล้วให้ยืนยันว่าตอบแทน`,
