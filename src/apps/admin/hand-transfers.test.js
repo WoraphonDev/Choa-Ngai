@@ -10,11 +10,16 @@ const PAGE = `
   globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
   globalThis.location = new URL('http://localhost/?data=local');
-  const { groupHTML, saidHTML, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
+  const { groupHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
   const T = '2026-12-01T03:05:00Z', acc = (id = 'a1', o = {}) => ({ id, name: 'สมชาย ใจดี', bank: 'กสิกรไทย', last4: '1234', nameMatch: true, readyAt: T, opened: null, ...o }), by = (name, o = {}) => ({ by: name, at: T, mine: false, ...o });
   const x = (send, o = {}) => ({ send, state: 'transfer', amount: 3000, ref: '1234.567.890', shop: 'ร้าน', since: T, askedSteps: [], bookedName: 'สมชาย ใจดี', account: acc(), before: null, by: [], mine: false, failed: [], ...o }), d = { owner: { set: true, me: false }, from: null };
   const row = (send, o = {}) => ({ send, ref: '1234.567.890', shop: 'ร้าน', amount: 3000, account: acc(), opened: by('นภา'), outcome: null, endedBy: null, endedAt: null, reason: null, state: 'transfer', ...o }), one = (o) => together([x('s1', o)]).map((g) => groupHTML(g, d)).join('');
-  const out = {
+  /* a server that wants both: who is asked for, as it knows them now, and what has changed */
+  const both = async ({ opened = [], why = [], others = null, ask = (l) => l, sure = (w) => w, later = null } = {}) => { const log = []; let now = opened; const r = await sendAsked(async (x) => { log.push({ sent: { others: x.others?.map((o) => o.by) ?? null, confirmed: x.confirmed } }); if (later && log.length === 2) now = later; if (now.some((o) => !x.others?.some((y) => y.by === o.by))) throw { code: 'answer_for', body: { opened: now } }; if (why.some((w) => !x.confirmed?.includes(w))) throw { code: 'confirm_needed', body: { why } }; return 'ok'; },
+    { others, ask: async (l) => { log.push({ asked: l.map((o) => o.by) }); return ask(l); }, sure: async (w) => { log.push({ why: w }); return sure(w); } }); return { r, log }; };
+  const two = [by('นภา'), by('ชัย')], out = {
+    both: await both({ opened: two, why: ['refunded'] }), known: await both({ opened: two, others: two }), more: await both({ opened: two, others: [by('นภา')] }), later: await both({ opened: [by('นภา')], why: ['refunded'], later: two }), no: await both({ opened: two, ask: () => null }), unsure: await both({ opened: two, why: ['refunded'], sure: () => null }),
+    other: await sendAsked(async () => { throw { code: 'items_changed' }; }, { ask: () => 1, sure: () => 1 }).catch((e) => e.code),
     ready: one(), mine: one({ account: acc('a1', { opened: { ...by('ฉัน', { mine: true }), others: [by('นภา')] } }) }), theirs: one({ account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }), old: one({ account: acc('a2'), before: { ...acc('a1', { last4: '9999' }), opened: { ...by('นภา'), others: [] } } }),
     entered: one({ state: 'approve', account: acc('a1', { mayApprove: false, enteredBy: 'ฉัน', enteredReason: 'โทรคุยแล้ว' }) }), approve: one({ state: 'approve' }), off: one({ canWithdraw: true }), offOpen: one({ canWithdraw: true, account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }),
     reasons: together([x('s1', { because: 'cancelled' }), x('s2', { because: 'dates_lower' }), x('s3', { because: 'cancelled' })]).map((g) => groupHTML(g, d)).join(''),
@@ -44,3 +49,12 @@ test('every state has words of its own; given back by the provider, or on its wa
   for (const [k, h] of Object.entries(at.states)) assert.equal(/อย่าโอนอีก/.test(h), ['refunded', 'refunding'].includes(k), k);
 });
 test('answered: what was said, by whom, and it may still be written down as transferred', () => { for (const [k, w] of [['sent', 'โอนแล้ว'], ['failed', 'โอนไม่สำเร็จ'], ['not_sent', 'ยังไม่ได้โอน']]) { assert.ok(text(at.said[k]).startsWith(`฿30 ${w}`), k); assert.match(text(at.said[k]), /นภา บอกผล: ธนาคารไม่รับ/); assert.deepEqual(presses(at.said[k]), k === 'sent' ? [] : ['done']); } });
+test('answering for others: asked for whom, and what has changed asked too; what was said yes to is sent with the rest', () => {
+  assert.deepEqual(at.both, { r: 'ok', log: [{ sent: { others: null, confirmed: null } }, { asked: ['นภา', 'ชัย'] }, { sent: { others: ['นภา', 'ชัย'], confirmed: null } }, { why: ['refunded'] }, { sent: { others: ['นภา', 'ชัย'], confirmed: ['refunded'] } }] });
+  assert.deepEqual(at.known, { r: 'ok', log: [{ sent: { others: ['นภา', 'ชัย'], confirmed: null } }] }, 'asked on the page already: once');
+});
+test('somebody else has it open by then: asked again for all of them, before it is sent again; the rest that was said yes to stays', () => {
+  assert.deepEqual(at.more.log.map((l) => Object.keys(l)[0]), ['sent', 'asked', 'sent']); assert.deepEqual(at.more.log[1].asked, ['นภา', 'ชัย']);
+  assert.deepEqual(at.later.log.filter((l) => l.asked).map((l) => l.asked), [['นภา'], ['นภา', 'ชัย']]); assert.equal(at.later.r, 'ok'); assert.deepEqual(at.later.log.at(-1).sent, { others: ['นภา', 'ชัย'], confirmed: ['refunded'] });
+});
+test('closed without a yes: nothing more is sent; any other refusal is passed on', () => { assert.deepEqual([at.no.r, at.no.log.filter((l) => l.sent).length], [null, 1]); assert.deepEqual([at.unsure.r, at.unsure.log.filter((l) => l.sent).length], [null, 2]); assert.equal(at.other, 'items_changed'); });
