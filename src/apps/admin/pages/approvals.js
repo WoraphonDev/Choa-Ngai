@@ -2,16 +2,18 @@
    anew every time after seeing what they approve; or two other admins. The database decides who counts, and asks again just before the money goes. */
 import * as C from '@gecko-ui-kit/components';
 import { modal, toast } from '@gecko-ui-kit/overlays';
-import { adm, problem, satang, when } from '../lib.js';
+import { adm, problem, satang, when, who } from '../lib.js';
 import { because, refLink, warn, withdraw } from '../money-acts.js';
 import { confirmIdentity } from '../../../reauth.js';
 import { esc, icon } from '../../../ui.js';
 
 /* why a person has to say yes */
 const NEEDS = { review: 'คืนเงินที่รอตรวจ', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', not_refunded: 'ยังไม่ได้คืน ส่งใหม่', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง', close: 'ปิดเรื่องโต้แย้ง ไม่คืน' };
-const ASK = 'cn-approve-ask';   // an approval that was asked for, over a sign-in that loads the page again: { ask, reason, until }
-const kept = () => { try { const k = JSON.parse(sessionStorage.getItem(ASK) || 'null'); sessionStorage.removeItem(ASK); return k && k.until > Date.now() ? k : null; } catch { return null; } };
-
+/* what was asked for, over a sign-in that loads the page again, and only over that: { ask, reason, user, items: [{ id, amount }], until }. Read once: whatever is said then, it is gone.
+   Nothing is approved by it alone: they are asked once more (stillSure) */
+const ASK = 'cn-approve-ask';
+const keep = (k) => { try { sessionStorage.setItem(ASK, JSON.stringify(k)); } catch { /* no storage: they ask for it again */ } }, forget = () => { try { sessionStorage.removeItem(ASK); } catch { /* there is none */ } };
+const kept = () => { try { const k = JSON.parse(sessionStorage.getItem(ASK) || 'null'); forget(); return k && k.user === who.user?.id && k.until > Date.now() ? k : null; } catch { return null; } };
 const itemHTML = (x, owner, open, picked) => {
   const missing = 2 - x.by.length, can = open && !x.stopped && (owner.me || !x.mine);
   return `<li class="gk-card cn-adm__item ${picked ? 'is-picked' : ''}" data-id="${esc(x.id)}">
@@ -42,6 +44,19 @@ const sure = (rows, total, alone) => new Promise((resolve) => {
   });
 });
 
+/** back from signing in anew: is it still to be approved? left: what of it still waits, as it is now → true or false */
+const stillSure = (k, left) => new Promise((resolve) => {
+  let out = false; const sum = left.reduce((n, x) => n + x.amount, 0), gone = k.items.filter((i) => !left.some((x) => x.id === i.id)).length, other = left.filter((x) => k.items.find((i) => i.id === x.id).amount !== x.amount).length, same = !gone && !other;
+  modal({
+    title: 'อนุมัติเงินออกต่อไหม',
+    body: C.raw(`${left.length ? `<p>ที่คุณขออนุมัติไว้ก่อนเข้าสู่ระบบใหม่ ยังรออยู่ <b>${left.length} รายการ</b> รวม <b>${satang(sum)}</b></p>` : '<p>รายการที่คุณขออนุมัติไว้ ไม่ได้รออนุมัติแล้วทุกรายการ</p>'}
+      ${same || !left.length ? '' : warn(`${[gone && `${gone} รายการไม่ได้รออนุมัติแล้ว`, other && `${other} รายการยอดเปลี่ยนไป`].filter(Boolean).join(' · ')} กดอนุมัติแล้วต้องยืนยันตัวอีกครั้ง`)}<p class="cn-muted">เหตุผล: ${esc(k.reason)}</p>`),
+    foot: C.raw(left.length ? `${C.btn('ไม่อนุมัติ', { attrs: 'data-close' })}${C.btn('อนุมัติ', { variant: 'primary', attrs: 'data-ok' })}` : C.btn('ปิด', { attrs: 'data-close' })),
+    onMount: (box, close) => box.querySelector('[data-ok]')?.addEventListener('click', () => { out = same ? 'as asked' : 'anew'; close(); }),
+    onClose: () => resolve(out),
+  });
+});
+
 export default {
   head: () => ({ eyebrow: 'การเงิน', title: 'รออนุมัติ', sub: 'เงินออกที่ต้องมีคนอนุมัติก่อนส่ง' }),
   body: () => '<div class="cn-drafts" data-approvals><p class="cn-loading">กำลังโหลด…</p></div>',
@@ -60,22 +75,29 @@ export default {
     };
     const load = async (quiet = false) => { let r; try { r = await adm('/approvals'); } catch (e) { if (open && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return; } if (open && !busy) { d = r; draw(); } };
     const alone = async (ask, reason) => { const { count } = await adm('/approvals/alone', { method: 'POST', body: { ask, reason } }); toast(`อนุมัติแล้ว ${count} รายการ`, { icon: 'check' }); picked.clear(); };
+    const asOwner = async (items, reason, anchor) => {
+      const { ask, expiresAt } = await adm('/approvals/ask', { method: 'POST', body: { items } }), k = { ask, reason, user: who.user?.id, items, until: new Date(expiresAt).getTime() };
+      if (await confirmIdentity({ what: `อนุมัติเงินออก ${satang(total(items))}`, anchor, once: true, leave: { go: () => keep(k), stay: forget } })) await alone(ask, reason);
+    };
     const approve = async (anchor) => {
       const a = rows(), items = a.map(({ id, amount }) => ({ id, amount })), said = await sure(a, total(a), d.owner.me); if (!said) return;
       busy = true; bar();
       try {
         if (d.owner.me) {
-          const { ask, expiresAt } = await adm('/approvals/ask', { method: 'POST', body: { items } });
-          sessionStorage.setItem(ASK, JSON.stringify({ ask, reason: said.reason, until: new Date(expiresAt).getTime() }));
-          const ok = await confirmIdentity({ what: `อนุมัติเงินออก ${satang(total(a))}`, anchor, once: true });
-          if (ok) { sessionStorage.removeItem(ASK); await alone(ask, said.reason); }
+          await asOwner(items, said.reason, anchor);
         } else { const { items: got } = await adm('/approvals', { method: 'POST', body: { items, reason: said.reason } }), left = got.filter((x) => x.status !== 'ready').length; toast(left ? `อนุมัติแล้ว ยังขาดอีก 1 คน ${left} รายการ` : 'อนุมัติครบแล้ว ระบบกำลังส่ง', { icon: 'check' }); picked.clear(); }
       } catch (e) { toast(problem(e), { warn: true }); }
       busy = false; await load();
     };
     out.addEventListener('click', (e) => { if (e.target.closest('[data-again]')) load(); const b = e.target.closest('[data-ok]'); if (b && !busy) approve(b); const w = e.target.closest('[data-withdraw]'); if (w && !busy) withdraw(d.items.find((x) => x.id === w.closest('[data-id]').dataset.id)).then((did) => did && load()); });
-    /* back from a sign-in that loaded the page again: what was asked for is approved by it */
-    const was = kept(); (async () => { if (was) try { await alone(was.ask, was.reason); } catch (e) { toast(problem(e), { warn: true }); } await load(); })();
+    /* back from signing in anew: asked once more, for what still waits. As it was asked for, that sign-in approves it; anything else needs another */
+    const was = kept(); (async () => {
+      await load(); if (!was || !open || !d?.owner.me) return;
+      const left = d.items.filter((x) => !x.stopped && was.items.some((i) => i.id === x.id)), go = await stillSure(was, left); if (!go || !open) return;
+      busy = true; bar();
+      try { if (go === 'as asked') await alone(was.ask, was.reason); else await asOwner(left.map(({ id, amount }) => ({ id, amount })), was.reason); } catch (e) { toast(problem(e), { warn: true }); }
+      busy = false; await load();
+    })();
     const timer = setInterval(() => { if (document.visibilityState === 'visible' && !busy && !picked.size && !document.querySelector('[role="dialog"]')) load(true); }, 30_000);
     return () => { open = false; clearInterval(timer); };
   },

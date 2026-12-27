@@ -73,8 +73,9 @@ const busy = (btn, on) => { if (!btn) return; btn.disabled = on; btn.classList.t
 let methods = null;
 const methodsOf = async () => (methods ??= await api('/sign-in-methods').catch(() => ({})));
 
-/** opens the box; resolves true once the same account has signed in again, false if closed · once: it is good for this alone, and the box does not say otherwise */
-export async function confirmIdentity({ what, anchor = last, once = false } = {}) {
+/** opens the box; resolves true once the same account has signed in again, false if closed · once: it is good for this alone, and the box does not say otherwise
+    leave: { go, stay }: they chose to sign in anew, which loads the page again, so nothing after this call goes on: go() as they do, stay() when they close that too */
+export async function confirmIdentity({ what, anchor = last, once = false, leave = null } = {}) {
   const me = store.me?.()?.user || (await api('/me').catch(() => ({}))).user;
   if (!me) return false;
   const m = await methodsOf();
@@ -135,9 +136,9 @@ export async function confirmIdentity({ what, anchor = last, once = false } = {}
       });
       /* the whole sign-in over the page, as when the back office's 12 hours are up (apps/admin/lib.js): it comes back to this very page */
       el.querySelector('[data-again]')?.addEventListener('click', () => {
-        done(false);
+        leave?.go(); done(false);
         modal({ title: 'เข้าสู่ระบบใหม่', sub: 'แล้วกลับมาทำงานต่อที่หน้านี้', body: C.raw('<div data-form><p class="cn-loading">กำลังโหลด…</p></div>'),
-          onMount: (box) => mountSignIn(box.querySelector('[data-form]'), { next: location.hash || '#/overview', admin: true }) });
+          onMount: (box) => mountSignIn(box.querySelector('[data-form]'), { next: location.hash || '#/overview', admin: true }), onClose: () => leave?.stay() });
       });
       const send = async (b) => {
         busy(b, true);
