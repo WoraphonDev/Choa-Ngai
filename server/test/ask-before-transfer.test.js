@@ -106,7 +106,7 @@ T('no answer, one that is not whole, or none in time: not opened, nothing has ch
 });
 T('nobody there to ask it: the request ends in its time, and holds nothing meanwhile', async () => {
   const b = await waiting(); ASKING.wait = 500; const { id } = await account(b), from = Date.now(), asked = adm(`/money/payout-accounts/${id}/open`); await new Promise((ok) => { setTimeout(ok, 200); }); await w.owner.begin(async (tx) => { await tx`set local lock_timeout = '100ms'`; await tx`select 1 from pay.fee_refund_sends where booking_id = ${b.id} for update`; await tx`select 1 from booking.bookings where id = ${b.id} for update`; });
-  await shut(b, await asked, 503, 'provider_no_answer'); assert.ok(Date.now() - from < 3000); await opens(b); assert.equal((await asks(b)).length, 1);
+  await shut(b, await asked, 503, 'provider_no_answer'); assert.ok(Date.now() - from < 3000); await opens(b); assert.deepEqual((await asks(b)).map((k) => [k.status, k.outcome]), [['done', 'clear']]);
 });
 T('two press at once: asked once, one of them has the number, and the other is told who', async () => {
   for (let i = 0; i < 3; i++) { const b = await waiting(), { id } = await account(b), rs = await R.answering(() => Promise.all([a, b2].map((who) => adm(`/money/payout-accounts/${id}/open`, {}, who))), { late: 100 }); assert.deepEqual(rs.map((r) => r.json.error ?? 'opened').sort(), ['being_transferred', 'opened'], rs.map((r) => r.text).join()); assert.equal((await asks(b)).length, 1); }
