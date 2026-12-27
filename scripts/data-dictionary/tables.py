@@ -1720,6 +1720,20 @@ table('pay', 'hand_openings', 'admin เปิดเลขบัญชีเต�
       status='มีแล้ว (migration 0157)', rls=False, since='0157_one_transfer', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger hand_openings_1_guard')
 
+table('pay', 'late_refunds', 'การคืนนอกกติกาที่ไม่ผ่านไปแล้วและผู้ให้บริการบอกภายหลังว่าสำเร็จ ขณะที่ทีมงานโอนการคืนเต็มเอง (0168) · 1 แถวต่อการคืน 1 รายการ · เขียนผ่านฟังก์ชันของฐานข้อมูลเท่านั้น',
+      [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
+      [F('send_id', 'uuid', '', 'FK', False, 'การคืนนอกกติกาที่สำเร็จภายหลัง', ref='pay.fee_refund_sends'),
+       F('refund_id', 'text', '', '', False, 'เลขการคืนของผู้ให้บริการ', check="refund_id ~ '^[A-Za-z0-9_-]{4,100}$'"),
+       F('amount', 'bigint', '', '', False, 'ยอดที่ลูกค้าได้เกิน (สตางค์) = ยอดของการคืนนอกกติกา ไม่ใช่ยอดที่โอน', check='amount > 0', money=True),
+       F('transfer_id', 'uuid', '', 'FK', True, 'การโอนการคืนเต็มที่ทำให้ลูกค้าได้เกิน · Null = ยังไม่ได้โอน หรือการโอนเด้งกลับแล้ว จึงยังไม่เกิน', ref='pay.hand_transfers'),
+       F('done_at', 'timestamptz', '', '', True, 'คนปิดเรื่องเมื่อ'),
+       F('done_by', 'uuid', '', 'FK', True, 'ใครปิดเรื่อง', ref='core.users'),
+       F('done_reason', 'text', '', '', True, 'ปิดเรื่องเพราะอะไร เช่น ลูกค้าคืนแล้ว', check='length(done_reason) BETWEEN 5 AND 300')],
+      footer='log', uniques=[('send_id',)],
+      checks=[('done', '(done_at IS NULL) = (done_reason IS NULL) AND (done_at IS NULL OR transfer_id IS NOT NULL)', '')],
+      status='มีแล้ว (migration 0168)', rls=False, since='0168_equal_parts', manual=True,
+      note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger late_refunds_1_guard')
+
 table('pay', 'charge_disputes', 'ธนาคารดึงเงินกลับเพราะลูกค้าโต้แย้ง ครั้งละ 1 แถว (0153) · ฐานข้อมูลเพิ่มเองเมื่อ pay.fee_charges.disputes มีรายการใหม่ · รายงานนับวันที่เรารู้ จึงไม่เปลี่ยนย้อนหลัง · ลูกค้าและร้านอ่านไม่ได้',
       [F('id', 'uuid', '', 'PK', False, 'รหัสแถว (uuidv7)', default='uuidv7()')],
       [F('fee_charge_id', 'uuid', '', 'FK', False, 'เงินที่เข้าก้อนไหน', ref='pay.fee_charges'),
@@ -1911,6 +1925,7 @@ ACCESS = {
     'pay.hand_transfers': dict(grant='none'),
     'pay.charge_disputes': dict(grant='none'),
     'pay.hand_openings': dict(grant='none'),
+    'pay.late_refunds': dict(grant='none'),
     'pay.payout_nudges': dict(grant='none'),
     'pay.fee_refund_sends': dict(via=('booking.bookings', 'booking_id'), grant='read'),   # the same
     **{f'pay.{x}': dict(grant='none') for x in ('fee_charges', 'provider_events', 'refund_days', 'fee_refund_approvals', 'fee_refund_plans', 'refund_pauses', 'approval_asks', 'money_checks', 'book_runs', 'book_diffs', 'team_alerts', 'runner_beats', 'runner_watch', 'provider_transactions')},
