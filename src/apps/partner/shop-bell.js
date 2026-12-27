@@ -10,6 +10,7 @@ import { settleOverbooking } from '../../api/pms.js';
 import { quiet, randomKey } from '../../remote.js';
 import { T } from '../../i18n.js';
 import { errorText } from '../../error-words.js';
+import { sendFromBell } from './bell-reply.js';
 
 const ICON = { booking: 'calendar', message: 'chat', review: 'star', question: 'help', system: 'info', pms: 'alert' };
 const TONE = { booking: 'accent', message: 'indigo', review: 'amber', question: 'teal', pms: 'bad' };
@@ -140,8 +141,7 @@ export function openShopBell(btn, app) {
       try {
         if (t.kind === 'question') await store.answerQuestion(t.id, text);
         else {
-          form.dataset.key ||= randomKey();   // pressed again after no answer: the same message, once
-          await store.shopReply(t.id, store.remote ? text : { id: `s${Date.now()}`, text, time: new Date().toISOString() }, form.dataset.key);
+          await sendFromBell({ store, held: t.sent ||= {}, threadId: t.id, text, newKey: randomKey });
           store.markPartnerRead(t.id);
           const rows = store.shopBell().filter((n) => !n.read && n.link?.endsWith(`?t=${t.id}`)).map((n) => n.id);
           if (rows.length) { store.readShopBell(rows); rows.forEach((id) => feed?.read(id)); }
