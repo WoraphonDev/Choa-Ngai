@@ -877,7 +877,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const [offers, free, addons] = await Promise.all([
       loadOffers(tx, [b.shopId], days, { keep: b.items.map((i) => i.ratePlanCode) }),   // its own plans, on sale still or not (lib/switches.js)
       tx`select i.fleet_line_id, count(*)::int as n, coalesce(bool_or(i.stop_sell), false) as closed,
-                min(i.units_total - i.units_sold - i.units_blocked
+                min(shop.units_free(i)
                     + case when i.day in (select booking.rental_dates(${b.pickAt}, ${b.rentalDays})) then own.qty else 0 end)::int as left
          from shop.inventory_days i
          join (select fleet_line_id, sum(quantity)::int as qty from booking.booking_items where booking_id = ${b.id} group by fleet_line_id) own

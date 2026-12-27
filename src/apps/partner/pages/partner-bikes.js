@@ -26,7 +26,7 @@ const SAY = { plate_taken: T('ทะเบียนนี้มีในร้�
   changed_by_someone_else: T('มีคนแก้รถคันนี้ไปแล้ว โหลดใหม่แล้วลองอีกครั้ง'), owner_only: T('เฉพาะเจ้าของหรือผู้จัดการร้านเพิ่มหรือแก้รถได้'),
   unknown_model: T('ไม่พบรุ่นนี้ในร้าน') };
 
-export const statusTag = (k) => (k.outRef ? C.tag(T('ออกเช่า · {ref}', { ref: k.outRef }), 'accent')
+export const statusTag = (k) => (k.outWalkIn ? C.tag(T('ออกเช่าหน้าร้าน'), 'accent') : k.outRef ? C.tag(T('ออกเช่า · {ref}', { ref: k.outRef }), 'accent')
   : k.status === 'repair' ? C.tag(k.statusNote ? T('ซ่อม · {note}', { note: k.statusNote }) : T('ซ่อม'), 'warn')
     : k.insuranceExpiresOn && k.insuranceExpiresOn < todayIso() ? C.tag(T('พ.ร.บ. หมด'), 'bad')
       : k.taxExpiresOn && k.taxExpiresOn < todayIso() ? C.tag(T('ภาษีหมด'), 'bad') : C.tag(T('พร้อม'), 'good'));
@@ -70,7 +70,7 @@ export function bikesPane(el) {
   const box = el;
 
   const draw = () => {
-    const ready = bikes.filter((k) => !k.outRef && k.ready).length, repair = bikes.filter((k) => k.status === 'repair').length;
+    const ready = bikes.filter((k) => !k.outRef && !k.outWalkIn && k.ready).length, repair = bikes.filter((k) => k.status === 'repair').length;
     const ins = bikes.filter((k) => soon(k.insuranceExpiresOn)).length, tax = bikes.filter((k) => soon(k.taxExpiresOn)).length;
     box.innerHTML = !bikes.length
       ? `<div class="gk-card">${C.empty('moto', T('ยังไม่มีรถรายคัน'), T('เพิ่มทะเบียนรถทุกคัน เพื่อเลือกคันตอนส่งมอบ เก็บเลขไมล์ และเตือนก่อน พ.ร.บ./ภาษีหมด'),
