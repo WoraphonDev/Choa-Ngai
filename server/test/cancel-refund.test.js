@@ -272,6 +272,7 @@ T('moved twice: pressed on the first, it leads to the one that is on now, never 
   const one = await w.newShop(), first = await move(b, one); assert.equal(first.status, 201, first.text); const mid = { ...b, shop: one, ref: first.json.booking.refNo, id: first.json.booking.id };
   assert.equal((await cant(mid)).status, 200); const second = await move(mid, await w.newShop()); assert.equal(second.status, 201, second.text); const now = second.json.booking.refNo;
   for (const ref of [b.ref, mid.ref]) for (const r of [await move({ ...b, ref }, await w.newShop()), await w.api(`/bookings/${ref}/alternatives`, { token: b.who.token })]) assert.deepEqual([r.status, r.json], [409, { error: 'already_moved', ref: now }], ref);
+  for (const ref of [b.ref, mid.ref]) assert.equal((await w.api(`/bookings/${ref}`, { token: b.who.token })).json.booking.movedRef, now, 'its page leads there too'); assert.equal((await w.api(`/bookings/${now}`, { token: b.who.token })).json.booking.movedRef, undefined);
   assert.equal((await w.row(now)).status, 'confirmed');
 });
 

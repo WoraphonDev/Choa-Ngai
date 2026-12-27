@@ -28,6 +28,9 @@ export const extendBox = (b) => {
     ${w.over ? `<p class="cn-small">${icon('info')} ${T('เมื่อร้านยืนยันวันต่อฟรี คุณจึงจ่ายค่าจองและจองวันที่เกินได้')}</p>` : ''}
     <p class="cn-small">${icon('clock')} ${T('ตอนนี้ยังต้องคืนรถ {day} {time} น. เหมือนเดิม ถ้าร้านไม่ตอบก่อนเวลานี้ คำขอหมดอายุ ระหว่างรอรถยังไม่ถูกกันไว้ให้', { day: dShort(b.to), time: b.drop })}</p>
     ${C.btn(T('ถอนคำขอ'), { variant: 'ghost', block: true, attrs: 'data-act="dropextend"' })}</section>`;
+  if (b.partWaiting?.review) return `<section class="cn-datewait" data-partreview><b>${T('ได้รับเงินของวันที่ต่อแล้ว กำลังตรวจสอบ')}</b>
+    <p class="cn-small">${icon('info')} ${T('ยังไม่ต้องจ่ายอีก ระหว่างนี้ต้องคืนรถ {day} {time} น. เหมือนเดิม', { day: dShort(b.to), time: b.drop })}</p>
+    <a class="gk-btn gk-btn--block" href="#/booking-payment/${esc(b.partWaiting.id)}"><span>${T('ดูสถานะการจ่าย')}</span></a></section>`;
   if (b.partWaiting) return `<section class="cn-datewait" data-partwait><b>${T('รอจ่ายค่าจองของวันที่ต่อ')}</b>
     <dl><div><dt>${T('คืนรถถ้าจ่ายแล้ว')}</dt><dd>${dShort(b.partWaiting.to)} ${b.partWaiting.drop} (+${daysText(b.partWaiting.days)})</dd></div></dl>
     <p class="cn-small">${icon('clock')} ${T('กันรถไว้ให้ระหว่างจ่าย ถ้าไม่จ่ายทันเวลา ต้องคืนรถ {day} {time} น. เหมือนเดิม', { day: dShort(b.to), time: b.drop })}</p>

@@ -41,6 +41,10 @@ import { withShopWord } from '../../src/data/shop-word.js';
 
 /** what is said of the ways a refund goes: only when the team transfers some of it, or some of it was pretended and some not */
 const mixedWays = async (tx, id, paid) => { const w = await waysOf(tx, id); return (w.hand > 0 || (w.pretend > 0 && w.pretend < paid)) && w; };
+/** where a booking that moved is now: the last of the line, all of them this traveller's */
+const movedRef = async (tx, id, customerId) => (await tx`with recursive line as (select id, ref_no, moved_to_booking_id, 1 as n from booking.bookings where id = ${id} and customer_id = ${customerId}
+    union all select x.id, x.ref_no, x.moved_to_booking_id, l.n + 1 from line l join booking.bookings x on x.id = l.moved_to_booking_id and x.customer_id = ${customerId} where l.n < 50)
+  select ref_no from line order by n desc limit 1`)[0]?.refNo ?? null;
 /* what the traveller's own answers and data export leave out (lib/booking-fields.js, QA L24) */
 export const forTraveller = (b) => (b ? without(b, [...INTERNAL, ...NOT_FOR_TRAVELLER]) : b);
 /** a booking as its traveller sees it, with its booking fee in baht (0085: bookingFee, payTotal; neither on a booking from
@@ -52,7 +56,9 @@ export async function travellerDetail(tx, where) {
   const [more] = b?.parts.length || b?.partsOff.length ? await tx`select coalesce(sum(f.paid_amount), 0)::bigint as fees from booking.booking_fees f join booking.bookings x on x.id = f.booking_id
     where x.rental_id = ${b.id} and not exists (select 1 from booking.fee_refunds r where r.booking_id = x.id)` : [];
   /* the shop's contacts come with the confirmation and go when it is cancelled (lib/contact.js) */
-  return b && { ...forTraveller(withShopContact(b)), ...money, ...(more && { partFees: Number(more.fees) }),
+  /* days being paid for: has money come in that a person looks at (0121)? · moved to another shop: the booking it is now, however many times it moved */
+  if (b?.partWaiting) b.partWaiting.review = !!(await tx`select (pay.fee_money(id) ->> 'checking')::boolean as yes from booking.bookings where ref_no = ${b.partWaiting.refNo}`)[0]?.yes;
+  return b && { ...forTraveller(withShopContact(b)), ...(b.movedToBookingId && { movedRef: await movedRef(tx, b.movedToBookingId, b.customerId) }), ...money, ...(more && { partFees: Number(more.fees) }),
     /* why the shop had no bike, or cancelled: typed by the shop, so without the contacts in it */
     cannotSupplyReason: hideContacts(b.cannotSupplyReason), ...(b.cancelledBy === 'shop' && { cancelReason: hideContacts(b.cancelReason) }),
     /* what cancelling at this moment would do with the booking fee and cost at the shop (lib/cancel.js). The page shows it and
@@ -88,7 +94,7 @@ export async function bookingDetail(tx, where) {
     from booking.bookings b join shop.shops s on s.id = b.shop_id where ${where} limit 1`;
   if (!b) return null;
   const [items, addons, guest, review, extensions, parts] = await Promise.all([
-    tx`select i.id, m.code as model, m.name as model_name, i.rate_plan_code, p.name_th as plan_name, p.name_en as plan_name_en, i.free_cancel_hours, i.late_cancel_fee_days,   -- the terms when booked (0022)
+    tx`select i.id, m.code as model, m.name as model_name, m.needs_big_bike_licence, i.rate_plan_code, p.name_th as plan_name, p.name_en as plan_name_en, i.free_cancel_hours, i.late_cancel_fee_days,   -- the terms when booked (0022)
               i.quantity, i.price_per_day, i.was_amount, i.line_amount, i.deal_code, i.insurance_per_day
        from booking.booking_items i join catalog.bike_models m on m.id = i.bike_model_id join shop.rate_plans p on p.id = i.rate_plan_id
        where i.booking_id = ${b.id} order by i.id`,
@@ -162,6 +168,7 @@ export const mailOf = (b, place, pin) => {
     total: b.totalAmount, discount: b.discountAmount, payNow: b.payNowAmount, payAtShop: b.payAtShopAmount, deposit: b.depositAmount,
     freeCancelUntil: b.freeCancelUntil, delivery: b.deliveryAddress, arrival: b.arrivalNote || null, request: b.specialRequest,
     rider: b.guest?.riderFirstName ? `${b.guest.riderFirstName} ${b.guest.riderLastName}` : null,   // booked for someone else
+    bigBike: b.items.some((i) => i.needsBigBikeLicence),   // one of them needs the big-bike licence (0133)
     licence: b.guest?.licenceType ?? null,   // 'none': the emails ask for an ID only and say what riding without a licence means (QA L49)
     cancelledBy: b.cancelledBy ?? null, rules: b.rules, rulesAsBooked: b.rulesAsBooked,   // the shop's rules (0065): the email lists them
   };
@@ -366,6 +373,8 @@ async function checkExpired(tx, uid) {
 
 /** What these bikes, add-ons and package cost at this shop on these days: worked out here for a booking and for a price asked
     for before it (POST /bookings/quote), so the two agree. Fails as a booking would (sold_out, unknown_plan, closed...). */
+/** is it only that a bike is late coming back (0161)? Nobody has booked it: the page says which */
+const notBack = async (tx, line, days, wanted) => { const [{ late }] = await tx`select coalesce(max(shop.late_units(${line.id}, d)), 0)::int as late from unnest(${days}::date[]) d`; return late > 0 && line.left + late >= wanted ? { late: true } : {}; };
 export async function priceBooking(tx, input, { pack = null, waiting = false, guard = null } = {}) {
     const [shop] = await tx`select id, slug, deposit_per_bike, shop.commission_now(id) as commission_rate from shop.shops where slug = ${input.shop} and status = 'active' and archived_at is null`;   // a promo rate (0058) while one runs
     if (!shop) fail(404, 'unknown_shop');
@@ -375,14 +384,15 @@ export async function priceBooking(tx, input, { pack = null, waiting = false, gu
     await guard?.(shop, { pickAt, returnAt });   // booking: the account's limit at this shop, before the bikes are looked at
     const lines = (await loadOffers(tx, [shop.id], days)).get(shop.id);
     const wanted = new Map();
-    const items = input.lines.map((l) => {
+    const items = [];
+    for (const l of input.lines) {
       const line = lines.find((x) => x.model === l.model) || fail(422, 'unknown_model', { model: l.model });
       const plan = line.plans.find((p) => p.code === l.plan) || fail(422, 'unknown_plan', { plan: l.plan });
-      if (!line.available) fail(409, 'sold_out', { model: l.model });
+      if (!line.available) fail(409, 'sold_out', { model: l.model, ...await notBack(tx, line, days, l.qty) });
       wanted.set(l.model, (wanted.get(l.model) || 0) + l.qty);
-      if (wanted.get(l.model) > line.left) fail(409, 'sold_out', { model: l.model, left: line.left });
-      return { line, plan, qty: l.qty, q: plan.quote };
-    });
+      if (wanted.get(l.model) > line.left) fail(409, 'sold_out', { model: l.model, left: line.left, ...await notBack(tx, line, days, wanted.get(l.model)) });
+      items.push({ line, plan, qty: l.qty, q: plan.quote });
+    }
     await checkOpen(tx, shop.id, input, fail);   // not a pick-up or return on a day the shop is closed or out of its hours (0056)
     const shopAddons = await tx`select id, code, name_th, price, charge_per, free_from_days from shop.addons where shop_id = ${shop.id} and is_active and archived_at is null`;
     const addons = [...new Set(input.addons)].map((code) => {
@@ -783,12 +793,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const b = await bookingDetail(tx, tx`b.ref_no = ${parse(ref, c.req.param('ref'))} and b.customer_id = ${c.get('userId')}`);
     if (!b) fail(404, 'unknown_booking');
     if (b.paymentMode === 'pay_now') fail(409, 'online_booking_fixed');
-    if (b.movedToBookingId) {   // by its owner, on another device or this one: where it is now, however many times it moved
-      const [now] = await tx`with recursive line as (select id, ref_no, moved_to_booking_id, 1 as n from booking.bookings where id = ${b.movedToBookingId} and customer_id = ${c.get('userId')}
-          union all select x.id, x.ref_no, x.moved_to_booking_id, l.n + 1 from line l join booking.bookings x on x.id = l.moved_to_booking_id and x.customer_id = ${c.get('userId')} where l.n < 50)
-        select ref_no from line order by n desc limit 1`;
-      fail(409, 'already_moved', { ref: now?.refNo ?? null });
-    }
+    if (b.movedToBookingId) fail(409, 'already_moved', { ref: await movedRef(tx, b.movedToBookingId, c.get('userId')) });   // by its owner, on another device or this one
     if (!b.overbooking?.late) fail(409, 'not_overbooked');
     if (b.readAt >= b.pickAt) fail(409, 'choice_over');   // from the pick-up time it is cancelled (lib/cancel.js)
     return b;
@@ -934,7 +939,7 @@ export function customerRoutes(sql, { onQueued = () => {}, storage = null, siteU
     const trips = await tx`select t.title_th, t.title_en, to_char(tb.start_at at time zone 'Asia/Bangkok', 'YYYY-MM-DD') as day from tour.bookings tb join tour.trips t on t.id = tb.trip_id
       where tb.bike_booking_id = ${x.b.id} and tb.status = 'confirmed' order by tb.start_at`;   // they stay on their own day: the page says so
     return c.json({ ...(again && { again }), trips, available: !x.short.length && !x.closed && !x.minDays && (!x.money?.lower || x.terms.refund > 0 || x.terms.keep > 0), short: x.short, closed: x.closed, minDays: x.minDays, same: x.same, days: x.days.length, totalAmount: x.total,
-      difference: x.total - x.b.totalAmount, ...said(x), ...(x.fee && feeOut(x.total, { ...paidOf(feeThen(x), x.fee.vatRegistered), full: feeThen(x) + x.fee.full - x.fee.fee }, x.fee.vatRegistered)) });
+      difference: x.total - x.b.totalAmount, now: (await feeOfBooking(tx, x.b)).payTotal ?? x.b.totalAmount, ...said(x), ...(x.fee && feeOut(x.total, { ...paidOf(feeThen(x), x.fee.vatRegistered), full: feeThen(x) + x.fee.full - x.fee.fee }, x.fee.vatRegistered)) });
   }));
 
   /* expected: what the page showed. Not so any more, or left out by an older page while there is something to pay or the free

@@ -2,6 +2,7 @@
    from is called in Thai. What the code writes into sys.audit_log is in English names; a new one needs its word here.
    audit-words.test.js reads every place in server/ and deploy/ that writes there, and the API tests look at what they really wrote
    (server/test/hold-world.js): either fails on a name with no word. Free of the page, so both can load it. */
+import { exactBaht } from '../../data/baht.js';
 import { BRAND } from '../../data/brand.js';
 import { CHOICES, choiceName } from '../../data/choices.js';
 
@@ -75,7 +76,7 @@ export const FIELD = {
   blocked: 'บล็อก', shops: 'จำนวนร้าน', settings: 'ค่าที่ตั้ง', width: 'กว้าง', height: 'สูง', photo: 'รูป', bid: 'ราคาต่อคลิก', dailyBudget: 'งบต่อวัน', minDays: 'จำนวนวันขั้นต่ำ', openRequested: 'ขอเปิดร้าน',
   accountName: 'ชื่อบัญชี', adTextEn: 'ข้อความโฆษณาอังกฤษ', adTextTh: 'ข้อความโฆษณาไทย', adTitleEn: 'หัวข้อโฆษณาอังกฤษ', adTitleTh: 'หัวข้อโฆษณาไทย', ads: 'โฆษณา', agreed: 'ลูกค้ายินยอม', answer: 'คำตอบ', answerEn: 'คำตอบอังกฤษ',
   answerTh: 'คำตอบไทย', answerZh: 'คำตอบจีน', app: 'แอปยืนยันตัว', applicationId: 'ใบสมัคร', area: 'ย่านหรือสถานที่', asking: 'ขอเพิ่ม', assigneeId: 'ผู้รับเรื่อง', attempts: 'จำนวนครั้งที่ลอง', audiences: 'ใครเลือกได้',
-  auto: 'ตอบอัตโนมัติ', balanceAfter: 'ยอดค้างหลังรับ', bankAccountNo: 'เลขบัญชี', bankCode: 'ธนาคาร', base: 'อัตราปกติ', basePricePerDay: 'ราคาต่อวัน (สตางค์)', baseUrl: 'ที่อยู่ระบบ PMS', bell: 'กระดิ่ง', bikeTypeId: 'ประเภทรถ',
+  auto: 'ตอบอัตโนมัติ', balanceAfter: 'ยอดค้างหลังรับ', bankAccountNo: 'เลขบัญชี', bankCode: 'ธนาคาร', base: 'อัตราปกติ', basePricePerDay: 'ราคาต่อวัน', baseUrl: 'ที่อยู่ระบบ PMS', bell: 'กระดิ่ง', bikeTypeId: 'ประเภทรถ',
   bikePapers: 'ภาษีหรือ พ.ร.บ. รถ', bikes: 'รถ', body: 'เนื้อหา', bookSha256: 'รหัสไฟล์สมุดบัญชี', booking: 'การจอง', bookingId: 'การจอง', bookingNew: 'การจองใหม่', bookingCancelled: 'การจองที่ยกเลิก', bookingDates: 'เปลี่ยนวัน',
   bookingAddons: 'เพิ่มบริการเสริม', bookingExtension: 'ขอเช่าต่อ', overbooking: 'จองซ้อน', taxInvoice: 'ใบกำกับภาษี', returnOverdue: 'เลยกำหนดคืน', tourBooked: 'จองทริป', tourCancelled: 'ยกเลิกทริป', message: 'ข้อความ', review: 'รีวิว',
   question: 'คำถาม', changeResult: 'ผลคำขอแก้ข้อมูล', teamNotice: 'ประกาศจากทีมงาน', branchCode: 'เลขสาขา', building: 'อาคาร', by: 'โดย', byteSize: 'ขนาดไฟล์', captionTh: 'คำบรรยายไทย', categoryCode: 'หมวด',
@@ -84,16 +85,16 @@ export const FIELD = {
   day: 'วัน', depositAmount: 'มัดจำ', depositMethod: 'วิธีวางมัดจำ', depositReturned: 'มัดจำที่คืน', descriptionEn: 'คำอธิบายอังกฤษ', descriptionTh: 'คำอธิบายไทย', detail: 'รายละเอียด', detailEn: 'รายละเอียดอังกฤษ', detailTh: 'รายละเอียดไทย',
   discountPct: 'ส่วนลด (%)', discounts: 'ส่วนลด', district: 'อำเภอ', docSha256: 'รหัสไฟล์เอกสาร', docs: 'เอกสารที่ตรวจ', documents: 'เอกสาร', draftId: 'ร่างยอดเรียกเก็บ', dueDays: 'ให้เวลาแก้ (วัน)', dueOn: 'กำหนดชำระ',
   engineCc: 'เครื่องยนต์ (ซีซี)', powerKw: 'กำลังเครื่อง (กิโลวัตต์)', entityType: 'ประเภทผู้ประกอบการ', facebook: 'Facebook', failing: 'เกณฑ์ที่ไม่ผ่าน', feeDays: 'ค่ายกเลิก (วัน)', fields: 'ช่องที่ต้องแก้', fleetLineId: 'รุ่นรถของร้าน', flex: 'ยืดหยุ่น', freeFromDays: 'ฟรีเมื่อเช่าตั้งแต่ (วัน)',
-  freeLeft: 'วันฟรีที่เหลือ', fuel: 'น้ำมัน', fuelCharge: 'ค่าน้ำมัน', fuelPolicy: 'กฎน้ำมัน', fuelPricePerQuarter: 'ค่าน้ำมันต่อ 1/4 ถัง (สตางค์)', full: 'ประกันเต็ม', gear: 'เกียร์', groupCode: 'หมวด', guest: 'ลูกค้า',
+  freeLeft: 'วันฟรีที่เหลือ', fuel: 'น้ำมัน', fuelCharge: 'ค่าน้ำมัน', fuelPolicy: 'กฎน้ำมัน', fuelPricePerQuarter: 'ค่าน้ำมันต่อ 1/4 ถัง', full: 'ประกันเต็ม', gear: 'เกียร์', groupCode: 'หมวด', guest: 'ลูกค้า',
   hours: 'ชั่วโมง', houseNo: 'บ้านเลขที่', how: 'วิธี', icon: 'ไอคอน', id: 'เลขอ้างอิง', ids: 'ลำดับใหม่', image: 'รูป', imageKey: 'ไฟล์ภาพ', instagram: 'Instagram',
   insuranceExpiresOn: 'พ.ร.บ. หมดอายุ', invoiceId: 'ใบแจ้งหนี้', isActive: 'เปิดใช้', isIsland: 'เป็นเกาะ', isOnSale: 'เปิดขาย', isPopularFilter: 'ตัวกรองยอดนิยม', items: 'สิ่งที่ต้องแก้', key: 'ช่อง', keywords: 'คำที่ใช้จับ',
-  km: 'เลขไมล์ (กม.)', kmPerDay: 'ระยะทางต่อวัน (กม.)', languages: 'ภาษาที่พูดได้', lastError: 'ข้อผิดพลาดล่าสุด', lateCharge: 'ค่าคืนช้า', lateFeePerHour: 'ค่าคืนช้าต่อชั่วโมง (สตางค์)', lateFullDayHours: 'ช้าเกินกี่ชั่วโมงคิด 1 วัน', lateGraceMinutes: 'ผ่อนผันคืนช้า (นาที)', leftPlus: 'ออกจากพลัส',
+  km: 'เลขไมล์ (กม.)', kmPerDay: 'ระยะทางต่อวัน (กม.)', languages: 'ภาษาที่พูดได้', lastError: 'ข้อผิดพลาดล่าสุด', lateCharge: 'ค่าคืนช้า', lateFeePerHour: 'ค่าคืนช้าต่อชั่วโมง', lateFullDayHours: 'ช้าเกินกี่ชั่วโมงคิด 1 วัน', lateGraceMinutes: 'ผ่อนผันคืนช้า (นาที)', leftPlus: 'ออกจากพลัส',
   legalName: 'ชื่อตามทะเบียน', line: 'LINE', lines: 'รุ่นรถ', list: 'รายการ', logoKey: 'ไฟล์โลโก้', marks: 'รอยเดิม', max: 'สูงสุด', mayLeaveProvince: 'ออกนอกจังหวัดได้', mime: 'ชนิดไฟล์',
   minAge: 'อายุขั้นต่ำ', minAgeBigBike: 'อายุขั้นต่ำบิ๊กไบค์', minRentalDays: 'เช่าขั้นต่ำ (วัน)', minutes: 'นาที', missing: 'ที่ยังขาด', mode: 'โหมด', modelName: 'ชื่อรุ่น', modelYear: 'ปีรถ', models: 'รุ่นรถ',
   month: 'เดือน', moo: 'หมู่', movedTo: 'ย้ายไปการจอง', n: 'จำนวน', nameZh: 'ชื่อจีน', nonref: 'ไม่คืนเงิน', nonrefPct: 'ส่วนลดแบบไม่คืนเงิน (%)', noteEn: 'บันทึกอังกฤษ', noteTh: 'บันทึกไทย',
   number: 'เลขเอกสาร', odometer: 'เลขไมล์', odometerKm: 'เลขไมล์ (กม.)', offerEn: 'ข้อเสนออังกฤษ', offerTh: 'ข้อเสนอไทย', open: 'เปิด', operationId: 'รายการเงิน', outFuel: 'น้ำมันตอนส่งมอบ', outRef: 'การจองที่รถออกอยู่',
   outbox: 'งานที่รอส่ง', outcome: 'ผล', owners: 'จำนวนเจ้าของที่แจ้ง', paid: 'จ่ายแล้ว', paidOn: 'วันที่รับเงิน', paused: 'พักการแสดง', payMethods: 'วิธีรับเงิน', payoutMethod: 'ช่องทางรับเงิน', photos: 'รูป',
-  picture: 'เปิดดูรูป', placements: 'ที่แสดงโฆษณา', plateNo: 'ทะเบียน', plateProvince: 'จังหวัดของทะเบียน', plus: 'พลัส', policy: 'แบบการยกเลิก', postcode: 'รหัสไปรษณีย์', preferred: 'ร้านแนะนำแบบเดิม', pricePerDay: 'ราคาต่อวัน (สตางค์)',
+  picture: 'เปิดดูรูป', placements: 'ที่แสดงโฆษณา', plateNo: 'ทะเบียน', plateProvince: 'จังหวัดของทะเบียน', plus: 'พลัส', policy: 'แบบการยกเลิก', postcode: 'รหัสไปรษณีย์', preferred: 'ร้านแนะนำแบบเดิม', pricePerDay: 'ราคาต่อวัน',
   priceSource: 'ที่มาของราคา', promoCode: 'โค้ดส่วนลด', promoOn: 'โปรเปิดอยู่', promoSince: 'เริ่มโปร', promptpayId: 'พร้อมเพย์', province: 'จังหวัด', questionEn: 'คำถามอังกฤษ', questionTh: 'คำถามไทย', questionZh: 'คำถามจีน',
   providerId: 'เลขอ้างอิงผู้ให้บริการ', reversed: 'ถูกตีกลับ', reasonCode: 'เหตุผล', reasons: 'เหตุผล', registeredAddress: 'ที่อยู่ตามทะเบียน', registeredOn: 'วันที่จดทะเบียน', removed: 'เอาออก', rentalDays: 'จำนวนวันเช่า', replaced: 'ไฟล์เดิมที่แทน', reply: 'คำตอบ', road: 'ถนน',
   rowVersion: 'รุ่นของข้อมูล', scope: 'ขอบเขต', seats: 'ที่นั่ง', section: 'หัวข้อ', setArchivedAt: 'เวลาเอาออก', setEndsOn: 'วันสิ้นสุดที่ตั้ง', sha256: 'รหัสไฟล์', shop: 'ร้าน', shopAskedNoFee: 'ร้านขอไม่คิดค่ายกเลิก',
@@ -101,8 +102,8 @@ export const FIELD = {
   subtotal: 'ยอดก่อน VAT', taglineEn: 'คำอธิบายสั้นอังกฤษ', taglineTh: 'คำอธิบายสั้นไทย', tankLitres: 'ความจุถัง (ลิตร)', taxExpiresOn: 'ภาษีรถหมดอายุ', taxId: 'เลขประจำตัวผู้เสียภาษี', tier: 'ระดับ', tiktok: 'TikTok', totalAmount: 'ยอดรวม',
   unitsTotal: 'จำนวนคัน', until: 'จนถึง', url: 'ลิงก์', vat: 'VAT', vatRegistered: 'จด VAT', waiveReason: 'เหตุผลที่ยกเว้น', waived: 'ยกเว้น', was: 'สถานะเดิม', weekday: 'วันในสัปดาห์',
   bodySha256: 'แฮชของเนื้อหา', resourceStatus: 'สถานะที่แจ้ง', referenceId: 'เลขอ้างอิงของเรา', sourceId: 'เลขลิงก์', why: 'เพราะ', said: 'สถานะที่แจ้ง', refund: 'เลขการคืนเงิน', known: 'รู้จักเงินก้อนนี้',
-  rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน (สตางค์)', real: 'คืนเงินจริง (สตางค์)', simulated: 'คืนเงินจำลอง (สตางค์)', times: 'จำนวนครั้งที่พัก', before: 'รายการคืนก่อนหน้า',
-  changed: 'เปลี่ยนจากบัญชีเดิม', enough: 'อนุมัติครบแล้ว', bankRef: 'เลขอ้างอิงธนาคาร', slip: 'แฮชของสลิป', approvedBy: 'ผู้อนุมัติ', bounced: 'เงินเด้งกลับหลังโอน', oldAccount: 'โอนเข้าบัญชีเดิมของลูกค้า', confirmed: 'สิ่งที่เปลี่ยนไปและยืนยันแล้ว', twice: 'ลูกค้าอาจได้เกิน (สตางค์)', again: 'เปิดซ้ำจากคนอื่น', insteadOf: 'ตอบแทน',
+  rows: 'รายการที่อ่านไม่ออก', owed: 'ยอดที่ต้องคืน', real: 'คืนเงินจริง', simulated: 'คืนเงินจำลอง', times: 'จำนวนครั้งที่พัก', before: 'รายการคืนก่อนหน้า',
+  changed: 'เปลี่ยนจากบัญชีเดิม', enough: 'อนุมัติครบแล้ว', bankRef: 'เลขอ้างอิงธนาคาร', slip: 'แฮชของสลิป', approvedBy: 'ผู้อนุมัติ', bounced: 'เงินเด้งกลับหลังโอน', oldAccount: 'โอนเข้าบัญชีเดิมของลูกค้า', confirmed: 'สิ่งที่เปลี่ยนไปและยืนยันแล้ว', twice: 'ลูกค้าอาจได้เกิน', again: 'เปิดซ้ำจากคนอื่น', insteadOf: 'ตอบแทน',
 };
 export const VALUE = {
   reading: 'กำลังดึงรายการ', matching: 'กำลังจับคู่รายการ', dispute_done: 'จบเรื่องโต้แย้ง', decided: 'ตัดสินแล้ว', done: 'เสร็จแล้ว', no_answer: 'ไม่ได้คำตอบ', check: 'ให้ถามผู้ให้บริการ', number: 'ใส่เลขการคืน', off_rule: 'คืนนอกกติกา', retry: 'ลองคืนใหม่', cannot: 'คืนผ่านผู้ให้บริการไม่ได้จริง', not_refunded: 'ยังไม่ได้คืน', never_came: 'ปิดเรื่องโดยไม่คืน เงินไม่เคยเข้า', dates_lower: 'คืนส่วนต่างเพราะเปลี่ยนวัน', after_review: 'เงินที่รอตรวจ', close: 'ปิดเรื่องโต้แย้งโดยไม่คืน', reopen: 'เปิดเรื่องโต้แย้งกลับ', refund_anyway: 'คืนต่อหลังลูกค้าโต้แย้ง', dispute: 'คืนต่อหลังลูกค้าโต้แย้ง',
@@ -125,7 +126,7 @@ export const VALUE = {
   cancels: 'การยกเลิก', returns: 'การคืนรถ', chat: 'การตอบแชต', documents: 'เอกสาร', identity: 'ผู้ประกอบการ', payout: 'บัญชีรับเงิน', vat: 'VAT', tax_id: 'เลขผู้เสียภาษี', name_th: 'ชื่อไทย',
   name_en: 'ชื่ออังกฤษ', area: 'ย่าน', address: 'ที่อยู่', description_th: 'คำอธิบายไทย', description_en: 'คำอธิบายอังกฤษ', service_note: 'หมายเหตุบริการ', photo_caption: 'คำบรรยายรูป', closure_reason: 'เหตุผลวันหยุด', addon_name: 'ชื่อบริการเสริม',
   addon_note: 'หมายเหตุบริการเสริม', review_reply: 'คำตอบรีวิว', question_answer: 'คำตอบคำถาม', area_tip: 'เคล็ดลับ', package_title: 'ชื่อแพ็กเกจ', trip_title: 'ชื่อทริป', trip_summary: 'รายละเอียดทริป', trip_itinerary: 'กำหนดการทริป', trip_includes: 'สิ่งที่รวมในทริป',
-  trip_excludes: 'สิ่งที่ไม่รวมในทริป', trip_meeting: 'จุดนัดพบ', trip_pickup: 'พื้นที่รับ', trip_label: 'ชื่อรอบทริป', too_many_open_bookings: 'การจองค้างครบจำนวน', too_many_open_bikes: 'รถค้างครบจำนวน', too_many_open_bikes_at_shop: 'รถร้านเดียวกันครบจำนวน', too_many_expired_holds: 'กันรถแล้วไม่จ่ายหลายครั้ง',
+  trip_excludes: 'สิ่งที่ไม่รวมในทริป', trip_meeting: 'จุดนัดพบ', trip_pickup: 'พื้นที่รับ', trip_label: 'ชื่อรอบทริป', too_many_open_bookings: 'การจองค้างครบจำนวน', too_many_open_bikes: 'รถค้างครบจำนวน', too_late: 'เลยเวลาแล้ว', account_closed: 'บัญชีปิดแล้ว', too_many_open_bikes_at_shop: 'รถร้านเดียวกันครบจำนวน', too_many_expired_holds: 'กันรถแล้วไม่จ่ายหลายครั้ง',
   playground: 'ทดลอง', live: 'เงินจริง', creating: 'กำลังสร้าง', disabled: 'ปิดแล้ว', applied: 'ใช้กับการจองแล้ว', review: 'ต้องให้คนตรวจ', planned: 'รอส่งคืน', needs_approval: 'รออนุมัติ', sending: 'กำลังส่ง', unknown: 'ไม่รู้ผล',
   booking: 'การจอง', dates: 'เปลี่ยนวัน', part: 'วันที่ต่อ', late: 'เงินเข้าหลังหมดเวลา', duplicate: 'จ่ายซ้ำ', no_link: 'หาลิงก์จ่ายเงินไม่พบ', shop_closed: 'ร้านปิด', limits: 'การจองค้างครบจำนวน', change_over: 'การเปลี่ยนวันจบไปแล้ว', amount_mismatch: 'ยอดไม่ตรง', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', another_refund: 'มีการคืนที่ไม่ได้มาจากระบบ',
   shape: 'รูปแบบไม่ตรง', new_kind: 'เรื่องชนิดใหม่', amount: 'ยอดเงิน', currency: 'สกุลเงิน', event: 'ชื่อเรื่อง', merchant: 'ร้านค้าของเรา', method: 'วิธีจ่าย', status: 'สถานะ', time: 'เวลา', type: 'ชนิด',
@@ -159,10 +160,14 @@ export function valueName(v, key = '') {
   if (k === 'section') return SECTION[v] ?? null;
   return Object.hasOwn(VALUE, v) ? VALUE[v] : null;
 }
+/* what is kept in satang: shown as money. `refund` is the number of a refund as well, which is text */
+const MONEY = new Set(['amount', 'total', 'totalAmount', 'subtotal', 'deposit', 'depositAmount', 'depositPerBike', 'depositReturned', 'basePricePerDay', 'pricePerDay', 'price', 'fee', 'cancelFee', 'cost', 'bid', 'dailyBudget', 'fuelCharge', 'lateCharge', 'damageCharge', 'fuelPricePerQuarter', 'lateFeePerHour', 'owed', 'real', 'simulated', 'twice', 'refund', 'refunded', 'paid']);
+export const isMoney = (k) => MONEY.has(camel(k));
 /** any value as the history shows it: words for ours, days and times, and an object field by field. at: { day(iso), time(iso) } */
 export function valueText(v, key = '', at = { day: String, time: String }) {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'ใช่' : 'ไม่';
+  if (typeof v === 'number' && isMoney(key)) return exactBaht(v / 100);
   if (Array.isArray(v)) return v.length ? v.map((x) => valueText(x, key, at)).join(', ') : '—';
   if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${fieldName(k)}: ${valueText(x, k, at)}`).join(' · ') || '—';
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return at.day(`${v}T12:00:00+07:00`);

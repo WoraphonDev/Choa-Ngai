@@ -7,7 +7,7 @@
 import * as C from '@gecko-ui-kit/components';
 import * as M from '@gecko-ui-kit/motion';
 import { toast, lightbox } from '@gecko-ui-kit/overlays';
-import { MODELS } from '../../../data/catalog.js';
+import { MODELS, bigBike } from '../../../data/catalog.js';
 import { store } from '../../../store.js';
 import { api } from '../../../remote.js';
 import { icon, esc, bahtSum, dTime, LOCALE } from '../../../ui.js';
@@ -98,7 +98,7 @@ const docsFor = (g) => (g.licence === 'th' ? ['id_card', 'licence_th'] : g.licen
 /** the hand-over form: per bike, then the papers and the deposit */
 const outForm = (b, bikes) => {
   const slots = slotsOf(b);
-  return `${slots.map((m, i) => outSlot(b, m, i, bikes, slots.length > 1)).join('')}
+  return `${(b.lines || []).some((l) => l.big || bigBike(MODELS[l.model] ?? {})) ? `<p class="cn-warnline" data-bigbike>${icon('alert')}<span>${T('รถที่จองมีรุ่นที่ต้องใช้ใบขับขี่บิ๊กไบค์ ตรวจใบขับขี่ก่อนส่งมอบ')}</span></p>` : ''}${slots.map((m, i) => outSlot(b, m, i, bikes, slots.length > 1)).join('')}
   ${bikes.length ? '' : `<p class="cn-muted cn-small">${icon('info')} ${T('เพิ่มทะเบียนรถที่')} <a href="#/fleet">${T('รุ่นรถและราคา › รถแต่ละคัน')}</a> ${T('เพื่อเลือกคันและเตือน พ.ร.บ./ภาษี')}</p>`}
   <div class="gk-field"><span>${T('ตรวจเอกสาร')}</span>${C.chips(choicePairs('handover_doc', LANG), docsFor(b.guest || {}), { name: 'docs', multi: true })}</div>
   <div class="cn-hand__row">
@@ -117,7 +117,7 @@ const thumbs = (photos, stage, slot) => {
 const outLine = (x) => `${T('ส่งมอบ')} ${km(x.outKm)} ${T('กม.')} · ${T('น้ำมัน')} ${fuelWord(x.outFuel)}${x.outMarks ? ` · ${T('รอยเดิม: {marks}', { marks: esc(x.outMarks) })}` : ''}`;
 
 const inForm = (b, h, photos) => {
-  const late = Math.floor((Date.now() - new Date(`${b.to}T${b.drop || '10:00'}:00+07:00`)) / 36e5);
+  const min = Math.floor((Date.now() - new Date(`${b.to}T${b.drop || '10:00'}:00+07:00`)) / 6e4), late = Math.floor(min / 60);
   /* at the counter the bikes may come back one at a time: the ones that did are chosen, and what is left of the deposit is what can go back */
   const bikes = h.bikes.filter((x) => x.inFuel == null), many = b.walkIn && bikes.length > 1, held = (h.depositAmount - (b.returned || 0)) / 100;
   return `${bikes.map((x) => `<fieldset class="cn-hand__bike" data-slot="${x.slot}" data-out-km="${x.outKm}">
@@ -133,7 +133,7 @@ const inForm = (b, h, photos) => {
   <div class="cn-hand__money">
     ${C.field(T('ค่าน้ำมัน (บาท)'), `<input class="gk-input" name="fuelCharge" type="number" inputmode="numeric" min="0" value="0">`, '<span class="cn-hand__auto" data-why="fuel"></span>')}
     ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`,
-      `${late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: esc(late) }) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
+      `${late > 0 ? (min % 60 ? T('เกินเวลาคืน {n} ชม. {m} นาที', { n: late, m: min % 60 }) : T('เกินเวลาคืน {n} ชม.', { n: late })) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
     ${C.field(T('ค่าเสียหาย (บาท)'), `<input class="gk-input" name="damageCharge" type="number" inputmode="numeric" min="0" value="0">`)}
     ${!h.depositAmount ? '<input type="hidden" name="depositReturned" value="0">' : C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${held}" value="${held}">`,
       `${T('มัดจำที่เก็บไว้')} ${bahtSum(held)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}

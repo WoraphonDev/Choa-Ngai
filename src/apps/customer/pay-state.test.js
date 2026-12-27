@@ -7,7 +7,7 @@ import en from '../../i18n/en.js';
 
 /* the pages' own files name their data as the build reads it */
 registerHooks({ load: (url, ctx, next) => (url.endsWith('.json') ? { format: 'json', shortCircuit: true, source: readFileSync(new URL(url)) } : next(url, ctx)), resolve: (s, ctx, next) => (s.endsWith('.json') ? { ...next(s, { ...ctx, importAttributes: { type: 'json' } }), importAttributes: { type: 'json' } } : next(s, ctx)) });
-const { SAYS, TRY_FOR, goPay, howLine, moneyBox, nextLook, payable, phaseOf, refundTime } = await import('./pay-state.js');
+const { SAYS, TRY_FOR, datesSay, goPay, howLine, moneyBox, nextLook, payable, phaseOf, refundTime } = await import('./pay-state.js');
 
 const real = globalThis.fetch; afterEach(() => { globalThis.fetch = real; });
 /** the server's answers, one after another, the last for ever */
@@ -17,6 +17,11 @@ const clock = () => { let t = 0; return { now: () => t, wait: async (ms) => { t 
 test('while the time runs: asked, then what the provider said since, and never for ever', () => {
   const at = (f, ms) => phaseOf(f, ms); assert.equal(at(null, 0), 'checking'); assert.equal(at({ answered: 1 }, 2000), 'checking', 'too soon to say there is none'); assert.equal(at({ answered: 1 }, 5000), 'unpaid'); assert.equal(at({ answered: 30 }, 5000), 'checking', 'an answer from before they came back says nothing');
   assert.equal(at({ answered: null }, 19_000), 'checking'); assert.equal(at({ answered: null }, 20_000), 'slow'); assert.equal(at(null, 60_000), 'slow'); assert.equal(at({ review: true, answered: 1 }, 0), 'review'); let ms = 0, n = 0; while (nextLook(ms)) { ms += nextLook(ms); n++; } assert.ok(ms <= 620_000 && n < 60, `${ms} ${n}`);
+});
+test('the last change of dates, once nothing waits: over without being paid is said for a day, paid is said beside a second payment that goes back, and else nothing', () => {
+  const f = (x) => ({ linked: true, used: false, review: false, ended: null, ...x }), M = { returning: 90, returned: 0, held: 0, hand: 0, handed: 0, checking: false };
+  assert.equal(datesSay(f({ ended: 30 }), null), SAYS.datesOver()); assert.equal(datesSay(f({ ended: 90_000 }), null), ''); assert.equal(datesSay(f({ ended: 90_000 }), null, true), SAYS.datesOver(), 'back from paying'); assert.equal(datesSay(f({ ended: 30 }), { ...M, returning: 0, checking: true }), '', 'its own words are there');
+  assert.equal(datesSay(f({ linked: false, ended: 30 }), null), ''); assert.equal(datesSay(f({ used: true }), null), ''); assert.equal(datesSay(f({ used: true }), null, true), SAYS.dates()); assert.equal(datesSay(f({ used: true }), M), moneyBox(M) + SAYS.dates(), 'paid twice: the first one counts'); assert.equal(datesSay(f({ review: true }), null), SAYS.review());
 });
 test('only the provider over https, or a page of this site, is opened', () => {
   for (const u of ['https://pay.example.com/m/1', '/api/mock-pay/ab12']) assert.ok(payable(u), u); for (const u of ['http://pay.example.com/', '//evil.example/', '/\\evil.example', 'javascript:alert(1)', 'data:text/html,x', '', null, undefined, 'https://']) assert.ok(!payable(u), String(u));

@@ -223,7 +223,7 @@ const partsIn = (b) => ({
   partOf: b.partOf ? { id: b.partOf.ref, to: thaiDay(b.partOf.returnAt), drop: thaiClock(b.partOf.returnAt) } : null,
   parts: (b.parts || []).map((x) => ({ id: x.refNo, ...spanOf(x), total: baht(x.totalAmount), status: STATUS[x.status] || x.status, unused: x.unused, commission: baht(x.commissionAmount), plus: x.plus ? x.plus.amount / 100 : 0 })),
   added: { days: b.added?.days || 0, amount: baht(b.added?.amount || 0) }, more: baht((b.extension?.amount || 0) + (b.added?.amount || 0)), partFees: baht(b.partFees || 0),
-  partWaiting: b.partWaiting ? { id: b.partWaiting.refNo, ...spanOf(b.partWaiting) } : null,
+  partWaiting: b.partWaiting ? { id: b.partWaiting.refNo, review: !!b.partWaiting.review, ...spanOf(b.partWaiting) } : null,
   partOffer: b.partOffer ? { to: thaiDay(b.partOffer.returnAt), drop: thaiClock(b.partOffer.returnAt), days: b.partOffer.days } : null,
 });
 /** a booking from the API → the store's booking */
@@ -237,8 +237,8 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   from: thaiDay(b.pickAt), to: thaiDay(b.returnAt), pick: thaiClock(b.pickAt), drop: thaiClock(b.returnAt), days: b.rentalDays + (b.extension?.usedDays || 0) + (b.added?.days || 0),
   ...partsIn(b),
   bookedDays: b.rentalDays, ext: extOf(b.extension), extendOpen: !!b.extendOpen, extendStop: b.extendStop || { part: null, last: null },   // days: until the return as it is now; every amount below is of the booked ones, and ext.amount beside them (0099)
-  lines: b.items.map((i) => ({ model: i.model, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
-  addons: b.addons.map((a) => ({ id: a.code, label: t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
+  lines: b.items.map((i) => ({ model: i.model, big: !!i.needsBigBikeLicence, modelName: i.modelName, plan: i.ratePlanCode, planName: i.planName ? (LANG === 'en' && i.planNameEn ? i.planNameEn : i.planName) : null, qty: i.quantity, perDay: baht(i.pricePerDay), total: baht(i.lineAmount), was: baht(i.wasAmount) || 0 })),
+  addons: b.addons.map((a) => ({ id: a.code, label: (LANG === 'en' && a.nameEn) || t(a.name), price: baht(a.unitPrice), per: a.chargePer === 'day' ? 'day' : 'once', total: baht(a.lineAmount) })),
   returnedAt: b.returnedAt || null,   // when the shop took the bike back (the review window counts from it)
   bikes: b.bikeCount, rent: baht(b.rentAmount), extra: baht(b.addonsAmount), total: baht(b.totalAmount), save: baht(b.discountAmount),
   payNow: baht(b.payNowAmount), payAtShop: baht(b.payAtShopAmount), deposit: baht(b.depositAmount), commission: baht(b.commissionAmount),
@@ -269,7 +269,7 @@ export const bookingOf = (b, { shop = false } = {}) => ({
   rules: b.rules || null, rulesAsBooked: !!b.rulesAsBooked,   // the shop's rules as booked (0065): the booking page and the return's charges
   packageOff: baht(b.packageDiscount) || 0, package: b.packageId ? { id: b.packageId } : null,   // booked as a package: its discount (0026)
   /* the shop's PMS: pending, synced, conflict (overbooked: the shop has until the deadline, then the traveller may cancel free or move) */
-  pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId || b.moved ? true : null,   // moved: all the first shop is told
+  pmsStatus: b.pmsStatus, cancelledBy: b.cancelledBy || null, movedTo: b.movedToBookingId || b.moved ? true : null, movedRef: b.movedRef || null,   // moved: all the first shop is told
   pmsShort: (b.overbookingShort || []).map((x) => ({ model: x.model, qty: x.qty })),
   overbooking: b.overbooking ? { deadline: b.overbooking.deadline, late: b.overbooking.late, cannotSupply: !!b.overbooking.cannotSupply } : null, supplyReason: b.cannotSupplyReason || '',
   taxInvoice: b.taxInvoice ? { ...b.taxInvoice, state: taxState(b.taxInvoice.status, b) } : null,   // a tax invoice asked for (0082); never the buyer's details

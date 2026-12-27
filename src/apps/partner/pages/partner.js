@@ -306,7 +306,8 @@ function sampleTimeline(el, app, bikes = null) {
 let fleetTab = 'models';   // stays while the page is redrawn
 const fleet = {
   head: () => ({ eyebrow: T('พาร์ตเนอร์ร้านเช่า'), title: T('รุ่นรถและราคา'), sub: T('ตั้งราคาต่อวัน จำนวนรถที่เปิดขาย หรือปิดการขายชั่วคราว มีผลกับผลการค้นหาของลูกค้าทันที') }),
-  body: () => {
+  body: (sub, app, route) => {
+    const asked = route?.query?.get('tab'); if (['models', 'rates', 'bikes'].includes(asked)) { fleetTab = asked; route.query.delete('tab'); }   // a link to one of its tabs (the bell); a redraw keeps the one chosen since
     const s = shop(), linked = store.remote ? s.fleet.some((l) => l.pms) : store.pms().connected;
     const pmsPrice = store.remote ? s.fleet.some((l) => l.pmsPrice) : store.pms().connected && store.pms().priceSource === 'pms';
     return `${store.remote ? `<div class="cn-fleettabs">${C.seg('fleettab', [['models', T('รุ่นและราคา')], ['rates', T('ราคาตามวัน')], ['bikes', T('รถแต่ละคัน'), '', '']], fleetTab, { size: 'sm' })}</div>` : ''}

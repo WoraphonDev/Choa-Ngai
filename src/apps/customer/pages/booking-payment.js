@@ -85,7 +85,7 @@ export function heldHTML(d, { facts: known = null, phase = null } = {}) {
         ${!canPay ? '' : d.simulate ? `<p class="cn-demo">${icon('info')}${T('เครื่องทดลอง: ไม่มีการตัดเงินจริง')}</p>` : howLine()}`,
       notes: [
         ...(review ? [] : d.partOf ? [['check', T('จ่ายแล้วใช้รถคันเดิมต่อได้เลย ไม่ต้องคืนรถก่อน ไม่มี PIN ใหม่')]] : [['mail', T('จ่ายแล้วจะได้ PIN และอีเมลยืนยัน')]]),
-        ...(review ? [] : [['clock', `${d.partOf ? T('ถ้าไม่จ่ายก่อน {time} น. จะไม่ได้ต่อวัน', { time: until }) : T('ถ้าไม่จ่ายก่อน {time} น. รถจะกลับไปให้คนอื่นจอง', { time: until })}${d.partOf ? ` ${still}` : ''}`]]),
+        ...(review ? [] : !canPay ? [['clock', `${T('กันรถไว้ให้ถึง {time} น. กลับมาจ่ายได้ก่อนเวลานั้น', { time: until })}${d.partOf ? ` ${still}` : ''}`]] : [['clock', `${d.partOf ? T('ถ้าไม่จ่ายก่อน {time} น. จะไม่ได้ต่อวัน', { time: until }) : T('ถ้าไม่จ่ายก่อน {time} น. รถจะกลับไปให้คนอื่นจอง', { time: until })}${d.partOf ? ` ${still}` : ''}`]]),
         ...(provider && canPay && !d.partOf ? [['wallet', refundWords(), `data-refundtime ${d.noRefund ? 'hidden' : ''}`]] : [])],
       out: C.btn(d.partOf ? T('ไม่ต่อแล้ว') : T('ยกเลิกการจองนี้'), { variant: 'ghost', attrs: 'data-cancel-booking' }),
     });
@@ -220,12 +220,12 @@ export default {
         busy = given = true; clearTimeout(resync); const ready = waiting(go), stopped = () => { busy = false; ready(); }; say('');
         try {
           const how = await goPay({ id, still: () => open });
-          if (how === 'lost') { busy = false; go.removeAttribute('aria-busy'); out.querySelector('[data-cancel-booking]').disabled = true; wait('pay'); }   // the button stays off until the server answers
+          if (how === 'lost') { busy = false; ready(false); out.querySelector('[data-cancel-booking]').disabled = true; wait('pay'); }   // the button stays off until the server answers
           else if (how === 'slow') { stopped(); stayed = first; say(slowWords()); resync = setTimeout(load, 5000); }
           else if (how === 'gone') setTimeout(() => { if (open && busy) stopped(); }, 15_000);   // the provider's page never opened
         } catch (err) {
           if (!open) return;
-          if (settled(err)) { busy = false; go.removeAttribute('aria-busy'); out.querySelector('[data-cancel-booking]').disabled = true; await readIt('look'); return; }   // the buttons stay off until it is known
+          if (settled(err)) { busy = false; ready(false); out.querySelector('[data-cancel-booking]').disabled = true; await readIt('look'); return; }   // the buttons stay off until it is known
           stopped(); drawn = ''; await load(); say(notOpened(errorText(err), had));
         }
         return;

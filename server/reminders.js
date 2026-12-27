@@ -127,7 +127,7 @@ export async function bikePaperReminders(tx, batch = 200) {
     const bikes = due.filter((k) => k.shopId === shopId).map((k) => ({ plate: `${k.plateNo} ${k.plateProvince}`, model: k.model, insurance: k.insurance, tax: k.tax }));
     const short = bikes.slice(0, 5).map((k) => k.plate).join(', ') + (bikes.length > 5 ? ` +${bikes.length - 5}` : '');
     await teamBell(tx, shopId, 'system', ...inShopsLanguage(shop, { th: [`พ.ร.บ. หรือภาษีรถใกล้หมด ${bikes.length} คัน`, `${short} · ต่ออายุแล้วใส่วันใหม่ที่ รถแต่ละคัน`],
-      en: [`Insurance or road tax runs out soon: ${bikes.length} ${bikes.length === 1 ? 'bike' : 'bikes'}`, `${short} · Renew, then enter the new date under Bikes`] }), '/partner/#/fleet', { event: 'bike_papers' });
+      en: [`Insurance or road tax runs out soon: ${bikes.length} ${bikes.length === 1 ? 'bike' : 'bikes'}`, `${short} · Renew, then enter the new date under Bikes`] }), '/partner/#/fleet?tab=bikes', { event: 'bike_papers' });
     for (const { email } of to) {
       await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values ('email.shop_bike_papers', 'shop.shops', ${shopId}, ${tx.json({
         lang: en ? 'en' : 'th', to: email, shop: (en && shop.nameEn) || shop.nameTh, bikes })})`;

@@ -52,6 +52,10 @@ export const SAYS = {
   datesOver: () => box('', 'info', T('ไม่ได้เปลี่ยนวัน'), T('การจองเดิมยังอยู่ครบ ถ้าคุณจ่ายส่วนต่างไปแล้ว ไม่ต้องจ่ายซ้ำ เราจะคืนเงินเต็มจำนวน')),
   dates: () => box('is-good', 'check', T('จ่ายส่วนต่างแล้ว'), T('วันใหม่มีผลแล้ว เราส่งรายละเอียดไปที่อีเมลของคุณ')),
 };
+/** the last change of dates, once nothing waits (facts: GET …/pay?dates=1): being looked at · over without being paid, said for a day · paid, said to whoever comes back, and beside a
+    second payment that goes back: the first one counts. '' when there is nothing to say of it · money: b.feeMoney */
+export const datesSay = (x, money, came = false) => (x.review ? SAYS.review() : x.used ? (came || money?.returning || money?.returned ? moneyBox(money) + SAYS.dates() : '')
+  : x.linked && !money && (came || (x.ended != null && x.ended < 86_400)) ? SAYS.datesOver() : '');
 /** money that came in and is not used for the booking (feeMoney, baht), or that may have: HTML, '' when there is nothing to say */
 export const moneyBox = (m, { asked = true } = {}) => (!m ? '' : [
   m.returning - (m.held || 0) > 0 ? box('', 'wallet', T('ได้รับเงินแล้ว กำลังคืนให้คุณ'), T('คืนเต็มจำนวน {amount} คุณไม่ต้องทำอะไร', { amount: bahtExact(m.returning - (m.held || 0)) })) : '',
@@ -88,4 +92,5 @@ export const notOpened = (words, linked) => `${words || T('เปิดหน้
     dates is not always in an email */
 export const backNote = (route, { dates = false } = {}) => (route?.query?.get('back') ? `<p class="cn-muted cn-backnote" data-backnote>${dates ? T('ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ เข้าสู่ระบบด้วยบัญชีที่ใช้จองเพื่อดูผล') : T('ถ้าจ่ายแล้วไม่ต้องจ่ายซ้ำ เข้าสู่ระบบด้วยบัญชีที่ใช้จองเพื่อดูผล ผลจะส่งไปที่อีเมลของคุณด้วย')}</p>` : '');
 /** the button while it is on its way, and as it was. Pressed again it does nothing */
-export const waiting = (btn) => { const was = btn.innerHTML; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = T('กำลังเตรียมหน้าจ่ายเงิน…'); return () => { btn.innerHTML = was; btn.disabled = false; btn.removeAttribute('aria-busy'); }; };
+/** → back(): it may be pressed again · back(false): as it was, and off until it is known what became of it */
+export const waiting = (btn) => { const was = btn.innerHTML; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = T('กำลังเตรียมหน้าจ่ายเงิน…'); return (on = true) => { btn.innerHTML = was; btn.disabled = !on; btn.removeAttribute('aria-busy'); }; };

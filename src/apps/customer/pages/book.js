@@ -32,6 +32,8 @@ export const LICENCES = [['th', T('ใบขับขี่รถจักรย
 const STEPS = [T('เลือกรถ'), T('ข้อมูลของคุณ'), T('ยืนยันการจอง')];
 
 /* the server's word that a trip's departure cannot be booked: full, closed, not running that day, or leaving too soon. Anything else that went wrong says nothing about it */
+/** where the trips of the shop's place are booked by themselves */
+const tripsAt = (city) => ({ href: `#/tours/${encodeURIComponent(city)}`, text: T('ดูทริปที่นี่') });
 const TRIP_FULL = new Set(['sold_out', 'trip_full', 'departure_closed', 'no_departure', 'too_late']);
 const STAY_MAX = 300;   // as the server takes it (BookingIn.deliveryAddress)
 
@@ -566,8 +568,8 @@ export default {
           }
           const names = (list) => ({ trips: list.join(', ') }), to = unpaid(b) ? `booking-payment/${b.id}` : `trips/${b.id}`;
           const notes = [unsure.length && [T('ยังไม่แน่ใจว่าจองทริป {trips} สำเร็จหรือยัง ดูที่การจองของฉันก่อนจองอีกครั้ง', names(unsure)), MY_BOOKINGS()],
-            full.length && [held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', names(full)) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', names(full))],
-            missed.length && [held ? T('กันรถไว้แล้ว แต่จองทริป {trips} ไม่สำเร็จ จองใหม่ได้จากคู่มือจุดหมาย', names(missed)) : T('จองรถแล้ว แต่จองทริป {trips} ไม่สำเร็จ จองใหม่ได้จากคู่มือจุดหมาย', names(missed))]].filter(Boolean);
+            full.length && [held ? T('กันรถไว้แล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว จึงไม่อยู่ในการจองนี้', names(full)) : T('จองรถแล้ว แต่ทริป {trips} เต็มหรือปิดรอบแล้ว เลือกวันอื่นได้ในคู่มือจุดหมาย', names(full)), tripsAt(shop.city)],
+            missed.length && [held ? T('กันรถไว้แล้ว แต่จองทริป {trips} ไม่สำเร็จ จองใหม่ได้จากคู่มือจุดหมาย', names(missed)) : T('จองรถแล้ว แต่จองทริป {trips} ไม่สำเร็จ จองใหม่ได้จากคู่มือจุดหมาย', names(missed)), tripsAt(shop.city)]].filter(Boolean);
           if (notes.length) noteOn(to, notes);
           draft = null;
           app.go(unpaid(b) ? to : `${to}?new=1`);   // the bikes are held: pay the booking fee next
@@ -600,7 +602,7 @@ export default {
             show(2); const f = stepEl.querySelector('[name="stay"]'); f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); M.shake(f);
             say(T('ชื่อที่พักยาวเกินไป ใส่ได้ไม่เกิน {n} ตัวอักษร', { n: STAY_MAX }), { warn: true }); return;
           }
-          if (err.code === 'sold') { toast(T('{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
+          if (err.code === 'sold') { toast(T(err.late ? '{model} ยังไม่กลับมาถึงร้าน เลือกรถใหม่อีกครั้ง' : '{model} เพิ่งถูกจองไป เลือกรถใหม่อีกครั้ง', { model: MODELS[err.model]?.name ?? T('รถที่เลือก') }), { warn: true }); app.go(`search/${shop.id}`); }
           else if (TRIP_FULL.has(err.code)) {
             M.shake(done); say(T('ทริปของแพ็กเกจเต็มหรือปิดรอบแล้ว ยังไม่มีการจองใดเกิดขึ้น เลือกรอบใหม่ในแพ็กเกจ หรือกด "ไม่ใช้แพ็กเกจ" เพื่อจองแค่รถ'), { warn: true, duration: 8000 });
           }

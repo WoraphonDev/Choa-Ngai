@@ -46,12 +46,13 @@ export function mountAuditSearch(r, { db, as }) {
       with x as materialized (
         select a.id, a.shop_id, a.action, a.entity_type, a.entity_id, a.risk, ${was} as before, ${now} as after, a.reason, a.program_name, a.created_at,
                sys.audit_kind(a.action) as k, sys.audit_who(a.program_name, a.entity_type) as w,
-               u.display_name as actor, s.name_th as shop, bk.ref_no as booking_ref, cp.ref_no as case_ref, st.name_th as about
+               u.display_name as actor, s.name_th as shop, bk.ref_no as booking_ref, cp.ref_no as case_ref, coalesce(st.name_th, pu.display_name, pu.email) as about, st.value_type = 'money' as money   -- a setting kept in satang
         from sys.audit_log a
         left join core.users u on u.id = a.actor_user_id
         left join shop.shops s on s.id = a.shop_id
         left join booking.bookings bk on a.entity_type = 'booking.bookings' and bk.id::text = a.entity_id
         left join sys.settings st on a.entity_type = 'sys.settings' and st.key = a.entity_id
+        left join core.users pu on a.entity_type = 'core.platform_staff' and pu.id::text = a.entity_id   -- whose account it is
         left join booking.complaints cp on a.entity_type = 'booking.complaints' and cp.id::text = a.entity_id
         ${like ? tx`where (s.name_th ilike ${like} or s.name_en ilike ${like} or u.display_name ilike ${like} or a.reason ilike ${like}
                     or a.entity_id ilike ${like} or bk.ref_no ilike ${like} or cp.ref_no ilike ${like} or a.action ilike ${like} or st.name_th ilike ${like}
@@ -59,8 +60,10 @@ export function mountAuditSearch(r, { db, as }) {
       )
       select
         (select coalesce(json_agg(e order by e.created_at desc, e.id desc), '[]') from (
-           select x.id, x.shop_id, x.action, x.entity_type, x.entity_id, x.risk, x.before, x.after, x.reason, x.program_name, x.created_at,
-                  x.k as kind, x.w as who, x.actor, x.shop, x.booking_ref, x.case_ref, x.about
+           select x.id, x.shop_id, x.action, x.entity_type, x.entity_id, x.risk,
+                  case when x.action = 'staff.owner_set' then jsonb_build_object('owner', (select coalesce(u.display_name, u.email) from core.users u where u.id::text = x.before ->> 'owner')) else x.before end as before,
+                  case when x.action = 'staff.owner_set' then jsonb_build_object('owner', x.about) else x.after end as after, x.reason,   -- the owner by name x.program_name, x.created_at,
+                  x.k as kind, x.w as who, x.actor, x.shop, x.booking_ref, x.case_ref, x.about, x.money
            from x where ${where()} order by x.created_at desc, x.id desc limit ${q.limit} offset ${q.offset}) e) as entries,
         (select count(*) from x where ${where()})::int as total,
         (select coalesce(json_object_agg(w, n), '{}') from (select x.w, count(*) as n from x where ${where('who')} group by x.w) t) as who,

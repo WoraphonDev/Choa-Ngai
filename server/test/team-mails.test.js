@@ -23,7 +23,7 @@ describe('แจ้งให้ถึงคน', { skip: SKIP }, () => {
     const rang = async (u) => (await w.owner`select title, body, link, event from core.notifications where user_id = ${u.id} and shop_id = ${shop.id}`), sent = async (u) => (await w.owner`select 1 from sys.outbox where aggregate_id = ${shop.id} and payload->>'to' = ${u.email}`).length;
     for (const [u, b, e] of [[both, 1, 1], [bell, 1, 0], [mail, 0, 1], [none, 0, 0]]) assert.deepEqual([(await rang(u)).length, await sent(u)], [b, e], u.email);
     const [n] = await rang(bell);
-    assert.equal(n.event, 'bike_papers'); assert.match(`${n.title} ${n.body}`, /พ\.ร\.บ\..*1กก 77/s); assert.equal(n.link, '/partner/#/fleet');
+    assert.equal(n.event, 'bike_papers'); assert.match(`${n.title} ${n.body}`, /พ\.ร\.บ\..*1กก 77/s); assert.equal(n.link, '/partner/#/fleet?tab=bikes');
     /* and it is in the bell of the shop's site */
     const seen = await w.api('/partner/notifications', { token: bell.token, shop: shop.id }); assert.equal(seen.json.items[0].title, n.title);
   });

@@ -93,6 +93,7 @@ test('the words are Thai, but for names that are the same in Thai', () => {
 });
 test('a value inside another is said field by field, and what a person typed stays as typed', () => {
   assert.equal(valueText({ status: 'in_review', discounts: [{ min_days: 7, discountPct: 10 }] }), 'สถานะ: กำลังตรวจ · ส่วนลด: จำนวนวันขั้นต่ำ: 7 · ส่วนลด (%): 10');
+  assert.deepEqual([valueText({ amount: 9000 }), valueText(3050, 'amount'), valueText(0, 'refunded'), valueText('re_123', 'refund'), valueText(12000, 'refund'), valueText(5000, 'late_fee_per_hour'), valueText(4, 'quantity'), valueText(true, 'paid')], ['ยอดเงิน: ฿90', '฿30.50', '฿0', 're_123', '฿120', '฿50', '4', 'ใช่'], 'money is kept in satang and shown in baht'); for (const [k, v] of Object.entries(FIELD)) assert.doesNotMatch(v, /สตางค์/, k);
   assert.deepEqual([valueText('draft', 'status'), valueText('draft', 'answerTh'), valueText(null), valueText(true), valueText([], 'reasons')], ['ร่าง', 'draft', '—', 'ใช่', '—']);
   assert.deepEqual([actionName('faq.create'), fieldName('answerTh'), fieldName('insurance_expires_on')], ['เพิ่มคำถามที่พบบ่อย', 'คำตอบไทย', 'พ.ร.บ. หมดอายุ']);
 });

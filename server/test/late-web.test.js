@@ -17,7 +17,8 @@ T('its return time gone by and no return recorded: nobody else can book the bike
   const b = await R.riding({ back: -1 });
   assert.equal((await R.row(b)).status, 'picked_up');
   assert.deepEqual(await free(b.shop, [0, 1, 2]), [0, 0, 1]);
-  const r = await book(b.shop, 1, 2); assert.deepEqual([r.status, r.json.error], [409, 'sold_out'], r.text);
+  const r = await book(b.shop, 1, 2); assert.deepEqual([r.status, r.json.error, r.json.late], [409, 'sold_out', true], r.text);
+  const s = await w.newShop({ units: 1 }); assert.equal((await book(s, 1, 2)).status, 201); const taken = await book(s, 1, 2); assert.deepEqual([taken.status, taken.json.error, taken.json.late], [409, 'sold_out', undefined], 'booked by somebody: not late');
 });
 
 T('today and tomorrow, day after day, with no job run; the later days stay on sale; the return frees them at once and the calendar is as it was', async () => {

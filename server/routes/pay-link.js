@@ -6,7 +6,7 @@
           503 fee_payments_off | payment_unavailable (the provider would not make one)
      POST /bookings/:ref/pay/check  { change? }   202 { state: 'asking', ...facts }: they are back from the provider's page. No proof of anything:
                                      the provider is only asked sooner, at most every CHECK_EVERY seconds for one link
-     GET  /bookings/:ref/pay ?dates=1             200 { ...facts }, asking nobody. dates: of the latest change of dates
+     GET  /bookings/:ref/pay ?dates=1             200 { ...facts }, asking nobody. dates: of the latest change of dates, and ended: seconds since it was over without being paid, or null
           facts, of the latest link: { linked, used, late, review, answered }. used: money came in and is used for this · late: after its
           time, and confirmed all the same · review: a person looks at it · answered: seconds since the provider last said
           whether money came in, or null
@@ -76,8 +76,10 @@ export function mountPayLinks(app, { sql, worker, env, pay, money, urlOf = (url)
   };
   app.get('/api/bookings/:ref/pay', async (c) => {
     const uid = userId(c), refNo = parse(ref, c.req.param('ref')); c.header('cache-control', 'no-store');
-    const [b] = await withCtx(sql, { userId: uid }, (tx) => tx`select b.id, (select d.id from booking.date_changes d where d.booking_id = b.id order by d.created_at desc limit 1) as change_id from booking.bookings b where b.ref_no = ${refNo} and b.customer_id = ${uid}`);
+    const [b] = await withCtx(sql, { userId: uid }, (tx) => tx`select b.id, d.id as change_id, case when d.status in ('expired', 'cancelled') then extract(epoch from clock_timestamp() - d.ended_at)::int end as ended
+      from booking.bookings b left join lateral (select * from booking.date_changes x where x.booking_id = b.id order by x.created_at desc limit 1) d on true where b.ref_no = ${refNo} and b.customer_id = ${uid}`);
     if (!b) fail(404, 'unknown_booking');
-    return c.json(await facts(b.id, c.req.query('dates') ? b.changeId : null));
+    if (c.req.query('dates') && !b.changeId) return c.json({ linked: false, answered: null, used: false, late: false, review: false });
+    return c.json({ ...await facts(b.id, c.req.query('dates') ? b.changeId : null), ...(c.req.query('dates') && { ended: b.ended }) });
   });
 }

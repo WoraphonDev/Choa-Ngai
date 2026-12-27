@@ -966,7 +966,7 @@ if (REMOTE) {
         return b;
       } catch (e) {
         if (e.code === 'sold_out' && args.package && !e.body?.model) throw Object.assign(new Error('trip full'), { code: 'trip_full' });   // the package's trip, not the bikes
-        if (e.code === 'sold_out') throw Object.assign(new Error('sold out'), { code: 'sold', model: e.body?.model || args.lines[0]?.model });
+        if (e.code === 'sold_out') { R.avail.clear(); emit(); throw Object.assign(new Error('sold out'), { code: 'sold', model: e.body?.model || args.lines[0]?.model, late: !!e.body?.late }); }   // what is free is asked for anew
         throw e;
       }
     },

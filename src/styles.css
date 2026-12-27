@@ -4435,6 +4435,9 @@ small { font-size: max(12px, .8333em); }
 .cn-inv__pay { margin-top: 12px; padding: 16px; } .cn-inv__pay h3 { margin: 0 0 6px; }
 @media (max-width: 760px) { .cn-prefs { top: auto; bottom: 6px; left: 6px; right: 6px; gap: 3px; } .cn-prefs .cn-pref { line-height: 1.25; } .cn-prefs .cn-pref svg { display: none; } .cn-prefpaid { padding: 1px 6px; } }
 .cn-manage__why { margin: -6px 0 0; }
+.cn-waittop { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; padding: 12px 14px; margin-bottom: 14px; border-radius: var(--gk-r-lg); background: var(--gk-warn-soft); color: var(--gk-warn-text); }
+.cn-waittop p { display: flex; gap: 8px; margin: 0; } .cn-waittop p > span { display: grid; } .cn-waittop svg { width: 18px; height: 18px; flex: none; } .cn-waittop [data-paymsg] { flex-basis: 100%; } .cn-waittop [data-paymsg]:empty { display: none; }
+@media (max-width: 560px) { .cn-waittop > .gk-btn { width: 100%; } }
 .cn-datewait { display: grid; gap: 10px; padding: 14px; border-radius: var(--gk-r-lg); background: var(--gk-card-2); }
 .cn-datewait p, .cn-datewait dl, .cn-datewait dd { margin: 0; }
 .cn-datewait dl { display: grid; gap: 6px; font-size: var(--gk-fs-sm); }

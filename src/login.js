@@ -381,7 +381,7 @@ export async function addPasskey({ again = false } = {}) {
     return (await confirmIdentity({ what: T('เพิ่ม passkey ให้บัญชีนี้') })) ? addPasskey({ again: true }) : false;
   }
   /* a back office team member who has a passkey adds another only when signed in with one (server/better-auth.js) */
-  if (r?.error) { if (r.error.code !== 'ERROR_CEREMONY_ABORTED') toast(wayRefused(r.error) || busySay(r.error) || T('เพิ่ม passkey ไม่สำเร็จ'), { warn: true }); return false; }
+  if (r?.error) { if (!['ERROR_CEREMONY_ABORTED', 'AUTH_CANCELLED', 'REGISTRATION_CANCELLED'].includes(r.error.code)) toast(wayRefused(r.error) || busySay(r.error) || (r.error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED' ? T('อุปกรณ์นี้มี passkey ของบัญชีนี้อยู่แล้ว') : T('เพิ่ม passkey ไม่สำเร็จ')), { warn: true }); return false; }
   toast(T('เพิ่ม passkey แล้ว ครั้งหน้าเข้าสู่ระบบได้ด้วยลายนิ้วมือหรือใบหน้า'), { icon: 'key' });
   return true;
 }

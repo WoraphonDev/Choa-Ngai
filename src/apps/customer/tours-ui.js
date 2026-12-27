@@ -114,8 +114,8 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
   };
   const left = () => state.seats[state.day]?.find((x) => x.departureId === state.dep)?.left ?? 99;
   const qty = () => (t.pricing === 'group'
-    ? `<div><span><b>${T('จำนวนคน')}</b><small>${T('{price} ต่อกลุ่ม ไม่เกิน {n} คน', { price: baht(t.adult), n: t.groupMax })}</small></span><div data-q="adults">${C.qtyBtn({ value: state.adults, min: 1, max: t.groupMax, variant: 'soft', words: { label: T('จำนวนคน') } })}</div></div>`
-    : `<div><span><b>${T('ผู้ใหญ่')}</b><small>${T('{price} ต่อคน', { price: baht(t.adult) })}</small></span><div data-q="adults">${C.qtyBtn({ value: state.adults, min: 1, max: Math.max(1, Math.min(20, left() - state.children)), variant: 'soft', words: { label: T('ผู้ใหญ่') } })}</div></div>
+    ? `<div><span><b>${T('จำนวนคน')}</b><small>${T('{price} ต่อกลุ่ม ไม่เกิน {n} คน', { price: baht(t.adult), n: t.groupMax })}</small></span><div data-q="adults" data-max="${t.groupMax}" data-label="${esc(T('จำนวนคน'))}"></div></div>`
+    : `<div><span><b>${T('ผู้ใหญ่')}</b><small>${T('{price} ต่อคน', { price: baht(t.adult) })}</small></span><div data-q="adults" data-max="${Math.max(1, Math.min(20, left() - state.children))}" data-label="${esc(T('ผู้ใหญ่'))}"></div></div>
       ${t.child != null ? `<div><span><b>${T('เด็ก {a}–{b} ปี', { a: t.childAges[0], b: t.childAges[1] })}</b><small>${T('{price} ต่อคน', { price: baht(t.child) })}</small></span><div data-q="children">${C.qtyBtn({ value: state.children, min: 0, max: Math.max(0, Math.min(20, left() - state.adults)), variant: 'soft', words: { label: T('เด็ก') } })}</div></div>` : ''}`);
   const total = () => priceOf(t, state.adults, state.children);
   const totalHTML = () => `<span><small class="cn-muted">${t.pricing === 'group' ? T('เหมาทั้งกลุ่ม') : T('ยอดรวม {n} คน', { n: state.adults + state.children })}</small><b>${baht(total())}</b></span><small class="cn-muted">${T('จ่ายที่ผู้จัดวันเดินทาง')}</small>`;
@@ -153,9 +153,10 @@ export function openTour(t, { rent = null, mode = 'book', onPick, anchor, pick =
       const paintQty = () => {
         qs.forEach((q) => q?.destroy?.());
         box.querySelector('[data-qtys]').innerHTML = qty();
-        qs = [...box.querySelectorAll('[data-q]')].map((el) => C.qtyButton(el.querySelector('.gk-qty'), { onChange: (n) => {
-          state[el.dataset.q] = n; box.querySelector('[data-total]').innerHTML = totalHTML(); ready();
-        } }));
+        qs = [...box.querySelectorAll('[data-q]')].map((el) => {
+          const onChange = (n) => { state[el.dataset.q] = n; box.querySelector('[data-total]').innerHTML = totalHTML(); ready(); };
+          return el.dataset.q === 'adults' ? C.stepper(el, { value: state.adults, min: 1, max: Number(el.dataset.max), size: 'sm', words: { label: el.dataset.label }, onChange }) : C.qtyButton(el.querySelector('.gk-qty'), { onChange });   // never none: one grown-up is a number, not a button that says "add"
+        });
       };
       const paintRounds = () => { box.querySelector('[data-rounds]').innerHTML = rounds(); };
       const load = async () => {

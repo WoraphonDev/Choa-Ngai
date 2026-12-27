@@ -69,6 +69,7 @@ const W = {
     pickupTipId: 'แสดงหมายเลขการจองและ PIN ที่ร้าน และนำบัตรประชาชนหรือพาสปอร์ตไปด้วย',
     pickupTipTextId: 'วันรับรถ: แสดงหมายเลขการจองและ PIN และนำบัตรประชาชนหรือพาสปอร์ตไปด้วย',
     riderNoteId: 'นำบัตรประชาชนหรือพาสปอร์ตของตัวเองมาแสดงที่ร้าน',
+    bigBike: 'รถที่จองมีรุ่นที่ต้องใช้ใบขับขี่บิ๊กไบค์',
     noLicence: 'ผู้ขับขี่แจ้งว่ายังไม่มีใบขับขี่รถจักรยานยนต์: ร้านอาจไม่ส่งมอบรถ และประกันจะไม่คุ้มครองเมื่อเกิดอุบัติเหตุ',
     viewCancelled: 'ดูการจองที่ยกเลิก', bookAgain: 'จองรถใหม่', viewBooking: 'ดูการจอง',
     manage: 'เปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้านได้จากหน้าการจอง', manageText: 'ดูการจอง เปลี่ยนวัน ยกเลิก หรือส่งข้อความถึงร้าน',
@@ -92,6 +93,7 @@ const W = {
     pickupTipId: 'Show your booking number and PIN at the shop, and bring your ID card or passport.',
     pickupTipTextId: 'On pick-up day: show your booking number and PIN, and bring your ID card or passport.',
     riderNoteId: 'brings their own ID or passport to the shop',
+    bigBike: 'A bike in this booking needs a big-bike licence.',
     noLicence: "The rider has no motorbike licence: the shop may not hand over the bike, and the insurance won't cover an accident.",
     viewCancelled: 'View the cancelled booking', bookAgain: 'Book again', viewBooking: 'View booking',
     manage: 'Change dates, cancel or message the shop from your booking page.', manageText: 'View, change or cancel the booking, or message the shop',
@@ -138,6 +140,7 @@ const CHAT_FIRST = { th: 'มีเรื่องถามร้าน ทั�
 function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news = [], cancelled = false, optional = false, more = null, rules = false, safe = false, ahead = 'pickup' }) {
   const L = langOf(p), s = p.shop, coming = !cancelled && ahead === 'pickup';
   /* no licence (QA L49): the tips ask for an ID only, and say what that means */
+  const big = p.bigBike ? ` ${W[L].bigBike}` : '';   // 400 cc or 35 kW and up: by the same rule as the shop's page (needs_big_bike_licence)
   const w = p.licence === 'none' ? { ...W[L], pickupTip: `${W[L].pickupTipId} ${W[L].noLicence}`, pickupTipText: `${W[L].pickupTipTextId} ${W[L].noLicence}`, riderNote: W[L].riderNoteId } : W[L];
   /* the shop's rules (0065): the copy kept with the booking, in the traveller's language (the same lines as the shop page) */
   const said = rules && !cancelled && p.rules ? ruleLines({ rules: p.rules }, { T: (th, vars) => translate(L, th, vars), money: (n) => baht(n * 100) }) : [];
@@ -194,7 +197,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
     freeCancel,
     '',
     ...(said.length ? [`${w.headRules}:`, ...said.map(([, k, v]) => `${k}: ${v}`), p.rulesAsBooked ? w.rulesAsBooked : null, ''] : []),
-    cancelled ? `${w.viewCancelled}: ${link}` : coming && w.pickupTipText,
+    cancelled ? `${w.viewCancelled}: ${link}` : coming && `${w.pickupTipText}${big}`,
     cancelled ? `${w.bookAgain}: ${siteUrl}/#/search` : `${manageText}: ${link}`,
     more && '',
     more?.text,
@@ -221,7 +224,7 @@ function bookingMail(p, { siteUrl }, { subject, preheader, headline, intro, news
       + heading(w.headPrice)
       + pairs(money)
       + (freeCancel ? row(esc(freeCancel), `font-size:14px;color:${MUTED};padding-top:8px`) : '')
-      + (!coming ? '' : heading(w.headPickup) + row(esc(w.pickupTip), 'font-size:14px'))
+      + (!coming ? '' : heading(w.headPickup) + row(`${esc(w.pickupTip)}${big ? `<b>${esc(big)}</b>` : ''}`, 'font-size:14px'))
       + (said.length ? heading(w.headRules) + row(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${said.map(([, k, v]) =>
           `<tr><td style="padding:4px 12px 4px 0;color:${MUTED};font-size:14px;vertical-align:top;width:34%">${esc(k)}</td><td style="padding:4px 0;font-size:14px">${esc(v)}</td></tr>`).join('')}</table>`)
         + (p.rulesAsBooked ? row(esc(w.rulesAsBooked), `font-size:12px;color:${MUTED};padding-top:6px`) : '') : '')
@@ -1758,13 +1761,13 @@ const TEMPLATES = {
       headline: 'Insurance or road tax runs out soon',
       lines: ['These bikes need their compulsory insurance (พ.ร.บ.) or road tax renewed within 30 days:', ...p.bikes.map(line),
         'Once a date has passed, the bike cannot be picked at hand-over. Enter the new date on the Bikes tab after renewing.'],
-      link: `${ctx.shopUrl}#/fleet`, cta: 'Open Bikes',
+      link: `${ctx.shopUrl}#/fleet?tab=bikes`, cta: 'Open Bikes',
     } : {
       subject: `${p.shop}: พ.ร.บ./ภาษีรถใกล้หมด ${n} คัน`,
       headline: 'พ.ร.บ. หรือภาษีรถใกล้หมดอายุ',
       lines: ['รถเหล่านี้ต้องต่อ พ.ร.บ. หรือภาษีภายใน 30 วัน:', ...p.bikes.map(line),
         'รถที่เลยวันหมดอายุแล้วจะเลือกตอนส่งมอบไม่ได้ ต่อแล้วใส่วันหมดอายุใหม่ที่แท็บรถแต่ละคัน'],
-      link: `${ctx.shopUrl}#/fleet`, cta: 'เปิดหน้ารถแต่ละคัน',
+      link: `${ctx.shopUrl}#/fleet?tab=bikes`, cta: 'เปิดหน้ารถแต่ละคัน',
     });
   },
   /* the shop's public text has a phone, LINE, email or link from before the check (server/admin/shop-text.js): the team asks for it out */

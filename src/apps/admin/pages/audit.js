@@ -6,6 +6,7 @@ import * as C from '@gecko-ui-kit/components';
 import { drawer } from '@gecko-ui-kit/overlays';
 import { adm, day, problem } from '../lib.js';
 import { actionName, fieldName, SOURCE, valueText } from '../audit-words.js';
+import { exactBaht } from '../../../data/baht.js';
 import { esc, icon } from '../../../ui.js';
 
 const WHO = { team: 'ทีมงาน', shop: 'ร้าน', customer: 'ลูกค้า', system: 'ระบบ' };
@@ -15,7 +16,7 @@ const SINCE = { today: 'วันนี้', 7: '7 วัน', 30: '30 วัน
 const bkk = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 const n = (x) => Number(x || 0).toLocaleString('th-TH');
-const show = (v, k) => valueText(v, k, { day: (iso) => day(iso), time: hhmm });
+const show = (v, k, a) => (a?.money && k === 'value' && typeof v === 'number' ? exactBaht(v / 100) : valueText(v, k, { day: (iso) => day(iso), time: hhmm }));
 /* a shop's request to change its details keeps all of them as they were, and only what was asked for after: the rest did not change */
 export const changesOf = (a) => [...new Set([...(/^shop\.change_(approve|reject)$/.test(a.action) ? [] : Object.keys(a.before || {})), ...Object.keys(a.after || {})])]
   .filter((k) => JSON.stringify(a.before?.[k] ?? null) !== JSON.stringify(a.after?.[k] ?? null));
@@ -26,7 +27,7 @@ const summaryOf = (a) => {
   if (a.caseRef) bits.push(`เรื่อง ${a.caseRef}`);
   if (a.about) bits.push(a.about);   // which setting
   const k = changesOf(a)[0];
-  if (k) bits.push(`${fieldName(k)}: ${a.before?.[k] !== undefined ? `${show(a.before[k], k)} → ` : ''}${show(a.after?.[k], k)}`);
+  if (k) bits.push(`${fieldName(k)}: ${a.before?.[k] !== undefined ? `${show(a.before[k], k, a)} → ` : ''}${show(a.after?.[k], k, a)}`);
   return bits.map(esc).join(' · ');
 };
 
@@ -130,7 +131,7 @@ export default {
     const detail = (a) => {
       const keys = changesOf(a);
       return `<div class="cn-aud__open">${keys.length ? `<div class="cn-aud__ba" role="table"><b role="columnheader">ช่อง</b><b role="columnheader">ก่อน</b><b role="columnheader">หลัง</b>
-          ${keys.map((k) => `<span>${esc(fieldName(k))}</span><s>${esc(show(a.before?.[k], k))}</s><ins>${esc(show(a.after?.[k], k))}</ins>`).join('')}</div>` : '<small class="cn-muted">ไม่มีค่าก่อนและหลังในรายการนี้</small>'}
+          ${keys.map((k) => `<span>${esc(fieldName(k))}</span><s>${esc(show(a.before?.[k], k, a))}</s><ins>${esc(show(a.after?.[k], k, a))}</ins>`).join('')}</div>` : '<small class="cn-muted">ไม่มีค่าก่อนและหลังในรายการนี้</small>'}
         <small class="cn-muted">${a.entityId && !a.about ? `เลขอ้างอิง ${esc(a.entityId)} · ` : ''}${hhmm(a.createdAt)} ${day(a.createdAt)}</small>
         <div class="cn-aud__acts">${a.shopId ? `<a class="gk-btn gk-btn--sm" href="#/shops/${esc(a.shopId)}">${icon('store')}<span>เปิดหน้าร้าน</span></a>` : ''}
           ${a.bookingRef ? `<a class="gk-btn gk-btn--sm" href="#/bookings/${esc(a.bookingRef)}">${icon('calendar')}<span>เปิดการจอง</span></a>` : ''}

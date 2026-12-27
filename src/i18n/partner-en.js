@@ -101,6 +101,8 @@ export default {
   "ถ้ามี เช่น กระจกข้างแตก": "If any, e.g. broken mirror",
   "ค่าน้ำมัน (บาท)": "Fuel charge (THB)",
   "ค่าคืนช้า (บาท)": "Late charge (THB)",
+  "เกินเวลาคืน {n} ชม. {m} นาที": "{n} h {m} min past the return time",
+  "รถที่จองมีรุ่นที่ต้องใช้ใบขับขี่บิ๊กไบค์ ตรวจใบขับขี่ก่อนส่งมอบ": "A bike in this booking needs a big-bike licence. Check it before handing over",
   "เกินเวลาคืน {n} ชม.": "{n} h past the return time",
   "ค่าเสียหาย (บาท)": "Damage charge (THB)",
   "คืนมัดจำ (บาท)": "Deposit returned (THB)",

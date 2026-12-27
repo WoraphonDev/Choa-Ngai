@@ -330,7 +330,7 @@ export default {
     return `
     <a class="cn-back" href="#/search?${searchQuery({ ...store.search(), city: shop.city })}">${icon('chevL')}${T('ดูร้านทั้งหมดใน{city}', { city: esc(city.name) })}</a>
     <nav class="cn-subnav" aria-label="${T('ส่วนต่างๆ ของหน้า')}"><ul>
-      ${SECTIONS().map(([id, label], i) => `<li><button type="button" data-go="${id}" ${i ? '' : 'aria-current="true"'}>${id === 'reviews' ? `${label} <small>(${shop.reviews.toLocaleString()})</small>` : label}</button></li>`).join('')}
+      ${SECTIONS().map(([id, label], i) => `<li><button type="button" data-go="${id}" ${i ? '' : 'aria-current="true"'}>${id === 'reviews' && shop.reviews ? `${label} <small>(${shop.reviews.toLocaleString()})</small>` : label}</button></li>`).join('')}
     </ul></nav>
 
     <div class="cn-shophead" id="cn-overview" data-rise>
@@ -342,7 +342,7 @@ export default {
           ${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'lg' })}
           ${best ? `<p>${icon('star')}<span>${T('นักเดินทางชอบ<b>{what}</b>มากที่สุด ({score})', { what: esc(best.label), score: best.score.toFixed(1) })}</span></p>` : ''}
           ${quote ? `<blockquote>“${esc(quote)}”</blockquote>` : ''}
-          <button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button>
+          ${shop.reviews ? `<button type="button" class="gk-btn gk-btn--sm gk-btn--ghost" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button>` : ''}
         </div>
         <div class="cn-minimap"><div class="cn-minimap__map" id="cn-minimap"></div>
           <button type="button" class="cn-minimap__go" data-openmap aria-label="${T('ดูบนแผนที่')}"><span class="gk-btn gk-btn--sm gk-btn--primary">${icon('pin')}${T('ดูบนแผนที่')}</span></button></div>
@@ -377,7 +377,7 @@ export default {
 
     <section class="cn-sec" id="cn-reviews">
       <div class="cn-sechead cn-sechead--row"><div><h2 class="cn-h2">${T('รีวิวจากผู้เช่า')}</h2><p class="cn-lead">${T('จากผู้ที่จองผ่าน {brand} และคืนรถแล้วเท่านั้น', { brand: BRAND })}</p></div>
-        <button type="button" class="gk-btn" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button></div>
+        ${shop.reviews ? `<button type="button" class="gk-btn" data-allrev>${T('อ่านรีวิวทั้งหมด')}</button>` : ''}</div>
       <div class="gk-card cn-revsum">
         ${scoreBox(shop.score, shop.reviews, { side: 'left', size: 'lg' })}
         ${aspects.length ? '' : `<p class="cn-muted">${T('ยังไม่มีคะแนนรายด้าน')}</p>`}<div class="cn-asps cn-asps--wide">${aspects.map((a) => `<div class="cn-asp"><span>${a.label}</span>${C.meter(a.score / 10, a.score >= 7 ? 'good' : '')}<b>${a.score.toFixed(1)}</b></div>`).join('')}</div>
