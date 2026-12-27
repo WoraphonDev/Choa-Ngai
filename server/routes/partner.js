@@ -27,6 +27,7 @@ import { shopTaxInvoiceRoutes } from './tax-invoices.js';
 import { shopExtensionRoutes } from './extensions.js';
 import { bikesRoutes } from './partner-bikes.js';
 import { walkInRoutes } from './partner-walk-ins.js';
+import { clashOf } from '../lib/walk-ins.js';
 import { hoursRoutes } from './partner-hours.js';
 import { ratesRoutes } from './partner-rates.js';
 import { servicesRoutes } from './partner-services.js';
@@ -93,7 +94,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          from booking.bookings where shop_id = ${sid} and not unconfirmed and not (rental_id is not null and status = 'returned' and returned_at is null)`,   /* nor days that never began (0100) */   /* never one whose booking fee was not paid (0088) */
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and b.rental_id is null and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date = ${TODAY} order by b.pick_at`,
-      tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
+      tx`select ${ROW}, b.return_at <= now() as late, (select array_agg(distinct i.fleet_line_id) from booking.booking_items i where i.booking_id = b.id) as line_ids
+         from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and b.rental_id is null and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
       tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_total - shop.units_free(i)), 0)::int as out
          from shop.inventory_days i where shop_id = ${sid} and day = ${TODAY}`,
@@ -120,7 +122,11 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          from booking.extensions e join booking.bookings b on b.id = e.booking_id left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and e.status = 'waiting' order by e.from_at, e.id`,
     ]);
-    return c.json({ ...money, pickupsToday: pickups, returnsDue: returns, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo, extensionsWaiting: asks });
+    /* a bike that is late holds today and tomorrow (0161): whose paid booking it is in the way of, as for a rental at the counter (lib/walk-ins.js) */
+    const clashes = new Map();
+    for (const id of new Set(returns.filter((b) => b.late).flatMap((b) => b.lineIds))) clashes.set(id, await clashOf(tx, sid, id));
+    const due = returns.map(({ lineIds, ...b }) => ({ ...b, clash: b.late ? lineIds.map((id) => clashes.get(id)).find(Boolean) ?? null : null }));
+    return c.json({ ...money, pickupsToday: pickups, returnsDue: due, fleetToday: fleet, overbookings: overbooked, soon, daily, taxTodo: tax.todo, extensionsWaiting: asks });
   }));
 
   // Codex: read-only monthly commission summary, scoped to the selected shop.
