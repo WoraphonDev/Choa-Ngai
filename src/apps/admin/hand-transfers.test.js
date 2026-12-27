@@ -10,7 +10,7 @@ const PAGE = `
   globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   const vite = await createServer({ root: process.cwd(), logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom', configFile: false, optimizeDeps: { noDiscovery: true } });
   globalThis.location = new URL('http://localhost/?data=local');
-  const { askedSay, asking, groupHTML, openedAs, stoppedHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
+  const { askedSay, asking, groupHTML, openedAs, stoppedHTML, sureHTML, saidHTML, sendAsked, together, waitHTML, waiting } = await vite.ssrLoadModule('/src/apps/admin/hand-transfers.js');
   const T = '2026-12-01T03:05:00Z', acc = (id = 'a1', o = {}) => ({ id, name: 'สมชาย ใจดี', bank: 'กสิกรไทย', last4: '1234', nameMatch: true, readyAt: T, opened: null, ...o }), by = (name, o = {}) => ({ by: name, at: T, mine: false, ...o });
   const x = (send, o = {}) => ({ send, state: 'transfer', amount: 3000, ref: '1234.567.890', shop: 'ร้าน', since: T, askedSteps: [], bookedName: 'สมชาย ใจดี', account: acc(), before: null, by: [], mine: false, failed: [], ...o }), d = { owner: { set: true, me: false }, from: null };
   const row = (send, o = {}) => ({ send, ref: '1234.567.890', shop: 'ร้าน', amount: 3000, account: acc(), opened: by('นภา'), outcome: null, endedBy: null, endedAt: null, reason: null, state: 'transfer', ...o }), one = (o) => together([x('s1', o)]).map((g) => groupHTML(g, d)).join('');
@@ -27,6 +27,7 @@ const PAGE = `
     retry: await asked([noAnswer, number], async (a, answer) => { a.press(); await answer(); a.press(); await answer(); }), busy: await asked([err('being_transferred', 409), noAnswer, number], async (a, answer) => { for (let i = 0; i < 3; i++) { a.press(); await answer(); } }), stopped: await asked([stopped('disputed')], async (a, answer) => { a.press(); await answer(); }),
     unsure: await asked([gone], async (a, answer) => { a.press(); await answer(); }), empty: await asked([{ odd: true }], async (a, answer) => { a.press(); await answer(); }), other: await asked([err('open_after_yes', 409)], async (a, answer) => { a.press(); await answer(); }), quiet: await asked([err('reauth_cancelled', 403), number], async (a, answer) => { a.press(); await answer(); a.press(); await answer(); }) };
   const two = [by('นภา'), by('ชัย')], out = {
+    sure: Object.fromEntries([['twice', ['refunded']], ['own', ['not_received']], ['both', ['transferred', 'not_received', 'account_changed']], ['plain', ['account_changed']], ['new', ['brand_new']]].map(([k, w]) => [k, sureHTML(w)])),
     plays, as: [err('http_502', 502), err('http_504', 504), err('busy', 503), {}].map(openedAs), why: Object.fromEntries(['disputed', 'mismatch', 'not_received', 'brand_new_code'].map((w) => [w, stoppedHTML(stopped(w), false)])), many: stoppedHTML(stopped('disputed', 'brand_new_code'), true),
     both: await both({ opened: two, why: ['refunded'] }), known: await both({ opened: two, seen: [two[1], { ...two[0], mine: false, others: [] }] }), more: await both({ opened: two, seen: [by('นภา')] }), again: await both({ opened: two, seen: two.map((o) => ({ ...o, at: '2026-12-01T03:06:00Z' })) }), later: await both({ opened: [by('นภา')], why: ['refunded'], later: two }), no: await both({ opened: two, ask: () => null }), unsure: await both({ opened: two, why: ['refunded'], sure: () => null }),
     other: await sendAsked(async () => { throw { code: 'items_changed' }; }, { ask: () => 1, sure: () => 1 }).catch((e) => e.code),
@@ -88,4 +89,9 @@ test('not known whether it was opened: never sent again by itself, and the list 
 test('stopped by what the provider said: the list is read again; why, for each when there is more than one, and never a code', () => {
   assert.deepEqual(at.plays.stopped, ['asking', 'sent', 'list', 'stopped']); const words = Object.values(at.why).map(text); assert.equal(new Set(words).size, 4); for (const w of [...words, text(at.many)]) { assert.ok(w.length > 10); assert.doesNotMatch(w, /[a-z]+_[a-z]+|undefined|null/); }
   assert.equal((at.many.match(/<li>/g) ?? []).length, 2); assert.match(text(at.many), /฿10 .*฿20 /);
+});
+const red = (html) => [...html.matchAll(/<div class="cn-warnbox is-bad">([\s\S]*?)<\/div>/g)].map((m) => text(m[1]));
+test('what has changed: that they may have it twice is in red, and so is what the provider has no money of, in words of its own; both when both are so', () => {
+  assert.equal(red(at.sure.twice).length, 1); assert.match(red(at.sure.twice)[0], /สองครั้ง/); assert.equal(red(at.sure.own).length, 1); assert.doesNotMatch(text(at.sure.own), /สองครั้ง/); assert.match(red(at.sure.own)[0], /ผู้ให้บริการไม่มีเงินก้อนนี้/); assert.doesNotMatch(at.sure.own, /<ul/);
+  assert.equal(red(at.sure.both).length, 2); assert.equal((at.sure.both.match(/<li /g) ?? []).length, 2); assert.deepEqual(red(at.sure.plain), []); assert.deepEqual(red(at.sure.new), []); assert.doesNotMatch(text(at.sure.new), /brand_new/);
 });

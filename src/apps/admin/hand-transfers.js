@@ -62,11 +62,19 @@ export const groupHTML = (g, d) => {
 const TWICE = ['disputed', 'refunded', 'transferred'];
 /** who wrote down that it did not go through, and when: from the openings, or null when it is not there */
 const whoFailed = async (account, sends) => { try { const { items } = await adm('/money/transfers?opened=1'); return items.filter((x) => x.account.id === account && sends.includes(x.send) && x.outcome === 'failed' && x.endedAt).sort((a, b) => new Date(b.endedAt) - new Date(a.endedAt))[0] ?? null; } catch { return null; } };
+/** said in red with words of their own, and not as one that they may have twice: the words are the server's (TRANSFER_WHY), or these until it has them */
+const RED = { not_received: '' };
+const wordOf = (w) => TRANSFER_WHY[w] || RED[w] || '';
+/** what is asked: every reason once. The money may have gone twice, and what stands in red on its own, are both said when both are so */
+export const sureHTML = (why, failed = null) => {
+  const list = why.filter((w) => !(w in RED) || !wordOf(w)), red = why.filter((w) => w in RED && wordOf(w));
+  return `${list.length ? `<p>รายการนี้เปลี่ยนไปจากตอนเปิดเลขบัญชี</p><ul class="cn-mny__why">${list.map((w) => `<li data-why="${esc(w)}">${esc(wordOf(w) || 'เปลี่ยนไปด้วยเหตุที่หน้านี้ยังไม่รู้จัก แจ้งผู้พัฒนาก่อนบันทึก')}${w === 'said_failed' && failed ? ` โดย ${esc(failed.endedBy ?? 'ทีมงาน')} เมื่อ ${when(failed.endedAt)}` : ''}</li>`).join('')}</ul>` : ''}
+      ${why.some((w) => TWICE.includes(w)) ? warn('<b>ลูกค้าอาจได้เงินสองครั้ง</b> บันทึกแล้วรายการนี้จะขึ้นให้ติดตามขอเงินคืน', 'is-bad') : ''}${red.map((w) => warn(`<b data-why="${esc(w)}">${esc(wordOf(w))}</b>`, 'is-bad')).join('')}<p>เงินออกจากธนาคารไปแล้วจริงใช่ไหม ถ้าใช่ บันทึกได้ และ admin ทุกคนจะได้อีเมล</p>`;
+};
 /** why: what they are shown → that very list when they say yes to it, or null */
 const sureOf = (why, failed) => new Promise((resolve) => {
-  const known = why.length && why.every((w) => TRANSFER_WHY[w]); let out = null;
-  modal({ title: 'ตรวจก่อนบันทึก', body: C.raw(`<p>รายการนี้เปลี่ยนไปจากตอนเปิดเลขบัญชี</p><ul class="cn-mny__why">${why.map((w) => `<li data-why="${esc(w)}">${esc(TRANSFER_WHY[w] ?? 'เปลี่ยนไปด้วยเหตุที่หน้านี้ยังไม่รู้จัก แจ้งผู้พัฒนาก่อนบันทึก')}${w === 'said_failed' && failed ? ` โดย ${esc(failed.endedBy ?? 'ทีมงาน')} เมื่อ ${when(failed.endedAt)}` : ''}</li>`).join('')}</ul>
-      ${why.some((w) => TWICE.includes(w)) ? warn('<b>ลูกค้าอาจได้เงินสองครั้ง</b> บันทึกแล้วรายการนี้จะขึ้นให้ติดตามขอเงินคืน', 'is-bad') : ''}<p>เงินออกจากธนาคารไปแล้วจริงใช่ไหม ถ้าใช่ บันทึกได้ และ admin ทุกคนจะได้อีเมล</p>`),
+  const known = why.length && why.every(wordOf); let out = null;
+  modal({ title: 'ตรวจก่อนบันทึก', body: C.raw(sureHTML(why, failed)),
     foot: C.raw(`${C.btn('กลับไปตรวจ', { attrs: 'data-close' })}${known ? C.btn('โอนไปแล้วจริง บันทึก', { variant: 'danger', attrs: 'data-sure' }) : ''}`),
     onMount: (box, close) => box.querySelector('[data-sure]')?.addEventListener('click', () => { out = why; close(); }), onClose: () => resolve(out) });
 });
