@@ -44,7 +44,8 @@ const failed = async (b, transfer, to) => adm(`/money/transfers/${(await last(b)
 const exact = async (b, what) => {
   const hand = Number((await R.one(w.owner`select coalesce(sum(t.amount), 0) as n from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id where s.booking_id = ${b.id} and t.status = 'done' and t.bounced_at is null`)).n); assert.equal(await R.out(b.chargeId) + hand, 12000, what);
   const l = (await w.adm('/money/transfers', { token: a.token })).json; assert.deepEqual([l.twice, l.items].map((x) => x.filter((i) => i.ref === b.ref).length), [0, 0], what); const items = await R.items(b); assert.ok(items.every((i) => i.state === 'done'), what); assert.equal(items.reduce((n, i) => n + Number(i.amount), 0), 12000);
-  const f = (await R.get(`/bookings/${b.ref}`, b.who)).json.booking.feeRefund; assert.deepEqual([f.amount, f.sent + f.handed, f.hand, f.held], [12000, 12000, 0, 0], what); assert.equal((await openings(b)).filter((x) => x.outcome === 'sent').every((x) => x.state === 'done'), true, what); await R.whole();
+  const f = (await R.get(`/bookings/${b.ref}`, b.who)).json.booking.feeRefund; assert.deepEqual([f.amount, f.sent + f.handed, f.hand, f.held], [12000, 12000, 0, 0], what); const over = new Set((await R.sends(b)).filter((s) => s.status === 'cancelled').map((s) => s.id));   // one that was split since: its parts are what is done
+  for (const x of (await openings(b)).filter((o) => o.outcome === 'sent')) assert.ok(x.state === 'done' || (x.state === 'cancelled' && over.has(x.send)), `${what} ${x.state}`); await R.whole();
 };
 const each = async (fn) => { for (const how of Object.keys(SPLITS)) await fn(await split(how), how); };
 

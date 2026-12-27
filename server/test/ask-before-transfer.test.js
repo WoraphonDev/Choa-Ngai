@@ -196,4 +196,37 @@ T('opened before, and a way in added since: each of the three answers can be giv
 T('past the API: the database refuses it as well, with the answer of the provider there or not', async () => {
   const b = await waiting(), { id } = await account(b), as = (again) => db.begin(async (tx) => { await w.signedIn(tx, b2.id); return (await tx`select pay.open_payout_account(${id}, ${again}) as o`)[0].o; }); await opens(b); await adm(`/money/payout-accounts/${id}/not-sent`); const n = await openings(b);
   try { await way(b2, 1); for (const again of [false, true]) { const o = await as(again); assert.deepEqual([Object.keys(o), o.wait.why], [['wait'], 'approver_waits']); } assert.equal(await openings(b), n); await way(b2, 25); assert.ok((await as(false)).sealed); } finally { await noWay(b2); }
+
+/* ---------- how much, with the number ---------- */
+/** 120 paid: 30 to go back for fewer days, and the 90 that is left for a cancellation → both waiting to be transferred to the one account */
+const fewer = async (b) => { const { totalAmount, due, freeEnds, refund, keep } = (await R.get(`/bookings/${b.ref}/change-dates?${new URLSearchParams(at(3))}`, b.who)).json; assert.equal((await R.post(`/bookings/${b.ref}/change-dates`, b.who, { ...at(3), expected: { totalAmount, due, freeEnds, refund, keep } })).status, 200); await R.run(b); };
+const yesTo = async (b, list) => { const { id } = await account(b); for (const s of list) for (const u of [a, b2]) { const r = await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount), account: id }] }, u); assert.equal(r.status, 200, r.text); } }, manual = async (b) => (await R.sends(b)).filter((s) => s.status === 'manual');
+const twoOf = async () => { const b = await paid(); await fewer(b); await R.cancel(b); await R.run(b); await ready(b); const l = await manual(b); assert.deepEqual(l.map((s) => Number(s.amount)).sort(), [3000, 9000]); return { b, small: l.find((s) => Number(s.amount) === 3000), big: l.find((s) => Number(s.amount) === 9000) }; };
+const says = (r) => [r.json.items.map((i) => [i.send, i.amount, i.ref]).sort(), r.json.total, r.json.apart.map((i) => [i.send, i.amount, i.state, i.why])], stale = (b) => R.past((tx) => tx`update pay.money_checks set checked_at = clock_timestamp() - interval '11 minutes' where for_transfer and send_id in (select id from pay.fee_refund_sends where booking_id = ${b.id})`);
+const unanswered = async (b, who = a) => (await w.adm('/money/transfers?opened=1', { token: who.token })).json.items.filter((x) => x.ref === b.ref && !x.outcome).map((x) => x.send).sort();
+T('the number comes with the refunds and the amount to be transferred: each of them, and the total', async () => {
+  const { b, small, big } = await twoOf(), both = [[small.id, 3000, b.ref], [big.id, 9000, b.ref]].sort(); for (let i = 0; i < 2; i++) assert.deepEqual(says(await opens(b)), [both, 12000, []]);
+  const c = await waiting(); assert.deepEqual(says(await opens(c)), [[[(await last(c)).id, 12000, c.ref]], 12000, []]);
+});
+T('the refunds and the amount that come with the number are those of that moment: with a refund at the provider', async () => {
+  const { b, small, big } = await twoOf(); await opens(b); await stale(b); await R.pay.refund({ chargeId: b.chargeId, amount: 9000, refundId: big.id, key: randomUUID() }); mock.finishRefund(mock.refundsOf(b.chargeId).at(-1).refundId); mock.take();
+  const r = await open(b); assert.deepEqual([r.status, r.json.error, r.json.items.map((i) => i.send)], [409, 'refund_stopped', [big.id]], r.text); assert.doesNotMatch(r.text, /7314826578/); assert.deepEqual(says(await opens(b)), [[[small.id, 3000, b.ref]], 3000, [[big.id, 9000, 'held', 'mismatch']]]); assert.deepEqual(await unanswered(b), [small.id, big.id].sort());
+});
+T('the refunds and the amount that come with the number are those of that moment: with a dispute', async () => {
+  const { b, small, big } = await twoOf(); await opens(b); await stale(b); mock.chargeback(b.chargeId); const r = await open(b); assert.deepEqual([r.status, r.json.error], [409, 'refund_stopped'], r.text);
+  await R.past((tx) => tx`update pay.fee_refund_sends s set stop_reason = 'over_days', disputes_ok = c.disputes from pay.fee_charges c where c.id = s.fee_charge_id and s.id = ${small.id}`); assert.deepEqual([await state(small), await state(big)], ['transfer', 'held']);
+  assert.deepEqual(says(await opens(b)), [[[small.id, 3000, b.ref]], 3000, [[big.id, 9000, 'held', 'disputed']]]);
+});
+T('the refunds and the amount that come with the number are those of that moment: with another approved', async () => {
+  const b = await paid(); await fewer(b); await ready(b); const [small] = await manual(b); assert.deepEqual(says(await opens(b)), [[[small.id, 3000, b.ref]], 3000, []]); await R.cancel(b); await R.run(b); const big = (await manual(b)).find((s) => s.id !== small.id); assert.deepEqual(says(await opens(b)), [[[small.id, 3000, b.ref]], 3000, []], 'not before it is approved'); await yesTo(b, [big]); assert.deepEqual(says(await opens(b)), [[[small.id, 3000, b.ref], [big.id, 9000, b.ref]].sort(), 12000, []]);
+});
+T('the refunds and the amount that come with the number are of who asks for it', async () => {
+  const { b, small, big } = await twoOf(); await opens(b); await stale(b); await R.pay.refund({ chargeId: b.chargeId, amount: 9000, refundId: big.id, key: randomUUID() }); mock.finishRefund(mock.refundsOf(b.chargeId).at(-1).refundId); mock.take(); await open(b);
+  assert.deepEqual(says(await opens(b, { who: b2, again: true })), [[[small.id, 3000, b.ref]], 3000, []]); assert.deepEqual(says(await opens(b)), [[[small.id, 3000, b.ref]], 3000, [[big.id, 9000, 'held', 'mismatch']]]);
+});
+T('an answer is of the refunds and the amounts that it names: any other set or amount is refused, and nothing is written down', async () => {
+  const { b, small, big } = await twoOf(), { id } = await account(b), both = [small.id, big.id].sort(); await opens(b); const no = (sends) => adm(`/money/payout-accounts/${id}/not-sent`, { sends }), failed = (sends) => adm(`/money/transfers/${small.id}/failed`, { account: id, sends });
+  for (const f of [no, failed]) for (const sends of [[small.id], [big.id], [...both, randomUUID()]]) { const r = await f(sends); assert.deepEqual([r.status, r.json.error], [409, 'items_changed'], r.text); assert.deepEqual(await unanswered(b), both); } assert.equal((await w.owner`select 1 from pay.hand_transfers where send_id in ${w.owner(both)}`).length, 0); assert.equal((await no([])).status, 422);
+  const items = (x, y) => [{ send: small.id, amount: x }, { send: big.id, amount: y }]; for (const [o, code] of [[{ items: items(3000, 12000), total: 15000 }, 'items_changed'], [{ items: items(3000, 9000), total: 18000 }, 'wrong_total']]) { const r = await done(b, o); assert.deepEqual([r.status, r.json.error], [409, code], r.text); }
+  assert.equal((await no(both)).status, 200); assert.deepEqual(await unanswered(b), []); await opens(b); assert.equal((await done(b, { items: [{ send: small.id, amount: 3000 }], total: 3000 })).status, 200); assert.deepEqual(await unanswered(b), [big.id], 'each is answered by itself');
 });
