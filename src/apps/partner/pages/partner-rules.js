@@ -62,9 +62,9 @@ function formHTML(cur, { online, pctRange, canEdit }) {
       ${section('clock', T('การคืนรถช้า'), T('ใช้คิดค่าคืนช้าให้ตอนรับรถคืน พนักงานแก้ตัวเลขได้เสมอ'), `
         ${row(T('ผ่อนผัน'), num(r.lateGraceMinutes, T('นาที'), `name="lateGrace" min="0" max="240" step="15" ${lock}`))}
         ${row(T('หลังจากนั้น'), num(r.lateFeePerHour == null ? '' : r.lateFeePerHour / 100, T('บาท ต่อชั่วโมง'), `name="lateFee" min="0" max="10000" placeholder="—" ${lock}`),
-          T('ว่างไว้ = คิดเพิ่ม 1 วันทันทีที่เกินเวลาผ่อนผัน'))}
+          T('ว่างไว้ = คิดค่าเช่าเพิ่มตามจำนวนวันที่ช้า นับทุก 24 ชม.'))}
         <div data-fullday ${r.lateFeePerHour == null ? 'hidden' : ''}>${row(T('คิดเป็น 1 วันเมื่อช้าเกิน'), num(r.lateFullDayHours ?? '', T('ชั่วโมง'), `name="lateDay" min="1" max="24" placeholder="—" ${lock}`),
-          T('ว่างไว้ = คิดรายชั่วโมงตลอด'))}</div>`)}
+          T('ช้าหลายวัน คิดวันละ 1 วัน เศษที่เหลือคิดรายชั่วโมง · ว่างไว้ = คิดรายชั่วโมงตลอด'))}</div>`)}
       ${section('wallet', T('การชำระเงินและภาษา'), T('บัตรเครดิตและภาษาอังกฤษตรงกับ "บริการของร้าน" ที่ลูกค้าใช้กรองค้นหา'), `
         ${row(T('รับเงินที่ร้าน'), C.chips(PAY_METHODS(), r.payMethods, { name: 'pay', multi: true }))}
         ${row(T('ภาษาที่พูดได้'), C.chips(LANGUAGES, r.languages, { name: 'lang', multi: true }))}`)}
