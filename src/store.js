@@ -509,7 +509,7 @@ Object.assign(store, {
   availReady: () => true,
   loadAvail: async () => {},
   shopBookings: () => state.bookings.filter((b) => b.shopId === MY_SHOP),
-  shopHolds: () => [], shopBookingCounts: () => null, moreShopBookings: async () => {},   // the demo has them all
+  walkIns: () => [], syncWalkIns: async () => {}, shopHolds: () => [], shopBookingCounts: () => null, moreShopBookings: async () => {},   // the demo has them all
   canManage: (shopId) => shopId === MY_SHOP,
   canRebook: () => true,
   /** Moving a booking to other dates: are its bikes free then, and what would it cost? → { short: model id | null, total, same } */
@@ -675,7 +675,7 @@ if (REMOTE) {
       Object.values(R.threads).forEach((l) => l.sort((a, b) => new Date(a.time) - new Date(b.time)));
     },
     partner: async () => {
-      if (!myShop() || !SHOP_SIDE) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.promo = null; R.autoReply = false; R.overview = null; R.vatDeclared = false; return; }
+      if (!myShop() || !SHOP_SIDE) { R.shopBookings = []; R.guests = []; R.patches = {}; R.fleetOrder = null; R.over = []; R.walkIns = []; R.promo = null; R.autoReply = false; R.overview = null; R.vatDeclared = false; return; }
       /* the shop itself from the database: one that is not listed yet (still being set up, suspended) is not in /api/shops */
       if (!shopOf(MY_SHOP)) { const d = await asShop('/partner/details').catch(() => null); if (d) putShop(d.shop); }
       /* one that is refused leaves its own place empty; one with no answer keeps what is there, and the bar says so in the end (missed) */
@@ -695,6 +695,7 @@ if (REMOTE) {
         id: o.refNo, from: dayOf(o.pickAt), to: dayOf(o.returnAt), status: 'confirmed', pmsStatus: 'conflict',
         guest: { first: o.firstName, last: o.lastName, phone: o.phone, rider: o.riderFirstName ? { first: o.riderFirstName, last: o.riderLastName } : null },
         pmsShort: o.overbookingShort || [], overbooking: { deadline: o.overbookingDeadline, late: !!o.overbookingEscalatedAt, cannotSupply: !!o.cannotSupplyAt }, supplyReason: o.cannotSupplyReason || '', packageTripDay: o.packageTripDay || null }));
+      R.walkIns = (await asShop('/partner/walk-ins').catch(none))?.walkIns ?? R.walkIns ?? [];   // เช่าหน้าร้าน (0160)
       R.questionsOpen = (await asShop('/partner/questions?filter=open&limit=1').catch((e) => { none(e); return { open: noAnswer(e) ? R.questionsOpen || 0 : 0 }; })).open;
       R.shopBookings = bk.bookings.map((x) => bookingOf(x, { shop: true }));   // never a PIN this browser kept (QA-01)
       R.holds = (bk.holds || []).map(holdOf);   // bikes held for a payment (0088)
@@ -922,6 +923,14 @@ if (REMOTE) {
     bookings: () => R.bookings.filter((b) => !b.partOf),   // one rental, one row: a part (0100) is in its first booking, and opens by its own number
     booking: (id) => R.bookings.find((b) => b.id === id) || R.shopBookings.find((b) => b.id === id),
     shopBookings: () => R.shopBookings,
+    /* เช่าหน้าร้าน (0160, src/apps/partner/walk-ins.js): each change answers with the rental as it is now, and what is free changes with it */
+    walkIns: () => R.walkIns || [],
+    syncWalkIns: async () => { R.walkIns = (await asShop('/partner/walk-ins').catch(() => null))?.walkIns ?? R.walkIns; },
+    walkIn: (id) => asShop(`/partner/walk-ins/${id}`),
+    walkInFree: async (from, to) => (await asShop(`/partner/walk-ins/free?from=${from}&to=${to}`)).models,
+    addWalkIn: async (body) => { const r = await asShop('/partner/walk-ins', { method: 'POST', body }); R.avail.clear(); await store.syncWalkIns(); return r.walkIn; },
+    walkInDates: async (id, from, to) => { const r = await asShop(`/partner/walk-ins/${id}`, { method: 'PATCH', body: { from, to } }); R.avail.clear(); await store.syncWalkIns(); return r.walkIn; },
+    walkInStep: async (id, step, body) => { const r = await asShop(`/partner/walk-ins/${id}/${step}`, { method: 'POST', body }); R.avail.clear(); await store.syncWalkIns(); return r.walkIn; },
     shopHolds: () => R.holds || [],
     loadHolds: async () => { R.holds = (await asShop('/partner/holds')).holds.map(holdOf); },
     /* how many each tab of การจอง holds, counted by the server over every booking; null once they are all loaded (count them here) */

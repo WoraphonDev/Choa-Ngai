@@ -68,7 +68,7 @@ export const UPLOADS = [
   /^\/api\/partner\/photos$/,
   /^\/api\/partner\/business\/(payout|vat)$/,   // the bank book, the ภ.พ.20 (0079)
   /^\/api\/partner\/tax-invoices\/[^/]+\/issue$/,   // the shop's own tax invoice (0082)
-  /^\/api\/partner\/bookings\/[^/]+\/photos$/,
+  /^\/api\/partner\/(bookings|walk-ins)\/[^/]+\/photos$/,   // a hand-over's, a booking's or one at the counter (lib/handover-photos.js)
   /^\/api\/partner\/tours\/[^/]+\/photos$/,
   /^\/api\/me\/threads\/images$/,
   /^\/api\/partner\/threads\/[^/]+\/images$/,   // pictures in the chat (0096)

@@ -17,6 +17,7 @@ const MADE = {
   "c.req.param('kind')": { 'sponsor.': ['logo', 'image'] },
   status: { 'package.': ['pending', 'published', 'paused', 'withdrawn'], 'tour.': ['pending', 'published', 'paused', 'withdrawn'], 'tour_booking.': ['attended', 'no_show'] },
   'step.kind': { 'booking.': ['picked_up', 'returned', 'no_show'] }, 'now.status': { 'booking.extension_': ['accepted', 'declined', 'sold_out'] },
+  name: { 'walk_in.': ['dates', 'out', 'extend', 'return', 'cancel'] },
   act: { 'shop.badge_': ['given', 'warned', 'cleared', 'ended'] },
 };
 /* a whole action in a variable */

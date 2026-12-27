@@ -57,8 +57,10 @@ async function shrink(file) {
     return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
   } catch { return file; }
 }
-const photoUrl = async (ref, id) => {
-  const r = await fetch(`/api/partner/bookings/${encodeURIComponent(ref)}/photos/${id}`, { credentials: 'same-origin', headers: { 'x-shop-id': shopId() } });
+/* whose hand-over it is: a booking, or a rental at the counter (b.walkIn with its own b.base, ../walk-ins.js) */
+const baseOf = (b) => b.base ?? `/partner/bookings/${encodeURIComponent(b.id)}`;
+const photoUrl = async (b, id) => {
+  const r = await fetch(`/api${baseOf(b)}/photos/${id}`, { credentials: 'same-origin', headers: { 'x-shop-id': shopId() } });
   if (!r.ok) throw new Error('photo');
   const u = URL.createObjectURL(await r.blob());
   urls.push(u);
@@ -66,7 +68,7 @@ const photoUrl = async (ref, id) => {
 };
 
 /* the bikes booked, one slot each, in the order of the booking's lines */
-const slotsOf = (b) => b.lines.flatMap((l) => Array.from({ length: l.qty }, () => l.model));
+const slotsOf = (b) => (b.walkIn ? Array(b.bikeCount).fill(b.lines[0].model) : b.lines.flatMap((l) => Array.from({ length: l.qty }, () => l.model)));
 
 const tile = (slot, side, label) => `<div class="cn-hand__tile" data-tile="${slot}-${side}">
   <label class="cn-hand__shot"><input type="file" accept="image/jpeg,image/png,image/*" capture="environment" data-shot data-slot="${slot}" data-side="${side}" hidden>
@@ -100,8 +102,8 @@ const outForm = (b, bikes) => {
   ${bikes.length ? '' : `<p class="cn-muted cn-small">${icon('info')} ${T('เพิ่มทะเบียนรถที่')} <a href="#/fleet">${T('รุ่นรถและราคา › รถแต่ละคัน')}</a> ${T('เพื่อเลือกคันและเตือน พ.ร.บ./ภาษี')}</p>`}
   <div class="gk-field"><span>${T('ตรวจเอกสาร')}</span>${C.chips(choicePairs('handover_doc', LANG), docsFor(b.guest || {}), { name: 'docs', multi: true })}</div>
   <div class="cn-hand__row">
-    ${C.field(T('มัดจำ'), C.select(b.deposit > 0 ? DEPOSIT : DEPOSIT.filter(([k]) => ['passport', 'none'].includes(k)), b.deposit > 0 ? 'cash' : 'none', 'name="depositMethod"'), b.deposit > 0 ? T('ไม่แนะนำให้ยึดพาสปอร์ต') : `${PAY[LANG].noneShop} · ${T('ไม่แนะนำให้ยึดพาสปอร์ต')}`)}
-    ${!(b.deposit > 0) ? '<input type="hidden" name="depositAmount" value="0">' : C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="${b.deposit || 0}" value="${b.deposit || 0}">`, T('ไม่เกินมัดจำในการจอง {amount}', { amount: baht(b.deposit || 0) }))}
+    ${C.field(T('มัดจำ'), C.select(b.deposit > 0 || b.walkIn ? DEPOSIT : DEPOSIT.filter(([k]) => ['passport', 'none'].includes(k)), b.deposit > 0 ? 'cash' : 'none', 'name="depositMethod"'), b.deposit > 0 || b.walkIn ? T('ไม่แนะนำให้ยึดพาสปอร์ต') : `${PAY[LANG].noneShop} · ${T('ไม่แนะนำให้ยึดพาสปอร์ต')}`)}
+    ${b.walkIn ? C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="1000000" value="${b.deposit || 0}">`) : !(b.deposit > 0) ? '<input type="hidden" name="depositAmount" value="0">' : C.field(T('ยอดมัดจำ (บาท)'), `<input class="gk-input" name="depositAmount" type="number" inputmode="numeric" min="0" max="${b.deposit || 0}" value="${b.deposit || 0}">`, T('ไม่เกินมัดจำในการจอง {amount}', { amount: baht(b.deposit || 0) }))}
   </div>`;
 };
 
@@ -116,9 +118,11 @@ const outLine = (x) => `${T('ส่งมอบ')} ${km(x.outKm)} ${T('กม.')
 
 const inForm = (b, h, photos) => {
   const late = Math.floor((Date.now() - new Date(`${b.to}T${b.drop || '10:00'}:00+07:00`)) / 36e5);
-  return `${h.bikes.map((x) => `<fieldset class="cn-hand__bike" data-slot="${x.slot}" data-out-km="${x.outKm}">
+  /* at the counter the bikes may come back one at a time: the ones that did are chosen, and what is left of the deposit is what can go back */
+  const bikes = h.bikes.filter((x) => x.inFuel == null), many = b.walkIn && bikes.length > 1, held = (h.depositAmount - (b.returned || 0)) / 100;
+  return `${bikes.map((x) => `<fieldset class="cn-hand__bike" data-slot="${x.slot}" data-out-km="${x.outKm}">
     <legend class="cn-h4">${esc(x.plate || T('คันที่ {n}', { n: x.slot + 1 }))}${x.model ? ` · ${esc(x.model)}` : ''}</legend>
-    <p class="cn-muted cn-small">${outLine(x)}</p>
+    ${many ? `<label class="cn-hand__back"><input type="checkbox" data-back checked><span>${T('คันนี้คืนแล้ว')}</span></label>` : ''}<p class="cn-muted cn-small">${outLine(x)}</p>
     ${thumbs(photos, 'out', x.slot)}
     <div class="cn-hand__row">
       ${C.field(T('เลขไมล์ตอนคืน (กม.)'), `<input class="gk-input" name="odometer" type="number" inputmode="numeric" min="${x.outKm}" max="2000000" required value="${x.outKm}">`, `<span data-diff>+0 ${T('กม.')}</span>`)}
@@ -131,10 +135,10 @@ const inForm = (b, h, photos) => {
     ${C.field(T('ค่าคืนช้า (บาท)'), `<input class="gk-input" name="lateCharge" type="number" inputmode="numeric" min="0" value="0">`,
       `${late > 0 ? T('เกินเวลาคืน {n} ชม.', { n: esc(late) }) : ''} <span class="cn-hand__auto" data-why="late"></span>`)}
     ${C.field(T('ค่าเสียหาย (บาท)'), `<input class="gk-input" name="damageCharge" type="number" inputmode="numeric" min="0" value="0">`)}
-    ${!h.depositAmount ? '<input type="hidden" name="depositReturned" value="0">' : C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${h.depositAmount / 100}" value="${h.depositAmount / 100}">`,
-      `${T('มัดจำที่เก็บไว้')} ${baht(h.depositAmount / 100)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}
+    ${!h.depositAmount ? '<input type="hidden" name="depositReturned" value="0">' : C.field(T('คืนมัดจำ (บาท)'), `<input class="gk-input" name="depositReturned" type="number" inputmode="numeric" min="0" max="${held}" value="${held}">`,
+      `${T('มัดจำที่เก็บไว้')} ${baht(held)} · ${esc(word(DEPOSIT, h.depositMethod))}`)}
   </div>
-  ${C.field(T('หมายเหตุถึงลูกค้า'), `<input class="gk-input" name="note" maxlength="500" placeholder="${T('ถ้ามี จะอยู่ในอีเมลสรุปถึงลูกค้า')}">`)}`;
+  ${b.walkIn ? C.field(T('บันทึกของร้าน (ไม่บังคับ)'), '<input class="gk-input" name="note" maxlength="500">') : C.field(T('หมายเหตุถึงลูกค้า'), `<input class="gk-input" name="note" maxlength="500" placeholder="${T('ถ้ามี จะอยู่ในอีเมลสรุปถึงลูกค้า')}">`)}`;
 };
 
 /** who recorded the return when it was not the shop, and why (0087) */
@@ -176,7 +180,7 @@ export function mountHandover(box, b) {
 
   const fillThumbs = () => box.querySelectorAll('[data-photo]').forEach(async (btn) => {
     try {
-      const u = await photoUrl(b.id, btn.dataset.photo);
+      const u = await photoUrl(b, btn.dataset.photo);
       btn.querySelector('span').style.backgroundImage = `url("${u}")`;
       btn.dataset.src = u;
     } catch { /* the button stays blank */ }
@@ -202,7 +206,7 @@ export function mountHandover(box, b) {
     C.bindSeg(box); C.bindChips(box);
     for (const p of data.photos.filter((x) => x.stage === 'out')) {
       shots.set(`${p.slot}-${p.side}`, p.id);
-      photoUrl(b.id, p.id).then((u) => showShot(p.slot, p.side, u)).catch(() => {});
+      photoUrl(b, p.id).then((u) => showShot(p.slot, p.side, u)).catch(() => {});
     }
     box.querySelectorAll('select[name="bike"]').forEach((sel) => sel.addEventListener('change', () => {
       const k = data.bikes.find((x) => x.id === sel.value), odo = sel.closest('fieldset').querySelector('[name="odometer"]');
@@ -221,7 +225,7 @@ export function mountHandover(box, b) {
       try {
         const f = await shrink(file), fd = new FormData();
         fd.append('file', f); fd.append('stage', 'out'); fd.append('slot', slot); fd.append('side', side);
-        const r = await api(`/partner/bookings/${encodeURIComponent(b.id)}/photos`, { method: 'POST', body: fd, shop: shopId() });
+        const r = await api(`${baseOf(b)}/photos`, { method: 'POST', body: fd, shop: shopId() });
         shots.set(`${slot}-${side}`, r.photo.id);
         const u = URL.createObjectURL(f); urls.push(u);
         showShot(slot, side, u);
@@ -235,9 +239,11 @@ export function mountHandover(box, b) {
     C.bindSeg(box); fillThumbs();
     const f = (n) => box.querySelector(`[name="${n}"]`);
     let touched = false;
+    const chosen = () => [...box.querySelectorAll('fieldset[data-out-km]')].filter((fs) => fs.querySelector('[data-back]')?.checked !== false);
     const settle = () => {
       if (touched) return;
-      const left = h.depositAmount / 100 - ['fuelCharge', 'lateCharge', 'damageCharge'].reduce((s, n) => s + Number(f(n).value || 0), 0);
+      const open = h.bikes.filter((x) => x.inFuel == null).length, held = (h.depositAmount - (b.returned || 0)) / 100, share = b.walkIn ? Math.floor(held * chosen().length / open) : held;   // some of the bikes: their share of it
+      const left = share - ['fuelCharge', 'lateCharge', 'damageCharge'].reduce((s, n) => s + Number(f(n).value || 0), 0);
       f('depositReturned').value = Math.max(0, left);
     };
     ['fuelCharge', 'lateCharge', 'damageCharge'].forEach((n) => f(n).addEventListener('input', settle));
@@ -247,10 +253,11 @@ export function mountHandover(box, b) {
     ['fuelCharge', 'lateCharge'].forEach((n) => f(n).addEventListener('input', () => typed.add(n)));
     let rules = null;
     const lateMin = Math.max(0, Math.floor((Date.now() - new Date(`${b.to}T${b.drop || '10:00'}:00+07:00`)) / 6e4));
-    const dayPrice = (b.lines || []).reduce((t, l) => t + (Number(l.perDay) || 0) * (l.qty || 1), 0);
+    const oneDay = (b.lines || []).reduce((t, l) => t + (Number(l.perDay) || 0) * (l.qty || 1), 0);
     const price = () => {
       if (!rules) return;
-      const short = h.bikes.reduce((t, x) => t + Math.max(0, Number(x.outFuel) - Number(box.querySelector(`[data-seg="fuel-${x.slot}"] [aria-pressed="true"]`)?.dataset.v ?? x.outFuel)), 0);
+      const dayPrice = oneDay * (b.walkIn ? chosen().length : 1), back = new Set(chosen().map((fs) => Number(fs.dataset.slot)));
+      const short = h.bikes.filter((x) => back.has(x.slot)).reduce((t, x) => t + Math.max(0, Number(x.outFuel) - Number(box.querySelector(`[data-seg="fuel-${x.slot}"] [aria-pressed="true"]`)?.dataset.v ?? x.outFuel)), 0);
       for (const [n, c] of [['fuelCharge', fuelCharge(rules, short)], ['lateCharge', lateCharge(rules, lateMin, dayPrice)]]) {
         box.querySelector(`[data-why="${n === 'fuelCharge' ? 'fuel' : 'late'}"]`).textContent = c.why ? `${c.why}${typed.has(n) ? '' : ` · ${T(b.rulesAsBooked ? 'คิดให้จากกฎร้านตอนจอง แก้ได้' : 'คิดให้จากกฎร้าน แก้ได้')}`}` : '';
         if (!typed.has(n)) f(n).value = c.amount;
@@ -258,6 +265,11 @@ export function mountHandover(box, b) {
       settle();
     };
     box.addEventListener('click', (e) => { if (e.target.closest('[data-seg^="fuel-"]')) queueMicrotask(price); });
+    box.querySelectorAll('[data-back]').forEach((x) => x.addEventListener('change', () => {
+      const fs = x.closest('fieldset'); fs.classList.toggle('is-out', !x.checked);
+      fs.querySelectorAll('.gk-input, .gk-seg button').forEach((f2) => { f2.disabled = !x.checked; });
+      price(); settle();
+    }));
     /* the rules this booking was made under (0065: later changes by the shop leave it as it is); older bookings and the demo: the shop's rules today */
     if (b.rules) { rules = { ...RULE_DEFAULTS, ...b.rules }; price(); }
     else store.shopRules().then((p) => { rules = p.rules; price(); }).catch(() => {});
@@ -267,7 +279,7 @@ export function mountHandover(box, b) {
     });
   };
 
-  const ready = api(`/partner/bookings/${encodeURIComponent(b.id)}/handover`, { shop: shopId() }).then((d) => {
+  const ready = api(b.walkIn ? baseOf(b) : `${baseOf(b)}/handover`, { shop: shopId() }).then((d) => {
     data = d;
     if (b.status === 'confirmed') drawOut();
     else if (b.status === 'riding' && d.handover) drawIn();
@@ -301,10 +313,12 @@ export function mountHandover(box, b) {
   const collectIn = () => {
     const bikes = [];
     for (const fs of box.querySelectorAll('fieldset[data-slot]')) {
+      if (fs.querySelector('[data-back]')?.checked === false) continue;   // still with the customer
       const odo = fs.querySelector('[name="odometer"]');
       if (odo.value === '' || !odo.checkValidity()) return miss(odo, Number(odo.value) < Number(odo.min) ? SAY.odometer_back : T('ใส่เลขไมล์ตอนคืน'));
       bikes.push({ slot: Number(fs.dataset.slot), odometerKm: Number(odo.value), fuel: Number(fs.querySelector('.gk-seg [aria-pressed="true"]')?.dataset.v ?? 0), damage: fs.querySelector('[name="damage"]').value.trim() || null });
     }
+    if (!bikes.length) return miss(box.querySelector('[data-back]'), T('เลือกคันที่คืนอย่างน้อย 1 คัน'));
     const v = (n) => box.querySelector(`[name="${n}"]`);
     for (const n of ['fuelCharge', 'lateCharge', 'damageCharge', 'depositReturned']) if (!v(n).checkValidity()) return miss(v(n), n === 'depositReturned' ? SAY.deposit_back_too_much : T('ใส่ยอดเป็นตัวเลข'));
     return { bikes, fuelCharge: satang(v('fuelCharge').value), lateCharge: satang(v('lateCharge').value), damageCharge: satang(v('damageCharge').value),
