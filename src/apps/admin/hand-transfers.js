@@ -36,6 +36,8 @@ export function together(items) {
   return [...out.values()];
 }
 const btn = (label, act, o = {}) => C.btn(label, { size: 'sm', attrs: `data-hand="${act}"`, ...o });
+/** what they are given back for, each once */
+const whyOf = (items) => [...new Set(items.map((x) => because(x.because)).filter(Boolean))].join(' · ');
 /** the three answers, of this account and no other */
 const answers = (old) => `<div class="cn-prev__acts" data-of="${old ? 'before' : 'now'}">${btn('โอนแล้ว', 'done', { variant: 'primary' })}${btn('โอนไม่สำเร็จ', 'failed')}${btn('ยังไม่ได้โอน', 'not-sent')}</div>`;
 export const groupHTML = (g, d) => {
@@ -45,7 +47,7 @@ export const groupHTML = (g, d) => {
       : g.state === 'approve' ? `<p class="cn-muted">${g.by.length ? `อนุมัติแล้ว: ${g.by.map((p) => `${esc(p.name ?? 'ทีมงาน')} ${when(p.at)}`).join(', ')} · ขาดอีก ${missing} คน${d.owner.set ? ' หรือเจ้าของ' : ''}` : `ยังไม่มีใครอนุมัติ · ต้องการ${d.owner.set ? 'เจ้าของ หรือ' : ''} admin 2 คน`}</p>` : '';
   const acts = waits ? '' : g.state === 'approve' ? (a.mayApprove === false ? '<p class="cn-muted">คุณเป็นคนใส่บัญชีนี้แทนลูกค้า ต้องให้ admin คนอื่นอนุมัติ</p>' : d.from ? `<p class="cn-muted">คุณอนุมัติได้ตั้งแต่ ${when(d.from)}</p>` : g.mine && !d.owner.me ? '<p class="cn-muted">คุณอนุมัติแล้ว</p>' : `<div class="cn-prev__acts">${btn('อนุมัติการโอน', 'approve', { variant: 'primary' })}</div>`)
     : g.state === 'transfer' ? `${opened ? `${openers(listOf(opened))}${answers(false)}` : ''}<div class="cn-prev__acts">${btn(opened ? 'เปิดเลขบัญชีอีกครั้ง' : 'เปิดเลขบัญชีไปโอน', 'open', { variant: opened ? '' : 'primary', icon: 'eye' })}</div>` : '';
-  return `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}"><div class="cn-adm__row"><span><b>${satang(sum(g.items))}</b> ${C.tag(label, tone)}<br>${g.ref ? `${refLink(g.ref)} <small class="cn-muted">${esc(g.shop ?? '')}</small>` : ''}${g.because ? `<br><small class="cn-muted">${because(g.because)}</small>` : ''}</span><small class="cn-muted cn-mny__age">ย้ายมาเมื่อ<br>${when(g.since)}</small></div>
+  return `<li class="gk-card cn-adm__item" data-key="${esc(g.key)}"><div class="cn-adm__row"><span><b>${satang(sum(g.items))}</b> ${C.tag(label, tone)}<br>${g.ref ? `${refLink(g.ref)} <small class="cn-muted">${esc(g.shop ?? '')}</small>` : ''}${whyOf(g.items) ? `<br><small class="cn-muted">${whyOf(g.items)}</small>` : ''}</span><small class="cn-muted cn-mny__age">ย้ายมาเมื่อ<br>${when(g.since)}</small></div>
     ${g.items.length > 1 ? `<p class="cn-muted">รวม ${g.items.length} รายการ: ${g.items.map((x) => satang(x.amount)).join(' + ')} โอนครั้งเดียว</p>` : ''}
     ${g.before ? `<div class="cn-mny__before"><b>ตอบเรื่องบัญชีเดิมก่อน</b><p>${whose(g.before)}</p>${openers(listOf(g.before.opened))}<p>ปุ่ม 3 ปุ่มนี้เป็นของ<b>บัญชีเดิม</b> ตอบแล้วจึงเปิดเลขบัญชีใหม่ได้</p>${answers(true)}</div>` : ''}
     ${a ? `<p>${waits ? 'บัญชีใหม่: ' : ''}${whose(a)}</p>` : ''}${a && !a.nameMatch ? warn(`ชื่อบัญชีไม่ตรงกับชื่อผู้จองทุกตัว ผู้จองชื่อ <b>${esc(g.bookedName)}</b> เทียบก่อนอนุมัติ`) : ''}${a?.enteredBy ? `<p class="cn-muted">${esc(a.enteredBy)} ใส่แทนลูกค้า: ${esc(a.enteredReason)}</p>` : ''}
@@ -172,7 +174,7 @@ export const saidHTML = (x) => `<li class="gk-card cn-adm__item" data-key="${esc
 
 /** the three lists, in `out` → { load, close } · view: which of them first */
 export function handTransfers(out, app, view = 'now') {
-  let open = true, d = null, groups = [], busy = false, turn = 0, size = STEP_OF; const total = { now: null };
+  let open = true, d = null, groups = [], busy = false, turn = 0, size = STEP_OF;
   const PATH = { now: () => `/money/transfers?limit=${size}`, opened: () => '/money/transfers?opened=1', done: () => '/money/transfers?done=1' }, ASKED = { now: 'hand', opened: 'opened', done: 'transferred' };
   const go = (v) => { view = v; size = STEP_OF; history.replaceState(history.state, '', `#/refunds?show=${ASKED[v]}`); return load(); };
   const nowHTML = () => `${d.unanswered ? `<div class="gk-card cn-mny__yes"><span>เปิดเลขบัญชีไปแล้วยังไม่บอกผล <b>${d.unanswered.toLocaleString('th-TH')} รายการ</b></span>${C.btn('ไปบอกผล', { size: 'sm', variant: 'primary', attrs: 'data-go="opened"' })}</div>` : ''}
@@ -181,9 +183,8 @@ export function handTransfers(out, app, view = 'now') {
   const openedHTML = () => { const w = groups.filter((g) => !g.outcome), s = groups.filter((g) => g.outcome); return `${w.length ? `<ul class="cn-adm__list" data-kind="waiting">${w.map(waitHTML).join('')}</ul>` : C.empty('check', 'บอกผลครบทุกรายการแล้ว', '')}${s.length ? `<h2 class="cn-h3">บอกผลแล้วใน 90 วัน</h2><ul class="cn-adm__list" data-kind="said">${s.map(saidHTML).join('')}</ul>` : ''}`; };
   const draw = () => {
     groups = view === 'now' ? together(d.items) : view === 'opened' ? [...waiting(d.items), ...d.items.filter((x) => x.outcome).map((x, i) => ({ ...x, key: `said-${i}`, items: [x] }))] : d.items.map((x) => ({ ...x, key: x.send, items: [x] }));
-    if (d.total) total.now = d.total.count;
     const count = (n) => (n ? ` ${n.toLocaleString('th-TH')}` : '');
-    out.innerHTML = `<div class="cn-prev__acts cn-mny__sub">${C.seg('hand', [['now', `รอโอน${count(total.now)}`], ['opened', `รอบอกผล${count(d.unanswered)}`], ['done', 'โอนแล้ว']], view, { size: 'sm' })}</div>
+    out.innerHTML = `<div class="cn-prev__acts cn-mny__sub">${C.seg('hand', [['now', 'รอโอน'], ['opened', `รอบอกผล${count(d.unanswered)}`], ['done', 'โอนแล้ว']], view, { size: 'sm' })}</div>
       ${d.twice?.length ? `<h2 class="cn-h3">ลูกค้าอาจได้เงินสองครั้ง</h2><ul class="cn-adm__list">${d.twice.map(twiceHTML).join('')}</ul><h2 class="cn-h3">รายการโอน</h2>` : ''}
       ${view === 'now' ? nowHTML() : view === 'opened' ? openedHTML() : groups.length ? `<ul class="cn-adm__list">${groups.map(doneHTML).join('')}</ul>${groups.length >= 100 ? '<p class="cn-muted">แสดง 100 รายการล่าสุด รายการเก่ากว่านี้ค้นด้วยเลขการจอง</p>' : ''}` : C.empty('check', 'ยังไม่เคยโอนเอง', '')}`;
     C.bindSeg(out, (_, v) => go(v));

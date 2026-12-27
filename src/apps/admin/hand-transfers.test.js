@@ -17,6 +17,7 @@ const PAGE = `
   const out = {
     ready: one(), mine: one({ account: acc('a1', { opened: { ...by('ฉัน', { mine: true }), others: [by('นภา')] } }) }), theirs: one({ account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }), old: one({ account: acc('a2'), before: { ...acc('a1', { last4: '9999' }), opened: { ...by('นภา'), others: [] } } }),
     entered: one({ state: 'approve', account: acc('a1', { mayApprove: false, enteredBy: 'ฉัน', enteredReason: 'โทรคุยแล้ว' }) }), approve: one({ state: 'approve' }), off: one({ canWithdraw: true }), offOpen: one({ canWithdraw: true, account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }),
+    reasons: together([x('s1', { because: 'cancelled' }), x('s2', { because: 'dates_lower' }), x('s3', { because: 'cancelled' })]).map((g) => groupHTML(g, d)).join(''),
     two: together([x('s1'), x('s2', { amount: 2000 }), x('s3', { account: acc('a9') }), x('s4', { state: 'approve' })]).map((g) => g.items.map((i) => i.send)),
     waits: waiting([row('s1'), row('s2', { amount: 2000 }), row('s1', { opened: by('ฉัน', { mine: true }) }), row('s3', { account: acc('a9') }), row('s4', { outcome: 'sent' })]).map((g) => ({ sends: g.items.map((i) => i.send), who: g.by.map((o) => o.by), html: waitHTML(g) })),
     states: Object.fromEntries(['account', 'wait', 'approve', 'transfer', 'held', 'no_booking', 'done', 'refunded', 'refunding', 'closed', 'cancelled'].map((state) => [state, waiting([row('s1', { state })]).map(waitHTML).join('')])),
@@ -27,7 +28,7 @@ before(async () => { const { stdout } = await promisify(execFile)(process.execPa
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), presses = (html) => [...html.matchAll(/data-hand="([a-z-]+)"/g)].map((m) => m[1]);
 const ANSWERS = ['done', 'failed', 'not-sent'];
 
-test('one transfer is of one account, at one step', () => { assert.deepEqual(at.two, [['s1', 's2'], ['s3'], ['s4']]); });
+test('one transfer is of one account, at one step', () => { assert.deepEqual(at.two, [['s1', 's2'], ['s3'], ['s4']]); assert.match(text(at.reasons), /ยกเลิกการจอง · คืนส่วนต่างเพราะเปลี่ยนวัน ย้ายมา/, 'what each is given back for, once'); });
 test('approved in full: its number may be opened; opened, the three answers are there, and who has it open is said', () => {
   assert.deepEqual(presses(at.ready), ['open']); assert.deepEqual(presses(at.theirs), [...ANSWERS, 'open']); assert.match(text(at.theirs), /นภาเปิดเลขไปโอนเมื่อ .* ยังไม่ได้บอกผล.*นับแทนทุกคนที่เปิดไว้/);
   assert.match(text(at.mine), /คุณเปิดเลขไปโอน.*นภาเปิดเลขไปโอน.*อย่าโอนซ้ำ.*นับเฉพาะของคุณ/);
