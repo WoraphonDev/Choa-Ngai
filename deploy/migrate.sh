@@ -32,7 +32,12 @@ fi
 
 # what is printed of what psql said: that something went wrong, in which file, at which line, and PostgreSQL's code for it. The whole line has to be that and
 # nothing else, so no word of the database's, and nothing people typed, is ever in it. VERBOSITY=sqlstate: psql is not told to say more either
-codes() { printf '%s\n' "$2" | grep -E "^psql:$(printf '%s' "$1" | sed 's/[][\.*^$]/\\&/g')(:[0-9]+)?: (ERROR|FATAL|PANIC):  [0-9A-Z]{5}\$" || true; }
+codes() {
+  at=$(printf '%s\n' "$2" | grep -E "^psql:$(printf '%s' "$1" | sed 's/[][\.*^$]/\\&/g'):[0-9]+: (ERROR|FATAL|PANIC):  [0-9A-Z]{5}\$" || true)
+  # what is only looked at when all of the file is through (a deferred rule) comes with no line, and is the last thing psql says
+  if [ -z "$at" ]; then at=$(printf '%s\n' "$2" | tail -n 1 | grep -E '^(ERROR|FATAL|PANIC):  [0-9A-Z]{5}$' | sed "s|^|psql:$1: |" || true); fi
+  if [ -n "$at" ]; then printf '%s\n' "$at"; fi
+}
 
 # the code in words of ours, for those that are met now and then
 means() {

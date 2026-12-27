@@ -57,7 +57,7 @@ test('five deadlocks: it stops, names the file, and nothing after it runs', () =
   assert.match(r.stderr, /stopped at migration 0002_second\.sql/); assert.match(r.stderr, /deadlock detected/);
 });
 
-const LINE = 'psql:db/migrations/0002_second.sql:7: ERROR:  ', OURS = [/^migration \d{4}_\w+\.sql$/, /^ {2}[0-9A-Z]{5}: [\w ',.()/-]+$/, /^ {2}(psql|the connection)[\w ().]+$/, /^stopped at migration 0002_second\.sql$/, /^the words of the error are left out here/, /^deadlock detected 5 times$/, /^0002_second\.sql: deadlock detected, nothing of it was kept/, /^migrations: /, /^login roles: ready$/, /^base data: /, /^the passwords of the login roles could not be set$/];
+const LINE = 'psql:db/migrations/0002_second.sql:7: ERROR:  ', OURS = [/^migration \d{4}_\w+\.sql$/, /^ {2}[0-9A-Z]{5}: [\w ',.:()/-]+$/, /^ {2}(psql|the connection)[\w ().]+$/, /^stopped at migration 0002_second\.sql$/, /^the words of the error are left out here/, /^deadlock detected 5 times$/, /^0002_second\.sql: deadlock detected, nothing of it was kept/, /^migrations: /, /^login roles: ready$/, /^base data: /, /^the passwords of the login roles could not be set$/];
 /** every line on the screen is one of ours, or the file, the line and the code and nothing after it */
 const clean = (r) => { for (const l of `${r.stdout}\n${r.stderr}`.split('\n').filter(Boolean)) assert.ok(/^psql:(db\/migrations\/\w+\.sql|<stdin>)(:\d+)?: (ERROR|FATAL):  [0-9A-Z]{5}$/.test(l) || OURS.some((x) => x.test(l)), `not to be printed: ${l}`); };
 /* all that a psql can say, and what people typed made to look like it */
@@ -108,7 +108,7 @@ describe('with the real psql', { skip: !url && 'set DATABASE_URL' }, () => {
   /** one more file, which fails: what came of it. It is taken away again */
   const one = (sql) => { const name = `${String(++n).padStart(4, '0')}_x.sql`, file = join(real, 'db/migrations', name); writeFileSync(file, sql); const r = go(); rmSync(file); return { ...r, name, stopped: r.stderr.includes(`stopped at migration ${name}`), tries: (r.stderr.match(/running it again/g) ?? []).length }; };
   /* as `clean`, by what the script may print of its own */
-  const only = (r) => { const said = `${r.stdout}\n${r.stderr}`; assert.doesNotMatch(said, /somchai|0812|dev\b/); for (const l of r.stderr.split('\n').filter(Boolean)) assert.ok(/^psql:(db\/migrations\/\w+\.sql|<stdin>)(:\d+)?: (ERROR|FATAL):  [0-9A-Z]{5}$/.test(l) || OURS.some((x) => x.test(l.replace(r.name ?? ' ', '0002_second.sql'))), `not to be printed: ${l}`); };
+  const only = (r) => { const said = `${r.stdout}\n${r.stderr}`; assert.doesNotMatch(said, /somchai|0812|dev\b/); for (const l of r.stderr.split('\n').filter(Boolean)) assert.ok(/^psql:(db\/migrations\/\w+\.sql|<stdin>)(:\d+)?: (ERROR|FATAL):  [0-9A-Z]{5}$/.test(l) || OURS.some((x) => x.test(r.name ? l.replace(r.name, '0002_second.sql') : l)), `not to be printed: ${l}`); };
 
   test('it goes through, and again with nothing to do', () => { const a = go(); assert.equal(a.status, 0, a.stderr); assert.match(a.stdout, /migrations: 1 run, database at 0001/); assert.match(a.stdout, /login roles: ready/); const b = go(); assert.match(b.stdout, /migrations: 0 run/); });
   test('what fails on what people typed, in whatever way: the file, the line and the code', () => {
