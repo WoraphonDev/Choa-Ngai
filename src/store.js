@@ -925,7 +925,7 @@ if (REMOTE) {
     shopBookings: () => R.shopBookings,
     /* เช่าหน้าร้าน (0160, src/apps/partner/walk-ins.js): each change answers with the rental as it is now, and what is free changes with it */
     walkIns: () => R.walkIns || [],
-    syncWalkIns: async () => { R.walkIns = (await asShop('/partner/walk-ins').catch(() => null))?.walkIns ?? R.walkIns; },
+    syncWalkIns: async () => { R.walkIns = (await asShop('/partner/walk-ins').catch(() => null))?.walkIns ?? R.walkIns; emit(); },   // the bar of a closed shop counts them (suspended-bar.js)
     walkIn: (id) => asShop(`/partner/walk-ins/${id}`),
     walkInFree: async (from, to) => (await asShop(`/partner/walk-ins/free?from=${from}&to=${to}`)).models,
     addWalkIn: async (body) => { const r = await asShop('/partner/walk-ins', { method: 'POST', body }); R.avail.clear(); await store.syncWalkIns(); return r.walkIn; },

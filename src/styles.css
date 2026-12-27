@@ -4566,6 +4566,7 @@ small { font-size: max(12px, .8333em); }
 @media (max-width: 760px) {
   .cn-wk__lateacts { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .cn-wk__lateacts .cn-wk__who { display: grid; grid-column: 1 / -1; }
+  .cn-wk__lateacts .is-wide { grid-column: 1 / -1; }
   .cn-wk__hand .gk-input, .cn-wk__hand .gk-dd__btn { min-height: 46px; }
   .cn-wk__hand .gk-seg { width: 100%; }
   .cn-wk__hand .gk-seg button { flex: 1; height: 44px; justify-content: center; }

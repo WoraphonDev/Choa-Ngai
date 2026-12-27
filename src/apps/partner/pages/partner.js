@@ -262,13 +262,13 @@ function sampleTimeline(el, app, bikes = null) {
       b.end = b.end > now ? b.end : now; return from < to ? [{ ...b, id: `wl-${b.id}`, with: b.id, start: from, end: to, label: T('คืนช้า'), note: T('ครบ {day}', { day: dDM(thaiDay(d.returnAt)) }), status: 'booked' }] : []; });
     const bikeRow = (model, bikeId) => { const i = bikeId ? (bikes ?? []).filter((b) => b.model === model).findIndex((b) => b.id === bikeId) : -1; return i < 0 ? null : rowId(model, i + 1); };
     const bars = settle(rows, [...walkInBars(bikeRow), ...web, ...held]);
-    /* a bike that is late comes first, with the days it was due in sight */
+    /* a bike that is late comes first (its own bar says so: the kit does not turn the whole booking red), with the days it was due in sight */
     const on = new Set(bars.filter((b) => b.id.startsWith('wl-')).map((b) => b.row));
     if (on.size) rows.sort((a, b) => on.has(b.id) - on.has(a.id));
     let holds = holdBars(rows, bars);
     const key = () => holds.map((x) => `${x.id}|${x.row}|${x.start}|${x.end}|${x.label}|${x.hold.expiresAt}`).join();
     const box = el.querySelector('#cn-timeline'), tl = C.timeline(box, {
-      rows, days: 14, ...(on.size ? { from: iso(addDays(today(), -2)) } : {}), title: T('ปฏิทินรถ'), locale: LOCALE,
+      rows, days: 14, ...(on.size ? { from: iso(addDays(today(), -2)) } : {}), late: !store.remote, title: T('ปฏิทินรถ'), locale: LOCALE,
       sub: (item, n) => (item.note ? item.note : item.hold ? `${T('ถึง {time} น.', { time: thaiClock(item.hold.expiresAt) })} · ${daysText(n)}` : daysText(n)),
       items: [...bars, ...holds],
       onChange: (item) => toast(T('ย้ายการจองของ {name} แล้ว', { name: item.label }), { icon: 'calendar' }),
