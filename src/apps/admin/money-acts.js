@@ -70,7 +70,8 @@ const decide = (x) => new Promise((resolve) => {
       return `${said}${reasonBox}<div class="cn-mny__ways"><div class="cn-mny__way"><b>ปิดเรื่อง ไม่คืน</b><small class="cn-muted">รอบเทียบยอดล่าสุดก็ไม่พบ · ถ้าพบภายหลัง ระบบเปิดเรื่องเองและแจ้ง admin ทุกคน</small>${C.btn('ปิดเรื่อง ไม่คืน', { variant: 'primary', attrs: 'data-do="never-came"' })}</div></div>`;
     }
     const clear = k.seen && !k.unread, going = k.refunds.filter((r) => r.status !== 'FAILED'), list = [...k.refunds.map((r) => `<li>${REFUND[r.status] ?? 'ไม่รู้ผล'} ${satang(r.amount)} <small class="cn-mono">${esc(r.id)}</small></li>`), ...k.disputes.map((d) => `<li>ลูกค้าโต้แย้ง ${satang(Math.abs(d.amount))} <small class="cn-muted">${when(d.at)}</small></li>`)];
-    const facts2 = `<div class="cn-mny__said"><b>ผู้ให้บริการตอบเมื่อ ${when(k.checkedAt)}</b>${list.length ? `<ul>${list.join('')}</ul>` : `<p class="cn-muted">${disputed ? 'ไม่พบการคืนที่จบแล้ว และไม่พบการโต้แย้ง' : 'ไม่พบการคืนที่จบแล้ว รายการที่ยังไม่จบอาจไม่ขึ้น ระบบตรวจซ้ำอีกครั้งก่อนส่ง'}</p>`}</div>`;
+    const none = k.refunds.length ? '' : `<p class="cn-muted">${disputed && !k.disputes.length ? 'ไม่พบการคืนที่จบแล้ว และไม่พบการโต้แย้ง' : 'ไม่พบการคืนที่จบแล้ว'} รายการที่ยังไม่จบอาจไม่ขึ้น${disputed ? '' : ' ระบบตรวจซ้ำอีกครั้งก่อนส่ง'}</p>`;   // the provider lists a refund only once it is over
+    const facts2 = `<div class="cn-mny__said"><b>ผู้ให้บริการตอบเมื่อ ${when(k.checkedAt)}</b>${list.length ? `<ul>${list.join('')}</ul>` : ''}${none}</div>`;
     if (!clear) return facts2 + warn('คำตอบไม่ครบ ยังตัดสินจากคำตอบนี้ไม่ได้ ลองถามใหม่อีกครั้ง');
     if (disputed && !x.can.includes('refund-anyway')) return `${facts2}${x.decideFrom && new Date(x.decideFrom) > Date.now() ? warn(`ส่งคำขอคืนไปแล้ว ตัดสินได้${from(x.decideFrom)}`) : warn(going.length ? 'มีการคืนที่อาจเป็นของรายการนี้ จึงยังปิดเรื่องหรือคืนต่อไม่ได้' : 'ส่งคำขอคืนไปแล้ว ระบบกำลังถามผลให้ ยังตัดสินไม่ได้')}${byNumber(going)}`;
     if (disputed) {
