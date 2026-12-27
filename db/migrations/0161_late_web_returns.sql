@@ -31,4 +31,8 @@ BEGIN
   EXECUTE n;
 END $do$;
 
+-- ค่าคืนช้าคิดตามจำนวนวันที่ช้าจริง (src/data/rules.js lateCharge) ค่าที่เก็บเหมือนเดิม เปลี่ยนแค่คำอธิบาย
+COMMENT ON COLUMN shop.shop_rules.late_fee_per_hour IS 'ค่าคืนช้าต่อชั่วโมงหลังหมดเวลาผ่อนผัน (สตางค์) · Null = คิดค่าเช่าตามจำนวนวันที่ช้า นับทุก 24 ชม.';
+COMMENT ON COLUMN shop.shop_rules.late_full_day_hours IS 'เศษของวันเกินกี่ชั่วโมงคิดเป็น 1 วันตามราคารถ · ทุก 24 ชม. ที่ช้าคิด 1 วัน (ใช้เมื่อมีค่าต่อชั่วโมง) · Null = คิดรายชั่วโมงตลอด';
+
 COMMIT;
