@@ -32,6 +32,7 @@ import { openShopBell } from './shop-bell.js';
 import { suspendedBar, closingBar } from './suspended-bar.js';
 import { shopButton, shopNotes } from './shop-switch.js';
 import { liveBar } from './live-bar.js';
+import { lateWalkIns } from './walk-ins.js';
 import { withoutParam } from '../../shop-choice.js';
 import { payoutsOpen } from '../../payouts.js';
 import '../../reauth.js';   // risky shop work asks "confirm it's you" by the button, then goes on (server/lib/reauth.js)
@@ -101,7 +102,7 @@ const app = createShell({
       { id: 'questions', label: T('คำถาม'), icon: 'help', blurb: T('ตอบคำถามที่ลูกค้าถามในหน้าร้าน'), count: () => store.questionsOpen() },
       { id: 'tours', label: T('ทริปและกิจกรรม'), icon: 'sparkle', blurb: T('ขายทริปดำน้ำ เที่ยวเกาะ ตกปลา ลูกค้าแต่ละรอบ และปิดรอบเมื่อคลื่นลมแรง'), subs: [['day', T('ลูกค้าแต่ละรอบ')], ['list', T('ทริปของร้าน')], ['packages', T('แพ็กเกจรถ + ทริป')]] },
       { id: 'guides', label: T('คู่มือจุดหมาย'), icon: 'pin', blurb: T('เขียนเคล็ดลับเกี่ยวกับจุดหมายของร้าน ขึ้นในคู่มือหลังทีมงานตรวจ') },
-      { id: 'calendar', label: T('ปฏิทินรถ'), icon: 'calendar', blurb: T('รถทุกคันกับการจองของแต่ละวัน') },
+      { id: 'calendar', label: T('ปฏิทินรถ'), icon: 'calendar', blurb: T('รถทุกคันกับการจองของแต่ละวัน'), count: () => lateWalkIns().length },
       { id: 'fleet', label: T('รุ่นรถและราคา'), icon: 'moto', blurb: T('ราคาต่อวัน จำนวนรถ ปิดการขาย') },
       { id: 'details', label: T('ข้อมูลร้าน'), icon: 'image', blurb: T('รูปร้าน เบอร์โทร บริการ เวลาเปิดปิด วันหยุด ส่วนเสริม') },
       ...(canViewBusiness ? [{ id: 'business', label: T('ธุรกิจและภาษี'), icon: 'wallet', blurb: T('ผู้ประกอบการ เลขผู้เสียภาษี และ VAT ทีมงานตรวจก่อนใช้') }] : []),
@@ -161,6 +162,7 @@ const app = createShell({
     'tours/list': page(tours, 'list'),
     'tours/packages': page(tours, 'packages'),
     calendar: page(pages.calendar),
+    'calendar/:id': page(pages.calendar),   // one rental at the counter opened over it: the bell's link (walk-ins.js)
     fleet: page(pages.fleet),
     details: page(details),
     ...(canViewBusiness ? { business: page(business) } : {}),

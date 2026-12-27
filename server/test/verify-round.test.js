@@ -106,20 +106,21 @@ describe('back-end re-check 2026-12-22', { skip: !ok && 'set DATABASE_URL, DATAB
     it('a route that reads a form is in the list', async () => {
       const { readFileSync, readdirSync } = await import('node:fs');
       const { UPLOADS } = await import('../lib/guard.js');
-      const mounted = { 'routes/applications.js': '/api', 'routes/partner.js': '/api/partner', 'routes/partner-business.js': '/api/partner', 'routes/partner-bikes.js': '/api/partner', 'routes/tax-invoices.js': '/api/partner', 'routes/tours.js': '/api', 'routes/chat.js': (at) => (at.startsWith('/me/') ? '/api' : '/api/partner'), 'admin/content.js': '/api/admin', 'admin/master.js': '/api/admin', 'admin/transfers.js': '/api/admin' };
+      const mounted = { 'routes/applications.js': '/api', 'routes/partner.js': '/api/partner', 'routes/partner-business.js': '/api/partner', 'routes/partner-bikes.js': '/api/partner', 'routes/partner-walk-ins.js': '/api/partner', 'routes/tax-invoices.js': '/api/partner', 'routes/tours.js': '/api', 'routes/chat.js': (at) => (at.startsWith('/me/') ? '/api' : '/api/partner'), 'admin/content.js': '/api/admin', 'admin/master.js': '/api/admin', 'admin/transfers.js': '/api/admin' };
       const dir = new URL('../', import.meta.url);
       let found = 0;
       for (const f of ['routes', 'admin'].flatMap((d) => readdirSync(new URL(d, dir)).filter((x) => x.endsWith('.js')).map((x) => `${d}/${x}`))) {
         const src = readFileSync(new URL(f, dir), 'utf8');
-        for (const m of src.matchAll(/parseBody\(/g)) {
-          const route = [...src.slice(0, m.index).matchAll(/\br\.(?:post|put|patch)\('([^']+)'/g)].pop()[1];
+        /* a hand-over's photos are read in lib/handover-photos.js, for each base a route gives it */
+        const routes = [...[...src.matchAll(/parseBody\(/g)].map((m) => [...src.slice(0, m.index).matchAll(/\br\.(?:post|put|patch)\('([^']+)'/g)].pop()[1]), ...[...src.matchAll(/\bphotoRoutes\(r, \{[^}]*?base: '([^']+)'/g)].map((m) => `${m[1]}/photos`)];
+        for (const route of routes) {
           assert.ok(mounted[f], `${f} reads a form: say where it is mounted`);
           const path = (typeof mounted[f] === 'function' ? mounted[f](route) : mounted[f]) + route.replace(/:kind\{logo\|image\}/, 'logo').replace(/:\w+/g, 'x');
           assert.ok(UPLOADS.some((u) => u.test(path)), `${path} (${f}) is not in UPLOADS (lib/guard.js)`);
           found += 1;
         }
       }
-      assert.equal(found, 13);
+      assert.equal(found, 14);
     });
   });
 

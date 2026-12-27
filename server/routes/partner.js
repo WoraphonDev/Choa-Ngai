@@ -26,6 +26,7 @@ import { businessRoutes } from './partner-business.js';
 import { shopTaxInvoiceRoutes } from './tax-invoices.js';
 import { shopExtensionRoutes } from './extensions.js';
 import { bikesRoutes } from './partner-bikes.js';
+import { walkInRoutes } from './partner-walk-ins.js';
 import { hoursRoutes } from './partner-hours.js';
 import { ratesRoutes } from './partner-rates.js';
 import { servicesRoutes } from './partner-services.js';
@@ -94,8 +95,8 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
          where b.shop_id = ${sid} and b.rental_id is null and b.status = 'confirmed' and (b.pick_at at time zone 'Asia/Bangkok')::date = ${TODAY} order by b.pick_at`,
       tx`select ${ROW} from booking.bookings b left join booking.booking_guests g on g.booking_id = b.id
          where b.shop_id = ${sid} and b.rental_id is null and b.status = 'picked_up' and (b.return_at at time zone 'Asia/Bangkok')::date <= ${TODAY} order by b.return_at`,
-      tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_sold + units_blocked), 0)::int as out
-         from shop.inventory_days where shop_id = ${sid} and day = ${TODAY}`,
+      tx`select coalesce(sum(units_total), 0)::int as units, coalesce(sum(units_total - shop.units_free(i)), 0)::int as out
+         from shop.inventory_days i where shop_id = ${sid} and day = ${TODAY}`,
       tx`select b.ref_no, b.pick_at, b.return_at, b.bike_count, b.overbooked_at, b.overbooking_deadline, b.overbooking_escalated_at, b.overbooking_short, b.cannot_supply_at, b.cannot_supply_reason,
                 (select tb.day::text from tour.bookings tb join tour.packages p on p.id = b.package_id and p.trip_id = tb.trip_id
                   where tb.bike_booking_id = b.id and tb.status = 'confirmed' limit 1) as package_trip_day,   -- cancelling cancels the package's trip too (0027)
@@ -336,7 +337,9 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
       if (input.rowVersion != null && input.rowVersion !== line.rowVersion) fail(409, 'changed_by_someone_else', { rowVersion: line.rowVersion });
       if (pmsOpen() && line.source === 'pms' && input.units != null && input.units !== line.units) fail(409, 'units_from_pms');   // the PMS's bikes are the count
       if (input.units != null && input.units !== line.units) {
-        const [{ sold }] = await tx`select coalesce(max(units_sold), 0)::int as sold from shop.inventory_days where fleet_line_id = ${line.id} and day >= current_date`;
+        /* the days are held first, as a booking holds them: one made at this moment is counted. Rented at the counter and not back yet count too (0160) */
+        await tx`select 1 from shop.inventory_days where fleet_line_id = ${line.id} and day >= current_date order by day for update`;
+        const [{ sold }] = await tx`select coalesce(max(units_sold + units_walkin + shop.late_units(fleet_line_id, day)), 0)::int as sold from shop.inventory_days where fleet_line_id = ${line.id} and day >= current_date`;
         if (input.units < sold) fail(409, 'units_below_sold', { sold });
         await tx`update shop.inventory_days set units_total = ${input.units} where fleet_line_id = ${line.id} and day >= current_date`;
       }
@@ -390,7 +393,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
     const q = parse(RangeQ, c.req.query());
     if (diffDays(q.from, q.to) < 0 || diffDays(q.from, q.to) > 92) fail(422, 'bad_range');
     return c.json({ days: await tx`
-      select m.code as model, i.day::text as day, i.units_total, i.units_sold, i.units_blocked, i.price_per_day, i.stop_sell, i.min_rental_days
+      select m.code as model, i.day::text as day, i.units_total, i.units_sold, i.units_blocked, i.units_walkin, shop.units_free(i) as units_free, i.price_per_day, i.stop_sell, i.min_rental_days
       from shop.inventory_days i join shop.fleet_lines f on f.id = i.fleet_line_id join catalog.bike_models m on m.id = f.bike_model_id
       where i.shop_id = ${c.get('shopId')} and i.day between ${q.from}::date and ${q.to}::date and i.archived_at is null
       order by m.code, i.day` });
@@ -436,6 +439,7 @@ export function partnerRoutes(sql, { storage, pms = null, siteUrl = '', partnerU
   servicesRoutes(r, { asShop, audit, manager });   // บริการของร้าน (S9) and each person's notifications (S10), 0060
   rulesRoutes(r, { asShop, audit, manager, env });   // กฎและแพ็กเกจของร้าน, คำตอบสำเร็จรูป (เฟส 4, 0064)
   bikesRoutes(r, { asShop, audit, storage, manager });   // รถแต่ละคัน and the hand-over photos (0054)
+  walkInRoutes(r, { asShop, audit, storage });   // เช่าหน้าร้าน (0160), the whole team
   const pendingShop = async (tx, c) => {
     const st = await setupOf(tx, c.get('shopId'));
     if (!st) fail(404, 'unknown_shop');
