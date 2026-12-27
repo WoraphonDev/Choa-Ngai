@@ -3130,6 +3130,9 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-mny__sub { justify-content: flex-start; margin: 0 0 12px; }
 .cn-mny__before { padding: 12px 14px; border: 1px solid var(--gk-warn, #d08700); border-radius: 12px; display: grid; gap: 6px; }
 .cn-mny__no { font-size: 20px; letter-spacing: .04em; user-select: all; overflow-wrap: anywhere; }
+.cn-mny__now:not(:empty) { margin-top: 12px; }
+.cn-mny__now .cn-warnbox { margin: 0; }
+.cn-mny__check { display: block; margin-top: 4px; color: var(--gk-bad-text); font-weight: 700; }
 .cn-mny__in { display: grid; gap: 8px; margin-top: 12px; }
 .cn-mny__why { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .cn-mny__slip { display: block; max-width: 100%; height: auto; margin-inline: auto; }

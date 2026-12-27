@@ -141,32 +141,69 @@ const say = async (kind, items, account, transfer = null, seen = null) => {
   } catch (e) { if (e.code !== 'not_waiting') throw e; toast('ตอบไปแล้ว', { icon: 'check' }); return true; }   // pressed twice: said once, and not sent again
   toast('บันทึกแล้ว', { icon: 'check' }); return true;
 };
-const yes = (title, body, ok, danger = false) => new Promise((resolve) => { let out = false; modal({ title, body: C.raw(body), foot: C.raw(`${C.btn('ยกเลิก', { attrs: 'data-close' })}${C.btn(ok, { variant: danger ? 'danger' : 'primary', attrs: 'data-ok' })}`), onMount: (box, close) => box.querySelector('[data-ok]').addEventListener('click', () => { out = true; close(); }), onClose: () => resolve(out) }); });
 /** the whole number, in this box alone → what they say became of it, or null: closed with no answer yet */
 const numberBox = (x, items) => new Promise((resolve) => {
   let out = null;
-  modal({ title: `โอน ${satang(sum(items))}`, body: C.raw(`<div data-number>${kv([['ธนาคาร', esc(x.bank)], ['ชื่อบัญชี', esc(x.name)], ['เลขบัญชี', `<b class="cn-mono cn-mny__no">${esc(x.number)}</b>`], x.swift && ['SWIFT', `<span class="cn-mono">${esc(x.swift)}</span>`], x.address && ['ที่อยู่', esc(x.address)], x.country && x.country !== 'TH' && ['ประเทศ', esc(x.country)], ['ยอด', `<b>${satang(sum(items))}</b>`]])}</div>
+  modal({ title: `โอน ${satang(sum(items))}`, body: C.raw(`<div data-number>${kv([['ธนาคาร', esc(x.bank)], ['ชื่อบัญชี', `${esc(x.name)}<strong class="cn-mny__check">เทียบชื่อที่แอปธนาคารแสดงกับชื่อนี้ก่อนกดยืนยัน ไม่ตรงอย่าโอน</strong>`], ['เลขบัญชี', `<b class="cn-mono cn-mny__no">${esc(x.number)}</b>`], x.swift && ['SWIFT', `<span class="cn-mono">${esc(x.swift)}</span>`], x.address && ['ที่อยู่', esc(x.address)], x.country && x.country !== 'TH' && ['ประเทศ', esc(x.country)], ['ยอด', `<b>${satang(sum(items))}</b>`]])}</div>
       <p class="cn-muted">โอนเสร็จแล้วกลับมาตอบที่นี่ ปิดกล่องนี้แล้วเลขบัญชีหายไป เปิดใหม่ได้และอยู่ในประวัติทุกครั้ง</p>`),
     foot: C.raw(`${C.btn('ยังไม่ได้โอน', { attrs: 'data-say="not-sent"' })}${C.btn('โอนไม่สำเร็จ', { attrs: 'data-say="failed"' })}${C.btn('โอนแล้ว', { variant: 'primary', attrs: 'data-say="done"' })}`),
     onMount: (box, close) => box.addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) { out = b.dataset.say; close(); } }), onClose: () => { resolve(out); } });
 });
-async function openNumber(g) {
-  const now = g.account.opened, others = listOf(now).filter((o) => !o.mine), ask = (again) => adm(`/money/payout-accounts/${g.account.id}/open`, { method: 'POST', body: again ? { again: true } : {} });
-  const sure = (by) => yes('คนอื่นอาจกำลังโอนอยู่', `${warn(`<b>${by.map(openedBy).join('<br>')}</b><br>ถามก่อนว่าโอนไปแล้วหรือยัง ไม่อย่างนั้นลูกค้าอาจได้เงินสองครั้ง`, 'is-bad')}<p class="cn-muted">เปิดซ้ำแล้ว admin ทุกคนได้อีเมล</p>`, 'ถามแล้ว เปิดเลขบัญชี', true);
-  if (now?.mine && others.length && !await sure(others)) return false;
-  if (!now && !await yes('เปิดเลขบัญชีไปโอน', `<p>${whose(g.account)} · ${satang(sum(g.items))}</p><p class="cn-muted">เปิดแล้วลูกค้าเปลี่ยนบัญชีไม่ได้ 1 ชั่วโมง โอนเสร็จแล้วต้องกลับมาบอกผล · การเปิดทุกครั้งอยู่ในประวัติ</p>`, 'เปิดเลขบัญชี')) return false;
-  let x; try { x = await ask(false); } catch (e) { if (e.code !== 'being_transferred') throw e; if (!await sure([{ by: e.body?.by, at: e.body?.at }])) return true; x = await ask(true); }
+/* ---------- the number is asked for ---------- */
+/** what became of asking for it, from the server's refusal: `busy` another has it open, and it may be opened all the same · `again` nothing has happened, it may be asked for once more · `stopped` not to be
+    transferred now · `unsure` no answer came: it may be open or not, and is never asked for again by itself · `quiet` they did not confirm who they are · else `refused` */
+export const openedAs = (e) => (e?.code === 'reauth_cancelled' ? 'quiet' : e?.code === 'being_transferred' ? 'busy' : e?.code === 'provider_no_answer' ? 'again' : e?.code === 'refund_stopped' ? 'stopped' : !e?.code || /^http_5/.test(e.code) ? 'unsure' : 'refused');
+/** which of them are stopped, each with why, when there is more than one in the transfer. The words are the server's own (error-words.js) */
+export const stoppedHTML = (e, many) => { const l = e.body?.items ?? []; return many && l.length ? `<ul class="cn-mny__why">${l.map((x) => `<li><b>${satang(x.amount)}</b> ${esc(problem({ ...e, code: e.code, body: { ...e.body, items: [x] } }))}</li>`).join('')}</ul>` : esc(problem(e)); };
+const inHand = new Set();   // the accounts that are being asked for: once at a time, also when the box was closed meanwhile
+/** asking for one number, without the box around it. send(again) → the number · show(as, e): what the box says now · done({ x } | { error } | {}): the box is over · still(): the page is there · reload(): the list
+    is read again. Pressed while it is on its way: nothing. Left meanwhile: what comes is dropped, and the list read again, for the server may have opened it. Never sent again by itself */
+export function asking({ id, send, show, done, still, reload, again = false, held = inHand }) {
+  let here = true;
+  return { leave() { here = false; }, async press() {
+    if (!here || held.has(id)) return; held.add(id); show('asking');
+    let x = null, bad = null; try { x = await send(again); if (!x?.number) { x = null; bad = {}; } } catch (e) { bad = e; }
+    held.delete(id); if (!here || !still()) { x = null; if (here) done({}); reload(); return; }
+    if (x) { done({ x }); x = null; return; }
+    const as = openedAs(bad); if (as === 'busy') again = true; if (as === 'stopped' || as === 'unsure') reload(); if (as === 'refused') done({ error: bad }); else show(as, bad);
+  } };
+}
+/** one box from the question to the number: the server asks the provider before it gives it, for up to 12 seconds. first: what is asked before anything is sent, null: nothing → { x }, { error } to be told of
+    outside, or {} */
+const askNumber = (g, first, { still, reload }) => new Promise((resolve) => {
+  const id = g.account.id; let out = {}, ask = null;
+  modal({ title: first?.title ?? 'เปิดเลขบัญชีไปโอน', body: C.raw(`<div data-asknumber>${first?.html ?? `<p>${whose(g.account)} · ${satang(sum(g.items))}</p>`}</div><div class="cn-mny__now" data-now role="status" aria-live="polite"></div>`),
+    foot: C.raw(`${C.btn('ปิด', { attrs: 'data-close' })}${C.btn(first?.ok ?? 'เปิดเลขบัญชี', { variant: first?.danger ? 'danger' : 'primary', attrs: 'data-ok' })}`),
+    onMount: (box, close) => {
+      const ok = box.querySelector('[data-ok]'), now = box.querySelector('[data-now]'), word = (t) => { (ok.querySelector('span') ?? ok).textContent = t; };
+      const SAY = { asking: () => '<p class="cn-loading">กำลังถามผู้ให้บริการว่ายังต้องโอนรายการนี้อยู่ไหม</p>', quiet: () => '', busy: (e) => { box.querySelector('[data-asknumber]').innerHTML = busyHTML([{ by: e.body?.by, at: e.body?.at }]); word('ถามแล้ว เปิดเลขบัญชี'); ok.classList.replace('gk-btn--primary', 'gk-btn--danger'); return ''; },
+        again: (e) => { word('ลองใหม่'); return warn(esc(problem(e))); }, stopped: (e) => { ok.hidden = true; return warn(stoppedHTML(e, g.items.length > 1), 'is-bad'); },
+        unsure: () => { ok.hidden = true; return warn('<b>ไม่รู้ว่าเปิดเลขบัญชีได้หรือยัง</b> การเชื่อมต่อขาดก่อนได้คำตอบ โหลดรายการใหม่ให้แล้ว ถ้าขึ้นว่าคุณเปิดเลขไว้ ให้เปิดอีกครั้งหรือบอกผล'); } };
+      ask = asking({ id, still, reload, again: !!first?.again, send: (sure) => adm(`/money/payout-accounts/${id}/open`, { method: 'POST', body: sure ? { again: true } : {} }), done: (o) => { out = o; close(); },
+        show: (as, e) => { const on = as === 'asking'; ok.disabled = on; ok.classList.toggle('gk-is-busy', on); now.innerHTML = SAY[as](e); } });
+      ok.addEventListener('click', () => ask.press()); if (!first) ask.press();
+    },
+    onClose: () => { ask?.leave(); resolve(out); } });
+});
+const busyHTML = (by) => `${warn(`<b>${by.map(openedBy).join('<br>')}</b><br>ถามก่อนว่าโอนไปแล้วหรือยัง ไม่อย่างนั้นลูกค้าอาจได้เงินสองครั้ง`, 'is-bad')}<p class="cn-muted">เปิดซ้ำแล้ว admin ทุกคนได้อีเมล</p>`;
+async function openNumber(g, page) {
+  if (inHand.has(g.account.id)) { toast('กำลังถามผู้ให้บริการอยู่ รอสักครู่', { icon: 'info' }); return false; }
+  const now = g.account.opened, others = listOf(now).filter((o) => !o.mine);
+  const first = others.length ? { title: 'คนอื่นอาจกำลังโอนอยู่', html: busyHTML(others), ok: 'ถามแล้ว เปิดเลขบัญชี', danger: true, again: !now.mine } : now ? null
+    : { html: `<p>${whose(g.account)} · ${satang(sum(g.items))}</p><p class="cn-muted">เปิดแล้วลูกค้าเปลี่ยนบัญชีไม่ได้ 1 ชั่วโมง โอนเสร็จแล้วต้องกลับมาบอกผล · การเปิดทุกครั้งอยู่ในประวัติ</p>`, ok: 'เปิดเลขบัญชี' };
+  let { x = null, error } = await askNumber(g, first, page); if (error) throw error; if (!x) return false;
   /* what it was opened for, as the server wrote it down: the list on the page may be older */
   let items = g.items; try { const l = (await adm('/money/transfers?opened=1')).items.filter((o) => !o.outcome && o.opened.mine && o.account.id === g.account.id); if (l.length) items = l; } catch { /* as on the page */ }
+  if (!page.still()) { x = null; return false; }
   const said = await numberBox(x, items); x = null;   // gone with the box
   if (said === 'done') await doneBox(items, g.account); else if (said) await say(said, items, g.account);
   return true;
 }
 /** does it → true when the list is to be read again */
-async function act(kind, g, d, old, anchor) {
+async function act(kind, g, d, old, anchor, page) {
   const account = old ? g.before : g.account;
   if (kind === 'approve') return approveMoney({ rows: g.items.map((x) => ({ id: x.send, amount: Number(x.amount), ref: x.ref, reason: x.because, account: x.account.id, to: whose(x.account) })), owner: d.owner.me, anchor, page: 'hand', size: d.size, busy: () => history.replaceState(history.state, '', '#/refunds?show=hand') });
-  if (kind === 'open') return openNumber(g);
+  if (kind === 'open') return openNumber(g, page);
   /* open with others and not with them: they are asked first, before anything is filled in */
   const open = g.outcome ? [] : old ? listOf(g.before.opened) : Array.isArray(g.by) && g.opened ? g.by : listOf(g.account?.opened); let seen = null;
   if (ASKED[kind] && open.length && !open.some((o) => o.mine)) { seen = await askFor(kind, open); if (!seen) return false; }
@@ -217,7 +254,7 @@ export function handTransfers(out, app, view = 'now') {
       ${view === 'now' ? nowHTML() : view === 'opened' ? openedHTML() : groups.length ? `<ul class="cn-adm__list">${groups.map(doneHTML).join('')}</ul>${groups.length >= 100 ? '<p class="cn-muted">แสดง 100 รายการล่าสุด รายการเก่ากว่านี้ค้นด้วยเลขการจอง</p>' : ''}` : C.empty('check', 'ยังไม่เคยโอนเอง', '')}`;
     C.bindSeg(out, (_, v) => go(v));
   };
-  const load = async (quiet = false) => { const n = ++turn; let r; try { r = await adm(PATH[view]()); r.size = size; } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return false; } if (open && n === turn && !(quiet && busy)) { d = r; tellLeft(d.unanswered, app); draw(); } return open && n === turn; };
+  const load = async (quiet = false, anyway = false) => { const n = ++turn; let r; try { r = await adm(PATH[view]()); r.size = size; } catch (e) { if (open && n === turn && !quiet) out.innerHTML = C.empty('alert', 'โหลดรายการไม่สำเร็จ', esc(problem(e)), C.btn('ลองอีกครั้ง', { attrs: 'data-again' })); return false; } if (open && n === turn && !(quiet && busy && !anyway)) { d = r; tellLeft(d.unanswered, app); draw(); } return open && n === turn; };
   const twiceDone = async (id) => { const reason = await askReason({ title: 'จบเรื่องนี้', label: 'เหตุผล (อยู่ในประวัติการแก้ไข)', body: 'ไม่มีเงินขยับ กดเมื่อได้เงินคืนจากลูกค้าหรือตกลงกันแล้ว', ok: 'จบเรื่อง', placeholder: 'เช่น ลูกค้าโอนคืนมาแล้ว' }); if (!reason) return false; await adm(`/money/transfers/twice/${id}/done`, { method: 'POST', body: { reason } }); toast('จบเรื่องแล้ว', { icon: 'check' }); return true; };
   /** what the server refuses, said once, and the list read again */
   const refused = async (e) => { if (e.code === 'answer_first') answerFirst(e); else toast(e.code === 'items_changed' ? 'รายการเปลี่ยนแล้ว โหลดรายการใหม่ให้แล้ว' : problem(e), { warn: true }); await load(true); };
@@ -228,7 +265,7 @@ export function handTransfers(out, app, view = 'now') {
     const b = e.target.closest('[data-hand]'); if (!b || busy) return; busy = true; let did = false, bad = null;
     try {
       const t = b.closest('[data-twice]'), g = t ? null : groups.find((x) => x.key === b.closest('[data-key]').dataset.key);
-      if (t) did = await twiceDone(t.dataset.twice); else if (g) did = b.dataset.hand === 'bounced' ? await say('failed', g.items, g.account, g.transfer) : await act(b.dataset.hand, g, d, b.closest('[data-of]')?.dataset.of === 'before', b);
+      if (t) did = await twiceDone(t.dataset.twice); else if (g) did = b.dataset.hand === 'bounced' ? await say('failed', g.items, g.account, g.transfer) : await act(b.dataset.hand, g, d, b.closest('[data-of]')?.dataset.of === 'before', b, { still: () => open, reload: () => { if (open) load(true, true); } });
     } catch (x) { bad = x; }
     busy = false; if (bad) await refused(bad); else if (did) await load(true);
   };
