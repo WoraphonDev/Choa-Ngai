@@ -51,7 +51,8 @@ const stillSure = (k, left) => new Promise((resolve) => {
 
 const alone = async (ask, reason) => { const { count } = await adm('/approvals/alone', { method: 'POST', body: { ask, reason } }); toast(`อนุมัติแล้ว ${count} รายการ`, { icon: 'check' }); };
 const asOwner = async (items, reason, anchor, page, size) => {
-  const { ask, expiresAt } = await adm('/approvals/ask', { method: 'POST', body: { items } }), k = { page, size, ask, reason, user: who.user?.id, items, until: new Date(expiresAt).getTime() };
+  const { ask, expiresAt, total: sum, count } = await adm('/approvals/ask', { method: 'POST', body: { items } }); if (sum !== total(items) || count !== items.length) throw Object.assign(new Error('items_changed'), { code: 'items_changed' });   // what is approved is what was shown
+  const k = { page, size, ask, reason, user: who.user?.id, items, until: new Date(expiresAt).getTime() };
   if (!await confirmIdentity({ what: `อนุมัติเงินออก ${satang(total(items))}`, anchor, once: true, leave: { go: () => keep(k), stay: forget } })) return false;
   await alone(ask, reason); return true;
 };
