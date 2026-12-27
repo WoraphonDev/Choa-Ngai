@@ -366,7 +366,8 @@ BEGIN
       v_total := v_total + t.amount; v_n := v_n + 1;
       CONTINUE WHEN t.extra;
       UPDATE pay.fee_refund_sends SET status = 'manual' WHERE id = t.send_id;
-      SELECT * INTO e FROM pay.hand_transfers x WHERE x.send_id = t.send_id AND x.extra AND x.status = 'done' AND x.bounced_at IS NULL ORDER BY x.id LIMIT 1;
+      /* คนปิดเรื่องส่วนเกินไปแล้ว = ลูกค้าอาจโอนคืนเราแล้ว จึงไม่นับเป็นการคืน: กลับไปรอบัญชีใหม่และอนุมัติใหม่ มีคนตรวจก่อนโอนเสมอ ดีกว่าลูกค้าไม่ได้เงินโดยไม่มีใครรู้ */
+      SELECT * INTO e FROM pay.hand_transfers x WHERE x.send_id = t.send_id AND x.extra AND x.status = 'done' AND x.bounced_at IS NULL AND x.twice_done_at IS NULL ORDER BY x.id LIMIT 1;
       IF e.id IS NOT NULL THEN   -- โอนไว้สองครั้ง กลับมาครั้งเดียว: อีกครั้งคือการคืนรายการนี้ ไม่ใช่ส่วนเกินแล้ว
         UPDATE pay.hand_transfers SET extra = false, counts_from = clock_timestamp() WHERE id = e.id;
         IF t.twice_refund IS NOT NULL AND t.twice_done_at IS NULL THEN   -- ผู้ให้บริการคืนไปแล้วด้วย: ยังได้สองทาง เรื่องย้ายมาอยู่ที่ครั้งที่เหลือ
