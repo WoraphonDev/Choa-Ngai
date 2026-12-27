@@ -130,7 +130,7 @@ export const VALUE = {
   booking: 'การจอง', dates: 'เปลี่ยนวัน', part: 'วันที่ต่อ', late: 'เงินเข้าหลังหมดเวลา', duplicate: 'จ่ายซ้ำ', no_link: 'หาลิงก์จ่ายเงินไม่พบ', shop_closed: 'ร้านปิด', limits: 'การจองค้างครบจำนวน', change_over: 'การเปลี่ยนวันจบไปแล้ว', amount_mismatch: 'ยอดไม่ตรง', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', another_refund: 'มีการคืนที่ไม่ได้มาจากระบบ',
   shape: 'รูปแบบไม่ตรง', new_kind: 'เรื่องชนิดใหม่', amount: 'ยอดเงิน', currency: 'สกุลเงิน', event: 'ชื่อเรื่อง', merchant: 'ร้านค้าของเรา', method: 'วิธีจ่าย', status: 'สถานะ', time: 'เวลา', type: 'ชนิด',
   SUCCEEDED: 'สำเร็จ', FAILED: 'ไม่สำเร็จ', PENDING: 'รอผล', PAID: 'จ่ายแล้ว', ACTIVE: 'เปิดอยู่', EXPIRED: 'หมดอายุ', DISABLED: 'ปิดแล้ว', VOIDED: 'ยกเลิก', REFUNDED: 'คืนเงินแล้ว',
-  transferred: 'ทีมงานโอนคืนแล้ว', twice_done: 'จัดการเรื่องได้เงินสองทางแล้ว', off_rule_withdrawn: 'ถอนคำขอคืนนอกกติกา', account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', account_refused: 'ทีมงานไม่รับบัญชีนี้แล้ว', not_theirs: 'มีคนแจ้งว่าลูกค้าไม่ได้ใส่เอง', name_mismatch: 'ชื่อบัญชีไม่ตรงกับชื่อผู้จอง', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', not_sent: 'ยังไม่ได้โอน',
+  transferred: 'ทีมงานโอนคืนแล้ว', twice_done: 'จัดการเรื่องได้เงินสองทางแล้ว', off_rule_withdrawn: 'ถอนคำขอคืนนอกกติกา', account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', account_refused: 'ทีมงานไม่รับบัญชีนี้แล้ว', slip_used: 'สลิปไฟล์นี้เคยใช้กับการโอนครั้งอื่นแล้ว', not_theirs: 'มีคนแจ้งว่าลูกค้าไม่ได้ใส่เอง', name_mismatch: 'ชื่อบัญชีไม่ตรงกับชื่อผู้จอง', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', not_sent: 'ยังไม่ได้โอน',
 };
 /** where it was done from (program_name) */
 export const SOURCE = {

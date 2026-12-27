@@ -5,19 +5,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import sharp from 'sharp';
 import { createStorage } from '../lib/storage.js';
 import { render } from '../messages.js';
 import { SKIP } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
-let R, w, mock, dir, a, b2, sup, slip;
+let R, w, mock, dir, a, b2, sup;
 const SITE = { siteUrl: 'https://example.test', partnerUrl: 'https://example.test/partner/', shopUrl: 'https://example.test/partner/' };
 before(async () => {
   if (SKIP) return;
   dir = mkdtempSync(join(tmpdir(), 'off-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); await R.past((tx) => tx`delete from core.platform_owner`);
   const team = async (role) => { const u = await w.newUser('off'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; if (role === 'admin') await w.adminFor(u.id, 30); return u; };
-  a = await team('admin'); b2 = await team('admin'); sup = await team('support'); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
+  a = await team('admin'); b2 = await team('admin'); sup = await team('support');
 });
 after(async () => { if (SKIP) return; await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id, sup.id])}`; await R.close(); rmSync(dir, { recursive: true, force: true }); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); await R.past((tx) => tx`delete from core.platform_owner`); await fn(); });
@@ -118,7 +117,7 @@ T('the report: paid twice, and the second given back: never counted as collected
 });
 T('the report: the team’s own transfer outside the rules counts when it is written down, and back again when it returns', async () => {
   const was = await report(), b = await missed(), id = await given(b); await R.paidDaysAgo(b, 61); await R.run(b); await R.run(b); assert.equal((await R.post(`/bookings/${b.ref}/payout-account`, b.who, { kind: 'thai', name: 'สมชาย ใจดีมาก', bank: 'kbank', number: '731-4-82657-8', accept: true })).status, 200); await R.past((tx) => tx`update pay.payout_accounts set created_at = created_at - interval '25 hours' where booking_id = ${b.id}`);
-  const acc = await R.one(w.owner`select id from pay.payout_accounts where booking_id = ${b.id}`); for (const u of [a, b2]) assert.equal((await adm('/approvals', { items: [{ id, amount: 1000, account: acc.id }] }, u)).status, 200); const f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: id, amount: 1000 }], total: 1000, account: acc.id, bankRef: `OFF${Date.now()}`, at: new Date().toISOString(), ...why })); f.set('file', new File([slip], 's.png', { type: 'image/png' }));
+  const acc = await R.one(w.owner`select id from pay.payout_accounts where booking_id = ${b.id}`); for (const u of [a, b2]) assert.equal((await adm('/approvals', { items: [{ id, amount: 1000, account: acc.id }] }, u)).status, 200); assert.equal((await R.answering(() => adm(`/money/payout-accounts/${acc.id}/open`))).status, 200); const f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: id, amount: 1000 }], total: 1000, account: acc.id, bankRef: `OFF${Date.now()}`, at: new Date().toISOString(), ...why })); f.set('file', new File([await R.newSlip()], 's.png', { type: 'image/png' }));
   const r = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${a.token}` }, body: f }); assert.equal(r.status, 200, await r.text()); assert.deepEqual((await grew(was)).at(-1), [3000, 1000, 0]); await monthAgo((tx, at) => tx`update pay.hand_transfers set created_at = ${at} where send_id = ${id}`);
   assert.equal((await adm(`/money/transfers/${id}/failed`, { account: acc.id, transfer: (await R.one(w.owner`select batch_id as id from pay.hand_transfers where send_id = ${id}`)).id })).status, 200); assert.deepEqual((await grew(was)).slice(-2), [[0, 1000, 0], [3000, -1000, 0]]); await R.past((tx) => tx`update pay.fee_refund_sends set status = 'cancelled', finished_at = now() where id = ${id}`);
 });

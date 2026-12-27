@@ -1725,6 +1725,13 @@ export default {
   "ตรวจอินเทอร์เน็ตของคุณ แล้วลองอีกครั้ง ข้อมูลการจองของคุณยังอยู่ครบ": "Check your internet connection and try again. Your bookings are safe.",
 
   // what the server's error codes mean (src/error-words.js)
+  "ลูกค้าโต้แย้งรายการนี้กับธนาคาร": "The customer disputed this payment with their bank.",
+  "มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว": "The provider already shows a refund of this payment.",
+  "ผู้ให้บริการไม่มีเงินก้อนนี้": "The provider does not have this payment.",
+  "รายการนี้เปลี่ยนไปแล้ว": "This item has changed.",
+  "เปิดเลขบัญชีในระบบก่อนโอน": "Open the account number here before you transfer.",
+  "ผู้ให้บริการยังไม่ตอบ จึงยังเปิดเลขบัญชีไม่ได้ ลองใหม่ในอีกสักครู่": "The provider has not answered yet, so the account number can't be opened. Please try again in a moment.",
+  "ยังโอนไม่ได้: {why} รายการนี้หยุดรอคนตรวจแล้ว": "Not to be transferred yet: {why} It has been stopped for someone to check.",
   "ย้ายได้ไม่เกินจำนวนรถในการจองเดิม ({bikes} คัน)": "You can move at most the {bikes} bikes of the first booking",
   "ร้านนี้คือร้านเดิม เลือกร้านอื่น": "That is the same shop. Choose another one",
   "ไม่พบร้านนี้ หรือร้านหยุดรับจองแล้ว": "This shop was not found or no longer takes bookings",

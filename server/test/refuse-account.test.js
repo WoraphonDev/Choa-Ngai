@@ -5,21 +5,20 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import sharp from 'sharp';
 import { createStorage } from '../lib/storage.js';
 import { render } from '../messages.js';
 import { handWork } from '../pay/hand.js';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
-let R, w, mock, db, dir, a, b2, c3, sup, slip, people = 0, refs = 0;
+let R, w, mock, db, dir, a, b2, c3, sup, people = 0, refs = 0;
 const SITE = { siteUrl: 'https://example.test', partnerUrl: 'https://example.test/partner/', shopUrl: 'https://example.test/partner/' };
 const noOwner = () => R.past((tx) => tx`delete from core.platform_owner`);
 before(async () => {
   if (SKIP) return;
   dir = mkdtempSync(join(tmpdir(), 'slips-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 4 }); await noOwner();
   const team = async (role) => { const u = await w.newUser('refuse', { name: `ผู้ดูแลที่ ${++people}` }); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; if (role === 'admin') await w.adminFor(u.id, 30); return u; };
-  a = await team('admin'); b2 = await team('admin'); c3 = await team('admin'); sup = await team('support'); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
+  a = await team('admin'); b2 = await team('admin'); c3 = await team('admin'); sup = await team('support');
   await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`);   // what other files left waiting is not this one's
 });
 after(async () => { if (SKIP) return; await noOwner();
@@ -38,8 +37,9 @@ const yes = async (b, who, x) => adm('/approvals', { items: [x ?? await item(b)]
 const approved = async (b) => { for (const u of [a, b2]) { const r = await yes(b, u); assert.equal(r.status, 200, r.text); } assert.equal(await state(b), 'transfer'); };
 const ready = async (b, x) => { await given(b, x); await older(b); await approved(b); };
 const refuse = async (b, why = 'name', who = a, id = null, reason = SECRET) => adm(`/money/payout-accounts/${id ?? (await account(b)).id}/refuse`, { why, reason }, who);
-const open = async (b, who = a) => { const r = await adm(`/money/payout-accounts/${(await account(b)).id}/open`, {}, who); assert.equal(r.status, 200, r.text); }, notSent = async (b, who = a) => { const r = await adm(`/money/payout-accounts/${(await account(b)).id}/not-sent`, { reason: 'ยังไม่ได้โอนจริง' }, who); assert.equal(r.status, 200, r.text); };
-const done = async (b, x, over = {}) => { const f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: x.id, amount: x.amount }], total: x.amount, account: x.account, bankRef: `RF${Date.now()}${++refs}`, at: new Date().toISOString(), reason: 'โอนแล้วตามสลิป', ...over })); f.set('file', new File([slip], 'slip.png', { type: 'image/png' }));
+const opened = async (id, who = a) => R.answering(() => adm(`/money/payout-accounts/${id}/open`, {}, who)), open = async (b, who = a) => { const r = await opened((await account(b)).id, who); assert.equal(r.status, 200, r.text); }, notSent = async (b, who = a) => { const r = await adm(`/money/payout-accounts/${(await account(b)).id}/not-sent`, { reason: 'ยังไม่ได้โอนจริง' }, who); assert.equal(r.status, 200, r.text); };
+/** opened first, if nobody has (0165) */
+const done = async (b, x, over = {}) => { if (!(await w.owner`select 1 from pay.hand_openings where account_id = ${x.account}`).length) await opened(x.account); const f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: x.id, amount: x.amount }], total: x.amount, account: x.account, bankRef: `RF${Date.now()}${++refs}`, at: new Date().toISOString(), reason: 'โอนแล้วตามสลิป', ...over })); f.set('file', new File([await R.newSlip()], 'slip.png', { type: 'image/png' }));
   const res = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${a.token}` }, body: f }), text = await res.text(); return { status: res.status, text, json: JSON.parse(text) }; };
 const mails = async (b, kind) => (await w.mails(b.id)).filter((m) => m.eventType === `email.booking_payout_${kind}`), work = () => handWork(w.worker), mine = async (b) => (await R.get(`/bookings/${b.ref}`, b.who)).json.booking.payout;
 const inList = async (b) => (await w.adm('/money/transfers', { token: a.token })).json.items.find((x) => x.ref === b.ref), told = async (b) => (await w.owner`select payload from sys.outbox where event_type = 'email.staff_hand_transfer' and payload ->> 'what' = 'refused' and payload ->> 'ref' = ${b.ref}`).map((x) => x.payload);
@@ -96,5 +96,5 @@ T('one an admin gave for a traveller whose account here is closed: refused as we
 T('refused by two at once, and as it is changed, approved or opened: one of them, and never half', async () => {
   for (let i = 0; i < 4; i++) { const b = await owed(); await given(b); const id = (await account(b)).id, rs = await Promise.all([refuse(b, 'name', a, id), refuse(b, 'other', b2, id)]); assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409], rs.map((r) => r.text).join()); assert.equal((await mails(b, 'refused')).length, 1); assert.equal((await told(b)).length, (await admins()).length); }
   for (let i = 0; i < 4; i++) { const b = await owed(); await given(b); const id = (await account(b)).id, [r, g] = await Promise.all([refuse(b, 'name', a, id), give(b, OTHER)]); assert.equal(g.status, 200, g.text); if (r.status !== 200) code(r, 'not_waiting'); const all = await accounts(b); assert.deepEqual(all.map((x) => x.replacedAt === null), [false, true]); assert.equal(all[0].replacedWhy, r.status === 200 ? 'refused' : 'changed'); }
-  for (let i = 0; i < 4; i++) { const b = await owed(); await ready(b); const id = (await account(b)).id, [r, o] = await Promise.all([refuse(b, 'name', a, id), adm(`/money/payout-accounts/${id}/open`, {}, b2)]); if (r.status === 200) code(o, 'open_after_yes'); else { code(r, 'answer_first'); assert.equal(o.status, 200); } }
+  for (let i = 0; i < 4; i++) { const b = await owed(); await ready(b); const id = (await account(b)).id, [r, o] = await Promise.all([refuse(b, 'name', a, id), opened(id, b2)]); if (r.status === 200) assert.ok(['open_after_yes', 'no_account'].includes(o.json.error), o.text); else { code(r, 'answer_first'); assert.equal(o.status, 200); } }
 });

@@ -1,7 +1,9 @@
--- 0166 ไม่รับบัญชีที่ลูกค้าใส่ (KickRent รอบ 2 · สเปกข้อ 3.15)
+-- 0166 ไม่รับบัญชีที่ลูกค้าใส่ และสลิปกับเลขอ้างอิงที่ซ้ำ (KickRent รอบ 2 · สเปกข้อ 3.15)
 --   admin คนเดียวบอกว่าไม่รับบัญชีที่ใช้อยู่ได้ ก่อนโอน ไม่มีเงินขยับ: บัญชีเลิกใช้ (replaced_why = refused) คำอนุมัติที่ผูกกับบัญชีนั้นจึงไม่นับ และรายการกลับไปรอบัญชีใหม่
 --   ลูกค้ารู้แค่ประเภทเหตุผล (refused_why) · ข้อความที่ admin พิมพ์อยู่ในประวัติและอีเมลของทีมงานเท่านั้น
---   มีคนเปิดเลขบัญชีนี้ค้างอยู่ ต้องบอกผลก่อน (0157) · ลำดับการล็อก: 0126
+--   มีคนเปิดเลขบัญชีนี้ค้างอยู่ ต้องบอกผลก่อน (0157)
+--   บันทึกว่าโอนแล้ว: เลขอ้างอิงเทียบโดยไม่สนเครื่องหมายและช่องว่าง ซ้ำ = ไม่รับ · สลิปไฟล์เดียวกับการโอนครั้งอื่น = ต้องยืนยัน (slip_used)
+--   ลำดับการล็อก: 0126 แล้วสลิป (pay.hold_slip) หลังสุด
 
 BEGIN;
 
@@ -13,8 +15,34 @@ COMMENT ON COLUMN pay.payout_accounts.refused_why IS 'ทีมงานไม�
 GRANT SELECT (refused_why) ON pay.payout_accounts TO chounngang_admin, chounngang_worker;
 DROP TRIGGER payout_accounts_1_guard ON pay.payout_accounts;
 CREATE TRIGGER payout_accounts_1_guard BEFORE UPDATE ON pay.payout_accounts FOR EACH ROW EXECUTE FUNCTION pay.guard_row('', 'replaced_at replaced_why refused_why cleared_at', 'sealed opened_at booking_id', '', '', '');
-ALTER TABLE pay.hand_transfers DROP CONSTRAINT hand_transfers_confirmed_check,
-  ADD CONSTRAINT hand_transfers_confirmed_check CHECK (confirmed <@ ARRAY['account_changed', 'account_refused', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled']);
+/* เพิ่มค่าลงในรายการที่ใช้อยู่ ไม่เขียนทับ: ไฟล์อื่นเพิ่มค่าของตัวเองไว้แล้ว (0165) */
+DO $do$
+DECLARE
+  v_all text[] := ARRAY(SELECT m[1] FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g') m WHERE c.conrelid = 'pay.hand_transfers'::regclass AND c.conname = 'hand_transfers_confirmed_check');
+BEGIN
+  IF NOT v_all @> ARRAY['account_changed', 'said_failed', 'cancelled'] THEN RAISE EXCEPTION 'hand_transfers_confirmed_check is not as expected'; END IF;
+  v_all := ARRAY(SELECT DISTINCT x FROM unnest(v_all || ARRAY['account_refused', 'slip_used']) x ORDER BY x);
+  EXECUTE format('ALTER TABLE pay.hand_transfers DROP CONSTRAINT hand_transfers_confirmed_check, ADD CONSTRAINT hand_transfers_confirmed_check CHECK (confirmed <@ ARRAY[%s])', (SELECT string_agg(quote_literal(x), ', ' ORDER BY x) FROM unnest(v_all) x));
+END $do$;
+
+/* เลขอ้างอิงที่ใช้เทียบ: ตัวอักษรและตัวเลขเท่านั้น · FT/2026-12 กับ ft 202612 คือเลขเดียวกัน · ที่เก็บไว้คือที่พิมพ์มา */
+CREATE FUNCTION pay.plain_ref(p_ref text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$ SELECT regexp_replace(upper(p_ref), '[^A-Z0-9]', '', 'g') $$;
+COMMENT ON FUNCTION pay.plain_ref(text) IS 'เลขอ้างอิงธนาคารที่ตัดเครื่องหมายและช่องว่างออก ใช้เทียบว่าซ้ำไหม (0166)';
+DROP INDEX pay.hand_transfers_ref;
+CREATE UNIQUE INDEX hand_transfers_ref ON pay.hand_transfers (pay.plain_ref(bank_ref)) WHERE bank_ref IS NOT NULL AND batch_id = id;   -- แถวแรกของแต่ละครั้ง (0148)
+CREATE INDEX hand_transfers_slip_idx ON pay.hand_transfers (slip_sha256) WHERE slip_sha256 IS NOT NULL;
+/* สลิปไฟล์นี้ทีละคน จนจบธุรกรรม: สองการจองส่งไฟล์เดียวกันพร้อมกัน คนหลังต้องเห็นของคนแรก · ฐานหลุดตอนยืนยัน คนที่ถามว่าบันทึกไปแล้วไหมจึงรอคำตอบจริง */
+CREATE FUNCTION pay.hold_slip(p_sha256 text) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$ SELECT pg_advisory_xact_lock(hashtextextended('slip:' || p_sha256, 0)) $$;
+COMMENT ON FUNCTION pay.hold_slip(text) IS 'ล็อกสลิปไฟล์นี้จนจบธุรกรรม (0166)';
+/* ไฟล์นี้เป็นหลักฐานของการโอนครั้งไหน · Null = ไม่มีแถวไหนอ้างถึง */
+CREATE FUNCTION pay.transfer_with_slip(p_key text, p_sha256 text) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  PERFORM pay.hold_slip(p_sha256);
+  RETURN (SELECT t.batch_id FROM pay.hand_transfers t WHERE t.slip_key = p_key LIMIT 1);
+END $$;
+COMMENT ON FUNCTION pay.transfer_with_slip(text, text) IS 'การโอนที่อ้างถึงไฟล์สลิปนี้ ถามก่อนลบไฟล์ (0166)';
+REVOKE ALL ON FUNCTION pay.plain_ref(text), pay.hold_slip(text), pay.transfer_with_slip(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pay.transfer_with_slip(text, text) TO chounngang_admin;
 
 /* → { home, customer, amount, closed } ให้เซิร์ฟเวอร์ส่งอีเมลขอบัญชีใหม่ในธุรกรรมเดียวกัน หรือ { answer: { account, by, at } } = มีคนเปิดเลขบัญชีนี้และยังไม่บอกผล */
 CREATE FUNCTION pay.refuse_account(p_account uuid, p_why text, p_reason text) RETURNS jsonb
@@ -52,7 +80,11 @@ BEGIN
     (1, 'pay.payout_of(uuid)', $a$           'account', (SELECT$a$, $a$           'refused', CASE WHEN w.asks THEN (SELECT a.refused_why FROM pay.payout_accounts a WHERE a.booking_id = home.id ORDER BY a.replaced_at DESC NULLS FIRST, a.id DESC LIMIT 1) END,
            'account', (SELECT$a$),
     /* เปิดเลขไปโอนแล้ว บอกว่ายังไม่ได้โอน แล้วไม่รับบัญชี และพบทีหลังว่าโอนไปแล้ว */
-    (2, 'pay.transfer_why(uuid, uuid)', $a$THEN v := v || 'said_failed'::text; END IF;$a$, $a$THEN v := v || 'said_failed'::text; ELSIF a.replaced_why = 'refused' THEN v := v || 'account_refused'::text; END IF;$a$)
+    (2, 'pay.transfer_why(uuid, uuid)', $a$THEN v := v || 'said_failed'::text; END IF;$a$, $a$THEN v := v || 'said_failed'::text; ELSIF a.replaced_why = 'refused' THEN v := v || 'account_refused'::text; END IF;$a$),
+    (3, 'pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, text[], jsonb, text)', $a$WHERE t.bank_ref = v_ref) THEN PERFORM pay.no('bank_ref_used'); END IF;$a$, $a$WHERE t.batch_id = t.id AND t.bank_ref IS NOT NULL AND pay.plain_ref(t.bank_ref) = pay.plain_ref(v_ref)) THEN PERFORM pay.no('bank_ref_used'); END IF;
+  PERFORM pay.hold_slip(p_sha256);
+  IF EXISTS (SELECT 1 FROM pay.hand_transfers t WHERE t.slip_sha256 = p_sha256) THEN v_all := v_all || 'slip_used'::text; END IF;   -- ก่อนจดแถวแรกของครั้งนี้: หลายรายการในการโอนครั้งเดียวใช้สลิปเดียวกันได้$a$),
+    (4, 'pay.record_transfer(jsonb, uuid, bigint, text, timestamptz, text, text, text[], jsonb, text)', $a$v_why := pay.transfer_why(x.send, p_account);$a$, $a$v_why := pay.transfer_why(x.send, p_account) || CASE WHEN 'slip_used' = ANY (v_all) THEN ARRAY['slip_used'] ELSE '{}' END;$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
