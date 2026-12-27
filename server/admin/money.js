@@ -3,6 +3,8 @@
    admin who asks for it counts as the first. This server has no key of the provider's: what must be asked there is asked by the runner (pay/refunds.js check).
      POST /money/reviews/:charge/refund    { amount, reason }          money that nobody could place goes back in full → { send, status }
      POST /money/bookings/:ref/refund      { amount, reason }          one who has no right to it, of a booking that is over → { sends: [{ id, amount, status }] }
+     POST /money/sends/:id/withdraw        { reason }                  a refund outside the rules is called off before any money went, by any admin: it may be asked for again → { send, status: cancelled }
+              409 being_transferred: the team has the traveller's number open to transfer it
      POST /money/sends/:id/retry           { reason }                  refused or failed three times: once more → { send, status }
      POST /money/sends/:id/cannot          { reason }                  the provider confirmed that it never will: written down
      POST /money/sends/:id/manual          { reason }                  ... and then moved to those the team transfers itself. No way back
@@ -35,6 +37,7 @@ export function mountMoney(r, { db, as: once, adminOnly, adminRisky }) {
     const [{ ids }] = await tx`select pay.refund_off_rule(${parse(z.string().max(20), c.req.param('ref'))}, ${x.amount}, ${x.reason}) as ids`;
     return { sends: (await tx`select id, amount, status from pay.fee_refund_sends where id = any(${ids}) order by id`).map((s) => ({ ...s, amount: Number(s.amount) })) };
   });
+  does('/money/sends/:id/withdraw', {}, async (tx, id, x) => { await tx`select pay.withdraw_off_rule(${id}, ${x.reason})`; return now(tx, id); });
   does('/money/sends/:id/retry', {}, async (tx, id, x) => now(tx, (await tx`select pay.try_again(${id}, ${x.reason}) as id`)[0].id));
   does('/money/sends/:id/cannot', {}, async (tx, id, x) => { await tx`select pay.confirm_cannot(${id}, ${x.reason})`; return now(tx, id); });
   does('/money/sends/:id/manual', {}, async (tx, id, x) => { await tx`select pay.to_manual(${id}, ${x.reason})`; return now(tx, id); });
