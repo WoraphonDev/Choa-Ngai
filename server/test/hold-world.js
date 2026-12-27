@@ -92,7 +92,9 @@ export async function world({ storage } = {}) {
   };
   /** this admin has been one for `days` (0122: only the database sets it, so it is moved past its triggers) */
   /** the transaction goes on as this user, just signed in (0155: an approval of money going out is checked against the sign-in) */
-  const signedIn = async (tx, id, { method = 'dev', minutes = 0, app: site = 'admin' } = {}) => { const token = crypto.randomUUID(); if (id) await owner`insert into auth.session (id, "userId", token, "expiresAt", "createdAt", "updatedAt", "signInMethod", "signInApp") values (${crypto.randomUUID()}, ${id}, ${token}, now() + interval '1 day', now() - make_interval(mins => ${minutes}), now(), ${method}, ${site})`;
+  const signedIn = async (tx, id, { method = 'dev', minutes = 0, app: site = 'admin' } = {}) => { const token = crypto.randomUUID();
+    if (id) await owner`insert into auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt") select id::text, coalesce(display_name, email), email, true, now(), now() from core.users where id = ${id} on conflict do nothing`;   // one of the sample data has never signed in
+    if (id) await owner`insert into auth.session (id, "userId", token, "expiresAt", "createdAt", "updatedAt", "signInMethod", "signInApp") values (${crypto.randomUUID()}, ${id}, ${token}, now() + interval '1 day', now() - make_interval(mins => ${minutes}), now(), ${method}, ${site})`;
     await tx`select set_config('app.user_id', ${id ?? ''}, true), set_config('app.session', ${id ? token : ''}, true)`; return token; };
   const adminFor = (id, days = 30) => owner.begin(async (tx) => { await tx`set local session_replication_role = replica`; await tx`update core.platform_staff set admin_since = clock_timestamp() - make_interval(secs => ${days * 86400}) where user_id = ${id} and admin_since is not null`; });
   /* what the history shows of all the tests did so far is in Thai: a name with no word goes into src/apps/admin/audit-words.js */

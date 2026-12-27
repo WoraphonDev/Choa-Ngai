@@ -24,6 +24,7 @@ export async function handWork(worker, log = console) {
     if (first) await queuePayoutMail(tx, 'done', x.bookingId, { amount: Number(x.amount), bank: x.bank, bankCode: x.bankCode, last4: x.last4, abroad: x.foreignBank, ...(x.closed && { closed: true }) });
     return first;
   });
+  await again(() => worker`select pay.warn_openings()`);   // a number opened to transfer, and an hour with no word of what came of it: every admin, once (0157)
   if (Date.now() - cleared > HOUR) { cleared = Date.now(); await worker`select pay.clear_payout_accounts()`; }
   return n;
 }

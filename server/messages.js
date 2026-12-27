@@ -514,6 +514,9 @@ const payoutFacts = (p, en) => [[en ? 'Amount' : 'ยอดที่คืน', 
 const CLOSED_ASK = (en, amount, failed) => (en ? `${failed ? 'The bank did not accept our transfer, so your' : 'Your'} refund of ${amount} is still with us. Your account on our site is closed, so please contact our team through the help page. We will confirm who you are first, and never ask for a password or a code.`
   : `${failed ? 'ธนาคารไม่รับการโอน ' : ''}เงินคืน ${amount} ของคุณยังอยู่กับเรา บัญชีเว็บของคุณปิดไปแล้ว จึงขอให้ติดต่อทีมงานจากหน้าช่วยเหลือ เราจะยืนยันตัวคุณก่อน และไม่ขอรหัสผ่านหรือรหัสยืนยัน`);
 const payoutWay = (p, ctx, cta, en) => (p.closed ? { link: `${ctx.siteUrl}/#/help`, cta: en ? 'Contact our team' : 'ติดต่อทีมงาน' } : { link: payoutLink(p, ctx), cta });
+/** what had changed of a refund when its transfer was written down (pay.transfer_why, 0157) */
+const TRANSFER_WHY = { account_changed: ['ลูกค้าเปลี่ยนบัญชีแล้ว', 'the customer had changed the account'], said_failed: ['เคยบันทึกว่าโอนไม่สำเร็จ', 'it had been recorded as failed'], approval_lapsed: ['คำอนุมัติเลิกนับแล้ว', 'its approval no longer counted'],
+  disputed: ['ลูกค้าโต้แย้งกับธนาคาร', 'the customer disputed the payment'], refunded: ['คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', 'the provider had refunded it, or was doing so'], transferred: ['มีคนบันทึกว่าโอนไปแล้ว', 'a transfer had already been recorded'], cancelled: ['รายการถูกยกเลิกแล้ว', 'it had been called off'] };
 const payoutLink = (p, ctx) => `${ctx.siteUrl}/#/trips/${encodeURIComponent(p.ref)}`;
 const feeNews = (p, en) => {
   if (!p.fee?.paid) return null;
@@ -1460,16 +1463,19 @@ const TEMPLATES = {
         lines: [`${what}ที่บัญชีของ${own ? 'เจ้าของ' : ' admin'} (${p.who}) เมื่อ ${at}`, ...(p.from ? [own ? `เจ้าของอนุมัติเงินออกคนเดียวได้ตั้งแต่ ${when(p.from, 'th')} ระหว่างนี้ใช้ admin อื่น 2 คน` : `บัญชีนี้นับเป็น 1 ใน 2 คนที่อนุมัติเงินออกได้ตั้งแต่ ${when(p.from, 'th')}`] : []),
           `ถ้า${own ? 'เจ้าของ' : ` ${p.who} `}ไม่ได้ทำเอง ให้กดหยุดเงินออกในค่าตั้งค่ากลางทันที แล้วล้างวิธีเข้าของบัญชีนี้${own ? 'ที่เครื่องเซิร์ฟเวอร์' : 'ที่หน้าทีมงาน'}`] });
   },
-  /* a refund the team transfers, out of the ordinary (0148): written down as gone to an account the traveller had changed since, or an account given for one who closed theirs here.
-     what: old_account, entered · never the number */
+  /* a refund the team transfers, out of the ordinary (0148, 0157). Never the number · what: entered: an account given for one who closed theirs here · changed: written down though
+     something had changed since the number was opened (why) · opened_again: a second person has the number open · no_answer: opened an hour ago, and no word of what came of it */
   'email.staff_hand_transfer': (p, ctx) => {
-    const en = langOf(p) === 'en', at = when(p.at, en ? 'en' : 'th'), old = p.what === 'old_account';
-    return staffMail(p, ctx, en ? { subject: old ? `Refund ${p.ref}: transferred to the previous bank account` : `Refund ${p.ref}: ${p.by} added a bank account for the customer`, headline: old ? 'A refund went to the previous bank account' : 'A bank account was added for a customer',
-      lines: [old ? `${p.by} recorded that ${baht(p.amount)} for booking ${p.ref} was transferred on ${at} to the account the customer had before changing it.` : `${p.by} added a bank account for the refund of booking ${p.ref} on ${at}. The customer has closed their account on the site.`,
-        old ? `Note: ${p.reason}` : `How the customer was identified: ${p.reason}`, old ? 'Check the slip against the account that was approved.' : `${p.by} cannot be one of the two people who approve this transfer. If this is not right, do not approve it.`] }
-      : { subject: old ? `การคืนเงิน ${p.ref}: โอนเข้าบัญชีเดิมของลูกค้า` : `การคืนเงิน ${p.ref}: ${p.by} ใส่บัญชีแทนลูกค้า`, headline: old ? 'โอนคืนเข้าบัญชีเดิมของลูกค้า' : 'ใส่บัญชีรับเงินคืนแทนลูกค้า',
-        lines: [old ? `${p.by} บันทึกว่าโอน ${baht(p.amount)} ของการจอง ${p.ref} เมื่อ ${at} เข้าบัญชีที่ลูกค้าใช้ก่อนเปลี่ยน` : `${p.by} ใส่บัญชีรับเงินคืนของการจอง ${p.ref} เมื่อ ${at} เพราะลูกค้าปิดบัญชีเว็บไปแล้ว`,
-          old ? `หมายเหตุ: ${p.reason}` : `ยืนยันตัวลูกค้าโดย: ${p.reason}`, old ? 'ตรวจสลิปกับบัญชีที่อนุมัติไว้' : `${p.by} นับเป็น 1 ใน 2 คนที่อนุมัติรายการนี้ไม่ได้ ถ้าไม่ถูกต้อง อย่าอนุมัติ`] });
+    const en = langOf(p) === 'en', L = en ? 'en' : 'th', at = when(p.at, L), first = p.firstAt && when(p.firstAt, L), why = (p.why ?? []).map((k) => TRANSFER_WHY[k]?.[en ? 1 : 0]).filter(Boolean);
+    const say = { entered: en ? [`${p.by} added a bank account for the customer`, 'A bank account was added for a customer', [`${p.by} added a bank account for the refund of booking ${p.ref} on ${at}. The customer has closed their account on the site.`, `How the customer was identified: ${p.reason}`, `${p.by} cannot be one of the two people who approve this transfer. If this is not right, do not approve it.`]]
+        : [`${p.by} ใส่บัญชีแทนลูกค้า`, 'ใส่บัญชีรับเงินคืนแทนลูกค้า', [`${p.by} ใส่บัญชีรับเงินคืนของการจอง ${p.ref} เมื่อ ${at} เพราะลูกค้าปิดบัญชีเว็บไปแล้ว`, `ยืนยันตัวลูกค้าโดย: ${p.reason}`, `${p.by} นับเป็น 1 ใน 2 คนที่อนุมัติรายการนี้ไม่ได้ ถ้าไม่ถูกต้อง อย่าอนุมัติ`]],
+      changed: en ? ['a transfer was recorded after the refund had changed', 'A transfer was recorded after the refund had changed', [`${p.by} recorded that ${baht(p.amount)} for booking ${p.ref} was transferred on ${at}.`, `What had changed: ${why.join(' · ')}`, `Note: ${p.reason}`, p.twice ? `The customer may have ${baht(p.twice)} more than was owed. Check, and ask for it back on the transfers page.` : 'Check the slip against the account that was opened.']]
+        : ['บันทึกการโอนหลังรายการเปลี่ยนไป', 'บันทึกการโอนหลังรายการเปลี่ยนไป', [`${p.by} บันทึกว่าโอน ${baht(p.amount)} ของการจอง ${p.ref} เมื่อ ${at}`, `สิ่งที่เปลี่ยนไป: ${why.join(' · ')}`, `หมายเหตุ: ${p.reason}`, p.twice ? `ลูกค้าอาจได้เงินเกินที่ต้องคืน ${baht(p.twice)} ตรวจแล้วตามเงินคืนที่หน้าโอนคืนเอง` : 'ตรวจสลิปกับบัญชีที่เปิดไว้']],
+      opened_again: en ? ['two people have the account number open', 'Two people opened the same account number to transfer', [`${p.first} opened the account number for the refund of booking ${p.ref} on ${first} and has not said what came of it. ${p.by} opened it again on ${at}.`, 'Make sure that only one of them transfers it.']]
+        : ['มีคนเปิดเลขบัญชีไปโอนซ้ำ', 'เปิดเลขบัญชีเดียวกันไปโอน 2 คน', [`${p.first} เปิดเลขบัญชีของการคืนเงิน ${p.ref} เมื่อ ${first} และยังไม่บอกผล แล้ว ${p.by} เปิดอีกครั้งเมื่อ ${at}`, 'คุยกันให้แน่ใจว่าโอนแค่คนเดียว']],
+      no_answer: en ? ['was it transferred?', 'An account number was opened an hour ago, and nobody has said if it was transferred', [`${p.by || 'An admin'} opened the account number for the refund of booking ${p.ref}, ${baht(p.amount)}, on ${at}.`, 'On the transfers page, record that it was transferred, that it did not go through, or that it was not sent. Any admin can. Do not transfer it again before that.']]
+        : ['โอนไปแล้วหรือยัง', 'เปิดเลขบัญชีไปโอนครบ 1 ชั่วโมงแล้ว ยังไม่บอกผล', [`${p.by || 'admin'} เปิดเลขบัญชีของการคืนเงิน ${p.ref} ยอด ${baht(p.amount)} เมื่อ ${at}`, 'บอกผลที่หน้าโอนคืนเองว่าโอนแล้ว โอนไม่สำเร็จ หรือยังไม่ได้โอน admin คนไหนตอบก็ได้ ก่อนนั้นอย่าโอนซ้ำ']] }[p.what];
+    return staffMail(p, ctx, { subject: `${en ? 'Refund' : 'การคืนเงิน'} ${p.ref}: ${say[0]}`, headline: say[1], lines: say[2] });
   },
   /* one for all that was approved at once (0123): booking numbers and amounts, nothing of the travellers */
   'email.staff_approved_alone': (p, ctx) => {
