@@ -16,7 +16,7 @@ CREATE TRIGGER payout_accounts_1_guard BEFORE UPDATE ON pay.payout_accounts FOR 
 ALTER TABLE pay.hand_transfers DROP CONSTRAINT hand_transfers_confirmed_check,
   ADD CONSTRAINT hand_transfers_confirmed_check CHECK (confirmed <@ ARRAY['account_changed', 'account_refused', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled']);
 
-/* → { home, amount, closed } ให้เซิร์ฟเวอร์ส่งอีเมลขอบัญชีใหม่ในธุรกรรมเดียวกัน หรือ { answer: { account, by, at } } = มีคนเปิดเลขบัญชีนี้และยังไม่บอกผล */
+/* → { home, customer, amount, closed } ให้เซิร์ฟเวอร์ส่งอีเมลขอบัญชีใหม่ในธุรกรรมเดียวกัน หรือ { answer: { account, by, at } } = มีคนเปิดเลขบัญชีนี้และยังไม่บอกผล */
 CREATE FUNCTION pay.refuse_account(p_account uuid, p_why text, p_reason text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
@@ -36,7 +36,7 @@ BEGIN
   INSERT INTO sys.audit_log (actor_user_id, action, entity_type, entity_id, risk, after, reason, program_name)
   VALUES (app.user_id(), 'payment.payout_refused', 'pay.payout_accounts', a.id::text, 'risky', jsonb_build_object('booking', v_ref, 'amount', v_amount, 'refusedWhy', CASE p_why WHEN 'name' THEN 'name_mismatch' ELSE p_why END), trim(p_reason), 'api:admin');
   PERFORM sys.tell_admins('email.staff_hand_transfer', jsonb_build_object('what', 'refused', 'refusedWhy', p_why, 'ref', v_ref, 'amount', v_amount, 'by', sys.who(), 'reason', trim(p_reason), 'at', v_now));
-  RETURN jsonb_build_object('home', v_home, 'amount', v_amount, 'closed', (SELECT u.archived_at IS NOT NULL FROM booking.bookings b JOIN core.users u ON u.id = b.customer_id WHERE b.id = v_home));
+  RETURN jsonb_build_object('home', v_home, 'customer', a.user_id, 'amount', v_amount, 'closed', (SELECT u.archived_at IS NOT NULL FROM booking.bookings b JOIN core.users u ON u.id = b.customer_id WHERE b.id = v_home));
 END $$;
 COMMENT ON FUNCTION pay.refuse_account(uuid, text, text) IS 'admin ไม่รับบัญชีรับเงินคืนที่ใช้อยู่ ก่อนโอน แล้วขอบัญชีใหม่ (0166)';
 REVOKE ALL ON FUNCTION pay.refuse_account(uuid, text, text) FROM PUBLIC;

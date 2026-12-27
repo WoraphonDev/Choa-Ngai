@@ -250,12 +250,12 @@ export async function queueFeeChecking(tx, bookingId) {
     account: one was given, or changed: it says what to do if that was not them · done: transferred · failed: it did not go through, another account is needed.
     Never that it goes to their card or the way they paid, and of the number the last 4 alone */
 const PAYOUT_MAIL = { ask: 'email.booking_payout_ask', account: 'email.booking_payout_account', done: 'email.booking_payout_done', failed: 'email.booking_payout_failed', refused: 'email.booking_payout_refused' };
-export async function queuePayoutMail(tx, kind, bookingId, { bankCode = null, ...said }) {
+export async function queuePayoutMail(tx, kind, bookingId, { bankCode = null, ...said }, user = null) {
   const b = await inGuestsLanguage(tx, await bookingDetail(tx, tx`b.id = ${bookingId}`)), en = b.customerLanguage === 'en', ref = b.partOf?.ref ?? b.refNo;
   const more = { ...said, ...(bankCode && { bank: nameNow('bank', bankCode, en ? 'en' : 'th') }) };   // a Thai bank by its name in their language
   if (b.guest?.email) await tx`insert into sys.outbox (event_type, aggregate_type, aggregate_id, payload) values (${PAYOUT_MAIL[kind]}, 'booking.bookings', ${bookingId},
     ${tx.json({ to: b.guest.email, name: b.guest.firstName, lang: en ? 'en' : 'th', ref, ...more, shop: { name: shownName(b, en) } })})`;
-  if (!said.closed) await notifySelf(tx, `payout_${kind}`, { ...b, refNo: ref }, more);   // closed: their account here is gone, and only the email is left
+  if (!said.closed) await notifySelf(tx, `payout_${kind}`, { ...b, refNo: ref }, more, user);   // closed: their account here is gone, and only the email is left
 }
 
 /** the provider has sent the money back (pay/refunds.js): the traveller's email and bell, once, never the shop's. Sent, and not that they have it: their bank is not done */

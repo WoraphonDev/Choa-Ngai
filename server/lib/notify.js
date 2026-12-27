@@ -75,11 +75,11 @@ const SELF = {
   overbooked: (b, en) => (en ? { title: `${shopOf(b, en)} can't confirm your bike yet`, body: 'Cancel for free, or move to another shop with bikes free, from your booking' }
     : { title: `${shopOf(b)} ยังยืนยันรถให้ไม่ได้`, body: 'ยกเลิกฟรี หรือย้ายไปร้านอื่นที่มีรถว่างได้จากหน้าการจอง' }),
 };
-export async function notifySelf(tx, kind, b, extra = {}) {
+export async function notifySelf(tx, kind, b, extra = {}, user = null) {   // user: the traveller, when it is the team that does it
   const n = SELF[kind]?.(b, b.customerLanguage === 'en', extra);
   if (!n) return;
   await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
-           values (app.user_id(), 'booking', ${n.title}, ${n.body}, ${`#/trips/${b.refNo}`}, app.user_id())`;
+           values (coalesce(${user}::uuid, app.user_id()), 'booking', ${n.title}, ${n.body}, ${`#/trips/${b.refNo}`}, app.user_id())`;
 }
 
 /** does the customer of this shop's booking read English? Their account is hidden from the shop */

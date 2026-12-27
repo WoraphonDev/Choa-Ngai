@@ -127,7 +127,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
     const id = parse(uuid, c.req.param('id')), x = parse(z.object({ why: z.enum(['name', 'not_theirs', 'other']), reason }), await body(c));
     return as(db, c, async (tx) => {
       const [{ o }] = await tx`select pay.refuse_account(${id}, ${x.why}, ${x.reason}) as o`; if (o.answer) fail(409, 'answer_first', o.answer);
-      await queuePayoutMail(tx, 'refused', o.home, { amount: Number(o.amount), why: x.why, ...(o.closed && { closed: true }) });
+      await queuePayoutMail(tx, 'refused', o.home, { amount: Number(o.amount), why: x.why, ...(o.closed && { closed: true }) }, o.customer);
       return c.json({ account: id, status: 'refused' });
     });
   });

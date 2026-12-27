@@ -368,6 +368,7 @@
 .cn-p { color: var(--gk-ink-2); line-height: 1.75; margin: 0 0 10px; }
 .cn-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 .cn-warnline { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--gk-warn-text); font-size: var(--gk-fs-sm); }
+.cn-warnline a { color: inherit; text-decoration: underline; }
 .cn-warnline svg { width: 15px; height: 15px; flex: none; margin-top: 3px; }
 .cn-payout { display: grid; gap: 10px; justify-items: start; margin-bottom: 14px; } .cn-payout > * { margin: 0; }
 .cn-warnbox { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--gk-r-lg); background: var(--gk-warn-soft); color: var(--gk-warn-text); margin-bottom: 14px; }
