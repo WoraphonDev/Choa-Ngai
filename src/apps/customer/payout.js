@@ -21,7 +21,8 @@ export const payoutBox = (p) => {
   const ask = p.state === 'account', a = p.account, locked = !ask && p.lockedUntil && new Date(p.lockedUntil) > new Date();   // the team has the number open and is transferring
   return `<section class="gk-card cn-payout" data-payout="${p.state}">
     <h2 class="cn-h3">${ask ? T('ใส่บัญชีรับเงินคืน {amount}', { amount: bahtExact(p.amount) }) : T('ทีมงานจะโอนเงินคืน {amount}', { amount: bahtExact(p.amount) })}</h2>
-    ${ask && p.failed ? `<p class="cn-warnline">${icon('alert')}<span>${T('โอนเข้าบัญชีเดิมไม่สำเร็จ ตรวจรายละเอียดแล้วใส่อีกครั้ง หรือใส่บัญชีอื่น')}</span></p>` : ''}
+    ${ask && p.refused ? `<p class="cn-warnline" data-payoutrefused="${p.refused}">${icon('alert')}<span>${T('ใช้บัญชีที่ใส่ไว้ไม่ได้ ขอบัญชีใหม่')}${p.refused === 'name' ? ` · ${T('ชื่อบัญชีไม่ตรงกับชื่อผู้จอง')}` : p.refused === 'not_theirs' ? ` · ${T('มีคนแจ้งว่าคุณไม่ได้ใส่บัญชีนี้เอง ออกจากระบบอุปกรณ์อื่นและ{link}ก่อน', { link: `<a href="#/account/security">${T('ตรวจความปลอดภัยของบัญชีคุณ')}</a>` })}` : ''}</span></p>`
+    : ask && p.failed ? `<p class="cn-warnline">${icon('alert')}<span>${T('โอนเข้าบัญชีเดิมไม่สำเร็จ ตรวจรายละเอียดแล้วใส่อีกครั้ง หรือใส่บัญชีอื่น')}</span></p>` : ''}
     ${ask ? `<p>${T('ทีมงานจะโอนเข้าบัญชีธนาคารของคุณ ชื่อบัญชีต้องตรงกับชื่อผู้จอง')}</p>` : `<p>${ending(a)} · ${esc(a.name)}</p><p>${locked ? T('ทีมงานกำลังโอนเข้าบัญชีนี้ เปลี่ยนบัญชีได้หลัง {time} น. (เวลาไทย)', { time: dTime(p.lockedUntil) }) : p.state === 'transfer' ? T('ตรวจบัญชีแล้ว กำลังโอน') : T('ทีมงานกำลังตรวจบัญชี')}</p>`}
     ${handTime()}
     ${locked ? '' : C.btn(ask ? T('ใส่บัญชี') : T('เปลี่ยนบัญชี'), { variant: ask ? 'primary' : '', icon: ask ? 'plus' : 'edit', attrs: 'data-act="payout"' })}

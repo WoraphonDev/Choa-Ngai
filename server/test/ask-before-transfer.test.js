@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import sharp from 'sharp';
 import { ASKING } from '../admin/transfers.js';
 import { createBooks } from '../pay/books.js';
 import { planRefunds } from '../pay/refunds.js';
@@ -16,10 +15,10 @@ import { join } from 'node:path';
 import { SKIP, day } from './hold-world.js';
 import { refundWorld } from './refund-world.js';
 
-let R, w, mock, db, dir, a, b2, slip; const usual = { ...ASKING };
+let R, w, mock, db, dir, a, b2; const usual = { ...ASKING };
 before(async () => {
   if (SKIP) return; dir = mkdtempSync(join(tmpdir(), 'asked-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 2 }); ASKING.every = 20;
-  const admin = async () => { const u = await w.newUser('asked'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await admin(); b2 = await admin(); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
+  const admin = async () => { const u = await w.newUser('asked'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await admin(); b2 = await admin();
   await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`); await R.foreign(); await R.past((tx) => tx`update pay.book_runs set created_at = created_at - interval '1 day'`);
 });
 after(async () => { if (SKIP) return; Object.assign(ASKING, usual); await R.past((tx) => tx`update pay.fee_refund_sends set status = 'transferred', finished_at = clock_timestamp() where status = 'manual' and manual_at <> 'infinity'`); await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id])}`; await db.end(); await R.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -45,7 +44,7 @@ const by = async (b, amount) => { await R.pay.refund({ chargeId: b.chargeId, amo
 const books = (b) => w.owner`insert into pay.provider_transactions (provider, mode, transaction_id, type, gross_amount, fee_amount, vat_amount, net_amount, transaction_at) values ('beam', 'mock', ${b.chargeId}, 'PAYMENT', 12000, 0, 0, 12000, now() - interval '61 days')`;
 
 /** written down as transferred, with its slip */
-const done = async (b, over = {}) => { const s = await last(b), f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: s.id, amount: Number(s.amount) }], total: Number(s.amount), account: (await account(b)).id, bankRef: `T${randomUUID()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', ...over })); f.set('file', new File([slip], 'slip.png', { type: 'image/png' }));
+const done = async (b, over = {}) => { const s = await last(b), f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: s.id, amount: Number(s.amount) }], total: Number(s.amount), account: (await account(b)).id, bankRef: `T${randomUUID()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', ...over })); f.set('file', new File([await R.newSlip()], 'slip.png', { type: 'image/png' }));
   const x = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${a.token}` }, body: f }), text = await x.text(); return { status: x.status, text, json: JSON.parse(text) }; };
 /** a day's round of the books, to its end, and what it lets go after */
 const round = async () => { await R.past(async (tx) => { await tx`update pay.provider_transactions set seen_run_id = null, seen_pass = null`; await tx`update pay.book_runs set status = 'done', finished_at = coalesce(finished_at, clock_timestamp()) where status <> 'done'`; await tx`update pay.book_runs set day = day - 1000 - (select count(*) from pay.book_runs)::int where day > current_date - 900`; });

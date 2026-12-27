@@ -54,7 +54,8 @@ const ready = async (b, x) => { await given(b, x); await older(b); for (const u 
 let refs = 0; const newRef = () => `T${Date.now()}${++refs}`;
 /** the number is opened before anything is transferred to it (0165): the first time it is written down here, by the one who does */
 const openFirst = async (b, who) => { const x = await account(b); if (x && await state(b) === 'transfer' && !(await w.owner`select 1 from pay.hand_openings where account_id = ${x.id}`).length) await R.answering(() => adm(`/money/payout-accounts/${x.id}/open`, {}, who)); };
-const done = async (b, over = {}, who = a, file = slip) => {
+const done = async (b, over = {}, who = a, file = undefined) => {
+  if (file === undefined) file = await R.newSlip();
   await openFirst(b, who);
   const i = await item(b), f = new FormData(), { amount = i.amount, ...more } = over; f.set('data', JSON.stringify({ items: [{ send: i.id, amount }], total: amount, account: i.account, bankRef: newRef(), at: new Date().toISOString(), ...why, ...more })); if (file) f.set('file', new File([file], 'slip.png', { type: 'image/png' }));
   const res = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${who.token}` }, body: f }), text = await res.text(); return { status: res.status, text, json: JSON.parse(text) };

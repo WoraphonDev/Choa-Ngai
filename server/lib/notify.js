@@ -55,6 +55,9 @@ const SELF = {
     : { title: 'โอนเงินคืนให้คุณแล้ว', body: `${b.refNo} · ${baht(x.amount)} เข้า ${x.bank} ลงท้าย ${x.last4}` }),
   payout_failed: (b, en, x) => (en ? { title: 'The transfer did not go through', body: `${b.refNo} · Add another bank account so we can transfer ${baht(x.amount)}` }
     : { title: 'โอนเงินคืนไม่สำเร็จ', body: `${b.refNo} · ใส่บัญชีใหม่เพื่อให้ทีมงานโอนคืน ${baht(x.amount)}` }),
+  /* x.why: the kind of reason, never what the team typed (0166) */
+  payout_refused: (b, en, x) => (en ? { title: 'Add another bank account for your refund', body: `${b.refNo} · ${{ name: 'The account name does not match the name on the booking', not_theirs: 'We were told that you did not add this account. Check your account’s security' }[x.why] ?? 'We can’t use the account you gave'}` }
+    : { title: 'ขอบัญชีใหม่สำหรับเงินคืน', body: `${b.refNo} · ${{ name: 'ชื่อบัญชีไม่ตรงกับชื่อผู้จอง', not_theirs: 'มีคนแจ้งว่าคุณไม่ได้ใส่บัญชีนี้เอง ตรวจความปลอดภัยของบัญชีคุณ' }[x.why] ?? 'ใช้บัญชีที่ใส่ไว้ไม่ได้'}` }),
   confirmed: (b, en, x) => (x?.late ? (en ? { title: 'We received your payment. Your booking is confirmed', body: `${shopOf(b, en)} · ${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: 'ได้รับเงินแล้ว ยืนยันการจองให้คุณแล้ว', body: `${shopOf(b)} · ${bikes(b)} · รับรถ ${when(b.pickAt)}` }) : en ? { title: `${shopOf(b, en)} confirmed your booking`, body: `${bikes(b)} · Pick-up ${when(b.pickAt, en)}` }
     : { title: `${shopOf(b)} ยืนยันการจองของคุณแล้ว`, body: `${bikes(b)} · รับรถ ${when(b.pickAt)}` }),
@@ -73,11 +76,11 @@ const SELF = {
   overbooked: (b, en) => (en ? { title: `${shopOf(b, en)} can't confirm your bike yet`, body: 'Cancel for free, or move to another shop with bikes free, from your booking' }
     : { title: `${shopOf(b)} ยังยืนยันรถให้ไม่ได้`, body: 'ยกเลิกฟรี หรือย้ายไปร้านอื่นที่มีรถว่างได้จากหน้าการจอง' }),
 };
-export async function notifySelf(tx, kind, b, extra = {}) {
+export async function notifySelf(tx, kind, b, extra = {}, user = null) {   // user: the traveller, when it is the team that does it
   const n = SELF[kind]?.(b, b.customerLanguage === 'en', extra);
   if (!n) return;
   await tx`insert into core.notifications (user_id, kind, title, body, link, created_by)
-           values (app.user_id(), 'booking', ${n.title}, ${n.body}, ${`#/trips/${b.refNo}`}, app.user_id())`;
+           values (coalesce(${user}::uuid, app.user_id()), 'booking', ${n.title}, ${n.body}, ${`#/trips/${b.refNo}`}, app.user_id())`;
 }
 
 /** does the customer of this shop's booking read English? Their account is hidden from the shop */
