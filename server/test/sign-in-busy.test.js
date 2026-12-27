@@ -19,7 +19,8 @@ after(async () => { globalThis.fetch = real; await B?.close(); await auth?.close
 const held = async (lock, fn) => { let go, has; const gate = new Promise((ok) => { go = ok; }), got = new Promise((ok) => { has = ok; }); const over = w.owner.begin(async (tx) => { await lock(tx); has(); await gate; }); await got; try { return await fn(); } finally { go(); await over; } };
 const table = (name) => (tx) => tx`lock table ${tx.unsafe(name)} in access exclusive mode`, theirSession = (who) => (tx) => tx`select 1 from auth.session where "userId" = ${who.id} for update`;
 const isBusy = (r) => { assert.deepEqual([r.status, r.json?.error], [503, 'busy'], r.text); }, sessions = async (who) => (await w.owner`select count(*)::int as n from auth.session where "userId" = ${who.id}`)[0].n;
-const person = async (role) => { const u = await w.newUser(`busy${++n}`); if (role) { await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, ${role})`; await w.owner`update core.platform_staff set sign_in_ready_at = now() where user_id = ${u.id}`; } return u; };
+const person = async () => { const u = await w.newUser(`busy${++n}`); await w.owner`delete from auth.session where "userId" = ${u.id}`; return u; };   // signed in nowhere yet
+const onTheTeam = async (u) => { await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.owner`update core.platform_staff set sign_in_ready_at = now() where user_id = ${u.id}`; };
 /** on the customer site: an app, and its backup codes */
 const withApp = async (who) => { const b = B.browser(SITE); assert.equal((await B.byCode(b, who)).status, 200); return { ...await B.setApp(b), browser: b }; };
 const number = (secret) => createOTP(secret, { digits: 6, period: 30 }).totp(), later = (who) => w.owner`update auth."twoFactor" set "lastUsedStep" = null where "userId" = ${who.id}`;
@@ -38,7 +39,7 @@ T('signing out ends this session alone, and what comes after it being held takes
 
 /* ---------- a backup code signs in, and nothing else ---------- */
 T('a backup code from a session: refused and not used, however they signed in and on whichever site; the step after the code, and the box that asks who you are, take it', async () => {
-  const who = await person('admin'), a = await withApp(who), key = await B.addKey(await B.byApp(who, a, SITE)); await later(who);
+  const who = await person(), a = await withApp(who), key = await B.addKey(await B.byApp(who, a, SITE)); await onTheTeam(who); await later(who);
   const left = async () => { const b = B.browser(SITE); await B.byCode(b, who); return b; };
   for (const at of [SITE, ADMIN]) for (const b of [await B.byKey(key, at), await B.byApp(who, a, at), a.browser]) { const r = await b.post('/auth/two-factor/verify-backup-code', { code: a.codes[0] }); assert.deepEqual([r.status, r.code], [400, 'BACKUP_CODE_SIGNS_IN'], r.text); await later(who); }
   const box = await B.byKey(key, SITE); assert.equal((await B.byCode(box, who)).json.twoFactorRedirect, true); const r = await box.post('/auth/two-factor/verify-backup-code', { code: a.codes[0] }); assert.equal(r.status, 200, `it was not used: ${r.text}`); assert.equal(await B.method(who), 'backup_code'); assert.equal((await box.call('/auth/get-session')).json.user.id, who.id);
