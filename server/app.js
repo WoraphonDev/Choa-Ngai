@@ -23,6 +23,7 @@ import { pageTemplate, seoRoutes } from './seo.js';
 import { ratesRoutes } from './rates.js';
 import { contentType, storageFromEnv, SAFE_KEY } from './lib/storage.js';
 import { ownOrigins, sameOrigin, securityHeaders, sizeLimit } from './lib/guard.js';
+import { siteKind } from './lib/site-kind.js';
 import { mountSites, siteOf } from './lib/partner-site.js';
 import { mountShopSignIn } from './lib/shop-sign-in.js';
 import { mountShopDevices } from './lib/shop-devices.js';
@@ -35,11 +36,11 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
   pay = null, money = null, pretend = null,   // the payment provider and what is done about its payments with nobody waiting (server/pay/) · pretend: the pretend provider's own pages, on a developer's machine
   env = process.env, stripeFetch, origins = ownOrigins({ siteUrl, env }) }) {
   const app = new Hono();
-  const production = env.NODE_ENV === 'production', partnerUrl = partner?.origin;
+  const production = env.NODE_ENV === 'production', partnerUrl = partner?.origin, trial = siteKind(env) === 'trial';
   if (partner && !partnerAuth) throw new Error('the shop site needs its own Better Auth (createAuth forShops)');
   const authOf = (c) => (siteOf(c, partner) === 'partner' ? partnerAuth : auth);
   /* headers on every answer, and changes signed in by cookie only from our own pages (lib/guard.js) */
-  app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || '') }));
+  app.use('*', securityHeaders({ hsts: production && /^https:/.test(siteUrl || ''), hidden: trial }));
   /* for the container's health check and uptime monitors (deploy/docker-compose.yml): up, and the database answers */
   app.get('/api/health', async (c) => { try { await sql`select 1`; return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); } });
   app.use('/api/*', sizeLimit());   // 256 kB, sign-in endpoints included; 20 MB on the routes that take a file (lib/guard.js, FIX-13)
@@ -95,7 +96,7 @@ export function createApp({ sql, worker = null, pms = null, auth, devLogin = fal
       'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" });
   });
   /* the pages search engines read: /, /th|en, /th|en/rent/<city>, /th|en/shop/<shop>, /sitemap.xml, /robots.txt (seo.js) */
-  app.route('/', seoRoutes(sql, { siteUrl, partnerUrl, template, storage, log }));
+  app.route('/', seoRoutes(sql, { siteUrl, partnerUrl, template, storage, log, trial }));
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.onError(answerTrouble(log));

@@ -15,9 +15,9 @@ import { checkSiteKind, siteKind } from './site-kind.js';
    names in REAL take money, and there is none yet: put one there the day it may. No name, one that may not run here, or one whose
    settings are wrong (pay/provider.js): null, and nothing can be booked. real: for the tests, which must know what happens on that day */
 const REAL = [];
-/** Beam's trial system (Playground), where no money is real: on a developer's machine alone (scripts/beam-playground). Not on one set up as the site, a trial one included,
-    and never with BEAM_MODE=live */
-const onTrial = (name, env) => name === 'beam' && String(env.BEAM_MODE || '').trim() === 'playground' && siteKind(env) === 'dev';
+/** Beam's trial system (Playground), where no money is real: on a trial machine (SITE_KIND=trial) and on a developer's (scripts/beam-playground). Never on
+    the real site, and never with BEAM_MODE=live */
+const onTrial = (name, env) => name === 'beam' && String(env.BEAM_MODE || '').trim() === 'playground' && ['trial', 'dev'].includes(siteKind(env));
 /** a machine set up as the one real customers use, a trial one included (lib/site-kind.js): nothing is pretended there */
 export const realSite = (env = process.env) => siteKind(env) !== 'dev';
 export function feeProvider(env = process.env, real = REAL) {
