@@ -358,6 +358,7 @@ docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.loc
 **3. สร้าง Tunnel และตั้ง Cloudflare Access ให้คลุมทั้งสามเว็บ**
 1. สร้าง tunnel ใหม่ตามข้อ 3.1 ตั้งชื่อให้รู้ว่าเป็นเครื่องทดลอง **ห้ามใช้ tunnel หรือ token ของเครื่องจริง** ใส่ token ใน `deploy/.env` ของเครื่องทดลอง ยังไม่ต้องเพิ่มโดเมน
 2. Zero Trust › Access controls › Policies สร้าง policy ใหม่แบบ **Allow** ใส่อีเมลของคนที่จะเข้ามาลอง (วิธีเดียวกับข้อ 3.2)
+   - **ถ้ายังไม่เคยตั้ง Zero Trust ให้ทำข้อ 3.2 ข้อย่อย 1 และ 2 ก่อน** (ชื่อทีม แผน Free และ One-time PIN) ไม่มี One-time PIN แล้วคนที่ถูกเชิญต้องมีบัญชี Cloudflare จึงเข้าได้
 3. สร้าง application ตัวที่ 1 (**Self-hosted and private**): **Add public hostname** ใส่ `test` · ช่อง path ปล่อยว่าง · เลือก policy จากข้อ 2 · **Create**
 4. สร้าง application ตัวที่ 2 แบบเดียวกัน ใส่ 2 ชื่อ คือ `test-partner` และ `test-admin` ตัวนี้ไม่มีข้อยกเว้น
 5. กลับไปที่ application ตัวที่ 1 › **Edit** › Destinations › Public path overrides › **Manage public paths** เพิ่ม 2 ที่อยู่นี้เท่านั้น แล้ว **Apply** › **Save** **ห้ามใส่ `*`**
@@ -396,7 +397,9 @@ docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.loc
 
 **กุญแจทุกตัวอยู่ในไฟล์นี้บนเครื่องทดลองเท่านั้น** ห้ามใส่ใน repo ส่งทางแชต หรือให้ใครพิมพ์แทน
 
-จากนั้นเพิ่มโดเมนใน Tunnel ตามข้อ 3.3 ทั้ง 3 ชื่อ (Service URL เป็น `http://web:80`)
+จากนั้นตั้งค่าโดเมนตามข้อ 3.4 ถ้าโดเมนนี้ยังไม่เคยตั้ง โดยเฉพาะ**อย่าเปิด Bot Fight Mode** เพราะการแจ้งผลจ่ายเงินของ Beam จะเข้าไม่ได้
+
+แล้วเพิ่มโดเมนใน Tunnel ตามข้อ 3.3 ทั้ง 3 ชื่อ (Service URL เป็น `http://web:80`)
 
 **6. เริ่มระบบ**
 ```bash
@@ -406,6 +409,8 @@ docker compose run --rm --no-deps api node scripts/check-production-config.mjs -
 docker compose run --rm --no-deps admin node scripts/check-production-config.mjs --service=admin
 docker compose up -d
 ./trial-data.sh             # ใส่ร้าน รถ ทริป และการจองสมมติ ทำได้ครั้งเดียวตอนยังไม่มีร้าน
+./launch-commission.sh            # ซ้อม: ดูว่าร้านตัวอย่างจะเปลี่ยนจากค่าคอม 12% และ 15% เป็น 0% อย่างไร ยังไม่บันทึก
+./launch-commission.sh --apply    # ทำจริง เหมือนที่จะสั่งในวันเปิดใช้จริง
 ```
 ถ้า `api` เริ่มแล้วหยุดซ้ำ ดูว่าขาดอะไรที่ `docker compose logs --tail=20 api`
 
