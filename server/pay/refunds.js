@@ -70,7 +70,8 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     await tellTeam(tx, { ...about(s), action: 'payment.disputed', reason: 'ลูกค้าโต้แย้งรายการนี้กับธนาคาร ระบบหยุดคืนก้อนนี้เพื่อไม่ให้จ่ายสองต่อ ต้องให้คนตัดสิน' });
   });
 
-  /** the provider has no such payment: money that never came in is not given back. It goes on by itself when the day's books find it (0128) */
+  /** the provider has no such payment: money that never came in is not given back. It goes on by itself when the day's books find it (0128); an admin
+      may close it meanwhile, and it is opened again when the payment is found, by the books or by a message (0152) */
   const never = (s) => begin(async (tx) => {
     const { s: now } = await locked(tx, s.id); if (FINAL.includes(now.status)) return;
     await tx`update pay.fee_refund_sends set stop_reason = 'not_received' where id = ${s.id}`;
@@ -230,7 +231,8 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
       for (const x of rows) if (MONEY_BACK.includes(x.type)) await of(x.transactionId); else if (!['PAYMENT', 'CHARGEBACK'].includes(x.type)) odd++;
       for (const x of await worker`select provider_refund_id as id from pay.fee_refund_sends where fee_charge_id = ${c.id} and provider_refund_id is not null`) await of(x.id);   // the list has only what is done: those on their way are asked for by their numbers
       if (itself && ['sending', 'unknown'].includes(s.status) && (s.stopReason === 'disputed' || s.stopReason === null && s.status === 'sending')) await record(s.id, itself);   // it had gone back, and we had not heard
-      return end('done', { disputes: rows.filter((x) => x.type === 'CHARGEBACK' && ofThis(c, x)).map((x) => ({ mark: markOf(x), at: x.at.toISOString(), amount: Number(x.gross) })), refunds: [...refunds.values()], unread: odd, seen });
+      const there = seen || await cameIn(pay, c.chargeId);   // by its own number: the list may be late, or never have it
+      return end('done', { disputes: rows.filter((x) => x.type === 'CHARGEBACK' && ofThis(c, x)).map((x) => ({ mark: markOf(x), at: x.at.toISOString(), amount: Number(x.gross) })), refunds: [...refunds.values()], unread: odd, seen, there });
     } catch (e) { return end('no_answer', null, codeOf(e).toLowerCase().replace(/[^a-z_]/g, '_').slice(0, 40)); }
   }
 
