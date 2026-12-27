@@ -76,6 +76,8 @@ export const refundLine = (r) => [
   r.hand ? T('ทีมงานจะโอนคืน {amount} เข้าบัญชีที่คุณใส่', { amount: bahtExact(r.hand) }) : '', r.handed ? T('โอนเงินคืน {amount} เข้าบัญชีของคุณแล้ว', { amount: bahtExact(r.handed) }) : '',
   r.pretend ? T('คืนค่าจอง {amount} (จำลอง ไม่มีเงินจริง)', { amount: bahtExact(r.pretend) }) : '',
 ].filter(Boolean).join(' · ');
+/** the team gave some of it back though the rules did not ask for it (0153): how much, and where it is. g: { amount, sent, going, held, hand, handed } */
+export const givenSays = (g) => `${T('ตามเงื่อนไขค่าจองนี้ไม่คืน แต่ทีมงานคืนให้ {amount}', { amount: `<b>${bahtExact(g.amount)}</b>` })} · ${refundLine(g)}`;
 /** before they press: where it is paid and with what */
 export const howLine = () => `<p class="cn-muted" data-how><span>${T('จ่ายด้วยบัตรหรือพร้อมเพย์ บนหน้าของผู้ให้บริการชำระเงิน')}</span> <span>${T('เสร็จแล้วกลับมาที่เว็บนี้')}</span></p>`;
 export const offLine = (linked) => `<div class="cn-warnbox" role="status" data-payoff>${icon('info')}<span>${T('ตอนนี้รับชำระค่าจองไม่ได้ชั่วคราว ลองใหม่ภายหลัง')}${linked ? `${LANG === 'en' ? '.' : ''} ${T('ถ้าคุณจ่ายไปแล้วไม่ต้องจ่ายซ้ำ เราจะตรวจให้')}` : ''}</span></div>`;

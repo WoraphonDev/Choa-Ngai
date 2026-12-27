@@ -533,10 +533,10 @@ const refundSaid = (amount, pretend, en) => `${baht(amount)} ${pretend ? (en ? '
 /** the difference of new dates: to the card, and by the team where that payment is too old for it */
 const partSaid = ({ amount, hand = 0 }, en) => [amount > hand && (en ? `We are refunding the ${baht(amount - hand)} difference to the card you paid with` : `เรากำลังคืนส่วนต่าง ${baht(amount - hand)} เข้าบัตรที่คุณจ่าย`),
   hand > 0 && (en ? `Our team will transfer ${baht(hand)} to the bank account you give on your booking page` : `ทีมงานจะโอนคืน ${baht(hand)} เข้าบัญชีที่คุณใส่ในหน้าการจอง`)].filter(Boolean).join(' · ');
-const waysSaid = (amount, { hand = 0, pretend = 0 } = {}, en) => [amount > hand + pretend && refundSaid(amount - hand - pretend, false, en),
+const waysSaid = (amount, { hand = 0, pretend = 0, back = 0 } = {}, en) => [back > 0 && `${baht(back)} ${en ? '(already refunded)' : '(คืนไปแล้ว)'}`, amount > hand + pretend + back && refundSaid(amount - hand - pretend - back, false, en),
   hand > 0 && (en ? `${baht(hand)} (our team transfers it to the bank account you give on your booking page)` : `${baht(hand)} (ทีมงานโอนเข้าบัญชีที่คุณใส่ในหน้าการจอง)`), pretend > 0 && refundSaid(pretend, true, en)].filter(Boolean).join(' · ');
 /** when they have it, for the ways there are */
-const timeOf = (amount, { hand = 0, pretend = 0 } = {}, en, time = REFUND_TIME) => [amount > hand + pretend && time[en ? 'en' : 'th'], hand > 0 && HAND_REFUND_TIME[en ? 'en' : 'th']].filter(Boolean).join(' · ');
+const timeOf = (amount, { hand = 0, pretend = 0, back = 0 } = {}, en, time = REFUND_TIME) => [amount > hand + pretend + back && time[en ? 'en' : 'th'], hand > 0 && HAND_REFUND_TIME[en ? 'en' : 'th']].filter(Boolean).join(' · ');
 const payoutFacts = (p, en) => [[en ? 'Amount' : 'ยอดที่คืน', p.amount && baht(p.amount)], [en ? 'Account' : 'บัญชี', p.last4 && (en ? `${p.bank}, ending ${p.last4}` : `${p.bank} ลงท้าย ${p.last4}`)], [en ? 'Booking number' : 'หมายเลขการจอง', p.ref], [en ? 'Shop' : 'ร้าน', p.shop.name]].filter(([, v]) => v);
 /* closed: their account here is gone, so they reach the team and not the booking's page */
 const CLOSED_ASK = (en, amount, failed) => (en ? `${failed ? 'The bank did not accept our transfer, so your' : 'Your'} refund of ${amount} is still with us. Your account on our site is closed, so please contact our team through the help page. We will confirm who you are first, and never ask for a password or a code.`
