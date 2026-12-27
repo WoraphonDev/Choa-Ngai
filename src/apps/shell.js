@@ -17,11 +17,12 @@ import { setLocale } from '@gecko-ui-kit/motion';
 import th from '@gecko-ui-kit/components/locales/th.js';
 import thOverlays from '@gecko-ui-kit/overlays/locales/th.js';
 import thShell from '@gecko-ui-kit/shell/locales/th.js';
-import { dropdowns, popover } from '@gecko-ui-kit/overlays';
+import { dropdowns, popover, toast } from '@gecko-ui-kit/overlays';
 import * as C from '@gecko-ui-kit/components';
 import { flag } from '../flags.js';
 import { store } from '../store.js';
 import { askLogin, addPasskey } from '../login.js';
+import { signOutOf } from '../sign-out.js';
 import { BRAND } from '../ui.js';
 import { config } from '../remote.js';
 import { PARTNER } from '../app-id.js';
@@ -64,6 +65,7 @@ export const goElsewhere = (to) => ({
   mount: () => { location.assign(typeof to === 'function' ? to() : to); },
 });
 
+export const signOut = () => signOutOf(store, { say: () => toast(T('ยังออกจากระบบไม่สำเร็จ คุณยังเข้าสู่ระบบอยู่ ลองอีกครั้ง'), { warn: true }), go: () => { location.hash = ''; location.reload(); } });
 /** The signed-in person's corner: name, role, and the account menu (with what this app adds). */
 export function account({ role, extra = [] }) {
   if (!store.remote) return { name: T('ผู้ใช้ทดลอง'), role: role(null), tone: 'teal', menu: [...extra, { icon: 'refresh', label: T('รีเซ็ตข้อมูลตัวอย่าง'), run: () => { store.reset(); location.reload(); } }] };
@@ -72,7 +74,7 @@ export function account({ role, extra = [] }) {
   return { name: me.user.displayName, role: role(me), tone: 'teal',
     menu: [...extra, PARTNER && config.partnerUrl ? { icon: 'key', label: T('การเข้าสู่ระบบ'), run: () => { location.hash = '#/sign-in'; } }   // the shop site's own ways in (partner-sign-in.js)
       : { icon: 'key', label: T('เพิ่ม passkey ให้บัญชีนี้'), run: () => addPasskey() },
-      { icon: 'close', label: T('ออกจากระบบ'), run: async () => { await store.logout(); location.hash = ''; location.reload(); } }] };
+      { icon: 'close', label: T('ออกจากระบบ'), run: signOut }] };
 }
 
 /** The language button for the top bar (the flag) and its list, the same look as the customer site's (there it sits next

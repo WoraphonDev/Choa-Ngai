@@ -1215,7 +1215,8 @@ if (REMOTE) {
       return me;
     },
     login: async (email) => { await api('/auth/dev/sign-in', { method: 'POST', body: { email } }); return store.signedIn(); },   // sample accounts, DEV_LOGIN only
-    logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} }).catch(() => {}); forgetPins(); me = null; R.avail.clear(); await sync(); },
+    logout: async () => { await api('/auth/sign-out', { method: 'POST', body: {} });   // not ended there: thrown, and nothing here changes (sign-out.js)
+      forgetPins(); me = null; R.avail.clear(); await sync().catch(() => {}); },
   });
   liveQuote = store.planQuote;
   await sync();
