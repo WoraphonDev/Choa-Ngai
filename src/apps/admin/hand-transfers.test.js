@@ -21,6 +21,7 @@ const PAGE = `
     both: await both({ opened: two, why: ['refunded'] }), known: await both({ opened: two, seen: [two[1], { ...two[0], mine: false, others: [] }] }), more: await both({ opened: two, seen: [by('นภา')] }), again: await both({ opened: two, seen: two.map((o) => ({ ...o, at: '2026-12-01T03:06:00Z' })) }), later: await both({ opened: [by('นภา')], why: ['refunded'], later: two }), no: await both({ opened: two, ask: () => null }), unsure: await both({ opened: two, why: ['refunded'], sure: () => null }),
     other: await sendAsked(async () => { throw { code: 'items_changed' }; }, { ask: () => 1, sure: () => 1 }).catch((e) => e.code),
     ready: one(), mine: one({ account: acc('a1', { opened: { ...by('ฉัน', { mine: true }), others: [by('นภา')] } }) }), theirs: one({ account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }), old: one({ account: acc('a2'), before: { ...acc('a1', { last4: '9999' }), opened: { ...by('นภา'), others: [] } } }),
+    oldWait: one({ state: 'wait', account: acc('a2'), before: { ...acc('a1'), opened: { ...by('นภา'), others: [] } } }), oldMine: one({ account: acc('a2'), before: { ...acc('a1'), opened: { ...by('ฉัน', { mine: true }), others: [] } } }),
     entered: one({ state: 'approve', account: acc('a1', { mayApprove: false, enteredBy: 'ฉัน', enteredReason: 'โทรคุยแล้ว' }) }), approve: one({ state: 'approve' }), off: one({ canWithdraw: true }), offOpen: one({ canWithdraw: true, account: acc('a1', { opened: { ...by('นภา'), others: [] } }) }),
     said1: ['done', 'failed', 'not-sent'].map((k) => [askedSay(k, [by('นภา')]), askedSay(k, two)]), since: [one(), one({ since: null })], back: saidHTML({ ...row('s1', { outcome: 'sent', endedBy: 'นภา', endedAt: T, reason: 'โอนแล้ว', state: 'account', bounced: { at: T, reason: 'ธนาคารคืนเงิน' } }), key: 'k' }),
     reasons: together([x('s1', { because: 'cancelled' }), x('s2', { because: 'dates_lower' }), x('s3', { because: 'cancelled' })]).map((g) => groupHTML(g, d)).join(''),
@@ -45,9 +46,14 @@ test('outside the rules: may be called off, but not while its number is open', (
 test('those with no word yet: one card for an account, each refund and each person once', () => {
   assert.deepEqual(at.waits.map((g) => [g.sends, g.who]), [[['s1', 's2'], ['ฉัน', 'นภา']], [['s3'], ['นภา']]]); assert.match(text(at.waits[0].html), /฿50 2 รายการ/); for (const g of at.waits) assert.deepEqual(presses(g.html), ANSWERS);
 });
-test('every state has words of its own; given back by the provider, or on its way: not to be transferred again', () => {
-  const words = Object.values(at.states).map((h) => text(h).match(/^฿30 (.+?) 1234\.567\.890/)[1]); assert.equal(new Set(words).size, words.length); assert.ok(!words.includes('ต้องให้คนตรวจ'));
+test('somebody has its number open: said as that, whatever its own step, and never as waiting to be transferred; what the provider gives back, what is stopped or over keeps its own words', () => {
+  const words = Object.fromEntries(Object.entries(at.states).map(([k, h]) => [k, text(h).match(/^฿30 (.+?) 1234\.567\.890/)[1]])), OPEN = 'มีคนเปิดเลขไปโอน รอบอกผล', way = ['account', 'wait', 'approve', 'transfer'], rest = Object.entries(words).filter(([k]) => !way.includes(k)).map(([, w]) => w);
+  for (const k of way) assert.equal(words[k], OPEN, k); assert.equal(new Set(rest).size, rest.length); assert.ok(![OPEN, 'ต้องให้คนตรวจ'].some((w) => rest.includes(w)));
+  for (const h of [at.theirs, at.mine, at.old, at.oldWait]) { assert.match(h, new RegExp(`gk-tag--warn[^>]*><i></i>${OPEN}`)); assert.doesNotMatch(text(h), /รอโอน/); } assert.match(text(at.ready), /อนุมัติครบแล้ว รอโอน/);
   for (const [k, h] of Object.entries(at.states)) assert.equal(/อย่าโอนอีก/.test(h), ['refunded', 'refunding'].includes(k), k);
+});
+test('for a transfer of another none of the three answers stands out; for one’s own, that it was transferred does', () => {
+  const orange = (h) => [...h.matchAll(/<button[^>]*gk-btn--primary[^>]*data-hand="([a-z-]+)"/g)].map((m) => m[1]); for (const h of [at.theirs, at.old, at.waits[1].html]) assert.deepEqual(orange(h), []); assert.deepEqual(orange(at.mine), ['done']); assert.deepEqual(orange(at.waits[0].html), ['done']); assert.deepEqual(orange(at.oldMine), ['done']);
 });
 test('answered: what was said, by whom, and it may still be written down as transferred', () => { for (const [k, w] of [['sent', 'โอนแล้ว'], ['failed', 'โอนไม่สำเร็จ'], ['not_sent', 'ยังไม่ได้โอน']]) { assert.ok(text(at.said[k]).startsWith(`฿30 ${w}`), k); assert.match(text(at.said[k]), /นภา บอกผล: ธนาคารไม่รับ/); assert.deepEqual(presses(at.said[k]), k === 'sent' ? [] : ['done']); } });
 test('answering for others: asked for whom, and what has changed asked too; what was said yes to is sent with the rest', () => {
@@ -60,5 +66,5 @@ test('somebody else has it open by then: asked again for all of them, before it 
 });
 test('closed without a yes: nothing more is sent; any other refusal is passed on', () => { assert.deepEqual([at.no.r, at.no.log.filter((l) => l.sent).length], [null, 1]); assert.deepEqual([at.unsure.r, at.unsure.log.filter((l) => l.sent).length], [null, 2]); assert.equal(at.other, 'items_changed'); });
 test('transferred, and its money came back: not shown as transferred alone, with when and why', () => { const t = text(at.back); assert.match(t, /^฿30 โอนแล้ว เงินเด้งกลับ .*เงินเด้งกลับเมื่อ .*: ธนาคารคืนเงิน/); assert.doesNotMatch(at.back, /gk-tag--good/); assert.match(at.said.sent, /gk-tag--good/); assert.doesNotMatch(text(at.said.sent), /เด้งกลับ/); });
-test('what is ticked is of one, or of all who have it open', () => assert.deepEqual(at.said1, [['ถามแล้วว่าเป็นคนโอนรายการนี้', 'ถามครบทุกคนแล้ว มีคนโอนรายการนี้ไปแล้ว'], ['ถามแล้วว่าโอนไม่สำเร็จ', 'ถามครบทุกคนแล้วว่าโอนไม่สำเร็จ'], ['ถามแล้วว่ายังไม่ได้โอน', 'ถามครบทุกคนแล้วว่ายังไม่ได้โอน']]));
+test('what is ticked is of one, or of all who have it open', () => assert.deepEqual(at.said1, [['ถามแล้ว เขาโอนรายการนี้ไปแล้ว', 'ถามครบทุกคนแล้ว มีคนโอนรายการนี้ไปแล้ว'], ['ถามแล้ว เขาโอนไม่สำเร็จ', 'ถามครบทุกคนแล้วว่าโอนไม่สำเร็จ'], ['ถามแล้ว เขายังไม่ได้โอน', 'ถามครบทุกคนแล้วว่ายังไม่ได้โอน']]));
 test('when it was moved here is said only when it is known', () => { assert.match(text(at.since[0]), /ย้ายมาเมื่อ/); assert.doesNotMatch(text(at.since[1]), /ย้ายมาเมื่อ|—/); });

@@ -329,3 +329,8 @@ T('answered as transferred, and the money of that transfer came back: said besid
   await ready(b, { ...KBANK, number: '5555555555' }); const j = await item(b); assert.equal((await adm(`/money/payout-accounts/${j.account}/open`)).status, 200); assert.equal((await done(b)).status, 200); const all = await rows(); assert.deepEqual(all.map((y) => [y.account.last4, !!y.bounced]).sort(), [['5555', false], ['6578', true]]);
   const c = await owed(); await ready(c); const k = await item(c); assert.equal((await adm(`/money/payout-accounts/${k.account}/open`)).status, 200); assert.equal((await adm(`/money/payout-accounts/${k.account}/not-sent`)).status, 200); assert.equal((await list('?opened=1')).find((y) => y.ref === c.ref).bounced, null);
 });
+T('every opening: those with no word yet first, the longest first; then those answered, the latest answer first, whenever they were opened', async () => {
+  const x = [], opens = async (b) => adm(`/money/payout-accounts/${(await account(b)).id}/open`), no = async (b) => adm(`/money/payout-accounts/${(await account(b)).id}/not-sent`); for (let i = 0; i < 4; i++) { const b = await owed(); await ready(b); assert.equal((await opens(b)).status, 200); x.push(b); }
+  for (const i of [2, 0]) assert.equal((await no(x[i])).status, 200); const refs = x.map((b) => b.ref), all = await list('?opened=1'), at0 = (l) => l.filter((r) => refs.includes(r.ref)).map((r) => refs.indexOf(r.ref)); assert.deepEqual(at0(all), [1, 3, 0, 2]);
+  const said = all.filter((r) => r.outcome).map((r) => +new Date(r.endedAt)); assert.deepEqual(said, [...said].sort((a1, b1) => b1 - a1)); assert.ok(all.findIndex((r) => r.outcome) >= all.filter((r) => !r.outcome).length); for (const i of [1, 3]) await no(x[i]);
+});

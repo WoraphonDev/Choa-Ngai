@@ -3123,6 +3123,7 @@ html.cn-topnav .gk-top .gk-search > span, html.cn-topnav .gk-top .gk-search kbd 
 .cn-mny__ways { display: grid; gap: 12px; margin-top: 12px; }
 .cn-mny__way { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border: 1px solid var(--gk-line); border-radius: var(--gk-r-lg); }
 .cn-mny__way .cn-warnbox { margin: 0; }
+[role="dialog"] :is(.cn-kv, .cn-mny__anew, .cn-mny__why) + .cn-warnbox { margin-top: 12px; }
 .cn-mny__more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0; }
 .cn-mny__more p { margin: 0; }
 .cn-mny__form { margin-top: 12px; display: grid; gap: 12px; }
