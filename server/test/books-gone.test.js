@@ -33,7 +33,7 @@ const whole = async () => { const r = await round(); assert.equal(r.unread, 0); 
 T('a payment that is gone for good: said once and which one it is, and every round after it is whole', async () => {
   const [c, b] = [await paid(), await paid()]; await whole(); assert.deepEqual(await open(), []);   // c: one before it, for the oldest of a list may drop out of it (0156)
   mock.forget(b.chargeId); for (let i = 0; i < 3; i++) { const r = await round(); assert.equal(r.unread, 0, `round ${i + 1}`); assert.deepEqual(await open(), [{ kind: 'not_there', about: b.chargeId, type: 'PAYMENT', ours: 3000 }]); }
-  assert.deepEqual(await rowsGone(), [b.chargeId]); assert.deepEqual(await told(), [['not_there', b.ref, 3000]]); assert.equal(await R.state(b), 'confirmed', 'the booking is as it was'); assert.equal(await R.state(c), 'confirmed');
+  assert.deepEqual(await rowsGone(), [b.chargeId]); assert.deepEqual(await told(), [['not_there_used', b.ref, 3000]]); assert.equal(await R.state(b), 'confirmed', 'the booking is as it was'); assert.equal(await R.state(c), 'confirmed');
 });
 T('a refund that is gone for good, and the payment it was of is there', async () => {
   const b = await paid(); await R.cancel(b); await R.run(b); await R.end(b); await R.run(b); await old(b); const { providerRefundId: id } = await last(b); await whole(); const lost = without((r) => r.transactionId === id, { readRefund: async (x) => (x === id ? noSuch() : R.pay.readRefund(x)) });
@@ -64,17 +64,17 @@ T('twenty at once are asked for; twenty-one are trouble of the provider’s, and
 /* ---------- a dispute has no number to ask by ---------- */
 T('a dispute that is not shown any more: missing for a day, gone the next, told of with its booking; what we know of the dispute stays for a person', async () => {
   const b = await paid(); mock.chargeback(b.chargeId); await whole(); const state = () => R.one(w.owner`select c.charged_back_at is not null as back, c.disputes, (select array_agg(d.status order by d.id) from pay.disputes d where d.fee_charge_id = c.id) as said from pay.fee_charges c where c.charge_id = ${b.chargeId}`), was = await state(); assert.equal(was.back, true); assert.deepEqual(was.said, ['open']);
-  const hidden = without((r) => r.type === 'CHARGEBACK'); let r = await round(hidden); assert.deepEqual([r.unread, await rowsGone(), (await open()).map((d) => d.kind)], [1, [], ['unread']]); r = await round(hidden); assert.deepEqual([r.unread, await rowsGone()], [0, [b.chargeId]]); assert.deepEqual(await open(), [{ kind: 'not_there', about: `${b.chargeId}:CHARGEBACK`, type: 'CHARGEBACK', ours: 3000 }]);
+  const hidden = without((r) => r.type === 'CHARGEBACK' && r.transactionId === b.chargeId); let r = await round(hidden); assert.deepEqual([r.unread, await rowsGone(), (await open()).map((d) => d.kind)], [1, [], ['unread']]); r = await round(hidden); assert.deepEqual([r.unread, await rowsGone()], [0, [b.chargeId]]); assert.deepEqual(await open(), [{ kind: 'not_there', about: `${b.chargeId}:CHARGEBACK`, type: 'CHARGEBACK', ours: 3000 }]);
   assert.ok((await told()).some((x) => x[0] === 'not_there' && x[1] === b.ref && x[2] === 3000)); await round(hidden); assert.equal((await told()).filter((x) => x[0] === 'not_there').length, 1, 'once'); assert.deepEqual(await state(), was);
   await whole(); assert.deepEqual([await rowsGone(), await open()], [[], []], 'shown again');
 });
 T('what is said of a dispute that is gone is over after thirty days, and not said again; of a payment it stays until somebody has seen to it', async () => {
-  const [b, c] = [await paid(), await paid()]; mock.chargeback(b.chargeId); await whole(); mock.forget(c.chargeId); const hidden = without((r) => r.type === 'CHARGEBACK'); await round(hidden); await round(hidden); const both = [`${b.chargeId}:CHARGEBACK`, c.chargeId].sort(), about = async () => (await open()).map((d) => d.about).sort(); assert.deepEqual(await about(), both); const was = (await told()).length;
+  const [b, c] = [await paid(), await paid()]; mock.chargeback(b.chargeId); await whole(); mock.forget(c.chargeId); const hidden = without((r) => r.type === 'CHARGEBACK' && r.transactionId === b.chargeId); await round(hidden); await round(hidden); const both = [`${b.chargeId}:CHARGEBACK`, c.chargeId].sort(), about = async () => (await open()).map((d) => d.about).sort(); assert.deepEqual(await about(), both); const was = (await told()).length;
   const later = (days) => R.past((tx) => tx`update pay.provider_transactions set gone_at = now() - make_interval(days => ${days}) where mode = 'mock' and gone_at is not null`); await later(29); assert.equal((await round(hidden)).unread, 0); assert.deepEqual(await about(), both); await later(31); for (let i = 0; i < 2; i++) { assert.equal((await round(hidden)).unread, 0); assert.deepEqual(await about(), [c.chargeId]); }
   assert.equal((await told()).length, was, 'nobody is told again'); assert.deepEqual((await w.owner`select d.status from pay.disputes d join pay.fee_charges x on x.id = d.fee_charge_id where x.charge_id = ${b.chargeId}`).map((d) => d.status), ['open']);
 });
 T('missing one day, shown the next and missing again: not two in a row', async () => {
-  const b = await paid(); mock.chargeback(b.chargeId); await whole(); const hidden = without((r) => r.type === 'CHARGEBACK'); await round(hidden); await whole(); const r = await round(hidden); assert.deepEqual([r.unread, await rowsGone()], [1, []]);
+  const b = await paid(); mock.chargeback(b.chargeId); await whole(); const hidden = without((r) => r.type === 'CHARGEBACK' && r.transactionId === b.chargeId); await round(hidden); await whole(); const r = await round(hidden); assert.deepEqual([r.unread, await rowsGone()], [1, []]);
 });
 
 /* ---------- the other payments ---------- */
