@@ -116,15 +116,16 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return null;
   };
 
-  /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so) */
+  /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so).
+      unread: how many cannot be read, those the provider says there are and does not give too: with any, nothing is sent and nobody decides by it */
   async function movesOf(c) {
     if (!c.linkId) return pay.movesOf({ chargeId: c.chargeId });
-    const rows = []; let unread = 0;
-    for (let i = 0, total = 1; i * PAGE < total; i++) {
-      if (i >= PAGES) { unread++; break; }
+    const rows = []; let unread = 0, total = 1;
+    for (let i = 0; i * PAGE < total && i < PAGES; i++) {
       const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
       if (!page.rows.length && !page.unread) break;
     }
+    unread += Math.max(0, total - rows.length - unread);
     return { rows, unread, seen: rows.some((x) => x.type === 'PAYMENT' && x.transactionId === c.chargeId) };
   }
   const ofThis = (c, x) => x.transactionId === c.chargeId || !(c.ofLink.length ? c.ofLink : [c.chargeId]).includes(x.transactionId);   // one that names no payment of ours may be this one
@@ -222,8 +223,16 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     try {
       if (k.number) {
         let r = null; try { r = await pay.readRefund(k.number); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; }
-        const why = !r || r.chargeId !== c.chargeId ? 'not_this' : r.status !== 'SUCCEEDED' ? 'not_done' : Number(r.amount) !== Number(s.amount) ? 'amount' : await another(s, r) ? 'used' : null;
-        await begin(async (tx) => { const outcome = why ?? (await tx`select pay.refund_found(${k.id}) as outcome`)[0].outcome; await tx`update pay.money_checks set status = 'done', result = ${tx.json({ number: k.number, status: r?.status ?? null })}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`; });
+        /* less than ours, which has never been sent: a part of it went back by hand. The database splits it, or says why not (0163) */
+        const part = !!r && Number(r.amount) < Number(s.amount) && !s.firstSentAt && s.stopReason === 'mismatch';
+        const why = !r || r.chargeId !== c.chargeId ? 'not_this' : r.status !== 'SUCCEEDED' ? 'not_done' : Number(r.amount) !== Number(s.amount) && !part ? 'amount' : await another(s, r) ? 'used' : null;
+        const left = await begin(async (tx) => {
+          const [x] = why ? [{ outcome: why }] : part ? await tx`select outcome, p_left as "left" from pay.refund_part_found(${k.id}, ${Number(r.amount)})` : await tx`select pay.refund_found(${k.id}) as outcome`, { outcome } = x;
+          await tx`update pay.money_checks set status = 'done', result = ${tx.json({ number: k.number, status: r?.status ?? null, ...(outcome === 'part' && { back: Number(r.amount), left: Number(s.amount) - Number(r.amount), send: x.left }) })}, outcome = ${outcome}, checked_at = clock_timestamp() where id = ${k.id} and status = 'waiting'`;
+          return x.left ?? null;
+        });
+        /* another by hand, beside this one: what is left stops at once, for its number too. No answer: it is looked at again before it is sent */
+        if (left) try { const [rest] = await worker`select * from pay.fee_refund_sends where id = ${left}`; if ((await look(rest, c)).foreign) await begin(async (tx) => { const { s: now } = await locked(tx, left); if (['needs_approval', 'manual'].includes(now.status) && now.stopReason !== 'disputed') await mismatch(tx, now, { why: 'another_refund' }); }); } catch { /* as above */ }
         return onQueued();
       }
       let itself = null; const { rows, unread, seen } = await movesOf(c), refunds = new Map(), of = async (id) => { if (refunds.has(id)) return; let r = null; try { r = await pay.readRefund(id); } catch (e) { if (!(e instanceof PayError && e.kind === 'refused')) throw e; } if (r?.chargeId === c.chargeId && r.refundId === s.id) itself = r; if (r?.chargeId === c.chargeId) refunds.set(id, { id, status: r.status, amount: Number(r.amount) }); else if (!r) odd++; };

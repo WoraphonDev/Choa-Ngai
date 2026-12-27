@@ -8,12 +8,14 @@
      POST /money/sends/:id/retry           { reason }                  refused or failed three times: once more → { send, status }
      POST /money/sends/:id/cannot          { reason }                  the provider confirmed that it never will: written down
      POST /money/sends/:id/manual          { reason }                  ... and then moved to those the team transfers itself. No way back
-     POST /money/sends/:id/check           { reason, number? }         the provider is asked → 202 { check }. number: a refund found there; if it is this one's, done and whole, it is written down as sent back
+     POST /money/sends/:id/check           { reason, number? }         the provider is asked → 202 { check }. number: a refund found there; if it is this one's, done and whole, it is written down as sent back. Less than the refund, which was never sent: that part is written
+                                                                       down as sent back, and what is left is a refund of its own that waits for approval; the next number is given to that one
      GET  /bookings/:ref/money                                         every payment that came in for this rental: the booking, new dates, days added, paid twice. For all who may open the booking
                                                                        → { payments: [{ id, amount, method, paidAt, for, partRef, used, why, pretend, refunds: [{ id, amount, state, step, reason, because, at }] }], offRule: { left, card } | null }
                                                                        offRule: what an admin may still give back outside the rules, or null · card: a part of it may be
      POST /money/disputes/:id/done         { reason }                  disputed after it went back, or of no payment of ours: seen to. No money moves
-     GET  /money/checks/:id                                            → { status: waiting | done | no_answer, outcome, disputes, refunds, unread, seen, there, checkedAt }
+     GET  /money/checks/:id                                            → { status: waiting | done | no_answer, outcome, disputes, refunds, unread, seen, there, checkedAt, part: { back, left, send } | null }
+                                                                       outcome, of a number: found | part | not_this | not_done | amount | used | changed · part: how much had gone back, how much is left, and the refund it is now
      POST /money/sends/:id/not-refunded    { check, reason }           no answer, or one that did not fit: it has not gone back, send it anew → { send, status }
      POST /money/sends/:id/close           { check, reason }           disputed: their bank has given it back, we do not → { send, status: closed | needs_approval }
      POST /money/sends/:id/reopen          { reason }
@@ -83,7 +85,7 @@ export function mountMoney(r, { db, as: once, adminOnly, adminRisky }) {
       const [k] = await tx`select status, outcome, result, checked_at from pay.money_checks where id = ${parse(uuid, c.req.param('id'))}`;
       if (!k) fail(404, 'not_found');
       c.header('cache-control', 'no-store');
-      return c.json({ status: k.status, outcome: k.outcome, checkedAt: k.checkedAt, disputes: (k.result?.disputes ?? []).map(({ at, amount: n }) => ({ at, amount: n })), refunds: k.result?.refunds ?? [], unread: k.result?.unread ?? 0, seen: k.result?.seen ?? null, there: k.result?.there ?? null });
+      return c.json({ status: k.status, outcome: k.outcome, checkedAt: k.checkedAt, disputes: (k.result?.disputes ?? []).map(({ at, amount: n }) => ({ at, amount: n })), refunds: k.result?.refunds ?? [], unread: k.result?.unread ?? 0, seen: k.result?.seen ?? null, there: k.result?.there ?? null, part: k.outcome === 'part' ? { back: k.result.back, left: k.result.left, send: k.result.send } : null });
     });
   });
 }
