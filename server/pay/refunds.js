@@ -124,7 +124,7 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   /** every movement of this payment's link, or of the payment itself when it has no link of ours. seen: the payment is there (only then is what is not there not so).
       unread: how many cannot be read, those the provider says there are and does not give too: with any, nothing is sent and nobody decides by it */
   async function movesOf(c) {
-    if (!c.linkId) return pay.movesOf({ chargeId: c.chargeId });
+    if (!c.linkId) try { return await pay.movesOf({ chargeId: c.chargeId }); } catch (e) { if (e instanceof PayError && e.kind === 'refused' && e.code === 'NOT_FOUND_ERROR') return { rows: [], unread: 0, seen: false }; throw e; }   // no such payment there: that is an answer
     const rows = []; let unread = 0, total = 1;
     for (let i = 0; i * PAGE < total && i < PAGES; i++) {
       const page = await pay.transactions({ reference: c.linkId, offset: i * PAGE, limit: PAGE }); rows.push(...page.rows); unread += page.unread; total = page.total;
@@ -134,9 +134,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     return { rows, unread, seen: rows.some((x) => x.type === 'PAYMENT' && x.transactionId === c.chargeId) };
   }
   const ofThis = (c, x) => x.transactionId === c.chargeId || !(c.ofLink.length ? c.ofLink : [c.chargeId]).includes(x.transactionId);   // one that names no payment of ours may be this one
-  /** what the provider has written down for this payment: { mine, disputes, foreign, unread }. Throws when it does not answer */
-  async function look(s, c) {
-    const { rows, unread, seen: there } = await movesOf(c), seen = { never: !there && !(await cameIn(pay, c.chargeId)), mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there ? 0 : 1) };
+  /** what the provider has written down for this payment: { mine, disputes, foreign, unread }. Throws when it does not answer
+      came: our own books have seen the payment, so it is no doubt that it is not shown there any more (0165) */
+  async function look(s, c, came = false) {
+    const { rows, unread, seen: there } = await movesOf(c), seen = { never: !there && !(await cameIn(pay, c.chargeId)), mine: null, disputes: [], foreign: false, unread: unread + (c.linkId || there || came ? 0 : 1) };
     for (const x of rows) {
       if (x.type === 'PAYMENT') continue;
       if (x.type === 'CHARGEBACK') { if (ofThis(c, x)) seen.disputes.push(markOf(x)); continue; }
@@ -225,11 +226,11 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
   async function beforeTransfer(s, c, end) {
     const STILL = (x) => x.status === 'manual' && (x.stopReason === null || ['over_days', 'cannot'].includes(x.stopReason));
     if (STILL(s)) {
-      const seen = await look(s, c), never_ = seen.never && !(await worker`select pay.came_before(${c.id}) as ok`)[0].ok;
+      const [{ came }] = await worker`select pay.came_before(${c.id}) as came`, seen = await look(s, c, came);
       if (seen.mine) await record(s.id, seen.mine);
-      else if (never_) await never(s);
+      else if (seen.never && !came) await never(s);
       else if (undecided(s, seen)) await disputed(s, seen.disputes);
-      else if (seen.foreign) await begin(async (tx) => { const { s: now } = await locked(tx, s.id); if (now.stopReason !== 'mismatch') await mismatch(tx, now, { why: 'another_refund' }); });
+      else if (seen.foreign) await begin(async (tx) => { const { s: now } = await locked(tx, s.id); if (!FINAL.includes(now.status) && now.stopReason !== 'mismatch') await mismatch(tx, now, { why: 'another_refund' }); });   // over already, by what was heard while asking: nothing is wrong with it
       else if (seen.unread) return end('no_answer', null, 'unclear');
     }
     const [now] = await worker`select status, stop_reason from pay.fee_refund_sends where id = ${s.id}`;

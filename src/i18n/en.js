@@ -1729,6 +1729,7 @@ export default {
   "มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว": "The provider already shows a refund of this payment.",
   "ผู้ให้บริการไม่มีเงินก้อนนี้": "The provider does not have this payment.",
   "รายการนี้เปลี่ยนไปแล้ว": "This item has changed.",
+  "เปิดเลขบัญชีในระบบก่อนโอน": "Open the account number here before you transfer.",
   "ผู้ให้บริการยังไม่ตอบ จึงยังเปิดเลขบัญชีไม่ได้ ลองใหม่ในอีกสักครู่": "The provider has not answered yet, so the account number can't be opened. Please try again in a moment.",
   "ยังโอนไม่ได้: {why} รายการนี้หยุดรอคนตรวจแล้ว": "Not to be transferred yet: {why} It has been stopped for someone to check.",
   "ย้ายได้ไม่เกินจำนวนรถในการจองเดิม ({bikes} คัน)": "You can move at most the {bikes} bikes of the first booking",

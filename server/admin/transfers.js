@@ -27,12 +27,14 @@
      POST /approvals/ask, /approvals/alone        the owner, the same items (approvals.js)
      POST /money/transfers/done                   multipart: data { items: [{ send, amount }], total, account, bankRef, at, reason, confirmed?, forOthers? }, file (the bank's slip: PDF, JPEG or
               PNG) → { transfer, state }. One transfer at the bank, for one refund or several of the same booking to the same account: all are written down, or none
-              422 slip_needed · 409 not_approved | wrong_total | bank_ref_used | transfer_time | not_waiting | items_changed | never_opened
+              422 slip_needed · 409 not_approved | wrong_total | bank_ref_used | transfer_time | not_waiting | items_changed | never_opened | open_first: the number has to be opened here before it is transferred
+              to, so that the provider was asked (0165). `at` is the slip's own time: after it was approved in full, though it may be before the number was opened
               409 answer_first { account, by, at }: to an account never opened, while the one before has no word yet
               409 answer_for comes before confirm_needed
               Money that has left the bank can always be written down, when the number was opened for it before: 409 confirm_needed { why: [...] } says what has changed since, and
               the same again with confirmed: [what of why was seen] writes it down; every admin has an email. why: account_changed · said_failed · approval_lapsed · disputed ·
-              refunded (at the provider) · transferred (somebody wrote one down already) · cancelled. What they now have beyond what was owed is in `twice`
+              refunded (at the provider) · transferred (somebody wrote one down already) · cancelled ·
+              not_received (the provider does not have the payment). What the day's books have found counts too, also when no message came. What they now have beyond what was owed is in `twice`
      POST /money/transfers/:send/account          the account as the traveller gives it (routes/payout.js) and reason: how they were known to be the customer. Only when they closed
               their account here, for as long as money waits; else 409 customer_gives_it. Every admin has an email; 24 hours and approval as ever → { state }
      GET /money/transfers also has twice: [{ transfer, amount, ref, shop, at, refund, heardAt }]: transferred, and they have it another way as well
@@ -60,7 +62,7 @@ const reason = z.string().trim().min(5, 'reason').max(300);
 /** whom this answer is for, as 409 answer_for said: sent back as it came */
 const forOthers = z.array(z.object({ by: z.string().max(200).nullable(), at: z.string().datetime({ offset: true }) })).min(1).max(50).optional();
 const mustSayFor = (o) => { if (o.for) fail(409, 'answer_for', { opened: o.for }); };
-const DoneIn = z.object({ forOthers, items: z.array(z.object({ send: uuid, amount: z.number().int().min(1) })).min(1).max(50).refine((a) => new Set(a.map((x) => x.send)).size === a.length, 'duplicate'), total: z.number().int().min(1), account: uuid, confirmed: z.array(z.enum(['account_changed', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled'])).max(7).default([]), bankRef: z.string().trim().transform((s) => s.replace(/\s/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$/, 'bank_ref')), at: z.string().datetime({ offset: true }), reason });
+const DoneIn = z.object({ forOthers, items: z.array(z.object({ send: uuid, amount: z.number().int().min(1) })).min(1).max(50).refine((a) => new Set(a.map((x) => x.send)).size === a.length, 'duplicate'), total: z.number().int().min(1), account: uuid, confirmed: z.array(z.enum(['account_changed', 'said_failed', 'approval_lapsed', 'disputed', 'refunded', 'transferred', 'cancelled', 'not_received'])).max(8).default([]), bankRef: z.string().trim().transform((s) => s.replace(/\s/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z0-9][A-Z0-9/.:_+()-]{3,59}$/, 'bank_ref')), at: z.string().datetime({ offset: true }), reason });
 
 /** how long the page waits for the provider's answer, which the runner of the API brings (pay/refunds.js), and how often it is looked for */
 export const ASKING = { wait: 12_000, every: 300 };
@@ -92,7 +94,7 @@ export function mountTransfers(r, { db, as: once, audit, storage, adminOnly, adm
         from pay.fee_refund_sends s cross join lateral (select pay.hand_state(s.id) as state) x left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id left join booking.booking_guests g on g.booking_id = pay.payout_home(s.booking_id)
           ${done ? tx`join pay.hand_transfers t on t.send_id = s.id and t.status = 'done' and not t.extra and t.bounced_at is null left join core.users tu on tu.id = t.created_by left join pay.payout_accounts a on a.id = t.account_id where s.status = 'transferred' order by t.transferred_at desc, s.id limit 100`
             : tx`left join pay.payout_accounts a on a.id = pay.hand_account(s.id) where s.status = 'manual' and x.state is not null order by s.manual_at, s.id limit 200`}`;
-      const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and s.stop_reason is distinct from 'closed'`;
+      const [{ n, total }] = await tx`select count(*)::int as n, coalesce(sum(s.amount), 0) as total from pay.fee_refund_sends s where s.status = 'manual' and coalesce(s.stop_reason, '') not in ('closed', 'never_came')`;
       const twice = await tx`select t.id as transfer, t.amount, b.ref_no as ref, sh.name_th as shop, t.transferred_at as at, t.twice_refund as refund, t.twice_at as heard_at from pay.hand_transfers t join pay.fee_refund_sends s on s.id = t.send_id
           left join booking.bookings b on b.id = s.booking_id left join shop.shops sh on sh.id = b.shop_id where t.twice_at is not null and t.twice_done_at is null order by t.twice_at`;
       return c.json({ owner: { set: !!o, me: o?.userId === c.get('userId') }, from: from > new Date() ? from : null, need: 2, total: { count: n, amount: Number(total) }, items: rows, twice, unanswered });

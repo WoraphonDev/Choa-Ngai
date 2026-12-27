@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import sharp from 'sharp';
 import { ASKING } from '../admin/transfers.js';
+import { createBooks } from '../pay/books.js';
+import { planRefunds } from '../pay/refunds.js';
+import { settle } from '../pay/settle.js';
 import { createStorage } from '../lib/storage.js';
 import { PayError } from '../pay/errors.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,7 +20,7 @@ let R, w, mock, db, dir, a, b2, slip; const usual = { ...ASKING };
 before(async () => {
   if (SKIP) return; dir = mkdtempSync(join(tmpdir(), 'asked-')); R = await refundWorld({ storage: createStorage({ dir }) }); ({ w, mock } = R); db = (await import('../db.js')).connect(process.env.DATABASE_ADMIN_URL, { max: 2 }); ASKING.every = 20;
   const admin = async () => { const u = await w.newUser('asked'); await w.owner`insert into core.platform_staff (user_id, role) values (${u.id}, 'admin')`; await w.adminFor(u.id, 30); return u; }; a = await admin(); b2 = await admin(); slip = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#fff' } }).png().toBuffer();
-  await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`);
+  await R.past((tx) => tx`update pay.fee_refund_sends set manual_at = 'infinity' where status = 'manual'`); await R.foreign(); await R.past((tx) => tx`update pay.book_runs set created_at = created_at - interval '1 day'`);
 });
 after(async () => { if (SKIP) return; Object.assign(ASKING, usual); await R.past((tx) => tx`update pay.fee_refund_sends set status = 'transferred', finished_at = clock_timestamp() where status = 'manual' and manual_at <> 'infinity'`); await w.owner`update core.platform_staff set archived_at = now() where user_id in ${w.owner([a.id, b2.id])}`; await db.end(); await R.close(); rmSync(dir, { recursive: true, force: true }); });
 const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear(); mock.always(null); ASKING.wait = usual.wait; await R.past((tx) => tx`delete from core.platform_owner`); await fn(); });
@@ -25,10 +28,12 @@ const T = (name, fn) => test(name, { skip: SKIP }, async () => { await R.clear()
 const at = (n) => ({ from: day(30), to: day(30 + n), pick: '10:00', drop: '10:00' }), adm = (path, body = {}, who = a) => w.adm(path, { method: 'POST', token: who.token, body: { reason: 'ตรวจชื่อและบัญชีแล้ว', ...body } }), last = async (b) => (await R.sends(b)).at(-1);
 const account = (b) => R.one(w.owner`select * from pay.payout_accounts where booking_id = pay.payout_home(${b.id}) and replaced_at is null`), state = async (s) => (await R.one(w.owner`select pay.hand_state(${s.id}) as s`)).s;
 /** its account given a day ago, and two admins have said yes to all that waits for it */
+const given = async (b) => { const r = await R.post(`/bookings/${b.ref}/payout-account`, b.who, { kind: 'thai', name: 'สมชาย ใจดีมาก', bank: 'kbank', number: '731-4-82657-8', accept: true }); assert.equal(r.status, 200, r.text); await older(b); }, older = (b) => R.past((tx) => tx`update pay.payout_accounts set created_at = created_at - interval '25 hours' where booking_id = ${b.id}`);
 const ready = async (b) => {
-  if (!await account(b)) { const r = await R.post(`/bookings/${b.ref}/payout-account`, b.who, { kind: 'thai', name: 'สมชาย ใจดีมาก', bank: 'kbank', number: '731-4-82657-8', accept: true }); assert.equal(r.status, 200, r.text); await R.past((tx) => tx`update pay.payout_accounts set created_at = created_at - interval '25 hours' where booking_id = ${b.id}`); }
-  const { id } = await account(b); for (const s of (await R.sends(b)).filter((x) => x.status === 'manual')) for (const u of [a, b2]) { const r = await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount), account: id }] }, u); assert.equal(r.status, 200, r.text); } return b;
+  if (!await account(b)) await given(b); const { id } = await account(b); for (const s of (await R.sends(b)).filter((x) => x.status === 'manual')) for (const u of [a, b2]) { const r = await adm('/approvals', { items: [{ id: s.id, amount: Number(s.amount), account: id }] }, u); assert.equal(r.status, 200, r.text); } return b;
 };
+/** closed as a payment that never came in: asked anew, and what the answer was */
+const never = async (b) => { const { id } = await last(b), k = await adm(`/money/sends/${id}/check`); assert.equal(k.status, 202, k.text); await R.answering(async () => { for (let i = 0; i < 100; i++) { if ((await R.one(w.owner`select status from pay.money_checks where id = ${k.json.check}`)).status !== 'waiting') return; await new Promise((ok) => { setTimeout(ok, 30); }); } }); const r = await adm(`/money/sends/${id}/never-came`, { check: k.json.check }); return r.json.status ?? r.json.error; };
 const paid = async (how = {}) => { const b = await R.paid(how, { extra: at(4) }); await R.paidDaysAgo(b, 61); return b; }, waiting = async (how) => { const b = await paid(how); await R.cancel(b); await R.run(b); await ready(b); assert.equal(await state(await last(b)), 'transfer'); return b; };
 const open = async (b, { who = a, again, ...o } = {}) => { const { id } = await account(b); return R.answering(() => adm(`/money/payout-accounts/${id}/open`, again ? { again } : {}, who), o); };
 const same = (over) => ({ ...R.pay, provider: R.pay.provider, mode: R.pay.mode, ...over });
@@ -38,6 +43,18 @@ const shut = async (b, r, status, code, before = 0) => { assert.deepEqual([r.sta
 const opens = async (b, o) => { const r = await open(b, o); assert.equal(r.status, 200, r.text); assert.equal(r.json.number, '7314826578'); return r; };
 const by = async (b, amount) => { await R.pay.refund({ chargeId: b.chargeId, amount, refundId: randomUUID(), key: randomUUID() }); mock.finishRefund(mock.refundsOf(b.chargeId).at(-1).refundId); mock.take(); };
 const books = (b) => w.owner`insert into pay.provider_transactions (provider, mode, transaction_id, type, gross_amount, fee_amount, vat_amount, net_amount, transaction_at) values ('beam', 'mock', ${b.chargeId}, 'PAYMENT', 12000, 0, 0, 12000, now() - interval '61 days')`;
+
+/** written down as transferred, with its slip */
+const done = async (b, over = {}) => { const s = await last(b), f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: s.id, amount: Number(s.amount) }], total: Number(s.amount), account: (await account(b)).id, bankRef: `T${randomUUID()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', ...over })); f.set('file', new File([slip], 'slip.png', { type: 'image/png' }));
+  const x = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${a.token}` }, body: f }), text = await x.text(); return { status: x.status, text, json: JSON.parse(text) }; };
+/** a day's round of the books, to its end, and what it lets go after */
+const round = async () => { await R.past(async (tx) => { await tx`update pay.provider_transactions set seen_run_id = null, seen_pass = null`; await tx`update pay.book_runs set status = 'done', finished_at = coalesce(finished_at, clock_timestamp()) where status <> 'done'`; await tx`update pay.book_runs set day = day - 1000 - (select count(*) from pay.book_runs)::int where day > current_date - 900`; });
+  const x = createBooks({ worker: w.worker, pay: R.pay, hour: 0, take: (c) => settle({ worker: w.worker, pay: R.pay, env: R.env }, c) }); for (let i = 0; i < 40; i++) { await x.step(); await R.past((tx) => tx`update pay.book_runs set lease_until = null`); if ((await R.one(w.owner`select status from pay.book_runs where day > current_date - 900`))?.status === 'done') { await x.step(); return; } } assert.fail('the round does not end'); };
+/** paid long enough ago for a round to miss it */
+const old = (b) => R.past((tx) => tx`update pay.fee_charges set created_at = created_at - interval '2 hours' where charge_id = ${b.chargeId}`);
+/** what may have happened there with no message of it → why it is asked about when a transfer is written down */
+const LOST = { disputed: (b) => mock.chargeback(b.chargeId), refunded: (b) => by(b, 12000), not_received: (b) => mock.forget(b.chargeId) };
+const shown = async (b) => (await w.adm(`/refunds?q=${b.ref}`, { token: a.token })).json.items.map((i) => [i.state, i.reason, i.hand, i.neverCame, i.can]);
 
 /* ---------- it may be transferred ---------- */
 T('nothing in the way: the number in the one request; asked once for it and again after ten minutes, and it is no decision of anybody’s', async () => {
@@ -95,7 +112,54 @@ T('straight to the database as the back office: no number without the answer, an
 T('opened, and then it stops: what came of the transfer can be written down all the same, with nothing asked', async () => {
   for (const how of ['done', 'failed', 'not-sent']) {
     const b = await waiting(), { id } = await account(b), s = await last(b); await opens(b); mock.chargeback(b.chargeId); mock.take(); await R.past((tx) => tx`update pay.money_checks set checked_at = checked_at - interval '11 minutes' where send_id = ${s.id}`); await shut(b, await open(b), 409, 'refund_stopped', 1); assert.equal((await last(b)).stopReason, 'disputed'); const n = (await asks(b)).length; let r;
-    if (how === 'done') { const put = async (confirmed) => { const f = new FormData(); f.set('data', JSON.stringify({ items: [{ send: s.id, amount: 12000 }], total: 12000, account: id, bankRef: `T${Date.now()}`, at: new Date().toISOString(), reason: 'โอนตามสลิปแล้ว', confirmed })); f.set('file', new File([slip], 'slip.png', { type: 'image/png' })); const x = await w.admin.request('/api/admin/money/transfers/done', { method: 'POST', headers: { authorization: `Bearer ${a.token}` }, body: f }); return { status: x.status, json: await x.json() }; }; r = await put([]); assert.equal(r.json.error, 'confirm_needed'); r = await put(r.json.why); }
+    if (how === 'done') { r = await done(b); assert.equal(r.json.error, 'confirm_needed'); r = await done(b, { confirmed: r.json.why }); }
     else r = how === 'failed' ? await adm(`/money/transfers/${s.id}/failed`, { account: id }) : await adm(`/money/payout-accounts/${id}/not-sent`); assert.equal(r.status, 200, `${how} ${JSON.stringify(r.json)}`); assert.equal((await asks(b)).length, n, how);
   }
+});
+
+/* ---------- opened first, always ---------- */
+T('approved, and the number never opened: it cannot be written down as transferred; opened, it can, by the time on the slip, from when it was approved', async () => {
+  const b = await waiting(), s = await last(b); for (const confirmed of [[], ['not_received']]) { const r = await done(b, { confirmed }); assert.deepEqual([r.status, r.json.error], [409, 'open_first'], r.text); } assert.equal((await last(b)).status, 'manual'); assert.equal((await w.owner`select 1 from pay.hand_transfers where send_id = ${s.id}`).length, 0);
+  await assert.rejects(w.owner`insert into pay.hand_transfers (send_id, account_id, amount, status, bank_ref, slip_key, slip_sha256, transferred_at, reason) values (${s.id}, ${(await account(b)).id}, 12000, 'done', ${`T${randomUUID()}`}, ${`private/slips/${s.id}/${s.id}.png`}, ${'a'.repeat(64)}, now(), 'ทดสอบ')`, /transfer_not_approved/); await opens(b);
+  await R.past((tx) => tx`update pay.hand_approvals set created_at = created_at - interval '30 minutes' where send_id = ${s.id}`); const ago = (m) => new Date(Date.now() - m * 60_000).toISOString(); assert.equal((await done(b, { at: ago(40) })).json.error, 'transfer_time'); const r = await done(b, { at: ago(20) }); assert.equal(r.status, 200, r.text); assert.equal((await last(b)).status, 'transferred');
+});
+
+/* ---------- the day's books, with every message lost ---------- */
+T('a round of the books before it is approved: no number, whichever of them it was', async () => {
+  for (const [why, what] of Object.entries(LOST)) {
+    const b = await paid(); await old(b); await R.cancel(b); await R.run(b); await what(b); mock.take(); await round(); assert.equal((await last(b)).status, 'manual', why); assert.equal((await R.post(`/bookings/${b.ref}/payout-account`, b.who, { kind: 'thai', name: 'สมชาย ใจดีมาก', bank: 'kbank', number: '731-4-82657-8', accept: true })).status, why === 'disputed' ? 409 : 200, why); if (why === 'disputed') continue;
+    await older(b); await ready(b); await shut(b, await open(b), 409, 'refund_stopped'); assert.equal((await last(b)).stopReason, why === 'refunded' ? 'mismatch' : why);
+  }
+  /* the account given before the round heard of the dispute */
+  const b = await paid(); await old(b); await R.cancel(b); await R.run(b); await given(b); await LOST.disputed(b); mock.take(); await round(); const { id } = await account(b), s = await last(b); assert.equal((await adm('/approvals', { items: [{ id: s.id, amount: 12000, account: id }] })).status, 409); await shut(b, await open(b), 409, 'open_after_yes');
+});
+T('a round of the books after the number was opened: what it found is asked about before the transfer is written down, and then it can be', async () => {
+  for (const [why, what] of Object.entries(LOST)) {
+    const b = await waiting(); await old(b); await opens(b); await what(b); mock.take(); await round(); const r = await done(b); assert.deepEqual([r.status, r.json.error, r.json.why], [409, 'confirm_needed', [why]], r.text); assert.equal((await last(b)).status, 'manual');
+    const x = await done(b, { confirmed: r.json.why }); assert.equal(x.status, 200, x.text); assert.equal((await last(b)).status, 'transferred'); assert.deepEqual((await R.one(w.owner`select confirmed from pay.hand_transfers where id = ${x.json.transfer}`)).confirmed, [why]); await round(); assert.equal((await last(b)).status, 'transferred');
+  }
+  const b = await waiting(); await old(b); await opens(b); await round(); assert.equal((await done(b)).status, 200, 'nothing found: nothing asked');
+});
+T('moved to those the team transfers before the provider was ever looked at: it stops when the number is to be opened', async () => {
+  for (const [why, what] of Object.entries(LOST)) { if (why === 'disputed') continue; const b = await paid(); await what(b); mock.take(); await R.cancel(b); for (let i = 0; i < 2; i++) await planRefunds(w.worker); assert.deepEqual([(await last(b)).status, (await last(b)).stopReason, R.asked(b).length], ['manual', 'over_days', 0], why); await ready(b); await shut(b, await open(b), 409, 'refund_stopped'); }
+});
+
+/* ---------- the provider does not have the payment ---------- */
+T('stopped for that, and the payment is found by the books: it waits for the team again for the reason it had, and opens', async () => {
+  for (const [why, closed] of [['over_days', false], ['cannot', false], ['over_days', true], ['cannot', true]]) {
+    const b = await waiting(), s = await last(b); await old(b); if (why === 'cannot') await R.past((tx) => tx`update pay.fee_refund_sends set stop_reason = 'cannot', cannot_at = clock_timestamp() where id = ${s.id}`); const back = mock.forget(b.chargeId); await shut(b, await open(b), 409, 'refund_stopped'); assert.deepEqual(await shown(b), [['stuck', 'not_received', 'held', false, ['check', 'never-came']]]);
+    if (closed) { await round(); assert.equal(await never(b), 'closed'); assert.deepEqual([(await last(b)).stopReason, await state(s), await shown(b)], ['never_came', null, [['closed', null, null, true, []]]]); assert.ok(!(await w.adm('/money/transfers', { token: a.token })).json.items.some((i) => i.send === s.id)); }
+    back(); await round(); const now = await last(b); assert.deepEqual([now.status, now.stopReason, await state(now)], ['manual', why, 'transfer']); await opens(b);
+  }
+});
+T('it cannot be closed while somebody has the number open and has not said what came of it', async () => {
+  const b = await waiting(), { id } = await account(b); await old(b); await opens(b); mock.forget(b.chargeId); const s = await last(b); await R.past((tx) => tx`update pay.money_checks set checked_at = checked_at - interval '11 minutes' where send_id = ${s.id}`); await shut(b, await open(b), 409, 'refund_stopped', 1); await round(); assert.equal(await never(b), 'answer_first'); assert.equal((await adm(`/money/payout-accounts/${id}/not-sent`)).status, 200); assert.equal(await never(b), 'closed');
+});
+T('a payment with no link of ours that is not shown there any more: our books have seen it, and it opens; they have not, and it stops', async () => {
+  for (const seen of [true, false]) { const b = await waiting(); await R.past((tx) => tx`update pay.fee_charges set link_id = null where charge_id = ${b.chargeId}`); mock.forget(b.chargeId); if (seen) { await books(b); await opens(b); } else { const r = await open(b); await shut(b, r, 409, 'refund_stopped'); assert.equal(r.json.items[0].why, 'not_received'); } }
+});
+T('it ends while the provider is asked, for the first asking had gone back after all: no number, and nobody is told that something is wrong with it', async () => {
+  const b = await R.paid({ refundEnds: 'fails' }, { extra: at(4) }); await R.cancel(b); for (let i = 0; i < 6; i++) { await R.run(b); await R.hear(); } for (const x of ['cannot', 'manual']) assert.equal((await adm(`/money/sends/${(await last(b)).id}/${x}`)).status, 200); await ready(b); const [first] = await R.sends(b), s = await last(b);
+  const pay = same({ transactions: async (o) => { const p = await R.pay.transactions(o); return { ...p, rows: [...p.rows, { transactionId: first.providerRefundId, type: 'REFUND', gross: 12000, fee: 0, vat: 0, net: 12000, reference: o.reference, linkId: null, at: new Date() }], total: p.total + 1 }; }, readRefund: async (id) => { const r = await R.pay.readRefund(id); return id === first.providerRefundId ? { ...r, status: 'SUCCEEDED' } : r; } });
+  await shut(b, await open(b, { pay }), 409, 'refund_stopped'); assert.deepEqual([(await last(b)).status, (await R.sends(b))[0].status], ['cancelled', 'succeeded']); assert.equal((await w.owner`select 1 from sys.audit_log where action = 'payment.refund_mismatch' and entity_id = ${s.id}`).length, 0); assert.equal((await w.owner`select 1 from pay.team_alerts where booking_ref = ${b.ref} and what = 'mismatch'`).length, 0);
 });
