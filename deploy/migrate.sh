@@ -30,28 +30,49 @@ else
   applied=""
 fi
 
-# what psql said, a line at a time: which file and line, the error, and what it is about. Never the row it was at (DETAIL, CONTEXT and what
-# follows them), which is what people typed: that is left in the database
-SAFE='^(psql:|LINE [0-9]+: |HINT:|LOCATION:|SCHEMA NAME:|TABLE NAME:|COLUMN NAME:|CONSTRAINT NAME:)'
-safe() { printf '%s\n' "$1" | grep -E "$SAFE" || true; }
+# what is printed of what psql said: that something went wrong, in which file, at which line, and PostgreSQL's code for it. The whole line has to be that and
+# nothing else, so no word of the database's, and nothing people typed, is ever in it. VERBOSITY=sqlstate: psql is not told to say more either
+codes() { printf '%s\n' "$2" | grep -E "^psql:$(printf '%s' "$1" | sed 's/[][\.*^$]/\\&/g')(:[0-9]+)?: (ERROR|FATAL|PANIC):  [0-9A-Z]{5}\$" || true; }
+
+# the code in words of ours, for those that are met now and then
+means() {
+  case "$1" in
+    42P07 | 42710 | 42701 | 42723 | 23505) echo "  $1: something this file makes, or a row it adds, is there already. The file may have been run before (deploy/README.md)" ;;
+    23514 | 23502 | 23503) echo "  $1: a row in the database does not keep to a rule this file adds" ;;
+    55P03) echo "  $1: waited too long for something that is in use. Stop api and admin, and start again" ;;
+    40P01) echo "  $1: deadlock detected: this file and somebody using the site waited for each other" ;;
+    53100) echo "  $1: the disk is full" ;;
+    *) echo "  $1: see PostgreSQL's list of error codes" ;;
+  esac
+}
+# psql ended without a code: its own number says how
+ended() {
+  case "$1" in
+    1) echo "  psql could not go on (it ended with 1)" ;;
+    2) echo "  the connection to the database was lost (psql ended with 2)" ;;
+    *) echo "  psql ended with $1 and gave no code" ;;
+  esac
+}
+# what went wrong, in the lines above: what psql said, how it ended
+tell() {
+  if [ -n "$2" ]; then printf '%s\n' "$2"; means "$(printf '%s\n' "$2" | tail -n 1 | sed 's/.*  //')"; else ended "$1"; fi
+}
 
 # one file, all of it or none. 40P01: PostgreSQL ended it to let someone else's transaction through, and nothing of it is left
 run_file() {
   try=1
   while :; do
-    if said=$($PSQL -v VERBOSITY=verbose -1 -f "$1" 2>&1); then
-      safe "$said"
-      return 0
-    fi
-    safe "$said" >&2
-    if ! printf '%s\n' "$said" | grep -Eq '^psql:[^:]*:[0-9]*: ERROR: *40P01: '; then break; fi
+    how=0; said=$($PSQL -v VERBOSITY=sqlstate -1 -f "$1" 2>&1 >/dev/null) || how=$?
+    if [ "$how" = 0 ]; then return 0; fi
+    said=$(codes "$1" "$said"); tell "$how" "$said" >&2
+    case "$said" in *"ERROR:  40P01") ;; *) break ;; esac
     if [ "$try" -ge 5 ]; then echo "deadlock detected $try times" >&2; break; fi
     echo "$2: deadlock detected, nothing of it was kept, running it again ($((try + 1)) of 5)" >&2
     sleep "${RETRY_WAIT:-$try}"
     try=$((try + 1))
   done
   echo "stopped at migration $2" >&2
-  echo "the details of the rows are left out here: look in the database itself" >&2
+  echo "the words of the error are left out here: see the database's own log (deploy/README.md)" >&2
   return 1
 }
 
@@ -69,12 +90,25 @@ done
 echo "migrations: $ran run, database at $(q "select max(version) from sys.schema_migrations")"
 
 # the servers' own logins (0001_security.sql, 0013_back_office.sql make the roles they belong to)
-$PSQL -v api="$DB_API_PASSWORD" -v worker="$DB_WORKER_PASSWORD" -v admin="$DB_ADMIN_PASSWORD" <<'SQL'
+# psql reads the passwords from its environment, so they are in no list of what is running; and should one of these fail, the database does not write the
+# statement, which has the password in it, into its log
+logins() {
+  PGOPTIONS='-c log_min_error_statement=panic' $PSQL -v VERBOSITY=sqlstate -f - <<'SQL'
+\getenv api DB_API_PASSWORD
+\getenv worker DB_WORKER_PASSWORD
+\getenv admin DB_ADMIN_PASSWORD
 SELECT 'CREATE ROLE chounngang_api LOGIN IN ROLE chounngang_app' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'chounngang_api') \gexec
 ALTER ROLE chounngang_api LOGIN PASSWORD :'api';
 ALTER ROLE chounngang_worker LOGIN PASSWORD :'worker';
 ALTER ROLE chounngang_admin LOGIN PASSWORD :'admin';
 SQL
+}
+how=0; said=$(logins 2>&1 >/dev/null) || how=$?
+if [ "$how" != 0 ]; then
+  echo "the passwords of the login roles could not be set" >&2
+  tell "$how" "$(codes '<stdin>' "$said")" >&2
+  exit 1
+fi
 echo "login roles: ready"
 
 if [ "$(q "select count(*) from catalog.cities")" = 0 ]; then
