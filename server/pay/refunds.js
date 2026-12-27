@@ -293,10 +293,10 @@ export function createRefunds({ worker, pay, onQueued = () => {} }) {
     if (s) return record(s.id, r);
     /* not one of ours: made by hand at the provider. What we would still send of that payment waits for a person */
     return begin(async (tx) => {
-      const [c] = await tx`select id from pay.fee_charges where charge_id = ${r.chargeId} and ${mine(tx)}`;
+      const [c] = await tx`select c.id, b.ref_no from pay.fee_charges c left join pay.fee_links l on l.id = c.link_id left join booking.bookings b on b.id = l.booking_id where c.charge_id = ${r.chargeId} and c.provider = ${pay.provider} and c.mode = ${pay.mode}`;
       if (c) await tx`select pay.lock_money('{}', '{}', array[${c.id}]::uuid[])`;
       if (c) for (const x of await tx`select * from pay.fee_refund_sends where fee_charge_id = ${c.id} and status in ('planned', 'needs_approval', 'ready', 'sending', 'sent', 'unknown', 'manual') order by id`) await mismatch(tx, x, { refund: r.providerRefundId });
-      await tellTeam(tx, { action: 'payment.refund_not_ours', entityType: 'pay.provider_events', entityId: e.id, after: { refund: r.providerRefundId, amount: Number(r.amount), status: r.status, known: !!c }, reason: 'มีการคืนเงินที่ผู้ให้บริการซึ่งไม่ได้มาจากระบบนี้ ต้องให้คนตรวจ' });
+      await tellTeam(tx, { action: 'payment.refund_not_ours', entityType: 'pay.provider_events', entityId: e.id, after: { refund: r.providerRefundId, amount: Number(r.amount), status: r.status, known: !!c, ...(c?.refNo && { booking: c.refNo }) }, reason: 'มีการคืนเงินที่ผู้ให้บริการซึ่งไม่ได้มาจากระบบนี้ ต้องให้คนตรวจ' });
     });
   }
 

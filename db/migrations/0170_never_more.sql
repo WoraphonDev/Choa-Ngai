@@ -7,6 +7,7 @@
 --   คนคืนเองที่ผู้ให้บริการมากกว่าที่รอ (pay.hand_found) ใช้ทางเดียวกัน ส่วนที่ยังไม่ได้จดเป็นของรายการไหน ยังนับเป็นเงินที่ออกไปแล้วของเงินก้อนนั้น
 --   คำตอบของผู้ให้บริการที่ว่าโอนได้ (0165) ใช้ไม่ได้ เมื่อรอบเทียบยอดพบเรื่องของเงินก้อนนั้นหลังคำตอบ: ถามใหม่ก่อนให้เลข
 --   ใส่เลขของส่วนที่คืนแล้วได้แม้รายการนั้นเคยส่ง เมื่อทุกครั้งที่ส่งถูกปฏิเสธชัดเจน หรือไม่รู้ผลจนครบ 11 ชั่วโมงและถามแล้วไม่พบ (pay.may_split)
+--   รายการที่หยุดต้องมีทางไปต่อเสมอ: เงินก้อนที่ลูกค้าโต้แย้งและยังไม่มีคนตัดสิน รายการที่ย้ายมาโอนเอง กลับมารอ หรือถูกแทน หยุดเป็น disputed ให้คนตัดสินได้
 --   ลำดับการล็อก: 0126
 
 BEGIN;
@@ -30,6 +31,10 @@ ALTER TABLE pay.fee_refund_sends DROP CONSTRAINT fee_refund_sends_provider_key;
 CREATE UNIQUE INDEX fee_refund_sends_provider_key ON pay.fee_refund_sends (provider, mode, provider_refund_id) WHERE status <> 'failed' AND authorised_via IS DISTINCT FROM 'outside';
 CREATE UNIQUE INDEX fee_refund_sends_failed_key ON pay.fee_refund_sends (provider, mode, provider_refund_id) WHERE status = 'failed';
 CREATE INDEX fee_refund_sends_number_idx ON pay.fee_refund_sends (provider, mode, provider_refund_id) WHERE provider_refund_id IS NOT NULL;
+
+/* เหตุผลที่ทีมงานต้องโอนรายการนี้เอง · ลูกค้าโต้แย้งและยังไม่มีคนตัดสิน = ให้คนตัดสินก่อน */
+CREATE OR REPLACE FUNCTION pay.by_hand_why(s pay.fee_refund_sends) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT CASE WHEN s.status <> 'manual' THEN NULL WHEN pay.dispute_open(s.fee_charge_id, s.disputes_ok) THEN 'disputed' WHEN s.cannot_at IS NOT NULL THEN 'cannot' ELSE 'over_days' END $$;
 
 -- ---------- 1) ยังมีที่เหลือไหม ----------
 /* หนี้เรื่องไหน: คืนเต็ม ส่วนต่าง หรือรายการของตัวเอง (นอกกติกา เงินเข้าซ้ำ) · นอกกติกาที่รวมในการคืนเต็มแล้วเป็นของการคืนเต็ม */
@@ -308,11 +313,19 @@ $a$),
     (20, 'pay.refund_rules()', $a$IF r.status IS DISTINCT FROM 'cancelled' OR r.first_sent_at IS NOT NULL OR (r.fee_charge_id$a$, $a$IF NOT coalesce(r.status = 'cancelled' AND r.first_sent_at IS NULL OR r.status = 'failed' AND r.fail_reason = 'told', false) OR (r.fee_charge_id$a$),
     /* คำตอบที่เก่ากว่าเรื่องที่รอบเทียบยอดพบ */
     (21, 'pay.to_ask(uuid)', $a$AND k.checked_at > clock_timestamp() - interval '10 minutes')$a$, $a$AND k.checked_at > clock_timestamp() - interval '10 minutes' AND NOT pay.books_since(s.fee_charge_id, k.checked_at))$a$),
+    /* ลูกค้าโต้แย้งอยู่: ให้คนตัดสินได้ */
+    (22, 'pay.refund_too_old(uuid)', $a$SET status = 'manual', stop_reason = 'over_days' WHERE$a$, $a$SET status = 'manual', stop_reason = CASE WHEN pay.dispute_open(s.fee_charge_id, s.disputes_ok) THEN 'disputed' ELSE 'over_days' END WHERE$a$),
+    (23, 'pay.refunded_after_all(uuid, text, text)', $a$      IF m.stop_reason = 'mismatch' AND s.provider_refund_id = p_refund THEN UPDATE pay.fee_refund_sends SET stop_reason = CASE WHEN m.cannot_at IS NULL THEN 'over_days' ELSE 'cannot' END WHERE$a$, $a$      IF m.stop_reason = 'mismatch' AND s.provider_refund_id = p_refund THEN UPDATE pay.fee_refund_sends SET stop_reason = pay.by_hand_why(m) WHERE$a$),
+    (24, 'pay.refunded_after_all(uuid, text, text)', $a$SET stop_reason = CASE WHEN m.cannot_at IS NULL THEN 'over_days' ELSE 'cannot' END WHERE$a$, $a$SET stop_reason = pay.by_hand_why(m) WHERE$a$),
+    (25, 'pay.replace_send(pay.fee_refund_sends, text, text, text[])', $a$  v_id uuid;$a$, $a$  v_id uuid; v_stop boolean := p_need NOT IN ('close', 'dispute') AND pay.dispute_open(s.fee_charge_id, coalesce(p_disputes_ok, s.disputes_ok));$a$),
+    (26, 'pay.replace_send(pay.fee_refund_sends, text, text, text[])', $a$reason, amount, needs_people, disputes_ok)$a$, $a$reason, amount, needs_people, stop_reason, disputes_ok)$a$),
+    (27, 'pay.replace_send(pay.fee_refund_sends, text, text, text[])', $a$s.amount, p_need, CASE$a$, $a$s.amount, p_need, CASE WHEN v_stop THEN 'disputed' END, CASE$a$),
+    (28, 'pay.replace_send(pay.fee_refund_sends, text, text, text[])', $a$  PERFORM pay.queue_for_people(v_id, p_reason);$a$, $a$  IF NOT v_stop THEN PERFORM pay.queue_for_people(v_id, p_reason); END IF;$a$),
     /* เลขในรอบเทียบยอด */
-    (22, 'pay.link_books(uuid)', $a$AND s.provider_refund_id = t.transaction_id;$a$, $a$AND s.id = (SELECT y.id FROM pay.fee_refund_sends y WHERE y.provider = t.provider AND y.mode = t.mode AND y.provider_refund_id = t.transaction_id ORDER BY y.amount = abs(t.gross_amount) DESC, y.status = 'failed', y.id LIMIT 1);$a$),
-    (23, 'pay.match_books(uuid, uuid[])', $a$AND t.send_status IN ('failed', 'cancelled')$a$, $a$AND t.send_status IN ('failed', 'cancelled') AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.send_id = t.send_id AND l.covered >= l.amount)$a$),
-    (24, 'pay.match_books(uuid, uuid[])', $a$WHERE t.type IN ('REFUND', 'VOID') AND t.sent <> abs(t.gross_amount)$a$, $a$WHERE t.type IN ('REFUND', 'VOID') AND t.sent <> abs(t.gross_amount) AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id)$a$),
-    (25, 'pay.books_say(uuid)', $a$AND t.reference_id = c.link_id AND$a$, $a$AND t.reference_id = c.link_id AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id) AND$a$)
+    (29, 'pay.link_books(uuid)', $a$AND s.provider_refund_id = t.transaction_id;$a$, $a$AND s.id = (SELECT y.id FROM pay.fee_refund_sends y WHERE y.provider = t.provider AND y.mode = t.mode AND y.provider_refund_id = t.transaction_id ORDER BY y.amount = abs(t.gross_amount) DESC, y.status = 'failed', y.id LIMIT 1);$a$),
+    (30, 'pay.match_books(uuid, uuid[])', $a$AND t.send_status IN ('failed', 'cancelled')$a$, $a$AND t.send_status IN ('failed', 'cancelled') AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.send_id = t.send_id AND l.covered >= l.amount)$a$),
+    (31, 'pay.match_books(uuid, uuid[])', $a$WHERE t.type IN ('REFUND', 'VOID') AND t.sent <> abs(t.gross_amount)$a$, $a$WHERE t.type IN ('REFUND', 'VOID') AND t.sent <> abs(t.gross_amount) AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id)$a$),
+    (32, 'pay.books_say(uuid)', $a$AND t.reference_id = c.link_id AND$a$, $a$AND t.reference_id = c.link_id AND NOT EXISTS (SELECT 1 FROM pay.late_refunds l WHERE l.refund_id = t.transaction_id) AND$a$)
   ) AS x (no, name, was, now) ORDER BY no LOOP
     d := pg_get_functiondef(f.name::regprocedure); n := replace(d, f.was, f.now);
     IF (length(d) - length(replace(d, f.was, ''))) <> length(f.was) THEN RAISE EXCEPTION '% (%) is not as expected', f.name, f.no; END IF;
