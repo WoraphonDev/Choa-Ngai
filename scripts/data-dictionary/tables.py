@@ -1638,13 +1638,14 @@ table('pay', 'payout_accounts', 'บัญชีที่ลูกค้าใ�
        F('name_match', 'boolean', '', '', False, 'ชื่อตรงกับผู้จอง · false = คนละภาษา มีชื่อกลางเพิ่มหรือขาด หรือใช้ตัวย่อ คนอนุมัติต้องเทียบเอง'),
        F('accepted_at', 'timestamptz', '', '', False, 'ลูกค้ายอมรับว่าได้เงินทางบัญชีแทนช่องทางเดิมเมื่อ', default='clock_timestamp()'),
        F('replaced_at', 'timestamptz', '', '', True, 'เลิกใช้เมื่อ · Null = ที่ใช้อยู่'),
-       F('replaced_why', 'text', '', '', True, 'changed = ลูกค้าเปลี่ยน · failed = โอนไม่สำเร็จหรือเงินเด้งกลับ', values=['changed', 'failed']),
+       F('replaced_why', 'text', '', '', True, 'changed = ลูกค้าเปลี่ยน · failed = โอนไม่สำเร็จหรือเงินเด้งกลับ · refused = ทีมงานไม่รับ (0166)', values=['changed', 'failed', 'refused']),
+       F('refused_why', 'text', '', '', True, 'ทีมงานไม่รับเพราะ: name = ชื่อบัญชีไม่ตรงกับชื่อผู้จอง · not_theirs = มีคนแจ้งว่าไม่ได้ใส่บัญชีนี้เอง · other = อื่นๆ ลูกค้าไม่เห็นเหตุผล (0166)', values=['name', 'not_theirs', 'other']),
        F('opened_at', 'timestamptz', '', '', True, 'admin เปิดเลขเต็มเพื่อโอนล่าสุดเมื่อ · ลูกค้าเปลี่ยนบัญชีไม่ได้ 1 ชั่วโมงหลังจากนี้ (pay.payout_locked)'),
        F('entered_by', 'uuid', '', 'FK', True, 'admin ที่ใส่แทนลูกค้าซึ่งปิดบัญชีเว็บไปแล้ว · Null = ลูกค้าใส่เอง · คนนี้นับเป็น 1 ใน 2 คนที่อนุมัติไม่ได้', ref='core.users'),
        F('entered_reason', 'text', '', '', True, 'ยืนยันตัวลูกค้าอย่างไรก่อนใส่แทน', check='length(entered_reason) BETWEEN 5 AND 300'),
        F('cleared_at', 'timestamptz', '', '', True, 'ลบเลขเต็มเมื่อ เหลือ 4 ตัวท้าย (pay.clear_payout_accounts)')],
       footer='std',
-      checks=[('bank', "(kind = 'thai') = (bank_code IS NOT NULL) AND (kind <> 'thai' OR country = 'TH')", ''), ('replaced', '(replaced_at IS NULL) = (replaced_why IS NULL)', ''), ('entered', '(entered_by IS NULL) = (entered_reason IS NULL)', ''), ('cleared', '(sealed IS NULL) = (cleared_at IS NOT NULL)', '')],
+      checks=[('bank', "(kind = 'thai') = (bank_code IS NOT NULL) AND (kind <> 'thai' OR country = 'TH')", ''), ('replaced', '(replaced_at IS NULL) = (replaced_why IS NULL)', ''), ('refused', "(replaced_why IS NOT DISTINCT FROM 'refused') = (refused_why IS NOT NULL)", ''), ('entered', '(entered_by IS NULL) = (entered_reason IS NULL)', ''), ('cleared', '(sealed IS NULL) = (cleared_at IS NOT NULL)', '')],
       status='มีแล้ว (migration 0148)', rls=False, since='0148_hand_transfers', manual=True,
       note='ลบไม่ได้ และแก้ได้เฉพาะคอลัมน์ที่ระบุใน trigger payout_accounts_1_guard')
 

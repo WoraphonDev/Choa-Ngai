@@ -1,5 +1,7 @@
 /* What the tests of giving money back stand on: beamWorld() with the stop lifted and a high cap, bookings paid at the pretend Beam and then cancelled, and
    what went out of that Beam, which is what counts, whatever our own tables say. */
+import { randomBytes } from 'node:crypto';
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import { createRefunds } from '../pay/refunds.js';
 import { beamWorld } from './beam-world.js';
@@ -52,6 +54,8 @@ export async function refundWorld(o) {
     const { toCheck, check } = createRefunds({ worker: w.worker, pay }); let over = false; const work = (async () => { if (late) await new Promise((ok) => { setTimeout(ok, late); }); while (!over) { for (const k of await toCheck()) await check(k); await new Promise((ok) => { setTimeout(ok, 25); }); } })();
     try { return await fn(); } finally { over = true; await work; }
   };
+  /** a slip of its own: the same file again is asked about (0166) */
+  const newSlip = () => sharp(randomBytes(40 * 60 * 3), { raw: { width: 40, height: 60, channels: 3 } }).png().toBuffer();
   const close = async () => { await over(); for (const [k, v] of Object.entries(was)) await w.set(k, v); await B.close(); };
-  return { ...B, set, one, cancel, paid, owed, owedMany, sends, states, asked, out, turn, run, end, past, hoursLater, paidDaysAgo, items, where, told, history, clear, whole, foreign, answering, close };
+  return { ...B, set, one, cancel, paid, owed, owedMany, sends, states, asked, out, turn, run, end, past, hoursLater, paidDaysAgo, items, where, told, history, clear, whole, foreign, answering, newSlip, close };
 }

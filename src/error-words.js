@@ -9,7 +9,7 @@ import { shopTextName } from './data/shop-text.js';
 const thaiWhen = (iso) => (iso ? `${thaiDate(iso, { day: 'numeric', month: 'short' })} ${thaiClock(iso)}` : '');
 
 /** what had changed of a refund the team transfers (server/admin/transfers.js confirm_needed) */
-export const TRANSFER_WHY = { account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', refunded: 'คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', transferred: 'มีคนบันทึกว่าโอนไปแล้ว', cancelled: 'รายการถูกยกเลิกแล้ว', not_received: 'ผู้ให้บริการไม่มีเงินก้อนนี้' };
+export const TRANSFER_WHY = { account_changed: 'ลูกค้าเปลี่ยนบัญชีแล้ว', account_refused: 'ทีมงานไม่รับบัญชีนี้แล้ว', said_failed: 'เคยบันทึกว่าโอนไม่สำเร็จ', approval_lapsed: 'คำอนุมัติเลิกนับแล้ว', disputed: 'ลูกค้าโต้แย้งกับธนาคาร', refunded: 'คืนผ่านผู้ให้บริการแล้วหรือกำลังคืน', transferred: 'มีคนบันทึกว่าโอนไปแล้ว', cancelled: 'รายการถูกยกเลิกแล้ว', not_received: 'ผู้ให้บริการไม่มีเงินก้อนนี้', slip_used: 'สลิปไฟล์นี้เคยใช้กับการโอนครั้งอื่นแล้ว' };
 /** why a refund that the team was about to transfer stopped (refund_stopped) */
 const STOPPED_WHY = { disputed: () => T('ลูกค้าโต้แย้งรายการนี้กับธนาคาร'), mismatch: () => T('มีการคืนเงินก้อนนี้ที่ผู้ให้บริการแล้ว'), not_received: () => T('ผู้ให้บริการไม่มีเงินก้อนนี้') };
 const WORDS = {
@@ -32,7 +32,7 @@ const WORDS = {
   account_unreadable: () => 'เปิดเลขบัญชีนี้ไม่ได้ ให้ลูกค้าใส่บัญชีใหม่',
   account_cleared: () => 'เลขบัญชีเต็มถูกลบแล้วเมื่อครบ 180 วัน เหลือแค่ 4 ตัวท้าย',
   account_too_new: () => 'ลูกค้าเพิ่งใส่บัญชี อนุมัติได้หลังครบ 24 ชั่วโมง',
-  confirm_needed: (v) => `รายการนี้เปลี่ยนไปจากตอนเปิดเลขบัญชี: ${(v?.why ?? []).map((k) => TRANSFER_WHY[k] ?? k).join(' · ')} ถ้าโอนไปแล้วจริง ให้ยืนยันแล้วบันทึกอีกครั้ง`,
+  confirm_needed: (v) => `${(v?.why ?? []).join() === 'slip_used' ? '' : 'รายการนี้เปลี่ยนไปจากตอนเปิดเลขบัญชี: '}${(v?.why ?? []).map((k) => TRANSFER_WHY[k] ?? k).join(' · ')} ถ้าโอนไปแล้วจริง ให้ยืนยันแล้วบันทึกอีกครั้ง`,
   never_opened: () => 'ไม่มีประวัติว่าเปิดเลขบัญชีนี้เพื่อโอนหลังอนุมัติครบ จึงบันทึกไม่ได้',
   open_first: () => T('เปิดเลขบัญชีในระบบก่อนโอน'),
   open_after_yes: () => 'เปิดเลขบัญชีเต็มได้หลังอนุมัติครบและรอโอนเท่านั้น',

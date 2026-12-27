@@ -12,7 +12,7 @@ export const WAYS = [{}, { byTeam: true }, { byTeam: true, moved: true }, { cann
   ...['accepted', 'declined', 'sold_out', 'expired'].map((result) => ({ result }))];   // how a request for more days ended (email.booking_extension)
 /* what one of them says under a name another uses for something else */
 export const OF_TYPE = {
-  'email.booking_payout_ask': { step: 3 }, 'email.booking_payout_account': { amount: undefined, bank: 'Kasikornbank', last4: '7890', changed: true }, 'email.booking_payout_done': { bank: 'Kasikornbank', last4: '7890', abroad: true }, 'email.booking_payout_failed': { step: 0 },
+  'email.booking_payout_ask': { step: 3 }, 'email.booking_payout_account': { amount: undefined, bank: 'Kasikornbank', last4: '7890', changed: true }, 'email.booking_payout_done': { bank: 'Kasikornbank', last4: '7890', abroad: true }, 'email.booking_payout_failed': { step: 0 }, 'email.booking_payout_refused': { why: 'not_theirs' },
   'email.staff_hand_transfer': { what: 'changed', why: ['account_changed', 'disputed'], twice: 12000, ref: 'CN-1', by: 'สมหญิง', amount: 12000, reason: 'โอนก่อนเห็นว่าเปลี่ยน' },
   'email.staff_admin_way': { who: 'สมหญิง', role: 'admin', what: 'passkey_added', from: '2026-12-19T03:00:00Z' },
   'email.staff_new_owner': { who: 'สมหญิง', whoEmail: 'owner@example.com' }, 'email.staff_approved_alone': { by: 'สมหญิง', items: 3, refs: ['4827.193.551', '4827.193.552'], total: 9000 },
