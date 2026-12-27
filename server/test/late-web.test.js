@@ -24,7 +24,7 @@ T('today and tomorrow, day after day, with no job run; the later days stay on sa
   for (const back of [-1, -6]) {
     const b = await R.riding({ back, units: 3, qty: 2 }), sold = () => w.owner`select day::text, units_sold from shop.inventory_days where fleet_line_id = ${b.shop.line} order by day`, was = await sold();
     assert.deepEqual(await free(b.shop, [0, 1, 2, 3]), [1, 1, 3, 3]); assert.equal((await w.shopApi(b.shop, '/overview')).json.fleetToday.out, 2);
-    assert.deepEqual((await w.shopApi(b.shop, `/bookings/${b.ref}/handover`)).json.opens, [], 'one was free all along: nothing opens that was shut');
+    assert.deepEqual((await w.shopApi(b.shop, `/bookings/${b.ref}/handover`)).json.opens, [day(0), day(1)]);   // what the shop is told before it presses: the days the bikes were held for being late
     const [late] = (await w.shopApi(b.shop, '/overview')).json.returnsDue; assert.deepEqual([late.refNo, late.late, late.clash], [b.ref, true, null]);
     assert.equal((await R.step(b, 'return')).status, 200); assert.deepEqual(await free(b.shop, [0, 1, 2]), [3, 3, 3]); assert.deepEqual(await sold(), was);
   }
