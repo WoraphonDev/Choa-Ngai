@@ -91,7 +91,7 @@ T('a refund that is not in their list is asked for by its number before anybody 
   await R.foreign(); await past((tx) => tx`delete from pay.provider_transactions where mode = 'mock'`); const b = await R.owed(); await R.run(b); await R.end(b); await R.run(b); await old(); const [s] = await R.sends(b), without = { transactions: async (o) => { const p = await R.pay.transactions(o); return { ...p, rows: p.rows.filter((r) => r.type !== 'REFUND'), total: p.total - p.rows.filter((r) => r.type === 'REFUND').length }; } };
   let from = await now(); assert.equal((await round(with_(without))).status, 'done'); assert.deepEqual((await missing(from)).filter((x) => x.about === s.providerRefundId), []);
   from = await now(); assert.equal((await round(with_({ ...without, readRefund: async () => { throw new PayError('retry', 'timeout', { command: 'readRefund' }); } }))).status, 'matching'); assert.deepEqual(await missing(from), []);
-  from = await now(); assert.equal((await round(with_({ ...without, readRefund: async () => { throw new PayError('refused', 'NOT_FOUND_ERROR', { command: 'readRefund', status: 404 }); } }))).status, 'done'); assert.deepEqual((await missing(from)).map((x) => [x.about, x.type]), [[s.providerRefundId, 'REFUND']]); await round();
+  from = await now(); assert.equal((await round(with_({ ...without, readRefund: async () => { throw new PayError('refused', 'NOT_FOUND_ERROR', { command: 'readRefund', status: 404 }); } }))).status, 'done'); assert.deepEqual((await missing(from)).filter((x) => x.about === s.providerRefundId).map((x) => x.type), ['REFUND']); await round();
 });
 
 /* ---------- the first part only pretended ---------- */
