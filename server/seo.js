@@ -20,6 +20,7 @@ import { Hono } from 'hono';
 import { metaTags, schema } from '@gecko-ui-kit/components';
 import { translate } from '../src/i18n/with-dicts.js';
 import { onePlural } from '../src/i18n/translate.js';
+import { TRIAL_ROBOTS } from '../src/trial-site.js';
 import { settingsOf } from './lib/settings.js';
 import { withCtx } from './db.js';
 import { SHOP_FIELDS, ranked, shownFaqs } from './routes/public.js';
@@ -248,7 +249,7 @@ const country = (code, L) => { try { return code ? new Intl.DisplayNames([L], { 
 /** the cover photo of a destination (catalog.cities c) */
 const CITY_PHOTO = (tx) => tx`(select md.storage_key from catalog.city_photos cp join content.media md on md.id = cp.media_id where cp.city_id = c.id and cp.archived_at is null and md.archived_at is null order by cp.sort_order, cp.created_at desc limit 1)`;
 
-export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = pageTemplate(), storage = null, log = console, partnerUrl } = {}) {
+export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = pageTemplate(), storage = null, log = console, partnerUrl, trial = false } = {}) {
   const r = new Hono();
   const site = siteUrl.replace(/\/$/, '');
   const abs = (p) => (!p ? undefined : /^https?:\/\//.test(p) ? p : `${site}${p.startsWith('/') ? '' : '/'}${p}`);   // a bucket's address is whole already
@@ -608,7 +609,7 @@ export function seoRoutes(sql, { siteUrl = 'http://localhost:5192', template = p
 
   /* the sitemap lists th and en (and zh once seo.zh_reviewed is on), each with its other languages; a destination,
      district or place with fewer bikes than seo.index_min stays out (its page is noindex) */
-  r.get('/sitemap.xml', (c) => withCtx(sql, {}, async (tx) => {
+  if (!trial) r.get('/sitemap.xml', (c) => withCtx(sql, {}, async (tx) => {
     const [all, shops, settings, subs] = await Promise.all([
       places(tx),
       tx`select s.slug, coalesce(s.updated_at, s.created_at) as changed from shop.shops s where s.status = 'active' and s.archived_at is null order by s.slug`,
@@ -633,6 +634,7 @@ ${[root, entry(''), guide, ...(help.length ? [entry('/help', null, help)] : []),
 
   r.get('/robots.txt', (c) => {
     c.header('cache-control', 'public, max-age=3600');
+    if (trial) return c.text(TRIAL_ROBOTS);   // a trial machine is in no search engine, and has no sitemap
     return c.text(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /partner/\nDisallow: /admin/\n\nSitemap: ${site}/sitemap.xml\n`);
   });
 

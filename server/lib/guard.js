@@ -46,7 +46,8 @@ export function sameOrigin({ origins = [], dev = false, skip = [] } = {}) {
   };
 }
 
-export function securityHeaders({ hsts = false } = {}) {
+/** hidden: a trial machine (lib/site-kind.js), which no search engine may keep a page of */
+export function securityHeaders({ hsts = false, hidden = false } = {}) {
   return async (c, next) => {
     await next();
     const h = c.res.headers;
@@ -56,6 +57,7 @@ export function securityHeaders({ hsts = false } = {}) {
     set('x-frame-options', 'DENY');
     set('content-security-policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
     set('permissions-policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
+    if (hidden) h.set('x-robots-tag', 'noindex, nofollow');
     if (hsts) set('strict-transport-security', 'max-age=31536000; includeSubDomains');
     if (c.req.path.startsWith('/api/')) set('cache-control', 'no-store');   // signed-in answers stay out of shared caches
   };

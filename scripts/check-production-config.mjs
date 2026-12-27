@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { feeProvider } from '../server/lib/holds.js';
 import { siteKind } from '../server/lib/site-kind.js';
+import { trialMailTo } from '../server/lib/trial.js';
+import { payoutKeyMissing } from '../server/pay/payout-secret.js';
 import { payProblems } from '../server/pay/provider.js';
 
 /* env values the API reads before a setting the team changes in the back office (server/routes/customer.js): the tests
@@ -35,7 +37,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   const notHere = (keys, why) => { for (const key of keys) if (env[key]?.trim()) errors.push(`${key} must not be set ${why}`); };
   if (service === 'admin') {
     notHere(['DATABASE_URL', 'DATABASE_WORKER_URL', 'PMS_SECRET_KEY', 'PIN_HASH_KEY', 'RESEND_API_KEY', 'GOOGLE_CLIENT_SECRET',
-      'LINE_CHANNEL_SECRET', 'STRIPE_CHECKOUT_KEY', 'STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', ...BEAM], 'in the back office container');
+      'LINE_CHANNEL_SECRET', 'STRIPE_CHECKOUT_KEY', 'STRIPE_BOOKING_CHECKOUT_KEY', 'STRIPE_BOOKING_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'TRIAL_MAIL_TO', ...BEAM], 'in the back office container');
     return adminChecks(env, errors, warnings, httpsUrl, requireValue);
   }
   if (service === 'api') notHere(['DATABASE_ADMIN_URL', 'STRIPE_BOOKING_MONEY_KEY', 'STRIPE_INVOICE_WEBHOOK_SECRET', 'DB_OWNER_PASSWORD', 'DB_ADMIN_PASSWORD',
@@ -73,6 +75,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   storage(env, errors, httpsUrl, requireValue);
   if (env.RESEND_API_KEY && !env.MAIL_FROM?.trim()) errors.push('MAIL_FROM is required when RESEND_API_KEY is configured');
   if (!env.RESEND_API_KEY) warnings.push('Email delivery needs RESEND_API_KEY and MAIL_FROM');
+  trialMail(env, errors, warnings);
   for (const provider of ['GOOGLE', 'LINE']) {
     const a = !!env[`${provider}_${provider === 'GOOGLE' ? 'CLIENT_ID' : 'CHANNEL_ID'}`];
     const b = !!env[`${provider}_${provider === 'GOOGLE' ? 'CLIENT_SECRET' : 'CHANNEL_SECRET'}`];
@@ -89,7 +92,7 @@ export function checkProductionConfig(env, { service = 'all' } = {}) {
   if (env.PMS_ALLOW_PRIVATE === '1') errors.push('PMS_ALLOW_PRIVATE must be off');
   /* closed for the launch (server/lib/switches.js, KickRent spec 3.9, 3.11 and 3.14 no. 17): opening any needs work first */
   for (const key of ['PMS_LINKS', 'SELL_PLANS', 'SHOP_PAYOUTS', 'INVOICE_CHECKOUT']) if (env[key]?.trim()) errors.push(`${key} must not be set: it is not ready for real shops yet`);
-  /* nobody to take the booking fee: the API stops at start (server/lib/holds.js feePaymentsFrom). True of every setting until Beam is in */
+  /* nobody to take the booking fee: the API stops at start (server/lib/holds.js feePaymentsFrom). True of every setting of the real site until Beam is in; a trial machine takes fees at Beam's trial system */
   if (!feeProvider({ ...env, NODE_ENV: 'production' })) errors.push('FEE_PAYMENTS names no payment provider that is ready: bookings cannot be paid, so the API will not start (simulate and beam-mock are for test machines only)');
   if (env.BOOKING_ONLINE?.trim().toLowerCase() === 'on') errors.push('BOOKING_ONLINE must be off: it is the older way of paying online, and the API does not start with it');
   for (const problem of payProblems(env)) if (!problem.startsWith('SITE_KIND') && !problem.startsWith('FEE_PAYMENTS')) errors.push(problem);   // those two are said above
@@ -136,9 +139,18 @@ function proxies(env, errors) {
   if (!/^[1-5]$/.test(env.TRUST_PROXY?.trim() || '')) errors.push('TRUST_PROXY must be the number of proxies in front (2: Cloudflare and Caddy)');
 }
 
+/* who a trial machine may write to (server/lib/trial.js): the API's setting, and never the real site's */
+function trialMail(env, errors, warnings) {
+  const kind = siteKind({ ...env, NODE_ENV: 'production' }), set = !!env.TRIAL_MAIL_TO?.trim();
+  if (set && kind === 'real') errors.push('TRIAL_MAIL_TO must not be set on the real site: it does not start with it');
+  if (set) try { trialMailTo(env); } catch (e) { errors.push(e.message); }
+  else if (kind === 'trial') warnings.push('TRIAL_MAIL_TO is not set: this trial machine sends no email at all, so nobody can sign in with a code sent by email');
+}
+
 /* the accounts travellers give for refunds the team transfers (server/pay/payout-secret.js): the same key in both containers, and no other's */
 function payoutSecret(env, errors, warnings) {
   const key = env.PAYOUT_SECRET_KEY?.trim();
+  if (payoutKeyMissing({ ...env, NODE_ENV: 'production' })) { errors.push('Missing PAYOUT_SECRET_KEY: with FEE_PAYMENTS=beam neither server starts without it, because a payment older than 60 days could not be given back'); return; }
   if (!key) { warnings.push('PAYOUT_SECRET_KEY is not set: no bank account can be taken for a refund that the team transfers. It must be set before real payments are taken'); return; }
   if (Buffer.from(key, 'base64').length !== 32) errors.push('PAYOUT_SECRET_KEY must decode to 32 bytes');
   if ([env.PMS_SECRET_KEY, env.PIN_HASH_KEY, env.BETTER_AUTH_SECRET].some((x) => x?.trim() === key)) errors.push('PAYOUT_SECRET_KEY must be a key of its own');

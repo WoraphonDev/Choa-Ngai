@@ -23,8 +23,10 @@ import { payProvider } from './pay/provider.js';
 import { createAlerts } from './pay/alerts.js';
 import { moneyDb } from './pay/db.js';
 import { planRefunds } from './pay/refunds.js';
-import { payoutKey } from './pay/payout-secret.js';
+import { checkPayoutKey, payoutKey } from './pay/payout-secret.js';
 import { createMoneyRunner } from './pay/runner.js';
+import { checkPages, checkTrial, trialSenders } from './lib/trial.js';
+import { pageTemplate } from './seo.js';
 
 const env = process.env;
 const devLogin = env.DEV_LOGIN === '1';
@@ -34,7 +36,11 @@ adminOriginFrom(env);   // no ADMIN_URL in production: stop here rather than sig
 const partner = partnerSiteFrom(env);   // no PARTNER_URL in production: stop here rather than open shops with the customer site's sign-in
 /* where uploaded files go (lib/storage.js): STORAGE=s3 with a setting missing stops here, before anything starts */
 const storage = storageFromEnv(env);
+checkTrial(env);   // TRIAL_MAIL_TO on the real site: stop here (lib/trial.js)
 const feePayments = feePaymentsFrom(env);   // nobody to take the booking fee in production: stop here rather than hold bikes nobody can pay for (lib/holds.js)
+checkPayoutKey(env);   // nor take one that could not be given back later
+const template = pageTemplate();
+if (realSite(env)) checkPages(template(), env);
 /* the payment provider the settings name. One that cannot be opened stops a real or a trial site here; a developer's machine still starts, without it: no fee
    can be paid, and the address the provider sends its messages to is not there */
 /* the pretend one, on a developer's machine alone: its pages are ours to serve too. Loaded only then: no other machine has the files */
@@ -46,7 +52,7 @@ const jobs = connectFor('jobs', env.DATABASE_WORKER_URL, { max: 4 }), mail = con
 const pmsDb = connect(env.DATABASE_WORKER_URL, { max: 4 });   // takes turns by a lock it may wait for as long as another shop's system takes (pms/engine.js serial)
 /* email and SMS go out from sys.outbox; every API copy may run the sender (rows are claimed with SKIP LOCKED). OUTBOX=off: not this one */
 const siteUrl = env.PUBLIC_URL || env.BETTER_AUTH_URL || 'http://localhost:5192';   // for links in emails
-const senders = sendersFromEnv(env);
+const senders = trialSenders(sendersFromEnv(env), env);   // a trial machine writes only to the addresses it is told
 /* shops' PMS (server/pms/): the worker talks to them; work queued with a booking goes through the same outbox ('pms.').
    Outside production a pretend PMS runs in this process, so a shop can try "ระบบทดลอง" end to end */
 let outbox, toShops;
@@ -71,7 +77,7 @@ const moneyWork = moneyDb(env.DATABASE_WORKER_URL), moneyFront = moneyDb(env.DAT
 const money = pay && createMoneyRunner({ worker: moneyWork, front: moneyFront, pay, siteUrl, env, onQueued: send });
 await pretend?.forgetLost(worker);   // its memory went with the last run
 await pretend?.recall(worker);   // but for what was paid
-const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, pay, money, pretend, onQueued: send });
+const app = createApp({ sql, worker, pms, auth, partner, partnerAuth, devLogin, siteUrl, storage, template, pay, money, pretend, onQueued: send });
 const server = serve({ fetch: app.fetch, port, hostname: listenHost(env) }, (info) => console.log(`API ที่ http://localhost:${info.port}/api · เข้าสู่ระบบด้วย ${Object.entries(auth.methods).filter(([, on]) => on).map(([k]) => k).join(', ')} · ส่งออก: ${outbox.senders.join(' ') || 'ยังไม่มี (รหัสแสดงในเครื่องทดลองเท่านั้น)'}`));
 
 /* bikes held and not paid for go back by themselves (0088); this one sends the email about it on a quiet site, OUTBOX=off or not */
